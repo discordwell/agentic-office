@@ -11,9 +11,9 @@ const quoted = (name: string): string => `"${name}"`;
 export const listed = (xs: readonly string[]): string =>
   xs.length <= 1 ? (xs[0] ?? "") : `${xs.slice(0, -1).join(", ")} and ${xs.at(-1) ?? ""}`;
 
-/** The first line of every page list's receipt. */
-export const countLine = (name: string, count: number): string =>
-  `${name}: ${plural(count, "page")}.`;
+/** The first line of every page list's receipt; `size` the file's, where the receipt gives it. */
+export const countLine = (name: string, count: number, size: string | null = null): string =>
+  `${name}: ${plural(count, "page")}${size === null ? "" : `, ${size}`}.`;
 
 /** What came with one file's pages, or null when nothing did. */
 function cameWith(f: PagesFileFacts, of: string): string | null {
@@ -154,11 +154,12 @@ function aboutLines(facts: PagesFacts, first: string, only: boolean): string[] {
   return [`It has no title or author in its document properties, as ${from}${only ? "" : ","} has none.`];
 }
 
-/** The receipt of a new PDF made of every page of each source in turn; `what` says what a drawn file's pages hold. */
+/** The receipt of a new PDF made of every page of each source in turn; `what` says what a run of drawn pages holds. */
 export function madeLines(
   name: string,
   facts: PagesFacts,
   sources: readonly { readonly name: string; readonly pages: number; readonly what?: string }[],
+  size: string | null = null,
 ): string[] {
   let at = 1;
   const runs = sources.map((s) => {
@@ -168,7 +169,7 @@ export function madeLines(
     return run;
   });
   return [
-    countLine(name, facts.count),
+    countLine(name, facts.count, size),
     `Made of other files' pages, in the order given: ${listed(runs)}. Those files are as they were.`,
     ...aboutLines(facts, sources[0]?.name ?? "", sources.length === 1),
     ...carriedLines(facts, name),

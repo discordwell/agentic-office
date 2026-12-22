@@ -25,6 +25,7 @@ import {
   type PdfjsReader,
 } from "@agentic-office/runtime/pdf";
 import { packMetrics } from "@agentic-office/service/core/fit";
+import { printKind } from "@agentic-office/service/print";
 import { officeConverter, type OfficeConverter } from "@agentic-office/service/render";
 import type { WorkerHost } from "@agentic-office/tools/worker-host";
 import { limitedCalc, type LimitedCalc } from "./calc-limit.ts";
@@ -45,15 +46,15 @@ export interface Ports {
 }
 
 const IMAGE = /\.(?:png|jpe?g|gif|bmp|tiff?|svg|emf|wmf)$/iu;
-/** A page list brings in a PDF's pages, or a Word file's, workbook's or deck's drawn as pages. */
-const PAGES = /\.(?:pdf|docx|xlsx|pptx)$/iu;
+/** A page list brings in a PDF's pages, or a Word file's, workbook's, deck's or picture's drawn as pages. */
+const bringsPages = (name: string): boolean => /\.pdf$/iu.test(name) || printKind(name) !== null;
 
 /**
  * The files in `dir` of a kind, by name: the image files a deck's picture can be made from, or the files a page list
  * can bring pages in from.
  */
 function filesIn(dir: string, kind: "image" | "pdf"): SessionAttachments {
-  const names = (): string[] => readdirSync(dir).filter((n) => (kind === "pdf" ? PAGES : IMAGE).test(n));
+  const names = (): string[] => readdirSync(dir).filter((n) => (kind === "pdf" ? bringsPages(n) : IMAGE.test(n)));
   const fileOf = (name: string): FileId => `${kind}:${name}` as FileId;
   return {
     list: () => names().map((name) => ({ name, file: fileOf(name) })),

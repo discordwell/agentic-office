@@ -187,6 +187,7 @@ const HEAD = [
   "# Delete a line: that page is taken out. Move a line: the page moves there.",
   "# End a line `· turn right`, `· turn left` or `· turn over`: the page turns as a reader sees it.",
   '# A new line `all of "other.pdf"`, `pages 2-5 of "other.pdf"` or `page 3 of "other.pdf"` brings those pages in there.',
+  '# A picture is a page: `all of "photo.jpg"`.',
   '# A Word file, workbook or deck comes in drawn as pages: `all of "talk.pptx" · 3 slides a page, lines for notes`.',
   '# Its settings after `·`: a deck\'s `slides with notes`, `A4`, `hidden slides too`; a workbook\'s `sheets "A", "B"`, `as set`; `with changes`.',
   "# blank: nothing on it. `look at it`: see the page by ao look before you take it out. A page with words shows how many and its first ones.",

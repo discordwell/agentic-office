@@ -124,10 +124,12 @@ export type PrintSettings =
       /** The file's own scale and breaks, with no sheet fitted to one page wide. */
       readonly asSet: boolean;
     }
-  | { readonly kind: "word"; readonly withChanges: boolean };
+  | { readonly kind: "word"; readonly withChanges: boolean }
+  /** A picture file, a page a picture; null: the paper it is a scan of, else that of the pages it joins. */
+  | { readonly kind: "picture"; readonly paper: HandoutPaper | null };
 /**
  * One page of a page list: a page of the file by its key, or of an attached file by its number there. An attached
- * Word file, workbook or deck is `drawn` as PDF pages first, and `page` is a page of that drawing.
+ * Word file, workbook, deck or picture is `drawn` as PDF pages first, and `page` is a page of that drawing.
  */
 export type ListedPage =
   | { readonly own: PageKey; readonly turn: PageTurn }

@@ -14,13 +14,23 @@ const SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 
 const paeth = (a: number, b: number, c: number): number => {
   const p = a + b - c;
-  const [pa, pb, pc] = [Math.abs(p - a), Math.abs(p - b), Math.abs(p - c)];
+  const pa = Math.abs(p - a);
+  const pb = Math.abs(p - b);
+  const pc = Math.abs(p - c);
   if (pa <= pb && pa <= pc) return a;
   return pb <= pc ? b : c;
 };
 
+/** What a row's filter took from a byte: the byte to its left, the one above, their mean, or Paeth's pick of three. */
+function predicted(type: number, a: number, b: number, c: number): number {
+  if (type === 1) return a;
+  if (type === 2) return b;
+  if (type === 3) return (a + b) >> 1;
+  return type === 4 ? paeth(a, b, c) : 0;
+}
+
 /** Undoes each row's filter in place: `raw` holds a filter byte, then `stride` bytes, per row. */
-function unfilter(raw: Uint8Array, height: number, stride: number, bpp: number): Uint8Array {
+export function unfilter(raw: Uint8Array, height: number, stride: number, bpp: number): Uint8Array {
   const out = new Uint8Array(height * stride);
   for (let y = 0; y < height; y++) {
     const type = raw[y * (stride + 1)] ?? 0;
@@ -34,8 +44,7 @@ function unfilter(raw: Uint8Array, height: number, stride: number, bpp: number):
       const a = x >= bpp ? (out[y * stride + x - bpp] ?? 0) : 0;
       const b = y > 0 ? (out[(y - 1) * stride + x] ?? 0) : 0;
       const c = x >= bpp && y > 0 ? (out[(y - 1) * stride + x - bpp] ?? 0) : 0;
-      const add = [0, a, b, (a + b) >> 1, paeth(a, b, c)][type] ?? 0;
-      out[y * stride + x] = (v + add) & 0xff;
+      out[y * stride + x] = (v + predicted(type, a, b, c)) & 0xff;
     }
   }
   return out;

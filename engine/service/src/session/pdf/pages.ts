@@ -1,6 +1,6 @@
 // pdf.pages under the turn kernel: the whole list of the file's pages after the write, each the file's own page or an
 // attached file's, written whole by core/pdf/pages, read again cold and held to the list: that many pages in that
-// order, each with its source's crop box and its turn. An attached Word file, workbook or deck is drawn as PDF pages
+// order, each with its source's crop box and its turn. An attached Word file, workbook, deck or picture is drawn as PDF pages
 // first (service/print, through the host's converter), once for each set of print settings, so the page writer
 // joins PDFs only. A page list is its turn's only write: a turn's update is rebuilt from the turn's base, which a
 // file written whole no longer extends.
@@ -19,6 +19,7 @@ import type {
   CallId,
   DraftRev,
   FileId,
+  HandoutPaper,
   ListedPage,
   OpId,
   PageTurn,
@@ -28,7 +29,7 @@ import { fitsKept } from "../../core/pdf/notes/index.ts";
 import { openObjects } from "../../core/pdf/objects/index.ts";
 import { writePages, type PagesRefusal, type PagesSource } from "../../core/pdf/pages/index.ts";
 import { formOwnOf, pageTree, type PageNode, type PdfModel } from "../../core/pdf/read/index.ts";
-import { drawSource, printKind, printWords } from "../../print/index.ts";
+import { drawPicture, drawSource, paperOfPages, printKind, printWords } from "../../print/index.ts";
 import type { Paged, PdfCall, PdfDraft, PdfView, WriteFacts } from "./types.ts";
 
 type Applied = FormatApply<PdfDraft, "pdf">;
@@ -152,8 +153,13 @@ async function pdfOf(
   l: FilePage,
   i: number,
   { converter, engine }: PageSources,
+  paper: HandoutPaper | null,
 ): Promise<Uint8Array | RefusalReason> {
   if (l.drawn === undefined) return bytes;
+  if (l.drawn.kind === "picture") {
+    const p = drawPicture(bytes, l.drawn, paper);
+    return p.ok ? p.drawn.pdf : issue(`pages[${i}].file`, `${name} ${p.why}`, "a JPEG, PNG or TIFF picture");
+  }
   if (converter === null)
     return issue(`pages[${i}].drawn`, `nothing here draws ${name} as pages`, "a PDF of it, given as a file");
   const drawn = await drawSource({ name, bytes }, l.drawn, converter, DRAW_MS, engine);
@@ -165,8 +171,15 @@ async function pdfOf(
 /** Within the socket's 25 s (kernel/tools TIMEOUTS), as doc.render's conversion of a draft. */
 const DRAW_MS = 20_000;
 
-/** Each attached file the list names, read, drawn when asked and opened, or why it cannot give its pages. */
-async function attachedOf(listed: readonly ListedPage[], sources: PageSources): Promise<Joined | Applied> {
+/**
+ * Each attached file the list names, read, drawn when asked and opened, or why it cannot give its pages; `paper` is
+ * the file's own, which a picture that is no page's scan takes.
+ */
+async function attachedOf(
+  listed: readonly ListedPage[],
+  sources: PageSources,
+  paper: HandoutPaper | null,
+): Promise<Joined | Applied> {
   const out = new Map<FileId, PagesSource>();
   const names = new Map(sources.files.list().map((a) => [a.file, a.name]));
   for (const [i, l] of listed.entries()) {
@@ -175,7 +188,7 @@ async function attachedOf(listed: readonly ListedPage[], sources: PageSources): 
     const read = await sources.files.read(name);
     if (read === null)
       return refused({ code: "document_not_found", doc: name, candidates: [...names.values()] }, i);
-    const pdf = await pdfOf(name, read.bytes, l, i, sources);
+    const pdf = await pdfOf(name, read.bytes, l, i, sources, paper);
     if (!(pdf instanceof Uint8Array)) return refused(pdf, i);
     const opened = await openObjects(pdf);
     if (!opened.ok || opened.doc.encryption !== null)
@@ -280,7 +293,7 @@ export async function applyPages(
   if (!s.model.writable.ok) return refused({ code: "file_read_only", why: s.model.writable.why });
   const forbidden = forbiddenFor(s.model, "pages");
   if (forbidden !== null) return refused(forbidden);
-  const joined = await attachedOf(op.pages, sources);
+  const joined = await attachedOf(op.pages, sources, paperOfPages(s.doc));
   if (!("attached" in joined)) return joined;
   const { attached, pages } = joined;
   const r = writePages({ own: { name: view.name, doc: s.doc, form: s.model.formOwn }, attached, pages });

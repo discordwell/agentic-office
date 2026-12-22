@@ -1,15 +1,26 @@
 // ao new for a PDF: a new PDF made of other files' pages, every page of each in the order given, by the page engine
 // of the service (core/pdf/pages), then laid out as ao open lays out any PDF. A Word file, workbook or deck is drawn
 // as pages first (service/print: LibreOffice draws, ao places a handout), with the print settings written after its
-// name: `--from "talk.pptx · 3 slides a page, lines for notes"`. The sources are read, never changed, and need no
+// name: `--from "talk.pptx · 3 slides a page, lines for notes"`. A picture is a page of its own, with no LibreOffice.
+// The sources are read, never changed, and need no
 // folder of their own. The receipt starts with the page count, then says where each run of pages came from, what
 // was drawn and by what, and what came with the pages or could not.
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { basename } from "node:path";
-import type { PrintSettings } from "@agentic-office/types";
+import { basename, extname } from "node:path";
+import type { HandoutPaper, PrintSettings } from "@agentic-office/types";
 import type { Brought } from "@agentic-office/service/ao/pdf";
 import { pastLimit, pdfFrom } from "@agentic-office/service/core/pdf/pages";
-import { drawSource, printKind, readPrint, type Drawn } from "@agentic-office/service/print";
+import {
+  drawSource,
+  paperOfPdf,
+  paperOfPicture,
+  placePicture,
+  printKind,
+  readPicture,
+  readPrint,
+  type Drawn,
+  type ReadPicture,
+} from "@agentic-office/service/print";
 import { officeConverter } from "@agentic-office/service/render";
 import { aoHost } from "@agentic-office/host/host";
 import { limitOf, type Limit } from "../limit.ts";
@@ -18,6 +29,7 @@ import { aoPorts } from "../ports.ts";
 import type { Asked, Said } from "../verbs.ts";
 import { drawnFrom, drawnLines, drawnWhat, paperOf } from "./drawn-receipt.ts";
 import { countLine, madeLines } from "./pages-receipt.ts";
+import { heavyLine, notRead, pictureLines, picturesOf, picturesWhat, sizeSaid } from "./picture-receipt.ts";
 import { pdfOpen } from "./verbs.ts";
 
 const PROGRAM = { deck: "PowerPoint", workbook: "Excel", word: "Word" } as const;
@@ -25,7 +37,7 @@ const PROGRAM = { deck: "PowerPoint", workbook: "Excel", word: "Word" } as const
 const isPdfBytes = (bytes: Uint8Array): boolean =>
   Buffer.from(bytes.subarray(0, 1024)).toString("latin1").includes("%PDF-");
 
-/** One --from: the file, and for a Word file, workbook or deck the print settings written after it. */
+/** One --from: the file, and for a Word file, workbook, deck or picture the print settings written after it. */
 interface Source {
   readonly path: string;
   readonly name: string;
@@ -59,10 +71,34 @@ function sourceOf(arg: string): Source | string {
     return `ao: print settings are for a Word file, workbook or deck, and ${name} is not one: nothing was made. Give a PDF by its name alone.`;
   return isPdfBytes(bytes)
     ? { path, name, bytes, print: null }
-    : `ao: ${name} is not a PDF, Word file, workbook or deck: nothing was made. Give the files whose pages the new file takes.`;
+    : `ao: ${name} is not a PDF, Word file, workbook, deck or picture: nothing was made. Give the files whose pages the new file takes.`;
 }
 
-/** Each source's PDF: a PDF as it is, any other drawn; or why one cannot be drawn, with nothing made. */
+/** Each picture among the sources, read; null for any other file; or why some cannot be, with nothing made. */
+function picturesIn(sources: readonly Source[]): (ReadPicture | null)[] | string {
+  const reads = sources.map((s) => (s.print?.kind === "picture" ? readPicture(s.bytes) : null));
+  const bad = reads.flatMap((r, i) => (r === null || r.ok ? [] : [{ name: sources[i]?.name ?? "", why: r.why, kind: r.kind }]));
+  return bad.length > 0 ? notRead(bad) : reads.map((r) => (r?.ok === true ? r : null));
+}
+
+/** The paper of the first source whose pages have one of the two, which a picture that is no scan takes. */
+async function paperAmong(
+  sources: readonly Source[],
+  pictures: readonly (ReadPicture | null)[],
+  drawn: readonly (Drawn | null)[],
+): Promise<HandoutPaper | null> {
+  for (const [i, s] of sources.entries()) {
+    const picture = pictures[i];
+    const paper =
+      picture != null && s.print?.kind === "picture"
+        ? paperOfPicture(picture, s.print)
+        : await paperOfPdf(drawn[i]?.pdf ?? s.bytes);
+    if (paper !== null) return paper;
+  }
+  return null;
+}
+
+/** Each source's drawing by LibreOffice; null for a PDF or a picture; or why one cannot be drawn, with nothing made. */
 async function drawnAll(
   sources: readonly Source[],
   env: NodeJS.ProcessEnv,
@@ -70,7 +106,7 @@ async function drawnAll(
 ): Promise<(Drawn | null)[] | string> {
   const out: (Drawn | null)[] = [];
   for (const s of sources) {
-    if (s.print === null) {
+    if (s.print === null || s.print.kind === "picture") {
       out.push(null);
       continue;
     }
@@ -119,9 +155,16 @@ export async function pdfNew(
     if (typeof s === "string") return { exit: 2, text: s };
     sources.push(s);
   }
+  const pictures = picturesIn(sources);
+  if (typeof pictures === "string") return { exit: 2, text: pictures };
   const limit = limitOf(env);
-  const drawn = await drawnAll(sources, env, limit);
-  if (typeof drawn === "string") return { exit: 2, text: drawn };
+  const office = await drawnAll(sources, env, limit);
+  if (typeof office === "string") return { exit: 2, text: office };
+  const beside = pictures.some((p) => p !== null) ? await paperAmong(sources, pictures, office) : null;
+  const drawn = sources.map(({ print }, i) => {
+    const picture = pictures[i];
+    return picture != null && print?.kind === "picture" ? placePicture(picture, print, beside) : (office[i] ?? null);
+  });
   const only = drawn.length === 1 ? drawn[0] : null;
   if (only !== null && only !== undefined)
     return madeDrawn(file, sources[0]?.name ?? "", only, asked, env, limit);
@@ -145,11 +188,7 @@ export async function pdfNew(
     return Array.from({ length: made.counts[i] ?? 0 }, (_, k) => ({ file: s.name, page: k + 1 }));
   });
   const opened = await written(file, made.bytes, brought, asked, env, limitOf(env));
-  const runs = sources.map((s, i) => {
-    const d = drawn[i];
-    const what = d === null || d === undefined ? {} : { what: drawnWhat(s.name, d) };
-    return { name: s.name, pages: made.counts[i] ?? 0, ...what };
-  });
+  const shown = shownIn(sources, drawn, made.counts);
   const told = new Set(
     sources.flatMap((s, i) => {
       const d = drawn[i];
@@ -158,7 +197,14 @@ export async function pdfNew(
   );
   return {
     exit: opened.exit,
-    text: [...madeLines(basename(file), made.facts, runs), ...told, "", opened.text].join("\n"),
+    text: [
+      ...madeLines(basename(file), made.facts, shown.runs, shown.pictures.length === 0 ? null : sizeSaid(made.bytes.length)),
+      ...pictureLines(shown.pictures),
+      ...(shown.pictures.length === 0 ? [] : heavyLine(made.bytes.length)),
+      ...told,
+      "",
+      opened.text,
+    ].join("\n"),
   };
 }
 
@@ -183,6 +229,28 @@ async function written(
   };
 }
 
+/** What each run of the new file's pages is, pictures one after another as one run, and every picture by its page. */
+function shownIn(sources: readonly Source[], drawn: readonly (Drawn | null)[], counts: readonly number[]) {
+  const runs: { readonly files: { name: string; pages: number }[]; readonly d: Drawn | null }[] = [];
+  let before = 0;
+  const pictures = sources.flatMap((s, i) => {
+    const d = drawn[i] ?? null;
+    const file = { name: s.name, pages: counts[i] ?? 0 };
+    const last = runs.at(-1);
+    if (d?.facts.kind === "picture" && last?.d?.facts.kind === "picture") last.files.push(file);
+    else runs.push({ files: [file], d });
+    const from = before;
+    before += file.pages;
+    return d === null ? [] : picturesOf(s.name, d, (page) => [from + page]);
+  });
+  const said = runs.map(({ files, d }) => {
+    const name = files[0]?.name ?? "";
+    const what = d === null ? {} : { what: d.facts.kind === "picture" ? picturesWhat(files) : drawnWhat(name, d) };
+    return { name, pages: files.reduce((n, f) => n + f.pages, 0), ...what };
+  });
+  return { runs: said, pictures };
+}
+
 /** One file drawn and nothing else: the drawing is the new file, as LibreOffice drew it or ao placed it. */
 async function madeDrawn(
   file: string,
@@ -194,11 +262,15 @@ async function madeDrawn(
 ): Promise<Said> {
   const opened = await written(file, d.pdf, drawnFrom(name, d), asked, env, limit);
   const paper = paperOf(d);
-  const head = countLine(basename(file), d.pages).replace(/\.$/u, paper === null ? "" : `, ${paper}`);
+  const pictures = picturesOf(name, d, (page) => [page]);
+  const size = pictures.length === 0 ? null : sizeSaid(d.pdf.length);
+  const head = countLine(basename(file), d.pages, size).replace(/\.$/u, paper === null ? "" : `, ${paper}`);
   return {
     exit: opened.exit,
     text: [
       `${head}: ${drawnWhat(name, d)}. ${name} is as it was.`,
+      ...pictureLines(pictures),
+      ...(pictures.length === 0 ? [] : heavyLine(d.pdf.length)),
       ...drawnLines(name, d),
       "",
       opened.text,

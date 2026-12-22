@@ -18,7 +18,7 @@ import {
   type SourceRead,
 } from "@agentic-office/service/ao/pdf";
 import { pageCountOf } from "@agentic-office/service/core/pdf/pages";
-import { drawSource, printWords, type Drawn } from "@agentic-office/service/print";
+import { drawPicture, drawSource, paperOfPdf, printWords, type Drawn } from "@agentic-office/service/print";
 import type { HostRecord, Paths } from "@agentic-office/host/state";
 import { textIn } from "../laid.ts";
 import { spans, type Limit } from "../limit.ts";
@@ -27,11 +27,12 @@ import { openPdfTurn, type PdfTurn } from "./engine.ts";
 import type { PdfBase } from "./folder.ts";
 import { drawnFrom, drawnLines } from "./drawn-receipt.ts";
 import { carriedLines, countLine, listed, span } from "./pages-receipt.ts";
+import { pictureLines, picturesOf } from "./picture-receipt.ts";
 import { engineLine } from "./send.ts";
 
 const PROGRAM = { deck: "PowerPoint", workbook: "Excel", word: "Word" } as const;
 
-/** page-order.md read back, with the drawing of each Word file, workbook or deck it brings pages in from. */
+/** page-order.md read back, with the drawing of each Word file, workbook, deck or picture it brings pages in from. */
 export type SavedOrder = PageOrder & {
   readonly drawn: ReadonlyMap<string, { readonly name: string; readonly drawn: Drawn }>;
 };
@@ -45,16 +46,25 @@ export interface Drawer {
 }
 
 async function sourceRead(
-  dir: string,
+  p: Paths,
   named: Named,
   drawer: Drawer,
   drawn: Map<string, { readonly name: string; readonly drawn: Drawn }>,
 ): Promise<SourceRead> {
   const { name, print } = named;
-  const path = join(dir, name);
+  const path = join(dirname(p.file), name);
   if (basename(name) !== name || !existsSync(path)) return "missing";
   const bytes = new Uint8Array(readFileSync(path));
   if (print === null) return pageCountOf(bytes);
+  if (print.kind === "picture") {
+    const read = drawPicture(bytes, print, await paperOfPdf(new Uint8Array(readFileSync(p.file))));
+    if (!read.ok)
+      return {
+        refused: `"${name}" ${read.why}: nothing was brought in from it${read.kind ? ". ao reads JPEG, PNG and TIFF: make a JPEG of it, put it beside this file and bring that in" : ""}`,
+      };
+    drawn.set(namedKey(named), { name, drawn: read.drawn });
+    return { count: read.drawn.pages };
+  }
   const program = PROGRAM[print.kind];
   if (drawer.converter === null)
     return {
@@ -80,7 +90,7 @@ export async function pageOrderNow(p: Paths, base: PdfBase, drawer: Drawer): Pro
   const reads = new Map<string, SourceRead>();
   const drawn = new Map<string, { readonly name: string; readonly drawn: Drawn }>();
   for (const named of namedFiles(now))
-    reads.set(namedKey(named), await sourceRead(dirname(p.file), named, drawer, drawn));
+    reads.set(namedKey(named), await sourceRead(p, named, drawer, drawn));
   const order = pageOrderDiff(now, laid, base.pages, (named) => reads.get(namedKey(named)) ?? "missing");
   return { ...order, drawn };
 }
@@ -131,7 +141,9 @@ export const broughtAfter = (order: SavedOrder, entries: readonly PageEntry[]): 
   });
 
 const sourceOf = (l: ListedLine): string =>
-  l.file === null ? "its" : `"${l.file}"${l.print === null ? "" : ` drawn${printWords(l.print)}`}`;
+  l.file === null
+    ? "its"
+    : `"${l.file}"${l.print === null || l.print.kind === "picture" ? "" : ` drawn${printWords(l.print)}`}`;
 
 /** The written list in runs: "pages 1-3 were its pages 2-4", "page 5 is page 1 of "x.pdf"". */
 function runsOf(list: readonly ListedLine[]): string[] {
@@ -201,6 +213,14 @@ function refusedWhy(name: string, r: NonNullable<PagesSent["refused"]>, order: P
   return `${r.engine.replace(/\.$/u, "")}; its pages are as they were`;
 }
 
+/** Where in the written list a page of the drawing under `key` stands: its places, one a line that lists it. */
+const placesOf =
+  (order: PageOrder, key: string) =>
+  (page: number): number[] =>
+    order.list.flatMap((l, i) =>
+      l.file !== null && l.page === page && namedKey({ name: l.file, print: l.print }) === key ? [i + 1] : [],
+    );
+
 /** The page list's part of the save's receipt, first in it. `entries`: the file's pages before the save. */
 export function pagesSaved(
   name: string,
@@ -224,6 +244,7 @@ export function pagesSaved(
           ...doneLines(order, entries),
           // Two drawings of one file say its hidden slides and what drew it once.
           ...new Set([...order.drawn.values()].flatMap((d) => drawnLines(d.name, d.drawn))),
+          ...pictureLines([...order.drawn].flatMap(([key, d]) => picturesOf(d.name, d.drawn, placesOf(order, key)))),
           ...carriedLines(facts, name),
           `ao undo "${name}" puts the file back as it was before this save.`,
         ]),

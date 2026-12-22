@@ -1,7 +1,8 @@
 // What a receipt says of a Word file, workbook or deck drawn as pages: what its pages hold in a reader's words, what
 // was left out and how to take it in, and what drew it, with each face drawn with another.
 import type { Brought } from "@agentic-office/service/ao/pdf";
-import type { DeckDrawn, Drawn, Lacking, SheetPages, WordDrawn, WorkbookDrawn } from "@agentic-office/service/print";
+import type { DeckDrawn, Drawn, KindDrawn, Lacking, SheetPages, WordDrawn, WorkbookDrawn } from "@agentic-office/service/print";
+import { picturesWhat, pixelsSaid } from "./picture-receipt.ts";
 
 const plural = (n: number, one: string, many = `${one}s`): string =>
   `${n} ${n === 1 ? one : many}`;
@@ -16,6 +17,7 @@ const PROGRAM = { deck: "PowerPoint", workbook: "Excel", word: "Word" } as const
 export function drawnWhat(name: string, d: Drawn): string {
   const f = d.facts;
   if (f.kind === "deck") return deckWhat(name, f);
+  if (f.kind === "picture") return picturesWhat([{ name, pages: d.pages }]);
   return f.kind === "workbook" ? sheetsWhat(name, f) : wordWhat(name, f);
 }
 
@@ -88,16 +90,21 @@ function wordLines(f: WordDrawn): string[] {
   return [...(changesSaid(f) === null ? [] : [marked]), ...(commentsSaid(f) === null ? [] : [comment])];
 }
 
-/** A handout's paper and why: "Letter portrait". */
-export const paperOf = (d: Drawn): string | null =>
-  d.facts.kind !== "deck" || d.facts.paper === null ? null : `${d.facts.paper} portrait`;
+/** A handout's paper, or a lone picture's: "Letter portrait". */
+export function paperOf(d: Drawn): string | null {
+  const f = d.facts;
+  if (f.kind === "deck") return f.paper === null ? null : `${f.paper} portrait`;
+  const [page, ...more] = f.kind === "picture" ? f.pages : [];
+  return page === undefined || more.length > 0 ? null : `${page.paper} ${page.landscape ? "landscape" : "portrait"}`;
+}
 
-/** What else a reader of the receipt must know of the drawing, a line each. */
+/** What else a reader of the receipt must know of the drawing, a line each; pictures are told together (picture-receipt.ts). */
 export function drawnLines(name: string, d: Drawn): string[] {
   const f = d.facts;
+  if (f.kind === "picture") return [];
   const own =
     f.kind === "deck" ? deckLines(name, f) : f.kind === "workbook" ? sheetLines(name, f) : wordLines(f);
-  return [...lackLines(name, f.lacks), ...own, drawnBy(d)];
+  return [...lackLines(name, f.lacks), ...own, drawnBy(d.producer, f)];
 }
 
 function deckLines(name: string, f: DeckDrawn): string[] {
@@ -218,9 +225,9 @@ function sheetLines(name: string, f: WorkbookDrawn): string[] {
 }
 
 /** "Drawn by LibreOffice 24.2, not PowerPoint: Calibri drawn with Carlito (same widths)." */
-export function drawnBy(d: Drawn): string {
-  const by = `Drawn by ${d.producer ?? "the converter"}, not ${PROGRAM[d.facts.kind]}`;
-  const faces = d.facts.faces.map((s) =>
+function drawnBy(producer: string | null, f: KindDrawn): string {
+  const by = `Drawn by ${producer ?? "the converter"}, not ${PROGRAM[f.kind]}`;
+  const faces = f.faces.map((s) =>
     s.sameWidths
       ? `${s.named} drawn with ${s.drawnWith} (same widths)`
       : `"${s.named}" is not installed here, drawn with ${s.drawnWith}, so its lines may end elsewhere`,
@@ -239,6 +246,7 @@ function slidesSaid(xs: readonly number[]): string {
 export function drawnFrom(name: string, d: Drawn): Brought[] {
   const f = d.facts;
   if (f.kind === "workbook") return sheetsFrom(name, f, d.pages);
+  if (f.kind === "picture") return f.pages.map((p, k) => ({ file: name, page: k + 1, what: pixelsSaid(f, p, k + 1) }));
   if (f.kind === "word") return Array.from({ length: d.pages }, (_, k) => ({ file: name, page: k + 1 }));
   const p = f.pages;
   const per = p.as === "handout" ? p.perPage : 1;

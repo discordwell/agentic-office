@@ -1,4 +1,4 @@
-// The print settings a person writes after a Word file's, workbook's or deck's name, each part after a `·`:
+// The print settings a person writes after a Word file's, workbook's, deck's or picture's name, each part after a `·`:
 // `talk.pptx · 3 slides a page, lines for notes · Letter`, `budget.xlsx · sheets "Costs", "Staff"`, `report.docx ·
 // with changes`. Read into PrintSettings, and written back the same way. A word not read is refused with the forms
 // the file's kind takes, never passed over.
@@ -11,13 +11,17 @@ export function printKind(name: string): PrintKind | null {
   if (/\.pptx$/iu.test(name)) return "deck";
   if (/\.xlsx$/iu.test(name)) return "workbook";
   if (/\.docx$/iu.test(name)) return "word";
-  return null;
+  return PICTURE.test(name) ? "picture" : null;
 }
+
+/** A picture's name, of a kind ao reads or one it names as not read (core/pdf/pictures). */
+const PICTURE = /\.(?:jpe?g|jpe|jfif|png|tiff?|hei[cf]|webp|avif|gif|bmp|jp2)$/iu;
 
 export const PRINT_FORMS: Readonly<Record<PrintKind, string>> = {
   deck: "`slides` (one a page, the default), `3 slides a page` (1, 2, 3, 4, 6 or 9), `3 slides a page, lines for notes`, `slides with notes`, `A4` or `Letter` for a handout, `hidden slides too`",
   workbook: '`sheets "Costs", "Staff"` (only those), `as set` (the file\'s own scale and page breaks)',
   word: "`with changes` (tracked changes shown as Word marks them)",
+  picture: "`A4` or `Letter`",
 };
 
 const PER_PAGE: ReadonlySet<number> = new Set([1, 2, 3, 4, 6, 9]);
@@ -102,6 +106,13 @@ function workbookOf(parts: readonly string[]): PrintRead {
   return { ok: true, settings: { kind: "workbook", sheets, asSet } };
 }
 
+function pictureOf(parts: readonly string[]): PrintRead {
+  const papers: Readonly<Record<string, HandoutPaper>> = { a4: "A4", letter: "Letter" };
+  const other = parts.find((p) => papers[p.toLowerCase()] === undefined);
+  if (other !== undefined) return notRead("picture", other);
+  return { ok: true, settings: { kind: "picture", paper: papers[parts.at(-1)?.toLowerCase() ?? ""] ?? null } };
+}
+
 /** The settings after a file's name, `·` between parts; none: the kind's defaults. */
 export function readPrint(kind: PrintKind, words: string): PrintRead {
   const parts = words
@@ -110,6 +121,7 @@ export function readPrint(kind: PrintKind, words: string): PrintRead {
     .filter((p) => p !== "");
   if (kind === "deck") return deckOf(parts);
   if (kind === "workbook") return workbookOf(parts);
+  if (kind === "picture") return pictureOf(parts);
   const other = parts.find((p) => p.toLowerCase() !== "with changes");
   return other !== undefined
     ? notRead("word", other)
@@ -131,5 +143,6 @@ export function printWords(s: PrintSettings): string {
     parts.push(`sheets ${s.sheets.map((n) => `"${n}"`).join(", ")}`);
   if (s.kind === "workbook" && s.asSet) parts.push("as set");
   if (s.kind === "word" && s.withChanges) parts.push("with changes");
+  if (s.kind === "picture" && s.paper !== null) parts.push(s.paper);
   return parts.map((p) => ` · ${p}`).join("");
 }

@@ -31,6 +31,7 @@ cannot be written whole; any other save adds one revision.
 | `ao save <file> [--track] [--author <n>] [--close]` | Writes the folder's edits into the file, and prints the receipt.                                            |
 | `ao new <file> [--like <other.docx>]`               | Makes a new `.docx`, `.xlsx` or `.pptx`, and lays it out as `open` does.                                    |
 | `ao new <file.pdf> --from <a.pdf> <b.pdf>...`       | Makes a PDF of those PDFs' pages in the order given, and lays it out as `open` does.                        |
+| `ao new <file.pdf> --from <scan.jpg> <photo.png>...` | Makes a PDF of pictures, a page each in the order given: JPEG, PNG or TIFF, upright and whole, a JPEG's data as it is. |
 | `ao new <file.pdf> --from "<talk.pptx> · <settings>"` | Draws a Word file, workbook or deck as PDF pages through LibreOffice, with print settings after `·`: a handout of 1 to 9 slides a page, notes pages, a workbook's sheets with wide ones fitted a page wide, a Word file with its changes accepted or marked. |
 | `ao new <file.docx> --from <file.pdf>`              | Makes a Word file of a PDF's words, headings, lists, tables and page set-up, and says what it did not carry. |
 | `ao undo <file>`                                    | Puts the file back as it was before the last save, up to a day after its folder was closed.                 |
