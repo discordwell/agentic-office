@@ -4,7 +4,7 @@ import type { Named } from "../../wml/index.ts";
 import { TOKEN } from "../../xml/index.ts";
 
 /** The element names a view block's source can be. */
-export const IDENTITY_NAMES: readonly string[] = ["w:p", "w:tbl", "w:tr", "w:sdt"];
+export const IDENTITY_NAMES: readonly string[] = ["w:p", "w:tbl", "w:tr", "w:tc", "w:sdt"];
 
 /** Each element of a name, by token index, mapped to its order among elements of that name. */
 export function ordinals(n: Named, name: string): Map<number, number> {

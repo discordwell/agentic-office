@@ -28,12 +28,8 @@ function identity(b: ViewBlock): readonly [string, number, string] {
       return ["w:p", s.para.at, "s"];
     case "tbl":
       return ["w:tbl", s.table.at, "t"];
-    case "row": {
-      if (s.cell === undefined) return ["w:tr", s.row.at, "r"];
-      // A cell is known by its last paragraph, whose mark no deletion takes (ops/delete.ts, lastProblem).
-      const last = s.cell.blocks.findLast((x) => x.k === "p");
-      return last === undefined ? ["w:tc", s.cell.at, "c"] : ["w:p", last.at, "c"];
-    }
+    case "row":
+      return s.cell === undefined ? ["w:tr", s.row.at, "r"] : ["w:tc", s.cell.at, "c"];
     case "sdt":
       return ["w:sdt", s.sdt.at, "d"];
   }
