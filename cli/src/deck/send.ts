@@ -13,6 +13,7 @@ import { pieceNames, resolvedText, slideNames } from "./made-names.ts";
 import { joinedWhy, reasonOf } from "./reasons.ts";
 import { lookWhy } from "./typed-look.ts";
 import { rounds } from "./rounds.ts";
+import { inTurn, placedAfter } from "./stands-after.ts";
 import { andCarried, waited, type Holds } from "./waits.ts";
 
 /** Ops a call sends at most: a deck call holds up to 400. */
@@ -311,13 +312,18 @@ export async function sendAll(
     written.filter((c) => c.slide === null || !deleted.has(c.slide) || "delete" in c.op),
     holds,
   );
-  // A copy is made of the slide as the base holds it, as the copy's file was, before the save changes the original.
+  // A copy is made of the slide as the base holds it, as the copy's file was, before the save changes the original; the
+  // slides that stay are in place first, as a copy goes after one of them.
   const copies = live.filter((c) => c.tool === "deck.slides" && "duplicate" in c.op);
-  await byTool(t, st, copies, holds);
+  const moves = copies.length === 0 ? [] : live.filter(isSlideMove);
+  await byTool(t, st, moves, holds);
+  for (const turn of inTurn(copies)) await byTool(t, st, turn.map((c) => placedAfter(c, st.made)), holds);
   await byTool(
     t,
     st,
-    live.filter((c) => c.after === null && !copies.includes(c)),
+    live
+      .filter((c) => c.after === null && !copies.includes(c) && !moves.includes(c))
+      .map((c) => placedAfter(c, st.made)),
     holds,
   );
   // After the slides are in place: a new slide's own ops, and the sections, which `after` "" marks.

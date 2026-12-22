@@ -29,6 +29,7 @@ import { waitingElsewhere, type Staying } from "./replaces.ts";
 import { flagsShown, headFlags, headWhys } from "./line-says.ts";
 import { landings, sectionOps, splitOf, type Placed } from "./sections.ts";
 import { elsewhere, homesOf } from "./elsewhere.ts";
+import { standsAfter } from "./stands-after.ts";
 
 export interface FolderDiff {
   readonly changes: readonly Change[];
@@ -274,20 +275,15 @@ export function folderDiff(
   changes.push(...moves, ...hides(now, wasOf));
   const added = new Map<string, string>();
   // Each slide's number, date and footer as the save's adds find them, a new slide's as it gets them (comes.ts).
-  const stands = (s: SlideBase, x?: { readonly doc: SlideDoc }): InOrder => {
+  const shownAs = (s: SlideBase, x?: { readonly doc: SlideDoc }): InOrder => {
     const was = baseDocs.get(s.file)?.doc;
     return { layout: s.layout, shows: was === undefined ? null : shownOn(was, x?.doc ?? was, footer), added: false };
   };
-  const { order, at } = asAdded(base.slides, now, deleted, stands);
+  const { order, at } = asAdded(base.slides, now, deleted, shownAs);
   now.forEach((x, i) => {
     if (x.slide !== null) return;
     const prev = now[i - 1];
-    const after =
-      prev === undefined
-        ? { after: "start" }
-        : prev.slide === null
-          ? {}
-          : { after: prev.slide.anchor };
+    const stands = standsAfter(now, i);
     const of = x.copyOf;
     // The duplicate copies the slide as the base holds it, before the save's other ops (send.ts), as the copy's file
     // was: the copy's own changes then go onto the new slide in the save's second pass (copies.ts).
@@ -295,11 +291,7 @@ export function folderDiff(
     if (of !== null && original !== undefined) {
       order[at[i] ?? i] = { layout: of.layout, shows: shownOn(original, x.doc, footer), added: true };
       const title = titleIn(original, original, of.title);
-      const dup = copyChange(x.file, { anchor: of.anchor, title }, original, x.doc);
-      changes.push({
-        ...dup,
-        op: { ...dup.op, ...("after" in after && after.after !== "start" ? after : {}) },
-      });
+      changes.push({ ...copyChange(x.file, { anchor: of.anchor, title }, original, x.doc), stands });
       added.set(x.file, titleIn(x.doc, original, of.title));
       // Its lines of other slides' pieces hold those pieces' slides here; its second pass says them (verbs.ts).
       elsewhere(x.file, of.anchor, x.doc, homes, problems);
@@ -332,7 +324,7 @@ export function folderDiff(
       problems.push(...refused);
       return;
     }
-    changes.push({ ...made.add, op: { ...made.add.op, ...after }, carries: onIt }, ...made.follow);
+    changes.push({ ...made.add, stands, carries: onIt }, ...made.follow);
     added.set(x.file, made.title);
   });
   // A deletion whose words a new line on another slide holds waits for that line (replaces.ts).

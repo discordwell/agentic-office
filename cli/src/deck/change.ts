@@ -3,6 +3,7 @@
 // one op a call (doc.insert, deck.place) sends each change as its own call.
 import type { InchBox } from "@agentic-office/service/ao/deck";
 import type { DeckTool } from "./engine.ts";
+import type { StandsAfter } from "./stands-after.ts";
 
 export interface At {
   readonly file: string;
@@ -29,6 +30,8 @@ export interface Change {
    * add makes; null when it names only existing anchors.
    */
   readonly after: string | null;
+  /** A new slide's add or a copy: the slide it goes after, once the copies are made (stands-after.ts). */
+  readonly stands?: StandsAfter;
   /** The key of the new piece this add makes, which its follow-ups name as their `after`. */
   readonly makes?: string;
   /** A new slide's add: the placeholders its lines give facts of their own, each by its name, with the key the facts name. */
