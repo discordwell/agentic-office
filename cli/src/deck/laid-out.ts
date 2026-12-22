@@ -7,7 +7,7 @@ import { aoPorts, type Ports } from "../ports.ts";
 import { advisedIn, followed, saidFollowed } from "./advised.ts";
 import { withDepartures } from "./departs.ts";
 import { openDeckTurn, wholeProjection } from "./engine.ts";
-import { faintLooks, withFaint } from "./faint.ts";
+import { faintLines, faintLooks, withFaint } from "./faint.ts";
 import { overflowing, overflowingLeft, ownAtOpen } from "./faults.ts";
 import { layoutOf, readBase, type DeckBase, type Layout } from "./folder.ts";
 import type { Before } from "./lone-words.ts";
@@ -32,7 +32,7 @@ export async function laidOut(
   const s = settled(withFaint(saidFollowed(d.x, before), d.faint, own?.faint ?? null), d.signs, own);
   const laid = {
     ...d,
-    deckLines: [...d.deckLines, ...s.lines],
+    deckLines: [...d.deckLines, ...faintLines(d.faint, own?.faint ?? null), ...s.lines],
     quiet: s.quiet,
     advised: advisedIn(s.x, before),
     ...(host.guide === undefined ? {} : { guide: host.guide }),

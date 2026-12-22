@@ -36,7 +36,7 @@ import { colorFacts, groundsOf, groundsShown, nameOf, type BehindCtx, type Words
 import { drawnFacts, inkSeen, slideFit } from "./drawn.ts";
 import { faintCells } from "./faint-cells.ts";
 import { faintMarks } from "./faint-marks.ts";
-import { faintLine, faintOn, type Faint } from "./faint.ts";
+import { faintOn, type Faint } from "./faint.ts";
 import { brokenIn } from "./broken-words.ts";
 import { loneOf, type Before } from "./lone-words.ts";
 import type { LaidWith } from "./folder.ts";
@@ -372,7 +372,7 @@ export function withDepartures(
     };
   };
   const instead = oneFigures(deck.model, (m) => views.get(m) ?? null);
-  const deckLines = [languagesLine(deck.model, xml), ...facesLine(deck.model), ...(most === null ? [] : [usualLine(most)]), ...faintLine(faint)];
+  const deckLines = [languagesLine(deck.model, xml), ...facesLine(deck.model), ...(most === null ? [] : [usualLine(most)])];
   const bands = new Map(
     fits.flatMap((sf, i) => {
       const [band, anchor] = [sf === null ? null : filledOf(deck.model, sf), x.slides[i]?.anchor];
