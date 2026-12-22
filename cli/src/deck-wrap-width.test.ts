@@ -1,8 +1,8 @@
 // A cell or line a save makes take two lines where its siblings take one is named with the width that shows it on one
 // line, a table's widths or a box's w, and the ⚑ says the wrap may stay: it never asks for the words to be cut, and the
 // receipt's last line does not call it still to answer. Where a table or box so wide would reach the slide's edge, the
-// ⚑ says that instead of a width. A box a connector is joined to, which a save does not size, is offered no width. A
-// width is offered only where it clears the piece beside it; where that piece is in the way, shorter words are.
+// ⚑ says that instead of a width. A box a connector is joined to is offered one too, and its connector follows. A width
+// is offered only where it clears the piece beside it; where that piece is in the way, shorter words are.
 import { readFileSync, writeFileSync } from "node:fs";
 import { box, writePptx, type GPiece } from "@agentic-office/bench/generator/pptx";
 import { afterEach, expect, it } from "vitest";
@@ -193,21 +193,19 @@ it("names the box's w that shows a two-line line on one line, and that it may st
   ]);
 });
 
-it("names no width for a box a connector is joined to, whose width a save refuses", async () => {
+it("names the width for a box a connector is joined to, which follows it there", async () => {
   const file = written("Vintrel joined.pptx", sailings(0.9, 9, joinedStore()));
   await ao("open", file);
   const { said } = await rewritten(file, /\} Flask$/u, (l) => l.replace(/Flask$/u, LONG_LINE));
-  const flag = flagOf(said, LONG_LINE);
-  expect({
-    stays: flag.endsWith("every other line in its box takes one: it may stay as it is"),
-    width: /\bw \d/u.test(flag),
-    cut: CUT.test(flag),
-    toAnswer: lastLine(said).includes("still to answer"),
-  }).toEqual({ stays: true, width: false, cut: false, toAnswer: false });
+  const [, w = ""] = /: w (\d+\.\d\d) shows it on one line, or it may stay as it is$/u.exec(flagOf(said, LONG_LINE)) ?? [];
+  expect(Number(w)).toBeGreaterThan(4);
   const after = await rewritten(file, /\{[a-z0-9]+\} text box · x 0\.90 y 4\.00 w 4\.00 /u, (l) =>
-    l.replace(" w 4.00 ", " w 6.00 "),
+    l.replace(" w 4.00 ", ` w ${w} `),
   );
-  expect(after.said).toMatch(/Not written: \{[a-z0-9]+\} is joined .*: write `w 4\.00 h [\d.]+` back on its line/u);
+  expect(after.said).not.toContain("Not written");
+  expect(after.said).toContain("1 arrow follows the pieces it joins");
+  expect(after.now).toMatch(new RegExp(` right to \\{[a-z0-9]+\\} left · x ${(0.9 + Number(w)).toFixed(2)} `, "u"));
+  expect([after.said, after.now].map((t) => t.includes("every other line in its box"))).toEqual([false, false]);
 });
 
 /** A text box of one short line, `x` inches from the left, beside the kit box. */

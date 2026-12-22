@@ -1,6 +1,5 @@
-// A save refuses to move a box a connector joins, or to size the connector, and its reason names the piece the line
-// moved, what joins it and the box to write back: never a connector "attached to" a box the line did not move, nor a
-// connector attached to itself. A new line of a shape the deck draws (a rounded rectangle) is refused with the guide's
+// A save moves a box a connector joins and the connector goes along; a size typed for the connector alone is named as
+// not written, once, with what moves it, and the folder shows the connector's own box again. A new line of a shape the deck draws (a rounded rectangle) is refused with the guide's
 // route to the deck's own, on a slide that stands and on a new slide: copying the file of a slide that holds one.
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -90,24 +89,26 @@ const anchorOf = (file: string, find: RegExp): string => {
   return /^\{([a-z0-9]+)\}/u.exec(line ?? "")?.[1] ?? "";
 };
 
-it("names the joined box a line moved and the box to write back", async () => {
+it("moves a joined box with its connector, and names a size typed for the connector alone", async () => {
   const file = await opened();
   const moved = anchorOf(file, /seal the lid/u);
-  const connector = anchorOf(file, /^\{[a-z0-9]+\} connector · /u);
+  const connector = anchorOf(file, new RegExp(`(?:arrow|line) from .*\\{${moved}\\}`, "u"));
   edit(file, 1, /seal the lid/u, (l) => l.replace("y 2.30", "y 3.30"));
-  const out = (await ao("save", file)).text;
-  const refusal = out.split("\n").find((l) => l.includes(`{${moved}} moved to x 4.00 y 3.30`)) ?? "";
-  expect(refusal).toContain(`Not written: {${moved}} is joined `);
-  expect(refusal).toContain("write `x 4.00 y 2.30` back on its line");
-  expect(refusal).not.toContain("attached to");
-  // The connector's own line sized: the reason names it as a connector, once.
-  edit(file, 1, /seal the lid/u, (l) => l.replace("y 3.30", "y 2.30"));
-  edit(file, 1, /^\{[a-z0-9]+\} connector · /u, (l) => l.replace("w 1.40", "w 2.40"));
-  const sized = (await ao("save", file)).text;
-  const line = sized.split("\n").find((l) => l.includes(`{${connector}} sized to`)) ?? "";
-  expect(line).toContain(`Not written: {${connector}} is a connector`);
-  expect(line).toContain("write `w 1.40 h 0.00` back on its line");
-  expect(line).not.toContain(`attached to {${connector}}`);
+  const first = await ao("save", file);
+  expect(first.exit).toBe(0);
+  expect(first.text).toContain(`{${moved}} moved to x 4.00 y 3.30`);
+  expect(first.text).toContain("1 arrow follows the pieces it joins");
+  const shown = (): string =>
+    readFileSync(slidePath(file, 1), "utf8").split("\n").find((l) => l.startsWith(`{${connector}} `)) ?? "";
+  expect(shown()).toContain(" · x 2.60 y 2.70 w 1.40 h 1.00");
+  const before = shown();
+  edit(file, 1, new RegExp(`^\\{${connector}\\} `, "u"), (l) => l.replace("w 1.40", "w 2.40"));
+  const sized = await ao("save", file);
+  expect(sized.exit).toBe(1);
+  const said = sized.text.split("\n").filter((l) => l.includes(`{${connector}}`));
+  expect(said).toHaveLength(1);
+  expect(said[0]).toContain(`the box typed for {${connector}}: it goes where the pieces it joins go, so move those`);
+  expect(shown()).toBe(before);
 });
 
 it("points a new rounded rectangle at copying the file of a slide that holds the deck's own", async () => {

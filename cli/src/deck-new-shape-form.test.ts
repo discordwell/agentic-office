@@ -80,7 +80,7 @@ it("copies a new rounded rectangle and refuses a new connector with the forms a 
   const path = slidePath(file, 1);
   const opened = readFileSync(path, "utf8");
   expect(opened).toMatch(/^\{[a-z0-9]+\} rounded rectangle · /mu);
-  expect(opened).toMatch(/^\{[a-z0-9]+\} connector · /mu);
+  expect(opened).toMatch(/^\{[a-z0-9]+\} arrow from |^\{[a-z0-9]+\} line from /mu);
   writeFileSync(path, `${opened.trimEnd()}\n${SHAPE}\nconnector · x 5.60 y 2.70 w 1.40 h 0.00\n`);
   const first = await ao("save", file);
   expect({
