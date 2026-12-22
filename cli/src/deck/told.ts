@@ -103,7 +103,7 @@ export function told(
 ): Said & { readonly lower: ReadonlySet<string>; readonly flagged: boolean } {
   const own = languagesTold(p.file, ownTold(figuresTold(x.sent.written, base, layout), layout));
   const settled = new Set([...x.touched].filter((a) => !x.filling.has(a)));
-  const bands = x.failed.length > 0 ? { said: [], asFull: new Set<string>() } : bandLines(base, layout, settled, x.ink);
+  const bands = x.failed.length > 0 ? { said: [], asFull: new Set<string>(), stood: new Set<string>() } : bandLines(base, layout, settled, x.ink);
   const onPieces = newFlags(
     new Map(flagFiles(base).map((s) => [s.anchor, base.files[s.file] ?? ""] as const)),
     new Map(

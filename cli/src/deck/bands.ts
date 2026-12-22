@@ -186,7 +186,7 @@ const BARED = 0.1;
  * Whether a slide's content area is emptier than before the save, or empty at another place: a piece moved a little
  * leaves a slide someone else made as full as it was. True for a slide the folder's base says nothing of, a new one.
  */
-function emptier(was: readonly number[] | undefined, now: readonly number[]): boolean {
+function emptier(was: readonly number[] | undefined, now: readonly number[], less = LESS): boolean {
   const [top = 0, foot = 0, ...old] = was ?? [];
   if (was === undefined || foot <= top) return true;
   const pairs = (xs: readonly number[]): (readonly [number, number])[] =>
@@ -196,7 +196,7 @@ function emptier(was: readonly number[] | undefined, now: readonly number[]): bo
   const both = before.flatMap(([a, b]) => after.map(([c, d]) => Math.max(0, Math.min(b, d) - Math.max(a, c))));
   const kept = both.reduce((n, x) => n + x, 0);
   const share = (n: number): number => n / (foot - top);
-  return share(length(before) - length(after)) > LESS || share(length(before) - kept) > BARED;
+  return share(length(before) - length(after)) > less || share(length(before) - kept) > BARED;
 }
 
 /** A slide's line in a receipt, with the slide's anchor. */
@@ -257,19 +257,24 @@ export interface Bands {
   readonly said: readonly SlideSaid[];
   /** The slides whose pieces it reshaped and left as full as they were: their empty space is their author's, by anchor. */
   readonly asFull: ReadonlySet<string>;
+  /** Those, and the slides whose words alone it changed, a line fewer at most: no drawing's note names their lower part. */
+  readonly stood: ReadonlySet<string>;
 }
 
 export function bandLines(base: DeckBase, disk: Layout, touched: ReadonlySet<string>, before: InkBefore): Bands {
-  const asFull = new Set<string>();
+  const [asFull, stood] = [new Set<string>(), new Set<string>()];
   const said = disk.base.slides.flatMap((s) => {
+    if (!touched.has(s.anchor)) return [];
     const band = disk.bands.get(s.anchor);
-    if (band === undefined || band.said === null || !touched.has(s.anchor)) return [];
-    if (!reshaped(base, disk, s.anchor, s.file)) return [];
-    if (emptier(before(s.anchor), band.ink)) return [{ anchor: s.anchor, line: `- ${s.file}: ${band.said}${filledBy(disk, s.file, band.ink)}` }];
+    const shaped = reshaped(base, disk, s.anchor, s.file);
+    const less = band === undefined ? shaped : emptier(before(s.anchor), band.ink, shaped ? LESS : BARED);
+    if (!less) stood.add(s.anchor);
+    if (!shaped || band === undefined || band.said === null) return [];
+    if (less) return [{ anchor: s.anchor, line: `- ${s.file}: ${band.said}${filledBy(disk, s.file, band.ink)}` }];
     asFull.add(s.anchor);
     return [];
   });
-  return { said, asFull };
+  return { said, asFull, stood };
 }
 
 /** A ⚑ line on a slide's empty lower part: where its content ends, or the room under it (contracts deck-view words). */
@@ -279,14 +284,14 @@ const LOWER =
 /**
  * Each empty space named once, with one thing to do: a slide's band line names its space, so its ⚑ lines on its empty
  * lower part are left out of `flags`, as are those of a slide the save left as full as it was. `lower`: the slides whose
- * empty lower part the receipt names, or leaves to its author, by anchor, whose drawing's note on it is left out too.
+ * empty lower part the receipt names, or leaves to its author, by anchor, whose drawing's note on it is left out.
  */
 export function spaceOnce(
   flags: readonly SlideSaid[],
-  { said, asFull }: Bands,
+  { said, asFull, stood }: Bands,
 ): { readonly flags: SlideSaid[]; readonly lower: ReadonlySet<string> } {
   const banded = new Set([...said.map((b) => b.anchor), ...asFull]);
   const kept = flags.filter((f) => !(banded.has(f.anchor) && LOWER.test(f.line)));
   const flagged = kept.filter((f) => LOWER.test(f.line)).map((f) => f.anchor);
-  return { flags: kept, lower: new Set([...banded, ...flagged]) };
+  return { flags: kept, lower: new Set([...banded, ...stood, ...flagged]) };
 }
