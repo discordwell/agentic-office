@@ -1,6 +1,7 @@
 // Workbook coordinates and operations, beside DocOp in ops.ts so a caller in another feature reaches them without
 // a ring. The schemas are in contracts/src/sheet/ops.ts.
 import type { Brand } from "@agentic-office/ids";
+import type { NewRule } from "./colour-rule.ts";
 import type { PageSettings } from "./page-settings.ts";
 
 /** <sheet sheetId> in xl/workbook.xml: unique, and kept by Excel across renames and moves. */
@@ -351,8 +352,8 @@ export interface FormatCells {
 }
 /**
  * A conditional format or a drop-down list moved to other cells: `from` its areas as the file holds them, `to`
- * the areas it covers after; no area removes it. No `from` area: a new drop-down list on `to`, offering `list`.
- * "filter": the sheet's filter buttons, one area each side.
+ * the areas it covers after; no area removes it. No `from` area: a new drop-down list on `to`, offering `list`, or a
+ * new conditional format of `make`. "filter": the sheet's filter buttons, one area each side.
  */
 export interface RuleMove {
   readonly kind: "conditional" | "validation" | "filter";
@@ -361,6 +362,10 @@ export interface RuleMove {
   readonly to: readonly RangeAt[];
   /** A drop-down list's new choices as Excel writes its formula1: `"Yes,No"` typed in, or a range or a name. */
   readonly list?: string;
+  /** A new conditional format's rules; with `from`, each of its rules in order, null for one that stays as it is. */
+  readonly make?: readonly (NewRule | null)[];
+  /** The priority a new conditional format takes, the rules from it on going after it; none: after every rule. */
+  readonly first?: number;
 }
 export type TabOp =
   | { readonly op: "add_sheet"; readonly name: string; readonly after: SheetKey | null }

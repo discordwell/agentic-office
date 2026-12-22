@@ -203,6 +203,32 @@ function intersected(t: Tokens, model: WorkbookModel, one: ReadonlySet<Token>): 
   return null;
 }
 
+/**
+ * A colour rule's formula as it will be stored, no "=" before it, or the refusal. Excel works a rule's formula out as
+ * an array one, so a range where one value is taken stands; a cell of another sheet, which the rules written here
+ * cannot read, does not.
+ */
+export function checkTest(
+  text: string,
+  host: SheetModel,
+  model: WorkbookModel,
+  address: string,
+): CheckedFormula {
+  const bad = (position: number, problem: string): CheckedFormula => ({
+    ok: false,
+    reason: { code: "formula_invalid", at: address, formula: text, position, problem },
+  });
+  const first = tokenizeFormula(quoteSheets(text, model));
+  if (!first.ok) return bad(first.at + 1, first.why);
+  const t = tokenizeFormula(plainFunctions(first.tokens));
+  if (!t.ok) return bad(t.at + 1, t.why);
+  const refused = refusedToken(t.tokens, model, host, address);
+  if (refused !== null) return { ok: false, reason: refused };
+  const away = t.tokens.list.find((k) => k.kind === "ref" && k.prefix !== null);
+  if (away !== undefined) return bad(away.start + 1, "another_sheet");
+  return { ok: true, stored: storedFormula(t.tokens.text), notes: [] };
+}
+
 /** The formula as it will be stored, with its repairs; or the refusal. `text` starts with "=". */
 export function checkFormula(
   text: string,

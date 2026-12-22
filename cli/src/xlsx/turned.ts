@@ -10,6 +10,7 @@ import { cutEdits, NONE_CUT, type Cut } from "./cut-lines.ts";
 import { openSheetTurn } from "./engine.ts";
 import { laidOutNow, type XlsxBase } from "./folder.ts";
 import type { WorkbookLayout } from "./layout.ts";
+import { rulesSaid } from "./rules-said.ts";
 import { callsOf, type Sent } from "./send.ts";
 import { sendSetIn } from "./set-in.ts";
 import { heldBack, type Held } from "./whole-sheet.ts";
@@ -41,6 +42,8 @@ export interface Turned {
   /** What the time ran out before, of the lines that do not wait with their sheet. */
   readonly cut: Cut;
   readonly after: After;
+  /** What each colour rule the save made does in the saved file (rules-made.ts). */
+  readonly rules: readonly string[];
 }
 
 /** A turn's calls; `held`: the edits that are to wait; `after`: null where the turn was dropped for them. */
@@ -49,6 +52,7 @@ interface Attempt {
   readonly cut: readonly SheetEdit[];
   readonly held: Held;
   readonly after: After | null;
+  readonly rules: readonly string[];
 }
 
 /** The edits sent in one turn, and closed, which writes them, unless `heldOf` finds edits that are to wait. */
@@ -72,7 +76,7 @@ async function attempt(
     const inTime = edits.filter((e) => !late.has(e));
     const again = await sendAgain(t, h.file, now.model, inTime, within.sent);
     const held = heldOf(again, cut);
-    if (held.edits.size > 0) return { sent: again, cut, held, after: null };
+    if (held.edits.size > 0) return { sent: again, cut, held, after: null, rules: [] };
     const sent = await sendSetIn(t, h.file, now.model, again, limit);
     // The close keeps the version the folder was laid out from, which ao undo puts back.
     await t.close([base.version]);
@@ -83,7 +87,9 @@ async function attempt(
     const after = laidOutNow(p, h);
     if (typeof after === "string")
       throw new Error(`the save wrote ${p.name} so it reads no more: ${after}`);
-    return { sent, cut, held, after };
+    const written = sent.applied.flatMap((x) => x.edits);
+    const rules = await rulesSaid(p.file, now.model, written, ports.of("xlsx").calculator, limit);
+    return { sent, cut, held, after, rules };
   } finally {
     await ports.close();
   }
@@ -110,6 +116,7 @@ export async function turned(
         waiting,
         cut: { edits: a.cut, seconds: turn.limit.seconds },
         after: a.after,
+        rules: a.rules,
       };
     refused.push(...a.sent.refused.filter((r) => a.held.edits.has(r.edit)));
     waiting.push(...a.held.problems);
@@ -120,6 +127,7 @@ export async function turned(
         waiting,
         cut: NONE_CUT,
         after: { version: turn.base.version, layout: turn.now },
+        rules: [],
       };
   }
 }

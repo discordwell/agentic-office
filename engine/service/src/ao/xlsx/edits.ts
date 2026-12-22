@@ -7,7 +7,7 @@ import type {
   PrintInput,
   TabItem,
 } from "@agentic-office/contracts";
-import type { Area, ChartLookIn, Expect, ValueInput } from "@agentic-office/types";
+import type { Area, ChartLookIn, Expect, NewRule, ValueInput } from "@agentic-office/types";
 import { typed } from "./text.ts";
 
 export interface From {
@@ -145,6 +145,9 @@ export type SheetEdit =
         readonly to: readonly Area[];
         /** The list's new formula1 (lists.ts). */
         readonly list?: string;
+        /** A colour rule made, or a standing one's rules in other words, and the priority a new one takes. */
+        readonly make?: readonly (NewRule | null)[];
+        readonly first?: number;
       };
       /** Its new range names the rows as the save's inserts leave them, so it goes after them (late-rules.ts). */
       readonly late?: true;

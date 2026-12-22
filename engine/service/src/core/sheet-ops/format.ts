@@ -18,8 +18,10 @@ import { argbOf } from "../sheet-write/index.ts";
 import type { SheetModel, StyleClass, WorkbookModel } from "../sml/index.ts";
 import { startXf } from "./classes.ts";
 import { filterRefusal } from "./filter-check.ts";
+import type { RuleGrowth } from "./fill-rules.ts";
 import { LineLooks, lineCells, linesOf, wholeAxis } from "./format-lines.ts";
 import { listProblem, listSheetGone } from "./rule-list.ts";
+import { plannedRule } from "./rule-plan.ts";
 import {
   addressAt,
   cellsOf,
@@ -291,7 +293,7 @@ const meets = (a: readonly Area[], b: readonly Area[]): boolean =>
 /** Why a rule with no `from` cannot be a new drop-down list on its cells, or null when it can. */
 function newListProblem(model: WorkbookModel, sheet: SheetModel, r: RuleMove): string | null {
   if (r.kind !== "validation" || r.list === undefined)
-    return "a save makes no new rule but a drop-down list";
+    return "a new rule is a drop-down list or a colour rule";
   if (r.to.length === 0) return "a new list names the cells it goes on";
   const held = sheet.validations.find((v) => meets(v.at, r.to));
   if (held !== undefined)
@@ -300,26 +302,34 @@ function newListProblem(model: WorkbookModel, sheet: SheetModel, r: RuleMove): s
 }
 
 /** The op's conditional formats and drop-down lists moved or removed, each named by its areas as the file holds them. */
-function rulesMoved(ctx: PlanContext, op: FormatCells): RuleMove[] | RefusalReason {
-  const out: RuleMove[] = [];
+function rulesMoved(ctx: PlanContext, op: FormatCells): RuleGrowth[] | RefusalReason {
+  const out: RuleGrowth[] = [];
   for (const [k, r] of (op.rules ?? []).entries()) {
     const sheet = writableSheet(ctx.model, r.sheet);
     if ("code" in sheet) return sheet;
     const gone = r.list === undefined ? null : listSheetGone(ctx.model, r.list);
     if (gone !== null) return gone;
+    const planned = plannedRule(ctx, sheet, r);
+    if ("code" in planned) return planned;
+    if (r.from.length === 0 && planned.make !== undefined) {
+      out.push(planned);
+      continue;
+    }
     if (r.from.length === 0) {
-      const made = out.filter((m) => m.sheet === r.sheet && m.from.length === 0);
+      const made = out.filter(
+        (m) => m.sheet === r.sheet && m.from.length === 0 && m.make === undefined,
+      );
       const why = made.some((m) => meets(m.to, r.to))
         ? "two new lists of the op take the same cells, and a cell takes one"
         : newListProblem(ctx.model, sheet, r);
       if (why !== null) return invalid(`rules[${k}]`, why, NEW_LIST);
-      out.push(r);
+      out.push(planned);
       continue;
     }
     if (r.kind === "filter") {
       const why = filterRefusal(ctx.doc, sheet, r, k);
       if (why !== null) return why;
-      out.push(r);
+      out.push(planned);
       continue;
     }
     const held = r.kind === "conditional" ? sheet.conditional : sheet.validations;
@@ -340,7 +350,7 @@ function rulesMoved(ctx: PlanContext, op: FormatCells): RuleMove[] | RefusalReas
       if (why !== null)
         return invalid(`rules[${k}].list`, why, "a list's choices, or the cells it reads");
     }
-    out.push(r);
+    out.push(planned);
   }
   return out;
 }

@@ -22,6 +22,7 @@ import type { SheetModel, WorkbookModel } from "../sml/index.ts";
 import { filterNames, filterSplices, type FilterMove } from "./filter-move.ts";
 import { mergeSplices } from "./merges.ts";
 import { anchoredFirst, ruleFormulaAt } from "./rule-anchor.ts";
+import { madeSplices, type MadeAt, type RuleMade } from "./rule-made.ts";
 import {
   elementRange,
   escapeText,
@@ -45,6 +46,8 @@ export interface RuleGrowth {
   readonly to: readonly RangeAt[];
   /** A drop-down list's new formula1 (rule-list.ts); undefined keeps its choices. With no `from`, a new list. */
   readonly list?: string;
+  /** A conditional format's rules made or written anew (rule-made.ts). With no `from`, a new one. */
+  readonly make?: RuleMade;
 }
 
 const covers = (a: RangeAt, at: CellAt): boolean =>
@@ -140,7 +143,9 @@ const isRemoval = (r: RuleGrowth, kind: RuleGrowth["kind"]): boolean =>
 function movedFormulas(t: XmlTokens, el: number, r: RuleGrowth): XmlSplice[] {
   const held =
     r.kind === "conditional"
-      ? childrenNamed(t, el, "cfRule").flatMap((rule) => ruleFormulas(t, rule))
+      ? childrenNamed(t, el, "cfRule").flatMap((rule, k) =>
+          r.make?.rules[k] == null ? ruleFormulas(t, rule) : [],
+        )
       : [...(r.list === undefined ? ["formula1"] : []), "formula2"].flatMap((name) => {
           const f = childNamed(t, el, name);
           return f === undefined ? [] : elementFormula(t, f);
@@ -221,6 +226,17 @@ function newListSplices(
   return [{ from: at, to: at, text: whole }];
 }
 
+/** The conditional formats a save makes or writes anew, each with its element where it has one. */
+const madeOf = (
+  mine: readonly RuleGrowth[],
+  found: readonly { readonly r: RuleGrowth; readonly el: number }[],
+): MadeAt[] =>
+  mine.flatMap((r) => {
+    if (r.make === undefined || r.to.length === 0) return [];
+    const el = r.from.length === 0 ? null : found.find((f) => f.r === r)?.el;
+    return el === undefined ? [] : [{ el, to: anchoredFirst(r.to), made: r.make }];
+  });
+
 /**
  * Each sheet's part with every grown or moved rule's sqref written, on the element whose sqref reads its old areas,
  * a changed list's formula1 written, each rule moved to no area removed, and each new list written; the filter
@@ -250,10 +266,14 @@ export function rulesEdits(
     });
     const lists =
       els.validation.length - found.filter((f) => isRemoval(f.r, "validation")).length + made.length;
-    const splices: XmlSplice[] = mergeSplices(
-      t,
-      mine.flatMap((r) => (r.kind === "merge" ? r.from : [])),
-    );
+    const gone = new Set(found.flatMap((f) => (isRemoval(f.r, "conditional") ? [f.el] : [])));
+    const splices: XmlSplice[] = [
+      ...mergeSplices(
+        t,
+        mine.flatMap((r) => (r.kind === "merge" ? r.from : [])),
+      ),
+      ...madeSplices(t, madeOf(mine, found), gone, ["dataValidations", ...AFTER_VALIDATIONS]),
+    ];
     const moved = mine.find((r) => r.kind === "filter");
     const [from, to] = [moved?.from[0], moved?.to[0]];
     if (from !== undefined && to !== undefined) {
@@ -275,7 +295,7 @@ export function rulesEdits(
 
 /** A conditional format's test as its new first cell holds it, "A2>0", where that is another than it was. */
 function testNow(sheet: SheetModel | undefined, r: RuleGrowth): string | undefined {
-  if (r.kind !== "conditional" || r.to.length === 0) return undefined;
+  if (r.kind !== "conditional" || r.to.length === 0 || r.make !== undefined) return undefined;
   const areas = sqrefText(r.from);
   const tests = sheet?.conditional
     .filter((c) => c.from === "main" && sqrefText(c.at) === areas)

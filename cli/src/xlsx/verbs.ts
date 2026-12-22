@@ -184,7 +184,8 @@ async function saved(
   const t = await turned(turn, collected.edits, collected.problems);
   if (renamed !== null) oneUndo(p, renamed.before);
   const sent = { ...t.sent, applied: [...was.applied, ...t.sent.applied] };
-  return answered(s, t.after, [...collected.problems, ...t.waiting], sent, t.cut);
+  const notes = [...s.notes, ...t.rules];
+  return answered({ ...s, notes }, t.after, [...collected.problems, ...t.waiting], sent, t.cut);
 }
 
 /** The last two saves the folder can undo, a save's renames and its rest, as one from the version `before`. */

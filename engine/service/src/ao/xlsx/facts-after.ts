@@ -168,8 +168,9 @@ function noteLine(n: Note, after: WorkbookModel): string | null {
     case "table_reference":
       return `${n.at} reads ${n.range}, all of a table's rows: name it ${n.use}, so a row added to the table counts`;
     case "rule_extended":
-      // A list given other choices on its own cells says so on its line's receipt line.
-      return n.from === n.to ? null : ruleLine(n);
+      // A list given other choices on its own cells says so on its line's receipt line, and a new colour rule has a
+      // line of its own (rules-made.ts).
+      return n.from === n.to || (n.from === "" && n.what === "conditional") ? null : ruleLine(n);
     case "number_from_text":
       return `${n.at} took "${n.from}" as the number ${n.to}`;
     case "format_typed":

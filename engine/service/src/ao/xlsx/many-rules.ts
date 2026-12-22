@@ -42,7 +42,7 @@ export function rulesOf(
     const was = near.find((b) => b.text.endsWith(words)) ?? near[0];
     const why =
       was === undefined
-        ? "no such line is laid out for this sheet, and a save makes no new conditional rule"
+        ? "no such line is laid out for this sheet: write each new rule on a line of its own"
         : `it stands for ${was.rules.length} rules, and no change of it is written: write it back as \`${was.text}\`, or in its place a line for each rule to keep, as \`${was.rules[0] === undefined ? "" : ruleText(was.rules[0])}\``;
     problems.push({ file: "format.md", line: l.line, text: l.text, why });
     return was?.rules ?? [];

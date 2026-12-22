@@ -298,7 +298,9 @@ export function looksEdits(
   const shown = shownLooks(model);
   const many: ManyLine[] = [];
   const reads = linesOf(text, problems, rules, many);
-  ruleEdits(base.rules, [...rules, ...rulesOf(base.many, many, problems)], edits, problems);
+  const names = new Set(model.names.map((n) => n.name.toLowerCase()));
+  const now = [...rules, ...rulesOf(base.many, many, problems)].toSorted((a, b) => a.line - b.line);
+  ruleEdits(base.rules, now, names, edits, problems);
   for (const r of reads) {
     const key = `${r.sheet}!${r.range}`;
     seen.add(key);

@@ -3,6 +3,7 @@ export * from "./anchor.ts";
 export * from "./stamp.ts";
 export * from "./ops.ts";
 export type * from "./section.ts";
+export * from "./colour-rule.ts";
 export * from "./sheet.ts";
 export type * from "./page-settings.ts";
 export * from "./deck.ts";

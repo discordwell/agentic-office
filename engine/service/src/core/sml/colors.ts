@@ -128,7 +128,7 @@ export function colorOf(t: XmlTokens, i: number | undefined, palette: Palette): 
   return indexed === null ? null : (palette.indexed[indexed] ?? null);
 }
 
-const NAMED: readonly (readonly [string, string])[] = [
+export const NAMED: readonly (readonly [string, string])[] = [
   ["black", "000000"],
   ["white", "FFFFFF"],
   ["red", "FF0000"],
@@ -138,12 +138,14 @@ const NAMED: readonly (readonly [string, string])[] = [
   ["blue", "0070C0"],
   ["dark blue", "002060"],
   ["yellow", "FFFF00"],
+  ["dark yellow", "9C5700"],
   ["orange", "FFC000"],
   ["purple", "7030A0"],
   ["grey", "808080"],
   ["light grey", "D9D9D9"],
   ["light blue", "DDEBF7"],
   ["light green", "E2EFDA"],
+  ["light red", "FFC7CE"],
   ["light yellow", "FFF2CC"],
 ];
 

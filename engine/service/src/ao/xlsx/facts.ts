@@ -213,7 +213,7 @@ function lookOnlyLine(sheet: SheetModel): string[] {
 const WAYS: readonly (readonly [RegExp, string])[] = [
   [
     /^conditional formats? on /u,
-    "a conditional format is moved, grown or removed on its `conditional` line in format.md",
+    "a conditional format is moved, grown, changed or removed on its `conditional` line in format.md, and a new one is a new line there",
   ],
   [
     /^[A-Z0-9:$ ]+ takes /u,

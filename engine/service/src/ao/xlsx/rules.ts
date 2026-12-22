@@ -2,13 +2,13 @@
 // `validation B2:B40: takes one of: Yes, No`. A line is matched to its rule by its words: a new range moves the rule,
 // more ranges on its line or on a second line with its words grow it, and its line removed removes it. A list's line
 // with other choices on the list's cells gives it those choices (lists.ts). A list's line on cells no validation has
-// makes a new list; a save makes no other new rule.
-import { translateFormula } from "../../core/formula/index.ts";
+// makes a new list, and a colour rule's line with words of its own makes a new one (colour-rules.ts).
 import type { SheetModel, WorkbookModel } from "../../core/sml/index.ts";
 import { formatA1, parseA1, type Area } from "@agentic-office/types";
 import type { Problem, SheetEdit } from "./edits.ts";
 import { listChoices, validationWords } from "./facts.ts";
 import { listChange, newListOf, type ListOf } from "./lists.ts";
+import { asksApart, newColour, rewordedColour } from "./colour-rules.ts";
 
 export type RuleKind = "conditional" | "validation";
 
@@ -21,6 +21,9 @@ export interface RuleLine {
   readonly line: number;
   /** A drop-down list's rule as the file holds it; undefined on a line as the agent wrote it. */
   readonly list?: ListOf;
+  /** A conditional format as the file holds it: the first of its rules' priorities, and each one's look. */
+  readonly priority?: number;
+  readonly dxfs?: readonly (number | null)[];
 }
 
 const PATH = "format.md";
@@ -36,14 +39,22 @@ const namedCells = (model: WorkbookModel, formula: string): string | undefined =
     (n) => n.builtin === null && n.name.toLowerCase() === formula.replace(/^=/u, "").toLowerCase(),
   )?.formula;
 
-/** The sheet's rules as format.md shows them; x14 rules, which a save does not write, are left to the sheet's facts. */
+/** The sheet's rules as format.md shows them, its colour rules in the order they apply; x14 rules, which a save does not write, are left to the sheet's facts. */
 export function sheetRules(model: WorkbookModel, sheet: SheetModel): Omit<RuleLine, "line">[] {
   const of = (kind: RuleKind, areas: readonly Area[], words: string | null) =>
     words === null ? [] : [{ sheet: sheet.name, kind, areas, words }];
   return [
     ...sheet.conditional
       .filter((c) => c.from === "main")
-      .flatMap((c) => of("conditional", c.at, c.summary.trim() || "a rule of its own")),
+      .map((c) => ({ c, priority: Math.min(...c.rules.map((r) => r.priority)) }))
+      .toSorted((a, b) => a.priority - b.priority)
+      .flatMap(({ c, priority }) =>
+        of("conditional", c.at, c.summary.trim() || "a rule of its own").map((r) => ({
+          ...r,
+          priority,
+          dxfs: c.rules.map((x) => x.dxf),
+        })),
+      ),
     ...sheet.validations
       .filter((v) => v.from === "main")
       .flatMap((v) =>
@@ -92,7 +103,7 @@ export function readRule(sheet: string, line: number, text: string): RuleLine | 
 
 const keyOf = (r: Pick<RuleLine, "sheet" | "kind" | "words">): string =>
   `${r.sheet}|${r.kind}|${r.words}`;
-const same = (a: readonly Area[], b: readonly Area[]): boolean =>
+export const sameAreas = (a: readonly Area[], b: readonly Area[]): boolean =>
   a.map(a1).join(" ") === b.map(a1).join(" ");
 const meets = (a: readonly Area[], b: readonly Area[]): boolean =>
   a.some((x) =>
@@ -134,9 +145,7 @@ function moveEdit(
  */
 function newRule(r: RuleLine, base: readonly RuleLine[], edits: SheetEdit[]): string | null {
   const list = `\`validation ${r.areas.map(a1).join(" ")}: takes one of: Yes, No\``;
-  const one = `no line makes a new rule but a drop-down list, ${list}, or \`takes one of: (from D2:D9)\` for choices in cells`;
-  if (r.kind !== "validation")
-    return `no ${r.kind} rule of ${r.sheet} reads "${r.words}", and a save makes no new ${r.kind} rule: to give these cells a rule the sheet has, add their range to that rule's line; ${one}`;
+  const one = `among validations, no line makes a new rule but a drop-down list, ${list}, or \`takes one of: (from D2:D9)\` for choices in cells`;
   const held = base.find((b) => b.sheet === r.sheet && b.kind === r.kind && meets(b.areas, r.areas));
   if (held !== undefined)
     return `${held.areas.map(a1).join(" ")} has a validation already, \`${ruleText(held)}\`, and a cell takes one: change that rule's line, or name cells no rule covers`;
@@ -156,27 +165,15 @@ function newRule(r: RuleLine, base: readonly RuleLine[], edits: SheetEdit[]): st
   return null;
 }
 
-/** What a rule whose test names its first cell's own column or row asks of a cell of another column; "" for any other. */
-function ownTest(b: RuleLine): string {
-  const test = /^.*\bwhen (.+)$/u.exec(b.words)?.[1];
-  const a = b.areas[0];
-  if (test === undefined || a === undefined) return "";
-  const beside = { row: a.top, col: a.right + 1 };
-  const moved = translateFormula(test, { row: a.top, col: a.left }, beside)?.text;
-  if (moved === undefined || moved === test) return "";
-  const at = a1({ top: beside.row, bottom: beside.row, left: beside.col, right: beside.col });
-  return `, each new cell tested by its own cells, ${at} by ${moved} and not by ${test}`;
-}
-
 /** A stray line read as rule `b` with its words changed: a list's new choices, else a problem that says what to do. */
 function rewordedEdit(r: RuleLine, b: RuleLine, edits: SheetEdit[]): string | null {
   const change = b.list === undefined ? null : listChange(b.list, r.words);
   if (change?.kind === "write")
     edits.push(moveEdit(b, r.areas, [r.line], { formula: change.formula, line: r }));
-  else if (change?.kind === "same" && !same(r.areas, b.areas))
+  else if (change?.kind === "same" && !sameAreas(r.areas, b.areas))
     edits.push(moveEdit(b, r.areas, [r.line]));
   if (change !== null && change.kind !== "refused") return null;
-  const back = `write the line back as \`${ruleText(b)}\`, with other ranges if you want${ownTest(b)}`;
+  const back = `write the line back as \`${ruleText(b)}\`, with other ranges if you want`;
   return change?.kind === "refused"
     ? change.why
     : b.list === undefined
@@ -190,8 +187,8 @@ function rewordedEdit(r: RuleLine, b: RuleLine, edits: SheetEdit[]): string | nu
  * there are grows the first rule that stays.
  */
 function twinEdits(twins: readonly RuleLine[], lines: readonly RuleLine[], edits: SheetEdit[]): void {
-  const lost = twins.filter((b) => !lines.some((l) => same(l.areas, b.areas)));
-  const free = lines.filter((l) => !twins.some((b) => same(l.areas, b.areas)));
+  const lost = twins.filter((b) => !lines.some((l) => sameAreas(l.areas, b.areas)));
+  const free = lines.filter((l) => !twins.some((b) => sameAreas(l.areas, b.areas)));
   const more = free.slice(lost.length);
   const grown = twins.find((b) => !lost.slice(free.length).includes(b));
   for (const b of twins) {
@@ -223,15 +220,15 @@ function rewordedOf(
   strays: readonly RuleLine[],
   reworded: Map<RuleLine, RuleLine>,
 ): Set<RuleLine> {
-  const lost = rules.filter((b) => !lines.some((l) => same(l.areas, b.areas)));
-  const free = lines.filter((l) => !rules.some((b) => same(l.areas, b.areas)));
+  const lost = rules.filter((b) => !lines.some((l) => sameAreas(l.areas, b.areas)));
+  const free = lines.filter((l) => !rules.some((b) => sameAreas(l.areas, b.areas)));
   const out = new Set<RuleLine>();
   for (const b of lost) {
     if (out.size >= lost.length - free.length) break;
     const mine = strays.filter(
       (s) => s.sheet === b.sheet && s.kind === b.kind && meets(s.areas, b.areas) && !reworded.has(s),
     );
-    const stray = mine.find((s) => same(s.areas, b.areas)) ?? mine[0];
+    const stray = mine.find((s) => sameAreas(s.areas, b.areas)) ?? mine[0];
     if (stray === undefined) continue;
     reworded.set(stray, b);
     out.add(b);
@@ -243,8 +240,8 @@ function rewordedOf(
 function movedEdit(b: RuleLine, lines: readonly RuleLine[], edits: SheetEdit[]): void {
   const to = lines
     .flatMap((l) => l.areas)
-    .filter((a, i, all) => all.findIndex((x) => same([x], [a])) === i);
-  if (!same(to, b.areas))
+    .filter((a, i, all) => all.findIndex((x) => sameAreas([x], [a])) === i);
+  if (!sameAreas(to, b.areas))
     edits.push(
       moveEdit(
         b,
@@ -261,21 +258,35 @@ function byKey(rules: readonly RuleLine[]): Map<string, RuleLine[]> {
   return out;
 }
 
+/** A line in the words of a rule that keeps its own line, on another column its test would then ask other cells of. */
+const apartOf = (l: RuleLine, rules: readonly RuleLine[], all: readonly RuleLine[]): boolean =>
+  rules.length > 0 &&
+  rules.every((b) => asksApart(b, l) && all.some((x) => keyOf(x) === keyOf(b) && sameAreas(x.areas, b.areas)));
+
+const colourEdit = (made: SheetEdit | string, edits: SheetEdit[]): string | null => {
+  if (typeof made === "string") return made;
+  edits.push(made);
+  return null;
+};
+
 /**
  * Each rule whose lines now cover other cells, as a move to the cells they name together; one whose words no line
  * holds is removed; a list's line with other choices on the list's cells gives it those, and leaves another list with
- * the same choices as it is. A list's line whose words no rule of the sheet has makes a new list; any other such line
- * is a problem: a save makes no other new rule.
+ * the same choices as it is. A list's line whose words no rule of the sheet has makes a new list, and a colour rule's
+ * a new one or the rule on its cells in those words.
  */
 export function ruleEdits(
   base: readonly RuleLine[],
-  now: readonly RuleLine[],
+  all: readonly RuleLine[],
+  names: ReadonlySet<string>,
   edits: SheetEdit[],
   problems: Problem[],
 ): void {
-  const byWords = byKey(now);
   const groups = byKey(base);
-  const strays = now.filter((r) => !groups.has(keyOf(r)));
+  const apart = new Set(all.filter((l) => apartOf(l, groups.get(keyOf(l)) ?? [], all)));
+  const now = all.filter((l) => !apart.has(l));
+  const byWords = byKey(now);
+  const strays = all.filter((r) => apart.has(r) || !groups.has(keyOf(r)));
   const reworded = new Map<RuleLine, RuleLine>();
   for (const [key, rules] of groups) {
     const lines = byWords.get(key) ?? [];
@@ -285,9 +296,21 @@ export function ruleEdits(
     if (only !== undefined) movedEdit(only, lines, edits);
     else twinEdits(rest, lines, edits);
   }
+  const ruleOf = (l: RuleLine): RuleLine | undefined =>
+    apart.has(l)
+      ? undefined
+      : (reworded.get(l) ??
+        groups.get(keyOf(l))?.find((b) => sameAreas(b.areas, l.areas)) ??
+        groups.get(keyOf(l))?.[0]);
+  const colour = { base: base.filter((b) => b.kind === "conditional"), now: all, ruleOf, names };
   for (const r of strays) {
     const b = reworded.get(r);
-    const why = b === undefined ? newRule(r, base, edits) : rewordedEdit(r, b, edits);
+    const why =
+      r.kind === "conditional"
+        ? colourEdit(b === undefined ? newColour(r, colour) : rewordedColour(r, b, colour), edits)
+        : b === undefined
+          ? newRule(r, base, edits)
+          : rewordedEdit(r, b, edits);
     if (why !== null) problems.push({ file: PATH, line: r.line, text: ruleText(r), why });
   }
 }

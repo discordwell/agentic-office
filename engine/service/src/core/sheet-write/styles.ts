@@ -1,7 +1,8 @@
 // Append-only styles: a new xf goes at the end of cellXfs, a new number format gets an id of at least 164 and above
 // every id in use, a new font, fill or border is appended when a format needs one, and each count moves. No existing entry
-// changes, so every cell that shares an xf keeps sharing it. cellStyleXfs and dxfs are untouched. An entry
-// equal to the one a format asks for is reused, so a format applied twice adds nothing.
+// changes, so every cell that shares an xf keeps sharing it. cellStyleXfs is untouched, and dxfs takes the look of a
+// new colour rule (rule-dxf.ts). An entry equal to the one a format asks for is reused, so a format applied twice adds
+// nothing.
 import type { OpenDocument } from "@agentic-office/contracts";
 import {
   BORDER_SIDES,
@@ -9,22 +10,15 @@ import {
   type FormatProps,
   type LookPart,
   type PartName,
+  type RuleLook,
   type XfIndex,
 } from "@agentic-office/types";
 import { partXml, relationshipsOf, type PartEdit } from "../opc/index.ts";
 import { formatCode, type WorkbookModel } from "../sml/index.ts";
-import {
-  attributesOf,
-  childElements,
-  elementRange,
-  localName,
-  spliceXml,
-  tagName,
-  TOKEN,
-  type XmlSplice,
-  type XmlTokens,
-} from "../xml/index.ts";
-import { el, keyOf, readEl, withAttr, withKid, writeEl, type El } from "./elements.ts";
+import { localName, spliceXml, tagName, type XmlSplice, type XmlTokens } from "../xml/index.ts";
+import { el, keyOf, withAttr, withKid, writeEl, type El } from "./elements.ts";
+import { dxfOf } from "./rule-dxf.ts";
+import { appended, listOf, startOf, type List } from "./style-lists.ts";
 
 const FIRST_CUSTOM = 164;
 // Built-in ids whose code is the same in every language: 5 to 8, 14 and 22 follow the system's settings.
@@ -55,27 +49,6 @@ const FONT_PARTS: { readonly [P in LookPart]?: readonly string[] } = {
   font: ["name", "family", "charset", "scheme"],
 };
 
-interface List {
-  readonly container: number | null;
-  readonly items: El[];
-  readonly base: number;
-  /** Each entry's key to its first index. */
-  readonly keys: Map<string, number>;
-}
-
-function listOf(t: XmlTokens, container: string, item: string): List {
-  const c = childElements(t, t.root).find((k) => localName(tagName(t, k)) === container);
-  const items =
-    c === undefined
-      ? []
-      : childElements(t, c)
-          .filter((k) => localName(tagName(t, k)) === item)
-          .map((k) => readEl(t, k));
-  const keys = new Map<string, number>();
-  for (const [i, e] of items.entries()) if (!keys.has(keyOf(e))) keys.set(keyOf(e), i);
-  return { container: c ?? null, items, base: items.length, keys };
-}
-
 /** "#1F4E79" or "1f4e79" as ARGB, or null when it is not six hex digits. */
 export function argbOf(color: string): string | null {
   const m = /^#?([0-9A-Fa-f]{6})$/u.exec(color.trim());
@@ -90,6 +63,7 @@ export class StyleWriter {
   private readonly fonts: List;
   private readonly fills: List;
   private readonly borders: List;
+  private readonly dxfs: List;
   private readonly numFmts: Map<number, string>;
   private readonly addedFmts: [number, string][] = [];
 
@@ -105,6 +79,7 @@ export class StyleWriter {
     this.fonts = t === null ? empty() : listOf(t, "fonts", "font");
     this.fills = t === null ? empty() : listOf(t, "fills", "fill");
     this.borders = t === null ? empty() : listOf(t, "borders", "border");
+    this.dxfs = t === null ? empty() : listOf(t, "dxfs", "dxf");
     this.numFmts = new Map(model.styles.numFmts);
   }
 
@@ -208,6 +183,11 @@ export class StyleWriter {
     }
     const next = withKid(x, "alignment", a.attrs.size === 0 ? null : a, ["protection", "extLst"]);
     return withAttr(next, "applyAlignment", "1");
+  }
+
+  /** The index of a colour rule's look among the workbook's dxfs: one it has, or a new one. */
+  dxf(look: RuleLook): number {
+    return this.index(this.dxfs, dxfOf(look));
   }
 
   /** The xf equal to `from` with these properties changed: an existing one, or a new one appended. */
@@ -338,7 +318,7 @@ export class StyleWriter {
   /** The styles part with every appended entry and moved count, or null when nothing was appended. */
   edit(): PartEdit | null {
     const t = this.tokens;
-    const grew = [this.xfs, this.fonts, this.fills, this.borders].some(
+    const grew = [this.xfs, this.fonts, this.fills, this.borders, this.dxfs].some(
       (l) => l.items.length > l.base,
     );
     if (t === null || this.part === null || (!grew && this.addedFmts.length === 0)) return null;
@@ -347,8 +327,17 @@ export class StyleWriter {
     const splices: XmlSplice[] = [];
     for (const l of [this.fonts, this.fills, this.borders, this.xfs])
       splices.push(...appended(t, l, p));
-    splices.push(...this.formats(t, p));
+    splices.push(...this.formats(t, p), ...this.looks(t, p));
     return { part: this.part, text: spliceXml(t.source, splices) };
+  }
+
+  /** The dxfs appended, in a <dxfs> of their own, before what CT_Stylesheet has after it, where the part has none. */
+  private looks(t: XmlTokens, p: string): XmlSplice[] {
+    const all = this.dxfs.items;
+    if (this.dxfs.container !== null || all.length === 0) return appended(t, this.dxfs, p);
+    const at = startOf(t, ["tableStyles", "colors", "extLst"]);
+    const text = `<${p}dxfs count="${all.length}">${all.map((e) => writeEl(e, p)).join("")}</${p}dxfs>`;
+    return [{ from: at, to: at, text }];
   }
 
   private formats(t: XmlTokens, p: string): XmlSplice[] {
@@ -359,38 +348,8 @@ export class StyleWriter {
     const list = listOf(t, "numFmts", "numFmt");
     if (list.container !== null)
       return appended(t, { ...list, items: [...list.items, ...added] }, p);
-    const next = childElements(t, t.root).find((k) =>
-      AFTER_NUMFMTS.includes(localName(tagName(t, k))),
-    );
-    const at = next === undefined ? (t.start[t.pair[t.root] ?? t.root] ?? 0) : (t.start[next] ?? 0);
+    const at = startOf(t, AFTER_NUMFMTS);
     const text = `<${p}numFmts count="${added.length}">${added.map((e) => writeEl(e, p)).join("")}</${p}numFmts>`;
     return [{ from: at, to: at, text }];
   }
-}
-
-/** The entries a list gained, before its end tag, and its count moved. */
-function appended(t: XmlTokens, l: List, p: string): XmlSplice[] {
-  if (l.container === null || l.items.length === l.base) return [];
-  const text = l.items
-    .slice(l.base)
-    .map((e) => writeEl(e, p))
-    .join("");
-  const out: XmlSplice[] = [];
-  const count = attributesOf(t, l.container).find((a) => a.name === "count");
-  if (t.kind[l.container] === TOKEN.empty) {
-    const r = elementRange(t, l.container);
-    const head = t.source.slice(r.from, r.to).replace(/\s*\/>$/u, "");
-    const counted =
-      count === undefined
-        ? head
-        : head.slice(0, count.valueStart - r.from) +
-          String(l.items.length) +
-          head.slice(count.valueEnd - r.from);
-    return [{ from: r.from, to: r.to, text: `${counted}>${text}</${tagName(t, l.container)}>` }];
-  }
-  if (count !== undefined)
-    out.push({ from: count.valueStart, to: count.valueEnd, text: String(l.items.length) });
-  const end = t.start[t.pair[l.container] ?? l.container] ?? 0;
-  out.push({ from: end, to: end, text });
-  return out;
 }

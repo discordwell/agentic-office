@@ -90,6 +90,8 @@ export function ruleCalls(sheet: string, edits: readonly SheetEdit[]): Call[] {
         from: e.rule.from.map(at),
         to: e.rule.to.map(at),
         ...(e.rule.list === undefined ? {} : { list: e.rule.list }),
+        ...(e.rule.make === undefined ? {} : { make: e.rule.make }),
+        ...(e.rule.first === undefined ? {} : { first: e.rule.first }),
       };
       return { op: "format", targets: [], rules: [rule] };
     };

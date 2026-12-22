@@ -45,6 +45,13 @@ const WORDS: Readonly<Record<string, string>> = {
   notContainsErrors: "not an error",
 };
 
+const TEXT_WORDS: Readonly<Record<string, string>> = {
+  containsText: "text contains",
+  notContainsText: "text does not contain",
+  beginsWith: "text begins with",
+  endsWith: "text ends with",
+};
+
 /** "a","b" as a list's literal text: "a,b" between quotes. */
 function listValues(type: string, formula1: string): readonly string[] | null {
   if (type !== "list" || !/^".*"$/su.test(formula1)) return null;
@@ -143,7 +150,7 @@ function ruleWords(t: XmlTokens, r: number, rule: Rule): string {
   const words = Object.hasOwn(RULE_WORDS, rule.type) ? RULE_WORDS[rule.type] : undefined;
   if (words !== undefined) return words(t, r, rule.formulas);
   const text = attr(t, r, "text");
-  if (text !== undefined) return `${rule.type} "${text}"`;
+  if (text !== undefined) return `${TEXT_WORDS[rule.type] ?? rule.type} "${text}"`;
   return Object.hasOwn(WORDS, rule.type) ? (WORDS[rule.type] ?? rule.type) : rule.type;
 }
 

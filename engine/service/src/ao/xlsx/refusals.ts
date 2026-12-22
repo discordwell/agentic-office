@@ -33,9 +33,11 @@ export const underMerge = (range: string, merge: string, first: string): string 
 
 const WORDS: { readonly [K in RefusalReason["code"]]?: (r: Of<K>) => string } = {
   formula_invalid: (r) =>
-    ARRAY_FORMS[r.problem] !== undefined
-      ? `${r.formula} ${ARRAY_FORMS[r.problem]}`
-      : `${r.formula} is no formula Excel reads (${r.problem.replaceAll("_", " ")} at character ${r.position})`,
+    r.problem === "another_sheet"
+      ? `${r.formula} reads another sheet, which a colour rule written here cannot: bring the value into a cell of this sheet, =${r.formula.replace(/^=/u, "")} beside the rows, and test that cell`
+      : ARRAY_FORMS[r.problem] !== undefined
+        ? `${r.formula} ${ARRAY_FORMS[r.problem]}`
+        : `${r.formula} is no formula Excel reads (${r.problem.replaceAll("_", " ")} at character ${r.position})`,
   function_unknown: (r) =>
     `Excel has no function ${r.name}${r.nearest.length === 0 ? "" : `: did you mean ${r.nearest.join(", ")}`}`,
   name_unknown: (r) =>
