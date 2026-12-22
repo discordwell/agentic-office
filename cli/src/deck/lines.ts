@@ -209,6 +209,16 @@ function withPiece(
   return k < n - 1 || anchorsOf(agent[k] ?? "").length > 0;
 }
 
+/** The block a line at `depth` stands in under line `k`: its head, `k` or the nearest line above further out, and its end. */
+function blockAt(out: readonly string[], k: number, depth: number): readonly [number, number] {
+  const of = (i: number): number => (out[i] ?? "").search(/\S|$/u);
+  let head = k;
+  while (head > 0 && of(head) >= depth) head--;
+  let end = head + 1;
+  while (end < out.length && of(end) > of(head)) end++;
+  return [head, end];
+}
+
 /**
  * Agent's line n put back: in place of the fresh line with its anchor (-1), laid onto it against the line `shown` holds
  * with that anchor, a row's in place of the row that shares a cell's; a line that sets one thing of the piece above it
@@ -255,7 +265,7 @@ function placeKept(
   const floor = Math.min(depth(out[k] ?? ""), depth(l));
   let end = k + 1;
   while (above !== undefined && end < out.length && depth(out[end] ?? "") > floor) end++;
-  const keyed = above === undefined ? null : keyedBack(out, [k, end], agent, n, l);
+  const keyed = above === undefined ? null : keyedBack(out, blockAt(out, k, depth(l)), agent, n, l);
   if (keyed !== null) return keyed;
   if (after >= 0) {
     out.splice(after + 1, 0, l);

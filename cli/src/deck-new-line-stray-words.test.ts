@@ -98,6 +98,19 @@ it("refuses an alt text taken out in the folder's words", async () => {
   expect(readFileSync(path, "utf8")).toContain("  alt: Firings by kiln");
 });
 
+it.each([
+  ["chart", `chart column · ${BOX}`, CHART],
+  ["table", `table · ${BOX}`, [...TABLE, "  alt: Firings by kiln"]],
+])("keeps a %s's emptied alt text line as its one line, and refuses it in the save after too", async (_, line, under) => {
+  const { file } = await added(line, ...under);
+  const path = slidePath(file, 2);
+  writeFileSync(path, readFileSync(path, "utf8").replace(/^ {2}alt: .*$/mu, "  alt: "));
+  for (const save of [1, 2]) {
+    expect((await ao("save", file)).text, `save ${save}`).toMatch(/keeps its alt text, "Firings by kiln"/u);
+    expect(readFileSync(path, "utf8").match(/^ {2}alt:.*$/gmu), `save ${save}`).toEqual(["  alt: "]);
+  }
+});
+
 it("says a deleted table stays since the pieces in its place are not written", async () => {
   const { file } = await newDeck(`${PLAIN}\ntable · ${BOX}\n${TABLE.join("\n")}`);
   const path = slidePath(file, 2);
