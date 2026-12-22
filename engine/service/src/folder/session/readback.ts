@@ -6,7 +6,7 @@
 // minted. A line a decision changed is compared in text alone, the agent's with the decision's text before it and the
 // rendering's with its text after (decided.ts). A new note's notes.md line is left out on both sides (restored.ts,
 // saved.ts), and its reference compared by its kind. Any other difference is the core's fault.
-import type { InlineToken, Mark } from "@agentic-office/contracts";
+import type { InlineToken } from "@agentic-office/contracts";
 import { foldMap } from "@agentic-office/contracts/fold";
 import type {
   FolderBase,
@@ -28,7 +28,7 @@ import { tokensMatchText } from "@agentic-office/contracts/marks";
 import { END_LINE } from "../docx/parse/line.ts";
 import { clauseNumber } from "../../core/styles/typed-numbers.ts";
 import type { DecidedText } from "./decided.ts";
-import { keptMarks, linkDiffers } from "./kept-marks.ts";
+import { asTurned, keptMarks, linkDiffers, type StyleMarks } from "./kept-marks.ts";
 import { coreFault, problem } from "./problems.ts";
 import { KIND, readFault } from "./read-faults.ts";
 import {
@@ -142,8 +142,7 @@ interface Styles {
   readonly was: string | null;
   /** A new line's: the style of the line its [like {anchor}] names, which it takes (read-lines.ts). */
   readonly like?: string | null;
-  /** The rendered block's style's own marks. */
-  readonly marks?: readonly Mark[];
+  readonly marks: StyleMarks;
   /** The rendered block is an item its style alone numbers: a line naming the style with no marker makes one. */
   readonly listed?: boolean;
 }
@@ -206,8 +205,8 @@ function differs(
   if (wrote.kind !== "block" || now.kind !== "block") return null;
   // Own look words are the format's to check, on either side (looks.ts). A new line takes the look of the block it
   // copies, hand-set formatting too.
-  const own = readLook(wrote.meta, false).meta;
-  const shown = readLook(now.meta, false).meta;
+  const own = asTurned(readLook(wrote.meta, false).meta, style.marks);
+  const shown = asTurned(readLook(now.meta, false).meta, style.marks);
   const copied = wrote.anchor === "new" && factsIn(own) === "";
   const seen = { ...now, meta: copied ? shown.filter((m) => !FACTS.has(m)) : shown };
   const tag = tagDiffers({ ...wrote, meta: own }, seen, style);
@@ -215,12 +214,7 @@ function differs(
   if (plain(wrote.text, notes.wrote) !== plain(now.text, notes.now)) return "the text";
   const link = linkDiffers(wrote.text, now.text);
   if (link !== null) return link;
-  return keptMarks(
-    was?.kind === "block" ? was.text : null,
-    wrote.text,
-    now.text,
-    style.marks ?? [],
-  );
+  return keptMarks(was?.kind === "block" ? was.text : null, wrote.text, now.text, style.marks);
 }
 
 /**
@@ -370,12 +364,16 @@ export function readsAsFolder(
     const b = base?.blocks.get(l.anchor as AnchorId)?.block;
     return b !== undefined && "style" in b ? b.style : null;
   };
-  const styleOf = (l: Shown): Styles => ({
-    now: styleIn(rendered, l),
-    was: styleIn(before, l),
-    marks: rendered.styleMarks?.get(l.anchor as AnchorId) ?? [],
-    listed: rendered.styleListed?.has(l.anchor as AnchorId) === true,
-  });
+  const marksIn = (base: FolderBase | null, l: Shown) => base?.styleMarks?.get(l.anchor as AnchorId) ?? [];
+  const styleOf = (l: Shown): Styles => {
+    const [now, was] = [styleIn(rendered, l), styleIn(before, l)];
+    return {
+      now,
+      was,
+      marks: { before: now === was ? marksIn(before, l) : null, now: marksIn(rendered, l) },
+      listed: rendered.styleListed?.has(l.anchor as AnchorId) === true,
+    };
+  };
   const problems: FolderProblem[] = [];
   for (let i = 0; i < Math.max(wrote.length, lines.length); i++) {
     const [a, r] = [wrote[i], lines[i]];

@@ -106,20 +106,34 @@ function lcs(a: readonly Word[], b: readonly Word[]): [number, number][] {
   return pairs;
 }
 
+/** The marks a line's style gives before the save, where the line keeps its style, and once it is saved. */
+export interface StyleMarks {
+  readonly before: readonly Mark[] | null;
+  readonly now: readonly Mark[];
+}
+
+/**
+ * What a line's [ ] says, without its "other formatting" where the save turns a mark of the line's own style: a word
+ * set by hand against the style may agree with it then, and one that agreed may stand against it.
+ */
+export const asTurned = (meta: readonly string[], { before, now }: StyleMarks): string[] =>
+  before === null || before.join() === now.join() ? [...meta] : meta.filter((m) => m !== "other formatting");
+
 /**
  * The marks of each word the agent kept from the base, against the rendering: the first that differs, or null. A mark
- * the line's style gives once saved (`given`) is not printed, so it is left out on both sides: a style the save first
- * gives a look may give a mark the words kept by hand.
+ * the line's style gives is not printed, so it is left out on both sides: a style the save first gives a look may give
+ * a mark the words kept by hand, and one that gives a mark no more leaves it to the words that have it by hand.
  */
 export function keptMarks(
   was: readonly InlineToken[] | null,
   wrote: readonly InlineToken[],
   now: readonly InlineToken[],
-  given: readonly Mark[],
+  style: StyleMarks,
 ): string | null {
   if (was === null) return null;
   const [w, a, r] = [wordsOf(was), wordsOf(wrote), wordsOf(now)];
   const kept = new Set(lcs(w, a).flatMap(([i, j]) => (w[i]?.marks === a[j]?.marks ? [j] : [])));
+  const given = [...style.now, ...(style.before ?? [])];
   const own = (x: Word | undefined): string =>
     (x?.marks ?? "")
       .split(",")
