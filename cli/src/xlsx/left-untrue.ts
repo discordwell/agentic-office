@@ -11,7 +11,7 @@ import { modelOf, type WorkbookLayout } from "./layout.ts";
 
 type Opened = Pick<WorkbookLayout, "doc" | "model">;
 
-const bookOf = ({ doc, model }: Opened): Book => ({
+export const bookOf = ({ doc, model }: Opened): Book => ({
   model,
   marks: (sheet) => {
     const marks = marksOf(doc, sheet);

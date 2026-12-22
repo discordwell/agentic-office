@@ -27,8 +27,8 @@ export interface Book {
 
 export interface StaleWorked {
   readonly edits: readonly PartEdit[];
-  /** Each formula cell given the engine's value, with the value it stored before. */
-  readonly written: readonly { readonly at: CellAt; readonly was: CellValue | null }[];
+  /** Each formula cell given the engine's value, with the value it stored before and the engine's. */
+  readonly written: readonly { readonly at: CellAt; readonly was: CellValue | null; readonly now: CellValue }[];
   /** Why the engine gave nothing, when it did not run to the end. */
   readonly notRun: string | null;
 }
@@ -124,7 +124,7 @@ export async function staleWorkedOut(
       now.model,
       writes.map((w) => ({ cell: w.cell, value: asCellValue(w.value) })),
     ),
-    written: writes.map((w) => ({ at: w.cell.at, was: w.cell.cached })),
+    written: writes.map((w) => ({ at: w.cell.at, was: w.cell.cached, now: asCellValue(w.value) })),
     notRun: null,
   };
 }

@@ -58,7 +58,7 @@ import {
 } from "./folder.ts";
 import { folderLines } from "./folder-lines.ts";
 import { keptLines } from "./kept.ts";
-import { bookLeft, stateSaid } from "./left-faults.ts";
+import { bookLeft, madeBy, stateSaid } from "./left-faults.ts";
 import { bookUntrue } from "./left-untrue.ts";
 import type { Folders } from "./lines-now.ts";
 import type { WorkbookLayout } from "./layout.ts";
@@ -298,7 +298,8 @@ function answered(
   });
   const stood = faultsIn(p);
   const untrue = bookUntrue(p, s.now, base.version, end.layout, s.env);
-  const faults = bookLeft({ before: s.now.model, after: end.layout.model, sent, states }, stood);
+  const made = madeBy(sent, s.now.model, end.layout.model);
+  const faults = bookLeft({ before: s.now.model, after: end.layout.model, made, states }, stood);
   keepFaults(p, [...faults, ...(untrue?.faults ?? stood.filter((f) => f.watch === undefined))], s.env);
   const all = sent.refused.length + problems.length === 0;
   const folder = folderLines(s.first, end.layout, { kept, wrote: s.seen, problems, lost }, moved);

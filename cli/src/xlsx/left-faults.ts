@@ -30,7 +30,7 @@ import { cellNeed, isFilled, narrowColumns, standInOf, type StandIn } from "@age
 import { formatA1, parseA1 } from "@agentic-office/types";
 import type { CellModel, SheetModel, WorkbookModel } from "@agentic-office/service/core/sml";
 import type { StillFault, Watch } from "../still-faults.ts";
-import { chartCovers, chartLine, chartsPlaced } from "./charts-over.ts";
+import { chartCovers, chartLine, chartsPlaced, type PlacedChart } from "./charts-over.ts";
 import { sheetPath } from "./layout.ts";
 import type { Sent } from "./send.ts";
 
@@ -158,10 +158,25 @@ const LOOKS: Readonly<Record<string, Look>> = {
 /** What formulas say, one after another. */
 const textsOf = (cells: readonly CellModel[]): string => cells.map((c) => c.formula?.stored ?? "").join("; ");
 
+/** What changed a workbook: a save's calls, or a change made outside ao as the edits that would make it. */
+export interface Made {
+  readonly edits: readonly SheetEdit[];
+  /** The cells that show an error now and did not, "Costs!D5", each with its cause where it is known. */
+  readonly errors: readonly { readonly at: string; readonly error: string; readonly cause?: string | null | undefined }[];
+  /** The charts put in or moved. */
+  readonly charts: readonly PlacedChart[];
+}
+
+export const madeBy = (sent: Sent, before: WorkbookModel, after: WorkbookModel): Made => ({
+  edits: [...new Set(sent.applied.flatMap((a) => a.edits))],
+  errors: sent.applied.flatMap((a) => (a.result.recalc.ran ? a.result.recalc.newErrors : [])),
+  charts: chartsPlaced(sent, before, after),
+});
+
 export interface LeftIn {
   readonly before: WorkbookModel;
   readonly after: WorkbookModel;
-  readonly sent: Sent;
+  readonly made: Made;
   /** The states the save gave that stand in another state's colour. */
   readonly states: readonly StateStands[];
 }
@@ -171,13 +186,13 @@ export const stateSaid = (x: StateStands): string =>
   `${sheetPath(x.sheet.name)}: ${some(x.cells)}: "${x.words}" ${x.seen}: ${x.fix}`;
 
 /** Where this save's own faults are. */
-function found({ before, after, sent, states }: LeftIn): Found[] {
-  const written = [...new Set(sent.applied.flatMap((a) => a.edits))];
+function found({ before, after, made, states }: LeftIn): Found[] {
+  const written = made.edits;
   const named = nowNamed(before, after);
   const at = (sheet: SheetModel, kind: string, cells: readonly string[], line: string | null, what = ""): Found => ({
     ...{ kind, sheet: String(sheet.key), cells, found: what, line: line ?? undefined },
   });
-  const errors = sent.applied.flatMap((a) => (a.result.recalc.ran ? a.result.recalc.newErrors : [])).flatMap((e) => {
+  const errors = made.errors.flatMap((e) => {
     const p = parseA1(e.at);
     const sheet = p.ok ? after.sheets.find((s) => s.name === p.sheet) : undefined;
     return !p.ok || sheet === undefined ? [] : [{ ...e, sheet, cell: a1({ row: p.range.top, col: p.range.left }) }];
@@ -209,7 +224,7 @@ function found({ before, after, sent, states }: LeftIn): Found[] {
       const said = { at: `sheet "${x.sheet.name}", ${some(x.cells)} "${x.words}"`, seen: x.seen, fix: upper(x.fix) };
       return [{ ...at(x.sheet, "state", x.cells, stateSaid(x), stateIn(after, x.sheet, first.at.row, first.at.col)), said }];
     }),
-    ...chartsPlaced(sent, before, after).map((c) => at(c.sheet, "chart", [String(c.n)], chartLine(c), c.title ?? "")),
+    ...made.charts.map((c) => at(c.sheet, "chart", [String(c.n)], chartLine(c), c.title ?? "")),
     ...unnamedColumns(before, after).map((u) => at(u.sheet, "unnamed", u.cells, unnamedLine(u), u.table)),
     ...faintStyled(before, after, written, UNREAD).map((f) => at(f.sheet, "faint", f.cells.map((c) => a1(c.at)), faintLine(f))),
   ];
