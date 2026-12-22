@@ -198,6 +198,12 @@ function runContent(n: Named, run: number, fresh: ReadonlySet<string>, apart: Ap
     .join("");
 }
 
+/** A run's own look, "" for one of none, an empty w:rPr as LibreOffice writes one included. */
+function runLook(n: Named, run: number): string {
+  const rPr = children(n, run).find((k) => n.name[k] === "w:rPr");
+  return rPr === undefined || bare(n, rPr) ? "" : canonical(n, rPr);
+}
+
 /** A paragraph's inline content: runs merged by their wrappers and properties, other markup in place. */
 function inline(n: Named, p: number, fresh: ReadonlySet<string>, apart: Apart): string {
   const items: { key: string; body: string }[] = [];
@@ -230,13 +236,11 @@ function inline(n: Named, p: number, fresh: ReadonlySet<string>, apart: Apart): 
       if (name === "w:r") {
         const content = children(n, c).filter((k) => n.name[k] !== "w:rPr");
         if (content.length > 0 && content.every((k) => freshMark(n, k, fresh))) continue;
-        const rPr = children(n, c).find((k) => n.name[k] === "w:rPr");
-        add(`${context}|${rPr === undefined ? "" : canonical(n, rPr)}`, runContent(n, c, fresh, apart));
+        add(`${context}|${runLook(n, c)}`, runContent(n, c, fresh, apart));
       } else if (name === "w:fldSimple") {
         // As the complex field it stands for, which a tracked deletion writes and Reject leaves.
         const first = children(n, c).find((k) => n.name[k] === "w:r") ?? -1;
-        const rPr = children(n, first).find((k) => n.name[k] === "w:rPr");
-        const key = `${context}|${rPr === undefined ? "" : canonical(n, rPr)}`;
+        const key = `${context}|${first < 0 ? "" : runLook(n, first)}`;
         const flags = ["dirty", "fldLock"]
           .flatMap((f) =>
             attr(n, c, "w", f) === undefined ? [] : [`w:${f}=${attr(n, c, "w", f)}`],
