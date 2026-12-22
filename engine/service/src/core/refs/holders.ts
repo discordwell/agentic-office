@@ -19,6 +19,7 @@ import { drawingsHolder } from "./parts/drawings.ts";
 import { extX14Holder } from "./parts/ext.ts";
 import { keptGuard } from "./parts/kept.ts";
 import { notesHolder, threadedHolder } from "./parts/notes.ts";
+import { pivotSourcesHolder } from "./parts/pivots.ts";
 import { tablesHolder } from "./parts/tables.ts";
 import { partSource } from "./parts/xml.ts";
 import { conditionalHolder, validationHolder } from "./rules.ts";
@@ -80,6 +81,7 @@ export const HOLDERS: readonly ReferenceHolder[] = [
   threadedHolder,
   drawingsHolder,
   chartSeriesHolder,
+  pivotSourcesHolder,
 ];
 
 /** Every holder's rewrite of one change, merged: the part edits, and what the receipt and the guards need. */

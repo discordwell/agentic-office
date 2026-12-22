@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { inputAt, items, ITEMS, NOTES, row, sheetData } from "../../refs/refs.fixture.ts";
-import { parts, pivot } from "../../refs/parts/parts.fixture.ts";
+import { NS, parts, pivot, type PartsSpec } from "../../refs/parts/parts.fixture.ts";
 import { book, withActiveTab } from "../ops.fixture.ts";
 import { move, rename, tabbed, tabRefusal, xmlOf } from "./tabs.fixture.ts";
 
@@ -8,6 +8,15 @@ const readers =
   sheetData(row(1, [["A1", "<f>SUM(Items!D2:D6)</f><v>0</v>"]])) +
   '<conditionalFormatting sqref="A1"><cfRule type="expression" priority="1"><formula>Items!$B$2&gt;1</formula></cfRule></conditionalFormatting>' +
   '<hyperlinks><hyperlink ref="A1" location="Items!A1" display="back"/></hyperlinks>';
+
+/** A pivot table on "Other" whose cache holds `source`. */
+function cached(source: string): PartsSpec {
+  const spec = pivot("Other", "C3:D6", "Data", "A1:C5");
+  const at = "xl/pivotCache/pivotCacheDefinition1.xml";
+  const part = spec.parts?.[at];
+  const text = `<pivotCacheDefinition xmlns="${NS.sml}" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><cacheSource type="worksheet">${source}</cacheSource></pivotCacheDefinition>`;
+  return part === undefined ? spec : { ...spec, parts: { ...spec.parts, [at]: { ...part, text } } };
+}
 
 describe("rename_sheet", () => {
   test("a rename prints the new name, quoted, in every formula, name, rule, hyperlink and table formula that named the sheet", async () => {
@@ -52,19 +61,23 @@ describe("rename_sheet", () => {
     ]).toEqual(["ITEMS", "same_text", ["taken", "notes (2)"], ["bad_character", "ab"]]);
   });
 
-  test("a pivot cache that reads the sheet refuses the rename; one that reads another sheet does not", async () => {
-    const r = await tabRefusal(
-      parts(pivot("Other", "C3:D6", "Data", "A1:C5")),
-      [rename(1, "D")],
-      "kept_part_refers",
-    );
-    const b = await tabbed(parts(pivot("Other", "C3:D6", "Data", "A1:C5")), [
-      rename(2, "Elsewhere"),
-    ]);
-    expect([r.kind, r.reads, b.model.sheets[1]?.name]).toEqual([
-      "pivot_table",
-      ["Data!A1:C5"],
-      "Elsewhere",
+  test("a pivot cache's source takes the sheet's new name, given by itself or in a range's name, and another workbook's keeps its own", async () => {
+    const at = "/xl/pivotCache/pivotCacheDefinition1.xml";
+    const source = async (xml: string): Promise<string | undefined> => {
+      const b = await tabbed(parts(cached(xml)), [rename(1, "Q1 '31")]);
+      expect(b.model.kept.filter((k) => k.kind === "pivot_table").map((k) => k.occupies[0]?.sheet)).toEqual([2]);
+      return /<cacheSource[^>]*>(.*)<\/cacheSource>/u.exec(xmlOf(b, at) ?? "")?.[1];
+    };
+    expect([
+      await source('<worksheetSource ref="A1:C5" sheet="Data"/>'),
+      await source('<worksheetSource name="Data!$A$1:$C$5"/>'),
+      await source('<worksheetSource ref="A1:C5" sheet="data"/><worksheetSource ref="A1:C5" sheet="Other"/>'),
+      await source('<worksheetSource ref="A1:C5" sheet="Data" r:id="rId9"/>'),
+    ]).toEqual([
+      `<worksheetSource ref="A1:C5" sheet="Q1 '31"/>`,
+      `<worksheetSource name="'Q1 ''31'!$A$1:$C$5"/>`,
+      `<worksheetSource ref="A1:C5" sheet="Q1 '31"/><worksheetSource ref="A1:C5" sheet="Other"/>`,
+      '<worksheetSource ref="A1:C5" sheet="Data" r:id="rId9"/>',
     ]);
   });
 

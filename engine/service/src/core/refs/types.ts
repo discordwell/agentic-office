@@ -27,9 +27,10 @@ export type HolderKind =
   | "notes"
   | "threaded_comments"
   | "drawings"
-  | "chart_series";
+  | "chart_series"
+  | "pivot_sources";
 
-/** A sheet renamed: every formula, name, rule, table formula, hyperlink and chart reference that names it. */
+/** A sheet renamed: every formula, name, rule, table formula, hyperlink, chart reference and pivot source that names it. */
 export interface SheetRename {
   readonly kind: "rename";
   readonly op: OpId;

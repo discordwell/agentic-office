@@ -4,7 +4,7 @@
 // next to an opaque part on its sheet, or on a sheet whose worksheet part holds an element that can hold references
 // and has no holder. "Next to" reads the part's reads and occupies: a line change moves cells of them, a rename or a
 // delete of a sheet they lie on. Drawings, charts, notes and threaded comments are shifted by their holders, so they
-// never refuse here.
+// never refuse here, and a pivot's source takes a renamed sheet's name (pivots.ts).
 import type { RefusalReason } from "@agentic-office/contracts";
 import { columnLetters, formatA1, type Area, type PartName } from "@agentic-office/types";
 import type { KeptPart, SheetArea, SheetModel } from "../../sml/index.ts";
@@ -101,11 +101,17 @@ function unheld(book: HolderBook, c: AnyChange): KeptBlock | null {
   return null;
 }
 
+/** Whether a holder takes the part through the change. A rename changes only the sheet's name in a pivot's source. */
+function held(p: KeptPart, c: AnyChange): boolean {
+  if (p.scan !== "complete") return false;
+  if ("kind" in c && c.kind === "rename" && (p.kind === "pivot_table" || p.kind === "pivot_cache")) return true;
+  return p.shifts === "yes" || (p.shifts === "rows" && !("kind" in c) && c.axis === "row");
+}
+
 /** The refusal of the change next to what no holder rewrites, or null. */
 export function keptGuard(book: HolderBook, c: HolderChange | TabChange): RefusalReason | null {
-  const rows = !("kind" in c) && c.axis === "row";
   for (const p of book.model.kept) {
-    if (p.scan === "complete" && (p.shifts === "yes" || (p.shifts === "rows" && rows))) continue;
+    if (held(p, c)) continue;
     const b = partBlock(book, p, c);
     if (b !== null) return keptRefers(c, b);
   }

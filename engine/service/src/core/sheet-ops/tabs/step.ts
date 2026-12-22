@@ -63,7 +63,7 @@ export function rewritten(book: SheetDraft, c: TabChange): Rewritten | RefusalRe
 
 const REWRITES = 40;
 const RANGE_KINDS = ["conditional", "validation", "hyperlinks"];
-const PART_KINDS = ["ext_x14", "drawings", "chart_series"];
+const PART_KINDS = ["ext_x14", "drawings", "chart_series", "pivot_sources"];
 
 /** A sheet operation's structure fact: what it did, and every reference it rewrote, by holder. */
 export function factOf(
