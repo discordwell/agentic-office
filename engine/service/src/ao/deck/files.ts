@@ -66,6 +66,44 @@ const face = (f: DeckHeader["themes"][number]["heading"]): string =>
     ? f.name
     : `${f.name} (drawn here with ${f.drawnWith}, ${widthsSaid(f.status, f.drawnWith)})`;
 
+/**
+ * What a slide of a deck made from nothing may hold, ready to change: the forms as a new slide's lines, which say more
+ * of how a slide is to look than their rule does.
+ */
+const FORMS = `Content in the form it has, as a new slide's lines (write your words in place of these; no two slides in a row in one form):
+parts, reasons, options, what is asked:
+content: pieces · row
+  - icon: clock
+    heading: Late by days
+    text: A gap shows only when the sheets are typed
+  - icon: users
+    heading: Two crews
+    text: Each keeps its own list
+dates:
+content: pieces · timeline
+  - heading: 4 May 2027
+    text: Order signed
+  - heading: 1 July 2027
+    text: First week in use
+one figure and what explains it:
+content: pieces · row
+  - stat: 71%
+    text: of repairs done in a week
+    chip: Target 60%
+    tone: dark
+pieces · column · beside
+  - icon: wrench
+    heading: One more fitter
+    text: Since March
+  - icon: truck
+    heading: Parts on site
+    text: No wait for the van
+figures to compare:
+content: chart column
+  categories: 2025 · 2026 · 2027
+  series "Repairs": 210 · 260 · 340
+  alt: Repairs rose from 210 in 2025 to 340 in 2027`;
+
 export function themeText(x: FolderDeck): string {
   const h = x.header;
   const lines: string[] = [
@@ -97,5 +135,6 @@ export function themeText(x: FolderDeck): string {
     ),
   );
   if (h.otherLayouts > 0) lines.push(`- and ${plural(h.otherLayouts, "other layout")}`);
+  if (x.slides.length === 1 && h.layouts.some((l) => l.use !== undefined)) lines.push("", FORMS);
   return `${lines.join("\n")}\n`;
 }
