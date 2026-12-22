@@ -47,7 +47,10 @@ export interface InOrder {
 }
 
 const nameOf = (p: PieceNode): string => p.label.split(" · ")[0] ?? "";
-const wordsOf = (p: PieceNode): string => p.text ?? p.paras.map((x) => x.text).join("\n");
+/** Whether a piece is a slide's number, date or footer. */
+export const isFoot = (p: PieceNode): boolean => COMES.has(nameOf(p));
+/** A piece's words as its line and those under it show them. */
+export const wordsOf = (p: PieceNode): string => p.text ?? p.paras.map((x) => x.text).join("\n");
 
 /**
  * The number, date and footer a slide's file shows as this save leaves them: in the words its lines have `now`, none

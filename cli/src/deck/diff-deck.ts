@@ -14,7 +14,7 @@ import { themeChanges } from "./diff-theme.ts";
 import { slideChanges, titleIn } from "./diff-slide.ts";
 import { knownOf, type DeckBase, type SlideBase } from "./folder.ts";
 import { slidesNow, type Now } from "./slides-now.ts";
-import { asAdded, newSlideGets, shownOn, type InOrder } from "./comes.ts";
+import { asAdded, isFoot, newSlideGets, shownOn, type InOrder } from "./comes.ts";
 import { MASTER_MD } from "./master-text.ts";
 import { numberSaid } from "./new-slide-said.ts";
 import { newSlide, newToken } from "./new-slide.ts";
@@ -320,8 +320,9 @@ export function folderDiff(
       const title = titleIn(original, original, of.title);
       changes.push({ ...copyChange(x.file, { anchor: of.anchor, title }, original, x.doc), stands });
       added.set(x.file, titleIn(x.doc, original, of.title));
-      // Its lines of other slides' pieces hold those pieces' slides here; its second pass says them (verbs.ts).
-      elsewhere(x.file, of.anchor, x.doc, homes, problems);
+      // Its lines of other slides' pieces hold those pieces' slides here; its second pass says them (verbs.ts). Another
+      // slide's number holds none (foot-lines.ts).
+      elsewhere(x.file, of.anchor, { ...x.doc, pieces: x.doc.pieces.filter((p) => !isFoot(p)) }, homes, problems);
       return;
     }
     const from = problems.length;
