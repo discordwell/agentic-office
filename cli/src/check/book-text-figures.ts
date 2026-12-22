@@ -1,10 +1,10 @@
 // Numbers, days and times that stand in their column as text, as a script writes what it read from a file of words: the
 // sheet looks right, a sum leaves them out, and a sort puts them after every figure.
-import { colsNow, rowsNow, sheetsNow, type Finding } from "@agentic-office/service/ao/check";
+import { sheetsNow, type Finding } from "@agentic-office/service/ao/check";
 import { figureIn, type Figure } from "@agentic-office/service/ao/xlsx";
 import { isFilled } from "@agentic-office/service/core/regions";
 import { formatKind, type CellModel, type SheetModel, type WorkbookModel } from "@agentic-office/service/core/sml";
-import { block, codeOf, numeric, plain } from "./book-columns.ts";
+import { blocksOf, codeOf, numeric, oldOf, plain, type Block } from "./book-columns.ts";
 import { cellsOn } from "./book-places.ts";
 import type { BookLook } from "./parts.ts";
 
@@ -37,30 +37,18 @@ function textsOf(model: WorkbookModel, sheet: SheetModel): Map<number, Text[]> {
   return Map.groupBy(all, (t) => t.cell.at.col);
 }
 
-/** The figures of the texts' own kind in their column, between the blank rows around the first of them. */
-function besides(model: WorkbookModel, sheet: SheetModel, [text]: readonly Text[]): CellModel[] {
+/** The figures of the texts' own kind in their column, between the blank rows around them. */
+function besides(model: WorkbookModel, sheet: SheetModel, [text]: readonly Text[], [first, last]: Block): CellModel[] {
   if (text === undefined) return [];
-  const [first, last] = block(sheet, text.cell.at.row);
   return Array.from({ length: last - first + 1 }, (_, k) => sheet.cells.get(first + k, text.cell.at.col)).flatMap((c) =>
     c !== undefined && numeric(model, c) && kindOf(model, c) === text.is ? [c] : [],
   );
 }
 
 /** Whether nothing stands over it in its block: a year over its column is a heading. */
-function heads(sheet: SheetModel, { cell }: Text): boolean {
-  const [first] = block(sheet, cell.at.row);
+function heads(sheet: SheetModel, { cell }: Text, [first]: Block): boolean {
   for (let row = first; row < cell.at.row; row++) if (isFilled(sheet.cells.get(row, cell.at.col))) return false;
   return true;
-}
-
-/** The cell of the old sheet that each cell of the new one was. */
-function oldOf(old: SheetModel, sheet: SheetModel): (c: CellModel) => CellModel | undefined {
-  const rows = rowsNow(old, sheet);
-  const [byRow, byCol] = [rows.now, colsNow(old, sheet, rows).now].map((m) => new Map([...m].map(([from, to]) => [to, from] as const)));
-  return (c) => {
-    const row = byRow?.get(c.at.row);
-    return row === undefined ? undefined : old.cells.get(row, byCol?.get(c.at.col) ?? c.at.col);
-  };
 }
 
 const SAID: Readonly<Record<Figure, readonly [one: string, many: string, does: string, as: string]>> = {
@@ -119,11 +107,13 @@ export function textFigures({ was, now }: BookLook): Finding[] {
   return now.model.sheets.flatMap((sheet) => {
     const texts = textsOf(now.model, sheet);
     if (texts.size === 0) return [];
+    const block = blocksOf(sheet);
     const old = olds.get(sheet);
     const twin = old === undefined || was === null ? null : oldOf(old, sheet);
     const found = [...texts.values()].flatMap((col) =>
-      [...Map.groupBy(col, (t) => `${t.is} ${block(sheet, t.cell.at.row).join(":")}`).values()].flatMap((all): Named[] => {
-        const beside = besides(now.model, sheet, all);
+      [...Map.groupBy(col, (t) => `${t.is} ${block(t.cell.at.row).join(":")}`).values()].flatMap((all): Named[] => {
+        const rows = block(all[0]?.cell.at.row ?? 0);
+        const beside = besides(now.model, sheet, all, rows);
         const [other] = beside;
         const form = other === undefined || beside.some((c) => codeOf(now.model, c) !== codeOf(now.model, other)) ? null : codeOf(now.model, other);
         const code = (t: Text): string | null => (form !== null && !plain(form) && plain(codeOf(now.model, t.cell)) ? form : null);
@@ -132,7 +122,7 @@ export function textFigures({ was, now }: BookLook): Finding[] {
           const c = twin?.(t.cell);
           return c !== undefined && was !== null && c.input.kind === "number" && kindOf(was.model, c) === t.is;
         };
-        const among = all.filter((t) => !heads(sheet, t));
+        const among = all.filter((t) => !heads(sheet, t, rows));
         const enough = twin === null ? beside.length >= Math.max(ALONE, among.length) : beside.length >= BESIDE && !all.some(stood);
         return all.filter((t) => wasOne(t) || (enough && among.includes(t))).map((t) => ({ ...t, was: wasOne(t), code: code(t) }));
       }),

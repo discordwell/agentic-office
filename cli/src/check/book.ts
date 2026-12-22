@@ -21,6 +21,7 @@ import { columnsOnce } from "./book-once.ts";
 import { unprefixed } from "./book-prefix.ts";
 import { plainNumbers } from "./book-number-form.ts";
 import { printed } from "./book-print.ts";
+import { rawDays } from "./book-raw-days.ts";
 import { repaired } from "./book-repaired.ts";
 import { strayFaces } from "./book-faces.ts";
 import { errorWords, unstyled } from "./book-resaved.ts";
@@ -59,7 +60,7 @@ const holdsFormulas = (m: WorkbookModel): boolean =>
 const plainAt = (f: Finding): Finding => ({ ...f, at: f.at.replace(/ \((?:book|charts|format|names)\.md\)/gu, "") });
 
 /** The finders in files of their own, a line each. */
-const FINDERS: readonly Finder<BookLook>[] = [unprefixed, repaired, circles, shortSums, errorWords, unstyled, strayFaces, textFigures, plainNumbers, cutSince, lowRows, printed];
+const FINDERS: readonly Finder<BookLook>[] = [unprefixed, repaired, circles, shortSums, errorWords, unstyled, strayFaces, textFigures, rawDays, plainNumbers, cutSince, lowRows, printed];
 
 /** The parts of a workbook's check. `old`: the workbook as it was, null where none is known. */
 export function bookParts(old: Uint8Array | null, bytes: Uint8Array, env: NodeJS.ProcessEnv, limit: Limit, joined = false): Part[] {

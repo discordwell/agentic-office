@@ -4,7 +4,7 @@ import { colsNow, rowsNow, sheetsNow, type Finding } from "@agentic-office/servi
 import { shownText } from "@agentic-office/service/core/regions";
 import { formatKind, type CellModel, type SheetModel, type WorkbookModel } from "@agentic-office/service/core/sml";
 import { columnLetters } from "@agentic-office/types";
-import { block, codeOf, numeric, plain } from "./book-columns.ts";
+import { blocksOf, codeOf, numeric, plain } from "./book-columns.ts";
 import { cellsOn, listed } from "./book-places.ts";
 import type { BookLook } from "./parts.ts";
 
@@ -126,8 +126,9 @@ export function plainNumbers({ was, now }: BookLook): Finding[] {
   return [...sheetsNow(was.model, now.model)].flatMap(([old, sheet]) => {
     const turned = turnedIn(old, sheet);
     if (turned.size === 0) return [];
+    const block = blocksOf(sheet);
     const bare = [...turned].toSorted(([a], [b]) => a - b).flatMap(([, cells]) =>
-      [...Map.groupBy(cells, (t) => block(sheet, t.cell.at.row).join(":")).values()].flatMap((on) => bareIn(now.model, sheet, on, block(sheet, on[0]?.cell.at.row ?? 1))),
+      [...Map.groupBy(cells, (t) => block(t.cell.at.row).join(":")).values()].flatMap((on) => bareIn(now.model, sheet, on, block(on[0]?.cell.at.row ?? 1))),
     );
     return finding(sheet, bare);
   });

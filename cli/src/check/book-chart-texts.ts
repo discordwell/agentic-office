@@ -3,6 +3,7 @@
 import { chartTextsNew, readsUnvalued, type ChartTexts } from "@agentic-office/service/ao/xlsx";
 import type { Finding } from "@agentic-office/service/ao/check";
 import { chartTextsFault } from "../xlsx/charts-over.ts";
+import { workedValues } from "./book-columns.ts";
 import type { BookLook } from "./parts.ts";
 
 /** What a line chart of #N/A needs besides, which a save of ao writes itself. */
@@ -15,14 +16,8 @@ function finding(x: ChartTexts): Finding {
 }
 
 /** The charts that read words among their figures and did not in the old file. */
-export async function chartTexts({ was, now, worked }: BookLook): Promise<Finding[]> {
-  const written = readsUnvalued(now.model) ? (await worked()).written : [];
-  const sheets = new Map(now.model.sheets.map((s) => [s.key, s.cells] as const));
-  const values = new Map(
-    written.flatMap((w) => {
-      const cell = sheets.get(w.at.sheet)?.get(w.at.row, w.at.col);
-      return cell === undefined ? [] : [[cell, w.now] as const];
-    }),
-  );
+export async function chartTexts(look: BookLook): Promise<Finding[]> {
+  const { was, now } = look;
+  const values = readsUnvalued(now.model) ? await workedValues(look) : new Map<never, never>();
   return chartTextsNew(was?.model ?? null, now.model, values).map(finding);
 }
