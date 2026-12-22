@@ -5,7 +5,7 @@ export { repairedIn } from "./book-repaired.ts";
 export type { BookRead } from "./book-things.ts";
 export { newErrors } from "./book-values.ts";
 export { deckAlone, deckChange } from "./deck.ts";
-export type { DeckRead } from "./deck-things.ts";
+export { bodyWords, slideName, slidesNow, type DeckRead } from "./deck-things.ts";
 export { pdfAlone, pdfChange, pdfRead } from "./pdf.ts";
 export type { PdfRead } from "./pdf-things.ts";
 export { wordAlone, wordChange, wordUntrue } from "./word.ts";
