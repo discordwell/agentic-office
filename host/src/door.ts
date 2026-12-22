@@ -94,7 +94,7 @@ export class NotTakenByStore extends Error {}
 export class PartNotRead extends Error {
   constructor(name: string, { part, detail }: UnreadPart) {
     super(
-      `Not saved: ${name} is as it was, and your edits stay in the folder. The save would leave ${part} so that no program reads it (${detail.replace(`${part}: `, "")}), which is a fault of ao and not of your lines: save them in smaller parts to find the one that does it, leave that line out, and tell the user what the file does not hold.`,
+      `Not saved: ${name} is as it was, and your edits stay in the folder. The save would leave ${part} so that no program opens it whole (${detail.replace(`${part}: `, "")}), which is a fault of ao and not of your lines: save them in smaller parts to find the one that does it, leave that line out, and tell the user what the file does not hold.`,
     );
   }
 }
@@ -231,10 +231,12 @@ export class DiskVersionDoor implements FileVersionDoor {
     this.#mine(input.file);
     const disk = this.onDisk();
     if (disk.version !== input.baseVersion) return { staleBase: disk.version };
-    const unread = unreadPart(new Uint8Array(readFileSync(this.#p.file)), input.bytes);
+    const version = versionOf(hashOf(input.bytes));
+    // A version the file had before, which an undo writes again, is taken back as it was.
+    const again = this.#known.some((k) => k.version === version);
+    const unread = again ? null : unreadPart(new Uint8Array(readFileSync(this.#p.file)), input.bytes);
     if (unread !== null) throw new PartNotRead(this.#p.name, unread);
     if (this.#link !== null) await committed(this.#link, this.#p, input.baseVersion, input.bytes);
-    const version = versionOf(hashOf(input.bytes));
     this.#keep({ version, via: input.via, actor: input.actor }, input.bytes);
     writeAtomic(this.#p.file, input.bytes);
     return { committed: version };

@@ -122,3 +122,14 @@ export function elementRange(
   const last = t.kind[i] === TOKEN.start ? (t.pair[i] ?? i) : i;
   return { from: t.start[i] ?? 0, to: t.start[last + 1] ?? t.source.length };
 }
+
+/** The token the source's character `at` stands in. */
+export function tokenAt(t: XmlTokens, at: number): number {
+  let [low, high] = [0, t.count - 1];
+  while (low < high) {
+    const mid = (low + high + 1) >> 1;
+    if ((t.start[mid] ?? 0) <= at) low = mid;
+    else high = mid - 1;
+  }
+  return low;
+}

@@ -7,9 +7,10 @@
 // A relationship or a content type that parses and is of no namespace, or another's, is as lost to that program as one
 // that does not parse, so it is named here too.
 import type { PartName } from "@agentic-office/types";
-import { attribute, attributesOf, childElements, isElement, localName, namespaceOf, prefixOf, resolvePrefix, tagName } from "../xml/access.ts";
+import { attribute, attributesOf, childElements, isElement, localName, namespaceOf, prefixOf, resolvePrefix, tagName, tokenAt } from "../xml/access.ts";
 import { workMeter, type WorkMeter } from "../xml/meter.ts";
 import type { XmlTokens } from "../xml/tokenize.ts";
+import { partStops, tablesAlike, type HeldParts, type Stop } from "./excel-stops.ts";
 import { entryBytes } from "./inflate.ts";
 import { DEFAULT_LIMITS } from "./limits.ts";
 import { partNameOf } from "./part-name.ts";
@@ -43,17 +44,6 @@ function strayEntry(t: XmlTokens): string | null {
   return stray === undefined ? null : `the ${localName(tagName(t, stray))} "${attribute(t, stray, "Id") ?? attribute(t, stray, "PartName") ?? ""}" is not of the list's namespace`;
 }
 
-/** The token the source's character `at` stands in. */
-function tokenAt(t: XmlTokens, at: number): number {
-  let [low, high] = [0, t.count - 1];
-  while (low < high) {
-    const mid = (low + high + 1) >> 1;
-    if ((t.start[mid] ?? 0) <= at) low = mid;
-    else high = mid - 1;
-  }
-  return low;
-}
-
 /** The first prefix that markup compatibility names in the part and nothing round it binds. */
 function unboundName(t: XmlTokens): string | null {
   for (const m of t.source.matchAll(LISTS)) {
@@ -69,34 +59,86 @@ function unboundName(t: XmlTokens): string | null {
   return null;
 }
 
-/** Why a program would not read the entry whole: it does not parse as XML, an entry of a list is lost, or a name in it is. */
-function faultOf(entry: ZipEntry, meter: WorkMeter): string | null {
+/** An entry's tokens, or why a program would not read it whole: it does not parse as XML, an entry of a list is lost, or a name in it is. */
+type Read = { readonly t: XmlTokens } | { readonly fault: string };
+
+function readOf(entry: ZipEntry, meter: WorkMeter): Read {
   const data = entryBytes(entry, DEFAULT_LIMITS, meter);
-  if (!data.ok) return data.refusal.detail;
+  if (!data.ok) return { fault: data.refusal.detail };
   const name = partNameOf(entry.name);
   const read = readPart(name, data.bytes, meter);
-  if (!read.ok) return read.refusal.detail;
+  if (!read.ok) return { fault: read.refusal.detail };
   const t = read.xml.tokens;
   const lost = (LIST.test(entry.name) ? strayEntry(t) : null) ?? unboundName(t);
-  return lost === null ? null : `${name}: ${lost}`;
+  return lost === null ? { t } : { fault: `${name}: ${lost}` };
+}
+
+/** The archive's parts as the rules for workbooks ask for others beside the one at hand, each of those read once. */
+function heldParts(entries: ReadonlyMap<string, ZipEntry>, meter: WorkMeter): HeldParts {
+  const read = new Map<string, XmlTokens | null>();
+  const tokens = (name: string): XmlTokens | null => {
+    const entry = entries.get(name);
+    const r = entry === undefined ? null : readOf(entry, meter);
+    return r !== null && "t" in r ? r.t : null;
+  };
+  return {
+    names: [...entries.keys()],
+    tokens(name) {
+      if (!read.has(name)) read.set(name, tokens(name));
+      return read.get(name) ?? null;
+    },
+  };
 }
 
 /** A fault without its part, its place and a relationship's number, which an edit before it moves; the x14 a prefix is stays. */
 const kindOf = (fault: string): string => fault.replace(/^\S+: /u, "").replace(/\b(rId)?\d+\b/gu, "0");
 const endOf = (e: ZipEntry): string => e.name.slice(e.name.lastIndexOf(".")).toLowerCase();
 
-/** The first part `now` holds otherwise than `was`, or anew, no program reads; null where each one is read. */
+const isBook = (entries: ReadonlyMap<string, ZipEntry>): boolean => [...entries.keys()].some((n) => n.startsWith("xl/"));
+
+/** The parts `after` holds otherwise than `before`, or anew; of a workbook that lost a part each list that may name it too. */
+function* written(before: ReadonlyMap<string, ZipEntry>, after: ReadonlyMap<string, ZipEntry>): Generator<ZipEntry> {
+  const lost = isBook(after) && [...before.keys()].some((n) => !after.has(n));
+  for (const e of after.values()) {
+    const old = before.get(e.name);
+    const same = old?.crc === e.crc && old.size === e.size;
+    if (READ.test(e.name) && (!same || (lost && e.name.endsWith(".rels")))) yield e;
+  }
+}
+
+/** The first of the stops the workbook did not have before. */
+function newStop(stops: readonly Stop[], before: ReadonlyMap<string, ZipEntry>, meter: WorkMeter): UnreadPart | null {
+  if (stops.length === 0) return null;
+  const was = heldParts(before, meter);
+  const had = new Set([...tablesAlike(was)].map((s) => kindOf(s.detail)));
+  for (const e of before.values()) {
+    const read = READ.test(e.name) ? readOf(e, meter) : null;
+    if (read !== null && "t" in read) for (const detail of partStops(e.name, read.t, was)) had.add(kindOf(detail));
+  }
+  const found = stops.find((s) => !had.has(kindOf(s.detail)));
+  return found === undefined ? null : { part: partNameOf(found.name), detail: found.detail };
+}
+
+/** The first part a save wrote that no program opens whole, where the file held none such before; null where each one is. */
 export function unreadPart(was: Uint8Array, now: Uint8Array): UnreadPart | null {
   const meter = workMeter();
   const before = entriesOf(was, meter);
-  for (const entry of entriesOf(now, meter).values()) {
+  const after = entriesOf(now, meter);
+  const faultOf = (e: ZipEntry): string => {
+    const read = readOf(e, meter);
+    return "t" in read ? "" : read.fault;
+  };
+  const book = isBook(after) ? heldParts(after, meter) : null;
+  const stops: Stop[] = [];
+  for (const entry of written(before, after)) {
+    const read = readOf(entry, meter);
+    if ("t" in read) {
+      if (book !== null) for (const detail of partStops(entry.name, read.t, book)) stops.push({ name: entry.name, detail });
+      continue;
+    }
     const old = before.get(entry.name);
-    if (!READ.test(entry.name) || (old?.crc === entry.crc && old.size === entry.size)) continue;
-    const detail = faultOf(entry, meter);
-    if (detail === null) continue;
     const from = old === undefined ? [...before.values()].filter((e) => endOf(e) === endOf(entry)) : [old];
-    const had = from.some((e) => kindOf(faultOf(e, meter) ?? "") === kindOf(detail));
-    if (!had) return { part: partNameOf(entry.name), detail };
+    if (!from.some((e) => kindOf(faultOf(e)) === kindOf(read.fault))) return { part: partNameOf(entry.name), detail: read.fault };
   }
-  return null;
+  return book === null ? null : newStop([...stops, ...tablesAlike(book)], before, meter);
 }
