@@ -17,9 +17,15 @@ import { parted, words } from "./parted.ts";
 
 export interface Entry {
   readonly level: number;
-  /** In match notation: ⇥ a tab. */
-  readonly text: string;
+  /** Its number and words, in match notation: ⇥ a tab. */
+  readonly words: string;
+  /** Its page number; "" for an entry that shows none. */
+  readonly page: string;
+  /** The paragraph it stands for, by its token. */
+  readonly heading: number;
 }
+
+export const entryText = (e: Entry): string => (e.page === "" ? e.words : `${e.words}⇥${e.page}`);
 
 /** A field's wanted entries, and how many show a page number no layout checked though a layout was given. */
 export interface Wanted {
@@ -65,8 +71,8 @@ export function wantedEntries(
     const bare = plain !== null && level >= plain[0] && level <= plain[1];
     if (!bare && c.held) inControl++;
     else if (!bare && !checked && (laid || pages[c.block] === null)) unnumbered++;
-    const entry = parted(f.entries, level, label, text);
-    out.push({ level, text: bare ? entry : `${entry}⇥${page}` });
+    const shown = parted(f.entries, level, label, text);
+    out.push({ level, words: shown, page: bare ? "" : page, heading: c.para.at });
   }
   return { entries: out, held: inControl, unnumbered };
 }
@@ -83,7 +89,7 @@ export function showsNow(f: TocField, entries: readonly Entry[]): boolean {
     entries.every((e, k) => {
       const o = f.entries[k];
       if (o === undefined || o.level !== e.level) return false;
-      return words(e.text) === words(o.page === "" ? o.words : `${o.words}⇥${o.page}`);
+      return words(entryText(e)) === words(o.page === "" ? o.words : `${o.words}⇥${o.page}`);
     })
   );
 }
@@ -152,7 +158,7 @@ export function contentsBehind(before: OpenDocument, now: OpenDocument): string[
   const listed = (doc: OpenDocument): Map<string, string> =>
     new Map(
       contentsOf(doc, held).flatMap((x) =>
-        x.held.off === null ? [] : [[x.held.off, JSON.stringify(x.entries.map((e) => e.text))]],
+        x.held.off === null ? [] : [[x.held.off, JSON.stringify(x.entries.map(entryText))]],
       ),
     );
   const was = listed(before);

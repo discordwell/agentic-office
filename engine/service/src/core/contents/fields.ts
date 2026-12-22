@@ -78,7 +78,7 @@ export function tocSwitches(instr: string): TocSwitches | string {
 }
 
 /** The paragraph that holds token `i`, or -1. */
-function paraOf(n: Named, i: number): number {
+export function paraOf(n: Named, i: number): number {
   let p = n.t.parent[i] ?? -1;
   while (p >= 0 && n.name[p] !== "w:p") p = n.t.parent[p] ?? -1;
   return p;

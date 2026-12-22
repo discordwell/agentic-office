@@ -8,6 +8,7 @@ import { mintForOp } from "../anchors/mint.ts";
 import { showsNow, wantedEntries } from "../contents/entries.ts";
 import { tocFields, type TocField } from "../contents/fields.ts";
 import { heldFor } from "../contents/held.ts";
+import { bookmarksByPara, contentsLinks } from "../contents/links.ts";
 import { pageLabels } from "../contents/pages.ts";
 import { replaceParts } from "../opc/index.ts";
 import { viewOf } from "../projection/view.ts";
@@ -17,7 +18,10 @@ import type { Definition } from "../styles/define.ts";
 import { paragraphStyleName } from "../styles/index.ts";
 import { child, children, type Named, type WDoc, type WPara } from "../wml/index.ts";
 import { elementRange, escapeText, spliceXml } from "../xml/index.ts";
+import { entryRuns, mark, opened, type EntryLook } from "./contents-runs.ts";
+import { movedTo } from "./refs.ts";
 import { found, ownBy, refuse, type Context, type Found } from "./targets.ts";
+import { firstRun, tabRunLooks } from "./usual.ts";
 import { markFor, partOf, type Writer } from "./writer.ts";
 
 /** A rebuilt paragraph: its properties' children and its runs, as the part writes them. */
@@ -84,7 +88,14 @@ function tocStyle(c: Context, level: number, defines: Definition[]): string {
 type W = ReturnType<typeof wAt>;
 
 /** The look a new entry of `level` takes: the old entry's of that level, else the first old one's in its style. */
-function lookOf(c: Context, n: Named, w: W, f: TocField, level: number, defines: Definition[]) {
+function lookOf(
+  c: Context,
+  n: Named,
+  w: W,
+  f: TocField,
+  level: number,
+  defines: Definition[],
+): EntryLook {
   const same = f.entries.find((e) => e.level === level) ?? null;
   const any = same ?? f.entries[0] ?? null;
   const pPr = any === null ? -1 : child(n, any.para.at, "w:pPr");
@@ -93,14 +104,17 @@ function lookOf(c: Context, n: Named, w: W, f: TocField, level: number, defines:
   if (same === null || own < 0)
     props = `<${w.el("pStyle")} ${w.el("val")}="${tocStyle(c, level, defines)}"/>${props}`;
   else props = `${source(n, own)}${props}`;
-  const run =
-    any === null
-      ? -1
-      : (children(n, any.para.at).find((r) => n.name[r] === "w:r" && child(n, r, "w:t") >= 0) ??
-        -1);
-  const rPr = run < 0 ? -1 : child(n, run, "w:rPr");
-  const inner = kept(n, rPr, ["w:rPrChange"]);
-  return { pPr: props, rPr: inner === "" ? "" : `<w:rPr>${inner}</w:rPr>` };
+  const run = any === null ? -1 : firstRun(n, any.para.at);
+  const words = kept(n, run < 0 ? -1 : child(n, run, "w:rPr"), ["w:rPrChange"]);
+  const tabs = (any === null ? [] : tabRunLooks(n, any.para.at)).map((look) =>
+    look.map((x) => x.xml).join(""),
+  );
+  return {
+    pPr: props,
+    words,
+    tab: tabs.length > 1 ? (tabs[0] ?? words) : words,
+    page: tabs.at(-1) ?? words,
+  };
 }
 
 /**
@@ -112,6 +126,7 @@ function rebuilt(
   n: Named,
   f: TocField,
   held: ContentsHeld,
+  bookmarks: ReadonlyMap<number, readonly string[]>,
   pages: { readonly labels: readonly (string | null | undefined)[]; readonly laid: boolean },
   defines: Definition[],
   unchecked: { held: number; unnumbered: number },
@@ -121,13 +136,13 @@ function rebuilt(
   unchecked.held += want.held;
   unchecked.unnumbered += want.unnumbered;
   const w = wAt(n.t, f.paras[0]?.at ?? 0);
-  const fld = (type: string): string =>
-    `<${w.el("r")}><${w.el("fldChar")} ${w.el("fldCharType")}="${type}"/></${w.el("r")}>`;
-  const begin = `${f.before}${fld("begin")}<${w.el("r")}><${w.el("instrText")} xml:space="preserve">${escapeText(f.instr)}</${w.el("instrText")}></${w.el("r")}>${fld("separate")}`;
-  const lines = want.entries.length === 0 ? [{ level: 1, text: NONE }] : want.entries;
+  const begin = `${f.before}${opened(w, f.instr)}`;
+  const none = { level: 1, words: NONE, page: "", heading: -1 };
+  const lines = want.entries.length === 0 ? [none] : want.entries;
+  const links = contentsLinks(n, f, bookmarks);
   const out: NewPara[] = lines.map((e, k) => {
     const look = lookOf(c, n, w, f, e.level, defines);
-    return { pPr: look.pPr, runs: `${k === 0 ? begin : ""}${newRun(w, look.rPr, e.text)}` };
+    return { pPr: look.pPr, runs: `${k === 0 ? begin : ""}${entryRuns(w, e, look, links)}` };
   });
   // Word ends a table of contents in a paragraph of its own where the field's end stood alone.
   const last = f.paras.at(-1);
@@ -136,12 +151,12 @@ function rebuilt(
   if (alone)
     out.push({
       pPr: kept(n, child(n, last.at, "w:pPr"), ["w:rPr", "w:pPrChange"]),
-      runs: `${fld("end")}${f.after}`,
+      runs: `${mark(w, "end")}${f.after}`,
     });
   else
     out[end] = {
       pPr: out[end]?.pPr ?? "",
-      runs: `${out[end]?.runs ?? ""}${fld("end")}${f.after}`,
+      runs: `${out[end]?.runs ?? ""}${mark(w, "end")}${f.after}`,
     };
   return out;
 }
@@ -195,10 +210,11 @@ export function resolveContents(
   const fields: ContentsField[] = [];
   const unchecked = { held: 0, unnumbered: 0 };
   const all = tocFields(n, story.blocks, name);
+  const bookmarks = bookmarksByPara(n, movedTo(c.state));
   for (const f of all) {
     const held = heldFor(op.held ?? [], f, all);
     if (f.unsupported !== null || held.off !== null) continue;
-    const paras = rebuilt(c, n, f, held, pages, defines, unchecked);
+    const paras = rebuilt(c, n, f, held, bookmarks, pages, defines, unchecked);
     if (paras === null) continue;
     const blocks = f.paras.flatMap((p) => {
       const k = bound.story.blocks.findIndex((b) => b.source.k === "p" && b.source.para === p);

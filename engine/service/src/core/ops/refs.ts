@@ -31,20 +31,13 @@ import {
 } from "../wml/index.ts";
 import { elementRange, spliceXml, tagName, TOKEN, type XmlSplice } from "../xml/index.ts";
 import { textBetween } from "../contents/fields.ts";
+import { paraAt } from "../contents/links.ts";
 import { shownNow, type Target } from "./ref-shown.ts";
 
 type Field = Extract<Piece, { k: "field" }>;
 
-/** The paragraph that holds element `i`, or the next paragraph when `i` is between two; -1 for none. */
-function paraAt(n: Named, i: number): number {
-  let p = n.t.parent[i] ?? -1;
-  while (p >= 0 && n.name[p] !== "w:p") p = n.t.parent[p] ?? -1;
-  for (let j = i + 1; p < 0 && j < n.t.count; j++) if (n.name[j] === "w:p") p = j;
-  return p;
-}
-
 /** Where a paragraph that a pending move took away stands now, by its element: its half in its new place. */
-function movedTo(state: DocState): Map<number, number> {
+export function movedTo(state: DocState): Map<number, number> {
   const out = new Map<number, number>();
   const body = viewOf(state.doc).wdoc.stories.find((s) => s.scope === "body");
   for (const e of revisionsOf(state.doc).entries) {
