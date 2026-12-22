@@ -48,6 +48,10 @@ export interface CloseInput extends PathInput {
 export interface FindInput extends PathInput {
   readonly words: string;
 }
+export interface CheckInput extends PathInput {
+  readonly against?: string | undefined;
+  readonly values?: boolean | undefined;
+}
 export interface BringInput extends PathInput {
   readonly copies: readonly string[];
   readonly only?: readonly string[] | undefined;
@@ -79,6 +83,7 @@ export const NewInput: z.ZodType<NewInput> = z.strictObject({
   ...ASKED,
 });
 export const FindInput: z.ZodType<FindInput> = z.strictObject({ ...PATH, words: text });
+export const CheckInput: z.ZodType<CheckInput> = z.strictObject({ ...PATH, against: text.optional(), values: flag });
 export const BringInput: z.ZodType<BringInput> = z.strictObject({
   ...PATH,
   copies: z.array(text).min(1),
@@ -125,6 +130,12 @@ const FILE_TOOLS: readonly McpTool[] = [
     description:
       "Name every place a Word file or a deck holds some words: its folder's lines, then what no line shows, as alt text, a chart's data, its properties and its other parts.",
     inputSchema: toJsonSchema(FindInput),
+  },
+  {
+    name: "check",
+    description:
+      "Name what a person would mind in a file as it is now, whatever changed it, a script too, the worst first, each with its place and what to write: what is gone, what reads or shows something else than it should. `against`: the file as it was before the work, a copy of it. No folder is laid out and nothing is written. A workbook only: `values` first works out its formulas and stores what they come to, where a script left none.",
+    inputSchema: toJsonSchema(CheckInput),
   },
   {
     name: "close",

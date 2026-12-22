@@ -14,6 +14,7 @@ const TAKES = {
   bring: "path and copies, the paths of the other copies, and only if you choose",
   look: "path, and out, sheet, pages, zoom, clean, range or near if you choose",
   find: "path and words",
+  check: "path, and against or values if you choose",
   close: "path, and discard if you choose",
 } as const;
 export type FileVerb = keyof typeof TAKES;

@@ -1,14 +1,17 @@
 // ao mcp: a stdio MCP server over the files a client names, in one process. new, open, save, undo, look and close
 // serve a Word file's, a workbook's, a deck's and a PDF's folder as the command line does, with its switches, find
-// searches a deck, and bring brings other copies' changes into a Word file; look and a deck's save answer with their
-// drawings as images (carried.ts). mcp-serve.ts lists the tools and hands each call here. A workbook's save runs in a
-// process of its own, as on the command line (going.ts): a call answers by its limit, the save goes on, and the next
-// call on the workbook waits for it and gives its receipt first.
+// searches a deck, bring brings other copies' changes into a Word file, and check compares a file with the file as it
+// was, in a process of its own; look and a deck's save answer with their drawings as images (carried.ts). mcp-serve.ts
+// lists the tools and hands each call here. A workbook's save runs in a process of its own, as on the command line
+// (going.ts): a call answers by its limit, the save goes on, and the next call on the workbook waits for it and gives
+// its receipt first.
 import { heard } from "@agentic-office/service/ao";
 import type { McpAnswer, McpService } from "@agentic-office/tools/mcp";
 import { aoBring } from "./bring.ts";
 import { answerOf } from "./carried.ts";
 import { findWords } from "./find.ts";
+import { checkApart } from "./check/apart.ts";
+import { aoCheck } from "./check/check.ts";
 import { deckLook } from "./deck/look.ts";
 import { deckLookAt } from "./deck/look-at.ts";
 import { deckNear } from "./deck/near.ts";
@@ -22,6 +25,7 @@ import { limitOf, settled, type Limit } from "./limit.ts";
 import { isFileVerb, taken, withPath, type FileVerb } from "./mcp-args.ts";
 import {
   BringInput,
+  CheckInput,
   CloseInput,
   FindInput,
   LookInput,
@@ -51,6 +55,9 @@ const said = answerOf;
 const isPdf = (path: string): boolean => /\.pdf$/iu.test(path);
 const isDeck = (path: string): boolean => /\.pptx$/iu.test(path);
 const isBook = (path: string): boolean => /\.xls[xm]$/iu.test(path);
+
+/** The verbs that work on a file through its folder. */
+type StoredVerb = Exclude<FileVerb, "find" | "new" | "check">;
 
 const answer = (text: string): McpAnswer => ({ text, isError: true });
 
@@ -138,6 +145,7 @@ export function aoServer(
   ): Promise<McpAnswer> => {
     if (name === "find") return findIn(args);
     if (name === "new") return newFile(args, env);
+    if (name === "check") return checkFile(args, env, command);
     const given = typeof args["path"] === "string" ? args["path"] : null;
     if (given === null || given === "") return verbCall(name, args);
     // A document's folder, `<file>.ao`, given as the path stands for its document.
@@ -153,7 +161,7 @@ export function aoServer(
    * a save in a process of its own, which goes on past the call's limit.
    */
   const bookCall = async (
-    name: Exclude<FileVerb, "find" | "new">,
+    name: StoredVerb,
     path: string,
     args: Readonly<Record<string, unknown>>,
     command: readonly string[],
@@ -186,7 +194,7 @@ export function aoServer(
   };
   /** A verb on a file in this process, within a host's store (withStore). */
   const stored = async (
-    name: Exclude<FileVerb, "find" | "new">,
+    name: StoredVerb,
     path: string,
     args: Readonly<Record<string, unknown>>,
   ): Promise<McpAnswer> => {
@@ -206,7 +214,7 @@ export function aoServer(
     return box.answer ?? said(s);
   };
   const verbCall = async (
-    name: Exclude<FileVerb, "find" | "new">,
+    name: StoredVerb,
     args: Readonly<Record<string, unknown>>,
   ): Promise<McpAnswer> => {
     if (name === "close") return closeFile(args, env);
@@ -281,4 +289,14 @@ async function findIn(args: Readonly<Record<string, unknown>>): Promise<McpAnswe
   const find = taken("find", FindInput, args);
   if ("refused" in find) return answer(find.refused);
   return said(await findWords(find.data.path, find.data.words));
+}
+
+async function checkFile(args: Readonly<Record<string, unknown>>, env: NodeJS.ProcessEnv, command: readonly string[] | null): Promise<McpAnswer> {
+  const check = taken("check", CheckInput, args);
+  if ("refused" in check) return answer(check.refused);
+  const { against = null, values = false } = check.data;
+  const [file, limit] = [documentOf(check.data.path), limitOf(env)];
+  if (command === null) return said(await aoCheck(file, { against, values }, env, limit));
+  const given = [...(against === null ? [] : ["--against", against]), ...(values ? ["--values"] : [])];
+  return said(await checkApart(["check", file, ...given], { file, against }, env, limit, command));
 }

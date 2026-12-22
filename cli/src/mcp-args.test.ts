@@ -26,6 +26,7 @@ it.each(["file_path", "file"])("takes a file's path under the name %s in every t
   const calls: readonly (readonly [string, Record<string, unknown>])[] = [
     ["open", { fresh: true }],
     ["find", { words: "Rent" }],
+    ["check", {}],
     ["save", {}],
     ["look", {}],
     ["undo", {}],
@@ -43,7 +44,7 @@ it.each(["file_path", "file"])("takes a file's path under the name %s in every t
   }
   seen["new"] = !(await s.service.call("new", { [name]: made })).isError && mainXml(made) !== "";
   expect(seen).toEqual({
-    open: true, find: true, save: true, look: true, undo: true, bring: true, close: true, new: true,
+    open: true, find: true, check: true, save: true, look: true, undo: true, bring: true, close: true, new: true,
   });
 });
 

@@ -64,7 +64,7 @@ const reads = (log: readonly string[]): boolean => log.some((l) => l.includes("/
 
 it("answers the first two requests before the code of any format is loaded", async () => {
   const { answers, log } = await asked([HELLO, LIST]);
-  expect(answers[1]?.result?.tools).toHaveLength(8);
+  expect(answers[1]?.result?.tools).toHaveLength(9);
   expect(reads(log.slice(0, log.indexOf("answer", log.indexOf("answer") + 1)))).toBe(false);
 }, 60_000);
 
