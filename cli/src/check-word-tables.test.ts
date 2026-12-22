@@ -17,12 +17,12 @@ const HIVES = [["Hive", "Honey taken in kg", "September"], ["By the lane", "12",
 const para = (t: string): string =>
   `<w:p><w:r><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/><w:sz w:val="20"/></w:rPr><w:t xml:space="preserve">${t}</w:t></w:r></w:p>`;
 const FIXED = '<w:tblLayout w:type="fixed"/>';
-/** A file whose table of hives has columns this wide, in points. */
-const hives = (widths: readonly number[], layout = FIXED): string =>
+/** A file whose table of hives has columns this wide, in points; `grid`: as the table gives them, where its cells ask for others. */
+const hives = (widths: readonly number[], layout = FIXED, grid = widths): string =>
   wordFile(
     "Hives.docx",
     `${para("Hives by the lane.")}<w:tbl><w:tblPr><w:tblW w:w="${widths.reduce((a, b) => a + b, 0) * 20}" w:type="dxa"/>${layout}</w:tblPr>` +
-      `<w:tblGrid>${widths.map((w) => `<w:gridCol w:w="${w * 20}"/>`).join("")}</w:tblGrid>${HIVES.map((r) => `<w:tr>${r.map((c, k) => `<w:tc><w:tcPr><w:tcW w:w="${(widths[k] ?? 0) * 20}" w:type="dxa"/></w:tcPr>${para(c)}</w:tc>`).join("")}</w:tr>`).join("")}</w:tbl>`,
+      `<w:tblGrid>${grid.map((w) => `<w:gridCol w:w="${w * 20}"/>`).join("")}</w:tblGrid>${HIVES.map((r) => `<w:tr>${r.map((c, k) => `<w:tc><w:tcPr><w:tcW w:w="${(widths[k] ?? 0) * 20}" w:type="dxa"/></w:tcPr>${para(c)}</w:tc>`).join("")}</w:tr>`).join("")}</w:tbl>`,
   );
 const TABLE = '- the table "Hive | Honey taken in kg | September"';
 
@@ -43,4 +43,15 @@ it("names a table that runs off its page, with widths that fit it", async () => 
 it("says nothing where the words fit or Word sets the widths by them", async () => {
   expect(await findings(hives([150, 150, 150]))).toEqual([]);
   expect(await findings(hives([200, 200, 45], ""))).toEqual([]);
+});
+
+it("names a table whose columns are all as wide as one another while its cells ask for other widths", async () => {
+  const said = `${TABLE}: its columns are all as wide as one another, as LibreOffice shows them, but the cells ask for other widths, as Word shows them. Set the columns (w:gridCol) to the cells' widths too, 200, 160, 90 pt.`;
+  const now = hives([200, 160, 90], "", [150, 150, 150]);
+  expect(await findings(now)).toEqual([said]);
+  expect(await findings(now, hives([200, 160, 90]))).toEqual([said]);
+  expect(await findings(now, copied(now, "was.docx"))).toEqual([]);
+  expect(await findings(hives([155, 150, 145], "", [150, 150, 150]))).toEqual([]);
+  // A grid that is not even may be what Word worked out for these cells.
+  expect(await findings(hives([200, 160, 90], "", [180, 150, 120]))).toEqual([]);
 });

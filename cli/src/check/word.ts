@@ -11,6 +11,7 @@ import { columnTopFindings } from "./word-column-tops.ts";
 import { countingFindings } from "./word-counting.ts";
 import { errorTextFindings } from "./word-error-text.ts";
 import { wordPages } from "./word-laid.ts";
+import { gridFindings } from "./word-grid.ts";
 import { languageFindings } from "./word-language.ts";
 import { markFindings } from "./word-marks.ts";
 import { markupFindings } from "./word-markup.ts";
@@ -30,6 +31,7 @@ const FINDERS: readonly Finder<WordLook>[] = [
   countingFindings,
   plainContentsFindings,
   tableFindings,
+  gridFindings,
   markupFindings,
   pictureFindings,
   typedPageFindings,

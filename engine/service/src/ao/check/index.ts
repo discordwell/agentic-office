@@ -32,3 +32,4 @@ export { wrongLanguage } from "./word-language.ts";
 export { typedPage } from "./word-typed-page.ts";
 export { columnTops } from "./word-column-tops.ts";
 export { numberSizes } from "./word-number-size.ts";
+export { evenGrids, type EvenGrid } from "./word-grid.ts";
