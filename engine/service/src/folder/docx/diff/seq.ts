@@ -169,27 +169,58 @@ function placeAt(view: BaseView, seq: Seq, e: Entry): string {
   return "";
 }
 
+/** Why a line cannot take an anchor of a paragraph that is elsewhere, and what to write; null for one no paragraph has. */
+function elsewhere(
+  view: BaseView,
+  seq: Seq,
+  e: Entry,
+  anchor: AnchorId,
+): { readonly said: string; readonly instead: string } | null {
+  if (e.line.kind !== "block" || seq.group === NOTES_FILE) return null;
+  const words = lineText(e.line).slice(anchor.length + 2).trimStart();
+  const held = inRow(seq, anchor)?.line.at;
+  if (held !== undefined)
+    return {
+      said: `{${anchor}} is still in its table row, on line ${held.line}. An anchor names one paragraph: keep it there and write this line with no anchor, or take it out of the row to move it here.`,
+      instead: words,
+    };
+  const from = view.entries.get(anchor) ?? partEntry(view, anchor);
+  if (from === null || from.group === seq.group) return null;
+  const place = placeAt(view, seq, e);
+  const as = place === "" ? "" : `${place.trimEnd()} and `;
+  return {
+    said: `{${anchor}} is a paragraph of ${from.line.at.file}, and a save moves none to another file: write this line with ${as}no anchor.`,
+    instead: `${place}${words}`,
+  };
+}
+
 function unknown(view: BaseView, seq: Seq, e: Entry, anchor: AnchorId, out: Sink): void {
+  e.refused = true;
+  const wrote = lineText(e.line);
+  const refuse = (said: string, instead: string | null): void => {
+    const why = { code: "anchor_unknown", capability: null, said } as const;
+    out.problems.push(problem(why, e.line.at, wrote, instead));
+  };
+  const known = elsewhere(view, seq, e, anchor);
+  if (known !== null) return refuse(known.said, known.instead);
   const issued = new Set((view.groups.get(seq.group) ?? []).map((b) => b.anchor));
   const near = nearestIssued(anchor, issued, 1)[0];
-  const wrote = lineText(e.line);
   const row = e.line.kind === "row";
   const note = seq.group === NOTES_FILE;
-  const from = row || note ? null : (view.entries.get(anchor) ?? partEntry(view, anchor));
-  const other = from !== null && from.group !== seq.group ? from.line.at.file : null;
-  const place = other === null ? "" : placeAt(view, seq, e);
-  const said =
-    other === null
-      ? `{${anchor}} is not an anchor of ${seq.group === "body" ? "the body" : seq.group}.${row ? " A new row is written with no anchor, as | cell | cell |." : note ? " A new note's line has none." : ""}`
-      : `{${anchor}} is a paragraph of ${other}, and a save moves none to another file: write this line with ${place === "" ? "" : `${place.trimEnd()} and `}no anchor.`;
+  const said = `{${anchor}} is not an anchor of ${seq.group === "body" ? "the body" : seq.group}.${row ? " A new row is written with no anchor, as | cell | cell |." : note ? " A new note's line has none." : ""}`;
   const rest = wrote.slice(anchor.length + 2);
-  const bare = row || note || other !== null ? `${place}${rest.trimStart()}` : null;
-  const instead = near !== undefined && other === null ? `{${near}}${rest}` : bare;
-  out.problems.push(
-    problem({ code: "anchor_unknown", capability: null, said }, e.line.at, wrote, instead),
-  );
-  e.refused = true;
-  if (near !== undefined && other === null) seq.spared.add(near);
+  refuse(said, near !== undefined ? `{${near}}${rest}` : row || note ? rest.trimStart() : null);
+  if (near !== undefined) seq.spared.add(near);
+}
+
+/** Whether a row's line of the agent's still has this paragraph in a cell. */
+const inRow = (seq: Seq, anchor: AnchorId): Entry | undefined =>
+  seq.entries.find((e) => e.line.kind === "row" && (e.line.ids ?? []).flat().includes(anchor));
+
+/** The cell paragraph a line of its own names, taken out of its row: moves.ts moves it as a line of the body. */
+function outOfCell(view: BaseView, seq: Seq, e: Entry, anchor: AnchorId): BaseEntry | undefined {
+  if (e.refused || e.line.kind !== "block" || inRow(seq, anchor) !== undefined) return undefined;
+  return partEntry(view, anchor) ?? undefined;
 }
 
 /** The anchor checks: each anchored line paired with its block, or refused with the nearest issued anchor. */
@@ -197,7 +228,7 @@ export function checkAnchors(view: BaseView, seq: Seq, out: Sink): void {
   const byAnchor = new Map<AnchorId, Entry[]>();
   for (const e of seq.entries) {
     if (e.line.anchor === "new") continue;
-    const b = view.entries.get(e.line.anchor);
+    const b = view.entries.get(e.line.anchor) ?? outOfCell(view, seq, e, e.line.anchor);
     const known = b !== undefined && b.group === seq.group;
     if (e.refused) {
       // The parser refused the line: its block stays, and its problem is the parser's.

@@ -30,12 +30,14 @@ export function partEntry(view: BaseView, id: AnchorId): BaseEntry | null {
 /** Part `i` of cell `k` of a row as a body line of block `b`. */
 function partLine(view: BaseView, row: RowLine, b: TextBlock, k: number, i: number): BlockLine {
   const form = row.forms?.[k]?.[i] ?? null;
-  const tag = view.defaults.get(markerKey(b)) === b.style ? [] : [b.style];
+  // Where the body has no line of its kind, no style is the usual one there, and the line says what its row did.
+  const usual = view.defaults.get(markerKey(b));
+  const tag = usual === undefined ? (form?.tag ?? null) : usual === b.style ? null : b.style;
   return {
     kind: "block",
     at: row.at,
     anchor: b.anchor,
-    meta: [...tag, ...(row.looks?.[k]?.[i] ?? [])],
+    meta: [...(tag === null ? [] : [tag]), ...(row.looks?.[k]?.[i] ?? [])],
     marker: form?.marker ?? null,
     label: form?.label ?? null,
     text: row.cells[k]?.[i] ?? [],

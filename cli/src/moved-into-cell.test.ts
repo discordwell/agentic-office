@@ -1,5 +1,6 @@
-// A paragraph moved by its {anchor} into a table cell the document has: the paragraph itself goes there, with the
-// looks of its words, its bookmark and its comment, where it was written anew in the look its line showed.
+// A paragraph moved by its {anchor} into a table cell the document has, or out of one into the body: the paragraph
+// itself goes there, with the looks of its words, its bookmark and its comment, where it was written anew in the look
+// its line showed, or left the file.
 import { afterEach, describe, expect, it } from "vitest";
 import { runAo } from "./cli.ts";
 import { bodyLines, editBody, removeCopies } from "./testing/files.ts";
@@ -28,8 +29,11 @@ const [ATTIC, BRASS, CELLAR, IRON] = ["Attic", "Brass", "Cellar", "Iron"].map((t
   string,
   string,
 ];
-const TABLE = `<w:tbl><w:tblPr><w:tblW w:w="0" w:type="auto"/></w:tblPr><w:tblGrid><w:gridCol w:w="4500"/><w:gridCol w:w="4500"/></w:tblGrid>${row(cell(ATTIC), cell(BRASS))}${row(cell(CELLAR, STEP), cell(IRON))}</w:tbl>`;
-const BODY = dues("Four") + NINE + TABLE + p(r("Bring a cup."));
+/** The table, with these paragraphs in its cell under "Attic". */
+const table = (...cellar: string[]): string =>
+  `<w:tbl><w:tblPr><w:tblW w:w="0" w:type="auto"/></w:tblPr><w:tblGrid><w:gridCol w:w="4500"/><w:gridCol w:w="4500"/></w:tblGrid>${row(cell(ATTIC), cell(BRASS))}${row(cell(...cellar), cell(IRON))}</w:tbl>`;
+const CUP = p(r("Bring a cup."));
+const BODY = dues("Four") + NINE + table(CELLAR, STEP) + CUP;
 
 /** The body with the line of the moved paragraph, and the ↳ lines under it, cut and handed to `put`. */
 async function moved(
@@ -114,5 +118,72 @@ describe("a paragraph moved into a table cell by its anchor", () => {
     expect(cells(file)).toEqual([verb === "accept" ? [ATTIC, dues("Four")] : [ATTIC], ...REST]);
     expect(firstLine(file)).toBe(verb === "accept" ? NINE : dues("Four"));
     expect(mainXml(file)).not.toMatch(/<w:(?:ins|del|move)/u);
+  });
+});
+
+/** A table's cell with the paragraph between two others; it cut out of its row and handed to `put`, the file saved. */
+async function movedOut(
+  put: (lines: readonly string[], part: string) => string[],
+  ...args: string[]
+): Promise<{ file: string; exit: number; said: string }> {
+  const file = wordFile("Hall.docx", NINE + table(CELLAR, dues("Four"), STEP) + CUP);
+  withComments(file, SAID);
+  expect((await runAo(["open", file], {})).exit).toBe(0);
+  editBody(file, (ls) => {
+    const part = / ¶ (\{\w+\} [^|¶]*early\.[^|¶]*?) ¶/u.exec(ls.join("\n"))?.[1] ?? "";
+    return put(
+      ls.map((l) => l.replace(` ¶ ${part}`, "")),
+      part,
+    );
+  });
+  const saved = await runAo(["save", file, ...args], {});
+  return { file, exit: saved.exit, said: saved.text };
+}
+const bodyOnly = (file: string): string[] =>
+  [...mainXml(file).replace(/<w:tbl>[\s\S]*<\/w:tbl>/u, "").matchAll(/<w:p>[\s\S]*?<\/w:p>/gu)].map((m) => m[0]);
+const onTop = (ls: readonly string[], part: string): string[] => [part, ...ls];
+
+describe("a paragraph moved out of a table cell by its anchor", () => {
+  it.each([
+    ["at the top", onTop, [dues("Four"), NINE, CUP]],
+    [
+      "with a word of it changed",
+      (ls: readonly string[], part: string): string[] => [part.replace("Four", "Six"), ...ls],
+      [dues("Six"), NINE, CUP],
+    ],
+  ])("directly, is that paragraph in the body, %s", async (_, put, want) => {
+    const { file, exit, said } = await movedOut(put);
+    expect(exit, said).toBe(0);
+    expect(bodyOnly(file)).toEqual(want);
+    expect(cells(file)).toEqual([[ATTIC], [BRASS], [CELLAR, STEP], [IRON]]);
+    expect(said).toMatch(/line 1: moved "Dues\. Four a month\. Pay early\." here from line \d+/u);
+    expect(bodyLines(file).join("\n")).toContain('on " Pay early": Still so?');
+  });
+
+  it.each(["accept", "reject"] as const)("with changes tracked, is one move to %s", async (verb) => {
+    const { file, exit, said } = await movedOut(onTop, "--track");
+    expect(exit, said).toBe(0);
+    expect(bodyLines(file).filter((l) => l.includes("↳ your pending"))).toEqual([
+      expect.stringMatching(/your pending move, .*: "Dues\. Four a month\. Pay early\."$/u),
+    ]);
+    await decide(file, verb);
+    const [body, cellar] =
+      verb === "accept"
+        ? [[dues("Four"), NINE, CUP], [CELLAR, STEP]]
+        : [[NINE, CUP], [CELLAR, dues("Four"), STEP]];
+    expect(bodyOnly(file)).toEqual(body);
+    expect(cells(file)).toEqual([[ATTIC], [BRASS], cellar, [IRON]]);
+    expect(mainXml(file)).not.toMatch(/<w:(?:ins|del|move)/u);
+  });
+
+  it("is refused while its row still holds it, and nothing is lost or written twice", async () => {
+    const { file, exit, said } = await movedOut((ls, part) => [
+      part,
+      ...ls.map((l) => l.replace("Cellar", `Cellar ¶ ${part}`)),
+    ]);
+    expect(exit).toBe(1);
+    expect(said).toMatch(/line 1: \{\w{6}\} is still in its table row, on line \d+\. An anchor names one paragraph/u);
+    expect(bodyOnly(file)).toEqual([NINE, CUP]);
+    expect(cells(file)).toEqual([[ATTIC], [BRASS], [CELLAR, dues("Four"), STEP], [IRON]]);
   });
 });

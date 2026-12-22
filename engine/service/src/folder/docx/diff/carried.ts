@@ -145,7 +145,7 @@ function heldBy(seqs: readonly Seq[]): Set<string | null> {
   return new Set(
     seqs.flatMap((s) =>
       s.entries.flatMap((e) => [
-        e.base?.anchor ?? null,
+        (e.base ?? e.from)?.anchor ?? null,
         ...(e.line.kind === "row" ? (e.line.ids ?? []).flat() : []),
       ]),
     ),

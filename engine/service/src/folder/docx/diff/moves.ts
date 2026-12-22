@@ -26,7 +26,7 @@ function unmovable(
   whole: boolean,
 ): string | null {
   if (b.kind === "row") return "a row moves only among its own table's rows";
-  if (line.kind !== "block" || !("text" in b) || b.inCell !== null) return "it is not a paragraph";
+  if (line.kind !== "block" || !("text" in b)) return "it is not a paragraph";
   if (b.kind !== "paragraph" && b.kind !== "list_item" && b.kind !== "heading")
     return "it is not a paragraph";
   if (b.facts.includes("all_hidden") || line.meta.includes("all hidden"))
@@ -132,11 +132,14 @@ function unmoved(view: BaseView, seq: Seq, k: number, e: Entry, b: BaseEntry): U
   return { why, or, instead };
 }
 
+/** Whether a line's block is a table cell's paragraph, taken out of its row (seq.ts outOfCell). */
+const ofCell = (b: BaseEntry): boolean => "text" in b.block && b.block.inCell !== null;
+
 /** The spine check: blocks off the longest run in order moved, rebuilt as a delete and an insert, or refused. */
 export function checkSpine(view: BaseView, seq: Seq, out: Sink): void {
   const pairs = seq.entries
     .flatMap((e, k): [number, number][] =>
-      e.base === null || e.refused ? [] : [[e.base.order, k]],
+      e.base === null || e.refused || ofCell(e.base) ? [] : [[e.base.order, k]],
     )
     .sort((x, y) => x[0] - y[0]);
   // Where each section break's line is now, by the ordinal of the paragraph that holds it.
@@ -188,7 +191,9 @@ export function checkSpine(view: BaseView, seq: Seq, out: Sink): void {
     }
     e.refused = true;
     e.away = true;
-    const back = backAfter(view, seq, e, b, spine);
+    // A cell's paragraph is no line of the sequence, so its row keeps it until this line is saved (carried.ts).
+    if (ofCell(b)) e.base = null;
+    const back = ofCell(b) ? "in its cell" : backAfter(view, seq, e, b, spine);
     const said = `{${b.anchor}} was moved: it is now after ${after(seq, k)}. A save cannot move this line, since ${no.why}: put it back ${back}, ${no.or}.`;
     out.problems.push(
       problem({ code: "moved", capability: "move", said }, e.line.at, lineText(e.line), no.instead),
