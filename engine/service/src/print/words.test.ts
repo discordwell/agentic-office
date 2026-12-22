@@ -21,6 +21,7 @@ describe("a deck's print settings", () => {
     };
     expect(readPrint("deck", " 3 slides a page, lines for notes · Letter")).toEqual(want);
     expect(readPrint("deck", "Letter · 3 slides per page · lines for notes")).toEqual(want);
+    expect(readPrint("deck", "3 slides a page, with lines for notes, Letter")).toEqual(want);
   });
 
   it("reads notes pages and hidden slides", () => {

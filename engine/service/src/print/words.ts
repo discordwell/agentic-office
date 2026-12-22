@@ -26,7 +26,7 @@ export const PRINT_FORMS: Readonly<Record<PrintKind, string>> = {
 
 const PER_PAGE: ReadonlySet<number> = new Set([1, 2, 3, 4, 6, 9]);
 const HANDOUT =
-  /^(\d+)\s+slides?\s+(?:a|per|to\s+a)\s+(?:page|sheet)(?:\s*,\s*(?:with\s+)?(lines\s+for\s+notes))?$/iu;
+  /^(\d+)\s+slides?\s+(?:a|per|to\s+a)\s+(?:page|sheet)$/iu;
 const SHEETS = /^sheets?\s+("[^"]+"(?:\s*,\s*(?:and\s+)?"[^"]+")*)$/iu;
 
 export type PrintRead =
@@ -72,7 +72,6 @@ function deckPart(ask: DeckAsk, part: string): string | null {
   const n = Number(handout[1]);
   if (!PER_PAGE.has(n))
     return `"${part}": a handout takes 1, 2, 3, 4, 6 or 9 slides a page, as \`3 slides a page\``;
-  ask.lines ||= handout[2] !== undefined;
   return set({ as: "handout", perPage: n as SlidesPerPage, lines: false, paper: null });
 }
 
@@ -113,11 +112,11 @@ function pictureOf(parts: readonly string[]): PrintRead {
   return { ok: true, settings: { kind: "picture", paper: papers[parts.at(-1)?.toLowerCase() ?? ""] ?? null } };
 }
 
-/** The settings after a file's name, `·` between parts; none: the kind's defaults. */
+/** The settings after a file's name, `·` between parts, or commas outside a sheet's quotes; none: the kind's defaults. */
 export function readPrint(kind: PrintKind, words: string): PrintRead {
   const parts = words
-    .split("·")
-    .map((p) => p.trim())
+    .split(kind === "workbook" ? "·" : /[·,]/u)
+    .map((p) => p.trim().replace(/^(?:and|with) (?=lines for notes$)/iu, ""))
     .filter((p) => p !== "");
   if (kind === "deck") return deckOf(parts);
   if (kind === "workbook") return workbookOf(parts);
