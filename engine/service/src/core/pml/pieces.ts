@@ -5,7 +5,7 @@ import type { PhType, PieceKind } from "@agentic-office/contracts";
 import type { Box, Emu, PartName } from "@agentic-office/types";
 import { childElements, localName, tagName } from "../xml/access.ts";
 import type { XmlTokens } from "../xml/tokenize.ts";
-import { adjustsOf, ownSitesOf } from "./adjusts.ts";
+import { adjustsOf, ownFormsOf } from "./adjusts.ts";
 import { firstColor } from "./color.ts";
 import type { Crop, PieceModel, TextBody, Xfrm } from "./model.ts";
 import { readTable } from "./table.ts";
@@ -402,7 +402,7 @@ function piece(
     flipV: b.xfrm?.flipV ?? false,
     geometry: geometryOf(t, b.spPr),
     ...adjustsOf(t, b.spPr),
-    ...ownSitesOf(t, b.spPr),
+    ...ownFormsOf(t, b.spPr),
     fill: fillOf(t, b.spPr),
     style: styleOf(t, el),
     outline: outlineOf(t, b.spPr, el),

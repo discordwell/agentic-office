@@ -3,12 +3,14 @@
 // drawing order moved above this one, which draws it behind (a member's group's line, as a member's line cannot leave
 // its group), this box narrowed, or the piece moved. A picture covers where its pixels are not see-through, so a
 // code's opaque white border covers and a logo's clear padding does not; a picture whose pixels cannot be read is not
-// named. A piece turned or flipped, or in a group that is, covers by its own outline, not by the box around it. The
-// engine's overlap flag names a cover of 0.05 in or more, on the piece in front; this names the ones it leaves, which
-// cut off the ends of letters all the same.
+// named. A piece turned or flipped, or in a group that is, covers by its own outline, not by the box around it, and so
+// does one whose geometry fills less than its box, as a circle or a wheel's wedge. The engine's overlap flag names a
+// cover of 0.05 in or more, on the piece in front; this names the ones it leaves, which cut off the ends of letters all
+// the same.
 import type { Box } from "@agentic-office/types";
 import {
   apply,
+  boundsIn,
   boundsOf,
   frameOf,
   groupsOf,
@@ -84,6 +86,12 @@ function clipped(outline: readonly Point[], b: Box): Point[] {
 /** Where a front piece meets one line of words, and the share of its image there. */
 type Meet = { readonly cut: Box; readonly share: Share } | null;
 
+/** The bounds of what a piece draws on a line, by its own geometry; of what its box or sides hold there, for a rectangle. */
+function cutOf(q: PieceModel, f: PieceExtent, line: Box, held: Box | null): Box | null {
+  const drawn = held === null || (q.geometry ?? "rect") === "rect" ? null : f.drawn();
+  return drawn === null ? held : boundsIn(drawn, line);
+}
+
 /**
  * How the front piece meets a line: by its box, or, turned or flipped itself or by a group, by its outline, the share
  * of its image read through the inverse of its frame's map.
@@ -100,7 +108,7 @@ function meetOf(
     return {
       box: f.box,
       meet: (line: Box): Meet => {
-        const cut = intersect(line, f.box);
+        const cut = cutOf(q, f, line, intersect(line, f.box));
         return cut === null ? null : { cut, share: shareOf(cut, f.box, q) };
       },
     };
@@ -117,7 +125,8 @@ function meetOf(
     box: boundsOf(outline),
     meet: (line: Box): Meet => {
       const part = clipped(outline, line);
-      if (part.length < 3) return null;
+      const cut = part.length < 3 ? null : cutOf(q, f, line, boundsOf(part));
+      if (cut === null) return null;
       const local = boundsOf(part.map((p) => apply(back, p)));
       const [w, h] = [frame.w || 1, frame.h || 1];
       const share = {
@@ -126,7 +135,7 @@ function meetOf(
         y0: local.y / h,
         y1: (local.y + local.h) / h,
       };
-      return { cut: boundsOf(part), share: cropped(share, q) };
+      return { cut, share: cropped(share, q) };
     },
   };
 }

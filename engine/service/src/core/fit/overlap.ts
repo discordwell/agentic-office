@@ -1,12 +1,14 @@
 // Overlap and off-slide. Pieces are compared at one level: the slide's top level, a group counting as one piece, and
 // the members of each group among themselves. Two pieces are flagged when their extents intersect by more than 0.05 in
-// on both axes and the intersection meets the text extent of at least one of them, or both are content pieces. Never
-// flagged: an empty placeholder, a piece against a picture or shape at the back that covers more than 90% of the slide,
-// a piece wholly inside a wordless filled shape behind it, such as a step on its swimlane's band, and a group member
-// with no fill in front of a picture or shape of its own group, such as a callout's text on its own fill. A group is
-// compared by its members, so a piece in a gap between them is no overlap. The front piece covers when it is opaque
-// and over the other's text.
+// on both axes and the intersection meets the text extent of at least one of them, or both are content pieces. One that
+// draws less than its extent, a wheel's wedge or a turned box, meets another where both draw over a square that wide.
+// Never flagged: an empty placeholder, a piece against a picture or shape at the back that covers more than 90% of the
+// slide, a piece wholly inside a wordless filled shape behind it, such as a step on its swimlane's band, and a group
+// member with no fill in front of a picture or shape of its own group, such as a callout's text on its own fill. A
+// group is compared by its members, so a piece in a gap between them is no overlap. The front piece covers when it is
+// opaque and over the other's text.
 import { wholeEmu, type Box, type Emu } from "@agentic-office/types";
+import { drawnTogether, type Drawn } from "./outline.ts";
 
 const OVERLAP_MIN = 45_720;
 const OFF_SLIDE_MIN = 9_144;
@@ -18,6 +20,8 @@ export interface PieceExtent {
   readonly box: Box;
   /** What overlap compares: the text's area, or the whole box; null for nothing to compare. */
   readonly extent: Box | null;
+  /** What it draws where that is less than its extent, as a wedge or a turned box; null where it draws all of it. */
+  readonly drawn: () => Drawn | null;
   /** What a viewer sees of it: its extent, or its whole box when it draws an outline; null for nothing. */
   readonly ink: Box | null;
   /** The area its laid-out lines cover on the slide; null for none. */
@@ -101,11 +105,12 @@ const drawn = (p: PieceExtent): PieceExtent[] =>
   p.members.length === 0 ? [p] : p.members.flatMap(drawn);
 
 /** Where two drawn pieces meet by more than the minimum on both axes, over either's words or both content. */
-function meeting(back: PieceExtent, front: PieceExtent): Box | null {
-  if (back.extent === null || front.extent === null || onBand(back, front)) return null;
+function meeting(back: PieceExtent, front: PieceExtent): Box[] {
+  if (back.extent === null || front.extent === null || onBand(back, front)) return [];
   const i = intersect(back.extent, front.extent);
-  if (i === null || i.w <= OVERLAP_MIN || i.h <= OVERLAP_MIN) return null;
-  return meets(i, back.text) || meets(i, front.text) || (back.content && front.content) ? i : null;
+  if (i === null || i.w <= OVERLAP_MIN || i.h <= OVERLAP_MIN) return [];
+  const counts = (b: Box): boolean => meets(b, back.text) || meets(b, front.text) || (back.content && front.content);
+  return counts(i) ? drawnTogether(back.drawn(), front.drawn(), i, OVERLAP_MIN).filter(counts) : [];
 }
 
 function pair(
@@ -119,10 +124,7 @@ function pair(
   if (members && back.backdrop && !front.opaque) return null;
   // A group is drawn as its members: a piece in a gap between them meets nothing.
   const hits = drawn(back).flatMap((b) =>
-    drawn(front).flatMap((f) => {
-      const i = meeting(b, f);
-      return i === null ? [] : [{ b, f, i }];
-    }),
+    drawn(front).flatMap((f) => meeting(b, f).map((i) => ({ b, f, i }))),
   );
   if (hits.length === 0) return null;
   return {

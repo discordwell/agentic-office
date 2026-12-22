@@ -1,10 +1,15 @@
 // A preset shape's guide formulas (ECMA-376 Part 1, 20.1.9.11 a:gd), worked out for one width and height: the named
-// numbers a shape's connection sites stand at. Angles are in 60,000ths of a degree, clockwise from the right.
+// numbers a shape's connection sites stand at and its paths run through. Angles are in 60,000ths of a degree,
+// clockwise from the right.
 
-/** A shape's connection sites as its definition writes them: each one's angle, x and y, by guide or as a number. */
-export interface SiteForm {
+/** A shape's named numbers as its definition writes them: its adjusts and its guides, each in terms of those before. */
+export interface GuideForm {
   readonly av?: Readonly<Record<string, number>>;
   readonly gd?: readonly (readonly [name: string, formula: string])[];
+}
+
+/** A shape's connection sites as its definition writes them: each one's angle, x and y, by guide or as a number. */
+export interface SiteForm extends GuideForm {
   readonly cxn: readonly (readonly [angle: string, x: string, y: string])[];
 }
 
@@ -53,13 +58,13 @@ export interface LocalSite {
   readonly angle: number;
 }
 
-/** The sites of a shape `w` wide and `h` high, in its own space, its adjusts in place of the definition's. */
-export function sitesIn(
-  form: SiteForm,
+/** What a word of a shape's definition says for a shape `w` wide and `h` high, its adjusts in place of its own. */
+export function guidesIn(
+  form: GuideForm,
   adjusts: Readonly<Record<string, number>>,
   w: number,
   h: number,
-): LocalSite[] {
+): (word: string | undefined) => number {
   const known = new Map(Object.entries({ ...form.av, ...adjusts }));
   const at = (word: string | undefined): number => {
     if (word === undefined) return 0;
@@ -70,5 +75,16 @@ export function sitesIn(
     const [op = "", a, b, c] = formula.split(" ");
     known.set(name, FORMULAS[op]?.(at(a), at(b), at(c)) ?? 0);
   }
+  return at;
+}
+
+/** The sites of a shape `w` wide and `h` high, in its own space, its adjusts in place of the definition's. */
+export function sitesIn(
+  form: SiteForm,
+  adjusts: Readonly<Record<string, number>>,
+  w: number,
+  h: number,
+): LocalSite[] {
+  const at = guidesIn(form, adjusts, w, h);
   return form.cxn.map(([ang, x, y]) => ({ x: at(x), y: at(y), angle: at(ang) }));
 }

@@ -1,14 +1,16 @@
 // One slide's fit and geometry: every text body laid out in its piece's frame with its autofit applied, each
 // piece's extent on the slide, the overlap flags and the pieces off the slide. A text piece's extent is the area
 // its lines cover; a picture's, chart's, table's or kept unit's is its whole box, and so is a shape's with a fill;
-// a group's is the union of its members'. Its ink is its extent, or its whole box when it draws an outline, a line's
-// or connector's own included. Paths are spTree paths; anchors are core/pieces'.
+// a group's is the union of its members'. What it draws inside its extent, a wedge's outline or a turned box's, is
+// worked out when asked. Its ink is its extent, or its whole box when it draws an outline, a line's or connector's own
+// included. Paths are spTree paths; anchors are core/pieces'.
 import type { FontMetricsSource } from "@agentic-office/contracts";
 import { wholeEmu, type Box, type Emu } from "@agentic-office/types";
 import type { DeckModel, PieceModel, SlideModel, TextBody } from "../pml/index.ts";
 import { fitBody, type AutofitOutcome } from "./autofit.ts";
-import { frameOf, mapBox, type Frame } from "./geometry.ts";
+import { apply, frameOf, mapBox, type Frame } from "./geometry.ts";
 import type { BodyLayout } from "./layout.ts";
+import { cornersOf, filledOf, type Drawn } from "./outline.ts";
 import {
   offSlide,
   overlaps,
@@ -77,8 +79,9 @@ function ownText(w: Walk, path: readonly number[], p: PieceModel, frame: Frame) 
   const c = f.layout.covered;
   const onSlide = (b: Box): Box =>
     mapBox(frame.toSlide, { ...b, x: wholeEmu(f.box.x + b.x), y: wholeEmu(f.box.y + b.y) });
-  const text = c === null || !hasText(p.text) ? null : onSlide(c);
-  return { box, text, words: frame.turned ? [] : f.layout.words.map(onSlide) };
+  const lines = c === null || !hasText(p.text) ? null : { ...c, x: wholeEmu(f.box.x + c.x), y: wholeEmu(f.box.y + c.y) };
+  const text = lines === null ? null : mapBox(frame.toSlide, lines);
+  return { box, text, words: frame.turned ? [] : f.layout.words.map(onSlide), local: f.box, lines };
 }
 
 /** How far down a cell's words go, by its anchor, where its rows are `more` taller than the box it was laid out in. */
@@ -132,8 +135,25 @@ function tableText(w: Walk, path: readonly number[], p: PieceModel, frame: Frame
     w: frame.w,
     h: wholeEmu(grownH),
   });
-  return { box, text: union(texts), words: [] };
+  return { box, text: union(texts), words: [], local: null, lines: null };
 }
+
+/**
+ * What a piece draws where that is not its whole extent: the outline its geometry fills, or the sides of a turned box,
+ * with the lines of its words, which can run past it. `local`: its box in its own space, after autofit.
+ */
+function drawnBy(p: PieceModel, frame: Frame, local: Box, lines: Box | null, solid: boolean): Drawn | null {
+  const sides = (b: Box): Drawn => [[cornersOf(b).map((at) => apply(frame.toSlide, at))]];
+  const words = lines === null ? [] : sides(lines);
+  if (!solid) return frame.turned ? words : null;
+  const filled = filledOf(p, local, frame.toSlide) ?? (frame.turned ? sides(local) : null);
+  return filled === null ? null : [...filled, ...words];
+}
+
+const once = <T>(of: () => T): (() => T) => {
+  let had: { readonly value: T } | null = null;
+  return () => (had ??= { value: of() }).value;
+};
 
 function extentOf(w: Walk, path: readonly number[], p: PieceModel): PieceExtent {
   const frame = frameOf(w.slide, path, p);
@@ -145,6 +165,7 @@ function extentOf(w: Walk, path: readonly number[], p: PieceModel): PieceExtent 
       ? union(members.flatMap((m) => (m.text === null ? [] : [m.text])))
       : (own?.text ?? null);
   const solid = opaque(p);
+  const whole: Box = own?.local ?? { x: 0 as Emu, y: 0 as Emu, w: frame.w, h: frame.h };
   const extent =
     p.kind === "group"
       ? union(members.flatMap((m) => (m.extent === null ? [] : [m.extent])))
@@ -164,6 +185,7 @@ function extentOf(w: Walk, path: readonly number[], p: PieceModel): PieceExtent 
     path,
     box,
     extent,
+    drawn: once(() => (p.kind === "group" ? null : drawnBy(p, frame, whole, own?.lines ?? null, solid))),
     ink,
     text,
     words: p.kind === "group" ? [] : (own?.words ?? []),

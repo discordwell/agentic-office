@@ -1,9 +1,10 @@
 // What a text piece's words are drawn in, and on: the words' colours as the slide draws them, and what is drawn behind
-// the words' middle: the piece's own fill, else the nearest piece below it on the slide, else the layout's or master's
-// drawing there, else the slide's, layout's or master's background. A PNG or JPEG picture is read as its mean colour
-// under the words and said to be a sample; any other picture or a gradient is named, its colour not read. So a
-// contrast check needs neither the slide's XML nor a sample of its drawing. Words drawn in nearly the colour of a fill
-// or background behind them get a ⚑ that names the theme colour that shows there; a sample of a picture gets none.
+// the words' middle: the piece's own fill, else the nearest piece below it on the slide that draws there, else the
+// layout's or master's drawing there, else the slide's, layout's or master's background. A PNG or JPEG picture is read
+// as its mean colour under the words and said to be a sample; any other picture or a gradient is named, its colour not
+// read. So a contrast check needs neither the slide's XML nor a sample of its drawing. Words drawn in nearly the
+// colour of a fill or background behind them get a ⚑ that names the theme colour that shows there; a sample of a
+// picture gets none.
 import type { ColorValue, OpenDocument } from "@agentic-office/contracts";
 import type { Box, Emu, PartName } from "@agentic-office/types";
 import { relationshipsOf } from "@agentic-office/service/core";
@@ -24,7 +25,7 @@ import {
   type PieceModel,
   type SlideModel,
 } from "@agentic-office/service/core/pml";
-import { union } from "@agentic-office/service/core/fit";
+import { drawsAt, filledOf, ownAffine, union, type Drawn } from "@agentic-office/service/core/fit";
 import type { SlideFit } from "./drawn.ts";
 import type { MeanColour, Share } from "./ink.ts";
 
@@ -167,8 +168,26 @@ function seenOver(top: Paint, below: Paint): Paint {
   return { rgb: blended(top.rgb, top.cover, below.rgb), from: below.from, here };
 }
 
-/** A piece drawn on the slide with its frame there: a member's frame is its group's child space mapped. */
-type Framed = readonly [PieceModel, Box];
+/**
+ * A piece drawn on the slide with its frame there, a member's its group's child space mapped, and what it draws of it
+ * where that is not all, as a circle or a wheel's wedge.
+ */
+type Framed = readonly [PieceModel, Box, () => Drawn | null];
+
+/** A layout's or master's shape, framed. */
+const framed = (q: PieceModel): Framed => {
+  const at = q.xfrm;
+  const own = (): Drawn | null =>
+    at === null ? null : filledOf(q, { x: 0 as Emu, y: 0 as Emu, w: at.cx, h: at.cy }, ownAffine(at));
+  return [q, q.box, own];
+};
+
+/** Whether a piece draws at a point. */
+function isAt([, box, own]: Framed, x: number, y: number): boolean {
+  if (!holds(box, x, y)) return false;
+  const drawn = own();
+  return drawn === null || drawsAt(drawn, x, y);
+}
 
 /** What slide `s` draws behind `area` under the piece at `at` of the slide's pieces in drawing order. */
 function under(
@@ -181,19 +200,20 @@ function under(
 ): Paint {
   const [x, y] = [area.x + area.w / 2, area.y + area.h / 2];
   const [layout, master] = [layoutOf(c.deck, s), masterOf(c.deck, s)];
-  const framed = (ps: readonly PieceModel[]): Framed[] => [...ps].reverse().map((q) => [q, q.box]);
+  const above = (ps: readonly PieceModel[]): Framed[] => [...ps].reverse().map(framed);
   const drawn: [readonly Framed[], string][] = [[all.slice(0, at).reverse(), "the slide's"]];
-  if (s.showMasterShapes) drawn.push([framed(layout?.shapes ?? []), "the layout's"]);
+  if (s.showMasterShapes) drawn.push([above(layout?.shapes ?? []), "the layout's"]);
   if (s.showMasterShapes && layout?.showMasterShapes !== false)
-    drawn.push([framed(master?.shapes ?? []), "the master's"]);
+    drawn.push([above(master?.shapes ?? []), "the master's"]);
   // What a person sees through is kept, front to back, until something behind it covers the whole.
   const veils: Paint[] = [];
   const through = (last: Paint): Paint => veils.reduceRight((below, v) => seenOver(v, below), last);
   for (const [pieces, whose] of drawn)
-    for (const [q, box] of pieces) {
+    for (const piece of pieces) {
+      const [q, box] = piece;
       // A layout's or master's placeholder draws on no slide; a slide's own may be filled.
       const prompt = q.placeholder !== null && whose !== "the slide's";
-      if (q.hidden || q.kind === "group" || prompt || !holds(box, x, y)) continue;
+      if (q.hidden || q.kind === "group" || prompt || !isAt(piece, x, y)) continue;
       const paint = paintOf(c, s, q, box, area, colors, whose);
       if (paint === null) continue;
       const seen = { ...paint, here: whose === "the slide's" };
@@ -315,7 +335,7 @@ const isDrawn = (r: ParagraphModel["runs"][number]): boolean =>
 /** The ground of each text piece of a slide that draws words or a field, members included. */
 export function groundsOf(c: BehindCtx, sf: SlideFit, colors: ColorContext): Map<PieceModel, Ground> {
   const out = new Map<PieceModel, Ground>();
-  const all: Framed[] = sf.all.map(([p, , e]) => [p, e?.box ?? p.box]);
+  const all: Framed[] = sf.all.map(([p, , e]) => [p, e?.box ?? p.box, () => e?.drawn() ?? null]);
   sf.all.forEach(([p, , e], at) => {
     if (p.hidden || p.kind === "group" || p.text === null || e === undefined) return;
     if (!p.text.paragraphs.some((x) => x.runs.some(isDrawn))) return;

@@ -11,6 +11,7 @@ import type {
 } from "@agentic-office/contracts";
 import type { Box, Emu, MappedSlot, PartName, SlideKey, ThemeSlot } from "@agentic-office/types";
 import type { SiteForm } from "../connect/guides.ts";
+import type { OutlineForm } from "../fit/outline.ts";
 import type { ThemeFontScheme } from "../styles/theme.ts";
 import type { ListStyle, RunProps, TextBody, TimingModel } from "./model-text.ts";
 import type { Even } from "./image-even.ts";
@@ -273,6 +274,8 @@ export interface PieceModel {
   readonly adjusts?: Readonly<Record<string, number>>;
   /** A drawn shape's own connection sites: a:custGeom's a:cxnLst and the guides it names. */
   readonly ownSites?: SiteForm;
+  /** A drawn shape's own filled paths: a:custGeom's a:pathLst and the guides it names. */
+  readonly ownPaths?: OutlineForm;
   readonly fill: ColorValue | "none" | "picture" | "gradient" | "pattern" | "inherited";
   /**
    * p:style: its a:fontRef's theme font and colour, which a free shape's text takes past its own run, paragraph and

@@ -20,11 +20,13 @@ export {
   memberBox,
   memberMove,
   memberPlace,
+  ownAffine,
   type Affine,
   type Frame,
   type Point,
 } from "./geometry.ts";
 export { fitShare, layoutBody, type BodyLayout, type LayoutOptions } from "./layout.ts";
+export { boundsIn, drawsAt, filledOf, type Drawn } from "./outline.ts";
 export { hasWidthsOf } from "./pdf-widths.ts";
 export {
   intersect,

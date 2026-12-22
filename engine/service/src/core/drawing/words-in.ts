@@ -1,6 +1,7 @@
 // Words that stand in the middle of a shape are the shape's own, as a person types them, so that they move with it and
 // a new word needs no second box; texts one under another on one line of alignment are one text. SVG has neither, so a
 // drawing typed in it gives each line of words an element of its own.
+import { isGroundAt } from "./fills.ts";
 import { upright, type DrawnPart, type DrawnShape, type DrawnText, type Area } from "./model.ts";
 import { pitchOf, sizeOf } from "./svg-words.ts";
 
@@ -84,11 +85,7 @@ const shapesIn = (p: DrawnPart): DrawnShape[] =>
 /** The fill words stand on: that of the topmost shape behind their middle. */
 function groundOf(behind: readonly DrawnPart[], t: DrawnText): DrawnText["on"] {
   const [x, y] = [t.at.x + t.at.w / 2, t.at.y + t.at.h / 2];
-  const under = behind.flatMap(shapesIn).findLast((s) => {
-    const r = upright(s.at);
-    return s.fill !== null && s.geometry.kind !== "line" && x > r.x && x < r.x + r.w && y > r.y && y < r.y + r.h;
-  });
-  return under?.fill ?? null;
+  return behind.flatMap(shapesIn).findLast((s) => s.fill !== null && isGroundAt(s, x, y))?.fill ?? null;
 }
 
 /**
@@ -111,8 +108,11 @@ export function wordsIn(parts: readonly DrawnPart[], ascent: number, behind: rea
   return out;
 }
 
-/** An arc has nothing in its circle: words in the middle of a ring stand on what is under it. */
-const isArc = (p: DrawnPart): boolean => p.kind === "shape" && p.geometry.kind === "arc";
-
-const partMeets = (p: DrawnPart, r: Area): boolean =>
-  p.kind === "group" ? p.parts.some((x) => partMeets(x, r)) : !isArc(p) && meets(upright(p.at), r);
+/** Whether a part is under or over some of the words: a line or a text by its box, a shape by what it fills. */
+const partMeets = (p: DrawnPart, r: Area): boolean => {
+  if (p.kind === "group") return p.parts.some((x) => partMeets(x, r));
+  if (!meets(upright(p.at), r)) return false;
+  if (p.kind === "text" || p.geometry.kind === "line") return true;
+  const across = [0.02, 0.25, 0.5, 0.75, 0.98];
+  return across.some((i) => across.some((j) => isGroundAt(p, r.x + i * r.w, r.y + j * r.h)));
+};
