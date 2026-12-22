@@ -9,7 +9,7 @@ import type { BaseView } from "./base.ts";
 import { Collect } from "./collect.ts";
 import { lineText } from "./line.ts";
 import type { NotesRead } from "./new-notes.ts";
-import { ownMark } from "./note-readings.ts";
+import { baseNotes, ownMark } from "./note-readings.ts";
 import { problem, type Refusal } from "./problems.ts";
 
 const KEPT: Refusal = {
@@ -65,8 +65,9 @@ function heldRefs(now: ReadonlyMap<string, readonly FolderLine[]>): Set<string> 
 
 /**
  * The notes group's changes, walked into `mine`, passed on to `out`: text and format changes as they are, a deleted
- * note's lines when the body no longer holds its reference or the note is `dropped` (all its lines deleted), and a
- * problem for every other deletion or new line. `unread`: the marks of the lines refused as they stand.
+ * note's lines, its later paragraphs' too, when the body no longer holds its reference or the note is `dropped` (its
+ * first line deleted), and a problem for every other deletion or new line. `unread`: the marks of the lines refused as
+ * they stand.
  */
 export function passNotes(
   view: BaseView,
@@ -76,6 +77,7 @@ export function passNotes(
   { dropped, unread }: Pick<NotesRead, "dropped" | "unread">,
 ): void {
   const held = new Set([...heldRefs(now)].filter((r) => !dropped.has(r)));
+  const notes = baseNotes(view);
   const told = asNoteLines(mine.problems, now.get(NOTES_FILE) ?? []);
   out.problems.push(...told);
   out.notes.push(...mine.notes);
@@ -88,12 +90,10 @@ export function passNotes(
     else if (c.c === "deleted")
       c.anchors.forEach((anchor, k) => {
         const line = view.entries.get(anchor)?.line;
-        const first = line?.kind === "block" ? line.text[0] : undefined;
-        const ref = first?.t === "atom" && first.atom === "note_ref" ? first.token : null;
+        const note = notes.find((n) => n.paras.includes(anchor))?.mark;
         // A line of its number that no save can read is told on that line.
-        if (ref !== null && unread.has(ref)) return;
-        if (ref === null || held.has(ref))
-          out.problems.push(problem(KEPT, c.was[k] ?? null, null, line ? lineText(line) : null));
+        if (note !== undefined && (unread.has(note) || !held.has(note))) return;
+        out.problems.push(problem(KEPT, c.was[k] ?? null, null, line ? lineText(line) : null));
       });
     else if (c.c === "inserted")
       for (const at of c.at) out.problems.push(problem(NEW, at, null, null));
