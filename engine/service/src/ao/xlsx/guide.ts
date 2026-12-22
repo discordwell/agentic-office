@@ -65,7 +65,7 @@ const JUDGMENT: readonly GuideLine[] = [
   both(
     fact("A formula column fills itself in new rows: leave its cell empty."),
     advice(
-      " A formula over a table's column names it, `Table[Column]`, so a new row counts. Cases a reader compares sit side by side as columns, a row giving each case's answer; a total over years never sits under one year's column.",
+      " A formula over a table's column names it, `Table[Column]`, so a new row counts.",
     ),
   ),
   advice(
