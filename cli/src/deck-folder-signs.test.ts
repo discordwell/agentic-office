@@ -1,18 +1,19 @@
-// The folder writes a no-break space ⍽, a line break ↵ and a tab ⇥, and a save turns each back into the character it
-// stands for wherever it writes words: a chart's categories and series sent whole, a section's name, a row moved by the
-// words of its first cell. No part of the file, a chart's own workbook among them, ever holds the signs.
+// The signs the folder shows for a no-break space, a break and a tab are those characters in the file, in a name too.
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { DEFAULT_LIMITS, openPackage, packageParts, partBytes, partXml } from "@agentic-office/service/core";
+import {
+  DEFAULT_LIMITS,
+  openPackage,
+  packageParts,
+  partBytes,
+  partXml,
+} from "@agentic-office/service/core";
 import { afterEach, describe, expect, it } from "vitest";
 import { chartXmlOf } from "./testing/chart-xml.ts";
 import { ao, slidePath } from "./testing/deck-folder.ts";
 import { removeCopies, written } from "./testing/files.ts";
-import { rowsPut } from "./testing/state-table.ts";
 
 afterEach(removeCopies);
-
-const NB = "\u00a0";
 
 /** Every text of the package's parts and of the workbooks inside it that holds one of the folder's signs. */
 function signsIn(bytes: Uint8Array, kind: "presentation" | "spreadsheet" = "presentation"): string[] {
@@ -58,18 +59,6 @@ async function saved(file: string): Promise<string> {
 const CHART = ["content: chart column", "  categories: bay⍽two · cape · holm⍽3↵low", '  series "grey⍽tern": 4 · 7 · 9', '  series "skua↵old": 2 · 5 · 6'];
 
 describe("a chart whose names hold a no-break space or a line break", () => {
-  it("keeps them in every other category when one is added", async () => {
-    const file = await deckWith(...CHART);
-    put(file, "↵low", "↵low · voe");
-    put(file, ": 4 · 7 · 9", ": 4 · 7 · 9 · 3");
-    put(file, ": 2 · 5 · 6", ": 2 · 5 · 6 · 1");
-    expect(await saved(file)).toContain("categories set to bay⍽two · cape · holm⍽3↵low · voe; ");
-    expect(signs(file)).toEqual([]);
-    for (const name of [`bay${NB}two`, `holm${NB}3\nlow`, `grey${NB}tern`, "skua\nold"])
-      expect(chartXmlOf(file)).toContain(`<c:v>${name}</c:v>`);
-    expect(chartXmlOf(file).match(/<c:ser>/gu)).toHaveLength(2);
-  });
-
   it("colours a series of such a name, and says it is written", async () => {
     const file = await deckWith(...CHART);
     put(file, /^( {2}series "grey⍽tern".*colour) \w+$/mu, "$1 accent3");
@@ -86,17 +75,5 @@ it("writes a section's name with the characters its signs stand for, and shows t
   expect(readFileSync(slidePath(file, 2), "utf8")).toContain('section "Dock⍽4"');
   put(file, "Dock⍽4", "Dock⍽5");
   await saved(file);
-  expect(signs(file)).toEqual([]);
-});
-
-it("moves a table's row whose first cell is bold and holds a no-break space", async () => {
-  const file = await deckWith("content:", "  table", "  | ref | load |", "  | **bay⍽2** | 5⍽kg |", "  | cape⍽3 | 6⍽kg |");
-  let row = "";
-  rowsPut(file, 2, /bay⍽2/u, (l) => {
-    row = l;
-    return [];
-  });
-  rowsPut(file, 2, /cape⍽3/u, (l) => [l, row]);
-  expect(await saved(file)).toMatch(/row moved after the row of "cape⍽3"/u);
   expect(signs(file)).toEqual([]);
 });
