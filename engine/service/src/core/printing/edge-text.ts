@@ -7,7 +7,6 @@ import { emsOf, nearFace } from "../fit/near.ts";
 import { shownText } from "../regions/shown.ts";
 import { NORMAL_EDGE, type CellModel, type SheetModel, type WorkbookModel } from "../sml/index.ts";
 import { printEstimate } from "./estimate.ts";
-import { decodeXstring } from "../sml/strings.ts";
 import { columnPoints, holds, textPoints } from "./measure.ts";
 import { paperNamed } from "./papers.ts";
 
@@ -28,8 +27,7 @@ interface Line {
 }
 type Side = "L" | "C" | "R";
 
-/** The lines of each third of a header, with their sizes and widths in points; Excel and openpyxl write a line's end in
- *  one as _x000D_ or _x000a_. */
+/** The lines of each third of a header, with their sizes and widths in points. */
 function linesOf(text: string, font: { readonly name: string; readonly size: number }): ReadonlyMap<Side, readonly Line[]> {
   const out = new Map<Side, Line[]>();
   let side: Side = "C";
@@ -43,7 +41,7 @@ function linesOf(text: string, font: { readonly name: string; readonly size: num
     line = { size: Math.max(line.size, size), width: line.width + emsOf(words, nearFace(face, false, false)) * size };
   };
   let open = false;
-  for (const m of decodeXstring(text).replaceAll(/\r\n?/gu, "\n").matchAll(/&([LCR])|\n|&"([^",]*)[^"]*"|&K(?:[0-9A-F]{6}|\d{2}[+-]\d{3})|&(\d{1,3})|&(&)|&([PNDTFA])|&.|[^&\n]+/gu)) {
+  for (const m of text.matchAll(/&([LCR])|\n|&"([^",]*)[^"]*"|&K(?:[0-9A-F]{6}|\d{2}[+-]\d{3})|&(\d{1,3})|&(&)|&([PNDTFA])|&.|[^&\n]+/gu)) {
     if (m[1] !== undefined) {
       if (open) end();
       [side, size, face] = [m[1] as Side, font.size, font.name];

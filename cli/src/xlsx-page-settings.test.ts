@@ -10,9 +10,14 @@ import { DEFAULT_LIMITS, openPackage, partXml } from "@agentic-office/service/co
 import type { PartName } from "@agentic-office/types";
 import { runAo } from "./cli.ts";
 import { withPart } from "./testing/book-part.ts";
+import { cannedSoffice, removeCanned } from "./testing/canned-soffice.ts";
 import { removeCopies, written } from "./testing/files.ts";
+import { textPdf } from "./testing/page-files.ts";
 
-afterEach(removeCopies);
+afterEach(() => {
+  removeCopies();
+  removeCanned();
+});
 
 const NO_RENDERER = { PATH: "" };
 const SHEET = "xl/worksheets/sheet1.xml";
@@ -151,6 +156,18 @@ describe("a sheet's page settings", () => {
     expect(xml).toContain('copies="2"');
     expect(xml).toContain('<headerFooter scaleWithDoc="0"><oddFooter>&amp;CPage &amp;P of &amp;N</oddFooter></headerFooter>');
     expect(xml).not.toContain("gridLines");
+  });
+
+  it("show a line's end in a header as the new line Excel makes of it, in book.md and in the pages drawn", async () => {
+    const file = await opened(`${PLAIN}<headerFooter><oddHeader>&amp;LBoats_x000a_Spring</oddHeader><oddFooter>&amp;C_x000D_Page &amp;P</oddFooter></headerFooter>`);
+    expect(lineOf(file)).toContain(String.raw`header "&LBoats\nSpring" · footer "&C\nPage &P"`);
+    const office = cannedSoffice([textPdf([{ lines: ["Boats"] }])]);
+    expect((await runAo(["look", file], office.env)).exit).toBe(0);
+    const drawn = partOf(office.sent()[0] ?? new Uint8Array(), SHEET);
+    expect(drawn).toContain("<oddHeader>&amp;LBoats\nSpring</oddHeader><oddFooter>&amp;C\nPage &amp;P</oddFooter>");
+    // The file keeps them as they are, but for the one that changes.
+    expect((await resaved(file, (l) => `${l.replace("Spring", "Summer")} · landscape`)).exit).toBe(0);
+    expect(saved(file)).toContain("<oddHeader>&amp;LBoats\nSummer</oddHeader><oddFooter>&amp;C_x000D_Page &amp;P</oddFooter>");
   });
 
   it("keep the print area grown by the rows the same save inserts", async () => {

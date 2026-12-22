@@ -2,6 +2,7 @@
 // `header "&CStock"`. book.md's lines are made of them.
 import { formatA1, parseA1, type PageMargins, type PageSettings } from "@agentic-office/types";
 import { NORMAL_EDGE, NORMAL_MARGINS } from "../sml/index.ts";
+import { decodedLines } from "../sml/strings.ts";
 import { paperNamed, paperSizeOf } from "./papers.ts";
 
 /** Excel's longest header or footer, codes counted. */
@@ -120,7 +121,7 @@ function quoted(words: string, label: string): string | undefined {
   } catch {
     text = typed.slice(1, -1);
   }
-  return typeof text === "string" && text.length <= TEXT_MAX ? text : undefined;
+  return typeof text === "string" && text.length <= TEXT_MAX ? decodedLines(text) : undefined;
 }
 type TextKey = "header" | "footer" | "firstHeader" | "firstFooter" | "evenHeader" | "evenFooter";
 const text = (key: TextKey, label: string): PageWord =>

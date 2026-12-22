@@ -10,6 +10,7 @@ import {
 import { textContent } from "../xml/access.ts";
 import type { XmlTokens } from "../xml/tokenize.ts";
 import type { DefinedName } from "./model.ts";
+import { decodedLines } from "./strings.ts";
 import { attr, bool, int, kid, num } from "./xml.ts";
 
 /** Excel's Normal margins, for a part with no <pageMargins>. */
@@ -108,7 +109,7 @@ function textsOf(t: XmlTokens): Texts {
   const el = kid(t, t.root, "headerFooter");
   const text = (name: string): string => {
     const k = el === undefined ? undefined : kid(t, el, name);
-    return k === undefined ? "" : textContent(t, k);
+    return k === undefined ? "" : decodedLines(textContent(t, k));
   };
   const own = (flag: string): boolean => el !== undefined && bool(attr(t, el, flag), false);
   const some = (s: string): string | null => (s === "" ? null : s);

@@ -26,7 +26,7 @@ export function marksText(xml: string): string {
     (m[2] ?? "")
       .replaceAll("&amp;", "&")
       .replace(/&"[^"]*"|&K[0-9A-Fa-f]{6}|&\d+|&[LCRBIUSEXYOH]/gu, "")
-      .replace(/_x000D_/gu, "")
+      .replace(/_x000[ad]_/giu, " ")
       .replaceAll("&lt;", "<")
       .replaceAll("&gt;", ">")
       .replaceAll("&quot;", '"')

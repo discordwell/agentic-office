@@ -6,7 +6,7 @@ import { textContent } from "../xml/access.ts";
 import type { XmlTokens } from "../xml/tokenize.ts";
 import type { Note } from "./model.ts";
 import { cellOf } from "./ranges.ts";
-import { stringItem } from "./strings.ts";
+import { decodedLines, stringItem } from "./strings.ts";
 import { attr, isEl, kid, kids } from "./xml.ts";
 
 export const THREADED = "http://schemas.microsoft.com/office/spreadsheetml/2018/threadedcomments";
@@ -17,7 +17,7 @@ const nameOf = (name: string): string => name.replace(/\s*[\n\r]+\s*/gu, " ");
 export function readComments(t: XmlTokens, part: PartName, sheet: SheetKey): Note[] {
   if (!isEl(t, t.root, "comments")) return [];
   const list = kid(t, t.root, "authors");
-  const authors = list === undefined ? [] : kids(t, list, "author").map((a) => nameOf(textContent(t, a)));
+  const authors = list === undefined ? [] : kids(t, list, "author").map((a) => nameOf(decodedLines(textContent(t, a))));
   const comments = kid(t, t.root, "commentList");
   return (comments === undefined ? [] : kids(t, comments, "comment")).flatMap((c): Note[] => {
     const at = cellOf(attr(t, c, "ref")?.split(":")[0]);
@@ -60,7 +60,7 @@ export function readThreaded(
       {
         at: { sheet, ...at },
         author: persons.get(attr(t, c, "personId") ?? "") ?? "",
-        text: text === undefined ? "" : textContent(t, text),
+        text: text === undefined ? "" : decodedLines(textContent(t, text)),
         threaded: true,
         part,
       },

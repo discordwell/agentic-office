@@ -2,6 +2,7 @@
 // <pageSetup> and the texts of <headerFooter> (ECMA-376 Part 1, 18.3.1.46, 18.3.1.62, 18.3.1.63, 18.3.1.70). Only what
 // differs from what the sheet has is written; every other attribute and character stays, and an element is made only to
 // hold a setting that changes.
+import { xstring } from "../calc/cells.ts";
 import { childNamed, removal, textOf } from "../refs/sheet-xml.ts";
 import { NORMAL_EDGE, NORMAL_MARGINS } from "../sml/page-settings.ts";
 import { fitsPages, type PrintFacts } from "../sml/index.ts";
@@ -9,7 +10,6 @@ import {
   attributesOf,
   elementRange,
   escapeAttribute,
-  escapeText,
   TOKEN,
   type XmlSplice,
   type XmlTokens,
@@ -153,7 +153,7 @@ function headerSplices(t: XmlTokens, p: string, was: PrintFacts, now: PrintFacts
   const [before, after] = [textsOf(was), textsOf(now)];
   if (after.every((x, i) => x === before[i])) return [];
   const child = (name: string, x: string): string =>
-    `<${p}${name}${x.trim() === x ? "" : ' xml:space="preserve"'}>${escapeText(x)}</${p}${name}>`;
+    `<${p}${name}${x.trim() === x ? "" : ' xml:space="preserve"'}>${xstring(x)}</${p}${name}>`;
   const el = childNamed(t, t.root, "headerFooter");
   if (el === undefined || t.kind[el] === TOKEN.empty) {
     const at = el === undefined ? slot(t, t.root, later(ORDER, "headerFooter")) : 0;
@@ -169,7 +169,7 @@ function headerSplices(t: XmlTokens, p: string, was: PrintFacts, now: PrintFacts
     const old = childNamed(t, el, name);
     if (old !== undefined && x === "") return [removal(t, old)];
     const held = old === undefined ? null : textOf(t, old);
-    if (held !== null) return [{ from: held.from, to: held.to, text: escapeText(x) }];
+    if (held !== null) return [{ from: held.from, to: held.to, text: xstring(x) }];
     if (x === "") return [];
     const at = slot(t, el, later(TEXTS, name));
     return [old === undefined ? { from: at, to: at, text: child(name, x) } : { ...elementRange(t, old), text: child(name, x) }];

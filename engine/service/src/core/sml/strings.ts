@@ -15,6 +15,9 @@ export function decodeXstring(s: string): string {
     : s;
 }
 
+/** The same with every line's end as \n: a header's Excel writes as _x000D_, openpyxl as _x000a_. */
+export const decodedLines = (s: string): string => decodeXstring(s).replace(/\r\n?/gu, "\n");
+
 /** The value of an <si> or <is>, and whether a run of it carries its own font. */
 export function stringItem(
   t: XmlTokens,
