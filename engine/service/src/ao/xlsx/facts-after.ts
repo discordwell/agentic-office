@@ -160,7 +160,8 @@ function layoutLines(
     if (f.fact === "table") {
       const over = f.filter === undefined ? "" : `, which takes over the filter buttons on ${f.filter}`;
       const texts = f.headings === undefined ? "" : `; its headings are its columns' names as text now: ${f.headings.join(", ")}`;
-      other.push(`${f.sheet}!${f.range} is now the table ${f.name}${over}${texts}`);
+      const now = f.grown === undefined ? `${f.sheet}!${f.range} is now the table ${f.name}` : `the table ${f.name} on ${f.sheet}!${f.grown} now covers ${f.range}`;
+      other.push(`${now}${over}${texts}`);
     }
     // A later call of the save prints the sheet again: its set-up is the save's last word, and its pages are those of
     // the saved workbook, as a later call can still write rows the call that set the printing found empty or missing.

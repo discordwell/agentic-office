@@ -53,6 +53,8 @@ export type SheetLayoutFact =
       readonly filter?: string | undefined;
       /** Its headings that were not its columns' names as text and are now, "C1 (was =B1+1)". */
       readonly headings?: readonly string[] | undefined;
+      /** The range the table had before it grew to `range`. */
+      readonly grown?: string | undefined;
     }
   /**
    * How a sheet prints now: the rows repeated atop each page, "1" or "1:3", null for none; set "default" when the
@@ -152,7 +154,7 @@ export const SheetLayoutFactSchema: Schema<SheetLayoutFact> = z.discriminatedUni
     from: z.nullable(text),
     to: z.nullable(text),
   }),
-  z.strictObject({ fact: z.literal("table"), sheet: text, name: text, range: text, style: text, filter: text.optional(), headings: opt(z.array(text)) }),
+  z.strictObject({ fact: z.literal("table"), sheet: text, name: text, range: text, style: text, filter: text.optional(), headings: opt(z.array(text)), grown: text.optional() }),
   z.strictObject({
     fact: z.literal("print"),
     sheet: text,

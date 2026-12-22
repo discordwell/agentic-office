@@ -1,8 +1,9 @@
 // Ranges made Excel tables, as Format as Table makes them: the range's first row is the header, each of its cells a
 // distinct name; the table takes the first free name "TableN" unless one is given, and Excel's default style. A
 // range that crosses a table, a merge or a part of the sheet's own filter is refused, never resized; one that holds the
-// filter whole takes its buttons over (filter-taken.ts); a range that is a table already, of the name and style asked,
-// as rows inserted in the same batch can make it, asks for nothing.
+// filter whole takes its buttons over (filter-taken.ts); one that begins where a table does and runs on past it grows
+// that table (table-grown.ts); a range that is a table already, of the name and style asked, as rows inserted in the
+// same batch can make it, asks for nothing.
 import type { RefusalReason, SheetEffect, SheetLayoutFact } from "@agentic-office/contracts";
 import {
   formatA1,
@@ -24,6 +25,7 @@ import { readOnlyWhy } from "./guards.ts";
 import { dropFilter, takenFilter, takesFilter } from "./filter-taken.ts";
 import { reworded } from "./headings.ts";
 import type { TablesComing } from "./own-table.ts";
+import { grownSplices, notGrown, pastContent, tableUnder } from "./table-grown.ts";
 import type { SheetDraft } from "./types.ts";
 
 type Declared = NonNullable<SheetEffect["tables"]>[number];
@@ -128,6 +130,10 @@ interface Item {
   readonly index: number;
   readonly table: TableIn;
 }
+interface Grown {
+  readonly fact: Extract<SheetLayoutFact, { fact: "table" }>;
+  readonly declared: Declared;
+}
 interface Made {
   readonly name: string;
   readonly style: string;
@@ -160,7 +166,9 @@ export function tablesComing(
   const names = namesTaken(model);
   const coming = reworded(model, typed);
   for (const { table, range } of asked) {
-    const name = table.name ?? freeName(names);
+    const sheet = model.sheets.find((s) => s.key === range.sheet);
+    const stands = sheet === undefined ? null : tableUnder(sheet, range, table);
+    const name = stands?.name ?? table.name ?? freeName(names);
     names.add(name.toLowerCase());
     const columns = Array.from({ length: range.right - range.left + 1 }, (_, k) => {
       const at = { sheet: range.sheet, row: range.top, col: range.left + k };
@@ -219,6 +227,20 @@ function tableOf(
   return { name, style, columns };
 }
 
+/** The standing table under `r` grown to it: what the plan writes, or why it cannot be. */
+function growth(plan: PartPlan, model: WorkbookModel, sheet: SheetModel, r: RangeAt, item: Item): Grown | Failed | null {
+  const t = tableUnder(sheet, r, item.table);
+  if (t === null || pastContent(sheet, t, r)) return null;
+  const columns = headers(model, sheet, r);
+  const why = notGrown(sheet, t, r) ?? (typeof columns === "string" ? columns : null);
+  const what = `the table ${t.name} on ${formatA1(t.range, sheet.name)} cannot grow to ${formatA1(r, null)}`;
+  if (why !== null || typeof columns === "string")
+    return bad(item.index, `targets[${item.k}].table`, `${what}: ${why ?? ""}`, "a range the table can grow to");
+  for (const s of grownSplices(plan.tokens(t.part), t, r, columns)) plan.splice(t.part, s);
+  const fact = { fact: "table", sheet: sheet.name, name: t.name, range: formatA1(r, null), style: t.style ?? "", grown: formatA1(t.range, null) } as const;
+  return { fact, declared: { sheet: sheet.key, part: t.part, name: t.name, range: r } };
+}
+
 /** The package with the tables' parts, read again. */
 function rebuilt(plan: PartPlan, index: number): Pick<TablesDone, "book" | "parts"> | Failed {
   const fault = (id: string): Failed => ({
@@ -269,6 +291,14 @@ export function applyTables(
         "a range of the draft",
       );
     if (sheet.tables.some((t) => already(t, r, item.table))) continue;
+    const grown = growth(plan, model, sheet, r, item);
+    if (grown !== null) {
+      if ("reason" in grown) return grown;
+      facts.push(grown.fact);
+      declared.push(grown.declared);
+      made.add(item.index);
+      continue;
+    }
     const t = tableOf(book, sheet, r, item, { declared, names });
     if ("reason" in t) return t;
     names.add(t.name.toLowerCase());

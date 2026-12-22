@@ -196,7 +196,9 @@ function layoutLines(r: SheetApplied): Line[] {
     if (f.fact === "print") return [printText(f)];
     if (f.fact === "table")
       return [
-        `table "${f.name}" made on ${f.sheet} ${f.range} (${f.style}), with filter buttons on its header row`,
+        f.grown !== undefined
+          ? `table "${f.name}" grown from ${f.sheet} ${f.grown} to ${f.range}`
+          : `table "${f.name}" made on ${f.sheet} ${f.range} (${f.style}), with filter buttons on its header row`,
       ];
     if (f.fact !== "frozen") return [];
     if (f.to === null) return [`unfrozen: ${f.sheet} (was frozen ${f.from ?? ""})`];
