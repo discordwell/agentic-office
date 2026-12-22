@@ -324,10 +324,13 @@ export function layoutBody(
   const grows = "cell" in at || s.autofit.kind === "grow";
   const pushed = shrink === null && (s.anchor === "ctr" || s.anchor === "b");
   const words = s.columns > 1 ? [] : wordLines(r.laid, box, s, textHeight);
+  const tall = grows || pushed ? textHeight : wordsHeight;
+  const metrics = r.approximate ? "approximate" : "measured";
+  const past = tall + s.insets.t + s.insets.b > box.h * fitShare(metrics);
   // Words past a diamond's middle half run past nothing a viewer sees while its sides hold them: its box is their room.
-  const held = s.autofit.kind === "none" && inShape(slide, at, box, words);
+  const held = past && s.autofit.kind === "none" && inShape(slide, at, box, words);
   const insets = held ? margins.t + margins.b : s.insets.t + s.insets.b;
-  const needs = (grows || pushed ? textHeight : wordsHeight) + insets;
+  const needs = tall + insets;
   const count = (ps: readonly LaidParagraph[]): number => sum(ps.map((p) => p.lines.length));
   const blank = count(r.laid) - count(worded);
   const widest = Math.max(0, ...r.laid.flatMap((p) => p.lines.map((l) => l.start + l.width)));
@@ -346,7 +349,7 @@ export function layoutBody(
       blank === 0 || grows || pushed || shrink !== null
         ? null
         : { lines: blank, needs: wholeEmu(textHeight + insets) },
-    metrics: r.approximate ? "approximate" : "measured",
+    metrics,
     wider: r.wider,
     faces,
     why: null,
