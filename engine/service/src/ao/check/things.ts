@@ -71,7 +71,7 @@ interface Kind {
 }
 const kind = (one: string, many: string, rank: Kind["rank"], several = false): Kind => ({ one, many, rank, several });
 
-const KINDS: Readonly<Record<ThingKind, Kind>> = {
+export const KINDS: Readonly<Record<ThingKind, Kind>> = {
   sheet: kind("the sheet", "sheets", 1),
   slide: kind("the slide", "slides", 1),
   page: kind("the page", "pages", 1),

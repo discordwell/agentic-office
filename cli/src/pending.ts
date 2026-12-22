@@ -3,10 +3,13 @@
 // edits no save took, and, once, one with something due (hand-over.ts): faults the session's saves left in it, or the
 // pages of one it made that nobody looked at. The plugin's Stop hook (plugin/hooks/stop.sh) asks it, with the
 // session's id, before a turn ends. Another session's documents, and documents only ao run by hand touched, hold
-// nothing.
+// nothing. That hook of the plugin's second form (plugin-check/hooks/stop.sh) asks with --check, its own input on
+// standard input: then what ao check finds in the documents the request changed without ao is named too, once.
 import { existsSync } from "node:fs";
 import { isAbsolute, relative } from "node:path";
 import { pathsOf, readHost, type Paths } from "@agentic-office/host/state";
+import { z } from "zod";
+import { copiesDue } from "./check/copies.ts";
 import { readBase as deckBase, unsavedOf as deckEdits } from "./deck/folder.ts";
 import { writingNow } from "./ended.ts";
 import { handedOver, letGo } from "./hand-over.ts";
@@ -50,17 +53,47 @@ const STOP = {
     one ? "say in your reply why it stays: it is not listed again" : "say in your reply why one stays: they are not listed again",
   shown: ": they are not shown again.",
 };
+/** What a turn's end says of documents that ao check looked at by itself. */
+const WEIGH =
+  "Weigh each line: mend what is wrong, leave what was meant; none is said again. Your next reply may be the only one the person reads: write it whole, on the finished files, with no word of this check.";
 /** A turn held once has its reply written already, and a run that prints its last reply alone prints the next one. */
 const WHOLE_REPLY = "Your next reply may be the only one the person reads: say in it all that changed and what stays.";
 
+const TurnSchema = z.object({ last_assistant_message: z.string().optional() });
+/** How long the hook's input is waited for: a command run by hand may have nobody on its standard input. */
+const INPUT_MS = 500;
+
+/** The reply the turn would end on, from the hook's input; "" where nothing says it. */
+async function replyIn(): Promise<string> {
+  if (process.stdin.isTTY) return "";
+  const got: Buffer[] = [];
+  const read = (b: Buffer): void => void got.push(b);
+  await new Promise<void>((resolve) => {
+    const timer = setTimeout(resolve, INPUT_MS);
+    process.stdin.on("data", read).once("end", () => {
+      clearTimeout(timer);
+      resolve();
+    });
+  });
+  process.stdin.off("data", read).pause();
+  try {
+    return TurnSchema.parse(JSON.parse(Buffer.concat(got).toString("utf8"))).last_assistant_message ?? "";
+  } catch {
+    return "";
+  }
+}
+
+/** What a session's documents are asked for: the saves that run alone, all that is due, or that and ao check's findings. */
+export type Asked = "saving" | "due" | "check";
+
 /**
- * `session`: the Claude Code session asked about, null for none. `saving`: name only the saves that run, as a stop does
+ * `session`: the Claude Code session asked about, null for none. "saving": name only the saves that run, as a stop does
  * that a hook held before: what still stands then counts as handed over, so no later turn is held for it. Exit 1 when
  * a document is named.
  */
 export async function aoPending(
   session: string | null,
-  saving: boolean,
+  asked: Asked,
   env: NodeJS.ProcessEnv,
 ): Promise<Said> {
   if (session === null)
@@ -69,6 +102,7 @@ export async function aoPending(
       text: "Nothing pending: ao pending names the documents of a Claude Code session (--session, else CLAUDE_CODE_SESSION_ID), and this command has none.",
     };
   const lines: string[] = [];
+  const reply = asked === "check" ? await replyIn() : "";
   const at = { env, limit: drawLimit(env) };
   let due = false;
   for (const file of sessionFiles(session, env)) {
@@ -82,7 +116,7 @@ export async function aoPending(
       );
       continue;
     }
-    if (saving) {
+    if (asked === "saving") {
       letGo(p, session);
       continue;
     }
@@ -93,11 +127,13 @@ export async function aoPending(
       lines.push(
         `${name}.ao/ holds edits no save took (${edits.slice(0, SHOWN).join(", ")}${more}): save them with ao save "${name}" and read its receipt before you end the turn, or say in your reply why they stay unsaved.`,
       );
-    const left = await handedOver(p, name, session, { ...STOP, edited: edits.length > 0 }, at);
+    const left = await handedOver(p, name, session, { ...STOP, edited: edits.length > 0, reply }, at);
     due ||= left.lines.length > 0;
     lines.push(...left.lines);
   }
-  if (due) lines.push(WHOLE_REPLY);
+  const changed = asked === "check" ? await copiesDue(session, reply, nameOf, env) : [];
+  if (changed.length > 0) lines.push(...changed, WEIGH);
+  else if (due) lines.push(WHOLE_REPLY);
   return lines.length === 0
     ? {
         exit: 0,

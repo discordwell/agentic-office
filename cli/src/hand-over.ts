@@ -5,6 +5,7 @@
 // person sees and what to write.
 import { plural } from "@agentic-office/contracts/view";
 import type { Paths } from "@agentic-office/host/state";
+import { isTold } from "@agentic-office/service/ao/check";
 import { checkDue, noteChecked, NOTHING, type Due } from "./check/due.ts";
 import { findingLines } from "./check/say.ts";
 import { sessionId } from "./sessions.ts";
@@ -55,6 +56,8 @@ interface Say {
   readonly receipt?: string;
   /** Whether the folder holds edits no save took: the pages are then not the file's last, and wait. */
   readonly edited?: boolean;
+  /** The reply the turn would end on: what it tells the person already is not said. */
+  readonly reply?: string;
 }
 
 /** The faults due of one file, as lines; none where none is. */
@@ -81,12 +84,12 @@ function foundText(name: string, { found, old }: Due, also: boolean): string[] {
 }
 
 /** What is due of one file but its pages, as lines, and how the work goes on; none where nothing is. */
-async function dueText(p: Paths, name: string, session: string | null, { first, end, receipt = "", edited = false }: Say, at: At): Promise<string[]> {
-  const faults = faultsDue(p, session);
+async function dueText(p: Paths, name: string, session: string | null, { first, end, receipt = "", edited = false, reply = "" }: Say, at: At): Promise<string[]> {
+  const faults = faultsDue(p, session).filter((f) => !isTold(f, reply));
   // Edits no save took make another file of it, which its save's hand-over looks at. A check that fails says nothing.
   const check = edited ? NOTHING : await checkDue(p, at.env, at.limit).catch(() => NOTHING);
   const known = new Set(faults.map((f) => f.key));
-  const due = { ...check, found: check.found.filter((f) => !known.has(f.key)) };
+  const due = { ...check, found: check.found.filter((f) => !known.has(f.key) && !isTold(f, reply)) };
   const all = faults.length + due.found.length;
   if (all === 0) return [];
   const above = faults.some((f) => headingIn(receipt, f) !== null);

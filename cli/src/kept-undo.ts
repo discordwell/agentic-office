@@ -77,6 +77,9 @@ function keptOf(p: Paths): { readonly at: Paths; readonly undos: Undo[] } | null
   return null;
 }
 
+/** Whether the file is as the last save of its closed folder left it. */
+export const asClosed = (p: Paths): boolean => keptOf(p)?.undos.at(-1)?.after === versionAt(p.file);
+
 /** The closed files' saves past their day removed, and the oldest past MOST. */
 function swept(dir: string): void {
   const byAge = readdirSync(dir)

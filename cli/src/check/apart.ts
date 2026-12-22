@@ -74,12 +74,12 @@ export const runsAs = (command: readonly string[]): void => {
   program = command;
 };
 
-/** The first `most` parts of the check of `file` against `old`, those it comes to by `limit`. */
-export async function firstParts(file: string, old: string, most: number, env: NodeJS.ProcessEnv, limit: Limit): Promise<readonly Done[]> {
-  if (program !== null) return (await ranApart(["check", file, "--against", old], env, limit, program, most)).done.slice(0, most);
+/** The first `most` parts of the check of `file` against `old`, null for none, those it comes to by `limit`. */
+export async function firstParts(file: string, old: string | null, most: number, env: NodeJS.ProcessEnv, limit: Limit): Promise<readonly Done[]> {
+  if (program !== null) return (await ranApart(["check", file, ...(old === null ? [] : ["--against", old])], env, limit, program, most)).done.slice(0, most);
   const kind = kindOf(file);
   const done: Done[] = [];
   if (kind !== null)
-    for await (const part of checked(kind, bytesOf(old), bytesOf(file), env, limit)) if (done.push(part) >= most) break;
+    for await (const part of checked(kind, old === null ? null : bytesOf(old), bytesOf(file), env, limit)) if (done.push(part) >= most) break;
   return done;
 }

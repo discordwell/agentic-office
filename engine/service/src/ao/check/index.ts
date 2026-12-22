@@ -10,6 +10,7 @@ export { pdfAlone, pdfChange, pdfRead } from "./pdf.ts";
 export type { PdfRead } from "./pdf-things.ts";
 export { wordAlone, wordChange, wordUntrue } from "./word.ts";
 export { headingText, pagedContents, type PagedContents, type PagedEntry } from "./word-contents.ts";
+export { isTold } from "./told.ts";
 export { untrueFindings, cut, type Finding } from "./things.ts";
 export { unseenWords, type Unseen } from "./word-unseen.ts";
 export { answersIn, type Answer } from "./word-answers.ts";
