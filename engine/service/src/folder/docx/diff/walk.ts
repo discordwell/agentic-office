@@ -31,6 +31,7 @@ import { newItem, type ItemsIn } from "./new-item.ts";
 import { newProblems, refusedNew } from "./new-refusal.ts";
 import { noteOps } from "./new-notes.ts";
 import { computes, newTokens } from "./new-text.ts";
+import { underIt } from "./moved-as-is.ts";
 import { addedTo, movedLine, movedWhole } from "./moved-line.ts";
 import { problem, spacer, tableShape, type Refusal } from "./problems.ts";
 import { replacements, replaceTable, type Beside } from "./replace.ts";
@@ -213,8 +214,9 @@ class SeqWalk {
         at: e.line.at,
         ops: notes,
       });
+    const onIt = underIt(this.view, this.seq, k)?.length ?? 0;
     if (e.relocated !== undefined)
-      moveBlock(this.view, this.seq, this.parts.separators, k, k + 1, {}, this.out);
+      moveBlock(this.view, this.seq, this.parts.separators, k, k + 1 + onIt, {}, this.out);
   }
 
   private runsIn(from: number, to: number): RunAt[] {

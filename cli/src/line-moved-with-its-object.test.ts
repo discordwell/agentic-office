@@ -1,13 +1,16 @@
 // A line moved past another in a save without tracked changes, where both hold what no new line can, a note, a picture
 // or a content control: its paragraph goes to the new place as it stands, where the save refused it for its object.
-// Tracked, it is refused with the way through, as Word records no move of such an object.
+// Tracked, it is refused with the way through, as Word records no move of such an object. So too a paragraph a text box
+// stands on, which goes with the box where the box's own line goes along.
 import { appendFileSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { runAo } from "./cli.ts";
 import { bodyLines, editBody, removeCopies } from "./testing/files.ts";
+import { SAVES } from "./testing/lists.ts";
+import { boxRun } from "./testing/text-boxes.ts";
 import { mainXml, withComments, wordFileWithNotes } from "./testing/word.ts";
-import { par, run } from "./testing/word-links.ts";
+import { decided, par, run } from "./testing/word-links.ts";
 
 afterEach(removeCopies);
 
@@ -18,6 +21,8 @@ const PICTURE =
 const CONTROL = `<w:sdt><w:sdtPr><w:alias w:val="Size"/><w:id w:val="4711"/></w:sdtPr><w:sdtContent>${run("Long")}</w:sdtContent></w:sdt>`;
 const START = '<w:commentRangeStart w:id="7"/>';
 const END = '<w:commentRangeEnd w:id="7"/><w:r><w:commentReference w:id="7"/></w:r>';
+
+const BOX = boxRun(par(run("Mind the step")));
 
 const FIRST = par(run("Boats leave at noon") + note(1));
 const LAST = par(run("Ask the mate."));
@@ -106,4 +111,35 @@ it("a line with a note moved past another with one is refused in a tracked save,
   expect(out.exit, out.text).not.toBe(0);
   expect(out.text).toContain("or save the move in a save without --track");
   expect(readFileSync(file).equals(was)).toBe(true);
+});
+
+describe("a paragraph a text box stands on, moved past two others", () => {
+  const boxed = (more: string): string => par(run("The tide turns at two") + BOX + more);
+  const [NOON, MATE] = [par(run("Boats leave at noon.")), par(run("Fares are on the board."))];
+  /** The paragraph's line and the box's, put right above the last. */
+  const down = (lines: string[]): string[] => {
+    const goes = lines.filter((l) => l.includes("The tide turns") || l.includes("Mind the step"));
+    const rest = lines.filter((l) => !goes.includes(l));
+    return rest.toSpliced(rest.findIndex(has("Ask the mate")), 0, ...goes);
+  };
+
+  it.each(SAVES)("goes there with the box, whose line goes along, $how", async ({ flags }) => {
+    const file = await sailings(boxed(""), NOON, MATE, LAST);
+    editBody(file, down);
+    const out = await runAo(["save", file, ...flags], {});
+    expect(out.exit, out.text).toBe(0);
+    const now = decided(file, "accept");
+    expect(textOf(now)).toEqual(["Boats leave at noon.", "Fares are on the board.", "The tide turns at twoMind the step", "Ask the mate."]);
+    expect(now).toContain(BOX);
+    expect(textOf(decided(file, "reject"))).toEqual(textOf(flags.length > 0 ? boxed("") + NOON + MATE + LAST : now));
+  });
+
+  it("goes there with the box and its note, without tracked changes", async () => {
+    const others = FIRST + par(run("Fares are on the board") + note(1));
+    const file = await sailings(boxed(note(2)), others, LAST);
+    editBody(file, down);
+    const out = await runAo(["save", file], {});
+    expect(out.exit, out.text).toBe(0);
+    expect(mainXml(file)).toContain(others + boxed(note(2)) + LAST);
+  });
 });

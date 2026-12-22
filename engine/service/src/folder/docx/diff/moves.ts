@@ -6,7 +6,7 @@ import type { AnchorId } from "@agentic-office/types";
 import type { Anchored, BaseEntry, BaseView } from "./base.ts";
 import { FACTS } from "./block.ts";
 import { lineText } from "./line.ts";
-import { canGoAsIs, goesAsIs } from "./moved-as-is.ts";
+import { goesAsIs, stoodOn, underIt, wayThere } from "./moved-as-is.ts";
 import { goesWhole } from "./moved-line.ts";
 import { heldByPending, heldByReject, type Unmoved } from "./moved-pending.ts";
 import { problem } from "./problems.ts";
@@ -61,7 +61,8 @@ export function rebuildable(view: BaseView, e: Entry): string | null {
   if (b === null) return "it is not a paragraph";
   if (losesBookmark(view, e, b))
     return "the document refers to its own bookmarks, and this paragraph would lose the one it holds";
-  return unmovable(b.block, e.line, view.links === true, goesWhole(b, e.line, e.kind));
+  const why = unmovable(b.block, e.line, view.links === true, goesWhole(b, e.line, e.kind));
+  return why ?? stoodOn(view, b.anchor);
 }
 
 function after(seq: Seq, index: number): string {
@@ -139,11 +140,13 @@ function unmoved(view: BaseView, seq: Seq, k: number, e: Entry, b: BaseEntry): U
     const why = more === null ? null : `${more}, which a new row of another table cannot hold`;
     return why === null ? null : { why, or: "and move the lines around it instead", instead: null };
   }
+  if (view.base.standsOn?.has(b.anchor) === true)
+    return { why: "the paragraph it stands on holds it", or: "and move that paragraph's line with it", instead: null };
   const why = rebuildable(view, e);
   if (why === null) return heldByPending(view, seq, e, b);
+  const way = wayThere(view, seq, k, why);
+  if (way !== null) return way;
   const instead = asNewLine(e.line, view.links === true);
-  if (view.tracked === true && canGoAsIs(view, e))
-    return { why, or: "or save the move in a save without --track", instead: null };
   const or =
     instead === null
       ? "and move the lines around it instead"
@@ -175,8 +178,7 @@ export function moveCrossed(view: BaseView, seq: Seq, given: readonly Entry[], o
     if (b === null || kept.has(k)) return;
     const at = seq.entries.indexOf(e);
     if (unmoved(view, seq, at, e, b) === null) goes(seq, e, b, out);
-    else if (goesAsIs(view, seq, at)) e.relocated = { after: null, before: null };
-    else e.base = null;
+    else if (!goesAsIs(view, seq, at)) e.base = null;
   });
 }
 
@@ -209,7 +211,7 @@ export function checkSpine(view: BaseView, seq: Seq, out: Sink): void {
   const spine = new Set(spineOf(pairs, fixed).map(([, k]) => k));
   const tables = movedTables(view, seq, spine);
   seq.entries.forEach((e, k) => {
-    if (e.base === null || e.refused || spine.has(k)) return;
+    if (e.base === null || e.refused || spine.has(k) || e.relocated !== undefined) return;
     const moved = tables.get(e);
     if (moved !== undefined && "why" in moved) {
       e.refused = true;
@@ -231,17 +233,18 @@ export function checkSpine(view: BaseView, seq: Seq, out: Sink): void {
       goes(seq, e, b, out);
       return;
     }
-    if (goesAsIs(view, seq, k)) {
-      e.relocated = { after: null, before: null };
-      return;
-    }
+    if (goesAsIs(view, seq, k)) return;
     // One that is the block's by its words alone is a new line instead, and the block's own is gone.
     if (e.again === true) {
       e.base = null;
       return;
     }
-    e.refused = true;
-    e.away = true;
+    const beside = underIt(view, seq, k) ?? [];
+    for (const x of [e, ...beside]) {
+      x.refused = true;
+      x.away = true;
+    }
+    if (beside.length > 0) out.joined.push([e, ...beside].map((x) => x.line.at));
     // A cell's paragraph is no line of the sequence, so its row keeps it until this line is saved (carried.ts).
     if (ofCell(b)) e.base = null;
     const back = ofCell(b) ? "in its cell" : backAfter(view, seq, e, b, spine);
