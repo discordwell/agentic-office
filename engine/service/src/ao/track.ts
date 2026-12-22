@@ -13,7 +13,7 @@ import {
   protectionOf,
   readDocument,
 } from "../core/index.ts";
-import { protectionSaid } from "../folder/docx/render/protection.ts";
+import { OPEN_FORM, protectionSaid } from "../folder/docx/render/protection.ts";
 
 const SETTINGS = "application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml";
 /** w:trackRevisions with no w:val, or a true one. */
@@ -92,12 +92,14 @@ export function trackingSaid(was: Uint8Array, now: Uint8Array, author: string): 
       ];
 }
 
-/** What a save says of a file its owner protects with Word's Restrict Editing; nothing of any other. */
+/** What a save says of a file its owner protects with Word's Restrict Editing, or that it made a form; else nothing. */
 export function protectedSaid(was: Uint8Array, now: Uint8Array): string[] {
   const opened = openPackage(now, DEFAULT_LIMITS);
-  const p = opened.ok ? protectionOf(opened.doc) : null;
-  if (!opened.ok || p === null) return [];
+  if (!opened.ok) return [];
+  const p = protectionOf(opened.doc);
+  if (p === null && !hasFormFields(opened.doc)) return [];
   const before = openPackage(was, DEFAULT_LIMITS);
+  if (p === null) return before.ok && !hasFormFields(before.doc) ? [OPEN_FORM] : [];
   return [
     protectionSaid(p, before.ok ? protectionOf(before.doc) : null, hasFormFields(opened.doc)),
   ];

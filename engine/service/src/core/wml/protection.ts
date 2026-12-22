@@ -3,8 +3,8 @@
 // as Word does for a file with no password; one with a password is its owner's to stop.
 import type { OpenDocument } from "@agentic-office/contracts";
 import { mainDocumentPart, relationshipsOf } from "../opc/index.ts";
-import { attributesOf } from "../xml/index.ts";
-import { child, toggleOn, type Named } from "./names.ts";
+import { attributesOf, TOKEN } from "../xml/index.ts";
+import { child, children, toggleOn, type Named } from "./names.ts";
 import { sectionProps } from "./page-setup.ts";
 import { protectionKind, type ProtectionKind } from "./sections.ts";
 import { withSetting } from "./settings.ts";
@@ -37,9 +37,18 @@ export const withProtection = (settings: Named, kind: ProtectionKind | null): st
     kind === null ? "" : `<${el(SETTING)} ${el("edit")}="${kind}" ${el("enforcement")}="1"/>`,
   );
 
+/** A content control Word keeps a part of its own in, as a table of contents: no field to fill in (17.5.2). */
+const BUILT = new Set(["w:docPartObj", "w:docPartList", "w:bibliography", "w:citation"]);
+const holdsBuilt = (n: Named, sdt: number): boolean => {
+  const pr = child(n, sdt, "w:sdtPr");
+  return pr >= 0 && children(n, pr).some((c) => BUILT.has(n.name[c] ?? ""));
+};
+
 /** Whether the body holds a field a person can fill in under forms protection: a content control or an older one. */
-export const hasFormFields = (doc: OpenDocument): boolean =>
-  namedPart(doc, mainDocumentPart(doc))?.name.some((x) => x === "w:sdt" || x === "w:ffData") === true;
+export function hasFormFields(doc: OpenDocument): boolean {
+  const n = namedPart(doc, mainDocumentPart(doc));
+  return n?.name.some((x, i) => x === "w:ffData" || (x === "w:sdt" && n.t.kind[i] === TOKEN.start && !holdsBuilt(n, i))) === true;
+}
 
 /** What the document's settings enforce; null where they enforce nothing. */
 export function protectionOf(doc: OpenDocument): Protection | null {

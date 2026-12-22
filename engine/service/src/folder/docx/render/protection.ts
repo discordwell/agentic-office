@@ -49,3 +49,6 @@ export function protectionSaid(p: Protection, was: Protection | null, fields: bo
     ? `The file is still protected in Word (Review, Restrict Editing): ${stands(p)}.${none}`
     : `The file is now protected in Word (Review, Restrict Editing), with no password: ${stands(p)}.${none}`;
 }
+
+/** What the save that makes a file's first form fields says of it: anyone it goes to can still change its words. */
+export const OPEN_FORM: string = `Its words can still be changed in Word: restrict editing "${EDITING.forms}" on styles.md's last line leaves a person only its form fields.`;

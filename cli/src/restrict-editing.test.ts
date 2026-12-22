@@ -82,6 +82,31 @@ describe("Restrict Editing on the last line of styles.md", () => {
     expect(protection(file)).toContain('w:edit="readOnly"');
   });
 
+  it("is offered by the save that makes a file's first fields, and what it says to write locks the form", async () => {
+    const file = form("", para("Berth form"));
+    await runAo(["open", file], {});
+    editBody(file, inserted("Berth form", 'Length: ⟦control "In metres"⟧'));
+    const made = await runAo(["save", file], {});
+    const said = /restrict editing "([^"]+)" on styles\.md's last line/u.exec(made.text)?.[1] ?? "";
+    expect(made.text).toContain("Its words can still be changed in Word");
+    const r = await restricted(file, said);
+    expect(r.exit, r.text).toBe(0);
+    expect(r.text).toContain("a person can only fill in its form fields");
+    expect(r.text).not.toContain("Its words can still be changed");
+    expect(protection(file)).toContain('w:edit="forms"');
+  });
+
+  it("is not offered where its owner left a form open, nor for a table of contents", async () => {
+    const file = form();
+    await runAo(["open", file], {});
+    editBody(file, inserted("Berth form", 'Length: ⟦control "In metres"⟧'));
+    expect((await runAo(["save", file], {})).text).not.toContain("restrict editing");
+    const contents = `<w:sdt><w:sdtPr><w:id w:val="9"/><w:docPartObj><w:docPartGallery w:val="Table of Contents"/><w:docPartUnique/></w:docPartObj></w:sdtPr><w:sdtContent>${para("Contents")}</w:sdtContent></w:sdt>`;
+    const report = form("", contents + para("Quay rules"));
+    await runAo(["open", report], {});
+    expect(lastLine(report)).not.toContain("restrict editing");
+  });
+
   it("goes in after the body's edits of the same save", async () => {
     const file = form();
     await runAo(["open", file], {});
