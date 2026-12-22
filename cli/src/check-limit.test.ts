@@ -6,7 +6,7 @@ import { removeCopies, written } from "./testing/files.ts";
 
 afterEach(removeCopies);
 
-const FOUND = { key: "gone", at: 'sheet "Kilns"', seen: "the chart is gone", fix: "Put it back", rank: 1 };
+const FOUND = { key: "gone", at: 'sheet "Kilns"', seen: "the chart is gone", fix: "", rank: 1 };
 /** A program that writes these parts as a check does, and then never ends. */
 const stuck = (...parts: readonly object[]): string[] => [
   process.execPath,
@@ -24,7 +24,8 @@ it("says what a check found by its limit and which parts it did not come to, and
     exit: 1,
     text: [
       "Kilns.xlsx against Kilns.xlsx, the worst first:",
-      '- sheet "Kilns": the chart is gone. Put it back.',
+      '- sheet "Kilns": the chart is gone.',
+      "Some of this may be somebody else's change: leave that as it is.",
       "Not checked within ao's 2 s: the values its formulas hold; words and figures the change left as they were. Look at those yourself, or give the check longer: AO_LIMIT_S=10 before the command.",
     ].join("\n"),
   });

@@ -25,7 +25,7 @@ it("names a list that a sheet holds twice, which Excel repairs", async () => {
   const margins = '<pageMargins left="0.7" right="0.7" top="0.75" bottom="0.75" header="0.3" footer="0.3"/>';
   writeFileSync(file, withPart(new Uint8Array(readFileSync(file)), "xl/worksheets/sheet1.xml", "</worksheet>", `${margins}${margins}</worksheet>`));
   expect(await checked(file)).toEqual([
-    "- the file: Excel may ask to repair it or drop a part: /xl/worksheets/sheet1.xml: it holds <pageMargins> twice. Write it again from the file as it was, keeping what each part names.",
+    "- the file: Excel may ask to repair it or drop a part: /xl/worksheets/sheet1.xml: it holds <pageMargins> twice. Mend these parts in the file as it is now.",
   ]);
 });
 
@@ -53,6 +53,6 @@ it("names a deck's link that leads to no part, and not one to the next slide, wh
   };
   expect(await linked("")).toEqual([]);
   expect(await linked("rId77")).toEqual([
-    "- the file: PowerPoint may ask to repair it or drop a part: /ppt/slides/slide1.xml uses rId77, which leads to no part. Write it again from the file as it was, keeping what each part names.",
+    "- the file: PowerPoint may ask to repair it or drop a part: /ppt/slides/slide1.xml uses rId77, which leads to no part. Mend these parts in the file as it is now.",
   ]);
 });

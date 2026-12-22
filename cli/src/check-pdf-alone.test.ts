@@ -23,7 +23,7 @@ describe("ao check on a PDF with no older one", () => {
       expect.stringMatching(/^- page 1: "(?:Paid by the harbour office in April|The fee is 85 pounds a season\.)" is printed over "(?:The fee is|Paid by)/u),
     ]);
     expect(await findings([DAY, FEE, "q 1 g 70 685 300 16 re f Q", words(72, 100, "It is free from 11 May 2027.")])).toEqual([expect.stringContaining("lies under what is drawn over it, where anyone can copy it out")]);
-    expect(await findings([DAY, FEE], [])).toEqual(["- page 2: it is empty. Take the page out, or put back what stood on it."]);
+    expect(await findings([DAY, FEE], [])).toEqual(["- page 2: it is empty. Take the page out, or say in your reply why it is empty."]);
   });
 
   it("says nothing of a frame painted round the words, which takes the box of the whole page", async () => {

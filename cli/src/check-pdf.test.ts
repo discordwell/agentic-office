@@ -35,7 +35,7 @@ describe("ao check on a PDF against the PDF as it was", () => {
       '- the form: "Boat" holds "Puffin" and shows "Petrel" in many viewers. Write each field\'s look (/AP) with its value, not the value alone.',
     ]);
     expect(await findings(form("", ""), old)).toEqual([
-      '- the form: "Boat" is empty, where the file held "Petrel". Write it again, or say in your reply that it was emptied.',
+      '- the form: "Boat" is empty, where the file held "Petrel". Say in your reply that it was emptied, or fill it in where the request gives the answer.',
     ]);
   });
 
@@ -66,7 +66,7 @@ describe("ao check on a PDF against the PDF as it was", () => {
     const over = drawnPdf([[DAY, FEE, words(90, 126, "Paid by the harbour office in April")], []]);
     expect(await findings(over, LETTER)).toEqual([
       '- page 1: "Paid by the harbour office in April" is printed over "The fee is 85 pounds a season.". Move one of the two clear of the other, or take the old words out.',
-      "- page 2: it is empty. Take the page out, or put back what stood on it.",
+      "- page 2: it is empty. Take the page out, or say in your reply why it is empty.",
     ]);
   });
 

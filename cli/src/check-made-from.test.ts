@@ -16,6 +16,7 @@ import { para } from "./testing/toc.ts";
 import { withComments, wordFile } from "./testing/word.ts";
 
 let root = "";
+const MAYBE_OTHERS = "Some of this may be somebody else's change: leave that as it is.";
 const envOf = (): NodeJS.ProcessEnv => ({ PATH: "", HOME: join(root, "home"), TMPDIR: join(root, "t"), AO_DATA: join(root, "data"), CLAUDE_CODE_SESSION_ID: "orchard" });
 const at = (name: string): string => join(root, "work", name);
 /** A request comes, and the documents that stand in the folder are copied. */
@@ -75,7 +76,8 @@ it("names the bookmarks a PDF lost in a pack of several, under its name, but tho
   writeFileSync(at("Pack.pdf"), pdf([...LETTER, ...REPORT], []));
   expect(await checked("Pack.pdf")).toEqual([
     "Pack.pdf against Report.pdf and Letter.pdf, the worst first:",
-    '- Report.pdf: 2 bookmarks ("Ditches", "Gates") are gone. Put them back from Report.pdf, or say in your reply that they went.',
+    '- Report.pdf: 2 bookmarks ("Ditches", "Gates") are gone.',
+    MAYBE_OTHERS,
   ]);
   writeFileSync(at("Pack.pdf"), pdf([...LETTER, ...REPORT], ["Ditches", "Gates"]));
   expect(await checked("Pack.pdf")).toEqual(["Pack.pdf against Report.pdf and Letter.pdf: nothing to mend found."]);
@@ -99,7 +101,8 @@ it("holds a document that another was put into against both", async () => {
   writeFileSync(at("Letter.pdf"), pdf([...LETTER, ...REPORT], []));
   expect(await checked("Letter.pdf")).toEqual([
     "Letter.pdf against the file as it was when this request came and Report.pdf, the worst first:",
-    '- Report.pdf: 2 bookmarks ("Ditches", "Gates") are gone. Put them back from Report.pdf, or say in your reply that they went.',
+    '- Report.pdf: 2 bookmarks ("Ditches", "Gates") are gone.',
+    MAYBE_OTHERS,
   ]);
 });
 
@@ -119,7 +122,7 @@ it("names a comment one of two Word files lost where they were joined, and neith
   copyFileSync(wordFile("Rules.docx", `${RULES}${BOATS}${para("Racks are numbered from the river.")}`, para("Orchard rules")), at("Rules.docx"));
   const lines = await checked("Rules.docx");
   expect(lines[0]).toMatch(/^Rules\.docx against (?:Orchard\.docx and Boats\.docx|Boats\.docx and Orchard\.docx), the worst first:$/u);
-  expect(lines.slice(1)).toEqual(['- Boats.docx: the comment "Or from the road?" in "Racks are numbered from the river." is gone. Put it back from Boats.docx, or say in your reply that it went.']);
+  expect(lines.slice(1)).toEqual(['- Boats.docx: the comment "Or from the road?" in "Racks are numbered from the river." is gone.', MAYBE_OTHERS]);
 });
 
 it("says nothing of a workbook whose sheets were gathered from two, each under a new name", async () => {

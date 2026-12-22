@@ -35,8 +35,8 @@ describe("ao check on a Word file against the file as it was", () => {
   it("names a table and a header that are gone, and not a table cut with the words round it", async () => {
     const old = wordFile("Lettings.docx", OPENING + RENTS + CLOSING, para("Plots to let"));
     expect(await findings(wordFile("Lettings.docx", OPENING + CLOSING), old)).toEqual([
-      '- the text: the table "Plot Rent North 240 South 310" after "The orchard is let by the season to one grower." is gone. Put it back from the file as it was, or say in your reply that it went.',
-      '- the file: the header "Plots to let" is gone. Put it back from the file as it was, or say in your reply that it went.',
+      '- the text: the table "Plot Rent North 240 South 310" after "The orchard is let by the season to one grower." is gone.',
+      '- the file: the header "Plots to let" is gone.',
     ]);
     expect(await findings(wordFile("Lettings.docx", para("Plots"), para("Plots to let")), old)).toEqual([]);
   });
@@ -51,7 +51,7 @@ describe("ao check on a Word file against the file as it was", () => {
     expect(await findings(wordFile("Rules.docx", OPENING + water + keys + storing), old)).toEqual([]);
     expect(await findings(wordFile("Rules.docx", OPENING + water + para("A torn marquee is paid for.") + keys + storing), old)).toEqual([]);
     expect(await findings(wordFile("Rules.docx", OPENING + lent + section("_Ref802", "Water", para("The tap by the shed is shut in winter.")) + refers + keys), old)).toEqual([
-      '- the text: the table "Month Tap May open" after "The tap by the shed is shut in winter." is gone. Put it back from the file as it was, or say in your reply that it went.',
+      '- the text: the table "Month Tap May open" after "The tap by the shed is shut in winter." is gone.',
     ]);
   });
 
@@ -60,7 +60,7 @@ describe("ao check on a Word file against the file as it was", () => {
     const old = wordFileWithNotes("Lettings.docx", p(run("Rent is due at midwinter"), note, run(" each year.")), ["The day is 29 September."]);
     const now = wordFileWithNotes("Lettings.docx", para("Rent is due at midsummer each year."), ["The day is 29 September."]);
     expect(await findings(now, old)).toEqual([
-      '- the text: the footnote "The day is 29 September." in "Rent is due at midwinter each year." is gone. Put it back from the file as it was, or say in your reply that it went.',
+      '- the text: the footnote "The day is 29 September." in "Rent is due at midwinter each year." is gone.',
     ]);
   });
 
@@ -70,7 +70,7 @@ describe("ao check on a Word file against the file as it was", () => {
     withComments(old, `<w:comment w:id="3" w:author="Proofreader" w:date="2026-03-02T09:00:00Z" w:initials="R">${para("Even in the car park?")}</w:comment>`);
     const now = wordFile("Lettings.docx", pays(run("the estate's page")) + para("Dogs stay on the lead."));
     expect(await findings(now, old)).toEqual([
-      `- the text: the link "the estate's page" in "Pay through the estate's page by the first of t…" and the comment "Even in the car park?" in "Dogs stay on the lead." are gone. Put them back from the file as it was, or say in your reply that they went.`,
+      `- the text: the link "the estate's page" in "Pay through the estate's page by the first of t…" and the comment "Even in the car park?" in "Dogs stay on the lead." are gone.`,
     ]);
   });
 
@@ -123,7 +123,7 @@ describe("ao check on a Word file against the file as it was", () => {
       '- the text: a reference shows what its place was before: "Fences" in "Repairs are set out under Fences below." leads to words that are "Fences and gates" now. Write what each leads to into the field\'s shown words.',
     ]);
     expect(await findings(wordFile("Lettings.docx", see + para("Fences", "Heading1") + CLOSING), old)).toEqual([
-      '- the text: a reference leads to a place that is gone, in "Repairs are set out under Fences below.": Word writes an error there when it updates its fields. Put the bookmark back on the words it named, or lead the reference to where they are now.',
+      '- the text: a reference leads to a place that is gone, in "Repairs are set out under Fences below.": Word writes an error there when it updates its fields. Lead the reference to where those words are now, or take it out.',
     ]);
   });
 
@@ -243,7 +243,7 @@ describe("ao check on a Word file against the file as it was", () => {
       return file;
     };
     expect(await findings(styled(28), styled(21))).toEqual([
-      '- the style "Terms" (Georgia 10.5 before, Georgia 14 now): 2 paragraphs nobody wrote anew look otherwise than before. Set the style back and give the new words their own look, unless the whole document was to change.',
+      '- the style "Terms" (Georgia 10.5 before, Georgia 14 now): 2 paragraphs nobody wrote anew look otherwise than before. Give the new words a look of their own, not one through the style, unless the whole document was to change.',
     ]);
   });
 

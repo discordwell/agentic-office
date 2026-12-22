@@ -27,6 +27,7 @@ describe("the answer of ao check", () => {
     expect(await lines(now, "--against", old)).toEqual([
       "Boats.docx against Boats.docx, the worst first:",
       `- a table's row ("Slip | [name]"), 2 alike: "[name]" still stands there for the real words. Write those that the request or the file gives, make none up, and name the rest in your reply.`,
+      "Some of this may be somebody else's change: leave that as it is.",
     ]);
   });
 
@@ -41,7 +42,7 @@ describe("the answer of ao check", () => {
       return bookFile("Dues.xlsx", [s]);
     };
     const said = await lines(book({ f: "SUM(B2:B2)" }, "unseen"), "--against", book({ f: "SUM(B2:B2)", v: 40 }, "seen"));
-    expect(said.map((l) => /#DIV\/0!|stored value/u.exec(l)?.[0])).toEqual([undefined, "#DIV/0!", "stored value"]);
+    expect(said.map((l) => /#DIV\/0!|stored value/u.exec(l)?.[0])).toEqual([undefined, "#DIV/0!", "stored value", undefined]);
   });
 
   it("gives words past the edge of a slide room or a smaller size, and never asks for fewer", async () => {

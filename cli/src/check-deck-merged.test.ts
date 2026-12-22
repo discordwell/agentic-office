@@ -46,7 +46,7 @@ describe("ao check on slides merged into one", () => {
   it("names the one line that stands nowhere, and no box", async () => {
     const without = MIXED.filter((l) => !l.startsWith("The steps"));
     expect(await checkLines(merged(without, BOTH), old)).toEqual([
-      expect.stringMatching(/^- slide [23] "(?:North|South) pier": the line "The steps are lit at night" is gone\. Put it back from the file as it was, or say in your reply that it went\.$/u),
+      expect.stringMatching(/^- slide [23] "(?:North|South) pier": the line "The steps are lit at night" is gone\.$/u),
     ]);
   });
 

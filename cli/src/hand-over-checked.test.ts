@@ -48,9 +48,10 @@ function typedOver(book: string): void {
   writeFileSync(sheet, readFileSync(sheet, "utf8").replace(/^D2: =B2\*C2.*$/mu, "D2: 44"));
 }
 const TYPED_OVER =
-  '- sheet "Hives", D2: a typed number stands where the formula `=B2*C2` was: it stays as it is when the figures behind it change. Write the formula again, or say in your reply why it is a number now.';
+  '- sheet "Hives", D2: a typed number stands where the formula `=B2*C2` was: it stays as it is when the figures behind it change. Have a formula reckon it, or say in your reply why it is a number now.';
 
-const GONE = '- the text: the table "Plot Rent North 240" after "The orchard is let by the season to one grower." is gone. Put it back from the file as it was, or say in your reply that it went.';
+const MAYBE_OTHERS = "Some of this may be somebody else's change: leave that as it is.";
+const GONE = '- the text: the table "Plot Rent North 240" after "The orchard is let by the season to one grower." is gone.';
 
 describe("work on a file that something else than ao wrote", () => {
   it("is not closed the first time where the file lost something, which the answer names with the file as it was", async () => {
@@ -61,7 +62,7 @@ describe("work on a file that something else than ao wrote", () => {
     copyFileSync(wordFile("Lettings.docx", FIRST + LAST, para("Plots to let")), file);
     expect(await ao("check", file)).toEqual({
       exit: 1,
-      text: `Lettings.docx against the file as ao open found it, the worst first:\n${GONE}`,
+      text: `Lettings.docx against the file as ao open found it, the worst first:\n${GONE}\n${MAYBE_OTHERS}`,
     });
     const held = await ao("close", file);
     const old = join(`${file}.ao`, ".state/as-it-was/Lettings.docx");
@@ -69,6 +70,7 @@ describe("work on a file that something else than ao wrote", () => {
     expect(held.text.split("\n")).toEqual([
       "Not closed yet: Lettings.docx against the file as this work first opened it:",
       GONE,
+      MAYBE_OTHERS,
       `The file as it was is ${old} until ao closes it.`,
       'Mend it and save, or run ao close "Lettings.docx" again, which closes it as it is, and say in your reply why it stays.',
     ]);
@@ -114,7 +116,7 @@ describe("work on a file that only ao wrote", () => {
       expect((await ao("close", file)).exit).toBe(0);
     }
     expect(lines).toEqual([
-      '- slide 1 "Lorries": the speaker notes "Thank the harbour office." are gone. Put them back from the file as it was, or say in your reply that they went.',
+      '- slide 1 "Lorries": the speaker notes "Thank the harbour office." are gone.',
       TYPED_OVER,
     ]);
   });
