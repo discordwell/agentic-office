@@ -4,6 +4,7 @@
 import type { HiddenDeckFact, KeptDeckPart, OpenDocument } from "@agentic-office/contracts";
 import { packageParts, relationshipsOf, transitionalType } from "../opc/index.ts";
 import { lastSegment } from "../sml/kept-kinds.ts";
+import { onceForSlide } from "./by-slide.ts";
 import { coverOf, drawColor } from "./color.ts";
 import { effectiveRun, type TextAt } from "./inherit.ts";
 import { IDENTITY_MAP } from "./masters.ts";
@@ -87,7 +88,7 @@ export function hiddenFacts(
   const out: HiddenDeckFact[] = [];
   for (const s of deck.slides) {
     if (s.hidden) out.push({ kind: "hidden_slide", slide: s.key });
-    out.push(...pieceFacts(deck, s, s.pieces, []));
+    out.push(...onceForSlide(deck, s, "hidden", () => pieceFacts(deck, s, s.pieces, [])));
   }
   for (const k of kept)
     if (k.kind === "vba" && /vbaProject\.bin$/iu.test(k.part))

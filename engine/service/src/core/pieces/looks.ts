@@ -8,6 +8,7 @@ import {
   declaredRun,
   effectivePara,
   effectiveRun,
+  onceForSlide,
   type DeclaredFrom,
   type DeckModel,
   type EffectiveRun,
@@ -82,6 +83,10 @@ export function memberLook(
   p: number,
   para: ParagraphModel,
 ): Look {
+  return onceForSlide(deck, slide, `look ${JSON.stringify([at, p])}`, () => lookOf(deck, slide, at, p, para));
+}
+
+function lookOf(deck: DeckModel, slide: SlideModel, at: TextAt, p: number, para: ParagraphModel): Look {
   const runs = para.runs.flatMap((r, i) =>
     (r.kind === "text" || r.kind === "field") && r.text.length > 0
       ? [{ weight: r.text.length, look: effectiveRun(deck, slide, at, p, i) }]

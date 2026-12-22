@@ -9,12 +9,24 @@ import { afterEach, expect, it, vi } from "vitest";
 import type * as Package from "../../engine/service/src/core/opc/package.ts";
 import type * as Anchor from "../../engine/types/src/anchor.ts";
 import type * as Twins from "../../engine/service/src/core/pieces/twins.ts";
+import type * as Chain from "../../engine/service/src/core/pml/inherit-chain.ts";
 import type * as Tokenize from "../../engine/service/src/core/xml/tokenize.ts";
 import { ao, reread, slidePath } from "./testing/deck-folder.ts";
 import { copied, removeCopies, written } from "./testing/files.ts";
 import { smallDeck, titleOf } from "./testing/small-deck.ts";
 
-const deck = { reads: 0, parts: 0, sought: 0, views: 0 };
+const deck = { reads: 0, parts: 0, sought: 0, views: 0, looks: 0 };
+
+vi.mock("../../engine/service/src/core/pml/inherit-chain.ts", async (original) => {
+  const real = await original<typeof Chain>();
+  return {
+    ...real,
+    tailOf: (...args: Parameters<typeof real.tailOf>) => {
+      deck.looks++;
+      return real.tailOf(...args);
+    },
+  };
+});
 
 vi.mock("../../engine/types/src/anchor.ts", async (original) => {
   const real = await original<typeof Anchor>();
@@ -151,25 +163,27 @@ it("reads the deck no more often for forty slides' new lines in a list than for 
   expect(reads).toBeLessThanOrEqual(2);
 });
 
-it("reads the deck no more often for forty copies of a slide than for one", { timeout: 300_000 }, async () => {
-  const copies = async (file: string, count: number): Promise<number> => {
+it("reads the deck no more often for forty copies of a slide than for one, and looks through the new slides alone", { timeout: 300_000 }, async () => {
+  const copies = async (file: string, count: number): Promise<{ reads: number; looks: number }> => {
     expect((await ao("open", file)).exit).toBe(0);
     const slide = readFileSync(slidePath(file, 1), "utf8");
     for (let n = 1; n <= count; n++) {
       const name = `01b${String(n).padStart(2, "0")}.md`;
       writeFileSync(join(`${file}.ao`, "slides", name), slide.replaceAll("Loom 1", `Loom ${100 + n}`));
     }
-    const before = deck.reads;
+    const before = { ...deck };
     const saved = await ao("save", file);
     expect(saved.text).not.toContain("Not written");
     expect(saved.exit).toBe(0);
-    return deck.reads - before;
+    return { reads: deck.reads - before.reads, looks: deck.looks - before.looks };
   };
   const file = mill();
   const one = await copies(copied(file, "one copy.pptx"), 1);
   const forty = await copies(file, SLIDES);
   expect(await reread(file, SLIDES + 1)).toContain(`Loom ${100 + SLIDES} warp ${BOXES}`);
-  expect(forty - one).toBeLessThanOrEqual(2);
+  expect(forty.reads - one.reads).toBeLessThanOrEqual(2);
+  // The copies double the deck's slides: each slide's looks are worked out once, whichever copy is made after it.
+  expect(forty.looks).toBeLessThan(4 * one.looks);
 });
 
 it("reads again after a write only the parts the write changed", { timeout: 300_000 }, async () => {

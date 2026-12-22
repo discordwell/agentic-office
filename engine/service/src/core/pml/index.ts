@@ -2,6 +2,7 @@
 // resolver, the kept-unit scanner and hidden facts.
 export type * from "./model.ts";
 export { cropRead, cropWords, fillCrop, shownOf } from "./crop.ts";
+export { onceForSlide } from "./by-slide.ts";
 export { blended, coverOf, drawColor, type ColorContext } from "./color.ts";
 export { coreProps, type CoreProps } from "./core-props.ts";
 export {

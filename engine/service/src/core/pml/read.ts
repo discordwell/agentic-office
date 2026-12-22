@@ -16,8 +16,9 @@ import {
 } from "../opc/index.ts";
 import { relOfType, tokensOf } from "../sml/book-parts.ts";
 import { lastSegment } from "../sml/kept-kinds.ts";
-import { textContent } from "../xml/access.ts";
+import { elementRange, textContent } from "../xml/access.ts";
 import { workMeter, type WorkMeter } from "../xml/meter.ts";
+import type { XmlTokens } from "../xml/tokenize.ts";
 import { chartSummary } from "./chart.ts";
 import { hiddenFacts } from "./hidden.ts";
 import { pixelSize } from "./image-size.ts";
@@ -30,7 +31,7 @@ import {
   readThemeModel,
   type ReadContext,
 } from "./masters.ts";
-import type { DeckModel, MasterModel, SlideModel } from "./model.ts";
+import type { DeckModel, ListStyle, MasterModel, SlideModel } from "./model.ts";
 import { readPieces } from "./pieces.ts";
 import { readPresentation, type PresentationRead } from "./presentation.ts";
 import { readOnce } from "./read-once.ts";
@@ -174,6 +175,28 @@ function notesMasterOf(ctx: ReadContext, part: PartName | null): DeckModel["note
   };
 }
 
+/** What `read` makes of a part and all it leads to, the same object for as long as those stay as they were. */
+function apart<T>(doc: OpenDocument, part: PartName | null, read: () => T): T {
+  if (part === null) return read();
+  const r = readOnce(doc, part, NONE_PAST, [], () => ({ ok: true, value: read() }));
+  return r.ok ? r.value : read();
+}
+const NONE_PAST: ReadonlySet<string> = new Set();
+const NO_TABLE_STYLES = readTableStyles(null);
+
+/** p:defaultTextStyle as it was last read beside each first master: a write of the slide list leaves it as it was. */
+const DEFAULT_STYLES = new WeakMap<MasterModel, { readonly text: string; readonly style: ListStyle | null }>();
+function defaultStyleOf(t: XmlTokens, pres: PresentationRead, master: MasterModel | undefined): ListStyle | null {
+  const el = kid(t, t.root, "defaultTextStyle", P);
+  if (el === undefined || master === undefined) return pres.defaultTextStyle;
+  const { from, to } = elementRange(t, el);
+  const text = t.source.slice(from, to);
+  const had = DEFAULT_STYLES.get(master);
+  if (had?.text === text) return had.style;
+  DEFAULT_STYLES.set(master, { text, style: pres.defaultTextStyle });
+  return pres.defaultTextStyle;
+}
+
 function relPart(doc: OpenDocument, main: PartName, id: string | null): PartName | null {
   return id === null ? null : (relationshipsOf(doc, main).find((r) => r.id === id)?.part ?? null);
 }
@@ -232,7 +255,12 @@ export function readDeck(doc: OpenDocument, meter: WorkMeter = workMeter()): Dec
   const slides = readSlides(ctx, main, pres, masters);
   if (!Array.isArray(slides)) return { ok: false, refusal: slides };
   const rels = relationshipsOf(doc, main);
-  const styles = tokensOf(doc, relOfType(rels, "tableStyles")?.part, meter);
+  const stylesPart = relOfType(rels, "tableStyles")?.part ?? null;
+  const tableStyles = apart(doc, stylesPart, () => {
+    const styles = tokensOf(doc, stylesPart, meter);
+    return styles.ok && styles.value !== null ? readTableStyles(styles.value) : NO_TABLE_STYLES;
+  });
+  const notesMaster = notesMasterPart(doc, main, pres.notesMaster);
   const fonts = new Map(
     pres.embeddedFonts.flatMap((f) =>
       f.rels.flatMap((id) => {
@@ -264,9 +292,9 @@ export function readDeck(doc: OpenDocument, meter: WorkMeter = workMeter()): Dec
       id: c.id,
       entries: c.rels.map((rel) => ({ rel, slide: byRel.get(rel) ?? null })),
     })),
-    notesMaster: notesMasterOf(ctx, notesMasterPart(doc, main, pres.notesMaster)),
-    defaultTextStyle: pres.defaultTextStyle,
-    tableStyles: readTableStyles(styles.ok ? styles.value : null),
+    notesMaster: apart(doc, notesMaster, () => notesMasterOf(ctx, notesMaster)),
+    defaultTextStyle: defaultStyleOf(t.value, pres, masters[0]),
+    tableStyles,
     embeddedFonts: pres.embeddedFonts.map((f) => ({
       typeface: f.typeface,
       parts: f.rels.flatMap((id) => {

@@ -1,10 +1,11 @@
 // The inheritance resolver: a property the slide does not state comes from the first level of inherit-chain.ts that
-// does. Each answer is cached per deck model, so nothing in the view or the writer walks the chain again. A theme
+// does. Each answer is kept with its slide (by-slide.ts), so nothing in the view or the writer walks the chain again. A theme
 // font resolves through the slide's master's theme; a colour keeps its reference as written and is drawn through the
 // slide's colour map.
 import type { ColorRef, ColorValue, FontRef } from "@agentic-office/contracts";
 import type { Box, Emu } from "@agentic-office/types";
 import { NO_FONT_LANG, resolveThemeFont } from "../styles/theme.ts";
+import { onceForSlide } from "./by-slide.ts";
 import { drawColor } from "./color.ts";
 import {
   APPLICATION,
@@ -101,19 +102,6 @@ export function faceOf(ref: FontRef, theme: ThemeModel): string {
   );
 }
 
-const cache = new WeakMap<DeckModel, Map<string, EffectiveRun | EffectivePara | null>>();
-
-function cached<T extends EffectiveRun | EffectivePara>(
-  deck: DeckModel,
-  key: string,
-  make: () => T | null,
-): T | null {
-  let m = cache.get(deck);
-  if (m === undefined) cache.set(deck, (m = new Map()));
-  if (!m.has(key)) m.set(key, make());
-  return (m.get(key) ?? null) as T | null;
-}
-
 function runFrom(levels: readonly Level[], chain: Omit<Chain, "levels">): EffectiveRun {
   const font = firstRun(levels, "font");
   const size = firstRun(levels, "size");
@@ -148,8 +136,7 @@ function runFrom(levels: readonly Level[], chain: Omit<Chain, "levels">): Effect
   };
 }
 
-const keyOf = (slide: SlideModel, at: TextAt, ...rest: readonly (string | number)[]): string =>
-  JSON.stringify([slide.key, at, ...rest]);
+const keyOf = (at: TextAt, ...rest: readonly (string | number)[]): string => JSON.stringify([at, ...rest]);
 
 function chainOf(deck: DeckModel, slide: SlideModel, at: TextAt, paragraph: number) {
   const level = paragraphOf(deck, slide, at, paragraph)?.level ?? 1;
@@ -196,7 +183,7 @@ export function effectiveRun(
   paragraph: number,
   run: number,
 ): EffectiveRun {
-  const r = cached(deck, keyOf(slide, at, "run", paragraph, run), () => {
+  const r = onceForSlide(deck, slide, keyOf(at, "run", paragraph, run), () => {
     const l = runLevels(deck, slide, at, paragraph, run);
     return l === null ? null : runFrom(l.levels, l.tail);
   });
@@ -221,7 +208,7 @@ export function declaredRun(
   paragraph: number,
   from: DeclaredFrom = "layout",
 ): EffectiveRun {
-  const r = cached(deck, keyOf(slide, at, "declared", from, paragraph), () => {
+  const r = onceForSlide(deck, slide, keyOf(at, "declared", from, paragraph), () => {
     const c = chainOf(deck, slide, at, paragraph);
     return c === null ? null : runFrom(declaredLevels(c.tail.tail, from), c.tail);
   });
@@ -236,7 +223,7 @@ export function bodyRun(
   at: TextAt,
   paragraph: number,
 ): EffectiveRun {
-  const r = cached(deck, keyOf(slide, at, "body", paragraph), () => {
+  const r = onceForSlide(deck, slide, keyOf(at, "body", paragraph), () => {
     const c = chainOf(deck, slide, at, paragraph);
     // headOf's first level is the run and paragraph; the rest is the body's list style.
     const list = c === null ? [] : headOf(c.tail.body, c.p, null).slice(1);
@@ -270,7 +257,7 @@ export function effectivePara(
   at: TextAt,
   paragraph: number,
 ): EffectivePara {
-  const r = cached(deck, keyOf(slide, at, "para", paragraph), () => {
+  const r = onceForSlide(deck, slide, keyOf(at, "para", paragraph), () => {
     const c = chainOf(deck, slide, at, paragraph);
     return c === null ? null : paraFrom([...headOf(c.tail.body, c.p, null), ...c.tail.tail]);
   });
@@ -303,7 +290,7 @@ export function declaredPara(
   paragraph: number,
   from: DeclaredFrom = "layout",
 ): EffectivePara {
-  const r = cached(deck, keyOf(slide, at, "declared_para", from, paragraph), () => {
+  const r = onceForSlide(deck, slide, keyOf(at, "declared_para", from, paragraph), () => {
     const c = chainOf(deck, slide, at, paragraph);
     return c === null ? null : paraFrom(declaredLevels(c.tail.tail, from));
   });

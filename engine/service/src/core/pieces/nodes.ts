@@ -4,7 +4,7 @@
 // and a bullet group has its own only when its body holds more than one unit. This order is the one the first
 // version mints in, so the fixture's goldens name the same anchors.
 import type { DeckNodeKind, SlideKey } from "@agentic-office/types";
-import type { DeckModel, PieceModel, SlideModel } from "../pml/index.ts";
+import { onceForSlide, type DeckModel, type PieceModel, type SlideModel } from "../pml/index.ts";
 import { bodyUnits } from "./groups.ts";
 
 export interface DeckNode {
@@ -56,7 +56,11 @@ function pieceNodes(
   return out;
 }
 
-export function slideNodes(deck: DeckModel, slide: SlideModel): DeckNode[] {
+export function slideNodes(deck: DeckModel, slide: SlideModel): readonly DeckNode[] {
+  return onceForSlide(deck, slide, "nodes", () => nodesOf(deck, slide));
+}
+
+function nodesOf(deck: DeckModel, slide: SlideModel): DeckNode[] {
   const key = slide.key;
   const notes = slide.notes?.body?.paragraphs.length ?? 0;
   return [
