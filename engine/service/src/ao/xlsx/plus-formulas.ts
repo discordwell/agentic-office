@@ -39,7 +39,7 @@ export function runCell(e: Insert, k: number, col: string, { value, text }: Type
     departure: !isFormula(value),
     from: { file: e.from.file, lines: [line], before: "", after: text },
     under: { axis: "rows", after },
-    plus: { count: e.count, text: e.from.after },
+    plus: e.plus ?? { count: e.count, text: e.from.after },
     of: e,
   };
 }

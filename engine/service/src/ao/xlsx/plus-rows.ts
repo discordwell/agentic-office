@@ -4,7 +4,7 @@
 import { columnLetters, type ValueInput } from "@agentic-office/types";
 import { blockOf } from "./blocks.ts";
 import { problem, type Ctx } from "./diff-ctx.ts";
-import type { SheetEdit, TypedCell } from "./edits.ts";
+import type { PlusRun, SheetEdit, TypedCell } from "./edits.ts";
 import type { Parsed } from "./parse.ts";
 import { cellKey } from "./sheet.ts";
 import { typed } from "./text.ts";
@@ -12,8 +12,8 @@ import { typed } from "./text.ts";
 export type NewRow = Extract<Parsed, { kind: "new_row" }>;
 type NewCell = Extract<SheetEdit, { kind: "set" }>;
 
-/** The rows of a run of `+ |` lines below row `after`; false when it inserts none. */
-export function onNewRows(c: Ctx, run: readonly NewRow[], after: number | null): boolean {
+/** The rows of `run`, the lines of a run of `+ |` lines, `all`, that fit their block, below row `after`; false when it inserts none. */
+export function onNewRows(c: Ctx, run: readonly NewRow[], after: number | null, all: readonly NewRow[]): boolean {
   const first = run[0];
   if (first === undefined) return false;
   if (after === null) {
@@ -27,6 +27,11 @@ export function onNewRows(c: Ctx, run: readonly NewRow[], after: number | null):
   }
   const left = blockOf(c.base.blocks, after)?.left ?? 1;
   const lines = run.map((p) => `+ | ${p.cells.join(" | ")}`).join("\n");
+  const plus: PlusRun = {
+    count: all.length,
+    text: lines,
+    ...(all.length === run.length ? {} : { rows: run.map((p) => all.indexOf(p)) }),
+  };
   const rows: Record<string, TypedCell>[] = [];
   const over: NewCell[] = [];
   for (const [n, p] of run.entries()) {
@@ -46,7 +51,7 @@ export function onNewRows(c: Ctx, run: readonly NewRow[], after: number | null):
       // A cell in a column whose formula the new row takes is written over it once the row is in, as a cell line
       // under an insert line is: the insert itself takes no value there.
       if (!filledColumn(c, left + k, after)) row[columnLetters(left + k)] = { value: t.value, text };
-      else over.push(overFill(c, p, { at, after, value: t.value, text }, { count: run.length, text: lines }));
+      else over.push(overFill(c, p, { at, after, value: t.value, text }, plus));
     }
     rows.push(row);
   }
@@ -61,6 +66,7 @@ export function onNewRows(c: Ctx, run: readonly NewRow[], after: number | null):
     formula: null,
     numberFormat: null,
     typed: rows,
+    plus,
     from: { file: c.path, lines: run.map((p) => p.line), before: "", after: lines },
   });
   c.edits.push(...over);

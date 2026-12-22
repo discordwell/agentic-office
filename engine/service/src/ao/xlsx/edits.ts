@@ -40,6 +40,16 @@ export interface TypedCell {
   readonly text: string;
 }
 
+/** A run of `+ |` lines as the file holds it, whose rows its formulas count. */
+export interface PlusRun {
+  /** Its lines, one that no save writes among them. */
+  readonly count: number;
+  /** The lines that add its rows, as written. */
+  readonly text: string;
+  /** The place in the run, from 0, of each line that adds a row; without it every line does. */
+  readonly rows?: readonly number[];
+}
+
 export type SheetEdit =
   | {
       readonly kind: "set";
@@ -57,7 +67,7 @@ export type SheetEdit =
        * its formula there, which goes down from that cell as a fill does. */
       readonly down?: { readonly line: string; readonly at: string; readonly formula: string };
       /** A `+ |` line's cell: the rows its run adds, which no insert line names, and the run's lines as written. */
-      readonly plus?: { readonly count: number; readonly text: string };
+      readonly plus?: PlusRun;
       /** A `+ |` line's cell that goes once its row is in, as the insert was refused for one of its run's: the insert. */
       readonly of?: SheetEdit;
       /** Its cell is inside a merge, which the save undoes (split-merges.ts). */
@@ -96,6 +106,8 @@ export type SheetEdit =
       readonly numberFormat: string | null;
       /** A `+ |` run's `values` as its lines type them, their formulas in the folder's numbers. */
       readonly typed?: readonly Readonly<Record<string, TypedCell>>[];
+      /** Of a `+ |` run: the run as the file holds it. */
+      readonly plus?: PlusRun;
       readonly from: From;
     }
   | {

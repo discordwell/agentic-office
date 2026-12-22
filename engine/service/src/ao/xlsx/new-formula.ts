@@ -13,7 +13,7 @@ import { lineLabel } from "../../core/refs/index.ts";
 import type { WorkbookModel } from "../../core/sml/index.ts";
 import { columnLetters } from "@agentic-office/types";
 import { anchored, mapped } from "./changed.ts";
-import type { SheetEdit, Under } from "./edits.ts";
+import type { PlusRun, SheetEdit, Under } from "./edits.ts";
 import {
   areaOf,
   asLeft,
@@ -28,15 +28,19 @@ import {
 type Axis = Under["axis"];
 
 /** The lines an insert line adds, as its own lines name them: `count` of them after line `after` as laid out. */
-export interface Run {
+export interface Run extends PlusRun {
   readonly axis: Axis;
   readonly after: number;
-  readonly count: number;
-  /** The insert line as written. */
-  readonly text: string;
 }
 
 const inRun = (n: number, r: Run): boolean => n > r.after && n <= r.after + r.count;
+
+/** Which of the lines a run adds is its line `n`, from 1; null for a `+ |` line that adds none. */
+function nthOf(n: number, r: Run): number | null {
+  if (r.rows === undefined) return n - r.after;
+  const k = r.rows.indexOf(n - r.after - 1);
+  return k < 0 ? null : k + 1;
+}
 
 /** The sheet's insert lines; a `+ |` line's rows go by no number. */
 const runsOf = (edits: readonly Line[]): Run[] =>
@@ -51,9 +55,9 @@ const placeIn =
   (edits: readonly Line[], runs: readonly Run[]) =>
   (n: number, axis: Axis): number | null => {
     const r = runs.find((x) => x.axis === axis && inRun(n, x));
-    return r === undefined
-      ? mapped(n, axis, edits)
-      : anchored(r.after, axis, edits) + n - r.after;
+    if (r === undefined) return mapped(n, axis, edits);
+    const k = nthOf(n, r);
+    return k === null ? null : anchored(r.after, axis, edits) + k;
   };
 
 type Place = ReturnType<typeof placeIn>;
@@ -119,7 +123,10 @@ export type NewFormula =
       /** The receipt's line for each reference that could have meant other cells, and which it took. */
       readonly said: readonly string[];
     }
-  /** A reference names a line the same save deletes: the cell is not written, and `expected` says what to write. */
+  /**
+   * A reference names a line the same save deletes, or a new row no save writes: the cell is not written, and
+   * `expected` says what to write.
+   */
   | { readonly kind: "deleted"; readonly problem: string; readonly expected: string };
 
 interface Read {
@@ -198,6 +205,17 @@ function namesDeleted(r: Omit<Read, "keep">, e: NewCell, t: Ref): NewFormula | n
   };
 }
 
+/** Why a formula of a new row is not written: its reference `t` names a `+ |` line that adds no row; null if none. */
+function namesLeftOut(r: Omit<Read, "keep">, e: NewCell, t: Ref, own: Run): NewFormula | null {
+  const n = numbersOf(t, own.axis).find((x) => inRun(x, own) && nthOf(x, own) === null);
+  if (n === undefined) return null;
+  return {
+    kind: "deleted",
+    problem: `${r.src.slice(t.start, t.end)} in ${e.value} names new ${lineWord(own.axis, n)}, whose line this save does not write`,
+    expected: "write it again once that row is in, by the cells it reads as the folder then shows them",
+  };
+}
+
 /**
  * A formula typed on a line of the lines an insert adds, as the save writes it at `at` once its inserts are made: a
  * reference to those lines by their own numbers or letters names the new lines, every other names lines as laid out.
@@ -232,7 +250,7 @@ export function newLineFormula(
   for (const k of refs) {
     if (!numbersOf(k, own.axis).some((n) => inRun(n, own))) continue;
     const text = renumbered(k, save);
-    if (text === null) return namesDeleted(read, e, k);
+    if (text === null) return namesLeftOut(read, e, k, own) ?? namesDeleted(read, e, k);
     keep.push([k, text]);
   }
   const text = asLeft(read.src, m.sheet.key, keep, model, moves);

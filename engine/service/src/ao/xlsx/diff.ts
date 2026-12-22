@@ -264,7 +264,7 @@ export function sheetEdits(
   const flush = (): void => {
     const after = lastRow ?? 0;
     const fit = run.filter((p) => !tooWide(c, p, after));
-    const ok = onNewRows(c, fit, lastRow);
+    const ok = onNewRows(c, fit, lastRow, run);
     for (const [n, k] of held) {
       const nth = fit.findIndex((p) => p === run[k - 1]) + 1;
       if (ok && nth > 0)

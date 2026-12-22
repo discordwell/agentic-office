@@ -77,6 +77,23 @@ describe("a run of new rows", () => {
   });
 });
 
+it("the formulas of a run read its rows by their place among its lines, one too wide for the block left out", async () => {
+  const b = await hives();
+  const wide = "+ | H7 | Gus | 7 | 8 | 9 | 10";
+  const r = await b.save({ 4: ["+ | H6 | Fay | 6", wide, "+ | H8 | Hal | =C5*2", "+ | H9 | Ivy | =C7*3", "+ | H10 | Jo | =C6*2"] });
+  expect(r.exit).toBe(1);
+  expect(r.text).toContain(`line 8: ${wide}: it has 6 cells`);
+  // Ivy's C7 is Hal's cell, the run's third line, which is row 6 now; Jo's C6 is Gus's, which is nowhere.
+  expect([b.row(5), b.row(6), b.row(7), b.row(8), b.row(9)]).toEqual([
+    ["A5 H6", "B5 Fay", "C5 6"],
+    ["A6 H8", "B6 Hal", "C6 =C5*2 12"],
+    ["A7 H9", "B7 Ivy", "C7 =C6*3 36"],
+    ["A8 H10", "B8 Jo"],
+    ["A9 H4", "B9 Dov", "C9 40"],
+  ]);
+  expect(r.text).toMatch(/line 11: C8: =C6\*2: C6 in =C6\*2 names new row 6, whose line this save does not write, so the row goes in without it/u);
+});
+
 it("a new row goes in without its value in a column the save deletes, and the receipt says so", async () => {
   const b = await hives();
   const r = await b.save({ 4: ["+ | H6 | Fay | 6"] }, ["delete column B"]);
