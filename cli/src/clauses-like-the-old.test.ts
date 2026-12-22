@@ -63,6 +63,22 @@ describe("a new part's clauses, typed as the folder shows the old ones", () => {
   });
 });
 
+describe("a line with no tag", () => {
+  it("is the text's own style where the contents list has more lines than the text has plain ones", async () => {
+    const file = loanTerms("lines");
+    await runAo(["open", file], {});
+    const lines = bare(bodyLines(file));
+    expect(lines).toContain("Four cellos and two violas.");
+    expect(lines.some((l) => l.startsWith("[TOC 1 · tabs "))).toBe(true);
+    editBody(file, atEnd(...RULES, "The store is behind the hall."));
+    const saved = await runAo(["save", file], {});
+    expect(saved.exit, saved.text).toBe(0);
+    for (const words of [...NEW, "The store is behind the hall."])
+      expect(paraOf(file, words)).not.toContain("<w:pStyle ");
+    expect(bare(bodyLines(file))).toContain("The store is behind the hall.");
+  });
+});
+
 describe("a new plain line in a document whose clauses are all numbered", () => {
   const lineIn = async (file: string): Promise<string> => {
     await runAo(["open", file], {});
