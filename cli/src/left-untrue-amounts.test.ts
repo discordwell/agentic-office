@@ -42,6 +42,13 @@ describe("an amount worked out from two others", () => {
     ]);
   });
 
+  it("is what the sums under it make where a row is put in over the first sum", async () => {
+    const oiled = (body: string[]): string[] => body.flatMap((l) => (l.includes("| Painting |") ? [l, "| Oiling | 2 | £30.00 | £60.00 |"] : [l]));
+    const sums = [oiled, put("£1,632.00", "£1,692.00"), put("£326.40", "£338.40")];
+    expect(await left(bill(), ...sums, put("£1,958.40", "£2,030.40"))).toEqual([]);
+    expect(await left(bill(), ...sums)).toEqual([expect.stringMatching(/^"£1,958.40" in body.md line 10 .* they add up to £2,030.40\./u)]);
+  });
+
   it("is named in a sentence that works it out", async () => {
     expect(await left(bill("Fifteen boards: 15 pieces at £24 come to £360."), put("15 pieces", "18 pieces"))).toEqual([
       '"£360" in body.md line 10 ("Fifteen boards: 18 pieces at £24 come to £360.") was 15 times £24, and 18 times £24 makes £432. Write "£432" there, or put right what it is worked out from.',

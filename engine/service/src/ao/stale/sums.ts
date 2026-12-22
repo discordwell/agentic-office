@@ -95,10 +95,12 @@ export function unsummedIn(before: readonly Place[], after: readonly Place[]): U
     return sumsIn(was).flatMap((s): Unsummed[] => {
       const at = is.findIndex((r) => r.id === s.total.id);
       const had = new Set(was.map((r) => r.id));
-      // The rows that gave it, and those put in among them.
+      // The rows that gave it, and those put in among them. A row put in over the first of them is one of them only
+      // where no row of figures stands over it: a line put in over "Net" is one more that Net adds, not "To pay".
       const first = is.findIndex((r) => s.ids.includes(r.id));
       if (at < 0 || first < 0 || first >= at) return [];
-      const top = is.slice(0, first).findLastIndex((r) => had.has(r.id)) + 1;
+      const above = is.slice(0, first).findLastIndex((r) => had.has(r.id));
+      const top = amount(is[above]?.cells?.[s.column]) === null ? above + 1 : first;
       const rows = is.slice(top, at).filter((r) => amount(r.cells?.[s.column]) !== null);
       const unread = is
         .slice(top, at)
