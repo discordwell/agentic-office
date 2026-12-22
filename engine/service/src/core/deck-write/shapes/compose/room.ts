@@ -22,9 +22,10 @@ export function higher(w: DeckWork, at: Placed): Placed | null {
     (p) => p.path.join(",") !== taken && !isBackground(p, deck.size),
   );
   const strip = { ...b, y: 0 as Emu, h: deck.size.cy };
-  // A title's words, and any other piece's whole box, as the fill of a line under the content is its layout's.
+  // A title's words, and any other piece's whole box, as the fill of a line under the content is its layout's; the words
+  // alone of a piece whose box the place is a part of.
   const taking = (e: PieceExtent): Box | null =>
-    at.slide.slide.pieces[e.path[0] ?? -1]?.placeholder?.type === "title" ? e.ink : e.box;
+    at.slide.slide.pieces[e.path[0] ?? -1]?.placeholder?.type === "title" || intersect(e.box, b) !== null ? e.ink : e.box;
   const inks = others.flatMap((e) => taking(e) ?? []).filter((i) => intersect(i, strip) !== null && intersect(i, b) === null);
   const over = inks.filter((i) => i.y < b.y).map((i) => i.y + i.h + CLEAR);
   const under = inks.filter((i) => i.y > b.y).map((i) => i.y - CLEAR);
