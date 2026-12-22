@@ -8,41 +8,23 @@
 // whose numbers go on from each other become one new multi-level list in the forms typed (SetList.outline). A plain
 // line takes part only in a run that holds a number of two parts, and an item line or a heading also in two or more
 // with a prefix ("C1", "Schedule 1"), so prose that starts with a figure stays prose, as does a line whose number
-// follows a word no label is made of ("On 4 May"); an item line whose number does not go on is refused, naming the
-// number that does, never a bullet. A line tagged [Heading 2] numbers its section by hand: its number stays its words.
+// follows a word no label is made of ("On 4 May") or says itself to be words ("- Section 4 covers", outline-words.ts);
+// an item line whose number does not go on is refused, naming the number that does, never a bullet. A line tagged [Heading 2] numbers its section by hand: its number stays its words.
 import type { InlineToken } from "@agentic-office/contracts";
-import type { AnchorId } from "@agentic-office/types";
 import { clauseNumber } from "../../../core/styles/typed-numbers.ts";
-import { likeOf } from "./like.ts";
 import { headingTagged } from "./lists.ts";
 import { blockText, type BlockLine } from "./line.ts";
+import {
+  clauseOf,
+  follows,
+  nearest,
+  type Clause,
+  type Marked,
+  type Numbered,
+} from "./outline-above.ts";
+import { numbersOf } from "./outline-words.ts";
 import { problem } from "./problems.ts";
 import type { Entry, OutlinePlan, Seq, Sink } from "./seq.ts";
-
-type Clause = NonNullable<ReturnType<typeof clauseNumber>>;
-
-interface Marked {
-  readonly k: number;
-  readonly label: string;
-  readonly clause: Clause;
-  /** The line's words after the number. */
-  readonly rest: InlineToken[];
-}
-
-/**
- * A line a typed number can go on from: its number (null for a new heading's, which the save gives), its number's
- * parts, its list level from 0, and the plan of a line that joins its list.
- */
-interface Numbered {
-  readonly clause: Clause | null;
-  readonly parts: number;
-  readonly level: number;
-  readonly plan: OutlinePlan;
-  /** A line its run took: its plan starts a new list. */
-  readonly starts?: number;
-  /** A new heading's: the prefix of the copied heading's number. */
-  readonly prefix?: string;
-}
 
 /** A line's plan and list level from 0, or why its number does not go on; null where it starts a new list. */
 type Placed = { readonly plan: OutlinePlan; readonly level: number } | { readonly said: string };
@@ -94,83 +76,11 @@ function leadOf(text: readonly InlineToken[]): Omit<Marked, "k"> | null {
 const isNew = (e: Entry | undefined): boolean =>
   e !== undefined && e.base === null && !e.refused && e.line.kind === "block";
 
-/**
- * Whether the number `b` goes on from `a` in one outline: its next sibling (C1.2 after C1.1), its first child (C1.1
- * after C1), or the next at a shallower level (C2 after C1.3).
- */
-function follows(a: Clause, b: Clause): boolean {
-  if (a.prefix !== b.prefix) return false;
-  const [p, q] = [a.parts, b.parts];
-  const same = (n: number): boolean => q.slice(0, n).every((x, i) => x === p[i]);
-  if (q.length === p.length + 1) return same(p.length) && q.at(-1) === 1;
-  if (q.length > p.length) return false;
-  return same(q.length - 1) && q.at(-1) === (p[q.length - 1] ?? 0) + 1;
-}
-
 /** The number that goes on from `a` at depth `depth`, as the agent would type it. */
 function nextOf(a: Clause, depth: number): string {
   const parts = depth > a.parts.length ? [...a.parts, 1] : a.parts.slice(0, depth);
   if (depth <= a.parts.length) parts[depth - 1] = (parts[depth - 1] ?? 0) + 1;
   return `${a.prefix}${parts.join(".")}${a.end}`;
-}
-
-/** A list item's or heading's number, when its list's label reads as a clause number; null for a line in a cell. */
-function clauseOf(
-  e: Entry | undefined,
-): { clause: Clause; level: number; anchor: AnchorId } | null {
-  const b = e?.base?.block;
-  if (b === undefined || !("list" in b) || b.inCell !== null) return null;
-  const clause = b.list?.label === null || b.list === null ? null : clauseNumber(b.list.label);
-  return clause === null ? null : { clause, level: b.list?.level ?? 0, anchor: b.anchor };
-}
-
-/**
- * The numbered line nearest above entry `k`: a line its run took (`taken`), a new heading of its run (from `from`)
- * that copies a numbered heading, else a line the document has; null for none. A heading with no clause number ends
- * the search: a clause under it goes on from nothing before it.
- */
-function nearest(
-  seq: Seq,
-  k: number,
-  from: number,
-  taken: ReadonlyMap<number, Numbered>,
-): Numbered | null {
-  for (let j = k - 1; j >= 0; j--) {
-    const own = taken.get(j);
-    if (own !== undefined) return own;
-    const e = seq.entries[j];
-    if (e?.line.kind !== "block" || e.line.marker?.m !== "heading") {
-      const doc = j < from ? clauseOf(e) : null;
-      if (doc !== null)
-        return {
-          clause: doc.clause,
-          parts: doc.clause.parts.length,
-          level: doc.level,
-          plan: { join: doc.anchor },
-        };
-      continue;
-    }
-    const doc = clauseOf(e);
-    const like = j >= from ? likeOf(seq.entries, j, e.line) : null;
-    const model = like === null ? null : clauseOf(seq.entries.find((x) => x.base?.anchor === like));
-    if (doc !== null)
-      return {
-        clause: doc.clause,
-        parts: doc.clause.parts.length,
-        level: doc.level,
-        plan: { join: doc.anchor },
-      };
-    return model === null
-      ? null
-      : {
-          clause: null,
-          parts: model.clause.parts.length,
-          level: model.level,
-          plan: { joinNew: j },
-          prefix: model.clause.prefix,
-        };
-  }
-  return null;
 }
 
 /** The first number under a new heading whose numbers have `parts` parts, as `m` would type it: one part more, 1. */
@@ -271,6 +181,7 @@ function outline(
       level: at.level,
       plan: at.plan,
       ...(p === null ? { starts: m.k } : {}),
+      ...((seq.entries[m.k]?.line as BlockLine).marker?.m === "heading" ? { heading: true } : {}),
     });
     placedAt.push({ m, plan: at.plan, level: at.level });
   }
@@ -337,7 +248,8 @@ export function readOutlines(seq: Seq, read: Outlined, out: Sink): void {
     for (const m of marked)
       if (groups.at(-1)?.[0]?.clause.prefix === m.clause.prefix) groups.at(-1)?.push(m);
       else groups.push([m]);
-    for (const g of groups) {
+    for (const group of groups) {
+      const g = numbersOf(seq, group, from, taken);
       const head = g[0];
       const p = head === undefined ? null : placed(head, nearest(seq, head.k, from, taken));
       outline(seq, takers(seq, g, p !== null && !("said" in p)), from, taken, out);
