@@ -60,12 +60,13 @@ function lineAt(kind: PlaceKind, id: string, at: string, raw: string, table: str
   }
   const [, depth = "", hash, label] = MARKER.exec(rest) ?? [];
   const mark = label === undefined ? null : (/\d+(?:\.\d+)*|(?<!\p{L})\p{L}(?!\p{L})/u.exec(label)?.[0] ?? null);
-  const head = kind === "line" && (/^#{1,6} /u.test(rest) || /\bTitle\b/u.test(looks));
+  const depths = /^#{1,6}(?= )/u.exec(rest)?.[0].length ?? (/\bTitle\b/u.test(looks) ? 0 : null);
+  const level = kind === "line" ? depths : null;
   return {
     id,
     at,
     text: wordsOf(rest.replace(/^\s*(?:#{1,6}|-) /u, "")),
-    kind: head ? "head" : kind,
+    ...(level === null ? { kind } : { kind: "head", level }),
     ...(mark === null ? {} : { mark }),
     ...(hash === "-" ? { item: Math.floor(depth.length / 2) } : {}),
   };

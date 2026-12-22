@@ -6,7 +6,8 @@ import { datesIn, sameDate, type DateIn } from "./dates.ts";
 import { figuresIn, sameFigure, type FigureIn } from "./figures.ts";
 import { coreOf, namesIn, type NameIn } from "./names.ts";
 import type { Place } from "./places.ts";
-import { versionIn, versionRecords, type VersionIn } from "./records.ts";
+import { versionRecords, type VersionRecord } from "./records.ts";
+import { versionIn, type VersionIn } from "./version.ts";
 
 export type Value = DateIn | FigureIn | NameIn | VersionIn;
 
@@ -111,9 +112,8 @@ export function changesOf(before: readonly Place[], after: readonly Place[]): Ch
 }
 
 /** The version and the day a record's new row takes over from the row that was its newest. */
-export function grownIn(before: readonly Place[], after: readonly Place[]): Change[] {
-  const [[was], [now]] = [versionRecords(before), versionRecords(after)];
-  if (was === undefined || now === undefined || was.ids.has(now.newest.place.id)) return [];
+function grown(was: VersionRecord, now: VersionRecord): Change[] {
+  if (was.ids.has(now.newest.place.id)) return [];
   const pair = { before: was.newest.place, after: now.newest.place };
   const row = now.newest.place;
   const [v, next, day, later] = [was.newest.version, now.newest.version, was.newest.day, now.newest.day];
@@ -126,6 +126,17 @@ export function grownIn(before: readonly Place[], after: readonly Place[]): Chan
     a === null || b === null || sameValue(a, b) ? [] : [{ was: a, now: b, pairs: [{ was: a, now: b, ...pair }], row }],
   );
 }
+
+/** The same record in another state of the file. */
+export const sameRecord = (all: readonly VersionRecord[], r: VersionRecord): VersionRecord | undefined =>
+  all.find((x) => [...x.ids].some((id) => r.ids.has(id)));
+
+/** What the new rows of the records take over, each record's from its own newest. */
+export const grownIn = (had: readonly VersionRecord[], has: readonly VersionRecord[]): Change[] =>
+  has.flatMap((now) => {
+    const was = sameRecord(had, now);
+    return was === undefined ? [] : grown(was, now);
+  });
 
 const weight = (v: Value): number =>
   v.k === "date" ? (v.days[0]?.y == null ? 0 : 2) + (v.days.length === 1 ? 1 : 0) : v.text.length;

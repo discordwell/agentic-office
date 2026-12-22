@@ -48,6 +48,83 @@ describe("a version the document gives itself in two places", () => {
   });
 });
 
+const heading = (text: string, style = "Heading1"): string =>
+  para(text).replace("<w:p>", `<w:p><w:pPr><w:pStyle w:val="${style}"/></w:pPr>`);
+
+/** A specification at Issue 2 that quotes a guide for the quay, at Revision F, in an appendix. */
+const quoting = (): string =>
+  wordFile(
+    "Slipway specification.docx",
+    [
+      heading("Slipway specification", "Title"),
+      table("Issue | Date | Purpose", "1 | 3 May 2020 | Comment", "2 | 9 June 2020 | Tender"),
+      heading("Scope"),
+      para("The slipway is rebuilt in oak."),
+      heading("Appendix A Quay guide"),
+      para("Revision F, March 2020"),
+      table("Rev | Date | Change", "E | May 2019 | First issue", "F | March 2020 | Lamps"),
+      para("Cranes stop at 6 pm on every day of the week."),
+    ].join(""),
+  );
+const revised = [put("Revision F, March 2020", "Revision G"), put("stop at 6 pm on every day", "stop at 5 pm on each working day")];
+
+describe("a version of a document quoted in the file", () => {
+  it("is none of the file's own, whose record is not asked for a row of it", async () => {
+    expect(await left(quoting(), ...revised, inserted("| Lamps |", "| G | July 2020 | Crane hours |"))).toEqual([]);
+  });
+
+  it("is asked for in the quoted document's record, by the heading it stands under", async () => {
+    expect(await left(quoting(), ...revised)).toEqual([
+      'body.md line 13 ("F | March 2020 | Lamps"): the record of versions ends there, and "Appendix A Quay guide" now calls itself G. Write a row for G under it, or say in your reply that it has none.',
+    ]);
+  });
+
+  it("does not move with the file's own", async () => {
+    const file = wordFile(
+      "Slipway specification.docx",
+      [
+        heading("Slipway specification", "Title"),
+        para("Issue 2, 9 June 2020"),
+        table("Issue | Date | Purpose", "1 | 3 May 2020 | Comment", "2 | 9 June 2020 | Tender"),
+        heading("Appendix A Quay guide"),
+        para("Revision 2, 9 March 2020"),
+        para("Cranes stop at 6 pm on every day of the week."),
+      ].join(""),
+    );
+    expect(await left(file, inserted("| Tender |", "| 3 | 6 May 2032 | Oak |"), put("Issue 2, 9 June 2020", "Issue 3, 6 May 2032"))).toEqual([]);
+  });
+});
+
+describe("a day of review of its own in each section", () => {
+  const sections = (style: (text: string) => string): string =>
+    wordFile(
+      "Yard book.docx",
+      [
+        heading("Yard book", "Title"),
+        ...[
+          ["1. Purpose", "September 2020", "This book is for whoever has a key to the yard."],
+          ["2. Lamps", "March 2020", "Nobody lifts a lamp alone after dark."],
+          ["3. Ropes", "June 2019", "Ropes are looked over each spring."],
+        ].flatMap(([head = "", day = "", text = ""]) => [style(head), para(`Last reviewed: ${day}`), para(text)]),
+      ].join(""),
+    );
+
+  it("is named where that section changed, and the others' are not", async () => {
+    expect(await left(sections(heading), newRule)).toEqual([
+      'body.md line 6 ("Last reviewed: March 2020"): it does not know of what this work changed. Write the new date there if this work was such a review, or say in your reply that it stays.',
+    ]);
+  });
+
+  it("is not named where nothing shows which lines are whose", async () => {
+    expect(await left(sections(para), newRule)).toEqual([]);
+  });
+
+  it("is not named for a section put in with one of its own", async () => {
+    const add = inserted("each spring", "# 4. Gates\n\nLast reviewed: May 2032\n\nThe gate is shut by whoever comes last.");
+    expect(await left(sections(heading), add)).toEqual([]);
+  });
+});
+
 describe("a record of versions that does not know of the work", () => {
   it("is named by its newest row, once in the work", async () => {
     const file = rules();

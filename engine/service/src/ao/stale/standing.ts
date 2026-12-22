@@ -10,7 +10,8 @@ import { isField, oneFact } from "./fields.ts";
 import { figureLike, figuresIn, sameFigure, stem, telling, tells } from "./figures.ts";
 import { holdsName, namesIn, wordsOf } from "./names.ts";
 import { labelOf, sentenceAt, type Place } from "./places.ts";
-import { ofWhole, versionIn, versionRecords } from "./records.ts";
+import { quotedIn, versionRecords } from "./records.ts";
+import { ofWhole, versionIn } from "./version.ts";
 
 export interface Left {
   readonly place: Place;
@@ -200,11 +201,13 @@ export function standingIn(
   changes: readonly Change[],
   unseen: () => readonly Place[],
 ): Standing[] {
-  const grown = grownIn(before, after).filter((g) => !changes.some((c) => sameValue(c.was, g.was)));
+  const [kept, keeps] = [versionRecords(before), versionRecords(after)];
+  const grown = grownIn(kept, keeps).filter((g) => !changes.some((c) => sameValue(c.was, g.was)));
   const all = [...changes, ...grown];
   if (all.length === 0) return [];
   const had = new Map(before.map((p) => [p.id, p]));
-  const recorded = new Set([before, after].flatMap((ps) => versionRecords(ps).flatMap((r) => [...r.ids])));
+  const recorded = new Set([...kept, ...keeps].flatMap((r) => [...r.ids]));
+  const quoted = quotedIn(after, keeps);
   const others = unseen();
   return all.flatMap((c): Standing[] => {
     if (c.row === undefined && c.pairs.every((p) => recorded.has(p.before.id))) return [];
@@ -218,6 +221,8 @@ export function standingIn(
       if (was === undefined || recorded.has(p.id) || p.computed === true) return [];
       const [stood, at] = [find(was), find(p)];
       if (at === null || stood === null || holdsNow(c, p) || saidAnew(was.text, stood, p.text, at)) return [];
+      // A version, and what a record's new row says, is of one document: the file, or one quoted in it.
+      if ((c.was.k === "version" || c.row !== undefined) && !c.pairs.some((x) => quoted(x.after) === quoted(p))) return [];
       if (BEFORE.test(sentenceAt(p.text, at.at)) || inQuotes(p.text, at.at)) return [];
       return sameThing(c, p, at, rivals) ? [{ place: p, ...at }] : [];
     });

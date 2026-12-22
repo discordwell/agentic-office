@@ -190,17 +190,21 @@ function agendaUntrue({ place, slide, title, kind }: OffAgenda): Untrue {
   return { key: `agenda ${place.id} ${title}`, at, seen, fix, rank: kind === "renamed" ? 1 : 2, line: `${at}: ${seen}. ${fix}.` };
 }
 
+/** A stamp of a review, which a change of the words alone is not. */
+const REVIEW = /review|geprüft|relect|revisad|gecontroleerd|granskad/iu;
+
 /** A record of versions, or a stamp of the last change, that does not know of the work. */
-function behindUntrue({ place, kind, version, down }: Behind): Untrue {
+function behindUntrue({ place, kind, of, version, down }: Behind): Untrue {
   const at = where({ place, at: 0, text: "" });
   const beside = `${down ? "above" : "under"} it`;
   const none = "or say in your reply that it has none";
+  const review = REVIEW.test(place.text) ? " if this work was such a review" : ", and the new version if it has one";
   const [seen, fix] =
     kind === "stamp"
-      ? ["it does not know of what this work changed", `Write the new date there, and the new version if it has one, ${none.replace("has none", "stays")}`]
+      ? ["it does not know of what this work changed", `Write the new date there${review}, ${none.replace("has none", "stays")}`]
       : version === null
         ? ["the record of versions ends there, with no row for this work", `Write one ${beside} with the version, the date and what changed, ${none}`]
-        : [`the record of versions ends there, and the file now calls itself ${version}`, `Write a row for ${version} ${beside}, ${none}`];
+        : [`the record of versions ends there, and ${of === null ? "the file" : `"${of}"`} now calls itself ${version}`, `Write a row for ${version} ${beside}, ${none}`];
   return { key: `behind ${place.id} ${version ?? ""}`, at, seen, fix, rank: 2, line: `${at}: ${seen}. ${fix}.` };
 }
 
@@ -251,7 +255,6 @@ export function untrueIn(
   today: string,
 ): Untrue[] {
   const changes = changesOf(before, after);
-  const behind = behindIn(before, after, changes, today);
   return [
     ...wrongWritten(before, after),
     ...unmadeIn(before, after).map(madeUntrue),
@@ -265,7 +268,7 @@ export function untrueIn(
     ]),
     ...miscountedIn(before, after).map(miscountedUntrue),
     ...offAgenda(before, after).map(agendaUntrue),
-    ...(behind === null ? [] : [behindUntrue(behind)]),
+    ...behindIn(before, after, changes, today).map(behindUntrue),
   ];
 }
 

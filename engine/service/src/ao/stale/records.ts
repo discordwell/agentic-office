@@ -1,56 +1,10 @@
 // The records a document keeps of its own versions: a table of versions or changes with a date to each, or a run of
 // lines that each open with a version and its day. Their rows say what was so then, so a value a save changes stays in
-// them; the newest says how far the record goes. And the version the document gives itself, in its title, its header or
-// a labelled line.
+// them; the newest says how far the record goes.
 import { datesIn, type DateIn, type Day } from "./dates.ts";
-import { labelOf, type Place } from "./places.ts";
-
-const NAMES =
-  "version|vers\\.|rev\\.|revision|issue|edition|ausgabe|fassung|versie|versión|versione|versão|utgave|udgave|utgåva|wersja|révision|revisión|revisione|revisão|revisie|revisjon";
-const VERSION = new RegExp(`(?<!\\p{L})(?:${NAMES}|rev|ver)(?!\\p{L})`, "iu");
-const DATED = /(?<!\p{L})(?:date|dated|datum|fecha|data|dato|when)(?!\p{L})/iu;
-const CHANGED =
-  /(?:chang|amend|modifi|änder|ændr|endr|ändr|wijzig|cambio|alteraç|zmian|histor|verlauf|updates?(?!\p{L}))/iu;
-
-/** What a label names of the whole document: its date, its version, whom or what it is for. */
-const WHOLE =
-  /^(?:issued?|stand|as of|(?:last )?(?:updated|revised|reviewed)|client|customer|project|company|title|prepared for|kunde|auftraggeber|projekt|projet|cliente|proyecto|projeto|progetto|klant|kund|klient|mise à jour)(?!\p{L})/iu;
-export const ofWhole = (label: string): boolean =>
-  WHOLE.test(label) ||
-  (/^\P{L}*\p{L}+(?: \p{L}+)?\P{L}*$/u.test(label) && (VERSION.test(label) || DATED.test(label)));
-
-/** The version a document gives itself: its number or letter as written, less a "v". */
-export interface VersionIn {
-  readonly k: "version";
-  readonly text: string;
-  readonly at: number;
-}
-
-const NUMBER = "(?:\\d+(?:\\.\\d+)*[a-z]?|\\p{Lu})(?![\\p{L}\\p{N}]|[.,]\\p{N})";
-const NAMED = new RegExp(
-  `(?<![\\p{L}\\p{N}])(?:(?:${NAMES}|rev|ver)(?: (?:no|nr|number|nummer)\\.?)?:? ?v?|v\\.? ?(?=\\d+\\.\\d))(?<n>${NUMBER})`,
-  "giu",
-);
-const LABEL = new RegExp(`^(?:document |current |this )?(?:${NAMES}|rev|ver)(?: (?:no\\.?|nr\\.?|number))?$`, "iu");
-
-/** The version a place gives as the document's own: in a title, a header or a property, under its label, or as a line's first words. */
-export function versionIn(p: Place): VersionIn | null {
-  const label = labelOf(p);
-  if (label !== null && LABEL.test(label.trim())) {
-    const at = p.label === undefined ? p.text.indexOf(label) + label.length : 0;
-    const m = new RegExp(`^[\\s|:]*v?(?<n>${NUMBER})`, "du").exec(p.text.slice(at));
-    const span = m?.indices?.groups?.["n"];
-    return m === null || span === undefined ? null : { k: "version", text: m.groups?.["n"] ?? "", at: at + span[0] };
-  }
-  const wide = p.kind === "running" || p.kind === "head" || p.kind === "unseen";
-  for (const m of p.text.matchAll(NAMED)) {
-    const n = m.groups?.["n"] ?? "";
-    // "Issue of" and "version a" name none.
-    if (n !== n.toUpperCase() && !/\d/u.test(n)) continue;
-    return wide || (p.kind === "line" && m.index < 3) ? { k: "version", text: n, at: m.index + m[0].length - n.length } : null;
-  }
-  return null;
-}
+import { partsOf, type Part } from "./parts.ts";
+import type { Place } from "./places.ts";
+import { CHANGED, DATED, NAMES, NUMBER, VERSION, versionIn } from "./version.ts";
 
 export interface VersionRecord {
   /** The places of the record, its labels' row included, by id. */
@@ -59,6 +13,10 @@ export interface VersionRecord {
   readonly newest: { readonly place: Place; readonly version: string | null; readonly day: DateIn | null };
   /** Whether the newest stands first. */
   readonly down: boolean;
+  /** Whether its labels say that a row tells what changed: a table of approvals gives versions and days alone. */
+  readonly told: boolean;
+  /** The part of the file whose versions it keeps, as a quoted document's; null for the file's own. */
+  readonly part: Part | null;
 }
 
 const dayOf = (p: Place): DateIn | null => datesIn(p.text)[0] ?? null;
@@ -70,7 +28,9 @@ function versionOf(p: Place, column: number): string | null {
   return new RegExp(`^\\s*(?:(?:${NAMES}|rev|ver) ?)?v?(?<n>${NUMBER})`, "iu").exec(cell)?.groups?.["n"] ?? null;
 }
 
-function recordOf(ids: readonly Place[], rows: readonly Place[], column: number): VersionRecord | null {
+type Found = Omit<VersionRecord, "part">;
+
+function recordOf(ids: readonly Place[], rows: readonly Place[], column: number, told: boolean): Found | null {
   const [first, last] = [rows[0], rows.at(-1)];
   if (first === undefined || last === undefined) return null;
   const down = order(dayOf(first)?.days[0]) > order(dayOf(last)?.days[0]);
@@ -80,6 +40,7 @@ function recordOf(ids: readonly Place[], rows: readonly Place[], column: number)
     rows,
     newest: { place, version: versionOf(place, column), day: dayOf(place) },
     down,
+    told,
   };
 }
 
@@ -106,13 +67,13 @@ export function isRecord(labels: readonly string[], rows: readonly (readonly str
   return most((r) => datesIn(r.join(" | ")).length > 0) && most(told);
 }
 
-function tableRecords(places: readonly Place[]): VersionRecord[] {
+function tableRecords(places: readonly Place[]): Found[] {
   const rowsIn = places.filter((p) => p.cells !== undefined && p.table !== undefined);
-  return [...Map.groupBy(rowsIn, (p) => p.table).values()].flatMap(([header, ...rows]): VersionRecord[] => {
+  return [...Map.groupBy(rowsIn, (p) => p.table).values()].flatMap(([header, ...rows]): Found[] => {
     const cells = header?.cells ?? [];
     const filled = rows.filter((r) => (r.cells ?? []).some((c) => c.trim() !== ""));
     if (header === undefined || !isRecord(cells, filled.map((r) => r.cells ?? []))) return [];
-    const r = recordOf([header, ...rows], filled, cells.findIndex((c) => VERSION.test(c)));
+    const r = recordOf([header, ...rows], filled, cells.findIndex((c) => VERSION.test(c)), cells.some((c) => CHANGED.test(c)));
     return r === null ? [] : [r];
   });
 }
@@ -125,15 +86,46 @@ function isEntry(p: Place): boolean {
   return version !== null && day !== undefined && day.at >= version[0].length && day.at < 24;
 }
 
-function listRecords(places: readonly Place[]): VersionRecord[] {
-  const entries = places.filter(isEntry);
-  const versions = new Set(entries.map((p) => versionOf(p, 0)));
-  const r = entries.length < 2 || versions.size < entries.length ? null : recordOf(entries, entries, 0);
-  return r === null ? [] : [r];
+/** Lines between two entries of one list, what an entry says of its version among them. */
+const BETWEEN = 12;
+
+/** The runs of lines that each open with another version and its day; a heading of its own ends one. */
+function listRecords(places: readonly Place[]): Found[] {
+  const runs: Place[][] = [[]];
+  let since = 0;
+  for (const p of places) {
+    const entry = isEntry(p);
+    since = entry ? 0 : since + 1;
+    if ((!entry && p.level !== undefined) || since > BETWEEN) runs.push([]);
+    if (entry) runs.at(-1)?.push(p);
+  }
+  return runs.flatMap((run) => {
+    const versions = new Set(run.map((p) => versionOf(p, 0)));
+    const r = run.length < 2 || versions.size < run.length ? null : recordOf(run, run, 0, true);
+    return r === null ? [] : [r];
+  });
 }
 
-/** The records of versions the places hold. */
-export const versionRecords = (places: readonly Place[]): VersionRecord[] => [
-  ...tableRecords(places),
-  ...listRecords(places),
-];
+/** The records of versions the places hold, each with the part of the file it is of. */
+export function versionRecords(places: readonly Place[]): VersionRecord[] {
+  const found = [...tableRecords(places), ...listRecords(places)];
+  if (found.length === 0) return [];
+  const partOf = partsOf(places);
+  return found.map((r) => {
+    const part = r.rows[0] === undefined ? null : partOf(r.rows[0]);
+    if (part === null || part.appendix) return { ...r, part };
+    // The one record of a file is the file's, wherever it stands, unless a version beside it is of something quoted.
+    const quoted = places.some((p) => part.ids.has(p.id) && !r.ids.has(p.id) && versionIn(p) !== null);
+    return { ...r, part: part.first || (found.length === 1 && !quoted) ? null : part };
+  });
+}
+
+/** Which quoted document a place belongs to, by its part of the file; null for the file's own words. */
+export function quotedIn(places: readonly Place[], records: readonly VersionRecord[]): (p: Place) => Part | null {
+  const partOf = partsOf(places);
+  const kept = records.flatMap((r) => (r.part === null ? [] : [r.part]));
+  return (p) => {
+    const part = partOf(p);
+    return kept.find((x) => x.ids.has(p.id)) ?? (part?.appendix === true ? part : null);
+  };
+}

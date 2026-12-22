@@ -83,7 +83,7 @@ export function deckPlaces(slides: readonly SlideFile[], deckMd: string): Place[
       const own = pieces.filter((p) => p !== title).flatMap((p) => piecePlaces(p, k === 0, at));
       return [
         // The slide itself, by its title: what "see slide 4" and a line of an agenda name.
-        { id: `slide ${doc.head?.anchor ?? file}`, at: at(title?.line ?? 1), text: said, kind: "head", slide: k + 1 },
+        { id: `slide ${doc.head?.anchor ?? file}`, at: at(title?.line ?? 1), text: said, kind: "head", level: k === 0 ? 0 : 1, slide: k + 1 },
         // A footer deck.md gives every slide is put right there.
         ...own.filter((p) => p.kind !== "running" || p.text !== foot),
         ...(doc.notes?.paras ?? []).map((x): Place => ({ id: x.anchor ?? `${file} notes ${x.line}`, at: at(x.line), text: plain(x.text), kind: "aside", under: said })),

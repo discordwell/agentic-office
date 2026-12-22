@@ -34,6 +34,8 @@ export interface Place {
   /** Of a list's item, how deep it stands: 0 for the outermost; and what names its list, where two can stand side by side. */
   readonly item?: number;
   readonly list?: string;
+  /** Of a heading, how deep: 0 for the whole's title; its part of the file goes on to the next heading as deep or less. */
+  readonly level?: number;
   /** Of a slide's title: the slide's number. */
   readonly slide?: number;
   /** Of a chart's series, whose cells are its name and its values: what each value is of. */
