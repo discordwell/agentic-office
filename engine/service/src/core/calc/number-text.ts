@@ -13,10 +13,10 @@ export function fifteen(x: string): string {
   return `ROUND(${x},IF(${x}=INT(${x}),0,${places}))`;
 }
 
-/** The text of the number `x`. */
+/** The text of the number `x`. The engine writes a zero that a minus or a rounding left as -0, which adding 0 ends. */
 export function writtenNumber(x: string): string {
   const long = `OR(ABS(${x})>=1E+15,LEN(ao_d)>${LONGEST}+(${x}<0))`;
-  return `_xlfn.LET(ao_d,${fifteen(x)}&"",IF(${long},${LEFT},ao_d))`;
+  return `_xlfn.LET(ao_d,${fifteen(x)}+0&"",IF(${long},${LEFT},ao_d))`;
 }
 
 /** The value under a name or a reference as a text takes it in: a number as Excel writes it, any other as it is. */

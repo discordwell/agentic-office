@@ -40,6 +40,9 @@ const SHORT: ReadonlySet<string> = new Set(
   ).split(" "),
 );
 
+/** Those that round, which the engine may give as -0. */
+const ROUNDS: ReadonlySet<string> = new Set(["ROUND", "ROUNDUP", "ROUNDDOWN", "INT", "TRUNC"]);
+
 const short = (n: number): boolean =>
   Number.isInteger(n) ? Math.abs(n) < 1e15 : Math.abs(n) >= 1e-4 && Number(n.toPrecision(15)) === n;
 
@@ -58,8 +61,10 @@ function plain(n: FormulaNode, r: Rewriting): boolean {
 /** A value to join, a number of it as Excel writes one. */
 export function joined(n: FormulaNode, r: Rewriting): string {
   const text = r.text(n);
+  const x = inner(n);
+  if (x.kind === "call" && ROUNDS.has(functionName(x.name)) && !r.many(n)) return `${text}+0`;
   if (r.many(n) || plain(n, r)) return text;
-  if (inner(n).kind === "leaf") return inText(text);
+  if (x.kind === "leaf") return inText(text);
   const v = r.name();
   return `_xlfn.LET(${v},${text},${inText(v)})`;
 }

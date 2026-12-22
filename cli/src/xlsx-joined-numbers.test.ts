@@ -55,6 +55,22 @@ describe("a number made a text", () => {
     expect(CASES.map(([f], i) => [f, values[i]])).toEqual(CASES);
   });
 
+  it("is 0 with no minus where a rounding or a minus leaves nothing", async () => {
+    const cases: readonly (readonly [string, string | number])[] = [
+      ['ROUND(-0.4,0)&"%"', "0%"],
+      ['"by "&ROUND(A1-A3,0)', "by 0"],
+      ['TRUNC(A7/10)&" kg"', "0 kg"],
+      ['C1&" kg"', "0 kg"],
+      ['-A13&""', "0"],
+      ['-(A1>9)&A1', "04"],
+      ["LEN(-A13)", 1],
+      ['CONCAT(ROUND(A7/10,0),"/",A1)', "0/4"],
+      ['ROUND(A7,0)&"%"', "-3%"],
+    ];
+    const { values } = await typedFormulas([...CELLS, "C1: =ROUND(A7/10,0)"], cases.map(([f]) => f));
+    expect(cases.map(([f], i) => [f, values[i]])).toEqual(cases);
+  });
+
   it("is left for Excel where Excel may write it as 3.3E-05 or 1E+15, and the receipt says what to write", async () => {
     const { values, receipt } = await typedFormulas(CELLS, ['"x"&A8', "A9&A4", 'COUNTIF(A1:A9,">"&A8)']);
     expect(values).toEqual([null, null, 6]);
