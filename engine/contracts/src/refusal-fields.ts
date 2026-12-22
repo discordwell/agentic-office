@@ -52,7 +52,6 @@ export type DeckCapability =
   | "add_piece"
   | "svg_image"
   | "group"
-  | "notes_master_create"
   | "cross_master_layout"
   | "master_edit"
   | "animation_write"
@@ -170,7 +169,6 @@ export const CapabilitySchema: Schema<Capability> = z.enum([
   "add_piece",
   "svg_image",
   "group",
-  "notes_master_create",
   "cross_master_layout",
   "master_edit",
   "animation_write",

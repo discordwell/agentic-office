@@ -73,8 +73,8 @@ export const DECK_COVERAGE: readonly DeckCoverageRow[] = [
   row(
     "notes.text",
     "shown_editable",
-    "unsupported_in_v1",
-    "Notes on a deck with no notes master are refused",
+    "expected_text_mismatch",
+    "Added to a slide that has none, with a notes master where the deck has none",
   ),
   row(
     "piece.place",

@@ -228,15 +228,18 @@ export function masterXml(t: DeckThemeSpec, layouts: number, footer: string | nu
   );
 }
 
+/** The `idx` of the places of the notes master made here. */
+export const NOTES_PLACES = { image: 2, body: 3 } as const;
+
 /** The notes master, so a slide's notes can be written: the slide image above the notes text. */
 export function notesMasterXml(): string {
   const image =
     '<p:sp><p:nvSpPr><p:cNvPr id="2" name="Slide Image Placeholder 1"/><p:cNvSpPr><a:spLocks noGrp="1" noRot="1" noChangeAspect="1"/></p:cNvSpPr>' +
-    '<p:nvPr><p:ph type="sldImg" idx="2"/></p:nvPr></p:nvSpPr><p:spPr><a:xfrm><a:off x="457200" y="685800"/><a:ext cx="5943600" cy="3343275"/></a:xfrm></p:spPr></p:sp>';
+    `<p:nvPr><p:ph type="sldImg" idx="${NOTES_PLACES.image}"/></p:nvPr></p:nvSpPr><p:spPr><a:xfrm><a:off x="457200" y="685800"/><a:ext cx="5943600" cy="3343275"/></a:xfrm></p:spPr></p:sp>`;
   const notes = phXml({
     id: 3,
     name: "Notes Placeholder 2",
-    ph: 'type="body" sz="quarter" idx="3"',
+    ph: `type="body" sz="quarter" idx="${NOTES_PLACES.body}"`,
     box: { x: 685_800, y: 4_343_400, w: 5_486_400, h: 4_114_800 },
     text: TEXT_PROMPT,
   });

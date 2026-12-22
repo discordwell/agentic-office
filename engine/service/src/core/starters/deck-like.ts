@@ -8,26 +8,22 @@
 // this names go last.
 import type { OpenDocument, PackageRefusal } from "@agentic-office/contracts";
 import type { PartName } from "@agentic-office/types";
-import { prefixFor } from "../deck-refs/run-rels.ts";
 import { dropAttribute, insertFirst, prefixed } from "../deck-refs/xml-edits.ts";
 import { switched } from "../deck-ops/slides/footer-places.ts";
-import { PartPlan, relType } from "../deck-write/parts.ts";
+import { PartPlan } from "../deck-write/parts.ts";
 import type { SlotRole } from "../deck-write/own-cards/slots.ts";
 import { cardParts } from "../deck-write/own-cards/taken.ts";
 import { dropUnnamed } from "../deck-write/unnamed-rels.ts";
 import {
   CONTENT_TYPES_PART,
   mainDocumentPart,
-  nextPartName,
   openPackage,
-  partBytes,
   partKey,
   partXml,
   relationshipsOf,
   replaceParts,
   savePackage,
   transitionalType,
-  XML_DECLARATION,
   type Relationship,
 } from "../opc/index.ts";
 import { DEFAULT_LIMITS } from "../opc/limits.ts";
@@ -40,11 +36,9 @@ import { lastSegment } from "../sml/kept-kinds.ts";
 import { childElements, elementRange, localName, namespaceOf, tagName } from "../xml/access.ts";
 import { spliceXml, type XmlSplice } from "../xml/patch.ts";
 import type { XmlTokens } from "../xml/tokenize.ts";
-import { notesMasterXml } from "./pptx-master.ts";
+import { addNotesMaster } from "./notes-master.ts";
 
 const PLAIN = "application/vnd.openxmlformats-officedocument.presentationml.presentation.main+xml";
-const NOTES_MASTER = "application/vnd.openxmlformats-officedocument.presentationml.notesMaster+xml";
-const THEME = "application/vnd.openxmlformats-officedocument.theme+xml";
 /** What the presentation part relates to that is of the look, by the last segment of the relationship's type. */
 const LOOK = new Set(["slideMaster", "notesMaster", "handoutMaster", "theme", "tableStyles", "presProps", "font"]);
 /** The presentation part's own elements that are of the old deck. */
@@ -106,25 +100,6 @@ function presentation(plan: PartPlan, deck: DeckModel): void {
   ];
   edit(plan, deck.part, splices);
   for (const r of rels) if (!LOOK.has(kindOf(r))) plan.unrelate(deck.part, r.id);
-}
-
-/** A notes master where the old deck has none, in its first master's theme: a slide's notes need one. */
-function notesMaster(plan: PartPlan, deck: DeckModel): void {
-  const theme = deck.masters[0]?.theme.part ?? null;
-  const bytes = theme === null ? undefined : partBytes(plan.doc, theme);
-  const t = plan.tokens(deck.part);
-  const masters = kid(t, t.root, "sldMasterIdLst", P);
-  if (deck.notesMaster !== null || bytes?.ok !== true || masters === undefined) return;
-  const part = nextPartName(plan.doc, "/ppt/notesMasters/", "notesMaster", "xml", []);
-  const its = nextPartName(plan.doc, "/ppt/theme/", "theme", "xml", []);
-  plan.add(part, `${XML_DECLARATION}${notesMasterXml()}`, NOTES_MASTER);
-  plan.copy(its, bytes.bytes, THEME);
-  plan.relate(part, relType("theme"), { part: its });
-  const rel = plan.relate(deck.part, relType("notesMaster"), { part });
-  const id = `<${prefixed(t, t.root, "notesMasterId")} ${prefixFor(t, R) ?? "r"}:id="${rel}"/>`;
-  const list = prefixed(t, t.root, "notesMasterIdLst");
-  const { to } = elementRange(t, masters);
-  plan.splice(deck.part, { from: to, to, text: `<${list}>${id}</${list}>` });
 }
 
 /** The parts the look is read from: each master with its layouts, and the notes page's and the handout's masters. */
@@ -218,7 +193,7 @@ export function pptxLike(bytes: Uint8Array): MadeLikeDeck | string {
   const was = read.model;
   if (!was.masters.some((m) => m.layouts.length > 0)) return "it has no slide master with a layout, which every slide needs";
   const plan = new PartPlan(plain(opened.doc));
-  notesMaster(plan, was);
+  if (was.notesMaster === null) addNotesMaster(plan, was);
   const forms = makeForms(plan, was);
   presentation(plan, was);
   const { slides, pages } = lookParts(opened.doc, was);

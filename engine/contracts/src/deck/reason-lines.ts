@@ -14,7 +14,6 @@ export const DECK_CAPABILITIES: { readonly [K in DeckCapability & Capability]: s
   add_piece: "adding a picture, a shape other than a text box, or media",
   svg_image: "placing an SVG image",
   group: "grouping or ungrouping pieces",
-  notes_master_create: "adding notes to a deck that has no notes master",
   cross_master_layout: "moving a slide onto another master's layout",
   master_edit: "editing a master or a layout as an object",
   animation_write: "writing animations or transitions",

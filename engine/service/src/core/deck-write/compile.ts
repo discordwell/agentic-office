@@ -195,8 +195,7 @@ function compiled(w: DeckWork): Compiled {
     for (const s of list) w.plan.splice(part, s);
     dropUnnamed(w.plan, part, list);
   }
-  const taken = new Set<string>();
-  for (const n of w.notes.values()) writeNotes(w, n, taken);
+  writeNotes(w);
   const built = w.plan.build();
   if (!built.ok)
     return { ok: false, reason: fault(`package: ${built.refusal.reason} ${built.refusal.detail}`) };

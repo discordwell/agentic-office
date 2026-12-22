@@ -1,12 +1,14 @@
 // A notes slide for a slide that has none: ppt/notesSlides/notesSlideN.xml with the notes master's slide-image and
 // body placeholders and no local properties, related to the slide and to the notes master, and the slide related to
-// it. N is one above every number the package and the proposal used. A deck with no notes master cannot have notes
-// made.
+// it. N is one above every number the package and the proposal used. A deck with no notes master gets one with its
+// first notes.
 import type { RefusalReason } from "@agentic-office/contracts";
 import type { InsertParagraphs, OpId, PartName } from "@agentic-office/types";
 import { nextPartName } from "../opc/edits.ts";
 import { markupIn } from "../ops/text.ts";
 import { coreProps } from "../pml/core-props.ts";
+import { addNotesMaster } from "../starters/notes-master.ts";
+import { NOTES_PLACES } from "../starters/pptx-master.ts";
 import { newEl, RPR_ATTRS, withAttr } from "./el.ts";
 import { linkedNew, PartLinks } from "./links.ts";
 import { written } from "./marks.ts";
@@ -63,8 +65,6 @@ export function addNotes(
 ): RefusalReason | null {
   if (u.kind !== "notes")
     return { code: "core_fault", guard: "post_write_check", id: `notes of {${u.anchor}}` };
-  if (w.state.deck.notesMaster === null)
-    return { code: "unsupported_in_v1", capability: "notes_master_create", anchor: u.anchor };
   const had: NewNotes = w.notes.get(u.slide.key) ?? {
     op: id,
     slide: u.slide,
@@ -104,22 +104,40 @@ export function addNotes(
   return null;
 }
 
+/** The notes master the batch's new notes slides relate to, with the `idx` of its two places. */
+interface NotesHome {
+  readonly part: PartName;
+  readonly image: number | null;
+  readonly body: number | null;
+}
+
+function homeOf(w: DeckWork): NotesHome {
+  const { deck } = w.state;
+  if (deck.notesMaster === null) return { part: addNotesMaster(w.plan, deck), ...NOTES_PLACES };
+  const { part, placeholders } = deck.notesMaster;
+  const at = (type: string): number | null => placeholders.find((p) => p.type === type)?.idx ?? null;
+  return { part, image: at("sldImg"), body: at("body") };
+}
+
 /** Writes a new notes slide into the plan: its part, its relationships both ways, its content type. */
-export function writeNotes(w: DeckWork, n: NewNotes, taken: Set<string>): PartName {
-  const master = w.state.deck.notesMaster;
-  if (master === null) throw new Error("a notes slide planned on a deck with no notes master");
+function writeOne(w: DeckWork, n: NewNotes, home: NotesHome, taken: Set<string>): void {
   const name = nextPartName(w.state.doc, "/ppt/notesSlides/", "notesSlide", "xml", [
     ...w.ctx.usedParts,
     ...taken,
   ]);
   taken.add(name);
-  const image = master.placeholders.find((p) => p.type === "sldImg")?.idx ?? null;
-  const body = master.placeholders.find((p) => p.type === "body")?.idx ?? null;
-  w.plan.relate(name, relType("notesMaster"), { part: master.part });
+  w.plan.relate(name, relType("notesMaster"), { part: home.part });
   w.plan.relate(name, relType("slide"), { part: n.slide.part });
   const links = new PartLinks(w, name, true);
   const xml = n.paragraphs.map((x) => writePara(linkedNew(() => links, x.para, x.links)));
-  w.plan.add(name, notesXml(xml, image, body), NOTES_TYPE);
+  w.plan.add(name, notesXml(xml, home.image, home.body), NOTES_TYPE);
   w.plan.relate(n.slide.part, relType("notesSlide"), { part: name });
-  return name;
+}
+
+/** Writes the batch's new notes slides into the plan. */
+export function writeNotes(w: DeckWork): void {
+  if (w.notes.size === 0) return;
+  const home = homeOf(w);
+  const taken = new Set<string>();
+  for (const n of w.notes.values()) writeOne(w, n, home, taken);
 }
