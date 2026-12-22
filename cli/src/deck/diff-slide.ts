@@ -348,9 +348,9 @@ export function slideChanges(
     ...notesChanges(c, base, now, problems),
     ...boxes.changes,
     ...named.flatMap((p) => placeholderFill(c, kept, whole, mine, p, boxes.done, problems)),
+    ...readingOrder(c, base, now),
     ...copies,
     ...blocks,
-    ...readingOrder(c, base, now),
     ...inLineOrder({ file: c.file, slide: c.slide, after: null }, now.pieces),
     ...relayout(c, base, now, problems),
   ];
