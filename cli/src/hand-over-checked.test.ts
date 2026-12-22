@@ -61,13 +61,13 @@ describe("work on a file that something else than ao wrote", () => {
     copyFileSync(wordFile("Lettings.docx", FIRST + LAST, para("Plots to let")), file);
     expect(await ao("check", file)).toEqual({
       exit: 1,
-      text: `Lettings.docx against the file as ao open found it: 1 thing a person would mind, the worst first:\n${GONE}`,
+      text: `Lettings.docx against the file as ao open found it, the worst first:\n${GONE}`,
     });
     const held = await ao("close", file);
     const old = join(`${file}.ao`, ".state/as-it-was/Lettings.docx");
     expect(held.exit).toBe(1);
     expect(held.text.split("\n")).toEqual([
-      "Not closed yet: Lettings.docx, against the file as this work first opened it, has 1 thing a person would mind:",
+      "Not closed yet: Lettings.docx against the file as this work first opened it:",
       GONE,
       `The file as it was is ${old} until ao closes it.`,
       'Mend it and save, or run ao close "Lettings.docx" again, which closes it as it is, and say in your reply why it stays.',
@@ -126,7 +126,7 @@ describe("work on a file that only ao wrote", () => {
     typedOver(file);
     const { text } = await ao("pending", "--session", "checked-test");
     expect(text).toContain("holds edits no save took");
-    expect(text).not.toContain("a person would mind");
+    expect(text).not.toContain("against the file");
     await ao("save", file);
     expect((await ao("close", file)).text).toContain(TYPED_OVER);
   });

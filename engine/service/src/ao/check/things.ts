@@ -59,8 +59,7 @@ export type ThingKind =
   | "hiding"
   | "animation"
   | "transition"
-  | "section"
-  | "tags";
+  | "section";
 
 /** What a kind is called, one and several, how bad its loss is, 1 for what a reader looks for, and whether one is told as several. */
 interface Kind {
@@ -127,7 +126,6 @@ const KINDS: Readonly<Record<ThingKind, Kind>> = {
   animation: kind("the animation", "slides' animations", 2, true),
   transition: kind("the transition", "slides' transitions", 3),
   section: kind("the section", "sections", 3),
-  tags: kind("the tags a screen reader reads it by", "sets of tags", 2, true),
 };
 
 export interface Thing {

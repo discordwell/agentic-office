@@ -1,5 +1,6 @@
 // What a PDF holds, as the check compares two of them: the fields of its form and what they answer, notes, links,
-// bookmarks, attached files, signatures, pictures and the tags a screen reader goes by.
+// bookmarks, attached files, signatures and pictures. The tags a screen reader goes by are not among them: hardly anybody who gets
+// the file would miss them.
 import type { FieldModel, OutlineItem } from "@agentic-office/contracts";
 import { dictOf, type ObjectDoc } from "../../core/pdf/objects/index.ts";
 import { destOf, destPage } from "../../core/pdf/pages/outline.ts";
@@ -75,7 +76,6 @@ export function pdfHolding(read: PdfRead, home: (p: PageModel) => string): Holdi
       ...titles(model.outline).map((t) => thing("bookmark", "the file", t, t)),
       ...model.attachments.map((a) => thing("attachment", "the file", a.name, a.name)),
       ...model.signatures.filter((s) => s.kind !== "usage_rights").map((s) => thing("signature", "the file", s.field ?? "", s.signer ?? "")),
-      ...(model.tags === null ? [] : [thing("tags", "the file", "", "")]),
     ],
     stands: (beside) => homes.has(beside),
   };

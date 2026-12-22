@@ -221,20 +221,24 @@ function behindUntrue({ place, kind, of, version, down }: Behind): Untrue {
   return { key: `behind ${place.id} ${version ?? ""}`, at, seen, fix, rank: 2, line: `${at}: ${seen}. ${fix}.` };
 }
 
+/** Places as a list, those that read the same once with how many they are. */
+const placesOnce = (all: readonly string[]): string =>
+  listed([...Map.groupBy(all, (t) => t)].map(([t, same]) => (same.length === 1 ? t : `${t}, ${same.length} alike`)));
+
 /** Words that hold the place of others, all as one. */
 function standInUntrue(all: readonly StandIn[]): Untrue {
   const texts = [...new Set(all.map((s) => `"${s.text}"`))];
-  const seen = `${listed(texts)} still ${all.length === 1 ? "stands" : "stand"} there for the real words`;
+  const seen = `${listed(texts)} still ${texts.length === 1 ? "stands" : "stand"} there for the real words`;
   const fix = "Write those, and name in your reply any that the request did not give";
-  return { key: "stand-ins", at: listed(all.map((s) => where(s, s.column))), seen, fix, rank: 2, line: "" };
+  return { key: "stand-ins", at: placesOnce(all.map((s) => where(s, s.column))), seen, fix, rank: 2, line: "" };
 }
 
 /** A prompt left where others that read the same were filled in, those that read the same as one. */
 function promptUntrue(all: readonly PromptLeft[]): Untrue {
   const [text, filled] = [all[0]?.text ?? "", all[0]?.filled ?? 0];
-  const seen = `"${text}" still ${all.length === 1 ? "stands" : "stand"} there, where ${filled} others were filled in`;
+  const seen = `"${text}" still stands there, where ${filled} others were filled in`;
   const fix = `Fill ${all.length === 1 ? "it" : "them"} in, or name in your reply what is still open`;
-  return { key: `prompt ${text}`, at: listed(all.map((s) => where(s))), seen, fix, rank: 2, line: "" };
+  return { key: `prompt ${text}`, at: placesOnce(all.map((s) => where(s))), seen, fix, rank: 2, line: "" };
 }
 
 const wrongOf = ({ sum, shows, makes }: Wrong): string => `${sum} makes ${makes}, not ${shows}`;

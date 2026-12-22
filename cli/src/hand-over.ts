@@ -73,9 +73,8 @@ function faultsText(name: string, due: readonly StillFault[], receipt: string): 
 /** What a check finds in one file, as lines; none where it finds nothing. `also`: faults stand above. */
 function foundText(name: string, { found, old }: Due, also: boolean): string[] {
   if (found.length === 0) return [];
-  const things = `${plural(found.length, also ? "more thing" : "thing")} a person would mind`;
   return [
-    also ? `Against the file as this work first opened it, ${things}:` : `${name}, against the file as this work first opened it, has ${things}:`,
+    also ? "And against the file as this work first opened it:" : `${name} against the file as this work first opened it:`,
     ...findingLines(found, SHOWN),
     ...(old === null ? [] : [`The file as it was is ${old} until ao closes it.`]),
   ];

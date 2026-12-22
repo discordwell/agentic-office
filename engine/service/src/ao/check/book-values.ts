@@ -104,7 +104,7 @@ export function valueless(was: WorkbookModel | null, now: WorkbookModel): Findin
       at: `the workbook, ${some(has.areas)}`,
       seen: `${how} ${all && has.of > 1 ? "a stored value" : "no stored value"}: a preview, a phone or a program that does not calculate shows ${has.count === 1 ? "it" : "them"} empty, until Excel has saved the file`,
       fix: "Run ao check on it with --values, which works them out and stores them",
-      rank: 1,
+      rank: 3,
     },
   ];
 }

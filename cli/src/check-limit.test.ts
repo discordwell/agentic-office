@@ -23,7 +23,7 @@ it("says what a check found by its limit and which parts it did not come to, and
   expect(said).toEqual({
     exit: 1,
     text: [
-      "Kilns.xlsx against Kilns.xlsx: 1 thing a person would mind, the worst first:",
+      "Kilns.xlsx against Kilns.xlsx, the worst first:",
       '- sheet "Kilns": the chart is gone. Put it back.',
       "Not checked within ao's 2 s: the values its formulas hold; words and figures the change left as they were. Look at those yourself, or give the check longer: AO_LIMIT_S=10 before the command.",
     ].join("\n"),

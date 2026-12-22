@@ -5,6 +5,7 @@ import { runAo } from "./cli.ts";
 import { drawnPdf, turned, words } from "./testing/drawn-pdf.ts";
 import { removeCopies, written } from "./testing/files.ts";
 import { pdfBytes, stream } from "./testing/pdf-bytes.ts";
+import { taggedPdf } from "./testing/tagged-pdf.ts";
 
 afterEach(removeCopies);
 
@@ -111,5 +112,10 @@ describe("ao check on a PDF against the PDF as it was", () => {
   it("leaves words turned on their side or aslant, whose letters stand over one another in no reader's eyes", async () => {
     const tag = [turned(300, 300, 90, "Twelve pounds a dozen"), turned(150, 400, 30, "Fresh from the north quay"), words(170, 380, "Every morning")];
     expect(await findings(drawnPdf([[DAY, FEE, ...tag]]), LETTER)).toEqual([]);
+  });
+
+  it("says nothing of tags that a page written anew has not", async () => {
+    const tagged = taggedPdf({ rows: 1, cols: 2, head: 1 }, [[{ row: 0, col: 0, ops: [DAY] }, { row: 0, col: 1, ops: [FEE] }]]);
+    expect(await findings(LETTER, tagged)).toEqual([]);
   });
 });
