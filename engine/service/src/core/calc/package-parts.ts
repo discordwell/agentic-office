@@ -5,6 +5,7 @@ import type { TableModel, WorkbookModel } from "../sml/index.ts";
 import { escapeAttribute, escapeText } from "../xml/index.ts";
 import { spaceAttr, xstring } from "./cells.ts";
 import { inCells } from "./named-tables.ts";
+import type { PlainColumns } from "./plain-columns.ts";
 
 const MAIN = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
 const REL = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
@@ -66,7 +67,7 @@ export function tableRels(first: number, count: number): string {
  */
 export function workbookXml(
   model: WorkbookModel,
-  more: readonly { readonly name: string; readonly key: number }[] = [],
+  more:readonly { readonly name: string; readonly key: number }[] = [],
 ): string {
   const sheets = [...model.sheets, ...more].map(
     (s, i) =>
@@ -136,11 +137,10 @@ export class StringTable {
 }
 
 /** A table as structured references read it. IronCalc keys a table by its name attribute, so both carry the name. */
-export function tableXml(t: TableModel, id: number, ref: string): string {
+export function tableXml(t: TableModel, id: number, ref: string, named: PlainColumns): string {
   const name = escapeAttribute(t.name);
-  const columns = t.columns.map(
-    (c) => `<tableColumn id="${c.id}" name="${escapeAttribute(c.name)}"/>`,
-  );
+  const names = named.of(t);
+  const columns = t.columns.map((c, i) => `<tableColumn id="${c.id}" name="${escapeAttribute(names[i] ?? c.name)}"/>`);
   return (
     `${DECL}<table xmlns="${MAIN}" id="${id}" name="${name}" displayName="${name}" ref="${ref}"` +
     ` headerRowCount="${t.header ? 1 : 0}" totalsRowCount="${t.totals ? 1 : 0}">` +

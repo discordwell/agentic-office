@@ -20,6 +20,7 @@ import { xlookup, xmatch } from "./next-lookup.ts";
 import { operator } from "./operators.ts";
 import { pairRules } from "./pair-engine.ts";
 import { placeRules } from "./place-engine.ts";
+import { PlainColumns } from "./plain-columns.ts";
 import { HIDES, LEFT, Rewriting, type Rule, type Rules } from "./rewriting.ts";
 import { Places } from "./sources.ts";
 import { subtotalRule } from "./subtotal-engine.ts";
@@ -29,6 +30,8 @@ const OPERATORS = String.raw`[&%{]|(?:^|[-+*/^=<>&(,;])\s*-[+\s]*\(|\)\s*:|:\s*[
 
 export class EngineFormulas {
   readonly #places: Places;
+  /** The columns the engine names otherwise. */
+  readonly columns: PlainColumns;
   readonly #rules: Rules;
   /** Only a formula whose text could hold what a rule knows is read. */
   readonly #mayHold: RegExp;
@@ -39,6 +42,7 @@ export class EngineFormulas {
 
   constructor(model: WorkbookModel, hidden: HiddenRows) {
     this.#places = new Places(model);
+    this.columns = new PlainColumns(model);
     const lookup = new LookupRules(new LookupReader(this.#places)).rule;
     const calls = new Map<string, Rule>([
       ...criteriaRules(new Date().getUTCFullYear(), model.date1904),
@@ -70,7 +74,11 @@ export class EngineFormulas {
       this.refused.set(keyOf(at), DEEP);
       return "NA()";
     }
-    const stored = withoutChosenTables(given, this.#places, at);
+    return this.columns.formula(this.#worked(withoutChosenTables(given, this.#places, at), at, array));
+  }
+
+  /** The formula with what the rules give for its functions and operators. */
+  #worked(stored: string, at: CellAt, array: boolean): string {
     if (!this.#mayHold.test(stored)) return stored;
     const tokenized = tokenizeFormula(stored);
     const root = tokenized.ok ? expressionOf(tokenized.tokens) : null;

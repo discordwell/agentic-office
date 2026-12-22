@@ -1,7 +1,6 @@
 // What a formula's text says about whether the engine can be trusted with it: a reference into another workbook,
 // something the engine lacks, or a feature where the engine and Excel disagree. The same rules judge a formula at
 // open and a formula the agent writes later.
-import { headingOf } from "../refs/parts/headings.ts";
 import { FUNCTION_CATALOG, type RiskyFeature } from "@agentic-office/contracts";
 import type { SheetKey } from "@agentic-office/types";
 import { soleToken } from "../formula/calls.ts";
@@ -174,7 +173,7 @@ function noTable(f: FormulaInfo, model: WorkbookModel): string | null {
     const table = model.sheets.flatMap((s) => s.tables).find((t) => t.name.toLowerCase() === name);
     if (table === undefined) return `the workbook has no table ${r.table} yet`;
     const has = (column: string | null): boolean =>
-      column === null || table.columns.some((c) => headingOf(c.name).toLowerCase() === column.toLowerCase());
+      column === null || table.columns.some((c) => c.name.toLowerCase() === column.toLowerCase());
     const lacked = [r.column, r.toColumn].find((c) => !has(c));
     if (lacked != null) return `the table ${table.name} has no column ${lacked} yet`;
   }
@@ -319,15 +318,6 @@ function riskyOf(f: FormulaInfo, model: WorkbookModel): FormulaFacts["risky"] {
   const tokenized = tokenizeFormula(f.stored);
   if (!tokenized.ok) return null;
   const t = tokenized.tokens;
-  if (
-    t.list.some(
-      (k) => k.kind === "ref" && k.target.kind === "structured" && k.target.body.includes("'"),
-    )
-  )
-    return {
-      feature: "structured_reference_escape",
-      what: "a structured reference whose column name holds an escape",
-    };
   const call = callFeature(t, model);
   if (call !== null) return call;
   if (operators(t))

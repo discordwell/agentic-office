@@ -10,10 +10,6 @@ import type { ColumnRename } from "../types.ts";
 
 const fold = (s: string): string => s.toLowerCase();
 
-/** A column's name as its heading shows it: a table part may write a line break as _x000a_. */
-export const headingOf = (name: string): string =>
-  name.replace(/_x([\da-f]{4})_/giu, (_m, hex: string) => String.fromCharCode(Number.parseInt(hex, 16)));
-
 /** What a reference reads of `table`; null for one that names another table or none. */
 function readOf({ prefix, target }: RefToken, table: string): StructuredReading | null {
   const own = prefix === null && target.kind === "structured" && fold(target.table) === fold(table);
@@ -37,7 +33,7 @@ export function headingSplices(t: XmlTokens, table: TableModel, c: ColumnRename)
   const list = childNamed(t, t.root, "tableColumns");
   if (list === undefined || fold(table.name) !== fold(c.table)) return [];
   return childrenNamed(t, list, "tableColumn").flatMap((el, i) => {
-    const now = c.names.get(fold(headingOf(table.columns[i]?.name ?? "")));
+    const now = c.names.get(fold(table.columns[i]?.name ?? ""));
     return now === undefined ? [] : [attrSplice(t, el, "name", now)];
   });
 }

@@ -6,7 +6,6 @@ import type { CellAt, RangeAt } from "@agentic-office/types";
 import { byNearness } from "../constructs/bookmarks.ts";
 import type { Token, Tokens } from "../formula/index.ts";
 import { printStructured, readStructured } from "../formula/structured.ts";
-import { headingOf } from "../refs/parts/headings.ts";
 import type { TableModel, WorkbookModel } from "../sml/index.ts";
 
 /** A table a formula may read, of the workbook or one the same batch makes. */
@@ -33,7 +32,7 @@ export const tableNamed = (t: TableModel): NamedTable => ({
   name: t.name,
   range: t.range,
   data: [t.range.top + (t.header ? 1 : 0), t.range.bottom - (t.totals ? 1 : 0)],
-  columns: t.columns.map((c) => headingOf(c.name)),
+  columns: t.columns.map((c) => c.name),
 });
 
 const holds = ({ range: r }: NamedTable, at: CellAt): boolean =>

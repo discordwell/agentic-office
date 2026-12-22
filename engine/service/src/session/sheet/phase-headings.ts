@@ -3,7 +3,7 @@
 import type { RefusalReason, SheetReceiptNote } from "@agentic-office/contracts";
 import type { CellAt, OpId, PartName } from "@agentic-office/types";
 import { rewriteAll } from "../../core/refs/holders.ts";
-import { headingOf, tableReaders } from "../../core/refs/parts/headings.ts";
+import { tableReaders } from "../../core/refs/parts/headings.ts";
 import { cellThrough } from "../../core/refs/plan.ts";
 import { written } from "../../core/refs/step.ts";
 import type { ColumnRename, HolderChange } from "../../core/refs/types.ts";
@@ -40,7 +40,7 @@ function rewordedIn(draft: SheetDraft, writes: readonly CellWrite[]): Reworded[]
     const sheet = w.content?.kind === "text" ? sheetOf(draft.model, w.at.sheet) : undefined;
     const table = sheet === undefined ? undefined : headedBy(sheet, w.at);
     if (table === undefined || w.content?.kind !== "text") continue;
-    const from = headingOf(table.columns[w.at.col - table.range.left]?.name ?? "");
+    const from = table.columns[w.at.col - table.range.left]?.name ?? "";
     if (from === w.content.s) continue;
     const r = out.get(table) ?? { table, op: w.op, names: new Map<string, string>(), columns: [] };
     r.names.set(fold(from), w.content.s);

@@ -5,6 +5,7 @@ import { textContent } from "../xml/access.ts";
 import type { XmlTokens } from "../xml/tokenize.ts";
 import type { TableModel } from "./model.ts";
 import { areaOf, onSheet } from "./ranges.ts";
+import { decodeXstring } from "./strings.ts";
 import { attr, int, isEl, kid, kids } from "./xml.ts";
 
 export function readTable(
@@ -24,7 +25,8 @@ export function readTable(
     const fn = attr(t, c, "totalsRowFunction") ?? "none";
     return {
       id: int(attr(t, c, "id")) ?? 0,
-      name: attr(t, c, "name") ?? "",
+      // Excel writes a heading's line break here as _x000a_; its cell, and a formula that names it, hold the break.
+      name: decodeXstring(attr(t, c, "name") ?? ""),
       calculated: calc === undefined ? null : textContent(t, calc),
       totalsFunction: fn === "none" ? null : fn,
       totalsFormula: total === undefined ? null : textContent(t, total),

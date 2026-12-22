@@ -3,7 +3,6 @@
 // that named the column before follow in refs/parts/headings.ts.
 import type { RefusalReason } from "@agentic-office/contracts";
 import type { CellAt, ValueInput } from "@agentic-office/types";
-import { headingOf } from "../refs/parts/headings.ts";
 import type { TableModel, WorkbookModel } from "../sml/index.ts";
 import { addressAt, type PlanContext } from "./context.ts";
 import { tableNamed, type NamedTable } from "./own-table.ts";
@@ -40,7 +39,7 @@ export function headingText(
   const k = at.col - table.range.left;
   const names =
     ctx.tablesComing?.get(fold(table.name))?.columns ??
-    table.columns.map((c, i) => (i === k ? name : headingOf(c.name)));
+    table.columns.map((c, i) => (i === k ? name : c.name));
   if (names.some((n, i) => i !== k && n !== null && fold(n) === fold(name)))
     return { code: "duplicate_header", table: table.name, header: name, names: names.flatMap((n) => n ?? []) };
   return { kind: "text", s: name };
@@ -56,7 +55,7 @@ export function reworded(
     if (!t.header) continue;
     const was = new Map<string, string>();
     const columns = t.columns.map((c, i) => {
-      const old = headingOf(c.name);
+      const old = c.name;
       const sent = typed({ sheet: t.range.sheet, row: t.range.top, col: t.range.left + i });
       const now = sent === undefined ? null : nameTyped(sent);
       if (now === null || now === "" || now === old) return old;

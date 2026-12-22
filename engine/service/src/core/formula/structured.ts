@@ -6,8 +6,6 @@ export interface StructuredReading {
   readonly item: StructuredItem;
   readonly column: string | null;
   readonly toColumn: string | null;
-  /** A column name holds an escape, a risky feature. */
-  readonly escaped: boolean;
 }
 
 const SPECIALS: Readonly<Record<string, StructuredItem>> = {
@@ -59,19 +57,17 @@ function list(inner: string, thisRow: boolean): StructuredReading | null {
   if (found === null) return null;
   const items: StructuredItem[] = thisRow ? ["this_row"] : [];
   const columns: string[] = [];
-  let escaped = false;
   for (const p of found) {
     const special = SPECIALS[p.text.toLowerCase()];
     if (special !== undefined) items.push(special);
     else {
       if (p.sep === ":" ? columns.length !== 1 : columns.length > 0) return null;
       columns.push(unescape(p.text));
-      escaped ||= p.text.includes("'");
     }
   }
   const item = combine(items);
   if (item === null || columns.length > 2) return null;
-  return { item, column: columns[0] ?? null, toColumn: columns[1] ?? null, escaped };
+  return { item, column: columns[0] ?? null, toColumn: columns[1] ?? null };
 }
 
 /** What a structured reference's brackets select, or null when they are not one Excel writes. */
@@ -79,19 +75,18 @@ export function readStructured(body: string): StructuredReading | null {
   const inner = body.slice(1, -1);
   if (inner.startsWith("@")) {
     const rest = inner.slice(1);
-    if (rest === "") return { item: "this_row", column: null, toColumn: null, escaped: false };
+    if (rest === "") return { item: "this_row", column: null, toColumn: null };
     if (rest.startsWith("[")) return list(rest, true);
     return {
       item: "this_row",
       column: unescape(rest),
       toColumn: null,
-      escaped: rest.includes("'"),
     };
   }
   if (inner.startsWith("[") || inner === "") return list(inner, false);
   const special = SPECIALS[inner.toLowerCase()];
-  if (special !== undefined) return { item: special, column: null, toColumn: null, escaped: false };
-  return { item: "data", column: unescape(inner), toColumn: null, escaped: inner.includes("'") };
+  if (special !== undefined) return { item: special, column: null, toColumn: null };
+  return { item: "data", column: unescape(inner), toColumn: null };
 }
 
 const ITEMS: Readonly<Record<StructuredItem, string>> = {
@@ -108,7 +103,7 @@ const ITEMS: Readonly<Record<StructuredItem, string>> = {
 export const escapedName = (name: string): string => name.replace(/['[\]#]/gu, "'$&");
 
 /** The brackets as a file holds them: [@Rate], which only Excel's screen shows, is [[#This Row],[Rate]]. */
-export function printStructured({ item, column, toColumn }: Omit<StructuredReading, "escaped">): string {
+export function printStructured({ item, column, toColumn }: StructuredReading): string {
   if (column === null) return ITEMS[item].includes(",") ? `[${ITEMS[item]}]` : ITEMS[item];
   const one = `[${escapedName(column)}]`;
   const columns = toColumn === null ? one : `${one}:[${escapedName(toColumn)}]`;

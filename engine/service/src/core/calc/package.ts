@@ -192,7 +192,7 @@ export function writeCalcPackage(
       files[`xl/worksheets/_rels/sheet${n}.xml.rels`] = strToU8(tableRels(table + 1, own.length));
     for (const t of own) {
       table++;
-      files[`xl/tables/table${table}.xml`] = strToU8(tableXml(t, table, area(t.range)));
+      files[`xl/tables/table${table}.xml`] = strToU8(tableXml(t, table, area(t.range), formulas.columns));
     }
     for (const r of s.cells.rowNumbers())
       for (const c of s.cells.row(r)) if (engineFormula(c)) formulaCells++;
