@@ -13,6 +13,7 @@ import type { ChangeLine, KeptRows, Landed, Rewritten, SaveReport, Unchanged, Wh
 import { heldParts, heldText, openParts, pagesLines } from "./held.ts";
 import {
   labelComputedText,
+  marginStyleText,
   OTHER_NOTES,
   passageLanguageText,
   styleLinesBackText,
@@ -122,6 +123,7 @@ function phraseOf(
   if (n.note === "label_computed") return labelComputedText(n.typed, n.now);
   if (n.note === "style_line_back") return styleLinesBackText([n.style]);
   if (n.note === "state_look") return n.said;
+  if (n.note === "margin_style") return marginStyleText(n.which);
   if (n.note === "passage_language") return passageLanguageText(n.language, n.document);
   return OTHER_NOTES[n.note];
 }

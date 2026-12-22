@@ -180,3 +180,20 @@ describe("a tracked save", () => {
     expect(text).toContain("so this was written directly; the words that had its old look written on them follow by tracked changes");
   });
 });
+
+it("two styles changed in one save, one that no line had before it, each give their own lines their typeface", async () => {
+  const file = quay(line(run("早上六点开门。", OLD)));
+  await runAo(["open", file], {});
+  editBody(file, (ls) => ls.flatMap((l) => (l.includes("早上六点") ? [l, "- 绳子", "- 渔网"] : [l])));
+  const path = join(`${file}.ao`, "styles.md");
+  const rows = readFileSync(path, "utf8").split("\n");
+  const at = rows.findIndex((l) => l.includes("Normal · "));
+  rows[at] = (rows[at] ?? "").replace(/Latin font Cambria · East Asian font SimSun/u, "KaiTi");
+  writeFileSync(path, rows.toSpliced(at + 1, 0, "[List Bullet]  Georgia 13").join("\n"));
+  const r = await runAo(["save", file], {});
+  expect(r.exit, r.text).toBe(0);
+  const face = (id: string): string | undefined =>
+    new RegExp(`w:styleId="${id}".*?w:eastAsia="([^"]*)"`, "su").exec(mainXml(file, "/word/styles.xml"))?.[1];
+  expect([slots(file, "早上六点开门。")["eastAsia"] ?? "", face("ListBullet")]).toEqual(["", "Georgia"]);
+  expect(readFileSync(path, "utf8")).toMatch(/Normal · KaiTi/u);
+});

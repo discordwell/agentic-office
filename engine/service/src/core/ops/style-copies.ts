@@ -26,6 +26,7 @@ import { child, children, wVal, type Named, type WDoc, type WPara } from "../wml
 import { textContent } from "../xml/index.ts";
 import { sheetWith } from "./first-look.ts";
 import { after, copied, keptIn, lookOf, together, type Look } from "./look-copies.ts";
+import { styleAsked } from "./style-asked.ts";
 import { locateTarget, textParagraph, type Context } from "./targets.ts";
 
 /** A run, or a paragraph's mark, that goes along with its style: what comes off it, or is set, in its own properties. */
@@ -80,7 +81,7 @@ function turnOf(c: Context, ops: readonly DocOp[]): Turn {
     const t = locateTarget(c, op.anchor);
     const p = t.ok ? textParagraph(c, t.value) : t;
     if (!p.ok) continue;
-    const id = paragraphStyleId(was, p.value.styleId);
+    const { id } = styleAsked(c, op, p.value);
     styles.add(id);
     now = withLook(now, id, op);
   }

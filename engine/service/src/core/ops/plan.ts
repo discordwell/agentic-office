@@ -194,6 +194,9 @@ function formatOverlap(plans: readonly Plan[]): RefusalReason | null {
       // A mark's look is in its paragraph's properties, which any other format of the paragraph writes whole.
       if (p.mark !== null || f.mark !== null) return true;
       if (p.declared.what !== f.declared.what) return false;
+      // A style changed by its name is no part of the block it stands on.
+      const [named, beside] = [f, p].map((x) => x.declared.paragraph?.ofStyle);
+      if (named !== undefined || beside !== undefined) return named === beside;
       const x = f.runs;
       const y = p.runs;
       return x === null || y === null || (x.from < y.to && y.from < x.to);

@@ -7,6 +7,7 @@ import {
   folderLookText,
   lineRuns,
   linesSaid,
+  marginStyleText,
   otherNoteText,
   passageLanguageText,
   styleLinesBackText,
@@ -235,6 +236,12 @@ function linesBack(notes: readonly FolderNote[]): string[] {
   const styles = notes.flatMap((n) => (n.note === "style_line_back" ? [n.style] : []));
   return styles.length === 0 ? [] : [`- note: styles.md: ${styleLinesBackText([...new Set(styles)])}`];
 }
+
+/** The file's header and footer whose look the line of the style named for them does not change. */
+const marginStyles = (notes: readonly FolderNote[]): string[] =>
+  notes.flatMap((n) =>
+    n.note === "margin_style" ? [`- note: ${lineRef(n.at)}: ${marginStyleText(n.which)}`] : [],
+  );
 
 /** The lines typed in another language than the document's and marked in it, one line a language. */
 function passagesMarked(notes: readonly FolderNote[]): string[] {
@@ -543,6 +550,7 @@ export function aoReceipt(
     ...saidOnce(r, lineOf),
     ...unsaidLines(r.notes, r.mode === "tracked"),
     ...linesBack(r.notes),
+    ...marginStyles(r.notes),
     ...passagesMarked(r.notes),
     ...statesSaid(r.notes),
     ...lookalikesKept(r.notes),

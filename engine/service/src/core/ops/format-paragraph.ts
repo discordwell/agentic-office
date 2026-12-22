@@ -9,12 +9,9 @@ import type { Inherited, ParaSet } from "../revisions/write/para.ts";
 import {
   borderOf,
   cellParaProps,
-  findStyle,
   holds,
   mergePara,
-  normalLeftOut,
   ownLeft,
-  paragraphStyleId,
   paragraphStyleName,
   SLOT_SCRIPT,
   styleParaProps,
@@ -34,6 +31,7 @@ import {
 } from "../wml/index.ts";
 import { slotsInUse } from "../constructs/marked.ts";
 import { viewOf } from "../projection/view.ts";
+import { styleAsked } from "./style-asked.ts";
 import { styleFollows } from "./style-copies.ts";
 import { countOf, FACE, faceWithoutStyle, styleFace, styleNotDefined } from "./style-face.ts";
 import { styleLanguage } from "./style-language.ts";
@@ -209,10 +207,8 @@ export function resolveParagraph(
   n: Named,
   p: WPara,
 ): Found<FormatPlan> {
-  const sheet = c.wdoc.sheet;
+  const { id: style, sheet, made } = styleAsked(c, op, p);
   const set = paraSet(op);
-  const named = op.ofStyle === undefined ? null : findStyle(sheet, op.ofStyle, "paragraph");
-  const style = named?.ok === true ? named.style.id : (op.ofStyle ?? paragraphStyleId(sheet, p.styleId));
   const styled = styleParaProps(sheet, style);
   const declared = (toStyle: boolean): ParaSetEffect => ({
     ...set,
@@ -241,7 +237,6 @@ export function resolveParagraph(
       }),
     };
   }
-  const made = normalLeftOut(sheet, style);
   if (made === null && sheet.byId.get(style)?.type !== "paragraph")
     return { ok: false, reason: styleNotDefined(sheet, style, index) };
   const slots = slotsInUse(viewOf(c.state.doc));

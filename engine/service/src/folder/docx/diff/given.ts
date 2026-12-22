@@ -81,25 +81,6 @@ function anyLine(
   return made[0];
 }
 
-/**
- * Every style a change of the body may give a paragraph: an item of a list takes one of Word's three list styles,
- * whichever the file has (core/ops/item-style.ts).
- */
-function takenStyles(changes: readonly FolderChange[]): Set<string> {
-  return new Set(
-    changes.flatMap((c) => {
-      const ops = c.c === "format" ? c.ops : "formats" in c ? (c.formats ?? []) : [];
-      return ops.flatMap((op) =>
-        op.op === "set_style"
-          ? [op.style]
-          : op.op === "set_list" && op.remove !== true
-            ? [op.kind === "number" ? "List Number" : "List Bullet", "List Paragraph"]
-            : [],
-      );
-    }),
-  );
-}
-
 /** The blocks the body's changes delete, restyle or put in a list or out of one. */
 function restyled(changes: readonly FolderChange[]): Set<string> {
   return new Set(
@@ -146,11 +127,10 @@ export function readStyles(
 ): Looks {
   const body = out.listed();
   const touched = restyled(body);
-  const taken = takenStyles(body);
   const read = (held: ReadonlySet<string>): StylesDiff => {
     const late = (c: FolderChange): boolean => held.has(places.ofChange(c));
     const given = givenStyles(base, body, late);
-    const d = diffStyles(base, styles, touched, given, taken, anyLine(base, body, late));
+    const d = diffStyles(base, styles, touched, given, anyLine(base, body, late));
     for (const r of d.rides ?? []) places.ride(r.at, r.on);
     return d;
   };

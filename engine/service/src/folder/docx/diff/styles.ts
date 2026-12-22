@@ -23,7 +23,7 @@ import { propertiesOutcome } from "./properties.ts";
 import { bothOf, FACE, faceOf, scriptFace, type Face } from "./style-face.ts";
 import { againstUnsized, changeOf, faceChange, langSlip } from "./style-change.ts";
 import { linesFor, lookKey, lookOnly, sameLine, sameWords, TWO_LOOKS } from "./style-lines.ts";
-import { waitsIn } from "./style-waits.ts";
+import { NO_PARAGRAPH, noSuchStyle, otherMargin } from "./style-waits.ts";
 
 export const STYLES_FILE = "styles.md";
 
@@ -266,7 +266,6 @@ const byName = (res: FormatChange, style: string): FormatChange => ({
 });
 
 interface Added {
-  readonly taken: ReadonlySet<string>;
   readonly anyLine: Given | undefined;
   readonly problems: FolderProblem[];
   readonly changes: FormatChange[];
@@ -292,21 +291,26 @@ function through(res: FormatChange, given: Given, style: string, out: Added): vo
 
 /**
  * A line typed for a style no line shows: read against the row the style would have (render/styles.ts unseenRows),
- * it changes the style through the paragraph this save first gives it, an item of a list by the style's name; with
- * none, it says what it waits for (style-waits.ts).
+ * it changes the style through the paragraph this save first gives it, or by its name, as for an item of a list or
+ * where no line takes it.
  */
 function unseenOutcome(base: FolderBase, r: Row, given: Given | undefined, out: Added): void {
   const unseen = rowsOf(base.unseenRows?.get(r.style) ?? "")[0];
   const at = { file: STYLES_FILE, line: r.line };
-  const on = given ?? (out.taken.has(r.style) ? out.anyLine : undefined);
+  const on = given ?? out.anyLine;
   if (unseen === undefined || on === undefined) {
-    out.problems.push(problem(readOnly(waitsIn(base, r.style)), at, r.text, null));
+    const said = unseen === undefined ? noSuchStyle(r.style) : NO_PARAGRAPH;
+    out.problems.push(problem(readOnly(said), at, r.text, null));
     return;
   }
   const res = rowOutcome({ ...unseen, line: r.line }, r, on.anchor, undefined);
   if (res === null) return;
-  if (!("c" in res)) out.problems.push(res);
-  else through(given === undefined ? byName(res, r.style) : res, on, r.style, out);
+  if (!("c" in res)) {
+    out.problems.push(res);
+    return;
+  }
+  through(given === undefined ? byName(res, r.style) : res, on, r.style, out);
+  if (given === undefined) out.notes.push(...otherMargin(base, r.style, at));
 }
 
 /**
@@ -342,16 +346,14 @@ function addedRows(
  * this save's body changes delete, restyle or list, which cannot name their style's spacing: the op would land on the
  * style they take, or on no block. A style shows on one line per marker, as Normal on "no marker" and on "-": one op
  * spaces it, through a body line, else a cell's paragraph, as a style only cells use has its line (render/styles.ts).
- * `given`: the paragraph this save first gives each style, which spaces a style no kept paragraph has; `taken`: every
- * style it gives one, an item of a list too; `anyLine`: a paragraph the body has once saved, through which a style that
- * no such paragraph shows is changed by its name.
+ * `given`: the paragraph this save first gives each style, which spaces a style no kept paragraph has; `anyLine`: a
+ * paragraph the body has once saved, through which a style that no such paragraph shows is changed by its name.
  */
 export function diffStyles(
   base: FolderBase,
   text: string | undefined,
   touched: ReadonlySet<string> = new Set(),
   given: ReadonlyMap<string, Given> = new Map(),
-  taken: ReadonlySet<string> = new Set(),
   anyLine: Given | undefined = undefined,
 ): StylesDiff {
   const was = base.files.find((f) => f.path === STYLES_FILE)?.text;
@@ -359,7 +361,7 @@ export function diffStyles(
   const nowRows = rowsOf(text);
   const spaced = new Map<string, Row>();
   const notes = [...ownLines(was, text).notes];
-  const out: Added = { taken, anyLine, problems: [], changes: [], formats: [], rides: [], notes };
+  const out: Added = { anyLine, problems: [], changes: [], formats: [], rides: [], notes };
   const texts = [...base.blocks.values()]
     .flatMap(({ block }) =>
       "text" in block && (block.scope === "body" || inMargin(block)) ? [block] : [],
@@ -386,7 +388,7 @@ export function diffStyles(
     const via = held === null ? (own ?? anyLine) : undefined;
     if (held === null && via === undefined) {
       const at = { file: STYLES_FILE, line: now.line };
-      out.problems.push(problem(readOnly(waitsIn(base, row.style)), at, now.text, row.text));
+      out.problems.push(problem(readOnly(NO_PARAGRAPH), at, now.text, row.text));
       continue;
     }
     const res = rowOutcome(row, now, (held ?? via)?.anchor, spaced.get(row.style));

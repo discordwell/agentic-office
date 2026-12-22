@@ -88,5 +88,9 @@ export function styleChangedText(n: Extract<ReceiptNote, { note: "style_changed"
   const along = n.along === true ? "; the words that had its old look written on them follow by tracked changes" : "";
   const untracked =
     n.direct === true ? "" : `. Word has no tracked form for a style, so this was written directly${along}`;
-  return `note: style "${n.style}": ${changes}; its ${where.join(" and ")} ${follow}${own}${untracked}`;
+  const follows =
+    n.paragraphs + (n.margins ?? 0) === 0
+      ? "no line has this style, so its look shows once one takes it"
+      : `its ${where.join(" and ")} ${follow}${own}`;
+  return `note: style "${n.style}": ${changes}; ${follows}${untracked}`;
 }

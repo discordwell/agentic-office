@@ -33,6 +33,7 @@ export type Cut =
   | "faces"
   | "spacedLast"
   | "format"
+  | "named"
   | "mark"
   | "keep"
   | "cells"
@@ -54,9 +55,10 @@ export type Cut =
  * a table's cells set to 0 pt after in a save that spaces Normal), go in the next. A join across a paragraph break
  * (cells.ts) goes after the text batch, which deletes the paragraphs between the two it joins. The engine's keep of a
  * table's row before the last (SetParagraph.rule) follows the formats, since a line's own look on a cell of that row is
- * a format of the same paragraph, which one batch refuses beside it (formatOverlap). So does an empty paragraph's mark. So does a line numbered by hand
- * leaving the list a format of the batch before joined it to (diff/lettered.ts). A table's cells' fills and merges
- * follow its own look, since two set_table operations on one table in one batch overlap. The language
+ * a format of the same paragraph, which one batch refuses beside it (formatOverlap). So does an empty paragraph's mark. A
+ * style changed by its name (SetParagraph.ofStyle) follows them too, since a list of the save's may define it. So does a
+ * line numbered by hand leaving the list a format of the batch before joined it to (diff/lettered.ts). A table's
+ * cells' fills and merges follow its own look, since two set_table operations on one table in one batch overlap. The language
  * rewrites runs the batch's links and fills may rewrite too, so it goes after them. A set_section that gives a section
  * its own header or footer goes last: its copy is of the part as the batch's draft has it, so every other edit of the
  * save to that header or footer, the language included, goes before it; but for one whose words the save writes into
@@ -97,6 +99,7 @@ export const CUTS: readonly Cut[] = [
   "faces",
   "spacedLast",
   "format",
+  "named",
   "mark",
   "keep",
   "cells",
@@ -149,6 +152,7 @@ export function cutOf(op: DocOp): Cut {
   if (op.op === "replace_text" && isPending(op.anchor)) return "words";
   if (op.op === "replace_text" && op.expect.includes(PARAGRAPH_BREAK)) return "join";
   if (op.op === "insert_blocks" && isPending(op.anchor)) return "into";
+  if (op.op === "set_paragraph" && op.ofStyle !== undefined) return "named";
   // A style's new typeface or size takes along the runs that copied its old one, on any line (core/ops/style-copies.ts).
   if (op.op === "set_paragraph" && op.toStyle === true && [op.font, op.fonts, op.size].some((x) => x !== undefined))
     return "faces";

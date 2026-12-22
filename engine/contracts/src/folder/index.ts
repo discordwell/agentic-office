@@ -13,6 +13,7 @@ export type * from "./report.ts";
 export * from "./results.ts";
 export {
   labelComputedText,
+  marginStyleText,
   otherNoteText,
   STYLE_LINES_ONLY,
   passageLanguageText,

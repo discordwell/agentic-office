@@ -1,18 +1,19 @@
-// Why a styles.md line is not written when no line of the file or of the save takes its style, and which to write.
-import type { FolderBase } from "@agentic-office/contracts/folder";
+// What a save says of a styles.md line for a style no line has: Header's look, which the file's header in another style
+// does not show, or a name no style has.
+import type { FolderBase, FolderNote, LineAt } from "@agentic-office/contracts/folder";
 
-const MARGIN: Readonly<Record<string, string>> = { Header: "header", Footer: "footer" };
-
-/** What to write in place of a line for `style`, which no line of the file or of the save has. */
-function instead(base: FolderBase, style: string): string {
-  const which = MARGIN[style];
-  if (which === undefined) return `write one that takes it, as [${style}] before a line's words`;
+/** The note of a look written for a header's or footer's own style, which no line has, where the file's has another. */
+export function otherMargin(base: FolderBase, style: string, at: LineAt): FolderNote[] {
+  const which = (["header", "footer"] as const).find((w) => w === style.toLowerCase());
   const scope = which === "header" ? "hdr" : "ftr";
-  return [...base.blocks.values()].some(({ block }) => block.scope.startsWith(scope))
-    ? `the file's ${which} is in another style, so write its look on its own line in header-footer.md, as [section 1 · ${which} · 9 pt]`
-    : `write one that takes it, as [section 1 · ${which}] and its words in header-footer.md`;
+  const other = [...base.blocks.values()].some(({ block }) => block.scope.startsWith(scope));
+  return which !== undefined && other ? [{ note: "margin_style", at, which }] : [];
 }
 
-/** The reason, and what to do, for the line of the style named. */
-export const waitsIn = (base: FolderBase, style: string): string =>
-  `No paragraph the file had keeps the style ${style} through this save, and no line of this save takes it, so its look would show on nothing: ${instead(base, style)}, or delete this line.`;
+/** Why a line for a style neither the file nor Word has is not written. */
+export const noSuchStyle = (style: string): string =>
+  `The document has no paragraph style ${style}, and a save makes no style of a new name: write the look on the line of a style the document has, and put that style in the [ ] of the lines that take it.`;
+
+/** Why a style's line is not written in a save that leaves the body no paragraph. */
+export const NO_PARAGRAPH =
+  "This save leaves the document no paragraph to change a style through: the next save writes this line.";

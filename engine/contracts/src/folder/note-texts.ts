@@ -16,6 +16,10 @@ export const styleLinesBackText = (styles: readonly string[]): string => {
   return `the ${one ? "line" : "lines"} of ${styles.join(", ")}, taken out, ${one ? "is" : "are"} written again, since lines of the file have ${one ? "that style" : "those styles"}: a style's look is changed on its line`;
 };
 
+/** A header's or footer's own style changed, which the file's header or footer does not have. */
+export const marginStyleText = (which: "header" | "footer"): string =>
+  `the file's ${which} is in another style, so its look is changed in the [ ] of its own line in header-footer.md`;
+
 /** A count typed in a table's ⟦table · …⟧ that its row lines do not give, `words` the count they give. */
 export const tableCountedText = (words: string): string =>
   `the table is ${words}, which ⟦table · …⟧ counts from its row lines: a row is added or deleted by its own line`;
@@ -40,6 +44,7 @@ export const OTHER_NOTES: {
     | "label_computed"
     | "style_line_back"
     | "part_left"
+    | "margin_style"
     | "state_look"
     | "passage_language"
   >]: string;
