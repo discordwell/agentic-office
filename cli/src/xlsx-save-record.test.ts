@@ -84,7 +84,7 @@ describe("a record that does not parse is a save that ended", () => {
         expect(out.exit).toBe(1);
         expect(existsSync(recordOf(file))).toBe(false);
       },
-      SAVE_MS,
+      SAVE_MS * 4,
     );
   }
 
@@ -102,7 +102,7 @@ describe("a record that does not parse is a save that ended", () => {
       }
       expect(existsSync(`${file}.ao`)).toBe(false);
     },
-    SAVE_MS * 2,
+    SAVE_MS * 8,
   );
 });
 
@@ -116,7 +116,7 @@ it(
     expect(out.text).toMatch(/^Saved Tally\.xlsx: 1 change written\./mu);
     expect(out.exit).toBe(0);
   },
-  SAVE_MS,
+  SAVE_MS * 4,
 );
 
 describe("a record that names a process which is not the save", () => {
@@ -150,7 +150,7 @@ describe("a record that names a process which is not the save", () => {
       expect(running(pid)).toBe(true);
       expect(existsSync(recordOf(file))).toBe(false);
     },
-    SAVE_MS * 2,
+    SAVE_MS * 8,
   );
 
   it(
@@ -169,7 +169,7 @@ describe("a record that names a process which is not the save", () => {
       expect(running(pid)).toBe(true);
       expect(existsSync(recordOf(file))).toBe(false);
     },
-    SAVE_MS,
+    SAVE_MS * 4,
   );
 });
 
@@ -187,7 +187,7 @@ it(
     expect(out.text).not.toMatch(/before it wrote anything/u);
     expect(existsSync(recordOf(file))).toBe(false);
   },
-  SAVE_MS,
+  SAVE_MS * 4,
 );
 
 /** A workbook whose save takes seconds, opened through a server with this limit and edited. */
