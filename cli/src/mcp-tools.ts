@@ -60,7 +60,7 @@ const ASKED = { ...PATH, track: flag, author: z.string().trim().min(1).optional(
 export const PathInput: z.ZodType<PathInput> = z.strictObject(PATH);
 export const OpenInput: z.ZodType<OpenInput> = z.strictObject({ ...PATH, fresh: flag, ...ASKED });
 export const SaveInput: z.ZodType<SaveInput> = z.strictObject({ ...PATH, close: flag, ...ASKED });
-const LOOK = {
+export const LookInput: z.ZodType<LookInput> = z.strictObject({
   ...PATH,
   out: text.optional(),
   sheet: text.optional(),
@@ -69,8 +69,8 @@ const LOOK = {
   clean: flag,
   range: text.optional(),
   near: z.number().positive().optional(),
-};
-export const LookInput: z.ZodType<LookInput> = z.strictObject({ ...LOOK, in: z.literal("office").optional() });
+  in: z.literal("office").optional(),
+});
 export const CloseInput: z.ZodType<CloseInput> = z.strictObject({ ...PATH, discard: flag });
 export const NewInput: z.ZodType<NewInput> = z.strictObject({
   ...PATH,
