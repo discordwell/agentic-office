@@ -83,9 +83,12 @@ export const joinWidth = (join: PieceJoin | null, k: number): number =>
 
 /** The space between a column's cards: a list's rows sit closer than the parts and rows of the op. */
 const LIST_GAP = Math.round(0.15 * 914_400);
-/** The space between a part's cells, the op's `gap` when it sends one. */
-export const gapOf = (p: Part, sent: number | null | undefined, gap: number): number =>
-  sent ?? (p.arrange === "column" ? LIST_GAP : gap);
+/**
+ * The space between a part's cells, the op's `gap` when it sends one. `overhang`: how far a badge stands above its card,
+ * which in a column has as much space again above it, clear of the card over it.
+ */
+export const gapOf = (p: Part, sent: number | null | undefined, gap: number, overhang: number): number =>
+  sent ?? (p.arrange === "column" ? Math.max(LIST_GAP, 2 * overhang) : gap);
 
 /** Grid columns and rows of a part's pieces. */
 export function shapeOf(p: Part): { readonly cols: number; readonly rows: number } {

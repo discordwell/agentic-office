@@ -153,7 +153,7 @@ function cards(pen: Pen, s: Sized, pieces: readonly Piece[], y: number, h: numbe
   const top = y + s.title + s.overhang;
   const room = h - s.title - s.overhang;
   const { rows } = shapeOf(s.part);
-  const between = gapOf(s.part, pen.c.op.gap, GAP);
+  const between = gapOf(s.part, pen.c.op.gap, GAP, s.overhang);
   const cellH = s.part.arrange === "row" ? room : (room - between * (rows - 1)) / rows;
   const laid = cellsOf(s.part, box(s.x, top, s.w, room), cellH, between, pen.k);
   for (const [i, j] of s.part.pieces.entries()) {

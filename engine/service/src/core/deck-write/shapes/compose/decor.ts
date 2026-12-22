@@ -153,13 +153,16 @@ export function badgeAt(
   ];
 }
 
-/** A badge centred on the card's top edge. */
-const badge = (k: DecorKit, slots: PieceSlots, look: Look, card: Box): Item[] =>
-  badgeAt(k, slots, look, {
+/** A badge centred on the card's top edge, in the card's marker's colour where the card has the badge's own. */
+function badge(k: DecorKit, slots: PieceSlots, look: Look, card: Box): Item[] {
+  const { fill, marker, ink } = look.tone;
+  const same = fill !== "none" && k.badgeFill !== "none" && fill.ref === k.badgeFill.ref;
+  return badgeAt(same ? { ...k, badgeFill: marker, badgeInk: ink } : k, slots, look, {
     cx: card.x + card.w / 2,
     y: card.y - badgeH(look.k) / 2,
     most: card.w - 0.2 * IN,
   });
+}
 
 /** Each value as a labelled bar on one scale, or one value filled in a track of its whole, at the card's foot. */
 function bars(k: DecorKit, slots: PieceSlots, look: Look, card: Box, f: Frame): Item[] {

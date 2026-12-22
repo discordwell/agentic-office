@@ -304,7 +304,7 @@ function sizedOf(
     share: Math.min(...ls.map((l) => fitShare(l.metrics))),
     title,
     overhang,
-    natural: title + overhang + down * card + (down - 1) * gapOf(p, sent, GAP),
+    natural: title + overhang + down * card + (down - 1) * gapOf(p, sent, GAP, overhang),
     widows: (q.looks[0]?.side ?? 0) > 0 ? [] : widowsOf(ls, q.pieces),
   };
 }
