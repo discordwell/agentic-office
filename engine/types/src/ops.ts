@@ -589,7 +589,8 @@ export interface SetEquation {
  * and a clause that has no bookmark takes one. One that shows it already stays as it is. With `occurrence` in the place
  * of `ref`, the words `shown` themselves, at their occurrence (1-based) outside the block's ⟦…⟧ tokens, become such a
  * reference. `was` says that the words are plain ones that only seem to be meant so, and which paragraphs had that number
- * before: they stay words, with nothing said, but where one of those has it now, or, where none had it, one place alone.
+ * before: they stay words, but where one of those has it now, or, where none had it, one place alone. With `page`, `ref`
+ * counts the block's PAGEREF fields in place of those: the field keeps its code, and shows the page number `shown`.
  */
 export interface SetRef {
   readonly op: "set_ref";
@@ -598,6 +599,7 @@ export interface SetRef {
   readonly occurrence?: number;
   readonly shown: string;
   readonly was?: readonly AnchorId[];
+  readonly page?: true;
 }
 /**
  * Writes words of the text box `anchor` names, a paragraph each: `paragraph` counts, from 1, those of the box that show

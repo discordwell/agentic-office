@@ -97,6 +97,7 @@ const fieldsOf = (fields: readonly string[] | undefined, texts: readonly string[
 function asWorded(op: DocOp, w: Worded | undefined): DocOp {
   if (w === undefined || w.gone.length === 0) return op;
   if (op.op === "set_ref" && op.ref !== undefined) {
+    if (op.page === true) return op;
     const { ref } = op;
     return { ...op, ref: ref - w.gone.filter((n) => n < ref).length };
   }

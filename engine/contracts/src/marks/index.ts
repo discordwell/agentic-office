@@ -8,6 +8,7 @@ export {
   formPlaces,
   formText,
   isForm,
+  pageShown,
   refShown,
   shownForm,
   withFormText,

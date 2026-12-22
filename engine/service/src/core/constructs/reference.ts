@@ -42,11 +42,11 @@ export interface RefPlan {
   readonly inPlace: boolean;
 }
 
-/** The cross-references a line shows among these pieces, in reading order: none a pending deletion takes. */
-export function referencesIn(pieces: readonly Piece[]): Field[] {
+/** The fields of `name` a line shows among these pieces, in reading order: none a pending deletion takes. */
+export function referencesIn(pieces: readonly Piece[], name: "REF" | "PAGEREF" = "REF"): Field[] {
   return pieces.flatMap((p) => {
-    if (p.k === "link") return referencesIn(p.children);
-    return p.k === "field" && fieldName(p.instr) === "REF" && !removes(p.revs) ? [p] : [];
+    if (p.k === "link") return referencesIn(p.children, name);
+    return p.k === "field" && fieldName(p.instr) === name && !removes(p.revs) ? [p] : [];
   });
 }
 
@@ -113,7 +113,7 @@ export function resolveRef(
   const para = textParagraph(c, target);
   if (!para.ok) return para;
   const n = namedOf(c, target);
-  const fields = referencesIn(para.value.pieces);
+  const fields = referencesIn(para.value.pieces, op.page === true ? "PAGEREF" : "REF");
   const field = fields[(op.ref ?? 0) - 1];
   if (n === undefined || field === undefined)
     return refuse(
@@ -123,6 +123,9 @@ export function resolveRef(
     found({ k: "ref", index, op: id, notes, target, n, field, write, inPlace: !tracked });
   const now = shown(field.result).trim();
   if (plain(now) === plain(op.shown)) return plan(null);
+  const kept = { note: "ref_led", anchor: op.anchor, was: now, shown: op.shown, to: null, words: "" } as const;
+  // Word works out page numbers when it lays the pages out: the field shows the one typed until then.
+  if (op.page === true) return plan({ text: op.shown, code: null, mark: null }, [kept]);
   const words = field.instr.match(/"[^"]*"|[^\s"]+/gu) ?? [];
   const own = (words[1] ?? "").replace(/^"|"$/gu, "");
   const has = (s: string): boolean => words.some((w) => w.toLowerCase() === s);
@@ -153,14 +156,7 @@ export function resolveRef(
     const why = `a simple field (w:fldSimple) cannot be led to ${typed}`;
     return refuse(unnamed(path, typed, why, stands));
   }
-  const note: ReceiptNote = {
-    note: "ref_led",
-    anchor: op.anchor,
-    was: now,
-    shown: text,
-    to: same ? null : place.anchor,
-    words: place.text,
-  };
+  const note: ReceiptNote = { ...kept, shown: text, to: same ? null : place.anchor, words: place.text };
   return plan({ text, code: same ? null : code, mark }, [note]);
 }
 

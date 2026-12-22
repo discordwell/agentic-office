@@ -147,7 +147,7 @@ export function atomRefusal(
   if (typed !== undefined && atomKindOfToken(typed) === "field")
     return says(
       typed,
-      "is not a field a save can copy here: it copies a field a body line shows onto another body line, when the field is plain text in one paragraph with no tracked change. Leave it out, or write its words.",
+      "is not a field a save can copy here: it copies a field a body line shows onto another body line, when the field is plain text in one paragraph with no tracked change, where all that show it lead to one place. Leave it out, or write its words.",
     );
   if (typed !== undefined && isEquation(typed)) {
     const form = equationForm(typed);

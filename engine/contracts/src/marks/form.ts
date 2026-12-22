@@ -31,6 +31,10 @@ export const formKind = (token: string): string => token.slice(0, token.search(/
 export const refShown = (token: string): string | null =>
   /^⟦field REF(?=[ :⟧])/u.test(token) ? (/: "([^⟦⟧]*)"⟧$/su.exec(token)?.[1] ?? "").trim() : null;
 
+/** The page number a page reference's token shows; null for any other token, and for one that shows none. */
+export const pageShown = (token: string): string | null =>
+  /^⟦field PAGEREF(?: [^:"⟦⟧]*)?: "\s*([\p{L}\d][\p{L}\d.–-]{0,11})\s*"⟧$/u.exec(token)?.[1] ?? null;
+
 /** Where these words stand in a line's text outside its tokens, in order. */
 export function wordPlaces(text: string, words: string): number[] {
   const plain = text.replace(TOKENS, (t) => "\uFFFC".repeat(t.length));

@@ -13,6 +13,7 @@ import { found, refuse, type Context, type Found, type Target } from "./targets.
 import {
   allPieces,
   children,
+  fieldName,
   type Named,
   type Piece,
   type Story,
@@ -65,16 +66,30 @@ function copyOf(n: Named, f: Field): string | null {
   return f.form === undefined && f.box === undefined ? xml : xml.replaceAll(NAMED, "$1$3$3");
 }
 
-/** Each token a field of the story shows, with the markup of a copy of the first such field that can be copied. */
+const LEADS: ReadonlySet<string> = new Set(["REF", "PAGEREF", "NOTEREF"]);
+/** The bookmark a cross-reference leads to; null for any other field. */
+const ledTo = (f: Field): string | null =>
+  LEADS.has(fieldName(f.instr)) ? (f.instr.trim().split(/\s+/u)[1] ?? "").replaceAll('"', "") : null;
+
+/**
+ * Each token a field of the story shows, with the markup of a copy of the first such field that can be copied: none
+ * for one that references to two places show, as a copy of the wrong one would lead there.
+ */
 export function fieldCopies(story: Story, wdoc: WDoc): ReadonlyMap<string, string> {
   const copies = new Map<string, string>();
+  const led = new Map<string, string | null>();
+  const apart = new Set<string>();
   for (const p of allPieces(story.blocks)) {
     if (p.k !== "field") continue;
     const token = present([p], wdoc).text;
+    const to = ledTo(p);
+    if (led.has(token) && led.get(token) !== to) apart.add(token);
+    led.set(token, to);
     if (copies.has(token)) continue;
     const xml = copyOf(story.named, p);
     if (xml !== null) copies.set(token, xml);
   }
+  for (const token of apart) copies.delete(token);
   return copies;
 }
 

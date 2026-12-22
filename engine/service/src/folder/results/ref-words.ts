@@ -21,7 +21,7 @@ export function refWords(base: FolderBase, op: SetRef, receipts: readonly Applie
     (n) => (n.anchor === op.anchor || op.anchor.startsWith("@")) && op.shown.startsWith(n.shown.split(" ")[0] ?? ""),
   );
   if (led === undefined) return "";
-  if (led.to === null) return `its reference "${led.was}" reads "${led.shown}" now`;
+  if (led.to === null) return `its ${op.page === true ? "page number" : "reference"} "${led.was}" reads "${led.shown}" now`;
   const was = labelIn(base, led.to);
   const before = was === null || led.words.startsWith(`${was} `) ? "" : `, which was ${was} before this save`;
   // The numbers its own references show stand in it as they read.
