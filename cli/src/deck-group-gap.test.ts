@@ -129,8 +129,10 @@ it("names no words-alone route for a new piece's line among a group's members", 
   const { file, path, text } = await opened();
   const fifty = text.split("\n").find((l) => / text box · x 0\.90 y 4\.32 /u.test(l)) ?? "";
   writeFileSync(path, text.replace(`${fifty}\n`, `${fifty}\n  text box: 75\n`));
+  const before = readFileSync(file);
   const out = await ao("save", file);
-  const refusal = out.text.split("\n").find((l) => l.includes("read as words of")) ?? "";
-  expect(refusal).toContain("write it at the left edge for a new piece");
+  const refusal = out.text.split("\n").find((l) => l.includes(": not written: ")) ?? "";
+  expect(refusal).toContain("give the line its box");
   expect(refusal).not.toContain("words alone");
+  expect(readFileSync(file).equals(before)).toBe(true);
 });
