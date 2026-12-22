@@ -6,8 +6,8 @@
 // table's `widths` and cell colours, `words X on Y` and `fill X` are written by a save (diff-piece.ts,
 // diff-colours.ts, diff-cells.ts), the others are shown only and a save reads them as nothing. A chart's text sizes
 // and its series' colours go on its own lines (ao/deck chart-look.ts), which a save writes too (diff-chart-look.ts).
-import type { DeckProjection, OpenDocument, PieceView } from "@agentic-office/contracts";
-import { DEFAULT_LIMITS, openPackage, packageParts, partBytes } from "@agentic-office/service/core";
+import type { DeckProjection, PieceView } from "@agentic-office/contracts";
+import { DEFAULT_LIMITS, openPackage, packageParts } from "@agentic-office/service/core";
 import {
   drawColor,
   layoutOf,
@@ -34,13 +34,13 @@ import { drawnFacts, inkSeen, slideFit } from "./drawn.ts";
 import { loneOf, type Before } from "./lone-words.ts";
 import type { LaidWith } from "./folder.ts";
 import { facesLine } from "./own-faces.ts";
-import { inkColumns, pixelsOf, type Columns, type MeanColour } from "./ink.ts";
-import { jpegMeans } from "./jpeg.ts";
+import { inksOf, pixelsIn } from "./image-parts.ts";
 import { langsOf, languagesLine } from "./languages.ts";
 import { masterFacts, NO_MASTERS } from "./master-facts.ts";
 import { sizeFacts } from "./text-size.ts";
 import { NO_TITLE, titleless } from "./titleless.ts";
 import { sizesGiven } from "./own-looks.ts";
+import { signsOf, type Signs } from "./untouched.ts";
 import { usualBack, usualLine, usualOf, type UsualBack } from "./usual-colours.ts";
 
 /** The ⚑ kinds of words past their box. */
@@ -141,25 +141,15 @@ export function viewsOf(x: DeckProjection, deck: DeckModel): Map<PieceModel, Pie
   return new Map(pairs.map(([v, m]) => [m, v] as const));
 }
 
-/** An image part's ink by column, read once a deck: a master's picture is drawn behind every slide. */
-export function inksOf(doc: OpenDocument): (part: string) => Columns | null {
-  const inks = new Map<string, Columns | null>();
-  return (part) => {
-    if (!inks.has(part)) {
-      const b = partBytes(doc, part);
-      inks.set(part, b?.ok === true ? inkColumns(b.bytes) : null);
-    }
-    return inks.get(part) ?? null;
-  };
-}
-
 /** The projection with each piece's departures added to its facts, and deck.md's lines of the deck's own. */
-export interface Departed extends LaidWith {
+export interface Departed extends Omit<LaidWith, "quiet"> {
   readonly x: FolderDeck;
   /** How far past its box the words of each piece that overflows run, by its anchor: ao open keeps it. */
   readonly overs: OversAtOpen;
   /** The sizes its layout gives a piece's words, by its anchor (own-looks.ts). */
   readonly sizes: ReadonlyMap<string, readonly number[]>;
+  /** What the file holds of each piece, as a sign by its anchor (untouched.ts). */
+  readonly signs: Signs;
 }
 
 /** The projection alone, of a file whose model does not read. */
@@ -171,6 +161,7 @@ const bare = (x: DeckProjection): Departed => ({
   sizes: new Map(),
   usualBacks: new Map(),
   masters: NO_MASTERS,
+  signs: new Map(),
 });
 
 interface LineCtx {
@@ -231,10 +222,12 @@ export function withDepartures(
     packageParts(opened.doc).map((part) => [part.name as string, part.xml?.text ?? ""] as const),
   );
   const xml: Xml = (part) => texts.get(part) ?? "";
-  const pairs: Pair[] = [];
-  x.slides.forEach((s, i) =>
-    paired(s.pieces, deck.model.slides[i]?.pieces ?? [], colorsOf(deck.model, i), pairs),
-  );
+  const bySlide = x.slides.map((s, i) => {
+    const out: Pair[] = [];
+    paired(s.pieces, deck.model.slides[i]?.pieces ?? [], colorsOf(deck.model, i), out);
+    return out;
+  });
+  const pairs = bySlide.flat();
   const all = pairs.flatMap(([, m]) => langsOf(m, xml));
   const counts = new Map<string, number>();
   for (const l of all) counts.set(l, (counts.get(l) ?? 0) + 1);
@@ -349,17 +342,7 @@ export function withDepartures(
   }));
   const overs = new Map(over.map((v) => [v.anchor, overNow(v, still.has(v))] as const));
   const masters = masterFacts(deck.model, { fits, anchorOf, doc: opened.doc });
-  return { x: { ...x, slides }, deckLines, bands, overs, sizes: sizesGiven(deck.model, fits, anchorOf), usualBacks, masters };
-}
-
-/** An image part, a PNG or a JPEG, read once a deck for its mean colours: a master's picture is behind every slide. */
-function pixelsIn(doc: OpenDocument): (part: string) => MeanColour | null {
-  const seen = new Map<string, MeanColour | null>();
-  return (part) => {
-    if (!seen.has(part)) {
-      const b = partBytes(doc, part);
-      seen.set(part, b?.ok === true ? (pixelsOf(b.bytes) ?? jpegMeans(b.bytes)) : null);
-    }
-    return seen.get(part) ?? null;
-  };
+  const signs = signsOf(deck.model, bySlide.map((ps) => ps.map(([v, m]) => [v, m] as const)), xml);
+  const sizes = sizesGiven(deck.model, fits, anchorOf);
+  return { x: { ...x, slides }, deckLines, bands, overs, sizes, usualBacks, masters, signs };
 }

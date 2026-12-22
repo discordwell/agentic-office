@@ -240,6 +240,11 @@ export interface DocPolicy {
    * items write is invalid input.
    */
   readonly wholeSave?: boolean;
+  /**
+   * A deck's read gives every look flag. Absent: false, and a read carries the first few (LOOK_CAP). The agentic
+   * office's folder gives true: it says the deck's own together, by how many there are.
+   */
+  readonly everyLook?: boolean;
 }
 /** A list a document's paragraphs use: its w:abstractNum's id, and the style most of its items have (null: none). */
 export interface OwnList {

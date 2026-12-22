@@ -58,13 +58,13 @@ function titleOf(slide: SlideModel): string | null {
 
 /**
  * A slide's geometry with its look flags: a placeholder's off_layout and a chart's axis flags added, then every look flag
- * past LOOK_CAP in the read dropped. Slides are asked in order, every one before any is shown, so the cap keeps the
+ * past `cap` in the read dropped. Slides are asked in order, every one before any is shown, so the cap keeps the
  * first slides' flags.
  */
 type Geometry = ReadonlyMap<string, PieceGeometry>;
-function lookBudget(state: DeckState): (i: number, g: Geometry) => Geometry {
+function lookBudget(state: DeckState, cap: number): (i: number, g: Geometry) => Geometry {
   let offs: ReadonlyMap<string, LookFlag> | null = null;
-  let left = LOOK_CAP;
+  let left = cap;
   return (i, g) => {
     offs ??= offLayout(state.deck);
     const slide = state.deck.slides[i];
@@ -96,7 +96,7 @@ export function deckFrame(
   const env = viewEnv(state, ctx);
   const deck = state.deck;
   const done = new Map<number, ReadonlyMap<string, PieceGeometry>>();
-  const looks = lookBudget(state);
+  const looks = lookBudget(state, ctx.everyLook === true ? Number.POSITIVE_INFINITY : LOOK_CAP);
   const geometry = (i: number): ReadonlyMap<string, PieceGeometry> => {
     const hit = done.get(i);
     if (hit !== undefined) return hit;

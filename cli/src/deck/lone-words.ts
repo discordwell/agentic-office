@@ -43,6 +43,8 @@ export interface Before {
   readonly changed: ReadonlySet<string>;
   /** How far past its box each piece's words ran at ao open, by its anchor (onto-nothing.ts). */
   readonly overs: OversAtOpen;
+  /** The ⚑ of the deck's own habits its files did not show (uneven.ts), by the piece's anchor. */
+  readonly quiet: ReadonlyMap<string, readonly string[]>;
 }
 
 /**
@@ -52,6 +54,7 @@ export function beforeOf(
   files: readonly string[],
   changed: ReadonlySet<string> = new Set(),
   overs: OversAtOpen = new Map(),
+  unshown: readonly string[] = [],
 ): Before {
   const widths = new Map<string, number>();
   const lines = new Map<string, string[]>();
@@ -73,7 +76,12 @@ export function beforeOf(
         for (const m of raw.matchAll(CELL)) cells.set(m[1] ?? "", m[2] ?? "");
     }
   }
-  return { widths, lines, cells, changed, overs };
+  const quiet = new Map<string, string[]>();
+  for (const k of unshown) {
+    const [, anchor = "", flag = ""] = /^\{([a-z0-9]+)\} .*?(⚑ .*)$/u.exec(k) ?? [];
+    quiet.set(anchor, [...(quiet.get(anchor) ?? []), flag]);
+  }
+  return { widths, lines, cells, changed, overs, quiet };
 }
 
 /** The one or two words a paragraph of WORDS or more leaves alone on its last line; null where it leaves none. */

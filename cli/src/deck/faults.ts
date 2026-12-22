@@ -18,6 +18,7 @@ import { largestByKey, overlapsIn, reachOf, type Overlap } from "./overlaps.ts";
 import { flagFault, flagsOf, noFarther } from "./receipt.ts";
 import { sizeFact } from "./text-size.ts";
 import { lineMoreIn } from "./unsure.ts";
+import type { Signs } from "./untouched.ts";
 
 /** The files that hold a ⚑: each slide's, by its anchor, and what the masters draw under them, by its own name. */
 export const flagFiles = (b: DeckBase): { readonly anchor: string; readonly file: string }[] => [
@@ -200,6 +201,8 @@ const OpenedSchema = z.strictObject({
   /** How far past its box each piece's words ran, in EMU (onto-nothing.ts): onto nothing with no ⚑, or with one. */
   quiet: z.optional(z.array(z.tuple([z.string(), z.number()]))),
   flagged: z.optional(z.array(z.tuple([z.string(), z.number()]))),
+  /** What the file held of each piece (untouched.ts). */
+  signs: z.optional(z.array(z.tuple([z.string(), z.string()]))),
 });
 const openedPath = (p: Paths): string => join(p.state, "deck-opened.json");
 
@@ -219,6 +222,7 @@ export function keepOpened(
   p: Paths,
   b: DeckBase,
   overs: OversAtOpen = new Map(),
+  signs: Signs = new Map(),
 ): void {
   const ran = (quiet: boolean) => [...overs].flatMap(([a, o]) => (o.quiet === quiet ? [[a, o.by] as const] : []));
   if (existsSync(openedPath(p))) {
@@ -231,7 +235,7 @@ export function keepOpened(
   }
   const flags = largestByKey(
     flagFiles(b).flatMap((s) =>
-      [...flagsOf(b.files[s.file] ?? "").keys()].map((k) => {
+      [...flagsOf(b.files[s.file] ?? "").keys(), ...(b.quiet[s.anchor] ?? [])].map((k) => {
         const f = flagFault(k);
         return { key: `${s.anchor} ${f.kind}`, size: f.by };
       }),
@@ -249,6 +253,7 @@ export function keepOpened(
     places,
     quiet: ran(true),
     flagged: ran(false),
+    signs: [...signs],
   };
   writeJson(openedPath(p), record);
 }
@@ -260,6 +265,12 @@ export function oversAtOpen(p: Paths): OversAtOpen {
     ...(o?.flagged ?? []).map(([a, by]) => [a, { by, quiet: false }] as const),
     ...(o?.quiet ?? []).map(([a, by]) => [a, { by, quiet: true }] as const),
   ]);
+}
+
+/** What the file held of each piece at ao open; null where no open kept it yet, so its deck is all its own. */
+export function signsAtOpen(p: Paths): Signs | null {
+  const o = readJson(openedPath(p), OpenedSchema);
+  return o === null ? null : new Map(o.signs ?? []);
 }
 
 /** Whether an overflow keyed by its piece's anchor is one ao open's deck had: the piece's words and box as then. */

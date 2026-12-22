@@ -1,0 +1,45 @@
+// A deck's file laid out as its folder shows it: the projection whole, read in a turn of its own, with each piece's
+// facts and ⚑ (departs.ts), those ⚑ that are the deck's own habits said once in deck.md (uneven.ts).
+import { readFileSync } from "node:fs";
+import type { VersionId } from "@agentic-office/files";
+import type { HostRecord, Paths } from "@agentic-office/host/state";
+import { aoPorts, type Ports } from "../ports.ts";
+import { withDepartures } from "./departs.ts";
+import { openDeckTurn, wholeProjection } from "./engine.ts";
+import { overflowing, signsAtOpen } from "./faults.ts";
+import { layoutOf, type DeckBase, type Layout } from "./folder.ts";
+import type { Before } from "./lone-words.ts";
+import { settled } from "./uneven.ts";
+
+/** The file laid out as it is on disk now, from the projection whole, in a turn of its own. */
+export async function laidOut(
+  p: Paths,
+  host: HostRecord,
+  ports: Ports,
+  was: Before | null = null,
+  keep: readonly VersionId[] = [],
+  flagged: ReadonlySet<string> = new Set(),
+): Promise<Layout> {
+  const t = openDeckTurn(p, host, ports);
+  const version = t.door.onDisk().version;
+  const x = await wholeProjection(t);
+  await t.close(keep);
+  const d = withDepartures(x, new Uint8Array(readFileSync(p.file)), was, flagged);
+  const s = settled(d.x, d.signs, signsAtOpen(p));
+  const laid = { ...d, deckLines: [...d.deckLines, ...s.lines], quiet: s.quiet };
+  return { ...layoutOf(version, s.x, laid), overs: d.overs, sizes: d.sizes, signs: d.signs };
+}
+
+export async function laidOutNow(
+  p: Paths,
+  host: HostRecord,
+  env: NodeJS.ProcessEnv,
+  base: DeckBase | null,
+): Promise<Layout> {
+  const ports = aoPorts(env);
+  try {
+    return await laidOut(p, host, ports, null, [], overflowing(base));
+  } finally {
+    await ports.close();
+  }
+}

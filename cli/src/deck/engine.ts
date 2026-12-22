@@ -17,7 +17,7 @@ export interface DeckTurn extends TypedTurn<DeckSession> {
 const WINDOWS = 400;
 
 export function openDeckTurn(p: Paths, host: HostRecord, ports: Ports): DeckTurn {
-  const t = openTypedTurn(p, host, ports, "pptx", (tools, ...at) => tools.deckSession(...at));
+  const t = openTypedTurn(p, host, ports, "pptx", (tools, ...at) => tools.deckSession(...at), { everyLook: true });
   return { ...t, write: (tool, input) => t.s.write(tool, input, t.call()) };
 }
 

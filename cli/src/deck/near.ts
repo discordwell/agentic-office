@@ -12,9 +12,10 @@ import { newHost } from "@agentic-office/host/session";
 import { pathsOf, readHost, type Paths } from "@agentic-office/host/state";
 import type { Said } from "../verbs.ts";
 import { pagesOf } from "../xlsx/look.ts";
-import { inksOf, viewsOf } from "./departs.ts";
+import { viewsOf } from "./departs.ts";
 import { nearEdges } from "./drawn.ts";
 import { openDeckTurn, wholeProjection } from "./engine.ts";
+import { inksOf } from "./image-parts.ts";
 import { leavingNoFolder } from "./look-at.ts";
 
 const said = (text: string): Said => ({ exit: 2, text: `ao look: ${text}` });

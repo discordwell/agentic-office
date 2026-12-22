@@ -3,10 +3,12 @@
 // the new slide's: the duplicate keeps every unit in order, so the original's anchors map one for one onto the new
 // slide's, and a second pass of the same save writes what the copy still asks. The original may show a piece's one
 // paragraph on a line of its own where the new slide shows its words on the piece's line: that line goes without an
-// anchor, which reads as those words.
+// anchor, which reads as those words. A ⚑ the new slide has and the original's file did not show, a habit of the deck
+// that a slide no save changed is not flagged for (uneven.ts), is no line the copy left out.
 import { parseSlide, type PieceNode, type SlideDoc } from "@agentic-office/service/ao/deck";
 import { onlyWords } from "./copy.ts";
 import { knownOf, type DeckBase, type Layout } from "./folder.ts";
+import { flagWords } from "./line-says.ts";
 
 const anchorsOf = (text: string): string[] =>
   [...text.matchAll(/\{([a-z0-9]+)\}/gu)].map((m) => m[1] ?? "");
@@ -68,6 +70,27 @@ export interface CopiedOnto {
 
 export const NO_COPIES: CopiedOnto = { texts: new Map(), answered: new Set(), unmapped: [] };
 
+const FLAG = /^\s*⚑/u;
+const lineAnchor = (l: string): string | null => /^\s*\{([a-z0-9]+)\}/u.exec(l)?.[1] ?? null;
+
+/** `onto` with each ⚑ line of the new slide's file `now` that the original did not show (`shown`), under its unit. */
+function withNewFlags(onto: string, now: string, shown: ReadonlySet<string>): string {
+  const out = onto.split("\n");
+  let unit: string | null = null;
+  for (const l of now.split("\n")) {
+    if (!FLAG.test(l)) {
+      unit = lineAnchor(l);
+      continue;
+    }
+    const at = unit === null || shown.has(flagWords(l)) ? -1 : out.findIndex((x) => lineAnchor(x) === unit);
+    if (at < 0) continue;
+    let after = at + 1;
+    while (FLAG.test(out[after] ?? "")) after++;
+    out.splice(after, 0, l);
+  }
+  return out.join("\n");
+}
+
 export function copiedOnto(
   mine: ReadonlyMap<string, string>,
   base: DeckBase,
@@ -97,13 +120,15 @@ export function copiedOnto(
       if (!onlyWords(read(text), read(copy))) unmapped.push(file);
       continue;
     }
-    const onto = copy
-      .replace(/\{([a-z0-9]+)\}( ?)/gu, (m, a: string, space: string) => {
+    const renamed = (t: string): string =>
+      t.replace(/\{([a-z0-9]+)\}( ?)/gu, (m, a: string, space: string) => {
         const b = to.get(a);
         return b === undefined ? m : b === "" ? "" : `{${b}}${space}`;
-      })
-      // Its first line says the original's place; the copy has its own.
-      .replace(/^(#\s*\{[a-z0-9]+\} slide )\d+/u, `$1${fresh.number}`);
+      });
+    const shown = new Set(renamed(text).split("\n").filter((l) => FLAG.test(l)).map(flagWords));
+    // Its first line says the original's place; the copy has its own.
+    const own = renamed(copy).replace(/^(#\s*\{[a-z0-9]+\} slide )\d+/u, `$1${fresh.number}`);
+    const onto = withNewFlags(own, now, shown);
     if (onto === now) continue;
     texts.set(fresh.file, onto);
     answered.add(file);

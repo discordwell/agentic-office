@@ -33,14 +33,12 @@ import { asRead } from "./as-read.ts";
 import type { At } from "./change.ts";
 import { copiedOnto, nextOf, NO_COPIES, type CopiedOnto, type Next } from "./copies.ts";
 import { copyLines } from "./copy-lines.ts";
-import { withDepartures } from "./departs.ts";
-import { folderDiff } from "./diff-deck.ts";
+import { folderDiff, type FolderDiff } from "./diff-deck.ts";
 import { goneSlides } from "./gone.ts";
-import { DeckUnreadable, openDeckTurn, wholeProjection, type DeckTurn } from "./engine.ts";
+import { DeckUnreadable, openDeckTurn, type DeckTurn } from "./engine.ts";
 import { passOutcome } from "./outcome.ts";
 import {
   folderNow,
-  layoutOf,
   readBase,
   unsavedOf,
   writeLayout,
@@ -48,7 +46,8 @@ import {
   type Layout,
 } from "./folder.ts";
 import { keptFiles, openedLines } from "./lines.ts";
-import { keepOpened, overflowing, oversAtOpen, stillOpen } from "./faults.ts";
+import { keepOpened, oversAtOpen, stillOpen } from "./faults.ts";
+import { laidOut, laidOutNow } from "./laid-out.ts";
 import { lostIn } from "./lost.ts";
 import { told } from "./told.ts";
 import { andCarried, heldBy } from "./waits.ts";
@@ -66,7 +65,6 @@ const said = (exit: Said["exit"], ...lines: string[]): Said => ({ exit, text: li
 /** Passes of a save at most: copied slides' lines go in the second, those of the shapes it copies in the third. */
 const PASSES = 3;
 
-/**
 /**
  * One pass of a save: what the next pass must write, null where nothing is left; the faults its answer ends with; and
  * the undo record it left, which the next pass widens to both, so one undo takes the whole save back.
@@ -87,32 +85,6 @@ const withAuthor = (h: HostRecord, author: string | null): HostRecord => ({
   ...h,
   author: author ?? h.author,
 });
-
-/** The file laid out as it is on disk now, from the projection whole, in a turn of its own. */
-async function laidOut(
-  p: Paths,
-  host: HostRecord,
-  ports: Ports,
-  was: Before | null = null,
-  keep: readonly VersionId[] = [],
-  flagged: ReadonlySet<string> = new Set(),
-): Promise<Layout> {
-  const t = openDeckTurn(p, host, ports);
-  const version = t.door.onDisk().version;
-  const x = await wholeProjection(t);
-  await t.close(keep);
-  const d = withDepartures(x, new Uint8Array(readFileSync(p.file)), was, flagged);
-  return { ...layoutOf(version, d.x, d), overs: d.overs, sizes: d.sizes };
-}
-
-async function laidOutNow(p: Paths, host: HostRecord, env: NodeJS.ProcessEnv, base: DeckBase | null): Promise<Layout> {
-  const ports = aoPorts(env);
-  try {
-    return await laidOut(p, host, ports, null, [], overflowing(base));
-  } finally {
-    await ports.close();
-  }
-}
 
 export async function deckOpen(
   file: string,
@@ -139,7 +111,7 @@ export async function deckOpen(
       return said(2, `ao: ${p.name} cannot be opened: ${error.message}`);
     throw error;
   }
-  keepOpened(p, layout.base, layout.overs);
+  keepOpened(p, layout.base, layout.overs, layout.signs);
   if (base === null) {
     writeLayout(p, layout);
     const first = fresh
@@ -248,6 +220,7 @@ async function saved(
       Object.values(base.files),
       new Set(diff.changes.flatMap((c) => c.anchors)),
       oversAtOpen(p),
+      Object.values(base.quiet).flat(),
     );
     const read = await passOutcome({
       p,

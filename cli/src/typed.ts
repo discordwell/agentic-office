@@ -97,7 +97,7 @@ export interface TypedTurn<S> {
  * A folder's turn: the format's session over the file's door and side store. Its close keeps the file's version, the
  * one the next turn goes on from, the seed (ao look counts its pages beside the file's), and each version ao undo can
  * go back to. `folder`: a workbook folder's own policy, the command's time for each evaluation, no widening of text
- * columns, and a save as one batch.
+ * columns, and a save as one batch; a deck folder's, every look flag of a read.
  */
 export function openTypedTurn<S extends { closeTurn(why: "end_of_turn"): Promise<unknown> }>(
   p: Paths,
@@ -105,7 +105,7 @@ export function openTypedTurn<S extends { closeTurn(why: "end_of_turn"): Promise
   ports: Ports,
   format: TypedFormat,
   sessionOf: (tools: DocTools, session: HostRecord["session"], turn: TurnId, actor: ToolActor) => S,
-  folder: Pick<DocPolicy, "calcDeadlineMs" | "widenCutText" | "wholeSave"> = {},
+  folder: Pick<DocPolicy, "calcDeadlineMs" | "widenCutText" | "wholeSave" | "everyLook"> = {},
 ): TypedTurn<S> {
   const turns = host.turns + 1;
   writeHost(p, { ...host, turns });

@@ -27,6 +27,7 @@ import type { MastersBase } from "./diff-master.ts";
 import { withHidden, type MasterFacts } from "./master-facts.ts";
 import { MASTER_MD, masterText } from "./master-text.ts";
 import type { OversAtOpen } from "./onto-nothing.ts";
+import type { Signs } from "./untouched.ts";
 import type { UsualBack } from "./usual-colours.ts";
 
 export interface SlideBase {
@@ -67,6 +68,8 @@ export interface DeckBase {
   readonly usualBacks: Readonly<Record<string, UsualBack>>;
   /** The slide masters, none in a folder an older ao laid out, which has no master.md. */
   readonly masters: MastersBase;
+  /** The ⚑ of the deck's own habits that its slides' files do not show, by the slide's anchor (uneven.ts). */
+  readonly quiet: Readonly<Record<string, readonly string[]>>;
   readonly files: Readonly<Record<string, string>>;
 }
 
@@ -101,6 +104,7 @@ const BaseSchema = z.strictObject({
       pieces: z.array(z.tuple([z.string(), z.array(z.string())])),
     })
     .default({ labels: [], pieces: [] }),
+  quiet: z.record(z.string(), z.array(z.string())).default({}),
   files: z.record(z.string(), z.string()),
 });
 
@@ -162,6 +166,8 @@ export interface Layout {
   readonly overs?: OversAtOpen;
   /** The sizes the words of a piece that sets none have from its layout, by its anchor (own-looks.ts). */
   readonly sizes?: ReadonlyMap<string, readonly number[]>;
+  /** What the file holds of each piece, as a sign by its anchor (untouched.ts). */
+  readonly signs?: Signs;
 }
 
 function chartsOf(ps: readonly PieceView[], out: Map<string, string>): Map<string, string> {
@@ -181,6 +187,7 @@ export interface LaidWith {
   /** What a line that names no colours asks of a piece whose line names some, by its anchor (usual-colours.ts). */
   readonly usualBacks: ReadonlyMap<string, UsualBack>;
   readonly masters: MasterFacts;
+  readonly quiet: DeckBase["quiet"];
 }
 
 /** deck.md with `lines` after its properties' block, whose last line is the slide numbers'. */
@@ -249,6 +256,7 @@ export function layoutOf(version: string, deck: FolderDeck, laid: LaidWith): Lay
       comes,
       usualBacks,
       masters: mastersBase(laid.masters),
+      quiet: laid.quiet,
       files: texts,
     },
     files,

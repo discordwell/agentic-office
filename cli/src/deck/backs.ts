@@ -54,7 +54,7 @@ export function backsOf(
   places: readonly PlaceClass[],
 ): ReadonlySet<string> {
   if (was === null) return NONE;
-  const before = was.lines.get(v.anchor) ?? [];
+  const before = [...(was.lines.get(v.anchor) ?? []), ...(was.quiet.get(v.anchor) ?? [])];
   const made = changedBy(v, was) && !before.some((l) => DEPARTED.test(l));
   return new Set(
     departures(v, places).filter(

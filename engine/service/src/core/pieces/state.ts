@@ -24,6 +24,8 @@ export interface DeckViewContext {
   readonly draft: DraftRev;
   readonly switches: DeckViewSwitches;
   readonly fonts: FontMetricsSource;
+  /** Every look flag, none dropped past LOOK_CAP (DocPolicy.everyLook). */
+  readonly everyLook?: boolean;
   readonly changedSinceBase: readonly PersonChangeNote[];
   /** The session's other files, by name. */
   readonly attachments: readonly string[];

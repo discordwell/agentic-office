@@ -89,6 +89,7 @@ export function viewContext(s: K, doc: Draft<DeckParts>, render: CallRenderer): 
     draft: doc.draft,
     switches: s.deps.policy.deckView(doc.file),
     fonts: s.deps.fonts,
+    everyLook: s.deps.policy.everyLook === true,
     changedSinceBase: doc.changedSinceBase,
     attachments: s.deps.attachments.list().map((a) => a.name),
     budgetChars: DECK_BUDGET,
