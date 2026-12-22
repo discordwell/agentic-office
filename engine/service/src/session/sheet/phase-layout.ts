@@ -33,6 +33,7 @@ import { applyTables, type TablesDone } from "../../core/sheet-ops/tables.ts";
 import { totalsRows, type TotalsAsk, type TotalsRow } from "../../core/sheet-ops/totals-row.ts";
 import { layoutEdit } from "../../core/sheet-write/layout.ts";
 import { printFact, printWritten } from "./phase-print.ts";
+import { freezeThrough, printThrough } from "./views-through.ts";
 import {
   readWorkbook,
   type PrintFacts,
@@ -92,8 +93,8 @@ function askOf(
         return range === null ? [] : [{ ...l, range }];
       }),
     ),
-    freezes: ops.flatMap(({ op }) => (op.freeze === undefined ? [] : [op.freeze])),
-    prints: ops.flatMap(({ op }) => (op.print === undefined ? [] : [op.print])),
+    freezes: ops.flatMap(({ op }) => (op.freeze === undefined ? [] : [freezeThrough(op.freeze, changes)])),
+    prints: ops.flatMap(({ op }) => (op.print === undefined ? [] : [printThrough(op.print, changes)])),
     shown,
   };
 }

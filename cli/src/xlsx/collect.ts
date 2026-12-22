@@ -11,6 +11,7 @@ import {
   chartsEdits,
   lateLooks,
   lateRules,
+  lateViews,
   looksEdits,
   plusFormulas,
   roundedOf,
@@ -185,7 +186,7 @@ export function collectEdits(
   const late = lateLooks(plusFormulas(layout.model, aboveYields(kept), problems, notes), layout.model);
   const states = stateLooks(layout.model, layout.sheets.values(), kept);
   return {
-    edits: lateRules(countLooks([...late, ...states.looks], layout.model), layout.model),
+    edits: lateViews(lateRules(countLooks([...late, ...states.looks], layout.model), layout.model), layout.model),
     states: states.given,
     problems,
     notes,

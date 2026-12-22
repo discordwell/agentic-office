@@ -136,6 +136,8 @@ export type SheetEdit =
       readonly freeze: FreezeInput | null;
       readonly print: PrintInput | null;
       readonly from: From;
+      /** Its lines are named as the save's inserts leave the sheet: it goes once they are made (late-views.ts). */
+      readonly late?: true;
     }
   /** Whole rows given a height, or whole rows or columns hidden or shown again: a format op's lines. */
   | {
@@ -245,7 +247,7 @@ export const newLine = (e: SheetEdit): e is Extract<SheetEdit, { kind: "set" | "
 
 /** A new line's cell or note, or a look or rule over lines an insert adds: each goes once the inserts are made. */
 export const goesLate = (e: SheetEdit): boolean =>
-  newLine(e) || ((e.kind === "look" || e.kind === "rule") && e.late === true);
+  newLine(e) || ((e.kind === "look" || e.kind === "rule" || e.kind === "view") && e.late === true);
 
 /** A file's reading: the edits it asks for, the lines no save writes, and what the receipt says besides. */
 export interface Collected {

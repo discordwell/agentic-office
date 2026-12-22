@@ -71,6 +71,7 @@ export { addressed, insertAt, keptAt, newCellAt, newRowAt, STILL_LINE, stillLine
 export { keyed, lineKey, newLinesOf, type Keyed, type NewLines } from "./new-lines.ts";
 export { lateRules, nthLeft, ruleFrom } from "./late-rules.ts";
 export { lateLooks, lookedCells, lookPlace } from "./new-looks.ts";
+export { lateViews, viewPlace } from "./late-views.ts";
 export { fromFirstRow } from "./first-row.ts";
 export { lineOp, opNamed } from "./line-ops.ts";
 export { bracketsInLine, bracketsSaid } from "./brackets.ts";

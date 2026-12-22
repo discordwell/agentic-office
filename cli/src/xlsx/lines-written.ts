@@ -5,6 +5,7 @@ import {
   EACH,
   linesMoved,
   lookPlace,
+  viewPlace,
   mapped,
   newLine,
   whyNot,
@@ -225,7 +226,7 @@ export function writtenLines(
       if (range.first === e) say(where(range.from), range.text);
       continue;
     }
-    const placed = lookPlace(e, edits) + place(e) + onSheet(e, many, named);
+    const placed = lookPlace(e, edits) + viewPlace(e, after, edits, named) + place(e) + onSheet(e, many, named);
     const not = e.from.gone === true ? [] : (refused.get(`${e.from.file}:${e.from.lines[0]}`) ?? []);
     const by = signerOf(e, edits, after, named) ?? undefined;
     const said = writtenText(e, not.flatMap((p) => p.words ?? []), { above: carried(e), by });

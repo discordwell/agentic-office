@@ -217,7 +217,7 @@ function newLines(
 }
 
 /**
- * The looks and rules over lines the inserts add, by their ranges as the inserts leave each sheet. One on a sheet whose
+ * The looks, rules and views over lines the inserts add, by their ranges as the inserts leave each sheet. One on a sheet whose
  * insert was refused is refused for the same reason, as its range names lines the sheet does not have.
  */
 async function lateOnes(
@@ -231,7 +231,7 @@ async function lateOnes(
   const refused: Sent["refused"][number][] = [];
   const late = new Map<string, SheetEdit[]>();
   for (const e of edits) {
-    if ((e.kind !== "look" && e.kind !== "rule") || e.late !== true) continue;
+    if ((e.kind !== "look" && e.kind !== "rule" && e.kind !== "view") || e.late !== true) continue;
     const no = sent.refused.find((r) => r.edit.kind === "insert" && r.edit.sheet === e.sheet);
     if (no !== undefined) refused.push({ edit: e, reason: no.reason });
     else late.set(e.sheet, [...(late.get(e.sheet) ?? []), e]);
@@ -247,7 +247,7 @@ async function lateOnes(
       return x.kind !== "rule" || from === null ? [] : [{ ...x, rule: { ...x.rule, from, nth: nthLeft(x, before) } }];
     });
     const inserts = moves.filter((x) => x.sheet === sheet && x.kind === "insert");
-    const looks = xs.filter((x) => x.kind === "look");
+    const looks = xs.filter((x) => x.kind !== "rule");
     if (key !== undefined) calls.push(...[...ruleCalls(sheet, rules), ...mergeCalls(sheet, rules)].map((c) => withKey(c, key)));
     calls.push(...formatCalls(model, sheet, [...inserts, ...looks], true));
   }
