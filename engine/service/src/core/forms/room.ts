@@ -6,7 +6,7 @@ import { paragraphText } from "../pieces/members.ts";
 import type { DeckModel } from "../pml/index.ts";
 import { effectiveBody, effectivePara } from "../pml/index.ts";
 import type { Read } from "./read.ts";
-import { bottom, holds, IN, isFigure, meets, near, right, type Seen } from "./seen.ts";
+import { bottom, holds, IN, isFigure, isFilled, meets, near, right, type Seen } from "./seen.ts";
 
 const GAP = 0.1 * IN;
 
@@ -81,11 +81,14 @@ export function roomOn(deck: DeckModel, r: Read): Room {
       const wall = Math.min(deck.size.cx - margin, inside === undefined ? Infinity : right(inside) - GAP);
       const beside = others(s).filter((o) => o.x >= right(b) - GAP && o.y < bottom(b) && b.y < bottom(o));
       const reach = Math.min(wall, ...beside.map((o) => o.x - GAP));
-      const own = typeof s.piece.fill === "object";
+      const own = isFilled(s);
       const grows = !own && !isFigure(s) && align === "l" && (kind !== "text" || body.wrap === "none") && reach > right(b);
       const w = grows ? reach - b.x : b.w;
       const under = others(s).filter((o) => o.y >= bottom(b) - GAP && o.x < b.x + w && b.x < right(o));
       const base = Math.min(floor, inside === undefined ? Infinity : bottom(inside) - GAP, ...under.map((o) => o.y - GAP));
+      // A title whose box runs down over what stands under it, its words above that, ends where that starts.
+      const over = kind === "title" ? [...units, ...r.texts, ...r.tables, ...r.charts].map((o) => o.box).filter((o) => o.y > b.y + 0.35 * IN && o.y < bottom(b) && o.x < right(b) && b.x < right(o)) : [];
+      if (over.length > 0) return { x: b.x, y: b.y, w, h: Math.min(...over.map((o) => o.y)) - b.y } as Box;
       const tall = kind === "text" && !own && (body.anchor ?? "t") === "t" && base > bottom(b);
       // A list beside a picture or a table ends where that ends, near enough.
       const level = r.pictures.concat(r.tables, r.charts).map((o) => bottom(o.box)).find((y) => near(y, base, 0.4) && y <= base);

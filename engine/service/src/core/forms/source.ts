@@ -43,7 +43,7 @@ export function readLike(bytes: Uint8Array): LikeDeck | null {
   };
   const deck = read.model;
   const cards = deck.slides.flatMap((slide, i) => {
-    const units = unitsOf(seenOn(deck, slide, i).filter((s) => s.piece.table === null && s.piece.kind !== "chart"));
+    const units = unitsOf(seenOn(deck, slide, i, "").filter((s) => s.piece.table === null && s.piece.kind !== "chart"));
     const t = tokens(slide.part);
     const cSld = kid(t, t.root, "cSld", P);
     return units === null || cSld === undefined ? [] : [{ slide, form: attr(t, cSld, "name") ?? "", units }];

@@ -3,7 +3,7 @@
 // the title slide, a divider and an ending first, then those most slides use.
 import type { DeckModel, LayoutModel } from "../pml/index.ts";
 import { declaredRun, effectiveRun, layoutOf } from "../pml/index.ts";
-import { IN, near, right, sameBox, type Seen } from "./seen.ts";
+import { IN, isFilled, near, right, sameBox, type Seen } from "./seen.ts";
 import type { Read } from "./read.ts";
 
 export interface Form {
@@ -33,7 +33,7 @@ const drawn = (r: Read): string => [...new Set(r.kept.map((k) => k.draws))].sort
 /** Whether two slides are one form: the same places, but for their heights, the same units and the same drawing. */
 function alike(a: Read, b: Read): boolean {
   const [pa, pb] = [placesOf(a), placesOf(b)];
-  if (pa.length !== pb.length || (a.units === null) !== (b.units === null) || (a.ground === null) !== (b.ground === null)) return false;
+  if (pa.length !== pb.length || (a.units === null) !== (b.units === null) || (a.drawing === null) !== (b.drawing === null) || (a.ground === null) !== (b.ground === null)) return false;
   if (a.units !== null && b.units !== null) {
     const [u, v] = [a.units, b.units];
     if (u.way !== v.way || u.units[0]?.length !== v.units[0]?.length || u.units[0]?.[0]?.piece.geometry !== v.units[0]?.[0]?.piece.geometry) return false;
@@ -68,14 +68,14 @@ const BACKGROUND = /<(?:\w+:)?bg>/u;
 /** Its layout, where the slide draws nothing the layout does not give. */
 function ownLayout(deck: DeckModel, r: Read, source: (r: Read) => string): LayoutModel | null {
   const words = [r.title, r.subtitle, ...r.texts].filter((s): s is Seen => s !== null);
-  const drawsNothing = r.kept.length === 0 && r.ground === null && r.units === null && !BACKGROUND.test(source(r));
+  const drawsNothing = r.kept.length === 0 && r.ground === null && r.units === null && r.drawing === null && !BACKGROUND.test(source(r));
   const feet = Object.values(r.foot).every((s) => s.piece.placeholder !== null);
   if (!drawsNothing || !feet || words.length === 0 || !words.every((s) => follows(deck, s))) return null;
   return layoutOf(deck, r.slide) ?? null;
 }
 
-const count = (r: Read): number => r.texts.length + r.tables.length + r.charts.length + r.pictures.length + (r.units === null ? 0 : 1);
-const bodyless = (r: Read): boolean => r.units === null && r.tables.length === 0 && r.charts.length === 0;
+const count = (r: Read): number => r.texts.length + r.tables.length + r.charts.length + r.pictures.length + (r.units === null ? 0 : 1) + (r.drawing === null || r.title === null ? 0 : 1);
+const bodyless = (r: Read): boolean => r.units === null && r.drawing === null && r.tables.length === 0 && r.charts.length === 0;
 
 /** How the units of a form read: figures where their largest words are a number, steps along a line, or cards. */
 function unitsName(r: Read): string {
@@ -83,7 +83,7 @@ function unitsName(r: Read): string {
   if (u === null) return "";
   const first = u.units[0] ?? [];
   const biggest = [...first].filter((s) => s.look !== null).sort((a, b) => (b.look?.sizePt ?? 0) - (a.look?.sizePt ?? 0))[0];
-  const isBox = (s: Seen): boolean => s.box.w > IN && s.box.h > IN && (s.piece.outline || typeof s.piece.fill === "object");
+  const isBox = (s: Seen): boolean => s.box.w > IN && s.box.h > IN && (s.piece.outline || isFilled(s));
   const boxed = first.some((s) => s.piece.kind === "group" || isBox(s));
   if (u.way === "column") return "list";
   const counted = u.units.every((x, i) => x.some((s) => s.look !== null && s.look.sizePt === biggest?.look?.sizePt && Number.parseInt(s.look.words, 10) === i + 1));
@@ -105,6 +105,7 @@ function nameOf(r: Read, last: number): string {
   const [picture, main] = [r.pictures[0], wide[0]];
   const parts = [
     ...(r.units === null ? [] : [unitsName(r)]),
+    ...(r.drawing === null ? [] : ["diagram"]),
     ...(r.tables.length === 0 ? [] : ["table"]),
     ...(r.charts.length === 0 ? [] : [r.charts.length > 1 ? "charts" : "chart"]),
     ...(picture === undefined ? [] : [r.pictures.length > 1 ? "pictures" : main !== undefined && picture.box.x < main.box.x ? "picture left" : main === undefined ? "picture" : "picture right"]),

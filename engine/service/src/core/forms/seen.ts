@@ -2,7 +2,7 @@
 // and colour most of its words show. The reading of a deck's forms (read.ts) starts from these.
 import type { Box } from "@agentic-office/types";
 import { paragraphText } from "../pieces/members.ts";
-import { effectiveRun, type DeckModel, type PieceModel, type SlideModel } from "../pml/index.ts";
+import { effectivePara, effectiveRun, type DeckModel, type PieceModel, type SlideModel } from "../pml/index.ts";
 
 export const IN = 914_400;
 
@@ -13,6 +13,8 @@ export interface WordsLook {
   readonly face: string;
   readonly rgb: string;
   readonly paragraphs: number;
+  /** Whether its first words are an item of a list, with a mark. */
+  readonly marked: boolean;
 }
 
 export interface Seen {
@@ -27,6 +29,8 @@ export interface Seen {
   readonly look: WordsLook | null;
   /** Its geometry, fill and image, or its members': two pieces that draw alike read the same. */
   readonly draws: string;
+  /** Whether it points at another: an arrow, a line with a head, a callout. */
+  readonly points: boolean;
 }
 
 const fillKey = (p: PieceModel): string =>
@@ -48,7 +52,7 @@ export const isFigure = (s: Seen): boolean =>
 /** The look most characters of the piece's text show. */
 function lookOf(deck: DeckModel, slide: SlideModel, at: number, p: PieceModel): WordsLook | null {
   const paragraphs = p.text?.paragraphs ?? [];
-  const votes = new Map<string, { look: Omit<WordsLook, "words" | "paragraphs">; n: number }>();
+  const votes = new Map<string, { look: Omit<WordsLook, "words" | "paragraphs" | "marked">; n: number }>();
   paragraphs.forEach((para, i) =>
     para.runs.forEach((r, k) => {
       if (r.kind !== "text" && r.kind !== "field") return;
@@ -61,17 +65,26 @@ function lookOf(deck: DeckModel, slide: SlideModel, at: number, p: PieceModel): 
     }),
   );
   const won = [...votes.values()].sort((a, b) => b.n - a.n)[0];
-  return won === undefined
-    ? null
-    : { ...won.look, words: wordsIn(p), paragraphs: paragraphs.filter((x) => paragraphText(x).trim() !== "").length };
+  if (won === undefined) return null;
+  const said = paragraphs.flatMap((x, i) => (paragraphText(x).trim() === "" ? [] : [i]));
+  const marked = effectivePara(deck, slide, { piece: [at] }, said[0] ?? 0).bullet.kind !== "none";
+  return { ...won.look, words: wordsIn(p), paragraphs: said.length, marked };
 }
 
-export const seenOn = (deck: DeckModel, slide: SlideModel, index: number): Seen[] =>
+const HEAD = /<a:(?:head|tail)End\b[^>]*\stype="(?!none)/u;
+const pointsAt = (p: PieceModel, xml: string): boolean =>
+  /arrow|callout/iu.test(p.geometry ?? "") || ((p.kind === "connector" || p.geometry === "line") && HEAD.test(xml.slice(p.src.from, p.src.to)));
+
+/** The slide's pieces as they are seen; `xml` is its part's text. */
+export const seenOn = (deck: DeckModel, slide: SlideModel, index: number, xml: string): Seen[] =>
   slide.pieces.flatMap((piece, at) =>
     piece.hidden || piece.boxFrom === "none"
       ? []
-      : [{ slide, index, at, piece, box: piece.box, look: lookOf(deck, slide, at, piece), draws: drawn(piece) }],
+      : [{ slide, index, at, piece, box: piece.box, look: lookOf(deck, slide, at, piece), draws: drawn(piece), points: pointsAt(piece, xml) }],
   );
+
+/** Whether it draws a fill of its own, stated or by its style. */
+export const isFilled = ({ piece: p }: Seen): boolean => (p.fill === "inherited" ? (p.style?.fill ?? null) !== null : p.fill !== "none");
 
 export const right = (b: Box): number => b.x + b.w;
 export const bottom = (b: Box): number => b.y + b.h;

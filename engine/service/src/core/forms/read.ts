@@ -3,6 +3,7 @@
 // the footer, date and slide number, and what is drawn again and again or frames the slide, which is the deck's own.
 // What is left is of the old deck's subject: a drawing, an arrow on a picture.
 import type { DeckModel, SlideModel } from "../pml/index.ts";
+import { drawingOf, labelsOf, withoutDiagram, type Drawing } from "./drawing.ts";
 import { around, bottom, holds, IN, near, right, sameBox, seenOn, wordsIn, type Seen } from "./seen.ts";
 import { unitsOf, type Units } from "./units.ts";
 
@@ -20,6 +21,8 @@ export interface Read {
   readonly tables: readonly Seen[];
   readonly charts: readonly Seen[];
   readonly pictures: readonly Seen[];
+  /** The room of a drawing of the old subject, in whose stead a new slide has its content; null for none. */
+  readonly drawing: Drawing | null;
   readonly foot: Readonly<Partial<Record<"ftr" | "dt" | "sldNum", Seen>>>;
   /** What the deck draws, back to front: bands, lines, logos. */
   readonly kept: readonly Seen[];
@@ -30,24 +33,38 @@ export interface Read {
 const FOOT = { ftr: "ftr", dt: "dt", sldNum: "sldNum" } as const;
 const isFoot = (t: string | undefined): t is keyof typeof FOOT => t !== undefined && t in FOOT;
 const area = (s: Seen): number => s.box.w * s.box.h;
+/** The share of the slide a picture or a table takes that has a place; a smaller one is a mark or a part of a drawing. */
+const PICTURE = 0.04;
 const digits = /^[^\p{L}]*\d{1,3}(?:\s*\/\s*\d{1,3})?[^\p{L}\d]*$/u;
 const letters = (s: Seen): number => (s.look?.words.match(/\p{L}/gu) ?? []).length;
 const DATE = /^\W*(?:\d{1,2}[./ -])?(?:\p{L}{3,12}\.? |\d{1,2}[./-])(?:\d{1,2},? )?\d{4}\W*$/u;
 
+/** The most letters of a mark the deck draws over its slides' content. */
+const MARK = 40;
+
 /**
  * Whether what a slide says where its content stands is said there again, not drawn by the deck: the two ways weighed on
  * three slides, one of them lit on each, or an agenda shown once a part. The deck's own words there, a draft's mark, are
- * on most of its slides and in one look. `same`: the pieces of those words in that place, on any slide.
+ * few, on most of its slides and in one look. `same`: the pieces of those words in that place, on any slide.
  */
 function isSaid(cy: number, slides: number, s: Seen, same: readonly Seen[]): boolean {
   const middle = s.box.y + s.box.h / 2;
   if (!/[\p{L}\p{N}]/u.test(wordsIn(s.piece)) || middle < cy * 0.16 || middle > cy * 0.86) return false;
   const on = new Set(same.map((o) => o.index)).size;
-  return on < Math.max(3, slides / 2) || same.some((o) => o.draws !== s.draws || o.look?.rgb !== s.look?.rgb);
+  return wordsIn(s.piece).length > MARK || on < Math.max(3, slides / 2) || same.some((o) => o.draws !== s.draws || o.look?.rgb !== s.look?.rgb);
+}
+
+/**
+ * Whether the deck draws again and again what these slides show, not one drawing built up on slides that follow each
+ * other; `wide`, a picture as large as a photo, is its design at three places apart, a photo shown again at two.
+ */
+function recurs(on: ReadonlySet<number>, slides: number, wide: boolean): boolean {
+  const places = [...on].filter((i) => !on.has(i - 1)).length;
+  return on.size > 1 && (on.size * 2 >= slides || places > (wide ? 2 : 1));
 }
 
 /** The pieces that stand with the same drawing, words and box on two slides or more, or whose picture two slides show. */
-function repeated(cy: number, all: readonly (readonly Seen[])[]): ReadonlySet<Seen> {
+function repeated({ cx, cy }: DeckModel["size"], all: readonly (readonly Seen[])[]): ReadonlySet<Seen> {
   const groups = new Map<string, Seen[]>();
   for (const s of all.flat()) groups.set(wordsIn(s.piece), [...(groups.get(wordsIn(s.piece)) ?? []), s]);
   const out = new Set<Seen>();
@@ -55,8 +72,8 @@ function repeated(cy: number, all: readonly (readonly Seen[])[]): ReadonlySet<Se
     for (const s of g) {
       const logo = s.piece.picture !== null && s.piece.picture.media !== null;
       const same = g.filter((o) => sameBox(o.box, s.box));
-      const again = g.some((o) => o.index !== s.index && o.draws === s.draws && (logo || same.includes(o)));
-      if (again && !isSaid(cy, all.length, s, same)) out.add(s);
+      const on = new Set(g.filter((o) => o.draws === s.draws && (logo || same.includes(o))).map((o) => o.index));
+      if (recurs(on, all.length, logo && area(s) >= PICTURE * cx * cy) && !isSaid(cy, all.length, s, same)) out.add(s);
     }
   return out;
 }
@@ -89,7 +106,7 @@ function titlePlace(deck: DeckModel, slides: readonly (readonly Seen[])[]): Deck
 function titleOf(d: Deck, ps: readonly Seen[]): Seen | null {
   const own = ps.find((p) => p.piece.placeholder?.type === "title" || p.piece.placeholder?.type === "ctrTitle");
   if (own?.look != null) return own;
-  const words = ps.filter((p) => isWords(p) && !inFoot(d.deck, p) && letters(p) > 1);
+  const words = ps.filter((p) => isWords(p) && !inFoot(d.deck, p) && letters(p) > 1 && !(p.piece.placeholder !== null && p.look?.marked === true));
   const at = d.titleAt;
   const habit = at === null ? undefined : words.find((p) => near(p.box.y, at.y, 0.15) && p.look?.sizePt === at.sizePt);
   if (habit !== undefined) return habit;
@@ -98,11 +115,12 @@ function titleOf(d: Deck, ps: readonly Seen[]): Seen | null {
   return top !== undefined && (top.look?.sizePt ?? 0) >= 20 && (top.look?.sizePt ?? 0) > Math.max(0, ...next) ? top : null;
 }
 
-/** Whether a wordless piece no other slide draws frames the slide: it runs along an edge, a side or its title. */
+/** Whether a piece no other slide draws frames the slide: it runs along an edge, a side or its title, says and points at nothing. */
 function frames(d: Deck, s: Seen, title: Seen | null, content: readonly Seen[]): boolean {
   const { cx, cy } = d.deck.size;
   const b = s.box;
-  if (b.x <= 0.05 * IN || b.y <= 0.05 * IN || right(b) >= cx - 0.05 * IN || bottom(b) >= cy - 0.05 * IN) return true;
+  if (onEdge(d, s)) return true;
+  if (wordsIn(s.piece) !== "" || s.points) return false;
   if (b.w >= cx * 0.7 || b.h >= cy * 0.7) return true;
   if (content.some((c) => c !== s && holds(b, c.box))) return true;
   if (title === null) return content.length < 4;
@@ -110,6 +128,12 @@ function frames(d: Deck, s: Seen, title: Seen | null, content: readonly Seen[]):
   const t = title.box;
   const beside = b.x < right(t) + 0.6 * IN && right(b) > t.x - 0.6 * IN && b.y < bottom(t) + 0.8 * IN && bottom(b) > t.y - 1.2 * IN;
   return (thin && beside) || content.length < 4;
+}
+
+/** Whether the piece reaches an edge of the slide. */
+function onEdge(d: Deck, { box: b }: Seen): boolean {
+  const { cx, cy } = d.deck.size;
+  return b.x <= 0.05 * IN || b.y <= 0.05 * IN || right(b) >= cx - 0.05 * IN || bottom(b) >= cy - 0.05 * IN;
 }
 
 type Sorted = { -readonly [K in "texts" | "tables" | "charts" | "pictures" | "kept" | "left"]: Seen[] };
@@ -150,8 +174,6 @@ function subtitleOf(title: Seen | null, texts: readonly Seen[], usual: boolean, 
   return under.sort((a, b) => a.box.y - b.box.y)[0] ?? null;
 }
 
-const PICTURE = 0.04;
-
 /** Units that are pictures with words to each, as people are shown, have a place for each picture and text instead. */
 function drawnUnits(pieces: readonly Seen[]): Units | null {
   const units = unitsOf(pieces);
@@ -168,14 +190,14 @@ function readSlide(d: Deck, ps: readonly Seen[], slide: SlideModel, index: numbe
   const title = titleOf(d, ps.filter((p) => !feet.has(p)));
   const rest = ps.filter((p) => p !== ground && p !== title && !feet.has(p) && !isFoot(p.piece.placeholder?.type));
   const own = rest.filter((p) => p.piece.placeholder === null && !d.again.has(p) && p.piece.table === null && p.piece.kind !== "chart");
-  const units = drawnUnits(own);
+  const units = withoutDiagram(d.deck, drawnUnits(own), own);
   const inUnits = new Set(units === null ? [] : [...units.units.flat(), ...units.joins]);
   const strays = new Set(units?.strays ?? []);
   const sorted: Sorted = { texts: [], tables: [], charts: [], pictures: [], kept: [], left: [] };
   const content = rest.filter((p) => !d.again.has(p) && (p.look !== null || p.piece.kind !== "shape"));
   for (const p of rest) {
     if (inUnits.has(p)) continue;
-    if (p.piece.table !== null) sorted.tables.push(p);
+    if (p.piece.table !== null) (area(p) >= PICTURE * size ? sorted.tables : sorted.left).push(p);
     else if (p.piece.kind === "chart") sorted.charts.push(p);
     else if (p.piece.placeholder !== null) (p.piece.picture !== null ? sorted.pictures : p.look === null ? sorted.left : sorted.texts).push(p);
     else if (d.again.has(p)) sorted.kept.push(p);
@@ -187,13 +209,23 @@ function readSlide(d: Deck, ps: readonly Seen[], slide: SlideModel, index: numbe
   }
   const usual = title !== null && d.titleAt !== null && near(title.box.y, d.titleAt.y, 0.15) && title.look?.sizePt === d.titleAt.sizePt;
   const alone = units === null && sorted.tables.length + sorted.charts.length + sorted.pictures.length === 0;
-  const subtitle = subtitleOf(title, sorted.texts, usual || d.titleAt === null, alone);
-  return { slide, index, ground, title, usual, subtitle, units, foot, ...sorted, texts: sorted.texts.filter((p) => p !== subtitle) };
+  const under = (): Seen | null => subtitleOf(title, sorted.texts, usual || d.titleAt === null, alone);
+  const first = under();
+  const loose = [...sorted.texts, ...sorted.kept, ...sorted.left].filter((p) => p !== first && !d.again.has(p));
+  const labels = new Set(labelsOf(d.deck, sorted.texts.filter((p) => p !== first), [...loose, ...sorted.pictures]));
+  const drawn = labels.size === 0 ? [] : loose.filter((p) => labels.has(p) || (p.look === null && !onEdge(d, p) && p.piece.placeholder === null));
+  const gone = new Set(drawn);
+  for (const k of ["texts", "kept", "left"] as const) sorted[k] = sorted[k].filter((p) => !gone.has(p));
+  sorted.left.push(...drawn);
+  const subtitle = under();
+  const others = [...sorted.texts, ...sorted.tables, ...sorted.charts, ...sorted.pictures].filter((p) => p !== subtitle);
+  const drawing = units !== null || sorted.tables.length + sorted.charts.length > 0 ? null : drawingOf(d.deck, title, drawn, others);
+  return { slide, index, ground, title, usual, subtitle, units, drawing, foot, ...sorted, texts: sorted.texts.filter((p) => p !== subtitle) };
 }
 
 /** Every slide of the deck, read. */
-export function readSlides(deck: DeckModel): Read[] {
-  const slides = deck.slides.map((s, i) => seenOn(deck, s, i));
-  const d: Deck = { deck, slides, again: repeated(deck.size.cy, slides), titleAt: titlePlace(deck, slides) };
+export function readSlides(deck: DeckModel, source: (s: SlideModel) => string): Read[] {
+  const slides = deck.slides.map((s, i) => seenOn(deck, s, i, source(s)));
+  const d: Deck = { deck, slides, again: repeated(deck.size, slides), titleAt: titlePlace(deck, slides) };
   return deck.slides.map((s, i) => readSlide(d, slides[i] ?? [], s, i));
 }

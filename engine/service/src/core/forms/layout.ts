@@ -111,6 +111,7 @@ function placesOf(x: FormContext, f: Form, t: XmlTokens): Map<number, Place> {
     const at = Math.min(...r.units.units.flat().map((s) => s.at));
     out.set(at, { ...frame, ph: `idx="${++idx}"`, name: "Content Placeholder", box: r.units.box });
   }
+  if (r.drawing !== null) out.set(r.drawing.at, { ...frame, ph: `idx="${++idx}"`, name: "Content Placeholder", box: r.drawing.box });
   for (const s of r.pictures) out.set(s.at, { ...frame, ph: `type="pic" idx="${++idx}"`, name: "Picture Placeholder", box: s.box, like: s, look: placeLook(x.plan, deck, s), text: NO_WORDS });
   for (const [type, s] of Object.entries(r.foot) as ["dt" | "ftr" | "sldNum", Seen][])
     out.set(s.at, { ...FEET[type], box: s.box, like: s, look: placeLook(x.plan, deck, s), body: bodyXml(deck, s, "a:"), list: listStyle(deck, t, s, "a:", 1) });

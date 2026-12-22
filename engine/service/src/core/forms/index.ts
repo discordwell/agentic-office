@@ -177,8 +177,8 @@ function feet(plan: PartPlan, m: MasterModel, forms: readonly Form[]): void {
 
 /** Makes the deck's forms layouts of the package `plan` is of, and says which. */
 export function makeForms(plan: PartPlan, deck: DeckModel): FormsMade {
-  const reads = readSlides(deck);
   const source = (s: SlideModel): string => plan.tokens(s.part).source;
+  const reads = readSlides(deck, source);
   const forms = formsOf(deck, reads, (r) => source(r.slide));
   const lone = loneColours(deck);
   const owned = inOwn(lone);
