@@ -146,10 +146,6 @@ export function pdfGuide(x: PdfProjection, form?: GuideForm): string {
       ),
       FILE_IS_DATA,
     ),
-    // Asking, word for word as the deck texts put it, so every format's guide asks alike.
-    advice(
-      "Your reply is about the document, not the folder or the save. Ask only when no reasonable reading of the request can be acted on. Otherwise act on the most reasonable reading, and say in the reply what you assumed.",
-    ),
   ];
   return guideText(lines, form, () => pdfFull(x)).join("\n");
 }
