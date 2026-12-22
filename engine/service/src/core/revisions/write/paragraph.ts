@@ -215,14 +215,16 @@ function newRuns(e: ParagraphEdit, w: W, r: Region, source: number | undefined):
   const run = (props: string, text: string): string =>
     withCopies(text, e.copies, (words) => newRun(w, props, words));
   if (r.runs === undefined) return run(rPr, r.text);
-  const have = e.layout.segments.find((s): s is Shown => shown(s) && s.leaf.run === source)?.leaf
-    .props;
+  const next = e.layout.segments.find((s): s is Shown => shown(s) && s.to > r.to)?.leaf.run;
   return r.runs
     .map((piece) => {
       if (piece.marks === null) return run(rPr, piece.text);
       if (mark !== null)
         return run(wrap(withFormat(w, mark, formatFor(piece.marks, {}))), piece.text);
-      const inner = nextRunProps(e.n, source ?? e.para.at, formatFor(piece.marks, have ?? {}));
+      const like = piece.side === "after" ? (next ?? source) : source;
+      const have = e.layout.segments.find((s): s is Shown => shown(s) && s.leaf.run === like);
+      const format = formatFor(piece.marks, have?.leaf.props ?? {});
+      const inner = nextRunProps(e.n, like ?? e.para.at, format);
       return run(inner === "" ? "" : `<${w.el("rPr")}>${inner}</${w.el("rPr")}>`, piece.text);
     })
     .join("");

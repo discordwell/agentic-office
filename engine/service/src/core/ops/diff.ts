@@ -3,6 +3,8 @@
 // line break (↵), a paragraph break, a run of spaces, or one punctuation mark.
 import type { Mark } from "@agentic-office/contracts";
 import { foldMap } from "@agentic-office/contracts/fold";
+import type { TypedSpan } from "@agentic-office/types";
+import { addedFitted, type Fit } from "./added-fit.ts";
 import { isWord, WORD_SOURCE } from "./words.ts";
 
 export interface Token {
@@ -38,11 +40,15 @@ export interface Region {
   readonly at?: number;
   /** `text` as the pieces the agent marked (marked.ts); absent: one run with what it replaces. */
   readonly runs?: readonly NewRun[];
+  /** The words alone would put it later: it stands where the words kept beside it fit (added-fit.ts). */
+  readonly slid?: true;
 }
 /** A piece of new text: the marks the line shows and drops, or null for the formatting of what it replaces. */
 export interface NewRun {
   readonly text: string;
   readonly marks: readonly Mark[] | null;
+  /** Which words it copies the run of (TypedSpan.side); absent: those it replaces, or those before it. */
+  readonly side?: TypedSpan["side"];
 }
 /** A word the diff keeps: its offset and text in the block, and in the replacement. */
 export interface Kept {
@@ -415,7 +421,7 @@ function stretchesRewritten(
  * The regions that turn `docText` (the span of the document, at offset `base` in its block) into `replace`, and the
  * words kept between them. Equal words are kept as the document has them; folding decides equality unless `exact`.
  * A word kept between two changes leaves them two changes, in both modes, but inside a stretch `rewritable` lets
- * stretchesRewritten strike and type whole.
+ * stretchesRewritten strike and type whole. `fit` tells which of like words are the new ones (added-fit.ts).
  */
 export function wordDiff(
   docText: string,
@@ -423,18 +429,23 @@ export function wordDiff(
   replace: string,
   exact: boolean,
   rewritable: Rewritable | null = null,
+  fit: Fit | null = null,
 ): { readonly regions: Region[]; readonly kept: Kept[] } {
   const a = tokenize(docText);
   const b = tokenize(replace);
   const eq = equalFn(exact);
   const slid = changesSlid(wordsWhole(pairsOf(a, b, eq), a, b), a, b);
   const whole = rewritable === null ? slid : stretchesRewritten(slid, a, b, base, rewritable);
-  const pairs = spacesJoined(spacesOutside(whole, a, b), a, b);
+  const joined = spacesJoined(spacesOutside(whole, a, b), a, b);
+  const { pairs, slid: moved } =
+    fit === null
+      ? { pairs: joined, slid: null }
+      : addedFitted(joined, a, b, fit, (p) => wordsWhole(p, a, b).length === p.length);
   const out: Region[] = [];
   const kept: Kept[] = [];
   let i = 0;
   let j = 0;
-  const flush = (ai: number, bj: number): void => {
+  const flush = (ai: number, bj: number, k: number): void => {
     if (ai === i && bj === j) return;
     const from = base + (a[i]?.at ?? docText.length);
     const to = base + (ai < a.length ? (a[ai]?.at ?? docText.length) : docText.length);
@@ -446,10 +457,11 @@ export function wordDiff(
         .map((t) => t.text)
         .join(""),
       at: b[j]?.at ?? replace.length,
+      ...(moved?.has(k) === true ? { slid: true as const } : {}),
     });
   };
-  for (const [ai, bj] of pairs) {
-    flush(ai, bj);
+  for (const [k, [ai, bj]] of pairs.entries()) {
+    flush(ai, bj, k);
     const doc = a[ai];
     const given = b[bj];
     if (doc !== undefined && given !== undefined)
@@ -457,7 +469,7 @@ export function wordDiff(
     i = ai + 1;
     j = bj + 1;
   }
-  flush(a.length, b.length);
+  flush(a.length, b.length, pairs.length);
   return { regions: out, kept };
 }
 

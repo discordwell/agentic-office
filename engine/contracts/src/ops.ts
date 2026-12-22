@@ -21,6 +21,7 @@ import type {
   NewLink,
   OpId,
   ReplaceText,
+  TypedSpan,
   ReplyComment,
   ResolveComment,
   DeleteComment,
@@ -90,10 +91,15 @@ export interface ProposalEntry {
   /** What a review_revisions op decided; absent for every other op. */
   readonly decisions?: readonly ReviewDecision[];
 }
-export const MarkSpanSchema: Schema<MarkSpan> = z.strictObject({
+const SPAN = {
   from: z.number().int().min(0),
   to: z.number().int().min(0),
   marks: z.array(z.enum(["b", "i", "u", "s", "sup", "sub"])),
+};
+export const MarkSpanSchema: Schema<MarkSpan> = z.strictObject(SPAN);
+const TypedSpanSchema: Schema<TypedSpan> = z.strictObject({
+  ...SPAN,
+  side: opt(z.enum(["before", "after"])),
 });
 /** A field's or an equation's token, as the projection shows it (NewBlock.fields, ReplaceText.fields). */
 const FIELD_TOKEN = z.string().regex(/^⟦(?:field|equation) [^⟦⟧]+⟧$/u);
@@ -102,7 +108,7 @@ export const ReplaceTextSchema: Schema<ReplaceText> = z.strictObject({
   anchor: AnchorIdSchema,
   expect: z.string(),
   replace: z.string(),
-  marks: opt(z.array(MarkSpanSchema)),
+  marks: opt(z.array(TypedSpanSchema)),
   occurrence: opt(z.number().int().min(1)),
   exact: opt(z.boolean()),
   fields: opt(z.array(FIELD_TOKEN)),

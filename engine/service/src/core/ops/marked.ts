@@ -4,9 +4,10 @@
 // that stay is doc.format's, and new text with no marks takes what it replaces.
 import type { InlineToken, Mark, RefusalReason } from "@agentic-office/contracts";
 import { MARK_ORDER } from "@agentic-office/contracts/marks";
-import type { MarkSpan } from "@agentic-office/types";
+import type { MarkSpan, TypedSpan } from "@agentic-office/types";
 import type { RunFormat } from "../revisions/write/format.ts";
 import type { RunProps } from "../styles/index.ts";
+import type { Fit } from "./added-fit.ts";
 import type { Kept, NewRun } from "./diff.ts";
 
 const union = (a: readonly Mark[], b: readonly Mark[]): Mark[] =>
@@ -16,7 +17,7 @@ const union = (a: readonly Mark[], b: readonly Mark[]): Mark[] =>
 export function runsOf(
   text: string,
   at: number,
-  spans: readonly MarkSpan[] | undefined,
+  spans: readonly TypedSpan[] | undefined,
   drop: readonly Mark[],
 ): NewRun[] | undefined {
   const inside = (spans ?? []).filter((s) => s.to > at && s.from < at + text.length);
@@ -27,12 +28,19 @@ export function runsOf(
     const from = Math.max(0, s.from - at);
     const to = Math.min(text.length, s.to - at);
     if (from > pos) out.push({ text: text.slice(pos, from), marks: null });
-    out.push({ text: text.slice(from, to), marks: union(s.marks, drop) });
+    const side = s.side === undefined ? {} : { side: s.side };
+    out.push({ text: text.slice(from, to), marks: union(s.marks, drop), ...side });
     pos = to;
   }
   if (pos < text.length) out.push({ text: text.slice(pos), marks: null });
   return out;
 }
+
+/** The words of a span that names its side are the new ones, so none of them is a word kept (added-fit.ts). */
+export const sidesFit = (spans: readonly TypedSpan[]): Fit => ({
+  unlike: (_, { at }) => spans.some((s) => s.side !== undefined && s.from <= at && at < s.to),
+  apart: () => false,
+});
 
 const script = (v: RunProps["vert"]): "superscript" | "subscript" | "baseline" =>
   v === "sup" ? "superscript" : v === "sub" ? "subscript" : "baseline";

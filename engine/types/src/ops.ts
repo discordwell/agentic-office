@@ -49,7 +49,7 @@ export interface ReplaceText extends SpanRef {
   /** Match-text notation. "" deletes the span. */
   readonly replace: string;
   /** The spans of `replace` the agent marked. Text outside them takes what it replaces. */
-  readonly marks?: readonly MarkSpan[];
+  readonly marks?: readonly TypedSpan[];
   /**
    * ⟦field …⟧ tokens `replace` adds, each a copy of the field of the block's part that shows it, and ⟦equation …⟧
    * tokens, each a new equation of its linear form.
@@ -61,6 +61,13 @@ export interface MarkSpan {
   readonly from: number;
   readonly to: number;
   readonly marks: readonly ("b" | "i" | "u" | "s" | "sup" | "sub")[];
+}
+/**
+ * A span of words put in where two looks meet, such as the end of an underlined span: `side` names the words whose
+ * run they copy, those before them or those after them, which says too that they are the new ones among like words.
+ */
+export interface TypedSpan extends MarkSpan {
+  readonly side?: "before" | "after";
 }
 export interface InsertBlocks {
   readonly op: "insert_blocks";

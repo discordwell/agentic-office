@@ -4,11 +4,11 @@ import type {
   DocOp,
   IdempotencyKey,
   LinkTarget,
-  MarkSpan,
   NewBlock,
   PageSetup,
   ProposalId,
   SpanRef,
+  TypedSpan,
 } from "@agentic-office/types";
 import type { OpBatch } from "./ops.ts";
 
@@ -204,8 +204,17 @@ function span(op: SpanRef & { readonly op: string }): unknown[] {
 }
 
 /** An op's marked spans, added only when it has some, so an unmarked op keeps its key. */
-const marked = (spans: readonly MarkSpan[] | undefined): unknown[] =>
-  spans === undefined || spans.length === 0 ? [] : [spans.map((s) => [s.from, s.to, [...s.marks]])];
+const marked = (spans: readonly TypedSpan[] | undefined): unknown[] =>
+  spans === undefined || spans.length === 0
+    ? []
+    : [
+        spans.map((s) => [
+          s.from,
+          s.to,
+          [...s.marks],
+          ...(s.side === undefined ? [] : [s.side]),
+        ]),
+      ];
 
 const target = (t: LinkTarget): unknown[] =>
   "url" in t ? ["url", t.url] : ["bookmark", t.bookmark];

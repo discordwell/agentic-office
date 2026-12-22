@@ -1,8 +1,9 @@
 // A line's text as units the word diff can pair: one per character, atom, ⇥ or ↵, each with its marks and link.
-// Their match text is v1's, so tokenize and wordRegions read it as the core reads the block, and the pairs they give
+// Their match text is v1's, so tokenize and wordDiff read it as the core reads the block, and the pairs they give
 // say which words the agent kept, which it changed, and how each kept word's marks moved.
 import type { AtomKind, InlineToken, Mark, RunLook } from "@agentic-office/contracts";
-import { tokenize, wordRegions, type Token } from "../../../core/ops/diff.ts";
+import type { Fit } from "../../../core/ops/added-fit.ts";
+import { tokenize, wordDiff, type Token } from "../../../core/ops/diff.ts";
 import { faceKey, MARK_ORDER } from "@agentic-office/contracts/marks";
 
 export interface Unit {
@@ -51,8 +52,14 @@ export function unitsOf(tokens: readonly InlineToken[], link: string | null = nu
 
 export const textOf = (units: readonly Unit[]): string => units.map((u) => u.ch).join("");
 
-const sameMarks = (a: readonly Mark[], b: readonly Mark[]): boolean =>
+export const sameMarks = (a: readonly Mark[], b: readonly Mark[]): boolean =>
   a.length === b.length && a.every((m) => b.includes(m));
+
+/** Whether two units show the same marks and hand-set face. */
+export const sameLook = (a: Unit, b: Unit): boolean =>
+  sameMarks(a.marks, b.marks) && faceKey(a.look) === faceKey(b.look);
+
+export const isWhite = (u: Unit | undefined): boolean => u?.kind === "text" && /^\s$/u.test(u.ch);
 
 function pushText(out: InlineToken[], ch: string, marks: readonly Mark[], look?: RunLook): void {
   const last = out.at(-1);
@@ -128,6 +135,8 @@ export interface Stretch {
   readonly b1: number;
   readonly n0: number;
   readonly n1: number;
+  /** New words whose place the looks beside them tell, not the text alone (looksFit). */
+  readonly slid?: true;
 }
 export interface Alignment {
   readonly base: Words;
@@ -137,11 +146,50 @@ export interface Alignment {
   readonly stretches: readonly Stretch[];
 }
 
-/** v1's word diff over the two texts, folded, with its regions read back as which words it paired. */
-export function align(base: readonly Unit[], now: readonly Unit[]): Alignment {
+/** The nearest word's unit from i on by `step`, past spaces; undefined where an object or a break comes first. */
+export function wordFrom(units: readonly Unit[], i: number, step: 1 | -1): Unit | undefined {
+  let k = i;
+  while (isWhite(units[k])) k += step;
+  return units[k]?.kind === "text" ? units[k] : undefined;
+}
+
+/**
+ * How two texts' looks fit a pairing of their words (core/ops/added-fit.ts): a word kept looks as it did, and new words
+ * between two looks stand right beside the words that look as they do. A line shows a space at the edge of bold words
+ * as plain, so the words tell it, not the space. A link's edge is links.ts's to settle, so it tells nothing here.
+ */
+function looksFit(b: Words, n: Words): Fit {
+  const placeIn = (w: Words): ((t: Token | undefined) => number) => {
+    const at = new Map(w.tokens.map((t, k) => [t.at, w.from[k] ?? 0]));
+    return (t) => (t === undefined ? w.units.length : (at.get(t.at) ?? 0));
+  };
+  const [was, is] = [placeIn(b), placeIn(n)];
+  return {
+    unlike: (doc, given) => {
+      const [x, y] = [b.units[was(doc)], n.units[is(given)]];
+      return x !== undefined && y !== undefined && x.link === y.link && !sameLook(x, y);
+    },
+    apart: (next, first) => {
+      const p = was(next);
+      const [left, right] = [wordFrom(b.units, p - 1, -1), wordFrom(b.units, p, 1)];
+      const word = wordFrom(n.units, is(first), 1);
+      if (left === undefined || right === undefined || word === undefined) return false;
+      if (left.link !== right.link || sameLook(left, right)) return false;
+      if (sameLook(word, left)) return isWhite(b.units[p - 1]);
+      return sameLook(word, right) && isWhite(b.units[p]);
+    },
+  };
+}
+
+/**
+ * v1's word diff over the two texts, folded, with its regions read back as which words it paired. `looks`: where the
+ * text alone leaves open which of like words are new, the looks tell.
+ */
+export function align(base: readonly Unit[], now: readonly Unit[], looks = false): Alignment {
   const b = wordsOf(base);
   const n = wordsOf(now);
-  const regions = wordRegions(textOf(base), 0, textOf(now), false);
+  const fit = looks ? looksFit(b, n) : null;
+  const { regions } = wordDiff(textOf(base), 0, textOf(now), false, null, fit);
   const pairs: [number, number][] = [];
   const stretches: Stretch[] = [];
   let i = 0;
@@ -152,7 +200,7 @@ export function align(base: readonly Unit[], now: readonly Unit[]): Alignment {
     while (i < b.tokens.length && (b.tokens[i]?.at ?? 0) < r.to) i++;
     let taken = 0;
     while (taken < r.text.length && j < n.tokens.length) taken += n.tokens[j++]?.text.length ?? 1;
-    stretches.push({ b0, b1: i, n0, n1: j });
+    stretches.push({ b0, b1: i, n0, n1: j, ...(r.slid === undefined ? {} : { slid: r.slid }) });
   }
   while (i < b.tokens.length && j < n.tokens.length) pairs.push([i++, j++]);
   return { base: b, now: n, pairs, stretches };

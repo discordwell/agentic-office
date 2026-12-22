@@ -14,6 +14,7 @@ import type {
   OpId,
   Sha256,
   RowHeight,
+  TypedSpan,
 } from "@agentic-office/types";
 import type { EquationPart } from "../marks/equation.ts";
 import { FinishResultSchema, type FinishResult } from "../claim.ts";
@@ -205,7 +206,7 @@ export type FolderChange =
       readonly after: string;
       readonly exact: boolean;
       /** The spans of `after` written with the marks the line gives them (FolderSwitches.newWordMarks). */
-      readonly marks?: readonly MarkSpan[];
+      readonly marks?: readonly TypedSpan[];
       /** The field tokens `after` adds, each a copy of a field of the body (ReplaceText.fields). */
       readonly fields?: readonly string[];
     }

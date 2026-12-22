@@ -26,7 +26,7 @@ import {
 } from "./diff.ts";
 import type { Layout } from "./layout.ts";
 import { layoutOf } from "./layout.ts";
-import { keptMarksProblem, runsOf } from "./marked.ts";
+import { keptMarksProblem, runsOf, sidesFit } from "./marked.ts";
 import { copiesOf, type FieldCopy } from "./field-copy.ts";
 import { longerQuote } from "./found-once.ts";
 import { editProblem } from "./regions.ts";
@@ -256,7 +256,8 @@ function markedDiff(
   docSpan: string,
   rewrite: Rewritable | null,
 ): Found<Region[]> {
-  const diff = wordDiff(docSpan, span.from, op.replace, op.exact === true, rewrite);
+  const fit = op.marks === undefined ? null : sidesFit(op.marks);
+  const diff = wordDiff(docSpan, span.from, op.replace, op.exact === true, rewrite, fit);
   if (op.marks === undefined || op.marks.length === 0) return found(diff.regions);
   const inline = t.block.body.k === "text" ? t.block.body.inline : [];
   const drop = dropOf(inline, styleMarksOf(c.wdoc.sheet, para));
