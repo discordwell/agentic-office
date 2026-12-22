@@ -28,6 +28,7 @@ import { ownAsked, ownMade, ownShown } from "./own-made.ts";
 import { readHandNumbered } from "./hand-numbered.ts";
 import { readLettered } from "./lettered.ts";
 import { listForms, readKinds } from "./relist.ts";
+import { HeadingLinks } from "./heading-links.ts";
 import { checkedLinks } from "./link-check.ts";
 import { readHeadingNumbers, type Headed } from "./heading-number.ts";
 import { readLists } from "./lists.ts";
@@ -164,7 +165,8 @@ export function diffFolder(
   const names = nameNotes(view, readEvery(view, typed), parsed, editable);
   const out = new Collect(base.files.map((f) => f.path));
   const lists = sw.expressible.has("set_list");
-  const typedLinks = view.links ? checkedLinks(view, names.lines, out) : names.lines;
+  const headings = new HeadingLinks(view, names.lines);
+  const typedLinks = view.links ? checkedLinks(view, names.lines, headings, out) : names.lines;
   const closed = closeBreaks(view, lists ? listForms(view, typedLinks, out.notes) : typedLinks);
   const marks = sw.voice === "ao" && sw.expressible.has("format_runs");
   const read = marks ? markPassages(view, closed, styles ?? stylesText(base), out.notes) : closed;
@@ -220,6 +222,7 @@ export function diffFolder(
   for (const [at, on] of notes.waits) places.join([at, on]);
   ownMade(view, out, shown);
   holdSources(view, now, out);
+  headings.put(out, places);
   const looks = spaced ? readStyles(base, styles, out, places) : null;
   out.problems.splice(first, 0, ...(looks?.diff.problems ?? []));
   out.notes.push(...(looks?.diff.notes ?? []));

@@ -171,12 +171,13 @@ const COMMENTS: ReadonlySet<DocOp["op"]> = new Set([
 const NUMBERING: ReadonlySet<string> = new Set(["op", "anchor", "after", "pageNumbersFrom"]);
 
 /**
- * An operation Word has no tracked form for: a link, a picture's alt text, a style's look, the file's properties and
+ * An operation Word has no tracked form for: a link, a bookmark, a picture's alt text, a style's look, the file's properties and
  * language, and the number a section's pages start from where nothing else of its setup changes (core/ops/section.ts).
  */
 const formless = (op: DocOp): boolean =>
   op.op === "set_properties" ||
   op.op === "set_link" ||
+  op.op === "add_bookmark" ||
   op.op === "set_alt" ||
   (op.op === "set_paragraph" && op.toStyle === true) ||
   (op.op === "set_section" && Object.keys(op).every((k) => NUMBERING.has(k)));

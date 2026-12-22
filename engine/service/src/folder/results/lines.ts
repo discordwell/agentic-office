@@ -254,8 +254,10 @@ function opWords(
   if (op.op === "set_table")
     return `${tableWords(op)}${tablePendingWords(op, receipt === undefined ? [] : [receipt])}`;
   if (op.op === "set_equation") return `equation ${op.equation} written: ${op.text}`;
-  // Word tracks no link, no address and no alt text: rejecting the changes leaves it as written.
+  // Word tracks no link, no address, no bookmark and no alt text: rejecting the changes leaves it as written.
   const tracked = receipt?.mode === "tracked";
+  if (op.op === "add_bookmark")
+    return `bookmark "${op.name}" put on this heading for the links to it${tracked ? notTracked("a bookmark") : ""}`;
   if (op.op === "set_alt")
     return `alt text of its ${pictureOf(f.base, op)} ${op.text === "" ? "taken off" : `now "${op.text}"`}${tracked ? notTracked("an alt text") : ""}`;
   const led =

@@ -4,9 +4,9 @@
 // markers would keep the paragraph they stand in when the text goes (core/ops/delete.ts), with the answers to comments
 // of a paragraph the text moves, then the decisions of other
 // authors' insertions whose words the text takes out (decided.ts), then a save's text operations in one batch, then
-// its format operations in line order, then its links and other constructs, then the document's language, then its
-// comment writes, then its reviews together, then its comments on words a reject brings back (restored.ts), then a
-// section's own header or footer; a saved line put back is its own
+// its format operations in line order, then the bookmarks its links lead to, then its links and other constructs,
+// then the document's language, then its comment writes, then its reviews together, then its comments on words a
+// reject brings back (restored.ts), then a section's own header or footer; a saved line put back is its own
 // batch first, since apply routes a batch by its first operation. At most DOC_MAX_OPS operations go in one batch.
 // Batch k's base is the folder's draft plus k, the draft the batches before it leave: on the folder's draft itself, a
 // later batch that touches a block an earlier one changed is refused stale_target by your_op.
@@ -36,6 +36,7 @@ export type Cut =
   | "keep"
   | "cells"
   | "away"
+  | "place"
   | "construct"
   | "language"
   | "comment"
@@ -95,6 +96,7 @@ export const CUTS: readonly Cut[] = [
   "keep",
   "cells",
   "away",
+  "place",
   "construct",
   "language",
   "comment",
@@ -120,7 +122,7 @@ const CUT_OF: { readonly [K in DocOp["op"]]: Cut } = {
   fill_slot: "construct",
   fill_place: "construct",
   set_control: "construct",
-  add_bookmark: "construct",
+  add_bookmark: "place",
   set_custom_xml: "construct",
   set_check: "construct",
   set_alt: "construct",

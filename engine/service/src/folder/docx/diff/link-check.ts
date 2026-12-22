@@ -1,19 +1,21 @@
 // The links an agent's lines write, read before a save compares the lines. An address a program can open, or a
-// bookmark the file has, stays; any other is taken back to the link its words had, or to none, and said with what to
+// bookmark the file has, stays, and the name of a heading by its words leads to a bookmark the save puts there
+// (heading-links.ts); any other is taken back to the link its words had, or to none, and said with what to
 // write, and the line's other edits go on. A line with no other edit is refused, so its files keep it as it was typed.
 import type { InlineToken } from "@agentic-office/contracts";
-import type { FolderLine } from "@agentic-office/contracts/folder";
+import type { FolderLine, LineAt } from "@agentic-office/contracts/folder";
 import { isAddress, linkedForm, linkedWords, targetsIn } from "@agentic-office/contracts/marks";
 import type { Anchored, BaseView } from "./base.ts";
 import { quotesIn, withQuotes } from "./box-lines.ts";
 import type { Collect } from "./collect.ts";
+import type { HeadingLinks } from "./heading-links.ts";
 import { lineText } from "./line.ts";
 import { problem } from "./problems.ts";
 import { textOf, unitsOf } from "./units.ts";
 
 type Link = Extract<InlineToken, { t: "link" }>;
-/** Why a link on these words cannot lead to `target`, or null. */
-type Why = (words: string, target: string) => string | null;
+/** Where a link on these words leads that was typed to lead to `target`, or why it cannot be written. */
+type Led = (words: string, target: string) => { readonly to: string } | { readonly why: string };
 
 const linksOf = (tokens: readonly InlineToken[]): Link[] =>
   tokens.flatMap((t) => (t.t === "link" ? [t] : []));
@@ -39,7 +41,7 @@ const shownTargets = (view: BaseView): ReadonlySet<string> =>
   new Set([...view.entries.values()].flatMap((e) => leadsTo(e.line)));
 
 /** A text box's line with each link a save cannot write as `was` has it; what is said of each goes in `said`. */
-function settledBox(raw: string, was: string, no: Why, said: Set<string>): string {
+function settledBox(raw: string, was: string, led: Led, said: Set<string>): string {
   const before = quotesIn(was) ?? [];
   const now = (quotesIn(raw) ?? []).map((text, k) => {
     const had = targetsIn(before[k] ?? "");
@@ -48,9 +50,9 @@ function settledBox(raw: string, was: string, no: Why, said: Set<string>): strin
       linkedWords(text).map((s) => {
         if (s.target === null) return s;
         const old = had[at++] ?? null;
-        const why = no(s.words, s.target);
-        if (why === null) return s;
-        said.add(why);
+        const leads = led(s.words, s.target);
+        if ("to" in leads) return { ...s, target: leads.to };
+        said.add(leads.why);
         return { ...s, target: old };
       }),
     );
@@ -59,10 +61,17 @@ function settledBox(raw: string, was: string, no: Why, said: Set<string>): strin
 }
 
 /** Why a link to `target` cannot be written, and what to write. */
-function saidOf(words: string, target: string, names: readonly string[]): string {
+function saidOf(
+  words: string,
+  target: string,
+  names: readonly string[],
+  fits: readonly FolderLine[],
+): string {
   const head = `The link on "${words.trim()}" was not written:`;
   if (!target.startsWith("#"))
     return `${head} "${target}" is no whole address. Write one such as https://… or mailto:…, or #name for a bookmark.`;
+  if (fits.length > 1)
+    return `${head} "${target.slice(1)}" names ${fits.length} headings (${fits.map((l) => `${l.at.file} line ${l.at.line}`).join(", ")}). Give the one you mean words of its own, or link to a bookmark.`;
   const has =
     names.length === 0
       ? "it has none"
@@ -70,14 +79,14 @@ function saidOf(words: string, target: string, names: readonly string[]): string
           .slice(0, 5)
           .map((n) => `#${n}`)
           .join(", ")}${names.length > 5 ? " and others" : ""}`;
-  return `${head} the file has no bookmark "${target.slice(1)}"; ${has}.`;
+  return `${head} no heading has those words, and the file has no bookmark "${target.slice(1)}"; ${has}.`;
 }
 
 /** A line's words with each link a save cannot write as `was` has it; what is said of each goes in `said`. */
 function settled(
   tokens: readonly InlineToken[],
   was: readonly InlineToken[],
-  no: Why,
+  led: Led,
   said: Set<string>,
 ): readonly InlineToken[] {
   const now = linksOf(tokens);
@@ -89,10 +98,11 @@ function settled(
   )[0];
   return tokens.flatMap((t): InlineToken[] => {
     if (t.t === "atom" && quotesIn(t.token) !== null)
-      return [{ ...t, token: settledBox(t.token, box ?? "", no, said) }];
-    const why = t.t === "link" ? no(wordsOf(t.children), t.target) : null;
-    if (t.t !== "link" || why === null) return [t];
-    said.add(why);
+      return [{ ...t, token: settledBox(t.token, box ?? "", led, said) }];
+    if (t.t !== "link") return [t];
+    const leads = led(wordsOf(t.children), t.target);
+    if ("to" in leads) return [{ ...t, target: leads.to }];
+    said.add(leads.why);
     const words = wordsOf(t.children);
     const old =
       had.length === now.length
@@ -121,34 +131,41 @@ const readOf = (l: FolderLine): string =>
 export function checkedLinks(
   view: BaseView,
   now: ReadonlyMap<string, readonly FolderLine[]>,
+  headings: HeadingLinks,
   out: Collect,
 ): ReadonlyMap<string, readonly FolderLine[]> {
   const names = view.base.bookmarks ?? [];
   let shown: ReadonlySet<string> | null = null;
-  const no: Why = (words, target) => {
-    if (isAddress(target) || (target.startsWith("#") && names.includes(target.slice(1))))
-      return null;
+  const known = (target: string): boolean =>
+    isAddress(target) || (target.startsWith("#") && names.includes(target.slice(1)));
+  const ledFrom = (at: LineAt, had: readonly string[]): Led => (words, target) => {
+    if (known(target) || had.includes(target)) return { to: target };
+    const fits = target.startsWith("#") ? headings.fits(target) : [];
+    const [only] = fits;
+    if (only !== undefined && fits.length === 1) return { to: headings.lead(only, target, at) };
     shown ??= shownTargets(view);
-    return shown.has(target) ? null : saidOf(words, target, names);
+    return shown.has(target) ? { to: target } : { why: saidOf(words, target, names, fits) };
   };
   const lineOf = (l: Anchored): FolderLine => {
-    if (leadsTo(l).every((target) => no("", target) === null)) return l;
+    const targets = leadsTo(l);
+    if (targets.every(known)) return l;
     const base = l.anchor === "new" ? undefined : view.entries.get(l.anchor)?.line;
+    const led = ledFrom(l.at, base === undefined ? [] : leadsTo(base));
     const said = new Set<string>();
     const line: Anchored =
       l.kind === "block"
-        ? { ...l, text: settled(l.text, base?.kind === "block" ? base.text : [], no, said) }
+        ? { ...l, text: settled(l.text, base?.kind === "block" ? base.text : [], led, said) }
         : l.kind === "row"
           ? {
               ...l,
               cells: l.cells.map((c, k) =>
                 c.map((p, j) =>
-                  settled(p, base?.kind === "row" ? (base.cells[k]?.[j] ?? []) : [], no, said),
+                  settled(p, base?.kind === "row" ? (base.cells[k]?.[j] ?? []) : [], led, said),
                 ),
               ),
             }
           : l.kind === "fixed"
-            ? { ...l, raw: settledBox(l.raw, base?.kind === "fixed" ? base.raw : "", no, said) }
+            ? { ...l, raw: settledBox(l.raw, base?.kind === "fixed" ? base.raw : "", led, said) }
             : l;
     const alone = base !== undefined && readOf(line) === readOf(base);
     for (const s of said)
