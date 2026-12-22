@@ -88,7 +88,7 @@ describe("a report with a table", () => {
     expect(m.out.text.split("\n")[0]).toBe(
       "table.docx: made from table.pdf (1 page): a title, 4 headings, 5 paragraphs, no lists, 1 table.",
     );
-    expect(m.out.text).toContain("Left out of the body: page numbers (page 1)");
+    expect(m.out.text).toContain('header and footer, once each: page numbers, fields Word counts ("1").');
     expect(m.body.map((l) => l.replace(/\[[^\]]*\] /gu, ""))).toContain("| Church gate | 120 | Ruts filled, new stone | 840 |");
     expect(m.words).toEqual(fixtureWords("table.txt"));
   }, MS);
@@ -190,7 +190,7 @@ describe("a section a page, under a running head that holds a number", () => {
   it("names the running head once, apart from the page numbers", async () => {
     const m = await made("breaks.pdf");
     expect(m.out.text).toContain(
-      'Left out of the body: running heads and feet "Quernby lane orchard, notes for year 3", and page numbers (pages 1, 2 and 3);',
+      'header and footer, once each: "Quernby lane orchard, notes for year 3" and page numbers, fields Word counts ("1").',
     );
   }, MS);
 

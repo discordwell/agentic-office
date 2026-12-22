@@ -34,13 +34,13 @@ describe("a Word file from an untagged report PDF", () => {
     made = await runAo(["new", docx, "--from", pdf], { PATH: "" });
   }, MS);
 
-  it("says what it made, its page set-up and body font, and what it left out", () => {
+  it("says what it made, its page set-up and body font, and what its header and footer hold", () => {
     expect(made.exit).toBe(0);
     const said = made.text.split("\n");
     expect(said.slice(0, 4)).toEqual([
       "survey.docx: made from survey.pdf (2 pages): a title, 7 headings, 12 paragraphs, no lists.",
       "Its page set-up is the PDF's: A4 portrait, margins 20 mm; body text Calibri 11 pt.",
-      'Left out of the body: running heads and feet "Quillby Reservoir survey", and page numbers ("Page 1 of 2", pages 1 and 2); the Word file has no header or footer for them (header-footer.md makes one).',
+      `The running heads and feet are the Word file's header and footer, once each: "Quillby Reservoir survey" and page numbers, fields Word counts ("Page 1 of 2").`,
       "Carlito, a font of the PDF, is set as Calibri, which has its widths.",
     ]);
     expect(made.text).toContain("survey.docx.ao/ holds the document as text");
@@ -90,7 +90,7 @@ describe("a tagged drawing of the same report", () => {
     expect((await runAo(["new", plain.docx, "--from", plain.pdf], { PATH: "" })).exit).toBe(0);
     const out = await runAo(["new", tagged.docx, "--from", tagged.pdf], { PATH: "" });
     expect(out.exit).toBe(0);
-    expect(out.text).toContain('page numbers ("Page 1 of 2", pages 1 and 2)');
+    expect(out.text).toContain('page numbers, fields Word counts ("Page 1 of 2")');
     expect(lines(tagged.docx)).toEqual(lines(plain.docx));
   }, 2 * MS);
 });

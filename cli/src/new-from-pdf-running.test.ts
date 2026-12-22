@@ -10,8 +10,8 @@ import { wordFactsOf } from "./testing/pdf-word.ts";
 afterAll(removeCopies);
 const MS = 120_000;
 
-/** What the pages drawn are made into: each paragraph of the file as "style words", and the receipt's line on what was left out. */
-async function made(pages: readonly (readonly string[])[]): Promise<{ lines: string[]; left: string; margins: string }> {
+/** What the pages drawn are made into: each paragraph as "style words", and the receipt's lines on what was left out and on the header and footer. */
+async function made(pages: readonly (readonly string[])[]): Promise<{ lines: string[]; left: string; heads: string; margins: string }> {
   const pdf = written("drawn.pdf", drawnPdf(pages));
   const docx = pdf.replace(/\.pdf$/u, ".docx");
   const out = await runAo(["new", docx, "--from", pdf], { PATH: "" });
@@ -19,6 +19,7 @@ async function made(pages: readonly (readonly string[])[]): Promise<{ lines: str
   return {
     lines: wordFactsOf(docx).paragraphs.map((p) => (p.style === null ? p.text : `${p.style}: ${p.text}`)),
     left: out.text.split("\n").find((l) => l.startsWith("Left out of the body")) ?? "",
+    heads: out.text.split("\n").find((l) => l.startsWith("The running heads")) ?? "",
     margins: /, margins ([^;.]+)/u.exec(out.text)?.[1] ?? "",
   };
 }
@@ -67,8 +68,9 @@ describe("lines at the head or foot of the pages alike but for their digits", ()
     for (const own of ["Tide table 21", "Tide table 22", "Tide table 23", "on: 3410.25", "on: 3987.25", "on: 4564.25"])
       expect(all).toContain(own);
     expect(all).not.toContain("The boathouse book");
-    expect(m.left).toContain('"The boathouse book"');
-    expect(m.left).toContain("page numbers (pages 1, 2 and 3)");
+    expect(m.heads).toContain('"The boathouse book"');
+    expect(m.heads).toContain('page numbers, fields Word counts ("1")');
+    expect(m.left).toBe("");
   }, MS);
 });
 
