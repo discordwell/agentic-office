@@ -73,6 +73,14 @@ const FRONT =
   /^in front of (.+?) ?\{([a-z0-9]+)\}(.*?), overlapping it by ([\d.]+ × [\d.]+) in(, covering its text)?(?:; moving it (\w+) ([\d.]+) in clears it)?((?:;|, or) its line moved above)?/u;
 const PICTURED = /^(?:picture|chart)\b/u;
 
+/** Whether the piece whose line is `own` has the other's whole box inside its own. */
+function holdsAll(own: string, other: string): boolean {
+  const [a, b] = [own, other].map((l) => (BOX.exec(l) ?? []).slice(1).map(Number));
+  const [x = 0, y = 0, w = 0, h = 0] = a ?? [];
+  const [ox = 0, oy = 0, ow = 0, oh = 0] = b ?? [];
+  return ox >= x && oy >= y && ox + ow <= x + w && oy + oh <= y + h;
+}
+
 /** Words with nothing behind them on a picture or a chart are a caption or a label more often than a fault: null. */
 function frontTold(f: Standing, lines: readonly string[], foot: number | null): Told | null {
   const m = FRONT.exec(f.text);
@@ -83,9 +91,11 @@ function frontTold(f: Standing, lines: readonly string[], foot: number | null): 
   const what = `${kind}${words === "" ? "" : ` "${cut(words)}"`}`;
   const own = lines[lineOfPiece(lines, pieceOf(f))] ?? "";
   const move = side === "" ? null : moveText(own, side, Number(by), foot);
+  // A picture that meets the edge of some words is moved clear of them; a panel, or a photo with its caption on it, goes behind.
+  const under = behind !== "" && (move === null || !PICTURED.test(nameOf(f)) || holdsAll(own, lines[lineOfPiece(lines, other)] ?? ""));
   return {
     seen: covers === "" ? `it runs over the ${what}, ${size} in of it` : `it hides words of the ${what}, ${size} in of it`,
-    fix: behind !== "" ? `move its line above {${other}}'s, which draws it behind` : move ?? "move one of the two clear of the other, or make it smaller",
+    fix: under ? `move its line above {${other}}'s, which draws it behind` : move ?? "move one of the two clear of the other, or make it smaller",
     rank: 1,
   };
 }
