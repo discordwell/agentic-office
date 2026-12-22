@@ -1,6 +1,8 @@
 // The one PDFium loader: PDFium's WebAssembly build in a warm worker of kernel/tools' worker host, which the
 // deck renderer and the PDF core's PdfEngine share. Every call carries a deadline; past it the worker is ended,
-// and a document it held is opened again on its next call.
+// and a document it held is opened again on its next call. What it reads of a page depends on the file's bytes alone,
+// so the same bytes opened again, as a save opens a version several times, are not read again.
+import { createHash } from "node:crypto";
 import type { EngineDoc, PdfEngine } from "@agentic-office/contracts";
 import { workerHost, type WorkerHost } from "@agentic-office/tools/worker-host";
 import { pagesAhead } from "./pdfium-ahead.ts";
@@ -40,17 +42,48 @@ export interface PdfiumEngine extends PdfEngine {
   close(): Promise<void>;
 }
 
+/** The pages of one file's bytes as PDFium read them, by their index. */
+interface Reads {
+  readonly chars: Map<number, ReturnType<EngineDoc["chars"]>>;
+  readonly objects: Map<number, ReturnType<EngineDoc["objects"]>>;
+}
+/** The files whose reads are kept: the versions one save reads, before it, with its words and with its pages. */
+const KEPT = 4;
+
+/** `read` asked once for each page; one that failed is asked again. */
+function once<T>(kept: Map<number, Promise<T>>, read: (page: number) => Promise<T>): (page: number) => Promise<T> {
+  return (page) => {
+    const had = kept.get(page);
+    if (had !== undefined) return had;
+    const now = read(page);
+    kept.set(page, now);
+    now.catch(() => kept.delete(page));
+    return now;
+  };
+}
+
 export function pdfiumEngine(
   host: WorkerHost<PdfiumJob, PdfiumReply> = pdfiumHost(),
 ): PdfiumEngine {
   let ids = 0;
+  const files = new Map<string, Reads>();
+  const readsOf = (bytes: Uint8Array): Reads => {
+    const key = createHash("sha256").update(bytes).digest("hex");
+    const reads = files.get(key) ?? { chars: new Map(), objects: new Map() };
+    files.delete(key);
+    files.set(key, reads);
+    for (const old of [...files.keys()].slice(0, -KEPT)) files.delete(old);
+    return reads;
+  };
   return {
     async open(bytes, deadlineMs) {
       const id = ++ids;
       const r = await host.call({ kind: "open", id, pdf: bytes }, deadlineMs);
       if (!r.ok) return { refused: r.why === "deadline" ? "deadline" : "engine_fault" };
       if (r.value.kind !== "opened") return { refused: "malformed" };
-      return engineDoc(host, id, bytes, r.value.pageCount, deadlineMs);
+      const doc = engineDoc(host, id, bytes, r.value.pageCount, deadlineMs);
+      const reads = readsOf(bytes);
+      return { ...doc, chars: once(reads.chars, doc.chars), objects: once(reads.objects, doc.objects) };
     },
     close: () => host.close(),
   };
