@@ -8,6 +8,7 @@ import { attr, children } from "../../wml/index.ts";
 import { elementRange, TOKEN, type XmlSplice } from "../../xml/index.ts";
 import type { Found } from "../registry/walk.ts";
 import { carriedWith, type MoveHalf } from "./moves.ts";
+import { holder, outermost, type Range } from "./taken.ts";
 
 export type ReviewChoice = ReviewDecision["choice"];
 
@@ -31,7 +32,9 @@ export interface Target {
 export interface PartDecision {
   readonly splices: XmlSplice[];
   /** Source ranges removed whole, for the survivors. */
-  readonly removed: { readonly from: number; readonly to: number }[];
+  readonly removed: Range[];
+  /** The elements those ranges are of. */
+  readonly taken: Set<number>;
   /** Paragraphs (w:p token indexes) whose mark goes: each merges into its neighbour. */
   readonly merges: number[];
   /** Properties to rewrite in later passes: a rejected property change, a cell merge, by element name and w:id. */
@@ -41,6 +44,14 @@ export interface PartDecision {
     readonly choice: ReviewChoice;
   }[];
 }
+
+const nothingYet = (): PartDecision => ({
+  splices: [],
+  removed: [],
+  taken: new Set(),
+  merges: [],
+  rewrites: [],
+});
 
 function tokenRange(n: Named, i: number): { from: number; to: number } {
   return { from: n.t.start[i] ?? 0, to: n.t.start[i + 1] ?? 0 };
@@ -107,6 +118,7 @@ function removeStructure(
   );
   out.splices.push({ ...range, text: text.join("") });
   out.removed.push(range);
+  out.taken.add(el);
 }
 
 function unwrap(n: Named, el: number, out: PartDecision): void {
@@ -130,7 +142,7 @@ function dropControlRanges(n: Named, el: number, out: PartDecision): void {
 
 /** A run-level w:del rejected: its tags gone and its deleted text shown again. */
 export function rejectedDeletion(n: Named, el: number): XmlSplice[] {
-  const out: PartDecision = { splices: [], removed: [], merges: [], rewrites: [] };
+  const out = nothingYet();
   unwrap(n, el, out);
   return [...out.splices, ...restoreText(n, el)];
 }
@@ -303,18 +315,19 @@ function carryMarks(n: Named, targets: readonly Target[], out: PartDecision): Se
   return gone;
 }
 
-const within = (n: Named, i: number, ranges: readonly { from: number; to: number }[]): boolean => {
-  const at = n.t.start[i] ?? 0;
-  return ranges.some((r) => at >= r.from && at < r.to);
+/** Whether element `i` goes with one taken whole: itself, or one it stands in. */
+const within = (n: Named, i: number, taken: ReadonlySet<number>): boolean => {
+  for (let a = i; a !== -1; a = n.t.parent[a] ?? -1) if (taken.has(a)) return true;
+  return false;
 };
 
 /** The first pass of a review of these elements of one part. */
 export function decidePart(n: Named, targets: readonly Target[]): PartDecision {
-  const out: PartDecision = { splices: [], removed: [], merges: [], rewrites: [] };
+  const out = nothingYet();
   const marks = new Map<number, number[]>();
   const gone = structureGone(n, targets);
-  for (const tr of gone.rows) if (!within(n, tr, out.removed)) removeRow(n, tr, gone.rows, out);
-  for (const tc of gone.cells) if (!within(n, tc, out.removed)) removeStructure(n, tc, out);
+  for (const tr of gone.rows) if (!within(n, tr, out.taken)) removeRow(n, tr, gone.rows, out);
+  for (const tc of gone.cells) if (!within(n, tc, out.taken)) removeStructure(n, tc, out);
   moveMarkers(
     n,
     new Set(targets.flatMap((t) => (t.found.moveName === null ? [] : [t.found.moveName]))),
@@ -323,7 +336,7 @@ export function decidePart(n: Named, targets: readonly Target[]): PartDecision {
   const carried = carryMarks(n, targets, out);
   const ordered = [...targets].sort((a, b) => a.found.el - b.found.el);
   for (const t of ordered) {
-    if (within(n, t.found.el, out.removed)) continue;
+    if (within(n, t.found.el, out.taken)) continue;
     const p = t.found.placement.k;
     if (p === "run") decideRunLevel(n, t.found.el, t.choice, out, carried);
     else if (p === "mark") decideMark(n, t, marks, gone.rows, out);
@@ -333,15 +346,16 @@ export function decidePart(n: Named, targets: readonly Target[]): PartDecision {
   // goes with what it held, as Word removes it.
   for (const t of ordered) {
     const up = n.t.parent[t.found.el] ?? -1;
-    if (t.found.placement.k !== "run" || n.name[up] !== "w:ins" || within(n, up, out.removed))
+    if (t.found.placement.k !== "run" || n.name[up] !== "w:ins" || within(n, up, out.taken))
       continue;
-    if (children(n, up).every((c) => within(n, c, out.removed))) removeStructure(n, up, out);
+    if (children(n, up).every((c) => within(n, c, out.taken))) removeStructure(n, up, out);
   }
   dropMarks(n, marks, out);
-  const inside = (s: XmlSplice): boolean =>
-    out.removed.some(
-      (r) => r.from <= s.from && s.to <= r.to && (r.from !== s.from || r.to !== s.to),
-    );
+  const outer = outermost(out.removed);
+  const inside = (s: XmlSplice): boolean => {
+    const r = holder(outer, s);
+    return r !== null && (r.from !== s.from || r.to !== s.to);
+  };
   return {
     ...out,
     splices: dedupe(out.splices.filter((s) => !inside(s))),

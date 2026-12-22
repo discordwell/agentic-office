@@ -8,27 +8,49 @@ import type { Excerpt } from "./excerpts.ts";
 
 const UNDER = /^\s*↳ /u;
 
-/** The session's own pending deletions and insertions listed under the line of `anchor`, in order. */
-function ownPending(files: readonly FolderFile[], anchor: AnchorId): string[] {
+/** Where an anchor's line stands: its file's lines, and its place in them. */
+interface Place {
+  readonly lines: readonly string[];
+  readonly at: number;
+}
+const PLACES = new WeakMap<readonly FolderFile[], ReadonlyMap<string, Place>>();
+
+/** The first line of each anchor in a folder's files, which a receipt asks for once a change and more. */
+function placesIn(files: readonly FolderFile[]): ReadonlyMap<string, Place> {
+  const hit = PLACES.get(files);
+  if (hit !== undefined) return hit;
+  const out = new Map<string, Place>();
   for (const f of files) {
     const lines = f.text.split("\n");
-    const at = lines.findIndex((l) => l.startsWith(`{${anchor}} `));
-    if (at < 0) continue;
-    const out: string[] = [];
-    for (let k = at + 1; k < lines.length && UNDER.test(lines[k] ?? ""); k++) {
-      const fact = readAttach((lines[k] ?? "").replace(UNDER, ""));
-      if (fact.k === "pending" && fact.yours && fact.text !== null)
-        if (fact.kind === "deletion" || fact.kind === "insertion")
-          out.push(`${fact.kind}\n${fact.text}`);
-    }
-    return out;
+    lines.forEach((l, at) => {
+      const anchor = /^\{([0-9a-z]+)\} /u.exec(l)?.[1];
+      if (anchor !== undefined && !out.has(anchor)) out.set(anchor, { lines, at });
+    });
   }
-  return [];
+  PLACES.set(files, out);
+  return out;
 }
 
-/** The text of the line of `anchor`, or "". */
-const lineOf = (files: readonly FolderFile[], anchor: AnchorId): string =>
-  files.flatMap((f) => f.text.split("\n")).find((l) => l.startsWith(`{${anchor}} `)) ?? "";
+/** The session's own pending deletions and insertions listed under the line of `anchor`, in order. */
+function ownPending(files: readonly FolderFile[], anchor: AnchorId): string[] {
+  const place = placesIn(files).get(anchor);
+  if (place === undefined) return [];
+  const { lines, at } = place;
+  const out: string[] = [];
+  for (let k = at + 1; k < lines.length && UNDER.test(lines[k] ?? ""); k++) {
+    const fact = readAttach((lines[k] ?? "").replace(UNDER, ""));
+    if (fact.k === "pending" && fact.yours && fact.text !== null)
+      if (fact.kind === "deletion" || fact.kind === "insertion")
+        out.push(`${fact.kind}\n${fact.text}`);
+  }
+  return out;
+}
+
+/** The line of `anchor`, or null. */
+export function anchorLine(files: readonly FolderFile[], anchor: AnchorId): string | null {
+  const place = placesIn(files).get(anchor);
+  return place?.lines[place.at] ?? null;
+}
 
 /**
  * The pending deletions and insertions this save wrote under a line, as the changes a reader of the file sees: a
@@ -50,7 +72,7 @@ export function wholeSpans(
     had.splice(k, 1);
     return false;
   });
-  const line = lineOf(base, anchor);
+  const line = anchorLine(base, anchor) ?? "";
   const out: Excerpt[] = [];
   for (const p of fresh) {
     const [kind, text] = [p.slice(0, p.indexOf("\n")), p.slice(p.indexOf("\n") + 1)];

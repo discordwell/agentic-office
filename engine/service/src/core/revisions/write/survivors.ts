@@ -49,8 +49,15 @@ export class Survivors {
     return this.byName.get(name)?.[current];
   }
 
-  /** The current ordinal of an old element, or -1 when it is gone. */
+  /** The current ordinal of an old element, or -1 when it is gone. Found by halves, as the list is in order. */
   now(name: string, old: number): number {
-    return this.byName.get(name)?.indexOf(old) ?? -1;
+    const list = this.byName.get(name) ?? [];
+    let [lo, hi] = [0, list.length];
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if ((list[mid] ?? 0) < old) lo = mid + 1;
+      else hi = mid;
+    }
+    return list[lo] === old ? lo : -1;
   }
 }

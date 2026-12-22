@@ -223,20 +223,17 @@ export function decideRevisions(
   choice: ReviewChoice,
 ): Decided {
   const raw = revisionsOf(state.doc);
-  const decided = [...new Set(keys.flatMap((k) => raw.byKey.get(k) ?? []))].sort(
-    (a, b) => raw.entries.indexOf(a) - raw.entries.indexOf(b),
-  );
+  const asked = new Set(keys.flatMap((k) => raw.byKey.get(k) ?? []));
+  const decided = raw.entries.filter((e) => asked.has(e));
   const shaped = decided.find((e) => e.shape !== null);
   if (shaped !== undefined && shaped.shape !== null)
     return { ok: false, key: shaped.key, shape: shaped.shape };
   if (decided.length === 0) return { ok: true, state, decided, taken: new Map() };
   const pass: Pass = { doc: state.doc, survivors: new Map() };
-  const byPart = new Map<PartName, Target[]>();
-  for (const e of decided)
-    byPart.set(e.part, [
-      ...(byPart.get(e.part) ?? []),
-      ...e.elements.map((found) => ({ found, choice })),
-    ]);
+  const byPart = Map.groupBy(
+    decided.flatMap((e) => e.elements.map((found): Target => ({ found, choice }))),
+    (t) => t.found.part,
+  );
   const rewrites = new Map<PartName, readonly string[]>();
   const refs = referencedNotes(state.doc);
   const comments = commentsBefore(state.doc);
@@ -255,7 +252,7 @@ export function decideRevisions(
   commentPass(pass, comments, write);
   rejoinPass(
     pass,
-    raw.entries.filter((e) => !decided.includes(e)),
+    raw.entries.filter((e) => !asked.has(e)),
   );
   joinPass(pass, seams);
   const label = `review:${choice}:${decided.map((e) => e.key).join(",")}`;

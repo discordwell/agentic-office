@@ -18,6 +18,7 @@ import {
 } from "../../wml/index.ts";
 import { elementRange, spliceXml, TOKEN, type XmlSplice } from "../../xml/index.ts";
 import { Survivors } from "./survivors.ts";
+import { holder, outermost, type Range } from "./taken.ts";
 
 type Refs = { readonly fn: Set<string>; readonly en: Set<string> };
 
@@ -250,10 +251,11 @@ export interface Emptied {
  * merges that take its paragraphs, after the first pass, so each that holds any is judged after every pass. The kinds
  * are matched apart, since a paragraph that goes whole takes its links along.
  */
-export function emptied(n: Named, removed: readonly { from: number; to: number }[]): Emptied {
+export function emptied(n: Named, removed: readonly Range[]): Emptied {
+  const outer = outermost(removed);
   const inside = (i: number): boolean => {
     const at = n.t.start[i] ?? 0;
-    return removed.some((r) => at >= r.from && at < r.to);
+    return holder(outer, { from: at, to: at + 1 }) !== null;
   };
   const kept = wrappers(n).filter((w) => !inside(w.el));
   return {

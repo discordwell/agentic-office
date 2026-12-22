@@ -128,11 +128,7 @@ export function paneChanges(wdoc: WDoc): ReadonlyMap<RevisionKey, RevisionKey> {
   const hit = changeCache.get(wdoc);
   if (hit !== undefined) return hit;
   const raw = revisionsIn(wdoc);
-  const turns = new Map<string, RawEntry[]>();
-  for (const e of raw.entries) {
-    const stamp = `${e.author}\u0000${e.date}`;
-    turns.set(stamp, [...(turns.get(stamp) ?? []), e]);
-  }
+  const turns = Map.groupBy(raw.entries, (e) => `${e.author}\u0000${e.date}`);
   const out = new Map<RevisionKey, RevisionKey>();
   for (const entries of turns.values()) {
     const roots = changesOf(raw.named, entries);

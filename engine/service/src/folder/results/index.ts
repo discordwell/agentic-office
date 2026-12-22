@@ -25,7 +25,7 @@ import type { AnchorId, ChangeMode, DocOp } from "@agentic-office/types";
 import { remarked } from "../docx/note-marks.ts";
 import { STYLES_FILE, stylesText } from "../docx/diff/styles.ts";
 import { lineOf } from "../docx/plan/lines.ts";
-import { unshownOf, wholeSpans } from "./after.ts";
+import { anchorLine, unshownOf, wholeSpans } from "./after.ts";
 import { heldPast } from "./held-past.ts";
 import { saidNow } from "./line-said.ts";
 import { lookAfter } from "./look-after.ts";
@@ -195,11 +195,7 @@ function untracked(f: SaveFacts, receipts: readonly Applied[]): boolean {
 /** What a save that wrote receipts says of its lines: each change's line, and the lines the folder now writes otherwise. */
 function writtenParts(f: SaveFacts, receipts: readonly Applied[], at: readonly LineAt[]) {
   const flat = receipts.flatMap((receipt) => receipt.asked.map((asked) => ({ asked, receipt })));
-  const after = (a: AnchorId): string | null => {
-    for (const x of f.after)
-      for (const l of x.text.split("\n")) if (l.startsWith(`{${a}} `)) return l.slice(9);
-    return null;
-  };
+  const after = (a: AnchorId): string | null => anchorLine(f.after, a)?.slice(9) ?? null;
   const facts: LineFacts = {
     base: f.base,
     asked: (c) => (f.byChange[c] ?? []).flatMap((k) => (flat[k] === undefined ? [] : [flat[k]])),
