@@ -44,7 +44,7 @@ function hook(name: string, event: Readonly<Record<string, unknown>>, env: NodeJ
   return { exit: r.status, text: `${r.stdout}${r.stderr}`.trim() };
 }
 const request = (prompt = "Tidy the lettings.", env: NodeJS.ProcessEnv = {}): Ran => hook("start.sh", { hook_event_name: "UserPromptSubmit", prompt }, env);
-const stop = (reply = "Done.", active = false): Ran => hook("stop.sh", { hook_event_name: "Stop", stop_hook_active: active, last_assistant_message: reply });
+const stop = (reply = "Done.", active = false, env: NodeJS.ProcessEnv = {}): Ran => hook("stop.sh", { hook_event_name: "Stop", stop_hook_active: active, last_assistant_message: reply }, env);
 const WHOLE = "The person has seen neither this nor your last answer: end with your whole reply to them, on what the finished files hold and not on how they came to. What you leave, tell them as a fact about the file.";
 const QUIET = { exit: 0, text: "" };
 const MAYBE_OTHERS = "Some of this may be somebody else's change: leave that as it is.";
@@ -201,6 +201,22 @@ describe("a request's documents, held against their copies when its turn ends", 
     expect(held.text.split("\n").slice(1)).toEqual([`ao check "${file}" --against "${join(copies, "was", file)}"`, `ao check "${join(work, "Note.docx")}"`, `Mend what is wrong, and leave what was meant or what somebody else changed: you decide. ${WHOLE}`]);
     expect(stop("Done.", true)).toEqual(QUIET);
   });
+
+  it("are named with that command, once, where their check did not come to its end, and where ao ended with no answer", () => {
+    request();
+    write(file, FIRST + LAST);
+    const held = stop("Done.", false, { AO_LIMIT_S: "0.1" });
+    expect(held.exit).toBe(2);
+    expect(held.text.split("\n")).toEqual([
+      "Lettings.docx against the file as it was when this request came:",
+      `The check did not come to its end. Not looked at: what is gone, the contents list, the references and the looks; what else shows wrong; words and figures the change left as they were; where its pages end. Run it yourself: ao check "Lettings.docx" --against "${join(copies, "was", file)}"`,
+      "Mend what is wrong, and leave what was meant or what somebody else changed: you decide.",
+      WHOLE,
+    ]);
+    expect(stop()).toEqual(QUIET);
+    writeFileSync(join(root, "plugin/skills/office/scripts/ao"), "#!/bin/sh\nexit 134\n");
+    expect(stop().text.split("\n").slice(0, 2)).toEqual(["Nothing has checked the documents this request changed. Run each of these:", `ao check "${file}" --against "${join(copies, "was", file)}"`]);
+  }, SLOW);
 
   it("are what ao check goes by in the meantime, where no command names the file as it was", async () => {
     request();

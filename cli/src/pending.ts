@@ -97,6 +97,7 @@ export async function aoPending(
   asked: Asked,
   env: NodeJS.ProcessEnv,
 ): Promise<Said> {
+  const start = performance.now();
   if (session === null)
     return {
       exit: 0,
@@ -132,7 +133,7 @@ export async function aoPending(
     due ||= left.lines.length > 0;
     lines.push(...left.lines);
   }
-  const changed = asked === "check" ? await copiesDue(session, reply, nameOf, env) : [];
+  const changed = asked === "check" ? await copiesDue(session, reply, nameOf, env, start) : [];
   if (changed.length > 0) lines.push(...changed, DECIDE);
   if (asked === "check" && lines.length > 0) lines.push(WHOLE);
   else if (due) lines.push(WHOLE_REPLY);

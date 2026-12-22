@@ -9,7 +9,7 @@ import type { Said } from "../verbs.ts";
 import { answerOf, checked, checkedByItself } from "./check.ts";
 import { bytesOf, kindOf } from "./kinds.ts";
 import { ownCopies } from "./own-copies.ts";
-import type { Done } from "./parts.ts";
+import { PARTS, type Done } from "./parts.ts";
 
 /** Set in the environment of a check's own process, which writes its parts to PARTS_FD. */
 export const CHECK_VAR = "AO_CHECK_APART";
@@ -82,12 +82,24 @@ export const runsAs = (command: readonly string[]): void => {
   program = command;
 };
 
+/** The parts of a check that came to an end, and the numbers of those that its process was ended before, or died before. */
+export interface Parts {
+  readonly done: readonly Done[];
+  readonly missed: readonly number[];
+}
+
 /** The first `most` parts of the check of `file` against `old`, null for what ao check finds by itself, those it comes to by `limit`. */
-export async function firstParts(file: string, old: string | null, most: number, env: NodeJS.ProcessEnv, limit: Limit): Promise<readonly Done[]> {
-  if (program !== null) return (await ranApart(["check", file, ...(old === null ? [] : ["--against", old])], env, limit, program, most)).done.slice(0, most);
+export async function firstParts(file: string, old: string | null, most: number, env: NodeJS.ProcessEnv, limit: Limit): Promise<Parts> {
   const kind = kindOf(file);
+  if (kind === null) return { done: [], missed: [] };
+  const first = [...PARTS[kind].keys()].slice(0, most);
+  /** A part that came to no end in a check that did needs a program that is not there, or does not answer: that is no news. */
+  const partsOf = (done: readonly Done[], wasEnded: boolean): Parts => ({ done, missed: wasEnded ? first.filter((k) => !done.some((d) => d.part === k && d.found !== null)) : [] });
+  if (program !== null) {
+    const { said, done } = await ranApart(["check", file, ...(old === null ? [] : ["--against", old])], env, limit, program, most);
+    return partsOf(done.slice(0, most), said === null);
+  }
   const done: Done[] = [];
-  if (kind === null) return done;
   for await (const part of old === null ? checkedByItself(file, kind, env, limit) : checked(kind, bytesOf(old), bytesOf(file), env, limit)) if (done.push(part) >= most) break;
-  return done;
+  return partsOf(done, limit.left() === 0);
 }

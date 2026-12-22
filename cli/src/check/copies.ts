@@ -10,17 +10,20 @@ import { versionAt } from "@agentic-office/host/door";
 import { pathsOf, readJson, writeJson } from "@agentic-office/host/state";
 import { isTold, listed, type Finding } from "@agentic-office/service/ao/check";
 import { asClosed } from "../kept-undo.ts";
-import { limitOf, LIMIT_VAR } from "../limit.ts";
-import { firstParts } from "./apart.ts";
+import { limitOf, LIMIT_VAR, type Limit } from "../limit.ts";
+import { firstParts, type Parts } from "./apart.ts";
 import { AS_IT_CAME, copiesIn, copiesOf, keptIn, linesIn } from "./copy-of.ts";
 import { againstSource } from "./joined.ts";
 import { kindOf } from "./kinds.ts";
-import { Reader } from "./made-from.ts";
 import { leftBeside } from "./left-beside.ts";
+import { Reader } from "./made-from.ts";
+import { PARTS, type Done } from "./parts.ts";
 import { findingLines } from "./say.ts";
 
-/** What the check may take of a turn's end, a document, in seconds, where AO_LIMIT_S sets nothing, and the documents looked at. */
-const CHECK_S = 20;
+/** What the check may take of a turn's end, in seconds: a document, where AO_LIMIT_S sets nothing, and all of them, inside
+ *  the 120 that plugin-check/hooks/hooks.json gives the hook; and the documents looked at. */
+const CHECK_S = 45;
+const TURN_S = 100;
 const FILES = 8;
 /** Documents looked at together: each is a process of its own. */
 const TOGETHER = 4;
@@ -38,34 +41,58 @@ const isOthers = (file: string): boolean => !existsSync(`${file}.ao`) && !isPrin
 /** What one document is found to hold, and what it was held against, as a head names it. */
 interface Looked {
   readonly found: readonly Finding[];
+  /** The parts of the check that did not come to an end, by their names. */
+  readonly missed: readonly string[];
   /** `stands`: whether the document itself is there still as it was. */
   readonly olds: readonly { readonly said: string; readonly path: string; readonly stands: boolean }[];
 }
+const namesOf = (file: string): readonly string[] => PARTS[kindOf(file) ?? "docx"];
+
+/** The time a check that begins now has of the turn's end. */
+function oneOf(turn: Limit, env: NodeJS.ProcessEnv): Limit {
+  const { seconds } = limitOf({ [LIMIT_VAR]: env[LIMIT_VAR] ?? String(CHECK_S) });
+  return limitOf({ [LIMIT_VAR]: String(Math.max(0.001, Math.min(seconds, turn.left() / 1000))) });
+}
+
+const foundIn = (done: readonly Done[]): Finding[] => done.flatMap((d) => d.found ?? []);
+
+/** The parts of a check less what the checks of `like`, documents that were there, say of them too. What a part of
+ *  theirs that came to no end would have borne out is not known: such a part counts as not come to its end either. */
+function unusual({ done, missed }: Parts, like: readonly Parts[]): Parts {
+  const theirs = new Set(foundIn(like.flatMap((l) => l.done)).map((f) => f.key));
+  const isOpen = (d: Done): boolean => (d.found ?? []).length > 0 && like.some((l) => l.missed.includes(d.part));
+  const weighed = done.filter((d) => !isOpen(d)).map((d) => ({ ...d, found: (d.found ?? []).filter((f) => !theirs.has(f.key)) }));
+  return { done: weighed, missed: [...missed, ...done.filter(isOpen).map((d) => d.part)] };
+}
 
 /** `env`: with the session's id, by which ao check finds the copies of a joined document's own. */
-async function lookedAt(file: string, kept: ReadonlyMap<string, string>, nameOf: (file: string) => string, reader: Reader, env: NodeJS.ProcessEnv): Promise<Looked> {
-  const findings = async (now: string, old: string | null): Promise<Finding[]> =>
-    (await firstParts(now, old, Infinity, env, limitOf({ [LIMIT_VAR]: env[LIMIT_VAR] ?? String(CHECK_S) }))).flatMap((d) => d.found ?? []);
+async function lookedAt(file: string, kept: ReadonlyMap<string, string>, nameOf: (file: string) => string, reader: Reader, env: NodeJS.ProcessEnv, turn: Limit): Promise<Looked> {
   const from = await copiesIn(kept, file, reader);
+  const limit = oneOf(turn, env);
+  const partsOf = (now: string, old: string | null): Promise<Parts> => firstParts(now, old, Infinity, env, limit);
   const olds = from.map(({ path, was }) => {
     const stands = was !== file && existsSync(was) && versionAt(was) === versionAt(path);
     return { said: was === file ? AS_IT_CAME : nameOf(was), path: stands ? was : path, stands };
   });
   const [first] = from;
-  if (first !== undefined) {
-    const found = await findings(file, from.length > 1 ? null : first.path);
-    return { found: from.length === 1 && first.was !== file ? againstSource(found) : found, olds };
-  }
-  const found = await findings(file, null);
+  const own = await partsOf(file, from.length > 1 ? null : (first?.path ?? null));
   // What the documents of its kind that were there say of themselves is how this person's documents are.
-  const like = [...kept].filter(([was]) => kindOf(was) === kindOf(file)).slice(0, USUAL);
-  const usual = found.length === 0 ? [] : await Promise.all(like.map(([, at]) => findings(at, null)));
-  const theirs = new Set(usual.flat().map((f) => f.key));
-  return { found: found.filter((f) => !theirs.has(f.key)), olds };
+  const like = first === undefined && foundIn(own.done).length > 0 ? [...kept].filter(([was]) => kindOf(was) === kindOf(file)).slice(0, USUAL) : [];
+  const { done, missed } = unusual(own, await Promise.all(like.map(([, at]) => partsOf(at, null))));
+  const found = foundIn(done);
+  return { found: from.length === 1 && first?.was !== file ? againstSource(found) : found, missed: missed.map((k) => namesOf(file)[k] ?? ""), olds };
 }
 
-/** The documents of session `id`'s request that nobody has looked at as they are now, with what is due of each, as lines. */
-export async function copiesDue(id: string, reply: string, nameOf: (file: string) => string, env: NodeJS.ProcessEnv): Promise<string[]> {
+/** The line for what was not looked at: a turn never ends on it without a word. */
+function notLooked(name: string, { missed, olds }: Looked): string[] {
+  const [old] = olds;
+  const against = olds.length === 1 && old?.said === AS_IT_CAME ? ` --against "${old.path}"` : "";
+  return missed.length === 0 ? [] : [`The check did not come to its end. Not looked at: ${missed.join("; ")}. Run it yourself: ao check "${name}"${against}`];
+}
+
+/** The documents of session `id`'s request that nobody has looked at as they are now, with what is due of each, as lines.
+ *  `start`: performance.now() when the turn's end began. */
+export async function copiesDue(id: string, reply: string, nameOf: (file: string) => string, env: NodeJS.ProcessEnv, start: number): Promise<string[]> {
   const dir = copiesOf(id, env);
   if (dir === null) return [];
   const [record, left] = [join(dir, "said.json"), new Set(linesIn(join(dir, "left")))];
@@ -74,20 +101,22 @@ export async function copiesDue(id: string, reply: string, nameOf: (file: string
     .filter((f) => existsSync(f) && kindOf(f) !== null && !left.has(f) && had[f]?.version !== versionAt(f) && isOthers(f))
     .slice(0, FILES);
   if (files.length === 0) return [];
-  const [kept, reader, out] = [keptIn(dir), new Reader(env), new Array<string>()];
+  const [kept, reader, out, turn] = [keptIn(dir), new Reader(env), new Array<string>(), limitOf({ [LIMIT_VAR]: String(TURN_S) }, start)];
   for (let i = 0; i < files.length; i += TOGETHER) {
     const looked = files.slice(i, i + TOGETHER).map(async (file): Promise<string[]> => {
-      // A check that fails says nothing of the work, and is not tried again on the same bytes.
-      const { found, olds } = await lookedAt(file, kept, nameOf, reader, { ...env, CLAUDE_CODE_SESSION_ID: id }).catch((): Looked => ({ found: [], olds: [] }));
+      // A check that fails says so once, and is not tried again on the same bytes.
+      const looked = await lookedAt(file, kept, nameOf, reader, { ...env, CLAUDE_CODE_SESSION_ID: id }, turn).catch((): Looked => ({ found: [], missed: namesOf(file), olds: [] }));
+      const { found, missed, olds } = looked;
       const said = had[file]?.said ?? [];
       const fresh = found.filter((f) => !said.includes(f.key) && !isTold(f, reply));
       had[file] = { version: versionAt(file), said: [...new Set([...said, ...found.map((f) => f.key)])] };
-      if (fresh.length === 0) return [];
+      if (fresh.length + missed.length === 0) return [];
       const isGone = fresh.some((f) => f.key.startsWith("gone "));
       return [
         olds.length === 0 ? `${nameOf(file)}:` : `${nameOf(file)} against ${listed(olds.map((o) => o.said))}:`,
-        ...findingLines(fresh),
+        ...(fresh.length === 0 ? [] : findingLines(fresh)),
         ...(isGone ? olds.filter((o) => olds.length === 1 || !o.stands).map((o) => `${olds.length === 1 || o.said === AS_IT_CAME ? "The file as it was" : `${o.said} as it was`} is ${o.path}.`) : []),
+        ...notLooked(nameOf(file), looked),
       ];
     });
     out.push(...(await Promise.all(looked)).flat());
