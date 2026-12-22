@@ -27,9 +27,12 @@ it("names Markdown's marks left in the words, once", async () => {
   expect(await findings(now, copied(now, "was.docx"))).toEqual([]);
 });
 
-it("names a program's codes, and its word for no value in a cell", async () => {
+it("names a program's codes, the values it wrote out for itself, and its word for no value in a cell", async () => {
   expect(await findings(file("Pier A\\nPier B", "Larch &amp;amp; Lowe"))).toEqual([
     '- the text: a program\'s codes stand in the words: "A\\nPier", "&amp;". Write what each stands for, a new line for \\n, "&" for &amp;.',
+  ]);
+  expect(await findings(file("Moored: ['Tern', 'Skua'] since datetime.date(2026, 5, 4)."))).toEqual([
+    `- the text: values as a program writes them stand in the words: "['Tern', 'Skua']", "datetime.date(2026, 5, 4)". Write what a reader would, the items of a list without its brackets and quotes, a day as a date.`,
   ]);
   expect(await findings(wordFile("Berths.docx", cells("Depth", "2.4 m", "nan", "nan")))).toEqual([
     '- the text: 2 cells show "nan", a program\'s word for no value. Write the value there, or leave the cell empty.',

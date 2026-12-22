@@ -1,0 +1,57 @@
+// What a script's source leaves in a text: Markdown's marks, "**Bring a rope**" or "## Fees", the codes of a program,
+// "Pier A\nPier B" or "Larch &amp; Lowe", the way a program writes a value out for itself, "['Larch', 'Lowe']" or
+// "datetime.date(2026, 1, 5)", and its word for no value, "nan", in a cell. "None" and "**" beside a figure are a
+// writer's own.
+export type MarkupKind = "markdown" | "codes" | "values" | "empty";
+export interface Markup {
+  readonly kind: MarkupKind;
+  /** The words that show it. */
+  readonly words: string;
+}
+
+const MARKDOWN = [
+  /(?<![*\p{L}\p{N}])\*\*(?=[^\s*])[^*]{1,120}?(?<=[^\s*])\*\*(?![*\p{L}\p{N}])/gu,
+  /(?<![_\p{L}\p{N}])__(?=[^\s_])[^_]{1,120}?(?<=[^\s_])__(?![_\p{L}\p{N}])/gu,
+  /^#{2,6} (?=\p{L}|\d).{1,120}/gu,
+  /^\|?(?:\s*:?-{3,}:?\s*\|)+(?:\s*:?-{3,}:?\s*)?$/gu,
+  /^```.*/gu,
+  /(?<!!)\[[^\]]{1,80}\]\(https?:\/\/[^)\s]+\)/gu,
+];
+const CODES = [
+  /[^\s\\]*[\p{L}\p{N}.,;)]\\n(?=[\p{Lu}\p{N}•*-])[^\s\\]*/gu,
+  /\S*&(?:amp|lt|gt|nbsp|quot|apos|ndash|mdash|#\d{2,5}|#x[0-9a-f]{2,5});\S*/giu,
+  /\S*\\u[0-9a-f]{4}\S*/giu,
+  /\S*<br\s?\/?>\S*|<(b|i|u|strong|em|p|li)>[^<>]{1,120}<\/\1>/gu,
+  /\[object Object\]/gu,
+];
+const QUOTED = `(?:'[^'\\n]*'|"[^"\\n]*'[^"\\n]*")`;
+const ITEM = `(?:${QUOTED}|-?\\d+(?:\\.\\d+)?|None|True|False|nan)`;
+/** A list, a pair that is the whole text, a dict, a value by the name of its type, and a thing by its place in memory. */
+const VALUES = [
+  new RegExp(`\\[(?:${ITEM}, )*${QUOTED}(?:, ${ITEM})*\\]`, "gu"),
+  new RegExp(`^\\((?=[^']*')${ITEM}(?:, ${ITEM})+\\)$`, "gu"),
+  new RegExp(`\\{${QUOTED}: [^{}]+\\}`, "gu"),
+  /\b(?:datetime\.(?:datetime|date|time|timedelta)\((?=[-\d]|\w+=)|(?:Timestamp|Timedelta|Decimal|UUID)\((?=')|np\.\w+\(|array\((?=\[))[^()]*\)/gu,
+  /<(?:class '[^'<>]+'|[\w.]+ object at 0x[\da-f]+)>/giu,
+];
+const NO_VALUE = /^(?:nan|NaN|NaT|undefined|null)$/u;
+/** A path, whose parts begin with a backslash. */
+const PATH = /\p{L}:\\|\\\\/u;
+/** What a text is about that shows such marks on purpose. */
+const ABOUT = /\b(?:markdown|html|xml|json|javascript|python|regex|latex|source code|escape sequences?)\b/iu;
+
+const shown = (text: string, all: readonly RegExp[]): string[] => all.flatMap((re) => [...text.matchAll(re)].map((m) => m[0].trim()));
+
+/** Whether a text is about such marks: it means those it shows. */
+export const aboutMarkup = (text: string): boolean => ABOUT.test(text);
+
+/** Every such mark of one text; `cell`: the text is all that a cell holds. */
+export function markupOf(text: string, cell: boolean): Markup[] {
+  const of = (kind: MarkupKind, words: readonly string[]): Markup[] => words.map((w) => ({ kind, words: w }));
+  return [
+    ...of("markdown", shown(text, MARKDOWN)),
+    ...of("codes", PATH.test(text) ? [] : shown(text, CODES)),
+    ...of("values", shown(text, VALUES)),
+    ...of("empty", cell && NO_VALUE.test(text) ? [text] : []),
+  ];
+}
