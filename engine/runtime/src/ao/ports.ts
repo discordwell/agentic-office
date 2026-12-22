@@ -107,6 +107,6 @@ export interface AoHost {
   citations(): AoCitations | null;
   /** Measures a command that answered; the command's answer waits for it. */
   done(command: AoCommand): Promise<void> | void;
-  /** Where the agent's scripts and scratch files go, as the host allows; absent: `work/` beside the file. */
+  /** Where the agent's scripts and scratch files go, as the host allows; absent: a folder of ao's own, in the system's temporary one. */
   scratch?(path: string): string;
 }

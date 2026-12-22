@@ -52,6 +52,9 @@ const keptFile = (p: Paths, v: VersionId): string => join(p.versions, `${v}${KEP
 
 const knownAt = (p: Paths): Known[] => readJson(join(p.versions, "versions.json"), KnownSchema) ?? [];
 
+/** Every version of the document its state keeps. */
+export const keptVersions = (p: Paths): VersionId[] => knownAt(p).map((k) => k.version);
+
 /** Kept versions copied from one state to another, where each counts as one a save wrote: no person's change. */
 export function versionsCopied(from: Paths, to: Paths, versions: readonly VersionId[]): void {
   const known = knownAt(to);

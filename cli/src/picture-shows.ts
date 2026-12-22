@@ -48,6 +48,9 @@ function shownIn(path: string): Shows | null {
   }
 }
 
+/** Whether ao drew the picture at `path`. */
+export const drawnByAo = (path: string): boolean => shownIn(path) !== null;
+
 const same = (was: Shows | null, now: Shows): boolean => was?.of === now.of && was.how === now.how;
 
 /**
@@ -96,7 +99,7 @@ export function pagesThere(
     const n = /^page-(\d+)\.png$/u.exec(name)?.[1];
     return n === undefined ? [] : [{ n: Number(n), path: join(dir, name) }];
   });
-  const past = there.filter(({ n, path }) => count !== null && n > count && shownIn(path) !== null);
+  const past = there.filter(({ n, path }) => count !== null && n > count && drawnByAo(path));
   for (const { path } of past) rmSync(path, { force: true });
   const late = there.filter((g) => asked(g.n) && !past.includes(g));
   const right = late.filter(({ path }) => same(shownIn(path), now));

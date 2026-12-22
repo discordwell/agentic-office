@@ -3,8 +3,8 @@
 // the file's changes do not touch them, and are named where they do. Save is the folder method's save with the built
 // closing, prints ao's receipt and lays the saved file out again; it refuses when the file changed on disk since the
 // folder was laid out. With no edit there is nothing to save, and none runs. Close removes the folder, a working copy
-// and not something a person keeps beside the file, unless it holds unsaved edits, after moving its scratch files out
-// (working.ts); so does save --close, the last save of a request, once the save wrote every line. A folder the
+// and not something a person keeps beside the file, unless it holds unsaved edits, and with it the agent's scratch files
+// (scratch.ts); so does save --close, the last save of a request, once the save wrote every line. A folder the
 // caller's shell is in stays, empty, and counts as closed.
 import { existsSync, readdirSync, readFileSync, rmSync, type Dirent } from "node:fs";
 import { basename, dirname, join } from "node:path";
@@ -90,9 +90,10 @@ import { typedRules } from "./typed-rules.ts";
 import { unitSpaceLine } from "./unit-space.ts";
 import { versionWritten } from "./versions.ts";
 import { wrongDayLine } from "./wrong-weekday.ts";
-import { drawnOut } from "./scratch-drawn.ts";
+import { scratchEnd } from "./scratch.ts";
+import { listed } from "./scratch-files.ts";
 import { wordOpened } from "./word-opened.ts";
-import { filesIn, isScratch, scratchEnd, scratchOut, withScratchNote } from "./working.ts";
+import { isScratch, withScratchNote } from "./working.ts";
 
 /** What a command prints, and its exit code: 0 done or nothing to do, 1 the save refused, 2 usage or cannot open. */
 export interface Said {
@@ -323,7 +324,7 @@ function stillOpen(p: Paths): string | null {
     const m = /^(.+)\.(ao|pages)$/u.exec(e.name);
     const name = m?.[1];
     if (!e.isDirectory() || name === undefined || name === basename(p.file)) continue;
-    if (!existsSync(join(dir, name)) || filesIn(join(dir, e.name)) === 0) continue;
+    if (!existsSync(join(dir, name)) || listed(join(dir, e.name)).length === 0) continue;
     open.set(name, m?.[2] === "ao" || open.get(name) === true);
   }
   if (open.size === 0) return null;
@@ -333,31 +334,25 @@ function stillOpen(p: Paths): string | null {
   return `Still open in this folder: ${names.join(", ")}: ao close ${names.length === 1 ? "it" : "each"} once its work is done.`;
 }
 
-/**
- * The folder and the pages ao drew beside it removed, its work/ moved out first (working.ts scratchOut); the folder
- * for scratch files beside it taken away too, or named while it holds files (scratchEnd).
- */
+/** The folder and the pages ao drew beside it removed, after the scratch files are ended (scratch.ts). */
 export function closeFolder(p: Paths): Said {
-  const scratch = scratchOut(p);
-  if (scratch?.ok === false) return said(1, scratch.said);
-  const drawn = drawnOut(p);
+  const others = stillOpen(p);
+  const scratch = scratchEnd(p, others !== null);
+  if (scratch.stops !== null) return said(1, scratch.stops);
   const there = [p.folder, `${p.file}.pages`].filter((dir) => existsSync(dir));
   const undo = undosKept(p);
   const { inside, stuck } = removedAll(there);
   if (stuck.length > 0)
     return said(
       1,
-      ...(scratch === null ? [] : [scratch.said]),
+      ...scratch.said,
       `Not closed: ${stuck.map((d) => `${d}/`).join(" and ")} cannot be removed${stuck.length < there.length ? `; ${there.filter((d) => !stuck.includes(d)).join(" and ")}/ is` : ""}. Run chmod -R u+rwX ${stuck.map((d) => `"${d}"`).join(" ")}, then ao close "${basename(p.file)}" again.`,
     );
   const what = there.length === 1 ? `${there[0] ?? ""}/ is` : `${there.join("/ and ")}/ are`;
-  const others = stillOpen(p);
-  const work = scratchEnd(p, drawn, others !== null);
-  const came = inside ? null : cameFrom([...there, ...work.gone], dirname(p.file));
-  const beside = [...undo, work.said, others].filter((l) => l !== null);
+  const came = inside ? null : cameFrom([...there, ...scratch.gone], dirname(p.file));
+  const beside = [...undo, ...scratch.said, ...(others === null ? [] : [others])];
   return said(
     0,
-    ...(scratch === null ? [] : [scratch.said]),
     // The cd to write is the last line, so an answer cut to its tail keeps it.
     ...(inside
       ? [
