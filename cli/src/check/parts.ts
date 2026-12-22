@@ -8,7 +8,7 @@ export type FileKind = "workbook" | "docx" | "pptx" | "pdf";
 /** The parts of a check of each kind of file, in the order they are looked for, as the answer names one it did not come to. */
 export const PARTS: Readonly<Record<FileKind, readonly string[]>> = {
   workbook: ["what is gone or typed over", "errors, charts and ranges that leave rows out", "the values its formulas hold", "words and figures the change left as they were"],
-  docx: ["what is gone, the contents list, the references and the looks", "words and figures the change left as they were"],
+  docx: ["what is gone, the contents list, the references and the looks", "words and figures the change left as they were", "where its pages end"],
   pptx: ["what is gone from the slides", "how the slides show", "words and figures the change left as they were"],
   pdf: ["what is gone, the answers and the pages", "answers the change left as they were"],
 };

@@ -122,12 +122,16 @@ export const drawing = (pages: readonly (readonly string[])[]): Record<string, s
   drawingPdf(textPdf(pages));
 
 /** ao's environment with a stand-in soffice that converts any file to this PDF. */
-export function drawingPdf(bytes: Uint8Array): Record<string, string> {
-  const pdf = written("pages.pdf", bytes);
-  const soffice = join(dirname(pdf), "soffice");
+export const drawingPdf = (bytes: Uint8Array): Record<string, string> => drawingInTurn([bytes]);
+
+/** The same that converts the first file it is given to the first of these PDFs, the next to the second, and on. */
+export function drawingInTurn(files: readonly Uint8Array[]): Record<string, string> {
+  const pdfs = files.map((bytes, k) => written(`pages${k}.pdf`, bytes));
+  const soffice = join(dirname(pdfs[0] ?? ""), "soffice");
+  const pick = pdfs.map((pdf, k) => `${k === pdfs.length - 1 ? "*" : k}) pdf="${pdf}";;`).join(" ");
   writeFileSync(
     soffice,
-    `#!/bin/sh\nfor a in "$@"; do [ "$prev" = "--outdir" ] && out="$a"; prev="$a"; last="$a"; done\nb=$(basename "$last")\nmkdir -p "$out" && cp "${pdf}" "$out/\${b%.*}.pdf"\n`,
+    `#!/bin/sh\nfor a in "$@"; do [ "$prev" = "--outdir" ] && out="$a"; prev="$a"; last="$a"; done\n[ -n "$out" ] || exit 0\nb=$(basename "$last")\nturn=$(cat "$0.turn" 2>/dev/null || echo 0)\necho $((turn + 1)) > "$0.turn"\ncase $turn in ${pick} esac\nmkdir -p "$out" && cp "$pdf" "$out/\${b%.*}.pdf"\n`,
   );
   chmodSync(soffice, 0o755);
   return { PATH: process.env["PATH"] ?? "", SOFFICE: soffice };

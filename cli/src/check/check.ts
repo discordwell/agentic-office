@@ -33,7 +33,7 @@ export const kindOf = (path: string): FileKind | null =>
 function partsOf(kind: FileKind, old: Uint8Array | null, bytes: Uint8Array, env: NodeJS.ProcessEnv, limit: Limit): readonly Part[] {
   if (kind === "workbook") return bookParts(old, bytes, env, limit);
   if (kind === "pptx") return deckParts(old, bytes, env);
-  return kind === "pdf" ? pdfParts(old, bytes, env, limit) : wordParts(old, bytes);
+  return kind === "pdf" ? pdfParts(old, bytes, env, limit) : wordParts(old, bytes, env, limit);
 }
 
 /** Each part of the check of `bytes`, against `old` where it is known; one that would begin past the limit does not. */

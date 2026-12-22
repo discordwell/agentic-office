@@ -171,7 +171,7 @@ export async function pagesLooked(p: Paths, drawn: LaidPages, env: NodeJS.Proces
 const OVER = 8;
 
 /** The note of a file of one page as opened that now runs onto a second with a few lines. */
-function spillNote(laid: Laid): PageNote | null {
+export function spillNote(laid: Laid): PageNote | null {
   const { pages, lines, placing } = laid;
   const second = pages.length === 2 ? linesDown(pages[1] as PageText, placing.body[1] ?? []) : 0;
   const at = placing.ends[0]?.next;

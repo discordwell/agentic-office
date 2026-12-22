@@ -1,12 +1,13 @@
 // A Word file's lists of contents: one that names other headings than the text has, or gives them other numbers, and
 // one whose page numbers cannot be right, as a program that writes the list and lays out no page leaves them, "1" on
 // every line.
+import type { OpenDocument } from "@agentic-office/contracts";
 import { contentsHeld } from "../../core/contents/held.ts";
 import { contentsListed, type ListedEntry } from "../../core/contents/entries.ts";
 import { words as plainWords } from "../../core/contents/parted.ts";
 import { attr, child, sectionProps, type WPara } from "../../core/index.ts";
 import { cut, listed as inWords, type Finding } from "./things.ts";
-import type { TextPara, WordRead } from "./word-read.ts";
+import { wordRead, type TextPara, type WordRead } from "./word-read.ts";
 import { keptWords } from "./word-words.ts";
 
 const NAMED = 3;
@@ -28,7 +29,7 @@ function apart({ words, level }: Pick<ListedEntry, "words" | "level">): Parted {
 }
 
 /** An entry's words, or a heading's, as they compare. */
-const headingText = (words: string): string => apart({ words, level: null }).text;
+export const headingText = (words: string): string => apart({ words, level: null }).text;
 
 /** What a list of contents says that its headings do not: each kind of fault in words, by its kind. */
 function unlike(shows: readonly Parted[], wants: readonly Parted[]): Map<string, string> {
@@ -144,4 +145,22 @@ export function contentsFindings(was: WordRead | null, now: WordRead): Finding[]
     return [{ key: `contents pages ${k}`, at: "the contents list", seen, fix: "Write the page each heading stands on, or have Word update the list, as it numbers its pages", rank: 1 }];
   });
   return [...contentsStale(was, now), ...pages];
+}
+
+/** An entry with the words of its heading as they compare, and the page it gives. */
+export interface PagedEntry {
+  readonly words: string;
+  readonly text: string;
+  readonly page: number;
+}
+/** A file's lists of contents whose pages a layout can weigh, and whether its page numbers start anew somewhere. */
+export interface PagedContents {
+  readonly restarts: boolean;
+  /** Each list; empty for one whose pages are wrong whatever the layout. */
+  readonly lists: readonly (readonly PagedEntry[])[];
+}
+export function pagedContents(doc: OpenDocument): PagedContents {
+  const r = wordRead(doc);
+  const paged = ({ words, page }: Entry): PagedEntry => ({ words, page, text: headingText(words) });
+  return { restarts: restarts(r), lists: listsOf(r).map((l) => (wrongPages(r, l) === null ? l.map(paged) : [])) };
 }

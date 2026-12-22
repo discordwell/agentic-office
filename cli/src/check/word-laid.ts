@@ -1,0 +1,77 @@
+// The pages of a Word file, drawn: a page that holds a few lines or a typed page number alone, a table's last row alone
+// over the page, a row cut in two, a heading at a page's foot, an empty page. ao's saves look for the same (page-notes.ts)
+// in their folder; here each file is laid out in a private folder of its own, gone with the check. Nothing is said
+// with no program to draw pages, or where a face that sets much of the text is not here, as its pages end elsewhere.
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { newHost, openTurn } from "@agentic-office/host/session";
+import { pathsOf, type Paths } from "@agentic-office/host/state";
+import { pagedContents, type Finding } from "@agentic-office/service/ao/check";
+import { DEFAULT_LIMITS, openPackage } from "@agentic-office/service/core";
+import { marginLines } from "../drawn-words.ts";
+import { isFull } from "../full-page.ts";
+import { laidOut, type LaidPages } from "../laid-pages.ts";
+import type { Limit } from "../limit.ts";
+import { placed } from "../page-ends.ts";
+import { folderLines } from "../page-lines.ts";
+import type { Laid, PageNote } from "../page-note.ts";
+import { saveNotes } from "../page-notes.ts";
+import { spillNote } from "../page-news.ts";
+import { pushedFeet } from "../typed-foot.ts";
+import { listedAstray, listedSaid } from "./word-listed.ts";
+import { emptyPages, pageSaid, sameNote } from "./word-said.ts";
+
+interface Drawn {
+  readonly p: Paths;
+  readonly laid: Laid;
+  readonly by: LaidPages;
+}
+
+/** The file's lines and pages; "none" with nothing to go by, null where the layout did not come to an end. */
+async function drawnIn(dir: string, bytes: Uint8Array, env: NodeJS.ProcessEnv, limit: Limit): Promise<Drawn | "none" | null> {
+  mkdirSync(dir);
+  const p = pathsOf(join(dir, "file.docx"));
+  writeFileSync(p.file, bytes);
+  const turn = await openTurn(p, newHost());
+  await turn.close();
+  const by = await laidOut(p, bytes, env, limit);
+  if (!by.ok) return by.why === null ? "none" : null;
+  if (by.off.length > 0) return "none";
+  const lines = folderLines(p.folder);
+  const { pages } = by;
+  return { p, by, laid: { pages, lines, placing: placed(pages, lines, marginLines(p.folder)) } };
+}
+
+const notesOf = (laid: Laid): PageNote[] => [...emptyPages(laid), ...saveNotes(laid).filter((n) => !isFull(n))];
+
+/** What the pages show now and did not show then; null where they were not drawn within the limit. */
+export async function wordPages(old: Uint8Array | null, bytes: Uint8Array, env: NodeJS.ProcessEnv, limit: Limit): Promise<Finding[] | null> {
+  const dir = mkdtempSync(join(tmpdir(), "ao-check-"));
+  try {
+    const now = await drawnIn(join(dir, "now"), bytes, env, limit);
+    if (now === null || now === "none") return now === null ? null : [];
+    const { laid } = now;
+    const notes = notesOf(laid);
+    const spill = spillNote(laid);
+    const feet = old === null ? [] : await pushedFeet(now.p, old, now.by, env, limit);
+    const paged = (b: Uint8Array, l: Laid): ReturnType<typeof listedAstray> => {
+      const r = openPackage(b, DEFAULT_LIMITS);
+      return r.ok ? listedAstray(pagedContents(r.doc), l) : [];
+    };
+    const astray = paged(bytes, laid);
+    const pushed = feet.map((f) => pageSaid({ key: `foot ${f.page}`, page: f.page, at: `page ${f.page}`, seen: `it ${f.seen}`, fix: f.fix }, laid));
+    if (notes.length === 0 && astray.every((l) => l.length === 0) && (spill === null || old === null)) return pushed;
+    const was = old === null ? "none" : await drawnIn(join(dir, "was"), old, env, limit);
+    if (was === null) return null;
+    const had = new Set(was === "none" ? [] : notesOf(was.laid).map((n) => sameNote(n, was.laid)));
+    const grown = spill !== null && was !== "none" && was.laid.pages.length === 1 ? [spill] : [];
+    const fresh = [...grown, ...notes].filter((n) => !had.has(sameNote(n, laid)) && !feet.some((f) => f.page === n.page));
+    // A page of a few lines is one thing, however many of them it is.
+    const each = fresh.filter((n, k) => fresh.findIndex((x) => x.page === n.page) === k);
+    const listed = listedSaid(astray, old === null || was === "none" ? null : paged(old, was.laid));
+    return [...listed, ...pushed, ...each.map((n) => pageSaid(n, laid))];
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}

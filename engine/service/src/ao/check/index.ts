@@ -6,4 +6,5 @@ export type { DeckRead } from "./deck-things.ts";
 export { pdfAlone, pdfChange, pdfRead } from "./pdf.ts";
 export type { PdfRead } from "./pdf-things.ts";
 export { wordAlone, wordChange, wordUntrue } from "./word.ts";
+export { headingText, pagedContents, type PagedContents, type PagedEntry } from "./word-contents.ts";
 export { untrueFindings, cut, type Finding } from "./things.ts";
