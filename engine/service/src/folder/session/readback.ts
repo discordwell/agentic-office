@@ -26,6 +26,7 @@ import {
 } from "../docx/diff/index.ts";
 import { tokensMatchText } from "@agentic-office/contracts/marks";
 import { END_LINE } from "../docx/parse/line.ts";
+import { markerDefaults } from "../docx/render/body.ts";
 import { clauseNumber } from "../../core/styles/typed-numbers.ts";
 import type { DecidedText } from "./decided.ts";
 import { asTurned, keptMarks, linkDiffers, type StyleMarks } from "./kept-marks.ts";
@@ -37,11 +38,11 @@ import {
   fixedDiffers,
   inStoryOrder,
   labelShown,
-  likeStyle,
   noteHeaderGone,
   noteTaken,
   tagRead,
   unplaced,
+  untagged,
   type TypedLabels,
 } from "./read-lines.ts";
 
@@ -140,7 +141,7 @@ type BlockShown = Extract<Shown, { kind: "block" }>;
 interface Styles {
   readonly now: string | null;
   readonly was: string | null;
-  /** A new line's: the style of the line its [like {anchor}] names, which it takes (read-lines.ts). */
+  /** The style the line takes where it has no tag (read-lines.ts untagged). */
   readonly like?: string | null;
   readonly marks: StyleMarks;
   /** The rendered block is an item its style alone numbers: a line naming the style with no marker makes one. */
@@ -374,6 +375,7 @@ export function readsAsFolder(
       listed: rendered.styleListed?.has(l.anchor as AnchorId) === true,
     };
   };
+  const plainStyles = markerDefaults([...(before?.blocks.values() ?? [])].map((b) => b.block));
   const problems: FolderProblem[] = [];
   for (let i = 0; i < Math.max(wrote.length, lines.length); i++) {
     const [a, r] = [wrote[i], lines[i]];
@@ -388,7 +390,9 @@ export function readsAsFolder(
       text === undefined
         ? differs(a, r, a.anchor === "new" ? undefined : wasBy.get(a.anchor), notes, {
             ...styleOf(r),
-            like: o.lettered?.has(`${a.at.file}:${a.at.line}`) ? styleOf(r).now : likeStyle(a, before),
+            like: o.lettered?.has(`${a.at.file}:${a.at.line}`)
+              ? styleOf(r).now
+              : untagged(a, before, plainStyles),
           })
         : decidedDiffers(a, r, text, notes);
     const d = seen ?? refDiffers(a, r, o.refreshed);

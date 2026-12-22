@@ -49,9 +49,13 @@ export const cellDefaults = (blocks: readonly ProjectedBlock[]): Map<string, str
 /** The words of a line numbered by hand between a list's items, "47A.⇥Words" (diff/lettered.ts). */
 const LETTERED = /^\(?\S*[0-9][A-Za-z]{1,2}[.)]{0,2}⇥/u;
 
+/** Word's styles for a document's name and the line under it, which no line written beside them with no tag means. */
+const NAMES: ReadonlySet<string> = new Set(["Title", "Subtitle"]);
+
 /**
  * Each style's count per marker key, and the one most body lines of that key have: it needs no tag. A line numbered by
- * hand in its list's style is left out, so a plain line written after a few of them takes no list's style and indent.
+ * hand in its list's style is left out, so a plain line written after a few of them takes no list's style and indent;
+ * a title's style is no plain line's, however few lines of another stand beside it.
  */
 export function markerDefaults(
   blocks: readonly ProjectedBlock[],
@@ -68,7 +72,8 @@ export function markerDefaults(
     counts.set(key, per);
   }
   const out = new Map<string, string>();
-  for (const [key, per] of counts) {
+  for (const [key, all] of counts) {
+    const per = [...all].filter(([style]) => key !== "" || !NAMES.has(style));
     let best: [string, number] | null = null;
     // A tie goes to Normal, Word's own paragraph style (a new file's few lines, ao new).
     for (const entry of per)
@@ -76,7 +81,8 @@ export function markerDefaults(
         best = entry;
     // A plain line's style is the default only when two lines share it, so a new file's one title line does not make
     // every line written after it a title.
-    if (best !== null) out.set(key, key === "" && best[1] < 2 ? "Normal" : best[0]);
+    if (key === "" && (best === null || best[1] < 2)) out.set(key, "Normal");
+    else if (best !== null) out.set(key, best[0]);
   }
   return out;
 }

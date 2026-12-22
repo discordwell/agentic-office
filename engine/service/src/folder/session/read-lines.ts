@@ -9,6 +9,7 @@ import type { AnchorId } from "@agentic-office/types";
 import {
   FACTS,
   headerAsked,
+  keyOf,
   LIKE,
   readLook,
   tableTag,
@@ -184,13 +185,19 @@ export function noteTaken(
 }
 
 /**
- * The style of the line a new line's [like {anchor}] names, which the new line takes (diff/like.ts); null for none.
- * Without it, a new line like a line of another style than its marker's would read back as a tag it never wrote.
+ * The style a line with no tag takes: that of the line its [like {anchor}] names (diff/like.ts), else the one its
+ * marker gave a line in the folder the agent wrote in, by `plain`; null for none. The save's own lines can give the
+ * marker another style, or be like a line of one, and the line would read back as a tag it never wrote.
  */
-export function likeStyle(l: FolderLine, before: FolderBase | null): string | null {
-  if (l.kind !== "block" || l.anchor !== "new") return null;
+export function untagged(
+  l: FolderLine,
+  before: FolderBase | null,
+  plain: ReadonlyMap<string, string>,
+): string | null {
+  if (l.kind !== "block") return null;
   const id = l.meta.map((m) => LIKE.exec(m)?.[1]).find((x) => x !== undefined);
-  const b = id === undefined ? undefined : before?.blocks.get(id as AnchorId)?.block;
+  if (l.anchor !== "new" || id === undefined) return plain.get(keyOf(l)) ?? null;
+  const b = before?.blocks.get(id as AnchorId)?.block;
   return b !== undefined && "style" in b ? b.style : null;
 }
 

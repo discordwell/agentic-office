@@ -77,7 +77,8 @@ export const tagOf = (meta: readonly string[]): string | null =>
       !FACTS.has(m) && !isFaceWord(m) && !isParaLookWord(m) && !spacingWord(m, {}) && !LIKE.test(m),
   ) ?? null;
 const factsOf = (meta: readonly string[]): string => meta.filter((m) => FACTS.has(m)).join(" · ");
-const keyOf = (p: BlockParts): string =>
+/** The marker of a line, as a style's line names it: "" for none, "##", "-" for an item of any level. */
+export const keyOf = (p: Pick<BlockParts, "marker">): string =>
   p.marker === null ? "" : p.marker.m === "heading" ? "#".repeat(p.marker.level) : "-";
 
 function styleOf(p: BlockParts, ctx: BlockContext): string | undefined {
