@@ -110,6 +110,8 @@ const [HAIR, OUT] = [0.02, 0.12];
 const ACROSS = new Set(["left", "right"]);
 const UPRIGHT = new Set(["top", "bottom"]);
 const NEAR = 0.006;
+/** How far words stand right of a connector that runs down, and the most that words beside one stand off it, in inches. */
+const [SIDE, BESIDE] = [0.05, 0.15];
 
 type Axis = { readonly at: "x" | "y"; readonly size: "w" | "h"; readonly less: string; readonly more: string };
 const ROW: Axis = { at: "y", size: "h", less: "higher", more: "lower" };
@@ -274,11 +276,34 @@ function loosened(lines: readonly Line[], had: ReadonlyMap<string, string>): Fou
   });
 }
 
-/** Where words `l` stand beside a connector that runs across or down: above its middle, or right of it. */
-function placeBeside(l: Line, at: Line): string {
-  if (at.h <= HAIR) return `write \`x ${(at.x + at.w / 2 - l.w / 2).toFixed(2)} y ${(at.y - l.h).toFixed(2)}\` on its line`;
-  if (at.w <= HAIR) return `write \`x ${(at.x + 0.05).toFixed(2)} y ${(at.y + at.h / 2 - l.h / 2).toFixed(2)}\` on its line`;
-  return "write the `x` and `y` that put it against that arrow";
+type Spot = Pick<Line, "x" | "y" | "w" | "h">;
+const onOne = (a: Spot, b: Spot): boolean =>
+  a.x < b.x + b.w - NEAR && b.x < a.x + a.w - NEAR && a.y < b.y + b.h - NEAR && b.y < a.y + a.h - NEAR;
+const gapOf = (a: Spot, b: Spot): number =>
+  Math.hypot(Math.max(b.x - a.x - a.w, a.x - b.x - b.w, 0), Math.max(b.y - a.y - a.h, a.y - b.y - b.h, 0));
+
+/** `at` moved by its own least steps one way along an axis until it lies on none of `others`. */
+function clearOf(at: Spot, others: readonly Spot[], axis: Axis, way: 1 | -1): Spot {
+  const by = others.find((o) => onOne(at, o));
+  if (by === undefined) return at;
+  const to = way === 1 ? by[axis.at] + by[axis.size] : by[axis.at] - at[axis.size];
+  return clearOf({ ...at, [axis.at]: to }, others, axis, way);
+}
+
+/**
+ * The room words `l` have beside a connector that runs across or down: above its middle or right of it, on no other
+ * piece, and past the pieces it joins where they leave no room between them; null for one that slants or turns.
+ */
+function roomBeside(l: Line, at: Line, lines: readonly Line[]): Spot | null {
+  const axis = at.h <= HAIR ? ROW : at.w <= HAIR ? COLUMN : null;
+  if (axis === null) return null;
+  const holds = (p: Line): boolean => p.x <= at.x && p.y <= at.y && p.x + p.w >= at.x + at.w && p.y + p.h >= at.y + at.h;
+  const others = lines.filter((p) => p !== l && p.arrow === null && !holds(p));
+  const mid = { x: at.x + at.w / 2 - l.w / 2, y: at.y + at.h / 2 - l.h / 2, w: l.w, h: l.h };
+  const [first, second] =
+    axis === ROW ? [{ ...mid, y: at.y - l.h }, { ...mid, y: at.y }] : [{ ...mid, x: at.x + SIDE }, { ...mid, x: at.x - SIDE - l.w }];
+  const [a, b] = [clearOf(first, others, axis, axis === ROW ? -1 : 1), clearOf(second, others, axis, axis === ROW ? 1 : -1)];
+  return a[axis.at] >= 0 && gapOf(a, at) <= gapOf(b, at) + NEAR ? a : b;
 }
 
 function strayed(lines: readonly Line[], had: ReadonlyMap<string, string>): Found[] {
@@ -286,11 +311,16 @@ function strayed(lines: readonly Line[], had: ReadonlyMap<string, string>): Foun
     const arrow = had.get(l.anchor);
     if (arrow === undefined || l.arrow !== null || besideOf(l) !== undefined) return [];
     const at = lines.find((x) => x.anchor === arrow);
-    const text =
-      at === undefined
-        ? `it stood beside {${arrow}}, which is gone: delete its line, or put it beside another arrow`
-        : `it stood beside {${arrow}} and stands off it: ${placeBeside(l, at)}`;
-    return [found(l, "off its arrow", text)];
+    if (at === undefined)
+      return [found(l, "off its arrow", `it stood beside {${arrow}}, which is gone: delete its line, or put it beside another arrow`)];
+    const room = roomBeside(l, at, lines);
+    // Words as near as the pieces around leave room for stand where a person puts them.
+    if (room !== null && gapOf(l, at) <= gapOf(room, at) + BESIDE) return [];
+    const write =
+      room === null
+        ? "write the `x` and `y` that put it against that arrow"
+        : `write \`x ${room.x.toFixed(2)} y ${room.y.toFixed(2)}\` on its line`;
+    return [found(l, "off its arrow", `it stood beside {${arrow}} and stands off it: ${write}`)];
   });
 }
 

@@ -134,6 +134,23 @@ it("names words that a save moves off their arrow, with the place that puts them
   expect((await ao("save", file)).text).toContain(NONE);
 });
 
+it("puts words back over the two boxes where there is no room between them, and names none that stand there", async () => {
+  const file = await chartOpened([
+    step("is it dry", 3, 3, "diamond"),
+    step("roll the mat", 4.7, 3),
+    joined("is it dry", "roll the mat", [4.6, 3.4, 0.1, 0]),
+    beside("yes", 4.4, 3.1),
+  ]);
+  const put = (y: string): void => edit(file, 1, /: yes$/u, (l) => l.replace(/ y \S+/u, ` y ${y}`));
+  put("5.00");
+  const { text } = await ao("save", file);
+  expect(faultsOf(text)).toEqual([expect.stringMatching(/ and stands off it: write `x 4\.40 y 2\.70` on its line$/u)]);
+  put("2.70");
+  expect((await ao("save", file)).text).toContain(NONE);
+  put("2.62");
+  expect((await ao("save", file)).text).toContain(NONE);
+});
+
 it("names nothing the file had when it was opened", async () => {
   const file = await chartOpened([
     step("card the wool", 0.6, 2),
