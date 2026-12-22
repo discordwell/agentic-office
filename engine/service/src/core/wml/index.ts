@@ -49,7 +49,7 @@ export {
   type Margins,
   type SectionSetup,
 } from "./page-setup.ts";
-export { cellWidth, gridWidths, rowWidth, type FixedWidth, type WidthUnit } from "./widths.ts";
+export { cellWidth, gridWidths, rowWidth, sideMargin, type FixedWidth, type WidthUnit } from "./widths.ts";
 
 const read = new WeakMap<OpenDocument, WDoc>();
 

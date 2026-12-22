@@ -20,7 +20,8 @@ import {
 import { firstNamed } from "./said-once.ts";
 import { footLines, pushedFeet } from "./typed-foot.ts";
 import { unshownOnPages } from "./unshown.ts";
-import { lookWide } from "./wide-tables.ts";
+import { lookBroken } from "./narrow-columns.ts";
+import { lookWide, wideIn } from "./wide-tables.ts";
 import { writtenTableNotes } from "./written-tables.ts";
 
 /** What a drawn page's own line says: its folder lines, whether it changed since the last look, its first words. */
@@ -48,6 +49,7 @@ export async function wordLooked(
 ): Promise<WordLooked> {
   const { bytes, first, whole } = file;
   const lines = folderLines(p.folder);
+  const tables = wideIn(bytes);
   const body = bodyLinesOf(pages);
   const numbers = pages.map((g) => g.page);
   const typed = await pushedFeet(p, first, { pages, by: LIBRE, off: [] }, env, limit);
@@ -64,7 +66,8 @@ export async function wordLooked(
     notes: [
       ...footLines(typed),
       ...breaks,
-      ...lookWide(first, bytes, lines),
+      ...lookWide(first, tables, lines),
+      ...lookBroken(first, tables, lines),
       ...writtenTableNotes(first, bytes, lines),
       ...(first === null ? [] : offStopNotes(first, bytes, p.folder)),
     ],

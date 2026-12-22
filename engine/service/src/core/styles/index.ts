@@ -89,10 +89,12 @@ export {
   styleHeadingLevel,
   styleNumbering,
   styleBorders,
+  styleSides,
   styleParaProps,
   styleStops,
   tableStyleName,
   type NumRef,
+  type CellSides,
   type StyleDef,
   type StyleSheet,
 } from "./styles.ts";

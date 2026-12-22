@@ -25,6 +25,9 @@ function settingOn(settings: Named | null, name: string): boolean {
 export const evenAndOddPages = (settings: Named | null): boolean =>
   settingOn(settings, "w:evenAndOddHeaders");
 
+/** w:autoHyphenation: Word hyphenates the words that end its lines. */
+export const hyphenated = (settings: Named | null): boolean => settingOn(settings, "w:autoHyphenation");
+
 /** The sections, from 1, whose first page draws its own header and footer: w:titlePg, Word's Different First Page. */
 export const firstPageSections = (n: Named): number[] =>
   sectionProps(n).flatMap((s, k) => {

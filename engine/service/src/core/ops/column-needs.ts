@@ -4,8 +4,8 @@
 // columns of sentences beside them.
 import type { MarkSpan } from "@agentic-office/types";
 import { fallbackMetrics, packMetrics } from "../fit/index.ts";
-import { NO_PROPS, type RunProps } from "../styles/index.ts";
-import { attr, child, type Named, type Piece, type WBlock } from "../wml/index.ts";
+import { NO_PROPS, type CellSides, type RunProps } from "../styles/index.ts";
+import { child, sideMargin, type Named, type Piece, type WBlock } from "../wml/index.ts";
 import { columnSlot } from "./table-column.ts";
 import { shownRows, type GridRow, type GridSlot, type TableTarget } from "./table-grid.ts";
 import type { ColumnNeed } from "./table-widths.ts";
@@ -19,10 +19,14 @@ const POINTS = 10;
 /** Each side's cell margin when neither the cell nor the table sets one: Word's Normal Table, 0.075 in. */
 const SIDE = 108;
 /** A line breaks after these, as at a space: the hyphen and the dashes (core/fit/measure.ts). */
-const BREAK_AFTER = new Set(["-", "‐", "‒", "–", "—", "―"]);
+export const BREAK_AFTER: ReadonlySet<string> = new Set(["-", "‐", "‒", "–", "—", "―"]);
+
+/** Whether a run's face is measured by its own widths, or by those of a face drawn as wide; not by a stand-in's. */
+export const faceKnown = (p: RunProps): boolean =>
+  METRICS.face(p.font ?? FACE, p.b === true, p.i === true, null).status !== "substitute";
 
 /** A character's advance in twentieths of a point, in its run's face; one the face lacks, in its class's fallback. */
-function advance(ch: string, props: RunProps): number {
+export function advance(ch: string, props: RunProps): number {
   const face = props.font ?? FACE;
   const [bold, italic] = [props.b === true, props.i === true];
   const own = METRICS.face(face, bold, italic, null).metrics;
@@ -55,7 +59,7 @@ export const lineWidth = (text: string, props: RunProps): number =>
   Math.ceil(needOf([...text].map((ch): Char => [ch, props])).line);
 
 /** The characters a reader sees in `pieces`: deleted, moved-away and hidden text left out. */
-function* piecesChars(pieces: readonly Piece[]): Generator<Char> {
+export function* piecesChars(pieces: readonly Piece[]): Generator<Char> {
   for (const p of pieces) {
     if (p.k === "text") {
       const gone = p.revs.some((r) => r.kind === "del" || r.kind === "moveFrom");
@@ -98,31 +102,18 @@ function* markedChars(
   }
 }
 
-/** One side's margin from a w:tcMar or w:tblCellMar `mar`, by its element names; null where it sets none. */
-function sideOf(n: Named, mar: number, names: readonly string[]): number | null {
-  for (const name of names) {
-    const el = mar < 0 ? -1 : child(n, mar, name);
-    if (el < 0) continue;
-    const type = attr(n, el, "w", "type") ?? "dxa";
-    const w = Number(attr(n, el, "w", "w"));
-    if (type === "nil") return 0;
-    if (type === "dxa" && Number.isFinite(w)) return w;
-  }
-  return null;
-}
-
 const marginsIn = (n: Named, el: number, pr: string, mar: string): number => {
   const props = child(n, el, pr);
   return props < 0 ? -1 : child(n, props, mar);
 };
 
-/** Cell `tc`'s left and right margins together: its own, else its table `tbl`'s, else Word's. */
-function sideMargins(n: Named, tbl: number, tc: number): number {
+/** Cell `tc`'s left and right margins together: its own, else its table `tbl`'s, else its style's `styled` or Word's. */
+export function sideMargins(n: Named, tbl: number, tc: number, styled: CellSides = {}): number {
   const own = marginsIn(n, tc, "w:tcPr", "w:tcMar");
   const table = marginsIn(n, tbl, "w:tblPr", "w:tblCellMar");
-  const side = (names: readonly string[]): number =>
-    sideOf(n, own, names) ?? sideOf(n, table, names) ?? SIDE;
-  return side(["w:left", "w:start"]) + side(["w:right", "w:end"]);
+  const side = (names: readonly string[], of: number | undefined): number =>
+    sideMargin(n, own, names) ?? sideMargin(n, table, names) ?? of ?? SIDE;
+  return side(["w:left", "w:start"], styled.left) + side(["w:right", "w:end"], styled.right);
 }
 
 /** The look a new cell of `row` is measured in: the first text run's of the cell beside it, else of the row. */

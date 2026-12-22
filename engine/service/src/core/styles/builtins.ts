@@ -236,6 +236,7 @@ export function builtinShown(sheet: StyleSheet, s: BuiltinStyle): string {
     conditional: new Map(),
     para: {},
     borders: {},
+    sides: {},
     stops: [],
   };
   return displayName({ ...sheet, byId: new Map([[s.id, def]]) }, s.id, s.id);

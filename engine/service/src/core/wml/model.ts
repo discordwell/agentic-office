@@ -239,4 +239,6 @@ export interface WDoc {
   readonly noteNumbers: ReadonlyMap<string, number>;
   /** Word's Restrict Editing is enforced, so no header or footer may be edited (sections.ts). */
   readonly restricted: boolean;
+  /** Word hyphenates its words at the ends of lines (w:autoHyphenation). */
+  readonly hyphenated: boolean;
 }

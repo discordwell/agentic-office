@@ -2,6 +2,7 @@
 // beneath them all, the latent styles, the theme's fonts, and the names a reader sees in the style gallery. A run's
 // effective properties are resolve.ts'.
 import { attr, child, children, intAttr, wVal, type Named } from "../wml/names.ts";
+import { sideMargin } from "../wml/widths.ts";
 import { readBorders, type Borders } from "./borders.ts";
 import { NO_LATENT, readLatentStyles, type LatentStyles } from "./latent.ts";
 import { mergePara, readParaProps, type ParaProps } from "./para.ts";
@@ -12,6 +13,11 @@ import { NO_FONT_LANG, type ThemeFontLang, type ThemeFontScheme } from "./theme.
 export interface NumRef {
   readonly numId: number | null;
   readonly ilvl: number | null;
+}
+/** A table style's own left and right cell margins, in twentieths of a point; a side it does not state is absent. */
+export interface CellSides {
+  readonly left?: number;
+  readonly right?: number;
 }
 export interface StyleDef {
   readonly id: string;
@@ -29,6 +35,7 @@ export interface StyleDef {
   readonly para: ParaProps;
   /** A table style's own borders (borders.ts). */
   readonly borders: Borders;
+  readonly sides: CellSides;
   /** Its own tab stops, those that clear one of the style it is based on among them (stops.ts). */
   readonly stops: readonly Stop[];
 }
@@ -81,6 +88,11 @@ function conditionalOf(n: Named, s: number): Map<string, RunProps> {
   return out;
 }
 
+function readSides(n: Named, mar: number): CellSides {
+  const [left, right] = [sideMargin(n, mar, ["w:left", "w:start"]), sideMargin(n, mar, ["w:right", "w:end"])];
+  return { ...(left === null ? {} : { left }), ...(right === null ? {} : { right }) };
+}
+
 function readStyle(n: Named, s: number): StyleDef | null {
   const id = attr(n, s, "w", "styleId");
   if (id === undefined) return null;
@@ -101,6 +113,7 @@ function readStyle(n: Named, s: number): StyleDef | null {
     numPr: pPr < 0 ? null : readNumPr(n, child(n, pPr, "w:numPr")),
     para: readParaProps(n, pPr),
     borders: readBorders(n, child(n, child(n, s, "w:tblPr"), "w:tblBorders")),
+    sides: readSides(n, child(n, child(n, s, "w:tblPr"), "w:tblCellMar")),
     stops: readStops(n, pPr),
   };
 }
@@ -186,6 +199,10 @@ export function cellParaProps(sheet: StyleSheet, table: string | null, pStyle: s
     sheet.paraDefaults,
   );
 }
+
+/** The cell margins of table style `id`, or of the default one: each side as the last style of its chain states it. */
+export const styleSides = (sheet: StyleSheet, id: string | null): CellSides =>
+  Object.assign({}, ...styleChain(sheet, id ?? sheet.defaultTable).map((s) => s.sides));
 
 /** A table style's borders: each side as the last style of its chain that states it. */
 export function styleBorders(sheet: StyleSheet, id: string | null): Borders {

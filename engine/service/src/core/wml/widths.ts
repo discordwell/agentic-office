@@ -35,3 +35,16 @@ export function rowWidth(n: Named, tcs: readonly number[]): FixedWidth | null {
   if (unit === undefined || widths.some((x) => x?.unit !== unit)) return null;
   return { unit, value: widths.reduce((a, x) => a + (x?.value ?? 0), 0) };
 }
+
+/** One side's margin from a w:tcMar or w:tblCellMar `mar`, by its element names; null where it sets none. */
+export function sideMargin(n: Named, mar: number, names: readonly string[]): number | null {
+  for (const name of names) {
+    const el = mar < 0 ? -1 : child(n, mar, name);
+    if (el < 0) continue;
+    const type = attr(n, el, "w", "type") ?? "dxa";
+    const w = Number(attr(n, el, "w", "w"));
+    if (type === "nil") return 0;
+    if (type === "dxa" && Number.isFinite(w)) return w;
+  }
+  return null;
+}

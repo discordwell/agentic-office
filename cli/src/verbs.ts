@@ -65,6 +65,7 @@ import { folderLines } from "./page-lines.ts";
 import { endsKept, hadMarks, keepEnds, marksSaid, marksWritten, openLimit } from "./page-marks.ts";
 import { pagesOpened, pagesSaid } from "./page-news.ts";
 import { offStopNotes } from "./footer-stops.ts";
+import { brokenLeft, savedBroken } from "./narrow-columns.ts";
 import { savedWide, wideIn, wideLeft } from "./wide-tables.ts";
 import { pageCountPass } from "./page-count.ts";
 import { putBack } from "./put-back.ts";
@@ -563,6 +564,7 @@ async function saved(
       ? []
       : [
           ...savedWide(was, wideNow, folderLines(p.folder), lineOfAnchor(p)),
+          ...savedBroken(was, wideNow, folderLines(p.folder), lineOfAnchor(p)),
           ...offStopNotes(was, bytes, p.folder).map((l) => `- note: ${l}`),
         ];
   const dates =
@@ -654,6 +656,7 @@ async function saved(
         ...statesLeft(notes, stood, lines),
         ...pointlessLeft(notes, stood, lines, lineOfAnchor(p)),
         ...wideLeft(seed, wideNow, folderLines(p.folder), lineOfAnchor(p)),
+        ...brokenLeft(seed, wideNow, folderLines(p.folder), lineOfAnchor(p)),
       ],
       env,
     );

@@ -4,10 +4,12 @@
 // fall off the page; a file's own table that only stands out past the margin is as its author set it. What stands of
 // the session's own at the end of the work is handed over from the record of the file's faults.
 import {
+  brokenTables,
   DEFAULT_LIMITS,
   openPackage,
   readDocument,
   wideTables,
+  type BrokenTable,
   type TableFit,
   type WideTable,
 } from "@agentic-office/service/core";
@@ -16,19 +18,22 @@ import { widthsWord } from "@agentic-office/contracts/marks";
 import type { BodyLine } from "./page-lines.ts";
 import type { StillFault } from "./still-faults.ts";
 
-export interface WideTables {
+/** What the body's tables hold that a page shows wrong. */
+export interface BodyTables {
   readonly wide: readonly WideTable[];
+  /** Those with words a column breaks (narrow-columns.ts). */
+  readonly broken: readonly BrokenTable[];
   /** How many tables the body holds. */
   readonly tables: number;
 }
 
-/** The body's wide tables; none for bytes that do not open. */
-export function wideIn(bytes: Uint8Array | null): WideTables {
+/** Read of the file's bytes; nothing for bytes that do not open. */
+export function wideIn(bytes: Uint8Array | null): BodyTables {
   const opened = bytes === null ? null : openPackage(bytes, DEFAULT_LIMITS);
-  if (opened === null || !opened.ok) return { wide: [], tables: 0 };
+  if (opened === null || !opened.ok) return { wide: [], broken: [], tables: 0 };
   const wdoc = readDocument(opened.doc);
   const body = wdoc.stories.find((s) => s.scope === "body")?.blocks ?? [];
-  return { wide: wideTables(wdoc), tables: body.filter((b) => b.k === "tbl").length };
+  return { wide: wideTables(wdoc), broken: brokenTables(wdoc), tables: body.filter((b) => b.k === "tbl").length };
 }
 
 /** The wide tables of `now` that `was` holds none of as wide: one wide before its page changed is as it was. */
@@ -68,22 +73,22 @@ function seenOf(t: WideTable): string {
 }
 const noteOf = (t: WideTable): string => `${seenOf(t)}: ${wayOf(t)}.`;
 
-/** The table's ⟦table⟧ line's anchor, where the folder shows each table the body holds; else null. */
-function anchorOf(lines: readonly BodyLine[], t: WideTable, tables: number): string | null {
+/** The ⟦table⟧ line's anchor of the body's table `at`, from 0, where the folder shows each table it holds; else null. */
+export function tableAnchor(lines: readonly BodyLine[], at: number, tables: number): string | null {
   const shown = lines.filter((l) => l.table !== undefined);
-  return shown.length === tables ? (shown[t.at]?.anchor ?? null) : null;
+  return shown.length === tables ? (shown[at]?.anchor ?? null) : null;
 }
 
 /** The receipt's lines for the tables of `now` that the save from `was` left wider than their page's text. */
 export function savedWide(
   was: Uint8Array,
-  now: WideTables,
+  now: BodyTables,
   lines: readonly BodyLine[],
   lineOf: (anchor: string) => LineAt | null,
 ): string[] {
   if (now.wide.length === 0) return [];
   const made = [...madeWide(now.wide, wideIn(was).wide)].map((t) => {
-    const anchor = anchorOf(lines, t, now.tables);
+    const anchor = tableAnchor(lines, t.at, now.tables);
     const at = anchor === null ? null : lineOf(anchor);
     const name = at === null ? `table ${t.at + 1} of the body` : `${at.file} line ${at.line}: the table`;
     return `- ${name} ${noteOf(t)}`;
@@ -97,14 +102,14 @@ const FAR = 28;
 /** The tables of `now` that the session left with columns off the page or far past the margin. `seed`: as lookWide. */
 export function wideLeft(
   seed: Uint8Array | null,
-  now: WideTables,
+  now: BodyTables,
   lines: readonly BodyLine[],
   lineOf: (anchor: string) => LineAt | null,
 ): StillFault[] {
   if (seed === null || !now.wide.some((t) => t.lost > 0 || t.past >= FAR)) return [];
   return [...madeWide(now.wide, wideIn(seed).wide)].flatMap((t): StillFault[] => {
     if (t.lost === 0 && t.past < FAR) return [];
-    const anchor = anchorOf(lines, t, now.tables);
+    const anchor = tableAnchor(lines, t.at, now.tables);
     const at = anchor === null ? null : lineOf(anchor);
     return [
       {
@@ -123,16 +128,16 @@ export function wideLeft(
 /** The look's notes on the wide tables of `now`. `seed`: the file as the session first laid it out, null for none. */
 export function lookWide(
   seed: Uint8Array | null,
-  now: Uint8Array,
+  now: BodyTables,
   lines: readonly BodyLine[],
 ): string[] {
-  const { wide, tables } = wideIn(now);
+  const { wide, tables } = now;
   if (wide.length === 0) return [];
   const made = seed === null ? new Set<WideTable>() : madeWide(wide, wideIn(seed).wide);
   return wide
     .filter((t) => t.lost > 0 || made.has(t))
     .map((t) => {
-      const anchor = anchorOf(lines, t, tables);
+      const anchor = tableAnchor(lines, t.at, tables);
       return `${anchor === null ? `table ${t.at + 1}` : `table {${anchor}}`} ${noteOf(t)}`;
     });
 }

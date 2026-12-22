@@ -11,7 +11,7 @@ import { FieldReader } from "./fields.ts";
 import type { CommentInfo, Story, WBlock, WDoc } from "./model.ts";
 import { attr, child, children, nameElements, relTypeIs, type Named } from "./names.ts";
 import { noteNumbers } from "./notes.ts";
-import { editingRestricted, evenAndOddPages, placesOf } from "./sections.ts";
+import { editingRestricted, evenAndOddPages, hyphenated, placesOf } from "./sections.ts";
 
 /** A part's elements named, or null when the package lacks it or it is not XML. */
 export function namedPart(doc: OpenDocument, name: PartName | null): Named | null {
@@ -181,5 +181,6 @@ export function readStories(doc: OpenDocument): WDoc {
     comments,
     noteNumbers: noteNumbers(stories),
     restricted: editingRestricted(settings),
+    hyphenated: hyphenated(settings),
   };
 }
