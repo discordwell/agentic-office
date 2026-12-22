@@ -262,7 +262,7 @@ export function pastPlaceText(
 
 /**
  * What keeps an overflowing body's words inside, after its overflow: its empty last lines deleted, where they alone push
- * its words out; else a text size, its last paragraphs on another slide, or fewer words where neither does; nothing where not measured. `line`: the body's line, where the folder says what
+ * its words out; else a text size, its last paragraphs on another slide, or a larger box where neither does; nothing where not measured. `line`: the body's line, where the folder says what
  * to write.
  */
 export function overflowWays(
@@ -274,8 +274,8 @@ export function overflowWays(
   if (f.pt === undefined && f.paras === undefined) return "";
   const paras = f.paras == null ? null : { n: f.paras, one: "paragraph" };
   const none = f.pt === null ? `no text size down to ${LEAST_PT} pt fits; ` : "";
-  const fewer = line === null ? "fewer words" : "write fewer words";
-  return `: ${none}${keeps(sizeWay(sizeWords(f), line), paras, fewer, "its words", line)}`;
+  const room = line === null ? "a larger box, or part of them on another slide," : "give it a larger box, or move part of its words to another slide,";
+  return `: ${none}${keeps(sizeWay(sizeWords(f), line), paras, room, "its words", line)}`;
 }
 
 /** A value axis that starts above zero, as a sentence of its own: how each reader mends it comes after. */

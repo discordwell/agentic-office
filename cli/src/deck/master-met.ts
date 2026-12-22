@@ -46,7 +46,7 @@ export function metFlag(p: OwnPiece): string | null {
     return `it runs ${past.by.toFixed(2)} in past the slide's ${past.side} edge: ${offer(free)}`;
   const placed = words.filter((w) => w.placed);
   if (placed.length === 0) return null;
-  return `${whose(placed)}: ${free === null ? `use fewer words there, as ${NO_CORNER}` : `${offer(free)}, or use fewer words there`}`;
+  return `${whose(placed)}: ${free === null ? `set its words smaller there, as ${NO_CORNER}` : offer(free)}`;
 }
 
 /** What else it meets: words the slides' own files name, or a place whose words do not reach it now. */

@@ -351,8 +351,8 @@ function movedWhole(
     // The note names a way out of the blank, not only the blank.
     const choice =
       b.kind === "table"
-        ? "let it split with its header row repeated, shorten the text above, or move it"
-        : "let what it is kept with split, shorten the text above, or move it";
+        ? "let it split with its header row repeated, or move it"
+        : "let what it is kept with split, or move it";
     out.push({
       kind: "moved_whole",
       page: p.page,

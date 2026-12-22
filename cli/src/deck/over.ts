@@ -257,10 +257,10 @@ export function clears(
 ): string {
   const free = room(deck, slide, p, side);
   if (free >= by) return `${side} ${inch(by)} in clears it`;
-  const shrink = `words ${inch(by - free)} in ${side === "up" || side === "down" ? "shorter" : "narrower"}`;
-  const both = inch(free) === "0.00" ? shrink : `${side} ${inch(free)} in and ${shrink}`;
+  const smaller = "a smaller text size clears it";
+  const both = inch(free) === "0.00" ? smaller : `${side} ${inch(free)} in and a smaller text size clear it`;
   // No ": " here: on a piece's line the words follow the facts after the first one.
-  return `${side} ${inch(by)} in clears it, but it has ${inch(free)} in free ${FREE[side] ?? ""}, so ${both} clear it`;
+  return `${side} ${inch(by)} in clears it, but it has ${inch(free)} in free ${FREE[side] ?? ""}, so ${both}`;
 }
 
 /** The fact for one drawing: its lines over its ink or nearer above it than DROP; null when none is. */

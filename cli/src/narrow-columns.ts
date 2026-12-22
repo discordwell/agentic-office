@@ -41,7 +41,7 @@ function seenOf(t: BrokenTable): string {
 
 const wayOf = (t: BrokenTable): string =>
   t.widths === null
-    ? `its longest words need ${pt(t.needs)} side by side and the page's text is ${pt(t.text)}: fewer columns, smaller words or shorter ones keep them whole`
+    ? `its longest words need ${pt(t.needs)} side by side and the page's text is ${pt(t.text)}: smaller words, or its columns in two tables, keep them whole`
     : `[${widthsWord([...t.widths])}] in place of its line's widths keeps every word whole`;
 
 /** The receipt's lines for the words that the save from `was` left broken. */

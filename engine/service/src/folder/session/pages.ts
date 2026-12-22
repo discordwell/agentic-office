@@ -15,8 +15,7 @@ const FIX: Partial<Record<LayoutNoteKind, string>> = {
   table_split: "[kept on one page] before the table's ⟦table⟧ line",
   row_split: "[rows not split] before the table's ⟦table⟧ line",
   tight_after_table: "space before on its line, as [8 pt before]",
-  short_last_page:
-    "less space in styles.md, or fewer lines where the request lets the words change",
+  short_last_page: "less space in styles.md",
 };
 const fixOf = (n: LayoutNote): string | null => FIX[n.kind] ?? null;
 

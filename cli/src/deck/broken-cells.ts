@@ -75,7 +75,7 @@ function answer(at: TableAt, p: PieceModel, m: Measured): string {
       ? `${size} on the table's line keeps every word whole`
       : `${size} and \`${widthsFact(fit)}\` on the table's line keep every word whole`;
   }
-  return `no text size of ${LEAST_PT} pt or more keeps every word whole in ${(total / IN).toFixed(2)} in: fewer columns or shorter words do`;
+  return `no text size of ${LEAST_PT} pt or more keeps every word whole in ${(total / IN).toFixed(2)} in: a wider table does, or its columns on two slides`;
 }
 
 /**

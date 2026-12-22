@@ -52,7 +52,7 @@ export function brokenFlag(c: LaidAt, p: PieceModel, body: BodyFit, i: number, w
   const para = p.text?.paragraphs[i];
   const words = para === undefined ? "" : oneLine(plainText(para));
   const said = words.length > QUOTED ? `${words.slice(0, QUOTED).trimEnd()}…` : words;
-  return `⚑ "${said}" breaks "${word}" inside the word, which is wider than its box: give it a larger w, a smaller \`text N pt\`, or a shorter word${p.text === null ? "" : wideEnough(c, p, p.text, body, i)}`;
+  return `⚑ "${said}" breaks "${word}" inside the word, which is wider than its box: give it a larger w or a smaller \`text N pt\`${p.text === null ? "" : wideEnough(c, p, p.text, body, i)}`;
 }
 
 const BROKEN = /^ *⚑ (?:"(?:.*)"|column \d+) breaks "([^"]+)" inside the word, which (?:is wider than its box|needs a column [\d.]+ in wide|is longer than its upright (?:box|cell))/u;

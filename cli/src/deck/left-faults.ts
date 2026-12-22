@@ -107,15 +107,15 @@ function frontTold(f: Standing, lines: readonly string[], foot: number | null): 
 
 /** Words over what the layout or master draws (over.ts): the drawing, where, and the move that clears it. */
 const OVER =
-  /^words over (.+?)(?:, where the inks meet)? at x ([\d.-]+) y ([\d.-]+) .*?, (up|down|left|right) ([\d.]+) in clears it(?:, but .*, so (.+) clear it)?/u;
+  /^words over (.+?)(?:, where the inks meet)? at x ([\d.-]+) y ([\d.-]+) .*?, (up|down|left|right) ([\d.]+) in clears it(?:, but .*, so (.+?) clears? it)?/u;
 
 function overTold(f: Standing, lines: readonly string[], foot: number | null): Told | null {
   const m = OVER.exec(plain(f));
   if (m === null) return null;
   const [, what = "", x = "", y = "", side = "", by = "", less = ""] = m;
   const own = lines[lineOfPiece(lines, pieceOf(f))] ?? "";
-  const size = less.replace(/ in shorter$/u, " in less high, by fewer lines or a smaller size");
-  const room = size.startsWith("words") ? `make its ${size}` : `move it ${size.replace(" and words", " and make its words")}`;
+  const up = /^(\w+ [\d.]+ in) and /u.exec(less)?.[1];
+  const room = `${up === undefined ? "" : `move it ${up} and `}set its text smaller`;
   const fix = less !== "" ? room : (moveText(own, side, Number(by), foot) ?? `move it ${side} ${by} in`);
   return { seen: `its words run over ${what}, at x ${x} y ${y}`, fix, rank: 1 };
 }
@@ -154,7 +154,7 @@ function brokenTold(f: Standing, lines: readonly string[]): Told | null {
   const fix =
     now === undefined || was === undefined
       ? f.text.replace(/^.*? inside the word, which (?:is wider than its box|needs a column [^:]*|is longer than its upright \w+): /u, "")
-      : `write \`${side} ${now}\` for \`${side} ${was}\`, which keeps it whole; else a smaller \`text N pt\` or a shorter word`;
+      : `write \`${side} ${now}\` for \`${side} ${was}\`, which keeps it whole; else a smaller \`text N pt\``;
   return { seen: `its word "${word}" is broken over two lines`, fix, rank: 1 };
 }
 
@@ -167,12 +167,12 @@ function toldOf(f: Standing, lines: readonly string[], foot: number | null): Tol
     case "overflows": {
       if (size < SEEN) return null;
       const ways = / in\): (.+)$/u.exec(text)?.[1];
-      return { seen: `its words run ${size.toFixed(2)} in past their box`, fix: ways ?? "write fewer words", rank: 1 };
+      return { seen: `its words run ${size.toFixed(2)} in past their box`, fix: ways ?? "give it a larger box, or its text a smaller size", rank: 1 };
     }
     case "words past an edge": {
       const side = /past the (\w+) edge/u.exec(text)?.[1] ?? "bottom";
       if (size < HAIR) return null;
-      return { seen: `its words run ${size.toFixed(2)} in past the slide's ${side} edge`, fix: "write fewer words, or move or narrow its box", rank: 1 };
+      return { seen: `its words run ${size.toFixed(2)} in past the slide's ${side} edge`, fix: "move or narrow its box, or set its text smaller", rank: 1 };
     }
     case "past its band":
       return size < HAIR

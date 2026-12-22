@@ -49,6 +49,6 @@ export async function shortLastPage(
   if (lines === 0 || lines > (counts.at(-2) ?? 0) * SHORT) return [];
   const at = pageAnchors(pages, folderLines(p.folder)).at(-1) ?? "";
   return [
-    `As ${by} lays the pages out, page ${n}, the last, holds only ${plural(lines, "line")}${at === "" ? "" : ` (${at})`}, which a reader turns a page for: where the words are yours to shorten, fit ${lines === 1 ? "it" : "them"} on page ${n - 1} by condensing what matters least, or by giving back space the pages need not keep; a person's own account, or wording the document must carry, is not cut for a page: then leave the page, and say so.`,
+    `As ${by} lays the pages out, page ${n}, the last, holds only ${plural(lines, "line")}${at === "" ? "" : ` (${at})`}, which a reader turns a page for: fit ${lines === 1 ? "it" : "them"} on page ${n - 1} by giving back space the pages need not keep, or leave the page, and say so.`,
   ];
 }

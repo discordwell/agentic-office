@@ -86,11 +86,11 @@ function underBody(line: string): {
   return { set, body, move: m[3] ?? null, fits: m[4] !== undefined, shown: sizeFact(facts) ?? `text ${set} pt` };
 }
 
-/** What a body's text set under its body's size answers to: deleting its size where its words fit, else fewer words. */
+/** What a body's text set under its body's size answers to: deleting its size where its words fit, else its last ones on another slide. */
 function underText(u: NonNullable<ReturnType<typeof underBody>>): string {
   const sizes = `text ${u.set} pt, under the ${u.body} pt of its placeholder's body`;
   if (u.fits) return `${sizes}, at which its words fit: delete \`${u.shown}\` from its line`;
-  return `${sizes}: ${u.move === null ? "" : `${u.move}, or `}fewer words${u.move === null ? "" : ","} keep that size`;
+  return `${sizes}: ${u.move === null ? "a larger box, or part of its words on another slide," : u.move} ${/ paragraph on /u.test(u.move ?? "") ? "keeps" : "keep"} that size`;
 }
 
 /**

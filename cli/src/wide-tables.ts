@@ -60,7 +60,7 @@ function wayOf(t: WideTable): string {
     return `${setTo(fit)} fits it${holds ? `, or ${TURN} gives it ${pt(turned.room)}` : ""}`;
   if (turned !== null && (holds || turned.whole))
     return `its longest words need more room than the page has: ${TURN} gives it ${pt(turned.room)}${holds ? "" : `, with ${setTo(turned)}`}`;
-  return `${setTo(turned ?? fit)}${turned === null ? "" : `, with ${TURN},`} fits it with its longest words broken: fewer columns or smaller words keep them whole`;
+  return `${setTo(turned ?? fit)}${turned === null ? "" : `, with ${TURN},`} fits it with its longest words broken: smaller words, or its columns in two tables, keep them whole`;
 }
 
 /** What a reader sees of a wide table, after the words that name it. */

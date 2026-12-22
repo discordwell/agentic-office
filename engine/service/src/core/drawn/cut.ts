@@ -77,13 +77,13 @@ function heldSaid(
     if (u === null) return null;
     const along = `${pts(u.pt)} pt along ${box}`;
     return u.k === "hair"
-      ? { hair: true, text: `its upright words fit by a hair, and Word may cut their last letters: ${along}; write fewer words in it` }
-      : { text: `its upright words need ${along}: their last letters ${u.shown ? "break off onto a line of their own" : "are cut off"}; write fewer words in it` };
+      ? { hair: true, text: `its upright words fit by a hair, and Word may cut their last letters: ${along}; make it longer, or its words smaller` }
+      : { text: `its upright words need ${along}: their last letters ${u.shown ? "break off onto a line of their own" : "are cut off"}; make it longer, or its words smaller` };
   }
   const tight = levelRoom(held);
   if (tight === null) return null;
   return tight.k === "hair"
-    ? { hair: true, text: `its words fit by a hair, and Word may cut their last line: ${linesSaid(tight.lines)}, ${pts(tight.pt)} pt, in ${box}, and ${SOONER}; write fewer words in it` }
+    ? { hair: true, text: `its words fit by a hair, and Word may cut their last line: ${linesSaid(tight.lines)}, ${pts(tight.pt)} pt, in ${box}, and ${SOONER}; make it higher, or its words smaller` }
     : { text: cut(pts(tight.pt)) };
 }
 
@@ -104,7 +104,7 @@ function boxesCut(wdoc: WDoc, n: Named, boxes: readonly ObjectPiece[]): Said[] {
       held(wdoc, p.inner, box.width, box.height),
       box.upright,
       high,
-      (pt) => `${high} holds words that need ${pt} pt: Word cuts off what runs below; write fewer words in it`,
+      (pt) => `${high} holds words that need ${pt} pt: Word cuts off what runs below; make it higher, or its words smaller`,
     );
     return said === null ? [] : [{ place: `box ${k + 1}`, words: wordsIn(p.inner), ...said }];
   });
@@ -122,7 +122,7 @@ function frameCut(wdoc: WDoc, n: Named, para: WPara): Said[] {
     held(wdoc, [para], w / 20, h / 20),
     false,
     `a frame ${high}`,
-    (pt) => `its frame is ${high} and its words need ${pt} pt: Word cuts off what runs below; write fewer words`,
+    (pt) => `its frame is ${high} and its words need ${pt} pt: Word cuts off what runs below; make it higher, or its words smaller`,
   );
   return said === null ? [] : [{ place: "frame", words: wordsIn([para]), ...said }];
 }

@@ -73,7 +73,7 @@ const FACTS: readonly FactKind[] = [
   { kind: "header", is: /^no header\b/u, on: ["table"], form: "no header row marked", instead: "take it off the line" },
   { kind: "table style", is: /^(?:table style |no table style$)/u, instead: "a save keeps a table's style: give its cells their look with `cell fills row 1 accent1` and `cell text row 1 RRGGBB`" },
   { kind: "merged cells", is: /^merged cells /u, instead: "a save merges no cells and parts none" },
-  { kind: "inset", is: /^inset [lrtb\d]/u, instead: "a save does not change a box's inset. For more room write a larger w on its line, a smaller `text N pt`, or fewer words" },
+  { kind: "inset", is: /^inset [lrtb\d]/u, instead: "a save does not change a box's inset. For more room write a larger w on its line or a smaller `text N pt`" },
   { kind: "font", is: /^fonts? /iu, form: "font …", ...FONTS },
   ...SCRIPTS.map((s) => ({ kind: scriptFont(s), is: new RegExp(`^${scriptFont(s)}s? `, "iu"), form: `${scriptFont(s)} …`, ...FONTS })),
   { kind: "letter spacing", is: /^letter spacing /u, instead: "a save does not change the space between letters" },

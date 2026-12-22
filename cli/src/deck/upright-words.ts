@@ -39,8 +39,8 @@ const broken = (t: Tight): boolean => t.k === "cut" && t.broken !== null;
 function flag(t: Tight, who: string, where: string): string {
   const h = `\`h ${hundredths(t.h)}\``;
   if (broken(t))
-    return `⚑ ${who} breaks "${t.broken ?? ""}" inside the word, which is longer than ${where}: give it a larger h, a smaller \`text N pt\`, or a shorter word${t.onSlide ? `; ${h} keeps it whole` : ""}`;
-  const answer = `${t.onSlide ? h : "a smaller `text N pt`, or fewer letters,"} gives it room`;
+    return `⚑ ${who} breaks "${t.broken ?? ""}" inside the word, which is longer than ${where}: give it a larger h or a smaller \`text N pt\`${t.onSlide ? `; ${h} keeps it whole` : ""}`;
+  const answer = `${t.onSlide ? h : "a smaller `text N pt`"} gives it room`;
   return t.k === "cut"
     ? `⚑ "${t.words}" takes more lines than ${where} is wide for: ${answer}`
     : `⚑ "${t.words}" has less than a letter to spare along ${where}, and PowerPoint may break its last letter off: ${answer}`;

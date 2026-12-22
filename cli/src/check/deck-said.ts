@@ -26,7 +26,7 @@ const FORMS: readonly (readonly [RegExp, (m: readonly string[], named: Named) =>
 const IN_FOLDER = /^In (?:deck|names|slides\/\S+)\.md (?:lines? [\d, and]+ )?/u;
 
 /** What any fix comes to where its words name the folder's lines still. */
-const ELSE = "Give its words more room, or write fewer";
+const ELSE = "Give its words more room, or a smaller size";
 
 export function deckSaid(f: StillFault, named: Named): Finding {
   const out = findingOf({ ...f, fix: f.fix.replace(IN_FOLDER, "") });

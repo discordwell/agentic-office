@@ -66,4 +66,4 @@ export const crowdedFeet = (deck: DeckModel): Crowded[] =>
 
 /** The look's note on such a slide: the text, the placeholder, the gap, and what to do. */
 export const crowdedNote = (c: Crowded): string =>
-  `slide ${c.index + 1}: the text of ${c.what} ends ${inch(c.gap)} in above its ${c.foot}, without touching it: leave 0.1 in or more there, by moving the text up or making it shorter`;
+  `slide ${c.index + 1}: the text of ${c.what} ends ${inch(c.gap)} in above its ${c.foot}, without touching it: leave 0.1 in or more there, by moving the text up or setting it a little smaller`;

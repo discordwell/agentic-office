@@ -147,10 +147,10 @@ function bandFact(all: readonly Placed[], i: number, anchorOf: (p: PieceModel) =
         k !== i && o !== m && o.kind !== "group" && x !== undefined && meets(x.box, foot) && !meets(x.box, b),
     );
     if (onto === undefined)
-      return [`${runs}; a band ${inch(past)} in taller, fewer words or a smaller size keeps them on it`];
+      return [`${runs}; a band ${inch(past)} in taller or a smaller size keeps them on it`];
     const other = anchorOf(onto[0]);
     return [
-      `${runs}; fewer words or a smaller size keeps them on it, as a band ${inch(past)} in taller would run onto ${other === null ? "another piece" : `{${other}}`}`,
+      `${runs}; a smaller size keeps them on it, as a band ${inch(past)} in taller would run onto ${other === null ? "another piece" : `{${other}}`}`,
     ];
   }
   return [];

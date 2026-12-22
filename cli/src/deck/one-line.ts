@@ -89,7 +89,7 @@ export function oneLineWidth(
 
 /**
  * A wrap ⚑'s answer: the fact that shows the words on one line, given the width it needs, or that a `piece` ("table",
- * "box") so wide reaches the slide's edge, or runs into the piece beside it so shorter words are what would; and that
+ * "box") so wide reaches the slide's edge, or runs into the piece beside it; and that
  * the wrap may stay.
  */
 export function stayOr(at: OneLine, piece: string, fact: (w: number) => string): string {
@@ -98,7 +98,7 @@ export function stayOr(at: OneLine, piece: string, fact: (w: number) => string):
     return `a ${piece} wide enough for one line reaches the slide's edge; ${MAY_STAY}`;
   if (at === "beside") {
     const into = `a ${piece} wide enough for one line runs into the piece beside it`;
-    return `${into}: shorter words show it on one line, or ${MAY_STAY}`;
+    return `${into}; ${MAY_STAY}`;
   }
   return `${fact(at)} shows it on one line, or ${MAY_STAY}`;
 }

@@ -42,7 +42,7 @@ const BY_ANCHOR = />(?:ends in nothing|off its arrow|aslant|out of line by a hai
 function reachOf(f: StillFault): number | null {
   const [, w = "", h = ""] = /([\d.]+) × ([\d.]+) in of it/u.exec(f.seen) ?? [];
   if (w !== "") return Math.min(Number(w), Number(h));
-  const by = / run(?:s)? ([\d.]+) in past /u.exec(f.seen)?.[1] ?? /([\d.]+) in less high/u.exec(f.fix)?.[1];
+  const by = / run(?:s)? ([\d.]+) in past /u.exec(f.seen)?.[1];
   return by === undefined ? null : Number(by);
 }
 

@@ -128,14 +128,12 @@ function pageStart(lines: readonly BodyLine[], foot: Foot): number {
   return 0;
 }
 
-/** What puts the foot back: the session's lines cut or shortened, an empty line taken out, or space taken off. */
+/** What puts the foot back: room made on the page before, an empty line taken out, or space taken off. */
 function moves(p: Pushed, own: readonly BodyLine[], mine: readonly string[]): string {
   const empty = own.findLast((l) => l.words === "" && l.row === undefined && l.breaks !== true);
   const most = plural(p.count, "line");
   const ways = [
-    mine.length === 0
-      ? `make the text of page ${p.page - 1} ${most} shorter`
-      : `cut or shorten ${mine.length === 1 ? "it" : "them"} so that page ${p.page - 1} holds ${most} less`,
+    `make room for ${most} more on page ${p.page - 1}: less space between its paragraphs, or its text a little smaller`,
     ...(empty === undefined ? [] : [`take out the empty line {${empty.anchor}} there`]),
     ...takesSpace(own),
   ];

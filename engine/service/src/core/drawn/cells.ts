@@ -146,10 +146,10 @@ function levelSaid(t: Table, c: Cell): Said | null {
   const takes = `${linesSaid(tight.lines)}, ${pts(tight.pt + c.above)} pt, in ${rows} exactly ${pts(high)} pt high`;
   if (tight.k === "cut")
     return {
-      text: `cell ${c.at + 1} needs ${takes}: Word cuts off its words below that, though ao look may draw them whole; write them in fewer lines, or merge the cell with the cells below it (⟨merged above⟩ in each)`,
+      text: `cell ${c.at + 1} needs ${takes}: Word cuts off its words below that, though ao look may draw them whole; make the row higher or its words smaller, or merge the cell with the cells below it (⟨merged above⟩ in each)`,
     };
   const own = heightWord({ points: high, rule: "atLeast" }, t.metric);
-  const grows = c.rows === 1 ? `[${own}] before the row's first | lets it grow, or write fewer words` : "write fewer words";
+  const grows = c.rows === 1 ? `[${own}] before the row's first | lets it grow` : "make its rows higher, or its words smaller";
   return { hair: true, text: `cell ${c.at + 1} fits by a hair, and Word may cut its last line: ${takes}, and ${SOONER}; ${grows}` };
 }
 
