@@ -83,10 +83,11 @@ function coverOf(treatment: CoverTreatment, dark: string, section: boolean): Cov
       return {
         background: dark,
         art: [artXml(20, "Cover Rule", inches(1.0, 1.95, 0.8, 0.08), "accent2")],
-        title: inches(0.9, 2.15, WIDE, 2.45),
+        // Three lines of the title and no more, so that the line under a short title stays near it.
+        title: inches(0.9, 2.15, WIDE, 1.9),
         anchor: "t",
         titleSlot: "bg1",
-        sub: inches(0.9, 4.8, WIDE, 1.3),
+        sub: inches(0.9, 4.15, WIDE, 1.3),
         subSlot: "bg2",
         kicker: inches(0.9, 1.4, WIDE, 0.45),
         kickerSlot: "accent2",
