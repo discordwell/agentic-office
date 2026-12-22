@@ -112,6 +112,14 @@ describe.each(SAVES)("a table whose colours go with its states, $how", ({ flags 
     expect(said).toContain('"Paused" has no fill, since no other row of the table says it');
   });
 
+  it("the words of a row typed with a state's fill take that state's look, not the row above's", async () => {
+    const file = jobs();
+    const rows = below("Shed", "| Paint | [shaded C0392B] Red | Order parts |", "| Roof | [shaded F6B26B] Paused | Order parts |");
+    await savedWith(file, (lines) => change("Gutter", "[shaded F6B26B] Amber", "[shaded C0392B] Red")(rows(lines)), flags);
+    const lines = await reopenedLines(file);
+    expect(["Gutter", "Paint", "Roof"].map((job) => stateOf(lines, job))).toEqual([RED, RED, "[shaded F6B26B] Paused"]);
+  });
+
   it("a fill the line gives a state stays the line's own", async () => {
     const file = jobs();
     const said = await savedWith(

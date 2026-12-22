@@ -50,7 +50,8 @@ import { goneLine, laidOutAgain, lostLines, mergeEdits, withFiles } from "./layo
 import { noteLeft } from "./left.ts";
 import { leftUntrue, wordFound, wordUntrue } from "./left-untrue.ts";
 import { overEmptyLine } from "./first-line.ts";
-import { keepFaults } from "./still-faults.ts";
+import { statesLeft } from "./states-left.ts";
+import { faultsIn, keepFaults } from "./still-faults.ts";
 import { limitOf, type Limit } from "./limit.ts";
 import { languageOfSave, languageSaid } from "./new-language.ts";
 import { paperOfSave, paperSaid } from "./new-paper.ts";
@@ -605,7 +606,10 @@ async function saved(
           env,
           wordUntrue(p, end, receipt),
         );
-  if (after !== before) keepFaults(p, [...(untrue?.faults ?? []), ...(pages?.faults ?? [])], env);
+  if (after !== before) {
+    const states = statesLeft(report.outcome === "refused" ? [] : report.notes, faultsIn(p), textsNow(p));
+    keepFaults(p, [...(untrue?.faults ?? []), ...(pages?.faults ?? []), ...states], env);
+  }
   const ok =
     turned.length === 0 &&
     unchecked.length === 0 &&

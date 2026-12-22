@@ -356,6 +356,18 @@ export interface RenumberedItem {
   readonly was: string;
   readonly now: string;
 }
+/** A state of a table's row left in the colour of another state (diff/states.ts), for the file's faults. */
+export interface StateLeft {
+  /** The row's first words. */
+  readonly row: string;
+  /** The state, and the colour it stands in, as RRGGBB. */
+  readonly words: string;
+  readonly look: string;
+  /** What a reader sees, and what to write, each the rest of a sentence. */
+  readonly seen: string;
+  readonly fix: string;
+}
+
 export type FolderNote =
   | {
       readonly note: "folded";
@@ -439,7 +451,12 @@ export type FolderNote =
   /** A link the save did not write, though it wrote the rest of its line: why, and what to write (diff/link-check.ts). */
   | { readonly note: "link_left"; readonly at: LineAt; readonly said: string }
   /** A cell's look that went with its new words, as its table colours them, or did not: what it is (diff/states.ts). */
-  | { readonly note: "state_look"; readonly at: LineAt; readonly said: string }
+  | {
+      readonly note: "state_look";
+      readonly at: LineAt;
+      readonly said: string;
+      readonly left?: StateLeft | undefined;
+    }
   /** A table's ⟦table · …⟧ typed with a count its row lines do not give, and the counts they give (diff/table-tag.ts). */
   | { readonly note: "table_counted"; readonly at: LineAt; readonly words: string }
   /**
@@ -537,6 +554,14 @@ export const ChangeOutcomeSchema: Schema<ChangeOutcome> = z.union([
   z.strictObject({ change, state: z.literal("refused"), problem: z.number().int().min(0) }),
   z.strictObject({ change, state: z.literal("held") }),
 ]);
+const StateLeftSchema: Schema<StateLeft> = z.strictObject({
+  row: z.string(),
+  words: z.string(),
+  look: z.string(),
+  seen: z.string(),
+  fix: z.string(),
+});
+
 export const FolderNoteSchema: Schema<FolderNote> = z.union([
   z.strictObject({
     note: z.literal("folded"),
@@ -603,7 +628,12 @@ export const FolderNoteSchema: Schema<FolderNote> = z.union([
   }),
   z.strictObject({ note: z.literal("style_line_back"), at: LineAtSchema, style: z.string() }),
   z.strictObject({ note: z.literal("link_left"), at: LineAtSchema, said: z.string() }),
-  z.strictObject({ note: z.literal("state_look"), at: LineAtSchema, said: z.string() }),
+  z.strictObject({
+    note: z.literal("state_look"),
+    at: LineAtSchema,
+    said: z.string(),
+    left: z.optional(StateLeftSchema),
+  }),
   z.strictObject({ note: z.literal("table_counted"), at: LineAtSchema, words: z.string() }),
   z.strictObject({
     note: z.literal("label_computed"),

@@ -18,8 +18,10 @@ import {
   leftOutLine,
   nowNamed,
   rowsLeftOut,
+  stateIn,
   writtenCells,
   type SheetEdit,
+  type StateStands,
 } from "@agentic-office/service/ao/xlsx";
 import { cellNeed, isFilled, narrowColumns, standInOf, type StandIn } from "@agentic-office/service/core/regions";
 import { formatA1, parseA1 } from "@agentic-office/types";
@@ -110,6 +112,11 @@ const LOOKS: Readonly<Record<string, Look>> = {
   },
   "left out": (_, sheet, w) =>
     w.said === undefined || textsOf(cellsOf(sheet, w.cells)) !== w.found ? null : { ...w.said, rank: 1, cells: w.cells },
+  state: (model, sheet, w) => {
+    const [first] = cellsOf(sheet, w.cells);
+    const same = first !== undefined && stateIn(model, sheet, first.at.row, first.at.col) === w.found;
+    return w.said === undefined || !same ? null : { ...w.said, rank: 2, cells: w.cells };
+  },
   chart: (_, sheet, w) => {
     const n = Number(w.cells[0]);
     const chart = sheet.charts.find((c) => c.n === n);
@@ -144,10 +151,16 @@ export interface LeftIn {
   readonly before: WorkbookModel;
   readonly after: WorkbookModel;
   readonly sent: Sent;
+  /** The states the save gave that stand in another state's colour. */
+  readonly states: readonly StateStands[];
 }
 
+/** The receipt's line for cells whose state stands in another's colour. */
+export const stateSaid = (x: StateStands): string =>
+  `${sheetPath(x.sheet.name)}: ${some(x.cells)}: "${x.words}" ${x.seen}: ${x.fix}`;
+
 /** Where this save's own faults are. */
-function found({ before, after, sent }: LeftIn): Found[] {
+function found({ before, after, sent, states }: LeftIn): Found[] {
   const written = [...new Set(sent.applied.flatMap((a) => a.edits))];
   const named = nowNamed(before, after);
   const at = (sheet: SheetModel, kind: string, cells: readonly string[], line: string | null, what = ""): Found => ({
@@ -178,6 +191,12 @@ function found({ before, after, sent }: LeftIn): Found[] {
       const seen = x.none ? `no total counts ${them}` : `a formula beside ${them} leaves ${them} out`;
       const said = { at: `sheet "${x.sheet.name}", ${x.rows}`, seen, fix: upper(x.said) };
       return [{ ...at(first.sheet, "left out", cells.map((c) => a1(c.at)), leftOutLine(x), textsOf(cells)), said }];
+    }),
+    ...states.flatMap((x): Found[] => {
+      const [first] = cellsOf(x.sheet, x.cells);
+      if (first === undefined) return [];
+      const said = { at: `sheet "${x.sheet.name}", ${some(x.cells)} "${x.words}"`, seen: x.seen, fix: upper(x.fix) };
+      return [{ ...at(x.sheet, "state", x.cells, stateSaid(x), stateIn(after, x.sheet, first.at.row, first.at.col)), said }];
     }),
     ...chartsPlaced(sent, before, after).map((c) => at(c.sheet, "chart", [String(c.n)], chartLine(c), c.title ?? "")),
     ...faintStyled(before, after, written, UNREAD).map((f) => at(f.sheet, "faint", f.cells.map((c) => a1(c.at)), faintLine(f))),

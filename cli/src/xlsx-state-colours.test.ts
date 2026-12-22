@@ -105,6 +105,17 @@ describe("a sheet's list whose colours go with its states", () => {
     );
   });
 
+  it("a new row whose line of format.md is refused takes its state's look", async () => {
+    const file = bookFile("Jobs.xlsx", [jobs()]);
+    const said = await saved(
+      file,
+      (t) => t.replace(/^(6 \| Shed .*\n)/mu, "$1+ | Paint | Amber | 2\n"),
+      (t) => `${t}\n## Jobs\nA7:C7: like A6:C6\n`,
+    );
+    expect(said).toContain('"A6:C6" names more than one cell');
+    expect(states(file).at(-1)).toBe("Paint Amber F6B26B");
+  });
+
   it("a row typed again under another keeps its state's look", async () => {
     const file = bookFile("Jobs.xlsx", [jobs()]);
     const said = await saved(file, (t) =>

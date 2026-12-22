@@ -38,6 +38,8 @@ export interface StateColumn {
   readonly fill: boolean;
   /** Its words' looks differ. */
   readonly words: boolean;
+  /** Each word's fill, or, where the fills do not differ, its words' colour; "" for none. */
+  readonly looks: ReadonlyMap<string, string>;
 }
 
 /** Column `c`'s look `part` for each word of column `k`; null where a word has two. */
@@ -61,8 +63,8 @@ const differ = (values: readonly (string | undefined)[]): boolean => new Set(val
 
 function goes(rows: Rows, k: number, c: number): StateColumn | null {
   const fills = byWord(rows, k, c, "fill");
-  const filled = colours(fills);
-  if (!filled && !colours(byWord(rows, k, c, "ink"))) return null;
+  const inks = colours(fills) ? null : byWord(rows, k, c, "ink");
+  if (inks !== null ? !colours(inks) : !colours(fills)) return null;
   const at = new Map<string, number>();
   let sure = false;
   rows.forEach((row, i) => {
@@ -73,13 +75,9 @@ function goes(rows: Rows, k: number, c: number): StateColumn | null {
   });
   if (!sure && [...at.keys()].some(isFigure)) return null;
   const cells = rows.flatMap((r) => r[c] ?? []);
-  return {
-    by: k,
-    rows: at,
-    sure,
-    fill: fills !== null && differ([...fills.values()]),
-    words: differ(cells.map((x) => x.words)),
-  };
+  const fill = fills !== null && differ([...fills.values()]);
+  const looks = (fill ? fills : inks) ?? new Map<string, string>();
+  return { by: k, rows: at, sure, fill, words: differ(cells.map((x) => x.words)), looks };
 }
 
 /** Rows shaded by turns, each in one of two fills: stripes, which say nothing of a word. */
@@ -113,4 +111,27 @@ export function stateColumns(cells: Rows): (StateColumn | null)[] {
       .sort((a, b) => a.rows.size - b.rows.size || b.by - a.by);
     return beside[0] ?? own;
   });
+}
+
+const spaced = (words: string): string => ` ${words.replace(/[^\p{L}\p{N}]+/gu, " ").trim()} `;
+
+/** Whether one of two states starts with the other: "Amber, late" says still what "Amber" did, and "Not done" not what "Done" did. */
+const saysStill = (a: string, b: string): boolean =>
+  spaced(a).startsWith(spaced(b)) || spaced(b).startsWith(spaced(a));
+
+/**
+ * The state whose colour a cell of column `col` stands in, `look`, where its own state is another, `word`; null where
+ * the colour is its own, or no state's. `was`: the state it had before the save; null for a new row's.
+ */
+export function standsAs(col: StateColumn, look: string, word: string, was: string | null): string | null {
+  if (!col.sure || look === "" || word === "" || isFigure(word) || col.looks.get(word) === look) return null;
+  const theirs = [...col.looks].flatMap(([w, l]) => (l === look ? [w] : []));
+  const other = was !== null && theirs.includes(was) ? was : theirs[0];
+  return other === undefined || saysStill(word, other) ? null : other;
+}
+
+/** Whether the save gives state `was` the new name `word` on every row that stays, two at least. `states`: each row's before and after. */
+export function renamed(states: readonly (readonly [string, string])[], was: string, word: string): boolean {
+  const had = states.filter(([w]) => w === was);
+  return had.length > 1 && had.every(([, now]) => now === word);
 }

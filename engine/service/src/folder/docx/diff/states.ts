@@ -4,7 +4,15 @@
 // it gives the words, stays the line's own.
 import type { InlineToken, Mark, PendingChange } from "@agentic-office/contracts";
 import { tokensMatchText } from "@agentic-office/contracts/marks";
-import { stateColumns, wordOf, type StateCell, type StateColumn } from "@agentic-office/contracts/states";
+import {
+  renamed,
+  standsAs,
+  stateColumns,
+  wordOf,
+  type StateCell,
+  type StateColumn,
+} from "@agentic-office/contracts/states";
+import type { StateLeft } from "@agentic-office/contracts/folder";
 import type { AnchorId } from "@agentic-office/types";
 import { shortWords } from "../../results/face-words.ts";
 import type { BaseEntry, BaseView } from "./base.ts";
@@ -109,6 +117,12 @@ function dressOld(d: Dress, was: RowLine, k: number, as: RowLine, col: StateColu
   if (one !== undefined && its !== undefined && !dressed(one, had ?? [])) d.cells[k] = [inLookOf(one, its)];
 }
 
+/** What the save says of a row's state, and where it stands in another state's colour. */
+interface Told {
+  readonly said: string;
+  readonly left?: StateLeft;
+}
+
 /** What a cell's look is, in the receipt's words: its fill, else its words' colour. */
 function lookSaid(r: RowLine, k: number, col: StateColumn): string {
   const { fill, ink } = cellAt(r, k) ?? { fill: "", ink: "" };
@@ -116,9 +130,9 @@ function lookSaid(r: RowLine, k: number, col: StateColumn): string {
   return ink === "" ? "has no colour of its own" : `is in colour ${ink}`;
 }
 
+const firstWords = (r: RowLine): string => r.cells.map((_, k) => textAt(r, k).trim()).find((t) => t !== "") ?? "";
 /** The row a look is from, by its first words. */
-const rowSaid = (r: RowLine): string =>
-  `"${shortWords(r.cells.map((_, k) => textAt(r, k).trim()).find((t) => t !== "")) ?? ""}"`;
+const rowSaid = (r: RowLine): string => `"${shortWords(firstWords(r)) ?? ""}"`;
 
 /** A base row that shows a state's look, and whether it still says that state after the save. */
 interface Shows {
@@ -158,13 +172,29 @@ function heldSaid(word: string, by: PendingChange, as: BaseEntry, k: number): st
   return `"${word}" keeps the fill its cell had, since ${by.author}'s change of it is pending: accept or reject that on its ↳ line and save, then ${line}`;
 }
 
-/** The text of the state that cell `k`'s look goes with, where the save changes it and gives the cell no fill itself. */
+/** The text of the state that cell `k`'s look goes with, where the save changes it. */
 function turned(line: RowLine, was: RowLine | null, k: number, col: StateColumn): string | null {
   if (line.above?.[k] === true) return null;
   const text = textAt(line, col.by).trim();
-  if (was !== null && wordOf(text) === wordOf(textAt(was, col.by))) return null;
-  const typed = line.fills?.[k] ?? null;
-  return typed !== null && typed !== (was?.fills?.[k] ?? null) ? null : text;
+  return was !== null && wordOf(text) === wordOf(textAt(was, col.by)) ? null : text;
+}
+
+/** The fill the line gives cell `k` itself, "none" too: one it had not. */
+function typedFill(line: RowLine, was: RowLine | null, k: number): string | null {
+  const fill = line.fills?.[k] ?? null;
+  return fill === (was?.fills?.[k] ?? null) ? null : fill;
+}
+
+/**
+ * The state whose look cell `k` takes, given `word`: its own; where its line gives it a fill it had not, its own only if
+ * that is its fill, and else, in a new row, the state whose fill it is, whose words' look goes on that fill.
+ */
+function dressing(line: RowLine, was: RowLine | null, k: number, col: StateColumn, word: string): string | null {
+  const typed = typedFill(line, was, k);
+  if (typed === null) return word;
+  if (!col.fill) return null;
+  if (col.looks.get(word) === typed) return word;
+  return was !== null ? null : ([...col.looks].find(([, look]) => look === typed)?.[0] ?? null);
 }
 
 /** Cell `k` of a row the save adds in the look of `as`'s, or in none where no row has its word. */
@@ -175,8 +205,34 @@ function dressNew(d: Dress, s: States, k: number, as: BaseEntry | undefined, col
   if (as === undefined) d.cells[k] = marked(d.cells[k] ?? [], sharedMarks(s, k));
 }
 
+/** A state left in the colour of another, `look`, as its row's line has it now; null where it is not. */
+function inAnothers(s: States, col: StateColumn, text: string, look: string, was: RowLine | null): Omit<StateLeft, "row"> | null {
+  const word = wordOf(text);
+  const had = was === null ? null : wordOf(textAt(was, col.by));
+  const other = standsAs(col, look, word, had);
+  const from = other === null ? undefined : shows(s, col, other);
+  if (other === null || from === undefined || (other === had && renamed(namesOf(s, col), other, word))) return null;
+  const its = col.looks.get(word);
+  const write = (hex: string): string => (col.fill ? `[shaded ${hex}] on its line` : `[words]{colour ${hex}} on its line`);
+  const own =
+    its === undefined
+      ? `${write("RRGGBB")} gives it a colour of its own`
+      : its === ""
+        ? "taken off its line, it stands plain as its own do"
+        : `${write(its)} gives it its own`;
+  const whose = `"${textAt(lineOf(from.row), col.by).trim()}"`;
+  return { words: text, look, seen: `stands in ${look}, which ${from.still ? "is" : "was"} ${whose} in this table`, fix: own };
+}
+
+/** Each row's state in column `col.by` before the save and after it, of the rows it keeps. */
+const namesOf = (s: States, col: StateColumn): [string, string][] =>
+  s.rows.flatMap((b) => {
+    const now = s.now.get(b.anchor);
+    return now === undefined ? [] : [[wordOf(textAt(lineOf(b), col.by)), wordOf(textAt(now, col.by))]];
+  });
+
 /** The row's line in its states' looks, and what the save says of them, by the column of the state. */
-function dress(e: Entry, s: States): Dress & { readonly said: ReadonlyMap<number, string> } {
+function dress(e: Entry, s: States): Dress & { readonly said: ReadonlyMap<number, Told> } {
   const line = e.line as RowLine;
   const was = (e.base?.line ?? e.from?.line ?? null) as RowLine | null;
   const d: Dress = {
@@ -184,22 +240,32 @@ function dress(e: Entry, s: States): Dress & { readonly said: ReadonlyMap<number
     cells: [...line.cells],
     like: line.cells.map(() => null),
   };
-  const told = new Map<number, string>();
+  const told = new Map<number, Told>();
   s.columns.forEach((col, k) => {
     const text = col === null ? null : turned(line, was, k, col);
-    if (col === null || text === null) return;
-    const from = shows(s, col, wordOf(text));
+    const state = col === null || text === null ? null : dressing(line, was, k, col, wordOf(text));
+    if (col === null || text === null || state === null) return;
+    const from = shows(s, col, state);
     const as = from?.row;
     if (as === undefined && (was !== null || !col.sure)) return;
     const other = col.fill ? theirs(e) : undefined;
     if (other !== undefined && as !== undefined) {
-      told.set(col.by, heldSaid(text, other, as, k));
+      told.set(col.by, { said: heldSaid(text, other, as, k) });
       return;
     }
-    if (text !== "" && (k === col.by || !told.has(col.by)))
-      told.set(col.by, said(s, col, k, text, from));
+    // A state whose own line gives it a fill is said only where that is another's.
+    if (text !== "" && typedFill(line, was, k) === null && (k === col.by || !told.has(col.by)))
+      told.set(col.by, { said: said(s, col, k, text, from) });
     if (e.base === null) dressNew(d, s, k, as, col);
     else if (as !== undefined) dressOld(d, lineOf(e.base), k, lineOf(as), col);
+  });
+  s.columns.forEach((col, k) => {
+    const text = col === null || told.has(col.by) ? null : turned(line, was, k, col);
+    const now = text === null ? null : cellAt({ ...line, cells: d.cells, fills: d.fills }, k);
+    if (col === null || text === null || now === null) return;
+    const left = inAnothers(s, col, text, col.fill ? now.fill : now.ink, was);
+    if (left !== null)
+      told.set(col.by, { said: `"${text}" ${left.seen}: ${left.fix}`, left: { ...left, row: firstWords(line) } });
   });
   return { ...d, said: told };
 }
@@ -225,6 +291,6 @@ export function dressStates(
     if (d.cells.some((c, k) => c !== line.cells[k] || d.fills[k] !== (line.fills?.[k] ?? null)))
       e.line = { ...line, cells: d.cells, fills: d.fills };
     if (e.base === null && d.like.some((l) => l !== null)) e.cellsLike = d.like;
-    out.notes.push(...[...d.said.values()].map((words) => ({ note: "state_look" as const, at: e.line.at, said: words })));
+    out.notes.push(...[...d.said.values()].map((told) => ({ note: "state_look" as const, at: e.line.at, ...told })));
   }
 }

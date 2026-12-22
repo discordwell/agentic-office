@@ -21,6 +21,7 @@ import {
   type SheetEdit,
   type SheetLayout,
   type SortLine,
+  type StateGiven,
   type Waiting,
 } from "@agentic-office/service/ao/xlsx";
 import { isScratch } from "../working.ts";
@@ -76,7 +77,7 @@ export function collectEdits(
   layout: WorkbookLayout,
   changed: readonly string[],
   now: (path: string) => string | null,
-): Required<Collected> {
+): Required<Collected> & { readonly states: readonly StateGiven[] } {
   const edits: SheetEdit[] = [];
   const problems: Problem[] = [];
   const notes: string[] = [];
@@ -182,7 +183,8 @@ export function collectEdits(
   const late = lateLooks(plusFormulas(layout.model, aboveYields(kept), problems, notes), layout.model);
   const states = stateLooks(layout.model, layout.sheets.values(), kept);
   return {
-    edits: lateRules(countLooks([...late, ...states], layout.model), layout.model),
+    edits: lateRules(countLooks([...late, ...states.looks], layout.model), layout.model),
+    states: states.given,
     problems,
     notes,
     sorts,

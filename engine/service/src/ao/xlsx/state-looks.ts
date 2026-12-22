@@ -3,103 +3,26 @@
 // italic that word has in the block as the folder laid it out; a new row's state no row has takes none. A block whose
 // cells a colour rule fills has no fills of its own, so its cells are left to the rule. A look line of format.md over
 // the cell names its look, and stands.
-import { stateColumns, wordOf, type StateCell, type StateColumn } from "@agentic-office/contracts/states";
+import { wordOf, type StateColumn } from "@agentic-office/contracts/states";
 import { formatA1, parseA1, type Area, type ValueInput } from "@agentic-office/types";
-import { startXf } from "../../core/sheet-ops/index.ts";
 import type { SheetModel, WorkbookModel } from "../../core/sml/index.ts";
 import { blockOf, type Block } from "./blocks.ts";
-import { rowCellText } from "./diff-ctx.ts";
 import type { From, SheetEdit } from "./edits.ts";
 import { linesMoved } from "./lines-moved.ts";
-import { lookOf } from "./looks.ts";
 import { grown } from "./new-looks.ts";
 import { cellKey, type SheetLayout } from "./sheet.ts";
+import { statesOf, type Dress, type States, type Typed, type Written } from "./state-columns.ts";
+import { statesGiven, type StateGiven } from "./state-stands.ts";
 
 type Look = Extract<SheetEdit, { kind: "look" }>;
 type Insert = Extract<SheetEdit, { kind: "insert" }>;
 type SetCell = Extract<SheetEdit, { kind: "set" }>;
-
-/** The parts of a cell's look that go with a state, as a format target sets them. */
-interface Dress {
-  readonly fill: string | null;
-  readonly color: string | null;
-  readonly bold: boolean;
-  readonly italic: boolean;
-}
-
-/** A block as the folder laid it out, and what each of its columns' looks go with. */
-interface States {
-  readonly block: Block;
-  readonly columns: readonly (StateColumn | null)[];
-  /** Data row `n`, from 0, its cell in the block's column `k`. */
-  readonly dress: (n: number, k: number) => Dress;
-  /** The first data row, from 0, that says `word` in column `k` once the save is written; null where none does. */
-  readonly still: (word: string, k: number) => number | null;
-}
-
-/** A row the save writes in a block: the words it types by the block's columns. */
-interface Written {
-  /** Its number: the folder's, or, of an inserted row, the one the sheet's file writes it with. */
-  readonly row: number;
-  /** The row whose look it has before its states give it theirs: its own, or, of a new row, the one above. */
-  readonly copies: number;
-  /** An insert adds it, so its looks go once that is in. */
-  readonly inserted: boolean;
-  readonly words: Map<number, string | null>;
-  readonly sheet: string;
-  readonly from: From;
-}
 
 /** The words a typed value shows; null for a formula, whose words are not known until it is worked out. */
 function wordsOf(v: ValueInput): string | null {
   if (typeof v === "string") return v.startsWith("=") ? null : v;
   if (v === null || typeof v !== "object") return v === null ? "" : String(v);
   return "text" in v ? v.text : "date" in v ? v.date : String(v.number);
-}
-
-function dressOf(model: WorkbookModel, sheet: SheetModel, row: number, col: number): Dress {
-  const words = lookOf(model.styles, startXf(sheet, { sheet: sheet.key, row, col }))?.words ?? [];
-  const hex = (kind: string): string | null =>
-    words.find((w) => w.startsWith(`${kind} `))?.slice(kind.length + 1) ?? null;
-  return { fill: hex("fill"), color: hex("color"), bold: words.includes("bold"), italic: words.includes("italic") };
-}
-
-/** Whether the save deletes a row, or types its cell in the block's column `k`. */
-type Changed = (row: number, k: number) => boolean;
-
-function statesOf(
-  model: WorkbookModel,
-  sheet: SheetModel,
-  base: SheetLayout,
-  block: Block,
-  changed: Changed,
-): States | null {
-  const { first, last } = block.data;
-  const dress = (n: number, k: number): Dress => dressOf(model, sheet, first + n, block.left + k);
-  const cell = (n: number, k: number): StateCell => {
-    const d = dress(n, k);
-    const text = rowCellText(base, first + n, block.left + k) ?? "";
-    return {
-      word: wordOf(text.replace(/^→\s*/u, "")),
-      fill: d.fill ?? "",
-      ink: d.color ?? "",
-      words: `${d.color ?? ""} ${d.bold} ${d.italic}`,
-    };
-  };
-  const width = block.right - block.left + 1;
-  const cells = Array.from({ length: last - first + 1 }, (_, n) =>
-    Array.from({ length: width }, (_x, k) => cell(n, k)),
-  );
-  const columns = stateColumns(cells);
-  if (columns.every((c) => c === null)) return null;
-  const stays = new Map<string, number>();
-  cells.forEach((row, n) =>
-    row.forEach((x, k) => {
-      const key = `${k} ${x.word}`;
-      if (!stays.has(key) && !changed(first + n, k)) stays.set(key, n);
-    }),
-  );
-  return { block, columns, dress, still: (word, k) => stays.get(`${k} ${word}`) ?? null };
 }
 
 /** A sheet's edits as its blocks ask for them, read once. */
@@ -131,7 +54,10 @@ function ownOf(edits: readonly SheetEdit[]): Own {
     named: edits.flatMap((e) => {
       if (e.kind !== "look" || e.from.file !== "format.md" || e.from.after === "") return [];
       const { fill, color, like, style } = e.target;
-      const inks = [fill, color, like, style].some((x) => x !== undefined);
+      const as = like === undefined ? null : parseA1(like);
+      // A look like a range of cells is refused, and names none.
+      const whole = as?.ok === true && (as.range.top !== as.range.bottom || as.range.left !== as.range.right);
+      const inks = !whole && [fill, color, like, style].some((x) => x !== undefined);
       const a = inks ? parseA1(e.target.range) : null;
       return a?.ok === true ? [a.range] : [];
     }),
@@ -222,21 +148,21 @@ const covers = (a: Area, row: number, col: number): boolean =>
   row >= a.top && row <= a.bottom && col >= a.left && col <= a.right;
 
 /** The look the row's cell has before state `by` gives it one; null where the save changes that of the row it copies. */
-function lookBefore(s: States, w: Written, k: number, by: number, changed: Changed): Dress | null {
+function lookBefore(s: States, w: Written, k: number, by: number, typed: Typed): Dress | null {
   const { first, last } = s.block.data;
-  const held = w.copies >= first && w.copies <= last && (w.copies === w.row || !changed(w.copies, by));
+  const held = w.copies >= first && w.copies <= last && (w.copies === w.row || typed(w.copies, by) === undefined);
   return held ? s.dress(w.copies - first, k) : null;
 }
 
 /** The looks row `w`'s cells take with its states. */
-function looksOf(s: States, w: Written, own: Own, changed: Changed): Look[] {
+function looksOf(s: States, w: Written, own: Own, typed: Typed): Look[] {
   const { left } = s.block;
   return s.columns.flatMap((col, k): Look[] => {
     const at = dressed(s, w, k);
     if (col === null || at === null || own.named.some((a) => covers(a, w.row, left + k))) return [];
     const { fill, ...words } = at.dress;
     const target = { ...(col.fill ? { fill } : {}), ...(col.words ? words : {}) };
-    const has = lookBefore(s, w, k, col.by, changed);
+    const has = lookBefore(s, w, k, col.by, typed);
     if (has !== null && Object.entries(target).every(([key, v]) => has[key as keyof Dress] === v)) return [];
     const cell: Area = { top: w.row, bottom: w.row, left: left + k, right: left + k };
     const now = w.inserted ? grown(cell, linesMoved(own.edits, w.sheet), { rows: "new", cols: "laid" }) : cell;
@@ -253,29 +179,36 @@ function looksOf(s: States, w: Written, own: Own, changed: Changed): Look[] {
   });
 }
 
-/** The looks the save's cells take with their states, over each sheet's own edits. */
+/** The looks the save's cells take with their states, over each sheet's own edits, and the states it gives. */
 export function stateLooks(
   model: WorkbookModel,
   layouts: Iterable<SheetLayout>,
   edits: readonly SheetEdit[],
-): Look[] {
-  const out: Look[] = [];
+): { readonly looks: readonly Look[]; readonly given: readonly StateGiven[] } {
+  const [looks, given]: [Look[], StateGiven[]] = [[], []];
   const bySheet = Map.groupBy(edits.filter((e) => e.kind !== "tab"), (e) => e.sheet);
   for (const base of layouts) {
     const sheet = model.sheets.find((x) => x.name === base.name);
     const own = ownOf(bySheet.get(base.name) ?? []);
     if (sheet === undefined || own.sets.length + own.inserts.length === 0) continue;
     for (const block of base.blocks) {
-      const typed = typedRows(own, block);
+      const written = typedRows(own, block);
       const added = own.inserts
         .filter((e) => blockOf([block], e.after) !== undefined)
         .flatMap((e) => insertedRows(e, own, block.left));
-      const rows = [...typed, ...added];
-      const words = new Map(typed.map((w) => [w.row, w.words] as const));
-      const changed: Changed = (row, k) => own.gone.has(row) || words.get(row)?.has(k) === true;
-      const states = rows.length === 0 ? null : statesOf(model, sheet, base, block, changed);
-      if (states !== null) for (const w of rows) out.push(...looksOf(states, w, own, changed));
+      const rows = [...written, ...added];
+      const words = new Map(written.map((w) => [w.row, w.words] as const));
+      const typed: Typed = (row, k) => {
+        const text = own.gone.has(row) ? null : words.get(row)?.get(k);
+        return typeof text === "string" ? wordOf(text) : text;
+      };
+      const states = rows.length === 0 ? null : statesOf(model, sheet, base, block, typed);
+      if (states === null) continue;
+      for (const w of rows) {
+        looks.push(...looksOf(states, w, own, typed));
+        given.push(...statesGiven(states, w, sheet, own.edits));
+      }
     }
   }
-  return out;
+  return { looks, given };
 }

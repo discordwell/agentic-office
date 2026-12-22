@@ -4,7 +4,7 @@
 // receipt and lays the folder out again, each cell, row or note line it did not write kept as the agent wrote it; it
 // refuses when the file changed since the layout. Undo puts the file back as it was before the last save.
 import { existsSync } from "node:fs";
-import { nowNamed, saidWithSigns, type Problem } from "@agentic-office/service/ao/xlsx";
+import { nowNamed, saidWithSigns, statesStanding, type Problem, type StateGiven } from "@agentic-office/service/ao/xlsx";
 import { DiskVersionDoor } from "@agentic-office/host/door";
 import { faultsIn, keepFaults } from "../still-faults.ts";
 import { notBeside } from "../dates-given.ts";
@@ -50,7 +50,7 @@ import {
 } from "./folder.ts";
 import { folderLines } from "./folder-lines.ts";
 import { keptLines } from "./kept.ts";
-import { bookLeft } from "./left-faults.ts";
+import { bookLeft, stateSaid } from "./left-faults.ts";
 import { bookUntrue } from "./left-untrue.ts";
 import type { Folders } from "./lines-now.ts";
 import type { WorkbookLayout } from "./layout.ts";
@@ -207,7 +207,7 @@ async function saved(
   const last = await sortsLast(turn, t, collected.sorts, read);
   if (last.after !== t.after) oneUndo(p, s.first.version);
   const notes = [...rows, ...collected.notes, ...t.rules];
-  return answered({ ...s, notes }, t.after, [...read, ...last.problems], together(before, together(t, last.sent)), t.cut, last);
+  return answered({ ...s, notes, states: collected.states }, t.after, [...read, ...last.problems], together(before, together(t, last.sent)), t.cut, last);
 }
 
 /** The last two saves the folder can undo, a save's first step and its rest, as one from the version `before`. */
@@ -229,6 +229,8 @@ interface Saving {
   readonly changed: readonly string[];
   readonly seen: ReadonlyMap<string, string | null>;
   readonly notes: readonly string[];
+  /** The states its cells are given, by the lines of the sheets' lists. */
+  readonly states?: readonly StateGiven[];
 }
 
 /**
@@ -260,11 +262,13 @@ function answered(
     lost,
   };
   const problems = [...read, ...cutLines(cut, folders, nowNamed(s.now.model, after.layout.model))];
+  const states = statesStanding(end.layout.model, s.states ?? []);
   const receipt = xlsxReceipt({
     name: p.name,
     problems,
     notes: [
       ...s.notes,
+      ...states.map(stateSaid),
       ...wentInto(s.now, after.layout, written),
       ...filterShort(s.now.model, after.layout, written),
       ...marksSaid(p.file, s.now.model, after.layout.model),
@@ -281,7 +285,7 @@ function answered(
   });
   const stood = faultsIn(p);
   const untrue = bookUntrue(p, s.now, base.version, end.layout, s.env);
-  const faults = bookLeft({ before: s.now.model, after: end.layout.model, sent }, stood);
+  const faults = bookLeft({ before: s.now.model, after: end.layout.model, sent, states }, stood);
   keepFaults(p, [...faults, ...(untrue?.faults ?? stood.filter((f) => f.watch === undefined))], s.env);
   const all = sent.refused.length + problems.length === 0;
   const folder = folderLines(s.first, end.layout, { kept, wrote: s.seen, problems, lost }, moved);
