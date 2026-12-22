@@ -128,7 +128,7 @@ function resolveList(
   const made =
     op.form === undefined
       ? null
-      : levelsMade(c.wdoc.numbering, sheet, list.listId, level, op.form, levelShown(c));
+      : levelsMade(c.wdoc.numbering, sheet, list.listId, level, op.form, levelShown(c), now);
   if (made === null && !hasLevel(c.wdoc.numbering, sheet, list.listId, level))
     return refuse(
       issue(
@@ -224,19 +224,22 @@ function resolveNewList(
   const form = kind === "number" ? numberedForm(typed) : undefined;
   const like = outline === undefined ? likeList(c, kind, level, typed) : null;
   const fresh = op.fresh === true;
+  // A line that copied an item of the document keeps its style, and its list's levels stand as that item's do.
   const style =
-    outline === undefined ? newItemStyle(c, t, p, kind, form, like, fresh) : itemStyle(sheet, p);
-  const list = newList(
-    numbering,
-    listsShown(c),
-    kind,
-    level,
-    typed,
-    (typed === undefined ? null : listBeside(c, t, level)) ??
-      like?.abstract ??
-      styleList(c, style?.id ?? p.styleId, kind, level),
-    outline,
-  );
+    outline === undefined
+      ? newItemStyle(c, t, p, kind, form, like, fresh)
+      : now === null
+        ? itemStyle(sheet, p)
+        : null;
+  const from =
+    outline !== undefined
+      ? now?.level === level
+        ? listBeside(c, t, level)
+        : null
+      : ((typed === undefined ? null : listBeside(c, t, level)) ??
+        like?.abstract ??
+        styleList(c, style?.id ?? p.styleId, kind, level));
+  const list = newList(numbering, listsShown(c), kind, level, typed, from, outline);
   const added = style?.define === undefined ? [] : [style.define];
   return {
     ok: true,

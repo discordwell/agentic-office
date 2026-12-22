@@ -5,7 +5,7 @@
 // as one beside, and a new one beside it takes no guidance's colour. An empty paragraph gives none. A plain paragraph takes no look of a numbered one, whose
 // hanging indent holds its number, nor a paragraph with a number typed in it that of a plain one, where the style has
 // its own kind. A line that holds a tab takes tab stops and its tabs' look from the nearest tabbed line of its style
-// (tabLook).
+// (tabLook). A contents list, the line over it and what stands out of the text by hand give none (unlike.ts).
 import type { PartName } from "@agentic-office/types";
 import {
   attr,
@@ -20,6 +20,7 @@ import { elementRange } from "../xml/index.ts";
 import { isGuidanceInk, textInk, type Inked } from "../styles/guidance.ts";
 import { styleHeadingLevel } from "../styles/styles.ts";
 import { clauseNumber, typedNumbers } from "../styles/typed-numbers.ts";
+import { unlike } from "./unlike.ts";
 
 /** A paragraph's direct look as markup in its part's prefix, in schema order, and in words. */
 export interface UsualLook {
@@ -246,7 +247,9 @@ export function tabLook(
   if (story === undefined) return null;
   const n = story.named;
   const def = wdoc.sheet.defaultParagraph;
+  const { contents } = unlike(wdoc, story, at);
   const found = samplesOf(n, story.blocks, (id, cell) => cell === inCell && (id ?? def) === style)
+    .filter((s) => !contents.has(s.at))
     .map((s) => {
       const pPr = child(n, s.at, "w:pPr");
       return { at: s.at, tabs: pPr < 0 ? -1 : child(n, pPr, "w:tabs"), run: tabRun(n, s.at) };
@@ -296,12 +299,20 @@ export function usualLook(
   if (story === undefined) return { pPr: "", run: [], words: [] };
   const n = story.named;
   const def = wdoc.sheet.defaultParagraph;
-  const all = samplesOf(n, story.blocks, (id, cell) => cell === inCell && (id ?? def) === style);
-  const kind = all.filter((s) => s.numbered === spot.numbered);
+  const { contents, outstanding } = unlike(wdoc, story, spot.at);
+  const all = samplesOf(
+    n,
+    story.blocks,
+    (id, cell) => cell === inCell && (id ?? def) === style,
+  ).filter((s) => !contents.has(s.at));
   // Where every line of the style is numbered, a plain one takes their look less the indent that holds the number.
   const bare = (s: Sample): Sample => ({ ...s, para: s.para.filter((el) => n.name[el] !== "w:ind") });
-  const found = kind.length > 0 ? kind : spot.numbered ? all : all.map(bare);
-  const near = inCell ? null : beside(n, story.blocks, found, spot);
+  const ofKind = (from: readonly Sample[]): readonly Sample[] => {
+    const kind = from.filter((s) => s.numbered === spot.numbered);
+    return kind.length > 0 ? kind : spot.numbered ? from : from.map(bare);
+  };
+  const near = inCell ? null : beside(n, story.blocks, ofKind(all), spot);
+  const found = ofKind(all.filter((s) => !outstanding.has(s.at)));
   // After the block at `at`, that block is the nearest above.
   const at = spot.after ? spot.at + 1 : spot.at;
   const most = (els: (s: Sample) => readonly number[]): readonly number[] =>

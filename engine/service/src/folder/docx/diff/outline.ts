@@ -194,7 +194,8 @@ function outline(
       text: m.rest,
     };
     e.kind = "number";
-    e.outline = { plan, level: level + 1, form: m.label };
+    const typed = line.marker?.m === "item" ? { typed: line.marker.level } : {};
+    e.outline = { plan, level: level + 1, form: m.label, ...typed };
     taken.set(m.k, plans.get(m.k) as Numbered);
     out.notes.push({ note: "label_dropped", at: line.at });
   }

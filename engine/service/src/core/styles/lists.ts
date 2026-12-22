@@ -222,7 +222,7 @@ export function newList(
 ): NewList {
   const numId = highest(numbering.nums.keys()) + 1;
   const ids = [...numbering.abstracts.keys()];
-  // A multi-level list copies only the document's own multi-level list, else takes Word's.
+  // A multi-level list copies the one the caller names, else the document's own multi-level list, else takes Word's.
   const own =
     outline === undefined
       ? (from ??
@@ -233,7 +233,7 @@ export function newList(
           level,
           numbers,
         ))
-      : outlineOf(numbering, shown);
+      : (from ?? outlineOf(numbering, shown));
   const fresh = String(
     highest(ids.map((id) => Number.parseInt(id, 10) || 0)) + 1,
   );

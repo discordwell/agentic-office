@@ -50,10 +50,15 @@ export interface Entry {
   /** The new notes read off the line (new-notes.ts): each one's words it follows and its paragraphs. */
   notes?: readonly NoteRef[];
   /**
-   * A new line a clause number made a line of a multi-level list (outline.ts): its list, its level from 1, and the
-   * number typed, which a level the joined list lacks numbers in (SetList.form).
+   * A new line a clause number made a line of a multi-level list (outline.ts): its list, its level from 1, the number
+   * typed, which a level the joined list lacks numbers in (SetList.form), and the level its "- " was typed at.
    */
-  outline?: { readonly plan: OutlinePlan; readonly level: number; readonly form: string };
+  outline?: {
+    readonly plan: OutlinePlan;
+    readonly level: number;
+    readonly form: string;
+    readonly typed?: number;
+  };
   /**
    * A new line numbered by hand between a list's items, "47A.": the entry of the item ⟨47.⟩ it stands under, whose list
    * it is made in and then leaves with the list's indent (lettered.ts), and its letters.

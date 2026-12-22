@@ -1,10 +1,12 @@
 // The list and the style a new item line takes. It copies an item of the list it joins (list-plan.ts), one this
 // save takes out too, so a list whose last item is written anew keeps its look; its [tag] names its style, and a
-// List Bullet or List Number its list's kind; with no item to copy it starts a list, in the look the core gives a new
-// list and never in that of the plain line beside it (SetList.fresh).
+// List Bullet or List Number its list's kind; a clause typed with its number looks as the document's clauses do
+// (clause-like.ts); with no item to copy it starts a list, in the look the core gives a new list and never in that of
+// the plain line beside it (SetList.fresh).
 import type { AnchorId } from "@agentic-office/types";
 import type { BaseEntry, BaseView } from "./base.ts";
 import { tagOf, type ListFields } from "./block.ts";
+import { clauseLike } from "./clause-like.ts";
 import { LIKE } from "./faces.ts";
 import { likeOf } from "./like.ts";
 import { itemLike, listPlan, startFields, type ListPlan } from "./list-plan.ts";
@@ -163,9 +165,13 @@ export function newItem(
   const tag = tagOf(line.meta);
   const plan = listPlan(entries, k, level, true);
   const own = named ?? copiedItem(w, k, level, tag, plan);
-  const like = own ?? likeOf(entries, k, { meta: [], marker: null, label: null, text: [] });
+  const clause = own === null && line.marker?.m === "item" ? clauseLike(w.seq, k, tag) : null;
+  const like =
+    own ??
+    clause?.anchor ??
+    likeOf(entries, k, { meta: [], marker: null, label: null, text: [] });
   const style = tag === null || sameStyle(styleIn(w.view, like), tag) ? null : tag;
-  if (own !== null) return { like, set: null, style };
+  if (own !== null || clause?.inPlace === true) return { like, set: null, style };
   // The tag's own list has another kind than the item the plan found: the line starts one, from 1.
   const kind = entries[k]?.kind ?? "bullet";
   const opens: ListPlan = "like" in plan ? { start: kind } : plan;

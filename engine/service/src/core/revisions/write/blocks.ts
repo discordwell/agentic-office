@@ -125,8 +125,10 @@ function beforeOwn(n: Named, end: number, w: W, stamp: TurnStamp): Copied {
  * w:pPrChange that record the old mark's where they differ, so Reject gives the old paragraph back.
  */
 function endProps(w: W, old: Copied, now: Copied, ids: RevisionIds, stamp: TurnStamp): string {
+  const held = (props: string, inner: string): string =>
+    inner === "" ? `<${w.el(props)}/>` : `<${w.el(props)}>${inner}</${w.el(props)}>`;
   const recorded = (change: string, props: string, inner: string): string =>
-    `<${w.el(change)}${w.revision(ids.next(), stamp)}><${w.el(props)}>${inner}</${w.el(props)}></${w.el(change)}>`;
+    `<${w.el(change)}${w.revision(ids.next(), stamp)}>${held(props, inner)}</${w.el(change)}>`;
   const mark = `${now.mark}${now.mark === old.mark ? "" : recorded("rPrChange", "rPr", old.mark)}`;
   const pPrChange = now.pPr === old.pPr ? "" : recorded("pPrChange", "pPr", old.pPr);
   return `${now.pPr}${mark === "" ? "" : `<${w.el("rPr")}>${mark}</${w.el("rPr")}>`}${pPrChange}`;

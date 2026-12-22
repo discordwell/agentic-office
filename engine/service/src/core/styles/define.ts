@@ -148,25 +148,50 @@ function numberingSplices(n: Named, abstracts: string, nums: string): XmlSplice[
   return [before(firstNum, abstracts), { from: after, to: after, text: nums }];
 }
 
+/** The definition's w:abstractNum; undefined where the part has none of that id. */
+const abstractAt = (n: Named, id: string): number | undefined =>
+  children(n, n.t.root).find(
+    (c) => n.name[c] === "w:abstractNum" && attr(n, c, "w", "abstractNumId") === id,
+  );
+const levelsAt = (n: Named, abstract: number): number[] =>
+  children(n, abstract).filter((c) => n.name[c] === "w:lvl");
+
+/** The level that `look` names as level `look.at`, less what ties it to its own list; null where the part lacks it. */
+function levelLike(n: Named, look: NonNullable<LevelsMade["look"]>): string | null {
+  const el = abstractAt(n, look.abstract);
+  const lvl =
+    el === undefined
+      ? undefined
+      : levelsAt(n, el).find((c) => Number(attr(n, c, "w", "ilvl")) === look.level);
+  if (lvl === undefined) return null;
+  return source(n, lvl)
+    .replace(/<(\w+:)(?:pStyle|lvlRestart|isLgl|legacy|lvlPicBulletId)\b[^>]*\/>/gu, "")
+    .replace(/(\bilvl=")\d+"/u, `$1${look.at}"`);
+}
+
 /**
  * The splices that give definitions their made levels (levels.ts): a level a definition has rewritten in place, its
  * number's start, format and text; a new one after the definition's levels below it, with the indents of the shown
- * level the made ones go on from. A message where a definition is not in the part.
+ * level the made ones go on from, or, where it looks as another definition's level, that level numbered so. A message
+ * where a definition is not in the part.
  */
 function levelSplices(n: Named, made: readonly LevelsMade[], prefix: string): XmlSplice[] | string {
-  const merged = new Map<string, { texts: Map<number, string>; from: number }>();
+  const merged = new Map<
+    string,
+    { texts: Map<number, string>; looks: Map<number, string>; from: number }
+  >();
   for (const m of made) {
-    const at = merged.get(m.abstract) ?? { texts: new Map<number, string>(), from: m.from };
+    const at = merged.get(m.abstract) ?? { texts: new Map(), looks: new Map(), from: m.from };
     for (const [k, text] of m.texts) at.texts.set(k, text);
-    merged.set(m.abstract, { texts: at.texts, from: Math.min(at.from, m.from) });
+    const like = m.look === undefined || at.looks.has(m.look.at) ? null : levelLike(n, m.look);
+    if (like !== null && m.look !== undefined) at.looks.set(m.look.at, like);
+    merged.set(m.abstract, { ...at, from: Math.min(at.from, m.from) });
   }
   const out: XmlSplice[] = [];
   for (const [abstract, m] of merged) {
-    const el = children(n, n.t.root).find(
-      (c) => n.name[c] === "w:abstractNum" && attr(n, c, "w", "abstractNumId") === abstract,
-    );
+    const el = abstractAt(n, abstract);
     if (el === undefined) return `no list definition ${abstract} to give a level`;
-    const lvls = children(n, el).filter((c) => n.name[c] === "w:lvl");
+    const lvls = levelsAt(n, el);
     const ilvl = (c: number): number => Number(attr(n, c, "w", "ilvl"));
     const from = lvls.find((c) => ilvl(c) === m.from);
     const pPr = from === undefined ? -1 : child(n, from, "w:pPr");
@@ -179,16 +204,21 @@ function levelSplices(n: Named, made: readonly LevelsMade[], prefix: string): Xm
         out.push({ ...elementRange(n.t, own), text: withNumber(source(n, own), k, number) });
         continue;
       }
-      const lvl = under(
+      const plain = under(
         `<w:lvl w:ilvl="${k}"><w:start w:val="1"/><w:numFmt w:val="decimal"/><w:lvlText w:val="${escapeAttribute(text, '"')}"/><w:lvlJc w:val="left"/>`,
         prefix,
       );
+      const like = m.looks.get(k);
+      const lvl =
+        like === undefined
+          ? `${plain}${indents}</${prefix}:lvl>`
+          : withNumber(like, k, number);
       const below = lvls.filter((c) => ilvl(c) < k).at(-1);
       const at =
         below === undefined
           ? (n.t.start[lvls[0] ?? n.t.pair[el] ?? el] ?? 0)
           : elementRange(n.t, below).to;
-      added.set(at, `${added.get(at) ?? ""}${lvl}${indents}</${prefix}:lvl>`);
+      added.set(at, `${added.get(at) ?? ""}${lvl}`);
     }
     for (const [at, text] of added) out.push({ from: at, to: at, text });
   }
