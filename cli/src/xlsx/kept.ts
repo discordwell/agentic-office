@@ -34,7 +34,7 @@ import {
 } from "@agentic-office/service/ao/xlsx";
 import type { Paths } from "@agentic-office/host/state";
 import { nowText } from "./folder.ts";
-import { keptCharts } from "./kept-charts.ts";
+import { keptCharts, numbersNow } from "./kept-charts.ts";
 import { keptLooks } from "./kept-looks.ts";
 import { newKept, type NewKept, type Wrote } from "./kept-new.ts";
 import { cellsUnwritten, headedNow, secondsKept, type Seconds } from "./kept-second.ts";
@@ -120,8 +120,10 @@ export function keptLines(
   }
   const charts = lines.get("charts.md");
   const [fresh, now] = [after.files.get("charts.md")?.text, nowText(p, "charts.md")];
-  if (!out.has("charts.md") && charts !== undefined && fresh !== undefined && now !== null)
-    out.set("charts.md", keptCharts(fresh, now, charts, named));
+  if (!out.has("charts.md") && charts !== undefined && fresh !== undefined && now !== null) {
+    const numbers = numbersNow(before.files.get("charts.md")?.text ?? "", sent.applied.flatMap((a) => a.edits));
+    out.set("charts.md", keptCharts(fresh, now, charts, named, numbers));
+  }
   const looks = lines.get("format.md");
   const [laidLooks, nowLooks] = [after.files.get("format.md")?.text, nowText(p, "format.md")];
   if (!out.has("format.md") && looks !== undefined && laidLooks !== undefined && nowLooks !== null) {

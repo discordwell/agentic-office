@@ -1,5 +1,5 @@
 // charts.md against its layout: a changed line edits its chart with the parts that changed, a removed line deletes
-// it, and a `chart:` line with no number adds one on its heading's sheet.
+// it, and a `chart:` line, with no number or with one no chart of its heading's sheet has, adds one there.
 import type { ChartItem, ChartSeriesInput } from "@agentic-office/contracts";
 import type { ChartDress, ChartLegendAt, ChartLookIn } from "@agentic-office/types";
 import { placesAsked, seriesColour } from "../chart-series-asks.ts";
@@ -196,21 +196,13 @@ function keptKind(was: ChartParts, now: { readonly n: number; readonly parts: Ch
 /** A numbered line's edit of its chart, or why it is none. */
 function changed(
   sheet: string,
-  was: ChartLine | undefined,
+  was: ChartLine,
   now: { readonly n: number; readonly parts: ChartParts },
   at: { readonly line: number; readonly from: SheetEdit["from"] },
   out: { readonly edits: SheetEdit[]; readonly problems: Problem[] },
 ): void {
   const text = at.from.after;
-  if (was?.parts == null) {
-    out.problems.push({
-      file: PATH,
-      line: at.line,
-      text,
-      why: `${sheet} has no chart ${now.n}: a new chart's line starts \`chart:\``,
-    });
-    return;
-  }
+  if (was.parts === null) return;
   const kept = keptKind(was.parts, now);
   if (kept !== null) {
     out.problems.push({ file: PATH, line: at.line, text, why: kept });
@@ -260,7 +252,8 @@ export function chartsEdits(
     const was = base.lines.get(key);
     seen.add(key);
     const from = { file: PATH, lines, before: was?.text ?? "", after: t };
-    if (parsed.n === null) {
+    // A number no chart of the sheet has is a new chart typed as the lines of standing ones look.
+    if (parsed.n === null || was === undefined) {
       const added = addItem(parsed.parts);
       if (typeof added === "string") problems.push({ file: PATH, line, text: t, why: added });
       else edits.push({ kind: "chart", sheet, ...added, from });
