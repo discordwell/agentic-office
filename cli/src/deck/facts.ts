@@ -152,9 +152,6 @@ function whyOf(f: string, k: FactKind | null, holder: Holder, shown: boolean): s
 export function newFactWhy(f: string, takes: readonly string[]): string | null {
   const k = rowOf(f);
   if (k?.measured === true || takes.includes(k?.kind ?? "")) return null;
-  if (fillNamed([f]) === "none") return null;
-  if (k?.kind === "fill") return `${q(f)} is no fact of a placeholder's new line: save it without, then write it there`;
-  if (k?.kind === "outline") return `${q(f)} is set on a piece that stands: save its line without it, then write it there`;
   return whyOf(f, k, "words", false);
 }
 

@@ -212,11 +212,11 @@ function boxedAt(at: NewPieceAt, line: Change["at"], b: InchBox, of: string): Ch
 }
 
 /** The kinds of fact a new line of words takes (facts.ts). */
-const NEW_WORDS = ["size", ...FONT_KINDS, "words", "alignment", "line spacing", "space before", "space after", "place in its box"];
+const NEW_WORDS = ["size", ...FONT_KINDS, "words", "alignment", "line spacing", "space before", "space after", "place in its box", "fill", "outline"];
 
 /**
  * What a placeholder's new line gives it beside its words, set once a new slide's add has written them: its size, its
- * colours and its own box. `empty`: it has no words. A fact not written is named in `problems`, and the words stay.
+ * colours, its outline and its own box. `empty`: it has no words. A fact not written is named in `problems`, and the words stay.
  */
 export function placeFacts(
   at: NewPieceAt,
@@ -227,17 +227,18 @@ export function placeFacts(
 ): Change[] {
   const line = { file: at.file, line: at.line };
   const worded = p.facts.filter((f) => /^text \d/u.test(f) || namesInk(f) || isPara(f) || isFont(f));
+  const drawn = p.facts.filter((f) => isOutline(f) || (namesColours(f) && !namesInk(f)));
   const whys = [
-    ...(empty ? worded.map((f) => nothingToSize(p.label, f)) : []),
+    ...(empty ? [...worded, ...drawn].map((f) => nothingToSize(p.label, f)) : []),
     ...(worded.filter((f) => WORDS_ON.test(f)).length > 1 ? [TWO_WORDS] : []),
     ...p.facts.flatMap((f) => newFactWhy(f, NEW_WORDS) ?? []),
   ];
   problems.push(...whys.map((why) => ({ at: line, why })));
   const box = p.box === null ? [] : boxedAt(at, line, p.box, p.label);
   if (empty || whys.includes(TWO_WORDS)) return box;
-  const set = boxColours(worded, behind, line, problems);
+  const set = boxColours([...worded, ...drawn], behind, line, problems);
   const target = { anchor: pieceToken(at.key), expect: nameToken(at.key), slide: at.slide };
-  const stands = boxLooks(line, target, { ...p, facts: [] }, { ...p, facts: p.facts.filter(isAnchored) }, problems).map((x) => ({ ...x, after: at.key }));
+  const stands = boxLooks(line, target, { ...p, facts: [] }, { ...p, facts: p.facts.filter((f) => isAnchored(f) || isOutline(f)) }, problems).map((x) => ({ ...x, after: at.key }));
   return [...stands, ...boxSize(at, p, problems, p.label), ...newFont(at, line, p, problems, p.label), ...newParas(at, line, p.facts, problems, p.label), ...(set === null ? [] : coloured(at, line, set, p.label)), ...box];
 }
 
