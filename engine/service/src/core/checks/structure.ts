@@ -44,9 +44,10 @@ const WRAPPERS = new Set([
 const SKIPPED = new Set(["w:proofErr"]);
 /**
  * Pending changes whose w:id names them and gives no look: a new comment's marker inside one splits it in two halves
- * of one author and date, the second under a new id, as Word writes it (comments/place.ts), and the halves are one.
+ * of one author and date, the second under a new id, as Word writes it (comments/place.ts), and the halves are one. So
+ * are the pieces of a run under a pending format change that an edit splits (revisions/write/split-formats.ts).
  */
-const NAMED = new Set(["w:ins", "w:del"]);
+const NAMED = new Set(["w:ins", "w:del", "w:rPrChange"]);
 /**
  * What honesty compares apart (constructs.ts): a paragraph's links and inline controls, and a text box's links alone.
  * Their tags read as nothing, the codes of a link's field too.
@@ -117,7 +118,7 @@ function boxed(n: Named, content: number): string {
  * elements are left out. */
 export function canonical(n: Named, el: number, skip: ReadonlySet<string> = new Set()): string {
   const name = n.name[el] ?? "";
-  const attrs = attributes(n, el);
+  const attrs = attributes(n, el, !NAMED.has(name));
   if (n.t.kind[el] === TOKEN.empty) return `<${name} ${attrs}/>`;
   if (name === "w:txbxContent") return `<${name}>${boxed(n, el)}</${name}>`;
   const kids = children(n, el).filter(

@@ -21,6 +21,7 @@ import {
 import type { AtomSeg, CharSeg, Layout, TextSeg } from "../../ops/layout.ts";
 import { readRevision } from "../read/shape.ts";
 import type { RevisionIds } from "./ids.ts";
+import { deletedPieceProps } from "./split-formats.ts";
 import { closeRevision, openRevision, textElement, wAt, type W } from "./xml.ts";
 
 /** What an edit does inside one run, in match offsets. */
@@ -159,6 +160,8 @@ export function rewriteRun(
     rPrAt === undefined
       ? ""
       : n.t.source.slice(elementRange(n.t, rPrAt).from, elementRange(n.t, rPrAt).to);
+  const units = unitsOf(n, w, work, segs);
+  const stays = units.some((u) => !u.deleted);
   const out: string[] = [];
   let fragment: { deleted: boolean; parts: string[] } | null = null;
   const closeFragment = (): void => {
@@ -166,7 +169,9 @@ export function rewriteRun(
       fragment = null;
       return;
     }
-    const body = `${open}${rPr}${fragment.parts.join("")}${close}`;
+    const props =
+      fragment.deleted && stays ? deletedPieceProps(rPr, () => ids.unrecorded()) : rPr;
+    const body = `${open}${props}${fragment.parts.join("")}${close}`;
     out.push(
       fragment.deleted
         ? `${openRevision(w, "del", ids, stamp)}${body}${closeRevision(w, "del")}`
@@ -183,7 +188,7 @@ export function rewriteRun(
       placed.add(k);
     });
   };
-  for (const u of unitsOf(n, w, work, segs)) {
+  for (const u of units) {
     if (u.shows) insertAt(u.from, "before");
     const current: { deleted: boolean; parts: string[] } | null = fragment;
     if (current === null || current.deleted !== u.deleted) {

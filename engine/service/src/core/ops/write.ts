@@ -23,6 +23,7 @@ import {
   newParagraphs,
   paragraphSplices,
   RevisionIds,
+  splitFormatsNumbered,
   withMark,
 } from "../revisions/write/index.ts";
 import { definitionEdits } from "../styles/define.ts";
@@ -391,8 +392,11 @@ export function writePlans(
     return { ok: false, reason: { code: "core_fault", guard: "post_write_check", id: defined.id } };
   const edits: { part: PartName; text: string }[] = [...constructs.edits, ...defined.edits];
   try {
-    for (const [part, { n, splices }] of w.parts)
-      edits.push({ part, text: spliceXml(n.t.source, splices) });
+    for (const [part, { n, splices }] of w.parts) {
+      const was = n.t.source;
+      const text = splitFormatsNumbered(was, spliceXml(was, splices), () => w.ids.unrecorded());
+      edits.push({ part, text });
+    }
   } catch (error) {
     if (!(error instanceof RangeError)) throw error;
     return {

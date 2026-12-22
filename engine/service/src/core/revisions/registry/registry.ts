@@ -13,6 +13,7 @@ import { bindAnchors } from "../../anchors/bind.ts";
 import { viewOf } from "../../projection/view.ts";
 import type { Named, WDoc } from "../../wml/index.ts";
 import { blockIndex, type BlockIndex } from "./blocks.ts";
+import { splitFormats } from "./split-formats.ts";
 import { walkPart, type Found, type PartProblem } from "./walk.ts";
 
 /** An entry before anchors, with the elements it covers. */
@@ -206,8 +207,11 @@ export const sameChange = (r: RawEntry, later: RawEntry | undefined): boolean =>
   later.date === r.date &&
   later.text === r.text;
 
-/** The revisions of `draft` that `base` lacks: what a turn wrote. */
+/** The revisions of `draft` that `base` lacks, but the pieces of one it holds: what a turn wrote. */
 export function newRevisions(base: OpenDocument, draft: OpenDocument): RawEntry[] {
-  const known = revisionsOf(base).byKey;
-  return revisionsOf(draft).entries.filter((e) => ![e.key, ...e.also].some((k) => known.has(k)));
+  const [was, now] = [revisionsOf(base), revisionsOf(draft)];
+  const fresh = now.entries.filter((e) => ![e.key, ...e.also].some((k) => was.byKey.has(k)));
+  if (!fresh.some((e) => e.kind === "format")) return fresh;
+  const pieces = splitFormats(was, now);
+  return fresh.filter((e) => !pieces.has(e.key));
 }

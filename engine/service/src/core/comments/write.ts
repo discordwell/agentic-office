@@ -7,7 +7,7 @@ import { mintForOp } from "../anchors/mint.ts";
 import type { CharSeg, TextSeg } from "../ops/layout.ts";
 import { commentText } from "../projection/blocks.ts";
 import { revisionsOf } from "../revisions/registry/index.ts";
-import { idFloor, RevisionIds } from "../revisions/write/index.ts";
+import { idFloor, RevisionIds, splitFormatsNumbered } from "../revisions/write/index.ts";
 import { rejoinSplices } from "../revisions/write/rejoin.ts";
 import { rewriteRun, type RunWork } from "../revisions/write/runs.ts";
 import { reopenTags, wAt } from "../revisions/write/xml.ts";
@@ -291,7 +291,8 @@ function storyEdits(w: Writer): PartText[] {
       const text = rewriteRun(s.n, wAt(s.n.t, work.run), work, s.segs, ids, w.ctx.stamp);
       return { from: range.from, to: range.to, text };
     });
-    const text = spliceXml(s.n.t.source, [...s.offsets, ...runs]);
+    const was = s.n.t.source;
+    const text = splitFormatsNumbered(was, spliceXml(was, [...s.offsets, ...runs]), () => ++w.next);
     const joined = s.unthreaded ? rejoined(w, part, text) : text;
     return {
       part,

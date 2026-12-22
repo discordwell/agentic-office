@@ -24,6 +24,7 @@ export {
 } from "./format.ts";
 export { markFormat } from "./mark-format.ts";
 export { rewriteFormattedRun } from "./format-runs.ts";
+export { splitFormatsNumbered } from "./split-formats.ts";
 export {
   changeProperties,
   idleChange,
