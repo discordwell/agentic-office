@@ -8,6 +8,7 @@ import { aoPorts } from "../ports.ts";
 import { foundBy, once, type Finder, type Part, type PdfLook } from "./parts.ts";
 import { contentsApart } from "./pdf-contents.ts";
 import { unshownParts } from "./pdf-cut-answers.ts";
+import { holesLeft } from "./pdf-holes.ts";
 import { setOverPage } from "./pdf-notes.ts";
 import { unlikeBeside } from "./pdf-new-page.ts";
 import { otherFace } from "./pdf-other-face.ts";
@@ -47,6 +48,7 @@ const FINDERS: readonly Finder<PdfLook>[] = [
   contentsApart,
   unlikeBeside,
   unshownParts,
+  holesLeft,
 ];
 
 /** The parts of a PDF's check. `old`: the PDF as it was, null where none is known. */
