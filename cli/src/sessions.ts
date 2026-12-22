@@ -16,6 +16,9 @@ export const sessionId = (id: string | undefined): string | null =>
 
 const recordIn = (dir: string, id: string): string => join(dir, "sessions", `${id}.txt`);
 
+/** A file of ao's own beside session `id`'s record, by what `name` says it holds. */
+export const besideRecord = (id: string, name: string, env: NodeJS.ProcessEnv): string => join(aoData(env), "sessions", `${id}.${name}`);
+
 const filesIn = (path: string): string[] =>
   existsSync(path)
     ? readFileSync(path, "utf8")

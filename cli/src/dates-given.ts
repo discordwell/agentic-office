@@ -11,6 +11,7 @@ import { join } from "node:path";
 import { wordGiven } from "@agentic-office/service/ao";
 import { pathsOf } from "@agentic-office/host/state";
 import { filesUnder } from "@agentic-office/host/store";
+import { keptDates } from "./dates-kept.ts";
 import { unsourcedDates, type Placed } from "./dates-said.ts";
 import { deckWords } from "./deck/find.ts";
 import { sessionFiles, sessionId } from "./sessions.ts";
@@ -37,19 +38,26 @@ function closedWords(file: string, self: string | null): string[] {
   return typeof read === "string" ? [] : bookTexts(read.model);
 }
 
-/** What another file of the session gives; nothing where ao cannot read it. */
-function besideGiven(file: string, self: string | null): string[] {
+/** The folder of a file that is open, whose texts are read there; null for a closed one and for a Word file, read itself. */
+function openFolder(file: string): string | null {
+  const folder = pathsOf(file).folder;
+  return existsSync(folder) && !/\.docx$/iu.test(file) ? folder : null;
+}
+const folderWords = (folder: string): string[] =>
+  filesUnder(folder)
+    .filter((path) => path.endsWith(".md") && path !== GUIDE)
+    .map((path) => readFileSync(join(folder, path), "utf8"));
+
+/** What `read` gives of a file; nothing where the file is gone or ao cannot read it. */
+function where(file: string, read: (folder: string | null) => readonly string[]): readonly string[] {
   try {
-    if (!existsSync(file)) return [];
-    const folder = pathsOf(file).folder;
-    if (!existsSync(folder) || /\.docx$/iu.test(file)) return closedWords(file, self);
-    return filesUnder(folder)
-      .filter((path) => path.endsWith(".md") && path !== GUIDE)
-      .map((path) => readFileSync(join(folder, path), "utf8"));
+    return existsSync(file) ? read(openFolder(file)) : [];
   } catch {
     return [];
   }
 }
+
+const othersOf = (id: string, file: string, env: NodeJS.ProcessEnv): string[] => sessionFiles(id, env).filter((f) => f !== file);
 
 /** A file of the session with the texts it gives. */
 export interface Beside {
@@ -57,14 +65,14 @@ export interface Beside {
   readonly texts: readonly string[];
 }
 
-/** The other files of the command's session, for a save of `file`, absolute, each with what it gives, read as it is asked for. */
-function* eachBeside(file: string, env: NodeJS.ProcessEnv, self: string | null): Generator<Beside> {
+/** The other files of the command's session, for a save of `file`, absolute, each with what it gives. */
+export function besideFiles(file: string, env: NodeJS.ProcessEnv): Beside[] {
   const id = sessionId(env["CLAUDE_CODE_SESSION_ID"]);
-  for (const f of id === null ? [] : sessionFiles(id, env)) if (f !== file) yield { file: f, texts: besideGiven(f, self) };
+  return (id === null ? [] : othersOf(id, file, env)).map((f) => ({
+    file: f,
+    texts: where(f, (folder) => (folder === null ? closedWords(f, null) : folderWords(folder))),
+  }));
 }
-
-/** The same, all at once. */
-export const besideFiles = (file: string, env: NodeJS.ProcessEnv): Beside[] => [...eachBeside(file, env, null)];
 
 /** Of the dates a save wrote that its file gives nowhere, those no other file of the session gives: read only for some. */
 export function notBeside(
@@ -73,12 +81,15 @@ export function notBeside(
   env: NodeJS.ProcessEnv,
   self: string | null = null,
 ): readonly Placed[] {
-  if (found.length === 0) return found;
+  const id = sessionId(env["CLAUDE_CODE_SESSION_ID"]);
+  if (found.length === 0 || id === null) return found;
+  const kept = keptDates(id, env);
   let left = found;
-  for (const { texts } of eachBeside(file, env, self)) {
-    left = unsourcedDates(left, texts);
+  for (const f of othersOf(id, file, env)) {
     if (left.length === 0) break;
+    left = unsourcedDates(left, where(f, (folder) => (folder === null ? kept.of(f, self, () => closedWords(f, self)) : folderWords(folder))));
   }
+  kept.keep();
   return left;
 }
 

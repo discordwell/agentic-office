@@ -68,3 +68,26 @@ it.each([
   expect(among.text).toContain("Proven unchanged");
   expect(among.read).toBe(alone.read);
 });
+
+it("a save that writes a date no file gives reads the other files once in the session, and one again that changed", async () => {
+  const words = "The warp is wet since 9 May 2031.";
+  const alone = await logbook("alone");
+  await saved("alone", alone, words);
+  const again = "The warp is wet since 1 June 2031.";
+  const second = await saved("alone", alone, again);
+  await fairs("long");
+  const file = await logbook("long");
+  expect((await saved("long", file, words)).text).toContain('"9 May 2031"');
+  const next = await saved("long", file, again);
+  expect({ named: next.text.includes('"1 June 2031"'), read: next.read }).toEqual({ named: true, read: second.read });
+
+  const market = wordFile("Market.docx", para("The market is on 9 June 2031."));
+  await ao("long", "open", market);
+  await ao("long", "close", market);
+  expect((await saved("long", file, "The warp is wet since 5 April 2031.")).text).toContain('"5 April 2031"');
+  await ao("long", "open", market);
+  editBody(market, (ls) => ls.map((l) => l.replace("9 June 2031", "6 April 2031")));
+  await ao("long", "save", market);
+  await ao("long", "close", market);
+  expect((await saved("long", file, "The warp is wet since 6 April 2031.")).text).not.toContain('"6 April 2031"');
+});
