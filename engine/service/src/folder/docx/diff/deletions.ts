@@ -72,6 +72,23 @@ function splitFields(
   return held;
 }
 
+/**
+ * The deleted blocks with each table whose line alone was left: its rows all gone and none typed under it, the table
+ * goes with them, as a table has rows, and its line is no line of the sequence any more.
+ */
+export function withEmptied(view: BaseView, seq: Seq, deleted: readonly BaseEntry[]): BaseEntry[] {
+  const gone = new Set(deleted.map((b) => b.anchor));
+  const heads = seq.entries.flatMap((e, k) => {
+    const b = e.base;
+    if (b === null || b.block.kind !== "table" || e.refused) return [];
+    const rows = rowsOf(view, seq.group, b.anchor);
+    const typed = seq.entries[k + 1]?.line.kind === "row" && seq.entries[k + 1]?.base === null;
+    return rows.length > 0 && !typed && rows.every((r) => gone.has(r.anchor)) ? [{ e, b }] : [];
+  });
+  for (const { e } of heads) seq.entries.splice(seq.entries.indexOf(e), 1);
+  return [...deleted, ...heads.map((h) => h.b)].sort((x, y) => x.order - y.order);
+}
+
 /** The blocks no line holds any more, consecutive ones in one change; a table's head goes only with all its rows. */
 export function deletions(
   view: BaseView,

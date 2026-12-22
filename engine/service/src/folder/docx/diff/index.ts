@@ -22,6 +22,7 @@ import { keepCaptions } from "./captions.ts";
 import { tieCarried } from "./carried.ts";
 import { Collect } from "./collect.ts";
 import { heldAtoms } from "./held-atoms.ts";
+import { withEmptied } from "./deletions.ts";
 import { repairAnchors } from "./repair.ts";
 import { Places } from "./places.ts";
 import { readPlacements } from "./placements.ts";
@@ -195,7 +196,8 @@ export function diffFolder(
     // The rows whose anchors the line above gave back may be of a table whose line the agent left out too.
     const back = tableLinesBack(view, seq, into);
     readLooks({ ...seq, entries: [...back, ...unread.filter((e) => e.base !== null)] });
-    const deleted = missing.filter((b) => !back.some((e) => e.base === b));
+    const gone = missing.filter((b) => !back.some((e) => e.base === b));
+    const deleted = withEmptied(view, seq, gone);
     if (lists) readKinds(seq, into);
     places.add(view, seq, parsed);
     if (quotes !== null) typeQuotes(view, seq, quotes, into);
