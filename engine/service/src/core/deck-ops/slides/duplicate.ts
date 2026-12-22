@@ -24,6 +24,7 @@ import { spliceXml } from "../../xml/patch.ts";
 import { fault, type SlideChain } from "./chain.ts";
 import { copier, copyName, copyPart, type Copier } from "./copy.ts";
 import { replaceOps } from "./dup-replace.ts";
+import { ownIds } from "./own-ids.ts";
 import { landedAt, landingAfter } from "./place.ts";
 import { insertSlideEntry, newSlideId } from "./pres.ts";
 import { slideAt } from "./resolve.ts";
@@ -41,14 +42,15 @@ export function creationIdFor(chain: SlideChain, op: OpId, deck: DeckModel): num
   }
 }
 
-/** The slide part's text with its p14:creationId set, or undefined to copy its bytes. */
+/** The slide part's text with its p14:creationId set and no shape id twice, or undefined to copy its bytes. */
 function slideText(c: Copier, slide: SlideModel, id: number | null): string | undefined {
-  if (id === null) return undefined;
   const t = c.plan.tokens(slide.part);
-  const el = descendants(t, t.root, "creationId", P14)[0];
-  return el === undefined
-    ? undefined
-    : spliceXml(t.source, [setAttribute(t, el, "val", String(id))]);
+  const el = id === null ? undefined : descendants(t, t.root, "creationId", P14)[0];
+  const edits = [
+    ...(el === undefined ? [] : [setAttribute(t, el, "val", String(id))]),
+    ...ownIds(t, slide),
+  ];
+  return edits.length === 0 ? undefined : spliceXml(t.source, edits);
 }
 
 /** The copy's parts in the plan, its notes' relationship back pointing at the copy; its slide part's name. */
