@@ -1,5 +1,5 @@
-// ao check on a Word file with a table to fill in by hand, whose empty rows draw no words: a page they stand on with a
-// line under them is not said to hold that line alone.
+// ao check on a Word file with a table to fill in by hand, whose empty rows draw no words: its first row alone at a
+// page's foot is named where the page has no room for the empty row under it, and not where that row stands there.
 import { afterEach, expect, it } from "vitest";
 import { runAo } from "./cli.ts";
 import { removeCopies } from "./testing/files.ts";
@@ -23,6 +23,15 @@ async function pageLines(over: number, height: number, then: readonly string[]):
   const { text: said } = await runAo(["check", file], drawing([[...text, HEAD.join("\t")], then]));
   return said.split("\n").filter((l) => l.startsWith("- page"));
 }
+
+const ALONE = /^- page 1, as LibreOffice ends the pages: the table "Tide Boats" starts at its foot with its first row alone, the other rows on page 2\. /u;
+
+it("names the first row alone over empty ones the page has no room for, the table the file's last thing or not", async () => {
+  const [said, ...more] = await pageLines(LOW - 1, 28, ["Hand the sheet to the warden."]);
+  expect(said).toMatch(ALONE);
+  expect(more).toEqual([]);
+  expect(await pageLines(LOW - 1, 28, [])).toEqual([expect.stringMatching(ALONE)]);
+});
 
 it("says nothing where the empty row under it has room there", async () => {
   expect(await pageLines(LOW - 1, 0, ["Hand the sheet to the warden."])).toEqual([]);

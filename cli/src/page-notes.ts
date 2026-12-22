@@ -10,7 +10,7 @@ import {
   type BodyLine,
   type PageSpan,
 } from "./page-lines.ts";
-import { loneHeads } from "./lone-head.ts";
+import { headsAlone } from "./empty-row.ts";
 import { fullNotes } from "./full-page.ts";
 import type { PageEnd } from "./page-ends.ts";
 import { asked, empties, isShort, nameOf, quoted, type Laid, type PageNote } from "./page-note.ts";
@@ -214,7 +214,7 @@ function tableNotes(laid: Laid): PageNote[] {
   const { pages, lines } = laid;
   const spans = spansOf(laid);
   const numbers = pages.map((p) => p.page);
-  const heads = loneHeads(numbers, spans, lines);
+  const heads = headsAlone(numbers, spans, laid);
   const repeats = new Set(lines.flatMap((l) => (l.row?.repeats === true ? [l.row.table] : [])));
   const splits = splitTables(pages, spans, lines, new Set(heads.map((h) => h.next)));
   const told = new Set([...heads, ...splits].map((h) => h.next));

@@ -35,6 +35,22 @@ export function alongWith(lines: readonly BodyLine[], at: number, from: number):
   return `; [keep with next] on ${names}, ${which} over the table, takes ${leads.length > 1 ? "those lines" : "that line"} along`;
 }
 
+/** The note on the table whose first row, the line at `at`, ends page `page` alone; `from`: the line the page starts with. */
+export function headAlone(lines: readonly BodyLine[], at: number, page: number, from: number): string[] {
+  const row = lines[at];
+  if (row?.row === undefined || row.row.repeats || row.row.labels) return [];
+  if (row.row.layout && row.head !== true) return [];
+  const { table } = row.row;
+  const whole = keptWhole(rowsIn(lines, table).length)
+    ? "; [kept on one page] keeps the table on one page where it fits"
+    : "";
+  const own = lines.findIndex((l) => l.anchor === table);
+  const along = alongWith(lines, own, from);
+  return [
+    `page ${page}: the table {${table}} starts at its foot with its first row alone, {${row.anchor}}, the other rows on page ${page + 1}: [header row] on its ⟦table⟧ line takes that row to page ${page + 1} with them and repeats it at the top of each page${whole}${along}.`,
+  ];
+}
+
 /**
  * Each table whose first row ends a page alone. A table with no style of its own lays out lines, unless its first row
  * looks a header's, and a sheet of labels has none; a repeating first row is not looked at, for LibreOffice draws none
@@ -50,21 +66,9 @@ export function loneHeads(
     const page = pages[i] ?? 0;
     if (s === null || prev === null || prev === undefined || pages[i - 1] !== page - 1) return [];
     const row = lines[prev.last];
-    if (row?.row === undefined || row.row.repeats || row.row.labels) return [];
-    if (row.row.layout && row.head !== true) return [];
-    const { table } = row.row;
-    const rows = rowsIn(lines, table);
+    if (row?.row === undefined) return [];
+    const rows = rowsIn(lines, row.row.table);
     if (row.anchor !== rows[0] || !rows.slice(1).includes(lines[s.first]?.anchor ?? "")) return [];
-    const whole = keptWhole(rows.length)
-      ? "; [kept on one page] keeps the table on one page where it fits"
-      : "";
-    const own = lines.findIndex((l) => l.anchor === table);
-    const along = alongWith(lines, own, prev.first);
-    return [
-      {
-        next: i,
-        said: `page ${page - 1}: the table {${table}} starts at its foot with its first row alone, {${row.anchor}}, the other rows on page ${page}: [header row] on its ⟦table⟧ line takes that row to page ${page} with them and repeats it at the top of each page${whole}${along}.`,
-      },
-    ];
+    return headAlone(lines, prev.last, page - 1, prev.first).map((said) => ({ next: i, said }));
   });
 }

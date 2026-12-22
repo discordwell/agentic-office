@@ -4,6 +4,7 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
+import { heightOf } from "@agentic-office/contracts/marks";
 import { plural } from "@agentic-office/contracts/view";
 import { folderText } from "@agentic-office/host/page-marks";
 import { readJson, writeJson } from "@agentic-office/host/state";
@@ -11,9 +12,9 @@ import { keptWhole } from "@agentic-office/service/core";
 import { inFolderOrder, NOTE_WORDS, PAPERS } from "@agentic-office/service/folder";
 import { drawnOf, marginLines, type DrawnOf } from "./drawn-words.ts";
 import { emptiedNotes } from "./emptied-page.ts";
+import { headsAlone } from "./empty-row.ts";
 import { fullEnds } from "./full-section.ts";
 import { feetDown, linesDown } from "./lines-down.ts";
-import { loneHeads } from "./lone-head.ts";
 import { placed } from "./page-ends.ts";
 import { noteLine } from "./page-note.ts";
 import { isFew, pageNotes, spansOf } from "./page-notes.ts";
@@ -143,6 +144,8 @@ export interface BodyLine {
   readonly row?: RowOf;
   /** A row whose every cell of words is bold or filled, as a header row's are. */
   readonly head?: true;
+  /** A row's own height, or the least it may have, in points. */
+  readonly tall?: number;
   /** Kept with the next, by its own [ ] or its style's line in styles.md. */
   readonly keeps?: true;
   /** A ⟦table⟧ line: whether its words keep the table whole on one page. */
@@ -164,6 +167,8 @@ export interface BodyLine {
    * run, as a share of the page's height.
    */
   readonly foot?: number;
+  /** The same line: how high that page is, in points. */
+  readonly high?: number;
   /** The same line, where that section's text stands in columns. */
   readonly columns?: true;
 }
@@ -176,10 +181,10 @@ const BREAK = /^(?:⟦(?:page break|section break · [^⟧]*)⟧)+$/u;
 const END = /^\[([^\]]*)\] ⟦end of the document⟧$/u;
 
 /**
- * How far down a page its text may run, as a share of the page's height, from a section's page setup as its line
- * shows it: "A4 portrait" or "595.3 × 841.9 pt portrait", and "margins 72 pt" or "margins … pt bottom …".
+ * How far down a page its text may run, as a share of the page's height, and that height, from a section's page setup
+ * as its line shows it: "A4 portrait" or "595.3 × 841.9 pt portrait", and "margins 72 pt" or "margins … pt bottom …".
  */
-function textFoot(look: readonly string[]): number | undefined {
+function textFoot(look: readonly string[]): Pick<BodyLine, "foot" | "high"> {
   const paper = look.map((w) => /^(.+) (portrait|landscape)$/u.exec(w)).find((m) => m !== null);
   const size = /^([\d.]+) × ([\d.]+) pt$/u.exec(paper?.[1] ?? "");
   const named = PAPERS.find(([name]) => name === paper?.[1]);
@@ -194,7 +199,7 @@ function textFoot(look: readonly string[]): number | undefined {
     /^margins ([\d.]+) pt$|([\d.]+) pt bottom/u.exec(margins)?.slice(1).find(Boolean),
   );
   const foot = (height - bottom) / height;
-  return Number.isFinite(foot) && foot > 0 ? foot : undefined;
+  return Number.isFinite(foot) && foot > 0 ? { foot, high: height } : {};
 }
 
 interface StyleRow {
@@ -235,6 +240,11 @@ function tableOf(anchor: string, raw: string): RowOf | null {
 
 /** A row's word for an exact height, [height 143.5 mm], not [height at least …]. */
 const EXACT = /^height \d/u;
+/** A row's height or the least of it, from its [ ] words. */
+function tallOf(look: readonly string[]): Pick<BodyLine, "tall"> {
+  const height = look.map((w) => heightOf(w, "height")).find((h) => h !== null);
+  return height === undefined ? {} : { tall: height.points };
+}
 
 /** A row's words, whose every cell that has some is bold or filled. */
 function isHead(row: string): boolean {
@@ -305,7 +315,7 @@ export function bodyLinesIn(texts: readonly string[], styles = ""): BodyLine[] {
         words,
         draws: drawnOf(plain, row !== null),
         ...(equations === undefined ? {} : { equations }),
-        ...(row === null ? {} : { row, ...(isHead(rest) ? { head: true as const } : {}) }),
+        ...(row === null ? {} : { row, ...(isHead(rest) ? { head: true as const } : {}), ...tallOf(look) }),
         ...own,
         ...heading,
         ...item,
@@ -355,7 +365,7 @@ function styleFacts(
 function withFoot(line: BodyLine, look: readonly string[]): BodyLine {
   const foot = textFoot(look);
   const columns = look.some((w) => /^\d+ columns$/u.test(w)) ? { columns: true as const } : {};
-  return foot === undefined ? line : { ...line, foot, ...columns };
+  return foot.foot === undefined ? line : { ...line, ...foot, ...columns };
 }
 
 /** A page number as a drawn line ends with one, its words made plain: digits, roman numerals or a letter. */
@@ -752,7 +762,7 @@ export function wordPages(
   const known = spansOf(laidOn);
   const spans = guessed.map((s, i) => known[i] ?? s);
   const ends = pageNotes(laidOn);
-  const heads = loneHeads(pages, spans, lines);
+  const heads = headsAlone(pages, spans, laidOn);
   const splits = splitTables(laid, spans, lines, new Set(heads.map((h) => h.next)));
   const told = new Set([...heads, ...splits].map((h) => h.next));
   const tables = [
