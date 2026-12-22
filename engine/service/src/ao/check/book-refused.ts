@@ -26,17 +26,21 @@ const VALIDATION = /<dataValidation\b[^>]*>/gu;
 /** The most characters of the message a validation shows beside its cell. */
 const MESSAGE = 255;
 
-/** The tag of the cell that holds what stands at `at`. */
-function cellTag(text: string, at: number): string {
-  const from = Math.max(text.lastIndexOf("<c ", at), text.lastIndexOf("<", text.lastIndexOf(":c ", at)));
-  return /^<[^>]*>/u.exec(text.slice(from, at))?.[0] ?? "";
+/** Finds the tag of the cell that holds what stands at a place of a sheet's text, by the prefix the sheet's cells have. */
+function cellTags(text: string): (at: number) => string {
+  const open = /<(?:\w+:)?c\s/u.exec(text)?.[0] ?? "<c ";
+  return (at) => {
+    const from = text.lastIndexOf(open, at);
+    return from < 0 ? "" : text.slice(from, text.indexOf(">", from) + 1);
+  };
 }
 const named = (tag: string): string => /\sr="([A-Z]+\d+)"/u.exec(tag)?.[1] ?? "a cell";
 
 function cellsOf(home: string, text: string): Finding[] {
-  const first = [...text.matchAll(VALUE_FIRST)].map((m) => named(cellTag(text, m.index)));
+  const tagAt = cellTags(text);
+  const first = [...text.matchAll(VALUE_FIRST)].map((m) => named(tagAt(m.index)));
   const words = [...text.matchAll(WORDS)].flatMap((m) => {
-    const tag = cellTag(text, m.index);
+    const tag = tagAt(m.index);
     return /\st="(?!n")/u.test(tag) ? [] : [{ cell: named(tag), holds: cut(m[1] ?? "", 40) }];
   });
   const one = words.length === 1;
