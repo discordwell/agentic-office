@@ -61,14 +61,22 @@ const usualOf = (row: readonly (string | null)[]): string | null => {
   return [...counts].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
 };
 
-/** The cells of a row whose value is not the row's most common, by the view's cell anchors. */
-function odd(rows: Rows, anchors: PieceView["table"]): string[] {
+/** A cell's one colour of words, null where its words state none, or more than one; undefined for a cell with no words. */
+type Inks = readonly (readonly (string | null | undefined)[])[];
+
+/**
+ * The cells whose words have a colour that is not their row's: in a row where some cell's words state none, each that
+ * states one, else each unlike the row's most common.
+ */
+function odd(rows: Inks, anchors: PieceView["table"]): string[] {
   const out: string[] = [];
   rows.forEach((row, r) => {
-    const usual = usualOf(row);
+    const colour = usualOf(row.map((v) => v ?? null));
+    const [own, bare] = [row.filter((v) => v === colour).length, row.filter((v) => v == null).length];
+    const usual = row.includes(null) || bare >= own ? null : colour;
     row.forEach((v, c) => {
       const a = anchors?.[r]?.[c]?.anchor;
-      if (v !== usual && v !== null && a !== undefined) out.push(`{${a}} ${v}`);
+      if (v !== usual && v != null && a !== undefined) out.push(`{${a}} ${v}`);
     });
   });
   return out;
@@ -135,7 +143,7 @@ export function cellFacts(
           runsOf(c.text).flatMap((x) => (x.kind === "math" ? [] : [drawn(x.props.color, ctx)])),
         ),
       ];
-      return cs.length === 1 ? (cs[0] ?? null) : null;
+      return cs.length === 0 ? undefined : cs.length === 1 ? (cs[0] ?? null) : null;
     }),
   );
   const [f, x, joined] = [fillEntries(fills, v.table), odd(texts, v.table), merged(t, v.table)];
