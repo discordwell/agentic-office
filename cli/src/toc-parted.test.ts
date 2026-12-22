@@ -55,13 +55,13 @@ it("a number typed in the headings keeps the tab the old entries have after it, 
     ["1. Boats", "Schedule 1 Fees", "A1 Forms"],
     [tabbed("1.", "Boats"), tabbed("Schedule 1", "Fees"), tabbed("A1", "Forms")],
   );
-  const added = atEnd("# B2 Lists", "A list hangs by the door.", "# Schedule 2 Keys", "Two keys are kept.");
-  expect(await savedEntries(file, added)).toEqual([
+  const news = ["# B2 Lists", "A list hangs by the door.", "# Schedule 2 Keys", "Two keys are kept."];
+  expect(await savedEntries(file, inserted("The keeper sees to Schedule 1 Fees.", ...news))).toEqual([
     "1 1.⇥Boats⇥2",
     "1 Schedule 1⇥Fees⇥2",
-    "1 A1⇥Forms⇥2",
     "1 B2⇥Lists⇥2",
     "1 Schedule 2⇥Keys⇥2",
+    "1 A1⇥Forms⇥2",
   ]);
 });
 
@@ -76,11 +76,9 @@ it("a list's number keeps the space the old entries have after it, a moved one's
 });
 
 it("headings no old entry numbers have a typed number with its space and a list's with a tab", async () => {
-  const typed = rules("Heading1", ["Boats"], ["Boats"]);
-  expect(await savedEntries(typed, atEnd("# 24 hours", "The day starts at noon."))).toEqual([
-    "1 Boats⇥2",
-    "1 24 hours⇥2",
-  ]);
+  const typed = rules("Heading1", ["Boats", "Oars"], ["Boats", "Oars"]);
+  const added = inserted("The keeper sees to Boats.", "# 24 hours", "The day starts at noon.");
+  expect(await savedEntries(typed, added)).toEqual(["1 Boats⇥2", "1 24 hours⇥2", "1 Oars⇥2"]);
   const listed = rules("RuleHead", ["Boats"], ["[Heading]"]);
   expect(await savedEntries(listed, atEnd("The end."))).toEqual(["1 Section 1⇥Boats⇥2"]);
 });
