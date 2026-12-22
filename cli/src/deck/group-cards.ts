@@ -21,11 +21,16 @@ export interface Card {
  */
 const wordsOf = (head: PieceHead, text: string): string => head.text ?? (head.box === null ? text : "");
 
+const nameOf = (p: PieceNode): string => p.label.split(" · ")[0] ?? "";
+
 export function cardsOf(group: PieceNode, size: SlideSize | null): Card[] {
+  // A line that is a member's name alone, `rounded rectangle`, is no paragraph over the lines under it.
+  const names = new Set(group.members.map(nameOf));
   const out: (Card & { readonly level: number; readonly texts: string[]; readonly lines: number[] })[] = [];
   for (const x of group.paras) {
     const over = out.at(-1);
     if (over !== undefined && x.level > over.level) {
+      if (over.lines.length === 1 && over.head.text === null && names.has(over.texts[0] ?? "")) over.texts.pop();
       over.lines.push(x.line);
       over.texts.push(x.text);
       out[out.length - 1] = {

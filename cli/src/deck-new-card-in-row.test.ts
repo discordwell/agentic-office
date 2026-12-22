@@ -134,6 +134,16 @@ it("adds a card with no box to the row, all of its words smaller together so tha
   expect(all.at(-1)?.words).toEqual(["**Orpine**", "Turn it each day so that it dries through"]);
 });
 
+it("reads a card typed as the group's own are listed, its shape's name over its lines, as those lines", async () => {
+  for (const head of ["  rectangle:", "  rectangle"]) {
+    const s = await typed(head, "    Orpine", "    Turn it daily");
+    expect(s.exit).toBe(0);
+    const all = membersOf(await reread(s.file, 1));
+    expect(all).toHaveLength(4);
+    expect(all.at(-1)?.words).toEqual(["**Orpine**", "Turn it daily"]);
+  }
+});
+
 it("refuses a card whole where the row's words would fit at no size, and changes nothing", async () => {
   const long = "Turn it each day so that it dries through, and mark on the slate by the door which rack was turned, by whom and when, and what the wind did";
   const s = await typed("  **Orpine**", `    ${long}, with the count of the bunches that were left on each of the four racks`);
