@@ -130,24 +130,44 @@ function child(draft: Draft, lines: readonly Line[], k: number, d: number, known
   return 1;
 }
 
+/** The keys of a composed piece's lines. */
+export const ITEM_KEYS = ["label", "stat", "heading", "text", "icon", "number", "badge", "chip", "tone", "bar"] as const;
+/** Words typed for a key that a piece names otherwise. */
+export const MEANT_KEYS: Readonly<Record<string, string>> = {
+  when: "label",
+  date: "label",
+  title: "heading",
+  value: "stat",
+  figure: "stat",
+  body: "text",
+  description: "text",
+};
+/** Where one line gives a piece its next key, as in `stat: 47 / text: leaks / icon: droplets`. */
+const NEXT_KEY = new RegExp(` +[/·|] +(?=(?:${[...ITEM_KEYS, ...Object.keys(MEANT_KEYS)].join("|")}): )`, "u");
+
+/** A line of a composed piece, one key or several. */
 function item(draft: Draft, l: Line): number {
+  for (const s of l.s.split(NEXT_KEY)) field(draft, { ...l, s });
+  return 1;
+}
+
+/** One key of a piece with its value, which starts a piece after `- `; words with no key are the piece's text. */
+function field(draft: Draft, l: Line): void {
   // A dash alone starts a piece, whose words are the lines under it.
   if (/^-\s*$/u.test(l.s)) {
     draft.items.push({ fields: [], line: l.n });
-    return 1;
+    return;
   }
   const m = /^(- )?([a-z]+): ?(.*)$/u.exec(l.s);
   if (m === null) {
     draft.items
       .at(-1)
       ?.fields.push({ key: "text", value: wordsIn(l.s.replace(/^- /u, "")), line: l.n });
-    return 1;
+    return;
   }
-  const field = { key: m[2] ?? "", value: wordsIn(m[3] ?? ""), line: l.n };
-  if (m[1] !== undefined || draft.items.length === 0)
-    draft.items.push({ fields: [field], line: l.n });
-  else draft.items.at(-1)?.fields.push(field);
-  return 1;
+  const own = { key: m[2] ?? "", value: wordsIn(m[3] ?? ""), line: l.n };
+  if (m[1] !== undefined || draft.items.length === 0) draft.items.push({ fields: [own], line: l.n });
+  else draft.items.at(-1)?.fields.push(own);
 }
 
 /** The index after a block that starts at k: the next line at its depth or above. */

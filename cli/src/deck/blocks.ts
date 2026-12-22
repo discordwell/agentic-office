@@ -2,7 +2,7 @@
 // table (deck.table add), a chart (deck.chart add), a picture from an image file (deck.picture add), a
 // drawing (new-drawing.ts) and a block of composed pieces (deck.shapes), on a slide that exists or on a new slide once it
 // is added. Each maps to the typed tool's own wire form.
-import { plainOf, type ItemNode, type PieceNode } from "@agentic-office/service/ao/deck";
+import { ITEM_KEYS, MEANT_KEYS, plainOf, type ItemNode, type PieceNode } from "@agentic-office/service/ao/deck";
 import { acrossSaid, centredSaid } from "./centred.ts";
 import { change, q, type Change, type Problem } from "./change.ts";
 import { BULLET, typedBullet } from "./diff-paras.ts";
@@ -48,17 +48,8 @@ function barOf(s: string): Record<string, unknown> | null {
   };
 }
 
-const KEYS = ["label", "stat", "heading", "icon", "number", "badge", "chip", "tone"] as const;
-/** Words for a part of a card that its keys name otherwise. */
-const MEANT: Readonly<Record<string, string>> = {
-  when: "label",
-  date: "label",
-  title: "heading",
-  value: "stat",
-  figure: "stat",
-  body: "text",
-  description: "text",
-};
+/** The keys whose value goes as it is; a piece's texts are a list and its bar is values. */
+const KEYS = ITEM_KEYS.filter((k) => k !== "text" && k !== "bar");
 /** The keys whose words a card draws as its paragraphs. */
 const WORDS: readonly string[] = ["label", "heading", "stat", "text"];
 
@@ -108,8 +99,8 @@ function shapeOf(it: ItemNode): Shape {
       };
     out.bar = b;
   }
-  const unknown = it.fields.find((f) => !["text", "bar", ...KEYS].includes(f.key));
-  const meant = MEANT[unknown?.key ?? ""];
+  const unknown = it.fields.find((f) => !(ITEM_KEYS as readonly string[]).includes(f.key));
+  const meant = MEANT_KEYS[unknown?.key ?? ""];
   if (unknown !== undefined)
     return {
       why: `\`${unknown.key}:\` is not a piece's key: ${meant === undefined ? "" : `write \`${meant}: ${unknown.value}\`; or `}use label, stat, heading, text, icon, number, badge, chip, tone or bar`,
