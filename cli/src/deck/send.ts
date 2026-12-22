@@ -6,6 +6,7 @@
 // the call. A deletion that waits for a line that takes what it deletes elsewhere is not sent once that line is
 // refused (waits.ts). A new text box refused beside an empty placeholder goes again after the new charts and pictures.
 import type { DeckApplied, RefusalReason } from "@agentic-office/contracts";
+import { isMasterOp } from "./diff-master.ts";
 import { OPS_KEY, stepOf, TOOL_ORDER, type Change, type Step } from "./change.ts";
 import type { DeckTool, DeckTurn } from "./engine.ts";
 import { pieceNames, resolvedText, slideNames } from "./made-names.ts";
@@ -63,7 +64,7 @@ export function namedOp(r: RefusalReason, changes: readonly Change[]): number | 
     typeof anchor === "string" ? changes.findIndex((c) => c.anchors.includes(anchor)) : -1;
   if (own >= 0) return own;
   for (const s of strings(rec)) {
-    const m = /\b(?:ops|edits|targets|blocks)\.?\[?(\d+)\]?/u.exec(s);
+    const m = /\b(?:ops|edits|targets|blocks|masters)\.?\[?(\d+)\]?/u.exec(s);
     if (m !== null && Number(m[1]) < n) return Number(m[1]);
   }
   const named = new Set(strings(rec));
@@ -139,13 +140,15 @@ async function call(
   changes: readonly Change[],
   waiting?: Change[],
 ): Promise<void> {
-  const key = changes[0] !== undefined && isPictureAdd(changes[0]) ? "add" : OPS_KEY[tool];
+  const first = changes[0];
+  const master = first !== undefined && isMasterOp(first);
+  const key = master ? "masters" : first !== undefined && isPictureAdd(first) ? "add" : OPS_KEY[tool];
   let left = [...changes];
   while (left.length > 0) {
     const input =
       key === null
         ? { base: st.draft, ...left[0]?.op }
-        : { base: st.draft, [key]: left.map((c) => c.op) };
+        : { base: st.draft, [key]: left.map((c) => (master ? c.op.masters : c.op)) };
     const out = await t.write(tool, input);
     if (out.outcome === "applied") {
       st.draft = out.draft.after;
@@ -230,10 +233,12 @@ async function byStep(
   // An add that makes a new piece goes alone, so the anchor its call made is that piece's.
   const alone = (c: Change): boolean => OPS_KEY[tool] === null || c.makes !== undefined;
   for (const mine of [
+    all.filter(isMasterOp),
     all.filter((c) => !alone(c) && isThemeOp(c)),
     all.filter((c) => !alone(c) && isSlideMove(c)),
     all.filter(
-      (c) => !alone(c) && !isPictureAdd(c) && !isFileOp(c) && !isThemeOp(c) && !isSlideMove(c),
+      (c) =>
+        !alone(c) && !isPictureAdd(c) && !isMasterOp(c) && !isFileOp(c) && !isThemeOp(c) && !isSlideMove(c),
     ),
     all.filter((c) => !alone(c) && isFileOp(c)),
     all.filter((c) => !alone(c) && isPictureAdd(c)),

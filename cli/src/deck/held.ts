@@ -23,9 +23,11 @@ import {
   type SlideDoc,
 } from "@agentic-office/service/ao/deck";
 import { isDeletion, isHeight, sameInch, type Change } from "./change.ts";
+import { isMasterOp } from "./diff-master.ts";
 import { themesOf } from "./diff-theme.ts";
 import { knownOf, type DeckBase, type Layout } from "./folder.ts";
 import { cardsOf } from "./group-cards.ts";
+import { masterUnheld } from "./held-master.ts";
 import { chartLookUnheld, formatUnheld, isChartLook } from "./held-look.ts";
 import { asWritten } from "./placeholders.ts";
 import { formLine } from "./placeholder-form.ts";
@@ -465,6 +467,9 @@ function madeHeld(
   return headHeld(sides, !copy);
 }
 
+const masterAnchors = (b: DeckBase): ReadonlySet<string> =>
+  new Set(b.masters.pieces.flatMap(([, own]) => own));
+
 function heldOne(
   r: ReadBack,
   c: Change,
@@ -472,6 +477,10 @@ function heldOne(
   copies: ReadonlySet<string>,
   unmarked: Unmarked,
 ): Found {
+  if (isMasterOp(c)) {
+    const holds = masterUnheld(c, masterAnchors(r.base), r.disk);
+    return is(holds === null, holds);
+  }
   if (isDeletion(c)) return goneHeld(r, c);
   const made = r.made.get(c.at.file);
   if (made !== undefined) return madeHeld(r, c, made, old, copies.has(c.at.file));

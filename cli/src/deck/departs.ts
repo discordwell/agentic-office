@@ -33,10 +33,12 @@ import { emptyBands } from "./bands.ts";
 import { colorFacts, nameOf, type BehindCtx, type WordsOn } from "./behind.ts";
 import { drawnFacts, inkSeen, slideFit } from "./drawn.ts";
 import { loneOf, type Before } from "./lone-words.ts";
+import type { LaidWith } from "./folder.ts";
 import { facesLine } from "./own-faces.ts";
 import { inkColumns, pixelsOf, type Columns, type MeanColour } from "./ink.ts";
 import { jpegMeans } from "./jpeg.ts";
 import { langsOf, languagesLine } from "./languages.ts";
+import { masterFacts, NO_MASTERS } from "./master-facts.ts";
 import { NO_TITLE, titleless } from "./titleless.ts";
 import { usualBack, usualLine, usualOf, type UsualBack } from "./usual-colours.ts";
 
@@ -188,16 +190,10 @@ export function inksOf(doc: OpenDocument): (part: string) => Columns | null {
 }
 
 /** The projection with each piece's departures added to its facts, and deck.md's lines of the deck's own. */
-export interface Departed {
+export interface Departed extends LaidWith {
   readonly x: FolderDeck;
-  /** The text's languages and where, and the words' usual colours, which lines name only where they differ. */
-  readonly deckLines: readonly string[];
-  /** Each slide's bands of its content area with no ink, by its anchor (bands.ts). */
-  readonly bands: ReadonlyMap<string, string>;
   /** How far past its box the words of each piece that overflows run, by its anchor: ao open keeps it. */
   readonly overs: OversAtOpen;
-  /** What a line that names no colours asks of a piece whose line names some, by its anchor (usual-colours.ts). */
-  readonly usualBacks: ReadonlyMap<string, UsualBack>;
 }
 
 /** The projection alone, of a file whose model does not read. */
@@ -207,6 +203,7 @@ const bare = (x: DeckProjection): Departed => ({
   bands: new Map(),
   overs: new Map(),
   usualBacks: new Map(),
+  masters: NO_MASTERS,
 });
 
 interface LineCtx {
@@ -384,7 +381,7 @@ export function withDepartures(
     places: x.header.places,
   }));
   const overs = new Map(over.map((v) => [v.anchor, overNow(v, still.has(v))] as const));
-  return { x: { ...x, slides }, deckLines, bands, overs, usualBacks };
+  return { x: { ...x, slides }, deckLines, bands, overs, usualBacks, masters: masterFacts(deck.model) };
 }
 
 /** An image part, a PNG or a JPEG, read once a deck for its mean colours: a master's picture is behind every slide. */

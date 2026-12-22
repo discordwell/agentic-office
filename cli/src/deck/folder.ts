@@ -1,4 +1,4 @@
-// A deck's folder on disk: README.md, deck.md, theme.md and slides/NN-<anchor>.md laid out from the projection, each
+// A deck's folder on disk: README.md, deck.md, theme.md, master.md and slides/NN-<anchor>.md laid out from the projection, each
 // written under a temporary name and renamed, the read-only ones with mode 0444. The layout is kept as the base in
 // the state folder: the version it was laid out from, each slide's facts, what the anchors are, and each file's text,
 // so a save parses the base's text and the agent's alike and compares the two.
@@ -23,6 +23,9 @@ import { filesUnder } from "@agentic-office/host/store";
 import { isScratch } from "../working.ts";
 import { footFacts, type FootFacts } from "./foot-told.ts";
 import { deckGuide } from "./guide.ts";
+import type { MastersBase } from "./diff-master.ts";
+import type { MasterFacts } from "./master-facts.ts";
+import { MASTER_MD, masterText } from "./master-text.ts";
 import type { OversAtOpen } from "./onto-nothing.ts";
 import type { UsualBack } from "./usual-colours.ts";
 
@@ -62,6 +65,8 @@ export interface DeckBase {
    * with none here asks nothing.
    */
   readonly usualBacks: Readonly<Record<string, UsualBack>>;
+  /** The slide masters, none in a folder an older ao laid out, which has no master.md. */
+  readonly masters: MastersBase;
   readonly files: Readonly<Record<string, string>>;
 }
 
@@ -90,6 +95,12 @@ const BaseSchema = z.strictObject({
       z.strictObject({ color: z.nullable(z.string()), usual: z.boolean(), fill: z.nullable(z.string()) }),
     )
     .default({}),
+  masters: z
+    .strictObject({
+      labels: z.array(z.string()),
+      pieces: z.array(z.tuple([z.string(), z.array(z.string())])),
+    })
+    .default({ labels: [], pieces: [] }),
   files: z.record(z.string(), z.string()),
 });
 
@@ -113,9 +124,10 @@ export function knownOf(b: DeckBase, deckMd: string | undefined = b.files["deck.
   };
 }
 
-/** A file the agent may change: deck.md, theme.md's colours, and every slide file, new ones included. */
+/** A file the agent may change: deck.md, theme.md's colours, master.md, and every slide file, new ones included. */
 export const isEditable = (path: string): boolean =>
-  path === "deck.md" || path === "theme.md" || (path.startsWith("slides/") && path.endsWith(".md"));
+  ["deck.md", "theme.md", MASTER_MD].includes(path) ||
+  (path.startsWith("slides/") && path.endsWith(".md"));
 
 interface Walked {
   readonly pieces: string[];
@@ -144,6 +156,8 @@ export interface Layout {
   readonly bands: ReadonlyMap<string, string>;
   /** The footers and numbers the slides show, and the text boxes at their feet (foot-told.ts). */
   readonly foot: FootFacts;
+  /** What the slide masters draw under the slides (master-facts.ts). */
+  readonly masters: MasterFacts;
   /** How far past its box the words of each piece that overflows run, by its anchor (departs.ts). */
   readonly overs?: OversAtOpen;
 }
@@ -158,10 +172,13 @@ function chartsOf(ps: readonly PieceView[], out: Map<string, string>): Map<strin
 
 /** What a layout adds to the projection's own files. */
 export interface LaidWith {
-  /** deck.md's lines of the whole deck's text after its properties, read only (departs.ts). */
+  /** deck.md's lines of the text's languages and usual colours, after its properties, read only (departs.ts). */
   readonly deckLines: readonly string[];
+  /** Each slide's bands of its content area with no ink, by its anchor (bands.ts). */
   readonly bands: ReadonlyMap<string, string>;
+  /** What a line that names no colours asks of a piece whose line names some, by its anchor (usual-colours.ts). */
   readonly usualBacks: ReadonlyMap<string, UsualBack>;
+  readonly masters: MasterFacts;
 }
 
 /** deck.md with `lines` after its properties' block, whose last line is the slide numbers'. */
@@ -171,6 +188,13 @@ function deckWith(text: string, lines: readonly string[]): string {
   const end = at < 0 ? -1 : text.indexOf("\n", at + 1);
   return end < 0 ? text : `${text.slice(0, end + 1)}${lines.join("\n")}\n${text.slice(end + 1)}`;
 }
+
+const mastersBase = (f: MasterFacts): MastersBase => ({
+  labels: f.labels,
+  pieces: [...f.shared, ...f.used.flatMap((b) => b.pieces)].map(
+    (p) => [p.anchor, [...p.targets]] as [string, string[]],
+  ),
+});
 
 export function layoutOf(version: string, x: FolderDeck, laid: LaidWith): Layout {
   const of = x.slides.length;
@@ -185,6 +209,7 @@ export function layoutOf(version: string, x: FolderDeck, laid: LaidWith): Layout
     ["README.md", { text: `${deckGuide(x)}\n`, editable: false }],
     ["deck.md", { text: deckWith(deckText(x), laid.deckLines), editable: true }],
     ["theme.md", { text: themeText(x), editable: true }],
+    [MASTER_MD, { text: masterText(laid.masters, sizeOf(x.header.size)), editable: true }],
     ...x.slides.map((s) => [slidePath(s, of), { text: slideText(s), editable: true }] as const),
   ]);
   const slides = x.slides.map((s) => ({
@@ -210,11 +235,24 @@ export function layoutOf(version: string, x: FolderDeck, laid: LaidWith): Layout
   for (const s of x.slides) chartsOf(s.pieces, charts);
   const usualBacks = Object.fromEntries(laid.usualBacks);
   return {
-    base: { version, slides, pieces, names, bullets, layouts, footers, comes, usualBacks, files: texts },
+    base: {
+      version,
+      slides,
+      pieces,
+      names,
+      bullets,
+      layouts,
+      footers,
+      comes,
+      usualBacks,
+      masters: mastersBase(laid.masters),
+      files: texts,
+    },
     files,
     charts,
     bands: laid.bands,
     foot: footFacts(x),
+    masters: laid.masters,
   };
 }
 

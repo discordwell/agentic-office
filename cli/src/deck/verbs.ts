@@ -34,7 +34,7 @@ import type { At } from "./change.ts";
 import { copiedOnto, nextOf, NO_COPIES, type CopiedOnto, type Next } from "./copies.ts";
 import { copyLines } from "./copy-lines.ts";
 import { withDepartures } from "./departs.ts";
-import { folderDiff, type FolderDiff } from "./diff-deck.ts";
+import { folderDiff } from "./diff-deck.ts";
 import { goneSlides } from "./gone.ts";
 import { DeckUnreadable, openDeckTurn, wholeProjection, type DeckTurn } from "./engine.ts";
 import { passOutcome } from "./outcome.ts";
@@ -57,7 +57,7 @@ import { clearDrawings } from "./look-at.ts";
 import { withMadeHeights } from "./made-height.ts";
 import type { Sent } from "./send.ts";
 import { writes } from "./writes.ts";
-import { sizeWritten } from "./sized.ts";
+import { askedOf, touchedOf } from "./touched.ts";
 import { beforeOf, type Before } from "./lone-words.ts";
 
 const said = (exit: Said["exit"], ...lines: string[]): Said => ({ exit, text: lines.join("\n") });
@@ -269,7 +269,7 @@ async function saved(
     });
     const { layout, agent, after, wrote, respelled, already } = read;
     const { sent, failed, notSaved, unconfirmed: said } = read.turned;
-    const touched = read.putBack ? new Set<string>() : touchedOf(sent, diff.deleted, base);
+    const touched = read.putBack ? new Set<string>() : touchedOf(sent, diff.deleted, base, layout);
     const done = withMadeHeights(read.done, layout);
     const { files: kept, moved } = keptFiles(
       agent,
@@ -347,32 +347,6 @@ async function saved(
     await ports.close();
   }
 }
-
-/** The slides a save's lines ask to change, by anchor, written or not. */
-const askedOf = (diff: FolderDiff, base: DeckBase): string[] => [
-  ...diff.changes.flatMap((c) => (c.slide === null ? [] : [c.slide])),
-  ...diff.problems.flatMap((q) => base.slides.find((s) => s.file === q.at.file)?.anchor ?? []),
-];
-
-/**
- * The slides a save changed, by anchor: those its written changes are on, its new slides, and each slide a write left
- * not proven unchanged though no line on it changed. A new slide size changes every slide's drawing.
- */
-const touchedOf = (sent: Sent, deleted: ReadonlySet<string>, base: DeckBase): Set<string> =>
-  new Set([
-    ...(sizeWritten(sent.written)
-      ? base.slides.flatMap((s) => (deleted.has(s.anchor) ? [] : [s.anchor]))
-      : []),
-    ...sent.written.flatMap((c) => (c.slide === null || deleted.has(c.slide) ? [] : [c.slide])),
-    ...sent.made.values(),
-    ...sent.applied.flatMap((a) =>
-      a.surfaces.flatMap((f) =>
-        "slide" in f.surface && f.state !== "proven_unchanged" && !deleted.has(f.surface.slide)
-          ? [f.surface.slide]
-          : [],
-      ),
-    ),
-  ]);
 
 /** Each copied slide's file laid onto its new slide's, written into the folder for the save's second pass. */
 function layCopies(

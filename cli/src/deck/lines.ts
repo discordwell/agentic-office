@@ -10,6 +10,10 @@ import type { At, Change } from "./change.ts";
 import { knownOf, type DeckBase, type Layout } from "./folder.ts";
 import { keyedBack } from "./kept-key.ts";
 import { keptPieceLine } from "./kept-line.ts";
+import { isMasterRemove } from "./diff-master.ts";
+import { withMasterLines } from "./held-master.ts";
+import { mastersNamed } from "./master-named.ts";
+import { MASTER_MD } from "./master-text.ts";
 import { movedAnchors } from "./moved.ts";
 import type { Sent } from "./send.ts";
 
@@ -49,6 +53,7 @@ export function openedLines(p: Paths, layout: Layout): string[] {
     "",
     "theme.md:",
     numbered(text("theme.md")),
+    ...mastersNamed(layout.masters),
   ];
   const slides = [...layout.files.keys()].filter((path) => path.startsWith("slides/"));
   const tailOf = (rest: readonly string[]): string[] =>
@@ -289,6 +294,7 @@ function keptLinesOf(ats: readonly At[]): Map<string, number[]> {
 const keepsLine = (c: Change): boolean =>
   c.copied === undefined &&
   c.tool !== "doc.delete" &&
+  !isMasterRemove(c) &&
   !["delete", "deleteRow", "deleteColumn", "remove"].some((k) => k in c.op);
 
 /**
@@ -353,6 +359,11 @@ export function keptFiles(
     if (file === "deck.md" || file === "theme.md") {
       const fresh = layout.files.get(file)?.text;
       if (fresh !== undefined) out.set(file, withSettings(fresh, mine, lines));
+      continue;
+    }
+    if (file === MASTER_MD) {
+      const fresh = layout.files.get(file)?.text;
+      if (fresh !== undefined) out.set(file, withMasterLines(fresh, mine, lines));
       continue;
     }
     // A slide's file written anew was a new slide's: its lines go to the slide the add made.

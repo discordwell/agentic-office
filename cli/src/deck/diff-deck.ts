@@ -12,11 +12,13 @@ import { keptInOrder } from "./diff-paras.ts";
 import { cellsOf, cellsUnder } from "./diff-table.ts";
 import { codedColumns } from "./states.ts";
 import { footerWords, footSet, footerSet, propChanges, readOnlyLines, sizeChange, withFooter } from "./diff-props.ts";
+import { masterChanges } from "./diff-master.ts";
 import { themeChanges } from "./diff-theme.ts";
 import { parasOf, slideChanges, titleIn } from "./diff-slide.ts";
 import { knownOf, type DeckBase, type SlideBase } from "./folder.ts";
 import { slidesNow, type Now } from "./slides-now.ts";
 import { asAdded, newSlideGets, shownOn, type InOrder } from "./comes.ts";
+import { MASTER_MD } from "./master-text.ts";
 import { newSlide, newToken } from "./new-slide.ts";
 import { namedFor } from "./heads.ts";
 import { unitsOf } from "./waits.ts";
@@ -202,6 +204,7 @@ export function folderDiff(
     ...propChanges(deckMd, files.get("deck.md"), problems),
     ...sizeChange(deckMd, files.get("deck.md"), problems),
     ...themeChanges(base.files["theme.md"] ?? "", files.get("theme.md"), problems),
+    ...masterChanges(base.masters, base.files[MASTER_MD] ?? "", files.get(MASTER_MD), known.size, problems),
   ];
   readOnlyLines(base.files["deck.md"] ?? "", files.get("deck.md"), problems);
   const footer = footerSet(deckMd, files.get("deck.md"));
