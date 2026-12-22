@@ -48,7 +48,7 @@ export const versionAt = (path: string): VersionId =>
   versionOf(hashOf(new Uint8Array(readFileSync(path))));
 
 /** Where the state at `p` keeps the bytes of a version. */
-export const keptFile = (p: Paths, v: VersionId): string => join(p.versions, `${v}${KEPT}`);
+const keptFile = (p: Paths, v: VersionId): string => join(p.versions, `${v}${KEPT}`);
 
 const knownAt = (p: Paths): Known[] => readJson(join(p.versions, "versions.json"), KnownSchema) ?? [];
 
@@ -60,7 +60,18 @@ export function versionsCopied(from: Paths, to: Paths, versions: readonly Versio
     writeAtomic(keptFile(to, version), new Uint8Array(readFileSync(keptFile(from, version))));
     known.push({ version, via: "tool", actor: null });
   }
-  writeAtomic(join(to.versions, "versions.json"), `${JSON.stringify(known)}\n`);
+  writeJson(join(to.versions, "versions.json"), known);
+}
+
+/** A kept version's bytes, which its name proves; as they are where an older ao kept them so. Null when not kept. */
+export function keptBytes(p: Paths, v: VersionId): Uint8Array | null {
+  const path = keptFile(p, v);
+  if (!existsSync(path)) return null;
+  const stored = new Uint8Array(readFileSync(path));
+  const bytes = [stored, unsealed(stored)].find((b) => versionOf(hashOf(b)) === v);
+  if (bytes !== undefined) return bytes;
+  if (versionAt(p.file) === v) return new Uint8Array(readFileSync(p.file));
+  throw new StateDamaged(path, "a version of the file kept there is not the one it was");
 }
 
 /** A save the store refused because a version landed on it after the folder's base: nothing was written. */
@@ -148,7 +159,7 @@ export class DiskVersionDoor implements FileVersionDoor {
   /** The version the session first laid out, the file as it was before any save; null once it is not kept. */
   seed(): { readonly version: VersionId; readonly bytes: Uint8Array } | null {
     const seed = this.#known.find((k) => k.via === "seed");
-    const bytes = seed === undefined ? null : this.#bytesOf(seed.version);
+    const bytes = seed === undefined ? null : keptBytes(this.#p, seed.version);
     return seed === undefined || bytes === null ? null : { version: seed.version, bytes };
   }
 
@@ -187,7 +198,7 @@ export class DiskVersionDoor implements FileVersionDoor {
   }> {
     this.#mine(file);
     const v = version ?? this.#head().version;
-    const bytes = this.#bytesOf(v);
+    const bytes = keptBytes(this.#p, v);
     if (bytes === null) throw new Error(`${this.#p.name} has no kept version ${v}`);
     return Promise.resolve({ version: v, bytes, hash: hashOf(bytes) });
   }
@@ -234,17 +245,6 @@ export class DiskVersionDoor implements FileVersionDoor {
 
   #save(): void {
     writeJson(join(this.#p.versions, "versions.json"), this.#known);
-  }
-
-  /** A kept version's bytes, which its name proves; as they are where an older ao kept them so. Null when not kept. */
-  #bytesOf(v: VersionId): Uint8Array | null {
-    const path = this.#bytesPath(v);
-    if (!existsSync(path)) return null;
-    const stored = new Uint8Array(readFileSync(path));
-    const bytes = [stored, unsealed(stored)].find((b) => versionOf(hashOf(b)) === v);
-    if (bytes !== undefined) return bytes;
-    if (versionAt(this.#p.file) === v) return new Uint8Array(readFileSync(this.#p.file));
-    throw new StateDamaged(path, "a version of the file kept there is not the one it was");
   }
 
   #bytesPath(v: VersionId): string {

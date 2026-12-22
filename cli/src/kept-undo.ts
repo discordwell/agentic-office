@@ -4,9 +4,9 @@
 // takes them up at its first undo or its next close, where it goes on from the last of them. A file of a host's store
 // keeps none: its versions are the store's.
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, realpathSync, rmSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { keptFile, versionAt, versionsCopied } from "@agentic-office/host/door";
+import { keptBytes, versionAt, versionsCopied } from "@agentic-office/host/door";
 import { aoHost } from "@agentic-office/host/host";
 import { readHost, readUndos, writeAtomic, writeUndos, type Paths, type Undo } from "@agentic-office/host/state";
 import { aoData, aoFolders } from "../build/assets.ts";
@@ -98,7 +98,9 @@ export function undoneClosed(p: Paths): Said {
       exit: 1,
       text: `Not undone: ${p.name} changed on disk since its last save with ao, and is left as it is.`,
     };
-  writeAtomic(p.file, new Uint8Array(readFileSync(keptFile(kept.at, last.before))));
+  const was = keptBytes(kept.at, last.before);
+  if (was === null) return { exit: 1, text: `Not undone: ${p.name} as it was before its last save is no longer kept.` };
+  writeAtomic(p.file, was);
   const left = kept.undos.slice(0, -1);
   if (left.length > 0) writeUndos(kept.at, left);
   else rmSync(kept.at.state, { recursive: true, force: true });
