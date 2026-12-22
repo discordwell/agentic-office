@@ -2,18 +2,19 @@
 // (typed-breaks.ts), its new lines by the folder's names (people-lines.ts), its layout's name as the deck has it
 // (layout-name.ts), with the links a save writes (links.ts), its head line's anchor (heads.ts), an anchor mistyped or
 // made up (made-up.ts), its blocks' lines under them (flush.ts), its pieces' facts on their lines (typed-facts.ts),
-// the pieces a line moves together at their new
-// boxes (shifts.ts), a joined connector's box as the folder showed it (arrows-led.ts), each anchor on one line
-// (repeats.ts), a piece's or a paragraph's line typed again under its anchor (typed-again.ts), a table typed again whole
-// under its rows' anchors (rows-again.ts) and a section deck.md's list names anew on its slides' heads
-// (sections-listed.ts); a new slide's lines read as another place than they name are said (new-places.ts), as are a
-// chart's line that a later one takes the place of (set-once.ts) and a fact no block takes (block-facts.ts). A save's
-// later pass, which writes the copied slides' other lines (copies.ts) and what the lines of the pieces it copied still
-// ask (copy-lines.ts), reads those lines' files alone: a line of another file an earlier pass did not write was answered
+// the pieces a line moves together at their new boxes (shifts.ts), a joined connector's box as the folder showed it
+// (arrows-led.ts), each anchor on one line (repeats.ts), a piece's or a paragraph's line typed again under its anchor
+// (typed-again.ts), a table typed again whole under its rows' anchors (rows-again.ts), a copied slide in the section
+// it stands in (copied-sections.ts) and a section deck.md's list names anew on its slides' heads (sections-listed.ts);
+// a new slide's lines read as another place than they name are said (new-places.ts), as are a chart's line that a
+// later one takes the place of (set-once.ts) and a fact no block takes (block-facts.ts). A save's later pass, which
+// writes the copied slides' other lines (copies.ts) and what the lines of the pieces it copied still ask
+// (copy-lines.ts), reads those lines' files alone: a line of another file an earlier pass did not write was answered
 // there, so it stays as it is in the folder, and is neither sent again nor said twice.
 import { arrowsLed } from "./arrows-led.ts";
 import { blockFacts } from "./block-facts.ts";
 import type { Noted } from "./change.ts";
+import { copiedSections } from "./copied-sections.ts";
 import { flushed } from "./flush.ts";
 import type { DeckBase } from "./folder.ts";
 import { headed } from "./heads.ts";
@@ -62,7 +63,8 @@ export function asRead(
   const read = onceEach(base, led.files, new Set(heads.refused.keys()), cut);
   const typedOver = typedAgain(base, read.files, new Set(heads.refused.keys()));
   const again = rowsAgain(base, typedOver.files, new Set(heads.refused.keys()));
-  const mine = new Map(sectionsListed(base.files["deck.md"] ?? "", again.files));
+  const placed = copiedSections(base, again.files, new Set(heads.refused.keys()));
+  const mine = new Map(sectionsListed(base.files["deck.md"] ?? "", placed.files));
   if (only !== null) {
     for (const [f] of others) mine.delete(f);
     for (const s of base.slides) if (!mine.has(s.file)) mine.set(s.file, base.files[s.file] ?? "");
@@ -85,6 +87,7 @@ export function asRead(
       ...read.noted,
       ...typedOver.noted,
       ...again.noted,
+      ...placed.noted,
     ].filter(
       (n) => only === null || only.has(n.at.file),
     ),

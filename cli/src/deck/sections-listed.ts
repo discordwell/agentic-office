@@ -18,6 +18,16 @@ const listed = (text: string): Listed[] =>
 
 export const isSection = (line: string): boolean => LINE.test(line);
 
+/** A slide file's text with the section its head line names, if it names one, given the name `to` finds for it. */
+export function sectionNamed(text: string, to: (name: string) => string | undefined): string {
+  const [head = "", ...rest] = text.split("\n");
+  const renamed = head.replace(/(· section ")([^"]*)"/u, (whole, before: string, name: string) => {
+    const now = to(plainOf(lineTail(name)));
+    return now === undefined ? whole : `${before}${oneLine(now)}"`;
+  });
+  return [renamed, ...rest].join("\n");
+}
+
 /** The folder's files with each section deck.md's list names anew under that name on its slides' head lines. */
 export function sectionsListed(base: string, files: ReadonlyMap<string, string>): ReadonlyMap<string, string> {
   const [was, is] = [listed(base).map((x) => x.name), listed(files.get("deck.md") ?? "").map((x) => x.name)];
@@ -30,15 +40,7 @@ export function sectionsListed(base: string, files: ReadonlyMap<string, string>)
   );
   if (anew.size === 0) return files;
   return new Map(
-    [...files].map(([file, text]) => {
-      if (!file.startsWith("slides/")) return [file, text] as const;
-      const [head = "", ...rest] = text.split("\n");
-      const renamed = head.replace(/(· section ")([^"]*)"/u, (whole, before: string, name: string) => {
-        const to = anew.get(plainOf(lineTail(name)));
-        return to === undefined ? whole : `${before}${oneLine(to)}"`;
-      });
-      return [file, [renamed, ...rest].join("\n")] as const;
-    }),
+    [...files].map(([file, text]) => [file, file.startsWith("slides/") ? sectionNamed(text, (n) => anew.get(n)) : text]),
   );
 }
 
