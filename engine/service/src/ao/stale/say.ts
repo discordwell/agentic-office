@@ -84,8 +84,11 @@ const newIn = (s: Standing): string =>
       : `${s.changed.length} places`;
 const madeOf = (s: Standing): string =>
   s.row === undefined ? `"${s.was}", changed to "${s.now}" in ${newIn(s)}` : `"${s.was}", which ${newIn(s)} makes "${s.now}"`;
-const saysOf = (s: Standing): string =>
-  `${newIn(s)} now ${s.row === undefined && s.changed.length > 1 ? "say" : "says"} "${s.now}"`;
+/** Where the new values stand, each place once with all of its own. */
+const nowSaid = (group: readonly Standing[]): string =>
+  listed(
+    [...Map.groupBy(group, (s) => `${newIn(s)} now ${s.row === undefined && s.changed.length > 1 ? "say" : "says"}`)].map(([says, all]) => `${says} ${listed(all.map((s) => `"${s.now}"`))}`),
+  );
 
 /** A table's figure that a sentence no longer quotes, as likely the right one of the two. */
 const quoted = (s: Standing): boolean =>
@@ -114,7 +117,7 @@ function standingUntrue(group: readonly Standing[]): Untrue {
   return {
     key: `${group.every((s) => s.quoted === true) ? "quoted" : "standing"} ${was} ${all.map((l) => l.place.id).join(" ")}`,
     at,
-    seen: `${still} ${was}, where ${listed(group.map(saysOf))}`,
+    seen: `${still} ${was}, where ${nowSaid(group)}`,
     fix,
     rank: all.every((l) => l.place.kind === "unseen") ? 3 : 1,
     line: `${group.map(madeOf).join(", and ")}, still ${one ? "stands" : "stand"} in ${at}. ${fix}.`,
