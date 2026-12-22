@@ -166,6 +166,17 @@ describe("ao check on a Word file against the file as it was", () => {
     ]);
   });
 
+  it("takes a pending insertion typed over in a new one for no change without a record, and the words beside it for one", async () => {
+    const by = (day: number): string => `w:author="Agent" w:date="2026-03-0${day}T09:00:00Z"`;
+    const fee = (day: number, now: string, unit = "day"): string =>
+      p(run("The fee is "), `<w:del w:id="21" ${by(1)}><w:r><w:delText>40.00</w:delText></w:r></w:del><w:ins w:id="22" ${by(day)}>${run(now)}</w:ins>`, run(` a ${unit}.`));
+    const old = wordFile("Lettings.docx", fee(1, "42.00") + CLOSING);
+    expect(await findings(wordFile("Lettings.docx", fee(2, "43.50") + CLOSING), old)).toEqual([]);
+    expect(await findings(wordFile("Lettings.docx", fee(2, "43.50", "week") + CLOSING), old)).toEqual([
+      '- the text: other changes were recorded, and a paragraph was changed without a record: "The fee is 40.00 a week.". Make the change as a tracked change, or say in your reply where the file changed.',
+    ]);
+  });
+
   it("takes a change for recorded where refusing it gives the old text back, a definition moved and changed in a word too", async () => {
     let id = 40;
     const by = 'w:author="Agent" w:date="2026-05-04T10:00:00Z"';

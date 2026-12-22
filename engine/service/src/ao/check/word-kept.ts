@@ -38,17 +38,20 @@ export function mostGone(was: WordRead, now: WordRead, pairs: ParaPairs): Findin
 /** The share of a text's paragraphs past which it was changed all over. */
 const ALL_OVER = 0.25;
 const FEW = 5;
-const bag = (text: string): string[] => text.match(/[\p{L}\p{N}]+/gu) ?? [];
-/** The words of `a` that `b` does not hold as often. */
-function beyond(a: readonly string[], b: readonly string[]): string[] {
-  const left = Map.groupBy(b, (w) => w);
-  return a.filter((w) => left.get(w)?.pop() === undefined);
-}
+const dense = (text: string): string => text.replace(/\s+/gu, "");
 
-/** Whether a paragraph's words are what they were with some of its pending changes taken or turned down. */
-function answered({ text, pending }: Raw, words: string): boolean {
-  const [had, has, said] = [bag(text), bag(words), bag(pending)];
-  return said.length > 0 && beyond(beyond(had, has), said).length === 0 && beyond(beyond(has, had), said).length === 0;
+/** Whether a paragraph's words are what they were with some of its pending changes taken or turned down, or typed over. */
+function answered({ pieces }: Raw, words: string): boolean {
+  const now = dense(words);
+  if (!pieces.some((p) => p.pending)) return false;
+  // How much of the words each way of answering the changes so far accounts for.
+  let ends = new Set([0]);
+  for (const p of pieces) {
+    const text = dense(p.text);
+    const taken = [...ends].flatMap((at) => (now.startsWith(text, at) ? [at + text.length] : []));
+    ends = new Set(p.pending ? [...ends, ...taken] : taken);
+  }
+  return ends.has(now.length);
 }
 
 /**

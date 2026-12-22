@@ -46,12 +46,16 @@ export const NOTHING: Due = { found: [], old: null };
 /** Whether a finding is put right from the file as it was. */
 const fromOld = (f: Finding): boolean => f.fix.includes("from the file as it was");
 
+/** What the folder shows as a mark or a line of its own, which goes only by an edit to it: a field, a change answered. */
+const MARKED = /^(?:reference|caption number|bookmark|field|tracked change|comment) /u;
+
 /**
- * Whether a save looks for it too: words a viewer leaves blank and a field that leads nowhere, which its receipt names,
- * and a field that is gone, which the folder shows as a mark of its own that only a line written without it takes out.
+ * Whether a save looks for it too: words a viewer leaves blank and a field that leads nowhere, which its receipt names;
+ * words changed without a record, which a save writes so by its own rule and says so ("made directly"); and a mark
+ * that is gone, as the edit asked.
  */
 const saveLooks = ({ key }: Finding): boolean =>
-  /^(?:unshown|reference to nothing) /u.test(key) || (key.startsWith("gone ") && key.slice(5).split("|").every((t) => /^(?:reference|caption number|bookmark|field) /u.test(t)));
+  /^(?:unshown|reference to nothing|unrecorded) /u.test(key) || (key.startsWith("gone ") && key.slice(5).split("|").every((t) => MARKED.test(t)));
 
 /** What the check finds that no hand-over said before; from now on it is said. */
 export async function checkDue(p: Paths, env: NodeJS.ProcessEnv, limit: Limit): Promise<Due> {
