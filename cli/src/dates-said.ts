@@ -87,6 +87,13 @@ function datesIn(text: string): { readonly text: string; readonly days: Day[] }[
   return out;
 }
 
+/** Where the date `text` gives stands in time, by its first day; null for one with no year, or read two ways. */
+export function timeOf(text: string): number | null {
+  const [day, ...others] = datesIn(text)[0]?.days ?? [];
+  if (day === undefined || day.y === null || others.length > 0) return null;
+  return Date.UTC(day.y, day.m - 1, day.d ?? 1);
+}
+
 /** The file gives `x` where one of its days agrees on each part `x` gives. */
 const given = (x: Day, file: readonly Day[]): boolean =>
   file.some(

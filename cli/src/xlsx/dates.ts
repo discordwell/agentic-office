@@ -4,9 +4,9 @@
 // cells is called dates only where the file stores them as dates.
 import { shownText, valueOf } from "@agentic-office/service/core/regions";
 import { formatKind, type WorkbookModel } from "@agentic-office/service/core/sml";
-import { cellText, nowNamed, type SheetEdit } from "@agentic-office/service/ao/xlsx";
+import { blockOf, blocksOf, cellText, nowNamed, type SheetEdit } from "@agentic-office/service/ao/xlsx";
 import { parseA1, type ValueInput } from "@agentic-office/types";
-import { dateLines, unsourcedDates, type Placed } from "../dates-said.ts";
+import { dateLines, timeOf, unsourcedDates, type Placed } from "../dates-said.ts";
 
 const wordsOf = (v: ValueInput): string =>
   typeof v === "string"
@@ -52,11 +52,14 @@ export function bookTexts(model: WorkbookModel): string[] {
   ]);
 }
 
-/** Cells down one column of one sheet that a run of dates takes before it is said on one line. */
+/** Dates down one column, or of rows put in together, that take one line. */
 const RUN = 3;
 
 /** A cell's place as the receipt names it, `Sheet!A5`: its sheet, column and row. */
 const PLACE = /^(.+)!([A-Z]{1,3})(\d+)$/u;
+
+/** The place writtenWords gives a row put in. */
+const ROW_IN = /, a row inserted after row (\d+)$/u;
 
 /** Whether the saved book stores the cell as a date: a number under a date or time format. */
 function storedDate(after: WorkbookModel, sheet: string, at: string): boolean {
@@ -76,9 +79,47 @@ function runKind(n: number, texts: number): string {
 }
 
 /**
- * The receipt's lines for the dates a save wrote that the workbook gave nowhere (dates-said.ts), a date a line: a run
- * of cells one under another, each giving one such date, is one line with its count and its first and last date, as a
- * column of new rows' dates comes from one request.
+ * "each "9 June 2031"", or how many of them differ where some are the same, and the earliest and the latest; the first
+ * and the last as written where one has no year or reads two ways.
+ */
+function spanText(dates: readonly string[]): string {
+  const [first, ...more] = dates;
+  if (more.every((d) => d === first)) return `each "${first ?? ""}"`;
+  const by = dates.map((d) => ({ d, time: timeOf(d) }));
+  const sorted = by.every((x) => x.time !== null) ? by.toSorted((a, b) => (a.time ?? 0) - (b.time ?? 0)) : by;
+  const different = new Set(dates).size;
+  const some = different === dates.length ? "" : `${different} different, `;
+  return `${some}"${sorted[0]?.d ?? ""}" to "${sorted.at(-1)?.d ?? ""}"`;
+}
+
+/** Whether two rows of a sheet of the saved book are of one block, whatever is between them. */
+function oneBlock(after: WorkbookModel): (sheet: string, a: number, b: number) => boolean {
+  const known = new Map<string, ReturnType<typeof blocksOf>>();
+  return (sheet, a, b) => {
+    const s = after.sheets.find((x) => x.name === sheet);
+    if (s === undefined) return false;
+    const blocks = known.get(sheet) ?? blocksOf(s, after);
+    known.set(sheet, blocks);
+    const block = blockOf(blocks, a);
+    return block !== undefined && block === blockOf(blocks, b);
+  };
+}
+
+/** The dates of rows put in together, three or more: "Visits, rows inserted after row 3: 3 dates, …". */
+function insertedRuns(found: readonly Placed[]): { readonly of: readonly Placed[]; readonly text: string }[] {
+  const rows = found.filter((f) => ROW_IN.test(f.at));
+  return [...Map.groupBy(rows, (f) => f.at)].flatMap(([at, of]) =>
+    of.length < RUN
+      ? []
+      : [{ of, text: `${at.replace(ROW_IN, ", rows inserted after row $1")}: ${of.length} dates, ${spanText(of.map((f) => f.text))}` }],
+  );
+}
+
+/**
+ * The receipt's lines for the dates a save wrote that the workbook gave nowhere (dates-said.ts), a date a line: three
+ * cells or more down one column, one under another or, stored as dates, in one block, each giving one such date, are
+ * one line with their count and the earliest and latest date, as a column of new rows' dates comes from one request; so
+ * are those of rows put in together.
  */
 export function unsourcedLines(
   edits: readonly SheetEdit[],
@@ -96,23 +137,26 @@ export function unsourcedLines(
       : [{ date, sheet: p[1] ?? "", col: p[2] ?? "", row: Number(p[3]) }];
   });
   const runs: (typeof cells)[] = [];
+  const together = oneBlock(after);
+  const stored = (c: (typeof cells)[number]): boolean => storedDate(after, c.sheet, `${c.col}${c.row}`);
   for (const c of cells.toSorted(
     (a, b) => a.sheet.localeCompare(b.sheet) || a.col.localeCompare(b.col) || a.row - b.row,
   )) {
     const last = runs.at(-1)?.at(-1);
-    if (last?.sheet === c.sheet && last.col === c.col && last.row + 1 === c.row) runs.at(-1)?.push(c);
+    const under = last?.sheet === c.sheet && last.col === c.col;
+    const near = under && (last.row + 1 === c.row || (stored(last) && stored(c) && together(c.sheet, last.row, c.row)));
+    if (near) runs.at(-1)?.push(c);
     else runs.push([c]);
   }
   const said = new Map<Placed, string>();
   for (const run of runs.filter((r) => r.length >= RUN)) {
     const [first, last] = [run[0], run.at(-1)];
     if (first === undefined || last === undefined) continue;
-    const texts = run.filter((c) => !storedDate(after, c.sheet, `${c.col}${c.row}`)).length;
-    const dates = run.every((c) => c.date.text === first.date.text)
-      ? `each "${first.date.text}"`
-      : `"${first.date.text}" to "${last.date.text}"`;
+    const texts = run.filter((c) => !stored(c)).length;
+    const dates = spanText(run.map((c) => c.date.text));
     const text = `${first.date.at}:${last.col}${last.row}: ${runKind(run.length, texts)}, ${dates}`;
     run.forEach((c, k) => said.set(c.date, k === 0 ? text : ""));
   }
+  for (const { of, text } of insertedRuns(found)) of.forEach((f, k) => said.set(f, k === 0 ? text : ""));
   return dateLines(found.map((f) => said.get(f) ?? f).filter((f) => f !== ""));
 }
