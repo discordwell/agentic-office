@@ -16,13 +16,16 @@ export interface DeckRead {
 }
 
 const spaced = (t: string): string => t.replace(/\s+/gu, " ").trim();
-const wordsIn = (b: TextBody | null): string => spaced((b?.paragraphs ?? []).map(plainText).join(" ").replace(/⟦[^⟧]*⟧|↵/gu, " "));
+/** The words of a text, in one line, without its fields. */
+export const bodyWords = (b: TextBody | null): string => spaced((b?.paragraphs ?? []).map(plainText).join(" ").replace(/⟦[^⟧]*⟧|↵/gu, " "));
+/** A piece's own words, in one line. */
+export const pieceWords = (p: PieceModel): string => bodyWords(p.text);
 /** Pieces with those of their groups. */
 export const every = (ps: readonly PieceModel[]): PieceModel[] => ps.flatMap((p) => [p, ...every(p.children)]);
 
-const tableWords = (p: PieceModel): string[] => (p.table?.rows ?? []).map((r) => spaced(r.cells.map((c) => wordsIn(c.text)).join(" ")));
+const tableWords = (p: PieceModel): string[] => (p.table?.rows ?? []).map((r) => spaced(r.cells.map((c) => bodyWords(c.text)).join(" ")));
 export const slideWords = (s: SlideModel): string =>
-  spaced(every(s.pieces).map((p) => `${wordsIn(p.text)} ${tableWords(p).join(" ")}`).join(" "));
+  spaced(every(s.pieces).map((p) => `${bodyWords(p.text)} ${tableWords(p).join(" ")}`).join(" "));
 
 /** Which slide of the new deck each of the old one is. */
 export const slidesNow = (was: DeckModel, now: DeckModel): Pairs<SlideModel> => paired(was.slides, now.slides, slideWords);
@@ -45,7 +48,7 @@ const KINDS: Readonly<Partial<Record<PieceModel["kind"], ThingKind>>> = {
 };
 
 function pieceThing(doc: OpenDocument, p: PieceModel): Found | null {
-  const words = wordsIn(p.text);
+  const words = bodyWords(p.text);
   const foot = FOOT[p.placeholder?.type ?? ""];
   if (foot !== undefined) return { kind: foot, same: "", words: foot === "footer" ? words : "" };
   if (p.kind === "picture") return { kind: "picture", same: mediaSign(doc, p.picture?.media ?? null) || p.name, words: p.alt ?? "" };
@@ -87,7 +90,7 @@ function commentsOn(doc: OpenDocument, s: SlideModel): Found[] {
 
 function onSlide({ doc }: DeckRead, s: SlideModel): Found[] {
   const pieces = every(s.pieces);
-  const notes = wordsIn(s.notes?.body ?? null);
+  const notes = bodyWords(s.notes?.body ?? null);
   const plain = (kind: ThingKind): Found => ({ kind, same: "", words: "" });
   return [
     ...pieces.flatMap((p) => pieceThing(doc, p) ?? []),

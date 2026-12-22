@@ -1,0 +1,97 @@
+// Words of a slide written anew that lost the look the words before them had of their own: a script that sets a shape's
+// or a cell's whole text drops its runs, and the new words show in the size, colour and face of the layout. A deck
+// whose other words gave up their own looks too was restyled, and nothing is said.
+import { effectiveRun, type DeckModel, type PieceModel, type SlideModel, type TextAt, type TextBody } from "../../core/pml/index.ts";
+import { bodyWords, slideName } from "./deck-things.ts";
+import { cut, some, type Finding } from "./things.ts";
+
+/** Pieces whose words stand and that gave up their own look, from which the deck was restyled. */
+const RESTYLED = 2;
+/** What a slide's foot holds is the deck's own to set. */
+const FOOT: ReadonlySet<string> = new Set(["sldNum", "ftr", "dt"]);
+/** How far a piece that had its words written anew was moved at most, in EMU; a program numbers the pieces it saves anew. */
+const MOVED = 914_400;
+/** Sizes less than this apart look alike. */
+const SAME_PT = 0.5;
+
+interface Held {
+  readonly key: string;
+  readonly box: PieceModel["box"];
+  readonly at: TextAt;
+  readonly words: string;
+  readonly body: TextBody;
+}
+
+/** The texts of a slide's pieces and of its tables' cells, each under what names it in both decks. */
+function heldIn(pieces: readonly PieceModel[], path: readonly number[] = []): Held[] {
+  return pieces.flatMap((p, i): Held[] => {
+    if (FOOT.has(p.placeholder?.type ?? "")) return [];
+    const here = [...path, i];
+    const size = `${p.table?.rows.length ?? 0} ${p.table?.cols.length ?? 0}`;
+    const one = (body: TextBody | null, at: TextAt, key: string): Held[] => (body === null || bodyWords(body) === "" ? [] : [{ key, box: p.box, at, words: bodyWords(body), body }]);
+    return [
+      ...one(p.text, { piece: here }, `${p.fileId} ${p.kind}`),
+      ...(p.table?.rows ?? []).flatMap((r, row) => r.cells.flatMap((c, col) => one(c.text, { piece: here, cell: [row, col] }, `${p.fileId} table ${size} ${row} ${col}`))),
+      ...heldIn(p.children, here),
+    ];
+  });
+}
+
+interface Look {
+  readonly said: string;
+  readonly sizePt: number;
+  readonly rest: string;
+  /** Whether its first words have a size, a colour, a face or bold of their own. */
+  readonly own: boolean;
+}
+
+function lookOf(deck: DeckModel, slide: SlideModel, { at, body }: Held): Look | null {
+  for (const [k, para] of body.paragraphs.entries())
+    for (const [n, r] of para.runs.entries()) {
+      if (r.kind !== "text" || r.text.trim() === "") continue;
+      const { face, sizePt, bold, color } = effectiveRun(deck, slide, at, k, n);
+      const { size, font, color: ink, bold: heavy } = r.props;
+      const rest = `${face}${bold ? " bold" : ""} #${color.rgb}`;
+      return { said: `${face} ${sizePt}${bold ? " bold" : ""} in #${color.rgb}`, sizePt, rest, own: [size, font, ink, heavy].some((x) => x !== undefined) };
+    }
+  return null;
+}
+
+interface Lost {
+  readonly at: string;
+  readonly words: string;
+  readonly was: string;
+  readonly now: string;
+}
+
+/** `before`: the old deck's slide each of the new one's is; undefined for a new slide. */
+export function lostLooks(old: DeckModel, now: DeckModel, before: (s: SlideModel) => SlideModel | undefined): Finding[] {
+  let restyled = 0;
+  const lost = now.slides.flatMap((s): Lost[] => {
+    const was = before(s);
+    if (was === undefined) return [];
+    const had = Map.groupBy(heldIn(was.pieces), (h) => h.key);
+    return heldIn(s.pieces).flatMap((h): Lost[] => {
+      const [o, another] = had.get(h.key) ?? [];
+      if (o === undefined || another !== undefined || Math.hypot(o.box.x - h.box.x, o.box.y - h.box.y) > MOVED) return [];
+      const [a, b] = [lookOf(old, was, o), lookOf(now, s, h)];
+      if (a === null || b === null || !a.own || b.own || (Math.abs(a.sizePt - b.sizePt) < SAME_PT && a.rest === b.rest)) return [];
+      if (o.words !== h.words) return [{ at: slideName(now, s), words: h.words, was: a.said, now: b.said }];
+      restyled += 1;
+      return [];
+    });
+  });
+  if (restyled >= RESTYLED) return [];
+  return [...Map.groupBy(lost, (l) => `${l.at}|${l.was}|${l.now}`).values()].flatMap((ls): Finding[] => {
+    const [l] = ls;
+    if (l === undefined) return [];
+    const one = ls.length === 1;
+    return [{
+      key: `look lost ${l.at} ${ls.map((x) => x.words.slice(0, 40)).join("|")}`,
+      at: l.at,
+      seen: `${some(ls.map((x) => `"${cut(x.words, 32)}"`))} ${one ? "shows" : "show"} in ${l.now}, where the words before ${one ? "it" : "them"} showed in ${l.was}`,
+      fix: `Give ${one ? "it" : "them"} that look again: write new words into the run that is there, not over the whole text`,
+      rank: 2,
+    }];
+  });
+}

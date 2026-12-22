@@ -1,0 +1,70 @@
+// ao check names a box put on a slide that is unlike those it stands among: no arrow to it in a chart of joined boxes,
+// other corners in a row of like ones, one of a new slide drawn otherwise than the deck's other slides draw it, one
+// filled on a picture whose words had no box, and words that lost their look.
+import { afterEach, expect, it } from "vitest";
+import { box, type GPiece, type GRun, type GSlide } from "@agentic-office/bench/generator/pptx";
+import { runAo } from "./cli.ts";
+import { removeCopies, written } from "./testing/files.ts";
+import { joined, step } from "./testing/flow-chart.ts";
+import { boxOf, smallDeck, titleOf } from "./testing/small-deck.ts";
+
+afterEach(removeCopies);
+
+/** What ao check says of `now` against `old`, a line a finding. */
+async function said(now: Uint8Array, old: Uint8Array): Promise<string[]> {
+  const { text } = await runAo(["check", written("Kilns.pptx", now), "--against", written("Kilns, as it was.pptx", old)], { PATH: "" });
+  return text.split("\n").filter((l) => l.startsWith("- "));
+}
+const all = (now: readonly GSlide[], old: readonly GSlide[]): Promise<string[]> => said(smallDeck("Kilns", now), smallDeck("Kilns", old));
+/** Those of its boxes. */
+const findings = async (now: readonly GSlide[], old: readonly GSlide[]): Promise<string[]> => (await all(now, old)).filter((l) => /\bbox/u.test(l));
+const slide = (title: string, ...pieces: GPiece[]): GSlide => ({ layout: "Title Only", pieces: [titleOf(title), ...pieces] });
+
+const CHART = [step("Throw", 1, 3), step("Dry", 4, 3), step("Fire", 7, 3), joined("Throw", "Dry", [2.6, 3.4, 1.4, 0]), joined("Dry", "Fire", [5.6, 3.4, 1.4, 0])];
+
+it("names a new box of a flow chart that no arrow joins, and not one an arrow leads to", async () => {
+  const old = [slide("From clay to pot", ...CHART)];
+  expect(await findings([slide("From clay to pot", ...CHART, step("Glaze", 10, 3))], old)).toEqual([
+    '- slide 1 "From clay to pot": the new box "Glaze" has no arrow to or from it, where arrows join every other box. Draw the arrows that lead to it and on.',
+  ]);
+  expect(await findings([slide("From clay to pot", ...CHART, step("Glaze", 10, 3), joined("Fire", "Glaze", [8.6, 3.4, 1.4, 0]))], old)).toEqual([]);
+});
+
+it("names a new box with square corners in a row of round ones, and not one like them", async () => {
+  const row = [step("Raku", 1, 3), step("Salt", 4, 3), step("Slip", 7, 3)];
+  const old = [slide("What we fire", ...row)];
+  expect(await findings([slide("What we fire", ...row, step("Celadon", 10, 3, "rect"))], old)).toEqual([
+    '- slide 1 "What we fire": the new box "Celadon" has square corners, where theirs are round: "Raku", "Salt" and "Slip". Make it from a copy of one of them.',
+  ]);
+  expect(await findings([slide("What we fire", ...row, step("Celadon", 10, 3))], old)).toEqual([]);
+});
+
+it("names the boxes of a new slide drawn otherwise than the same ones of the other slides", async () => {
+  const parts = (geom: string): GPiece[] => [step("Clay", 1, 0.2, geom), step("Kiln", 3, 0.2, geom)];
+  const old = ["Digging it", "Drying it", "Firing it"].map((t) => slide(t, ...parts("roundRect")));
+  expect(await findings([...old, slide("Selling it", ...parts("rect"))], old)).toEqual([
+    `- slide 4 "Selling it": the boxes "Clay" and "Kiln" have square corners, where the other slides' are round. Copy them from one of those slides.`,
+  ]);
+  expect(await findings([...old, slide("Selling it", ...parts("roundRect"))], old)).toEqual([]);
+});
+
+it("names words that lost their look when they were written anew, and says nothing of a deck restyled", async () => {
+  const note = (words: string, look: Omit<GRun, "text"> = {}): GSlide => slide("What we fire", boxOf("Note", 5, words, look), boxOf("Hours", 6, "Open on Fridays", { size: 20 }));
+  const own = { size: 28, bold: true };
+  expect(await all([note("Forty pots a week")], [note("Thirty pots a week", own)])).toEqual([
+    '- slide 1 "What we fire": "Forty pots a week" shows in Calibri 18 in #1B1F2A, where the words before it showed in Calibri 28 bold in #1B1F2A. Give it that look again: write new words into the run that is there, not over the whole text.',
+  ]);
+  expect(await all([note("Forty pots a week", own)], [note("Thirty pots a week", own)])).toEqual([]);
+  const restyled = (look: Omit<GRun, "text">): GSlide => slide("What we fire", boxOf("Note", 3, "Open on Mondays", look), boxOf("Hours", 5, "Shut on Fridays", look));
+  expect(await all([restyled({}), note("Forty pots a week")], [restyled(own), note("Thirty pots a week", own)])).toEqual([]);
+});
+
+it("names words put on a picture in a filled box where the others stand on the picture itself", async () => {
+  const deck = (...pieces: GPiece[]): Uint8Array =>
+    smallDeck("Kilns", [slide("What we fire", { kind: "picture", name: "Kiln", alt: "The kiln at dusk", box: box(1, 2, 8, 4), media: 0 }, boxOf("Said", 2.4, "Fired at dusk"), ...pieces)], [{ w: 60, h: 40, bands: ["7FA3B5"] }]);
+  const more = boxOf("More", 4, "Cooled by morning");
+  expect(await said(deck({ ...more, fill: { rgb: "FFFFFF" } } as GPiece), deck())).toEqual([
+    '- slide 1 "What we fire": "Cooled by morning" stands in a filled box on the picture, where the words on it stood on the picture itself. Take the fill off, and set the words in a colour that reads on the picture.',
+  ]);
+  expect(await said(deck(more), deck())).toEqual([]);
+});

@@ -5,7 +5,9 @@ import { openFindings, packageFaults } from "./opens.ts";
 import { deckPackageStatements } from "../../core/checks/deck-package.ts";
 import type { SlideModel } from "../../core/pml/index.ts";
 import { chartFindings } from "./charts-drawn.ts";
+import { besideFindings } from "./deck-beside.ts";
 import { deckFonts } from "./deck-fonts.ts";
+import { lostLooks } from "./deck-lost-looks.ts";
 import { deckHolding, every, slideName, slidesNow, slideWords, type DeckRead } from "./deck-things.ts";
 import { goneFrom, goneSaid, type Finding, type Thing } from "./things.ts";
 
@@ -65,7 +67,7 @@ export function deckChange(was: DeckRead, now: DeckRead): Finding[] {
     const meant = put(ts, s, s === undefined ? undefined : pairs.to.get(s));
     return ts.filter((t) => !meant(t));
   });
-  return [...openFindings("PowerPoint", faults(was, was), faults(was, now)), ...goneSaid(gone), ...chartFindings(was.doc, now.doc), ...looseEnds(now, (s) => before.get(s)), ...deckFonts(was, now)];
+  return [...openFindings("PowerPoint", faults(was, was), faults(was, now)), ...goneSaid(gone), ...chartFindings(was.doc, now.doc), ...looseEnds(now, (s) => before.get(s)), ...besideFindings(now.deck, (s) => before.get(s)), ...lostLooks(was.deck, now.deck, (s) => before.get(s)), ...deckFonts(was, now)];
 }
 
 export const deckAlone = (now: DeckRead): Finding[] => [...openFindings("PowerPoint", null, faults(now, now)), ...looseEnds(now, () => undefined), ...deckFonts(null, now)];
