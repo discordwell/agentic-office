@@ -29,22 +29,23 @@ function tally(t: Tally, kind: Kind, author: string): void {
   t.authors.set(author, (t.authors.get(author) ?? 0) + 1);
 }
 
-/** The insertion or deletion around `el` in its own paragraph, the innermost, or -1; and that paragraph. */
-function around(n: Named, el: number): { readonly rev: number; readonly para: number } {
-  let rev = -1;
+/** The insertions and deletions around `el` in its own paragraph, the innermost first; and that paragraph. */
+function around(n: Named, el: number): { readonly revs: readonly number[]; readonly para: number } {
+  const revs: number[] = [];
   let at = n.t.parent[el] ?? -1;
   for (; at >= 0 && n.name[at] !== "w:p"; at = n.t.parent[at] ?? -1)
-    if (rev < 0 && REVISIONS[n.name[at] ?? ""] !== undefined) rev = at;
-  return { rev, para: at };
+    if (REVISIONS[n.name[at] ?? ""] !== undefined) revs.push(at);
+  return { revs, para: at };
 }
 
 /**
  * Counted as a reviewer reads them: in each paragraph, the runs of words, objects and equations one after another
- * under revisions of one kind, author and date are one change, and the next one under another starts the next. A text
- * box the file holds in two forms is read once.
+ * under a revision of one kind, author and date are one change. Runs under two, one author's deletion inside another's
+ * insertion, are of both, and the insertion goes on past the words struck out of it. A text box the file holds in two
+ * forms is read once.
  */
 function wordsIn(n: Named, t: Tally): void {
-  const last = new Map<number, string>();
+  const last = new Map<number, ReadonlySet<string>>();
   for (let el = 0; el < n.t.count; el++) {
     const name = n.name[el] ?? "";
     if (name === "") continue;
@@ -53,12 +54,17 @@ function wordsIn(n: Named, t: Tally): void {
       continue;
     }
     if (!EQUATIONS.has(name) && !(RUNS.has(name) && showsWords(n, el))) continue;
-    const { rev, para } = around(n, el);
-    const kind = REVISIONS[n.name[rev] ?? ""];
-    const author = kind === undefined ? "" : (attr(n, rev, "w", "author") ?? "");
-    const key = kind === undefined ? "" : [kind, author, attr(n, rev, "w", "date") ?? ""].join("\u0000");
-    if (kind !== undefined && last.get(para) !== key) tally(t, kind, author);
-    last.set(para, key);
+    const { revs, para } = around(n, el);
+    const keys = new Set<string>();
+    for (const rev of revs) {
+      const kind = REVISIONS[n.name[rev] ?? ""];
+      if (kind === undefined) continue;
+      const author = attr(n, rev, "w", "author") ?? "";
+      const key = [kind, author, attr(n, rev, "w", "date") ?? ""].join("\u0000");
+      if (last.get(para)?.has(key) !== true && !keys.has(key)) tally(t, kind, author);
+      keys.add(key);
+    }
+    last.set(para, keys);
   }
 }
 
