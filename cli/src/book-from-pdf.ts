@@ -7,6 +7,7 @@ import { basename } from "node:path";
 import { pdfiumEngine } from "@agentic-office/runtime/pdf";
 import { bookFromPdfBytes } from "@agentic-office/service/ao/book-from-pdf";
 import { splitFrom } from "./from-arg.ts";
+import { above } from "./open-print.ts";
 import type { Asked, Said } from "./verbs.ts";
 import { xlsxOpen } from "./xlsx/verbs.ts";
 
@@ -40,5 +41,5 @@ export async function newBookFromPdf(
   if (!read.ok) return { exit: 2, text: `ao: ${read.why}` };
   writeFileSync(file, read.file, { flag: "wx" });
   const opened = await xlsxOpen(file, asked, false, env);
-  return { exit: opened.exit === 0 && !read.whole ? 1 : opened.exit, text: [...read.said, "", opened.text].join("\n") };
+  return above([...read.said, ""], opened, opened.exit === 0 && !read.whole ? 1 : opened.exit);
 }

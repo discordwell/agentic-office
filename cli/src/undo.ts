@@ -17,7 +17,8 @@ import { filesUnder } from "@agentic-office/host/store";
 import { undoneClosed, undosOf } from "./kept-undo.ts";
 import { goneLine, lostLines } from "./layout.ts";
 import { asLeft } from "./left.ts";
-import { aoOpen, followed, NOT_ASKED, numbered, type Said } from "./verbs.ts";
+import { numbered } from "./open-print.ts";
+import { aoOpen, followed, NOT_ASKED, type Said } from "./verbs.ts";
 
 /** What an undo would take back, said before it does, while the folder holds edits no save took. */
 const heldFor = (name: string, edits: readonly string[]): string =>
@@ -72,7 +73,7 @@ function undone(p: Paths, rest: string, lines: readonly string[]): Said {
     text: [
       `Undone: ${p.name} is back as it was before the last save, and the folder is laid out again from it${rest}`,
       ...lines,
-      ...(existsSync(body) ? ["", "body.md:", numbered(readFileSync(body, "utf8"))] : []),
+      ...(existsSync(body) ? ["", "body.md:", ...numbered(readFileSync(body, "utf8"))] : []),
     ].join("\n"),
   };
 }

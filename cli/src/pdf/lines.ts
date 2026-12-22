@@ -13,21 +13,14 @@ import {
   type Problem,
 } from "@agentic-office/service/ao/pdf";
 import type { Paths } from "@agentic-office/host/state";
+import { numbered, openedSaid, size, within, type Shown } from "../open-print.ts";
+import type { Said } from "../verbs.ts";
 import { workingLine } from "../working.ts";
 import { folderText, laidStamps, type Layout, type PdfBase } from "./folder.ts";
 import type { Sent } from "./send.ts";
 
-/** Claude Code shows a command's output whole up to about 30,000 characters; open prints at most this many. */
-const PRINTED = 28_000;
 /** page-order.md is printed whole up to this many characters, a page a line. */
 const ORDER = 9_000;
-
-const numbered = (text: string): string =>
-  text
-    .replace(/\n$/u, "")
-    .split("\n")
-    .map((l, i) => `${String(i + 1).padStart(6)}\t${l}`)
-    .join("\n");
 
 const firstWords = (text: string): string => {
   const words = text
@@ -41,24 +34,21 @@ const firstWords = (text: string): string => {
     : `${words.slice(0, 10).join(" ")}${words.length > 10 ? " …" : ""}`;
 };
 
-const size = (lines: readonly string[]): number => lines.reduce((n, l) => n + l.length + 1, 0);
-
 /**
- * The open's printout: the guide, then fields.md and notes.md, then each page's text, each part whole while the
- * whole stays under PRINTED; past that the pages are listed, and past that fields.md gives its headings.
+ * fields.md and notes.md, then each page's text, each part whole while all fit in `room`; past that the pages are
+ * listed, and past that fields.md gives its headings.
  */
-export function openedLines(p: Paths, layout: Layout): string[] {
+function shownIn(p: Paths, layout: Layout, room: number): Shown {
   const text = (path: string): string => readFileSync(join(p.folder, path), "utf8");
   const [fields, notes, order] = [text("fields.md"), text("notes.md"), text("page-order.md")];
-  const guide = ["", text("README.md").trimEnd(), ""];
   const paths = [...layout.files.keys()].filter((path) => path.startsWith("pages/"));
   const orderPart =
     order.length <= ORDER
-      ? ["", "page-order.md:", numbered(order)]
+      ? ["", "page-order.md:", ...numbered(order)]
       : ["", `page-order.md has a line for each of its ${paths.length} pages, too many to print here.`];
-  const notesPart = ["notes.md:", numbered(notes), ...orderPart];
-  const form = ["fields.md:", numbered(fields), "", ...notesPart];
-  const pagesWhole = paths.flatMap((path) => ["", `${path}:`, numbered(text(path))]);
+  const notesPart = ["notes.md:", ...numbered(notes), ...orderPart];
+  const form = ["fields.md:", ...numbered(fields), "", ...notesPart];
+  const pagesWhole = paths.flatMap((path) => ["", `${path}:`, ...numbered(text(path))]);
   const listed = [
     "",
     "The pages' text, read only:",
@@ -72,19 +62,35 @@ export function openedLines(p: Paths, layout: Layout): string[] {
     "",
     ...notesPart,
   ];
-  const fits = (lines: readonly string[]): boolean => size([...guide, ...lines]) <= PRINTED;
-  const [body, printed] = fits([...form, ...pagesWhole])
-    ? [[...form, ...pagesWhole], "fields.md, notes.md, page-order.md and the pages' text"]
-    : fits([...form, ...listed])
-      ? [[...form, ...listed], "fields.md, notes.md and page-order.md"]
-      : [[...headings, ...listed], null];
-  return [
-    `${p.folder}/ holds the PDF as text. Its guide, README.md, follows${printed === null ? "" : `, then ${printed}`}.`,
-    workingLine(p),
-    ...guide,
-    ...body,
-  ];
+  if (size([...form, ...pagesWhole]) <= room)
+    return {
+      then: ", then fields.md, notes.md, page-order.md and the pages' text",
+      lines: [...form, ...pagesWhole],
+    };
+  if (size([...form, ...listed]) <= room)
+    return { then: ", then fields.md, notes.md and page-order.md", lines: [...form, ...listed] };
+  const files = ["fields.md", "notes.md", "page-order.md", ...paths];
+  return { then: "", lines: within([...headings, ...listed], room, p.folder, files) };
 }
+
+/** `drawn`: the lines that name the pages an open drew. */
+export const pdfOpened = (
+  p: Paths,
+  layout: Layout,
+  drawn: readonly string[],
+  ...first: readonly string[]
+): Said =>
+  openedSaid({
+    kind: "pdf",
+    name: p.name,
+    folder: p.folder,
+    first,
+    holds: `${p.folder}/ holds the PDF as text.`,
+    working: workingLine(p),
+    guide: readFileSync(join(p.folder, "README.md"), "utf8").trimEnd(),
+    text: (room) => shownIn(p, layout, room),
+    last: drawn,
+  });
 
 /** The pages an open or a save drew, as files to read for a look. */
 export const drawnLines = (paths: readonly string[]): string[] =>

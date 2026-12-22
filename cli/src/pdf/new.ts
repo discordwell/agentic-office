@@ -22,6 +22,7 @@ import {
 import { officeConverter } from "@agentic-office/service/render";
 import { aoHost } from "@agentic-office/host/host";
 import { limitOf, type Limit } from "../limit.ts";
+import { above } from "../open-print.ts";
 import { aoPorts } from "../ports.ts";
 import type { Asked, Said } from "../verbs.ts";
 import { drawnFrom, drawnLines, drawnWhat, paperOf } from "./drawn-receipt.ts";
@@ -155,17 +156,16 @@ export async function pdfNew(
       return d === null || d === undefined ? [] : drawnLines(s.name, d);
     }),
   );
-  return {
-    exit: opened.exit,
-    text: [
+  return above(
+    [
       ...madeLines(basename(file), made.facts, shown.runs, shown.pictures.length === 0 ? null : sizeSaid(made.bytes.length)),
       ...pictureLines(shown.pictures),
       ...(shown.pictures.length === 0 ? [] : heavyLine(made.bytes.length)),
       ...told,
       "",
-      opened.text,
-    ].join("\n"),
-  };
+    ],
+    opened,
+  );
 }
 
 /**
@@ -236,15 +236,14 @@ async function madeDrawn(
   const pictures = picturesOf(name, d, (page) => [page]);
   const size = pictures.length === 0 ? null : sizeSaid(d.pdf.length);
   const head = countLine(basename(file), d.pages, size).replace(/\.$/u, paper === null ? "" : `, ${paper}`);
-  return {
-    exit: opened.exit,
-    text: [
+  return above(
+    [
       `${head}: ${drawnWhat(name, d)}. ${name} is as it was.`,
       ...pictureLines(pictures),
       ...(pictures.length === 0 ? [] : heavyLine(d.pdf.length)),
       ...drawnLines(name, d),
       "",
-      opened.text,
-    ].join("\n"),
-  };
+    ],
+    opened,
+  );
 }

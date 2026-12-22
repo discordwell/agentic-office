@@ -4,32 +4,31 @@
 // lines it needs by number or by a search.
 import { withSigns } from "@agentic-office/service/ao/xlsx";
 import type { Paths } from "@agentic-office/host/state";
+import { numbered, openedSaid, size, within, type Shown } from "../open-print.ts";
+import type { Said } from "../verbs.ts";
 import { workingLine } from "../working.ts";
 import type { WorkbookLayout } from "./layout.ts";
 
-/** Claude Code shows a command's output whole up to about 30,000 characters; open prints at most this many. */
-const PRINTED = 28_000;
 /** A block's rows printed at its start; its last row is printed too. */
 const FIRST_ROWS = 5;
 /** The most one sheet's head prints of lines that are not a block's rows. */
 const HEAD_CHARS = 9_000;
 
-const numbered = (lines: readonly string[], from = 1): string[] =>
+const numberedFrom = (lines: readonly string[], from: number): string[] =>
   lines.map((l, k) => `${String(from + k).padStart(6)}\t${l}`);
-const size = (lines: readonly string[]): number => lines.reduce((n, l) => n + l.length + 1, 0);
 const linesOf = (text: string): string[] => text.replace(/\n$/u, "").split("\n");
 const isRow = (l: string): boolean => /^\d+ \|/u.test(l) || /^\s+note on /u.test(l);
 
 /** A run of row lines, its middle named by its line numbers when long. */
 function rowRun(lines: readonly string[], k: number, end: number): string[] {
   const run = lines.slice(k, end + 1);
-  if (run.length <= FIRST_ROWS + 3) return numbered(run, k + 1);
+  if (run.length <= FIRST_ROWS + 3) return numberedFrom(run, k + 1);
   const [a, z] = [k + FIRST_ROWS + 1, end];
   const rows = [lines[a - 1], lines[z - 1]].map((l) => /^(\d+) \|/u.exec(l ?? "")?.[1] ?? "?");
   return [
-    ...numbered(run.slice(0, FIRST_ROWS), k + 1),
+    ...numberedFrom(run.slice(0, FIRST_ROWS), k + 1),
     `   ...\t(lines ${a} to ${z} hold rows ${rows[0]} to ${rows[1]}, a row a line: read the ones you need)`,
-    ...numbered([run.at(-1) ?? ""], end + 1),
+    ...numberedFrom([run.at(-1) ?? ""], end + 1),
   ];
 }
 
@@ -46,7 +45,7 @@ function headOf(text: string): string[] {
       break;
     }
     if (!isRow(lines[k] ?? "")) {
-      out.push(...numbered([lines[k] ?? ""], k + 1));
+      out.push(...numberedFrom([lines[k] ?? ""], k + 1));
       k++;
       continue;
     }
@@ -60,22 +59,15 @@ function headOf(text: string): string[] {
 
 /** A sheet's `#` lines alone, with their line numbers. */
 const factsOf = (text: string): string[] =>
-  linesOf(text).flatMap((l, k) => (l.startsWith("#") ? numbered([l], k + 1) : []));
+  linesOf(text).flatMap((l, k) => (l.startsWith("#") ? numberedFrom([l], k + 1) : []));
 
-export function openedLines(p: Paths, layout: WorkbookLayout): string[] {
-  const folder = p.folder;
+function shownIn(p: Paths, layout: WorkbookLayout, room: number): Shown {
   const text = (path: string): string => withSigns(layout.files.get(path)?.text ?? "");
-  const whole = (path: string): string[] => [`${path}:`, ...numbered(linesOf(text(path))), ""];
-  const guide = ["", text("README.md").trimEnd(), ""];
+  const whole = (path: string): string[] => [`${path}:`, ...numbered(text(path)), ""];
   const sheets = [...layout.sheets.keys()];
-  const all = ["book.md", "names.md", ...sheets, "format.md", "charts.md"].flatMap(whole);
-  if (size([...guide, ...all]) <= PRINTED)
-    return [
-      `${folder}/ holds the workbook as text. Its guide, README.md, follows, then every file of the folder.`,
-      workingLine(p),
-      ...guide,
-      ...all,
-    ];
+  const paths = ["book.md", "names.md", ...sheets, "format.md", "charts.md"];
+  const all = paths.flatMap(whole);
+  if (size(all) <= room) return { then: ", then every file of the folder", lines: all };
   const lineCount = (path: string): string => `${path}: ${linesOf(text(path)).length} lines`;
   const parts = new Map<string, string[]>(
     sheets.map((path) => [
@@ -84,25 +76,36 @@ export function openedLines(p: Paths, layout: WorkbookLayout): string[] {
     ]),
   );
   const fixed = [...whole("book.md"), ...whole("names.md")];
-  const used = (): number => size([...guide, ...fixed, ...[...parts.values()].flat()]);
+  let used = size([...fixed, ...[...parts.values()].flat()]);
   for (const path of sheets) {
     const head = [`${lineCount(path)}`, ...headOf(text(path)), ""];
-    const was = parts.get(path) ?? [];
-    if (used() - size(was) + size(head) <= PRINTED) parts.set(path, head);
+    const more = size(head) - size(parts.get(path) ?? []);
+    if (used + more > room) continue;
+    parts.set(path, head);
+    used += more;
   }
   const tail: string[] = [];
   for (const path of ["format.md", "charts.md"])
     tail.push(
-      ...(used() + size(tail) + size(whole(path)) <= PRINTED
+      ...(used + size(tail) + size(whole(path)) <= room
         ? whole(path)
         : [`${lineCount(path)}, not printed here`, ""]),
     );
-  return [
-    `${folder}/ holds the workbook as text. Its guide, README.md, follows, then the folder's files, the long ones in part, with their line numbers: read the lines you need from the files.`,
-    workingLine(p),
-    ...guide,
-    ...fixed,
-    ...[...parts.values()].flat(),
-    ...tail,
-  ];
+  return {
+    then: ", then the folder's files, the long ones in part, with their line numbers: read the lines you need from the files",
+    lines: within([...fixed, ...[...parts.values()].flat(), ...tail], room, p.folder, paths),
+  };
 }
+
+export const bookOpened = (p: Paths, layout: WorkbookLayout, ...first: readonly string[]): Said =>
+  openedSaid({
+    kind: "xlsx",
+    name: p.name,
+    folder: p.folder,
+    first,
+    holds: `${p.folder}/ holds the workbook as text.`,
+    working: workingLine(p),
+    guide: withSigns(layout.files.get("README.md")?.text ?? "").trimEnd(),
+    text: (room) => shownIn(p, layout, room),
+    last: [],
+  });

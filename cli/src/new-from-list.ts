@@ -7,6 +7,7 @@ import { heldAgainst, isPlainList, listBook, listSaid, readList, readSettings, s
 import { sheetNames } from "@agentic-office/service/workbook";
 import { splitFrom } from "./from-arg.ts";
 import { freePath, isList } from "./old-forms.ts";
+import { above } from "./open-print.ts";
 import type { Asked, Said } from "./verbs.ts";
 import { xlsxOpen } from "./xlsx/verbs.ts";
 
@@ -67,9 +68,8 @@ export async function newFromList(file: string, from: readonly string[], like: s
   const opened = await xlsxOpen(file, asked, false, env);
   const whole = held.wrong.length === 0;
   const kept = sources.flatMap((s, k) => listSaid(s.read, (setting) => line(setting, from[k])));
-  return {
-    exit: opened.exit === 0 && !whole ? 1 : opened.exit,
-    text: [
+  return above(
+    [
       ...sources.map((s, k) => `${k === 0 ? `Made ${basename(file)} from` : "From"} ${basename(s.path)}: ${sheetSaid(names[k] ?? "", s.read)}.`),
       whole
         ? `All ${held.cells.toLocaleString("en-US")} cells were read back and hold what the file writes.`
@@ -77,7 +77,8 @@ export async function newFromList(file: string, from: readonly string[], like: s
       ...(held.otherwise.length === 0 ? [] : [`${held.otherwise.length} of them show their number in another form: ${held.otherwise.slice(0, 3).join(", ")}${held.otherwise.length > 3 ? " and more" : ""}.`]),
       ...listed(kept),
       "",
-      opened.text,
-    ].join("\n"),
-  };
+    ],
+    opened,
+    opened.exit === 0 && !whole ? 1 : opened.exit,
+  );
 }

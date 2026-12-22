@@ -20,6 +20,7 @@ import { pulled } from "@agentic-office/host/door";
 import { aoHost } from "@agentic-office/host/host";
 import { guideAsked } from "./guide-asked.ts";
 import { LIMIT_VAR, limitOf, type Limit } from "./limit.ts";
+import { above } from "./open-print.ts";
 import { pageLook, type PageLookAsk } from "./page-look.ts";
 import { pdfNew } from "./pdf/new.ts";
 import { pdfUndo } from "./pdf/undo.ts";
@@ -43,7 +44,7 @@ import { xlsxLook, type XlsxLookAsk } from "./xlsx/look.ts";
 import { xlsxClose, xlsxOpen, xlsxSave, xlsxUndo } from "./xlsx/verbs.ts";
 
 export const USAGE: string = [
-  "usage: ao open <file> [--fresh] [--track] [--author <name>]  lay a Word file (.docx), a workbook (.xlsx), a deck (.pptx) or a PDF out as a folder of text files beside it, and print its guide",
+  "usage: ao open <file> [--fresh] [--track] [--author <name>]  lay a Word file (.docx), a workbook (.xlsx), a deck (.pptx) or a PDF out as a folder of text files beside it, and print its guide and as much of its text as one answer holds",
   "       ao save <file> [--track] [--author <name>] [--close]  write the folder's edits into the file, and print the receipt; --close then removes the folder once every line is written",
   "       ao new <file.docx> [--like <other.docx>]              make a new Word file, plain or in the other's styles, page set-up, header and footer with none of its text, and lay it out as open does",
   "       ao new <file.docx> --from <a.docx> <b.docx>...        join Word files into one in that order, each as it looks, on a new page with its own page set-up, headers and page numbers, and say what to write to run them together",
@@ -306,7 +307,7 @@ async function onStore(
   }
   const ms = Math.round(performance.now() - start);
   await aoHost().done({ verb, format: formatOf(file), exit: said.exit, ms });
-  return ended === null ? said : { ...said, text: `${ended}\n\n${said.text}` };
+  return ended === null ? said : above([ended, ""], said);
 }
 
 /**

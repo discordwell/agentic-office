@@ -11,6 +11,7 @@ import { aoHost } from "@agentic-office/host/host";
 import { deckOpen } from "./deck/verbs.ts";
 import { limitOf, type Limit } from "./limit.ts";
 import { MADE, makeLine, oldFile, type OldFile } from "./old-forms.ts";
+import { above } from "./open-print.ts";
 import { aoOpen, type Asked, type Said } from "./verbs.ts";
 import { xlsxOpen } from "./xlsx/verbs.ts";
 
@@ -95,15 +96,16 @@ export async function newFromOld(file: string, from: readonly string[], like: st
   if (today?.ok === true && packageKind(today.doc) === MAKES[old.to].kind) {
     writeFileSync(file, bytes, { flag: "wx" });
     const opened = await MAKES[old.to].open(file, asked, env);
-    return { exit: opened.exit, text: `Made ${basename(file)}: ${name} is a ${old.to} file under an old name, so the new file is the same, byte for byte.\n${opened.text}` };
+    return above([`Made ${basename(file)}: ${name} is a ${old.to} file under an old name, so the new file is the same, byte for byte.`], opened);
   }
   const made = await converted(path, old, bytes, env, limitOf(env));
   if ("why" in made) return refused(made.why);
   writeFileSync(file, made.bytes, { flag: "wx" });
   const compared = comparedLines(name, file, held, made.bytes);
   const opened = await MAKES[old.to].open(file, asked, env);
-  return {
-    exit: opened.exit === 0 && !compared.whole ? 1 : opened.exit,
-    text: [`Made ${basename(file)} from ${name} with ${made.by}. ${name} is as it was.`, ...compared.lines, "", opened.text].join("\n"),
-  };
+  return above(
+    [`Made ${basename(file)} from ${name} with ${made.by}. ${name} is as it was.`, ...compared.lines, ""],
+    opened,
+    opened.exit === 0 && !compared.whole ? 1 : opened.exit,
+  );
 }

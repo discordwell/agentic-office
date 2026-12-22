@@ -48,7 +48,7 @@ import {
   type Layout,
   type PdfBase,
 } from "./folder.ts";
-import { carriedOver, drawnLines, keptLines, openedLines } from "./lines.ts";
+import { carriedOver, drawnLines, keptLines, pdfOpened } from "./lines.ts";
 import { drawPages } from "./look.ts";
 import { pageInk } from "./page-order.ts";
 import { pagesNow } from "./pages-now.ts";
@@ -149,7 +149,7 @@ export async function pdfOpen(
     const first = fresh
       ? `The folder was laid out anew from ${p.name}; edits no save took are gone.`
       : null;
-    return said(0, ...(first === null ? [] : [first]), ...openedLines(p, layout), ...drawn);
+    return pdfOpened(p, layout, drawn, ...(first === null ? [] : [first]));
   }
   const edits = unsavedOf(p, base);
   if (base.version === layout.base.version) {
@@ -158,7 +158,7 @@ export async function pdfOpen(
       edits.length === 0
         ? `${p.name} has not changed since the folder was laid out.`
         : `${p.folder}/ holds edits no save took: ${edits.join(", ")}. ${p.name} has not changed since.`;
-    return said(0, state, ...openedLines(p, layout), ...drawn);
+    return pdfOpened(p, layout, drawn, state);
   }
   const carried = carriedOver(p, base, layout);
   // A page list is of the pages as they were: on a file a person changed it is not carried over.
@@ -168,13 +168,13 @@ export async function pdfOpen(
       ]
     : [];
   writeLayout(p, layout, carried.keep);
-  return said(
-    0,
+  return pdfOpened(
+    p,
+    layout,
+    drawn,
     `${p.name} changed on disk since the folder was laid out: the folder now holds the file as it is${carried.keep.size === 0 ? "" : ", with your unsaved edits"}.`,
     ...carried.lost,
     ...order,
-    ...openedLines(p, layout),
-    ...drawn,
   );
 }
 

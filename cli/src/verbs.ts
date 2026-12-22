@@ -53,6 +53,7 @@ import { keepFaults } from "./still-faults.ts";
 import { limitOf, type Limit } from "./limit.ts";
 import { languageOfSave, languageSaid } from "./new-language.ts";
 import { paperOfSave, paperSaid } from "./new-paper.ts";
+import type { Opened } from "./open-print.ts";
 import { pageChangeSplits } from "./page-change.ts";
 import { folderLines } from "./page-lines.ts";
 import { pagesSaid } from "./page-news.ts";
@@ -84,7 +85,8 @@ import { unitSpaceLine } from "./unit-space.ts";
 import { versionWritten } from "./versions.ts";
 import { wrongDayLine } from "./wrong-weekday.ts";
 import { drawnOut } from "./scratch-drawn.ts";
-import { filesIn, isScratch, scratchEnd, scratchOut, withScratchNote, workingLine } from "./working.ts";
+import { wordOpened } from "./word-opened.ts";
+import { filesIn, isScratch, scratchEnd, scratchOut, withScratchNote } from "./working.ts";
 
 /** What a command prints, and its exit code: 0 done or nothing to do, 1 the save refused, 2 usage or cannot open. */
 export interface Said {
@@ -92,6 +94,8 @@ export interface Said {
   readonly text: string;
   /** The PNG files the command drew, which an MCP answer carries as images. */
   readonly drawn?: Drawings;
+  /** What the text prints of each file the command opened (open-print.ts). */
+  readonly opened?: readonly Opened[];
 }
 
 /** `paths` in the order the text names them; `read`: the text's words that ask for them to be read, or "". */
@@ -126,31 +130,6 @@ function cannotOpen(p: Paths): string | null {
   if (!/\.docx$/iu.test(p.name))
     return `ao: ${p.name} is not a Word file (.docx), a workbook (.xlsx), a deck (.pptx) or a PDF: ao open lays out those`;
   return null;
-}
-
-/** A file's lines as `cat -n` numbers them; the newline after the last line starts no line. */
-export const numbered = (text: string): string =>
-  text
-    .replace(/\n$/u, "")
-    .split("\n")
-    .map((l, i) => `${String(i + 1).padStart(6)}\t${l}`)
-    .join("\n");
-
-/**
- * The guide, README.md, whole, and body.md with its line numbers when the body is that one file: the folder splits a
- * body past 12,000 characters (SWITCHES.fileChars) into body/ files, which the guide lists with their headings.
- */
-export function laidOutLines(p: Paths): string[] {
-  const readme = readFileSync(join(p.folder, "README.md"), "utf8").trimEnd();
-  const body = join(p.folder, "body.md");
-  const short = existsSync(body);
-  return [
-    `${p.folder}/ holds the document as text, beside the file until ao close removes it, for a file opened only to read too. Its guide, README.md, follows${short ? ", then body.md" : ""}.`,
-    workingLine(p),
-    "",
-    readme,
-    ...(short ? ["", "body.md:", numbered(readFileSync(body, "utf8"))] : []),
-  ];
 }
 
 /**
@@ -193,22 +172,21 @@ export async function aoOpen(file: string, asked: Asked = NOT_ASKED, fresh = fal
   const t = await openTurn(p, withAsked(host ?? newHost(), asked));
   if (t.laidOut === null) {
     await t.close();
-    return said(0, ...laidOutLines(p));
+    return wordOpened(p);
   }
   if (filesUnder(p.folder).length === 0) t.store.rewrite(t.base);
   const edits = await unsaved(t);
   if (t.door.onDisk().version !== t.laidOut)
-    return said(0, ...(await broughtUp(p, t, edits)), ...laidOutLines(p));
+    return wordOpened(p, ...(await broughtUp(p, t, edits)));
   guideAgain(p, t);
   await t.close();
-  return said(
-    0,
+  return wordOpened(
+    p,
     fresh
       ? `The folder was laid out anew from ${p.name}; edits no save took are gone.`
       : edits.length === 0
         ? `${p.name} has not changed since the folder was laid out.`
         : `${p.folder}/ holds edits no save took: ${edits.join(", ")}. ${p.name} has not changed since.`,
-    ...laidOutLines(p),
   );
 }
 

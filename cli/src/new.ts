@@ -13,6 +13,7 @@ import {
   pathsOf,
 } from "@agentic-office/host/state";
 import { isList } from "./old-forms.ts";
+import { above } from "./open-print.ts";
 import { aoOpen, type Asked, type Said } from "./verbs.ts";
 import { xlsxOpen } from "./xlsx/verbs.ts";
 
@@ -42,7 +43,7 @@ export async function aoNew(file: string, like: string | null, asked: Asked): Pr
   if (isBook(file)) {
     writeFileSync(file, xlsxStarter(), { flag: "wx" });
     const opened = await xlsxOpen(file, asked, false);
-    return { exit: opened.exit, text: `Made ${basename(file)}, a new workbook.\n${opened.text}` };
+    return above([`Made ${basename(file)}, a new workbook.`], opened);
   }
   const made =
     like === null
@@ -62,5 +63,5 @@ export async function aoNew(file: string, like: string | null, asked: Asked): Pr
     keepNewPaper(pathsOf(file), like === null ? "new" : null);
     keepNewLanguage(pathsOf(file), like === null);
   }
-  return { exit: opened.exit, text: `Made ${basename(file)}, ${what}.\n${opened.text}` };
+  return above([`Made ${basename(file)}, ${what}.`], opened);
 }

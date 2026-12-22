@@ -54,7 +54,7 @@ import { bookLeft } from "./left-faults.ts";
 import { bookUntrue } from "./left-untrue.ts";
 import type { Folders } from "./lines-now.ts";
 import type { WorkbookLayout } from "./layout.ts";
-import { openedLines } from "./lines.ts";
+import { bookOpened } from "./lines.ts";
 import { goneSheets } from "./gone.ts";
 import { marksSaid } from "./marks-said.ts";
 import { namedInText } from "./named-in-text.ts";
@@ -124,7 +124,7 @@ export async function xlsxOpen(
         : `${p.name} changed on disk since the folder was laid out: the folder now holds the file as it is${edits.length === 0 ? "" : `, and your edits in ${edits.join(", ")} were not kept: make them again`}.`;
   }
   const head = [first, worked].filter((x) => x !== null);
-  return said(0, ...head, ...openedLines(p, now.layout));
+  return bookOpened(p, now.layout, ...head);
 }
 
 export async function xlsxSave(

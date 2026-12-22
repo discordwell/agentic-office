@@ -5,6 +5,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { basename } from "node:path";
 import { pptxLike, pptxStarter } from "@agentic-office/service/core";
 import { makeLine, oldFile } from "../old-forms.ts";
+import { above } from "../open-print.ts";
 import type { Asked, Said } from "../verbs.ts";
 import { likeTold } from "./like-told.ts";
 import { deckOpen } from "./verbs.ts";
@@ -41,5 +42,5 @@ export async function deckNew(
     made === null
       ? `Made ${basename(file)}, a new deck of one empty title slide on a master of ten layouts.`
       : likeTold(basename(file), basename(like ?? ""), made);
-  return { exit: opened.exit, text: `${what}\n${opened.text}` };
+  return above([what], opened);
 }

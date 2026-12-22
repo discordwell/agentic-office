@@ -5,6 +5,7 @@ import { basename } from "node:path";
 import { aoHost } from "@agentic-office/host/host";
 import type { Limit } from "./limit.ts";
 import { pathsOf } from "@agentic-office/host/state";
+import { above } from "./open-print.ts";
 import type { Said } from "./verbs.ts";
 
 const CONVERTED = /\.(?:doc|xls|ppt|odt|ods|odp)$/iu;
@@ -26,5 +27,5 @@ export async function twinOpen(
   const line = twin.made
     ? `${name} opens as ${copy}, a copy converted and saved beside it now; ${name} is unchanged.`
     : `${name} opens as ${copy}, its copy beside it.`;
-  return { ...said, text: `${line}\n${said.text}` };
+  return above([line], said);
 }

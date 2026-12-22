@@ -49,7 +49,7 @@ import {
   type DeckBase,
   type Layout,
 } from "./folder.ts";
-import { keptFiles, openedLines } from "./lines.ts";
+import { deckOpened, keptFiles } from "./lines.ts";
 import { keepOpened, oversAtOpen, stillOpen } from "./faults.ts";
 import { deckLeft } from "./left-faults.ts";
 import { laidOut, laidOutNow } from "./laid-out.ts";
@@ -134,7 +134,7 @@ export async function deckOpen(
     const first = fresh
       ? [`The folder was laid out anew from ${p.name}; edits no save took are gone.`]
       : [];
-    return said(0, ...first, ...openedLines(p, layout));
+    return deckOpened(p, layout, ...first);
   }
   const edits = unsavedOf(p, base);
   if (base.version === layout.base.version) {
@@ -145,7 +145,7 @@ export async function deckOpen(
       edits.length === 0
         ? `${p.name} has not changed since the folder was laid out.`
         : `${p.folder}/ holds edits no save took: ${edits.join(", ")}. ${p.name} has not changed since.`;
-    return said(0, state, ...openedLines(p, layout));
+    return deckOpened(p, layout, state);
   }
   writeLayout(p, layout);
   const lost =
@@ -154,11 +154,11 @@ export async function deckOpen(
       : [
           `Your unsaved edits in ${edits.join(", ")} were laid over by the file's changes and are gone: make them again.`,
         ];
-  return said(
-    0,
+  return deckOpened(
+    p,
+    layout,
     `${p.name} changed on disk since the folder was laid out: the folder now holds the file as it is.`,
     ...lost,
-    ...openedLines(p, layout),
   );
 }
 

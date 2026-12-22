@@ -23,7 +23,9 @@ import {
 import { pathsOf } from "@agentic-office/host/state";
 import { partFirst } from "./from-arg.ts";
 import { aoNew } from "./new.ts";
-import { aoOpen, aoSave, laidOutLines, type Asked, type Said } from "./verbs.ts";
+import { above } from "./open-print.ts";
+import { aoOpen, aoSave, type Asked, type Said } from "./verbs.ts";
+import { wordOpened } from "./word-opened.ts";
 
 type Read = Extract<FromPdf, { ok: true }>;
 
@@ -120,5 +122,5 @@ export async function newFromPdf(
   // The proof that nothing is lost without a word: the PDF's words against the finished file's and the receipt's.
   const lost = lostSaid(lostWords(read.count, new Uint8Array(readFileSync(p.file)), listNumbers(p.folder)));
   const [head = "", ...rest] = read.said;
-  return { exit: lost.length === 0 ? 0 : 1, text: [head, ...lost, ...plainSaid(plain), ...rest, "", ...laidOutLines(p)].join("\n") };
+  return above([head, ...lost, ...plainSaid(plain), ...rest, ""], wordOpened(p), lost.length === 0 ? 0 : 1);
 }
