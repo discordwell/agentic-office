@@ -108,8 +108,8 @@ export interface TypedTurn<S> {
 
 /**
  * A folder's turn: the format's session over the file's door and side store. Its close keeps the file's version, the
- * one the next turn goes on from, the seed (ao look counts its pages beside the file's), and each version ao undo can
- * go back to. `folder`: a workbook folder's own policy, the command's time for each evaluation, no widening of text
+ * one the next turn goes on from, the grounds a look and a check hold it against, and each version ao undo can go back
+ * to. `folder`: a workbook folder's own policy, the command's time for each evaluation, no widening of text
  * columns, and a save as one batch; a deck folder's, every slide and look flag in one read, and a PDF folder's, every page.
  */
 export function openTypedTurn<S extends { closeTurn(why: "end_of_turn"): Promise<unknown> }>(
@@ -140,10 +140,10 @@ export function openTypedTurn<S extends { closeTurn(why: "end_of_turn"): Promise
     async close(also = []) {
       await s.closeTurn("end_of_turn");
       const carried = (await sidecar.carried(host.session, host.file))?.version;
-      const seed = door.seed()?.version;
       const keep = new Set<VersionId>([
         door.onDisk().version,
-        ...[carried, seed].filter((v) => v !== undefined),
+        ...(carried === undefined ? [] : [carried]),
+        ...door.grounds(),
         ...readUndos(p).flatMap((u) => [u.before, u.after]),
         ...also,
       ]);

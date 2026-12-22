@@ -56,10 +56,23 @@ const knownAt = (p: Paths): Known[] => readJson(join(p.versions, "versions.json"
 /** Every version of the document its state keeps. */
 export const keptVersions = (p: Paths): VersionId[] => knownAt(p).map((k) => k.version);
 
-/** Whether nothing but a save wrote `version` and every kept version after the first. */
-export function onlySaved(p: Paths, version: VersionId): boolean {
+/** The last version no save here wrote: a person's, else the seed. */
+const lastGiven = (known: readonly Known[]): Known | undefined => known.findLast((k) => k.via !== "tool");
+
+/** What the saves here are held against: the last version none of them wrote. */
+export interface Given {
+  readonly bytes: Uint8Array;
+  /** Whether somebody else saved it so since the folder was first laid out. */
+  readonly later: boolean;
+}
+
+/** Null where no save here wrote the file as it stands: what differs in it may be anybody's. */
+export function givenTo(p: Paths): Given | null {
   const known = knownAt(p);
-  return known.every((k) => k.via !== "person") && known.some((k) => k.version === version && k.via === "tool");
+  const [version, given] = [versionAt(p.file), lastGiven(known)];
+  if (given === undefined || !known.some((k) => k.version === version && k.via === "tool")) return null;
+  const bytes = keptBytes(p, given.version);
+  return bytes === null ? null : { bytes, later: given.via === "person" };
 }
 
 /** Kept versions copied from one state to another, where each counts as one a save wrote: no person's change. */
@@ -189,6 +202,11 @@ export class DiskVersionDoor implements FileVersionDoor {
     const seed = this.#known.find((k) => k.via === "seed");
     const bytes = seed === undefined ? null : keptBytes(this.#p, seed.version);
     return seed === undefined || bytes === null ? null : { version: seed.version, bytes };
+  }
+
+  /** The versions a look and a check hold the file against, kept as long as the folder: the seed, and the last one no save here wrote. */
+  grounds(): VersionId[] {
+    return [this.#known.find((k) => k.via === "seed"), lastGiven(this.#known)].flatMap((k) => (k === undefined ? [] : [k.version]));
   }
 
   /** Removes every kept version but these. */

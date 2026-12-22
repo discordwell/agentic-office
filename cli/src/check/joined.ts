@@ -8,6 +8,8 @@ import { AS_IT_CAME } from "./copy-of.ts";
 export interface Old {
   readonly bytes: Uint8Array;
   readonly said: string;
+  /** Whether all that differs from it is known to be the work of ao's saves here. */
+  readonly own?: true;
 }
 
 const isGone = (f: Finding): boolean => f.key.startsWith("gone ");

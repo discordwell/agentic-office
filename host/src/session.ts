@@ -147,8 +147,8 @@ export interface Turn {
   /** A stamp for tracked changes this command writes outside the session's own saves: the author and a new date. */
   stamp(): Promise<TurnStamp>;
   /**
-   * Closes the turn, and keeps of the versions only the one the next turn goes on from, the file's, the seed, ao undo's,
-   * and `also`.
+   * Closes the turn, and keeps of the versions only the one the next turn goes on from, the file's, the grounds a look
+   * and a check hold it against, ao undo's, and `also`.
    */
   close(also?: readonly VersionId[]): Promise<TurnStatement>;
 }
@@ -251,12 +251,11 @@ export async function openTurn(
   const close = async (also: readonly VersionId[] = []): Promise<TurnStatement> => {
     const statement = await doc.closeTurn("end_of_turn");
     const carried = (await sidecar.carried(host.session, host.file))?.version;
-    // The seed stays for ao look, which counts its pages beside the file's, and each save's versions for ao undo.
-    const seed = door.seed()?.version;
+    // The grounds stay for ao look, which counts the seed's pages beside the file's, and ao check; each save's versions for ao undo.
     const keep = new Set([
       door.onDisk().version,
       ...(carried === undefined ? [] : [carried]),
-      ...(seed === undefined ? [] : [seed]),
+      ...door.grounds(),
       ...readUndos(p).flatMap((u) => [u.before, u.after]),
       ...also,
     ]);

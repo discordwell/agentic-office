@@ -3,7 +3,7 @@
 import { existsSync, realpathSync } from "node:fs";
 import { basename } from "node:path";
 import { listed, type Finding } from "@agentic-office/service/ao/check";
-import { brought } from "@agentic-office/host/door";
+import { brought, givenTo } from "@agentic-office/host/door";
 import { pathsOf, type Paths } from "@agentic-office/host/state";
 import type { Limit } from "../limit.ts";
 import { seedOf } from "../look.ts";
@@ -15,7 +15,7 @@ import { together, type Old } from "./joined.ts";
 import { bytesOf, kindOf } from "./kinds.ts";
 import { PARTS, type Done, type FileKind, type Part } from "./parts.ts";
 import { pdfParts } from "./pdf.ts";
-import { findingLines, MAYBE_OTHERS } from "./say.ts";
+import { findingLines, LATER, MAYBE_OTHERS } from "./say.ts";
 import { valuesStored } from "./values.ts";
 import { wordParts } from "./word.ts";
 
@@ -49,27 +49,36 @@ async function* checkedJoined(kind: FileKind, olds: readonly Old[], bytes: Uint8
 const checkedAgainst = (kind: FileKind, olds: readonly Old[], bytes: Uint8Array, env: NodeJS.ProcessEnv, limit: Limit): AsyncGenerator<Done> =>
   olds.length > 1 ? checkedJoined(kind, olds, bytes, env, limit) : checked(kind, olds[0]?.bytes ?? null, bytes, env, limit);
 
-/** A check's answer from the parts that came to an end. `against`: what the file as it was is called, null for none. `stored`: what is said first, such as what --values stored. */
-export function answerOf(name: string, against: string | null, kind: FileKind, done: readonly Done[], stored: readonly string[], seconds: number): Said {
+/** What the file as it was is called, and whether all that differs from it is this work's own. */
+interface Against {
+  readonly said: string;
+  readonly own: boolean;
+}
+
+/** A check's answer from the parts that came to an end. `stored`: what is said first, such as what --values stored. */
+export function answerOf(name: string, against: Against | null, kind: FileKind, done: readonly Done[], stored: readonly string[], seconds: number): Said {
   const found = done.flatMap((d) => d.found ?? []);
   const ended = new Set(done.flatMap((d) => (d.found === null ? [] : [d.part])));
   const missed = PARTS[kind].filter((_, i) => !ended.has(i));
   const late = missed.length === 0 ? [] : [`Not checked within ao's ${seconds} s: ${missed.join("; ")}. Look at ${missed.length === 1 ? "that" : "those"} yourself, or give the check longer: AO_LIMIT_S=${seconds * 5} before the command.`];
-  const file = `${name}${against === null ? "" : ` against ${against}`}`;
-  if (found.length > 0) return said(1, ...stored, `${file}, the worst first:`, ...findingLines(found), ...(against === null ? [] : [MAYBE_OTHERS]), ...late);
+  const file = `${name}${against === null ? "" : ` against ${against.said}`}`;
+  if (found.length > 0) return said(1, ...stored, `${file}, the worst first:`, ...findingLines(found), ...(against === null || against.own ? [] : [MAYBE_OTHERS]), ...late);
   if (missed.length > 0) return said(1, ...stored, `${file}: nothing to mend found in what was checked.`, ...late);
   return said(0, ...stored, `${file}: nothing to mend found.`);
 }
+
+const OPENED = "the file as ao open found it";
 
 /** What to do about formulas with no value once --values has stored those ao works out. */
 const byExcel = (f: Finding): Finding =>
   f.key === "no stored values" ? { ...f, fix: "Open it in Excel and save it, or say in your reply that Excel fills them when it opens the file" } : f;
 
-/** The file as it was where no command names it: as its folder keeps it, or a copy, which for a new file is that of the
- *  document it was made from, or of each it was joined from. */
+/** The file as it was where no command names it: the last one that no save here wrote, as its folder
+ *  keeps it, or a copy, which for a new file is that of the document it was made from, or of each it was joined from. */
 async function asItWas(p: Paths, env: NodeJS.ProcessEnv): Promise<readonly Old[]> {
-  const opened = seedOf(p);
-  if (opened !== null) return [{ bytes: opened.bytes, said: "the file as ao open found it" }];
+  const [given, opened] = [givenTo(p), seedOf(p)];
+  if (given !== null) return [{ bytes: given.bytes, said: given.later ? LATER : OPENED, own: true }];
+  if (opened !== null) return [{ bytes: opened.bytes, said: OPENED }];
   return (await copiesFor(p.file, env)).map((c) => ({ bytes: bytesOf(c.path), said: c.said }));
 }
 
@@ -99,5 +108,5 @@ export async function aoCheck(file: string, { against, values }: CheckAsk, env: 
     done.push(d);
     told(d);
   }
-  return answerOf(p.name, olds.length === 0 ? null : listed(olds.map((o) => o.said)), kind, done, stored, limit.seconds);
+  return answerOf(p.name, olds.length === 0 ? null : { said: listed(olds.map((o) => o.said)), own: olds.every((o) => o.own === true) }, kind, done, stored, limit.seconds);
 }
