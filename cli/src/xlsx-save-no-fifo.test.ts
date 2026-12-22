@@ -63,7 +63,8 @@ for (const by of ["shell", "server"] as const)
       expect(inserts(next.text)).toBe(1);
       expect(rowOf(file, "R6")).toBe(8);
       expect(hiddenBeside(file)).toEqual([]);
-      expect(readdirSync(temp)).toEqual([]);
+      // ao's own folder stands there where the command names no home, as the commands' answers are counted in it.
+      expect(readdirSync(temp).filter((n) => !n.startsWith("agentic-office-"))).toEqual([]);
     },
     SAVE_MS * 8,
   );
