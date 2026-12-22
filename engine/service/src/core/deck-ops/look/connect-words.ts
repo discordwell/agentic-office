@@ -1,16 +1,21 @@
 // The words a new connector comes with, "Yes" by an arrow out of a decision: a text box beside it. Where another
 // connector of the slide has words of its own the new ones are a copy of those and stand by it alike; else they take
-// the size of the words in the piece the connector leaves, and stand near its start, above a run that goes across and
-// right of one that goes down, on the side and at the run where they cover nothing.
+// the size of the words in the piece the connector leaves, and stand near its start where they cover nothing
+// (core/connect beside.ts); where every place covers something they have the fill of what is behind them.
 import type { RefusalReason } from "@agentic-office/contracts";
 import type { AnchorId, Box, Emu, OpId } from "@agentic-office/types";
 import {
+  besideAt,
+  crosses,
   labelStep,
   seenBox,
+  shownOn,
   wordsBeside,
+  type Ground,
   type Joined,
   type Point,
   type Rect,
+  type Stood,
 } from "../../connect/index.ts";
 import { prefixFor } from "../../deck-refs/run-rels.ts";
 import { withAttr, newEl, RPR_ATTRS } from "../../deck-write/el.ts";
@@ -19,6 +24,7 @@ import { written } from "../../deck-write/marks.ts";
 import { lookNear } from "../../deck-write/near-look.ts";
 import { newParagraph } from "../../deck-write/newpara.ts";
 import { writePara, type Para } from "../../deck-write/para.ts";
+import { backgroundOf, drawnRgb, rgbOf } from "../../deck-write/shapes/paint.ts";
 import { SINGLE_LINE_EM } from "../../fit/index.ts";
 import { markupIn } from "../../ops/text.ts";
 import { effectiveRun, type EffectiveRun, type PieceModel, type SlideModel, type Xfrm } from "../../pml/index.ts";
@@ -26,6 +32,7 @@ import { A, P } from "../../pml/xml.ts";
 import { forward, placedAt, type Placed } from "./frame.ts";
 import type { Place } from "./places.ts";
 import { addCopy, type NewText } from "./row-copy.ts";
+import { paintXml, type Paint } from "./sets.ts";
 import { anchorAt, type PieceUnit } from "./targets.ts";
 import type { LookWork } from "./work.ts";
 
@@ -37,9 +44,10 @@ export interface Words {
   /** Where a problem with the words is named. */
   readonly field: string;
   readonly index: number;
-  /** The connector's points on the slide, and the piece it leaves. */
+  /** The connector's points on the slide, the piece it leaves and the one it comes to. */
   readonly path: readonly Point[];
   readonly from: Place;
+  readonly to: Stood;
   readonly all: readonly Place[];
   readonly others: readonly Joined[];
   /** What the words are written after, and the transforms of the groups that hold it. */
@@ -54,49 +62,57 @@ const [SIDE, TOP] = [0.1 * INCH, 0.05 * INCH];
 /** The most points words beside a connector stand at: they are read after what it joins. */
 const MOST_PT = 14;
 
-/** The width of a line of words, by the face's own advances. */
+/** The lines of words with their breaks. */
+const linesOf = (text: string): string[] => text.split("↵").map((l) => l.trim());
+
+/** The width of the widest of the words' lines, by the face's own advances. */
 function wide(x: Words, face: string, pt: number, bold: boolean, text: string): number {
   const { metrics } = x.w.ctx.fonts.face(face, bold, false, null);
   const half = metrics.unitsPerEm / 2;
-  const units = [...text].reduce((n, c) => n + (metrics.advance(c.codePointAt(0) ?? 0x20) ?? half), 0);
-  return (units / metrics.unitsPerEm) * pt * 12_700;
+  const units = (l: string): number => [...l].reduce((n, c) => n + (metrics.advance(c.codePointAt(0) ?? 0x20) ?? half), 0);
+  return (Math.max(...linesOf(text).map(units)) / metrics.unitsPerEm) * pt * 12_700;
 }
 
-const over = (a: Rect, b: Rect): boolean => a.l < b.r && b.l < a.r && a.t < b.b && b.t < a.b;
-const rectOf = (x: number, y: number, w: number, h: number): Rect => ({ l: x, t: y, r: x + w, b: y + h });
-
-/** Where words of a size can stand by a path, the best first: at its first run near the start, then further along. */
-function spots(path: readonly Point[], w: number, h: number): Rect[] {
-  return path.slice(1).flatMap(([x2, y2], i) => {
-    const [x1, y1] = path[i] ?? [x2, y2];
-    const [dx, dy] = [x2 - x1, y2 - y1];
-    if (Math.abs(dx) >= Math.abs(dy)) {
-      const x = x1 + Math.sign(dx) * Math.min(Math.abs(dx) / 2, w / 2 + SIDE / 2);
-      const y = dx === 0 ? y1 : y1 + (dy * (x - x1)) / dx;
-      return [rectOf(x - w / 2, y - h, w, h), rectOf(x - w / 2, y, w, h)];
-    }
-    const y = y1 + Math.sign(dy) * Math.min(Math.abs(dy) / 2, h / 2 + TOP);
-    const x = x1 + (dx * (y - y1)) / dy;
-    return [rectOf(x, y - h / 2, w, h), rectOf(x - w, y - h / 2, w, h)];
-  });
+/** What is on the slide round the connector: a lane or a panel behind other pieces is no piece in the words' way. */
+function groundOf(x: Words, grounded: boolean): { readonly ground: Ground; readonly lanes: readonly Place[] } {
+  const { cx, cy } = x.w.state.deck.size;
+  const { boxes, behind } = shownOn(x.all.map((p) => p.now));
+  const joined = new Set(x.others.flatMap((j) => [j.start?.on, j.end?.on]));
+  const isLane = (s: Stood): boolean => behind.has(s) && s !== x.from.now && !joined.has(s);
+  const ground = {
+    path: x.path,
+    ends: [x.from.now, x.to].map((s) => seenBox(s.xfrm, s.groups)),
+    slide: { l: 0, t: 0, r: cx, b: cy },
+    pieces: [...boxes].flatMap(([s, b]) => (isLane(s) ? [] : [b])),
+    lanes: [...boxes].flatMap(([s, b]) => (isLane(s) ? [b] : [])),
+    lines: x.others.map((j) => j.path),
+    grounded,
+  };
+  return { ground, lanes: x.all.filter((p) => boxes.has(p.now) && isLane(p.now)) };
 }
 
-/** The first of the spots that covers no other piece's words or shape, else the first of all. */
-function clear(x: Words, at: readonly Rect[]): Rect | undefined {
-  const taken = x.all.flatMap(({ now, piece }) => {
-    const b = seenBox(now.xfrm, now.groups);
-    const behind = [x.path[0], x.path.at(-1)].every((p) => p !== undefined && p[0] > b.l && p[0] < b.r && p[1] > b.t && p[1] < b.b);
-    return piece.kind === "connector" || piece.kind === "group" || piece.hidden || behind ? [] : [b];
-  });
-  return at.find((s) => !taken.some((b) => over(s, b))) ?? at[0];
+/** The colour behind a place: of the smallest lane its middle lies in, else of the slide's background; null for no one colour. */
+function behindOf(x: Words, lanes: readonly Place[], { l, t, r, b }: Rect): string | null {
+  const [mx, my] = [(l + r) / 2, (t + b) / 2];
+  const area = (c: Rect): number => (c.r - c.l) * (c.b - c.t);
+  const [lane] = lanes
+    .flatMap(({ now, piece: { fill } }) => (typeof fill === "string" ? [] : [{ box: seenBox(now.xfrm, now.groups), fill }]))
+    .filter(({ box }) => box.l <= mx && mx <= box.r && box.t <= my && my <= box.b)
+    .sort((p, q) => area(p.box) - area(q.box));
+  return lane === undefined ? backgroundOf(x.w.d, x.slide) : drawnRgb(x.w.d, x.slide, lane.fill);
+}
+
+function groundIn(x: Words, rgb: string | null): Paint {
+  return rgb === null || rgb === rgbOf(x.w.d, x.slide, { ref: "bg1" }) ? { ref: "bg1" } : { rgb };
 }
 
 /** Words beside another connector of the same parent, which the new ones are a copy of, and that connector. */
-function likeOf(x: Words): { readonly place: Place; readonly by: Joined } | null {
+function likeOf(x: Words): { readonly place: Place; readonly by: Joined; readonly anchor: AnchorId } | null {
   const beside = wordsBeside(x.all.map((p) => p.now), x.others);
   for (const [label, by] of beside) {
     const place = x.all.find((p) => p.now === label);
-    if (place !== undefined && `${place.path.slice(0, -1)}` === `${x.parent}`) return { place, by };
+    const anchor = place === undefined ? null : anchorAt(x.w, x.slide, place.path);
+    if (place !== undefined && anchor !== null && `${place.path.slice(0, -1)}` === `${x.parent}`) return { place, by, anchor };
   }
   return null;
 }
@@ -108,19 +124,38 @@ function placedIn(x: Words, s: Rect): Placed {
   return { ...p, own: placedAt(p, Math.round(s.l), Math.round(s.t)) };
 }
 
+const textOf = (r: { readonly kind: string; readonly text?: string }): string => (r.kind === "break" ? "↵" : (r.text ?? ""));
+/** How much wider than its words a text box made to them is at most, and how much of it other words may leave empty. */
+const [LOOSE, SPARE] = [0.1 * INCH, 0.25 * INCH];
+
+/** The size of a copy of `place` that holds `text`: as wide as it, but as wide as those words where they need more, or far less than its own did. */
+function sizeFor(x: Words, place: Place, b: Rect, text: string): { readonly w: number; readonly h: number } {
+  const run = effectiveRun(x.w.state.deck, x.slide, { piece: [...place.path] }, 0, 0);
+  const was = (place.piece.text?.paragraphs[0]?.runs ?? []).map(textOf).join("");
+  const needs = (t: string): number => wide(x, run.face, run.sizePt, run.bold, t) + 2 * SIDE;
+  const [now, need] = [b.r - b.l, needs(text)];
+  const least = now - needs(was) <= LOOSE && now - need > SPARE ? 0 : now;
+  const more = (linesOf(text).length - linesOf(was).length) * run.sizePt * 12_700 * SINGLE_LINE_EM;
+  return { w: Math.max(least, need), h: b.b - b.t + more };
+}
+
 function copied(x: Words, words: NewText, like: NonNullable<ReturnType<typeof likeOf>>): RefusalReason | null {
   const { w, slide } = x;
-  const { place, by } = like;
-  const anchor = anchorAt(w, slide, place.path);
-  if (anchor === null) return null;
+  const { place, by, anchor } = like;
   const b = seenBox(place.now.xfrm, place.now.groups);
-  const run = effectiveRun(w.state.deck, slide, { piece: [...place.path] }, 0, 0);
-  const need = wide(x, run.face, run.sizePt, run.bold, words.text) + 2 * SIDE;
-  const [width, h] = [Math.max(b.r - b.l, need), b.b - b.t];
+  const size = sizeFor(x, place, b, words.text);
   const [dx, dy] = labelStep(b, by.path, x.path);
   // The new words stand off the run as the others do, a longer one's nearer edge where theirs is.
-  const as = rectOf(b.l + dx - (width - (b.r - b.l)) / 2, b.t + dy, width, h);
-  const at = clear(x, [as, ...spots(x.path, width, h)]) ?? as;
+  const [l, top] = [b.l + dx - (size.w - (b.r - b.l)) / 2, b.t + dy];
+  const as = { l, t: top, r: l + size.w, b: top + size.h };
+  const { fill: had } = place.piece;
+  const { ground, lanes } = groundOf(x, typeof had !== "string" && crosses(by.path, b));
+  const { at, covers } = besideAt(ground, size, as) ?? { at: as, covers: false };
+  // A fill in the colour behind the words was there for what they cover; one of another colour is their look.
+  const same = typeof had !== "string" && drawnRgb(w.d, slide, had) === behindOf(x, lanes, b);
+  const plain = same || had === "none" || had === "inherited";
+  const kept = !plain || (ground.grounded && at === as);
+  const fill = kept ? undefined : covers ? groundIn(x, behindOf(x, lanes, at)) : same ? ("none" as const) : undefined;
   const u: PieceUnit = {
     kind: place.path.length > 1 ? "member" : "piece",
     anchor,
@@ -131,7 +166,7 @@ function copied(x: Words, words: NewText, like: NonNullable<ReturnType<typeof li
   } as PieceUnit;
   const placed = placedIn(x, at);
   const item = { u, box0: place.piece.box, placed, resized: false, centred: null };
-  addCopy(w, { of: item, text: [words], placed }, x.id, x.after);
+  addCopy(w, { of: item, text: [words], placed, ...(fill === undefined ? {} : { fill }) }, x.id, x.after);
   return null;
 }
 
@@ -162,9 +197,11 @@ function made(x: Words, words: NewText): RefusalReason | null {
   const near = { look, color };
   const face = look.face?.name ?? run?.face ?? "";
   const width = wide(x, face, pt, false, words.text) + 2 * SIDE;
-  const at = clear(x, spots(x.path, width, pt * 12_700 * SINGLE_LINE_EM + 2 * TOP));
-  if (at === undefined) return null;
-  const placed = placedIn(x, at);
+  const height = linesOf(words.text).length * pt * 12_700 * SINGLE_LINE_EM + 2 * TOP;
+  const { ground, lanes } = groundOf(x, false);
+  const spot = besideAt(ground, { w: width, h: height });
+  if (spot === null) return null;
+  const placed = placedIn(x, spot.at);
   const { own } = placed;
   const like = newParagraph(w.d, a, words.text, words.marks, 1, { kind: "near", near });
   const para = sizedAt(linkedNew(() => new PartLinks(w.d, slide.part), like, words.links), pt);
@@ -173,7 +210,7 @@ function made(x: Words, words: NewText): RefusalReason | null {
   const xml =
     `<${p}sp><${p}nvSpPr><${p}cNvPr id="${n}" name="TextBox ${n - 1}"/><${p}cNvSpPr txBox="1"/><${p}nvPr/></${p}nvSpPr>` +
     `<${p}spPr><${a}xfrm><${a}off x="${own.x}" y="${own.y}"/><${a}ext cx="${own.cx}" cy="${own.cy}"/></${a}xfrm>` +
-    `<${a}prstGeom prst="rect"><${a}avLst/></${a}prstGeom><${a}noFill/></${p}spPr>` +
+    `<${a}prstGeom prst="rect"><${a}avLst/></${a}prstGeom>${spot.covers ? paintXml(a, groundIn(x, behindOf(x, lanes, spot.at))) : `<${a}noFill/>`}</${p}spPr>` +
     `<${p}txBody><${a}bodyPr wrap="none" rtlCol="0"><${a}spAutoFit/></${a}bodyPr><${a}lstStyle/>${writePara(para)}</${p}txBody></${p}sp>`;
   const kind = x.parent.length === 0 ? "piece" : "member";
   const anchor = w.d.mint(id);

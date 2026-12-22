@@ -26,6 +26,7 @@ import {
   type Chosen,
   type End,
   type Joined,
+  type Point,
   type Route,
   type Site,
   type Stood,
@@ -196,7 +197,7 @@ function draw(x: Plan, from: Wish & { place: Place }, to: Wish & { place: Place 
   if (op.text === null) return null;
   const path = drawnPath({ geometry: r.preset, adjusts: numbered(r.adjusts) }, { ...r, child: null }, groups);
   const after = { piece: last, anchor };
-  return writeWords({ ...x, path, from: from.place, text: op.text, field: `${x.path}.text`, after, parent, groups });
+  return writeWords({ ...x, path, from: from.place, to: to.on, text: op.text, field: `${x.path}.text`, after, parent, groups });
 }
 
 type Points = NonNullable<ConnectOp["points"]>;
@@ -260,6 +261,25 @@ function lead(x: Plan, of: Place, line: LineSet): RefusalReason | null {
   const [from, to] = [wish(start, own.start, back ? "to" : "from"), wish(end, own.end, back ? "from" : "to")];
   if (isRefusal(from)) return from;
   if (isRefusal(to)) return to;
+  // One asked only another look or words beside it stays as it is drawn, its turns where a hand put them.
+  const stays = op.from === null && op.to === null && op.run === null;
+  const path = stays ? own.path : redrawn(x, of, from, to, own.path);
+  if (isRefusal(path)) return path;
+  if (Object.keys(line).length > 0) w.piece(slide, of.piece).line = line;
+  if (stays && Object.keys(line).length > 0) declareLed(w, slide, of, of.now.xfrm, id, "arrow");
+  if (op.text === null) return null;
+  const parent = of.path.slice(0, -1);
+  const under = x.all.findLast((p) => p.path.length === of.path.length && `${p.path.slice(0, -1)}` === `${parent}`) ?? of;
+  const anchor = anchorAt(w, slide, under.path);
+  if (anchor === null) return null;
+  const after = { piece: under.piece, anchor };
+  const leaves = x.all.find((p) => p.now === from.on) ?? of;
+  return writeWords({ ...x, path, from: leaves, to: to.on, text: op.text, field: `${x.path}.text`, after, parent, groups: of.now.groups });
+}
+
+/** A connector drawn anew between the sides chosen, with the words that stood beside it; its points. */
+function redrawn(x: Plan, of: Place, from: Wish, to: Wish, had: readonly Point[]): readonly Point[] | RefusalReason {
+  const { w, slide, op, id } = x;
   // One that ran in line between two sides is drawn as a new one is; an elbow, a curve and a slanted line stay so.
   const was = kindOf(of.piece.geometry);
   const inLine = of.now.xfrm.cx === 0 || of.now.xfrm.cy === 0;
@@ -274,18 +294,10 @@ function lead(x: Plan, of: Place, line: LineSet): RefusalReason | null {
     start: { id: from.on.piece.fileId, idx: c.start.idx },
     end: { id: to.on.piece.fileId, idx: c.end.idx },
   };
-  if (Object.keys(line).length > 0) e.line = line;
   const now = drawnPath({ geometry: r.preset, adjusts: numbered(r.adjusts) }, { ...r, child: null }, of.now.groups);
-  leadWords(w, slide, wordsOf(x.all).get(of.was) ?? [], own.path, now, id);
+  leadWords(w, slide, wordsOf(x.all).get(of.was) ?? [], had, now, id);
   declareLed(w, slide, of, { ...r, child: null }, id, "arrow");
-  if (op.text === null) return null;
-  const parent = of.path.slice(0, -1);
-  const under = x.all.findLast((p) => p.path.length === of.path.length && `${p.path.slice(0, -1)}` === `${parent}`) ?? of;
-  const anchor = anchorAt(w, slide, under.path);
-  if (anchor === null) return null;
-  const after = { piece: under.piece, anchor };
-  const leaves = x.all.find((p) => p.now === from.on) ?? of;
-  return writeWords({ ...x, path: now, from: leaves, text: op.text, field: `${x.path}.text`, after, parent, groups: of.now.groups });
+  return now;
 }
 
 /** A line that joins nothing and stands, drawn otherwise where it is. */

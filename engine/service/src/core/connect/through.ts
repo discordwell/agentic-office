@@ -1,10 +1,8 @@
 // Whether a connector runs through a piece, and the pieces of a slide one is not to run through: every shape, picture,
 // table and text box but those that lie behind, as a lane or a panel does that holds what the connector joins.
 import type { PieceModel } from "../pml/index.ts";
-import { isBeside, labels, offPath } from "./label.ts";
 import type { Stood } from "./sites.ts";
 import { seenBox, type Point, type Rect } from "./space.ts";
-import type { Joined } from "./ties.ts";
 
 /** How far inside a piece's edge a run has to be to be in it, in EMU: a line along an edge or to a site is not. */
 const IN = 22_860;
@@ -34,7 +32,8 @@ export function crosses(path: readonly Point[], { l, t, r, b }: Rect): boolean {
   return path.slice(1).some((p, i) => enters(path[i] ?? p, p, inner));
 }
 
-const holds = (a: Rect, b: Rect): boolean => a.l <= b.l + IN && a.t <= b.t + IN && a.r >= b.r - IN && a.b >= b.b - IN;
+/** Whether a box holds another, to a hair. */
+export const holds = (a: Rect, b: Rect): boolean => a.l <= b.l + IN && a.t <= b.t + IN && a.r >= b.r - IN && a.b >= b.b - IN;
 
 const wordless = (p: PieceModel): boolean => p.text?.paragraphs.every((x) => x.runs.length === 0) ?? true;
 
@@ -69,18 +68,3 @@ export function inTheWay({ boxes, behind }: Shown, ends: readonly Stood[]): Stoo
 }
 
 const same = (a: Rect, b: Rect): boolean => holds(a, b) && holds(b, a);
-
-/** The words that stand beside a connector, each with it: the nearest, and nothing glued to one. */
-export function wordsBeside(all: readonly Stood[], lines: readonly Joined[]): Map<Stood, Joined> {
-  const out = new Map<Stood, Joined>();
-  const glued = new Set(lines.flatMap((j) => [j.start?.on, j.end?.on]));
-  for (const s of all) {
-    if (!labels(s.piece) || glued.has(s)) continue;
-    const b = seenBox(s.xfrm, s.groups);
-    const [near] = lines
-      .filter((j) => isBeside(b, j.path))
-      .sort((x, y) => offPath(b, x.path) - offPath(b, y.path));
-    if (near !== undefined) out.set(s, near);
-  }
-  return out;
-}

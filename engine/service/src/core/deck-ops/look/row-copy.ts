@@ -23,6 +23,7 @@ import type { XmlTokens } from "../../xml/tokenize.ts";
 import { forward, type Placed } from "./frame.ts";
 import type { Item } from "./place.ts";
 import { atShare } from "./row-fit.ts";
+import type { Paint } from "./sets.ts";
 import type { LookWork } from "./work.ts";
 import { pieceSplices } from "./write-pieces.ts";
 
@@ -39,6 +40,8 @@ export interface Copy {
   placed: Placed;
   /** The preset shape the copy is, where it is another than the copied one's. */
   readonly preset?: string;
+  /** The fill it is given in place of the copied one's. */
+  readonly fill?: Paint | "none";
 }
 
 const KINDS: ReadonlySet<string> = new Set(["text", "shape", "picture", "connector"]);
@@ -148,6 +151,7 @@ function copyXml(w: LookWork, t: XmlTokens, c: Copy, id: number): string {
     id,
     ...(renamed ? { name: named } : {}),
     ...(c.preset === undefined ? {} : { run: { preset: c.preset, adjusts: [] } }),
+    ...(c.fill === undefined ? {} : { fill: c.fill }),
   };
   const r = elementRange(t, piece.src.token);
   const inner = [...pieceSplices(t, edit), ...textSplice(w, t, c)].map((s) => ({
