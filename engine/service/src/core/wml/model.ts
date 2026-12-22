@@ -7,6 +7,7 @@ import type { ParaProps } from "../styles/para.ts";
 import type { RunProps } from "../styles/props.ts";
 import type { NumRef, StyleSheet } from "../styles/styles.ts";
 import type { ControlProps } from "./controls.ts";
+import type { FormField } from "./form-field.ts";
 import type { Named } from "./names.ts";
 
 export interface Revision {
@@ -94,6 +95,8 @@ export type Piece =
       readonly revs: readonly Revision[];
       /** A legacy form check box (w:ffData's w:checkBox): whether it is ticked, w:checked else w:default. */
       readonly box?: boolean;
+      /** An older form field that takes words: a text field, or a drop-down with its entries. */
+      readonly form?: FormField;
     }
   | {
       readonly k: "link";
@@ -143,6 +146,8 @@ export interface WPara {
   readonly pieces: readonly Piece[];
   readonly counted: Counted;
   readonly shapes: readonly ShapeProblem[];
+  /** The block-level content control round this paragraph alone, which `pieces` shows as the one control it holds. */
+  readonly held?: WSdtBlock;
 }
 export interface WCell {
   readonly at: number;

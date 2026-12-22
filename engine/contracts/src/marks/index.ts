@@ -3,6 +3,7 @@
 export { isAddress } from "./address.ts";
 export { altAsked, altLabel, altOf, altWhole, askedAlt, readsAs, withoutAlt } from "./alt.ts";
 export { BOX_OFF, BOX_ON, boxLabel, boxState } from "./box.ts";
+export { formKind, formPlaces, formText, isForm } from "./form.ts";
 export {
   equationEdit,
   equationForm,

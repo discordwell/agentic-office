@@ -7,7 +7,7 @@ import { editabilityOf } from "../projection/policy.ts";
 import { present } from "../projection/present.ts";
 import { unsafeShape } from "../revisions/read/refusal.ts";
 import { endsContainer } from "../revisions/write/blocks.ts";
-import { children, type WBlock, type WPara } from "../wml/index.ts";
+import { children, type WBlock, type WPara, type WSdtBlock } from "../wml/index.ts";
 import { carried, nextSection, type Carry } from "./carry.ts";
 import { contentProblem } from "./content.ts";
 import { found, notEditable, refuse, type Context, type Found, type Target } from "./targets.ts";
@@ -61,12 +61,18 @@ function endsItsContainer(c: Context, t: Target, at: number): boolean {
   );
 }
 
+/** The block content control the line is: one shown whole, or one round this paragraph alone (wml/held.ts). */
+export function controlOf(t: Target): WSdtBlock | undefined {
+  const s = t.block.source;
+  return s.k === "sdt" ? s.sdt : s.k === "p" ? s.para.held : undefined;
+}
+
 /** A block content control's line deleted: every paragraph in it, and the control with them. */
 export function resolveControl(c: Context, t: Target): Found<Dropped> {
-  if (t.block.source.k !== "sdt") return refuse(notEditable(c, t) ?? opaque(t));
+  const sdt = controlOf(t);
+  if (sdt === undefined) return refuse(notEditable(c, t) ?? opaque(t));
   const stop = closed(c, t);
   if (stop !== null) return refuse(stop);
-  const sdt = t.block.source.sdt;
   const paras = paragraphsOf(sdt.blocks);
   const [first, ...more] = paras ?? [];
   if (sdt.props.lock === "sdt" || sdt.props.lock === "both" || first === undefined)

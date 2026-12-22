@@ -1,0 +1,19 @@
+// The tokens of the form fields that take words, a content control's or an older field's, and the words in their quotes.
+// An older field that shows none has no quotes.
+const FORM = /^⟦(?:control "(.*)"|field FORM(?:TEXT|DROPDOWN)(?:: "(.*)")?)⟧$/su;
+const TOKENS = /⟦(?:[^⟦⟧]|⟦[^⟦⟧]*⟧)*⟧/gu;
+
+export const isForm = (token: string): boolean => FORM.test(token);
+
+/** The words a form field's token holds between its quotes. */
+export function formText(token: string): string {
+  const m = FORM.exec(token);
+  return m?.[1] ?? m?.[2] ?? "";
+}
+
+/** The kind of field a token is, which a fill keeps: all of it before its words. */
+export const formKind = (token: string): string => token.slice(0, token.search(/[:"⟧]/u)).trim();
+
+/** The form fields' tokens of a line's text, each with the place it starts at, in order. */
+export const formPlaces = (text: string): { readonly token: string; readonly at: number }[] =>
+  [...text.matchAll(TOKENS)].flatMap((m) => (isForm(m[0]) ? [{ token: m[0], at: m.index }] : []));

@@ -66,7 +66,7 @@ function position(
 ): { element: number; afterAnchor: AnchorId | null } {
   const s = t.block.source;
   const element =
-    s.k === "tbl" ? s.table.at : s.k === "sdt" ? s.sdt.at : s.k === "p" ? s.para.at : -1;
+    s.k === "tbl" ? s.table.at : s.k === "sdt" ? s.sdt.at : s.k === "p" ? (s.para.held?.at ?? s.para.at) : -1;
   if (element < 0)
     throw new NoTarget(`{${t.anchor}} is not a paragraph, a table or a block control`);
   return { element, afterAnchor: where === "after" ? t.anchor : null };

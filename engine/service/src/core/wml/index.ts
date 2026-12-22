@@ -25,6 +25,8 @@ export { allPieces, noteKeyed } from "./notes.ts";
 export { ASIDE_NS, asidesWithout, wordsDigest } from "./comments.ts";
 export { blockReader, readBlocks } from "./blocks.ts";
 export { fieldName, FieldReader } from "./fields.ts";
+export type { FormField } from "./form-field.ts";
+export { holderOf } from "./held.ts";
 export { outermost } from "./objects.ts";
 export { linkCodes, retargetedCode } from "./link-field.ts";
 export { attr, child, children, nameElements, otherForm, relTypeIs, wVal, type Named } from "./names.ts";

@@ -97,8 +97,6 @@ export interface FolderBase {
   readonly blocks: ReadonlyMap<AnchorId, FolderBaseBlock>;
   /** The changes the body's end lists, under no block: the last section's. */
   readonly end?: readonly PendingChange[];
-  /** Each block's content controls by tag, in order, where a save can fill one (fill_slot expressible). */
-  readonly slots?: ReadonlyMap<AnchorId, readonly string[]>;
   /** Each caption directly above a table that does not keep with it, for a save that keeps it (ao, diff/captions.ts). */
   readonly captions?: readonly AnchorId[];
   /** The table rows whose every paragraph keeps with the next, by the row's anchor. */

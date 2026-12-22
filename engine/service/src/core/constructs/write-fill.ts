@@ -3,17 +3,25 @@
 // runs are deleted whole and the value inserted after them. A block control's paragraphs are deleted and the new
 // ones inserted after the last, as doc.delete and doc.insert write a block that ends its container.
 import type { OpId, PartName } from "@agentic-office/types";
-import { layoutOf, type CharSeg, type TextSeg } from "../ops/layout.ts";
+import { layoutOf, type CharSeg, type Layout, type TextSeg } from "../ops/layout.ts";
 import { atomToken, quote } from "../projection/coverage.ts";
 import { deletedRuns, newParagraphs } from "../revisions/write/index.ts";
 import { rewriteRun, type RunWork } from "../revisions/write/runs.ts";
 import { closeRevision, newRun, openRevision, wAt, type W } from "../revisions/write/xml.ts";
-import { child, children, type ControlProps, type Named, type WPara } from "../wml/index.ts";
+import {
+  child,
+  children,
+  holderOf,
+  type ControlProps,
+  type Named,
+  type WPara,
+} from "../wml/index.ts";
 import { partXml, propertiesPart } from "../opc/index.ts";
 import {
   attributesOf,
   childElements,
   elementRange,
+  escapeAttribute,
   escapeText,
   localName,
   tagName,
@@ -23,9 +31,10 @@ import {
 } from "../xml/index.ts";
 import type { FillItem, FillPlan } from "./fill.ts";
 import type { ConstructState } from "./host.ts";
+import { olderSplices } from "./write-older.ts";
 
 /** A run's properties for the value: its own, without a pending format change or the placeholder style. */
-function valueProps(n: Named, run: number | undefined): string {
+export function valueProps(n: Named, run: number | undefined): string {
   const rPr = run === undefined ? -1 : child(n, run, "w:rPr");
   if (rPr < 0) return "";
   const kept = children(n, rPr).filter(
@@ -43,7 +52,7 @@ function valueProps(n: Named, run: number | undefined): string {
   return `${open}${inner.join("")}${close}`;
 }
 
-function inserted(s: ConstructState, w: W, rPr: string, text: string): string {
+export function inserted(s: ConstructState, w: W, rPr: string, text: string): string {
   if (text === "") return "";
   const { ids, ctx } = s.host;
   return `${openRevision(w, "ins", ids, ctx.stamp)}${newRun(w, rPr, text)}${closeRevision(w, "ins")}`;
@@ -51,6 +60,26 @@ function inserted(s: ConstructState, w: W, rPr: string, text: string): string {
 
 function placeholderGone(n: Named, props: ControlProps): XmlSplice[] {
   return props.showing < 0 ? [] : [{ ...elementRange(n.t, props.showing), text: "" }];
+}
+
+/** The control round paragraph `p` moved in round its runs, showing no placeholder. */
+function movedIn(n: Named, p: number, sdt: number, props: ControlProps): XmlSplice[] {
+  const t = n.t;
+  const at = (token: number): number => t.start[token] ?? t.source.length;
+  const range = elementRange(t, sdt);
+  const open = { from: range.from, to: at(props.content + 1) };
+  const close = { from: at(t.pair[props.content] ?? props.content), to: range.to };
+  const gone = props.showing < 0 ? { from: open.to, to: open.to } : elementRange(t, props.showing);
+  const pPr = child(n, p, "w:pPr");
+  const from = pPr >= 0 ? elementRange(t, pPr).to : at(p + 1);
+  const to = at(t.pair[p] ?? p);
+  const head = t.source.slice(open.from, gone.from) + t.source.slice(gone.to, open.to);
+  return [
+    { ...open, text: "" },
+    { from, to: from, text: head },
+    { from: to, to, text: t.source.slice(close.from, close.to) },
+    { ...close, text: "" },
+  ];
 }
 
 /** A date picker stores the date it shows in w:fullDate, as Word writes one picked: its value replaced, or added. */
@@ -63,8 +92,20 @@ function fullDate(n: Named, props: ControlProps, full: string | null): XmlSplice
   return [{ from: end, to: end, text: ` ${wAt(n.t, at).el("fullDate")}="${full}"` }];
 }
 
+/** The value a list last had chosen, where the control keeps it (w:lastValue): the one of the item now shown. */
+function lastValue(n: Named, props: ControlProps, text: string): XmlSplice[] {
+  const item = props.items.find((i) => i.display === text);
+  const lists = props.pr < 0 ? [] : ["w:dropDownList", "w:comboBox"].map((x) => child(n, props.pr, x));
+  const old = lists
+    .flatMap((el) => (el < 0 ? [] : attributesOf(n.t, el)))
+    .find((a) => localName(a.name) === "lastValue");
+  return old === undefined
+    ? []
+    : [{ from: old.valueStart, to: old.valueEnd, text: escapeAttribute(item?.value ?? text, '"') }];
+}
+
 /** The match range of an atom in its paragraph's layout, by its first element. */
-function atomRange(
+export function atomRange(
   s: ConstructState,
   n: Named,
   para: WPara,
@@ -73,6 +114,45 @@ function atomRange(
   const layout = layoutOf(para, s.host.wdoc, (el) => n.name[el] === "w:t");
   const seg = layout?.segments.find((x) => x.k === "atom" && x.first === first);
   return seg === undefined ? null : { from: seg.from, to: seg.to };
+}
+
+const shownIn = (layout: Layout): (TextSeg | CharSeg)[] =>
+  layout.segments.filter((x): x is TextSeg | CharSeg => x.k === "text" || x.k === "char");
+
+/** All a layout shows deleted, and `xml` put after the last of it; empty where it shows nothing. */
+export function replaceShown(
+  s: ConstructState,
+  n: Named,
+  w: W,
+  layout: Layout,
+  xml: string,
+): XmlSplice[] {
+  const shown = shownIn(layout);
+  const segs = new Map(shown.map((x) => [x.leaf.el, x]));
+  const works = new Map<number, RunWork>();
+  for (const x of shown) {
+    const work = works.get(x.leaf.run) ?? { run: x.leaf.run, dels: [], inserts: [] };
+    work.dels.push({ from: x.from, to: x.to });
+    works.set(x.leaf.run, work);
+  }
+  const last = shown.at(-1);
+  if (last !== undefined && xml !== "")
+    works.get(last.leaf.run)?.inserts.push({ at: last.to, side: "after", xml });
+  return [...works.values()].map((work) => ({
+    ...elementRange(n.t, work.run),
+    text: rewriteRun(n, w, work, segs, s.host.ids, s.host.ctx.stamp),
+  }));
+}
+
+/** `xml` as the first content of `el`, a w:p after its properties; a self-closed one opened round it. */
+function intoEmpty(n: Named, el: number, w: W, name: "p" | "sdtContent", xml: string): XmlSplice {
+  if (n.t.kind[el] === TOKEN.empty) {
+    const open = `${tokenText(n.t, el).slice(0, -2).trimEnd()}>`;
+    return { ...elementRange(n.t, el), text: `${open}${xml}</${w.el(name)}>` };
+  }
+  const pPr = name === "p" ? child(n, el, "w:pPr") : -1;
+  const at = pPr >= 0 ? elementRange(n.t, pPr).to : (n.t.start[el + 1] ?? 0);
+  return { from: at, to: at, text: xml };
 }
 
 function writeInline(
@@ -84,37 +164,21 @@ function writeInline(
   const { n, layout, slot } = item;
   const props = slot.control.props;
   const w = wAt(n.t, props.content < 0 ? slot.control.at : props.content);
-  const shown = layout.segments.filter(
-    (x): x is TextSeg | CharSeg => x.k === "text" || x.k === "char",
+  const run = shownIn(layout)[0]?.leaf.run ?? (props.pr < 0 ? undefined : props.pr);
+  const xml = inserted(s, w, valueProps(n, run), item.text);
+  const held = holderOf(slot.para) === slot.control;
+  const replaced = replaceShown(s, n, w, layout, xml);
+  if (replaced.length > 0) out.push(...replaced);
+  else if (xml !== "")
+    out.push(intoEmpty(n, held ? slot.para.at : props.content, w, held ? "p" : "sdtContent", xml));
+  // Rich text with no prompt of its own reads as a field only while it shows one (wml/held.ts): among the paragraph's
+  // runs it stays one.
+  const moves = held && props.kind === "rich_text" && !props.prompt && replaced.length > 0;
+  out.push(
+    ...(moves ? movedIn(n, slot.para.at, slot.control.at, props) : placeholderGone(n, props)),
+    ...fullDate(n, props, item.full),
+    ...lastValue(n, props, item.text),
   );
-  const segs = new Map(shown.map((x) => [x.leaf.el, x]));
-  const rPr = valueProps(n, shown[0]?.leaf.run ?? (props.pr < 0 ? undefined : props.pr));
-  const xml = inserted(s, w, rPr, item.text);
-  const works = new Map<number, RunWork>();
-  for (const x of shown) {
-    const work = works.get(x.leaf.run) ?? { run: x.leaf.run, dels: [], inserts: [] };
-    work.dels.push({ from: x.from, to: x.to });
-    works.set(x.leaf.run, work);
-  }
-  const last = shown.at(-1);
-  if (last !== undefined && xml !== "")
-    works.get(last.leaf.run)?.inserts.push({ at: last.to, side: "after", xml });
-  for (const work of works.values())
-    out.push({
-      ...elementRange(n.t, work.run),
-      text: rewriteRun(n, w, work, segs, s.host.ids, s.host.ctx.stamp),
-    });
-  if (last === undefined && xml !== "") {
-    const c = props.content;
-    if (n.t.kind[c] === TOKEN.empty) {
-      const tag = tokenText(n.t, c);
-      out.push({
-        ...elementRange(n.t, c),
-        text: `${tag.slice(0, -2).trimEnd()}>${xml}</${w.el("sdtContent")}>`,
-      });
-    } else out.push({ from: n.t.start[c + 1] ?? 0, to: n.t.start[c + 1] ?? 0, text: xml });
-  }
-  out.push(...placeholderGone(n, props), ...fullDate(n, props, item.full));
   const range = atomRange(s, n, slot.para, slot.control.at);
   if (range !== null)
     s.region(
@@ -260,7 +324,8 @@ export function writeFill(s: ConstructState, plan: FillPlan): void {
       item.k === "inline" ? (item.slot.control.props.placeholder ? null : item.layout.text) : null;
     if (item.k === "inline") writeInline(s, item, plan.op, splices);
     else if (item.k === "merge") writeMerge(s, item, plan.op, splices);
-    else writeBlock(s, item, plan.op, part, splices);
+    else if (item.k === "block") writeBlock(s, item, plan.op, part, splices);
+    else splices.push(...olderSplices(s, item, plan.op));
     const after = item.k === "block" ? item.blocks.map((b) => b.text).join("\n") : item.text;
     s.declare({ op: plan.op, kind: "fill", on: item.target.anchor, key: plan.name, before, after });
   }

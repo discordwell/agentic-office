@@ -1,7 +1,6 @@
 // A date picker's date (ECMA-376 Part 1 17.5.2.7 and 17.5.2.18): words read as a date, and the date shown in the
 // control's own format, the picture of a date field: d dd ddd dddd, M MM MMM MMMM, y yy yyyy, h H m s and am/pm, and
 // 'quoted' text. Month and day names are English for an English or unnamed language, else the language's.
-import type { DateControl } from "../wml/index.ts";
 
 interface Day {
   readonly y: number;
@@ -192,7 +191,7 @@ function readDay(text: string, format: string, names: DateNames): Day | null {
  */
 export function dateOf(
   text: string,
-  control: DateControl & { readonly format: string },
+  control: { readonly format: string; readonly lid: string | null },
 ): { readonly full: string; readonly shown: string } | null {
   const names = dateNames(control.lid);
   const day = readDay(text, control.format, names);

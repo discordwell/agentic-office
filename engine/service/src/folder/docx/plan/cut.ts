@@ -115,6 +115,7 @@ const CUT_OF: { readonly [K in DocOp["op"]]: Cut } = {
   set_link: "construct",
   insert_note: "construct",
   fill_slot: "construct",
+  fill_place: "construct",
   set_control: "construct",
   add_bookmark: "construct",
   set_custom_xml: "construct",

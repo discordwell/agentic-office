@@ -156,6 +156,7 @@ function opLines(
     set_paragraph: "spaced ",
     set_table: "restyled ",
     fill_slot: "filled ",
+    fill_place: "filled ",
     insert_note: "added a note on ",
     set_link: "set a link on ",
     set_control: "set a control on ",

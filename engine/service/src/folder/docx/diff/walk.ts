@@ -104,7 +104,6 @@ class SeqWalk {
       expressible: this.sw.expressible,
       elsewhere: this.elsewhere,
       copies: this.copies,
-      controls: (anchor) => this.view.base.slots?.get(anchor) ?? [],
       equations: (anchor) => this.view.base.equations?.get(anchor) ?? [],
       typedMarks: this.sw.newWordMarks === "typed",
       faces: (anchor) => this.view.base.faces?.get(anchor),

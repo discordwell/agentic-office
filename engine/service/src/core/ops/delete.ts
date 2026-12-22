@@ -13,7 +13,7 @@ import { styleNumbering } from "../styles/index.ts";
 import { child, children, type Named, type WPara } from "../wml/index.ts";
 import { contentProblem } from "./content.ts";
 import type { Carry } from "./carry.ts";
-import { resolveBreak, resolveControl } from "./drop.ts";
+import { controlOf, resolveBreak, resolveControl } from "./drop.ts";
 import { formatPlan, type FormatPlan } from "./format-plan.ts";
 import { resolveReplace, type ReplacePlan } from "./replace.ts";
 import { resolveTableDrop, type TableDrop } from "./table-delete.ts";
@@ -259,7 +259,7 @@ function resolveTarget(
   const t = located.value;
   if (c.drops === true && t.block.source.k === "sect")
     return resolveBreak(c, t, breaks.texts.has(t.block.source.para.at));
-  if (c.drops === true && t.block.source.k === "sdt") return resolveControl(c, t);
+  if (c.drops === true && controlOf(t) !== undefined) return resolveControl(c, t);
   if (TABLE_KINDS.has(t.block.kind)) {
     const stop = notEditable(c, t);
     if (stop !== null && stop.code !== "invalid_input") return refuse(stop);

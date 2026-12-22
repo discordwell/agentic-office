@@ -17,9 +17,10 @@ import {
 } from "../styles/index.ts";
 import { controlProps } from "./controls.ts";
 import { FieldReader } from "./fields.ts";
+import { formData } from "./form-field.ts";
 import { linkOfField } from "./link-field.ts";
 import type { Counted, ObjectPiece, Piece, Revision, ShapeProblem, WBlock } from "./model.ts";
-import { attr, child, children, text, toggleOn, type Named } from "./names.ts";
+import { attr, child, children, text, type Named } from "./names.ts";
 import { objectFacts, outermost, type ObjectFacts } from "./objects.ts";
 
 export interface ReadContext {
@@ -54,16 +55,6 @@ const NOTE_REFS: Readonly<Record<string, readonly ["fn" | "en", boolean]>> = {
   "w:footnoteRef": ["fn", true],
   "w:endnoteRef": ["en", true],
 };
-
-/** A begin w:fldChar's form check box state (17.16.7: w:checked, else w:default, else unticked), or null for none. */
-export function formBox(n: Named, fldChar: number): boolean | null {
-  const data = child(n, fldChar, "w:ffData");
-  const box = data < 0 ? -1 : child(n, data, "w:checkBox");
-  if (box < 0) return null;
-  const set = child(n, box, "w:checked");
-  const at = set >= 0 ? set : child(n, box, "w:default");
-  return at >= 0 && toggleOn(n, at);
-}
 
 export class InlineReader {
   readonly pieces: Piece[] = [];
@@ -361,7 +352,7 @@ export class InlineReader {
     const type = attr(this.ctx.n, c, "w", "fldCharType");
     if (type === "begin") {
       const outermost = !fields.active;
-      fields.marker("begin", s.run, [...this.revs], formBox(this.ctx.n, c));
+      fields.marker("begin", s.run, [...this.revs], formData(this.ctx.n, c));
       if (outermost) {
         this.fieldOuter = this.target;
         this.target = [];

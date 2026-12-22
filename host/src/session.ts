@@ -73,7 +73,7 @@ const ENTROPY: Entropy = { bytes: (n) => new Uint8Array(randomBytes(n)) };
 const SWITCHES: FolderSwitches = {
   shape: "person",
   fileChars: 12_000,
-  // A form field's line fills it (fill_slot by its tag, which the folder's base carries for this voice); a comment
+  // A form field's token with other words in its quotes fills it, by its place in the line (fill_place); a comment
   // line taken out deletes its thread (delete_comment), a box's ☐ written ☒ ticks it (set_check), a picture's alt
   // text changed in its token is written (set_alt), an equation's figures changed in its token rewrite it
   // (set_equation), the words in a text box's quotes are its paragraphs' (set_box), styles.md's last line sets the
@@ -81,7 +81,7 @@ const SWITCHES: FolderSwitches = {
   // notes.md line adds a note (insert_note): no typed tool sends these.
   expressible: new Set([
     ...expressibleOver(surfaceFor(CONTROL_SWITCHES).manifests.map((m) => m.name)),
-    "fill_slot",
+    "fill_place",
     "delete_comment",
     "set_check",
     "set_alt",

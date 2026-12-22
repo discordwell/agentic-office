@@ -2,6 +2,7 @@
 // link holds no link, as wrap.ts refuses one around a link already there. A new or unwrapped control's token is
 // declared from its words as the batch found them, so no note, fill or other such control may change those words.
 import type { RefusalReason } from "@agentic-office/contracts";
+import { filledAt } from "./fill.ts";
 import type { ConstructPlan } from "./resolve.ts";
 import type { WrapPlan } from "./wrap.ts";
 
@@ -32,7 +33,7 @@ function clashes(a: WrapPlan, b: ConstructPlan): boolean {
   if (b.k !== "fill") return false;
   const atoms = a.words.layout.segments.filter((s) => s.k === "atom" && holds(span, s));
   return b.items.some((i) => {
-    const at = i.k === "inline" ? i.slot.control.at : i.k === "merge" ? i.slot.field.at : -1;
+    const at = filledAt(i);
     return (
       i.target.anchor === anchor &&
       atoms.some((s) => s.k === "atom" && s.first <= at && at <= s.last)

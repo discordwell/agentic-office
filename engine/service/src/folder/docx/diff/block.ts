@@ -53,8 +53,6 @@ export interface BlockContext {
   readonly elsewhere: ReadonlySet<string>;
   /** The tokens a save makes on these lines (TextInput.copies). */
   readonly copies: Makes;
-  /** A block's content controls by tag, in order, where a save can fill one. */
-  readonly controls: (anchor: AnchorId) => readonly string[];
   /** A block's equations, as the parts of their forms (FolderBase.equations). */
   readonly equations: (anchor: AnchorId) => readonly (readonly EquationPart[] | null)[];
   /** New words carry the marks the line gives them (FolderSwitches.newWordMarks). */
@@ -228,7 +226,6 @@ function faceText(
     expressible: ctx.expressible,
     elsewhere: ctx.elsewhere,
     copies: ctx.copies,
-    controls: ctx.controls(a),
     equations: ctx.equations(a),
     typedMarks: ctx.typedMarks,
   });

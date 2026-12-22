@@ -18,6 +18,7 @@ export type DocOp =
   | SetParagraph
   | SetTable
   | FillSlot
+  | FillPlace
   | InsertNote
   | SetLink
   | SetControl
@@ -488,6 +489,16 @@ export interface FillSlot {
   readonly occurrence?: number;
   readonly text?: string;
   readonly blocks?: readonly NewBlock[];
+}
+/**
+ * Fill the form field at `place` (1-based, in reading order) of the block's: a content control that is no check box,
+ * by its words, or an older form field for text or with a list. A drop-down takes an item as it reads.
+ */
+export interface FillPlace {
+  readonly op: "fill_place";
+  readonly anchor: AnchorId;
+  readonly place: number;
+  readonly text: string;
 }
 /** A note reference after the words, and a new note that holds the blocks. */
 export interface InsertNote extends SpanRef {

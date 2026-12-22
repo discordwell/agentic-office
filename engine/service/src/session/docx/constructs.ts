@@ -1,6 +1,6 @@
 // The construct writes a proposal's live ops declare, as the checks take them: a link or a control on the block an
 // op names, a link on a new block that holds one or a paragraph moved with one, an entry by its namespace and key, a file property or a bookmark
-// by its name. Fills and notes are tracked, so they are not declared here.
+// by its name. Fills and notes are tracked, so they are not declared here, but the entry an older drop-down has chosen.
 import type {
   DeclaredConstruct,
   DocState,
@@ -10,11 +10,12 @@ import type {
   RenumberedNote,
 } from "@agentic-office/contracts";
 import { ledElsewhere } from "@agentic-office/contracts/marks";
-import type { AnchorId, OpId, StoryScope } from "@agentic-office/types";
+import type { AnchorId, FillPlace, OpId, StoryScope } from "@agentic-office/types";
 import { bindAnchors, matchedNotes } from "../../core/anchors/index.ts";
 import { byAnchor, shownStories } from "../../core/checks/index.ts";
 import { boxesIn } from "../../core/constructs/check.ts";
 import { wrappersIn } from "../../core/constructs/edges.ts";
+import { fillablesIn } from "../../core/constructs/fill-place.ts";
 import { FILE_PROPERTIES, packagePart, packageParts, samePart } from "../../core/opc/index.ts";
 import { boxLinks } from "../../core/projection/box-words.ts";
 import { viewOf } from "../../core/projection/view.ts";
@@ -44,6 +45,8 @@ export function declaredConstructs(
     )
       return [{ kind: "link", on: op.anchor, key: "" }];
     if (op.op === "set_control" || op.op === "set_check" || op.op === "set_alt")
+      return [{ kind: "control", on: op.anchor, key: "" }];
+    if (op.op === "fill_place" && choosesEntry(state, op))
       return [{ kind: "control", on: op.anchor, key: "" }];
     if (op.op === "add_bookmark") return [{ kind: "bookmark", on: op.anchor, key: op.name }];
     if (op.op === "set_custom_xml")
@@ -77,6 +80,15 @@ export function declaredConstructs(
     }
     return [];
   });
+}
+
+/** Whether the fill chose an entry of an older drop-down, which no revision records (write-older.ts). */
+function choosesEntry(state: DocState, op: FillPlace): boolean {
+  const bound = bindAnchors(viewOf(state.doc), state.anchors);
+  const at = bound.at.get(op.anchor);
+  const b = at === undefined ? undefined : bound.stories[at.story]?.story.blocks[at.block];
+  const field = b?.source.k === "p" ? fillablesIn(b.source.para.pieces)[op.place - 1] : undefined;
+  return field?.k === "field" && field.form?.k === "list";
 }
 
 /** A link and a control declared on each of `made` that holds one: the blocks of a copied story. */

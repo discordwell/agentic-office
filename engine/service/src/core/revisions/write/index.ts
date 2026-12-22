@@ -10,6 +10,7 @@ export {
 } from "./blocks.ts";
 export { type ReviewChoice } from "./decide.ts";
 export { idFloor, maxPackageId, RevisionIds } from "./ids.ts";
+export { heldSplices } from "./held.ts";
 export { paragraphSplices, type ParagraphEdit } from "./paragraph.ts";
 export { acceptRevisions, decideRevisions, rejectRevisions, type Decided } from "./review.ts";
 export { moveAsCut } from "./cut-moves.ts";

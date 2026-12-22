@@ -2,6 +2,7 @@
 // block-level content controls, and the custom XML that wraps blocks without being one.
 import type { RowHeight } from "@agentic-office/types";
 import { controlProps } from "./controls.ts";
+import { heldLine, holdsLine } from "./held.ts";
 import {
   CELL_REVISIONS,
   markProblems,
@@ -28,6 +29,7 @@ import type {
   WBlock,
   WCell,
   WPara,
+  WSdtBlock,
   WRow,
   WTable,
 } from "./model.ts";
@@ -161,7 +163,11 @@ function readCell(r: BlockReader, tc: number, cell: CellStyle): WCell {
   const mark = readMark(n, pr, CELL_REVISIONS);
   const outer = r.cell;
   r.cell = cell;
-  const blocks = underMark(r, mark, () => readBlocks(r, tc));
+  const blocks = heldCell(
+    n,
+    tc,
+    underMark(r, mark, () => readBlocks(r, tc)),
+  );
   r.cell = outer;
   return {
     at: tc,
@@ -219,26 +225,34 @@ function readTable(r: BlockReader, tbl: number): WTable {
   return { k: "tbl", at: tbl, styleId, rows };
 }
 
-/**
- * A block-level content control. A check box one around one paragraph reads as that paragraph holding the control,
- * as an inline check box does, so its state shows and a tick is a change of the paragraph.
- */
+/** The blocks of a cell; those of one a control stands round, as Word puts a field in an empty cell, by held.ts. */
+function heldCell(n: Named, tc: number, blocks: readonly WBlock[]): readonly WBlock[] {
+  const content = n.t.parent[tc] ?? -1;
+  const sdt = n.name[content] === "w:sdtContent" ? (n.t.parent[content] ?? -1) : -1;
+  const [only, more] = blocks;
+  if (sdt < 0 || children(n, content).length !== 1 || only?.k !== "p" || more !== undefined)
+    return blocks;
+  const props = controlProps(n, sdt);
+  return holdsLine(props) ? [heldLine(only, sdt, props)] : blocks;
+}
+
+/** A block-level content control; one round one paragraph may read as that paragraph holding it (held.ts). */
 function readSdtBlock(r: BlockReader, sdt: number): WBlock {
   const props = controlProps(r.n, sdt);
   const inner = props.content < 0 ? [] : children(r.n, props.content);
   const only = inner.length === 1 && r.n.name[inner[0] ?? -1] === "w:p" ? (inner[0] ?? -1) : -1;
-  if (props.box !== null && only >= 0) {
-    const p = readParagraph(r, only);
-    const tag = props.tag ?? props.title ?? "";
-    return { ...p, pieces: [{ k: "control", at: sdt, tag, props, children: p.pieces, revs: [] }] };
-  }
-  return {
+  const block = (blocks: readonly WBlock[]): WSdtBlock => ({
     k: "sdt",
     at: sdt,
     tag: props.tag ?? "",
     props,
-    blocks: props.content < 0 ? [] : readBlocks(r, props.content),
-  };
+    blocks,
+  });
+  if (only >= 0 && holdsLine(props)) {
+    const p = readParagraph(r, only);
+    return { ...heldLine(p, sdt, props), held: block([p]) };
+  }
+  return block(props.content < 0 ? [] : readBlocks(r, props.content));
 }
 
 /** The blocks inside a container: a body, a cell, a note, a comment, a header or a text box. */

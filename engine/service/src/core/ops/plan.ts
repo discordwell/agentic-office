@@ -5,7 +5,12 @@ import { DOC_MAX_OPS, opIssues, type ApplyContext, type RefusalReason } from "@a
 import type { AnchorId, DocOp, OpId } from "@agentic-office/types";
 import { resolveComment, type CommentPlan } from "../comments/resolve.ts";
 import { resolveContents, type ContentsPlan } from "./contents.ts";
-import { constructClash, resolveConstruct, type ConstructPlan } from "../constructs/index.ts";
+import {
+  constructClash,
+  filledAt,
+  resolveConstruct,
+  type ConstructPlan,
+} from "../constructs/index.ts";
 import type { Region } from "./diff.ts";
 import { resolveDelete, wholeOf, type DeletePlan } from "./delete.ts";
 import { rechained } from "./drop.ts";
@@ -96,7 +101,7 @@ function constructOverlap(plans: readonly Plan[]): RefusalReason | null {
     }
     if (p.k !== "fill") continue;
     for (const i of p.items) {
-      const key = `${i.target.anchor}|${i.k === "merge" ? i.slot.field.at : i.k === "inline" ? i.slot.control.at : i.slot.sdt.at}`;
+      const key = `${i.target.anchor}|${filledAt(i)}`;
       const prior = filled.get(key);
       if (prior !== undefined)
         return { code: "batch_overlap", first: prior, second: p.index, anchor: i.target.anchor };
@@ -284,6 +289,7 @@ function resolveWrite(
     case "set_table":
       return resolveTableFormat(c, op, index, id);
     case "fill_slot":
+    case "fill_place":
     case "insert_note":
     case "set_link":
     case "set_control":

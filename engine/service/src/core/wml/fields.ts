@@ -1,6 +1,7 @@
 // Complex fields (ECMA-376 17.16.18): a begin marker, the instruction, a separate marker, the last result, and an
 // end marker, each in its own run, possibly across paragraphs. Only the outermost field becomes one piece; a field
 // nested in its result is part of that result, and one nested in its code is { its code } there, as Word shows codes.
+import type { FormData } from "./form-field.ts";
 import type { Piece, Revision } from "./model.ts";
 
 interface OpenField {
@@ -12,7 +13,7 @@ interface OpenField {
   readonly revs: readonly Revision[];
   /** The phase of each field open inside this one, the innermost last. */
   inner: ("instr" | "result")[];
-  readonly box: boolean | null;
+  readonly data: FormData;
 }
 
 export type FieldEvent = "begin" | "separate" | "end";
@@ -53,20 +54,20 @@ export class FieldReader {
   }
 
   /**
-   * A field marker in the run at token `run`; `box`, a begin marker's form check box state. Returns the finished field
-   * when the outermost one ends.
+   * A field marker in the run at token `run`; `data`, a begin marker's form data. Returns the finished field when the
+   * outermost one ends.
    */
   marker(
     event: FieldEvent,
     run: number,
     revs: readonly Revision[],
-    box: boolean | null = null,
+    data: FormData = {},
   ): Piece | null {
     const f = this.open;
     if (event === "begin") {
       if (f === null) {
         this.separate = -1;
-        this.open = { codes: [""], phase: "instr", result: [], at: run, revs, inner: [], box };
+        this.open = { codes: [""], phase: "instr", result: [], at: run, revs, inner: [], data };
       } else {
         if (inCode(f)) f.codes.push("");
         f.inner.push("instr");
@@ -109,7 +110,7 @@ export class FieldReader {
       at: f.at,
       end,
       revs: f.revs,
-      ...(f.box === null ? {} : { box: f.box }),
+      ...f.data,
     };
   }
 }

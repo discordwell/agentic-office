@@ -23,6 +23,8 @@ export interface ControlProps {
   readonly items: readonly { readonly display: string; readonly value: string }[];
   /** w:showingPlcHdr: the content is the placeholder, not a value. */
   readonly placeholder: boolean;
+  /** w:placeholder: the control names a prompt of its own, which it shows again when emptied. */
+  readonly prompt: boolean;
   /** w:dataBinding: Word fills the content from a custom XML part. */
   readonly bound: boolean;
   /** The file property a binding to the core properties names, such as "title"; null for none or another part. */
@@ -170,6 +172,7 @@ export function controlProps(n: Named, sdt: number): ControlProps {
     lock: lockEl < 0 ? "none" : (LOCKS[wVal(n, lockEl) ?? ""] ?? "none"),
     items: itemsOf(n, pr),
     placeholder: showing >= 0,
+    prompt: pr >= 0 && child(n, pr, "w:placeholder") >= 0,
     bound: pr >= 0 && child(n, pr, "w:dataBinding") >= 0,
     property: propertyOf(n, pr < 0 ? -1 : child(n, pr, "w:dataBinding")),
     pr,

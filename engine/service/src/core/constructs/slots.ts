@@ -139,25 +139,6 @@ export function slotKind(s: Slot): SlotKind | null {
   return s.where === "block" ? (props.kind === "rich_text" ? "block" : null) : KIND[props.kind];
 }
 
-/** A date picker a fill takes: the title or name it goes by, and the format it shows its date in. */
-export interface DateForm {
-  readonly name: string;
-  readonly format: string;
-}
-
-/** The date pickers among these blocks that a fill takes, in order (the folder's guide names their formats). */
-export function dateForms(blocks: readonly ViewBlock[]): DateForm[] {
-  // Where a block sits does not change its slots' kinds.
-  const at: SlotAt = { anchor: "" as AnchorId, story: -1, block: -1 };
-  return blocks.flatMap((b) =>
-    blockSlots(b, at).flatMap((s) =>
-      s.by === "control" && s.where === "inline" && slotKind(s) === "date"
-        ? [{ name: s.control.props.title ?? s.name, format: s.control.props.date?.format ?? "" }]
-        : [],
-    ),
-  );
-}
-
 /** The names doc.fill takes, each with its kind, title and first anchor, in document order. */
 export function fillable(slots: readonly Slot[]): SlotCandidate[] {
   const out: SlotCandidate[] = [];

@@ -149,7 +149,7 @@ export function renderFolder(
     counted: src.changes,
     cites: sw.cites === true,
     protection: src.protection ?? null,
-    dates: src.dates ?? [],
+    ...(src.forms === undefined ? {} : { forms: src.forms }),
     sections: src.sections !== undefined,
     copies: (src.copies?.length ?? 0) > 0,
     properties: props.properties !== undefined,

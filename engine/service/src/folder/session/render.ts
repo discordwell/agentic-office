@@ -11,7 +11,6 @@ import type {
   ReadInput,
   ReadOutput,
   Refused,
-  SlotKind,
   ViewContext,
 } from "@agentic-office/contracts";
 import type { FolderBase, FolderFile, FolderSwitches } from "@agentic-office/contracts/folder";
@@ -163,29 +162,6 @@ async function partsOpen(doc: DocSession, file: FileId, call: CallId): Promise<b
   return "protectedParts" in out && !out.protectedParts.some((p) => CLOSED.has(p));
 }
 
-/** The slots a line shows as ⟦control "…"⟧. */
-const INLINE: ReadonlySet<SlotKind> = new Set([
-  "rich_text",
-  "plain_text",
-  "combo_box",
-  "drop_down",
-  "date",
-]);
-
-/** Each block's content controls by tag, from doc.outline, which lists the names doc.fill takes. */
-async function slotsOf(
-  doc: DocSession,
-  file: FileId,
-  call: CallId,
-): Promise<ReadonlyMap<AnchorId, readonly string[]>> {
-  const out = await doc.outline({ doc: file }, call);
-  const slots = "slots" in out ? out.slots : [];
-  const by = new Map<AnchorId, string[]>();
-  for (const s of slots)
-    if (INLINE.has(s.kind)) by.set(s.anchor, [...(by.get(s.anchor) ?? []), s.name]);
-  return by;
-}
-
 /**
  * The folder of the document's draft as it is now; a read opens the draft and follows a person's newer version.
  * `turn`: the folder's base, whose files a rendering later in the turn keeps; null at the turn's start, which keeps
@@ -201,9 +177,7 @@ export async function renderDraft(
 ): Promise<Rendered> {
   for (let i = 0; i < READS; i++) {
     const r = await readOnce(doc, file, sw, call, turn, laidOut);
-    if (r === null) continue;
-    if (!sw.expressible.has("fill_slot")) return r;
-    return { ...r, base: { ...r.base, slots: await slotsOf(doc, file, call()) } };
+    if (r !== null) return r;
   }
   throw new Error(`the draft of ${file} kept moving while the folder read it`);
 }

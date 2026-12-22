@@ -14,6 +14,7 @@ import { AnchorMapMismatch, bindAnchors } from "../anchors/bind.ts";
 import { matchedNotes } from "../anchors/note-names.ts";
 import { boxChecked, boxesIn } from "../constructs/check.ts";
 import { wrappersIn } from "../constructs/edges.ts";
+import { listsIn } from "../constructs/older.ts";
 import {
   CONTENT_TYPES_PART,
   contentTypeOf,
@@ -74,6 +75,7 @@ function wrapperFacts(state: DocState): Map<AnchorId, Wrappers> | null {
             p.k === "link" ? `link ${p.target}` : `control ${p.props.tag ?? ""}`,
           ),
           ...boxesIn(pieces).map((x, k) => `control box ${k + 1} ${boxChecked(x) ? "on" : "off"}`),
+          ...listsIn(pieces).map((x, k) => `control list ${k + 1} ${x.chosen}`),
         ].sort();
         if (anchor === undefined || facts.length === 0) return;
         const shown = (of: typeof pieces): string => present(of, bound.view.wdoc).text;

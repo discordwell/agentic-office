@@ -2,6 +2,7 @@
 // shows field codes (Alt+F9). Words written in a field's place follow a picture, a format or an IF's branches only
 // where the agent can read them; a code that decides nothing stays out of the token.
 import { fieldName } from "../wml/index.ts";
+import { atomToken, quote } from "./coverage.ts";
 
 /** \* formats that set no words: they keep the result's look, or name the default numbers. */
 const LOOK_ONLY: ReadonlySet<string> = new Set(["MERGEFORMAT", "CHARFORMAT", "ARABIC"]);
@@ -42,3 +43,7 @@ export function fieldLabel(code: string, result: string): string {
   const rest = oneLine(code.replace(/^\s*[^\s\\]+/u, ""));
   return rest === "" ? name : `${name} ${rest}`;
 }
+
+/** The whole token of a field that shows these words: '⟦field PAGE: "4"⟧', or its name alone where it shows none. */
+export const fieldToken = (code: string, result: string): string =>
+  atomToken(`field ${fieldLabel(code, result)}${result === "" ? "" : `: ${quote(result)}`}`);

@@ -1,7 +1,7 @@
 // README.md's Holds line: what the body holds that is not plain text, each kind counted, and the file's pending
 // changes by author, as a save's receipt counts them; and the counts the guide's other sentences are told by.
 import type { PendingChange, ProjectedBlock, TextBlock } from "@agentic-office/contracts";
-import { boxState, equationForm, isEquation } from "@agentic-office/contracts/marks";
+import { boxState, equationForm, isEquation, isForm } from "@agentic-office/contracts/marks";
 import { plural, type AuthorChanges } from "@agentic-office/contracts/view";
 import { ownChanges } from "./changes.ts";
 
@@ -17,6 +17,14 @@ export const fieldCodes = (blocks: readonly ProjectedBlock[]): boolean =>
     tokensOf(b).some(
       (t) => t.t === "atom" && t.atom === "field" && /^⟦field [^\s:⟧]+ /u.test(t.token),
     ),
+  );
+/** The older form fields for text or with a list that the blocks show, by their codes. */
+export const olderForms = (blocks: readonly ProjectedBlock[]): number =>
+  blocks.reduce(
+    (n, b) =>
+      n +
+      tokensOf(b).filter((t) => t.t === "atom" && t.atom === "field" && isForm(t.token)).length,
+    0,
   );
 /** The check boxes the blocks show, which are control atoms too. */
 export const boxes = (blocks: readonly ProjectedBlock[]): number =>

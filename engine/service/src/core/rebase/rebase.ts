@@ -14,6 +14,7 @@ import type {
 import type {
   AnchorId,
   DocOp,
+  FillSlot,
   NewBlock,
   OpId,
   RevisionKey,
@@ -65,6 +66,7 @@ const TARGETS: Targets = {
   set_paragraph: one,
   set_table: one,
   fill_slot: none,
+  fill_place: one,
   insert_note: withLikes,
   set_link: one,
   set_control: one,
@@ -113,7 +115,7 @@ function wholeTables(state: DocState, anchors: readonly AnchorId[]): AnchorId[] 
 }
 
 /** The blocks a fill names: those of the slots its name and occurrence pick in the draft. */
-function slotTargets(state: DocState, op: Extract<DocOp, { op: "fill_slot" }>): AnchorId[] {
+function slotTargets(state: DocState, op: FillSlot): AnchorId[] {
   const b = bound(state);
   if (b === null) return [];
   const named = slotsOf(b).filter((x) => x.by === op.by && x.name === op.name);
@@ -158,7 +160,7 @@ function yoursOf(op: DocOp): string {
     return op.blocks.map(newText).join("\n");
   if (op.op === "fill_slot") return op.text ?? (op.blocks ?? []).map(newText).join("\n");
   if (op.op === "set_custom_xml") return op.value ?? "";
-  if (op.op === "add_comment" || op.op === "reply_comment") return op.text;
+  if (op.op === "add_comment" || op.op === "reply_comment" || op.op === "fill_place") return op.text;
   if (op.op === "set_style") return `style "${op.style}"`;
   if (op.op === "set_list")
     return op.remove === true ? "out of its list" : `in a list at level ${op.level ?? "of like"}`;

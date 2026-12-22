@@ -1,14 +1,21 @@
-// What a line's changed ⟦…⟧ tokens write: a content control's words, a check box's state, a picture's alt text and an
+// What a line's changed ⟦…⟧ tokens write: a form field's words, a check box's state, a picture's alt text and an
 // equation's form each have an operation of their own, beside the text edit of the words around them.
-import { altAsked, altOf, boxState, isEquation } from "@agentic-office/contracts/marks";
+import {
+  altAsked,
+  altOf,
+  boxState,
+  formKind,
+  formText,
+  isEquation,
+  isForm,
+} from "@agentic-office/contracts/marks";
 import type { DocOp } from "@agentic-office/types";
 import { equationWrite } from "./equations.ts";
 import type { Refusal } from "./problems.ts";
 import type { TextInput } from "./text.ts";
 import type { Unit } from "./units.ts";
 
-const CONTROL = /^⟦control "(.*)"⟧$/u;
-const isControl = (u: Unit): boolean => u.kind === "atom" && CONTROL.test(u.ch);
+const isField = (u: Unit): boolean => u.kind === "atom" && isForm(u.ch);
 const isBox = (u: Unit): boolean => u.kind === "atom" && boxState(u.ch) !== null;
 const isPicture = (u: Unit): boolean => u.kind === "atom" && altOf(u.ch) !== null;
 const isEq = (u: Unit): boolean => u.kind === "atom" && isEquation(u.ch);
@@ -83,14 +90,14 @@ function writeOf(
     const picture = nth(isPicture, x.before, w, i) + 1;
     return { op: text === null ? null : { op: "set_alt", anchor, picture, text } };
   }
-  const name = input.controls[nth(isControl, x.before, w, i)];
-  if (name === undefined || !isControl(had) || !isControl(now)) return null;
-  return { op: { op: "fill_slot", by: "control", name, text: CONTROL.exec(now.ch)?.[1] ?? "" } };
+  if (!can("fill_place", isField) || formKind(had.ch) !== formKind(now.ch)) return null;
+  const place = nth(isField, x.before, w, i) + 1;
+  return { op: { op: "fill_place", anchor, place, text: formText(now.ch) } };
 }
 
 /**
- * A stretch whose only change among its atoms is one these operations write: each such control filled by its tag
- * (fill_slot), box ticked (set_check), alt text written (set_alt) or equation rewritten (set_equation), and the
+ * A stretch whose only change among its atoms is one these operations write: each such field filled by its place
+ * (fill_place), box ticked (set_check), alt text written (set_alt) or equation rewritten (set_equation), and the
  * stretch's text with those atoms as the file has them, which the op then writes. An equation whose new form has a new
  * structure keeps its new token, a new equation in its place (TextInput.copies); one whose form a line cannot write is
  * refused, and the agent's text takes it back as it was. null when it is none of these.

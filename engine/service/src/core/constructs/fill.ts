@@ -1,6 +1,7 @@
 // fill_slot resolved: the content controls whose w:tag is the name, or the MERGEFIELDs of that name, every one unless
 // `occurrence` picks one. Each is checked as an edit target first: the story's editability and the policy, then the
-// control's kind, lock and list, a merge field's form, and any pending change inside it. Typed, never forced.
+// control's kind, lock and list, a merge field's form, and any pending change inside it, as fill_place checks the one
+// field it names (fill-place.ts). Typed, never forced.
 import type { ReceiptNote, RefusalReason } from "@agentic-office/contracts";
 import type { FillSlot, OpId } from "@agentic-office/types";
 import { layoutOf, type Layout } from "../ops/layout.ts";
@@ -18,6 +19,7 @@ import { markupIn } from "../ops/text.ts";
 import type { DateControl, Named, Revision, WPara } from "../wml/index.ts";
 import { dateOf } from "./date.ts";
 import { textBlocks } from "./new-links.ts";
+import type { OlderItem } from "./older.ts";
 import { nearestSlots, slotKind, slotsOf, type Slot } from "./slots.ts";
 import { issue } from "./words.ts";
 
@@ -47,7 +49,18 @@ export type FillItem =
       readonly slot: Extract<Slot, { where: "block" }>;
       /** Texts only: a block control's fill writes no link (fill_block_links). */
       readonly blocks: readonly { readonly text: string }[];
-    };
+    }
+  | OlderItem;
+
+/** The element a fill writes at, which no other fill of the batch may. */
+export const filledAt = (i: FillItem): number =>
+  i.k === "inline"
+    ? i.slot.control.at
+    : i.k === "merge"
+      ? i.slot.field.at
+      : i.k === "block"
+        ? i.slot.sdt.at
+        : i.field.at;
 
 export interface FillPlan {
   readonly k: "fill";
@@ -66,7 +79,7 @@ function targetOf(c: Context, s: Slot): Target | null {
     : { anchor: s.anchor, story, index: s.block, block };
 }
 
-function revisionProblem(
+export function revisionProblem(
   c: Context,
   t: Target,
   revs: readonly Revision[],
@@ -90,7 +103,7 @@ function revisionProblem(
 }
 
 /** The pending changes inside a laid-out slot, the first one's text. */
-function pendingIn(layout: Layout): { revs: readonly Revision[]; text: string } {
+export function pendingIn(layout: Layout): { revs: readonly Revision[]; text: string } {
   for (const s of layout.segments) {
     const revs = s.k === "atom" || s.k === "gone" ? s.revs : s.leaf.revs;
     if (revs.length > 0) return { revs, text: s.k === "text" ? s.text : "" };
@@ -126,28 +139,42 @@ function controlProblem(
     return { code: "protected_part", anchor: t.anchor, part: "locked_control" };
   const bad = valueProblem(op, s.where === "block" ? "blocks" : "text", path);
   if (bad !== null) return bad;
-  if (
-    props.kind === "drop_down" &&
-    !props.items.some((i) => i.display === op.text || i.value === op.text)
-  )
-    return issue(
-      `${path}.text`,
-      `"${op.text ?? ""}" is not an item of the drop-down "${s.name}"`,
-      `one of: ${props.items.map((i) => `"${i.display}"`).join(", ")}`,
-      props.items[0]?.display ?? null,
-    );
+  const items = props.items.map((i) => i.display);
+  if (props.kind === "drop_down" && !items.includes(op.text ?? ""))
+    return listProblem(op.text ?? "", s.name, items, path);
   return dateProblem(props.date, op.text ?? "", path);
 }
 
+/** Words that are no entry of the list a drop-down holds them to, with the list. */
+export const listProblem = (
+  text: string,
+  name: string,
+  items: readonly string[],
+  path: string,
+): RefusalReason =>
+  issue(
+    `${path}.text`,
+    `"${text}" is not an item of the drop-down${name === "" ? "" : ` "${name}"`}`,
+    `one of: ${items.map((i) => `"${i}"`).join(", ")}`,
+    items[0] ?? null,
+  );
+
 /** A date picker's text read as a date (date.ts), or null for any other control. */
-const pickedDate = (date: DateControl | null, text: string): ReturnType<typeof dateOf> =>
+const pickedDate = (
+  date: Pick<DateControl, "format" | "lid"> | null,
+  text: string,
+): ReturnType<typeof dateOf> =>
   date === null || date.format === null ? null : dateOf(text, { ...date, format: date.format });
 
 /**
  * A date picker takes a date as it shows one, so the line reads back as written: a date in another form is refused
  * with the text the control would show.
  */
-function dateProblem(date: DateControl | null, text: string, path: string): RefusalReason | null {
+export function dateProblem(
+  date: Pick<DateControl, "format" | "lid"> | null,
+  text: string,
+  path: string,
+): RefusalReason | null {
   if (date === null || date.format === null) return null;
   const read = pickedDate(date, text);
   if (read === null)
@@ -223,7 +250,7 @@ function mergeItem(
     : found({ k: "merge", target: t, n, slot: s, text: op.text ?? "" });
 }
 
-function itemOf(c: Context, s: Slot, op: FillSlot, path: string): Found<FillItem> {
+export function itemOf(c: Context, s: Slot, op: FillSlot, path: string): Found<FillItem> {
   const t = targetOf(c, s);
   const n = t === null ? undefined : c.wdoc.stories.find((x) => x.scope === t.block.scope)?.named;
   if (t === null || n === undefined)
@@ -271,6 +298,13 @@ function holds(item: FillItem): string | null {
   return null;
 }
 
+/** A caller that fills by name may give an item's stored value: the list shows, and the control then says, its words. */
+function asShown(s: Slot, op: FillSlot): FillSlot {
+  const items = s.by === "control" && s.where === "inline" ? s.control.props.items : [];
+  const item = items.find((i) => i.display === op.text) ?? items.find((i) => i.value === op.text);
+  return item === undefined ? op : { ...op, text: item.display };
+}
+
 export function resolveFill(c: Context, op: FillSlot, index: number, id: OpId): Found<FillPlan> {
   const path = `ops[${index}]`;
   const all = slotsOf(c.bound);
@@ -293,7 +327,7 @@ export function resolveFill(c: Context, op: FillSlot, index: number, id: OpId): 
   }
   const items: FillItem[] = [];
   for (const s of picked) {
-    const item = itemOf(c, s, op, path);
+    const item = itemOf(c, s, asShown(s, op), path);
     if (!item.ok) return item;
     items.push(item.value);
   }

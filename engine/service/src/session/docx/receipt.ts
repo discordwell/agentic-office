@@ -108,6 +108,7 @@ function laterAsked(
     case "delete_comment":
       return commentAsked(op, id, before, effect);
     case "fill_slot":
+    case "fill_place":
     case "insert_note":
     case "set_link":
     case "set_control":

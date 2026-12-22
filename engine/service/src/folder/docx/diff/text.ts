@@ -56,8 +56,6 @@ export interface TextInput {
    * refusal, and an equation whose changed form cannot be written in place is made anew from it.
    */
   readonly copies: Makes;
-  /** The block's content controls by tag, in order, where a save can fill one; empty where it cannot. */
-  readonly controls: readonly string[];
   /** The block's equations in order, as the parts of their forms (FolderBase.equations); empty where none. */
   readonly equations: readonly (readonly EquationPart[] | null)[];
   /** New words carry the marks the line gives them (FolderSwitches.newWordMarks). */

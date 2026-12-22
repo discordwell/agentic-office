@@ -14,7 +14,7 @@ import { marksOf, otherSignature, textSlot } from "../styles/index.ts";
 import type { ObjectPiece, Piece, Revision, WDoc } from "../wml/index.ts";
 import { altLabel, boxLabel } from "@agentic-office/contracts/marks";
 import { atomKindOf, atomToken, levelOf, quote } from "./coverage.ts";
-import { fieldLabel } from "./field-code.ts";
+import { fieldToken } from "./field-code.ts";
 import { ownsFace, runLook, Styled, type LookBase } from "./looks.ts";
 
 export interface RawPending {
@@ -292,10 +292,9 @@ class Presenter {
       this.box(p.box, p.result);
       return;
     }
-    const result = this.plain(p.result).text;
-    const shows = result === "" ? "" : `: ${quote(result)}`;
-    const label = `field ${fieldLabel(p.instr, result)}${shows}`;
-    const token = atomToken(label);
+    const words = this.plain(p.result).text;
+    const list = p.form?.k === "list" ? p.form : undefined;
+    const token = fieldToken(p.instr, list === undefined ? words : (list.entries[list.chosen] ?? ""));
     this.record(p.revs, token);
     if (removes(p.revs)) return;
     if (levelOf(p.construct) !== "atom") {

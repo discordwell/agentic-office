@@ -46,7 +46,7 @@ import {
   type WDoc,
   type WPara,
 } from "../../../core/index.ts";
-import { bookmarkNames, dateForms, slotsInUse, type DateForm } from "../../../core/constructs/index.ts";
+import { bookmarkNames, formFacts, slotsInUse, type FormFacts } from "../../../core/constructs/index.ts";
 import type { AuthorChanges } from "@agentic-office/contracts/view";
 import { styleMarksOf } from "../../../core/marks/index.ts";
 import { fieldCopies } from "../../../core/ops/field-copy.ts";
@@ -126,8 +126,8 @@ export interface FolderSource {
   readonly unused?: readonly string[];
   /** The look of each paragraph style no line shows, where faces show (unused-styles.ts). */
   readonly unseen?: ReadonlyMap<string, StyleLook>;
-  /** The date pickers a fill takes, with the format each shows its date in. */
-  readonly dates?: readonly DateForm[];
+  /** What the form fields a fill takes take: a date's format, a list. */
+  readonly forms?: FormFacts;
   /** Each section's page setup, where faces show (sections.ts). */
   readonly sections?: SectionLines;
   /** Word's Restrict Editing, where the file enforces it; null where it does not. */
@@ -360,7 +360,7 @@ export function folderSource(
       ...(language === undefined ? {} : { language }),
       ...(marked === undefined ? {} : { marked }),
     },
-    dates: dateForms(view.stories.flatMap((s) => s.blocks)),
+    forms: formFacts(view.stories.flatMap((s) => s.blocks)),
     ...(sections === undefined ? {} : { sections }),
     ...(pageCount === null ? {} : { pageCount }),
     ...(bookmarks.length === 0 ? {} : { bookmarks }),

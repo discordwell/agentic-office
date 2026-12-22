@@ -47,11 +47,14 @@ function pendingOf(
 }
 
 /**
- * An inline control's token as the words it holds: ⟦control "x"⟧ reads x; a check box's as a box, either state, and a
- * picture's as the picture: a tick and an alt text are no revisions, and honesty compares them apart (constructs.ts).
+ * An inline control's token as the words it holds: ⟦control "x"⟧ reads x; a check box's as a box, either state, an older
+ * drop-down's as one with no entry said, and a picture's as the picture: a tick, a choice and an alt text are no
+ * revisions, and honesty compares them apart (constructs.ts).
  */
 export function flattenControls(shown: string): string {
-  const text = withoutAlt(shown).replace(/⟦check box [☐☒]⟧/gu, "⟦check box⟧");
+  const text = withoutAlt(shown)
+    .replace(/⟦check box [☐☒]⟧/gu, "⟦check box⟧")
+    .replace(/⟦field FORMDROPDOWN: "[^⟦⟧]*"⟧/gu, "⟦field FORMDROPDOWN⟧");
   let out = "";
   let at = 0;
   for (;;) {

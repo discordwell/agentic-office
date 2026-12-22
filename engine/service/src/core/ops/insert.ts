@@ -94,13 +94,14 @@ function positionOf(t: Target): Found<{ readonly at: Target; readonly element: n
     );
   if (s.k === "tbl") return found({ at: t, element: s.table.at });
   if (s.k === "sdt") return found({ at: t, element: s.sdt.at });
-  if (s.k === "p") return found({ at: t, element: s.para.at });
+  if (s.k === "p") return found({ at: t, element: s.para.held?.at ?? s.para.at });
   const anchor = anchorAtPath(t, t.block.path.slice(0, -1));
   // On a paragraph of its own, as a cover's text box or a section break a save writes: the paragraph is the place.
   const i = anchor === null ? -1 : t.story.anchors.indexOf(anchor);
   const block = t.story.story.blocks[i];
-  if (anchor === null || block === undefined) return found({ at: t, element: s.para.at });
-  return found({ at: { anchor, story: t.story, index: i, block }, element: s.para.at });
+  const element = s.para.held?.at ?? s.para.at;
+  if (anchor === null || block === undefined) return found({ at: t, element });
+  return found({ at: { anchor, story: t.story, index: i, block }, element });
 }
 
 interface Like {

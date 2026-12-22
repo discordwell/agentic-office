@@ -313,7 +313,6 @@ function editPart(
     expressible: p.ctx.expressible,
     elsewhere: p.ctx.elsewhere,
     copies: p.ctx.copies,
-    controls: p.ctx.controls(id),
     equations: p.ctx.equations(id),
     typedMarks: p.ctx.typedMarks,
   });

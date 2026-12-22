@@ -207,7 +207,7 @@ function contentStart(e: ParagraphEdit): number {
 }
 
 /** The runs of a region's new text: one with the copied properties, or one per piece the agent marked. */
-function newRuns(e: ParagraphEdit, w: W, r: Region, source: number | undefined): string {
+export function newRuns(e: ParagraphEdit, w: W, r: Region, source: number | undefined): string {
   const wrap = (inner: string): string =>
     inner === "" ? "" : `<${w.el("rPr")}>${inner}</${w.el("rPr")}>`;
   const mark = source === undefined ? markItems(e.n, e.para.at) : null;
@@ -230,7 +230,7 @@ function newRuns(e: ParagraphEdit, w: W, r: Region, source: number | undefined):
     .join("");
 }
 
-function insertionXml(
+export function insertionXml(
   w: W,
   runs: string,
   join: boolean,

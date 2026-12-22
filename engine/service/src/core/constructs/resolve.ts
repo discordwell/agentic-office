@@ -2,6 +2,7 @@
 // tick, a picture's alt text and the file's properties, and a bookmark around words.
 import type {
   AddBookmark,
+  FillPlace,
   FillSlot,
   InsertNote,
   OpId,
@@ -22,12 +23,14 @@ import { resolveEntry, type EntryPlan } from "./entry.ts";
 import { resolveBox, type BoxPlan } from "./box.ts";
 import { resolveEquation, type EquationPlan } from "./equation.ts";
 import { resolveFill, type FillPlan } from "./fill.ts";
+import { resolveFillPlace } from "./fill-place.ts";
 import { resolveNote, type NotePlan } from "./note.ts";
 import { resolveProperties, type PropertiesPlan } from "./properties.ts";
 import { resolveWrap, type WrapPlan } from "./wrap.ts";
 
 export type ConstructOp =
   | FillSlot
+  | FillPlace
   | InsertNote
   | SetLink
   | SetControl
@@ -61,6 +64,8 @@ export function resolveConstruct(
   switch (op.op) {
     case "fill_slot":
       return resolveFill(c, op, index, id);
+    case "fill_place":
+      return resolveFillPlace(c, op, index, id);
     case "insert_note":
       return resolveNote(c, op, index, id);
     case "set_link":

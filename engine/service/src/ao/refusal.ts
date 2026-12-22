@@ -13,6 +13,8 @@ const words = (text: string): string => text.replaceAll("_", " ");
 const who = (author: string): string => (author === "" ? "no author" : author);
 const LEAVE = "leave the line as it was";
 const PART = `it is in a part of the document a save cannot change here: ${LEAVE}.`;
+const LOCKED = `this form field is locked in the file (its contents cannot be edited), in Word too: ${LEAVE}, and tell the user.`;
+const KEPT_ELSEWHERE = `Word keeps what this form field shows elsewhere in the file, as data or a picture, and would not show words written here: ${LEAVE}, and tell the user.`;
 /** What else a table's line takes than its style (folder/docx/parse/table-words.ts, diff/looks.ts, table-line.ts). */
 const TABLE_WORDS = `Name one of those or a built-in one, as [Table Grid]; the other words a table's line takes are its look: ${TABLE_TAKES.join(" · ")}, joined by " · ".`;
 /** A fill typed on an old table's line, which reads as its style's name (diff/looks.ts readLook): where it goes. */
@@ -110,11 +112,13 @@ const SAID: { readonly [K in Code]?: (r: Of<K>) => string | null } = {
   protected_part: (r) =>
     r.part === "section_properties"
       ? "a paragraph with words and the section break after them are one paragraph: delete both lines, or keep both."
-      : PART,
+      : r.part === "locked_control"
+        ? LOCKED
+        : PART,
   read_only_scope: () => PART,
   opaque_target: () => `it holds an object a save cannot change or delete: ${LEAVE}.`,
   unsupported_in_v1: (r) =>
-    `a save cannot do this yet (${words(r.capability)}): ${LEAVE}, or tell the user.`,
+    r.capability === "fill_kind" ? KEPT_ELSEWHERE : `a save cannot do this yet (${words(r.capability)}): ${LEAVE}, or tell the user.`,
   style_not_found: (r) =>
     r.type === "table" && shadeOf(r.style) !== null
       ? filled(r.style, shadeOf(r.style) ?? "")

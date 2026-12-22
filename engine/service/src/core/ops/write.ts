@@ -22,6 +22,7 @@ import {
   idFloor,
   movedAway,
   newParagraphs,
+  heldSplices,
   paragraphSplices,
   RevisionIds,
   splitFormatsNumbered,
@@ -104,7 +105,9 @@ function writeReplace(w: Writer, wdoc: WDoc, plan: ReplacePlan, all: readonly Pl
     own: ownBy(w.ctx.stamp),
     copies,
   };
-  part.splices.push(...paragraphSplices(edit, w.ids, w.ctx.stamp));
+  part.splices.push(
+    ...(heldSplices(edit, w.ids, w.ctx.stamp) ?? paragraphSplices(edit, w.ids, w.ctx.stamp)),
+  );
 }
 
 function writeInsert(

@@ -48,6 +48,7 @@ import { excerpts, withNoteMarks, type Excerpt } from "./excerpts.ts";
 import { faceSaid, shortWords } from "./face-words.ts";
 import { filledLooks } from "./filled.ts";
 import { asItem, numberSaid } from "./item-words.ts";
+import { formWords, isFormOp, notTracked } from "./form-words.ts";
 import { ownLook } from "./new-look.ts";
 
 /** Headers and footers a section took as its own, in a receipt's words, which send the agent to their lines. */
@@ -206,8 +207,6 @@ function asCells(base: FolderBase, op: DocOp): string {
   return same(op.font, own.font) && same(op.size, own.size) ? ", as the cells around it" : "";
 }
 
-const notTracked = (what: string): string => ` (not tracked: Word records no change of ${what})`;
-
 /** Which of its line's pictures an alt text is written on. */
 function pictureOf(base: FolderBase, op: SetAlt): string {
   const block = base.blocks.get(op.anchor)?.block;
@@ -249,8 +248,6 @@ function opWords(
   if (op.op === "set_paragraph") return spacingWords(op, style);
   if (op.op === "set_table")
     return `${tableWords(op)}${tablePendingWords(op, receipt === undefined ? [] : [receipt])}`;
-  if (op.op === "fill_slot") return `form field filled: "${op.text ?? ""}"`;
-  if (op.op === "set_check") return `check box ${op.box} ${op.checked ? "ticked" : "cleared"}`;
   if (op.op === "set_equation") return `equation ${op.equation} written: ${op.text}`;
   // Word tracks no link, no address and no alt text: rejecting the changes leaves it as written.
   const tracked = receipt?.mode === "tracked";
@@ -340,6 +337,18 @@ function wordsOf(f: LineFacts, op: Worded): string {
         ? `link taken off "${op.expect}"`
         : `link on "${op.expect}" set to ${"url" in op.target ? op.target.url : `#${op.target.bookmark}`}`;
   }
+}
+
+function toldWords(
+  f: LineFacts,
+  op: DocOp,
+  asked: ReturnType<LineFacts["asked"]>[number] | undefined,
+  style: string | undefined,
+): string {
+  if (isCommentOp(op)) return commentWords(f.base, op);
+  if (isFormOp(op)) return formWords(f.base, op, asked?.receipt.mode === "tracked");
+  const item = op.op === "set_list" ? asItem(numberSaid(f.now(op.anchor))) : "";
+  return `${numberWords(f.base, op) || opWords(f, op, asked?.receipt, style, asked?.asked.op)}${item}`;
 }
 
 export interface LineFacts {
@@ -701,7 +710,7 @@ function changeLines(f: LineFacts, c: FolderChange, k: number): ChangeLine[] {
             k: "op",
             at: c.at,
             anchor: "anchor" in op ? op.anchor : c.anchor,
-            words: `${isCommentOp(op) ? commentWords(f.base, op) : numberWords(f.base, op) || opWords(f, op, asked?.receipt, c.style, asked?.asked.op)}${op.op === "set_list" ? asItem(numberSaid(f.now(op.anchor))) : ""}${asCells(f.base, op)}${now.map((l) => ` · now: ${l}`).join("")}`,
+            words: `${toldWords(f, op, asked, c.style)}${asCells(f.base, op)}${now.map((l) => ` · now: ${l}`).join("")}`,
             landed: landed !== null && landed.deleted + landed.inserted > 0 ? landed : null,
           },
         ];

@@ -12,6 +12,7 @@ import { viewOf } from "../projection/view.ts";
 import { attributesOf, decodeAttribute, TOKEN } from "../xml/index.ts";
 import { linkCodes, type Named } from "../wml/index.ts";
 import { attr, children, text } from "../wml/names.ts";
+import { FIELD_STATE, heldByBox, isBoxControl } from "./form-state.ts";
 import { followingReferences } from "../wml/sections.ts";
 
 export type PrintKind = "paragraph" | "run" | "table" | "row" | "cell" | "section";
@@ -172,7 +173,15 @@ function mathCanonical(n: Named, el: number): string {
   return `<${name} ${attributes(n, el)}>${shown.join("")}</${name}>`;
 }
 
-function runContent(n: Named, run: number, fresh: ReadonlySet<string>): string {
+/** A field's marker with its form data less the state of the field (form-state.ts). */
+function fieldMark(n: Named, mark: number): string {
+  const data = children(n, mark).find((c) => n.name[c] === "w:ffData");
+  if (data === undefined) return canonical(n, mark);
+  const parts = children(n, data).map((c) => canonical(n, c, FIELD_STATE));
+  return `<w:fldChar ${attributes(n, mark)}><w:ffData>${parts.join("")}</w:ffData></w:fldChar>`;
+}
+
+function runContent(n: Named, run: number, fresh: ReadonlySet<string>, apart: Apart): string {
   return children(n, run)
     .filter((c) => n.name[c] !== "w:rPr" && !freshMark(n, c, fresh))
     .map((c) => {
@@ -183,6 +192,7 @@ function runContent(n: Named, run: number, fresh: ReadonlySet<string>): string {
       // compares the note each reference names.
       if (name === "w:footnoteReference" || name === "w:endnoteReference")
         return `<${name} ${attributes(n, c, false)}/>`;
+      if (name === "w:fldChar" && apart === "links and controls") return fieldMark(n, c);
       return canonical(n, c);
     })
     .join("");
@@ -196,6 +206,8 @@ function inline(n: Named, p: number, fresh: ReadonlySet<string>, apart: Apart): 
     if (last !== undefined && last.key === key) last.body += body;
     else items.push({ key, body });
   };
+  const controls = apart === "links and controls";
+  if (controls && heldByBox(n, p)) return "check box";
   const codes = apart === "none" ? null : linkCodes(n, p);
   const walk = (el: number, context: string): void => {
     for (const c of children(n, el)) {
@@ -206,7 +218,11 @@ function inline(n: Named, p: number, fresh: ReadonlySet<string>, apart: Apart): 
       }
       if (name === "w:pPr" || name === "w:rPr" || SKIPPED.has(name) || freshMark(n, c, fresh))
         continue;
-      if (apart === "links and controls" && APART_PROPS.has(name)) continue;
+      if (controls && APART_PROPS.has(name)) continue;
+      if (controls && isBoxControl(n, c)) {
+        items.push({ key: `${context}|check box`, body: "" });
+        continue;
+      }
       if (APART[apart].has(name)) {
         walk(c, context);
         continue;
@@ -215,7 +231,7 @@ function inline(n: Named, p: number, fresh: ReadonlySet<string>, apart: Apart): 
         const content = children(n, c).filter((k) => n.name[k] !== "w:rPr");
         if (content.length > 0 && content.every((k) => freshMark(n, k, fresh))) continue;
         const rPr = children(n, c).find((k) => n.name[k] === "w:rPr");
-        add(`${context}|${rPr === undefined ? "" : canonical(n, rPr)}`, runContent(n, c, fresh));
+        add(`${context}|${rPr === undefined ? "" : canonical(n, rPr)}`, runContent(n, c, fresh, apart));
       } else if (name === "w:fldSimple") {
         // As the complex field it stands for, which a tracked deletion writes and Reject leaves.
         const first = children(n, c).find((k) => n.name[k] === "w:r") ?? -1;

@@ -19,8 +19,10 @@ import {
 import { pendingLine, plural, type AuthorChanges } from "@agentic-office/contracts/view";
 import type { DocOp } from "@agentic-office/types";
 import type { ContentsShown, Protection } from "../../../core/index.ts";
+import type { FormFacts } from "../../../core/constructs/index.ts";
 import { editLines } from "./edit-lines.ts";
-import { atoms, boxes, equations, fieldCodes, holdsLine, manyOf } from "./holds.ts";
+import { BOX, fillLines } from "./form-lines.ts";
+import { boxes, equations, fieldCodes, holdsLine, manyOf } from "./holds.ts";
 import {
   AO_SAVE,
   aoModeLine,
@@ -88,8 +90,8 @@ export interface ReadmeFacts {
   readonly properties?: boolean;
   /** A save turns citation markers into footnotes (FolderSwitches.cites). */
   readonly cites?: boolean;
-  /** The date pickers a fill takes, with their formats. */
-  readonly dates?: readonly { readonly name: string; readonly format: string }[];
+  /** What the form fields a fill takes take. */
+  readonly forms?: FormFacts;
   /** The body's lines show each section's page setup (sections.ts). */
   readonly sections?: boolean;
   /** Each table of contents of the body: current, out of date, or left as it is and why. */
@@ -150,29 +152,6 @@ const SIGNS_AO = [
 const CODES =
   "A field shows its code where the code sets its words: words written in its place follow that code";
 const COPIES = ", and its whole ⟦field …⟧ typed on another line of the body copies the field";
-/** How a form field is filled, told when a save can fill one and the document holds one. */
-const FILL =
-  'A form field is ⟦control "its words"⟧: to fill it, write its value between the quotes, as ⟦control "Jane Doe"⟧.';
-
-/** How a date field is filled, told when a save can fill one: its date written in the format the field shows. */
-function dateLines(facts: ReadmeFacts): string[] {
-  const dates = facts.expressible.has("fill_slot") ? (facts.dates ?? []) : [];
-  const formats = [...new Set(dates.map((d) => d.format))];
-  if (formats.length <= 1)
-    return formats.map((f) => `A date field takes its date written ${f}, as the field shows it.`);
-  const named = formats.map(
-    (f) =>
-      `${f} for ${dates
-        .filter((d) => d.format === f)
-        .map((d) => `"${d.name}"`)
-        .join(", ")}`,
-  );
-  return [`A date field takes its date written as the field shows it: ${named.join("; ")}.`];
-}
-
-/** How a check box is ticked, told when a save can tick one and the document holds one. */
-const BOX =
-  "A check box is ⟦check box ☐⟧, ticked ⟦check box ☒⟧: write the other sign in it to tick or clear it.";
 /** Told where a line shows a picture (contracts marks/alt.ts). */
 const ALT =
   'A picture\'s token ends in its alt text, alt text "…" or alt text absent: change the words in the quotes there, or write alt text "…" in place of absent. A … that ends them stands for the rest: leave it, or write the text anew.';
@@ -232,7 +211,7 @@ const CAN: readonly (readonly [DocOp["op"], string])[] = [
   ],
   ["set_list", "make list items and change their levels"],
   ["set_link", "change links"],
-  ["fill_slot", "fill controls"],
+  ["fill_place", "fill controls"],
   ["insert_note", "add notes"],
   ["set_properties", "set the file's title and author in styles.md"],
   ["set_section", "add and delete section breaks; set page setup"],
@@ -445,8 +424,7 @@ function holdsForms(facts: ReadmeFacts): string[] {
   return [
     ...(fieldCodes(facts.blocks) ? [`${CODES}${facts.copies === true ? COPIES : ""}.`] : []),
     ...(facts.cites === true ? [CITES] : []),
-    ...(has("fill_slot") && atoms(facts.blocks, "control") > boxes(facts.blocks) ? [FILL] : []),
-    ...dateLines(facts),
+    ...(has("fill_place") ? fillLines(facts.blocks, facts.forms) : []),
     ...(has("set_check") && boxes(facts.blocks) > 0 ? [BOX] : []),
     ...(has("set_alt") && facts.blocks.some(showsPicture) ? [ALT] : []),
     ...(has("set_box") && facts.blocks.some((b) => b.kind === "opaque" && b.plain !== undefined)
