@@ -142,6 +142,16 @@ describe("a sheet's list whose colours go with its states", () => {
     );
     expect(states(file)[1]).toBe("Gutter Red 999999");
   });
+
+  it("a look line that gives a cell its state's own fill leaves it the state's font", async () => {
+    const file = bookFile("Jobs.xlsx", [jobs()]);
+    await saved(
+      file,
+      (t) => t.replace("Gutter | Amber", "Gutter | Red").replace(/^(6 \| Shed .*\n)/mu, "$1+ | Paint | Amber | 2\n"),
+      (t) => `${t.trimEnd()}\nB3: fill C0392B\nB7: fill F6B26B\n`,
+    );
+    expect([states(file)[1], states(file)[5]]).toEqual(["Gutter Red C0392B bold white", "Paint Amber F6B26B"]);
+  });
 });
 
 describe("a sheet's list whose colours go with no words", () => {

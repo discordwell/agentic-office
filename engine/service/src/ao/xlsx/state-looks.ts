@@ -21,6 +21,14 @@ type Look = Extract<SheetEdit, { kind: "look" }>;
 type Insert = Extract<SheetEdit, { kind: "insert" }>;
 type SetCell = Extract<SheetEdit, { kind: "set" }>;
 
+/** A range a line of format.md dresses, and the parts of its look that line changes; null for a whole look, `like B5`. */
+interface Named {
+  readonly area: Area;
+  readonly gives: Partial<Dress> | null;
+  /** The fill the line shows, changed or not. */
+  readonly fill: string | undefined;
+}
+
 /** A sheet's edits as its blocks ask for them, read once. */
 interface Own {
   readonly edits: readonly SheetEdit[];
@@ -28,8 +36,8 @@ interface Own {
   readonly inserts: readonly Insert[];
   /** The cells written on rows an insert adds, by the line it goes after and the row. */
   readonly under: ReadonlyMap<string, readonly SetCell[]>;
-  /** The ranges whose look a line of format.md names, by the sheet's file's own numbers. */
-  readonly named: readonly Area[];
+  /** The ranges a line of format.md gives a colour or a fill, by the sheet's file's own numbers. */
+  readonly named: readonly Named[];
   /** The rows the save deletes. */
   readonly gone: ReadonlySet<number>;
 }
@@ -49,13 +57,15 @@ function ownOf(edits: readonly SheetEdit[]): Own {
     under: Map.groupBy(under, (e) => `${e.under?.after ?? 0}:${rowOf(e.at)}`),
     named: edits.flatMap((e) => {
       if (e.kind !== "look" || e.from.file !== "format.md" || e.from.after === "") return [];
-      const { fill, color, like, style } = e.target;
+      const { fill, color, bold, italic, like, style } = e.target;
       const as = like === undefined ? null : parseA1(like);
       // A look like a range of cells is refused, and names none.
       const whole = as?.ok === true && (as.range.top !== as.range.bottom || as.range.left !== as.range.right);
       const inks = !whole && [fill, color, like, style].some((x) => x !== undefined);
       const a = inks ? parseA1(e.target.range) : null;
-      return a?.ok === true ? [a.range] : [];
+      const parts = Object.entries({ fill, color, bold, italic }).filter(([, v]) => v !== undefined);
+      const gives: Partial<Dress> | null = style === undefined && (like === undefined || whole) ? Object.fromEntries(parts) : null;
+      return a?.ok === true ? [{ area: a.range, gives, fill: /\bfill ([\dA-F]{6})\b/iu.exec(e.from.after)?.[1]?.toUpperCase() }] : [];
     }),
     gone: new Set(
       edits.flatMap((e) =>
@@ -130,14 +140,15 @@ function dressed(s: States, w: Written, k: number): { readonly dress: Dress; rea
   };
 }
 
-const wordsSaid = (d: Dress, col: StateColumn): string => {
+const wordsSaid = (d: Partial<Dress>): string => {
   const words = [
-    ...(col.words && d.bold ? ["bold"] : []),
-    ...(col.words && d.italic ? ["italic"] : []),
-    ...(col.words && d.color !== null ? [`color ${d.color}`] : []),
-    ...(!col.fill ? [] : [d.fill === null ? "no fill" : `fill ${d.fill}`]),
+    ...(d.bold === true ? ["bold"] : []),
+    ...(d.italic === true ? ["italic"] : []),
+    ...(d.color == null ? [] : [`color ${d.color}`]),
+    ...(d.fill === undefined ? [] : [d.fill === null ? "no fill" : `fill ${d.fill}`]),
   ];
-  return words.length === 0 ? "a plain look" : words.join(" · ");
+  if (words.length > 0) return words.join(" · ");
+  return d.fill === undefined ? "a plain font" : "a plain look";
 };
 
 const covers = (a: Area, row: number, col: number): boolean =>
@@ -150,14 +161,30 @@ function lookBefore(s: States, w: Written, k: number, by: number, typed: Typed):
   return held ? s.dress(w.copies - first, k) : null;
 }
 
+/**
+ * What a cell takes of its state's look `target` beside what the lines `over` it give: all they leave, where they give
+ * it no other fill than its state's; null where they do, or give it a whole look.
+ */
+function besideNamed(target: Partial<Dress>, over: readonly Named[]): Partial<Dress> | null {
+  const given = new Map<string, unknown>();
+  for (const { gives, fill } of over) {
+    const shown = gives?.fill ?? fill;
+    if (gives === null || (shown !== undefined && shown !== target.fill)) return null;
+    for (const [part, v] of Object.entries(gives)) given.set(part, v);
+  }
+  return Object.fromEntries(Object.entries(target).filter(([part]) => !given.has(part)));
+}
+
 /** The looks row `w`'s cells take with its states. */
 function looksOf(s: States, w: Written, own: Own, typed: Typed): Look[] {
   const { left } = s.block;
   return s.columns.flatMap((col, k): Look[] => {
     const at = dressed(s, w, k);
-    if (col === null || at === null || own.named.some((a) => covers(a, w.row, left + k))) return [];
+    if (col === null || at === null) return [];
     const { fill, ...words } = at.dress;
-    const target = { ...(col.fill ? { fill } : {}), ...(col.words ? words : {}) };
+    const over = own.named.filter((n) => covers(n.area, w.row, left + k));
+    const target = besideNamed({ ...(col.fill ? { fill } : {}), ...(col.words ? words : {}) }, over);
+    if (target === null || Object.keys(target).length === 0) return [];
     const has = lookBefore(s, w, k, col.by, typed);
     if (has !== null && Object.entries(target).every(([key, v]) => has[key as keyof Dress] === v)) return [];
     const cell: Area = { top: w.row, bottom: w.row, left: left + k, right: left + k };
@@ -168,7 +195,7 @@ function looksOf(s: States, w: Written, own: Own, typed: Typed): Look[] {
         kind: "look",
         sheet: w.sheet,
         target: { range: formatA1(now, null), ...target },
-        from: { ...w.from, before: "", after: `${cellKey(w.row, left + k)} takes ${wordsSaid(at.dress, col)}, ${at.said}` },
+        from: { ...w.from, before: "", after: `${cellKey(w.row, left + k)} takes ${wordsSaid(target)}, ${at.said}` },
         ...(w.inserted ? { late: true as const, named: cellKey(w.row, left + k) } : {}),
       },
     ];
