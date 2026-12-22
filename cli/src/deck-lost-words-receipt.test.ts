@@ -81,7 +81,7 @@ it("keeps a bold box whose words are typed plain in a refused line on another sl
   const there = slidePath(file, 3);
   writeFileSync(
     there,
-    readFileSync(there, "utf8").replace(/ Knot$/mu, " Knot\n  Godwits on the mudflat\n  Scoter on the <em>mud</em>"),
+    readFileSync(there, "utf8").replace(/ Knot$/mu, " Knot\n  Godwits on the mudflat\n  Scoter on the <kbd>mud</kbd>"),
   );
   const s = await ao("save", file);
   expect({

@@ -34,7 +34,7 @@ it("keeps a refused moved line under the box it was moved to, and writes the mov
   const path = slidePath(file, 2);
   const lines = readFileSync(path, "utf8").split("\n");
   const weft = lines.findIndex((l) => l.endsWith(" weft threads"));
-  const moving = (lines[weft] ?? "").replace("weft threads", "weft <em>threads</em>");
+  const moving = (lines[weft] ?? "").replace("weft threads", "weft <kbd>threads</kbd>");
   const rest = lines.filter((_, i) => i !== weft);
   const heddle = rest.findIndex((l) => l.endsWith(" heddle checks"));
   writeFileSync(path, [...rest.slice(0, heddle + 1), moving, ...rest.slice(heddle + 1)].join("\n"));
@@ -47,8 +47,8 @@ it("keeps a refused moved line under the box it was moved to, and writes the mov
     ),
     engine: said.filter((l) => /block now|U\+|closest/u.test(l)),
     right: under(readFileSync(path, "utf8"), "right"),
-  }).toEqual({ exit: 1, move: true, engine: [], right: ["• heddle checks", "• weft <em>threads</em>"] });
-  writeFileSync(path, readFileSync(path, "utf8").replace("weft <em>threads</em>", "weft threads"));
+  }).toEqual({ exit: 1, move: true, engine: [], right: ["• heddle checks", "• weft <kbd>threads</kbd>"] });
+  writeFileSync(path, readFileSync(path, "utf8").replace("weft <kbd>threads</kbd>", "weft threads"));
   const again = await ao("save", file);
   const text = readFileSync(path, "utf8");
   expect({

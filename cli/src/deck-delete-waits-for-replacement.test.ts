@@ -98,7 +98,7 @@ describe("a deletion whose replacement is not written", () => {
       const rest = ls.filter((_, i) => i < box || i >= end);
       // Its words typed plain under the content's line, beside a line whose tag no slide carries: neither is written.
       const murre = rest.findIndex((l) => l.endsWith(" Murre nests early"));
-      return [...rest.slice(0, murre + 1), "  Fulmar shifts", "  Skua on the <em>ledge</em>", ...rest.slice(murre + 1)];
+      return [...rest.slice(0, murre + 1), "  Fulmar shifts", "  Skua on the <kbd>ledge</kbd>", ...rest.slice(murre + 1)];
     });
     const s = await ao("save", file);
     expect(s.text).toMatch(/^- .* text box deleted\. Not written: /mu);

@@ -69,7 +69,7 @@ it("keeps the words under a placeholder's line a slide that holds that placehold
 
 it("keeps every line of a run of new lines it refuses", async () => {
   const file = await slide(["content:", "  Plover nests"]);
-  const more = edited(file, ["  Shag on the <em>ledge</em>", "  Brent geese"], /^\{[a-z0-9]+\} slide number · /u);
+  const more = edited(file, ["  Shag on the <kbd>ledge</kbd>", "  Brent geese"], /^\{[a-z0-9]+\} slide number · /u);
   const s = await ao("save", file);
   expect(s.text).toMatch(/2 lines added .* Not written: /u);
   expect(holds(file, more)).toBe(true);

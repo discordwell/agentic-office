@@ -87,7 +87,7 @@ describe("a box's paragraphs moved into a placeholder and the box deleted", () =
   it("keeps the box a refused move leaves a paragraph in, saying so in words", async () => {
     const file = await loomDeck();
     // The last line's words take a tag a slide's text does not carry: its edit is refused, and so its move.
-    movedIntoRight(file, (l) => l.replace("comes after", "comes <em>after</em>"));
+    movedIntoRight(file, (l) => l.replace("comes after", "comes <kbd>after</kbd>"));
     const s = await ao("save", file);
     expect(s.text).toMatch(
       / text box deleted\. Not written: .*\{[a-z0-9]+\}, moved out of it, is not written/u,
