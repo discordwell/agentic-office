@@ -251,6 +251,8 @@ export type FolderChange =
       readonly fields?: readonly string[];
       /** A new row's cells' paragraphs' operations once it exists, as an insert's `formats` (plan/pending.ts). */
       readonly formats?: readonly DocOp[];
+      /** The styles.md lines whose style's change `formats` holds, as an insert's `rows`. */
+      readonly rows?: readonly LineAt[];
       /** A moved row's own row, which the new row copies; absent: `model`'s. */
       readonly like?: AnchorId;
       /** The row a row that is not moved copies; absent: no row of the table can be copied but the one beside it. */

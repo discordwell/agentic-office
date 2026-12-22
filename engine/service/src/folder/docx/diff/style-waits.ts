@@ -1,4 +1,4 @@
-// Why a styles.md line is not written when no paragraph can carry its look: the save's own list item or cell takes the
+// Why a styles.md line is not written when no paragraph can carry its look: the save's own list item takes the
 // style, and the next save writes the line, or no line takes the style at all, and the refusal says which to write.
 import type { FolderBase } from "@agentic-office/contracts/folder";
 
@@ -23,6 +23,6 @@ export const waitsIn =
   (style) =>
     `No paragraph the file had keeps the style ${style} through this save, and ${
       taken.has(style)
-        ? "a list item or a table's cell this save gives it takes its look only once saved: the next save writes this line."
+        ? "a list item this save gives it takes its look only once saved: the next save writes this line."
         : `no line of this save takes it, so its look would show on nothing: ${instead(base, style)}, or delete this line.`
     }`;

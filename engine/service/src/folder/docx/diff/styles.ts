@@ -186,17 +186,18 @@ const SHOWN = (style: string, line: number): string =>
   `styles.md line ${line} is the style ${style}'s: write its new look there, and delete this one.`;
 
 type FormatChange = Extract<FolderChange, { c: "format" }>;
-type Inserted = Extract<FolderChange, { c: "inserted" }>;
+/** A change that makes paragraphs, a new table row's cells' among them. */
+export type Making = Extract<FolderChange, { c: "inserted" | "rows" | "column" }>;
 
-/** A paragraph this save gives a style: a base block's anchor, or a new block of `insert`, "@k"; `at`: its line. */
+/** A paragraph this save gives a style: a base block's anchor, or one `insert` makes, "@k" or "@rRcC"; `at`: its line. */
 export interface Given {
   readonly anchor: AnchorId;
   readonly at: LineAt;
-  readonly insert?: Inserted;
+  readonly insert?: Making;
 }
 /** A style's op that goes with the insert whose new block it names; `at`: the style's line in styles.md. */
 export interface Into {
-  readonly insert: Inserted;
+  readonly insert: Making;
   readonly op: SetParagraph;
   readonly at: LineAt;
 }
@@ -329,7 +330,7 @@ function addedRows(
  * style they take, or on no block. A style shows on one line per marker, as Normal on "no marker" and on "-": one op
  * spaces it, through a body line, else a cell's paragraph, as a style only cells use has its line (render/styles.ts).
  * `given`: the paragraph this save first gives each style, which spaces a style no kept paragraph has; `taken`: every
- * style it gives one, an item of a list or a cell too, whose look waits for the next save.
+ * style it gives one, an item of a list too, whose look waits for the next save.
  */
 export function diffStyles(
   base: FolderBase,

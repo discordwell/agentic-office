@@ -9,16 +9,19 @@ import type { Collect } from "./collect.ts";
 import type { Places } from "./places.ts";
 import { diffStyles, type Given, type Into, type StylesDiff } from "./styles.ts";
 
+/** A paragraph a change makes, as its own operations name it: a new line's, or a new table's or row's cell's. */
+const MADE = /^@(?:\d+|r\d+c\d+(?:\.\d+)?)$/u;
+
 /** The paragraphs one change of the body gives a style, each with that style. */
 function givenBy(base: FolderBase, c: FolderChange): (Given & { readonly style: string })[] {
-  if (c.c !== "format" && c.c !== "inserted") return [];
+  if (c.c !== "format" && c.c !== "inserted" && c.c !== "rows") return [];
   const ops = c.c === "format" ? c.ops : (c.formats ?? []);
-  const insert = c.c === "inserted" ? { insert: c } : {};
+  const insert = c.c === "format" ? {} : { insert: c };
   const at = c.c === "inserted" ? (c.at[0] ?? { file: "", line: 0 }) : c.at;
   const listed = new Set(ops.flatMap((op) => (op.op === "set_list" ? [op.anchor] : [])));
   const out = ops.flatMap((op) => {
     if (op.op !== "set_style" || (listed.has(op.anchor) && !HEADING_TAG.test(op.style))) return [];
-    if (c.c === "inserted" && !/^@\d+$/u.test(op.anchor)) return [];
+    if (c.c !== "format" && !MADE.test(op.anchor)) return [];
     return [{ style: op.style, anchor: op.anchor, at, ...insert }];
   });
   if (c.c !== "inserted") return out;
@@ -39,9 +42,9 @@ function givenBy(base: FolderBase, c: FolderChange): (Given & { readonly style: 
 
 /**
  * Each style a change of the body gives a paragraph, the first such paragraph the save writes, or the first of all
- * where it writes none: a base block a format change restyles, or a new block of an insert, "@k", which a set_style
- * gives its style, or else the paragraph it copies. One its change also lists takes its style after the save's other
- * styles (plan/cut.ts), so it is none, but for a heading's, which its list keeps.
+ * where it writes none: a base block a format change restyles, or one a change makes, a new row's cell's too, which a
+ * set_style gives its style, or else the paragraph a new line copies. One its change also lists takes its style after
+ * the save's other styles (plan/cut.ts), so it is none, but for a heading's, which its list keeps.
  */
 function givenStyles(
   base: FolderBase,
@@ -56,8 +59,8 @@ function givenStyles(
 }
 
 /**
- * Every style a change of the body may give a paragraph, a table's cell among them: an item of a list takes one of
- * Word's three list styles, whichever the file has (core/ops/item-style.ts).
+ * Every style a change of the body may give a paragraph: an item of a list takes one of Word's three list styles,
+ * whichever the file has (core/ops/item-style.ts).
  */
 function takenStyles(changes: readonly FolderChange[]): Set<string> {
   return new Set(
@@ -89,7 +92,7 @@ function restyled(changes: readonly FolderChange[]): Set<string> {
   );
 }
 
-/** Each insert `formats` go with, with those ops after its own and the styles.md lines they are of. */
+/** Each change `formats` go with, with those ops after its own and the styles.md lines they are of. */
 function withFormats(formats: readonly Into[]): Map<FolderChange, FolderChange> {
   const by = new Map<Into["insert"], Into[]>();
   for (const f of formats) by.set(f.insert, [...(by.get(f.insert) ?? []), f]);
