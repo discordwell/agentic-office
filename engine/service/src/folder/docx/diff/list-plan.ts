@@ -6,16 +6,9 @@ import type { AnchorId } from "@agentic-office/types";
 import { bareNumberLike } from "./bare-number.ts";
 import type { ListFields } from "./block.ts";
 import { headingLike } from "./heading-like.ts";
-import { beside, blockOf, isItemLine, levelOf } from "./item-lines.ts";
+import { beside, blockOf, isItemLine, itemAbove, levelOf, outward, runOf } from "./item-lines.ts";
 import { carriesOn, followsOn, kindOfLabel, opensAs, sameForm, type ListKind } from "./lists.ts";
 import type { Entry } from "./seq.ts";
-
-/** Entries' indexes from `index` outward: one direction, then the other. */
-export function* outward(length: number, index: number, below: boolean): Generator<number> {
-  const down = [...Array(Math.max(0, length - index - 1)).keys()].map((k) => index + 1 + k);
-  const up = [...Array(index).keys()].map((k) => index - 1 - k);
-  yield* below ? [...down, ...up] : [...up, ...down];
-}
 
 /**
  * Whether item line `e`, as written, joins a list whose item shows `label`: a "- " line any list, as it is how every
@@ -66,20 +59,6 @@ function leftByNumbers(seq: readonly Entry[], index: number, level: number): Anc
     return turned && kindOfLabel(b.list?.label ?? null) === "bullet" ? b.anchor : null;
   }
   return null;
-}
-
-/** The first and the last line of the run around `index` whose lines `holds` is true of, held objects passed over. */
-function runOf(
-  seq: readonly Entry[],
-  index: number,
-  holds: (k: number) => boolean,
-): readonly [number, number] {
-  const last = (step: 1 | -1): number => {
-    let at = index;
-    for (let k = beside(seq, at, step); holds(k); k = beside(seq, k, step)) at = k;
-    return at;
-  };
-  return [last(-1), last(1)];
 }
 
 /** How a line that becomes an item joins a list. */
@@ -219,7 +198,17 @@ export function listPlan(
   ).filter((k) => k === index || turnsWith(seq[k], seq[index]));
   const first = run.find((k) => seq[k]?.base !== null) ?? run[0] ?? index;
   if (first !== index) return viaFirst(seq, first, index, moved);
-  return numbers === undefined ? { start: kind } : { start: kind, numbers };
+  const from = numbers ?? (underBullet(seq, index, moved) ? "1." : undefined);
+  return from === undefined ? { start: kind } : { start: kind, numbers: from };
+}
+
+/** Whether a line typed "1. " stands one level in under a bullet, whose list has bullets there too and no numbers. */
+function underBullet(seq: readonly Entry[], index: number, moved: boolean): boolean {
+  const e = seq[index];
+  if (e?.kind !== "number") return false;
+  let k = beside(seq, index, -1);
+  while (isItemLine(seq[k]) && levelOf(seq[k]) >= levelOf(e)) k = beside(seq, k, -1);
+  return isItemLine(seq[k]) && kindOfLabel(listedAs(seq[k], moved)) === "bullet";
 }
 
 /**
@@ -312,16 +301,6 @@ function formAbove(
   return null;
 }
 
-/** The item line of `level` just above `index` in its run of item lines, deeper ones passed over; null for none. */
-function itemAbove(seq: readonly Entry[], index: number, level: number): number | null {
-  for (let k = beside(seq, index, -1); isItemLine(seq[k]); k = beside(seq, k, -1)) {
-    const at = levelOf(seq[k]);
-    if (at < level) return null;
-    if (at === level) return k;
-  }
-  return null;
-}
-
 /** The item just above `index` of `level` as its line now has it, at another level in the document; null for none. */
 function shiftedAbove(
   seq: readonly Entry[],
@@ -354,12 +333,16 @@ function joined(seq: readonly Entry[], above: number, level: number, moved: bool
 
 /**
  * The indexes of the run of item lines around `index` whose new list the line joins: for a numbered line, an item line
- * of its level that lists as bullets or in another form (fits) ends it, as the list the line starts is not that line's.
+ * of its level that lists as bullets or in another form (fits) ends it, and so does a bullet it stands under, as the
+ * list the line starts is not that line's.
  */
 function itemRun(seq: readonly Entry[], index: number, level: number, moved: boolean): number[] {
-  const holds = (k: number): boolean =>
-    isItemLine(seq[k]) &&
-    (levelOf(seq[k]) !== level || fits(seq[index], listedAs(seq[k], moved)));
+  const over = (k: number): boolean =>
+    seq[index]?.kind === "number" && kindOfLabel(listedAs(seq[k], moved)) === "bullet";
+  const holds = (k: number): boolean => {
+    if (!isItemLine(seq[k]) || levelOf(seq[k]) > level) return isItemLine(seq[k]);
+    return levelOf(seq[k]) < level ? !over(k) : fits(seq[index], listedAs(seq[k], moved));
+  };
   const [start, end] = runOf(seq, index, holds);
   return [...Array(end - start + 1).keys()].map((k) => start + k).filter((k) => isItemLine(seq[k]));
 }

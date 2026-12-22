@@ -6,8 +6,8 @@ import type { TextBlock } from "@agentic-office/contracts";
 import type { AnchorId } from "@agentic-office/types";
 import { clauseNumber } from "../../../core/styles/typed-numbers.ts";
 import { tagOf } from "./block.ts";
+import { outward } from "./item-lines.ts";
 import { likeOf } from "./like.ts";
-import { outward } from "./list-plan.ts";
 import { kindOfLabel } from "./lists.ts";
 import type { Entry, OutlinePlan, Seq } from "./seq.ts";
 

@@ -29,3 +29,34 @@ export function beside(seq: readonly Entry[], k: number, step: 1 | -1): number {
   while (isHeld(seq, at)) at += step;
   return at;
 }
+
+/** Entries' indexes from `index` outward: one direction, then the other. */
+export function* outward(length: number, index: number, below: boolean): Generator<number> {
+  const down = [...Array(Math.max(0, length - index - 1)).keys()].map((k) => index + 1 + k);
+  const up = [...Array(index).keys()].map((k) => index - 1 - k);
+  yield* below ? [...down, ...up] : [...up, ...down];
+}
+
+/** The first and the last line of the run around `index` whose lines `holds` is true of, held objects passed over. */
+export function runOf(
+  seq: readonly Entry[],
+  index: number,
+  holds: (k: number) => boolean,
+): readonly [number, number] {
+  const last = (step: 1 | -1): number => {
+    let at = index;
+    for (let k = beside(seq, at, step); holds(k); k = beside(seq, k, step)) at = k;
+    return at;
+  };
+  return [last(-1), last(1)];
+}
+
+/** The item line of `level` just above `index` in its run of item lines, deeper ones passed over; null for none. */
+export function itemAbove(seq: readonly Entry[], index: number, level: number): number | null {
+  for (let k = beside(seq, index, -1); isItemLine(seq[k]); k = beside(seq, k, -1)) {
+    const at = levelOf(seq[k]);
+    if (at < level) return null;
+    if (at === level) return k;
+  }
+  return null;
+}
