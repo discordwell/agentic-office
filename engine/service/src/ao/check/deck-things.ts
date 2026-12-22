@@ -7,7 +7,6 @@ import { linkTarget, plainText } from "../../core/pieces/text.ts";
 import type { DeckModel, PieceModel, SlideModel, TextBody } from "../../core/pml/index.ts";
 import { decodeText } from "../../core/xml/index.ts";
 import { mediaSign } from "./media.ts";
-import { paired, type Pairs } from "./pairs.ts";
 import { cut, type Holding, type Thing, type ThingKind } from "./things.ts";
 
 export interface DeckRead {
@@ -34,9 +33,6 @@ const tableWords = (p: PieceModel): string[] => (p.table?.rows ?? []).map((r) =>
 export const slideWords = (s: SlideModel): string =>
   spaced(every(s.pieces).map((p) => `${bodyWords(p.text)} ${tableWords(p).join(" ")}`).join(" "));
 
-/** Which slide of the new deck each of the old one is. */
-export const slidesNow = (was: DeckModel, now: DeckModel): Pairs<SlideModel> => paired(was.slides, now.slides, slideWords);
-
 /** 'slide 4 "What the harvest came to"'. */
 export function slideName(deck: DeckModel, s: SlideModel): string {
   const title = titleText(s);
@@ -45,7 +41,8 @@ export function slideName(deck: DeckModel, s: SlideModel): string {
 
 type Found = Pick<Thing, "kind" | "same" | "words" | "lines">;
 const NUMBER = /^\d{1,3}(?: ?(?:\/|of) ?\d{1,3})?$/u;
-const FOOT: Readonly<Record<string, ThingKind>> = { sldNum: "page number", ftr: "footer", dt: "date field" };
+/** What stands at a slide's foot, by its placeholder's type. */
+export const FOOT: Readonly<Record<string, ThingKind>> = { sldNum: "page number", ftr: "footer", dt: "date field" };
 const KINDS: Readonly<Partial<Record<PieceModel["kind"], ThingKind>>> = {
   chart: "chart",
   smartart: "diagram",

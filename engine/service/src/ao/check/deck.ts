@@ -9,7 +9,8 @@ import { besideFindings } from "./deck-beside.ts";
 import { deckFonts } from "./deck-fonts.ts";
 import { droppedInMerging, editedOn, goneOf } from "./deck-lines.ts";
 import { lostLooks } from "./deck-lost-looks.ts";
-import { deckHolding, every, slideName, slidesNow, slideWords, type DeckRead } from "./deck-things.ts";
+import { deckHolding, every, slideName, slideWords, type DeckRead } from "./deck-things.ts";
+import { slidesNow } from "./slide-pairs.ts";
 import { goneFrom, goneSaid, type Finding, type Thing } from "./things.ts";
 
 /** What PowerPoint opens without a word, and many a deck comes with: shapes that share an id, notes that do not lead back to their slide. */
@@ -56,7 +57,7 @@ function put(gone: readonly Thing[], was: SlideModel | undefined, now: SlideMode
 
 /** `joined`: `was` is one of several that `now` was joined from. */
 export function deckChange(was: DeckRead, now: DeckRead, joined = false): Finding[] {
-  const pairs = slidesNow(was.deck, now.deck);
+  const pairs = slidesNow(was, now);
   const before = new Map([...pairs.to].map(([a, b]) => [b, a] as const));
   const names = new Map([...pairs.to].map(([a, b]) => [b, slideName(was.deck, a)] as const));
   const here = deckHolding(was, (s) => slideName(was.deck, s));

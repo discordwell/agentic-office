@@ -154,7 +154,7 @@ const middle = (xs: readonly number[]): number => xs.toSorted((a, b) => a - b)[M
 function stood(was: DeckRead | null, now: DeckRead): (x: Sized) => boolean {
   if (was === null) return () => false;
   const olds = was.deck.slides.flatMap((s, i) => sizedOn(was.deck, s, i));
-  const from = new Map([...slidesNow(was.deck, now.deck).to].map(([o, n]) => [now.deck.slides.indexOf(n), was.deck.slides.indexOf(o)]));
+  const from = new Map([...slidesNow(was, now).to].map(([o, n]) => [now.deck.slides.indexOf(n), was.deck.slides.indexOf(o)]));
   return (x) => olds.some((o) => o.kind === x.kind && o.size <= x.size && (o.words === x.words || o.slide === from.get(x.slide)));
 }
 
