@@ -40,7 +40,7 @@ export function deckSaid(f: StillFault, named: Named): Finding {
     const m = is.exec(out.fix);
     return m === null ? [] : [say(m, named)];
   })[0];
-  const plain = (t: string): string => t.replace(/\{(\w+)\}/gu, (_, a: string) => named(a));
+  const plain = (t: string): string => t.replace(/\{(\w+)\}/gu, (_, a: string) => named(a)).replace(/¶ */gu, "");
   const [at, seen, said] = [plain(out.at), plain(out.seen), plain(form ?? out.fix)];
   const whole = /^its word ".*" is broken/u.test(seen) ? WHOLE : ELSE;
   const fix = /`|\bline\b/u.test(said) ? whole : said;
