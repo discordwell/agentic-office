@@ -59,9 +59,9 @@ function printing(s: SheetModel, model: WorkbookModel): string[] {
     ...(model.names.some((n) => n.builtin === "print_area" && n.scope === s.key) ? ["print area"] : []),
   ];
 }
-const marks = (doc: OpenDocument, s: SheetModel): string[] => {
+const marks = (doc: OpenDocument, s: SheetModel): { readonly kind: "header" | "footer"; readonly words: string }[] => {
   const xml = marksOf(doc, s);
-  return xml === null ? [] : [marksText(xml)];
+  return xml === null ? [] : [{ kind: /Header>[^<]/u.test(xml) ? "header" : "footer", words: marksText(xml) }];
 };
 
 function sheetThings({ doc, model }: BookRead, s: SheetModel, home: string): Thing[] {
@@ -99,7 +99,7 @@ function sheetThings({ doc, model }: BookRead, s: SheetModel, home: string): Thi
     ...(s.autoFilter === null ? [] : [thing("filter", "", "", `on ${a1(s.autoFilter)}`, header(s, [s.autoFilter]))]),
     ...(s.protected ? [thing("protection", "", "", "")] : []),
     ...printing(s, model).map((words) => ({ ...thing("print setting", words, words, ""), any: true })),
-    ...marks(doc, s).map((words) => thing("header", words, words, "")),
+    ...marks(doc, s).map(({ kind, words }) => thing(kind, words, words, "")),
     ...([...s.cols.values()].filter((c) => c.size !== null).length >= WIDE ? [thing("widths", "", "", "")] : []),
   ];
 }

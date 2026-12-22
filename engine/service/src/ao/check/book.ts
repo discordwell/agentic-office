@@ -12,6 +12,7 @@ import { editsOf } from "./book-edits.ts";
 import { colsNow, rowsNow, type RowMap } from "./book-rows.ts";
 import { settingsLeft } from "./book-settings.ts";
 import { shiftedIn, stuckFormulas, type Sheets } from "./book-shifted.ts";
+import { rebuiltFindings } from "./book-rebuilt.ts";
 import { bookHolding, sheetsNow, type BookRead } from "./book-things.ts";
 import { cellFindings, staleFindings, valueless, type Worked } from "./book-values.ts";
 import { faintFindings } from "./book-faint.ts";
@@ -105,6 +106,8 @@ export function bookChange(was: BookRead, now: BookRead, joined = false): BookCh
       ...shiftedIn(x, reader(was.model)),
       ...settingsLeft(x),
       ...gone(was, now, still, joined),
+      // One of several documents gives the joined one its look.
+      ...(joined ? [] : rebuiltFindings(was, now, x)),
       ...chartFindings(was.doc, now.doc),
       ...cellFindings(x, now.model),
       ...[...still].flatMap(([s, to]) => (s.kind === "worksheet" ? blankFindings(to, rows(s)) : [])),
