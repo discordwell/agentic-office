@@ -139,6 +139,35 @@ export function startsOwnPages(n: Named, sect: number): boolean {
   );
 }
 
+/** The width of a page's text, its margins off, in twips. */
+const across = (p: Pick<Page, "width" | "margins">): number =>
+  p.width - p.margins.left - p.margins.right;
+
+/**
+ * A section's w:cols as it is, where the count of its columns stays: the line between them, their space, and widths of
+ * their own (w:col, 17.6.3), each with its space keeping its share of a text `by` times as wide.
+ */
+function colsFor(n: Named, cols: number, by: number): string {
+  const { from, to } = elementRange(n.t, cols);
+  const own = children(n, cols).filter((c) => n.name[c] === "w:col");
+  if (by === 1 || !(by > 0)) return n.t.source.slice(from, to);
+  let out = "";
+  let at = from;
+  for (const c of own) {
+    const r = elementRange(n.t, c);
+    const col = n.t.source
+      .slice(r.from, r.to)
+      .replace(
+        /(\s[\w:]*?(?:w|space)=["'])(\d+)(["'])/gu,
+        (_, name: string, width: string, end: string) =>
+          `${name}${Math.round(Number(width) * by)}${end}`,
+      );
+    out += `${n.t.source.slice(at, r.from)}${col}`;
+    at = r.to;
+  }
+  return `${out}${n.t.source.slice(at, to)}`;
+}
+
 const START_VALUES: Readonly<Record<SectionStart | "nextColumn", string>> = {
   nextPage: "nextPage",
   continuous: "continuous",
@@ -149,7 +178,8 @@ const START_VALUES: Readonly<Record<SectionStart | "nextColumn", string>> = {
 
 /**
  * The section's property children but its references and pending change, with `page` and `start` written in: a
- * paper code stays only while the paper's size does, and the margins' header, footer and gutter distances stay. An
+ * paper code stays only while the paper's size does, and the margins' header, footer and gutter distances and the
+ * columns' line, space and widths (colsFor) stay. An
  * upright page says so (w:orient, 17.6.13) where it was turned from landscape or its size named an orientation: Word
  * reads a turned page's orientation from the attribute, and without it shows the page as landscape still. A
  * `later` part of a section a break splits has no different first page and starts no new page numbering: those stay
@@ -197,16 +227,20 @@ export function setupChildren(
     "w:pgMar",
     `<${w.el("pgMar")}${a("top", m.top)}${a("right", m.right)}${a("bottom", m.bottom)}${a("left", m.left)}${keep("header", 720)}${keep("footer", 720)}${keep("gutter", 0)}/>`,
   );
-  if (page.columns !== was.columns || items.has("w:cols")) {
+  const cols = children(n, sect).find((c) => n.name[c] === "w:cols");
+  if (page.columns !== was.columns) {
+    const between = page.columns > 1 ? of("w:cols", "sep") : undefined;
+    const [num, sep] = [
+      page.columns > 1 ? a("num", page.columns) : "",
+      between === undefined ? "" : a("sep", between),
+    ];
     const space = of("w:cols", "space") ?? "720";
-    items.set(
-      "w:cols",
-      `<${w.el("cols")}${page.columns > 1 ? a("num", page.columns) : ""}${a("space", space)}/>`,
-    );
-  }
+    items.set("w:cols", `<${w.el("cols")}${num}${sep}${a("space", space)}/>`);
+  } else if (cols !== undefined) items.set("w:cols", colsFor(n, cols, across(page) / across(was)));
   if (page.numbersFrom !== was.numbersFrom) restarted(items, page.numbersFrom, w);
-  if (start === "nextPage") items.delete("w:type");
-  else items.set("w:type", `<${w.el("type")}${a("val", START_VALUES[start])}/>`);
+  // How the section starts stays as the file writes it, a next page's own w:type too, unless a new break changes it.
+  if (start !== was.start && start === "nextPage") items.delete("w:type");
+  else if (start !== was.start) items.set("w:type", `<${w.el("type")}${a("val", START_VALUES[start])}/>`);
   if (later) laterPart(items, w);
   const rank = (name: string): number => {
     const at = ORDER.indexOf(name);
