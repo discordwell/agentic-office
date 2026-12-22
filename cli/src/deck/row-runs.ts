@@ -17,16 +17,22 @@ export interface RowCtx {
   readonly size: SlideSize | null;
 }
 
-/** The base's members of `m`'s size on its line, in order along it; empty when it has no neighbour so. */
-export function rowOf(members: readonly PieceNode[], m: PieceNode): PieceNode[] {
+/** The members of `m`'s size, itself among them; where pieces share a box, a number over its dot, those of its kind. */
+export function alikeTo(members: readonly PieceNode[], m: PieceNode): PieceNode[] {
   const b = m.box;
   if (b === null) return [];
   const alike = members.filter(
     (x) => x.anchor !== null && x.box !== null && sameInch(x.box.w, b.w) && sameInch(x.box.h, b.h),
   );
-  // Where pieces share a box, a number over its dot, each kind is a row of its own.
   const places = new Set(alike.map((x) => `${x.box?.x ?? 0} ${x.box?.y ?? 0}`));
-  const sized = places.size === alike.length ? alike : alike.filter((x) => pieceName(x.label) === pieceName(m.label));
+  return places.size === alike.length ? alike : alike.filter((x) => pieceName(x.label) === pieceName(m.label));
+}
+
+/** The base's members of `m`'s size on its line, in order along it; empty when it has no neighbour so. */
+export function rowOf(members: readonly PieceNode[], m: PieceNode): PieceNode[] {
+  const b = m.box;
+  if (b === null) return [];
+  const sized = alikeTo(members, m);
   const across = sized.filter((x) => sameInch(x.box?.y ?? 0, b.y));
   const down = sized.filter((x) => sameInch(x.box?.x ?? 0, b.x));
   const row = across.length >= down.length ? across : down;

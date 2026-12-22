@@ -1,11 +1,11 @@
 // One slide that stays, its file compared with the base: each piece that stays (pieceChanges), each piece gone from the
-// whole folder (doc.delete), new blocks (blocks.ts), the order of its pieces' lines (the slide's reading order,
-// deck.place order), its notes, and a new layout with where its placeholders go.
+// whole folder (doc.delete), new blocks (blocks.ts), the order of its pieces' lines (line-order.ts), its notes, and a
+// new layout with where its placeholders go.
 import { allPieces, type PieceNode, type SlideDoc, type Stray } from "@agentic-office/service/ao/deck";
 import { afterWords, change, q, unanchored, type Change, type Problem } from "./change.ts";
 import { blockLines, newBlocks } from "./blocks.ts";
 import { groupsMoved } from "./box-move.ts";
-import { boxChanges, bulletAsked, keptInOrder, type ParaBase } from "./diff-paras.ts";
+import { boxChanges, bulletAsked, type ParaBase } from "./diff-paras.ts";
 import { filledLooks, pieceChanges, type PieceCtx } from "./diff-piece.ts";
 import { COMES, FOOT, relaidWhy, standsWhy } from "./comes.ts";
 import { misplaced } from "./misplaced.ts";
@@ -16,6 +16,7 @@ import { formFill, formsOwn, isEmpty, overEmpty, picturesPlaced } from "./placeh
 import { nameOf } from "./kinds.ts";
 import { shiftsRefused } from "./shifts.ts";
 import { noLayout } from "./layout-name.ts";
+import { cardsPlaced, readingOrder } from "./line-order.ts";
 import { labelWhys, layoutNow } from "./line-says.ts";
 import { namesShape } from "./new-shape.ts";
 import { shapeCopy } from "./shape-copy.ts";
@@ -116,35 +117,6 @@ function regrouped(file: string, base: SlideDoc, now: SlideDoc, problems: Proble
       holds: anchorsUnder([p]),
     });
   }
-}
-
-/** The lines a person moved, told by the one each now stands after: `{a1b2c3} now read after {d4e5f6}`. */
-function movedSaid(moved: readonly string[], order: readonly string[]): string {
-  const [first, ...more] = moved;
-  const before = order[order.indexOf(first ?? "") - 1];
-  if (more.length > 0) return `${moved.map((a) => `{${a}}`).join(", ")} now read in their lines' order`;
-  return `{${first ?? ""}} now read ${before === undefined ? "first" : `after {${before}}`}`;
-}
-
-/** The top-level pieces in the order of their lines, where one moved: one op, which lists all from the first that moved. */
-function readingOrder(c: SlideCtx, base: SlideDoc, now: SlideDoc): Change[] {
-  const nowOrder = now.pieces.flatMap((p) => (p.anchor === null ? [] : [p.anchor]));
-  const baseIndex = new Map(base.pieces.map((p, i) => [p.anchor ?? "", i] as const));
-  const staying = nowOrder.filter((a) => baseIndex.has(a));
-  const kept = keptInOrder(staying.map((a) => baseIndex.get(a) ?? 0));
-  if (kept.size === staying.length) return [];
-  const moved = staying.filter((_, i) => !kept.has(i));
-  const listed = staying.slice(staying.indexOf(moved[0] ?? ""));
-  return [
-    change(
-      { file: c.file, line: now.pieces.find((p) => p.anchor === moved[0])?.line ?? null },
-      movedSaid(moved, staying),
-      "deck.place",
-      { targets: listed.map((a) => ({ anchor: a, expect: c.names.get(a) ?? "" })), order: "listed" },
-      listed,
-      c.slide,
-    ),
-  ];
 }
 
 /** A new layout, with each placeholder piece whose name changed put in the placeholder it now names. */
@@ -330,7 +302,7 @@ export function slideChanges(
   const stays = new Set(mine.pieces.map((p) => p.anchor));
   const kept = { ...whole, pieces: whole.pieces.filter((p) => stays.has(p.anchor)) };
   const boxes = boxesMade(c, kept, mine, problems);
-  const [base, now] = [without(whole, boxes.done), without(mine, boxes.done)];
+  const [base, now] = [without(whole, boxes.done), cardsPlaced(whole, without(mine, boxes.done))];
   const nowPieces = new Map(allPieces(now.pieces).map((p) => [p.anchor ?? "", p] as const));
   const staying = allPieces(base.pieces).flatMap((b) => {
     const n = nowPieces.get(b.anchor ?? "");
@@ -394,7 +366,7 @@ export function slideChanges(
     ...notesChanges(c, base, now, problems),
     ...boxes.changes,
     ...named.flatMap((p) => placeholderFill(c, kept, whole, mine, p, boxes.done, problems)),
-    ...readingOrder(c, base, now),
+    ...readingOrder(c, base.pieces, now.pieces),
     ...copies,
     ...blocks,
     ...inLineOrder({ file: c.file, slide: c.slide, after: null }, withCopied(c.file, now.pieces.map((p) => shapes.find((x) => x.line === p.line) ?? p), folder.pieces, taken.copies)),
