@@ -72,7 +72,7 @@ const JUDGMENT: readonly GuideLine[] = [
     "When the workbook will be read, printed or sent: fit its columns, freeze its header row, give dates and money their formats, and set each sheet you fill to print one page across with its key columns, an old set-up too.",
   ),
   advice(
-    "A figure worked out from the workbook's cells goes in as a formula, each rate, limit or date it uses in one labelled cell it points at; a value typed over a formula is marked where it sits. A count rebuilt from source rows carries a check on the sheet that ties back to the rows read.",
+    "A figure worked out from the workbook's cells goes in as a formula, each rate, limit or date it uses in one labelled cell it points at; a value typed over a formula is marked where it sits.",
   ),
   advice(
     "Leave the user's source data and others' notes as they are; new inputs and working go where asked, or beside them. On a sheet of a row per item, results, flags and dates due go right after the item's data, before the working, and an item needing action is marked across its row.",
