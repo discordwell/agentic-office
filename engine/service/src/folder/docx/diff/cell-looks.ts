@@ -2,8 +2,9 @@
 // off with its word; a ⟨merged above⟩ joins the cell above, and a cell no longer so leaves its merge. A merged cell
 // takes the fill of the cell its merge starts in; one split off keeps its own unless its [ ] or that cell's changes.
 // A new row is as the core writes it (core/ops/table-rows.ts): its cell continues a merge the row below it continued.
-// One set_table of the cells that change, which a save sends after the table's own look (plan/cut.ts); a cell
-// already as asked is left by the core.
+// One set_table of each row's cells that change, so a row the save holds keeps no other row's fills back; one of them
+// all where a merge joins rows. A save sends them after the table's own look (plan/cut.ts); a cell already as asked is
+// left by the core.
 import type { GridCell, RowBlock } from "@agentic-office/contracts";
 import type { FolderChange, LineAt } from "@agentic-office/contracts/folder";
 import type { AnchorId, CellSet } from "@agentic-office/types";
@@ -143,16 +144,25 @@ export function unmergeable(rows: readonly Entry[]): Map<Entry, Refusal> {
   return out;
 }
 
+type CellsChange = Extract<FolderChange, { c: "format" }>;
+
+const changeOf = (table: AnchorId, asked: readonly (readonly [LineAt, CellSet])[]): CellsChange[] => {
+  const at = asked[0]?.[0];
+  if (at === undefined) return [];
+  const op = { op: "set_table" as const, anchor: table, cells: asked.map(([, cell]) => cell) };
+  return [{ c: "format", anchor: table, at, ops: [op], cellsAt: asked.map(([line]) => line) }];
+};
+
 /**
- * The change of a table's cells' fills and merges its row lines ask for, or null for none. `rows`: the run's lines in
- * order, the paired and the new; `base`: the table's base rows; `held`: the rows whose problems hold their changes.
+ * The changes of a table's cells' fills and merges its row lines ask for. `rows`: the run's lines in order, the paired
+ * and the new; `base`: the table's base rows; `held`: the rows whose problems hold their changes.
  */
 export function cellLooks(
   table: AnchorId,
   rows: readonly Entry[],
   base: readonly BaseEntry[],
   held: ReadonlySet<Entry>,
-): Extract<FolderChange, { c: "format" }> | null {
+): CellsChange[] {
   const baseAt = new Map(base.map((b, k) => [b.anchor, k]));
   const kept = new Set(rows.flatMap((e) => (e.base === null ? [] : [e.base.anchor])));
   const after: After[] = rows.map((e, i) => {
@@ -175,18 +185,9 @@ export function cellLooks(
   const width = Math.max(0, ...after.map((r) => r.line.cells.length));
   const asks = new Map<number, CellSet[]>();
   for (let k = 0; k < width; k++) column(after, k, asks);
-  const order = [...asks.keys()].sort((a, b) => a - b);
-  const cells = order.flatMap((i) => asks.get(i) ?? []);
-  const cellsAt: LineAt[] = order.flatMap((i) =>
-    (asks.get(i) ?? []).map(() => (rows[i] as Entry).line.at),
-  );
-  const at = cellsAt[0];
-  if (at === undefined) return null;
-  return {
-    c: "format",
-    anchor: table,
-    at,
-    ops: [{ op: "set_table", anchor: table, cells }],
-    cellsAt,
-  };
+  const byRow = [...asks.entries()]
+    .sort(([a], [b]) => a - b)
+    .map(([i, cells]) => cells.map((c) => [(rows[i] as Entry).line.at, c] as const));
+  const joined = after.some((r) => r.line.cells.some((_, k) => r.self(k))) || byRow.flat().some(([, c]) => c.merge !== undefined);
+  return joined ? changeOf(table, byRow.flat()) : byRow.flatMap((asked) => changeOf(table, asked));
 }

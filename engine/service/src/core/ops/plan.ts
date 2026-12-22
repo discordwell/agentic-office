@@ -41,7 +41,10 @@ export type Planned =
   | { readonly ok: true; readonly plans: readonly Plan[] }
   | { readonly ok: false; readonly reason: RefusalReason; readonly index: number | null };
 
-function overlapping(a: Region, b: Region): boolean {
+/** Where a write stands in its block: characters of its text, or the elements of a table's cells. */
+type Stretch = Pick<Region, "from" | "to">;
+
+function overlapping(a: Stretch, b: Stretch): boolean {
   if (a.from === a.to && b.from === b.to) return a.from === b.from;
   return a.from < b.to && b.from < a.to;
 }
@@ -92,13 +95,19 @@ function constructOverlap(plans: readonly Plan[]): RefusalReason | null {
   return constructClash(plans.filter(isConstruct));
 }
 
+/** The cells a format of a table's cells alone writes, each its own place; null for one that writes the table's look. */
+function cellRegions(p: TableFormatPlan): readonly Stretch[] | null {
+  const more = p.tblPr !== null || p.grid !== null || p.rows.length + p.exceptions.length > 0;
+  return more ? null : p.cells.map((c) => ({ from: c.cell, to: c.cell + 1 }));
+}
+
 /** The first pair of operations that touch one span or one deleted block. */
 function overlap(plans: readonly Plan[]): RefusalReason | null {
   const constructs = constructOverlap(plans);
   if (constructs !== null) return constructs;
   const seen = new Map<
     string,
-    { index: number; regions: readonly Region[] | null; table?: number }
+    { index: number; regions: readonly Stretch[] | null; table?: number }
   >();
   for (const p of plans) {
     // A replacement that joins or splits paragraphs takes its blocks whole.
@@ -106,7 +115,7 @@ function overlap(plans: readonly Plan[]): RefusalReason | null {
     // The section after a break is touched apart from the break its operation names.
     const at = (anchor: AnchorId): string =>
       p.k === "section" && p.after ? `after ${anchor}` : anchor;
-    const touches: { anchor: AnchorId; regions: readonly Region[] | null; table?: number }[] =
+    const touches: { anchor: AnchorId; regions: readonly Stretch[] | null; table?: number }[] =
       p.k === "replace"
         ? [
             { anchor: p.target.anchor, regions: whole ? null : p.regions },
@@ -118,7 +127,7 @@ function overlap(plans: readonly Plan[]): RefusalReason | null {
               ...tableTouches(p),
             ]
           : p.k === "tablefmt"
-            ? p.touches.map((anchor) => ({ anchor, regions: null, table: p.table }))
+            ? p.touches.map((anchor) => ({ anchor, regions: cellRegions(p), table: p.table }))
             : p.k === "section"
               ? [{ anchor: p.anchor, regions: null }]
               : [];

@@ -332,13 +332,13 @@ export function diffTable(
         : base.findIndex((b) => b.anchor === above.base?.anchor) + 1;
     freshRow(view, run.table, e, index, over, width, ctx, out, seq);
   }
-  const looks = cellLooks(run.table, run.rows, base, held);
-  if (looks === null) return;
-  out.change(out.key(looks.at), looks);
-  // A row merged into the cell above has its words emptied by a text change: it saves with the merge or not at all.
-  const op = looks.ops[0];
-  const merged = (op?.op === "set_table" ? (op.cells ?? []) : []).flatMap((x, i) =>
-    x.merge === "continue" ? [looks.cellsAt?.[i] ?? looks.at] : [],
-  );
-  if (merged.length > 0) out.joined.push([looks.at, ...merged]);
+  for (const looks of cellLooks(run.table, run.rows, base, held)) {
+    out.change(out.key(looks.at), looks);
+    // A row merged into the cell above has its words emptied by a text change: it saves with the merge or not at all.
+    const op = looks.ops[0];
+    const merged = (op?.op === "set_table" ? (op.cells ?? []) : []).flatMap((x, i) =>
+      x.merge === "continue" ? [looks.cellsAt?.[i] ?? looks.at] : [],
+    );
+    if (merged.length > 0) out.joined.push([looks.at, ...merged]);
+  }
 }
