@@ -1,12 +1,14 @@
 // A connector goes where the pieces it joins go (core/deck-ops/look/lead.ts), so a box typed on its line is not read: a
 // save says so once a slide, where the file then holds another box than the lines asked. And the receipt's count of the
-// connectors that followed the pieces a save moved or sized, with the words beside them.
+// connectors that followed the pieces a save moved or sized, with the words beside them; and a deletion's line names
+// those it leaves with a free end.
 import type { DeckApplied } from "@agentic-office/contracts";
-import { allPieces, parseSlide, type InchBox, type PieceNode } from "@agentic-office/service/ao/deck";
+import { allPieces, arrowOf, parseSlide, type InchBox, type PieceNode } from "@agentic-office/service/ao/deck";
 import { joinedBy } from "./arrows.ts";
-import { sameBox, type Noted } from "./change.ts";
+import { sameBox, type Change, type Noted } from "./change.ts";
 import { knownOf, type DeckBase, type Layout } from "./folder.ts";
 import { boxText, byAnchor } from "./refits.ts";
+import type { Sent } from "./send.ts";
 
 const BOX = /\bx \S+ y \S+ w [\d.]+ h [\d.]+/u;
 
@@ -93,3 +95,30 @@ export function ledLines(applied: readonly DeckApplied[], disk: Layout): string[
 /** The pieces a save led along, which its receipt counts and does not list. */
 export const ledBy = (applied: readonly DeckApplied[]): Set<string> =>
   new Set(applied.flatMap((a) => a.pieces.flatMap((p) => (p.led === undefined ? [] : [p.anchor as string]))));
+
+const JOIN_LOST = /^the join of connector \{([a-z0-9]+)\} with \{([a-z0-9]+)\}$/u;
+
+/** The written changes, each deletion saying which arrows it leaves with a free end: those the save led nowhere else. */
+export function withLoosened(sent: Sent, disk: Layout): Sent {
+  const lost = sent.applied.flatMap((a) => a.removedWith).flatMap((r) => {
+    const [, connector, piece] = JOIN_LOST.exec(r) ?? [];
+    return connector === undefined || piece === undefined ? [] : [{ connector, piece }];
+  });
+  if (lost.length === 0) return sent;
+  const now = new Map([...disk.files.values()].flatMap((f) => [...byAnchor(f.text, disk.base)]));
+  /** Its word on its line, `arrow` or `line`; null for one that joins two pieces. */
+  const freeAs = (a: string): string | null => {
+    const is = arrowOf(now.get(a)?.label ?? "");
+    return is === null || (is.from !== null && is.to !== null) ? null : is.kind === "line" ? "line" : "arrow";
+  };
+  const said = (c: Change): Change => {
+    const [piece] = c.anchors;
+    const free = [...new Set(lost.filter((l) => l.piece === piece && freeAs(l.connector) !== null).map((l) => l.connector))];
+    if (c.tool !== "doc.delete" || free.length === 0) return c;
+    const word = free.every((a) => freeAs(a) === "line") ? "line" : "arrow";
+    const named = free.map((a) => `{${a}}`);
+    const [who, end] = named.length === 1 ? [`${word} ${named[0] ?? ""}`, "ends"] : [`${word}s ${named.slice(0, -1).join(", ")} and ${named.at(-1) ?? ""}`, "end"];
+    return { ...c, what: `${c.what}; ${who}, which it joined, ${end} free there` };
+  };
+  return { ...sent, written: sent.written.map(said) };
+}

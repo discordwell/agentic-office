@@ -18,7 +18,7 @@ import { ownTold } from "./own-looks.ts";
 import { sidesAsked } from "./side-asked.ts";
 import { bandLines, spaceOnce, type InkBefore } from "./bands.ts";
 import { saysUntitled } from "./blank-fields.ts";
-import { boxesNoted, ledBy, ledLines } from "./arrows-led.ts";
+import { boxesNoted, ledBy, ledLines, withLoosened } from "./arrows-led.ts";
 import type { Noted } from "./change.ts";
 import { chartFitLines } from "./chart-fit.ts";
 import type { FolderDiff } from "./diff-deck.ts";
@@ -116,7 +116,7 @@ export function told(
     heldAtOpen(p),
   );
   const asked = sidesAsked(onPieces, own);
-  const sent = { ...x.sent, written: asked.written };
+  const sent = withLoosened({ ...x.sent, written: asked.written }, layout);
   const said = asked.flags.filter((f) => !saysUntitled(f.line, layout.base, x.fresh));
   const once = spaceOnce(x.failed.length > 0 ? [] : [...faintByTheme(base, layout), ...onePairByTheme(base, layout), ...said], bands);
   // After a new slide size, the pieces the layouts refit are the size's lines' to name.
