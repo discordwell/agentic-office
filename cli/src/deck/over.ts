@@ -69,7 +69,7 @@ export const inked = (p: PieceModel): boolean =>
     (p.fill !== "inherited" || (p.style?.fill ?? null) !== null));
 
 /** A picture's ink, through its crop and flips; else, and for a shape, its frame's. */
-function inkWhere(
+export function inkWhere(
   p: PieceModel,
   ink: (part: string) => Columns | null,
 ): Pick<Drawing, "under" | "meets"> {

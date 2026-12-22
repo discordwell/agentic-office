@@ -2,15 +2,15 @@
 // mind: words whole on a card or a panel, with none of its own words under them; words whose line only, and none of
 // their letters, reaches into what is beside them; words in the room of a chart or of SmartArt, whose ink nobody knows
 // here; and pieces of a slide that works by clicks, which are not all seen at once. A fault is told where letters meet
-// letters, where a filled piece hides letters, and where some of a piece's words stand on a card and some do not, or run
-// over its edge.
+// letters or what another piece draws, a picture its ink and a shape its outline, where a filled piece hides letters, and
+// where some of a piece's words stand on a card and some do not, or run over its edge.
 import type { Box } from "@agentic-office/types";
 import { boundsIn, filledOf, holdsLine, intersect, type Drawn } from "@agentic-office/service/core/fit";
 import { coverOf, type PieceModel } from "@agentic-office/service/core/pml";
 import type { DrawnDeck } from "../deck/drawn.ts";
 import type { Standing } from "../deck/faults.ts";
 import { inkOf, wordsIn } from "../deck/onto-nothing.ts";
-import { drawingsBehind, type Behind } from "../deck/over.ts";
+import { drawingsBehind, inkWhere, type Behind } from "../deck/over.ts";
 import { leaves, type Piece, type Slide } from "./drawn-slide.ts";
 
 /** Letters that meet by less than this, 0.03 in, are not seen to. */
@@ -39,13 +39,26 @@ const UNREAD: ReadonlySet<string> = new Set(["chart", "smartart", "ole"]);
 const inUnread = (front: Piece, back: Piece): boolean =>
   (UNREAD.has(back.model.kind) && !front.extent.opaque) || (UNREAD.has(front.model.kind) && front.model.kind !== "chart");
 
+/** Whether a line's letters reach what a piece draws: the ink of its picture, its outline, else its box. */
+function reaches(l: Box, { model, extent }: Piece, ink: DrawnDeck["ink"]): boolean {
+  if (!meet(l, extent.box)) return false;
+  if (model.kind === "picture") return inkWhere(model, ink).meets(l.x + TOUCH, l.x + l.w - TOUCH, l.y + TOUCH, l.y + l.h - TOUCH) !== null;
+  const drawn = extent.drawn();
+  const within = drawn === null ? l : boundsIn(drawn, l);
+  return within !== null && meet(within, l);
+}
+
 /** Whether a viewer sees a fault where the two meet; null where only what they draw could say, as for a turned piece. */
-function seen(front: Piece, back: Piece): boolean | null {
+function seen(front: Piece, back: Piece, ink: DrawnDeck["ink"]): boolean | null {
   const [f, b] = [front.extent, back.extent];
   if (inUnread(front, back)) return false;
-  if (f.content || b.content || f.turned || b.turned || f.drawn() !== null || b.drawn() !== null) return null;
   const [over, under] = [letters(front), letters(back)];
   if (over.some((l) => under.some((u) => meet(l, u)))) return true;
+  // Of a table, or of a turned piece's words, the lines are not known.
+  const known = [front, back].every(({ extent: e }, k) => e.text === null || [over, under][k]?.length !== 0);
+  const meets = over.some((l) => reaches(l, back, ink)) || under.some((l) => reaches(l, front, ink));
+  if (known && over.length + under.length > 0 && !meets) return false;
+  if (f.content || b.content || f.turned || b.turned || f.drawn() !== null || b.drawn() !== null) return null;
   if (f.opaque && under.some((u) => meet(u, f.box))) return true;
   const [card, frame] = [edgeOf(back), edgeOf(front)];
   return (card !== null && crosses(over, card)) || (frame !== null && crosses(under, frame));
@@ -60,10 +73,10 @@ const OVER = /^(?:⚑ )?words over (the (?:layout|master)'s \w+)/u;
 const MEETS = /^(?:⚑ )?(?:in front of|words under|words over) |past the foot of the band/u;
 
 /** Whether two pieces that a fault names stand so on purpose. */
-function pairMeant(s: Slide, front: string, back: string): boolean {
+function pairMeant(d: DrawnDeck, s: Slide, front: string, back: string): boolean {
   const [f, b] = [s.at.get(front), s.at.get(back)];
   if (f === undefined || b === undefined) return false;
-  return leaves(s.fit, f).every((x) => leaves(s.fit, b).every((y) => seen(x, y) === false));
+  return leaves(s.fit, f).every((x) => leaves(s.fit, b).every((y) => seen(x, y, d.ink) === false));
 }
 
 /** What a layout's shape fills of its box, as a wedge does in a corner; null where that is all of it, or not known. */
@@ -108,9 +121,9 @@ export function meantIn(d: DrawnDeck, slideAt: (anchor: string) => Slide | null)
     const own = f.key.split(">")[0] ?? "";
     if (s === null) return false;
     const [on, by, band, what] = [FRONT, UNDER, BAND, OVER].map((r) => r.exec(f.text)?.[1]);
-    if (on !== undefined) return pairMeant(s, own, on);
-    if (by !== undefined) return pairMeant(s, by, own);
-    if (band !== undefined) return pairMeant(s, own, band);
+    if (on !== undefined) return pairMeant(d, s, own, on);
+    if (by !== undefined) return pairMeant(d, s, by, own);
+    if (band !== undefined) return pairMeant(d, s, own, band);
     return what !== undefined && panelMeant(d, s, own, what);
   };
 }

@@ -106,6 +106,17 @@ describe("ao check on pieces that stand on one another", () => {
     ]);
   });
 
+  it("leaves a line whose room reaches the row of pictures under it and whose letters do not, and names it once where they do", async () => {
+    const crew = [0, 1, 2, 3, 4, 5].map((k): GPiece => ({ kind: "picture", name: `Mate ${k + 1}`, alt: "A mate", box: box(1 + 1.2 * k, 3.05, 1, 1), media: 0 }));
+    const line = (y: number): GPiece => ({ ...boxOf("Crew", y, "The crew at weekends", { size: 54, color: FILL }), box: box(1, y, 9, 1) });
+    const on = (y: number): Promise<string[]> =>
+      findings(smallDeck("Ferry", [{ layout: "Title Only", pieces: [titleOf("Crossings"), line(y), ...crew] }], [{ w: 40, h: 40, bands: ["7FA3B5"] }]));
+    expect(await on(2.29)).toEqual([]);
+    expect(await on(2.6)).toEqual([
+      expect.stringMatching(/^- slide 1, the text box "The crew [^"]*": it runs into 6 other pieces: .* and 4 more\. Move it where nothing stands, or give it fewer words\.$/u),
+    ]);
+  });
+
   it("leaves a card that hid the words under it before, whatever language they are in now", async () => {
     const under = (heading: string): Uint8Array => deck([card("Times", 2, 1.5, heading), card("Flag", 1.9, 1, "")]);
     expect(await findings(under("Before the bridge opened"))).toEqual([expect.stringMatching(/it hides words of the rectangle "Before the bridge opened"/u)]);
