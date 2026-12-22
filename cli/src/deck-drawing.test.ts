@@ -246,7 +246,7 @@ describe("a drawing that stands", () => {
   it("is changed in one save: a shape of a group in it filled, a line's width and colour set, its dashes and arrowhead kept", async () => {
     const { file } = await newDeck(DRAWN);
     const line = shown(file).find((l) => l.includes("connector"));
-    expect(line).toMatch(/^ {2}connector · x 1\.00 y 3\.50 w 2\.00 h 0\.00 · outline 3 pt accent3$/u);
+    expect(line).toMatch(/^ {2}connector · x 1\.00 y 3\.50 w 2\.00 h 0\.00 · dashed · outline 3 pt accent3$/u);
     edit(file, 2, / oval · x 2\.00 /u, (l) => l.replace("fill accent1", "fill BFBFBF"));
     edit(file, 2, / connector · /u, (l) => l.replace("outline 3 pt accent3", "outline 1.5 pt accent2"));
     const saved = await ao("save", file);
