@@ -30,6 +30,7 @@ export {
 } from "./cut.ts";
 export { bookCopied, copiesAsked, copyCall, isCopy, type CopyEdit } from "./copy-lines.ts";
 export { linesOf, withBookWords, type Held } from "./book-lines.ts";
+export { setUpPut } from "./set-up-lines.ts";
 export { bookEdits } from "./diff-book.ts";
 export { same } from "./diff-ctx.ts";
 export { sortFound } from "./sort-lines.ts";

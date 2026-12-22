@@ -110,6 +110,9 @@ export function bookWords(text: string): string | null {
   return "why" in lookOf(words) ? null : words.join(" · ");
 }
 
+/** Whether a line with no sheet's number sets up a sheet and names none: one word with a capital, `Letter`, is a name. */
+export const setsUp = (t: string): boolean => /\s|^[a-z]/u.test(t) && bookWords(t) !== null;
+
 /** What a word of a sheet's line sets: its freeze, its paper, how many pages tall it prints. */
 function setBy(word: string): string[] {
   if (/^(?:portrait|landscape)$/u.test(word)) return ["landscape"];
@@ -137,6 +140,10 @@ export function linesOf(text: string, problems: Problem[], held: Held[]): Line[]
     const t = raw.trim();
     if (t === "" || t.startsWith("#")) continue;
     const m = /^(\d+)\.\s+(.*)$/u.exec(t);
+    if (m === null && setsUp(t)) {
+      problems.push({ file: BOOK, line: k + 1, text: t, why: `it names no sheet: write \` · ${bookWords(t) ?? t}\` at the end of the line of each sheet it is for` });
+      continue;
+    }
     const body = m === null ? t : (m[2] ?? "");
     const cut = body.indexOf(" · ");
     const name = (cut < 0 ? body : body.slice(0, cut)).trim();

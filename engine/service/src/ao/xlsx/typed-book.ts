@@ -12,6 +12,18 @@ const REPEATS = /^(?:repeats?|print titles?:?|prints?) (rows?|columns?) (\S+)(?:
 
 const OPEN = /^(?:(?:the )?(?:file |workbook |book )?opens? (?:here|first|on (?:this|it)(?: sheet| tab)?)|(?:the )?(?:active|opening)(?: sheet| tab)?)$/iu;
 
+const WAY = /^prints? (?:in |on )?(landscape|portrait)$/iu;
+const FIT = /^(?:prints? )?fit(?:s|ted)?(?: to)? (?:one|1) page wide$/iu;
+const HEADED = /^(header|footer): ?([^"].*)$/iu;
+/** `Page 1 of 3` in a page's own header or footer counts the pages. */
+const COUNTED = /^page (?:\d+|#|x|n) of (?:\d+|#|y|n)$/iu;
+
+/** A header or footer typed with no quotes: its text in the middle, but where it says a side with Excel's codes. */
+function headed(which: string, said: string): string {
+  const text = COUNTED.test(said) ? "&CPage &P of &N" : /&[LCR]/u.test(said) ? said : `&C${said.replaceAll("&", "&&")}`;
+  return `${which.toLowerCase()} ${JSON.stringify(text)}`;
+}
+
 /** The first cell that scrolls under frozen rows and columns, `1` and `A` as `B2`; null for words that name neither. */
 function frozenAt(said: string): string | null {
   let [row, col] = [1, 1];
@@ -32,6 +44,11 @@ export function bookTyped(word: string): string {
     const at = /^[A-Z]{1,3}\d+$/iu.test(said) ? said.toUpperCase() : frozenAt(said);
     return at === null ? word : `frozen at ${at}`;
   }
+  const way = WAY.exec(word)?.[1];
+  if (way !== undefined) return way.toLowerCase();
+  if (FIT.test(word)) return "one page wide";
+  const [, which = "", text = ""] = HEADED.exec(word) ?? [];
+  if (which !== "") return headed(which, text);
   const area = AREA.exec(word)?.[1];
   if (area !== undefined) return `prints only ${area.replaceAll("$", "").toUpperCase()}`;
   const [, what = "", from = "", to = from] = REPEATS.exec(word) ?? [];

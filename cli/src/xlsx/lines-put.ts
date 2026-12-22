@@ -6,6 +6,7 @@ import {
   fromFormatFile,
   fromSheetFile,
   lookAsText,
+  setUpPut,
   withBookWords,
   type Elsewhere,
 } from "@agentic-office/service/ao/xlsx";
@@ -33,6 +34,7 @@ export function linesPut(p: Paths, now: WorkbookLayout, changed: readonly string
     texts.set(path, held);
     return held;
   };
+  const setUp = changed.includes("book.md") ? setUpsPut(p, now) : [];
   const { nameOf } = bookRead(now, changed, (path) => nowText(p, path));
   const files = changed.filter((path) => (SHEET.test(path) || path === "format.md") && nowText(p, path) !== null);
   const read = files.map((path) => readFile(path, linesOf(path), now, (f) => now.sheets.get(f)?.name ?? nameOf(f)));
@@ -44,7 +46,23 @@ export function linesPut(p: Paths, now: WorkbookLayout, changed: readonly string
     for (const m of moved) if (m.from !== m.place) put(m, linesOf);
     for (const [path, lines] of texts) putText(p.folder, path, `${lines.join("\n")}\n`);
   }
-  return [...said(moved.filter((m) => m.from !== m.place)), ...read.flatMap((r) => r.notes)];
+  return [...setUp, ...said(moved.filter((m) => m.from !== m.place)), ...read.flatMap((r) => r.notes)];
+}
+
+/** The lines of book.md that set up a sheet and are no sheet's own, put on the sheet's line; what is said of them. */
+function setUpsPut(p: Paths, now: WorkbookLayout): string[] {
+  const text = nowText(p, "book.md");
+  if (text === null) return [];
+  const laid = new Set((now.files.get("book.md")?.text ?? "").split("\n"));
+  const typed = text.replace(/\n$/u, "").split("\n");
+  const { lines, put } = setUpPut(typed, (name) => laid.has(name) || nowText(p, sheetPath(name)) !== null);
+  if (put.length === 0) return [];
+  append(lines);
+  putText(p.folder, "book.md", `${lines.join("\n")}\n`);
+  const places = Map.groupBy(put, (x) => x.sheet);
+  return [...places].map(
+    ([sheet, of]) => `Read on the line of ${sheet} in book.md, where how it shows and prints goes: ${of.map((x) => `line ${x.line} (${x.typed})`).join("; ")}`,
+  );
 }
 
 /** The lines of one file that the layout did not hold and that go elsewhere. */
