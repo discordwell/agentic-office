@@ -16,10 +16,10 @@ import {
   type PlaceholderModel,
   type SlideModel,
 } from "@agentic-office/service/core/pml";
-import { parseSlide, type PieceNode } from "@agentic-office/service/ao/deck";
+import { parseSlide, type PieceNode, type SlideDoc } from "@agentic-office/service/ao/deck";
 import { sameBox } from "./change.ts";
 import type { SlideFit } from "./drawn.ts";
-import { fillForm } from "./fill-form.ts";
+import { contentOf, formFor, sidesForm, writeOver } from "./fill-form.ts";
 import { knownOf, type DeckBase, type Layout } from "./folder.ts";
 import { byAnchor } from "./refits.ts";
 
@@ -165,11 +165,36 @@ export interface SlideSaid {
   readonly line: string;
 }
 
+/** A title that names a list of what the talk holds. */
+const AGENDA = /^(?:agenda|contents|outline|overview|topics|today|(?:what|where) we(?:'ll| will| are going)\b.*)$/iu;
+/** The most lines the starter's closing slide holds at its size. */
+const ASKS = 4;
+
+/** The deck's own layout for a list on the plain one, as a new deck has them, by its title or its place at the end. */
+function ownLayout(disk: Layout, file: string, doc: SlideDoc, own: PieceNode): string | null {
+  if (doc.head?.layout !== "Title and Content" || own.paras.length < 2) return null;
+  const title = doc.pieces.find((p) => p.label.startsWith("title"));
+  const words = (title?.text ?? title?.paras[0]?.text ?? "").trim();
+  const last = disk.base.slides.at(-1)?.file === file && own.paras.length <= ASKS;
+  const name = AGENDA.test(words) ? "Agenda" : last ? "Closing" : null;
+  return name !== null && name in disk.base.layouts ? name : null;
+}
+
 /** What fills the slide in this file, after its bands; nothing where its words name no form. */
 function filledBy(disk: Layout, file: string): string {
   const doc = parseSlide(disk.files.get(file)?.text ?? "", knownOf(disk.base), disk.base.layouts);
-  const form = fillForm(doc.pieces);
-  return form === null ? "" : `. ${form}`;
+  const own = contentOf(doc.pieces);
+  const [left, right] = ["left", "right"].map((name) => doc.pieces.find((p) => p.label === name));
+  if (own === null && left !== undefined && right?.line === left.last + 1) {
+    const sides = sidesForm(left, right);
+    return sides === null ? "" : `. Filled by ${sides.what}: ${writeOver({ line: left.line, last: right.last }, sides)}`;
+  }
+  if (own === null) return "";
+  const layout = ownLayout(disk, file, doc, own);
+  if (layout !== null)
+    return `. Its own layout fills it, the title down the left and these lines beside it: on its line 1 write \`layout "${layout}"\``;
+  const form = formFor(own);
+  return form === null ? "" : `. Filled by ${form.what}: ${writeOver(own, form)}`;
 }
 
 /** The receipt's lines: each band on a slide the save changed that it added or whose pieces it reshaped. */

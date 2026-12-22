@@ -11,11 +11,10 @@ interface Point {
   readonly numbered: boolean;
 }
 
-/** A form: what a person sees, the line it opens with, and what goes under that. */
-interface Form {
+/** A form: what a person sees, and the lines that write it, from the slide's own words. */
+export interface Form {
   readonly what: string;
-  readonly opens: string;
-  readonly item: string;
+  readonly lines: readonly string[];
 }
 
 const MONTH =
@@ -28,25 +27,33 @@ const DATED = new RegExp(
 /** A point's name and what is said of it: "Loud: the top deck hums". */
 const NAMED = /^(.{2,40}?)(?::| [–—-])\s+(\S.*)$/u;
 
-/** A point of no more characters is a card's heading as it is; one of more than MOST is a paragraph, no card's. */
-const SHORT = 45;
+/** A point of more characters is a paragraph, no card's. */
 const MOST = 150;
-/** The most lines of text a card's example shows. */
-const MOST_TEXT = 3;
 /** The most cards a row holds, and the most a slide shows. */
 const ROW = 3;
 const CARDS = 6;
+/** The most characters of a heading on a card a half of the slide wide, and on one a third of it wide. */
+const HEADING = { half: 110, third: 70 } as const;
+/** The most rows and columns of a table whose rows read as cards as well as in it. */
+const ROWS = 4;
+const COLUMNS = 5;
+/** The most characters a chart's axis takes for one name, and more names than this read better down its side. */
+const NAME = 36;
+const ACROSS = 14;
 
 /** Places that say what the slide is about or is part of, not its content. */
 const FRAME = /^(?:title|subtitle|kicker|takeaway|slide number|footer|date)\b/u;
 
 function pointsOf(p: PieceNode): Point[] {
-  if (p.rows.length > 0)
+  if (p.rows.length > 0) {
+    // With two columns or more after the name, a value says little without its column's.
+    const heads = (p.rows[0]?.cells ?? []).map((c) => (p.rows[0]?.cells.length === 2 ? "" : `${c.text.trim()}: `));
     return p.rows.slice(1).map((r) => ({
       words: r.cells[0]?.text.trim() ?? "",
-      under: r.cells.slice(1).flatMap((c) => (c.text.trim() === "" ? [] : [c.text.trim()])),
+      under: r.cells.flatMap((c, k) => (k === 0 || c.text.trim() === "" ? [] : [`${heads[k] ?? ""}${c.text.trim()}`])),
       numbered: false,
     }));
+  }
   if (p.text !== null) return [{ words: p.text.trim(), under: [], numbered: false }];
   const lines = p.paras.filter((q) => q.text.trim() !== "");
   const top = Math.min(...lines.map((q) => q.level));
@@ -60,46 +67,60 @@ function pointsOf(p: PieceNode): Point[] {
 }
 
 const plain = (words: string): string => words.replace(/\*\*/gu, "").replace(/[.:]$/u, "");
-const line = (key: string, words: string, first = false): string => `\`${first ? "- " : ""}${key}: ${words}\``;
-/** A plain number, as a chart takes it: 1,310 or 4.5; none with a unit or a currency, which it would lose. */
-const NUMBER = /^-?\d[\d,]*(?:\.\d+)?$/u;
+const capital = (words: string): string => words.replace(/^\p{Ll}/u, (c) => c.toUpperCase());
 
-/** A table of plain numbers as a chart's lines: its first column the categories, its second the series. */
+/** An item's lines: its first after a dash, the rest in line with it. */
+const item = (...lines: readonly (readonly [key: string, words: string])[]): string[] =>
+  lines.map(([k, w], i) => `${i === 0 ? "  - " : "    "}${k}: ${w}`);
+
+/** A number as a chart takes it, with one unit before or after it: 1,310, 4.5, $66,000, 12%. */
+const NUMBER = /^([$£€]?)(-?\d[\d,]*(?:\.\d+)?)(%?)$/u;
+
+/** A table of numbers of one unit as a chart: its first column the categories, each other column a series. */
 function chartOf(p: PieceNode): Form | null {
   const [head, ...rows] = p.rows.map((r) => r.cells.map((c) => plain(c.text.trim())));
-  const others = rows.flatMap((r) => r.slice(1));
-  if (head === undefined || rows.length < 2 || others.length === 0 || !others.every((v) => NUMBER.test(v))) return null;
-  const categories = rows.map((r) => r[0] ?? "").join(" · ");
-  const values = rows.map((r) => (r[1] ?? "").replace(/,/gu, "")).join(" · ");
-  const series = `\`series "${head[1] ?? ""}": ${values}\``;
-  const each = (head.length > 2 ? "a series a column, the first " : "") + series;
-  return { what: "a chart of its numbers", opens: "chart column", item: `\`categories: ${categories}\`, ${each}` };
+  if (head === undefined || rows.length < 2 || head.length < 2 || head.length > 4) return null;
+  const cells = rows.map((r) => r.slice(1).map((v) => NUMBER.exec(v)));
+  const [first] = cells[0] ?? [];
+  if (first == null) return null;
+  const [, before = "", , after = ""] = first;
+  if (!cells.every((r) => r.every((m) => m !== null && m[1] === before && m[3] === after))) return null;
+  const names = rows.map((r) => (r[0] ?? "").split(/: | \(/u)[0] ?? "");
+  if (names.some((n) => n === "" || n.length > NAME)) return null;
+  const series = head
+    .slice(1)
+    .map((h, c) => `  series "${h}": ${cells.map((r) => (r[c]?.[2] ?? "").replace(/,/gu, "")).join(" · ")}`);
+  const format = before !== "" ? [`  number format: ${before}#,##0`] : after !== "" ? ['  number format: 0"%"'] : [];
+  const kind = names.some((n) => n.length > ACROSS) ? "chart bar" : "chart column";
+  return { what: "a chart of its numbers", lines: [kind, `  categories: ${names.join(" · ")}`, ...series, ...format] };
 }
 
-const listed = (xs: readonly string[]): string => xs.join(", ");
-
-/** A step's two lines, from its first words; null where they are no date. */
-function step(p: Point): string | null {
+/** A step's lines, from its first words; null where they are no date. */
+function step(p: Point): string[] | null {
   const m = DATED.exec(plain(p.words));
   if (m === null) return null;
-  const rest = [m[2] ?? "", ...p.under].find((x) => x !== "") ?? "what happens then";
-  return listed([line("heading", m[1] ?? "", true), line("text", rest)]);
+  const rest = [m[2] ?? "", ...p.under].filter((x) => x !== "").map(plain);
+  return rest.length === 0 ? null : item(["heading", capital(m[1] ?? "")], ["text", capital(rest.join("; "))]);
 }
 
-/** A card's lines, from its point's words. */
-function card(p: Point): string {
+/** A card's lines, from its point's words: a heading where `headed` or the point names itself, else its text alone. */
+function card(p: Point, i: number, headed: boolean): string[] {
   const words = plain(p.words);
   const named = NAMED.exec(words);
   const [heading, text] =
     named !== null
-      ? [named[1] ?? "", [named[2] ?? "", ...p.under]]
-      : words.length <= SHORT
+      ? [named[1] ?? "", [capital(named[2] ?? ""), ...p.under]]
+      : headed || p.under.length > 0
         ? [words, p.under]
-        : ["its point in two to five words", ["the rest of its words"]];
-  const lines = [line("heading", heading, !p.numbered), ...text.slice(0, MOST_TEXT).map((t) => line("text", t))];
-  return listed(p.numbered ? [line("number", "1", true), ...lines] : lines);
+        : ["", [words]];
+  return item(
+    ...(p.numbered ? [["number", String(i + 1)] as const] : []),
+    ...(heading === "" ? [] : [["heading", heading] as const]),
+    ...text.map((t) => ["text", plain(t)] as const),
+  );
 }
 
+const TIMELINE = "pieces · timeline";
 const how = (n: number): string => (n <= ROW ? "row" : n === 4 ? "grid 2" : "grid 3");
 
 /** These points' form; null where none fits them. */
@@ -109,23 +130,48 @@ function formOf(points: readonly Point[]): Form | null {
   if (points.length === 1) {
     const found = figureIn(plain(first.words));
     if (found === null || first.under.length > 0) return null;
-    const item = listed([line("stat", found.figure, true), line("text", found.rest), line("tone", "dark")]);
-    return { what: "its figure drawn large", opens: "pieces · row", item: `one item: ${item}` };
+    const lines = item(["stat", found.figure], ["text", found.rest], ["tone", "dark"]);
+    return { what: "its figure drawn large", lines: ["pieces · row", ...lines] };
   }
   if (points.length > CARDS) return null;
-  const each = (item: string): string => `an item for each of the ${points.length}, the first ${item}`;
   const steps = points.map(step);
   if (steps.every((s) => s !== null))
-    return { what: "a timeline", opens: "pieces · timeline", item: each(steps[0] ?? "") };
-  return { what: "cards", opens: `pieces · ${how(points.length)}`, item: each(card(first)) };
+    return { what: "a timeline", lines: [TIMELINE, ...steps.flat()] };
+  const most = points.length === 2 || points.length === 4 ? HEADING.half : HEADING.third;
+  const headed = points.every((p) => NAMED.test(plain(p.words)) || plain(p.words).length <= most);
+  return {
+    what: "cards, each better with an `icon:` that suits it",
+    lines: [`pieces · ${how(points.length)}`, ...points.flatMap((p, i) => card(p, i, headed))],
+  };
 }
 
-/** What fills the slide, as a receipt says it after the empty part; null where its words name no form. */
-export function fillForm(pieces: readonly PieceNode[]): string | null {
+/** The one piece that is a slide's content; null where it has none or more, or a group. */
+export function contentOf(pieces: readonly PieceNode[]): PieceNode | null {
   const shown = pieces.filter((p) => !FRAME.test(p.label));
   const [own] = shown;
-  if (own === undefined || shown.length > 1 || own.anchor === null || own.members.length > 0) return null;
-  const form = chartOf(own) ?? formOf(pointsOf(own));
-  if (form === null) return null;
-  return `Filled by ${form.what}: in place of {${own.anchor}} and the lines under it write \`${form.opens}\` and under it ${form.item}`;
+  return own === undefined || shown.length > 1 || own.anchor === null || own.members.length > 0 ? null : own;
 }
+
+/** The form that shows the piece's words; null where they name none. */
+export function formFor(own: PieceNode): Form | null {
+  const chart = chartOf(own);
+  if (chart !== null) return chart;
+  const form = formOf(pointsOf(own));
+  const wide = own.rows.length > ROWS + 1 || (own.rows[0]?.cells.length ?? 0) > COLUMNS;
+  return wide && form?.lines[0] !== TIMELINE ? null : form;
+}
+
+/** Two short lists side by side as a column of cards each; null for any other two. */
+export function sidesForm(left: PieceNode, right: PieceNode): Form | null {
+  const forms = [left, right].map((p) => (p.paras.length < 2 || p.paras.length > ROWS ? null : formOf(pointsOf(p))));
+  const [a, b] = forms.map((f) => (f === null || f.lines[0] === TIMELINE ? null : f.lines.slice(1)));
+  if (a == null || b == null) return null;
+  return { what: "a column of cards each", lines: ["pieces · column", ...a, "pieces · column · beside", ...b] };
+}
+
+/** The lines to write over those `from` to `to`, as a receipt says them. */
+export const writeOver = ({ line: from, last: to }: Pick<PieceNode, "line" | "last">, form: Form): string =>
+  [
+    `write these lines over ${to > from ? `lines ${from} to ${to}` : `line ${from}`}:`,
+    ...form.lines.map((l) => `    ${l}`),
+  ].join("\n");

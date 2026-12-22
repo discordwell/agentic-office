@@ -131,8 +131,8 @@ export function loneWords(
         `⚑ "${oneLine(text)}" breaks "${broken}" inside the word, which is wider than its box: give it a larger w, a smaller \`text N pt\`, or a shorter word`,
         ...(split === null ? [] : [split]),
       ];
-    // In a box the save made, words wrap where they do: only a box it narrowed broke a line that was whole.
-    const now = old === null ? null : alone(linesOf(text, body.layout.counts[i] ?? []));
+    // In a box the save made, or one its layout gives, words wrap where they do: only a box it narrowed broke a line.
+    const now = old === null || p.boxFrom === "layout" || p.boxFrom === "master" ? null : alone(linesOf(text, body.layout.counts[i] ?? []));
     if (now === null || (old !== null && alone(linesOf(text, old.counts[i] ?? [])) !== null))
       return split === null ? [] : [split];
     return [
