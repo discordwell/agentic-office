@@ -10,12 +10,15 @@ import {
   axisRangeOf,
   LEGEND_WORDS,
   legendWords,
+  placesAsked,
   plainOf,
   STACK_LINES,
   type ChartNode,
+  type PieceNode,
   type SeriesNode,
 } from "@agentic-office/service/ao/deck";
 import { CHART_SIZE_PARTS } from "@agentic-office/contracts/deck";
+import type { ChartKind, ChartSeriesPlace } from "@agentic-office/types";
 import { coloursLeft, seriesPairs } from "./chart-series.ts";
 import { change, q, type Change, type Problem } from "./change.ts";
 import { colourOf } from "./diff-colours.ts";
@@ -110,6 +113,37 @@ function colourAsks(
   });
 }
 
+/** Each series whose line asks for another place than it has, or why the chart cannot be drawn so. */
+function placesAsk(
+  c: ChartCtx,
+  base: ChartNode,
+  now: ChartNode,
+  kind: ChartKind | null,
+  problems: Problem[],
+): (ChartSeriesPlace & { readonly series: string; readonly line: number })[] {
+  const pairs = seriesPairs(base, now);
+  const as = (s: SeriesNode | undefined): string =>
+    `${s?.asks.as ?? kind ?? ""} ${s?.asks.second === true ? 2 : 1}`;
+  const other = now.series.filter((s, i) => as(s) !== as(pairs[i]));
+  if (other.length === 0) return [];
+  const places = placesAsked(kind ?? "scatter", now.series);
+  if (places === null || typeof places === "string") {
+    const why = places ?? `{${c.chart}} draws its series in no columns, lines or areas, so none has a place to change`;
+    problems.push({ at: { file: c.file, line: other[0]?.line ?? null }, why });
+    return [];
+  }
+  return now.series.flatMap((s, i) => {
+    const place = places[i];
+    return place === undefined || !other.includes(s) ? [] : [{ series: plainOf(s.name), ...place, line: s.line }];
+  });
+}
+
+/** The kind a chart's own line names, `chart column`: columns before areas and lines in one that combines them; null for no kind of ours. */
+export function chartKindOf(p: Pick<PieceNode, "label" | "facts">): ChartKind | null {
+  const words = [p.label, ...p.facts].join(" ").replace(/"[^"]*"/gu, "");
+  return (["bar", "column", "area", "line", "pie", "scatter"] as const).find((k) => new RegExp(`\\b${k}\\b`, "u").test(words)) ?? null;
+}
+
 /** The value axis's ends its line asks for, both auto where the line was deleted; or why the line is not written. */
 function axisAsk(
   c: ChartCtx,
@@ -164,6 +198,9 @@ function namesAsk(c: ChartCtx, base: ChartNode, now: ChartNode, problems: Proble
   return null;
 }
 
+const placeSaid = (x: ChartSeriesPlace): string =>
+  `as ${x.as === "column" ? "columns" : x.as === "line" ? "a line" : "an area"}${x.second ? " on a second value axis" : ""}`;
+
 const legendSaid = (base: ChartNode, at: string | null): string =>
   at !== null ? `legend set at the ${legendWords(at)}` : base.legend === null ? "no legend" : "legend taken out";
 
@@ -182,17 +219,18 @@ function surelyDrawn(now: ChartNode, pie: boolean): (part: string) => boolean {
 /**
  * The chart's look ops for lines that changed its series' colours, its value axis, its stacking, its legend and its
  * texts' sizes, each its own, so that one refused holds back no other; none where no line did. Under a new chart,
- * `pie` or not, a size of a text it may not draw goes alone.
+ * `fresh`, a size of a text it may not draw goes alone.
  */
 export function chartLookChanges(
   c: ChartCtx,
   base: ChartNode,
   now: ChartNode,
   problems: Problem[],
-  fresh: { readonly pie: boolean } | null = null,
+  { kind, fresh = false }: { readonly kind: ChartKind | null; readonly fresh?: boolean },
 ): Change[] {
   const sizes = sizeAsks(c, base, now, problems);
   const colours = colourAsks(c, base, now, problems);
+  const places = placesAsk(c, base, now, kind, problems);
   const axis = axisAsk(c, base, now, problems);
   const [was, is] = [base.stack?.stack ?? null, now.stack?.stack ?? null];
   const legend = legendAsk(c, base, now, problems);
@@ -201,6 +239,10 @@ export function chartLookChanges(
     const whole = { chart: c.chart, expect: c.expect, sizes: [], ...op };
     out.push(change({ file: c.file, line: line ?? null }, `{${c.chart}} ${what}`, "deck.chart", whole, [c.chart], c.slide));
   };
+  if (places.length > 0)
+    send(places[0]?.line, places.map((x) => `series "${x.series}" drawn ${placeSaid(x)}`).join("; "), {
+      seriesPlaces: places.map(({ series, as, second }) => ({ series, as, second })),
+    });
   if (colours.length > 0)
     send(colours[0]?.line, colours.map((x) => `series "${x.series}" coloured ${x.colour}`).join("; "), {
       seriesColours: colours.map(({ series, colour }) => ({ series, colour })),
@@ -212,7 +254,7 @@ export function chartLookChanges(
   const names = namesAsk(c, base, now, problems);
   if (names !== null) send((now.tickLabels ?? base.tickLabels)?.line, `categories' names set ${names[1]}`, { tickLabels: names[0] });
   if (legend !== undefined) send((now.legend ?? base.legend)?.line, legendSaid(base, legend), { legend });
-  const sure = fresh === null ? () => true : surelyDrawn(now, fresh.pie);
+  const sure = fresh ? surelyDrawn(now, kind === "pie") : () => true;
   const together = sizes.filter((s) => sure(s.part));
   for (const some of [together, ...sizes.filter((s) => !sure(s.part)).map((s) => [s])])
     if (some.length > 0) {

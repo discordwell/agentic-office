@@ -13,7 +13,7 @@ import {
 } from "@agentic-office/types";
 import { PartPlan } from "../deck-write/parts.ts";
 import { pagesAcross } from "../printing/index.ts";
-import type { NewCategories, NewSeries } from "../charts/index.ts";
+import { kindOfPlaces, type NewCategories, type NewSeries } from "../charts/index.ts";
 import { mainDocumentPart, relationshipsOf } from "../opc/index.ts";
 import { deleteChart, describeChart, moveChart } from "../sheet-write/chart-frames.ts";
 import { bookGround } from "../sheet-write/chart-ground.ts";
@@ -146,8 +146,11 @@ function addOne(
     ...(op.tickLabels === undefined ? {} : { tickLabels: op.tickLabels }),
     ...(op.firstAt === undefined ? {} : { firstAt: op.firstAt }),
     stack: op.stack ?? null,
+    ...(op.places === undefined ? {} : { places: op.places }),
+    ...(op.secondTitle == null ? {} : { secondTitle: op.secondTitle }),
     ...(like === null ? {} : { like }),
   };
+  const kind = op.places === undefined ? op.kind : kindOfPlaces(op.places);
   const across = pagesAcross(model, sheet, at.left, at.right);
   const part = addChart(plan, sheet, spec, at, room);
   const series = describe(model, spec);
@@ -156,7 +159,7 @@ function addOne(
     sheet: sheet.name,
     chart: n,
     did: "added",
-    kind: op.kind,
+    kind,
     title: op.title,
     at: absolute(at).replaceAll("$", ""),
     series,
@@ -168,7 +171,7 @@ function addOne(
     sheet: sheet.key,
     part,
     deleted: false,
-    kind: op.kind,
+    kind,
     title: op.title,
     series,
   };
@@ -193,6 +196,8 @@ function editOf(
     ...(op.turn === undefined ? {} : { turn: op.turn }),
     ...(op.stack === undefined ? {} : { stack: op.stack }),
     ...(op.labels === undefined ? {} : { labels: op.labels }),
+    ...(op.places === undefined ? {} : { places: op.places }),
+    ...(op.secondTitle === undefined ? {} : { secondTitle: op.secondTitle }),
   };
 }
 
@@ -206,6 +211,7 @@ function editOne(
 ) {
   const op = o.op as Extract<ChartOp, { op: "edit_chart" }>;
   const kind = op.turn ?? chart.kind ?? "column";
+  const drawn = op.places === undefined ? kind : kindOfPlaces(op.places);
   const categories =
     op.categories !== undefined
       ? op.categories
@@ -248,7 +254,7 @@ function editOne(
     sheet: sheet.name,
     chart: chart.n,
     did: "changed",
-    kind,
+    kind: drawn,
     title,
     at: cells(moved ?? chart.at),
     ...(moved === null || was === null ? {} : { from: was }),
@@ -259,7 +265,7 @@ function editOne(
     sheet: sheet.key,
     part: chart.part,
     deleted: false,
-    kind,
+    kind: drawn,
     title,
     series: now,
   };

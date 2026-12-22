@@ -10,7 +10,7 @@ import {
   plainOf,
   type ChartNode,
 } from "@agentic-office/service/ao/deck";
-import { hundredths, isPercent, keptIn, numbersOf } from "./chart-points.ts";
+import { hundredths, isPercent, keptIn, numbersOf, percentCode } from "./chart-points.ts";
 import { ledOn, looksSaid, seriesMoved, seriesPairs } from "./chart-series.ts";
 import { beforeAfter, change, q, type At, type Change, type Problem } from "./change.ts";
 import { pointsSaid } from "./chart-said.ts";
@@ -246,7 +246,7 @@ function seriesOps(
   const catsChanged = catsWhole(base, now);
   const pairs = seriesPairs(base, now);
   const inPlace = ledOn(base, now);
-  const sent: { name: string; values: (number | null)[]; kept?: (number | null)[]; keptOf?: number; typed: readonly string[] }[] = [];
+  const sent: { name: string; values: (number | null)[]; kept?: (number | null)[]; keptOf?: number; format?: string; typed: readonly string[] }[] = [];
   const format = formatAsk(c, base, now, problems);
   // Values are read in the code they will be drawn in: the one this save sets, else the chart's own.
   const code = format ?? (base.numberFormat === null ? null : formatsOf(base.numberFormat.text).own);
@@ -279,6 +279,9 @@ function seriesOps(
     const kept = keptIn(base, now, held, s);
     const percent = format === null ? hundredths(base, b ?? s) : isPercent(format);
     const n = numbersOf(s, { percent, code, kept });
+    // A new series typed in per cent, in a chart that draws none so, brings its own format.
+    const drawn = base.numberFormat?.text.includes("%") === true || base.series.some((x) => percentCode(x) !== null);
+    const own = b === undefined && format === null && !drawn ? percentCode(s) : null;
     if ("why" in n) problems.push({ at: pointsAt(c, now, s.line), why: n.why });
     else
       sent.push({
@@ -286,6 +289,7 @@ function seriesOps(
         values: n.values,
         ...(kept.some((k) => k !== null) ? { kept } : {}),
         ...(inPlace && held !== undefined ? { keptOf: base.series.indexOf(held) } : {}),
+        ...(own === null ? {} : { format: own }),
         typed: s.values,
       });
   });

@@ -8,6 +8,7 @@ import { parseA1, type Area, type ChartFirstAt, type ChartKind, type PartName } 
 // read.ts and model.ts, not the index: core/charts/data.ts reads workbooks through sml/index.ts.
 import { valueFormatsOf } from "../charts/format.ts";
 import type { ChartPoints, ChartRead, ChartText } from "../charts/model.ts";
+import { kindOfPlaces, placesOf, secondValueAxis } from "../charts/combine.ts";
 import { readChart } from "../charts/read.ts";
 import { partXml, relationshipsOf } from "../opc/index.ts";
 import { childElements, localName, tagName, textContent } from "../xml/access.ts";
@@ -110,7 +111,7 @@ function keptWhy(
   series: readonly ChartSeriesModel[],
 ): string | null {
   if (plots.length === 0) return "it has no plot this version reads";
-  if (plots.length > 1) return `it combines ${plots.length} chart types`;
+  if (plots.length > 1 && kind === null) return `it combines ${plots.length} chart types`;
   if (kind === null)
     return `this version edits bar, column, line, area, pie and scatter charts, not a ${spoken(plots[0] ?? "")}`;
   if (series.some((s) => s.values === null || s.values.startsWith('"')))
@@ -134,6 +135,8 @@ function chartOf(doc: OpenDocument, part: PartName, frame: Frame): ChartModel {
       title: null,
       series: [],
       axes: null,
+      places: null,
+      secondTitle: null,
       legend: null,
       tickLabels: null,
       numberFormat: null,
@@ -143,7 +146,8 @@ function chartOf(doc: OpenDocument, part: PartName, frame: Frame): ChartModel {
     };
   const names = c.plots.map((x) => x.local);
   const [only, more] = c.plots;
-  const kind = only !== undefined && more === undefined ? kindOf(t, only.el) : null;
+  const places = placesOf(t, c);
+  const kind = places !== null ? kindOfPlaces(places) : only !== undefined && more === undefined ? kindOf(t, only.el) : null;
   const series = c.series.map((x) => ({
     name: nameRef(x.name),
     categories: pointsRef(x.categories),
@@ -152,18 +156,21 @@ function chartOf(doc: OpenDocument, part: PartName, frame: Frame): ChartModel {
   const title = c.title === null ? null : c.title.from === "rich" ? c.title.text : textRef(c.title);
   const axisTitle = (k: readonly string[]): string | null =>
     c.axes.find((a) => k.includes(a.kind))?.title?.text ?? null;
-  const [across, up] = [axisTitle(["category", "date"]), axisTitle(["value"])];
+  const second = more === undefined ? null : secondValueAxis(t, c);
+  const up = c.axes.find((a) => a.kind === "value" && a !== second)?.title?.text ?? null;
+  const across = axisTitle(["category", "date"]);
   const axes = across === null && up === null ? null : { categories: across, values: up };
   const why = keptWhy(names, kind, series);
   const look = {
     legend: c.legend,
     tickLabels: labelsOf(t, c.axes),
     numberFormat: formatOf(t, c, kind),
-    stack: kind === null ? null : (only?.stack ?? null),
+    stack: kind === null ? null : (c.plots.find((x) => x.stack !== null)?.stack ?? null),
     firstAt: kind === "bar" ? firstOf(t, c.axes) : null,
     labelled: c.series.length > 0 && c.series.every((s) => s.showsValues),
   };
-  return { ...frame, part, plots: names, kind, why, title, series, axes, ...look };
+  const secondTitle = second?.title?.text ?? null;
+  return { ...frame, part, plots: names, kind, why, title, series, axes, places, secondTitle, ...look };
 }
 
 /** The code the chart draws its values in; null for General, and for a pie, whose edit takes none. */

@@ -6,7 +6,7 @@
 // not draw or a series it does not hold is refused with what it has, and so is a series' colour where a plot draws one
 // per point, and a stack where its plot's series do not stack.
 import type { RefusalReason } from "@agentic-office/contracts";
-import type { ChartTextPart, DeckChartOp, OpId } from "@agentic-office/types";
+import type { ChartSeriesPlace, ChartTextPart, DeckChartOp, OpId } from "@agentic-office/types";
 import {
   A,
   boundPrefix,
@@ -15,8 +15,9 @@ import {
   chartTextSizes,
   keptColour,
   legendSplices,
-  LINE_PLOTS,
   perPoint,
+  placesOf,
+  placeSeries,
   stackSplices,
   textSizeSplices,
   tickLabelsAt,
@@ -110,9 +111,28 @@ function colourSplices(
     const xml = /^[0-9A-F]{6}$/u.test(colour)
       ? `<${x.a}srgbClr val="${colour}"/>`
       : `<${x.a}schemeClr val="${colour}"/>`;
-    out.push(...keptColour(t, s.el, LINE_PLOTS.has(plot.local), xml, x));
+    out.push(...keptColour(t, s.el, xml, x));
   }
   return out;
+}
+
+/** Where each series is drawn once those the op names are where it says; null where it moves none. */
+function placesAfter(t: XmlTokens, read: ChartRead, op: LookOp, index: number): readonly ChartSeriesPlace[] | RefusalReason | null {
+  const asked = op.places ?? [];
+  if (asked.length === 0) return null;
+  const now = placesOf(t, read);
+  const names = read.series.map((s) => s.name?.text ?? "");
+  const path = `ops[${index}].seriesPlaces`;
+  const what = read.plots.map((x) => x.words).join(" and ") || "chart";
+  if (now === null) return invalid(path, `a ${what} draws no series as another kind`, "a chart of columns, lines or areas");
+  const unknown = asked.find((x) => !names.includes(x.series));
+  if (unknown !== undefined) return invalid(path, `no series "${unknown.series}"`, `one of: "${names.join('", "')}"`);
+  const want = now.map((x, i) => {
+    const a = asked.findLast((y) => y.series === names[i]);
+    return a === undefined ? x : { as: a.as, second: a.second };
+  });
+  if (want.every((x) => x.second)) return invalid(path, "every series on the second axis", "one series at least on the first");
+  return want.every((x, i) => x.as === now[i]?.as && x.second === now[i].second) ? null : want;
 }
 
 /**
@@ -152,7 +172,7 @@ function axisSplices(
 const STACKS = new Set(["barChart", "bar3DChart", "areaChart", "area3DChart"]);
 const UNSTACKS = new Set([...STACKS, "lineChart", "line3DChart"]);
 
-/** The chart's one plot stacked as the op asks; none where it stacks so now. */
+/** The chart's plot of bars or areas stacked as the op asks; none where it stacks so now. */
 function stackOf(
   t: XmlTokens,
   read: ChartRead,
@@ -160,9 +180,9 @@ function stackOf(
   index: number,
 ): XmlSplice[] | RefusalReason {
   if (op.stack === undefined) return [];
-  const [plot, more] = read.plots;
   const can = op.stack === null ? UNSTACKS : STACKS;
-  if (plot === undefined || more !== undefined || !can.has(plot.local))
+  const plot = read.plots.length > 1 && placesOf(t, read) === null ? undefined : read.plots.find((x) => can.has(x.local));
+  if (plot === undefined)
     return invalid(
       `ops[${index}].stack`,
       `a ${read.plots.map((x) => x.words).join(" and ") || "chart"} does not stack its series`,
@@ -221,11 +241,14 @@ export function planChartLook(
   const names = namesOf(t, chart.read, op, index);
   if (!Array.isArray(names)) return names;
   const all = [...sizes, ...colours, ...axis, ...stack, ...names, ...legendOf(t, chart.read, op)];
-  if (all.length === 0)
+  const places = placesAfter(t, chart.read, op, index);
+  if (places !== null && "code" in places) return places;
+  if (all.length === 0 && places === null)
     return { code: "no_change", index, why: "already_formatted" };
   const clash = chartClash(w, chart.part, "look", index, op.anchor);
   if (clash !== null) return clash;
   for (const s of all) w.plan.splice(chart.part, s);
+  if (places !== null) w.plan.reshape(chart.part, (xml) => placeSeries(xml, places));
   w.declare({ op: id, anchor: u.anchor, kind: u.kind, text: null, box: null });
   return null;
 }

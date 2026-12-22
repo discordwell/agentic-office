@@ -239,18 +239,21 @@ export function chartLines(c: ChartView, depth: number, look: ChartLook | null =
   const inner = pad(depth);
   const more = (n: number, shown: number, what: string, where = ""): string =>
     n > shown ? ` · and ${n - shown} more ${what}${where}` : "";
-  const colour = (i: number): string => {
+  const asks = (i: number): string => {
     const x = look?.colours[i] ?? null;
-    return x === null ? "" : ` · colour ${x}`;
+    return [...(look?.asks[i] ?? []), ...(x === null ? [] : [`colour ${x}`])].map((a) => ` · ${a}`).join("");
   };
+  /** A second value axis, of a chart that has categories across, by its own name. */
+  const axisName = (a: ChartView["axes"][number], i: number): string =>
+    a.axis === "value" && c.axes.findIndex((b) => b.axis === "value") < i ? "second value" : a.axis;
   return [
     `${inner}title: ${oneLine(c.title ?? "")}`,
-    ...c.axes.flatMap((a) =>
-      a.title === null ? [] : [`${inner}${a.axis} axis title: ${oneLine(a.title)}`],
+    ...c.axes.flatMap((a, i) =>
+      a.title === null ? [] : [`${inner}${axisName(a, i)} axis title: ${oneLine(a.title)}`],
     ),
     `${inner}categories: ${listed(c.categories)}${more(c.categoryCount, c.categories.length, "categories", file === null ? "" : `: a row each in ${file}`)}`,
     ...c.series.flatMap((s, i) => [
-      `${inner}series "${oneLine(s.name ?? "")}": ${values(s.values)}${more(s.count, s.values.length, "values")}${colour(i)}`,
+      `${inner}series "${oneLine(s.name ?? "")}": ${values(s.values)}${more(s.count, s.values.length, "values")}${asks(i)}`,
       // A data label's words of its own, which a chart's word edits count among its texts.
       ...s.labels.map(
         (l) => `${inner}label "${oneLine(s.name ?? "")}" ${l.point}: ${oneLine(l.text)}`,

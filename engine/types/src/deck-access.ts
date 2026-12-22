@@ -1,6 +1,6 @@
 // The deck ops an accessible or translated deck needs: a table's header row marked, and the file's own properties,
 // whose language also becomes its words' proofing language; and a chart's look.
-import type { ChartSizePart } from "./deck-compose.ts";
+import type { ChartSizePart, NamedPlace } from "./deck-compose.ts";
 import type { AnchorId } from "./ids.ts";
 import type { ChartLegendAt, ChartStack, ChartTickLabels } from "./sheet.ts";
 
@@ -15,6 +15,8 @@ export interface ChartLookOp {
   readonly expect: string;
   readonly sizes: readonly { readonly part: ChartSizePart; readonly pt: number }[];
   readonly colours: readonly { readonly series: string; readonly colour: string }[];
+  /** What a named series is drawn as among columns, lines and areas, and on which value axis. */
+  readonly places?: readonly NamedPlace[];
   readonly axis?: { readonly min: number | null; readonly max: number | null };
   /** Its series stacked, a bar, column or area chart's; null: side by side. */
   readonly stack?: ChartStack | null;

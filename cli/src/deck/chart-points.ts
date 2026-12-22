@@ -33,7 +33,16 @@ export const isPercent = (code: string): boolean => formatKind(code) === "percen
  */
 export function hundredths(c: ChartNode, s: SeriesNode): boolean {
   const own = c.numberFormat === null ? null : formatsOf(c.numberFormat.text).own;
-  return own === null ? s.values.some((v) => v.trim().endsWith("%")) : isPercent(own);
+  // A chart whose format draws no sign may hold a series drawn in its own, as a rate beside sums is.
+  return own === null || !own.includes("%") ? s.values.some((v) => v.trim().endsWith("%")) : isPercent(own);
+}
+
+/** The code of a series typed all in per cent, `0%` or as many decimals as it has; null for any other. */
+export function percentCode(s: SeriesNode): string | null {
+  const read = s.values.flatMap((v) => chartNumber(v) ?? []);
+  if (read.length === 0 || !read.every((v) => v.percent)) return null;
+  const most = Math.max(...s.values.map((v) => /[.](\d+)\s*%/u.exec(v)?.[1]?.length ?? 0));
+  return most === 0 ? "0%" : `0.${"0".repeat(Math.min(most, 3))}%`;
 }
 
 const LITERAL = /"([^"]*)"/gu;

@@ -10,6 +10,7 @@ import type {
   ChartKind,
   ChartLegendAt,
   ChartLookIn,
+  ChartSeriesPlace,
   ChartStack,
   ChartTickLabels,
   PartName,
@@ -21,6 +22,11 @@ import {
   labelFormatSplices,
   legendSplices,
   newChartXml,
+  onFirst,
+  placesOf,
+  placeSeries,
+  paintOf,
+  secondTitled,
   stackSplices,
   titleWords,
   valueFormatsOf,
@@ -28,6 +34,7 @@ import {
   freshPlaces,
   paletteOf,
   readChart,
+  type ChartRead,
   type Ground,
   type NewCategories,
   type NewChart,
@@ -38,7 +45,7 @@ import {
 import { relType, type PartPlan } from "../deck-write/parts.ts";
 import { appendToRoot, nextPartName, XML_DECLARATION } from "../opc/edits.ts";
 import { relationshipsOf } from "../opc/index.ts";
-import { childNamed, childrenNamed } from "../refs/sheet-xml.ts";
+import { childNamed } from "../refs/sheet-xml.ts";
 import type { ChartModel, SheetModel } from "../sml/index.ts";
 import { relOfType } from "../sml/book-parts.ts";
 import { CHART, XDR } from "../sml/strict.ts";
@@ -85,6 +92,10 @@ export interface ChartSpec {
   readonly firstAt?: ChartFirstAt;
   /** Its series one on another; null: side by side. */
   readonly stack: ChartStack | null;
+  /** Each series' place, where one is no column of a column chart, no line of a line chart, or on a second axis. */
+  readonly places?: readonly ChartSeriesPlace[];
+  /** The second value axis's title. */
+  readonly secondTitle?: string;
   /** The look of the workbook's chart nearest it, where the workbook holds one. */
   readonly like?: TakenLook;
 }
@@ -183,13 +194,15 @@ export function addChart(
   const rid = plan.relate(d.name, relType("chart"), { part });
   d.frames.push(anchorXml(at, d.top + d.frames.length + 1, rid, spec.alt));
   const height = (at.bottom - at.top + 1) * ROW_EMU;
-  const { legend, alt: _, ...rest } = spec;
+  const { legend, alt: _, places, secondTitle, ...rest } = spec;
   const legendAt = legend === undefined ? {} : { legendAt: legend };
   plan.add(
     part,
     newChartXml({ ...rest, ...legendAt, height, book: null, themed: room.themed, ground: room.ground }),
     CHART_TYPE,
   );
+  if (places !== undefined) plan.reshape(part, (xml) => placeSeries(xml, places));
+  if (secondTitle !== undefined) plan.reshape(part, (xml) => secondTitled(xml, secondTitle, paintOf(room.themed)));
   return part;
 }
 
@@ -230,6 +243,12 @@ function setTitle(
     });
 }
 
+/** The plot a chart's stacking is set on and a series added to it goes in: of its own kind, where it combines more. */
+function homePlot(t: XmlTokens, read: ChartRead, kind: ChartKind): number | undefined {
+  const at = placesOf(t, read)?.findIndex((x) => x.as === kind) ?? -1;
+  return read.plots[read.series[at]?.plot ?? 0]?.el;
+}
+
 /** The chart's title, series, axes, value format, legend and stacking as `e` says, written into its part; a series it
  * adds is in the book's colours. What its series' looks went by is returned, null where each stayed at its place. */
 export function editChart(
@@ -242,31 +261,33 @@ export function editChart(
   const t = plan.tokens(chart.part);
   const c = childNamed(t, t.root, "chart");
   const area = c === undefined ? undefined : childNamed(t, c, "plotArea");
-  const plot =
-    area === undefined
-      ? undefined
-      : childElements(t, area).find((k) => localName(tagName(t, k)).endsWith("Chart"));
+  const read = readChart(t);
+  const plot = homePlot(t, read, chart.kind ?? kind);
   if (c === undefined || plot === undefined) throw new Error(`${chart.part} has no plot to edit`);
   if (e.title !== undefined) setTitle(plan, chart.part, t, c, e.title);
-  const read = readChart(t);
-  const code = e.numberFormat === undefined ? (read === null || read.ex ? null : valueFormatsOf(t, read).axis) : e.numberFormat;
+  const code = e.numberFormat === undefined ? (read.ex ? null : valueFormatsOf(t, read).axis) : e.numberFormat;
   const stack = e.stack === undefined ? chart.stack : e.stack;
   const labels = { labels: e.labels ?? chart.labelled, numberFormat: code, stack };
-  const sers = childrenNamed(t, plot, "ser");
+  const sers = read.series.map((x) => x.el);
   const { from, looks } = seriesFrom(t, sers, e.series);
   // What a series the edit takes out holds goes with it.
   const stays = from.flatMap((i) => (i === null ? [] : (sers[i] ?? [])));
+  const plots = read.plots.map((x) => x.el);
+  const first = onFirst(t, read);
+  const within = (el: number): number[] => stays.filter((ser) => t.parent[ser] === el);
   if (area !== undefined) setAxes(plan, chart.part, t, area, e, themed);
-  const inside = kind === "area" || stack !== null;
+  const inside = (el: number): boolean => localName(tagName(t, el)) === "areaChart" || (el === plot && stack !== null);
   const ground = e.stack != null && chart.stack === null && kind !== "area" && e.labels === undefined;
   const plotted = [
-    ...(e.numberFormat === undefined ? [] : labelFormatSplices(t, [plot, ...stays], e.numberFormat)),
-    ...(e.labels === undefined ? [] : valueLabelSplices(t, plot, stays, e.labels, { code, inside, themed })),
-    ...(ground ? groundSplices(t, [plot, ...stays], themed) : []),
-    ...(e.stack === undefined ? [] : stackSplices(t, plot, e.stack, stays)),
+    ...(e.numberFormat === undefined ? [] : labelFormatSplices(t, [...plots, ...stays].filter((el) => first.has(el)), e.numberFormat)),
+    ...(e.labels === undefined
+      ? []
+      : plots.flatMap((el) => valueLabelSplices(t, el, within(el), e.labels === true, { code, inside: inside(el), themed }))),
+    ...(ground ? groundSplices(t, [plot, ...within(plot)], themed) : []),
+    ...(e.stack === undefined ? [] : stackSplices(t, plot, e.stack, within(plot))),
   ];
   const palette = paletteOf(plan.doc, chart.part, t);
-  const fresh = (n: number): number[] => freshPlaces(t, sers, n, { line: kind === "line", palette, ground: under });
+  const fresh = (n: number): number[] => freshPlaces(t, sers, n, { palette, ground: under });
   for (const s of seriesSplices(t, { plot, sers, from }, e, { kind, themed, labels, fresh }, plotted))
     plan.splice(chart.part, s);
   const across = read.axes.find((a) => a.kind === "category" || a.kind === "date");
@@ -274,5 +295,9 @@ export function editChart(
     plan.splice(chart.part, axisFormatSplice(t, across.el, null, e.categories.formatCode));
   if (e.categories?.hours === true) for (const s of hourAxisSplices(t, read)) plan.splice(chart.part, s);
   if (e.legend !== undefined) for (const s of legendSplices(t, e.legend)) plan.splice(chart.part, s);
+  const places = e.places;
+  if (places !== undefined) plan.reshape(chart.part, (xml) => placeSeries(xml, places));
+  const second = e.secondTitle;
+  if (second !== undefined) plan.reshape(chart.part, (xml) => secondTitled(xml, second, paintOf(themed)));
   return looks;
 }

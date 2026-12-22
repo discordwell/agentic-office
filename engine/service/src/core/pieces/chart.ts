@@ -15,10 +15,11 @@ import {
   chartTextItems,
   idxOf,
   legendWords,
-  LINE_PLOTS,
   openEmbedded,
+  onFirst,
   paletteOf,
   perPoint,
+  placesOf,
   readChart,
   seriesColours,
   type CacheDifference,
@@ -29,6 +30,7 @@ import {
 import { partXml } from "../opc/index.ts";
 import { generalText, renderNumber } from "../sml/index.ts";
 import type { PieceModel, SlideModel } from "../pml/index.ts";
+import type { XmlTokens } from "../xml/tokenize.ts";
 import type { LookFlag } from "./look.ts";
 import type { DeckState } from "./state.ts";
 
@@ -181,13 +183,12 @@ export function chartColours(doc: OpenDocument, p: PieceModel): string[] | null 
   const t = x.xml.tokens;
   const r = readChart(t);
   const plot = r.plots[0];
-  if (plot === undefined || r.plots.length !== 1) return null;
+  if (plot === undefined || (r.plots.length > 1 && placesOf(t, r) === null)) return null;
   const sers = r.series
     .slice(0, CHART_SERIES)
     .map((s, i) => ({ el: s.el, idx: idxOf(t, s.el, i) }));
   if (perPoint(t, plot.el, r.series.length)) return sers.map(() => "a colour per point");
-  const line = LINE_PLOTS.has(plot.local);
-  return seriesColours(t, sers, line, paletteOf(doc, part, t)).map((c) => c.name);
+  return seriesColours(t, sers, paletteOf(doc, part, t)).map((c) => c.name);
 }
 
 export interface ChartAt {
@@ -222,13 +223,14 @@ function axisCode(read: ChartRead, axis: ChartAxis): string {
 }
 
 /** A value axis that draws its numbers bare at five digits or more. */
-function bareAxis(read: ChartRead): LookFlag | null {
-  const axis = read.axes.find((a) => a.kind === "value" && !a.deleted);
-  if (axis === undefined) return null;
+function bareAxis(t: XmlTokens, read: ChartRead): LookFlag | null {
+  const axis = read.axes.find((a) => a.kind === "value");
+  if (axis === undefined || axis.deleted) return null;
+  const first = onFirst(t, read);
   const code = axisCode(read, axis);
   if (!BARE.test(code.trim())) return null;
   const values = read.series.flatMap((s) =>
-    s.values.points.map((v) => (typeof v === "number" ? Math.abs(v) : 0)),
+    first.has(s.el) ? s.values.points.map((v) => (typeof v === "number" ? Math.abs(v) : 0)) : [],
   );
   const largest = Math.max(0, ...values);
   return largest < FIVE_DIGITS
@@ -244,10 +246,11 @@ const BARS: ReadonlySet<string> = new Set(["barChart", "bar3DChart"]);
 const CLOSE = 5 / 6;
 
 /** A bar or column chart's value axis that starts above zero: at its own minimum, or on its own for close values. */
-function raisedAxis(read: ChartRead): LookFlag | null {
-  const bars = new Set(read.plots.flatMap((p, i) => (BARS.has(p.local) ? [i] : [])));
+function raisedAxis(t: XmlTokens, read: ChartRead): LookFlag | null {
+  // What else stands on the bars' axis moves its start too.
+  const first = onFirst(t, read);
   const axis = read.axes.find((a) => a.kind === "value");
-  if (bars.size === 0 || axis === undefined) return null;
+  if (!read.plots.some((p) => BARS.has(p.local) && first.has(p.el)) || axis === undefined) return null;
   if (axis.min !== null)
     return axis.min > 0
       ? {
@@ -256,7 +259,7 @@ function raisedAxis(read: ChartRead): LookFlag | null {
         }
       : null;
   const values = read.series.flatMap((s) =>
-    bars.has(s.plot) ? s.values.points.filter((v): v is number => typeof v === "number") : [],
+    first.has(s.el) ? s.values.points.filter((v): v is number => typeof v === "number") : [],
   );
   const [lo, hi] = [Math.min(...values), Math.max(...values)];
   return values.length > 0 && lo > 0 && lo > hi * CLOSE
@@ -270,7 +273,7 @@ function axisFlags(doc: OpenDocument, p: PieceModel): LookFlag[] {
   const x = part === undefined ? undefined : partXml(doc, part);
   if (part === undefined || x?.ok !== true) return [];
   const read = readChart(x.xml.tokens);
-  return [bareAxis(read), raisedAxis(read)].filter((f) => f !== null);
+  return [bareAxis(x.xml.tokens, read), raisedAxis(x.xml.tokens, read)].filter((f) => f !== null);
 }
 
 /** Each chart of the slide, a group's member among them, with its value axis flags, by its path ("2.1"). */

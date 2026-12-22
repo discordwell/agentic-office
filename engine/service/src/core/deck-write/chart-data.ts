@@ -13,8 +13,10 @@ import {
   categoryPoints,
   chartSource,
   dataSplices,
+  onFirst,
   openEmbedded,
   paletteOf,
+  placesOf,
   refsAfter,
   tickLabelsAt,
   tickLabelSplice,
@@ -143,7 +145,7 @@ function tableAfter(op: DataOp, read: ChartRead, index: number): Table | Refusal
     if (op.remove.includes(name)) continue;
     const given = sent.get(name);
     if (given !== undefined) {
-      series.push({ name, values: valuesOf(read, given, i), from: i });
+      series.push({ ...given, values: valuesOf(read, given, i), from: i });
       continue;
     }
     const old = read.series[i]?.values.points ?? [];
@@ -212,21 +214,21 @@ function targetOf(w: DeckWork, op: DataOp): Target | RefusalReason {
   if (chart === null)
     return kept(op.anchor, "kind", "it is a chart type this version does not read");
   const plot = chart.read.plots[0];
-  if (chart.read.plots.length > 1)
+  const tokens = w.plan.tokens(chart.part);
+  if (chart.read.plots.length > 1 && placesOf(tokens, chart.read) === null)
     return kept(op.anchor, "plots", `it combines ${chart.read.plots.length} chart types`);
   if (plot === undefined || !DATA_PLOTS.has(plot.local))
     return kept(op.anchor, "kind", `it is a ${plot?.words ?? "chart"} chart`);
   return { u, ...chart, pie: PIES.has(plot.local) ? plot.words : null };
 }
 
-/** The read with every series' values in `code`, so the caches written again carry it. */
-const inFormat = (read: ChartRead, code: string | undefined): ChartRead =>
-  code === undefined
-    ? read
-    : {
-        ...read,
-        series: read.series.map((s) => ({ ...s, values: { ...s.values, formatCode: code } })),
-      };
+/** The read with the values of every series on the first axis in `code`, so the caches written again carry it. */
+function inFormat(t: XmlTokens, read: ChartRead, code: string | undefined): ChartRead {
+  if (code === undefined) return read;
+  const first = onFirst(t, read);
+  const set = (s: ChartRead["series"][number]) => (first.has(s.el) ? { ...s, values: { ...s.values, formatCode: code } } : s);
+  return { ...read, series: read.series.map(set) };
+}
 
 /** What the chart part is written to hold: the table, with the references the block gives or the ones it had. */
 function dataOut(op: DataOp, read: ChartRead, table: Table, refs: Refs | null): DataOut {
@@ -242,6 +244,7 @@ function dataOut(op: DataOp, read: ChartRead, table: Table, refs: Refs | null): 
         name: s.name,
         nameRef: refs?.series[i]?.name ?? was?.name?.ref ?? null,
         values: s.values,
+        format: s.format,
         valuesRef: refs?.series[i]?.values ?? was?.values.ref ?? null,
       };
     }),
@@ -304,8 +307,10 @@ export function planChartData(
   const refs =
     at.block === null ? null : refsAfter(at.block, table.categories.length, table.series.length);
   const tokens = w.plan.tokens(part);
+  const odd = op.series.find((s) => s.format !== undefined && !drawable(s.format));
+  if (odd !== undefined) return invalid(`ops[${index}].series`, `"${odd.format ?? ""}"`, 'an Excel code: "0%" or "0.0%"');
   const palette = paletteOf(w.state.doc, part, tokens);
-  const splices = dataSplices(tokens, inFormat(read, fmt), dataOut(op, read, table, refs), palette, groundOf(w, u.slide));
+  const splices = dataSplices(tokens, inFormat(tokens, read, fmt), dataOut(op, read, table, refs), palette, groundOf(w, u.slide));
   if (typeof splices === "string") return kept(op.anchor, "plots", splices);
   const clash = chartClash(w, part, "data", index, op.anchor);
   if (clash !== null) return clash;

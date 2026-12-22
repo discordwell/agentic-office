@@ -1,6 +1,7 @@
 // A slide file read back: the tree parse.ts builds from a slide file's lines, the one shape the save compares, the
 // base's file against the agent's. Line numbers count from 1, as an editor shows them.
 import type { ChartStack } from "@agentic-office/types";
+import type { SeriesAsks } from "../chart-series-asks.ts";
 import type { ChartRows } from "./chart-rows.ts";
 
 /** A slide's width and height in inches. */
@@ -62,6 +63,8 @@ export interface SeriesNode {
   readonly name: string;
   /** Its `· colour X` as written; null with none. */
   readonly colour: string | null;
+  /** What its line says it is drawn as, `· as line · on second axis`; nothing where it says neither. */
+  readonly asks: SeriesAsks;
   readonly values: readonly string[];
   /** The series' line ends "and N more values": its points past the shown ones are not written. */
   readonly cut: boolean;

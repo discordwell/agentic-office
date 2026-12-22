@@ -3,6 +3,7 @@
 // legend's side, where its categories' names stand, and the number format a data op set.
 import {
   allPieces,
+  asksWords,
   axisRangeOf,
   legendWords,
   plainOf,
@@ -10,7 +11,7 @@ import {
   type SlideDoc,
 } from "@agentic-office/service/ao/deck";
 import type { Change } from "./change.ts";
-import { sizesOf } from "./diff-chart-look.ts";
+import { chartKindOf, sizesOf } from "./diff-chart-look.ts";
 
 const listOf = (x: unknown): readonly unknown[] =>
   Array.isArray(x) ? x.map((e: unknown) => e) : [];
@@ -26,8 +27,10 @@ export const isChartLook = (c: Change): boolean => c.tool === "deck.chart" && "s
 
 /** null when the file holds each size and colour the op set; else what the chart's lines hold there. */
 export function chartLookUnheld(disk: SlideDoc, c: Change): string | null {
-  const chart = allPieces(disk.pieces).find((p) => p.anchor === c.op.chart)?.chart ?? null;
-  if (chart === null) return "no chart";
+  const piece = allPieces(disk.pieces).find((p) => p.anchor === c.op.chart);
+  if (piece?.chart == null) return "no chart";
+  const { chart } = piece;
+  const kind = chartKindOf(piece) ?? "column";
   const now = sizesOf(chart.sizes?.text ?? "");
   const sizes = "bad" in now ? new Map<string, number>() : now;
   const asked = listOf(c.op.sizes).map((s) => ({ part: String(field(s, "part")), pt: field(s, "pt") }));
@@ -40,6 +43,10 @@ export function chartLookUnheld(disk: SlideDoc, c: Change): string | null {
   const offColour = listOf(c.op.seriesColours).some((s) => {
     const series = chart.series.find((x) => plainOf(x.name) === field(s, "series"));
     return series?.colour?.toUpperCase() !== String(field(s, "colour")).toUpperCase();
+  });
+  const offPlace = listOf(c.op.seriesPlaces).some((s) => {
+    const series = chart.series.find((x) => plainOf(x.name) === field(s, "series"));
+    return (series?.asks.as ?? kind) !== field(s, "as") || (series?.asks.second === true) !== field(s, "second");
   });
   const axis: unknown = c.op.valueAxis;
   const range = axisRangeOf(chart.valueAxis?.text ?? "auto to auto");
@@ -55,10 +62,10 @@ export function chartLookUnheld(disk: SlideDoc, c: Change): string | null {
     legend !== undefined && (typeof legend === "string" ? legendWords(legend) : null) !== (chart.legend?.text ?? null);
   const names: unknown = c.op.tickLabels;
   const offNames = names !== undefined && names !== (chart.tickLabels?.text ?? "nextTo");
-  if (!offSize && !offColour && !offAxis && !offStack && !offLegend && !offNames) return null;
+  if (!offSize && !offColour && !offPlace && !offAxis && !offStack && !offLegend && !offNames) return null;
   return [
     `text size: ${chart.sizes?.text ?? ""}`,
-    ...chart.series.map((x) => `series "${x.name}" · colour ${x.colour ?? "none named"}`),
+    ...chart.series.map((x) => `series "${x.name}"${asksWords(kind, x.asks).map((w) => ` · ${w}`).join("")} · colour ${x.colour ?? "none named"}`),
     ...(axis === undefined ? [] : [`value axis: ${chart.valueAxis?.text ?? "auto to auto"}`]),
     ...(stack === undefined
       ? []

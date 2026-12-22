@@ -1,7 +1,7 @@
 // core/charts: DrawingML charts for every format that holds one (a deck's chart piece, a worksheet's chart): the one
 // reader of a chart part, and where its data lives.
 export type * from "./model.ts";
-export { A, CHART, CHART_EX, readChart, textOf } from "./read.ts";
+export { A, CHART, CHART_EX, onFirst, readChart, textOf } from "./read.ts";
 export {
   cacheDifferences,
   cellPoint,
@@ -33,7 +33,9 @@ export {
   type Refs,
 } from "./layout.ts";
 export { asKept, inNewOrder, looksMoved, newInPlace, type LooksBy } from "./series-order.ts";
+export { axisTitleSplices, secondTitled, sideOf } from "./axis-title.ts";
 export { categoryPoints } from "./category-values.ts";
+export { kindOfPlaces, placeSeries, placesOf, secondValueAxis } from "./combine.ts";
 export { dataSplices, type DataOut, type SeriesOut } from "./write.ts";
 export {
   axisFormatSplice,
@@ -45,7 +47,6 @@ export {
   boundPrefix,
   paletteOf,
   seriesColours,
-  LINE_PLOTS,
   type Colour,
   type Palette,
 } from "./colours.ts";

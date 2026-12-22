@@ -9,6 +9,7 @@ import type { RefusalReason } from "@agentic-office/contracts";
 import {
   columnLetters,
   type Box,
+  type ChartSeriesPlace,
   type DeckChartOp,
   type Emu,
   type OpId,
@@ -17,6 +18,7 @@ import {
 import {
   newChartXml,
   newRefs,
+  placeSeries,
   NEW_SHEET,
   writtenBook,
   type BookCell,
@@ -233,7 +235,7 @@ function chartXml(
   const refs = newRefs(op.categories.length, op.series.length);
   const axis = like?.valueAxis === true;
   const bare = look.labelled && op.stack === undefined;
-  return newChartXml({
+  const xml = newChartXml({
     kind: op.kind,
     title: look.title,
     categories:
@@ -242,7 +244,7 @@ function chartXml(
         : { ref: refs.cats, points: op.categories },
     series: op.series.map((s, i) => ({
       name: { ref: refs.names[i] ?? null, text: s.name },
-      values: { ref: refs.values[i] ?? "", points: s.values, formatCode: look.format },
+      values: { ref: refs.values[i] ?? "", points: s.values, formatCode: s.format ?? look.format },
     })),
     height,
     width,
@@ -258,6 +260,21 @@ function chartXml(
     ...(dark === null ? {} : { dark }),
     ...(face === null || like !== null ? {} : { face }),
   });
+  const places = placesIn(op);
+  return places === null ? xml : placeSeries(xml, places);
+}
+
+/** Each series' place where the op draws one otherwise than its kind; null where it draws none so. */
+function placesIn(op: AddOp): readonly ChartSeriesPlace[] | null {
+  const { kind } = op;
+  if ((op.places ?? []).length === 0 || (kind !== "column" && kind !== "line")) return null;
+  return op.series.map((s) => op.places?.findLast((x) => x.series === s.name) ?? { as: kind, second: false });
+}
+
+/** What a chart is called in its alt text: "Column", "Column and line". */
+function kindWords(op: AddOp): string {
+  const kinds = [WORDS[op.kind], ...new Set((placesIn(op) ?? []).map((x) => x.as).filter((k) => k !== op.kind))].join(" and ");
+  return `${kinds[0]?.toUpperCase() ?? ""}${kinds.slice(1)}`;
 }
 
 function checkData(op: AddOp, index: number): RefusalReason | null {
@@ -292,6 +309,11 @@ function checkData(op: AddOp, index: number): RefusalReason | null {
       `a ${op.kind} chart's series do not stack`,
       "a bar or column chart",
     );
+  const places = placesIn(op);
+  if ((op.places ?? []).length > 0 && places === null)
+    return invalid(index, "seriesPlaces", `a ${op.kind} chart draws no series as another kind`, "a column or line chart");
+  if (places?.every((x) => x.second) === true)
+    return invalid(index, "seriesPlaces", "every series on the second axis", "one series at least on the first");
   const bad = op.series.find((s) => s.values.length !== op.categories.length);
   if (bad !== undefined)
     return invalid(
@@ -300,12 +322,13 @@ function checkData(op: AddOp, index: number): RefusalReason | null {
       `"${bad.name}" has ${bad.values.length} values for ${op.categories.length} categories`,
       "one value per category, in order",
     );
-  return op.numberFormat === null || drawable(op.numberFormat)
+  const code = [op.numberFormat, ...op.series.map((s) => s.format)].find((x) => x != null && !drawable(x));
+  return code == null
     ? null
     : invalid(
         index,
         "numberFormat",
-        `"${op.numberFormat}"`,
+        `"${code}"`,
         'an Excel code: "#,##0", "$#,##0" or "0.0%"',
       );
 }
@@ -346,7 +369,7 @@ export function planAddChart(
   const look = chartLook(op);
   const alt =
     op.alt ??
-    `${words[0]?.toUpperCase() ?? ""}${words.slice(1)} chart${look.title === null ? "" : ` of ${look.title}`}`;
+    `${kindWords(op)} chart${look.title === null ? "" : ` of ${look.title}`}`;
   const xml = frameXml(w, part, place, { id: shapeId, rid, alt });
   if (xml === null)
     return { code: "core_fault", guard: "post_write_check", id: `prefixes of ${part}` };

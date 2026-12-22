@@ -4,7 +4,7 @@
 import type { ChartNode, PieceNode } from "@agentic-office/service/ao/deck";
 import type { At, Change, Problem } from "./change.ts";
 import { headTitle } from "./chart-head.ts";
-import { chartLookChanges } from "./diff-chart-look.ts";
+import { chartKindOf, chartLookChanges } from "./diff-chart-look.ts";
 import { chartChanges } from "./diff-chart.ts";
 
 const count = (c: ChartNode, name: string): number => c.series.filter((s) => s.name === name).length;
@@ -51,6 +51,6 @@ export function charts(c: PieceAt, a: string, base: PieceNode, now: PieceNode, p
     ...(chart.twice === undefined
       ? chartChanges({ ...ctx, alt: base.alt?.text ?? "" }, base.chart, chart, problems)
       : inTwo(ctx, chart, chart.twice, problems)),
-    ...chartLookChanges(ctx, base.chart, written, problems),
+    ...chartLookChanges(ctx, base.chart, written, problems, { kind: chartKindOf(base) }),
   ];
 }

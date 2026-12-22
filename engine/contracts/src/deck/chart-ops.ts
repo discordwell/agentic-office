@@ -4,7 +4,7 @@ import { z } from "zod";
 import type { Schema } from "@agentic-office/tools";
 import type { ChartFill, DeckChartOp } from "@agentic-office/types";
 import { AnchorIdSchema, opt } from "../schemas.ts";
-import { CHART_LEGENDS, CHART_SIZE_PARTS, CHART_TICK_LABELS } from "../tools/deck-chart-inputs.ts";
+import { CHART_LEGENDS, CHART_SIZE_PARTS, CHART_TICK_LABELS, SeriesPlaceSchema } from "../tools/deck-chart-inputs.ts";
 import { BoxSchema } from "./model-values.ts";
 
 type ChartData = Extract<DeckChartOp, { op: "chart_data" }>;
@@ -14,6 +14,7 @@ type ChartLook = Extract<DeckChartOp, { op: "chart_look" }>;
 const seriesIn = z.strictObject({
   name: z.string().min(1),
   values: z.array(z.nullable(z.number())),
+  format: opt(z.string().min(1)),
 });
 /** `kept` and `keptOf` as DeckChartSeriesAgain says them: which points keep their number, and of which series. */
 const seriesAgain = seriesIn.extend({
@@ -27,6 +28,7 @@ export const chartFill: Schema<ChartFill> = z.strictObject({
   series: z.array(seriesIn),
   numberFormat: opt(z.string().min(1)),
   stack: opt(z.enum(["stacked", "percent"])),
+  seriesPlaces: opt(z.array(SeriesPlaceSchema)),
   alt: opt(z.string()),
 });
 export const ChartDataSchema: Schema<ChartData> = z.strictObject({
@@ -53,6 +55,7 @@ export const AddChartSchema: Schema<AddChart> = z.strictObject({
   alt: z.nullable(z.string()),
   numberFormat: z.nullable(z.string().min(1)),
   stack: opt(z.enum(["stacked", "percent"])),
+  places: opt(z.array(SeriesPlaceSchema)),
 });
 export const ChartLookSchema: Schema<ChartLook> = z.strictObject({
   op: z.literal("chart_look"),
@@ -60,6 +63,7 @@ export const ChartLookSchema: Schema<ChartLook> = z.strictObject({
   expect: z.string(),
   sizes: z.array(z.strictObject({ part: z.enum(CHART_SIZE_PARTS), pt: z.number() })),
   colours: z.array(z.strictObject({ series: z.string(), colour: z.string() })),
+  places: opt(z.array(SeriesPlaceSchema)),
   axis: opt(z.strictObject({ min: z.nullable(z.number()), max: z.nullable(z.number()) })),
   stack: opt(z.nullable(z.enum(["stacked", "percent"]))),
   legend: opt(z.nullable(z.enum(CHART_LEGENDS))),

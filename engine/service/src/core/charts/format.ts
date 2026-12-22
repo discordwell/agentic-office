@@ -9,6 +9,7 @@ import { escapeAttribute } from "../xml/escape.ts";
 import type { XmlSplice } from "../xml/patch.ts";
 import type { XmlTokens } from "../xml/tokenize.ts";
 import type { ChartRead } from "./model.ts";
+import { onFirst } from "./read.ts";
 
 /** An axis's children after c:numFmt, in the schema's order. */
 const AXIS_AFTER = ["majorTickMark", "minorTickMark", "tickLblPos", "spPr", "txPr", "crossAx"];
@@ -30,7 +31,7 @@ const LABELS_AFTER = [
 ];
 
 export interface ValueFormats {
-  /** The values' own code, the first series' cache's; "General" where it names none. */
+  /** The values' own code, the cache's of the first series on the first value axis; "General" where it names none. */
   readonly own: string;
   /** The value axis's fixed code; null when it draws the values' own, or no value axis is drawn. */
   readonly axis: string | null;
@@ -106,12 +107,14 @@ function fixedOf(t: XmlTokens, el: number): string | null {
 }
 
 export function valueFormatsOf(t: XmlTokens, read: ChartRead): ValueFormats {
-  const axis = read.axes.find((a) => a.kind === "value" && !a.deleted);
-  const holders = [...read.series.map((s) => s.el), ...read.plots.map((p) => p.el)];
-  const own = read.series[0]?.values.formatCode ?? "";
+  const axis = read.axes.find((a) => a.kind === "value");
+  // A series on the second axis draws its own values, whose format is its own.
+  const first = onFirst(t, read);
+  const holders = [...read.series, ...read.plots].map((x) => x.el).filter((el) => first.has(el));
+  const own = read.series.find((s) => first.has(s.el))?.values.formatCode ?? "";
   return {
     own: own === "" ? "General" : own,
-    axis: axis?.format?.linked === false ? axis.format.code : null,
+    axis: axis?.deleted === false && axis.format?.linked === false ? axis.format.code : null,
     labels:
       valueLabels(t, holders)
         .map((l) => fixedOf(t, l))

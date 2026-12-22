@@ -2,24 +2,12 @@
 // written into its part in place. The axis across is the category or date axis, or a scatter's value axis at the bottom
 // or top; the axis up is the other value axis.
 import type { ChartFirstAt, ChartLookIn, ChartTickLabels, PartName } from "@agentic-office/types";
-import { axisFormatSplice, axisTitleXml, paintOf, tickLabelSplice, titleWords } from "../charts/index.ts";
+import { axisFormatSplice, axisTitleSplices, paintOf, readChart, sideOf, tickLabelSplice } from "../charts/index.ts";
 import type { PartPlan } from "../deck-write/parts.ts";
 import { childNamed } from "../refs/sheet-xml.ts";
 import { CHART } from "../sml/strict.ts";
 import { attributesOf, childElements, elementRange, localName, tagName } from "../xml/access.ts";
 import type { XmlTokens } from "../xml/tokenize.ts";
-
-const A = "http://schemas.openxmlformats.org/drawingml/2006/main";
-/** An axis's children after its title, in the schema's order (ECMA-376 Part 1). */
-const AFTER_TITLE = [
-  "numFmt",
-  "majorTickMark",
-  "minorTickMark",
-  "tickLblPos",
-  "spPr",
-  "txPr",
-  "crossAx",
-];
 
 /** What an edit sets on the axes; undefined keeps it, null takes a title off. */
 export interface AxesEdit {
@@ -68,31 +56,6 @@ function setFirstAt(
   }
   if (up !== undefined) setVal(plan, part, t, up, "crosses", at === "top" ? "max" : "autoZero");
 }
-
-/** `text` put in place of `local` among `el`'s children, or before the first of `after`; "" takes it off. */
-function putChild(
-  plan: PartPlan,
-  part: PartName,
-  t: XmlTokens,
-  el: number,
-  local: string,
-  text: string,
-): void {
-  const old = childNamed(t, el, local);
-  if (old !== undefined) {
-    plan.splice(part, { ...elementRange(t, old), text });
-    return;
-  }
-  if (text === "") return;
-  const next = childElements(t, el).find((k) => AFTER_TITLE.includes(localName(tagName(t, k))));
-  const at = next === undefined ? (t.start[t.pair[el] ?? el] ?? 0) : elementRange(t, next).from;
-  plan.splice(part, { from: at, to: at, text });
-}
-
-const posOf = (t: XmlTokens, k: number): string | undefined => {
-  const pos = childNamed(t, k, "axPos");
-  return pos === undefined ? undefined : attributesOf(t, pos).find((a) => a.name === "val")?.raw;
-};
 
 /** The first element down `locals` from `el`, each a child of the one before. */
 const under = (t: XmlTokens, el: number, locals: readonly string[]): number | undefined =>
@@ -160,33 +123,21 @@ export function setAxes(
   e: AxesEdit,
   themed: boolean,
 ): void {
-  const axes = childElements(t, area);
-  const named = (k: number, locals: readonly string[]): boolean =>
-    locals.includes(localName(tagName(t, k)));
-  const across =
-    axes.find((k) => named(k, ["catAx", "dateAx"])) ??
-    axes.find((k) => named(k, ["valAx"]) && (posOf(t, k) === "b" || posOf(t, k) === "t"));
-  const up = axes.find((k) => named(k, ["valAx"]) && k !== across);
+  const axes = readChart(t).axes;
+  const across = axes.find((k) => k.kind === "category" || k.kind === "date")?.el;
+  const up = axes.find((k) => k.kind === "value" && k.el !== across)?.el;
   const paint = paintOf(themed);
-  const sideOf = (ax: number): string | undefined =>
-    e.turn === undefined ? posOf(t, ax) : SIDES[e.turn][ax === across ? 0 : 1];
-  const titled = (ax: number, text: string): string =>
-    axisTitleXml(text, paint, 1000, sideOf(ax) === "l").replace(
-      "<c:title>",
-      `<c:title xmlns:c="${CHART}" xmlns:a="${A}">`,
-    );
+  const side = (ax: number): string | undefined =>
+    e.turn === undefined ? sideOf(t, ax) : SIDES[e.turn][ax === across ? 0 : 1];
   const sets = [
     { ax: across, text: e.axes?.categories },
     { ax: up, text: e.axes?.values },
   ];
-  for (const s of sets) {
-    if (s.ax === undefined || s.text === undefined) continue;
-    const old = childNamed(t, s.ax, "title");
+  for (const { ax, text } of sets) {
+    if (ax === undefined || text === undefined) continue;
     // Bars turned the other way turn their axes' titles too, so those are written anew.
-    const words =
-      old === undefined || s.text === null || e.turn !== undefined ? null : titleWords(t, old, s.text);
-    if (words !== null) for (const w of words) plan.splice(part, w);
-    else putChild(plan, part, t, s.ax, "title", s.text === null ? "" : titled(s.ax, s.text));
+    const as = { paint, sz: 1000, side: side(ax), anew: e.turn !== undefined };
+    for (const s of axisTitleSplices(t, ax, text, as)) plan.splice(part, s);
   }
   if (up !== undefined && e.numberFormat !== undefined)
     plan.splice(part, axisFormatSplice(t, up, e.numberFormat));

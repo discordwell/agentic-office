@@ -314,8 +314,47 @@ export function readChart(t: XmlTokens): ChartRead {
     plots,
     title: titleOf(t, chart),
     titleDeleted: deleted !== undefined && bool(attr(t, deleted, "val"), true),
-    axes: axesOf(t, area),
+    axes: firstPairFirst(t, plots, axesOf(t, area)),
     legend: legend === undefined ? null : pos === undefined ? "b" : (attr(t, pos, "val") ?? "b"),
-    series: plotEls.flatMap((el, i) => seriesOf(t, el, i)),
+    series: inOrder(t, plotEls.flatMap((el, i) => seriesOf(t, el, i)), plots.length),
   };
+}
+
+/** The series of a chart that combines plots in the order it draws them, their c:order; of another, as they stand. */
+function inOrder(t: XmlTokens, series: readonly ChartSeries[], plots: number): readonly ChartSeries[] {
+  const order = (s: ChartSeries): number => {
+    const o = kid(t, s.el, "order", CHART);
+    return (o === undefined ? null : int(attr(t, o, "val"))) ?? s.el;
+  };
+  return plots < 2 ? series : series.toSorted((a, b) => order(a) - order(b));
+}
+
+const valOf = (t: XmlTokens, el: number, local: string): string | undefined => {
+  const k = kid(t, el, local, CHART);
+  return k === undefined ? undefined : attr(t, k, "val");
+};
+/** The ids of the axes a plot draws on. */
+export const axisIds = (t: XmlTokens, plot: number): string[] => kids(t, plot, "axId", CHART).map((a) => attr(t, a, "val") ?? "");
+
+/** The ids of the first pair of axes: a plot's whose value axis does not cross at the end, as a second one's does. */
+export function firstPair(t: XmlTokens, { plots, axes }: Pick<ChartRead, "plots" | "axes">): readonly string[] {
+  const pairs = plots.map((p) => axisIds(t, p.el));
+  const atEnd = (ids: readonly string[]): boolean =>
+    axes.some((a) => a.kind === "value" && ids.includes(valOf(t, a.el, "axId") ?? "") && valOf(t, a.el, "crosses") === "max");
+  return pairs.find((ids) => !atEnd(ids)) ?? pairs[0] ?? [];
+}
+
+/** The axes of a chart that combines plots, the first pair before the second; of another, as they stand. */
+function firstPairFirst(t: XmlTokens, plots: readonly ChartPlot[], axes: readonly ChartAxis[]): readonly ChartAxis[] {
+  if (plots.length < 2) return axes;
+  const first = firstPair(t, { plots, axes });
+  const second = (a: ChartAxis): number => (first.includes(valOf(t, a.el, "axId") ?? "") ? 0 : 1);
+  return axes.toSorted((a, b) => second(a) - second(b));
+}
+
+/** The plots and series drawn on the first pair of axes, every one where the chart has no other. */
+export function onFirst(t: XmlTokens, read: ChartRead): ReadonlySet<number> {
+  const first = firstPair(t, read).join();
+  const plots = read.plots.flatMap((p) => (read.plots.length < 2 || axisIds(t, p.el).join() === first ? [p.el] : []));
+  return new Set([...plots, ...read.series.flatMap((s) => (plots.includes(read.plots[s.plot]?.el ?? -1) ? [s.el] : []))]);
 }

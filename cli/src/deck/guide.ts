@@ -42,7 +42,7 @@ const FORMS: readonly GuideLine[] = [
   ),
   both(
     fact(
-      "- Under a piece, two spaces a level: its paragraphs (`{anchor} • words`, or `{anchor} 1. words` in a numbered list: the deck draws the mark; indent a line to change its level), a table's rows (`| {anchor} words | {anchor} words |`), a chart's title, categories, series (`(empty)` empties one point; a series' `· colour accent1` is its colour) and labels' own words, its `text size:`, `legend:` (bottom, top, left, right or none), `number format:` (an Excel code, `0.0%`), `value axis: 0 to auto`, a `stacked` or `100% stacked` line, `alt:` its alt text (`alt title:` its title), a group's members, and `⚑` lines, each what a viewer would see wrong",
+      "- Under a piece, two spaces a level: its paragraphs (`{anchor} • words`, or `{anchor} 1. words` in a numbered list: the deck draws the mark; indent a line to change its level), a table's rows (`| {anchor} words | {anchor} words |`), a chart's title, categories, series (`(empty)` empties one point; a series may end `· colour accent1`, `· as line`, `· on second axis`) and labels' own words, its `text size:`, `legend:` (bottom, top, left, right or none), `number format:` (`0.0%`), `value axis: 0 to auto`, a `stacked` or `100% stacked` line, `alt:` its alt text (`alt title:` its title), a group's members, and `⚑` lines, each what a viewer would see wrong",
     ),
     advice(", to fix where your save made it or the request asks"),
     fact("."),
@@ -82,7 +82,7 @@ const FORMS: readonly GuideLine[] = [
     ),
   ),
   fact(
-    "With no box, a table, chart, drawing or pieces takes the largest free part of its place.",
+    "With no box, a table, chart, drawing or pieces takes its place's largest free part.",
   ),
   fact(
     'A new slide file: `# slide · layout "Title and Content" · section "Plan"`, then a line a placeholder: `title: words`, `content:` with its bullets or a table\'s rows under it, or `content: chart column`, `content: drawing` or `content: pieces · row` with their lines; then `notes:` and its notes.',

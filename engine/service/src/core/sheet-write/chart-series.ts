@@ -165,8 +165,10 @@ export function seriesSplices(
       i === null ? [] : rewriteSer(t, sers[i] ?? 0, as.kind === "scatter", e.series?.[j], e.categories),
     ),
   ];
-  if (!asKept(from)) return inNewOrder(t, sers, now, splices);
-  const last = sers.at(-1);
+  // A chart of several plots draws its series by their c:order, wherever each stands.
+  const one = sers.every((ser) => t.parent[ser] === plot);
+  if (one && !asKept(from)) return inNewOrder(t, sers, now, splices);
+  const last = sers.filter((ser) => t.parent[ser] === plot).toSorted((a, b) => a - b).at(-1);
   const at = last === undefined ? (t.start[plot + 1] ?? 0) : elementRange(t, last).to;
   const added = now.filter((x) => typeof x === "string").join("");
   return [

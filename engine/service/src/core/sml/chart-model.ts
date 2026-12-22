@@ -1,5 +1,5 @@
 // A chart frame of a sheet's drawing as the workbook model holds it (core/sml/charts.ts reads it).
-import type { Area, ChartFirstAt, ChartKind, ChartStack, PartName } from "@agentic-office/types";
+import type { Area, ChartFirstAt, ChartKind, ChartSeriesPlace, ChartStack, PartName } from "@agentic-office/types";
 
 /**
  * A series' references as stored, "Summary!$C$4:$C$10"; a typed name or value in quotes, as is a name stored as a
@@ -28,6 +28,10 @@ export interface ChartModel {
   readonly series: readonly ChartSeriesModel[];
   /** Its axis titles; null when it has none. */
   readonly axes: { readonly categories: string | null; readonly values: string | null } | null;
+  /** What each series of columns, lines or areas is drawn as, and on which value axis; null for another chart. */
+  readonly places: readonly ChartSeriesPlace[] | null;
+  /** The second value axis's title; null with none. */
+  readonly secondTitle: string | null;
   /** Its legend's c:legendPos; null when it has no legend. */
   readonly legend: string | null;
   /** Where the labels of its axis across sit, c:tickLblPos, "nextTo" when stated nowhere; null with no such axis. */

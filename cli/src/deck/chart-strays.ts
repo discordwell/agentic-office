@@ -17,7 +17,7 @@ const partOf = (words: string): string | undefined =>
 const SETTING =
   /^(?=[^:]*\b(?:grid ?lines?|ax[ei]s|ticks?|labels?|markers?|colou?rs?|gap|overlap|smooth|style|border|background|font|plot)\b)[a-z][a-z -]*:/iu;
 const TAKES =
-  "`title:`, `categories:`, `series \"Name\":` with its `· colour accent1`, `text size:`, `legend:`, `number format:`, `value axis:`, `labels:`, `stacked` and `alt:`";
+  "`title:`, `categories:`, `series \"Name\":` with its `· colour accent1`, `· as line` or `· on second axis`, `text size:`, `legend:`, `number format:`, `value axis:`, `labels:`, `stacked` and `alt:`";
 
 function why(text: string): string {
   const m = SIZE.exec(text);

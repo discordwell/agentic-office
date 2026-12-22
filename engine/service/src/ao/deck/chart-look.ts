@@ -5,10 +5,19 @@
 // or `100% stacked` line where its series stack, and where its categories' names stand on its `labels:` line where that is
 // not next to the axis. A save writes each.
 import type { OpenDocument } from "@agentic-office/contracts";
-import { categoryAxis, chartTextSizes, readChart, tickLabelsAt, valueFormatsOf } from "../../core/charts/index.ts";
+import {
+  categoryAxis,
+  chartTextSizes,
+  kindOfPlaces,
+  placesOf,
+  readChart,
+  tickLabelsAt,
+  valueFormatsOf,
+} from "../../core/charts/index.ts";
 import { partXml } from "../../core/opc/index.ts";
 import { chartColours } from "../../core/pieces/chart.ts";
 import type { PieceModel } from "../../core/pml/index.ts";
+import { asksWords } from "../chart-series-asks.ts";
 import { axisText, STACK_LINES } from "./parse-line.ts";
 
 export interface ChartLook {
@@ -16,6 +25,8 @@ export interface ChartLook {
   readonly sizes: string;
   /** Each shown series' colour, in the order of its lines; null where it has none the folder names. */
   readonly colours: readonly (string | null)[];
+  /** What each series is drawn as beside its chart's kind, `as line`, `on second axis`, in the order of its lines. */
+  readonly asks: readonly (readonly string[])[];
   /**
    * The `number format:` line's value: the values' own code, then the value axis's and the data labels' where they
    * draw in another, "General · value axis #,##0"; "" for General throughout.
@@ -57,10 +68,12 @@ export function chartLookOf(doc: OpenDocument, p: PieceModel): ChartLook | null 
     value === undefined || (value.min === null && value.max === null)
       ? ""
       : axisText(value.min, value.max);
-  const [only, more] = read.plots;
-  const stack = more === undefined && only?.stack != null ? STACK_LINES[only.stack] : "";
+  const places = placesOf(x.xml.tokens, read);
+  const asks = (places ?? []).map((q) => asksWords(kindOfPlaces(places ?? []), q));
+  const stacked = read.plots.length > 1 && places === null ? null : (read.plots.find((q) => q.stack !== null)?.stack ?? null);
+  const stack = stacked === null ? "" : STACK_LINES[stacked];
   const across = categoryAxis(read);
   const at = across === undefined ? "nextTo" : tickLabelsAt(x.xml.tokens, across.el);
   const labels = at === "nextTo" ? "" : at;
-  return { sizes, colours, format: format === "General" ? "" : format, axis, stack, labels };
+  return { sizes, colours, asks, format: format === "General" ? "" : format, axis, stack, labels };
 }

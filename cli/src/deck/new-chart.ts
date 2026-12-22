@@ -2,20 +2,23 @@
 // stacking and alt text, then, once the add has made it, its text sizes, its series' colours, its value axis and its
 // legend as the chart's look op (new-piece.ts), whether it is a piece of its own line or a new slide's placeholder. What no save
 // writes of a new chart is named with why.
-import { formatsOf, plainOf, STACK_LINES, type ChartNode, type PieceNode } from "@agentic-office/service/ao/deck";
+import { formatsOf, placesAsked, plainOf, STACK_LINES, type ChartNode, type PieceNode } from "@agentic-office/service/ao/deck";
 import type { ChartStack } from "@agentic-office/types";
 import type { BlockCtx } from "./blocks.ts";
 import { centredSaid } from "./centred.ts";
 import { change, q, type At, type Change, type Problem } from "./change.ts";
-import { isPercent, numbersOf } from "./chart-points.ts";
+import { isPercent, numbersOf, percentCode } from "./chart-points.ts";
 import { chartParas } from "./chart-strays.ts";
-import { chartLookChanges } from "./diff-chart-look.ts";
+import { chartKindOf, chartLookChanges } from "./diff-chart-look.ts";
 import { isMeasured } from "./facts.ts";
 import { nameToken, pieceKey, pieceToken, type NewPieceAt } from "./new-piece.ts";
 import { clausesOf, strayWords } from "./stray.ts";
 import { TEXT_SIZE } from "./text-size.ts";
 
 const KINDS = ["bar", "column", "line", "pie"] as const;
+
+/** A kind that names no one of them: `chart combo`. */
+const COMBINED = /\b(?:combo|combination|combined|mixed)\b/iu;
 
 /** What a new chart's line says: its name, the clauses after it and the words after its colon. */
 type ChartLine = Pick<PieceNode, "label" | "facts" | "text">;
@@ -59,7 +62,11 @@ export function chartFill(
 ): { readonly fill: Record<string, unknown> } | { readonly why: string } {
   const c = p.chart;
   const name = untitled(p).label;
-  const kind = KINDS.find((k) => new RegExp(`\\b${k}\\b`, "u").test(name));
+  const [kind, second] = KINDS.filter((k) => new RegExp(`\\b${k}\\b`, "u").test(name));
+  if (second !== undefined || COMBINED.test(name))
+    return {
+      why: "a new chart names one kind, and a series drawn otherwise says so on its own line: `chart column`, with `series \"Name\": 10 · 20 · as line` under it, or `· as line · on second axis`",
+    };
   if (kind === undefined)
     return {
       why: "a new chart names its kind: `chart column`, `chart bar`, `chart line` or `chart pie`",
@@ -74,13 +81,21 @@ export function chartFill(
       why: "a new chart takes one number format: write one code, as `number format: #,##0`",
     };
   const read = { percent: format === null || isPercent(format.own), code: format?.own ?? null, kept: [] };
-  const series: { name: string; values: (number | null)[] }[] = [];
+  const series: { name: string; values: (number | null)[]; format?: string }[] = [];
+  // Rates beside sums are drawn in per cent, each series in the form it was typed in.
+  const mixed = format === null && new Set(c.series.map((s) => percentCode(s) === null)).size === 2;
   for (const s of c.series) {
     const n = numbersOf(s, read);
     if ("why" in n) return { why: `series "${s.name}": ${n.why}` };
-    series.push({ name: plainOf(s.name), values: n.values });
+    const own = mixed ? percentCode(s) : null;
+    series.push({ name: plainOf(s.name), values: n.values, ...(own === null ? {} : { format: own }) });
   }
   const stack = c.stack?.stack ?? stackOn(p);
+  const places = placesAsked(kind, c.series);
+  if (typeof places === "string") return { why: places };
+  const apart = (places ?? []).flatMap((x, i) =>
+    x.as === kind && !x.second ? [] : [{ series: series[i]?.name ?? "", as: x.as, second: x.second }],
+  );
   return {
     fill: {
       chart: kind,
@@ -89,6 +104,7 @@ export function chartFill(
       series,
       ...(format === null ? {} : { numberFormat: format.own }),
       ...(stack === null ? {} : { stack }),
+      ...(apart.length === 0 ? {} : { seriesPlaces: apart }),
     },
   };
 }
@@ -119,7 +135,7 @@ export function chartLook(at: NewPieceAt, label: string, chart: ChartNode, probl
     chart: pieceToken(at.key),
     expect: nameToken(at.key),
   };
-  return chartLookChanges(ctx, made, chart, problems, { pie: /\bpie\b/u.test(label) }).map((c) => ({ ...c, after: at.key }));
+  return chartLookChanges(ctx, made, chart, problems, { kind: chartKindOf({ label, facts: [] }), fresh: true }).map((c) => ({ ...c, after: at.key }));
 }
 
 /** A new chart's add, at its box or in the slide's empty content placeholder, then its look. */

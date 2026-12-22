@@ -5,7 +5,7 @@ import { childElements, elementRange, localName, tagName } from "../xml/access.t
 import { spliceXml, type XmlSplice } from "../xml/patch.ts";
 import type { XmlTokens } from "../xml/tokenize.ts";
 import { attr, bool, int, kid } from "../sml/xml.ts";
-import { ownColour, seriesColours, shades, type Colour, type Palette } from "./colours.ts";
+import { drawsLine, ownColour, seriesColours, shades, type Colour, type Palette } from "./colours.ts";
 import type { ChartRead } from "./model.ts";
 import { A, CHART } from "./read.ts";
 import { hexOf, pickColour, SHADES, type Ground } from "./shades.ts";
@@ -59,10 +59,10 @@ function putInside(t: XmlTokens, el: number, inner: string, skip: ReadonlySet<st
 function coloured(
   t: XmlTokens,
   ser: number,
-  line: boolean,
   xml: string,
   x: Prefixes,
 ): { readonly whole: string } | { readonly splices: XmlSplice[] } {
+  const line = drawsLine(t, ser);
   const fill = `<${x.a}solidFill>${xml}</${x.a}solidFill>`;
   const ln = `<${x.a}ln w="28575" cap="rnd">${fill}<${x.a}round/></${x.a}ln>`;
   const sp = kid(t, ser, "spPr", CHART);
@@ -90,11 +90,10 @@ function spPrAt(t: XmlTokens, ser: number): number {
 export function keptColour(
   t: XmlTokens,
   ser: number,
-  line: boolean,
   xml: string,
   x: Prefixes,
 ): XmlSplice[] {
-  const r = coloured(t, ser, line, xml, x);
+  const r = coloured(t, ser, xml, x);
   if ("splices" in r) return r.splices;
   const sp = kid(t, ser, "spPr", CHART);
   if (sp !== undefined) return [{ ...elementRange(t, sp), text: r.whole }];
@@ -103,12 +102,12 @@ export function keptColour(
 }
 
 /** A new series' c:spPr: its template's, in the new series' colour; "" for none. */
-export function newLook(t: XmlTokens, n: NewLook, line: boolean, x: Prefixes): string {
+export function newLook(t: XmlTokens, n: NewLook, x: Prefixes): string {
   const sp = kid(t, n.tpl, "spPr", CHART);
   const text = sp === undefined ? "" : slice(t, sp);
   const xml = n.colour?.xml ?? null;
-  if (xml === null || ownColour(t, n.tpl, line)?.xml === xml) return text;
-  const r = coloured(t, n.tpl, line, xml, x);
+  if (xml === null || ownColour(t, n.tpl)?.xml === xml) return text;
+  const r = coloured(t, n.tpl, xml, x);
   if ("whole" in r || sp === undefined) return "whole" in r ? r.whole : text;
   const from = elementRange(t, sp).from;
   return spliceXml(
@@ -118,8 +117,8 @@ export function newLook(t: XmlTokens, n: NewLook, line: boolean, x: Prefixes): s
 }
 
 /** Text copied from a new series' template, its colour moved to the new one's: a line's marker. */
-export function recoloured(t: XmlTokens, n: NewLook, line: boolean): (text: string) => string {
-  const was = ownColour(t, n.tpl, line)?.xml ?? null;
+export function recoloured(t: XmlTokens, n: NewLook): (text: string) => string {
+  const was = ownColour(t, n.tpl)?.xml ?? null;
   const now = n.colour?.xml ?? null;
   return (text) => (was === null || now === null ? text : text.split(was).join(now));
 }
@@ -157,11 +156,11 @@ export function freshPlaces(
   t: XmlTokens,
   sers: readonly number[],
   n: number,
-  as: { readonly line: boolean; readonly palette: Palette; readonly ground: Ground },
+  as: { readonly palette: Palette; readonly ground: Ground },
 ): number[] {
   const had = sers.map((el, i) => ({ el, idx: idxOf(t, el, i) }));
   const idxs = new Set(had.map((s) => s.idx));
-  const used = seen(seriesColours(t, had, as.line, as.palette), as.ground);
+  const used = seen(seriesColours(t, had, as.palette), as.ground);
   return Array.from({ length: n }, () => {
     const { idx, colour } = nextLook(shades("a:"), idxs, used, as.ground);
     idxs.add(idx);
@@ -250,13 +249,13 @@ function keptMarks(
   idx: number | null,
   was: Colour,
   now: string | null,
-  x: Prefixes & { readonly line: boolean },
+  x: Prefixes,
 ): XmlSplice[] {
   const out: XmlSplice[] = [];
   const k = kid(t, el, "idx", CHART);
   if (idx !== null && k !== undefined && idxOf(t, el, idx) !== idx)
     out.push({ ...elementRange(t, k), text: `<${x.p}idx val="${idx}"/>` });
-  const marker = x.line ? kid(t, el, "marker", CHART) : undefined;
+  const marker = drawsLine(t, el) ? kid(t, el, "marker", CHART) : undefined;
   const text = marker === undefined ? "" : slice(t, marker);
   if (marker !== undefined && now !== null && was.own && was.xml !== null && text.includes(was.xml))
     out.push({ ...elementRange(t, marker), text: text.split(was.xml).join(now) });
@@ -272,7 +271,7 @@ export function colourPlan(
   read: ChartRead,
   from: readonly (number | null)[],
   palette: Palette,
-  x: Prefixes & { readonly line: boolean; readonly by: SeriesColours },
+  x: Prefixes & { readonly by: SeriesColours },
   ground: Ground | null,
 ): ColourPlan | null {
   const plot = read.plots[0];
@@ -284,7 +283,6 @@ export function colourPlan(
   const colours = seriesColours(
     t,
     read.series.map((s, i) => ({ el: s.el, idx: idxs[i] ?? i })),
-    x.line,
     palette,
   );
   const last =
@@ -301,7 +299,7 @@ export function colourPlan(
     if (now === undefined || el === undefined) return [];
     const want = colour?.xml ?? null;
     const fill =
-      want === null || (now.own && now.xml === want) ? [] : keptColour(t, el, x.line, want, x);
+      want === null || (now.own && now.xml === want) ? [] : keptColour(t, el, want, x);
     return [...fill, ...keptMarks(t, el, idx, now, want, x)];
   });
   return { fresh: plan.fresh, kept };

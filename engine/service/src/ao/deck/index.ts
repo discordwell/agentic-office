@@ -4,6 +4,7 @@ export { widthsFact } from "@agentic-office/contracts/deck-view";
 export { cellFacts, cellFill, colorIn } from "./cells.ts";
 export { isOutline, outlineAsked, outlineFact } from "./outline.ts";
 export { isLines, linesAsked, linesFact, linesText, type LinesAsked } from "./cell-lines.ts";
+export { asksWords, placesAsked } from "../chart-series-asks.ts";
 export { folderLists } from "./chart-lists.ts";
 export { chartLookOf, type ChartLook } from "./chart-look.ts";
 export { chartTable } from "../../core/pieces/chart.ts";

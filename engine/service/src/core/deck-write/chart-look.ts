@@ -20,8 +20,11 @@ interface ChartIn {
   readonly series: readonly {
     readonly name: string;
     readonly values: readonly (number | null)[];
+    readonly format?: string;
   }[];
   readonly numberFormat: string | null;
+  /** Series drawn as another kind, or on a second axis, whose labels would stand among the bars'. */
+  readonly places?: readonly unknown[];
 }
 
 /** At most this many bars, in at most MOST_CATEGORIES groups, are labelled one by one. */
@@ -52,9 +55,14 @@ function unitOf(c: ChartIn): string | null {
   return percent ? "%" : money;
 }
 
-/** The format the values take: separators always, the sign their words name, the decimals they carry. */
+/**
+ * The format the values take: separators always, the sign their words name, the decimals they carry; of the series
+ * with none of their own, or the one format each has.
+ */
 function formatOf(c: ChartIn): string {
-  const values = c.series.flatMap((s) => s.values.filter((v): v is number => v !== null));
+  const [first] = c.series;
+  if (first?.format !== undefined && c.series.every((s) => s.format === first.format)) return first.format;
+  const values = c.series.filter((s) => s.format === undefined).flatMap((s) => s.values.filter((v): v is number => v !== null));
   const unit = unitOf(c);
   const fraction = unit === "%" && values.every((v) => Math.abs(v) <= 1);
   const d = decimals(fraction ? values.map((v) => Math.round(v * 1e6) / 1e4) : values);
@@ -74,7 +82,8 @@ export function chartLook(c: ChartIn): ChartLook {
   const labelled =
     (c.kind === "bar" || c.kind === "column") &&
     c.categories.length <= MOST_CATEGORIES &&
-    bars <= MOST_BARS;
+    bars <= MOST_BARS &&
+    (c.places ?? []).length === 0;
   const shows = /[$€£¥%]/u.test(format.replaceAll(/\[[^\]]*\]/gu, ""));
   const cut = c.title?.replace(UNIT, "") ?? null;
   const title = shows && cut !== null && cut !== "" ? cut : c.title;

@@ -48,6 +48,7 @@ function addOp(k: ParseKit, o: Item, i: number, kind: NonNullable<Item["add"]>):
     alt: o.alt ?? null,
     numberFormat: o.numberFormat ?? null,
     ...(o.stack == null ? {} : { stack: o.stack }),
+    ...(o.seriesPlaces === undefined ? {} : { places: o.seriesPlaces }),
   };
 }
 
@@ -79,7 +80,7 @@ function lookOp(k: ParseKit, o: Item, i: number, chart: string): DeckChartOp {
     throw issue(
       `ops[${i}].${stray ?? (o.colours === undefined ? "numberFormat" : "colours")}`,
       "a chart's data beside its look",
-      "sizes, seriesColours, valueAxis, stack, legend and tickLabels in an op of their own",
+      "sizes, seriesColours, seriesPlaces, valueAxis, stack, legend and tickLabels in an op of their own",
     );
   const axis = axisOf(o, i);
   const sizes = o.sizes ?? [];
@@ -105,6 +106,7 @@ function lookOp(k: ParseKit, o: Item, i: number, chart: string): DeckChartOp {
     expect: need(o.expect, `ops[${i}].expect`, "the chart's title as a read shows it"),
     sizes: sizes.map((s) => ({ part: s.part, pt: Math.round(s.pt * 100) / 100 })),
     colours,
+    ...(o.seriesPlaces === undefined ? {} : { places: o.seriesPlaces }),
     ...(axis === undefined ? {} : { axis }),
     ...(o.stack === undefined ? {} : { stack: o.stack }),
     ...(o.legend === undefined ? {} : { legend: o.legend }),
@@ -153,7 +155,7 @@ export function chartOps(k: ParseKit, input: DeckChartInput): DeckChartOp[] {
         '{"chart":…} or {"add":"column",…}',
       );
     if (o.add !== undefined) return addOp(k, o, i, o.add);
-    const look = [o.sizes, o.seriesColours, o.valueAxis, o.stack, o.legend, o.tickLabels].some((v) => v !== undefined);
+    const look = [o.sizes, o.seriesColours, o.seriesPlaces, o.valueAxis, o.stack, o.legend, o.tickLabels].some((v) => v !== undefined);
     return look ? lookOp(k, o, i, o.chart ?? "") : dataOp(k, o, i, o.chart ?? "");
   });
 }

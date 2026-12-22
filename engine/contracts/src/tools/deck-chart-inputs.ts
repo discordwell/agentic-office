@@ -2,7 +2,7 @@
 // One flat object at the root; unknown fields are refused.
 import { z } from "zod";
 import type { Schema } from "@agentic-office/tools";
-import type { ChartLegendAt, ChartSizePart, ChartStack, ChartTextPart, ChartTickLabels } from "@agentic-office/types";
+import type { ChartLegendAt, ChartSizePart, ChartStack, ChartTextPart, ChartTickLabels, NamedPlace } from "@agentic-office/types";
 import { opt } from "../schemas.ts";
 
 /** The chart texts a size is set on, as ChartTextPart names them. */
@@ -37,8 +37,15 @@ const series = z.array(
     values: z.array(z.nullable(z.number())),
     kept: opt(z.array(z.nullable(z.number().int().min(0)))),
     keptOf: opt(z.number().int().min(0)),
+    format: opt(z.string().min(1)),
   }),
 );
+/** What a named series of a chart is drawn as, and whether on the second value axis. */
+export const SeriesPlaceSchema: Schema<NamedPlace> = z.strictObject({
+  series: z.string(),
+  as: z.enum(["column", "line", "area"]),
+  second: z.boolean(),
+});
 
 /** A new chart in a content placeholder of a new slide. */
 export interface DeckChartFill {
@@ -48,15 +55,19 @@ export interface DeckChartFill {
   readonly series: readonly {
     readonly name: string;
     readonly values: readonly (number | null)[];
+    /** The format code its own values are drawn in; absent: the chart's. */
+    readonly format?: string;
   }[];
   readonly numberFormat?: string;
   /** A bar or column chart's series one on another. */
   readonly stack?: ChartStack;
+  /** Its series drawn as another kind than the chart's, or on a second value axis at the right. */
+  readonly seriesPlaces?: readonly NamedPlace[];
   /** Its alt text, for people who cannot see it. */
   readonly alt?: string;
 }
 /**
- * One of: `chart` with `expect` to change a chart's data, or with `sizes`, `seriesColours`, `valueAxis`, `stack`,
+ * One of: `chart` with `expect` to change a chart's data, or with `sizes`, `seriesColours`, `seriesPlaces`, `valueAxis`, `stack`,
  * `legend` and `tickLabels` its look;
  * `add` with `slide` to make a new chart. A category sent as a number is taken as its text; a scatter's categories are
  * its x values.
@@ -85,6 +96,7 @@ export interface DeckChartInput {
       readonly values: readonly (number | null)[];
       readonly kept?: readonly (number | null)[];
       readonly keptOf?: number;
+      readonly format?: string;
     }[];
     readonly remove?: readonly string[];
     /** `series` is every series of the chart, in its order, each under the name it now takes; its look stays. */
@@ -98,6 +110,8 @@ export interface DeckChartInput {
     readonly sizes?: readonly { readonly part: ChartSizePart; readonly pt: number }[];
     /** A series' colour by its name: a theme colour such as accent1, or six hex digits. */
     readonly seriesColours?: readonly { readonly series: string; readonly colour: string }[];
+    /** A series among columns, lines and areas drawn as another of them, or on a second value axis at the right. */
+    readonly seriesPlaces?: readonly NamedPlace[];
     /** Where the value axis starts and ends, null for an end the application sets. */
     readonly valueAxis?: { readonly min: number | null; readonly max: number | null };
     /** A bar, column or area chart's series one on another; null: side by side. */
@@ -116,6 +130,7 @@ export const ChartFillSchema: Schema<DeckChartFill> = z.strictObject({
   series,
   numberFormat: opt(z.string().min(1)),
   stack: opt(z.enum(["stacked", "percent"])),
+  seriesPlaces: opt(z.array(SeriesPlaceSchema)),
   alt: opt(z.string()),
 });
 export const DeckChartInputSchema: Schema<DeckChartInput> = z.strictObject({
@@ -143,6 +158,7 @@ export const DeckChartInputSchema: Schema<DeckChartInput> = z.strictObject({
       numberFormat: opt(z.string().min(1)),
       sizes: opt(z.array(z.strictObject({ part: z.enum(CHART_SIZE_PARTS), pt: z.number() }))),
       seriesColours: opt(z.array(z.strictObject({ series: z.string(), colour: z.string() }))),
+      seriesPlaces: opt(z.array(SeriesPlaceSchema)),
       valueAxis: opt(z.strictObject({ min: z.nullable(z.number()), max: z.nullable(z.number()) })),
       stack: opt(z.nullable(z.enum(["stacked", "percent"]))),
       legend: opt(z.nullable(z.enum(CHART_LEGENDS))),

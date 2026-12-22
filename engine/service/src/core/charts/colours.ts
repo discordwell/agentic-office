@@ -27,7 +27,9 @@ export type Palette = (((idx: number) => Colour) & { readonly cycles?: true }) |
 
 const FILLS = new Set(["noFill", "solidFill", "gradFill", "blipFill", "pattFill", "grpFill"]);
 /** The plots whose series draw as lines, their colour in a:ln. */
-export const LINE_PLOTS: ReadonlySet<string> = new Set(["lineChart", "line3DChart", "radarChart"]);
+const LINE_PLOTS: ReadonlySet<string> = new Set(["lineChart", "line3DChart", "radarChart"]);
+/** Whether a series draws as a line, by the plot it stands in. */
+export const drawsLine = (t: XmlTokens, ser: number): boolean => LINE_PLOTS.has(localName(tagName(t, t.parent[ser] ?? 0)));
 const AUTOMATIC: Colour = { xml: null, name: "automatic", own: false };
 
 /** The prefix the part binds to a namespace at its root, with its colon, or null. */
@@ -55,9 +57,9 @@ export function colourName(xml: string): string {
 }
 
 /** The series' own colour, or null when its c:spPr gives it none. */
-export function ownColour(t: XmlTokens, ser: number, line: boolean): Colour | null {
+export function ownColour(t: XmlTokens, ser: number): Colour | null {
   const sp = kid(t, ser, "spPr", CHART);
-  const holder = sp === undefined ? undefined : line ? kid(t, sp, "ln", A) : sp;
+  const holder = sp === undefined ? undefined : drawsLine(t, ser) ? kid(t, sp, "ln", A) : sp;
   const fill =
     holder === undefined
       ? undefined
@@ -142,8 +144,7 @@ export function paletteOf(doc: OpenDocument, part: PartName, t: XmlTokens): Pale
 export function seriesColours(
   t: XmlTokens,
   sers: readonly { readonly el: number; readonly idx: number }[],
-  line: boolean,
   palette: Palette,
 ): Colour[] {
-  return sers.map((s) => ownColour(t, s.el, line) ?? palette?.(s.idx) ?? AUTOMATIC);
+  return sers.map((s) => ownColour(t, s.el) ?? palette?.(s.idx) ?? AUTOMATIC);
 }

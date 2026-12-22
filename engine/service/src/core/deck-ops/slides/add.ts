@@ -221,6 +221,7 @@ const chartInto = (slide: AnchorId, into: string, c: ChartFill): DeckTextOp => (
   alt: c.alt ?? null,
   numberFormat: c.numberFormat ?? null,
   ...(c.stack === undefined ? {} : { stack: c.stack }),
+  ...(c.seriesPlaces === undefined ? {} : { places: c.seriesPlaces }),
 });
 
 export function addSlide(chain: SlideChain, op: Add, id: OpId): RefusalReason | null {

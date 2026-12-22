@@ -77,6 +77,8 @@ const q = (v: string): string => `"${escapeAttribute(v, '"')}"`;
 export class PartPlan {
   readonly doc: OpenDocument;
   private readonly splices = new Map<PartName, XmlSplice[]>();
+  /** What is done to a part's text once its splices are in it, in the order asked. */
+  private readonly after = new Map<PartName, ((xml: string) => string)[]>();
   private readonly fresh = new Map<PartName, Fresh>();
   /** New parts copied as their bytes: a duplicated slide's chart workbook or OLE object. */
   private readonly copies = new Map<PartName, { bytes: Uint8Array; contentType: string | null }>();
@@ -97,6 +99,16 @@ export class PartPlan {
 
   splice(part: PartName, s: XmlSplice): void {
     this.splices.set(part, [...(this.splices.get(part) ?? []), s]);
+  }
+
+  /** The part's text as `to` makes it of what the splices leave, or of a new part's. */
+  reshape(part: PartName, to: (xml: string) => string): void {
+    this.after.set(part, [...(this.after.get(part) ?? []), to]);
+    if (!this.splices.has(part)) this.splices.set(part, []);
+  }
+
+  private shaped(part: PartName, xml: string): string {
+    return (this.after.get(part) ?? []).reduce((text, to) => to(text), xml);
   }
 
   touched(part: PartName): boolean {
@@ -195,9 +207,9 @@ export class PartPlan {
     const out: PartEdit[] = [];
     for (const [part, s] of this.splices) {
       if (this.fresh.has(part)) continue;
-      out.push({ part, text: spliceXml(this.tokens(part).source, s) });
+      out.push({ part, text: this.shaped(part, spliceXml(this.tokens(part).source, s)) });
     }
-    for (const [part, f] of this.fresh) out.push({ part, text: f.text });
+    for (const [part, f] of this.fresh) out.push({ part, text: this.shaped(part, f.text) });
     for (const [part, c] of this.copies) out.push({ part, bytes: c.bytes });
     const sources = new Map<string, PartName | null>();
     for (const [k, v] of [...this.adds, ...this.drops]) sources.set(k, v.source);

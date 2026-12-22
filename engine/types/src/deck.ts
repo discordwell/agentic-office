@@ -7,6 +7,7 @@ import type {
   ChartFill,
   DeckChartSeriesAgain,
   DeckChartSeriesIn,
+  NamedPlace,
   NewChartKind,
   PieceSlots,
   ShapeRow,
@@ -422,6 +423,8 @@ export type DeckChartOp =
       readonly numberFormat: string | null;
       /** A bar or column chart's series one on another; absent: side by side. */
       readonly stack?: ChartStack;
+      /** Its series drawn otherwise than the chart's kind, or on a second value axis. */
+      readonly places?: readonly NamedPlace[];
     }
   | ChartLookOp;
 export type SlideOp =

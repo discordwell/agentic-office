@@ -2,6 +2,7 @@
 // it, and a `chart:` line with no number adds one on its heading's sheet.
 import type { ChartItem, ChartSeriesInput } from "@agentic-office/contracts";
 import type { ChartLegendAt, ChartLookIn } from "@agentic-office/types";
+import { placesAsked } from "../chart-series-asks.ts";
 import { lineWords, parseChart, type ChartLine, type ChartParts, type ChartsLayout } from "./charts.ts";
 import type { Problem, SheetEdit } from "./edits.ts";
 
@@ -26,12 +27,30 @@ interface Asked {
 }
 const legendOf = (p: ChartParts): ChartLegendAt | null => (p.legend === "none" ? null : p.legend);
 
+/** A chart's series' places, only where one stands apart from the chart's kind; a text says why they cannot be so. */
+function placesOf(p: ChartParts): Pick<ChartLookIn, "places"> | string {
+  const places = placesAsked(p.kind, p.series.map((s) => ({ name: s.name?.replace(/^"|"$/gu, "") ?? null, asks: s.asks })));
+  if (typeof places === "string") return places;
+  return places === null || places.every((x) => x.as === p.kind && !x.second) ? {} : { places };
+}
+
+/** The places a changed line asks for: every series' where one's differs, or the series are others in a chart with any apart. */
+function placesChange(was: ChartParts, now: ChartParts): Pick<ChartLookIn, "places"> | string {
+  const asks = (p: ChartParts): string => JSON.stringify(p.series.map((s) => [s.values, s.asks.as ?? p.kind, s.asks.second === true]));
+  if (asks(was) === asks(now)) return {};
+  const is = placesOf(now);
+  if (typeof is === "string" || is.places !== undefined) return is;
+  const apart = was.series.some((s) => s.asks.as !== undefined || s.asks.second === true);
+  const all = placesAsked(now.kind, now.series);
+  return apart && all !== null && typeof all !== "string" ? { places: all } : {};
+}
+
 /**
  * The legend, labels, stacking, first end, the way its bars run, values at the points and alternative text a changed
  * line asks for: a part taken off is no legend, labels next to the axis, series side by side, no values or no text; a
  * bar chart's first end taken off leaves it where it is.
  */
-function lookChange(was: ChartParts, now: ChartParts): ChartLookIn | null {
+function lookChange(was: ChartParts, now: ChartParts, places: Pick<ChartLookIn, "places">): ChartLookIn | null {
   const legend = legendOf(now) === legendOf(was) ? {} : { legend: legendOf(now) };
   const labels = now.labels ?? "nextTo";
   const tick = labels === (was.labels ?? "nextTo") ? {} : { tickLabels: labels };
@@ -40,28 +59,35 @@ function lookChange(was: ChartParts, now: ChartParts): ChartLookIn | null {
   const turn = now.kind === was.kind || !turns(now.kind) ? {} : { turn: now.kind };
   const values = now.labelled === was.labelled ? {} : { labels: now.labelled };
   const alt = now.alt === lineWords(was.alt) ? {} : { alt: now.alt };
-  const look = { ...legend, ...tick, ...stack, ...first, ...turn, ...values, ...alt };
+  const second = now.second === lineWords(was.second) ? {} : { secondTitle: now.second };
+  const look = { ...legend, ...tick, ...stack, ...first, ...turn, ...values, ...alt, ...places, ...second };
   return Object.keys(look).length === 0 ? null : look;
 }
 
-function editItem(n: number, was: ChartParts, now: ChartParts, expect: string): Asked | null {
+function editItem(n: number, was: ChartParts, now: ChartParts, expect: string): Asked | string | null {
+  const places = placesChange(was, now);
+  if (typeof places === "string") return places;
   const item: { -readonly [K in keyof ChartItem]?: ChartItem[K] } = { edit: n, expect };
   // An `at` taken off leaves the chart where it is.
   if (now.at !== null && now.at !== was.at) item.at = now.at;
   if (now.title !== lineWords(was.title)) item.title = now.title;
   if (now.categories !== was.categories) item.categories = now.categories;
-  if (JSON.stringify(now.series) !== JSON.stringify(was.series)) item.series = seriesOf(now);
-  const titles = was.axes === null ? null : { categories: lineWords(was.axes.categories), values: lineWords(was.axes.values) };
-  if (JSON.stringify(now.axes) !== JSON.stringify(titles))
-    item.axes = now.axes ?? { categories: null, values: null };
+  if (JSON.stringify(seriesOf(now)) !== JSON.stringify(seriesOf(was))) item.series = seriesOf(now);
+  const titles = { categories: lineWords(was.axes?.categories ?? null), values: lineWords(was.axes?.values ?? null) };
+  const asked = now.axes ?? { categories: null, values: null };
+  if (asked.categories !== titles.categories || asked.values !== titles.values) item.axes = asked;
   if (now.numberFormat !== was.numberFormat) item.numberFormat = now.numberFormat;
-  const look = lookChange(was, now);
+  const look = lookChange(was, now, places);
   if (look !== null) return { item, look };
   return Object.keys(item).length === 2 ? null : { item };
 }
 
-function addItem(p: ChartParts): Asked {
+function addItem(p: ChartParts): Asked | string {
+  const places = placesOf(p);
+  if (typeof places === "string") return places;
   const look = {
+    ...places,
+    ...(p.second === null ? {} : { secondTitle: p.second }),
     ...(p.legend === null ? {} : { legend: legendOf(p) }),
     ...(p.labels === null ? {} : { tickLabels: p.labels }),
     ...(p.stack === null ? {} : { stack: p.stack }),
@@ -135,7 +161,8 @@ function changed(
     return;
   }
   const asked = editItem(now.n, was.parts, now.parts, expectOf(was));
-  if (asked !== null) out.edits.push({ kind: "chart", sheet, ...asked, from: at.from });
+  if (typeof asked === "string") out.problems.push({ file: PATH, line: at.line, text, why: asked });
+  else if (asked !== null) out.edits.push({ kind: "chart", sheet, ...asked, from: at.from });
 }
 
 export function chartsEdits(
@@ -173,7 +200,9 @@ export function chartsEdits(
     seen.add(key);
     const from = { file: PATH, lines: [line], before: was?.text ?? "", after: t };
     if (parsed.n === null) {
-      edits.push({ kind: "chart", sheet, ...addItem(parsed.parts), from });
+      const added = addItem(parsed.parts);
+      if (typeof added === "string") problems.push({ file: PATH, line, text: t, why: added });
+      else edits.push({ kind: "chart", sheet, ...added, from });
       continue;
     }
     changed(sheet, was, { n: parsed.n, parts: parsed.parts }, { line, from }, { edits, problems });

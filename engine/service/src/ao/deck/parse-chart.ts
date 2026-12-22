@@ -1,6 +1,7 @@
 // The lines under a chart read back: its title, axis titles, categories, series, data labels, and its look. Its
 // categories and values are read together once all its lines are known (chart-lists.ts).
 import type { ChartStack } from "@agentic-office/types";
+import type { SeriesAsks } from "../chart-series-asks.ts";
 import { chartLists, seriesLine } from "./chart-lists.ts";
 import { chartWhole } from "./chart-rows.ts";
 import type { Line } from "./new-lines.ts";
@@ -8,7 +9,7 @@ import { AXIS_KEY, FORMAT_KEY, lineTail, SIZES_KEY, STACK_LINES } from "./parse-
 import type { ChartNode, Known } from "./tree.ts";
 
 const CHART_KEY =
-  /^(title|categories|legend|text size|number format|value axis|(?:category|value|date|series) axis title): ?(.*)$/u;
+  /^(title|categories|legend|text size|number format|value axis|(?:category|second value|value|date|series) axis title): ?(.*)$/u;
 
 /** Where a chart's categories' names stand; any other `labels` line is none of its. */
 const LABELS = /^labels:? *(low|high|none|next to axis)$/u;
@@ -23,7 +24,7 @@ export interface ChartDraft {
   title: ChartNode["title"];
   axes: { axis: string; text: string; line: number }[];
   categories: Typed | null;
-  series: (Typed & { readonly name: string; readonly colour: string | null })[];
+  series: (Typed & { readonly name: string; readonly colour: string | null; readonly asks: SeriesAsks })[];
   labels: ChartNode["labels"][number][];
   legend: ChartNode["legend"];
   sizes: ChartNode["sizes"];
@@ -88,7 +89,7 @@ export function chartLine(chart: ChartDraft, l: Line): boolean {
   else if (key === AXIS_KEY) chart.valueAxis = { text: value.trim(), line: l.n };
   else if (key === "categories") chart.categories = { typed: value, line: l.n };
   else if (key.endsWith("axis title"))
-    chart.axes.push({ axis: key.split(" ")[0] ?? "", text: lineTail(value), line: l.n });
+    chart.axes.push({ axis: key.replace(/ axis title$/u, ""), text: lineTail(value), line: l.n });
   return true;
 }
 
@@ -101,9 +102,10 @@ export function chartOf(c: ChartDraft, known: Known, anchor: string | null): Cha
     ...c,
     categories:
       c.categories === null || read.categories === null ? null : { ...read.categories, line: c.categories.line },
-    series: c.series.map(({ name, colour, line }, i) => ({
+    series: c.series.map(({ name, colour, asks, line }, i) => ({
       name,
       colour,
+      asks,
       line,
       ...(read.series[i] ?? { values: [], cut: false }),
     })),

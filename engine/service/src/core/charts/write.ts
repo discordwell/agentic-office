@@ -8,10 +8,11 @@ import { escapeText } from "../xml/escape.ts";
 import { spliceXml, type XmlSplice } from "../xml/patch.ts";
 import type { XmlTokens } from "../xml/tokenize.ts";
 import { kid } from "../sml/xml.ts";
-import { boundPrefix, LINE_PLOTS, type Palette } from "./colours.ts";
+import { boundPrefix, type Palette } from "./colours.ts";
+import { placesOf } from "./combine.ts";
 import { labelFormatSplices } from "./format.ts";
 import type { ChartRead } from "./model.ts";
-import { A, CHART } from "./read.ts";
+import { A, CHART, onFirst } from "./read.ts";
 import type { Ground } from "./shades.ts";
 import { namesAxisSplices } from "./time-axis.ts";
 import {
@@ -31,6 +32,8 @@ export interface SeriesOut {
   readonly nameRef: string | null;
   readonly values: readonly (number | null)[];
   readonly valuesRef: string | null;
+  /** The format its own values are drawn in; absent: the one it has, a new one the chart's. */
+  readonly format?: string | undefined;
 }
 export interface DataOut {
   /** All numbers, dates among them, or all text. */
@@ -181,14 +184,13 @@ function newSeries(
   part: ReturnType<typeof parts>,
   order: number,
   x: Prefixes & {
-    readonly line: boolean;
     readonly labelled: boolean;
     readonly labelFormat: string | undefined;
   },
 ): string {
-  const { p, line } = x;
+  const { p } = x;
   const tpl = n.tpl;
-  const recolour = recoloured(t, n, line);
+  const recolour = recoloured(t, n);
   const kids = childElements(t, tpl);
   const val = kids.findIndex((k) => localName(tagName(t, k)) === "val");
   const keep = (k: number): boolean => {
@@ -205,7 +207,7 @@ function newSeries(
   return [
     `<${p}ser><${p}idx val="${n.idx}"/><${p}order val="${order}"/>`,
     part.tx,
-    newLook(t, n, line, x),
+    newLook(t, n, x),
     ...before,
     part.cat,
     part.val,
@@ -215,7 +217,8 @@ function newSeries(
 }
 
 /**
- * The splices that make the chart draw `out`, or why they cannot: a chart of one plot only. `palette` is the colours
+ * The splices that make the chart draw `out`, or why they cannot: a chart of one plot, or of columns, lines and areas,
+ * whose series each stay in their plot, a new one going into its template's. `palette` is the colours
  * its series draw with by c:idx (colours.ts), which a series that comes or goes leaves on the series that had them, and
  * `ground` what those colours are seen on.
  */
@@ -227,42 +230,47 @@ export function dataSplices(
   ground: Ground | null,
 ): XmlSplice[] | string {
   const plot = read.plots[0];
-  if (plot === undefined || read.plots.length !== 1) return "it combines chart types";
+  if (plot === undefined || (read.plots.length > 1 && placesOf(t, read) === null)) return "it combines chart types";
   const a = boundPrefix(t, A);
   const x = {
     p: prefixOfEl(t, t.root),
     a: a ?? "a:",
     bound: a !== null,
-    line: LINE_PLOTS.has(plot.local),
     labelled: read.series.every((s) => s.showsValues),
     labelFormat: out.labelFormat,
   };
   const fc = read.series[0]?.values.formatCode ?? "General";
   const from = out.series.map((s) => s.from);
   const stays = from.flatMap((i) => (i === null ? [] : (read.series[i]?.el ?? [])));
-  const splices = labelsIn(t, [plot.el, ...stays], out.labelFormat);
+  const first = onFirst(t, read);
+  const splices = labelsIn(t, [...read.plots.map((q) => q.el), ...stays].filter((el) => first.has(el)), out.labelFormat);
   if (read.series[0]?.categories.kind === "number" && !numbered(out.categories)) splices.push(...namesAxisSplices(t, read));
   const plan = colourPlan(t, read, from, palette, { ...x, by: out.colours }, ground);
   const looks = [...(plan?.fresh ?? [])];
   const now: (number | string)[] = [];
+  const fresh: { readonly text: string; readonly tpl: number }[] = [];
   out.series.forEach((s, order) => {
-    const part = parts(x.p, read, out, s, read.series[s.from ?? -1]?.values.formatCode ?? fc);
+    const part = parts(x.p, read, out, s, s.format ?? read.series[s.from ?? -1]?.values.formatCode ?? fc);
     const el = s.from === null ? undefined : read.series[s.from]?.el;
     const n = el === undefined ? looks.shift() : undefined;
     if (el !== undefined) splices.push(...rewriteKept(t, el, x.p, part, order));
     if (el !== undefined) now.push(el);
-    else if (n !== undefined) now.push(newSeries(t, n, part, order, x));
+    if (n === undefined) return;
+    const text = newSeries(t, n, part, order, x);
+    now.push(text);
+    fresh.push({ text, tpl: n.tpl });
   });
   splices.push(...(plan?.kept ?? []));
   const was = read.series.map((s) => s.el);
-  if (!asKept(from)) return inNewOrder(t, was, now, splices);
+  // Several plots draw their series by c:order, wherever each stands; a new one goes in its template's plot.
+  if (read.plots.length === 1 && !asKept(from)) return inNewOrder(t, was, now, splices);
   for (const el of was) if (!now.includes(el)) splices.push({ ...elementRange(t, el), text: "" });
-  const fresh = now.filter((n) => typeof n === "string");
-  if (fresh.length > 0) {
-    const last = was.at(-1);
-    if (last === undefined) return "it has no series to copy a new one's look from";
-    const at = elementRange(t, last).to;
-    splices.push({ from: at, to: at, text: fresh.join("") });
+  if (fresh.length === 0) return splices;
+  const last = was.at(-1);
+  if (last === undefined) return "it has no series to copy a new one's look from";
+  for (const { text, tpl } of fresh) {
+    const at = elementRange(t, read.plots.length === 1 ? last : tpl).to;
+    splices.push({ from: at, to: at, text });
   }
   return splices;
 }

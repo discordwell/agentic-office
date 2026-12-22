@@ -113,7 +113,7 @@ function fromLines(c: ChartNode, t: ChartTable): ChartNode {
       c.categories?.cut === true
         ? { ...c.categories, cut: false, list: [...c.categories.list, ...t.categories.slice(CHART_POINTS)] }
         : c.categories,
-    series: [...series, ...rest.map((s): SeriesNode => ({ ...s, colour: null, cut: false, line: last }))],
+    series: [...series, ...rest.map((s): SeriesNode => ({ ...s, colour: null, asks: {}, cut: false, line: last }))],
   };
 }
 
@@ -128,7 +128,7 @@ function fromFile(c: ChartNode, rows: NonNullable<ChartNode["rows"]>, now: Chart
     categories: { list: now.categories, cut: false, line: c.categories?.line ?? last },
     series: now.series.map((s, i): SeriesNode => {
       const own = lineOf(s.name, i);
-      return { ...s, colour: own?.colour ?? null, cut: false, line: own?.line ?? last };
+      return { ...s, colour: own?.colour ?? null, asks: own?.asks ?? {}, cut: false, line: own?.line ?? last };
     }),
   };
 }

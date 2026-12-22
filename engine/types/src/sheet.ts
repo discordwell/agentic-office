@@ -430,6 +430,13 @@ export interface ChartAxesIn {
   readonly categories?: string | null;
   readonly values?: string | null;
 }
+/** What a chart of columns, lines or areas draws a series as. */
+export type ChartSeriesKind = "column" | "line" | "area";
+/** What one series of such a chart is drawn as, and whether on a second value axis, at the right. */
+export interface ChartSeriesPlace {
+  readonly as: ChartSeriesKind;
+  readonly second: boolean;
+}
 /** Where a chart's legend sits, as c:legendPos holds it: right, top, left, bottom, top right (ECMA-376 21.2.2.95). */
 export type ChartLegendAt = "r" | "t" | "l" | "b" | "tr";
 /**
@@ -452,6 +459,10 @@ export interface ChartLookIn {
   readonly turn?: "bar" | "column";
   /** A bar, column or area chart's series stacked; null draws them side by side. */
   readonly stack?: ChartStack | null;
+  /** Each series' place, in the order of the op's series, or of the chart's where the op has none. */
+  readonly places?: readonly ChartSeriesPlace[];
+  /** The second value axis's title; null for none. */
+  readonly secondTitle?: string | null;
   /** Each point's value written at it; undefined keeps an edited chart's, and gives a new one its neighbour's. */
   readonly labels?: boolean;
   /** What the chart says, for a reader who cannot see it; null for none. */

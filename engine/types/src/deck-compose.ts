@@ -4,7 +4,7 @@
 // The core sizes the pieces' type to the area and their boxes to their words. A part may instead hold a table, one
 // column or row emphasised, or a native chart.
 import type { MarkSpan } from "./ops.ts";
-import type { ChartStack } from "./sheet.ts";
+import type { ChartSeriesPlace, ChartStack } from "./sheet.ts";
 
 /** Words of a new shape, and the spans of them the agent marked, each shown over the look the words have there. */
 export interface ShapeWords {
@@ -54,6 +54,8 @@ export type PartArrange = "row" | "column" | "grid" | "timeline";
 export interface DeckChartSeriesIn {
   readonly name: string;
   readonly values: readonly (number | null)[];
+  /** The format code its own values are drawn in, "0%" beside a chart's "#,##0"; absent: the chart's. */
+  readonly format?: string;
 }
 /** A series of a chart that stands, given again. */
 export interface DeckChartSeriesAgain extends DeckChartSeriesIn {
@@ -75,8 +77,14 @@ export interface ChartFill {
   readonly numberFormat?: string;
   /** A bar or column chart's series one on another; absent: side by side. */
   readonly stack?: ChartStack;
+  /** Its series among columns, lines and areas drawn as another of them, or on a second value axis at the right. */
+  readonly seriesPlaces?: readonly NamedPlace[];
   /** Its alt text, for people who cannot see it. */
   readonly alt?: string;
+}
+/** A series' place by its name. */
+export interface NamedPlace extends ChartSeriesPlace {
+  readonly series: string;
 }
 /** The chart types deck.chart makes. A scatter's categories are its x values, numbers as text. */
 export type NewChartKind = "bar" | "column" | "line" | "pie" | "scatter";

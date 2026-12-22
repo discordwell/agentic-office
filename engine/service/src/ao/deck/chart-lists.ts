@@ -1,6 +1,7 @@
 // A chart's categories and values as an agent types them. The folder writes ` · ` between two; commas, bars, tabs and
 // semicolons part them as well, and spaces part values. A line that reads two ways, `1,200, 1,350` as two values or as
 // four, `Goole, quay` as one name or as two, is read by what the chart's other lines hold: one value a category.
+import { asksStart, seriesAsks, type SeriesAsks } from "../chart-series-asks.ts";
 import { chartNumber, EMPTY_POINT } from "./chart-number.ts";
 import { lineTail } from "./parse-line.ts";
 
@@ -157,25 +158,62 @@ export function chartLists(
 }
 
 const CATEGORIES = /^categories: ?(.*)$/u;
-/** A series line's last part `colour accent1`: the series' colour, where it has one the line names. */
-const COLOUR = /(?:^|·)\s*colour:?\s+([^·]+?)\s*$/u;
-/** `series "2030" · colour accent3: 10 · 20`: the colour written before the `: `, as a piece line's facts are. */
-const COLOUR_FIRST = /^series "(.*)" · colour:? +([^·:]+?) *: ?(.*)$/u;
+/** A series line: its name, what may stand before its `: ` as a piece line's facts do, and its values with their asks. */
+const SERIES = /^series "(.*)"(?:(?: ·|,)? ([^"]*?))? *: ?(.*)$/u;
+const COLOUR = /^colou?r:?\s+(.+)$/iu;
 
-/** A series line's name, colour and values as typed; null for any other line. */
-export function seriesLine(
-  s: string,
-): { readonly name: string; readonly colour: string | null; readonly typed: string } | null {
-  const first = COLOUR_FIRST.exec(s);
-  if (first !== null) return { name: first[1] ?? "", colour: (first[2] ?? "").trim(), typed: first[3] ?? "" };
-  const m = /^series "(.*)": ?(.*)$/u.exec(s);
+export interface SeriesLine {
+  readonly name: string;
+  readonly colour: string | null;
+  readonly asks: SeriesAsks;
+  /** Its values as typed. */
+  readonly typed: string;
+}
+
+interface Asked {
+  readonly colour?: string;
+  readonly asks?: SeriesAsks;
+}
+
+/** What one ` · `-part of a series line asks: a colour, or its place among the others; null for a value. */
+function askIn(part: string): Asked | null {
+  const colour = COLOUR.exec(part)?.[1];
+  if (colour !== undefined) return { colour: colour.trim() };
+  const { asks, left } = seriesAsks(part);
+  return left === "" && part !== "" ? { asks } : null;
+}
+
+/** The asks at the end of a line's values, and those values: `10 · 20 · as line`, or `10 · 20, as line`. */
+function asksAfter(typed: string): { readonly asked: Asked[]; readonly values: string } {
+  const parts = typed.split("·");
+  const asked: Asked[] = [];
+  for (;;) {
+    const last = askIn((parts.at(-1) ?? "").trim());
+    if (last === null) break;
+    asked.unshift(last);
+    parts.pop();
+  }
+  const end = parts.pop() ?? "";
+  const at = asksStart(end);
+  const { asks, left } = seriesAsks(end.slice(at));
+  if (at === 0 || at === end.length || left !== "") return { asked, values: [...parts, end].join("·").trimEnd() };
+  return { asked: [{ asks }, ...asked], values: [...parts, end.slice(0, at).replace(/[\s,;]+$/u, "")].join("·") };
+}
+
+/** A series line's name, its asks and its values as typed; null for any other line. */
+export function seriesLine(s: string): SeriesLine | null {
+  const m = SERIES.exec(s);
   if (m === null) return null;
-  const rest = m[2] ?? "";
-  const c = COLOUR.exec(rest);
+  const before = trimmed((m[2] ?? "").split(/ · |, /u)).filter((x) => x !== "");
+  const early = before.flatMap((x) => askIn(x) ?? []);
+  if (early.length < before.length) return null;
+  const { asked, values } = asksAfter(m[3] ?? "");
+  const all = [...early, ...asked];
   return {
     name: m[1] ?? "",
-    colour: c === null ? null : (c[1] ?? "").trim(),
-    typed: c === null ? rest : rest.slice(0, c.index),
+    colour: all.findLast((x) => x.colour !== undefined)?.colour ?? null,
+    asks: all.reduce<SeriesAsks>((to, x) => ({ ...to, ...x.asks }), {}),
+    typed: values,
   };
 }
 
