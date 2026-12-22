@@ -6,7 +6,8 @@
 // waits (whole-sheet.ts) keeps its file as written, and its lines of format.md and charts.md. A kept row line is cut
 // again to its block's columns as the save left them: a block that took in a cell written beside it is wider, and the
 // old line's missing cell would read as emptied. One whose table the folder shows a cell a line stands under the heading
-// it was written under, which its cells' columns are read from.
+// it was written under, which its cells' columns are read from. What a kept line shows is what its cells come to after
+// the save (kept-shown.ts).
 import {
   blockOf,
   headedRows,
@@ -32,6 +33,7 @@ import { nowText } from "./folder.ts";
 import { keptCharts } from "./kept-charts.ts";
 import { keptLooks } from "./kept-looks.ts";
 import { newKept, type NewKept, type Wrote } from "./kept-new.ts";
+import { shownAnew, wholeAnew } from "./kept-shown.ts";
 import { sheetPath, type WorkbookLayout } from "./layout.ts";
 import type { Sent } from "./send.ts";
 
@@ -108,7 +110,8 @@ export function keptLines(
   for (const path of changed) {
     const held = sheets(path).path;
     const text = waits.includes(held) ? nowText(p, path) : null;
-    if (text !== null) out.set(held, text);
+    const [was, laid] = [sheets(path).was, after.sheets.get(held)];
+    if (text !== null) out.set(held, was === undefined || laid === undefined ? text : wholeAnew(text, was, laid));
   }
   const charts = lines.get("charts.md");
   const [fresh, now] = [after.files.get("charts.md")?.text, nowText(p, "charts.md")];
@@ -163,7 +166,7 @@ function sheetKept(x: {
   const made = moves(x.sent, was.name);
   const wrote: Wrote = { path, sheet: was.name, lines, parsed, fills, keep, made, problems, refused: x.sent.refused, was, laid };
   const news = newKept(wrote);
-  const { agent, heads, kept } = agentLines(wrote, news.notes);
+  const { agent, heads, kept } = agentLines(wrote, news.notes, was);
   for (const [key, text] of news.cells) if (!agent.has(key)) agent.set(key, text);
   return { text: placedLines(x.fresh, { agent, heads, news }, was, laid), kept: new Set([...kept, ...news.kept]) };
 }
@@ -222,6 +225,7 @@ const moves = (sent: Sent, sheet: string): SheetEdit[] =>
 function agentLines(
   w: Wrote,
   notes: ReadonlySet<number>,
+  was: SheetLayout,
 ): Pick<Mine, "heads"> & { readonly agent: Map<string, string>; readonly kept: ReadonlySet<number> } {
   const [agent, heads, kept] = [new Map<string, string>(), new Map<string, Headed>(), new Set<number>()];
   const headed = headedRows(w.parsed);
@@ -240,9 +244,10 @@ function agentLines(
     const q = there === null ? undefined : parseSheet(there)[0];
     const key = q === undefined ? null : keyOf(q);
     if (key === null || there === null) continue;
-    agent.set(key, there);
+    const over = x.kind === "row" ? headed.get(x.row) : undefined;
+    agent.set(key, fill === undefined ? shownAnew(there, x, over, { was, laid: w.laid, made: w.made }) : there);
     kept.add(x.line);
-    const head = x.kind === "row" ? headedNow(headed.get(x.row), w.made) : null;
+    const head = headedNow(over, w.made);
     if (head !== null) heads.set(key, head);
   }
   return { agent, heads, kept };
