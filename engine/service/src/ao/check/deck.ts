@@ -1,5 +1,6 @@
 // A deck as it is now against the deck as it was: what is gone from the slides that stand. A slide taken out whole is
 // what people ask for and see.
+import type { PartName } from "@agentic-office/types";
 import { relationshipsOf } from "../../core/index.ts";
 import type { SlideModel } from "../../core/pml/index.ts";
 import { statedSlideIds } from "../../core/pml/presentation.ts";
@@ -26,10 +27,15 @@ const homes = ({ doc, deck }: DeckRead): Homes => ({
 function standing({ doc, deck }: DeckRead): Finding[] {
   const [ids, stated] = [deck.slides.map((s) => s.key), statedSlideIds(doc, deck.part)];
   const twice = stated.find((id, i) => stated.indexOf(id) !== i);
-  const bare = deck.slides.filter((s) => every(s.pieces).some((p) => p.placeholder !== null && bodyWords(p.text) !== "") && !relationshipsOf(doc, s.part).some((r) => r.type.endsWith("/slideLayout")));
+  const led = (part: PartName, to: string): PartName | null => relationshipsOf(doc, part).find((r) => r.type.endsWith(to))?.part ?? null;
+  const bare = deck.slides.flatMap((s) => {
+    const layout = led(s.part, "/slideLayout");
+    if ((layout !== null && led(layout, "/slideMaster") !== null) || !every(s.pieces).some((p) => p.placeholder !== null && bodyWords(p.text) !== "")) return [];
+    return [{ s, seen: layout === null ? "it leads to no layout" : "its layout leads to no slide master", fix: layout === null ? "Lead it to one of the deck's layouts" : "Lead the layout to the deck's slide master" }];
+  });
   return [
     ...(twice === undefined ? [] : [{ key: "slide id twice", at: "the file", seen: `two of its slides have one id, ${twice}`, fix: "Give each slide in ppt/presentation.xml an id of its own, as `ao save` does once a slide is added, moved or deleted", rank: 0 as const }]),
-    ...bare.map((s) => ({ key: `no layout ${slideWords(s)}`, at: slideName(deck, s), seen: "it leads to no layout, and LibreOffice draws it without the words of its title and its text", fix: "Lead it to one of the deck's layouts", rank: 1 as const })),
+    ...bare.map(({ s, seen, fix }) => ({ key: `no layout ${slideWords(s)}`, at: slideName(deck, s), seen: `${seen}, and LibreOffice draws it without the words of its title and its text`, fix, rank: 1 as const })),
     ...deck.sections.flatMap((x) => {
       const gone = x.slides.filter((id) => !ids.includes(id));
       return gone.length === 0 ? [] : [{ key: `section ${x.name} ${gone.join(" ")}`, at: `the section "${x.name}"`, seen: `it lists ${gone.length === 1 ? `a slide that is` : `${gone.length} slides that are`} not in the deck, id ${some(gone.map(String))}`, fix: "Take that out of its list", rank: 2 as const }];
