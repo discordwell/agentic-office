@@ -155,6 +155,8 @@ export interface TabItem {
   readonly delete?: string;
   readonly hide?: string;
   readonly unhide?: string;
+  /** The sheet the workbook opens on. */
+  readonly open?: string;
   readonly after?: string;
   readonly to?: string;
   readonly expect?: string;
@@ -357,6 +359,7 @@ export const TabItemSchema: Schema<TabItem> = z.strictObject({
   delete: name,
   hide: name,
   unhide: name,
+  open: name,
   after: name,
   to: name,
   expect: name,

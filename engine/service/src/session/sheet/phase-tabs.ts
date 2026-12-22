@@ -1,5 +1,5 @@
 // Phase 6 of a batch: sheet items in the order sent, each on the workbook the one before left. Rename, move and
-// delete go through core/sheet-ops/tabs; add, hide and unhide through planTab (core/sheet-ops). Sorts of blocks' rows
+// delete go through core/sheet-ops/tabs; add, hide, unhide and open through planTab (core/sheet-ops). Sorts of blocks' rows
 // (core/sheet-ops/sort) run here too, in a batch of sorts alone.
 import type {
   RefusalReason,
@@ -36,6 +36,8 @@ export interface TabPhaseOut {
 }
 type Refused = { readonly reason: RefusalReason; readonly index: number };
 
+const isPlanned = (op: SheetOp): op is SheetTabOp =>
+  op.op === "add_sheet" || op.op === "hide_sheet" || op.op === "unhide_sheet" || op.op === "open_sheet";
 const isEditTab = (op: SheetOp): op is TabEditOp =>
   op.op === "rename_sheet" || op.op === "move_sheet" || op.op === "delete_sheet";
 
@@ -45,7 +47,7 @@ const fault = (id: string): RefusalReason => ({
   id,
 });
 
-function addHideUnhide(
+function planned(
   out: TabPhaseOut,
   op: SheetTabOp,
   id: OpId,
@@ -127,8 +129,8 @@ export function tabsPhase(book: SheetDraft, ops: readonly SheetOp[], first: OpId
         structure: [...out.structure, ...s.structure],
         seeds: [...out.seeds, ...s.seeds],
       };
-    } else if (op.op === "add_sheet" || op.op === "hide_sheet" || op.op === "unhide_sheet") {
-      const s = addHideUnhide(out, op, id, index);
+    } else if (isPlanned(op)) {
+      const s = planned(out, op, id, index);
       if ("reason" in s) return s;
       out = s;
     } else if (op.op === "sort_rows") {

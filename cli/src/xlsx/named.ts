@@ -62,7 +62,7 @@ export function itemNamed(r: RefusalReason, items: readonly Item[]): number | nu
   return k < 0 ? null : k;
 }
 
-const TAB_VERBS = ["rename", "move", "delete", "hide", "unhide", "after"] as const;
+const TAB_VERBS = ["rename", "move", "delete", "hide", "unhide", "open", "after"] as const;
 
 /**
  * The sheet op a refusal of book.md's sheet ops is about, which it names by a sheet and no place: the last op that

@@ -80,6 +80,7 @@ function sizeOfOp(op: SheetCellOp): number {
     case "add_sheet":
     case "hide_sheet":
     case "unhide_sheet":
+    case "open_sheet":
       return 0;
   }
 }

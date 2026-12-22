@@ -2,12 +2,15 @@
 // panes at A2` are `frozen at A2`, `print area A1:F40` is `prints only A1:F40`, `repeat row 1` is `prints row 1 atop each
 // page`. A word of no such form is given back as it is: `freeze row 3` may keep three rows in view or start at the third.
 import { columnLetters, columnNumber } from "@agentic-office/types";
+import { OPENS } from "./book.ts";
 
 const FREEZE = /^(?:freeze|frozen|freezes)(?: (?:the )?panes?)?(?: at(?= [A-Z]{1,3}\d+$))?:? /iu;
 const ROWS = /^(?:the )?(?:(?:first|top) row|row 1|rows? 1 ?(?:to|-|–|:) ?(\d+))$/iu;
 const COLUMNS = /^(?:the )?(?:first column|col(?:umn)? A|col(?:umn)?s? A ?(?:to|-|–|:) ?([A-Z]{1,3}))$/iu;
 const AREA = /^(?:set )?print(?:s|ing)?[- ]?area:?(?: is| to)? (\$?[A-Z]{1,3}\$?\d+:\$?[A-Z]{1,3}\$?\d+)$/iu;
 const REPEATS = /^(?:repeats?|print titles?:?|prints?) (rows?|columns?) (\S+)(?: ?(?:to|-|–|:) ?(\S+))?(?: (?:at the top of|atop|on|at the left of|at) (?:each|every) page)?$/iu;
+
+const OPEN = /^(?:(?:the )?(?:file |workbook |book )?opens? (?:here|first|on (?:this|it)(?: sheet| tab)?)|(?:the )?(?:active|opening)(?: sheet| tab)?)$/iu;
 
 /** The first cell that scrolls under frozen rows and columns, `1` and `A` as `B2`; null for words that name neither. */
 function frozenAt(said: string): string | null {
@@ -22,6 +25,7 @@ function frozenAt(said: string): string | null {
 }
 
 export function bookTyped(word: string): string {
+  if (OPEN.test(word)) return OPENS;
   const freeze = FREEZE.exec(word);
   if (freeze !== null) {
     const said = word.slice(freeze[0].length).trim();

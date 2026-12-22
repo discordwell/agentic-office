@@ -24,6 +24,7 @@ export interface NameEntry {
 export interface WorkbookPart {
   readonly sheets: readonly SheetEntry[];
   readonly names: readonly NameEntry[];
+  readonly opens: SheetKey | null;
   readonly calc: CalcSettings;
   readonly date1904: boolean;
   /** The root's namespace is Strict's. */
@@ -57,6 +58,15 @@ function sheetsOf(t: XmlTokens, root: number): SheetEntry[] | string {
     });
   }
   return out;
+}
+
+/** The sheet the first view's activeTab counts to, from 0; the first one shown where it counts to none that is. */
+function opensOf(t: XmlTokens, root: number, sheets: readonly SheetEntry[]): SheetKey | null {
+  const views = kid(t, root, "bookViews");
+  const view = views === undefined ? undefined : kid(t, views, "workbookView");
+  const active = view === undefined ? undefined : sheets[int(attr(t, view, "activeTab")) ?? 0];
+  const shown = (s: SheetEntry | undefined): boolean => s?.state === "visible";
+  return (shown(active) ? active : sheets.find(shown))?.key ?? null;
 }
 
 function namesOf(t: XmlTokens, root: number): NameEntry[] {
@@ -108,6 +118,7 @@ export function readWorkbookPart(t: XmlTokens): WorkbookPartRead {
     ok: true,
     book: {
       sheets,
+      opens: opensOf(t, root, sheets),
       names: namesOf(t, root),
       calc: calcOf(t, root),
       date1904: pr === undefined ? false : bool(attr(t, pr, "date1904"), false),

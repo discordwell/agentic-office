@@ -206,7 +206,7 @@ export function deleteOp(view: SheetView, input: SheetDeleteInput): OpsParsed {
   return { ok: true, ops, sent: out, notes: [] };
 }
 
-const VERBS = ["add", "rename", "move", "delete", "hide", "unhide"] as const;
+const VERBS = ["add", "rename", "move", "delete", "hide", "unhide", "open"] as const;
 
 /**
  * The names an earlier op of the same call gave: a sheet renamed, a sheet added under the key Excel's rule gives it,
@@ -231,7 +231,7 @@ function tabOp(
   if (verb === undefined || more.length > 0)
     return bad(
       `ops[${i}]`,
-      "each op takes exactly one of add, rename, move, delete, hide and unhide",
+      "each op takes exactly one of add, rename, move, delete, hide, unhide and open",
       "one verb",
     );
   const name = item[verb] ?? "";
@@ -276,6 +276,8 @@ function tabOp(
       return { op: "hide_sheet", sheet };
     case "unhide":
       return { op: "unhide_sheet", sheet };
+    case "open":
+      return { op: "open_sheet", sheet };
   }
 }
 
@@ -294,7 +296,7 @@ export function tabsOp(view: SheetView, input: SheetTabsInput): OpsParsed {
     ops.push(op);
   }
   const sent = input.ops.map((o) => ({
-    sent: `${VERBS.find((v) => o[v] !== undefined) ?? "?"} ${o.add ?? o.rename ?? o.move ?? o.delete ?? o.hide ?? o.unhide ?? ""} in draft ${base}`,
+    sent: `${VERBS.find((v) => o[v] !== undefined) ?? "?"} ${VERBS.map((v) => o[v]).find((n) => n !== undefined) ?? ""} in draft ${base}`,
     guard: o.delete !== undefined ? ("expect" as const) : ("base_only" as const),
   }));
   return { ok: true, ops, sent, notes: [] as SheetReceiptNote[] };

@@ -7,7 +7,7 @@ import { columnLetters, parseA1, type PageSettings } from "@agentic-office/types
 import { pageChanges, paperNamed } from "../../core/printing/index.ts";
 import { NO_PRINT } from "../../core/sml/index.ts";
 import { BOOK, from, linesOf, type Held, type Line, type Look } from "./book-lines.ts";
-import type { SheetLine } from "./book.ts";
+import { OPENS, type SheetLine } from "./book.ts";
 import { copyFaults } from "./copy-lines.ts";
 import type { Problem, SheetEdit } from "./edits.ts";
 import { clashesOf, clashWhy, nameFaults, type Clash, type SheetFiles } from "./sheet-names.ts";
@@ -65,16 +65,20 @@ const NONE: Look = {
   fitWidth: false,
   landscape: false,
   page: NO_PRINT.page,
+  opens: false,
 };
 
 /** The order sheet.tabs takes ops in, then the views. */
 function rank(e: SheetEdit): number {
-  if (e.kind !== "tab") return 5;
+  if (e.kind !== "tab") return 7;
   const i = e.item;
   if (i.rename !== undefined) return 0;
   if (i.add !== undefined) return 1;
   if (i.move !== undefined) return 2;
-  return i.delete !== undefined ? 4 : 3;
+  // A sheet shown first can be opened on, and another then hidden: a workbook always shows one, and opens on it.
+  if (i.unhide !== undefined) return 3;
+  if (i.open !== undefined) return 4;
+  return i.hide !== undefined ? 5 : 6;
 }
 
 /**
@@ -133,6 +137,30 @@ const paperKept = (b: SheetLine, l: Line, edits: readonly SheetEdit[]): string |
   edits.length > 0 || b.page.paper === null || l.look.page.paper !== null
     ? null
     : `a sheet prints on some paper, so ${b.name} stays on ${paperNamed(b.page.paper).name}: write the paper it is to print on in its place, A4, Letter, Legal or A3`;
+
+/** The sheet the lines ask the file to open on, where another is; and each line that asks and cannot have it. */
+function opened(base: readonly SheetLine[], lines: readonly Line[]): { edits: SheetEdit[]; problems: Problem[] } {
+  const was = (l: Line): SheetLine | null => base.find((b) => b.n === l.n) ?? null;
+  const why = (l: Line): Problem["why"] => l.look.hidden
+    ? `${l.name} is hidden, and a file opens on a sheet that shows: take one of the two off its line`
+    : `a file opens on one sheet, and another line asks for it too: leave \` · ${OPENS}\` on the one it is to open on`;
+  const [asked, rest] = [[] as Line[], [] as Line[]];
+  for (const l of lines.filter((x) => x.look.opens && was(x)?.opens !== true))
+    (l.look.hidden || asked.length > 0 ? rest : asked).push(l);
+  return {
+    edits: asked.map((l) => ({ kind: "tab", item: { open: l.name }, from: from(l, was(l)) })),
+    problems: rest.map((l) => ({ file: BOOK, line: l.line, text: l.text, why: why(l) })),
+  };
+}
+
+/** Why the word taken off the line of the sheet the file opens on, and put on no other, changes nothing. */
+function openKept(base: readonly SheetLine[], lines: readonly Line[]): Problem[] {
+  const b = base.find((x) => x.opens);
+  const l = lines.find((x) => x.n === b?.n);
+  if (b === undefined || l === undefined || base.length === 1 || lines.some((x) => x.look.opens)) return [];
+  const why = `a file opens on one of its sheets, so this one still opens on ${b.name}: write \` · ${OPENS}\` at the end of the line of the sheet it is to open on`;
+  return [{ file: BOOK, line: l.line, text: l.text, why }];
+}
 
 export function bookEdits(
   base: readonly SheetLine[],
@@ -208,6 +236,10 @@ export function bookEdits(
       item,
       from: { file: BOOK, lines: [], before: "", after: `${item.move ?? ""} moved` },
     });
+  const opens = opened(base, lines);
+  edits.push(...opens.edits);
+  problems.push(...opens.problems);
+  if (edits.length === 0 && problems.length === 0) problems.push(...openKept(base, lines));
   // A refused line that would add a sheet: the lines that need the sheet wait for it (waiting.ts).
   const names = new Set([...base, ...lines].map((b) => b.name));
   const waits = refused.flatMap((r) => (names.has(r.name) ? [] : [{ name: r.name, line: r.line }]));

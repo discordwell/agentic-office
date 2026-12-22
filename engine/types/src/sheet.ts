@@ -432,7 +432,9 @@ export type TabOp =
   /** after null: first. */
   | { readonly op: "move_sheet"; readonly sheet: SheetKey; readonly after: SheetKey | null }
   | { readonly op: "delete_sheet"; readonly sheet: SheetKey; readonly expectUsed: string }
-  | { readonly op: "hide_sheet" | "unhide_sheet"; readonly sheet: SheetKey };
+  | { readonly op: "hide_sheet" | "unhide_sheet"; readonly sheet: SheetKey }
+  /** The sheet the workbook opens on. */
+  | { readonly op: "open_sheet"; readonly sheet: SheetKey };
 
 /** A scatter's categories are its x values, numbers, and each series' values its y values. */
 export type ChartKind = "column" | "bar" | "line" | "pie" | "area" | "scatter";

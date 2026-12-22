@@ -59,6 +59,7 @@ function opTargets(nameOf: (k: SheetKey) => string, op: SheetOp, out: string[]):
     case "delete_sheet":
     case "hide_sheet":
     case "unhide_sheet":
+    case "open_sheet":
       out.push(`sheet ${nameOf(op.sheet)}`);
       return;
     case "add_chart":

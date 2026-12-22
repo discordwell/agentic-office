@@ -177,6 +177,7 @@ function opInput(m: Mapping, f: Forward, input: Input, op: SheetOp): Input {
     case "delete_sheet":
     case "hide_sheet":
     case "unhide_sheet":
+    case "open_sheet":
     // A chart call's ranges stay as sent: its refusals name charts and ranges, and give no corrected call.
     case "add_chart":
     case "edit_chart":

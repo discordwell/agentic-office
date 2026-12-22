@@ -357,6 +357,7 @@ const OP_KINDS = [
   "delete_sheet",
   "hide_sheet",
   "unhide_sheet",
+  "open_sheet",
   "add_chart",
   "edit_chart",
   "delete_chart",

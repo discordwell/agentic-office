@@ -54,6 +54,8 @@ export interface WorkbookModel {
   readonly kept: readonly KeptPart[];
   /** Printed in every map. */
   readonly hidden: readonly HiddenFact[];
+  /** The sheet the workbook opens on: activeTab's, or the first one shown where that one is hidden or not there. */
+  readonly opens: SheetKey | null;
   /** The workbook part, which every sheet operation splices. */
   readonly part: PartName;
 }

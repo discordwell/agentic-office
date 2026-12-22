@@ -4,6 +4,7 @@
 export {
   addSheetEdits,
   positionSplices,
+  openedEdits,
   visibilityEdits,
   worksheetNames,
   type SheetAdded,

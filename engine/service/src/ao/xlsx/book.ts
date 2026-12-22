@@ -1,8 +1,9 @@
 // A workbook's book.md and names.md. book.md is the sheets in tab order, a line each with its number, its name and
 // how it shows and prints: `2. Staff · frozen at A5 · prints row 4 atop each page · prints column A at the left of
 // each page · A4 · one page wide · landscape`, with every setting of its pages the file holds (core/printing
-// page-words.ts). A save renames, moves, adds, hides and removes sheets, and sets panes and printing, from it. names.md is the defined names with what each refers to and shows, read only: no operation writes
-// a name.
+// page-words.ts), and `opens here` on the line of the sheet the file opens on. A save renames, moves, adds, hides and
+// removes sheets, sets panes and printing, and the sheet it opens on, from it. names.md is the defined names with what
+// each refers to and shows, read only: no operation writes a name.
 import { columnLetters, formatA1, type Area, type PageSettings } from "@agentic-office/types";
 import { pageSaid } from "../../core/printing/index.ts";
 import type { SheetModel, WorkbookModel } from "../../core/sml/index.ts";
@@ -21,13 +22,18 @@ export interface SheetLine {
   readonly fitWidth: boolean;
   readonly landscape: boolean;
   readonly page: PageSettings;
+  /** The file opens on it. */
+  readonly opens: boolean;
 }
+
+/** The word of the line of the sheet the file opens on. */
+export const OPENS = "opens here";
 
 /** The used range a delete of the sheet names, "A1:H40", or "" for an empty sheet. */
 export const usedOf = (sheet: SheetModel): string =>
   sheet.used === null ? "" : formatA1(sheet.used, null);
 
-export const sheetLineOf = (sheet: SheetModel, n: number): SheetLine => ({
+const sheetLineOf = (sheet: SheetModel, n: number, opens: boolean): SheetLine => ({
   n,
   name: sheet.name,
   hidden: sheet.state !== "visible",
@@ -40,7 +46,12 @@ export const sheetLineOf = (sheet: SheetModel, n: number): SheetLine => ({
   fitWidth: sheet.print.fitWidth,
   landscape: sheet.print.landscape,
   page: sheet.print.page,
+  opens,
 });
+
+/** A workbook's sheets as book.md gives them. */
+export const sheetLinesOf = (model: WorkbookModel): SheetLine[] =>
+  model.sheets.map((s, k) => sheetLineOf(s, k + 1, s.key === model.opens));
 
 /** Rows a sheet repeats atop its pages, in the words of its line. */
 export const repeatWords = (first: number, last: number): string =>
@@ -70,15 +81,17 @@ export function wordsOf(s: Omit<SheetLine, "n" | "name">): string[] {
     ...at("wide", "tall", "scale"),
     ...(s.landscape ? ["landscape"] : []),
     ...said.values(),
+    ...(s.opens ? [OPENS] : []),
   ];
 }
 
 export const bookLine = (s: SheetLine): string => [`${s.n}. ${s.name}`, ...wordsOf(s)].join(" · ");
 
+/** The file: a book of one sheet opens on it, which its line leaves out. */
 export function bookText(name: string, sheets: readonly SheetLine[]): string {
   return [
     `# The sheets of ${name} in tab order, one a line: each sheet's cells are in sheets/<its name>.md.`,
-    ...sheets.map(bookLine),
+    ...sheets.map((s) => bookLine(sheets.length > 1 ? s : { ...s, opens: false })),
     "",
   ].join("\n");
 }

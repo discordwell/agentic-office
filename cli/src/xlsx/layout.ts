@@ -12,7 +12,7 @@ import {
   looksLayout,
   namesText,
   sheetLayout,
-  sheetLineOf,
+  sheetLinesOf,
   sheetPath,
   xlsxGuide,
   type ChartsLayout,
@@ -58,7 +58,7 @@ export function layoutOf(
   guide?: GuideForm,
 ): WorkbookLayout {
   const { model } = opened;
-  const book = model.sheets.map((s, k) => sheetLineOf(s, k + 1));
+  const book = sheetLinesOf(model);
   const drawings = drawingsOf(opened.doc, model);
   const sheets = new Map(
     model.sheets.map((s) => [sheetPath(s.name), sheetLayout(model, s, drawings)] as const),

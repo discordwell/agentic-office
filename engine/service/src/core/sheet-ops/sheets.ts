@@ -1,17 +1,17 @@
-// Adding, hiding and unhiding sheets. A new sheet's name has at most 31 characters, none of: \ / ? * [ ], no
+// Adding, hiding and unhiding sheets, and the one the workbook opens on. A new sheet's name has at most 31 characters, none of: \ / ? * [ ], no
 // apostrophe at either end, is not "History", and is unused without regard to case. A hide leaves another visible
 // sheet. Renaming, moving and deleting are in sheet-ops/tabs, which names a sheet by these rules too, and so is what a
 // new sheet that copies another takes from it (tabs/copy.ts).
 import type { OpenDocument, RefusalReason } from "@agentic-office/contracts";
 import type { SheetKey, TabOp } from "@agentic-office/types";
-import { addSheetEdits, visibilityEdits } from "../sheet-write/index.ts";
+import { addSheetEdits, openedEdits, visibilityEdits } from "../sheet-write/index.ts";
 import type { PartEdit } from "../opc/index.ts";
 import type { WorkbookModel } from "../sml/index.ts";
 import { copiedSheet, type CopyMade } from "./tabs/copy.ts";
 
 export type SheetTabOp = Extract<
   TabOp,
-  { readonly op: "add_sheet" | "hide_sheet" | "unhide_sheet" }
+  { readonly op: "add_sheet" | "hide_sheet" | "unhide_sheet" | "open_sheet" }
 >;
 
 export type NameWhy = Extract<RefusalReason, { code: "sheet_name_invalid" }>["why"];
@@ -103,6 +103,11 @@ export function planTab(doc: OpenDocument, model: WorkbookModel, op: SheetTabOp)
   }
   const sheet = model.sheets.find((s) => s.key === op.sheet);
   if (sheet === undefined) return missing(op.sheet);
+  if (op.op === "open_sheet") {
+    if (sheet.state !== "visible" || model.opens === sheet.key)
+      return { ok: false, reason: { code: "no_change", index: 0, why: "already_formatted" } };
+    return { ok: true, edits: openedEdits(doc, model, sheet.key), added: null };
+  }
   const hide = op.op === "hide_sheet";
   if (hide ? sheet.state !== "visible" : sheet.state === "visible")
     return { ok: false, reason: { code: "no_change", index: 0, why: "already_formatted" } };

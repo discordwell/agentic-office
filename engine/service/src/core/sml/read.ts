@@ -295,6 +295,7 @@ export function readWorkbook(doc: OpenDocument, meter: WorkMeter = workMeter()):
       strict: packageConformance(doc) === "strict" || book.strictRoot,
       kept,
       hidden,
+      opens: book.opens,
       part: main,
     },
   };

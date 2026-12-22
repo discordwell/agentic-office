@@ -5,7 +5,7 @@
 import { pageChanges } from "../../core/printing/index.ts";
 import { NO_PRINT, type WorkbookModel } from "../../core/sml/index.ts";
 import { from, linesOf, type Line } from "./book-lines.ts";
-import { bookLine, type SheetLine } from "./book.ts";
+import { bookLine, OPENS, type SheetLine } from "./book.ts";
 import { item, type Call } from "./calls.ts";
 import type { SheetEdit } from "./edits.ts";
 import { nameFaults } from "./sheet-names.ts";
@@ -95,6 +95,7 @@ function lookOver(laid: SheetLine, l: Line): SheetLine {
   return {
     ...laid,
     hidden: own.hidden,
+    opens: own.opens,
     frozen: own.frozen ?? laid.frozen,
     titleRows: own.titleRows ?? laid.titleRows,
     titleCols: own.titleCols ?? laid.titleCols,
@@ -131,7 +132,9 @@ export function bookCopied(
     }
     const was = before.find((s) => s.n === l.n);
     const now = after.find((s) => s.name === was?.name);
-    lines[k] = `${now === undefined ? "" : `${now.n}. `}${l.text.replace(/^\d+\.\s+/u, "")}`;
+    // A book of one sheet does not say that it opens on it; one of two sheets does (bookText).
+    const opens = before.length === 1 && now?.opens === true && !l.look.opens ? ` · ${OPENS}` : "";
+    lines[k] = `${now === undefined ? "" : `${now.n}. `}${l.text.replace(/^\d+\.\s+/u, "")}${opens}`;
   }
   return lines.join("\n");
 }

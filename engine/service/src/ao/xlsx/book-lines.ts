@@ -4,7 +4,7 @@
 import { columnNumber, parseA1 } from "@agentic-office/types";
 import { pageRead, pagesRead } from "../../core/printing/index.ts";
 import { NO_PRINT } from "../../core/sml/index.ts";
-import { bookLine, type SheetLine } from "./book.ts";
+import { bookLine, OPENS, type SheetLine } from "./book.ts";
 import { bookTyped } from "./typed-book.ts";
 import type { Problem, SheetEdit } from "./edits.ts";
 
@@ -31,7 +31,7 @@ const LEFT = /^prints columns? ([A-Z]{1,3})(?: to ([A-Z]{1,3}))? at the left of 
 
 /** The forms a line takes, for a refusal. */
 const FORMS =
-  'hidden, frozen at A5, prints row 1 atop each page, prints column A at the left of each page, one page wide, landscape, A4 (or Letter, Legal, A3), one page tall or 2 pages tall, scale 80%, margins 0.5 in, prints only A1:F40, header "&CStock", footer "&CPage &P of &N", centred across the page, gridlines printed; and on a new sheet\'s line copy of April, or copy of April, figures empty';
+  'hidden, frozen at A5, prints row 1 atop each page, prints column A at the left of each page, one page wide, landscape, A4 (or Letter, Legal, A3), one page tall or 2 pages tall, scale 80%, margins 0.5 in, prints only A1:F40, header "&CStock", footer "&CPage &P of &N", centred across the page, gridlines printed, opens here on the one sheet the file opens on; and on a new sheet\'s line copy of April, or copy of April, figures empty';
 
 const EMPTY = String.raw`(?:with )?(?:(?:the|its|all) )?figures (?:empty|emptied)`;
 const COPY = new RegExp(String.raw`^(?:an? )?(?:copy|duplicate) of (.+?)(,? ${EMPTY})?$`, "iu");
@@ -68,12 +68,14 @@ function lookOf(words: readonly string[]): Look | { readonly why: string } {
     fitWidth: false,
     landscape: false,
     page: NO_PRINT.page,
+    opens: false,
   };
   for (const w of words.map(bookTyped)) {
     const titles = TITLES.exec(w);
     const left = LEFT.exec(w);
     const page = pageRead(w);
     if (w === "hidden") look.hidden = true;
+    else if (w === OPENS) look.opens = true;
     else if (pagesRead(w, "wide") === 1) look.fitWidth = true;
     else if (w === "landscape") look.landscape = true;
     else if (w === "portrait") look.landscape = false;

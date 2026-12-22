@@ -174,7 +174,33 @@ function selectedEdit(doc: OpenDocument, part: PartName | null, on: boolean): Pa
   const view = kids(t, child(t, t.root, "sheetViews"), "sheetView")[0];
   if (view === undefined) return null;
   const s = attrSplice(t, view, "tabSelected", on ? "1" : null);
-  return s === null ? null : { part, text: spliceXml(t.source, [s]) };
+  const text = s === null ? t.source : spliceXml(t.source, [s]);
+  return text === t.source ? null : { part, text };
+}
+
+/** The workbook made to open on a sheet: activeTab names it, and of the sheets' first views its own alone is selected. */
+export function openedEdits(doc: OpenDocument, model: WorkbookModel, sheet: SheetKey): PartEdit[] {
+  const read = partXml(doc, model.part);
+  if (read === undefined || !read.ok) throw new RangeError("the workbook part does not read");
+  const t = read.xml.tokens;
+  const at = model.sheets.findIndex((s) => s.key === sheet);
+  const sheets = child(t, t.root, "sheets");
+  if (at < 0 || sheets === undefined) throw new RangeError(`no <sheet> for sheet ${String(sheet)}`);
+  const view = kids(t, child(t, t.root, "bookViews"), "workbookView")[0];
+  const splices: XmlSplice[] = [];
+  if (view === undefined) {
+    const from = t.start[sheets] ?? 0;
+    const p = tagName(t, sheets).slice(0, -"sheets".length);
+    const views = `<${p}bookViews><${p}workbookView activeTab="${at}"/></${p}bookViews>`;
+    splices.push({ from, to: from, text: views });
+  } else {
+    const first = Number(attributesOf(t, view).find((a) => a.name === "firstSheet")?.raw ?? 0);
+    // A tab bar that starts past the sheet would leave its tab out of sight.
+    const shown = first > at ? attrSplice(t, view, "firstSheet", null) : null;
+    splices.push(...[attrSplice(t, view, "activeTab", String(at)), shown].filter((s) => s !== null));
+  }
+  const tabs = model.sheets.flatMap((s) => selectedEdit(doc, s.part, s.key === sheet) ?? []);
+  return [{ part: model.part, text: spliceXml(t.source, splices) }, ...tabs];
 }
 
 /**

@@ -118,6 +118,7 @@ function sheetsOf(view: SheetView, d: SheetDiff): SheetCard["sheets"][number][] 
       if (op.axis === "rows") r.rows = next;
       else r.columns = next;
     } else if (isDrawn(op)) r.layout = [...r.layout, ...drawnWords(op)];
+    else if (op.op === "open_sheet") r.layout = [...r.layout, "the workbook opens here"];
     else r.change = CHANGE[op.op] ?? r.change;
   }
   for (const c of d.cells) {

@@ -56,6 +56,7 @@ import { frozenTall } from "./frozen-tall.ts";
 import { sheetPath } from "./layout.ts";
 import type { Folders } from "./lines-now.ts";
 import { notWritten, sameLines, writtenLines } from "./lines-written.ts";
+import { opensSaid } from "./opens-said.ts";
 import { pagesChanged } from "./pages-said.ts";
 import { refusedOnce } from "./refused-once.ts";
 import type { Sent } from "./send.ts";
@@ -270,6 +271,7 @@ function sections(x: ReceiptInput, facts: Facts, none: string | null, values: st
         ...notesKept(x),
         ...sameLines(x.sent.same, manySheets(x)),
         ...frozenTall(edits, x.after),
+        ...opensSaid(x.before, x.after, edits),
         ...x.sent.said,
         ...chartLooks(x.sent),
         ...newColumns({ before: x.before, after: x.after, edits, named: nowNamed(x.before, x.after) }),

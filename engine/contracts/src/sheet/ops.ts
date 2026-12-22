@@ -99,6 +99,7 @@ function normalize(op: SheetOp): unknown[] {
       return [op.op, op.sheet, op.expectUsed];
     case "hide_sheet":
     case "unhide_sheet":
+    case "open_sheet":
       return [op.op, op.sheet];
     case "add_chart":
     case "edit_chart":
@@ -391,6 +392,7 @@ export const SheetOpSchema: Schema<SheetOp> = z.discriminatedUnion("op", [
   z.strictObject({ op: z.literal("delete_sheet"), sheet: SheetKeySchema, expectUsed: z.string() }),
   z.strictObject({ op: z.literal("hide_sheet"), sheet: SheetKeySchema }),
   z.strictObject({ op: z.literal("unhide_sheet"), sheet: SheetKeySchema }),
+  z.strictObject({ op: z.literal("open_sheet"), sheet: SheetKeySchema }),
   z.strictObject({
     op: z.literal("add_chart"),
     sheet: SheetKeySchema,

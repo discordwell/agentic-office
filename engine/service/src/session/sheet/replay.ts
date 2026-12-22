@@ -213,6 +213,7 @@ function moveOp(m: Mover, op: SheetOp): SheetOp | null {
     case "delete_sheet":
     case "hide_sheet":
     case "unhide_sheet":
+    case "open_sheet":
       return op;
     case "add_chart":
     case "edit_chart":
