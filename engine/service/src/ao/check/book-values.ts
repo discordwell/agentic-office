@@ -55,8 +55,10 @@ function typedOver(s: SheetModel, all: readonly Pair[]): Finding[] {
 /** Numbers that lost the format that made them a date, a price or a share, but where a plain one stood at the same address. */
 function unformatted(x: Sheets, now: WorkbookModel, was: SheetModel, s: SheetModel, all: readonly Pair[]): Finding[] {
   const code = (m: WorkbookModel, c: CellModel): string => m.styles.xf(c.xf)?.code ?? "General";
+  // A number of Excel's own that ao holds no code for, as those of another language's dates, is a format all the same.
+  const bares = (c: CellModel): boolean => code(now, c) === "General" && [0, undefined].includes(now.styles.xf(c.xf)?.numFmtId);
   const bare = all.flatMap((p) => {
-    if (code(now, p.now) !== "General" || code(x.was, p.old) === "General") return [];
+    if (!bares(p.now) || code(x.was, p.old) === "General") return [];
     const there = was.cells.get(p.now.at.row, p.now.at.col);
     if (there !== undefined && code(x.was, there) === "General" && JSON.stringify(there.input) === JSON.stringify(p.now.input)) return [];
     if (JSON.stringify(p.old.input) !== JSON.stringify(p.now.input) || p.old.cached?.kind !== "number") return [];

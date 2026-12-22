@@ -1,10 +1,12 @@
 // ao check on a workbook whose texts a script made numbers of, "R 187 750" or "12 March 2027": those left without the
 // number format that the other numbers of their column have are named once, with the format.
+import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it } from "vitest";
 import { XSheet, type XCell } from "@agentic-office/bench/generator/xlsx";
 import { runAo } from "./cli.ts";
+import { editedPart } from "./testing/book-part.ts";
 import { bookFile } from "./testing/books.ts";
-import { removeCopies } from "./testing/files.ts";
+import { removeCopies, written } from "./testing/files.ts";
 
 afterEach(removeCopies);
 
@@ -70,5 +72,14 @@ describe("ao check on texts that a change made numbers of", () => {
     const prices = [rand(340.5), rand(12), rand(90), rand(75)];
     expect(await findings(book([rand(1200), { v: 12 }, ...prices]), book([rand(1200), { v: "12 months" }, ...prices]))).toEqual([]);
     expect(await findings(book([rand(1200), { v: 12.5 }, ...prices]), book([rand(1200), { v: "12,50 €" }, ...prices]))).toEqual([]);
+  });
+
+  it("says nothing of an accounting format that openpyxl writes as Excel's own number for it", async () => {
+    const old = book(PIECES.map((_, k) => ({ v: 1200 + k, s: { numFmt: '_(* #,##0_);_(* \\(#,##0\\);_(* "-"_);_(@_)' } })));
+    const now = editedPart(new Uint8Array(readFileSync(old)), "xl/styles.xml", (text) => {
+      const declared = /<numFmt numFmtId="(\d+)" formatCode="_\(\* #,##0_\);[^>]*>/u.exec(text);
+      return text.replace(declared?.[0] ?? "", "").replaceAll(`numFmtId="${declared?.[1] ?? ""}"`, 'numFmtId="41"');
+    });
+    expect(await findings(written("Rigging.xlsx", now), old)).toEqual([]);
   });
 });
