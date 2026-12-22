@@ -1,6 +1,6 @@
 {
   "name": "office-check",
-  "version": "0.1.43",
+  "version": "0.1.44",
   "description": "Checks Word files, workbooks, decks and PDFs however they were written: shows each as its reader sees it, and names what a change lost or broke, once by itself before the work ends.",
   "author": { "name": "discordwell" },
   "homepage": "https://github.com/discordwell/agentic-office",
