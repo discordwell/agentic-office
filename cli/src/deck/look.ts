@@ -234,13 +234,16 @@ export async function deckLook(
   within?: string,
 ): Promise<Said> {
   const p = pathsOf(file);
-  const by = drawerOf(p.file, env, limit, within !== undefined);
-  if (existsSync(p.file) && typeof by !== "string" && by.own !== null)
-    return deckLookAt(file, out, env, { in: within }, limit);
-  const closed = out === null && !existsSync(p.folder);
-  return leavingNoFolder(p, out ?? `${p.file}.pages`, () =>
-    everySlide(file, out, env, limit, closed, by),
-  );
+  const every = (stuck?: string): Promise<Said> => {
+    const by = drawerOf(p.file, env, limit, within !== undefined, stuck);
+    if (existsSync(p.file) && typeof by !== "string" && by.own !== null)
+      return deckLookAt(file, out, env, { in: within, again: every }, limit);
+    const closed = out === null && !existsSync(p.folder);
+    return leavingNoFolder(p, out ?? `${p.file}.pages`, () =>
+      everySlide(file, out, env, limit, closed, by),
+    );
+  };
+  return every();
 }
 
 /**

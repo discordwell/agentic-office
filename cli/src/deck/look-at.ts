@@ -16,7 +16,7 @@ import {
 } from "@agentic-office/service/core";
 import { readDeck, type DeckModel } from "@agentic-office/service/core/pml";
 import { drawnDeck } from "@agentic-office/service/render";
-import { drawerOf } from "../drawer.ts";
+import { drawerOf, drawnAfterAll } from "../drawer.ts";
 import { limitOf, undrawn, type Limit } from "../limit.ts";
 import { drawnIn, readThese } from "../look.ts";
 import { aoPorts } from "../ports.ts";
@@ -33,6 +33,10 @@ export interface DeckLookAsk {
   readonly range?: string | undefined;
   /** "office": the person's own program draws it (drawer.ts). */
   readonly in?: string | undefined;
+  /** Why that program, asked once, opens nothing now. */
+  readonly stuck?: string;
+  /** The look again once that is known; without it, this one's. */
+  readonly again?: (stuck: string) => Promise<Said>;
 }
 
 const said = (text: string): Said => ({ exit: 2, text: `ao look: ${text}` });
@@ -166,7 +170,7 @@ export async function deckLookAt(
   limit: Limit = limitOf(env),
 ): Promise<Said> {
   const p = pathsOf(file);
-  const by = drawerOf(p.file, env, limit, ask.in !== undefined);
+  const by = drawerOf(p.file, env, limit, ask.in !== undefined, ask.stuck);
   if (typeof by === "string") return { exit: 0, text: `ao look: ${by}` };
   const shown = allShown(new Uint8Array(readFileSync(p.file)), by.own === null);
   if (typeof shown === "string") return said(`${p.name} cannot be opened: ${shown}`);
@@ -190,6 +194,10 @@ export async function deckLookAt(
     "pdf",
     limit.left(),
   );
+  if (!pdf.ok && by.own !== null && drawnAfterAll(pdf.refusal.code, env, limit)) {
+    const stuck = pdf.refusal.detail;
+    return ask.again?.(stuck) ?? deckLookAt(file, out, env, { ...ask, stuck }, limit);
+  }
   if (!pdf.ok && by.own !== null)
     return {
       exit: pdf.refusal.code === "deadline" ? 1 : 2,

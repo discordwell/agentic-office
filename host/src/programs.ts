@@ -9,6 +9,7 @@ import { tmpdir } from "node:os";
 import { extname, join } from "node:path";
 import type { RenderRefusal } from "@agentic-office/contracts/render";
 import type { AoEnv, AoProgram } from "@agentic-office/runtime/ao";
+import { docxStarter, pptxStarter, xlsxStarter } from "@agentic-office/service/core";
 import { appFolders, endGroup } from "./soffice.ts";
 
 /** Where the programs are looked for and what runs a script; a test gives its own. */
@@ -35,8 +36,10 @@ interface OfficeApp {
   readonly files: RegExp;
   readonly name: string;
   readonly bundle: string;
-  /** What its scripts call an open file. */
-  readonly document: string;
+  /** What its scripts call the open files. */
+  readonly documents: string;
+  /** A plain file it opens unless it opens nothing. */
+  readonly plain: () => Uint8Array;
   /** AppleScript that opens the copy at theCopy, writes the pages of the document theName to thePdf, and closes it. */
   readonly open: string;
   readonly write: string;
@@ -48,7 +51,8 @@ const APPS: readonly OfficeApp[] = [
     files: /\.docx$/iu,
     name: "Microsoft Word",
     bundle: "com.microsoft.Word",
-    document: "document",
+    documents: "documents",
+    plain: () => docxStarter("letter"),
     open: "open file name theCopy with read only without add to recent files and confirm conversions",
     write: "save as document theName file name thePdf file format format PDF without add to recent files",
     close: "close document theName saving no",
@@ -57,7 +61,8 @@ const APPS: readonly OfficeApp[] = [
     files: /\.xlsx$/iu,
     name: "Microsoft Excel",
     bundle: "com.microsoft.Excel",
-    document: "workbook",
+    documents: "workbooks",
+    plain: xlsxStarter,
     open: "open workbook workbook file name theCopy update links do not update links with read only and ignore read only recommended",
     write: "save workbook as workbook theName filename thePdf file format PDF file format",
     close: "close workbook theName saving no",
@@ -66,7 +71,8 @@ const APPS: readonly OfficeApp[] = [
     files: /\.pptx$/iu,
     name: "Microsoft PowerPoint",
     bundle: "com.microsoft.Powerpoint",
-    document: "presentation",
+    documents: "presentations",
+    plain: pptxStarter,
     open: "open POSIX file theCopy",
     write: "save presentation theName in (POSIX file thePdf) as save as PDF",
     close: "close presentation theName saving no",
@@ -94,35 +100,62 @@ const copyName = (of: string): string =>
 /** Finds it where a page prints its file's name. */
 export const COPY_NAME: RegExp = /ao-look-[0-9a-f]{8}/u;
 
-/** Seconds a script waits for a program that does not answer, past the look's limit: half an hour. */
+/** Seconds a program has to say that it is free before it is given a file. */
+const ANSWER_S = 15;
+/** Seconds a script then waits for it, past the look's limit: half an hour. */
 const PATIENCE_S = 1800;
 
 /**
- * The copy opened, written as a PDF and closed. A program not running is started with the copy, in the background, so it
- * shows no window of its own first. The steps go to the log as they end, so ao can tell how far a script is that has
- * passed the look's limit. Such a script goes on, writes nothing and closes the copy once the program has opened it: a
- * close sent while Word still opens a document leaves it half closed, with no name to close it by. So a program that
- * answers nothing for as long as the script waits (-1712) is sent none.
+ * The copy opened, written as a PDF and closed, each step one question the program answers once it is done: a question
+ * put while a program opens a file is taken up in the middle of it, and leaves Word a document with no name to close it
+ * by and PowerPoint half open, after which it opens nothing. So nothing is asked meanwhile, and a script that has
+ * passed the look's limit goes on, writes nothing and closes its copy. A program that answers nothing is given no file.
+ * One that does not open the copy is given a plain file, theCheck, which tells a file it refuses from a program that
+ * opens nothing. The copies of looks whose script was killed (old) are closed first. Each step is logged as it ends.
  */
 const officeScript = (a: OfficeApp): string => `
-on run {theCopy, theName, thePdf, secs}
+on run argv
+  set {theCopy, theName, thePdf, secs, theCheck, checkName} to items 1 thru 6 of argv
   set ends to (current date) + (secs as integer)
-  with timeout of ${PATIENCE_S} seconds
+  if application "${a.name}" is running then
     try
-      if application "${a.name}" is running then
-        tell application "${a.name}" to ${a.open}
-      else
-        do shell script "/usr/bin/open -g -b ${a.bundle} " & quoted form of theCopy
-        repeat with n from 1 to ${PATIENCE_S}
-          delay 1
-          try
-            tell application "${a.name}" to set names to name of every ${a.document}
-            if (names as text) contains theName then exit repeat
-          end try
-        end repeat
+      with timeout of ${ANSWER_S} seconds
+        tell application "${a.name}" to count of ${a.documents}
+      end timeout
+    on error number n
+      if n is -1712 then
+        log "silent"
+        return
       end if
+    end try
+  else
+    do shell script "/usr/bin/open -g -j -b ${a.bundle}"
+  end if
+  with timeout of ${PATIENCE_S} seconds
+    set wanted to theName
+    repeat with i from 7 to count of argv
+      set theName to item i of argv
+      try
+        tell application "${a.name}" to ${a.close}
+      end try
+    end repeat
+    set theName to wanted
+    try
+      tell application "${a.name}" to ${a.open}
       log "opened"
-      if (current date) < ends then
+    on error why number n
+      log "fault " & n & " " & why
+      if n is -1712 or n is -1743 then return
+      set {theCopy, theName} to {theCheck, checkName}
+      try
+        tell application "${a.name}" to ${a.open}
+      on error
+        log "stuck"
+        return
+      end try
+    end try
+    try
+      if theName is wanted and (current date) < ends then
         tell application "${a.name}" to ${a.write}
         log "written"
       end if
@@ -137,22 +170,24 @@ on run {theCopy, theName, thePdf, secs}
 end run`;
 
 /**
- * The shell's steps round the script: the copy put where Office reads it, and the PDF brought back, or removed where ao
- * no longer waits for it. ao asks the shell, since macOS may stop whoever reaches into that folder until the person at
- * the screen allows it. Word's windows stall while the display is asleep, and enough stalled ones hang Word, so the
- * display is woken for it and kept on until the limit at most. One look at a time asks a program, as Word does two
- * documents' steps at once and may leave one half closed; a look that ao gave up on while it waited opens nothing.
+ * The shell's steps round the script: the copies put where Office reads them, and the PDF brought back, or removed
+ * where ao no longer waits for it. ao asks the shell, since macOS may stop whoever reaches into that folder until the
+ * person at the screen allows it. Word's windows stall while the display is asleep, and enough stalled ones hang Word,
+ * so the display is woken for it and kept on until the limit at most. One look at a time asks a program; a look that ao
+ * gave up on while it waited opens nothing. A copy still there after ten minutes is one whose script was killed.
  */
-const STEPS = `lock="\${2%/*}/ao-look-\${2##*.}.lock"
+const STEPS = `shared="\${2%/*}" ext="\${3##*.}" lock="\${2%/*}/ao-look-\${3##*.}.lock"
 while [ -x /usr/bin/shlock ] && ! /usr/bin/shlock -f "$lock" -p $$; do
   echo waits >&2; [ -f "$1" ] || exit; sleep 1
 done
 trap '/bin/rm -f "$lock"' EXIT
-/bin/cp "$1" "$2" && echo copied >&2 || exit
-case "$3" in *.docx) /usr/bin/caffeinate -u -t "$7" & awake=$! ;; esac
-"$8" -e "$6" "$2" "$3" "$4" "$7"
-[ -z "$awake" ] || kill "$awake"
-/bin/rm -f "$2"
+old=$(cd "$shared" && /usr/bin/find . -maxdepth 1 -name "ao-look-*.$ext*" -mmin +10 | /usr/bin/sed 's/^..//')
+/bin/cp "$1" "$2" && /bin/cp "$9" "$2.$ext" && echo copied >&2 || exit
+case "$ext" in docx) /usr/bin/caffeinate -u -t "$7" & awake=$! ;; esac
+"$8" -e "$6" "$2" "$3" "$4" "$7" "$2.$ext" "$3.$ext" $old
+[ -z "$awake" ] || { kill "$awake"; wait "$awake"; } 2> /dev/null
+for f in $old; do /bin/rm -f "$shared/$f"; done
+/bin/rm -f "$2" "$2.$ext"
 [ -f "$4" ] && { /bin/mv "$4" "$5" || /bin/rm -f "$4"; }`;
 
 type Convert = Extract<AoProgram, { converter: unknown }>["converter"]["convert"];
@@ -170,8 +205,10 @@ async function officePdf(
   const [copy, made, back] = [join(shared, name), join(shared, `${name}.pdf`), join(dir, "pages.pdf")];
   const secs = Math.max(1, Math.floor(ms / 1000));
   try {
-    writeFileSync(join(dir, name), input.bytes);
-    const args = [join(dir, name), copy, name, made, back, officeScript(app), String(secs), on.osascript];
+    const [file, check] = [join(dir, name), join(dir, "plain")];
+    writeFileSync(file, input.bytes);
+    writeFileSync(check, app.plain());
+    const args = [file, copy, name, made, back, officeScript(app), String(secs), on.osascript, check];
     const ran = await timed("/bin/sh", ["-c", STEPS, "ao", ...args], ms, "goes on");
     if (ran.log.split("\n").includes("written") && existsSync(back))
       return { ok: true, target, pdf: new Uint8Array(readFileSync(back)) };
@@ -191,15 +228,28 @@ interface Ran {
 function whatBecame(app: string, copy: string, ran: Ran, secs: number): RenderRefusal {
   const said = ran.log.split("\n").filter((l) => l !== "");
   const opened = said.includes("opened");
+  const fault = said.map((l) => /^fault (-?\d+) (.*)$/u.exec(l)).find((m) => m !== null);
+  if (opened && fault === undefined)
+    return { code: "deadline", detail: `${app} opened it, but too late to write its pages within ${secs} s.` };
   if (ran.late) {
     const detail = !said.includes("copied")
       ? said.includes("waits")
         ? `${app} was still drawing for another look after ${secs} s.`
         : `macOS had not let ao put a copy where ${app} reads files after ${secs} s: it may be asking the person at the screen.`
-      : `${app} ${opened ? "opened it, but had not written its pages" : "had not opened it"} after ${secs} s. It answers nothing while it shows a dialog, as one that offers to repair a file, while macOS asks the person at the screen to let ao control it, or while the Mac is busy. ao closes its copy there, ${copy}, once ${app} answers.`;
+      : `${app} had not opened it after ${secs} s. It may show a dialog, as one that offers to repair the file, or macOS may ask the person at the screen to let ao control it. ao closes its copy there, ${copy}, once ${app} answers.`;
     return { code: "deadline", detail };
   }
-  const [, number, why] = said.map((l) => /^fault (-?\d+) (.*)$/u.exec(l)).find((m) => m !== null) ?? [];
+  if (said.includes("silent"))
+    return {
+      code: "unreachable",
+      detail: `${app} answered nothing for ${ANSWER_S} s, so ao gave it no file; it may show a dialog that the person at this Mac has to close.`,
+    };
+  if (said.includes("stuck"))
+    return {
+      code: "unreachable",
+      detail: `${app} opens nothing now, not even a plain file of ao's, until the person at this Mac quits it and opens it again.`,
+    };
+  const [, number, why] = fault ?? [];
   const words = why ?? said.filter((l) => l !== "copied" && l !== "waits").join(" ");
   const detail = !said.includes("copied")
     ? `macOS did not let ao put a copy where ${app} reads files: ${words}`

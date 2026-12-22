@@ -179,9 +179,11 @@ answer in time, as while it shows a dialog. LibreOffice takes less time and stay
 `ao look` has the program draw the file without being asked to.
 
 `ao` gives the program a copy under a name of its own, in the background, closes only that copy and quits no program. A
-copy that a program had not opened by the look's limit is closed once it has. The first time, macOS asks whether the
-terminal may control the program, and it may ask whether it may use other apps' data. A workbook that may hold macros
-(`.xlsm`) is not opened in Excel. On Windows, `ao` does not ask Office yet.
+copy that a program had not opened by the look's limit is closed once it has. When a program does not answer, or opens
+nothing now, not even a plain file, the answer says so and what frees it, and LibreOffice draws the file where it is
+installed. The first time, macOS asks whether the terminal may control the program, and it may ask whether it may use
+other apps' data. A workbook that may hold macros (`.xlsm`) is not opened in Excel. On Windows, `ao` does not ask Office
+yet.
 
 ## Build from source
 

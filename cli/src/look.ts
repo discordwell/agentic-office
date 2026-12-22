@@ -16,7 +16,7 @@ import {
   renderPages,
   type ConvertTransport,
 } from "@agentic-office/service/render";
-import { drawerOf, type Drawer } from "./drawer.ts";
+import { drawerOf, drawnAfterAll, type Drawer } from "./drawer.ts";
 import { DiskVersionDoor } from "@agentic-office/host/door";
 import { COPY_NAME } from "@agentic-office/host/programs";
 import { pathsOf, readHost, readJson, writeJson, type Paths } from "@agentic-office/host/state";
@@ -123,6 +123,10 @@ export interface LookView {
   readonly after: readonly string[];
   /** Whether the person's own program is asked to draw it (drawer.ts). */
   readonly inOffice: boolean;
+  /** Why that program, asked once, opens nothing now. */
+  readonly stuck?: string;
+  /** The look again once that is known; without it, this view's. */
+  readonly again?: (stuck: string) => Promise<Said>;
 }
 export const WHOLE: LookView = {
   bytes: null,
@@ -183,7 +187,7 @@ export async function aoLook(
   const sheets = /\.xls[xm]$/iu.test(p.name);
   const by: Drawer | string = pdf
     ? { converter: officeConverter(AS_IS), own: null, said: [], also: [] }
-    : drawerOf(p.file, env, limit, view.inOffice);
+    : drawerOf(p.file, env, limit, view.inOffice, view.stuck);
   if (typeof by === "string") return { exit: 0, text: `ao look: ${by}` };
   const { own } = by;
   const converter = convertedOnce(by.converter);
@@ -209,6 +213,10 @@ export async function aoLook(
     const shown = drawable(bytes);
     const reading = word ? pagesRead({ name: p.name, bytes: shown }, converter, limit.left()) : null;
     const drawn = await draw(shown, view.pages);
+    if (!drawn.ok && own !== null && drawnAfterAll(drawn.refusal.code, env, limit)) {
+      const stuck = drawn.refusal.detail;
+      return await (view.again?.(stuck) ?? aoLook(file, out, env, { ...view, stuck }, limit));
+    }
     if (!drawn.ok && own !== null)
       return {
         exit: drawn.refusal.code === "deadline" ? 1 : 2,

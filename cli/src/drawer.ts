@@ -22,15 +22,23 @@ export const NOBODY = "no person opens files at this machine";
 /** The line a look's answer names the person's own program by. */
 export const drawnBy = (program: string): string => `Drawn by ${program}, as the file opens there.`;
 
-/** The drawer of the file at `path`, or why there is none. `inOffice`: the look asked for the person's own program. */
+/** Whether LibreOffice draws the look after all: the program refused with `code`, as one that opens nothing now does. */
+export const drawnAfterAll = (code: string, env: NodeJS.ProcessEnv, limit: Limit): boolean =>
+  code === "unreachable" && aoHost().converter(env, limit) !== null;
+
+/**
+ * The drawer of the file at `path`, or why there is none. `inOffice`: the look asked for the person's own program;
+ * `stuck`: why that program, asked once, opens nothing now.
+ */
 export function drawerOf(
   path: string,
   env: NodeJS.ProcessEnv,
   limit: Limit,
   inOffice: boolean,
+  stuck?: string,
 ): Drawer | string {
   const transport = aoHost().converter(env, limit);
-  const own = aoHost().program?.(path, env) ?? NOBODY;
+  const own = stuck?.replace(/\.$/u, "") ?? aoHost().program?.(path, env) ?? NOBODY;
   if (transport !== null && !inOffice) {
     const here =
       typeof own === "string"

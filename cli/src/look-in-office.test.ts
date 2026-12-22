@@ -1,12 +1,13 @@
 // ao look --in office: the program a person opens the file in draws it, and the answer names it. Which program that is,
 // the copy it is given, what is said where it is not there, refuses the file or does not answer in time, and that such
 // a look ends by its limit. Stand-ins play the programs and what macOS runs its scripts with: no test asks a real one.
-import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { diskHost, useHost } from "@agentic-office/host/host";
 import { programOf } from "@agentic-office/host/programs";
 import type { AoProgram } from "@agentic-office/runtime/ao";
+import { pptxStarter, xlsxStarter } from "@agentic-office/service/core";
 import { runAo } from "./cli.ts";
 import { aoServer } from "./mcp.ts";
 import { removeCopies, written } from "./testing/files.ts";
@@ -60,7 +61,8 @@ describe("the program a person opens a file in", () => {
 });
 
 describe("a workbook given to Excel", () => {
-  // The script gets: -e, its text, the copy's path, its name, the PDF's path, the seconds it has.
+  // The script gets: -e, its text, the copy's path, its name, the PDF's path, the seconds it has, a plain file's path
+  // and name, and the names of copies left by looks that were killed.
   it("is a copy under a name of its own, beside which the PDF is written, and neither stays", async () => {
     const { of, shared } = mac(
       ["Microsoft Excel"],
@@ -81,6 +83,29 @@ describe("a workbook given to Excel", () => {
     });
   });
 
+  it("is not blamed where Excel opens nothing, a plain file neither, or answers nothing", async () => {
+    const stuck = mac(["Microsoft Excel"], '[ -s "$7" ] && printf "fault -9074 An error.\\nstuck\\n" >&2');
+    expect(await asked(stuck.of("Fees.xlsx"), "Fees.xlsx")).toMatchObject({
+      refusal: { code: "unreachable", detail: expect.stringMatching(/^Microsoft Excel opens nothing now, .* quits it and opens it again\.$/u) },
+    });
+    const silent = mac(["Microsoft Excel"], "echo silent >&2");
+    expect(await asked(silent.of("Fees.xlsx"), "Fees.xlsx")).toMatchObject({
+      refusal: { code: "unreachable", detail: expect.stringMatching(/^Microsoft Excel answered nothing for/u) },
+    });
+    expect([stuck, silent].flatMap((m) => readdirSync(m.shared))).toEqual([]);
+  });
+
+  it("has the copies of looks that were killed closed first, and removed", async () => {
+    const { of, shared } = mac(["Microsoft Excel"], 'shift 8; echo "fault -1 closed: $*" >&2');
+    const [old, half, young] = ["ao-look-0badcafe.xlsx", "ao-look-0badcafe.xlsx.pdf", "ao-look-0badbeef.xlsx"];
+    for (const f of [old, half, young]) writeFileSync(join(shared, f), "x");
+    for (const f of [old, half]) utimesSync(join(shared, f), 0, 0);
+    const r = await asked(of("Fees.xlsx"), "Fees.xlsx");
+    const closed = r.ok ? "" : (r.refusal.detail.split("closed: ")[1] ?? "");
+    expect(closed.split(" ").sort()).toEqual([old, half]);
+    expect(readdirSync(shared)).toEqual([young]);
+  });
+
   it("is said not to be allowed where macOS lets nobody ask Excel", async () => {
     const { of } = mac(["Microsoft Excel"], 'echo "fault -1743 Not authorized." >&2');
     const r = await asked(of("Fees.xlsx"), "Fees.xlsx");
@@ -97,7 +122,7 @@ describe("a workbook given to Excel", () => {
     expect(r.ok ? "" : r.refusal.detail).toMatch(
       /^Microsoft Excel had not opened it after 1 s\..* dialog.* ao closes its copy there, ao-look-[0-9a-f]{8}\.xlsx, once Microsoft Excel answers\.$/u,
     );
-    expect(readdirSync(shared).filter((f) => f.endsWith(".xlsx")).length).toBe(1);
+    expect(readdirSync(shared).some((f) => f.endsWith(".xlsx"))).toBe(true);
     writeFileSync(free, "");
     await vi.waitFor(() => expect(readdirSync(shared)).toEqual([]), 10_000);
   });
@@ -109,6 +134,11 @@ describe("a workbook given to Excel", () => {
     );
     const both = await Promise.all([1, 2].map(() => asked(of("Fees.xlsx"), "Fees.xlsx")));
     expect(both.map((r) => (r.ok ? "drawn" : r.refusal.detail))).toEqual(["drawn", "drawn"]);
+  });
+
+  it("is answered for by the limit too where Excel opened it with no time left", async () => {
+    const r = await asked(mac(["Microsoft Excel"], "echo opened >&2").of("Fees.xlsx"), "Fees.xlsx");
+    expect(r).toMatchObject({ refusal: { code: "deadline", detail: expect.stringMatching(/ too late to write its pages within \d+ s\.$/u) } });
   });
 
   it("gives no PDF it had not finished writing", async () => {
@@ -192,6 +222,28 @@ describe("ao look", () => {
     expect(nothing.text).toBe(
       `ao look: ${diskHost.noConverter()}, and Microsoft Word is not on this Mac`,
     );
+  });
+
+  it("has LibreOffice draw each format where its program opens nothing, and says why first", async () => {
+    const detail = "PowerPoint opens nothing now, until the person at this Mac quits it and opens it again.";
+    const convert = () => Promise.resolve({ ok: false, refusal: { code: "unreachable", detail } } as const);
+    hostWith({ name: "PowerPoint", converter: { convert } });
+    const files = [
+      wordFile("Punt.docx", para(LINE)),
+      written("Fees.xlsx", xlsxStarter()),
+      written("Talk.pptx", pptxStarter()),
+    ];
+    for (const file of files) {
+      const said = await runAo(["look", file, "--in", "office"], drawing([[LINE]]));
+      const last = said.text.split("\n").at(-1);
+      expect({ exit: said.exit, first: said.text.split("\n")[0], last }, file).toEqual({
+        exit: 0,
+        first: `${detail.slice(0, -1)}: LibreOffice drew this.`,
+        last: `The drawings are in ${file}.pages/, which ao close removes.`,
+      });
+      const alone = await runAo(["look", file, "--in", "office"], none);
+      expect(alone.text, file).toMatch(/ was not drawn: PowerPoint opens nothing now, .* again\.$/u);
+    }
   });
 
   it("names a page that prints the copy's name where the file prints its own", async () => {

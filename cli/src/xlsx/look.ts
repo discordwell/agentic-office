@@ -26,6 +26,8 @@ export interface XlsxLookAsk {
   readonly zoom?: string | undefined;
   /** "office": the person's own program draws it (drawer.ts). */
   readonly in?: string | undefined;
+  /** Why that program, asked once, opens nothing now. */
+  readonly stuck?: string;
 }
 
 const said = (text: string): Said => ({ exit: 2, text: `ao look: ${text}` });
@@ -210,7 +212,7 @@ export async function xlsxLook(
           `The book prints more than ${FIRST_PAGES} pages, and a look that names no sheet and no pages draws those this session's saves changed: --pages 1-${FIRST_PAGES} draws the book from its first page.`,
         ];
   const inOffice = ask.in !== undefined;
-  const by = drawerOf(p.file, env, limit, inOffice);
+  const by = drawerOf(p.file, env, limit, inOffice, ask.stuck);
   // Excel itself says how the sheets print, and leaves the hidden ones out.
   const excel = typeof by !== "string" && by.own !== null;
   const copy = excel && only === null ? null : copyOf(doc, model, only, range === null ? null : printArea(range));
@@ -221,6 +223,8 @@ export async function xlsxLook(
     of: alone === null ? "" : ` (${alone} alone${changed.length === 0 ? "" : ", which this session's saves changed"})`,
     after: [...(excel ? [] : estimates(model, sheet, range === null)), ...rangeNotes(copy, sheet, range), ...why],
     inOffice,
+    ...(ask.stuck === undefined ? {} : { stuck: ask.stuck }),
+    again: (stuck) => xlsxLook(file, out, env, { ...ask, stuck }, limit),
   };
   return aoLook(file, out, env, view, limit);
 }
