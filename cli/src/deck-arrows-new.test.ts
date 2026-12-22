@@ -48,13 +48,13 @@ it("draws an arrow between two boxes at the sides that face each other, in the s
   expect(gluedTo(down)[0]).toBe(gluedTo(own)[1]);
 });
 
-it("turns to a box that stands in no line with the first, and draws a slide's first arrow as PowerPoint does", async () => {
+it("turns to a box that stands in no line with the first, and draws a deck's first arrow 2 points wide in the first accent", async () => {
   const file = await chartOpened([step("card the wool", 1, 2), step("dry it flat", 4, 4)]);
   const [a, b] = [at(file, "card the wool"), at(file, "dry it flat")];
   expect((await added(file, `arrow from ${a} to ${b}`)).exit).toBe(0);
   const [xml = ""] = connectorsIn(file);
   expect(xml).toMatch(/prst="bentConnector[23]"/u);
-  expect(xml).toContain('<a:ln><a:tailEnd type="triangle"/></a:ln>');
+  expect(xml).toContain('<a:ln w="25400"><a:tailEnd type="triangle"/></a:ln>');
   expect(xml).toContain('<a:lnRef idx="1"><a:schemeClr val="accent1"/></a:lnRef>');
   expect(await lineIn(file, /^\{\w+\} arrow /u)).toMatch(/^arrow from \{\w+\} (?:right|bottom) to \{\w+\} (?:left|top) · .* · elbow$/u);
 });
