@@ -30,6 +30,7 @@ import {
   staleProperties,
   takeReceipt,
   trackedOutside,
+  trackingSaid,
   uncheckedLines,
   withCites,
 } from "@agentic-office/service/ao";
@@ -586,6 +587,7 @@ async function saved(
       now,
       textsNow(p),
     ),
+    ...(bytes === null ? [] : trackingSaid(was, bytes, withAsked(host, asked).author)),
     ...(after === before ? [] : paperSaid(p, paper)),
     ...(line === null ? [] : [line]),
     ...(counted.line === null ? [] : [counted.line]),

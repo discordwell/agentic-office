@@ -71,3 +71,16 @@ export function reviewCount(bytes: Uint8Array): ReviewCount | null {
     replies: all.length - comments,
   };
 }
+
+/**
+ * What the save that writes an author's first tracked changes says of a file whose Track Changes setting is off: ao
+ * leaves the setting as it is, so a person's own typing beside those changes is not tracked.
+ */
+export function trackingSaid(was: Uint8Array, now: Uint8Array, author: string): string[] {
+  const held = (bytes: Uint8Array): number => reviewCount(bytes)?.authors.get(author) ?? 0;
+  return fileTracks(now) || held(was) > 0 || held(now) === 0
+    ? []
+    : [
+        "The file's own Track Changes setting is off, as it was: what a person types in it in Word is not tracked until they turn it on (Review, Track Changes).",
+      ];
+}
