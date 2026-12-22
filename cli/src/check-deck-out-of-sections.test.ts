@@ -40,6 +40,8 @@ describe("ao check on slides outside the deck's sections", () => {
     const now = [...old.slice(0, 3), divider("2. Repairs"), REPAIRS, DOCK, divider("3. People"), CREW, WINTER];
     const line = `- slides 4-6: they stand ${NONE}. Give them a section of their own, "Repairs", between "Now" and "Next", as the other chapters have that start with such a slide.`;
     expect(await checkLines(sorted(now, [1, 2, 3], [7, 8, 9]), sorted(old, [1, 2, 3], [4, 5, 6]))).toEqual([line]);
+    const inside = `- slides 4-6: they are a chapter with a divider slide of its own and stand in the section "Now". Give them a section of their own, "Repairs", between "Now" and "Next", as the other chapters have that start with such a slide.`;
+    expect(await checkLines(sorted(now, [1, 2, 3, 4, 5, 6], [7, 8, 9]), sorted(old, [1, 2, 3], [4, 5, 6]))).toEqual([inside]);
   });
 
   it("names sections that the deck lists in another order than their slides", async () => {
