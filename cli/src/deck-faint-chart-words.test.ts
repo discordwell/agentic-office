@@ -55,7 +55,7 @@ describe("a chart on a dark panel", () => {
     const flags = flagsOf(file);
     expect(flags).toHaveLength(1);
     expect(flags[0]).toMatch(
-      /⚑ the words of its title, category axis, data labels, legend are hard to read, at 1\.\d to 1 against what is behind them where 4\.5 to 1 is the least: write a line `text colour: bg1` under it$/u,
+      /⚑ the words of its category axis, data labels, legend are hard to read, at 1\.\d to 1 against what is behind them where 3 to 1 is the least: write a line `text colour: bg1` under it$/u,
     );
     expect(text).toContain(flags[0]?.trim());
     expect(deckSays(file).join("\n")).toMatch(/ chart words [0-9A-F]{6} on 14213D \(1\.\d to 1\) on slide 2/u);
