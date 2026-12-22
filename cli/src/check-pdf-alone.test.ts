@@ -1,0 +1,48 @@
+// ao check on a PDF nobody knows the old one of: what is wrong in it by itself, and nothing of what its maker meant: a
+// frame painted round the page, the words under a mended label, a bold made by printing twice, a watermark, a blank
+// page of a book.
+import { afterEach, describe, expect, it } from "vitest";
+import { runAo } from "./cli.ts";
+import { drawnPdf, words } from "./testing/drawn-pdf.ts";
+import { removeCopies, written } from "./testing/files.ts";
+
+afterEach(removeCopies);
+
+async function findings(...pages: readonly (readonly string[])[]): Promise<string[]> {
+  const { text } = await runAo(["check", written("Mere survey.pdf", drawnPdf(pages))], { PATH: "" });
+  return text.split("\n").filter((l) => l.startsWith("- "));
+}
+
+const DAY = words(72, 100, "The mooring is free from 4 May 2027.");
+const FEE = words(72, 130, "The fee is 85 pounds a season.");
+
+describe("ao check on a PDF with no older one", () => {
+  it("names words that run into others, words under a white box, and a page left empty", async () => {
+    expect(await findings([DAY, FEE, words(150, 130, "Soundings by the ferry")])).toEqual([expect.stringMatching(/^- page 1: the words of ".*" are printed over one another\. Move one of the two clear of the other/u)]);
+    expect(await findings([DAY, FEE, words(90, 126, "Paid by the harbour office in April")])).toEqual([
+      expect.stringMatching(/^- page 1: "(?:Paid by the harbour office in April|The fee is 85 pounds a season\.)" is printed over "(?:The fee is|Paid by)/u),
+    ]);
+    expect(await findings([DAY, FEE, "q 1 g 70 685 300 16 re f Q", words(72, 100, "It is free from 11 May 2027.")])).toEqual([expect.stringContaining("lies under what is drawn over it, where anyone can copy it out")]);
+    expect(await findings([DAY, FEE], [])).toEqual(["- page 2: it is empty. Take the page out, or put back what stood on it."]);
+  });
+
+  it("says nothing of a frame painted round the words, which takes the box of the whole page", async () => {
+    // Its outside and its inside, filled by the even-odd rule: the page's margins alone.
+    expect(await findings([DAY, FEE, "q 1 g 0 0 612 792 re 60 60 492 672 re f* Q"])).toEqual([]);
+  });
+
+  it("says nothing of a label mended by a box and the same words on it, or of a letter or two under one", async () => {
+    expect(await findings([DAY, FEE, "q 1 g 70 685 300 16 re f Q", DAY])).toEqual([]);
+    expect(await findings([DAY, FEE, words(72, 200, "Con."), "q 1 g 70 585 60 16 re f Q"])).toEqual([]);
+  });
+
+  it("says nothing of bold made by printing twice, a formula's stacked signs, or a watermark under the words", async () => {
+    expect(await findings([DAY, FEE, words(72.4, 130, "The fee is 85 pounds a season.")])).toEqual([]);
+    expect(await findings([DAY, words(100, 140, "a + b", "F 9"), words(100, 146, "n", "F 6"), words(101, 134, "k", "F 6")])).toEqual([]);
+    expect(await findings([`0.88 g ${words(80, 134, "DRAFT", "B 90")} 0 g`, DAY, FEE])).toEqual([]);
+  });
+
+  it("leaves a book's blank page", async () => {
+    expect(await findings(...Array.from({ length: 14 }, (_, k) => (k === 1 ? [] : [DAY, words(72, 300, `Leaf ${k + 1}`)])))).toEqual([]);
+  });
+});

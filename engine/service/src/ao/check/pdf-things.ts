@@ -2,10 +2,11 @@
 // bookmarks, attached files, signatures and pictures. The tags a screen reader goes by are not among them: hardly anybody who gets
 // the file would miss them.
 import type { FieldModel, OutlineItem } from "@agentic-office/contracts";
+import type { PageKey, Rect } from "@agentic-office/types";
 import { dictOf, type ObjectDoc } from "../../core/pdf/objects/index.ts";
 import { destOf, destPage } from "../../core/pdf/pages/outline.ts";
 import { annotsOf } from "../../core/pdf/pages/page.ts";
-import { at, pageTree, resolve, textString, type PageModel, type PdfModel } from "../../core/pdf/read/index.ts";
+import { at, boxOf, pageTree, resolve, textString, toDisplay, type PageModel, type PdfModel, type TextLine } from "../../core/pdf/read/index.ts";
 import { paired, type Pairs } from "./pairs.ts";
 import { type Holding, type Thing, type ThingKind } from "./things.ts";
 
@@ -31,29 +32,57 @@ export function answerOf(f: FieldModel): string {
 /** A field by the words printed beside it, else by its name. */
 export const fieldName = (f: FieldModel): string => f.label.text ?? f.tooltip ?? f.fullName;
 
-type Found = Pick<Thing, "kind" | "same" | "words">;
-
-function linksOn({ doc }: PdfRead): Map<string, Found[]> {
-  return new Map(
-    pageTree(doc).map((node) => [
-      String(node.key),
-      annotsOf(doc, node).flatMap((entry): Found[] => {
-        const d = dictOf(resolve(doc, entry));
-        if (d === null) return [];
-        const uri = at(doc, at(doc, resolve(doc, entry), "A"), "URI");
-        const words = uri?.t === "str" ? textString(uri.v) : "";
-        return words !== "" || destPage(destOf(doc, d)) !== null ? [{ kind: "link", same: words, words }] : [];
-      }),
-    ]),
-  );
+interface Link {
+  readonly on: PageModel;
+  /** The page of the file it leads to; null for one that leads out of it. */
+  readonly to: PageModel | null;
+  /** The address it leads to, else the words it stands on. */
+  readonly words: string;
 }
 
-const titles = (items: readonly OutlineItem[]): string[] => items.flatMap((i) => [i.title.trim(), ...titles(i.children)]);
+/** The links of a file that lead somewhere: one to a page the file has no more is none. */
+function linksOf({ doc, model }: PdfRead): Link[] {
+  const pageOf = new Map(model.pages.map((p) => [p.ref, p] as const));
+  return pageTree(doc).flatMap((node) => {
+    const on = pageOf.get(node.ref);
+    return annotsOf(doc, node).flatMap((entry): Link[] => {
+      const d = dictOf(resolve(doc, entry));
+      if (d === null || on === undefined) return [];
+      const uri = at(doc, at(doc, resolve(doc, entry), "A"), "URI");
+      if (uri?.t === "str") return [{ on, to: null, words: textString(uri.v) }];
+      const page = destPage(destOf(doc, d));
+      const to = page === null ? undefined : pageOf.get(page);
+      const box = boxOf(doc, at(doc, resolve(doc, entry), "Rect"));
+      return to === undefined ? [] : [{ on, to, words: box === null ? "" : wordsIn(on, toDisplay(node, box)) }];
+    });
+  });
+}
+
+/** The words of a page whose letters' middles lie in a rectangle. */
+const wordsIn = (p: PageModel, rect: Rect): string => p.lines.map((l) => under(l, rect)).filter((t) => t !== "").join(" ");
+
+/** The words of a line whose letters' middles lie in a rectangle. */
+export function under(l: TextLine, rect: Rect): string {
+  const middle = (l.rect.top + l.rect.bottom) / 2;
+  if (l.dir !== 0 || l.aslant === true || l.invisible || middle < rect.top || middle > rect.bottom) return "";
+  return l.spans
+    .map((s) =>
+      [...s.text].filter((_, i) => {
+        const x = ((s.xs[2 * i] ?? 0) + (s.xs[2 * i + 1] ?? 0)) / 2;
+        return x > rect.x0 && x < rect.x1;
+      }).join(""),
+    )
+    .join("")
+    .trim();
+}
+
+/** Each bookmark's words, and the page it opens; null where it opens none of the file's by its place. */
+const titles = (items: readonly OutlineItem[]): { readonly title: string; readonly page: PageKey | null }[] =>
+  items.flatMap((i) => [{ title: i.title.trim(), page: "page" in i.target ? i.target.page : null }, ...titles(i.children)]);
 
 /** `home`: what the old file calls the page, for the new file's holding. */
 export function pdfHolding(read: PdfRead, home: (p: PageModel) => string): Holding {
   const { model } = read;
-  const links = linksOn(read);
   const thing = (kind: ThingKind, on: string, same: string, words: string, beside: readonly string[] = []): Thing => ({ kind, home: on, same, words, place: "", beside });
   const homes = new Set(model.pages.map(home));
   const homeOf = new Map(model.pages.map((p) => [p.key, home(p)] as const));
@@ -66,14 +95,10 @@ export function pdfHolding(read: PdfRead, home: (p: PageModel) => string): Holdi
         const on = homeOf.get(n.page) ?? "the file";
         return thing("note", on, n.text ?? n.on?.quoted ?? "", n.text ?? n.on?.quoted ?? "", [on]);
       }),
-      ...model.pages.flatMap((p) => {
-        const on = home(p);
-        return [
-          ...(links.get(String(p.key)) ?? []).map((l) => thing(l.kind, on, l.same, l.words, [on])),
-          ...p.images.map((i) => thing("picture", on, `${i.px.w} × ${i.px.h}`, "", [on])),
-        ];
-      }),
-      ...titles(model.outline).map((t) => thing("bookmark", "the file", t, t)),
+      // A link or a bookmark goes with the page it opens.
+      ...linksOf(read).map(({ on, to, words }) => thing("link", home(on), to === null ? words : `to ${home(to)}`, words, [home(on), ...(to === null ? [] : [home(to)])])),
+      ...model.pages.flatMap((p) => p.images.map((i) => thing("picture", home(p), `${i.px.w} × ${i.px.h}`, "", [home(p)]))),
+      ...titles(model.outline).map((t) => thing("bookmark", "the file", t.title, t.title, t.page === null || !homeOf.has(t.page) ? [] : [homeOf.get(t.page) ?? ""])),
       ...model.attachments.map((a) => thing("attachment", "the file", a.name, a.name)),
       ...model.signatures.filter((s) => s.kind !== "usage_rights").map((s) => thing("signature", "the file", s.field ?? "", s.signer ?? "")),
     ],

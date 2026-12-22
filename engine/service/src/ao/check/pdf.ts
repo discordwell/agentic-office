@@ -7,7 +7,8 @@ import { openPdf, pageTree, readPdf, type PageModel, type PdfModel, type TextLin
 import { unshownIn } from "../../core/pdf/words/index.ts";
 import { unshownFix, unshownSeen } from "../pdf/unshown-words.ts";
 import { answers } from "./pdf-answers.ts";
-import { boxedFindings } from "./pdf-boxed.ts";
+import { boxedFindings, fieldsOver } from "./pdf-boxed.ts";
+import { overprinted } from "./pdf-overprint.ts";
 import { pageName, pagesNow, pdfHolding, wordsOn, type PdfRead } from "./pdf-things.ts";
 import { cut, goneFrom, goneSaid, some, type Finding } from "./things.ts";
 
@@ -22,8 +23,6 @@ export async function pdfRead(bytes: Uint8Array, engine: PdfEngine): Promise<Pdf
   }
 }
 
-/** Two lines over one another by this share of the lower one's height and of the shorter one's width are read as neither. */
-const OVER = { high: 0.4, wide: 0.15 };
 /** A line that ends this near the page's edge, in points, while words lie past the edge, is cut there. */
 const EDGE = 14;
 
@@ -31,35 +30,12 @@ const EDGE = 14;
 const outside = (m: PdfModel, p: PageModel | undefined): number =>
   p === undefined ? 0 : m.hidden.reduce((n, h) => (h.fact === "text_outside_crop" && h.page === m.pages.indexOf(p) + 1 ? n + h.chars : n), 0);
 
-/** Letters set over one another in a line, as two lines on one another read: more than a font's own kerning gives. */
-const TANGLED = { least: 6, share: 0.2, over: 0.4 };
-function tangled(l: TextLine): boolean {
-  // The letters of a turned line share their left and right sides.
-  if (l.aslant === true || l.dir === 90 || l.dir === 270) return false;
-  const letters = l.spans
-    .flatMap((s) => [...s.text].map((c, i) => ({ c, x0: s.xs[2 * i] ?? 0, x1: s.xs[2 * i + 1] ?? 0 })))
-    .filter((g) => g.c.trim() !== "" && g.x1 > g.x0)
-    .toSorted((a, b) => a.x0 - b.x0);
-  const over = letters.filter((g, i) => {
-    const before = letters[i - 1];
-    return before !== undefined && Math.min(before.x1, g.x1) - g.x0 > TANGLED.over * (g.x1 - g.x0);
-  }).length;
-  return over >= TANGLED.least && over > TANGLED.share * letters.length;
-}
-
-const overlaps = (a: TextLine, b: TextLine): boolean => {
-  if (a.aslant === true || b.aslant === true) return false;
-  const [x, y] = [a.rect, b.rect];
-  const high = Math.min(x.bottom, y.bottom) - Math.max(x.top, y.top);
-  const wide = Math.min(x.x1, y.x1) - Math.max(x.x0, y.x0);
-  return high > OVER.high * Math.min(x.bottom - x.top, y.bottom - y.top) && wide > OVER.wide * Math.min(x.x1 - x.x0, y.x1 - y.x0) && wide > 0;
-};
 const shown = (l: TextLine): boolean => !l.invisible && l.text.trim() !== "" && l.covered.length === 0;
 
 /** What a line prints for a letter its font has not. */
 const BOXES = /[\u25a0\ufffd]{2,}|\w[\u25a0\ufffd]|[\u25a0\ufffd]\w/u;
 
-/** The faults of the lines that are new on a page: over other words, past its edge, letters printed as boxes. */
+/** The faults of the lines that are new on a page: past its edge, letters printed as boxes. */
 function newLines(at: string, page: PageModel, old: PageModel | null, cutAt: boolean): Finding[] {
   const had = new Set((old?.lines ?? []).map((l) => l.text));
   const lines = page.lines.filter(shown);
@@ -69,10 +45,7 @@ function newLines(at: string, page: PageModel, old: PageModel | null, cutAt: boo
   return fresh.flatMap((l): Finding[] => {
     const said = `"${cut(l.text)}"`;
     const one = (key: string, seen: string, fix: string): Finding => ({ key: `${key} ${at} ${l.text}`, at, seen, fix, rank: 1 });
-    const beneath = (o: TextLine): boolean => o !== l && overlaps(l, o);
-    const under = lines.find(beneath) ?? (tangled(l) ? (old?.lines.find(beneath) ?? l) : undefined);
     return [
-      ...(under === undefined ? [] : [one("over", tangled(l) ? `other words are printed over "${cut(under.text)}"` : `${said} is printed over "${cut(under.text)}"`, "Move one of the two clear of the other, or take the old words out")]),
       ...(cutAt && l.dir === 0 && (l.rect.x1 > wide - EDGE || l.rect.x0 < EDGE) ? [one("past", `${said} is cut off at the page's ${l.rect.x1 > wide - EDGE ? "right" : "left"} edge`, "Set it narrower, smaller or on two lines")] : []),
       ...(BOXES.test(l.text) ? [one("boxes", `${said} prints a box for each letter its font has not`, "Set it in a font that has these letters")] : []),
     ];
@@ -88,34 +61,48 @@ function cutWords(at: string, page: PageModel, old: PageModel | null): Finding[]
   return [{ key: `cut ${at}`, at, seen: `${some(all.map((t) => `"${cut(t, 32)}"`))} ${all.length === 1 ? "is" : "are"} hidden in part by what is drawn over ${all.length === 1 ? "it" : "them"}`, fix: "Make what is drawn there smaller, or move it clear of the words", rank: 1 }];
 }
 
-const HIDDEN = {
-  covered_text: "lie under what is drawn over them, where anyone can copy them out",
-  white_text: "are white on white, where no reader sees them",
-} as const;
+/** Two letters or figures together: a lone one, or a stop, is a mark of a font's or a table's rule. */
+const WORDS = /[\p{L}\p{N}]{2}/u;
+const plain = (t: string): string => t.replace(/[^\p{L}\p{N}]+/gu, "");
 
-/** Words hidden on a page that were not. */
-function hidden(was: PdfModel | null, now: PdfModel, before: (p: PageModel) => PageModel | undefined): Finding[] {
-  const chars = (m: PdfModel | null, page: number, fact: keyof typeof HIDDEN): number =>
-    (m?.hidden ?? []).reduce((n, h) => (h.fact === fact && h.page === page ? n + h.chars : n), 0);
-  return now.pages.flatMap((p, i) => {
-    const old = before(p);
-    return (Object.keys(HIDDEN) as (keyof typeof HIDDEN)[]).flatMap((fact): Finding[] => {
-      const n = chars(now, i + 1, fact) - (old === undefined || was === null ? 0 : chars(was, was.pages.indexOf(old) + 1, fact));
-      if (n <= 0) return [];
-      const covered = p.lines.flatMap((l) => l.covered.map((c) => l.text.slice(c.from, c.to).trim())).filter((t) => t !== "");
-      const words = fact === "covered_text" && covered.length > 0 ? some(covered.map((t) => `"${cut(t, 32)}"`)) : `${n} characters`;
-      const fix = fact === "covered_text" ? "Take the words themselves out of the page, and draw nothing over them" : "Take them out, or set them where they are read";
-      return [{ key: `${fact} ${pageName(now, p)}`, at: pageName(now, p), seen: `${words} ${covered.length === 1 ? "lies under what is drawn over it, where anyone can copy it out" : HIDDEN[fact]}`, fix, rank: 1 }];
-    });
-  });
+/** The words of a page that lie under what is drawn over them, but those printed again on top. */
+function coveredOn(p: PageModel): string[] {
+  const seen = p.lines.map((l) => ({ l, text: plain(l.text.split("").filter((_, i) => !l.covered.some((c) => i >= c.from && i < c.to)).join("")) }));
+  const near = (a: TextLine, b: TextLine): boolean => a.rect.x0 < b.rect.x1 && b.rect.x0 < a.rect.x1 && a.rect.top < b.rect.bottom && b.rect.top < a.rect.bottom;
+  return p.lines.flatMap((l) =>
+    l.covered
+      .map((c) => l.text.slice(c.from, c.to).trim())
+      .filter((t) => WORDS.test(t) && !seen.some((o) => near(o.l, l) && o.text.includes(plain(t)))),
+  );
 }
+
+/** Fewer letters than this under a box, in a file nobody knows the old one of, are a printer's own correction. */
+const HIDES = 5;
+
+/** Words hidden on a page that were not: under a box drawn over them, or white on white. `known`: the file as it was is. */
+function hidden(at: string, p: PageModel, old: PageModel | undefined, known: boolean): Finding[] {
+  const fresh = (now: readonly string[], was: readonly string[]): string[] => now.filter((t) => !was.includes(t));
+  const all = fresh(coveredOn(p), old === undefined ? [] : coveredOn(old));
+  const covered = known || plain(all.join("")).length >= HIDES ? all : [];
+  const white = fresh(whiteOn(p), old === undefined ? [] : whiteOn(old));
+  const [is, it] = covered.length === 1 ? ["lies", "it"] : ["lie", "them"];
+  return [
+    ...(covered.length === 0 ? [] : [{ key: `covered_text ${at}`, at, seen: `${quoted(covered)} ${is} under what is drawn over ${it}, where anyone can copy ${it} out`, fix: "Take the words themselves out of the page, and draw nothing over them", rank: 1 as const }]),
+    ...(white.length === 0 ? [] : [{ key: `white_text ${at}`, at, seen: `${quoted(white)} ${white.length === 1 ? "is" : "are"} white on white, where no reader sees ${white.length === 1 ? "it" : "them"}`, fix: "Take the words out, or set them in a colour that is read there", rank: 1 as const }]),
+  ];
+}
+const quoted = (words: readonly string[]): string => some(words.map((t) => `"${cut(t, 32)}"`));
+const whiteOn = (p: PageModel): string[] => p.unseen.flatMap((u) => (u.fact === "white_text" && /\p{L}{3}/u.test(u.text) ? [u.text] : []));
 
 const SCANS: ReadonlySet<PageModel["text"]> = new Set(["scanned", "none"]);
 
-/** A page that shows nothing now, or whose words are a picture of words. */
-function emptied(now: PdfModel, p: PageModel, old: PageModel | undefined): Finding[] {
+/** Pages past which a blank one in a file nobody knows the old one of is a book's, whose chapters open on the right. */
+const SHORT = 12;
+
+/** A page that shows nothing now, or whose words are a picture of words. `known`: the file as it was is. */
+function emptied(now: PdfModel, p: PageModel, old: PageModel | undefined, known: boolean): Finding[] {
   const at = pageName(now, p);
-  if (p.blank && old?.blank !== true) return [{ key: `blank ${at}`, at, seen: "it is empty", fix: "Take the page out, or put back what stood on it", rank: 2 }];
+  if (p.blank && old?.blank !== true && (known || now.pages.length <= SHORT)) return [{ key: `blank ${at}`, at, seen: "it is empty", fix: "Take the page out, or put back what stood on it", rank: 2 }];
   if (old !== undefined && wordsOn(old) !== "" && !SCANS.has(old.text) && SCANS.has(p.text) && !p.blank)
     return [{ key: `picture ${at}`, at, seen: "its words are a picture now, which nobody can search, copy or have read out", fix: "Write the page from the file as it was, not from a drawing of it", rank: 1 }];
   return [];
@@ -154,9 +141,9 @@ function seen(old: PdfRead | null, read: PdfRead, before: (p: PageModel) => Page
     ...broken(was, now),
     ...answers(old, read),
     ...unshown(old, read, before),
-    ...hidden(was, now, before),
     ...boxedFindings(old, read),
-    ...now.pages.flatMap((p) => [...emptied(now, p, before(p)), ...cutWords(pageName(now, p), p, before(p) ?? null), ...newLines(pageName(now, p), p, before(p) ?? null, outside(now, p) > (was === null ? 0 : outside(was, before(p))))]),
+    ...fieldsOver(old, read),
+    ...now.pages.flatMap((p) => [...emptied(now, p, before(p), was !== null), ...hidden(pageName(now, p), p, before(p), was !== null), ...overprinted(pageName(now, p), p, before(p) ?? null), ...cutWords(pageName(now, p), p, before(p) ?? null), ...newLines(pageName(now, p), p, before(p) ?? null, outside(now, p) > (was === null ? 0 : outside(was, before(p))))]),
   ];
 }
 

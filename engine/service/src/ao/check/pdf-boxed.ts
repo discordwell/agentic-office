@@ -1,32 +1,23 @@
-// Words of a page that a filled note lies over: a text box or a shape set on the page as an annotation, with a ground
-// of its own, hides what is printed there, and anyone can still copy it out.
-import type { NoteModel } from "@agentic-office/contracts";
+// Words of a page that a filled note or field lies over: a text box or a shape set on the page as an annotation, or a
+// field put into it, with a ground of its own, hides what is printed there, and anyone can still copy it out.
+import type { FieldModel, NoteModel } from "@agentic-office/contracts";
 import { arrayOf, dictOf, numOf, pdfRef } from "../../core/pdf/objects/index.ts";
-import { resolve, type PageModel, type TextLine } from "../../core/pdf/read/index.ts";
-import { pageName, type PdfRead } from "./pdf-things.ts";
+import { resolve, type PageModel } from "../../core/pdf/read/index.ts";
+import { drawsGround, hasLook } from "./pdf-looks.ts";
+import { fieldName, pageName, under, type PdfRead } from "./pdf-things.ts";
 import { cut, some, type Finding } from "./things.ts";
 
-/** Whether a note paints its own ground: a text box by /C, a shape by /IC, either through no /CA and no blend. A line (/L) fills its ends alone. */
-function paints({ doc }: PdfRead, n: NoteModel): boolean {
+/**
+ * Whether a note paints its own ground through no /CA and no blend: a text box as its look draws it, by /C where it has
+ * none, a shape by /IC or its look. A line (/L) fills its ends alone.
+ */
+export function paintsGround({ doc }: PdfRead, n: NoteModel): boolean {
   if (n.hidden || (n.kind !== "free_text" && n.kind !== "shape")) return false;
   const d = dictOf(resolve(doc, pdfRef(n.ref)));
   const ground = arrayOf(resolve(doc, d?.get(n.kind === "free_text" ? "C" : "IC"))) ?? [];
-  return ground.length > 0 && (numOf(resolve(doc, d?.get("CA"))) ?? 1) === 1 && !d?.has("BM") && !d?.has("L");
-}
-
-/** The words of a line whose letters' middles lie in the note. */
-function under(l: TextLine, { rect }: NoteModel): string {
-  const middle = (l.rect.top + l.rect.bottom) / 2;
-  if (l.dir !== 0 || l.aslant === true || l.invisible || middle < rect.top || middle > rect.bottom) return "";
-  return l.spans
-    .map((s) =>
-      [...s.text].filter((_, i) => {
-        const x = ((s.xs[2 * i] ?? 0) + (s.xs[2 * i + 1] ?? 0)) / 2;
-        return x > rect.x0 && x < rect.x1;
-      }).join(""),
-    )
-    .join("")
-    .trim();
+  if ((numOf(resolve(doc, d?.get("CA"))) ?? 1) !== 1 || d?.has("BM") === true || d?.has("L") === true) return false;
+  if (n.kind === "free_text" && hasLook(doc, n.ref)) return drawsGround(doc, n.ref);
+  return ground.length > 0 || drawsGround(doc, n.ref);
 }
 
 const keyOf = (n: NoteModel): string => `${n.kind} ${Math.round(n.rect.x0)} ${Math.round(n.rect.top)} ${Math.round(n.rect.x1)} ${Math.round(n.rect.bottom)}`;
@@ -34,13 +25,33 @@ const keyOf = (n: NoteModel): string => `${n.kind} ${Math.round(n.rect.x0)} ${Ma
 /** The words on each page that a note not there before hides. */
 export function boxedFindings(was: PdfRead | null, now: PdfRead): Finding[] {
   const had = new Set((was?.model.notes ?? []).map(keyOf));
-  const boxes = now.model.notes.filter((n) => !had.has(keyOf(n)) && paints(now, n));
+  const boxes = now.model.notes.filter((n) => !had.has(keyOf(n)) && paintsGround(now, n));
   return now.model.pages.flatMap((p: PageModel): Finding[] => {
     const on = boxes.filter((n) => n.page === p.key);
-    const words = p.lines.flatMap((l) => on.map((n) => under(l, n))).filter((t) => t.length > 1);
+    const words = p.lines.flatMap((l) => on.map((n) => under(l, n.rect))).filter((t) => t.length > 1);
     if (words.length === 0) return [];
     const at = pageName(now.model, p);
     const [lies, them] = words.length === 1 ? ["lies", "it"] : ["lie", "them"];
     return [{ key: `under a note ${at}`, at, seen: `${some(words.map((t) => `"${cut(t, 32)}"`))} ${lies} under a filled box set on the page as a note: anyone can move it, or copy ${them} out`, fix: "Take the words themselves out of the page, and write the new ones in their place", rank: 1 }];
+  });
+}
+
+/** The words on each page that a field put into it hides: a text field or a list with a ground of its own. */
+export function fieldsOver(was: PdfRead | null, now: PdfRead): Finding[] {
+  // A form's own fields may stand on words they are meant to take the place of, a "write here"; those put in may not.
+  if (was === null) return [];
+  const had = new Set((was.model.form?.fields ?? []).map((f) => f.fullName));
+  const fields = (now.model.form?.fields ?? []).filter((f) => !had.has(f.fullName) && (f.kind === "text" || f.kind === "combo" || f.kind === "list"));
+  return now.model.pages.flatMap((p): Finding[] => {
+    const words = fields.flatMap((f: FieldModel) =>
+      f.widgets
+        .filter((w) => w.page === p.key && w.visible === "yes" && drawsGround(now.doc, w.ref))
+        .flatMap((w) => p.lines.map((l) => ({ f, t: under(l, w.rect) })).filter(({ t }) => t.length > 1)),
+    );
+    const [first] = words;
+    if (first === undefined) return [];
+    const at = pageName(now.model, p);
+    const fs = [...new Set(words.map(({ f }) => `"${cut(fieldName(f), 32)}"`))];
+    return [{ key: `under a field ${at}`, at, seen: `${some(words.map(({ t }) => `"${cut(t, 32)}"`))} ${words.length === 1 ? "lies" : "lie"} under the new field${fs.length === 1 ? "" : "s"} ${some(fs)}, whose own ground hides ${words.length === 1 ? "it" : "them"}`, fix: "Set the field beside the words, or give it no ground", rank: 1 }];
   });
 }
