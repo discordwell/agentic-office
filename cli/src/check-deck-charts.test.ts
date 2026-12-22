@@ -42,7 +42,7 @@ describe("ao check of a deck's chart", () => {
     const empty = scripted(old, (x) => x.replace(NONE, "<c:val>$1"));
     expect(await said(empty, old)).toEqual([`${CHART}it draws nothing: no value is stored in it. ${BOTH}`]);
     expect(await said(empty)).toHaveLength(1);
-    expect(await said(empty, empty)).toEqual([]);
+    expect(await said(empty, copied(empty, "Was.pptx"))).toEqual([]);
   });
 
   it("names a figure its own data sheet has otherwise, and not one rounded", async () => {

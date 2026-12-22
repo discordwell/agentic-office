@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { writeXlsx, XSheet, type XCell } from "@agentic-office/bench/generator/xlsx";
 import { runAo } from "./cli.ts";
 import { storedPoints, withChartXml, withPart } from "./testing/chart-xml.ts";
-import { removeCopies, written } from "./testing/files.ts";
+import { copied, removeCopies, written } from "./testing/files.ts";
 
 afterEach(removeCopies);
 
@@ -188,6 +188,6 @@ describe("ao check of a workbook's chart whose scale was given its ends", () => 
     expect(await said(jars({ sold: [{ v: 14 }, { v: 9 }, { v: 20.1 }], edits: [unstored, scale(TO_20)] }))).toEqual([]);
     const cut = jars({ edits: [scale('<c:max val="18"/>')] });
     expect(await said(cut)).toHaveLength(1);
-    expect(await said(cut, cut)).toEqual([]);
+    expect(await said(cut, copied(cut, "was.xlsx"))).toEqual([]);
   });
 });
