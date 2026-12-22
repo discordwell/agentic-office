@@ -134,19 +134,37 @@ export interface Refs {
   readonly series: readonly { readonly name: string | null; readonly values: string }[];
 }
 
-/** The first column (or row) a series takes: where the chart's first series sat. */
-const firstLine = (b: Block): number => Math.min(...b.lines, Number.MAX_SAFE_INTEGER);
+/** How far past the block a free line is looked for. */
+const FAR = 200;
 
-export function refsAfter(b: Block, n: number, k: number): Refs {
-  const first = firstLine(b);
-  return {
-    categories: b.cats === null ? null : range(b, b.cats, n),
-    series: Array.from({ length: k }, (_, i) => ({
-      name: b.head === null ? null : at(b, first + i, b.head),
-      values: range(b, first + i, n),
-    })),
+/**
+ * The columns (or rows) `k` series take: those of the chart's own series, in its order where all stay, else the first
+ * of them; and for each more, the next one after them all that holds nothing beside the block's points.
+ */
+export function linesAfter(b: Block, k: number, book: WorkbookModel | null): number[] {
+  if (k <= b.lines.length) return k === b.lines.length ? [...b.lines] : b.lines.toSorted((x, y) => x - y).slice(0, k);
+  const cells = cellsOf(b, book);
+  const along = [...(b.head === null ? [] : [b.head]), ...Array.from({ length: b.count }, (_, j) => b.start + j)];
+  const taken = (line: number): boolean => line === b.cats || along.some((a) => cellPoint(cells(line, a)) !== null || cells(line, a)?.formula != null);
+  const lines = [...b.lines];
+  for (let line = Math.max(...b.lines) + 1; lines.length < k; line++) if (line > Math.max(...b.lines) + FAR || !taken(line)) lines.push(line);
+  return lines;
+}
+
+/** The cell of a workbook at a line of the block and a place along it. */
+function cellsOf(b: Block, book: WorkbookModel | null): (line: number, along: number) => CellModel | undefined {
+  const cells = book?.sheets.find((x) => x.name.toLowerCase() === b.sheet.toLowerCase())?.cells;
+  return (line, along) => {
+    const c = cell(b, line, along);
+    return cells?.get(c.row, c.col);
   };
 }
+
+/** The references of the block with `n` points and its series on `lines`. */
+export const refsAfter = (b: Block, n: number, lines: readonly number[]): Refs => ({
+  categories: b.cats === null ? null : range(b, b.cats, n),
+  series: lines.map((line) => ({ name: b.head === null ? null : at(b, line, b.head), values: range(b, line, n) })),
+});
 
 /** The style a new cell takes: that of the old cell it stands for. */
 function xfAt(
@@ -191,7 +209,7 @@ export function blockCells(
   series: readonly Laid[],
 ): BlockWrite {
   const n = pointsAfter(b, categories, series);
-  const first = firstLine(b);
+  const lines = linesAfter(b, series.length, book);
   const out = new Map<string, BookCell>();
   const put = (
     line: number,
@@ -213,17 +231,13 @@ export function blockCells(
     if (!out.has(`${c.row}|${c.col}`))
       out.set(`${c.row}|${c.col}`, { ref: at(b, line, along), index: 0, value: null });
   };
-  const cells = book?.sheets.find((x) => x.name.toLowerCase() === b.sheet.toLowerCase())?.cells;
-  const inCell = (line: number, along: number): CellModel | undefined => {
-    const c = cell(b, line, along);
-    return cells?.get(c.row, c.col);
-  };
+  const inCell = cellsOf(b, book);
   const held = (line: number, along: number): string | number | null => {
     const c = inCell(line, along);
     return c?.cached?.kind === "error" ? null : cellPoint(c);
   };
   const still = (line: number): Laid | undefined => {
-    const s = series[line - first];
+    const s = series[lines.indexOf(line)];
     return s !== undefined && s.from !== null && b.lines[s.from] === line ? s : undefined;
   };
   // What the old block held, cleared first; the new block's cells then take their places. A formula, which may count
@@ -234,27 +248,28 @@ export function blockCells(
       if (still(line)?.stays !== true || inCell(line, b.start + j)?.formula != null) blank(line, b.start + j);
     if (b.head !== null && still(line)?.name !== null) blank(line, b.head);
   }
-  const firstOld = b.lines[0] ?? first;
   if (b.cats !== null)
     categories?.forEach((c, j) => put(b.cats ?? 0, b.start + j, c, cell(b, b.cats ?? 0, b.start)));
   series.forEach((s, i) => {
-    const old = b.lines[s.from ?? 0] ?? firstOld;
-    const stands = still(first + i) !== undefined;
-    if (b.head !== null && !(stands && s.name === null)) put(first + i, b.head, s.name ?? held(old, b.head), cell(b, old, b.head));
+    const line = lines[i] ?? 0;
+    const old = b.lines[s.from ?? 0] ?? line;
+    const stands = still(line) !== undefined;
+    if (b.head !== null && !(stands && s.name === null)) put(line, b.head, s.name ?? held(old, b.head), cell(b, old, b.head));
     if (stands && s.stays === true) return;
     for (let j = 0; j < (s.stays === true ? n : s.values.length); j++)
-      put(first + i, b.start + j, s.stays === true ? held(old, b.start + j) : (s.values[j] ?? null), cell(b, old, b.start));
+      put(line, b.start + j, s.stays === true ? held(old, b.start + j) : (s.values[j] ?? null), cell(b, old, b.start));
   });
-  const bounds = (count: number, lines: number): Area => {
+  const bounds = (count: number, on: readonly number[]): Area => {
     const top = b.head ?? b.start;
-    const left = b.cats ?? first;
-    const end = cell(b, first + Math.max(0, lines - 1), b.start + Math.max(0, count - 1));
+    const left = b.cats ?? Math.min(...on);
+    const end = cell(b, Math.max(...on), b.start + Math.max(0, count - 1));
     const corner = b.orient === "columns" ? { row: top, col: left } : { row: left, col: top };
     return { top: corner.row, left: corner.col, bottom: end.row, right: end.col };
   };
-  const lastOld = Math.max(...b.lines) - first + 1;
+  // A table over lines the chart does not read keeps its columns.
+  const besides = [b.lines, lines].every((on) => Math.max(...on) - Math.min(...on) === on.length - 1);
   return {
     cells: [...out.values()],
-    moves: [{ sheet: b.sheet, from: bounds(b.count, lastOld), to: bounds(n, series.length) }],
+    moves: [{ sheet: b.sheet, from: bounds(b.count, b.lines), to: bounds(n, besides ? lines : b.lines) }],
   };
 }

@@ -15,6 +15,7 @@ import {
   onFirst,
   openEmbedded,
   paletteOf,
+  linesAfter,
   placesOf,
   pointsAfter,
   refsAfter,
@@ -195,7 +196,7 @@ export function planChartData(
   const at = blockFor(w, op, part, read);
   if ("code" in at) return at;
   const refs =
-    at.block === null ? null : refsAfter(at.block, pointsAfter(at.block, table.categories, table.series), table.series.length);
+    at.block === null ? null : refsAfter(at.block, pointsAfter(at.block, table.categories, table.series), linesAfter(at.block, table.series.length, at.book));
   const tokens = w.plan.tokens(part);
   const odd = op.series.find((s) => s.format !== undefined && !drawable(s.format));
   if (odd !== undefined) return invalid(`ops[${index}].series`, `"${odd.format ?? ""}"`, 'an Excel code: "0%" or "0.0%"');

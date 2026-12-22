@@ -83,12 +83,12 @@ describe("series taken out, put in and renamed", () => {
   }
 
   /** The slide's series lines rewritten by `to`, then a save that writes all of it, and a second with nothing left. */
-  async function saved(file: string, to: (lines: string[]) => string[]): Promise<string> {
+  async function saved(file: string, to: (lines: string[]) => string[], count = 3): Promise<string> {
     const path = slidePath(file, 2);
     const lines = readFileSync(path, "utf8").split("\n");
     const at = lines.findIndex((l) => l.startsWith("  series "));
     const had = lines.filter((l) => l.startsWith("  series "));
-    expect(had).toHaveLength(3);
+    expect(had).toHaveLength(count);
     lines.splice(at, had.length, ...to(had));
     writeFileSync(path, lines.join("\n"));
     const s = await ao("save", file);
@@ -189,6 +189,18 @@ describe("series taken out, put in and renamed", () => {
       await saved(file, (l) => l.slice(1));
       expect(sers(file)).toEqual([silt, marl]);
       expect(rows(file).slice(1)).toEqual(["May 2 3", "June 5 1", "July 6 8"]);
+    });
+
+    it("write each series to its own column of the workbook, over none that the chart does not read", async () => {
+      // The chart reads columns B and D: Silt, in column C, is none of its series.
+      const file = written("Bog apart.pptx", withChartXml(new Uint8Array(readFileSync(await charted())), (xml) => xml.replace(/<c:ser>(?:(?!<\/c:ser>).)*Silt.*?<\/c:ser>/su, "")));
+      await ao("open", file);
+      const series = (to: (lines: string[]) => string[]): Promise<string> => saved(file, to, 2);
+      await series(([p = "", m = ""]) => [p.replace("4 · 7 · 9", "4 · 7 · 8"), m]);
+      expect(rows(file)).toEqual(["Peat Silt Marl", "May 4 2 3", "June 7 5 1", "July 8 6 8"]);
+      await series(([p = "", m = ""]) => [m, p, '  series "Loam": 5 · 5 · 5']);
+      expect(rows(file)).toEqual(["Marl Silt Peat Loam", "May 3 2 4 5", "June 1 5 7 5", "July 8 6 8 5"]);
+      expect(sers(file)).toEqual([MARLS, PEATS.replace("4 7 9", "4 7 8"), LOAMS]);
     });
   });
 });
