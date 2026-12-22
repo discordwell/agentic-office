@@ -1,6 +1,6 @@
 // A deck as it is now against the deck as it was: what is gone from the slides that stand. A slide taken out whole is
 // what people ask for and see.
-import { deckStatementText } from "@agentic-office/contracts";
+import { deckStatementText, type DeckStatement } from "@agentic-office/contracts";
 import { openFindings, packageFaults } from "./opens.ts";
 import { deckPackageStatements } from "../../core/checks/deck-package.ts";
 import type { SlideModel } from "../../core/pml/index.ts";
@@ -10,21 +10,19 @@ import { deckFonts } from "./deck-fonts.ts";
 import { droppedInMerging, editedOn, goneOf } from "./deck-lines.ts";
 import { lostLooks } from "./deck-lost-looks.ts";
 import { rebuiltFindings } from "./deck-rebuilt.ts";
-import { deckStops } from "./deck-stops.ts";
 import { deckHolding, every, slideName, slideWords, type DeckRead } from "./deck-things.ts";
-import { mendOf, misreadParts } from "./misread.ts";
 import { slidesNow } from "./slide-pairs.ts";
 import { goneFrom, goneSaid, type Finding, type Thing } from "./things.ts";
 
-/** Not said: what PowerPoint opens without a word and many a deck comes with, as shapes that share an id and notes that do not lead back to their slide; and a part of no type, which packageFaults names. */
+/** Not said: what PowerPoint opens without a word and many a deck comes with, as shapes that share an id and notes that do not lead back to their slide; a part of no type, which packageFaults names; and what nobody saw PowerPoint stop at, a slide's id below 256. */
 const UNSAID: ReadonlySet<string> = new Set(["deck.shape_id_duplicate", "deck.notes_link_broken", "deck.content_type_missing"]);
+const isSaid = (x: DeckStatement): boolean => !UNSAID.has(x.kind) && !(x.kind === "deck.slide_id_invalid" && x.why === "below_256");
 const faults = (base: DeckRead, r: DeckRead): string[] => [
   ...packageFaults(r.doc),
-  ...deckPackageStatements(base, r).filter((x) => !UNSAID.has(x.kind)).map(deckStatementText),
-  ...deckStops(r.doc),
+  ...deckPackageStatements(base, r).filter(isSaid).map(deckStatementText),
 ];
 const opensIn = (was: DeckRead | null, now: DeckRead): Finding[] =>
-  openFindings("PowerPoint", was === null ? null : faults(was, was), [...faults(was ?? now, now), ...misreadParts(was?.doc ?? null, now.doc)], mendOf);
+  openFindings("PowerPoint", was === null ? null : faults(was, was), faults(was ?? now, now));
 
 /** The arrows of a slide that end at a piece it has not. */
 function looseOn(s: SlideModel): number {

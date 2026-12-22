@@ -10,15 +10,14 @@ import type { SheetEdit } from "../xlsx/edits.ts";
 import { blankFindings } from "./book-blanks.ts";
 import { editsOf } from "./book-edits.ts";
 import { colsNow, rowsNow, type RowMap } from "./book-rows.ts";
-import { bookStops } from "./book-stops.ts";
+import { refusedIn } from "./book-refused.ts";
 import { settingsLeft } from "./book-settings.ts";
 import { shiftedIn, stuckFormulas, type Sheets } from "./book-shifted.ts";
 import { rebuiltFindings } from "./book-rebuilt.ts";
 import { bookHolding, sheetsNow, type BookRead } from "./book-things.ts";
 import { cellFindings, staleFindings, valueless, type Worked } from "./book-values.ts";
 import { chartFindings } from "./charts-drawn.ts";
-import { mendOf, misreadParts } from "./misread.ts";
-import { openFindings, packageFaults } from "./opens.ts";
+import { MENDED, openFindings, packageFaults } from "./opens.ts";
 import { goneFrom, goneSaid, type Finding, type Thing } from "./things.ts";
 
 /** The sheets of the old workbook that are none of the new one's, each one line for all it held. */
@@ -48,8 +47,7 @@ const mendedOf = (r: BookRead): string[] => mends(r.doc, r.model.sheets.flatMap(
 const bookFaults = (r: BookRead): string[] => [
   ...packageFaults(r.doc),
   ...sheetPackageStatements(r.doc, r.model).map(sheetStatementText),
-  ...repairedLists(r.doc).map(({ name, detail }) => `/${name}: ${detail}`),
-  ...bookStops(r),
+  ...repairedLists(r.doc).flatMap(({ name, detail }) => (/ sheetId /u.test(detail) ? [] : [`/${name}: ${detail}`])),
   ...mendedOf(r).filter((part) => /\.vml$/iu.test(part)).map((part) => `${part} names prefixes it does not declare`),
 ];
 
@@ -57,8 +55,10 @@ const bookFaults = (r: BookRead): string[] => [
 function opensFindings(was: BookRead | null, now: BookRead): Finding[] {
   const byAo = new Set(mendedOf(now));
   const fix = (faults: readonly string[]): string =>
-    faults.every((f) => byAo.has(/^[^\s:]+/u.exec(f)?.[0] ?? "")) ? "Open it with ao and save it with any change, which puts that right" : mendOf(faults);
-  return openFindings("Excel", was === null ? null : bookFaults(was), [...bookFaults(now), ...misreadParts(was?.doc ?? null, now.doc)], fix);
+    faults.every((f) => byAo.has(/^[^\s:]+/u.exec(f)?.[0] ?? "")) ? "Open it with ao and save it with any change, which puts that right" : MENDED;
+  const stops = refusedIn(now);
+  const had = new Set(was === null || stops.length === 0 ? [] : refusedIn(was).map((f) => f.key));
+  return [...stops.filter((f) => !had.has(f.key)), ...openFindings("Excel", was === null ? null : bookFaults(was), bookFaults(now), fix)];
 }
 
 export interface BookChange {

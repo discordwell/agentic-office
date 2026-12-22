@@ -1,7 +1,8 @@
 // What Excel is known to repair or take out as it opens a workbook whose parts all read well, as other programs write
 // them too: a table with numbers for headings, or over a merge, another table or the sheet's own filter; two validations
 // on one cell, or one whose formula Excel does not take there; a formula with semicolons or one never closed; a sheet, a
-// table or a name called as none may be. Lists that stand twice and ids used twice are core/opc's excel-stops.ts.
+// table or a name called as none may be. Lists that stand twice and ids used twice are core/opc's excel-stops.ts,
+// and what Excel does not open at all book-refused.ts.
 import { formatA1, parseA1, type Area, type RangeAt } from "@agentic-office/types";
 import { tokenizeFormula } from "../../core/formula/index.ts";
 import type { Token } from "../../core/formula/syntax.ts";
@@ -155,18 +156,15 @@ function formulas(s: SheetModel): Finding[] {
 const LONGEST = 31;
 function sheetNamed(s: SheetModel): Finding[] {
   const marks = /[[\]:*?/\\]/u.exec(s.name)?.[0] ?? (/^'|'$/u.test(s.name) ? "'" : null);
-  const why = s.name.trim() === "" ? "is empty" : s.name.length > LONGEST ? `has ${s.name.length} characters, and Excel takes ${LONGEST}` : marks === null ? null : `has a ${marks} in it, which Excel takes in no sheet's name`;
+  const why = s.name.length > LONGEST ? `has ${s.name.length} characters, and Excel takes ${LONGEST}` : marks === null ? null : `has a ${marks} in it, which Excel takes in no sheet's name`;
   return why === null ? [] : [finding(`sheet ${s.name}`, `sheet "${s.name}"`, `its name ${why}, so it is renamed as the file opens`, "Give it another name, in the formulas that name it too")];
 }
 
-/** What Excel takes for a name: a letter, _ or \\ first, then letters, figures, dots and _. */
-const NAME = /^[\p{L}_\\][\p{L}\p{M}\p{N}._\\?]*$/u;
-
 function named(m: WorkbookModel): Finding[] {
   const tables = m.sheets.flatMap((s) => s.tables.filter((t) => asCell(t.name)).map((t) => ({ at: on(s, [a1(t.range)]), what: "the table", name: t.name })));
-  const names = m.names.flatMap((n) => (n.builtin === null && !n.hidden && (!NAME.test(n.name) || asCell(n.name)) ? [{ at: "the workbook's names", what: "the name", name: n.name }] : []));
+  const names = m.names.flatMap((n) => (n.builtin === null && !n.hidden && !n.name.includes("-") && (/\s|^\d/u.test(n.name) || asCell(n.name)) ? [{ at: "the workbook's names", what: "the name", name: n.name }] : []));
   return [...tables, ...names].map(({ at, what, name }) =>
-    finding(`name ${name}`, at, `${what} "${name}" ${asCell(name) ? "reads as a cell" : /\s|^\d/u.test(name) ? "holds a space or starts with a digit" : "holds a mark that no name may"}, and Excel repairs the file over it`, `Call it ${asCell(name) ? `${name}_` : name.trim().replace(/[^\p{L}\p{M}\p{N}._]+/gu, "_").replace(/^(?=[\d.])/u, "_")} or the like, in the formulas that name it too`),
+    finding(`name ${name}`, at, `${what} "${name}" ${asCell(name) ? "reads as a cell" : "holds a space or starts with a digit"}, and Excel repairs the file over it`, `Call it ${asCell(name) ? `${name}_` : name.trim().replace(/\s+/gu, "_").replace(/^(?=\d)/u, "_")} or the like, in the formulas that name it too`),
   );
 }
 
