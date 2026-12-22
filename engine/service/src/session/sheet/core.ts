@@ -55,14 +55,23 @@ export const SHEET_WRITES: readonly string[] = [
 
 type Opened = { readonly doc: SheetState["doc"]; readonly model: SheetState["model"] };
 
-/** The workbook as its draft starts: with what an earlier ao left broken in it mended, so that a save writes it so. */
-function readBook(opened: ReturnType<typeof openPackage>) {
+type PackageRead = ReturnType<typeof openPackage>;
+
+function readBook(opened: PackageRead) {
   if (!opened.ok) return opened;
   const read = readWorkbook(opened.doc);
   if (!read.ok) return { ok: false as const, refusal: read.refusal };
-  const doc = mended(opened.doc, read.model.sheets.flatMap((s) => s.part ?? []));
-  const again = doc === opened.doc ? read : readWorkbook(doc);
-  return { ok: true as const, book: (again.ok ? { doc, model: again.model } : { doc: opened.doc, model: read.model }) satisfies Opened };
+  return { ok: true as const, book: { doc: opened.doc, model: read.model } satisfies Opened };
+}
+
+/** The workbook as its draft starts: with what an earlier ao left broken in it mended, so that a save writes it so. */
+function bookMended(opened: PackageRead) {
+  const read = readBook(opened);
+  if (!read.ok) return read;
+  const doc = mended(read.book.doc, read.book.model.sheets.flatMap((s) => s.part ?? []));
+  if (doc === read.book.doc) return read;
+  const again = readBook({ ok: true, doc });
+  return again.ok ? again : read;
 }
 
 /** The tool host's date for TODAY and NOW: "2026-11-24". */
@@ -103,7 +112,7 @@ export function sheetCore(deps: DocSessionDeps): SheetCore {
     covers: SHEET_COVERS,
     finishWithWrites: (file) => armOf(file).finishWithWrites,
     async open(bytes, version, limits) {
-      const r = readBook(openPackage(bytes, limits, ["spreadsheet"]));
+      const r = bookMended(openPackage(bytes, limits, ["spreadsheet"]));
       if (!r.ok) return r;
       const open =
         checked.get(version) ??
