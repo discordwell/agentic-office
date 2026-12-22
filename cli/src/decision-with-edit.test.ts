@@ -1,7 +1,7 @@
 // One save that accepts or rejects a reviewer's tracked changes of a line and edits other words of the same line writes
 // both: the decision is taken and the new words stand in the line, tracked in the saver's name where the save tracks.
-// The reviewer's other changes of the line stay pending. Where the edit is of the very words the decision puts back,
-// that line alone is left out, with the line to write, and the save's other lines are written.
+// The reviewer's other changes of the line stay pending. A rejected deletion's words typed back stand once. Where the
+// edit types others in their place, that line alone is left out, and the save's other lines are written.
 import { afterEach, describe, expect, it } from "vitest";
 import { runAo } from "./cli.ts";
 import { bodyLines, editBody, removeCopies } from "./testing/files.ts";
@@ -151,13 +151,13 @@ describe.each(SAVES)("saved $how", ({ flags, how }) => {
     expect(mainXml(file)).not.toContain("<w:rPrChange");
   });
 
-  it("a rejected deletion's words typed back in a table's cell leave the row out with the line to write", async () => {
+  it("a rejected deletion's words typed back in a table's cell stand there once", async () => {
     const file = fuelTable();
-    const before = wordsOf(decided(file, "accept"));
     const out = await saved(file, flags, { "or paraffin": "reject" }, [["petrol to", "petrol or paraffin to"]]);
-    expect(out.exit).toBe(1);
-    expect(out.text).toContain("| Fuel | The dock sells diesel and petrol to every **visiting** boat from May. |");
-    expect(wordsOf(decided(file, "accept"))).toBe(before);
+    expect(out.exit, out.text).toBe(0);
+    expect(wordsOf(decided(file, "accept"))).toContain(
+      "The dock sells diesel and petrol or paraffin to every visiting boat from May.",
+    );
   });
 
   it.each<[string, Partial<Record<Change, Choice>>]>([
@@ -212,18 +212,19 @@ describe.each(SAVES)("saved $how", ({ flags, how }) => {
     expect(wordsOf(decided(file, "reject"))).toContain(reads({ "and petrol": "reject" }, "reject"));
   });
 
-  it("a rejected deletion's words typed back leave that line out with the line to write, and the rest is saved", async () => {
+  it("other words typed where a rejected deletion's come back leave that line out, and the rest is saved", async () => {
     const file = fuelFile();
     await runAo(["open", file], {});
     editBody(file, (lines) =>
       deciding(lines, { "or paraffin": "reject" }).map((l) =>
-        l.includes("↳") ? l : l.replace("petrol to", "petrol or paraffin to").replace("Water is", "Water and ice are"),
+        l.includes("↳") ? l : l.replace("petrol to", "petrol or kerosene to").replace("Water is", "Water and ice are"),
       ),
     );
     const out = await runAo(["save", file, ...flags], {});
     expect(out.text).toContain('The reject puts "or paraffin" back in this line itself');
-    expect(out.text).toContain("The dock sells diesel and petrol to every **visiting** boat from May.");
+    expect(out.text).toContain('write accept on that ↳ line, which leaves "or paraffin" out');
     expect(wordsOf(decided(file, "accept"))).toContain("Water and ice are free.");
+    expect(wordsOf(decided(file, "accept"))).not.toContain("kerosene");
   });
 
   describe("a run the reviewer moved in the line", () => {
