@@ -16,6 +16,31 @@ export interface Unsaid {
   readonly legend: boolean;
   /** Its legend is said to lie over the plot, and nobody set a place for it or for the plot. */
   readonly legendOn: boolean;
+  /** The settings its labels leave unsaid of what stands beside each value, and those of them that show something there. */
+  readonly labels: { readonly unsaid: readonly LabelPart[]; readonly seen: readonly LabelPart[] };
+}
+
+/** What a data label can show beside its value, by the name of the setting. */
+export type LabelPart = "showSerName" | "showCatName" | "showLegendKey" | "showPercent";
+const PARTS: readonly LabelPart[] = ["showSerName", "showCatName", "showLegendKey", "showPercent"];
+const SHOWS = [...PARTS, "showVal", "showBubbleSize"];
+/** The kinds whose labels show a share. */
+const SHARES = /^(?:pie|pie3D|ofPie|doughnut)Chart$/u;
+
+/** What its labels leave unsaid: its series' own labels, or those of the plot they stand in, where they show anything. */
+function labelsUnsaid(t: XmlTokens, read: ChartRead): Unsaid["labels"] {
+  const found = read.series.map((s) => {
+    const plot = read.plots[s.plot];
+    const el = kid(t, s.el, "dLbls", CHART) ?? (plot === undefined ? undefined : kid(t, plot.el, "dLbls", CHART));
+    const said = (name: string): boolean | null => {
+      const k = el === undefined ? undefined : kid(t, el, name, CHART);
+      return k === undefined ? null : bool(attr(t, k, "val"), true);
+    };
+    const unsaid = SHOWS.some((n) => said(n) === true) ? PARTS.filter((n) => said(n) === null) : [];
+    return { unsaid, seen: unsaid.filter((n) => n !== "showPercent" || SHARES.test(plot?.local ?? "")) };
+  });
+  const of = (what: "unsaid" | "seen"): LabelPart[] => PARTS.filter((n) => found.some((f) => f[what].includes(n)));
+  return { unsaid: of("unsaid"), seen: of("seen") };
 }
 
 export function unsaidIn(t: XmlTokens, read: ChartRead): Unsaid {
@@ -38,6 +63,7 @@ export function unsaidIn(t: XmlTokens, read: ChartRead): Unsaid {
     title: none(chart, "title", "overlay"),
     axisTitles: read.axes.some((a) => !a.deleted && !gone.includes(a) && none(a.el, "title", "overlay")),
     legend: none(chart, "legend", "overlay"),
+    labels: labelsUnsaid(t, read),
     legendOn: !placed && overlay !== undefined && bool(attr(t, overlay, "val"), true),
   };
 }

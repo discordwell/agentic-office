@@ -11,7 +11,7 @@ import { cutOff } from "./chart-ends.ts";
 import { brought, type ChartFault } from "./chart-faults.ts";
 import { labelsOver } from "./chart-labels.ts";
 import { unlikeCells } from "./chart-stored.ts";
-import { legendOver } from "./chart-unsaid.ts";
+import { labelsUnsaid, legendOver } from "./chart-unsaid.ts";
 import type { DeckLook } from "./parts.ts";
 
 type Said = Pick<ChartFault, "what" | "seen" | "fix" | "rank"> & { readonly reach?: number };
@@ -47,6 +47,7 @@ function faultsOf(deck: DeckRead, p: PieceModel, slide: string, alone: boolean):
     const drawn = [
       unlikeSheet(deck, part, t, read),
       legendOver(unsaid, "python-pptx: `legend.include_in_layout = False`"),
+      labelsUnsaid(unsaid, deck.doc),
       labelsOver(t, read, { w: p.box.w / EMU_PT, h: p.box.h / EMU_PT }),
       ...cutOff(t, read),
     ];

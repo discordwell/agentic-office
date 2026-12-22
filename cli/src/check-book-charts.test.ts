@@ -205,3 +205,24 @@ describe("ao check of a workbook's chart whose labels print over each other", ()
     expect(await said(at([14, 9, 21], 150))).toEqual([]);
   });
 });
+
+describe("ao check of a workbook's chart whose labels leave unsaid what they show", () => {
+  const labels = (says: string): Edit => (b) => withChartXml(b, (x) => x.replace(/(<\/c:ser>)(?!.*<\/c:ser>)/su, `$1<c:dLbls>${says}</c:dLbls>`));
+  const [VALUE, REST] = ['<c:showVal val="1"/>', ["LegendKey", "CatName", "SerName", "Percent"].map((n) => `<c:show${n} val="0"/>`).join("")];
+
+  it("names what stands beside each value, once, with the settings to say", async () => {
+    expect(await said(jars({ edits: [labels(VALUE)] }))).toEqual([
+      `${CHART}its labels show the series' name, the category and the legend's key beside each value, as LibreOffice draws what a file leaves unsaid. Set \`showSerName\`, \`showCatName\`, \`showLegendKey\` and \`showPercent\` to False in its data labels.`,
+    ]);
+    expect(await said(jars({ edits: [labels(`${VALUE}<c:showCatName val="1"/><c:showLegendKey val="0"/>`)] }))).toEqual([
+      `${CHART}its labels show the series' name beside each value, as LibreOffice draws what a file leaves unsaid. Set \`showSerName\` and \`showPercent\` to False in its data labels.`,
+    ]);
+  });
+
+  it("is silent where they say it, where they show nothing, and in a file of Office 2007", async () => {
+    expect(await said(jars({ edits: [labels(`${VALUE}${REST}`)] }))).toEqual([]);
+    expect(await said(jars({ edits: [labels('<c:showVal val="0"/>')] }))).toEqual([]);
+    expect(await said(jars({ edits: [labels(`${VALUE}${REST.replace(/<c:showPercent[^>]*>/u, "")}`)] }))).toEqual([]);
+    expect(await said(jars({ edits: [labels(VALUE), program("Microsoft Excel", "12.0000")] }))).toEqual([]);
+  });
+});

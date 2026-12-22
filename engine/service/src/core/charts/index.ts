@@ -41,7 +41,7 @@ export { EMU_PT, labelRoom, labelsFitted, type Frame, type LabelRoom } from "./l
 export { heldBy, leavesHidden, type HeldBy } from "./held-by.ts";
 export { pastEnds, type PastEnd } from "./past-ends.ts";
 export { labelledSeries } from "./series-labels.ts";
-export { unsaidIn, type Unsaid } from "./unsaid.ts";
+export { unsaidIn, type LabelPart, type Unsaid } from "./unsaid.ts";
 export { inkSplices, seriesInked } from "./series-ink.ts";
 export { categoryPoints } from "./category-values.ts";
 export { kindOfPlaces, placeSeries, placesOf, secondValueAxis } from "./combine.ts";

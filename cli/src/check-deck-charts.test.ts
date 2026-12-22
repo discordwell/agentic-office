@@ -91,6 +91,14 @@ describe("ao check of a deck's chart", () => {
     expect(await said(scripted(near, (x) => relabelled(x, 20)), near)).toEqual([expect.stringContaining("the values on its bars print over each other, at 20 pt. ")]);
   });
 
+  it("names what its labels show beside each value, as they leave it unsaid", async () => {
+    const old = await nets();
+    const bare = (x: string): string => x.replace(/<c:dLbls>.*?<\/c:dLbls>/gsu, '<c:dLbls><c:showVal val="1"/></c:dLbls>');
+    expect(await said(scripted(old, bare), old)).toEqual([
+      `${CHART}its labels show the series' name, the category and the legend's key beside each value, as LibreOffice draws what a file leaves unsaid. Set \`showSerName\`, \`showCatName\`, \`showLegendKey\` and \`showPercent\` to False in its data labels.`,
+    ]);
+  });
+
   it("names a figure past the end its scale was given, and what a stack comes to past it", async () => {
     const old = await nets();
     const to = (max: number, edit = (x: string): string => x): string =>

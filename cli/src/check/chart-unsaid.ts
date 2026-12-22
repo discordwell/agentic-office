@@ -1,18 +1,25 @@
 // Settings of a chart that its part leaves unsaid (core/charts/unsaid.ts). Since 3.1.4 openpyxl's files name a program of
 // their own, and Excel takes what such a file leaves unsaid as on: it shows the chart with no axes and with the title and
-// the legend over the bars. What it does with another program's file is not known here, so nothing is said of one.
+// the legend over the bars. What it does with another program's file is not known here, so nothing is said of its axes.
+// LibreOffice takes a data label's unsaid settings as on in every file but Office 2007's.
 import type { OpenDocument } from "@agentic-office/contracts";
 import { listed } from "@agentic-office/service/ao/check";
-import type { Unsaid } from "@agentic-office/service/core/charts";
+import type { LabelPart, Unsaid } from "@agentic-office/service/core/charts";
 import { partXml } from "@agentic-office/service/core/opc";
 import type { PartName } from "@agentic-office/types";
 import type { ChartFault } from "./chart-faults.ts";
 
-/** Whether it is a file whose unsaid settings Excel takes as on. */
-export function takenAsOn(doc: OpenDocument): boolean {
+/** A fact of the program that wrote the file, as docProps/app.xml states it; "" where it does not. */
+function stated(doc: OpenDocument, name: "Application" | "AppVersion"): string {
   const app = partXml(doc, "/docProps/app.xml" as PartName);
-  return app?.ok === true && /<(?:\w+:)?Application>[^<]*compatible \/ openpyxl/iu.test(app.xml.text);
+  return app?.ok === true ? (new RegExp(`<(?:\\w+:)?${name}>([^<]*)<`, "u").exec(app.xml.text)?.[1] ?? "") : "";
 }
+
+/** Whether it is a file whose unsaid settings Excel takes as on. */
+export const takenAsOn = (doc: OpenDocument): boolean => /compatible \/ openpyxl/iu.test(stated(doc, "Application"));
+
+/** Whether it is a file of Office 2007, which left out what was off. */
+const of2007 = (doc: OpenDocument): boolean => /^Microsoft/iu.test(stated(doc, "Application")) && stated(doc, "AppVersion").startsWith("12.");
 
 type Said = Pick<ChartFault, "what" | "seen" | "fix" | "rank">;
 
@@ -28,4 +35,18 @@ export function unsaidSaid(u: Unsaid): Said | null {
   const lays = over.length === 0 ? "" : `${u.axes === 0 ? "Excel lays" : ", and lays"} its ${listed(over)} over the plot`;
   const set = [...(u.axes === 0 ? [] : ["`delete = False` on its x_axis and its y_axis"]), ...(over.length === 0 ? [] : [`\`overlay = False\` on its ${listed(over)}`])];
   return { what: "unsaid", seen: `${u.axes === 0 ? "" : `Excel draws it with ${axes}`}${lays}`, fix: `Set ${set.join(" and ")}, which the file leaves unsaid`, rank: 1 };
+}
+
+const BESIDE: Readonly<Record<LabelPart, string>> = { showSerName: "the series' name", showCatName: "the category", showLegendKey: "the legend's key", showPercent: "its share" };
+
+/** Labels meant to show the value that show more; null where each says what it shows, or its file is read so. */
+export function labelsUnsaid(u: Unsaid, doc: OpenDocument): Said | null {
+  const { unsaid, seen } = u.labels;
+  if (seen.length === 0 || of2007(doc)) return null;
+  return {
+    what: "labels unsaid",
+    seen: `its labels show ${listed(seen.map((n) => BESIDE[n]))} beside each value, as LibreOffice draws what a file leaves unsaid`,
+    fix: `Set ${listed(unsaid.map((n) => `\`${n}\``))} to False in its data labels`,
+    rank: 2,
+  };
 }

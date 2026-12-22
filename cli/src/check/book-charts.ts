@@ -17,7 +17,7 @@ import { cutOff } from "./chart-ends.ts";
 import { readsHeading } from "./chart-heading.ts";
 import { labelsOver } from "./chart-labels.ts";
 import { unlikeCells } from "./chart-stored.ts";
-import { legendOver, takenAsOn, unsaidSaid } from "./chart-unsaid.ts";
+import { labelsUnsaid, legendOver, takenAsOn, unsaidSaid } from "./chart-unsaid.ts";
 import type { BookLook } from "./parts.ts";
 
 type Said = Pick<ChartFault, "what" | "seen" | "fix" | "rank"> & { readonly reach?: number };
@@ -97,6 +97,7 @@ function faultsOn(doc: OpenDocument, model: WorkbookModel, sheet: SheetModel): C
       d === undefined ? null : lyingOver(sheet, d, drawn),
       x === null ? null : legendOver(unsaidIn(x.t, x.read), "openpyxl: `legend.overlay = False`"),
       x === null || !on ? null : unsaidSaid(unsaidIn(x.t, x.read)),
+      x === null ? null : labelsUnsaid(unsaidIn(x.t, x.read), doc),
       x === null || d === undefined ? null : labelsOver(x.t, x.drawn, { w: d.x.to - d.x.from, h: d.y.to - d.y.from }),
       x === null || none !== null ? null : storedOld(x.t, x.read, model),
       ...(x === null ? [] : cutOff(x.t, x.drawn)),
