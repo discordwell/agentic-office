@@ -92,7 +92,7 @@ export function scanChart(t: XmlTokens, world: RefWorld): Scan {
 
 const CLIENT = /<(?:([\w.-]+):)?ClientData\b([^>]*)>([\s\S]*?)<\/(?:[\w.-]+:)?ClientData>/gu;
 const FIELD = (name: string): RegExp =>
-  new RegExp(`<(?:[\\w.-]+:)?${name}>([^<]*)</(?:[\\w.-]+:)?${name}>`, "u");
+  new RegExp(`<(?:[\\w.-]+:)?${name}(?:\\s[^>]*)?>([^<]*)</(?:[\\w.-]+:)?${name}>`, "u");
 const FORMULA_FIELDS = ["FmlaLink", "FmlaRange", "FmlaGroup", "FmlaTxbx", "FmlaPict"];
 
 /** One VML shape's cells: its note's x:Row and x:Column, and its x:Anchor box (left col, top row, right, bottom). */

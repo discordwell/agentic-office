@@ -2,11 +2,11 @@
 // the words' run, its paragraph or, for a title the program words itself, in the title's c:txPr, and its place and fill
 // beside them. Only the words change; what stood after the first run goes with the old words.
 import { kid, kids } from "../sml/xml.ts";
-import { elementRange } from "../xml/access.ts";
+import { elementRange, prefixOf, tagName, tokenText } from "../xml/access.ts";
 import { escapeText } from "../xml/escape.ts";
 import type { XmlSplice } from "../xml/patch.ts";
 import type { XmlTokens } from "../xml/tokenize.ts";
-import { boundPrefix } from "./colours.ts";
+import { drawingMl } from "./colours.ts";
 import { A, CHART } from "./read.ts";
 
 const slice = (t: XmlTokens, el: number | undefined): string => {
@@ -23,21 +23,22 @@ function inFirstRun(t: XmlTokens, rich: number, text: string): XmlSplice[] | nul
   const words = run === undefined ? undefined : kid(t, run, "t", A);
   if (para === undefined || run === undefined || words === undefined) return null;
   const others = ["r", "br", "fld"].flatMap((name) => kids(t, para, name, A)).filter((k) => k !== run);
-  const name = /^<([^\s/>]+)/u.exec(slice(t, words))?.[1] ?? "a:t";
+  const open = tokenText(t, words).replace(/\s*\/?>$/u, ">");
   return [
-    { ...elementRange(t, words), text: `<${name}>${escapeText(text)}</${name}>` },
+    { ...elementRange(t, words), text: `${open}${escapeText(text)}</${tagName(t, words)}>` },
     ...[...others, ...paras.filter((p) => p !== para)].map((k) => ({ ...elementRange(t, k), text: "" })),
   ];
 }
 
 /** A c:tx of `text` in the look of a text body with no run of its own. */
-function worded(t: XmlTokens, body: number, a: string, c: string, text: string): string {
+function worded(t: XmlTokens, body: number, c: string, text: string): string {
+  const { a, ns } = drawingMl(t, c);
   const para = kid(t, body, "p", A);
   const ppr = para === undefined ? undefined : kid(t, para, "pPr", A);
-  const look = slice(t, ppr === undefined ? undefined : kid(t, ppr, "defRPr", A)).replaceAll(`${a}defRPr`, `${a}rPr`);
+  const look = slice(t, ppr === undefined ? undefined : kid(t, ppr, "defRPr", A)).replaceAll(/^(<[^\s/>]*?)defRPr|(<\/[^\s>]*?)defRPr(?=\s*>$)/gu, "$1$2rPr");
   const run = `<${a}r>${look}<${a}t>${escapeText(text)}</${a}t></${a}r>`;
   const before = slice(t, kid(t, body, "bodyPr", A)) + slice(t, kid(t, body, "lstStyle", A));
-  return `<${c}tx><${c}rich>${before}<${a}p>${slice(t, ppr)}${run}</${a}p></${c}rich></${c}tx>`;
+  return `<${c}tx${ns}><${c}rich>${before}<${a}p>${slice(t, ppr)}${run}</${a}p></${c}rich></${c}tx>`;
 }
 
 /** The splices that give a c:title the words `text` in the look it has; null where it states none to keep. */
@@ -48,9 +49,9 @@ export function titleWords(t: XmlTokens, title: number, text: string): XmlSplice
   if (said !== null) return said;
   const own = kid(t, title, "txPr", CHART);
   const body = rich ?? own;
-  const [a, c] = [boundPrefix(t, A), boundPrefix(t, CHART)];
-  if (body === undefined || a === null || c === null) return null;
-  const made = worded(t, body, a, c, text);
+  if (body === undefined) return null;
+  const prefix = prefixOf(tagName(t, title));
+  const made = worded(t, body, prefix === "" ? "" : `${prefix}:`, text);
   const first = t.start[title + 1] ?? 0;
   const put = tx === undefined ? { from: first, to: first, text: made } : { ...elementRange(t, tx), text: made };
   return own === undefined ? [put] : [put, { ...elementRange(t, own), text: "" }];

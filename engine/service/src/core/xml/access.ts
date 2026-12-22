@@ -77,6 +77,9 @@ export function resolvePrefix(t: XmlTokens, i: number, prefix: string): string |
   return prefix === "" ? "" : undefined;
 }
 
+/** The prefix `wish` for a new element to declare on itself, or another where its own name's, `own` ("a:"), is that one. */
+export const prefixBeside = (own: string, wish: string): string => (own === `${wish}:` ? `${wish}1` : wish);
+
 /** The namespace of element i's name. */
 export function namespaceOf(t: XmlTokens, i: number): string {
   return resolvePrefix(t, i, prefixOf(tagName(t, i))) ?? "";

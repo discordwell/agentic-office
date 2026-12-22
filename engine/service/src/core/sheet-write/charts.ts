@@ -49,12 +49,12 @@ import { childNamed } from "../refs/sheet-xml.ts";
 import type { ChartModel, SheetModel } from "../sml/index.ts";
 import { relOfType } from "../sml/book-parts.ts";
 import { CHART, XDR } from "../sml/strict.ts";
-import { attributesOf, childElements, elementRange, localName, tagName } from "../xml/access.ts";
+import { attributesOf, childElements, elementRange, localName, prefixBeside, tagName } from "../xml/access.ts";
 import { escapeAttribute, escapeText } from "../xml/escape.ts";
 import type { XmlTokens } from "../xml/tokenize.ts";
 import { setAxes } from "./chart-axes.ts";
 import { prefixOf, seriesFrom, seriesSplices } from "./chart-series.ts";
-import { cellPrefix } from "./rows.ts";
+import { relElement } from "./rows.ts";
 
 const A = "http://schemas.openxmlformats.org/drawingml/2006/main";
 const R = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
@@ -174,7 +174,7 @@ function drawingOf(plan: PartPlan, part: PartName, { used, drawings }: ChartRoom
   const t = plan.tokens(part);
   const rid = plan.relate(part, relType("drawing"), { part: name });
   const slot = drawingSlot(t);
-  plan.splice(part, { from: slot, to: slot, text: `<${cellPrefix(t)}drawing xmlns:r="${R}" r:id="${rid}"/>` });
+  plan.splice(part, { from: slot, to: slot, text: relElement(t, "drawing", rid) });
   return d;
 }
 
@@ -214,8 +214,10 @@ export interface ChartEdit extends ChartLookIn {
   readonly axes?: { readonly categories?: string | null; readonly values?: string | null };
   readonly numberFormat?: string | null;
 }
-const titleXml = (p: string, title: string): string =>
-  `<${p}title xmlns:a="${A}"><${p}tx><${p}rich><a:bodyPr/><a:p><a:r><a:t>${escapeText(title)}</a:t></a:r></a:p></${p}rich></${p}tx><${p}overlay val="0"/></${p}title>`;
+const titleXml = (p: string, title: string): string => {
+  const a = prefixBeside(p, "a");
+  return `<${p}title xmlns:${a}="${A}"><${p}tx><${p}rich><${a}:bodyPr/><${a}:p><${a}:r><${a}:t>${escapeText(title)}</${a}:t></${a}:r></${a}:p></${p}rich></${p}tx><${p}overlay val="0"/></${p}title>`;
+};
 
 /** The chart's title set, one that stands in its own look, or taken off for null; autoTitleDeleted kept in step. */
 function setTitle(

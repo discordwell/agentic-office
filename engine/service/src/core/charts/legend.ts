@@ -6,7 +6,7 @@ import { elementRange, tagName } from "../xml/access.ts";
 import type { XmlSplice } from "../xml/patch.ts";
 import type { XmlTokens } from "../xml/tokenize.ts";
 import { kid } from "../sml/xml.ts";
-import { boundPrefix } from "./colours.ts";
+import { drawingMl } from "./colours.ts";
 import { A, CHART } from "./read.ts";
 
 /** Office's words for a legend's place, by the value the file holds. */
@@ -23,9 +23,7 @@ export const legendWords = (pos: string): string => Object.entries(LEGEND_WORDS)
 /** A new legend's text at `sz` hundredths of a point, in the chart's own colour and face. */
 function textXml(t: XmlTokens, c: string, sz: number | null): string {
   if (sz === null) return "";
-  const bound = boundPrefix(t, A);
-  const a = bound ?? "a:";
-  const ns = bound === null ? ` xmlns:a="${A}"` : "";
+  const { a, ns } = drawingMl(t, c);
   return `<${c}txPr${ns}><${a}bodyPr/><${a}lstStyle/><${a}p><${a}pPr><${a}defRPr sz="${sz}"/></${a}pPr><${a}endParaRPr lang="en-US"/></${a}p></${c}txPr>`;
 }
 

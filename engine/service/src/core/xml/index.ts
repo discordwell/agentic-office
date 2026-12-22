@@ -6,6 +6,7 @@ export {
   isElement,
   localName,
   namespaceOf,
+  prefixBeside,
   prefixOf,
   resolvePrefix,
   tagName,

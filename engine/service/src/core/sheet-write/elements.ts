@@ -6,19 +6,24 @@ import {
   decodeAttribute,
   escapeAttribute,
   localName,
+  namespaceOf,
+  prefixOf,
   tagName,
   type XmlTokens,
 } from "../xml/index.ts";
 
 export interface El {
+  /** Its local name; of another namespace than the part's own, as an extension's in <extLst>, its name with its prefix. */
   readonly name: string;
   readonly attrs: ReadonlyMap<string, string>;
   readonly kids: readonly El[];
 }
 
 export function readEl(t: XmlTokens, i: number): El {
+  const name = tagName(t, i);
+  const own = prefixOf(name) === prefixOf(tagName(t, t.root)) || namespaceOf(t, i) === namespaceOf(t, t.root);
   return {
-    name: localName(tagName(t, i)),
+    name: own ? localName(name) : name,
     attrs: new Map(attributesOf(t, i).map((a) => [a.name, decodeAttribute(a.raw)])),
     kids: childElements(t, i).map((k) => readEl(t, k)),
   };
@@ -26,14 +31,14 @@ export function readEl(t: XmlTokens, i: number): El {
 
 /** Equal entries have equal keys: attributes in name order, children in name order (CT_Font is a choice set). */
 export function keyOf(e: El): string {
-  const attrs = [...e.attrs].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+  const attrs = [...e.attrs].filter(([k]) => !/^xmlns(?::|$)/u.test(k)).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
   const kids = e.kids.map(keyOf).sort();
   return `${e.name}[${attrs.map(([k, v]) => `${k}=${v}`).join(",")}](${kids.join(",")})`;
 }
 
 export function writeEl(e: El, prefix: string): string {
   const attrs = [...e.attrs].map(([k, v]) => ` ${k}="${escapeAttribute(v, '"')}"`).join("");
-  const tag = `${prefix}${e.name}`;
+  const tag = e.name.includes(":") ? e.name : `${prefix}${e.name}`;
   return e.kids.length === 0
     ? `<${tag}${attrs}/>`
     : `<${tag}${attrs}>${e.kids.map((k) => writeEl(k, prefix)).join("")}</${tag}>`;

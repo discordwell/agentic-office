@@ -2,24 +2,24 @@
 // and a VML shape Excel draws it with (its x:Row and x:Column from 0, hidden until hovered), all through the one
 // package writer. A sheet with no notes gets both parts, their relationships and <legacyDrawing>. VML is read and
 // spliced as text, as core/refs does: it need not be well formed. A shape put into a part another program wrote names
-// its own namespaces, as that part may declare them under other prefixes or on each shape alone. A note's text replaces the old one in the old one's
-// runs' looks; a deleted note's comment and shape go.
+// its own namespaces, as that part may declare them under other prefixes or on each shape alone. A note's text replaces
+// the old one in the old one's runs' looks; a deleted note's comment and shape go.
 import { columnLetters, type PartName } from "@agentic-office/types";
 import { xstring } from "../calc/cells.ts";
 import { relType, type PartPlan } from "../deck-write/parts.ts";
 import { nextPartName, XML_DECLARATION } from "../opc/edits.ts";
 import { packageParts, partBytes, relationshipsOf } from "../opc/index.ts";
 import { childNamed, childrenNamed, listSplices, removal } from "../refs/sheet-xml.ts";
+import { boxField, noteShapes, type NoteShape } from "../refs/parts/note-shapes.ts";
 import type { SheetModel } from "../sml/index.ts";
 import { relOfType } from "../sml/book-parts.ts";
 import { attributesOf, elementRange, escapeText, type XmlSplice } from "../xml/index.ts";
 import { textContent } from "../xml/access.ts";
 import type { XmlTokens } from "../xml/tokenize.ts";
 import { noteBox } from "./note-box.ts";
-import { cellPrefix } from "./rows.ts";
+import { cellPrefix, relElement } from "./rows.ts";
 
 const SML = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
-const R = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
 const COMMENTS_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.comments+xml";
 const VML_TYPE = "application/vnd.openxmlformats-officedocument.vmlDrawing";
 /** CT_Worksheet's children after <legacyDrawing>. */
@@ -39,7 +39,6 @@ const VML_NAMES =
 const NOTE_TYPE = "_x0000_t202";
 const shapeType = (names: string): string =>
   `<v:shapetype${names} id="${NOTE_TYPE}" coordsize="21600,21600" o:spt="202" path="m,l,21600r21600,l21600,xe"><v:stroke joinstyle="miter"/><v:path gradientshapeok="t" o:connecttype="rect"/></v:shapetype>`;
-const SHAPE = /<(?:[\w.-]+:)?shape\b[\s\S]*?<\/(?:[\w.-]+:)?shape>/gu;
 
 export interface NoteWrite {
   readonly row: number;
@@ -143,13 +142,12 @@ function vmlAfter(
   had: ReadonlySet<string>,
   sheet: SheetModel,
 ): string {
-  const at = (s: string) => {
-    const row = /<(?:[\w.-]+:)?Row>(\d+)</u.exec(s)?.[1];
-    const col = /<(?:[\w.-]+:)?Column>(\d+)</u.exec(s)?.[1];
-    return row === undefined || col === undefined ? "" : `${Number(row) + 1},${Number(col) + 1}`;
-  };
+  const cellOf = (s: NoteShape): string =>
+    [boxField(s, "Row"), boxField(s, "Column")].map((f) => (f === null ? "" : Number(f.value) + 1)).join();
   const gone = new Set(writes.filter((w) => w.text === null).map((w) => `${w.row},${w.col}`));
-  const out = text.replace(SHAPE, (s) => (/ObjectType="Note"/u.test(s) && gone.has(at(s)) ? "" : s));
+  const out = noteShapes(text)
+    .filter((s) => gone.has(cellOf(s)))
+    .reduceRight((left, s) => left.slice(0, s.from) + left.slice(s.to), text);
   const top = Math.max(1024, ...[...out.matchAll(/_x0000_s(\d+)/gu)].map((m) => Number(m[1])));
   const names = ` ${VML_NAMES}`;
   const fresh = shapesOf(writes.filter((w) => !had.has(`${w.row},${w.col}`)), top, sheet, names);
@@ -253,7 +251,7 @@ function freshParts(
   plan.splice(sheet.part, {
     from: at,
     to: at,
-    text: `<${cellPrefix(t)}legacyDrawing xmlns:r="${R}" r:id="${rid}"/>`,
+    text: relElement(t, "legacyDrawing", rid),
   });
 }
 

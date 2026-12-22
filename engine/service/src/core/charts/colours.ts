@@ -6,7 +6,7 @@ import type { OpenDocument } from "@agentic-office/contracts";
 import type { PartName } from "@agentic-office/types";
 import { partXml, relationshipsOf } from "../opc/index.ts";
 import { attr, descendants, int, kid } from "../sml/xml.ts";
-import { attributesOf, childElements, elementRange, localName, tagName } from "../xml/access.ts";
+import { attributesOf, childElements, elementRange, localName, prefixBeside, tagName } from "../xml/access.ts";
 import type { XmlTokens } from "../xml/tokenize.ts";
 import { A, CHART } from "./read.ts";
 import { shadeAt, shadeMods } from "./shades.ts";
@@ -36,6 +36,13 @@ const AUTOMATIC: Colour = { xml: null, name: "automatic", own: false };
 export function boundPrefix(t: XmlTokens, uri: string): string | null {
   const a = attributesOf(t, t.root).find((x) => x.name.startsWith("xmlns:") && x.raw === uri);
   return a === undefined ? null : `${a.name.slice("xmlns:".length)}:`;
+}
+
+/** DrawingML's prefix in the part, and what a new element named with the prefix `own` declares where the root binds none. */
+export function drawingMl(t: XmlTokens, own: string): { readonly a: string; readonly ns: string } {
+  const bound = boundPrefix(t, A);
+  const a = prefixBeside(own, "a");
+  return bound === null ? { a: `${a}:`, ns: ` xmlns:${a}="${A}"` } : { a: bound, ns: "" };
 }
 
 const slice = (t: XmlTokens, el: number): string => {

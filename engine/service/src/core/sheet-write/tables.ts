@@ -8,9 +8,8 @@ import { nextPartName, XML_DECLARATION } from "../opc/edits.ts";
 import { childNamed, childrenNamed, listSplices } from "../refs/sheet-xml.ts";
 import { SML } from "../sml/strict.ts";
 import { escapeAttribute } from "../xml/escape.ts";
-import { cellPrefix } from "./rows.ts";
+import { relElement } from "./rows.ts";
 
-const R = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
 const TABLE_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.table+xml";
 const q = (s: string): string => `"${escapeAttribute(s, '"')}"`;
 
@@ -49,9 +48,8 @@ export function addTable(
 /** The sheet's one <tableParts> with every table the batch adds to it: CT_Worksheet takes no second one. */
 export function nameTables(plan: PartPlan, part: PartName, rids: readonly string[]): void {
   const t = plan.tokens(part);
-  const p = cellPrefix(t);
   const list = childNamed(t, t.root, "tableParts");
   const had = list === undefined ? 0 : childrenNamed(t, list, "tablePart").length;
-  const items = rids.map((rid) => `<${p}tablePart xmlns:r="${R}" r:id="${rid}"/>`).join("");
+  const items = rids.map((rid) => relElement(t, "tablePart", rid)).join("");
   for (const s of listSplices(t, "tableParts", items, ["extLst"], had + rids.length)) plan.splice(part, s);
 }

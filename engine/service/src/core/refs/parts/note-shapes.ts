@@ -28,7 +28,7 @@ export function boxField(
   shape: NoteShape,
   name: "Row" | "Column" | "Anchor",
 ): { readonly value: string; readonly from: number; readonly to: number } | null {
-  const m = new RegExp(`(<(?:[\\w.-]+:)?${name}>)([^<]*)(</(?:[\\w.-]+:)?${name}>)`, "u").exec(shape.body);
+  const m = new RegExp(`(<(?:[\\w.-]+:)?${name}(?:\\s[^>]*)?>)([^<]*)(</(?:[\\w.-]+:)?${name}>)`, "u").exec(shape.body);
   if (m === null) return null;
   const from = shape.from + m.index + (m[1] ?? "").length;
   const value = m[2] ?? "";

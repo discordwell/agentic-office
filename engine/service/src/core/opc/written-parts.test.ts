@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { zip } from "./packages.fixture.ts";
 import { unreadPart } from "./written-parts.ts";
 
+const MC = "http://schemas.openxmlformats.org/markup-compatibility/2006";
 const PLAIN = '<a xmlns:v="urn:v"><v:b n="1"/></a>';
 const UNBOUND = '<a><v:b n="1"/></a>';
 /** As Office writes the drawing of a control: an attribute with no quotes. */
@@ -35,6 +36,24 @@ describe("the parts a save wrote", () => {
     const old = { "ppt/drawings/vmlDrawing1.vml": LOOSE };
     expect(unread(old, { ...old, "ppt/drawings/vmlDrawing2.vml": LOOSE.replace("<a", "<a id='2'") })).toBeNull();
     expect(unread(old, { ...old, "ppt/drawings/vmlDrawing2.vml": UNBOUND })).toBe("/ppt/drawings/vmlDrawing2.vml");
+  });
+
+  it.each([
+    ["mc:Ignorable", (p: string) => `<a xmlns:v="urn:v" xmlns:mc="${MC}" mc:Ignorable="v ${p}"/>`],
+    [
+      "mc:Choice",
+      (p: string) => `<a xmlns:v="urn:v" xmlns:mc="${MC}"><mc:AlternateContent><mc:Choice Requires="${p}"/></mc:AlternateContent></a>`,
+    ],
+  ])("bind each prefix that %s names", (_, xml) => {
+    const [sheet] = PARTS as [string, string, string];
+    expect(unread({ [sheet]: PLAIN }, { [sheet]: xml("x14") })).toBe(`/${sheet}`);
+    expect(unread({ [sheet]: PLAIN }, { [sheet]: xml("v") })).toBeNull();
+    expect(unread({ [sheet]: xml("x14") }, { [sheet]: xml("x14").replace("<a", '<a n="2"') })).toBeNull();
+  });
+
+  it("may say such a name in their words", () => {
+    const [sheet] = PARTS as [string, string, string];
+    expect(unread({ [sheet]: PLAIN }, { [sheet]: '<a Requires="x14">Ignorable="x15"</a>' })).toBeNull();
   });
 
   it("say why, with the place", () => {

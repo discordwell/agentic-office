@@ -7,12 +7,15 @@ import {
   childElements,
   elementRange,
   localName,
+  prefixBeside,
   tagName,
   TOKEN,
   type XmlSplice,
   type XmlTokens,
 } from "../xml/index.ts";
 import type { Src } from "../sml/index.ts";
+
+const R = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
 
 export interface Placement {
   readonly at: CellAt;
@@ -221,4 +224,11 @@ export function cellPrefix(t: XmlTokens): string {
   const name = sheetData === undefined ? tagName(t, t.root) : tagName(t, sheetData);
   const local = localName(name);
   return name.slice(0, name.length - local.length);
+}
+
+/** A new element of the sheet that names relationship `rid`, as <drawing r:id="rId1"/> does. */
+export function relElement(t: XmlTokens, local: string, rid: string): string {
+  const own = cellPrefix(t);
+  const r = prefixBeside(own, "r");
+  return `<${own}${local} xmlns:${r}="${R}" ${r}:id="${rid}"/>`;
 }

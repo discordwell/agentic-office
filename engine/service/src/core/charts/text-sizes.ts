@@ -8,7 +8,7 @@ import { attr, bool, int, kid, kids } from "../sml/xml.ts";
 import { childElements, elementRange, localName, tagName } from "../xml/access.ts";
 import type { XmlSplice } from "../xml/patch.ts";
 import type { XmlTokens } from "../xml/tokenize.ts";
-import { boundPrefix } from "./colours.ts";
+import { drawingMl } from "./colours.ts";
 import type { ChartRead } from "./model.ts";
 import { A, CHART } from "./read.ts";
 
@@ -144,11 +144,6 @@ const pfxOf = (t: XmlTokens, el: number): string => {
   return c < 0 ? "" : q.slice(0, c + 1);
 };
 
-/** DrawingML's prefix in the part, and the declaration a new element needs where the root binds none. */
-function drawingMl(t: XmlTokens): { readonly a: string; readonly ns: string } {
-  const a = boundPrefix(t, A);
-  return a === null ? { a: "a:", ns: ` xmlns:a="${A}"` } : { a, ns: "" };
-}
 
 const range = (t: XmlTokens, el: number, text: string): XmlSplice => ({
   ...elementRange(t, el),
@@ -194,7 +189,7 @@ function bodySplices(t: XmlTokens, body: number, sz: string, runs: boolean): Xml
 
 /** A new c:txPr with the size, in the part's prefixes. */
 function newTxPr(t: XmlTokens, c: string, sz: string): string {
-  const { a, ns } = drawingMl(t);
+  const { a, ns } = drawingMl(t, c);
   return `<${c}txPr${ns}><${a}bodyPr/><${a}lstStyle/><${a}p><${a}pPr><${a}defRPr sz="${sz}"/></${a}pPr><${a}endParaRPr lang="en-US"/></${a}p></${c}txPr>`;
 }
 
