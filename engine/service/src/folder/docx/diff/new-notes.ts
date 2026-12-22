@@ -15,6 +15,7 @@ import type { BaseView } from "./base.ts";
 import { blockText, lineText } from "./line.ts";
 import { newLinks } from "./links.ts";
 import { withMarks, type NoteNames } from "./note-names.ts";
+import { newNoteTakes } from "./note-readings.ts";
 import { problem, type Refusal } from "./problems.ts";
 import type { Entry, NoteRef, Seq, Sink } from "./seq.ts";
 
@@ -55,18 +56,12 @@ const PLAIN: Refusal = {
   capability: "format_change",
   said: "A new note's words are written plain: take off its marks and objects, and say in your reply what they were.",
 };
-const isPlain = (t: InlineToken): boolean => t.t === "text" && t.marks.length === 0;
-/** A link's words as a new note takes them: their underline is the link's look. */
-const isLink = (t: InlineToken): boolean =>
-  t.t === "link" &&
-  t.children.every((c) => c.t === "text" && c.marks.every((m) => m === "u"));
-
 /** A new note line's words and links, or why they cannot be written: insert_note writes no marks. */
 function wordsOf(typed: readonly InlineToken[]): NewBlock | Refusal {
   const [first, ...rest] = typed;
   // The space after the note's mark is the core's.
   const text = first?.t === "text" ? [{ ...first, text: first.text.replace(/^ /u, "") }, ...rest] : typed;
-  if (!text.every((t) => isPlain(t) || isLink(t))) return PLAIN;
+  if (!newNoteTakes(text)) return PLAIN;
   const links = newLinks(text);
   return { text: tokensMatchText(text), ...(links.length === 0 ? {} : { links }) };
 }

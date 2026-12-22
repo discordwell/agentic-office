@@ -40,6 +40,20 @@ export function ownMark(l: FolderLine): string | null {
   return isNote(first) ? first.token : null;
 }
 
+/** A text's words up to note mark `k` of its tokens, or all of them, folded, one space between two and no mark. */
+export const wordsBefore = (ts: readonly InlineToken[], k: number = ts.length): string =>
+  foldMap(tokensMatchText(ts.slice(0, k).filter((x) => !isNote(x))))
+    .folded.trim()
+    .replace(/\s+/gu, " ");
+
+const isPlain = (t: InlineToken): boolean => t.t === "text" && t.marks.length === 0;
+/** A link's words as a new note takes them: their underline is the link's look. */
+const isLink = (t: InlineToken): boolean =>
+  t.t === "link" && t.children.every((c) => c.t === "text" && c.marks.every((m) => m === "u"));
+/** Whether a new note can be written with these words: insert_note writes text and links, and no marks. */
+export const newNoteTakes = (text: readonly InlineToken[]): boolean =>
+  text.every((t) => isPlain(t) || isLink(t));
+
 /** Each note mark of the body's lines, in order. */
 export function marksIn(lines: readonly FolderLine[]): Placed[] {
   return lines.flatMap((l) => {
@@ -48,8 +62,7 @@ export function marksIn(lines: readonly FolderLine[]): Placed[] {
     return paras.flatMap((ts) =>
       ts.flatMap((t, k) => {
         if (!isNote(t)) return [];
-        const before = tokensMatchText(ts.slice(0, k).filter((x) => !isNote(x)));
-        const after = foldMap(before).folded.trim().split(/\s+/u).slice(-2).join(" ");
+        const after = wordsBefore(ts, k).split(" ").slice(-2).join(" ");
         return [{ mark: t.token, after, on }];
       }),
     );
