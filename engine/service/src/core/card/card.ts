@@ -14,7 +14,7 @@ import {
 } from "../checks/index.ts";
 import { constructCounts, wrappersWritten } from "../checks/constructs.ts";
 import { commentFacts } from "../comments/threads.ts";
-import { drawnSince } from "../drawn/index.ts";
+import { drawnIn, drawnSince } from "../drawn/index.ts";
 import { words } from "../ops/words.ts";
 import { viewOf } from "../projection/view.ts";
 import { paneCount } from "../revisions/registry/index.ts";
@@ -112,7 +112,9 @@ export function buildChangeCard(
     figures.push(...figuresOf(x.anchor, before, after));
   }
   const styles = stylesChanged(base, draft);
-  const drawn = drawnSince(base, draft);
+  const all = drawnIn(draft);
+  const drawn = drawnSince(base, draft, all);
+  const drawnNow = all.flatMap((d) => (d.hair === true ? [] : [{ anchor: d.anchor, place: d.place, text: d.text }]));
   return {
     doc: name,
     tracked: paneCount(base.doc, draft.doc),
@@ -132,6 +134,7 @@ export function buildChangeCard(
     ...(styles.length === 0 ? {} : { styles }),
     ...(parts.size === 0 ? {} : { headersFooters: placesOfParts(draft, [...parts]) }),
     ...(drawn.length === 0 ? {} : { drawn }),
+    ...(drawnNow.length === 0 ? {} : { drawnNow }),
   };
 }
 

@@ -10,7 +10,8 @@ import type { Drawn } from "./room.ts";
 
 export type { Drawn } from "./room.ts";
 
-function drawnIn(state: DocState): Drawn[] {
+/** All that Word draws wrong in `state`, and the words it holds by a hair. */
+export function drawnIn(state: DocState): Drawn[] {
   const bound = bindAnchors(viewOf(state.doc), state.anchors);
   return [...cutOff(bound), ...strandedHeadings(bound)];
 }
@@ -29,14 +30,14 @@ const held = (d: Drawn): string => `${d.anchor}\u0000${d.words ?? ""}`;
  * that rewrites the words of a box cut before it is not said to have made the cut. Words that fit by a hair are said
  * where the base's had room, or were cut off, at that place: not where it held its own by a hair.
  */
-export function drawnSince(base: DocState, draft: DocState): Since[] {
+export function drawnSince(base: DocState, draft: DocState, now: readonly Drawn[] = drawnIn(draft)): Since[] {
   const had = drawnIn(base);
   const faults = had.filter((d) => d.hair !== true);
   const hairs = had.filter((d) => d.hair === true);
   const same = new Set(faults.map(key));
   const at = new Set(faults.map(where));
   const own = new Set(hairs.flatMap((d) => [where(d), held(d)]));
-  return drawnIn(draft)
+  return now
     .filter((d) => (d.hair === true ? !own.has(where(d)) && !own.has(held(d)) : !same.has(key(d))))
     .map((d) => ({
       anchor: d.anchor,

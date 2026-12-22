@@ -65,6 +65,7 @@ import { folderLines } from "./page-lines.ts";
 import { endsKept, hadMarks, keepEnds, marksSaid, marksWritten, openLimit } from "./page-marks.ts";
 import { pagesOpened, pagesSaid } from "./page-news.ts";
 import { offStopNotes } from "./footer-stops.ts";
+import { drawnLeft } from "./drawn-left.ts";
 import { brokenLeft, savedBroken } from "./narrow-columns.ts";
 import { savedWide, wideIn, wideLeft } from "./wide-tables.ts";
 import { pageCountPass } from "./page-count.ts";
@@ -655,6 +656,7 @@ async function saved(
         ...(pages?.faults ?? []),
         ...statesLeft(notes, stood, lines),
         ...pointlessLeft(notes, stood, lines, lineOfAnchor(p)),
+        ...drawnLeft(closed.documents[0]?.card, stood, lineOfAnchor(p)),
         ...wideLeft(seed, wideNow, folderLines(p.folder), lineOfAnchor(p)),
         ...brokenLeft(seed, wideNow, folderLines(p.folder), lineOfAnchor(p)),
       ],

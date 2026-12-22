@@ -99,6 +99,11 @@ export interface ChangeCard {
     readonly before?: true;
     readonly hair?: true;
   }[];
+  /**
+   * All that Word draws wrong in the document as the turn leaves it, what the base had among it, for a check that
+   * asks what still stands. `place`: where in its block, as "cell 2". Absent: none.
+   */
+  readonly drawnNow?: readonly { readonly anchor: AnchorId; readonly place: string; readonly text: string }[];
 }
 export const NotCheckedSchema: Schema<NotChecked> = z.strictObject({
   what: z.enum(["page_layout", "word_opens_without_repair", "render", "spelling"]),
@@ -161,4 +166,5 @@ export const ChangeCardSchema: Schema<ChangeCard> = z.strictObject({
       }),
     ),
   ),
+  drawnNow: opt(z.array(z.strictObject({ anchor: AnchorIdSchema, place: z.string(), text: z.string() }))),
 });
