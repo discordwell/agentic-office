@@ -24,6 +24,7 @@ export { shapeClasses, type ShapeClass } from "./shapes.ts";
 export type { DeckState, DeckViewContext } from "./state.ts";
 export { fieldAtom, plainText } from "./text.ts";
 export * from "./thresholds.ts";
+export { footersOn, showsPlace } from "./footers-on.ts";
 export { masterPieces, type MasterPiece } from "./master-pieces.ts";
 export { pieceLabel, slideView, unitOf, type ViewEnv } from "./views.ts";
 export { brokenWords, LOOK_CAP } from "./look.ts";

@@ -7,8 +7,10 @@ import { isMasterOp, isMasterRemove } from "./diff-master.ts";
 import type { DeckBase, Layout } from "./folder.ts";
 import { masterOwn, pictureMade } from "./held-master.ts";
 import type { MasterBlock, MasterFacts, OwnPiece } from "./master-facts.ts";
+import { metNote } from "./master-met.ts";
 import type { Met } from "./master-seen.ts";
-import { MASTER_MD, pieceSaid, slidesSaid } from "./master-text.ts";
+import { MASTER_MD, pieceSaid } from "./master-text.ts";
+import { slidesSaid } from "./say-inches.ts";
 
 const upper = (s: string): string => `${s.charAt(0).toUpperCase()}${s.slice(1)}`;
 const names = (xs: readonly string[]): string => xs.map((x) => q(x)).join(", ");
@@ -106,11 +108,13 @@ function standing(f: MasterFacts, p: OwnPiece, added: boolean): string {
       : p.masters.length === f.labels.length
         ? `all ${p.masters.length} slide masters`
         : `the slide master${p.masters.length === 1 ? "" : "s"} ${names(p.masters)}`;
+  const note = metNote(p);
   return `- ${[
     `${named(p)} is on ${on}: ${who}${added ? later(f, p) : ""}`,
     ...without(f, p),
     ...over(p.seen.over),
     ...copies(p.seen.copies),
+    ...(note === null ? [] : [upper(note)]),
   ].join(". ")}`;
 }
 

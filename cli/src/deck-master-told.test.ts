@@ -18,7 +18,8 @@ const image = (file: string, name: string, to = 35): void =>
   writeFileSync(join(dirname(file), name), framedSquarePng(40, 4, to));
 const line = (at: string, name = "logo.png", alt = "Depot logo"): string =>
   `picture · ${at}: ${name}\n  alt: ${alt}\n`;
-const LINE = line("x 12.40 y 0.10 w 0.60 h 0.60");
+/** Clear of every place, left of the slide number. */
+const LINE = line("x 10.60 y 6.80 w 0.50 h 0.50");
 
 /** The save of `text` put above the first `##`; its receipt's lines on the masters. */
 async function put(file: string, text: string): Promise<string[]> {
@@ -78,7 +79,7 @@ test("a slide's own picture over it is named, and the same picture pasted on a s
   const slides = [pointSlide("Van routes"), pointSlide("Depot hours"), pointSlide("Winter tyres")];
   const file = await deck(slides);
   pieceAdded(file, 3, line("x 0.20 y 6.80 w 0.50 h 0.50"));
-  pieceAdded(file, 4, line("x 12.30 y 0.05 w 0.80 h 0.80", "mark.png", "A tyre"));
+  pieceAdded(file, 4, line("x 10.50 y 6.70 w 0.70 h 0.70", "mark.png", "A tyre"));
   expect(await ao("save", file)).toMatchObject({ exit: 0 });
   const [said] = await put(file, LINE);
   expect(said).toContain("all 4 slides draw it");

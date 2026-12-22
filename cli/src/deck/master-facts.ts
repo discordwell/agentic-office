@@ -5,7 +5,8 @@ import type { AnchorId, Box } from "@agentic-office/types";
 import { masterPieces, plainText, type MasterPiece } from "@agentic-office/service/core/pieces";
 import type { DeckModel, MasterModel, PieceModel, SlideModel } from "@agentic-office/service/core/pml";
 import type { InchBox } from "@agentic-office/service/ao/deck";
-import { drawsMaster, masterSeen, type Seen, type SeenCtx } from "./master-seen.ts";
+import { inches, offered, type Offered } from "./master-room.ts";
+import { drawsMaster, seenOf, type Seen, type SeenCtx } from "./master-seen.ts";
 
 /** A piece as master.md names it. */
 export interface OwnPiece {
@@ -55,17 +56,14 @@ export interface MasterFacts {
   readonly idle: readonly string[];
   /** Every master's label, in the file's order. */
   readonly labels: readonly string[];
+  /** Where a new picture of the example's size is clear on every slide; null where no corner has room. */
+  readonly free: Offered | null;
 }
 
-export const NO_MASTERS: MasterFacts = { shared: [], used: [], idle: [], labels: [] };
+/** The size of the example a new picture's line is given in, in inches. */
+const EXAMPLE = { w: 1.2, h: 0.5 };
 
-const EMU = 914_400;
-export const inches = (b: Box): InchBox => ({
-  x: b.x / EMU,
-  y: b.y / EMU,
-  w: b.w / EMU,
-  h: b.h / EMU,
-});
+export const NO_MASTERS: MasterFacts = { shared: [], used: [], idle: [], labels: [], free: null };
 
 const FOOT: Readonly<Record<string, string>> = { ftr: "footer", dt: "date", sldNum: "slide number" };
 
@@ -78,7 +76,7 @@ const wordsOf = (p: PieceModel): string | null => {
 const drawnAs = (p: PieceModel): string =>
   JSON.stringify([p.kind, p.box, p.alt ?? "", p.picture?.media ?? null, wordsOf(p), p.fill]);
 
-const ownPiece = (own: readonly MasterPiece[], x: MasterPiece, seen: ReadonlyMap<string, Seen>): OwnPiece => ({
+const ownPiece = (own: readonly MasterPiece[], x: MasterPiece, seen: Seen): OwnPiece => ({
   anchor: x.anchor,
   targets: own.map((o) => o.anchor),
   kind: x.piece.kind,
@@ -87,10 +85,7 @@ const ownPiece = (own: readonly MasterPiece[], x: MasterPiece, seen: ReadonlyMap
   alt: x.piece.alt ?? "",
   words: wordsOf(x.piece),
   masters: own.map((o) => o.master.label),
-  seen: {
-    over: own.flatMap((o) => seen.get(o.anchor)?.over ?? []),
-    copies: own.flatMap((o) => seen.get(o.anchor)?.copies ?? []),
-  },
+  seen,
 });
 
 /** Each piece every master holds alike, as the first master's with the others' that are the same drawing. */
@@ -133,17 +128,18 @@ function blockOf(deck: DeckModel, m: MasterModel, pieces: readonly OwnPiece[]): 
 }
 
 export function masterFacts(deck: DeckModel, c: SeenCtx): MasterFacts {
-  const seen = masterSeen(deck, c);
+  const seen = (own: readonly MasterPiece[]): Seen => seenOf(deck, c, own);
   const all = masterPieces(deck);
   const groups = sharedBy(deck.masters, all);
   const taken = new Set<AnchorId>(groups.flat().map((x) => x.anchor));
   const used = new Set(deck.slides.map((s) => s.master));
   const own = (m: MasterModel): OwnPiece[] =>
-    all.filter((x) => x.master === m && !taken.has(x.anchor)).map((x) => ownPiece([x], x, seen));
+    all.filter((x) => x.master === m && !taken.has(x.anchor)).map((x) => ownPiece([x], x, seen([x])));
   return {
-    shared: groups.flatMap((g) => (g[0] === undefined ? [] : [ownPiece(g, g[0], seen)])),
+    shared: groups.flatMap((g) => (g[0] === undefined ? [] : [ownPiece(g, g[0], seen(g))])),
     used: deck.masters.filter((m) => used.has(m.part)).map((m) => blockOf(deck, m, own(m))),
     idle: deck.masters.filter((m) => !used.has(m.part)).map((m) => m.label),
     labels: deck.masters.map((m) => m.label),
+    free: offered(deck, deck.masters, c.fits, EXAMPLE),
   };
 }

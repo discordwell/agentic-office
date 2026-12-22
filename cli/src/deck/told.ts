@@ -13,12 +13,13 @@ import { bandLines, spaceOnce } from "./bands.ts";
 import type { Noted } from "./change.ts";
 import { chartFitLines } from "./chart-fit.ts";
 import type { FolderDiff } from "./diff-deck.ts";
-import { heldAtOpen } from "./faults.ts";
+import { flagFiles, heldAtOpen } from "./faults.ts";
 import type { DeckBase, Layout } from "./folder.ts";
 import { footToldLines } from "./foot-told.ts";
 import type { Already, Respelled } from "./held.ts";
 import { languagesTold } from "./languages.ts";
 import { lookalikeLines } from "./lookalike.ts";
+import { MASTER_MD } from "./master-text.ts";
 import { mastersTold } from "./master-told.ts";
 import { MAY_STAY } from "./one-line.ts";
 import { overlapLines } from "./overlaps.ts";
@@ -68,10 +69,10 @@ export function told(
   const sent = { ...x.sent, written: languagesTold(p.file, figuresTold(x.sent.written, base, layout)) };
   const bands = x.failed.length > 0 ? [] : bandLines(base, layout, x.touched);
   const flags = newFlags(
-    new Map(base.slides.map((s) => [s.anchor, base.files[s.file] ?? ""] as const)),
+    new Map(flagFiles(base).map((s) => [s.anchor, base.files[s.file] ?? ""] as const)),
     new Map(
-      layout.base.slides
-        .filter((s) => x.touched.has(s.anchor))
+      flagFiles(layout.base)
+        .filter((s) => x.touched.has(s.anchor) || (s.anchor === MASTER_MD && MASTER_MD in base.files))
         .map(
           (s) => [s.anchor, { file: s.file, text: layout.files.get(s.file)?.text ?? "" }] as const,
         ),

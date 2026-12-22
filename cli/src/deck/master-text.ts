@@ -7,19 +7,14 @@ import {
   type InchBox,
   type Known,
   type PieceNode,
-  ranges,
   type SlideSize,
 } from "@agentic-office/service/ao/deck";
 import { q } from "./change.ts";
 import type { MasterBlock, MasterFacts, OwnPiece } from "./master-facts.ts";
+import { metFlag, metNote } from "./master-met.ts";
+import { boxSaid, slidesSaid } from "./say-inches.ts";
 
 export const MASTER_MD = "master.md";
-
-const inch = (v: number): string => (Math.round(v * 100) / 100).toFixed(2);
-export const boxSaid = (b: InchBox): string =>
-  `x ${inch(b.x)} y ${inch(b.y)} w ${inch(b.w)} h ${inch(b.h)}`;
-export const slidesSaid = (ns: readonly number[]): string =>
-  `slide${ns.length === 1 ? "" : "s"} ${ranges(ns)}`;
 
 const KIND: Readonly<Partial<Record<OwnPiece["kind"], string>>> = { text: "text box" };
 
@@ -31,7 +26,13 @@ function pieceLines(p: OwnPiece): string[] {
   const head = [`{${p.anchor}} ${pieceSaid(p)}`, ...(p.box === null ? [] : [boxSaid(p.box)])];
   const words = p.words === null ? "" : `: ${oneLine(p.words)}`;
   const alt = p.kind === "picture" || p.alt !== "" ? [`  alt: ${oneLine(p.alt)}`] : [];
-  return [`${head.join(" · ")}${words}`, ...alt];
+  const [flag, note] = [metFlag(p), metNote(p)];
+  return [
+    `${head.join(" · ")}${words}`,
+    ...alt,
+    ...(flag === null ? [] : [`  ⚑ ${flag}`]),
+    ...(note === null ? [] : [`  - ${note}`]),
+  ];
 }
 
 const names = (xs: readonly string[]): string => xs.map((x) => q(x)).join(", ");
@@ -64,15 +65,16 @@ function blockLines(b: MasterBlock, several: boolean): string[] {
   ];
 }
 
-/** Where the example of a new picture's line stands on a slide of the size, a foot's height at the bottom right. */
-const example = ({ w, h }: SlideSize): InchBox => ({ x: w - 1.8, y: h - 0.7, w: 1.2, h: 0.5 });
+/** Where the example of a new picture's line stands: the free place, else at the top right of a slide of the size. */
+const example = (f: MasterFacts, { w }: SlideSize): InchBox =>
+  f.free?.box ?? { x: w - 1.8, y: 0.15, w: 1.2, h: 0.5 };
 const WIDE: SlideSize = { w: 13.33, h: 7.5 };
 
 /** `size`: the slides', null where the deck's header gives none. */
 export function masterText(f: MasterFacts, size: SlideSize | null): string {
   return `${[
     "# What the slide masters draw under the slides",
-    `A picture line above the first \`##\` goes on every slide, those added later too; one under a \`##\`, on that master's slides: \`${newPicture(example(size ?? WIDE))}\`, its file beside the deck, with its \`alt:\` under it. A save writes a new picture, a piece's box and its \`alt:\`, and a piece whose line you delete goes; the rest is read only.`,
+    `A picture line above the first \`##\` goes on every slide, those added later too; one under a \`##\`, on that master's slides: \`${newPicture(example(f, size ?? WIDE))}\`${f.free?.ofPlaces === true ? " (clear on every slide there)" : ""}, its file beside the deck, with its \`alt:\` under it. A save writes a new picture, a piece's box and its \`alt:\`, and a piece whose line you delete goes; the rest is read only.`,
     ...(f.shared.length === 0 ? [] : ["", ...f.shared.flatMap(pieceLines)]),
     ...f.used.flatMap((b) => blockLines(b, f.used.length + f.idle.length > 1)),
     ...(f.idle.length === 0 ? [] : ["", `Masters no slide uses: ${names(f.idle)}`]),

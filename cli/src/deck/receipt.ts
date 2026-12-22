@@ -34,7 +34,8 @@ const EMPTY_PART = /^⚑ content ends /u;
  */
 export function flagFault(key: string): { readonly kind: string; readonly by: number | null } {
   const at = Math.max(0, key.indexOf("⚑"));
-  const flag = key.slice(at).replace(` ${PUT_BACK}`, "");
+  // The free place a flag on a master's picture offers is no part of the fault (master-met.ts).
+  const flag = key.slice(at).replace(` ${PUT_BACK}`, "").replace(/( run into it| the slide's \w+ edge): .*$/u, "$1");
   const by = EMPTY_PART.test(flag) ? undefined : /(\d+\.\d\d) in\b/u.exec(flag)?.[1];
   const words = flag.split(/("[^"]*")/u).map((s, i) => (i % 2 === 1 ? s : s.replace(/\d[\d,.]*/gu, "#")));
   return { kind: `${key.slice(0, at)}${words.join("")}`, by: by === undefined ? null : Number(by) };

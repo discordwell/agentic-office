@@ -4,7 +4,8 @@ import type { InchBox } from "@agentic-office/service/ao/deck";
 import type { Change } from "./change.ts";
 import type { Layout } from "./folder.ts";
 import type { MasterFacts, OwnPiece } from "./master-facts.ts";
-import { boxSaid, headLabel, isPieceLine, pieceSaid } from "./master-text.ts";
+import { headLabel, isPieceLine, pieceSaid } from "./master-text.ts";
+import { boxSaid } from "./say-inches.ts";
 
 /** Every piece master.md names. */
 export const masterOwn = (f: MasterFacts): OwnPiece[] => [

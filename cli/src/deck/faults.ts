@@ -1,7 +1,8 @@
 // The faults a reply must answer: each ⚑ overflow, words over or under another piece (the engine's overlap, a drawing's
 // ink, a piece in front, a line more), words a viewer cannot read on what is behind them, words or ink past a slide's
-// edge, a table past its place, an empty placeholder and a placeholder's text set under its body's size, by a key that
-// stays while the fault does, with its size in inches where it has one.
+// edge, a table past its place, an empty placeholder, a placeholder's text set under its body's size and a picture on
+// the slide masters that a title's or a body's words run into, by a key that stays while the fault does, with its size
+// in inches where it has one.
 // ao open keeps the file's own; each save's receipt ends with those new since then that the file still has, on every
 // slide, and each it had that is now worse. Every slide is listed, since an earlier save may have left a fault on a
 // slide this one did not change.
@@ -11,10 +12,17 @@ import { z } from "zod";
 import { readJson, writeAtomic, type Paths } from "@agentic-office/host/state";
 import { allowanceFrom, fitsOf, PIECE, placesOf } from "./fit-facts.ts";
 import type { DeckBase } from "./folder.ts";
+import { MASTER_MD } from "./master-text.ts";
 import type { OverAtOpen, OversAtOpen } from "./onto-nothing.ts";
 import { largestByKey, overlapsIn, reachOf, type Overlap } from "./overlaps.ts";
 import { flagFault, flagsOf, noFarther } from "./receipt.ts";
 import { lineMoreIn } from "./unsure.ts";
+
+/** The files that hold a ⚑: each slide's, by its anchor, and what the masters draw under them, by its own name. */
+export const flagFiles = (b: DeckBase): { readonly anchor: string; readonly file: string }[] => [
+  ...b.slides,
+  { anchor: MASTER_MD, file: MASTER_MD },
+];
 
 interface Found extends Overlap {
   /** How far it runs over or past, or the move that clears it; null when its words name none. */
@@ -31,6 +39,9 @@ const PAST_PLACE = /^ *⚑ its foot runs (\d+\.\d\d) in past /u;
 const EMPTY = /^ *⚑ empty placeholder\b/u;
 /** Words drawn in nearly the colour behind them (behind.ts). */
 const UNSEEN = /^ *⚑ words .+, too close for a viewer to read: /u;
+
+/** A picture on the slide masters past the slide's edge, or a slide's title or body running into it (master-met.ts). */
+const ON_MASTER = /^ *⚑ (?:it runs (\d+\.\d\d) in past the slide's|the words of .+ run into it: )/u;
 
 /** A piece line's words or ink drawn past an edge (drawn.ts): of a picture with its ink named, the ink's alone. */
 function pastOf(
@@ -123,6 +134,15 @@ function ownOf(text: string): Found[] {
         line: i + 1,
         size: null,
       });
+    const master = ON_MASTER.exec(l);
+    if (master !== null && piece !== null)
+      out.push({
+        piece: piece.head,
+        key: `${piece.anchor}>${master[1] === undefined ? "under words" : "past the slide"}`,
+        text: l.trim(),
+        line: i + 1,
+        size: master[1] === undefined ? null : Number(master[1]),
+      });
     if (EMPTY.test(l) && piece !== null)
       out.push({
         piece: piece.head,
@@ -162,7 +182,7 @@ const faultsIn = (text: string): Found[] => [
 
 /** Each fault of a laid-out deck, by key, with its size. */
 const sizesOf = (b: DeckBase): Map<string, number | null> =>
-  largestByKey(b.slides.flatMap((s) => faultsIn(b.files[s.file] ?? "")));
+  largestByKey(flagFiles(b).flatMap((s) => faultsIn(b.files[s.file] ?? "")));
 
 const Sized = z.array(z.tuple([z.string(), z.nullable(z.number())]));
 const OpenedSchema = z.strictObject({
@@ -207,7 +227,7 @@ export function keepOpened(
     return;
   }
   const flags = largestByKey(
-    b.slides.flatMap((s) =>
+    flagFiles(b).flatMap((s) =>
       [...flagsOf(b.files[s.file] ?? "").keys()].map((k) => {
         const f = flagFault(k);
         return { key: `${s.anchor} ${f.kind}`, size: f.by };
@@ -293,7 +313,7 @@ export function stillOpen(
   const had = new Map(opened?.faults ?? []);
   const fits = new Map(opened?.fits ?? []);
   const places = new Map((opened?.places ?? []).map(([a, [x, y]]) => [a, { x, y }] as const));
-  const lines = now.slides.flatMap((s) => {
+  const lines = flagFiles(now).flatMap((s) => {
     const allow = allowanceFrom(fits, places, now.files[s.file] ?? "");
     return faultsIn(now.files[s.file] ?? "").flatMap((f) => {
       const [anchor = "", kind] = f.key.split(">");

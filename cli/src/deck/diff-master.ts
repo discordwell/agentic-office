@@ -5,7 +5,8 @@ import { plainOf, type InchBox, type Known, type PieceNode } from "@agentic-offi
 import { blockLines } from "./blocks.ts";
 import { centredSaid } from "./centred.ts";
 import { change, q, sameBox, sameInch, type At, type Change, type Problem } from "./change.ts";
-import { boxSaid, MASTER_MD, masterDoc, type MasterDoc, type MasterSection } from "./master-text.ts";
+import { MASTER_MD, masterDoc, type MasterDoc, type MasterSection } from "./master-text.ts";
+import { boxSaid } from "./say-inches.ts";
 
 /** The deck's masters as the base knows them. */
 export interface MastersBase {

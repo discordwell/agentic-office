@@ -175,7 +175,7 @@ function placeholderBox(deck: DeckModel, slide: SlideModel, p: PieceModel): Box 
   return m.layout?.box ?? m.master?.box ?? null;
 }
 
-const meets = (a: Box, b: Box): boolean => {
+export const meets = (a: Box, b: Box): boolean => {
   const i = intersect(a, b);
   return i !== null && i.w > MIN && i.h > MIN;
 };
@@ -309,6 +309,12 @@ function meetOf(hits: readonly Hit[], d: Drawing, over: boolean): string {
   return `x ${inch(x0)} y ${inch(top)} w ${inch(x1 - x0)} h ${inch(bottom - top)}`;
 }
 
+/** Whether the layout puts the piece's own placeholder over the box too, so its line names no words there. */
+export function inOwnPlace(deck: DeckModel, slide: SlideModel, p: PieceModel, box: Box): boolean {
+  const own = placeholderBox(deck, slide, p);
+  return own !== null && meets(own, box);
+}
+
 /** The facts a piece's line takes for its words over, or just above, what the layout or master draws. */
 export function overFacts(
   deck: DeckModel,
@@ -319,8 +325,7 @@ export function overFacts(
 ): string[] {
   const lines = e.words.length > 0 ? e.words : e.text === null ? [] : [e.text];
   if (lines.length === 0) return [];
-  const own = placeholderBox(deck, slide, p);
   return drawings.flatMap((d) =>
-    own !== null && meets(own, d.box) ? [] : (factFor(deck, slide, p, lines, d) ?? []),
+    inOwnPlace(deck, slide, p, d.box) ? [] : (factFor(deck, slide, p, lines, d) ?? []),
   );
 }
