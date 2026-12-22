@@ -5,6 +5,7 @@ import type { InlineToken, RunLook } from "@agentic-office/contracts";
 import type { FolderLine, LineFaces } from "@agentic-office/contracts/folder";
 import {
   FACED,
+  faceKey,
   faceWord,
   isFaceWord,
   isParaLookWord,
@@ -98,18 +99,24 @@ export const newFaceOps = (
 const takesFace = (u: Unit): boolean =>
   u.kind === "text" || u.kind === "tab" || (u.kind === "atom" && FACED.has(u.atom ?? "control"));
 
-/** The formats of newFaceOps on a block a save makes, by its pending anchor: a new cell paragraph's too. */
+/**
+ * The formats of newFaceOps on a block a save makes, by its pending anchor: a new cell paragraph's too. `has`: the face
+ * its insert writes its words in, a new table's line's (table-line.ts), which only a span over it changes.
+ */
 export function facesOn(
   anchor: AnchorId,
   meta: readonly string[],
   tokens: readonly InlineToken[],
+  has: RunLook = {},
 ): DocOp[] {
-  const units = unitsOf(shownFaces(tokens, metaFace(meta), {}));
-  if (units.every((u) => u.look === undefined)) return [];
+  const units = unitsOf(shownFaces(tokens, { ...has, ...metaFace(meta) }, {}));
+  const look = plainFace(has, {});
+  if (units.every((u) => faceKey(u.look) === faceKey(look))) return [];
   const kept: Kept[] = units.flatMap((u, i) => {
     if (!takesFace(u)) return [];
     const { look: _drop, ...plain } = u;
-    return [{ at: i, slot: i, base: plain, now: u, fresh: true as const }];
+    const base = look === undefined ? plain : { ...plain, look };
+    return [{ at: i, slot: i, base, now: u, fresh: true as const }];
   });
   return [...spanOps(anchor, units, kept, FORMATS).ops];
 }

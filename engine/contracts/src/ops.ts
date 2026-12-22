@@ -111,6 +111,24 @@ export const NewLinkSchema: Schema<NewLink> = z.strictObject({
 });
 /** A cell's fill: six hex digits, or "none". */
 const FILL = /^(?:[0-9A-Fa-f]{6}|none)$/u;
+/** Words' own face (FormatRuns). */
+const FACE = {
+  color: opt(
+    z
+      .string()
+      .regex(/^(?:[0-9A-Fa-f]{6}|auto)$/u)
+      .nullable(),
+  ),
+  highlight: opt(z.enum(HIGHLIGHTS).nullable()),
+  font: opt(z.string().min(1).max(31).nullable()),
+  size: opt(z.number().min(1).max(1638).nullable()),
+  language: opt(z.string().regex(LANGUAGE_TAG).nullable()),
+};
+/** A table's whole width (SetTable.width). */
+const TableWidthSchema = z.union([
+  z.strictObject({ points: z.number().positive().max(1584) }),
+  z.strictObject({ percent: z.number().positive().max(100) }),
+]);
 /** A row at most 1584 pt high, Word's tallest (MS-OI29500 2.1.180), and more than 0, which Word requires of exact. */
 const RowHeightSchema: Schema<RowHeight> = z.strictObject({
   points: z.number().positive().max(1584),
@@ -139,6 +157,8 @@ export const NewBlockSchema: Schema<NewBlock> = z.strictObject({
   lined: opt(
     z.strictObject({
       widths: opt(z.array(z.number().positive().max(1584))),
+      width: opt(TableWidthSchema),
+      face: opt(z.strictObject(FACE)),
       fixed: opt(z.literal(true)),
       lines: opt(z.literal(false)),
       gutter: opt(z.number().min(0).max(144)),
@@ -336,16 +356,7 @@ export const FormatRunsSchema: Schema<FormatRuns> = z.strictObject({
   characterStyle: opt(z.string().min(1).nullable()),
   link: opt(z.boolean()),
   clear: opt(z.boolean()),
-  color: opt(
-    z
-      .string()
-      .regex(/^(?:[0-9A-Fa-f]{6}|auto)$/u)
-      .nullable(),
-  ),
-  highlight: opt(z.enum(HIGHLIGHTS).nullable()),
-  font: opt(z.string().min(1).max(31).nullable()),
-  size: opt(z.number().min(1).max(1638).nullable()),
-  language: opt(z.string().regex(LANGUAGE_TAG).nullable()),
+  ...FACE,
   mark: opt(z.boolean()),
 });
 /** A paragraph border's kinds. */
@@ -420,14 +431,7 @@ export const SetTableSchema: Schema<SetTable> = z.strictObject({
   breakAcrossPages: opt(z.boolean()),
   widths: opt(z.array(z.number().positive().max(1584).nullable()).min(1).max(63)),
   headerRow: opt(z.boolean()),
-  width: opt(
-    z.nullable(
-      z.union([
-        z.strictObject({ points: z.number().positive().max(1584) }),
-        z.strictObject({ percent: z.number().positive().max(100) }),
-      ]),
-    ),
-  ),
+  width: opt(z.nullable(TableWidthSchema)),
   fixedColumns: opt(z.boolean()),
   gutter: opt(z.nullable(z.number().min(0).max(144))),
   cells: opt(z.array(CellSetSchema).min(1)),

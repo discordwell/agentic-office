@@ -1,15 +1,25 @@
 // A new table's look as its ⟦table⟧ line writes it (NewBlock.lined), over the look the document would give it: the
-// line's widths in points, held as they are; its columns fixed; no lines, every side nil as set_table writes it
-// (table-format.ts), whatever its style draws; its gutter, its cells' left and right margins (table-gutter.ts); and its
-// first row a header row, or a row like the others, with no repeat, shade or first-row look. The receipt's note says
-// the words it took.
+// line's widths in points, held as they are; its whole width, which its columns share where the line gives them none;
+// its cells' face; its columns fixed; no lines, every side nil as set_table writes it (table-format.ts), whatever its
+// style draws; its gutter, its cells' left and right margins (table-gutter.ts); and its first row a header row, or a
+// row like the others, with no repeat, shade or first-row look. The receipt's note says the words it took.
 import type { ReceiptNote, RefusalReason } from "@agentic-office/contracts";
 import type { TableLined } from "@agentic-office/types";
+import { withFormat, type RunFormat } from "../revisions/write/format.ts";
+import type { RunItem } from "../revisions/write/index.ts";
 import { wAt } from "../revisions/write/xml.ts";
-import { bordersText, SIDES, type Borders } from "../styles/index.ts";
-import { EDGES, TBLPR_ORDER } from "./table-format.ts";
+import {
+  bordersText,
+  effectiveProps,
+  SIDES,
+  type Borders,
+  type Condition,
+  type StyleSheet,
+} from "../styles/index.ts";
+import { shares, type FitLook } from "./table-fit.ts";
+import { EDGES, TBLPR_ORDER, widthXml } from "./table-format.ts";
 import { withGutter } from "./table-gutter.ts";
-import { noFirstRow, type NewLook } from "./table-look-parts.ts";
+import { noFirstRow, textWidth, type NewLook } from "./table-look-parts.ts";
 import type { Context, Target } from "./targets.ts";
 
 /** Each top-level element of tblPr markup, with its local name. */
@@ -35,6 +45,42 @@ const NIL: Borders = Object.fromEntries(
   SIDES.map((side) => [side, { val: "nil", sz: null, color: null }]),
 );
 
+/** Whether table style `style` gives its first row's words a colour of their own. */
+function inksHead(sheet: StyleSheet, cell: FitLook["cell"], style: string | null): boolean {
+  const para = cell.style ?? sheet.defaultParagraph;
+  const ink = (conditions: readonly Condition[]): string | undefined =>
+    effectiveProps(sheet, para, null, {}, { style, conditions }).color;
+  return ink(["firstRow"]) !== ink([]);
+}
+
+/**
+ * A new table's cells in the face its line asks for, their words measured in it. A header row that has a colour of its
+ * own, the model's or table style `style`'s, keeps it: the cells' may not show on its fill.
+ */
+export function faced(
+  w: ReturnType<typeof wAt>,
+  sheet: StyleSheet,
+  fit: FitLook,
+  face: TableLined["face"],
+  style: string | null,
+): FitLook {
+  if (face === undefined) return fit;
+  const { color: _cells, ...uninked } = face;
+  const run = (items: readonly RunItem[], f: RunFormat): RunItem[] =>
+    [...withFormat(w, items, f).matchAll(KIDS)].map((m) => ({ name: `w:${m[2]}`, xml: m[0] }));
+  const inks = inksHead(sheet, fit.cell, style);
+  const from = fit.head ?? (inks ? { cell: fit.cell, props: "" } : null);
+  const inked = inks || from?.cell.run.some((x) => x.name === "w:color") === true;
+  const own = inked ? uninked : face;
+  return {
+    ...fit,
+    cell: { ...fit.cell, run: run(fit.cell.run, face) },
+    head: from === null ? null : { ...from, cell: { ...from.cell, run: run(from.cell.run, own) } },
+    points: face.size ?? fit.points,
+    face: face.font ?? fit.face,
+  };
+}
+
 /** The look of a new table at `t` with what its line asked, and its note saying so. */
 export function lined(
   c: Context,
@@ -47,6 +93,7 @@ export function lined(
   const w = wAt(n.t, t.block.source.k === "p" ? t.block.source.para.at : n.t.root);
   const put = new Map<string, string>();
   if (asked.fixed === true) put.set("tblLayout", `<${w.el("tblLayout")} ${w.el("type")}="fixed"/>`);
+  if (asked.width !== undefined) put.set("tblW", widthXml(w, asked.width));
   if (asked.lines === false) {
     const edge = EDGES.none.replace(/w:/gu, w.el(""));
     const sides = SIDES.map((s) => `<${w.el(s)} ${edge}/>`).join("");
@@ -64,9 +111,7 @@ export function lined(
       ...look.look,
       tblPr: header ? props : noFirstRow(props),
       header,
-      ...(asked.widths === undefined
-        ? {}
-        : { widths: asked.widths.map((p) => Math.round(p * 20)) }),
+      widths: columns(c, look.look.widths, asked),
       ...(header ? {} : { head: null }),
       // No lines takes off those the model's cells draw round themselves too.
       ...(asked.lines === false && look.look.cells !== undefined
@@ -75,6 +120,20 @@ export function lined(
     },
     note: noteOf(look.note, asked, header),
   };
+}
+
+/**
+ * The columns' widths in twentieths of a point: the line's own, else `fit`'s. They share the whole width the line gives
+ * where it gives them none, or some that add up to more points than it, which Word would draw squeezed.
+ */
+function columns(c: Context, fit: readonly number[], asked: TableLined): readonly number[] {
+  const own = asked.widths?.map((p) => Math.round(p * 20));
+  const { width } = asked;
+  if (width === undefined) return own ?? fit;
+  const inPoints = "points" in width;
+  const whole = Math.round(inPoints ? width.points * 20 : (textWidth(c) * width.percent) / 100);
+  const fits = !inPoints || (own ?? fit).reduce((a, b) => a + b, 0) <= whole;
+  return own !== undefined && fits ? own : shares(own ?? fit, whole);
 }
 
 function noteOf(note: ReceiptNote, asked: TableLined, header: boolean): ReceiptNote {

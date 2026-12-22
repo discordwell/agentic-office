@@ -31,6 +31,7 @@ import { cellLookOf, contentWeights, fitted, modelText, overBy, wordFloors } fro
 import { CELL_ROOM } from "./table-finish.ts";
 import { finishCells, wordsOf } from "./table-follow.ts";
 import { formWidths, noHead } from "./table-form.ts";
+import { faced } from "./table-lined.ts";
 import { pendingIn, spanOf } from "./table-guard.ts";
 import { tableGutter } from "./table-gutter.ts";
 import {
@@ -167,7 +168,8 @@ function modelLook(
   const widths = gridWidths(n, table.at);
   const text = textWidth(c);
   const total = Math.min(widths.reduce((a, b) => a + b, 0) || text, text);
-  const fit = cellLookOf(sheet, n, table, table.styleId);
+  const theirs = cellLookOf(sheet, n, table, table.styleId);
+  const fit = faced(wAt(n.t, table.at), sheet, theirs, asked.lined?.face, table.styleId);
   // Another column count shares the width by content.
   const same = widths.length === (rows[0]?.length ?? 0);
   // A form of labels and blanks shares it by its labels, but like another form.

@@ -130,7 +130,7 @@ export function tableStyleOf(c: Context, name: string): Found<TableStyle> {
 }
 
 /** The w:tblW of a width set_table asks for: twentieths of a point, fiftieths of a percent, or auto. */
-function widthXml(w: ReturnType<typeof wAt>, width: NonNullable<SetTable["width"]> | null): string {
+export function widthXml(w: ReturnType<typeof wAt>, width: NonNullable<SetTable["width"]> | null): string {
   const [v, type] =
     width === null
       ? [0, "auto"]

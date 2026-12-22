@@ -3,9 +3,10 @@
 // in points, fixed columns, header row or no header row, and kept on one page, which a new table that fits one is
 // already; no lines; rows 143.5 mm, the height of every row whose own line gives none; gutter 24 pt, the room between
 // its columns' words; cells 6 pt before and cells 6 pt after, every cell paragraph's space before and after, and cells
-// keep with next, every row kept with the next and the last with the line after; and rows not split and last rows
-// kept, which every new table has. A count the line carries, as ⟦table · 2 columns⟧, is the save's to write. Any other
-// word is refused, named, with the words it takes and the line less that word, a fill with where a cell's fill goes,
+// keep with next, every row kept with the next and the last with the line after; width 100% or width 450 pt, its whole
+// width; its cells' face, as Cambria 10 pt or colour 1F3864; and rows not split and last rows kept, which every new
+// table has. A count the line carries, as ⟦table · 2 columns⟧, and merged cells, which its rows show, are the save's to
+// write. Any other word is refused, named, with the words it takes and the line less that word, a fill with where a cell's fill goes,
 // and a ⟦table⟧ line with no new rows under it with where its rows go.
 import type { NewBlock } from "@agentic-office/types";
 import {
@@ -27,21 +28,26 @@ import {
 } from "../parse/table-words.ts";
 import { isNewTableLine } from "./apart.ts";
 import type { Collect } from "./collect.ts";
+import { faceChange } from "./face-change.ts";
+import { metaFace } from "./faces.ts";
 import { lineText } from "./line.ts";
 import { problem, tableShape } from "./problems.ts";
 import type { Entry } from "./seq.ts";
 
-/** A count a table's line shows, as "2 columns", "3 rows" or "3 rows × 2 columns". */
-const COUNT = /^\d+ (?:rows? × \d+ columns?|rows?|columns?)$/u;
+/** What a table's line shows of its rows, as "2 columns", "3 rows", "3 rows × 2 columns" or "merged cells". */
+const COUNT = /^(?:\d+ (?:rows? × \d+ columns?|rows?|columns?)|merged cells)$/u;
 const { noLines: NO_LINES, fixed: FIXED, header: HEADER, noHeader: NO_HEADER, kept: KEPT } =
   TABLE_LOOK;
 const SPACE = /^cells (\d+(?:\.\d+)?) pt (before|after)$/u;
-const TAKES = `a table style's name, as [Table Grid], and ${TABLE_TAKES.join(" · ")}, joined by " · "`;
+const TAKES = `a table style's name, as [Table Grid], its words' look, as Cambria 10 pt · colour 1F3864, and ${TABLE_TAKES.join(" · ")} · width 100%, joined by " · "`;
 
-/** A word a new table's line does not take: a face, a cells word but its space or keep, or a whole width. */
+/** A whole width no table has: none, one past the text width, or one wider than Word's widest page. */
+const noWidth = (w: ReturnType<typeof tableWidthOf>): boolean =>
+  w !== null && ("percent" in w ? w.percent <= 0 || w.percent > 100 : w.points <= 0 || w.points > 1584);
+
+/** A word a new table's line does not take: a cells word but its space or keep, or a whole width no table has. */
 const untaken = (w: string): boolean =>
-  isFaceWord(w) ||
-  tableWidthOf(w) !== null ||
+  noWidth(tableWidthOf(w)) ||
   (isCellsWord(w) && w !== ALL && !SPACE.test(w)) ||
   (w.startsWith(CELLS) && !isCellsWord(w));
 
@@ -88,7 +94,11 @@ export function newTableLine(
       `${kept.length === 0 ? "" : `[${kept.join(" · ")}] `}⟦table⟧`,
     );
   }
-  const named = words.filter((w) => !isTableLook(w) && !untaken(w));
+  const width = words.map(tableWidthOf).find((x) => x !== null) ?? null;
+  const face = faceChange(undefined, metaFace(words));
+  const named = words.filter(
+    (w) => !isTableLook(w) && !isFaceWord(w) && tableWidthOf(w) === null && !untaken(w),
+  );
   const widths = words.map(widthsOf).find((x) => x !== null) ?? null;
   const odd = [...words.filter(untaken), ...(named.length > 1 ? named : [])];
   if (odd.length > 0 || (widths !== null && widths.length !== columns)) {
@@ -123,6 +133,8 @@ export function newTableLine(
           lined: {
             words,
             ...(widths === null ? {} : { widths }),
+            ...(width === null ? {} : { width }),
+            ...(face === null ? {} : { face }),
             ...(words.includes(FIXED) ? { fixed: true as const } : {}),
             ...(words.includes(NO_LINES) ? { lines: false as const } : {}),
             ...(gutter === null ? {} : { gutter }),

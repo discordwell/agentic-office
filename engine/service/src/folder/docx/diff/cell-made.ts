@@ -6,7 +6,7 @@ import type { InlineToken, RunLook } from "@agentic-office/contracts";
 import type { AnchorId, DocOp, NewBlock, SetParagraph } from "@agentic-office/types";
 import type { BaseView } from "./base.ts";
 import { nearOf, partPlan, usedBy, type Near, type PartRef } from "./cell-form.ts";
-import { facesOn } from "./faces.ts";
+import { facesOn, metaFace } from "./faces.ts";
 import type { MadePart } from "./new-cells.ts";
 import type { LookFields } from "./looks.ts";
 import { cellLookFields, NO_LOOK } from "./own-look.ts";
@@ -26,6 +26,8 @@ export interface MadeAt {
    * typed into that cell would (render/faces.ts).
    */
   readonly own?: RunLook;
+  /** The words of a new table's own line, in whose face its insert writes every cell's words (table-line.ts). */
+  readonly face?: readonly string[];
   /** What the save's words on the table's line give each cell's paragraph (looks.ts cellsLook). */
   readonly cells?: LookFields;
 }
@@ -45,6 +47,17 @@ function ownFaced(
     t.t === "text" && t.look === undefined && /\S/u.test(t.text) ? { ...t, look: own } : t,
   );
 }
+
+/**
+ * A part's faces under those of a new table's own line, `face`: the first of a cell, whose words the table's insert
+ * writes (`written`), has them already; a copied one and one after the first take them over their own.
+ */
+const lineFaced = (
+  self: AnchorId,
+  tokens: readonly InlineToken[],
+  face: readonly string[],
+  written: boolean,
+): DocOp[] => (written ? facesOn(self, [], tokens, metaFace(face)) : facesOn(self, face, tokens));
 
 const isItem = (p: MadePart): boolean => p.typed !== null || p.form?.marker?.m === "item";
 
@@ -146,7 +159,7 @@ function cellOps(
     const words = whole || part.look.length === 0 ? {} : cellLookFields([], part.look, NO_LOOK);
     out.formats.push(
       ...withLook(plan.formats, self, { ...at.cells, ...words }),
-      ...(whole ? [] : facesOn(self, [], tokens)),
+      ...(whole ? [] : lineFaced(self, tokens, at.face ?? [], i === 0 && source === null)),
     );
     if (i > 0) blocks.push(blockOf(part, plan.like, plan.copy));
     const src = source === null ? null : (view.base.blocks.get(source)?.block ?? null);

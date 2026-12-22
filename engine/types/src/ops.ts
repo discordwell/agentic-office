@@ -166,6 +166,10 @@ export interface RowHeight {
 /** A new table's look as its line writes it (NewBlock.lined). */
 export interface TableLined {
   readonly widths?: readonly number[];
+  /** Its whole width, as set_table's; with no `widths`, its columns share it. */
+  readonly width?: { readonly points: number } | { readonly percent: number };
+  /** The face of its cells' words and marks; a header row that has a colour of its own keeps it. */
+  readonly face?: Pick<FormatRuns, "font" | "size" | "color" | "highlight" | "language">;
   readonly fixed?: true;
   readonly lines?: false;
   /** Points between its columns' words: each cell's left and right margin half of it (w:tblCellMar). */

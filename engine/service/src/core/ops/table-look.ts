@@ -34,6 +34,7 @@ import { CELL_ROOM, cellRoom, headerShade, shadeMarkup } from "./table-finish.ts
 import { finishCells } from "./table-follow.ts";
 import { formWidths, noHead } from "./table-form.ts";
 import { likeLook, ownLook } from "./table-like.ts";
+import { faced } from "./table-lined.ts";
 import {
   autoWidth,
   fixedLayout,
@@ -164,7 +165,8 @@ export function lookOf(
   };
   // With no table to follow, cells take no space after from Normal but room from the table (table-finish.ts), and
   // the header row a shade where the model shades none of its cells; a model table's cells keep their own spacing.
-  const cells = aroundFace(c, t, cellLookOf(sheet, n, model, style), model);
+  const around = aroundFace(c, t, cellLookOf(sheet, n, model, style), model);
+  const cells = faced(w, sheet, around, asked.lined?.face, style);
   const tight = (cell: FitLook["cell"]): FitLook["cell"] =>
     model === null ? { ...cell, after: 0 } : cell;
   const fills = (asked.fills ?? []).slice(0, rows[0]?.length ?? 0);
@@ -233,7 +235,8 @@ function layoutLook(
 ): NewLook {
   const w = wAt(n.t, t.block.source.k === "p" ? t.block.source.para.at : n.t.root);
   const style = named.id;
-  const fit = aroundFace(c, t, cellLookOf(named.sheet, n, null, style), null);
+  const around = aroundFace(c, t, cellLookOf(named.sheet, n, null, style), null);
+  const fit = faced(w, named.sheet, around, asked.lined?.face, style);
   const text = textWidth(c);
   const floors = wordFloors(rows, fit.points);
   const over = overBy(floors, text);
