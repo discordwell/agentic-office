@@ -175,22 +175,23 @@ function joined(boxes: readonly Rect[]): Rect[] {
  * scan the invisible layer's words under a box drawn after the scan.
  */
 export function coveredChars(p: PageHiddenInput): Set<number> {
+  const covers = coversOn(p);
+  return new Set(p.chars.flatMap((c, i) => (covers(c).length > 0 ? [i] : [])));
+}
+
+/** What covers a character of the page, in the order it is drawn. */
+export function coversOn(p: PageHiddenInput): (c: EngineChar) => PageObject[] {
   const scans = p.objects.filter(
     (o) => o.kind === "image" && coverOf(o.rect, p.w, p.h) >= COVERING,
   );
+  const fills = p.objects.filter((o) => opaque(o) && !scans.includes(o));
   const afterScan = (o: PageObject): boolean => scans.some((s) => o.index > s.index);
-  const out = new Set<number>();
-  p.chars.forEach((c, i) => {
-    if (isGenerated(c) || outsideCrop(c.rect, p.w, p.h)) return;
+  return (c) => {
+    if (isGenerated(c) || outsideCrop(c.rect, p.w, p.h)) return [];
     // A text layer's glyph boxes are its font's, often taller than the word a box was drawn over: its centre decides.
-    const over = (o: PageObject, r: Rect): boolean =>
-      opaque(o) && holds(o.rect, r) && !scans.includes(o);
-    const hidden = invisible(c)
-      ? p.objects.some((o) => over(o, centre(c.rect)) && afterScan(o))
-      : c.obj >= 0 && p.objects.some((o) => o.index > c.obj && over(o, c.rect));
-    if (hidden) out.add(i);
-  });
-  return out;
+    if (invisible(c)) return fills.filter((o) => holds(o.rect, centre(c.rect)) && afterScan(o));
+    return c.obj < 0 ? [] : fills.filter((o) => o.index > c.obj && holds(o.rect, c.rect));
+  };
 }
 
 /** The least share of a letter's height and width that hides enough of it to spoil it, and the least height, in points, of what does. */

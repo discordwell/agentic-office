@@ -2,7 +2,11 @@
 // give for text set in lines, without loading PDFium. Display space: points, top left origin.
 import type { EngineDoc } from "@agentic-office/contracts";
 import type { Rect } from "@agentic-office/types";
+import { encodePng } from "../../projection/png.ts";
 import type { EngineChar } from "../lines.ts";
+
+/** The drawing of any page: white, a pixel. */
+const BLANK = encodePng({ width: 1, height: 1, rgb: new Uint8Array(3).fill(255) });
 
 type PageObject = Awaited<ReturnType<EngineDoc["objects"]>>[number];
 
@@ -82,7 +86,7 @@ export function fakeEngineDoc(pages: readonly FakePage[], fields: FormFields = [
     objects: (page) => Promise.resolve(pages[page]?.objects ?? []),
     formFields: () => Promise.resolve(fields),
     annots: () => Promise.resolve([]),
-    render: () => Promise.resolve(new Uint8Array(0)),
+    render: () => Promise.resolve(BLANK),
     close: () => undefined,
   };
 }
