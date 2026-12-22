@@ -210,7 +210,8 @@ function waitFor(by: By, changes: readonly Change[], problems: Problem[], from: 
   };
   const refused = problems.splice(from);
   for (const q of refused) {
-    const held = of(q.at);
+    // What the next pass writes in the place of a deleted piece goes in the place its deletion leaves.
+    const held = q.later === "layout" ? undefined : of(q.at);
     problems.push(held === undefined ? q : { ...q, holds: [...(q.holds ?? []), ...held] });
   }
   return changes.map((c) => {

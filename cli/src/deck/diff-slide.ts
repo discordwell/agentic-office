@@ -220,7 +220,8 @@ function placeholderFill(
     return [];
   }
   const into = { file: c.file, slide: c.slide, after: null, behind: c.behind, pieces: now.pieces };
-  const built = formFill(into, p, { slot, gone: own, relaid }, problems);
+  const has = (c.layouts[to ?? ""] ?? []).includes(p.label);
+  const built = formFill(into, p, { slot, gone: own, relaid: relaid ? (has ? "has" : "lacks") : null }, problems);
   if (built !== null) return built;
   if (slot?.anchor == null && (texts.length > 0 || FOOT.has(p.label)) && !relaid) {
     const made = placeholderMade(c, base, now, p, going, problems);
@@ -236,7 +237,7 @@ function placeholderFill(
     return [];
   }
   if (slot?.anchor == null || texts.length === 0) {
-    const later = relaid && (c.layouts[to ?? ""] ?? []).includes(p.label);
+    const later = relaid && has;
     // Rows under a placeholder's name: a table's whose anchor the line lost, else a new table's, which only a `table`
     // line makes, taking the largest free part of an empty placeholder.
     const table = ["table", ...p.facts.filter((f) => !/^table\b/u.test(f))].join(" · ");
@@ -340,7 +341,7 @@ export function slideChanges(
     const copy = shapeCopy(c, now, p, problems);
     const at = { file: c.file, line: p.line, lines: blockLines([p]) };
     if (copy !== null) copies.unshift(...copy);
-    else if (kindComes(taken, folder, p)) problems.push({ at, why: comesWhy(nameOf(p)), later: true });
+    else if (kindComes(taken, folder, p)) problems.push({ at, why: comesWhy(nameOf(p)), later: "piece" });
     else if (namesShape(p, c.layouts)) shapes.push({ ...p, kind: "shape" });
     else problems.push(notTaken(at, p, c.held, why));
     return false;

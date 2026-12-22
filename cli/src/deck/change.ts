@@ -88,10 +88,11 @@ export interface Problem {
    */
   readonly alone?: true;
   /**
-   * No fault where the save's next pass can write it: a copy of another slide's piece, once its new slide is added; an
-   * "arrow" that names by its words a piece a `pieces` line of the same save makes.
+   * No fault once the save's first pass made what it waits for, as its next pass writes it: a copy of a `piece`, on a
+   * slide or beside a card that pass adds, a form in a place of the slide's new `layout`, and an `arrow` that names by
+   * its words a piece a `pieces` line of the same save makes.
    */
-  readonly later?: true | "arrow";
+  readonly later?: "piece" | "layout" | "arrow";
   /** The words of a new line that no such line takes: said with their likes, over the list of what one may be. */
   readonly untaken?: Untaken;
 }

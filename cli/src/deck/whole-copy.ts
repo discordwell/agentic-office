@@ -161,7 +161,7 @@ export function copiesLater(
     later.push({
       at: { file: c.file, line: p.line, lines: blockLines([p]) },
       why: `it is written as a copy of {${from.anchor}} of slide ${from.slide.number} once this slide is added`,
-      later: true,
+      later: "piece",
     });
     return false;
   });

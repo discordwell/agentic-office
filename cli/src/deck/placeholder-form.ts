@@ -71,9 +71,12 @@ export interface FormPlace {
   readonly slot: PieceNode | undefined;
   /** The slide's own placeholder of that name whose line the same save deletes. */
   readonly gone: PieceNode | undefined;
-  /** The head line changes the slide's layout in the same save. */
-  readonly relaid: boolean;
+  /** The head line changes the slide's layout in the same save: whether the new one has a placeholder of the name. */
+  readonly relaid: "has" | "lacks" | null;
 }
+
+/** Why a form waits for its slide's new layout, said only where that layout is not written. */
+const LATER = "it is built once this slide has its new layout";
 
 /**
  * A placeholder line's changes when its words name a form or sit over rows: the form built in its empty placeholder,
@@ -89,15 +92,22 @@ export function formFill(c: BlockCtx, p: PieceNode, at: FormPlace, problems: Pro
   const kind = form?.kind ?? "";
   const why = wordsAlone(p);
   if (why !== null && WORDS_ONLY.test(name) && form !== null) return refuse(why);
+  if (form !== null && why === null && relaid === "has") {
+    // Lines that build nothing are named now, and what they stand in place of stays.
+    const wrong: Problem[] = [];
+    const builds = newBlocks(c, [form], wrong).length > 0;
+    problems.push(...(builds ? [{ at: { file: c.file, line: p.line, lines: blockLines([p]) }, why: LATER, later: "layout" as const }] : wrong));
+    return [];
+  }
   if (slot?.anchor == null)
-    return form !== null && gone?.anchor != null && isEmpty(gone) && !relaid
+    return form !== null && gone?.anchor != null && isEmpty(gone) && relaid === null
       ? refuse(
           `this line builds its ${kind} in the slide's empty ${name} placeholder {${gone.anchor}}, whose line this save deletes: that line is back, and a save with it builds the ${kind} there`,
         )
       : null;
   if (why !== null) return refuse(why);
   if (form === null) return null;
-  if (relaid)
+  if (relaid !== null)
     return refuse(
       `the slide's layout changes in this save: save the head line's change first, and a save after it builds this ${kind} in the placeholder it names`,
     );

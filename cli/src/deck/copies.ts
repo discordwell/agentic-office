@@ -149,7 +149,7 @@ export function nextOf(
   const heads = [
     ...(slides.size === 0 ? [] : ["the copied slides' added and deleted lines"]),
     ...(pieces.size === 0 ? [] : ["what the lines of the pieces it copied ask besides their words"]),
-    ...(later.size === 0 ? [] : ["the lines that waited for a slide or a piece to be there"]),
+    ...(later.size === 0 ? [] : ["the lines that waited for a slide, a piece or a layout to be there"]),
     ...(whole.size === 0 ? [] : ["what the lines of the pieces it copied whole change on them"]),
   ];
   if (heads.length === 0) return null;
