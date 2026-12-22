@@ -65,3 +65,26 @@ it("a range where the test goes is refused as before", async () => {
   expect(r.exit).toBe(1);
   expect(r.text).toContain("reads a range where one value is taken");
 });
+
+it("the cells one such mistake is typed in are named once, and so are the totals that read them", async () => {
+  const s = new XSheet("Tides");
+  s.line(1, 1, [{ v: "Pier" }, { v: "Height" }]);
+  Array.from({ length: 6 }, (_, k) => s.line(k + 2, 1, [{ v: k % 2 === 0 ? "east" : "west" }, { v: k + 1 }]));
+  const file = bookFile("Tides.xlsx", [s]);
+  await runAo(["open", file], NO_RENDERER);
+  const path = join(`${file}.ao`, "sheets/Tides.md");
+  const rows = [12, 13, 14, 15].map(
+    (r) =>
+      `A${r}: over ${r - 11}\nB${r}: =COUNTIFS($A$2:$A$7,"east",">"&${r - 11},$B$2:$B$7)\n` +
+      `C${r}: =COUNTIFS($A$2:$A$7,"west",">"&${r - 11},$B$2:$B$7)\nD${r}: =SUM(B${r}:C${r})\n`,
+  );
+  const totals = "A16: all\nB16: =SUM(B12:B15)\nC16: =SUM(C12:C15)\n";
+  writeFileSync(path, `${readFileSync(path, "utf8").trimEnd()}\n${rows.join("")}${totals}`);
+  const { text } = await runAo(["save", file], NO_RENDERER);
+  expect(text).toContain(': not written, since =COUNTIFS($A$2:$A$7,"east",">"&1,$B$2:$B$7) gives COUNTIFS ">"&1 as its argument 3');
+  expect(text).toMatch(/^- sheets\/Tides\.md, cells C12:C15 and B13:B15, lines [\d, to]+ \(7\): not written for the same reason/mu);
+  expect(text).toMatch(
+    /^- D12:D15 =SUM\(B12:C12\) and so on \(0 now\), B16:C16 =SUM\(B12:B15\) and so on \(0 now\), written by this save, read B12:C15 as they were before the save, since sheets\/Tides\.md lines [\d, to]+ were not written$/mu,
+  );
+  expect(text.match(/before the save/gu)).toHaveLength(1);
+});

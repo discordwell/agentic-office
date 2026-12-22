@@ -19,7 +19,7 @@ import { fillShows } from "./fill-shows.ts";
 import { goneLine, lookLine, lostLine, nowAt, type Folders } from "./lines-now.ts";
 import { signerOf } from "./notes-signed.ts";
 import { blocksOnce, readsText, type Blocks } from "./reads-columns.ts";
-import type { NotWritten } from "./refused-once.ts";
+import { likeWhy, type NotWritten } from "./refused-once.ts";
 import type { Sent } from "./send.ts";
 import { toldOnce } from "./told-once.ts";
 
@@ -321,7 +321,7 @@ function problemLines(p: Problem, sent: Sent, folders: Folders | undefined): Not
   const text = cell ? p.text : (line ?? shortText(p.text));
   const rest = !cell || rowIn || line === null || text.includes(line) || line.includes(text) ? "" : ` You wrote: ${line}`;
   const held = !cell && line === null && p.anew !== true;
-  const said = (words: string, l: number | null): NotWritten => ({ text: words, file: p.file, line: l, why: p.why });
+  const said = (words: string, l: number | null): NotWritten => ({ text: words, file: p.file, line: l, why: p.why, cells: null });
   return [
     said(`- ${p.file}${p.line === null ? "" : at(p.line)}: ${text}: ${p.why}.${rest}`, held ? p.line : null),
     ...(p.also ?? []).flatMap((l) => (lost(l) === null ? [] : [said(`- ${p.file}${at(l)}: ${lost(l)}: the same.`, null)])),
@@ -367,7 +367,8 @@ export function notWritten(
     // The sheet's file holds the line still, so that the receipt may count it with others of its reason.
     const held = f.lines.length === 1 && f.gone !== true && kept === "";
     const line = held && first !== undefined && lostLine(folders, f.file, first) === null ? first : null;
-    if (!seen.has(text)) out.push({ text, file: f.file, line, why });
+    const cells = r.edit.kind === "set" && r.edit.under === undefined ? r.edit.at : null;
+    if (!seen.has(text)) out.push({ text, file: f.file, line, why: likeWhy(r.reason, why), cells });
     seen.add(text);
   }
   return out;
