@@ -20,6 +20,7 @@ import { earlier, goingSave, self, WAITS_FOR_SAVE, wentOn } from "./going.ts";
 import { limitOf, settled, type Limit } from "./limit.ts";
 import { endConversions } from "@agentic-office/host/soffice";
 import { documentOf } from "@agentic-office/host/state";
+import { oldRefused } from "./old-forms.ts";
 import { pageLook } from "./page-look.ts";
 import { pdfUndo } from "./pdf/undo.ts";
 import { pdfClose, pdfOpen, pdfSave } from "./pdf/verbs.ts";
@@ -228,6 +229,8 @@ export function aoServer(
     if (given === null || given === "") return verbCall(name, args);
     // A document's folder, `<file>.ao`, given as the path stands for its document.
     const path = documentOf(given);
+    const old = oldRefused(path);
+    if (old !== null) return answer(old);
     if (command !== null && isBook(path) && WAITS_FOR_SAVE.has(name))
       return bookCall(name, path, args, command);
     return stored(name, path, args);
