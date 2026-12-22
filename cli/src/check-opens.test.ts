@@ -1,14 +1,12 @@
-// ao check on a workbook that Excel would repair or not open: what is wrong, and that a save of ao puts it right where
-// it does; and on a deck, whose links that lead to no part are named, but not those that name none.
+// ao check on a workbook whose notes are drawn under names nothing declares, which a save of ao puts right, or with a part
+// whose XML does not read; and on a deck, whose links that lead to no part are named, but not those that name none.
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { XSheet } from "@agentic-office/bench/generator/xlsx";
-import { replaceParts, savePackage } from "@agentic-office/service/core";
+import { packageParts, partBytes, replaceParts, savePackage } from "@agentic-office/service/core";
 import type { PartName } from "@agentic-office/types";
 import { afterEach, expect, it } from "vitest";
+import { zip } from "../../engine/service/src/core/opc/packages.fixture.ts";
 import { runAo } from "./cli.ts";
-import { withPart } from "./testing/book-part.ts";
-import { bookFile } from "./testing/books.ts";
 import { copied, removeCopies, written } from "./testing/files.ts";
 import { packageOf, textOf } from "./testing/parts-read.ts";
 import { boxOf, deckPart, smallDeck, titleOf } from "./testing/small-deck.ts";
@@ -16,18 +14,6 @@ import { boxOf, deckPart, smallDeck, titleOf } from "./testing/small-deck.ts";
 afterEach(removeCopies);
 
 const checked = async (file: string): Promise<string[]> => (await runAo(["check", file], { PATH: "" })).text.split("\n").filter((l) => l.startsWith("- "));
-
-it("names a list that a sheet holds twice, which Excel repairs", async () => {
-  const s = new XSheet("Crates");
-  s.line(1, 1, [{ v: "Crate" }, { v: "Apples" }]);
-  const file = bookFile("Crates.xlsx", [s]);
-  expect(await checked(file)).toEqual([]);
-  const margins = '<pageMargins left="0.7" right="0.7" top="0.75" bottom="0.75" header="0.3" footer="0.3"/>';
-  writeFileSync(file, withPart(new Uint8Array(readFileSync(file)), "xl/worksheets/sheet1.xml", "</worksheet>", `${margins}${margins}</worksheet>`));
-  expect(await checked(file)).toEqual([
-    "- the file: Excel may ask to repair it or drop a part: /xl/worksheets/sheet1.xml: it holds <pageMargins> twice. Mend these parts in the file as it is now.",
-  ]);
-});
 
 it("names notes drawn under prefixes nothing declares, which the next save of ao puts right", async () => {
   const file = copied(join(import.meta.dirname, "testing", "openpyxl-note.xlsx"), "Crates.xlsx");
@@ -37,22 +23,32 @@ it("names notes drawn under prefixes nothing declares, which the next save of ao
   const r = replaceParts(packageOf(file), [{ part: vml, bytes }]);
   if (!r.ok) throw new Error(r.refusal.detail);
   writeFileSync(file, savePackage(r.doc));
-  expect(await checked(file)).toContainEqual(expect.stringMatching(/\.vml names prefixes it does not declare\. Open it with ao and save it with any change, which puts that right\.$/u));
+  expect(await checked(file)).toContainEqual(expect.stringMatching(/^- the notes of a sheet: Excel does not open this file as it is: .*commentsDrawing1\.vml, .* Open it with ao and save it with any change, which puts that right\.$/u));
+});
+
+it("says that nothing in a workbook was checked where the XML of a part does not read, and which part", async () => {
+  const file = copied(join(import.meta.dirname, "testing", "openpyxl-note.xlsx"), "Crates.xlsx");
+  const doc = packageOf(file);
+  const parts = packageParts(doc).map((p): [string, string | Uint8Array] => {
+    const bytes = partBytes(doc, p.name);
+    if (bytes?.ok !== true) throw new Error(`no ${p.name}`);
+    return [p.name.slice(1), /comment\d*\.xml$/u.test(p.name) ? textOf(doc, p.name).replace(/<\/(\w+:)?comments>/u, "<a14:x/>$&") : bytes.bytes];
+  });
+  writeFileSync(file, zip(Object.fromEntries(parts)));
+  expect(await checked(file)).toEqual([expect.stringMatching(/^- the file: nothing in it was checked, as ao does not read it: \/xl\/comments.*prefix a14 is not bound/u)]);
 });
 
 it("names a deck's link that leads to no part, and not one to the next slide, whose id is empty", async () => {
   const file = written("Crates.pptx", smallDeck("Crates", [{ layout: "Title Only", pieces: [titleOf("Crates by yard"), boxOf("Next", 3, "On to the prices")] }]));
   const slide = "/ppt/slides/slide1.xml" as PartName;
-  const linked = async (id: string): Promise<string[]> => {
-    const link = `<a:hlinkClick xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:id="${id}" action="ppaction://hlinkshowjump?jump=nextslide"/>`;
+  const linked = async (id: string, action = ""): Promise<string[]> => {
+    const link = `<a:hlinkClick xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:id="${id}"${action}/>`;
     const text = deckPart(file, slide).replace(/(<p:cNvPr [^>]*name="Next"[^>]*?)\/?>(?:<\/p:cNvPr>)?/u, `$1>${link}</p:cNvPr>`);
     expect(text).toContain(link);
     const r = replaceParts(packageOf(file), [{ part: slide, text }]);
     if (!r.ok) throw new Error(r.refusal.detail);
     return checked(written("Linked.pptx", savePackage(r.doc)));
   };
-  expect(await linked("")).toEqual([]);
-  expect(await linked("rId77")).toEqual([
-    "- the file: PowerPoint may ask to repair it or drop a part: /ppt/slides/slide1.xml uses rId77, which leads to no part. Mend these parts in the file as it is now.",
-  ]);
+  expect(await linked("", ' action="ppaction://hlinkshowjump?jump=nextslide"')).toEqual([]);
+  expect(await linked("rId77")).toEqual([expect.stringMatching(/^- slide 1 "Crates by yard": the link on "On to the prices" leads nowhere/u)]);
 });

@@ -136,9 +136,9 @@ describe("ao check on pieces that stand on one another", () => {
   });
 });
 
-it("ao check takes the XML of a customXml part for its program's own, and names a part of PowerPoint's in no namespace", async () => {
+it("ao check says nothing of XML in no namespace that no slide shows: a customXml part, and the program's own facts of the file", async () => {
   const plain = deck([boxOf("Quay", 3, "North quay")]);
   expect(await findings(withItem(plain, '<ferry><quay n="1">North</quay></ferry>'))).toEqual([]);
   const bare = partsRewritten(plain, () => ["/docProps/app.xml" as PartName], (xml) => xml.replace(/ xmlns="[^"]*"/u, ""));
-  expect(await findings(bare)).toEqual([expect.stringContaining("/docProps/app.xml uses a name whose namespace it does not declare")]);
+  expect(await findings(bare)).toEqual([]);
 });

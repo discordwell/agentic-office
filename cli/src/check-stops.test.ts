@@ -1,5 +1,5 @@
-// ao check on small files that parse, and that LibreOffice opens, with one thing in each that Excel opens nothing of, as
-// Excel for Mac showed, or that nobody sees; and on what is against the schemas and opens all the same.
+// ao check on small files that parse, with one thing in each that Excel opens nothing of, as Excel for Mac showed, or that
+// a reader misses, as LibreOffice shows; and on what is against the schemas and nobody saw a program stop at.
 import { writeFileSync } from "node:fs";
 import { writeXlsx, XSheet } from "@agentic-office/bench/generator/xlsx";
 import { afterEach, expect, it } from "vitest";
@@ -75,8 +75,16 @@ it.each<[string, Edit, RegExp]>([
   expect(await saysOf("pptx", edit, false)).toMatch(fault);
 });
 
-it("names two slides of one id before all else", async () => {
-  expect(await saysOf("pptx", ["ppt/presentation.xml", 'id="257"', 'id="256"'], true)).toMatch(/^- the file: PowerPoint may .*slide id 256/u);
+it.each<[string, "xlsx" | "pptx", Edit, RegExp]>([
+  ["a picture whose part is gone", "xlsx", ["xl/drawings/drawing1.xml", /r:embed="[^"]*"/u, 'r:embed="rId77"'], /"Orchard": the picture "Wall" .*does not show/u],
+  ["a cell of a text past the last", "xlsx", [SHEET, '<c r="B3"><v>11</v>', '<c r="B3" t="s"><v>999</v>'], /B3: .*empty.*999/u],
+  ["a formula with semicolons", "xlsx", [SHEET, "<f>SUM(B2:B4)</f>", "<f>SUM(B2;B4)</f>"], /B6: .*`=SUM\(B2;B4\)`.*Err:508/u],
+  ["a name of a sheet that is not there", "xlsx", ["xl/workbook.xml", 'name="Picked"', 'name="Picked" localSheetId="2"'], /names: LibreOffice does not open this file .*"Picked"/u],
+  ["two slides of one id", "pptx", ["ppt/presentation.xml", 'id="257"', 'id="256"'], /the file: ao cannot look at all of it.*256/u],
+])("names %s for what shows of it, and not for what its program may do", async (_, format, edit, fault) => {
+  const line = await saysOf(format, edit, true);
+  expect(line).toMatch(fault);
+  expect(line).not.toMatch(/\bmay\b|repair/u);
 });
 
 it.each<[string, "xlsx" | "pptx", Edit]>([
@@ -84,6 +92,8 @@ it.each<[string, "xlsx" | "pptx", Edit]>([
   ["a style written with a fraction", "xlsx", [SHEET, '<c r="B3">', '<c r="B3" s="0.0">']],
   ["a paragraph's settings before each of its runs", "pptx", [SLIDE, /(<a:p>)(<a:r>(?:(?!<\/a:r>).)*Picked in September<\/a:t><\/a:r>)/su, '$1<a:pPr algn="ctr"/>$2<a:pPr algn="ctr"/><a:r><a:t>.</a:t></a:r>']],
   ["the notes' master after the slides", "pptx", ["ppt/presentation.xml", /(<p:notesMasterIdLst>.*?<\/p:notesMasterIdLst>)(<p:sldIdLst>.*?<\/p:sldIdLst>)/su, "$2$1"]],
-])("says nothing of %s, which the program opens", async (_, format, edit) => {
+  ["a list of the sheet that stands twice", "xlsx", [SHEET, /(<mergeCells.*?<\/mergeCells>)/su, "$1$1"]],
+  ["merged cells in a table", "xlsx", [SHEET, 'ref="A8:B8"', 'ref="A3:B3"']],
+])("says nothing of %s, which nobody saw its program stop at", async (_, format, edit) => {
   expect(await saysOf(format, edit, true)).toBe("");
 });
