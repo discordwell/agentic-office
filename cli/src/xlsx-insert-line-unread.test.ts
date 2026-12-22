@@ -82,3 +82,14 @@ describe("an insert line in plain words", () => {
     expect(b.rows()).toEqual([...LAID.slice(0, above), "Mast 5", ...LAID.slice(above, 5), "Total =SUM(B2:B6)"]);
   });
 });
+
+it.each([
+  ["insert 1 column after B: Weight | 3 | 4", "write `insert 2 rows after 14`, or `insert 1 column after C ·"],
+  ["insert row between 3 and 4", "write `insert 2 rows after 14`, or `insert 1 column after C ·"],
+  ["delete 2 rows from 3", "write `delete rows 15 to 16` or `delete column D`"],
+  ["Insert hinge | 4", "a row line starts with its sheet row"],
+])("a line %s is refused with the form to write", async (line, form) => {
+  const b = await loft();
+  expect((await b.save((t) => `${t}${line}\n`)).text).toContain(form);
+  expect(b.rows()).toEqual(LAID);
+});

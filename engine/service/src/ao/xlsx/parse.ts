@@ -226,11 +226,24 @@ function addressed(t: string, line: number): Parsed | null {
   };
 }
 
+/** The forms of a line that starts with a verb, for one that is none of them. */
+const VERB_FORMS: readonly (readonly [RegExp, string])[] = [
+  [
+    /^insert (?:\d+|an?|rows?|col(?:umn)?s?)\b/iu,
+    'no save reads this insert line: write `insert 2 rows after 14`, or `insert 1 column after C · header "Total" · formula =C5+D5`, and what new rows hold on lines of their own under it',
+  ],
+  [
+    /^delete (?:\d+|rows?|col(?:umn)?s?)\b/iu,
+    "no save reads this delete line: write `delete rows 15 to 16` or `delete column D`",
+  ],
+];
+
 /** Why a line is of no form: one of cells between bars lacks the sheet row a row line starts with. */
 const noForm = (t: string): string =>
-  /^[^|]*[\p{L}\p{N}][^|]* \| /u.test(t)
+  VERB_FORMS.find(([verb]) => verb.test(t))?.[1] ??
+  (/^[^|]*[\p{L}\p{N}][^|]* \| /u.test(t)
     ? "a row line starts with its sheet row, as in `12 | …`, and this one has none: write its row and ` | ` before it"
-    : "it is none of this folder's line forms (a cell, a range, a row, a note, an insert, a delete or a sort)";
+    : "it is none of this folder's line forms (a cell, a range, a row, a note, an insert, a delete or a sort)");
 
 function parseLine(text: string, line: number): Parsed {
   const t = text.trimEnd();
