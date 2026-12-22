@@ -7,6 +7,7 @@ import { foundBy, type Finder, type Part, type WordLook } from "./parts.ts";
 import type { Limit } from "../limit.ts";
 import { unopened } from "./say.ts";
 import { answerFindings } from "./word-answers.ts";
+import { countingFindings } from "./word-counting.ts";
 import { errorTextFindings } from "./word-error-text.ts";
 import { wordPages } from "./word-laid.ts";
 import { markFindings } from "./word-marks.ts";
@@ -18,6 +19,7 @@ const FINDERS: readonly Finder<WordLook>[] = [
   unseenFindings,
   answerFindings,
   markFindings,
+  countingFindings,
 ];
 
 /** The parts of a Word file's check. `old`: the file as it was, null where none is known. */

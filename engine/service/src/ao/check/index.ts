@@ -14,3 +14,4 @@ export { untrueFindings, cut, type Finding } from "./things.ts";
 export { unseenWords, type Unseen } from "./word-unseen.ts";
 export { answersIn, type Answer } from "./word-answers.ts";
 export { twiceMarked, type TwiceMarked } from "./word-marks.ts";
+export { countedOn, type Counting } from "./word-counting.ts";
