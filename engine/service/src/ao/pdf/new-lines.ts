@@ -61,7 +61,7 @@ export function newLineOf(line: string): Pick<NewLine, "text" | "number" | "head
   if (text === "") return { unread: `it has no words: ${FORMS}` };
   if (text.includes(" | "))
     return { unread: `ao adds no row of cells, parted by " | ", to a page: write each cell as a line of its own at its place, \`{N% down, N% across} ${short(text.split(" | ")[0] ?? "")}\`` };
-  return { text, number: entry?.[2] ?? null, heading: heading !== null, said };
+  return { text, number: entry?.[2] ?? null, heading: heading === null ? 0 : heading[0].startsWith("##") ? 2 : 1, said };
 }
 
 const quoted = (list: readonly string[]): string => list.map((c) => `"${c}"`).join(", ");
@@ -82,6 +82,7 @@ export function newWhy(r: NewRefusal, l: NewLine): string {
     case "wide":
       return `a word of it is wider than the page's text at ${r.size} pt: write it smaller (\`{${Math.max(4, Math.floor(r.size * 0.7))} pt} ${wordsOf(l)}\`)`;
     case "taken": {
+      if (r.on === "foot") return `the page is full: it would stand under the foot of the file's text, ${r.down}% down. Write it on a page of its own (\`new page\` in page-order.md), or the lines over it shorter`;
       const on = r.on === "edge" ? "it would run off the paper" : r.on === "drawing" ? "it would stand on a line or a picture" : `it would stand on "${short(r.on.words)}"`;
       const free = r.free === null ? "and the page has no free place of its size: write it shorter or smaller, or on a page of its own (`new page` in page-order.md)" : `and the page is free for it at ${r.free}% down: write \`{${r.free}% down} ${wordsOf(l)}\``;
       return `${on} there (${r.down}% down), ${free}`;

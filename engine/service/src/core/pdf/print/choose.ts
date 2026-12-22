@@ -16,7 +16,8 @@ import { nameKey, usual, withTwins, type MachineFonts, type Style } from "./shel
 /** Letters set in one font: their codes, and how far each moves on at a size of one. */
 export interface SetRun {
   readonly font: DrawFont;
-  readonly letters: readonly { readonly ch: string; readonly code: number; readonly w: number }[];
+  /** `more`: what of a blank's width `w` its font does not give it, in a line set from side to side. */
+  readonly letters: readonly { readonly ch: string; readonly code: number; readonly w: number; readonly more?: number }[];
 }
 /** A blank a font draws none of: a move of a quarter of its size. */
 const BLANK = { ch: " ", code: -1, w: 0.25 };

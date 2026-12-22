@@ -172,7 +172,7 @@ export class Tags {
 
   /** A heading's level is that of the page's headings, or of the file's first; the first where neither is tagged one. */
   private typeOf(p: Page, l: NewLine): string {
-    if (!l.heading) return "P";
+    if (l.heading === 0) return "P";
     const tags = (blocks: PdfModel["pages"][number]["blocks"]): string[] => blocks.flatMap((b) => (HEADING.test(b.tag ?? "") ? [b.tag ?? ""] : []));
     const over = tags(p.page.blocks.slice(0, (blockAt(p, l.under) ?? 0) + 1)).at(-1);
     return over ?? tags(this.model.pages.flatMap((x) => x.blocks))[0] ?? "H1";

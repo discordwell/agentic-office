@@ -1,5 +1,5 @@
 // What a saved PDF's pages print, as PDFium reads it: each word with where it starts and ends on its baseline and the
-// font and size it is drawn in; and every content stream the file still holds, to look for words it should not. Test
+// font, size and colour it is drawn in; and every content stream the file still holds, to look for words it should not. Test
 // code only.
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -17,6 +17,7 @@ export interface PrintedWord {
   readonly y: number;
   readonly font: string;
   readonly size: number;
+  readonly colour: string;
 }
 
 const tenth = (n: number): number => Math.round(n * 10) / 10;
@@ -29,7 +30,7 @@ export async function printedWords(file: string, page = 1): Promise<PrintedWord[
     if (!r.ok) throw new Error(`${file} does not open: ${r.refusal.reason}`);
     const chars = await r.engine.chars(page - 1);
     r.engine.close();
-    const words: { text: string; x0: number; x1: number; y: number; font: string; size: number }[] = [];
+    const words: { text: string; x0: number; x1: number; y: number; font: string; size: number; colour: string }[] = [];
     let open = false;
     for (const c of chars) {
       if (c.ch.trim() === "") {
@@ -40,7 +41,7 @@ export async function printedWords(file: string, page = 1): Promise<PrintedWord[
       if (open && last !== undefined && Math.abs(last.y - c.origin.y) < 0.5) {
         last.text += c.ch;
         last.x1 = tenth(c.rect.x1);
-      } else words.push({ text: c.ch, x0: tenth(c.origin.x), x1: tenth(c.rect.x1), y: tenth(c.origin.y), font: c.font, size: tenth(c.size) });
+      } else words.push({ text: c.ch, x0: tenth(c.origin.x), x1: tenth(c.rect.x1), y: tenth(c.origin.y), font: c.font, size: tenth(c.size), colour: c.color });
       open = true;
     }
     return words;

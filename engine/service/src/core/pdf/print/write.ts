@@ -42,7 +42,7 @@ const [WORDS, STAMPS] = ["AOWords", "AOStamp"];
 const colourOf = (hex: string): string =>
   `${[1, 3, 5].map((k) => num(Number.parseInt(hex.slice(k, k + 2), 16) / 255)).join(" ")} rg`;
 
-/** A run's letters shown, a blank its font has none of as a move. */
+/** A run's letters shown, a blank its font has none of as a move, and one made wider with its own after it. */
 function shown(font: DrawFont, letters: PlacedRow["runs"][number]["letters"]): string {
   const parts: string[] = [];
   let codes: number[] = [];
@@ -51,14 +51,14 @@ function shown(font: DrawFont, letters: PlacedRow["runs"][number]["letters"]): s
     codes = [];
   };
   for (const l of letters) {
+    const move = l.code >= 0 ? (l.more ?? 0) : l.w;
     if (l.code >= 0) codes.push(l.code);
-    else {
-      flush();
-      parts.push(num(-1000 * l.w));
-    }
+    if (move === 0) continue;
+    flush();
+    parts.push(num(-1000 * move));
   }
   flush();
-  return parts.length === 1 && letters.every((l) => l.code >= 0) ? `${parts[0] ?? ""} Tj` : `[${parts.join(" ")}] TJ`;
+  return parts.length === 1 && letters.every((l) => l.code >= 0 && l.more === undefined) ? `${parts[0] ?? ""} Tj` : `[${parts.join(" ")}] TJ`;
 }
 
 function rowText(page: PageModel, r: PlacedRow, l: Omit<DrawnLine, "mark">, named: (f: DrawFont) => string): string {

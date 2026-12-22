@@ -9,10 +9,12 @@ import { textAt } from "../read/values.ts";
 import type { Page } from "../words/page.ts";
 import type { PlannedLetter } from "../words/planned.ts";
 import { sideOf, type Side } from "../words/side.ts";
+import { bareArea, bareSpot, plainStep, roleOf } from "./bare.ts";
 import type { Fonts, SetRun, SetText } from "./choose.ts";
 import { entryOf, entryRows } from "./entry.ts";
+import { House, type Role } from "./house.ts";
 import { linesOf, nearestLook, type Look } from "./look.ts";
-import { baseAt, boxOfRow, freeDown, placedAt, rowsOf, Taken, textArea, type PlacedRow, type Spot } from "./place.ts";
+import { baseAt, boxOfRow, filled, freeDown, placedAt, rowsOf, Taken, textArea, type PlacedRow, type Spot } from "./place.ts";
 import { regionOf, settable, shaped, type Region } from "./script.ts";
 import type { LineMark } from "./tags.ts";
 import type { DrawnLine } from "./write.ts";
@@ -27,7 +29,8 @@ export interface NewLine {
   readonly text: string;
   /** The page number of a contents entry, whose title `text` is; null for a line of words. */
   readonly number: string | null;
-  readonly heading: boolean;
+  /** 1: after one "#", the heading that opens a page where it is its first line; 2: after more, one under that; 0: text. */
+  readonly heading: 0 | 1 | 2;
   readonly said: Said;
 }
 /** What a line says of itself; null for what it leaves to the lines round it. */
@@ -53,8 +56,8 @@ export type NewRefusal =
   | { readonly why: "where" }
   /** A word wider than the paper's text, at this size. */
   | { readonly why: "wide"; readonly size: number }
-  /** What the page has where the line would stand, and how far down it would stand free. */
-  | { readonly why: "taken"; readonly on: { readonly words: string } | "edge" | "drawing"; readonly down: number; readonly free: number | null };
+  /** What the page has where the line would stand, the foot of the file's text among it, and how far down it would stand free. */
+  | { readonly why: "taken"; readonly on: { readonly words: string } | "edge" | "foot" | "drawing"; readonly down: number; readonly free: number | null };
 
 export interface Printed {
   readonly line: NewLine;
@@ -77,14 +80,17 @@ const PLAIN: Look = {
   leading: 1.25,
 };
 
+const looksAlike = (a: Look, b: Look | null): boolean => a.size === b?.size && a.colour === b.colour;
+
 /** The look a line starts from: its kind's nearest, a heading's over a file without one a half larger and bold. */
-function likeOf(doc: ObjectDoc, model: PdfModel, p: Page, l: NewLine): Look {
+function likeOf(doc: ObjectDoc, model: PdfModel, p: Page, l: NewLine, role: Role, house: House): Look {
   const { page } = p;
   const from = (blockAt(p, l.under) ?? -1) + 1;
   const text = nearestLook(doc, model, page, from, "text");
-  if (!l.heading) return text ?? nearestLook(doc, model, page, from, "heading") ?? PLAIN;
+  if (l.heading === 0) return text ?? nearestLook(doc, model, page, from, "heading") ?? PLAIN;
   const heading = nearestLook(doc, model, page, from, "heading");
-  if (heading !== null) return heading;
+  // The heading that opens a page is no pattern for one lower down on it, where the file has a kind for those.
+  if (heading !== null) return role === "part" && looksAlike(heading, house.look("open")) ? (house.look("part") ?? heading) : heading;
   const base = text ?? PLAIN;
   return { ...base, size: Math.round(base.size * 1.5), style: { ...base.style, bold: true }, fonts: { wide: null, plain: null } };
 }
@@ -110,6 +116,9 @@ interface Before {
   readonly size: number;
   readonly side: Side;
   readonly step: number | null;
+  readonly role: Role;
+  /** It said its side or place, which a line after it that says none keeps to. */
+  readonly own: boolean;
 }
 
 const FOOT: ReadonlySet<string> = new Set(["footer", "page_number"]);
@@ -142,23 +151,31 @@ export class Printer {
   private readonly p: Page;
   private readonly fonts: Fonts;
   private readonly taken: Taken;
-  private readonly done = new Map<NewLine, Printed & Pick<Before, "side" | "step">>();
-  /** The new lines of a page with no print of its own, which are to look alike; none on any other. */
+  private readonly done = new Map<NewLine, Printed & Pick<Before, "side" | "step" | "role" | "own">>();
+  private readonly house: House;
+  /** The page has no print of its own but what runs on every page. */
+  private readonly bare: boolean;
+  /** The new lines of such a page, which are to look alike; none on any other. */
   private readonly among: readonly NewLine[];
   /** `fresh`: the page's new lines; `changed`: where its changed ones are to stand. */
   constructor(doc: ObjectDoc, model: PdfModel, p: Page, fonts: Fonts, fresh: readonly NewLine[], changed: readonly Rect[]) {
     [this.doc, this.model, this.p, this.fonts] = [doc, model, p, fonts];
-    this.among = p.page.lines.length === 0 ? fresh : [];
+    this.house = new House(doc, model, model.pages.indexOf(p.page));
+    this.bare = p.page.blocks.every((b) => FOOT.has(b.kind) || b.kind === "header");
+    this.among = this.bare ? fresh : [];
     this.taken = new Taken(p, model);
     for (const r of changed) this.taken.add(r);
   }
 
-  /** The line the new one follows, as it stands; null at a page's start. */
+  /** The line the new one follows, as it stands, one not printed passed over; null at a page's start. */
   private before(l: NewLine): Before | null {
-    const had = l.after === null ? undefined : this.done.get(l.after);
+    let after = l.after;
+    while (after !== null && !this.done.has(after)) after = after.after;
+    const had = after === null ? undefined : this.done.get(after);
     const [top, row] = [had?.rows[0], had?.rows.at(-1)];
     if (had !== undefined && top !== undefined && row !== undefined)
-      return { base: row.base, from: top.x, to: top.x + top.width, size: had.size, side: had.side, step: had.step };
+      return { base: row.base, from: top.x, to: top.x + top.width, size: had.size, side: had.side, step: had.step, role: had.role, own: had.own };
+    if (this.bare) return null;
     const { page, lines } = this.p;
     const n = blockAt(this.p, l.under);
     const b = n === null ? undefined : page.blocks[n];
@@ -173,6 +190,8 @@ export class Printer {
       to: end.to,
       size: Math.max(1, ...line.spans.map((s) => s.size)),
       side: b.kind === "table" ? "left" : sideOf(lines, k, b.lines),
+      own: false,
+      role: b.kind === "heading" ? (n === 0 ? "open" : "part") : b.kind === "list_item" ? "item" : "text",
       // A table's last row has its cells' room under it, and then the text's.
       step: b.kind === "table" ? 2.2 * Math.max(1, ...line.spans.map((s) => s.size)) : (this.stepTo(level, page.blocks[(n ?? 0) - 1]) ?? this.apart(level, page.blocks[(n ?? 0) - 1])),
     };
@@ -205,7 +224,13 @@ export class Printer {
     return was === size && Math.abs(up.from - at.from) < 2 && step > 1.1 * (size ?? 1) && step < 4 * (size ?? 1) ? step : null;
   }
 
-  private spot(l: NewLine, size: number, before: Before | null): Spot {
+  /** From the line before to a line of `role`: as the page shows it, else as the file does. */
+  private gap(before: Before, role: Role, size: number): number {
+    const shown = this.house.step(before.role, role);
+    return (before.role === role ? (before.step ?? shown) : (shown ?? before.step)) ?? plainStep(before.size, size, role);
+  }
+
+  private spot(l: NewLine, role: Role, size: number, before: Before | null): Spot {
     const { w, h } = displaySize(this.p.page);
     const area = textArea(this.model, this.p.page);
     const said = l.said.side ?? (l.said.across === null ? (before?.side ?? "left") : "left");
@@ -213,7 +238,7 @@ export class Printer {
     const [from, to] = l.said.side === null && before !== null ? [Math.min(before.from, area.x1 - size), Math.max(area.x1, before.to)] : [area.x0, area.x1];
     const middle = l.said.side === null && before !== null && side === "centre" ? (before.from + before.to) / 2 : w / 2;
     const x = l.said.across !== null ? (l.said.across / 100) * w : side === "right" ? (l.said.side === null ? (before?.to ?? to) : to) : side === "centre" ? middle : from;
-    const gap = before === null ? 0 : (before.step ?? 1.25 * Math.max(size, before.size) + 0.45 * size);
+    const gap = before === null ? 0 : this.gap(before, role, size);
     const base =
       l.said.down !== null
         ? baseAt(l.said.down, h, size)
@@ -250,6 +275,27 @@ export class Printer {
     return l === undefined ? "drawing" : { words: l.text.trim() };
   }
 
+  /** A line's look as the file sets such lines, on a page with no print of its own, or as the lines near it have it. */
+  private lookFor(l: NewLine, role: Role): Look {
+    const style = this.bare ? this.house.look(role) : null;
+    return lookNow(style ?? likeOf(this.doc, this.model, this.p, l, role, this.house), l.said);
+  }
+
+  /** Where a line goes, and the sides it may use there; `free`: it said none, so it may start at the text's side. */
+  private standFor(l: NewLine, role: Role, size: number, before: Before | null): { readonly spot: Spot; readonly area: Rect; readonly free: boolean } {
+    const free = l.said.across === null && l.said.side === null;
+    if (!this.bare || !free || before?.own === true) return { spot: this.spot(l, role, size, before), area: textArea(this.model, this.p.page), free };
+    const area = bareArea(this.model, this.p.page, this.house, size);
+    return { spot: bareSpot(l, { role, size, page: this.p.page, house: this.house, area }, before), area, free };
+  }
+
+  /** The rows of a line, those of a text the file sets from side to side as wide as their room. */
+  private rowsFor(set: Setting, role: Role, spot: Spot, size: number, before: Before | null): (readonly SetRun[])[] | null {
+    const rows = set.rows(spot.room);
+    const wide = role === "text" && spot.side === "left" && (this.bare ? this.house.filled() : before?.side === "both");
+    return rows === null || !wide ? rows : filled(rows, spot.room, size);
+  }
+
   /** A line's words set in their fonts, and the rows they make in a room; or the letters no font at hand holds. */
   private setLine(l: NewLine, text: string, look: Look, region: Region): Setting | { readonly missing: readonly string[] } {
     const alike = this.among.filter((x) => x.heading === l.heading && x.said.font === l.said.font);
@@ -266,22 +312,24 @@ export class Printer {
     if (odd.length > 0) return { line: l, refused: { why: "shaped", missing: odd } };
     const { page } = this.p;
     if (page.text === "scanned" && l.said.down === null && l.after === null) return { line: l, refused: { why: "where" } };
-    const look = lookNow(likeOf(this.doc, this.model, this.p, l), l.said);
+    const before = this.before(l);
+    const role = roleOf(l, before === null);
+    const look = this.lookFor(l, role);
     const region = regionOf(text, [...this.among, ...page.lines].map((x) => x.text).join(" "), textAt(this.doc, catalogOf(this.doc), "Lang"));
     const set = this.setLine(l, text, look, region);
     if ("missing" in set) return { line: l, refused: { why: "letters", missing: set.missing } };
-    const before = this.before(l);
-    const near = this.spot(l, look.size, before);
-    const beside = set.rows(near.room);
+    const { spot: near, area, free } = this.standFor(l, role, look.size, before);
+    const beside = this.rowsFor(set, role, near, look.size, before);
     // Under words at the page's far side a line of its own that has no room there starts at the text's side.
-    const own = beside === null && l.said.across === null && l.said.side === null;
-    const area = textArea(this.model, page);
+    const own = beside === null && free;
     const spot: Spot = own ? { ...near, side: "left", x: area.x0, room: area.x1 - area.x0 } : near;
-    const rows = own ? set.rows(spot.room) : beside;
+    const rows = own ? this.rowsFor(set, role, spot, look.size, before) : beside;
     if (rows === null) return { line: l, refused: { why: "wide", size: look.size } };
     const placed = this.eased(placedAt(rows, look.size, look.leading * look.size, spot), look.size, l.said.down === null ? before : null);
     const on = placed.map((r) => this.taken.under(boxOfRow(r, look.size), look.size)).find((x) => x !== null);
+    const past = this.bare && l.said.down === null && (placed.at(-1)?.base ?? 0) > area.bottom;
     const down = Math.max(0, Math.round((100 * ((placed[0]?.base ?? spot.base) - 0.88 * look.size)) / displaySize(page).h));
+    if (past) return { line: l, refused: { why: "taken", on: "foot", down, free: null } };
     if (on !== undefined && on !== null) {
       const { h } = displaySize(page);
       return { line: l, refused: { why: "taken", on: on === "edge" ? on : this.onAt(on), down, free: freeDown(this.taken, placed, look.size, h) } };
@@ -296,7 +344,7 @@ export class Printer {
       instead: set.instead,
       fonts: [...new Set(set.runs.map((r) => (r.font instanceof PartFont ? r.font.family : r.font.baseFont.replace(/^[A-Z]{6}\+/u, ""))))],
     };
-    this.done.set(l, { ...done, side: spot.side, step: before?.step ?? null });
+    this.done.set(l, { ...done, side: spot.side, step: before?.step ?? null, role, own: !free || before?.own === true });
     return done;
   }
 

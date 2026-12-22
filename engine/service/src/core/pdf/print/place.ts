@@ -61,6 +61,16 @@ export function rowsOf(runs: readonly SetRun[], size: number, room: number): (re
   });
 }
 
+/** Rows as wide as `room`, their blanks made wider, but for the last and one that has none or far too little. */
+export function filled(rows: readonly (readonly SetRun[])[], room: number, size: number): (readonly SetRun[])[] {
+  return rows.map((row, k) => {
+    const blanks = row.reduce((n, r) => n + r.letters.filter((l) => l.ch === " ").length, 0);
+    const more = blanks === 0 ? 0 : (room - rowWidth(row, size)) / size / blanks;
+    if (k === rows.length - 1 || more <= 0 || more > 1) return row;
+    return row.map((r) => ({ ...r, letters: r.letters.map((l) => (l.ch === " " ? { ...l, w: l.w + more, more } : l)) }));
+  });
+}
+
 export const rowWidth = (row: readonly SetRun[], size: number): number =>
   row.reduce((n, r) => n + widthOf(r.letters, size), 0);
 
