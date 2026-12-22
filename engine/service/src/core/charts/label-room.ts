@@ -9,6 +9,7 @@ import { renderNumber } from "../sml/numfmt.ts";
 import { childElements } from "../xml/access.ts";
 import { spliceXml } from "../xml/patch.ts";
 import { tokenizeXml, type XmlTokens } from "../xml/tokenize.ts";
+import { floorOf } from "./floor.ts";
 import { valueFormatsOf } from "./format.ts";
 import type { ChartRead } from "./model.ts";
 import { CHART, readChart } from "./read.ts";
@@ -28,8 +29,17 @@ const STEP = 50;
 /** What a viewer leaves around a chart's parts, in points, and a line of text's height as a share of its size. */
 const PAD = 7;
 const LINE = 1.2;
-/** The share of its size a figure needs to stand clear of the one above it. */
-const CLEAR = 0.95;
+/** When two labels touch: nearer than this share of their size, one above the other, and than this share of their widths side by side. */
+interface Touch {
+  readonly line: number;
+  readonly side: number;
+}
+/** What a figure needs to stand clear of the one above it. */
+const CLEAR: Touch = { line: 0.95, side: 1 };
+/** What two figures side by side need so as not to read as one, in a frame grown for them. */
+const APART: Touch = { line: 1, side: 1.25 };
+/** Figures, 0.64 of their size tall, that run into each other in anybody's eyes. */
+const OVER: Touch = { line: 0.6, side: 0.85 };
 /** The most a frame is grown, as a share of itself. */
 const MOST = 4;
 
@@ -50,6 +60,8 @@ interface Bars {
   /** The labelled series by their places in the category, each with its values and their texts. */
   readonly series: readonly { readonly at: number; readonly values: readonly (number | null)[]; readonly texts: readonly string[] }[];
   readonly size: ChartTextSize;
+  /** Where its scale begins at the most: at 0 unless it is told, or its values are all so high that a viewer cuts it. */
+  readonly floor: number;
 }
 
 const val = (t: XmlTokens, el: number, name: string): number | null => {
@@ -93,28 +105,29 @@ function barsOf(t: XmlTokens, read: ChartRead): Bars | null {
     whole: 1 + (mine.length - 1) * over + (val(t, plot.el, "gapWidth") ?? 150) / 100,
     series: mine.flatMap(({ on }, i) => (on ? [{ at: i, values: values[i] ?? [], texts: (values[i] ?? []).map(shown) }] : [])),
     size,
+    floor: floorOf(read.axes.find((a) => a.kind === "value"), values.flat().filter((v) => v !== null)),
   };
 }
 
-/** Whether two labels at `sz` print over each other in the frame, each `share` of its size tall. */
-function touch(b: Bars, frame: Frame, sz: number, share = LINE): boolean {
+/** Whether two labels at `sz` print over each other in the frame, on a scale from `floor`. */
+function touch(b: Bars, frame: Frame, sz: number, by: Touch = { line: LINE, side: 1.12 }, floor = 0): boolean {
   const [span, grown] = b.up ? [frame.w - b.beside, frame.h - b.along] : [frame.h - b.beside, frame.w - b.along];
   const slot = Math.max(span, 1) / b.categories;
   const bar = slot / b.whole;
-  const line = (sz / 100) * share;
+  const line = (sz / 100) * by.line;
   // A bar's own room: two that lie one above the other are never closer than their step.
   if (!b.up) return line > (b.series.length > 1 ? bar * b.next : slot);
-  const top = Math.max(...b.series.flatMap((s) => s.values.map((v) => Math.abs(v ?? 0))), 0) || 1;
+  const top = Math.max(...b.series.flatMap((s) => s.values.map((v) => Math.abs(v ?? 0))), 0) - floor || 1;
   const labels = b.series
     .flatMap((s) => s.values.map((v, c) => ({ x: slot * c + bar * s.at * b.next, y: v === null ? null : (v / top) * Math.max(grown, 1), w: wide(s.texts[c] ?? "", sz) })))
     .filter((l): l is { x: number; y: number; w: number } => l.y !== null)
     .toSorted((p, q) => p.x - q.x);
-  const most = Math.max(...labels.map((l) => l.w), 0);
+  const most = Math.max(...labels.map((l) => l.w), 0) * by.side;
   return labels.some((l, i) => {
     for (let j = i + 1; j < labels.length; j++) {
       const m = labels[j];
       if (m === undefined || m.x - l.x >= most) return false;
-      if (m.x - l.x < (l.w + m.w) / 2 && Math.abs(m.y - l.y) < line) return true;
+      if (m.x - l.x < ((l.w + m.w) / 2) * by.side && Math.abs(m.y - l.y) < line) return true;
     }
     return false;
   });
@@ -124,7 +137,7 @@ function touch(b: Bars, frame: Frame, sz: number, share = LINE): boolean {
 function grownFor(b: Bars, frame: Frame): Frame | null {
   for (let k = 1.05; k <= MOST; k += 0.05) {
     const g = b.up ? { ...frame, w: frame.w * k } : { ...frame, h: frame.h * k };
-    if (!touch(b, g, LEAST, CLEAR)) return g;
+    if (!touch(b, g, LEAST, APART)) return g;
   }
   return null;
 }
@@ -145,7 +158,7 @@ export function labelRoom(t: XmlTokens, read: ChartRead, frame: Frame): LabelRoo
   const b = barsOf(t, read);
   if (b === null) return null;
   const { sz } = b.size;
-  const over = touch(b, frame, sz, CLEAR);
+  const over = touch(b, frame, sz, OVER, b.floor);
   for (let at = sz; at > LEAST; at = Math.max(LEAST, Math.ceil(at / STEP - 1) * STEP)) if (!touch(b, frame, at)) return { sz, fits: at, needs: undefined, over };
   const least = Math.min(sz, LEAST);
   return { sz, fits: least, needs: touch(b, frame, least, CLEAR) ? grownFor(b, frame) : undefined, over };

@@ -11,11 +11,11 @@ import { copied, removeCopies, written } from "./testing/files.ts";
 afterEach(removeCopies);
 
 /** A deck whose one chart, "Nets mended", draws a harbour's quays over two seasons. */
-async function nets(kind = "column", box = "x 1.00 y 1.60 w 7.00 h 4.60", quays = ["Slip", "Mole", "Dock"]): Promise<string> {
+async function nets(kind = "column", quays = ["Slip", "Mole", "Dock"], rows: Readonly<Record<string, readonly number[]>> = { Spring: quays.map((_, i) => 41 + 3 * i), Autumn: quays.map((_, i) => 40 + 3 * i) }): Promise<string> {
   const file = written("Nets.pptx", footerDeck());
   await ao("open", file);
-  const row = (by: number): string => quays.map((_, i) => by + 3 * i).join(" · ");
-  pieceAdded(file, 1, `chart ${kind} · ${box}\n  title: Nets mended\n  categories: ${quays.join(" · ")}\n  series "Spring": ${row(41)}\n  series "Autumn": ${row(40)}\n`);
+  const series = Object.entries(rows).map(([name, values]) => `  series "${name}": ${values.join(" · ")}\n`);
+  pieceAdded(file, 1, `chart ${kind} · x 1.00 y 1.60 w 7.00 h 4.60\n  title: Nets mended\n  categories: ${quays.join(" · ")}\n${series.join("")}`);
   const saved = await ao("save", file);
   expect(saved.exit, saved.text).toBe(0);
   return file;
@@ -30,6 +30,17 @@ function scripted(file: string, edit: (xml: string) => string): string {
 async function said(now: string, old: string | null = null): Promise<string[]> {
   const { text } = await ao("check", now, ...(old === null ? [] : ["--against", old]));
   return text.split("\n").filter((l) => /^- .*the chart/u.test(l));
+}
+
+/** Every series' labels anew: its values at `pt`, or `shows`, and at the places `at` names, series by series. */
+function relabelled(xml: string, pt: number, at: readonly string[] = [], shows = "Val"): string {
+  const size = `<c:txPr><a:bodyPr/><a:p><a:pPr><a:defRPr sz="${pt * 100}"/></a:pPr><a:endParaRPr lang="en-GB"/></a:p></c:txPr>`;
+  const says = ["LegendKey", "Val", "CatName", "SerName", "Percent", "BubbleSize"].map((n) => `<c:show${n} val="${n === shows ? 1 : 0}"/>`).join("");
+  let k = 0;
+  return xml.replace(/<c:dLbls>.*?<\/c:dLbls>/gsu, "").replace(/<c:cat>/gu, () => {
+    const pos = at[k++];
+    return `<c:dLbls>${size}${pos === undefined ? "" : `<c:dLblPos val="${pos}"/>`}${says}</c:dLbls><c:cat>`;
+  });
 }
 
 const CHART = '- slide 1, the chart "Nets mended": ';
@@ -66,11 +77,18 @@ describe("ao check of a deck's chart", () => {
   });
 
   it("names values that print over each other on its bars, with the size at which they stand clear", async () => {
-    const old = await nets("bar", "x 1.00 y 1.60 w 7.00 h 4.60", ["Slip", "Mole", "Dock", "Weir", "Lock", "Ford", "Pier", "Staithe"]);
-    const label = (pt: number): string => `<c:dLbls><c:txPr><a:bodyPr/><a:p><a:pPr><a:defRPr sz="${pt * 100}"/></a:pPr><a:endParaRPr lang="en-GB"/></a:p></c:txPr><c:showLegendKey val="0"/><c:showVal val="1"/><c:showCatName val="0"/><c:showSerName val="0"/><c:showPercent val="0"/><c:showBubbleSize val="0"/></c:dLbls>`;
-    const labelled = (pt: number): string => scripted(old, (x) => x.replace(/<c:cat>/gu, `${label(pt)}<c:cat>`));
-    expect(await said(labelled(18), old)).toEqual([expect.stringMatching(/^- slide 1, the chart "Nets mended": the values on its bars print over each other, at 18 pt\. Set them at (?:8|9|1\d)(?:\.5)? pt, where each stands clear\.$/u)]);
+    const old = await nets("bar", ["Slip", "Mole", "Dock", "Weir", "Lock", "Ford", "Pier", "Staithe"]);
+    const labelled = (pt: number): string => scripted(old, (x) => relabelled(x, pt));
+    expect(await said(labelled(24), old)).toEqual([expect.stringMatching(/^- slide 1, the chart "Nets mended": the values on its bars print over each other, at 24 pt\. Set them at (?:8|9|1\d)(?:\.5)? pt, where each stands clear\.$/u)]);
     expect(await said(labelled(8), old)).toEqual([]);
+  });
+
+  it("is silent of columns whose values are high and near each other, which stand apart on the scale a viewer cuts for them", async () => {
+    const quays = ["Slip", "Mole", "Dock", "Weir", "Lock", "Ford"];
+    const high = await nets("column", quays, { Spring: [1250, 1290, 1210, 1280, 1220, 1270], Autumn: [1200, 1240, 1260, 1230, 1275, 1215] });
+    expect(await said(scripted(high, (x) => relabelled(x, 20)), high)).toEqual([]);
+    const near = await nets("column", quays, { Spring: [1250, 1290, 1210, 610, 1220, 1270], Autumn: [1240, 1280, 1200, 600, 1210, 1260] });
+    expect(await said(scripted(near, (x) => relabelled(x, 20)), near)).toEqual([expect.stringContaining("the values on its bars print over each other, at 20 pt. ")]);
   });
 
   it("names a figure past the end its scale was given, and what a stack comes to past it", async () => {
