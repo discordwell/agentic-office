@@ -1,0 +1,54 @@
+// ao check on a table or a text set much smaller than the deck sets the same elsewhere, with empty room under it.
+import { afterEach, describe, expect, it } from "vitest";
+import { box, type GPiece, type GSlide } from "@agentic-office/bench/generator/pptx";
+import { checkLines } from "./testing/check-lines.ts";
+import { partsRewritten } from "./testing/decks.ts";
+import { removeCopies } from "./testing/files.ts";
+import { boxOf, smallDeck, titleOf } from "./testing/small-deck.ts";
+
+afterEach(removeCopies);
+
+const table = (name: string, ...rows: string[][]): GPiece => ({ kind: "table", name, box: box(1, 2, 11, 0.4 * rows.length), rows });
+const slide = (title: string, ...pieces: GPiece[]): GSlide => ({ layout: "Title Only", pieces: [titleOf(title), ...pieces] });
+const FARES = slide("Fares", table("Fares table", ["Ticket", "Price"], ["Adult", "4.00"], ["Child", "free"]));
+const BOATS = slide("Boats", table("Boats table", ["Boat", "Seats"], ["Curlew", "40"], ["Dunlin", "60"]));
+const PIERS = [["Pier", "Berths", "Lit"], ["North", "4", "yes"], ["South", "9", "no"], ["East", "2", "no"]];
+/** The deck with the words of its last slide's table in `pt`. */
+const deck = (pt: number, ...last: GPiece[]): Uint8Array =>
+  partsRewritten(smallDeck("Ferry", [FARES, BOATS, slide("Piers", ...last)]), (d) => d.slides.slice(-1).map((s) => s.part), (x) =>
+    x.replace(/<a:rPr lang="en-US" dirty="0"\/>(?=<a:t>[^<]*<\/a:t><\/a:r><a:endParaRPr[^>]*><\/a:p><\/a:txBody><a:tcPr)/gu, `<a:rPr lang="en-US" sz="${pt * 100}" dirty="0"/>`),
+  );
+const LINE = '- slide 3: the table "Pier | Berths | Lit" is in 11 pt, where the deck\'s other tables have 18 pt, and';
+
+describe("ao check on small words beside empty room", () => {
+  it("names a table far smaller than the deck's others, with the size that fits", async () => {
+    const small = deck(11, table("Piers table", ...PIERS));
+    expect(await checkLines(small)).toEqual([expect.stringMatching(/in under it stand empty\. Set its words at 18 pt, which fits there\.$/u)]);
+    expect((await checkLines(small))[0]).toContain(LINE);
+    expect(await checkLines(small, deck(18, table("Piers table", ...PIERS)))).toEqual([expect.stringContaining(LINE)]);
+  });
+
+  it("says where a note under it goes", async () => {
+    const note = boxOf("Note", 3.7, "Counted in May", { size: 12 });
+    expect(await checkLines(deck(11, table("Piers table", ...PIERS), note))).toEqual([expect.stringMatching(/Set its words at 18 pt and move what stands under it down to y 3\.\d\d in, which fits there\.$/u)]);
+  });
+
+  it("says nothing where the slide stood so, where no room is left, or where the words are only a little smaller", async () => {
+    const small = deck(11, table("Piers table", ...PIERS));
+    expect(await checkLines(small, small)).toEqual([]);
+    expect(await checkLines(deck(11, table("Piers table", ...PIERS, ["West", "3", "yes"])), small)).toEqual([]);
+    const full = Array.from({ length: 10 }, (_, i) => [`Pier ${i + 1}`, "4", "yes"]);
+    expect(await checkLines(deck(11, table("Piers table", ["Pier", "Berths", "Lit"], ...full)))).toEqual([]);
+    expect(await checkLines(deck(15, table("Piers table", ...PIERS)))).toEqual([]);
+  });
+
+  it("names a text that a change made small, and none that was small from the start", async () => {
+    const lines = "The ferry leaves the north pier at seven sharp on every working day, and it is back before the school bus comes down the hill to the harbour road";
+    const text = (title: string, size: number): GSlide => slide(title, { ...boxOf("Text", 2, lines, { size }), box: box(1, 2, 11, 1.2) });
+    const ferry = (size: number): Uint8Array => smallDeck("Ferry", [text("Morning", 20), text("Noon", 20), text("Night", size)]);
+    expect(await checkLines(ferry(11), ferry(20))).toEqual([
+      expect.stringMatching(/^- slide 3: the text "The ferry leaves the north pier at seven…" is in 11 pt, where the deck's other texts have 20 pt, and [\d.]+ in under it stand empty\. Set its words at 20 pt, which fits there\.$/u),
+    ]);
+    expect(await checkLines(ferry(11))).toEqual([]);
+  });
+});
