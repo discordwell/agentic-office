@@ -5,7 +5,7 @@ import type { ReceiptNote } from "@agentic-office/contracts";
 import { wordPlaces } from "@agentic-office/contracts/marks";
 import type { AnchorId, OpId, SetRef } from "@agentic-office/types";
 import type { Segment } from "../ops/layout.ts";
-import { doubted, onLineOf, placesNamed } from "../ops/ref-named.ts";
+import { captionAt, doubted, onLineOf, placesNamed } from "../ops/ref-named.ts";
 import { targets } from "../ops/refs.ts";
 import { found, locateTarget, ownBy, refuse, textParagraph, type Context, type Found } from "../ops/targets.ts";
 import { unsafeShape } from "../revisions/read/refusal.ts";
@@ -63,7 +63,9 @@ export function resolveRefWords(
   const field: Words = { target, para: para.value, n, layout, span, notes: [] };
   const plan = (write: RefPlan["write"], notes: readonly ReceiptNote[] = []): Found<RefPlan> =>
     found({ k: "ref", index, op: id, notes, target, n, field, write, inPlace: false });
-  const places = placesNamed(c.state, typed, { from: para.value.at });
+  const caption = op.caption === undefined ? undefined : captionAt(c.state, typed, op.caption);
+  const places =
+    caption === undefined ? placesNamed(c.state, typed, { from: para.value.at }) : caption === null ? [] : [caption];
   const [place] = places;
   const no = (why: number | string): Found<RefPlan> =>
     op.was === undefined ? refuse(unnamed(path, typed, why, `"${op.shown}" stands there as words`)) : plan(null);
@@ -82,6 +84,7 @@ export function resolveRefWords(
   const { name, mark } = lead.value;
   const how = place.form === null ? null : switchFor(usualSwitch(c), place.form, null);
   const to: AnchorId = place.anchor;
-  const note: ReceiptNote = { note: "ref_led", anchor: op.anchor, was: null, shown: typed, to, words: place.text };
-  return plan({ text: op.shown, code: `${coded([], name, how)} \\h`, mark }, [note]);
+  const text = caption?.words ?? op.shown;
+  const note: ReceiptNote = { note: "ref_led", anchor: op.anchor, was: null, shown: plain(text), to, words: place.text };
+  return plan({ text, code: `${coded([], name, how)} \\h`, mark }, [note]);
 }

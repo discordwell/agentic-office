@@ -4,7 +4,7 @@
 // the same way, those of one label a list.
 import type { FolderBase, FolderNote, RenumberedItem } from "@agentic-office/contracts/folder";
 import type { AnchorId } from "@agentic-office/types";
-import { CAPTION_NUMBERS, CHAPTER_NUMBERS } from "@agentic-office/contracts/marks";
+import { captionLead } from "@agentic-office/contracts/marks";
 import { kindOfLabel } from "../docx/diff/index.ts";
 
 interface Item {
@@ -26,23 +26,17 @@ function numbered(base: FolderBase): Map<AnchorId, Item> {
   return out;
 }
 
-/** What stands before a caption's number, "Figure ", its chapter's with the sign behind it, "2-", and the number itself. */
-const CAPTION = new RegExp(
-  `(\\p{L}[\\p{L}\\p{M}.]*[ \\u00a0])(?:${CHAPTER_NUMBERS.source}([-–—.:]))?${CAPTION_NUMBERS.source}`,
-  "u",
-);
-
-/** The blocks that hold a caption's number, by anchor, each with its label and number, "Figure 3". */
+/** The blocks that start with a caption's number, by anchor, each with its label and number, "Figure 3". */
 function captions(base: FolderBase): Map<AnchorId, Item> {
   const out = new Map<AnchorId, Item>();
   const count = new Map<string, number>();
   for (const [anchor, { block }] of base.blocks) {
-    const [, label = "", , chapter = "", sign = "", , shown = ""] =
-      ("text" in block ? CAPTION.exec(block.text) : null) ?? [];
-    if (label === "") continue;
+    const lead = "text" in block ? captionLead(block.text) : null;
+    if (lead === null) continue;
+    const { label, shown } = lead;
     const nth = count.get(label) ?? 0;
     count.set(label, nth + 1);
-    out.set(anchor, { anchor, label: `${label}${chapter}${sign}${shown}`, list: label, nth });
+    out.set(anchor, { anchor, label: shown, list: label, nth });
   }
   return out;
 }

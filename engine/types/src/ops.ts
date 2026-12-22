@@ -615,6 +615,8 @@ export interface SetEquation {
  * reference. `was` says that the words are plain ones that only seem to be meant so, and which paragraphs had that number
  * before: they stay words, but where one of those has it now, or, where none had it, one place alone. With `page`, `ref`
  * counts the block's PAGEREF fields in place of those: the field keeps its code, and shows the page number `shown`.
+ * With `caption`, words `shown`, "Figure 2", name the `nth` of the body's captions with that label, `of` in all, by
+ * whatever number it has then, which the reference shows.
  */
 export interface SetRef {
   readonly op: "set_ref";
@@ -624,6 +626,7 @@ export interface SetRef {
   readonly shown: string;
   readonly was?: readonly AnchorId[];
   readonly page?: true;
+  readonly caption?: { readonly nth: number; readonly of: number };
 }
 /**
  * Writes words of the text box `anchor` names, a paragraph each: `paragraph` counts, from 1, those of the box that show

@@ -150,6 +150,47 @@ describe("a caption typed on a new line", () => {
   });
 });
 
+describe("a reference typed to a caption", () => {
+  const shows = (xml: string): string => [...xml.matchAll(/<w:t(?: [^>]*)?>([^<]*)</gu)].map((m) => m[1]).join("");
+  /** Each paragraph with these words, and the caption that each reference in it leads to. */
+  const leads = (file: string, words: string): string[] => {
+    const paras = mainXml(file).match(/<w:p>(?:(?!<\/w:p>).)*<\/w:p>/gsu) ?? [];
+    return paras
+      .filter((p) => shows(p).includes(words))
+      .map((p) => {
+        const names = [...p.matchAll(/ REF (\S+) /gu)].map((m) => m[1] ?? "");
+        return [shows(p), ...names.map((x) => shows(paras.find((q) => q.includes(`w:name="${x}"`)) ?? ""))].join(" -> ");
+      });
+  };
+  const two = (line: string, number: string) => (body: string[]): string[] =>
+    under("in ⟦field REF: \"Figure 1\"⟧", `Figure ${number}: The ferry at low water`)(
+      body.flatMap((l) => (l.includes("in ⟦field REF: \"Figure 1\"⟧") ? [line, l] : [l])),
+    );
+
+  it("leads to the new one though an old one had its number, as a field or as words, whatever number was typed", async () => {
+    for (const number of ["2", "4"])
+      for (const typed of [`⟦field REF: "Figure ${number}"⟧`, `Figure ${number}`])
+        for (const how of [[], ["--track"]]) {
+          const file = wordFile("Boats.docx", figures());
+          await saved(file, two(`The ferry in ${typed} goes at noon.`, number), ...how);
+          expect(numbered(file).filter((l) => l.startsWith("Figure"))).toEqual(COUNTED.filter((l) => l.startsWith("Figure")));
+          expect(leads(file, "goes at noon")).toEqual(["The ferry in Figure 2 goes at noon. -> Figure 2: The ferry at low water"]);
+        }
+  });
+
+  it("leads to an old one by the number it had, and stays words where it is another document's", async () => {
+    const file = wordFile("Boats.docx", figures());
+    await saved(file, two("The oars in Figure 3 are new, unlike Figure 3 of the old report.", "2"));
+    expect(leads(file, "The oars")).toEqual(["The oars in Figure 4 are new, unlike Figure 3 of the old report. -> Figure 4: The boat house"]);
+  });
+
+  it("stays words where the document's own are", async () => {
+    const file = wordFile("Boats.docx", caption(1, "The quay") + para("See Figure 1.") + caption(2, "The slip"));
+    await saved(file, (body) => [...body.slice(0, -1), "The rails in Figure 2 are new.", ...body.slice(-1)]);
+    expect(leads(file, "The rails")).toEqual(["The rails in Figure 2 are new."]);
+  });
+});
+
 describe("the list of figures", () => {
   const LIST = ["Figure 1: The quay⇥1", "Figure 2: The ferry at low water⇥1", "Figure 3: The slip⇥1", "Figure 4: The boat house⇥1"];
   const listed = (file: string): string[] => lines(file).filter((l) => l.includes("⇥"));

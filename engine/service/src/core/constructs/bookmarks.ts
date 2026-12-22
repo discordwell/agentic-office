@@ -99,7 +99,7 @@ export function bookmarkAround(
         freeBookmarkName(op.name, names),
       ),
     );
-  const edges = edgesOf({ words: w, own: ownBy(c.stamp), path });
+  const edges = edgesOf({ words: w, own: ownBy(c.stamp), path, mark: true });
   if (!("open" in edges)) return refuse(edges);
   return found({
     k: "bookmark",

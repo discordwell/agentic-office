@@ -339,6 +339,7 @@ export const SetRefSchema: Schema<SetRef> = z.strictObject({
   shown: z.string().min(1),
   was: opt(z.array(AnchorIdSchema)),
   page: opt(z.literal(true)),
+  caption: opt(z.strictObject({ nth: z.number().int().min(1), of: z.number().int().min(1) })),
 });
 export const SetBoxSchema: Schema<SetBox> = z.strictObject({
   op: z.literal("set_box"),

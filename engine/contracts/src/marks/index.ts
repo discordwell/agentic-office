@@ -12,6 +12,7 @@ export {
   refShown,
   CAPTION_NUMBERS,
   CHAPTER_NUMBERS,
+  captionLead,
   captionNumber,
   shownForm,
   withFormText,

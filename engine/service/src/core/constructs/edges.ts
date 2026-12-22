@@ -29,6 +29,8 @@ export interface EdgeInput {
   readonly own: (r: Revision) => boolean;
   /** "ops[i]", for the refusals' paths. */
   readonly path: string;
+  /** The tags are a bookmark's, which may stand in a pending change as beside it. */
+  readonly mark?: true;
 }
 
 /** The match range a revision's shown text covers in the paragraph. */
@@ -92,8 +94,8 @@ function revisionEdge(
     : { k: "offset", offset: elementRange(t, outer.at).to, parent };
 }
 
-/** The tag before match offset `pos` (side "open") or after it (side "close"). */
-export function edgeAt(e: EdgeInput, pos: number, side: "open" | "close"): Edge | RefusalReason {
+/** The tag before match offset `pos` (side "open") or after it (side "close"); `within`: in the change that starts or ends there. */
+export function edgeAt(e: EdgeInput, pos: number, side: "open" | "close", within = false): Edge | RefusalReason {
   const w = e.words;
   const t = w.n.t;
   const shown = w.layout.segments.filter(isShown);
@@ -101,7 +103,7 @@ export function edgeAt(e: EdgeInput, pos: number, side: "open" | "close"): Edge 
     side === "open" ? shown.find((x) => x.to > pos) : shown.filter((x) => x.from < pos).at(-1);
   if (s === undefined) return { code: "core_fault", guard: "post_write_check", id: `edge ${side}` };
   const outside = revisionEdge(e, s, pos, side);
-  if (outside !== null) return outside;
+  if (outside !== null && !(within && "k" in outside)) return outside;
   if (s.k === "atom") {
     const el = side === "open" ? s.first : s.last;
     const shared = sharesRun(e, s, el);
@@ -120,11 +122,13 @@ export function edgeAt(e: EdgeInput, pos: number, side: "open" | "close"): Edge 
 }
 
 /** Both edges of the words, with one parent, or the refusal. */
-export function edgesOf(e: EdgeInput): { open: Edge; close: Edge } | RefusalReason {
-  const open = edgeAt(e, e.words.span.from, "open");
+export function edgesOf(e: EdgeInput, within = false): { open: Edge; close: Edge } | RefusalReason {
+  const open = edgeAt(e, e.words.span.from, "open", within);
   if (!("k" in open)) return open;
-  const close = edgeAt(e, e.words.span.to, "close");
+  const close = edgeAt(e, e.words.span.to, "close", within);
   if (!("k" in close)) return close;
+  // The first words of a new line whose rest is not named: both tags go in the change that holds the line.
+  if (open.parent !== close.parent && e.mark === true && !within) return edgesOf(e, true);
   if (open.parent !== close.parent)
     return issue(
       `${e.path}.expect`,

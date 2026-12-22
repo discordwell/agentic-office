@@ -46,6 +46,24 @@ export function captionNumber(token: string): { readonly field: string; readonly
   return m === undefined || others.length > 0 || m[0] !== token ? null : { field: m[1] ?? "", shown: m[2] ?? "" };
 }
 
+const LEAD = new RegExp(
+  `^(\\p{L}[\\p{L}\\p{M}.]*[ \\u00a0])(?:${CHAPTER_NUMBERS.source}([-–—.:]))?${CAPTION_NUMBERS.source}`,
+  "u",
+);
+
+/** What a caption starts with: its label, "Figure "; with its numbers as they show, "Figure 2-1"; and as its text has them. */
+export interface CaptionLead {
+  readonly label: string;
+  readonly shown: string;
+  readonly held: string;
+}
+
+/** The label and number that a caption's text starts with; null for a text that starts with none. */
+export function captionLead(text: string): CaptionLead | null {
+  const [held, label = "", , chapter = "", sign = "", , number = ""] = LEAD.exec(text) ?? [];
+  return held === undefined ? null : { label, shown: `${label}${chapter}${sign}${number}`, held };
+}
+
 /** Where these words stand in a line's text outside its tokens, in order. */
 export function wordPlaces(text: string, words: string): number[] {
   const plain = text.replace(TOKENS, (t) => "\uFFFC".repeat(t.length));

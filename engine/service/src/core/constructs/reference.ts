@@ -174,7 +174,7 @@ export function leadTo(
   const at = c.bound.at.get(place.anchor);
   const body = at === undefined ? undefined : c.bound.stories[at.story]?.story.blocks[at.block]?.body;
   // Its number typed there, or all its words.
-  const expect = place.words ?? (body?.k === "text" ? body.text : "");
+  const expect = place.held ?? place.words ?? (body?.k === "text" ? body.text : "");
   const span = { anchor: place.anchor, expect, occurrence: 1, exact: true } as const;
   const made = bookmarkAround(c, { op: "add_bookmark", name, ...span }, index, id);
   return made.ok ? found({ name, mark: made.value }) : made;

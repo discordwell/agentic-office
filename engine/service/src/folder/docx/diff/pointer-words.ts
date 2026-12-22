@@ -19,3 +19,7 @@ export const AFTER_ANOTHER: RegExp = /\p{Lu}[\p{L}\p{N}]*(?: \d{4})?(?:['’]s|,
 /** The number typed before a heading's or a paragraph's own words, "6.4 Fees". */
 export const typedNumber = (text: string): string | null =>
   /^(\d+(?:\.\d+)*)(?:[.)]\s|(?<=\.\d+)\s|\s(?=\p{Lu}))/u.exec(text)?.[1] ?? null;
+
+/** "clause 3 of the old lease" may be another document's: only "of this ..." is surely the one it stands in. */
+export const OF_ANOTHER: RegExp =
+  /^,? (?:of|des|der|du|de|del|della|van|av|af|z) (?!(?:this|these|dies(?:e[rsmn]?)?|ce|cet|cette|ces|est[aeo]s?|quest[aeio]|deze|dit|denne|dette|detta)(?!\p{L}))/iu;

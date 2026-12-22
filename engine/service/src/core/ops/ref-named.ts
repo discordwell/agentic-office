@@ -3,7 +3,8 @@
 // in the list of the clause the reference led to, then the one under the same clause: "(c)" typed over the (b) of 5.1
 // is 5.1(c). For new words it is the one in a list that the document's references lead to.
 import type { DocState } from "@agentic-office/contracts";
-import type { AnchorId } from "@agentic-office/types";
+import { captionLead } from "@agentic-office/contracts/marks";
+import type { AnchorId, SetRef } from "@agentic-office/types";
 import { bindAnchors } from "../anchors/bind.ts";
 import { viewOf } from "../projection/view.ts";
 import { numbersByPara, targets, type Counted } from "./refs.ts";
@@ -16,12 +17,15 @@ export interface NamedPlace {
   readonly form: NumberForm | null;
   /** The words of its text a reference to it shows, from its start; null: the number Word counts. */
   readonly words: string | null;
+  /** Those words as its text has them, where a field shows some of them. */
+  readonly held?: string;
   /** The place as a person reads it: its number and its words. */
   readonly text: string;
 }
 
 interface Block extends Omit<NamedPlace, "form" | "words"> {
   readonly heading: boolean;
+  readonly cell: boolean;
   readonly own: string;
   readonly counted: Counted | undefined;
 }
@@ -41,7 +45,7 @@ function blocksOf(state: DocState): Block[] {
           const own = b.body.text;
           const label = b.body.list?.label ?? "";
           const text = label === "" ? own : `${label} ${own}`;
-          return [{ para, anchor, heading: b.kind === "heading", own, counted: numbers.get(para), text }];
+          return [{ para, anchor, heading: b.kind === "heading", cell: b.body.cell !== null, own, counted: numbers.get(para), text }];
         }),
   );
 }
@@ -117,6 +121,18 @@ export function placesNamed(state: DocState, typed: string, beside: Beside): rea
   return blocks.flatMap((b) =>
     b.heading && b.own.trim() === typed ? [{ ...b, form: null, words: b.own }] : [],
   );
+}
+
+/** The caption with the label of `typed`, "Figure 2", that stands at `place` among those; null where there are others. */
+export function captionAt(state: DocState, typed: string, place: NonNullable<SetRef["caption"]>): NamedPlace | null {
+  const name = (s: string): string => s.replaceAll("\u00a0", " ").trim();
+  const all = blocksOf(state).flatMap((b) => {
+    const lead = captionLead(b.own);
+    return lead !== null && !b.cell && name(typed).startsWith(`${name(lead.label)} `)
+      ? [{ ...b, form: null, words: lead.shown, held: lead.held }]
+      : [];
+  });
+  return all.length === place.of ? (all[place.nth - 1] ?? null) : null;
 }
 
 /** The anchor that the line of this paragraph starts with: a cell's paragraph stands on its row's. */

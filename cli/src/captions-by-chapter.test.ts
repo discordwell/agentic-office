@@ -64,6 +64,14 @@ describe("captions numbered by chapter", () => {
       }
   });
 
+  it("are led to by a reference typed with one, though an old one had its number", async () => {
+    const file = river();
+    await saved(file, over(": The rails", "The cradle is in Figure 2-1.", "[Caption] Figure 2-1: The cradle"));
+    expect(mainXml(file)).toMatch(/The cradle is in <\/w:t><\/w:r>(?:(?!<\/w:p>).)* REF _Ref\d+ \\h (?:(?!<\/w:p>).)*>Figure 2-1</su);
+    const name = /The cradle is in (?:(?!<\/w:p>).)* REF (_Ref\d+) /su.exec(mainXml(file))?.[1] ?? "";
+    expect(new RegExp(`w:name="${name}"/>(?:(?!</w:p>).)*: The cradle<`, "su").test(mainXml(file))).toBe(true);
+  });
+
   it("follow their chapter's number where a chapter comes before it or goes", async () => {
     const more = river();
     await saved(more, (body) => {
