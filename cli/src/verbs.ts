@@ -59,6 +59,7 @@ import { pointlessLeft } from "./pointless-left.ts";
 import { statesLeft } from "./states-left.ts";
 import { faultsIn, keepFaults } from "./still-faults.ts";
 import { limitOf, type Limit } from "./limit.ts";
+import { footOfSave, footPass } from "./new-foot.ts";
 import { languageOfSave, languageSaid } from "./new-language.ts";
 import { ownFilesRead } from "./own-files.ts";
 import { wordRowsRead } from "./word-rows.ts";
@@ -531,7 +532,8 @@ async function saved(
   const read = new Map([...now, ...beside.over, ...first]);
   const paper = paperOfSave(p, t.base, read);
   const language = languageOfSave(p, t.base, read);
-  const over = new Map([...beside.over, ...first, ...(paper?.over ?? []), ...(language?.over ?? [])]);
+  const foot = footOfSave(p, t.base, read);
+  const over = new Map([...beside.over, ...first, ...(paper?.over ?? []), ...(language?.over ?? []), ...(foot?.over ?? [])]);
   const lines = changedLines(t.base, now);
   if (lines > LONG_SAVE_LINES)
     progress(
@@ -630,9 +632,14 @@ async function saved(
     after === before
       ? { laid: null, line: null }
       : await pageCountPass(p, { version: before, bytes: was }, t.base, lay, env, limit);
-  const { dropped, gone } = counted.laid ?? laid;
-  const written = [...new Set([...laid.written, ...(counted.laid?.written ?? [])])].sort(inFolderOrder);
-  const lost = [...laid.lost, ...(counted.laid?.lost ?? [])];
+  const footed =
+    after === before || held.size > 0
+      ? { laid: null, line: null }
+      : await footPass(p, foot, before, lay, env, limit);
+  const layouts = [laid, counted.laid, footed.laid].filter((l) => l !== null);
+  const { dropped, gone } = layouts.at(-1) ?? laid;
+  const written = [...new Set(layouts.flatMap((l) => l.written))].sort(inFolderOrder);
+  const lost = layouts.flatMap((l) => l.lost);
   const pages =
     after === before
       ? null
@@ -696,6 +703,7 @@ async function saved(
     ...(after === before ? [] : [...paperSaid(p, paper), ...languageSaid(p, language)]),
     ...(line === null ? [] : [line]),
     ...(counted.line === null ? [] : [counted.line]),
+    ...(footed.line === null ? [] : [footed.line]),
     ...(after === before ? [] : contentsByHand(t.base, end)),
     ...lostLines(lost),
     ...(pages?.lines ?? []),

@@ -6,6 +6,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { basename } from "node:path";
 import { docxLike, docxStarter, xlsxStarter } from "@agentic-office/service/core";
 import {
+  keepNewFoot,
   keepNewLanguage,
   keepNewPaper,
   keepOwnLists,
@@ -66,6 +67,7 @@ export async function aoNew(file: string, like: string | null, asked: Asked): Pr
     keepOwnTable(pathsOf(file), made.table);
     keepNewPaper(pathsOf(file), like === null ? "new" : null);
     keepNewLanguage(pathsOf(file), like === null);
+    keepNewFoot(pathsOf(file), like === null);
   }
   return above([`Made ${basename(file)}, ${what}.`], opened);
 }

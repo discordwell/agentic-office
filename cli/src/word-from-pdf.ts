@@ -21,7 +21,7 @@ import {
   type Plain,
 } from "@agentic-office/service/ao/word-from-pdf";
 import { folderText } from "@agentic-office/host/page-marks";
-import { keepTypedTables, pathsOf } from "@agentic-office/host/state";
+import { keepNewFoot, keepTypedTables, pathsOf } from "@agentic-office/host/state";
 import { bodyUnder } from "@agentic-office/host/store";
 import { partFirst } from "./from-arg.ts";
 import { aoNew } from "./new.ts";
@@ -98,7 +98,8 @@ export async function newFromPdf(
   for (let blocks = read.blocks; ; ) {
     const made = await aoNew(file, null, asked);
     if (made.exit !== 0) return made;
-    // Its tables look as the PDF's do.
+    // Its pages are numbered and its tables look as the PDF's do.
+    keepNewFoot(p, false);
     keepTypedTables(p, true);
     const refusal = await notMade(file, { ...read, blocks }, asked, env);
     if (refusal === null) break;

@@ -259,6 +259,15 @@ export function keepNewLanguage(p: Paths, ours: boolean): void {
   else rmSync(newLanguagePath(p), { force: true });
 }
 
+/** Kept for a file ao new made while its page numbers are still ao's to give, and no footer is the agent's. */
+const newFootPath = (p: Paths): string => join(p.state, "new-foot.json");
+export const readNewFoot = (p: Paths): boolean => readJson(newFootPath(p), z.literal(true)) ?? false;
+
+export function keepNewFoot(p: Paths, ours: boolean): void {
+  if (ours) writeAtomic(newFootPath(p), "true\n");
+  else rmSync(newFootPath(p), { force: true });
+}
+
 /** A save ao undo can take back: the version on disk before it, and the one it wrote. */
 export interface Undo {
   readonly before: VersionId;
