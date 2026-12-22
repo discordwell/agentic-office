@@ -48,6 +48,7 @@ import { frozenTall } from "./frozen-tall.ts";
 import { sheetPath } from "./layout.ts";
 import type { Folders } from "./lines-now.ts";
 import { notWritten, sameLines, writtenLines } from "./lines-written.ts";
+import { signedByAo } from "./notes-signed.ts";
 import { pagesChanged } from "./pages-said.ts";
 import type { Sent } from "./send.ts";
 import { unwrittenReads } from "./unwritten-reads.ts";
@@ -231,6 +232,7 @@ function sections(x: ReceiptInput, facts: Facts, none: string | null): string[] 
         ...sameLines(x.sent.same, manySheets(x)),
         ...frozenTall(edits, x.after),
         ...x.sent.said,
+        ...signedByAo(edits, x.after, nowNamed(x.before, x.after)),
         ...bracketsSaid(x.before, edits),
         ...noFormatSaid(x.before, x.after),
         ...touchingSaid(x.before, x.after, edits),

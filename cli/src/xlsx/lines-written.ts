@@ -17,6 +17,7 @@ import { columnLetters, formatA1, parseA1, type Area } from "@agentic-office/typ
 import { carriedOnce } from "./carried.ts";
 import { fillShows } from "./fill-shows.ts";
 import { goneLine, lookLine, nowAt, type Folders } from "./lines-now.ts";
+import { signerOf } from "./notes-signed.ts";
 import { blocksOnce, readsText, type Blocks } from "./reads-columns.ts";
 import type { Sent } from "./send.ts";
 
@@ -70,9 +71,16 @@ function ruledRows(t: Extract<SheetEdit, { kind: "look" }>["target"]): string {
 
 /**
  * One edit as the receipt says it was written, but for the words of its look line `refused` names; a formula that goes
- * on from the cell `above` names that cell.
+ * on from the cell `above` names that cell, and a note names who signed it, `by`.
  */
-function writtenText(e: SheetEdit, refused: readonly string[] = [], above: string | null = null): string {
+function writtenText(
+  e: SheetEdit,
+  refused: readonly string[] = [],
+  {
+    above = null,
+    by = e.kind === "note" ? e.author : undefined,
+  }: { above?: string | null; by?: string | undefined } = {},
+): string {
   const f = e.from;
   switch (e.kind) {
     case "set":
@@ -84,7 +92,7 @@ function writtenText(e: SheetEdit, refused: readonly string[] = [], above: strin
     case "note":
       return e.text === null
         ? `note on ${e.at} deleted`
-        : `note on ${e.at} ${f.before === "" ? "added" : "changed"}${e.author === undefined ? "" : `, by ${e.author}`}`;
+        : `note on ${e.at} ${f.before === "" ? "added" : "changed"}${by === undefined ? "" : `, by ${by}`}`;
     case "insert":
       return `${lines(e.count, e.axis)} inserted after ${e.axis === "rows" ? `row ${e.after}` : `column ${columnLetters(Math.max(1, e.after))}`}`;
     case "delete": {
@@ -202,7 +210,8 @@ export function writtenLines(
       fillPlace(e, edits, after, blocks, named, above !== null) +
       onSheet(e, many, named);
     const not = e.from.gone === true ? [] : (refused.get(`${e.from.file}:${e.from.lines[0]}`) ?? []);
-    const said = writtenText(e, not.flatMap((p) => p.words ?? []), above);
+    const by = signerOf(e, edits, after, named) ?? undefined;
+    const said = writtenText(e, not.flatMap((p) => p.words ?? []), { above, by });
     byLine.set(key, [...(byLine.get(key) ?? []), said + place]);
   }
   // A line two edits wrote, a new sheet and its view, says its words once.

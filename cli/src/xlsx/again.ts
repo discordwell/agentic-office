@@ -32,7 +32,7 @@ import { withKey } from "./within.ts";
 type New = Extract<SheetEdit, { kind: "set" | "note" }>;
 
 /** A new line's cell where the save leaves it; null when a delete of the same save takes its column or row. */
-function placedAt(e: New, lines: readonly SheetEdit[]): string | null {
+export function placedAt(e: New, lines: readonly SheetEdit[]): string | null {
   const p = parseA1(e.at);
   if (!p.ok) return null;
   const row = placed(p.range.top, "rows", e, lines);
