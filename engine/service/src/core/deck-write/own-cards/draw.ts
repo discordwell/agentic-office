@@ -47,8 +47,9 @@ interface Ask {
   readonly box: Box;
   readonly words: readonly ShapeWords[];
 }
-/** The sizes a figure is tried at, so it stands on one line. */
-const FIGURES: readonly number[] = [1, 0.85, 0.72, 0.6];
+/** The sizes a figure is tried at, so it stands on one line; those under LINE only for words a circle has to hold. */
+const FIGURES: readonly number[] = [1, 0.85, 0.72, 0.6, 0.5, 0.42];
+const LINE = 0.6;
 /** A face measured by another's widths may be this much wider. */
 const UNSURE = 0.82;
 
@@ -74,6 +75,8 @@ interface Measured {
   readonly needs: readonly ReadonlyMap<number, number>[];
   /** A figure takes more than one line. */
   readonly broken: boolean;
+  /** Words need more height than the circle they stand in, which grown would be one no more. */
+  readonly burst: boolean;
 }
 
 function measured(c: Ctx, t: Taken, asks: readonly Ask[], scaleOf: (l: number) => number): Measured | null {
@@ -84,7 +87,7 @@ function measured(c: Ctx, t: Taken, asks: readonly Ask[], scaleOf: (l: number) =
   const first = d.slide.pieces.length - asks.length;
   const role = new Map(t.slots.map((s) => [s.k, s.role] as const));
   const needs = t.said.map(() => new Map<number, number>());
-  let broken = false;
+  let [broken, burst] = [false, false];
   for (const [k, a] of asks.entries()) {
     const path = [first + k];
     const body = pieceAt(d.slide.pieces, path)?.text;
@@ -94,10 +97,12 @@ function measured(c: Ctx, t: Taken, asks: readonly Ask[], scaleOf: (l: number) =
     const l = sure.metrics === "approximate" ? at(a.box.w * UNSURE) : sure;
     if (l.status === "not_computed") return null;
     if (role.get(a.l) === "count") continue;
-    needs[a.i]?.set(a.l, Math.ceil(l.needs / fitShare(l.metrics)) + 2);
+    const need = Math.ceil(l.needs / fitShare(l.metrics)) + 2;
+    needs[a.i]?.set(a.l, need);
+    if (a.leaf.round && need > a.box.h) burst = true;
     if (role.get(a.l) === "stat" && l.needs > at(20 * IN).needs * 1.3) broken = true;
   }
-  return { needs, broken };
+  return { needs, broken, burst };
 }
 
 /** What stands between the cards of one row, or between a card and the one under it. */
@@ -125,11 +130,12 @@ export function drawnAt(c: Ctx, t: Taken, across: number, scale: number): DrawnC
   let m: Measured | null = null;
   let scaleOf = (_: number): number => scale;
   for (const figure of stats.size === 0 ? [1] : FIGURES) {
+    if (figure < LINE && m?.burst !== true) break;
     scaleOf = (l) => (stats.has(l) ? scale * figure : scale);
     m = measured(c, t, asks, scaleOf);
-    if (m === null || !m.broken) break;
+    if (m === null || (!m.broken && !m.burst)) break;
   }
-  if (m === null) return null;
+  if (m === null || m.burst) return null;
   const out: Drawn[] = [];
   const cards: (Box | null)[] = [];
   const framed = toned(c.op);
