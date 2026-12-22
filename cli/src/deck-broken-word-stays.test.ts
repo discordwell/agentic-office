@@ -40,7 +40,7 @@ describe("a word broken inside itself", () => {
     expect(last((await ao("save", file)).text)).toEqual([first[0], expect.stringContaining('breaks "No" inside the word')]);
     const held = await ao("close", file);
     expect(held.exit).toBe(1);
-    expect(held.text).toMatch(/- slide 1, text box "No": its word "No" is broken over two lines\. In slides\/01-\w+\.md line \d+ write `w \d\.\d\d` for `w 0\.28`, which keeps it whole; else a smaller `text N pt` or a shorter word\./u);
+    expect(held.text).toMatch(/- slide 1, text box "No": its word "No" is broken over two lines\. In slides\/01-\w+\.md line \d+ write `w \d\.\d\d` for `w 0\.28`, which keeps it whole; else a smaller `text N pt`\./u);
     const w = /`w (\d\.\d\d)` for/u.exec(held.text)?.[1] ?? "";
     edit(file, 1, / w 0\.28 /u, (l) => l.replace(" w 0.28 ", ` w ${w} `));
     expect(last((await ao("save", file)).text)).toEqual(["No fault new since ao open is left in the file."]);

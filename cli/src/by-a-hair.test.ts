@@ -132,7 +132,7 @@ describe("level words in a row of an exact height", () => {
     const file = await opened([level("water")]);
     const text = await saved(file, [["water", TIGHT]]);
     expect(under(text, HEAD)).toEqual([
-      `- body.md line ${lineOf(file, TIGHT)}: cell 2 fits by a hair, and Word may cut its last line: 2 lines, 23 pt, in a row exactly 25 pt high, and a line that breaks a letter sooner makes one more; [height at least 8.8 mm] before the row's first | lets it grow, or write fewer words.`,
+      `- body.md line ${lineOf(file, TIGHT)}: cell 2 fits by a hair, and Word may cut its last line: 2 lines, 23 pt, in a row exactly 25 pt high, and a line that breaks a letter sooner makes one more; [height at least 8.8 mm] before the row's first | lets it grow.`,
     ]);
   });
 

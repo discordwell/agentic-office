@@ -127,7 +127,7 @@ describe("a word its column breaks", () => {
     await ao("open", file);
     const text = await saved(file, (l) => (l.includes("Pol") ? `| ${long.join(" | ")} |` : l));
     expect(named(text)[0]).toMatch(
-      /: its longest words need \d+ pt side by side and the page's text is 451 pt: fewer columns, smaller words or shorter ones keep them whole\.$/u,
+      /: its longest words need \d+ pt side by side and the page's text is 451 pt: smaller words, or its columns in two tables, keep them whole\.$/u,
     );
   });
 });

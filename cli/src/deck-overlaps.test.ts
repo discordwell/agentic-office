@@ -66,18 +66,14 @@ describe("words over a band, as a fault to clear", () => {
       edit(file, n, /: Words near the foot$/u, (l) => l.replace(": Words", ": Other words"));
     const second = await ao("save", file);
     const at = "where the inks meet at x N y N w N h N, up N in clears it";
-    const sized = `${at}, but it has N in free above it, so words N in shorter clear it`;
+    const sized = `${at}, but it has N in free above it, so a smaller text size clears it`;
     expect({ first: faults(first.text), second: faults(second.text) }).toEqual({
       first: [`1: ${at}`, `2: ${sized}`],
       second: [`1: ${at}`, `2: ${sized}`],
     });
-    // With no room above, the words must shrink by the whole move.
+    // With no room above, no part of the way is a move.
     const two = second.text.split("\n").find((l) => FAULT.exec(l)?.[1] === "2") ?? "";
-    const m =
-      /up (\d+\.\d\d) in clears it, but it has 0\.00 in free above it, so words (\d+\.\d\d) /u.exec(
-        two,
-      );
-    expect({ found: m !== null, same: m?.[1] === m?.[2] }).toEqual({ found: true, same: true });
+    expect(two).toMatch(/in clears it, but it has 0\.00 in free above it, so a smaller text size clears it/u);
     // The fact on the box's line is not taken for its words: the line holds one ": ", before them.
     const line = /^\{[a-z0-9]+\} text box · .*$/mu.exec(await reread(file, 2))?.[0] ?? "";
     expect(line.split(": ")).toEqual([

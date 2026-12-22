@@ -109,7 +109,7 @@ describe("page notes for blank space", () => {
     ];
     const moved = notes([page(1, p1), page(2, p2)], blocks).filter((n) => n.kind === "moved_whole");
     expect(moved.map((n) => n.text.split(": ").slice(1).join(": "))).toEqual([
-      "the table {tbl001}, which starts page 2, is kept on one page, and moved there whole; let it split with its header row repeated, shorten the text above, or move it",
+      "the table {tbl001}, which starts page 2, is kept on one page, and moved there whole; let it split with its header row repeated, or move it",
     ]);
   });
 

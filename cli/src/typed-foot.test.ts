@@ -64,7 +64,7 @@ async function told(foot: Foot, now: string[][], was: string[][], file = bothy(f
 describe("a page a session's line left with a typed page number alone", () => {
   it("is named by the save and by ao look, with the number, the session's line and how much to take back", async () => {
     const { file, saved, looked } = await told(NUMBER, pushed(NUMBER, 1), came(NUMBER));
-    const said = `holds only the typed page number "- 2 -", {${anchorOf(file, "- 2 -")}}, pushed off page 2 by this session's line {${anchorOf(file, NEW)}}: cut or shorten it so that page 2 holds 1 line less.`;
+    const said = `holds only the typed page number "- 2 -", {${anchorOf(file, "- 2 -")}}, pushed off page 2 by this session's line {${anchorOf(file, NEW)}}: make room for 1 line more on page 2: less space between its paragraphs, or its text a little smaller.`;
     expect(saved).toEqual([`As LibreOffice lays the pages out, page 3 ${said}`]);
     expect(looked).toEqual([`page 3: it ${said}`]);
   });
@@ -83,7 +83,7 @@ describe("a page a session's line left with a typed page number alone", () => {
     expect([...saved, ...looked]).toHaveLength(2);
     for (const l of [...saved, ...looked]) {
       expect(l).toContain("holds only the last line of page 2's text and the typed page number");
-      expect(l).toContain("so that page 2 holds 2 lines less.");
+      expect(l).toContain("make room for 2 lines more on page 2");
     }
   });
 
@@ -101,7 +101,7 @@ describe("a page a session's line left with a typed page number alone", () => {
     const empty = /^\{(\w{6})\}/u.exec(lines[lines.findIndex((l) => l.includes(spaced)) - 1] ?? "")?.[1];
     expect(looked).toHaveLength(1);
     expect(looked[0]).toContain(
-      `1 line less, or take out the empty line {${empty ?? ""}} there, or take space off lines there that have their own, as {${spaced}} has [3 pt after].`,
+      `its text a little smaller, or take out the empty line {${empty ?? ""}} there, or take space off lines there that have their own, as {${spaced}} has [3 pt after].`,
     );
   });
 

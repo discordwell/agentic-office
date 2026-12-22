@@ -1,6 +1,6 @@
 // Body text set under its placeholder's size is a fault to answer, as an overflow is, on new decks: the save that sets
 // it ends by naming it with both sizes and the fix (deleting the size where its words fit at its placeholder's, else
-// its last paragraphs on another slide where that keeps its size, or fewer words); body text set larger, and a text box's own size, which no placeholder gives, are not named. A size the slide's own placeholder sets in its list style is that
+// its last paragraphs on another slide where that keeps its size); body text set larger, and a text box's own size, which no placeholder gives, are not named. A size the slide's own placeholder sets in its list style is that
 // placeholder's body, not a size set by hand: a slide copied with it is not named, and text set by hand under it is.
 import { copyFileSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -75,7 +75,7 @@ async function ownList(): Promise<{
 }
 
 const UNDER =
-  /: text (\d+(?:\.\d+)?) pt, under the (\d+(?:\.\d+)?) pt of its placeholder's body(?:: (?:its last (?:\d+ paragraphs|paragraph) on another slide, or fewer words, |fewer words )keep that size|, at which its words fit: delete `text \1 pt` from its line)$/u;
+  /: text (\d+(?:\.\d+)?) pt, under the (\d+(?:\.\d+)?) pt of its placeholder's body(?:: (?:its last (?:\d+ paragraphs|paragraph) on another slide,? |a larger box, or part of its words on another slide, )keeps? that size|, at which its words fit: delete `text \1 pt` from its line)$/u;
 
 describe("body text set under its placeholder's size", () => {
   it("is named among the faults the save leaves, with both sizes", async () => {

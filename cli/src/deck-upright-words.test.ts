@@ -40,7 +40,7 @@ async function saved(file: string, find: RegExp, to: (line: string) => string) {
 const reworded = (words: string) => (l: string): string => l.replace(/\w+$/u, words);
 const NEW = "Faults new since ao open";
 const BROKEN =
-  '⚑ "Wednesday" breaks "Wednesday" inside the word, which is longer than its upright box: give it a larger h, a smaller `text N pt`, or a shorter word; `h 1.24` keeps it whole';
+  '⚑ "Wednesday" breaks "Wednesday" inside the word, which is longer than its upright box: give it a larger h or a smaller `text N pt`; `h 1.24` keeps it whole';
 const TIGHT =
   '⚑ "Wednesday" has less than a letter to spare along its upright box, and PowerPoint may break its last letter off: `h 1.24` gives it room';
 
@@ -95,7 +95,7 @@ describe("a table's upright cells", () => {
     const file = await table("Tides", 1.5, 3, 1.6);
     const cut = await saved(file, /Tides/u, (l) => l.replace("Tides", "Wednesday"));
     expect(cut.flags).toEqual([
-      '⚑ column 1 breaks "Wednesday" inside the word, which is longer than its upright cell: give it a larger h, a smaller `text N pt`, or a shorter word; `h 3.11` keeps it whole',
+      '⚑ column 1 breaks "Wednesday" inside the word, which is longer than its upright cell: give it a larger h or a smaller `text N pt`; `h 3.11` keeps it whole',
     ]);
     expect((await saved(file, /^\{\w+\} table/u, (l) => l.replace("h 1.60", "h 3.11"))).flags).toEqual([]);
   });

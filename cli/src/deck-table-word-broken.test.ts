@@ -96,14 +96,14 @@ it("names a smaller size with widths where the piece beside the table leaves it 
   expect(now.text).not.toMatch(BROKEN);
 });
 
-it("asks for fewer columns or shorter words where no size a room reads keeps them whole", async () => {
+it("asks for a wider table or a second slide where no size a room reads keeps them whole", async () => {
   const { text } = await saved("beds five.pptx", [
     "table · x 1.00 y 3.00 w 3.50 h 1.20",
     ...FIVE,
     "text box · x 4.70 y 3.00 w 2.50 h 1.20: Along the wall",
   ]);
   expect(text).toMatch(
-    /: no text size of 12 pt or more keeps every word whole in 3\.50 in: fewer columns or shorter words do$/mu,
+    /: no text size of 12 pt or more keeps every word whole in 3\.50 in: a wider table does, or its columns on two slides$/mu,
   );
 });
 

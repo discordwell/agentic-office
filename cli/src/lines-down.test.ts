@@ -92,6 +92,6 @@ describe("a drawn page's lines side by side", () => {
     const saved = await runAo(["save", file], cannedSoffice([now, was].map(textPdf)).env);
     expect(saved.exit).toBe(0);
     expect(saved.text).toContain("page 3 holds only the last line of page 2's text and the typed page number");
-    expect(saved.text).toContain("so that page 2 holds 2 lines less");
+    expect(saved.text).toContain("make room for 2 lines more on page 2");
   });
 });

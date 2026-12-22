@@ -217,15 +217,14 @@ const locker = (x: number): GPiece => ({
   body: { paras: [{ runs: [{ text: "Dry store", size: 18 }] }] },
 });
 
-it("offers no w that runs into the piece beside the box, and says shorter words show it on one line", async () => {
+it("offers no w that runs into the piece beside the box, and says it may stay as it is", async () => {
   const file = written("Vintrel locker.pptx", sailings(0.9, 9, [locker(5.1)]));
   await ao("open", file);
   const { said } = await rewritten(file, /\} Flask$/u, (l) => l.replace(/Flask$/u, LONG_LINE));
   const flag = flagOf(said, LONG_LINE);
   expect({
     beside: flag.endsWith(
-      "every other line in its box takes one: a box wide enough for one line runs into the piece beside it: " +
-        "shorter words show it on one line, or it may stay as it is",
+      "every other line in its box takes one: a box wide enough for one line runs into the piece beside it; it may stay as it is",
     ),
     width: /\bw \d/u.test(flag),
     toAnswer: lastLine(said).includes("still to answer"),

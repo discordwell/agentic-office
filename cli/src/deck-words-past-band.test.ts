@@ -49,7 +49,7 @@ it("tells words that wrap past the foot of their band so, and not to move off it
   const told = saved.text.split("\n").filter((l) => l.includes("text box"));
   expect({
     pastFoot: told.some((l) => /past the foot of the band .* drawn on/u.test(l)),
-    keeps: told.some((l) => /taller.*fewer words.*smaller size/u.test(l)),
+    keeps: told.some((l) => /taller or a smaller size keeps/u.test(l)),
     moveOff: told.filter((l) => /moving it (?:down|up)|(?:down|up) \d+\.\d\d in clears it/u.test(l)),
   }).toEqual({ pastFoot: true, keeps: true, moveOff: [] });
 });

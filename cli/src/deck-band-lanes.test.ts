@@ -74,7 +74,7 @@ it("names no taller lane for words that run past their lane's foot onto the next
   const line = slide.split("\n").find((l) => / text box · .*settle the slip/u.test(l)) ?? "";
   expect({
     pastFoot: /words run \d\.\d\d in past the foot of the band they are drawn on/u.test(line),
-    keeps: /fewer words or a smaller size keeps them on it/u.test(line),
+    keeps: /a smaller size keeps them on it/u.test(line),
     taller: /\bin taller, /u.test(line),
     onto: line.includes(`would run onto {${next ?? ""}}`),
   }).toEqual({ pastFoot: true, keeps: true, taller: false, onto: true });

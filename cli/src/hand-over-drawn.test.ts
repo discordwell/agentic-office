@@ -61,7 +61,7 @@ describe("words a row of an exact height cuts off", () => {
     expect(faults(first.text)).toEqual([
       expect.stringMatching(
         new RegExp(
-          `^- body\\.md line ${at(file, "Glazing")}: cell 2 needs 2 lines, [\\d.]+ pt, in a row exactly 16\\.5 pt high: Word cuts off its words below that, though ao look may draw them whole\\. Write them in fewer lines, or merge `,
+          `^- body\\.md line ${at(file, "Glazing")}: cell 2 needs 2 lines, [\\d.]+ pt, in a row exactly 16\\.5 pt high: Word cuts off its words below that, though ao look may draw them whole\\. Make the row higher or its words smaller, or merge `,
           "u",
         ),
       ),

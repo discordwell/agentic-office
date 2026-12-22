@@ -70,7 +70,7 @@ test("a picture in the title's place no title reaches is noted with a clear plac
 test("a title that runs into it is a ⚑ in master.md and in the receipt, with a clear place, until one gives way", async () => {
   const file = await deck(LONG, "Depot hours");
   const said = await put(file, TITLE);
-  const flag = / {2}⚑ the words of \{\w+\} on slide 2 run into it: it is clear on every slide at .*, or use fewer words there/u;
+  const flag = / {2}⚑ the words of \{\w+\} on slide 2 run into it: it is clear on every slide at /u;
   expect(read(file)).toMatch(flag);
   expect(said).toMatch(/Faults new since ao open .*\n- master\.md line \d+ \{\w+\} picture ".*?": ⚑ the words of .*run into it/u);
   edit(file, 2, new RegExp(`\\} ${LONG}$`, "u"), (l) => l.replace(LONG, "Van routes"));

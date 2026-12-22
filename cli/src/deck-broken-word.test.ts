@@ -29,7 +29,7 @@ it("names a word a narrow card breaks inside itself, with what gives it room", a
   );
   const saved = (await ao("save", file)).text;
   expect(saved).toMatch(
-    /⚑ "ring the lamplightersandchimneysweepers first" breaks "lamplightersandchimneysweepers" inside the word, which is wider than its box: give it a larger w, a smaller `text N pt`, or a shorter word/u,
+    /⚑ "ring the lamplightersandchimneysweepers first" breaks "lamplightersandchimneysweepers" inside the word, which is wider than its box: give it a larger w or a smaller `text N pt`/u,
   );
   expect(saved).not.toMatch(/"ring the lamplightersandchimneysweepers first" leaves /u);
   expect(saved).not.toMatch(/alone on its last line/u);

@@ -67,12 +67,11 @@ describe("a last page that holds only a few lines", () => {
     );
   });
 
-  it("asks only for words that are the writer's to shorten, and says to leave the page where they are not", async () => {
+  it("asks for space given back, never for words cut, and else to leave the page", async () => {
     const { text } = await newNote(drawing(pages(13)));
     const line = text.split("\n").find((l) => l.includes(NAMED)) ?? "";
-    expect(line).toContain("where the words are yours to shorten, fit them on page 1 by condensing");
-    expect(line).toMatch(/is not cut for a page: then leave the page, and say so\.$/u);
-    expect(line).not.toContain("by cutting");
+    expect(line).toMatch(/fit them on page 1 by giving back space the pages need not keep, or leave the page, and say so\.$/u);
+    expect(line).not.toMatch(/condens|shorten|cut/u);
   });
 
   it("is named again at a later save of the new document while the page stays so", async () => {

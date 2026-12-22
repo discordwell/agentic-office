@@ -32,7 +32,7 @@ it("refuses an inset changed on a text box's line, saying it is shown only and w
   const saved = (await ao("save", file)).text;
   expect(saved).not.toMatch(/already holds/u);
   expect(saved).toMatch(
-    /"inset l 0\.00 t 0\.10 r 0\.00 b 0\.10 in" is shown only: a save does not change a box's inset.*For more room write a larger w on its line, a smaller `text N pt`, or fewer words/u,
+    /"inset l 0\.00 t 0\.10 r 0\.00 b 0\.10 in" is shown only: a save does not change a box's inset.*For more room write a larger w on its line or a smaller `text N pt`/u,
   );
   expect((await ao("close", file, "--discard")).exit).toBe(0);
   const xml = (await ao("open", file)).exit === 0 ? readFileSync(slidePath(file, 1), "utf8") : "";
