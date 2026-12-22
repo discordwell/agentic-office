@@ -64,6 +64,8 @@ export interface MasterFacts {
   readonly pictures: readonly PictureLine[];
   /** The colours one slide alone draws. */
   readonly lone: readonly LoneColour[];
+  /** Each layout's places for a list whose words take no bullet there, by its name. */
+  readonly plain: Readonly<Record<string, readonly string[]>>;
   /** Where a new picture of the example's size is clear on every slide; null where no corner has room. */
   readonly free: Offered | null;
 }
@@ -71,7 +73,7 @@ export interface MasterFacts {
 /** The size of the example a new picture's line is given in, in inches. */
 const EXAMPLE = { w: 1.2, h: 0.5 };
 
-export const NO_MASTERS: MasterFacts = { shared: [], used: [], idle: [], labels: [], words: [], pictures: [], lone: [], free: null };
+export const NO_MASTERS: MasterFacts = { shared: [], used: [], idle: [], labels: [], words: [], pictures: [], lone: [], plain: {}, free: null };
 
 const FOOT: Readonly<Record<string, string>> = { ftr: "footer", dt: "date", sldNum: "slide number" };
 
@@ -135,6 +137,22 @@ function blockOf(deck: DeckModel, m: MasterModel, pieces: readonly OwnPiece[]): 
   };
 }
 
+/** The places a slide's lines fill with a list, as their names say. */
+const LISTS = /^(?:content|left|right)(?: \d+)?$/u;
+
+/** Those of each layout whose first level its own style, its master's or the master's body text gives no bullet. */
+function plainPlaces(deck: DeckModel): Record<string, string[]> {
+  const out: Record<string, string[]> = {};
+  for (const m of deck.masters) {
+    const body = m.placeholders.find((p) => p.type === "body")?.lstStyle?.get(1)?.bullet ?? m.txStyles.body?.get(1)?.bullet;
+    for (const l of m.layouts) {
+      const plain = l.placeholders.filter((p) => LISTS.test(p.name) && (p.lstStyle?.get(1)?.bullet ?? body)?.kind === "none").map((p) => p.name);
+      if (plain.length > 0) out[l.name] = plain;
+    }
+  }
+  return out;
+}
+
 export function masterFacts(deck: DeckModel, c: SeenCtx): MasterFacts {
   const seen = (own: readonly MasterPiece[]): Seen => seenOf(deck, c, own);
   const all = masterPieces(deck);
@@ -152,13 +170,17 @@ export function masterFacts(deck: DeckModel, c: SeenCtx): MasterFacts {
     words: wordsOf(deck),
     pictures: picturesOf(deck),
     lone: loneColours(deck),
+    plain: plainPlaces(deck),
     free: offered(deck, deck.masters, c.fits, EXAMPLE),
   };
 }
 
-/** The projection with the colours that stand alone, and the slides and layouts that draw none of their master's pieces. */
+/**
+ * The projection with the colours that stand alone, the layouts' places with no bullet, and the slides and layouts that
+ * draw none of their master's pieces.
+ */
 export function withFacts(deck: FolderDeck, f: MasterFacts): FolderDeck {
-  const x = f.lone.length === 0 ? deck : { ...deck, alone: f.lone.map((c) => ({ rgb: c.rgb, slide: c.slide + 1 })) };
+  const x = { ...deck, plain: f.plain, ...(f.lone.length === 0 ? {} : { alone: f.lone.map((c) => ({ rgb: c.rgb, slide: c.slide + 1 })) }) };
   const hidden = f.used.flatMap((b) => (b.pieces.length + f.shared.length === 0 ? [] : b.hidden));
   if (hidden.length === 0) return x;
   const slides = new Set(hidden.flatMap((h) => h.slides));

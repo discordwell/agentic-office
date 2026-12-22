@@ -120,10 +120,15 @@ function footOf(d: Deck, ps: readonly Seen[]): Read["foot"] {
   return out;
 }
 
-/** A text right under the title, smaller, of one line or two, at its left or on its middle. */
-function subtitleOf(title: Seen | null, texts: readonly Seen[]): Seen | null {
+/**
+ * A text right under the title, smaller, of one line or two, at its left or on its middle; on a slide whose title stands
+ * where the others' do not, as a cover's, its one other text of a few lines, however high its box is.
+ */
+function subtitleOf(title: Seen | null, texts: readonly Seen[], usual: boolean, alone: boolean): Seen | null {
   const own = texts.find((p) => p.piece.placeholder?.type === "subTitle");
   if (own !== undefined || title === null) return own ?? null;
+  const [only] = texts;
+  if (!usual && alone && texts.length === 1 && only?.look != null && only.look.paragraphs <= 3 && !only.look.words.includes("•") && only.look.sizePt < (title.look?.sizePt ?? 0) && only.box.y >= title.box.y + title.box.h * 0.4) return only;
   const t = title.box;
   const under = texts.filter(
     (p) =>
@@ -169,8 +174,9 @@ function readSlide(d: Deck, ps: readonly Seen[], slide: SlideModel, index: numbe
     else if ((p.piece.kind === "shape" || p.piece.kind === "connector") && frames(d, p, title, content)) sorted.kept.push(p);
     else sorted.left.push(p);
   }
-  const subtitle = subtitleOf(title, sorted.texts);
   const usual = title !== null && d.titleAt !== null && near(title.box.y, d.titleAt.y, 0.15) && title.look?.sizePt === d.titleAt.sizePt;
+  const alone = units === null && sorted.tables.length + sorted.charts.length + sorted.pictures.length === 0;
+  const subtitle = subtitleOf(title, sorted.texts, usual || d.titleAt === null, alone);
   return { slide, index, ground, title, usual, subtitle, units, foot, ...sorted, texts: sorted.texts.filter((p) => p !== subtitle) };
 }
 

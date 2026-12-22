@@ -106,6 +106,10 @@ content: chart column
   series "Repairs": 210 · 260 · 340
   alt: Repairs rose from 210 in 2025 to 340 in 2027`;
 
+/** ` · no bullets in its content`: the places of a layout whose words the deck draws with none. */
+const unbulleted = (places: readonly string[] = []): string =>
+  places.length === 0 ? "" : ` · no bullets in its ${places.join(", ")}`;
+
 export function themeText(x: FolderDeck): string {
   const h = x.header;
   const lines: string[] = [
@@ -135,7 +139,7 @@ export function themeText(x: FolderDeck): string {
     "Layouts, each with the placeholders a slide's lines name (a new slide or a changed layout names one):",
     ...h.layouts.map(
       (l) =>
-        `- "${l.name}": ${l.placeholders.length === 0 ? "no placeholders" : l.placeholders.join(", ")} · ${l.slides === 0 ? "no slide uses it" : `${plural(l.slides, "slide")}`}${l.use === undefined ? "" : ` · ${l.use}`}${x.hiding?.includes(l.name) === true ? ` · ${HIDES_MASTER}` : ""}`,
+        `- "${l.name}": ${l.placeholders.length === 0 ? "no placeholders" : l.placeholders.join(", ")}${x.slides.length === 0 ? "" : ` · ${l.slides === 0 ? "no slide uses it" : plural(l.slides, "slide")}`}${l.use === undefined ? "" : ` · ${l.use}`}${unbulleted(x.plain?.[l.name])}${x.hiding?.includes(l.name) === true ? ` · ${HIDES_MASTER}` : ""}`,
     ),
   );
   if (h.otherLayouts > 0) lines.push(`- and ${plural(h.otherLayouts, "other layout")}`);
