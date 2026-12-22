@@ -23,10 +23,10 @@ const bare = (line: string): string => HEAD.exec(line)?.[2] ?? line;
 /** A connector's name, `arrow from {a} right to {b} left`, which says what it joins and not what it is. */
 const JOINS = /^(?:arrow|double arrow|line) (?:from|to) .*$/u;
 
-/** A line's words with the ends of the connector `own` names, where they are the same but for the anchors. */
-function endsOf(words: string, own: string): string {
-  const [label, mine] = [own, words].map((s) => s.split(" · ")[0] ?? "") as [string, string];
-  return JOINS.test(label) && mine === label.replace(ANCHOR, "") ? `${label}${words.slice(mine.length)}` : words;
+/** A line's facts, each that is one of `own`'s but for the anchors in it, a table's cells or a connector's ends, as own's. */
+function factsAs(words: string, own: string): string {
+  const theirs = new Map(own.split(" · ").map((f) => [f.replace(ANCHOR, ""), f] as const));
+  return words.split(" · ").map((f) => theirs.get(f) ?? f).join(" · ");
 }
 
 /** What a line is: a piece's by its depth and kind, a table's row, a line of one key, or a paragraph. */
@@ -105,7 +105,7 @@ export function anchoredAs(mine: readonly string[], own: readonly string[]): str
     }
     const [, indent = "", words = ""] = HEAD.exec(line) ?? [];
     const a = own_ === undefined ? undefined : /^\s*\{([a-z0-9]+)\}/u.exec(own_)?.[1];
-    return a === undefined ? `${indent}${words}` : `${indent}{${a}} ${endsOf(words, bare(own_ ?? ""))}`;
+    return a === undefined ? `${indent}${words}` : `${indent}{${a}} ${factsAs(words, bare(own_ ?? ""))}`;
   });
 }
 

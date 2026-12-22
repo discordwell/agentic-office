@@ -151,6 +151,25 @@ describe.each(FORMS)("a piece's lines on another slide %s", (_, as) => {
     expect((await ao("save", file)).text).toMatch(/^Nothing to save/u);
   });
 
+  it("copy a table a second time on its slide with its cells' own fills, and one of them changed", async () => {
+    const file = await leeks("Leek fills.pptx");
+    const text = readFileSync(slidePath(file, 3), "utf8");
+    const [, hedge = "", wall = ""] = /\| \{(\w+)\} Hedge [^\n]*\n *\| \{(\w+)\} Wall /u.exec(text) ?? [];
+    writeFileSync(
+      slidePath(file, 3),
+      text.replace(/^(\{\w+\} content · table .*)$/mu, `$1 · cell fills {${hedge}} accent1, {${wall}} accent2`),
+    );
+    const filled = await ao("save", file);
+    expect(filled.exit, filled.text).toBe(0);
+    pasted(file, 3, as(linesOf(file, 3, /table 3 × 2/u)).map((l) => l.replace(/x [\d.]+ y [\d.]+/u, "x 0.60 y 4.60").replace("Wall", "Ditch")));
+    const s = await ao("save", file);
+    expect(s.exit, s.text).toBe(0);
+    const cells = all(slideXml(file, 3), /<a:tc>.*?<\/a:tc>/gsu).map((c) => [/<a:t>([^<]*)/u.exec(c)?.[1], /<a:tcPr.*?schemeClr val="(accent\d)"/su.exec(c)?.[1]]);
+    const has = (words: string, fill: string): number => cells.filter(([w, f]) => w === words && f === fill).length;
+    expect([has("Hedge", "accent1"), has("Wall", "accent2"), has("Ditch", "accent2")]).toEqual([2, 1, 1]);
+    expect((await ao("save", file)).text).toMatch(/^Nothing to save/u);
+  });
+
   it("copy a picture, whose image file the slide then names too", async () => {
     const file = await leeks("Leek picture.pptx");
     pasted(file, 4, as(linesOf(file, 3, /picture "/u)).map((l) => l.replace("x 11.00", "x 9.00")));
