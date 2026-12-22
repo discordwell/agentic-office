@@ -304,7 +304,7 @@ function changeText(c: Shown): string {
     const gone = c.objects.length === 0 ? "" : `, and with it ${c.objects.join(", ")}`;
     const kept =
       c.emptied === true
-        ? ", its empty paragraph kept, as Word ends the body, a cell and a note with one"
+        ? `, its empty paragraph kept${c.unlisted === true ? " with no bullet or number" : ""}, as Word ends the body, a cell and a note with one`
         : "";
     return `${c.at.file}, was line ${c.at.line}: deleted ${quoted(c.text)}${gone}${kept}`;
   }

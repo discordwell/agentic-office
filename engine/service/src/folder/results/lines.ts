@@ -590,7 +590,11 @@ function changeLines(f: LineFacts, c: FolderChange, k: number): ChangeLine[] {
       return c.anchors.map((anchor, i) => {
         const text = deletedText(f.base, anchor);
         const at = c.was[i] ?? c.was[0] ?? { file: "", line: 1 };
-        const kept = emptied.has(anchor) ? { emptied: true as const } : {};
+        const block = f.base.blocks.get(anchor)?.block;
+        const kept = {
+          ...(emptied.has(anchor) ? { emptied: true as const } : {}),
+          ...(emptied.has(anchor) && block?.kind === "list_item" ? { unlisted: true as const } : {}),
+        };
         return { k: "deleted", at, anchor, text: withNoteMarks(text), objects: objectsDeleted(text, ""), ...kept };
       });
     }

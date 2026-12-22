@@ -41,6 +41,8 @@ export type ChangeLine =
       readonly objects: readonly string[];
       /** Its words went and its paragraph stays, empty: a cell, note or story keeps its last. */
       readonly emptied?: true;
+      /** The emptied paragraph was a list's item: its bullet or number went with its words. */
+      readonly unlisted?: true;
     }
   | {
       readonly k: "inserted";
