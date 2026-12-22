@@ -12,6 +12,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import {
   cores,
   editedLong,
+  ENDS_S,
   inserts,
   recordOf,
   rowOf,
@@ -23,8 +24,7 @@ import { bookFile } from "./testing/books.ts";
 import { SAVE_MS } from "./testing/command.ts";
 import { removeCopies } from "./testing/files.ts";
 
-const WAIT_S = String(SAVE_MS / 2000);
-const ENV = { PATH: "", AO_LIMIT_S: WAIT_S };
+const ENV = { PATH: "", AO_LIMIT_S: ENDS_S };
 const sleepers: ChildProcess[] = [];
 afterEach(() => {
   stopServers();
@@ -194,9 +194,9 @@ async function until(seen: () => boolean, ms: number): Promise<void> {
 it(
   "gives both commands that wait on one save its receipt, once each",
   async () => {
-    const { file, call } = await longSave(WAIT_S);
+    const { file, call } = await longSave(ENDS_S);
     const first = call("save", { path: file });
-    await until(() => existsSync(join(recordOf(file), "run.json")), 20_000);
+    await until(() => existsSync(join(recordOf(file), "run.json")), SAVE_MS);
     const second = await shell(["save", file], ENV);
     const started = await first;
     for (const text of [started, second.text]) {
@@ -208,7 +208,7 @@ it(
     expect(rowOf(file, "R6")).toBe(8);
     expect(existsSync(recordOf(file))).toBe(false);
   },
-  SAVE_MS * 2,
+  SAVE_MS * 8,
 );
 
 it(
@@ -220,7 +220,7 @@ it(
     const pid = Number(/goes on in process (\d+);/u.exec(first)?.[1]);
     expect(pid).toBeGreaterThan(0);
     // The save writes the file by a rename: a new file under the name is the moment it is written.
-    await until(() => statSync(file).ino !== before, SAVE_MS);
+    await until(() => statSync(file).ino !== before, SAVE_MS * 4);
     process.kill(pid, "SIGKILL");
     const out = await shell(["open", file], ENV);
     expect(out.exit).toBe(1);
@@ -236,5 +236,5 @@ it(
     expect(inserts(again.text)).toBe(0);
     expect(rowOf(file, "R6")).toBe(8);
   },
-  SAVE_MS * 2,
+  SAVE_MS * 8,
 );

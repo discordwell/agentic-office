@@ -9,6 +9,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import {
   cores,
   editedLong,
+  ENDS_S,
   hiddenBeside,
   inserts,
   recordOf,
@@ -24,9 +25,8 @@ import { SAVE_MS } from "./testing/command.ts";
 import { removeCopies } from "./testing/files.ts";
 import { modelOf } from "./xlsx/layout.ts";
 
-const ENV = { PATH: "", AO_LIMIT_S: String(SAVE_MS / 2000) };
-/** The limit of a command that is stopped: the time it stands stopped counts. */
-const LONG = { PATH: "", AO_LIMIT_S: "600" };
+/** Every call but the one that leaves its save going: also one that is stopped, whose time stopped counts. */
+const ENV = { PATH: "", AO_LIMIT_S: ENDS_S };
 const SHORT = { PATH: "", AO_LIMIT_S: "1" };
 afterEach(() => {
   stopServers();
@@ -38,22 +38,22 @@ interface Waits {
   readonly pid: number;
   readonly answer: Promise<string>;
 }
-const byShell = (file: string, env: Record<string, string> = LONG): Waits => {
+const byShell = (file: string, env: Record<string, string> = ENV): Waits => {
   const s = runningShell(["save", file], env);
   return { pid: s.pid, answer: s.ended.then((e) => e.text) };
 };
 /** A shell command that stops itself the moment it counts as waiting, before its next step. */
 const stopsAsItWaits = (file: string): Waits =>
   byShell(file, {
-    ...LONG,
+    ...ENV,
     NODE_OPTIONS: `--import=${join(import.meta.dirname, "testing/stop-as-it-waits.ts")}`,
   });
 async function byServer(file: string): Promise<Waits> {
-  const s = await runningServer(LONG);
+  const s = await runningServer(ENV);
   return { pid: s.pid, answer: s.call("save", { path: file }) };
 }
 
-async function until(seen: () => boolean, ms = SAVE_MS): Promise<void> {
+async function until(seen: () => boolean, ms = SAVE_MS * 4): Promise<void> {
   const end = performance.now() + ms;
   while (!seen() && performance.now() < end) await new Promise((r) => setTimeout(r, 4));
   expect(seen()).toBe(true);
@@ -123,7 +123,8 @@ describe("a later save writes its own edits while a command that waited on an ea
 
         note(file, 2, "sifted");
         const second = await shell(["save", file], ENV);
-        expect(noted(file, 2)).toBe("sifted");
+        expect(second.text).not.toMatch(/Still saving/u);
+        expect(noted(file, 2), second.text).toBe("sifted");
         expect(second.text).toMatch(ONE);
         expect(inserts(second.text)).toBe(1);
         expect(second.exit).toBe(0);
@@ -141,7 +142,7 @@ describe("a later save writes its own edits while a command that waited on an ea
         expect(rowOf(file, "R6")).toBe(8);
         expect(hiddenBeside(file)).toEqual([]);
       },
-      SAVE_MS * 4,
+      SAVE_MS * 8,
     );
   }
 });
@@ -151,7 +152,7 @@ it(
   async () => {
     const file = await edited();
     const worker = await leftGoing(file);
-    const stopped = runningShell(["look", file], LONG);
+    const stopped = runningShell(["look", file], ENV);
     await until(() => waitedOn(file));
     process.kill(stopped.pid, "SIGSTOP");
     process.kill(worker, "SIGKILL");
@@ -164,5 +165,5 @@ it(
     expect(text).toMatch(/^The save of Strata\.xlsx was ended before it wrote anything/mu);
     expect(hiddenBeside(file)).toEqual([]);
   },
-  SAVE_MS * 4,
+  SAVE_MS * 8,
 );

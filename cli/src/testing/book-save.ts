@@ -10,6 +10,13 @@ const MAIN = join(import.meta.dirname, "..", "main.ts");
 const ROWS = 3000;
 const LAST = ROWS + 1;
 
+/**
+ * The limit, in seconds, of a call that is to answer once its save has ended: past what a save here takes however busy
+ * the machine. At a limit the save outlasts, the call says that it goes on, which is true, and its lines are not in
+ * the file yet.
+ */
+export const ENDS_S = "600";
+
 /** A tool of the server called; its answer's text. */
 export type Call = (name: string, args: Readonly<Record<string, unknown>>) => Promise<string>;
 

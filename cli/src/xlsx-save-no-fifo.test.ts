@@ -8,6 +8,7 @@ import { afterEach, expect, it } from "vitest";
 import {
   cores,
   editedLong,
+  ENDS_S,
   hiddenBeside,
   inserts,
   rowOf,
@@ -55,7 +56,7 @@ for (const by of ["shell", "server"] as const)
           ? (await shell(["save", file], quick)).text
           : await (await server(quick))("save", { path: file });
       expect(first).toMatch(/^Still saving: ao answers within 1 s, .* goes on in process \d+;/u);
-      const next = await shell(["save", file], env(temp, beside, SAVE_MS / 2000));
+      const next = await shell(["save", file], env(temp, beside, Number(ENDS_S)));
       expect(next.text).toMatch(
         /^The save that went on after its call ended:\nSaved Strata\.xlsx: 9 changes written\.$/mu,
       );
@@ -64,7 +65,7 @@ for (const by of ["shell", "server"] as const)
       expect(hiddenBeside(file)).toEqual([]);
       expect(readdirSync(temp)).toEqual([]);
     },
-    SAVE_MS * 2,
+    SAVE_MS * 8,
   );
 
 it(
@@ -78,5 +79,5 @@ it(
     expect(rowOf(file, "R6")).toBe(8);
     expect(hiddenBeside(file)).toEqual([]);
   },
-  SAVE_MS * 2,
+  SAVE_MS * 8,
 );
