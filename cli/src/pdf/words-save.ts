@@ -121,6 +121,8 @@ interface Done extends Line {
   readonly fresh: boolean;
   /** It put a word or a figure in print, and not only a link or a bookmark. */
   readonly inPrint: boolean;
+  /** Words of it stand in another face than the page's own. */
+  readonly otherFace?: true;
 }
 
 /** Each line asked for with its answer: what the page prints now, or why the line was not written. */
@@ -145,7 +147,7 @@ function answered(asked: WordsAsked, r: PdfWords, name: string): { done: Done[];
     if (a === undefined) continue;
     if ("refused" in a) not.push(`  ${at(l)}: ${wordsWhy(a.refused, name)}.`);
     else {
-      if (a.done.length > 0) done.push({ page: l.asked.page, fresh: false, inPrint: true, like: "words", text: `${at(l)}: ${wordsNow(a)}.` });
+      if (a.done.length > 0) done.push({ page: l.asked.page, fresh: false, inPrint: true, ...(a.standIns.length === 0 ? { like: "words" } : { like: null, otherFace: true }), text: `${at(l)}: ${wordsNow(a)}.` });
       for (const row of a.rows) tell(l, row);
     }
   }
@@ -162,7 +164,7 @@ function headOf(name: string, done: readonly Done[]): string {
   const [changed, fresh] = [done.some((d) => !d.fresh), done.some((d) => d.fresh)];
   const what = changed && fresh ? "words changed and new words" : fresh ? "new words" : "words changed";
   if (!done.some((d) => d.inPrint)) return `Saved ${name}: links and bookmarks put in on ${listed(pages.map((n) => `page ${n}`))}. The file is written whole, and drawn before and after, nothing on its pages differs:`;
-  const letters = changed ? ", in the page's own letters" : "";
+  const letters = changed && !done.some((d) => d.otherFace) ? ", in the page's own letters" : "";
   const [the, it] = pages.length === 1 ? ["the page", "it"] : ["the pages", "them"];
   const where = pages.length > NAMED ? pagesWord(pages, null) : listed(pages.map((n) => `page ${n}`));
   return `Saved ${name}: ${what} in print on ${where}${letters}. The file is written whole, so no earlier look of ${the} stays in it, and drawn before and after, nothing else of ${it} differs:`;

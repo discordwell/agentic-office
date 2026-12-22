@@ -11,7 +11,7 @@ import { pageTree } from "../read/index.ts";
 import type { Faces } from "../words/faces.ts";
 import type { Look } from "./look.ts";
 import { isWide, unassigned, type Class, type Region } from "./script.ts";
-import { nameKey, usual, withTwins, type MachineFonts, type Style } from "./shelf.ts";
+import { nameKey, nameless, usual, widthsApart, withTwins, type MachineFonts, type Style } from "./shelf.ts";
 
 /** Letters set in one font: their codes, and how far each moves on at a size of one. */
 export interface SetRun {
@@ -113,6 +113,23 @@ export class Fonts {
     return face === null ? null : this.partOf(face);
   }
 
+  /**
+   * The machine's face for text beside letters of `like`, of its style, or of any where its name tells none: the one
+   * whose letters are nearest as wide.
+   */
+  private likest(like: DrawFont, style: Style, text: string): PartFont | null {
+    const widths = this.faces.widths(like);
+    const any = nameless(like.baseFont);
+    const styles = any ? [style.serif, !style.serif].flatMap((serif) => [style.bold, !style.bold].map((bold) => ({ ...style, serif, bold }))) : [style];
+    const faces = styles.flatMap((s) => usual(null, s).flatMap((family) => this.machine.face({ families: [family], style: s, text }) ?? []));
+    const near = faces.flatMap((face) => {
+      const apart = widthsApart(face, widths);
+      return apart === null ? [] : [{ face, apart }];
+    });
+    const best = near.reduce<(typeof near)[number] | null>((a, b) => (a === null || b.apart < a.apart ? b : a), null);
+    return best === null ? null : this.partOf(best.face);
+  }
+
   /** The font for letters of one class: the first that holds them all. */
   private fontFor(text: string, cls: Class, look: Look, named: string | null, region: Region): DrawFont | null {
     const style = look.style;
@@ -125,6 +142,7 @@ export class Fonts {
     const wanted = named !== null ? withTwins(named) : like === null ? [] : withTwins(like.baseFont);
     const general = usual(cls === "wide" ? region : null, style);
     return (
+      (named === null && like !== null && cls === "plain" && !style.fixed ? (this.ofMachine(wanted, style, text) ?? this.likest(like, style, text)) : null) ??
       this.ofMachine([...wanted, ...general], style, text) ??
       this.ofMachine([], style, text) ??
       (cls === "plain" && !this.archived ? holds(standard(this.doc, style)) : null)

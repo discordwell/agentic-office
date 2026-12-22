@@ -34,6 +34,14 @@ export type LayRefusal =
   | { readonly why: "room"; readonly fits: number; readonly has: number; readonly text: string }
   | { readonly why: "letters"; readonly missing: readonly string[]; readonly text: string };
 
+/** New letters in one font, a blank it has no code for as null. */
+export interface Piece {
+  readonly font: DrawFont;
+  readonly letters: readonly { readonly ch: string; readonly code: number | null }[];
+}
+/** Sets words in another font than `own`, which lacks a letter of them, as `like` is drawn; null where none will do. */
+export type Stand = (text: string, own: DrawFont, like: Letter) => readonly Piece[] | null;
+
 /** The least new words are drawn at, of their width. */
 const NARROW = 0.95;
 
@@ -54,10 +62,8 @@ function median(xs: readonly number[], none: number): number {
 interface Drafted {
   readonly e: LineEdit;
   readonly like: number;
-  readonly font: DrawFont;
-  readonly codes: readonly (number | null)[];
-  /** How far each new letter moves along, unnarrowed. */
-  readonly widths: readonly number[];
+  /** The new letters by their fonts, each with how far it moves along, unnarrowed. */
+  readonly pieces: readonly { readonly font: DrawFont; readonly letters: readonly { readonly ch: string; readonly code: number | null; readonly w: number }[] }[];
   /** Where the replaced words start and what follows them starts. */
   readonly from: number;
   readonly to: number;
@@ -69,26 +75,31 @@ function draft(
   e: LineEdit,
   letters: readonly Letter[],
   at: LineSpace,
-  faces: Faces,
+  o: { readonly faces: Faces; readonly stand: Stand },
   blank: number,
 ): Drafted | LayRefusal | null {
   // Put in after a letter, unless a blank after them parts them from the word they stand before.
   const like = e.a < e.b || e.shuts || e.a === 0 ? e.a : e.a - 1;
-  const show = letters[like]?.glyphs[0]?.show;
+  const drawn = letters[like];
+  const show = drawn?.glyphs[0]?.show;
   const font = show?.state.font;
-  if (show === undefined || font == null) return null;
-  const { codes, missing } = faces.codes(font, e.text);
-  if (missing.length > 0) return { why: "letters", missing, text: e.text };
+  if (drawn === undefined || show === undefined || font == null) return null;
+  const { codes, missing } = o.faces.codes(font, e.text);
+  const set = missing.length > 0 ? o.stand(e.text, font, drawn) : [{ font, letters: [...e.text].map((ch, i) => ({ ch, code: codes[i] ?? null })) }];
+  if (set === null) return { why: "letters", missing, text: e.text };
   const unit = Math.abs(at.unit(like));
-  const letter = (code: number | null): number =>
-    code === null ? blank : Math.abs(advance(show.state, font, code)) * unit;
-  const text = [...e.text];
-  const widths = codes.map((code, i) => (text[i]?.trim() === "" ? blank : letter(code)));
+  const pieces = set.map((p) => ({
+    font: p.font,
+    letters: p.letters.map((l) => ({
+      ...l,
+      w: l.code === null || l.ch.trim() === "" ? blank : Math.abs(advance(show.state, p.font, l.code)) * unit,
+    })),
+  }));
   const [first, last] = [at.start[e.a] ?? 0, at.end[e.b - 1] ?? 0];
   const inside = (k: number): boolean => letters[k]?.starts === false;
   const from = e.opens || (e.a === e.b && !e.shuts && !inside(e.a)) ? (at.end[e.a - 1] ?? first) : first;
   const to = e.shuts || inside(e.b) ? (at.start[e.b] ?? last) : e.a === e.b ? from : last;
-  return { e, like, font, codes, widths, from, to };
+  return { e, like, pieces, from, to };
 }
 
 /** Blanks the new words stand by that they bring with them: put in after a word, or before one. */
@@ -102,6 +113,7 @@ export function layLine(
   at: LineSpace,
   o: {
     readonly faces: Faces;
+    readonly stand: Stand;
     readonly side: Side;
     readonly room: { readonly from: number; readonly to: number };
   },
@@ -113,11 +125,11 @@ export function layLine(
   const blank = median(gaps, 0.25 * em);
   const drafts: Drafted[] = [];
   for (const e of [...edits].sort((x, y) => x.a - y.a)) {
-    const d = draft(e, letters, at, o.faces, blank);
+    const d = draft(e, letters, at, o, blank);
     if (d === null || "why" in d) return d;
     drafts.push(d);
   }
-  const wide = (d: Drafted): number => sum(d.widths);
+  const wide = (d: Drafted): number => sum(d.pieces.flatMap((p) => p.letters.map((l) => l.w)));
   const grows = (narrow: number): number =>
     sum(drafts.map((d) => wide(d) * narrow + lead(d, blank) + trail(d, blank) - (d.to - d.from)));
   const old = { from: at.start[0] ?? 0, to: at.end.at(-1) ?? 0 };
@@ -167,15 +179,15 @@ function placed(
     stay(d.e.a);
     if (d.e.a < d.e.b && letters[d.e.a]?.starts === true && d.e.a > 0) shift -= share;
     let x = d.from + shift + lead(d, o.blank);
-    const from = x;
-    const text = [...d.e.text];
-    const news = d.codes.map((code, i) => {
-      const at = x;
-      x += (d.widths[i] ?? 0) * o.narrow;
-      return { code, ch: text[i] ?? "", at };
-    });
-    if (news.length > 0)
-      words.push({ first: d.e.a, before: d.e.b, like: d.like, font: d.font, narrow: o.narrow, letters: news, from, to: x });
+    for (const { font, letters: set } of d.pieces) {
+      const from = x;
+      const news = set.map(({ ch, code, w }) => {
+        const at = x;
+        x += w * o.narrow;
+        return { code, ch, at };
+      });
+      if (news.length > 0) words.push({ first: d.e.a, before: d.e.b, like: d.like, font, narrow: o.narrow, letters: news, from, to: x });
+    }
     for (; k < d.e.b; k++) {
       if (k > d.e.a && letters[k]?.starts === true) shift -= share;
       moves[k] = null;

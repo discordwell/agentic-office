@@ -2,7 +2,7 @@
 // page prints, by the block of the page it prints, and in the folder's words what a save made of it: the words changed
 // with the text round them, or why they were not, with what to write.
 import type { PdfProjection } from "@agentic-office/contracts";
-import type { AskedAnswer, AskedLine, WordsRefusal } from "../../core/pdf/words/index.ts";
+import type { AskedAnswer, AskedLine, StandIn, WordsRefusal } from "../../core/pdf/words/index.ts";
 import { alike, matched } from "../../core/pdf/words/alike.ts";
 import { kept } from "../../core/pdf/words/diff.ts";
 import type { NewLine } from "../../core/pdf/print/index.ts";
@@ -158,7 +158,7 @@ export function wordsWhy(r: WordsRefusal, name: string): string {
     case "room":
       return `${quote(r.text)} has ${r.has} characters, and the line has room for about ${r.fits} there: write it shorter, as ao moves no words to another line. ${LONGER} ${word}`;
     case "letters":
-      return `no font at hand draws ${r.missing.map((c) => `"${c}"`).join(", ")} there: write ${quote(r.text)} without ${r.missing.length === 1 ? "it" : "them"}`;
+      return `the page's letters there are drawn without ${listed(r.missing.map((c) => `"${c}"`))}, and no font at hand can stand in for them: write other words than ${quote(r.text)}, or change the document the PDF was made from`;
     case "cells":
       return `it has another number of cells or lines than the page prints, parted by " | " and " · ": keep each " | " and " · " where it stood, and change the words between them`;
     case "looks":
@@ -187,6 +187,18 @@ function round(line: string, words: string): string {
   return `${from > 0 ? "…" : ""}${text.slice(from, to)}${to < text.length ? "…" : ""}`;
 }
 
+const listed = (xs: readonly string[]): string => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}`);
+
+/** What a reader may see of words set in another face than those beside them. */
+function standInsNow(all: readonly StandIn[]): string {
+  const [first] = all;
+  if (first === undefined) return "";
+  const like = all.filter((s) => s.used === first.used && s.wanted === first.wanted);
+  const [are, them] = like.length === 1 ? ["is", "it"] : ["are", "them"];
+  const lacks = [...new Set(like.flatMap((s) => s.lacks))].map((c) => `"${c}"`);
+  return `. ${listed(like.map((s) => quote(s.text)))} ${are} set in ${first.used}, as the part of ${first.wanted} in the file holds no ${listed(lacks)}: look at ${them} beside the words round ${them}`;
+}
+
 /** A line with more changes than MANY, as a long paragraph's may have, names its first FIRST and counts the rest. */
 const MANY = 12;
 const FIRST = 6;
@@ -200,5 +212,5 @@ export function wordsNow(a: Extract<AskedAnswer, { readonly done: unknown }>): s
   const more = a.done.length - shown.length;
   const first = a.done[0]?.now ?? "";
   const all = `${said.join(", ")}${more === 0 ? "" : `, and ${more} more changes in it`}`;
-  return bare(a.now) === "" ? all : `${all}: "${round(a.now, first)}"`;
+  return `${all}${bare(a.now) === "" ? "" : `: "${round(a.now, first)}"`}${standInsNow(a.standIns)}`;
 }

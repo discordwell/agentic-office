@@ -13,7 +13,7 @@ const SUBSET = /^[A-Z]{6}\+/u;
 
 /**
  * Whether the font draws every letter its encoding names: one the viewer supplies, or one embedded with no mark of a
- * part, for a code it gives a width.
+ * part, for a code it gives a width. One that lists widths and none for a code sets its letter on the next.
  */
 function whole(doc: ObjectDoc, font: DrawFont, code: number): boolean {
   const own = resolve(doc, font.entry);
@@ -21,9 +21,10 @@ function whole(doc: ObjectDoc, font: DrawFont, code: number): boolean {
   if (type === "Type3" || SUBSET.test(font.baseFont)) return false;
   const holder = font.twoByte ? resolve(doc, (arrayOf(at(doc, own, "DescendantFonts")) ?? [])[0]) : own;
   const descriptor = at(doc, holder, "FontDescriptor");
-  if (!["FontFile", "FontFile2", "FontFile3"].some((k) => at(doc, descriptor, k) !== null)) return true;
-  const width = (arrayOf(at(doc, own, "Widths")) ?? [])[code - (numOf(at(doc, own, "FirstChar")) ?? 0)];
-  return !font.twoByte && (numOf(resolve(doc, width)) ?? 0) > 0;
+  const held = ["FontFile", "FontFile2", "FontFile3"].some((k) => at(doc, descriptor, k) !== null);
+  const widths = arrayOf(at(doc, own, "Widths"));
+  if (!held && (font.twoByte || widths === null)) return true;
+  return !font.twoByte && (numOf(resolve(doc, (widths ?? [])[code - (numOf(at(doc, own, "FirstChar")) ?? 0)])) ?? 0) > 0;
 }
 
 /** Whether a font's codes are read as ao writes them: of one byte, or of two that are its glyphs' own numbers. */
@@ -56,6 +57,11 @@ export class Faces {
       if (!codes.has(ch)) codes.set(ch, code);
       this.seen.set(key, codes);
     });
+  }
+
+  /** How wide a page's letters stand in the font, at a size of one. */
+  widths(font: DrawFont): [ch: string, wide: number][] {
+    return [...(this.seen.get(keyOf(font.entry)) ?? [])].map(([ch, code]) => [ch, font.width(code) / 1000]);
   }
 
   private everDrawn(font: DrawFont): ReadonlySet<number> {

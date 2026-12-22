@@ -23,6 +23,8 @@ export interface Look {
 const SERIF = /serif|times|roman|romno|song|sun|ming|mincho|batang|myungjo|myeongjo|georgia|garamond|cambria|century|palatino|book/iu;
 /** TeX's own fonts: Computer Modern, serif but for its SS and TT; its bitmaps have a number for a name. */
 const TEX = /^(?:(?:CM|SF|EC|TC)(?!SS|TT)[A-Z]{1,4}\d+|F\d+)$/u;
+/** Its typewriter faces, upright, slanted and italic. */
+const TEX_FIXED = /^(?:CM|SF|EC|TC)(?:V?TT|SLTT|ITT|ST|TCSC)\d+$/u;
 const SANS = /sans|gothic|arial|helvet/iu;
 const [FIXED_FLAG, SERIF_FLAG, ITALIC_FLAG] = [1, 2, 64];
 
@@ -36,7 +38,7 @@ export function styleBy(doc: ObjectDoc, font: DrawFont, bold: boolean): Style {
     bold,
     italic: (flags & ITALIC_FLAG) !== 0 || /ital|obliq/iu.test(name),
     serif: !SANS.test(name) && ((flags & SERIF_FLAG) !== 0 || SERIF.test(name) || TEX.test(name)),
-    fixed: (flags & FIXED_FLAG) !== 0 || /courier|mono|consol/iu.test(name),
+    fixed: (flags & FIXED_FLAG) !== 0 || /courier|mono|consol|nimbusmon/iu.test(name) || TEX_FIXED.test(name),
   };
 }
 

@@ -14,7 +14,8 @@ import { movedSplices } from "../print/shift.ts";
 import type { MachineFonts } from "../print/shelf.ts";
 import { Tags } from "../print/tags.ts";
 import { pageWith } from "../print/write.ts";
-import { pageTree, type PdfModel } from "../read/index.ts";
+import { catalogOf, pageTree, type PdfModel } from "../read/index.ts";
+import { textAt } from "../read/values.ts";
 import { runOn, typedOn, type RunAnswer } from "../running/page.ts";
 import type { RunPage } from "../running/plan.ts";
 import { TypedRuns } from "../running/typed.ts";
@@ -28,6 +29,7 @@ import { editsByLine, printedLines } from "./onlines.ts";
 import { partedFrom, readPage, slanted, spaceOf, unseen, type LineChange, type Move, type Page } from "./page.ts";
 import { entryMade, rowsPutIn } from "./rows.ts";
 import { byLook } from "./looks.ts";
+import { Lacking, standIns, standsIn, type StandIn } from "./stand-in.ts";
 import { boxesOf, nowOf, plannedLetters, type PlannedLetter } from "./planned.ts";
 import type { PrintedBlock } from "./printed.ts";
 import { roomOf, sideOf } from "./side.ts";
@@ -69,6 +71,8 @@ export type AskedAnswer =
       /** The block's text as it was and as it is to read. */
       readonly was: string;
       readonly now: string;
+      /** The new words that stand in another face than the line's own, whose part in the file lacks letters of them. */
+      readonly standIns: readonly StandIn[];
       /** The rows put into the line, a table's or a heading's, which go on the page as new lines. */
       readonly rows: readonly NewLine[];
     }
@@ -92,8 +96,16 @@ export interface WordsChange {
   readonly pages: readonly TouchedPage[];
 }
 
-/** The lines of a block with its edits laid out, or why they are not. */
-function laidLines(p: Page, b: PrintedBlock, edits: readonly Edit[], faces: Faces): LineChange[] | WordsRefusal {
+/** What lines are set with: the fonts of the file, those at hand beside them, and the language it is in. */
+interface Setting {
+  readonly doc: ObjectDoc;
+  readonly faces: Faces;
+  readonly fonts: Fonts;
+  readonly lang: string | null;
+}
+
+/** The lines of a block with its edits laid out, or why they are not; a word with a letter in `lacking` in another font. */
+function laidLines(p: Page, b: PrintedBlock, edits: readonly Edit[], s: Setting, lacking: Lacking): LineChange[] | WordsRefusal {
   const lines = printedLines(b, p.chars, p.glyphs);
   const byLine = editsByLine(b.text, edits, lines);
   if (byLine === null) return { why: "unread" };
@@ -109,7 +121,8 @@ function laidLines(p: Page, b: PrintedBlock, edits: readonly Edit[], faces: Face
     const cell = b.cells.find((c) => c.includes(line.line)) ?? [line.line];
     const space = spaceOf(p, line.letters, l.dir);
     const laid = layLine(line.letters, parts.flatMap((e) => e ?? []), space, {
-      faces,
+      faces: s.faces,
+      stand: standsIn(s.doc, p, line.line, { fonts: s.fonts, lacking, lang: s.lang }),
       side: sideOf(p.lines, line.line, cell),
       room: roomOf(p.lines, line.line, { objects: p.objects, inTable: b.view.kind === "table" }),
     });
@@ -120,6 +133,16 @@ function laidLines(p: Page, b: PrintedBlock, edits: readonly Edit[], faces: Face
     out.push({ line, laid, space, dir: l.dir });
   }
   return out;
+}
+
+/** The words of a block laid out: each less the letters that stay, or whole where a letter of it takes another font. */
+function laidWords(p: Page, b: PrintedBlock, words: readonly Edit[], s: Setting): { readonly lines: LineChange[]; readonly standIns: readonly StandIn[] } | WordsRefusal {
+  const lacking = new Lacking();
+  for (;;) {
+    const lines = laidLines(p, b, words.map((e) => lacking.whole(e, (x) => trimmed(b.text, x))), s, lacking);
+    if (!("why" in lines)) return { lines, standIns: lines.flatMap((l) => standIns(l, (text) => [...new Set([...text])].filter((ch) => lacking.in(ch)))) };
+    if (lines.why !== "letters" || !lacking.learn(lines.missing)) return lines;
+  }
 }
 
 const NULL: PdfValue = { t: "null", v: null };
@@ -136,22 +159,23 @@ function said(was: string, edits: readonly Edit[], narrow: number): ChangedWords
   return runs.map((e) => ({ was: was.slice(e.from, e.to).trim(), now: e.text.trim(), narrow }));
 }
 
-function answerLine(p: Page, asked: AskedLine, faces: Faces, edits: Edits, all: LineChange[]): AskedAnswer {
+function answerLine(p: Page, asked: AskedLine, s: Setting, edits: Edits, all: LineChange[]): AskedAnswer {
   const b = p.blocks[asked.block] ?? null;
   if (b === null || fileLine(b.view) !== asked.was) return { asked, refused: { why: "unread" } };
   const typed = wordsOfLine(b.view, asked.now);
   const entry = entryMade(p, b, asked, typed);
-  if (entry !== null) return { asked, done: [], was: b.text, now: b.text, rows: [entry] };
+  if (entry !== null) return { asked, done: [], was: b.text, now: b.text, standIns: [], rows: [entry] };
   const more = rowsPutIn(b, asked, typed);
   const now = more?.own ?? typed;
   const words = wordEdits(b.text, now, b.parted);
   if (words === null) return { asked, refused: { why: "cells" } };
-  const lines = laidLines(p, b, words.map((e) => trimmed(b.text, e)), faces);
-  if ("why" in lines) return { asked, refused: lines };
+  const laid = laidWords(p, b, words, s);
+  if ("why" in laid) return { asked, refused: laid };
+  const { lines } = laid;
   for (const l of lines) addLine(p, l, edits);
   all.push(...lines);
   const narrow = Math.min(1, ...lines.flatMap((l) => l.laid.words.map((w) => w.narrow)));
-  return { asked, done: said(b.text, words, narrow), was: b.text, now, rows: more?.fresh ?? [] };
+  return { asked, done: said(b.text, words, narrow), was: b.text, now, standIns: laid.standIns, rows: more?.fresh ?? [] };
 }
 
 /** The new objects of a change: each numbered as it is made, or held first and filled in once its value is known. */
@@ -216,6 +240,7 @@ export async function changeWords(
   const faces = new Faces(doc);
   const news = new NewObjects(doc);
   const fonts = new Fonts(doc, faces, machine, model.meta.pdfa !== null, news);
+  const setting = { doc, faces, fonts, lang: textAt(doc, catalogOf(doc), "Lang") };
   const tags = Tags.of(doc, model, nodes, news);
   const going = new Going(doc, model, nodes, news);
   const pageOf = onceRead(async (at) => {
@@ -235,7 +260,7 @@ export async function changeWords(
     if (p === null) continue;
     const edits: Edits = new Map();
     const lines: LineChange[] = [];
-    const change = (a: AskedLine): AskedAnswer => answerLine(p, a, faces, edits, lines);
+    const change = (a: AskedLine): AskedAnswer => answerLine(p, a, setting, edits, lines);
     const own = asks.changed.filter((x) => x.page === number).map(change);
     answers.push(...own);
     const rows = own.flatMap((a) => ("done" in a ? a.rows : []));
@@ -277,4 +302,4 @@ export async function changeWords(
 export { lettersIn, missesNone, newlyMissed, type Missed, type TwoReads } from "./missed.ts";
 export { asPlanned, sameOutside } from "./shown.ts";
 export { unshownIn, type Unshown } from "./unshown.ts";
-export type { PlannedLetter };
+export type { PlannedLetter, StandIn };

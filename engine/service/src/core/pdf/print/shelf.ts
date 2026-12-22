@@ -36,6 +36,7 @@ const TWINS: readonly (readonly string[])[] = [
   ["Arial", "Helvetica", "Helvetica Neue", "Liberation Sans", "Arimo", "Nimbus Sans"],
   ["Times New Roman", "Times", "Liberation Serif", "Tinos", "Nimbus Roman", "Nimbus Roman No9 L", "NimbusRomNo9L-Regu"],
   ["Courier New", "Courier", "Liberation Mono", "Cousine", "Nimbus Mono PS"],
+  ["Arial Narrow", "Liberation Sans Narrow"],
   ["Calibri", "Carlito"],
   ["Cambria", "Caladea"],
   ["Georgia", "Gelasio"],
@@ -50,8 +51,8 @@ const TWINS: readonly (readonly string[])[] = [
 ];
 
 const PLAIN = {
-  sans: ["Arial", "Helvetica", "Helvetica Neue", "Liberation Sans", "Arimo", "Noto Sans", "DejaVu Sans", "Arial Unicode MS"],
-  serif: ["Times New Roman", "Times", "Liberation Serif", "Tinos", "Noto Serif", "DejaVu Serif"],
+  sans: ["Arial", "Helvetica", "Helvetica Neue", "Liberation Sans", "Arimo", "Noto Sans", "DejaVu Sans", "Arial Unicode MS", "Calibri", "Carlito", "Arial Narrow", "Liberation Sans Narrow"],
+  serif: ["Times New Roman", "Times", "Liberation Serif", "Tinos", "Noto Serif", "DejaVu Serif", "Cambria", "Caladea", "Georgia", "Gelasio"],
   fixed: ["Courier New", "Courier", "Liberation Mono", "Cousine", "Noto Sans Mono", "DejaVu Sans Mono"],
 } as const;
 const WIDE: Readonly<Record<Region, { readonly sans: readonly string[]; readonly serif: readonly string[] }>> = {
@@ -76,4 +77,19 @@ export function usual(region: Region | null, style: Style): readonly string[] {
   }
   if (style.fixed) return [...PLAIN.fixed, ...PLAIN.sans];
   return style.serif ? [...PLAIN.serif, ...PLAIN.sans] : [...PLAIN.sans, ...PLAIN.serif];
+}
+
+/** A font whose name says nothing of its face: one a printer driver numbers. */
+export const nameless = (name: string): boolean => /^(?:[A-Z]{6}\+)?(?:CIDFont\+)?F\d+$/u.test(name);
+
+/** Letters that tell how wide a face is, at the least. */
+const TELL = 5;
+
+/** How far a face's letters are from as wide as `widths`, at a size of one; null where too few can be told. */
+export function widthsApart(face: Sfnt, widths: readonly (readonly [ch: string, wide: number])[]): number | null {
+  const both = widths.flatMap(([ch, w]) => {
+    const glyph = /[\p{L}\p{N}]/u.test(ch) && w > 0 ? face.glyphOf(ch.codePointAt(0) ?? 0) : 0;
+    return glyph === 0 ? [] : [Math.abs(face.advance(glyph).width / face.unitsPerEm - w)];
+  });
+  return both.length < TELL ? null : both.reduce((n, x) => n + x, 0) / both.length;
 }
