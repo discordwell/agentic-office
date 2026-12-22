@@ -96,11 +96,11 @@ There is a second form, `office-check`, for an agent that writes documents its o
 `ao look` shows a file as its reader sees it, `ao check` names what a change lost or broke, and `ao open` is there for
 many exact edits, tracked changes and forms. Install one form, not both: `claude plugin install
 office-check@agentic-office` in place of `office`. It runs the check once by itself before a turn ends that changed a
-document. To know the files as they were, it copies the documents of the folder Claude works in into `ao`'s own folder
-on your machine at each request, readable by you alone: at most 100, none over 50 MB and 10 over 5 MB, the others left
-out of the check. The copies go when the session ends, or after a crash at the next request in a session with this
-form; `AO_COPIES=no` turns them off. Its hooks download nothing: where `ao` is not there yet, Claude is asked to run
-`ao check`, and that command fetches it.
+document. To know the files as they were, it copies the documents of the folder Claude works in, and those your request
+names by their path, into `ao`'s own folder on your machine at each request, readable by you alone: at most 100, none
+over 50 MB and 10 over 5 MB. The copies go when the session ends, or after a crash at the next request in a session
+with this form; `AO_COPIES=no` turns them off. Its hooks download nothing: where `ao` is not there yet, Claude is asked
+to run `ao check`, and that command fetches it.
 
 ### In Claude Desktop
 
