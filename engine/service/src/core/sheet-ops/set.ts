@@ -293,41 +293,58 @@ function shapeProblem(item: Item, range: Item["at"]): string | null {
     : null;
 }
 
+/** Item `k` planned: its cells' writes, the merges it undoes put in `undone`, or its refusal. */
+function planItem(
+  ctx: PlanContext,
+  item: Item,
+  k: number,
+  id: OpId,
+  undone: Set<RangeAt>,
+): CellWrite[] | RefusalReason {
+  const sheet = writableSheet(ctx.model, item.at.sheet);
+  if ("code" in sheet) return sheet;
+  const shape = shapeProblem(item, item.at);
+  if (shape !== null)
+    return invalid(`cells[${k}]`, shape, "value for one cell or for every cell, or values");
+  const merged = againstMerges(ctx, sheet, item.at, item.split);
+  if (!merged.ok) return merged.reason;
+  for (const m of merged.undone) undone.add(m);
+  const writes: CellWrite[] = [];
+  for (let row = merged.range.top; row <= merged.range.bottom; row++)
+    for (let col = merged.range.left; col <= merged.range.right; col++) {
+      const at = { sheet: item.at.sheet, row, col };
+      const sent = valueAt(
+        item,
+        item.at,
+        merged.range === item.at ? at : { ...at, row: item.at.top, col: item.at.left },
+      );
+      if (merged.skip(at)) {
+        if (!blank(sent)) return innerMerge(ctx, sheet, at);
+        continue;
+      }
+      const w = planCell(ctx, sheet, id, item, merged.range, at, sent ?? null);
+      // The cell sent was read as empty, or as what it holds unseen, where the merge shows its first cell's value.
+      const unread = "code" in w && w.code === "expected_value_mismatch" && merged.range !== item.at;
+      if (unread) return innerMerge(ctx, sheet, { ...at, row: item.at.top, col: item.at.left });
+      if ("code" in w) return inItem(w, k);
+      writes.push(w);
+    }
+  return writes;
+}
+
 export function planSet(ctx: PlanContext, op: SetCells, id: OpId): Planned {
   const writes: CellWrite[] = [];
   const undone = new Set<RangeAt>();
+  const refused: RefusalReason[] = [];
   for (const [k, item] of op.items.entries()) {
-    const sheet = writableSheet(ctx.model, item.at.sheet);
-    if ("code" in sheet) return refuse(sheet);
-    const shape = shapeProblem(item, item.at);
-    if (shape !== null)
-      return refuse(
-        invalid(`cells[${k}]`, shape, "value for one cell or for every cell, or values"),
-      );
-    const merged = againstMerges(ctx, sheet, item.at, item.split);
-    if (!merged.ok) return refuse(merged.reason);
-    for (const m of merged.undone) undone.add(m);
-    for (let row = merged.range.top; row <= merged.range.bottom; row++)
-      for (let col = merged.range.left; col <= merged.range.right; col++) {
-        const at = { sheet: item.at.sheet, row, col };
-        const sent = valueAt(
-          item,
-          item.at,
-          merged.range === item.at ? at : { ...at, row: item.at.top, col: item.at.left },
-        );
-        if (merged.skip(at)) {
-          if (!blank(sent)) return refuse(innerMerge(ctx, sheet, at));
-          continue;
-        }
-        const w = planCell(ctx, sheet, id, item, merged.range, at, sent ?? null);
-        // The cell sent was read as empty, or as what it holds unseen, where the merge shows its first cell's value.
-        const unread = "code" in w && w.code === "expected_value_mismatch" && merged.range !== item.at;
-        if (unread) return refuse(innerMerge(ctx, sheet, { ...at, row: item.at.top, col: item.at.left }));
-        if ("code" in w) return refuse(inItem(w, k));
-        writes.push(w);
-      }
+    const one = planItem(ctx, item, k, id, undone);
+    if (Array.isArray(one)) for (const w of one) writes.push(w);
+    // A table the batch makes has the headers it types: one refused may be the column a further formula lacks.
+    else if (refused.length === 0 || one.code !== "column_not_found") refused.push(one);
+    if (refused.length > 0 && ctx.everyRefusal !== true) break;
   }
-  return { ok: true, writes, rules: undoing(undone) };
+  const [first, ...also] = refused;
+  return first === undefined ? { ok: true, writes, rules: undoing(undone) } : refuse(first, also);
 }
 
 function innerMerge(ctx: PlanContext, sheet: SheetModel, at: CellAt): RefusalReason {

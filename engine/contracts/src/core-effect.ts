@@ -264,7 +264,14 @@ export type FormatApply<State, F extends DocFormat = DocFormat> =
       readonly notes: readonly FormatNote<F>[];
       readonly entries: readonly FormatEntry<F>[];
     }
-  | { readonly ok: false; readonly reason: RefusalReason; readonly index: number | null };
+  | {
+      readonly ok: false;
+      readonly reason: RefusalReason;
+      /** The operation refused, by its place in the batch. */
+      readonly index: number | null;
+      /** The refusals of that operation's further items, where the format names each. */
+      readonly also?: readonly RefusalReason[] | undefined;
+    };
 /** A write that passed the guard, as the format re-reads it from the reopened draft. */
 export interface Landing<State, Target, F extends DocFormat = DocFormat> {
   /** The reopened draft, with whatever the format keeps of what the receipts declared. */

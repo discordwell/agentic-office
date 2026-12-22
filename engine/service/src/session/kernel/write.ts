@@ -47,8 +47,25 @@ export interface Passed<X extends Parts> {
 }
 export type Tried<X extends Parts> =
   | Passed<X>
-  /** `index`: the op of the batch the format's apply refused, when it names one. */
-  | { readonly ok: false; readonly reason: RefusalReason; readonly index?: number | null };
+  /**
+   * `index`: the op of the batch the format's apply refused, when it names one. `also`: its further refusals of that op,
+   * where the format names each.
+   */
+  | {
+      readonly ok: false;
+      readonly reason: RefusalReason;
+      readonly index?: number | null;
+      readonly also?: readonly RefusalReason[] | undefined;
+    };
+
+/** A batch's answer, and what a refusal is about. */
+export interface Answer<X extends Parts> {
+  readonly result: Applied<X> | Refused;
+  /** The op of the batch the refusal is about, when the format's apply named one. */
+  readonly op: number | null;
+  /** The further refusals of that op, where the format names each: a set's other cells. */
+  readonly also?: readonly RefusalReason[];
+}
 
 /** The operation limit of DocPolicy, over the live ops and `size` more. */
 export function overLimit<X extends Parts>(
@@ -121,7 +138,7 @@ async function attemptNow<X extends Parts>(
   if (limit !== null) return { ok: false, reason: limit };
   const ctx = applyContext(s, doc, doc.draft + 1);
   const r = await doc.core.apply(doc, rule.batch, ctx, call);
-  if (!r.ok) return { ok: false, reason: r.reason, index: r.index };
+  if (!r.ok) return { ok: false, reason: r.reason, index: r.index, also: r.also };
   const reopened = await doc.core.reopen(r.next);
   if (!reopened.ok)
     return {
@@ -224,13 +241,13 @@ async function repeat<X extends Parts>(
   return null;
 }
 
-/** The write's answer; `op`: the op of the batch a refusal is about, when the format's apply named one. */
+/** The write's answer. */
 export async function applyBatch<X extends Parts>(
   s: KernelState<X>,
   doc: Draft<X>,
   batch: X["batch"],
   w: WriteCall<X>,
-): Promise<{ readonly result: Applied<X> | Refused; readonly op: number | null }> {
+): Promise<Answer<X>> {
   const key = doc.core.key(doc.proposal, batch);
   s.calls.set(w.call, { seq: ++s.seq, tool: w.tool, file: doc.file, key });
   const again = await repeat(s, doc, key, w);
@@ -240,6 +257,7 @@ export async function applyBatch<X extends Parts>(
     return {
       result: await refuse(s, doc, w.call, w.tool, tried.reason, w.original),
       op: tried.index ?? null,
+      also: tried.also ?? [],
     };
   const receipt = commit(s, doc, w, key, tried);
   await doc.core.journal(doc.proposal, { batch: tried.batch, receipt, entries: tried.entries });

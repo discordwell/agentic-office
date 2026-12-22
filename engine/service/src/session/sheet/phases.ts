@@ -53,7 +53,12 @@ export type Composed =
       readonly engine: EngineWrites;
       readonly facts: BatchFacts;
     }
-  | { readonly ok: false; readonly reason: RefusalReason; readonly index: number | null };
+  | {
+      readonly ok: false;
+      readonly reason: RefusalReason;
+      readonly index: number | null;
+      readonly also?: readonly RefusalReason[] | undefined;
+    };
 type Failed = Extract<Composed, { ok: false }>;
 
 const refused = (reason: RefusalReason, index: number | null): Failed => ({ ok: false, reason, index });
@@ -185,7 +190,7 @@ export async function composeBatch(
 ): Promise<Composed> {
   const notes: SheetReceiptNote[] = [];
   const cells = cellPhase(draft, pick(ops, ctx.firstOp, isCellOp), ctx, notes);
-  if ("reason" in cells) return refused(cells.reason, cells.index);
+  if ("reason" in cells) return { ok: false, ...cells };
   const afterCells = cellsWritten(draft, cells);
   if ("code" in afterCells) return refused(afterCells, null);
   let book = afterCells.book;

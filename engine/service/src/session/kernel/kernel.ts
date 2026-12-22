@@ -23,7 +23,7 @@ import { closeTurn } from "./close.ts";
 import { applyTyped, parseWrite, trial, trialWrite, write } from "./doors.ts";
 import { finishOf, turnCheckOf } from "./finish.ts";
 import type { CoreOf, KernelState, Parts } from "./state.ts";
-import type { Applied, WriteCall } from "./write.ts";
+import type { Answer, Applied, WriteCall } from "./write.ts";
 
 export interface Kernel<X extends Parts> {
   write(tool: WriteCall<X>["tool"], input: unknown, call: CallId): Promise<Applied<X> | Refused>;
@@ -34,11 +34,7 @@ export interface Kernel<X extends Parts> {
     doc: FileId,
     batch: X["batch"],
     call: CallId,
-  ): Promise<{
-    readonly result: Applied<X> | Refused;
-    readonly draft: DraftRev;
-    readonly op: number | null;
-  }>;
+  ): Promise<Answer<X> & { readonly draft: DraftRev }>;
   trial(
     doc: FileId,
     batches: readonly X["batch"][],

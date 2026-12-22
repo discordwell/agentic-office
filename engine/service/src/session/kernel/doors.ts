@@ -11,7 +11,7 @@ import { documents, draftOf, rebaseOnHead, resolveDoc } from "./docs.ts";
 import { refuse } from "./refuse.ts";
 import { attemptRevert, commitRevert, revertBatch } from "./revert.ts";
 import type { CoreOf, Draft, KernelState, Parts } from "./state.ts";
-import { applyBatch, attempt, commit, type Applied, type WriteCall } from "./write.ts";
+import { applyBatch, attempt, commit, type Answer, type Applied, type WriteCall } from "./write.ts";
 
 type Input = Readonly<Record<string, unknown>>;
 type Tool = WriteCall<Parts>["tool"];
@@ -133,11 +133,7 @@ export async function applyTyped<X extends Parts>(
   file: FileId,
   batch: X["batch"],
   call: CallId,
-): Promise<{
-  readonly result: Applied<X> | Refused;
-  readonly draft: DraftRev;
-  readonly op: number | null;
-}> {
+): Promise<Answer<X> & { readonly draft: DraftRev }> {
   const listed = (await documents(s)).find((d) => d.file === file);
   const tool = (listed === undefined ? coreForTool(s, "") : coreForName(s, listed.name)).toolOf(
     batch,

@@ -43,6 +43,8 @@ export interface PlanContext {
   readonly writtenBefore?: (sheet: SheetKey) => readonly CellAt[];
   /** The tables the batch makes, which its formulas may read (tables.ts). */
   readonly tablesComing?: TablesComing;
+  /** A whole save's: a set answers with the refusal of every item, so that the save leaves them all out at once. */
+  readonly everyRefusal?: boolean;
   /** The looks earlier ops of the batch give whole rows and columns. */
   readonly linesBefore?: () => readonly LineWrite[];
   /** The conditional formats and lists earlier ops of the batch grew or moved, as they leave them. */
@@ -83,9 +85,14 @@ export type Planned =
       /** The whole rows and columns a format gives a look. */
       readonly lines?: readonly LineWrite[];
     }
-  | { readonly ok: false; readonly reason: RefusalReason };
+  /** `also`: the refusals of the operation's further items, where the context asks for each. */
+  | { readonly ok: false; readonly reason: RefusalReason; readonly also?: readonly RefusalReason[] };
 
-export const refuse = (reason: RefusalReason): Planned => ({ ok: false, reason });
+export const refuse = (reason: RefusalReason, also: readonly RefusalReason[] = []): Planned => ({
+  ok: false,
+  reason,
+  also,
+});
 
 export function cellsOf(range: RangeAt): CellAt[] {
   const out: CellAt[] = [];

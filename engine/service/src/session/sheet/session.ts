@@ -12,6 +12,7 @@ import {
   type FindOutput,
   type FinishResult,
   type RefusalFacts,
+  type RefusalReason,
   type Refused,
   type SheetApplied,
   type SheetBatch,
@@ -88,7 +89,7 @@ export interface SheetSession {
   bookNow(doc: FileId): Promise<WorkbookModel | null>;
   /**
    * A batch already in the core's terms, at draft `batch.base`: the same one write path, as a replay sends it. `op`:
-   * the op of the batch a refusal is about, when the core named one.
+   * the op of the batch a refusal is about, when the core named one; `also`: the refusals of the op's further items.
    */
   apply(
     doc: FileId,
@@ -98,6 +99,7 @@ export interface SheetSession {
     readonly result: SheetApplied | Refused;
     readonly draft: number;
     readonly op: number | null;
+    readonly also?: readonly RefusalReason[];
   }>;
   check(input: unknown, call: CallId): Promise<SheetCheckReport | Refused>;
   /** doc.render: the workbook's printed pages drawn by the host's converter, with their notes. */

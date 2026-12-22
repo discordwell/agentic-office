@@ -1,13 +1,14 @@
 // A save's calls as one batch of the core. A call sent on its own is a pass over the whole book: the kernel applies
 // it, writes the book, reads it back and checks its effect. So the kernel parses each call as its write tool does,
 // and the ops of all of them go as one batch at the folder's draft: the book is worked out, read back and checked
-// once. The batch is all or none, so a refusal is laid on the line it names, which is refused with its reason, and
-// the rest go again. A call that only clashes with another of the batch (two writes of one cell) goes in the next
-// batch, after the other; first in its batch, it clashes with itself and has none to go after, so it is laid as any
-// refusal is. One whose refusal names no line is sent alone, before the rest of its batch goes again: sent after it,
-// it would meet the batch's own writes on its cells, a look given them, as cells changed since the folder's draft.
+// once. The batch is all or none, so a refusal is laid on the line it names, which is refused with its reason, as is
+// every other cell line of its call that the core refuses, and the rest go again. A call that only clashes with
+// another of the batch (two writes of one cell) goes in the next batch, after the other; first in its batch, it
+// clashes with itself and has none to go after, so it is laid as any refusal is. One whose refusal names no line is
+// sent alone, before the rest of its batch goes again: sent after it, it would meet the batch's own writes on its
+// cells, a look given them, as cells changed since the folder's draft.
 import type { RefusalReason } from "@agentic-office/contracts";
-import { withMore, type Call, type Item, type SheetEdit } from "@agentic-office/service/ao/xlsx";
+import { readsSheet, withMore, type Call, type Item, type SheetEdit } from "@agentic-office/service/ao/xlsx";
 import {
   formatA1,
   parseA1,
@@ -137,15 +138,42 @@ interface Batch {
   readonly alone: Call[];
 }
 
+/** What the core refuses of a batch: its first refusal, and those of the same op's further items. */
+interface Answered {
+  readonly reason: RefusalReason;
+  readonly op: number | null;
+  readonly also: readonly RefusalReason[];
+}
+
 /**
- * One refusal laid on the batch: the line refused, or the call moved to the next batch or sent alone. An op that asks
+ * The cells of `items` the core refused beside the one it named first, each with its own reason, so that they are left
+ * out with it and not found one a pass. One that names no cell, or clashes, waits for a pass of its own.
+ */
+function furtherRefused(also: readonly RefusalReason[], items: readonly Item[], first: number): Map<Item, RefusalReason> {
+  const out = new Map<Item, RefusalReason>();
+  const named = (r: RefusalReason): Item | undefined => {
+    // A sheet the book lacks is every cell's that reads it, and the refusal names no cell: the next of them.
+    if (r.code === "sheet_not_found")
+      return items.find((x, k) => k !== first && !out.has(x) && readsSheet(x, r.sheet));
+    const k = clashes(r) ? null : itemNamed(r, items);
+    return k === null || k === first ? undefined : items[k];
+  };
+  for (const r of also) {
+    const one = named(r);
+    if (one?.edit.kind === "set" && !out.has(one)) out.set(one, r);
+  }
+  return out;
+}
+
+/**
+ * One answer laid on the batch: the lines refused, or the call moved to the next batch or sent alone. An op that asks
  * for what is there already leaves its lines alone out: the other lines of its call go again.
  */
 async function laid(
   t: SheetTurn,
   base: number,
   b: Batch,
-  r: { readonly reason: RefusalReason; readonly op: number | null },
+  r: Answered,
   refused: Refusals,
   same: SheetEdit[],
 ): Promise<void> {
@@ -174,8 +202,10 @@ async function laid(
   else {
     const why = clashes(r.reason) ? itself(r.reason, part.call.items, at.item) : r.reason;
     const parts = divided(part.call, part.call.items, at.item, why);
+    const further = furtherRefused(r.also, part.call.items, at.item);
     refused.push(...parts.out.map((i) => ({ edit: i.edit, reason: why })));
-    await goesOn(parts.again.flat());
+    refused.push(...[...further].map(([i, reason]) => ({ edit: i.edit, reason })));
+    await goesOn(parts.again.flat().filter((i) => !further.has(i)));
   }
 }
 
@@ -215,7 +245,7 @@ export async function sendWhole(
         });
         b.parts = [];
       } else {
-        await laid(t, base, b, { reason: r.result.reason, op: r.op }, refused, same);
+        await laid(t, base, b, { reason: r.result.reason, op: r.op, also: r.also ?? [] }, refused, same);
         await goAlone();
       }
     }

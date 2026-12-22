@@ -57,7 +57,11 @@ export interface CellPlan {
   /** The batch places of format ops whose cells were already so: no_change unless their layout changes. */
   readonly idle: readonly number[];
 }
-type Failed = { readonly reason: RefusalReason; readonly index: number | null };
+type Failed = {
+  readonly reason: RefusalReason;
+  readonly index: number | null;
+  readonly also?: readonly RefusalReason[] | undefined;
+};
 
 function cellCount(op: CellOp): number {
   switch (op.op) {
@@ -204,6 +208,7 @@ export function cellPhase(
     expectOptional: ctx.expectOptional,
     styles,
     notes,
+    everyRefusal: whole,
     ...(whole
       ? {
           xfBefore: (c: CellAt) => at.writes[at.owner.get(keyOf(c))?.k ?? -1]?.xf,
@@ -239,7 +244,7 @@ export function cellPhase(
   for (const o of ops) {
     if (o.op.op === "format") dress();
     const p = planOne(pc, o.op, o.id);
-    if (!p.ok) return { reason: p.reason, index: o.index };
+    if (!p.ok) return { reason: p.reason, index: o.index, also: p.also };
     rules = withGrowths(rules, p.rules ?? []);
     // A format op that moves a rule changes the sheet though it writes no cell.
     const still = idle(draft, p) && (p.rules ?? []).length === 0;
