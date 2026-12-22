@@ -39,6 +39,8 @@ export interface NewChart {
   readonly series: readonly NewSeries[];
   /** The frame's height in EMU, which sizes its text. */
   readonly height: number;
+  /** A slide's chart's width in EMU: one read across a room, whose text is larger. Absent: a worksheet's. */
+  readonly width?: number;
   /** A slide's chart: its embedded workbook's relationship id, drawn with no backdrop. null: a worksheet's, on white. */
   readonly book: string | null;
   /** The file has a theme part, so colours and faces name the theme's. */
@@ -349,9 +351,14 @@ function axesXml(c: NewChart, paint: Paint, sz: number): string {
   );
 }
 
-/** Text sizes for a frame: smaller in a short frame, so labels fit. */
-function sizes(height: number): { readonly text: number; readonly title: number } {
+/** A chart this wide on a slide is the slide's content; a narrower one stands beside other words. */
+const WHOLE_SLIDE = 8 * 914_400;
+
+/** Text sizes for a frame: smaller in a short frame, so labels fit, and larger across a slide. */
+function sizes(height: number, width = 0): { readonly text: number; readonly title: number } {
   const inches = height / 914_400;
+  if (width >= WHOLE_SLIDE && inches >= 2.75)
+    return inches < 4 ? { text: 1400, title: 1600 } : { text: 1600, title: 1800 };
   return inches < 3
     ? { text: 1000, title: 1200 }
     : inches < 4.5
@@ -389,7 +396,7 @@ function frameLine(c: NewChart, paint: Paint): string {
 /** The chart part's text. */
 export function newChartXml(c: NewChart): string {
   const paint = paintOf(c.themed, "a:", c.dark, c.face);
-  const sz = sizes(c.height);
+  const sz = sizes(c.height, c.width);
   const taken = c.like?.labelText ?? null;
   const answer: Answer =
     c.onLabels === true

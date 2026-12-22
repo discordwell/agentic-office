@@ -224,7 +224,7 @@ function frameXml(
 function chartXml(
   op: AddOp,
   look: ChartLook,
-  height: number,
+  { h: height, w: width }: Box,
   book: string,
   like: LikeChart | null,
   dark: OnDark | null,
@@ -245,6 +245,7 @@ function chartXml(
       values: { ref: refs.values[i] ?? "", points: s.values, formatCode: look.format },
     })),
     height,
+    width,
     book,
     themed: true,
     numberFormat: op.stack === "percent" ? null : look.format,
@@ -361,7 +362,7 @@ export function planAddChart(
   const held = likeChart(w, slide.slide, words);
   const like = held === null ? null : readable(w, slide.slide, held);
   const dark = darkLook(w, slide.slide);
-  w.plan.add(chartPart, chartXml(op, look, place.box.h, bookRid, like, dark, shownFace(w.state.deck, slide.slide.master)), CHART_TYPE);
+  w.plan.add(chartPart, chartXml(op, look, place.box, bookRid, like, dark, shownFace(w.state.deck, slide.slide.master)), CHART_TYPE);
   w.plan.copy(bookPart, book, BOOK_TYPE);
   const anchor = w.mint(id);
   w.pieces.push({ op: id, slide: slide.slide, xml, anchor, paragraphs: [], id: shapeId });
