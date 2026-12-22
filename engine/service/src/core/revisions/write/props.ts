@@ -58,8 +58,11 @@ function recordedIn(n: Named, change: number): string {
   );
 }
 
-/** The earlier properties to record: what the turn's own pending change recorded, or the properties now. */
-function earlier(n: Named, props: number, stamp: TurnStamp): string | null {
+/**
+ * The earlier properties to record: what the turn's own pending change recorded, or the properties now; null under
+ * another author's pending change.
+ */
+export function earlier(n: Named, props: number, stamp: TurnStamp): string | null {
   const spec = PROPERTIES[n.name[props] as PropertiesName];
   const change = children(n, props).find((c) => n.name[c] === `w:${spec.change}`);
   if (change === undefined) return current(n, props);

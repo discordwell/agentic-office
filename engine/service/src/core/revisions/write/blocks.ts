@@ -17,6 +17,7 @@ import {
 import type { RevisionIds } from "./ids.ts";
 import { moveRange } from "./moves.ts";
 import { ownRuns } from "./own-runs.ts";
+import { earlier } from "./props.ts";
 import {
   closeRevision,
   markRevision,
@@ -105,6 +106,21 @@ export type MarkedPieces = readonly { readonly text: string; readonly format: Ru
 export type NewRuns = MarkedPieces | "own";
 
 /**
+ * What Reject gives back of `end`, the last paragraph of a container: its properties and its mark's, less a change the
+ * author's own turns made of them, which Reject takes back too.
+ */
+function beforeOwn(n: Named, end: number, w: W, stamp: TurnStamp): Copied {
+  const now = copiedProps(n, end, w);
+  const pPr = child(n, end, "w:pPr");
+  const rPr = pPr < 0 ? -1 : child(n, pPr, "w:rPr");
+  return {
+    ...now,
+    pPr: (pPr < 0 ? null : earlier(n, pPr, stamp)) ?? now.pPr,
+    mark: (rPr < 0 ? null : earlier(n, rPr, stamp)) ?? now.mark,
+  };
+}
+
+/**
  * The properties of a new last paragraph, which holds the old last paragraph's mark: `now`, with a w:rPrChange and a
  * w:pPrChange that record the old mark's where they differ, so Reject gives the old paragraph back.
  */
@@ -190,7 +206,7 @@ export function newParagraphs(
       };
       const pPrInner =
         endOf !== null && k === texts.length - 1
-          ? endProps(w, copiedProps(n, endOf, w), props, ids, stamp)
+          ? endProps(w, beforeOwn(n, endOf, w, stamp), props, ids, stamp)
           : markProps();
       const pPr = pPrInner === "" ? "" : `<${w.el("pPr")}>${pPrInner}</${w.el("pPr")}>`;
       const rPr = props.run === "" ? "" : `<${w.el("rPr")}>${props.run}</${w.el("rPr")}>`;
