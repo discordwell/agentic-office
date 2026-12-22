@@ -57,6 +57,9 @@ interface Group {
 /** Rows between a line and the one above it that are no gap a writer leaves. */
 const FAR = 6;
 
+/** Cells of a line quoted; past this many the rest are "…". */
+const QUOTED = 6;
+
 const countOf = (cells: readonly string[]): number => cells.findLastIndex((t) => t.trim() !== "") + 1;
 
 function groupsOf(parsed: readonly Parsed[], base: SheetLayout | undefined): Group[] {
@@ -174,7 +177,11 @@ function numbersOf({ lines }: Run): string {
   return ns.length <= 4 ? ns.join(", ").replace(/, (\d+)$/u, " and $1") : `${ns.slice(0, 3).join(", ")} and ${ns.length - 3} more`;
 }
 
-const quoted = (p: RowLine): string => [String(p.row), ...p.cells].join(" | ");
+/** A line as the receipt quotes it: the first cells of a long one. */
+const quoted = (p: RowLine): string => {
+  const cells = [String(p.row), ...p.cells];
+  return (cells.length > QUOTED ? [...cells.slice(0, QUOTED), "…"] : cells).join(" | ");
+};
 
 /**
  * A sheet's file with its row in front of each line that lacks it, where the row is plain, and what the receipt says of

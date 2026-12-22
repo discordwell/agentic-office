@@ -194,6 +194,12 @@ function addressed(t: string, line: number): Parsed | null {
   };
 }
 
+/** Why a line is of no form: one of cells between bars lacks the sheet row a row line starts with. */
+const noForm = (t: string): string =>
+  /^[^|]*[\p{L}\p{N}][^|]* \| /u.test(t)
+    ? "a row line starts with its sheet row, as in `12 | …`, and this one has none: write its row and ` | ` before it"
+    : "it is none of this folder's line forms (a cell, a range, a row, a note, an insert or a delete)";
+
 function parseLine(text: string, line: number): Parsed {
   const t = text.trimEnd();
   if (t.trim() === "") return { kind: "blank", line };
@@ -222,7 +228,7 @@ function parseLine(text: string, line: number): Parsed {
       kind: "unknown",
       line,
       text: t,
-      why: "it is none of this folder's line forms (a cell, a range, a row, a note, an insert or a delete)",
+      why: noForm(t.trim()),
     }
   );
 }

@@ -122,6 +122,13 @@ describe("row lines typed without their sheet row", () => {
   });
 });
 
+it("a line whose first cell is a word is refused with what a row line starts with", async () => {
+  const file = await withQuery();
+  const { exit, text } = await saved(file, [...HEAD, "T-14 | Pier 0 | 9 | 7 | 2"]);
+  expect(exit).toBe(1);
+  expect(text).toContain("T-14 | Pier 0 | 9 | 7 | 2: a row line starts with its sheet row, as in `12 | …`, and this one has none: write its row and ` | ` before it");
+});
+
 describe("row lines that start with their sheet row", () => {
   it.each([
     ["far under the heading's rows, their formulas naming them", ["14 | Pier 0 | 9 | 7 | =B14-C14", "31 | Pier 1 | 10 | 8 | =B31-C31"], [14, 31]],
