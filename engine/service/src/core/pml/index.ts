@@ -20,7 +20,7 @@ export {
   type LookSource,
   type TextAt,
 } from "./inherit.ts";
-export { bandsOf } from "./inherit-chain.ts";
+export { bandsOf, styleRun } from "./inherit-chain.ts";
 export {
   layoutMatch,
   layoutOf,

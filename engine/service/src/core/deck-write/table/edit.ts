@@ -20,6 +20,7 @@ import * as G from "./grid.ts";
 import { merged, rowMove } from "./move.ts";
 import { cellColoured } from "./recolour.ts";
 import { newCells } from "./new-cells.ts";
+import { declareRestyled } from "./restyled.ts";
 import { asDrawn, gridSized, type Fit, type Sized } from "./fit.ts";
 import { gridOf, type Holder } from "./grid-read.ts";
 import { drawnWith, rowHeights } from "./measure.ts";
@@ -307,10 +308,7 @@ function heightTaken(w: DeckWork, h: Held, drawn: Drawn, sized: Sized): Sized | 
 export function finishTables(w: DeckWork): RefusalReason | null {
   for (const h of HELD.get(w)?.values() ?? []) {
     sizeText(h);
-    const first = frameOf(
-      h,
-      h.grid.rows.map((r) => r.h),
-    );
+    const first = frameOf(h, h.grid.rows.map((r) => r.h));
     const drawn = drawnWith(w, h.slide, first.xml, () => undefined, first);
     if (typeof drawn === "string")
       return { code: "core_fault", guard: "post_write_check", id: drawn };
@@ -347,6 +345,7 @@ export function finishTables(w: DeckWork): RefusalReason | null {
       cols,
       made,
     });
+    declareRestyled(w, h);
     told(w, h, sized);
   }
   return null;

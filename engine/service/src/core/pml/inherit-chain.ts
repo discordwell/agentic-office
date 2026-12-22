@@ -160,7 +160,12 @@ interface CellAt {
   readonly evenCol: boolean;
 }
 
-function cellAt(table: NonNullable<PieceModel["table"]>, r: number, c: number): CellAt {
+/** What of a table its bands go by: its flags, and how many rows and cells it has. */
+export type Banded = Pick<NonNullable<PieceModel["table"]>, "flags" | "cols"> & {
+  readonly rows: readonly { readonly cells: readonly unknown[] }[];
+};
+
+function cellAt(table: Banded, r: number, c: number): CellAt {
   const f = table.flags;
   const rows = table.rows.length;
   const cols = table.rows[r]?.cells.length ?? table.cols.length;
@@ -195,27 +200,22 @@ const BANDS: readonly (readonly [TableBand, Applies])[] = [
 ];
 
 /** The bands of a table style that reach cell (r, c), lowest first, by the table's flags. */
-export function bandsOf(
-  table: NonNullable<PieceModel["table"]>,
-  r: number,
-  c: number,
-): TableBand[] {
+export function bandsOf(table: Banded, r: number, c: number): TableBand[] {
   const at = cellAt(table, r, c);
   return ["wholeTbl", ...BANDS.filter(([, applies]) => applies(table.flags, at)).map(([b]) => b)];
 }
 
-function tableLevel(
+/** What a table's style gives the words of cell (r, c), or null where the deck does not hold the style. */
+export function styleRun(
   deck: DeckModel,
-  piece: PieceModel,
+  table: Banded & { readonly style: string | null },
   r: number,
   c: number,
-): { levels: Level[]; missing: string | null } {
-  const id = piece.table?.style ?? null;
-  if (piece.table == null || id === null) return { levels: [], missing: null };
-  const style = deck.tableStyles.styles.get(id.toUpperCase());
-  if (style === undefined) return { levels: [], missing: id };
+): RunProps | null {
+  const style = deck.tableStyles.styles.get((table.style ?? "").toUpperCase());
+  if (style === undefined) return null;
   const run: { -readonly [K in keyof RunProps]: RunProps[K] } = {};
-  for (const band of bandsOf(piece.table, r, c)) {
+  for (const band of bandsOf(table, r, c)) {
     const b = style.bands.get(band);
     if (b === undefined) continue;
     if (b.bold !== null) run.bold = b.bold;
@@ -224,7 +224,20 @@ function tableLevel(
       run.font = "theme" in b.font ? { theme: b.font.theme, script: "lt" } : b.font;
     if (b.color !== null) run.color = b.color;
   }
-  return { levels: [{ source: "table_style", run }], missing: null };
+  return run;
+}
+
+function tableLevel(
+  deck: DeckModel,
+  piece: PieceModel,
+  r: number,
+  c: number,
+): { levels: Level[]; missing: string | null } {
+  if (piece.table == null || piece.table.style === null) return { levels: [], missing: null };
+  const run = styleRun(deck, piece.table, r, c);
+  return run === null
+    ? { levels: [], missing: piece.table.style }
+    : { levels: [{ source: "table_style", run }], missing: null };
 }
 
 function colorMap(deck: DeckModel, slide: SlideModel): ColorMap {
