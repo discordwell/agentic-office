@@ -315,19 +315,20 @@ export function diffAttach(
     if (old !== null) gone.splice(gone.indexOf(old), 1);
     emit(asked, n, old, sw, out);
   }
-  restoreGone(view, gone, owners, sw, out);
+  restoreGone(view, seq, gone, owners, sw, out);
 }
 
 /** The base ↳ lines the agent took out: put back, but a deleted thread's (delete_comment) and a replaced table's. */
 function restoreGone(
   view: BaseView,
+  seq: Seq,
   gone: readonly AttachEntry[],
   owners: ReadonlyMap<string, Entry>,
   sw: ReadonlySet<DocOp["op"]>,
   out: Collect,
 ): void {
   const unthreaded = sw.has("delete_comment")
-    ? deleted(view, gone, owners, out)
+    ? deleted(view, seq, gone, owners, out)
     : new Set<string>();
   for (const b of gone) {
     // A replaced table's cells and their comments are gone with it (replace.ts): nothing is put back.
@@ -343,11 +344,12 @@ function restoreGone(
 }
 
 /**
- * The threads whose comment line the agent took out under a line still there, each deleted with its replies: their
- * numbers. A thread under a deleted line goes with the line's block.
+ * The threads whose comment line the agent took out under a line still there or moved, each deleted with its replies:
+ * their numbers. A thread under a deleted line goes with the line's block.
  */
 function deleted(
   view: BaseView,
+  seq: Seq,
   gone: readonly AttachEntry[],
   owners: ReadonlyMap<string, Entry>,
   out: Collect,
@@ -355,7 +357,8 @@ function deleted(
   const ids = new Set<string>();
   for (const b of gone) {
     const fact = readAttach(b.raw);
-    const owner = owners.get(b.owner ?? "");
+    const owner =
+      owners.get(b.owner ?? "") ?? seq.entries.find((e) => e.moved && e.from?.anchor === b.owner);
     const held = fact.k === "comment" ? holderOf(view, fact.id) : null;
     if (fact.k !== "comment" || owner === undefined || held === null) continue;
     const anchor = held.block.anchor;

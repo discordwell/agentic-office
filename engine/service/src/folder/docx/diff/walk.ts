@@ -359,7 +359,7 @@ class SeqWalk {
     }
     const moved = this.keptFrom(k, line);
     const e = this.seq.entries[k] as Entry;
-    const from = moved === null ? null : movedWhole(e);
+    const from = movedWhole(e);
     const refused = newProblems(from === null ? line : unfactedAs(line, from), this.copies);
     if (from !== null && refused.length === 0) return this.movedBlock(k, e, from, j, under);
     const list =

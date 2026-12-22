@@ -1,5 +1,5 @@
 // The construct writes a proposal's live ops declare, as the checks take them: a link or a control on the block an
-// op names, a link on a new block that holds one, an entry by its namespace and key, a file property or a bookmark
+// op names, a link on a new block that holds one or a paragraph moved with one, an entry by its namespace and key, a file property or a bookmark
 // by its name. Fills and notes are tracked, so they are not declared here.
 import type {
   DeclaredConstruct,
@@ -24,9 +24,18 @@ export function declaredConstructs(
 ): DeclaredConstruct[] {
   // A new block that a later op deleted took its link with it, so nothing is declared on it.
   const live = new Set(state.anchors.entries.map((a) => a.anchor));
+  // A link taken off a paragraph moved here is on neither side: the paragraph's own links are what it holds now.
+  const movedHere = new Set(
+    entries.flatMap(({ op, source }) =>
+      source.op === "insert_blocks"
+        ? source.blocks.flatMap((b, k) => (b.moved === true ? (created.get(op)?.[k] ?? []) : []))
+        : [],
+    ),
+  );
   return entries.flatMap((e): DeclaredConstruct[] => {
     if (e.state !== "live") return [];
     const op = e.source;
+    if (op.op === "set_link" && op.target === null && movedHere.has(op.anchor)) return [];
     if (op.op === "set_link") return [{ kind: "link", on: op.anchor, key: "" }];
     if (op.op === "set_control" || op.op === "set_check")
       return [{ kind: "control", on: op.anchor, key: "" }];
@@ -52,6 +61,9 @@ export function declaredConstructs(
       const made = created.get(e.op) ?? [];
       return op.blocks.flatMap((b, k): DeclaredConstruct[] => {
         const on = made[k];
+        // A paragraph moved here brings its own links.
+        if (on !== undefined && live.has(on) && b.moved === true)
+          return copiedConstructs(state, [on]);
         return on === undefined || !live.has(on) || (b.links ?? []).length === 0
           ? []
           : [{ kind: "link", on, key: "" }];

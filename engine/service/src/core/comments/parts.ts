@@ -101,7 +101,7 @@ function commentXml(c: NewComment, ns: ReturnType<typeof prefixes>, look: Commen
   // Words in a right-to-left script read right to left, as Word sets a comment typed in one (a Hebrew form).
   const rtl = RTL.test(c.text);
   const runPr = rtl ? `<${el("rPr")}><${el("rtl")}/></${el("rPr")}>` : "";
-  const runs = `<${el("r")}>${runPr}${runContent({ el, revision: () => "" }, c.text)}</${el("r")}>`;
+  const runs = `<${el("r")}>${runPr}${runContent({ el, attrs: () => "", revision: () => "" }, c.text)}</${el("r")}>`;
   const style = look.text === null ? "" : `<${el("pStyle")} ${el("val")}=${q(look.text)}/>`;
   const inner = `${style}${rtl ? `<${el("bidi")}/>` : ""}`;
   const pPr = inner === "" ? "" : `<${el("pPr")}>${inner}</${el("pPr")}>`;

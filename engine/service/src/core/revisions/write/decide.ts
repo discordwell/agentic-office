@@ -7,6 +7,7 @@ import type { Named } from "../../wml/index.ts";
 import { attr, children } from "../../wml/index.ts";
 import { elementRange, TOKEN, type XmlSplice } from "../../xml/index.ts";
 import type { Found } from "../registry/walk.ts";
+import { carriedWith, type MoveHalf } from "./moves.ts";
 
 export type ReviewChoice = ReviewDecision["choice"];
 
@@ -80,17 +81,25 @@ const RANGE_MARKERS = new Set([
   "w:permEnd",
 ]);
 
+const NONE: ReadonlySet<number> = new Set();
+
 /**
  * A row, a cell, a table or a decided change of runs goes whole, but the range markers in it whose other end is
  * outside it stay where it was, as Word writes them between rows and cells, so no range is left open (and the
- * file's package check refused the save).
+ * file's package check refused the save). `gone`: those an accepted move carries to its new place.
  */
-function removeStructure(n: Named, el: number, out: PartDecision): void {
+function removeStructure(
+  n: Named,
+  el: number,
+  out: PartDecision,
+  gone: ReadonlySet<number> = NONE,
+): void {
   const key = (i: number): string =>
     `${(n.name[i] ?? "").replace(/(Start|End)$/u, "")}|${attr(n, i, "w", "id") ?? ""}`;
   const markers: number[] = [];
   for (let i = el + 1; i < (n.t.pair[el] ?? el); i++)
-    if (RANGE_MARKERS.has(n.name[i] ?? "") && n.t.kind[i] !== TOKEN.end) markers.push(i);
+    if (RANGE_MARKERS.has(n.name[i] ?? "") && n.t.kind[i] !== TOKEN.end && !gone.has(i))
+      markers.push(i);
   const open = markers.filter((m) => markers.filter((o) => key(o) === key(m)).length === 1);
   const range = elementRange(n.t, el);
   const text = open.map((m) =>
@@ -118,10 +127,16 @@ export function rejectedDeletion(n: Named, el: number): XmlSplice[] {
   return [...out.splices, ...restoreText(n, el)];
 }
 
-function decideRunLevel(n: Named, el: number, choice: ReviewChoice, out: PartDecision): void {
+function decideRunLevel(
+  n: Named,
+  el: number,
+  choice: ReviewChoice,
+  out: PartDecision,
+  gone: ReadonlySet<number>,
+): void {
   const name = n.name[el] ?? "";
   if (INSERT_LIKE.has(name) !== (choice === "accept") || n.t.kind[el] === TOKEN.empty) {
-    removeStructure(n, el, out);
+    removeStructure(n, el, out, gone);
     return;
   }
   unwrap(n, el, out);
@@ -252,6 +267,33 @@ function moveMarkers(n: Named, names: ReadonlySet<string>, out: PartDecision): v
   }
 }
 
+/** The halves of the move `name` on one side, by paragraph, in order. */
+function halves(targets: readonly Target[], name: string, side: string): MoveHalf[] {
+  const by = new Map<number, Set<number>>();
+  for (const { found: f } of targets)
+    if (f.moveName === name && f.name === side && f.placement.k === "run")
+      by.set(f.para, (by.get(f.para) ?? new Set()).add(f.el));
+  return [...by].sort(([a], [b]) => a - b).map(([p, els]) => ({ p, halves: els }));
+}
+
+/** What the accepted moves carry with their words (moves.ts): written at the new place, and gone from the old one. */
+function carryMarks(n: Named, targets: readonly Target[], out: PartDecision): Set<number> {
+  const accepted = targets.filter((t) => t.choice === "accept");
+  const names = new Set(accepted.flatMap((t) => t.found.moveName ?? []));
+  const gone = new Set<number>();
+  for (const name of names) {
+    const [from, to] = ["w:moveFrom", "w:moveTo"].map((side) => halves(accepted, name, side));
+    if (from === undefined || from.length !== to?.length) continue;
+    from.forEach((f, k) => {
+      const c = carriedWith(n, f, to[k] ?? f);
+      out.splices.push(...c.splices);
+      for (const el of c.gone) gone.add(el);
+    });
+  }
+  for (const el of gone) out.splices.push({ ...elementRange(n.t, el), text: "" });
+  return gone;
+}
+
 const within = (n: Named, i: number, ranges: readonly { from: number; to: number }[]): boolean => {
   const at = n.t.start[i] ?? 0;
   return ranges.some((r) => at >= r.from && at < r.to);
@@ -269,11 +311,12 @@ export function decidePart(n: Named, targets: readonly Target[]): PartDecision {
     new Set(targets.flatMap((t) => (t.found.moveName === null ? [] : [t.found.moveName]))),
     out,
   );
+  const carried = carryMarks(n, targets, out);
   const ordered = [...targets].sort((a, b) => a.found.el - b.found.el);
   for (const t of ordered) {
     if (within(n, t.found.el, out.removed)) continue;
     const p = t.found.placement.k;
-    if (p === "run") decideRunLevel(n, t.found.el, t.choice, out);
+    if (p === "run") decideRunLevel(n, t.found.el, t.choice, out, carried);
     else if (p === "mark") decideMark(n, t, marks, gone.rows, out);
     else if (p === "property") decideProperty(n, t, marks, out);
   }

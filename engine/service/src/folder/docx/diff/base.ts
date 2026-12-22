@@ -33,7 +33,7 @@ export interface BaseView {
   readonly defaults: ReadonlyMap<string, string>;
   /** The style a table cell's paragraph of each marker key has with no tag, where it has its own (render/body.ts). */
   readonly cellDefaults: ReadonlyMap<string, string>;
-  /** No internal link and no REF or PAGEREF field, so a delete loses no bookmark anything names. */
+  /** No internal link and no REF or PAGEREF field, so a move loses no bookmark anything names. */
   readonly moveSafe: boolean;
   /** A save writes links, on new lines too (set_link expressible). */
   readonly links?: boolean;

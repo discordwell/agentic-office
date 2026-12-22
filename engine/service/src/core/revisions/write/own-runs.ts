@@ -1,7 +1,7 @@
 // A moved paragraph's own runs: the paragraph's words as the accepted view shows them, in the runs that hold them, each
 // with its properties as they are, so a word keeps a look no line shows, such as capitals or letter spacing. A pending
 // insertion's words are plain runs of it, a pending deletion's stay behind, and so does a pending change of a run's
-// look: the revisions are the old place's.
+// look: the revisions are the old place's. A link goes around its runs as it is, to the address it has in the part.
 import { child, children, type Named, type Piece, type WPara } from "../../wml/index.ts";
 import { elementRange, tokenText } from "../../xml/index.ts";
 import { removes } from "../read/shape.ts";
@@ -29,6 +29,7 @@ const closing = (n: Named, el: number): string => tokenText(n.t, n.t.pair[el] ??
 
 /** Whether a piece is words a run holds, or none of the paragraph's: a comment's end, or what a change takes out. */
 function held(p: Piece): boolean {
+  if (p.k === "link") return p.children.every(held);
   if (p.k === "mark" || ("revs" in p && removes(p.revs))) return true;
   return (p.k === "text" || p.k === "tab" || p.k === "break") && p.props.vanish !== true;
 }
@@ -48,21 +49,48 @@ function ownRun(n: Named, run: number): string {
   return `${tokenText(n.t, run)}${look}${words.map((c) => source(n, c)).join("")}${closing(n, run)}`;
 }
 
-function runsIn(n: Named, el: number): string {
-  return children(n, el)
-    .map((c) => {
-      const name = n.name[c] ?? "";
-      if (name === "w:r") return ownRun(n, c);
-      if (INSERTED.has(name)) return runsIn(n, c);
-      if (!AROUND.has(name)) return "";
-      const inner = runsIn(n, c);
-      const props = children(n, c).filter((x) => AROUND_PROPS.has(n.name[x] ?? ""));
-      return inner === ""
-        ? ""
-        : `${tokenText(n.t, c)}${props.map((x) => source(n, x)).join("")}${inner}${closing(n, c)}`;
-    })
-    .join("");
+/** Markup of runs, and of links, each whole with its runs already in a change. */
+type Part = { readonly runs: string } | { readonly link: string };
+
+/** Each stretch of runs between two links in a change. */
+const wrapped = (parts: readonly Part[], wrap: (runs: string) => string): string => {
+  const out: string[] = [];
+  let runs = "";
+  for (const p of [...parts, { link: "" }]) {
+    if ("runs" in p) runs += p.runs;
+    else {
+      out.push(runs === "" ? "" : wrap(runs), p.link);
+      runs = "";
+    }
+  }
+  return out.join("");
+};
+
+function partsIn(n: Named, el: number, wrap: (runs: string) => string): Part[] {
+  return children(n, el).flatMap((c): Part[] => {
+    const name = n.name[c] ?? "";
+    if (name === "w:r") return [{ runs: ownRun(n, c) }];
+    if (INSERTED.has(name)) return partsIn(n, c, wrap);
+    if (name === "w:hyperlink") {
+      const inner = wrapped(partsIn(n, c, wrap), wrap);
+      return inner === "" ? [] : [{ link: `${tokenText(n.t, c)}${inner}${closing(n, c)}` }];
+    }
+    if (!AROUND.has(name)) return [];
+    const inner = wrapped(partsIn(n, c, wrap), (runs) => runs);
+    const props = children(n, c).filter((x) => AROUND_PROPS.has(n.name[x] ?? ""));
+    return inner === ""
+      ? []
+      : [
+          {
+            runs: `${tokenText(n.t, c)}${props.map((x) => source(n, x)).join("")}${inner}${closing(n, c)}`,
+          },
+        ];
+  });
 }
 
-/** The runs of paragraph `p` that hold the words it shows, as markup. */
-export const ownRuns = (n: Named, p: number): string => runsIn(n, p);
+/**
+ * The runs of paragraph `p` that hold the words it shows, as markup, each stretch of them in the change `wrap` writes:
+ * a link's in one of its own inside it, since a change holds no link (ECMA-376 CT_RunTrackChange).
+ */
+export const ownRuns = (n: Named, p: number, wrap: (runs: string) => string): string =>
+  wrapped(partsIn(n, p, wrap), wrap);

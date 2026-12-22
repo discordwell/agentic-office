@@ -1,21 +1,32 @@
-// A line moved with its anchor that keeps its list, style and marker: its paragraph itself goes to the new place, each
-// word in the run it was in (NewBlock.moved), and what the agent changed in the line is written on it there, as the
-// edits of a line that stayed. A line whose paragraph holds an object or a link is written as a new line instead.
+// A line moved with its anchor: its paragraph itself goes to the new place, each word in the run it was in
+// (NewBlock.moved), and what the agent changed in the line, its words, look, style and marker, is written on it there,
+// as the edits of a line that stayed. A line whose paragraph holds an object is written as a new line instead.
 import type { FolderNote, FolderProblem } from "@agentic-office/contracts/folder";
 import type { AnchorId, DocOp, NewBlock, SetParagraph } from "@agentic-office/types";
-import type { BaseEntry, BaseView } from "./base.ts";
+import type { Anchored, BaseEntry, BaseView } from "./base.ts";
 import { diffBlock, type BlockContext } from "./block.ts";
 import type { BlockLine } from "./line.ts";
+import { kindOfLabel } from "./lists.ts";
 import { lookChange } from "./looks.ts";
 import { computes, newTokens } from "./new-text.ts";
 import type { Entry } from "./seq.ts";
 
-/** A moved line's paragraph, whole where its runs alone hold its words, or null. */
-export function movedWhole(e: Entry | undefined): BaseEntry | null {
-  const from = e?.from;
-  if (from === undefined || from.line.kind !== "block" || !("text" in from.block)) return null;
-  return from.line.text.every((t) => t.t !== "atom" && t.t !== "link") ? from : null;
+/**
+ * Whether the paragraph of `was` itself goes where its line is moved to: its line holds no object, and is no item but
+ * where it was one, of the kind the line shows. A line made an item picks its list at its new place, as a new line.
+ */
+export function goesWhole(was: BaseEntry, line: Anchored, kind: Entry["kind"]): boolean {
+  const { block, line: old } = was;
+  if (old.kind !== "block" || line.kind !== "block" || !("text" in block)) return false;
+  if (old.text.some((t) => t.t === "atom")) return false;
+  if (line.marker?.m !== "item") return true;
+  const had = "list" in block ? kindOfLabel(block.list?.label ?? null) : null;
+  return old.marker?.m === "item" && (kind === undefined || had === null || kind === had);
 }
+
+/** A moved line's paragraph, where it goes with its line, or null. */
+export const movedWhole = (e: Entry): BaseEntry | null =>
+  e.from !== undefined && goesWhole(e.from, e.line, e.kind) ? e.from : null;
 
 /** The line without the [ ] words its paragraph's own line has, which its runs carry with them. */
 export function unfactedAs(line: BlockLine, from: BaseEntry): BlockLine {

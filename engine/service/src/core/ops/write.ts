@@ -19,6 +19,7 @@ import { deletedParagraph } from "../revisions/write/runs.ts";
 import {
   endsContainer,
   idFloor,
+  movedAway,
   newParagraphs,
   paragraphSplices,
   RevisionIds,
@@ -43,7 +44,8 @@ import { writeTableDrops } from "./table-drops.ts";
 import { writeTableRowsChange } from "./table-rows-change.ts";
 import { writeTableFormat, writeTableInsert } from "./table-write.ts";
 import { writeFormats } from "./write-format.ts";
-import { markFor, partOf, type Writer } from "./writer.ts";
+import { movesOf } from "./whole-moves.ts";
+import { markFor, movedName, partOf, type Writer } from "./writer.ts";
 
 export type Written =
   | {
@@ -132,6 +134,9 @@ function writeInsert(
       : { style: b.style, ...(b.look === undefined ? {} : { look: b.look }) },
   );
   const texts = plan.blocks.map((b) => b.text);
+  const moves = plan.blocks.map((b) =>
+    b.runs === "own" && b.like !== null ? movedName(w, plan.part, b.like.at) : undefined,
+  );
   if (plan.section !== undefined) {
     // One paragraph at a time, so a section break's takes its section properties (section-breaks.ts).
     const el = wAt(part.n.t, plan.element);
@@ -147,6 +152,7 @@ function writeInsert(
         k === last ? endOf : null,
         [b.runs],
         [b.copies],
+        [moves[k]],
       );
       const sectPr = breaks.get(`${plan.index}|${k}`);
       return sectPr === undefined ? one : withSectPr(one, sectPr, el);
@@ -154,30 +160,30 @@ function writeInsert(
     part.splices.push({ from: at, to: at, text: xml.join("") });
     return;
   }
-  const xml =
-    plan.links !== undefined && plan.links.some((l) => l.length > 0) && w.constructs !== null
-      ? linkedParagraphs(
-          w.constructs,
-          plan.part,
-          part.n,
-          plan.element,
-          likes,
-          texts,
-          plan.links,
-          endOf,
-        )
+  const { links, element } = plan;
+  const put = (from: number, to: number): string => {
+    const [ends, some] = [to === texts.length ? endOf : null, links?.slice(from, to) ?? []];
+    const [as, words] = [likes.slice(from, to), texts.slice(from, to)];
+    return some.some((l) => l.length > 0) && w.constructs !== null
+      ? linkedParagraphs(w.constructs, plan.part, part.n, element, as, words, some, ends)
       : newParagraphs(
           part.n,
-          plan.element,
-          likes,
-          texts,
+          element,
+          as,
+          words,
           w.ids,
           w.ctx.stamp,
-          endOf,
-          plan.blocks.map((b) => b.runs),
-          plan.blocks.map((b) => b.copies),
+          ends,
+          plan.blocks.slice(from, to).map((b) => b.runs),
+          plan.blocks.slice(from, to).map((b) => b.copies),
+          moves.slice(from, to),
         );
-  part.splices.push({ from: at, to: at, text: xml });
+  };
+  // A paragraph moved here is written on its own, since the writer of new links writes every paragraph's words anew.
+  const own = plan.blocks.flatMap((b, k) => (b.runs === "own" ? [k, k + 1] : []));
+  const cuts = [...new Set([0, ...own, texts.length])];
+  const xml = cuts.slice(1).map((to, k) => put(cuts[k] ?? 0, to));
+  part.splices.push({ from: at, to: at, text: xml.join("") });
 }
 
 /** Each paragraph once: a section break's and its text's targets share one, and a control's go with it. */
@@ -203,6 +209,13 @@ function writeDelete(w: Writer, wdoc: WDoc, plan: DeletePlan): void {
       const at = para.at;
       if (done.has(`${name}|${at}`)) continue;
       done.add(`${name}|${at}`);
+      const move = movedName(w, name, at);
+      if (move !== undefined) {
+        const el = wAt(part.n.t, at);
+        part.splices.push(...movedAway(part.n, at, move, el, w.ids, w.ctx.stamp));
+        markFor(w, name, at, "moveFrom", plan.op);
+        continue;
+      }
       const gone = deletedParagraph(part.n, at, w.ids, w.ctx.stamp);
       const mark = para.mark;
       // A paragraph the turn inserted goes whole, as does a direct container's last that may (delete.ts goesWhole);
@@ -295,9 +308,10 @@ export function writePlans(
 ): Written {
   const comments = plans.filter(isComment);
   if (comments.length > 0) return writeCommentPlans(state, wdoc, comments, ctx);
+  const floor = idFloor(state.doc, ctx.floor);
   const w: Writer = {
     ctx,
-    ids: new RevisionIds(idFloor(state.doc, ctx.floor)),
+    ids: new RevisionIds(floor),
     issued: issuedBy(state.anchors),
     parts: new Map(),
     effect: {
@@ -315,6 +329,7 @@ export function writePlans(
     },
     written: new Set(),
     marks: new Map(),
+    moves: ctx.mode === "direct" ? movesOf(wdoc, plans, floor) : new Map(),
     directDeleted: [],
     constructs: null,
   };

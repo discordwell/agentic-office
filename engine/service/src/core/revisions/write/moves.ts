@@ -1,22 +1,51 @@
-// A move as one tracked revision: the moved paragraphs' runs and marks inside w:moveFrom at the source and their copies
-// inside w:moveTo at the destination, each half bracketed by a move range whose shared w:name links the two; the ranges
-// sit between blocks, so each moved paragraph's mark lies inside them. Accepting keeps the destination, rejecting the
-// source (decide.ts). No DocOp calls it yet. Only paragraphs that hold runs alone move, so no bookmark or comment id
-// is copied.
+// A paragraph moved whole, as Word writes it: its runs inside w:moveFrom where it stood and their copies inside w:moveTo
+// where it goes, the mark of each half a move's too, and each half in a move range whose shared w:name links the two
+// (ECMA-376 17.13.5.21 to 17.13.5.28). Rejected, the paragraph stands where it stood, its bookmarks and comments never
+// moved. Accepted, they go with the words to the new place (decide.ts), since a file holds a bookmark's name once.
 import type { TurnStamp } from "@agentic-office/types";
-import type { Named } from "../../wml/index.ts";
-import { child, children } from "../../wml/index.ts";
-import { elementRange, type XmlSplice } from "../../xml/index.ts";
-import { markSplice, propsOf } from "./blocks.ts";
+import { attr, child, children, type Named } from "../../wml/index.ts";
+import { elementRange, TOKEN, tokenText, type XmlSplice } from "../../xml/index.ts";
 import type { RevisionIds } from "./ids.ts";
-import { closeRevision, markRevision, openRevision, wAt, type W } from "./xml.ts";
+import { closeRevision, openRevision, type W } from "./xml.ts";
 
+const REVISIONS = new Set(["w:ins", "w:del", "w:moveFrom", "w:moveTo"]);
+/** What of a paragraph goes in a move: its runs, and the elements around runs that are no change. */
+const MOVED = new Set(["w:r", "w:smartTag", "w:customXml", "w:dir", "w:bdo"]);
+/** A link stands around a move's elements, which hold its runs: no change holds a link. */
+const LINK = "w:hyperlink";
+/** What stands between them and stays: its properties, proofing marks, and the ends of bookmarks and ranges. */
+const BESIDE = new Set(["w:pPr", "w:proofErr"]);
+/** The ends of what spans a paragraph's words, by the element's name less its Start or End. */
+const RANGES = new Set(["w:bookmark", "w:commentRange", "w:perm"]);
+
+const rangeOf = (name: string): string => name.replace(/(?:Start|End)$/u, "");
 const source = (n: Named, el: number): string => {
   const r = elementRange(n.t, el);
   return n.t.source.slice(r.from, r.to);
 };
 
-function range(
+/** The elements of paragraph `p` that go in a move, a link's among them, by the element they stand in. */
+function movedIn(n: Named, p: number): number[][] {
+  const kids = children(n, p);
+  const links = kids.filter((c) => n.name[c] === LINK);
+  return [kids, ...links.map((c) => children(n, c))];
+}
+
+/** Whether paragraph `p` moves whole: its words in runs and links alone, none of them in a pending change. */
+export function movesWhole(n: Named, p: number): boolean {
+  const all = movedIn(n, p);
+  const plain = all.flat().every((c) => {
+    const name = n.name[c] ?? "";
+    const linked = name === LINK && n.t.parent[c] === p;
+    return linked || MOVED.has(name) || BESIDE.has(name) || RANGES.has(rangeOf(name));
+  });
+  if (!plain || !all.flat().some((c) => MOVED.has(n.name[c] ?? ""))) return false;
+  for (let i = p + 1; i < (n.t.pair[p] ?? p); i++) if (REVISIONS.has(n.name[i] ?? "")) return false;
+  return true;
+}
+
+/** The start or the end of the range of one half of the move `name`; its w:id names no revision. */
+export function moveRange(
   w: W,
   side: "From" | "To",
   edge: "Start" | "End",
@@ -24,76 +53,179 @@ function range(
   name: string,
   stamp: TurnStamp,
 ): string {
-  const tag = w.el(`move${side}Range${edge}`);
-  if (edge === "End") return `<${tag} ${w.el("id")}="${id}"/>`;
-  const attrs = w.revision(id, stamp);
-  return `<${tag}${attrs} ${w.el("name")}="${name}"/>`;
+  const { author, date } = stamp;
+  const own = edge === "End" ? { id: `${id}` } : { id: `${id}`, author, date, name };
+  return `<${w.el(`move${side}Range${edge}`)}${w.attrs(own)}/>`;
 }
 
-/** The paragraph's content children, or null when it holds anything but properties and runs. */
-function runsOf(n: Named, p: number): number[] | null {
-  const kids = children(n, p).filter((c) => n.name[c] !== "w:pPr");
-  return kids.every((c) => n.name[c] === "w:r") ? kids : null;
+/** The splices that mark what paragraph `p` holds moved away under `name`; its mark is the caller's (markFor). */
+export function movedAway(
+  n: Named,
+  p: number,
+  name: string,
+  w: W,
+  ids: RevisionIds,
+  stamp: TurnStamp,
+): XmlSplice[] {
+  const t = n.t;
+  const id = ids.unrecorded();
+  const pPr = child(n, p, "w:pPr");
+  const start = pPr < 0 ? (t.start[p + 1] ?? 0) : elementRange(t, pPr).to;
+  const close = t.pair[p] ?? p;
+  const out: XmlSplice[] = [
+    { from: start, to: start, text: moveRange(w, "From", "Start", id, name, stamp) },
+  ];
+  for (const kids of movedIn(n, p))
+    kids.forEach((c, k) => {
+      if (!MOVED.has(n.name[c] ?? "")) return;
+      const { from, to } = elementRange(t, c);
+      const beside = (j: number): boolean => MOVED.has(n.name[kids[j] ?? -1] ?? "");
+      if (!beside(k - 1)) out.push({ from, to: from, text: openRevision(w, "moveFrom", ids, stamp) });
+      if (!beside(k + 1)) out.push({ from: to, to, text: closeRevision(w, "moveFrom") });
+    });
+  // The range ends after the paragraph, before anything the batch puts there.
+  out.push({
+    from: t.start[close] ?? 0,
+    to: t.start[close + 1] ?? t.source.length,
+    text: `${tokenText(t, close)}${moveRange(w, "From", "End", id, name, stamp)}`,
+  });
+  return out;
+}
+
+/** What stands at an offset of a moved paragraph's words: an end of a range, or a comment's reference run. */
+interface Mark {
+  readonly el: number;
+  readonly at: number;
+  /** Its range's name and w:id, the same for a comment's reference. */
+  readonly key: string;
+}
+
+interface Half {
+  readonly words: string;
+  /** Its paragraph shows words the move does not hold. */
+  readonly others: boolean;
+  readonly marks: readonly Mark[];
+  /** Each run of the half's words, with the offsets it starts and ends at. */
+  readonly runs: readonly { readonly el: number; readonly from: number; readonly to: number }[];
+}
+
+const SIGN = new Set(["w:tab", "w:ptab", "w:br", "w:cr", "w:noBreakHyphen", "w:softHyphen"]);
+
+/** A run's words and signs, a sign as one letter of its own name. */
+function wordsOf(n: Named, run: number): string {
+  return children(n, run)
+    .map((c) => {
+      const name = n.name[c] ?? "";
+      if (name === "w:t" || name === "w:delText")
+        return n.t.kind[c] === TOKEN.empty
+          ? ""
+          : n.t.source.slice(n.t.start[c + 1] ?? 0, n.t.start[n.t.pair[c] ?? c] ?? 0);
+      return SIGN.has(name) ? "\u0000" : "";
+    })
+    .join("");
+}
+
+/** The words of one half of a move in paragraph `p`, those of the runs in its elements `halves`, and what stands there. */
+function halfOf(n: Named, p: number, halves: ReadonlySet<number>): Half {
+  const marks: Mark[] = [];
+  const runs: { el: number; from: number; to: number }[] = [];
+  let words = "";
+  let others = false;
+  const run = (c: number, inside: boolean): void => {
+    const own = wordsOf(n, c);
+    const reference = child(n, c, "w:commentReference");
+    const [from, to] = [words.length, words.length + own.length];
+    if (reference >= 0 && own === "")
+      marks.push({ el: c, at: from, key: `w:comment|${attr(n, reference, "w", "id") ?? ""}` });
+    else if (!inside) others ||= own !== "";
+    else {
+      runs.push({ el: c, from, to });
+      words += own;
+    }
+  };
+  const visit = (el: number, inside: boolean): void => {
+    for (const c of children(n, el)) {
+      const name = n.name[c] ?? "";
+      const range = rangeOf(name);
+      if (name === "w:r") run(c, inside);
+      else if (RANGES.has(range))
+        marks.push({
+          el: c,
+          at: words.length,
+          key: `${range.replace("Range", "")}|${attr(n, c, "w", "id") ?? ""}`,
+        });
+      else if (name !== "w:pPr") visit(c, inside || halves.has(c));
+    }
+  };
+  visit(p, false);
+  return { words, others, marks, runs };
+}
+
+/** One half of a move in one paragraph: the paragraph, and the elements that hold the half's runs. */
+export interface MoveHalf {
+  readonly p: number;
+  readonly halves: ReadonlySet<number>;
+}
+
+/** What a move accepted carries: the splices that put it at the new place, and the elements that leave the old one. */
+export interface Carried {
+  readonly splices: readonly XmlSplice[];
+  readonly gone: ReadonlySet<number>;
+}
+
+const NOTHING: Carried = { splices: [], gone: new Set() };
+
+/** The marks of `from` whose range is whole in it: a bookmark or permission of both ends, a comment with its reference. */
+function whole(n: Named, from: Half): Mark[] {
+  return from.marks.filter((m) => {
+    const names = from.marks.flatMap((x) => (x.key === m.key ? [n.name[x.el] ?? ""] : []));
+    const [start, end] = ["Start", "End"].map((edge) => names.some((x) => x.endsWith(edge)));
+    return start === end && (m.key.startsWith("w:comment|") ? names.includes("w:r") : start);
+  });
 }
 
 /**
- * Paragraphs `paras` (consecutive w:p of one container) moved before paragraph `before`, under move name `name`.
- * Returns the splices in document order, or null when a paragraph holds more than runs.
+ * What stands on the words of a paragraph moved whole, `from` to `to`, carried with them as the move is accepted: its
+ * bookmarks, comments and permissions, each at the words it stood at. Nothing where the two halves' words differ, as
+ * where another editor cut one, nor a comment where the new place has comments of its own, as an editor that copies
+ * them writes it.
  */
-export function moveParagraphs(
-  n: Named,
-  paras: readonly number[],
-  before: number,
-  name: string,
-  ids: RevisionIds,
-  stamp: TurnStamp,
-): XmlSplice[] | null {
-  const runs = paras.map((p) => runsOf(n, p));
-  if (runs.some((r) => r === null) || paras.length === 0) return null;
-  const w = wAt(n.t, paras[0] ?? 0);
-  const fromId = ids.next();
-  const toId = ids.next();
-  const out: XmlSplice[] = [];
-  const copies: string[] = [];
-  paras.forEach((p, k) => {
-    const kids = runs[k] ?? [];
-    const first = k === 0;
-    const last = k === paras.length - 1;
-    out.push(markSplice(n, p, ["moveFrom"], ids, stamp));
-    const content = kids.map((c) => source(n, c)).join("");
-    const span =
-      kids.length === 0
-        ? null
-        : { from: n.t.start[kids[0] ?? 0] ?? 0, to: elementRange(n.t, kids.at(-1) ?? 0).to };
-    const at = span ?? {
-      from: elementRange(n.t, child(n, p, "w:pPr")).to,
-      to: elementRange(n.t, child(n, p, "w:pPr")).to,
-    };
-    const wrapped =
-      content === ""
-        ? ""
-        : `${openRevision(w, "moveFrom", ids, stamp)}${content}${closeRevision(w, "moveFrom")}`;
-    out.push({ ...at, text: wrapped });
-    if (first) {
-      const start = n.t.start[p] ?? 0;
-      out.push({ from: start, to: start, text: range(w, "From", "Start", fromId, name, stamp) });
-    }
-    if (last) {
-      const end = elementRange(n.t, p).to;
-      out.push({ from: end, to: end, text: range(w, "From", "End", fromId, name, stamp) });
-    }
-    const [pPr] = propsOf(n, p).split("|");
-    const moved =
-      content === ""
-        ? ""
-        : `${openRevision(w, "moveTo", ids, stamp)}${content}${closeRevision(w, "moveTo")}`;
-    const markProps = `<${w.el("rPr")}>${markRevision(w, "moveTo", ids, stamp)}</${w.el("rPr")}>`;
-    copies.push(
-      `${first ? range(w, "To", "Start", toId, name, stamp) : ""}<${w.el("p")}><${w.el("pPr")}>${pPr ?? ""}${markProps}</${w.el("pPr")}>${moved}</${w.el("p")}>${last ? range(w, "To", "End", toId, name, stamp) : ""}`,
-    );
-  });
-  const at = n.t.start[before] ?? 0;
-  out.push({ from: at, to: at, text: copies.join("") });
-  // A range marker at a paragraph's start goes before that paragraph's own splices at the same offset.
-  return out.sort((a, b) => a.from - b.from || (a.text.includes("RangeStart") ? -1 : 0));
+export function carriedWith(n: Named, from: MoveHalf, to: MoveHalf): Carried {
+  const [had, has] = [halfOf(n, from.p, from.halves), halfOf(n, to.p, to.halves)];
+  if (had.others || had.words !== has.words || had.marks.length === 0) return NOTHING;
+  const commented = has.marks.some((m) => m.key.startsWith("w:comment|"));
+  // What stands at one place goes in as one splice, in its order.
+  const put = new Map<number, string>();
+  const gone = new Set<number>();
+  for (const m of whole(n, had)) {
+    if (commented && m.key.startsWith("w:comment|")) continue;
+    const at = placeOf(n, has, m.at, n.name[n.t.parent[m.el] ?? -1] === LINK);
+    if (at === null) return NOTHING;
+    put.set(at, `${put.get(at) ?? ""}${source(n, m.el)}`);
+    gone.add(m.el);
+  }
+  return { splices: [...put].map(([at, text]) => ({ from: at, to: at, text })), gone };
+}
+
+/**
+ * Where offset `at` of a half's words is in the source: before the run that starts there, else after the last. Off a
+ * link's edge where what goes there stood outside the link (`linked`: in one).
+ */
+function placeOf(n: Named, half: Half, at: number, linked: boolean): number | null {
+  const next = half.runs.find((r) => r.from === at && r.to > r.from);
+  if (next !== undefined) return elementRange(n.t, outer(n, next.el, 0, linked)).from;
+  const last = half.runs.findLast((r) => r.to === at);
+  return last === undefined ? null : elementRange(n.t, outer(n, last.el, -1, linked)).to;
+}
+
+/** The deletion that holds the run, and, not `linked`, the link the run stands first (0) or last (-1) in; else the run. */
+function outer(n: Named, run: number, edge: 0 | -1, linked: boolean): number {
+  let el = run;
+  for (let up = n.t.parent[el] ?? -1; up >= 0 && n.name[up] !== "w:p"; up = n.t.parent[up] ?? -1) {
+    if (n.name[up] !== "w:del" && children(n, up).at(edge) !== el) break;
+    if (n.name[up] === LINK && linked) break;
+    if (n.name[up] === LINK) return up;
+    el = up;
+  }
+  return n.name[n.t.parent[run] ?? -1] === "w:del" ? (n.t.parent[run] ?? run) : run;
 }

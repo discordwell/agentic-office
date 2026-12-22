@@ -19,6 +19,7 @@ import type { AnchorId, StoryScope } from "@agentic-office/types";
 import type { FieldSpan, OwnPages, Pointing, StyleGap } from "@agentic-office/contracts/folder";
 import { heightWord, type EquationPart } from "@agentic-office/contracts/marks";
 import {
+  attr,
   bordersText,
   cellFill,
   changeCount,
@@ -128,6 +129,8 @@ export interface FolderSource {
   readonly protection?: Protection | null;
   /** The names of the body's bookmarks (core/constructs/bookmarks.ts), which a link may lead to. */
   readonly bookmarks?: readonly string[];
+  /** The paragraphs that hold an end of a bookmark. */
+  readonly bookmarked?: ReadonlySet<AnchorId>;
   /** The page count the file keeps (core opc/properties.ts storedPages); absent where it keeps none. */
   readonly pageCount?: number;
   /**
@@ -189,6 +192,7 @@ export function folderSource(
   const tableBorders = new Map<AnchorId, string>();
   const tableLooks = new Map<AnchorId, readonly string[]>();
   const captions: AnchorId[] = [];
+  const bookmarked = new Set<AnchorId>();
   const faces = new Map<AnchorId, RunLook>();
   const emptyFaces = new Map<AnchorId, RunLook>();
   const inlines = new Map<AnchorId, readonly InlineToken[]>();
@@ -253,6 +257,7 @@ export function folderSource(
           if (fill !== "none") cellFills.set(g.anchor, fill);
         });
       if (!("text" in b) || source?.k !== "p") return;
+      if (named !== undefined && holdsBookmark(named, source.para.at)) bookmarked.add(b.anchor);
       const shapes = named === undefined ? [] : equationShapes(named, source.para);
       if (shapes.length > 0) equations.set(b.anchor, shapes);
       const id = source.para.styleId ?? sheet.defaultParagraph;
@@ -339,7 +344,16 @@ export function folderSource(
     ...(sections === undefined ? {} : { sections }),
     ...(pageCount === null ? {} : { pageCount }),
     ...(bookmarks.length === 0 ? {} : { bookmarks }),
+    ...(bookmarked.size === 0 ? {} : { bookmarked }),
   };
+}
+
+/** Whether paragraph `p` holds an end of a bookmark but the place of the last edit, which Word marks itself. */
+function holdsBookmark(n: Named, p: number): boolean {
+  for (let i = p + 1; i < (n.t.pair[p] ?? p); i++)
+    if (n.name[i] === "w:bookmarkEnd") return true;
+    else if (n.name[i] === "w:bookmarkStart" && attr(n, i, "w", "name") !== "_GoBack") return true;
+  return false;
 }
 
 /** A block with the changes its line lists beside the projection's own. */

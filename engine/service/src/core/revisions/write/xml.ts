@@ -21,7 +21,9 @@ export type RevisionTag = "ins" | "del" | "moveFrom" | "moveTo";
 export interface W {
   /** The qualified name of a WordprocessingML element. */
   el(local: string): string;
-  /** A revision's attributes, and the declaration its attributes need, if any. */
+  /** An element's attributes, and the declaration they need, if any. */
+  attrs(values: Readonly<Record<string, string>>): string;
+  /** A revision's attributes. */
   revision(id: number, stamp: TurnStamp): string;
 }
 
@@ -32,10 +34,15 @@ export function wAt(t: XmlTokens, at: number): W {
   const el = (local: string): string => (prefix === "" ? local : `${prefix}:${local}`);
   const a = prefix === "" ? "wr" : prefix;
   const decl = prefix === "" ? ` xmlns:wr="${escapeAttribute(ns, '"')}"` : "";
+  const attrs = (values: Readonly<Record<string, string>>): string =>
+    decl +
+    Object.entries(values)
+      .map(([k, v]) => ` ${a}:${k}="${escapeAttribute(v, '"')}"`)
+      .join("");
   return {
     el,
-    revision: (id, stamp) =>
-      `${decl} ${a}:id="${id}" ${a}:author="${escapeAttribute(stamp.author, '"')}" ${a}:date="${escapeAttribute(stamp.date, '"')}"`,
+    attrs,
+    revision: (id, stamp) => attrs({ id: `${id}`, author: stamp.author, date: stamp.date }),
   };
 }
 

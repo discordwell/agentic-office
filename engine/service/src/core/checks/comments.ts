@@ -143,10 +143,15 @@ export function commentStatements(
   const gone = new Set([...taken(b, draft, decided, deleted), ...unthreaded(b, d, ctx)]);
   const flipped = baseChanges(b, d, gone, out);
   const resolves = new Map<AnchorId, number>();
+  // A thread resolved on a block the turn took away went with its paragraph when it moved.
+  let moved = 0;
   for (const c of ctx.comments)
-    if (c.action === "resolve") resolves.set(c.on, (resolves.get(c.on) ?? 0) + 1);
+    if (c.action === "resolve" && deleted.has(c.on)) moved += 1;
+    else if (c.action === "resolve") resolves.set(c.on, (resolves.get(c.on) ?? 0) + 1);
   for (const [on, roots] of flipped) {
-    const allowed = resolves.get(on) ?? 0;
+    const here = resolves.get(on) ?? 0;
+    const allowed = here + Math.min(moved, Math.max(0, roots.size - here));
+    moved -= allowed - here;
     if (roots.size > allowed)
       for (const ids of [...roots.values()].slice(allowed))
         for (const id of ids)

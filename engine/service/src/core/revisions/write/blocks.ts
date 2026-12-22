@@ -15,6 +15,7 @@ import {
   type XmlSplice,
 } from "../../xml/index.ts";
 import type { RevisionIds } from "./ids.ts";
+import { moveRange } from "./moves.ts";
 import { ownRuns } from "./own-runs.ts";
 import {
   closeRevision,
@@ -161,7 +162,7 @@ function runsWith(
  * paragraph's mark unmarked, with its own properties recorded (endProps), and the writer marks the old paragraph's
  * mark inserted instead: Word cannot reject an inserted mark that ends a cell or a story, so a new last paragraph is
  * written as the old one split. A paragraph's `copies` are fields its text names by their tokens
- * (ops/field-copy.ts).
+ * (ops/field-copy.ts). `moves`: the name of the move a paragraph is the new place of (moves.ts).
  */
 export function newParagraphs(
   n: Named,
@@ -173,15 +174,18 @@ export function newParagraphs(
   endOf: number | null = null,
   marked: readonly (NewRuns | undefined)[] = [],
   copies: readonly (ReadonlyMap<string, FieldCopy> | undefined)[] = [],
+  moves: readonly (string | undefined)[] = [],
 ): string {
   const w = wAt(n.t, at);
   return texts
     .map((text, k) => {
       const like = likes[k] ?? null;
+      const move = moves[k];
+      const tag = move === undefined ? "ins" : "moveTo";
       const runOf = runsWith(w, tabLooksOf(n, like));
       const props = copiedProps(n, like, w);
       const markProps = (): string => {
-        const inner = `${markRevision(w, "ins", ids, stamp)}${props.mark}`;
+        const inner = `${markRevision(w, tag, ids, stamp)}${props.mark}`;
         return `${props.pPr}<${w.el("rPr")}>${inner}</${w.el("rPr")}>`;
       };
       const pPrInner =
@@ -198,7 +202,9 @@ export function newParagraphs(
             : like;
       const styled = like !== null && typeof like === "object" ? (like.look?.run ?? []) : null;
       const mine = marked[k] ?? [{ text, format: null }];
-      const moved = mine === "own" && typeof like === "number" ? ownRuns(n, like) : null;
+      const changed = (words: string): string =>
+        `${openRevision(w, tag, ids, stamp)}${words}${closeRevision(w, tag)}`;
+      const moved = mine === "own" && typeof like === "number" ? ownRuns(n, like, changed) : null;
       const runs = (mine === "own" ? [] : mine).map((piece) => {
         const write = (props: string): string =>
           withCopies(piece.text, copies[k], (words) => runOf(props, words, piece.format));
@@ -209,11 +215,11 @@ export function newParagraphs(
             : withFormat(w, piece.format.clear === true ? [] : styled, piece.format);
         return write(inner === "" ? "" : `<${w.el("rPr")}>${inner}</${w.el("rPr")}>`);
       });
-      const run =
-        text === ""
-          ? ""
-          : `${openRevision(w, "ins", ids, stamp)}${moved ?? runs.join("")}${closeRevision(w, "ins")}`;
-      return `<${w.el("p")}>${pPr}${run}</${w.el("p")}>`;
+      const run = text === "" ? "" : (moved ?? changed(runs.join("")));
+      const range = move === undefined ? 0 : ids.unrecorded();
+      const edge = (e: "Start" | "End"): string =>
+        move === undefined ? "" : moveRange(w, "To", e, range, move, stamp);
+      return `<${w.el("p")}>${pPr}${edge("Start")}${run}</${w.el("p")}>${edge("End")}`;
     })
     .join("");
 }

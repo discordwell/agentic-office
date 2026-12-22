@@ -116,6 +116,8 @@ export interface FolderBase {
   readonly styleListed?: ReadonlySet<AnchorId>;
   /** The names of the body's bookmarks a link may lead to, in order. */
   readonly bookmarks?: readonly string[];
+  /** The paragraphs that hold an end of a bookmark. */
+  readonly bookmarked?: ReadonlySet<AnchorId>;
   /** The page count the file keeps (docProps/app.xml), a new NUMPAGES field's stored result where none is typed. */
   readonly pageCount?: number;
   /** Each paragraph style's space before and after, in points, by the name a line's tag gives it (ao). */

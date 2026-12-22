@@ -6,6 +6,7 @@ import type { AnchorId } from "@agentic-office/types";
 import type { Anchored, BaseEntry, BaseView } from "./base.ts";
 import { FACTS } from "./block.ts";
 import { lineText } from "./line.ts";
+import { goesWhole } from "./moved-line.ts";
 import { problem } from "./problems.ts";
 import { isNested } from "./nested.ts";
 import { readAttach } from "../parse/attach.ts";
@@ -31,13 +32,23 @@ function unmovable(b: ProjectedBlock, line: Anchored, links: boolean): string | 
   return null;
 }
 
-/** Why a moved line cannot be rebuilt here, or null when it can, in a document that names no bookmark. */
+/**
+ * Whether a move of this line would lose a bookmark the document refers to. One made directly takes the paragraph's
+ * bookmarks along, but where the paragraph is written anew (goesWhole) or holds a pending change of its words.
+ */
+function losesBookmark(view: BaseView, e: Entry, b: BaseEntry): boolean {
+  if (view.moveSafe || view.base.bookmarked?.has(b.anchor) !== true) return false;
+  const pending = "text" in b.block && b.block.pending.some((p) => p.kind !== "format");
+  return view.tracked === true || pending || !goesWhole(b, e.line, e.kind);
+}
+
+/** Why a moved line cannot be rebuilt here, or null when it can. */
 export function rebuildable(view: BaseView, e: Entry): string | null {
-  const b = e.base?.block;
-  if (b === undefined) return "it is not a paragraph";
-  if (!view.moveSafe)
-    return "the document refers to its own bookmarks, which a moved paragraph would lose";
-  return unmovable(b, e.line, view.links === true);
+  const b = e.base;
+  if (b === null) return "it is not a paragraph";
+  if (losesBookmark(view, e, b))
+    return "the document refers to its own bookmarks, and this paragraph would lose the one it holds";
+  return unmovable(b.block, e.line, view.links === true);
 }
 
 function after(seq: Seq, index: number): string {

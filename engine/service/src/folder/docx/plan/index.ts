@@ -67,6 +67,14 @@ export function planFolder(
   for (const c of changes)
     if (c.c === "column") columns.set(c.table, (columns.get(c.table) ?? 0) + 1);
   const alone = new Set<number>();
+  // What is said to a comment on a paragraph the save moves is written before the move takes it to its new place.
+  const moved = new Set(
+    changes.flatMap((c) =>
+      c.c === "inserted" ? c.blocks.flatMap((b) => (b.moved === true ? [b.like] : [])) : [],
+    ),
+  );
+  const answers = (op: DocOp): boolean =>
+    (op.op === "reply_comment" || op.op === "resolve_comment") && moved.has(op.anchor);
   const spaced = new Map<number, Cut>();
   changes.forEach((c, k) => {
     const keep = keptAt.get(k);
@@ -80,6 +88,7 @@ export function planFolder(
       if (c.c === "column" && (columns.get(c.table) ?? 0) > 1) alone.add(ops.length);
       const cells = c.c === "format" && op.op === "set_paragraph" && op.rule !== true && c.cells;
       if (cells) spaced.set(ops.length, cells === "first" ? "spaced" : "spacedLast");
+      if (answers(op)) spaced.set(ops.length, "uncomment");
       if (decided.first.has(k)) early.add(ops.length);
       ops.push(op);
       from.push(k);

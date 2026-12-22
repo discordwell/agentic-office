@@ -1,7 +1,8 @@
 // The cut rules for the agent's save. A batch of the core's operations takes them all or none, and the core
 // refuses some groupings: a comment write beside text (`mixed`, core/ops/plan.ts), a review beside anything but reviews
 // (core/ops/apply.ts), a construct beside a format of its block (`formatOverlap`). So: the threads it deletes, whose
-// markers would keep the paragraph they stand in when the text goes (core/ops/delete.ts), then the decisions of other
+// markers would keep the paragraph they stand in when the text goes (core/ops/delete.ts), with the answers to comments
+// of a paragraph the text moves, then the decisions of other
 // authors' insertions whose words the text takes out (decided.ts), then a save's text operations in one batch, then
 // its format operations in line order, then its links and other constructs, then the document's language, then its
 // comment writes, then its reviews together, then its comments on words a reject brings back (restored.ts), then a
@@ -158,8 +159,8 @@ const ALONE: ReadonlySet<Cut> = new Set(["revert", "make", "columns"]);
 /**
  * The ops cut into batches in CUTS' order, each on the draft the batches before it leave, and where each input op
  * went, as its index in the batches flattened. `late`: the indexes of deletions of paragraphs moved into new cells;
- * `columns`: of a table's column edits at several places; `spaced`: of a table's look on its cells' paragraphs, each
- * with its cut; `first`: of decisions written before the text (decided.ts);
+ * `columns`: of a table's column edits at several places; `spaced`: of a table's look on its cells' paragraphs and of
+ * answers to a moved paragraph's comments, each with its cut; `first`: of decisions written before the text (decided.ts);
  * `restored`: of comments written after the reviews (restored.ts).
  */
 export function cutBatches(

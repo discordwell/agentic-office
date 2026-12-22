@@ -145,10 +145,15 @@ const q = (v: string): string => `"${escapeAttribute(v, '"')}"`;
 /** Markup for a new notes part, which binds w and r on its root. */
 function freshMarkup(): Markup {
   const el = (local: string): string => `w:${local}`;
+  const attrs = (values: Readonly<Record<string, string>>): string =>
+    Object.entries(values)
+      .map(([k, v]) => ` w:${k}=${q(v)}`)
+      .join("");
   return {
     w: {
       el,
-      revision: (id, stamp) => ` w:id="${id}" w:author=${q(stamp.author)} w:date=${q(stamp.date)}`,
+      attrs,
+      revision: (id, stamp) => attrs({ id: `${id}`, author: stamp.author, date: stamp.date }),
     },
     tag: (local, attrs, empty = false) =>
       `<w:${local}${attrs.map(([name, value]) => ` ${name}=${q(value)}`).join("")}${empty ? "/>" : ">"}`,
