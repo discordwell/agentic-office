@@ -314,6 +314,8 @@ export function writeLayout(
   for (const path of filesUnder(p.folder))
     if (!layout.files.has(path) && !keep.has(path) && !isScratch(path))
       rmSync(join(p.folder, path));
+  // A deck with no slide has no file there, and its new slides' files go in it.
+  mkdirSync(join(p.folder, "slides"), { recursive: true });
   for (const [path, f] of layout.files) put(p.folder, path, keep.get(path) ?? f.text, f.editable);
   for (const [path, text] of keep) if (!layout.files.has(path)) put(p.folder, path, text, true);
   writeJson(basePath(p), { schema: 1, ...layout.base });
