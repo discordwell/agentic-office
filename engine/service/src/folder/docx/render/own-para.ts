@@ -68,7 +68,7 @@ export function ownLooksInto(
     "cell" in style
       ? [
           ...cellSpaceWords(para.para, style.cell, style.shared),
-          ownAlignWord(para.para, style.cell.align),
+          ownAlignWord(para.para, style.cell),
         ]
       : ownLookWords(para.para, style);
   const words = [

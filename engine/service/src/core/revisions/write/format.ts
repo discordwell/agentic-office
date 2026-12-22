@@ -17,6 +17,7 @@ import { elementRange, escapeAttribute, textContent } from "../../xml/index.ts";
 import type { FontSlot } from "../../styles/props.ts";
 import { withFonts, withSlots } from "./fonts.ts";
 import type { RevisionIds } from "./ids.ts";
+import { leftwardItems, leftwardProps } from "./leftward.ts";
 import { withParagraph, type Inherited, type ParaSet } from "./para.ts";
 import { PROPERTIES, savedProperties, type PropertyWrite } from "./props.ts";
 import { wAt } from "./xml.ts";
@@ -40,6 +41,8 @@ export interface ParagraphFormat {
   readonly inherited?: Inherited;
   /** No space between it and paragraphs of its style beside it (w:contextualSpacing): a list item our tools make. */
   readonly contextual?: true;
+  /** It runs from right to left (w:bidi), from the page's right edge where its words stood at one side. */
+  readonly leftward?: true;
 }
 
 /** CT_PPrBase's elements after w:contextualSpacing. */
@@ -63,8 +66,12 @@ const BEFORE_NUMPR = new Set([
   "w:framePr",
   "w:widowControl",
 ]);
-/** What clear keeps of a paragraph's properties (and the mark's w:rPr and w:sectPr, which PROPERTIES keeps). */
-const KEPT_BY_CLEAR = new Set(["w:pStyle", "w:numPr"]);
+/**
+ * What clear keeps of a paragraph's properties (and the mark's w:rPr and w:sectPr, which PROPERTIES keeps), and of a
+ * run's: the way its words run is theirs, not a look.
+ */
+const KEPT_BY_CLEAR = new Set(["w:pStyle", "w:numPr", "w:bidi"]);
+const KEPT_OF_RUN = new Set(["w:rStyle", "w:rtl"]);
 
 /** `items` with a w:contextualSpacing at its schema place when `on` and they have none. */
 function withContextual(
@@ -83,14 +90,18 @@ function withContextual(
  * author's own new paragraph (props.ts). Numbering alone too: Word's Accept All leaves a w:numPr's w:ins pending.
  * `direct`: a direct save's, under a pending change of the author's own as it is (savedProperties).
  */
-export function paragraphFormat(
+export const paragraphFormat = (
   n: Named,
   p: number,
   f: ParagraphFormat,
   ids: RevisionIds,
   stamp: TurnStamp,
   direct: boolean,
-): PropertyWrite {
+): PropertyWrite =>
+  savedProperties(direct, n, p, "w:pPr", nextParagraphProps(n, p, f), ids, stamp);
+
+/** Paragraph `p`'s property children with `f` applied, in schema order; its mark's and its section's left out. */
+export function nextParagraphProps(n: Named, p: number, f: ParagraphFormat): string {
   const w = wAt(n.t, p);
   const pPr = child(n, p, "w:pPr");
   const kept = PROPERTIES["w:pPr"].kept as readonly string[];
@@ -130,7 +141,8 @@ export function paragraphFormat(
     const spacing = props.find((c) => n.name[c] === "w:spacing") ?? -1;
     items = withParagraph(w, n, items, spacing, f.props, f.inherited);
   }
-  return savedProperties(direct, n, p, "w:pPr", items.map((x) => x.xml).join(""), ids, stamp);
+  if (f.leftward === true) items = leftwardProps(w, items);
+  return items.map((x) => x.xml).join("");
 }
 
 /** CT_RPr's elements in schema order, for placing a property a format adds. */
@@ -201,6 +213,8 @@ export interface RunFormat {
    * slots stay as they are, but for a copy of the Latin language it replaces or takes off.
    */
   readonly language?: string | null;
+  /** Its words run from right to left (w:rtl), bold, italic and sized as Word draws such words. */
+  readonly leftward?: true;
 }
 
 /** The face elements a run format sets, or null to take one off. */
@@ -286,7 +300,7 @@ export function nextRunProps(n: Named, run: number, f: RunFormat, text?: string)
     .map((c) => ({ name: n.name[c] ?? "", xml: source(n, c) }));
   return withFormat(
     wAt(n.t, run),
-    f.clear === true ? items.filter((x) => x.name === "w:rStyle") : items,
+    f.clear === true ? items.filter((x) => KEPT_OF_RUN.has(x.name)) : items,
     f,
     text === undefined ? runText(n, run) : text,
   );
@@ -345,6 +359,7 @@ export function withFormat(
     if (xml !== null) items.push({ name, xml });
   }
   if (f.font !== undefined || f.fonts !== undefined) items = withFonts(w, items, f, text);
+  if (f.leftward === true || items.some((x) => x.name === "w:rtl")) items = leftwardItems(w, items, f);
   if (f.slots !== undefined) items = withSlots(w, items, f.slots);
   if (f.language !== undefined) items = withLanguage(w, items, f.language, textSlot(text ?? ""));
   // Each known element at its schema place; an unknown one keeps the place of the known element before it.

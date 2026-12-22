@@ -1,7 +1,7 @@
 // A paragraph's spacing, alignment, border and fill in the folder's words: a style's on its styles.md line, and a
 // paragraph's own, where it differs from its style's, in its line's [ ], so a reader sees they are kept.
 // diff/styles.ts reads every word back.
-import { borderOf, type WPara } from "../../../core/index.ts";
+import { borderOf, edgeOf, type WPara } from "../../../core/index.ts";
 
 /** A paragraph look as a style gives it: points, lines (null when exact or at least), and w:jc's value. */
 export interface SpacingLook {
@@ -13,6 +13,8 @@ export interface SpacingLook {
   /** Keep lines together (w:keepLines). */
   readonly lines: boolean;
   readonly align: string;
+  /** Its paragraphs run from right to left, whose own do not say. */
+  readonly bidi?: boolean | undefined;
   readonly border: ReturnType<typeof borderOf>;
   /** Upper-case hex, or "none". */
   readonly fill: string;
@@ -94,10 +96,10 @@ export function cellSpaceWords(
   return spaceWords({ ...space, lineRule: para.lineRule }, style);
 }
 
-/** Its own alignment's word where it differs from its style's, `styleAlign`; null where none does or no word says it. */
-export function ownAlignWord(para: WPara["para"], styleAlign: string): string | null {
-  const align = para.align === undefined ? null : alignOf(para.align);
-  if (align === null || align === styleAlign) return null;
+/** Its own alignment's word, as the page shows it, where it differs from its style's; null where none does or no word says it. */
+export function ownAlignWord(para: WPara["para"], style: Pick<SpacingLook, "align" | "bidi">): string | null {
+  if (para.align === undefined || alignOf(para.align) === style.align) return null;
+  const align = edgeOf(alignOf(para.align), para.bidi ?? style.bidi);
   return align === "left" ? "left-aligned" : (ALIGNED[align] ?? null);
 }
 
@@ -115,7 +117,7 @@ function markWords(para: WPara["para"], style: SpacingLook): (string | null)[] {
     para.keepNext === false && style.keep ? NOT_KEPT : null,
     para.keepLines === true && !style.lines ? "keep lines together" : null,
     para.pageBreak === true && !style.pageBreak ? "page break before" : null,
-    ownAlignWord(para, style.align),
+    ownAlignWord(para, style),
     bordered ? borderWords(border) : null,
     fill === style.fill ? null : `shaded ${fill}`,
   ];

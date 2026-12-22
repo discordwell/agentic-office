@@ -28,6 +28,7 @@ import { withEmptiedLooks } from "./emptied-look.ts";
 import { foreignTaken } from "./foreign-kept.ts";
 import { withMoveCut } from "./own-moves.ts";
 import { planBatch, type Numbered, type Plan } from "./plan.ts";
+import { withDirections } from "./directions.ts";
 import { withRefs } from "./refs.ts";
 import { applyReviews } from "./review.ts";
 import { writePlans } from "./write.ts";
@@ -344,13 +345,20 @@ function written(base: DocState, ops: readonly Numbered[], ctx: ApplyContext): N
   }
   const drafted: DocState = { doc: first.doc, anchors };
   if (!binds(drafted)) return refused(fault("the written draft and its anchors differ"), null);
-  const refs = withRefs(base, drafted, first, ops[0]?.id ?? ctx.firstOp, ctx);
+  // The lines of a PDF are set in their directions once all are written (DocPolicy.tablesAsTyped).
+  const turned =
+    ctx.policy.tablesAsTyped === true
+      ? { ...first, state: drafted, notes: [] }
+      : withDirections(base, drafted, first, ctx);
+  if (turned === null) return refused(fault("a part no longer reads with its words' directions"), null);
+  const refs = withRefs(base, turned.state, turned, ops[0]?.id ?? ctx.firstOp, ctx);
   if (refs === null) return refused(fault("the cross-references' part no longer reads"), null);
   const tracked = refs.state;
   const written = { ...first, effect: refs.effect, perOp: refs.perOp };
   const notes = [
     ...staying(notesOf(planned.plans), planned.plans, written.effect, tracked.doc),
     ...refs.notes,
+    ...turned.notes,
   ];
   // The engine's own keeps (SetParagraph.rule) are written direct in a tracked draft too: none is the agent's to review.
   // A revision that also records an op of the agent's, as two formats of one paragraph write one, stays tracked.

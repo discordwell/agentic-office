@@ -5,6 +5,7 @@ import {
   borderOf,
   child,
   drawnIn,
+  edgeOf,
   effectiveProps,
   mergePara,
   paragraphStyleName,
@@ -155,7 +156,7 @@ const lineWords = (p: ParaProps): string =>
     ? String(Math.round(((p.line ?? 240) / 240) * 100) / 100)
     : `${p.lineRule === "exact" ? "exactly" : "at least"} ${pt(p.line)}`;
 const alignWords = (p: ParaProps): string => {
-  const align = alignOf(p.align ?? "left");
+  const align = alignOf(edgeOf(p.align ?? "left", p.bidi));
   return ALIGNED[align] ?? align;
 };
 const indentOf = (p: ParaProps): string => {

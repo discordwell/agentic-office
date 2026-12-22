@@ -162,6 +162,18 @@ function propertiesSplice(n: Named, props: number, next: string, change: string)
   return { ...range, text: `${open}${attrs.trimEnd()}>${inner}</${w.el(name.slice(2))}>` };
 }
 
+/**
+ * Element `el`'s properties `props` set to `next` with no change that records them, for one the batch made: a pending
+ * change there stays as it is.
+ */
+export function madeProperties(n: Named, el: number, props: PropertiesName, next: string): XmlSplice {
+  const { at, change } = changeIn(n, el, props);
+  if (at >= 0) return propertiesSplice(n, at, next, change < 0 ? "" : source(n, change));
+  const w = wAt(n.t, el);
+  const spot = newPropertiesSplice(n, el, props);
+  return { ...spot, text: `<${w.el(props.slice(2))}>${next}</${w.el(props.slice(2))}>` };
+}
+
 /** The pending change element in element `el`'s properties `props`, or -1, and those properties, or -1. */
 function changeIn(n: Named, el: number, props: PropertiesName): { at: number; change: number } {
   const at = n.name[el] === props ? el : propertiesOf(n, el, props);

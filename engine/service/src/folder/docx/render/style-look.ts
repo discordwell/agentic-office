@@ -60,6 +60,7 @@ export function lookOf(
     pageBreak: para.pageBreak === true,
     lines: para.keepLines === true,
     align,
+    ...(para.bidi === true ? { bidi: true } : {}),
     border: borderOf(para),
     fill: para.fill ?? "none",
   };

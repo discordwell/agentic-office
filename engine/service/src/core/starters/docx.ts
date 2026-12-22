@@ -26,7 +26,7 @@ const heading = (n: 1 | 2 | 3, size: number): string =>
     "paragraph",
     `Heading${n}`,
     `heading ${n}`,
-    `${NEXT}<w:pPr><w:keepNext/><w:keepLines/><w:spacing w:before="${n === 1 ? 360 : 240}" w:after="80"/><w:outlineLvl w:val="${n - 1}"/></w:pPr><w:rPr><w:b/><w:sz w:val="${size}"/><w:szCs w:val="${size}"/></w:rPr>`,
+    `${NEXT}<w:pPr><w:keepNext/><w:keepLines/><w:spacing w:before="${n === 1 ? 360 : 240}" w:after="80"/><w:outlineLvl w:val="${n - 1}"/></w:pPr><w:rPr><w:b/><w:bCs/><w:sz w:val="${size}"/><w:szCs w:val="${size}"/></w:rPr>`,
   );
 /** A list style's paragraph: its numbering instance, the list's own indent, and no space between items. */
 const listStyle = (id: string, name: string, numId: number): string =>
@@ -61,7 +61,7 @@ const STYLES = [
     "paragraph",
     "Quote",
     "Quote",
-    `${NEXT}<w:pPr><w:spacing w:before="200" w:after="160"/><w:ind w:left="864" w:right="864"/></w:pPr><w:rPr><w:i/><w:color w:val="404040"/></w:rPr>`,
+    `${NEXT}<w:pPr><w:spacing w:before="200" w:after="160"/><w:ind w:left="864" w:right="864"/></w:pPr><w:rPr><w:i/><w:iCs/><w:color w:val="404040"/></w:rPr>`,
   ),
   // The default table style, so a table doc.insert makes without `like` is drawn with its grid.
   style(

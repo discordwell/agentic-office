@@ -113,6 +113,11 @@ export type ReceiptNote =
   /** A write changed the numbers: the fields it could not refresh, "the table of contents", "page numbers". */
   | { readonly note: "fields_left"; readonly fields: readonly string[] }
   /**
+   * New lines of Hebrew, Arabic or another script written from right to left were given that direction; `language`: the
+   * one the document's words of such scripts are checked in from now on, where the write set it.
+   */
+  | { readonly note: "runs_left"; readonly language?: string }
+  /**
    * A cross-reference in block `anchor` whose typed number names another clause: it showed `was`, or null, stood there
    * as words, and leads to the block `to` now, whose number and words are `words`; null: to the one it led to.
    */
@@ -396,6 +401,7 @@ export const ReceiptNoteSchema: Schema<ReceiptNote> = z.union([
       .min(1),
   }),
   z.strictObject({ note: z.literal("fields_left"), fields: z.array(z.string()).min(1) }),
+  z.strictObject({ note: z.literal("runs_left"), language: z.exactOptional(z.string()) }),
   z.strictObject({
     note: z.literal("ref_led"),
     anchor: AnchorIdSchema,

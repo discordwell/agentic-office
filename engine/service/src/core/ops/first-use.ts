@@ -1,6 +1,7 @@
 // The receipt note for a style's first use in the document: the look the style brings, in words.
 import type { ReceiptNote } from "@agentic-office/contracts";
 import {
+  edgeOf,
   effectiveProps,
   mergePara,
   readStyles,
@@ -46,9 +47,10 @@ function words(p: RunProps): string {
 
 /** A paragraph's alignment as a note names it: w:jc's start and end read as left and right. */
 function alignOf(p: ParaProps): "left" | "center" | "right" | "justify" {
-  if (p.align === "center") return "center";
-  if (p.align === "right" || p.align === "end") return "right";
-  return p.align === "both" || p.align === "distribute" ? "justify" : "left";
+  const align = edgeOf(p.align ?? "left", p.bidi);
+  if (align === "center") return "center";
+  if (align === "right" || align === "end") return "right";
+  return align === "both" || align === "distribute" ? "justify" : "left";
 }
 
 /** The sheet with the style `id` defined as `xml` writes it. */

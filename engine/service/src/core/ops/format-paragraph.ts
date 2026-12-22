@@ -9,6 +9,7 @@ import type { Inherited, ParaSet } from "../revisions/write/para.ts";
 import {
   borderOf,
   cellParaProps,
+  edgeOf,
   holds,
   mergePara,
   ownLeft,
@@ -41,9 +42,11 @@ import type { Context, Found, Target } from "./targets.ts";
 
 const ALIGN = { left: "left", center: "center", right: "right", justify: "both" } as const;
 
+type Mutable<T> = { -readonly [K in keyof T]: T[K] };
+
 /** The op's values as the file states them: twentieths of a point, 240ths of a line, w:jc's value. */
-export function paraSet(op: SetParagraph): ParaSet {
-  const set: { -readonly [K in keyof ParaSet]: ParaSet[K] } = {};
+export function paraSet(op: SetParagraph): Mutable<ParaSet> {
+  const set: Mutable<ParaSet> = {};
   const units = (v: number | null, one: number): number | null =>
     v === null ? null : Math.round(v * one);
   if (op.spaceBefore !== undefined) set.before = units(op.spaceBefore, 20);
@@ -224,6 +227,7 @@ export function resolveParagraph(
     const blocks = c.wdoc.stories.find((s) => s.named === n)?.blocks ?? [];
     const table = tableHolding(blocks, p.at);
     const now = table === null ? styled : cellParaProps(sheet, table.styleId, style);
+    if (typeof set.align === "string") set.align = edgeOf(set.align, p.para.bidi ?? now.bidi);
     if (holds(mergePara(now, p.para), set) && ownHolds(n, p, set))
       return { ok: false, reason: already(index) };
     return {

@@ -9,6 +9,7 @@ import { viewOf } from "../projection/view.ts";
 import {
   borderOf,
   displayName,
+  edgeOf,
   marksOf,
   mergePara,
   paragraphStyleName,
@@ -105,7 +106,7 @@ export function paraFacts(p: ParaProps): ParaFacts {
     spaceAfter: rounded((p.after ?? 0) / 20),
     lineSpacing,
     keepWithNext: p.keepNext === true,
-    align: p.align === undefined ? "left" : (JC[p.align] ?? p.align),
+    align: JC[edgeOf(p.align ?? "left", p.bidi)] ?? edgeOf(p.align ?? "left", p.bidi),
     ...(border === null ? {} : { border }),
     ...(p.fill === undefined || p.fill === "none" ? {} : { shade: p.fill }),
     ...(p.pageBreak === true ? { pageBreak: true as const } : {}),

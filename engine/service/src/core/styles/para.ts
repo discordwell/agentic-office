@@ -22,6 +22,8 @@ export interface ParaProps {
   readonly pageBreak?: boolean;
   /** w:jc's value: "left", "center", "right", "both", "start", "end" and the others of ST_Jc. */
   readonly align?: string;
+  /** w:bidi: the paragraph runs from right to left, and w:jc's left and right are its right and left edges. */
+  readonly bidi?: boolean;
   readonly left?: number;
   readonly right?: number;
   readonly first?: number;
@@ -69,6 +71,8 @@ export function readParaProps(n: Named, pPr: number): ParaProps {
   if (page >= 0) out.pageBreak = toggleOn(n, page);
   const jc = attr(n, child(n, pPr, "w:jc"), "w", "val");
   if (jc !== undefined) out.align = jc;
+  const bidi = child(n, pPr, "w:bidi");
+  if (bidi >= 0) out.bidi = toggleOn(n, bidi);
   const bdr = child(n, pPr, "w:pBdr");
   if (bdr >= 0) out.borders = readBorders(n, bdr);
   const shd = child(n, pPr, "w:shd");
@@ -85,6 +89,17 @@ export function readParaProps(n: Named, pPr: number): ParaProps {
   }
   return out;
 }
+
+const TURNED: ReadonlyMap<string, "left" | "right"> = new Map([
+  ["left", "right"],
+  ["start", "right"],
+  ["right", "left"],
+  ["end", "left"],
+]);
+
+/** w:jc's value `jc` as the page shows it, or an edge of the page as w:jc names it: turned over in a `bidi` paragraph. */
+export const edgeOf = <T extends string>(jc: T, bidi: boolean | undefined): T | "left" | "right" =>
+  bidi === true ? (TURNED.get(jc) ?? jc) : jc;
 
 /** A w:shd's fill, upper-case hex; auto or none is no fill: "none". A paragraph's and a cell's alike. */
 function fillOf(n: Named, shd: number): string {

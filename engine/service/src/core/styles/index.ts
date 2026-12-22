@@ -65,6 +65,7 @@ export {
 export { bordersText, readBorders, SIDES, type Borders, type Edge, type Side } from "./borders.ts";
 export {
   borderOf,
+  edgeOf,
   cellFill,
   holds,
   ownLeft,
