@@ -162,54 +162,31 @@ function ids(pieces: readonly PieceModel[]): number[] {
 const repeats = (xs: readonly number[]): Set<number> =>
   new Set(xs.filter((x, k) => xs.indexOf(x) !== k));
 
-function idDiffs(old: SlideModel | undefined, slide: SlideModel): Diff[] {
-  const had = repeats(old === undefined ? [] : ids(old.pieces));
-  return [...repeats(ids(slide.pieces))]
-    .filter((id) => !had.has(id))
-    .map((id) => diff(null, "id_not_unique", `shape id ${id} repeats on ${slide.part}`));
-}
+const idFaults = (slide: SlideModel): Diff[] =>
+  [...repeats(ids(slide.pieces))].map((id) => diff(null, "id_not_unique", `shape id ${id} repeats on ${slide.part}`));
 
-/** Spids the slide's timing named before the batch that named no shape on it then: an input's own dangling ones. */
-function danglingBefore(before: DeckState, old: SlideModel | undefined): Set<number> {
-  const read = old === undefined ? undefined : partXml(before.doc, old.part);
-  if (old?.timing == null || read === undefined || !read.ok) return new Set();
-  const live = new Set(ids(old.pieces));
-  return new Set(namedSpids(read.xml.tokens, old.timing.src.token).filter((s) => !live.has(s)));
-}
-
-function timingDiffs(t: XmlTokens, slide: SlideModel, dangling: ReadonlySet<number>): Diff[] {
-  const out: Diff[] = [];
+function timingFaults(t: XmlTokens, slide: SlideModel): Diff[] {
   const live = new Set(ids(slide.pieces));
   const named = slide.timing === null ? [] : namedSpids(t, slide.timing.src.token);
-  for (const spid of named)
-    if (!live.has(spid) && !dangling.has(spid))
-      out.push(
-        diff(
-          null,
-          "reference_unresolved",
-          `the timing of ${slide.part} names shape ${spid}, which is not on it`,
-        ),
-      );
-  for (const e of slide.timing?.effects ?? [])
-    for (const target of e.targets) {
-      const n = findById(slide.pieces, target.spid)?.text?.paragraphs.length ?? 0;
-      if (target.paragraphs !== null && target.paragraphs[1] >= n && n > 0)
-        out.push(
-          diff(
-            null,
-            "reference_unresolved",
-            `a range of ${slide.part} reaches paragraph ${target.paragraphs[1]} of ${n}`,
-          ),
-        );
-    }
-  return out;
+  const past = (slide.timing?.effects ?? []).flatMap((e) =>
+    e.targets.flatMap(({ spid, paragraphs }) => {
+      const n = findById(slide.pieces, spid)?.text?.paragraphs.length ?? 0;
+      return paragraphs !== null && paragraphs[1] >= n && n > 0
+        ? [`a range of ${slide.part} reaches paragraph ${paragraphs[1]} of shape ${spid}, past its last`]
+        : [];
+    }),
+  );
+  return [
+    ...named.filter((spid) => !live.has(spid)).map((spid) => `the timing of ${slide.part} names shape ${spid}, which is not on it`),
+    ...past,
+  ].map((detail) => diff(null, "reference_unresolved", detail));
 }
 
 /** An r:id="" names no relationship: PowerPoint writes it on a next-slide or end-show action link. */
-function relationshipDiffs(after: DeckState, t: XmlTokens, slide: SlideModel): Diff[] {
+function relationshipFaults(state: DeckState, t: XmlTokens, slide: SlideModel): Diff[] {
   const rPfx = prefixFor(t, R);
   if (rPfx === null) return [];
-  const rels = new Set(relationshipsOf(after.doc, slide.part).map((r) => r.id));
+  const rels = new Set(relationshipsOf(state.doc, slide.part).map((r) => r.id));
   return [...t.source.matchAll(new RegExp(`\\s${rPfx}:[A-Za-z]+="([^"]*)"`, "gu"))]
     .filter((m) => m[1] !== "" && !rels.has(m[1] ?? ""))
     .map((m) =>
@@ -221,7 +198,7 @@ function relationshipDiffs(after: DeckState, t: XmlTokens, slide: SlideModel): D
     );
 }
 
-function frameDiffs(t: XmlTokens, slide: SlideModel): Diff[] {
+function frameFaults(t: XmlTokens, slide: SlideModel): Diff[] {
   const cSld = kid(t, t.root, "cSld", P);
   return (cSld === undefined ? [] : descendants(t, cSld, "graphicFrame", P))
     .filter((f) => kid(t, f, "xfrm", P) === undefined)
@@ -230,21 +207,20 @@ function frameDiffs(t: XmlTokens, slide: SlideModel): Diff[] {
     );
 }
 
+/** What a slide's part names that is not there, or has twice or nowhere. */
+function slideFaults(state: DeckState, slide: SlideModel): Diff[] {
+  const read = partXml(state.doc, slide.part);
+  if (read === undefined || !read.ok)
+    return [...idFaults(slide), diff(null, "reference_unresolved", `${slide.part} does not read back`)];
+  const t = read.xml.tokens;
+  return [...idFaults(slide), ...timingFaults(t, slide), ...relationshipFaults(state, t, slide), ...frameFaults(t, slide)];
+}
+
+/** The slide's faults less those it had before the batch, an input's own, which stop no write. */
 function slideDiffs(before: DeckState, after: DeckState, slide: SlideModel): Diff[] {
   const old = before.deck.slides.find((s) => s.key === slide.key);
-  const read = partXml(after.doc, slide.part);
-  if (read === undefined || !read.ok)
-    return [
-      ...idDiffs(old, slide),
-      diff(null, "reference_unresolved", `${slide.part} does not read back`),
-    ];
-  const t = read.xml.tokens;
-  return [
-    ...idDiffs(old, slide),
-    ...timingDiffs(t, slide, danglingBefore(before, old)),
-    ...relationshipDiffs(after, t, slide),
-    ...frameDiffs(t, slide),
-  ];
+  const had = new Set(old === undefined ? [] : slideFaults(before, old).map((d) => d.detail));
+  return slideFaults(after, slide).filter((d) => !had.has(d.detail));
 }
 
 function findById(pieces: readonly PieceModel[], id: number): PieceModel | null {

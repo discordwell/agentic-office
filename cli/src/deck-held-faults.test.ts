@@ -1,0 +1,38 @@
+// A slide that came with a fault of its own, a name in its part for what the deck does not hold, takes every edit of its
+// other lines: the fault stays as it was and stops no save.
+import { readFileSync, writeFileSync } from "node:fs";
+import { DEFAULT_LIMITS, openPackage, partXml, replaceParts, savePackage } from "@agentic-office/service/core";
+import type { PartName } from "@agentic-office/types";
+import { afterEach, expect, it } from "vitest";
+import { ao, slidePath } from "./testing/deck-folder.ts";
+import { removeCopies, written } from "./testing/files.ts";
+import { newDeck, slideXml } from "./testing/new-deck.ts";
+
+afterEach(removeCopies);
+
+const PART = "/ppt/slides/slide2.xml" as PartName;
+const SLIDE = ['# slide · layout "Title and Content"', "title: Hedges", "content:", "  - Cut in March", "  - Rake the lane"].join("\n");
+const PICTURE = `<p:pic><p:nvPicPr><p:cNvPr id="90" name="Picture 9" descr="A lane"/><p:cNvPicPr/><p:nvPr/></p:nvPicPr><p:blipFill><a:blip xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:embed="rId98"/><a:stretch><a:fillRect/></a:stretch></p:blipFill><p:spPr><a:xfrm><a:off x="9000000" y="5000000"/><a:ext cx="900000" cy="900000"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:pic>`;
+const effect = (spid: string): string =>
+  `<p:timing><p:tnLst><p:par><p:cTn id="1" dur="indefinite" restart="never" nodeType="tmRoot"><p:childTnLst><p:par><p:cTn id="2" presetID="1" presetClass="entr" presetSubtype="0" fill="hold" nodeType="clickEffect"><p:childTnLst><p:set><p:cBhvr><p:cTn id="3" dur="1" fill="hold"/><p:tgtEl><p:spTgt spid="${spid}"><p:txEl><p:pRg st="1" end="6"/></p:txEl></p:spTgt></p:tgtEl><p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst></p:cBhvr><p:to><p:strVal val="visible"/></p:to></p:set></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:tnLst></p:timing>`;
+const list = (xml: string): string => /<p:cNvPr id="(\d+)"/u.exec(xml.split("<p:sp>").find((x) => x.includes("Rake the lane")) ?? "")?.[1] ?? "";
+
+it.each<[string, string, (xml: string) => string]>([
+  ["a picture whose file the deck lacks", 'r:embed="rId98"', (x) => x.replace("</p:spTree>", `${PICTURE}</p:spTree>`)],
+  ["an animation of more bullets than its list has", '<p:pRg st="1" end="6"/>', (x) => x.replace("</p:sld>", `${effect(list(x))}</p:sld>`)],
+])("saves a new title beside %s", async (_, held, faulty) => {
+  const { file } = await newDeck(SLIDE);
+  const opened = openPackage(new Uint8Array(readFileSync(file)), DEFAULT_LIMITS, ["presentation"]);
+  const read = opened.ok ? partXml(opened.doc, PART) : undefined;
+  if (!opened.ok || read?.ok !== true) throw new Error("the slide does not read");
+  const r = replaceParts(opened.doc, [{ part: PART, text: faulty(read.xml.text) }]);
+  if (!r.ok) throw new Error(r.refusal.reason);
+  const deck = written("Lanes.pptx", savePackage(r.doc));
+  await ao("open", deck);
+  const path = slidePath(deck, 2);
+  writeFileSync(path, readFileSync(path, "utf8").replace("Hedges", "Hedge care"));
+  const s = await ao("save", deck);
+  expect(s.exit, s.text).toBe(0);
+  expect(slideXml(deck, 2)).toContain("Hedge care");
+  expect(slideXml(deck, 2)).toContain(held);
+});
