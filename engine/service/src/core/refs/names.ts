@@ -1,7 +1,8 @@
 // The names holder: each <definedName>'s text in the workbook part, through the formula shifter and rule 6. A name
 // scoped to a sheet reads a bare reference on that sheet; a workbook-wide one reads none, so its bare references never
 // move. A name that would become #REF! is a broken reference; the print area and the repeated rows go with their
-// cells instead, area by area, as no formula reads them. A sheet rename prints each name that names the sheet with its
+// cells instead, area by area, as no formula reads them. A print area from the first row or column on takes in lines
+// put in before it, where Excel moves it on and a title put over a list stays off the paper. A sheet rename prints each name that names the sheet with its
 // new name. A sheet delete removes the names scoped to the sheet, print areas and titles among them, and names each
 // other name that reads it as a broken reference; the sheet operation renumbers the localSheetId of the rest after
 // this holder's edit is written. The name of the query table that fills a table reads that table's range, and Excel
@@ -83,12 +84,26 @@ const PRINTS: Readonly<Record<string, string>> = {
 /** One area of a print name written as cells, rows or columns of a sheet, no function in it. */
 const AREA = /^(?:'(?:[^']|'')*'|[^'!(),\s]+)!\$?[A-Z]*\$?\d*(?::\$?[A-Z]*\$?\d*)?$/iu;
 
+const areasOf = (text: string): string[] => text.match(/(?:'(?:[^']|'')*'|[^,'])+/gu) ?? [];
+
+/** A print area that starts at the sheet's first row or column still does with lines put in before it, a title over a list; null for any other name. */
+function printedOver(name: string, before: string, now: string): string | null {
+  const [had, areas] = [areasOf(before), areasOf(now)];
+  if (name.toLowerCase() !== "_xlnm.print_area" || had.length !== areas.length) return null;
+  const over = areas.map((text, k) => {
+    const [was, is] = [parseA1((had[k] ?? "").trim()), parseA1(text.trim())];
+    if (!was.ok || !is.ok || !/\d/u.test(text.slice(text.lastIndexOf("!")))) return text;
+    const first = { top: was.range.top === 1 ? 1 : is.range.top, left: was.range.left === 1 ? 1 : is.range.left };
+    return first.top === is.range.top && first.left === is.range.left ? text : `${text.slice(0, text.lastIndexOf("!") + 1)}${absolute({ ...is.range, ...first })}`;
+  });
+  return over.join(",") === now ? null : over.join(",");
+}
+
 /** The areas a print name keeps where a delete takes the cells of some or all; null for a name some formula works out, and for any other name. */
 function printLeft(p: NamesPass, name: string, before: string, now: string): string | null {
   const what = PRINTS[name.toLowerCase()];
   if (what === undefined || "kind" in p.c) return null;
-  const areas = (text: string): string[] => text.match(/(?:'(?:[^']|'')*'|[^,'])+/gu) ?? [];
-  const [had, left] = [areas(before), areas(now)];
+  const [had, left] = [areasOf(before), areasOf(now)];
   if (had.length !== left.length || !had.every((area) => AREA.test(area.trim()))) return null;
   const lost = had.filter((_, k) => left[k]?.includes("#REF!") === true);
   p.out.removed.push(...lost.map((area) => `${what} ${area.replaceAll("$", "")}`));
@@ -119,7 +134,7 @@ function nameEdit(p: NamesPass, el: number, scope: SheetKey | null): RefusalReas
   }
   for (const ref of r.broken)
     p.out.broken.push({ at: `name ${name}`, formula: `=${body.text}`, reads: ref, label: null });
-  const fed = fedText(p, name, scope, body.text, r.text);
+  const fed = fedText(p, name, scope, body.text, r.text) ?? printedOver(name, body.text, r.text);
   if (!r.changed && fed === null) return null;
   const text = fed ?? r.text;
   p.out.splice(p.book.model.part, textSplice(body, text));

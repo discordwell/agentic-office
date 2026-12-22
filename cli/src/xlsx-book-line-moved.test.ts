@@ -94,6 +94,11 @@ describe("rows taken out that a sheet repeats or prints", () => {
     expect(done).toMatchObject({ exit: 0, left: "'Looms, old (2)'!$A$1:$B$3" });
   });
 
+  it("prints a title put in over cells that print from the first row on", async () => {
+    const done = await without("_xlnm.Print_Area", "Looms!$A$1:$B$9", "insert 2 rows after 0\nA1: Looms at work");
+    expect(done).toMatchObject({ exit: 0, left: "Looms!$A$1:$B$11" });
+  });
+
   it("is refused where a formula works out the cells that print", async () => {
     const done = await without("_xlnm.Print_Area", "OFFSET(Looms!$A$1,0,0,3,2)", "delete row 1");
     expect(done).toMatchObject({ exit: 1, left: "OFFSET(Looms!$A$1,0,0,3,2)" });
