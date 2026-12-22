@@ -21,7 +21,8 @@ export function inNewOrder(
   splices: readonly XmlSplice[],
 ): XmlSplice[] {
   const places = was.map((el) => elementRange(t, el));
-  const within = (s: XmlSplice, r: { from: number; to: number }): boolean => s.from >= r.from && s.to <= r.to;
+  // An insert at a series' very edge is the plot's own.
+  const within = (s: XmlSplice, r: { from: number; to: number }): boolean => s.from > r.from && s.to < r.to;
   const whole = (el: number): string => {
     const r = elementRange(t, el);
     const inside = splices.filter((s) => within(s, r));

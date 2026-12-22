@@ -15,36 +15,31 @@ import type {
   PartName,
 } from "@agentic-office/types";
 import {
-  catXml,
   groundSplices,
   labelFormatSplices,
   legendSplices,
-  nameXml,
   newChartXml,
-  seriesXml,
   stackSplices,
   valueFormatsOf,
   valueLabelSplices,
   readChart,
-  valXml,
-  xValXml,
-  yValXml,
   type NewCategories,
   type NewChart,
   type NewSeries,
   type TakenLook,
 } from "../charts/index.ts";
 import { relType, type PartPlan } from "../deck-write/parts.ts";
-import { setAxes } from "./chart-axes.ts";
 import { nextPartName, XML_DECLARATION } from "../opc/edits.ts";
 import { relationshipsOf } from "../opc/index.ts";
-import { childNamed, childrenNamed, removal } from "../refs/sheet-xml.ts";
+import { childNamed, childrenNamed } from "../refs/sheet-xml.ts";
 import type { ChartModel, SheetModel } from "../sml/index.ts";
 import { relOfType } from "../sml/book-parts.ts";
 import { CHART, XDR } from "../sml/strict.ts";
 import { attributesOf, childElements, elementRange, localName, tagName } from "../xml/access.ts";
 import { escapeAttribute, escapeText } from "../xml/escape.ts";
 import type { XmlTokens } from "../xml/tokenize.ts";
+import { setAxes } from "./chart-axes.ts";
+import { prefixOf, seriesFrom, seriesSplices } from "./chart-series.ts";
 import { cellPrefix } from "./rows.ts";
 
 const A = "http://schemas.openxmlformats.org/drawingml/2006/main";
@@ -196,70 +191,8 @@ export interface ChartEdit extends ChartLookIn {
   readonly axes?: { readonly categories?: string | null; readonly values?: string | null };
   readonly numberFormat?: string | null;
 }
-const prefixOf = (t: XmlTokens, el: number): string => {
-  const name = tagName(t, el);
-  return name.slice(0, name.length - localName(name).length);
-};
-/** The prefix the part's root binds to DrawingML, or null. */
-const drawingPrefix = (t: XmlTokens): string | null => {
-  const a = attributesOf(t, t.root).find((x) => x.name.startsWith("xmlns:") && x.raw === A);
-  return a === undefined ? null : `${a.name.slice("xmlns:".length)}:`;
-};
 const titleXml = (p: string, title: string): string =>
   `<${p}title xmlns:a="${A}"><${p}tx><${p}rich><a:bodyPr/><a:p><a:r><a:t>${escapeText(title)}</a:t></a:r></a:p></${p}rich></${p}tx><${p}overlay val="0"/></${p}title>`;
-
-/** A series' children that come after its name, in any chart type's order (ECMA-376 Part 1). */
-const AFTER_NAME = [
-  "spPr",
-  "invertIfNegative",
-  "marker",
-  "explosion",
-  "dPt",
-  "dLbls",
-  "trendline",
-  "errBars",
-  "cat",
-  "val",
-  "xVal",
-  "yVal",
-];
-
-/** One existing series with its name, categories and values set; its other children, its look among them, kept. A
- * scatter's categories and values are its c:xVal and c:yVal. */
-function rewriteSer(
-  at: {
-    readonly plan: PartPlan;
-    readonly part: PartName;
-    readonly t: XmlTokens;
-    readonly p: string;
-  },
-  ser: number,
-  scatter: boolean,
-  s: NewSeries | undefined,
-  cat: NewCategories | null | undefined,
-): void {
-  const { plan, part, t, p } = at;
-  const put = (local: string, text: string, before: readonly string[]): void => {
-    const old = childNamed(t, ser, local);
-    if (old !== undefined) {
-      plan.splice(part, { ...elementRange(t, old), text });
-      return;
-    }
-    if (text === "") return;
-    const next = childElements(t, ser).find((k) => before.includes(localName(tagName(t, k))));
-    const to = next === undefined ? (t.start[t.pair[ser] ?? ser] ?? 0) : elementRange(t, next).from;
-    plan.splice(part, { from: to, to, text });
-  };
-  const [catTag, valTag] = scatter ? ["xVal", "yVal"] : ["cat", "val"];
-  if (s !== undefined) put("tx", nameXml(p, s.name), AFTER_NAME);
-  if (cat !== undefined) put(catTag, scatter ? xValXml(p, cat) : catXml(p, cat), [valTag]);
-  if (s !== undefined)
-    put(valTag, scatter ? yValXml(p, s.values) : valXml(p, s.values), [
-      "shape",
-      "smooth",
-      "extLst",
-    ]);
-}
 
 /** The chart's title set, or taken off for null; autoTitleDeleted kept in step. */
 function setTitle(
@@ -285,38 +218,6 @@ function setTitle(
     });
 }
 
-/** What a series added to a chart takes of how the chart writes its values. */
-type Labels = Pick<NewChart, "labels" | "numberFormat" | "stack">;
-
-/** The plot's series as `e` says: each rewritten, series past the old count added, fewer cut. */
-function setSeries(
-  plan: PartPlan,
-  part: PartName,
-  t: XmlTokens,
-  plot: number,
-  kind: ChartKind,
-  e: ChartEdit,
-  themed: boolean,
-  labels: Labels,
-): void {
-  const p = prefixOf(t, t.root);
-  const sers = childrenNamed(t, plot, "ser");
-  const want = e.series ?? null;
-  for (const [i, ser] of sers.entries()) {
-    if (want !== null && i >= want.length) plan.splice(part, removal(t, ser));
-    else rewriteSer({ plan, part, t, p }, ser, kind === "scatter", want?.[i], e.categories);
-  }
-  if (want === null || want.length <= sers.length) return;
-  const last = sers.at(-1);
-  const at = last === undefined ? (t.start[plot + 1] ?? 0) : elementRange(t, last).to;
-  const cat = e.categories === undefined ? null : e.categories;
-  const added = want
-    .slice(sers.length)
-    .map((s, k) => seriesXml(kind, sers.length + k, s, cat, { themed, p, a: drawingPrefix(t) }, labels))
-    .join("");
-  plan.splice(part, { from: at, to: at, text: added });
-}
-
 /** The chart's title, series, axes, value format, legend and stacking as `e` says, written into its part; a series it
  * adds is in the book's colours. */
 export function editChart(
@@ -339,20 +240,20 @@ export function editChart(
   const code = e.numberFormat === undefined ? (read === null || read.ex ? null : valueFormatsOf(t, read).axis) : e.numberFormat;
   const stack = e.stack === undefined ? chart.stack : e.stack;
   const labels = { labels: e.labels ?? chart.labelled, numberFormat: code, stack };
-  setSeries(plan, chart.part, t, plot, kind, e, themed, labels);
   const sers = childrenNamed(t, plot, "ser");
-  // The labels of a series setSeries cuts go with it.
-  const stays = e.series === undefined ? sers : sers.slice(0, e.series.length);
+  const from = seriesFrom(t, sers, e.series);
+  // What a series the edit takes out holds goes with it.
+  const stays = from.flatMap((i) => (i === null ? [] : (sers[i] ?? [])));
   if (area !== undefined) setAxes(plan, chart.part, t, area, e, themed);
-  if (e.numberFormat !== undefined)
-    for (const s of labelFormatSplices(t, [plot, ...stays], e.numberFormat))
-      plan.splice(chart.part, s);
-  if (e.labels !== undefined)
-    for (const s of valueLabelSplices(t, plot, stays, e.labels, { code, inside: kind === "area" || stack !== null, themed }))
-      plan.splice(chart.part, s);
+  const inside = kind === "area" || stack !== null;
+  const ground = e.stack != null && chart.stack === null && kind !== "area" && e.labels === undefined;
+  const plotted = [
+    ...(e.numberFormat === undefined ? [] : labelFormatSplices(t, [plot, ...stays], e.numberFormat)),
+    ...(e.labels === undefined ? [] : valueLabelSplices(t, plot, stays, e.labels, { code, inside, themed })),
+    ...(ground ? groundSplices(t, [plot, ...stays], themed) : []),
+    ...(e.stack === undefined ? [] : stackSplices(t, plot, e.stack, stays)),
+  ];
+  for (const s of seriesSplices(t, { plot, sers, from }, e, { kind, themed, labels }, plotted))
+    plan.splice(chart.part, s);
   if (e.legend !== undefined) for (const s of legendSplices(t, e.legend)) plan.splice(chart.part, s);
-  if (e.stack != null && chart.stack === null && kind !== "area" && e.labels === undefined)
-    for (const s of groundSplices(t, [plot, ...stays], themed)) plan.splice(chart.part, s);
-  if (e.stack !== undefined)
-    for (const s of stackSplices(t, plot, e.stack, stays)) plan.splice(chart.part, s);
 }

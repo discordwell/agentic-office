@@ -214,7 +214,8 @@ function answerXml(
  */
 export function seriesXml(
   kind: NewKind,
-  i: number,
+  /** Its c:idx, which its colour goes by, and its place among the series. */
+  at: { readonly idx: number; readonly order: number },
   s: NewSeries,
   categories: NewCategories | null,
   paint: {
@@ -226,13 +227,14 @@ export function seriesXml(
   answer: Answer = {},
 ): string {
   const { p } = paint;
+  const i = at.idx;
   const a = paint.a ?? "a:";
   const marked = (answer.marked ?? []).length > 0;
   const drawn = paintOf(paint.themed, a, paint.dark);
   const points = categories?.points.length ?? s.values.points.length;
   const look = lookXml(kind, marked ? -1 : i, points, drawn, p, a);
   return [
-    `<${p}ser${paint.a === null ? ` xmlns:a="${A}"` : ""}><${p}idx val="${i}"/><${p}order val="${i}"/>`,
+    `<${p}ser${paint.a === null ? ` xmlns:a="${A}"` : ""}><${p}idx val="${i}"/><${p}order val="${at.order}"/>`,
     nameXml(p, s.name),
     look,
     answerXml(kind, answer, i, drawn, p, a),
@@ -396,7 +398,7 @@ export function newChartXml(c: NewChart): string {
     .map((s, i) =>
       seriesXml(
         c.kind,
-        i,
+        { idx: i, order: i },
         s,
         c.categories,
         { themed: c.themed, p: "c:", a: "a:", dark: c.dark },
