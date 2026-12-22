@@ -58,8 +58,12 @@ const look = (kind: string | undefined, ink: string | undefined): Pick<PdfAnnota
   ...(ink === undefined ? {} : { ink: ink as NoteInk }),
 });
 
+/** `in yellow`, before any quoted words, of a highlight or an icon: the colour each has with no ink named. */
+const OWN_YELLOW = /^(?!printed|underline)([^":]*?),? in yellow(?=[ ,:])/u;
+
 /** A new note's line as an annotate item, or null when the line is not in any form. */
-export function newNote(line: string): PdfAnnotateItem | null {
+export function newNote(typed: string): PdfAnnotateItem | null {
+  const line = typed.replace(OWN_YELLOW, "$1");
   const reply = REPLY.exec(line);
   if (reply !== null) return { reply: reply[1] ?? "", note: reply[2] ?? "" };
   const on = ANCHORED.exec(line);
