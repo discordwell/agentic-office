@@ -4,7 +4,8 @@
 // where it is and keeps what no line shows, where it would be deleted and the line made anew or refused. So is a
 // paragraph's line that holds the words of one that is gone from the same piece, and, in a piece typed again with as
 // many paragraphs, the one at its place. A line that leaves out a look its piece's showed is a new piece's, as is a
-// table's or a chart's of other rows or kind.
+// table's or a chart's of other rows or kind. An arrow's line typed again names the pieces it joins by their anchors, or
+// has lost those too, and is then given them back.
 import { matchText } from "@agentic-office/contracts/marks";
 import { parseSlide, type InchBox, type ParaNode, type PieceNode, type SlideSize } from "@agentic-office/service/ao/deck";
 import type { Noted } from "./change.ts";
@@ -30,6 +31,13 @@ interface Lines {
 
 const nameIn = (label: string): string => label.split(" · ")[0] ?? "";
 const joined = (texts: readonly string[]): string => texts.map(plain).join("\n");
+
+/** An arrow's name without the anchors of the pieces it joins, as a line typed again without any has it. */
+const endless = (name: string): string => name.replace(/\{\w+\}/gu, "").replace(/\s+/gu, " ").trim();
+
+/** Whether a line's name is `was`'s, or that of an arrow without the anchors of what it joins. */
+const sameName = (was: string, now: string): boolean =>
+  was === now || (was.includes("{") && !now.includes("{") && endless(was) === endless(now));
 
 const isGroup = (name: string): boolean => name.startsWith("group");
 
@@ -64,7 +72,7 @@ const placed = (a: InchBox | null, b: InchBox | null): boolean =>
  * are told by their lines where the slide's layout and deck.md say what comes on it (placeholders.ts).
  */
 const looksAs = (was: Lines, now: Lines): boolean =>
-  was.name === now.name && !COMES.has(now.name) && was.facts.every((f) => isMeasured(f) || now.facts.includes(f));
+  sameName(was.name, now.name) && !COMES.has(now.name) && was.facts.every((f) => isMeasured(f) || now.facts.includes(f));
 
 /** What tells one piece by its line, the surest first. */
 const SAME: readonly ((was: Lines, now: Lines) => boolean)[] = [
@@ -94,6 +102,8 @@ interface Side {
   /** Whether no line of the folder holds an anchor any more. */
   readonly gone: (anchor: string | null) => boolean;
   readonly named: Named;
+  /** An arrow's name as the folder showed it, by the number of its line typed again without its ends' anchors. */
+  readonly ends: Map<number, { readonly typed: string; readonly shown: string }>;
 }
 
 function paragraphs(s: Side, was: readonly ParaNode[], now: readonly ParaNode[], whole: boolean): void {
@@ -112,7 +122,10 @@ function pieces(s: Side, was: readonly Lines[], now: readonly Lines[]): void {
     now.filter((p) => p.anchor === null),
     SAME.map((is) => (a: Lines, b: Lines) => looksAs(a, b) && is(a, b)),
   );
-  for (const [a, b] of again) s.named.set(b.line, a.anchor ?? "");
+  for (const [a, b] of again) {
+    s.named.set(b.line, a.anchor ?? "");
+    if (a.name !== b.name) s.ends.set(b.line, { typed: b.name, shown: a.name });
+  }
   const stay = now.flatMap((b): [Lines, Lines][] => {
     const a = b.anchor === null ? undefined : was.find((p) => p.anchor === b.anchor);
     return a === undefined ? [] : [[a, b]];
@@ -143,15 +156,17 @@ export function typedAgain(
     const text = files.get(file) ?? "";
     if (s === undefined || text === base.files[s.file]) continue;
     const was = parseSlide(base.files[s.file] ?? "", known, base.layouts);
-    const named: Named = new Map();
+    const side: Side = { gone, named: new Map(), ends: new Map() };
+    const { named, ends } = side;
     const all = (ps: readonly PieceNode[]): Lines[] => ps.map((p) => linesOf(p, known.size ?? null));
-    pieces({ gone, named }, all(was.pieces), all(now.pieces));
-    paragraphs({ gone, named }, was.notes?.paras ?? [], now.notes?.paras ?? [], false);
+    pieces(side, all(was.pieces), all(now.pieces));
+    paragraphs(side, was.notes?.paras ?? [], now.notes?.paras ?? [], false);
     const [first] = [...named.keys()].sort((a, b) => a - b);
     if (first === undefined) continue;
     const lines = text.split("\n").map((l, i) => {
-      const a = named.get(i + 1);
-      return a === undefined ? l : l.replace(/^\s*/u, (indent) => `${indent}{${a}} `);
+      const [a, arrow] = [named.get(i + 1), ends.get(i + 1)];
+      const led = arrow === undefined ? l : l.replace(arrow.typed, () => arrow.shown);
+      return a === undefined ? l : led.replace(/^\s*/u, (indent) => `${indent}{${a}} `);
     });
     out.set(file, lines.join("\n"));
     const of = listed([...named].sort((a, b) => a[0] - b[0]).map(([, a]) => `{${a}}`));
