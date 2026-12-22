@@ -11,10 +11,13 @@ import type { CellModel, TableModel, WorkbookModel } from "../sml/index.ts";
 import { isCut, writtenOver } from "./branches.ts";
 import { allCells, keyOf } from "./cells.ts";
 import { formulaFacts, type BookFacts } from "./features.ts";
+import { severalAt, type Takes } from "./lift-engine.ts";
 import { nameOf } from "./named.ts";
 import { engineFormula, literalOf } from "./package.ts";
 import { READABLE, TOTALS } from "./reading-functions.ts";
 import { buildsText, planOf, type Plan, type Site, type SiteAs } from "./reading-sites.ts";
+import { Places } from "./sources.ts";
+import { shortened, textsIn, textsOf, whySeveral, type Rewrite } from "./several-texts.ts";
 import { formExcelReads, regionOf } from "./text-forms.ts";
 import { readText, type ReadAs, type ReadContext } from "./text-reading.ts";
 
@@ -61,6 +64,7 @@ export interface BookReading {
   readonly plans: Map<string, { readonly plan: Plan; readonly cell: CellModel } | null>;
   /** Whether formulas of each R1C1 form convert a text anywhere, read once a form. */
   readonly forms: Map<string, boolean>;
+  readonly places: Places;
   /** Whether a sheet more in the package changes no formula's value: none counts sheets. */
   readonly probing: boolean;
 }
@@ -73,7 +77,7 @@ type Found =
   | { readonly kind: "none" | "pending" }
   | { readonly kind: "not"; readonly why: string };
 
-const PLAIN = /^\s*[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?\s*$/u;
+const PLAIN = /^[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?$/u;
 const NOUN: Readonly<Record<ReadAs, string>> = {
   time: "time",
   date: "date",
@@ -86,11 +90,10 @@ const readAs = (as: SiteAs): ReadAs =>
   as === "argument" || as === "total" || as === "readable" ? "number" : as;
 
 /**
- * A text IronCalc may read otherwise than Excel: it holds a digit and is no plain number, or holds a no-break space,
- * which IronCalc takes for a space about a number and Excel does not.
+ * A text IronCalc may read otherwise than Excel: it holds a digit and is no plain number. A space about one is read in
+ * a text by itself and not in several at once, and a no-break space is one to IronCalc and none to Excel.
  */
-export const suspect = (s: string): boolean =>
-  /\d/u.test(s) && (s.includes("\u00a0") || !(PLAIN.test(s) && Number.isFinite(Number(s))));
+export const suspect = (s: string): boolean => /\d/u.test(s) && !(PLAIN.test(s) && Number.isFinite(Number(s)));
 
 const NONE: Found = { kind: "none" };
 
@@ -317,8 +320,12 @@ interface Pass {
   readonly outcome: Ok;
   readonly holders: Holders;
   readonly probe: (id: string) => EngineValue | undefined;
-  readonly needs: { id: string; cell: CellModel; t: Tokens; node: FormulaNode }[];
+  /** `several` for an expression of several values, each text of which is asked for. */
+  readonly needs: { id: string; cell: CellModel; t: Tokens; node: FormulaNode; several: boolean }[];
 }
+
+const gives = (x: Pass, c: CellModel, t: Tokens, n: FormulaNode, here: Takes): boolean =>
+  severalAt(n, here, { t, source: (e) => x.b.places.source(e, t, c.at) });
 
 function found(x: Pass, c: CellModel, t: Tokens, s: Site, id: string): Found {
   const o = s.operand;
@@ -337,10 +344,14 @@ function found(x: Pass, c: CellModel, t: Tokens, s: Site, id: string): Found {
       kind: "not",
       why: `it reads a text it makes as a ${NOUN[readAs(s.as)]}, which ao cannot learn first`,
     };
-  x.needs.push({ id, cell: c, t, node: o.node });
+  const several = gives(x, c, t, o.node, s.takes);
+  x.needs.push({ id, cell: c, t, node: o.node, several });
   const v = x.probe(id);
   if (v === undefined) return { kind: "pending" };
-  return v.kind === "text" ? { kind: "text", s: v.s, from: null } : NONE;
+  if (!several) return v.kind === "text" ? { kind: "text", s: v.s, from: null } : NONE;
+  const whole = v.kind === "text" ? textsIn(v.s) : null;
+  if (whole !== null && !whole.some(suspect)) return NONE;
+  return { kind: "not", why: whySeveral(NOUN[readAs(s.as)]) };
 }
 
 /**
@@ -351,9 +362,9 @@ function found(x: Pass, c: CellModel, t: Tokens, s: Site, id: string): Found {
 function reached(x: Pass, c: CellModel, t: Tokens, s: Site, id: string): "yes" | "no" | "pending" {
   let pending = false;
   for (const [k, g] of s.guards.entries()) {
-    if (!probeable(x.b, c, t, g.node)) continue;
+    if (!probeable(x.b, c, t, g.node) || gives(x, c, t, g.node, s.takes)) continue;
     const gid = `${id}?${k}`;
-    x.needs.push({ id: gid, cell: c, t, node: g.node });
+    x.needs.push({ id: gid, cell: c, t, node: g.node, several: false });
     const v = x.probe(gid);
     if (v === undefined) pending = true;
     else if (v.kind === "bool" ? v.b !== g.want : v.kind === "number" && (v.n !== 0) !== g.want)
@@ -417,22 +428,26 @@ export function decidePass(
   for (const id of swaps.keys()) if (notComputed.has(id.split("@")[0] ?? "")) swaps.delete(id);
   const live = x.needs.filter((n) => !notComputed.has(keyOf(n.cell.at)));
   const pending = live.some((n) => probe(n.id) === undefined);
-  const probes = live.map((n) => ({
-    id: n.id,
-    cell: n.cell,
-    formula: probeFormula(b, n.cell, n.t, n.node, swaps),
-  }));
+  const probes = live.map((n) => {
+    const short = n.several ? shortened(b.places, n.cell.at, n.t, n.node) : [];
+    const formula = probeFormula(b, n.cell, n.t, n.node, swaps, short);
+    return { id: n.id, cell: n.cell, formula: n.several ? textsOf(formula) : formula };
+  });
   const kept = texts.filter((t) => !notComputed.has(t.at));
   return { swaps, probes, pending, notComputed, texts: kept };
 }
 
-/** The expression as a formula of its own: Excel's readings inside it written in, and each reference given its sheet. */
+/**
+ * The expression as a formula of its own: Excel's readings inside it written in, and each reference given its sheet
+ * or written as `other` has it.
+ */
 export function probeFormula(
   b: BookReading,
   c: CellModel,
   t: Tokens,
   n: FormulaNode,
   swaps: ReadonlyMap<string, Swap>,
+  other: readonly Rewrite[] = [],
 ): string {
   const [a, z] = spanOf(t, n);
   const own = keyOf(c.at);
@@ -440,6 +455,7 @@ export function probeFormula(
   const edits = (formulaFacts(c, b.book)?.cuts ?? [])
     .filter((k) => k.span[0] >= a && k.span[1] <= z)
     .map((k) => ({ from: k.span[0], to: k.span[1], text: k.literal }));
+  edits.push(...other);
   for (const [id, s] of swaps)
     if (
       id.startsWith(`${own}@`) &&

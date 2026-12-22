@@ -10,6 +10,7 @@ import {
   type FormulaNode,
   type Tokens,
 } from "../formula/index.ts";
+import { takes, type Takes } from "./lift-engine.ts";
 import { KEPT, NUMBER_ARGS, NUMERIC, PICKS, READABLE, TOTALS } from "./reading-functions.ts";
 import type { ReadAs } from "./text-reading.ts";
 
@@ -36,6 +37,8 @@ export interface Site {
   /** The characters Excel's reading takes the place of: the call of TIMEVALUE, DATEVALUE or VALUE, else the operand. */
   readonly span: readonly [number, number];
   readonly operand: Operand;
+  /** What its place takes of several values. */
+  readonly takes: Takes;
   /** Each IF around the site, outermost first: the formula converts the text only where every one holds. */
   readonly guards: readonly Guard[];
 }
@@ -133,22 +136,23 @@ function sitesIn(root: FormulaNode, t: Tokens): Site[] {
     n: FormulaNode,
     fn: string | null,
     guards: readonly Guard[],
+    here: Takes,
     at = span(n),
   ): void => {
     const operand = operandOf(n, t);
-    if (operand !== null) out.push({ as, fn, span: at, operand, guards });
+    if (operand !== null) out.push({ as, fn, span: at, operand, takes: here, guards });
   };
-  const walk = (n: FormulaNode | null, guards: readonly Guard[]): void => {
+  const walk = (n: FormulaNode | null, guards: readonly Guard[], here: Takes): void => {
     if (n === null) return;
-    if (n.kind === "group") walk(n.inner, guards);
+    if (n.kind === "group") walk(n.inner, guards, here);
     else if (n.kind === "prefix" || n.kind === "postfix") {
-      if (n.op === "-" || n.op === "%") site("number", n.arg, null, guards);
-      walk(n.arg, guards);
+      if (n.op === "-" || n.op === "%") site("number", n.arg, null, guards, here);
+      walk(n.arg, guards, here);
     } else if (n.kind === "binary") {
       if (ARITHMETIC.has(n.op))
-        for (const side of [n.left, n.right]) site("number", side, null, guards);
-      walk(n.left, guards);
-      walk(n.right, guards);
+        for (const side of [n.left, n.right]) site("number", side, null, guards, here);
+      walk(n.left, guards, here);
+      walk(n.right, guards, here);
     } else if (n.kind === "call") {
       const name = nameOf(n);
       const explicit = EXPLICIT[name];
@@ -163,14 +167,15 @@ function sitesIn(root: FormulaNode, t: Tokens): Site[] {
             ? [...guards, { node: test, want: i === 1 }]
             : guards;
         const as = explicit === undefined ? argumentAs(name, i) : null;
+        const taken = takes(n, arg, here);
         if (explicit !== undefined && n.args.length === 1)
-          site(explicit, arg, null, under, span(n));
-        else if (as !== null && (!straight || made(arg, t))) site(as, arg, name, under);
-        walk(arg, under);
+          site(explicit, arg, null, under, taken, span(n));
+        else if (as !== null && (!straight || made(arg, t))) site(as, arg, name, under, taken);
+        walk(arg, under, taken);
       });
     }
   };
-  walk(root, []);
+  walk(root, [], "one");
   return out;
 }
 

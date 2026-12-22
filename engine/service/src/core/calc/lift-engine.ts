@@ -3,9 +3,9 @@
 // it is handed MAP over the several values, the call of one of them inside, cells of a range by themselves too, as
 // LEN(B2:B9).
 import { argKind, FUNCTION_CATALOG } from "@agentic-office/contracts";
-import { functionName, type FormulaNode } from "../formula/index.ts";
+import { functionName, type FormulaNode, type Tokens } from "../formula/index.ts";
 import type { Rewriting } from "./rewriting.ts";
-import { childrenOf, inner, literalValue, type CallNode } from "./sources.ts";
+import { childrenOf, inner, literalValue, type CallNode, type Source } from "./sources.ts";
 
 /** Functions that work every argument out as arrays. */
 export const WHOLE: ReadonlySet<string> = new Set(["SUMPRODUCT", "MMULT", "MDETERM", "MINVERSE"]);
@@ -83,12 +83,18 @@ const valueArgs = (call: CallNode): readonly FormulaNode[] => {
   return call.args.filter((a, i) => a !== null && (argKind(entry, i) === "value" || NTH[fn] === i)) as FormulaNode[];
 };
 
-const isZero = (n: FormulaNode | null | undefined, r: Rewriting): boolean => {
+/** A formula's tokens, and the cells or the braces an expression of it names. */
+interface Placed {
+  readonly t: Tokens;
+  source(n: FormulaNode): Source | null;
+}
+
+const isZero = (n: FormulaNode | null | undefined, r: Placed): boolean => {
   const v = n == null ? null : literalValue(n, r.t);
   return n === null || (v?.kind === "number" && v.n === 0);
 };
 
-function severalOfCall(call: CallNode, r: Rewriting, cells: boolean): Several {
+function severalOfCall(call: CallNode, r: Placed, cells: boolean): Several {
   const fn = functionName(call.name);
   if (fn === "ROW" || fn === "COLUMN") {
     const of = call.args[0] == null ? null : severalOf(call.args[0], r, cells);
@@ -101,7 +107,7 @@ function severalOfCall(call: CallNode, r: Rewriting, cells: boolean): Several {
 }
 
 /** How many values an expression is; cells of a range are one where `cells` is false. */
-function severalOf(n: FormulaNode, r: Rewriting, cells: boolean): Several {
+function severalOf(n: FormulaNode, r: Placed, cells: boolean): Several {
   const x = inner(n);
   if (x.kind === "call") return severalOfCall(x, r, cells);
   const s = r.source(x);
@@ -114,6 +120,10 @@ function severalOf(n: FormulaNode, r: Rewriting, cells: boolean): Several {
   if (x.kind === "array" || (cells && x.kind === "binary" && x.op === ":")) return "unknown";
   return joint(childrenOf(x).map((c) => severalOf(c, r, cells)));
 }
+
+/** Whether an expression gives several values at a place that takes `here` of them. */
+export const severalAt = (n: FormulaNode, here: Takes, r: Placed): boolean =>
+  here !== "one" && severalOf(n, r, here !== "lists") !== null;
 
 /** The expressions of several values a call takes one of: its own arguments, or those of an OFFSET it looks at. */
 function takenOneByOne(call: CallNode, r: Rewriting, cells: boolean): readonly FormulaNode[] {

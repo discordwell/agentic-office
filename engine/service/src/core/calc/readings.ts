@@ -27,6 +27,7 @@ import {
   type Swap,
   type TextRead,
 } from "./reading-pass.ts";
+import { Places } from "./sources.ts";
 
 export interface BookEvaluation {
   /** The values as Excel works them out; a cell whose texts ao cannot read as Excel does is among unsupported. */
@@ -163,6 +164,7 @@ function readingOf(model: WorkbookModel): BookReading {
     cx: { year: new Date().getUTCFullYear(), date1904: model.date1904 },
     plans: new Map(),
     forms: new Map(),
+    places: new Places(model),
     probing,
   };
 }
