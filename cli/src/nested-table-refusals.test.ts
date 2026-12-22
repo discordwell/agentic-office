@@ -128,7 +128,7 @@ describe("what a save cannot do yet in a table in a cell", () => {
       ),
     );
     expect(said).toContain("A save cannot make a table in a cell yet: write its words as the cell's lines, ¶ between");
-    expect(said).toMatch(/^- body\.md line 3: [\s\S]*^- body\.md line 4: /mu);
+    expect(said).toMatch(/^- body\.md lines 3 to 4: /mu);
   });
 
   it("an indented row under a paragraph is refused as a table in a cell", async () => {
