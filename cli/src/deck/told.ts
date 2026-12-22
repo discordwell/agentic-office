@@ -17,6 +17,7 @@ import { heldAtOpen } from "./faults.ts";
 import type { DeckBase, Layout } from "./folder.ts";
 import { footToldLines } from "./foot-told.ts";
 import type { Already, Respelled } from "./held.ts";
+import { languagesTold } from "./languages.ts";
 import { lookalikeLines } from "./lookalike.ts";
 import { MAY_STAY } from "./one-line.ts";
 import { overlapLines } from "./overlaps.ts";
@@ -63,7 +64,7 @@ export function told(
     readonly noted: readonly Noted[];
   },
 ): Said & { readonly lower: ReadonlySet<string>; readonly flagged: boolean } {
-  const sent = { ...x.sent, written: figuresTold(x.sent.written, base, layout) };
+  const sent = { ...x.sent, written: languagesTold(p.file, figuresTold(x.sent.written, base, layout)) };
   const bands = x.failed.length > 0 ? [] : bandLines(base, layout, x.touched);
   const flags = newFlags(
     new Map(base.slides.map((s) => [s.anchor, base.files[s.file] ?? ""] as const)),

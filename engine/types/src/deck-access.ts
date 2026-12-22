@@ -1,5 +1,5 @@
 // The deck ops an accessible or translated deck needs: a table's header row marked, and the file's own properties,
-// whose language also becomes every run's proofing language; and a chart's look.
+// whose language also becomes its words' proofing language; and a chart's look.
 import type { ChartSizePart } from "./deck-compose.ts";
 import type { AnchorId } from "./ids.ts";
 import type { ChartLegendAt, ChartStack } from "./sheet.ts";
@@ -33,14 +33,16 @@ export interface MarkHeader {
 }
 
 /**
- * The file's title, author and language in docProps/core.xml; the language also tags every run. `size`: the slides'
- * size in EMU, which the masters and layouts follow (deck-ops/look/slide-size.ts). Absent: as it is.
+ * The file's title, author and language in docProps/core.xml; the language also tags the deck's words, but those marked
+ * in a language other than its main one, unless `allWords`. `size`: the slides' size in EMU, which the masters and
+ * layouts follow (deck-ops/look/slide-size.ts). Absent: as it is.
  */
 export interface SetFile {
   readonly op: "set_file";
   readonly title?: string;
   readonly author?: string;
   readonly language?: string;
+  readonly allWords?: boolean;
   readonly size?: { readonly cx: number; readonly cy: number };
 }
 

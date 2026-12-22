@@ -22,6 +22,7 @@ export {
   type TextAt,
 } from "./inherit.ts";
 export { bandsOf, styleRun } from "./inherit-chain.ts";
+export { languageOf, mainLanguage, markedRuns, slideParts, wordsByLanguage } from "./marked-words.ts";
 export {
   layoutMatch,
   layoutOf,

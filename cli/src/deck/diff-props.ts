@@ -18,6 +18,9 @@ import { change, q, sameInch, type Change, type Problem } from "./change.ts";
 /** A line of deck.md a save reads: the slide size, the three properties, the footer and the slide numbers. */
 const PROP_LINE = /^(title|author|language|slide size|footer|slide numbers):/u;
 
+/** What a language line ends in to mark every word in it, those marked in another language too: `, all words`. */
+export const ALL_WORDS: RegExp = /,\s*all words$/iu;
+
 /** The line of deck.md that heads its list of slides. */
 const SLIDE_LIST = /^The slides in order\b/u;
 
@@ -77,19 +80,21 @@ export function propChanges(base: string, now: string | undefined, problems: Pro
     return v !== undefined && v !== (b.get(k) ?? "") ? plainOf(v) : undefined;
   };
   const lineOf = (k: string): number => now.split("\n").findIndex((l) => l.startsWith(`${k}:`)) + 1;
-  const file: Record<string, string> = {};
+  const file: Record<string, string | true> = {};
   for (const k of PROPS) {
     const v = changed(k);
-    if (v !== undefined) file[k] = v;
+    if (v !== undefined) file[k] = k === "language" ? v.replace(ALL_WORDS, "") : v;
   }
   const keys = Object.keys(file);
+  const all = file.language !== undefined && ALL_WORDS.test(n.get("language") ?? "");
+  if (all) file.allWords = true;
   const out =
     keys.length === 0
       ? []
       : [
           change(
             { file: "deck.md", line: lineOf(keys[0] ?? "") },
-            keys.map((k) => `${k} set to "${file[k] ?? ""}"`).join(", "),
+            `${keys.map((k) => `${k} set to "${file[k] ?? ""}"`).join(", ")}${all ? " on all words" : ""}`,
             "deck.style",
             { file },
             [],

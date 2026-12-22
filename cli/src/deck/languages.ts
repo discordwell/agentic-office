@@ -1,7 +1,17 @@
 // The languages a deck's text is marked in, and where: deck.md names each with its slides and notes, so a language set
-// by its line is checked without the package.
-import type { DeckModel, PieceModel, TextBody } from "@agentic-office/service/core/pml";
+// by its line is checked without the package, and the receipt of a language set names the words that stay in another.
+import { readFileSync } from "node:fs";
+import { DEFAULT_LIMITS, openPackage, partXml } from "@agentic-office/service/core";
+import {
+  readDeck,
+  slideParts,
+  wordsByLanguage,
+  type DeckModel,
+  type PieceModel,
+  type TextBody,
+} from "@agentic-office/service/core/pml";
 import { spans } from "../limit.ts";
+import type { Change } from "./change.ts";
 
 type Xml = (part: string) => string;
 type Span = TextBody["paragraphs"][number]["runs"][number]["src"];
@@ -58,3 +68,30 @@ export function languagesLine(deck: DeckModel, xml: Xml): string {
     });
   return `The text's languages, by its words: ${parts.join("; ")}.`;
 }
+
+/** The words of the deck at `path` marked in another language than `lang`, and how to mark them in it too; "" for none. */
+function inOthers(path: string, lang: string): string {
+  const opened = openPackage(new Uint8Array(readFileSync(path)), DEFAULT_LIMITS, ["presentation"]);
+  const deck = opened.ok ? readDeck(opened.doc) : null;
+  if (!opened.ok || deck?.ok !== true) return "";
+  const words = wordsByLanguage(slideParts(deck.model), (part) => {
+    const read = partXml(opened.doc, part);
+    return read?.ok === true ? read.xml.tokens : undefined;
+  });
+  const others = [...words]
+    .filter(([tag]) => tag !== lang)
+    .map(([tag, x], i) => {
+      const n = `${x.words} ${i > 0 ? "" : x.words === 1 ? "word stays " : "words stay "}`;
+      return `${n}marked ${tag}, on ${slidesText([...x.slides].sort((a, b) => a - b))}`;
+    });
+  if (others.length === 0) return "";
+  return `${others.join("; ")}: to mark every word ${lang}, write \`language: ${lang}, all words\``;
+}
+
+/** Written changes told with the words that stay in another language than the one deck.md's line set. */
+export const languagesTold = (path: string, written: readonly Change[]): readonly Change[] =>
+  written.map((c) => {
+    const lang = (c.op.file as { readonly language?: string } | undefined)?.language;
+    const then = c.tool !== "deck.style" || lang === undefined ? "" : inOthers(path, lang);
+    return then === "" ? c : { ...c, then };
+  });

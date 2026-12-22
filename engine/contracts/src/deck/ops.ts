@@ -296,6 +296,7 @@ const LookOpSchemas = [
     title: opt(z.string()),
     author: opt(z.string()),
     language: opt(z.string()),
+    allWords: opt(z.boolean()),
     size: opt(z.strictObject({ cx: z.number().int(), cy: z.number().int() })),
   }),
 ] as const;

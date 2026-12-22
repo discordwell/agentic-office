@@ -1,28 +1,23 @@
 // set_file: the properties a file's reader and an accessibility checker read, the title, author and language in
-// docProps/core.xml, and the language as the proofing language of every run of the slides, their notes, the layouts,
-// the masters and the charts, so a screen reader speaks the text in it. A run with no a:rPr gains one; every a:rPr,
-// a:endParaRPr and list level's a:defRPr takes the tag. A deck with no core.xml, as `ao new` makes one, gets the part
-// as PowerPoint writes it (compile.ts).
+// docProps/core.xml, and the language as the proofing language of the deck's words (file-language.ts). A deck with no
+// core.xml, as `ao new` makes one, gets the part as PowerPoint writes it (compile.ts).
 // The slide size (slide-size.ts) needs no core.xml.
 import type { RefusalReason } from "@agentic-office/contracts";
-import type { OpId, PartName, StyleOp } from "@agentic-office/types";
+import type { OpId, StyleOp } from "@agentic-office/types";
 import { emptyPropertyPart, partXml, propertiesPart } from "../../opc/index.ts";
 import { prefixFor } from "../../deck-refs/run-rels.ts";
-import { readEl, RPR_ATTRS, withAttr, writeEl } from "../../deck-write/el.ts";
-import { DC } from "../../pml/core-props.ts";
-import type { DeckModel } from "../../pml/index.ts";
-import { A, kid } from "../../pml/xml.ts";
-import { elementRange, isElement, localName, namespaceOf, tagName } from "../../xml/access.ts";
+import { coreProps, DC } from "../../pml/core-props.ts";
+import { kid } from "../../pml/xml.ts";
+import { elementRange, tagName } from "../../xml/access.ts";
 import { escapeText } from "../../xml/escape.ts";
 import type { XmlSplice } from "../../xml/patch.ts";
-import { TOKEN, type XmlTokens } from "../../xml/tokenize.ts";
+import type { XmlTokens } from "../../xml/tokenize.ts";
+import { languageSplices } from "./file-language.ts";
 import { slideSizeFact, slideSizeSplices, type SlideSize } from "./slide-size.ts";
 import { anchorAt } from "./targets.ts";
 import type { LookWork } from "./work.ts";
 
 type SetFile = Extract<StyleOp, { op: "set_file" }>;
-
-const TAGGED: ReadonlySet<string> = new Set(["rPr", "endParaRPr", "defRPr"]);
 
 /** The splice that gives dc:`local` the text `value`, written before the root's end tag when it has none. */
 function coreSplice(t: XmlTokens, local: string, value: string): XmlSplice {
@@ -37,45 +32,6 @@ function coreSplice(t: XmlTokens, local: string, value: string): XmlSplice {
   const open = dc === null ? `<${name} xmlns="${DC}">` : `<${name}>`;
   const end = elementRange(t, t.root).to - `</${tagName(t, t.root)}>`.length;
   return { from: end, to: end, text: `${open}${text}</${name}>` };
-}
-
-/** Every proofing language tag of a slide or notes part set to `lang`, a run with none given an a:rPr. */
-function langSplices(t: XmlTokens, lang: string): XmlSplice[] {
-  const a = prefixFor(t, A);
-  const pfx = a === null ? "" : `${a}:`;
-  const out: XmlSplice[] = [];
-  const last = t.pair[t.root] ?? t.root;
-  for (let el = t.root + 1; el < last; el++) {
-    if (!isElement(t, el) || namespaceOf(t, el) !== A) continue;
-    const local = localName(tagName(t, el));
-    if (TAGGED.has(local))
-      out.push({
-        ...elementRange(t, el),
-        text: writeEl(withAttr(readEl(t, el), "lang", lang, RPR_ATTRS)),
-      });
-    else if (
-      (local === "r" || local === "fld") &&
-      t.kind[el] === TOKEN.start &&
-      kid(t, el, "rPr", A) === undefined
-    ) {
-      const at = t.start[el + 1] ?? elementRange(t, el).from;
-      out.push({ from: at, to: at, text: `<${pfx}rPr lang="${lang}"/>` });
-    }
-  }
-  return out;
-}
-
-/**
- * The parts whose runs a reader speaks: slides and their notes, and the layouts, masters and charts whose text they
- * show or inherit; a chart's text properties are a:rPr, a:endParaRPr and a:defRPr too.
- */
-function spokenParts(deck: DeckModel): PartName[] {
-  return [
-    ...deck.slides.flatMap((s) => [s.part, ...(s.notes === null ? [] : [s.notes.part])]),
-    ...deck.masters.flatMap((m) => [m.part, ...m.layouts.map((l) => l.part)]),
-    ...(deck.notesMaster === null ? [] : [deck.notesMaster.part]),
-    ...deck.kept.filter((k) => k.kind === "chart").map((k) => k.part),
-  ];
 }
 
 /** The size's splices; each slide piece that takes its box from its layout or master moves with them, so it is named. */
@@ -131,16 +87,18 @@ export function planFile(w: LookWork, op: SetFile, index: number): RefusalReason
   for (const [local, value] of set)
     if (value !== undefined) w.splice(part, coreSplice(t, local, value));
   const lang = op.language;
-  if (lang !== undefined)
-    for (const part of spokenParts(deck))
-      for (const s of langSplices(w.d.plan.tokens(part), lang)) w.splice(part, s);
+  if (lang !== undefined) {
+    const asked = [lang, coreProps(w.state.doc)?.language ?? null] as const;
+    for (const [part, splices] of languageSplices(deck, (p) => w.d.plan.tokens(p), asked, op.allWords === true))
+      for (const s of splices) w.splice(part, s);
+  }
   w.facts.deckWide.push(
     [
       op.title === undefined ? null : `file title "${op.title}"`,
       op.author === undefined ? null : `author "${op.author}"`,
       lang === undefined
         ? null
-        : `language ${lang}, the file's and every run's of the slides, notes, layouts, masters and charts`,
+        : `language ${lang}, the file's and ${op.allWords === true ? "every run's" : "each run's in the deck's main language"} of the slides, notes, layouts, masters and charts`,
     ]
       .filter((x) => x !== null)
       .join(" · "),

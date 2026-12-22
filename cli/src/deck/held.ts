@@ -29,6 +29,7 @@ import { cardsOf } from "./group-cards.ts";
 import { chartLookUnheld, formatUnheld, isChartLook } from "./held-look.ts";
 import { asWritten } from "./placeholders.ts";
 import { formLine } from "./placeholder-form.ts";
+import { ALL_WORDS } from "./diff-props.ts";
 import { BULLET, bulletGiven } from "./diff-paras.ts";
 import { bulletHeld } from "./held-bullet.ts";
 
@@ -424,7 +425,8 @@ function propsHeld(r: ReadBack, line: number): Found {
     return is(now !== null && footerSaid(value(now)) === footerSaid(value(mine)), now);
   if (key === NUMBERS_KEY)
     return is(now !== null && /^on\b/iu.test(value(now)) === /^on\b/iu.test(value(mine)), now);
-  if (key !== SIZE_KEY) return is(now?.trimEnd() === mine.trimEnd(), now);
+  const asked = key === "language" ? mine.trimEnd().replace(ALL_WORDS, "") : mine.trimEnd();
+  if (key !== SIZE_KEY) return is(now?.trimEnd() === asked, now);
   const [a, b] = [sizeOf(mine.slice(key.length + 1)), sizeOf(now?.slice(key.length + 1) ?? "")];
   return is(a !== null && b !== null && sameInch(a.w, b.w) && sameInch(a.h, b.h), now);
 }

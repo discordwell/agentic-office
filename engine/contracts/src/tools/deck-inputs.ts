@@ -151,6 +151,8 @@ export interface DeckStyleInput {
       readonly title?: string;
       readonly author?: string;
       readonly language?: string;
+      /** With `language`: words marked in a language other than the deck's main one take it too. */
+      readonly allWords?: boolean;
       /** The slides' width and height. */
       readonly size?: { readonly w: Length; readonly h: Length };
     };
@@ -323,6 +325,7 @@ const fileKeys = z.strictObject({
   title: opt(z.string()),
   author: opt(z.string()),
   language: opt(z.string()),
+  allWords: opt(z.boolean()),
   size: opt(z.strictObject({ w: length, h: length })),
 });
 const footerKeys = z.strictObject({

@@ -102,6 +102,8 @@ function fileOp(k: ParseKit, f: NonNullable<StyleItem["file"]>, i: number): Styl
     );
   if (f.language !== undefined && !LANGUAGE.test(f.language))
     throw issue(`ops[${i}].file.language`, f.language, 'a language tag such as "fr-CA"');
+  if (f.allWords !== undefined && f.language === undefined)
+    throw issue(`ops[${i}].file.allWords`, "no `language` beside it", "`language`, the one the words take");
   if (size === undefined) return { op: "set_file", ...props };
   const side = (v: number | string, key: "w" | "h"): number => {
     const e = lengthAt(k, v, `ops[${i}].file.size.${key}`);
