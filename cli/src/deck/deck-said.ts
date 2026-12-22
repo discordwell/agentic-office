@@ -8,6 +8,7 @@ import { hasText, plainText } from "@agentic-office/service/core/pieces";
 import { coreProps, readDeck, type PieceModel, type TextBody } from "@agentic-office/service/core/pml";
 import type { OpenDocument } from "@agentic-office/contracts";
 import type { Schema } from "@agentic-office/tools";
+import { wordsOf } from "./master-words.ts";
 
 /** A picture or a chart on a slide. */
 export interface Image {
@@ -31,6 +32,8 @@ export interface DeckSaid {
   /** Its author property; "" for none. */
   readonly author: string;
   readonly slides: readonly SlideSays[];
+  /** Each text its masters and layouts draw, and the slides that show it, by number. */
+  readonly drawn: readonly { readonly words: string; readonly slides: readonly number[] }[];
 }
 export const DeckSaidSchema: Schema<DeckSaid> = z.strictObject({
   title: z.string(),
@@ -43,6 +46,7 @@ export const DeckSaidSchema: Schema<DeckSaid> = z.strictObject({
       images: z.array(z.strictObject({ kind: z.enum(["picture", "chart"]), hash: z.string(), name: z.string(), alt: z.string() })),
     }),
   ),
+  drawn: z.array(z.strictObject({ words: z.string(), slides: z.array(z.number()) })).default([]),
 });
 
 const linesOf = (t: TextBody | null): string[] => (t?.paragraphs ?? []).flatMap((p) => (hasText(p) ? [plainText(p).trim()] : []));
@@ -70,6 +74,7 @@ export function deckSaid(bytes: Uint8Array): DeckSaid | null {
   return {
     title: props?.title ?? "",
     author: props?.author ?? "",
+    drawn: wordsOf(deck.model).map(({ words, slides }) => ({ words, slides })),
     slides: deck.model.slides.map((s) => {
       const pieces = every(s.pieces).filter((p) => p.placeholder?.type !== "sldNum");
       return {

@@ -14,7 +14,7 @@ import { keyOf, type DeckSaid, type Image } from "./deck-said.ts";
 import type { DeckBase, SlideBase } from "./folder.ts";
 import type { Work } from "./work.ts";
 
-const OLD = "the deck this one was made from";
+export const OLD = "the deck this one was made from";
 /** A line of this many words says something of its deck, whatever it names. */
 const SENTENCE = 8;
 const NOTE = 4;
@@ -26,7 +26,7 @@ const QUOTED = 60;
 /** The places a fault names; the rest are counted. */
 const NAMED = 4;
 
-const quote = (s: string): string => `"${s.length > QUOTED ? `${s.slice(0, QUOTED - 1).trimEnd()}…` : s}"`;
+export const quote = (s: string): string => `"${s.length > QUOTED ? `${s.slice(0, QUOTED - 1).trimEnd()}…` : s}"`;
 const listed = (xs: readonly string[]): string => (xs.length < 2 ? (xs[0] ?? "") : `${xs.slice(0, -1).join(", ")} and ${xs.at(-1) ?? ""}`);
 const some = (xs: readonly string[]): string => (xs.length <= NAMED ? listed(xs) : `${xs.slice(0, NAMED).join(", ")} and ${xs.length - NAMED} more`);
 const slidesSaid = (ns: readonly number[]): string => `slide${ns.length === 1 ? "" : "s"} ${some([...new Set(ns)].map(String))}`;

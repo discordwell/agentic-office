@@ -9,6 +9,7 @@ import { deckSaid, DeckSaidSchema, type DeckSaid } from "./deck-said.ts";
 import { readBase, type DeckBase } from "./folder.ts";
 import { leftOfOld, writtenOver } from "./left-of-old.ts";
 import { missingPoints } from "./missing-points.ts";
+import { drawnLeft } from "./old-drawn.ts";
 
 export interface Work {
   readonly p: Paths;
@@ -54,7 +55,7 @@ export function workLeft(p: Paths, env: NodeJS.ProcessEnv): WorkLeft {
   if (w === null) return { faults: [], lines: [], over: false };
   const left = leftOfOld(w, env);
   return {
-    faults: [...(left ?? []), ...missingPoints(w, env)],
+    faults: [...(left ?? []), ...drawnLeft(w), ...missingPoints(w, env)],
     lines: left === null ? [] : writtenOver(w),
     over: (left?.length ?? 0) > 0,
   };
