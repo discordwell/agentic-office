@@ -27,11 +27,12 @@ const pic = (ns: string, k: number): string =>
 const media = (root: string, pictures: readonly Picture[]): Record<string, Uint8Array> =>
   Object.fromEntries(pictures.map((p) => [`${root}/media/${p.name}`, p.bytes]));
 
-/** A Word file with each picture on a line of its own after one line of words. */
-export function pictureWord(name: string, words: string, pictures: readonly Picture[]): string {
+/** A Word file with each picture on a line of its own after one line of words, `size` points wide and high. */
+export function pictureWord(name: string, words: string, pictures: readonly Picture[], size: readonly [number, number] = [144, 72]): string {
+  const [cx, cy] = [size[0] * 12700, size[1] * 12700];
   const inline = pictures.map(
     (_, i) =>
-      `<w:p><w:r><w:drawing><wp:inline><wp:extent cx="1828800" cy="914400"/><wp:docPr id="${i + 1}" name="Swatch ${i + 1}" descr="A swatch"/><a:graphic><a:graphicData uri="${DRAWING}/picture"><pic:pic>${pic("pic", i + 1)}</pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>`,
+      `<w:p><w:r><w:drawing><wp:inline><wp:extent cx="${cx}" cy="${cy}"/><wp:docPr id="${i + 1}" name="Swatch ${i + 1}" descr="A swatch"/><a:graphic><a:graphicData uri="${DRAWING}/picture"><pic:pic>${pic("pic", i + 1).replace('cx="1828800" cy="914400"', `cx="${cx}" cy="${cy}"`)}</pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>`,
   );
   return written(
     name,
