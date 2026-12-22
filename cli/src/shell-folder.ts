@@ -22,6 +22,11 @@ export function shellsApart(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   return { ...env, [APART]: "1" };
 }
 
+/** As at the start of a process: test files run one after another in one. */
+export const shellsAsAtStart = (): void => {
+  apart = process.env[APART] === "1";
+};
+
 const PROC = existsSync("/proc/self/cwd");
 
 /** The most processes above ao asked for their folder: a shell, what it runs ao through, and theirs. */

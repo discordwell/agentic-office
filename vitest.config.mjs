@@ -39,7 +39,12 @@ const test = {
 };
 // Node reads the source itself, as it does for `node cli/src/main.ts`, and the files a worker runs share the modules
 // it has read: reading them for each file anew took two fifths of the whole run.
-export const shared = { ...test, experimental: { viteModuleRunner: false }, isolate: false };
+export const shared = {
+  ...test,
+  experimental: { viteModuleRunner: false },
+  isolate: false,
+  setupFiles: [join(import.meta.dirname, "cli/src/testing/anew.ts")],
+};
 
 export default defineConfig({
   test: {
