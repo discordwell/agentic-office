@@ -87,9 +87,8 @@ type Placed = Pick<CharsAnswer[number], "rect" | "origin"> & Pick<Glyph, "at">;
 function placed(l: WrappedPdfiumModule, t: number, i: number, at: number, m: DisplayMap): Placed {
   l.FPDFText_GetCharBox(t, i, at, at + 8, at + 16, at + 24);
   const has = l.FPDFText_GetCharOrigin(t, i, at + 32, at + 40);
-  const [left = 0, right = 0, bottom = 0, top = 0, x = 0, y = 0] = [0, 8, 16, 24, 32, 40].map(
-    (k) => l.pdfium.getValue(at + k, "double") as number,
-  );
+  const d = (k: number): number => l.pdfium.getValue(at + k, "double") as number;
+  const [left, right, bottom, top, x, y] = [d(0), d(8), d(16), d(24), d(32), d(40)];
   const [ox, oy] = has ? m.point(x, y) : m.point(left, bottom);
   return { rect: m.rect(left, bottom, right, top), origin: { x: ox, y: oy }, at: has ? [x, y] : [left, bottom] };
 }

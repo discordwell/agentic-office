@@ -3,6 +3,7 @@
 // read is one call; the host ends the worker past a call's deadline, and every document goes with it.
 import { serveWorker } from "@agentic-office/tools/worker-host";
 import { init, type WrappedPdfiumModule } from "@embedpdf/pdfium";
+import { calledDirectly } from "./pdfium-direct.ts";
 import { drawPages, renderPage } from "./pdfium-draw.ts";
 import type { PageAnswer, PdfiumJob, PdfiumReply } from "./pdfium-jobs.ts";
 import { annots, chars, fields, objects, withPage, type OpenDoc } from "./pdfium-read.ts";
@@ -15,7 +16,7 @@ const FORM_INFO_BYTES = 256;
 export async function start(files: readonly Uint8Array[]): Promise<void> {
   const [wasm] = files;
   if (wasm === undefined) throw new Error("PDFium's worker needs its WebAssembly file");
-  lib = await init({ wasmBinary: wasm.slice().buffer });
+  lib = calledDirectly(await init({ wasmBinary: wasm.slice().buffer }));
   lib.FPDF_InitLibrary();
 }
 
