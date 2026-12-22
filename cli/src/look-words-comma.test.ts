@@ -48,6 +48,16 @@ it("a table line's words and a style line's words parted by commas are written",
   expect(title).toMatch(/w:after="120"/u);
 });
 
+it("a font's name and its size parted by a comma are that font", async () => {
+  const file = await newFile("Loom log.docx", ["[Constantia, 14 pt, centered] The warp slipped."]);
+  const saved = await runAo(["save", file], {});
+  expect(saved.exit, saved.text).toBe(0);
+  const para = paraOf(file, "The warp slipped.");
+  expect(para).toContain('w:ascii="Constantia"');
+  expect(para).toContain('<w:sz w:val="28"/>');
+  expect(para).toContain('<w:jc w:val="center"/>');
+});
+
 it("tab stops keep their commas", async () => {
   const file = await newFile("Loom log.docx", ["[tabs 36 pt, 144 pt right] The warp slipped."]);
   const saved = await runAo(["save", file], {});
@@ -74,5 +84,5 @@ it("a word that is no look word is refused with the sign that parts them, and bo
   expect(saved.exit, saved.text).toBe(1);
   expect(saved.text).toContain('the document has no paragraph style "centered, bold"');
   expect(saved.text).toContain('parted by " · "');
-  expect(saved.text).toContain("**words**");
+  expect(saved.text).toMatch(/write instead: (?:\{\w+\} )?\[centered\] The warp slipped\./u);
 });

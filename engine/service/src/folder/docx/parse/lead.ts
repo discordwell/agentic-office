@@ -1,5 +1,6 @@
 // The [ ] a line, or a cell's paragraph, starts with: its look words and its style tag.
 import { bracketEnd, isFaceWord, isParaLookWord } from "@agentic-office/contracts/marks";
+import { atCommas } from "../diff/commas.ts";
 import { spacingWord } from "../diff/styles.ts";
 import { isTableLook } from "./table-words.ts";
 
@@ -19,14 +20,6 @@ export const lineLead = (text: string): RegExpExecArray | null => unlessSpan(LIN
 export const cellLead = (text: string): RegExpExecArray | null => unlessSpan(CELL.exec(text));
 
 const isLook = (w: string): boolean => isParaLookWord(w) || spacingWord(w, {}) || isFaceWord(w);
-
-/** `word`, or the words it holds where commas part them and `look` reads each. */
-function atCommas(word: string, look: (w: string) => boolean): string[] {
-  if (!word.includes(",") || look(word)) return [word];
-  const parts = word.split(",").map((w) => w.trim());
-  // A list's own commas part its stops, "tabs 36 pt, 72 pt", which alone read as sizes.
-  return parts.every((w) => look(w) && !w.startsWith("tabs ")) ? parts : [word];
-}
 
 /**
  * The words of a line's or a cell paragraph's [ ], parted by " · ", or by commas where each is a look word, as in

@@ -14,6 +14,7 @@ import type {
 import { isLangWord } from "@agentic-office/contracts/marks";
 import type { AnchorId, ParagraphBorder, SetParagraph } from "@agentic-office/types";
 import { inMargin } from "../render/styles.ts";
+import { atCommas } from "./commas.ts";
 import { BORDER_WORDS } from "../render/look-words.ts";
 import { otherLines } from "./other-lines.ts";
 import { ownLines, takenOutAt } from "./own-lines.ts";
@@ -144,10 +145,7 @@ const itemWord = (i: string): boolean =>
   [COUNT, INK, FACE, LIST_ITEM].some((form) => form.test(i)) || isLangWord(i) || spacingWord(i, {});
 /** The items of a style's line, parted by " · ", or by commas where each is one, "Georgia 26, 6 pt after". */
 const itemsOf = (words: string): string[] =>
-  words.split(" · ").flatMap((w) => {
-    const parts = w.split(",").map((i) => i.trim());
-    return parts.every(itemWord) ? parts : [w];
-  });
+  words.split(" · ").flatMap((w) => atCommas(w, itemWord));
 
 /** The style lines of styles.md: its heading, the table lines and "Set by hand" are no style's. */
 export function rowsOf(text: string): Row[] {
