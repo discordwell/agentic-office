@@ -77,6 +77,7 @@ describe("a new form field", () => {
     for (const l of [`Name: ${TEXT}`, 'Day: ⟦control "Pick the day"⟧', 'Boat: ⟦control "Choose a boat"⟧', "⟦check box ☐⟧ I can swim"])
       expect(lines).toContain(l);
     expect(readme(file)).toContain('"Boat" takes Rowing boat, Sailing boat or Canoe.');
+    expect(readme(file)).toContain('A date field takes its date written as the field shows it: d MMMM yyyy for "Day".');
   });
 
   it("is then filled and ticked as any other, a list held to its entries", async () => {

@@ -24,11 +24,10 @@ const listed = (xs: readonly string[], word: "and" | "or"): string =>
   xs.length < 2 ? (xs[0] ?? "") : `${xs.slice(0, -1).join(", ")} ${word} ${xs.at(-1) ?? ""}`;
 const quoted = (names: readonly string[]): string[] => names.map((n) => `"${n}"`);
 
-/** Each date field's format, the fields named where there are several. */
+/** Each date field's format, with the fields it is of. */
 function dateLines({ dates }: FormFacts): string[] {
   const formats = [...new Set(dates.map((d) => d.format))];
-  if (formats.length <= 1)
-    return formats.map((f) => `A date field takes its date written ${f}, as the field shows it.`);
+  if (formats.length === 0) return [];
   const named = formats.map((f) => {
     const names = [...new Set(dates.filter((d) => d.format === f).map((d) => d.name))];
     return `${f} for ${said(quoted(names), NAMES).join(", ")}`;
