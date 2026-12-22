@@ -2,9 +2,11 @@
 // and headings that speak of versions, their dates and their changes.
 import { labelOf, type Place } from "./places.ts";
 
-export const NAMES =
+const VERSIONS =
   "version|vers\\.|rev\\.|revision|issue|edition|ausgabe|fassung|versie|versión|versione|versão|utgave|udgave|utgåva|wersja|révision|revisión|revisione|revisão|revisie|revisjon";
-export const VERSION: RegExp = new RegExp(`(?<!\\p{L})(?:${NAMES}|rev|ver)(?!\\p{L})`, "iu");
+/** What a version is called before its number: a draft is one too, "draft 3". */
+export const NAMES: string = `${VERSIONS}|draft|entwurf|borrador|rascunho|bozza|utkast|udkast`;
+export const VERSION: RegExp = new RegExp(`(?<!\\p{L})(?:${VERSIONS}|rev|ver)(?!\\p{L})`, "iu");
 export const DATED: RegExp = /(?<!\p{L})(?:date|dated|datum|fecha|data|dato|when)(?!\p{L})/iu;
 export const CHANGED: RegExp =
   /(?:chang|amend|modifi|änder|ændr|endr|ändr|wijzig|cambio|alteraç|zmian|histor|verlauf|updates?(?!\p{L}))/iu;

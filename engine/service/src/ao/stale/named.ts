@@ -26,7 +26,7 @@ const IN_NAME = new RegExp(
 );
 /** The versions a file's name gives, less its ending. */
 const inName = (name: string): string[] =>
-  [...name.replace(/\.[^.]+$/u, "").replace(/(?<=^|\P{L})(?:v|rev|ver|version|issue|edition)(?=\P{L}|\p{Lu}\b)/giu, (w) => w.toLowerCase()).matchAll(IN_NAME)].map(
+  [...name.replace(/\.[^.]+$/u, "").replace(/(?<=^|\P{L})(?:v|rev|ver|version|issue|edition|draft)(?=\P{L}|\p{Lu}\b)/giu, (w) => w.toLowerCase()).matchAll(IN_NAME)].map(
     (m) => (m.groups?.["n"] ?? m.groups?.["code"] ?? "").replaceAll("_", "."),
   );
 
