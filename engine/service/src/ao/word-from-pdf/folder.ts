@@ -7,7 +7,7 @@
 import { gutterWord, heightWord, minimalEscapes, renderMarked, widthsWord } from "@agentic-office/contracts/marks";
 import { rowText } from "../../folder/docx/diff/line.ts";
 import { rowsOf, type Row } from "../../folder/docx/diff/styles.ts";
-import { END_LINE, readContent } from "../../folder/docx/parse/line.ts";
+import { END_LINE, lineForm, readContent } from "../../folder/docx/parse/line.ts";
 import { CELL_ROOM, figureColumns } from "../../core/ops/index.ts";
 import { inWord } from "./looks.ts";
 import { guard, itemMark } from "./numbering.ts";
@@ -15,9 +15,14 @@ import { plainText } from "./text.ts";
 import { WORD_GUTTER } from "./widths.ts";
 import type { Face, PageSetup, StyleLook, TabAt, TableCell, WordBlock } from "./types.ts";
 
+/** What a save reads a new line as, words in braces at its start as a line's anchor, or its new line's sign, too. */
+function readLine(line: string): string {
+  const { form } = lineForm(line, new Set());
+  return JSON.stringify(form?.k === "line" ? readContent(form.content, false) : (form?.k ?? null));
+}
+
 /** A new line's content, escaped as little as the folder's reading allows. */
-const escaped = (content: string): string =>
-  minimalEscapes(content, (c) => JSON.stringify(readContent(c, false)));
+const escaped = (content: string): string => minimalEscapes(content, readLine);
 
 /** A line's own look words in its [ ], or nothing. */
 const look = (words: readonly string[]): string => (words.length === 0 ? "" : `[${words.join(" · ")}] `);
