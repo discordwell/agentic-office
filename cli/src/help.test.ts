@@ -5,7 +5,7 @@ import { expect, it } from "vitest";
 
 const MAIN = join(import.meta.dirname, "main.ts");
 
-it.each(["--help", "help", "save --help"])("ao %s prints the usage and exits 0", (line) => {
+it.each(["--help", "help", "nope --help"])("ao %s prints the usage and exits 0", (line) => {
   const r = spawnSync(process.execPath, [MAIN, ...line.split(" ")], { encoding: "utf8" });
   expect({ exit: r.status, first: r.stdout.split("\n")[0] }).toEqual({
     exit: 0,

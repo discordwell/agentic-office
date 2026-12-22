@@ -87,6 +87,15 @@ export const USAGE: string = [
 
 const usage: Said = { exit: 2, text: USAGE };
 
+/** What `ao <verb> --help` prints: that verb's own lines of the usage, or all of it for a verb it has not. */
+function helpOf(verb: string | undefined): string {
+  const own = USAGE.split("\n")
+    .map((l) => l.replace(/^(?:usage:| {6}) /u, ""))
+    .filter((l) => l.startsWith(`ao ${verb ?? ""} `));
+  if (verb === undefined || verb === "help" || own.length === 0) return USAGE;
+  return [...own.map((l, i) => `${i === 0 ? "usage: " : "       "}${l}`), "ao --help prints every command."].join("\n");
+}
+
 /** The flags each verb takes; any other makes the call a usage error. */
 const TAKES: Readonly<Record<string, readonly string[]>> = {
   open: ["fresh", "track", "author", "guide"],
@@ -200,9 +209,9 @@ export async function runAo(
   const file = named === undefined ? undefined : documentOf(named);
   const takes = verb !== undefined && Object.hasOwn(TAKES, verb) ? TAKES[verb] : undefined;
   const given = Object.keys(parsed.values);
-  // A call for help is answered, not refused: --help beside any verb too.
-  if (parsed.values.help === true || (verb === "help" && parsed.positionals.length === 1))
-    return { exit: 0, text: USAGE };
+  // A call for help is answered, not refused: --help beside any verb too, and `ao help <verb>`.
+  if (parsed.values.help === true) return { exit: 0, text: helpOf(verb) };
+  if (verb === "help" && parsed.positionals.length <= 2) return { exit: 0, text: helpOf(named) };
   if (parsed.values.version === true || verb === "version") {
     const alone =
       verb === "version"
