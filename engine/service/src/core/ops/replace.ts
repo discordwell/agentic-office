@@ -336,7 +336,7 @@ export function resolveReplace(
   const cell = t.block.body.k === "text" && t.block.body.cell !== null;
   const texts = after.split(PARAGRAPH_BREAK);
   const label = cell ? textBeside(t.story.story.blocks, t.block) : "";
-  const spot = { at: para.value.at, cell, texts, before: texts.map(() => label) };
+  const spot = { at: para.value.at, cell, texts, before: texts.map(() => label), was: layout.text };
   const made = copiesOf(c, t, op.fields, spot, `ops[${index}].replace`);
   if (!made.ok) return made;
   const copies = made.value;

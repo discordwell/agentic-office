@@ -7,7 +7,7 @@ import { isEquation } from "@agentic-office/contracts/marks";
 import type { Definition } from "../styles/define.ts";
 import { present } from "../projection/present.ts";
 import { LEFT_OUT, newEquation } from "./equation-copy.ts";
-import { datesProblem, formMaker, type FormSpot, type NewForm } from "./form-copy.ts";
+import { datesProblem, dateUseAt, formMaker, type FormSpot, type NewForm } from "./form-copy.ts";
 import { holdsPageFields, newPageField, pageFieldOf } from "./page-fields.ts";
 import { found, refuse, type Context, type Found, type Target } from "./targets.ts";
 import {
@@ -118,7 +118,7 @@ export function copiesOf(
   const missing = [...new Set(tokens)].filter((x) => !copies.has(x));
   if (missing.length > 0)
     return refuse({ code: "would_drop_atom", anchor: t.anchor, atoms: missing, how: "added" });
-  const date = datesProblem(tokens, wdoc.sheet.defaults.lang, path);
+  const date = story === undefined ? null : datesProblem(tokens, () => dateUseAt(wdoc, story, spot), path);
   return date === null ? found(copies) : refuse(date);
 }
 

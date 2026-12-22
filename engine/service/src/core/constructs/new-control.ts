@@ -5,6 +5,7 @@ import type { NewField } from "@agentic-office/contracts/marks";
 import { children, type Named, type Piece } from "../wml/index.ts";
 import { elementRange, escapeText, TOKEN } from "../xml/index.ts";
 import { dateOf } from "./date.ts";
+import type { DateUse } from "./usual-date.ts";
 import type { Markup } from "./xml.ts";
 
 export type Control = Extract<Piece, { k: "control" }>;
@@ -13,9 +14,11 @@ export type Write = (words: string) => string;
 
 const W14 = "http://schemas.microsoft.com/office/word/2010/wordml";
 
-/** What a new control is: its properties but its name, its id and w:showingPlcHdr, and the words it shows. */
+/** What a new control is: its properties but its id and w:showingPlcHdr, and the words it shows. */
 export interface NewControl {
-  /** Its w:rPr, before its name; what stands between its id and w:showingPlcHdr; its kind, after that. */
+  /** Its w:alias and w:tag, of one typed in another's place; one of its own is named by its line. */
+  readonly names?: string;
+  /** Its w:rPr, before its name; what stands between its id and w:showingPlcHdr; what follows that, its kind last. */
   readonly look: string;
   readonly kept: string;
   readonly kind: string;
@@ -29,17 +32,14 @@ const plain = { look: "", kept: "" } as const;
 type NewDate = Extract<NewField, { k: "date" }>;
 
 /** The language and the format of a new date, and the date its words name in them, null for a prompt. */
-export function dateIn(
-  f: NewDate,
-  lang: string | undefined,
-): { readonly lid: string; readonly format: string; readonly value: ReturnType<typeof dateOf> } {
-  const lid = lang ?? "en-US";
-  const format = f.format ?? (/-US$/iu.test(lid) ? "MMMM d, yyyy" : "d MMMM yyyy");
+export function dateIn(f: NewDate, usual: DateUse): DateUse & { readonly value: ReturnType<typeof dateOf> } {
+  const { lid } = usual;
+  const format = f.format ?? usual.format;
   return { lid, format, value: dateOf(f.words, { format, lid }) };
 }
 
-function dateControl(m: Markup, f: NewDate, lang: string | undefined): NewControl {
-  const { lid, format, value } = dateIn(f, lang);
+function dateControl(m: Markup, f: NewDate, usual: DateUse): NewControl {
+  const { lid, format, value } = dateIn(f, usual);
   const val = (name: string, v: string): string => m.tag(name, [["w:val", v]], true);
   const inner = `${val("dateFormat", format)}${val("lid", lid)}${val("storeMappedDataAs", "dateTime")}${val("calendar", "gregorian")}`;
   const open = m.tag("date", value === null ? [] : [["w:fullDate", value.full]]);
@@ -65,9 +65,9 @@ function listControl(m: Markup, f: Extract<NewField, { k: "list" }>): NewControl
   };
 }
 
-/** A field made from its typed words alone. */
-export function typedControl(m: Markup, f: Exclude<NewField, { k: "box" }>, lang: string | undefined): NewControl {
-  if (f.k === "date") return dateControl(m, f, lang);
+/** A field made from its typed words alone; `usual`: the language and the format of a date there. */
+export function typedControl(m: Markup, f: Exclude<NewField, { k: "box" }>, usual: () => DateUse): NewControl {
+  if (f.k === "date") return dateControl(m, f, usual());
   if (f.k === "list") return listControl(m, f);
   return { ...plain, kind: `<${m.w.el("text")}/>`, shown: f.words, prompt: true };
 }
@@ -75,17 +75,45 @@ export function typedControl(m: Markup, f: Exclude<NewField, { k: "box" }>, lang
 /** Properties a control has of its own: its names, its data, and its place among the page's tab stops. */
 const OWN = new Set(["w:alias", "w:tag", "w:id", "w:dataBinding", "w:showingPlcHdr", "w:label", "w:tabIndex"]);
 const BEFORE_PROMPT = new Set(["w:lock", "w:placeholder", "w:temporary"]);
+const AFTER_PROMPT = new Set(["w:dataBinding", "w:label", "w:tabIndex"]);
+
+const KINDS: Readonly<Record<Exclude<NewField["k"], "box">, readonly string[]>> = {
+  text: ["plain_text", "rich_text"],
+  date: ["date"],
+  list: ["drop_down", "combo_box"],
+};
 
 const source = (n: Named, el: number): string => {
   const r = elementRange(n.t, el);
   return n.t.source.slice(r.from, r.to);
 };
 
+/** The source of the properties of control `c` whose names `test` takes. */
+const propsWhere = (n: Named, c: Control) => (test: (name: string) => boolean): string =>
+  (c.props.pr < 0 ? [] : children(n, c.props.pr))
+    .flatMap((el) => (test(n.name[el] ?? "") ? [source(n, el)] : []))
+    .join("");
+
+/**
+ * `made` in the place of control `was`, as a person changes a field's properties: it keeps the names a program finds it
+ * by, and where it is of the same kind its look, its lock and the data it stands for.
+ */
+export function inPlaceOf(n: Named, was: Control, k: Exclude<NewField["k"], "box">, made: NewControl): NewControl {
+  const of = propsWhere(n, was);
+  const names = of((x) => x === "w:alias" || x === "w:tag");
+  if (!KINDS[k].includes(was.props.kind)) return { ...made, names };
+  return {
+    ...made,
+    names,
+    look: of((x) => x === "w:rPr"),
+    kept: of((x) => BEFORE_PROMPT.has(x)),
+    kind: `${of((x) => AFTER_PROMPT.has(x))}${made.kind}`,
+  };
+}
+
 /** A field of the kind and state of control `like`, showing the same words. */
 export function controlLike(n: Named, like: Control, shown: string): NewControl {
-  const props = like.props.pr < 0 ? [] : children(n, like.props.pr);
-  const of = (test: (name: string) => boolean): string =>
-    props.flatMap((c) => (test(n.name[c] ?? "") ? [source(n, c)] : [])).join("");
+  const of = propsWhere(n, like);
   return {
     look: of((x) => x === "w:rPr"),
     kept: of((x) => BEFORE_PROMPT.has(x)),
@@ -139,7 +167,7 @@ export function runWith(run: string, props: string, name: string): string {
   return `${open[0]}<${p}rPr>${props}${kept}</${p}rPr>${rest.slice(has?.[0].length ?? 0)}`;
 }
 
-/** The control's markup round `content`, its `title` the name Word shows over it. */
+/** The control's markup round `content`, its `title` the name Word shows over it where it has no names. */
 export function controlXml(
   m: Markup,
   c: Omit<NewControl, "shown">,
@@ -148,7 +176,7 @@ export function controlXml(
   content: string,
 ): string {
   const el = m.w.el;
-  const alias = title === null ? "" : m.tag("alias", [["w:val", title]], true);
+  const alias = c.names ?? (title === null ? "" : m.tag("alias", [["w:val", title]], true));
   const own = `${alias}${m.tag("id", [["w:val", String(id)]], true)}`;
   const showing = c.prompt ? `<${el("showingPlcHdr")}/>` : "";
   return `<${el("sdt")}><${el("sdtPr")}>${c.look}${own}${c.kept}${showing}${c.kind}</${el("sdtPr")}><${el("sdtContent")}>${content}</${el("sdtContent")}></${el("sdt")}>`;

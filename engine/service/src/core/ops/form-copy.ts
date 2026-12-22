@@ -11,21 +11,28 @@ import {
   controlLike,
   controlXml,
   dateIn,
+  inPlaceOf,
   runWith,
   typedControl,
   type Control,
   type Write,
 } from "../constructs/new-control.ts";
+import { usualDate, type DateUse } from "../constructs/usual-date.ts";
 import { markupAt } from "../constructs/xml.ts";
 import { present } from "../projection/present.ts";
 import { builtinStyle, builtinXml } from "../styles/builtins.ts";
 import type { Definition } from "../styles/define.ts";
+import { styledProps } from "../styles/resolve.ts";
 import { allPieces, attr, styleNamed, type Story, type WDoc } from "../wml/index.ts";
 import type { EquationSpot } from "./equation-copy.ts";
 
-/** Where new text lands, and the words of the cell before each text's own in its row, which name a field alone there. */
+/**
+ * Where new text lands, the words of the cell before each text's own in its row, which name a field alone there, and
+ * the text the paragraph had.
+ */
 export interface FormSpot extends EquationSpot {
   readonly before?: readonly string[];
+  readonly was?: string;
 }
 
 export interface NewForm {
@@ -75,15 +82,58 @@ function likeOf(story: Story, wdoc: WDoc, token: string, field: NewField): Contr
   return undefined;
 }
 
+/** The most of a part's text read for the language and the form of its dates. */
+const READ = 20_000;
+
+/** The language and the format of a new date there: the document's, by the default style and the words round it. */
+export function dateUseAt({ sheet }: WDoc, story: Story, { texts }: FormSpot): DateUse {
+  let words = `${texts.join("\n")}\n`;
+  for (const p of allPieces(story.blocks)) {
+    if (p.k === "text") words += p.text;
+    if (words.length > READ) break;
+  }
+  return usualDate(styledProps(sheet, sheet.defaultParagraph, null).lang, words);
+}
+
+const tokensOf = (text: string): string[] => text.match(/⟦[^⟦⟧]*⟧/gu) ?? [];
+/** The tokens of `a` that `b` has not, each as often as it is over. */
+function over(a: readonly string[], b: readonly string[]): string[] {
+  const left = [...b];
+  return a.filter((x) => {
+    const at = left.indexOf(x);
+    if (at >= 0) left.splice(at, 1);
+    return at < 0;
+  });
+}
+
+/** The control each typed token takes the place of: those the text shows no more, in order, where as many are typed. */
+function replacedBy(wdoc: WDoc, story: Story, { at, texts, was = "" }: FormSpot): ReadonlyMap<string, Control> {
+  const now = texts.flatMap(tokensOf);
+  const gone = over(tokensOf(was), now);
+  const typed = over(now, tokensOf(was)).filter((x) => newField(x) !== null);
+  if (gone.length !== typed.length || new Set(typed).size !== typed.length) return new Map();
+  const end = story.named.t.pair[at] ?? at;
+  const controls = [...allPieces(story.blocks)].filter(
+    (p): p is Control => p.k === "control" && p.at > at && p.at < end && p.revs.length === 0,
+  );
+  const out = new Map<string, Control>();
+  for (const [k, token] of gone.entries()) {
+    const i = controls.findIndex((c) => present([c], wdoc).text === token);
+    const [c] = i < 0 ? [] : controls.splice(i, 1);
+    if (c !== undefined) out.set(typed[k] ?? "", c);
+  }
+  return out;
+}
+
 /** The refusal of a new date whose words its format writes otherwise, with those it writes (constructs/fill.ts). */
 export function datesProblem(
   tokens: readonly string[],
-  lang: string | undefined,
+  usual: () => DateUse,
   path: string,
 ): RefusalReason | null {
   for (const field of tokens.map(newField)) {
     if (field?.k !== "date") continue;
-    const { value, ...date } = dateIn(field, lang);
+    const { value, ...date } = dateIn(field, usual());
     if (value !== null && value.shown !== field.words) return dateProblem(date, field.words, path);
   }
   return null;
@@ -104,6 +154,7 @@ export function formMaker(wdoc: WDoc, story: Story, spot: FormSpot): (token: str
   const style = m.tag("rStyle", [["w:val", own ?? PROMPT[1]]], true);
   const defines: Definition[] =
     built === null ? [] : [{ k: "style", id: built.id, xml: builtinXml(wdoc.sheet, built) }];
+  const replaced = replacedBy(wdoc, story, spot);
 
   return (token) => {
     const field = newField(token);
@@ -114,8 +165,10 @@ export function formMaker(wdoc: WDoc, story: Story, spot: FormSpot): (token: str
       const props = { look: "", kept: "", kind: box.kind, prompt: false };
       return { defines: [], xml: (write) => controlXml(m, props, null, nextId(token), box.run(write)) };
     }
-    const made =
-      like === undefined ? typedControl(m, field, wdoc.sheet.defaults.lang) : controlLike(n, like, field.words);
+    const was = replaced.get(token);
+    const typed =
+      like === undefined ? typedControl(m, field, () => dateUseAt(wdoc, story, spot)) : controlLike(n, like, field.words);
+    const made = was === undefined ? typed : inPlaceOf(n, was, field.k, typed);
     const name = nameOf(token, spot);
     return {
       defines: made.prompt ? defines : [],

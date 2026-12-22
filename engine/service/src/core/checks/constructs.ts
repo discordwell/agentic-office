@@ -32,6 +32,7 @@ import { altsChanged } from "./alt-texts.ts";
 import {
   ASIDE_NS,
   attr,
+  child,
   CUSTOM_XML_PROPS_REL,
   CUSTOM_XML_PROPS_TYPE,
   customXmlParts,
@@ -45,7 +46,7 @@ import { mainDocumentPart } from "../opc/index.ts";
 
 /** A text block's links and controls, and a text box's links. */
 interface Wrappers {
-  /** "link <target>" and "control <tag>", sorted. */
+  /** "link <target>" and "control <tag> <id>", sorted: one typed in another's place has its tag, and an id of its own. */
   readonly facts: string;
   /** Each link's target and words, in order, and the block's text. */
   readonly links: readonly { readonly target: string; readonly words: string }[];
@@ -59,7 +60,12 @@ function wrapperFacts(state: DocState): Map<AnchorId, Wrappers> | null {
   try {
     const bound = bindAnchors(viewOf(state.doc), state.anchors);
     const out = new Map<AnchorId, Wrappers>();
-    bound.stories.forEach((s) =>
+    bound.stories.forEach((s) => {
+      const n = bound.view.wdoc.stories.find((x) => x.part === s.story.part)?.named;
+      const idOf = (pr: number): string => {
+        const id = n === undefined || pr < 0 ? -1 : child(n, pr, "w:id");
+        return n === undefined || id < 0 ? "" : (attr(n, id, "w", "val") ?? "");
+      };
       s.story.blocks.forEach((b, i) => {
         const anchor = s.anchors[i];
         const boxed = boxLinks(b.body);
@@ -72,7 +78,7 @@ function wrapperFacts(state: DocState): Map<AnchorId, Wrappers> | null {
         const wrappers = wrappersIn(pieces);
         const facts = [
           ...wrappers.map((p) =>
-            p.k === "link" ? `link ${p.target}` : `control ${p.props.tag ?? ""}`,
+            p.k === "link" ? `link ${p.target}` : `control ${p.props.tag ?? ""} ${idOf(p.props.pr)}`,
           ),
           ...boxesIn(pieces).map((x, k) => `control box ${k + 1} ${boxChecked(x) ? "on" : "off"}`),
           ...listsIn(pieces).map((x, k) => `control list ${k + 1} ${x.chosen}`),
@@ -83,8 +89,8 @@ function wrapperFacts(state: DocState): Map<AnchorId, Wrappers> | null {
           p.k === "link" ? [{ target: p.target, words: shown(p.children) }] : [],
         );
         out.set(anchor, { facts: facts.join("\u0000"), links, text: shown(pieces) });
-      }),
-    );
+      });
+    });
     return out;
   } catch (error) {
     if (error instanceof AnchorMapMismatch) return null;

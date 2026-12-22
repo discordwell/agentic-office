@@ -1,9 +1,11 @@
 // The fields of a Word form made by one short line in the body: a text field that shows its prompt, a date in its
 // format, a list, a check box, each a content control as Word's Developer tab makes one. A field typed as another field
 // of the document shows itself is one of that kind, so a row or a line of a form is made again by its words.
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { DEFAULT_LIMITS, openPackage, partXml, replaceParts, savePackage } from "@agentic-office/service/core";
+import type { PartName } from "@agentic-office/types";
 import { runAo } from "./cli.ts";
 import { bodyLines, editBody, inserted, removeCopies, reopenedLines } from "./testing/files.ts";
 import { turn } from "./testing/pond.ts";
@@ -34,6 +36,22 @@ const readme = (file: string): string => readFileSync(join(`${file}.ao`, "README
 /** Each content control of the body, whole. */
 const controls = (file: string): string[] =>
   mainXml(file).match(/<w:sdt>(?:(?!<\/w:sdt>).)*<\/w:sdt>/gsu) ?? [];
+/** The default style's words marked as `lang`. */
+function markNormal(file: string, lang: string): void {
+  const styles = "/word/styles.xml" as PartName;
+  const opened = openPackage(new Uint8Array(readFileSync(file)), DEFAULT_LIMITS);
+  if (!opened.ok) throw new Error(opened.refusal.detail);
+  const read = partXml(opened.doc, styles);
+  const text = (read?.ok === true ? read.xml.text : "").replace(
+    /(<w:style [^>]*w:default="1"[^>]*w:styleId="Normal"[^>]*>(?:(?!<\/w:style>).)*?)(<w:rPr>|<\/w:style>)/su,
+    (_all, head: string, end: string) =>
+      end === "<w:rPr>" ? `${head}<w:rPr><w:lang w:val="${lang}"/>` : `${head}<w:rPr><w:lang w:val="${lang}"/></w:rPr></w:style>`,
+  );
+  if (!text.includes(`<w:lang w:val="${lang}"/>`)) throw new Error("no default style");
+  const r = replaceParts(opened.doc, [{ part: styles, text }]);
+  if (!r.ok) throw new Error(r.refusal.detail);
+  writeFileSync(file, savePackage(r.doc));
+}
 const TEXT = '⟦control "Your full name"⟧';
 const DATE = '⟦control "Pick the day" · date d MMMM yyyy⟧';
 const LIST = '⟦control "Choose a boat" · Rowing boat, Sailing boat, Canoe⟧';
@@ -122,6 +140,19 @@ describe("a new form field", () => {
     expect(paid).toContain('<w14:checked w14:val="1"/>');
   });
 
+  it.each([
+    ["a German style in a file marked American", "de-DE", ["Bitte bis Montag schicken."], "Montag", ["de-DE", "dd.MM.yyyy"]],
+    ["German words in a file marked American", null, ["Bitte das Boot bis zum Abend auf die Insel und nicht in den Hafen bringen, es ist für die Kinder."], "Abend", ["de-DE", "dd.MM.yyyy"]],
+    ["words that write 14 May 2027", null, ["The boat leaves on Friday 14 May 2027."], "Tag", ["en-US", "d MMMM yyyy"]],
+    ["words that write May 14, 2027", null, ["The boat leaves on Friday, May 14, 2027."], "Day", ["en-US", "MMMM d, yyyy"]],
+  ])("a date with no format takes the one of %s", async (_, lang, texts, label, [lid, format]) => {
+    const file = wordFile("Hire.docx", para(run(TOP)) + texts.map((t) => para(run(t))).join("") + LAST);
+    if (lang !== null) markNormal(file, lang);
+    const r = await saved(file, inserted(TOP, `${label}: ⟦control "Pick" · date⟧`));
+    expect(r.text).not.toMatch(/Not written|Not saved/u);
+    expect(controls(file)[0]).toContain(`<w:dateFormat w:val="${format}"/><w:lid w:val="${lid}"/>`);
+  });
+
   it("with changes tracked goes with the line it stands on when the change is rejected, and stays when accepted", async () => {
     for (const verdict of ["reject", "accept"] as const) {
       const file = wordFile("Hire.docx", para(run(TOP)) + LAST);
@@ -157,6 +188,38 @@ describe("a new form field", () => {
     const r = await saved(file, inserted(TOP, 'Day: ⟦control "3 May 2027" · date dd/MM/yyyy⟧'));
     expect(r.text).toContain('"03/05/2027"');
     expect(controls(file)).toHaveLength(0);
+  });
+});
+
+/** A form's own list, bound to data and named for the program that reads it. */
+const NAMES = '<w:alias w:val="Boat"/><w:tag w:val="boat_kind"/>';
+const BINDING = '<w:dataBinding w:xpath="/hire/boat" w:storeItemID="{0A0A0A0A-1111-2222-3333-444444444444}"/>';
+const entry = (x: string): string => `<w:listItem w:displayText="${x}" w:value="${x}"/>`;
+const OWN_LIST = `<w:sdt><w:sdtPr>${NAMES}<w:id w:val="51"/><w:showingPlcHdr/>${BINDING}<w:dropDownList>${entry("Canoe")}${entry("Raft")}</w:dropDownList></w:sdtPr><w:sdtContent>${run("Choose a boat")}</w:sdtContent></w:sdt>`;
+
+describe("a field typed in another's place", () => {
+  it.each([[[]], [["--track"]]])("keeps the names and the data it had, its list the one typed %s", async (flags) => {
+    const file = wordFile("Hire.docx", para(run("Boat: "), OWN_LIST, run(" and "), OWN_LIST.replace("boat_kind", "second").replace('"51"', '"52"').replace("Choose a boat", "Another")) + LAST);
+    const r = await saved(
+      file,
+      (lines) => lines.map((l) => l.replace('⟦control "Choose a boat"⟧', '⟦control "Choose a boat" · Canoe, Raft, Punt⟧')),
+      flags,
+    );
+    expect(r.text).not.toMatch(/Not written|Not saved/u);
+    const now = controls(file).find((c) => c.includes("Punt")) ?? "";
+    expect(now).toContain(NAMES);
+    expect(now).toMatch(/<w:showingPlcHdr\/><w:dataBinding [^>]*\/><w:dropDownList>/u);
+    expect(now).not.toContain('w:val="51"');
+    expect(controls(file).filter((c) => c.includes('"second"'))).toHaveLength(1);
+  });
+
+  it("of another kind keeps its names alone", async () => {
+    const file = wordFile("Hire.docx", para(run("Boat: "), OWN_LIST) + LAST);
+    await saved(file, (lines) => lines.map((l) => l.replace('⟦control "Choose a boat"⟧', '⟦control "Pick" · date dd/MM/yyyy⟧')));
+    const [now = ""] = controls(file);
+    expect(now).toContain(NAMES);
+    expect(now).toContain("<w:date>");
+    expect(now).not.toContain("dataBinding");
   });
 });
 
