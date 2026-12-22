@@ -11,6 +11,7 @@ import { aoCommand, saveWorker, WORKER_VAR } from "./going.ts";
 import { limitOf } from "./limit.ts";
 import { endConversions } from "@agentic-office/host/soffice";
 import { serveAo } from "./mcp.ts";
+import { inOneAnswer } from "./one-answer.ts";
 import { faultSaid } from "./save-stopped.ts";
 import { standing } from "./shell-folder.ts";
 
@@ -32,7 +33,7 @@ async function main(given: readonly string[]): Promise<void> {
       worker === undefined
         ? await aoCommand(args, process.env, limit)
         : await saveWorker(args, process.env, worker, limit);
-    answer(`${said.text}\n${after === null ? "" : `${after}\n`}`, said.exit);
+    answer(`${inOneAnswer(said, process.env)}\n${after === null ? "" : `${after}\n`}`, said.exit);
   } catch (error) {
     process.stderr.write(`ao: ${faultSaid(namedBy(args).verb, error)}\n`);
     process.exit(2);
