@@ -180,6 +180,7 @@ export const NewBlockSchema: Schema<NewBlock> = z.strictObject({
       words: z.array(z.string()),
     }),
   ),
+  page: opt(PageLayoutSchema),
   heights: opt(z.array(z.nullable(RowHeightSchema))),
   apart: opt(z.enum(["before", "after", "both"])),
   copy: opt(z.literal(true)),

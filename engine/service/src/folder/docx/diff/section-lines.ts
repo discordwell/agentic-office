@@ -1,7 +1,14 @@
 // One sequence's section lines in a save: each ⟦section break⟧ line's [ ] and the body's last line against the base's,
 // and a new break line where walk.ts makes its run's insert.
 import type { FolderChange, FolderSwitches, LineAt } from "@agentic-office/contracts/folder";
-import type { AnchorId, DocOp, NewBlock, SectionStart, SetSection } from "@agentic-office/types";
+import type {
+  AnchorId,
+  DocOp,
+  NewBlock,
+  PageLayout,
+  SectionStart,
+  SetSection,
+} from "@agentic-office/types";
 import type { BaseView } from "./base.ts";
 import type { Collect } from "./collect.ts";
 import { lineText } from "./line.ts";
@@ -143,6 +150,33 @@ export function sectionSetups(
   }
   const { anchor: _none, ...rest } = op;
   return { entry: last.entry, at: seq.end.at, op: rest };
+}
+
+/**
+ * The page the save gives the section that a new table before entry `from` goes into, by the changed [ ] of the line
+ * that ends the section, as a NewBlock's `page`; none where a new break ends it, whose own insert says its page.
+ */
+export function pageGiven(
+  view: BaseView,
+  seq: Seq,
+  from: number,
+): { readonly page?: PageLayout } {
+  if (seq.group !== "body") return {};
+  const next = seq.entries.slice(from).find((e) => !e.refused && isSectionLine(e.line));
+  const [line, was] =
+    next === undefined ? [seq.end, endOfBase(view)] : [next.line, next.base];
+  if (line?.kind !== "fixed" || was?.line.kind !== "fixed") return {};
+  const change = setupChange(line, was.line, was.anchor).change;
+  const op = change?.c === "format" ? change.ops[0] : undefined;
+  if (op?.op !== "set_section") return {};
+  const { orientation, paper, margins, columns } = op;
+  const page = {
+    ...(orientation === undefined ? {} : { orientation }),
+    ...(paper === undefined ? {} : { paper }),
+    ...(margins === undefined ? {} : { margins }),
+    ...(columns === undefined ? {} : { columns }),
+  };
+  return Object.keys(page).length === 0 ? {} : { page };
 }
 
 /**

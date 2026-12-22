@@ -293,7 +293,7 @@ function resolveTable(
   const width = b.rows[0]?.length ?? 0;
   const problem = tableBlockProblem(b, index, width);
   if (problem !== null) return refuse(problem);
-  const into = { ...c, text: textAt(c, t, op.where, index) };
+  const into = { ...c, text: textAt(c, t, op.where, index, b.page) };
   const asked = lookOf(into, t, op.where, b.like, b.rows, `ops[${index}].blocks[0].like`, b);
   if (!asked.ok) return asked;
   const look = lined(into, t, asked.value, b);

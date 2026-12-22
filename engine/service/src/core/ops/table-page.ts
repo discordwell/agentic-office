@@ -1,6 +1,7 @@
 // The text's width and height where a new table goes, which its columns and its keeps fit: those of the section it goes
-// into, one a break of the same batch ends included, and of one column where the section's text runs in several.
-import type { DocOp, InsertBlocks } from "@agentic-office/types";
+// into, one a break of the same batch ends included, or as the save sets that section up after the insert, and of one
+// column where the section's text runs in several.
+import type { DocOp, InsertBlocks, PageLayout } from "@agentic-office/types";
 import {
   attr,
   child,
@@ -80,12 +81,16 @@ export function fillsText(c: Context, n: Named, at: number, width: number): bool
   return sect >= 0 && width >= columnOf(n, sect, setupOf(n, sect)) * (1 - SHORT);
 }
 
-/** The text a new table beside `t`, of the batch's op `index`, goes into; a header's or a note's, the last section's. */
+/**
+ * The text a new table beside `t`, of the batch's op `index`, goes into; a header's or a note's, the last section's.
+ * `given`: the page a later operation of the save gives the section (NewBlock.page).
+ */
 export function textAt(
   c: Context,
   t: Target,
   where: "before" | "after",
   index: number,
+  given: PageLayout = {},
 ): TextArea {
   const n = c.wdoc.stories.find((s) => s.scope === "body")?.named;
   if (n === undefined) return LETTER_TEXT;
@@ -95,7 +100,8 @@ export function textAt(
   if (sect < 0) return LETTER_TEXT;
   const was = setupOf(n, sect);
   const page =
-    (own < 0 ? null : brokenAt(c, n, sect, was, spotOf(element, where, index))) ?? pageOf(was, {});
+    (own < 0 ? null : brokenAt(c, n, sect, was, spotOf(element, where, index))) ??
+    pageOf(was, given);
   const width = Math.floor(columnOf(n, sect, page));
   const height = page.height - page.margins.top - page.margins.bottom;
   return {

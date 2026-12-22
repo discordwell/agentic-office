@@ -17,7 +17,14 @@ import { madeStories } from "./made.ts";
 import { kindOfLabel } from "./lists.ts";
 import { markSpans } from "./marks.ts";
 import { blockText, type BlockLine } from "./line.ts";
-import { endsIn, isSectionLine, newBreak, sectionSetups, type LastSetup } from "./section-lines.ts";
+import {
+  endsIn,
+  isSectionLine,
+  newBreak,
+  pageGiven,
+  sectionSetups,
+  type LastSetup,
+} from "./section-lines.ts";
 import { sectionPlan, type SectionPlan } from "./section-plan.ts";
 import { newItem, type ItemsIn } from "./new-item.ts";
 import { newProblems, refusedNew } from "./new-refusal.ts";
@@ -286,6 +293,7 @@ class SeqWalk {
             ...tableFields(r.rows, made),
             ...(like === null ? {} : { like }),
             ...shaped,
+            ...pageGiven(this.view, this.seq, end),
             ...rest,
             ...named,
           },

@@ -146,6 +146,11 @@ export interface NewBlock {
    */
   readonly lined?: TableLined;
   /**
+   * The page a later set_section of the same save gives the section a new table goes into: the table fits its text, and
+   * not that of the page the draft still has.
+   */
+  readonly page?: PageLayout;
+  /**
    * Each new row's height, in the order of `rows` (a new table) or for the one row of `cells`; null: a new table's row
    * as high as its words, a new row as high as the row it copies.
    */
