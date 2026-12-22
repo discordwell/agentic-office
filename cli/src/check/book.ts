@@ -1,8 +1,7 @@
 // A workbook as it is now against the workbook as it was: what the engine's check finds in the two files, the faults a
 // save looks for in what it wrote, looked for in what changed, and what the change left untrue in words.
 import { bookPlaces, untrueIn } from "@agentic-office/service/ao";
-import { isGap } from "@agentic-office/service/ao/xlsx";
-import { untrueFindings, bookAlone, bookChange, bookWorked, type BookRead, type Finding } from "@agentic-office/service/ao/check";
+import { untrueFindings, bookAlone, bookChange, bookWorked, newErrors, type BookRead, type Finding } from "@agentic-office/service/ao/check";
 import { staleWorkedOut, type StaleWorked } from "@agentic-office/service/core/calc";
 import type { SheetModel, WorkbookModel } from "@agentic-office/service/core/sml";
 import { formatA1 } from "@agentic-office/types";
@@ -14,6 +13,7 @@ import { WORKBOOK } from "../xlsx/where.ts";
 import { aoPorts } from "../ports.ts";
 import { today } from "../left-untrue.ts";
 import type { Limit } from "../limit.ts";
+import { columnsOnce } from "./book-once.ts";
 import { once, type Part } from "./parts.ts";
 import { findingOf, unopened } from "./say.ts";
 
@@ -24,19 +24,12 @@ const a1 = (c: { readonly row: number; readonly col: number }): string =>
   formatA1({ top: c.row, bottom: c.row, left: c.col, right: c.col }, null);
 const placeOf = (c: SheetModel["charts"][number]): string => (c.at === null ? "" : formatA1(c.at, null));
 
-/** The cells that show an error, but those whose formula came to one before. */
-function newErrors(was: WorkbookModel | null, now: WorkbookModel): Made["errors"] {
-  const errors = (m: WorkbookModel) =>
-    m.sheets.flatMap((s) =>
-      s.cells.rowNumbers().flatMap((r) =>
-        s.cells.row(r).flatMap((c) =>
-          c.cached?.kind === "error" && !isGap(c, c.cached.e) ? [{ at: `${formatA1({ top: r, bottom: r, left: c.at.col, right: c.at.col }, s.name)}`, error: c.cached.e, cause: null, said: `${s.name} ${c.formula?.relative ?? a1(c.at)}` }] : [],
-        ),
-      ),
-    );
-  const had = new Set(was === null ? [] : errors(was).map((e) => e.said));
-  return errors(now).filter((e) => !had.has(e.said));
-}
+/** The cells that show an error now and showed none, as a save's own checks read them. */
+const errorsNow = (was: WorkbookModel | null, now: WorkbookModel): Made["errors"] =>
+  newErrors(was, now).map(({ sheet, cell, error }) => ({
+    at: formatA1({ top: cell.at.row, bottom: cell.at.row, left: cell.at.col, right: cell.at.col }, sheet.name),
+    ...{ error, cause: null, said: `${sheet.name} ${cell.formula?.relative ?? a1(cell.at)}` },
+  }));
 
 /** The charts that stand where none of their name stood. */
 function newCharts(was: WorkbookModel | null, now: WorkbookModel): PlacedChart[] {
@@ -74,14 +67,14 @@ export function bookParts(old: Uint8Array | null, bytes: Uint8Array, env: NodeJS
   return [
     () => change().findings,
     () => {
-      const made: Made = { edits: change().edits, errors: newErrors(was?.model ?? null, now.model), charts: newCharts(was?.model ?? null, now.model) };
+      const made: Made = { edits: change().edits, errors: errorsNow(was?.model ?? null, now.model), charts: newCharts(was?.model ?? null, now.model) };
       const before = was?.model ?? { ...now.model, sheets: [] };
-      return bookLeft({ before, after: now.model, made, states: [] }, [], WORKBOOK).map(findingOf);
+      return columnsOnce(bookLeft({ before, after: now.model, made, states: [] }, [], WORKBOOK)).map(findingOf);
     },
     async () => {
-      if (change().edits.length === 0 || !holdsFormulas(now.model)) return bookWorked(now, []);
+      if (change().edits.length === 0 || !holdsFormulas(now.model)) return bookWorked(was, now, []);
       const worked = await workedOut(now, was, env, limit);
-      return worked.notRun === null ? bookWorked(now, worked.written) : null;
+      return worked.notRun === null ? bookWorked(was, now, worked.written) : null;
     },
     () => (was === null ? [] : untrueFindings(untrueIn(bookPlaces(bookOf(was), bookOf(now)), () => [], today())).map(plainAt)),
   ];

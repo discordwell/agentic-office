@@ -54,6 +54,10 @@ export function answerOf(name: string, against: string | null, kind: FileKind, d
   return said(0, ...stored, `${file}: nothing to mend found.`);
 }
 
+/** What to do about formulas with no value once --values has stored those ao works out. */
+const byExcel = (f: Finding): Finding =>
+  f.key === "no stored values" ? { ...f, fix: "Open it in Excel and save it, or say in your reply that Excel fills them when it opens the file" } : f;
+
 /** What an answer calls the file as its folder keeps it. */
 const FOUND = "the file as ao open found it";
 
@@ -71,9 +75,10 @@ export async function aoCheck(file: string, { against, values }: CheckAsk, env: 
   const old = against === null ? (opened?.bytes ?? null) : bytesOf(against);
   const stored = values ? [await valuesStored(p, old, env, limit)] : [];
   const done: Done[] = [];
-  for await (const part of checked(kind, old, bytesOf(p.file), env, limit)) {
-    done.push(part);
-    told(part);
+  for await (const { part, found } of checked(kind, old, bytesOf(p.file), env, limit)) {
+    const d: Done = { part, found: values && found !== null ? found.map(byExcel) : found };
+    done.push(d);
+    told(d);
   }
   return answerOf(p.name, opened === null ? against : FOUND, kind, done, stored, limit.seconds);
 }

@@ -88,5 +88,5 @@ export const bookAlone = (now: BookRead): BookChange => ({
   edits: now.model.sheets.flatMap((s) => (s.kind === "worksheet" ? editsOf(null, s, NO_ROWS) : [])),
 });
 
-/** `worked`: the formulas whose stored value is not the engine's (calc/stale.ts). */
-export const bookWorked = (now: BookRead, worked: readonly Worked[]): Finding[] => staleFindings(now.model, worked);
+/** `worked`: the formulas whose stored value is not the engine's (calc/stale.ts). `was`: null where no old workbook is known. */
+export const bookWorked = (was: BookRead | null, now: BookRead, worked: readonly Worked[]): Finding[] => staleFindings(was?.model ?? null, now.model, worked);

@@ -42,11 +42,21 @@ function twinOf(book: WorkbookModel, now: WorkbookModel, c: CellModel): CellMode
   return book.sheets.find((s) => s.name === name)?.cells.get(c.at.row, c.at.col);
 }
 
+/** Whether an array formula of one cell gives more than that cell holds: its answer spills over the cells beside it. */
+function spillsOver(c: CellModel, outcome: Ok, model: WorkbookModel): boolean {
+  const cells = model.sheets.find((s) => s.key === c.at.sheet)?.cells;
+  const { sheet, row, col } = c.at;
+  return [{ sheet, row: row + 1, col }, { sheet, row, col: col + 1 }].some((at) => {
+    const key = keyOf(at);
+    return (outcome.values.has(key) || outcome.unsupported.has(key)) && cells?.get(at.row, at.col)?.formula == null;
+  });
+}
+
 /** Whether the engine computes the cell as Excel does and gives it a value other than the stored one. */
-function computed(c: CellModel, v: EngineValue, outcome: Ok, book: BookFacts): boolean {
+function computed(c: CellModel, v: EngineValue, outcome: Ok, book: BookFacts, model: WorkbookModel): boolean {
   const key = keyOf(c.at);
   const f = formulaFacts(c, book);
-  if (c.formula === null || c.role !== "own" || c.formula.spill !== null) return false;
+  if (c.formula === null || c.role !== "own" || (c.formula.spill !== null && spillsOver(c, outcome, model))) return false;
   if (f !== null && (f.external || f.lacks !== null || f.risky !== null || f.environment))
     return false;
   if (outcome.unsupported.has(key) || outcome.circular.includes(key)) return false;
@@ -67,7 +77,7 @@ async function staleOf(
   const out: Stale = new Map();
   for (const c of allCells(now.model)) {
     const v = outcome.values.get(keyOf(c.at));
-    if (v === undefined || !computed(c, v, outcome, book)) continue;
+    if (v === undefined || !computed(c, v, outcome, book, now.model)) continue;
     const old = twinOf(was.model, now.model, c);
     const left =
       old !== undefined &&

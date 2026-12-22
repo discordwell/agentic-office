@@ -70,6 +70,51 @@ describe("ao check on a workbook against the workbook as it was", () => {
     );
   });
 
+  it("names once the headings of a row that are cut off, with the width each column needs", async () => {
+    const sheet = (words: readonly string[]): string => {
+      const s = new XSheet("Kiln");
+      s.cols.push({ min: 1, max: 5, width: 9 });
+      s.line(1, 1, words.map((v) => ({ v })));
+      s.line(2, 1, words.map((_, k) => ({ v: k + 1 })));
+      return book(s);
+    };
+    const long = ["Firings in the spring", "Pots in each firing", "Pots that cracked", "Sold at the kiln door", "Left"];
+    expect(await findings(sheet(long), sheet(["Firings", "Pots", "Cracked", "Sold", "Left"]))).toEqual([
+      expect.stringMatching(/^- sheet "Kiln", A1, B1, C1 and 1 more: show their text cut off by the next cell\. Set the width of column A to \d+(?:\.\d+)?, B to [\d.]+, C to [\d.]+, D to [\d.]+, or wrap them\.$/u),
+    ]);
+  });
+
+  it("leaves a plain number that stood at its address before, whatever row the change put on its number", async () => {
+    const glazes = (...rows: XCell[][]): string => {
+      const s = new XSheet("Glazes");
+      for (const [k, row] of rows.entries()) s.line(k + 1, 1, row);
+      return book(s);
+    };
+    const [head, set, plain] = [[{ v: "Glaze" }, { v: "Price" }], [{ v: "Ash" }, { v: 12.5, s: "money" as const }], [{ v: "Ash" }, { v: 12.5 }]];
+    expect(await findings(glazes([{ v: "Spring prices" }], head, plain), glazes(head, set, plain))).toEqual([]);
+  });
+
+  it("stores the value of an array formula in one cell, and says how many of those over several hold none still", async () => {
+    const one: XCell = { f: "SUM(B2:B4*C2:C4)", store: { kind: "array", ref: "D7", dynamic: false } };
+    const over: XCell = { f: "B2:B4*2", store: { kind: "array", ref: "E2:E4", dynamic: false } };
+    const more = (s: XSheet): void => void (s.put(7, 4, one), s.put(2, 5, over));
+    const now = book(pots({ more }));
+    const { text } = await ao("check", now, "--against", book(pots()), "--values");
+    expect(text).toMatch(/^Stored the value of 1 formula: 1 changed value: Glazes!D7 "" → 360/u);
+    expect(text).toContain(" 1 formula holds none still, as ao does not work it out: Glazes!E2. Excel stores it when it saves the file.");
+    expect(text).toMatch(/1 of 6 formulas hold no stored value: .+ Open it in Excel and save it, or say in your reply that Excel fills them when it opens the file\.$/mu);
+    expect((await ao("check", now, "--values")).text).toMatch(/^No value stored\. 1 formula holds none still/u);
+  });
+
+  it("leaves an error that stood before where the change took its stored value, and names one that is new", async () => {
+    const seek = (words: string, value?: XCell["v"]): XCell => ({ f: `VLOOKUP("${words}",A2:C4,3,FALSE)`, ...(value === undefined ? {} : { v: value }) });
+    const with7 = (c: XCell, more?: XCell): string => book(pots({ more: (s) => (s.put(7, 4, c), more === undefined ? undefined : s.put(8, 4, more)) }));
+    const old = with7(seek("Raku", { error: "#N/A" }), seek("Shino", 6));
+    const lines = (now: string): Promise<string[]> => findings(now, old);
+    expect((await lines(with7(seek("Raku"), seek("Shino")))).filter((l) => l.includes("#N/A"))).toEqual([]);
+    expect((await lines(with7(seek("Raku"), seek("Ash")))).filter((l) => l.includes("#N/A"))).toEqual([expect.stringMatching(/^- Glazes!D8: its formula comes to #N\/A/u)]);
+  });
+
   it("names formulas with no stored value, and stores what they come to where asked", async () => {
     const old = book(pots());
     const now = book(pots({ takings: (row) => ({ f: `B${row}*C${row}` }) }));
