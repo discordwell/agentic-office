@@ -24,6 +24,21 @@ export async function pdfRead(bytes: Uint8Array, engine: PdfEngine): Promise<Pdf
   }
 }
 
+/** The letters of the file in the order each page draws them, which tell it from another: far less than the read a check makes. "" where it does not open. */
+export async function pdfLetters(bytes: Uint8Array, engine: PdfEngine): Promise<string> {
+  const { opened } = await openPdfToRead(bytes, engine);
+  if (!opened.ok) return "";
+  try {
+    const pages = Array.from({ length: opened.engine.pageCount }, (_, i) => i);
+    opened.engine.ahead?.(pages);
+    const texts: string[] = [];
+    for (const page of pages) texts.push((await opened.engine.chars(page)).map((c) => c.ch).join(""));
+    return texts.join("\n");
+  } finally {
+    opened.engine.close();
+  }
+}
+
 /** A line that ends this near the page's edge, in points, while words lie past the edge, is cut there. */
 const EDGE = 14;
 

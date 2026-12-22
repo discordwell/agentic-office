@@ -1,11 +1,11 @@
 // The documents a new one was made from: the one of its kind most of whose content it still holds, and, where it was
 // joined from several, each other one that the rest of it holds nearly whole. A text is known by each three words in a
 // row, since two letters share most of their single words; a workbook by its texts, its numbers and its formulas.
-import type { PdfRead } from "@agentic-office/service/ao/check";
-import { pdfRead } from "@agentic-office/service/ao/check";
+import { statSync } from "node:fs";
+import { pdfLetters } from "@agentic-office/service/ao/check";
 import { DEFAULT_LIMITS, openPackage, packageParts, partXml } from "@agentic-office/service/core";
 import { limitOf } from "../limit.ts";
-import { aoPorts } from "../ports.ts";
+import { aoPorts, type Ports } from "../ports.ts";
 import { bytesOf, kindOf } from "./kinds.ts";
 
 /** What a document holds, each thing with how often. */
@@ -46,20 +46,42 @@ function inPackage(bytes: Uint8Array, book: boolean): string[] {
   return inThrees(texts.flatMap((x) => [...x.matchAll(IN_TEXT)].map((m) => m[1] ?? "")).join("\n"));
 }
 
-async function inPdf(bytes: Uint8Array, env: NodeJS.ProcessEnv): Promise<string[]> {
-  const ports = aoPorts(env, null, limitOf(env));
-  try {
-    const read = await pdfRead(bytes, ports.of("pdf").pdfium);
-    return typeof read === "string" ? [] : inThrees(textOf(read));
-  } finally {
-    await ports.close();
-  }
-}
-const textOf = ({ model }: PdfRead): string => model.pages.flatMap((p) => p.lines.map((l) => l.text)).join("\n");
+/** How long a reader takes on documents that a new one may have been made from, in ms: a folder may hold a hundred, and a person waits. */
+const READING_MS = 8000;
 
-async function heldIn(file: string, env: NodeJS.ProcessEnv): Promise<Held> {
-  const kind = kindOf(file);
-  return counted(kind === "pdf" ? await inPdf(bytesOf(file), env) : inPackage(bytesOf(file), kind === "workbook"));
+/** Reads what documents hold, each once, with one engine for all of them. */
+export class Reader {
+  readonly #env: NodeJS.ProcessEnv;
+  readonly #until: number;
+  readonly #read = new Map<string, Promise<Held>>();
+  #ports: Ports | null = null;
+
+  constructor(env: NodeJS.ProcessEnv, ms: number = READING_MS) {
+    this.#env = env;
+    this.#until = performance.now() + ms;
+  }
+
+  held(file: string): Promise<Held> {
+    const read = this.#read.get(file) ?? this.#heldIn(file);
+    this.#read.set(file, read);
+    return read;
+  }
+
+  /** The same while there is time; null for one that was not read by then. */
+  heldInTime(file: string): Promise<Held | null> {
+    return this.#read.has(file) || performance.now() < this.#until ? this.held(file) : Promise.resolve(null);
+  }
+
+  async close(): Promise<void> {
+    await this.#ports?.close();
+  }
+
+  async #heldIn(file: string): Promise<Held> {
+    const kind = kindOf(file);
+    if (kind !== "pdf") return counted(inPackage(bytesOf(file), kind === "workbook"));
+    this.#ports ??= aoPorts(this.#env, null, limitOf(this.#env));
+    return counted(inThrees(await pdfLetters(bytesOf(file), this.#ports.of("pdf").pdfium)));
+  }
 }
 
 /** How much of `old` stands in `now`, and which share of it that is. */
@@ -72,15 +94,27 @@ function sharedIn(old: Held, now: Held): { readonly much: number; readonly share
   return { much: both, share: all < ENOUGH ? 0 : both / all };
 }
 
+/** How far two files are apart in size: a document made from another is near it more often than not. */
+const apart = (a: string, b: string): number => Math.abs(Math.log(statSync(a).size / statSync(b).size));
+
 const without = (now: Held, old: Held): Held => new Map([...now].map(([t, n]) => [t, Math.max(0, n - (old.get(t) ?? 0))]));
 
+/** Whether `file` holds so much that `old`, the same document as it was, did not that another may have been put into it. */
+export async function holdsMore(file: string, old: string, reader: Reader): Promise<boolean> {
+  const more = without(await reader.held(file), await reader.held(old));
+  return [...more.values()].reduce((sum, n) => sum + n, 0) >= ENOUGH;
+}
+
 /** Those of `olds`, documents of its kind, that `file` was made from, the one that makes most of it first: a pack before
- *  the papers in it, where they stand beside it. */
-export async function madeFrom(file: string, olds: readonly string[], env: NodeJS.ProcessEnv): Promise<readonly string[]> {
+ *  the papers in it, where they stand beside it. Those of a size like its own are read first, and none past the reader's time. */
+export async function madeFrom(file: string, olds: readonly string[], reader: Reader): Promise<readonly string[]> {
   if (olds.length === 0) return [];
-  let now = await heldIn(file, env);
+  let now = await reader.held(file);
   let left: { readonly old: string; readonly held: Held }[] = [];
-  for (const old of olds) left.push({ old, held: await heldIn(old, env) });
+  for (const old of olds.toSorted((a, b) => apart(a, file) - apart(b, file))) {
+    const held = await reader.heldInTime(old);
+    if (held !== null) left.push({ old, held });
+  }
   const from: string[] = [];
   for (;;) {
     const least = from.length === 0 ? MOST : WHOLE;

@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import { XSheet } from "@agentic-office/bench/generator/xlsx";
+import { madeFrom, Reader } from "./check/made-from.ts";
 import { runAo } from "./cli.ts";
 import { bookFile } from "./testing/books.ts";
 import { removeCopies } from "./testing/files.ts";
@@ -140,4 +141,12 @@ it("says nothing of a workbook whose sheets were gathered from two, each under a
   copyFileSync(bookFile("Rents.xlsx", [sheet("North", north), sheet("South", south)]), at("Rents.xlsx"));
   const lines = await checked("Rents.xlsx");
   expect(lines).toEqual([expect.stringMatching(/^Rents\.xlsx against (?:North\.xlsx and South\.xlsx|South\.xlsx and North\.xlsx): nothing to mend found\.$/u)]);
+});
+
+it("reads no more of the folder's documents once the time a turn's end has for it is over", async () => {
+  const [rules, made] = [at("Orchard.docx"), at("Orchard to send.docx")];
+  copyFileSync(wordFile("Orchard.docx", RULES, para("Orchard rules")), rules);
+  copyFileSync(wordFile("Orchard.docx", RULES + BOATS, para("Orchard rules")), made);
+  expect(await madeFrom(made, [rules], new Reader(envOf()))).toEqual([rules]);
+  expect(await madeFrom(made, [rules], new Reader(envOf(), 0))).toEqual([]);
 });

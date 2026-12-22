@@ -7,7 +7,7 @@ import { pathsOf, type Paths } from "@agentic-office/host/state";
 import { aoFolders } from "../../build/assets.ts";
 import { sessionId } from "../sessions.ts";
 import { kindOf } from "./kinds.ts";
-import { madeFrom } from "./made-from.ts";
+import { holdsMore, madeFrom, Reader } from "./made-from.ts";
 
 /** The session's folder of copies, whole: none while they are made, or after a hook that was cut off. */
 export function copiesOf(id: string, env: NodeJS.ProcessEnv): string | null {
@@ -47,10 +47,11 @@ const OTHERS = 10;
 
 /** The copies to hold a document against: its own, with those of the documents joined into it, or for a new one those of
  *  the documents it was made from. */
-export async function copiesIn(kept: ReadonlyMap<string, string>, file: string, env: NodeJS.ProcessEnv): Promise<readonly Copy[]> {
+export async function copiesIn(kept: ReadonlyMap<string, string>, file: string, reader: Reader): Promise<readonly Copy[]> {
   const own = kept.get(file);
   const like = [...kept].filter(([was]) => kindOf(was) === kindOf(file));
-  const from = own !== undefined && (like.length === 1 || like.length > OTHERS + 1) ? [] : await madeFrom(file, like.map(([, at]) => at), env);
+  const alone = own !== undefined && (like.length === 1 || like.length > OTHERS + 1 || !(await holdsMore(file, own, reader)));
+  const from = alone ? [] : await madeFrom(file, like.map(([, at]) => at), reader);
   const copies = from.map((path) => ({ path, was: like.find(([, at]) => at === path)?.[0] ?? path }));
   if (own === undefined) return copies;
   const itself = { path: own, was: file };
@@ -65,7 +66,8 @@ export const AS_IT_CAME = "the file as it was when this request came";
 export async function copiesFor(path: string, env: NodeJS.ProcessEnv): Promise<readonly { readonly path: string; readonly said: string }[]> {
   const [file, dir] = [resolve(path), ownCopies(env)];
   if (dir === null || linesIn(join(dir, "left")).includes(file)) return [];
-  const copies = await copiesIn(keptIn(dir), file, env);
+  const reader = new Reader(env);
+  const copies = await copiesIn(keptIn(dir), file, reader).finally(() => reader.close());
   if (copies.some((c) => readFileSync(c.path).equals(readFileSync(file)))) return [];
   return copies.map((c) => ({ path: c.path, said: c.was === file ? AS_IT_CAME : basename(c.was) }));
 }

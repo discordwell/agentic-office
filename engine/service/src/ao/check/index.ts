@@ -8,7 +8,7 @@ export { colsNow, rowsNow } from "./book-rows.ts";
 export { newErrors } from "./book-values.ts";
 export { deckAlone, deckChange } from "./deck.ts";
 export { bodyWords, slideName, slidesNow, type DeckRead } from "./deck-things.ts";
-export { pdfAlone, pdfChange, pdfRead } from "./pdf.ts";
+export { pdfAlone, pdfChange, pdfLetters, pdfRead } from "./pdf.ts";
 export { paintsGround } from "./pdf-boxed.ts";
 export { drawsGround, hasLook, wordsDrawn, type DrawnWords } from "./pdf-looks.ts";
 export { answerOf, fieldName, pageName, pagesNow, type PdfRead } from "./pdf-things.ts";

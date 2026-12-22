@@ -14,6 +14,7 @@ import { limitOf, LIMIT_VAR } from "../limit.ts";
 import { firstParts } from "./apart.ts";
 import { AS_IT_CAME, copiesIn, copiesOf, keptIn, linesIn } from "./copy-of.ts";
 import { kindOf } from "./kinds.ts";
+import { Reader } from "./made-from.ts";
 import { leftBeside } from "./left-beside.ts";
 import { findingLines } from "./say.ts";
 
@@ -41,10 +42,10 @@ interface Looked {
 }
 
 /** `env`: with the session's id, by which ao check finds the copies of a joined document's own. */
-async function lookedAt(file: string, kept: ReadonlyMap<string, string>, nameOf: (file: string) => string, env: NodeJS.ProcessEnv): Promise<Looked> {
+async function lookedAt(file: string, kept: ReadonlyMap<string, string>, nameOf: (file: string) => string, reader: Reader, env: NodeJS.ProcessEnv): Promise<Looked> {
   const findings = async (now: string, old: string | null): Promise<Finding[]> =>
     (await firstParts(now, old, Infinity, env, limitOf({ [LIMIT_VAR]: env[LIMIT_VAR] ?? String(CHECK_S) }))).flatMap((d) => d.found ?? []);
-  const from = await copiesIn(kept, file, env);
+  const from = await copiesIn(kept, file, reader);
   const olds = from.map(({ path, was }) => {
     const stands = was !== file && existsSync(was) && versionAt(was) === versionAt(path);
     return { said: was === file ? AS_IT_CAME : nameOf(was), path: stands ? was : path, stands };
@@ -67,12 +68,12 @@ export async function copiesDue(id: string, reply: string, nameOf: (file: string
   const files = linesIn(join(dir, "changed"))
     .filter((f) => existsSync(f) && kindOf(f) !== null && !left.has(f) && had[f]?.version !== versionAt(f) && isOthers(f))
     .slice(0, FILES);
-  const kept = files.length === 0 ? new Map<string, string>() : keptIn(dir);
-  const out: string[] = [];
+  if (files.length === 0) return [];
+  const [kept, reader, out] = [keptIn(dir), new Reader(env), new Array<string>()];
   for (let i = 0; i < files.length; i += TOGETHER) {
     const looked = files.slice(i, i + TOGETHER).map(async (file): Promise<string[]> => {
       // A check that fails says nothing of the work, and is not tried again on the same bytes.
-      const { found, olds } = await lookedAt(file, kept, nameOf, { ...env, CLAUDE_CODE_SESSION_ID: id }).catch((): Looked => ({ found: [], olds: [] }));
+      const { found, olds } = await lookedAt(file, kept, nameOf, reader, { ...env, CLAUDE_CODE_SESSION_ID: id }).catch((): Looked => ({ found: [], olds: [] }));
       const said = had[file]?.said ?? [];
       const fresh = found.filter((f) => !said.includes(f.key) && !isTold(f, reply));
       had[file] = { version: versionAt(file), said: [...new Set([...said, ...found.map((f) => f.key)])] };
@@ -86,6 +87,7 @@ export async function copiesDue(id: string, reply: string, nameOf: (file: string
     });
     out.push(...(await Promise.all(looked)).flat());
   }
-  if (files.length > 0) writeJson(record, had);
+  await reader.close();
+  writeJson(record, had);
   return out.length === 0 ? [] : [...out, ...leftBeside(files, join(dir, "at"), reply)];
 }
