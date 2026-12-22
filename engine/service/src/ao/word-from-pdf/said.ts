@@ -118,6 +118,20 @@ function aslantSaid(aslant: NotCarried["aslant"]): string[] {
   return [`Left out, words set aslant over the page as a watermark is: ${listed(each)}; Word's Design tab, Watermark, sets one.`];
 }
 
+/** At most this many places of signs with no letter are named one by one. */
+const PLACES = 8;
+
+/** The signs left out for want of a letter, each by the words it follows. */
+function letterlessSaid(places: NotCarried["letterless"]): string[] {
+  if (places.length === 0) return [];
+  const shown = places.slice(0, PLACES).map((p) => (p.text === "" ? `before any word of page ${p.page}` : `after "${p.text}" (page ${p.page})`));
+  const more = places.length - shown.length;
+  const rest = more === 0 ? "" : `, and ${plural(more, "place")} more on ${pagesWords(places.slice(PLACES).map((p) => p.page))}`;
+  return [
+    `Left out, signs the PDF draws and gives no letter for, as the pieces of a formula's tall bracket: ${listed(shown)}${rest}. Write there what the page shows.`,
+  ];
+}
+
 /** A form's values and boxes, words in the Word file, and its fields that hold nothing or are not shown. */
 function formSaid(form: FormSaid | null): string[] {
   if (form === null) return [];
@@ -229,6 +243,7 @@ export function saidOf(
     ...headsSaid(heads),
     ...runningSaid(not),
     ...aslantSaid(not.aslant),
+    ...letterlessSaid(not.letterless),
     ...unseenSaid(not.unseen),
     ...besideSaid(not.notes, not.attachments),
     ...(not.pictures.length === 0 ? [] : [`The pictures on ${pagesWords(not.pictures)} are not in the Word file.`]),

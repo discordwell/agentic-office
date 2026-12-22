@@ -4,6 +4,7 @@
 import type { EngineDoc } from "@agentic-office/contracts";
 import type { EngineChar } from "../../core/pdf/read/lines.ts";
 import type { OnPage } from "./count.ts";
+import { allChars, withChars } from "./other-chars.ts";
 
 /** Further off a quarter turn than a page scanned askew stands (inferred). */
 const ASKEW = 10;
@@ -28,20 +29,8 @@ function wordsOf(chars: readonly EngineChar[], page: number): OnPage[] {
 
 /** The engine without the pages' slanted characters, and their words by page. */
 export async function upright(engine: EngineDoc): Promise<{ readonly engine: EngineDoc; readonly aslant: readonly OnPage[] }> {
-  const pages = await Promise.all(Array.from({ length: engine.pageCount }, (_, k) => engine.chars(k)));
+  const pages = await allChars(engine);
   const words = pages.flatMap((chars, k) => wordsOf(chars.filter((c) => c.obj >= 0 && c.alpha > 0 && c.mode !== 3 && aslant(c)), k + 1));
   if (words.length === 0) return { engine, aslant: [] };
-  const kept = pages.map((chars) => chars.filter((c) => c.obj < 0 || !aslant(c)));
-  return {
-    engine: {
-      pageCount: engine.pageCount,
-      chars: (k) => (kept[k] === undefined ? engine.chars(k) : Promise.resolve(kept[k])),
-      objects: (k) => engine.objects(k),
-      formFields: () => engine.formFields(),
-      annots: (k) => engine.annots(k),
-      render: (k, o) => engine.render(k, o),
-      close: () => engine.close(),
-    },
-    aslant: words,
-  };
+  return { engine: withChars(engine, pages.map((chars) => chars.filter((c) => c.obj < 0 || !aslant(c)))), aslant: words };
 }

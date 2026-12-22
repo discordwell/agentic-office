@@ -193,6 +193,8 @@ export interface NotCarried {
   readonly form: FormSaid | null;
   /** Words set aslant over a page, as a watermark, by page. */
   readonly aslant: readonly { readonly page: number; readonly text: string }[];
+  /** Where a page draws signs it gives no letter for, by the words before them ("" for none). */
+  readonly letterless: readonly { readonly page: number; readonly text: string }[];
   /** Pages with nothing on them, which the Word file has no page for. */
   readonly blank: readonly number[];
   /** Pages that are scans with a text layer under them, whose words are the layer's. */

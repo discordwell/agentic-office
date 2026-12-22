@@ -21,6 +21,7 @@ import { inReadingOrder } from "./direction.ts";
 import { withValues } from "./fields.ts";
 import { headsOf } from "./head-lines.ts";
 import { picturePages, placesOf } from "./pictures.ts";
+import { lettered } from "./letterless.ts";
 import { pageUnits, type Unit } from "./read.ts";
 import { runningOf } from "./running.ts";
 import { OCR_FIRST, saidOf } from "./said.ts";
@@ -116,7 +117,7 @@ export function wordFromPdf(
   names: { readonly file: string; readonly source: string },
   widthsOf: WidthsOf,
   words: readonly OnPage[] = [],
-  aslant: readonly OnPage[] = [],
+  apart: Pick<NotCarried, "aslant" | "letterless"> = { aslant: [], letterless: [] },
 ): FromPdf {
   const { model: filled, form } = withValues(read);
   const { model, mirrored } = inReadingOrder(filled);
@@ -151,7 +152,7 @@ export function wordFromPdf(
     columns: columnPages(units),
     ...carried.left,
     form,
-    aslant,
+    ...apart,
     blank: model.pages.flatMap((p, k) => (p.blank ? [k + 1] : [])),
     layered: model.pages.flatMap((p, k) => (p.text === "ocr_layer" ? [k + 1] : [])),
     pictures: model.pages.flatMap((p, k) =>
@@ -234,9 +235,10 @@ export async function wordFromPdfBytes(
     };
   }
   try {
-    const { engine: pages, aslant } = await upright(opened.engine);
+    const { engine: lines, aslant } = await upright(opened.engine);
+    const { engine: pages, letterless } = await lettered(lines);
     const model = await readPdf({ ...opened, engine: pages }, { anchors: mintPdfAnchors(entropy), form: readForm });
-    return wordFromPdf(model, names, widthsIn(opened.doc, model), await printedWords(pages, model), aslant);
+    return wordFromPdf(model, names, widthsIn(opened.doc, model), await printedWords(pages, model), { aslant, letterless });
   } finally {
     opened.engine.close();
   }
