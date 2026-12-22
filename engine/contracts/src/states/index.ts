@@ -2,28 +2,11 @@
 // colour of their own (Red, Amber and Green, each filled), a cell's look is its word's, so a cell given another word
 // takes the look that word has. The cells of other columns may go with such a word too, as where a whole row is in its
 // state's colour. A Word table, a sheet and a deck's table read their cells by the same words here.
+import { isFigure, type StateCell } from "./words.ts";
 
-/** A cell's words as a state: its folder's bold marks, a symbol before or after them and their case left out. */
-export const wordOf = (text: string): string => {
-  const words = text.replace(/\*+/gu, "").trim();
-  const bare = words.replace(/^[\p{So}\uFE0F\s]+|[\p{So}\uFE0F\s]+$/gu, "");
-  return (bare === "" ? words : bare).toLowerCase();
-};
+export * from "./keys.ts";
+export * from "./words.ts";
 
-/** A figure, a date or a share: its colour says how much, which another figure's cannot. */
-export const isFigure = (word: string): boolean => /^[^\p{L}]*\d/u.test(word);
-
-/** Whether a cell's new words hold its old ones whole: "Amber, late" says still what "Amber" did. */
-export const holds = (words: string, word: string): boolean =>
-  word !== "" && ` ${words.replace(/[^\p{L}\p{N}]+/gu, " ")} `.includes(` ${word} `);
-
-/** One body cell: its word (wordOf), its own fill and its words' own colour, "" for none, and their whole look as a key. */
-export interface StateCell {
-  readonly word: string;
-  readonly fill: string;
-  readonly ink: string;
-  readonly words: string;
-}
 type Rows = readonly (readonly (StateCell | null)[])[];
 
 /** What the looks of one column's cells go with. */
@@ -34,6 +17,8 @@ export interface StateColumn {
   readonly rows: ReadonlyMap<string, number>;
   /** A word stands on two rows: the looks are the words' for sure, and a word no row has has none. */
   readonly sure: boolean;
+  /** So does one of the table itself, without its keys. */
+  readonly twice: boolean;
   /** Its cells' fills differ, and go with the words. */
   readonly fill: boolean;
   /** Its words' looks differ. */
@@ -61,23 +46,23 @@ const colours = (by: ReadonlyMap<string, string> | null): boolean =>
 
 const differ = (values: readonly (string | undefined)[]): boolean => new Set(values).size > 1;
 
-function goes(rows: Rows, k: number, c: number): StateColumn | null {
+function goes(rows: Rows, body: number, k: number, c: number): StateColumn | null {
   const fills = byWord(rows, k, c, "fill");
   const inks = colours(fills) ? null : byWord(rows, k, c, "ink");
   if (inks !== null ? !colours(inks) : !colours(fills)) return null;
   const at = new Map<string, number>();
-  let sure = false;
+  let [sure, twice] = [false, false];
   rows.forEach((row, i) => {
     const word = row[k]?.word ?? "";
     if (word === "" || row[c] == null) return;
-    if (at.has(word)) sure = true;
+    if (at.has(word)) [sure, twice] = [true, twice || i < body];
     else at.set(word, i);
   });
   if (!sure && [...at.keys()].some(isFigure)) return null;
   const cells = rows.flatMap((r) => r[c] ?? []);
   const fill = fills !== null && differ([...fills.values()]);
   const looks = (fill ? fills : inks) ?? new Map<string, string>();
-  return { by: k, rows: at, sure, fill, words: differ(cells.map((x) => x.words)), looks };
+  return { by: k, rows: at, sure, twice, fill, words: differ(cells.map((x) => x.words)), looks };
 }
 
 /** Rows shaded by turns, each in one of two fills: stripes, which say nothing of a word. */
@@ -93,20 +78,21 @@ function striped(rows: Rows): boolean {
 /**
  * What the looks of each column go with, null where they go with no words: its own words, else those of the column of
  * its rows' states, the one with the fewest words, the last of equals. `cells`: the body rows', null for one that is
- * merged into another.
+ * merged into another; `keys`: the rows its keys add (keyRows), whose places follow the body's.
  */
-export function stateColumns(cells: Rows): (StateColumn | null)[] {
-  const rows = striped(cells) ? cells.map((r) => r.map((x) => x && { ...x, fill: "" })) : cells;
+export function stateColumns(cells: Rows, keys: Rows = []): (StateColumn | null)[] {
+  const body = striped(cells) ? cells.map((r) => r.map((x) => x && { ...x, fill: "" })) : cells;
+  const rows = keys.length === 0 ? body : [...body, ...keys];
   const places = [...Array(Math.max(0, ...rows.map((r) => r.length))).keys()];
   const plain = places.filter((k) => !rows.some((r) => isFigure(r[k]?.word ?? "")));
   const coloured = (c: number): boolean =>
     (["fill", "ink"] as const).some((part) => new Set(rows.flatMap((r) => r[c]?.[part] || [])).size > 1);
   return places.map((c) => {
     if (!coloured(c)) return null;
-    const own = goes(rows, c, c);
+    const own = goes(rows, body.length, c, c);
     if (own?.sure === true) return own;
     const beside = plain
-      .flatMap((k) => (k === c ? [] : (goes(rows, k, c) ?? [])))
+      .flatMap((k) => (k === c ? [] : (goes(rows, body.length, k, c) ?? [])))
       .filter((s) => s.sure)
       .sort((a, b) => a.rows.size - b.rows.size || b.by - a.by);
     return beside[0] ?? own;
@@ -121,10 +107,11 @@ const saysStill = (a: string, b: string): boolean =>
 
 /**
  * The state whose colour a cell of column `col` stands in, `look`, where its own state is another, `word`; null where
- * the colour is its own, or no state's. `was`: the state it had before the save; null for a new row's.
+ * the colour is its own, or no state's. `was`: the state it had before the save; null for a new row's. A table whose
+ * rows each say another state, as a key's do, may give one a new name: nothing is said of it.
  */
 export function standsAs(col: StateColumn, look: string, word: string, was: string | null): string | null {
-  if (!col.sure || look === "" || word === "" || isFigure(word) || col.looks.get(word) === look) return null;
+  if (!col.twice || look === "" || word === "" || isFigure(word) || col.looks.get(word) === look) return null;
   const theirs = [...col.looks].flatMap(([w, l]) => (l === look ? [w] : []));
   const other = was !== null && theirs.includes(was) ? was : theirs[0];
   return other === undefined || saysStill(word, other) ? null : other;

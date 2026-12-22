@@ -7,9 +7,7 @@ import { tokensMatchText } from "@agentic-office/contracts/marks";
 import {
   renamed,
   standsAs,
-  stateColumns,
   wordOf,
-  type StateCell,
   type StateColumn,
 } from "@agentic-office/contracts/states";
 import type { StateLeft } from "@agentic-office/contracts/folder";
@@ -18,66 +16,11 @@ import { shortWords } from "../../results/face-words.ts";
 import type { BaseEntry, BaseView } from "./base.ts";
 import type { Collect } from "./collect.ts";
 import type { RowLine } from "./line.ts";
-import { headRows } from "./row-model.ts";
 import type { Entry } from "./seq.ts";
+import { cellAt, fillAt, lineOf, lookKey, textAt } from "./state-cells.ts";
+import { statesOf, type StateRow, type States } from "./state-rows.ts";
 
 type Tokens = readonly InlineToken[];
-
-/** A table's body rows in the base, and what each column's looks go with. */
-export interface States {
-  readonly rows: readonly BaseEntry[];
-  /** The lines of those the save keeps, as it writes them. */
-  readonly now: ReadonlyMap<AnchorId, RowLine>;
-  readonly columns: readonly (StateColumn | null)[];
-}
-
-const lineOf = (b: BaseEntry): RowLine => b.line as RowLine;
-export const textAt = (r: RowLine | null, k: number): string =>
-  (r?.cells[k] ?? []).map(tokensMatchText).join(" ¶ ");
-export const fillAt = (r: RowLine | null, k: number): string | null => {
-  const fill = r?.fills?.[k] ?? null;
-  return fill === "none" ? null : fill;
-};
-
-/** A text's own look, its words left out; "" for a plain one. */
-function lookKey(t: InlineToken): string {
-  if (t.t !== "text" || t.text.trim() === "") return "";
-  const look = Object.entries(t.look ?? {}).sort(([a], [b]) => a.localeCompare(b));
-  return look.length + t.marks.length === 0 ? "" : JSON.stringify([look, [...t.marks].sort()]);
-}
-
-function cellAt(r: RowLine, k: number): StateCell | null {
-  const paras = r.cells[k] ?? [];
-  if (paras.length === 0 || r.above?.[k] === true) return null;
-  const inks = paras.flat().flatMap((t) => (t.t === "text" ? [t.look?.color ?? ""] : []));
-  return {
-    word: wordOf(textAt(r, k)),
-    fill: fillAt(r, k) ?? "",
-    ink: [...new Set(inks.filter((c) => c !== ""))].join(" "),
-    words: paras.flat().map(lookKey).join(" "),
-  };
-}
-
-/** 1 where the first row is a header by its fill alone: one fill on all its cells that no row below has, else 0. */
-function shadedHead(base: readonly BaseEntry[]): number {
-  const [first, ...body] = base.map((b) => lineOf(b).cells.map((_, k) => fillAt(lineOf(b), k)));
-  const fill = first?.[0] ?? null;
-  const one = (row: readonly (string | null)[]): boolean => row.every((f) => f !== null && f === row[0]);
-  const alone = fill !== null && first !== undefined && one(first) && !body.some((r) => r.includes(fill));
-  return alone && !body.every(one) ? 1 : 0;
-}
-
-/** What the looks of table `base` go with, or null where they go with no words. */
-export function statesOf(
-  view: BaseView,
-  base: readonly BaseEntry[],
-  now: ReadonlyMap<AnchorId, RowLine>,
-): States | null {
-  const blocks = base.flatMap((b) => (b.block.kind === "row" ? [b.block] : []));
-  const rows = base.slice(headRows(view, blocks) || shadedHead(base));
-  const columns = stateColumns(rows.map((b) => lineOf(b).cells.map((_, k) => cellAt(lineOf(b), k))));
-  return columns.some((c) => c !== null) ? { rows, now, columns } : null;
-}
 
 /** Whether a line gives a cell's words a look of their own: one the cell had not. */
 const dressed = (now: Tokens, was: Tokens): boolean => {
@@ -85,22 +28,38 @@ const dressed = (now: Tokens, was: Tokens): boolean => {
   return now.some((t) => !had.has(lookKey(t)));
 };
 
-/** The words of a cell in the look of the cell `as` with the same word: its own texts, or its one look on all of them. */
+type Text = Extract<InlineToken, { t: "text" }>;
+const textsOf = (p: Tokens): Text[] => p.flatMap((t) => (t.t === "text" && t.text.trim() !== "" ? [t] : []));
+const oneLook = (p: Tokens): boolean => new Set(textsOf(p).map(lookKey)).size === 1;
+const inWords = (t: Text): boolean => /[\p{L}\p{N}]/u.test(t.text);
+
+/**
+ * The words of a cell in the look of the cell `as` with the same word: its own texts, its one look on all of them, or,
+ * where a symbol there has a look of its own ("● Late"), that on the symbols before the words and its words' on them.
+ */
 export function inLookOf(now: Tokens, as: Tokens): Tokens {
   if (tokensMatchText(now) === tokensMatchText(as)) return as;
-  const [first, ...more] = as.filter((t) => t.t === "text" && t.text.trim() !== "");
-  if (first?.t !== "text" || more.some((t) => lookKey(t) !== lookKey(first))) return now;
-  return now.map((t): InlineToken => {
-    if (t.t !== "text") return t;
+  const theirs = textsOf(as);
+  const one = oneLook(as) ? theirs[0] : undefined;
+  const [sign, words] = [one ?? theirs.find((t) => !inWords(t)), one ?? theirs.find(inWords)];
+  if (sign === undefined || words === undefined) return now;
+  return now.flatMap((t): InlineToken[] => {
+    if (t.t !== "text") return [t];
+    const [, before = "", after = ""] = /^([^\p{L}\p{N}]*)(.*)$/su.exec(t.text) ?? [];
+    const parts = one === undefined ? [[before, sign] as const, [after, words] as const] : [[t.text, one] as const];
     const { look: _own, ...bare } = t;
-    return { ...bare, marks: first.marks, ...(first.look === undefined ? {} : { look: first.look }) };
+    return parts.flatMap(([text, like]) =>
+      text === ""
+        ? []
+        : [{ ...bare, text, marks: like.marks, ...(like.look === undefined ? {} : { look: like.look }) }],
+    );
   });
 }
 
 /** The marks every body cell of column `k` has on all its words, as where each state is bold whatever its colour. */
 function sharedMarks(s: States, k: number): readonly Mark[] {
   const texts = s.rows
-    .flatMap((b) => (lineOf(b).cells[k] ?? []).flat())
+    .flatMap((r) => (r.key === undefined ? (r.line.cells[k] ?? []) : []).flat())
     .flatMap((t) => (t.t === "text" && t.text.trim() !== "" ? [t.marks] : []));
   return (texts[0] ?? []).filter((m) => texts.every((marks) => marks.includes(m)));
 }
@@ -143,9 +102,9 @@ const firstWords = (r: RowLine): string => r.cells.map((_, k) => textAt(r, k).tr
 /** The row a look is from, by its first words. */
 const rowSaid = (r: RowLine): string => `"${shortWords(firstWords(r)) ?? ""}"`;
 
-/** A base row that shows a state's look, and whether it still says that state after the save. */
+/** A row that shows a state's look, and whether it still says that state after the save. */
 interface Shows {
-  readonly row: BaseEntry;
+  readonly row: StateRow;
   readonly still: boolean;
 }
 
@@ -154,8 +113,9 @@ function shows(s: States, col: StateColumn, word: string): Shows | undefined {
   const says = (r: RowLine | undefined): boolean =>
     r !== undefined && wordOf(textAt(r, col.by)) === word;
   const first = s.rows[col.rows.get(word) ?? -1];
-  const still = s.rows.find((b) => says(lineOf(b)) && says(s.now.get(b.anchor)));
-  return first === undefined ? undefined : { row: still ?? first, still: still !== undefined };
+  const still = s.rows.find((r) => r.anchor !== null && says(r.line) && says(s.now.get(r.anchor)));
+  const row = still ?? first;
+  return row === undefined ? undefined : { row, still: still !== undefined || row.key !== undefined };
 }
 
 /** What the save says of a row's state: the look its cells took with it, or that no row has one for it. */
@@ -164,8 +124,8 @@ function said(s: States, col: StateColumn, k: number, word: string, as: Shows | 
   const what = row ? `the row of "${word}"` : `"${word}"`;
   if (as === undefined)
     return `${what} has no ${col.fill ? "fill" : "colour of its own"}, since no other row of the table says it: ${col.fill ? "[shaded RRGGBB]" : "[words]{colour RRGGBB}"} on its line gives it one`;
-  const line = lineOf(as.row);
-  return `${what} ${lookSaid(line, k, col)}, as the row of ${rowSaid(line)} ${as.still ? "is" : "was"}`;
+  const { line, key } = as.row;
+  return `${what} ${lookSaid(line, k, col)}, as ${key ?? `the row of ${rowSaid(line)} ${as.still ? "is" : "was"}`}`;
 }
 
 /** Another author's pending change of a cell's look in the row, which a fill written on it would alter. */
@@ -175,8 +135,8 @@ const theirs = (e: Entry): PendingChange | undefined =>
     : undefined;
 
 /** What the save says of a cell that keeps its look while another author's change of it is pending. */
-function heldSaid(word: string, by: PendingChange, as: BaseEntry, k: number): string {
-  const fill = fillAt(lineOf(as), k);
+function heldSaid(word: string, by: PendingChange, as: StateRow, k: number): string {
+  const fill = fillAt(as.line, k);
   const line = fill === null ? "take its [shaded …] off the line" : `write [shaded ${fill}] on the line`;
   return `"${word}" keeps the fill its cell had, since ${by.author}'s change of it is pending: accept or reject that on its ↳ line and save, then ${line}`;
 }
@@ -207,11 +167,16 @@ function dressing(line: RowLine, was: RowLine | null, k: number, col: StateColum
 }
 
 /** Cell `k` of a row the save adds in the look of `as`'s, or in none where no row has its word. */
-function dressNew(d: Dress, s: States, k: number, as: BaseEntry | undefined, col: StateColumn): void {
-  if (col.fill) d.fills[k] = (as === undefined ? null : fillAt(lineOf(as), k)) ?? "none";
+function dressNew(d: Dress, s: States, k: number, as: StateRow | undefined, col: StateColumn): void {
+  if (col.fill) d.fills[k] = (as === undefined ? null : fillAt(as.line, k)) ?? "none";
   if (!col.words) return;
-  d.like[k] = as?.anchor ?? "plain";
-  if (as === undefined) d.cells[k] = marked(d.cells[k] ?? [], sharedMarks(s, k));
+  const [now, like] = [d.cells[k] ?? [], as?.line.cells[k] ?? []];
+  const [one, its] = [now[0], like[0]];
+  // The insert gives a cell's words the look of another row's first ones: any other look goes on the words here.
+  const own = as === undefined || as.anchor === null || (its !== undefined && !oneLook(its));
+  d.like[k] = own ? "plain" : as.anchor;
+  const alone = now.length === 1 && like.length === 1 && one !== undefined && its !== undefined;
+  if (own) d.cells[k] = marked(alone ? [inLookOf(one, its)] : now, sharedMarks(s, k));
 }
 
 /** A state left in the colour of another, `look`, as its row's line has it now; null where it is not. */
@@ -229,15 +194,15 @@ function inAnothers(s: States, col: StateColumn, text: string, look: string, was
       : its === ""
         ? "taken off its line, it stands plain as its own do"
         : `${write(its)} gives it its own`;
-  const whose = `"${textAt(lineOf(from.row), col.by).trim()}"`;
+  const whose = `"${textAt(from.row.line, col.by).trim()}"`;
   return { words: text, look, seen: `stands in ${look}, which ${from.still ? "is" : "was"} ${whose} in this table`, fix: own };
 }
 
 /** Each row's state in column `col.by` before the save and after it, of the rows it keeps. */
 const namesOf = (s: States, col: StateColumn): [string, string][] =>
-  s.rows.flatMap((b) => {
-    const now = s.now.get(b.anchor);
-    return now === undefined ? [] : [[wordOf(textAt(lineOf(b), col.by)), wordOf(textAt(now, col.by))]];
+  s.rows.flatMap((r) => {
+    const now = r.anchor === null ? undefined : s.now.get(r.anchor);
+    return now === undefined ? [] : [[wordOf(textAt(r.line, col.by)), wordOf(textAt(now, col.by))]];
   });
 
 /** The row's line in its states' looks, and what the save says of them, by the column of the state. */
@@ -266,7 +231,7 @@ function dress(e: Entry, s: States): Dress & { readonly said: ReadonlyMap<number
     if (text !== "" && typedFill(line, was, k) === null && (k === col.by || !told.has(col.by)))
       told.set(col.by, { said: said(s, col, k, text, from) });
     if (e.base === null) dressNew(d, s, k, as, col);
-    else if (as !== undefined) dressOld(d, lineOf(e.base), k, lineOf(as), col);
+    else if (as !== undefined) dressOld(d, lineOf(e.base), k, as.line, col);
   });
   s.columns.forEach((col, k) => {
     const text = col === null || told.has(col.by) ? null : turned(line, was, k, col);

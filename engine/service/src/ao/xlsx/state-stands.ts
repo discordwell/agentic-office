@@ -8,7 +8,8 @@ import type { SheetEdit } from "./edits.ts";
 import { linesMoved } from "./lines-moved.ts";
 import { grown } from "./new-looks.ts";
 import { cellKey } from "./sheet.ts";
-import { dressOf, type States, type Written } from "./state-columns.ts";
+import { placeSaid, type States, type Written } from "./state-columns.ts";
+import { dressOf } from "./state-dress.ts";
 import { shownText } from "./text.ts";
 
 /** A cell the save gives a state that its colour goes with. */
@@ -40,10 +41,13 @@ const saying = (s: States): (readonly [StateColumn, number])[] => {
   return [...by.values()];
 };
 
-/** The cell of the block's column `k` that shows `word`'s look once the save is written; null where it deletes that row. */
+/** The cell that shows `word`'s look in the block's column `k` once the save is written; null where it deletes that row. */
 function showing(s: States, col: StateColumn, k: number, word: string, now: (row: number, col: number) => Area | null): string | null {
   const n = s.still(word, col.by) ?? col.rows.get(word);
-  const at = n === undefined ? null : now(s.block.data.first + n, s.block.left + k);
+  if (n === undefined) return null;
+  const place = s.place(n, k);
+  const at = place.sheet === null ? now(place.row, place.col) : null;
+  if (place.sheet !== null) return placeSaid(place);
   return at === null ? null : cellKey(at.top, at.left);
 }
 

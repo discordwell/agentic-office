@@ -8,7 +8,8 @@ import type { SheetEdit } from "./edits.ts";
 import { linesMoved } from "./lines-moved.ts";
 import { grown } from "./new-looks.ts";
 import { cellKey } from "./sheet.ts";
-import { PLAIN, type Dress, type States } from "./state-columns.ts";
+import { placeSaid, type States } from "./state-columns.ts";
+import { PLAIN, type Dress } from "./state-dress.ts";
 import { wordsOf } from "./typed-words.ts";
 
 type Look = Extract<SheetEdit, { kind: "look" }>;
@@ -49,7 +50,7 @@ export function columnLooks(s: States, edits: readonly SheetEdit[]): Look[] {
     const dress = (n: number, col: number): Taken => {
       const as = by.own.rows.get(typed.get(cellKey(data.first + n, col)) ?? "");
       if (as !== undefined)
-        return { target: targetOf(s.dress(as, k), by.own), why: `as ${cellKey(data.first + as, e.after)} has with that word` };
+        return { target: targetOf(s.dress(as, k), by.own), why: `as ${placeSaid(s.place(as, k))} has with that word` };
       const target = targetOf(by.plain === null ? PLAIN : s.dress(n, by.plain), by.own);
       return { target, why: `as column ${letters}'s looks go with its own words` };
     };

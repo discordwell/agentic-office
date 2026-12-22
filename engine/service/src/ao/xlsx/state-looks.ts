@@ -11,7 +11,8 @@ import type { From, SheetEdit } from "./edits.ts";
 import { linesMoved } from "./lines-moved.ts";
 import { grown } from "./new-looks.ts";
 import { cellKey, type SheetLayout } from "./sheet.ts";
-import { PLAIN, statesOf, type Dress, type States, type Typed, type Written } from "./state-columns.ts";
+import { placeSaid, statesOf, type States, type Typed, type Written } from "./state-columns.ts";
+import { PLAIN, type Dress } from "./state-dress.ts";
 import { columnLooks } from "./state-new-columns.ts";
 import { statesGiven, type StateGiven } from "./state-stands.ts";
 import { wordsOf } from "./typed-words.ts";
@@ -116,8 +117,8 @@ function dressed(s: States, w: Written, k: number): { readonly dress: Dress; rea
   const still = s.still(wordOf(typed), col.by);
   const n = still ?? col.rows.get(wordOf(typed));
   if (n !== undefined) {
-    const at = cellKey(s.block.data.first + n, s.block.left + k);
-    return { dress: s.dress(n, k), said: `as "${typed.trim()}" ${still === null ? "had" : "has"} in ${at}` };
+    const has = still !== null || n > s.block.data.last - s.block.data.first;
+    return { dress: s.dress(n, k), said: `as "${typed.trim()}" ${has ? "has" : "had"} in ${placeSaid(s.place(n, k))}` };
   }
   if (!isNew || !col.sure) return null;
   return {
@@ -181,8 +182,9 @@ export function stateLooks(
   edits: readonly SheetEdit[],
 ): { readonly looks: readonly Look[]; readonly given: readonly StateGiven[] } {
   const [looks, given]: [Look[], StateGiven[]] = [[], []];
+  const sheets = [...layouts];
   const bySheet = Map.groupBy(edits.filter((e) => e.kind !== "tab"), (e) => e.sheet);
-  for (const base of layouts) {
+  for (const base of sheets) {
     const sheet = model.sheets.find((x) => x.name === base.name);
     const own = ownOf(bySheet.get(base.name) ?? []);
     const wider = own.edits.some((e) => e.kind === "insert" && e.axis === "cols");
@@ -198,7 +200,7 @@ export function stateLooks(
         const text = own.gone.has(row) ? null : words.get(row)?.get(k);
         return typeof text === "string" ? wordOf(text) : text;
       };
-      const states = rows.length === 0 && !wider ? null : statesOf(model, sheet, base, block, typed);
+      const states = rows.length === 0 && !wider ? null : statesOf(model, sheet, sheets, base, block, typed);
       if (states === null) continue;
       looks.push(...columnLooks(states, own.edits));
       for (const w of rows) {

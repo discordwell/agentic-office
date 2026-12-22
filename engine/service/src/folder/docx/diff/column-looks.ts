@@ -10,7 +10,9 @@ import type { Collect } from "./collect.ts";
 import { addedRuns, baseInPlaces, basePlaces, inPlaces, type Aligned } from "./columns.ts";
 import type { RowLine } from "./line.ts";
 import type { Entry } from "./seq.ts";
-import { dressStates, fillAt, inLookOf, statesOf, textAt } from "./states.ts";
+import { fillAt, lineOf, textAt } from "./state-cells.ts";
+import { statesOf, type StateRow } from "./state-rows.ts";
+import { dressStates, inLookOf } from "./states.ts";
 
 interface Beside {
   readonly base: number;
@@ -20,7 +22,7 @@ interface Beside {
 /** A new cell's fill, as NewBlock.fills, and the row whose cell in its neighbour's place its words look like. */
 interface Look {
   readonly fill: string | null;
-  readonly as: BaseEntry | null;
+  readonly as: StateRow | null;
 }
 /** The look of a new cell of `line` in place `j`; `row`: the base row whose fill it takes where it says no state. */
 type LookIn = (line: RowLine, row: BaseEntry | null) => Look;
@@ -36,11 +38,11 @@ function readingOf(view: BaseView, base: readonly BaseEntry[], j: number, beside
   const by = states === null ? null : besideState(states.columns, beside.base, beside.where === "after" ? 1 : -1);
   if (states === null || by === null) return null;
   const { own, plain } = by;
-  const fill = (b: BaseEntry | null, k: number | null): string | null =>
-    own.fill ? ((b === null ? null : fillAt(b.line as RowLine, k ?? -1)) ?? "none") : null;
+  const fill = (b: Pick<StateRow, "line"> | null, k: number | null): string | null =>
+    own.fill ? ((b === null ? null : fillAt(b.line, k ?? -1)) ?? "none") : null;
   const look: LookIn = (line, row) => {
     const as = states.rows[own.rows.get(wordOf(textAt(line, j))) ?? -1] ?? null;
-    return { fill: as === null ? fill(row, plain) : fill(as, beside.base), as };
+    return { fill: as === null ? fill(row === null ? null : { line: lineOf(row) }, plain) : fill(as, beside.base), as };
   };
   return { look, words: own.words };
 }
@@ -94,7 +96,7 @@ export function freshLooks(
     const row = rows.slice(0, k).findLast((x) => body(x.base))?.base ?? base.find(body) ?? null;
     const { fill, as } = reading.look(line, base.find((b) => b.anchor === row?.anchor) ?? null);
     const fills = line.cells.map((_, c) => line.fills?.[c] ?? (c === j ? fill : null));
-    const its = as === null ? undefined : (as.line as RowLine).cells[beside.base]?.[0];
+    const its = as === null ? undefined : as.line.cells[beside.base]?.[0];
     const cells = line.cells.map((ps, c) => (c === j && its !== undefined ? ps.map((p) => inLookOf(p, its)) : ps));
     e.line = { ...line, cells, fills };
     if (reading.words) e.cellsLike = line.cells.map((_, c) => (c === j ? "plain" : (e.cellsLike?.[c] ?? null)));
