@@ -74,11 +74,14 @@ export function setupChange(
   };
 }
 
-/** The base's last line, ⟦end of the document⟧, and the body's last block, which names the last section. */
+/**
+ * The base's last line, ⟦end of the document⟧, and the body's last block, which names the last section. The line is in
+ * the last body file that holds any: one whose blocks a save took out stays in the turn, empty (render/split.ts).
+ */
 export function endOfBase(
   view: BaseView,
 ): { readonly line: Fixed; readonly anchor: AnchorId } | null {
-  const file = view.files.get("body")?.at(-1);
+  const file = view.files.get("body")?.findLast((f) => f.text.trim() !== "");
   const line =
     file === undefined ? undefined : readFolderFile(file, file.text).lines.find(isEndLine);
   const last = view.groups.get("body")?.at(-1);

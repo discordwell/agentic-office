@@ -332,6 +332,9 @@ const listed = <T>(items: readonly T[], text: (x: T) => string, what: string): s
 const unasked = (c: Shown): boolean =>
   (c.k === "op" && c.unasked === true) || (c.k === "deleted" && c.emptied === true);
 
+/** A save with nothing to write, of edits the file already holds. */
+export const NONE_NEEDED = "no change was needed, since your edits are already as the file has them";
+
 /** Why a save that read every edit wrote nothing. */
 function noneNeeded(notes: readonly FolderNote[]): string {
   if (notes.some((n) => n.note === "label_left_out"))
@@ -340,7 +343,7 @@ function noneNeeded(notes: readonly FolderNote[]): string {
     return "nothing was written, since the lines you took out of styles.md show what the file still has (below)";
   return notes.some((n) => (OWN_LINES as readonly string[]).includes(n.note))
     ? "nothing was written, since ao writes the lines you edited itself (below)"
-    : "no change was needed, since your edits are already as the file has them";
+    : NONE_NEEDED;
 }
 
 /** The first SHOWN change lines of what was asked, and every line of what no line asked; the rest counted. */

@@ -113,7 +113,7 @@ const quoted = (t: string): string =>
   `"${t.length <= QUOTE ? t : `${t.slice(0, QUOTE - 1).trimEnd()}…`}"`;
 
 /** The words where two texts differ, the words both share at each end left out. */
-function differing(a: string, b: string): readonly [string, string] {
+export function differing(a: string, b: string): readonly [string, string] {
   const x = a.trim().split(/\s+/u);
   const y = b.trim().split(/\s+/u);
   let head = 0;
