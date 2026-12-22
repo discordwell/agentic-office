@@ -140,11 +140,21 @@ function rowTold(c: Change, was: ReadonlyMap<string, PieceNode>, now: ReadonlyMa
   return said.length === 0 ? "" : `, and all its words are smaller, so that they fit: ${said.join(", ")}`;
 }
 
-/** Written changes told with the figures the save chose, as the file holds them: a picture's side, a row's words. */
+/** The members whose rows the save laid out again for a new piece. */
+export const laidIn = (written: readonly Change[]): ReadonlySet<string> => new Set(written.flatMap((c) => c.lays ?? []));
+
+/** Whether a change moves a member alone whose row then took a new piece: the row has the last word on its place. */
+export const movedOn = (c: Change, laid: ReadonlySet<string> | undefined): boolean =>
+  "move" in c.op && !("size" in c.op) && laid?.has(c.anchors[0] ?? "") === true;
+
+/** Written changes told with the figures the save chose, as the file holds them: a picture's side, a row's words and places. */
 export function figuresTold(written: readonly Change[], base: DeckBase, disk: Layout): readonly Change[] {
+  const laid = laidIn(written);
   return written.map((c) => {
     if (c.tool !== "deck.place") return c;
     const now = piecesOf(disk.base, c.slide, (f) => disk.files.get(f)?.text ?? "");
+    const box = movedOn(c, laid) ? now.get(c.anchors[0] ?? "")?.box : null;
+    if (box != null) return { ...c, what: `{${c.anchors[0] ?? ""}} moved to x ${box.x.toFixed(2)} y ${box.y.toFixed(2)}` };
     const size = c.op.size as Record<string, unknown> | undefined;
     if (size?.keepAspect === true) return { ...c, what: `${c.what}${sideTold(c, size, now)}` };
     if (!("row" in c.op)) return { ...c, what: `${c.what}${grownTold(c, now)}` };

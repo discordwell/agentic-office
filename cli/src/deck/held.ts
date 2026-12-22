@@ -26,6 +26,7 @@ import {
   type SlideDoc,
 } from "@agentic-office/service/ao/deck";
 import { isConnector } from "./arrows.ts";
+import { laidIn, movedOn } from "./box-move.ts";
 import { arrowUnheld } from "./held-arrow.ts";
 import { isDeletion, isHeight, sameInch, type Change } from "./change.ts";
 import { isMasterOp } from "./diff-master.ts";
@@ -57,6 +58,8 @@ export interface ReadBack {
   readonly made: ReadonlyMap<string, string>;
   /** The anchors of the new pieces the save made, which the agent's lines of them now carry. */
   readonly pieces: readonly string[];
+  /** The members the save laid out again with their rows (laidIn). */
+  readonly laid?: ReadonlySet<string>;
 }
 
 /** The pieces an agent's line may name: the base's, and the new ones the save made. */
@@ -564,7 +567,7 @@ function heldOne(
     mine: asWritten(c, parseSlide(text, knownMine(r), r.base.layouts)),
     disk: parseSlide(now, knownOf(r.disk.base), r.disk.base.layouts),
     old,
-    place: isHeight(c) ? { h: Number(c.op.height) } : c.tool === "deck.place" ? placed(c.op) : {},
+    place: isHeight(c) ? { h: Number(c.op.height) } : c.tool !== "deck.place" || movedOn(c, r.laid) ? {} : placed(c.op),
     fact: factSet(c),
     off: offOf(c),
     given: givenFacts(r.disk, c.anchors[0]),
@@ -609,7 +612,7 @@ export function unheldOf(
     const a = bulletGiven(c);
     return a === null ? [] : [[a, BULLET] as const];
   });
-  const rb = { ...r, base: { ...r.base, bullets: [...r.base.bullets, ...drawn] } };
+  const rb = { ...r, base: { ...r.base, bullets: [...r.base.bullets, ...drawn] }, laid: laidIn(written) };
   const old = anchorsIn(Object.values(r.base.files));
   const copies = new Set(changes.filter((c) => "duplicate" in c.op).map((c) => c.at.file));
   const moved = movedOf(r.base.files["theme.md"] ?? "", r.disk.files.get("theme.md")?.text ?? "");

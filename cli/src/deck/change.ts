@@ -60,6 +60,8 @@ export interface Change {
   readonly from?: Change;
   /** A place of a group's member: the groups that hold it, which move first where the save moves them too. */
   readonly within?: readonly string[];
+  /** The members whose rows a new piece's change lays out again: each stands where the row then has it, not where a move of its own put it. */
+  readonly lays?: readonly string[];
   /** A move's or size's box as the base had it, `x 5.50 y 4.50`, which a refusal asks written back. */
   readonly was?: string;
   /**

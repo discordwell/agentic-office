@@ -194,6 +194,7 @@ export function rowChange(
     [a, ...row],
     c.slide,
   );
+  const laid = { ...add, lays: [main, ...beside].flatMap((r) => r.row.map((m) => m.anchor ?? "")) };
   // A line of words alone names no piece whose line they are.
-  return only === undefined || only.x.kind === null ? [add] : [{ ...add, makes: pieceKey(c.file, only.x.line) }, ...only.look];
+  return only === undefined || only.x.kind === null ? [laid] : [{ ...laid, makes: pieceKey(c.file, only.x.line) }, ...only.look];
 }

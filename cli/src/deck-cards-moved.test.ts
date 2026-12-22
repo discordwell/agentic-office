@@ -125,3 +125,21 @@ describe("a card typed before the first of its row", () => {
     expect(cards(file)[0]?.[0]).toBe("Sow");
   });
 });
+
+describe("a card typed anew in the save that moves others of its row", () => {
+  it.each([
+    ["after the one that moves", (typed: string, [sow = "", weed = "", lift = ""]: readonly string[]) => [weed, sow + typed, lift], ["Weed", "Sow", "Sieve", "Lift"]],
+    ["after one that makes room", (typed: string, [sow = "", weed = "", lift = ""]: readonly string[]) => [lift, sow, weed + typed], ["Lift", "Sow", "Weed", "Sieve"]],
+  ])("goes in where its lines stand, %s", async (_, change, headings) => {
+    const file = await steps(["Sow", "Weed", "Lift"], "row · x 0.60 y 1.85 w 12.00 h 1.80");
+    const s = await arranged(file, (lines) => change("  - heading: Sieve\n    text: Mesh\n", lines));
+    expect(s.exit, s.text).toBe(0);
+    const text = readFileSync(slidePath(file, 2), "utf8");
+    expect([...text.matchAll(/\*\*(\w+)\*\*/gu)].map((m) => m[1])).toEqual(headings);
+    const lefts = [...text.matchAll(/^ {2}\{\w+\} rounded rectangle · x (\S+)/gmu)].map((m) => Number(m[1]));
+    expect(lefts).toEqual([...lefts].sort((a, b) => a - b));
+    expect(lefts).toHaveLength(4);
+    for (const [, card = "", x = ""] of s.text.matchAll(/\{(\w+)\} moved to x (\S+)/gu)) expect(text).toContain(`{${card}} rounded rectangle · x ${x} `);
+    expect((await ao("save", file)).text).toMatch(/^Nothing to save/u);
+  });
+});
