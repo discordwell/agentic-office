@@ -14,7 +14,7 @@ function endedAbove(c: Ctx, at: string): Ctx["ranges"][number] | undefined {
     .filter((r) => r.area.bottom < top && left >= r.area.left && left <= r.area.right)
     .toSorted((a, b) => b.area.bottom - a.area.bottom)[0];
   if (last === undefined || last.area.bottom === top - 1) return last;
-  const above = c.rows.get(top - 1)?.[left - (c.under.get(top - 1) ?? left)];
+  const above = c.rows.get(top - 1)?.[left - (c.under.get(top - 1)?.left ?? left)];
   return above?.trimStart().startsWith("→") === true ? last : undefined;
 }
 
