@@ -160,7 +160,7 @@ function astrayUntrue(all: readonly Astray[]): Untrue[] {
   const moved = all.filter((a) => a.now !== null);
   const [first] = moved;
   const at = listed([
-    ...moved.slice(0, MOVED).map(where),
+    ...new Set(moved.slice(0, MOVED).map(where)),
     ...(moved.length > MOVED ? [plural(moved.length - MOVED, "more place")] : []),
   ]);
   const writes = moved.slice(0, MOVED).map((a) => `"${a.now ?? ""}"`);
