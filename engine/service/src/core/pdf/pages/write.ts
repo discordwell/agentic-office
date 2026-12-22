@@ -165,13 +165,16 @@ function factsOf(run: Run, part: Part, b: Built): PagesFileFacts {
     bookmarks: b.marks?.kept ?? 0,
     renamed: b.kept.renamed,
     unread: b.unread,
-    apart: b.kept.apart.flatMap(({ field, of }) =>
-      [...new Set(of.map((n) => names.get(n.now)))].map((file) => ({
+    apart: b.kept.apart.flatMap(({ field, of }) => {
+      // Without one of the fields it reads it is no longer computed, whatever the others are.
+      const gone = of.filter((n) => !names.has(n.now));
+      if (gone.length > 0) return [{ field, of: gone.map((n) => n.was), now: null }];
+      return [...new Set(of.map((n) => names.get(n.now)))].map((file) => ({
         field,
         of: of.filter((n) => names.get(n.now) === file).map((n) => n.was),
         now: file === undefined ? null : { file },
-      })),
-    ),
+      }));
+    }),
     signatures: b.signed,
     droppedBookmarks: b.marks?.dropped ?? [],
     actingBookmarks: b.marks?.acting ?? [],

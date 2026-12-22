@@ -108,3 +108,51 @@ it("computes a total swapped in for the form's own from the fields it now stands
   await filled(f, 0, "500");
   expect(values(f)).toEqual(["500", "20", "520"]);
 });
+
+/** The slip over two pages: one amount on the first, the other and their sum on the second (objects 8 to 10). */
+const parted = (title: string, dunnage: string, ballast: string, laden: string): Uint8Array =>
+  textPdf(
+    [
+      { lines: [`${title} dunnage`], keys: " /Annots [8 0 R]" },
+      { lines: [`${title} ballast and sum`], keys: " /Annots [9 0 R 10 0 R]" },
+    ],
+    " /AcroForm << /Fields [8 0 R 9 0 R 10 0 R] /CO [10 0 R] /DR << /Font << /F1 7 0 R >> >> >>",
+    [field("Dunnage", dunnage, 600, 3), field("Ballast", ballast, 600, 4), field("Laden", laden, 560, 4, sum)],
+  );
+
+/** page-order.md of an opened file, its lines as `change` has them, saved. */
+async function reordered(file: string, change: (pages: string[]) => string[]): Promise<string> {
+  await runAo(["open", file], {});
+  const order = join(`${file}.ao`, "page-order.md");
+  const lines = readFileSync(order, "utf8").trimEnd().split("\n");
+  const first = lines.findIndex((l) => /\bpage 1\b/u.test(l));
+  writeFileSync(order, `${[...lines.slice(0, first), ...change(lines.slice(first))].join("\n")}\n`);
+  return (await runAo(["save", file], {})).text;
+}
+
+it("takes the calculation out of a total one of whose fields left with its page, as no viewer may compute it then", async () => {
+  const f = besides({ "wherry.pdf": parted("Wherry", "141", "20", "161") })["wherry.pdf"] ?? "";
+  expect(readFileSync(f, "latin1")).toContain("AFSimple_Calculate");
+  const said = await reordered(f, (pages) => pages.slice(1));
+  expect(said).toContain(
+    'No longer computed: the field "Laden" of wherry.pdf, as the "Dunnage" it reads is not in wherry.pdf with it. It keeps the value it has.',
+  );
+  const now = readFileSync(f, "latin1");
+  expect(now).not.toContain("AFSimple_Calculate");
+  expect(now).not.toMatch(/\/CO\b/u);
+  expect(values(f)).toEqual(["20", "161"]);
+  // It is a field like any other: a save writes the value typed for it.
+  await filled(f, 1, "20");
+  expect(values(f)).toEqual(["20", "20"]);
+});
+
+it("keeps a total computed when a page it reads is swapped for a newer copy in one save", async () => {
+  const f = besides({
+    "wherry.pdf": parted("Wherry", "141", "20", "161"),
+    "newer.pdf": parted("Wherry", "100", "20", "120"),
+  })["wherry.pdf"] ?? "";
+  const said = await reordered(f, (pages) => ['page 1 of "newer.pdf"', ...pages.slice(1)]);
+  expect(said).toContain('Check its value: the field "Laden" of wherry.pdf is computed from "Dunnage"');
+  await filled(f, 0, "110");
+  expect(values(f).toSorted()).toEqual(["110", "130", "20"]);
+});

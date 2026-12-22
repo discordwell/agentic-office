@@ -96,10 +96,20 @@ export interface KeptFields {
   /** The kept fields, by their names in the result, with a script that may name a renamed field in a way ao does not read. */
   readonly unread: readonly string[];
   /** The kept fields, by their names in the result, computed from fields that did not come: those names, and now. */
-  readonly apart: readonly {
-    readonly field: string;
-    readonly of: readonly { readonly was: string; readonly now: string }[];
-  }[];
+  readonly apart: readonly Apart[];
+  /**
+   * Whether a kept field computed from others is no longer: one it reads is in the result under no file's name. It is
+   * written without its calculation and its place in their order, so no viewer computes it from the rest. Asked once
+   * every file's fields are named.
+   */
+  stilled(ref: ObjRef): boolean;
+}
+
+/** A kept field computed from fields of its file that did not come: each as its script named it, and names it now. */
+interface Apart {
+  readonly ref: ObjRef;
+  readonly field: string;
+  readonly of: readonly { readonly was: string; readonly now: string }[];
 }
 
 /** The fields of the file that a script's strings name and that did not come. */
@@ -136,9 +146,16 @@ function namesInResult(
     unread: [...new Set(unread.map(({ field }) => now(field)))],
     apart: nodes.flatMap((n) => {
       const of = gone(fieldScripts(doc, pdfRef(n.ref)).c ?? "").map((was) => ({ was, now: now(was) }));
-      return of.length === 0 ? [] : [{ field: now(n.name), of }];
+      return of.length === 0 ? [] : [{ ref: n.ref, field: now(n.name), of }];
     }),
   };
+}
+
+/** A field without its calculation; its other scripts, as its format's, stay. */
+function uncomputed(doc: ObjectDoc, field: PdfValue): PdfValue {
+  const more = new Map(dictOf(at(doc, field, "AA")) ?? []);
+  more.delete("C");
+  return withKey(field, "AA", more.size === 0 ? null : { t: "dict", v: more });
 }
 
 /** What the forms before a file's have taken, which grows by the file's, and the file's name, null for the one written into. */
@@ -177,12 +194,15 @@ export function keptFields(
   const names = namesInResult(doc, tree, nodes, before);
   const cut = new Set([...tree.nodes.keys()].filter((r) => kept.get(r) !== true));
   const look = roots.length === 0 ? null : keptLook(doc, before.looks);
+  const stilled = (ref: ObjRef): boolean =>
+    names.apart.some((a) => a.ref === ref && a.of.some((n) => !before.taken.fields.has(n.now)));
   return {
     roots,
     count,
     cut,
     look,
     ...names,
+    stilled,
     instead(ref) {
       const node = tree.nodes.get(ref);
       if (node === undefined || kept.get(ref) !== true) return null;
@@ -190,6 +210,7 @@ export function keptFields(
       if (value === null || dictOf(value) === null) return null;
       const kids = node.kids.filter((k) => kept.get(k) === true);
       if (kids.length !== node.kids.length) value = withKey(value, "Kids", pdfArray(kids.map(pdfRef)));
+      if (stilled(ref)) value = uncomputed(doc, value);
       const root = roots.includes(ref);
       value = look?.instead(value, root) ?? value;
       const name = root ? names.renames.get(node.own ?? "") : undefined;

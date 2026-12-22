@@ -97,7 +97,7 @@ function scriptLines(f: PagesFileFacts, of: string, result: string): string[] {
     ...f.apart.map(({ field, of: read, now }) =>
       now !== null
         ? `Check its value: the field ${quoted(field)} ${of} is computed from ${listed(read.map(quoted))}, and ${nowRead(read.length, now.file, of, result)}.`
-        : `No longer computed: the field ${quoted(field)} ${of}, as the ${listed(read.map(quoted))} it reads ${read.length === 1 ? "is" : "are"} not in ${result} with it. It keeps the value it has.`,
+        : `No longer computed: the field ${quoted(field)} ${of}, as the ${listed(read.map(quoted))} it reads ${read.length === 1 ? "is" : "are"} not in ${result} with it. It keeps the value it has. Its calculation is taken out.${f.file === null ? " A page replaced by its newer copy in one save keeps such a total computed." : ""}`,
     ),
     ...(on.length === 0
       ? []

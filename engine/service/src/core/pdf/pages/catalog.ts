@@ -57,7 +57,7 @@ export function formOf(parts: readonly FormPart[], xfa: PdfValue | null): PdfVal
     const co = arrayOf(at(p.doc, at(p.doc, catalogOf(p.doc), "AcroForm"), "CO")) ?? [];
     return co.flatMap((c) => {
       const r = refOf(c);
-      return r === null || p.kept.cut.has(r) ? [] : (p.copy.ref(r) ?? []);
+      return r === null || p.kept.cut.has(r) || p.kept.stilled(r) ? [] : (p.copy.ref(r) ?? []);
     });
   });
   if (order.length > 0) out.set("CO", pdfArray(order.map(pdfRef)));
