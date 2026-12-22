@@ -15,13 +15,13 @@ const SIDE = { before: "before", above: "before", after: "after", below: "after"
 const sideOf = (w = ""): string => SIDE[w.toLowerCase() as keyof typeof SIDE] ?? "after";
 const LINES: Readonly<Record<string, string>> = { single: "1", "one and a half": "1.5", double: "2", triple: "3" };
 
-const STOP = new RegExp(`^${LENGTH}(?: (left|cent(?:er|re)(?:ed)?|right|decimal))?(?: (?:with )?(dotted|dashed|underlined)(?: leaders?)?)?$`, "iu");
+const STOP = new RegExp(`^${LENGTH}(?: (left|cent(?:er|re)(?:ed)?|right|decimal))?(?: (?:with )?(dotted|dashed|underlined?)(?: leaders?)?)?$`, "iu");
 /** Tab stops as the folder writes them, `tabs 216 pt, 432 pt right dotted`; null where a part is none. */
 function stopsTyped(list: string, side = ""): string | null {
   const stops = list.split(/,\s*| and /u).map((x) => {
     const [, n, unit, own = side, leader] = STOP.exec(x) ?? [];
     const at = own.toLowerCase().replace(/^cent.*/u, "center").replace("left", "");
-    return n === undefined ? null : [pt(n, unit), at, leader?.toLowerCase() ?? ""].filter((w) => w !== "").join(" ");
+    return n === undefined ? null : [pt(n, unit), at, leader?.toLowerCase().replace(/^underline$/u, "underlined") ?? ""].filter((w) => w !== "").join(" ");
   });
   return stops.includes(null) ? null : `tabs ${stops.join(", ")}`;
 }
