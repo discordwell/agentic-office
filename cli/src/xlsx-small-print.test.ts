@@ -40,13 +40,17 @@ async function tools(where: readonly string[] = [`C2: ${NOTE}`]): Promise<{ file
   return { file, text: await save(file) };
 }
 
-/** The percent the saved file's first sheet prints at. */
-function scaleOf(file: string): number {
+/** How the saved file's first sheet prints. */
+function pagesOf(file: string): ReturnType<typeof printPagesOf> {
   const m = modelOf(new Uint8Array(readFileSync(file)));
   if (typeof m === "string") throw new Error(m);
   const [s] = m.model.sheets;
-  return s === undefined ? Number.NaN : printPagesOf(m.model, s).scale;
+  if (s === undefined) throw new Error("no sheet");
+  return printPagesOf(m.model, s);
 }
+
+/** The percent the saved file's first sheet prints at. */
+const scaleOf = (file: string): number => pagesOf(file).scale;
 
 /** The lines a flag gives for format.md. */
 const formatLines = (line: string): string[] =>
@@ -101,6 +105,65 @@ describe("a sheet one page wide that prints too small to read", () => {
     const after = await save(file);
     expect(flag(after)).toBe("");
     expect(after).toContain(`prints about ${/it prints (\d+) pages across/u.exec(line)?.[1]} pages wide`);
+  });
+});
+
+const TWELVE = Array.from({ length: 12 }, (_, k) => k + 2);
+const REMARK = "The osiers by the lych gate were cut twice, once before the flood and once after it, so the later cut was thin and half of it went for wattle. ";
+
+/** A new workbook whose Sheet1 is as every new one, its rows and widths given. */
+async function osiers(rows: readonly string[], widths: string | null = null): Promise<{ file: string; text: string }> {
+  const file = join(dirname(written("seed.txt", new Uint8Array())), "Osiers.xlsx");
+  await runAo(["new", file], NO_RENDERER);
+  writeFileSync(at(file, "sheets/Sheet1.md"), `${rows.join("\n")}\n`);
+  if (widths !== null) add(file, "format.md", ["## Sheet1", `widths: ${widths}`]);
+  return { file, text: await save(file) };
+}
+
+describe("long texts in many rows", () => {
+  const table = ["1 | Osiers | Hurdles | Wattle", ...TWELVE.map((r) => `${r} | Tuft ${r} | ${r * 3} | ${r}. ${REMARK}${REMARK}`)];
+  it.each([
+    ["in the last column of a table", table, "C"],
+    ["under one another, nothing beside them", ["A1: Jottings", ...TWELVE.map((r) => `A${r}: ${r}. ${REMARK}${REMARK}`)], "A"],
+  ])("are given a column as wide as the page has room for, not wrapped in the narrow one they stand in: %s", async (_, rows, col) => {
+    const { file, text } = await osiers(rows);
+    const line = flag(text);
+    expect(formatLines(line), text).toEqual([expect.stringMatching(new RegExp(`^widths: ${col} \\d+$`, "u")), `${col}2:${col}13: wrap`]);
+    expect(promised(line)).toBe(100);
+    add(file, "format.md", formatLines(line));
+    await save(file);
+    expect(pagesOf(file)).toMatchObject({ scale: 100, wide: 1, tall: 2 });
+  });
+
+  it("are given the width where they are wrapped on several pages across, as beside many columns", async () => {
+    const stoops = Array.from({ length: 19 }, (_, k) => `Stoop ${k + 1}`).join(" | ");
+    const { file, text } = await osiers([`1 | Wherry | ${stoops} | Wattle`, ...TWELVE.map((r) => `${r} | Tuft ${r} | ${stoops.replace(/Stoop /gu, String(r))} | ${r}. ${REMARK}`)]);
+    const line = flag(text);
+    expect(line, text).toMatch(/; with `widths: U 40` and `U2:U13: wrap` under ## Sheet1 in format\.md and ` · prints column A at the left of each page` in place of/u);
+    add(file, "format.md", formatLines(line));
+    const book = at(file, "book.md");
+    writeFileSync(book, readFileSync(book, "utf8").replace("one page wide", "prints column A at the left of each page"));
+    const after = await save(file);
+    expect(after).toContain(`about ${/it prints (\d+) pages across/u.exec(line)?.[1]} pages wide`);
+  });
+});
+
+describe("a sheet of 11 point text that prints at 55% to 59% of its size", () => {
+  it.each([
+    ["a very wide column", ["1 | Osiers | Wattle", "2 | Fore | cut", "3 | Aft | left"], "B 190", "column B, 190 wide, sets its width"],
+    ["remarks in every row", ["1 | Osiers | Hurdles | Wattle", ...TWELVE.map((r) => `${r} | Tuft ${r} | ${r} | ${`${r}. ${REMARK}${REMARK}`.slice(0, 245)}`)], null, "which run past column C"],
+  ])("is flagged too, with the lines that make it print larger, and its print line says no cause: %s", async (_, rows, widths, cause) => {
+    const { file, text } = await osiers(rows, widths);
+    expect(scaleOf(file)).toBeGreaterThanOrEqual(55);
+    expect(scaleOf(file)).toBeLessThan(60);
+    const line = flag(text);
+    expect(line, text).toContain(cause);
+    expect(/^- Sheet1 prints about.*$/mu.exec(text)?.[0]).not.toMatch(/ is \d+ wide|sets the printed width/u);
+    const kept = readFileSync(at(file, "format.md"), "utf8").split("\n").filter((l) => !l.startsWith("widths:"));
+    writeFileSync(at(file, "format.md"), `${kept.join("\n").trimEnd()}\n${kept.includes("## Sheet1") ? "" : "## Sheet1\n"}${formatLines(line).join("\n")}\n`);
+    await save(file);
+    expect(scaleOf(file)).toBe(promised(line));
+    expect(scaleOf(file)).toBeGreaterThanOrEqual(70);
   });
 });
 

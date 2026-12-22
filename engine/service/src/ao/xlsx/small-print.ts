@@ -1,8 +1,9 @@
 // A sheet one page wide that prints too small to read, in a receipt's words: what sets its width, and the lines that
 // make it print larger, with the scale the sheet comes to once they are written. Where one text cut into lines down its
 // column does it, the sheet's print line has said so (core/printing splitText), and the flag leads there. Else, in this
-// order, as far as each is needed: text that runs past the last column wraps in its own; the widest columns are capped at one width, their longer texts wrapped; the page is turned; and where
-// that is still faint, as in a sheet of many columns, it prints several pages across with its first columns on each.
+// order, as far as each is needed: text that runs past the last column wraps in its own, made as wide as the page has
+// room for; the widest columns are capped at one width, their longer texts wrapped; the page is turned; and where that is
+// still faint, as in a sheet of many columns, it prints several pages across with its first columns on each.
 import { FAINT, type PrintPages } from "@agentic-office/contracts";
 import { columnLetters, formatA1, type CellAt, type XfIndex } from "@agentic-office/types";
 import { columnPoints, printEstimate, splitOf, textPoints, type PrintEstimate } from "../../core/printing/index.ts";
@@ -11,13 +12,15 @@ import { shownText } from "../../core/regions/shown.ts";
 import type { CellModel, SheetModel, WorkbookModel } from "../../core/sml/index.ts";
 import { wordsOfClass } from "./looks.ts";
 
-/** Below this percent of its size, or with its text under so many points, a print is too small to read. */
+/** Below this percent of its size, or with its text under so many points, those of 11 at FAINT, a print is too small to read. */
 const SMALL = 50;
-const LEAST = 6;
+const LEAST = (FAINT * 11) / 100;
 /** The scale the lines aim at, and the narrowest cap on the columns that still reads: upright, and turned. */
 const READABLE = 70;
 const UPRIGHT = 40;
 const TURNED = 24;
+/** The widest a column can be, in characters. */
+const WIDEST = 255;
 /** Cells or columns named one by one; past this many the rest are counted. */
 const NAMED = 4;
 
@@ -55,6 +58,41 @@ export function withoutCause(p: PrintPages): PrintPages {
   return { ...rest, widest: null, spill: null };
 }
 
+/** The sheet with columns at other widths. */
+const resized = (s: SheetModel, sizes: ReadonlyMap<number, number>): SheetModel => ({
+  ...s,
+  cols: new Map([
+    ...s.cols,
+    ...[...sizes].map(([col, size]) => {
+      const was = s.cols.get(col) ?? { hidden: false, outline: 0, xf: null };
+      return [col, { ...was, size }] as const;
+    }),
+  ]),
+});
+
+/** The columns of texts that run past the last one, each with the width its longest needs, in characters. */
+function needsOf(model: WorkbookModel, s: SheetModel, texts: readonly CellModel[]): ReadonlyMap<number, number> {
+  const out = new Map<number, number>();
+  for (const c of texts) {
+    const chars = (textPoints(model, c, shownText(c, model).shown) * widthOf(s, c.at.col)) / columnPoints(s, c.at.col);
+    out.set(c.at.col, Math.min(WIDEST, Math.max(out.get(c.at.col) ?? 0, Math.ceil(chars) + 1)));
+  }
+  return out;
+}
+
+/** The sheet with those columns as wide as it has room for at `scale` beside the others, none narrower than it is. */
+function roomy(model: WorkbookModel, s: SheetModel, needs: ReadonlyMap<number, number>, scale: number): { sheet: SheetModel; share: number } {
+  const at = (share: number): SheetModel =>
+    resized(s, new Map([...needs].map(([col, need]) => [col, Math.max(widthOf(s, col), Math.min(need, share))] as const)));
+  let [share, most] = [0, WIDEST];
+  while (share < most) {
+    const mid = (share + most + 1) >> 1;
+    if (printEstimate(model, at(mid)).bare.scale >= scale) share = mid;
+    else most = mid - 1;
+  }
+  return { sheet: at(share), share };
+}
+
 /** The widest a column may be for the sheet's columns to print at `READABLE`, from the scale they print at now. */
 function capOf(s: SheetModel, e: PrintEstimate): number {
   const cols = Array.from({ length: e.bare.last }, (_, i) => i + 1).filter((c) => columnPoints(s, c) > 0);
@@ -66,9 +104,8 @@ function capOf(s: SheetModel, e: PrintEstimate): number {
 }
 
 /** The sheet with every column wider than `cap` that wide, or as wide as the longest number in it needs. */
-function capped(model: WorkbookModel, s: SheetModel, last: number, cap: number): { sheet: SheetModel; set: number[] } {
-  const cols = new Map(s.cols);
-  const set: number[] = [];
+function capped(model: WorkbookModel, s: SheetModel, last: number, cap: number): SheetModel {
+  const sizes = new Map<number, number>();
   const need = new Map<number, number>();
   for (const r of s.cells.rowNumbers())
     for (const c of s.cells.row(r))
@@ -76,12 +113,10 @@ function capped(model: WorkbookModel, s: SheetModel, last: number, cap: number):
         need.set(c.at.col, Math.max(need.get(c.at.col) ?? 0, shownText(c, model).shown.length + 2));
   for (let col = 1; col <= last; col++) {
     const size = Math.max(cap, need.get(col) ?? 0);
-    const now = cols.get(col);
-    if (now === undefined || now.hidden || widthOf(s, col) <= size) continue;
-    cols.set(col, { ...now, size });
-    set.push(col);
+    const now = s.cols.get(col);
+    if (now !== undefined && !now.hidden && widthOf(s, col) > size) sizes.set(col, size);
   }
-  return { sheet: { ...s, cols }, set };
+  return resized(s, sizes);
 }
 
 /** The typed or worked out texts of columns `cols` longer than their column, that no wrap or merge holds in it. */
@@ -136,32 +171,45 @@ function causeOf(s: SheetModel, e: PrintEstimate): string {
   return `column${one ? "" : "s"} ${listed(wide.map((c) => columnLetters(c)))}, ${listed(wide.map((c) => String(widthOf(s, c))))} wide, set${one ? "s" : ""} its width`;
 }
 
+/** The lines of format.md that take `s` to `sheet`: its other widths, and `wrap` where a text is then too long. */
+function lookLines(model: WorkbookModel, s: SheetModel, sheet: SheetModel, texts: ReadonlyMap<number, number>): string[] {
+  const set = [...sheet.cols.keys()].filter((c) => widthOf(sheet, c) !== widthOf(s, c)).toSorted((a, z) => a - z);
+  const widths = set.map((c) => `${columnLetters(c)} ${widthOf(sheet, c)}`).join(" · ");
+  const long = longTexts(model, sheet, [...set, ...texts.keys()]);
+  return [...(set.length === 0 ? [] : [`\`widths: ${widths}\``]), ...wrapLines(model, long)];
+}
+
 /** The lines to write and the scale they come to. */
 function wayOut(model: WorkbookModel, s: SheetModel, e: PrintEstimate): string {
-  const lines = (parts: readonly string[], scale: number): string =>
-    `with ${listed(parts)}, it prints at about ${scale}%`;
-  const under = `under ## ${s.name} in format.md`;
   const spilled = e.spill === null ? [] : [e.spill.at, ...e.spill.others].flatMap((x) => s.cells.get(x.row, x.col) ?? []);
+  const needs = needsOf(model, s, spilled);
+  const said = (sheet: SheetModel, line: string | null, across = ""): string => {
+    const looks = lookLines(model, s, sheet, needs);
+    const under = looks.length === 0 ? [] : [`${listed(looks)} under ## ${s.name} in format.md`];
+    const how = [...under, ...(line === null ? [] : [`${line} on its line in book.md`])];
+    return `with ${listed(how)}, it prints ${across}at about ${printEstimate(model, sheet).bare.scale}%`;
+  };
   if (e.spill !== null && e.bare.scale >= FAINT)
-    return lines([`${listed(wrapLines(model, spilled))} ${under}`], e.bare.scale);
+    for (const [scale, least] of [[100, UPRIGHT], [READABLE, TURNED]] as const) {
+      const { sheet, share } = roomy(model, s, needs, scale);
+      if (share >= least) return said(sheet, null);
+    }
+  const wide = resized(s, needs);
   for (const landscape of s.print.landscape ? [true] : [false, true]) {
-    const page = { ...s, print: { ...s.print, landscape } };
+    const page = { ...wide, print: { ...s.print, landscape } };
     const now = printEstimate(model, page);
     const cap = capOf(page, now);
     if (cap < (landscape ? TURNED : UPRIGHT)) continue;
-    const { sheet, set } = capped(model, page, now.bare.last, cap);
-    const then = printEstimate(model, sheet).bare.scale;
-    if (then < FAINT) continue;
-    const widths = set.map((c) => `${columnLetters(c)} ${widthOf(sheet, c)}`).join(" · ");
-    const texts = [...new Set([...spilled, ...longTexts(model, sheet, set)])];
-    const looks = [...(set.length === 0 ? [] : [`\`widths: ${widths}\``]), ...wrapLines(model, texts)];
-    const turn = landscape && !s.print.landscape ? ["` · landscape` on its line in book.md"] : [];
-    return lines([...(looks.length === 0 ? [] : [`${listed(looks)} ${under}`]), ...turn], then);
+    const sheet = capped(model, page, now.bare.last, cap);
+    if (printEstimate(model, sheet).bare.scale < FAINT) continue;
+    return said(sheet, landscape && !s.print.landscape ? "` · landscape`" : null);
   }
   const keys = Math.max(1, s.frozen?.cols ?? 0);
   const key = keys === 1 ? "column A" : `columns A to ${columnLetters(keys)}`;
-  const across = printEstimate(model, { ...s, print: { ...s.print, fitWidth: false, titleCols: { first: 1, last: keys } } }).bare;
-  return `with \` · prints ${key} at the left of each page\` in place of \` · one page wide\` on its line in book.md, it prints ${across.wide} pages across at about ${across.scale}%`;
+  const print = { ...s.print, fitWidth: false, titleCols: { first: 1, last: keys } };
+  const sheet = { ...resized(s, new Map([...needs].map(([c, n]) => [c, Math.max(widthOf(s, c), Math.min(n, UPRIGHT))] as const))), print };
+  const { wide: pages } = printEstimate(model, sheet).bare;
+  return said(sheet, `\` · prints ${key} at the left of each page\` in place of \` · one page wide\``, `${pages} pages across `);
 }
 
 /**

@@ -20,7 +20,7 @@ export interface PrintPages {
   readonly mac?: { readonly tall: number; readonly scale: number };
   /** The columns of each page across, "A:D". */
   readonly columns: readonly string[];
-  /** At a scale below FAINT, the columns that take half the width: "E and F are 56 and 108 wide". */
+  /** At a scale below FAINT, the columns that take half the width: "E and F are 56 and 108 wide", "B is 190 wide". */
   readonly widest: string | null;
   /** Text that runs past the last value and sets the width: "A23's text runs to column V". */
   readonly spill: string | null;
@@ -95,7 +95,9 @@ export function printPagesText(p: PrintPages): string {
   return [
     `prints about ${wide} wide and ${p.tall} tall at about ${p.scale}% on ${p.paper}${mac}${cols}`,
     ...leftText(p),
-    ...(p.widest === null ? [] : [`columns ${p.widest}`]),
+    ...(p.widest === null
+      ? []
+      : [`${p.widest.includes(" and ") ? "columns" : "column"} ${p.widest}`]),
     ...(p.spill === null
       ? []
       : [`${p.spill} and sets the printed width${p.split === undefined ? "" : `: ${p.split}`}`]),
