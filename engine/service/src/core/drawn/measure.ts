@@ -23,6 +23,10 @@ const EMU_PER_TWIP = 635;
 const FACE = "Times New Roman";
 const POINTS = 10;
 const BREAK_AFTER = new Set([0x2d, 0x2010, 0x2012, 0x2013, 0x2014, 0x2015]);
+/** A Chinese, Japanese or Korean letter, an em wide in any of their faces; a line may break on either side of it. */
+const WIDE = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\u3000-\u303f\uff01-\uff60]/u;
+/** What starts no line: it stays with the letter before it. */
+const CLOSES = /[\p{Pe}\p{Pf}、。，．：；！？ー々]/u;
 /**
  * Word sets a single line at the larger of a face's Windows ascent plus descent and its hhea ascent, descent and line
  * gap (inferred: Calibri 1.221 em, Arial and Times New Roman 1.150). The pack's table holds the Windows pair, so the
@@ -40,6 +44,19 @@ export interface Needs {
   readonly pt: number;
   readonly lines: number;
   readonly approximate: boolean;
+}
+
+/** The same, with every line break by the widths measured: `guessed` where those are not the face's own. */
+export interface Laid extends Needs {
+  readonly guessed: boolean;
+}
+
+/** A character of a line, and what of it was measured through another face: its width, or its height alone. */
+interface Made {
+  readonly g: Glyph;
+  readonly wide: boolean;
+  readonly approximate: boolean;
+  readonly guessed: boolean;
 }
 
 type Char = readonly [string, RunProps];
@@ -68,8 +85,8 @@ const sizeOf = (props: RunProps): number => {
   return Number.isFinite(half) && half > 0 ? half / 2 : POINTS;
 };
 
-/** A character as a glyph in EMU, and whether its face was measured through another. */
-function glyphOf([ch, props]: Char): { readonly g: Glyph; readonly approximate: boolean } {
+/** A character as a glyph in EMU. */
+function glyphOf([ch, props]: Char): Made {
   const face = props.font ?? FACE;
   const [bold, italic] = [props.b === true, props.i === true];
   const answer = METRICS.face(face, bold, italic, null);
@@ -80,12 +97,28 @@ function glyphOf([ch, props]: Char): { readonly g: Glyph; readonly approximate: 
   const gap =
     answer.status === "substitute" ? 0 : (LINE_GAP[face.trim().toLowerCase()] ?? 0) / 2048;
   const lh = ((m.winAscent + m.winDescent) / m.unitsPerEm + gap) * em;
-  const approximate = !own || answer.status === "substitute" || !answer.heightsEqual;
-  if (ch === "\n") return { g: { w: 0, lh, brk: "forced" }, approximate };
+  const wide = WIDE.test(ch);
+  const guessed = !wide && (!own || answer.status === "substitute");
+  const approximate = guessed || wide || !answer.heightsEqual;
+  if (ch === "\n") return { g: { w: 0, lh, brk: "forced" }, wide, approximate, guessed };
+  if (wide) return { g: { w: em, lh, brk: "none" }, wide, approximate, guessed };
   const w = ((m.advance(cp) ?? m.unitsPerEm / 2) / m.unitsPerEm) * em;
   const brk = cp === 0x20 ? "space" : ch === "\t" ? "tab" : BREAK_AFTER.has(cp) ? "after" : "none";
-  return { g: { w, lh, brk }, approximate };
+  return { g: { w, lh, brk }, wide, approximate, guessed };
 }
+
+/** A paragraph's characters, a break let after each that stands beside an East Asian letter. */
+function glyphsOf(para: WPara): Made[] {
+  const chars = [...visible(para.pieces)];
+  const made = chars.map(glyphOf);
+  return made.map((m, k) => {
+    const next = made[k + 1];
+    const parts = m.g.brk === "none" && next !== undefined && (m.wide || next.wide) && !CLOSES.test(chars[k + 1]?.[0] ?? "");
+    return parts && next.g.brk === "none" ? { ...m, g: { ...m.g, brk: "after" } } : m;
+  });
+}
+
+const SPACE = glyphOf([" ", {}]);
 
 /** One line's height after the paragraph's line spacing, in EMU. */
 function spaced(single: number, p: ParaProps): number {
@@ -96,7 +129,7 @@ function spaced(single: number, p: ParaProps): number {
 }
 
 /** A paragraph's height to the foot of its last line, and the space after it. */
-interface Measured extends Needs {
+interface Measured extends Laid {
   readonly after: number;
 }
 
@@ -111,7 +144,7 @@ function paragraph(
   width: number,
   wrap: boolean,
 ): Measured {
-  const made = [...visible(para.pieces)].map(glyphOf);
+  const made = glyphsOf(para);
   // An empty paragraph is as tall as its mark, whose own run properties stand over its style's.
   const markProps = effectiveProps(
     sheet,
@@ -137,6 +170,7 @@ function paragraph(
     after: (p.after ?? 0) / 20,
     lines: lines.length,
     approximate: made.some((x) => x.approximate),
+    guessed: made.some((x) => x.guessed),
   };
 }
 
@@ -155,32 +189,55 @@ function propsOf(sheet: StyleSheet, para: WPara, table: string | null | undefine
 }
 
 /**
- * What a run of blocks `width` points wide needs: its paragraphs one under another. A table's paragraphs are read with
+ * A run of blocks laid out `width` points wide: its paragraphs one under another. A table's paragraphs are read with
  * and without its style's spacing, whose weight against the paragraph style's Word decides, and the less is taken.
- * Null when a block is not a paragraph (a table inside, a content control), which this does not lay out. An
- * approximate run counts only the lines its breaks make.
+ * Null when a block is not a paragraph (a table inside, a content control), which this does not lay out. `wrap` false
+ * counts only the lines its breaks make.
  */
+export function blocksLaid(
+  sheet: StyleSheet,
+  blocks: readonly WBlock[],
+  width: number,
+  table?: string | null,
+  wrap = true,
+): Laid | null {
+  const paras = blocks.flatMap((b) => (b.k === "p" ? [b] : []));
+  if (paras.length !== blocks.length || width <= 0) return null;
+  const sum = (styles: string | null | undefined): Laid => {
+    const ns = paras.map((p) => paragraph(sheet, p, propsOf(sheet, p, styles), width, wrap));
+    return {
+      pt: ns.reduce((h, n, k) => h + n.pt + (k < ns.length - 1 ? n.after : 0), 0),
+      lines: ns.reduce((k, n) => k + n.lines, 0),
+      approximate: ns.some((n) => n.approximate),
+      guessed: ns.some((n) => n.guessed),
+    };
+  };
+  const own = sum(undefined);
+  if (table === undefined) return own;
+  const styled = sum(table);
+  return styled.pt < own.pt ? styled : own;
+}
+
+/** What they need at least: a run in a face whose widths are not known counts only the lines its breaks make. */
 export function blocksNeed(
   sheet: StyleSheet,
   blocks: readonly WBlock[],
   width: number,
   table?: string | null,
 ): Needs | null {
-  const paras = blocks.flatMap((b) => (b.k === "p" ? [b] : []));
-  if (paras.length !== blocks.length || width <= 0) return null;
-  const each = (styles: string | null | undefined, wrap: boolean): Measured[] =>
-    paras.map((p) => paragraph(sheet, p, propsOf(sheet, p, styles), width, wrap));
-  const sum = (ns: readonly Measured[]): Needs => ({
-    pt: ns.reduce((h, n, k) => h + n.pt + (k < ns.length - 1 ? n.after : 0), 0),
-    lines: ns.reduce((k, n) => k + n.lines, 0),
-    approximate: ns.some((n) => n.approximate),
-  });
-  const measured = (wrap: boolean): Needs => {
-    const own = sum(each(undefined, wrap));
-    if (table === undefined) return own;
-    const styled = sum(each(table, wrap));
-    return styled.pt < own.pt ? styled : own;
-  };
-  const wrapped = measured(true);
-  return wrapped.approximate ? { ...measured(false), approximate: true } : wrapped;
+  const laid = blocksLaid(sheet, blocks, width, table);
+  return laid?.guessed === true ? blocksLaid(sheet, blocks, width, table, false) : laid;
+}
+
+/** The widest of their words, which no line narrower holds whole, and the mean width of a letter, in points. */
+export function lettersOf(blocks: readonly WBlock[]): { readonly word: number; readonly letter: number } {
+  let [word, open, sum, count] = [0, 0, 0, 0];
+  for (const { g } of blocks.flatMap((b) => (b.k === "p" ? [...glyphsOf(b), SPACE] : []))) {
+    const seen = g.brk === "none" || g.brk === "after";
+    open += seen ? g.w : 0;
+    word = Math.max(word, open);
+    if (g.brk !== "none") open = 0;
+    if (seen) [sum, count] = [sum + g.w, count + 1];
+  }
+  return { word: word / EMU_PER_PT, letter: count === 0 ? 0 : sum / count / EMU_PER_PT };
 }

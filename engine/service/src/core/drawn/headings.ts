@@ -5,7 +5,7 @@ import type { AnchorId } from "@agentic-office/types";
 import type { BoundDoc } from "../anchors/bind.ts";
 import type { ViewBlock } from "../projection/model.ts";
 import { mergePara, styleParaProps, type StyleSheet } from "../styles/index.ts";
-import type { Drawn } from "./cut.ts";
+import type { Drawn } from "./room.ts";
 
 function startsWithBreak(b: ViewBlock): boolean {
   const first = b.body.k === "text" ? b.body.inline[0] : undefined;

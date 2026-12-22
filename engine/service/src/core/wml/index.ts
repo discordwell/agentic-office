@@ -41,6 +41,9 @@ export {
 } from "./sections.ts";
 export {
   referencesOf,
+  isPaper,
+  ISO_PAPERS,
+  metricPage,
   sectionProps,
   setupOf,
   type Margins,

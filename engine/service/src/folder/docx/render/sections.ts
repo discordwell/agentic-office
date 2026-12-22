@@ -8,6 +8,8 @@ import type { StoryPlace } from "@agentic-office/contracts";
 import { advice, both, fact, type GuideLine } from "@agentic-office/contracts/folder";
 import type { AnchorId } from "@agentic-office/types";
 import {
+  isPaper,
+  ISO_PAPERS,
   sectionProps,
   setupOf,
   type Margins,
@@ -27,9 +29,7 @@ export interface SectionLines {
 
 /** The paper sizes named by name, short side then long, in twips. */
 export const PAPERS: readonly (readonly [string, number, number])[] = [
-  ["A3", 16838, 23811],
-  ["A4", 11906, 16838],
-  ["A5", 8391, 11906],
+  ...ISO_PAPERS,
   ["Letter", 12240, 15840],
   ["Legal", 12240, 20160],
 ];
@@ -52,17 +52,9 @@ export const NUMBERS_FROM = "page numbers from";
 /** "A4 portrait", or the page's width and height in points and how it lies. */
 export function paperWords(width: number, height: number): string {
   const [short, long] = [Math.min(width, height), Math.max(width, height)];
-  const named = PAPERS.find(([, s, l]) => Math.abs(s - short) <= 20 && Math.abs(l - long) <= 20);
+  const named = PAPERS.find(([, s, l]) => isPaper(short, long, s, l));
   const size = named === undefined ? `${pt(width)} × ${pt(height)} pt` : named[0];
   return `${size} ${width > height ? "landscape" : "portrait"}`;
-}
-
-/** Whether the body's last section is on a paper of ISO 216 (A3, A4, A5): a metric page, whose lengths show in mm. */
-export function metricPage(n: Named): boolean {
-  const last = sectionProps(n).at(-1);
-  if (last === undefined) return false;
-  const s = setupOf(n, last);
-  return /^A\d /u.test(paperWords(s.width, s.height));
 }
 
 export function marginWords(m: Margins): string {

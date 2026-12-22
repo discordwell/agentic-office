@@ -90,12 +90,14 @@ export interface ChangeCard {
   }[];
   /**
    * What Word draws wrong that the turn made, each at its block: words a fixed height cuts off, a heading a break
-   * leaves alone at a page's foot. `before`: the base had it there too, and the turn rewrote its words. Absent: none.
+   * leaves alone at a page's foot. `before`: the base had it there too, and the turn rewrote its words. `hair`: whole,
+   * by less room than Word may need. Absent: none.
    */
   readonly drawn?: readonly {
     readonly anchor: AnchorId;
     readonly text: string;
     readonly before?: true;
+    readonly hair?: true;
   }[];
 }
 export const NotCheckedSchema: Schema<NotChecked> = z.strictObject({
@@ -151,7 +153,12 @@ export const ChangeCardSchema: Schema<ChangeCard> = z.strictObject({
   ),
   drawn: opt(
     z.array(
-      z.strictObject({ anchor: AnchorIdSchema, text: z.string(), before: opt(z.literal(true)) }),
+      z.strictObject({
+        anchor: AnchorIdSchema,
+        text: z.string(),
+        before: opt(z.literal(true)),
+        hair: opt(z.literal(true)),
+      }),
     ),
   ),
 });

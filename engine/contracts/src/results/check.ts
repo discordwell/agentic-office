@@ -329,7 +329,8 @@ function renderDocCard(c: ChangeCard): string {
   lines.push(...notTrackedLine(c), ...figureLines(c), ...notDoneLine(c));
   lines.push(
     ...(c.drawn ?? []).map(
-      (d) => `Word draws${d.before === true ? ", as before" : ""}: {${d.anchor}} ${d.text}.`,
+      (d) =>
+        `${d.hair === true ? "By a hair" : `Word draws${d.before === true ? ", as before" : ""}`}: {${d.anchor}} ${d.text}.`,
     ),
   );
   if (c.notChecked.length > 0)

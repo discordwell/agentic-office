@@ -37,6 +37,7 @@ import {
   protectionOf,
   readBorders,
   styleBorders,
+  metricPage,
   styleParaProps,
   viewOf,
   type ContentsShown,
@@ -61,7 +62,7 @@ import { pointingOf, spansOf } from "./pointing.ts";
 import { holdsFields } from "./holds.ts";
 import { shownEditing } from "./protection.ts";
 import { shownLanguages, shownMarks, type Properties } from "./properties.ts";
-import { metricPage, sectionLines, type SectionLines } from "./sections.ts";
+import { sectionLines, type SectionLines } from "./sections.ts";
 import { standsOnOf } from "./stands-on.ts";
 import { lookOf, styleFace, styleLook, type StyleLook } from "./style-look.ts";
 import { keeps, sharedSpaces, tableLookWords } from "./table-look.ts";
@@ -108,7 +109,7 @@ export interface FolderSource {
   readonly paraLooks?: ReadonlyMap<AnchorId, readonly string[]>;
   /** Each table cell's own fill, upper-case hex, by the cell's anchor, where faces show; one with none is absent. */
   readonly cellFills?: ReadonlyMap<AnchorId, string>;
-  /** Each row's height as its line's word, by the row's anchor (sections.ts metricPage); one with none is absent. */
+  /** Each row's height as its line's word, by the row's anchor (core's metricPage); one with none is absent. */
   readonly rowHeights?: ReadonlyMap<AnchorId, string>;
   /** Each body list item's indent as look words, where faces show (core/projection/describe.ts listIndent). */
   readonly listIndents?: ReadonlyMap<AnchorId, readonly string[]>;

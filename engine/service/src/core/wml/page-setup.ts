@@ -26,6 +26,25 @@ export interface SectionSetup {
   readonly numbersFrom: number | null;
 }
 
+/** The papers of ISO 216 named by name, short side then long, in twips. */
+export const ISO_PAPERS: readonly (readonly [string, number, number])[] = [
+  ["A3", 16838, 23811],
+  ["A4", 11906, 16838],
+  ["A5", 8391, 11906],
+];
+/** Whether a page of these sides, the short one first, is this paper, to a point. */
+export const isPaper = (short: number, long: number, s: number, l: number): boolean =>
+  Math.abs(s - short) <= 20 && Math.abs(l - long) <= 20;
+
+/** Whether the body's last section is on a paper of ISO 216: a metric page, whose lengths show in mm. */
+export function metricPage(body: Named): boolean {
+  const last = sectionProps(body).at(-1);
+  if (last === undefined) return false;
+  const { width, height } = setupOf(body, last);
+  const [short, long] = [Math.min(width, height), Math.max(width, height)];
+  return ISO_PAPERS.some(([, s, l]) => isPaper(short, long, s, l));
+}
+
 const STARTS: ReadonlySet<string> = new Set([
   "nextPage",
   "continuous",
