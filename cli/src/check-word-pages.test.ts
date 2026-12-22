@@ -122,6 +122,15 @@ describe("ao check on a Word file's pages", () => {
     expect(await findings(file(sums), file(`${sums} `), cut, cut)).toEqual([]);
   });
 
+  it("names a § that a line's end parts from its number, and none of a file that writes them so", async () => {
+    const terms = "The keeper pays what § 4.3 and § 5 ask of the grower in a dry year.";
+    const drawn: Pages = [["The keeper pays what § 4.3 and §", "5 ask of the grower in a dry year."]];
+    const said =
+      '- the text, as LibreOffice ends the lines: a line ends with § and the next begins with its number: "§ 5" on page 1. Put a no-break space (U+00A0) behind each §, so that its number stays beside it.';
+    expect(await findings(lettings(para(terms)), lettings(para("Keeper.")), drawn, [["Keeper."]])).toEqual([said]);
+    expect(await findings(lettings(para(terms)), lettings(para("As § 2 says.")), drawn, [["As § 2 says."]])).toEqual([]);
+  });
+
   it("names a short table whose last rows stand alone on a page, under its header again, and none that other words follow there", async () => {
     const terms = Array.from({ length: 27 }, (_, k) => `Term ${k + 1} of the orchard is kept.`);
     const cell = (words: string, head: boolean): string => `<w:tc><w:tcPr><w:tcW w:w="4000" w:type="dxa"/></w:tcPr><w:p><w:r>${head ? "<w:rPr><w:b/></w:rPr>" : ""}<w:t>${words}</w:t></w:r></w:p></w:tc>`;

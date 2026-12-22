@@ -1,6 +1,6 @@
 // A number whose groups stand apart by plain spaces, "1 410 000", cut in two where a drawn line of a Word file ends, so
 // that a reader meets "1 410" and "000" apart. Only one a drawn page shows so is named, and one no unit tells from two
-// numbers side by side is none.
+// numbers side by side is none. The sign § at a line's end, its number on the next, is found beside it.
 import { listed, type Finding } from "@agentic-office/service/ao/check";
 import type { Laid } from "../page-note.ts";
 
@@ -42,7 +42,8 @@ function cutIn(number: string, drawn: readonly Drawn[]): CutNumber | null {
   return null;
 }
 
-export function cutNumbers({ pages, lines, placing }: Laid): CutNumber[] {
+/** The drawn lines of each of the folder's lines, a cell's by itself. */
+function drawnOf({ pages, placing }: Laid): Map<number, Drawn[]> {
   const drawn = new Map<number, Drawn[]>();
   pages.forEach((p, i) =>
     p.lines.forEach((l, k) => {
@@ -50,7 +51,12 @@ export function cutNumbers({ pages, lines, placing }: Laid): CutNumber[] {
       if (at >= 0) drawn.set(at, [...(drawn.get(at) ?? []), ...l.split("\t").map((t) => ({ text: t.trim(), page: p.page }))]);
     }),
   );
-  return lines.flatMap((l, at): CutNumber[] =>
+  return drawn;
+}
+
+export function cutNumbers(laid: Laid): CutNumber[] {
+  const drawn = drawnOf(laid);
+  return laid.lines.flatMap((l, at): CutNumber[] =>
     [...Map.groupBy(numbersIn(l.words), (n) => n)].flatMap(([number, all]) => {
       const own = drawn.get(at) ?? [];
       const whole = own.reduce((n, d) => n + d.text.split(number).length - 1, 0);
@@ -60,20 +66,41 @@ export function cutNumbers({ pages, lines, placing }: Laid): CutNumber[] {
   );
 }
 
-/** What is said of those not cut before. */
-export function cutSaid(now: readonly CutNumber[], was: readonly CutNumber[]): Finding[] {
-  const had = new Set(was.map((c) => c.number));
-  const all = now.filter((c, k) => !had.has(c.number) && now.findIndex((x) => x.number === c.number) === k);
-  if (all.length === 0) return [];
-  const each = all.slice(0, NAMED).map((c) => `"${c.number}" after "${c.left}" on page ${c.page}`);
-  const more = all.length > NAMED ? [`${all.length - NAMED} more`] : [];
-  return [
-    {
-      key: `cut numbers ${all.map((c) => c.number).join("|")}`,
-      at: "the text, as LibreOffice ends the lines",
-      seen: `${all.length === 1 ? "a number is" : "numbers are"} cut in two at the end of a line: ${listed([...each, ...more])}`,
-      fix: "Put no-break spaces (U+00A0) between the groups of each number, so that it stays on one line",
-      rank: 2,
-    },
-  ];
+/** The numbers a line starts with whose § ends the line before; a row's cells stand side by side, so none in a table. */
+export function cutSigns(laid: Laid): CutNumber[] {
+  const drawn = drawnOf(laid);
+  return laid.lines.flatMap((l, at): CutNumber[] =>
+    l.row !== undefined
+      ? []
+      : (drawn.get(at) ?? []).flatMap((d, k, own) => {
+          const number = /^\d+(?:[.:-]\d+)*/u.exec(own[k + 1]?.text ?? "")?.[0];
+          return number === undefined || !/(?:^|\s)§$/u.test(d.text) ? [] : [{ number: `§ ${number}`, left: "§", page: d.page }];
+        }),
+  );
+}
+
+const AT = "the text, as LibreOffice ends the lines";
+const first = (all: readonly string[]): string => listed([...all.slice(0, NAMED), ...(all.length > NAMED ? [`${all.length - NAMED} more`] : [])]);
+
+/** What is said of the numbers and the signs cut now; `was`: the file as it was, null where that is not known. */
+export function cutSaid(now: Laid, was: Laid | null): Finding[] {
+  const had = new Set(was === null ? [] : cutNumbers(was).map((c) => c.number));
+  const all = cutNumbers(now).filter((c, k, every) => !had.has(c.number) && every.findIndex((x) => x.number === c.number) === k);
+  // A file that has plain spaces behind its § keeps its way.
+  const signs = was?.pages.some((p) => p.lines.some((l) => /§ \d/u.test(l))) === true ? [] : cutSigns(now);
+  const numbers: Finding = {
+    key: `cut numbers ${all.map((c) => c.number).join("|")}`,
+    at: AT,
+    seen: `${all.length === 1 ? "a number is" : "numbers are"} cut in two at the end of a line: ${first(all.map((c) => `"${c.number}" after "${c.left}" on page ${c.page}`))}`,
+    fix: "Put no-break spaces (U+00A0) between the groups of each number, so that it stays on one line",
+    rank: 2,
+  };
+  const signed: Finding = {
+    key: "cut signs",
+    at: AT,
+    seen: `a line ends with § and the next begins with its number: ${first(signs.map((c) => `"${c.number}" on page ${c.page}`))}`,
+    fix: "Put a no-break space (U+00A0) behind each §, so that its number stays beside it",
+    rank: 3,
+  };
+  return [...(all.length > 0 ? [numbers] : []), ...(signs.length > 0 ? [signed] : [])];
 }

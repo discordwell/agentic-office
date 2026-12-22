@@ -20,7 +20,7 @@ import { isFew, saveNotes } from "../page-notes.ts";
 import { spillNote } from "../page-news.ts";
 import { pushedFeet } from "../typed-foot.ts";
 import { emptyColumn } from "./word-columns.ts";
-import { cutNumbers, cutSaid } from "./word-cut-numbers.ts";
+import { cutNumbers, cutSaid, cutSigns } from "./word-cut-numbers.ts";
 import { listedAstray, listedSaid } from "./word-listed.ts";
 import { emptyPages, pageSaid, pagesSaid, sameNote } from "./word-said.ts";
 
@@ -81,8 +81,8 @@ export async function wordPages(old: Uint8Array | null, bytes: Uint8Array, env: 
     };
     const astray = paged(bytes, laid);
     const pushed = feet.map((f) => pageSaid({ key: `foot ${f.page}`, page: f.page, at: `page ${f.page}`, seen: `it ${f.seen}`, fix: f.fix }, laid));
-    const cut = cutNumbers(laid);
-    if (notes.length === 0 && cut.length === 0 && astray.every((l) => l.length === 0) && (spill === null || old === null)) return pushed;
+    const cut = cutNumbers(laid).length + cutSigns(laid).length > 0;
+    if (notes.length === 0 && !cut && astray.every((l) => l.length === 0) && (spill === null || old === null)) return pushed;
     const was = old === null ? "none" : await drawnIn(join(dir, "was"), old, env, limit);
     if (was === null || was === "refused") return null;
     const had = new Set(was === "none" ? [] : notesOf(was.laid).map((n) => sameNote(n, was.laid)));
@@ -93,7 +93,7 @@ export async function wordPages(old: Uint8Array | null, bytes: Uint8Array, env: 
     // A page of a few lines is one thing, however many of them it is.
     const each = fresh.filter((n, k) => fresh.findIndex((x) => x.page === n.page) === k);
     const listed = listedSaid(astray, old === null || was === "none" ? null : paged(old, was.laid));
-    return [...listed, ...cutSaid(cut, was === "none" ? [] : cutNumbers(was.laid)), ...pushed, ...pagesSaid(each, laid)];
+    return [...listed, ...cutSaid(laid, was === "none" ? null : was.laid), ...pushed, ...pagesSaid(each, laid)];
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
