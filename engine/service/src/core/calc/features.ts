@@ -329,7 +329,7 @@ function riskyOf(f: FormulaInfo, model: WorkbookModel): FormulaFacts["risky"] {
 }
 
 const AS_ONE =
-  "a range stands where a plain formula takes one value, so Excel reads one cell of it or gives #VALUE!: written in braces, as {=SUM(LEN(A2:A9))}, a save enters it as an array formula, which takes the range whole";
+  "a range stands where a plain formula takes one value, so Excel reads one cell of it or gives #VALUE!: SUMPRODUCT takes a range whole, as =SUMPRODUCT(LEN(A2:A9)), and a formula typed in an empty cell is entered as an array formula where it needs that";
 /** The engine works such a formula out over the whole range, but inside SUMPRODUCT, of which it tells itself. */
 const takesOne = (c: CellModel, f: FormulaInfo): boolean => !f.functions.includes("SUMPRODUCT") && listAsOne({ ...c, formula: f }) !== null;
 
