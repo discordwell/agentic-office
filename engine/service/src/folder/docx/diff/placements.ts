@@ -4,10 +4,12 @@
 // one's lines, or, where the section shows the one before it, the section line in body.md that gives the section its
 // own. A section that draws none of that kind, or no first page of its own, or whose line in body.md asks its own in
 // the same save (own-made.ts), is given one with the line's words (made.ts). Even pages that draw no header and
-// footer of their own show the kind every page shows.
+// footer of their own show the kind every page shows. A word after a line's placement that is no look is refused: a
+// header's or footer's line sets no style, and its section's page numbers restart on the section's line.
 import type { OwnPages } from "@agentic-office/contracts/folder";
 import { HEADER_FOOTER_FILE } from "../parse/file.ts";
 import type { BaseView } from "./base.ts";
+import { tagOf } from "./block.ts";
 import { lineText } from "./line.ts";
 import { problem, type Refusal } from "./problems.ts";
 import type { Entry, NewPlace, Seq, Sink } from "./seq.ts";
@@ -127,9 +129,41 @@ function newPlace(
   return drawn ? null : { section, story: { which, pages: "first" } };
 }
 
+/** A word that means a restart of the page numbers, and the number it starts from, "page numbers restart at 5". */
+const RESTARTS = /\brestart|\bpage numbers?\b.*\d/iu;
+
+/** The refusal of `word`, typed after a line's placement [`where` · `kind`] and no look of it. */
+function noLook(word: string, where: string, kind: string): Refusal {
+  const tag = `[${where} · ${kind}]`;
+  if (!RESTARTS.test(word))
+    return refusal(
+      `[${word}] is no word a header's or footer's line takes: after ${tag} its [ ] holds a look, as 9 pt or right-aligned, and no style.`,
+    );
+  const from = /\d+/u.exec(word)?.[0] ?? "1";
+  const ends = where.startsWith("sections") ? "the section you mean" : where;
+  return refusal(
+    `[${word}]: page numbers restart on the section's line, not on its ${kind}: write page numbers from ${from} in the [ ] of the line in body.md where ${ends} ends, its ⟦section break⟧ or ⟦end of the document⟧, and leave this line's [ ] as ${tag}.`,
+  );
+}
+
+/** Whether the line's words after its placement hold one that is no look and that its base line has not: refused. */
+function wordRefused(e: Entry, out: Sink): boolean {
+  if (e.line.kind !== "block" || placementOf(e.line.meta) === null) return false;
+  const had: readonly string[] = e.base?.line.kind === "block" ? e.base.line.meta : [];
+  const [where = "", kind = "", ...rest] = e.line.meta;
+  const word = tagOf(rest.filter((w) => !had.includes(w)));
+  if (word === null) return false;
+  const without = { ...e.line, meta: e.line.meta.filter((w) => w !== word) };
+  const said = noLook(word, where, kind);
+  out.problems.push(problem(said, e.line.at, lineText(e.line), lineText(without)));
+  e.refused = true;
+  return true;
+}
+
 /**
  * Each new line whose placement is not that of the lines it stands among: a header or footer its section draws none
- * of, or asks its own of in this save (`owning`), is made (made.ts), any other line refused (see above).
+ * of, or asks its own of in this save (`owning`), is made (made.ts), any other line refused (see above), as is a line
+ * with a word after its placement that is no look.
  */
 export function readPlacements(
   view: BaseView,
@@ -139,7 +173,7 @@ export function readPlacements(
 ): void {
   if (seq.group !== HEADER_FOOTER_FILE) return;
   seq.entries.forEach((e, k) => {
-    if (e.base !== null || e.refused || e.line.kind !== "block") return;
+    if (e.refused || e.line.kind !== "block" || wordRefused(e, out) || e.base !== null) return;
     const place = placementOf(e.line.meta);
     if (place === null || place === among(seq, k)) return;
     const last = seq.entries.findLast((x) => baseOf(x) === place)?.base?.anchor;
