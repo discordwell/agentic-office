@@ -51,10 +51,11 @@ function likeOf(w: DeckWork, anchor: AnchorId): Resolved<{ para: Para; part: Bod
 const linesAt = (w: DeckWork, loc: BodyLoc, level: number): Para[] =>
   w.body(loc).slots.flatMap((s) => (s.gone !== null || levelOf(s.para) !== level ? [] : [s.para]));
 
-/** The lines on each side of a new line's place, the nearest first. */
+/** The lines on each side of a new line's place, the nearest first; `cell`: its neighbour is another cell's line. */
 export interface Sides {
   readonly above: readonly Para[];
   readonly below: readonly Para[];
+  readonly cell: boolean;
 }
 
 /** A line in the look of another part's has that part's relationships carried over, which a link of its own is not of. */
@@ -104,7 +105,7 @@ export function madeSlot(
     words = cutStart(words, strip[0].length);
   }
   const free = loc.cell !== null || (loc.piece !== null && loc.piece.placeholder === null);
-  let src: LookSource = w.ctx.classes
+  let src: LookSource = w.ctx.classes && !sides.cell
     ? {
         kind: "class",
         where: whereOf(loc),

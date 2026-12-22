@@ -25,6 +25,7 @@ import {
   type Resolved,
   type Unit,
 } from "./units.ts";
+import { cellBeside } from "./table/cell-beside.ts";
 import type { DeckWork } from "./work.ts";
 
 export type Where = { readonly before: number } | { readonly after: number } | "start" | "end";
@@ -200,7 +201,7 @@ function neighbourOf(w: DeckWork, loc: BodyLoc, where: Where): Para | null {
 }
 
 /** The body's lines on each side of `where`. */
-function sidesOf(w: DeckWork, loc: BodyLoc, where: Where): Sides {
+function sidesOf(w: DeckWork, loc: BodyLoc, where: Where): Pick<Sides, "above" | "below"> {
   const slots = w.body(loc).slots.filter((s) => s.gone === null);
   const at = besideAt(loc, where) + (where === "end" || (typeof where === "object" && "after" in where) ? 1 : 0);
   const k = slots.findIndex((s) => s.origin !== null && s.origin >= at);
@@ -277,9 +278,11 @@ export function insertAt(
   index: number,
   id: OpId,
 ): RefusalReason | null {
-  const neighbour = neighbourOf(w, loc, where);
+  const fill = (where === "start" || where === "end") && w.body(loc).isEmpty();
+  const cell = fill ? cellBeside(w, loc) : null;
+  const neighbour = cell?.para ?? neighbourOf(w, loc, where);
   // The marks its line leaves unprinted: the only bold or italic of its own a new line with no mark keeps.
-  const given = givenAt(w, loc, besideAt(loc, where));
+  const given = cell === null ? givenAt(w, loc, besideAt(loc, where)) : cell.given;
   const { above, below } = sidesOf(w, loc, where);
   const slots: Slot[] = [];
   const levels: number[] = [];
@@ -289,12 +292,12 @@ export function insertAt(
     const s = madeSlot(w, loc, np, at, level, neighbour, id, index, given, {
       above: [...slots.map((x) => x.para).reverse(), ...above],
       below,
+      cell: cell !== null,
     });
     if (!s.ok) return s.reason;
     slots.push(s.value);
     levels.push(level);
   }
-  const fill = (where === "start" || where === "end") && w.body(loc).isEmpty();
   if (fill) fillEmpty(w, loc, id);
   w.body(loc).place(fill ? "end" : where, slots);
   recordMade(w, loc, slots, levels, id);
