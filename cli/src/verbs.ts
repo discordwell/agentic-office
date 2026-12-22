@@ -30,6 +30,7 @@ import {
   uncheckedLines,
   withCites,
 } from "@agentic-office/service/ao";
+import { setAsides } from "@agentic-office/service/core";
 import { inFolderOrder } from "@agentic-office/service/folder";
 import type { CallId } from "@agentic-office/types";
 import { aoHost } from "@agentic-office/host/host";
@@ -449,7 +450,8 @@ async function saved(
   const was = new Uint8Array(readFileSync(p.file));
   const seed = t.door.seed()?.bytes ?? null;
   const now = new Map((await t.store.read(t.file)).map((f) => [f.path, f.text] as const));
-  const asks = takesIn(t.base, now, (path) => t.store.mayChange(path));
+  const asides = setAsides(was);
+  const asks = takesIn(t.base, now, (path) => t.store.mayChange(path), asides);
   if (asks !== null) return tookSaved(file, t, asks, withAsked(host, asked).author);
   const beside = turnedBeside(t.base, now, (path) => t.store.mayChange(path));
   if (beside.refused.length > 0) {
@@ -492,6 +494,7 @@ async function saved(
           addedLines(t.base, now),
           givenTexts(p.file, was, seed, t.base, withAsked(host, asked).author, env),
         );
+  const texts = textsNow(p);
   const saidLines = [
     aoReceipt(
       p.name,
@@ -499,7 +502,7 @@ async function saved(
       lineOfAnchor(p),
       lineIn(t.base),
       bytes === null ? null : reviewCount(bytes),
-      linesNow(textsNow(p)),
+      linesNow(texts),
     ),
     ...unsourcedSection(dates),
     ...(report.outcome === "refused" ? [] : staleProperties(t.base, now, report)),
@@ -510,7 +513,7 @@ async function saved(
     ...splits,
     ...(result.outcome === "refused" ? [] : handHeadings(t.base, now)),
     ...(result.outcome === "refused" ? [] : staleEquations(t.base, now)),
-    ...(result.outcome === "refused" ? [] : asideTyped(t.base, now)),
+    ...(result.outcome === "refused" ? [] : asideTyped(t.base, now, asides, linesNow(texts))),
     ...(mostTaken(t.base, now)
       ? [
           `This save takes out most of the body. A new document in this one's look, with this file left as it is, is made by ao new "<new>.docx" --like "${p.name}".`,

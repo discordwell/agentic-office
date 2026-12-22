@@ -2,6 +2,7 @@
 export { bringCopies, type BringOutcome, type CopyFile } from "./bring.ts";
 export { takeComments, type TakeAsk, type Taken, type TakeOutcome } from "./take.ts";
 export type { Stamp } from "./aside.ts";
+export { asideNamed, setAsides, type SetAside } from "./set-asides.ts";
 export {
   leaveChanges,
   type LeaveAsk,

@@ -9,6 +9,7 @@
 // beside an edit of its own line, turned-beside.ts).
 import { readFileSync } from "node:fs";
 import {
+  asideNamed,
   DEFAULT_LIMITS,
   leaveChanges,
   openPackage,
@@ -16,11 +17,12 @@ import {
   takeComments,
   type LeaveAsk,
   type LeftChange,
+  type SetAside,
   type Stamp,
   type TakeAsk,
   type Taken,
 } from "@agentic-office/service/core";
-import { readCommentLine, readCommentWords } from "@agentic-office/service/folder";
+import { readCommentLine } from "@agentic-office/service/folder";
 
 const COMMENT = /^(\s*↳ )comment (#\S+ by [\s\S]*)$/u;
 const TURNED = /^(\s*↳ )(pending|accept) (#\S+ by [\s\S]*)$/u;
@@ -66,10 +68,11 @@ function turnedLine(was: string, now: string): TakeAsk | LeaveAsk | null {
 }
 
 /** A set-aside comment's ↳ line, as one deleted; null for any other line. */
-function droppedLine(was: string): Dropped | null {
+function droppedLine(was: string, asides: readonly SetAside[]): Dropped | null {
   const a = COMMENT.exec(was);
-  const w = a === null ? null : readCommentWords(`comment ${a[2] ?? ""}`);
-  return w?.aside === true ? { n: w.n, text: w.text } : null;
+  const w = a === null ? null : readCommentLine(`comment ${a[2] ?? ""}`);
+  if (w === null || asideNamed(asides, w.authors, w.read.text) === null) return null;
+  return { n: w.read.n, text: w.read.text };
 }
 
 /** The line a turned ↳ line was before the agent turned it; null for a line that is not one turned. */
@@ -92,7 +95,12 @@ interface Edit {
 }
 
 /** A file's edited lines, when each one turns a ↳ line or deletes a set-aside comment's; else null. */
-function editsOf(path: string, was: string, text: string): Edit[] | null {
+function editsOf(
+  path: string,
+  was: string,
+  text: string,
+  asides: readonly SetAside[],
+): Edit[] | null {
   const b = text.split("\n");
   const out: Edit[] = [];
   let [j, owner] = [0, ""];
@@ -102,7 +110,7 @@ function editsOf(path: string, was: string, text: string): Edit[] | null {
       j++;
       continue;
     }
-    const ask = turnedLine(line, b[j] ?? "") ?? droppedLine(line);
+    const ask = turnedLine(line, b[j] ?? "") ?? droppedLine(line, asides);
     if (ask === null) return null;
     out.push({ ask, at: `${path} line ${j + 1}`, owner: `${path} ${owner}` });
     if (!("n" in ask)) j++;
@@ -110,18 +118,22 @@ function editsOf(path: string, was: string, text: string): Edit[] | null {
   return j === b.length ? out : null;
 }
 
-/** The ↳ lines the folder's edits turn, when that is all its edits do; else null. `mine`: the agent's files. */
+/**
+ * The ↳ lines the folder's edits turn, when that is all its edits do; else null. `mine`: the agent's files. `asides`:
+ * the changes the file holds set aside in comments.
+ */
 export function takesIn(
   base: ReadonlyMap<string, string>,
   now: ReadonlyMap<string, string>,
   mine: (path: string) => boolean,
+  asides: readonly SetAside[],
 ): Turned | null {
   if ([...now.keys()].some((path) => mine(path) && !base.has(path))) return null;
   const edits: Edit[] = [];
   for (const [path, was] of base) {
     const text = now.get(path);
     if (text === was || !mine(path)) continue;
-    const of = text === undefined ? null : editsOf(path, was, text);
+    const of = text === undefined ? null : editsOf(path, was, text, asides);
     if (of === null) return null;
     edits.push(...of);
   }

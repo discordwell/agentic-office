@@ -168,6 +168,12 @@ export const TRACKED_AO =
 export const BRING_AO =
   'Reviewers\' copies: ao bring <file> <copy>... brings each one\'s changes and comments under their name and date. To take a clash\'s side, turn its ↳ "comment" into "pending" or the others\' "pending" into "comment"; for neither, all sides\' "pending" into "comment".';
 /**
+ * Where a comment holds a change set aside (core/bring/aside.ts). Said here, not on its ↳ line, whose every word but
+ * its number, author and quote is read as the comment's own.
+ */
+export const ASIDE_AO =
+  'A ↳ comment that reads "Name suggested: ..." holds that person\'s change, set aside: to make it their change again, turn its "comment" into "pending" in a save with no other edit.';
+/**
  * A form someone else issued is theirs to read back: its unused rows and cells are cleared, never deleted, and nothing
  * goes outside the places it gives. A document of a kind with an earlier one (readme.ts EARLIER); a template made from
  * a finished one keeps whose form it is, the owner's name and what every use shares, and keeps no value and no name of

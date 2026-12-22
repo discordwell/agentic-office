@@ -23,6 +23,7 @@ import { accepted, decidedAs, readsAs, same } from "./check.ts";
 import { readAside, withAside } from "./aside.ts";
 import { Writer } from "./emit.ts";
 import { firstWords } from "./pair.ts";
+import { asideIn } from "./set-asides.ts";
 
 export interface TakeAsk {
   /** The comment's author, as its ↳ line reads best. */
@@ -132,9 +133,7 @@ function othersOn(
     const xe = g.atoms.findIndex(markOf(x.id, "end"));
     return xs >= 0 && xe > xs && xs < e && s < xe;
   });
-  const dropped = on.filter(
-    (x) => asideDate(wdoc, x) !== null && readAside(commentText(wdoc, x.id), x.aside?.reviewer ?? null) !== null,
-  );
+  const dropped = on.filter((x) => asideIn(wdoc, x) !== null);
   const kept = on.flatMap((x) => {
     const why = madeHers(wdoc, x);
     return why === null ? [] : [{ text: commentText(wdoc, x.id), why }];

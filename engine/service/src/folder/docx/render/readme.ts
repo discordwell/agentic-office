@@ -17,6 +17,7 @@ import {
   AO_SAVE,
   aoModeLine,
   CAN_AO,
+  ASIDE_AO,
   BRING_AO,
   CELLS_AO,
   CLASH_AO,
@@ -446,6 +447,9 @@ export function renderReadme(facts: ReadmeFacts): string {
     ao ? EARLIER_AO : EARLIER,
     ...(ao ? [CLASH_AO] : []),
     ...(ao && tracked ? [TRACKED_AO, BRING_AO] : []),
+    ...(ao && facts.blocks.some((b) => "comments" in b && b.comments.some((c) => c.aside === true))
+      ? [ASIDE_AO]
+      : []),
     ...attachLines(facts, tracked),
     ...faceLines(facts),
     ...saveLines(facts),
