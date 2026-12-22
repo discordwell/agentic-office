@@ -130,6 +130,12 @@ function sideOf(p: Part, pieces: readonly Piece[], cell: number, k: number, face
   return w <= cell / 3 ? w : 0;
 }
 
+/**
+ * Whether a card holds a figure. Only the cards of a row that do, or those that do not, have their words level: a
+ * heading given a figure's height stood far from its own text.
+ */
+const hasFigure = (q: Piece): boolean => q.slots.stat !== null;
+
 /** A card part's looks, frames and specs at scale k, its cells `cell` wide. */
 function pending(
   at: PartAt,
@@ -156,9 +162,14 @@ function pending(
     side,
   }));
   const frames0 = pieces.map((q, i) => frameOf(q.s, q.slots, base[i] as Look, cell));
-  const top = Math.max(...frames0.map((f) => f.top));
   const bottom = Math.max(...frames0.map((f) => f.bottom));
-  const frames = p.arrange === "column" ? frames0 : frames0.map((f) => ({ ...f, top, bottom }));
+  const frames =
+    p.arrange === "column"
+      ? frames0
+      : frames0.map((f, i) => {
+          const like = pieces.map((q) => hasFigure(q) === hasFigure(pieces[i] as Piece));
+          return { ...f, top: Math.max(...frames0.filter((_, n) => like[n]).map((g) => g.top)), bottom };
+        });
   const text = Math.min(...frames.map((f) => cell - f.left - f.right));
   const stats = pieces.flatMap((q) => (q.slots.stat === null ? [] : [q.slots.stat.text]));
   const statPt = Math.min(
@@ -194,25 +205,33 @@ function pending(
 const figureAt = (q: Piece, look: Look | undefined): number =>
   wordsOf(q.s, q.slots, (look?.side ?? 0) > 0).findIndex((w) => w.part === "stat");
 
-/** Text i of the cards side by side on shared lines: a row's cards together, a grid's row by row; none in a column. */
+/**
+ * Text i of the cards side by side on shared lines, those that open alike together: a row's cards, a grid's row by
+ * row; none in a column.
+ */
 function linedOf(
   q: Pending,
   ls: readonly BodyLayout[],
-): (Pick<Rooms, "after" | "widened"> & { readonly texts: readonly number[] }) | null {
+): (Pick<Rooms, "after"> & { readonly texts: readonly number[] }) | null {
   const p = q.at.part;
   if (p.arrange === "column") return null;
   const across = p.arrange === "grid" ? p.columns : ls.length;
-  const parts: Rooms[] = [];
-  for (let at = 0; at < ls.length; at += across) {
-    const own = q.pieces.slice(at, at + across);
-    const level = (i: number): boolean => own.some((x, n) => figureAt(x, q.looks[at + n]) > i);
-    parts.push(rooms(ls.slice(at, at + across), level));
+  const sharing = new Map<string, number[]>();
+  ls.forEach((_, i) => {
+    const key = `${Math.floor(i / across)} ${hasFigure(q.pieces[i] as Piece)}`;
+    sharing.set(key, [...(sharing.get(key) ?? []), i]);
+  });
+  const after: (readonly (number | null)[])[] = ls.map(() => []);
+  const texts: number[] = ls.map(() => 0);
+  for (const own of sharing.values()) {
+    const level = (i: number): boolean => own.some((n) => figureAt(q.pieces[n] as Piece, q.looks[n]) > i);
+    const r = rooms(own.map((n) => ls[n] as BodyLayout), level);
+    own.forEach((n, j) => {
+      after[n] = r.after[j] ?? [];
+      texts[n] = r.text;
+    });
   }
-  return {
-    after: parts.flatMap((r) => r.after),
-    texts: ls.map((_, i) => parts[Math.floor(i / across)]?.text ?? 0),
-    widened: parts.flatMap((r) => r.widened),
-  };
+  return { after, texts };
 }
 
 function sizedOf(
