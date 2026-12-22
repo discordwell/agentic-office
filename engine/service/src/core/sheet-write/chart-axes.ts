@@ -1,7 +1,7 @@
-// A changed chart's axis titles and value format and where the labels of the axis across sit, written into its part in
-// place. The axis across is the category or date axis, or a scatter's value axis at the bottom or top; the axis up is
-// the other value axis.
-import type { ChartFirstAt, ChartTickLabels, PartName } from "@agentic-office/types";
+// A changed chart's axis titles and value format, where the labels of the axis across sit and the way its bars run,
+// written into its part in place. The axis across is the category or date axis, or a scatter's value axis at the bottom
+// or top; the axis up is the other value axis.
+import type { ChartFirstAt, ChartLookIn, ChartTickLabels, PartName } from "@agentic-office/types";
 import { axisFormatSplice, axisTitleXml, paintOf } from "../charts/index.ts";
 import type { PartPlan } from "../deck-write/parts.ts";
 import { childNamed } from "../refs/sheet-xml.ts";
@@ -29,7 +29,12 @@ export interface AxesEdit {
   readonly tickLabels?: ChartTickLabels;
   /** A bar chart's end for its first category. */
   readonly firstAt?: ChartFirstAt;
+  /** The way its bars run from now on. */
+  readonly turn?: BarsRun;
 }
+type BarsRun = NonNullable<ChartLookIn["turn"]>;
+/** The sides a new chart's category axis and value axis stand at, by the way its bars run. */
+const SIDES: Readonly<Record<BarsRun, readonly ["l" | "b", "l" | "b"]>> = { bar: ["l", "b"], column: ["b", "l"] };
 /** An axis's children after its c:tickLblPos (ECMA-376 Part 1): crossAx is always there. */
 const AFTER_LABELS = ["spPr", "txPr", "crossAx"];
 
@@ -112,7 +117,64 @@ const posOf = (t: XmlTokens, k: number): string | undefined => {
   return pos === undefined ? undefined : attributesOf(t, pos).find((a) => a.name === "val")?.raw;
 };
 
-/** The axis titles, the value axis's format and the labels' place an edit sets. */
+/** The first element down `locals` from `el`, each a child of the one before. */
+const under = (t: XmlTokens, el: number, locals: readonly string[]): number | undefined =>
+  locals.reduce<number | undefined>((k, local) => (k === undefined ? k : childNamed(t, k, local)), el);
+
+/**
+ * The words down `path` from `el`, an axis title's or an axis's labels, set level, or `up` the page as beside an axis at
+ * the left. Words the file runs another way than by a rotation, as letters one over another, stay.
+ */
+function setWordsUp(plan: PartPlan, part: PartName, t: XmlTokens, el: number, path: readonly string[], up: boolean): void {
+  const body = under(t, el, [...path, "bodyPr"]);
+  if (body === undefined) return;
+  const said = (name: string) => attributesOf(t, body).find((a) => a.name === name);
+  const [rot, vert] = [said("rot"), said("vert")];
+  if (vert !== undefined && vert.raw !== "horz") return;
+  if (rot !== undefined) plan.splice(part, { from: rot.valueStart, to: rot.valueEnd, text: up ? "-5400000" : "0" });
+  else if (up) {
+    const at = t.nameEnd[body] ?? 0;
+    plan.splice(part, { from: at, to: at, text: ` rot="-5400000"${vert === undefined ? ' vert="horz"' : ""}` });
+  }
+}
+
+/**
+ * The bars turned to run as `run` says: their c:barDir, each axis at the side a new chart's stands at, a title the edit
+ * keeps along its axis, and labels level beside lying bars. A place measured for the plot or an axis title while the
+ * bars ran the other way goes, so the application finds one.
+ */
+function turnBars(
+  plan: PartPlan,
+  part: PartName,
+  t: XmlTokens,
+  area: number,
+  axes: readonly { readonly ax: number | undefined; readonly text: string | null | undefined }[],
+  run: BarsRun,
+): void {
+  const plot = childNamed(t, area, "barChart");
+  const dir = run === "bar" ? "bar" : "col";
+  if (plot !== undefined && !setVal(plan, part, t, plot, "barDir", dir)) {
+    const at = t.start[plot + 1] ?? 0;
+    plan.splice(part, { from: at, to: at, text: `<c:barDir xmlns:c="${CHART}" val="${dir}"/>` });
+  }
+  const unplaced = (el: number): void => {
+    const layout = under(t, el, ["layout", "manualLayout"]);
+    if (layout !== undefined) plan.splice(part, { ...elementRange(t, layout), text: "" });
+  };
+  unplaced(area);
+  for (const [k, { ax, text }] of axes.entries()) {
+    if (ax === undefined) continue;
+    const side = SIDES[run][k === 0 ? 0 : 1];
+    setVal(plan, part, t, ax, "axPos", side);
+    if (k === 0 && run === "bar") setWordsUp(plan, part, t, ax, ["txPr"], false);
+    const title = text === undefined ? childNamed(t, ax, "title") : undefined;
+    if (title === undefined) continue;
+    unplaced(title);
+    setWordsUp(plan, part, t, title, under(t, title, ["tx", "rich"]) === undefined ? ["txPr"] : ["tx", "rich"], side === "l");
+  }
+}
+
+/** The axis titles, the value axis's format, the labels' place and the bars' way an edit sets. */
 export function setAxes(
   plan: PartPlan,
   part: PartName,
@@ -129,8 +191,10 @@ export function setAxes(
     axes.find((k) => named(k, ["valAx"]) && (posOf(t, k) === "b" || posOf(t, k) === "t"));
   const up = axes.find((k) => named(k, ["valAx"]) && k !== across);
   const paint = paintOf(themed);
+  const sideOf = (ax: number): string | undefined =>
+    e.turn === undefined ? posOf(t, ax) : SIDES[e.turn][ax === across ? 0 : 1];
   const titled = (ax: number, text: string): string =>
-    axisTitleXml(text, paint, 1000, posOf(t, ax) === "l").replace(
+    axisTitleXml(text, paint, 1000, sideOf(ax) === "l").replace(
       "<c:title>",
       `<c:title xmlns:c="${CHART}" xmlns:a="${A}">`,
     );
@@ -145,6 +209,8 @@ export function setAxes(
     plan.splice(part, axisFormatSplice(t, up, e.numberFormat));
   if (across !== undefined && e.tickLabels !== undefined)
     setTickLabels(plan, part, t, across, e.tickLabels);
-  if (across !== undefined && e.firstAt !== undefined)
-    setFirstAt(plan, part, t, [across, up], e.firstAt);
+  if (e.turn !== undefined) turnBars(plan, part, t, area, sets, e.turn);
+  // Bars turned start where a new chart's do, unless the edit says the end.
+  const first = e.firstAt ?? (e.turn === undefined ? undefined : e.turn === "bar" ? "top" : "bottom");
+  if (across !== undefined && first !== undefined) setFirstAt(plan, part, t, [across, up], first);
 }

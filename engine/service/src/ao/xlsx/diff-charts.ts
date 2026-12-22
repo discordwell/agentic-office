@@ -17,6 +17,9 @@ const seriesOf = (p: ChartParts): ChartSeriesInput[] =>
 
 const expectOf = (l: ChartLine): string => l.parts?.title ?? "untitled";
 
+/** A bar and a column chart are one chart with its bars lying or standing, so an edit turns the one into the other. */
+const turns = (kind: ChartParts["kind"]): kind is "bar" | "column" => kind === "bar" || kind === "column";
+
 interface Asked {
   readonly item: ChartItem;
   readonly look?: ChartLookIn;
@@ -24,9 +27,9 @@ interface Asked {
 const legendOf = (p: ChartParts): ChartLegendAt | null => (p.legend === "none" ? null : p.legend);
 
 /**
- * The legend, labels, stacking, first end, values at the points and alternative text a changed line asks for: a part
- * taken off is no legend, labels next to the axis, series side by side, no values or no text; a bar chart's first end
- * taken off leaves it where it is.
+ * The legend, labels, stacking, first end, the way its bars run, values at the points and alternative text a changed
+ * line asks for: a part taken off is no legend, labels next to the axis, series side by side, no values or no text; a
+ * bar chart's first end taken off leaves it where it is.
  */
 function lookChange(was: ChartParts, now: ChartParts): ChartLookIn | null {
   const legend = legendOf(now) === legendOf(was) ? {} : { legend: legendOf(now) };
@@ -34,9 +37,10 @@ function lookChange(was: ChartParts, now: ChartParts): ChartLookIn | null {
   const tick = labels === (was.labels ?? "nextTo") ? {} : { tickLabels: labels };
   const stack = now.stack === was.stack ? {} : { stack: now.stack };
   const first = now.firstAt === null || now.firstAt === was.firstAt ? {} : { firstAt: now.firstAt };
+  const turn = now.kind === was.kind || !turns(now.kind) ? {} : { turn: now.kind };
   const values = now.labelled === was.labelled ? {} : { labels: now.labelled };
   const alt = now.alt === lineWords(was.alt) ? {} : { alt: now.alt };
-  const look = { ...legend, ...tick, ...stack, ...first, ...values, ...alt };
+  const look = { ...legend, ...tick, ...stack, ...first, ...turn, ...values, ...alt };
   return Object.keys(look).length === 0 ? null : look;
 }
 
@@ -66,7 +70,7 @@ function addItem(p: ChartParts): Asked {
     ...(p.alt === null ? {} : { alt: p.alt }),
   };
   const item: ChartItem = {
-    add: p.kind as NonNullable<ChartItem["add"]>,
+    add: p.kind,
     title: p.title,
     ...(p.categories === null ? {} : { categories: p.categories }),
     series: seriesOf(p),
@@ -99,6 +103,14 @@ function keptAsIs(
   return true;
 }
 
+/** Why a changed line's kind is not written, with the ways on; null for the chart's own kind or its bars turned. */
+function keptKind(was: ChartParts, now: { readonly n: number; readonly parts: ChartParts }): string | null {
+  const { n, parts } = now;
+  if (parts.kind === was.kind || (turns(was.kind) && turns(parts.kind))) return null;
+  const axes = parts.kind === "pie" && (parts.axes !== null || parts.numberFormat !== null);
+  return `chart ${n} is a ${was.kind} chart, and a save turns only a column chart into a bar chart or back: write \`${was.kind}\` again, or \`chart:\` for \`chart ${n}:\`${axes ? " and no `axes` or `values as`, which a pie has not," : ","} to draw the ${parts.kind} chart as a new one in its place`;
+}
+
 /** A numbered line's edit of its chart, or why it is none. */
 function changed(
   sheet: string,
@@ -115,6 +127,11 @@ function changed(
       text,
       why: `${sheet} has no chart ${now.n}: a new chart's line starts \`chart:\``,
     });
+    return;
+  }
+  const kept = keptKind(was.parts, now);
+  if (kept !== null) {
+    out.problems.push({ file: PATH, line: at.line, text, why: kept });
     return;
   }
   const asked = editItem(now.n, was.parts, now.parts, expectOf(was));

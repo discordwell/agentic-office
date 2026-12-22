@@ -448,6 +448,8 @@ export interface ChartLookIn {
   readonly tickLabels?: ChartTickLabels;
   /** The end a bar chart draws its first category at; undefined keeps an edited chart's, top for a new one. */
   readonly firstAt?: ChartFirstAt;
+  /** The way an edited bar or column chart's bars run from now on: lying, a bar chart, or standing, a column chart. */
+  readonly turn?: "bar" | "column";
   /** A bar, column or area chart's series stacked; null draws them side by side. */
   readonly stack?: ChartStack | null;
   /** Each point's value written at it; undefined keeps an edited chart's, and gives a new one its neighbour's. */

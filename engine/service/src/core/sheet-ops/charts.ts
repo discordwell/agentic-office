@@ -189,6 +189,7 @@ function editOf(
     ...(op.legend === undefined ? {} : { legend: op.legend }),
     ...(op.tickLabels === undefined ? {} : { tickLabels: op.tickLabels }),
     ...(op.firstAt === undefined ? {} : { firstAt: op.firstAt }),
+    ...(op.turn === undefined ? {} : { turn: op.turn }),
     ...(op.stack === undefined ? {} : { stack: op.stack }),
     ...(op.labels === undefined ? {} : { labels: op.labels }),
   };
@@ -203,7 +204,7 @@ function editOne(
   themed: boolean,
 ) {
   const op = o.op as Extract<ChartOp, { op: "edit_chart" }>;
-  const kind = chart.kind ?? "column";
+  const kind = op.turn ?? chart.kind ?? "column";
   const categories =
     op.categories !== undefined
       ? op.categories

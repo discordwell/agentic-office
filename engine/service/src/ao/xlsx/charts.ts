@@ -14,6 +14,7 @@ import {
 import {
   formatA1,
   type ChartFirstAt,
+  type ChartKind,
   type ChartLegendAt,
   type ChartStack,
   type ChartTickLabels,
@@ -26,7 +27,7 @@ export interface ChartSeries {
   readonly name: string | null;
 }
 export interface ChartParts {
-  readonly kind: string;
+  readonly kind: ChartKind;
   readonly title: string | null;
   readonly at: string | null;
   readonly categories: string | null;
@@ -89,6 +90,8 @@ export const CHARTS_HEAD: readonly GuideLine[] = [
   advice("# its parts, and its title gives the basis."),
 ];
 
+/** The kinds a chart line names, in the order its guide lists them. */
+const KINDS: readonly ChartKind[] = ["column", "bar", "line", "pie", "area", "scatter"];
 /** Excel's words for an axis's label position, by the values the file holds. */
 const LABEL_WORDS: Readonly<Record<ChartTickLabels, string>> = {
   nextTo: "next to axis",
@@ -210,9 +213,11 @@ const unquoted = (s: string): string | null => {
 export function parseChart(line: string): { n: number | null; parts: ChartParts } | string {
   const m = /^chart(?: (\d+))?: (\S+)(?: (.*))?$/u.exec(line.trim());
   if (m === null) return 'a chart line starts `chart N: <kind> "Title"`';
+  const kind = KINDS.find((k) => k === m[2]);
+  if (kind === undefined) return `"${m[2] ?? ""}" is no kind of chart: write ${KINDS.slice(0, -1).join(", ")} or ${KINDS.at(-1) ?? ""}`;
   const [first = "", ...rest] = segments(m[3] ?? "");
   const parts: { -readonly [K in keyof ChartParts]: ChartParts[K] } = {
-    kind: m[2] ?? "",
+    kind,
     title: unquoted(first),
     at: null,
     categories: null,
