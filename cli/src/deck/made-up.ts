@@ -5,17 +5,12 @@
 import { parseSlide } from "@agentic-office/service/ao/deck";
 import type { Noted } from "./change.ts";
 import { knownOf, type DeckBase } from "./folder.ts";
+import { rowsMeant } from "./made-up-rows.ts";
+import { isNear, listed } from "./near-anchors.ts";
 
 const LINE = /^\{([a-z0-9]+)\} (.*)$/u;
 /** What a piece's line says before its box: its name. */
 const nameIn = (rest: string): string => rest.split(/ · |: /u)[0] ?? "";
-
-/** Whether two anchors differ in one sign or two, or one has a sign more. */
-function isNear(a: string, b: string): boolean {
-  if (a.length === b.length) return [...a].filter((c, i) => c !== b[i]).length <= 2;
-  const [long, short] = a.length > b.length ? [a, b] : [b, a];
-  return long.length === short.length + 1 && [...long].some((_, i) => long.slice(0, i) + long.slice(i + 1) === short);
-}
 
 /** The slide's pieces whose anchors are on no line of `text`, each with its name. */
 function goneFrom(text: string, was: string, pieces: ReadonlySet<string>): Map<string, string> {
@@ -25,9 +20,6 @@ function goneFrom(text: string, was: string, pieces: ReadonlySet<string>): Map<s
   });
   return new Map(lines);
 }
-
-const listed = (names: readonly string[]): string =>
-  names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1) ?? ""}`;
 
 function fileRead(base: DeckBase, file: string, text: string): { readonly text: string; readonly noted: readonly Noted[] } {
   const head = /^\s*#\s*\{([a-z0-9]+)\}/u.exec(text)?.[1];
@@ -44,7 +36,9 @@ function fileRead(base: DeckBase, file: string, text: string): { readonly text: 
     noted.push({ at: { file, line: i + 1 }, note: `{${a}} is no anchor of this deck: read as {${near[0] ?? ""}}, which is on no other line` });
     return `{${near[0] ?? ""}} ${rest}`;
   });
-  const read = lines.join("\n");
+  const rows = rowsMeant(file, lines, base.files[slide.file] ?? "", { pieces: known.pieces, anchors: known.anchors ?? new Set() });
+  noted.push(...rows.noted);
+  const read = rows.lines.join("\n");
   const named = parseSlide(read, known, base.layouts).pieces.filter((p) => p.called !== undefined);
   const names = named.map((p) => `{${p.called ?? ""}}`);
   const said =
