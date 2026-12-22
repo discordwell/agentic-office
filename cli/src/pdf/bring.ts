@@ -13,7 +13,7 @@ import { pathsOf, readHost, readUndos, writeUndos, type Paths } from "@agentic-o
 import { limitOf, type Limit } from "../limit.ts";
 import { aoPorts } from "../ports.ts";
 import { NOT_ASKED, type Said } from "../verbs.ts";
-import { editedPages, readBase, unsavedOf } from "./folder.ts";
+import { readBase, unsavedOf } from "./folder.ts";
 import { pdfOpen } from "./verbs.ts";
 
 const said = (exit: Said["exit"], ...lines: string[]): Said => ({ exit, text: lines.join("\n") });
@@ -23,7 +23,7 @@ const bytesAt = (path: string): Uint8Array => new Uint8Array(readFileSync(path))
 /** The edits of the file's folder no save took, or none when it has no folder. */
 function edits(p: Paths): string[] {
   const base = readHost(p) === null ? null : readBase(p);
-  return base === null ? [] : [...unsavedOf(p, base), ...editedPages(p, base)];
+  return base === null ? [] : unsavedOf(p, base);
 }
 
 /** Each copy's name, its path where two copies have one name. */

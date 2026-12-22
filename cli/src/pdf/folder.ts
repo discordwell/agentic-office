@@ -1,16 +1,18 @@
 // A PDF's folder on disk: README.md, fields.md, notes.md, page-order.md and pages/NN.md laid out from the projection,
-// each written under a temporary name and renamed, the read-only ones with mode 0444. The layout is kept as the base in the state
-// folder: the version it was laid out from, each field and note entry, and each file's text, so a save knows what
-// the agent changed and an open after a person's change knows what to carry over.
+// each written under a temporary name and renamed, the read-only ones with mode 0444, as a signed file's pages are.
+// The layout is kept as the base in the state folder: the version it was laid out from, each field and note entry,
+// and each file's text, so a save knows what the agent changed and an open after a person's change knows what to
+// carry over.
 import { join } from "node:path";
 import type { PdfProjection } from "@agentic-office/contracts";
 import type { GuideForm } from "@agentic-office/contracts/folder";
-import { marked } from "@agentic-office/contracts/pdf-view";
+import { fileLine } from "@agentic-office/contracts/pdf-view";
 import {
   fieldsFile,
   notesFile,
   pageOrderFile,
   pdfGuide,
+  wordsEditable,
   type Brought,
   type FieldEntry,
   type LaidStamps,
@@ -23,7 +25,7 @@ import { z } from "zod";
 import { changedFiles, textIn, writeFiles } from "../laid.ts";
 import { readJson, writeJson, type Paths } from "@agentic-office/host/state";
 
-/** The files the agent may change. */
+/** The files the agent may change, beside the pages' own. */
 export const EDITABLE = ["fields.md", "notes.md", "page-order.md"] as const;
 
 export interface PdfBase {
@@ -103,7 +105,12 @@ const pageFile = (page: number, of: number): string =>
  * One page's text blocks, one a line: a heading after `# `, the form's area as a pointer to fields.md, words a box
  * covers marked where they stand; after the head, each black box the page's own content draws.
  */
-function pageText(name: string, page: PdfProjection["pages"][number], of: number): string {
+function pageText(
+  name: string,
+  page: PdfProjection["pages"][number],
+  of: number,
+  editable: boolean,
+): string {
   // A page with no label of the file's is named by the number it prints, where its text has one; a sheet that prints
   // two pages side by side is named by each of theirs.
   const printed = [
@@ -115,14 +122,13 @@ function pageText(name: string, page: PdfProjection["pages"][number], of: number
       : printed.length === 0
         ? ""
         : `, printed ${printed.join(" and ")}`;
-  const head = `# Page ${page.page} of ${of} of ${name}${named}, read only`;
+  const head = `# Page ${page.page} of ${of} of ${name}${named}${editable ? "" : ", read only"}`;
   const boxes = page.boxes.map(
     (b) => `{${b.anchor}} (a black box drawn in the page's content, not a note: ${b.words})`,
   );
-  const blocks = page.blocks.map((b) => {
-    if (b.kind === "form_area") return `(the form's ${b.fields} fields here are in fields.md)`;
-    return b.kind === "heading" ? `# ${marked(b)}` : marked(b);
-  });
+  const blocks = page.blocks.map((b) =>
+    b.kind === "form_area" ? `(the form's ${b.fields} fields here are in fields.md)` : fileLine(b),
+  );
   const none =
     page.text === "scanned"
       ? ["(a scan: no text to read)"]
@@ -154,6 +160,7 @@ export function layoutOf(
   const fields = fieldsFile(name, x);
   const notes = notesFile(name, x, guide);
   const order = pageOrderFile(x, version, facts.ink, facts.from);
+  const editable = wordsEditable(x);
   const files = new Map<string, { text: string; editable: boolean }>([
     ["README.md", { text: `${pdfGuide(x, guide)}\n`, editable: false }],
     ["fields.md", { text: fields.text, editable: true }],
@@ -163,7 +170,7 @@ export function layoutOf(
       (pg) =>
         [
           pageFile(pg.page, x.facts.pageCount),
-          { text: pageText(name, pg, x.facts.pageCount), editable: false },
+          { text: pageText(name, pg, x.facts.pageCount, editable), editable },
         ] as const,
     ),
   ]);
@@ -193,18 +200,20 @@ export function writeLayout(
   writeJson(basePath(p), { schema: 1, ...layout.base });
 }
 
-/** The editable files whose text is not the base's, and the files the layout did not write. */
-export const unsavedOf = (p: Paths, base: PdfBase): string[] =>
-  changedFiles(p.folder, base.files, (path) => (EDITABLE as readonly string[]).includes(path));
+export const isPage = (path: string): boolean => path.startsWith("pages/");
 
-/** The page files whose text is not the layout's: read only, so a save writes nothing of an edit to one. */
+/** The files the agent changed, a page's of a signed file too, and those the layout did not write. */
+export const unsavedOf = (p: Paths, base: PdfBase): string[] =>
+  changedFiles(p.folder, base.files, (path) => isPage(path) || (EDITABLE as readonly string[]).includes(path));
+
+/** The page files whose text is not the layout's: a save changes the words they change on their pages. */
 export const editedPages = (p: Paths, base: PdfBase): string[] =>
   Object.keys(base.files).filter(
-    (path) => path.startsWith("pages/") && textIn(p.folder, path) !== base.files[path],
+    (path) => isPage(path) && textIn(p.folder, path) !== base.files[path],
   );
 
 /** An editable file as the agent left it; the base's text when it is gone. */
-export const folderText = (p: Paths, base: PdfBase, path: (typeof EDITABLE)[number]): string =>
+export const folderText = (p: Paths, base: PdfBase, path: string): string =>
   textIn(p.folder, path) ?? base.files[path] ?? "";
 
 /** Where each page was brought from, as the base's page-order.md said; none for a folder laid out before it. */

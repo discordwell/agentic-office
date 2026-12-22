@@ -60,6 +60,16 @@ export function marked(b: PageView["blocks"][number]): string {
   return out + b.text.slice(at);
 }
 
+/** A block as the line of its page's file: a heading after "# ", the words a box covers marked. */
+export const fileLine = (b: PageView["blocks"][number]): string =>
+  b.kind === "heading" ? `# ${marked(b)}` : marked(b);
+
+/** The words of a line of a page's file that stands for the block, its marks taken off. */
+export function wordsOfLine(b: PageView["blocks"][number], line: string): string {
+  const text = b.kind === "heading" ? line.replace(/^#\s+/u, "") : line;
+  return b.covered.length === 0 ? text : text.replace(/\[covered on the page: ([^\]]*)\]/gu, "$1");
+}
+
 /**
  * A line the page's content prints as a pagination artifact, which the page's blocks leave out (core/pdf/stamp): its
  * kind by where it sits, running only where other pages print it too, its place and its words. It has no anchor.

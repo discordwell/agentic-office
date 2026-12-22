@@ -5,3 +5,4 @@ export { pdfClaimFix, claimParts } from "./fix.ts";
 export { openPdfSession, pdfDoors, type PdfSession } from "./session.ts";
 export type { PdfFound, PdfRead } from "./reads.ts";
 export type { PdfDraft, PdfParts, PdfTool } from "./types.ts";
+export { changePdfWords, type PdfWords } from "./words.ts";

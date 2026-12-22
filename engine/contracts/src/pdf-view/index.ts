@@ -4,7 +4,7 @@ export { renderPdfCard } from "./card.ts";
 export { renderPdfFind } from "./find.ts";
 export { fieldText, kindText } from "./form.ts";
 export { firstLine, hiddenText } from "./header.ts";
-export { marked } from "./pages.ts";
+export { fileLine, marked, wordsOfLine } from "./pages.ts";
 export { renderPdfProjection } from "./read.ts";
 export { annotatedRevision, pdfAppliedLines, WITHDRAWN_WORDS } from "./receipt.ts";
 export { renderPdfRender } from "./render.ts";

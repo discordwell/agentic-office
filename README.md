@@ -14,13 +14,13 @@ The repository holds `ao`, the skill that tells an agent how to use it, and a Cl
 | Word (`.docx`) | Writes the edits as tracked changes when the file tracks changes or `--track` is given, else directly.                                   |
 | Workbook       | Writes cells, rows, sheets, formulas and charts, then works out every formula again.                                                     |
 | Deck (`.pptx`) | Writes slides with their text, tables, charts and notes, and draws the slides it changed where LibreOffice is installed.                 |
-| PDF            | Fills form fields, writes notes and stamps pages. A signed file gets one revision added after its own bytes, so its signed bytes stay.   |
+| PDF            | Fills form fields, writes notes, stamps pages and changes printed words, in the page's own font and place. A signed file gets one revision added after its own bytes, so its signed bytes stay. |
 | PDF pages      | Moves pages, takes them out, turns them or brings in other PDFs' pages, writing the file whole. A signed file's pages stay.              |
 
 Tracked changes carry the name `--author` gives, "Agent" when none. `ao new` makes a new Word file (plain, in another
 file's styles, or from a PDF's words), a workbook (empty, or of `.csv` lists) or a deck, and turns an old `.doc`,
-`.xls` or `.ppt` into a file of today's form. A PDF cannot be made from nothing, and a PDF's printed
-text is not changed. A save that replaces or removes something in a PDF no signature covers writes the file whole, so
+`.xls` or `.ppt` into a file of today's form. A PDF cannot be made from nothing, and a printed word of one is changed
+on its own line: no text moves to another line. A save that replaces or removes something in a PDF no signature covers writes the file whole, so
 nothing replaced stays in it, and its receipt says so, or says which values an earlier revision keeps where the file
 cannot be written whole; any other save adds one revision.
 

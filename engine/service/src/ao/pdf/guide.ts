@@ -11,6 +11,7 @@ import {
   type GuideForm,
 } from "@agentic-office/contracts/folder";
 import { pdfFull } from "./guide-full.ts";
+import { wordsEditable } from "./words.ts";
 
 const plural = (n: number, one: string): string => `${n} ${one}${n === 1 ? "" : "s"}`;
 const LOOSE: ReadonlySet<string> = new Set(["shape", "ink", "stamp"]);
@@ -137,7 +138,7 @@ export function pdfGuide(x: PdfProjection, form?: GuideForm): string {
     fact(
       "page-order.md is the pages in order: move, delete or turn a line, or bring in another PDF's pages.",
     ),
-    fact("pages/NN.md is each page's text, read only; # starts a heading."),
+    fact(`pages/NN.md is each page's text${wordsEditable(x) ? ": edit it there" : ", read only"}; # is a heading.`),
     BLANK,
     both(
       fact(

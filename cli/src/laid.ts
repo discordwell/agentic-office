@@ -41,10 +41,6 @@ export function writeFiles(
   for (const [path, text] of keep) if (!files.has(path)) put(folder, path, text, true);
 }
 
-/** A read-only file of the layout written again with the layout's text, where the agent changed or removed it. */
-export const putBack = (folder: string, path: string, text: string): void =>
-  put(folder, path, text, false);
-
 /** A file the agent wrote, with `text` in place of its own. */
 export const putText = (folder: string, path: string, text: string): void =>
   put(folder, path, text, true);

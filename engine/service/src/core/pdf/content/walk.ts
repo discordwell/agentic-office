@@ -1,0 +1,282 @@
+// A page's content walked operator by operator: the graphics state saved and restored, the text state, and each show
+// operator with where it puts every glyph, into the form XObjects it draws. What the content means is its visitor's:
+// the stamps a page carries (core/pdf/stamp), and the words a page prints (core/pdf/words).
+import type { ObjRef } from "@agentic-office/types";
+import { placedTokens, type PlacedToken, type Token } from "../fill/decode.ts";
+import { fontFrom, type DrawFont } from "../fill/fonts.ts";
+import { dictOf, nameOf, type ObjectDoc, type PdfValue } from "../objects/index.ts";
+import { at, numbers } from "../read/values.ts";
+
+export type Matrix = readonly [number, number, number, number, number, number];
+export const IDENTITY: Matrix = [1, 0, 0, 1, 0, 0];
+
+/** `a` then `b`: a point goes through a, then through b. */
+export const times = (a: Matrix, b: Matrix): Matrix => [
+  a[0] * b[0] + a[1] * b[2],
+  a[0] * b[1] + a[1] * b[3],
+  a[2] * b[0] + a[3] * b[2],
+  a[2] * b[1] + a[3] * b[3],
+  a[4] * b[0] + a[5] * b[2] + b[4],
+  a[4] * b[1] + a[5] * b[3] + b[5],
+];
+export const point = (m: Matrix, x: number, y: number): { x: number; y: number } => ({
+  x: m[0] * x + m[2] * y + m[4],
+  y: m[1] * x + m[3] * y + m[5],
+});
+
+/** What a show operator draws with. */
+export interface TextState {
+  readonly ctm: Matrix;
+  /** The font a Tf named, as the resources hold it; null where they hold none that can be read. */
+  readonly font: DrawFont | null;
+  readonly size: number;
+  readonly charSpace: number;
+  readonly wordSpace: number;
+  /** 1 for 100 %. */
+  readonly scale: number;
+  readonly leading: number;
+  readonly rise: number;
+  readonly mode: number;
+}
+
+/** A form XObject drawn, by the name its Do gives and where that operator stands in the content that draws it. */
+export interface FormDrawn {
+  readonly ref: ObjRef;
+  readonly name: string;
+  readonly at: number;
+  readonly end: number;
+  readonly by: Drawer;
+  /** Its own resources, or those of the content that draws it. */
+  readonly resources: PdfValue | null;
+}
+/** The content an operator is in: one of the page's own streams, by its place among them, or a form XObject's. */
+export type Drawer = { readonly stream: number } | { readonly form: FormDrawn };
+
+/** One glyph of a show operator: its code, the part of the operand it is in, and in text space its start and advance. */
+export interface Glyph {
+  readonly code: number;
+  readonly part: number;
+  readonly x: number;
+  readonly w: number;
+}
+export interface Show {
+  readonly op: "Tj" | "TJ" | "'" | '"';
+  readonly in: Drawer;
+  /** Its operands and operator, as bytes of the content it is in. */
+  readonly at: number;
+  readonly end: number;
+  readonly operands: readonly Token[];
+  /** The strings and numbers it shows: TJ's array, or the one string of the others. */
+  readonly parts: readonly Token[];
+  /** Set before its first glyph. */
+  readonly state: TextState;
+  /** Text space at its first glyph, in user space, and how far it moves along in text space. */
+  readonly start: Matrix;
+  readonly glyphs: readonly Glyph[];
+  readonly width: number;
+}
+
+/** A marked-content operator, with its operands and its bytes. */
+export interface Mark {
+  readonly op: "BMC" | "BDC" | "EMC";
+  readonly in: Drawer;
+  readonly operands: readonly Token[];
+  readonly at: number;
+  readonly end: number;
+  readonly resources: PdfValue | null;
+}
+
+export interface Visitor {
+  show(s: Show): void;
+  mark(m: Mark): void;
+  /** A path, a shading or an inline image painted, or an XObject drawn that is no form. */
+  paint(): void;
+  /** Whether to walk into a form XObject the content draws. */
+  enters(): boolean;
+}
+
+interface Walk {
+  readonly doc: ObjectDoc;
+  readonly to: Visitor;
+  resources: PdfValue | null;
+  fonts: (name: string) => DrawFont | null;
+  state: TextState;
+  saved: TextState[];
+  tm: Matrix;
+  tlm: Matrix;
+}
+
+const PAINT = new Set(["f", "F", "f*", "B", "B*", "b", "b*", "S", "s", "sh", "EI"]);
+/** Form XObjects drawn in one another, past which a file draws itself. */
+const DEEP = 8;
+
+/** A name as the resources hold it, its #xx escapes read. */
+const nameRead = (name: string): string =>
+  name.replace(/#([\da-f]{2})/giu, (_, hex: string) => String.fromCharCode(Number.parseInt(hex, 16)));
+
+const nums = (ops: readonly Token[]): number[] => ops.flatMap((t) => (t.t === "num" ? [t.v] : []));
+
+/** The fonts of a resources dictionary, each read once. */
+function fontsOf(doc: ObjectDoc, resources: PdfValue | null): (name: string) => DrawFont | null {
+  const cache = new Map<string, DrawFont | null>();
+  const fonts = dictOf(at(doc, resources, "Font"));
+  return (name) => {
+    if (!cache.has(name)) cache.set(name, fontFrom(doc, name, fonts?.get(name) ?? null));
+    return cache.get(name) ?? null;
+  };
+}
+
+/** The codes a string shows in the font: two bytes a code in a composite font. */
+export function codesOf(font: DrawFont, bytes: Uint8Array): number[] {
+  if (!font.twoByte) return [...bytes];
+  const out: number[] = [];
+  for (let i = 0; i + 1 < bytes.length; i += 2)
+    out.push(((bytes[i] ?? 0) << 8) | (bytes[i + 1] ?? 0));
+  return out;
+}
+
+/** How far a glyph moves along, in text space: its width, the space set after each and after a blank, scaled. */
+export function advance(s: TextState, font: DrawFont, code: number): number {
+  const blank = !font.twoByte && code === 32 ? s.wordSpace : 0;
+  return ((font.width(code) / 1000) * s.size + s.charSpace + blank) * s.scale;
+}
+
+/** Each glyph of the parts a show operator is given, and how far they all move along. */
+function glyphsOf(s: TextState, parts: readonly Token[]): { glyphs: Glyph[]; width: number } {
+  const glyphs: Glyph[] = [];
+  let x = 0;
+  parts.forEach((part, k) => {
+    if (part.t === "num") x += (-part.v / 1000) * s.size * s.scale;
+    if (part.t !== "str" || s.font === null) return;
+    for (const code of codesOf(s.font, part.v)) {
+      const w = advance(s, s.font, code);
+      glyphs.push({ code, part: k, x, w });
+      x += w;
+    }
+  });
+  return { glyphs, width: x };
+}
+
+/** An operator's place: the content it is in and its bytes there, its operands' included. */
+interface Placed {
+  readonly in: Drawer;
+  readonly at: number;
+  readonly end: number;
+}
+
+function showOp(w: Walk, op: Show["op"], ops: readonly Token[], where: Placed): void {
+  const n = nums(ops);
+  if (op === "'" || op === '"') nextLine(w, 0, -w.state.leading);
+  if (op === '"') w.state = { ...w.state, wordSpace: n[0] ?? 0, charSpace: n[1] ?? 0 };
+  const shown = ops.at(-1);
+  const parts = shown?.t === "array" ? shown.v : shown === undefined ? [] : [shown];
+  const { glyphs, width } = glyphsOf(w.state, parts);
+  const start = times(w.tm, w.state.ctm);
+  w.to.show({ op, ...where, operands: ops, parts, state: w.state, start, glyphs, width });
+  w.tm = times([1, 0, 0, 1, width, 0], w.tm);
+}
+
+function nextLine(w: Walk, tx: number, ty: number): void {
+  w.tlm = times([1, 0, 0, 1, tx, ty], w.tlm);
+  w.tm = w.tlm;
+}
+
+/** The operators that set one number of the text state. */
+const SETS: Readonly<Record<string, (n: number | undefined) => Partial<TextState>>> = {
+  TL: (n) => ({ leading: n ?? 0 }),
+  Tc: (n) => ({ charSpace: n ?? 0 }),
+  Tw: (n) => ({ wordSpace: n ?? 0 }),
+  Tz: (n) => ({ scale: (n ?? 100) / 100 }),
+  Ts: (n) => ({ rise: n ?? 0 }),
+  Tr: (n) => ({ mode: n ?? 0 }),
+};
+
+/** The text operators that show nothing: the font, the text state, and where the next line starts. */
+function textOp(w: Walk, op: string, ops: readonly Token[]): void {
+  const n = nums(ops);
+  const [a = 0, b = 0] = n;
+  const set = SETS[op];
+  if (set !== undefined) w.state = { ...w.state, ...set(n[0]) };
+  else if (op === "BT") [w.tm, w.tlm] = [IDENTITY, IDENTITY];
+  else if (op === "Tf") {
+    const name = ops.find((t) => t.t === "name");
+    const font = name?.t === "name" ? w.fonts(nameRead(name.v)) : null;
+    w.state = { ...w.state, font, size: n[0] ?? w.state.size };
+  } else if (op === "Tm" && n.length === 6) w.tm = w.tlm = n as unknown as Matrix;
+  else if (op === "Td") nextLine(w, a, b);
+  else if (op === "TD") {
+    w.state = { ...w.state, leading: -b };
+    nextLine(w, a, b);
+  } else if (op === "T*") nextLine(w, 0, -w.state.leading);
+}
+
+/** An XObject drawn: a form's content under its matrix with its own resources, and nothing it sets outlasting it. */
+function draw(w: Walk, name: string, where: Placed, depth: number): void {
+  const entry = dictOf(at(w.doc, w.resources, "XObject"))?.get(name) ?? null;
+  if (nameOf(at(w.doc, entry, "Subtype")) !== "Form") return w.to.paint();
+  const data = entry?.t === "ref" ? w.doc.decoded(entry.v) : null;
+  if (entry?.t !== "ref" || !(data instanceof Uint8Array) || depth >= DEEP || !w.to.enters()) return;
+  const outer = { ...w };
+  const own = at(w.doc, entry, "Resources");
+  if (own !== null) [w.resources, w.fonts] = [own, fontsOf(w.doc, own)];
+  const matrix = numbers(w.doc, at(w.doc, entry, "Matrix")) ?? [];
+  if (matrix.length === 6)
+    w.state = { ...w.state, ctm: times(matrix as unknown as Matrix, w.state.ctm) };
+  w.saved = [];
+  const { at: from, end, in: by } = where;
+  const form = { ref: entry.v, name, at: from, end, by, resources: w.resources };
+  content(w, data, { form }, depth + 1);
+  Object.assign(w, outer);
+}
+
+function operate(w: Walk, op: string, ops: readonly Token[], where: Placed, depth: number): void {
+  if (op === "q") w.saved.push(w.state);
+  else if (op === "Q") w.state = w.saved.pop() ?? w.state;
+  else if (op === "cm" && ops.length === 6)
+    w.state = { ...w.state, ctm: times(nums(ops) as unknown as Matrix, w.state.ctm) };
+  else if (op === "Do") {
+    const name = ops.at(-1);
+    if (name?.t === "name") draw(w, nameRead(name.v), where, depth);
+  } else if (PAINT.has(op)) w.to.paint();
+  else if (op === "BMC" || op === "BDC" || op === "EMC")
+    w.to.mark({ op, ...where, operands: ops, resources: w.resources });
+  else if (op === "Tj" || op === "TJ" || op === "'" || op === '"') showOp(w, op, ops, where);
+  else textOp(w, op, ops);
+}
+
+function content(w: Walk, data: Uint8Array, by: Drawer, depth: number): void {
+  let ops: PlacedToken[] = [];
+  for (const t of placedTokens(data)) {
+    if (t.token.t !== "op") {
+      ops.push(t);
+      continue;
+    }
+    const where = { in: by, at: ops[0]?.at ?? t.at, end: t.end };
+    operate(w, t.token.v, ops.map((o) => o.token), where, depth);
+    ops = [];
+  }
+}
+
+/** The content streams `data` of a page, drawn in order with `resources`; a stream that cannot be read is skipped. */
+export function walkContent(
+  doc: ObjectDoc,
+  data: readonly unknown[],
+  resources: PdfValue | null,
+  to: Visitor,
+): void {
+  const state: TextState = {
+    ctm: IDENTITY,
+    font: null,
+    size: 0,
+    charSpace: 0,
+    wordSpace: 0,
+    scale: 1,
+    leading: 0,
+    rise: 0,
+    mode: 0,
+  };
+  const fonts = fontsOf(doc, resources);
+  const w: Walk = { doc, to, resources, fonts, state, saved: [], tm: IDENTITY, tlm: IDENTITY };
+  for (const [stream, d] of data.entries())
+    if (d instanceof Uint8Array) content(w, d, { stream }, 0);
+}

@@ -16,7 +16,7 @@ import type { Paths } from "@agentic-office/host/state";
 import { numbered, openedSaid, size, within, type Shown } from "../open-print.ts";
 import type { Said } from "../verbs.ts";
 import { workingLine } from "../working.ts";
-import { folderText, laidStamps, type Layout, type PdfBase } from "./folder.ts";
+import { editedPages, folderText, laidStamps, type Layout, type PdfBase } from "./folder.ts";
 import { pdfSums } from "./left-untrue.ts";
 import type { Sent } from "./send.ts";
 
@@ -52,7 +52,7 @@ function shownIn(p: Paths, layout: Layout, room: number): Shown {
   const pagesWhole = paths.flatMap((path) => ["", `${path}:`, ...numbered(text(path))]);
   const listed = [
     "",
-    "The pages' text, read only:",
+    `The pages' text${paths.some((path) => layout.files.get(path)?.editable === true) ? "" : ", read only"}:`,
     ...paths.map((path) => `  ${path}: ${firstWords(text(path))}`),
   ];
   const headings = [
@@ -188,8 +188,8 @@ function withLines(
 
 /**
  * The agent's unsaved edits on a new layout of a file a person changed: a field edit moves to the field of the same
- * full name when the person left its value as the old layout had it, and a new note line comes along; every other
- * edit is named as not kept.
+ * full name when the person left its value as the old layout had it, a new note line comes along, and so does a page's
+ * file where the page prints what it did; every other edit is named as not kept.
  */
 export function carriedOver(
   p: Paths,
@@ -227,6 +227,14 @@ export function carriedOver(
       `- notes.md ${n.line === null ? "" : `line ${n.line} `}${n.name}: the file's notes changed, so this change of a note was not kept`,
     );
   const keep = new Map<string, string>();
+  for (const path of editedPages(p, base)) {
+    if (layout.files.get(path)?.text === base.files[path]) keep.set(path, folderText(p, base, path));
+    else {
+      const was = new Set((base.files[path] ?? "").split("\n"));
+      const mine = folderText(p, base, path).split("\n");
+      lost.push(...mine.flatMap((l, k) => (was.has(l) ? [] : [`- ${path} line ${k + 1}: you wrote "${l}", and the page changed`])));
+    }
+  }
   if (lines.length > 0)
     keep.set("fields.md", withLines(layout.files.get("fields.md")?.text ?? "", lines).text);
   if (notes.length > 0)

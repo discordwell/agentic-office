@@ -9,6 +9,7 @@ import { dirname } from "node:path";
 import { fieldsDiff, notesDiff, type Brought, type Ink } from "@agentic-office/service/ao/pdf";
 import { limitOf, undrawn, type Limit } from "../limit.ts";
 import { aoPorts } from "../ports.ts";
+import { DiskVersionDoor } from "@agentic-office/host/door";
 import { aoHost } from "@agentic-office/host/host";
 import { newHost } from "@agentic-office/host/session";
 import { cachedConverter, officeConverter } from "@agentic-office/service/render";
@@ -33,13 +34,12 @@ import {
 } from "../verbs.ts";
 import { notBeside } from "../dates-given.ts";
 import { unsourcedDates, unsourcedSection } from "../dates-said.ts";
-import { putBack, textIn } from "../laid.ts";
 import { keepFaults } from "../still-faults.ts";
 import { withScratchNote } from "../working.ts";
 import { noteAuthor, openPdfTurn, PdfUnreadable, wholeProjection, type PdfTurn } from "./engine.ts";
 import {
   broughtOf,
-  editedPages,
+  isPage,
   folderText,
   laidStamps,
   layoutOf,
@@ -59,6 +59,7 @@ import { pdfReceipt } from "./receipt.ts";
 import { triedAdvice } from "./printed-marks.ts";
 import { sendFills, sendNotes, sendStamps } from "./send.ts";
 import { wroteAt } from "./sent-lines.ts";
+import { saveWords, wordsAsked } from "./words-save.ts";
 import { wrongDayLine } from "../wrong-weekday.ts";
 
 const said = (exit: Said["exit"], ...lines: string[]): Said => ({ exit, text: lines.join("\n") });
@@ -181,7 +182,7 @@ export async function pdfOpen(
 }
 
 const keptText = (p: Paths, base: PdfBase, path: string): [string, string][] =>
-  path === "fields.md" || path === "notes.md" || path === "page-order.md"
+  path === "fields.md" || path === "notes.md" || path === "page-order.md" || (isPage(path) && path in base.files)
     ? [[path, folderText(p, base, path)]]
     : [];
 
@@ -192,37 +193,8 @@ export async function pdfSave(
   close = false,
   limit: Limit = limitOf(env),
 ): Promise<Said> {
-  const pages = pagesPutBack(file);
-  const s = withScratchNote(file, await saved(file, author, env, close, limit));
-  const all: Said =
-    pages.length === 0 ? s : { exit: s.exit === 2 ? 2 : 1, text: [s.text, ...pages].join("\n") };
+  const all = withScratchNote(file, await saved(file, author, env, close, limit));
   return close ? closedAfter(file, all, env) : all;
-}
-
-/**
- * Each page file the agent changed, put back as the page prints, with the line that says so: a page's file is read
- * only, and a save that took no word of an edit to one says it rather than "nothing to save".
- */
-function pagesPutBack(file: string): string[] {
-  const p = pathsOf(file);
-  const base = readBase(p);
-  if (base === null) return [];
-  return editedPages(p, base).map((path) => {
-    const laid = base.files[path] ?? "";
-    const now = textIn(p.folder, path);
-    const [was, is] = [laid.split("\n"), (now ?? "").split("\n")];
-    const differ = Array.from({ length: Math.max(was.length, is.length) }, (_, k) => k).filter(
-      (k) => was[k] !== is[k],
-    );
-    const more = differ.length - 1;
-    const at = now === null || differ[0] === undefined ? "" : ` line ${differ[0] + 1}`;
-    const what =
-      now === null
-        ? "the file, which was gone, is put back"
-        : `the file is put back as the page prints${more > 0 ? ` (${more} more of its lines differed)` : ""}`;
-    putBack(p.folder, path, laid);
-    return `${path}${at}: not written: a page's file is read only, as ao changes no printed text of a PDF, and ${what}. To correct what a page prints, change the document the PDF was made from and make the PDF again; to tell a reader of this PDF, write a note on the words in notes.md.`;
-  });
 }
 
 async function saved(
@@ -248,20 +220,22 @@ async function saved(
   const converter = transport === null ? null : cachedConverter(officeConverter(transport));
   const h = withAuthor(host, author);
   const ports = aoPorts(env, dirname(p.file), limit, converter);
+  const words = wordsAsked(p, base);
+  const undos = readUndos(p);
   try {
     const order = await pageOrderNow(p, base, { converter, engine: ports.of("pdf").pdfium, limit });
     const paging = order !== null && (order.changed || order.problems.length > 0);
-    if (asks + problems.length === 0 && !paging)
+    if (asks + problems.length === 0 && !paging && words === null)
       return said(0, `Nothing to save: no line of fields.md or notes.md differs from ${p.name}.`);
-    const t = openPdfTurn(p, h, ports);
-    const before = t.door.onDisk().version;
-    if (before !== base.version) {
-      await t.close();
+    const before = new DiskVersionDoor(p, host.file, null).onDisk().version;
+    if (before !== base.version)
       return said(
         1,
         `Not saved: ${p.name} changed on disk since the folder was laid out, and nothing was written. Run ao open on it to bring those changes into the folder; your edits stay.`,
       );
-    }
+    // The pages' words write the file whole, in a version of its own that the notes of the same save can quote.
+    const worded = words === null ? null : await saveWords(p, h, words, ports);
+    const t = openPdfTurn(p, h, ports);
     const read = await t.s.read({ part: "facts" }, t.call(), t.render);
     if ("outcome" in read)
       throw new Error(`the save could not read ${p.name}: ${read.reason.code}`);
@@ -273,9 +247,9 @@ async function saved(
     // A page list writes the file whole, so it goes in a turn of its own on the file the first turn left.
     const paged = toSend(order) ? await pagesTurn(p, h, ports, order) : null;
     const last = paged?.t ?? t;
-    // The undo record goes with the write, before the read back and the drawing: one for both turns.
+    // The undo record goes with the write, before the read back and the drawing: one for all a save writes.
     const after = last.door.onDisk().version;
-    if (after !== before) writeUndos(p, [...readUndos(p), { before, after }]);
+    if (after !== before) writeUndos(p, [...undos, { before, after }]);
     const x = await wholeProjection(last);
     await t.close([before]);
     await paged?.t.close([before]);
@@ -287,8 +261,9 @@ async function saved(
       limit,
     );
     const ink = close ? new Map<number, Ink>() : await pageInk(last, x, limit);
+    const applied = [fills.applied, notes.applied, stamps.applied, paged?.sent.applied].some((a) => a != null);
     const drawn =
-      close || [fills.applied, notes.applied, stamps.applied, paged?.sent.applied].every((a) => a == null)
+      close || !(applied || worded?.written === true)
         ? []
         : await drawnBy(last, p, x.facts.pageCount, limit);
     const pagesOut = paged?.sent.applied == null ? null : order;
@@ -322,12 +297,13 @@ async function saved(
     if (untrue !== null) keepFaults(p, untrue.faults, env);
     const refused = fills.refused.length + notes.refused.length + stamps.refused.length;
     const pageWrong = (order?.problems.length ?? 0) + (paged?.sent.refused == null ? 0 : 1);
-    const all = refused + told.length + pageWrong === 0;
+    const all = refused + told.length + pageWrong === 0 && worded?.all !== false;
     const pageLines = order === null ? [] : pagesSaved(p.name, order, paged?.sent ?? null, base.pages ?? []);
     return said(
       all ? 0 : 1,
+      ...(worded?.lines ?? []),
       ...pageLines,
-      ...(asks + problems.length === 0 && pageLines.length > 0 ? [] : [receipt.text]),
+      ...(asks + problems.length === 0 && (worded !== null || pageLines.length > 0) ? [] : [receipt.text]),
       ...unsourcedSection(dates),
       ...wrongDayLine(wroteAt(facts), Object.values(base.files)),
       ...(untrue?.lines ?? []),
@@ -362,5 +338,5 @@ export function pdfClose(file: string, discard: boolean, env: NodeJS.ProcessEnv 
   const base = readBase(p);
   return discard || base === null
     ? closeFolder(p)
-    : closedUnless(p, [...unsavedOf(p, base), ...editedPages(p, base)], env);
+    : closedUnless(p, unsavedOf(p, base), env);
 }

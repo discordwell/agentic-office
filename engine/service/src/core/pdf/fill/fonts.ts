@@ -116,9 +116,12 @@ function simpleWidths(
 ): Map<number, number> {
   const out = new Map<number, number>();
   const first = numOf(at(doc, font, "FirstChar")) ?? 0;
+  // A Type 3 font's widths are in its glyphs' own space, which its /FontMatrix sets (ISO 32000-2 9.6.4).
+  const matrix = arrayOf(at(doc, font, "FontMatrix"));
+  const unit = matrix === null ? 1 : (numOf(resolve(doc, matrix[0])) ?? 0.001) * 1000;
   (arrayOf(at(doc, font, "Widths")) ?? []).forEach((w, i) => {
     const n = numOf(resolve(doc, w));
-    if (n !== null) out.set(first + i, n);
+    if (n !== null) out.set(first + i, n * unit);
   });
   const missing = numOf(at(doc, descriptor, "MissingWidth"));
   if (missing !== null) out.set(-1, missing);
