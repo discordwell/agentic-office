@@ -10,6 +10,7 @@ export {
 export { printArea, runsTo } from "./extent.ts";
 export { columnPoints, NARROW_DIGIT_PX, textPoints } from "./measure.ts";
 export { pageChanges, pageRead, pageSaid, pagesRead } from "./page-words.ts";
+export { frameArea } from "./frames.ts";
 export { printPagesOf } from "./pages.ts";
 export { paperNamed } from "./papers.ts";
 export { acrossText, linesWithin, splitOf, splitText, wrapText, type Split } from "./split.ts";

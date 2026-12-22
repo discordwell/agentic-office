@@ -115,6 +115,15 @@ function capped(model: WorkbookModel, s: SheetModel, last: number, cap: number):
   return atWidths(s, sizes);
 }
 
+/** The sheet with its widest columns capped at one width, so that it prints at `READABLE`; null where that is under `least` or prints too small still. */
+export function columnsCapped(model: WorkbookModel, s: SheetModel, least: number = TURNED): SheetModel | null {
+  const now = printEstimate(model, s);
+  const cap = capOf(s, now);
+  if (cap < least) return null;
+  const sheet = capped(model, s, now.bare.last, cap);
+  return printEstimate(model, sheet).bare.scale < FAINT ? null : sheet;
+}
+
 /** The typed or worked out texts of columns `cols` longer than their column, that no wrap or merge holds in it. */
 function longTexts(model: WorkbookModel, s: SheetModel, cols: readonly number[]): CellModel[] {
   return s.cells.rowNumbers().flatMap((r) =>
@@ -245,13 +254,8 @@ function wayOut(model: WorkbookModel, as: SheetModel, was: PrintEstimate, drawn:
     }
   const wide = atWidths(s, needs);
   for (const landscape of s.print.landscape ? [true] : [false, true]) {
-    const page = { ...wide, print: { ...s.print, landscape } };
-    const now = printEstimate(model, page);
-    const cap = capOf(page, now);
-    if (cap < (landscape ? TURNED : UPRIGHT)) continue;
-    const sheet = capped(model, page, now.bare.last, cap);
-    if (printEstimate(model, sheet).bare.scale < FAINT) continue;
-    return said(sheet);
+    const sheet = columnsCapped(model, { ...wide, print: { ...s.print, landscape } }, landscape ? TURNED : UPRIGHT);
+    if (sheet !== null) return said(sheet);
   }
   const keys = Math.max(1, s.frozen?.cols ?? 0);
   const print = { ...s.print, fitWidth: false, titleCols: { first: 1, last: keys } };

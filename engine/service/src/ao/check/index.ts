@@ -2,7 +2,7 @@
 export { errorTexts, type ErrorText } from "./error-texts.ts";
 export { bookAlone, bookChange, bookWorked, type BookChange } from "./book.ts";
 export { repairedIn } from "./book-repaired.ts";
-export type { BookRead } from "./book-things.ts";
+export { sheetsNow, type BookRead } from "./book-things.ts";
 export { newErrors } from "./book-values.ts";
 export { deckAlone, deckChange } from "./deck.ts";
 export { bodyWords, slideName, slidesNow, type DeckRead } from "./deck-things.ts";

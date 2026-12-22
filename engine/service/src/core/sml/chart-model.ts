@@ -1,6 +1,12 @@
 // A chart frame of a sheet's drawing as the workbook model holds it (core/sml/charts.ts reads it).
 import type { Area, AxisEnds, ChartFirstAt, ChartGridlines, ChartKind, ChartSeriesPlace, ChartStack, PartName } from "@agentic-office/types";
 
+/** How far a drawing's frame reaches, in points, from the top left corner of the cell it starts in. */
+export interface FrameSize {
+  readonly right: number;
+  readonly down: number;
+}
+
 /**
  * A series' references as stored, "Summary!$C$4:$C$10"; a typed name or value in quotes, as is a name stored as a
  * reference to no cell (a defined name), which reads as the text it shows; null when it has none.
@@ -27,6 +33,8 @@ export interface ChartModel {
   readonly part: PartName;
   /** The cells its anchor spans, from 1; null for an absolute anchor. */
   readonly at: Area | null;
+  /** Of a frame held by one corner and a size, whose `at` is that corner's cell alone. */
+  readonly size?: FrameSize;
   /** The plot elements' local names: "barChart". */
   readonly plots: readonly string[];
   readonly kind: ChartKind | null;

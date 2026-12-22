@@ -21,6 +21,7 @@ export {
   cutOf,
   cutOff,
   INDENT_STEP,
+  lineHeight,
   narrowColumns,
   showsHashes,
   standInOf,

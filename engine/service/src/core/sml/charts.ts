@@ -20,7 +20,7 @@ import { mainDocumentPart, partXml, relationshipsOf } from "../opc/index.ts";
 import { childElements, localName, tagName, textContent } from "../xml/access.ts";
 import type { XmlTokens } from "../xml/tokenize.ts";
 import { relOfType } from "./book-parts.ts";
-import type { ChartModel, ChartSeriesModel } from "./chart-model.ts";
+import type { ChartModel, ChartSeriesModel, FrameSize } from "./chart-model.ts";
 import { CHART, XDR } from "./strict.ts";
 import { attr, descendants, int, isEl, kid, relId } from "./xml.ts";
 
@@ -80,6 +80,20 @@ function areaOf(t: XmlTokens, anchor: number): Area | null {
   };
 }
 
+const EMU_PER_PT = 12700;
+
+/** How far a frame that one corner and a size hold reaches; undefined for one two corners hold, or one on no cell. */
+function sizeOf(t: XmlTokens, anchor: number): FrameSize | undefined {
+  const [from, ext] = [kid(t, anchor, "from", XDR), kid(t, anchor, "ext", XDR)];
+  if (from === undefined || ext === undefined || !isEl(t, anchor, "oneCellAnchor", XDR)) return undefined;
+  const off = (name: string): number => {
+    const k = kid(t, from, name, XDR);
+    return k === undefined ? 0 : (int(textContent(t, k)) ?? 0);
+  };
+  const of = (name: string): number => int(attr(t, ext, name) ?? "") ?? 0;
+  return { right: (off("colOff") + of("cx")) / EMU_PER_PT, down: (off("rowOff") + of("cy")) / EMU_PER_PT };
+}
+
 /** A text's cell reference, else its typed text in quotes; null for none. */
 const textRef = (x: ChartText | null): string | null =>
   x === null ? null : (x.ref ?? `"${x.text}"`);
@@ -125,7 +139,7 @@ function keptWhy(
   return null;
 }
 
-type Frame = Pick<ChartModel, "n" | "drawing" | "rid" | "at" | "alt">;
+type Frame = Pick<ChartModel, "n" | "drawing" | "rid" | "at" | "size" | "alt">;
 
 /** The chart's part read through core/charts, the one chart reader, and whether the core edits it. */
 function chartOf(doc: OpenDocument, part: PartName, frame: Frame, themed: boolean): ChartModel {
@@ -238,8 +252,21 @@ export function readCharts(doc: OpenDocument, sheetPart: PartName): ChartModel[]
     if (part == null || rid === undefined) continue;
     const shape = descendants(t, i, "cNvPr", XDR)[0];
     const alt = (shape === undefined ? undefined : attr(t, shape, "descr")) ?? "";
-    const frame = { n: out.length + 1, drawing, rid, at: areaOf(t, i), alt: alt === "" ? null : alt };
+    const size = sizeOf(t, i);
+    const frame = { n: out.length + 1, drawing, rid, at: areaOf(t, i), ...(size === undefined ? {} : { size }), alt: alt === "" ? null : alt };
     out.push(chartOf(doc, part, frame, themed));
   }
   return out;
+}
+
+/** The cells each picture of the sheet part's drawing starts and ends in, with its size where one corner holds it. */
+export function pictureFrames(doc: OpenDocument, sheetPart: PartName): Pick<ChartModel, "at" | "size">[] {
+  const drawing = relOfType(relationshipsOf(doc, sheetPart), "drawing")?.part;
+  const t = drawing == null ? null : tokens(doc, drawing);
+  if (t === null) return [];
+  return childElements(t, t.root).flatMap((i) => {
+    if (!ANCHORS.includes(localName(tagName(t, i))) || kid(t, i, "pic", XDR) === undefined) return [];
+    const size = sizeOf(t, i);
+    return [{ at: areaOf(t, i), ...(size === undefined ? {} : { size }) }];
+  });
 }
