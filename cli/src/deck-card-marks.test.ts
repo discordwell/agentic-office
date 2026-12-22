@@ -89,3 +89,15 @@ it("writes a mark never closed as typed, with no backslash", async () => {
   await saved(file, ["pieces · row", "  - heading: Pick", "    text: Walk **the rows", "  - heading: Dry", "    text: Two days"]);
   expect(runs(file, 2)).toContain("(Walk **the rows)");
 });
+
+it("writes a ↵ in a card's words as a line break", async () => {
+  const file = await opened("Hop lines.pptx");
+  await saved(file, ["pieces · row", "  - heading: Pick↵and dry", "    text: Walk **the↵rows** twice", "  - heading: Store", "    text: Two days"]);
+  const xml = deckPart(file, "/ppt/slides/slide2.xml");
+  expect(xml.match(/<a:br>/gu)).toHaveLength(2);
+  expect(runs(file, 2)).toContain("b(Pick)b(and dry)");
+  const lines = readFileSync(slidePath(file, 2), "utf8");
+  expect(lines).toContain("} **Pick↵and dry**\n");
+  expect(lines).toMatch(/Walk \*\*the↵rows\*\* twice$/mu);
+  expect((await ao("save", file)).text).toMatch(/^Nothing to save/u);
+});

@@ -58,7 +58,7 @@ export function wordsIn(text: string, path: string): ShapeWords {
   const { marks, links } = r.value;
   if (links.length > 0)
     throw issue(path, "a link in a new shape's words", "the words alone; the link goes on them once the shape stands");
-  const words = r.value.text.replaceAll("⇥", "\t");
+  const words = r.value.text.replaceAll("⇥", "\t").replaceAll("\n", "↵");
   return marks.length === 0 ? { text: words } : { text: words, marks };
 }
 
