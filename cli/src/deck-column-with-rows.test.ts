@@ -1,5 +1,5 @@
-// A column added to a table in the save that also moves, deletes or adds its rows: each row has the new cell its line
-// gives, wherever the row stood before.
+// A column added to a table, or taken off it, in the save that also moves, deletes or adds its rows: each row has the
+// cells its line gives, wherever the row stood before, and a row that goes is gone.
 import { readFileSync, writeFileSync } from "node:fs";
 import { afterEach, expect, it } from "vitest";
 import { ao, slidePath } from "./testing/deck-folder.ts";
@@ -29,4 +29,15 @@ it.each(CASES)("puts a new column's cells on their rows, with %s", async (_, to,
   expect(s.exit, s.text).toBe(0);
   expect(bodyRows(file, 2).map((r) => r.replace(/ [0-9A-F]{6}/gu, ""))).toEqual(want);
   expect((await ao("save", file)).text).toMatch(/^Nothing to save/u);
+});
+
+it("takes the first column off with a row of it, and moves another", async () => {
+  const file = await stateDeck([["berth | quay | boats", "1 | north | 11", "2 | mill | 12", "3 | lock | 13"]], {});
+  const lines = readFileSync(slidePath(file, 2), "utf8").split("\n");
+  const at = lines.findIndex((l) => /^ {2}\| /u.test(l));
+  const [head = "", , mill = "", lock = ""] = lines.slice(at, at + 4).map((l) => l.replace(/^ {2}\| [^|]*\|/u, "  |"));
+  writeFileSync(slidePath(file, 2), [...lines.slice(0, at), head, lock, mill, ...lines.slice(at + 4)].join("\n"));
+  const s = await ao("save", file);
+  expect(s.exit, s.text).toBe(0);
+  expect(bodyRows(file, 2)).toEqual(["lock | 13", "mill | 12"]);
 });

@@ -259,13 +259,15 @@ function rowOps(
   now: readonly RowNode[],
   moved: ReadonlyMap<number, MovedIn>,
   asked: ReturnType<typeof addedColours>,
+  /** The base's columns this save deletes, by their place: a row that goes too is named by a cell of another. */
+  lost: readonly number[],
   out: Change[],
 ): void {
   const present = new Set(
     now.flatMap((r) => r.cells.flatMap((x) => (x.anchor === null ? [] : [x.anchor]))),
   );
   for (const r of base) {
-    const cell = namer(r.cells);
+    const cell = namer(r.cells.filter((_, k) => !lost.includes(k)));
     if (cell?.anchor == null || r.cells.some((x) => x.anchor !== null && present.has(x.anchor)))
       continue;
     out.push(rowDeleted(c, r, cell, cell.anchor));
@@ -359,6 +361,6 @@ export function tableChanges(
       why: `the rows of {${c.table}} no longer have ${width} cells each: add cells, or delete them, at the same places in every row, each place a column`,
     });
   out.push(...statesFollowed({ ...c, others: c.coded }, reworded));
-  rowOps(c, base, now, moved, asked, out);
+  rowOps(c, base, now, moved, asked, col !== null && "del" in col ? col.del : [], out);
   return out;
 }
