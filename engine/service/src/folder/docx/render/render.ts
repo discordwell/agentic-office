@@ -147,6 +147,7 @@ export function renderFolder(
     changes: [...pendingOf([...blocks.values()].map((b) => b.block)), ...src.end],
     counted: src.changes,
     cites: sw.cites === true,
+    protection: src.protection ?? null,
     dates: src.dates ?? [],
     sections: src.sections !== undefined,
     copies: (src.copies?.length ?? 0) > 0,

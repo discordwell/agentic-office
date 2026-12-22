@@ -36,19 +36,26 @@ export const firstPageSections = (n: Named): number[] =>
 export const tracksRevisions = (settings: Named | null): boolean =>
   settingOn(settings, "w:trackRevisions");
 
-/**
- * Word's Restrict Editing, enforced as read only, comments only or forms only: no header or footer may be edited
- * until its owner stops the protection. Tracked-changes-only protection restricts nothing the core writes.
- */
-export function editingRestricted(settings: Named | null): boolean {
-  if (settings === null || settings.name[settings.t.root] !== "w:settings") return false;
+const PROTECTED = ["readOnly", "comments", "forms", "trackedChanges"] as const;
+/** What Word's Restrict Editing leaves a person: nothing, comments, form fields, or edits that are all tracked. */
+export type ProtectionKind = (typeof PROTECTED)[number];
+
+/** The Restrict Editing the settings enforce (w:documentProtection), null for none. */
+export function protectionKind(settings: Named | null): ProtectionKind | null {
+  if (settings === null || settings.name[settings.t.root] !== "w:settings") return null;
   const p = child(settings, settings.t.root, "w:documentProtection");
-  if (p < 0) return false;
+  if (p < 0) return null;
   const enforced = ["1", "true", "on"].includes(attr(settings, p, "w", "enforcement") ?? "");
-  return (
-    enforced && ["readOnly", "comments", "forms"].includes(attr(settings, p, "w", "edit") ?? "")
-  );
+  const edit = attr(settings, p, "w", "edit");
+  return enforced ? (PROTECTED.find((k) => k === edit) ?? null) : null;
 }
+
+/**
+ * Whether it is read only, comments only or forms only: no header or footer may be edited until its owner stops the
+ * protection. Tracked-changes-only protection restricts nothing the core writes.
+ */
+export const editingRestricted = (settings: Named | null): boolean =>
+  !["trackedChanges", null].includes(protectionKind(settings));
 
 function pagesOf(kind: Kind, firstPage: boolean, evenOdd: boolean): PageKind | null {
   if (kind === "first") return firstPage ? "first" : null;

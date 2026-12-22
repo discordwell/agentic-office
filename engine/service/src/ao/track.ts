@@ -9,8 +9,10 @@ import {
   openPackage,
   packageParts,
   partBytes,
+  protectionOf,
   readDocument,
 } from "../core/index.ts";
+import { protectionSaid } from "../folder/docx/render/protection.ts";
 
 const SETTINGS = "application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml";
 /** w:trackRevisions with no w:val, or a true one. */
@@ -23,12 +25,16 @@ function textOf(doc: OpenDocument, name: string): string {
   return read?.ok === true ? new TextDecoder().decode(read.bytes) : "";
 }
 
-/** True when the file's Track Changes setting is on; false for a file the package reader refuses. */
+/**
+ * True when the file's Track Changes setting is on, or its owner's protection has every edit tracked; false for a file
+ * the package reader refuses.
+ */
 export function fileTracks(bytes: Uint8Array): boolean {
   const opened = openPackage(bytes, DEFAULT_LIMITS);
   if (!opened.ok) return false;
   const settings = packageParts(opened.doc).find((part) => part.contentType === SETTINGS);
-  return settings !== undefined && TRACKING.test(textOf(opened.doc, settings.name));
+  if (settings !== undefined && TRACKING.test(textOf(opened.doc, settings.name))) return true;
+  return protectionOf(opened.doc)?.kind === "trackedChanges";
 }
 
 /** True when the file's body holds a tracked change; false for a file the package reader refuses. */
@@ -83,4 +89,11 @@ export function trackingSaid(was: Uint8Array, now: Uint8Array, author: string): 
     : [
         "The file's own Track Changes setting is off, as it was: what a person types in it in Word is not tracked until they turn it on (Review, Track Changes).",
       ];
+}
+
+/** What a save says of a file its owner protects with Word's Restrict Editing; nothing of any other. */
+export function protectedSaid(now: Uint8Array): string[] {
+  const opened = openPackage(now, DEFAULT_LIMITS);
+  const p = opened.ok ? protectionOf(opened.doc) : null;
+  return p === null ? [] : [protectionSaid(p)];
 }

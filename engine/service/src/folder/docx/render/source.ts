@@ -32,12 +32,14 @@ import {
   paragraphStyleName,
   present,
   project,
+  protectionOf,
   readBorders,
   styleBorders,
   styleParaProps,
   viewOf,
   type ContentsShown,
   type Named,
+  type Protection,
   type StyleSheet,
   type WDoc,
   type WPara,
@@ -122,6 +124,8 @@ export interface FolderSource {
   readonly dates?: readonly DateForm[];
   /** Each section's page setup, where faces show (sections.ts). */
   readonly sections?: SectionLines;
+  /** Word's Restrict Editing, where the file enforces it; null where it does not. */
+  readonly protection?: Protection | null;
   /** The page count the file keeps (core opc/properties.ts storedPages); absent where it keeps none. */
   readonly pageCount?: number;
   /**
@@ -303,6 +307,7 @@ export function folderSource(
     ...(rowHeights.size === 0 ? {} : { rowHeights }),
     placement: placementOf(doc),
     ownPages: ownPagesOf(doc),
+    protection: protectionOf(doc),
     captions,
     ...(equations.size === 0 ? {} : { equations }),
     ...(withFaces

@@ -192,10 +192,11 @@ export const AO_SAVE: readonly string[] = [
   "A new document in this one's look: ao new <new.docx> --like <file>.",
 ];
 
-/** What turned tracking on (FolderSwitches.trackedBy). */
+/** What turned tracking on (FolderSwitches.trackedBy), or the protection that has every edit tracked. */
 const BY: Readonly<Record<string, string>> = {
   file: ", as the file's Track Changes setting is",
   asked: ", as --track asked",
+  protection: ", as the file's protection asks",
 };
 
 /** Outside the tracked state, only the one switch a request for tracked changes needs. */

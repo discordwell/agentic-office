@@ -29,6 +29,7 @@ export { outermost } from "./objects.ts";
 export { linkCodes, retargetedCode } from "./link-field.ts";
 export { attr, child, children, nameElements, otherForm, relTypeIs, wVal, type Named } from "./names.ts";
 export { namedPart, related } from "./stories.ts";
+export { protectionOf, type Protection } from "./protection.ts";
 export {
   evenAndOddPages,
   firstPageSections,
