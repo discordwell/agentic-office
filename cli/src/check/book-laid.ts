@@ -53,5 +53,5 @@ export function laid({ doc, model }: BookRead, sheet: SheetModel): Laid {
 
 export const both = (l: Laid, is: (e: PrintEstimate) => boolean): boolean => is(l.mac) && is(l.office);
 
-/** Its pages across, "2", or "2 or 3" where programs differ. */
-export const across = (l: Pick<Laid, "mac" | "office">): string => [...new Set([l.office.across.length, l.mac.across.length])].join(" or ");
+/** Its pages across, "2", or "several" where programs differ. */
+export const across = (l: Pick<Laid, "mac" | "office">): string => (l.office.across.length === l.mac.across.length ? String(l.mac.across.length) : "several");

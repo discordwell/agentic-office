@@ -9,7 +9,7 @@
 // - columns that no page holds at a size that reads (book-cure.ts): a wide working grid, which no set-up makes a page.
 import { sheetsNow, type BookRead, type Finding } from "@agentic-office/service/ao/check";
 import { fileProperties } from "@agentic-office/service/core/opc";
-import { pastFirstPage, printEstimate, repeatedRows, type PrintEstimate } from "@agentic-office/service/core/printing";
+import { pastFirstPage, printEstimate, repeatedRows } from "@agentic-office/service/core/printing";
 import { regionsOf } from "@agentic-office/service/core/regions";
 import type { SheetModel, WorkbookModel } from "@agentic-office/service/core/sml";
 import { columnLetters, formatA1 } from "@agentic-office/types";
@@ -26,33 +26,45 @@ const NAMED = 4;
 /** What is wrong with a sheet's pages, and what mends it. */
 interface Page {
   readonly name: string;
-  /** `before`: its pages across where they were several before a change that made them more. */
-  readonly parted: { readonly pages: string | null; readonly before: string | null; readonly what: string; readonly cure: Cure } | null;
+  readonly parted: Parted | null;
   /** The heading's row that its later pages do not show. */
   readonly heading: number | null;
+}
+/** What a sheet's pages part. */
+interface Parted {
+  /** "3 pages across", with those before a change that made them more; null where it prints one page across. */
+  readonly pages: string | null;
+  /** The columns past the first page, "column G on a page of its own"; null where there are none. */
+  readonly columns: string | null;
+  /** Excel for Windows prints them on the first page. */
+  readonly fits: boolean;
+  /** What a page's end cuts, "chart", "2 pictures". */
+  readonly cut: readonly string[];
+  readonly cure: Cure;
 }
 
 const parts = (l: Laid): boolean => both(l, (e) => e.across.length > 1) || both(l, (e) => cutIn(e).length > 0);
 
-/** What of a sheet its pages part: columns past the first page, named where all programs break it before the same one, and what they cut. */
-function whatOf({ model, sheet, mac, office, windows }: Laid): string {
-  const wide = mac.across.length > 1 && office.across.length > 1;
-  const past = pastFirstPage(model, sheet, 1);
+/** The columns past the first page, named where all programs break it before the same one; null where only texts or charts pass it. */
+function columnsPast({ model, sheet, mac, office, windows }: Laid): string | null {
+  if (mac.across.length === 1 || office.across.length === 1 || !pastFirstPage(model, sheet, 1).cells) return null;
+  const [first, last] = [office.across[1]?.first ?? 1, Math.max(office.across[1]?.first ?? 1, office.bare.last)];
+  const pages = mac.across.length === 2 ? "a page" : "pages";
+  if (![mac, windows].every((e) => e.across[1] === undefined || e.across[1].first === first)) return `its last columns on ${pages} of their own`;
+  return first === last ? `column ${columnLetters(last)} on a page of its own` : `columns ${columnLetters(first)} to ${columnLetters(last)} on ${pages} of their own`;
+}
+
+/** What a page's end cuts, in both programs: "chart", "2 pictures". */
+function cutsOf({ mac, office }: Laid): string[] {
   const cut = cutIn(mac).filter((n) => cutIn(office).includes(n));
-  const [chart, picture] = [cut.filter((n) => !isPicture(n)), cut.filter(isPicture)];
-  const said: string[] = [];
-  if (wide && past.cells) {
-    const [first, last] = [office.across[1]?.first ?? 1, Math.max(office.across[1]?.first ?? 1, office.bare.last)];
-    const alike = [mac, windows].every((e) => e.across[1] === undefined || e.across[1].first === first);
-    const pages = mac.across.length === 2 ? "a page" : "pages";
-    const own = !alike ? `its last columns on ${pages} of their own` : first === last ? `column ${columnLetters(last)} on a page of its own` : `columns ${columnLetters(first)} to ${columnLetters(last)} on ${pages} of their own`;
-    said.push(`${own}${windows.across.length === 1 ? " (Excel for Windows just fits it)" : ""}`);
-  }
-  if (chart.length > 0) said.push(chart.length === 1 ? "its chart cut by a page's end" : `${chart.length} charts cut by a page's end`);
-  if (picture.length > 0) said.push(picture.length === 1 ? "a picture cut by a page's end" : `${picture.length} pictures cut by a page's end`);
-  const at = office.spill?.at;
-  if (said.length === 0 && at !== undefined) said.push(`the text of ${formatA1({ top: at.row, bottom: at.row, left: at.col, right: at.col }, null)} cut in two`);
-  return listed(said);
+  const count = (ns: readonly number[], word: string): string[] => (ns.length === 0 ? [] : [ns.length === 1 ? word : `${ns.length} ${word}s`]);
+  return [...count(cut.filter((n) => !isPicture(n)), "chart"), ...count(cut.filter(isPicture), "picture")];
+}
+
+/** "3 pages across and not 2"; "several" where programs differ. */
+function pagesOf(l: Laid, was: Laid | null): string {
+  const [now, before] = [across(l), was === null ? "" : across(was)];
+  return `${now} pages across${was === null ? "" : before === "several" || now === "several" ? ", more than before" : ` and not ${before}`}`;
 }
 
 /** The row of the heading that the later pages of a table do not show, in every program that prints them; null where they do. */
@@ -65,18 +77,19 @@ function lostHeading(model: WorkbookModel, sheet: SheetModel): number | null {
   return crossed ? rows.first : null;
 }
 
-/** Whether the values of a sheet take more pages across than they did, in every program. */
-const widened = (l: Laid, was: Laid): boolean => both(l, (e) => e.bare.wide > Math.max(was.mac.bare.wide, was.office.bare.wide));
+/** Whether a sheet prints more pages across than it did, for its values, in every program. */
+const widened = (l: Laid, was: Laid): boolean => both(l, (e) => e.bare.wide > Math.max(was.mac.bare.wide, was.office.bare.wide) && e.across.length > Math.max(was.mac.across.length, was.office.across.length));
 
 function pageOf(l: Laid, was: Laid | null): Page | null {
   const { model, sheet } = l;
   const wider = was !== null && widened(l, was);
   const byText = both(l, (e) => e.bare.wide === 1 && cutIn(e).length === 0);
   const cure = !parts(l) || byText || (was !== null && parts(was) && !wider) || sheet.print.titleCols !== null ? null : cureOf(model, sheet);
-  const what = cure === null ? "" : whatOf(l);
-  const lost = cure === null && was !== null && lostHeading(was.model, was.sheet) !== null;
-  const heading = lost ? null : lostHeading(model, cure?.sheet ?? sheet);
-  const parted = cure === null || what === "" ? null : { pages: both(l, (e) => e.across.length > 1) ? across(l) : null, before: wider && was !== null && parts(was) ? across(was) : null, what, cure };
+  const [columns, cut] = [columnsPast(l), cutsOf(l)];
+  const wide = both(l, (e) => e.across.length > 1);
+  const parted = cure === null || (columns === null && cut.length === 0) ? null : { pages: wide ? pagesOf(l, wider && was !== null && parts(was) ? was : null) : null, columns, fits: l.windows.across.length === 1, cut, cure };
+  const lost = parted === null && was !== null && lostHeading(was.model, was.sheet) !== null;
+  const heading = lost ? null : lostHeading(model, parted?.cure.sheet ?? sheet);
   return parted === null && heading === null ? null : { name: sheet.name, parted, heading };
 }
 
@@ -85,37 +98,55 @@ const named = (pages: readonly Page[]): string => {
   return pages.length > NAMED ? `${names.join(", ")} and ${pages.length - NAMED} more` : listed(names);
 };
 
-/** What mends the pages, in Excel's words, then in openpyxl's; a sheet is named where not all want the same. */
+/** What mends the pages, a mend for each set-up in Excel's words, then openpyxl's words for all of them once. */
 function setUp(pages: readonly Page[]): string {
-  const [parted, heads] = [pages.filter((p) => p.parted !== null), pages.filter((p) => p.heading !== null)];
-  const only = (some: readonly Page[], word: string): string => (some.length === pages.length ? "" : ` ${word} ${named(some)}`);
-  const cures = [...Map.groupBy(parted, (p) => `${p.parted?.cure.whole === true ? "on one page" : "one page wide and as many pages down as it takes"}${p.parted?.cure.turned === true ? ", in landscape" : ""}`)];
-  const who = (on: readonly Page[]): string => (on.length < pages.length ? named(on) : pages.length === 1 ? "it" : "each");
-  const set = cures.map(([how, on], k) => `${k === 0 ? "set " : ""}${who(on)} to print ${how}`);
-  const rows = [...Map.groupBy(heads, (p) => p.heading)].map(([row, on]) => `row ${row}${only(on, "of")}`);
-  const repeat = rows.length === 0 ? [] : [`repeat ${listed(rows)} at the top of each page`];
-  const [turned, tall] = [parted.filter((p) => p.parted?.cure.turned === true), parted.filter((p) => p.parted?.cure.whole === false)];
+  const one = pages.length === 1;
+  const how = ({ parted, heading }: Page): string =>
+    parted === null
+      ? `to repeat row ${heading} on each page`
+      : `to one page${parted.cure.whole ? "" : " wide"}${parted.cure.turned ? ", landscape" : ""}${heading === null ? "" : `, row ${heading} repeated on each page`}`;
+  const sets = [...Map.groupBy(pages, how)];
+  const set = sets.map(([to, on]) => `${one ? "it" : sets.length === 1 ? "each" : named(on)} ${to}`);
+  const first = pages.flatMap((p) => p.parted?.cure.first(one ? null : `"${p.name}"`) ?? []);
+  const cures = pages.flatMap((p) => p.parted?.cure ?? []);
+  const rows = [...new Set(pages.flatMap((p) => p.heading ?? []))];
+  const some = (which: readonly unknown[], word: string): string => (which.length === cures.length ? "" : `for ${word} `);
+  const [turned, tall] = [cures.filter((c) => c.turned), cures.filter((c) => !c.whole)];
   const words = [
-    ...(parted.length === 0 ? [] : [`sheet_properties.pageSetUpPr.fitToPage = True${only(parted, "for")}`]),
-    ...(tall.length === 0 ? [] : [`page_setup.fitToHeight = 0${only(tall, "for")}`]),
-    ...(turned.length === 0 ? [] : [`page_setup.orientation = "landscape"${only(turned, "for")}`]),
-    ...(heads.length === 0 ? [] : [`print_title_rows = "${heads[0]?.heading}:${heads[0]?.heading}"${only(heads, "for")}`]),
+    ...(cures.length === 0 ? [] : ["sheet_properties.pageSetUpPr.fitToPage = True"]),
+    ...(tall.length === 0 ? [] : [`${some(tall, "one page wide")}page_setup.fitToHeight = 0`]),
+    ...(turned.length === 0 ? [] : [`${some(turned, "landscape")}page_setup.orientation = "landscape"`]),
+    ...(rows.length === 0 ? [] : [`print_title_rows = ${rows.map((r) => `"${r}:${r}"`).join(" or ")}`]),
   ];
-  const first = parted.flatMap((p) => p.parted?.cure.first(pages.length === 1 ? null : `"${p.name}"`) ?? []);
-  const said = [...first, ...set, ...repeat].join(", and ");
-  return `${said.charAt(0).toUpperCase()}${said.slice(1)} (openpyxl: ${words.join(", ")})`;
+  const said = [...first, `set ${set.join("; ")}`].map((x) => `${x.charAt(0).toUpperCase()}${x.slice(1)}`).join(". ");
+  return `${said} (openpyxl: ${words.join(", ")})`;
+}
+
+/** What the pages of one sheet part: "it prints 2 pages across, with column G on a page of its own and its chart cut by a page's end". */
+function oneSeen({ pages, columns, fits, cut }: Parted): string {
+  const what = [...(columns === null ? [] : [`${columns}${fits ? " (Excel for Windows just fits it)" : ""}`]), ...cut.map((c) => `${/^\d/u.test(c) ? "" : "its "}${c} cut by a page's end`)];
+  return `it prints ${pages === null ? "" : `${pages}, `}with ${listed(what)}`;
+}
+
+/** The same of several sheets, each cause once. */
+function allSeen(pages: readonly Page[]): string[] {
+  const wide = pages.filter((p) => p.parted !== null && p.parted.columns !== null);
+  const fits = wide.filter((p) => p.parted?.fits === true);
+  const cut = pages.flatMap((p) => (p.parted?.cut ?? []).map((c) => `${/^\d/u.test(c) ? "" : "the "}${c} of "${p.name}"`));
+  return [
+    ...(wide.length === 0 ? [] : [`${wide.length === pages.length ? "each prints" : `${named(wide)} ${wide.length === 1 ? "prints" : "print"}`} several pages across, with columns on pages of their own${fits.length === 0 ? "" : ` (Excel for Windows just fits ${named(fits)})`}`]),
+    ...(cut.length === 0 ? [] : [`a page's end cuts ${listed(cut)}`]),
+  ];
 }
 
 function pageFinding(pages: readonly Page[]): Finding[] {
   const [first] = pages;
   if (first === undefined) return [];
-  const [parted, heads] = [pages.filter((p) => p.parted !== null), pages.filter((p) => p.heading !== null)];
+  const heads = pages.filter((p) => p.heading !== null);
   const one = pages.length === 1;
-  const each = parted.slice(0, NAMED).map((p) => `"${p.name}" with ${p.parted?.what ?? ""}${p.parted?.before == null ? "" : `, ${p.parted.pages} pages across and not ${p.parted.before}`}`).join("; ");
-  const alone = `it prints ${first.parted?.pages == null ? "" : `${first.parted.pages} pages across${first.parted.before === null ? "" : ` and not ${first.parted.before}`}, `}with ${first.parted?.what ?? ""}`;
-  const over = parted.length === 0 ? [] : [one ? alone : `the pages split what belongs together, ${each}`];
+  const parted = one ? (first.parted === null ? [] : [oneSeen(first.parted)]) : allSeen(pages);
   const lost = one ? `only the first of its pages down shows its heading, row ${first.heading}` : `only the first page down of ${heads.length === pages.length ? "each" : named(heads)} shows its heading`;
-  const seen = [...over, ...(heads.length === 0 ? [] : [lost])].join("; ");
+  const seen = [...parted, ...(heads.length === 0 ? [] : [lost])].join("; ");
   return [{ key: `printpage ${pages.map((p) => p.name).join(" ")}`, at: `${one ? "sheet" : "sheets"} ${named(pages)}`, seen, fix: setUp(pages), rank: parted.length === 0 ? 3 : 2 }];
 }
 

@@ -45,12 +45,12 @@ function moves(gone: ReturnType<typeof movedIn>): Cure["first"] {
   return (of) => (gone.length === 0 ? [] : [`move ${of === null ? "its" : "the"} ${what}${of === null ? "" : ` of ${of}`} under the cells, to ${listed(cells)}`]);
 }
 
-/** "make columns C and J 30 wide and wrap their texts": the columns of `s` that are narrower in `to`. */
+/** "make columns C and J 30 wide with the text wrapped": the columns of `s` that are narrower in `to`. */
 function narrowed(s: SheetModel, to: SheetModel): Cure["first"] {
   const cols = [...to.cols].filter(([c, p]) => p.size !== (s.cols.get(c)?.size ?? null)).toSorted(([a], [b]) => a - b);
   const sizes = [...Map.groupBy(cols, ([, p]) => p.size)].map(([size, on]) => `${listed(on.map(([c]) => columnLetters(c)))} ${size}`);
   const one = cols.length === 1;
-  return (of) => [`make column${one ? "" : "s"} ${listed(sizes)} wide${of === null ? "" : ` in ${of}`} and wrap ${one ? "its" : "their"} texts, in rows as high as they then take`];
+  return (of) => [`make column${one ? "" : "s"} ${listed(sizes)} wide${of === null ? "" : ` in ${of}`} with the text wrapped and no height set on its rows`];
 }
 
 /** The sheet as it prints once the texts of `cells` take no more width than its table does. */
