@@ -145,49 +145,12 @@ function readsAsOther(s: string): boolean {
     unbraced(s) !== s ||
     /^#[A-Z/0!?]+[!?A-Z0-9/]*$/u.test(s) ||
     typedValue(s).kind !== "text" ||
-    linesIn(s).length > 1
+    LINE_AFTER_BAR.test(s)
   );
 }
 
 /** A cell's line, or a range's, starting right after a bar: `| B6: …`. */
-const LINE_AFTER_BAR = /\|\s*[A-Za-z]{1,3}\d{1,7}(?::[A-Za-z]{1,3}\d{1,7})?:(?= |$)/uy;
-
-/**
- * A typed text cut where a bar starts another cell's line, `Cones | B6: 3` into `Cones` and `B6: 3`; one part when it
- * holds none. A bar after \ is text, and so is one in a formula's quoted text; the value after a formula's arrow is
- * not read.
- */
-function linesIn(text: string): string[] {
-  const s = text.startsWith("=") ? formulaPart(text) : text;
-  const parts: string[] = [];
-  let [from, quoted] = [0, false];
-  for (let k = 0; k < s.length; k++) {
-    if (s[k] === "\\") k++;
-    else if (s[k] === '"' && s.startsWith("=")) quoted = !quoted;
-    else if (s[k] === "|" && !quoted) {
-      LINE_AFTER_BAR.lastIndex = k;
-      if (!LINE_AFTER_BAR.test(s)) continue;
-      parts.push(s.slice(from, k).trim());
-      from = k + 1;
-    }
-  }
-  return [...parts, s.slice(from).trim()];
-}
-
-const listed = (xs: readonly string[]): string =>
-  xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs.at(-1) ?? ""}`;
-
-/** The refusal of a line that holds cells' lines after bars, naming each line to write; `lines` are those, bare. */
-function oneCellALine(at: string, parts: readonly string[]): Extract<Typed, { readonly kind: "problem" }> {
-  const [first = "", ...rest] = parts;
-  const later = rest.map((p) => {
-    const colon = p.indexOf(":", p.search(/\d/u));
-    return `${p.slice(0, colon).toUpperCase()}: ${writtenPart(p.slice(colon + 1).trim())}`;
-  });
-  const lines = [`${at}: ${first}`, ...later].map((l) => l.trimEnd());
-  const why = `a line holds one cell, so write each on a line of its own: ${listed(lines.map((l) => `"${l}"`))}. To keep the bar as text, start the text with '`;
-  return { kind: "problem", why, lines };
-}
+const LINE_AFTER_BAR = /(?<!\\)\|\s*[A-Za-z]{1,3}\d{1,7}(?::[A-Za-z]{1,3}\d{1,7})?:(?= |$)/u;
 
 export const escaped = (s: string): string =>
   s
@@ -224,7 +187,7 @@ export function shownText(c: CellModel, model: WorkbookModel): string {
 export type Typed =
   | { readonly kind: "value"; readonly value: ValueInput }
   | { readonly kind: "text"; readonly value: string }
-  | { readonly kind: "problem"; readonly why: string; readonly lines?: readonly string[] };
+  | { readonly kind: "problem"; readonly why: string };
 
 const ISO = /^(\d{4}-\d{2}-\d{2})(?:[ T](\d{1,2}:\d{2}(?::\d{2})?(?: [ap]m?)?|\d{1,2} [ap]m))?$/iu;
 
@@ -260,14 +223,12 @@ const lookWhy = (look: string, at: string): string =>
 const ONE_LINK = "a cell of Excel has one link: put each in a cell of its own, or a ' before the text to keep it as typed";
 
 /**
- * What a typed cell text writes: "" empties it, `=…` is a formula, a leading ' keeps text as text. Another cell's line
- * after a bar is refused, naming the lines to write with `at`, the cell or range the text is typed in.
+ * What a typed cell text writes: "" empties it, `=…` is a formula, a leading ' keeps text as text. `at`: the cell or
+ * range the text is typed in, for a refusal's words.
  */
 export function typed(text: string, at = "this cell"): Typed {
   const s = unescaped(text);
   if (s.trim() === "") return { kind: "value", value: null };
-  const parts = s.startsWith("'") ? [] : linesIn(text);
-  if (parts.length > 1) return oneCellALine(at, parts);
   if (s.startsWith("=")) {
     const f = formulaPart(s);
     return f.length > 1

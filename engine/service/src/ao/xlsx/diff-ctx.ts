@@ -46,9 +46,9 @@ export function keepEdits(c: Ctx, kept: readonly SheetEdit[]): void {
   for (const e of kept) c.edits.push(e);
 }
 
-/** A cell's text as a save compares it: text kept as text with ' keeps its end spaces. */
+/** A cell's text as a save compares it: text kept as text with ' keeps its end spaces, and a bar is one escaped or not. */
 const compared = (s: string): string =>
-  s.trimStart().startsWith("'") ? s.trimStart() : writtenPart(s.trim());
+  (s.trimStart().startsWith("'") ? s.trimStart() : writtenPart(s.trim())).replaceAll("\\|", "|");
 export const same = (a: string, b: string): boolean => compared(a) === compared(b);
 
 /** The text a cell shows in its row's line at the layout, for a cell line or note that names it. */

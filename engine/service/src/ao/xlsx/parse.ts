@@ -247,7 +247,7 @@ const VERB_FORMS: readonly (readonly [RegExp, string])[] = [
 /** Why a line is of no form: one of cells between bars lacks the sheet row a row line starts with. */
 const noForm = (t: string): string =>
   VERB_FORMS.find(([verb]) => verb.test(t))?.[1] ??
-  (/^[^|]*[\p{L}\p{N}][^|]* \| /u.test(t)
+  (/^\|?[^|]*[\p{L}\p{N}][^|]* \| /u.test(t)
     ? "a row line starts with its sheet row, as in `12 | …`, and this one has none: write its row and ` | ` before it"
     : "it is none of this folder's line forms (a cell, a range, a row, a note, a link, an insert, a delete or a sort)");
 

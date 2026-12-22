@@ -3,6 +3,7 @@
 // lines; every other cell is a cell line `B7: =SUM(B2:B6) → 1,234`, and a formula one row or one column of cells
 // share is one range line `C5:N5: =B5*1.02 → 1,020 | 1,040`. A cell's note is a line under its cell's or row's line.
 // Each line a save can change carries a key: the address, the range, `row 12`, `note C12`.
+import { barsShown } from "./bars.ts";
 import { columnLetters, formatA1, type Area } from "@agentic-office/types";
 import type { CellModel, Hyperlink, SheetModel, WorkbookModel } from "../../core/sml/index.ts";
 import { blocksOf, filled, looseLooks, type Block } from "./blocks.ts";
@@ -293,7 +294,7 @@ function looseLines(
           a1(run),
         );
       } else if (!inRun.has(key) && filled(c)) {
-        const text = textOf(c, model);
+        const text = barsShown(textOf(c, model));
         const line = text.startsWith("'") ? `${key}: ${text}` : `${key}: ${text}`.trimEnd();
         put(o, line, { kind: "cell", row, col: c.at.col, text }, key);
       }

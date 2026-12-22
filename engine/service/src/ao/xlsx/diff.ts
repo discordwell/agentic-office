@@ -28,7 +28,7 @@ import { listsBeside, type Unwritten } from "./lists-beside.ts";
 import { namedTwice } from "./named-twice.ts";
 import { onHiddenGone, onHiddenLine } from "./hidden-lines.ts";
 import { linksParted } from "./links.ts";
-import { keyed, lineKey, namesAdded, newKey, onNewLine, stayNote } from "./new-lines.ts";
+import { keyed, laidOut, lineKey, namesAdded, newKey, onNewLine, stayNote } from "./new-lines.ts";
 import { headRead, headsOf } from "./own-lines.ts";
 import { filledByLine, fillParts, leftToLine, rowLines } from "./own-values.ts";
 import { inDeletedLines } from "./in-deleted.ts";
@@ -45,7 +45,7 @@ import {
   numberFromAbove,
   rangeFromAbove,
 } from "./row-below.ts";
-import { rowForm } from "./row-form.ts";
+import { partsMisfit } from "./side-by-side.ts";
 import { splitMerges } from "./split-merges.ts";
 import { removed } from "./removed.ts";
 import { readBack, ROW_MOVED } from "./read-back.ts";
@@ -63,7 +63,7 @@ function setCell(c: Ctx, p: Parsed, at: string, before: string, given: string): 
   if (same(before, after) || arrowSame(c, at, before, after)) return;
   if (after.startsWith("→")) return arrowed(c, p, at, before, after);
   const t = typed(after, at);
-  if (t.kind === "problem") return problem(c, p, `${at}: ${after}`, `${t.why}${rowForm(c, t.lines)}`);
+  if (t.kind === "problem") return problem(c, p, `${at}: ${after}`, t.why);
   const value: ValueInput = t.value;
   const n = numberIn(value);
   if (n !== null && keepsDigits(c, at, before, after, n)) return;
@@ -314,6 +314,11 @@ export function sheetEdits(
       continue;
     }
     if (key !== null) c.seen.add(key);
+    const misfit = p.kind === "range" && !laidOut(p, base) ? partsMisfit(p.text, p.area) : null;
+    if (misfit !== null) {
+      problem(c, p, line.trim(), misfit);
+      continue;
+    }
     if (fills !== undefined && keyed(p)) onNewLine(c, p, fills, nl);
     else if (namesAdded(c, nl, p, line)) continue;
     else if (p.kind !== "row") onLine(c, p, line, heads);

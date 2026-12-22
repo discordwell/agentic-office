@@ -69,15 +69,15 @@ function readFile(
   return { moved, notes };
 }
 
-/** What is said of a cell line that writes a look's word, or a row's cells between bars, into its one cell. */
+/** What is said of a cell line that writes a look's word into its cell, or, after a ', cells between bars as one text. */
 function textSaid(path: string, line: number, typed: string, sheet: string): string | null {
   const look = lookAsText(typed);
   if (look !== null)
     return `${path} line ${line}: ${look.at} now says "${look.word}": where its look was meant, write \`${look.at}: ${look.word}\` under ## ${sheet} in format.md, and the cell's text back here`;
-  const [, col = "", row = "", cells = ""] = /^([A-Z]{1,3})(\d+): ([^='].* \| .*)$/iu.exec(typed.trim()) ?? [];
+  const [, col = "", row = "", cells = ""] = /^([A-Z]{1,3})(\d+): '(.*[^\\] \| .*)$/iu.exec(typed.trim()) ?? [];
   return cells === ""
     ? null
-    : `${path} line ${line}: ${col.toUpperCase()}${row} holds "${cells}" as one text: cells side by side are a row's line, \`${row} | ${cells}\``;
+    : `${path} line ${line}: ${col.toUpperCase()}${row} holds "${cells}" as one text, as the ' it starts with keeps all of it: cells side by side are a row's line, \`${row} | '${cells}\``;
 }
 
 /** The line put in its file: on its sheet's line of book.md, or last under its sheet's heading, or in its file. */
