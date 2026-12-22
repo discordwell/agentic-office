@@ -133,10 +133,11 @@ export const NOTE_FORMS: readonly string[] = [
   '# underlines them; for an area, `icon on ...` puts an icon by them, `on page 3 level with "words"` one in the margin.',
   '# `on page 3 after "words": text` marks the place after them, where words went out or go in;',
   "# `on page 3: text` at the top of a page with no words, `icon in blue on page 3, 40% down: text` lower.",
-  // A pop-up prints nowhere: what the file's reader must see is printed, whatever the file holds. A note copied into a
-  // calendar or a list is read without its page, so it carries what each entry needs.
-  "# A note on a printout, a form or contract to send, or one a reader needs: `printed ` prints it",
-  "# beside what it marks, for pages read on paper, its text never cut to fit. A highlight's or icon's text is a pop-up",
+  // A pop-up prints nowhere, so what a reader of the paper must see is printed; and one who finds some of a review's
+  // notes on the paper takes them for all of it. A note copied into a calendar or a list is read without its page, so it
+  // carries what each entry needs.
+  "# Print all of a review's notes or none: on a form or contract, `printed ` before a note prints it",
+  "# beside what it marks, for pages read on paper, its text never cut to fit. A highlight's or icon's text pops up",
   "# on screen only. A note's dates or actions to copy each carry their amount and condition; leave out what does not apply.",
   // General advice: a reader finds a finding's notes, or their own, by their colour; red reads as a warning.
   "# An ink after the first word (`highlight in green `; red, blue, purple, orange) says what",

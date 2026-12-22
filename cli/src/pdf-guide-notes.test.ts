@@ -1,8 +1,8 @@
 // What a PDF's folder tells a model about a note's words, once, in README.md or notes.md as ao open lays them out: a
 // note's text is never cut to fit, and a note that asks for a change reads without its page, as in a list of
 // comments: it names the section, quotes the words and gives the new text. Words the request gives for a note go in
-// it whole. A stamp's kinds are named in general words, and its size as a form, never a value a model would copy as a
-// design.
+// it whole. All of a review's notes are printed or none is, so no reader of the paper takes some of them for all. A
+// stamp's kinds are named in general words, and its size as a form, never a value a model would copy as a design.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, expect, it } from "vitest";
@@ -32,6 +32,13 @@ const times = (text: string, re: RegExp): number => [...text.matchAll(re)].lengt
 
 it("says once that a note's text is never cut to fit", async () => {
   expect(times(await guide(), /never cut to fit/gu)).toBe(1);
+});
+
+it("says once that all the notes of a review are printed or none, and what each way is for", async () => {
+  const text = (await guide()).replace(/\n# /gu, " ");
+  expect(times(text, /Print all of a review's notes or none/gu)).toBe(1);
+  expect(text).toMatch(/`printed ` before a note prints it beside what it marks, for pages read on paper/u);
+  expect(text).toMatch(/A highlight's or icon's text pops up on screen only\./u);
 });
 
 it("says once that a note asking for a change names the section, quotes the words and gives the new text", async () => {
