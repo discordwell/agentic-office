@@ -108,7 +108,8 @@ export type DeckFlag =
   | { readonly flag: "departs"; readonly departure: DeckDeparture }
   /**
    * Measured metrics only. What keeps its words inside: `pt`, the largest text size they fit at, and `paras`, its last
-   * paragraphs on another slide; each null where none does, absent where not measured.
+   * paragraphs on another slide; each null where none does, absent where not measured. `blank`: its empty last lines,
+   * which push the words of a body held at its middle or foot out, where the words fit without them.
    */
   | {
       readonly flag: "overflows";
@@ -116,6 +117,7 @@ export type DeckFlag =
       readonly needs: Emu;
       readonly pt?: number | null | undefined;
       readonly paras?: number | null | undefined;
+      readonly blank?: number | undefined;
     }
   | {
       readonly flag: "may_overflow";
@@ -168,6 +170,7 @@ export const DeckFlagSchema: Schema<DeckFlag> = z.union([
       needs: EmuSchema,
       pt: z.optional(z.nullable(z.number().positive())),
       paras: z.optional(z.nullable(z.number().int().min(1))),
+      blank: z.optional(z.number().int().min(1)),
     }),
     z.strictObject({
       flag: z.literal("may_overflow"),

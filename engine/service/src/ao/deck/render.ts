@@ -131,11 +131,16 @@ export function flagLine(
   return flagText(f, pieces, []);
 }
 
+/** Words that fit, and the empty lines after them that run past the box, which draw nothing. */
+const blankWords = (b: NonNullable<NonNullable<PieceView["fit"]>["blankEnd"]>): string =>
+  `fits, ${b.lines === 1 ? "its empty last line runs" : `its ${b.lines} empty last lines run`} ${inch(b.past)} in past its box`;
+
 /** The fit a piece line ends with, when the text fits; an overflow or a doubt is a ⚑ line. */
 function fitWords(p: PieceView): string | null {
   const f = p.fit;
   if (f === null || (f.status !== "fits" && f.status !== "not_computed")) return null;
   if (f.status === "not_computed") return null;
+  if (f.blankEnd !== undefined) return blankWords(f.blankEnd);
   const paras = p.units.flatMap((u) => u.paragraphs).length;
   return paras > 1 && f.needs !== null ? `fits, ${inch(f.has - f.needs)} in free` : "fits";
 }

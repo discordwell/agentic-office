@@ -1,8 +1,9 @@
 // Text layout: a text body laid out in its box with its runs' effective looks and the font measurements behind the
-// seam. The result says the height the text needs against the box's (a shrink-to-fit body's through its last line
-// of words), the lines of each paragraph, the widest line, the area the lines cover, and a status: fits,
-// may_overflow or overflows within a 2% band for measured fits, and fits or may_overflow for approximate ones, which
-// never say overflows.
+// seam. The result says the height the text needs against the box's, the lines of each paragraph, the widest line, the
+// area the lines cover, and a status: fits, may_overflow or overflows within a 2% band for measured fits, and fits or
+// may_overflow for approximate ones, which never say overflows. Empty lines after the last words draw nothing: a body
+// needs no room for them, but where the box or a table's row grows to hold them, or where they push the words up, in a
+// box that holds its text at its middle or its foot.
 import type { FitStatus, FontMetricsSource, FontShown } from "@agentic-office/contracts";
 import type { Box, Emu } from "@agentic-office/types";
 import { effectivePara, type TextAt } from "../pml/index.ts";
@@ -30,16 +31,19 @@ export interface BodyLayout {
   /** The widest line's right end, from its column's left edge. */
   readonly widest: Emu;
   readonly status: FitStatus;
+  /** The empty lines after the last words that `needs` leaves out, and the height needed with them; null for none. */
+  readonly blankEnd: { readonly lines: number; readonly needs: Emu } | null;
   readonly metrics: "measured" | "approximate";
   /** Approximate only through substitutes measured wider than their faces (fonts.ts): no more lines than laid out. */
   readonly wider: boolean;
   readonly faces: readonly FontShown[];
   readonly why: string | null;
-  /** The area its lines and bullets cover, from the box's top left in its unturned frame; null when not computed. */
+  /** The area its lines and bullets cover through its last words, from the box's top left in its unturned frame; null when
+   * not computed. */
   readonly covered: Box | null;
   /**
    * Each line that holds words, in the same frame, in order, a paragraph's first line from its bullet: an empty
-   * paragraph's line takes room in `covered` but draws nothing. Empty when not computed or set in columns.
+   * paragraph's line between two takes room in `covered` but draws nothing. Empty when not computed or set in columns.
    */
   readonly words: readonly Box[];
   readonly settings: BodySettings | null;
@@ -85,6 +89,7 @@ export function notComputed(has: number, why: string, faces: readonly FontShown[
     spacing: [],
     widest: 0 as Emu,
     status: "not_computed",
+    blankEnd: null,
     metrics: "approximate",
     wider: false,
     faces,
@@ -237,14 +242,15 @@ function textTop(box: Box, s: BodySettings, textHeight: number): number {
       : s.insets.t;
 }
 
-/** The area the lines cover inside the box, by the vertical anchor. */
+/** The area the lines cover inside the box, `height` tall, from the top the whole text has by the vertical anchor. */
 function coveredArea(
   laid: readonly LaidParagraph[],
   box: Box,
   s: BodySettings,
   textHeight: number,
-  columns: number,
+  height: number,
 ): Box | null {
+  const { columns } = s;
   const spans = laid.flatMap((p) => p.lines.map((_, k) => span(p, k)));
   if (spans.length === 0) return null;
   const left = Math.min(...spans.map((s) => s.left));
@@ -256,7 +262,7 @@ function coveredArea(
     x: Math.round(x) as Emu,
     y: Math.round(top) as Emu,
     w: Math.round(Math.max(w, 0)) as Emu,
-    h: Math.round(textHeight) as Emu,
+    h: Math.round(height) as Emu,
   };
 }
 
@@ -312,9 +318,14 @@ export function layoutBody(
   const r = paragraphs(m, deck, slide, at, body, { ...s, column, reduction });
   const faces = [...m.faces.values()];
   if (typeof r === "string") return notComputed(box.h, r, faces);
-  const textHeight = heightOf(r.laid, s.columns);
-  const counted = shrink === null ? textHeight : heightOf(throughWords(r.laid), s.columns);
-  const needs = counted + s.insets.t + s.insets.b;
+  const worded = throughWords(r.laid);
+  const [textHeight, wordsHeight] = [heightOf(r.laid, s.columns), heightOf(worded, s.columns)];
+  const grows = "cell" in at || s.autofit.kind === "grow";
+  const pushed = shrink === null && (s.anchor === "ctr" || s.anchor === "b");
+  const insets = s.insets.t + s.insets.b;
+  const needs = (grows || pushed ? textHeight : wordsHeight) + insets;
+  const count = (ps: readonly LaidParagraph[]): number => sum(ps.map((p) => p.lines.length));
+  const blank = count(r.laid) - count(worded);
   const widest = Math.max(0, ...r.laid.flatMap((p) => p.lines.map((l) => l.start + l.width)));
   const vertical = status(needs, box.h, r.approximate, r.wider);
   const across = s.wrap === "none" ? status(widest, column, r.approximate, r.wider) : "fits";
@@ -327,11 +338,15 @@ export function layoutBody(
     spacing: r.laid.map((p) => [p.before, p.after] as const),
     widest: Math.round(widest) as Emu,
     status: RANK[across] > RANK[vertical] ? across : vertical,
+    blankEnd:
+      blank === 0 || grows || pushed || shrink !== null
+        ? null
+        : { lines: blank, needs: Math.round(textHeight + insets) as Emu },
     metrics: r.approximate ? "approximate" : "measured",
     wider: r.wider,
     faces,
     why: null,
-    covered: coveredArea(r.laid, box, s, textHeight, s.columns),
+    covered: coveredArea(worded, box, s, textHeight, wordsHeight),
     words: s.columns > 1 ? [] : wordLines(r.laid, box, s, textHeight),
     settings: s,
   };

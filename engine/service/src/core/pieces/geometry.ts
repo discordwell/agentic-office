@@ -77,7 +77,14 @@ function factOf(
     overlaps: [],
     offSlide: null,
     why: l.why,
+    ...blankPast(l),
   };
+}
+
+/** The empty lines after a body's words that run past its box, where its words fit. */
+function blankPast(l: BodyFit["layout"]): Pick<FitFact, "blankEnd"> {
+  const past = l.blankEnd === null ? 0 : l.blankEnd.needs - l.has;
+  return l.blankEnd === null || past <= 0 ? {} : { blankEnd: { lines: l.blankEnd.lines, past: past as Emu } };
 }
 
 function fitFlags(f: FitFact): DeckFlag[] {

@@ -234,14 +234,16 @@ export function pastPlaceText(
 }
 
 /**
- * What keeps an overflowing body's words inside, after its overflow: a text size, its last paragraphs on another slide,
- * or fewer words where neither does; nothing where not measured. `line`: the body's line, where the folder says what
+ * What keeps an overflowing body's words inside, after its overflow: its empty last lines deleted, where they alone push
+ * its words out; else a text size, its last paragraphs on another slide, or fewer words where neither does; nothing where not measured. `line`: the body's line, where the folder says what
  * to write.
  */
 export function overflowWays(
   f: Extract<DeckFlag, { flag: "overflows" }>,
   line: SizeLine | null = null,
 ): string {
+  if (f.blank !== undefined)
+    return `: delete ${f.blank === 1 ? "its empty last line" : `its ${f.blank} empty last lines`} to keep its words inside`;
   if (f.pt === undefined && f.paras === undefined) return "";
   const paras = f.paras == null ? null : { n: f.paras, one: "paragraph" };
   const none = f.pt === null ? `no text size down to ${LEAST_PT} pt fits; ` : "";

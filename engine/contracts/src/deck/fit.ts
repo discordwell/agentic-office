@@ -3,7 +3,7 @@
 import { z } from "zod";
 import type { Schema } from "@agentic-office/tools";
 import type { AnchorId, Emu } from "@agentic-office/types";
-import { AnchorIdSchema } from "../schemas.ts";
+import { AnchorIdSchema, opt } from "../schemas.ts";
 import { EmuSchema } from "./model-values.ts";
 
 /** How a face is drawn. exact needs a licensed copy of the face itself. */
@@ -45,6 +45,8 @@ export interface FitFact {
   readonly offSlide: { readonly by: Emu; readonly side: string; readonly added: boolean } | null;
   /** For not_computed: "vertical text", "WordArt", "no box". */
   readonly why: string | null;
+  /** The empty lines after its last words that run past its box, which draw nothing, and how far; absent for none. */
+  readonly blankEnd?: { readonly lines: number; readonly past: Emu };
 }
 
 export const DrawStatusSchema: Schema<DrawStatus> = z.enum([
@@ -84,4 +86,5 @@ export const FitFactSchema: Schema<FitFact> = z.strictObject({
   ),
   offSlide: z.nullable(z.strictObject({ by: EmuSchema, side: z.string(), added: z.boolean() })),
   why: z.nullable(z.string()),
+  blankEnd: opt(z.strictObject({ lines: z.number().int().min(1), past: EmuSchema })),
 });
