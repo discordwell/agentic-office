@@ -1,6 +1,8 @@
 // The new lines among a group's members as the pieces they ask for: a line as far in as the members' lines, and the
-// lines deeper under it, which are that piece's paragraphs, as they are under a member that stands.
+// lines deeper under it, which are that piece's paragraphs, as they are under a member that stands. A card typed as a
+// `pieces` line takes it, `- heading: words` over `text: words`, gives those words without the keys before them.
 import {
+  ITEM_KEYS,
   isShapeName,
   pieceHeadOf,
   type PieceHead,
@@ -21,6 +23,8 @@ export interface Card {
   readonly taken: string | null;
   /** A line under it stands deeper than its paragraphs do. */
   readonly deep: boolean;
+  /** A key of a new `pieces` line's card that a card added to a group does not take, as `icon`. */
+  readonly key: string | null;
 }
 
 /** The kind a piece's label starts with, `picture "Logo"` as `picture`. */
@@ -29,6 +33,18 @@ export const pieceName = (label: string): string =>
 
 /** What a line may call a new piece without naming its kind. */
 const ANY = /^(?:card|piece|box|shape|member)$/u;
+
+const KEYED = new RegExp(`^(${ITEM_KEYS.join("|")}): *(.*)$`, "u");
+/** The keys of a card's words. */
+const WORDS: ReadonlySet<string> = new Set(["label", "stat", "heading", "text"]);
+
+/** A card with its lines' keys taken off where it is typed as a `pieces` line's, and the first that gives no words. */
+function unkeyed<T extends Card>(x: T): T {
+  if (x.kind !== null || !KEYED.test(x.texts[0] ?? "")) return x;
+  const read = x.texts.map((t) => KEYED.exec(t));
+  const key = read.map((m) => m?.[1] ?? "text").find((k) => !WORDS.has(k)) ?? null;
+  return { ...x, key, texts: x.texts.map((t, i) => read[i]?.[2] ?? t).filter((t) => t !== "") };
+}
 
 export function cardsOf(group: PieceNode, size: SlideSize | null): Card[] {
   // A line starts with a piece's kind where the group shows it, or it is a shape's name; `May: open` is words.
@@ -50,8 +66,8 @@ export function cardsOf(group: PieceNode, size: SlideSize | null): Card[] {
       const kind = head.box !== null || names.has(name) || isShapeName(name) ? name : null;
       const words = kind === null && !ANY.test(name) ? x.text : (head.text ?? "");
       const texts = words === "" ? [] : [words];
-      out.push({ line: x.line, lines: [x.line], level: x.level, head, kind, texts, taken: null, deep: false });
+      out.push({ line: x.line, lines: [x.line], level: x.level, head, kind, texts, taken: null, deep: false, key: null });
     }
   }
-  return out;
+  return out.map(unkeyed);
 }

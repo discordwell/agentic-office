@@ -48,8 +48,10 @@ const holdsWords = (m: PieceNode): boolean =>
  * Why a new line written as a piece's gives its piece no words: they stand after its last ` · `, with no colon, or
  * nowhere, where the member it copies holds some. Null for a line of words alone, and for a copy of a wordless member.
  */
-function wordless({ head, kind, texts }: Card, above: PieceNode | undefined): string | null {
+function wordless({ head, kind, texts, key }: Card, above: PieceNode | undefined): string | null {
   if (head.badBox !== null) return noBoxWhy(head.badBox);
+  if (key !== null)
+    return `a card added to a group that stands is a copy of the one above it with words of its own, \`- heading: words\` and \`text: words\`, and takes no \`${key}:\`: leave that line out, or write a new \`pieces\` line with all the cards in place of the group's lines`;
   if (above === undefined || kind === null) return null;
   const is = pieceName(above.label);
   if (head.box === null && kind !== is)
@@ -145,10 +147,13 @@ function boxedCopy(
   return [{ ...copy, makes: pieceKey(c.file, x.line) }, ...look];
 }
 
-/** The member a new line's piece is a copy of: the one above it, or with no box the nearest above of the kind it names. */
+/**
+ * The member a new line's piece is a copy of: the one above it, or with no box the nearest above of the kind it names,
+ * and for a line of words alone the nearest that holds some, where a row's arrows are listed after its cards.
+ */
 function modelOf(members: readonly PieceNode[], x: Card): PieceNode | undefined {
   const above = members.filter((m) => m.anchor !== null && m.line < x.line);
-  const like = x.head.box === null && x.kind !== null ? above.findLast((m) => pieceName(m.label) === x.kind) : undefined;
+  const like = x.head.box === null ? above.findLast((m) => (x.kind === null ? holdsWords(m) : pieceName(m.label) === x.kind)) : undefined;
   return like ?? above.at(-1);
 }
 
