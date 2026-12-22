@@ -14,6 +14,7 @@ import {
 import { shownFormula } from "@agentic-office/service/core/formula";
 import type { WorkbookModel } from "@agentic-office/service/core/sml";
 import { columnLetters, formatA1, parseA1, type Area } from "@agentic-office/types";
+import { carriedOnce } from "./carried.ts";
 import { fillShows } from "./fill-shows.ts";
 import { goneLine, lookLine, nowAt, type Folders } from "./lines-now.ts";
 import { blocksOnce, readsText, type Blocks } from "./reads-columns.ts";
@@ -67,16 +68,19 @@ function ruledRows(t: Extract<SheetEdit, { kind: "look" }>["target"]): string {
   return `, a line ${side} each of its ${rows} rows`;
 }
 
-/** One edit as the receipt says it was written, but for the words of its look line `refused` names. */
-function writtenText(e: SheetEdit, refused: readonly string[] = []): string {
+/**
+ * One edit as the receipt says it was written, but for the words of its look line `refused` names; a formula that goes
+ * on from the cell `above` names that cell.
+ */
+function writtenText(e: SheetEdit, refused: readonly string[] = [], above: string | null = null): string {
   const f = e.from;
   switch (e.kind) {
     case "set":
       if (e.down !== undefined)
         return `${e.down.line} (new column) filled with ${e.down.formula}, the rows inserted among them too`;
-      return `${e.at} ${e.under !== undefined ? `(new ${e.under.axis === "rows" ? "row" : "column"})` : f.before === "" ? "(empty)" : shortText(content(f.before))} → ${f.after === "" ? "(empty)" : shortText(content(f.after))}`;
+      return `${e.at} ${e.under !== undefined ? `(new ${e.under.axis === "rows" ? "row" : "column"})` : f.before === "" ? "(empty)" : shortText(content(f.before))} → ${above !== null ? `the formula of ${above}, carried down` : f.after === "" ? "(empty)" : shortText(content(f.after))}`;
     case "fill":
-      return `${e.range} filled with ${e.formula}`;
+      return `${e.range} filled with ${above === null ? e.formula : `the formula of ${above}, carried down`}`;
     case "note":
       return e.text === null
         ? `note on ${e.at} deleted`
@@ -134,7 +138,8 @@ function fillNow(e: { readonly sheet: string; readonly range: string }, written:
 /**
  * A fill's place where the save's inserts or deletes moved it, ", on D3:D9 as the file now numbers it", the columns its
  * formula reads (reads-columns.ts), and what its cells show once worked out (fill-shows.ts); a formula a cell line
- * wrote, the columns it reads; else "". The saved book names the sheet as `named` does, after a rename the save made.
+ * wrote, the columns it reads; else "". One that goes on from the cell above, `carried`, reads what that one does. The
+ * saved book names the sheet as `named` does, after a rename the save made.
  */
 function fillPlace(
   e: SheetEdit,
@@ -142,10 +147,11 @@ function fillPlace(
   after: WorkbookModel,
   blocks: Blocks,
   named: (sheet: string) => string,
+  carried: boolean,
 ): string {
   if (e.kind === "set" && typeof e.value === "string" && e.value.startsWith("=")) {
     const now = e.under === undefined ? fillNow({ sheet: e.sheet, range: e.at }, written) : null;
-    return now === null ? "" : readsText(after, blocks, named(e.sheet), now.top, now.left);
+    return now === null || carried ? "" : readsText(after, blocks, named(e.sheet), now.top, now.left);
   }
   if (e.kind !== "fill") return "";
   const now = fillNow(e, written);
@@ -154,7 +160,8 @@ function fillPlace(
   const p = parseA1(e.range);
   const moved = p.ok && at === formatA1(p.range, null) ? "" : `, on ${at} as the file now numbers it`;
   const sheet = named(e.sheet);
-  return moved + readsText(after, blocks, sheet, now.top, now.left) + fillShows(after, sheet, now);
+  const reads = carried ? "" : readsText(after, blocks, sheet, now.top, now.left);
+  return moved + reads + fillShows(after, sheet, now);
 }
 
 const lines = (n: number, axis: "rows" | "cols"): string =>
@@ -178,6 +185,7 @@ export function writtenLines(
     (p) => `${p.file}:${p.line}`,
   );
   const blocks = blocksOnce(after);
+  const carried = carriedOnce(edits, after, named);
   const gone = (e: SheetEdit): boolean => e.kind === "rule" && e.from.after === "";
   const rulesGone = Map.groupBy(edits.filter(gone), (e) => where(e.from));
   for (const e of edits) {
@@ -188,10 +196,13 @@ export function writtenLines(
       byLine.set(key, [...new Set([...(byLine.get(key) ?? []), `${went} rules removed`])]);
       continue;
     }
+    const above = carried(e);
     const place =
-      lookPlace(e, edits) + fillPlace(e, edits, after, blocks, named) + onSheet(e, many, named);
+      lookPlace(e, edits) +
+      fillPlace(e, edits, after, blocks, named, above !== null) +
+      onSheet(e, many, named);
     const not = e.from.gone === true ? [] : (refused.get(`${e.from.file}:${e.from.lines[0]}`) ?? []);
-    const said = writtenText(e, not.flatMap((p) => p.words ?? []));
+    const said = writtenText(e, not.flatMap((p) => p.words ?? []), above);
     byLine.set(key, [...(byLine.get(key) ?? []), said + place]);
   }
   // A line two edits wrote, a new sheet and its view, says its words once.
@@ -207,7 +218,8 @@ export function writtenLines(
 /**
  * The lines that asked for what the workbook held already, each once: a look widened over a new row, which took the
  * look of the row above it, sets nothing, and the line is read all the same; so does a table's line grown with the
- * rows the save added after it, which grew the table. A range line's cell on a new row is left to that line's words.
+ * rows the save added after it, which grew the table. A range line's cell on a new row is left to that line's words,
+ * and the formulas typed on new rows that the insert had filled them with are said together.
  */
 export function sameLines(same: readonly SheetEdit[], many = false): string[] {
   const what = (e: SheetEdit): string => {
@@ -218,7 +230,31 @@ export function sameLines(same: readonly SheetEdit[], many = false): string[] {
   };
   const line = (e: SheetEdit): string =>
     `${where(e.from)}: ${writtenText(e)}${onSheet(e, many)}: no change, ${what(e)}`;
-  return [...new Set(same.filter((e) => !(newLine(e) && e.under?.ranged === true)).map(line))];
+  const filled = (e: SheetEdit): boolean =>
+    e.kind === "set" && e.under?.axis === "rows" && typeof e.value === "string" && e.value.startsWith("=");
+  const own = same.filter((e) => !(newLine(e) && e.under?.ranged === true));
+  return [...new Set([...own.filter((e) => !filled(e)).map(line), ...filledLines(own.filter(filled))])];
+}
+
+/** The formulas new rows' lines gave that the rows took with the insert, a line for each run of the file's lines. */
+function filledLines(edits: readonly SheetEdit[]): string[] {
+  const out: string[] = [];
+  for (const [file, all] of Map.groupBy(edits, (e) => e.from.file)) {
+    const runs: { lines: number[]; cols: Set<string> }[] = [];
+    for (const e of all.toSorted((a, b) => (a.from.lines[0] ?? 0) - (b.from.lines[0] ?? 0))) {
+      const [line = 0] = e.from.lines;
+      let run = runs.at(-1);
+      if (run === undefined || line - (run.lines.at(-1) ?? 0) > 1) runs.push((run = { lines: [], cols: new Set() }));
+      run.lines.push(line);
+      if (e.kind === "set") run.cols.add(e.at.replace(/[\d$]/gu, ""));
+    }
+    for (const { lines, cols } of runs) {
+      const columns = `${cols.size === 1 ? "column" : "columns"} ${[...cols].join(", ").replace(/, ([^,]*)$/u, " and $1")}`;
+      const at = where({ file, lines, before: "", after: "" });
+      out.push(`${at}: the formulas in ${columns} are those of the rows beside, which the new rows took with the insert: no change`);
+    }
+  }
+  return out;
 }
 
 /**
