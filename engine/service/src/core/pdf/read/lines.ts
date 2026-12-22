@@ -56,6 +56,10 @@ function dirOf(angle: number, rotate: number): Dir {
   return ((((rotate + quarter) % 360) + 360) % 360) as Dir;
 }
 
+/** Letters turned further than this from a quarter, in degrees, stand aslant. */
+const SLANT = 3;
+const isAslant = ({ angle }: EngineChar): boolean => angle >= 0 && Math.abs(angle - Math.round(angle / 90) * 90) > SLANT;
+
 export function outsideCrop(r: Rect, w: number, h: number): boolean {
   return r.x1 <= 0 || r.x0 >= w || r.bottom <= 0 || r.top >= h;
 }
@@ -338,6 +342,7 @@ export function linesOf(
       return {
         rect: union(run.map((p) => p.c.rect)),
         dir: head.dir,
+        ...(run.some((p) => isAslant(p.c)) ? { aslant: true as const } : {}),
         invisible: head.invisible,
         spans,
         chars: run,

@@ -71,6 +71,7 @@ function textOf(
       rect: l.rect,
       base: l.base,
       dir: l.dir,
+      ...(l.aslant === true ? { aslant: true as const } : {}),
       invisible: l.invisible,
       spans: l.spans,
       text: l.text.trim(),

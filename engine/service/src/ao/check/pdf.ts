@@ -34,6 +34,8 @@ const outside = (m: PdfModel, p: PageModel | undefined): number =>
 /** Letters set over one another in a line, as two lines on one another read: more than a font's own kerning gives. */
 const TANGLED = { least: 6, share: 0.2, over: 0.4 };
 function tangled(l: TextLine): boolean {
+  // The letters of a turned line share their left and right sides.
+  if (l.aslant === true || l.dir === 90 || l.dir === 270) return false;
   const letters = l.spans
     .flatMap((s) => [...s.text].map((c, i) => ({ c, x0: s.xs[2 * i] ?? 0, x1: s.xs[2 * i + 1] ?? 0 })))
     .filter((g) => g.c.trim() !== "" && g.x1 > g.x0)
@@ -46,6 +48,7 @@ function tangled(l: TextLine): boolean {
 }
 
 const overlaps = (a: TextLine, b: TextLine): boolean => {
+  if (a.aslant === true || b.aslant === true) return false;
   const [x, y] = [a.rect, b.rect];
   const high = Math.min(x.bottom, y.bottom) - Math.max(x.top, y.top);
   const wide = Math.min(x.x1, y.x1) - Math.max(x.x0, y.x0);

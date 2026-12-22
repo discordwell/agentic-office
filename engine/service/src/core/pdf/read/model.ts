@@ -237,6 +237,8 @@ export interface TextLine {
   /** Its baseline across its direction, in display space: a printed note's first line is set on it. */
   readonly base: number;
   readonly dir: 0 | 90 | 180 | 270;
+  /** Its letters are turned between two quarters, so its rectangle holds more than it draws. */
+  readonly aslant?: true;
   /** Render mode 3. */
   readonly invisible: boolean;
   readonly spans: readonly TextSpan[];

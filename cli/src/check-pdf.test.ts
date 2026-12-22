@@ -2,7 +2,7 @@
 // left under a box or printed over others, pages with nothing on them; and nothing where a change was made as it should be.
 import { afterEach, describe, expect, it } from "vitest";
 import { runAo } from "./cli.ts";
-import { drawnPdf, words } from "./testing/drawn-pdf.ts";
+import { drawnPdf, turned, words } from "./testing/drawn-pdf.ts";
 import { removeCopies, written } from "./testing/files.ts";
 import { pdfBytes, stream } from "./testing/pdf-bytes.ts";
 
@@ -81,5 +81,10 @@ describe("ao check on a PDF against the PDF as it was", () => {
       '- page 1: "Paid by the harbour office in April" is printed over "The fee is 85 pounds a season.". Move one of the two clear of the other, or take the old words out.',
       "- page 2: it is empty. Take the page out, or put back what stood on it.",
     ]);
+  });
+
+  it("leaves words turned on their side or aslant, whose letters stand over one another in no reader's eyes", async () => {
+    const tag = [turned(300, 300, 90, "Twelve pounds a dozen"), turned(150, 400, 30, "Fresh from the north quay"), words(170, 380, "Every morning")];
+    expect(await findings(drawnPdf([[DAY, FEE, ...tag]]), LETTER)).toEqual([]);
   });
 });
