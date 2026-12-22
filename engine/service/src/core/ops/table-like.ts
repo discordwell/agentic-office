@@ -43,6 +43,7 @@ import {
   source,
   type NewLook,
 } from "./table-look-parts.ts";
+import { lineFloors } from "./table-one-line.ts";
 import { fillsText, type TableContext } from "./table-page.ts";
 import { found, locateTarget, refuse, type Context, type Found, type Target } from "./targets.ts";
 
@@ -170,7 +171,7 @@ function modelLook(
   const form = noHead(table.rows.map((r) => r.cells.map(wordsOf))) === none;
   const sides = Math.max(2 * CELL_ROOM.left, (tableGutter(n, table.at) ?? 0) * 20);
   const own = (same && form) || replaces ? null : formWidths(rows, fit, sides, total);
-  const weights = asked.widths ?? own ?? (same ? widths : contentWeights(rows));
+  const stated = asked.widths ?? own ?? (same ? widths : null);
   const floors = wordFloors(rows, fit.points);
   const within = asked.widths === undefined ? total : text;
   const over = overBy(floors, within);
@@ -183,7 +184,10 @@ function modelLook(
   return {
     look: {
       tblPr: plain ? noFirstRow(props) : props,
-      widths: fitted(weights, floors, within),
+      widths:
+        stated === null
+          ? fitted(contentWeights(rows), lineFloors(rows, fit, sides, total, header), total)
+          : fitted(stated, floors, within),
       header,
       cell: replaces ? fit.cell : spaced(n, table, fit.cell),
       head: fit.head === null || replaces ? fit.head : { ...fit.head, cell: spaced(n, table, fit.head.cell) },

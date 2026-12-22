@@ -44,6 +44,7 @@ import {
   source,
   type NewLook,
 } from "./table-look-parts.ts";
+import { lineFloors } from "./table-one-line.ts";
 import type { TableContext } from "./table-page.ts";
 import { found, refuse, type Context, type Found, type Target } from "./targets.ts";
 import { usualLook } from "./usual.ts";
@@ -192,10 +193,14 @@ export function lookOf(
   const none = noHead(rows);
   const header = none === null;
   const headed = asked.lined?.header ?? header;
-  const weights =
-    asked.widths ?? formWidths(rows, fit, 2 * CELL_ROOM.left, text) ?? contentWeights(rows);
+  const sides = 2 * CELL_ROOM.left;
+  const stated = asked.widths ?? formWidths(rows, fit, sides, text);
   const floors = wordFloors(rows, fit.points);
   const over = overBy(floors, text);
+  const widths =
+    stated === null
+      ? fitted(contentWeights(rows), lineFloors(rows, fit, sides, text, headed), text)
+      : fitted(stated, floors, text);
   // A style of the file's own with no table of it to follow is the look: ao's figure alignment stays out.
   const finish = finishCells(rows, headed, follows ? { n, table: model } : null, plain, plain ? w : null);
   const says = header || asked.lined?.header === true;
@@ -203,7 +208,7 @@ export function lookOf(
   return found({
     look: {
       tblPr: says ? tblPr : noFirstRow(tblPr),
-      widths: fitted(weights, floors, text),
+      widths,
       header,
       cell: fit.cell,
       head: fit.head,
