@@ -6,6 +6,7 @@ import {
   aboveYields,
   countLooks,
   emptyLayout,
+  fromFirstRow,
   bookEdits,
   chartsEdits,
   lateLooks,
@@ -180,7 +181,7 @@ export function collectEdits(
       text: name,
       why: `no sheet ${name}: add its line \`${name}\` to book.md to make it`,
     });
-  const kept = ready.filter((e) => e.kind === "tab" || !orphans.has(e.sheet));
+  const kept = fromFirstRow(layout.model, ready.filter((e) => e.kind === "tab" || !orphans.has(e.sheet)), problems, notes);
   const late = lateLooks(plusFormulas(layout.model, aboveYields(kept), problems, notes), layout.model);
   const states = stateLooks(layout.model, layout.sheets.values(), kept);
   return {
