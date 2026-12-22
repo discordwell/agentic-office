@@ -38,7 +38,7 @@ import { libreOffice } from "../drawer.ts";
 import { faultsIn, keepFaults } from "../still-faults.ts";
 import { withStrays } from "../astray.ts";
 import { withScratchNote } from "../working.ts";
-import { noteAuthor, openPdfTurn, PdfUnreadable, wholeProjection, type PdfTurn } from "./engine.ts";
+import { openPdfTurn, PdfUnreadable, wholeProjection, type PdfTurn } from "./engine.ts";
 import {
   broughtOf,
   isPage,
@@ -60,6 +60,7 @@ import { pageInk } from "./page-order.ts";
 import { pagesNow } from "./pages-now.ts";
 import { broughtAfter, pageOrderNow, pagesSaved, pagesTurn, toSend } from "./page-save.ts";
 import { pdfReceipt } from "./receipt.ts";
+import { noteAuthor } from "../typed.ts";
 import { triedAdvice } from "./printed-marks.ts";
 import { sendFills, sendNotes, sendStamps } from "./send.ts";
 import { wroteAt } from "./sent-lines.ts";

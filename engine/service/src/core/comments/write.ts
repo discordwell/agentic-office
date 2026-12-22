@@ -103,10 +103,11 @@ function paraIdOf(w: Writer, c: CommentInfo, seed: string): string {
 function newComment(w: Writer, plan: AddPlan | ReplyPlan, parent: string | null, done: boolean) {
   const id = String(++w.next);
   const seed = `${w.ctx.proposal}:${plan.op}`;
+  const by = w.ctx.policy.commentsBy;
   const c: NewComment = {
     id,
-    author: w.ctx.stamp.author,
-    initials: initialsOf(w.ctx.actor),
+    author: by ?? w.ctx.stamp.author,
+    initials: initialsOf(by === undefined ? w.ctx.actor : { kind: "person", author: by }),
     date: w.ctx.stamp.date,
     text: plan.text,
     paraId: w.para.next(`${seed}:para`),

@@ -20,7 +20,8 @@ import { callRenderer, type CallRenderer } from "@agentic-office/tools";
 import { regexRunner } from "@agentic-office/tools/regex";
 import type { AoSideStore } from "@agentic-office/runtime/ao";
 import { DiskVersionDoor } from "@agentic-office/host/door";
-import { aoHost } from "@agentic-office/host/host";
+import { signerOf } from "@agentic-office/service/core/comments";
+import { AO_AUTHOR, aoHost } from "@agentic-office/host/host";
 import type { Ports, TypedFormat } from "./ports.ts";
 import { readUndos, writeHost, type HostRecord, type Paths } from "@agentic-office/host/state";
 
@@ -85,6 +86,15 @@ export const typedTools = (
     ...ports.of(format),
   });
 
+/**
+ * The name a workbook's or a PDF's new notes carry: the one `--author` named as it was typed, or the person an agent's
+ * host names; "" where nobody is named, as a note needs no name and a file goes out under its sender's own.
+ */
+export function noteAuthor(host: HostRecord): string {
+  const actor = aoHost().actor(host.author);
+  return actor.author === AO_AUTHOR ? "" : signerOf(actor).trim();
+}
+
 /** One command's turn on a format's session of the engine's tools, reached by its doors and not by any tool's text. */
 export interface TypedTurn<S> {
   readonly s: S;
@@ -116,7 +126,7 @@ export function openTypedTurn<S extends { closeTurn(why: "end_of_turn"): Promise
   const sidecar = aoHost().sidecar(p.file);
   const policy = { ...POLICY, ...folder };
   const tools = typedTools(format, door, sidecar, ports, policy);
-  const actor: ToolActor = aoHost().actor(host.author);
+  const actor: ToolActor = { ...aoHost().actor(host.author), author: noteAuthor(host) };
   const s = sessionOf(tools, host.session, `turn-${turns}` as TurnId, actor);
   let calls = 0;
   return {

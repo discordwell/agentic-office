@@ -158,6 +158,8 @@ export interface RebaseOutcome {
 export interface CheckContext {
   readonly mode: ChangeMode;
   readonly stamp: TurnStamp;
+  /** The name the turn's new comments carry (DocPolicy.commentsBy). Absent: the stamp's. */
+  readonly commentsBy?: string;
   readonly limits: OpenLimits;
   /** Each block the turn's receipts name, with the accepted text it holds now. */
   readonly declared: readonly DeclaredBlock[];
@@ -245,6 +247,11 @@ export interface DocPolicy {
    * office's folder gives true: it says the deck's own together, by how many there are.
    */
   readonly everyLook?: boolean;
+  /**
+   * The name a Word file's new comments and replies carry, its tracked changes carrying the actor's. Absent: the
+   * actor's too. The agentic office's folder gives Word's own for nobody while no person is named.
+   */
+  readonly commentsBy?: string;
   /** The bytes of the deck this one was made in the look of, whose cards, tables and charts new ones are drawn as. */
   readonly deckLike?: () => Uint8Array | null;
 }

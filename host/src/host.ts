@@ -8,8 +8,10 @@ import { programOf } from "./programs.ts";
 import { sofficeOf, sofficeTransport } from "./soffice.ts";
 import { pathsOf } from "./state.ts";
 
-/** The name the agent's changes carry when no --author names one. */
+/** The name the agent's tracked changes carry when no --author names one: Word needs one on each. */
 export const AO_AUTHOR = "Agent";
+/** The author Word itself gives every comment of a file whose personal information is taken out, which stands for nobody. */
+export const NOBODY = "Author";
 
 export const diskHost: AoHost = {
   ready: () => Promise.resolve(),

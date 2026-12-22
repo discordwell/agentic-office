@@ -46,7 +46,7 @@ import type {
 import { newId, type Clock, type Entropy, type ToolActor } from "@agentic-office/ids";
 import { regexRunner } from "@agentic-office/tools/regex";
 import { DiskVersionDoor } from "./door.ts";
-import { AO_AUTHOR, aoHost } from "./host.ts";
+import { AO_AUTHOR, aoHost, NOBODY } from "./host.ts";
 import {
   readKeptTables,
   readLayout,
@@ -107,6 +107,7 @@ const policyOf = (
   mode: ChangeMode,
   lists: readonly OwnList[],
   table: string | null,
+  author: string,
 ): DocPolicy => ({
   modeOf: () => mode,
   protectedParts: () => [],
@@ -123,6 +124,7 @@ const policyOf = (
   dropBlocks: true,
   ...(lists.length === 0 ? {} : { ownLists: lists }),
   ...(table === null ? {} : { ownTable: table }),
+  ...(author === AO_AUTHOR ? { commentsBy: NOBODY } : {}),
 });
 
 export interface Turn {
@@ -190,6 +192,7 @@ export async function openTurn(
   const door = new DiskVersionDoor(p, host.file, laidOut);
   // `direct`: a turn that writes what Word writes untracked, as a page count it lays out, where edits are tracked too.
   const by = direct ? undefined : trackedBy(p, host);
+  const actor = aoHost().actor(host.author);
   const doc = openDocSession(
     {
       door,
@@ -200,6 +203,7 @@ export async function openTurn(
         by === undefined ? "direct" : "tracked",
         readOwnLists(p),
         readOwnTable(p),
+        actor.author,
       ),
       limits: DEFAULT_LIMITS,
       regex: regexRunner,
@@ -212,7 +216,7 @@ export async function openTurn(
     },
     host.session,
     `turn-${turns}` as TurnId,
-    aoHost().actor(host.author),
+    actor,
   );
   const store = new DiskFolderStore(host.file, p.folder);
   if (laidOut !== null) store.quiet();

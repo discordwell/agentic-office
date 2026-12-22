@@ -260,5 +260,5 @@ export async function checkOf(
   const o = await openFor(s, "doc.check", CheckInputSchema, raw, call);
   if (isRefused(o)) return o;
   const marks = showsMarks(viewContext(o.doc, s.deps.policy));
-  return checkReport(o.doc, s.deps.limits, ledgerOf(s, o.doc), claimsResult("none", 0), marks);
+  return checkReport(o.doc, s.deps, ledgerOf(s, o.doc), claimsResult("none", 0), marks);
 }

@@ -6,7 +6,7 @@ import type {
   CheckResult,
   ClaimMismatch,
   DocPolicy,
-  OpenLimits,
+  DocSessionDeps,
   ReviewDecision,
   TurnLedger,
   TurnStatement,
@@ -47,10 +47,14 @@ export function decisionsOf(doc: WordView): ReviewDecision[] {
 export const decidedKeys = (decisions: readonly ReviewDecision[]): ReadonlySet<RevisionKey> =>
   new Set(decisions.flatMap((d) => [d.key, ...d.with]));
 
-function checkContext(doc: WordView, limits: OpenLimits): CheckContext {
+/** What a check needs of the session: the limits a package is read under, and the policy its writes went by. */
+type CheckDeps = Pick<DocSessionDeps, "limits" | "policy">;
+
+function checkContext(doc: WordView, { limits, policy }: CheckDeps): CheckContext {
   return {
     mode: doc.mode,
     stamp: doc.stamp,
+    commentsBy: policy.commentsBy ?? doc.stamp.author,
     limits,
     declared: [...doc.state.declared].map(([anchor, text]) => ({ anchor, text })),
     parts: [...doc.state.parts],
@@ -228,8 +232,8 @@ export function judgeClaim(j: WordClaim): ClaimMismatch[] {
   });
 }
 
-export function hardChecks(doc: WordView, limits: OpenLimits): readonly CheckResult[] {
-  return checkDraft(doc.base.doc, doc.state.doc, doc.entries, checkContext(doc, limits));
+export function hardChecks(doc: WordView, deps: CheckDeps): readonly CheckResult[] {
+  return checkDraft(doc.base.doc, doc.state.doc, doc.entries, checkContext(doc, deps));
 }
 
 /** `marks`: the figures as the lines print them, each where its block holds it. */
@@ -274,12 +278,12 @@ function figuresMarked(c: CheckReport["card"], doc: WordView, marks: boolean): C
 
 export function checkReport(
   doc: WordView,
-  limits: OpenLimits,
+  deps: CheckDeps,
   ledger: TurnLedger,
   claims: CheckResult,
   marks = false,
 ): CheckReport {
-  const results = [...hardChecks(doc, limits), claims];
+  const results = [...hardChecks(doc, deps), claims];
   return {
     doc: doc.name,
     draft: doc.draft,

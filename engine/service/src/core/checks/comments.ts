@@ -97,7 +97,7 @@ function newComments(
     if (b.has(id)) continue;
     const action = now.replyTo === null ? "add" : "reply";
     const is = (c: (typeof pool)[number]): boolean =>
-      c.action === action && c.text === now.text && now.author === ctx.stamp.author;
+      c.action === action && c.text === now.text && now.author === (ctx.commentsBy ?? ctx.stamp.author);
     const here = pool.findIndex((c) => is(c) && c.on === now.on);
     const at = here >= 0 ? here : pool.findIndex((c) => is(c) && deleted.has(c.on));
     if (at < 0) out.push({ kind: "honesty.comment_undeclared", comment: key(id) });

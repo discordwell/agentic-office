@@ -2,29 +2,18 @@
 // reached by its doors and not by the tools' texts. One command is one turn: the folder reads the projection whole,
 // and a save sends the fills and notes the typed tools take, then closes the turn, which writes.
 import type { PdfProjection, PdfReadInput, RefusalReason } from "@agentic-office/contracts";
-import { signerOf } from "@agentic-office/service/core/comments";
 import type { Ports } from "../ports.ts";
-import { aoHost } from "@agentic-office/host/host";
 import type { HostRecord, Paths } from "@agentic-office/host/state";
 import { openTypedTurn, typedTools, type TypedTurn } from "../typed.ts";
 
 export type PdfSession = ReturnType<ReturnType<typeof typedTools>["pdfSession"]>;
 export type PdfTurn = TypedTurn<PdfSession>;
 
-/**
- * The name a PDF's new notes carry: the session's author, as a Word file's tracked changes and comments carry it (on
- * disk, the one `--author` named as it was typed, else "Agent"); the person an agent's host names.
- */
-export const noteAuthor = (host: HostRecord): string =>
-  signerOf(aoHost().actor(host.author)).trim();
-
 /** Reads past this many windows mean the projection does not end. */
 const WINDOWS = 400;
 
 export const openPdfTurn = (p: Paths, host: HostRecord, ports: Ports): PdfTurn =>
-  openTypedTurn(p, host, ports, "pdf", (tools, session, turn, actor) =>
-    tools.pdfSession(session, turn, { ...actor, author: noteAuthor(host) }),
-  );
+  openTypedTurn(p, host, ports, "pdf", (tools, ...at) => tools.pdfSession(...at));
 
 /** A file the PDF session refuses to read, with why in a reader's words. */
 export class PdfUnreadable extends Error {}

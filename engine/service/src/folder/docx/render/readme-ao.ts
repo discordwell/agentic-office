@@ -250,7 +250,7 @@ const BY: Readonly<Record<string, string>> = {
 /** Outside the tracked state, only the one switch a request for tracked changes needs. */
 export const aoModeLine = (view: ViewContext, tracked: boolean, by?: string): string =>
   view.mode === "tracked"
-    ? `Tracked changes on${BY[by ?? ""] ?? ""}: ao save records your edits as "${view.viewer.author}".`
+    ? `Tracked changes on${BY[by ?? ""] ?? ""}: ao save --author "Name" signs your edits, else "${view.viewer.author}".`
     : tracked
       ? `Tracked changes off: ao save --track tracks edits, --author "Name" names them.`
       : "Asked for tracked changes or a redline: ao save --track.";

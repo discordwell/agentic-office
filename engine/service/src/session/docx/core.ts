@@ -373,7 +373,7 @@ export function wordCore(deps: DocSessionDeps): WordCore {
         ),
       };
     },
-    check: async (view) => hardChecks(view, deps.limits),
+    check: async (view) => hardChecks(view, deps),
     changed: hasChanges,
     statement: (view, ledger) => statementOf(view, ledger, marks(view)),
     claims: (j) => {

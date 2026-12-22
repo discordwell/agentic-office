@@ -18,7 +18,8 @@ The repository holds `ao`, the skill that tells an agent how to use it, and a Cl
 | PDF            | Fills form fields, writes notes, stamps pages, and changes printed words or adds a line of them, in the page's own font or one that holds the letters. A signed file gets one revision added after its own bytes, so its signed bytes stay. |
 | PDF pages      | Moves pages, takes them out, turns them, adds blank ones or brings in other PDFs' pages, writing the file whole. A signed file's pages stay. |
 
-Tracked changes carry the name `--author` gives, "Agent" when none. `ao new` makes a new Word file (plain, in another
+Changes, comments and notes carry the name `--author` gives; with none, changes "Agent", comments "Author", notes no
+name. `ao new` makes a new Word file (plain, in another
 file's styles, or from a PDF's words), a workbook (empty, or of `.csv` lists) or a deck, and turns an old `.doc`,
 `.xls` or `.ppt` into a file of today's form. A PDF cannot be made from nothing, and a printed word of one is changed
 on its own line: no text moves to another line. A save that replaces or removes something in a PDF no signature covers writes the file whole, so
