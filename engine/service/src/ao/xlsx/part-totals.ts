@@ -78,7 +78,10 @@ function ownPart(s: SheetModel, total: number, takes: Area, rows: Area): boolean
   if (sum === null || sum === 0 || takes.top === takes.bottom) return false;
   const above: number[] = [];
   for (let row = out.top; row <= out.bottom; row++) above.push(numberAt(s, row, takes.left) ?? 0);
-  return above.some((n) => same(n, sum)) || same(above.reduce((x, y) => x + y, 0), sum);
+  const all = above.reduce((x, y) => x + y, 0);
+  // The first row it takes is itself what those above come to, as where a list goes on from a sum.
+  const begins = numberAt(s, takes.top, takes.left);
+  return above.some((n) => same(n, sum)) || same(all, sum) || (all !== 0 && begins !== null && same(all, begins));
 }
 
 /** Whether a row the total leaves out holds a figure for it, or a formula whose value is not known: a word there, as in a heading, is nothing to add. */

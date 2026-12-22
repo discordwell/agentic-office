@@ -57,6 +57,20 @@ describe("ao check on totals that leave out a row of their list", () => {
     expect(await totals(made(4, "SUM(Baling!B4:B8)"), old)).toEqual([]);
   });
 
+  it("says nothing of one that begins at a line which already holds what the rows above it come to", async () => {
+    const ending = (carried: number): string => {
+      const s = new XSheet("Baling");
+      const lines: readonly (readonly [string, number])[] = [["Written down", 412], ["Slip in adding", 18], ["Added up again", carried], ["Counted twice", -35]];
+      s.line(1, 1, [{ v: "From the slip to the barn" }, { v: "Tonnes" }]);
+      for (const [k, [name, tonnes]] of lines.entries()) s.line(k + 2, 1, [{ v: name }, { v: tonnes }]);
+      s.line(6, 1, [{ v: "In the barn" }, { f: "SUM(B4:B5)", v: carried - 35 }]);
+      return bookFile("Baling.xlsx", [s]);
+    };
+    const old = book(5, sums(2, 6));
+    expect(await totals(ending(430), old)).toEqual([]);
+    expect(await totals(ending(425), old)).toEqual([expect.stringContaining("leaves out rows 2 to 3, where the list begins")]);
+  });
+
   it("names one that takes fewer rows than the other totals of its row, of a file with no old one", async () => {
     const s = new XSheet("Baling");
     s.line(1, 1, [{ v: "Field" }, { v: "June" }, { v: "July" }, { v: "August" }]);
