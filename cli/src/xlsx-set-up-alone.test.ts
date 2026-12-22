@@ -67,9 +67,9 @@ it("a line that names none of several sheets is refused with where to write it",
   expect(names(file)).toEqual(["Oars", "Spare"]);
 });
 
-it("a line of another word is still a new sheet", async () => {
+it.each(["Letter", "- Letter", "* Letter", "• Letter"])("`%s`, a line of another word, is a new sheet", async (line) => {
   const { file, book } = await oars("Oars");
-  appendFileSync(book, "Letter\n");
+  appendFileSync(book, `${line}\n`);
   const { exit, text } = await save(file);
   expect(exit, text).toBe(0);
   expect(names(file)).toEqual(["Oars", "Letter"]);

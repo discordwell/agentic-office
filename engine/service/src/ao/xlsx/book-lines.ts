@@ -146,7 +146,9 @@ export function linesOf(text: string, problems: Problem[], held: Held[]): Line[]
     }
     const body = m === null ? t : (m[2] ?? "");
     const cut = body.indexOf(" · ");
-    const name = (cut < 0 ? body : body.slice(0, cut)).trim();
+    const called = (cut < 0 ? body : body.slice(0, cut)).trim();
+    // A new sheet typed as an item of a list, `- Costs`.
+    const name = m === null ? called.replace(/^[-*•+] +(?=\S)/u, "") : called;
     const { copy, rest } = copyOf(cut < 0 ? [] : parted(body.slice(cut + 3)));
     const look = lookOf(rest);
     if ("why" in look) {
