@@ -2,7 +2,7 @@
 // new slides. Two spaces are one depth; a piece's children are the lines deeper than it, up to the next line at its
 // depth or above. An anchor the base knows as a piece starts a piece; any other a paragraph.
 import { headRule } from "@agentic-office/contracts/marks";
-import { altIn, chartDraft, chartLine, chartOf, chartOwn, ownSet, type ChartDraft } from "./parse-chart.ts";
+import { altIn, chartDraft, chartLine, chartOf, chartOwn, ownSet, worded, type ChartDraft } from "./parse-chart.ts";
 import {
   lineTail,
   noBoxWhy,
@@ -118,16 +118,16 @@ function child(draft: Draft, lines: readonly Line[], k: number, d: number, known
   }
   const own = l.depth === d + 1 || draft.wordless;
   if (own && l.s.startsWith("alt title:")) {
-    draft.altTitle = { text: lineTail(l.s.slice(10).trimStart()), line: l.n };
+    draft.altTitle = worded(draft.altTitle, { text: lineTail(l.s.slice(10).trimStart()), line: l.n });
     return 1;
   }
   if (own && l.s.startsWith("alt:")) {
-    draft.alt = { text: lineTail(l.s.slice(4).trimStart()), line: l.n };
+    draft.alt = worded(draft.alt, { text: lineTail(l.s.slice(4).trimStart()), line: l.n });
     return 1;
   }
   const alt = draft.chart === null ? null : altIn(l.s);
   if (alt !== null) {
-    draft.alt = { text: alt, line: l.n };
+    draft.alt = worded(draft.alt, { text: alt, line: l.n });
     return 1;
   }
   if (draft.drawn !== null) {

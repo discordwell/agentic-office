@@ -103,6 +103,9 @@ const FIELDS = {
   "first at": "firstAt",
 } as const;
 
+/** The words two lines of one thing set: the later line's, but the one with words where the other is the empty one the folder shows. */
+export const worded = <T extends { readonly text: string }>(was: T | null, now: T): T => (was !== null && now.text === "" ? was : now);
+
 /** Words a line may put in quotes, as a workbook's charts.md does; `none` stays, to take what the line names off. */
 const bare = (s: string): string => lineTail(unquoted(s) ?? s.trim());
 
@@ -117,7 +120,7 @@ export function chartSetting(chart: ChartDraft, l: Line): boolean {
   const line = l.n;
   switch (key) {
     case "title":
-      chart.title = { text: bare(value), line };
+      chart.title = worded(chart.title, { text: bare(value), line });
       return true;
     case "axes":
       for (const [i, text] of parted(value, " / ").entries()) {

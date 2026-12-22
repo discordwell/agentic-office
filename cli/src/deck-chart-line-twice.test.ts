@@ -43,3 +43,24 @@ it("names each line of a chart that a second one takes the place of", async () =
   expect(changed.text).toContain(read(n, "number format:", n + 1));
   expect(readFileSync(path, "utf8").match(/number format: .*/gu)).toEqual(["number format: 0.00"]);
 });
+
+it.each([
+  ["above", (empty: string, typed: string) => `${typed}\n${empty}`],
+  ["below", (empty: string, typed: string) => `${empty}\n${typed}`],
+])("reads a title and an alt text typed %s the empty line that the folder shows of each", async (_, both) => {
+  const file = written("Oars.pptx", new Uint8Array());
+  rmSync(file);
+  await ao("new", file);
+  const head = '# slide · layout "Title and Content"';
+  writeFileSync(join(`${file}.ao`, "slides", "01a.md"), `${[head, "title: Oars by month", "content: chart column", "  categories: May · June", '  series "Oars": 12 · 14'].join("\n")}\n`);
+  writeFileSync(join(`${file}.ao`, "slides", "01b.md"), `${[head, "title: Oars by maker", "content: table", "  | Maker | Oars |", "  | Reed | 12 |"].join("\n")}\n`);
+  expect((await ao("save", file)).exit).toBe(0);
+  edit(file, 2, /^ {2}title: *$/u, (l) => both(l, "  title: Oars sold"));
+  edit(file, 3, /^ {2}alt: *$/u, (l) => both(l, "  alt: Oars by who makes them"));
+  const s = await ao("save", file);
+  expect(s.exit, s.text).toBe(0);
+  expect(s.text).toMatch(/^Saved Oars\.pptx: 2 changes written/u);
+  expect(s.text).not.toContain("is another");
+  expect(readFileSync(slidePath(file, 2), "utf8").match(/^ {2}title:.*$/gmu)).toEqual(["  title: Oars sold"]);
+  expect(readFileSync(slidePath(file, 3), "utf8").match(/^ {2}alt:.*$/gmu)).toEqual(["  alt: Oars by who makes them"]);
+});

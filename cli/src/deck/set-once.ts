@@ -16,6 +16,7 @@ function oneOf(p: PieceNode, l: string): string | null {
 /** The line as a person writes it: `legend:`, or `stacked`, which has no value. */
 const formOf = (key: string): string => (key === "stacked" ? "`stacked`" : `\`${key}:\``);
 
+const EMPTY = /^(?:title|alt|alt title):$/u;
 const depthOf = (l: string): number => l.length - l.trimStart().length;
 
 /** The lines right under piece `p`, of its file's `lines`, that a later one takes the place of. */
@@ -27,8 +28,10 @@ function overIn(p: PieceNode, lines: readonly string[]): { readonly line: number
     const key = depthOf(l) === under ? oneOf(p, l) : null;
     if (key === null) return [];
     const [was, now] = [last.get(key), { text: l.trim(), line: p.line + i + 1 }];
+    // The empty line the folder shows of a title or an alt text gives way to one with words.
+    if (was !== undefined && EMPTY.test(now.text)) return [];
     last.set(key, now);
-    return was === undefined || was.text === now.text ? [] : [{ key, line: was.line, by: now.line }];
+    return was === undefined || EMPTY.test(was.text) || was.text === now.text ? [] : [{ key, line: was.line, by: now.line }];
   });
 }
 
