@@ -21,7 +21,7 @@ import {
 import { removes } from "../revisions/read/shape.ts";
 import { fieldName, type Named, type Piece } from "../wml/index.ts";
 import { bookmarkAround, type BookmarkPlan } from "./bookmarks.ts";
-import { issue, namedOf } from "./words.ts";
+import { issue, namedOf, type Words } from "./words.ts";
 
 export interface RefPlan {
   readonly k: "ref";
@@ -30,7 +30,8 @@ export interface RefPlan {
   readonly notes: readonly ReceiptNote[];
   readonly target: Target;
   readonly n: Named;
-  readonly field: Field;
+  /** The reference led elsewhere, or the words that become one (reference-words.ts). */
+  readonly field: Field | Words;
   /** What it shows then, its code where that changes, and the bookmark the place lacks; null: it stays as it is. */
   readonly write: {
     readonly text: string;
@@ -52,19 +53,19 @@ export function referencesIn(pieces: readonly Piece[]): Field[] {
 /** The name of the bookmark a reference is given to the paragraph `anchor` names, where that has none: Word's kind. */
 export const refMark = (anchor: AnchorId): string => `_Ref${Number.parseInt(anchor, 36)}`;
 
-const plain = (s: string): string => s.replace(/[\s\u00a0]+/gu, " ").trim().replace(/\.+$/u, "");
-const NUMBER = ["\\r", "\\n", "\\w"];
+export const plain = (s: string): string => s.replace(/[\s\u00a0]+/gu, " ").trim().replace(/\.+$/u, "");
+export const NUMBER: readonly string[] = ["\\r", "\\n", "\\w"];
 /** The bookmarks Word makes and takes away by itself. */
 const PASSING = /^_(?:Toc|GoBack)/u;
 
-/** The code's words with the bookmark `name` and the number switch `how`; null: its bookmark's words. */
-function coded(words: readonly string[], name: string, how: string | null): string {
+/** A code's words with the bookmark `name` and the number switch `how`; null: its bookmark's words. */
+export function coded(words: readonly string[], name: string, how: string | null): string {
   const rest = words.slice(2).filter((w) => !NUMBER.includes(w.toLowerCase()));
   return ["REF", name, ...(how === null ? [] : [how]), ...rest].join(" ");
 }
 
 /** The switch that writes a number in this form: the code's own where it does already. */
-function switchFor(own: string | undefined, form: NumberForm, was: NumberForm | null): string {
+export function switchFor(own: string | undefined, form: NumberForm, was: NumberForm | null): string {
   if (form.plain) return own ?? "\\r";
   // \r leaves out the levels the reference's own clause has, so it writes both forms: it stays where it wrote this one.
   if (own === "\\r" && was !== null && !was.plain && was.alone === form.alone) return own;
@@ -79,19 +80,24 @@ function markOf(marks: ReadonlyMap<string, Marked>, own: string, p: NamedPlace):
   return all.find((x) => x === own) ?? all.find((x) => x.startsWith("_Ref")) ?? all[0] ?? null;
 }
 
-/** Why the words name no one place, or one the reference cannot be led to, and what to write. */
-const unnamed = (path: string, typed: string, many: number, now: string): ReturnType<typeof issue> => {
+/** Why the words name no one place, or one that no reference can lead to from there, and what to write. */
+export function unnamed(
+  path: string,
+  typed: string,
+  why: number | string,
+  stands: string,
+): ReturnType<typeof issue> {
   const number = /\d|^\(\p{L}+\)$/u.test(typed);
   const none = number ? `no clause or heading is numbered ${typed}` : `no heading reads "${typed}"`;
-  const some = `${many} clauses or headings are numbered ${typed}`;
-  return issue(
-    `${path}.shown`,
-    many === 0 ? none : many === 1 ? `a simple field (w:fldSimple) cannot be led to ${typed}` : some,
-    many === 1
-      ? `the number it showed: the reference reads "${now}" still`
-      : `the number of one clause or heading, in full: the reference reads "${now}" still`,
-  );
-};
+  const some = `${why} clauses or headings are numbered ${typed}`;
+  return typeof why === "string"
+    ? issue(`${path}.shown`, why, `plain words there: ${stands}`)
+    : issue(
+        `${path}.shown`,
+        why === 0 ? none : some,
+        `the number of one clause or heading, in full: ${stands}`,
+      );
+}
 
 export function resolveRef(
   c: Context,
@@ -108,7 +114,7 @@ export function resolveRef(
   if (!para.ok) return para;
   const n = namedOf(c, target);
   const fields = referencesIn(para.value.pieces);
-  const field = fields[op.ref - 1];
+  const field = fields[(op.ref ?? 0) - 1];
   if (n === undefined || field === undefined)
     return refuse(
       issue(`${path}.ref`, `{${op.anchor}} shows ${fields.length} cross-references`, "one its line shows"),
@@ -127,29 +133,26 @@ export function resolveRef(
     : [];
   const marks = targets(c.state);
   const was = marks.get(own);
-  const places = placesNamed(c.state, typed, was?.at ?? null);
+  const places = placesNamed(c.state, typed, { led: was?.at });
   const [place] = places;
+  const stands = `the reference reads "${now}" still`;
   if (place === undefined || places.length > 1)
-    return refuse(unnamed(path, typed, places.length, now));
+    return refuse(unnamed(path, typed, places.length, stands));
   const old = /^(.*\S)\s+(\S+)$/u.exec(now);
   const wasForm = writtenAs(was?.numbers ?? [], sided ? (old?.[1] ?? "") : now);
   const how = place.form === null ? null : switchFor(NUMBER.find(has), place.form, wasForm);
-  const name = markOf(marks, own, place) ?? refMark(place.anchor);
+  const lead = leadTo(c, place, marks, own, index, id);
+  if (!lead.ok) return lead;
+  const { name, mark } = lead.value;
   const code = coded(words, name, how);
   const at = { at: para.value.at, moved: new Set(movedTo(c.state).values()).has(para.value.at) };
   const word = sideNow(old?.[2] ?? "above", { numbers: [], words: null, at: place.para, moved: false }, at);
   const text = sided ? `${typed} ${word ?? side}`.trim() : typed;
   const same = code === coded(words, own, NUMBER.find(has) ?? null);
-  if (field.construct === "field.simple" && !same) return refuse(unnamed(path, typed, 1, now));
-  const made = marks.has(name)
-    ? null
-    : bookmarkAround(
-        c,
-        { op: "add_bookmark", anchor: place.anchor, name, exact: true, ...spanOf(c, place) },
-        index,
-        id,
-      );
-  if (made !== null && !made.ok) return made;
+  if (field.construct === "field.simple" && !same) {
+    const why = `a simple field (w:fldSimple) cannot be led to ${typed}`;
+    return refuse(unnamed(path, typed, why, stands));
+  }
   const note: ReceiptNote = {
     note: "ref_led",
     anchor: op.anchor,
@@ -158,13 +161,25 @@ export function resolveRef(
     to: same ? null : place.anchor,
     words: place.text,
   };
-  return plan({ text, code: same ? null : code, mark: made?.value ?? null }, [note]);
+  return plan({ text, code: same ? null : code, mark }, [note]);
 }
 
-/** The words of the place a new bookmark holds: its number typed there, or all of them. */
-function spanOf(c: Context, p: NamedPlace): { readonly expect: string; readonly occurrence: number } {
-  if (p.words !== null) return { expect: p.words, occurrence: 1 };
-  const at = c.bound.at.get(p.anchor);
+/** The bookmark that leads to a place: one that starts there, the one of now first, or a new one round its words. */
+export function leadTo(
+  c: Context,
+  place: NamedPlace,
+  marks: ReadonlyMap<string, Marked>,
+  own: string,
+  index: number,
+  id: OpId,
+): Found<{ readonly name: string; readonly mark: BookmarkPlan | null }> {
+  const name = markOf(marks, own, place) ?? refMark(place.anchor);
+  if (marks.has(name)) return found({ name, mark: null });
+  const at = c.bound.at.get(place.anchor);
   const body = at === undefined ? undefined : c.bound.stories[at.story]?.story.blocks[at.block]?.body;
-  return { expect: body?.k === "text" ? body.text : "", occurrence: 1 };
+  // Its number typed there, or all its words.
+  const expect = place.words ?? (body?.k === "text" ? body.text : "");
+  const span = { anchor: place.anchor, expect, occurrence: 1, exact: true } as const;
+  const made = bookmarkAround(c, { op: "add_bookmark", name, ...span }, index, id);
+  return made.ok ? found({ name, mark: made.value }) : made;
 }

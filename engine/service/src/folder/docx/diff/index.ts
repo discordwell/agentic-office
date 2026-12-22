@@ -21,6 +21,7 @@ import { readEvery } from "./attach-every.ts";
 import { keepCaptions } from "./captions.ts";
 import { tieCarried } from "./carried.ts";
 import { Collect } from "./collect.ts";
+import { heldAtoms } from "./held-atoms.ts";
 import { repairAnchors } from "./repair.ts";
 import { Places } from "./places.ts";
 import { readPlacements } from "./placements.ts";
@@ -41,6 +42,7 @@ import { STYLES_FILE, stylesText } from "./styles.ts";
 import { passNotes } from "./notes.ts";
 import { markPassages } from "./passages.ts";
 import { readNoteRefs, readNotes, unreferenced, type NotesRead } from "./new-notes.ts";
+import { refFacts, withNewRefs } from "./new-refs.ts";
 import { inTyped, nameNotes, type NoteNames } from "./note-names.ts";
 import { readOutlines, type Outlined } from "./outline.ts";
 import { quoteKinds, typeQuotes } from "./quotes.ts";
@@ -117,26 +119,6 @@ function fence(
   }
 }
 
-/** The atoms the agent's editable lines hold as often as the base's: one gone from its place went to another. */
-function heldAtoms(view: BaseView, now: ReadonlyMap<string, readonly FolderLine[]>): Set<string> {
-  const count = (lines: readonly FolderLine[]): Map<string, number> => {
-    const n = new Map<string, number>();
-    const add = (tokens: readonly InlineToken[]): void => {
-      for (const t of tokens)
-        if (t.t === "atom") n.set(t.token, (n.get(t.token) ?? 0) + 1);
-        else if (t.t === "link") add(t.children);
-    };
-    for (const l of lines)
-      if (l.kind === "block") add(l.text);
-      else if (l.kind === "row") l.cells.flat().forEach(add);
-    return n;
-  };
-  const files = [...view.files.values()].flat().map((f) => f.path);
-  const base = count([...view.entries.values()].map((e) => e.line));
-  const agent = count(files.flatMap((f) => now.get(f) ?? []));
-  return new Set([...base].flatMap(([a, k]) => ((agent.get(a) ?? 0) >= k ? [a] : [])));
-}
-
 /**
  * `parsed`: the parser's problems with the editable files, which the save reports beside these. A line one names gives
  * no change, and its block is not taken for deleted, since the line is still there. `styles`: styles.md as the
@@ -181,7 +163,7 @@ export function diffFolder(
   const outlinedLines: Outlined = new Map();
   const lettered = new Map<string, readonly InlineToken[]>();
   const headed: Headed = new Map();
-  const elsewhere = heldAtoms(view, now);
+  const atoms = heldAtoms(view, now);
   const quotes = sw.voice === "ao" ? quoteKinds(base) : null;
   const places = new Places();
   const seqs: Seq[] = [];
@@ -207,7 +189,7 @@ export function diffFolder(
     places.add(view, seq, parsed);
     if (quotes !== null) typeQuotes(view, seq, quotes, into);
     readNoteRefs(seq, notes, used, into);
-    walkSeq(view, seq, deleted, sw, elsewhere, into);
+    walkSeq(view, seq, deleted, sw, atoms, into);
     diffAttach(view, seq, sw.expressible, into);
     if (sw.voice === "ao") keepCaptions(view, seq, into);
     if (into !== out) passNotes(view, into, now, out, notes);
@@ -236,7 +218,11 @@ export function diffFolder(
   for (const ats of out.joined) places.join(ats);
   for (const [a, at] of out.follows) places.follow(a, at);
   const { notes: told, changes } = out.result();
-  const without = looks?.without ?? (() => changes);
+  const facts = sw.expressible.has("set_ref") ? refFacts(view, now) : null;
+  const without = (held: ReadonlySet<string>): readonly FolderChange[] => {
+    const left = looks?.without(held) ?? changes;
+    return facts === null ? left : withNewRefs(left, facts);
+  };
   return {
     changes: without(new Set()),
     without,

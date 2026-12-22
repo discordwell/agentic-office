@@ -132,13 +132,18 @@ export interface Landed {
   readonly typed: TypedLabels;
 }
 
-/** The blocks whose lines type a cross-reference's number, which shows what the core made of it (set_ref). */
-const ledTo = (read: ReadDoc, asked: ReturnType<typeof opsByChange>): AnchorId[] =>
-  read.changes.flatMap((c, k) => {
-    const ops = c.c === "format" ? c.ops : c.c === "inserted" ? (c.formats ?? []) : [];
-    if (!ops.some((op) => op.op === "set_ref")) return [];
-    return c.c === "format" ? [c.anchor] : (asked[k] ?? []).flatMap((a) => a.anchors);
+/** The blocks whose lines type a cross-reference's number, and the words set_ref may have made one of. */
+function ledTo(read: ReadDoc, asked: ReturnType<typeof opsByChange>): Map<AnchorId, readonly string[]> {
+  const out = new Map<AnchorId, readonly string[]>();
+  read.changes.forEach((c, k) => {
+    const refs = (c.c === "format" ? c.ops : "formats" in c ? (c.formats ?? []) : []).filter((op) => op.op === "set_ref");
+    if (refs.length === 0) return;
+    const words = refs.flatMap((op) => (op.occurrence === undefined ? [] : [op.shown]));
+    for (const a of c.c === "format" ? [c.anchor] : (asked[k] ?? []).flatMap((x) => x.anchors))
+      out.set(a, [...(out.get(a) ?? []), ...words]);
   });
+  return out;
+}
 
 async function readBack(
   st: SessionState,
@@ -165,6 +170,11 @@ async function readBack(
     const taken: FolderNote[] = [];
     const typed: TypedLabels = { labels: typedLabels(read), now: new Map() };
     const minted = mintedLines(read.changes, asked, rendered);
+    const named = new Map<string, readonly string[]>();
+    for (const [x, words] of ledTo(read, asked)) {
+      const line = lineOfBlock(read.doc, rendered, x);
+      named.set(line, [...(named.get(line) ?? []), ...words]);
+    }
     problems[i] = [
       ...readsAsFolder(rendered.base, restored(read), minted, read.doc.base, {
         excused: new Set([
@@ -186,11 +196,11 @@ async function readBack(
           ),
           ...keptLast(read),
         ]),
-        refreshed: new Set(
-          [...a.receipts.flatMap((x) => x.changed.map((u) => u.anchor)), ...ledTo(read, asked)].map((x) =>
-            lineOfBlock(read.doc, rendered, x),
-          ),
-        ),
+        refreshed: new Set([
+          ...a.receipts.flatMap((x) => x.changed.map((u) => lineOfBlock(read.doc, rendered, u.anchor))),
+          ...named.keys(),
+        ]),
+        named,
         taken,
         typed,
         numbers: new Map([...read.outlined].map(([at, o]) => [at, o.label])),

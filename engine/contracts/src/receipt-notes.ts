@@ -113,13 +113,13 @@ export type ReceiptNote =
   /** A write changed the numbers: the fields it could not refresh, "the table of contents", "page numbers". */
   | { readonly note: "fields_left"; readonly fields: readonly string[] }
   /**
-   * A cross-reference in block `anchor` whose typed number names another clause: it showed `was` and leads to the block
-   * `to` now, whose number and words are `words`.
+   * A cross-reference in block `anchor` whose typed number names another clause: it showed `was`, or null, stood there
+   * as words, and leads to the block `to` now, whose number and words are `words`; null: to the one it led to.
    */
   | {
       readonly note: "ref_led";
       readonly anchor: AnchorId;
-      readonly was: string;
+      readonly was: string | null;
       readonly shown: string;
       readonly to: AnchorId | null;
       readonly words: string;
@@ -380,7 +380,7 @@ export const ReceiptNoteSchema: Schema<ReceiptNote> = z.union([
   z.strictObject({
     note: z.literal("ref_led"),
     anchor: AnchorIdSchema,
-    was: z.string(),
+    was: z.nullable(z.string()),
     shown: z.string(),
     to: z.nullable(AnchorIdSchema),
     words: z.string(),

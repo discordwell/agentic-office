@@ -153,6 +153,9 @@ const SIGNS_AO = [
 const CODES =
   "A field shows its code where the code sets its words: words written in its place follow that code";
 const COPIES = ", and its whole ⟦field …⟧ typed on another line of the body copies the field";
+/** Told where a line shows a cross-reference (diff/typed-refs.ts, diff/new-refs.ts). */
+const REFERENCES =
+  '⟦field REF: "7"⟧ is a live cross-reference: a save writes its new number itself where clauses move. Another number typed in it, or a whole one typed in new words, leads to the one clause that has that number in the file as saved.';
 /** Told where a line shows a picture (contracts marks/alt.ts). */
 const ALT =
   'A picture\'s token ends in its alt text, alt text "…" or alt text absent: change the words in the quotes there, or write alt text "…" in place of absent. A … that ends them stands for the rest: leave it, or write the text anew.';
@@ -417,6 +420,7 @@ const voiced = (
     ? { tables: TABLES_AO, own: OWN_LOOK_AO, tags: TAGS_AO, spacing: SPACING_AO }
     : { tables: fact(TABLES), own: fact(OWN_LOOK), tags: fact(TAGS_SAID), spacing: fact(SPACING) };
 
+const showsReference = (b: ProjectedBlock): boolean => "text" in b && /⟦field REF[ :]/u.test(b.text);
 const showsPicture = (b: ProjectedBlock): boolean =>
   b.kind === "opaque" ? b.altText !== "n/a" : "text" in b && b.text.includes("⟦picture ");
 
@@ -425,6 +429,7 @@ function holdsForms(facts: ReadmeFacts): string[] {
   const has = (op: DocOp["op"]): boolean => facts.expressible.has(op);
   return [
     ...(fieldCodes(facts.blocks) ? [`${CODES}${facts.copies === true ? COPIES : ""}.`] : []),
+    ...(has("set_ref") && facts.blocks.some(showsReference) ? [REFERENCES] : []),
     ...(facts.cites === true ? [CITES] : []),
     ...(has("fill_place") ? fillLines(facts.blocks, facts.forms) : []),
     ...(has("set_check") && boxes(facts.blocks) > 0 ? [BOX] : []),

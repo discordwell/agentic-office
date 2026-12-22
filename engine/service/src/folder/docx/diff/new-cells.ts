@@ -192,7 +192,7 @@ export function newColumn(
     const { cells } = line as RowLine;
     return cells[at]?.length !== 0 && cells[at + 1]?.length === 0
       ? { refused: inside, instead: [] }
-      : newPlace(cells[at] ?? [], copies, "A new column's cell");
+      : newPlace(cells[at] ?? [], copies.written ?? copies, "A new column's cell");
   });
   const cells = made.flatMap((m) => ("refused" in m ? [] : [m]));
   if (cells.length === made.length) return cells;

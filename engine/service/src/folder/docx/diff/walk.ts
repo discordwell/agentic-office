@@ -9,6 +9,7 @@ import type { BaseEntry, BaseView } from "./base.ts";
 import { diffBlock, styleTaken, tagOf, type BlockContext, type ListFields } from "./block.ts";
 import { copied, LIKE } from "./faces.ts";
 import type { Collect } from "./collect.ts";
+import type { HeldAtoms } from "./held-atoms.ts";
 import { copiesOf, madeIn, type Makes } from "./copies.ts";
 import { HEADER_FOOTER_FILE } from "../parse/file.ts";
 import { isEquationLine, kindsIn, likeOf, tableLike } from "./like.ts";
@@ -77,7 +78,7 @@ class SeqWalk {
     seq: Seq,
     deleted: readonly BaseEntry[],
     sw: FolderSwitches,
-    elsewhere: ReadonlySet<string>,
+    atoms: HeldAtoms,
     out: Collect,
   ) {
     this.view = view;
@@ -93,8 +94,9 @@ class SeqWalk {
       seq.group === HEADER_FOOTER_FILE,
       view.links === true,
       body && sw.expressible.has("fill_place"),
+      (t) => body && sw.expressible.has("set_ref") && !atoms.moved.has(t),
     );
-    this.elsewhere = new Set([...elsewhere].filter((a) => !this.copies.has(a)));
+    this.elsewhere = new Set([...atoms.elsewhere].filter((a) => !this.copies.has(a)));
     this.out = out;
     this.parts = partings(seq);
   }
@@ -537,10 +539,10 @@ export function walkSeq(
   seq: Seq,
   deleted: readonly BaseEntry[],
   sw: FolderSwitches,
-  elsewhere: ReadonlySet<string>,
+  atoms: HeldAtoms,
   out: Collect,
 ): void {
   const taken = nestedLines(view, seq, deleted, out);
-  new SeqWalk(view, seq, deleted, sw, elsewhere, out).run();
+  new SeqWalk(view, seq, deleted, sw, atoms, out).run();
   deletions(view, seq, taken, out);
 }

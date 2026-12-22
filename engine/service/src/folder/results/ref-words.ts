@@ -1,6 +1,7 @@
 // A cross-reference led to the clause its typed number names (set_ref), as its receipt line says it: what it read, and
 // the clause it leads to with the number that had before the save, since the agent may have typed that one; or, where
-// it leads there already and showed an older number, the one it reads now. One that shows the typed number of itself, as
+// it leads there already and showed an older number, the one it reads now; words that are a reference now, with the
+// clause it leads to. One that shows the typed number of itself, as
 // the numbers a save changes are written into every reference, says nothing.
 import type { Applied } from "@agentic-office/contracts";
 import type { FolderBase } from "@agentic-office/contracts/folder";
@@ -25,5 +26,8 @@ export function refWords(base: FolderBase, op: SetRef, receipts: readonly Applie
   const before = was === null || led.words.startsWith(`${was} `) ? "" : `, which was ${was} before this save`;
   // The numbers its own references show stand in it as they read.
   const words = led.words.replace(/⟦field REF[^⟦⟧]*⟧/gu, (t) => refShown(t) ?? t);
-  return `its reference "${led.was}" leads to "${shortWords(words)}" now${before}`;
+  const to = `"${shortWords(words)}"`;
+  return led.was === null
+    ? `its "${led.shown}" is a live reference to ${to} now${before}`
+    : `its reference "${led.was}" leads to ${to} now${before}`;
 }

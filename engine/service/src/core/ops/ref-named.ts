@@ -1,12 +1,12 @@
 // The one place of the body that the words typed in a cross-reference name: a clause or a heading by its number, one
 // Word counts or one typed before its words, or a heading by its words. A number that several places have names the one
 // in the list of the clause the reference led to, then the one under the same clause: "(c)" typed over the (b) of 5.1
-// is 5.1(c).
+// is 5.1(c). For new words it is the one in a list that the document's references lead to.
 import type { DocState } from "@agentic-office/contracts";
 import type { AnchorId } from "@agentic-office/types";
 import { bindAnchors } from "../anchors/bind.ts";
 import { viewOf } from "../projection/view.ts";
-import { numbersByPara, type Counted } from "./refs.ts";
+import { numbersByPara, targets, type Counted } from "./refs.ts";
 import { writtenAs, type NumberForm } from "./ref-shown.ts";
 
 export interface NamedPlace {
@@ -58,19 +58,37 @@ function narrowed<T>(all: readonly T[], tests: readonly ((x: T) => boolean)[]): 
 
 const above = (c: Counted | undefined): string => (c?.numbers ?? []).slice(0, -1).join("\n");
 
+/** What a reference is read beside: the paragraph it leads to now, or the one that new words stand in. */
+export type Beside = { readonly led: number | undefined } | { readonly from: number };
+
+/** The lists that the document's references lead to. */
+function listsLed(state: DocState, blocks: readonly Block[]): ReadonlySet<string | undefined> {
+  const led = new Set([...targets(state).values()].map((t) => t.at));
+  return new Set(blocks.flatMap((b) => (led.has(b.para) && b.counted ? [b.counted.list] : [])));
+}
+
 /** The paragraphs whose number, one Word counts, is written `typed`. */
-function counted(blocks: readonly Block[], typed: string, was: Block | undefined): readonly NamedPlace[] {
+function counted(
+  state: DocState,
+  blocks: readonly Block[],
+  typed: string,
+  beside: Beside,
+): readonly NamedPlace[] {
   const all = blocks.flatMap((b) => {
     const form = writtenAs(b.counted?.numbers ?? [], typed);
     return form === null ? [] : [{ ...b, form, words: null }];
   });
-  const led = was?.counted;
+  if (all.length < 2) return all;
+  const at = "led" in beside ? beside.led : beside.from;
+  const near = blocks.find((b) => b.para === at)?.counted;
+  const lists = "led" in beside ? new Set([near?.list]) : listsLed(state, blocks);
   return narrowed(all, [
-    (x) => x.para === was?.para,
-    (x) => led !== undefined && x.counted?.list === led.list,
+    (x) => "led" in beside && x.para === at,
+    (x) => x.counted !== undefined && lists.has(x.counted.list),
     (x) => !x.form.bare,
-    (x) => led !== undefined && above(x.counted) === above(led),
+    (x) => near !== undefined && above(x.counted) === above(near),
     (x) => x.form.full,
+    (x) => "from" in beside && x.heading,
   ]);
 }
 
@@ -87,13 +105,12 @@ function typedNumber(blocks: readonly Block[], typed: string): readonly NamedPla
 }
 
 /**
- * The places that `typed` names; `was`, the paragraph the reference leads to now. One is the place it is led to; none,
- * or several, and it stays.
+ * The places that `typed` names. One is the place a reference is led to; none, or several, and it stays, or new words
+ * stay words.
  */
-export function placesNamed(state: DocState, typed: string, was: number | null): readonly NamedPlace[] {
+export function placesNamed(state: DocState, typed: string, beside: Beside): readonly NamedPlace[] {
   const blocks = blocksOf(state);
-  const led = blocks.find((b) => b.para === was);
-  const byCount = counted(blocks, typed, led);
+  const byCount = counted(state, blocks, typed, beside);
   if (byCount.length > 0) return byCount;
   const byWords = typedNumber(blocks, typed);
   if (byWords.length > 0) return byWords;

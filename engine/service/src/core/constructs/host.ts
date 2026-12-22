@@ -58,6 +58,8 @@ export class ConstructState {
   readonly rels: RelationshipIds;
   /** By part, then by run: the inserts each run takes. */
   readonly runs: Map<PartName, Map<number, RankedInsert[]>> = new Map();
+  /** By part, then by run: the words the batch takes out of each, unmarked where the turn put the run in. */
+  readonly cuts: Map<PartName, Map<number, { readonly dels: RunWork["dels"]; readonly drop: boolean }>> = new Map();
   readonly segs: Map<PartName, Map<number, TextSeg | CharSeg>> = new Map();
   /** By part: markup placed at a source offset, ranked as run inserts are. */
   readonly offsets: Map<PartName, { offset: number; xml: string; rank: number }[]> = new Map();
@@ -95,6 +97,12 @@ export class ConstructState {
     const byRun = this.runs.get(part) ?? new Map<number, RankedInsert[]>();
     this.runs.set(part, byRun);
     byRun.set(run, [...(byRun.get(run) ?? []), { insert, rank }]);
+  }
+
+  cutInRun(part: PartName, run: number, span: RunWork["dels"][number], drop: boolean): void {
+    const byRun = this.cuts.get(part) ?? new Map();
+    this.cuts.set(part, byRun);
+    byRun.set(run, { dels: [...(byRun.get(run)?.dels ?? []), span], drop });
   }
 
   /** Places markup at an edge: in its run's work, or as a splice at its offset. `rank` orders inserts at one place. */

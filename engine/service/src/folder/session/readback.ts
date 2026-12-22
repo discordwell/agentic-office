@@ -52,13 +52,18 @@ import {
 
 type Lines = ReadonlyMap<string, readonly FolderLine[]>;
 type Shown = Exclude<FolderLine, { kind: "attach" }>;
-/** Each note reference's atom, "⟦fn 1⟧", by the anchor of the note it names in a rendering's notes.md. */
-type Notes = ReadonlyMap<string, AnchorId>;
+/** What a text is compared by: its notes, and the numbers a save may have made references of. */
+interface Notes {
+  /** Each note reference's atom, "⟦fn 1⟧", by the anchor of the note it names in a rendering's notes.md. */
+  readonly ids: ReadonlyMap<string, AnchorId>;
+  /** Words of the line that read as a cross-reference, on either side (SetRef.occurrence). */
+  readonly named?: readonly string[];
+}
 
 const NOTE = /⟦(fn|en) [^⟧]*⟧/gu;
 
 /** A rendering's notes: notes.md's first line of each note starts with that note's own reference. */
-function notesOf(base: FolderBase): Notes {
+function notesOf(base: FolderBase): Notes["ids"] {
   const file = base.files.find((f) => f.path === "notes.md");
   const out = new Map<string, AnchorId>();
   for (const l of file === undefined ? [] : readFolderFile(file, file.text).lines) {
@@ -97,6 +102,16 @@ function notesGone(now: Lines, drawn: ReadonlySet<string>): string[] {
 }
 
 const REF = /⟦field REF: "[^"⟧]*"⟧/gu;
+const REFERENCE = "⟦field REF⟧";
+
+/** A text with these words, outside its tokens, as references. */
+function asRefs(text: string, words: readonly string[]): string {
+  if (words.length === 0) return text;
+  const any = [...words]
+    .sort((a, b) => b.length - a.length)
+    .map((w) => w.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&"));
+  return text.replace(new RegExp(`⟦[^⟦⟧]*⟧|${any.join("|")}`, "gu"), (m) => (m.startsWith("⟦") ? m : REFERENCE));
+}
 
 /**
  * A match text as compared: a typed form field as it shows once made; a note reference by the note it names, or by its kind when notes.md lacks it; a REF
@@ -104,12 +119,12 @@ const REF = /⟦field REF: "[^"⟧]*"⟧/gu;
  */
 const compared = (text: string, notes: Notes): string =>
   foldMap(
-    shownFields(text)
+    asRefs(shownFields(text), notes.named ?? [])
       .replace(NOTE, (ref, kind: string) => {
-        const id = notes.get(ref);
+        const id = notes.ids.get(ref);
         return id === undefined ? `⟦${kind}⟧` : `⟦${kind} {${id}}⟧`;
       })
-      .replace(REF, "⟦field REF⟧"),
+      .replace(REF, REFERENCE),
   )
     .folded.replace(/\s+/gu, " ")
     .trim();
@@ -264,6 +279,8 @@ export interface ReadBack {
   readonly emptied?: ReadonlySet<string>;
   /** The lines of the blocks the save's receipts changed, whose REF fields the core may have refreshed. */
   readonly refreshed?: ReadonlySet<string>;
+  /** The words of a line that set_ref may have made references of (SetRef.occurrence), by the line's anchor. */
+  readonly named?: ReadonlyMap<string, readonly string[]>;
   /** Gets a look_taken note for each new line that shows look words it did not write (noteTaken). */
   readonly taken?: FolderNote[];
   /** The clause number typed on each line an outline numbered, by "file:line" (diff/outline.ts). */
@@ -342,7 +359,7 @@ export function readsAsFolder(
     rendered.standsOn,
   );
   // A note new with this save is compared by its kind, as the agent's [^N] for it names no note of the base.
-  const notes = {
+  const ids = {
     wrote: notesOf(before ?? rendered),
     now: new Map([...notesOf(rendered)].filter(([, a]) => !isNew(a))),
   };
@@ -370,6 +387,8 @@ export function readsAsFolder(
       problems.push(coreFault(at, `readback: ${what}`, a === undefined ? null : lineText(a)));
       break;
     }
+    const named = o.named?.get(r.anchor) ?? [];
+    const notes = { wrote: { ids: ids.wrote, named }, now: { ids: ids.now, named } };
     const text = textOf(
       o.decided,
       a.anchor,

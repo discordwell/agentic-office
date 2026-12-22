@@ -26,6 +26,7 @@ import { resolveEquation, type EquationPlan } from "./equation.ts";
 import { resolveFill, type FillPlan } from "./fill.ts";
 import { resolveFillPlace } from "./fill-place.ts";
 import { resolveRef, type RefPlan } from "./reference.ts";
+import { resolveRefWords } from "./reference-words.ts";
 import { resolveNote, type NotePlan } from "./note.ts";
 import { resolveProperties, type PropertiesPlan } from "./properties.ts";
 import { resolveWrap, type WrapPlan } from "./wrap.ts";
@@ -86,7 +87,9 @@ export function resolveConstruct(
     case "set_equation":
       return resolveEquation(c, op, index, id, tracked);
     case "set_ref":
-      return resolveRef(c, op, index, id, tracked);
+      return op.occurrence === undefined
+        ? resolveRef(c, op, index, id, tracked)
+        : resolveRefWords(c, { ...op, occurrence: op.occurrence }, index, id);
     case "set_box":
       return resolveBox(c, op, index, id);
     case "set_properties":

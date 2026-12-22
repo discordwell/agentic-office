@@ -1,16 +1,24 @@
 // The tokens a line may type that the save makes, where it would refuse any other new atom: a copy of a body field
 // (FolderBase.copies; core ops/field-copy.ts), in the body where set_equation is expressible a new equation whose
 // linear form parses (contracts marks/equation-form.ts; core ops/equation-copy.ts) and a new form field (contracts
-// marks/form-new.ts; core ops/form-copy.ts), and in header-footer.md a page field, PAGE or NUMPAGES (core
-// ops/page-fields.ts). NewBlock.fields and ReplaceText.fields carry them.
+// marks/form-new.ts; core ops/form-copy.ts), a cross-reference (new-refs.ts), and in header-footer.md a page field, PAGE
+// or NUMPAGES (core ops/page-fields.ts). NewBlock.fields and ReplaceText.fields carry them, but the references.
 import type { InlineToken } from "@agentic-office/contracts";
 import type { FolderLine } from "@agentic-office/contracts/folder";
-import { equationForm, isEquation, newField, parseEquation } from "@agentic-office/contracts/marks";
+import {
+  equationForm,
+  isEquation,
+  newField,
+  parseEquation,
+  refShown,
+} from "@agentic-office/contracts/marks";
 
 export interface Makes {
   has(token: string): boolean;
   /** A save puts links on the words of a line (set_link expressible), new ones too. */
   readonly links: boolean;
+  /** The same without the references a save leads by their number: a new column's cells take no operation of their own. */
+  readonly written?: Makes;
 }
 
 /** A new equation's token whose form a line can write: its parse is the structure the save makes. */
@@ -22,15 +30,17 @@ const writable = (token: string): boolean => {
 /** A page field's token as the folder shows one, its stored result in quotes. */
 const PAGE_FIELD = /^⟦field (?:PAGE|NUMPAGES): "\d{1,6}"⟧$/u;
 
+/** `led`: the references a line may type for a save to lead (set_ref expressible), by their token. */
 export function copiesOf(
   fields: readonly string[],
   equations: boolean,
   pages = false,
   links = false,
   forms = false,
+  led: (token: string) => boolean = () => false,
 ): Makes {
   const set = new Set(fields);
-  return {
+  const written: Makes = {
     links,
     has: (t) =>
       set.has(t) ||
@@ -38,6 +48,8 @@ export function copiesOf(
       (pages && PAGE_FIELD.test(t)) ||
       (forms && newField(t) !== null),
   };
+  const names = (t: string): boolean => (refShown(t) ?? "") !== "" && led(t);
+  return { links, written, has: (t) => written.has(t) || names(t) };
 }
 
 /** The tokens of a match text the save makes, each once. */

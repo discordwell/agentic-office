@@ -116,8 +116,12 @@ export const threadMovedText = (
     : `note: ${where}: the comment on "${n.quote}" also takes in the kept word "${n.words}", as Word shows no comment on deleted words alone${stays}`;
 };
 
-const refLedText = (n: Extract<ReceiptNote, { note: "ref_led" }>): string =>
-  `the reference in {${n.anchor}} that read "${n.was}" reads "${n.shown}" now${n.to === null ? "" : ` and leads to {${n.to}} "${n.words}"`}`;
+function refLedText(n: Extract<ReceiptNote, { note: "ref_led" }>): string {
+  const to = n.to === null ? "" : `{${n.to}} "${n.words}"`;
+  if (n.was === null) return `"${n.shown}" in {${n.anchor}} is a live reference to ${to} now`;
+  const leads = to === "" ? "" : ` and leads to ${to}`;
+  return `the reference in {${n.anchor}} that read "${n.was}" reads "${n.shown}" now${leads}`;
+}
 
 const TAKEN = {
   accept: ["the deletion", "accepting a deletion removes its comments"],

@@ -28,12 +28,14 @@ export { ConstructState, type Host } from "./host.ts";
 export { linkedParagraphs } from "./write-blocks.ts";
 
 function finishRuns(s: ConstructState): void {
-  for (const [part, byRun] of s.runs) {
+  for (const part of new Set([...s.runs.keys(), ...s.cuts.keys()])) {
     const { n, splices } = s.host.part(part);
     const segs = s.segs.get(part) ?? new Map();
-    for (const [run, inserts] of byRun) {
-      const ordered = [...inserts].sort((a, b) => a.rank - b.rank).map((x) => x.insert);
-      const work = { run, dels: [], inserts: ordered };
+    const [byRun, cuts] = [s.runs.get(part), s.cuts.get(part)];
+    for (const run of new Set([...(byRun?.keys() ?? []), ...(cuts?.keys() ?? [])])) {
+      const inserts = [...(byRun?.get(run) ?? [])].sort((a, b) => a.rank - b.rank).map((x) => x.insert);
+      const { dels, drop } = cuts?.get(run) ?? { dels: [], drop: false };
+      const work = { run, dels, inserts, drop };
       const text = rewriteRun(n, wAt(n.t, run), work, segs, s.host.ids, s.host.ctx.stamp);
       splices.push({ ...elementRange(n.t, run), text });
     }

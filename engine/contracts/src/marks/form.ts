@@ -31,6 +31,14 @@ export const formKind = (token: string): string => token.slice(0, token.search(/
 export const refShown = (token: string): string | null =>
   /^⟦field REF(?=[ :⟧])/u.test(token) ? (/: "([^⟦⟧]*)"⟧$/su.exec(token)?.[1] ?? "").trim() : null;
 
+/** Where these words stand in a line's text outside its tokens, in order. */
+export function wordPlaces(text: string, words: string): number[] {
+  const plain = text.replace(TOKENS, (t) => "\uFFFC".repeat(t.length));
+  const out: number[] = [];
+  for (let at = plain.indexOf(words); at >= 0 && words !== ""; at = plain.indexOf(words, at + 1)) out.push(at);
+  return out;
+}
+
 /** The form fields' tokens of a line's text, each with the place it starts at, in order. */
 export const formPlaces = (text: string): { readonly token: string; readonly at: number }[] =>
   [...text.matchAll(TOKENS)].flatMap((m) => (isForm(m[0]) ? [{ token: m[0], at: m.index }] : []));

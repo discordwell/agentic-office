@@ -336,8 +336,10 @@ export const SetEquationSchema: Schema<SetEquation> = z.strictObject({
 export const SetRefSchema: Schema<SetRef> = z.strictObject({
   op: z.literal("set_ref"),
   anchor: AnchorIdSchema,
-  ref: z.number().int().min(1),
+  ref: opt(z.number().int().min(1)),
+  occurrence: opt(z.number().int().min(1)),
   shown: z.string().min(1),
+  was: opt(z.nullable(AnchorIdSchema)),
 });
 export const SetBoxSchema: Schema<SetBox> = z.strictObject({
   op: z.literal("set_box"),

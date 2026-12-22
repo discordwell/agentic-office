@@ -4,7 +4,7 @@
 // written as a new line instead.
 import type { InlineToken } from "@agentic-office/contracts";
 import type { FolderNote, FolderProblem } from "@agentic-office/contracts/folder";
-import { atomText } from "@agentic-office/contracts/marks";
+import { atomText, refShown } from "@agentic-office/contracts/marks";
 import type { AnchorId, DocOp, NewBlock, SetParagraph } from "@agentic-office/types";
 import type { Anchored, BaseEntry, BaseView } from "./base.ts";
 import { diffBlock, type BlockContext } from "./block.ts";
@@ -17,12 +17,21 @@ import type { Entry } from "./seq.ts";
 /** Fields a moved paragraph takes along (core/revisions/write/own-runs.ts), by the token the line shows. */
 const MOVING = /^⟦field (?:REF|PAGEREF|NOTEREF|DOCPROPERTY|MERGEFIELD|DATE)\b/u;
 
-/** Whether two texts hold the same objects in the same order, each a field that goes with its paragraph. */
+/**
+ * Whether two texts hold the same objects in the same order, each a field that goes with its paragraph, but for the
+ * references that the line adds (new-refs.ts).
+ */
 function sameFields(was: readonly InlineToken[], now: readonly InlineToken[]): boolean {
   const held = (text: readonly InlineToken[]): string[] =>
-    text.flatMap((t) => (t.t === "atom" ? [atomText(t.token)] : []));
-  const old = held(was);
-  return old.every((x) => MOVING.test(x)) && old.join("\n") === held(now).join("\n");
+    text.flatMap((t) => (t.t === "atom" ? [t.token] : []));
+  const old = held(was).map(atomText);
+  const added = held(now).filter((t) => {
+    if (atomText(t) !== old[0]) return true;
+    old.shift();
+    return false;
+  });
+  const all = held(was).every((t) => MOVING.test(atomText(t)));
+  return all && old.length === 0 && added.every((t) => (refShown(t) ?? "") !== "");
 }
 
 /**

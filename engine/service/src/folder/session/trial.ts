@@ -175,10 +175,13 @@ function styledAt(
   return row === undefined ? undefined : { ...row, line: row.line - 1 };
 }
 
-/** The line of the new block an operation names, "@3.1" for the second of its change's. */
+/** The line of the new block an operation names, "@3.1" for the second of its change's, "@3.r2c0" in a table's row. */
 function lineOfNew(change: Extract<FolderChange, { c: "inserted" }>, op?: DocOp): LineAt | undefined {
-  const k = /^@\d+\.(\d+)$/u.exec(op === undefined ? "" : (targets(op)[0] ?? ""))?.[1];
-  return k === undefined ? undefined : change.at[Number(k)];
+  const m = /^@\d+\.(?:(\d+)$|r(\d+)c)/u.exec(op === undefined ? "" : (targets(op)[0] ?? ""));
+  if (m?.[1] !== undefined) return change.at[Number(m[1])];
+  const table = change.blocks.findIndex((b) => b.rows !== undefined);
+  const at = change.at[table];
+  return m?.[2] === undefined || at === undefined ? undefined : { ...at, line: at.line + Number(m[2]) };
 }
 
 /**
@@ -315,11 +318,16 @@ const takenBefore = (reason: RefusalReason, results: readonly (Applied | Refused
       (r.decisions ?? []).some((d) => [d.key, ...d.with].some((key) => key === reason.key)),
   );
 
-/** A typed reference the core led nowhere (core constructs/reference.ts), as the line to write; null for another cause. */
-function refLeft(reason: RefusalReason, typed: string): string | null {
+/**
+ * A typed reference the core led nowhere (core constructs/reference.ts), as the line to write: none for a number typed
+ * as words (SetRef.was), which stays so. Null for another cause.
+ */
+function refLeft(reason: RefusalReason, op: DocOp): { readonly said: string | null } | null {
   const issue = reason.code === "invalid_input" ? reason.issues[0] : undefined;
-  if (issue === undefined || !issue.path.endsWith(".shown")) return null;
-  return `⟦field REF: "${typed}"⟧ was not written, as ${issue.problem} once the rest of the save is written. Write ${issue.expected}.`;
+  if (op.op !== "set_ref" || issue === undefined || !issue.path.endsWith(".shown")) return null;
+  if (op.was !== undefined) return { said: null };
+  const said = `⟦field REF: "${op.shown}"⟧ was not written, as ${issue.problem} once the rest of the save is written. Write ${issue.expected}.`;
+  return { said };
 }
 
 /**
@@ -364,12 +372,14 @@ export async function trialOf(
     }
     const refs = named.flatMap((x) => {
       const change = f.changes[x.change];
-      const said = x.op.op === "set_ref" ? refLeft(r.reason, x.op.shown) : null;
-      return said === null || change === undefined ? [] : [{ x, note: { at: refusedLine(change, r.reason, x.op), said } }];
+      const left = refLeft(r.reason, x.op);
+      return left === null || change === undefined
+        ? []
+        : [{ at: refusedLine(change, r.reason, x.op), said: left.said }];
     });
     if (refs.length > 0 && refs.length === named.length) {
       done.push(...named.map((x) => ({ change: x.change, op: x.op })));
-      leftOut.push(...refs.map((l) => l.note));
+      leftOut.push(...refs.flatMap(({ at, said }) => (said === null ? [] : [{ at, said }])));
       left = { ...left, placed: left.placed.filter((x) => !named.includes(x)) };
       continue;
     }

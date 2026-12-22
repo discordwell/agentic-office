@@ -583,13 +583,17 @@ export interface SetEquation {
  * Leads cross-reference `ref` (1-based, in reading order, of the block's REF fields its line shows) to the one clause
  * or heading of the body that `shown` names as the document stands now: by its number, in full or in the form the
  * reference shows, or by a heading's words. The reference then shows it, its code written anew where it led elsewhere,
- * and a clause that has no bookmark takes one. One that shows it already stays as it is.
+ * and a clause that has no bookmark takes one. One that shows it already stays as it is. With `occurrence` in the place
+ * of `ref`, the words `shown` themselves, at their occurrence (1-based) outside the block's ⟦…⟧ tokens, become such a
+ * reference; with `was`, only where they name that clause alone, or, for null, one that no clause was named by before.
  */
 export interface SetRef {
   readonly op: "set_ref";
   readonly anchor: AnchorId;
-  readonly ref: number;
+  readonly ref?: number;
+  readonly occurrence?: number;
   readonly shown: string;
+  readonly was?: AnchorId | null;
 }
 /**
  * Writes words of the text box `anchor` names, a paragraph each: `paragraph` counts, from 1, those of the box that show
