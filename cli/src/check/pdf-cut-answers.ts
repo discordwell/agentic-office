@@ -31,6 +31,7 @@ const MENDS: Readonly<Record<Room, readonly [one: string, several: string]>> = {
   "one line": ["stand in smaller letters, as its box is one line high", "stand in smaller letters, as their boxes are one line high"],
 };
 const MULTILINE = "a field runs on several lines once its multiline flag is set, 4096 in /Ff";
+const LOOK = "the field does so already, but not the look the file stores of it, /AP: draw that anew";
 
 function mended(cuts: readonly Put[]): string {
   const of = (room: Room): string[] => {
@@ -38,7 +39,8 @@ function mended(cuts: readonly Put[]): string {
     if (names.length === 0) return [];
     return [`${cuts.length === 1 ? "it" : some(names)} ${MENDS[room][names.length === 1 ? 0 : 1]}`];
   };
-  const flag = cuts.some((c) => roomOf(c) !== "one line" && c.field?.flags.multiline !== true) ? ` (${MULTILINE})` : "";
+  const high = cuts.filter((c) => roomOf(c) !== "one line");
+  const flag = high.some((c) => c.field?.flags.multiline !== true) ? ` (${MULTILINE})` : high.length > 0 ? ` (${LOOK})` : "";
   const lines = [...of("lines"), ...of("smaller lines")].join("; ");
   return `Let ${[...(lines === "" ? [] : [`${lines}${flag}`]), ...of("one line")].join("; ")}`;
 }
@@ -78,6 +80,22 @@ function part(cuts: readonly CutAnswer[]): Finding[] {
   ];
 }
 
+/** The answers whose letters their look draws at one spot, as a script does that knows no cells. */
+function piled(cuts: readonly CutAnswer[]): Finding[] {
+  const [first] = cuts;
+  if (first === undefined) return [];
+  const names = some([...new Set(cuts.map(boxed))]);
+  return [
+    {
+      key: `answers piled ${cuts.map((c) => `${c.field.fullName} ${c.answer}`).join("|")}`,
+      at: "the form",
+      seen: `the ${cuts.length === 1 ? "look" : "looks"} (/AP) of ${names} ${cuts.length === 1 ? "draws" : "draw"} the letters of the answer one on another`,
+      fix: `Draw ${cuts.length === 1 ? "it" : "them"} anew${cuts.some((c) => c.field.flags.comb) ? ", one letter to a cell" : ""}`,
+      rank: 1,
+    },
+  ];
+}
+
 /** The answers whose box has no room for all their lines; `by`: the one program that cuts them, "" where the file's own look does. */
 function lines(cuts: readonly CutAnswer[], by: "" | "Preview"): Finding[] {
   const [first] = cuts;
@@ -104,5 +122,5 @@ export function unshownParts({ was, now }: PdfLook): Finding[] {
   const had = new Set(was === null ? [] : cutAnswers(was).map(id));
   const cuts = cutAnswers(now).filter((c) => !had.has(id(c)));
   const of = (how: CutAnswer["how"]): CutAnswer[] => cuts.filter((c) => c.how === how);
-  return [...part(of("part")), ...lines(of("lines"), ""), ...lines(of("Preview"), "Preview")];
+  return [...part(of("part")), ...piled(of("piled")), ...lines(of("lines"), ""), ...lines(of("Preview"), "Preview")];
 }

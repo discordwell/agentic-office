@@ -26,7 +26,7 @@ function form(name: string, answer: string, flags: string, high: number, look: s
   );
 }
 const inLines = (high: number): string => form("Faults", TURNS.join("\\n"), "/Ff 4096", high, TURNS.map((t, k) => `BT /F 10 Tf 2 ${high - 12 - 12 * k} Td (${t}) Tj ET`).join("\n"));
-const cells = (drawn: string): string => form("Account number", "4021977338", "/Ff 16777216 /MaxLen 10", 18, [...drawn].map((c, k) => `BT /F 10 Tf ${7 + 20 * k} 5 Td (${c}) Tj ET`).join("\n"));
+const cells = (drawn: string, wide = 20): string => form("Account number", "4021977338", "/Ff 16777216 /MaxLen 10", 18, [...drawn].map((c, k) => `BT /F 10 Tf ${7 + wide * k} 5 Td (${c}) Tj ET`).join("\n"));
 
 const findings = async (file: string): Promise<string[]> => (await runAo(["check", file], { PATH: "" })).text.split("\n").filter((l) => l.startsWith("- "));
 
@@ -37,9 +37,10 @@ it("names an answer of more lines than its box has room for, with the size at wh
   expect(await findings(inLines(64))).toEqual([]);
 });
 
-it("names a field of cells whose look leaves out the first figures of its value", async () => {
+it("names a field of cells whose look leaves out figures of its value, or draws them all at one spot", async () => {
   expect(await findings(cells("7338"))).toEqual([
     '- the form: the look (/AP) of "Account number" shows "7338", where its answer is "4021977338". Draw its look anew from the whole answer, one letter to a cell where the field has cells.',
   ]);
+  expect(await findings(cells("4021977338", 0))).toEqual(['- the form: the look (/AP) of "Account number" draws the letters of the answer one on another. Draw it anew, one letter to a cell.']);
   expect(await findings(cells("4021977338"))).toEqual([]);
 });

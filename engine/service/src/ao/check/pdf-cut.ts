@@ -16,8 +16,8 @@ export interface CutAnswer {
   readonly answer: string;
   /** What is seen of it. */
   readonly shows: string;
-  /** "part": its look leaves letters out; "end": they stand past the box's right side; "lines": over or under it; "Preview": that program alone cuts it. */
-  readonly how: "part" | "end" | "lines" | "Preview";
+  /** "part": its look leaves letters out; "piled": it draws them one on another; "end": they stand past the box's right side; "lines": over or under it; "Preview": that program alone cuts it. */
+  readonly how: "part" | "piled" | "end" | "lines" | "Preview";
   /** The largest whole size under its own at which its box shows all of it in Preview too; null for none that reads. */
   readonly fits: number | null;
 }
@@ -30,14 +30,18 @@ const LEAST = 6;
 /** Fewer letters than this lost at an edge may be the measure's own slip. */
 const LOST = 2;
 
+/** Letters that start nearer than this share of their size to the one before stand on it. */
+const PILED = 0.1;
+
 const letters = (t: string): string => t.normalize("NFKC").replace(/[^\p{L}\p{N}]+/gu, "").toLowerCase();
 
-/** The letters a field's look draws, and those of them that stand in its box; null where they cannot be told. */
-function drawnIn(doc: ObjectDoc, w: WidgetModel, page: PageModel): { readonly all: string; readonly seen: string; readonly beside: number } | null {
+/** The letters a field's look draws, those of them that stand in its box, and how many are beside it or on the one before; null where they cannot be told. */
+function drawnIn(doc: ObjectDoc, w: WidgetModel, page: PageModel): { readonly all: string; readonly seen: string; readonly beside: number; readonly piled: number } | null {
   const look = lookOf(doc, w.ref);
   if (look === null || look.onto === null || page.rotate !== 0) return null;
   const { onto } = look;
-  let [all, seen, beside, told] = ["", "", 0, true];
+  let [all, seen, beside, piled, told] = ["", "", 0, 0, true];
+  let last: { readonly x: number; readonly y: number } | null = null;
   walkContent(doc, [look.data], look.resources, {
     show: ({ start, state, glyphs }) => {
       const m = times(start, onto);
@@ -53,6 +57,9 @@ function drawnIn(doc: ObjectDoc, w: WidgetModel, page: PageModel): { readonly al
         all += ch ?? "";
         seen += across && high ? (ch ?? "") : " ";
         beside += across ? 0 : letters(ch ?? "").length;
+        if (letters(ch ?? "") === "") continue;
+        piled += last !== null && Math.hypot(a.x - last.x, a.y - last.y) < PILED * state.size ? 1 : 0;
+        last = a;
       }
       [all, seen] = [`${all} `, `${seen} `];
     },
@@ -60,7 +67,7 @@ function drawnIn(doc: ObjectDoc, w: WidgetModel, page: PageModel): { readonly al
     paint: () => {},
     enters: () => true,
   });
-  return told ? { all, seen: seen.replace(/\s+/gu, " ").trim(), beside } : null;
+  return told ? { all, seen: seen.replace(/\s+/gu, " ").trim(), beside, piled } : null;
 }
 
 /** What Preview shows of an answer of several lines it lays out in its box, and the largest size under its own that shows all of it. */
@@ -82,6 +89,7 @@ function cutIn(doc: ObjectDoc, f: FieldModel, w: WidgetModel, page: PageModel, a
   const [all, seen] = [letters(drawn?.all ?? ""), letters(drawn?.seen ?? "")];
   if (drawn !== null && all !== "") {
     if (all.length < value.length && value.includes(all) && Number(all) !== Number(value)) return { field: f, answer, shows: f.flags.comb ? drawn.all.replace(/\s+/gu, "") : drawn.all.trim(), how: "part", fits };
+    if (drawn.piled >= LOST && 2 * drawn.piled >= all.length) return { field: f, answer, shows: "", how: "piled", fits };
     const lost = all.length - seen.length;
     if (lost >= LOST) return { field: f, answer, shows: drawn.seen, how: 2 * drawn.beside >= lost ? "end" : "lines", fits };
   }
