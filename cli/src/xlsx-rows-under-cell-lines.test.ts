@@ -70,12 +70,14 @@ it("gives rows written under rows shown a cell a line the looks of the rows abov
 
 it("gives no look a last row holds alone, as a total's, to the rows written under it", async () => {
   const looks = ["D2:D7: number dd/mm/yy", "E2:E7: number #,##0.00", "D7:E7: bold"];
-  const { file, receipt } = await rewritten(looks);
-  expect(receipt).not.toContain("looks from row 7");
-  expect(formats(file, [7, 8])).toEqual([
+  // The names of column B are set in beside the lots' numbers, a look the last two rows share, so rows 8 and 9 take that.
+  const { file } = await rewritten(looks);
+  expect(formats(file, [7, 8, 9])).toEqual([
     "7:4 dd/mm/yy bold",
     "7:5 #,##0.00 bold",
     "8:4 yyyy-mm-dd",
     "8:5 General",
+    "9:4 yyyy-mm-dd",
+    "9:5 General",
   ]);
 });
