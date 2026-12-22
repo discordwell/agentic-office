@@ -1,5 +1,6 @@
 // @agentic-office/service/ao/deck: a deck's folder files read and written, with no Node.
-export { cellFacts, colorIn, widthsFact } from "./cells.ts";
+export { widthsFact } from "@agentic-office/contracts/deck-view";
+export { cellFacts, colorIn } from "./cells.ts";
 export { isLines, linesAsked, linesFact, linesText, type LinesAsked } from "./cell-lines.ts";
 export { chartLookOf, type ChartLook } from "./chart-look.ts";
 export { departureWords, eitherOf, lookWords, sizesOf } from "./flag-words.ts";

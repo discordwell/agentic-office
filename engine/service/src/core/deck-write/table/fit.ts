@@ -1,7 +1,8 @@
 // A table's columns sized again: after a column is added or deleted, and when deck.table's `table` op asks, the
 // columns share the table's width by their text, measured by core/fit as a new table's are (measure.ts). `width`
 // first sets the table to its content area's width and left edge, or to a width; `widths` sets each column. After
-// every op the rows are even where their text allows (rows.ts).
+// every op the rows are even where their text allows (rows.ts); a table that ran past its place comes back inside it
+// where its text at the `widths` set fits it.
 import type { RefusalReason } from "@agentic-office/contracts";
 import type { Emu } from "@agentic-office/types";
 import { areaOf } from "../../pieces/aside.ts";
@@ -10,6 +11,7 @@ import type { DeckWork } from "../work.ts";
 import type { Grid } from "./grid.ts";
 import { columnWidths, type Drawn } from "../../pieces/columns.ts";
 import { fitWidths } from "../../pieces/fit-widths.ts";
+import { roomInPlace } from "../../pieces/past-place.ts";
 import { rowHeights } from "./measure.ts";
 import { evenRows, footerTop, roomOf, type Rows } from "./rows.ts";
 
@@ -116,11 +118,13 @@ function sizeTable(w: DeckWork, s: Sizing, drawn: Drawn): Sized | RefusalReason 
 }
 
 /** The rows even where their text allows, in the room the table has on its slide. */
-function rowsOf(w: DeckWork, s: Omit<Sizing, "fit">, need: readonly number[]): Rows {
+function rowsOf(w: DeckWork, s: Omit<Sizing, "fit"> & { readonly fit: Fit | null }, need: readonly number[]): Rows {
   const was = sum(s.piece.table?.rows.map((r) => r.h) ?? []);
   const footer = footerTop(w.state.deck, s.slide);
   const room = roomOf(s.piece.box.y, was, areaOf(w.state.deck, s.slide, s.piece), footer);
-  return evenRows(s.grid.rows, need, s.piece.table?.flags.firstRow ?? false, room);
+  const place = s.fit?.widths == null || s.path.length > 1 ? null : roomInPlace(w.state.deck, s.slide, s.piece);
+  const to = place !== null && sum(need) <= place ? Math.min(room, place) : room;
+  return evenRows(s.grid.rows, need, s.piece.table?.flags.firstRow ?? false, to);
 }
 
 /** The grid's widths and heights as its fit asks, the grid's widths set to them; with no fit, its rows measured again. */

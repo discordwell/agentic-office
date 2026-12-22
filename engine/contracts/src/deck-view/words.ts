@@ -183,6 +183,10 @@ export interface SizeLine {
   readonly words: boolean;
 }
 
+/** A table's column widths in inches as its line shows them. */
+export const widthsFact = (inches: readonly number[]): string =>
+  `widths ${inches.map((w) => w.toFixed(2)).join(", ")} in`;
+
 /** "its last paragraph", "its last 3 rows": the last of a box's units, `n` of them. */
 const lastOf = (n: number, one: string): string => `its last ${n === 1 ? one : `${n} ${one}s`}`;
 
@@ -190,20 +194,35 @@ const lastOf = (n: number, one: string): string => `its last ${n === 1 ? one : `
 const sizeWords = (f: { readonly pt?: number | null | undefined; readonly upTo?: number | undefined }): string | null =>
   f.pt == null ? null : f.upTo === undefined ? `${f.pt}` : `${f.pt}–${f.upTo}`;
 
-/** The way a text size, `18` or `16–21`, takes in the folder: what to write on the piece's line. */
-const sizeWay = (size: string, line: SizeLine): string =>
-  line.size !== null
+/** The way a text size, `18` or `16–21`, takes: as the tools name it, or in the folder what to write on the piece's line. */
+function sizeWay(size: string | null, line: SizeLine | null): string | null {
+  if (size === null) return null;
+  if (line === null) return `\`text ${size} pt\``;
+  return line.size !== null
     ? `write \`text ${size} pt\` for \`${line.size}\` on the \`${line.head}\` line`
     : line.words
       ? `add \`· text ${size} pt\` to the \`${line.head}\` line, before the \`: \` of its words`
       : `add \`· text ${size} pt\` to the end of the \`${line.head}\` line`;
+}
+
+/**
+ * The way other widths for a table's columns take, with the text size `size` where they alone do not keep it inside. The
+ * widths the line holds are not quoted: an edit of those words would then find them on this line too.
+ */
+function widthsWay(widths: readonly number[], size: string | null, line: SizeLine | null): string {
+  const to = `\`${widthsFact(widths)}\``;
+  if (line === null) return size === null ? to : `${to} with \`text ${size} pt\``;
+  const set = `set its columns to ${to} on the \`${line.head}\` line`;
+  if (size === null) return set;
+  return `${set} and ${line.size === null ? `add \`· text ${size} pt\` to its end` : `its text to \`text ${size} pt\``}`;
+}
 
 /**
  * What keeps a box inside, as the tools say it (the ways, then the verb, agreeing with the nearer way) or, given the
  * piece's `line`, as the folder says it: what to write on that line, or what to move.
  */
 function keeps(
-  size: string | null,
+  way: string | null,
   last: { readonly n: number; readonly one: string } | null,
   none: string,
   what: string,
@@ -211,22 +230,22 @@ function keeps(
 ): string {
   if (line !== null) {
     const ways = [
-      ...(size === null ? [] : [sizeWay(size, line)]),
+      ...(way === null ? [] : [way]),
       ...(last === null ? [] : [`move ${lastOf(last.n, last.one)} to another slide`]),
     ];
     return `${ways.length === 0 ? none : ways.join(", or ")}${ways.length > 1 ? "," : ""} to keep ${what} inside`;
   }
   const ways = [
-    ...(size === null ? [] : [`\`text ${size} pt\``]),
+    ...(way === null ? [] : [way]),
     ...(last === null ? [] : [`${lastOf(last.n, last.one)} on another slide`]),
   ];
-  const many = last !== null ? last.n > 1 : size === null;
+  const many = last !== null ? last.n > 1 : way === null;
   return `${ways.length === 0 ? none : ways.join(", or ")}${ways.length > 1 ? "," : ""} ${many ? "keep" : "keeps"} ${what} inside`;
 }
 
 /**
- * A table past its place, and what keeps it inside: a text size, its last rows on another slide, or both; half its
- * rows where neither does. `line`: the table's line, where the folder says what to write.
+ * A table past its place, and what keeps it inside: other widths for its columns alone; or a text size, with other
+ * widths or without, its last rows on another slide, or both; half its rows where none of them does. `line`: the table's line, where the folder says what to write.
  */
 export function pastPlaceText(
   f: Extract<DeckFlag, { flag: "past_place" }>,
@@ -235,7 +254,9 @@ export function pastPlaceText(
   const rows = f.rows === null ? null : { n: f.rows, one: "row" };
   const half = line === null ? "half its rows on another slide" : "move half its rows to another slide";
   const size = sizeWords(f);
-  return `⚑ the table's foot runs ${inch(f.by)} in past ${f.slide ? "the slide's foot" : "the foot of its place"}, at y ${inch(f.foot)} in: ${keeps(size, rows, half, "it", line)}`;
+  const way = f.widths === undefined ? sizeWay(size, line) : widthsWay(f.widths, size, line);
+  const same = f.widths !== undefined && size === null ? " at the text size it has" : "";
+  return `⚑ the table's foot runs ${inch(f.by)} in past ${f.slide ? "the slide's foot" : "the foot of its place"}, at y ${inch(f.foot)} in: ${keeps(way, rows, half, "it", line)}${same}`;
 }
 
 /**
@@ -253,8 +274,7 @@ export function overflowWays(
   const paras = f.paras == null ? null : { n: f.paras, one: "paragraph" };
   const none = f.pt === null ? `no text size down to ${LEAST_PT} pt fits; ` : "";
   const fewer = line === null ? "fewer words" : "write fewer words";
-  const size = sizeWords(f);
-  return `: ${none}${keeps(size, paras, fewer, "its words", line)}`;
+  return `: ${none}${keeps(sizeWay(sizeWords(f), line), paras, fewer, "its words", line)}`;
 }
 
 /** A value axis that starts above zero, as a sentence of its own: how each reader mends it comes after. */

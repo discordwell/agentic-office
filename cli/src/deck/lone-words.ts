@@ -248,7 +248,9 @@ function longerCells(
   );
   const wider = widened(p, before.lines.get(c.view.anchor)?.[0]);
   const wrote = wroteCell(c, p, before);
-  const broken = brokenCells(c, p, cells, wrote);
+  // The widths a table's foot asks for stand alone: no other widths for a word or a wrap beside them.
+  const asked = c.view.flags.some((f) => f.flag === "past_place" && f.widths !== undefined);
+  const broken = brokenCells(c, p, cells, wrote, asked);
   /** Whether the cell's words before the save took more than one line in its column then. */
   const wrapped = (anchor: string, r: number, k: number): boolean => {
     const old = before.cells.get(anchor);
@@ -265,7 +267,7 @@ function longerCells(
   const answer = (r: number, k: number): string => {
     const body = p.table?.rows[r]?.cells[k]?.text;
     const fit = fits.get(`${r},${k}`);
-    if (body == null || fit === undefined) return stayOr(null, "table", String);
+    if (asked || body == null || fit === undefined) return stayOr(null, "table", String);
     const at = { piece: c.path, cell: [r, k] as const };
     const lines = (w: number): number => {
       const box = { ...fit.box, w: w as Emu };

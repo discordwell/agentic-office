@@ -13,4 +13,5 @@ export {
   pastPlaceText,
   titleWrapsText,
   type SizeLine,
+  widthsFact,
 } from "./words.ts";

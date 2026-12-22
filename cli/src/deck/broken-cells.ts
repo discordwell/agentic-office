@@ -98,12 +98,16 @@ export interface BrokenCells {
   readonly cells: ReadonlySet<string>;
 }
 
-/** The ⚑ of a table whose columns break a word in a cell the save `wrote`, by row and column; `fits` are its cells'. */
+/**
+ * The ⚑ of a table whose columns break a word in a cell the save `wrote`, by row and column; `fits` are its cells'.
+ * `asked`: the ⚑ of its foot names other widths, which hold its longest words (core/pieces/past-place.ts).
+ */
 export function brokenCells(
   at: TableAt,
   p: PieceModel,
   fits: readonly BodyFit[],
   wrote: (r: number, k: number) => boolean,
+  asked: boolean,
 ): BrokenCells {
   const cells = new Set<string>();
   const words = new Map<number, string>();
@@ -124,5 +128,5 @@ export function brokenCells(
         ? `column ${k + 1} breaks "${word}" inside the word, which needs a column ${width} wide`
         : `column ${k + 1} "${word}", which needs ${width}`;
     });
-  return { flags: [`⚑ ${said.join(", ")}: ${answer(at, p, m)}`], cells };
+  return { flags: [`⚑ ${said.join(", ")}: ${asked ? "the widths the ⚑ of its foot names keep every word whole" : answer(at, p, m)}`], cells };
 }

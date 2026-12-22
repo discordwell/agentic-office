@@ -3,6 +3,7 @@
 // bg2, since a contrast check needs the colour drawn), and the cells merged across columns or rows,
 // which the rows print as a cell and empty ones after it. A save writes the colours (diff-cells.ts).
 import type { PieceView } from "@agentic-office/contracts";
+import { widthsFact } from "@agentic-office/contracts/deck-view";
 import type { ColorRef } from "@agentic-office/types";
 import {
   drawColor,
@@ -10,10 +11,6 @@ import {
   type PieceModel,
   type TextBody,
 } from "../../core/pml/index.ts";
-
-/** A table's column widths in inches as its line shows them. */
-export const widthsFact = (inches: readonly number[]): string =>
-  `widths ${inches.map((w) => w.toFixed(2)).join(", ")} in`;
 
 type Xml = (part: string) => string;
 type Color = Parameters<typeof drawColor>[0];
