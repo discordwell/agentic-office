@@ -23,6 +23,7 @@ import { repairAnchors } from "./repair.ts";
 import { Places } from "./places.ts";
 import { readPlacements } from "./placements.ts";
 import { ownAsked, ownMade } from "./own-made.ts";
+import { readHandNumbered } from "./hand-numbered.ts";
 import { readLettered } from "./lettered.ts";
 import { listForms, readKinds } from "./relist.ts";
 import { checkedLinks } from "./link-check.ts";
@@ -79,7 +80,10 @@ export interface FolderDiff {
   readonly marksOn: NoteNames["on"];
   /** The new lines an outline numbered, as "file:line", with their level and the number typed (outline.ts). */
   readonly outlined: ReadonlyMap<string, { readonly level: number; readonly label: string }>;
-  /** The new lines numbered by hand between a list's items, "47A.", as they are saved, by "file:line" (lettered.ts). */
+  /**
+   * The lines numbered by hand as they are saved, by "file:line": between a list's items, "47A." (lettered.ts), or
+   * among paragraphs the document numbers so (hand-numbered.ts).
+   */
   readonly lettered: ReadonlyMap<string, readonly InlineToken[]>;
 }
 
@@ -175,6 +179,7 @@ export function diffFolder(
     const seq = seqOf(view, group, now, parsed);
     checkAnchors(view, seq, into);
     readPlacements(view, seq, into, owning);
+    if (lists) readHandNumbered(seq, lettered);
     if (lists) readOutlines(seq, outlinedLines, into);
     readLists(seq, into);
     if (lists) readLettered(seq, lettered);
