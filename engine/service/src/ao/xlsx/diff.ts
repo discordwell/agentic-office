@@ -40,7 +40,7 @@ import {
 } from "./row-below.ts";
 import { rowForm } from "./row-form.ts";
 import { removed } from "./removed.ts";
-import { renumberedBack } from "./renumbered.ts";
+import { renumberedBack, ROW_MOVED } from "./renumbered.ts";
 import { wordsTaken, writtenWhole } from "./whole.ts";
 import { tooWide } from "./wide-row.ts";
 import { cellKey, rowKey, type Placed, type SheetLayout } from "./sheet.ts";
@@ -390,7 +390,7 @@ export function sheetEdits(
     else if (p.kind !== "row") onLine(c, p, line, heads);
     else {
       if (lastRow !== null && p.row < lastRow)
-        problem(c, p, line, "rows are not moved by moving their lines: this row stays where it is");
+        problem(c, p, line, ROW_MOVED);
       lastRow = Math.max(lastRow ?? 0, p.row);
       if (!tooWide(c, p, p.row)) onRow(c, p);
     }

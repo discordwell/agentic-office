@@ -47,6 +47,13 @@ function lookOf(words: readonly string[]): Look | string {
   return look;
 }
 
+/** What a sheet's line that asks for a copy of another is answered with: the lines that make one; null for other words. */
+function copyAsked(word: string, name: string): string | null {
+  const of = /^(?:copy|duplicate) of "?(.+?)"?$/iu.exec(word)?.[1];
+  if (of === undefined) return null;
+  return `a sheet is not copied on its line: write the line as \`${name}\` alone, copy sheets/${of}.md to sheets/${name}.md, and in format.md the lines under \`## ${of}\` to a \`## ${name}\` at its end. Conditional formats and merged cells do not come with them, and charts are added in charts.md`;
+}
+
 /** The file's sheet lines; `held` takes each line refused, whose sheet stays as it is. */
 export function linesOf(text: string, problems: Problem[], held: Held[]): Line[] {
   const out: Line[] = [];
@@ -62,7 +69,9 @@ export function linesOf(text: string, problems: Problem[], held: Held[]): Line[]
         file: BOOK,
         line: k + 1,
         text: t,
-        why: `"${look}" is no word of a sheet's line: hidden, frozen at A5, prints row 1 atop each page, prints column A at the left of each page, one page wide, landscape`,
+        why:
+          copyAsked(look, name) ??
+          `"${look}" is no word of a sheet's line: hidden, frozen at A5, prints row 1 atop each page, prints column A at the left of each page, one page wide, landscape`,
       });
       continue;
     }

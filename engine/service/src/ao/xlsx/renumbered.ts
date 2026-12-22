@@ -7,6 +7,10 @@ import { same } from "./diff-ctx.ts";
 import type { Parsed } from "./parse.ts";
 import type { SheetLayout } from "./sheet.ts";
 
+/** Why a row line standing below one of a later row is not read as its row moved, and what sorts rows. */
+export const ROW_MOVED =
+  "rows are not moved by moving their lines: this row stays where it is. To sort rows, leave the numbers in their order and move what stands after each number, a formula of a cell's own naming its new row's cells";
+
 type Row = Extract<Parsed, { kind: "row" }>;
 
 const sameCells = (a: readonly string[], b: readonly string[]): boolean =>
