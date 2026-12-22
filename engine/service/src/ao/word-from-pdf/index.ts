@@ -19,9 +19,10 @@ import { printedWords, type Count, type OnPage } from "./count.ts";
 import { inReadingOrder } from "./direction.ts";
 import { withValues } from "./fields.ts";
 import { headsOf } from "./head-lines.ts";
+import { picturePages, placesOf } from "./pictures.ts";
 import { pageUnits, type Unit } from "./read.ts";
 import { runningOf } from "./running.ts";
-import { saidOf } from "./said.ts";
+import { OCR_FIRST, saidOf } from "./said.ts";
 import { shapeUnits } from "./shape.ts";
 import { swapsOf, wordFont, type WidthsOf } from "./looks.ts";
 import { sectioned, type Section } from "./sections.ts";
@@ -92,7 +93,7 @@ function noWords(source: string, pages: number, scans: number): string {
       : scans < pages
         ? `has no words on any of its ${pages} pages, and ${scans} of them are pictures of pages (scans): ${ocr}`
         : `has no words: ${pages === 1 ? "its one page is a picture of a page" : `each of its ${pages} pages is a picture of a page`} (a scan), and ${ocr}`;
-  return `${source} ${why}. Nothing was made.`;
+  return `${source} ${why}. Nothing was made.${scans === 0 ? "" : ` ${OCR_FIRST}`}`;
 }
 
 const widthsIn =
@@ -118,7 +119,8 @@ export function wordFromPdf(
   const { model: filled, form } = withValues(read);
   const { model, mirrored } = inReadingOrder(filled);
   const running = runningOf(model);
-  const scans = model.pages.flatMap((p, k) => (p.text === "scanned" ? [k + 1] : []));
+  const pictured = picturePages(model, running.lines);
+  const { scans } = pictured;
   const { units: headed, repeated } = withoutRepeatedHeads(
     model.pages.flatMap((p, k) => (p.text === "scanned" ? [] : pageUnits(p, k + 1, running.lines))),
   );
@@ -141,7 +143,8 @@ export function wordFromPdf(
   if (shaped.subtitle !== null) looks.set("Subtitle", { face: shaped.subtitle, ...shaped.space.get("subtitle") });
   for (const [level, face] of shaped.headings) looks.set(`Heading ${level}`, { face, ...shaped.space.get(level) });
   const not: NotCarried = {
-    scans,
+    ...pictured,
+    stood: placesOf(scans, units),
     tables: shaped.tables,
     columns: columnPages(units),
     ...carried.left,
@@ -150,7 +153,7 @@ export function wordFromPdf(
     blank: model.pages.flatMap((p, k) => (p.blank ? [k + 1] : [])),
     layered: model.pages.flatMap((p, k) => (p.text === "ocr_layer" ? [k + 1] : [])),
     pictures: model.pages.flatMap((p, k) =>
-      p.text !== "scanned" && p.text !== "ocr_layer" && p.images.length > 0 ? [k + 1] : [],
+      p.text !== "ocr_layer" && p.images.length > 0 && ![...scans, ...pictured.written].includes(k + 1) ? [k + 1] : [],
     ),
     fonts: swapsOf([shaped.body, shaped.title, shaped.subtitle, ...shaped.headings.values(), ...strands.map((s) => s.face)], widthsOf),
     unseen: model.hidden.filter((h): h is UnseenText => "page" in h),

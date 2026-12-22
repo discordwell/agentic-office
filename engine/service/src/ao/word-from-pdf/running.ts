@@ -271,6 +271,15 @@ function namesOf(rest: readonly Piece[], same: ReadonlySet<readonly Piece[]>, mo
   return names.filter((g) => run.includes(g) || (sure.some((h) => beside(g, h)) && (g.length >= 2 || (said.get(g[0]?.text ?? "") ?? 0) >= 2)));
 }
 
+/** Whether most of a group's pages hold running lines and nothing else, no picture either: its words are all they say. */
+function headsNothing(group: readonly Piece[], model: PdfModel, running: ReadonlySet<TextLine>): boolean {
+  const bare = group.filter((p) => {
+    const page = model.pages[p.page - 1];
+    return page !== undefined && page.images.length === 0 && page.lines.every((l) => running.has(l));
+  });
+  return 2 * bare.length > group.length;
+}
+
 /** A page's pieces, and its width. */
 interface PageEdge {
   readonly pieces: readonly Piece[];
@@ -327,7 +336,7 @@ export function runningOf(model: PdfModel): Running {
     more = false;
     for (const g of same) {
       const lines = new Set([...running].flatMap((p) => (p.line === null ? [] : [p.line])));
-      const own = 2 * blocked(g, (o) => !running.has(o), at) >= g.length || goesOnAlike(g, model, lines);
+      const own = 2 * blocked(g, (o) => !running.has(o), at) >= g.length || goesOnAlike(g, model, lines) || headsNothing(g, model, lines);
       if (g.some((p) => p.line === null) || !own) continue;
       for (const p of g) running.delete(p);
       same.delete(g);

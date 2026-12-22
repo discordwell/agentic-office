@@ -149,6 +149,35 @@ export function lostSaid(lost: readonly { readonly page: number; readonly text: 
   ];
 }
 
+/** What a person does for the words of a PDF that is a scan. */
+export const OCR_FIRST = "To have its words, run a text recognition (OCR) tool over the PDF first, then ao new --from the PDF it gives.";
+
+/** Pages that are pictures: scans, where each stood and what to do for its words, scans with words over them, drawings. */
+function picturesSaid(not: NotCarried): string[] {
+  const ocr = "reading them needs OCR, which ao does not do.";
+  const one = not.scans.length === 1;
+  const stood = not.stood.map((s) => `${one ? "It" : not.stood.length === 1 ? "They" : pagesWords(s.pages)} stood ${s.side} "${s.words}"`);
+  const places = stood.length === 0 ? "" : `${stood.map((s, k) => (k === 0 ? s.charAt(0).toUpperCase() + s.slice(1) : s)).join(", ")}. `;
+  const pictures = aboutPages(
+    not.scans,
+    `is a picture of a page (a scan): none of its words are in the Word file, and the page is not in it as a picture either; ${ocr}`,
+    `are pictures of pages (scans): none of their words are in the Word file, and the pages are not in it as pictures either; ${ocr}`,
+  );
+  return [
+    ...pictures.map((p) => `${p} ${places}To have ${one ? "its" : "their"} words, run a text recognition (OCR) tool over the PDF first, then ao new --from the PDF it gives, or type them in there.`),
+    ...aboutPages(
+      not.written,
+      "is a picture with a few words set over it: the Word file has those words only, not the picture nor any words in it, which need OCR.",
+      "are pictures with a few words set over them: the Word file has those words only, not the pictures nor any words in them, which need OCR.",
+    ),
+    ...aboutPages(
+      not.drawn,
+      "has drawings and no text: nothing of it is in the Word file, and any words in the drawings need OCR.",
+      "have drawings and no text: nothing of them is in the Word file, and any words in the drawings need OCR.",
+    ),
+  ];
+}
+
 /** The receipt's lines. */
 export function saidOf(
   names: { readonly file: string; readonly source: string; readonly pages: number },
@@ -160,15 +189,10 @@ export function saidOf(
 ): string[] {
   const count = (k: WordBlock["k"]): number => blocks.filter((b) => b.k === k).length;
   const title = count("title") === 0 ? "" : count("subtitle") > 0 ? "a title and subtitle, " : "a title, ";
-  const ocr = "reading them needs OCR, which ao does not do.";
   return [
     `${names.file}: made from ${names.source} (${plural(names.pages, "page")}): ${title}${plural(count("heading"), "heading")}, ${plural(count("paragraph"), "paragraph")}, ${plural(listCount(blocks), "list")}${count("table") === 0 ? "" : `, ${plural(count("table"), "table")}`}.`,
     `Its page set-up is the PDF's: ${setupSaid(sections)}${body === null ? "" : `; body text ${body}`}.`,
-    ...aboutPages(
-      not.scans,
-      `is a picture of a page (a scan): none of its words are in the Word file, and the page is not in it as a picture either; ${ocr}`,
-      `are pictures of pages (scans): none of their words are in the Word file, and the pages are not in it as pictures either; ${ocr}`,
-    ),
+    ...picturesSaid(not),
     ...aboutPages(not.blank, "is blank: the Word file has no page for it.", "are blank: the Word file has no pages for them."),
     ...aboutPages(
       not.layered,

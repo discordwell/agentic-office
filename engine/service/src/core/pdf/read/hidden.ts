@@ -6,7 +6,7 @@ import type { EngineDoc, PdfHiddenFact } from "@agentic-office/contracts";
 import type { ObjRef, Rect } from "@agentic-office/types";
 import type { ObjectDoc, PdfValue } from "../objects/index.ts";
 import { isGenerated, outsideCrop, type EngineChar, type PlacedChar } from "./lines.ts";
-import { COVERING, coverOf, isWhite } from "./text-kind.ts";
+import { COVERING, coverOf, coveredBy, isWhite } from "./text-kind.ts";
 import { arrayAt, at, catalogOf, dictAt, nameAt, textAt } from "./values.ts";
 
 type PageObject = Awaited<ReturnType<EngineDoc["objects"]>>[number];
@@ -41,7 +41,7 @@ const darkUnder = (o: PageObject): boolean =>
 
 /** A page whose covering image is a scan: its invisible text is the scan's OCR layer, not hidden text. */
 export const hasScan = (objects: readonly PageObject[], w: number, h: number): boolean =>
-  objects.some((o) => o.kind === "image" && coverOf(o.rect, w, h) >= COVERING);
+  coveredBy(objects.filter((o) => o.kind === "image").map((o) => o.rect), w, h);
 
 const invisible = (c: EngineChar): boolean => c.mode === 3 || c.mode === 7 || c.alpha === 0;
 

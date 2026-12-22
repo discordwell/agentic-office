@@ -148,7 +148,7 @@ export async function readPage(
     lines,
     seen: lines.filter((l) => !l.chars.every((p) => unseen(p, objects, scan))),
     images,
-    text: textKind(placed, images),
+    text: textKind(placed, scan),
     blank: isBlank(placed, objects, w, h),
     stored: placed.length === 0 ? storedOf(doc, node) : null,
     hidden: pageTextFacts({ page: index + 1, chars, objects, w, h }),

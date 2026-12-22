@@ -41,6 +41,10 @@ export const inAny = (x: number, down: number, text: string, size = 11, high = 7
 export const rule = (x0: number, y0: number, x1: number, y1: number, grey = 0, high = 792): string =>
   `q 0.5 w ${grey} G ${x0} ${high - y0} m ${x1} ${high - y1} l S Q`;
 
+/** A grey picture over a part of the page, its corners from the page's top left. */
+export const picture = (x0: number, y0: number, x1: number, y1: number, high = 792): string =>
+  `q ${x1 - x0} 0 0 ${y1 - y0} ${x0} ${high - y1} cm BI /W 1 /H 1 /CS /G /BPC 8 ID a EI Q`;
+
 const base = (name: string, encoding: string): string =>
   `<< /Type /Font /Sub#74ype /Type1 /BaseFont /${name}${encoding} >>`;
 

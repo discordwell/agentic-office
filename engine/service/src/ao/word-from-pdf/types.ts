@@ -172,6 +172,12 @@ export interface FormSaid {
 export interface NotCarried {
   /** Pages that are pictures of a page: no words to read. */
   readonly scans: readonly number[];
+  /** Where those pages stood: after or before which words of the file. */
+  readonly stood: readonly { readonly pages: readonly number[]; readonly side: "after" | "before"; readonly words: string }[];
+  /** Pages a picture covers with a few words set over it: only those are text. */
+  readonly written: readonly number[];
+  /** Pages of drawings with no words and no picture. */
+  readonly drawn: readonly number[];
   /** Tables whose words do not fall into columns, each written as paragraphs, a row a paragraph, by page and rows. */
   readonly tables: readonly { readonly page: number; readonly rows: number }[];
   /** Pages set in two columns or more, read down each column and laid as one. */
