@@ -186,6 +186,9 @@ function holdsGroup(c: CellModel | undefined, col: Column): boolean {
   return c?.formula != null && g != null && c.formula.relative === g.relative;
 }
 
+/** The longest text a cell holds in Excel, which opens no file with a longer one. */
+const MOST_TEXT = 32_767;
+
 interface Content {
   readonly content: CellContent;
   readonly input: CellInput;
@@ -202,6 +205,12 @@ function contentOf(ctx: PlanContext, at: CellAt, v: SentValue): Content | Refusa
     case "bool":
       return { content: v, input: v };
     case "text":
+      if (v.s.length > MOST_TEXT)
+        return invalid(
+          "text",
+          `the text has ${v.s.length.toLocaleString("en-US")} characters, and a cell takes 32,767`,
+          "write it in parts, each in a cell of its own",
+        );
       return { content: { kind: "text", s: v.s }, input: { kind: "text", s: v.s } };
     case "formula": {
       const f = checkFormula(v.text, at, ctx.model, addressAt(ctx.model, at), ctx.tablesComing);

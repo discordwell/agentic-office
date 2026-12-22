@@ -44,6 +44,7 @@ const LIMITS: Readonly<Record<string, string>> = {
   too_many_characters: "is longer than the 8,192 characters Excel takes in a formula",
   too_many_levels: "has functions one inside the other more than the 64 deep Excel takes",
   too_many_arguments: "gives a function more than the 255 arguments Excel takes",
+  too_long_a_text: "holds a text in quotes longer than the 255 characters Excel takes in a formula",
 };
 
 const start = (formula: string): string => (formula.length > 70 ? `${formula.slice(0, 67)}…` : formula);

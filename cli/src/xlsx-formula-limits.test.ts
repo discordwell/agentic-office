@@ -40,6 +40,16 @@ it.each([
   expect(r.text).toMatch(/F2: .*too many parts one inside the other/u);
 });
 
+it("a text longer than a cell takes is not written, nor a new row that holds one, and the save's other lines are", async () => {
+  const long = "clay ".repeat(6_554);
+  const r = await saved(`+ | ${long} | 4 | 1 | →\nF2: ${long}\nF3: ${long.slice(0, 32_767)}\n`);
+  expect(r.exit).toBe(1);
+  expect(r.text.match(/the text has 32,7\d\d characters, and a cell takes 32,767/gu)).toHaveLength(2);
+  expect(r.sheet).toContain("→ 10");
+  expect(r.sheet).toContain(`| ${long.slice(0, 32_767)}`);
+  expect(r.sheet).toContain(`+ | ${long}`);
+});
+
 it("a file that holds a formula of 2,000 parts is saved", async () => {
   const r = await saved("", times(2_000, "B2", "&"));
   expect(r.exit, r.text.slice(0, 500)).toBe(0);
@@ -50,6 +60,7 @@ it.each([
   [times(3_000, "B2", "+"), /longer than the 8,192 characters/u],
   [`${"IF(B2>9,1,".repeat(70)}0${")".repeat(70)}`, /more than the 64 deep/u],
   [`SUM(${times(300, "B2", ",")})`, /more than the 255 arguments/u],
+  [`B2&"${"clay ".repeat(60)}"`, /a text in quotes longer than the 255 characters/u],
 ])("a formula past a limit of Excel's is not written, and the save's other lines are", async (f, why) => {
   const r = await saved(`F2: =${f}\n`);
   expect(r.exit).toBe(1);
