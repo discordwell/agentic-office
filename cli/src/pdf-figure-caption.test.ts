@@ -86,6 +86,25 @@ it("keeps a subscript and a superscript in their line", async () => {
   expect(got).toEqual(["Water is H2O and energy is mc2"]);
 });
 
+it("keeps subscripts set deep under their line, each in its own line, where the next line has one too", async () => {
+  // 5 pt letters 4 pt under words of 12 and of 10 pt: eight tenths of their own size.
+  const got = await lines(
+    "Sums.pdf",
+    page([
+      "BT /F1 12 Tf 72 700 Td (Water is H) Tj /F1 5 Tf -4 Ts (2) Tj /F1 12 Tf 0 Ts (O and x) Tj /F1 5 Tf -4 Ts (ij) Tj /F1 12 Tf 0 Ts ( is the sum) Tj ET",
+      "BT /F1 12 Tf 72 640 Td (Salt is a) Tj /F1 5 Tf -4 Ts (3) Tj /F1 12 Tf 0 Ts ( by weight) Tj ET",
+      "BT /F1 12 Tf 72 625 Td (Lime is a) Tj /F1 5 Tf -4 Ts (5) Tj /F1 12 Tf 0 Ts ( by weight) Tj ET",
+      "BT /F1 10 Tf 72 560 Td (Ash is b) Tj /F1 5 Tf -4 Ts (n) Tj ET",
+    ]),
+  );
+  expect(got).toEqual([
+    "Water is H2O and xij is the sum",
+    // Two lines 15 pt apart are a paragraph of two lines.
+    "Salt is a3 by weight Lime is a5 by weight",
+    "Ash is bn",
+  ]);
+});
+
 it("keeps a long subscript within seven tenths of its size of the baseline in its line where the file draws it last", async () => {
   // At 12 pt "The share is s" is 75.4 pt wide in Helvetica, and the 7 pt subscript 51.8, set 4.2 pt under the line.
   const got = await lines(
@@ -98,4 +117,21 @@ it("keeps a long subscript within seven tenths of its size of the baseline in it
     ]),
   );
   expect(got).toEqual(["The share is spaid each month of the whole", "Rain is water"]);
+});
+
+it("keeps short scripts set deep or high in their line where the file draws them after the rest of the page", async () => {
+  // The scripts of 6 pt stand 5 pt under and over words of 12 pt, which are 56.0 and 42.7 pt wide before them.
+  const got = await lines(
+    "Apart.pdf",
+    page([
+      "BT /F1 12 Tf 72 700 Td (Water is H) Tj ET",
+      "BT /F1 12 Tf 131.4 700 Td (O and the yard is wet) Tj ET",
+      "BT /F1 12 Tf 72 640 Td (Salt is a) Tj ET",
+      "BT /F1 12 Tf 121.6 640 Td (by weight) Tj ET",
+      "BT /F1 12 Tf 72 560 Td (Rain is water) Tj ET",
+      "BT /F1 6 Tf 128 695 Td (2) Tj ET",
+      "BT /F1 6 Tf 114.9 645 Td (3) Tj ET",
+    ]),
+  );
+  expect(got).toEqual(["Water is H2O and the yard is wet", "Salt is a3 by weight", "Rain is water"]);
 });
