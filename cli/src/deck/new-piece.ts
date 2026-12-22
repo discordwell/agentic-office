@@ -17,6 +17,9 @@ export const pieceToken = (key: string): string => `@piece:${key}`;
 /** What stands for a new piece's name, an op's expect, until its add has run. */
 export const nameToken = (key: string): string => `@name:${key}`;
 
+/** What stands for the anchor of a new table's cell, by its row and column from 0, until its add has run. */
+export const cellToken = (key: string, row: number, column: number): string => `@cell:${row}.${column}:${key}`;
+
 /** Where the new piece's follow-ups go: its line, its slide's anchor (or a new slide's token) and its key. */
 export interface NewPieceAt {
   readonly file: string;

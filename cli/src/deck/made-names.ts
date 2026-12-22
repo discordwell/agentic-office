@@ -2,7 +2,7 @@
 // anchor and name, and those of a new slide's placeholder that its line gives a fact of its own.
 import type { PieceView } from "@agentic-office/contracts";
 import type { DeckTurn } from "./engine.ts";
-import { nameToken, pieceToken } from "./new-piece.ts";
+import { cellToken, nameToken, pieceToken } from "./new-piece.ts";
 import { newToken } from "./new-slide.ts";
 import { reasonOf } from "./reasons.ts";
 import type { MadePiece } from "./send.ts";
@@ -11,7 +11,7 @@ import type { MadePiece } from "./send.ts";
 export function resolvedText(text: string, names: ReadonlyMap<string, string>): string | null {
   let out = text;
   for (const [token, value] of names) out = out.replaceAll(token, value);
-  return /@(?:new|piece|name):/u.test(out) ? null : out;
+  return /@(?:new|piece|name|cell):/u.test(out) ? null : out;
 }
 
 /** Each new slide's token, to the anchor its add gave. */
@@ -19,7 +19,10 @@ export const slideNames = (made: ReadonlyMap<string, string>): Map<string, strin
   new Map([...made].map(([file, anchor]) => [newToken(file), anchor]));
 
 interface PieceNames {
-  /** Each made piece's token to its anchor, and its name token to its name in the file where a read gave it. */
+  /**
+   * Each made piece's token to its anchor, and where a read gave them, its name token to its name in the file and its
+   * cells' tokens to their anchors.
+   */
   readonly names: ReadonlyMap<string, string>;
   /** Why a made piece's name is not known, by the piece's key. */
   readonly unknown: ReadonlyMap<string, string>;
@@ -42,7 +45,7 @@ export async function pieceNames(
   made: ReadonlyMap<string, MadePiece>,
   fills: readonly Filled[],
 ): Promise<PieceNames> {
-  const found = new Map<string, string>();
+  const found = new Map<string, PieceView>();
   const refused = new Map<string, string>();
   const pieces = new Map<string, Pick<MadePiece, "anchor" | "slide">>(made);
   for (const n of new Set([...made.values(), ...fills].map((p) => p.slide))) {
@@ -52,7 +55,7 @@ export async function pieceNames(
     else if ("projection" in out)
       for (const s of out.projection.slides)
         for (const p of withMembers(s.pieces)) {
-          found.set(p.anchor, p.file.name);
+          found.set(p.anchor, p);
           const its = fills.find((f) => f.slide === n && f.name === p.placeholder);
           if (its !== undefined) pieces.set(its.key, { anchor: p.anchor, slide: n });
         }
@@ -61,7 +64,10 @@ export async function pieceNames(
   const unknown = new Map<string, string>();
   for (const [key, p] of pieces) {
     names.set(pieceToken(key), p.anchor);
-    const name = found.get(p.anchor);
+    const view = found.get(p.anchor);
+    const name = view?.file.name;
+    for (const [r, row] of (view?.table ?? []).entries())
+      for (const [c, cell] of row.entries()) names.set(cellToken(key, r, c), cell.anchor);
     // The name goes inside an op's JSON text, so it is put there as a JSON string's characters.
     if (name !== undefined) names.set(nameToken(key), JSON.stringify(name).slice(1, -1));
     else unknown.set(key, refused.get(p.slide) ?? `the read of its slide shows no {${p.anchor}}`);

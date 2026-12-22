@@ -3,13 +3,14 @@
 // gives the slide its anchor.
 import { newKind, plainOf, type PieceNode, type SlideDoc } from "@agentic-office/service/ao/deck";
 import { change, q, type Change, type Problem } from "./change.ts";
-import { blockLines, newBlocks, shapesOps, tableFacts } from "./blocks.ts";
+import { blockLines, newBlocks, shapesOps } from "./blocks.ts";
 import { COMES, comesAsked, footMade, shownWith, type Placing, type Shown } from "./comes.ts";
 import { bulletAsked } from "./diff-paras.ts";
 import { copyRoute } from "./kinds.ts";
 import { chartFill, chartLook, chartUnsent } from "./new-chart.ts";
 import { misplaced } from "./misplaced.ts";
 import { boxSize, nothingToSize, pieceKey, withSize } from "./new-piece.ts";
+import { tableColours, tableFacts } from "./new-table.ts";
 import { wordsAlone } from "./placeholder-form.ts";
 import { anchorsUnder } from "./waits.ts";
 
@@ -61,7 +62,7 @@ export function fillOf(
     return { fill: { ...f.fill, ...alt } };
   }
   if (p.rows.length > 0) {
-    const facts = tableFacts(file, p, problems);
+    const facts = tableFacts(at, p, problems);
     if (facts === null) return null;
     return { fill: { table: p.rows.map((r) => r.cells.map((c) => c.text)), ...facts, ...alt } };
   }
@@ -175,6 +176,8 @@ interface Lines {
   readonly worded: PieceNode[];
   /** The lines whose chart the add makes in a placeholder: its look is set once the slide is there. */
   readonly charted: PieceNode[];
+  /** What gives the cells of the placeholders' tables their colours once the slide is there. */
+  readonly coloured: Filled[];
   readonly pieces: PieceNode[];
   readonly others: PieceNode[];
   readonly unanchored: Unanchored[];
@@ -192,7 +195,7 @@ function linesOf(
 ): Lines {
   const { layouts } = base;
   const places = layouts[layout] ?? [];
-  const out: Lines = { fill: {}, worded: [], charted: [], pieces: [], others: [], unanchored: [], comes: [], foot: [] };
+  const out: Lines = { fill: {}, worded: [], charted: [], coloured: [], pieces: [], others: [], unanchored: [], comes: [], foot: [] };
   const foreign = new Set(doc.foreign);
   for (const s of doc.strays)
     problems.push({
@@ -247,6 +250,9 @@ function linesOf(
       out.pieces.push(f.pieces);
       run = true;
     } else if (f !== null) {
+      const cells = p.rows.length > 0 ? coloursOf(file, p, problems) : NOTHING;
+      if (cells === null) continue;
+      out.coloured.push(cells);
       out.fill[p.label] = f.fill;
       if (typeof f.fill === "string" || Array.isArray(f.fill)) out.worded.push(p);
       else if ("chart" in f.fill) out.charted.push(p);
@@ -267,7 +273,7 @@ function sizeOf(
   problems: Problem[],
 ): Filled {
   const size = p.facts.find((f) => /^text \d/u.test(f));
-  if (size === undefined) return { fills: [], changes: [] };
+  if (size === undefined) return NOTHING;
   const key = pieceKey(file, p.line);
   const own: Problem[] = [];
   const changes = fill === "" ? [] : boxSize({ file, line: p.line, slide, key }, p, own, p.label);
@@ -280,6 +286,17 @@ function sizeOf(
 interface Filled {
   readonly fills: NonNullable<Change["fills"]>;
   readonly changes: readonly Change[];
+}
+
+const NOTHING: Filled = { fills: [], changes: [] };
+
+/** The colours a placeholder's table line gives its cells; null where one is none, named. */
+function coloursOf(file: string, p: PieceNode, problems: Problem[]): Filled | null {
+  const key = pieceKey(file, p.line);
+  const at = { file, line: p.line, lines: blockLines([p]) };
+  const changes = tableColours({ file, line: p.line, slide: newToken(file), key }, at, p, problems, p.label);
+  if (changes === null) return null;
+  return changes.length === 0 ? NOTHING : { fills: [{ name: p.label, key }], changes };
 }
 
 /** The look of a placeholder's chart: its text sizes, its series' colours, its value axis and its legend. */
@@ -315,7 +332,7 @@ export function newSlide(
     return { add: null, follow: [], title: "untitled", shows: base.gets };
   }
   const token = newToken(file);
-  const { fill, worded, charted, pieces, others, unanchored, comes, foot } = linesOf(file, doc, layout, base, problems);
+  const { fill, worded, charted, coloured, pieces, others, unanchored, comes, foot } = linesOf(file, doc, layout, base, problems);
   const notes = (doc.notes?.paras ?? []).map((x) => x.text).join("\n");
   const title = typeof fill.title === "string" ? fill.title : null;
   // Its section is set with the deck's others once every slide is in place (sections.ts).
@@ -323,6 +340,7 @@ export function newSlide(
   const filled = [
     ...worded.map((p) => sizeOf(file, token, p, fill[p.label], problems)),
     ...charted.map((p) => lookOf(file, token, p, problems)),
+    ...coloured,
   ];
   const fills = filled.flatMap((x) => x.fills);
   const added = change(

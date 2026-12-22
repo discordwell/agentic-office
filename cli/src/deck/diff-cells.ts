@@ -34,7 +34,7 @@ export function movesOf(
 }
 
 const ENTRY = /^(row \d+|\{[a-z0-9]+\}) (.+)$/u;
-const KINDS = [
+export const KINDS = [
   { key: "fill", fact: "cell fills ", words: "filled with" },
   { key: "color", fact: "cell text ", words: "words set to" },
 ] as const;
@@ -73,7 +73,7 @@ function cellsOf(base: PieceNode, key: string, named: ReadonlySet<string>, moves
 }
 
 /** A cell's words a target's expect names: its first paragraph's (` ¶ ` parts them on its line), to a line break. */
-const wordsOf = (text: string): string =>
+export const wordsOf = (text: string): string =>
   plainOf((text.split(" ¶ ")[0] ?? "").split("↵")[0] ?? "");
 
 interface CellRef {
@@ -106,7 +106,7 @@ function goneOf(
 }
 
 /** The colour an entry sends: its first word as a colour, or null for a fill's `none`; undefined when it is neither. */
-function sent(key: "fill" | "color", value: string): string | null | undefined {
+export function colourSent(key: "fill" | "color", value: string): string | null | undefined {
   const first = value.split(" ")[0] ?? "";
   if (key === "fill" && first === "none") return null;
   return colourOf(first) ?? undefined;
@@ -146,7 +146,7 @@ function kindChanges(
       if (!same) problems.push({ at, why: `${key} is no cell of {${t.anchor}}` });
       return [];
     }
-    const colour = sent(kind.key, value);
+    const colour = colourSent(kind.key, value);
     if (colour === undefined) {
       problems.push({
         at,

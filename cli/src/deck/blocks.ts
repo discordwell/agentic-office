@@ -5,9 +5,10 @@
 import { plainOf, type ItemNode, type PieceNode } from "@agentic-office/service/ao/deck";
 import { acrossSaid, centredSaid } from "./centred.ts";
 import { change, q, type Change, type Problem } from "./change.ts";
-import { noSize, TEXT_SIZE, WIDTHS } from "./departs.ts";
+import { TEXT_SIZE } from "./departs.ts";
 import { newChart } from "./new-chart.ts";
 import { boxFacts, centredDown, pieceKey } from "./new-piece.ts";
+import { tableColours, tableFacts } from "./new-table.ts";
 import { FIELD_WHY, typesNumber } from "./typed-field.ts";
 
 /** Where the blocks go: a slide's anchor, or a new slide's file whose anchor the slide's add gives. */
@@ -196,38 +197,6 @@ function shapesOp(
   );
 }
 
-/**
- * A new table's `widths … in` and `text N pt`, a new slide's placeholder table's among them, as deck.table's add takes
- * them, {} with neither; null for widths that are not one a column or a fact that is no size, named.
- */
-export function tableFacts(
-  file: string,
-  p: PieceNode,
-  problems: Problem[],
-): { widths?: number[]; size?: number } | null {
-  const at = { file, line: p.line, lines: blockLines([p]) };
-  const columns = p.rows[0]?.cells.length ?? 0;
-  const said = p.facts.find((f) => f.startsWith("widths "));
-  const widths = said === undefined ? undefined : WIDTHS.exec(said)?.[1]?.split(", ").map(Number);
-  if (said !== undefined && widths?.length !== columns) {
-    problems.push({
-      at,
-      why: `${q(said)} is not ${columns} widths: write one width in inches a column, as \`widths 2.00, 3.50 in\``,
-    });
-    return null;
-  }
-  const fact = p.facts.find((f) => /^text \d/u.test(f));
-  const pt = fact === undefined ? undefined : TEXT_SIZE.exec(fact)?.[1];
-  if (fact !== undefined && pt === undefined) {
-    problems.push({ at, why: noSize(fact, "text 14 pt") });
-    return null;
-  }
-  return {
-    ...(widths === undefined ? {} : { widths }),
-    ...(pt === undefined ? {} : { size: Number(pt) }),
-  };
-}
-
 /** The size a line's `text N pt` names, in points; undefined where it names none a save writes. */
 function sizeOf(p: PieceNode): number | undefined {
   const fact = p.facts.find((f) => /^text \d/u.test(f));
@@ -281,12 +250,14 @@ export function blockChanges(c: BlockCtx, p: PieceNode, problems: Problem[]): Ch
       problems.push({ at, why: "a new table gives its rows under its line: `| Name | Cost |`" });
       return [];
     }
-    const header = !p.facts.some((f) => /no header/u.test(f));
     const alt = p.alt === null || p.alt.text === "" ? {} : { alt: plainOf(p.alt.text) };
-    const facts = tableFacts(c.file, p, problems);
+    const facts = tableFacts(at, p, problems);
     if (facts === null) return [];
-    // A table given a box is made alone, so the receipt can say the height it took.
-    const makes = box === null ? {} : { makes: pieceKey(c.file, p.line) };
+    const key = pieceKey(c.file, p.line);
+    const colours = tableColours({ ...c, line: p.line, key }, at, p, problems);
+    if (colours === null) return [];
+    // A table given a box is made alone, so the receipt can say the height it took; one whose cells take colours, too.
+    const makes = box === null && colours.length === 0 ? {} : { makes: key };
     return [
       {
         ...change(
@@ -296,7 +267,7 @@ export function blockChanges(c: BlockCtx, p: PieceNode, problems: Problem[]): Ch
           {
             add: c.slide,
             rows,
-            header,
+            header: true,
             ...(box === null ? {} : { at: box }),
             ...facts,
             ...alt,
@@ -307,6 +278,7 @@ export function blockChanges(c: BlockCtx, p: PieceNode, problems: Problem[]): Ch
         ),
         ...makes,
       },
+      ...colours,
       ...downToMiddle(c, p, at),
     ];
   }
