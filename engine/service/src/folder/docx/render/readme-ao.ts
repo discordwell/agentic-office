@@ -120,9 +120,8 @@ export const OWN_LOOK_AO: GuideLine = fact(
   "A paragraph's own look is in its [ ]: [indent N pt · hanging N pt · tabs N pt right dotted · keep lines together · lang es-ES]; a table's, its style and [kept on one page · rows not split · cells N pt after], past 5 rows [last rows kept].",
 );
 /**
- * A table cut and pasted is saved as a new table like the old one (diff/replace.ts); a moved paragraph's new block
- * copies the old one's own look (NewBlock.copy), in a cell too (diff/cell-made.ts); a moved row is a new row like it
- * (diff/row-new.ts).
+ * A table cut and pasted goes to its place itself (diff/table-moved.ts); a moved paragraph's new block copies the old
+ * one's own look (NewBlock.copy), in a cell too (diff/cell-made.ts); a moved row is a new row like it (diff/row-new.ts).
  */
 export const MOVES_AO: GuideLine = fact(
   "To move a line or table, cut it, anchors and ⟦table⟧ line too, paste it where it goes, a cell too.",

@@ -1,8 +1,7 @@
 // Columns added and deleted at any places in one save. Every row line keeps its row's anchor, every base row has as
 // many cells as every other, and every row line as many as every other, another number. The base columns are lined up
-// with the columns now, left to right, keeping the most cells whose words are unchanged; a kept column keeps most of
-// its cells, and a row changes at most one kept cell, as rows.ts asks of one column (more is a new table in its
-// place). Rows added or deleted in the same save say nothing of the columns: a new one is made once the columns are
+// with the columns now, left to right, keeping the most cells whose words are unchanged, then the most that stay in part
+// (`stays`); a kept column keeps most of its cells. Where no line-up does, the table is a new one in its place. Rows added or deleted in the same save say nothing of the columns: a new one is made once the columns are
 // (plan/cut.ts "rows"), and reads the rows above it by the columns' places then (inPlaces). Each column left over in the
 // base is deleted and each new one added beside the kept column before it, or before the first; the kept cells' words
 // are changed as cell changes beside them. The core lets one column edit a table a batch (core/ops/table-clash.ts), so
@@ -10,6 +9,7 @@
 import { tokensMatchText } from "@agentic-office/contracts/marks";
 import { shownGrid } from "../render/lines.ts";
 import type { BaseEntry } from "./base.ts";
+import { likeness } from "./cells.ts";
 import type { RowLine } from "./line.ts";
 import type { Place } from "./new-cells.ts";
 import type { Entry } from "./seq.ts";
@@ -27,13 +27,35 @@ const wordsOf = (p: Place): string => p.map(tokensMatchText).join(" ¶ ");
 const now = (e: Entry): RowLine => e.line as RowLine;
 const was = (e: Entry): RowLine => e.base?.line as RowLine;
 
-const wordsEqual = (a: readonly Place[], b: readonly Place[]): boolean =>
-  a.length === b.length && a.every((p, k) => wordsOf(p) === wordsOf(b[k] ?? []));
 export const without = <T>(xs: readonly T[], k: number): T[] => xs.filter((_, i) => i !== k);
 
-/** How many places of `a` hold what `b`'s do. */
-const samePlaces = (a: readonly Place[], b: readonly Place[]): number =>
-  a.filter((p, k) => wordsOf(p) === wordsOf(b[k] ?? [])).length;
+type Pair = readonly [number, number];
+
+/**
+ * How much of a row's base cell stands in one of its cells now: 2, its words as they were; 1, a paragraph of it, by
+ * its {anchor} or its words, or half its words or more; 0, less, a cell written anew.
+ */
+function stays(e: Entry, [i, j]: Pair): 0 | 1 | 2 {
+  const [had, has] = [was(e).cells[i] ?? [], now(e).cells[j] ?? []];
+  const [a, b] = [wordsOf(had), wordsOf(has)];
+  if (a === b) return 2;
+  const ids = new Set(e.base?.cells?.[i]);
+  if (now(e).ids?.[j]?.some((x) => x !== null && ids.has(x)) === true) return 1;
+  const parts = new Set(had.map(tokensMatchText).filter((x) => x.trim() !== ""));
+  return has.some((x) => parts.has(tokensMatchText(x))) || likeness(a, b) >= 0.5 ? 1 : 0;
+}
+
+/** Word's most columns in a table. */
+const WIDEST = 63;
+
+/**
+ * What a kept column is worth, `s` how much of each of its cells stays: its unchanged cells before any number of cells
+ * that stay in part; 0 where no more than half of them stay at all.
+ */
+function worth(s: readonly (0 | 1 | 2)[]): number {
+  const [whole, part] = [s.filter((x) => x === 2).length, s.filter((x) => x === 1).length];
+  return (whole + part) * 2 > s.length ? whole * s.length * WIDEST + part : 0;
+}
 
 /**
  * The place a base row loses with the column at `p`: the next one where the cell at `p` is merged over it, which keeps
@@ -51,44 +73,40 @@ export interface Column {
 
 /**
  * A column added or deleted at one place in every row, or null when the rows do not say one: the place that leaves
- * every row as it was, else the one place that leaves the most cells as they were and at most one changed a row, the
- * rest written as cell changes.
+ * every row as it was, else the one place that leaves the most of the cells, and keeps every other column (`worth`) or
+ * changes at most one cell a row, the rest written as cell changes.
  */
 export function column(rows: readonly Entry[]): Column | null {
   const grows = rows.every((e) => now(e).cells.length === was(e).cells.length + 1);
   const shrinks = rows.every((e) => now(e).cells.length === was(e).cells.length - 1);
-  if (rows.length === 0 || (!grows && !shrinks)) return null;
-  const longer = (e: Entry): Place[] => [...(grows ? now(e) : was(e)).cells];
-  const shorter = (e: Entry): Place[] => [...(grows ? was(e) : now(e)).cells];
-  const left = (e: Entry, p: number): Place[] => without(longer(e), grows ? p : lost(e, p));
-  const sets = rows.map((e) =>
-    [...longer(e).keys()].filter((p) => wordsEqual(left(e, p), shorter(e))),
-  );
-  const common = (sets[0] ?? []).filter((p) => sets.every((s) => s.includes(p)));
-  const score = (p: number): number =>
-    rows.reduce((n, e) => n + samePlaces(left(e, p), shorter(e)), 0);
-  const places = [...longer(rows[0] as Entry).keys()];
-  const best = Math.max(0, ...places.map(score));
-  const top = places.filter((p) => score(p) === best);
-  // A table rewritten more than a cell a row is a new table in its place, as before.
-  const fits = (p: number): boolean =>
-    rows.every((e) => shorter(e).length - samePlaces(left(e, p), shorter(e)) <= 1);
-  const near = top.length === 1 && top[0] !== undefined && fits(top[0]) ? top[0] : undefined;
-  const p = common[0] ?? near;
-  return p === undefined ? null : { change: grows ? "added" : "deleted", at: p };
+  const first = rows[0];
+  if (first === undefined || (!grows && !shrinks)) return null;
+  const width = (grows ? was(first) : now(first)).cells.length;
+  /** What stays of each row's cells with the change at `p`, column by column. */
+  const kept = (p: number): (0 | 1 | 2)[][] =>
+    [...Array(width).keys()].map((k) =>
+      rows.map((e) => stays(e, grows ? [k, k + Number(k >= p)] : [k + Number(k >= lost(e, p)), k])),
+    );
+  const places = [...Array(width + 1).keys()].map((p) => ({ p, kept: kept(p) }));
+  const change = grows ? "added" : "deleted";
+  const same = places.find((x) => x.kept.every((c) => c.every((s) => s === 2)));
+  if (same !== undefined) return { change, at: same.p };
+  const score = (c: readonly (readonly number[])[]): number =>
+    c.flat().reduce((n, s) => n + (s === 2 ? rows.length * WIDEST : s), 0);
+  const best = Math.max(...places.map((x) => score(x.kept)));
+  const top = places.filter((x) => score(x.kept) === best);
+  const near = top[0];
+  if (near === undefined || top.length > 1) return null;
+  const little = rows.every((_, r) => near.kept.filter((c) => c[r] !== 2).length <= 1);
+  return little || near.kept.every((c) => worth(c) > 0) ? { change, at: near.p } : null;
 }
 
-/**
- * The kept columns' pairs that match the most cells, by the longest common run of equal cells: a column now is a base
- * column only where more than half its cells are unchanged.
- */
-function pairs(rows: readonly Entry[], nb: number, nn: number): (readonly [number, number])[] {
-  const same = (i: number, j: number): number => {
-    const n = rows.filter(
-      (e) => wordsOf(was(e).cells[i] ?? []) === wordsOf(now(e).cells[j] ?? []),
-    ).length;
-    return n * 2 > rows.length ? n : 0;
-  };
+/** The kept columns' pairs that keep the most of the cells, left to right, by the longest common run (`worth`). */
+function pairs(rows: readonly Entry[], nb: number, nn: number): Pair[] {
+  const of = [...Array(nb).keys()].map((i) =>
+    [...Array(nn).keys()].map((j) => worth(rows.map((e) => stays(e, [i, j])))),
+  );
+  const same = (i: number, j: number): number => of[i]?.[j] ?? 0;
   const best: number[][] = Array.from({ length: nb + 1 }, () => Array<number>(nn + 1).fill(0));
   const at = (i: number, j: number): number => best[i]?.[j] ?? 0;
   for (let i = 1; i <= nb; i++)
@@ -100,7 +118,7 @@ function pairs(rows: readonly Entry[], nb: number, nn: number): (readonly [numbe
         s > 0 ? at(i - 1, j - 1) + s : 0,
       );
     }
-  const out: (readonly [number, number])[] = [];
+  const out: Pair[] = [];
   for (let i = nb, j = nn; i > 0 && j > 0;) {
     const s = same(i - 1, j - 1);
     if (s > 0 && at(i, j) === at(i - 1, j - 1) + s) {
@@ -115,8 +133,7 @@ function pairs(rows: readonly Entry[], nb: number, nn: number): (readonly [numbe
 
 /**
  * The columns a table's paired rows keep, add and delete, or null when the rows say no such change: a new row of
- * another width than theirs (`fits`), cells per row that differ from row to row or not at all, no column kept, or a
- * kept column whose cells change more than one a row.
+ * another width than theirs (`fits`), cells per row that differ from row to row or not at all, or no column kept.
  */
 export function aligned(rows: readonly Entry[], fits: boolean): Aligned | null {
   const first = rows[0];
@@ -126,10 +143,7 @@ export function aligned(rows: readonly Entry[], fits: boolean): Aligned | null {
   if (nb === nn || rows.some((e) => was(e).cells.length !== nb || now(e).cells.length !== nn))
     return null;
   const kept = pairs(rows, nb, nn);
-  const changed = (e: Entry): number =>
-    kept.filter(([i, j]) => wordsOf(was(e).cells[i] ?? []) !== wordsOf(now(e).cells[j] ?? []))
-      .length;
-  if (kept.length === 0 || rows.some((e) => changed(e) > 1)) return null;
+  if (kept.length === 0) return null;
   const keptNow = new Set(kept.map(([, j]) => j));
   const keptBase = new Set(kept.map(([i]) => i));
   return {
