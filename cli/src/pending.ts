@@ -10,6 +10,7 @@ import { isAbsolute, relative } from "node:path";
 import { pathsOf, readHost, type Paths } from "@agentic-office/host/state";
 import { z } from "zod";
 import { copiesDue, leftDue } from "./check/copies.ts";
+import { changedSince, lostSince } from "./check/since-turn.ts";
 import { readBase as deckBase, unsavedOf as deckEdits } from "./deck/folder.ts";
 import { writingNow } from "./ended.ts";
 import { handedOver, letGo } from "./hand-over.ts";
@@ -84,8 +85,9 @@ async function replyIn(): Promise<string> {
   }
 }
 
-/** What a session's documents are asked for: the saves that run alone, all that is due, or that and ao check's findings. */
-export type Asked = "saving" | "due" | "check";
+/** What a session's documents are asked for: the saves that run alone, all that is due, that and ao check's findings, or
+ *  what somebody else changed in them after the last turn. */
+export type Asked = "saving" | "due" | "check" | "changed";
 
 /**
  * `session`: the Claude Code session asked about, null for none. "saving": name only the saves that run, as a stop does
@@ -103,6 +105,7 @@ export async function aoPending(
       exit: 0,
       text: "Nothing pending: ao pending names the documents of a Claude Code session (--session, else CLAUDE_CODE_SESSION_ID), and this command has none.",
     };
+  if (asked === "changed") return { exit: 0, text: await changedSince(session, nameOf, env, start) };
   const lines: string[] = [];
   const reply = asked === "check" ? await replyIn() : "";
   const at = { env, limit: drawLimit(env) };
@@ -133,7 +136,7 @@ export async function aoPending(
     due ||= left.lines.length > 0;
     lines.push(...left.lines);
   }
-  const changed = asked === "check" ? await copiesDue(session, reply, nameOf, env, start) : [];
+  const changed = asked === "check" ? [...(await lostSince(session, reply, nameOf, env, start)), ...(await copiesDue(session, reply, nameOf, env, start))] : [];
   if (changed.length > 0) lines.push(...changed, DECIDE);
   if (asked === "check") lines.push(...leftDue(session, reply, env, lines.length > 0));
   if (asked === "check" && lines.length > 0) lines.push(WHOLE);

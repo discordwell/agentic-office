@@ -27,9 +27,30 @@ if [ -n "$copies" ] && [ -z "$active" ]; then
   printf '%s\n' "$changed" > "$copies/changed"
 fi
 [ -z "$copies" ] || echo > "$copies/looked"
-# The turn ends.
+# The turn ends. The documents as it leaves them are kept: those it did not touch are in was/ already.
 over() {
-  [ -z "$copies" ] || undrawn "$copies"
+  [ -n "$copies" ] || exit 0
+  undrawn "$copies"
+  case $(uname) in Darwin) clone=-c ;; *) clone= ;; esac
+  echo > "$copies/ending"
+  over5=$(documents -size +10240)
+  over50=${over5:+$(documents -size +102400)}
+  kept=0
+  large=0
+  documents -cnewer "$copies/at" | sort -u | while IFS= read -r file; do
+    to=$copies/end$file
+    ! cmp -s "$file" "$copies/was$file" || { rm -f "$to"; continue; }
+    kept=$((kept + 1))
+    if names "$over5" "$file"; then large=$((large + 1)); fi
+    # Of one too large to keep nothing older may stand for it.
+    if [ "$kept" -gt 100 ] || [ "$large" -gt 10 ] || names "$over50" "$file"; then rm -f "$to" "$copies/was$file"; continue; fi
+    ! cmp -s "$file" "$to" || continue
+    mkdir -p "${to%/*}"
+    rm -f "$to"
+    cp $clone "$file" "$to" 2> /dev/null || rm -f "$to" "$copies/was$file"
+  done
+  documents | sort -u > "$copies/there"
+  mv -f "$copies/ending" "$copies/ended"
   exit 0
 }
 [ -n "$open$changed" ] || over

@@ -2,7 +2,7 @@
 // the turn does not end, once, before what ao check finds in those that changed is said. The hooks are the plugin's own,
 // with the built ao through a stand-in launcher.
 import { spawnSync } from "node:child_process";
-import { chmodSync, copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, truncateSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, truncateSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -261,6 +261,52 @@ describe("a request's documents, held against their copies when its turn ends", 
   }, SLOW);
 });
 
+describe("what somebody else changes after a turn's end", () => {
+  const end = (): Ran => hook("start.sh", { hook_event_name: "SessionEnd", reason: "other" });
+  const RISEN = RENTS.replace("240", "265");
+
+  it("stands beside the next request, in a process of its own too, and is named again where the work then takes it out", () => {
+    request();
+    write(file, FIRST + DOGS + RENTS + LAST);
+    expect(stop("Dogs are in.")).toEqual(QUIET);
+    expect(end()).toEqual(QUIET);
+    write(file, FIRST + DOGS + RISEN + LAST);
+    const theirs = readFileSync(file);
+    write(join(work, "Tenants.docx"), DOGS);
+    const told = request("Now the hedges.");
+    expect(told.exit).toBe(0);
+    expect(told.text.split("\n")).toEqual([
+      '"Lettings.docx" was changed by somebody else after your last turn:',
+      expect.stringMatching(/^- .*"North", Rent: 240 is now 265$/u),
+      '"Tenants.docx" is new since your last turn.',
+    ]);
+    expect(request("And the gate.")).toEqual(QUIET);
+    write(file, FIRST + DOGS + DOGS + RENTS + LAST);
+    const [head, lost, at] = stop("Hedges are in.").text.split("\n");
+    expect(head).toBe("Lettings.docx against the file as somebody else left it:");
+    expect(lost).toMatch(/"North", Rent: 265 is 240 again/u);
+    const kept = join(copies, "hand/b", file);
+    expect(at).toBe(`The file as they left it is ${kept}.`);
+    expect(readFileSync(kept).equals(theirs)).toBe(true);
+    expect(stop("Hedges are in.", true)).toEqual(QUIET);
+    expect(request("Good.")).toEqual(QUIET);
+  }, SLOW);
+
+  it("is not said of the work's own changes, of a turn that was broken off, nor where the file is as it was", () => {
+    request();
+    write(file, FIRST + DOGS + RENTS + LAST);
+    expect(request("Go on.")).toEqual(QUIET);
+    const own = readFileSync(file);
+    expect(stop("Dogs are in.")).toEqual(QUIET);
+    write(file, FIRST);
+    writeFileSync(file, own);
+    expect(request("Thanks.")).toEqual(QUIET);
+    expect(stop()).toEqual(QUIET);
+    rmSync(file);
+    expect(request("Where is it?").text).toBe('"Lettings.docx" is gone since your last turn.');
+  }, SLOW);
+});
+
 describe("the copies a request's hook keeps", () => {
   const kept = (path: string): boolean => existsSync(join(copies, "was", path));
 
@@ -284,15 +330,24 @@ describe("the copies a request's hook keeps", () => {
     expect(stop()).toEqual(QUIET);
   });
 
-  it("go at another session's request where their own session crashed, and stay where it runs", () => {
+  it("go at another session's request where their own session crashed, or ended over three days ago, and stay where it runs or may be taken up again", () => {
     request();
     const other = (id: string): Ran => hook("start.sh", { hook_event_name: "UserPromptSubmit", session_id: id, prompt: "Good morning." });
     other("mill");
     expect(kept(file)).toBe(true);
     const gone = spawnSync("sh", ["-c", "echo $$"], { encoding: "utf8" }).stdout.trim();
-    writeFileSync(join(copies, "pid"), `${gone}\n`);
-    other("mill");
-    expect([existsSync(copies), existsSync(join(root, "data/copies/mill"))]).toEqual([false, true]);
+    const left = (): boolean => {
+      writeFileSync(join(copies, "pid"), `${gone}\n`);
+      other("mill");
+      return kept(file);
+    };
+    expect([left(), existsSync(join(root, "data/copies/mill"))]).toEqual([false, true]);
+    request();
+    expect(stop()).toEqual(QUIET);
+    expect(left()).toBe(true);
+    const days = Date.now() / 1000 - 4 * 86_400;
+    utimesSync(join(copies, "ended"), days, days);
+    expect(left()).toBe(false);
   });
 
   it("are made anew where a hook was cut off before it had them all", () => {

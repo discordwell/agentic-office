@@ -75,7 +75,7 @@ export const USAGE: string = [
   "       ao find <file.docx|file.pptx> <words>               every place a Word file or a deck holds the words: the folder's lines, then what no line shows, as alt text, a chart's data, properties and other parts",
   "       ao check <file> [--against <old file>] [--values]   name what a person would mind in the file as it is now against the file as it was, or without --against as ao open found it while its folder is there, whatever changed it, a script too: what is gone, what reads or shows something else than it should; exit 1 when something is named; --values first works out a workbook's formulas and stores what they come to, where a script left none",
   "       ao close <file> [--discard] [--original <name>]     remove the folder; refused while it holds edits no save took; --original leaves the file as the first ao open found it beside it under that name, never over a file that stands",
-  "       ao pending [--session <id>] [--saving | --check]    name each document the Claude Code session (CLAUDE_CODE_SESSION_ID unless --session names one) opened, saved or undid that an ao command saves now, and, but with --saving, each whose folder holds edits no save took and, once, the faults the session's saves left in it and the pages of one it made that nobody looked at; with --check, as the check-first plugin's Stop hook asks, also what ao check finds in the documents the request changed without ao; exit 1 when one is named",
+  "       ao pending [--session <id>] [--saving | --check | --changed]    name each document the Claude Code session (CLAUDE_CODE_SESSION_ID unless --session names one) opened, saved or undid that an ao command saves now, and, but with --saving, each whose folder holds edits no save took and, once, the faults the session's saves left in it and the pages of one it made that nobody looked at; with --check, as the check-first plugin's Stop hook asks, also what ao check finds in the documents the request changed without ao; with --changed, as its hook asks at each request, only what somebody else changed in the session's documents after its last turn; exit 1 when one is named",
   "       ao --version, ao version                            print ao's version",
   "       ao --help, ao help                                  print this",
   "       ao mcp    serve these over MCP on standard input and output",
@@ -137,6 +137,7 @@ function parsedOf(args: readonly string[]) {
         in: { type: "string" },
         saving: { type: "boolean" },
         check: { type: "boolean" },
+        changed: { type: "boolean" },
         session: { type: "string" },
         version: { type: "boolean" },
         help: { type: "boolean" },
@@ -233,10 +234,10 @@ export async function runAo(
       : usage;
   }
   if (verb === "pending")
-    return file === undefined && given.every((f) => f === "saving" || f === "check" || f === "session") && !(given.includes("saving") && given.includes("check"))
+    return file === undefined && given.every((f) => ["saving", "check", "changed", "session"].includes(f)) && given.filter((f) => f !== "session").length <= 1
       ? aoPending(
           sessionId(parsed.values.session ?? env["CLAUDE_CODE_SESSION_ID"]),
-          parsed.values.saving === true ? "saving" : parsed.values.check === true ? "check" : "due",
+          parsed.values.saving === true ? "saving" : parsed.values.check === true ? "check" : parsed.values.changed === true ? "changed" : "due",
           env,
         )
       : usage;

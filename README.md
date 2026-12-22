@@ -89,9 +89,12 @@ claude plugin install office@agentic-office
 The plugin brings a skill of 60 words, `ao` on the Bash tool's PATH, and hooks that run the check once by itself before
 a turn ends that changed a document. To know the files as they were, the hooks copy the documents of the folder Claude
 works in, and those your request names by their path, into `ao`'s own folder on your machine at each request, readable
-by you alone: at most 100, none over 50 MB and 10 over 5 MB. The copies go when the session ends, or after a crash at
-the next request in another session; `AO_COPIES=no` turns them off. The pages `ao look` drew beside a document that is
-not open go as the turn ends, unless Claude's reply names them. A turn also does not end while an `ao` save runs on a
+by you alone: at most 100, none over 50 MB and 10 over 5 MB. When you or somebody else changed a document after Claude's
+last answer, the next request tells Claude so and what changed, and what of it the work then took out again is named
+before that turn ends. The copies stay for three days after the session ended, those of the last ten sessions, since a
+session may be taken up again; those of one that was broken off in the middle of a turn go at once. The next request in
+another session takes them away; `AO_COPIES=no` turns them off. The pages `ao look` drew beside a document that is not
+open go as the turn ends, unless Claude's reply names them. A turn also does not end while an `ao` save runs on a
 document the session opened, saved or undid, nor, once, while such a document's folder holds edits no save took.
 
 The hooks download nothing: where `ao` is not there yet, Claude is asked to run `ao check`, and that command fetches
