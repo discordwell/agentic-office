@@ -39,7 +39,8 @@ export const SLOTS: readonly ThemeSlot[] = [
 const MAPPED: ReadonlySet<string> = new Set(["tx1", "bg1", "tx2", "bg2"]);
 const HEX = /^#?[0-9a-fA-F]{6}$/u;
 
-function distance(a: string, b: string): number {
+/** How far apart two colours are, six hex digits each: the sum of the squares of their channels' differences. */
+export function distance(a: string, b: string): number {
   const c = (h: string, k: number): number => Number.parseInt(h.slice(k, k + 2), 16);
   return [0, 2, 4].reduce((s, k) => s + (c(a, k) - c(b, k)) ** 2, 0);
 }
@@ -156,6 +157,12 @@ export function textOver(w: DeckWork, slide: SlideModel, rgb: string | null): { 
   return { ref: contrast(back, rgb) > contrast(text, rgb) ? "bg1" : "tx1" };
 }
 
+/** The colour a value the file writes draws on the slide; null where the slide's theme does not say. */
+export function drawnRgb(w: DeckWork, slide: SlideModel, c: ColorValue): string | null {
+  const [colors, map] = [theme(w, slide), mapOf(w, slide)];
+  return colors === null || map === null ? null : drawColor(c, { theme: colors, map }).rgb;
+}
+
 /**
  * Whether words of `pt` points in a colour as the file writes it read on the slide's background; true where that is no
  * one colour.
@@ -167,10 +174,8 @@ export function readsOnSlide(
   pt: number,
   bold: boolean,
 ): boolean {
-  const [colors, map] = [theme(w, slide), mapOf(w, slide)];
-  const under = backgroundOf(w, slide);
-  if (colors === null || map === null || under === null) return true;
-  return contrast(drawColor(c, { theme: colors, map }).rgb, under) >= leastFor(pt, bold);
+  const [ink, under] = [drawnRgb(w, slide, c), backgroundOf(w, slide)];
+  return ink === null || under === null || contrast(ink, under) >= leastFor(pt, bold);
 }
 
 /** WCAG 2's least contrast for text: 3 to 1 at 18 pt and over, or 14 pt and over in bold; 4.5 to 1 under that. */

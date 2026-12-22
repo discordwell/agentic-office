@@ -3,12 +3,13 @@
 // the old cards, an arrow, between each two of the new.
 import type { Box, NewShape, ShapeWords } from "@agentic-office/types";
 import { fitShare, layoutBody, type BodyLayout } from "../../fit/index.ts";
-import { bottom, IN, right } from "../../forms/seen.ts";
+import { around, bottom, IN, right } from "../../forms/seen.ts";
 import { resolveIcon } from "../../icons/index.ts";
 import { layoutOf, pieceAt } from "../../pml/index.ts";
 import { drawnWith } from "../table/measure.ts";
 import { partXml, type Leaf } from "./parts.ts";
 import { cellAt, closedUp, gridFor, joinAt, moved, partsIn, pushed, type Grid } from "./place.ts";
+import { boxIn, frameLine, toned } from "./mark.ts";
 import { counting, wordsOf } from "./slots.ts";
 import type { Card, Ctx, Taken } from "./taken.ts";
 
@@ -20,6 +21,13 @@ export interface Drawn {
   readonly box: Box;
   /** The icon drawn in its place, by its Lucide name; null for the part itself. */
   readonly icon: string | null;
+  /** The outline in place of its own, on the box of a card that stands out by its tone. */
+  readonly line?: string;
+}
+export interface DrawnCards {
+  readonly parts: readonly Drawn[];
+  /** The box each new card draws, a band over it too, in their order; null for one that draws none. */
+  readonly boxes: readonly (Box | null)[];
 }
 
 /** How far down the cards may reach: to the slide's foot, or to what stands under them. */
@@ -44,7 +52,7 @@ const FIGURES: readonly number[] = [1, 0.85, 0.72, 0.6];
 /** A face measured by another's widths may be this much wider. */
 const UNSURE = 0.82;
 
-const cardOf = (t: Taken, i: number): Card => t.cards[i % t.cards.length] as Card;
+export const cardOf = (t: Taken, i: number): Card => t.cards[i % t.cards.length] as Card;
 
 function asksOf(c: Ctx, t: Taken, laid: readonly (readonly Box[])[]): Ask[] {
   const count = new Map(t.slots.filter((s) => s.role === "count").map((s) => [s.k, counting(t.cards.map((x) => x.leaves[s.k]?.said ?? ""))] as const));
@@ -102,7 +110,7 @@ function joinsIn(t: Taken, grid: Grid, y: number, row: readonly number[], h: num
 }
 
 /** The cards, `across` side by side, their texts at `scale` of the deck's size: their parts, or null where they do not fit. */
-export function drawnAt(c: Ctx, t: Taken, across: number, scale: number): readonly Drawn[] | null {
+export function drawnAt(c: Ctx, t: Taken, across: number, scale: number): DrawnCards | null {
   const n = t.said.length;
   const floor = floorOf(c);
   const grid = gridFor(t.units, c.at.box, n, across, floor - c.at.box.y);
@@ -123,6 +131,8 @@ export function drawnAt(c: Ctx, t: Taken, across: number, scale: number): readon
   }
   if (m === null) return null;
   const out: Drawn[] = [];
+  const cards: (Box | null)[] = [];
+  const framed = toned(c.op);
   let y = grid.y;
   for (let r = 0; r < grid.down; r++) {
     const row = Array.from({ length: Math.min(across, n - r * across) }, (_, i) => r * across + i);
@@ -135,16 +145,19 @@ export function drawnAt(c: Ctx, t: Taken, across: number, scale: number): readon
       const boxes = pushed(leaves, laid[i] ?? [], shared, grid.h);
       tallest = Math.max(tallest, ...boxes.map((b) => bottom(b)));
       const { x } = cellAt(grid, i);
+      const b = boxIn(cardOf(t, i));
+      cards[i] = b < 0 ? null : moved(around(boxes.filter((_, l) => leaves[l]?.filled === true)), x, y);
       leaves.forEach((leaf, l) => {
         const words = asks.find((a) => a.i === i && a.l === l)?.words ?? null;
         const icon = leaf.picture ? (icons[i] ?? null) : null;
         // A picture in a card is of the old subject, and a text with no words shows nothing.
         if ((leaf.picture && icon === null) || (words === null && leaf.words && !leaf.filled)) return;
-        out.push({ leaf, words, scale: scaleOf(l), icon, box: moved(boxes[l] as Box, x, y) });
+        const line = l === b && framed.has(i) ? { line: frameLine(c, cardOf(t, i)) } : {};
+        out.push({ leaf, words, scale: scaleOf(l), icon, box: moved(boxes[l] as Box, x, y), ...line });
       });
     }
     out.push(...joinsIn(t, grid, y, row, tallest));
     y += tallest + grid.gapY;
   }
-  return y - grid.gapY > floor + 0.02 * IN ? null : out;
+  return y - grid.gapY > floor + 0.02 * IN ? null : { parts: out, boxes: cards };
 }

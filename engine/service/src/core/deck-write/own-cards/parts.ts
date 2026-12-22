@@ -15,6 +15,7 @@ export interface Leaf {
   readonly said: string;
   /** It draws a box: a fill, or a line around it. */
   readonly filled: boolean;
+  readonly fill: PieceModel["fill"];
   readonly picture: boolean;
   /** A circle, which stays one in a card of another width. */
   readonly round: boolean;
@@ -44,7 +45,7 @@ export function leavesOf(t: XmlTokens, p: PieceModel, typeOf: TypeOf): Leaf[] {
   const filled = (p.fill !== "none" && p.fill !== "inherited") || p.outline;
   const [label, name] = p.kind === "connector" ? ["line", "Straight Connector"] : words && !filled ? ["text box", "TextBox"] : (NAMES[p.geometry ?? ""] ?? ["shape", "Shape"]);
   const type = words ? typeOf(p) : { sizePt: 0, bold: false };
-  return [{ xml, box: p.box, words, said, filled, picture: p.picture !== null, round: p.geometry === "ellipse" && near(p.box.w, p.box.h, 0.05), ...type, label, name }];
+  return [{ xml, box: p.box, words, said, filled, fill: p.fill, picture: p.picture !== null, round: p.geometry === "ellipse" && near(p.box.w, p.box.h, 0.05), ...type, label, name }];
 }
 
 const MARKS: Readonly<Record<string, string>> = { b: ' b="1"', i: ' i="1"', u: ' u="sng"', s: ' strike="sngStrike"' };
@@ -104,7 +105,17 @@ export interface PartAsked {
   readonly lang: string;
   /** What its text's sizes are multiplied by. */
   readonly scale: number;
+  /** An outline in place of its own (a:ln). */
+  readonly line?: string;
 }
+
+/** The shape with `line` for its outline, where the schema has it: after its fill, before its effects. */
+const outlined = (xml: string, line: string): string =>
+  xml.replace(/(<p:spPr\b[^>]*>)([\s\S]*?)(<\/p:spPr>)/u, (_, open: string, look: string, close: string) => {
+    const rest = look.replace(/<a:ln\b(?:[^>]*\/>|[\s\S]*?<\/a:ln>)/u, "");
+    const at = rest.search(/<a:(?:effectLst|effectDag|scene3d|sp3d)\b/u);
+    return `${open}${at < 0 ? rest + line : rest.slice(0, at) + line + rest.slice(at)}${close}`;
+  });
 
 const BODY = /(<p:txBody>)([\s\S]*?)(<\/p:txBody>)/u;
 
@@ -112,7 +123,7 @@ const BODY = /(<p:txBody>)([\s\S]*?)(<\/p:txBody>)/u;
 export function partXml(leaf: Leaf, x: PartAsked): string {
   const b = x.box;
   const at = `<a:off x="${b.x}" y="${b.y}"/><a:ext cx="${b.w}" cy="${b.h}"/>`;
-  const placed = leaf.xml
+  const placed = (x.line === undefined ? leaf.xml : outlined(leaf.xml, x.line))
     .replace(/<p:cNvPr\b[^>]*?(\/?)>/u, (_, end: string) => `<p:cNvPr id="${x.id}" name="${leaf.name} ${x.id - 1}"${end}>`)
     .replace(/<a:off\b[^>]*\/>\s*<a:ext\b[^>]*\/>/u, at);
   const { words } = x;

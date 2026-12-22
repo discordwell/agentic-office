@@ -1,14 +1,16 @@
 // New cards drawn as the deck draws its own (add_shapes). In a deck made in another's look, the old deck's cards, figures,
 // steps or numbered lines give the drawing: their shapes, colours, corners and type, any number of them, in the room
 // they had. The set taken is the one that stood where the new cards go, else the nearest one whose parts hold the new
-// cards' lines. A call that asks what no card of the deck has, a bar, a badge or a join, is composed as any (compose/).
+// cards' lines. A badge stands on its card's top edge, and a tone that sets a card apart is a frame round it (mark.ts). A
+// call that asks what no card of the deck has, a bar or a join, is composed as any (compose/).
 import type { AddShapes, Box, NewShape } from "@agentic-office/types";
 import { iconGeometry, iconStroke, resolveIcon } from "../../icons/index.ts";
 import type { Placed } from "../content-area.ts";
 import type { Item } from "../shapes/told.ts";
 import { spXml, type Px } from "../shapes/xml.ts";
 import type { DeckWork } from "../work.ts";
-import { drawnAt, type Drawn } from "./draw.ts";
+import { cardOf, drawnAt, type DrawnCards } from "./draw.ts";
+import { badgeOn, boxIn, toned } from "./mark.ts";
 import { partXml } from "./parts.ts";
 import { takenFrom, type Ctx, type Taken } from "./taken.ts";
 
@@ -20,7 +22,7 @@ function asked(op: AddShapes): { readonly shapes: readonly NewShape[]; readonly 
   if (row.title !== null || part.title !== null || part.table !== null || part.chart !== null || part.join !== null) return null;
   const plain = op.shapes.every((s) => {
     const x = s.slots;
-    return x !== null && x.badge === null && x.chip === null && x.bar === null && s.fill === null && (x.icon === null || resolveIcon(x.icon) !== null);
+    return x !== null && x.chip === null && x.bar === null && s.fill === null && (x.icon === null || resolveIcon(x.icon) !== null);
   });
   if (!plain || op.shapes.length === 0) return null;
   return { shapes: op.shapes, columns: part.arrange === "grid" ? part.columns : null, down: part.arrange === "column" };
@@ -52,15 +54,16 @@ export function ownCards(w: DeckWork, op: AddShapes, at: Placed, x: Px): OwnCard
   const want = like === null ? null : asked(op);
   if (like === null || want === null) return null;
   const c: Ctx = { w, op, at, lang: x.lang };
+  const badged = want.shapes.some((s) => s.slots?.badge != null);
   const timeline = op.rows?.[0]?.parts[0]?.arrange === "timeline";
   const t = takenFrom(c, like, want.shapes, timeline);
-  if (t === null) return null;
+  if (t === null || (badged && t.cards.some((x) => boxIn(x) < 0))) return null;
   const least = Math.min(...t.cards.flatMap((x) => x.leaves.flatMap((l) => (l.words ? [l.sizePt] : []))));
   for (const scale of TRIES) {
     if (scale < 1 && least * scale < Math.min(LEAST, least)) break;
     for (const across of new Set(waysOf(t, want.columns))) {
       const d = drawnAt(c, t, across, scale);
-      if (d !== null) return written(c, x, d, scale);
+      if (d !== null) return written(c, x, t, d, scale);
     }
   }
   return null;
@@ -74,14 +77,17 @@ function iconXml(x: Px, id: number, name: string, box: Box): string {
   return spXml(x, { id, name: `Icon ${id - 1}`, prst: "rect", box: inner, fill: "none", line: { ref: "accent1" }, paras: [], anchor: "ctr", textBox: false, lineW: iconStroke(size), descr: `${name} icon`, ...(geom === undefined ? {} : { geom }) });
 }
 
-function written(c: Ctx, x: Px, drawn: readonly Drawn[], scale: number): OwnCards {
+function written(c: Ctx, x: Px, t: Taken, { parts: drawn, boxes }: DrawnCards, scale: number): OwnCards | null {
   const part = c.at.slide.slide.part;
-  const items = drawn.map(({ leaf, words, scale: by, box, icon }): Item => {
+  const items = drawn.map(({ leaf, words, scale: by, box, icon, line }): Item => {
     const id = c.w.shapeIds.next(part, c.w.plan.tokens(part));
     if (icon !== null) return { xml: iconXml(x, id, icon, box), box, label: `icon "${icon}"`, texts: [], id };
-    return { xml: partXml(leaf, { id, box, words, lang: c.lang, scale: by }), box, label: leaf.label, texts: (words ?? []).map((q) => q.text), id };
+    return { xml: partXml(leaf, { id, box, words, lang: c.lang, scale: by, ...(line === undefined ? {} : { line }) }), box, label: leaf.label, texts: (words ?? []).map((q) => q.text), id };
   });
+  const badges = boxes.map((b, i) => (b === null ? [] : badgeOn(c, x, i, cardOf(t, i), b, t.units.way === "column")));
+  if (!badges.every((b): b is Item[] => b !== null)) return null;
+  const framed = toned(c.op).size === 0 ? "" : boxes.includes(null) ? "; the deck's own have no box, so no tone is drawn" : "; its tone is a frame round a card";
   const iconless = c.op.shapes.some((s) => s.slots?.icon != null) && !drawn.some((d) => d.icon !== null) ? "; the deck's own have no icon, so none is drawn" : "";
   const size = scale === 1 ? "" : `, their words at ${Math.round(scale * 100)}% of its size`;
-  return { items, lined: `  drawn as the cards of the deck it is like${size}${iconless}` };
+  return { items: [...items, ...badges.flat()], lined: `  drawn as the cards of the deck it is like${size}${framed}${iconless}` };
 }

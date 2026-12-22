@@ -65,6 +65,7 @@ function kitOf(pen: Pen, icon: string | null, slots: PieceSlots | null): DecorKi
     x: pen.c.x,
     id: pen.id,
     icon,
+    badgeFill: { ref: "accent2" },
     badgeInk: textOn(w, slide, { ref: "accent2" }),
     badgeWidth:
       badge === null ? 0 : lineWidth(pen.face, badge.text, { bold: true, pt: 100, caps: true }),

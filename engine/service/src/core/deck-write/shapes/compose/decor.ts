@@ -11,15 +11,20 @@ import { box } from "./grid.ts";
 import { BASE, IN, pt } from "./looks.ts";
 import type { Paint } from "../paint.ts";
 
-export interface DecorKit {
+/** What a badge is drawn with. */
+export interface BadgeKit {
   readonly x: Px;
   readonly id: () => number;
+  /** The pill's fill, and the ink its words take on it. */
+  readonly badgeFill: Paint;
+  readonly badgeInk: Paint;
+  /** The width of its words at 100 pt, measured at plan. */
+  readonly badgeWidth: number;
+}
+
+export interface DecorKit extends BadgeKit {
   /** The icon's Lucide name, resolved at plan; null for a number or none. */
   readonly icon: string | null;
-  /** The ink a badge's text takes on its fill. */
-  readonly badgeInk: Paint;
-  /** A badge's text width at 100 pt, measured at plan. */
-  readonly badgeWidth: number;
   /** A chip's text width at 100 pt, measured at plan. */
   readonly chipWidth: number;
 }
@@ -49,7 +54,7 @@ const words = (id: number, b: Box, para: Para, anchor: "t" | "ctr" = "ctr"): SpS
   insets: { l: 0, t: 0, r: 0, b: 0 },
 });
 
-const item = (k: DecorKit, sp: SpSpec, label: string, texts: readonly string[] = []): Item => ({
+const item = (k: Pick<DecorKit, "x">, sp: SpSpec, label: string, texts: readonly string[] = []): Item => ({
   xml: spXml(k.x, sp),
   box: sp.box,
   label,
@@ -118,17 +123,21 @@ export function chip(
 /** A badge's pill's height at the scale. */
 export const badgeH = (k: number): number => Math.round(0.3 * IN * Math.min(k, 1.2));
 
-/** A badge: a pill in the deck's second colour, its top at `y`, centred on `cx`, at most `most` wide; its words in capitals. */
+/** A badge's pill's width at the scale, as its words ask. */
+export const badgeW = (width: number, k: number): number =>
+  ((width * pt(BASE.badge, Math.min(k, 1.2))) / 100) * 1.12 + 0.36 * IN;
+
+/** A badge: a pill, its top at `y`, centred on `cx`, at most `most` wide; its words in capitals. */
 export function badgeAt(
-  k: DecorKit,
-  slots: PieceSlots,
-  look: Look,
+  k: BadgeKit,
+  slots: Pick<PieceSlots, "badge">,
+  look: Pick<Look, "k">,
   at0: { readonly cx: number; readonly y: number; readonly most: number },
 ): Item[] {
   if (slots.badge === null) return [];
   const size = pt(BASE.badge, Math.min(look.k, 1.2));
   const h = badgeH(look.k);
-  const w = Math.min(at0.most, ((k.badgeWidth * size) / 100) * 1.12 + 0.36 * IN);
+  const w = Math.min(at0.most, badgeW(k.badgeWidth, look.k));
   const at = box(at0.cx - w / 2, at0.y, w, h);
   const para: Para = {
     ...slots.badge,
@@ -139,7 +148,7 @@ export function badgeAt(
     caps: 0,
   };
   return [
-    item(k, filled(k.id(), "Rounded Rectangle", at, { ref: "accent2" }, "roundRect"), "badge"),
+    item(k, filled(k.id(), "Rounded Rectangle", at, k.badgeFill, "roundRect"), "badge"),
     item(k, words(k.id(), at, para), "text box", [slots.badge.text]),
   ];
 }
