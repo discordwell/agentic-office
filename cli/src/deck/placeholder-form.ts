@@ -3,7 +3,7 @@
 // piece built in the slide's empty placeholder of that name, as a new slide's line builds it there, and the receipt
 // names the placeholder. Where it is not built the line is named with why, and its lines stay as written: never its
 // form's name written as words with the lines under it gone. Words over rows are no form, so their line is named too.
-import type { PieceNode } from "@agentic-office/service/ao/deck";
+import type { PieceNode, SlideDoc } from "@agentic-office/service/ao/deck";
 import { blockLines, newBlocks, type BlockCtx } from "./blocks.ts";
 import type { Change, Problem } from "./change.ts";
 
@@ -52,6 +52,21 @@ export function wordsAlone(p: PieceNode): string | null {
   return form !== null && name === "title"
     ? `a title holds words: write \`${text}\` with no \`title:\` and the lines under it as they are, a piece of its own, and the slide's title on this line`
     : null;
+}
+
+/**
+ * The slide with each `content: pieces · row`, or another form under a placeholder's name, read as a piece of its own
+ * where the slide keeps no placeholder of that name: the one it had is written over, or its layout has none.
+ */
+export function formsOwn(whole: SlideDoc, now: SlideDoc): SlideDoc {
+  if ((now.head?.layout ?? whole.head?.layout) !== whole.head?.layout) return now;
+  const stays = new Set(now.pieces.map((p) => p.anchor));
+  const own = (p: PieceNode): PieceNode => {
+    if (p.anchor !== null || p.kind !== "placeholder" || wordsAlone(p) !== null) return p;
+    const named = whole.pieces.filter((x) => x.anchor !== null && nameOf(x) === nameOf(p));
+    return named.some((x) => stays.has(x.anchor) || isEmpty(x)) ? p : (formLine(p) ?? p);
+  };
+  return { ...now, pieces: now.pieces.map(own) };
 }
 
 /** The form's piece built in `slot`, the slide's empty placeholder its line names: its add, then what follows it. */
