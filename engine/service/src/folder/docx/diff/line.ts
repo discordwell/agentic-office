@@ -4,7 +4,8 @@
 import type { InlineToken } from "@agentic-office/contracts";
 import type { CellForm, FolderLine } from "@agentic-office/contracts/folder";
 import type { AnchorId } from "@agentic-office/types";
-import { END_LINE, MERGED_ABOVE, readContent, SECTION_LINE } from "../parse/line.ts";
+import { MERGED_ABOVE } from "../parse/cell.ts";
+import { END_LINE, readContent, SECTION_LINE } from "../parse/line.ts";
 import { INDENT, partLead } from "../render/lines.ts";
 import {
   faceWords,

@@ -3,7 +3,8 @@
 // bar at their ends, and its colons set their columns' alignment. The rule's line is left empty, so every line keeps
 // its number, and the row under it is told of it: this empty line parts no table (diff/apart.ts).
 import { headRule, type RuleAlign } from "@agentic-office/contracts/marks";
-import { splitOutside, type Content } from "./line.ts";
+import { splitOutside } from "./cell.ts";
+import { type Content } from "./line.ts";
 import { ROW_LEAD } from "./table-words.ts";
 
 type Columns = readonly (RuleAlign | null)[];

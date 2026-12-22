@@ -16,7 +16,8 @@ import type {
 import { plural, type AuthorChanges } from "@agentic-office/contracts/view";
 import type { AnchorId } from "@agentic-office/types";
 import type { CellForm, LineFaces } from "@agentic-office/contracts/folder";
-import { MERGED_ABOVE, readContent, readPlaced } from "../parse/line.ts";
+import { MERGED_ABOVE } from "../parse/cell.ts";
+import { readContent, readPlaced } from "../parse/line.ts";
 import { altLabel, minimalEscapes, renderMarked, type FaceOf } from "@agentic-office/contracts/marks";
 import { cutMore } from "./escape.ts";
 import { ownWords, spanOf } from "./faces.ts";

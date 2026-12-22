@@ -10,7 +10,8 @@ import type { ClaimedLine } from "@agentic-office/contracts/folder";
 import { foldMap } from "@agentic-office/contracts/fold";
 import type { AnchorId } from "@agentic-office/types";
 import { matchText, tokensMatchText } from "@agentic-office/contracts/marks";
-import { readContent, splitOutside } from "../docx/parse/line.ts";
+import { splitOutside } from "../docx/parse/cell.ts";
+import { readContent } from "../docx/parse/line.ts";
 import { ROW_LEAD } from "../docx/parse/table-words.ts";
 import type { DocFolder } from "./types.ts";
 
