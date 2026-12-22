@@ -172,12 +172,21 @@ export function chartsEdits(
   const edits: SheetEdit[] = [];
   const problems: Problem[] = [];
   const seen = new Set<string>();
+  const first = new Map<string, number>();
   let sheet: string | null = null;
   for (const [k, raw] of text.replace(/\n$/u, "").split("\n").entries()) {
     const t = raw.trim();
     if (t.startsWith("## ")) sheet = t.slice(3).trim();
     if (t === "" || t.startsWith("#") || t === "(no charts)") continue;
     const line = k + 1;
+    const n = /^chart (\d+):/u.exec(t)?.[1];
+    const above = n === undefined ? undefined : first.get(`${sheet}!${n}`);
+    if (above !== undefined) {
+      const why = `line ${above} is chart ${n}'s already, and a chart has one line: change that one, or write \`chart:\` for \`chart ${n}:\` to add a chart of its own`;
+      problems.push({ file: PATH, line, text: t, why, second: true });
+      continue;
+    }
+    if (n !== undefined) first.set(`${sheet}!${n}`, line);
     if (keptAsIs(base, sheet, t, line, { seen, problems })) continue;
     const parsed = parseChart(t);
     if (sheet === null) {
@@ -191,7 +200,7 @@ export function chartsEdits(
     }
     if (typeof parsed === "string") {
       // A line that does not read is refused, and the chart its number names stays: only a removed line deletes one.
-      seen.add(`${sheet}!${/^chart (\d+):/u.exec(t)?.[1] ?? ""}`);
+      seen.add(`${sheet}!${n ?? ""}`);
       problems.push({ file: PATH, line, text: t, why: parsed });
       continue;
     }

@@ -1,6 +1,7 @@
 // The agent's chart lines a save's new charts.md keeps: a line the save did not write goes back in, as written, so the
-// next save takes it again once fixed: a chart's line in place of that chart's fresh line, a new chart's line at the
-// end of its sheet's lines. A line the save wrote is the fresh layout's alone, as a kept `chart:` line would add its
+// next save takes it again once fixed: a chart's line in place of that chart's fresh line, a new chart's line, and a
+// second one for a chart, at the end of its sheet's lines, as the next save would write a second one put in the first
+// one's place over the chart. A line the save wrote is the fresh layout's alone, as a kept `chart:` line would add its
 // chart a second time.
 
 /** The sheet whose `## ` heading stands above line `k` (0-based) of `lines`, or null. */
@@ -39,8 +40,9 @@ export function keptCharts(
     let end = head + 1;
     while (end < out.length && !(out[end] ?? "").startsWith("## ")) end++;
     const n = /^chart (\d+):/u.exec(text)?.[1];
+    const first = mine.findIndex((l, j) => l.trim().startsWith(`chart ${n}:`) && sheetAbove(mine, j) === wrote);
     const own =
-      n === undefined
+      n === undefined || first < k - 1
         ? -1
         : out.findIndex((l, j) => j > head && j < end && l.startsWith(`chart ${n}:`));
     if (own >= 0) out[own] = text;
