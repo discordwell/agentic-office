@@ -8,6 +8,7 @@ export { bookText, namesText, repeatWords, sheetLinesOf, usedOf, type SheetLine 
 export { addressesOf, CELLS, chunks, item, readsSheet, saysMore, withMore, type Call, type Item } from "./calls.ts";
 export { anchored, mapped, origin, placed, valuesChanged } from "./changed.ts";
 export { cameOut } from "./came-out.ts";
+export { chartTextsAt, chartTextsNew, chartTextsSaid, readsUnvalued, type ChartTexts } from "./chart-texts.ts";
 export { chartEntries } from "./chart-lines.ts";
 export { chartsLayout, type ChartsLayout } from "./charts.ts";
 export { errorsNow } from "./errors-now.ts";

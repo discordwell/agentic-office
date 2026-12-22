@@ -6,6 +6,9 @@
 // said as it is now, and no more once it is gone. Left to the receipts: how the sheets print, dates with no source, a
 // result of 0, an empty cell, and every width measured by a stand-in for a face that is not here, but for a clear loss.
 import {
+  type ChartTexts,
+  chartTextsAt,
+  chartTextsNew,
   cutAmong,
   cutLine,
   cutSaid,
@@ -40,7 +43,7 @@ import { cellNeed, isFilled, narrowColumns, standInOf, type StandIn } from "@age
 import { formatA1, parseA1 } from "@agentic-office/types";
 import type { CellModel, SheetModel, WorkbookModel } from "@agentic-office/service/core/sml";
 import type { StillFault, Watch } from "../still-faults.ts";
-import { chartCovers, chartLine, chartsPlaced, type PlacedChart } from "./charts-over.ts";
+import { chartCovers, chartLine, chartsPlaced, chartTextsFault, chartTextsLine, type PlacedChart } from "./charts-over.ts";
 import { sheetPath } from "./layout.ts";
 import { keptLost, lostIn, lostSaid, type Lost } from "./lost-rows-said.ts";
 import type { Sent } from "./send.ts";
@@ -157,6 +160,12 @@ const LOOKS: Readonly<Record<string, Look>> = {
       cells: w.cells,
     };
   },
+  "chart texts": (model, sheet, w) => {
+    const n = Number(w.cells[0]);
+    const x = chartTextsAt(model, sheet, n, w.found);
+    if (x === null) return null;
+    return { ...chartTextsFault(x), cells: w.cells };
+  },
   "table total": (model, sheet, w) => {
     const x = tableTotals(model).find((y) => y.sheet === sheet && y.readers.length > 0 && y.cells.some((c) => w.cells.includes(c)));
     if (x === undefined) return null;
@@ -194,12 +203,15 @@ export interface Made {
   readonly errors: readonly { readonly at: string; readonly error: string; readonly cause?: string | null | undefined }[];
   /** The charts put in or moved. */
   readonly charts: readonly PlacedChart[];
+  /** The charts that read words among their figures and did not. */
+  readonly texts: readonly ChartTexts[];
 }
 
 export const madeBy = (sent: Sent, before: WorkbookModel, after: WorkbookModel): Made => ({
   edits: [...new Set(sent.applied.flatMap((a) => a.edits))],
   errors: sent.applied.flatMap((a) => (a.result.recalc.ran ? a.result.recalc.newErrors : [])),
   charts: chartsPlaced(sent, before, after),
+  texts: chartTextsNew(before, after),
 });
 
 export interface LeftIn {
@@ -265,6 +277,7 @@ function found({ before, after, made, states }: LeftIn): Found[] {
       return [{ ...at(x.sheet, "state", x.cells, stateSaid(x), stateIn(after, x.sheet, first.at.row, first.at.col)), said }];
     }),
     ...made.charts.map((c) => at(c.sheet, "chart", [String(c.n)], chartLine(c), c.title ?? "")),
+    ...made.texts.map((x) => at(x.sheet, "chart texts", [String(x.chart.n)], chartTextsLine(x), x.draws)),
     ...newTableTotals(before, after).map((t) => at(t.sheet, "table total", t.cells, totalLine(t))),
     ...unnamedColumns(before, after).map((u) => at(u.sheet, "unnamed", u.cells, unnamedLine(u), u.table)),
     ...faintStyled(before, after, written, UNREAD).map((f) => at(f.sheet, "faint", f.cells.map((c) => a1(c.at)), faintLine(f))),

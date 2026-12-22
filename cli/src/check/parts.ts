@@ -3,6 +3,7 @@
 // FINDERS, which make up a part together.
 import type { BookRead, DeckRead, Finding, PdfRead } from "@agentic-office/service/ao/check";
 import type { OpenDocument } from "@agentic-office/contracts";
+import type { StaleWorked } from "@agentic-office/service/core/calc";
 import type { Limit } from "../limit.ts";
 import type { DeckLaid } from "./deck-laid.ts";
 
@@ -42,7 +43,10 @@ export interface Look<R> {
   readonly limit: Limit;
 }
 export type WordLook = Look<OpenDocument>;
-export type BookLook = Look<BookRead>;
+export interface BookLook extends Look<BookRead> {
+  /** The values its formulas come to where the file holds none or a stale one, worked out once for all that ask. */
+  readonly worked: () => Promise<StaleWorked>;
+}
 export type PdfLook = Look<PdfRead>;
 export interface DeckLook extends Look<DeckRead> {
   /** The deck laid out and measured, once for all that ask; null where it cannot be. */

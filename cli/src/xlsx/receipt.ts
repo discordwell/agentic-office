@@ -13,6 +13,7 @@ import {
   appeared,
   bracketsSaid,
   cameOut,
+  chartTextsNew,
   cutLine,
   cutWritten,
   errorsNow,
@@ -52,7 +53,7 @@ import { UNSOURCED, type Placed } from "../dates-said.ts";
 import { wrongDayLine } from "../wrong-weekday.ts";
 import { chartsCut } from "./charts-cut.ts";
 import { chartCellsRead, chartLooks, chartsCrowded, chartsPastValues } from "./charts-looks.ts";
-import { chartsOver } from "./charts-over.ts";
+import { chartsOver, chartTextsLine } from "./charts-over.ts";
 import { bookTexts, unsourcedLines, writtenWords } from "./dates.ts";
 import { frozenTall } from "./frozen-tall.ts";
 import { sheetPath } from "./layout.ts";
@@ -366,6 +367,7 @@ export function xlsxReceipt(x: ReceiptInput): string {
       "Drawn over what the sheet shows, each a fault to clear:",
       chartsOver(x.sent, x.before, x.after),
     ),
+    ...section("Drawn as 0 in Excel, each a fault to clear:", chartTextsNew(x.before, x.after).map(chartTextsLine)),
     ...section(
       "Text Excel draws too faint to read, each a fault to clear:",
       faintLines(x.before, x.after, written),

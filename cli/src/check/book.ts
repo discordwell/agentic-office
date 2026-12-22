@@ -13,6 +13,7 @@ import { aoPorts } from "../ports.ts";
 import { today } from "../left-untrue.ts";
 import type { Limit } from "../limit.ts";
 import { bookCharts } from "./book-charts.ts";
+import { chartTexts } from "./book-chart-texts.ts";
 import { circles } from "./book-circles.ts";
 import { cutSince } from "./book-cut.ts";
 import { lowRows } from "./book-low.ts";
@@ -64,19 +65,20 @@ export function bookParts(old: Uint8Array | null, bytes: Uint8Array, env: NodeJS
   const read = old === null ? null : modelOf(old);
   const was = typeof read === "string" ? null : read;
   const change = once(() => (was === null ? bookAlone(now) : bookChange(was, now, joined)));
-  const look: BookLook = { was, now, bytes: { was: old, now: bytes }, env, limit };
+  const worked = once(() => workedOut(now, was, env, limit));
+  const look: BookLook = { was, now, bytes: { was: old, now: bytes }, env, limit, worked };
   return [
     () => change().findings,
     () => foundBy(FINDERS, look),
     async () => {
-      const made: Made = { edits: change().edits, errors: errorsNow(was?.model ?? null, now.model), charts: [] };
+      const made: Made = { edits: change().edits, errors: errorsNow(was?.model ?? null, now.model), charts: [], texts: [] };
       const before = was?.model ?? { ...now.model, sheets: [] };
-      return [...columnsOnce(bookLeft({ before, after: now.model, made, states: [] }, [], WORKBOOK)).map(findingOf), ...(await foundBy([bookCharts], look))];
+      return [...columnsOnce(bookLeft({ before, after: now.model, made, states: [] }, [], WORKBOOK)).map(findingOf), ...(await foundBy([chartTexts, bookCharts], look))];
     },
     async () => {
       if (change().edits.length === 0 || !holdsFormulas(now.model)) return bookWorked(was, now, []);
-      const worked = await workedOut(now, was, env, limit);
-      return worked.notRun === null ? bookWorked(was, now, worked.written) : null;
+      const { notRun, written } = await worked();
+      return notRun === null ? bookWorked(was, now, written) : null;
     },
     () => (was === null ? [] : untrueFindings(untrueIn(bookPlaces(bookOf(was), bookOf(now)), () => [], today())).map(plainAt)),
   ];

@@ -2,6 +2,7 @@
 // the receipt names what each covers with a ⚑, as a fault to clear. A chart the save changed counts only where it
 // moved. Each is measured on the saved file, by the number it has there.
 import type { SheetChartFact } from "@agentic-office/contracts";
+import { chartTextsSaid, type ChartTexts } from "@agentic-office/service/ao/xlsx";
 import { coveredBy } from "@agentic-office/service/core/sheet-ops";
 import type { SheetModel, WorkbookModel } from "@agentic-office/service/core/sml";
 import { formatA1, parseA1 } from "@agentic-office/types";
@@ -76,4 +77,18 @@ export function chartLine({ sheet, n, title, at }: PlacedChart): string | null {
 /** That line for each chart the save added or moved. */
 export function chartsOver(sent: Sent, before: WorkbookModel, after: WorkbookModel): string[] {
   return [...new Set(chartsPlaced(sent, before, after).flatMap((c) => chartLine(c) ?? []))];
+}
+
+const titled = (title: string | null): string => (title === null ? "" : ` "${title}"`);
+
+/** The receipt's ⚑ line for a chart that reads words among its figures, which Excel draws as 0. */
+export function chartTextsLine(x: ChartTexts): string {
+  const { seen, how } = chartTextsSaid(x);
+  return `⚑ ${x.sheet.name} chart ${x.chart.n}${titled(x.chart.title)}: ${seen}: ${how}`;
+}
+
+/** The same as a fault that stands. */
+export function chartTextsFault(x: ChartTexts): { readonly at: string; readonly seen: string; readonly fix: string; readonly rank: 1 } {
+  const { seen, how } = chartTextsSaid(x);
+  return { at: `sheet "${x.sheet.name}", chart ${x.chart.n}${titled(x.chart.title)}`, seen, fix: `${how.slice(0, 1).toUpperCase()}${how.slice(1)}`, rank: 1 };
 }
