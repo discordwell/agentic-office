@@ -1,0 +1,41 @@
+# Read by start.sh and stop.sh: the hook's input, the session's folder of copies, and its documents.
+# <ao's folder>/copies/<session>/ holds: in, the folders and files looked in, a line each; was/<path>, each document as
+# it was; left, the paths of those not copied; at, whose time is the request's; looked, once a turn's end looked at what
+# changed since; busy, while copies are made; pid, Claude's process.
+input=$(cat)
+# A text of the input by its key: `value` holds it, "" for none.
+field() {
+  value=${input#*\"$1\":}
+  if [ "$value" = "$input" ]; then value=; return; fi
+  value=${value#*\"}
+  value=${value%%\"*}
+}
+field session_id
+session=$value
+case $session in '' | *[!A-Za-z0-9_-]*) exit 0 ;; esac
+# Whether the lines $1 hold the line $2.
+names() {
+  case "
+$1
+" in *"
+$2
+"*) return 0 ;; esac
+  return 1
+}
+cache=${XDG_CACHE_HOME:-${HOME:+$HOME/.cache}}
+
+# The documents under what `in` names, a path a line, those named one by one first; $@: more tests of find's. The folders
+# of tools and of ao are passed by, and of the home folder and the disk's top only what lies in them itself.
+documents() {
+  (
+    while IFS= read -r at; do
+      if [ -f "$at" ]; then find "$at" "$@" -print; fi
+    done < "$copies/in" 2> /dev/null
+    while IFS= read -r at; do
+      [ -d "$at" ] || continue
+      case $at in / | "${HOME:-/}") deep=1 ;; *) deep=6 ;; esac
+      find "$at" -maxdepth $deep \( -name node_modules -o -name .git -o -name .venv -o -name venv -o -name .claude -o -name '*.ao' \) -prune \
+        -o -type f \( -iname '*.docx' -o -iname '*.xlsx' -o -iname '*.xlsm' -o -iname '*.pptx' -o -iname '*.pdf' \) ! -name '~$*' ! -name '.*' "$@" -print
+    done < "$copies/in"
+  ) 2> /dev/null
+}

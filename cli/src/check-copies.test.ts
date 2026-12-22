@@ -1,0 +1,228 @@
+// The hooks of the plugin's second form: each document of the folder a request works in is copied before the work, and
+// the turn does not end, once, before what ao check finds in those that changed is said. The hooks are the plugin's own,
+// with ao run from source through a stand-in launcher.
+import { spawnSync } from "node:child_process";
+import { chmodSync, copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, truncateSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { XSheet } from "@agentic-office/bench/generator/xlsx";
+import { runAo } from "./cli.ts";
+import { bookFile } from "./testing/books.ts";
+import { editBody, removeCopies } from "./testing/files.ts";
+import { formOf } from "./testing/pdf-form.ts";
+import { boxOf, smallDeck, titleOf } from "./testing/small-deck.ts";
+import { para } from "./testing/toc.ts";
+import { wordFile } from "./testing/word.ts";
+
+const HOOKS = join(import.meta.dirname, "../../plugin-check/hooks");
+/** Each stop starts ao from source twice. */
+const SLOW = 240_000;
+let root = "";
+let work = "";
+let file = "";
+let copies = "";
+
+const cells = (...texts: string[]): string =>
+  `<w:tr>${texts.map((t) => `<w:tc><w:tcPr><w:tcW w:w="3000" w:type="dxa"/></w:tcPr>${para(t)}</w:tc>`).join("")}</w:tr>`;
+const RENTS = `<w:tbl><w:tblPr><w:tblW w:w="0" w:type="auto"/></w:tblPr><w:tblGrid><w:gridCol w:w="3000"/><w:gridCol w:w="3000"/></w:tblGrid>${cells("Plot", "Rent")}${cells("North", "240")}</w:tbl>`;
+const FIRST = para("The orchard is let by the season to one grower, who keeps the ditches clear and the hedges cut.");
+const LAST = para("The gate is locked at dusk, and the key hangs in the porch of the mill.");
+const DOGS = para("Dogs stay on the lead.");
+const HEAD = para("Plots to let");
+/** A Word file with this body written at `path`, as a script would. */
+const write = (path: string, body: string, head: string = HEAD): void => copyFileSync(wordFile("Lettings.docx", body, head), path);
+
+const envOf = (): NodeJS.ProcessEnv => ({ PATH: process.env["PATH"] ?? "", HOME: join(root, "home"), TMPDIR: join(root, "t"), AO_DATA: join(root, "data"), AO_LIMIT_S: "110" });
+interface Ran {
+  readonly exit: number | null;
+  readonly text: string;
+}
+function hook(name: string, event: Readonly<Record<string, unknown>>, env: NodeJS.ProcessEnv = {}): Ran {
+  const input = JSON.stringify({ session_id: "orchard", cwd: work, ...event });
+  const r = spawnSync("sh", [join(root, "plugin/hooks", name)], { input, encoding: "utf8", env: { ...envOf(), SOFFICE: "none", ...env }, cwd: work });
+  return { exit: r.status, text: `${r.stdout}${r.stderr}`.trim() };
+}
+const request = (prompt = "Tidy the lettings.", env: NodeJS.ProcessEnv = {}): Ran => hook("start.sh", { hook_event_name: "UserPromptSubmit", prompt }, env);
+const stop = (reply = "Done.", active = false): Ran => hook("stop.sh", { hook_event_name: "Stop", stop_hook_active: active, last_assistant_message: reply });
+const QUIET = { exit: 0, text: "" };
+const TABLE_GONE = `- the text: the table "Plot Rent North 240" after "The orchard is let by the season to one grower,…" is gone. Put it back from the file as it was, or say in your reply that it went.`;
+const HEAD_GONE = `- the file: the header "Plots to let" is gone. Put it back from the file as it was, or say in your reply that it went.`;
+
+/** The launcher of the plugin: ao from source, or none kept yet. */
+function launcher(kept: boolean): void {
+  const at = join(root, "plugin/skills/office/scripts/ao");
+  writeFileSync(at, kept ? `#!/bin/sh\nexec "${process.execPath}" "${join(import.meta.dirname, "main.ts")}" "$@"\n` : "#!/bin/sh\nexit 3\n");
+  chmodSync(at, 0o755);
+}
+
+beforeEach(() => {
+  root = realpathSync(mkdtempSync(join(tmpdir(), "ao-copies-")));
+  for (const d of ["home", "t", "work", "plugin/skills/office/scripts"]) mkdirSync(join(root, d), { recursive: true });
+  cpSync(HOOKS, join(root, "plugin/hooks"), { recursive: true });
+  launcher(true);
+  work = join(root, "work");
+  file = join(work, "Lettings.docx");
+  copies = join(root, "data/copies/orchard");
+  write(file, FIRST + RENTS + LAST);
+});
+afterEach(() => {
+  rmSync(root, { recursive: true, force: true });
+  removeCopies();
+});
+
+describe("a request's documents, held against their copies when its turn ends", () => {
+  it("are said once with what they lost, and the next request holds them against what they are by then", () => {
+    const was = readFileSync(file);
+    expect(request()).toEqual(QUIET);
+    expect(stop()).toEqual(QUIET);
+    request();
+    write(file, FIRST + LAST);
+    const held = stop();
+    expect(held.exit).toBe(2);
+    expect(held.text.split("\n").slice(0, 3)).toEqual([
+      "Lettings.docx against the file as it was when this request came:",
+      TABLE_GONE,
+      `The file as it was is ${join(copies, "was", file)}.`,
+    ]);
+    expect(readFileSync(join(copies, "was", file)).equals(was)).toBe(true);
+    expect([join(root, "data/copies"), copies].map((d) => statSync(d).mode & 0o077)).toEqual([0, 0]);
+    expect(stop("Done.", true)).toEqual(QUIET);
+    request("And take the header off.");
+    write(file, FIRST + LAST, "");
+    expect(stop().text.split("\n").slice(1, 2)).toEqual([HEAD_GONE]);
+    expect(hook("start.sh", { hook_event_name: "SessionEnd", reason: "other" })).toEqual(QUIET);
+    expect(existsSync(copies)).toBe(false);
+  }, SLOW);
+
+  it("are not held for what the reply says went, nor for a change well made", () => {
+    request();
+    write(file, FIRST + LAST);
+    expect(stop("The hedges stay. I removed the table of rents, as you asked.")).toEqual(QUIET);
+    request();
+    write(file, FIRST + DOGS + LAST);
+    expect(stop()).toEqual(QUIET);
+  }, SLOW);
+
+  it("are not held for words that say openly what is not known, where the reply names them, and are never asked for made-up ones", async () => {
+    const [book, deck, pdf] = ["Pickers.xlsx", "Pickers.pptx", "Foreman.pdf"].map((n) => join(work, n)) as [string, string, string];
+    const all = (open: boolean): void => {
+      const [ids, owner] = open ? ["TBC-1 to TBC-4", "TBC"] : ["", ""];
+      write(file, FIRST + LAST + (open ? para(`Pickers' numbers: ${ids}. Foreman: ${owner}.`) : ""));
+      const sheet = new XSheet("Pickers");
+      sheet.line(1, 1, [{ v: "Picker" }, { v: "Number" }]);
+      sheet.line(2, 1, [{ v: "Isbet Rowe" }, { v: "P-17" }]);
+      if (open) sheet.line(3, 1, [{ v: "North" }, { v: "TBC-1" }]);
+      copyFileSync(bookFile("Pickers.xlsx", [sheet]), book);
+      writeFileSync(deck, smallDeck("Pickers", [{ layout: "Title Only", pieces: [titleOf("Pickers of the north plot"), boxOf("Foreman", 2, open ? "Foreman: TBC" : "Foreman: Isbet Rowe")] }]));
+      writeFileSync(pdf, formOf([{ name: "Foreman", value: owner, drawn: owner }]));
+    };
+    const turn = (reply: string): Ran => {
+      all(false);
+      request();
+      all(true);
+      return stop(reply);
+    };
+    expect(turn("Employee IDs are `TBC-1` to `TBC-4`, because I don't have the requisition numbers. Owner is `TBC`")).toEqual(QUIET);
+    hook("start.sh", { hook_event_name: "SessionEnd" });
+    const held = turn("Done.").text.split("\n").filter((l) => l.startsWith("- "));
+    expect(held).toHaveLength(4);
+    for (const line of held)
+      expect(line).toMatch(/"TBC" stands there for what is not known yet\. Write it only if the request or the file gives it; else leave it as it stands and name it in your reply\. Never make one up\.$/u);
+  }, SLOW);
+
+  it("are held for a new document against the one it was made from", () => {
+    request();
+    write(join(work, "Lettings to send.docx"), FIRST + LAST + DOGS);
+    const held = stop();
+    expect(held.exit).toBe(2);
+    expect(held.text.split("\n").slice(0, 2)).toEqual(["Lettings to send.docx against Lettings.docx:", TABLE_GONE]);
+  }, SLOW);
+
+  it("are held as they were when a second message comes while the work runs", () => {
+    request();
+    write(file, FIRST + LAST);
+    write(join(work, "Lettings to send.docx"), FIRST + LAST + DOGS);
+    request("Oh, and the dogs.");
+    const held = stop().text.split("\n");
+    expect(held.filter((l) => l === TABLE_GONE)).toHaveLength(2);
+    expect(held).toContain("Lettings to send.docx against Lettings.docx:");
+  }, SLOW);
+
+  it("are left to ao's own hand-over where ao saved and closed them", async () => {
+    request();
+    const env = { ...envOf(), CLAUDE_CODE_SESSION_ID: "orchard" };
+    await runAo(["open", file], env);
+    editBody(file, (lines) => lines.map((l) => l.replace("at dusk", "at nightfall")));
+    expect(stop().text).toContain("holds edits no save took");
+    const saved = await runAo(["save", file], env);
+    expect(saved.exit, saved.text).toBe(0);
+    expect((await runAo(["close", file], env)).exit).toBe(0);
+    expect(stop()).toEqual(QUIET);
+  }, SLOW);
+
+  it("are named with the command that looks at them where ao is not there yet", () => {
+    launcher(false);
+    request();
+    expect(stop()).toEqual(QUIET);
+    write(file, FIRST + LAST);
+    write(join(work, "Note.docx"), DOGS);
+    const held = stop();
+    expect(held.exit).toBe(2);
+    expect(held.text.split("\n").slice(1)).toEqual([`ao check "${file}" --against "${join(copies, "was", file)}"`, `ao check "${join(work, "Note.docx")}"`]);
+    expect(stop("Done.", true)).toEqual(QUIET);
+  });
+
+  it("are what ao check goes by in the meantime, where no command names the file as it was", async () => {
+    request();
+    write(file, FIRST + LAST);
+    const env = { ...envOf(), CLAUDE_CODE_SESSION_ID: "orchard" };
+    const said = { exit: 1, text: `Lettings.docx against the file as it was when this request came, the worst first:\n${TABLE_GONE}` };
+    expect(await runAo(["check", file], env)).toEqual(said);
+    expect(await runAo(["check", file, "--against", file], env)).toEqual(said);
+  });
+});
+
+describe("the copies a request's hook keeps", () => {
+  const kept = (path: string): boolean => existsSync(join(copies, "was", path));
+
+  it("are of the folder's documents and those named elsewhere, not of a tool's folder, nor one over 50 MB", () => {
+    const [far, tool, large] = [join(root, "home/Spring rents.docx"), join(work, "node_modules/x/Sample.docx"), join(work, "Scans.pdf")];
+    mkdirSync(join(work, "node_modules/x"), { recursive: true });
+    mkdirSync(join(work, "2031/may"), { recursive: true });
+    const deep = join(work, "2031/may/Plots.docx");
+    for (const path of [far, tool, deep]) write(path, DOGS);
+    writeFileSync(large, "%PDF-1.7\n");
+    truncateSync(large, 51 * 1024 * 1024);
+    expect(request('Take the rents from "~/Spring rents.docx" and /nowhere/else.xlsx.')).toEqual(QUIET);
+    expect([file, deep, far, tool, large].map(kept)).toEqual([true, true, true, false, false]);
+    expect(readFileSync(join(copies, "left"), "utf8")).toBe(`${large}\n`);
+  });
+
+  it("are none where the setting turns them off", () => {
+    expect(request("Tidy the lettings.", { AO_COPIES: "no" })).toEqual(QUIET);
+    expect(existsSync(join(root, "data"))).toBe(false);
+    write(file, FIRST + LAST);
+    expect(stop()).toEqual(QUIET);
+  });
+
+  it("go at another session's request where their own session crashed, and stay where it runs", () => {
+    request();
+    const other = (id: string): Ran => hook("start.sh", { hook_event_name: "UserPromptSubmit", session_id: id, prompt: "Good morning." });
+    other("mill");
+    expect(kept(file)).toBe(true);
+    const gone = spawnSync("sh", ["-c", "echo $$"], { encoding: "utf8" }).stdout.trim();
+    writeFileSync(join(copies, "pid"), `${gone}\n`);
+    other("mill");
+    expect([existsSync(copies), existsSync(join(root, "data/copies/mill"))]).toEqual([false, true]);
+  });
+
+  it("are made anew where a hook was cut off before it had them all", () => {
+    request();
+    writeFileSync(join(copies, "was", file), "half");
+    writeFileSync(join(copies, "busy"), "");
+    expect(stop()).toEqual(QUIET);
+    request();
+    expect(readFileSync(join(copies, "was", file)).equals(readFileSync(file))).toBe(true);
+  });
+});
