@@ -1,5 +1,5 @@
-// What a save's boxes break where the deck's do not. A word a box made or narrowed breaks inside itself, as one wider
-// than the box breaks, named with what gives it room. A body line a box leaves one or two words alone on: in a box the
+// What a save's boxes break where the deck's do not, and at an open too a word any box surely breaks inside itself
+// (broken-words.ts). A word a box made or narrowed breaks inside itself, where the measures here leave it unsure. A body line a box leaves one or two words alone on: in a box the
 // save made narrower, a paragraph of four words or more that now ends on a line of one or two, and did not at the box's
 // old width, as cards narrowed to take one more leave "month" alone; in a new box a short last line is no fault. And a new or rewritten paragraph that
 // takes more lines than any other in its box, where every other takes one and its words before the save took one, or
@@ -20,6 +20,7 @@ import { cellText, oneLine, plainOf, widthsFact } from "@agentic-office/service/
 import type { PieceView } from "@agentic-office/contracts";
 import type { Emu } from "@agentic-office/types";
 import { brokenCells } from "./broken-cells.ts";
+import { areaKnown, brokenFlag, surelyBroken } from "./broken-words.ts";
 import type { SlideFit } from "./drawn.ts";
 import { oneLineWidth, stayOr } from "./one-line.ts";
 import { linesOf, unitSplit } from "./unit-split.ts";
@@ -99,8 +100,8 @@ function alone(lines: readonly string[] | null): string | null {
 }
 
 /**
- * The ⚑ lines of piece `p` at `path` on `slide`, its text laid in `body`, where it is new (`was` null) or narrower than
- * `was` EMU before the save.
+ * The ⚑ lines of piece `p` at `path` on `slide`, its text laid in `body`: each word it surely breaks inside itself, and
+ * where it is new (`was` null) or narrower than `was` EMU before the save, what else its lines leave.
  */
 export function loneWords(
   deck: DeckModel,
@@ -109,8 +110,12 @@ export function loneWords(
   was: number | null,
 ): string[] {
   const { p, path, body } = at;
-  if (TITLES.has(p.placeholder?.type ?? "") || p.text === null) return [];
-  if (was !== null && p.box.w >= was - IN / 200) return [];
+  if (p.text === null) return [];
+  const c = { deck, slide, path };
+  const sure = areaKnown(p) ? surelyBroken(c, p.text, body) : new Map<number, string>();
+  const flag = (i: number, word: string): string => brokenFlag(c, p, body, i, word);
+  if (TITLES.has(p.placeholder?.type ?? "") || (was !== null && p.box.w >= was - IN / 200))
+    return [...sure].map(([i, word]) => flag(i, word));
   const old =
     was === null
       ? null
@@ -125,18 +130,15 @@ export function loneWords(
   return p.text.paragraphs.flatMap((para, i) => {
     const text = plainText(para);
     const split = unitSplit({ deck, slide, p, path, body }, i, text, old?.counts[i] ?? null);
-    const broken = brokenWord(text, body.layout.counts[i] ?? []);
-    if (broken !== null && (old === null || brokenWord(text, old.counts[i] ?? []) === null))
-      return [
-        `⚑ "${oneLine(text)}" breaks "${broken}" inside the word, which is wider than its box: give it a larger w, a smaller \`text N pt\`, or a shorter word`,
-        ...(split === null ? [] : [split]),
-      ];
+    const now = brokenWord(text, body.layout.counts[i] ?? []);
+    const broken = sure.get(i) ?? (old === null || brokenWord(text, old.counts[i] ?? []) === null ? now : null);
+    if (broken !== null) return [flag(i, broken), ...(split === null ? [] : [split])];
     // In a box the save made, or one its layout gives, words wrap where they do: only a box it narrowed broke a line.
-    const now = old === null || p.boxFrom === "layout" || p.boxFrom === "master" ? null : alone(linesOf(text, body.layout.counts[i] ?? []));
-    if (now === null || (old !== null && alone(linesOf(text, old.counts[i] ?? [])) !== null))
+    const last = old === null || p.boxFrom === "layout" || p.boxFrom === "master" ? null : alone(linesOf(text, body.layout.counts[i] ?? []));
+    if (last === null || (old !== null && alone(linesOf(text, old.counts[i] ?? [])) !== null))
       return split === null ? [] : [split];
     return [
-      `⚑ "${oneLine(text)}" leaves "${oneLine(now)}" alone on its last line: a box made or narrowed here takes its room from the gaps between boxes first`,
+      `⚑ "${oneLine(text)}" leaves "${oneLine(last)}" alone on its last line: a box made or narrowed here takes its room from the gaps between boxes first`,
       ...(split === null ? [] : [split]),
     ];
   });
@@ -248,8 +250,7 @@ function longerCells(
   );
   const wider = widened(p, before.lines.get(c.view.anchor)?.[0]);
   const wrote = wroteCell(c, p, before);
-  // The widths a table's foot asks for stand alone: no other widths for a word or a wrap beside them.
-  const asked = c.view.flags.some((f) => f.flag === "past_place" && f.widths !== undefined);
+  const asked = footAsks(c.view);
   const broken = brokenCells(c, p, cells, wrote, asked);
   /** Whether the cell's words before the save took more than one line in its column then. */
   const wrapped = (anchor: string, r: number, k: number): boolean => {
@@ -305,15 +306,19 @@ function longerCells(
   return out;
 }
 
+/** The widths a table's foot asks for stand alone: no other widths for a word or a wrap beside them. */
+const footAsks = (view: PieceView): boolean => view.flags.some((f) => f.flag === "past_place" && f.widths !== undefined);
+
 /**
- * Each piece's ⚑ lines on the deck's fitted slides: words a box made or narrowed leaves alone, and new lines longer
- * than their siblings; `before` holds each piece's width and words before the save.
+ * Each piece's ⚑ lines on the deck's fitted slides: words it surely breaks, words a box made or narrowed leaves alone,
+ * and new lines longer than their siblings; `before` holds each piece's width and words before the save, null at an
+ * open, which names the first alone.
  */
 export function loneOf(
   deck: DeckModel,
   fits: readonly (SlideFit | null)[],
   viewOf: (p: PieceModel) => PieceView | null,
-  before: Before,
+  before: Before | null,
 ): Map<PieceModel, string[]> {
   const out = new Map<PieceModel, string[]>();
   for (const sf of fits) {
@@ -332,31 +337,20 @@ export function loneOf(
       const composed =
         path.length > 1 && COMPOSED.has(sf.slide.pieces[path[0] ?? -1]?.name ?? "");
       const body = bodies.get(path.join("."));
+      const c = { deck, slide: sf.slide, path, view };
+      const own = cells.get(path.join(".")) ?? [];
+      const was = before?.lines.get(view.anchor) ?? null;
+      const wide = before === null ? 0 : (before.widths.get(view.anchor) ?? null);
       const lines = [
-        ...(body === undefined
+        ...(body === undefined ? [] : loneWords(deck, sf.slide, { p, path, body }, wide)),
+        ...(body === undefined || before === null
           ? []
-          : [
-              ...loneWords(
-                deck,
-                sf.slide,
-                { p, path, body },
-                before.widths.get(view.anchor) ?? null,
-              ),
-              ...(composed
-                ? costlyBreaks(deck, sf.slide, { p, path, body }, before.lines.get(view.anchor) ?? null)
-                : longerLines(
-                    { deck, slide: sf.slide, path, view },
-                    p,
-                    body,
-                    before.lines.get(view.anchor) ?? null,
-                  )),
-            ]),
-        ...longerCells(
-          { deck, slide: sf.slide, path, view },
-          p,
-          cells.get(path.join(".")) ?? [],
-          before,
-        ),
+          : composed
+            ? costlyBreaks(deck, sf.slide, { p, path, body }, was)
+            : longerLines(c, p, body, was)),
+        ...(before === null
+          ? brokenCells(c, p, own, () => false, footAsks(view)).flags
+          : longerCells(c, p, own, before)),
       ];
       if (lines.length > 0) out.set(p, lines);
     }

@@ -1,8 +1,8 @@
 // The faults a reply must answer: each ⚑ overflow, words over or under another piece (the engine's overlap, a drawing's
 // ink, a piece in front, a line more), words a viewer cannot read on what is behind them, words or ink past a slide's
-// edge, a table past its place, an empty placeholder, a placeholder's text set under its body's size and a picture on
-// the slide masters that a title's or a body's words run into, by a key that stays while the fault does, with its size
-// in inches where it has one.
+// edge, a word its box breaks inside itself, a table past its place, an empty placeholder, a placeholder's text set
+// under its body's size and a picture on the slide masters that a title's or a body's words run into, by a key that
+// stays while the fault does, with its size in inches where it has one.
 // ao open keeps the file's own; each save's receipt ends with those new since then that the file still has, on every
 // slide, and each it had that is now worse. Every slide is listed, since an earlier save may have left a fault on a
 // slide this one did not change.
@@ -11,6 +11,7 @@ import { join } from "node:path";
 import { z } from "zod";
 import { readJson, writeJson, type Paths } from "@agentic-office/host/state";
 import { arrowFaults, leftLoose, throughOnce, withJoins } from "./arrow-faults.ts";
+import { brokenIn } from "./broken-words.ts";
 import { allowanceFrom, fitsOf, PIECE, placesOf } from "./fit-facts.ts";
 import { slideSizeIn, type DeckBase } from "./folder.ts";
 import { MASTER_MD } from "./master-text.ts";
@@ -157,6 +158,9 @@ function ownOf(text: string): Found[] {
         line: i + 1,
         size: null,
       });
+    const broken = brokenIn(l);
+    if (broken !== null && piece !== null)
+      out.push({ piece: piece.head, key: `${piece.anchor}>breaks ${broken}`, text: l.trim(), line: i + 1, size: null });
     const placed = PAST_PLACE.exec(l);
     if (placed !== null && piece !== null)
       out.push({

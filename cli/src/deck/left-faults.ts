@@ -5,6 +5,7 @@
 // another piece or past an edge come of it.
 import type { StillFault } from "../still-faults.ts";
 import type { Standing } from "./faults.ts";
+import { brokenIn } from "./broken-words.ts";
 import { slideSizeIn, type DeckBase } from "./folder.ts";
 import type { FaultLine } from "./last-lines.ts";
 
@@ -143,11 +144,24 @@ function arrowTold(f: Standing, lines: readonly string[]): Told | null {
   return { seen, fix: afterColon(f.text), rank };
 }
 
+/** A word drawn broken: which, and what keeps it whole. */
+function brokenTold(f: Standing, lines: readonly string[]): Told | null {
+  const word = brokenIn(f.text);
+  if (word === null) return null;
+  const was = BOX.exec(lines[lineOfPiece(lines, pieceOf(f))] ?? "")?.[3];
+  const now = /; `w ([\d.]+)` keeps it whole$/u.exec(f.text)?.[1];
+  const fix =
+    now === undefined || was === undefined
+      ? f.text.replace(/^.*? inside the word, which (?:is wider than its box|needs a column [^:]*): /u, "")
+      : `write \`w ${now}\` for \`w ${was}\`, which keeps it whole; else a smaller \`text N pt\` or a shorter word`;
+  return { seen: `its word "${word}" is broken over two lines`, fix, rank: 1 };
+}
+
 function toldOf(f: Standing, lines: readonly string[], foot: number | null): Told | null {
   const text = plain(f);
   const size = f.size ?? 0;
-  const arrow = arrowTold(f, lines);
-  if (arrow !== null) return arrow;
+  const own = arrowTold(f, lines) ?? brokenTold(f, lines);
+  if (own !== null) return own;
   switch (kindOf(f)) {
     case "overflows": {
       if (size < SEEN) return null;

@@ -37,6 +37,7 @@ import { drawnFacts, inkSeen, slideFit } from "./drawn.ts";
 import { faintCells } from "./faint-cells.ts";
 import { faintMarks } from "./faint-marks.ts";
 import { faintLine, faintOn, type Faint } from "./faint.ts";
+import { brokenIn } from "./broken-words.ts";
 import { loneOf, type Before } from "./lone-words.ts";
 import type { LaidWith } from "./folder.ts";
 import { facesLine } from "./own-faces.ts";
@@ -282,10 +283,7 @@ export function withDepartures(
   const faint = inked.flatMap((s) => s.faint);
   const most = usualOf(colors);
   const usual = most?.colours.fact ?? null;
-  const lone =
-    was === null
-      ? new Map<PieceModel, string[]>()
-      : loneOf(deck.model, fits, (m) => views.get(m) ?? null, was);
+  const lone = loneOf(deck.model, fits, (m) => views.get(m) ?? null, was);
   const paras = paraFacts(deck.model, fits, anchorOf);
   const c: LineCtx = {
     xml,
@@ -352,7 +350,8 @@ export function withDepartures(
       ...v,
       ...(arrow?.label == null ? {} : { label: arrow.label }),
       // Its fit is what the folder prints as the overflow's ⚑ (render.ts): a quiet one prints none, its line how far.
-      ...(quiet(v) ? { fit: null } : {}),
+      // Words drawn broken do not fit, however little height they take.
+      ...(quiet(v) || (v.fit?.status === "fits" && lone?.some((l) => brokenIn(l) !== null) === true) ? { fit: null } : {}),
       flags: v.flags.filter((f) => (!quiet(v) || !OVERFLOWS.has(f.flag)) && seen(v, f)),
       facts: [
         ...(past === null ? [] : [past]),

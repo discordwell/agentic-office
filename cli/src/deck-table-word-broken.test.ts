@@ -5,7 +5,7 @@ import { rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, expect, it } from "vitest";
 import { ao, edit } from "./testing/deck-folder.ts";
-import { removeCopies, written } from "./testing/files.ts";
+import { copied, removeCopies, written } from "./testing/files.ts";
 
 afterEach(removeCopies);
 
@@ -107,12 +107,14 @@ it("asks for fewer columns or shorter words where no size a room reads keeps the
   );
 });
 
-it("names no word of a column the save left as it was", async () => {
-  const { file } = await saved("beds six.pptx", [
+it("names no word of a column the deck came with", async () => {
+  const { file: made } = await saved("beds six.pptx", [
     "table · x 1.00 y 3.00 w 5.00 h 1.20 · widths 0.60, 4.40 in",
     "  | Chrysanthemums | Bed |",
     "  | March | Wall |",
   ]);
+  const file = copied(made, "beds seven.pptx");
+  await ao("open", file);
   edit(file, 2, / Wall /u, (l) => l.replace(" Wall ", " Gate "));
   const { exit, text } = await ao("save", file);
   expect(exit).toBe(0);

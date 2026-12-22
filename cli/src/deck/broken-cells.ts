@@ -1,5 +1,5 @@
 // Words a table's columns break inside themselves: a column narrower than its longest word, in a cell the save wrote,
-// narrowed or gave another size. One ⚑ names each such column with its word and the width that word needs, and what to
+// narrowed or gave another size, and in any cell where the measures leave no doubt (broken-words.ts). One ⚑ names each such column with its word and the width that word needs, and what to
 // write on the table's line for every word to stay whole: the columns' widths, taken from what the other columns can
 // spare, then from the room beside the table; else a smaller text size; else no figure, and fewer columns or shorter
 // words. A cell across several columns is left to the ⚑ of a cell that takes more lines (lone-words.ts).
@@ -8,6 +8,7 @@ import { widthsFact } from "@agentic-office/service/ao/deck";
 import { brokenWord, packMetrics, type BodyFit } from "@agentic-office/service/core/fit";
 import { columnWidths, plainText, smallerInTable, type Measured } from "@agentic-office/service/core/pieces";
 import type { DeckModel, PieceModel, SlideModel } from "@agentic-office/service/core/pml";
+import { surelyBroken, type LaidAt } from "./broken-words.ts";
 import { roomRight } from "./one-line.ts";
 import { sizeText } from "./text-size.ts";
 
@@ -56,11 +57,7 @@ function whole(now: readonly number[], m: Measured, total: number): number[] | n
   return written(lowered(lowered(want, oneLine, to), need, to), to);
 }
 
-interface TableAt {
-  readonly deck: DeckModel;
-  readonly slide: SlideModel;
-  readonly path: readonly number[];
-}
+type TableAt = LaidAt;
 
 /** What to write on the table's line for its longest words to stand whole. */
 function answer(at: TableAt, p: PieceModel, m: Measured): string {
@@ -81,10 +78,14 @@ function answer(at: TableAt, p: PieceModel, m: Measured): string {
   return `no text size of ${LEAST_PT} pt or more keeps every word whole in ${(total / IN).toFixed(2)} in: fewer columns or shorter words do`;
 }
 
-/** The first word a cell of one column breaks inside itself; null for a cell that breaks none, or spans columns. */
-function wordIn(p: PieceModel, b: BodyFit): string | null {
+/**
+ * The first word a cell of one column breaks inside itself, `wrote` or not: then only one it surely breaks. Null for a
+ * cell that breaks none, or spans columns.
+ */
+function wordIn(at: TableAt, p: PieceModel, b: BodyFit, wrote: boolean): string | null {
   const cell = p.table?.rows[b.cell?.[0] ?? -1]?.cells[b.cell?.[1] ?? -1];
   if (cell === undefined || cell.gridSpan > 1 || cell.hMerge || cell.vMerge) return null;
+  if (!wrote) return surelyBroken(at, cell.text, b).values().next().value ?? null;
   for (const [i, para] of cell.text.paragraphs.entries()) {
     const word = brokenWord(plainText(para), b.layout.counts[i] ?? []);
     if (word !== null) return word;
@@ -99,7 +100,8 @@ export interface BrokenCells {
 }
 
 /**
- * The ⚑ of a table whose columns break a word in a cell the save `wrote`, by row and column; `fits` are its cells'.
+ * The ⚑ of a table whose columns break a word, in a cell the save `wrote`, by row and column, or surely; `fits` are its
+ * cells'.
  * `asked`: the ⚑ of its foot names other widths, which hold its longest words (core/pieces/past-place.ts).
  */
 export function brokenCells(
@@ -112,7 +114,7 @@ export function brokenCells(
   const cells = new Set<string>();
   const words = new Map<number, string>();
   for (const b of fits) {
-    const word = b.cell !== undefined && wrote(...b.cell) ? wordIn(p, b) : null;
+    const word = b.cell === undefined ? null : wordIn(at, p, b, wrote(...b.cell));
     if (b.cell === undefined || word === null) continue;
     cells.add(b.cell.join());
     const [, k] = b.cell;
