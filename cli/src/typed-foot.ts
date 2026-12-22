@@ -137,11 +137,11 @@ function moves(p: Pushed, own: readonly BodyLine[], mine: readonly string[]): st
 }
 
 /** What is said of a page; `isMine`: whether a line of the folder holds words the session wrote. */
-function sentence(
+function noteOf(
   p: Pushed,
   lines: readonly BodyLine[],
   isMine: (words: string) => boolean,
-): string {
+): FootNote {
   const own = lines.slice(pageStart(lines, p.foot), p.foot.at);
   const mine = [...new Set(own.filter((l) => isMine(l.words)).map((l) => l.anchor))];
   const kind = p.foot.number ? "typed page number" : "typed footer line";
@@ -157,20 +157,25 @@ function sentence(
     mine.length === 0
       ? "changes"
       : `${mine.length === 1 ? "line" : "lines"} ${names.join(", ")}${more}`;
-  return `holds only ${holds}, pushed off ${before} by this session's ${by}: ${moves(p, own, mine)}.`;
+  return {
+    page: p.page,
+    seen: `holds only ${holds}, pushed off ${before} by this session's ${by}`,
+    fix: moves(p, own, mine),
+  };
 }
 
-/** A page a session's lines left with a typed number or footer, and what is said of it: "holds only …". */
+/** A page a session's lines left with a typed number or footer: what it shows, "holds only …", and what puts it right. */
 export interface FootNote {
   readonly page: number;
-  readonly said: string;
+  readonly seen: string;
+  readonly fix: string;
 }
 
 /** The notes as lines, each page's after `before` and its number, `page 3: it holds only …`. */
 export function footLines(notes: readonly FootNote[], before = "", after = ": it"): string[] {
   const more = notes.length - PAGES;
   return [
-    ...notes.slice(0, PAGES).map((n) => `${before}page ${n.page}${after} ${n.said}`),
+    ...notes.slice(0, PAGES).map((n) => `${before}page ${n.page}${after} ${n.seen}: ${n.fix}.`),
     ...(more > 0
       ? [`${plural(more, "more page")} ${more === 1 ? "ends" : "end"} so, with a typed page number or footer pushed over.`]
       : []),
@@ -204,11 +209,11 @@ export async function pushedFeet(
     words !== "" && !had.has(words) && fresh.some((w) => w.includes(words));
   return found
     .filter((x) => heldMore(was, x) ?? x.alone)
-    .map((x) => ({ page: x.page, said: sentence(x, lines, isMine) }));
+    .map((x) => noteOf(x, lines, isMine));
 }
 
 /**
- * The receipt's lines for the same pages of the file a save wrote, laid out only where the folder holds a typed page
+ * The same pages of the file a save wrote, laid out only where the folder holds a typed page
  * number or footer line: a layout costs every save it runs on.
  */
 export async function savedFeet(
@@ -216,9 +221,8 @@ export async function savedFeet(
   seed: Uint8Array | null,
   env: NodeJS.ProcessEnv,
   limit: Limit,
-): Promise<string[]> {
+): Promise<FootNote[]> {
   if (seed === null || typedFeet(folderLines(p.folder)).length === 0) return [];
   const pages = await laidPages(p.name, new Uint8Array(readFileSync(p.file)), env, limit);
-  const notes = pages === null ? [] : await pushedFeet(p, seed, pages, env, limit);
-  return footLines(notes, "As LibreOffice lays the pages out, ", "");
+  return pages === null ? [] : await pushedFeet(p, seed, pages, env, limit);
 }

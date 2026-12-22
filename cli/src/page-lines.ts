@@ -8,8 +8,12 @@ import { plural } from "@agentic-office/contracts/view";
 import { readJson, writeJson } from "@agentic-office/host/state";
 import { keptWhole } from "@agentic-office/service/core";
 import { inFolderOrder, NOTE_WORDS, PAPERS } from "@agentic-office/service/folder";
+import { drawnOf, marginLines, type DrawnOf } from "./drawn-words.ts";
 import { feetDown, linesDown } from "./lines-down.ts";
 import { loneHeads } from "./lone-head.ts";
+import { placed } from "./page-ends.ts";
+import { noteLine } from "./page-note.ts";
+import { isFew, pageNotes, spansOf } from "./page-notes.ts";
 import { splitTables } from "./split-table.ts";
 
 export interface PageText {
@@ -129,6 +133,8 @@ interface RowOf {
 export interface BodyLine {
   readonly anchor: string;
   readonly words: string;
+  /** What a page draws of it. */
+  readonly draws: DrawnOf;
   readonly row?: RowOf;
   /** A row whose every cell of words is bold or filled, as a header row's are. */
   readonly head?: true;
@@ -298,6 +304,7 @@ export function bodyLinesIn(texts: readonly string[], styles = ""): BodyLine[] {
       const line: BodyLine = {
         anchor,
         words,
+        draws: drawnOf(plain, row !== null),
         ...(row === null ? {} : { row, ...(isHead(rest) ? { head: true as const } : {}) }),
         ...own,
         ...heading,
@@ -338,7 +345,10 @@ function styleFacts(
     ...(look.includes("page break before") || style?.breaks === true
       ? { pageBreak: true as const }
       : {}),
-    ...(look.includes("keep with next") || style?.keeps === true ? { keeps: true as const } : {}),
+    ...(look.includes("keep with next") ||
+    (style?.keeps === true && !look.includes("not kept with next"))
+      ? { keeps: true as const }
+      : {}),
     ...(spacing === undefined ? {} : { spacing }),
   };
 }
@@ -471,12 +481,14 @@ export function pageAnchors(
   body: readonly (readonly string[])[],
   lines: readonly BodyLine[],
 ): string[] {
-  return pageSpans(body, lines).map((s) => {
-    if (s === null) return "";
-    const a = lines[s.first]?.anchor ?? "";
-    const b = lines[s.last]?.anchor ?? a;
-    return a === b ? `{${a}}` : `{${a}} to {${b}}`;
-  });
+  return pageSpans(body, lines).map((s) => spanAnchors(s, lines));
+}
+
+function spanAnchors(s: PageSpan | null, lines: readonly BodyLine[]): string {
+  if (s === null) return "";
+  const a = lines[s.first]?.anchor ?? "";
+  const b = lines[s.last]?.anchor ?? a;
+  return a === b ? `{${a}}` : `{${a}} to {${b}}`;
 }
 
 /** The pages each table's rows are on, by the table's anchor: a line is on the page whose span starts at or before it. */
@@ -503,13 +515,14 @@ const NAMED = 5;
 /**
  * Each table whose rows run from one drawn page onto the next where its first row does not repeat, with the moves its
  * line takes, so a model that sees the break can fix it; a table that lays out lines has no header row to repeat.
- * `pages`: each span's page number; `told`: the spans another note names the break before.
+ * `pages`: each span's page number; `told`: the spans another note names the break before; `most`: how many are named.
  */
 export function headlessBreaks(
   pages: readonly number[],
   spans: readonly (PageSpan | null)[],
   lines: readonly BodyLine[],
   told: ReadonlySet<number> = new Set(),
+  most: number = NAMED,
 ): string[] {
   const out: string[] = [];
   spans.forEach((s, i) => {
@@ -539,11 +552,11 @@ export function headlessBreaks(
       `page ${page - 1}: the table {${after.table}} runs onto page ${page} (${there} of its ${rows.length} rows), where its first row does not repeat: [header row] on its ⟦table⟧ line repeats that row at the top of each page${whole}.`,
     );
   });
-  return out.length <= NAMED
+  return out.length <= most
     ? out
     : [
-        ...out.slice(0, NAMED),
-        `${out.length - NAMED} more tables run onto a page with no header row.`,
+        ...out.slice(0, most),
+        `${out.length - most} more tables run onto a page with no header row.`,
       ];
 }
 
@@ -796,11 +809,16 @@ export function wordPages(
   laid: readonly PageText[] = [],
 ): WordPages {
   const lines = folderLines(folder);
-  const spans = pageSpans(body, lines);
+  const guessed = pageSpans(body, lines);
+  const laidOn = { pages: laid, lines, placing: placed(laid, lines, marginLines(folder)) };
+  const known = spansOf(laidOn);
+  const spans = guessed.map((s, i) => known[i] ?? s);
+  const ends = pageNotes(laidOn);
   const heads = loneHeads(pages, spans, lines);
   const splits = splitTables(laid, spans, lines, new Set(heads.map((h) => h.next)));
   const told = new Set([...heads, ...splits].map((h) => h.next));
   const tables = [
+    ...ends.filter((n) => !isFew(n)).map(noteLine),
     ...[...heads, ...splits].map((h) => h.said),
     ...headlessBreaks(pages, spans, lines, told),
     ...loneRows(pages, spans, lines, told),
@@ -815,7 +833,12 @@ export function wordPages(
   const drawn = laid.length > 0 ? bodyCountsOf(laid) : body.map((b) => b.length);
   const tails = strandedTails(pages, spans, lines, drawn, named);
   const tailed = tails.map((t) => Number(/^page (\d+):/u.exec(t)?.[1]));
-  const ends = body.map((b) => b.at(-1) ?? "");
-  const full = fullEnds(pages, spans, lines, ends, { feet, steps }, new Set([...named, ...tailed]));
-  return { anchors: pageAnchors(body, lines), breaks: [...tables, ...tails, ...full] };
+  const closing = body.map((b) => b.at(-1) ?? "");
+  const full = fullEnds(pages, spans, lines, closing, { feet, steps }, new Set([...named, ...tailed]));
+  // A page's few lines are said where no other note names the page.
+  const few = ends.filter((n) => isFew(n) && !named.has(n.page) && !tailed.includes(n.page));
+  return {
+    anchors: spans.map((s) => spanAnchors(s, lines)),
+    breaks: [...tables, ...tails, ...few.map(noteLine), ...full],
+  };
 }

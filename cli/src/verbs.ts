@@ -41,10 +41,10 @@ import { inFolderOrder } from "@agentic-office/service/folder";
 import type { CallId } from "@agentic-office/types";
 import { aoHost } from "@agentic-office/host/host";
 import { contentsPass, showsContents } from "./contents.ts";
-import { shortLastPage } from "./last-page.ts";
 import { closeHeld } from "./hand-over.ts";
 import { heldIn } from "./held-files.ts";
 import { undosKept } from "./kept-undo.ts";
+import { laidPages } from "./laid-pages.ts";
 import { goneLine, laidOutAgain, lostLines, mergeEdits } from "./layout.ts";
 import { noteLeft } from "./left.ts";
 import { leftUntrue, wordFound, wordUntrue } from "./left-untrue.ts";
@@ -55,6 +55,7 @@ import { languageOfSave, languageSaid } from "./new-language.ts";
 import { paperOfSave, paperSaid } from "./new-paper.ts";
 import { pageChangeSplits } from "./page-change.ts";
 import { folderLines } from "./page-lines.ts";
+import { pagesSaid } from "./page-news.ts";
 import { offStopNotes } from "./footer-stops.ts";
 import { savedWide } from "./wide-tables.ts";
 import { pageCountPass } from "./page-count.ts";
@@ -78,7 +79,6 @@ import { cameFrom, removedAll } from "./shell-folder.ts";
 import { withReadAsBefore } from "./read-as-before.ts";
 import { takenFile, takesIn, type Turned } from "./take.ts";
 import { turnedAgain, turnedBeside, withHeld } from "./turned-beside.ts";
-import { savedFeet } from "./typed-foot.ts";
 import { typedRules } from "./typed-rules.ts";
 import { unitSpaceLine } from "./unit-space.ts";
 import { versionWritten } from "./versions.ts";
@@ -536,6 +536,10 @@ async function saved(
     return said(1, notWrittenAtClose(p.name), ...readAgain(guide));
   }
   const unchecked = closed.unconfirmed ?? [];
+  // Laid out beside the receipt and the folder, as the converter is a program of its own; a table of contents is
+  // brought to the headings first.
+  if (after !== before && !showsContents(t.base))
+    void laidPages(p.name, new Uint8Array(readFileSync(p.file)), env, limit);
   const splits =
     after === before ? [] : await pageChangeSplits(p, was, t.base, lineOfAnchor(p), env, limit);
   const bytes = after === before ? null : new Uint8Array(readFileSync(p.file));
@@ -605,13 +609,10 @@ async function saved(
   const { dropped, gone } = counted.laid ?? laid;
   const written = [...new Set([...laid.written, ...(counted.laid?.written ?? [])])].sort(inFolderOrder);
   const lost = [...laid.lost, ...(counted.laid?.lost ?? [])];
-  const ending =
+  const pages =
     after === before
-      ? []
-      : [
-          ...(await shortLastPage(p, t.base, env, limit)),
-          ...(await savedFeet(p, seed, env, limit)),
-        ];
+      ? null
+      : await pagesSaid(p, { before, after: t.door.onDisk().version, base: t.base, seed }, splits, env, limit);
   const turned = turnedAgain(p.folder, beside.held);
   if (after !== before) noteLeft(p);
   const untrue =
@@ -623,7 +624,7 @@ async function saved(
           env,
           wordUntrue(p, textsNow(p), receipt),
         );
-  if (untrue !== null) keepFaults(p, untrue.faults, env);
+  if (after !== before) keepFaults(p, [...(untrue?.faults ?? []), ...(pages?.faults ?? [])], env);
   const ok =
     turned.length === 0 &&
     unchecked.length === 0 &&
@@ -646,7 +647,7 @@ async function saved(
     ...(line === null ? [] : [line]),
     ...(counted.line === null ? [] : [counted.line]),
     ...lostLines(lost),
-    ...ending,
+    ...(pages?.lines ?? []),
     ...(untrue?.lines ?? []),
     ...readAgain([...new Set([...guide, ...written])]),
     ...goneLine(gone, filesUnder(p.folder)),

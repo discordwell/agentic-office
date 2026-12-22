@@ -1,0 +1,247 @@
+// A page that the text before runs onto and that holds a few lines alone, or the lines to sign apart from the text they
+// sign, at the file's end or before a page break: what is said of it, with what brings the lines back or takes the
+// text before them along.
+import { plural } from "@agentic-office/contracts/view";
+import { linesDown } from "./lines-down.ts";
+import type { PageEnd } from "./page-ends.ts";
+import type { BodyLine } from "./page-lines.ts";
+import { asked, empties, nameOf, quoted, type Laid, type PageNote } from "./page-note.ts";
+import { typedFeet } from "./typed-foot.ts";
+
+/** At most this many lines are alone on a page that the text before runs onto. */
+const FEW = 3;
+/** At most this many lines to sign, as a block of names and dates runs. */
+const SIGNED = 12;
+
+/** A page the text runs onto and that ends the text, at the file's end or a page break: its lines and what is on it. */
+interface Tail {
+  readonly at: number;
+  /** The end it stands before: the file's, or a page break by the anchor of its line. */
+  readonly key: string;
+  readonly before: PageEnd;
+  readonly count: number;
+  /** The folder's lines on it that draw words, by index. */
+  readonly on: readonly number[];
+}
+
+function tails({ pages, lines, placing }: Laid): Tail[] {
+  return pages.flatMap((p, at): Tail[] => {
+    const before = placing.ends[at - 1];
+    const end = placing.ends[at];
+    if (before === null || before === undefined || asked(lines, before)) return [];
+    if (at < pages.length - 1 && (end === null || end === undefined || !asked(lines, end))) return [];
+    const body = placing.body[at] ?? [];
+    const of = placing.of[at] ?? [];
+    // Words the folder's text does not hold, a note's or a text box's, are no few lines of it.
+    if (body.some((own, k) => own && (of[k] ?? -1) < 0)) return [];
+    const on = [...new Set(of.filter((x) => x >= 0))].sort((a, b) => a - b);
+    const to = end?.last ?? lines.length - 1;
+    if (on.length === 0 || lines.slice(before.next, to + 1).some((l) => l.draws.object)) return [];
+    const key = at === pages.length - 1 ? "alone at the end" : `alone before ${nameOf(lines, to)}`;
+    return [{ at, key, before, count: linesDown(p, body), on }];
+  });
+}
+
+/** A line that is no plain text: a row, a heading, a break or a picture. */
+const isFixed = (l: BodyLine): boolean =>
+  l.row !== undefined || l.table !== undefined || l.heading === true || l.breaks === true || l.draws.object === true;
+
+/** At most this many words name who signs, "For and on behalf of the landlord": more are text, as a sentence is. */
+const LABEL = 8;
+/** Whether a line can stand among those to sign: it leaves a place to write, or names who does. */
+const isLabel = (l: BodyLine | undefined): boolean => {
+  const { blank, sentence, words = [] } = l?.draws ?? {};
+  return blank === true || (sentence !== true && words.length > 0 && words.length <= LABEL);
+};
+
+/** The lines to sign that a tail is, or ends: those before it, up to the text they sign, that must go over with it. */
+interface Signing {
+  /** The text, and what stands between it and the tail, the first lines to sign among them where the page cuts them. */
+  readonly before: readonly number[];
+  readonly cut: boolean;
+}
+
+/** The lines to sign a tail is; null where it is none, as most of its lines leave no place to write, or a form's. */
+function signingOf(lines: readonly BodyLine[], t: Tail): Signing | null {
+  if (t.before.within || t.count > SIGNED || t.on.some((k) => !isLabel(lines[k]))) return null;
+  const before: number[] = [];
+  let own = 0;
+  for (let k = t.before.next - 1; k >= 0; k--) {
+    const l = lines[k];
+    if (l === undefined || isFixed(l) || own + t.on.length > SIGNED) return null;
+    before.unshift(k);
+    if (l.draws.words.length === 0) continue;
+    if (!isLabel(l)) break;
+    own++;
+  }
+  const all = [...before, ...t.on].filter((k) => isLabel(lines[k]));
+  const blank = all.filter((k) => lines[k]?.draws.blank === true).length;
+  if (before.length === 0 || isLabel(lines[before[0] ?? 0])) return null;
+  return blank >= 2 && blank * 2 >= all.length ? { before, cut: own > 0 } : null;
+}
+
+function signNote({ lines, pages }: Laid, t: Tail, { before, cut }: Signing): PageNote | null {
+  if (before.every((k) => lines[k]?.keeps === true)) return null;
+  const page = pages[t.at]?.page ?? 0;
+  const [from, to] = [nameOf(lines, t.on[0] ?? 0), nameOf(lines, t.on.at(-1) ?? 0)];
+  const which = from === to ? from : `${from} to ${to}`;
+  return {
+    key: `signing ${t.key}`,
+    page,
+    at: `page ${page}`,
+    seen: cut
+      ? `it holds only the last of the lines to sign, ${which}, apart from the others and the text they sign`
+      : `it holds only the lines to sign, ${which}, apart from the text they sign`,
+    fix: `${kept(lines, before, t.on.length)} takes that text ${cut ? "and all of them" : "along"} to page ${page}`,
+  };
+}
+
+/** More lines than this in a row are named by the first and the last. */
+const LISTED = 3;
+
+/** The word that keeps these lines, the ones before a page's `count`, with what follows, and where it goes. */
+function kept(lines: readonly BodyLine[], chain: readonly number[], count: number): string {
+  const names = chain.map((k) => nameOf(lines, k));
+  const where =
+    chain.length > LISTED ? `each line from ${names[0] ?? ""} to ${names.at(-1) ?? ""}` : names.join(", ");
+  return `[keep with next] on ${where}, the ${chain.length === 1 ? "line" : "lines"} before ${count === 1 ? "it" : "them"},`;
+}
+
+/** A paragraph whose last line has at most this many words gives that line back for a few words less. */
+const SHORT_WORDS = 2;
+
+/** The lines before a tail, nearest first, that give back a line of the page: an empty one, or one with a short end. */
+function gains(laid: Laid, t: Tail): { readonly at: number; readonly empty: boolean }[] {
+  const { lines, pages, placing } = laid;
+  let from = t.at - 1;
+  while (from > 0 && placing.ends[from - 1] !== null && !asked(lines, placing.ends[from - 1] as PageEnd))
+    from--;
+  const first = placing.ends[from - 1]?.next ?? 0;
+  const out: { at: number; empty: boolean }[] = [];
+  for (let k = t.before.last; k > first; k--) {
+    const l = lines[k];
+    if (l === undefined || l.row !== undefined || l.table !== undefined || l.heading === true) continue;
+    if (l.draws.words.length === 0 && l.draws.object !== true && l.breaks !== true) {
+      out.push({ at: k, empty: true });
+      continue;
+    }
+    const own = pages.flatMap((p, i) => p.lines.filter((_, j) => placing.of[i]?.[j] === k));
+    const end = (own.at(-1) ?? "").split(/\s+/u).filter((w) => w !== "");
+    if (own.length > 1 && end.length <= SHORT_WORDS) out.push({ at: k, empty: false });
+  }
+  return out;
+}
+
+/** At most this many lines are named. */
+const NAMED = 3;
+
+/** What gives a line back, in brackets; "" where nothing does. */
+function gained(laid: Laid, t: Tail): string {
+  const found = gains(laid, t).slice(0, NAMED);
+  const named = (empty: boolean): string[] =>
+    found.filter((g) => g.empty === empty).map((g) => nameOf(laid.lines, g.at));
+  const [empty, short] = [named(true), named(false)];
+  const ways = [
+    ...(empty.length === 0
+      ? []
+      : [`the empty ${empty.length === 1 ? "line" : "lines"} ${empty.join(", ")} taken out`]),
+    ...(short.length === 0 ? [] : [`a word or two less in ${short.join(", ")}`]),
+  ];
+  return ways.length === 0
+    ? ""
+    : ` (${ways.join(" and ")} ${found.length === 1 ? "gives one" : "give one each"})`;
+}
+
+/** At most this many lines move over with a tail: more would leave the page before it short. */
+const MOVED = 8;
+
+/**
+ * The lines before a tail that take it out of its few lines once they go over with it: as many as make it more than a
+ * few, all plain text of the page before; none where that is not so.
+ */
+function company({ lines, placing }: Laid, t: Tail): number[] {
+  if (t.before.within) return [];
+  const drawn = placing.of[t.at - 1] ?? [];
+  const top = Math.min(...drawn.filter((k) => k >= 0));
+  const chain: number[] = [];
+  let [high, k] = [t.count, t.before.next - 1];
+  for (; high <= FEW && k > top; k--) {
+    const l = lines[k];
+    if (l === undefined || isFixed(l)) return [];
+    if (lines[k - 1]?.anchor === l.anchor) continue;
+    chain.unshift(k);
+    high += drawn.filter((x) => x === k).length;
+  }
+  const short = high <= FEW || high - t.count > MOVED;
+  return short || chain.every((x) => lines[x]?.keeps === true) ? [] : chain;
+}
+
+const median = (of: readonly number[]): number | undefined =>
+  [...of].sort((a, b) => a - b)[Math.floor(of.length / 2)];
+
+/**
+ * How many lines of running text are as high as what page `at` holds, by index: its lines and the space between its
+ * paragraphs. The number of its lines where the drawing gives no places.
+ */
+function heightInLines({ pages, placing }: Laid, at: number, count: number): number {
+  const [within, between]: [number[], number[]] = [[], []];
+  const steps = pages.map((p, i) => {
+    const own = p.lines.flatMap((_, k) => {
+      const foot = p.feet?.[k];
+      return placing.body[i]?.[k] === true && foot !== undefined ? [{ foot, of: placing.of[i]?.[k] ?? -1 }] : [];
+    });
+    return own.slice(1).flatMap((l, k) => {
+      const step = l.foot - (own[k]?.foot ?? 0);
+      if (step < LEAST_STEP) return [];
+      (l.of === own[k]?.of ? within : between).push(step);
+      return [step];
+    });
+  });
+  const one = median(within) ?? median(between);
+  if (one === undefined) return count;
+  const high = (steps[at] ?? []).reduce((a, b) => a + b, median(between) ?? one);
+  return Math.max(count, Math.ceil(high / one - PART_LINE));
+}
+/** Lines nearer than this share of a page's height stand side by side. */
+const LEAST_STEP = 0.006;
+/** Less than this share of a line over is no line more. */
+const PART_LINE = 0.25;
+
+/** What brings a page's few lines back to the page before. */
+export function backTo(laid: Laid, at: number, count: number): string {
+  const them = count === 1 ? "it" : "them";
+  const less = heightInLines(laid, at, count);
+  return `Where the words are yours to cut, about ${plural(less, "line")} less before ${them} ${less === 1 ? "brings" : "bring"} ${them} back to page ${(laid.pages[at]?.page ?? 0) - 1}`;
+}
+
+function fewNote(laid: Laid, t: Tail): PageNote {
+  const { lines, pages } = laid;
+  const page = pages[t.at]?.page ?? 0;
+  const chain = company(laid, t);
+  const along = chain.length === 0 ? "" : `; or ${kept(lines, chain, t.count)} takes ${chain.length === 1 ? "that line" : "those"} along`;
+  return {
+    key: t.key,
+    page,
+    at: `page ${page}${t.at === pages.length - 1 ? ", the last" : ""}`,
+    seen: `it holds only ${plural(t.count, "line")}, ${t.count === 1 ? "" : "from "}${nameOf(lines, t.on[0] ?? 0)} ${quoted(laid, t.at, t.on[0] ?? 0)}`,
+    fix: `${backTo(laid, t.at, t.count)}${gained(laid, t)}${along}`,
+  };
+}
+
+/**
+ * Each page that holds the lines to sign alone, or a few lines alone; not a table's last row or a page number typed in
+ * the text (typed-foot.ts), which have notes of their own.
+ */
+export function tailNotes(laid: Laid): PageNote[] {
+  const feet = new Set(typedFeet(laid.lines).map((f) => f.at));
+  return tails(laid).flatMap((t): PageNote[] => {
+    if (t.on.some((k) => feet.has(k))) return [];
+    const signing = signingOf(laid.lines, t);
+    if (signing !== null) {
+      const said = signNote(laid, t, signing);
+      return said === null ? [] : [said];
+    }
+    if (t.count > FEW || t.on.every((k) => laid.lines[k]?.row !== undefined)) return [];
+    return [fewNote(laid, t)];
+  });
+}

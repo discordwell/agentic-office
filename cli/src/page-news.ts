@@ -1,0 +1,202 @@
+// A save's lines on its pages: what a person would mind of where they end (page-notes.ts) that the file did not have
+// when it was opened. The file as opened is laid out only once a note is to be held against it, and what it had is
+// kept in the state folder for the saves after. Nothing is said with no converter, or of a layout past the call's
+// limit.
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { VersionIdSchema } from "@agentic-office/contracts";
+import { plural } from "@agentic-office/contracts/view";
+import { keptBytes } from "@agentic-office/host/door";
+import { readJson, writeJson, type Paths } from "@agentic-office/host/state";
+import { inFolderOrder } from "@agentic-office/service/folder";
+import type { VersionId } from "@agentic-office/types";
+import { z } from "zod";
+import { marginLines, marginLinesIn } from "./drawn-words.ts";
+import { LAID_BY, laidPages } from "./laid-pages.ts";
+import { shortLastPage } from "./last-page.ts";
+import type { Limit } from "./limit.ts";
+import { linesDown } from "./lines-down.ts";
+import { placed } from "./page-ends.ts";
+import { bodyLinesIn, folderLines, type BodyLine, type PageText } from "./page-lines.ts";
+import { noteLine, type Laid, type PageNote } from "./page-note.ts";
+import { saveNotes } from "./page-notes.ts";
+import { backTo } from "./page-tails.ts";
+import type { StillFault } from "./still-faults.ts";
+import { footLines, savedFeet } from "./typed-foot.ts";
+
+/** The file as opened: its version, its folder's texts, and once it was laid out, its pages and their notes. */
+const OpenedSchema = z.strictObject({
+  version: VersionIdSchema,
+  /** The version the session's last save wrote: another on disk is a person's, and counts as opened anew. */
+  last: VersionIdSchema,
+  body: z.array(z.string()),
+  styles: z.string(),
+  margins: z.array(z.string()),
+  laid: z.nullable(z.strictObject({ pages: z.number().int(), keys: z.array(z.string()) })),
+  /** Whether a save has said that the file, of one page as opened, has two. */
+  grown: z.boolean(),
+});
+type Opened = z.infer<typeof OpenedSchema>;
+const pathOf = (p: Paths): string => join(p.state, "pages-opened.json");
+
+const isBody = (path: string): boolean => path === "body.md" || path.startsWith("body/");
+
+/** The file as opened, taken from the folder before this save where it is the first since, and kept with this save. */
+function openedOf(p: Paths, { before, after, base }: Saved): Opened {
+  const had = readJson(pathOf(p), OpenedSchema);
+  const bodies = [...base].filter(([path]) => isBody(path)).sort(([a], [b]) => inFolderOrder(a, b));
+  const opened: Opened =
+    had !== null && (before === had.last || before === had.version)
+      ? { ...had, last: after }
+      : {
+          version: before,
+          last: after,
+          body: bodies.map(([, text]) => text),
+          styles: base.get("styles.md") ?? "",
+          margins: marginLinesIn(base.get("header-footer.md") ?? ""),
+          laid: null,
+          grown: false,
+        };
+  writeJson(pathOf(p), opened);
+  return opened;
+}
+
+const wordy = (lines: readonly BodyLine[]): boolean => lines.some((l) => l.draws.words.length > 0);
+
+/** What the file had as it was opened, laid out at the first call that asks; null where it cannot be. */
+async function hadAtOpen(
+  p: Paths,
+  opened: Opened,
+  env: NodeJS.ProcessEnv,
+  limit: Limit,
+): Promise<Opened["laid"]> {
+  if (opened.laid !== null) return opened.laid;
+  const lines = bodyLinesIn(opened.body, opened.styles);
+  const bytes = wordy(lines) ? keptBytes(p, opened.version) : null;
+  if (bytes === null && wordy(lines)) return null;
+  const pages = bytes === null ? [] : await laidPages(p.name, bytes, env, limit);
+  if (pages === null) return null;
+  const laid = {
+    pages: pages.length,
+    keys: saveNotes({ pages, lines, placing: placed(pages, lines, opened.margins) }).map((n) => n.key),
+  };
+  writeJson(pathOf(p), { ...opened, laid });
+  return laid;
+}
+
+/** A second page of at most this many lines is the first one run over, not a file that grew. */
+const OVER = 8;
+
+/** The note of a file of one page as opened that now runs onto a second with a few lines. */
+function spillNote(laid: Laid): PageNote | null {
+  const { pages, lines, placing } = laid;
+  const second = pages.length === 2 ? linesDown(pages[1] as PageText, placing.body[1] ?? []) : 0;
+  const at = placing.ends[0]?.next;
+  if (at === undefined || second === 0 || second > OVER) return null;
+  return {
+    key: GROWN,
+    page: 2,
+    at: "page 2",
+    seen: `the file was one page when it was opened, and its last ${second === 1 ? "line" : `${second} lines`}, from {${lines[at]?.anchor ?? ""}} on, now ${second === 1 ? "stands" : "stand"} on a second`,
+    fix: backTo(laid, 1, second),
+  };
+}
+/** Its key: said once, for the file may well need its second page. */
+const GROWN = "second page";
+
+/** What is new on the pages since the file was opened; null where the pages, or those it had then, are not known. */
+async function newOn(
+  p: Paths,
+  save: Saved,
+  env: NodeJS.ProcessEnv,
+  limit: Limit,
+): Promise<{ readonly notes: PageNote[]; readonly count: string } | null> {
+  const opened = openedOf(p, save);
+  const lines = folderLines(p.folder);
+  if (!wordy(lines)) return null;
+  const pages = await laidPages(p.name, new Uint8Array(readFileSync(p.file)), env, limit);
+  if (pages === null) return null;
+  const laid = { pages, lines, placing: placed(pages, lines, marginLines(p.folder)) };
+  const all = saveNotes(laid);
+  const spill = all.some((n) => n.page === 2) ? null : spillNote(laid);
+  if (all.length === 0 && spill === null) return { notes: [], count: "" };
+  const had = await hadAtOpen(p, opened, env, limit);
+  if (had === null) return null;
+  const grown = had.pages === 1 && pages.length === 2 && !opened.grown;
+  if (grown) writeJson(pathOf(p), { ...opened, laid: had, grown });
+  const notes = [...(spill !== null && grown ? [spill] : []), ...all];
+  const counted = had.pages > 0 && had.pages !== pages.length;
+  return {
+    notes: notes.filter((n) => !had.keys.includes(n.key)),
+    count: counted ? ` (${had.pages} then, ${pages.length} now)` : "",
+  };
+}
+
+/** A save that wrote the file: its versions, the folder's files before it, and the file as the session first read it. */
+export interface Saved {
+  readonly before: VersionId;
+  readonly after: VersionId;
+  readonly base: ReadonlyMap<string, string>;
+  readonly seed: Uint8Array | null;
+}
+
+/** At most this many notes are said; the rest are counted. */
+const SAID = 3;
+
+function newsLines({ notes, count }: { readonly notes: readonly PageNote[]; readonly count: string }): string[] {
+  const more = notes.length - SAID;
+  return notes.length === 0
+    ? []
+    : [
+        `New on its pages since ao open${count}, ${LAID_BY} (Word can end a page a line or two elsewhere):`,
+        ...notes.slice(0, SAID).map((n) => `- ${noteLine(n)}`),
+        ...(more > 0 ? [`- and ${more} more, which ao look names`] : []),
+      ];
+}
+
+/** What a save says of its pages, and each fault that stands, for the end of the work (still-faults.ts). */
+export interface PagesSaid {
+  readonly lines: readonly string[];
+  readonly faults: readonly StillFault[];
+}
+
+/** Of the file on disk. `splits`: what the receipt says already of tables that new margins split. */
+export async function pagesSaid(
+  p: Paths,
+  save: Saved,
+  splits: readonly string[],
+  env: NodeJS.ProcessEnv,
+  limit: Limit,
+): Promise<PagesSaid> {
+  const news = await newOn(p, save, env, limit);
+  const notes = news?.notes ?? [];
+  const signs = notes.some((n) => n.key.startsWith("signing"));
+  const short = signs ? [] : await shortLastPage(p, save.base, env, limit);
+  const feet = await savedFeet(p, save.seed, env, limit);
+  // A new document's short last page is said in its own words, a table that new margins split at its line.
+  const said = notes.filter(
+    (n) =>
+      !(short.length > 0 && n.key === "alone at the end") &&
+      !splits.some((l) => l.includes(/\{[0-9a-z]{6}\}/u.exec(n.key)?.[0] ?? "\n")),
+  );
+  return {
+    lines: [
+      ...short,
+      ...footLines(feet, `${LAID_BY.replace(/^a/u, "A")}, `, ""),
+      ...newsLines({ notes: said, count: news?.count ?? "" }),
+    ],
+    faults: [
+      ...feet.map((f) => ({
+        key: `foot ${f.page}`,
+        at: `page ${f.page}`,
+        seen: `it ${f.seen}`,
+        fix: `${f.fix.slice(0, 1).toUpperCase()}${f.fix.slice(1)}`,
+        rank: 2,
+        named: true,
+      })),
+      ...notes.flatMap(({ key, at, seen, fix }, k) =>
+        key === GROWN ? [] : [{ key, at, seen, fix, rank: key.startsWith("signing") ? 2 : 3, named: k < SAID }],
+      ),
+    ],
+  };
+}
