@@ -50,8 +50,8 @@ const TIDES = [
 ];
 const NEW = "The mill is shut on the first Sunday in March.";
 /** A heading that does not keep with the next, as some programs write theirs. */
-const heading = (text: string): string =>
-  `<w:p><w:pPr><w:pStyle w:val="Heading1"/><w:keepNext w:val="0"/></w:pPr>${run(text)}</w:p>`;
+const heading = (text: string, level = 1): string =>
+  `<w:p><w:pPr><w:pStyle w:val="Heading${level}"/><w:keepNext w:val="0"/></w:pPr>${run(text)}</w:p>`;
 const paras = (texts: readonly string[]): string => texts.map((t) => para(t)).join("");
 const rowOf = (cells: readonly string[]): string =>
   `<w:tr>${cells.map((c) => `<w:tc><w:tcPr><w:tcW w:w="4000" w:type="dxa"/></w:tcPr>${para(c)}</w:tc>`).join("")}</w:tr>`;
@@ -108,6 +108,27 @@ describe("a heading left at a page's foot", () => {
     // A sentence of the text itself, one line of it, is the text under the heading.
     const text = wordFile("Mill.docx", paras(A) + heading("Upkeep of the race") + paras(B));
     expect((await told(text, [[...withNew(A), "Upkeep of the race", B[0] ?? ""], B.slice(1)], [A, ["Upkeep of the race", ...B]])).news).toEqual([]);
+  });
+
+  it("is named with a short line or two under it where the next page starts with a subheading", async () => {
+    const [top, read, kept] = ["Upkeep of the race", "Last read 3 May", "Kept by the lock house"];
+    for (const under of [[read], [read, kept]]) {
+      const file = wordFile("Mill.docx", paras(A) + heading(top) + paras(under) + heading("Wheel", 2) + paras(B));
+      const was = [A, [top, ...under, "Wheel", ...B]];
+      const said = await told(file, [[...withNew(A), top, ...under], ["Wheel", ...B]], was);
+      const line = (words: string): string => `{${anchorOf(file, words)}} "${words}"`;
+      expect(said.news).toEqual([
+        `page 1: its last lines are the heading ${line(top)} and the ${under.length === 1 ? "one short line" : "two short lines"} under it, ${under.map(line).join(" and ")}, and the next heading, {${anchorOf(file, "## Wheel")}} "Wheel", starts page 2. [keep with next] on ${[top, ...under].map((w) => `{${anchorOf(file, w)}}`).join(", ")} takes them there with it.`,
+      ]);
+    }
+  });
+
+  it("is not named where the one short line under it is all its text, before the next heading", async () => {
+    const parts = [1, 2, 3, 4, 5, 6].map((k) => [`Place ${k}`, `Loft ${10 * k}`]);
+    const file = wordFile("Mill.docx", paras(A) + parts.map(([h = "", t = ""]) => heading(h) + paras([t])).join(""));
+    const [now, was] = [3, 4].map((n) => [parts.slice(0, n).flat(), parts.slice(n).flat()]);
+    const said = await told(file, [[...withNew(A), ...(now?.[0] ?? [])], now?.[1] ?? []], [[...A, ...(was?.[0] ?? [])], was?.[1] ?? []]);
+    expect(said.news).toEqual([]);
   });
 
   it("is named with the heading over it, and both are kept with the text", async () => {

@@ -144,8 +144,8 @@ export interface BodyLine {
   readonly keeps?: true;
   /** A ⟦table⟧ line: whether its words keep the table whole on one page. */
   readonly table?: { readonly whole: boolean };
-  /** A # heading line. */
-  readonly heading?: true;
+  /** A # heading line's level. */
+  readonly heading?: number;
   /** A list item's line. */
   readonly item?: true;
   /** A line of a page or section break alone, which draws no words. */
@@ -299,7 +299,8 @@ export function bodyLinesIn(texts: readonly string[], styles = ""): BodyLine[] {
       // A cell's own [ ] is no words of its row.
       const plain = row === null ? rest : rest.replace(/(?<=\| )\[[^\]]*\] /gu, "");
       const words = norm(plain.replace(/\]\{[^}]*\}/gu, ""));
-      const heading = !goesOn && /^#{1,9} /u.test(rest) ? { heading: true as const } : {};
+      const marks = goesOn ? null : /^#{1,9}(?= )/u.exec(rest);
+      const heading = marks === null ? {} : { heading: marks[0].length };
       const item = !goesOn && /^ *- /u.test(rest) ? { item: true as const } : {};
       const breaks = BREAK.test(rest) ? { breaks: true as const } : {};
       const look = /^\[([^\]]*)\] /u.exec(raw)?.[1]?.split(" · ") ?? [];
@@ -379,7 +380,7 @@ const ENTRY_LINE = "field toc ";
  * would match their heading's line instead.
  */
 export function withoutEntries(pages: readonly PageText[], lines: readonly BodyLine[]): PageText[] {
-  const headings = new Set(lines.flatMap((l) => (l.heading === true ? [l.words] : [])));
+  const headings = new Set(lines.flatMap((l) => (l.heading !== undefined ? [l.words] : [])));
   const shown = new Set(
     lines.flatMap((l) =>
       l.words.startsWith(ENTRY_LINE) ? [l.words.slice(ENTRY_LINE.length)] : [],
@@ -590,9 +591,9 @@ export function strandedNotes(
     const own = lines.filter((l) => l.anchor === note.anchor);
     const next = lines.slice(s.first + 1).find((l) => l.anchor !== note.anchor);
     if (
-      note.heading === true ||
+      note.heading !== undefined ||
       note.item === true ||
-      (next !== undefined && next.heading !== true)
+      (next !== undefined && next.heading === undefined)
     )
       return;
     const words = own.flatMap((l) => l.words.split(" ")).filter((w) => w !== "").length;
@@ -627,11 +628,11 @@ export function strandedTails(
     const n = drawn[i] ?? 0;
     if (s === null || prev === null || prev === undefined || pages[i - 1] !== page - 1) return [];
     if (n === 0 || n > TAIL || named.has(page) || lines[s.first]?.row?.labels) return [];
-    const head = lines.findLastIndex((l, k) => k < s.first && l.heading === true);
-    if (head < 0 || head > prev.last || lines.slice(s.first, s.last + 1).some((l) => l.heading))
+    const head = lines.findLastIndex((l, k) => k < s.first && l.heading !== undefined);
+    if (head < 0 || head > prev.last || lines.slice(s.first, s.last + 1).some((l) => l.heading !== undefined))
       return [];
     const next = lines.slice(s.last + 1).find((l) => l.words !== "" && l.breaks !== true);
-    if (next !== undefined && next.heading !== true) return [];
+    if (next !== undefined && next.heading === undefined) return [];
     const first = lines[s.first]?.anchor;
     // The drawn line before them: a ⟦table⟧ line draws none.
     const before = lines.findLast(
@@ -639,7 +640,7 @@ export function strandedTails(
     );
     const table = before?.row?.table;
     const keep =
-      before === undefined || before.heading === true
+      before === undefined || before.heading !== undefined
         ? null
         : table === undefined
           ? `[keep with next] on the line before them, {${before.anchor}}, keeps it with them`
@@ -673,7 +674,7 @@ function opensPage(lines: readonly BodyLine[], k: number): boolean {
 function endAfter(lines: readonly BodyLine[], k: number): string | null {
   const next = lines.slice(k + 1).find((l) => l.words !== "");
   if (next === undefined) return "the document's end";
-  if (next.heading === true && next.pageBreak === true)
+  if (next.heading !== undefined && next.pageBreak === true)
     return "the next heading, which starts a new page";
   return breaksPage(next) || next.pageBreak === true ? "a page break" : null;
 }
@@ -711,7 +712,7 @@ export function fullEnds(
     if (after === null || text === undefined) return [];
     const left = (text - foot) / step;
     if (left > SPARE) return [];
-    const head = lines.findLast((l, k) => k <= s.last && l.heading === true);
+    const head = lines.findLast((l, k) => k <= s.last && l.heading !== undefined);
     const fix =
       last.spacing === undefined
         ? `make room on page ${page}: where the words are yours to shorten, condense the section by a line or two; a person's own account, or wording the document must carry, is not cut for this`
@@ -783,7 +784,7 @@ export function wholeGaps(
     const table =
       open?.row !== undefined && rowsIn(lines, open.row.table)[0] === open.anchor
         ? open.row.table
-        : open?.heading === true && under?.table !== undefined
+        : open?.heading !== undefined && under?.table !== undefined
           ? under.anchor
           : null;
     const own = lines.find((l) => l.anchor === table && l.table !== undefined);

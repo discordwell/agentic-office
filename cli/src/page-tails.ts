@@ -50,7 +50,7 @@ export function tails({ pages, lines, placing }: Laid): Tail[] {
 
 /** A line that is no plain text: a row, a heading, a break or a picture. */
 const isFixed = (l: BodyLine): boolean =>
-  l.row !== undefined || l.table !== undefined || l.heading === true || l.breaks === true || l.draws.object === true;
+  l.row !== undefined || l.table !== undefined || l.heading !== undefined || l.breaks === true || l.draws.object === true;
 
 /** Whether a line can stand among those to sign: it leaves a place to write, or names who does. */
 const isLabel = (l: BodyLine | undefined): boolean =>
@@ -125,7 +125,7 @@ function gains(laid: Laid, at: number, last: number): { readonly at: number; rea
   const out: { at: number; empty: boolean }[] = [];
   for (let k = last; k > first; k--) {
     const l = lines[k];
-    if (l === undefined || l.row !== undefined || l.table !== undefined || l.heading === true) continue;
+    if (l === undefined || l.row !== undefined || l.table !== undefined || l.heading !== undefined) continue;
     if (l.draws.words.length === 0 && l.draws.object !== true && l.breaks !== true) {
       out.push({ at: k, empty: true });
       continue;

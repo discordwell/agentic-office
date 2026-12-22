@@ -26,53 +26,72 @@ function headings(lines: readonly BodyLine[]): Set<number> {
     return l.draws.bold === true && next !== undefined && next.draws.bold !== true ? [i] : [];
   });
   return new Set([
-    ...lines.flatMap((l, i) => (l.heading === true ? [i] : [])),
+    ...lines.flatMap((l, i) => (l.heading !== undefined ? [i] : [])),
     ...(hand.length >= BY_HAND ? hand : []),
   ]);
 }
 
-/** The lines that end a page and head the text on the next: headings one under the other, and a short line under them. */
+/** The lines that end a page and head what the next starts with: headings one under the other, and a few words under them. */
 interface Foot {
   readonly heads: readonly number[];
-  /** The one short line under them, a date or a name; none where a heading ends the page. */
-  readonly short?: number;
+  /** The short lines under them, a date, a name; none where a heading ends the page. */
+  readonly shorts: readonly number[];
 }
 
-function footOf({ lines, placing }: Laid, e: PageEnd, i: number, heads: ReadonlySet<number>): Foot | null {
-  const last = lines[e.last];
-  const next = lines[e.next];
-  const under = !heads.has(e.last);
-  if (under && (last === undefined || !isShort(last) || (placing.of[i] ?? []).filter((k) => k === e.last).length > 1))
-    return null;
-  // A heading with one line under it, before the next heading, has all its text, and a list's first item is text.
-  if (under && (next === undefined || heads.has(e.next) || last?.item === true)) return null;
+/** A heading with this many short lines under it at a page's foot still stands there without its text. */
+const SHORTS = 2;
+
+/** Whether the folder line `at` is a few words of its own that page `i` draws on one line; a list's item is text. */
+const isShortOn = ({ lines, placing }: Laid, i: number, at: number): boolean => {
+  const l = lines[at];
+  return l !== undefined && l.item !== true && isShort(l) && (placing.of[i] ?? []).filter((k) => k === at).length === 1;
+};
+
+/** Whether the next page's first line goes on with what the heading `head` starts, and is no heading beside or over it. */
+const isUnder = (lines: readonly BodyLine[], head: number, next: number, heads: ReadonlySet<number>): boolean =>
+  !heads.has(next) || (lines[next]?.heading ?? 0) > (lines[head]?.heading ?? Infinity);
+
+function footOf(laid: Laid, e: PageEnd, i: number, heads: ReadonlySet<number>): Foot | null {
+  const { lines, placing } = laid;
+  const shorts: number[] = [];
+  let k = e.last;
+  for (; !heads.has(k) && shorts.length < SHORTS && isShortOn(laid, i, k); k--) shorts.unshift(k);
+  // Short lines before a heading beside or over theirs are all the text it has: the page ends where it should.
+  if (shorts.length > 0 && (lines[e.next] === undefined || !isUnder(lines, k, e.next, heads))) return null;
   const out: number[] = [];
-  for (let k = under ? e.last - 1 : e.last; heads.has(k); k--) out.unshift(k);
+  for (; heads.has(k); k--) out.unshift(k);
   if (out.length === 0 || (out[0] ?? 0) <= (placing.ends[i - 1]?.next ?? 0)) return null;
-  return { heads: out, ...(under ? { short: e.last } : {}) };
+  return { heads: out, shorts };
 }
 
 const named = (laid: Laid, i: number, at: number): string => `${nameOf(laid.lines, at)} ${quoted(laid, i, at)}`;
 
-/** What a page's foot shows, and the word that takes its lines to their text. */
-function footSaid(laid: Laid, e: PageEnd, i: number, { heads, short }: Foot): Pick<PageNote, "seen" | "fix"> | null {
+/** The headings and the short lines under them, by name. */
+function footNamed(laid: Laid, i: number, { heads, shorts }: Foot): string {
+  const all = (at: readonly number[]): string => at.map((k) => named(laid, i, k)).join(" and ");
+  const [headings, them] = heads.length === 1 ? ["heading", "it"] : ["headings", "them"];
+  const lines = shorts.length === 1 ? "one short line" : "two short lines";
+  return `the ${headings} ${all(heads)}${shorts.length === 0 ? "" : ` and the ${lines} under ${them}, ${all(shorts)}`}`;
+}
+
+/** What a page's foot shows, and the word that takes its lines to what they head, `next` where that is a heading too. */
+function footSaid(laid: Laid, e: PageEnd, i: number, foot: Foot, next: boolean): Pick<PageNote, "seen" | "fix"> | null {
   const { lines } = laid;
   const under = empties(lines, e);
-  const all = short === undefined ? heads : [...heads, short];
+  const all = [...foot.heads, ...foot.shorts];
   const loose = all.filter((k) => lines[k]?.keeps !== true).map((k) => nameOf(lines, k));
   if (loose.length === 0 && under.length === 0) return null;
-  const names = heads.map((k) => named(laid, i, k)).join(" and ");
   const one = all.length === 1;
-  const heading = `the ${heads.length === 1 ? "heading" : "headings"} ${names}`;
-  const what = short === undefined ? heading : `${heading} and the one short line under ${heads.length === 1 ? "it" : "them"}, ${named(laid, i, short)}`;
-  const empty = `the empty ${under.length === 1 ? "line" : "lines"} ${under.map((k) => nameOf(lines, k)).join(", ")} under ${one ? "it" : "them"}`;
-  const them = one ? "the heading" : "them";
+  const [are, it, its] = one ? ["line is", "it", "its"] : ["lines are", "them", "their"];
+  const starts = next ? `the next heading, ${named(laid, i + 1, e.next)},` : `the text under ${it}`;
+  const empty = `the empty ${under.length === 1 ? "line" : "lines"} ${under.map((k) => nameOf(lines, k)).join(", ")} under ${it}`;
+  const there = `there with ${next ? "it" : `${its} text`}`;
   return {
-    seen: `its last ${one ? "line is" : "lines are"} ${what}, and the text under ${one ? "it" : "them"} starts page ${e.page + 1}`,
+    seen: `its last ${are} ${footNamed(laid, i, foot)}, and ${starts} starts page ${e.page + 1}`,
     fix:
       loose.length === 0
-        ? `Without ${empty}, ${one ? "the heading goes" : "they go"} there with ${one ? "its" : "their"} text`
-        : `[keep with next] on ${loose.join(", ")}${under.length === 0 ? "" : `, without ${empty},`} takes ${them} there with ${one ? "its" : "their"} text`,
+        ? `Without ${empty}, ${one ? "the heading goes" : "they go"} ${there}`
+        : `[keep with next] on ${loose.join(", ")}${under.length === 0 ? "" : `, without ${empty},`} takes ${one ? "the heading" : "them"} ${there}`,
   };
 }
 
@@ -86,7 +105,7 @@ function headingNotes(laid: Laid): PageNote[] {
   return placing.ends.flatMap((e, i): PageNote[] => {
     if (e === null || e.within || asked(lines, e)) return [];
     const foot = footOf(laid, e, i, heads);
-    const said = foot === null ? null : footSaid(laid, e, i, foot);
+    const said = foot === null ? null : footSaid(laid, e, i, foot, heads.has(e.next));
     if (foot === null || said === null) return [];
     const key = `heading ${nameOf(lines, foot.heads.at(-1) ?? 0)}`;
     return [{ key, page: e.page, at: `page ${e.page}`, ...said }];

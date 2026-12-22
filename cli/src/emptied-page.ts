@@ -9,9 +9,9 @@ const EMPTY = 0.5;
 
 /** Whether the file starts its parts on pages of their own: another heading than the one at `at` follows a page break. */
 const inParts = (lines: readonly BodyLine[], at: number): boolean =>
-  lines[at]?.heading === true &&
+  lines[at]?.heading !== undefined &&
   lines.some((l, next) => {
-    if (l.heading !== true || next === at) return false;
+    if (l.heading === undefined || next === at) return false;
     const last = lines.slice(0, next).findLastIndex((x) => x.draws.words.length > 0);
     return last >= 0 && asked(lines, { page: 0, last, next, within: false });
   });

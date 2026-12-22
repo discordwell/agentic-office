@@ -51,7 +51,7 @@ function endings(lines: readonly BodyLine[]): Foot[] {
     const text = l.breaks !== true && l.row === undefined && l.table === undefined;
     const last: boolean = ends || words !== l.words;
     const number: boolean = text && last && NUMBER.test(words);
-    if (text && last && l.heading !== true && l.item !== true) out.unshift({ at, words, number });
+    if (text && last && l.heading === undefined && l.item !== true) out.unshift({ at, words, number });
     ends = l.breaks === true || l.pageBreak === true || number;
   }
   return out;
