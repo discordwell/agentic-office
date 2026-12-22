@@ -8,7 +8,7 @@
 import type { RefusalReason } from "@agentic-office/contracts";
 import { columnLetters, formatA1, type Area, type PartName } from "@agentic-office/types";
 import type { KeptPart, SheetArea, SheetModel } from "../../sml/index.ts";
-import { elementRange } from "../../xml/index.ts";
+import { decodeAttribute, elementRange } from "../../xml/index.ts";
 import { keptRefers, type KeptBlock } from "../refusals.ts";
 import { childNamed, tokensOf } from "../sheet-xml.ts";
 import { reaches } from "../span.ts";
@@ -84,7 +84,7 @@ function unheld(book: HolderBook, c: AnyChange): KeptBlock | null {
       if (el === undefined) continue;
       if (!own && "kind" in c) {
         const r = elementRange(t, el);
-        const text = t.source.slice(r.from, r.to);
+        const text = decodeAttribute(t.source.slice(r.from, r.to));
         if (!namesSheet(text, c.kind === "rename" ? c.from : c.name)) continue;
       }
       const part: PartName = sheet.part;

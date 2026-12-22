@@ -7,7 +7,7 @@
 import type { RefusalReason } from "@agentic-office/contracts";
 import { quoteSheet, type PartName } from "@agentic-office/types";
 import type { ExtBlock, SheetModel } from "../../sml/index.ts";
-import { elementRange, type XmlTokens } from "../../xml/index.ts";
+import { decodeAttribute, elementRange, type XmlTokens } from "../../xml/index.ts";
 import { shiftStored, siteOf, type FormulaShift } from "../formulas.ts";
 import { formulaUnparsed, keptRefers } from "../refusals.ts";
 import {
@@ -142,7 +142,7 @@ function foreign(p: RulePass, e: ExtBlock): RefusalReason | null {
   const own = p.sheet.key === c.sheet;
   if (own && "kind" in c && c.kind === "delete_sheet") return null;
   if (!own || "kind" in c) {
-    const text = p.t.source.slice(e.src.start, e.src.end);
+    const text = decodeAttribute(p.t.source.slice(e.src.start, e.src.end));
     const name = changedName(p.book.model, c);
     if (!namesSheet(text, `${name}!`) && !namesSheet(text, `${name}'!`)) return null;
   }

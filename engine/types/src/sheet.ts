@@ -150,10 +150,12 @@ export function parseA1(text: string): A1Parse {
   return { ok: true, sheet: split.sheet, ...area };
 }
 
+/** A name that starts as a cell does in Excel's row and column numbers, R1C1, or is a whole row or column of them. */
+const ROW_COLUMN = /^(?:R|C|RC|R\d.*|R?C\d.*)$/iu;
+
 /** A name needs quotes unless it is letters, digits and underscores, starts with a letter or "_", and reads as no cell. */
 export function quoteSheet(name: string): string {
-  const plain =
-    /^[A-Za-z_][A-Za-z0-9_.]*$/u.test(name) && !CELL.test(name) && !/^R\d*C\d*$/iu.test(name);
+  const plain = /^[A-Za-z_][A-Za-z0-9_.]*$/u.test(name) && !CELL.test(name) && !ROW_COLUMN.test(name);
   return plain ? name : `'${name.replaceAll("'", "''")}'`;
 }
 

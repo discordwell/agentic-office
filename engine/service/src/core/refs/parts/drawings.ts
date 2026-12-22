@@ -3,9 +3,10 @@
 // sizes; oneCell moves both corners as its top-left one moves, so it keeps its size in cells; absolute and an
 // absoluteAnchor stay. A corner whose line a delete takes goes to the line the delete leaves there, at offset 0. A
 // delete that takes every line of an anchor is a broken reference: Excel's handling of it is not modeled. A shape's
-// textlink is a reference on its sheet, shifted, renamed and checked as a cell's formula is. xdr:row and xdr:col
-// count from 0.
+// textlink is a reference on its sheet, shifted, renamed and checked as a cell's formula is; the place in the workbook
+// a shape's or picture's link opens takes a renamed sheet's new name. xdr:row and xdr:col count from 0.
 import { columnLetters, quoteSheet, type PartName } from "@agentic-office/types";
+import { relationshipsOf, relationshipsPartOf } from "../../opc/index.ts";
 import type { KeptPart, SheetModel } from "../../sml/index.ts";
 import { textContent, type XmlTokens } from "../../xml/index.ts";
 import { shiftStored, siteOf, type FormulaShift } from "../formulas.ts";
@@ -14,6 +15,7 @@ import {
   attrAt,
   attrSplice,
   childNamed,
+  childrenNamed,
   localOf,
   textOf,
   textSplice,
@@ -27,8 +29,9 @@ import {
   type HolderChange,
   type HolderResult,
   type ReferenceHolder,
+  type SheetRename,
 } from "../types.ts";
-import { changedName, namesSheet, tableSheets, tabFormula } from "./sheet-change.ts";
+import { changedName, namesSheet, renamedPlace, tableSheets, tabFormula } from "./sheet-change.ts";
 import { descendantsNamed } from "./xml.ts";
 
 interface Corner {
@@ -136,6 +139,35 @@ function textlinks(p: Pass, c: AnyChange): HolderResult | null {
   return null;
 }
 
+/** A link's target with its %20 and the like read; as written where it holds a % that stands for nothing. */
+function unescapedTarget(target: string): string {
+  try {
+    return decodeURIComponent(target);
+  } catch {
+    return target;
+  }
+}
+
+/** The places in the workbook that a drawing's shapes and pictures link to, `#Sales!A1`, after a sheet's rename. */
+function shapeLinks(book: HolderBook, d: { part: KeptPart; sheet: SheetModel }, out: EditsBuilder, c: SheetRename): HolderResult | null {
+  const links = relationshipsOf(book.doc, d.part.part).filter((r) => r.target.startsWith("#"));
+  if (links.length === 0) return null;
+  const rels = relationshipsPartOf(d.part.part);
+  const t = tokensOf(book.doc, rels);
+  for (const el of childrenNamed(t, t.root, "Relationship")) {
+    const target = attrAt(t, el, "Target");
+    if (target === null || !target.value.startsWith("#")) continue;
+    const was = unescapedTarget(target.value);
+    const now = renamedPlace(was, c);
+    const at = `a link of a drawing on ${d.sheet.name}`;
+    if (now === null) return { refused: formulaUnparsed(c, [at]) };
+    if (now === was) continue;
+    out.splice(rels, attrSplice(t, el, "Target", now.replace(/[% ]/gu, encodeURIComponent)));
+    out.rewrites.push({ at, holder: "hyperlinks", now, where: null });
+  }
+  return null;
+}
+
 function drawingsOf(book: HolderBook): { readonly part: KeptPart; readonly sheet: SheetModel }[] {
   return book.model.kept.flatMap((k) => {
     const sheet = book.model.sheets.find((s) => s.key === k.sheet);
@@ -154,7 +186,8 @@ function rewrite(book: HolderBook, c: AnyChange): HolderResult {
     if (!("kind" in c) && d.sheet.key === c.sheet)
       for (const local of ["twoCellAnchor", "oneCellAnchor"])
         for (const a of descendantsNamed(t, local)) anchorEdits(p, a, c);
-    const refused = textlinks(p, c);
+    const refused =
+      textlinks(p, c) ?? ("kind" in c && c.kind === "rename" ? shapeLinks(book, d, out, c) : null);
     if (refused !== null) return refused;
   }
   return out.done();

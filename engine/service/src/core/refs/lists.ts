@@ -6,9 +6,8 @@
 // hyperlink's location on every sheet with the new name; a hyperlink to a deleted sheet stays, as Excel keeps one
 // that no longer leads anywhere (inferred).
 import { quoteSheet, type Area } from "@agentic-office/types";
-import { renameSheet } from "../formula/index.ts";
 import type { XmlTokens } from "../xml/index.ts";
-import { namesSheet } from "./parts/sheet-change.ts";
+import { renamedPlace } from "./parts/sheet-change.ts";
 import { formulaUnparsed } from "./refusals.ts";
 import {
   areaText,
@@ -120,13 +119,12 @@ function renamedLocations(book: HolderBook, c: SheetRename): HolderResult {
     if (list === undefined) continue;
     for (const el of childrenNamed(t, list, "hyperlink")) {
       const loc = attrAt(t, el, "location");
-      if (loc === null || !namesSheet(loc.value, c.from)) continue;
-      const r = renameSheet(loc.value, c.from, c.to);
+      const now = loc === null ? "" : renamedPlace(loc.value, c);
       const at = `hyperlink ${quoteSheet(sheet.name)}!${attrAt(t, el, "ref")?.value ?? ""}`;
-      if (r === null) return { refused: formulaUnparsed(c, [at]) };
-      if (!r.changed) continue;
-      out.splice(sheet.part, attrSplice(t, el, "location", r.text));
-      out.rewrites.push({ at, holder: "hyperlinks", now: r.text, where: null });
+      if (now === null) return { refused: formulaUnparsed(c, [at]) };
+      if (loc === null || now === loc.value) continue;
+      out.splice(sheet.part, attrSplice(t, el, "location", now));
+      out.rewrites.push({ at, holder: "hyperlinks", now, where: null });
     }
   }
   return out.done();

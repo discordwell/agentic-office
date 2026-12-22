@@ -48,6 +48,7 @@ import type { WorkbookLayout } from "./layout.ts";
 import { openedLines } from "./lines.ts";
 import { goneSheets } from "./gone.ts";
 import { marksSaid } from "./marks-said.ts";
+import { namedInText } from "./named-in-text.ts";
 import { xlsxReceipt } from "./receipt.ts";
 import { filesKept, renamesFirst } from "./renames-first.ts";
 import type { Sent } from "./send.ts";
@@ -236,6 +237,7 @@ function answered(
       ...filterShort(s.now.model, after.layout, written),
       ...marksSaid(p.file, s.now.model, after.layout.model),
       ...goneSheets(p.file, s.now.model, after.layout.model, written),
+      ...namedInText(after.layout.model, written),
     ],
     sent,
     before: s.now.model,

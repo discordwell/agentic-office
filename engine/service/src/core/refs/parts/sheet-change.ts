@@ -2,7 +2,7 @@
 // new name, quoted as it needs; a delete leaves the text and names each reference that reads the sheet, a structured
 // reference to a table on it among them, as a broken reference. A 3D reference whose span holds the deleted sheet
 // refuses the op, since Excel would move its end or drop the sheet from it (inferred).
-import type { SheetKey } from "@agentic-office/types";
+import { quoteSheet, type SheetKey } from "@agentic-office/types";
 import {
   renameTokens,
   tokenizeFormula,
@@ -11,7 +11,7 @@ import {
 } from "../../formula/index.ts";
 import type { WorkbookModel } from "../../sml/index.ts";
 import type { FormulaShift } from "../formulas.ts";
-import type { AnyChange, SheetRemoval, TabChange } from "../types.ts";
+import type { AnyChange, SheetRemoval, SheetRename, TabChange } from "../types.ts";
 
 const same = (a: string | null, b: string): boolean =>
   a !== null && a.toLowerCase() === b.toLowerCase();
@@ -66,9 +66,29 @@ export function tabFormula(
   return ok(stored, stored, broken);
 }
 
-/** The text names the sheet: a fail-closed test for a formula the tokenizer cannot read. */
-export const namesSheet = (text: string, name: string): boolean =>
-  text.toLowerCase().includes(name.toLowerCase());
+/** The text names the sheet, quoted or not: a fail-closed test for a formula the tokenizer cannot read. */
+export function namesSheet(text: string, name: string): boolean {
+  const [t, n] = [text.toLowerCase(), name.toLowerCase()];
+  return t.includes(n) || t.includes(n.replaceAll("'", "''"));
+}
+
+/**
+ * A link's place in the workbook, `Sales!A1` or `'Q1 plan'!A1`, with the renamed sheet's new name; as it is when it
+ * names another sheet, another workbook or none; null when it names the sheet in a form that cannot be read. Some
+ * writers leave the quotes off a name that needs them, or put a # before the place.
+ */
+export function renamedPlace(place: string, c: SheetRename): string | null {
+  const hash = place.startsWith("#") ? "#" : "";
+  const bare = place.slice(hash.length);
+  const bang = bare.lastIndexOf("!");
+  const head = bare.slice(0, Math.max(0, bang));
+  const quoted = /^'((?:[^']|'')+)'$/u.exec(head)?.[1];
+  if (same(quoted?.replaceAll("''", "'") ?? head, c.from)) return `${hash}${quoteSheet(c.to)}${bare.slice(bang)}`;
+  if (head.startsWith("[")) return place;
+  const t = tokenizeFormula(bare);
+  if (t.ok) return `${hash}${renameTokens(t.tokens, c.from, c.to).text}`;
+  return namesSheet(bare, c.from) ? null : place;
+}
 
 /** The name of the sheet a change is about, as a formula's text names it before the change. */
 export function changedName(model: WorkbookModel, c: AnyChange): string {
