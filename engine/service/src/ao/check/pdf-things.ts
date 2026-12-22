@@ -3,7 +3,7 @@
 // the file would miss them.
 import type { FieldModel, OutlineItem } from "@agentic-office/contracts";
 import type { PageKey, Rect } from "@agentic-office/types";
-import { dictOf, type ObjectDoc } from "../../core/pdf/objects/index.ts";
+import { arrayOf, dictOf, numOf, type ObjectDoc, type PdfValue } from "../../core/pdf/objects/index.ts";
 import { destOf, destPage } from "../../core/pdf/pages/outline.ts";
 import { annotsOf } from "../../core/pdf/pages/page.ts";
 import { at, boxOf, pageTree, resolve, textString, toDisplay, type PageModel, type PdfModel, type TextLine } from "../../core/pdf/read/index.ts";
@@ -40,6 +40,14 @@ export interface Link {
   readonly words: string;
   /** Where it lies on its page as it is shown; null where the file does not say. */
   readonly box: Rect | null;
+  /** Whether a viewer draws a frame round it. */
+  readonly framed: boolean;
+}
+
+/** A link's frame is one point wide and black where the file says nothing of it; one of no width or no colour is not drawn. */
+function framed(doc: ObjectDoc, link: PdfValue | null): boolean {
+  const width = numOf(at(doc, at(doc, link, "BS"), "W")) ?? numOf(arrayOf(at(doc, link, "Border"))?.[2] ?? null) ?? 1;
+  return width > 0 && arrayOf(at(doc, link, "C"))?.length !== 0;
 }
 
 /** The links of a file that lead somewhere: one to a page the file has no more is none. */
@@ -52,11 +60,12 @@ export function linksOf({ doc, model }: PdfRead): Link[] {
       if (d === null || on === undefined) return [];
       const rect = boxOf(doc, at(doc, resolve(doc, entry), "Rect"));
       const box = rect === null ? null : toDisplay(node, rect);
+      const look = { on, box, framed: framed(doc, resolve(doc, entry)) };
       const uri = at(doc, at(doc, resolve(doc, entry), "A"), "URI");
-      if (uri?.t === "str") return [{ on, to: null, words: textString(uri.v), box }];
+      if (uri?.t === "str") return [{ ...look, to: null, words: textString(uri.v) }];
       const page = destPage(destOf(doc, d));
       const to = page === null ? undefined : pageOf.get(page);
-      return to === undefined ? [] : [{ on, to, words: box === null ? "" : wordsIn(on, box), box }];
+      return to === undefined ? [] : [{ ...look, to, words: box === null ? "" : wordsIn(on, box) }];
     });
   });
 }

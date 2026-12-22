@@ -108,7 +108,7 @@ function linksApart(on: number | null, es: readonly Entry[], page: (e: Entry) =>
     ...(astray.length === 0 ? [] : [`open the wrong page at ${some(astray.map((e) => `${quoted(e.words)} (page ${(e.opens ?? 0) + 1} of the file, not ${page(e) + 1})`))}`]),
     ...(bare.length === 0 ? [] : [`have no link at ${some(bare.map((e) => `${quoted(e.words)} (page ${page(e) + 1} of the file)`))}, where the other entries have one`]),
   ];
-  const fix = on === null ? "Let each bookmark open the page its heading is on" : "Set a link over each entry, to the page its heading is on";
+  const fix = on === null ? "Let each bookmark open the page its heading is on" : "Set a link over each entry, without a frame (/Border [0 0 0]), to the page its heading is on";
   return line("links apart", on, es, seen.join(", and "), fix);
 }
 
