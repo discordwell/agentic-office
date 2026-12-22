@@ -38,6 +38,7 @@ import { inksOf, pixelsIn } from "./image-parts.ts";
 import { langsOf, languagesLine } from "./languages.ts";
 import { masterFacts, NO_MASTERS } from "./master-facts.ts";
 import { sizeFacts } from "./text-size.ts";
+import { titleEvens } from "./title-even.ts";
 import { NO_TITLE, titleless } from "./titleless.ts";
 import { oneFigures } from "./one-figure.ts";
 import { sizesGiven } from "./own-looks.ts";
@@ -268,6 +269,7 @@ export function withDepartures(
     runs: new Map(x.slides.flatMap((_, i) => [...runFacts(deck.model, i)])),
     sizes: new Map(x.slides.flatMap((_, i) => [...sizeFacts(deck.model, i)])),
   };
+  const evens = titleEvens(deck.model, fits);
   const facts = new Map<PieceView, string[]>();
   const usualBacks = new Map<string, UsualBack>();
   const styles = new Map<PieceView, string>();
@@ -279,7 +281,8 @@ export function withDepartures(
     if (look !== null) looks.set(v, look);
     const style = styleFact(deck.model, m);
     if (style !== null) styles.set(v, style);
-    const more = lineFacts(c, v, m, ctx);
+    const even = evens.get(m);
+    const more = [...lineFacts(c, v, m, ctx), ...(even === undefined ? [] : [even])];
     if (more.length > 0) facts.set(v, more);
     const words = colors.get(m);
     const back =

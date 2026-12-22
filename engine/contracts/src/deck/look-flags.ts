@@ -7,16 +7,13 @@ import { EmuSchema } from "./model-values.ts";
 
 export type LookFlag =
   /**
-   * A title whose last line is one word (`alone`) or whose lines part a figure from its word; `wider`: how much wider
-   * a box keeps them together, null when 2 in would not; `balanced`: for a word alone, the title with a ↵ (a line
-   * break) for the space that gives it balanced lines, null when none does.
+   * A title whose lines part a figure from its word; `wider`: how much wider a box keeps them together, null when 2 in
+   * would not.
    */
   | {
       readonly flag: "title_break";
       readonly words: string;
-      readonly alone: boolean;
       readonly wider: Emu | null;
-      readonly balanced: string | null;
     }
   /**
    * A title written with a ↵ (a line break) whose part `words` wraps, so it is drawn on `lines` lines; `wider`: how
@@ -85,9 +82,7 @@ export const LookFlagSchema: Schema<LookFlag> = z.discriminatedUnion("flag", [
   z.strictObject({
     flag: z.literal("title_break"),
     words: z.string(),
-    alone: z.boolean(),
     wider: z.nullable(EmuSchema),
-    balanced: z.nullable(z.string()),
   }),
   z.strictObject({
     flag: z.literal("title_wraps"),

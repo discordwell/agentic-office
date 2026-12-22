@@ -298,18 +298,11 @@ function sparseText(f: Extract<DeckFlag, { flag: "sparse_box" }>): string {
 }
 
 function titleBreakText(f: Extract<DeckFlag, { flag: "title_break" }>): string {
-  const what = f.alone
-    ? `title's last line is one word, "${f.words}":`
-    : `title breaks "${f.words}" across lines:`;
   const fix =
     f.wider === null
       ? "a no-break space in it keeps it together"
       : `${inch(f.wider)} in wider keeps it together, or a no-break space in it`;
-  const even =
-    f.balanced === null
-      ? ""
-      : `a line break where ↵ stands in "${f.balanced}" gives balanced lines; `;
-  return `⚑ ${what} ${even}${fix}`;
+  return `⚑ title breaks "${f.words}" across lines: ${fix}`;
 }
 
 /** A title's ⚑ for a part between its line breaks that wraps; `quoted` writes the title with its ↵ as the reader reads it. */

@@ -130,13 +130,8 @@ export function flagLine(
   if (f.flag === "title_wraps")
     return titleWrapsText({ ...f, words: oneLine(f.words) }, (t) => `"${oneLine(t)}" (↵ a line break)`);
   if (f.flag === "title_break") {
-    const even =
-      f.balanced === null ? "" : `"${oneLine(f.balanced)}" (↵ a line break) gives balanced lines; `;
-    const what = f.alone
-      ? `title's last line is one word, "${oneLine(f.words)}": ${even}⍽ (a no-break space) for the space before it`
-      : `title breaks "${oneLine(f.words)}" across lines: ⍽ (a no-break space) for the space inside it`;
     const wider = f.wider === null ? "" : `, or a box ${inch(f.wider)} in wider,`;
-    return `⚑ ${what}${wider} keeps it together`;
+    return `⚑ title breaks "${oneLine(f.words)}" across lines: ⍽ (a no-break space) for the space inside it${wider} keeps it together`;
   }
   return flagText(f, pieces, []);
 }

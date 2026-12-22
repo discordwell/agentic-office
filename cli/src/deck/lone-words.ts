@@ -1,12 +1,12 @@
 // What a save's boxes break where the deck's do not. A word a box made or narrowed breaks inside itself, as one wider
 // than the box breaks, named with what gives it room. A body line a box leaves one or two words alone on: in a box the
-// save made, or made narrower, a paragraph of four words or more that now ends on a line of one or two, and did not at
-// the box's old width, as cards narrowed to take one more leave "month" alone. And a new or rewritten paragraph that
+// save made narrower, a paragraph of four words or more that now ends on a line of one or two, and did not at the box's
+// old width, as cards narrowed to take one more leave "month" alone; in a new box a short last line is no fault. And a new or rewritten paragraph that
 // takes more lines than any other in its box, where every other takes one and its words before the save took one, or
 // a cell than any other in its column, as a new risk wrapped where the deck's are one line each: a wrap the file had
-// is not the save's, nor is one in pieces ao composed. A save's layout names each with a ⚑ under its piece, which names
+// is not the save's, nor is one in pieces ao composed or in a list all new. A save's layout names each with a ⚑ under its piece, which names
 // the width that shows it on one line and says it may stay (one-line.ts); a title is title_break's
-// (core/pieces/look.ts), a composed piece's heading and label compose's own (compose/needs.ts).
+// (core/pieces/title-lines.ts), a composed piece's heading and label compose's own (compose/needs.ts).
 import { brokenWord, layoutBody, packMetrics, type BodyFit } from "@agentic-office/service/core/fit";
 import { COMPOSED, plainText } from "@agentic-office/service/core/pieces";
 import type {
@@ -129,7 +129,8 @@ export function loneWords(
         `⚑ "${oneLine(text)}" breaks "${broken}" inside the word, which is wider than its box: give it a larger w, a smaller \`text N pt\`, or a shorter word`,
         ...(split === null ? [] : [split]),
       ];
-    const now = alone(linesOf(text, body.layout.counts[i] ?? []));
+    // In a box the save made, words wrap where they do: only a box it narrowed broke a line that was whole.
+    const now = old === null ? null : alone(linesOf(text, body.layout.counts[i] ?? []));
     if (now === null || (old !== null && alone(linesOf(text, old.counts[i] ?? [])) !== null))
       return split === null ? [] : [split];
     return [
@@ -206,7 +207,8 @@ function longerLines(
     n: (body.layout.counts[i] ?? []).length,
     typed: typedBreaks([para]),
   }));
-  if (paras.length < 2) return [];
+  // Every line of a box the save made is new: none is longer than those the deck had there.
+  if (paras.length < 2 || before === null) return [];
   /** Whether paragraph i's words before the save took more than one line in this box. */
   const wrapped = (i: number): boolean => {
     const v = views.length === paras.length ? views[i] : undefined;

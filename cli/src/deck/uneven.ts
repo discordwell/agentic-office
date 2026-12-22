@@ -36,7 +36,7 @@ interface Found {
 }
 
 const LOOKS = {
-  title_break: () => "a title whose last line is one word or whose lines part a figure from its word",
+  title_break: () => "a title whose lines part a figure from its word",
   title_wraps: () => "a title with a typed line break and a part that still wraps",
   half_empty: () => "content that ends in the upper half of the slide",
   small_type: (fs: readonly Of<"small_type">[]) => `words of ${sizesOf(fs.map((f) => f.pt))} with room to grow`,
