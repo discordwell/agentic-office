@@ -40,6 +40,8 @@ export interface PageAnswer {
 export type PdfiumJob =
   | ({ readonly kind: "draw" } & DrawJob)
   | { readonly kind: "open"; readonly id: number; readonly pdf: Uint8Array }
+  /** The file written again without its lock, where it opens with no password; the worker keeps nothing of it. */
+  | { readonly kind: "unlock"; readonly pdf: Uint8Array }
   | { readonly kind: "chars" | "objects" | "annots"; readonly id: number; readonly page: number }
   /** The characters and objects of `pages` in their order, as many as are read in a short while and one at least. */
   | { readonly kind: "pages"; readonly id: number; readonly pages: readonly number[] }
@@ -60,6 +62,7 @@ export type PdfiumReply =
   | { readonly kind: "drawn"; readonly reply: DrawReply }
   | { readonly kind: "opened"; readonly pageCount: number }
   | { readonly kind: "refused"; readonly error: number }
+  | { readonly kind: "unlocked"; readonly pdf: Uint8Array | null }
   | { readonly kind: "gone" }
   | { readonly kind: "chars"; readonly chars: CharsAnswer }
   | { readonly kind: "objects"; readonly objects: ObjectsAnswer }

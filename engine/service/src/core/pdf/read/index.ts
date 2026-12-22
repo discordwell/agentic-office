@@ -34,7 +34,7 @@ export type {
   TextLine,
   TextSpan,
 } from "./model.ts";
-export { openPdf, shownDoc } from "./open.ts";
+export { openPdf, openPdfToRead, shownDoc } from "./open.ts";
 export {
   boxOf,
   displaySize,

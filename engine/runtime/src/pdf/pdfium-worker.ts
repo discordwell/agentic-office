@@ -41,6 +41,35 @@ function open(l: WrappedPdfiumModule, id: number, pdf: Uint8Array): PdfiumReply 
   return { kind: "opened", pageCount: opened.pageCount };
 }
 
+/** FPDF_REMOVE_SECURITY of fpdf_save.h: the copy is written without /Encrypt. */
+const REMOVE_SECURITY = 3;
+
+/** What PDFium writes of a document with the lock left out, or null where it does not. */
+function plainCopy(l: WrappedPdfiumModule, doc: number): Uint8Array | null {
+  const writer = l.PDFiumExt_OpenFileWriter();
+  try {
+    if (!l.FPDF_SaveAsCopy(doc, writer, REMOVE_SECURITY)) return null;
+    const size = l.PDFiumExt_GetFileWriterSize(writer);
+    const out = l.pdfium.wasmExports.malloc(size);
+    l.PDFiumExt_GetFileWriterData(writer, out, size);
+    const copy = heap(l).slice(out, out + size);
+    l.pdfium.wasmExports.free(out);
+    return copy;
+  } finally {
+    l.PDFiumExt_CloseFileWriter(writer);
+  }
+}
+
+function unlock(l: WrappedPdfiumModule, pdf: Uint8Array): PdfiumReply {
+  const data = l.pdfium.wasmExports.malloc(pdf.length);
+  heap(l).set(pdf, data);
+  const doc = l.FPDF_LoadMemDocument(data, pdf.length, "");
+  const copy = doc === 0 ? null : plainCopy(l, doc);
+  if (doc !== 0) l.FPDF_CloseDocument(doc);
+  l.pdfium.wasmExports.free(data);
+  return { kind: "unlocked", pdf: copy };
+}
+
 function close(l: WrappedPdfiumModule, id: number): PdfiumReply {
   const d = docs.get(id);
   if (d === undefined) return { kind: "closed" };
@@ -98,6 +127,8 @@ export function handle(job: PdfiumJob): PdfiumReply {
       return { kind: "drawn", reply: drawPages(l, job) };
     case "open":
       return open(l, job.id, job.pdf);
+    case "unlock":
+      return unlock(l, job.pdf);
     case "close":
       return close(l, job.id);
     case "fields": {

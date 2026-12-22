@@ -8,6 +8,9 @@ export interface PdfEngine {
     bytes: Uint8Array,
     deadlineMs: number,
   ): Promise<EngineDoc | { readonly refused: "malformed" | "deadline" | "engine_fault" }>;
+  /** An encrypted file that opens without a password, in a cipher the core does not read, as a plain copy to be read and
+   *  never written back, the objects under their numbers; null where it asks for a password. */
+  unlocked?(bytes: Uint8Array, deadlineMs: number): Promise<Uint8Array | null>;
 }
 /** One open document in PDFium. Pages are 0-based here, as PDFium counts them. */
 export interface EngineDoc {
@@ -188,4 +191,9 @@ export const PDFIUM_CALLS: readonly string[] = [
   "FPDFText_GetCharOrigin",
   "FPDFText_GetFontWeight",
   "FPDFText_GetMatrix",
+  "FPDF_SaveAsCopy",
+  "PDFiumExt_OpenFileWriter",
+  "PDFiumExt_GetFileWriterSize",
+  "PDFiumExt_GetFileWriterData",
+  "PDFiumExt_CloseFileWriter",
 ];

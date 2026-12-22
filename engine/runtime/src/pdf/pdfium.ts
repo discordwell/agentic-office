@@ -85,11 +85,15 @@ export function pdfiumEngine(
       const reads = readsOf(bytes);
       return { ...doc, chars: once(reads.chars, doc.chars), objects: once(reads.objects, doc.objects) };
     },
+    async unlocked(bytes, deadlineMs) {
+      const r = await host.call({ kind: "unlock", pdf: bytes }, deadlineMs);
+      return r.ok && r.value.kind === "unlocked" ? r.value.pdf : null;
+    },
     close: () => host.close(),
   };
 }
 
-type Asked = Exclude<PdfiumJob, { readonly kind: "draw" | "open" | "exports" }>;
+type Asked = Exclude<PdfiumJob, { readonly kind: "draw" | "open" | "unlock" | "exports" }>;
 
 function engineDoc(
   host: WorkerHost<PdfiumJob, PdfiumReply>,

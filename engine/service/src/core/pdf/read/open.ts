@@ -1,7 +1,7 @@
 // A PDF opened for reading: the object layer's document, and PDFium's as the core's page numbers name it. Where the page
 // tree lists a page twice a viewer counts it twice, as PDFium does, and the core once: without this every page after it
 // would be read, drawn and marked as the one before. And without what stands on a layer that is switched off.
-import type { EngineDoc, PdfEngine } from "@agentic-office/contracts";
+import { PDF_OPEN_LIMITS, type EngineDoc, type PdfEngine } from "@agentic-office/contracts";
 import { openPdfFile, type ObjectDoc, type PdfOpened, type PdfOpenLimits } from "../objects/index.ts";
 import { withoutLayersOff, type ShownDoc } from "./layers-off.ts";
 import { pageListing } from "./pages.ts";
@@ -34,4 +34,16 @@ export async function openPdf(
 ): Promise<PdfOpened> {
   const opened = await openPdfFile(bytes, engine, limits);
   return opened.ok ? { ...opened, engine: shownDoc(opened.doc, opened.engine) } : opened;
+}
+
+/**
+ * A PDF opened to be read and not written: one locked against changes that asks nobody for a password opens too where its
+ * cipher is one the core does not read (RC4, AES-256), as the plain copy PDFium makes of it. `unlocked` says so: its
+ * bytes are not the file's, so no signature is held to them.
+ */
+export async function openPdfToRead(bytes: Uint8Array, engine: PdfEngine): Promise<{ readonly opened: PdfOpened; readonly unlocked: boolean }> {
+  const opened = await openPdf(bytes, engine);
+  const cipher = !opened.ok && opened.refusal.reason === "encrypted" && (opened.refusal.case === "rc4" || opened.refusal.case === "revision");
+  const plain = cipher ? ((await engine.unlocked?.(bytes, PDF_OPEN_LIMITS.openMs)) ?? null) : null;
+  return plain === null ? { opened, unlocked: false } : { opened: await openPdf(plain, engine), unlocked: true };
 }

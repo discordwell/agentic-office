@@ -3,7 +3,7 @@
 import type { PdfEngine } from "@agentic-office/contracts";
 import { namedPdfAnchors } from "../../core/anchors/index.ts";
 import { readForm } from "../../core/pdf/form/index.ts";
-import { openPdf, pageTree, readPdf, type PageModel, type PdfModel, type TextLine } from "../../core/pdf/read/index.ts";
+import { openPdfToRead, pageTree, readPdf, type PageModel, type PdfModel, type TextLine } from "../../core/pdf/read/index.ts";
 import { unshownIn } from "../../core/pdf/words/index.ts";
 import { unshownFix, unshownSeen } from "../pdf/unshown-words.ts";
 import { answers } from "./pdf-answers.ts";
@@ -14,10 +14,11 @@ import { cut, goneFrom, goneSaid, some, type Finding } from "./things.ts";
 
 /** The file read for the check, or why it does not open. */
 export async function pdfRead(bytes: Uint8Array, engine: PdfEngine): Promise<PdfRead | string> {
-  const opened = await openPdf(bytes, engine);
+  const { opened, unlocked } = await openPdfToRead(bytes, engine);
   if (!opened.ok) return "detail" in opened.refusal ? opened.refusal.detail : "it is encrypted, with a password or in a way ao does not read";
   try {
-    return { doc: opened.doc, model: await readPdf(opened, { anchors: namedPdfAnchors(), form: readForm, earlier: null }) };
+    const model = await readPdf(opened, { anchors: namedPdfAnchors(), form: readForm, earlier: null });
+    return { doc: opened.doc, model: unlocked ? { ...model, signatures: [] } : model };
   } finally {
     opened.engine.close();
   }
