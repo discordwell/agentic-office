@@ -41,14 +41,14 @@ async function lineOf(file: string, starts: string): Promise<string | undefined>
 
 describe("a text box's words", () => {
   it.each([
-    ["a DrawingML box", boxRun(COVER), '"Skelby Boat Club" · "Season guide 2041"'],
-    ["a VML box", vmlBoxRun(COVER), '"Skelby Boat Club" · "Season guide 2041"'],
+    ["a DrawingML box", boxRun(COVER), '"Skelby Boat Club" · "Season guide 2041"⟧'],
+    ["a VML box", vmlBoxRun(COVER), '"Skelby Boat Club" · "Season guide 2041"⟧'],
     [
       "two boxes in a group",
       groupRun([para(run("Skelby Boat Club")), para(run("Members only"))]),
-      '"Skelby Boat Club" · "Members only"',
+      '"Skelby Boat Club" · "Members only"⟧',
     ],
-    ["a field's stored result", boxRun(para(run("Page "), PAGE)), '"Page 3"'],
+    ["a field's stored result", boxRun(para(run("Page "), PAGE)), '"Page 3" · kept as is⟧'],
     [
       "words once a pending change is accepted",
       boxRun(
@@ -58,10 +58,10 @@ describe("a text box's words", () => {
           `<w:ins w:id="6" w:author="Ysmay Orde" w:date="2041-02-03T08:00:00Z">${run("weekly")}</w:ins>`,
         ),
       ),
-      '"Open weekly"',
+      '"Open weekly"⟧',
     ],
   ])("show on its line: %s", async (_, box, words) => {
-    expect(await lineOf(guide(box), "⟦text box")).toBe(`⟦text box: ${words} · kept as is⟧`);
+    expect(await lineOf(guide(box), "⟦text box")).toBe(`⟦text box: ${words}`);
   });
 
   it("show in a table's cell, their brackets as [ ]", async () => {
@@ -82,9 +82,7 @@ describe("a text box's words", () => {
     );
     expect((await runAo(["open", file], {})).exit).toBe(0);
     const lines = readFileSync(join(`${file}.ao`, "header-footer.md"), "utf8").split("\n");
-    expect(lines.map(unanchored)).toContain(
-      '⟦text box: "Skelby Boat Club" · kept as is⟧',
-    );
+    expect(lines.map(unanchored)).toContain('⟦text box: "Skelby Boat Club"⟧');
   });
 
   it("show for a block content control, as a cover page is one", async () => {
@@ -124,7 +122,7 @@ describe("a save beside a text box", () => {
     expect(saved.exit, saved.text).toBe(0);
     expect(saved.text).not.toContain("still stands");
     expect(bodyLines(file).map(unanchored)[0]).toBe(
-      '⟦text box: "Skelby Boat Club" · "Season guide 2041" · kept as is⟧',
+      '⟦text box: "Skelby Boat Club" · "Season guide 2041"⟧',
     );
   });
 
