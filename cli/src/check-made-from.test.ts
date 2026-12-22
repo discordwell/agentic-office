@@ -12,9 +12,9 @@ import { runAo } from "./cli.ts";
 import { bookFile } from "./testing/books.ts";
 import { removeCopies } from "./testing/files.ts";
 import { pdfBytes, stream } from "./testing/pdf-bytes.ts";
-import { boxOf, smallDeck, titleOf } from "./testing/small-deck.ts";
+import { boxOf, contentOf, smallDeck, titleOf } from "./testing/small-deck.ts";
 import { para } from "./testing/toc.ts";
-import { withComments, wordFile } from "./testing/word.ts";
+import { editStyles, withComments, wordFile } from "./testing/word.ts";
 
 let root = "";
 const MAYBE_OTHERS = "Some of this may be somebody else's change: leave that as it is.";
@@ -149,4 +149,48 @@ it("reads no more of the folder's documents once the time a turn's end has for i
   copyFileSync(wordFile("Orchard.docx", RULES + BOATS, para("Orchard rules")), made);
   expect(await madeFrom(made, [rules], new Reader(envOf()))).toEqual([rules]);
   expect(await madeFrom(made, [rules], new Reader(envOf(), 0))).toEqual([]);
+});
+
+const YEAR = {
+  Hedges: "The hedges along the lane are cut in the second week of February, before the first birds build in them.",
+  Ditches: "Each grower clears the ditch beside the plot by the end of March and lays the mud on the higher bank.",
+  Gates: "Both gates want new posts of oak this autumn, and the lower one hangs so low that it drags in the wet.",
+  Bees: "The hives stand behind the porch from April to August, and nobody walks in front of them at noon.",
+  Picking: "Pickers begin at six on dry days, carry one ladder between two, and leave the top of each tree for the birds.",
+  Store: "Apples lie on slatted shelves in the mill, no two touching, and are turned over on the first of the month.",
+};
+const parts = Object.entries(YEAR);
+
+it("holds a new deck, PDF and Word file that is a small part of a longer one against that one, and says nothing of what was left out", async () => {
+  const deck = (kept: typeof parts, notes: string): Uint8Array =>
+    smallDeck("Orchard", [
+      { layout: "Title and Content", pieces: [titleOf("What this covers"), contentOf(Object.keys(YEAR))] },
+      ...kept.map(([title, said]) => ({ layout: "Title Only" as const, pieces: [titleOf(title), boxOf("Text", 2, said)], ...(notes === "" ? {} : { notes: [`${notes} ${title}.`] }) })),
+    ]);
+  const pages = (kept: typeof parts): string[] => kept.map(([, said]) => `${said} ${said.replace("the", "every")}`);
+  const text = (kept: typeof parts): string => pages(kept).map((said, i) => para(`${i + 1}. ${kept[i]?.[0]}`, "Heading1") + para(`${said}${i === 0 ? " The birds are the subject of section 5." : ""}`)).join("");
+  writeFileSync(at("Year.pptx"), deck(parts, "Ask who sees to"));
+  writeFileSync(at("Year.pdf"), pdf(pages(parts), Object.keys(YEAR)));
+  const rules = (name: string, kept: typeof parts): void => {
+    const made = wordFile(name, text(kept), para("Orchard"));
+    editStyles(made, (xml) => xml.replace("<w:defaultTabStop", "<w:trackRevisions/><w:defaultTabStop"), "/word/settings.xml");
+    copyFileSync(made, at(name));
+  };
+  rules("Year.docx", parts);
+  request();
+  writeFileSync(at("Spring.pptx"), deck(parts.slice(0, 2), ""));
+  writeFileSync(at("Spring.pdf"), pdf(pages(parts.slice(0, 2)), []));
+  rules("Spring.docx", parts.slice(0, 2));
+  expect(await checked("Spring.pptx")).toEqual([
+    "Spring.pptx against Year.pptx, the worst first:",
+    '- slide 2 "Hedges": the speaker notes "Ask who sees to Hedges." are gone. 1 more like it: slide 3.',
+    '- slide 1 ("Gates"): the agenda names a slide there that is gone. Take the line out, or name the slide that says it now. 3 more like it: slide 1.',
+    MAYBE_OTHERS,
+  ]);
+  expect(await checked("Spring.pdf")).toEqual(["Spring.pdf against Year.pdf, the worst first:", '- the file: 2 bookmarks ("Hedges", "Ditches") are gone.', MAYBE_OTHERS]);
+  expect(await checked("Spring.docx")).toEqual([
+    "Spring.docx against Year.docx, the worst first:",
+    '- the text ("…birds are the subject of section 5."): "section 5" names "Picking", which this work took out. Name what holds now, or take the words out.',
+    MAYBE_OTHERS,
+  ]);
 });

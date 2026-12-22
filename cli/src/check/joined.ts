@@ -10,6 +10,14 @@ export interface Old {
   readonly said: string;
   /** Whether all that differs from it is known to be the work of ao's saves here. */
   readonly own?: true;
+  /** Whether it is another document, which this one was made from. */
+  readonly source?: true;
+}
+
+/** Findings against a document that this one was made from: a small part of it holds less and records no cut, as it was meant to. */
+export function againstSource(found: readonly Finding[]): readonly Finding[] {
+  const isPart = found.some((f) => f.key === "most words gone");
+  return isPart ? found.filter((f) => !/^(?:most words gone$|unrecorded )/u.test(f.key)) : found;
 }
 
 const isGone = (f: Finding): boolean => f.key.startsWith("gone ");

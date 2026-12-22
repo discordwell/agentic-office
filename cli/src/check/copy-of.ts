@@ -63,13 +63,13 @@ export const AS_IT_CAME = "the file as it was when this request came";
 
 /** Those copies in this session's folder, and what an answer calls each; none too for a document that stands as it came,
  *  or that was there and not copied. */
-export async function copiesFor(path: string, env: NodeJS.ProcessEnv): Promise<readonly { readonly path: string; readonly said: string }[]> {
+export async function copiesFor(path: string, env: NodeJS.ProcessEnv): Promise<readonly { readonly path: string; readonly said: string; readonly source: boolean }[]> {
   const [file, dir] = [resolve(path), ownCopies(env)];
   if (dir === null || linesIn(join(dir, "left")).includes(file)) return [];
   const reader = new Reader(env);
   const copies = await copiesIn(keptIn(dir), file, reader).finally(() => reader.close());
   if (copies.some((c) => readFileSync(c.path).equals(readFileSync(file)))) return [];
-  return copies.map((c) => ({ path: c.path, said: c.was === file ? AS_IT_CAME : basename(c.was) }));
+  return copies.map((c) => ({ path: c.path, said: c.was === file ? AS_IT_CAME : basename(c.was), source: c.was !== file }));
 }
 
 /** The answer of a look at `file`. Pages it was first to draw beside a document with no folder, which no close takes

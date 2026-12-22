@@ -13,6 +13,7 @@ import { asClosed } from "../kept-undo.ts";
 import { limitOf, LIMIT_VAR } from "../limit.ts";
 import { firstParts } from "./apart.ts";
 import { AS_IT_CAME, copiesIn, copiesOf, keptIn, linesIn } from "./copy-of.ts";
+import { againstSource } from "./joined.ts";
 import { kindOf } from "./kinds.ts";
 import { Reader } from "./made-from.ts";
 import { leftBeside } from "./left-beside.ts";
@@ -50,7 +51,11 @@ async function lookedAt(file: string, kept: ReadonlyMap<string, string>, nameOf:
     const stands = was !== file && existsSync(was) && versionAt(was) === versionAt(path);
     return { said: was === file ? AS_IT_CAME : nameOf(was), path: stands ? was : path, stands };
   });
-  if (from.length > 0) return { found: await findings(file, from.length > 1 ? null : (from[0]?.path ?? null)), olds };
+  const [first] = from;
+  if (first !== undefined) {
+    const found = await findings(file, from.length > 1 ? null : first.path);
+    return { found: from.length === 1 && first.was !== file ? againstSource(found) : found, olds };
+  }
   const found = await findings(file, null);
   // What the documents of its kind that were there say of themselves is how this person's documents are.
   const like = [...kept].filter(([was]) => kindOf(was) === kindOf(file)).slice(0, USUAL);

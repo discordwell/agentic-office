@@ -297,11 +297,11 @@ export function mainXml(file: string, name?: string): string {
   return read?.ok === true ? read.xml.text : "";
 }
 
-/** The Word file on disk with its styles part's text passed through `edit`. */
-export function editStyles(file: string, edit: (xml: string) => string): void {
+/** A Word file on disk with its styles part's text, or another's, passed through `edit`. */
+export function editStyles(file: string, edit: (xml: string) => string, name = "/word/styles.xml"): void {
   const opened = openPackage(new Uint8Array(readFileSync(file)), DEFAULT_LIMITS);
   if (!opened.ok) throw new Error(opened.refusal.detail);
-  const part = "/word/styles.xml" as PartName;
+  const part = name as PartName;
   const read = partXml(opened.doc, part);
   const r = replaceParts(opened.doc, [
     { part, text: edit(read?.ok === true ? read.xml.text : "") },

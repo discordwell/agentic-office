@@ -1,6 +1,7 @@
-// The documents a new one was made from: the one of its kind most of whose content it still holds, and, where it was
-// joined from several, each other one that the rest of it holds nearly whole. A text is known by each three words in a
-// row, since two letters share most of their single words; a workbook by its texts, its numbers and its formulas.
+// The documents a new one was made from: the one of its kind most of whose content it still holds, or that it is a
+// part of, most of its own standing there; and, where it was joined from several, each other one that the rest of it
+// holds nearly whole. A text is known by each three words in a row, since two letters share most of their single words;
+// a workbook by its texts, its numbers and its formulas.
 import { statSync } from "node:fs";
 import { pdfLetters } from "@agentic-office/service/ao/check";
 import { DEFAULT_LIMITS, openPackage, packageParts, partXml } from "@agentic-office/service/core";
@@ -13,6 +14,10 @@ type Held = ReadonlyMap<string, number>;
 
 /** The share of the old document's content that a document made from it still holds. */
 const MOST = 0.5;
+/** The share of a new document's own content that stands in one it is a part of, and how much that is at least. A workbook
+ *  is known by no such part: the same small numbers stand in many. */
+const PART = 0.7;
+const PART_MUCH = 40;
 /** And the share of each further one, of what the others leave: the same letter with another date is no second source. */
 const WHOLE = 0.8;
 /** A document that holds less than this is known again by nothing. */
@@ -84,13 +89,12 @@ export class Reader {
   }
 }
 
+const sizeOf = (held: Held): number => [...held.values()].reduce((sum, n) => sum + n, 0);
+
 /** How much of `old` stands in `now`, and which share of it that is. */
 function sharedIn(old: Held, now: Held): { readonly much: number; readonly share: number } {
-  let [all, both] = [0, 0];
-  for (const [t, n] of old) {
-    all += n;
-    both += Math.min(n, now.get(t) ?? 0);
-  }
+  const all = sizeOf(old);
+  const both = [...old].reduce((sum, [t, n]) => sum + Math.min(n, now.get(t) ?? 0), 0);
   return { much: both, share: all < ENOUGH ? 0 : both / all };
 }
 
@@ -102,7 +106,7 @@ const without = (now: Held, old: Held): Held => new Map([...now].map(([t, n]) =>
 /** Whether `file` holds so much that `old`, the same document as it was, did not that another may have been put into it. */
 export async function holdsMore(file: string, old: string, reader: Reader): Promise<boolean> {
   const more = without(await reader.held(file), await reader.held(old));
-  return [...more.values()].reduce((sum, n) => sum + n, 0) >= ENOUGH;
+  return sizeOf(more) >= ENOUGH;
 }
 
 /** Those of `olds`, documents of its kind, that `file` was made from, the one that makes most of it first: a pack before
@@ -116,9 +120,10 @@ export async function madeFrom(file: string, olds: readonly string[], reader: Re
     if (held !== null) left.push({ old, held });
   }
   const from: string[] = [];
+  const least = kindOf(file) === "workbook" ? Infinity : Math.max(PART_MUCH, PART * sizeOf(now));
+  const isFrom = (o: ReturnType<typeof sharedIn>): boolean => (from.length === 0 ? o.share >= MOST || o.much >= least : o.share >= WHOLE);
   for (;;) {
-    const least = from.length === 0 ? MOST : WHOLE;
-    const [best] = left.map((o) => ({ ...o, ...sharedIn(o.held, now) })).filter((o) => o.share >= least).toSorted((a, b) => b.much - a.much);
+    const [best] = left.map((o) => ({ ...o, ...sharedIn(o.held, now) })).filter(isFrom).toSorted((a, b) => b.much - a.much);
     if (best === undefined) return from;
     from.push(best.old);
     left = left.filter((o) => o.old !== best.old);

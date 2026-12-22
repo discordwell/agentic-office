@@ -13,7 +13,7 @@ import type { Said } from "../verbs.ts";
 import { bookParts } from "./book.ts";
 import { copiesFor } from "./copy-of.ts";
 import { deckParts } from "./deck.ts";
-import { together, type Old } from "./joined.ts";
+import { againstSource, together, type Old } from "./joined.ts";
 import { bytesOf, kindOf } from "./kinds.ts";
 import { PARTS, type Done, type FileKind, type Part } from "./parts.ts";
 import { pdfParts } from "./pdf.ts";
@@ -48,8 +48,11 @@ async function* checkedJoined(kind: FileKind, olds: readonly Old[], bytes: Uint8
   }
 }
 
-const checkedAgainst = (kind: FileKind, olds: readonly Old[], bytes: Uint8Array, env: NodeJS.ProcessEnv, limit: Limit): AsyncGenerator<Done> =>
-  olds.length > 1 ? checkedJoined(kind, olds, bytes, env, limit) : checked(kind, olds[0]?.bytes ?? null, bytes, env, limit);
+async function* checkedAgainst(kind: FileKind, olds: readonly Old[], bytes: Uint8Array, env: NodeJS.ProcessEnv, limit: Limit): AsyncGenerator<Done> {
+  if (olds.length > 1) return yield* checkedJoined(kind, olds, bytes, env, limit);
+  const [old] = olds;
+  for await (const { part, found } of checked(kind, old?.bytes ?? null, bytes, env, limit)) yield { part, found: old?.source === true && found !== null ? againstSource(found) : found };
+}
 
 /** What the file as it was is called, and whether all that differs from it is this work's own. */
 interface Against {
@@ -82,7 +85,7 @@ async function asItWas(p: Paths, env: NodeJS.ProcessEnv): Promise<readonly Old[]
   const [given, opened] = [givenTo(p, sessionId(env["CLAUDE_CODE_SESSION_ID"])), seedOf(p)];
   if (given !== null) return [{ bytes: given.bytes, said: given.later ? LATER : OPENED, own: true }];
   if (opened !== null) return [{ bytes: opened.bytes, said: OPENED }];
-  return (await copiesFor(p.file, env)).map((c) => ({ bytes: bytesOf(c.path), said: c.said }));
+  return (await copiesFor(p.file, env)).map((c) => ({ bytes: bytesOf(c.path), said: c.said, ...(c.source ? { source: true } : {}) }));
 }
 
 /** Each part of the check of `file` against the file as it was, where no command names that, as it ends. */
