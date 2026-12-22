@@ -38,7 +38,12 @@ const IF_PLACE = [
   run("At our «Site» studio."),
   mark("end"),
 ].join("");
-/** A legacy text form field: its begin marker holds the form's data, a name a second copy would repeat. */
+/** A field one of whose words is a pending insertion, which a copy would repeat with its change. */
+const PENDING = field("MERGEFIELD Berth", "Berth 4").replace(
+  run("Berth 4"),
+  `${run("Berth ")}<w:ins w:id="90" w:author="Isolde Penwarren" w:date="2026-12-01T09:00:00Z">${run("4")}</w:ins>`,
+);
+/** A legacy text form field: its begin marker holds the form's data. */
 const FORM = field(
   "FORMTEXT",
   "     ",
@@ -59,8 +64,8 @@ const LETTER = [
 ].join("");
 const FOOTER = para(run("Page "), field("PAGE", "1"));
 
-const letter = (): string =>
-  wordFileWithParts("Letters.docx", LETTER, [
+const letter = (first = ""): string =>
+  wordFileWithParts("Letters.docx", first + LETTER, [
     { id: "rIdFooter1", file: "footer1.xml", kind: "footer", blocks: FOOTER },
   ]);
 const words = (line: string): string => line.replace(/^\{[0-9a-z]{6}\} /u, "");
@@ -137,20 +142,32 @@ describe("a field typed whole on another line of the body", () => {
     expect(xml.indexOf("DATE")).toBeGreaterThan(xml.indexOf("Yours sincerely"));
   });
 
-  it("is refused for a field the body lacks, or a form field a copy would repeat", async () => {
-    const file = letter();
+  it("is refused for a field the body lacks, or one with a pending change", async () => {
+    const file = letter(para(run("Moored at "), PENDING));
     await runAo(["open", file], {});
     const form =
       bodyLines(file)
         .map(words)
-        .find((l) => l.startsWith("Name: "))
-        ?.slice(6) ?? "";
-    expect(form).toMatch(/^⟦field FORMTEXT/u);
+        .find((l) => l.startsWith("Moored at "))
+        ?.slice(10) ?? "";
+    expect(form).toMatch(/^⟦field MERGEFIELD Berth: "Berth 4/u);
     editBody(file, inserted("Yours sincerely", 'Page ⟦field PAGE: "1"⟧', `Again: ${form}`));
     const saved = await runAo(["save", file], {});
     expect(saved.text).toContain('⟦field PAGE: "1"⟧ is not a field a save can copy here');
     expect(saved.text).toContain(`${form} is not a field a save can copy here`);
     expect(codes(file, " PAGE ")).toBe(0);
-    expect(codes(file, " FORMTEXT ")).toBe(1);
+    expect(codes(file, " MERGEFIELD Berth ")).toBe(1);
+  });
+
+  it("is the older form field it names, with its data but its name, which a bookmark has once", async () => {
+    const file = letter();
+    await runAo(["open", file], {});
+    const form = bodyLines(file).map(words).find((l) => l.startsWith("Name: "))?.slice(6) ?? "";
+    expect(form).toMatch(/^⟦field FORMTEXT/u);
+    editBody(file, inserted("Yours sincerely", `Again: ${form}`));
+    const saved = await runAo(["save", file], {});
+    expect(saved.text).not.toMatch(/Not saved|Not written/u);
+    expect(codes(file, " FORMTEXT ")).toBe(2);
+    expect(mainXml(file).match(/<w:name w:val="Text1"\/>/gu)).toHaveLength(1);
   });
 });

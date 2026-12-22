@@ -28,7 +28,12 @@ const para = (...parts: string[]): string => `<w:p>${parts.join("")}</w:p>`;
 const cell = (...parts: string[]): string =>
   `<w:tc><w:tcPr><w:tcW w:w="4500" w:type="dxa"/></w:tcPr>${para(...parts)}</w:tc>`;
 const row = (a: string, b: string): string => `<w:tr>${cell(run(a))}${cell(run(b))}</w:tr>`;
-/** A legacy text form field: its begin marker holds the form's data, a name a second copy would repeat. */
+/** A field one of whose words is a pending insertion, which a copy would repeat with its change. */
+const PENDING = field("MERGEFIELD Berth", "Berth 4").replace(
+  run("Berth 4"),
+  `${run("Berth ")}<w:ins w:id="90" w:author="Isolde Penwarren" w:date="2026-12-01T09:00:00Z">${run("4")}</w:ins>`,
+);
+/** A legacy text form field: its begin marker holds the form's data. */
 const FORM = field(
   "FORMTEXT",
   "     ",
@@ -49,7 +54,7 @@ const TIMED = '⟦field TIME \\@ "h:mm am/pm": "9:30 am"⟧';
 /** A field no line of the body shows. */
 const PAGES = '⟦field NUMPAGES: "3"⟧';
 
-const fees = (): string => wordFile("Fees.docx", BODY);
+const fees = (first = ""): string => wordFile("Fees.docx", first + BODY);
 const words = (line: string): string => line.replace(/^\{[0-9a-z]{6}\} /u, "");
 /** How many times the main part holds a field's code, as its instrText or its w:instr writes it. */
 const codes = (file: string, instr: string): number => mainXml(file).split(esc(instr)).length - 1;
@@ -169,22 +174,22 @@ describe("a field token no field of the body lets copy, typed in a new table cel
   });
 
   it("in a new row is refused in words that hold, with a line to write that leaves it out", async () => {
-    const file = fees();
+    const file = fees(para(run("Moored at "), PENDING));
     await runAo(["open", file], {});
     const form =
       bodyLines(file)
         .map(words)
-        .find((l) => l.startsWith("Name: "))
-        ?.slice(6) ?? "";
-    expect(form).toMatch(/^⟦field FORMTEXT/u);
-    editBody(file, inserted("| Paid | No |", `| Name | ${form} |`));
+        .find((l) => l.startsWith("Moored at "))
+        ?.slice(10) ?? "";
+    expect(form).toMatch(/^⟦field MERGEFIELD Berth: "Berth 4/u);
+    editBody(file, inserted("| Paid | No |", `| Berth | ${form} |`));
     const saved = await saveOf(file);
     expect(saved.exit).toBe(1);
-    // The body shows the form field, so "not in the document" would not hold.
+    // The body shows the field, so "not in the document" would not hold.
     expect(saved.text).not.toContain(`${form} is not in the document`);
     expect(saved.text).toContain(form);
     expect(insteads(saved.text).length).toBeGreaterThan(0);
     for (const l of insteads(saved.text)) expect(l).not.toContain("⟦field");
-    expect(codes(file, " FORMTEXT ")).toBe(1);
+    expect(codes(file, " MERGEFIELD Berth ")).toBe(1);
   });
 });
