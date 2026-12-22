@@ -1,7 +1,8 @@
 // The agent's files as a pass of a save reads them: each slide's file with the links a save writes (links.ts), its head
 // line's anchor (heads.ts), its blocks' lines under them (flush.ts), its pieces' facts on their lines (typed-facts.ts),
-// each anchor on one line (repeats.ts) and a table typed again whole under its rows' anchors (rows-again.ts); a new
-// slide's lines read as another place than they name are said (new-places.ts). A save's later pass,
+// each anchor on one line (repeats.ts), a table typed again whole under its rows' anchors (rows-again.ts) and a section
+// deck.md's list names anew on its slides' heads (sections-listed.ts); a new slide's lines read as another place than
+// they name are said (new-places.ts). A save's later pass,
 // which writes the copied slides' other lines (copies.ts) and what the lines of the pieces it copied still ask
 // (copy-lines.ts), reads those lines' files alone: a line of another file an earlier pass did not write was answered
 // there, so it stays as it is in the folder, and is neither sent again nor said twice.
@@ -13,6 +14,7 @@ import { linksRead } from "./links.ts";
 import { placesRead } from "./new-places.ts";
 import { onceEach, type CopiedCells } from "./repeats.ts";
 import { rowsAgain } from "./rows-again.ts";
+import { sectionsListed } from "./sections-listed.ts";
 import { factsOnLines } from "./typed-facts.ts";
 
 export interface AsRead {
@@ -39,7 +41,7 @@ export function asRead(
   const facts = factsOnLines(base, lines.files);
   const read = onceEach(base, facts.files, new Set(heads.refused.keys()));
   const again = rowsAgain(base, read.files, new Set(heads.refused.keys()));
-  const mine = new Map(again.files);
+  const mine = new Map(sectionsListed(base.files["deck.md"] ?? "", again.files));
   if (only !== null) {
     for (const [f] of others) mine.delete(f);
     for (const s of base.slides) if (!mine.has(s.file)) mine.set(s.file, base.files[s.file] ?? "");

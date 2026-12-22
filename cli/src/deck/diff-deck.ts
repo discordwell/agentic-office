@@ -211,7 +211,8 @@ export function folderDiff(
   const titled = staying.flatMap(({ slide: s, doc }) =>
     s === null ? [] : [{ file: s.file, was: s.title, now: titleIn(doc, baseDocs.get(s.file)?.doc, s.title) }],
   );
-  readOnlyLines(deckMd, files.get("deck.md"), { titled, master: masterMd }, problems);
+  const heads = now.map((x) => x.doc.head?.section ?? null);
+  readOnlyLines(deckMd, files.get("deck.md"), { titled, heads, master: masterMd }, problems);
   const footer = footerSet(deckMd, files.get("deck.md"));
   const footerNow = footerWords(deckMd, files.get("deck.md"));
   const foot = footSet(deckMd, files.get("deck.md"));

@@ -16,6 +16,7 @@ import {
 import type { DeckNumbers } from "@agentic-office/types";
 import { change, q, sameInch, type Change, type Problem } from "./change.ts";
 import { pictureTyped } from "./picture-elsewhere.ts";
+import { isSection, sectionsAstray } from "./sections-listed.ts";
 
 /** A line of deck.md a save reads: the slide size, the three properties, the footer and the slide numbers. */
 const PROP_LINE = /^(title|author|language|slide size|footer|slide numbers):/u;
@@ -35,13 +36,18 @@ export interface Titled {
 
 /**
  * deck.md's lines other than its properties, which a save does not read: a changed one named, but a slide's whose title
- * there reads as its own file now has it, which the save writes (`titled`), and a picture typed there with its lines in
- * master.md (`master`, as the folder laid it out).
+ * there reads as its own file now has it, which the save writes (`titled`), a section's named as the slides' head lines
+ * have it (`heads`, each slide's in order), and a picture typed there with its lines in master.md (`master`, as the
+ * folder laid it out).
  */
 export function readOnlyLines(
   base: string,
   now: string | undefined,
-  { titled, master }: { readonly titled: readonly Titled[]; readonly master: string },
+  {
+    titled,
+    heads,
+    master,
+  }: { readonly titled: readonly Titled[]; readonly heads: readonly (string | null)[]; readonly master: string },
   problems: Problem[],
 ): void {
   if (now === undefined) return;
@@ -54,17 +60,20 @@ export function readOnlyLines(
   });
   const had = new Set([...same, ...listed]);
   const lines = now.split("\n");
-  const changed = (l: string): boolean => !PROP_LINE.test(l) && !had.has(l);
+  const astray = sectionsAstray(base, now, heads);
+  const changed = (l: string): boolean => !PROP_LINE.test(l) && !isSection(l) && !had.has(l);
   const picture = pictureTyped(lines, changed, master);
   if (picture !== null) problems.push({ at: { file: "deck.md", line: picture.line }, why: picture.why });
-  const line = lines.findIndex((l, i) => changed(l) && !(picture?.lines.includes(i + 1) ?? false));
+  const line = lines.findIndex(
+    (l, i) => astray.has(i) || (changed(l) && !(picture?.lines.includes(i + 1) ?? false)),
+  );
   if (line < 0) return;
   const list = lines.findIndex((l) => SLIDE_LIST.test(l));
   problems.push({
     at: { file: "deck.md", line: line + 1 },
     why:
       list >= 0 && line > list
-        ? "deck.md's slide list is read only: change a slide in its own file in slides/, move it by renaming that file, and its section on its file's first line"
+        ? "deck.md's slide list is read only: it is back as the slides' files have it; change a slide in its own file in slides/, move it by renaming that file, and its section on its file's first line"
         : "this line is ao's own and is back as ao writes it: a save reads only deck.md's slide size, title, author, language, footer and slide numbers lines",
   });
 }
