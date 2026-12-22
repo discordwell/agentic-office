@@ -138,6 +138,8 @@ export interface BodyLine {
   readonly words: string;
   /** What a page draws of it. */
   readonly draws: DrawnOf;
+  /** How many equations it holds; none where it is not given. */
+  readonly equations?: number;
   readonly row?: RowOf;
   /** A row whose every cell of words is bold or filled, as a header row's are. */
   readonly head?: true;
@@ -297,10 +299,12 @@ export function bodyLinesIn(texts: readonly string[], styles = ""): BodyLine[] {
         table?.table === anchor && !goesOn
           ? { table: { whole: WHOLE.some((w) => look.includes(w)) } }
           : {};
+      const equations = rest.match(/⟦equation[ ⟧]/gu)?.length;
       const line: BodyLine = {
         anchor,
         words,
         draws: drawnOf(plain, row !== null),
+        ...(equations === undefined ? {} : { equations }),
         ...(row === null ? {} : { row, ...(isHead(rest) ? { head: true as const } : {}) }),
         ...own,
         ...heading,
@@ -723,8 +727,10 @@ export function wholeGaps(
 export interface WordPages {
   readonly anchors: readonly string[];
   readonly breaks: readonly string[];
+  /** The folder lines each page holds. */
+  readonly spans: readonly (PageSpan | null)[];
 }
-export const NO_PAGES: WordPages = { anchors: [], breaks: [] };
+export const NO_PAGES: WordPages = { anchors: [], breaks: [], spans: [] };
 
 /**
  * `body`: each drawn page's words, `pages` its number, `feet` how far down each runs and `steps` its step from one
@@ -771,6 +777,7 @@ export function wordPages(
   const few = ends.filter((n) => isFew(n) && !named.has(n.page) && !tailed.includes(n.page));
   const emptied = emptiedNotes(laidOn).filter((n) => !said.includes(n.page) && !tailed.includes(n.page));
   return {
+    spans,
     anchors: spans.map((s) => spanAnchors(s, lines)),
     breaks: [...tables, ...tails, ...few.map(noteLine), ...emptied.map(noteLine), ...full],
   };

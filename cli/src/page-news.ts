@@ -13,6 +13,7 @@ import { inFolderOrder } from "@agentic-office/service/folder";
 import type { VersionId } from "@agentic-office/types";
 import { z } from "zod";
 import { and } from "./and.ts";
+import { leavesBlank } from "./blank-equations.ts";
 import { marginLines, marginLinesIn } from "./drawn-words.ts";
 import { laidBy, laidPages, type LaidPages } from "./laid-pages.ts";
 import { LIBRE } from "./page-drawer.ts";
@@ -93,15 +94,19 @@ async function hadAtOpen(
   return laid;
 }
 
-/** The ends of the pages, for the marks in the body; none for a file whose words were drawn in other widths. */
-const endsOf = (laid: Laid, { by, off }: LaidPages): PageEnds => ({ by, marks: off.length > 0 ? [] : endMarks(laid) });
+/** The ends of the pages, for the marks in the body; none for a file whose words were drawn in other widths, or whose
+ * equations were left blank. */
+const endsOf = (laid: Laid, { by, off }: LaidPages, env: NodeJS.ProcessEnv): PageEnds => ({
+  by,
+  marks: off.length > 0 || (by === LIBRE && leavesBlank(laid.lines, env)) ? [] : endMarks(laid),
+});
 
 /** What is known of a file's pages, and the program that laid them out. */
 type Found = KeptPages & { readonly by: string };
 
 /** What a layout tells of the file's pages, kept for the next open of the same bytes where LibreOffice made it. */
 function foundIn(p: Paths, laid: Laid, drawn: LaidPages, notes: readonly PageNote[], env: NodeJS.ProcessEnv): Found {
-  const { by, marks } = endsOf(laid, drawn);
+  const { by, marks } = endsOf(laid, drawn, env);
   const found = { marks, pages: laid.pages.length, keys: notes.map((n) => n.key) };
   if (by === LIBRE) keepPages(p, env, found);
   return { ...found, by };
@@ -192,6 +197,8 @@ interface News {
   readonly count: string;
   readonly by: string;
   readonly off: readonly string[];
+  /** Whether it left the file's equations blank. */
+  readonly blank: boolean;
 }
 
 /** What is new on the pages since the file was opened, null where that is not known; and where the pages end. */
@@ -209,9 +216,10 @@ async function newOn(
   const { pages, by, off } = drawn;
   const laid = { pages, lines, placing: placed(pages, lines, marginLines(p.folder)) };
   const all = saveNotes(laid);
+  const blank = by === LIBRE && leavesBlank(lines, env);
   const ends = { by, marks: foundIn(p, laid, drawn, all, env).marks };
   const spill = all.some((n) => n.page === 2) ? null : spillNote(laid);
-  if (all.length === 0 && spill === null) return { news: { notes: [], count: "", by, off }, ends };
+  if (all.length === 0 && spill === null) return { news: { notes: [], count: "", by, off, blank }, ends };
   const had = await hadAtOpen(p, opened, by, env, limit);
   if (had === null) return { news: null, ends };
   const grown = had.pages === 1 && pages.length === 2 && !opened.grown;
@@ -227,6 +235,7 @@ async function newOn(
     count: counted ? ` (${had.pages} then, ${pages.length} now)` : "",
     by,
     off,
+    blank,
   };
   return { news, ends };
 }
@@ -271,8 +280,9 @@ function kindLines([first, ...rest]: readonly PageNote[]): string[] {
 }
 
 /** How far the pages may differ from those of the person who opens the file. */
-function elsewhere({ by, off }: News): string {
+function elsewhere({ by, off, blank }: News): string {
   if (by !== LIBRE) return "";
+  if (blank) return " (this LibreOffice draws no equation, so Word ends its pages elsewhere)";
   return off.length === 0
     ? " (Word can end a page a line or two elsewhere)"
     : ` (${and(off.map((f) => `"${f}"`))} ${off.length === 1 ? "is" : "are"} not installed here, so Word ends its pages elsewhere)`;

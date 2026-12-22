@@ -3,6 +3,7 @@
 // ninth. Each page's place in the folder, its words and what changed there stand on its own line in the answer.
 import type { Paths } from "@agentic-office/host/state";
 import type { FaceOff } from "@agentic-office/service/print";
+import { blankLines } from "./blank-equations.ts";
 import { offStopNotes } from "./footer-stops.ts";
 import { movesPages } from "./laid-pages.ts";
 import type { Limit } from "./limit.ts";
@@ -54,7 +55,7 @@ export async function wordLooked(
   const numbers = pages.map((g) => g.page);
   const typed = await pushedFeet(p, first, { pages, by: LIBRE, off: [] }, env, limit);
   const said = typed.map((t) => t.page);
-  const { anchors, breaks } = wordPages(body, numbers, p.folder, bodyFeetOf(pages), bodyStepsOf(pages), said, pages);
+  const { anchors, breaks, spans } = wordPages(body, numbers, p.folder, bodyFeetOf(pages), bodyStepsOf(pages), said, pages);
   const changed = changedPages(p.state, body, whole);
   const unshown = unshownOnPages(body, lines, bodyTexts(p.folder));
   const facts = numbers.map((page, i) => {
@@ -64,6 +65,7 @@ export async function wordLooked(
   return {
     pages: new Map(facts),
     notes: [
+      ...blankLines(bytes, { pages: numbers, spans, lines }, env),
       ...footLines(typed),
       ...breaks,
       ...lookWide(first, tables, lines),

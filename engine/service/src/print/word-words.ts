@@ -45,6 +45,26 @@ const named = (text: string): string => {
   return words.length <= NAMED ? words : `${words.slice(0, NAMED).trimEnd()}…`;
 };
 
+const equationsAmong = (pieces: readonly Piece[]): number =>
+  pieces.reduce((n, p) => {
+    if (p.k === "link") return n + equationsAmong(p.children);
+    if (p.k === "control") return gone(p.revs) ? n : n + equationsAmong(p.children);
+    if (p.k !== "object" || gone(p.revs)) return n;
+    return n + (p.label.startsWith("equation") ? 1 : equationsUnder(p.inner));
+  }, 0);
+
+const equationsUnder = (blocks: readonly WBlock[]): number =>
+  blocks.reduce((n, b) => {
+    if (b.k === "p") return n + equationsAmong(b.pieces);
+    if (b.k === "sdt") return n + equationsUnder(b.blocks);
+    const cells = b.rows.flatMap((r) => (r.mark?.kind === "del" ? [] : r.cells));
+    return n + cells.reduce((m, c) => m + equationsUnder(c.blocks), 0);
+  }, 0);
+
+/** The equations the file prints. */
+export const equationsPrinted = (doc: OpenDocument): number =>
+  readDocument(doc).stories.reduce((n, s) => n + equationsUnder(s.blocks), 0);
+
 /** The file's words that print, its headers' and footers' too. */
 export const wordFaces = (doc: OpenDocument): FaceText[] =>
   readDocument(doc).stories.flatMap((s) => blockRuns(s.blocks).flat());

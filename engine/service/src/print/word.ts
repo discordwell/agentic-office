@@ -11,7 +11,7 @@ import { faceSwaps, facesOff, type FaceOff, type FaceSwap } from "./fonts.ts";
 import type { Lacking } from "./held.ts";
 import { readPages } from "./pages-read.ts";
 import type { DrawTools } from "./tools.ts";
-import { wordFaces, wordLacks } from "./word-words.ts";
+import { equationsPrinted, wordFaces, wordLacks } from "./word-words.ts";
 import { wordLook } from "./word-look.ts";
 
 export interface WordDrawn {
@@ -22,6 +22,8 @@ export interface WordDrawn {
   /** The paragraphs and notes with words the drawing lacks. */
   readonly lacks: readonly Lacking[];
   readonly faces: readonly FaceSwap[];
+  /** How many equations the file prints, which a LibreOffice with no Math part leaves blank. */
+  readonly equations: number;
 }
 
 export async function drawWord(
@@ -41,8 +43,15 @@ export async function drawWord(
     review: reviewCount(source.bytes),
     lacks: opened.ok && pages !== null ? wordLacks(opened.doc, pages) : [],
     faces: opened.ok && pages !== null ? faceSwaps(wordFaces(opened.doc), pages) : [],
+    equations: opened.ok ? equationsPrinted(opened.doc) : 0,
   };
   return { ok: true, pdf: pdf.pdf, facts };
+}
+
+/** How many equations a Word file prints; none of a file that does not open. */
+export function wordEquations(bytes: Uint8Array): number {
+  const opened = openPackage(bytes, DEFAULT_LIMITS, ["wordprocessing"]);
+  return opened.ok ? equationsPrinted(opened.doc) : 0;
 }
 
 /** The faces of a Word file's words that its drawing, which holds `fonts`, set in other widths; none of a file that does not open. */

@@ -247,6 +247,7 @@ export function pagesSaved(
   entries: readonly PageEntry[],
   running: readonly string[],
   more: boolean,
+  env: NodeJS.ProcessEnv,
 ): string[] {
   const applied = sent?.applied ?? null;
   const facts = applied?.pages ?? null;
@@ -265,7 +266,7 @@ export function pagesSaved(
           ...doneLines(order, entries),
           ...running,
           // Two drawings of one file say its hidden slides and what drew it once.
-          ...new Set([...order.drawn.values()].flatMap((d) => drawnLines(d.name, d.drawn))),
+          ...new Set([...order.drawn.values()].flatMap((d) => drawnLines(d.name, d.drawn, env))),
           ...pictureLines([...order.drawn].flatMap(([key, d]) => picturesOf(d.name, d.drawn, placesOf(order, key)))),
           ...carriedLines(facts, name),
           `ao undo "${name}" puts the file back as it was before this save.`,

@@ -3,6 +3,7 @@
 import type { Brought } from "@agentic-office/service/ao/pdf";
 import type { DeckDrawn, Drawn, KindDrawn, Lacking, SheetPages, WordDrawn, WorkbookDrawn } from "@agentic-office/service/print";
 import { and } from "../and.ts";
+import { notInPdf } from "../blank-equations.ts";
 import { picturesWhat, pixelsSaid } from "./picture-receipt.ts";
 
 const plural = (n: number, one: string, many = `${one}s`): string =>
@@ -98,12 +99,13 @@ export function paperOf(d: Drawn): string | null {
 }
 
 /** What else a reader of the receipt must know of the drawing, a line each; pictures are told together (picture-receipt.ts). */
-export function drawnLines(name: string, d: Drawn): string[] {
+export function drawnLines(name: string, d: Drawn, env: NodeJS.ProcessEnv): string[] {
   const f = d.facts;
   if (f.kind === "picture") return [];
   const own =
     f.kind === "deck" ? deckLines(name, f) : f.kind === "workbook" ? sheetLines(name, f) : wordLines(f);
-  return [...lackLines(name, f.lacks), ...own, drawnBy(d.producer, f)];
+  const blank = f.kind === "word" ? notInPdf(name, f.equations, env) : [];
+  return [...blank, ...lackLines(name, f.lacks), ...own, drawnBy(d.producer, f)];
 }
 
 function deckLines(name: string, f: DeckDrawn): string[] {

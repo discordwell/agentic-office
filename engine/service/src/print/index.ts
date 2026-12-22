@@ -22,4 +22,4 @@ export { sheetLook } from "./sheet-look.ts";
 export { lackedOf } from "./sheet-values.ts";
 export { PRINT_FORMS, printKind, printWords, readPrint, type PrintKind, type PrintRead } from "./words.ts";
 export { wordLook, type Look } from "./word-look.ts";
-export { wordFacesOff, type WordDrawn } from "./word.ts";
+export { wordEquations, wordFacesOff, type WordDrawn } from "./word.ts";

@@ -322,7 +322,7 @@ async function saved(
     const refused = fills.refused.length + notes.refused.length + stamps.refused.length;
     const pageWrong = (order?.problems.length ?? 0) + (paged?.sent.refused == null ? 0 : 1);
     const all = refused + told.length + pageWrong === 0 && worded?.all !== false;
-    const pageLines = order === null ? [] : pagesSaved(p.name, order, paged?.sent ?? null, base.pages ?? [], running?.lines ?? [], marked || worded?.written === true);
+    const pageLines = order === null ? [] : pagesSaved(p.name, order, paged?.sent ?? null, base.pages ?? [], running?.lines ?? [], marked || worded?.written === true, env);
     const wordLines = worded?.lines(applied) ?? [];
     return said(
       all ? 0 : 1,

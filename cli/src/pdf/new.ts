@@ -153,7 +153,7 @@ export async function pdfNew(
   const told = new Set(
     sources.flatMap((s, i) => {
       const d = drawn[i];
-      return d === null || d === undefined ? [] : drawnLines(s.name, d);
+      return d === null || d === undefined ? [] : drawnLines(s.name, d, env);
     }),
   );
   return above(
@@ -241,7 +241,7 @@ async function madeDrawn(
       `${head}: ${drawnWhat(name, d)}. ${name} is as it was.`,
       ...pictureLines(pictures),
       ...(pictures.length === 0 ? [] : heavyLine(d.pdf.length)),
-      ...drawnLines(name, d),
+      ...drawnLines(name, d, env),
       "",
     ],
     opened,
