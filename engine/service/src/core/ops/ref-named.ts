@@ -118,3 +118,48 @@ export function placesNamed(state: DocState, typed: string, beside: Beside): rea
     b.heading && b.own.trim() === typed ? [{ ...b, form: null, words: b.own }] : [],
   );
 }
+
+/** The anchor that the line of this paragraph starts with: a cell's paragraph stands on its row's. */
+export function onLineOf(state: DocState, para: number): AnchorId | undefined {
+  for (const s of bindAnchors(viewOf(state.doc), state.anchors).stories) {
+    const { blocks } = s.story;
+    const k = blocks.findIndex((b) => b.source.k === "p" && b.source.para.at === para);
+    const b = blocks[k];
+    if (b === undefined) continue;
+    const row = b.body.k === "text" && b.body.cell !== null;
+    return s.anchors[row ? blocks.slice(0, k).findLastIndex((x) => x.body.k === "row") : k];
+  }
+  return undefined;
+}
+
+/** How a reference names this paragraph in full, "3.1(b)", where that names it alone. */
+function fullName(state: DocState, b: Block, beside: Beside): string | null {
+  const numbers = (b.counted?.numbers ?? []).map((n) => n.replace(/[\s.]+$/u, ""));
+  const at = numbers.findLastIndex((n) => /\d/u.test(n));
+  const name = at < 0 ? "" : numbers.slice(at).join("");
+  const places = name === "" ? [] : placesNamed(state, name, beside);
+  return places.length === 1 && places[0]?.anchor === b.anchor ? name : null;
+}
+
+/** Of a number that `was` had before and `place` has now, what a reader is told of the two (ref_doubt). */
+export function doubted(
+  state: DocState,
+  was: readonly AnchorId[],
+  place: NamedPlace | undefined,
+  beside: Beside,
+): { readonly was: AnchorId; readonly named: string | null; readonly number: string | null; readonly now: string | null } {
+  const blocks = blocksOf(state);
+  const own = (anchor: AnchorId | undefined): Block | undefined => blocks.find((b) => b.anchor === anchor);
+  const now = own(place?.anchor);
+  const had = was.flatMap((a) => own(a) ?? []);
+  const one = had.find((b) => b.counted !== undefined && b.counted.list === now?.counted?.list) ?? had[0];
+  // A clause whose words are all pending deletions reads empty.
+  if (one === undefined || one.own.trim() === "")
+    return { was: one?.anchor ?? (was[0] as AnchorId), named: null, number: null, now: now?.own ?? null };
+  return {
+    was: one.anchor,
+    named: one.own,
+    number: fullName(state, one, beside),
+    now: now?.own ?? null,
+  };
+}

@@ -20,6 +20,7 @@ import {
 } from "@agentic-office/contracts/folder";
 import { commentTakenText, threadMovedText, writtenAs } from "@agentic-office/contracts/results";
 import { plural } from "@agentic-office/contracts/view";
+import { doubtedRefs } from "./doubted-refs.ts";
 import { folderReason } from "./refusal.ts";
 import { numbersMoved, saidOnce, where } from "./taken.ts";
 import { heldLines, movedApart, placed, restored, type LineOfAnchor } from "./held-lines.ts";
@@ -163,11 +164,13 @@ function facesKept(notes: readonly FolderNote[]): string[] {
  * A note in ao's words: an emptied paragraph says the reason that holds wherever it is; fields left with old numbers
  * leave out the table of contents, which ao's save brings to the headings after (its own line says so), or which the
  * guide says it leaves as it is; a comment's range taken in to a kept word, or a comment taken with its words, names
- * the line that lists the comment, or where that line was, as a deleted line's change line does.
+ * the line that lists the comment, or where that line was, as a deleted line's change line does. Numbers left as words
+ * have a line of their own (doubted-refs.ts).
  */
 function noteText(n: ReceiptNote, lineOf: LineOfAnchor, wasOf: LineOfAnchor): string | null {
   if (n.note === "paragraph_emptied")
     return `note: {${n.anchor}} was emptied, not deleted: it ends its part of the document, which always ends with a paragraph`;
+  if (n.note === "ref_doubt") return null;
   if (n.note === "thread_moved") {
     const at = lineOf(n.anchor);
     const quote = n.quote === undefined ? {} : { quote: cut(n.quote) };
@@ -566,7 +569,11 @@ export function aoReceipt(
     ...lookalikesKept(r.notes),
     ...unshownLines(r.unshown ?? []),
   ];
-  const looks = [...noteLines(r.looks ?? [], lineOf, wasOf), ...said];
+  const looks = [
+    ...noteLines(r.looks ?? [], lineOf, wasOf),
+    ...doubtedRefs(r.looks ?? [], lineOf, wasOf),
+    ...said,
+  ];
   const untold =
     notWritten.length + putBack.length + moved.length === 0 &&
     !r.notes.some((n) => n.note === "table_counted");

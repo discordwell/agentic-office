@@ -258,6 +258,8 @@ export function noteText(n: ReceiptNote): string {
       return `note: the numbers changed: cross-references to them now show the new ones; the old stay in ${n.fields.join(" and ")} until Word updates its fields`;
     case "ref_led":
       return `note: ${refLedText(n)}`;
+    case "ref_doubt":
+      return `note: "${n.shown}" in {${n.anchor}} stays words: before this write it was the number of {${n.was}}, and ${n.now === null ? "none has it now" : `it is that of "${n.now}" now`}`;
     case "notes_renumbered":
       return `note: notes renumbered: ${n.notes.map((x) => `⟦${x.kind} ${x.was}⟧ is now ⟦${x.kind} ${x.now}⟧`).join(", ")}`;
     case "item_renumbered":

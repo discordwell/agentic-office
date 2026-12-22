@@ -93,6 +93,41 @@ for (const track of [[], ["--track"]] as const) {
       expect(reads(file, `Rods are kept as clause 4 and clause ${token("1.1")} say.`)).toBe(true);
     });
 
+    it("says once which two clauses a number left as words may mean, and what makes it live", async () => {
+      const file = pierRules();
+      const lines = ["Rods are kept as clause 4 says.", "Nets are dried as clause 4 says."];
+      const text = await save(file, track, ...lines.map((t) => under("A boat is tied", t)), dogs);
+      const said = text.split("\n").filter((l) => l.includes("stays plain words"));
+      expect(said).toHaveLength(1);
+      const [nets, rods] = lines.toReversed().map((t) => bodyLines(file).findIndex((l) => l.endsWith(t)) + 1);
+      // A tracked save has the ↳ line of each between them.
+      const at = track.length === 0 ? `${nets}-${rods}` : `${nets}, ${rods}`;
+      expect(said[0]).toContain(`"4" on body.md lines ${at} was "Lights" before this save, which is 5 now, and it is "Fishing" now`);
+      expect(said[0]).toContain(`write ${token("5")} for the first, or ${token("4")} for the second`);
+      await save(file, track, edited("Nets are", "clause 4", `clause ${token("5")}`), edited("Rods are", "clause 4", `clause ${token("4")}`));
+      const led = refsLead(file);
+      expect(led).toContain("_Ref104");
+      expect(refsShown(file).slice(2, 4)).toEqual(["5", "4"]);
+      expect(led.slice(2, 4)).toEqual(["_Ref104", "_Ref103"]);
+    });
+
+    it("says so of a table's cell, with a sub item's whole number", async () => {
+      const file = pierRules();
+      const table = (lines: string[]): string[] => [...lines.slice(0, -1), "", "| Rule | Where |", "| Rods | See clause 3.1(b) |", "", ...lines.slice(-1)];
+      const text = await save(file, track, table, dogs);
+      const row = bodyLines(file).findIndex((l) => l.endsWith("| Rods | See clause 3.1(b) |")) + 1;
+      expect(row).toBeGreaterThan(0);
+      expect(text).toContain(`"3.1(b)" on body.md line ${row} was "after six." before this save, which is 4.1(b) now, and no clause has it now (write ${token("4.1(b)")} to lead there)`);
+    });
+
+    it("says so where the save took the number's clause out", async () => {
+      const file = pierRules();
+      const out = (lines: string[]): string[] => lines.toSpliced(indexOf(lines, "Fees"), 2);
+      const text = await save(file, track, under("A boat is tied", "Rods are kept as clause 5 says."), out);
+      expect(reads(file, "Rods are kept as clause 5 says.")).toBe(true);
+      expect(text).toMatch(/"5" on body\.md line \d+ was a clause this save took out \(body\.md, was line \d+\), and no clause has it now/u);
+    });
+
     it("stays words in a document whose own references are plain", async () => {
       const own = ["1. Boats", "2. Swimming, see clause 1.", "3. Fees, see clause 2."];
       const file = wordFile("Plain rules.docx", own.map((t) => line(run(t))).join(""));

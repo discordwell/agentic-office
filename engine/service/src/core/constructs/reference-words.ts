@@ -5,7 +5,7 @@ import type { ReceiptNote } from "@agentic-office/contracts";
 import { wordPlaces } from "@agentic-office/contracts/marks";
 import type { AnchorId, OpId, SetRef } from "@agentic-office/types";
 import type { Segment } from "../ops/layout.ts";
-import { placesNamed, type NamedPlace } from "../ops/ref-named.ts";
+import { doubted, onLineOf, placesNamed } from "../ops/ref-named.ts";
 import { targets } from "../ops/refs.ts";
 import { found, locateTarget, ownBy, refuse, textParagraph, type Context, type Found } from "../ops/targets.ts";
 import { unsafeShape } from "../revisions/read/refusal.ts";
@@ -37,10 +37,6 @@ function writable(c: Context, n: Named, para: number, held: readonly Segment[]):
   });
 }
 
-/** Whether plain words mean this place: it, or none, had the number before the save, and it is no line of theirs. */
-const sure = (op: SetRef, place: NamedPlace, para: number): boolean =>
-  op.was === undefined || (place.para !== para && (op.was.length === 0 || op.was.includes(place.anchor)));
-
 export function resolveRefWords(
   c: Context,
   op: SetRef & { readonly occurrence: number },
@@ -71,8 +67,15 @@ export function resolveRefWords(
   const [place] = places;
   const no = (why: number | string): Found<RefPlan> =>
     op.was === undefined ? refuse(unnamed(path, typed, why, `"${op.shown}" stands there as words`)) : plan(null);
+  const { was = [] } = op;
+  if (places.length < 2 && was.length > 0 && !was.some((a) => a === place?.anchor)) {
+    const doubt = doubted(c.state, was, place, { from: para.value.at });
+    const on = onLineOf(c.state, para.value.at) ?? target.anchor;
+    return plan(null, [{ note: "ref_doubt", anchor: on, shown: typed, ...doubt }]);
+  }
   if (place === undefined || places.length > 1) return no(places.length);
-  if (!sure(op, place, para.value.at)) return no("");
+  // A line that names its own number is no reference.
+  if (op.was !== undefined && place.para === para.value.at) return no("");
   if (!writable(c, n, para.value.at, held)) return no("a link or a pending change of another holds it");
   const lead = leadTo(c, place, targets(c.state), "", index, id);
   if (!lead.ok) return lead;

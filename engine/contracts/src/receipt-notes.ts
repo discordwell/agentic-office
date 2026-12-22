@@ -125,6 +125,21 @@ export type ReceiptNote =
       readonly words: string;
     }
   /**
+   * A number typed as words in block `anchor`, the row for a cell's, as if to name a clause, that stays words, as the
+   * write changed which clause has it: the block `was` had it before, whose words are `named`, null where the write took
+   * it out, and whose number is `number` now, null where none names it alone; `now`, the words of the clause that has
+   * it now, null for none.
+   */
+  | {
+      readonly note: "ref_doubt";
+      readonly anchor: AnchorId;
+      readonly shown: string;
+      readonly was: AnchorId;
+      readonly named: string | null;
+      readonly number: string | null;
+      readonly now: string | null;
+    }
+  /**
    * An update_toc wrote entries whose page numbers no layout checks: `held`, of headings inside a block content
    * control, which take the control's first page; `unnumbered`, in a section whose page numbers the core does not
    * write (chapter numbers, a format it does not compute), or, given pages, on no page drawn.
@@ -384,6 +399,15 @@ export const ReceiptNoteSchema: Schema<ReceiptNote> = z.union([
     shown: z.string(),
     to: z.nullable(AnchorIdSchema),
     words: z.string(),
+  }),
+  z.strictObject({
+    note: z.literal("ref_doubt"),
+    anchor: AnchorIdSchema,
+    shown: z.string(),
+    was: AnchorIdSchema,
+    named: z.nullable(z.string()),
+    number: z.nullable(z.string()),
+    now: z.nullable(z.string()),
   }),
   z.strictObject({
     note: z.literal("pages_unchecked"),
