@@ -196,7 +196,7 @@ describe("a table cell's fill and vertical merge", () => {
     expect(mergesHold(worded)).toEqual([]);
   });
 
-  it("⟨merged above⟩ typed under a new row is refused on its line, its words kept", async () => {
+  it("⟨merged above⟩ typed under a new row joins the new row's cell", async () => {
     const file = wordFile("Timetable.docx", TABLE);
     await runAo(["open", file], {});
     editBody(file, (ls) =>
@@ -204,9 +204,9 @@ describe("a table cell's fill and vertical merge", () => {
     );
     const saved = await runAo(["save", file], {});
     expect(mergesHold(file)).toEqual([]);
-    expect(cellsOf(file, "10:00")[1]).toContain("Free");
-    expect(saved.text).toContain("Cell 2 of this row is under a new row");
-    expect(cellsOf(file, "09:45")).toHaveLength(2);
+    expect(cellsOf(file, "09:45")[1]).toContain('<w:vMerge w:val="restart"/>');
+    expect(cellsOf(file, "10:00")[1]).toMatch(/<w:vMerge\/>.*<w:p><\/w:p>/u);
+    expect(saved.text).toContain('"Free" → ""');
   });
 
   it("a ⟨merged above⟩ that cannot merge is refused on its own line, and every other cell change saves", async () => {
