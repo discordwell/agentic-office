@@ -138,6 +138,7 @@ describe("a card typed before the first of its row", () => {
 describe("a card typed anew in the save that moves others of its row", () => {
   it.each([
     ["after the one that moves", (typed: string, [sow = "", weed = "", lift = ""]: readonly string[]) => [weed, sow + typed, lift], ["Weed", "Sow", "Sieve", "Lift"]],
+    ["after the one that stood last", (typed: string, [sow = "", weed = "", lift = ""]: readonly string[]) => [sow, lift + typed, weed], ["Sow", "Lift", "Sieve", "Weed"]],
     ["after one that makes room", (typed: string, [sow = "", weed = "", lift = ""]: readonly string[]) => [lift, sow, weed + typed], ["Lift", "Sow", "Weed", "Sieve"]],
   ])("goes in where its lines stand, %s", async (_, change, headings) => {
     const file = await steps(["Sow", "Weed", "Lift"], "row · x 0.60 y 1.85 w 12.00 h 1.80");

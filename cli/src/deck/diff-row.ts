@@ -13,7 +13,7 @@ import {
   type PieceNode,
 } from "@agentic-office/service/ao/deck";
 import { presetNamed } from "@agentic-office/service/core/pieces";
-import { change, q, type At, type Change, type Problem } from "./change.ts";
+import { change, q, sameInch, type At, type Change, type Problem } from "./change.ts";
 import { cardsOf, ownBox, pieceName, type Card } from "./group-cards.ts";
 import { aNamed } from "./kinds.ts";
 import { noColon } from "./last-words.ts";
@@ -145,7 +145,18 @@ function firstOfRow(members: readonly PieceNode[]): string | null {
   return first !== undefined && rowOf(members, first)[0] === first ? first.anchor : null;
 }
 
-export function rowAdds(c: RowCtx, base: PieceNode, now: PieceNode, problems: Problem[]): Change[] {
+/** The group with each member the save moves at its new place, as a row takes its new pieces after the moves. */
+function movedFirst(base: PieceNode, now: PieceNode): PieceNode {
+  const at = new Map(now.members.map((m) => [m.anchor, m.box] as const));
+  const members = base.members.map((m) => {
+    const box = at.get(m.anchor);
+    return box != null && m.box !== null && sameInch(box.w, m.box.w) && sameInch(box.h, m.box.h) ? { ...m, box } : m;
+  });
+  return { ...base, members };
+}
+
+export function rowAdds(c: RowCtx, was: PieceNode, now: PieceNode, problems: Problem[]): Change[] {
+  const base = movedFirst(was, now);
   const a = base.anchor ?? "";
   const runs = new Map<string, Run>();
   const copies: Change[] = [];
@@ -177,8 +188,8 @@ export function rowAdds(c: RowCtx, base: PieceNode, now: PieceNode, problems: Pr
       });
       continue;
     }
-    const was = base.members.find((m) => m.anchor === above?.anchor);
-    const row = was === undefined ? [] : rowOf(base.members, was);
+    const model = base.members.find((m) => m.anchor === above?.anchor);
+    const row = model === undefined ? [] : rowOf(base.members, model);
     if (row.length === 0) {
       problems.push({
         at,
