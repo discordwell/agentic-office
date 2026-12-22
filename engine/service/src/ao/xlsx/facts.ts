@@ -7,6 +7,7 @@ import { narrowColumns } from "../../core/regions/index.ts";
 import type { SheetModel, Validation, WorkbookModel } from "../../core/sml/index.ts";
 import { standInSaid } from "./cut.ts";
 import { manyText, ruleGroups } from "./rule-groups.ts";
+import { plainSpacesLine } from "./spaces.ts";
 import { shownText, typed } from "./text.ts";
 
 /** A list's choices shown; past this many the rest are counted. */
@@ -160,9 +161,9 @@ function narrowLine(model: WorkbookModel, sheet: SheetModel): string[] {
 }
 
 /**
- * Texts that would be numbers but for a no-break space, as a number pasted from a web page ends in one: a line shows
- * it as a plain space, and Excel reads no number in the text. An edit typed with a plain space finds no such line, so
- * a second line gives, for each that reads as a number without the space, the cell's line that writes that number.
+ * Texts that would be numbers but for a no-break space, as a number pasted from a web page ends in one: Excel reads no
+ * number in the text. A second line gives, for each that reads as a number without the space, the cell's line that
+ * writes that number.
  */
 function noBreakLine(sheet: SheetModel): string[] {
   const at: string[] = [];
@@ -180,7 +181,7 @@ function noBreakLine(sheet: SheetModel): string[] {
     }
   if (at.length === 0) return [];
   return [
-    `# text, not numbers, for a no-break space (U+00A0) in each, which shows as a plain space: ${counted(at, 12)}`,
+    `# text, not numbers, for a no-break space, \u00a0, in each: ${counted(at, 12)}`,
     ...(lines.length === 0
       ? []
       : [`# the line to add for each, which makes it a number: ${counted(lines, 12)}`]),
@@ -284,6 +285,7 @@ export function factLines(
     ...narrowLine(model, sheet),
     ...lookOnlyLine(sheet),
     ...noBreakLine(sheet),
+    ...plainSpacesLine(sheet),
     ...keptLines(model, sheet, drawings),
   ];
 }

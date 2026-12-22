@@ -1,7 +1,7 @@
 // What a save's receipt says of the folder's files: which it keeps as the agent wrote them, which it laid out anew but
 // for the lines not written, and which it laid out anew whole.
 import type { Problem } from "@agentic-office/service/ao/xlsx";
-import type { XlsxBase } from "./folder.ts";
+import { laidText, type XlsxBase } from "./folder.ts";
 import type { WorkbookLayout } from "./layout.ts";
 
 /** Whether each line of a kept file is a line of the agent's text. */
@@ -31,7 +31,7 @@ export function folderLines(
       `The folder was not laid out again, since ${moved.join(", ")} changed while the save ran: ao open lays it out from the saved file and names the edits it drops.`,
     ];
   const again = [...after.files.keys()].filter(
-    (path) => after.files.get(path)?.text !== base.files[path] && !kept.has(path),
+    (path) => after.files.get(path)?.text !== laidText(base, path) && !kept.has(path),
   );
   // A file without a line the receipt says to write again is not as the agent wrote it, though each line it has is.
   const without = new Set(problems.flatMap((x) => (x.whole === true ? [x.file] : [])));

@@ -4,7 +4,7 @@
 // receipt and lays the folder out again, each cell, row or note line it did not write kept as the agent wrote it; it
 // refuses when the file changed since the layout. Undo puts the file back as it was before the last save.
 import { existsSync } from "node:fs";
-import { nowNamed, type Problem } from "@agentic-office/service/ao/xlsx";
+import { nowNamed, saidWithSigns, type Problem } from "@agentic-office/service/ao/xlsx";
 import { DiskVersionDoor } from "@agentic-office/host/door";
 import { undoneClosed, undosOf } from "../kept-undo.ts";
 import { limitOf, type Limit } from "../limit.ts";
@@ -258,7 +258,7 @@ function answered(
     folders,
   });
   const all = sent.refused.length + problems.length === 0;
-  return said(all ? 0 : 1, receipt, ...folderLines(s.first, after.layout, { kept, wrote: s.seen, problems }, moved));
+  return said(all ? 0 : 1, saidWithSigns(receipt, p.name), ...folderLines(s.first, after.layout, { kept, wrote: s.seen, problems }, moved));
 }
 
 export function xlsxClose(file: string, discard: boolean): Said {

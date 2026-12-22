@@ -2,6 +2,7 @@
 // one command's output. Else each sheet in its head form (every line but a block's middle rows, which are named by
 // their line numbers), in tab order while they fit, and the rest by their facts and headings, so the model reads the
 // lines it needs by number or by a search.
+import { withSigns } from "@agentic-office/service/ao/xlsx";
 import type { Paths } from "@agentic-office/host/state";
 import { workingLine } from "../working.ts";
 import type { WorkbookLayout } from "./layout.ts";
@@ -63,7 +64,7 @@ const factsOf = (text: string): string[] =>
 
 export function openedLines(p: Paths, layout: WorkbookLayout): string[] {
   const folder = p.folder;
-  const text = (path: string): string => layout.files.get(path)?.text ?? "";
+  const text = (path: string): string => withSigns(layout.files.get(path)?.text ?? "");
   const whole = (path: string): string[] => [`${path}:`, ...numbered(linesOf(text(path))), ""];
   const guide = ["", text("README.md").trimEnd(), ""];
   const sheets = [...layout.sheets.keys()];

@@ -13,6 +13,7 @@ import {
   namesText,
   sheetLayout,
   sheetLineOf,
+  withSigns,
   xlsxGuide,
   type ChartsLayout,
   type LooksLayout,
@@ -38,9 +39,9 @@ export const EDITABLE = ["book.md", "format.md", "charts.md"] as const;
 export const isEditable = (path: string): boolean =>
   (EDITABLE as readonly string[]).includes(path) || /^sheets\/[^/]+\.md$/u.test(path);
 
-/** A sheet's file: its name with what no file system takes in a name made `_`. */
+/** A sheet's file: its name with what no file system takes in a name made `_`, a no-break space as the folder shows it. */
 export const sheetPath = (name: string): string =>
-  `sheets/${name.replace(/[<>:"|?*\\/]/gu, "_").replace(/^\./u, "_")}.md`;
+  `sheets/${withSigns(name).replace(/[<>:"|?*\\/]/gu, "_").replace(/^\./u, "_")}.md`;
 
 /** Why the bytes are no workbook ao can lay out, or the model. */
 export function modelOf(

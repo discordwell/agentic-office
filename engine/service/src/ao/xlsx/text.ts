@@ -13,6 +13,7 @@ import {
   type WorkbookModel,
 } from "../../core/sml/index.ts";
 import { moneyOf } from "./money.ts";
+import { shownWords } from "./spaces.ts";
 import { plainNumber } from "./typed-number.ts";
 
 export const ARROW = " → ";
@@ -199,10 +200,13 @@ export function cellText(c: CellModel, model: WorkbookModel): string {
   const i = c.input;
   if (i.kind === "formula") {
     const shown = c.cached === null ? "" : resultText(c.cached, code, model.date1904);
-    return `${escaped(i.text)}${ARROW}${escaped(shown)}`;
+    return `${escaped(i.text)}${ARROW}${escaped(shownWords(c, model, shown))}`;
   }
   if (i.kind === "empty") return "";
-  if (i.kind === "text") return escaped(readsAsOther(i.s) ? `'${i.s}` : i.s);
+  if (i.kind === "text") {
+    const words = shownWords(c, model, i.s);
+    return escaped(readsAsOther(words) ? `'${words}` : words);
+  }
   if (i.kind === "number") return escaped(typedNumberText(i.n, code, model.date1904));
   return escaped(valueText(i, code, model.date1904));
 }
@@ -211,7 +215,7 @@ export function cellText(c: CellModel, model: WorkbookModel): string {
 export function shownText(c: CellModel, model: WorkbookModel): string {
   if (c.input.kind !== "formula") return cellText(c, model);
   const code = model.styles.xf(c.xf)?.code ?? "General";
-  return c.cached === null ? "" : escaped(resultText(c.cached, code, model.date1904));
+  return c.cached === null ? "" : escaped(shownWords(c, model, resultText(c.cached, code, model.date1904)));
 }
 
 export type Typed =

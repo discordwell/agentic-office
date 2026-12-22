@@ -1,11 +1,13 @@
 // A workbook's folder on disk: the laid-out files, and as the base in the state folder the version they were laid
 // out from and each file's text, so a save knows what the agent changed. A save lays the base version out again for
-// each line's key: a layout is the same for the same bytes.
+// each line's key: a layout is the same for the same bytes. Only here do a file's words meet the disk, where a no-break
+// space is ⍽ (ao/xlsx/spaces.ts): the base holds each text as it stands there.
 import { readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { VersionIdSchema } from "@agentic-office/contracts";
 import type { VersionId } from "@agentic-office/types";
 import { z } from "zod";
+import { withoutSigns, withSigns } from "@agentic-office/service/ao/xlsx";
 import { DiskVersionDoor } from "@agentic-office/host/door";
 import { changedFiles, textIn, writeFiles } from "../laid.ts";
 import { readJson, writeJson, type HostRecord, type Paths } from "@agentic-office/host/state";
@@ -44,8 +46,9 @@ export function writeLayout(
   layout: WorkbookLayout,
   keep: ReadonlyMap<string, string> = new Map(),
 ): void {
-  writeFiles(p.folder, layout.files, keep);
-  const files = Object.fromEntries([...layout.files].map(([path, f]) => [path, f.text]));
+  const shown = new Map([...layout.files].map(([path, f]) => [path, { ...f, text: withSigns(f.text) }] as const));
+  writeFiles(p.folder, shown, new Map([...keep].map(([path, text]) => [path, withSigns(text)] as const)));
+  const files = Object.fromEntries([...shown].map(([path, f]) => [path, f.text]));
   writeJson(basePath(p), { schema: 1, version, files });
 }
 
@@ -76,8 +79,13 @@ export function isOwnWrite(p: Paths, version: string): boolean {
 export const unsavedOf = (p: Paths, base: XlsxBase): string[] =>
   changedFiles(p.folder, base.files, isEditable);
 
-/** A file as the agent left it, or null when it is gone. */
-export const nowText = (p: Paths, path: string): string | null => textIn(p.folder, path);
+const read = (text: string | null): string | null => (text === null ? null : withoutSigns(text));
+
+/** A file as the agent left it, each sign as the no-break space it stands for, or null when it is gone. */
+export const nowText = (p: Paths, path: string): string | null => read(textIn(p.folder, path));
+
+/** A file as the folder was laid out, read alike; null for one it did not hold. */
+export const laidText = (base: XlsxBase, path: string): string | null => read(base.files[path] ?? null);
 
 /**
  * The files whose text is not what the save read at its start (`seen`, else the layout's): edits made while a save
@@ -89,5 +97,5 @@ export const editedSince = (
   seen: ReadonlyMap<string, string | null>,
 ): string[] =>
   unsavedOf(p, base).filter(
-    (path) => nowText(p, path) !== (seen.has(path) ? seen.get(path) : (base.files[path] ?? null)),
+    (path) => nowText(p, path) !== (seen.has(path) ? seen.get(path) : laidText(base, path)),
   );

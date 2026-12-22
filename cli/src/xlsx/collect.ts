@@ -95,9 +95,9 @@ export function collectEdits(
   // A renamed sheet's file under its new name, moved or copied there: the old file's layout, by its new path.
   const moved = new Map(
     [...renamed].flatMap(([to, was]) => {
-      const old = `sheets/${was}.md`;
+      const old = sheetPath(was);
       const base = layout.sheets.get(old);
-      const path = `sheets/${to}.md`;
+      const path = sheetPath(to);
       const its = now(old) === null || !changed.includes(old);
       return base !== undefined && its && now(path) !== null
         ? [[path, { old, base }] as const]
