@@ -1,11 +1,12 @@
-// The agent's files as a pass of a save reads them: each slide's file with the links a save writes (links.ts), its head
-// line's anchor (heads.ts), its blocks' lines under them (flush.ts), its pieces' facts on their lines (typed-facts.ts),
-// each anchor on one line (repeats.ts), a piece's or a paragraph's line typed again under its anchor (typed-again.ts),
-// a table typed again whole under its rows' anchors (rows-again.ts) and a section deck.md's list names anew on its
-// slides' heads (sections-listed.ts); a new slide's lines read as another place than they name are said
-// (new-places.ts). A save's later pass, which writes the copied slides' other lines (copies.ts) and what the lines of
-// the pieces it copied still ask (copy-lines.ts), reads those lines' files alone: a line of another file an earlier
-// pass did not write was answered there, so it stays as it is in the folder, and is neither sent again nor said twice.
+// The agent's files as a pass of a save reads them: each slide's file with no spaces beside a ↵ it typed
+// (typed-breaks.ts), with the links a save writes (links.ts), its head line's anchor (heads.ts), its blocks' lines under
+// them (flush.ts), its pieces' facts on their lines (typed-facts.ts), each anchor on one line (repeats.ts), a piece's or
+// a paragraph's line typed again under its anchor (typed-again.ts), a table typed again whole under its rows' anchors
+// (rows-again.ts) and a section deck.md's list names anew on its slides' heads (sections-listed.ts); a new slide's
+// lines read as another place than they name are said (new-places.ts). A save's later pass, which writes the copied
+// slides' other lines (copies.ts) and what the lines of the pieces it copied still ask (copy-lines.ts), reads those
+// lines' files alone: a line of another file an earlier pass did not write was answered there, so it stays as it is in
+// the folder, and is neither sent again nor said twice.
 import type { Noted } from "./change.ts";
 import { flushed } from "./flush.ts";
 import type { DeckBase } from "./folder.ts";
@@ -16,6 +17,7 @@ import { onceEach, type CopiedCells, type CopiedPieces } from "./repeats.ts";
 import { rowsAgain } from "./rows-again.ts";
 import { sectionsListed } from "./sections-listed.ts";
 import { typedAgain } from "./typed-again.ts";
+import { closedBreaks } from "./typed-breaks.ts";
 import { factsOnLines } from "./typed-facts.ts";
 
 export interface AsRead {
@@ -38,7 +40,7 @@ export function asRead(
   only: ReadonlySet<string> | null,
   cut: ReadonlySet<string> = new Set(),
 ): AsRead {
-  const links = linksRead(base, typed);
+  const links = linksRead(base, closedBreaks(base, typed));
   const heads = headed(base, links.files);
   const lines = flushed(base, heads.files);
   const others = [...typed].filter(([f]) => only !== null && f.startsWith("slides/") && !only.has(f));
