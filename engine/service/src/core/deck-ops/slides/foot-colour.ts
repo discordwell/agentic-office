@@ -1,7 +1,6 @@
 // The colour of a slide's date, footer and number on another layout. A slide's own carry the look of the layout they
-// were made on in their runs, so one carried to a new slide or kept through a layout change stood in the old layout's
-// colour: a dark grey on a dark closing slide. Where a run has the colour its old layout's place gives, it takes the
-// new one's; a colour of the slide's own stays.
+// were made on in their runs, so through a layout change they kept its colour: a dark grey on a dark closing slide.
+// Where a run has the colour its old layout's place gives, it takes the new one's; a colour of the slide's own stays.
 import type { PartPlan } from "../../deck-write/parts.ts";
 import type { LayoutModel, MasterModel } from "../../pml/index.ts";
 import type { XmlSplice } from "../../xml/patch.ts";

@@ -38,7 +38,6 @@ import { fault, type SlideChain } from "./chain.ts";
 import { creationIdFor } from "./duplicate.ts";
 import { placeFrom } from "./footers.ts";
 import { FOOTERS, newSlideRels, newSlideXml, SLIDE_TYPE, type FootWords } from "./new-slide.ts";
-import { recolour, type Recolour } from "./foot-colour.ts";
 import { landedAt, landingAfter, type Landing } from "./place.ts";
 import { insertSlideEntry, newSlideId } from "./pres.ts";
 import { invalid, layoutNamed, layoutNotFound, masterLabelled } from "./resolve.ts";
@@ -79,18 +78,15 @@ function nearest(chain: SlideChain, l: Landing): SlideModel[] {
 function carried(
   chain: SlideChain,
   n: SlideModel | null,
-  master: MasterModel,
-  layout: LayoutModel,
-): { piece: SlideModel["pieces"][number]; t: XmlTokens; colour: Recolour | null }[] {
+): { piece: SlideModel["pieces"][number]; t: XmlTokens }[] {
   if (n === null) return [];
-  const was = master.layouts.find((l) => l.part === n.layout);
   const t = chain.plan().tokens(n.part);
   if (prefixFor(t, P) !== "p" || prefixFor(t, A) !== "a") return [];
   const rPfx = prefixFor(t, R);
   return n.pieces.flatMap((piece) => {
     if (piece.placeholder === null || !FOOTERS.has(piece.placeholder.type)) return [];
     const xml = t.source.slice(piece.src.from, piece.src.to);
-    return rPfx !== null && xml.includes(` ${rPfx}:`) ? [] : [{ piece, t, colour: recolour(chain.plan(), master, [was, layout], piece.placeholder.type) }];
+    return rPfx !== null && xml.includes(` ${rPfx}:`) ? [] : [{ piece, t }];
   });
 }
 
@@ -231,7 +227,7 @@ export function addSlide(chain: SlideChain, op: Add, id: OpId): RefusalReason | 
   // The slide whose footers a new slide of this layout carries: the nearest of that layout.
   const near = nearest(chain, l);
   const n = near.find((s) => s.layout === layout.part) ?? null;
-  const from = carried(chain, n, master, layout);
+  const from = carried(chain, n);
   const made = madeFooters(chain, master, layout, n);
   const foot = footFill(op, [...from.map((c) => c.piece.placeholder?.type), ...made.map((p) => p.type)]);
   const bad = fillProblem(foot.op, layout);

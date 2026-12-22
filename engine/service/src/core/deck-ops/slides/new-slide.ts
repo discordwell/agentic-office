@@ -13,7 +13,6 @@ import { attributesOf, elementRange } from "../../xml/access.ts";
 import { escapeAttribute, escapeText } from "../../xml/escape.ts";
 import { spliceXml } from "../../xml/patch.ts";
 import type { XmlTokens } from "../../xml/tokenize.ts";
-import type { Recolour } from "./foot-colour.ts";
 
 export const SLIDE_TYPE = "application/vnd.openxmlformats-officedocument.presentationml.slide+xml";
 const NS = {
@@ -47,7 +46,7 @@ export interface NewSlideInput {
   /** A habit's box for a placeholder, else null. */
   readonly habit: (ph: PlaceholderModel) => Box | null;
   /** The footer placeholders to carry: each piece with its slide part's tokens. */
-  readonly carried: readonly { readonly piece: PieceModel; readonly t: XmlTokens; readonly colour: Recolour | null }[];
+  readonly carried: readonly { readonly piece: PieceModel; readonly t: XmlTokens }[];
   /** The words of the carried date and footer, where they are not the neighbour's. */
   readonly words?: FootWords;
   /** The layout's footer and slide-number placeholders to make when no neighbour carries them, and the slide's number. */
@@ -115,8 +114,7 @@ function wordsIn(c: NewSlideInput["carried"][number], words: string): Parameters
 
 /**
  * A carried footer placeholder's own XML with its p:cNvPr id set to `id`, each slidenum field's text the new slide's
- * `number`, not the number of the slide it was carried from (a carried piece is in the a: prefix), its colour the new
- * layout's where it had its own layout's (foot-colour.ts), and a date's
+ * `number`, not the number of the slide it was carried from (a carried piece is in the a: prefix), and a date's
  * or footer's words those of `words`, where given.
  */
 function carriedXml(
@@ -135,8 +133,7 @@ function carriedXml(
     .map((x) => ({ ...elementRange(t, x), text: `<a:t>${number}</a:t>` }));
   const type = piece.placeholder?.type;
   const own = type === "dt" || type === "ftr" ? words[type] : undefined;
-  const xml = spliceXml(t.source.slice(0, r.to), [...ids, ...(own === undefined ? numbers : wordsIn(c, own))]);
-  return c.colour === null ? xml.slice(r.from) : xml.slice(r.from).replaceAll(c.colour.was, c.colour.now);
+  return spliceXml(t.source.slice(0, r.to), [...ids, ...(own === undefined ? numbers : wordsIn(c, own))]).slice(r.from);
 }
 
 /** A slidenum field's id when the layout's gives none: any GUID serves, PowerPoint writes its own. */
