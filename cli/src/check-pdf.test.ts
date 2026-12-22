@@ -91,6 +91,23 @@ describe("ao check on a PDF against the PDF as it was", () => {
     ]);
   });
 
+  it("names words under a filled text box or shape set on the page as a note, and none under one with no ground", async () => {
+    const noted = (note: string): Uint8Array =>
+      pdfBytes([
+        "<< /Type /Catalog /Pages 2 0 R >>",
+        "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+        `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F 5 0 R >> >> /Annots [${note === "" ? "" : "6 0 R"}] >>`,
+        stream("", `${DAY}\n${FEE}`),
+        "<< /Type /Font /Sub#74ype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>",
+        ...(note === "" ? [] : [note]),
+      ]);
+    const box = (rest: string): string => `<< /Type /Annot /Re#63t [70 655 300 675] /F 4 ${rest} >>`;
+    const said = '- page 1: "The fee is 85 pounds a season." lies under a filled box set on the page as a note: anyone can move it, or copy it out. Take the words themselves out of the page, and write the new ones in their place.';
+    expect(await findings(noted(box("/Sub#74ype /FreeText /C [1 1 1] /DA (/Helv 10 Tf 0 g) /Contents (The fee is 90 pounds a season.)")), noted(""))).toEqual([said]);
+    expect(await findings(noted(box("/Sub#74ype /Square /C [1 1 1] /IC [1 1 1]")), noted(""))).toEqual([said]);
+    expect(await findings(noted(box("/Sub#74ype /Square /C [1 0 0]")), noted(""))).toEqual([]);
+  });
+
   it("leaves words turned on their side or aslant, whose letters stand over one another in no reader's eyes", async () => {
     const tag = [turned(300, 300, 90, "Twelve pounds a dozen"), turned(150, 400, 30, "Fresh from the north quay"), words(170, 380, "Every morning")];
     expect(await findings(drawnPdf([[DAY, FEE, ...tag]]), LETTER)).toEqual([]);

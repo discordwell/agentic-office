@@ -8,6 +8,7 @@ import { unshownIn } from "../../core/pdf/words/index.ts";
 import { pageFile } from "../pdf/pages.ts";
 import { unshownFix, unshownSeen } from "../pdf/unshown-words.ts";
 import { answers } from "./pdf-answers.ts";
+import { boxedFindings } from "./pdf-boxed.ts";
 import { pageName, pagesNow, pdfHolding, wordsOn, type PdfRead } from "./pdf-things.ts";
 import { cut, goneFrom, goneSaid, some, type Finding } from "./things.ts";
 
@@ -155,6 +156,7 @@ function seen(old: PdfRead | null, read: PdfRead, before: (p: PageModel) => Page
     ...answers(old, read),
     ...unshown(old, read, before),
     ...hidden(was, now, before),
+    ...boxedFindings(old, read),
     ...now.pages.flatMap((p) => [...emptied(now, p, before(p)), ...cutWords(pageName(now, p), p, before(p) ?? null), ...newLines(pageName(now, p), p, before(p) ?? null, outside(now, p) > (was === null ? 0 : outside(was, before(p))))]),
   ];
 }
