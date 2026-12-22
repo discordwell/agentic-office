@@ -2,6 +2,7 @@
 // one on that side alone, with a weight where it is not thin and a colour where it is not black, `top border medium
 // 1F4E78`. A border the words do not say, a left side's or sides of two kinds, reads `border`, which a save gives cells
 // by copying it from one that has it.
+import { COLOUR_NAMES, colourNamed } from "@agentic-office/contracts/marks";
 import {
   BORDER_SIDES,
   BORDER_WEIGHTS,
@@ -45,18 +46,32 @@ export const isWholeBorder = (word: string): boolean => WHOLE.test(word);
 export const borderKind = (word: string): string | null =>
   /^(?:(?:top|bottom) )?border(?= |$)/u.exec(word)?.[0] ?? null;
 
+/** A line's width in points or a browser's pixels, `1 pt`, `2px`, as the weight Excel draws near it. */
+const WIDTH = /(?<=^| )(\d+(?:\.\d+)?) ?(pt|px)(?= |$)/gu;
+const weightOf = (width: number, unit: string): string => {
+  const points = unit === "px" ? width * 0.75 : width;
+  return points <= 1 ? "thin" : points <= 2 ? "medium" : "thick";
+};
+const NAMED = new RegExp(`(?<=^| )(?:${COLOUR_NAMES})(?= |$)`, "gu");
+/** Words a border is typed with that say no more than it does. */
+const FILLER: ReadonlySet<string> = new Set(["and", "in", "color", "all", "around", "round", "line", "lines", "solid", "single"]);
+
 /**
  * A word that names a border as format.md writes it, whatever the order it was typed in: `thick top border` is `top
- * border thick`, `top and bottom border` two words. Any other word, or a border with a part no line takes, as it is.
+ * border thick`, `top and bottom border` two words, `border 2 pt red` is `border medium FF0000`. Any other word, or a border with a part no line takes, as it is.
  */
 export function borderTyped(word: string): string[] {
-  const parts = word.toLowerCase().split(/[\s-]+/u).map((p) => (p === "borders" ? "border" : p));
+  const said = word
+    .toLowerCase()
+    .replace(WIDTH, (_, n: string, unit: string) => weightOf(Number(n), unit))
+    .replace(NAMED, (name) => colourNamed(name) ?? name);
+  const parts = said.split(/[\s-]+/u).map((p) => (p === "borders" ? "border" : p));
   if (!parts.includes("border")) return [word];
   const sides = parts.filter((p) => p === "top" || p === "bottom");
   const weights = parts.filter(isWeight);
   const colors = parts.map((p) => p.toUpperCase()).filter((p) => HEX.test(p));
   const known = sides.length + weights.length + colors.length + 1;
-  const filler = parts.filter((p) => ["and", "color", "all", "line", "lines"].includes(p)).length;
+  const filler = parts.filter((p) => FILLER.has(p)).length;
   if (known + filler !== parts.length || weights.length > 1 || colors.length > 1) return [word];
   const tail = suffix(weights[0] ?? "thin", colors[0] ?? null);
   return sides.length === 0 ? [`border${tail}`] : [...new Set(sides)].map((s) => `${s} border${tail}`);
