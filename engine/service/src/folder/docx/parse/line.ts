@@ -144,12 +144,16 @@ function anchoredLine(
   return { form: null, slip: { code: "line_unparsed", said, instead: fix }, braces: false };
 }
 
+/** What to write for a new line that starts with a name in braces. */
+export const noAnchor = (name: string): string =>
+  `A new line has none: write its words alone, or \\{${name}} where they start with words in braces.`;
+
 function unknownAnchor(line: string, m: RegExpExecArray, issued: ReadonlySet<AnchorId>): Slip {
   const given = (m[1] ?? "").toLowerCase();
   const near = nearestIssued(given, issued, 1)[0];
   return {
     code: "anchor_unknown",
-    said: `{${m[1] ?? ""}} is not an anchor of this file.`,
+    said: `{${m[1] ?? ""}} is not an anchor of this file.${near === undefined ? ` ${noAnchor(m[1] ?? "")}` : ""}`,
     instead: near === undefined ? null : `{${near}}${line.slice(m[0].length)}`,
   };
 }

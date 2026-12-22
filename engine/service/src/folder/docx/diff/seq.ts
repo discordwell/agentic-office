@@ -8,7 +8,7 @@ import {
 } from "@agentic-office/types";
 import { readFolderFile } from "./read.ts";
 import { NOTES_FILE } from "../parse/file.ts";
-import { END_LINE } from "../parse/line.ts";
+import { END_LINE, noAnchor } from "../parse/line.ts";
 import type { Anchored, BaseEntry, BaseView } from "./base.ts";
 import { tableFaceChanged } from "./faces.ts";
 import type { ListKind } from "./lists.ts";
@@ -207,7 +207,14 @@ function unknown(view: BaseView, seq: Seq, e: Entry, anchor: AnchorId, out: Sink
   const near = nearestIssued(anchor, issued, 1)[0];
   const row = e.line.kind === "row";
   const note = seq.group === NOTES_FILE;
-  const said = `{${anchor}} is not an anchor of ${seq.group === "body" ? "the body" : seq.group}.${row ? " A new row is written with no anchor, as | cell | cell |." : note ? " A new note's line has none." : ""}`;
+  const none = row
+    ? " A new row is written with no anchor, as | cell | cell |."
+    : note
+      ? " A new note's line has none."
+      : near === undefined
+        ? ` ${noAnchor(anchor)}`
+        : "";
+  const said = `{${anchor}} is not an anchor of ${seq.group === "body" ? "the body" : seq.group}.${none}`;
   const rest = wrote.slice(anchor.length + 2);
   refuse(said, near !== undefined ? `{${near}}${rest}` : row || note ? rest.trimStart() : null);
   if (near !== undefined) seq.spared.add(near);

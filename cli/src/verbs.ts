@@ -60,6 +60,7 @@ import { statesLeft } from "./states-left.ts";
 import { faultsIn, keepFaults } from "./still-faults.ts";
 import { limitOf, type Limit } from "./limit.ts";
 import { footOfSave, footPass } from "./new-foot.ts";
+import { anchorsMeant, withAnchorsRead } from "./made-up-anchors.ts";
 import { languageOfSave, languageSaid } from "./new-language.ts";
 import { ownFilesRead } from "./own-files.ts";
 import { wordRowsRead } from "./word-rows.ts";
@@ -518,7 +519,9 @@ async function saved(
   const before = t.door.onDisk().version;
   const was = new Uint8Array(readFileSync(p.file));
   const seed = t.door.seed()?.bytes ?? null;
-  const now = new Map((await t.store.read(t.file)).map((f) => [f.path, f.text] as const));
+  const typed = new Map((await t.store.read(t.file)).map((f) => [f.path, f.text] as const));
+  const anchors = anchorsMeant(t.base, typed, (path) => t.store.mayChange(path));
+  const now = new Map([...typed, ...anchors.over]);
   const asides = setAsides(was);
   const asks = takesIn(t.base, now, (path) => t.store.mayChange(path), asides, t.folder.pendingUnder);
   if (asks !== null) return tookSaved(file, t, asks, withAsked(host, asked).author);
@@ -533,7 +536,7 @@ async function saved(
   const paper = paperOfSave(p, t.base, read);
   const language = languageOfSave(p, t.base, read);
   const foot = footOfSave(p, t.base, read);
-  const over = new Map([...beside.over, ...first, ...(paper?.over ?? []), ...(language?.over ?? []), ...(foot?.over ?? [])]);
+  const over = new Map([...anchors.over, ...beside.over, ...first, ...(paper?.over ?? []), ...(language?.over ?? []), ...(foot?.over ?? [])]);
   const lines = changedLines(t.base, now);
   if (lines > LONG_SAVE_LINES)
     progress(
@@ -551,7 +554,7 @@ async function saved(
   if (after !== before && report.outcome !== "refused") keepTables(p, report.kept ?? [], after);
   // The file's own checks run as the turn closes: changes they refuse are not written, though the save made them.
   if (closed.documents.some((d) => d.applied === "failed_checks")) {
-    putBack(p, t, now);
+    putBack(p, t, typed);
     marksWritten(p);
     return said(1, notWrittenAtClose(p.name), ...own, ...readAgain(guide));
   }
@@ -587,14 +590,17 @@ async function saved(
   const texts = textsNow(p);
   const review = bytes === null ? null : reviewCount(bytes);
   const saidLines = [
-    aoReceipt(
-      p.name,
-      report,
-      lineOfAnchor(p),
-      lineIn(t.base),
-      review,
-      linesNow(texts),
-      ownPending(t.base, texts, t.tracked),
+    withAnchorsRead(
+      aoReceipt(
+        p.name,
+        report,
+        lineOfAnchor(p),
+        lineIn(t.base),
+        review,
+        linesNow(texts),
+        ownPending(t.base, texts, t.tracked),
+      ),
+      anchors.said,
     ),
     ...unsourcedSection(dates),
     ...wrongDays,
