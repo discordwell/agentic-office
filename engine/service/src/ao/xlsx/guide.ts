@@ -34,7 +34,7 @@ const FILES: readonly GuideLine[] = [
     "- `C5:N5: =B5*2 → 1,400 | 1,600` is a formula filled along a row or column, and its values; a new line can fill a block, `C5:N9: =B5*2`.",
   ),
   fact(
-    "- After a `## A4:H59: a row a line …` heading, a row is its sheet row, then its cells: `12 | desk | 2026-01-05 | 4,500 | → 5,400`. `→ 5,400` is its column's formula, on the line above; `=D12*2 → 90` is a cell's own. A line `+ | …` inserts a row where it stands, a note line under it that row's; under a list's last row it joins the names and tables ending there; a new number does not. Removing its line deletes a row.",
+    "- After a `## A4:H59: a row a line …` heading, a row is its sheet row, then its cells: `12 | desk | 2026-01-05 | 4,500 | → 5,400`. `→ 5,400` is its column's formula, on the line above; `=D12*2 → 90` is a cell's own. A line `+ | …` inserts a row where it stands, a note line under it its note; under a list's last row it joins the names and tables that end there; a line with a new number does not. Removing its line deletes a row.",
   ),
   fact("- `  note on C12 by <author>: text` is a cell's note; `  note on C13: text` adds one."),
   fact(
@@ -44,16 +44,16 @@ const FILES: readonly GuideLine[] = [
     "- `sort by Net, largest first, then Boat` sorts a list, its total last; `sort rows 5 to 12 by Boat` a part.",
   ),
   fact(
-    "format.md holds looks, widths and rules, charts.md charts, names.md names and tables, each its forms at its top.",
+    "format.md holds looks, widths and rules, charts.md charts, names.md names and tables, forms at the top.",
   ),
 ];
 
 const VALUES: readonly GuideLine[] = [
   fact(
-    "Type a value as in Excel: 1,500, $1,500.00, 7.5%, (1,200), 2026-01-05, 7:30 PM; a leading ' keeps text as text, end spaces too. In a cell a line break is \\n, a no-break space ⍽, a bar in a row line \\|.",
+    "Type a value as in Excel: $1,500.00, 7.5%, (1,200), 2026-01-05, 7:30 PM; a leading ' keeps text as text, end spaces too. In a cell a line break is \\n, a no-break space ⍽, a bar in a row line \\|.",
   ),
   fact(
-    "Write addresses and references as the folder shows the cells, below inserted rows too; an inserted row or column by its new number or letter, right under its insert line: `insert 1 row after 5`, the new row 6's lines, then the old row 6's, still row 6.",
+    "Write addresses and references as the folder shows the cells, below inserted rows too; an inserted row or column by its new number or letter, right under its insert line: `insert 1 row after 5`, the new row 6's lines, then the old's, still row 6.",
   ),
 ];
 
