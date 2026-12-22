@@ -59,8 +59,9 @@ export const textPh = (
 
 /**
  * A cover's or a section slide's places: its background, its shapes, the title's and the subtitle's boxes and
- * colours, and the cover's kicker line above its title. A cover's title is top-anchored under its kicker, so the two
- * stay together whatever the title's length; a section slide keeps its title on the band's or field's edge.
+ * colours, and the cover's kicker line above its title. On a slide that is one field the title stands on the rule under
+ * it, near the line below whatever the title's length; elsewhere a cover's title hangs under its kicker, and a section
+ * slide's stands on the band's or field's edge.
  */
 interface Cover {
   readonly background: string | null;
@@ -82,12 +83,11 @@ function coverOf(treatment: CoverTreatment, dark: string, section: boolean): Cov
     case "field":
       return {
         background: dark,
-        art: [artXml(20, "Cover Rule", inches(1.0, 1.95, 0.8, 0.08), "accent2")],
-        // Three lines of the title and no more, so that the line under a short title stays near it.
-        title: inches(0.9, 2.15, WIDE, 1.9),
-        anchor: "t",
+        art: [artXml(20, "Cover Rule", inches(1.0, 4.12, 0.8, 0.08), "accent2")],
+        title: inches(0.9, 1.9, WIDE, 2.05),
+        anchor: "b",
         titleSlot: "bg1",
-        sub: inches(0.9, 4.15, WIDE, 1.3),
+        sub: inches(0.9, 4.37, WIDE, 1.3),
         subSlot: "bg2",
         kicker: inches(0.9, 1.4, WIDE, 0.45),
         kickerSlot: "accent2",
