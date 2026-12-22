@@ -61,14 +61,14 @@ describe("a new deck in another deck's look", () => {
     expect(deckLine(file, "slide numbers")).toBe("on");
   });
 
-  test("says how many slides drew a look of their own, which no layout holds", async () => {
+  test("a look drawn on its slides is on the layout of their kind, which the receipt names with the slides", async () => {
     const band = { kind: "shape", name: "Band", box: box(0, 0, 13.33, 0.8), fill: { rgb: "0B3C49" } } as const;
     const bytes = smallDeck("Bands", [
       { layout: "Title Only", pieces: [band, titleOf("Tides")] },
       { layout: "Title Only", pieces: [titleOf("Swell")] },
     ]);
     const { text } = await like(written("Bands.pptx", bytes));
-    expect(text).toContain("1 of its 2 slides draw bands, boxes or pictures of their own, which no layout holds");
+    expect(text).toContain('each kind of slide it has is a layout here (its slides in brackets): "Title only" (1, 2).');
   });
 
   test("its slides are the files written in slides/, numbered as the old deck's were, the title slide without", async () => {
