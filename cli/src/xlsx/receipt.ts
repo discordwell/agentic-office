@@ -11,6 +11,7 @@ import { narrowColumns } from "@agentic-office/service/core/regions";
 import type { SheetModel, WorkbookModel } from "@agentic-office/service/core/sml";
 import {
   appeared,
+  bracketsSaid,
   cameOut,
   cutLine,
   cutWritten,
@@ -202,21 +203,13 @@ function notesKept(x: ReceiptInput): string[] {
 
 /** What the save did besides the lines it wrote, each under its own heading. */
 function sections(x: ReceiptInput, facts: Facts, none: string | null): string[] {
-  const values = valuesChanged(
-    x.before,
-    x.after,
-    x.sent.applied.flatMap((a) => a.edits),
-  );
+  const edits = x.sent.applied.flatMap((a) => a.edits);
+  const values = valuesChanged(x.before, x.after, edits);
   const left = none === null ? reasons(facts, x.after) : [];
   return [
     ...section(
       "Cut off in print now:",
-      cutNow(
-        x.before,
-        x.after,
-        x.sent.applied.flatMap((a) => a.edits),
-        nowNamed(x.before, x.after),
-      ),
+      cutNow(x.before, x.after, edits, nowNamed(x.before, x.after)),
     ),
     ...section("Set by the save so the sheet reads whole, part of its look:", facts.readable),
     ...section("Other formula cells worked out again:", values === null ? [] : [values]),
@@ -230,26 +223,12 @@ function sections(x: ReceiptInput, facts: Facts, none: string | null): string[] 
       [
         ...notesKept(x),
         ...sameLines(x.sent.same, manySheets(x)),
-        ...frozenTall(
-          x.sent.applied.flatMap((a) => a.edits),
-          x.after,
-        ),
+        ...frozenTall(edits, x.after),
         ...x.sent.said,
-        ...touchingSaid(
-          x.before,
-          x.after,
-          x.sent.applied.flatMap((a) => a.edits),
-        ),
-        ...offListLines(
-          x.after,
-          x.sent.applied.flatMap((a) => a.edits),
-          nowNamed(x.before, x.after),
-        ),
-        ...typedSaid(
-          x.after,
-          x.sent.applied.flatMap((a) => a.edits),
-          nowNamed(x.before, x.after),
-        ),
+        ...bracketsSaid(x.before, edits),
+        ...touchingSaid(x.before, x.after, edits),
+        ...offListLines(x.after, edits, nowNamed(x.before, x.after)),
+        ...typedSaid(x.after, edits, nowNamed(x.before, x.after)),
         ...facts.other,
         ...left.map((l) => `left for Excel to work out when it opens the file: ${l}`),
       ].map((o) => inLooks(o, x.after)),
