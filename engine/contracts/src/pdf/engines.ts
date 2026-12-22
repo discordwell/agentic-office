@@ -40,7 +40,8 @@ export interface EngineDoc {
     }[]
   >;
   /**
-   * In page order, with each one's index there: text kinds, covered text, and redaction. fill and
+   * In page order, with each one's index there, a path that fills several rectangles apart as one
+   * of each: text kinds, covered text, and redaction. fill and
    * stroke: a path's colours, "#rrggbb", when it fills or strokes. px: an image's size in pixels.
    * outline: how much of each side of a stroked path's box its straight lines draw, 0 to 1,
    * whether a part of it with a curve closes, and line, that all of it lies on one line across or

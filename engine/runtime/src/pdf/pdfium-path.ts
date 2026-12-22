@@ -1,7 +1,9 @@
 // The outline a stroked path draws, run inside PDFium's worker: how much of each side of the path's own box its
 // straight lines draw, whether it closes a curve, and whether it is one line across or down. PDFium's page objects give
 // a path's box alone, grown by its stroke, so an arrow's head, a thick rule and a drawn box all look alike without it.
+// And the bars a filled path draws apart: a table's rules drawn as one path have the box of the whole table.
 import type { WrappedPdfiumModule } from "@embedpdf/pdfium";
+import type { Rect } from "@agentic-office/types";
 import type { DisplayMap } from "./pdfium-read.ts";
 import type { ObjectsAnswer } from "./pdfium-jobs.ts";
 
@@ -21,6 +23,8 @@ interface Pieces {
   readonly points: Point[];
   readonly lines: (readonly [Point, Point])[];
   readonly closedCurve: boolean;
+  /** The points of each part drawn from a start of its own. */
+  readonly parts: Point[][];
 }
 
 const near = (a: Point, b: Point): boolean => Math.hypot(a[0] - b[0], a[1] - b[1]) <= ON;
@@ -41,6 +45,7 @@ function piecesOf(l: WrappedPdfiumModule, obj: number, n: number, map: DisplayMa
     ];
     const points: Point[] = [];
     const lines: (readonly [Point, Point])[] = [];
+    const parts: Point[][] = [];
     let [start, last, curved, closedCurve] = [null as Point | null, null as Point | null, false, false];
     for (let i = 0; i < n; i++) {
       const s = l.FPDFPath_GetPathSegment(obj, i);
@@ -49,6 +54,8 @@ function piecesOf(l: WrappedPdfiumModule, obj: number, n: number, map: DisplayMa
       const p = map.point(a * x + c * y + e, b * x + d * y + f);
       points.push(p);
       const type = l.FPDFPathSegment_GetType(s);
+      if (type === LINE || type === CURVE) parts.at(-1)?.push(p);
+      else parts.push([p]);
       if (type === LINE && last !== null) lines.push([last, p]);
       else if (type !== LINE && type !== CURVE) [start, curved] = [p, false];
       if (type === CURVE) curved = true;
@@ -57,10 +64,41 @@ function piecesOf(l: WrappedPdfiumModule, obj: number, n: number, map: DisplayMa
       if (closes && start !== null) lines.push([p, start]);
       if (curved && start !== null && (closes || near(p, start))) closedCurve = true;
     }
-    return { points, lines, closedCurve };
+    return { points, lines, closedCurve, parts };
   } finally {
     l.pdfium.wasmExports.free(at);
   }
+}
+
+/** The four corners of a part of a path as the rectangle they are; null for any other shape. */
+function rectOf(points: readonly Point[]): Rect | null {
+  const [first, ...rest] = points;
+  const last = rest.at(-1);
+  const corners = first !== undefined && last !== undefined && rest.length === 4 && near(first, last) ? points.slice(0, 4) : points;
+  if (corners.length !== 4) return null;
+  const [xs, ys] = [corners.map((p) => p[0]), corners.map((p) => p[1])];
+  const [x0, x1, top, bottom] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+  const square = corners.every((p, k) => {
+    const next = corners[(k + 1) % 4] ?? p;
+    return Math.abs(p[0] - next[0]) < 0.01 || Math.abs(p[1] - next[1]) < 0.01;
+  });
+  return square ? { x0, top, x1, bottom } : null;
+}
+
+const inside = (a: Rect, b: Rect): boolean => a.x0 >= b.x0 && a.x1 <= b.x1 && a.top >= b.top && a.bottom <= b.bottom;
+
+/**
+ * The rectangles a filled path draws apart from one another, as a table's rules in one path; null for a path of one
+ * part, of any other shape, or with one part inside another, which may be a hole.
+ */
+export function barsOf(l: WrappedPdfiumModule, obj: number, map: DisplayMap): Rect[] | null {
+  const n = l.FPDFPath_CountSegments(obj);
+  if (n < 8 || n > MOST) return null;
+  const drawn = piecesOf(l, obj, n, map);
+  if (drawn === null || drawn.parts.length < 2) return null;
+  const bars = drawn.parts.map(rectOf);
+  if (!bars.every((b) => b !== null)) return null;
+  return bars.some((a, i) => bars.some((b, j) => i !== j && inside(a, b))) ? null : bars;
 }
 
 /** How much of `side`, a stretch, the spans cover together, 0 to 1; a side of no length is covered. */
