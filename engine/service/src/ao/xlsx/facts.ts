@@ -8,6 +8,7 @@ import type { SheetModel, Validation, WorkbookModel } from "../../core/sml/index
 import { standInSaid } from "./cut.ts";
 import { manyText, ruleGroups } from "./rule-groups.ts";
 import { plainSpacesLine } from "./spaces.ts";
+import { countedLines } from "./table-totals.ts";
 import { shownText, typed } from "./text.ts";
 
 /** A list's choices shown; past this many the rest are counted. */
@@ -266,6 +267,7 @@ export function factLines(
   return [
     ...(sheet.protected ? ["# protected: ao writes nothing on this sheet"] : []),
     ...tableLines(model, sheet),
+    ...countedLines(model, sheet),
     ...(sheet.autoFilter === null ? [] : [`# filter buttons on ${a1(sheet.autoFilter)}`]),
     ...sheet.validations.flatMap((v) => validationLine(model, sheet, v) ?? []),
     ...(sheet.merges.length === 0 ? [] : [`# merged: ${counted(sheet.merges.map(a1), MERGES)}`]),

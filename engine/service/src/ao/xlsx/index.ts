@@ -108,6 +108,7 @@ export { typedSaid } from "./typed-said.ts";
 export { unfilledLines } from "./unfilled.ts";
 export { leftOutLine, rowsLeftOut } from "./left-out.ts";
 export { lostRow, type LostRow } from "./lost-rows.ts";
+export { newTableTotals, tableTotals, totalLine, type TableTotal } from "./table-totals.ts";
 export { unnamedColumns, unnamedLine, unnamedSaid } from "./unnamed-columns.ts";
 export { isGap, isGapAmongValues } from "./gaps.ts";
 export { unvalued } from "./unvalued.ts";

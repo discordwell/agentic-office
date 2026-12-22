@@ -6,7 +6,7 @@
 import type { RefusalReason } from "@agentic-office/contracts";
 import { quoteSheet, type CellAt, type SheetKey } from "@agentic-office/types";
 import { tokenizeFormula } from "../../formula/index.ts";
-import { readStructured } from "../../formula/structured.ts";
+import { readStructured, type StructuredReading } from "../../formula/structured.ts";
 import type { SheetModel, TableModel, WorkbookModel } from "../../sml/index.ts";
 import { escapeAttribute, type XmlSplice, type XmlTokens } from "../../xml/index.ts";
 import { addressAt } from "../../sheet-ops/context.ts";
@@ -157,30 +157,18 @@ export function formulaSites(model: WorkbookModel): Site[] {
   return out;
 }
 
-/** Each structured reference to a column the delete takes from the table, as a broken reference. A formula in a
- * deleted column goes with it. */
-export function structuredReaders(
-  model: WorkbookModel,
-  table: TableModel,
-  c: HolderChange,
-): BrokenRef[] {
-  const deleted = deletedNames(table, c);
-  const [d0, d1] = deletedSpan(c);
+/** Each structured reference to the table in the formulas `sites` that `lost` takes for one to something it loses. */
+function readersOf(table: TableModel, sites: readonly Site[], lost: (r: StructuredReading) => boolean): BrokenRef[] {
   const out: BrokenRef[] = [];
-  const name = fold(table.name);
-  for (const site of formulaSites(model)) {
-    if (site.sheet === c.sheet && site.col !== null && site.col >= d0 && site.col <= d1) continue;
+  for (const site of sites) {
     const t = tokenizeFormula(site.text.replace(/^=/u, ""));
     if (!t.ok) continue;
     for (const k of t.tokens.list) {
       if (k.kind !== "ref" || k.target.kind !== "structured" || k.prefix !== null) continue;
       const owner = k.target.table === "" ? site.table : k.target.table;
-      if (owner === null || fold(owner) !== name) continue;
+      if (owner === null || fold(owner) !== fold(table.name)) continue;
       const r = readStructured(k.target.body);
-      const cols = [r?.column, r?.toColumn].filter(
-        (x): x is string => x !== null && x !== undefined,
-      );
-      if (!cols.some((x) => deleted.has(fold(x)))) continue;
+      if (r === null || !lost(r)) continue;
       out.push({
         at: site.at,
         formula: `=${site.text}`,
@@ -191,3 +179,20 @@ export function structuredReaders(
   }
   return out;
 }
+
+/** Each structured reference to a column the delete takes from the table, as a broken reference. A formula in a
+ * deleted column goes with it. */
+export function structuredReaders(
+  model: WorkbookModel,
+  table: TableModel,
+  c: HolderChange,
+): BrokenRef[] {
+  const deleted = deletedNames(table, c);
+  const [d0, d1] = deletedSpan(c);
+  const stay = formulaSites(model).filter((s) => s.sheet !== c.sheet || s.col === null || s.col < d0 || s.col > d1);
+  return readersOf(table, stay, (r) => [r.column, r.toColumn].some((x) => x !== null && deleted.has(fold(x))));
+}
+
+/** Each structured reference to the table's totals row, which a delete takes from it. */
+export const totalsReaders = (model: WorkbookModel, table: TableModel): BrokenRef[] =>
+  readersOf(table, formulaSites(model), (r) => r.item === "totals");

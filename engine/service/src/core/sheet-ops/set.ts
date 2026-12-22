@@ -29,7 +29,7 @@ import {
 import { cellMatches, expectAt, isEmpty, type Scalar } from "./expect.ts";
 import { checkFormula } from "./formula.ts";
 import { withTableNotes } from "./table-refs.ts";
-import { againstMerges, blank, headedBy, readOnlyCell } from "./guards.ts";
+import { againstMerges, blank, figureInTotals, headedBy, readOnlyCell } from "./guards.ts";
 import { headingText } from "./headings.ts";
 import { undoing } from "./merges.ts";
 import { mismatch } from "./mismatch.ts";
@@ -274,6 +274,8 @@ function planCell(
     return formulaColumn(ctx, sheet, at, col, sent, expect);
   const v = typed(ctx, sheet, at, col, read.value, expect);
   if ("code" in v) return v;
+  const figure = v.kind === "number" || v.kind === "bool" || v.kind === "date" ? figureInTotals(ctx, sheet, at) : null;
+  if (figure !== null) return figure;
   const made = contentOf(ctx, at, v);
   if ("code" in made) return made;
   noteValidation(ctx, sheet, at, v);

@@ -1,9 +1,8 @@
 // The guards every value write meets: a cell that belongs to a spill, a legacy array over more than one cell, a data
 // table, a pivot, a table's header row or a rich value is read-only; rich text is not edited inside; and a write
 // meets a merged range whole or not at all, an inner cell going to its top-left, but for one that undoes the merges it
-// meets (merges.ts). A totals-row cell whose column
-// names no total function or label is read-only too: Excel would not open a file with a value there without a repair
-// prompt.
+// meets (merges.ts). So is a cell of a table's totals row whose column names no total, for a figure typed there: Excel
+// would not open the file without a repair prompt.
 import type { RefusalReason } from "@agentic-office/contracts";
 import { formatA1, type CellAt, type RangeAt } from "@agentic-office/types";
 import { partXml } from "../opc/index.ts";
@@ -87,11 +86,6 @@ export function readOnlyCell(
   const header = heading ? undefined : headedBy(sheet, at);
   if (header !== undefined)
     return { code: "read_only_cell", at: address, why: "table_header", owner: header.name };
-  const totals = sheet.tables.find(
-    (t) => t.totals && t.range.bottom === at.row && inside(t.range, at.row, at.col),
-  );
-  if (totals !== undefined && totals.namesTotal[at.col - totals.range.left] === false)
-    return { code: "read_only_cell", at: address, why: "table_totals", owner: totals.name };
   const c = sheet.cells.get(at.row, at.col);
   if (c === undefined) return null;
   const why = readOnlyWhy(c);
@@ -104,6 +98,16 @@ export function readOnlyCell(
   }
   if (c.rich) return { code: "rich_text_cell", at: address, runs: runsOf(ctx, sheet, c) };
   return null;
+}
+
+/**
+ * read_only_cell for a figure typed in a table's totals row where its column names no total: the table's part has a form
+ * for a label and for a formula there (totals-row.ts), and for no other value.
+ */
+export function figureInTotals(ctx: PlanContext, sheet: SheetModel, at: CellAt): RefusalReason | null {
+  const t = sheet.tables.find((x) => x.totals && x.range.bottom === at.row && inside(x.range, at.row, at.col));
+  if (t === undefined || t.namesTotal[at.col - t.range.left] !== false) return null;
+  return { code: "read_only_cell", at: addressAt(ctx.model, at), why: "table_totals", owner: t.name };
 }
 
 /** Whether the range, which meets the merge, holds a cell of it besides its first. */

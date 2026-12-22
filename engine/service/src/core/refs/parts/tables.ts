@@ -2,8 +2,9 @@
 // sheet's autofilter moves them, and its columns (table-columns.ts). A row inserted inside a table grows it; one
 // inserted right after the last data row of a table with no totals row joins it under rule 6, which phases.ts signals
 // through the change's grow, and phase 5 fills its calculated columns from their groups. A delete that takes a table's
-// header row, its totals row or every data row is a broken reference: Excel's treatment of a table left so is not
-// modeled (inferred). calculatedColumnFormula, written for its column's first data row, and totalsRowFormula, for its
+// totals row leaves it a table without one, as Excel does, and a formula over that row, Table[#Totals], is a broken
+// reference; so is a delete of its header row or every data row: Excel's treatment of a table left so is not modeled
+// (inferred). calculatedColumnFormula, written for its column's first data row, and totalsRowFormula, for its
 // totals cell, move by the anchored rule; a sheet rename or delete reaches them as it reaches cell formulas. A row
 // inserted at the first data row lands inside the table, so the calculated formula is then read from the new first
 // data row, as phase 5 fills it. A table on a deleted sheet goes with it. The defined name of the query table that
@@ -20,6 +21,7 @@ import {
   areaOfText,
   areaText,
   attrAt,
+  attrRemoval,
   attrSplice,
   childNamed,
   childrenNamed,
@@ -39,7 +41,7 @@ import {
 } from "../types.ts";
 import { headingSplices } from "./headings.ts";
 import { changedName, namesSheet, readsUnnamed, tableSheets, tabFormula } from "./sheet-change.ts";
-import { columnSplices, structuredReaders } from "./table-columns.ts";
+import { columnSplices, structuredReaders, totalsReaders } from "./table-columns.ts";
 
 interface TablePass {
   readonly book: HolderBook;
@@ -49,7 +51,8 @@ interface TablePass {
   readonly out: EditsBuilder;
 }
 
-type Moved = { readonly range: Area } | { readonly broken: string };
+/** `untotalled`: the change took its totals row. */
+type Moved = { readonly range: Area; readonly untotalled?: true } | { readonly broken: string };
 
 const dataOf = (x: TableModel): { first: number; last: number } => ({
   first: x.range.top + (x.header ? 1 : 0),
@@ -78,9 +81,9 @@ function rowsMoved(x: TableModel, c: HolderChange): Moved {
   const [d0, d1] = deletedSpan(c);
   const hit = (n: number): boolean => n >= d0 && n <= d1;
   if (x.header && hit(r.top)) return { broken: "its header row" };
-  if (x.totals && hit(r.bottom)) return { broken: "its totals row" };
   if (d0 <= data.first && d1 >= data.last) return { broken: "every data row" };
-  return { range: shiftArea(r, { ...c, grow: null }) ?? r };
+  const range = shiftArea(r, { ...c, grow: null }) ?? r;
+  return x.totals && hit(r.bottom) ? { range, untotalled: true } : { range };
 }
 
 /** A table's range through a line change of its sheet, or what the change breaks of it. */
@@ -90,8 +93,21 @@ export function moved(x: TableModel, c: HolderChange): Moved {
   return s === null ? { broken: "every column" } : { range: s };
 }
 
+/** The splices that take what a table's part says of its totals row out of it. */
+function untotalled(t: XmlTokens): XmlSplice[] {
+  const list = childNamed(t, t.root, "tableColumns");
+  const without = (el: number, names: readonly string[]): XmlSplice[] => names.flatMap((n) => attrRemoval(t, el, n) ?? []);
+  return [
+    ...without(t.root, ["totalsRowCount"]),
+    ...(list === undefined ? [] : childrenNamed(t, list, "tableColumn")).flatMap((el) => [
+      ...without(el, ["totalsRowLabel", "totalsRowFunction"]),
+      ...childrenNamed(t, el, "totalsRowFormula").map((f) => removal(t, f)),
+    ]),
+  ];
+}
+
 /** The autoFilter of a table: the table less its totals row, kept so when it was so; else moved on its own. */
-function autoFilter(p: TablePass, c: HolderChange, next: Area): void {
+function autoFilter(p: TablePass, c: HolderChange, { range: next, untotalled: gone }: { readonly range: Area; readonly untotalled?: true }): void {
   const filter = childNamed(p.t, p.t.root, "autoFilter");
   const ref = filter === undefined ? null : attrAt(p.t, filter, "ref");
   const area = ref === null ? null : areaOfText(ref.value);
@@ -99,7 +115,7 @@ function autoFilter(p: TablePass, c: HolderChange, next: Area): void {
   const totals = p.table.totals ? 1 : 0;
   const plain = sameArea(area, { ...p.table.range, bottom: p.table.range.bottom - totals });
   const after = plain
-    ? { ...next, bottom: next.bottom - totals }
+    ? { ...next, bottom: next.bottom - (gone === true ? 0 : totals) }
     : shiftArea(area, { ...c, grow: null });
   const pass: Pass = {
     t: p.t,
@@ -142,7 +158,11 @@ function lines(p: TablePass, c: HolderChange): RefusalReason | null {
     if (c.delta > 0 && c.axis === "row" && underIt(x, c))
       p.out.widened.push({ at, from: areaText(x.range), to: areaText(m.range) });
   }
-  autoFilter(p, c, m.range);
+  if (m.untotalled === true) {
+    p.out.splice(x.part, ...untotalled(p.t));
+    p.out.broken.push(...totalsReaders(p.book.model, x));
+  }
+  autoFilter(p, c, m);
   if (c.axis === "col") {
     const s = columnSplices(p.t, x, c);
     if (!Array.isArray(s)) return s;

@@ -2,11 +2,12 @@
 // value it changed needs and the height its wrapped text needs, written into each sheet's part; the draft read again;
 // what changed as the receipt's facts and the effect's layout. Its tables are made before the recalculation. A format op whose cells already were so and whose
 // widths and panes change nothing is no_change, as any op that changes nothing is.
-import type { RefusalReason, SheetEffect, SheetLayoutFact } from "@agentic-office/contracts";
+import type { RefusalReason, SheetEffect, SheetLayoutFact, SheetReceiptNote } from "@agentic-office/contracts";
 import {
   columnLetters,
   MAX_COLS,
   MAX_ROWS,
+  quoteSheet,
   type CellAt,
   type FormatCells,
   type PartName,
@@ -28,6 +29,7 @@ import {
   type SheetLayoutPlan,
 } from "../../core/sheet-ops/layout.ts";
 import { applyTables, type TablesDone } from "../../core/sheet-ops/tables.ts";
+import { totalsRows, type TotalsAsk, type TotalsRow } from "../../core/sheet-ops/totals-row.ts";
 import { layoutEdit } from "../../core/sheet-write/layout.ts";
 import { printFact, printWritten } from "./phase-print.ts";
 import {
@@ -169,16 +171,19 @@ function factsOf(
   });
 }
 
+export type TablesFirst = TablesDone & { readonly totals: readonly TotalsRow[] };
+
 /**
- * The batch's tables, made before its recalculation, and the formula of each table column it made or wrote whole
- * (`written`: its cells, where it leaves them); with none, the book as it is.
+ * The batch's tables, made before its recalculation, the totals row of each table it made or wrote in the last row of,
+ * and the formula of each table column it made or wrote whole (`formulas`: its cells, where it leaves them); with none,
+ * the book as it is.
  */
 export function tablesFirst(
   book: SheetDraft,
   ops: readonly FormatAt[],
   changes: readonly HolderChange[],
-  written: readonly CellAt[],
-): TablesDone | Failed {
+  cells: Omit<TotalsAsk, "made"> & { readonly formulas: readonly CellAt[] },
+): TablesFirst | Failed {
   const t = applyTables(book, ops, (r) => through(r, changes)) ?? {
     book,
     parts: [],
@@ -187,9 +192,18 @@ export function tablesFirst(
     made: new Set<number>(),
   };
   if ("reason" in t) return t;
-  const c = calculatedColumns(t.book, new Set(t.declared.map((d) => d.part)), written);
+  const made = new Set(t.declared.map((d) => d.part));
+  const totals = totalsRows(t.book, { ...cells, made });
+  if ("code" in totals) return { reason: totals, index: null };
+  const c = calculatedColumns(totals.book, made, cells.formulas);
   if (typeof c === "string") return fault(c);
-  return { ...t, book: c.book, parts: [...new Set([...t.parts, ...c.parts])] };
+  return { ...t, book: c.book, parts: [...new Set([...t.parts, ...totals.parts, ...c.parts])], totals: totals.made };
+}
+
+/** What the receipt says of a table's new totals row: the formulas that name its columns leave the row out. */
+export function totalsNote(book: SheetDraft, { sheet, table, row }: TotalsRow): SheetReceiptNote {
+  const name = book.model.sheets.find((s) => s.key === sheet)?.name ?? "";
+  return { note: "totals_row", table, at: `${quoteSheet(name)} row ${row}` };
 }
 
 /** The first format op that made no table and whose cells, widths and panes already were so. */

@@ -42,7 +42,7 @@ import { cellPhase, cellsWritten, isCellOp } from "./phase-cells.ts";
 import { formedIn, formsPhase } from "./phase-forms.ts";
 import { headingPhase, type HeadingPhase } from "./phase-headings.ts";
 import { joinPhase, withPrintAreas, type JoinPhase } from "./phase-join.ts";
-import { layoutPhase, tablesFirst, type FormatAt } from "./phase-layout.ts";
+import { layoutPhase, tablesFirst, totalsNote, type FormatAt } from "./phase-layout.ts";
 import { changedCells, takesDefaultOf, tabsPhase, withHeld, type TabPhaseOut } from "./phase-tabs.ts";
 
 export type { BatchFacts } from "./batch-facts.ts";
@@ -262,14 +262,17 @@ async function settled(
   });
   const writes = writesOf(cellsNow, lines);
   const formulas = writes.filter((w) => w.content?.kind === "formula").map((w) => w.at);
-  const circular = circularRefusal(book.model, formulas);
-  if (circular !== null) return refused(circular, null);
   const re = lines === null ? { all: [], grown: [] } : rewrittenCells(lines.p4.done);
   // Tables first: a formula over a new table's column is worked out with the table there, and so is one the file held
-  // before there was such a table.
-  const tabled = tablesFirst(book, ph.formats, changes, formulas);
+  // before there was such a table; a total in a table's last row reads the rows above it, once that is its totals row.
+  const wrote = writes.flatMap((w) => (w.content === undefined ? [] : [w.at]));
+  const tabled = tablesFirst(book, ph.formats, changes, { formulas, wrote, grown: re.grown });
   if ("reason" in tabled) return refused(tabled.reason, tabled.index);
-  const named = [...headings.seeds, ...tabled.declared.flatMap((t) => tableReaders(tabled.book.model, t.name))];
+  const circular = circularRefusal(tabled.book.model, formulas);
+  if (circular !== null) return refused(circular, null);
+  ph.notes.push(...tabled.totals.map((t) => totalsNote(tabled.book, t)));
+  const anew = new Set([...tabled.declared.map((t) => t.name), ...tabled.totals.map((t) => t.table)]);
+  const named = [...headings.seeds, ...[...anew].flatMap((name) => tableReaders(tabled.book.model, name))];
   const trustAt = (at: CellAt) => {
     const was = cellBefore(at, changes);
     return was === null ? undefined : ctx.trustAt(was);

@@ -2,7 +2,7 @@
 // it, every cell that now shows an error, values left for Excel, widths and heights the tools set, notes the engine
 // adds to a write (a value off a cell's list, a table column to name), charts redrawn, and the cells whose values the
 // reader's region decides.
-import { headingsText, mergeText, type SheetApplied } from "@agentic-office/contracts";
+import { headingsText, mergeText, totalsText, type SheetApplied } from "@agentic-office/contracts";
 import { cutOff, takes, validationAt, valueOf } from "../../core/regions/index.ts";
 import type { WorkbookModel } from "../../core/sml/index.ts";
 import { columnLetters, columnNumber, formatA1, parseA1 } from "@agentic-office/types";
@@ -116,6 +116,8 @@ function noteLine(n: Note, after: WorkbookModel): string | null {
       return null;
     case "heading_renamed":
       return headingsText(n);
+    case "totals_row":
+      return totalsText(n);
     case "look_beside":
       return besideLine(n, after);
     case "merged_anchor":

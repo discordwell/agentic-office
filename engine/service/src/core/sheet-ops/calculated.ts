@@ -66,14 +66,24 @@ function formulaFor(
   return moved === null || moved.offGrid > 0 ? null : { text: moved.text, array: from.formula.spill !== null };
 }
 
-/** The formula set as the first child of its tableColumn, in place of the one there. */
-function formulaSplices(t: XmlTokens, el: number, formula: Calculated): XmlSplice[] {
+/** A formula of a tableColumn set in place of the one there, else as its first child, a total's after the column's own. */
+export function formulaSplices(
+  t: XmlTokens,
+  el: number,
+  local: "calculatedColumnFormula" | "totalsRowFormula",
+  formula: Calculated,
+): XmlSplice[] {
   const tag = tagName(t, el);
   const p = prefixOf(tag) === "" ? "" : `${prefixOf(tag)}:`;
   const array = formula.array ? ' array="1"' : "";
-  const text = `<${p}calculatedColumnFormula${array}>${escapeText(formula.text)}</${p}calculatedColumnFormula>`;
-  const old = childNamed(t, el, "calculatedColumnFormula");
+  const text = `<${p}${local}${array}>${escapeText(formula.text)}</${p}${local}>`;
+  const old = childNamed(t, el, local);
   if (old !== undefined) return [{ ...removal(t, old), text }];
+  const own = local === "totalsRowFormula" ? childNamed(t, el, "calculatedColumnFormula") : undefined;
+  if (own !== undefined) {
+    const { to } = removal(t, own);
+    return [{ from: to, to, text }];
+  }
   const end = t.start[el + 1] ?? t.source.length;
   return t.source.slice(end - 2, end) === "/>"
     ? [{ from: end - 2, to: end, text: `>${text}</${tag}>` }]
@@ -101,7 +111,7 @@ export function calculatedColumns(
       const columns = list === undefined ? [] : childrenNamed(t, list, "tableColumn");
       const splices = columns.flatMap((el, k) => {
         const f = formulas[k] ?? null;
-        return f === null ? [] : formulaSplices(t, el, f);
+        return f === null ? [] : formulaSplices(t, el, "calculatedColumnFormula", f);
       });
       edits.push({ part: table.part, text: spliceXml(t.source, splices) });
     }

@@ -76,6 +76,8 @@ export type SheetReceiptNote =
       /** The first of those formula cells. */
       readonly first?: string | undefined;
     }
+  /** A table's last row, which totals the rows above it, made its totals row: "Store row 6". */
+  | { readonly note: "totals_row"; readonly table: string; readonly at: string }
   /** A merge undone, as a write gave a cell of it past its first a value of its own. */
   | { readonly note: "merge_undone"; readonly merge: string }
   /** A constant written where the cell's data validation does not take it; the write stands. */
@@ -168,6 +170,7 @@ export const SheetReceiptNoteSchema: Schema<SheetReceiptNote> = z.union([
     formulas: z.number().int().min(0),
     first: z.string().optional(),
   }),
+  z.strictObject({ note: z.literal("totals_row"), table: z.string(), at: z.string() }),
   z.strictObject({ note: z.literal("merge_undone"), merge: z.string() }),
   z.strictObject({
     note: z.literal("outside_validation"),
@@ -226,6 +229,10 @@ export const mergeText = (n: { readonly from: string; readonly to: string }): st
     ? `the merged cells ${n.from} are parted, and what they held stays in the first`
     : `${n.to} is one merged cell${n.from === "" ? "" : `, in place of ${n.from}`}`;
 
+/** "Store row 6 is the totals row of table Harvest now, which formulas over the table's columns leave out". */
+export const totalsText = (n: Extract<SheetReceiptNote, { note: "totals_row" }>): string =>
+  `${n.at} is the totals row of table ${n.table} now, which formulas over the table's columns leave out`;
+
 export function sheetNoteText(n: SheetReceiptNote): string {
   switch (n.note) {
     case "address_normalized":
@@ -266,6 +273,8 @@ export function sheetNoteText(n: SheetReceiptNote): string {
           : `note: the ${n.what === "conditional" ? "conditional format" : "validation"} on ${n.from} now covers ${n.to}, as the fill copies it`;
     case "heading_renamed":
       return `note: ${headingsText(n)}`;
+    case "totals_row":
+      return `note: ${totalsText(n)}`;
     case "merge_undone":
       return `note: the merge ${n.merge} is undone, as its cells hold values of their own now`;
     case "outside_validation":
