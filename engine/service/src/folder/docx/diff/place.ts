@@ -16,7 +16,11 @@ function lastOf(view: BaseView, seq: Seq, after: AnchorId, to: number): AnchorId
   if (seq.entries.slice(to).some(placed)) return after;
   const blocks = view.groups.get(seq.group) ?? [];
   const stays = new Set(seq.entries.flatMap((e) => (e.base === null ? [] : [e.base.anchor])));
-  const rest = blocks.slice(blocks.findIndex((b) => b.anchor === after) + 1);
+  // A table's rows follow its own line.
+  const at = blocks.findLastIndex(
+    (b) => b.anchor === after || (b.block.kind === "row" && b.block.table === after),
+  );
+  const rest = blocks.slice(at + 1);
   const last = rest.at(-1)?.block;
   if (last === undefined || !("text" in last) || last.inCell !== null) return after;
   return rest.some((b) => stays.has(b.anchor)) ? after : last.anchor;
