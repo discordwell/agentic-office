@@ -99,11 +99,17 @@ function copiesOf(
   for (const s of stands) at.set(s.anchor, [...(at.get(s.anchor) ?? []), s]);
   if (taken.length === 0 && at.size === stands.length) return [];
   const out: Stand[] = [...taken];
+  /** Whether a unit is copied with a piece it stands under: one of the lines the folder shows under that piece. */
+  const isOf = (s: Stand, b: Stand): boolean => {
+    let up = home.get(s.anchor)?.under ?? null;
+    while (up !== null && up !== b.anchor) up = home.get(up)?.under ?? null;
+    return up !== null;
+  };
   const rank = (s: Stand, h: Home): number => (h.under === s.under ? 2 : 0) + (h.shown === textAt(s) ? 1 : 0);
   // A piece comes before what stands under it, so its copies' lines are known when theirs are read.
   for (const [anchor, h] of home) {
     const all = (at.get(anchor) ?? []).filter((s) => !taken.includes(s));
-    const free = all.filter((s) => !within(out, s));
+    const free = all.filter((s) => !out.some((b) => within([b], s) && isOf(s, b)));
     const best = Math.max(...free.map((s) => rank(s, h)));
     const own = free.find((s) => rank(s, h) === best);
     out.push(...all.filter((s) => s !== own));

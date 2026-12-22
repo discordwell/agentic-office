@@ -84,11 +84,12 @@ describe("two slides made one", () => {
   });
 
   it.each([
-    ["at the file's end", (lines: readonly string[]) => lines.length],
-    ["above the rows of a table, which stay the table's", (lines: readonly string[]) => lines.findIndex((l) => l.startsWith("  | "))],
-  ])("asks nothing where the second number is all that was put there, %s", async (_, at) => {
+    ["at the file's end", 2, (lines: readonly string[]) => lines.length],
+    ["above the rows of a table, which stay the table's", 2, (lines: readonly string[]) => lines.findIndex((l) => l.startsWith("  | "))],
+    ["above the rows of a table, the slide's own line again", 3, (lines: readonly string[]) => lines.findIndex((l) => l.startsWith("  | "))],
+  ])("asks nothing where the second number is all that was put there, %s", async (_, of, at) => {
     const file = await plots();
-    const number = linesOf(file, 2).find((l) => l.includes(" slide number ")) ?? "";
+    const number = linesOf(file, of).find((l) => l.includes(" slide number ")) ?? "";
     const [lines, held] = [linesOf(file, 3), words(file, 3)];
     writeFileSync(slidePath(file, 3), `${lines.toSpliced(at(lines), 0, number).join("\n")}\n`);
     const s = await ao("save", file);
