@@ -66,7 +66,7 @@ describe("what a save holds back", () => {
     editBody(file, (lines) =>
       lines.flatMap((l) =>
         l.includes("Alpha")
-          ? [l, "See [the form](https://example.org/form) for details."]
+          ? [l, 'See ⟦field DATE: "May"⟧ for details.']
           : l.includes("Beta") || l.includes("Gamma")
             ? []
             : [l.replace("Delta stays.", "Delta stays here.")],
@@ -74,7 +74,7 @@ describe("what a save holds back", () => {
     );
     const saved = await runAo(["save", file], {});
     expect(saved.text).toContain("stays here");
-    expect(saved.text).toContain("cannot carry a link");
+    expect(saved.text).toContain("is not a field a save can copy here");
     expect(saved.text).toMatch(/not deleted.*2 lines of body\.md you took out/u);
   });
 

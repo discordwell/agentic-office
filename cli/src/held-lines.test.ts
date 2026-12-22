@@ -45,15 +45,15 @@ describe("a save that holds lines back names each one", () => {
     const base = ["Alpha.", "Mid.", "Plain one.", "Edit me.", "Plain two.", "Omega."];
     const file = wordFile("Notes.docx", base.map(para).join(""));
     await runAo(["open", file], {});
-    const link = (k: string): string => `[${k}](https://example.org/${k})`;
+    const date = (k: string): string => `⟦field DATE: "${k}"⟧`;
     editBody(file, (lines) =>
       lines.flatMap((l) =>
         l.endsWith(" Alpha.")
-          ? [`Start ${link("s")} refused.`, "Start one held.", "Start two held.", l]
+          ? [`Start ${date("s")} refused.`, "Start one held.", "Start two held.", l]
           : l.endsWith(" Mid.")
-            ? [l, "- Point one held.", `- Point ${link("p")} refused.`, "- Point two held."]
+            ? [l, "- Point one held.", `- Point ${date("p")} refused.`, "- Point two held."]
             : l.includes("⟦end of the document⟧")
-              ? ["End one held.", "End two held.", `End ${link("e")} refused.`, l]
+              ? ["End one held.", "End two held.", `End ${date("e")} refused.`, l]
               : [l.replace(" Edit me.", " Edit me, written.")],
       ),
     );
@@ -76,7 +76,7 @@ describe("a save that holds lines back names each one", () => {
           ? [
               l,
               "| Band held | Rate held |",
-              "| Low held | [one](https://example.org/r) |",
+              '| Low held | ⟦field DATE: "May"⟧ |',
               "| High held | Two held |",
             ]
           : [l.replace(" Edit me.", " Edit me, written.")],

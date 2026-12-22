@@ -206,7 +206,7 @@ describe.each(SAVES)("items typed in a cell the file has, saved $how", ({ flags 
 it("a cell's typed number refused with its row is still in the line to write instead", async () => {
   const file = await plan("see below");
   expect((await runAo(["open", file], {})).exit).toBe(0);
-  editBody(file, swap("see below", "1. lift the latch. ¶ 2. see [the map](https://example.org)."));
+  editBody(file, swap("see below", "1. lift the latch. ¶ 2. see the map⟦field DATE: \"May\"⟧."));
   const saved = await runAo(["save", file], {});
   expect(saved.exit).toBe(1);
   expect(saved.text).toMatch(/write instead: .*\| gate \| 1\. lift the latch\. ¶ 2\. see the map\. \|/u);
