@@ -487,6 +487,17 @@ function countLines(c: ReviewCount | null): string[] {
     : [`The saved file holds ${all}: a count of them in your reply takes these.`];
 }
 
+/**
+ * After a tracked save that leaves words of its author's pending: how the next one changes them. A run took them for
+ * marks to reject before the words could change, and wrote each again.
+ */
+const typedOver = (c: ReviewCount | null, r: { readonly mode: string; readonly author: string }): string[] =>
+  r.mode === "tracked" && c?.typists.has(r.author) === true
+    ? [
+        "To change your pending words, type over them in their line; typing the old words back takes the change out.",
+      ]
+    : [];
+
 /** A style's line the save gave another marker: the agent's look words go on it, the next save writes them. */
 const MOVED =
   "Not written, and moved in your files to its style's line, under the marker the file now gives that style; the next save writes it:";
@@ -552,6 +563,7 @@ export function aoReceipt(
       : [
           `Saved ${name}: ${plural(lines.length, "change")}, ${how}.${r.outcome === "partial" && notWritten.length + putBack.length + moved.length > 0 ? PART : ""}`,
           ...countLines(held),
+          ...typedOver(held, r),
           ...looks,
           ...changeLines(lines),
         ];

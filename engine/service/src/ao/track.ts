@@ -46,6 +46,8 @@ export interface ReviewCount {
   readonly formats: number;
   /** The tracked changes of each author, "" for those that name none. */
   readonly authors: ReadonlyMap<string, number>;
+  /** The authors with an insertion among them. */
+  readonly typists: ReadonlySet<string>;
   /** Comments that start a thread, and the replies to them, as the folder's guide counts them. */
   readonly comments: number;
   readonly replies: number;
@@ -55,7 +57,7 @@ export interface ReviewCount {
 export function reviewCount(bytes: Uint8Array): ReviewCount | null {
   const opened = openPackage(bytes, DEFAULT_LIMITS);
   if (!opened.ok) return null;
-  const { kinds, authors } = changeCount(opened.doc);
+  const { kinds, authors, typists } = changeCount(opened.doc);
   const all = [...readDocument(opened.doc).comments.values()];
   const comments = all.filter((c) => c.replyTo === null).length;
   return {
@@ -64,6 +66,7 @@ export function reviewCount(bytes: Uint8Array): ReviewCount | null {
     moves: kinds.move,
     formats: kinds.format,
     authors,
+    typists,
     comments,
     replies: all.length - comments,
   };

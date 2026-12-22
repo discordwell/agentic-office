@@ -18,15 +18,19 @@ type Kind = "ins" | "del" | "move" | "format";
 export interface ChangeCount {
   readonly kinds: Readonly<Record<Kind, number>>;
   readonly authors: ReadonlyMap<string, number>;
+  /** The authors of its insertions. */
+  readonly typists: ReadonlySet<string>;
 }
 interface Tally {
   readonly kinds: Record<Kind, number>;
   readonly authors: Map<string, number>;
+  readonly typists: Set<string>;
 }
 
 function tally(t: Tally, kind: Kind, author: string): void {
   t.kinds[kind] += 1;
   t.authors.set(author, (t.authors.get(author) ?? 0) + 1);
+  if (kind === "ins") t.typists.add(author);
 }
 
 /** The insertions and deletions around `el` in its own paragraph, the outermost first; and that paragraph. */
@@ -86,7 +90,11 @@ function ofBreak(n: Named, mark: number): boolean {
  * groups them.
  */
 export function changeCount(doc: OpenDocument): ChangeCount {
-  const t: Tally = { kinds: { ins: 0, del: 0, move: 0, format: 0 }, authors: new Map() };
+  const t: Tally = {
+    kinds: { ins: 0, del: 0, move: 0, format: 0 },
+    authors: new Map(),
+    typists: new Set(),
+  };
   for (const part of packageParts(doc)) {
     if (!STORY.test(part.contentType ?? "")) continue;
     if (part.xml !== null) wordsIn(nameElements(part.xml.tokens), t);
