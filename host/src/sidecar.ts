@@ -1,16 +1,9 @@
-// The side store's rows in a file of the state folder: the whole state, the open turn's proposals and journal
-// included, written before each call returns.
-import {
-  AnchorMapSchema,
-  DraftRevSchema,
-  JournalEntrySchema,
-  ProposalIdSchema,
-  TurnStatementSchema,
-  TurnTerminalSchema,
-  VersionIdSchema,
-} from "@agentic-office/contracts";
-import { SideStore, type SideHeld, type SideRows } from "@agentic-office/runtime/ao";
-import { TurnIdSchema } from "@agentic-office/tools";
+// The side store's rows in a file of the state folder: what a command reads of the ones before it, written before each
+// call returns. A turn's own record, its proposals, their journal and the closed turn's statement, holds the document's
+// text and every figure a receipt says, and no later command reads it: it stays in the command, so nothing in it can
+// make a state the next command cannot read.
+import { AnchorMapSchema, DraftRevSchema, VersionIdSchema } from "@agentic-office/contracts";
+import { keptOf, SideStore, type SideRows } from "@agentic-office/runtime/ao";
 import { z } from "zod";
 import { keepAnchors, keptAnchors } from "./kept-anchors.ts";
 import { readJson, writeJson, type Paths } from "./state.ts";
@@ -24,20 +17,9 @@ const HeldSchema = z.strictObject({
   anchors: z.record(z.string(), AnchorMapSchema),
   stamps: z.record(z.string(), z.array(z.string())),
   next: z.number().int().min(1),
-  proposals: z.array(
-    z.strictObject({
-      proposal: ProposalIdSchema,
-      turn: TurnIdSchema,
-      journal: z.array(JournalEntrySchema),
-    }),
-  ),
-  closed: z.nullable(
-    z.strictObject({
-      turn: TurnIdSchema,
-      terminal: TurnTerminalSchema,
-      statement: TurnStatementSchema,
-    }),
-  ),
+  /** An older ao's record of its turn, whatever it holds; none of this one's, in the form that ao reads. */
+  proposals: z.unknown(),
+  closed: z.unknown(),
 });
 
 /** The state in `.state/sidecar.json`. A deck's anchors are also kept outside the folder (kept-anchors.ts). */
@@ -46,21 +28,12 @@ export function diskRows(p: Paths): SideRows {
   return {
     load() {
       const read = readJson(p.sidecar, HeldSchema);
-      const held: SideHeld | null =
-        read === null
-          ? null
-          : {
-              carried: read.carried,
-              anchors: read.anchors,
-              stamps: read.stamps,
-              proposals: [],
-              closed: read.closed,
-              next: read.next,
-            };
-      return Promise.resolve(held);
+      if (read === null) return Promise.resolve(null);
+      const { carried, anchors, stamps, next } = read;
+      return Promise.resolve({ carried, anchors, stamps, next, proposals: [], closed: null });
     },
     save(held) {
-      writeJson(p.sidecar, { schema: 1, ...held });
+      writeJson(p.sidecar, { schema: 1, ...keptOf(held), proposals: [], closed: null });
       return Promise.resolve();
     },
     ...(decks ? { keptAnchors, keepAnchors } : {}),
