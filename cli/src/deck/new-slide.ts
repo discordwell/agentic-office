@@ -294,7 +294,7 @@ export function newSlide(
   const { fill, worded, charted, coloured, pictured, pieces, others, unanchored, comes, foot } = linesOf(file, doc, layout, base, problems);
   const notes = (doc.notes?.paras ?? []).map((x) => x.text).join("\n");
   const title = typeof fill.title === "string" ? fill.title : null;
-  const leave = leftOut(doc, places);
+  const leave = leftOut(doc, places, base.copies);
   // Its section is set with the deck's others once every slide is in place (sections.ts).
   const named = title === null ? "" : `: ${q(title)}`;
   const filled = [

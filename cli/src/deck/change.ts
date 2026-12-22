@@ -95,6 +95,8 @@ export interface Problem {
    * its words a piece a `pieces` line of the same save makes.
    */
   readonly later?: "piece" | "layout" | "arrow";
+  /** The piece of another slide such a copy is of, where the slide it goes to is one the save adds. */
+  readonly of?: string;
   /** The words of a new line that no such line takes: said with their likes, over the list of what one may be. */
   readonly untaken?: Untaken;
 }

@@ -40,6 +40,8 @@ import type { At, Problem } from "./change.ts";
 import { freshSlides, untitledLine } from "./blank-fields.ts";
 import { layCopies, nextOf, NO_COPIES, type Next } from "./copies.ts";
 import { copyLines } from "./copy-lines.ts";
+import { cutLater, layCuts } from "./cut-later.ts";
+import { laterLines } from "./later-lines.ts";
 import { folderDiff, type FolderDiff } from "./diff-deck.ts";
 import { goneSlides } from "./gone.ts";
 import { DeckUnreadable, openDeckTurn, type DeckTurn } from "./engine.ts";
@@ -327,6 +329,11 @@ async function saved(
     const filling = new Set(later.flatMap((q) => filled(q) ?? []));
     const untold = prev?.untold;
     const ink: InkBefore = (slide) => (untold?.has(slide) === true ? untold.get(slide) : base.ink[slide]);
+    const next = new Set([...later, ...diff.problems.filter((q) => onto.answered.has(q.at.file))]);
+    const textOf = (f: string): string | undefined => laid.texts.get(f) ?? copied.texts.get(f) ?? kept.get(f) ?? layout.files.get(f)?.text;
+    const cuts = cutLater(done.refused, diff.problems, next, { base: layout.base, textOf });
+    const waiting = laterLines({ base, now: layout.base, agent, fileOf: (q) => fileOf(filled(q))[0], textOf }, later);
+    layCuts(p, new Map([...cuts.texts, ...waiting]));
     const problems = diff.problems.flatMap((q) => {
       if (onto.answered.has(q.at.file) || later.includes(q)) return [];
       const to = moved.get(q.at.file);
@@ -336,11 +343,11 @@ async function saved(
     const lineAt = (at: At): string => (mine.get(at.file) ?? "").split("\n")[(at.line ?? 0) - 1] ?? "";
     const own = (at: At, why: string): boolean =>
       (only?.has(at.file) ?? true) && prev?.told?.has(`${lineAt(at)}|${why}`) !== true;
-    const leftOut = [...diff.problems.filter((q) => !later.includes(q)), ...done.refused.map((r) => ({ at: r.change.at, why: r.why }))];
+    const leftOut = [...diff.problems.filter((q) => !later.includes(q)), ...cuts.refused.map((r) => ({ at: r.change.at, why: r.why }))];
     const standing = standingIn(p, base, layout.base);
     const fresh = freshSlides(base, layout.base, prev?.fresh);
     const receipt = told(p, base, layout, { ...diff, problems: problems.filter((q) => own(q.at, q.why)) }, {
-      sent: { ...done, refused: done.refused.filter((r) => own(r.change.at, r.why)) },
+      sent: { ...done, refused: cuts.refused.filter((r) => own(r.change.at, r.why)) },
       env,
       failed,
       unconfirmed,
@@ -385,7 +392,7 @@ async function saved(
       exit: unmapped.length > 0 ? 1 : receipt.exit,
       text,
       drawn: drawn.drawn,
-      again: nextOf(onto, copied.again, laid.again, new Set([...filling].flatMap(fileOf))),
+      again: nextOf(onto, copied.again, laid.again, new Set([...[...filling].flatMap(fileOf), ...cuts.texts.keys()])),
       open: [...stillOpen(last, receipt.flagged, lostIn(base, mine, layout.base)), ...untitledLine(layout, fresh)],
       fresh,
       left: deckLeft(last, layout.base),

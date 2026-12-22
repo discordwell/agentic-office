@@ -3,6 +3,7 @@
 // deck's order; each file's head line names its slide.
 import { allPieces, parseSlide, type PieceNode, type SlideDoc } from "@agentic-office/service/ao/deck";
 import { groupsAbove } from "./box-move.ts";
+import { waitingForCopies } from "./cut-later.ts";
 import { change, q, type Change, type Problem } from "./change.ts";
 import { keptInOrder, parasOf } from "./diff-paras.ts";
 import { cellsOf, cellsUnder } from "./diff-table.ts";
@@ -343,7 +344,7 @@ export function folderDiff(
     const lines = (files.get(x.file) ?? "").split("\n");
     const { doc, later } = copiesLater({ file: x.file, lines, sources, layouts: base.layouts }, x.doc, piecesNow);
     problems.push(...later);
-    const made = newSlide(x.file, doc, placing, problems, where);
+    const made = newSlide(x.file, doc, { ...placing, copies: later.length > 0 }, problems, where);
     order[at[i] ?? i] = { layout, shows: made.shows, added: true };
     // A row or paragraph moved onto a new slide is deleted where it was only with the slide's add, as is the slide
     // whose file it is written in.
@@ -359,7 +360,8 @@ export function folderDiff(
   });
   // A deletion whose words a new line on another slide holds waits for that line (replaces.ts).
   const fresh = read.flatMap((x) => (x.slide === null && x.copyOf === null ? [{ file: x.file, now: x.doc }] : []));
-  changes.splice(0, changes.length, ...waitingElsewhere(sides, fresh, changes, problems, pieces));
+  const waiting = waitingElsewhere(sides, fresh, changes, problems, pieces);
+  changes.splice(0, changes.length, ...waitingForCopies(shown, waiting, problems));
   const moved = new Set(moves.flatMap((m) => m.anchors));
   const placed = now.flatMap((x): Placed[] => {
     const s = x.slide;

@@ -74,7 +74,8 @@ export function asRead(
   const mine = new Map(sectionsListed(base.files["deck.md"] ?? "", placed.files));
   if (only !== null) {
     for (const [f] of others) mine.delete(f);
-    for (const s of base.slides) if (!mine.has(s.file)) mine.set(s.file, base.files[s.file] ?? "");
+    // A file of `only` that is not there is its slide's deletion, which waited for this pass (cut-later.ts).
+    for (const s of base.slides) if (!mine.has(s.file) && !only.has(s.file)) mine.set(s.file, base.files[s.file] ?? "");
   }
   const refused = new Map([...heads.refused].filter(([f]) => mine.has(f) && !others.some(([o]) => o === f)));
   return {

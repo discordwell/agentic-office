@@ -35,6 +35,8 @@ export type Placing = Pick<DeckBase, "layouts" | "footers" | "grounds"> & {
   readonly held?: ReadonlyMap<string, readonly string[]>;
   /** The deck's own looks of its shapes, which a new one takes (shape-looks.ts). */
   readonly looks?: ShapeLooks;
+  /** The save's next pass puts copies of other slides' pieces on the slide, each in a box of its own. */
+  readonly copies?: boolean;
 };
 
 /** A slide of the deck in the save's order: its layout, the number, date and footer it shows, and whether it is new. */

@@ -8,7 +8,7 @@ import { blockLines } from "./blocks.ts";
 import { change, type Change, type Problem } from "./change.ts";
 import type { SlideBase } from "./folder.ts";
 import { copiesWhole, nameOf, SIZED_TABLE } from "./kinds.ts";
-import { blockOf, likeness, sameLines } from "./like-lines.ts";
+import { blockOf, isRow, likeness, sameLines } from "./like-lines.ts";
 import { pieceKey, untakenFacts } from "./new-piece.ts";
 import { boxText } from "./refits.ts";
 import { cellsKey, type CopiedPieces } from "./repeats.ts";
@@ -108,6 +108,12 @@ function sourceOf(c: WholeCtx, now: SlideDoc, p: PieceNode, block: readonly stri
 const under = (now: SlideDoc, p: PieceNode): string | null =>
   now.pieces.filter((x) => x.anchor !== null && x.line < p.line).at(-1)?.anchor ?? null;
 
+/** Whether a new slide's table, typed with its size as the folder shows one and no anchor, is `from`'s: half its rows are. */
+function itsRows(block: readonly string[], from: Source): boolean {
+  const rows = block.filter(isRow);
+  return 2 * sameLines(rows, from.block.filter(isRow)) >= rows.length;
+}
+
 /** The copies a slide's new lines ask for, and the slide without those lines. */
 export function wholeCopies(c: WholeCtx, now: SlideDoc): { readonly now: SlideDoc; readonly copies: Change[] } {
   const done = new Set<PieceNode>();
@@ -150,11 +156,21 @@ export function wholeCopies(c: WholeCtx, now: SlideDoc): { readonly now: SlideDo
     : { now: { ...now, pieces: now.pieces.filter((p) => !done.has(p)) }, copies: [...front, ...over] };
 }
 
+/** The piece a new slide's lines with no anchor are a copy of; `taken`: a new slide's own forms read such a line. */
+function unanchored(c: Pick<WholeCtx, "sources" | "layouts" | "lines">, doc: SlideDoc, p: PieceNode, taken: boolean): Source | undefined {
+  if (!asShown(c, doc, p)) return undefined;
+  const block = blockOf(c.lines.slice(p.line - 1, p.last));
+  if (nameOf(p) === "text box") return onlyShown(doc, p) ? alike(c, p, block) : undefined;
+  if (!taken || p.kind === null) return alike(c, p, block);
+  const from = SIZED_TABLE.test(p.label) ? alike(c, p, block) : undefined;
+  return from !== undefined && itsRows(block, from) ? from : undefined;
+}
+
 /**
  * A new slide's lines without those of other slides' pieces it is to hold copies of, each a problem said only where the
  * slide is not added: once it is, its lines stand on it, and the save's next pass makes the copies there. `stands`: the
- * file each piece's own line is on now; a text box's line is a new text box's (new-slide.ts), but one only the folder
- * writes so.
+ * file each piece's own line is on now; one with none goes from its slide once its copy is made (cut-later.ts). A text
+ * box's line with no anchor is a new text box's (new-slide.ts), but one only the folder writes so.
  */
 export function copiesLater(
   c: Omit<WholeCtx, "slide" | "names" | "pieces">,
@@ -164,20 +180,20 @@ export function copiesLater(
   const own = new Set(c.layouts[doc.head?.layout ?? ""] ?? []);
   const later: Problem[] = [];
   const pieces = doc.pieces.filter((p) => {
-    const taken = p.kind === "table" || nameOf(p) === "text box" || own.has(nameOf(p));
+    const taken = p.kind === "table" || own.has(nameOf(p));
     const from =
       p.anchor === null
-        ? asShown(c, doc, p) && ((nameOf(p) === "text box" && onlyShown(doc, p)) || !(taken && p.kind !== null))
-          ? alike(c, p, blockOf(c.lines.slice(p.line - 1, p.last)))
-          : undefined
-        : taken
+        ? unanchored(c, doc, p, taken)
+        : own.has(nameOf(p))
           ? undefined
-          : c.sources.find((s) => s.anchor === p.anchor && stands.has(s.anchor));
+          : c.sources.find((s) => s.anchor === p.anchor);
     if (from === undefined) return true;
     later.push({
       at: { file: c.file, line: p.line, lines: blockLines([p]) },
       why: `it is written as a copy of {${from.anchor}} of slide ${from.slide.number} once this slide is added`,
       later: "piece",
+      of: from.anchor,
+      ...(stands.has(from.anchor) ? {} : { holds: [from.anchor] }),
     });
     return false;
   });
