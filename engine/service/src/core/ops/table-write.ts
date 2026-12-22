@@ -16,8 +16,8 @@ import {
   type PropertiesName,
   type PropertyWrite,
 } from "../revisions/write/index.ts";
-import type { MarkedPieces, ParagraphLike } from "../revisions/write/blocks.ts";
-import { wAt, type W } from "../revisions/write/xml.ts";
+import type { MarkedPieces } from "../revisions/write/blocks.ts";
+import { wAt } from "../revisions/write/xml.ts";
 import type { StyleSheet } from "../styles/index.ts";
 import type { Named, WDoc } from "../wml/index.ts";
 import { escapeAttribute, type XmlSplice } from "../xml/index.ts";
@@ -31,6 +31,7 @@ import type { TableFormatPlan } from "./table-format.ts";
 import type { ColumnsPlan, RowsPlan, TableInsertPlan, TablePlan } from "./table-insert.ts";
 import { cellLooks, rowCellLook, wordsIn, wordsLike } from "./table-cells.ts";
 import { newWidth, resized, sized, type Placed, type Sized } from "./table-widths.ts";
+import { smallest, withBreak } from "./held-break.ts";
 import { markFor, partOf, type Writer } from "./writer.ts";
 
 /** A new cell's text as the pieces the agent marked, each setting exactly its marks; none unmarked. */
@@ -244,24 +245,6 @@ function writeColumns(w: Writer, n: Named, splices: XmlSplice[], plan: ColumnsPl
 const endsBody = (n: Named, p: number): boolean =>
   n.name[n.t.parent[p] ?? -1] === "w:body" && endsContainer(n, p);
 
-/**
- * The empty paragraph Word ends the body with, under a new table that is its last: 1 pt high with no space around it, so
- * that it starts no page of its own where the table fills one. Rows each of an exact height, as a sheet of labels has,
- * can leave less than that, so there its mark is hidden, which takes no room.
- */
-function closing(w: W, plan: TablePlan): ParagraphLike {
-  const tight = plan.look.heights?.every((h) => h?.rule === "exact") === true;
-  const val = (local: string, v: string): string => `<${w.el(local)} ${w.el("val")}="${v}"/>`;
-  const none = `${w.el("before")}="0" ${w.el("after")}="0"`;
-  const pPr = `<${w.el("spacing")} ${none} ${w.el("line")}="240" ${w.el("lineRule")}="auto"/>`;
-  const run = [
-    ...(tight ? [{ name: "w:vanish", xml: `<${w.el("vanish")}/>` }] : []),
-    { name: "w:sz", xml: val("sz", "2") },
-    { name: "w:szCs", xml: val("szCs", "2") },
-  ];
-  return { style: null, look: { pPr, run } };
-}
-
 /** A new table, with the paragraph its gap asks for (table-look.ts newTablePlace) beside it. */
 function writeTable(w: Writer, n: Named, splices: XmlSplice[], plan: TablePlan): void {
   const mint = minter(w, plan.op);
@@ -285,15 +268,17 @@ function writeTable(w: Writer, n: Named, splices: XmlSplice[], plan: TablePlan):
   const asked = (side: "before" | "after"): boolean => plan.apart === side || plan.apart === "both";
   const empty = (): string => newParagraphs(n, at, [null], [""], w.ids, w.ctx.stamp);
   const lead = plan.gap === "lead" || asked("before") ? empty() : "";
-  const last = endsBody(n, at) ? closing(wAt(n.t, at), plan) : at;
+  // Under rows each of an exact height, as a sheet of labels has, there can be no room for even the smallest line.
+  const tight = plan.look.heights?.every((h) => h?.rule === "exact") === true;
+  const last = endsBody(n, at) ? smallest(wAt(n.t, at), tight) : at;
+  const { holds } = plan;
   const split =
-    plan.gap === "split"
+    plan.gap === "split" && holds === undefined
       ? newParagraphs(n, at, [last], [""], w.ids, w.ctx.stamp, at)
       : plan.gap === "trail" || asked("after")
         ? empty()
         : "";
   if (plan.gap === "split") markFor(w, plan.part, at, "ins", plan.op);
-  splices.push({ ...s, text: `${lead}${s.text}${split}` });
   let place = plan.place;
   if (lead !== "") {
     const gap = mint();
@@ -307,7 +292,14 @@ function writeTable(w: Writer, n: Named, splices: XmlSplice[], plan: TablePlan):
     declare(w, plan.op, row, "row", { after: null, into: table });
     declareCells(w, plan.op, mint, row, texts);
   }
-  if (split !== "") declare(w, plan.op, mint(), "paragraph", { after: table, into: null });
+  const after = split === "" ? table : mint();
+  if (split !== "") declare(w, plan.op, after, "paragraph", { after: table, into: null });
+  const blocks = `${lead}${s.text}${split}`;
+  const text =
+    holds === undefined
+      ? blocks
+      : withBreak(w, { n, splices }, { ...plan, holds }, [blocks], after, true);
+  splices.push({ ...s, text });
 }
 
 /**

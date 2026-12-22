@@ -167,6 +167,7 @@ export function inheritAnchors(
   placeCopies(trees, find, effect.copied, parts);
   placeMade(trees, effect.made, parts);
   placeInserted(trees, find, effect.inserted);
+  for (const b of effect.breaks ?? []) takeBreak(trees, find, b);
   // A new comment's paragraph goes last in the comments story, as its w:comment goes last in comments.xml.
   for (const c of effect.comments) if (c.block !== null) lastIn(trees, "cmt", c.block);
   const retired: RetiredAnchor[] = [...parent.retired];
@@ -237,6 +238,25 @@ function placeInserted(
     else if (ins.firstIn !== undefined) insertFirstIn(find, ins.firstIn, ins.anchor, kind);
     else insertAfter(trees, find, ins.afterAnchor, ins.anchor, kind);
   }
+}
+
+/** A section break's mark, from under the paragraph that held it to the new blocks after that paragraph's words. */
+function takeBreak(
+  trees: ReadonlyMap<StoryScope, StoryTree>,
+  find: Find,
+  { mark, to, alone }: NonNullable<OpEffect["breaks"]>[number],
+): void {
+  const [hit, onto] = [find(mark), find(to)];
+  const held = hit?.tree.parent.get(hit.node);
+  if (hit === null || onto === null || held === undefined)
+    throw new AnchorMapMismatch(`the section break {${mark}} goes to {${to}}: one is not in the map`);
+  held.children.splice(held.children.indexOf(hit.node), 1);
+  if (alone) {
+    insertAfter(trees, find, to, mark, "section_mark");
+    return;
+  }
+  onto.node.children.push(hit.node);
+  onto.tree.parent.set(hit.node, onto.node);
 }
 
 /** A new block first in block `into`. */

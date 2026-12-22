@@ -34,12 +34,13 @@ import { writeJoined } from "./breaks.ts";
 import { writeContents } from "./contents.ts";
 import { applyRegions } from "./diff.ts";
 import type { DeletePlan } from "./delete.ts";
+import { showsAlone, withBreak, withSectPr } from "./held-break.ts";
 import type { InsertPlan } from "./insert.ts";
 import type { FormatPlan } from "./format-plan.ts";
 import { isConstruct, type Plan } from "./plan.ts";
 import type { ReplacePlan } from "./replace.ts";
 import { writeSection } from "./section.ts";
-import { withSectPr, writeSectionBreaks } from "./section-breaks.ts";
+import { writeSectionBreaks } from "./section-breaks.ts";
 import { wAt } from "../revisions/write/xml.ts";
 import { ownBy } from "./targets.ts";
 import { writeTableDrops } from "./table-drops.ts";
@@ -116,15 +117,16 @@ function writeInsert(
   const t = part.n.t;
   const at =
     plan.where === "after" ? afterMoved(part.n, plan.element) : (t.start[plan.element] ?? 0);
-  const endOf =
+  const { holds } = plan;
+  const alone = holds !== undefined && showsAlone(plan.blocks.at(-1));
+  const splits =
     plan.where === "after" &&
     plan.ends !== false &&
     part.n.name[plan.element] === "w:p" &&
-    endsContainer(part.n, plan.element)
-      ? plan.element
-      : null;
+    (holds !== undefined || endsContainer(part.n, plan.element));
+  const endOf = splits && !alone ? plan.element : null;
   if (endOf !== null) markFor(w, plan.part, endOf, "ins", plan.op);
-  plan.blocks.forEach((b, k) => {
+  const minted = plan.blocks.map((b, k) => {
     const anchor = mintForOp(w.ctx.proposal, plan.op, k, w.issued);
     w.issued.add(anchor);
     const firstIn = plan.into === undefined || plan.into === null ? {} : { firstIn: plan.into };
@@ -136,7 +138,16 @@ function writeInsert(
       ...firstIn,
       ...(b.section === undefined ? {} : { kind: "section_mark" as const }),
     });
+    return anchor;
   });
+  const last = minted.at(-1);
+  const place = (blocks: readonly string[]): void => {
+    const text =
+      holds === undefined || last === undefined
+        ? blocks.join("")
+        : withBreak(w, part, { ...plan, holds }, blocks, last, alone);
+    part.splices.push({ from: at, to: at, text });
+  };
   const likes = plan.blocks.map((b) =>
     b.style === undefined
       ? (b.like?.at ?? null)
@@ -149,7 +160,6 @@ function writeInsert(
   if (plan.section !== undefined) {
     // One paragraph at a time, so a section break's takes its section properties (section-breaks.ts).
     const el = wAt(part.n.t, plan.element);
-    const last = plan.blocks.length - 1;
     const xml = plan.blocks.map((b, k) => {
       const one = newParagraphs(
         part.n,
@@ -158,7 +168,7 @@ function writeInsert(
         [b.text],
         w.ids,
         w.ctx.stamp,
-        k === last ? endOf : null,
+        k === plan.blocks.length - 1 ? endOf : null,
         [b.runs],
         [b.copies],
         [moves[k]],
@@ -166,7 +176,7 @@ function writeInsert(
       const sectPr = breaks.get(`${plan.index}|${k}`);
       return sectPr === undefined ? one : withSectPr(one, sectPr, el);
     });
-    part.splices.push({ from: at, to: at, text: xml.join("") });
+    place(xml);
     return;
   }
   const { links, element } = plan;
@@ -190,9 +200,10 @@ function writeInsert(
   };
   // A paragraph moved here is written on its own, since the writer of new links writes every paragraph's words anew.
   const own = plan.blocks.flatMap((b, k) => (b.runs === "own" ? [k, k + 1] : []));
-  const cuts = [...new Set([0, ...own, texts.length])];
+  const lone = holds === undefined ? [] : [texts.length - 1];
+  const cuts = [...new Set([0, ...own, ...lone, texts.length])].sort((a, b) => a - b);
   const xml = cuts.slice(1).map((to, k) => put(cuts[k] ?? 0, to));
-  part.splices.push({ from: at, to: at, text: xml.join("") });
+  place(xml);
 }
 
 /** Each paragraph once: a section break's and its text's targets share one, and a control's go with it. */
@@ -334,6 +345,7 @@ export function writePlans(
       constructs: [],
       copied: [],
       made: [],
+      breaks: [],
       parts: [],
     },
     written: new Set(),

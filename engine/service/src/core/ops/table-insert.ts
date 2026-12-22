@@ -10,6 +10,7 @@ import { columnProblem, columnTexts } from "./table-column.ts";
 import { shownRows, tableTarget, type GridRow, type TableTarget } from "./table-grid.ts";
 import { pendingIn, shapesIn, spanOf } from "./table-guard.ts";
 import type { Definition } from "../styles/define.ts";
+import { heldBreak, type HeldBreak } from "./held-break.ts";
 import { lookOf, newTablePlace, type TableGap } from "./table-look.ts";
 import { lined } from "./table-lined.ts";
 import { tableBlockProblem } from "./table-blocks.ts";
@@ -62,6 +63,8 @@ export interface TablePlan extends Base {
   readonly look: TableLook;
   readonly place: Place;
   readonly gap: TableGap;
+  /** The section break its place's paragraph holds, which goes to a paragraph after the table (held-break.ts). */
+  readonly holds?: HeldBreak;
   /** The empty paragraphs the insert asked for beside it (NewBlock.apart), as well as `gap`'s. */
   readonly apart?: NonNullable<NewBlock["apart"]>;
   /** What the receipt says of the new table's look. */
@@ -309,6 +312,7 @@ function resolveTable(
   const place =
     op.where === "after" ? found<Place>({ after: t.anchor, into: null }) : placeBefore(t);
   if (!place.ok) return place;
+  const holds = heldBreak(c, t, op, index);
   const copied = copiesIn(c, t, op.blocks);
   if (!copied.ok) return copied;
   // Each row's height as its line gives it, else that of the table it is made like.
@@ -344,6 +348,7 @@ function resolveTable(
     },
     place: place.value,
     gap,
+    ...(holds === undefined ? {} : { holds }),
     ...(b.apart === undefined ? {} : { apart: b.apart }),
     notes: [...(look.added ?? []), look.note],
     ...(look.defines === undefined ? {} : { defines: look.defines }),

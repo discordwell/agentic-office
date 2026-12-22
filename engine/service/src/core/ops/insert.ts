@@ -33,6 +33,7 @@ import { copiesOf, type FieldCopy } from "./field-copy.ts";
 import { rewrittenIn } from "./rewritten.ts";
 import { tabLook, typedNumber, usualLook, type UsualLook } from "./usual.ts";
 import { anchorAtPath, notText, placeBefore, type Place } from "./place.ts";
+import { heldBreak, type HeldBreak } from "./held-break.ts";
 import { breaksAt } from "./section.ts";
 import { blocksProblem, isTableBlock } from "./table-blocks.ts";
 import { rowKeep } from "./table-cells.ts";
@@ -76,6 +77,8 @@ export interface InsertPlan {
   readonly ends?: false;
   /** With a section break among the blocks: the section properties of the section they go into, and its mark. */
   readonly section?: { readonly sect: number; readonly mark: AnchorId | null };
+  /** The section break its place's paragraph holds, which its last paragraph takes (held-break.ts). */
+  readonly holds?: HeldBreak;
 }
 
 /** A unit or section mark stands for the paragraph that holds it, by that paragraph's anchor where it shows text. */
@@ -395,12 +398,14 @@ export function resolveInsert(
   const element = position.value.element;
   const links = resolveNewLinks(c, op.blocks, `ops[${index}].blocks`);
   if (!links.ok) return refuse(links.reason);
+  const holds = heldBreak(c, t, op, index);
   const section = op.blocks.some((b) => b.section !== undefined)
-    ? breaksAt(c, op, index, t, element)
+    ? breaksAt(c, op, index, t, element, holds)
     : found(undefined);
   if (!section.ok) return section;
   return found({
     ...(section.value === undefined ? {} : { section: section.value }),
+    ...(holds === undefined ? {} : { holds }),
     links: links.spans,
     k: "insert",
     index,

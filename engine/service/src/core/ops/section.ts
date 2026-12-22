@@ -33,6 +33,7 @@ import {
 } from "../wml/index.ts";
 import { elementRange, tokenText, type XmlSplice } from "../xml/index.ts";
 import type { Definition } from "../styles/define.ts";
+import type { HeldBreak } from "./held-break.ts";
 import { besideHanded, handedBy, heldBack, markOf, REFERENCE, type Handed } from "./section-handed.ts";
 import { madeStories, writeMade, type MadeStory } from "./section-made.ts";
 import { pageOf, roomProblem, setupChildren, withNumbering } from "./section-markup.ts";
@@ -134,6 +135,7 @@ export function breaksAt(
   index: number,
   t: Target,
   element: number,
+  holds?: HeldBreak,
 ): Found<{ readonly sect: number; readonly mark: AnchorId | null }> {
   const no = (problem: string): Found<{ sect: number; mark: AnchorId | null }> =>
     refuse(
@@ -153,7 +155,7 @@ export function breaksAt(
     (b.text ?? "") !== "" || b.links !== undefined;
   if (op.blocks.some((b) => b.section !== undefined && worded(b)))
     return no("a section break holds no words");
-  const sect = sectionFrom(n, element, op.where === "after");
+  const sect = holds?.sect ?? sectionFrom(n, element, op.where === "after");
   if (sect < 0) return no(`no section of the body follows {${t.anchor}}`);
   const last = op.blocks.at(-1);
   const stacked = (c.batch ?? []).some(

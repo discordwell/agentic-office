@@ -3,6 +3,7 @@
 // a deletion empties where nothing follows it in its container, which leaves the list it was an item of.
 import type { ApplyContext } from "@agentic-office/contracts";
 import type { DeleteTarget } from "./delete.ts";
+import { lastTakes, samePlace } from "./held-break.ts";
 import type { Plan, Planned } from "./plan.ts";
 import { tableBeside } from "./table-look.ts";
 import type { Context } from "./targets.ts";
@@ -13,7 +14,7 @@ export const placedGaps = (
   plans: readonly Plan[],
   ctx: ApplyContext,
   whole: (t: DeleteTarget) => boolean,
-): Planned => endsAlone(sharedGaps(gapless(c, plans, ctx)), whole);
+): Planned => endsAlone(lastTakes(sharedGaps(gapless(c, plans, ctx))), whole);
 
 /**
  * A deleted paragraph that ends its container is emptied, unless a paragraph goes after it, a new table's "split" one
@@ -92,20 +93,15 @@ function gapless(c: Context, plans: readonly Plan[], ctx: ApplyContext): Plan[] 
 function sharedGaps(plans: readonly Plan[]): Plan[] {
   return plans.map((p, k) => {
     if (p.k === "insert") {
-      const later = (q: Plan): boolean =>
-        (q.k === "insert" || q.k === "table") &&
-        q.where === "after" &&
-        q.target.anchor === p.target.anchor;
-      return p.where === "after" && plans.slice(k + 1).some(later) ? { ...p, ends: false } : p;
+      const later = plans.slice(k + 1).some((q) => samePlace(p, q));
+      return p.where === "after" && later ? { ...p, ends: false } : p;
     }
     if (p.k !== "table" || p.gap === "none") return p;
-    const text = (q: Plan): boolean =>
-      q.k === "insert" && q.where === p.where && q.target.anchor === p.target.anchor;
+    const text = (q: Plan): boolean => q.k === "insert" && samePlace(p, q);
     // A later new table there that asks for a paragraph before it is parted from this one by that paragraph.
     const parted = (q: Plan): boolean =>
       q.k === "table" &&
-      q.where === p.where &&
-      q.target.anchor === p.target.anchor &&
+      samePlace(p, q) &&
       (q.apart === "before" || q.apart === "both");
     const around = p.gap === "lead" ? plans.slice(0, k) : plans.slice(k + 1);
     const shared = around.some(text) || (p.gap === "split" && plans.slice(k + 1).some(parted));

@@ -7,7 +7,7 @@
 // says (w:type). A different first page and a restart of page numbering stay with the part where the section began
 // (section-markup.ts).
 import type { AnchorId } from "@agentic-office/types";
-import { wAt, type W } from "../revisions/write/xml.ts";
+import { wAt } from "../revisions/write/xml.ts";
 import { referencesOf, setupOf, type Named, type WDoc } from "../wml/index.ts";
 import { elementRange } from "../xml/index.ts";
 import type { InsertPlan } from "./insert.ts";
@@ -91,13 +91,4 @@ export function writeSectionBreaks(
       w.effect.changed.push({ op: first.plan.op, anchor: mark, before: "", after: "" });
   }
   return out;
-}
-
-/** A new empty paragraph's markup with its section properties put last in its paragraph properties. */
-export function withSectPr(paragraph: string, sectPr: string, w: W): string {
-  const close = `</${w.el("pPr")}>`;
-  const at = paragraph.lastIndexOf(close);
-  if (at >= 0) return `${paragraph.slice(0, at)}${sectPr}${paragraph.slice(at)}`;
-  const open = `<${w.el("p")}>`;
-  return paragraph.replace(open, `${open}<${w.el("pPr")}>${sectPr}${close}`);
 }

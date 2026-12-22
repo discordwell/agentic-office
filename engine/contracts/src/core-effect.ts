@@ -87,8 +87,17 @@ export interface OpEffect {
   readonly copied?: readonly StoryCopy[];
   /** The stories a write made new: a header or footer a section was given where it had none (set_section make). */
   readonly made?: readonly StoryMade[];
+  /** The section breaks that went from the paragraph that held them to new blocks put after its words. */
+  readonly breaks?: readonly BreakTaken[];
   /** The parts whose bytes changed. */
   readonly parts: readonly PartName[];
+}
+/** A section break's `mark`, now held by the new paragraph `to`, or, `alone`, by one with no words after block `to`. */
+export interface BreakTaken {
+  readonly op: OpId;
+  readonly mark: AnchorId;
+  readonly to: AnchorId;
+  readonly alone: boolean;
 }
 /** A new part whose story is one empty paragraph, `anchor` its anchor; its scope follows from the part, as a copy's. */
 export interface StoryMade {
