@@ -266,7 +266,7 @@ function found({ before, after, made, states }: LeftIn): Found[] {
       if (first === undefined) return [];
       const cells = x.formulas.flatMap((f) => (f.sheet === first.sheet ? [f.cell] : []));
       const them = x.one ? "it" : "them";
-      const seen = x.none ? `no total counts ${them}` : `a formula beside ${them} leaves ${them} out`;
+      const seen = x.none ? `no total counts ${them}` : `a formula${x.formulas.every((f) => f.sheet === x.sheet) ? ` beside ${them}` : ""} leaves ${them} out`;
       const said = { at: `sheet "${x.sheet.name}", ${x.rows}`, seen, fix: upper(x.said) };
       return [{ ...at(first.sheet, "left out", cells.map((c) => a1(c.at)), leftOutLine(x), textsOf(cells)), said }];
     }),
