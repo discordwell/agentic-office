@@ -1,13 +1,21 @@
 // A table's rows that stay, their lines put in a new order: the fewest rows are moved (deck.table moveRow), each beside
 // the row above it in its new order, or before the first row that keeps its place, so the others keep theirs. A moved
-// row keeps its cells, their words, fills and all, as the engine moves the row whole.
-import type { CellNode, RowNode } from "@agentic-office/service/ao/deck";
+// row keeps its cells, their words, fills and all, as the engine moves the row whole; only a table's marked header is a
+// place, whose look the row now first takes, and the receipt says which row that is.
+import type { CellNode, PieceNode, RowNode } from "@agentic-office/service/ao/deck";
 import { change, q, type Change } from "./change.ts";
+import { kindOf } from "./facts.ts";
 
 interface OrderCtx {
   readonly file: string;
   readonly slide: string;
+  /** The table's line in the base and now. */
+  readonly piece: PieceNode;
+  readonly now: PieceNode;
 }
+
+const words = (row: RowNode): string => q(row.cells.map((x) => x.text).join(" | "));
+const unheaded = (p: PieceNode): boolean => p.facts.some((f) => kindOf(f) === "header");
 
 /** The anchor of a row's cell an op names it by, and the cell's words as the save leaves them. */
 function named(row: RowNode, was: ReadonlyMap<string, string>): CellNode | undefined {
@@ -46,6 +54,13 @@ export function rowMoves(c: OrderCtx, base: readonly RowNode[], now: readonly Ro
   });
   const keep = rising(staying.map((s) => s.k));
   const firstKept = staying.find((_, i) => keep.has(i))?.row;
+  const [top] = staying;
+  // The table's header row is the one that stands first: another there now takes the old one's look (header-place.ts).
+  const crowned =
+    top === undefined || top.k === 0 || top.row !== now[0] || !staying.some((s) => s.k === 0) || unheaded(c.piece) || unheaded(c.now)
+      ? ""
+      : `; the table's header row is now ${words(top.row)}, in the header's look`;
+  const saidBy = staying.findIndex((s, i) => !keep.has(i) && (s.k === 0 || s === top));
   return staying.flatMap(({ row }, i) => {
     if (keep.has(i)) return [];
     const [where, by] = i > 0 ? ["after", staying[i - 1]?.row] : ["before", firstKept];
@@ -55,7 +70,7 @@ export function rowMoves(c: OrderCtx, base: readonly RowNode[], now: readonly Ro
     return [
       change(
         { file: c.file, line: row.line },
-        `row moved ${where} the row of ${q(ref.text)}: ${q(row.cells.map((x) => x.text).join(" | "))}`,
+        `row moved ${where} the row of ${q(ref.text)}: ${words(row)}${i === saidBy ? crowned : ""}`,
         "deck.table",
         { moveRow: cell.anchor, [where]: ref.anchor, expect: cell.text.split(" ¶ ").join(" ") },
         [cell.anchor],

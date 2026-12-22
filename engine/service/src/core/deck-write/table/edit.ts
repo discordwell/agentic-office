@@ -23,8 +23,10 @@ import { newCells } from "./new-cells.ts";
 import { declareRestyled } from "./restyled.ts";
 import { asDrawn, gridSized, type Fit, type Sized } from "./fit.ts";
 import { gridOf, type Holder } from "./grid-read.ts";
+import { headerInPlace } from "./header-place.ts";
 import { drawnWith, rowHeights } from "./measure.ts";
 import { footerTop, sharedRows } from "./rows.ts";
+import { counted, only } from "./refusals.ts";
 import { frameOf } from "./rewrite.ts";
 import { cellsMade, tableTold } from "./said.ts";
 import { cellAtSize, declarationsAt } from "./text-size.ts";
@@ -96,35 +98,6 @@ function heldOf(w: DeckWork, u: Holder, index: number, id: OpId): Held | Refusal
   map.set(anchor, held);
   return held;
 }
-
-const only = (index: number, field: string, why: string): RefusalReason => ({
-  code: "invalid_input",
-  issues: [
-    {
-      path: `ops[${index}].${field}`,
-      problem: why,
-      expected: "delete the whole table with doc.delete",
-      didYouMean: null,
-    },
-  ],
-});
-const counted = (
-  index: number,
-  field: string,
-  got: number,
-  want: number,
-  what: string,
-): RefusalReason => ({
-  code: "invalid_input",
-  issues: [
-    {
-      path: `ops[${index}].${field}`,
-      problem: `${got} cells`,
-      expected: `${want} cells, one per ${what}`,
-      didYouMean: null,
-    },
-  ],
-});
 
 function rowEdit(
   w: DeckWork,
@@ -307,6 +280,7 @@ function heightTaken(w: DeckWork, h: Held, drawn: Drawn, sized: Sized): Sized | 
 /** Each held grid written back once, measured, mapped and told. */
 export function finishTables(w: DeckWork): RefusalReason | null {
   for (const h of HELD.get(w)?.values() ?? []) {
+    headerInPlace(w, h);
     sizeText(h);
     const first = frameOf(h, h.grid.rows.map((r) => r.h));
     const drawn = drawnWith(w, h.slide, first.xml, () => undefined, first);
