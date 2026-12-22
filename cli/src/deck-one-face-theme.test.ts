@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { box, writePptx, type GPiece, type GSlide } from "@agentic-office/bench/generator/pptx";
 import { afterEach, expect, it } from "vitest";
-import { openedAsMade, slidePath } from "./testing/deck-folder.ts";
+import { ao, slidePath } from "./testing/deck-folder.ts";
 import { removeCopies, written } from "./testing/files.ts";
 
 afterEach(removeCopies);
@@ -62,7 +62,7 @@ const tolls = (): Uint8Array => {
 
 it("names the body font for text boxes where heading and body share a face", async () => {
   const file = written("Toll board.pptx", tolls());
-  expect((await openedAsMade(file)).exit).toBe(0);
+  expect((await ao("open", file)).exit).toBe(0);
   const theme = readFileSync(join(`${file}.ao`, "theme.md"), "utf8");
   const slide = readFileSync(slidePath(file, 1), "utf8");
   expect({

@@ -4,7 +4,7 @@
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, expect, it } from "vitest";
-import { ao, rereadAsMade, slidePath } from "./testing/deck-folder.ts";
+import { ao, reread, slidePath } from "./testing/deck-folder.ts";
 import { removeCopies, written } from "./testing/files.ts";
 
 afterEach(removeCopies);
@@ -50,7 +50,7 @@ const lineAfter =
 
 /** Each list line of the file as a viewer of a fresh copy is told it: its words, and the size ⚑ under it if any. */
 async function lines(file: string): Promise<{ words: string; flag: string }[]> {
-  const all = (await rereadAsMade(file, 2)).split("\n");
+  const all = (await reread(file, 2)).split("\n");
   return all.flatMap((l, k) =>
     /•/u.test(l)
       ? [{ words: l.replace(/^.*• /u, ""), flag: /⚑ \d+ pt where/u.exec(all[k + 1] ?? "")?.[0] ?? "" }]

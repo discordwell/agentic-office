@@ -4,7 +4,7 @@
 import { readFileSync } from "node:fs";
 import { box, writePptx, type GColor, type GPiece, type GSlide } from "@agentic-office/bench/generator/pptx";
 import { afterEach, expect, it } from "vitest";
-import { openedAsMade, slidePath } from "./testing/deck-folder.ts";
+import { ao, slidePath } from "./testing/deck-folder.ts";
 import { removeCopies, written } from "./testing/files.ts";
 
 afterEach(removeCopies);
@@ -82,7 +82,7 @@ const counts = (color: GColor): Uint8Array => {
 
 const opened = async (name: string, color: GColor): Promise<string> => {
   const file = written(name, counts(color));
-  expect((await openedAsMade(file)).exit).toBe(0);
+  expect((await ao("open", file)).exit).toBe(0);
   return readFileSync(slidePath(file, 4), "utf8");
 };
 

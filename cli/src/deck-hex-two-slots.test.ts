@@ -5,7 +5,7 @@ import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { DEFAULT_LIMITS, openPackage, partXml } from "@agentic-office/service/core";
 import { afterEach, expect, it } from "vitest";
-import { ao, edit, rereadAsMade } from "./testing/deck-folder.ts";
+import { ao, edit, reread } from "./testing/deck-folder.ts";
 import { removeCopies, written } from "./testing/files.ts";
 
 afterEach(removeCopies);
@@ -41,11 +41,11 @@ it("writes a hex its class's theme colour shares as that colour, with no departu
   const file = await rebranded("C05A1F");
   // The class's accent2, stated or left to the class.
   expect(runColours(file, "notice").filter((c) => c !== "accent2")).toEqual([]);
-  expect(await rereadAsMade(file, 1)).not.toMatch(/⚑ in colour accent1 where/u);
+  expect(await reread(file, 1)).not.toMatch(/⚑ in colour accent1 where/u);
 });
 
 it("still names words set to another theme colour than their class's", async () => {
   const file = await rebranded("2E8C7E");
   expect(runColours(file, "notice")).toEqual(["accent3"]);
-  expect(await rereadAsMade(file, 1)).toMatch(/⚑ in colour accent3 where the deck's .+ in colour accent2/u);
+  expect(await reread(file, 1)).toMatch(/⚑ in colour accent3 where the deck's .+ in colour accent2/u);
 });

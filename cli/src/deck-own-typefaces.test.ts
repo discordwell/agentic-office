@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { box, writePptx, type GPiece, type GSlide } from "@agentic-office/bench/generator/pptx";
 import { afterEach, describe, expect, it } from "vitest";
-import { openedAsMade, slidePath } from "./testing/deck-folder.ts";
+import { ao, slidePath } from "./testing/deck-folder.ts";
 import { removeCopies, written } from "./testing/files.ts";
 
 afterEach(removeCopies);
@@ -93,7 +93,7 @@ async function opened(slides: readonly Faces[]): Promise<{ flags: string[][]; de
     media: [],
   });
   const file = written("Pool notes.pptx", bytes);
-  const open = await openedAsMade(file);
+  const open = await ao("open", file);
   expect(open.exit, open.text).toBe(0);
   const flags = slides.map((_, i) =>
     readFileSync(slidePath(file, i + 1), "utf8")

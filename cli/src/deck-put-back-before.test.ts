@@ -3,7 +3,6 @@
 // to its class's dark words (words on their own fill are judged against it, so no ⚑ names that colour at all), and
 // deleting ⚑ lines leaves the words as the save set them.
 import { readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
 import { box, writePptx, type GColor, type GPiece, type GSlide } from "@agentic-office/bench/generator/pptx";
 import { afterEach, expect, it } from "vitest";
 import { ao, slidePath } from "./testing/deck-folder.ts";
@@ -138,7 +137,7 @@ it("offers no put back on a piece a save changed that departed from its class be
   expect((await ao("open", file)).exit).toBe(0);
   const path = slidePath(file, 4);
   const opened = readFileSync(path, "utf8");
-  expect(readFileSync(join(`${file}.ao`, "deck.md"), "utf8")).toMatch(/^- in colour B03A2E, none of the theme's: once, on slide 4$/mu);
+  expect(opened).toMatch(/^ {2}⚑ colour B03A2E, not a theme colour/mu);
   writeFileSync(path, opened.replace(" words B03A2E on FFFFFF", " words accent2 on FFFFFF"));
   expect((await ao("save", file)).exit).toBeLessThanOrEqual(1);
   const flags = readFileSync(path, "utf8")
