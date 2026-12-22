@@ -7,6 +7,7 @@ import { today } from "../left-untrue.ts";
 import { foundBy, type Finder, type Part, type WordLook } from "./parts.ts";
 import type { Limit } from "../limit.ts";
 import { unopenedWord } from "./say.ts";
+import { wordsSigned } from "./signed-words.ts";
 import { answerFindings } from "./word-answers.ts";
 import { columnTopFindings } from "./word-column-tops.ts";
 import { countingFindings } from "./word-counting.ts";
@@ -41,6 +42,7 @@ const FINDERS: readonly Finder<WordLook>[] = [
   columnTopFindings,
   languageFindings,
   softHyphenFindings,
+  wordsSigned,
 ];
 
 /** The parts of a Word file's check. `old`: the file as it was, null where none is known. */

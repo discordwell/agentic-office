@@ -11,6 +11,7 @@ import { unshownParts } from "./pdf-cut-answers.ts";
 import { holesLeft } from "./pdf-holes.ts";
 import { newFrames } from "./pdf-link-frames.ts";
 import { setOverPage } from "./pdf-notes.ts";
+import { notesMet } from "./pdf-notes-met.ts";
 import { unlikeBeside } from "./pdf-new-page.ts";
 import { otherFace } from "./pdf-other-face.ts";
 import { pagesAskew } from "./pdf-pages.ts";
@@ -19,6 +20,7 @@ import { inOneLayer } from "./pdf-second-layer.ts";
 import { lostSigns } from "./pdf-signs.ts";
 import { smallNotes } from "./pdf-small-notes.ts";
 import { undrawnTicks } from "./pdf-ticks.ts";
+import { pagesSigned } from "./signed-words.ts";
 import { unopened } from "./say.ts";
 
 /** The answers of the form, each under the words printed beside it. */
@@ -51,6 +53,8 @@ const FINDERS: readonly Finder<PdfLook>[] = [
   unshownParts,
   holesLeft,
   newFrames,
+  notesMet,
+  pagesSigned,
 ];
 
 /** The parts of a PDF's check. `old`: the PDF as it was, null where none is known. */
