@@ -170,6 +170,7 @@ export function placeholdersOf(
     idx: p.placeholder?.idx ?? 0,
     name: names[k] ?? ("" as PlaceholderModel["name"]),
     box: p.boxFrom === "slide" ? p.box : null,
+    fill: p.fill === "inherited" ? (p.style?.fill ?? p.fill) : p.fill,
     lstStyle: p.text?.lstStyle ?? null,
     bodyPr: p.text?.bodyPr ?? null,
     text: p.text,

@@ -134,6 +134,8 @@ export interface PlaceholderModel {
   readonly name: PlaceholderName;
   /** null: it inherits its box from the master. */
   readonly box: Box | null;
+  /** The fill it or its style sets, which a slide's placeholder with none of its own draws. */
+  readonly fill: PieceModel["fill"];
   readonly lstStyle: ListStyle | null;
   readonly bodyPr: TextBody["bodyPr"] | null;
   /** The text of the placeholder on its layout or master: a prompt, or empty. */

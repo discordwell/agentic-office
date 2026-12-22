@@ -15,6 +15,7 @@ import {
   effectiveRun,
   layoutOf,
   masterOf,
+  matchPlaceholder,
   type ColorContext,
   type DeckModel,
   type PieceModel,
@@ -78,9 +79,19 @@ function sampled(c: BehindCtx, media: string | null, share: Share, what: string)
   return m === null || m.cover < 0.5 ? null : { rgb: m.rgb, from: what };
 }
 
-/** What piece q, framed at `box` on the slide, draws under `area`; null where it lets what is below show. */
+/** The fill a slide's piece draws: its own, else its style's, else that of its layout's or master's placeholder. */
+function fillOf(c: BehindCtx, s: SlideModel, q: PieceModel): PieceModel["fill"] {
+  const own = q.fill === "inherited" ? (q.style?.fill ?? q.fill) : q.fill;
+  if (own !== "inherited" || q.placeholder === null) return own;
+  const { layout, master } = matchPlaceholder(layoutOf(c.deck, s), masterOf(c.deck, s), q.placeholder);
+  const given = layout?.fill ?? "inherited";
+  return given === "inherited" ? (master?.fill ?? given) : given;
+}
+
+/** What piece q of slide `s`, framed at `box` on it, draws under `area`; null where it lets what is below show. */
 function paintOf(
   c: BehindCtx,
+  s: SlideModel,
   q: PieceModel,
   box: Box,
   area: Box,
@@ -94,8 +105,8 @@ function paintOf(
       shareOf(area, box, q),
       PICTURE_OF[whose] ?? "a picture",
     );
-  const fill = q.fill === "inherited" ? (q.style?.fill ?? null) : q.fill;
-  if (fill === null || fill === "none") return null;
+  const fill = fillOf(c, s, q);
+  if (fill === "inherited" || fill === "none") return null;
   if (fill === "picture" || fill === "gradient" || fill === "pattern")
     return { rgb: null, from: `${whose} ${fill === "picture" ? "picture fill" : fill}` };
   // The piece's own fill set by a theme colour's name reads as that name, as a save writes it.
@@ -163,7 +174,7 @@ function under(
       // A layout's or master's placeholder draws on no slide; a slide's own may be filled.
       const prompt = q.placeholder !== null && whose !== "the slide's";
       if (q.hidden || q.kind === "group" || prompt || !holds(box, x, y)) continue;
-      const paint = paintOf(c, q, box, area, colors, whose);
+      const paint = paintOf(c, s, q, box, area, colors, whose);
       if (paint !== null) return paint;
     }
   for (const [part, whose] of [
@@ -280,7 +291,7 @@ export function colorFacts(
     const area = union(e.words) ?? e.text ?? e.box;
     const [main] = words.inks;
     if (main === undefined) return;
-    const mine = paintOf(c, p, e.box, area, colors, "its own");
+    const mine = paintOf(c, sf.slide, p, e.box, area, colors, "its own");
     const below = under(c, sf.slide, all, at, area, colors);
     const on = mine ?? below;
     const fact = `words ${words.inks.map((w) => w.said).join(", ")} on ${shownOf(on)}`;
