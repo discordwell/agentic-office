@@ -9,6 +9,7 @@ import { columnLetters, columnNumber, formatA1, parseA1 } from "@agentic-office/
 import { departedLines, type Asked } from "./departs.ts";
 import { heightLines } from "./heights.ts";
 import { printLine, type Looked } from "./print-line.ts";
+import { cellsOf, EACH } from "./rule-groups.ts";
 
 type Note = SheetApplied["notes"][number];
 
@@ -92,6 +93,16 @@ function ruleLine(n: Extract<Note, { note: "rule_extended" }>): string {
   return n.to === ""
     ? `the ${what} of ${n.from} is removed`
     : `the ${what} of ${n.from} now covers ${n.to}${testText(n)}`;
+}
+
+const ruleGone = (n: Note): n is Extract<Note, { note: "rule_extended" }> =>
+  n.note === "rule_extended" && n.to === "";
+
+/** The rules a save took out, where they are too many for a line each; else null. */
+function rulesGone(notes: readonly Note[]): string | null {
+  const gone = notes.filter(ruleGone);
+  if (gone.length <= EACH) return null;
+  return `${gone.length} rules are removed, of ${cellsOf(gone.map((n) => n.from))}`;
 }
 
 /** ", each cell tested by its own cells as before: its line reads `when A2>0`, …" for a test moved with its ranges; else "". */
@@ -304,6 +315,8 @@ export function factsAfter(
   const regional = new Map<string, Regional>();
   // Each cell's last writer among the calls, by its address.
   const wrote = new Map(applied.flatMap((a, k) => a.cells.map((c) => [c.at, k] as const)));
+  const manyGone = rulesGone(applied.flatMap((a) => a.notes));
+  if (manyGone !== null) out.other.push(manyGone);
   for (const [k, a] of applied.entries()) {
     out.moved.push(...structureLines(a, (f) => standing(f, k, wrote)));
     const r = a.recalc;
@@ -327,7 +340,8 @@ export function factsAfter(
     // Text cut off by the next cell is under "Cut off in print now:" (cut.ts); a merge's own clip stays here.
     out.other.push(
       ...a.notes.flatMap((n) =>
-        n.note === "text_cut" && (!stillCut(n, after) || !n.within.includes(":"))
+        (manyGone !== null && ruleGone(n)) ||
+        (n.note === "text_cut" && (!stillCut(n, after) || !n.within.includes(":")))
           ? []
           : (noteLine(n, after) ?? []),
       ),

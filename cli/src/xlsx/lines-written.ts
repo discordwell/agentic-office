@@ -1,6 +1,7 @@
 // A workbook save's receipt lines for the lines it wrote, each in the folder's words and grouped by its file and line,
 // and for the lines it did not write, each with its whole reason.
 import {
+  EACH,
   linesMoved,
   lookPlace,
   mapped,
@@ -161,8 +162,16 @@ export function writtenLines(
     (p) => `${p.file}:${p.line}`,
   );
   const blocks = blocksOnce(after);
+  const gone = (e: SheetEdit): boolean => e.kind === "rule" && e.from.after === "";
+  const rulesGone = Map.groupBy(edits.filter(gone), (e) => where(e.from));
   for (const e of edits) {
     const key = where(e.from);
+    // The line of many rules, removed, says how many went with it, once.
+    const went = gone(e) ? (rulesGone.get(key)?.length ?? 0) : 0;
+    if (went > EACH) {
+      byLine.set(key, [...new Set([...(byLine.get(key) ?? []), `${went} rules removed`])]);
+      continue;
+    }
     const place =
       lookPlace(e, edits) + fillPlace(e, edits, after, blocks, named) + onSheet(e, many, named);
     const not = e.from.gone === true ? [] : (refused.get(`${e.from.file}:${e.from.lines[0]}`) ?? []);

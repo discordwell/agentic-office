@@ -5,6 +5,7 @@
 import { columnLetters, formatA1, parseA1, type Area } from "@agentic-office/types";
 import { narrowColumns } from "../../core/regions/index.ts";
 import type { SheetModel, Validation, WorkbookModel } from "../../core/sml/index.ts";
+import { manyText, ruleGroups } from "./rule-groups.ts";
 import { shownText, typed } from "./text.ts";
 
 /** A list's choices shown; past this many the rest are counted. */
@@ -211,7 +212,7 @@ function lookOnlyLine(sheet: SheetModel): string[] {
 /** What to write in place of a changed `#` line, by what the line says. */
 const WAYS: readonly (readonly [RegExp, string])[] = [
   [
-    /^conditional format on /u,
+    /^conditional formats? on /u,
     "a conditional format is moved, grown or removed on its `conditional` line in format.md",
   ],
   [
@@ -268,8 +269,10 @@ export function factLines(
     ...(sheet.autoFilter === null ? [] : [`# filter buttons on ${a1(sheet.autoFilter)}`]),
     ...sheet.validations.flatMap((v) => validationLine(model, sheet, v) ?? []),
     ...(sheet.merges.length === 0 ? [] : [`# merged: ${counted(sheet.merges.map(a1), MERGES)}`]),
-    ...sheet.conditional.map(
-      (c) => `# conditional format on ${c.at.map(a1).join(" ")}: ${c.summary}`,
+    ...ruleGroups(sheet.conditional.map((c) => ({ areas: c.at, words: c.summary }))).map((g) =>
+      g.length === 1
+        ? `# conditional format on ${g[0]?.areas.map(a1).join(" ")}: ${g[0]?.words}`
+        : `# conditional formats on ${manyText(g)}`,
     ),
     ...(rows === null ? [] : [`# hidden rows: ${rows}`]),
     ...(cols === null ? [] : [`# hidden columns: ${cols}`]),

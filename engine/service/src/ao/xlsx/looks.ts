@@ -13,6 +13,8 @@ import {
   type XfIndex,
 } from "@agentic-office/types";
 import type { SheetModel, StyleClass, WorkbookModel } from "../../core/sml/index.ts";
+import { manyLines, type ManyRules } from "./many-rules.ts";
+import { ruleGroups } from "./rule-groups.ts";
 import { ruleText, sheetRules, type RuleLine } from "./rules.ts";
 
 export interface LookLine {
@@ -28,8 +30,10 @@ export interface LooksLayout {
   readonly text: string;
   /** By "<sheet>!<range>" and "<sheet>!widths". */
   readonly lines: ReadonlyMap<string, LookLine>;
-  /** The conditional formats and validations, a line each. */
+  /** The conditional formats and validations, a line each but for those `many` holds. */
   readonly rules: readonly RuleLine[];
+  /** The lines that each stand for many conditional formats of one pattern. */
+  readonly many: readonly ManyRules[];
 }
 
 /** Look lines a sheet shows; past this many the rest are counted. */
@@ -159,12 +163,21 @@ export function looksLayout(model: WorkbookModel): LooksLayout {
   const lines: string[] = [...HEAD];
   const entries: LookLine[] = [];
   const rules: RuleLine[] = [];
+  const many: ManyRules[] = [];
   const base = model.styles.classOf(0 as XfIndex);
   const byId = new Map(model.styles.classes.map((c) => [String(c.id), c] as const));
   for (const sheet of model.sheets) {
     if (sheet.kind !== "worksheet") continue;
     lines.push(`## ${sheet.name}`);
-    for (const r of sheetRules(model, sheet)) {
+    const held = sheetRules(model, sheet);
+    for (const g of ruleGroups(held.filter((r) => r.kind === "conditional"))) {
+      const own = g.length === 1 ? g.map(ruleText) : manyLines(g);
+      lines.push(...own);
+      const line = lines.length - own.length + 1;
+      rules.push(...g.map((r) => ({ ...r, line })));
+      if (g.length > 1) many.push({ sheet: sheet.name, line, text: own[0] ?? "", rules: rules.slice(-g.length) });
+    }
+    for (const r of held.filter((x) => x.kind === "validation")) {
       lines.push(ruleText(r));
       rules.push({ ...r, line: lines.length });
     }
@@ -222,5 +235,6 @@ export function looksLayout(model: WorkbookModel): LooksLayout {
     text: `${lines.join("\n")}\n`,
     lines: new Map(entries.map((e) => [e.key, e] as const)),
     rules,
+    many,
   };
 }

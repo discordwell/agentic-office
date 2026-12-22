@@ -10,6 +10,8 @@ import type { WorkbookModel } from "../../core/sml/index.ts";
 import type { From, Problem, SheetEdit } from "./edits.ts";
 import { AS_WRITTEN, madeProp, propOf, type Props } from "./look-props.ts";
 import { PLAIN, type LookLine, type LooksLayout } from "./looks.ts";
+import { rulesOf, type ManyLine } from "./many-rules.ts";
+import { isMany } from "./rule-groups.ts";
 import { readRule, ruleEdits, type RuleLine } from "./rules.ts";
 import { widthEdits } from "./diff-widths.ts";
 import { kindOf, SHOWN_ONLY, shownLooks, type ShownLooks } from "./shown.ts";
@@ -35,7 +37,7 @@ const over = (words: readonly string[], later: readonly string[]): string[] => [
 ];
 
 /** The file's look lines, one read a range: a second line for a range is read into the first. */
-function linesOf(text: string, problems: Problem[], rules: RuleLine[]): Read[] {
+function linesOf(text: string, problems: Problem[], rules: RuleLine[], many: ManyLine[]): Read[] {
   const out: Read[] = [];
   const byKey = new Map<string, number>();
   let sheet: string | null = null;
@@ -43,6 +45,10 @@ function linesOf(text: string, problems: Problem[], rules: RuleLine[]): Read[] {
     const t = raw.trim();
     if (t.startsWith("## ")) sheet = t.slice(3).trim();
     if (t === "" || t.startsWith("#")) continue;
+    if (sheet !== null && isMany(t)) {
+      many.push({ sheet, line: k + 1, text: t });
+      continue;
+    }
     const rule = sheet === null ? null : readRule(sheet, k + 1, t);
     if (typeof rule === "string") problems.push({ file: PATH, line: k + 1, text: t, why: rule });
     if (rule !== null) {
@@ -283,8 +289,9 @@ export function looksEdits(
   const seen = new Set<string>();
   const rules: RuleLine[] = [];
   const shown = shownLooks(model);
-  const reads = linesOf(text, problems, rules);
-  ruleEdits(base.rules, rules, edits, problems);
+  const many: ManyLine[] = [];
+  const reads = linesOf(text, problems, rules, many);
+  ruleEdits(base.rules, [...rules, ...rulesOf(base.many, many, problems)], edits, problems);
   for (const r of reads) {
     const key = `${r.sheet}!${r.range}`;
     seen.add(key);

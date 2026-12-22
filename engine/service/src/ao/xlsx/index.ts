@@ -45,6 +45,7 @@ export { looksNotHeld } from "./looks-held.ts";
 export { printsSmall, smallPrint, withoutCause } from "./small-print.ts";
 export { parseSheet, type Parsed } from "./parse.ts";
 export { whyNot } from "./refusals.ts";
+export { EACH } from "./rule-groups.ts";
 export { namesHandedOn, type SheetFiles } from "./sheet-names.ts";
 export { cellKey, noteKey, rowKey, sheetLayout, type SheetLayout } from "./sheet.ts";
 export { cellText, roundedOf } from "./text.ts";
