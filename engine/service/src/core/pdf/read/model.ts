@@ -128,6 +128,7 @@ export interface UnseenWords {
   readonly text: string;
 }
 export interface PageModel {
+  readonly anchor: AnchorId;
   readonly key: PageKey;
   readonly ref: ObjRef;
   /** /PageLabels as a viewer prints it: "iv", "A-3". */
@@ -274,9 +275,18 @@ export type PdfAnchorKey =
   /** A black box the page's content draws, by its place among the page's boxes. */
   | { readonly kind: "box"; readonly page: PageKey; readonly box: number }
   /** A place the page prints for an answer, by its order among the page's places. */
-  | { readonly kind: "place"; readonly page: PageKey; readonly place: number };
+  | { readonly kind: "place"; readonly page: PageKey; readonly place: number }
+  | { readonly kind: "page"; readonly page: PageKey };
+/** What a key's piece says of itself beside its number in the file, which another program's save can change. */
+export interface PdfPieceName {
+  /** A field's name, a note's, a block's words, the words that ask for an answer. */
+  readonly words: string;
+  /** The words before it, or its page. */
+  readonly before: string;
+}
 export interface PdfAnchors {
-  anchorOf(key: PdfAnchorKey): AnchorId;
+  /** `name` is heard at the first ask for a key. */
+  anchorOf(key: PdfAnchorKey, name?: PdfPieceName): AnchorId;
 }
 
 /** A terminal field as the AcroForm tree names it: what signatures, widgets and hidden facts need before the form. */

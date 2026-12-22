@@ -1,7 +1,7 @@
 // A PDF version opened as a draft: the object layer, PDFium on the plain twin, readPdf with its form, and PDFium's
 // own reading of each field. A version's anchors are kept in the sidecar beside it, never in the file: the first open
-// mints them from the session's entropy, a later one binds the stored map, and a map that does not fit the version
-// (one written outside the core) is dropped for fresh anchors, as a deck's is.
+// gives them by name, a later one binds the stored map, and a map that does not fit the version is dropped for anchors
+// by name, as a deck's is.
 import type {
   DocSidecarStore,
   PackageRefusal,
@@ -11,14 +11,13 @@ import type {
 import type {
   AnchorMap,
   AnyAnchorEntry,
-  Entropy,
   PdfAnchorEntry,
   VersionId,
 } from "@agentic-office/types";
 import {
   bindPdfAnchors,
   carryPdfAnchors,
-  mintPdfAnchors,
+  namedPdfAnchors,
   type PdfAnchorBook,
 } from "../../core/anchors/index.ts";
 import { AnchorMapMismatch } from "../../core/anchors/bind.ts";
@@ -77,47 +76,43 @@ export async function openWith(
 
 const isPdfEntry = (e: AnyAnchorEntry): e is PdfAnchorEntry => e.format === "pdf";
 
-async function storedMap(
-  sidecar: DocSidecarStore,
-  version: VersionId,
-): Promise<AnchorMap<PdfAnchorEntry> | null> {
-  const stored: AnchorMap<AnyAnchorEntry> | undefined = await sidecar.anchorMap(version);
-  if (stored === undefined || !stored.entries.every(isPdfEntry)) return null;
-  return { entries: stored.entries.filter(isPdfEntry), retired: stored.retired };
-}
+/** A stored map as a PDF's, when every entry is one's. */
+const pdfMap = (map: AnchorMap<AnyAnchorEntry> | undefined): AnchorMap<PdfAnchorEntry> | undefined =>
+  map?.entries.every(isPdfEntry) === true
+    ? { entries: map.entries.filter(isPdfEntry), retired: map.retired }
+    : undefined;
 
-/** A version the door holds, with the anchors the sidecar keeps for it, minted and stored at its first open. */
+/** A version the door holds, with the anchors the sidecar keeps for it, given by name and stored at its first open. */
 export async function openVersion(
   bytes: Uint8Array,
   version: VersionId,
-  o: { readonly engine: PdfEngine; readonly sidecar: DocSidecarStore; readonly entropy: Entropy },
+  o: { readonly engine: PdfEngine; readonly sidecar: DocSidecarStore },
 ): Promise<DraftOpened> {
-  const map = await storedMap(o.sidecar, version);
-  if (map !== null)
+  const map = pdfMap(await o.sidecar.anchorMap(version));
+  if (map !== undefined)
     try {
       return await openWith(bytes, o.engine, bindPdfAnchors(map));
     } catch (e) {
       if (!(e instanceof AnchorMapMismatch)) throw e;
     }
-  const r = await openWith(bytes, o.engine, mintPdfAnchors(o.entropy));
+  const last = pdfMap(await o.sidecar.lastAnchors?.());
+  const r = await openWith(bytes, o.engine, namedPdfAnchors(last));
   if (r.ok) await o.sidecar.putAnchorMap(version, r.state.anchors);
   return r;
 }
 
 /**
  * A draft the core wrote, read again cold with its own anchors: what the effect guard and the reads see. A file a page
- * list wrote whole keeps the anchors of what it kept and draws new ones from `entropy` for what it brought in.
+ * list wrote whole, at its `first` read, keeps the anchors of what it kept and gets new ones for what it brought in.
  */
 export async function reopenDraft(
   next: PdfDraft,
   engine: PdfEngine,
-  entropy: Entropy | null = null,
+  first = false,
 ): Promise<DraftOpened> {
   try {
     const book =
-      next.paged !== null && entropy !== null
-        ? carryPdfAnchors(next.anchors, entropy)
-        : bindPdfAnchors(next.anchors);
+      next.paged !== null && first ? carryPdfAnchors(next.anchors) : bindPdfAnchors(next.anchors);
     const r = await openWith(next.doc.bytes, engine, book, next.origin?.doc ?? null);
     if (!r.ok) return r;
     const whole = next.paged === null ? {} : { anchors: r.state.anchors, pdfium: r.state.pdfium };

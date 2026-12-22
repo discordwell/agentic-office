@@ -116,7 +116,7 @@ export const ObjRefSchema: Schema<ObjRef> = brandedString<ObjRef>(/^\d+ \d+$/);
 export const PdfAnchorEntrySchema: Schema<PdfAnchorEntry> = z.strictObject({
   format: z.literal("pdf"),
   anchor: AnchorIdSchema,
-  kind: z.enum(["field", "block", "note", "bookmark", "mark", "box", "place"]),
+  kind: z.enum(["field", "block", "note", "bookmark", "mark", "box", "place", "page"]),
   page: z.nullable(PageKeySchema),
   ref: z.nullable(ObjRefSchema),
   nm: z.nullable(z.string()),

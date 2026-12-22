@@ -68,14 +68,13 @@ export function pdfCore(deps: DocSessionDeps): PdfCore {
       const r = await openVersion(bytes, version, {
         engine: deps.pdfium,
         sidecar: deps.sidecar,
-        entropy: deps.entropy,
       });
       return r.ok ? r : { ok: false, refusal: asPackage(r.refusal) };
     },
     save: (state) => state.folded ?? state.doc.bytes,
     saved: (version, state) => deps.sidecar.putAnchorMap(version, state.anchors),
     async reopen(next) {
-      const r = await reopenDraft(next, deps.pdfium, deps.entropy);
+      const r = await reopenDraft(next, deps.pdfium, true);
       return r.ok ? r : { ok: false, refusal: asPackage(r.refusal) };
     },
     wire: (tool, raw, file) => pdfWire(tool, raw, async () => switches(await file())),

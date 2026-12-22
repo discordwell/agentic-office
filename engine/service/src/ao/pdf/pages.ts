@@ -162,26 +162,6 @@ export function finding(page: Page, x: PdfProjection, ink: Ink | null): string {
   return drawnWords(page, ink);
 }
 
-const ALPHABET = "0123456789abcdefghjkmnpqrstvwxyz";
-
-/** A line's anchor: six characters drawn from the version and the page, the same at every layout of that version. */
-function anchorOf(version: string, page: number, taken: Set<string>): string {
-  for (let salt = 0; ; salt++) {
-    let h = 0x811c9dc5;
-    let g = 0x01000193;
-    for (const c of `${version}:${page}:${salt}`) {
-      h = Math.imul(h ^ c.charCodeAt(0), 0x01000193) >>> 0;
-      g = Math.imul(g ^ c.charCodeAt(0), 0x5bd1e995) >>> 0;
-    }
-    let a = "";
-    for (let k = 0; k < 6; k++) a += ALPHABET[((k < 3 ? h : g) >>> ((k % 3) * 5)) & 31];
-    if (!taken.has(a)) {
-      taken.add(a);
-      return a;
-    }
-  }
-}
-
 const HEAD = [
   "# The pages in order, one a line; a save writes the order the lines give.",
   "# Delete a line: that page is taken out. Move a line: the page moves there.",
@@ -206,13 +186,11 @@ export const pageLine = (e: PageEntry, size: string): string =>
  */
 export function pageOrderFile(
   x: PdfProjection,
-  version: string,
   ink: ReadonlyMap<number, Ink>,
   from: readonly (Brought | null)[],
 ): { readonly text: string; readonly entries: PageEntry[] } {
-  const taken = new Set<string>();
   const entries = x.pages.map((p) => ({
-    anchor: anchorOf(version, p.page, taken),
+    anchor: p.anchor ?? String(p.page),
     page: p.page,
     from: from[p.page - 1] ?? null,
     found: finding(p, x, ink.get(p.page) ?? null),

@@ -20,8 +20,10 @@ export {
   bindPdfAnchors,
   carryPdfAnchors,
   mintPdfAnchors,
+  namedPdfAnchors,
   pdfEntryOf,
   type PdfAnchorBook,
 } from "./pdf.ts";
 export { deckAnchors, withDeckNames } from "./deck-names.ts";
+export { namedByWords, storedNames } from "./named.ts";
 export { withWordNames, wordAnchors } from "./word-names.ts";

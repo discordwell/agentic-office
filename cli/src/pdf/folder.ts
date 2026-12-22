@@ -159,7 +159,7 @@ export function layoutOf(
 ): Layout {
   const fields = fieldsFile(name, x);
   const notes = notesFile(name, x, guide);
-  const order = pageOrderFile(x, version, facts.ink, facts.from);
+  const order = pageOrderFile(x, facts.ink, facts.from);
   const editable = wordsEditable(x);
   const files = new Map<string, { text: string; editable: boolean }>([
     ["README.md", { text: `${pdfGuide(x, guide)}\n`, editable: false }],

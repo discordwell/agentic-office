@@ -7,7 +7,7 @@ import type { NoteInk, ObjRef, PageKey, Rect } from "@agentic-office/types";
 import { dictOf, refOf, type ObjectDoc, type PdfValue } from "../objects/index.ts";
 import { inkOfColour, inkOfDa } from "../notes/inks.ts";
 import type { EngineChar } from "./lines.ts";
-import type { PdfAnchors } from "./model.ts";
+import type { PdfAnchors, PdfPieceName } from "./model.ts";
 import { boxOf, toDisplay, uprightDisplay, type PageNode } from "./pages.ts";
 import { signedAs } from "./signed.ts";
 import { arrayAt, at, nameAt, numAt, numbers, pdfDate, textAt } from "./values.ts";
@@ -182,15 +182,19 @@ export interface NoteInput {
 export function readNotes(input: NoteInput, annots: readonly AnnotRef[]): NoteModel[] {
   const { doc, pages, anchors } = input;
   const markup = annots.filter((a) => KINDS[a.subtype] !== undefined);
-  const where = new Map<ObjRef, { key: PageKey; nm: string | null }>();
+  const where = new Map<ObjRef, { key: PageKey; nm: string | null; name: PdfPieceName }>();
   for (const a of markup) {
     const page = pages[a.page];
-    if (page !== undefined)
-      where.set(a.ref, { key: page.key, nm: textAt(doc, { t: "ref", v: a.ref }, "NM") });
+    if (page === undefined) continue;
+    const nm = textAt(doc, { t: "ref", v: a.ref }, "NM");
+    const words = nm ?? textAt(doc, { t: "ref", v: a.ref }, "Contents") ?? "";
+    where.set(a.ref, { key: page.key, nm, name: { words, before: `page ${a.page + 1}` } });
   }
   const anchorOf = (ref: ObjRef): NoteModel["anchor"] | null => {
     const w = where.get(ref);
-    return w === undefined ? null : anchors.anchorOf({ kind: "note", page: w.key, ref, nm: w.nm });
+    return w === undefined
+      ? null
+      : anchors.anchorOf({ kind: "note", page: w.key, ref, nm: w.nm }, w.name);
   };
   return markup.flatMap((a): NoteModel[] => {
     const page = pages[a.page];

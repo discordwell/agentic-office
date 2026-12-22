@@ -173,6 +173,7 @@ export function pageView(
         ? folded(model, index, page.formArea)
         : page.blocks.map((b) => blockView(page, b));
   return {
+    anchor: page.anchor,
     page: index + 1,
     label: page.label,
     size: page.size,

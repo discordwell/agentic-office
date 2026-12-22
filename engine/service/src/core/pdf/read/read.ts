@@ -81,7 +81,10 @@ function textOf(
     const ix = b.lines.map((l) => at.get(l) ?? 0);
     const fields = [...new Set(ix.flatMap((i) => labelLines.get(i) ?? []))];
     return {
-      anchor: anchors.anchorOf({ kind: "block", page: page.node.key, block: k }),
+      anchor: anchors.anchorOf(
+        { kind: "block", page: page.node.key, block: k },
+        { words: b.text, before: blocks[k - 1]?.text ?? "" },
+      ),
       kind: b.kind,
       rect: {
         x0: Math.min(...b.lines.map((l) => l.rect.x0)),
@@ -100,6 +103,12 @@ function textOf(
     .sort((a, b) => a.line - b.line);
   return { lines, blocks: out, labelLines: labelled };
 }
+
+/** What names a page: its words, or for one with none what its drawing takes in the file. */
+const pageWords = (page: PageRead, blocks: readonly { readonly text: string }[]): string =>
+  page.stored === null
+    ? blocks.map((b) => b.text).join("\n")
+    : `${page.stored.bytes} ${page.stored.as}`;
 
 function sharedForms(doc: ObjectDoc, nodes: readonly PageNode[]): Map<number, Set<PageKey>> {
   const users = new Map<ObjRef, number[]>();
@@ -196,6 +205,10 @@ export async function readPdf(
   const labels = pageLabels(doc, nodes.length + again.length);
   const shared = sharedForms(doc, nodes);
   const pageModel = (r: PageRead, i: number, form: FormRead | null): PageModel => ({
+    anchor: anchors.anchorOf(
+      { kind: "page", page: r.node.key },
+      { words: pageWords(r, named[i] ?? []), before: "" },
+    ),
     key: r.node.key,
     ref: r.node.ref,
     label: labels[placeOf[i] ?? i] ?? null,
@@ -225,7 +238,10 @@ export async function readPdf(
     formArea:
       (widgets.byPage[i] ?? []).length === 0
         ? null
-        : anchors.anchorOf({ kind: "block", page: r.node.key, block: (named[i] ?? []).length }),
+        : anchors.anchorOf(
+            { kind: "block", page: r.node.key, block: (named[i] ?? []).length },
+            { words: "form", before: `page ${i + 1}` },
+          ),
     notes: notes.filter((n) => n.page === r.node.key).map((n) => n.anchor),
     content: { streams: contentStreams(doc, r.node), sharedWith: [...(shared.get(i) ?? [])] },
   });
@@ -245,7 +261,10 @@ export async function readPdf(
     (p, i) => ({
       ...p,
       darkBoxes: (reads[i]?.boxes ?? []).map((rect, box) => ({
-        anchor: anchors.anchorOf({ kind: "box", page: p.key, box }),
+        anchor: anchors.anchorOf(
+          { kind: "box", page: p.key, box },
+          { words: "", before: `page ${i + 1}` },
+        ),
         rect,
       })),
     }),
@@ -262,7 +281,10 @@ export async function readPdf(
     );
     const places = found.map((place, k) => ({
       ...place,
-      anchor: anchors.anchorOf({ kind: "place", page: p.key, place: k }),
+      anchor: anchors.anchorOf(
+        { kind: "place", page: p.key, place: k },
+        { words: place.label, before: `page ${i + 1}` },
+      ),
     }));
     return { ...p, places, answers: placedAnswers(p.answers, places) };
   });

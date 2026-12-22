@@ -26,6 +26,7 @@ export type {
   PdfFormReader,
   PdfMeta,
   PdfModel,
+  PdfPieceName,
   PdfScripts,
   Revision,
   TerminalField,

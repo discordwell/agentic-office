@@ -140,8 +140,8 @@ export interface DeckAnchorEntry extends NamedEntry {
    */
   readonly path: readonly number[];
 }
-/** What a PDF anchor names. A page has none: a person names a page by its number in draft `base`. */
-export type PdfAnchorKind = "field" | "block" | "note" | "bookmark" | "mark" | "box" | "place";
+/** What a PDF anchor names. A page's names its line of page-order.md; a tool's call names a page by its number. */
+export type PdfAnchorKind = "field" | "block" | "note" | "bookmark" | "mark" | "box" | "place" | "page";
 export interface PdfAnchorEntry extends NamedEntry {
   readonly format: "pdf";
   readonly anchor: AnchorId;

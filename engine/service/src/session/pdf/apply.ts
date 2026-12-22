@@ -13,7 +13,14 @@ import type {
   RefusalReason,
 } from "@agentic-office/contracts";
 import type { AnchorId, AnchorMap, CallId, OpId, PdfAnchorEntry, TurnStamp } from "@agentic-office/types";
-import { inheritPdfAnchors, issuedBy, mintForOp, pdfEntryOf } from "../../core/anchors/index.ts";
+import {
+  inheritPdfAnchors,
+  issuedBy,
+  mintForOp,
+  namedByWords,
+  pdfEntryOf,
+  storedNames,
+} from "../../core/anchors/index.ts";
 import {
   fillPdf,
   type FillApplied,
@@ -78,7 +85,8 @@ export function noteAnchors(
     const anchor = mintForOp(ctx.proposal, n.op, 0, issued);
     issued.add(anchor);
     const entry = pdfEntryOf({ kind: "note", page: n.page, ref: n.ref, nm: n.nm }, anchor);
-    return { op: n.op, entry };
+    const [name] = n.nm === null ? [] : storedNames([namedByWords("note", n.nm, "")]);
+    return { op: n.op, entry: name === undefined ? entry : { ...entry, name } };
   });
   const removed = notes.flatMap((s) =>
     s.note.op === "remove_note" ? [{ op: s.op, anchor: s.note.note }] : [],

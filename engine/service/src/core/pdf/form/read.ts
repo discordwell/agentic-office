@@ -148,7 +148,9 @@ export async function readForm(input: PdfFormInput): Promise<FormRead | null> {
       pageOf,
       form,
     });
-    return [{ field, anchor: anchors.anchorOf({ kind: "field", ref: field.ref }), kind, widgets }];
+    const name = { words: field.fullName, before: "" };
+    const anchor = anchors.anchorOf({ kind: "field", ref: field.ref }, name);
+    return [{ field, anchor, kind, widgets }];
   });
   const places = await formPlaces({ doc, engine, nodes, pages: input.pages, bases });
   const engineFields = await engine.formFields();

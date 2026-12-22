@@ -86,7 +86,7 @@ export async function changePdfWords(
   if (c.changes.length === 0) return { k: "nothing", answers: c.answers };
   const bytes = await written(doc, model, c);
   if (bytes === null) return { k: "failed", why: "the file written whole does not read back" };
-  const now = await openWith(bytes, o.engine, carryPdfAnchors(anchors, o.entropy), doc);
+  const now = await openWith(bytes, o.engine, carryPdfAnchors(anchors), doc);
   if (!now.ok) return { k: "failed", why: asPackage(now.refusal).detail };
   const why = await wrong({ bytes: file.bytes, model }, bytes, c, o.engine);
   if (why !== null) return { k: "failed", why };

@@ -126,6 +126,8 @@ export interface FieldLine {
   readonly rect: Rect | null;
 }
 export interface PageView {
+  /** Its line's in page-order.md; absent from a view that names no pages. */
+  readonly anchor?: AnchorId;
   readonly page: number;
   readonly label: string | null;
   readonly size: string;
@@ -338,6 +340,7 @@ const PdfFactsSchema: Schema<PdfFacts> = z.strictObject({
   changedSinceBase: z.array(PersonChangeNoteSchema),
 });
 const PageViewSchema: Schema<PageView> = z.strictObject({
+  anchor: opt(AnchorIdSchema),
   page,
   label: z.nullable(z.string()),
   size: z.string(),

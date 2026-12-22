@@ -43,7 +43,10 @@ export function placeWidgets(
   const hidden: PdfHiddenFact[] = [];
   for (const f of fields) {
     if (f.widgets.length === 0) continue;
-    const anchor = anchors.anchorOf({ kind: "field", ref: f.ref });
+    const anchor = anchors.anchorOf(
+      { kind: "field", ref: f.ref },
+      { words: f.fullName, before: "" },
+    );
     let shown = false;
     for (const w of f.widgets) {
       const index = pageOf.get(w);

@@ -1,12 +1,13 @@
 // A PDF's anchors: fields, text blocks, notes, bookmarks, black boxes and printed places for answers carry anchors,
 // kept in the sidecar beside the version. core/pdf/read asks for each one by what it names (PdfAnchorKey) while it
-// reads, so the first version's book draws a fresh anchor from Entropy for each key the first time it is asked, and a
+// reads, so the first version's book gives each key an anchor from its piece's name the first time it is asked, and a
 // later version's book answers each key from the map its parent version left, inherited exactly (inherit.ts). A mark's
 // anchor lives in the session's review state and has no key here.
 import type { AnchorId, AnchorMap, Entropy, PdfAnchorEntry } from "@agentic-office/types";
-import type { PdfAnchorKey, PdfAnchors } from "../pdf/read/model.ts";
+import type { PdfAnchorKey, PdfAnchors, PdfPieceName } from "../pdf/read/model.ts";
 import { AnchorMapMismatch } from "./bind.ts";
 import { drawAnchor } from "./mint.ts";
+import { anchorNamed, namedByWords, retiredSince, StoredNames } from "./named.ts";
 
 /** The anchors one version's read asked for, and the map they make. */
 export interface PdfAnchorBook extends PdfAnchors {
@@ -27,11 +28,13 @@ function keyText(k: PdfAnchorKey): string {
       return `box ${k.page} ${k.box}`;
     case "place":
       return `place ${k.page} ${k.place}`;
+    case "page":
+      return `page ${k.page} -1`;
   }
 }
 
 function entryKey(e: PdfAnchorEntry): string | null {
-  if (e.kind === "block" || e.kind === "box" || e.kind === "place")
+  if (e.kind === "block" || e.kind === "box" || e.kind === "place" || e.kind === "page")
     return e.page === null ? null : `${e.kind} ${e.page} ${e.block ?? -1}`;
   return e.kind === "mark" || e.ref === null ? null : `${e.kind} ${e.ref}`;
 }
@@ -51,10 +54,58 @@ export function pdfEntryOf(key: PdfAnchorKey, anchor: AnchorId): PdfAnchorEntry 
       return { ...none, kind: "box", page: key.page, block: key.box };
     case "place":
       return { ...none, kind: "place", page: key.page, block: key.place };
+    case "page":
+      return { ...none, kind: "page", page: key.page };
   }
 }
 
-/** The first version's book: each key gets one anchor drawn from Entropy, the first time a read asks for it. */
+/** The anchors kept by name (named.ts): `known` answers a key it holds, `last` a name; a new one comes from the name. */
+function bookOf(
+  known: ReadonlyMap<string, PdfAnchorEntry>,
+  last: AnchorMap<PdfAnchorEntry> | undefined,
+  retired: AnchorMap["retired"],
+): PdfAnchorBook {
+  const byName = new Map(
+    (last?.entries ?? []).flatMap((e) => (e.name === undefined ? [] : [[e.name, e.anchor] as const])),
+  );
+  const issued = new Set<AnchorId>([
+    ...[...known.values()].map((e) => e.anchor),
+    ...(last?.entries ?? []).map((e) => e.anchor),
+    ...retired.map((r) => r.anchor),
+  ]);
+  const names = new StoredNames();
+  const asked = new Map<string, PdfAnchorEntry>();
+  return {
+    anchorOf(key: PdfAnchorKey, piece?: PdfPieceName): AnchorId {
+      const k = keyText(key);
+      const had = asked.get(k) ?? known.get(k);
+      if (had !== undefined) {
+        asked.set(k, had);
+        return had.anchor;
+      }
+      const name = names.of(namedByWords(key.kind, piece?.words ?? k, piece?.before ?? ""));
+      const anchor = byName.get(name) ?? anchorNamed(name, issued);
+      byName.delete(name);
+      issued.add(anchor);
+      asked.set(k, { ...pdfEntryOf(key, anchor), name });
+      return anchor;
+    },
+    map: () => {
+      const entries = [...asked.values()];
+      return { entries, retired: last === undefined ? retired : retiredSince(last, entries) };
+    },
+  };
+}
+
+/**
+ * The book of a version no map is kept of: each piece has the anchor its name had in `last`, the file's last known
+ * version, else one from its name, a field's own, a note's, a block's words, so the same file has the same anchors at
+ * every open. Another program's save can give every object another number, so no key of `last` counts.
+ */
+export const namedPdfAnchors = (last?: AnchorMap<PdfAnchorEntry>): PdfAnchorBook =>
+  bookOf(new Map(), last, last?.retired ?? []);
+
+/** The book of a file read once and kept nowhere: each key gets an anchor drawn from Entropy. */
 export function mintPdfAnchors(entropy: Entropy): PdfAnchorBook {
   const byKey = new Map<string, PdfAnchorEntry>();
   const issued = new Set<AnchorId>();
@@ -96,33 +147,14 @@ export function bindPdfAnchors(map: AnchorMap<PdfAnchorEntry>): PdfAnchorBook {
 
 /**
  * The book of a file a page list wrote whole: the file's own fields, notes, bookmarks and pages keep their object
- * numbers, so each key `map` holds keeps its anchor; a key it lacks, an attached file's, draws a fresh one. Its map
+ * numbers, so each key `map` holds keeps its anchor; a key it lacks, an attached file's, gets one from its name. Its map
  * holds the keys the read asked for, so what the list left out is gone from it.
  */
-export function carryPdfAnchors(map: AnchorMap<PdfAnchorEntry>, entropy: Entropy): PdfAnchorBook {
-  const had = new Map<string, PdfAnchorEntry>();
+export function carryPdfAnchors(map: AnchorMap<PdfAnchorEntry>): PdfAnchorBook {
+  const known = new Map<string, PdfAnchorEntry>();
   for (const e of map.entries) {
     const k = entryKey(e);
-    if (k !== null) had.set(k, e);
+    if (k !== null) known.set(k, e);
   }
-  const issued = new Set<AnchorId>([
-    ...map.entries.map((e) => e.anchor),
-    ...map.retired.map((r) => r.anchor),
-  ]);
-  const asked = new Map<string, PdfAnchorEntry>();
-  return {
-    anchorOf(key: PdfAnchorKey): AnchorId {
-      const k = keyText(key);
-      const known = asked.get(k) ?? had.get(k);
-      if (known !== undefined) {
-        asked.set(k, known);
-        return known.anchor;
-      }
-      const anchor = drawAnchor(entropy, issued);
-      issued.add(anchor);
-      asked.set(k, pdfEntryOf(key, anchor));
-      return anchor;
-    },
-    map: () => ({ entries: [...asked.values()], retired: map.retired }),
-  };
+  return bookOf(known, undefined, map.retired);
 }

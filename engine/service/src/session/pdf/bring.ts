@@ -50,7 +50,7 @@ export async function bringIntoPdf(
   const r = await bringNotes({ name: file.name, doc, model }, theirs, asked);
   if (!r.ok) return { k: "failed", why: r.why, report: r.report };
   if (r.bytes === null) return { k: "nothing", report: r.report };
-  const now = await openWith(r.bytes, o.engine, carryPdfAnchors(anchors, o.entropy), doc);
+  const now = await openWith(r.bytes, o.engine, carryPdfAnchors(anchors), doc);
   if (!now.ok)
     return {
       k: "failed",
