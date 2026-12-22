@@ -4,10 +4,11 @@
 // such paragraph above. One whose words the batch replaces (rewritten.ts) counts among the most, not as the nearest or
 // as one beside, and a new one beside it takes no guidance's colour. A paragraph with no words gives none. A plain
 // paragraph takes no look of a numbered one, whose hanging indent holds its number, nor a paragraph with a number typed
-// in it that of a plain one, where the style has its own kind. A line that holds a tab takes tab stops and its tabs'
-// look from the nearest tabbed line of its style (tabLook). A contents list, the line over it and what stands out of
-// the text by hand give none, and under the first heading a cover gives its font alone, where the text has no such
-// line, and a line over that heading no spacing, indent or alignment that no other line has (unlike.ts).
+// in it that of a plain one, where the style has its own kind; nor one of words alone that of a label's line, as a
+// memo's "Subject:", a tab and its words, whose hanging indent holds the label. A line that holds a tab takes tab stops
+// and its tabs' look from the nearest tabbed line of its style (tabLook). A contents list, the line over it and what
+// stands out of the text by hand give none, and under the first heading a cover gives its font alone, where the text
+// has no such line, and a line over that heading no spacing, indent or alignment that no other line has (unlike.ts).
 import type { PartName } from "@agentic-office/types";
 import {
   attr,
@@ -68,17 +69,23 @@ export function typedNumber(words: string, hangs: boolean): boolean {
   return typedNumbers(label) !== null || clauseNumber(label) !== null;
 }
 
-/** Whether paragraph `b` is numbered, in a list or by a number typed at its start. */
-function isNumbered(b: WPara): boolean {
-  if (b.numPr !== null && b.numPr.numId !== 0) return true;
+/** What a paragraph's hanging indent holds: its number, in a list or typed, its label, or nothing. */
+export type LineKind = "numbered" | "labelled" | "plain";
+
+/** The kind of a line of these words; `hangs`: it has a hanging indent, or may take one. "\t" is a tab. */
+export const lineKind = (words: string, hangs: boolean): LineKind =>
+  typedNumber(words, hangs) ? "numbered" : hangs && /^\s*[^\t]{1,40}\t+[^\t]/u.test(words) ? "labelled" : "plain";
+
+function kindOf(b: WPara): LineKind {
+  if (b.numPr !== null && b.numPr.numId !== 0) return "numbered";
   const words = b.pieces.map((x) => (x.k === "text" ? x.text : x.k === "tab" ? "\t" : "")).join("");
-  return typedNumber(words, (b.para.first ?? 0) < 0);
+  return lineKind(words, (b.para.first ?? 0) < 0);
 }
 
 /** One paragraph of the style: where it is, and its look's elements. */
 interface Sample {
   readonly at: number;
-  readonly numbered: boolean;
+  readonly kind: LineKind;
   readonly para: readonly number[];
   /** The first text run's look. */
   readonly run: readonly number[];
@@ -103,7 +110,7 @@ function samplesOf(
         if (run < 0 || blank(b)) continue;
         out.push({
           at: b.at,
-          numbered: isNumbered(b),
+          kind: kindOf(b),
           para: picked(n, child(n, b.at, "w:pPr"), PARA),
           run: picked(n, child(n, run, "w:rPr"), RUN),
         });
@@ -292,8 +299,7 @@ function inked(wdoc: WDoc, bs: readonly WBlock[]): Inked[] {
 export interface NewSpot {
   readonly at: number;
   readonly after: boolean;
-  /** A number is typed at its start. */
-  readonly numbered: boolean;
+  readonly kind: LineKind;
   /** The part's paragraphs whose words the batch replaces (rewritten.ts), by element. */
   readonly rewritten?: ReadonlySet<number>;
 }
@@ -319,11 +325,20 @@ export function usualLook(
     story.blocks,
     (id, cell) => cell === inCell && (id ?? def) === style,
   ).filter((s) => !contents.has(s.at));
-  // Where every line of the style is numbered, a plain one takes their look less the indent that holds the number.
-  const bare = (s: Sample): Sample => ({ ...s, para: s.para.filter((el) => n.name[el] !== "w:ind") });
+  // Where no line of the style is of its kind, a plain one takes the look of the numbered ones less the indent that
+  // holds the number, and of a label's line its letters alone: a memo's head is spaced as a head.
+  const bare = (s: Sample): Sample => ({
+    ...s,
+    para: s.kind === "labelled" ? [] : s.para.filter((el) => n.name[el] !== "w:ind"),
+  });
   const ofKind = (from: readonly Sample[]): readonly Sample[] => {
-    const kind = from.filter((s) => s.numbered === spot.numbered);
-    return kind.length > 0 ? kind : spot.numbered ? from : from.map(bare);
+    // A label's line, whose tab may stand in a form as well, goes by the plain ones too.
+    const kind = from.filter((s) =>
+      spot.kind === "labelled" ? s.kind !== "numbered" : s.kind === spot.kind,
+    );
+    if (kind.length > 0) return kind;
+    const others = from.filter((s) => s.kind !== "labelled");
+    return spot.kind === "numbered" ? from : (others.length > 0 ? others : from).map(bare);
   };
   const near = inCell ? null : beside(n, story.blocks, ofKind(all), spot);
   const found = ofKind(all.filter((s) => !outstanding.has(s.at)));

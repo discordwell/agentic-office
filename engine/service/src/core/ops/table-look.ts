@@ -102,7 +102,7 @@ const AROUND = new Set(["w:rFonts", "w:sz", "w:szCs"]);
 function aroundFace(c: Context, t: Target, look: FitLook, model: WTable | null): FitLook {
   if (model !== null) return look;
   const at = t.block.source.k === "p" ? t.block.source.para.at : 0;
-  const spot = { at, after: false, numbered: false };
+  const spot = { at, after: false, kind: "plain" } as const;
   const near = usualLook(c.wdoc, t.story.story.part, c.wdoc.sheet.defaultParagraph, false, spot);
   const run = near.run.filter((x) => AROUND.has(x.name));
   if (run.length === 0) return look;

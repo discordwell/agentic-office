@@ -31,7 +31,7 @@ import { markupIn } from "./text.ts";
 import { PARAGRAPH_BREAK } from "./diff.ts";
 import { copiesOf, type FieldCopy } from "./field-copy.ts";
 import { rewrittenIn } from "./rewritten.ts";
-import { ownLevel, tabLook, typedNumber, usualLook, type UsualLook } from "./usual.ts";
+import { ownLevel, lineKind, tabLook, usualLook, type UsualLook } from "./usual.ts";
 import { anchorAtPath, notText, placeBefore, type Place } from "./place.ts";
 import { heldBreak, type HeldBreak } from "./held-break.ts";
 import { breaksAt } from "./section.ts";
@@ -145,7 +145,7 @@ function likeOf(
     usualLook(c.wdoc, spot.part, id, spot.inCell, {
       at: spot.at,
       after: spot.after,
-      numbered: typedNumber((block.text ?? "").replaceAll("⇥", "\t"), true),
+      kind: lineKind((block.text ?? "").replaceAll("⇥", "\t"), true),
       rewritten: spot.rewritten,
     });
   const like = block.like;
