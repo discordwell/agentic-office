@@ -19,15 +19,23 @@ export interface Refusal {
   readonly said: string;
 }
 
-/** The line beside an empty one written with its space, and the side of it that space is on. */
+/** The line beside an empty one written with its space, and the side of it that space is on, or with its new page. */
 export interface Spaced {
   readonly at: LineAt;
   readonly line: string;
-  readonly side: "before" | "after";
+  readonly side: "before" | "after" | "page";
 }
 
 const NO_PARAGRAPH =
   "An empty line spaces nothing in the document: in body.md it is no paragraph, and a line with no words makes none, so it was not written.";
+
+/** What an empty line is written as instead: the space of the line beside it, or the page that line starts. */
+function besideSaid(b: Spaced): string {
+  const at = `${b.at.file} line ${b.at.line}`;
+  return b.side === "page"
+    ? `A new page is started by the line that opens it: delete this one, and write ${at} so: ${b.line}`
+    : `A gap is space ${b.side} a line: delete it, and give ${at} its space: ${b.line}`;
+}
 
 /**
  * A new line with no words: an empty paragraph typed to space the text, which body.md has no line for, as an empty line
@@ -40,7 +48,7 @@ export const spacer = (beside: Spaced | null): Refusal => ({
   said:
     beside === null
       ? `${NO_PARAGRAPH} A gap is space before the next line: delete it, and give that line more space before than its style gives, as [N pt before], or space its style on its line in styles.md.`
-      : `${NO_PARAGRAPH} A gap is space ${beside.side} a line: delete it, and give ${beside.at.file} line ${beside.at.line} its space: ${beside.line}`,
+      : `${NO_PARAGRAPH} ${besideSaid(beside)}`,
 });
 
 export function problem(

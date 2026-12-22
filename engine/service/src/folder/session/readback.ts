@@ -25,6 +25,8 @@ import {
   withoutFaces,
 } from "../docx/diff/index.ts";
 import { tokensMatchText } from "@agentic-office/contracts/marks";
+import { showsEmpty } from "../docx/diff/empty-line.ts";
+import { wordless } from "../docx/diff/mark-look.ts";
 import { END_LINE } from "../docx/parse/line.ts";
 import { markerDefaults } from "../docx/render/body.ts";
 import { textOf, type DecidedText } from "./decided.ts";
@@ -297,30 +299,31 @@ export function readsAsFolder(
   const emptied = o.emptied ?? new Set<string>();
   const drawn = linesOf(rendered);
   // The empty paragraph the core puts beside a new table that touched a table (a tracked one deleted is not drawn),
-  // which Word needs and no line writes.
+  // which Word needs and no line writes: its anchor is no line's.
+  const made = new Set<string>(minted);
   const table = (l: Shown | undefined): boolean =>
     l !== undefined && (l.kind === "row" || (l.kind === "fixed" && l.raw.startsWith("⟦table")));
-  // And the one it puts at the body's end where the table that ended the body went (core/ops/table-drops.ts). One the
-  // agent typed (diff/spacer.ts emptyLike) is a line it wrote.
+  // And the one it puts at the body's end where the table that ended the body went (core/ops/table-drops.ts).
   const last = (l: Shown | undefined): boolean =>
     l === undefined || (l.kind === "fixed" && l.raw === END_LINE);
   const gap = (l: Shown, i: number): boolean =>
     l.kind === "block" &&
     l.text.length === 0 &&
     isNew(l.anchor) &&
-    !minted.includes(l.anchor as AnchorId) &&
+    !made.has(l.anchor) &&
     (table(drawn[i - 1]) || table(drawn[i + 1]) || last(drawn[i + 1]));
   const lines = drawn.filter((l, i) => kept(l) && !emptied.has(l.anchor) && !gap(l, i));
   const order = (before ?? rendered).files.filter((f) => f.editable).map((f) => f.path);
   const left = new Set([...unsaved, ...notesGone(now, new Set(drawn.map((l) => l.anchor)))]);
-  // An empty line of the agent's between two tables' lines writes no block: it parts them (diff/apart.ts).
+  // An empty line of the agent's between two tables' lines with no look of its own writes no block: it parts them.
   const parting = (l: Shown, prev: Shown | undefined, next: Shown | undefined): boolean =>
     l.kind === "block" &&
     l.anchor === "new" &&
     l.marker === null &&
-    l.text.every((t) => t.t === "text" && t.text.trim() === "") &&
+    wordless(l) &&
     table(prev) &&
-    table(next);
+    table(next) &&
+    !showsEmpty(l, true);
   const typed = [...order, ...[...now.keys()].filter((p) => !order.includes(p))].flatMap((p) =>
     rendered.files.some((f) => f.path === p && !f.editable)
       ? []

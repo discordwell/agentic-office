@@ -71,9 +71,10 @@ const pick = (f: RunLook, keep: (k: (typeof SAID)[number]) => boolean): RunLook 
 /**
  * The operation that gives the mark of a new item line the look its [ ] names, where the line it copies has another: its
  * number then stands in its words' look. In its like's look it keeps the mark it copies, so it stands as its like does.
+ * That of a new line with no words takes the font and size its [ ] names.
  */
 export function newMarkOps(a: AnchorId, now: BlockLine, like: LineFaces = PLAIN): DocOp[] {
-  if (wordless(now)) return [];
+  if (wordless(now)) return onMark(a, faceChange(undefined, plainFace(setBy(metaFace(now.meta)), {})) ?? {});
   const asked = numberFace(now.meta, like.style);
   const copied: RunLook = { ...like.own, ...(like.number === undefined ? {} : { size: like.number }) };
   const other = pick(asked, (k) => !same(asked[k], copied[k]));

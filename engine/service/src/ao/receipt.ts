@@ -38,7 +38,7 @@ const SHOWN = 12;
 const cut = (t: string): string => (t.length <= QUOTE ? t : `${t.slice(0, QUOTE - 1).trimEnd()}…`);
 const quoted = (t: string): string => `"${cut(t)}"`;
 /** A whole paragraph's words, quoted; one with none by what it is. */
-const paragraph = (t: string): string => (t === "" ? "an empty paragraph" : quoted(t));
+const paragraph = (t: string): string => (t === "" ? "an empty line" : quoted(t));
 const lineRef = (at: LineAt): string => `${at.file} line ${at.line}`;
 
 const OURS: readonly (readonly [RegExp, string])[] = [
@@ -338,7 +338,7 @@ function changeText(c: Shown): string {
       ...(c.own ?? lookSaid(c.look)),
       ...(c.language === undefined ? [] : [`lang ${c.language}`]),
     ];
-    const what = c.text === "" ? "new empty paragraph" : `new line ${quoted(c.text)}`;
+    const what = c.text === "" ? "new empty line" : `new line ${quoted(c.text)}`;
     return `${lineRef(c.at)}: ${what}${looks.length === 0 ? "" : ` (${looks.join(" · ")})`}`;
   }
   return `${lineRef(c.at)}: ${c.words}`;

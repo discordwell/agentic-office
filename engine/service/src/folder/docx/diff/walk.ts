@@ -42,6 +42,8 @@ import { newTableCells } from "./moved-cells.ts";
 import { spaceUnder } from "./after-table.ts";
 import { apartOf, isTableLine, laysOut, partings, type Partings } from "./apart.ts";
 import { besideItem, placeOf } from "./place.ts";
+import { wordless } from "./mark-look.ts";
+import { showsEmpty } from "./empty-line.ts";
 import { emptyLike, spacedLine } from "./spacer.ts";
 import type { Entry, Seq } from "./seq.ts";
 import { withTrail } from "./text.ts";
@@ -291,9 +293,9 @@ class SeqWalk {
         blocks: [
           {
             ...tableFields(r.rows, made),
+            ...pageGiven(this.view, this.seq, end),
             ...(like === null ? {} : { like }),
             ...shaped,
-            ...pageGiven(this.view, this.seq, end),
             ...rest,
             ...named,
           },
@@ -361,18 +363,18 @@ class SeqWalk {
     under: number,
   ): { readonly block: NewBlock; readonly formats: readonly DocOp[] } | null {
     const self = `@${j}` as AnchorId;
-    if (line.text.every((t) => t.t === "text" && t.text.trim() === "")) {
-      const like = emptyLike(this.view, this.seq.entries, k, line);
-      if (like !== null) return { block: { text: "", like, copy: true }, formats: [] };
-      // One that names a line to copy may lack its words, and the lines around it wait for them.
-      if (!line.meta.some((m) => LIKE.test(m))) this.out.alone.push(line.at);
-      const beside = spacedLine(this.view, this.seq.entries, k, this.ctx(k).headingStyle);
-      this.out.problems.push(problem(spacer(beside), line.at, blockText(null, line), null));
-      return null;
-    }
-    const moved = this.keptFrom(k, line);
     const e = this.seq.entries[k] as Entry;
     const from = movedWhole(e);
+    if (wordless(line) && from === null) {
+      const like = emptyLike(this.view, this.seq.entries, k, line);
+      if (like !== null) return { block: { text: "", like, copy: true }, formats: [] };
+      const next = this.seq.entries[k + 1];
+      if (!showsEmpty(line, next !== undefined && isTableLine(next))) {
+        this.refuseEmpty(k, line);
+        return null;
+      }
+    }
+    const moved = this.keptFrom(k, line);
     const refused = newProblems(from === null ? line : unfactedAs(line, from), this.copies);
     if (from !== null && refused.length === 0) return this.movedBlock(k, e, from, j, under);
     const list =
@@ -414,6 +416,14 @@ class SeqWalk {
     }
     const looks = newLookOps(e, j, under, likeFaces(this.view, like));
     return { block: this.made(k, line, like, moved), formats: [...formats, ...looks] };
+  }
+
+  /** A new line with no words that is no paragraph, refused by itself: what is written around it is saved. */
+  private refuseEmpty(k: number, line: BlockLine): void {
+    // One that names a line to copy may lack its words, and the lines around it wait for them.
+    if (!line.meta.some((m) => LIKE.test(m))) this.out.alone.push(line.at);
+    const beside = spacedLine(this.view, this.seq.entries, k, this.ctx(k).headingStyle);
+    this.out.problems.push(problem(spacer(beside), line.at, blockText(null, line), null));
   }
 
   /** A line moved whole, and its new notes; null when an edit of it is refused. */

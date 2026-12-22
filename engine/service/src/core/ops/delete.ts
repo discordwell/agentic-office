@@ -289,7 +289,7 @@ export function resolveDelete(
     if ("para" in r.value) targets.push(r.value);
     else tables.push(r.value);
   }
-  const notes = spacerNote(targets);
+  const notes = spacerNote(targets, movedIn(c));
   return found({
     k: "delete",
     index,
@@ -300,17 +300,32 @@ export function resolveDelete(
   });
 }
 
+/** The paragraphs the batch puts in again at another place (NewBlock.moved). */
+const movedIn = (c: Context): Set<AnchorId> =>
+  new Set(
+    (c.batch ?? []).flatMap((op) =>
+      op.op === "insert_blocks"
+        ? op.blocks.flatMap((b) => (b.moved === true && b.like !== undefined ? [b.like] : []))
+        : [],
+    ),
+  );
+
 /** A paragraph with words. */
 const worded = (b: ViewBlock): boolean =>
   b.kind === "paragraph" && b.body.k === "text" && b.body.text.trim() !== "";
 
 /**
  * The note on empty paragraphs a delete takes from between a story's paragraphs with words: it names a paragraph
- * with words before the first, whose style can take the space. One with no words after it spaced nothing.
+ * with words before the first, whose style can take the space. One with no words after it spaced nothing, and one the
+ * batch puts in again elsewhere (`moved`) did not go.
  */
-function spacerNote(targets: readonly DeleteTarget[]): ReceiptNote | null {
+function spacerNote(
+  targets: readonly DeleteTarget[],
+  moved: ReadonlySet<AnchorId>,
+): ReceiptNote | null {
   const spacers = targets.filter(
     (x) =>
+      !moved.has(x.target.anchor) &&
       x.text.trim() === "" &&
       x.target.block.kind === "paragraph" &&
       x.target.story.story.blocks.slice(x.target.index + 1).some(worded),

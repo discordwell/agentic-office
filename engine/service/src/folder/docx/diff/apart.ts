@@ -8,6 +8,7 @@ import type { FolderLine } from "@agentic-office/contracts/folder";
 import type { AnchorId, NewBlock } from "@agentic-office/types";
 import { NEW_TABLE_LINE } from "../parse/line.ts";
 import type { BaseEntry } from "./base.ts";
+import { showsEmpty } from "./empty-line.ts";
 import type { MadePart } from "./new-cells.ts";
 import type { Entry, Seq } from "./seq.ts";
 
@@ -54,11 +55,16 @@ export function partings(seq: Seq): Partings {
     isTableLine(b) &&
     !isNewTableLine(a) &&
     (tableOf(a) === null || tableOf(a) !== tableOf(b));
+  // One whose [ ] asks for a look that shows without words is a paragraph of its own between them.
+  const empty = (k: number): boolean => {
+    const [e, next] = [es[k], es[k + 1]];
+    if (e === undefined || !wordless(e) || e.line.kind !== "block") return false;
+    return !showsEmpty(e.line, next !== undefined && isTableLine(next));
+  };
   for (let k = 0; k < es.length; k++) {
-    const e = es[k] as Entry;
-    if (!wordless(e)) continue;
+    if (!empty(k)) continue;
     let end = k;
-    while (end < es.length && wordless(es[end] as Entry)) end++;
+    while (empty(end)) end++;
     const [before, after] = [es[k - 1], es[end]];
     if (before !== undefined && after !== undefined && apart(before, after)) {
       for (const s of es.slice(k, end)) separators.add(s);

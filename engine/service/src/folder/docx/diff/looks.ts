@@ -18,7 +18,7 @@ import { ownLookFields } from "./own-look.ts";
 import { isNewTableLine } from "./apart.ts";
 import type { BaseView } from "./base.ts";
 import { newFaceOps } from "./faces.ts";
-import { likeWords, newMarkOps } from "./mark-look.ts";
+import { likeWords, newMarkOps, wordless } from "./mark-look.ts";
 import { rowsOfTable } from "../plan/ops.ts";
 import { SECTION_LINE } from "../parse/line.ts";
 import type { StyleTaken } from "./block.ts";
@@ -398,13 +398,14 @@ export function newLookOps(e: Entry, j: number, under = 0, like: LikeFaces = {})
     ...e.look?.para,
     ...ownLookFields([], metaOf(e.line)),
   };
+  const self = `@${j}` as AnchorId;
+  const line = e.line.kind === "block" ? e.line : null;
+  const empty = line !== null && wordless(line);
   return [
-    ...(Object.keys(para).length === 0 ? [] : [set(`@${j}` as AnchorId, para)]),
-    ...(e.line.kind === "block"
-      ? newFaceOps(e.line.meta, e.line.text, j, likeWords(like.faces))
-      : []),
-    ...(e.line.kind === "block" && (like.numbered === true || e.line.marker?.m === "item")
-      ? newMarkOps(`@${j}` as AnchorId, e.line, like.faces)
+    ...(Object.keys(para).length === 0 ? [] : [set(self, para)]),
+    ...(line === null || empty ? [] : newFaceOps(line.meta, line.text, j, likeWords(like.faces))),
+    ...(line !== null && (empty || like.numbered === true || line.marker?.m === "item")
+      ? newMarkOps(self, line, like.faces)
       : []),
   ];
 }
