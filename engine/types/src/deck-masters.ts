@@ -26,6 +26,15 @@ export interface EditMasterPiece {
   readonly remove?: true;
 }
 
+/** A picture the layouts draw, on each that does: another image, another alt text, or neither, which takes it off. */
+export interface SetDrawnPicture {
+  readonly op: "set_drawn_picture";
+  /** An anchor of core/pieces/drawn-pictures.ts. */
+  readonly picture: AnchorId;
+  readonly image?: FileId;
+  readonly alt?: string;
+}
+
 /** The words the masters and layouts draw beside their placeholders: every paragraph of theirs that reads `was`. */
 export interface SetDrawnWords {
   readonly op: "set_drawn_words";

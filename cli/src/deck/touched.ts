@@ -14,12 +14,15 @@ export const askedOf = (diff: FolderDiff, base: DeckBase): string[] => [
 
 /** The slides that draw what the save wrote on their masters and layouts. */
 function onMasters(written: readonly Change[], now: Layout): string[] {
-  const all = written.filter(isMasterOp).map((c) => c.op.masters as { readonly on?: readonly string[]; readonly words?: string });
+  const all = written.filter(isMasterOp).map((c) => c.op.masters as { readonly on?: readonly string[]; readonly words?: string; readonly drawn?: string });
   const worded = now.masters.words.filter((w) => all.some((o) => o.words === w.words));
+  const drawn = all.flatMap((o) => (o.drawn === undefined ? [] : [now.masters.pictures.find((p) => p.anchor === o.drawn) ?? null]));
+  // The layouts that drew a picture now taken off are named nowhere: it may have been on any slide.
+  if (drawn.includes(null)) return now.base.slides.map((s) => s.anchor);
   // Words taken off are on no slide the file read back names.
-  const ops = all.filter((o) => o.words === undefined || o.words === "");
+  const ops = all.filter((o) => o.drawn === undefined && (o.words === undefined || o.words === ""));
   const blocks = now.masters.used.filter((b) => ops.some((o) => o.on?.includes(b.label) ?? true));
-  const draws = new Set([...blocks.flatMap((b) => b.draws), ...worded.flatMap((w) => w.slides)]);
+  const draws = new Set([...blocks.flatMap((b) => b.draws), ...[...worded, ...drawn].flatMap((w) => w?.slides ?? [])]);
   return now.base.slides.flatMap((s) => (draws.has(s.number) ? [s.anchor] : []));
 }
 

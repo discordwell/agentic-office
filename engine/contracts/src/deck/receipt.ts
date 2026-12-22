@@ -236,6 +236,7 @@ const DECK_ASKED_KINDS = [
   "set_footers",
   "add_master_picture",
   "edit_master_piece",
+  "set_drawn_picture",
   "set_drawn_words",
   "add_slide",
   "duplicate_slide",

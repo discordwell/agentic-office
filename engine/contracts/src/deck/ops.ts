@@ -19,7 +19,7 @@ import { CONNECT_SIDES } from "../tools/deck-shape-inputs.ts";
 import { AddChartSchema, chartFill, ChartDataSchema, ChartLookSchema } from "./chart-ops.ts";
 import { ShapesOpSchema } from "./compose-ops.ts";
 import { DeckLookSchema } from "./file-props.ts";
-import { AddMasterPictureSchema, EditMasterPieceSchema, SetDrawnWordsSchema } from "./master-ops.ts";
+import { AddMasterPictureSchema, EditMasterPieceSchema, SetDrawnPictureSchema, SetDrawnWordsSchema } from "./master-ops.ts";
 import { ClassIdSchema, EmuSchema } from "./model-values.ts";
 
 /** ThemeSlot's twelve, as a record's keys. */
@@ -436,6 +436,7 @@ export const DeckOpSchema: Schema<DeckOp> = z.union([
   ChartLookSchema,
   AddMasterPictureSchema,
   EditMasterPieceSchema,
+  SetDrawnPictureSchema,
   SetDrawnWordsSchema,
   ...SlideOpSchemas,
 ]);

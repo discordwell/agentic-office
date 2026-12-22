@@ -1,10 +1,11 @@
 // What ao new --like says of the deck it made: what came of the other deck's look, what of that deck was left out, and
-// the words its masters and layouts draw on every slide, which may not be true of the new deck, each with
+// the words and pictures its masters and layouts draw on every slide, which may not be true of the new deck, each with
 // the line that changes it.
 import type { MadeLikeDeck } from "@agentic-office/service/core";
 import { hasText, masterPieces, plainText } from "@agentic-office/service/core/pieces";
 import type { DeckModel, PieceModel, SlideModel } from "@agentic-office/service/core/pml";
 import { q } from "./change.ts";
+import { picturesOf } from "./master-pictures.ts";
 import { inches } from "./master-room.ts";
 import { MASTER_MD, wordsOf } from "./master-words.ts";
 import { boxSaid } from "./say-inches.ts";
@@ -66,6 +67,7 @@ function stillDrawn(now: DeckModel): string[] {
   const lines = [
     ...wordsOf(now).map((w) => `- {${w.anchor}} on ${w.on}: ${q(w.words)}`),
     ...masterPieces(now).flatMap(({ anchor, piece: p }) => (p.kind === "picture" ? [`- {${anchor}} on the master: picture ${q(p.name)}${alt(p.alt ?? "")}`] : [])),
+    ...picturesOf(now).map((p) => `- {${p.anchor}} on ${p.on}: ${p.said}${alt(p.alt)}`),
   ];
   return lines.length === 0
     ? []

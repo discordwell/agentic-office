@@ -61,6 +61,7 @@ const PHASE_OF: Readonly<Record<DeckOp["op"], Phase>> = {
   set_footers: "slides",
   add_master_picture: "slides",
   edit_master_piece: "slides",
+  set_drawn_picture: "slides",
   set_drawn_words: "slides",
   add_slide: "slides",
   duplicate_slide: "slides",
@@ -187,7 +188,9 @@ async function imagesOf(
         ? n.op.targets.map((t) => t.image)
         : n.op.op === "add_picture" || n.op.op === "add_master_picture"
           ? [n.op.image]
-          : [];
+          : n.op.op === "set_drawn_picture"
+            ? [n.op.image ?? null]
+            : [];
     for (const image of files) {
       if (image === null || out.has(image)) continue;
       const name = attachments.list().find((f) => f.file === image)?.name;

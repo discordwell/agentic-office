@@ -23,6 +23,8 @@ interface Asked {
   readonly remove?: true;
   readonly was?: string;
   readonly words?: string;
+  /** A picture the layouts draw, by its anchor. */
+  readonly drawn?: string;
 }
 
 /** Inches a box read back may differ from the line's, which has hundredths. */
@@ -61,6 +63,11 @@ export function masterUnheld(c: Change, before: ReadonlySet<string>, now: Layout
   const op = c.op.masters as Asked;
   if (op.was !== undefined)
     return op.was !== op.words && now.masters.words.some((w) => w.words === op.was) ? `the words ${q(op.was)} still` : null;
+  if (op.drawn !== undefined) {
+    const p = now.masters.pictures.find((x) => x.anchor === op.drawn);
+    if (op.image === undefined && op.alt === undefined) return p === undefined ? null : `${p.said} on ${p.on}`;
+    return p !== undefined && (op.alt === undefined || op.alt === p.alt) ? null : "no such picture on the layouts";
+  }
   const own = masterOwn(now.masters);
   if (op.image !== undefined)
     return pictureMade(c, before, now) === null ? "no such picture on the masters it names" : null;

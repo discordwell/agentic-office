@@ -6,6 +6,7 @@ import { blockLines } from "./blocks.ts";
 import { centredSaid } from "./centred.ts";
 import { change, q, sameBox, sameInch, type At, type Change, type Problem } from "./change.ts";
 import { exampleIn, MASTER_MD, masterDoc, type MasterDoc, type MasterSection } from "./master-text.ts";
+import { pictureChanges, picturesTaken } from "./master-pictures.ts";
 import { wordChanges, wordsChange, wordsTaken } from "./master-words.ts";
 import { boxSaid } from "./say-inches.ts";
 
@@ -172,7 +173,8 @@ export function masterChanges(
     bullets: new Map(),
     ...(size === undefined ? {} : { size }),
   };
-  const [had, has] = [wordsTaken(base), wordsTaken(now)];
+  const [drew, draws] = [picturesTaken(base), picturesTaken(now)];
+  const [had, has] = [wordsTaken(drew.rest), wordsTaken(draws.rest)];
   const [was, is] = [masterDoc(had.rest, names), masterDoc(has.rest, names)];
   const before = new Map(
     was.sections.flatMap((s) =>
@@ -197,5 +199,5 @@ export function masterChanges(
     }
   // A line refused or read as none still stands: its piece is not deleted.
   for (const m of now.matchAll(/^\s*\{([a-z0-9]+)\}/gmu)) here.add(m[1] ?? "");
-  return [...out, ...gone(c, was, is, here), ...wordChanges(had, has, problems)];
+  return [...out, ...gone(c, was, is, here), ...wordChanges(had, has, problems), ...pictureChanges(drew, draws, problems)];
 }

@@ -26,14 +26,18 @@ const LINE = /^\{([a-z0-9]+)\} words on [^\n]*?(?:: |:$)/u;
 /** The layouts a line names; the rest are counted. */
 const NAMED = 4;
 
+/** `the layouts "Cover", "Divider"`. */
+export function layoutsSaid(layouts: readonly string[]): string {
+  const more = layouts.length - NAMED;
+  return `the layout${layouts.length === 1 ? "" : "s"} ${layouts.slice(0, NAMED).map(q).join(", ")}${more > 0 ? ` and ${more} more` : ""}`;
+}
+
 function placesSaid(d: DrawnWords, several: boolean): string {
   const masters = [...new Set(d.at.flatMap((x) => (x.layout === null ? [x.master] : [])))];
   const layouts = [...new Set(d.at.flatMap((x) => x.layout ?? []))];
-  const more = layouts.length - NAMED;
-  const named = layouts.slice(0, NAMED).map(q).join(", ");
   return [
     ...(masters.length === 0 ? [] : [several ? `the master${masters.length === 1 ? "" : "s"} ${masters.map(q).join(", ")}` : "the master"]),
-    ...(layouts.length === 0 ? [] : [`the layout${layouts.length === 1 ? "" : "s"} ${named}${more > 0 ? ` and ${more} more` : ""}`]),
+    ...(layouts.length === 0 ? [] : [layoutsSaid(layouts)]),
   ].join(" and ");
 }
 

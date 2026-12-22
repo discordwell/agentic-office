@@ -192,6 +192,10 @@ const boxAt = (k: ParseKit, at: PictureBox, path: string): Box => ({
 
 function masterOp(k: ParseKit, m: DeckMasterOp, i: number): DeckOp {
   const path = `masters[${i}]`;
+  if ("drawn" in m) {
+    const { image, alt } = m;
+    return { op: "set_drawn_picture", picture: anchorOf(k, m.drawn), ...(image === undefined ? {} : { image: imageOf(k, image) }), ...(alt === undefined ? {} : { alt }) };
+  }
   if ("image" in m) {
     described(m.alt, `${path}.alt`);
     return {

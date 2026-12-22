@@ -6,6 +6,7 @@ import { masterPieces, plainText, type MasterPiece } from "@agentic-office/servi
 import type { DeckModel, MasterModel, PieceModel, SlideModel } from "@agentic-office/service/core/pml";
 import type { FolderDeck, InchBox } from "@agentic-office/service/ao/deck";
 import { inches, offered, type Offered } from "./master-room.ts";
+import { picturesOf, type PictureLine } from "./master-pictures.ts";
 import { wordsOf, type WordsLine } from "./master-words.ts";
 import { drawsMaster, seenOf, type Seen, type SeenCtx } from "./master-seen.ts";
 
@@ -59,6 +60,8 @@ export interface MasterFacts {
   readonly labels: readonly string[];
   /** The words the masters and layouts draw. */
   readonly words: readonly WordsLine[];
+  /** The pictures the layouts draw. */
+  readonly pictures: readonly PictureLine[];
   /** Where a new picture of the example's size is clear on every slide; null where no corner has room. */
   readonly free: Offered | null;
 }
@@ -66,7 +69,7 @@ export interface MasterFacts {
 /** The size of the example a new picture's line is given in, in inches. */
 const EXAMPLE = { w: 1.2, h: 0.5 };
 
-export const NO_MASTERS: MasterFacts = { shared: [], used: [], idle: [], labels: [], words: [], free: null };
+export const NO_MASTERS: MasterFacts = { shared: [], used: [], idle: [], labels: [], words: [], pictures: [], free: null };
 
 const FOOT: Readonly<Record<string, string>> = { ftr: "footer", dt: "date", sldNum: "slide number" };
 
@@ -145,6 +148,7 @@ export function masterFacts(deck: DeckModel, c: SeenCtx): MasterFacts {
     idle: deck.masters.filter((m) => !used.has(m.part)).map((m) => m.label),
     labels: deck.masters.map((m) => m.label),
     words: wordsOf(deck),
+    pictures: picturesOf(deck),
     free: offered(deck, deck.masters, c.fits, EXAMPLE),
   };
 }

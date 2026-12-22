@@ -1,7 +1,7 @@
 // The schemas of the ops on what a slide master draws under its slides (types/src/deck-masters.ts).
 import { z } from "zod";
 import type { Schema } from "@agentic-office/tools";
-import type { AddMasterPicture, EditMasterPiece, SetDrawnWords } from "@agentic-office/types";
+import type { AddMasterPicture, EditMasterPiece, SetDrawnPicture, SetDrawnWords } from "@agentic-office/types";
 import { AnchorIdSchema, FileIdSchema, opt } from "../schemas.ts";
 import { BoxSchema } from "./model-values.ts";
 
@@ -18,6 +18,12 @@ export const EditMasterPieceSchema: Schema<EditMasterPiece> = z.strictObject({
   box: opt(BoxSchema),
   alt: opt(z.string()),
   remove: opt(z.literal(true)),
+});
+export const SetDrawnPictureSchema: Schema<SetDrawnPicture> = z.strictObject({
+  op: z.literal("set_drawn_picture"),
+  picture: AnchorIdSchema,
+  image: opt(FileIdSchema),
+  alt: opt(z.string()),
 });
 export const SetDrawnWordsSchema: Schema<SetDrawnWords> = z.strictObject({
   op: z.literal("set_drawn_words"),

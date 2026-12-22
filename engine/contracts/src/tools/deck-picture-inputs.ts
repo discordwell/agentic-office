@@ -15,7 +15,8 @@ export interface PictureBox {
 /**
  * A new picture on every master, or on those `on` names by label; or a change of the masters' own pieces `pieces`
  * names by anchor, one picture as each master holds it: a new place, a new alt text, or all of them deleted; or the
- * words the masters and layouts draw that read `was`, "" for `words` taking them off.
+ * words the masters and layouts draw that read `was`, "" for `words` taking them off; or the picture `drawn` the layouts
+ * draw, given another image or alt text, or neither, which takes it off.
  */
 export type DeckMasterOp =
   | {
@@ -30,7 +31,8 @@ export type DeckMasterOp =
       readonly alt?: string;
       readonly remove?: true;
     }
-  | { readonly was: string; readonly words: string };
+  | { readonly was: string; readonly words: string }
+  | { readonly drawn: string; readonly image?: string; readonly alt?: string };
 /** alt absent: alt_text_needed when the old picture has alt text. */
 export interface DeckPictureInput {
   readonly doc?: string;
@@ -74,6 +76,7 @@ const masters = opt(
         remove: opt(z.literal(true)),
       }),
       z.strictObject({ was: z.string().min(1), words: z.string() }),
+      z.strictObject({ drawn: z.string(), image: opt(z.string()), alt: opt(z.string()) }),
     ]),
   ),
 );

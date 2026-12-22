@@ -17,6 +17,7 @@ import { deleteSlide } from "./delete.ts";
 import { duplicateSlide } from "./duplicate.ts";
 import { finish, type SlideOpsOutcome } from "./finish.ts";
 import { setFooters } from "./footers.ts";
+import { setDrawnPicture } from "./drawn-pictures.ts";
 import { setDrawnWords } from "./drawn-words.ts";
 import { hideSlide } from "./hide.ts";
 import { applyLayout } from "./layout.ts";
@@ -37,6 +38,7 @@ const PHASE: Readonly<Record<SlideOp["op"], number>> = {
   apply_layout: 0,
   add_placeholder: 0,
   edit_master_piece: 1,
+  set_drawn_picture: 1,
   set_drawn_words: 1,
   add_slide: 1,
   duplicate_slide: 1,
@@ -82,6 +84,8 @@ function run(chain: SlideChain, op: SlideOp, index: number, id: OpId): RefusalRe
       return addMasterPicture(chain, op, index);
     case "edit_master_piece":
       return editMasterPiece(chain, op, index);
+    case "set_drawn_picture":
+      return setDrawnPicture(chain, op, index);
     case "set_drawn_words":
       return setDrawnWords(chain, op, index);
     case "apply_layout":

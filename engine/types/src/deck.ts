@@ -12,7 +12,7 @@ import type {
   ShapeWords,
 } from "./deck-compose.ts";
 import type { ChartLookOp, SetFile, SetFooters } from "./deck-access.ts";
-import type { AddMasterPicture, EditMasterPiece, SetDrawnWords } from "./deck-masters.ts";
+import type { AddMasterPicture, EditMasterPiece, SetDrawnPicture, SetDrawnWords } from "./deck-masters.ts";
 import type { NewTable, TableOp } from "./deck-table.ts";
 import type { FormatRuns } from "./ops.ts";
 import type { ChartStack } from "./sheet.ts";
@@ -402,6 +402,7 @@ export type SlideOp =
   | SetFooters
   | AddMasterPicture
   | EditMasterPiece
+  | SetDrawnPicture
   | SetDrawnWords
   | {
       readonly op: "add_slide";

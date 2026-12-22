@@ -12,6 +12,7 @@ import {
 import { q } from "./change.ts";
 import type { MasterBlock, MasterFacts, OwnPiece } from "./master-facts.ts";
 import { metFlag, metNote } from "./master-met.ts";
+import { pictureText } from "./master-pictures.ts";
 import { wordsText } from "./master-words.ts";
 import { boxSaid, slidesSaid } from "./say-inches.ts";
 
@@ -80,6 +81,7 @@ export function masterText(f: MasterFacts, size: SlideSize | null): string {
     ...f.used.flatMap((b) => blockLines(b, f.used.length + f.idle.length > 1)),
     ...(f.idle.length === 0 ? [] : ["", `Masters no slide uses: ${names(f.idle)}`]),
     ...wordsText(f.words),
+    ...pictureText(f.pictures),
   ].join("\n")}\n`;
 }
 
