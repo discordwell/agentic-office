@@ -166,6 +166,7 @@ export function rowAdds(c: RowCtx, was: PieceNode, now: PieceNode, problems: Pro
     problems.push({
       at: { file: c.file, line: x.line },
       why: `{${x.anchor ?? ""}} is no member of this group: leave the member's own anchor, or write a new line with none`,
+      holds: x.anchor === null ? [] : [x.anchor],
     });
   for (const x of cards) {
     const at = { file: c.file, line: x.line, lines: x.lines };

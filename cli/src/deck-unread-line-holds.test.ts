@@ -58,3 +58,13 @@ it("keeps a chart's lines the chart's where a picture's line is put in among the
   const s = await ao("save", file);
   expect(readFileSync(path, "utf8"), s.text).toContain(typed.slice(typed.indexOf(" chart, "), typed.indexOf("  alt: Yards cut")));
 });
+
+it("keeps a row's first card whose own line is gone while its words stand under the row's group", async () => {
+  const { file } = await newDeck(['# slide · layout "Title Only"', "title: Hedges", "pieces · row", "  - heading: Cut", "    text: By hand", "  - heading: Rake", "    text: By noon"].join("\n"));
+  const path = slidePath(file, 2);
+  const typed = readFileSync(path, "utf8");
+  writeFileSync(path, typed.replace(/^ {2}\{\w+\} rounded.*\n(?= +\{\w+\} \*\*Cut)/mu, ""));
+  const s = await ao("save", file);
+  expect(s.exit, s.text).toBe(1);
+  expect(slideXml(file, 2), s.text).toContain("By hand");
+});
