@@ -43,7 +43,7 @@ export const USES: Readonly<Record<string, string>> = {
   Agenda: "what the talk covers: a numbered line, or a card in a column, a part",
   "Section Header": "a divider that names the next part",
   "Two Content": "two things side by side: a comparison, or words beside a chart",
-  "Content and Takeaway": "a table, a chart or cards, with the one line to remember under it",
+  "Content and Takeaway": "a table, a chart or cards, and under it what its title leaves out: a limit, a cost, what comes next",
   "Big Number": "one figure that makes the point, and what it means under it",
   "Title Only": "a title over shapes or a picture you place",
   Blank: "a picture or a diagram across the whole slide",
