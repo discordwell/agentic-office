@@ -38,7 +38,7 @@ describe("ao new of a list from a workbook's sheet", () => {
     expect(said.text).toContain('Made stock.csv from sheet "Stock" of store.xlsx: 4 rows and 9 columns, A1:I4, as UTF-8 with the mark Excel reads it by, cut at commas.');
     expect(said.text).toContain("All 32 values were read back from it and are the sheet's.");
     expect(said.text).toContain('- Written in full and plain: Price (column C) "4.5" where the sheet shows "£4.50", In all (column D) "5625" where the sheet shows "5,625"');
-    expect(said.text).toContain('Excel changes some words by itself when it opens the list: Code (column A) "0073" to 73, Size (column H) "1-2" into a date and Bin (column I) "0042" to 42.');
+    expect(said.text).toContain('Excel changes some words by itself when it opens the list: Code (column A) "0073" to 73, Size (column H) "1-2" into a date and Bin (column I) "0042" to 42; H4 "=A1", worked out as a formula. They stay');
     expect(said.text).toContain("- 1 cell holds an error, written as it stands: D4 #DIV/0!.");
     expect(said.text).toContain("- Not in it, as a list holds values alone: 3 formulas (their values are); number formats, colours and widths.");
   });

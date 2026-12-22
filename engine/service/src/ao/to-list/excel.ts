@@ -6,10 +6,13 @@ const MONTH = "(?:jan|feb|mar|apr|may|jun|jul|aug|sept?|oct|nov|dec)[a-z]*";
 const MONTH_DAY = new RegExp(`^(?:${MONTH}[ -]?\\d{1,4}|\\d{1,2}[ -]?${MONTH})$`, "iu");
 const TWO_NUMBERS = /^(\d{1,2})[-/](\d{1,2})$/u;
 
+/** Whether Excel works a text out as a formula where it opens a list: by its first sign, whoever wrote it. */
+export const startsFormula = (text: string): boolean => /^\s*(?:[=@].|[+-](?![\d.\s]).)/u.test(text);
+
 /** What a text becomes, as a person would say it, or null for one Excel leaves as it is. */
 export function turnedByExcel(text: string): string | null {
   const v = text.trim();
-  if (/^[=@]./u.test(v) || /^[+-](?![\d.\s])./u.test(v)) return "a formula";
+  if (startsFormula(v)) return null;
   if (/^\+?\d+$/u.test(v)) {
     const digits = v.replace(/^\+/u, "");
     if (digits.length >= 12) return Number(digits).toExponential(5).replace(/\.?0+e/u, "e").replace("e", "E");

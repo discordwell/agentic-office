@@ -3,7 +3,7 @@
 import { columnLetters, formatA1 } from "@agentic-office/types";
 import type { SheetModel, WorkbookModel } from "../../core/sml/index.ts";
 import { readList } from "../from-list/list.ts";
-import { turnedByExcel } from "./excel.ts";
+import { startsFormula, turnedByExcel } from "./excel.ts";
 import type { Grid, GridCell } from "./grid.ts";
 import type { SheetAsk } from "./settings.ts";
 import type { Separator } from "../from-list/rows.ts";
@@ -115,15 +115,17 @@ export function gridNotes(made: Made, another: Another, back: string): string[] 
     const to = c.cell.input.kind === "number" && c.text !== "" && !/^0\d/u.test(c.text) ? null : turnedByExcel(c.text);
     return to === null ? null : `"${cut(c.text)}" ${/^[\d.E+-]+$/u.test(to) ? "to" : "into"} ${to}`;
   });
+  const run = cells.filter((c) => c.cell.input.kind !== "number" && startsFormula(c.text)).map((c) => `${placeOf(c)} "${cut(c.text)}"`);
+  const changed = [...(turned.length === 0 ? [] : [some(turned)]), ...(run.length === 0 ? [] : [`${some(run)}, worked out as ${run.length === 1 ? "a formula" : "formulas"}`])];
   const empty = cells.filter((c) => c.cell.input.kind === "formula" && c.cell.cached === null).map(placeOf);
   const faults = cells.filter((c) => c.cell.cached?.kind === "error" || c.cell.input.kind === "error").map((c) => `${placeOf(c)} ${c.text}`);
   const merged = sheet.merges.filter((m) => m.bottom >= grid.area.top && m.top <= grid.area.bottom && m.right >= grid.area.left && m.left <= grid.area.right).map((m) => formatA1(m, null));
   const top = grid.rows[named.header ?? 0] ?? grid.area.top;
   return [
     ...(other.length === 0 ? [] : [ask.shown ? `Written as the cells show them: ${some(other)}.` : `Written in full and plain: ${some(other)}. To write what the sheet shows: ${another("as shown")}.`]),
-    ...(turned.length === 0
+    ...(changed.length === 0
       ? []
-      : [`Excel changes some words by itself when it opens the list: ${some(turned)}. They stay as they are in Excel by Data > From Text/CSV with "Do not detect data types", or in a workbook by ${back}.`]),
+      : [`Excel changes some words by itself when it opens the list: ${changed.join("; ")}. They stay as they are in Excel by Data > From Text/CSV with "Do not detect data types", or in a workbook by ${back}.`]),
     ...((named.header ?? 0) === 0
       ? []
       : [`${named.header === 1 ? "Row" : "Rows"} ${some(spans(grid.rows.slice(0, named.header ?? 0), String))} ${named.header === 1 ? "stands" : "stand"} above the header, and a program that takes the list reads its first row as the header. Without: ${another(`cells ${formatA1({ ...grid.area, top }, null)}`)}.`]),
