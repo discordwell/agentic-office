@@ -1,6 +1,7 @@
 // How the entries of a table of contents part a heading's number from its words: by a tab, as Word writes one after
 // a list's number or for a tab in the heading, or by a space, as after a number the list sets a space after. The
-// table's old entries show which: the one of the same words, else one of the same level with a number of that form.
+// table's old entries show which: the one of the same words, else one of the same level with a number of that form, and
+// whether a tab stands before the number too, as where the numbers end at one place under each other.
 import type { OldEntry } from "./fields.ts";
 
 /** An entry's words as they compare: a field's shown text, no other object, a tab or a break a space. */
@@ -41,14 +42,20 @@ const starts = (text: string): { lead: string; tab: boolean }[] =>
     tab: m[0].includes("⇥"),
   }));
 
-/** Whether an old entry of `level` has a tab after a number of this form; null when none has such a number. */
-function tabAfter(old: readonly OldEntry[], level: number, lead: string): boolean | null {
+/** How the old entries of a level stand their numbers: what stands before one, and whether a tab does after it. */
+interface Numbered {
+  readonly before: string;
+  readonly tab: boolean;
+}
+
+/** How an old entry of `level` stands a number of this form; null when none has such a number. */
+function numberedAs(old: readonly OldEntry[], level: number, lead: string): Numbered | null {
   const wanted = form(lead);
   if (!numbered(wanted)) return null;
   for (const e of old) {
     if (e.level !== level) continue;
     const at = starts(e.words).find((s) => form(s.lead) === wanted);
-    if (at !== undefined) return at.tab;
+    if (at !== undefined) return { before: /^⇥*/u.exec(e.words)?.[0] ?? "", tab: at.tab };
   }
   return null;
 }
@@ -66,7 +73,15 @@ export function parted(
   const whole = words(`${label} ${text}`);
   const same = old.find((e) => e.level === level && words(e.words) === whole);
   if (same !== undefined) return same.words.replace(/[\t\n]+/gu, " ");
-  if (label !== "") return `${label}${tabAfter(old, level, label) === false ? " " : "⇥"}${text}`;
-  const typed = starts(text).find((s) => tabAfter(old, level, s.lead) === true);
-  return typed === undefined ? text : `${typed.lead}⇥${text.slice(typed.lead.length + 1)}`;
+  if (label !== "") {
+    const as = numberedAs(old, level, label) ?? { before: "", tab: true };
+    return `${as.before}${label}${as.tab ? "⇥" : " "}${text}`;
+  }
+  const typed = starts(text).flatMap(({ lead }) => {
+    const as = numberedAs(old, level, lead);
+    return as === null ? [] : [{ ...as, lead }];
+  });
+  const at = typed.find((s) => s.tab);
+  if (at !== undefined) return `${at.before}${at.lead}⇥${text.slice(at.lead.length + 1)}`;
+  return `${typed[0]?.before ?? ""}${text}`;
 }

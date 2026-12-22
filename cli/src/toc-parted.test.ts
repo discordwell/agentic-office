@@ -1,6 +1,7 @@
 // The entries of a table of contents part a heading's number from its words as the file's old ones do, by a tab or by
 // a space, whether the number is typed in the heading or its list gives it: a new entry's too, and an old one whose
-// number the save moves. A tab more or less moves the words, or the page number, to another place on the page.
+// number the save moves. A tab before the numbers stays before each. A tab more or less moves the words, or the page
+// number, to another place on the page.
 import { afterEach, expect, it } from "vitest";
 import { runAo } from "./cli.ts";
 import { editBody, inserted, removeCopies } from "./testing/files.ts";
@@ -72,6 +73,27 @@ it("a list's number keeps the space the old entries have after it, a moved one's
     "1 Section 1 Boats⇥2",
     "1 Section 2 Ropes⇥2",
     "1 Section 3 Oars⇥2",
+  ]);
+});
+
+it("a tab before the old entries' numbers stands before a new one's and a moved one's", async () => {
+  const typed = rules("Heading1", ["1. Boats", "Forms"], [`</w:t><w:tab/><w:t>${tabbed("1.", "Boats")}`, "Forms"]);
+  const more = inserted("The keeper sees to 1. Boats.", "# 2. Lists", "A list hangs by the door.", "# Keys", "Two.");
+  expect(await savedEntries(typed, more)).toEqual([
+    "1 ⇥1.⇥Boats⇥2",
+    "1 ⇥2.⇥Lists⇥2",
+    "1 Keys⇥2",
+    "1 Forms⇥2",
+  ]);
+  const listed = rules(
+    "RuleHead",
+    ["Boats", "Oars"],
+    ["Section 1 Boats", "Section 2 Oars"].map((e) => `</w:t><w:tab/><w:t xml:space="preserve">${e}`),
+  );
+  expect(await savedEntries(listed, inserted("The keeper sees to Boats.", "# Ropes", "Ropes are dried."))).toEqual([
+    "1 ⇥Section 1 Boats⇥2",
+    "1 ⇥Section 2 Ropes⇥2",
+    "1 ⇥Section 3 Oars⇥2",
   ]);
 });
 
