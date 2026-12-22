@@ -1,7 +1,9 @@
 // A total that takes part of the rows above it. It is no cell unlike its column, which holds what it adds up: a row of
 // totals is said once, with the rows its first total takes and leaves out. One over rows that hold one formula, which
 // the rows it leaves out do not, as a saving a year under two blocks of costs, is the total of those rows: it is not
-// said at all.
+// said at all. Nor is one over the rows down to its own that are a part by themselves, under a blank row or a heading,
+// or that part a line above them: 25 by post and 15 by phone, of the 40 that answered.
+import { isFilled, valueOf } from "../../core/regions/index.ts";
 import type { SheetModel, WorkbookModel } from "../../core/sml/index.ts";
 import { parseA1, type Area } from "@agentic-office/types";
 
@@ -24,27 +26,80 @@ function ownRows(s: SheetModel, takes: Area, rows: Area): boolean {
   return true;
 }
 
+/** One number, the rounding of a sum aside. */
+const same = (a: number, b: number): boolean => Math.abs(a - b) <= 1e-9 * Math.max(Math.abs(a), Math.abs(b));
+
+function numberAt(s: SheetModel, row: number, col: number): number | null {
+  const c = s.cells.get(row, col);
+  const v = c === undefined ? null : valueOf(c);
+  return v?.kind === "number" ? v.n : null;
+}
+
+/** Whether a row parts the rows under it from those above: a blank one, or one of a heading that looks unlike them. */
+function parts(s: SheetModel, row: number): boolean {
+  const [cell, more] = s.cells.row(row).filter(isFilled);
+  if (cell === undefined) return true;
+  return more === undefined && valueOf(cell)?.kind === "text" && cell.xf !== s.cells.get(row + 1, cell.at.col)?.xf;
+}
+
+/** The rows of `out` whose cell of the total's column a formula reads by itself. */
+const readOf = (s: SheetModel, at: { readonly row: number; readonly col: number }, out: Area): number[] =>
+  (s.cells.get(at.row, at.col)?.formula?.refs ?? []).flatMap((r) => {
+    if ((r.kind !== "cell" && r.kind !== "range") || (r.sheet !== null && r.sheet !== s.key)) return [];
+    const { top, bottom, left, right } = r.range;
+    return top === bottom && left === out.left && right === out.left && top >= out.top && top <= out.bottom ? [top] : [];
+  });
+
+/** Whether a column gives each row the total takes as a share of one line it leaves out, `=B6/$B$4`. */
+const sharesOf = (s: SheetModel, takes: Area, out: Area): boolean =>
+  s.cells.row(takes.top).some(({ at }) => {
+    let lines = readOf(s, at, out);
+    for (let row = takes.top + 1; row <= takes.bottom; row++) {
+      const read = readOf(s, { row, col: at.col }, out);
+      lines = lines.filter((x) => read.includes(x));
+    }
+    return lines.length > 0;
+  });
+
+/** Whether the rows a total takes, down to the last above it, are a part by themselves or part a line above them. */
+function ownPart(s: SheetModel, total: number, takes: Area, rows: Area): boolean {
+  if (takes.top <= rows.top || takes.bottom < rows.bottom) return false;
+  const out = { ...rows, bottom: takes.top - 1 };
+  if (parts(s, out.bottom) || sharesOf(s, takes, out)) return true;
+  const sum = numberAt(s, total, takes.left);
+  if (sum === null || sum === 0 || takes.top === takes.bottom) return false;
+  const above: number[] = [];
+  for (let row = out.top; row <= out.bottom; row++) above.push(numberAt(s, row, takes.left) ?? 0);
+  return above.some((n) => same(n, sum)) || same(above.reduce((x, y) => x + y, 0), sum);
+}
+
+interface Totals {
+  readonly first: string;
+  readonly more: readonly string[];
+  /** One of the row's totals is right as it stands, and so are the others, which take the same rows. */
+  readonly right: boolean;
+}
+
 /** The departures but for those of totals over part of their rows, and what is said of these, a row of totals once. */
 export function partTotals(
   model: WorkbookModel,
   departs: readonly string[],
 ): { readonly rest: string[]; readonly said: string[] } {
-  const rows = new Map<string, { readonly first: string; readonly more: string[] }>();
+  const rows = new Map<string, Totals>();
   const rest = departs.filter((d) => {
     const [, sheet = "", col = "", row = "", takes = "", all = ""] = PART.exec(d) ?? [];
     const s = model.sheets.find((x) => x.name === nameOf(sheet));
     const [t, a] = [area(takes), area(all)];
     if (s === undefined || t === null || a === null) return true;
-    if (ownRows(s, t, a)) return false;
     const key = [sheet, row, t.top, t.bottom, a.top, a.bottom].join("|");
     const known = rows.get(key);
-    if (known === undefined) rows.set(key, { first: d, more: [] });
-    else known.more.push(`${col}${row}`);
+    const right = known?.right === true || ownRows(s, t, a) || ownPart(s, Number(row), t, a);
+    rows.set(key, known === undefined ? { first: d, more: [], right } : { ...known, more: [...known.more, `${col}${row}`], right });
     return false;
   });
-  const said = [...rows.values()].map(({ first, more }) => {
+  const said = [...rows.values()].flatMap(({ first, more, right }) => {
     const like = more.length === 0 ? "" : `, and ${more.join(", ")} likewise`;
-    return `a total leaves out rows above it: ${first}${like}`;
+    return right ? [] : [`a total leaves out rows above it: ${first}${like}`];
   });
   return { rest, said };
 }
