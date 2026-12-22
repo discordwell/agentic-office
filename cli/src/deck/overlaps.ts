@@ -71,19 +71,34 @@ export const reachByKey = <T extends { readonly key: string; readonly text: stri
 ): Map<string, number | null> =>
   largestByKey(faults.map((f) => ({ key: f.key, size: reachOf(f.text) })));
 
-/** The move of the front piece that clears an overlap of w × h inches, toward the side the other leaves free. */
+/**
+ * How far a piece goes each way along one axis to clear another, `over` the length the two share there: that length,
+ * from the side it comes in by, but where one covers the other end to end it has the rest of the way to go too.
+ */
+function waysOut(front: readonly [number, number], other: readonly [number, number], over: number): [number, number] {
+  const [back, on] = [front[0] + front[1] - other[0], other[0] + other[1] - front[0]];
+  const covers = front[0] <= other[0] + 0.01 && front[0] + front[1] >= other[0] + other[1] - 0.01;
+  if (covers || over >= front[1] - 0.01) return [back, on];
+  return front[0] + front[1] / 2 < other[0] + other[1] / 2 ? [over, Infinity] : [Infinity, over];
+}
+
+/** The least move of the front piece that clears an overlap of w × h inches. */
 function moveOf(front: Box | undefined, other: Box | undefined, w: string, h: string): string {
   if (front === undefined || other === undefined) return "";
-  const mid = (b: Box, k: "x" | "y"): number => b[k] + (k === "x" ? b.w : b.h) / 2;
-  const vertical = Number(h) <= Number(w);
-  const side = vertical
-    ? mid(front, "y") < mid(other, "y")
-      ? "up"
-      : "down"
-    : mid(front, "x") < mid(other, "x")
-      ? "left"
-      : "right";
-  return `; moving it ${side} ${vertical ? h : w} in clears it`;
+  const [up, down] = waysOut([front.y, front.h], [other.y, other.h], Number(h));
+  const [left, right] = waysOut([front.x, front.w], [other.x, other.w], Number(w));
+  const ways = [["up", up], ["down", down], ["left", left], ["right", right]] as const;
+  const [side, by] = ways.reduce((best, x) => (x[1] < best[1] - 0.001 ? x : best));
+  return `; moving it ${side} ${by.toFixed(2)} in clears it`;
+}
+
+/** Whether the piece whose line is at `i` holds no words: a panel, or a picture with its alt text. */
+function isBare(lines: readonly string[], i: number): boolean {
+  const own = lines[i] ?? "";
+  const depth = (l: string): number => l.length - l.trimStart().length;
+  const end = lines.findIndex((l, k) => k > i && depth(l) <= depth(own));
+  const under = lines.slice(i + 1, end < 0 ? undefined : end);
+  return !/: |:$/u.test(own) && under.every((l) => /^ *(?:⚑|alt(?: title)?:)/u.test(l));
 }
 
 /** Each overlap a slide file shows, by the piece it is on. */
@@ -95,11 +110,12 @@ export function overlapsIn(text: string): Overlap[] {
       boxes.set(m[2] ?? "", { x: Number(m[3]), y: Number(m[4]), w: Number(m[5]), h: Number(m[6]) });
   }
   const out: Overlap[] = [];
-  let piece: { readonly head: string; readonly anchor: string } | null = null;
-  for (const [i, l] of text.split("\n").entries()) {
+  const lines = text.split("\n");
+  let piece: { readonly head: string; readonly anchor: string; readonly at: number } | null = null;
+  for (const [i, l] of lines.entries()) {
     const m = PIECE.exec(l);
     if (m !== null) {
-      piece = { head: m[1] ?? "", anchor: m[2] ?? "" };
+      piece = { head: m[1] ?? "", anchor: m[2] ?? "", at: i };
       // A piece's own words follow its facts after ": ", which no fact holds.
       const facts = l.split(": ")[0]?.split(" · ") ?? [];
       for (const f of facts.filter((x) => OVER.test(x)))
@@ -110,10 +126,12 @@ export function overlapsIn(text: string): Overlap[] {
     if (f === null || piece === null) continue;
     const [, said = "", other = "", w = "", h = ""] = f;
     const move = moveOf(boxes.get(piece.anchor), boxes.get(other), w, h);
+    const hides = said.includes("covering its text") && isBare(lines, piece.at);
+    const behind = hides ? `${move === "" ? ";" : ", or"} its line moved above {${other}}'s draws it behind` : "";
     out.push({
       piece: piece.head,
       key: `${piece.anchor}>${other}`,
-      text: `${said}${move}`,
+      text: `${said}${move}${behind}`,
       line: i + 1,
     });
   }

@@ -70,14 +70,14 @@ interface Told {
 }
 
 const FRONT =
-  /^in front of (.+?) ?\{([a-z0-9]+)\}(.*?), overlapping it by ([\d.]+ × [\d.]+) in(, covering its text)?(?:; moving it (\w+) ([\d.]+) in clears it)?/u;
+  /^in front of (.+?) ?\{([a-z0-9]+)\}(.*?), overlapping it by ([\d.]+ × [\d.]+) in(, covering its text)?(?:; moving it (\w+) ([\d.]+) in clears it)?((?:;|, or) its line moved above)?/u;
 const PICTURED = /^(?:picture|chart)\b/u;
 
 /** Words with nothing behind them on a picture or a chart are a caption or a label more often than a fault: null. */
 function frontTold(f: Standing, lines: readonly string[], foot: number | null): Told | null {
   const m = FRONT.exec(f.text);
   if (m === null) return null;
-  const [, kind = "", other = "", , size = "", covers = "", side = "", by = ""] = m;
+  const [, kind = "", other = "", , size = "", covers = "", side = "", by = "", behind = ""] = m;
   if (covers === "" && PICTURED.test(kind) && !PICTURED.test(nameOf(f))) return null;
   const words = wordsOf(lines, other);
   const what = `${kind}${words === "" ? "" : ` "${cut(words)}"`}`;
@@ -85,7 +85,7 @@ function frontTold(f: Standing, lines: readonly string[], foot: number | null): 
   const move = side === "" ? null : moveText(own, side, Number(by), foot);
   return {
     seen: covers === "" ? `it runs over the ${what}, ${size} in of it` : `it hides words of the ${what}, ${size} in of it`,
-    fix: move ?? "move one of the two clear of the other, or make it smaller",
+    fix: behind !== "" ? `move its line above {${other}}'s, which draws it behind` : move ?? "move one of the two clear of the other, or make it smaller",
     rank: 1,
   };
 }
