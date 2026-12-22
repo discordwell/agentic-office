@@ -35,6 +35,8 @@ export interface TocField {
   readonly paras: readonly WPara[];
   readonly switches: TocSwitches;
   readonly entries: readonly OldEntry[];
+  /** The lines right under it that stand in the styles of its entries and in no such field: entries it left out. */
+  readonly under: readonly OldEntry[];
   /** The runs beside the field, before its begin in its first paragraph and after its end in its last, as markup. */
   readonly before: string;
   readonly after: string;
@@ -129,6 +131,35 @@ function oldEntry(n: Named, para: WPara, from: number, to: number, name: string)
   };
 }
 
+/** The next paragraph beside paragraph `p`, past text and marks between them (a bookmark's end); -1 for none. */
+function nextPara(n: Named, p: number): number {
+  let next = (n.t.pair[p] ?? p) + 1;
+  while (
+    next < n.t.count &&
+    (n.t.kind[next] === TOKEN.text || (n.t.kind[next] === TOKEN.empty && n.name[next] !== "w:p"))
+  )
+    next++;
+  return n.t.kind[next] === TOKEN.start && n.name[next] === "w:p" ? next : -1;
+}
+
+/** The lines right under a field's last paragraph `last` in the style of an entry, outside the fields' own `held`. */
+function linesUnder(
+  n: Named,
+  paras: ReadonlyMap<number, WPara>,
+  last: number,
+  held: ReadonlySet<number>,
+  styleName: (para: WPara) => string,
+): OldEntry[] {
+  const out: OldEntry[] = [];
+  for (let p = nextPara(n, last); p >= 0 && !held.has(p); p = nextPara(n, p)) {
+    const para = paras.get(p);
+    const entry = para && oldEntry(n, para, p, n.t.pair[p] ?? p, styleName(para));
+    if (entry === undefined || entry.level === null) break;
+    if (entry.words !== "") out.push(entry);
+  }
+  return out;
+}
+
 /** The TOC fields of a story's top level, outside any pending deletion, each with its paragraphs and entries. */
 export function tocFields(
   n: Named,
@@ -136,7 +167,7 @@ export function tocFields(
   styleName: (para: WPara) => string,
 ): TocField[] {
   const paras = parasOf(blocks, new Map());
-  const out: TocField[] = [];
+  const out: Omit<TocField, "under">[] = [];
   const stack: { begin: number; instr: string; separate: number }[] = [];
   for (let i = 0; i < n.t.count; i++) {
     if (n.t.kind[i] !== TOKEN.start && n.t.kind[i] !== TOKEN.empty) continue;
@@ -153,7 +184,11 @@ export function tocFields(
         out.push(field(n, paras, top, i, styleName));
     }
   }
-  return out;
+  const held = new Set(out.flatMap((f) => f.paras.map((p) => p.at)));
+  return out.map((f) => {
+    const last = f.paras.at(-1)?.at;
+    return { ...f, under: last === undefined ? [] : linesUnder(n, paras, last, held, styleName) };
+  });
 }
 
 function field(
@@ -162,7 +197,7 @@ function field(
   f: { begin: number; instr: string; separate: number },
   end: number,
   styleName: (para: WPara) => string,
-): TocField {
+): Omit<TocField, "under"> {
   const first = paraOf(n, f.begin);
   const last = paraOf(n, end);
   const parent = n.t.parent[first] ?? -1;
@@ -174,14 +209,7 @@ function field(
       shape = "its paragraphs are not side by side";
     if (para !== undefined) list.push(para);
     if (p === last || shape !== null) break;
-    // The next sibling element: past text and markers between them (a bookmark's end), stopping at the parent's end.
-    let next = (n.t.pair[p] ?? p) + 1;
-    while (
-      next < n.t.count &&
-      (n.t.kind[next] === TOKEN.text || (n.t.kind[next] === TOKEN.empty && n.name[next] !== "w:p"))
-    )
-      next++;
-    p = n.t.kind[next] === TOKEN.start && n.name[next] === "w:p" ? next : -1;
+    p = nextPara(n, p);
     if (p < 0) shape = "something other than a paragraph stands among its entries";
   }
   const before = shape === null ? beside(n, first, f.begin, false) : "";

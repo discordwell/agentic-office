@@ -3,7 +3,8 @@
 // none for, such as clauses whose whole text is in a heading style. Word's switches alone would take both in, and
 // leave out a heading that lost its outline level. A table few of whose entries are the file's own words, such as a
 // template's, held nothing to go by. Its numbers are written as it wrote them. Where they are not the numbers the
-// file's lists give and nothing else in it is out of date, the core cannot number it, so it is left as it is.
+// file's lists give and nothing else in it is out of date, the core cannot number it, so it is left as it is; so is one
+// whose field ends above lines that go on listing its headings, which an update would list twice.
 import type { OpenDocument } from "@agentic-office/contracts";
 import type { ContentsHeld } from "@agentic-office/types";
 import { viewOf } from "../projection/view.ts";
@@ -111,12 +112,30 @@ function unnumbered(found: readonly Match[], uptodate: boolean): string | null {
   return null;
 }
 
+/** Why a table whose entries go on under its field is left as it is. */
+export const LISTED_UNDER =
+  "the lines under its field go on listing its headings, so type over those: an update, in Word too, would list them twice";
+
+/** Whether lines under the field show headings its switches name that its own entries do not. */
+function listedUnder(f: TocField, sheet: StyleSheet, all: readonly Candidate[]): boolean {
+  if (f.under.length === 0) return false;
+  const own = new Set(f.entries.map((e) => words(e.words)));
+  const named = all.filter((c) => levelOf(f.switches, sheet, c.para) !== null);
+  return f.under.some((e) => {
+    const shown = words(e.words);
+    const names = (c: Candidate): boolean =>
+      leadBefore(shown, c.label?.trim() ?? "", words(c.text)) !== null;
+    return !own.has(shown) && named.some(names);
+  });
+}
+
 /** What the table `f` of the body holds, the file's own state being the one before the save. */
 function heldBy(f: TocField, sheet: StyleSheet, blocks: readonly ViewBlock[]): ContentsHeld {
   const none = { ...NOTHING_HELD, instr: f.instr };
   if (f.unsupported !== null) return none;
   const own = new Set(f.paras.map((p) => p.at));
   const all = candidates(blocks).filter((c) => !own.has(c.para.at) && words(c.text) !== "");
+  if (listedUnder(f, sheet, all)) return { ...none, off: LISTED_UNDER };
   const tried = matches(f, sheet, all);
   const found = tried.filter((m) => m !== null);
   if (found.length === 0 || found.length * 2 < tried.length) return none;

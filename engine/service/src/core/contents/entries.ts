@@ -11,7 +11,7 @@ import { paragraphStyleName, type StyleSheet } from "../styles/index.ts";
 import type { Named, WDoc, WPara } from "../wml/index.ts";
 import { tocFields, type TocField } from "./fields.ts";
 import { candidates, levelOf, titles } from "./headings.ts";
-import { contentsHeld, heldFor, levelHeld, NOTHING_HELD, numberShown } from "./held.ts";
+import { contentsHeld, heldFor, LISTED_UNDER, levelHeld, NOTHING_HELD, numberShown } from "./held.ts";
 import { keptPages } from "./kept-pages.ts";
 import { parted, words } from "./parted.ts";
 
@@ -177,14 +177,19 @@ export const entriesUnpaged = (doc: OpenDocument): string[] =>
         ),
   );
 
-/** Why each table of contents a save cannot number is left as it is, of those whose headings the save changed. */
+/**
+ * Why each table of contents a save cannot number is left as it is, of those whose headings the save changed. One that
+ * goes on in lines of the text is told of with those (ao/contents-by-hand.ts).
+ */
 export function contentsBehind(before: OpenDocument, now: OpenDocument): string[] {
   const held = contentsHeld(before);
   if (held.every((h) => h.off === null)) return [];
   const listed = (doc: OpenDocument): Map<string, string> =>
     new Map(
       contentsOf(doc, held).flatMap((x) =>
-        x.held.off === null ? [] : [[x.held.off, JSON.stringify(x.entries.map(entryText))]],
+        x.held.off === null || x.held.off === LISTED_UNDER
+          ? []
+          : [[x.held.off, JSON.stringify(x.entries.map(entryText))]],
       ),
     );
   const was = listed(before);

@@ -1,7 +1,8 @@
 // A save that rebuilds a table of contents lists what the table itself held: the kinds of paragraph it had entries
 // for, a new one's too, and none it left out, though its switches would collect them: clauses whose whole text is in
 // a heading style, the lines people sign on. Its numbers are written as it wrote them, and a table whose numbers are
-// not those the file's lists give is left as it is, with a line that says so.
+// not those the file's lists give is left as it is, with a line that says so. So is one whose field ends above lines
+// that go on listing its headings: an update would list them twice.
 import { afterEach, describe, expect, it } from "vitest";
 import { runAo } from "./cli.ts";
 import { bodyLines, editBody, inserted, removeCopies } from "./testing/files.ts";
@@ -28,14 +29,16 @@ const entry = (number: string, words: string): string =>
 
 /**
  * Yard rules: headings numbered 1. to 5. in "YardHead", a clause under each in "Yard Text", both with outline levels,
- * signed in "Signed", which takes the headings' level; its table of contents reading `entries` under `instr`.
+ * signed in "Signed", which takes the headings' level; its table of contents reading `entries` under `instr`, its
+ * field ending in the entry `end`.
  */
-function yardRules(entries: readonly string[], instr = WORD_TOC, outline = true): string {
+function yardRules(entries: readonly string[], instr = WORD_TOC, outline = true, end = entries.length): string {
   const file = withTocStyles(
     wordMadeFile(
       "Yard rules.docx",
       [
-        toc(entries.map((e) => [1, e, "2"] as const), instr),
+        toc(entries.slice(0, end).map((e) => [1, e, "2"] as const), instr),
+        ...entries.slice(end).map((e) => para(`${e}</w:t><w:tab/><w:t>2`, "TOC1")),
         PAGE_BREAK,
         ...HEADS.flatMap((h) => [para(h, "YardHead"), para(`The yard sees to ${h}.`, "YardText")]),
         para("Signed for the yard", "Signed"),
@@ -111,5 +114,18 @@ describe("a table of contents a save rebuilds", () => {
     expect(said).toContain(
       'The table of contents was left as it was: it shows "11. Berths" where the file\'s numbering gives "1. Berths". Its entries no longer fit the headings: tell the user to click in it in Word and press F9.',
     );
+  });
+
+  it("is left as it is where its field ends in its first entry, the others lines of the text to type over", async () => {
+    const entries = HEADS.map((h, k) => entry(`${k + 1}.`, h));
+    const file = yardRules(entries, WORD_TOC, true, 1);
+    const said = await withKeys(file);
+    expect(writtenEntries(file)).toEqual(HEADS.map((h, k) => `1 ${k + 1}.⇥${h}⇥2`));
+    expect(said).toContain('write line 4 as "5. Payment"; write line 5 as "6. Notices"');
+    const lines = (l: string): string => l.replace(/(⇥|\] )4\.⇥Payment/u, "$15.⇥Payment").replace(/5\.⇥Notices/u, "6.⇥Notices");
+    editBody(file, (all) => all.map((l) => (l.includes("[TOC 1") || l.includes("⇥2") ? lines(l) : l)));
+    const typed = await runAo(["save", file], {});
+    expect(typed.exit, typed.text).toBe(0);
+    expect(writtenEntries(file)).toEqual(["1.⇥Berths", "2.⇥Lifting", "3.⇥Storage", "5.⇥Payment", "6.⇥Notices"].map((e) => `1 ${e}⇥2`));
   });
 });
