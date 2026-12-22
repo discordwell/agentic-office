@@ -28,6 +28,8 @@ export interface Tail {
   readonly then: number | undefined;
   /** The folder's lines on it that draw words, by index. */
   readonly on: readonly number[];
+  /** Whether a table's empty rows may stand there too, which no drawn word tells of: its words are not all it holds. */
+  readonly blank: boolean;
 }
 
 export function tails({ pages, lines, placing }: Laid): Tail[] {
@@ -45,7 +47,9 @@ export function tails({ pages, lines, placing }: Laid): Tail[] {
     if (on.length === 0 || lines.slice(before.next, to + 1).some((l) => l.draws.object)) return [];
     const last = at === pages.length - 1;
     const key = last ? "alone at the end" : `alone before ${nameOf(lines, to)}`;
-    return [{ at, key, before, count: linesDown(p, body), few: last ? FEW : FEW_BEFORE, then: last ? undefined : end?.next, on }];
+    const then = last ? undefined : end?.next;
+    const blank = lines.slice(before.last + 1, then).some((l) => l.row !== undefined && l.draws.words.length === 0);
+    return [{ at, key, before, count: linesDown(p, body), few: last ? FEW : FEW_BEFORE, then, on, blank }];
   });
 }
 
@@ -256,7 +260,7 @@ export function tailNotes(laid: Laid): PageNote[] {
       const said = signNote(laid, t, signing);
       return said === null ? [] : [said];
     }
-    if (t.count > t.few || t.on.every((k) => laid.lines[k]?.row !== undefined)) return [];
+    if (t.count > t.few || t.on.every((k) => laid.lines[k]?.row !== undefined) || t.blank) return [];
     return [fewNote(laid, t)];
   });
 }

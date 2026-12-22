@@ -41,7 +41,7 @@ export function emptiedNotes(laid: Laid): PageNote[] {
   const { lines, pages } = laid;
   return tails(laid).flatMap((t): PageNote[] => {
     const foot = footOf(laid, t);
-    if (t.then === undefined || t.count <= t.few || foot === null || foot >= EMPTY) return [];
+    if (t.then === undefined || t.blank || t.count <= t.few || foot === null || foot >= EMPTY) return [];
     const by = inParts(lines, t.then) ? null : breakOf(lines, t, t.then);
     if (by === null) return [];
     const page = pages[t.at]?.page ?? 0;
