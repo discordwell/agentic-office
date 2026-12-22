@@ -5,7 +5,7 @@ import type { RevisionKind, RevisionShape } from "@agentic-office/contracts";
 import type { PartName } from "@agentic-office/types";
 import { attr, text, type Named } from "../../wml/names.ts";
 import { TOKEN } from "../../xml/index.ts";
-import { changeHead } from "../read/halves.ts";
+import { changeHead, repeats } from "../read/halves.ts";
 import {
   AUTHORLESS,
   CUSTOM_XML_MOVE_RANGES,
@@ -31,6 +31,8 @@ export interface Found {
    * property change's table's (read/halves.ts).
    */
   readonly change: string;
+  /** It repeats a change of the form that is read of what the file holds in two (read/halves.ts repeats). */
+  readonly again: boolean;
   readonly kind: RevisionKind;
   readonly placement: Placement;
   readonly author: string;
@@ -210,6 +212,7 @@ export function walkPart(n: Named, part: PartName): { found: Found[]; problems: 
       name,
       id: (attr(n, el, "w", "id") ?? "").trim(),
       change: (attr(n, changeHead(n, el), "w", "id") ?? "").trim(),
+      again: repeats(n, el) >= 0,
       kind: kindOf(n, el, placement),
       placement,
       author: attr(n, el, "w", "author") ?? "",

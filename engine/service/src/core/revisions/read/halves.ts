@@ -4,8 +4,9 @@
 // inside an insertion only once it exists. Halves with nothing between them, or with a deletion or older words
 // between, stay apart. A change of a table's own properties: its w:tblPrChange, and a w:trPrChange in each row and a
 // w:tcPrChange in each cell of that table of one author and date, which Word counts and decides as one, with a
-// w:tblPrExChange of a row's table property exceptions of that author and date.
-import { attr, child, children, type Named } from "../../wml/names.ts";
+// w:tblPrExChange of a row's table property exceptions of that author and date. And a change in a text box that the
+// file holds in two forms, DrawingML and VML (mc:AlternateContent), stands in both.
+import { attr, child, children, otherForm, type Named } from "../../wml/names.ts";
 import { TOKEN } from "../../xml/index.ts";
 
 const HALVES = new Set(["w:ins", "w:del"]);
@@ -54,11 +55,38 @@ function tableChange(n: Named, at: number): number {
   return -1;
 }
 
+/** The elements inside `root` that have the name of `at`, in order. */
+function alike(n: Named, root: number, at: number): number[] {
+  const out: number[] = [];
+  for (let el = root + 1; el < (n.t.pair[root] ?? root); el++)
+    if (n.name[el] === n.name[at] && n.t.kind[el] !== TOKEN.end) out.push(el);
+  return out;
+}
+
 /**
- * The element whose w:id names the change revision element `at` is part of: the first half it continues, the
- * table's change a row's or cell's property change is part of, or itself.
+ * The revision element that `at`, in a form of an mc:AlternateContent that is passed over, repeats: the one at its
+ * place among those of its name in the form that is read, where both forms hold as many and the two are of one author
+ * and date. -1 for none.
+ */
+export function repeats(n: Named, at: number): number {
+  for (let form = at; form >= 0; form = n.t.parent[form] ?? -1) {
+    if (!otherForm(n, form)) continue;
+    const [here, read] = [form, child(n, n.t.parent[form] ?? -1, "mc:Choice")].map((f) => alike(n, f, at));
+    const first = here?.length === read?.length ? (read?.[here?.indexOf(at) ?? -1] ?? -1) : -1;
+    if (first < 0 || stampOf(n, first) !== stampOf(n, at)) return -1;
+    const outer = repeats(n, first);
+    return outer < 0 ? first : outer;
+  }
+  return -1;
+}
+
+/**
+ * The element whose w:id names the change revision element `at` is part of: that of the one it repeats, the first
+ * half it continues, the table's change a row's or cell's property change is part of, or itself.
  */
 export function changeHead(n: Named, at: number): number {
+  const repeated = repeats(n, at);
+  if (repeated >= 0) return changeHead(n, repeated);
   const name = n.name[at] ?? "";
   if (TABLE_PARTS.has(name)) {
     const table = tableChange(n, at);

@@ -8,7 +8,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { runAo } from "./cli.ts";
 import { bodyLines, editBody, removeCopies } from "./testing/files.ts";
 import { heldCount } from "./testing/held-count.ts";
-import { boxRun } from "./testing/text-boxes.ts";
+import { boxRun, twoFormBoxRun } from "./testing/text-boxes.ts";
 import { mainXml, wordFile, wordFileWithParts } from "./testing/word.ts";
 
 afterEach(removeCopies);
@@ -167,6 +167,35 @@ describe("a tracked format change", () => {
     const saved = await runAo(["save", file], {});
     expect(saved.exit, saved.text).toBe(0);
     expect(mainXml(file)).toContain(para("", run("Members "), run("only")));
+  });
+
+  it.each([
+    ["accept", "ids of their own", BOLD, "Bring gloves and hats"],
+    ["reject", "ids of their own", "", "gloves"],
+    ["reject", "the same ids", "", "gloves"],
+  ])("in a text box the file holds in two forms is one, with its insertion: %s, %s", async (word, which, look, words) => {
+    const form = (first: number): string =>
+      para(
+        "",
+        `<w:ins w:id="${first}" ${WRENNA}>${run("Bring ")}</w:ins>`,
+        run("gloves", changed("rPr", BOLD, "").replace(/w:id="\d+"/u, `w:id="${first + 1}"`)),
+        `<w:ins w:id="${first + 2}" ${WRENNA}>${run(" and hats")}</w:ins>`,
+      );
+    const file = await opened(`${OPENS}${para("", twoFormBoxRun(form(201), form(which === "the same ids" ? 201 : 301)))}${ENDS}`);
+    expect(under(file)).toEqual([
+      `pending insertion ${BY}: "Bring "`,
+      `pending format change ${BY}: "gloves" · not bold → bold`,
+      `pending insertion ${BY}: " and hats"`,
+    ]);
+    expect(holds(file)).toContain("3 pending changes by Wrenna Orde");
+    editBody(file, turned(word));
+    const saved = await runAo(["save", file], {});
+    expect(saved.exit, saved.text).toBe(0);
+    const xml = mainXml(file);
+    expect(xml).not.toContain("Wrenna Orde");
+    const boxes = [...xml.matchAll(/<w:txbxContent>(.*?)<\/w:txbxContent>/gu)].map((m) => m[1] ?? "");
+    expect(boxes.map((b) => b.replace(/<[^>]*>/gu, ""))).toEqual([words, words]);
+    expect(boxes.map((b) => b.includes(run("gloves", look)))).toEqual([true, true]);
   });
 
   it("that the save itself tracked is listed as the reader's own, and counted by guide and receipt alike", async () => {

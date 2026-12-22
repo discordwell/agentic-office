@@ -61,9 +61,10 @@ function entryOf(
   elements: readonly Found[],
   keyEl: (el: number) => RevisionKey | null,
 ): RawEntry {
-  const first = elements[0] as Found;
-  const keys = [...new Set(elements.map(keyOf))];
-  const moved = elements.filter((f) => f.name === "w:moveFrom");
+  const once = elements.filter((f) => !f.again);
+  const first = (once[0] ?? elements[0]) as Found;
+  const keys = [...new Set([first, ...elements].map(keyOf))];
+  const moved = once.filter((f) => f.name === "w:moveFrom");
   return {
     key: keys[0] as RevisionKey,
     kind: first.kind,
@@ -72,11 +73,11 @@ function entryOf(
     story: scope,
     within: first.within < 0 ? null : keyEl(first.within),
     // Every element's: an insertion split in two around another author's words keeps its whole text.
-    text: (first.kind === "move" ? moved : elements).map((f) => f.text).join(""),
+    text: (first.kind === "move" ? moved : once).map((f) => f.text).join(""),
     also: keys.slice(1),
     shape:
       elements.find((f) => f.shape !== null)?.shape ??
-      (keys.length < elements.length && !oneRevision(elements) ? "duplicate_id" : null),
+      (new Set(once.map(keyOf)).size < once.length && !oneRevision(once) ? "duplicate_id" : null),
     part: first.part,
     elements,
   };

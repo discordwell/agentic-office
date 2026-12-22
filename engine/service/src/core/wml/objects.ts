@@ -5,7 +5,7 @@ import { equationLabel } from "@agentic-office/contracts/marks";
 import { TOKEN } from "../xml/index.ts";
 import { formOf, mathRead } from "./math.ts";
 import type { InnerText } from "./model.ts";
-import { attr, type Named } from "./names.ts";
+import { attr, otherForm, type Named } from "./names.ts";
 
 export interface ObjectFacts {
   readonly construct: ConstructId;
@@ -25,16 +25,15 @@ export function descendant(n: Named, i: number, name: string): number {
 }
 
 /**
- * The elements named `name` inside element i, in order, but those inside another of them. Of an mc:AlternateContent
- * only the mc:Choice is read, as everywhere here: what stands beside it holds the same words in another form.
+ * The elements named `name` inside element i, in order, but those inside another of them, and those of a form of an
+ * mc:AlternateContent that is passed over (names.ts otherForm).
  */
 function outermost(n: Named, i: number, name: string): number[] {
   const end = n.t.kind[i] === TOKEN.start ? (n.t.pair[i] ?? i) : i;
   const out: number[] = [];
   for (let j = i + 1; j < end; j++) {
-    const other = n.name[n.t.parent[j] ?? -1] === "mc:AlternateContent" && n.name[j] !== "mc:Choice";
     if (n.name[j] === name) out.push(j);
-    else if (!other) continue;
+    else if (!otherForm(n, j)) continue;
     if (n.t.kind[j] === TOKEN.start) j = n.t.pair[j] ?? j;
   }
   return out;

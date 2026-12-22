@@ -1,29 +1,16 @@
 // A Word file's tracked changes as a reviewer counts them, by kind and by author: one count for the folder's guide,
 // a save's receipt and ao look, so that a reply can quote any of them.
 import type { OpenDocument, RevisionEntry } from "@agentic-office/contracts";
-import { packageParts, partBytes } from "../../opc/index.ts";
-import { child, children, type Named, readDocument } from "../../wml/index.ts";
-import { decodeAttribute } from "../../xml/index.ts";
-import { formatChanges } from "./formats.ts";
+import { packageParts } from "../../opc/index.ts";
+import { attr, child, children, nameElements, otherForm, readDocument, type Named } from "../../wml/index.ts";
+import { formatChanges, showsWords } from "./formats.ts";
 import { revisionsIn } from "./registry.ts";
 
 /** The parts whose paragraphs hold tracked changes a reviewer goes through: the body, notes, headers and footers. */
 const STORY = /wordprocessingml\.(?:document\.main|footnotes|endnotes|header|footer)\+xml$/u;
-const PARA = /<w:p(?:\s[^>]*[^/])?>[\s\S]*?<\/w:p>/gu;
-/**
- * A revision's start or end, a whole run, a whole math run, or an equation's start; a revision that marks a
- * paragraph's or a row's mark closes itself, and runs do not nest.
- */
-const MARK =
-  /<w:(ins|del)\b([^>]*?)(\/?)>|<\/w:(?:ins|del)>|<w:r(?:\s[^>]*)?>[\s\S]*?<\/w:r>|<m:r(?:\s[^>]*)?>[\s\S]*?<\/m:r>|<m:(?:oMathPara|oMath)\b[^>]*>/gu;
-/**
- * What a reviewer reads as changed: a run's or a math run's words, a picture, an embedded object, a symbol, or an
- * equation whole. A comment's or a note's reference holds none of these, and is no change a reviewer reads.
- */
-const SHOWS = /^<m:oMath|<(?:w:(?:t|delText|drawing|pict|object|sym)|m:t)\b/u;
-
-const keyOf = (head: string, attrs: string): string =>
-  `${head} ${attrs}`.replace(/\s*w:id="[^"]*"/u, "");
+const REVISIONS: Readonly<Record<string, "ins" | "del">> = { "w:ins": "ins", "w:del": "del" };
+const RUNS: ReadonlySet<string> = new Set(["w:r", "m:r"]);
+const EQUATIONS: ReadonlySet<string> = new Set(["m:oMath", "m:oMathPara"]);
 
 type Kind = "ins" | "del" | "move" | "format";
 
@@ -42,32 +29,36 @@ function tally(t: Tally, kind: Kind, author: string): void {
   t.authors.set(author, (t.authors.get(author) ?? 0) + 1);
 }
 
+/** The insertion or deletion around `el` in its own paragraph, the innermost, or -1; and that paragraph. */
+function around(n: Named, el: number): { readonly rev: number; readonly para: number } {
+  let rev = -1;
+  let at = n.t.parent[el] ?? -1;
+  for (; at >= 0 && n.name[at] !== "w:p"; at = n.t.parent[at] ?? -1)
+    if (rev < 0 && REVISIONS[n.name[at] ?? ""] !== undefined) rev = at;
+  return { rev, para: at };
+}
+
 /**
  * Counted as a reviewer reads them: in each paragraph, the runs of words, objects and equations one after another
- * under revisions of one kind, author and date are one change, and the next one under another starts the next.
+ * under revisions of one kind, author and date are one change, and the next one under another starts the next. A text
+ * box the file holds in two forms is read once.
  */
-function wordsIn(xml: string, t: Tally): void {
-  for (const p of xml.match(PARA) ?? []) {
-    const open: { kind: string; attrs: string; key: string }[] = [];
-    let last: string | null = null;
-    for (const m of p.matchAll(MARK)) {
-      if (m[1] !== undefined && m[3] === "/") continue;
-      if (m[1] !== undefined) {
-        open.push({ kind: m[1], attrs: m[2] ?? "", key: keyOf(m[1], m[2] ?? "") });
-        continue;
-      }
-      if (m[0].startsWith("</")) {
-        open.pop();
-        continue;
-      }
-      if (!SHOWS.test(m[0])) continue;
-      const top = open.at(-1);
-      if (top !== undefined && top.key !== last) {
-        const author = decodeAttribute(/\bw:author="([^"]*)"/u.exec(top.attrs)?.[1] ?? "");
-        tally(t, top.kind === "ins" ? "ins" : "del", author);
-      }
-      last = top?.key ?? null;
+function wordsIn(n: Named, t: Tally): void {
+  const last = new Map<number, string>();
+  for (let el = 0; el < n.t.count; el++) {
+    const name = n.name[el] ?? "";
+    if (name === "") continue;
+    if (otherForm(n, el)) {
+      el = n.t.pair[el] ?? el;
+      continue;
     }
+    if (!EQUATIONS.has(name) && !(RUNS.has(name) && showsWords(n, el))) continue;
+    const { rev, para } = around(n, el);
+    const kind = REVISIONS[n.name[rev] ?? ""];
+    const author = kind === undefined ? "" : (attr(n, rev, "w", "author") ?? "");
+    const key = kind === undefined ? "" : [kind, author, attr(n, rev, "w", "date") ?? ""].join("\u0000");
+    if (kind !== undefined && last.get(para) !== key) tally(t, kind, author);
+    last.set(para, key);
   }
 }
 
@@ -92,8 +83,7 @@ export function changeCount(doc: OpenDocument): ChangeCount {
   const t: Tally = { kinds: { ins: 0, del: 0, move: 0, format: 0 }, authors: new Map() };
   for (const part of packageParts(doc)) {
     if (!STORY.test(part.contentType ?? "")) continue;
-    const read = partBytes(doc, part.name);
-    if (read?.ok === true) wordsIn(new TextDecoder().decode(read.bytes), t);
+    if (part.xml !== null) wordsIn(nameElements(part.xml.tokens), t);
   }
   const wdoc = readDocument(doc);
   const { entries, named } = revisionsIn(wdoc);

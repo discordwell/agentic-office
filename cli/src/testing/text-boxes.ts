@@ -17,6 +17,10 @@ const pict = (id: number, inner: string): string =>
 export const boxRun = (inner: string, id = 21): string =>
   `<w:r><mc:AlternateContent ${NS}><mc:Choice Requires="wps">${drawing(id, "http://schemas.microsoft.com/office/word/2010/wordprocessingShape", shape(inner))}</mc:Choice></mc:AlternateContent></w:r>`;
 
+/** A run holding one text box in two forms: `inner` in DrawingML, and `other` in VML for a program that cannot read that. */
+export const twoFormBoxRun = (inner: string, other: string, id = 51): string =>
+  `<w:r><mc:AlternateContent ${NS}><mc:Choice Requires="wps">${drawing(id, "http://schemas.microsoft.com/office/word/2010/wordprocessingShape", shape(inner))}</mc:Choice><mc:Choice Requires="v">${pict(id, other)}</mc:Choice></mc:AlternateContent></w:r>`;
+
 /** A run holding a VML text box of these paragraphs, with no DrawingML form. */
 export const vmlBoxRun = (inner: string, id = 31): string => `<w:r>${pict(id, inner)}</w:r>`;
 

@@ -32,7 +32,6 @@ const FORMATS: ReadonlySet<RevisionKind> = new Set([
   "section_format",
 ]);
 const RUNS: ReadonlySet<string> = new Set(["w:r", "m:r"]);
-/** What a run holds that a reader sees; a run of a comment's or a note's reference holds none of these. */
 const SHOWS: ReadonlySet<string> = new Set([
   "w:t",
   "w:delText",
@@ -43,6 +42,9 @@ const SHOWS: ReadonlySet<string> = new Set([
   "m:t",
   "mc:AlternateContent",
 ]);
+/** Whether a run shows words, a picture, an object or a symbol: no comment's or note's reference. */
+export const showsWords = (n: Named, run: number): boolean =>
+  children(n, run).some((c) => SHOWS.has(n.name[c] ?? ""));
 
 /** The nearest element named so around `el`, or -1. */
 function around(n: Named, el: number, name: string): number {
@@ -68,7 +70,7 @@ function stretches(n: Named, changed: ReadonlyMap<number, Found>): Map<number, n
       continue;
     }
     const f = changed.get(el);
-    if (f === undefined && !children(n, el).some((c) => SHOWS.has(n.name[c] ?? ""))) continue;
+    if (f === undefined && !showsWords(n, el)) continue;
     const para = around(n, el, "w:p");
     const before = last.get(para);
     const stamp = f === undefined ? null : stampOf(f);
@@ -124,7 +126,7 @@ export function formatChanges(wdoc: WDoc): FormatChange[] {
   const byPart = new Map<PartName, { readonly story: StoryScope; readonly found: Found[] }>();
   for (const e of entries) {
     const at = byPart.get(e.part) ?? { story: e.story, found: [] };
-    at.found.push(...e.elements.filter((f) => FORMATS.has(f.kind)));
+    at.found.push(...e.elements.filter((f) => FORMATS.has(f.kind) && !f.again));
     byPart.set(e.part, at);
   }
   return [...byPart].flatMap(([part, { story, found }]) => {

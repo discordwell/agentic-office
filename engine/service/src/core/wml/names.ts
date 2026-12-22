@@ -143,6 +143,17 @@ export function child(n: Named, i: number, name: string): number {
   return -1;
 }
 
+/**
+ * True when element i is a form of an mc:AlternateContent that is passed over: any but its first mc:Choice. It holds
+ * the same words as that one, for a program that cannot read that one (ECMA-376 Part 3 9.3).
+ */
+export function otherForm(n: Named, i: number): boolean {
+  const up = n.t.parent[i] ?? -1;
+  if (up < 0 || n.name[up] !== "mc:AlternateContent") return false;
+  const first = child(n, up, "mc:Choice");
+  return first >= 0 && i !== first;
+}
+
 export function text(n: Named, i: number): string {
   return textContent(n.t, i);
 }
