@@ -105,12 +105,12 @@ describe("a new table of three short columns", () => {
 });
 
 describe("a new table that states or needs its size", () => {
-  it("keeps the usual words and the takeaway's own place with nine rows", async () => {
+  it("keeps the usual words with nine rows, the takeaway a quarter of an inch under them", async () => {
     const { file } = await newDeck(slide(LONG));
     const t = drawn(file, 2);
     expect({ sizes: t.sizes, takeaway: t.takeaway, inside: t.foot <= 5.5 }).toEqual({
       sizes: [],
-      takeaway: null,
+      takeaway: 5.5,
       inside: true,
     });
   });

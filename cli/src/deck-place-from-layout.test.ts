@@ -52,7 +52,7 @@ async function deckOf(name: string, files: readonly string[]): Promise<string> {
 }
 
 const CONTENT = /^\{\w+\} content · x /u;
-const HABIT = "  ⚑ 0.35 in above its place (y 2.20, a habit of the deck)";
+const HABIT = "  ⚑ 0.55 in above its place (y 2.20, a habit of the deck)";
 const placeFlags = (file: string, n: number): string[] =>
   readFileSync(slidePath(file, n), "utf8")
     .split("\n")
@@ -66,7 +66,7 @@ describe("a slide of bullets at its layout's place, beside slides of tables on t
       table("Kiln figures"),
     ]);
     const text = readFileSync(slidePath(file, 2), "utf8");
-    expect(text).toMatch(/· x 0\.60 y 1\.85 w 12\.13 h 4\.70 · /u);
+    expect(text).toMatch(/· x 0\.60 y 1\.65 w 12\.13 h 4\.90 · /u);
     expect(placeFlags(file, 2)).toEqual([]);
   });
 
@@ -76,10 +76,10 @@ describe("a slide of bullets at its layout's place, beside slides of tables on t
       table("Kiln figures"),
       table("Kiln figures"),
     ]);
-    edit(file, 2, CONTENT, (l) => l.replace("y 1.85 w 12.13 h 4.70", "y 2.85 w 12.13 h 3.70"));
+    edit(file, 2, CONTENT, (l) => l.replace("y 1.65 w 12.13 h 4.90", "y 2.65 w 12.13 h 3.90"));
     await ao("save", file);
     expect(placeFlags(file, 2)).toEqual([
-      "  ⚑ 1.00 in below its place (y 1.85, declared by the layout) (delete this line to put it back)",
+      "  ⚑ 1.00 in below its place (y 1.65, declared by the layout) (delete this line to put it back)",
     ]);
   });
 });
@@ -93,7 +93,7 @@ it("names a place the deck's slides keep by habit as the deck's", async () => {
     bullets("Tarrow", short),
   ]);
   for (const n of [2, 3, 4])
-    edit(file, n, CONTENT, (l) => l.replace("y 1.85 w 12.13 h 4.70", "y 2.20 w 12.13 h 3.00"));
+    edit(file, n, CONTENT, (l) => l.replace("y 1.65 w 12.13 h 4.90", "y 2.20 w 12.13 h 3.00"));
   await ao("save", file);
   expect(placeFlags(file, 5)).toEqual([HABIT]);
 });
@@ -107,7 +107,7 @@ it("offers no put back to a habit's place too short for the words a save gave a 
     bullets("Tarrow", short),
   ]);
   for (const n of [2, 3, 4])
-    edit(file, n, CONTENT, (l) => l.replace("y 1.85 w 12.13 h 4.70", "y 2.20 w 12.13 h 2.00"));
+    edit(file, n, CONTENT, (l) => l.replace("y 1.65 w 12.13 h 4.90", "y 2.20 w 12.13 h 2.00"));
   // The same save gives slide 5's box five bullets more, which a box 2.00 in high cannot hold.
   const path = slidePath(file, 5);
   const more = BULLETS.slice(2).map((l) => `\n  • ${l}`).join("");

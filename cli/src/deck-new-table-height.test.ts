@@ -92,7 +92,7 @@ describe("a new table in a deck whose own table's rows are 0.79 in high", () => 
 
 describe("a new table taller than its placeholder at its text's height", () => {
   it("is flagged with a size and the rows that keep it inside, and the size written clears the fault", async () => {
-    const { file } = await deckOf(tableSlide("Supers by hive", 12));
+    const { file } = await deckOf(tableSlide("Supers by hive", 13));
     const flags = flagsOf(file, 2);
     const size = /add `· text (\d+) pt`/u.exec(flags[0] ?? "")?.[1] ?? "";
     edit(file, 2, TABLE, (l) => l.replace(/ · widths /u, ` · text ${size} pt · widths `));
@@ -102,7 +102,7 @@ describe("a new table taller than its placeholder at its text's height", () => {
         l.replace(/\{[a-z0-9]+\}/gu, "{A}").replace(/\d+\.\d\d/gu, "N").replace(/\d+/gu, "K"),
       ),
       under: Number(size) < 18 && Number(size) >= 12,
-      foot: footOf(file, 2) <= 6.55,
+      foot: footOf(file, 2) < 6.555,
       after: flagsOf(file, 2),
       last: sized.text.split("\n").at(-1),
     }).toEqual({

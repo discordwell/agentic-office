@@ -63,7 +63,7 @@ async function sized(file: string, pt: number): Promise<string> {
 }
 
 it("names the largest size at which an overflowing body's words fit, and that size fits", async () => {
-  const file = await agenda("Pellmoor fair.pptx", 10);
+  const file = await agenda("Pellmoor fair.pptx", 11);
   const { flag } = body(file);
   expect(flag).toMatch(/^ {2}⚑ overflows by /u);
   const named =

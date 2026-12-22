@@ -33,7 +33,7 @@ describe("a new deck whose texts end on short last lines", () => {
   });
 
   it("offers the ↵ for a title of two lines and asks for none", async () => {
-    const { file, saved } = await newDeck('# slide · layout "Title Only"\ntitle: The kiln room needs a new door and new shelves by winter');
+    const { file, saved } = await newDeck('# slide · layout "Title Only"\ntitle: The kiln room needs a new door and four new shelves by midwinter');
     const head = readFileSync(slidePath(file, 2), "utf8").split("\n").find((l) => l.includes(" title · ")) ?? "";
     const word = / · a ↵ before "([^"]+)" would even its two lines$/u.exec(head)?.[1];
     expect({

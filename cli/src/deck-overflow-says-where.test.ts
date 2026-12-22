@@ -64,11 +64,11 @@ it("says a body's size goes at the end of its line, and so written, its words fi
 });
 
 it("says a table's size goes at the end of its line, and so written, it fits", async () => {
-  const rows = Array.from({ length: 12 }, (_, i) => `  | Member ${i + 1} | ${i + 2} | Flown twice and patched before the winter |`);
+  const rows = Array.from({ length: 13 }, (_, i) => `  | Member ${i + 1} | ${i + 2} | Flown twice and patched before the winter |`);
   const { file } = await slideOf("Kite table.pptx", ["  | Member | Kites | Notes |", ...rows]);
   const [flag] = flagsOf(file, 2);
   expect(flag).toMatch(
-    /: add `· text \d+ pt` to the end of the `\{[a-z0-9]+\} content · table 13 × 3 ·` line, or move its last \d+ rows? to another slide, to keep it inside$/u,
+    /: add `· text \d+ pt` to the end of the `\{[a-z0-9]+\} content · table 14 × 3 ·` line, or move its last \d+ rows? to another slide, to keep it inside$/u,
   );
   expect(await followed(file, flag ?? "")).toEqual([]);
 });
