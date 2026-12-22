@@ -6,6 +6,7 @@ import type { WorkbookModel } from "../sml/index.ts";
 import { keyOf } from "./cells.ts";
 import { criteriaRules } from "./criteria-engine.ts";
 import { dateRules } from "./date-engine.ts";
+import { finiteRules } from "./finite-engine.ts";
 import { hiddenRules } from "./hidden-errors.ts";
 import { textRules } from "./join-engine.ts";
 import { WHOLE } from "./lift-engine.ts";
@@ -50,6 +51,7 @@ export class EngineFormulas {
       ...dateRules,
       ...pairRules,
       ...listRules,
+      ...finiteRules,
       ["SUBTOTAL", subtotalRule(model, hidden)],
       ...hiddenRules,
     ]);
