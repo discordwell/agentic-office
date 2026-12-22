@@ -107,10 +107,8 @@ export function isRecord(labels: readonly string[], rows: readonly (readonly str
 }
 
 function tableRecords(places: readonly Place[]): VersionRecord[] {
-  const by = new Map<string, Place[]>();
-  for (const p of places)
-    if (p.cells !== undefined && p.table !== undefined) by.set(p.table, [...(by.get(p.table) ?? []), p]);
-  return [...by.values()].flatMap(([header, ...rows]): VersionRecord[] => {
+  const rowsIn = places.filter((p) => p.cells !== undefined && p.table !== undefined);
+  return [...Map.groupBy(rowsIn, (p) => p.table).values()].flatMap(([header, ...rows]): VersionRecord[] => {
     const cells = header?.cells ?? [];
     const filled = rows.filter((r) => (r.cells ?? []).some((c) => c.trim() !== ""));
     if (header === undefined || !isRecord(cells, filled.map((r) => r.cells ?? []))) return [];
