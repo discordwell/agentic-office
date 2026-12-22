@@ -9,6 +9,7 @@ import { columnLetters, columnNumber, formatA1, parseA1 } from "@agentic-office/
 import { besideLine } from "./beside-line.ts";
 import { departedLines, type Asked } from "./departs.ts";
 import { formatLines } from "./formats-said.ts";
+import type { NewError } from "./errors-now.ts";
 import { heightLines } from "./heights.ts";
 import { paperLine, printLine, type Looked, type Print } from "./print-line.ts";
 import { regionLine, type Regional } from "./region-line.ts";
@@ -257,7 +258,8 @@ export interface Facts {
   readonly moved: string[];
   /** What each sheet made as a copy of another holds. */
   readonly copied: string[];
-  readonly errors: string[];
+  /** Every cell a call left with an error it did not show before. */
+  readonly errors: readonly NewError[];
   /** Widths and heights the save set so the sheet reads whole. */
   readonly readable: string[];
   /** How each sheet a call printed prints after the save. */
@@ -281,7 +283,7 @@ export function factsAfter(
   after: WorkbookModel,
   looked: Asked,
 ): Facts {
-  const out = { moved: [] as string[], errors: [] as string[], other: [] as string[] };
+  const out = { moved: [] as string[], errors: [] as NewError[], other: [] as string[] };
   const readable: string[] = [];
   const printing = new Map<string, string>();
   const heights = new Map<string, Map<number, number>>();
@@ -298,11 +300,7 @@ export function factsAfter(
     const r = a.recalc;
     if (!r.ran) notRun.push(r.detail);
     else {
-      out.errors.push(
-        ...r.newErrors.map(
-          (e) => `${e.at} ${e.error} ${e.formula}${e.cause === null ? "" : ` (${e.cause})`}`,
-        ),
-      );
+      out.errors.push(...r.newErrors);
       for (const x of r.notComputed) {
         const at = x.at.replaceAll("$", "");
         why.set(at, x.detail);
@@ -343,7 +341,7 @@ export function factsAfter(
   return {
     moved: out.moved,
     copied: copies.map((s) => [s.what, s.facts.join("; ")].filter((x) => x !== "").join(": ")),
-    errors: once(out.errors),
+    errors: out.errors,
     readable: once(readable),
     printing: [...printing.values(), ...(paper === null ? [] : [paper])],
     other: once(out.other),

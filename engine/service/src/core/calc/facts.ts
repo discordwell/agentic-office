@@ -49,7 +49,6 @@ const NOUN: Readonly<Record<ReadAs, string>> = {
 };
 
 const TOP = 12;
-const ERRORS_LISTED = 20;
 
 export function addressOf(model: WorkbookModel, at: CellAt): string {
   const name = model.sheets.find((s) => s.key === at.sheet)?.name ?? String(at.sheet);
@@ -190,7 +189,7 @@ export function recalcFacts(i: FactsInput): Extract<RecalcFacts, { ran: true }> 
     changed: changed.length,
     bySheet: [...bySheet].map(([sheet, cells]) => ({ sheet, cells })),
     top,
-    newErrors: newErrors.slice(0, ERRORS_LISTED),
+    newErrors,
     fixedErrors,
     notComputed,
     ...(regional.length === 0 ? {} : { regional }),

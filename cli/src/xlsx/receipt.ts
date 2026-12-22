@@ -15,6 +15,7 @@ import {
   cameOut,
   cutLine,
   cutWritten,
+  errorsNow,
   factsAfter,
   faintLines,
   goneBeside,
@@ -101,17 +102,6 @@ function cutNow(
     });
   });
   return [...counted, ...written.map(cutLine), ...standIns];
-}
-
-/** Errors the save's writes made that the workbook still shows. */
-function errorsNow(errors: readonly string[], after: WorkbookModel): string[] {
-  return errors.filter((e) => {
-    const [at = ""] = e.split(" ");
-    const p = parseA1(at);
-    if (!p.ok) return true;
-    const sheet = after.sheets.find((s) => s.name === p.sheet) ?? after.sheets[0];
-    return sheet?.cells.get(p.range.top, p.range.left)?.cached?.kind === "error";
-  });
 }
 
 /** The tools' style class names, "S6", said as format.md's look words. */

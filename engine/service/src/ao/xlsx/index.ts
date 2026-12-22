@@ -9,6 +9,7 @@ export { addressesOf, CELLS, chunks, item, readsSheet, saysMore, withMore, type 
 export { anchored, mapped, origin, placed, valuesChanged } from "./changed.ts";
 export { cameOut } from "./came-out.ts";
 export { chartsLayout, type ChartsLayout } from "./charts.ts";
+export { errorsNow } from "./errors-now.ts";
 export { faintAmong, faintLine, faintLines, faintStyled } from "./contrast.ts";
 export {
   cutAmong,

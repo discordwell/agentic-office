@@ -138,7 +138,10 @@ function recalcLines(r: SheetApplied, home: string): Line[] {
   const errors =
     f.newErrors.length === 0
       ? "none"
-      : f.newErrors.map((e) => `${local(e.at)} ${e.error} (${e.formula})`).join(" · ");
+      : [
+          ...f.newErrors.slice(0, CELLS_LISTED).map((e) => `${local(e.at)} ${e.error} (${e.formula})`),
+          ...(f.newErrors.length > CELLS_LISTED ? [`and ${f.newErrors.length - CELLS_LISTED} more`] : []),
+        ].join(" · ");
   const blank =
     f.notComputed.length === 0
       ? "none"

@@ -34,6 +34,20 @@ function rowsWritten(edits: readonly SheetEdit[]): Set<number> {
   return out;
 }
 
+/** Rows that leave the same cells empty are said in one line from this many on. */
+const MANY = 3;
+
+/** Rows in order as runs: "10 to 11", "14". */
+function runs(rows: readonly number[]): string[] {
+  const out: [number, number][] = [];
+  for (const row of rows) {
+    const last = out.at(-1);
+    if (last !== undefined && last[1] + 1 === row) last[1] = row;
+    else out.push([row, row]);
+  }
+  return out.map(([a, b]) => (a === b ? String(a) : `${a} to ${b}`));
+}
+
 const listed = (xs: readonly string[]): string =>
   xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs.at(-1) ?? ""}`;
 
@@ -55,25 +69,30 @@ function tableLines(s: SheetModel, r: Region, cols: readonly number[], written: 
   const range = { top, bottom, left: cols[0] ?? left, right: cols.at(-1) ?? r.range.right };
   const another = (row: number): boolean =>
     !full.slice(1).some((col) => has(row, col)) && cols.some((col) => has(row, col) && !used.includes(col));
-  return mine
+  const gaps = mine
     .filter((row) => !another(row))
-    .flatMap((row) => {
-      const empty = full.filter((col) => !has(row, col));
-      if (empty.length === 0) return [];
-      const alone = mine.every((x) => x === row || empty.every((col) => has(x, col)));
-      const cells = empty.map((col) => {
-        const head = r.columns[col - left]?.header ?? null;
-        return `${columnLetters(col)}${row}${head === null ? "" : ` ("${head}")`}`;
-      });
-      const them = empty.length === 1 ? "its column" : "their columns";
-      const every = alone ? "every other data row" : "every data row this save did not write";
-      return [
-        `${s.name} row ${row}, which this save wrote, leaves ${listed(cells)} empty, where ${every} of ${formatA1(range, null)} fills ${them}`,
-      ];
+    .map((row) => ({ row, empty: full.filter((col) => !has(row, col)) }))
+    .filter((g) => g.empty.length > 0);
+  const line = (rows: readonly number[], empty: readonly number[]): string => {
+    const one = rows.length === 1;
+    const alone = mine.every((x) => rows.includes(x) || empty.every((col) => has(x, col)));
+    const cells = empty.map((col) => {
+      const head = r.columns[col - left]?.header ?? null;
+      return `${columnLetters(col)}${one ? String(rows[0]) : ""}${head === null ? "" : ` ("${head}")`}`;
     });
+    const them = empty.length === 1 ? "its column" : "their columns";
+    const every = alone ? "every other data row" : "every data row this save did not write";
+    const where = one ? `row ${String(rows[0])}` : `rows ${listed(runs(rows))}`;
+    return `${s.name} ${where}, which this save wrote, ${one ? "leaves" : "leave"} ${listed(cells)} empty, where ${every} of ${formatA1(range, null)} fills ${them}`;
+  };
+  return [...Map.groupBy(gaps, (g) => g.empty.join()).values()].flatMap((alike) => {
+    const rows = alike.map((g) => g.row);
+    const empty = alike[0]?.empty ?? [];
+    return rows.length < MANY ? rows.map((row) => line([row], empty)) : [line(rows, empty)];
+  });
 }
 
-/** Each row the save wrote that leaves empty a cell every other data row of its table fills, one line a row. */
+/** Each row the save wrote that leaves empty a cell every other data row of its table fills, many alike as one line. */
 export function unfilledLines(after: WorkbookModel, edits: readonly SheetEdit[]): string[] {
   return after.sheets.flatMap((s) => {
     if (s.kind !== "worksheet") return [];
