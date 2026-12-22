@@ -212,6 +212,12 @@ function unpaired(was: readonly Thing[], now: Set<Thing>, pairs: (a: Thing, b: T
   });
 }
 
+/** What a person looks for of each of the documents that one file was joined from: the rest, as a header, a contents list or a filter, a file has once and for itself. */
+const JOINED: ReadonlySet<ThingKind> = new Set([
+  ...(["sheet", "table", "chart", "picture", "text box", "shape", "diagram", "object", "equation", "pivot table", "video"] as const),
+  ...(["footnote", "endnote", "tracked change", "comment", "note", "speaker notes", "form field", "control", "signature", "attachment", "link", "bookmark"] as const),
+]);
+
 /** Fewer plain shapes and lines than this, gone from one home, were moved out of the way more often than lost. */
 const DRAWING = 3;
 const isDrawn = (t: Thing): boolean => t.kind === "shape";
@@ -264,9 +270,10 @@ const rankOf = (things: readonly Thing[]): 1 | 2 | 3 =>
 
 /**
  * What is gone, a finding a home with all it lost; a kind gone from more than HOMES homes is one finding of its own.
- * `whole`: what the old file is called where a thing's home is the file itself.
+ * `joined`: the old file is one of several that the new one was joined from.
  */
-export function goneSaid(gone: readonly Thing[]): Finding[] {
+export function goneSaid(lost: readonly Thing[], joined = false): Finding[] {
+  const gone = joined ? lost.filter((t) => JOINED.has(t.kind)) : lost;
   const kinds = [...Map.groupBy(gone, (t) => t.kind)];
   const wide = kinds.filter(([, things]) => new Set(things.map((t) => t.home)).size > HOMES);
   const wideKinds = new Set(wide.map(([kind]) => kind));

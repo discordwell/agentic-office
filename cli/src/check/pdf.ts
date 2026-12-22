@@ -34,7 +34,7 @@ const FINDERS: readonly Finder<PdfLook>[] = [
 ];
 
 /** The parts of a PDF's check. `old`: the PDF as it was, null where none is known. */
-export function pdfParts(old: Uint8Array | null, bytes: Uint8Array, env: NodeJS.ProcessEnv, limit: Limit): Part[] {
+export function pdfParts(old: Uint8Array | null, bytes: Uint8Array, env: NodeJS.ProcessEnv, limit: Limit, joined = false): Part[] {
   const read = once(async () => {
     const ports = aoPorts(env, null, limit);
     try {
@@ -49,7 +49,7 @@ export function pdfParts(old: Uint8Array | null, bytes: Uint8Array, env: NodeJS.
     async () => {
       const { now, was } = await read();
       if (typeof now === "string") return [now.startsWith("it is encrypted") ? unread(now) : unopened("a PDF reader", now)];
-      return was === null ? pdfAlone(now) : pdfChange(was, now);
+      return was === null ? pdfAlone(now) : pdfChange(was, now, joined);
     },
     async () => {
       const { now, was } = await read();

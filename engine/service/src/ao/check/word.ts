@@ -23,13 +23,14 @@ export function wordUntrue(old: OpenDocument, doc: OpenDocument, today: string):
   return untrueFindings(untrueIn({ before, after }, unseen, today));
 }
 
-export function wordChange(old: OpenDocument, doc: OpenDocument): Finding[] {
+/** `joined`: `old` is one of several that `doc` was joined from. */
+export function wordChange(old: OpenDocument, doc: OpenDocument, joined = false): Finding[] {
   const [was, now] = [wordRead(old), wordRead(doc)];
   const pairs = pairedParas(was, now);
   const holds = wordHolding(now, { was, pairs });
   return [
     ...openFindings("Word", packageFaults(old), packageFaults(doc)),
-    ...goneSaid(goneFrom(withoutFilled(wordHolding(was, null), holds), holds)),
+    ...goneSaid(goneFrom(withoutFilled(wordHolding(was, null), holds), holds), joined),
     ...chartFindings(old, doc),
     ...referenceFindings(was, now),
     ...fontFindings(was, now),

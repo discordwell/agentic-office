@@ -141,6 +141,18 @@ describe("a request's documents, held against their copies when its turn ends", 
     expect(held.text.split("\n").slice(0, 2)).toEqual(["Lettings to send.docx against Lettings.docx:", TABLE_GONE]);
   }, SLOW);
 
+  it("are held for one joined from several against each, and what one of them lost is said under its name", () => {
+    const boats = para("A boat lies in the rack that bears its number, bottom up, with its oars beneath it.");
+    write(join(work, "Boats.docx"), boats, para("Boat rules"));
+    request();
+    write(join(work, "Rules.docx"), FIRST + LAST + boats);
+    expect(stop().text.split("\n").slice(0, 3)).toEqual([
+      expect.stringMatching(/^Rules\.docx against (?:Lettings\.docx and Boats\.docx|Boats\.docx and Lettings\.docx):$/u),
+      TABLE_GONE.replace("the text:", "Lettings.docx:").replace("the file as it was", "Lettings.docx"),
+      "Mend what is wrong and leave what was meant: you decide.",
+    ]);
+  }, SLOW);
+
   it("are held as they were when a second message comes while the work runs", () => {
     request();
     write(file, FIRST + LAST);

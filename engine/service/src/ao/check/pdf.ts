@@ -148,7 +148,8 @@ function seen(old: PdfRead | null, read: PdfRead, before: (p: PageModel) => Page
   ];
 }
 
-export function pdfChange(was: PdfRead, now: PdfRead): Finding[] {
+/** `joined`: `was` is one of several that `now` was joined from. */
+export function pdfChange(was: PdfRead, now: PdfRead, joined = false): Finding[] {
   const pairs = pagesNow(was.model, now.model);
   const before = new Map([...pairs.to].map(([a, b]) => [b, a] as const));
   const here = pdfHolding(was, (p) => pageName(was.model, p));
@@ -156,7 +157,7 @@ export function pdfChange(was: PdfRead, now: PdfRead): Finding[] {
     const old = before.get(p);
     return old === undefined ? "" : pageName(was.model, old);
   };
-  return [...goneSaid(goneFrom(here, pdfHolding(now, names))), ...seen(was, now, (p) => before.get(p))];
+  return [...goneSaid(goneFrom(here, pdfHolding(now, names)), joined), ...seen(was, now, (p) => before.get(p))];
 }
 
 export const pdfAlone = (now: PdfRead): Finding[] => seen(null, now, () => undefined);

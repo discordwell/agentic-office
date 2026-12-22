@@ -54,7 +54,8 @@ function put(gone: readonly Thing[], was: SlideModel | undefined, now: SlideMode
   };
 }
 
-export function deckChange(was: DeckRead, now: DeckRead): Finding[] {
+/** `joined`: `was` is one of several that `now` was joined from. */
+export function deckChange(was: DeckRead, now: DeckRead, joined = false): Finding[] {
   const pairs = slidesNow(was.deck, now.deck);
   const before = new Map([...pairs.to].map(([a, b]) => [b, a] as const));
   const names = new Map([...pairs.to].map(([a, b]) => [b, slideName(was.deck, a)] as const));
@@ -72,7 +73,7 @@ export function deckChange(was: DeckRead, now: DeckRead): Finding[] {
     return ts.filter((t) => !meant(t)).flatMap((t) => left(t, edited));
   });
   const dropped = droppedInMerging(was.deck, now.deck, pairs);
-  return [...openFindings("PowerPoint", faults(was, was), faults(was, now)), ...goneSaid([...gone, ...dropped]), ...chartFindings(was.doc, now.doc), ...looseEnds(now, (s) => before.get(s)), ...besideFindings(now.deck, (s) => before.get(s)), ...lostLooks(was.deck, now.deck, (s) => before.get(s)), ...deckFonts(was, now)];
+  return [...openFindings("PowerPoint", faults(was, was), faults(was, now)), ...goneSaid([...gone, ...dropped], joined), ...chartFindings(was.doc, now.doc), ...looseEnds(now, (s) => before.get(s)), ...besideFindings(now.deck, (s) => before.get(s)), ...lostLooks(was.deck, now.deck, (s) => before.get(s)), ...deckFonts(was, now)];
 }
 
 export const deckAlone = (now: DeckRead): Finding[] => [...openFindings("PowerPoint", null, faults(now, now)), ...looseEnds(now, () => undefined), ...deckFonts(null, now)];

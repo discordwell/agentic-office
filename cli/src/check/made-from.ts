@@ -1,6 +1,6 @@
-// The document a new one was made from: the one of its kind most of whose content it still holds. A text is known by
-// each three words in a row, since two letters share most of their single words; a workbook by its texts, its numbers
-// and its formulas.
+// The documents a new one was made from: the one of its kind most of whose content it still holds, and, where it was
+// joined from several, each other one that the rest of it holds nearly whole. A text is known by each three words in a
+// row, since two letters share most of their single words; a workbook by its texts, its numbers and its formulas.
 import type { PdfRead } from "@agentic-office/service/ao/check";
 import { pdfRead } from "@agentic-office/service/ao/check";
 import { DEFAULT_LIMITS, openPackage, packageParts, partXml } from "@agentic-office/service/core";
@@ -13,6 +13,8 @@ type Held = ReadonlyMap<string, number>;
 
 /** The share of the old document's content that a document made from it still holds. */
 const MOST = 0.5;
+/** And the share of each further one, of what the others leave: the same letter with another date is no second source. */
+const WHOLE = 0.8;
 /** A document that holds less than this is known again by nothing. */
 const ENOUGH = 8;
 
@@ -60,23 +62,32 @@ async function heldIn(file: string, env: NodeJS.ProcessEnv): Promise<Held> {
   return counted(kind === "pdf" ? await inPdf(bytesOf(file), env) : inPackage(bytesOf(file), kind === "workbook"));
 }
 
-function shareOf(old: Held, now: Held): number {
+/** How much of `old` stands in `now`, and which share of it that is. */
+function sharedIn(old: Held, now: Held): { readonly much: number; readonly share: number } {
   let [all, both] = [0, 0];
   for (const [t, n] of old) {
     all += n;
     both += Math.min(n, now.get(t) ?? 0);
   }
-  return all < ENOUGH ? 0 : both / all;
+  return { much: both, share: all < ENOUGH ? 0 : both / all };
 }
 
-/** The one of `olds`, documents of its kind, that `file` was made from; null where it holds most of none. */
-export async function madeFrom(file: string, olds: readonly string[], env: NodeJS.ProcessEnv): Promise<string | null> {
-  if (olds.length === 0) return null;
-  const now = await heldIn(file, env);
-  let best: { readonly old: string; readonly share: number } | null = null;
-  for (const old of olds) {
-    const share = shareOf(await heldIn(old, env), now);
-    if (share >= MOST && share > (best?.share ?? 0)) best = { old, share };
+const without = (now: Held, old: Held): Held => new Map([...now].map(([t, n]) => [t, Math.max(0, n - (old.get(t) ?? 0))]));
+
+/** Those of `olds`, documents of its kind, that `file` was made from, the one that makes most of it first: a pack before
+ *  the papers in it, where they stand beside it. */
+export async function madeFrom(file: string, olds: readonly string[], env: NodeJS.ProcessEnv): Promise<readonly string[]> {
+  if (olds.length === 0) return [];
+  let now = await heldIn(file, env);
+  let left: { readonly old: string; readonly held: Held }[] = [];
+  for (const old of olds) left.push({ old, held: await heldIn(old, env) });
+  const from: string[] = [];
+  for (;;) {
+    const least = from.length === 0 ? MOST : WHOLE;
+    const [best] = left.map((o) => ({ ...o, ...sharedIn(o.held, now) })).filter((o) => o.share >= least).toSorted((a, b) => b.much - a.much);
+    if (best === undefined) return from;
+    from.push(best.old);
+    left = left.filter((o) => o.old !== best.old);
+    now = without(now, best.held);
   }
-  return best?.old ?? null;
 }

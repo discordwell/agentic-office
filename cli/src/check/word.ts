@@ -33,7 +33,7 @@ const FINDERS: readonly Finder<WordLook>[] = [
 ];
 
 /** The parts of a Word file's check. `old`: the file as it was, null where none is known. */
-export function wordParts(old: Uint8Array | null, bytes: Uint8Array, env: NodeJS.ProcessEnv, limit: Limit): Part[] {
+export function wordParts(old: Uint8Array | null, bytes: Uint8Array, env: NodeJS.ProcessEnv, limit: Limit, joined = false): Part[] {
   const now = openPackage(bytes, DEFAULT_LIMITS);
   if (!now.ok) return [() => [unopened("Word", now.refusal.detail)], () => [], () => [], () => []];
   const pages: Part = () => wordPages(old, bytes, env, limit);
@@ -41,5 +41,5 @@ export function wordParts(old: Uint8Array | null, bytes: Uint8Array, env: NodeJS
   const before = was?.ok === true ? was.doc : null;
   const others: Part = () => foundBy(FINDERS, { was: before, now: now.doc, bytes: { was: old, now: bytes }, env, limit });
   if (before === null) return [() => wordAlone(now.doc), others, () => [], pages];
-  return [() => wordChange(before, now.doc), others, () => wordUntrue(before, now.doc, today()), pages];
+  return [() => wordChange(before, now.doc, joined), others, () => wordUntrue(before, now.doc, today()), pages];
 }

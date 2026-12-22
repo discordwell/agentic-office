@@ -1,0 +1,33 @@
+// A document joined from several is held against each of them: what any one of them lost in it is said under that one's
+// name, or none where it is the document itself that others were put into, and of all else only what none of them bears
+// out, as a fault that stood in one of them is no news.
+import type { Finding } from "@agentic-office/service/ao/check";
+import { AS_IT_CAME } from "./copy-of.ts";
+
+/** A document as it was, and what an answer calls it. */
+export interface Old {
+  readonly bytes: Uint8Array;
+  readonly said: string;
+}
+
+const isGone = (f: Finding): boolean => f.key.startsWith("gone ");
+
+/** Where a finding stands that is the whole document. */
+const WHOLE = /^the (?:file|text|workbook|deck)$/u;
+
+const under = (name: string) => (f: Finding): Finding => ({
+  ...{ key: `${f.key} in ${name}`, at: WHOLE.test(f.at) ? name : `${name}, ${f.at}`, seen: f.seen, rank: f.rank },
+  fix: f.fix.replace("the file as it was", name),
+});
+
+/** What the checks of one document against `olds`, those it was joined from, find together: `each`, in their order; null where one came to no end. */
+export function together(olds: readonly Old[], each: readonly (readonly Finding[] | null)[]): Finding[] | null {
+  const found = each.flatMap((f) => (f === null ? [] : [f]));
+  if (found.length < each.length) return null;
+  const [first = [], ...rest] = found;
+  const others = rest.map((fs) => new Set(fs.map((f) => f.key)));
+  return [
+    ...olds.flatMap(({ said }, k) => (found[k] ?? []).filter(isGone).map(said === AS_IT_CAME ? (f) => f : under(said))),
+    ...first.filter((f) => !isGone(f) && others.every((keys) => keys.has(f.key))),
+  ];
+}

@@ -56,12 +56,12 @@ const plainAt = (f: Finding): Finding => ({ ...f, at: f.at.replace(/ \((?:book|c
 const FINDERS: readonly Finder<BookLook>[] = [unprefixed, repaired, errorWords, unstyled, cutSince, lowRows, printed];
 
 /** The parts of a workbook's check. `old`: the workbook as it was, null where none is known. */
-export function bookParts(old: Uint8Array | null, bytes: Uint8Array, env: NodeJS.ProcessEnv, limit: Limit): Part[] {
+export function bookParts(old: Uint8Array | null, bytes: Uint8Array, env: NodeJS.ProcessEnv, limit: Limit, joined = false): Part[] {
   const now = modelOf(bytes);
   if (typeof now === "string") return [() => [unopened("Excel", now)], () => [], () => [], () => [], () => []];
   const read = old === null ? null : modelOf(old);
   const was = typeof read === "string" ? null : read;
-  const change = once(() => (was === null ? bookAlone(now) : bookChange(was, now)));
+  const change = once(() => (was === null ? bookAlone(now) : bookChange(was, now, joined)));
   const look: BookLook = { was, now, bytes: { was: old, now: bytes }, env, limit };
   return [
     () => change().findings,

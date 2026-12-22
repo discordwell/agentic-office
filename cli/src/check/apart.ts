@@ -5,7 +5,7 @@ import { spawn } from "node:child_process";
 import { writeSync } from "node:fs";
 import { LIMIT_VAR, type Limit } from "../limit.ts";
 import type { Said } from "../verbs.ts";
-import { answerOf, checked } from "./check.ts";
+import { answerOf, checked, checkedByItself } from "./check.ts";
 import { bytesOf, kindOf } from "./kinds.ts";
 import type { Done } from "./parts.ts";
 
@@ -61,12 +61,14 @@ async function ranApart(args: readonly string[], env: NodeJS.ProcessEnv, limit: 
   return { said: answered ? { exit, text: (text?.() ?? "").trimEnd() } : null, done: done() };
 }
 
+const nameIn = (path: string): string => path.split(/[\\/]/u).at(-1) ?? path;
+
 /** A check's answer, run by `command` with its `args`, which name `file` and the file it was, until `limit`. */
 export async function checkApart(args: readonly string[], { file, against }: { readonly file: string; readonly against: string | null }, env: NodeJS.ProcessEnv, limit: Limit, command: readonly string[]): Promise<Said> {
   const { said, done } = await ranApart(args, env, limit, command, Infinity);
   if (said !== null) return said;
   const kind = kindOf(file);
-  return kind === null ? { exit: 2, text: `ao check: the check of ${file} was ended before it came to anything` } : answerOf(file.split(/[\\/]/u).at(-1) ?? file, against, kind, done, [], limit.seconds);
+  return kind === null ? { exit: 2, text: `ao check: the check of ${file} was ended before it came to anything` } : answerOf(nameIn(file), against === null ? null : nameIn(against), kind, done, [], limit.seconds);
 }
 
 /** This program as a command, once it runs as one: null in a process that only calls ao's functions. */
@@ -75,12 +77,12 @@ export const runsAs = (command: readonly string[]): void => {
   program = command;
 };
 
-/** The first `most` parts of the check of `file` against `old`, null for none, those it comes to by `limit`. */
+/** The first `most` parts of the check of `file` against `old`, null for what ao check finds by itself, those it comes to by `limit`. */
 export async function firstParts(file: string, old: string | null, most: number, env: NodeJS.ProcessEnv, limit: Limit): Promise<readonly Done[]> {
   if (program !== null) return (await ranApart(["check", file, ...(old === null ? [] : ["--against", old])], env, limit, program, most)).done.slice(0, most);
   const kind = kindOf(file);
   const done: Done[] = [];
-  if (kind !== null)
-    for await (const part of checked(kind, old === null ? null : bytesOf(old), bytesOf(file), env, limit)) if (done.push(part) >= most) break;
+  if (kind === null) return done;
+  for await (const part of old === null ? checkedByItself(file, kind, env, limit) : checked(kind, bytesOf(old), bytesOf(file), env, limit)) if (done.push(part) >= most) break;
   return done;
 }

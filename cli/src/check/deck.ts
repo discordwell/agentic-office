@@ -62,7 +62,7 @@ function ownNow(old: Uint8Array, bytes: Uint8Array, found: readonly Finding[]): 
 const FINDERS: readonly Finder<DeckLook>[] = [unseenWords, narrowLayouts, twoMarks, hanging, deckCharts];
 
 /** The parts of a deck's check. `old`: the deck as it was, null where none is known. */
-export function deckParts(old: Uint8Array | null, bytes: Uint8Array, env: NodeJS.ProcessEnv, limit: Limit): Part[] {
+export function deckParts(old: Uint8Array | null, bytes: Uint8Array, env: NodeJS.ProcessEnv, limit: Limit, joined = false): Part[] {
   const now = readOf(bytes);
   if (typeof now === "string") return [() => [unopened("PowerPoint", now)], () => [], () => [], () => []];
   const read = old === null ? null : readOf(old);
@@ -76,7 +76,7 @@ export function deckParts(old: Uint8Array | null, bytes: Uint8Array, env: NodeJS
     }
   });
   return [
-    () => (was === null || old === null ? deckAlone(now) : ownNow(old, bytes, deckChange(was, now))),
+    () => (was === null || old === null ? deckAlone(now) : ownNow(old, bytes, deckChange(was, now, joined))),
     () =>
       foundBy(FINDERS, {
         ...{ was, now, bytes: { was: old, now: bytes }, env, limit },

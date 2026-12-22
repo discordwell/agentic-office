@@ -42,26 +42,32 @@ export interface Copy {
   readonly was: string;
 }
 
-/** The copy to hold a document against: its own, or for a new one that of the document it was made from; null for neither. */
-export async function copyIn(kept: ReadonlyMap<string, string>, file: string, env: NodeJS.ProcessEnv): Promise<Copy | null> {
+/** Others of its kind among which those put into a document that was there are looked for: each is read whole. */
+const OTHERS = 10;
+
+/** The copies to hold a document against: its own, with those of the documents joined into it, or for a new one those of
+ *  the documents it was made from. */
+export async function copiesIn(kept: ReadonlyMap<string, string>, file: string, env: NodeJS.ProcessEnv): Promise<readonly Copy[]> {
   const own = kept.get(file);
-  if (own !== undefined) return { path: own, was: file };
   const like = [...kept].filter(([was]) => kindOf(was) === kindOf(file));
-  const path = await madeFrom(file, like.map(([, at]) => at), env);
-  return path === null ? null : { path, was: like.find(([, at]) => at === path)?.[0] ?? path };
+  const from = own !== undefined && (like.length === 1 || like.length > OTHERS + 1) ? [] : await madeFrom(file, like.map(([, at]) => at), env);
+  const copies = from.map((path) => ({ path, was: like.find(([, at]) => at === path)?.[0] ?? path }));
+  if (own === undefined) return copies;
+  const itself = { path: own, was: file };
+  return copies.some((c) => c.path === own) ? [itself, ...copies.filter((c) => c.path !== own)] : [itself];
 }
 
 /** What an answer calls a document's own copy. */
 export const AS_IT_CAME = "the file as it was when this request came";
 
-/** That copy in this session's folder, and what an answer calls it; null too for a document that stands as it came, or
- *  that was there and not copied. */
-export async function copyFor(path: string, env: NodeJS.ProcessEnv): Promise<{ readonly path: string; readonly said: string } | null> {
+/** Those copies in this session's folder, and what an answer calls each; none too for a document that stands as it came,
+ *  or that was there and not copied. */
+export async function copiesFor(path: string, env: NodeJS.ProcessEnv): Promise<readonly { readonly path: string; readonly said: string }[]> {
   const [file, dir] = [resolve(path), ownCopies(env)];
-  if (dir === null || linesIn(join(dir, "left")).includes(file)) return null;
-  const copy = await copyIn(keptIn(dir), file, env);
-  if (copy === null || readFileSync(copy.path).equals(readFileSync(file))) return null;
-  return { path: copy.path, said: copy.was === file ? AS_IT_CAME : basename(copy.was) };
+  if (dir === null || linesIn(join(dir, "left")).includes(file)) return [];
+  const copies = await copiesIn(keptIn(dir), file, env);
+  if (copies.some((c) => readFileSync(c.path).equals(readFileSync(file)))) return [];
+  return copies.map((c) => ({ path: c.path, said: c.was === file ? AS_IT_CAME : basename(c.was) }));
 }
 
 /** The answer of a look at `file`. Pages it was first to draw beside a document with no folder, which no close takes

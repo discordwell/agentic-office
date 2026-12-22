@@ -25,11 +25,11 @@ function sheetsGone(was: WorkbookModel, still: ReadonlyMap<SheetModel, SheetMode
     .map((s): Thing => ({ kind: "sheet", home: "the workbook", same: s.name, words: s.name, place: "", beside: [] }));
 }
 
-function gone(was: BookRead, now: BookRead, still: ReadonlyMap<SheetModel, SheetModel>): Finding[] {
+function gone(was: BookRead, now: BookRead, still: ReadonlyMap<SheetModel, SheetModel>, joined: boolean): Finding[] {
   const oldName = new Map([...still].map(([a, b]) => [b, a.name] as const));
   const homes = new Set([...still.keys()].map((s) => `sheet "${s.name}"`));
   const lost = goneFrom(bookHolding(was), bookHolding(now, (s) => oldName.get(s) ?? s.name));
-  return goneSaid([...sheetsGone(was.model, still), ...lost.filter((t) => homes.has(t.home) || !t.home.startsWith('sheet "'))]);
+  return goneSaid([...sheetsGone(was.model, still), ...lost.filter((t) => homes.has(t.home) || !t.home.startsWith('sheet "'))], joined);
 }
 
 /** A chart's reference, "Costs!$B$5:$B$9", as the old workbook's sheet and area; null for one that names no cells of it. */
@@ -73,8 +73,8 @@ const unseen = (was: WorkbookModel | null, now: WorkbookModel, old: (s: SheetMod
     return s.kind === "worksheet" && s.state === "visible" ? faintFindings(was === null || sheet === undefined ? null : { model: was, sheet }, now, s) : [];
   });
 
-/** `was`: the workbook as it was. */
-export function bookChange(was: BookRead, now: BookRead): BookChange {
+/** `was`: the workbook as it was; `joined`: one of several that `now` was joined from. */
+export function bookChange(was: BookRead, now: BookRead, joined = false): BookChange {
   const still = sheetsNow(was.model, now.model);
   const each = (find: (s: SheetModel, to: SheetModel) => RowMap): ((s: SheetModel) => RowMap) => {
     const maps = new Map<SheetModel, RowMap>();
@@ -93,7 +93,7 @@ export function bookChange(was: BookRead, now: BookRead): BookChange {
     findings: [
       ...opensFindings(was, now),
       ...shiftedIn(x, reader(was.model)),
-      ...gone(was, now, still),
+      ...gone(was, now, still, joined),
       ...chartFindings(was.doc, now.doc),
       ...cellFindings(x, now.model),
       ...[...still].flatMap(([s, to]) => (s.kind === "worksheet" ? blankFindings(to, rows(s)) : [])),
