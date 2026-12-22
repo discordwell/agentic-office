@@ -57,6 +57,22 @@ function moveText(line: string, side: string, by: number, foot: number | null): 
   return left < LEAST_H ? null : `${write} and \`h ${left.toFixed(2)}\` for \`h ${h}\``;
 }
 
+/** The most a table or a chart made smaller is kept in from the edge it ran past. */
+const MARGIN = 0.5;
+
+/**
+ * What to write to keep a table or a chart that runs past the slide's `side` on it: as far from its right edge as it
+ * starts from the left, or half an inch, where it stands; one that would lose half its size that way is moved.
+ */
+function ontoSlide(line: string, side: string, size: { readonly w: number; readonly h: number } | null): string {
+  const [x = 0, y = 0, w = 0, h = 0] = (BOX.exec(line) ?? []).slice(1).map(Number);
+  const [key, from, was, whole] = side === "right" ? (["w", x, w, size?.w ?? 0] as const) : (["h", y, h, size?.h ?? 0] as const);
+  const to = whole - from - Math.max(0, Math.min(from, MARGIN));
+  if ((side !== "right" && side !== "bottom") || to < was / 2) return "move it onto the slide, or make it smaller";
+  const written = `write \`${key} ${to.toFixed(2)}\` for \`${key} ${was.toFixed(2)}\``;
+  return `${written}, which ${key === "w" && /^\s*\{\w+\} table\b/u.test(line) ? "narrows its columns alike" : "keeps it on the slide"}`;
+}
+
 /** A fault's own words, after the ⚑ its line starts with. */
 const plain = (f: Standing): string => f.text.replace(/^⚑ /u, "");
 /** What a ⚑ line says to write, after what it found. */
@@ -158,7 +174,8 @@ function brokenTold(f: Standing, lines: readonly string[]): Told | null {
   return { seen: `its word "${word}" is broken over two lines`, fix, rank: 1 };
 }
 
-function toldOf(f: Standing, lines: readonly string[], foot: number | null): Told | null {
+function toldOf(f: Standing, lines: readonly string[], slide: { readonly w: number; readonly h: number } | null): Told | null {
+  const foot = slide?.h ?? null;
   const text = plain(f);
   const size = f.size ?? 0;
   const own = arrowTold(f, lines) ?? brokenTold(f, lines);
@@ -180,6 +197,11 @@ function toldOf(f: Standing, lines: readonly string[], foot: number | null): Tol
         : { seen: text.split("; ")[0]?.replace(/^words/u, "its words") ?? text, fix: afterSemi(text), rank: 1 };
     case "past its place":
       return { seen: text.slice(0, text.indexOf(": ")), fix: afterColon(text), rank: 1 };
+    case "off an edge": {
+      const side = /past the slide's (\w+) edge/u.exec(text)?.[1] ?? "right";
+      if (size < SEEN) return null;
+      return { seen: `it runs ${size.toFixed(2)} in past the slide's ${side} edge, which cuts it off`, fix: ontoSlide(lines[lineOfPiece(lines, pieceOf(f))] ?? "", side, slide), rank: 1 };
+    }
     case "words unseen":
       return { seen: "a viewer can hardly read its words, in nearly the colour behind them", fix: afterColon(text), rank: 1 };
     case "under words":
@@ -214,11 +236,10 @@ export function deckLeft(last: readonly FaultLine[], now: DeckBase): StillFault[
       .map(pieceOf),
   );
   const size = slideSizeIn(now.files["deck.md"]);
-  const foot = size?.h ?? null;
   return standing.flatMap((f): StillFault[] => {
     if (comesOf(f, over)) return [];
     const lines = (now.files[f.file] ?? "").split("\n");
-    const told = toldOf(f, lines, foot);
+    const told = toldOf(f, lines, size);
     if (told === null) return [];
     const slide = now.slides.find((s) => s.anchor === f.anchor);
     const words = wordsOf(lines, pieceOf(f));

@@ -20,6 +20,8 @@ const FORMS: readonly (readonly [RegExp, (m: readonly string[], named: Named) =>
   [/^move its line above \{(\w+)\}'s, which draws it behind$/iu, ([, a = ""], named) => `Send it behind ${named(a)}`],
   [/^delete `[^`]*` from its line$/iu, () => "Take the size set on it off, so it takes its placeholder's"],
   [/^write `([wh]) (\S+)` for `[wh] (\S+)`, which keeps it whole/iu, ([, side = "", to, was]) => `Set its ${SIDES[side] ?? side} at ${to} in, not ${was} in, which keeps the word whole, or its text smaller`],
+  [/^write `w (\S+)` for `w (\S+)`, which narrows its columns/iu, ([, to, was]) => `Narrow its columns to ${to} in together, from ${was} in`],
+  [/^write `([wh]) (\S+)` for `[wh] (\S+)`, which keeps it on/iu, ([, side = "", to, was]) => `Set its ${SIDES[side] ?? side} at ${to} in, not ${was} in`],
   [/^write its words, or delete the line$/iu, () => "Write its words, or delete it"],
 ];
 

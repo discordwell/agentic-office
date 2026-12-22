@@ -65,6 +65,14 @@ describe("ao check on a deck against the deck as it was", () => {
     ]);
   });
 
+  it("names a table that runs past the slide's edge, with the width that keeps it on, and not one that did before", async () => {
+    const wide = (w: number): Uint8Array => smallDeck("Hives", [slide("Honey", [{ kind: "table", name: "Jars", box: box(0.6, 2, w, 1.2), rows: [["Hive", "Jars"], ["North", "9"], ["South", "7"]] }])]);
+    expect(await findings(wide(13.1), wide(12.1))).toEqual([
+      `- slide 1, table 3 × 2 "Hive Jars": it runs 0.37 in past the slide's right edge, which cuts it off. Narrow its columns to 12.23 in together, from 13.10 in.`,
+    ]);
+    expect(await findings(wide(13.1), wide(13.1))).toEqual([]);
+  });
+
   it("names an arrow left with nothing at its end", async () => {
     const chart = (...pieces: GPiece[]): Uint8Array => smallDeck("Hives", [slide("From comb to jar", pieces)]);
     const old = chart(step("Cut", 1, 3), step("Spin", 5, 3), joined("Cut", "Spin", [2.6, 3.4, 2.4, 0]));

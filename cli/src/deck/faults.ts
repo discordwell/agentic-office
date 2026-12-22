@@ -1,6 +1,6 @@
 // The faults a reply must answer: each ⚑ overflow, words over or under another piece (the engine's overlap, a drawing's
 // ink, a piece in front, a line more), words a viewer cannot read on what is behind them, words or ink past a slide's
-// edge, a word its box breaks inside itself, a table past its place, an empty placeholder, a placeholder's text set
+// edge, a word its box breaks inside itself, a table past its place, a table or a chart past the slide's edge, an empty placeholder, a placeholder's text set
 // under its body's size and a picture on the slide masters that a title's or a body's words run into, by a key that
 // stays while the fault does, with its size in inches where it has one.
 // ao open keeps the file's own; each save's receipt ends with those new since then that the file still has, on every
@@ -47,6 +47,10 @@ const UNSEEN = /^ *⚑ a viewer can hardly read these words, /u;
 
 /** A picture on the slide masters past the slide's edge, or a slide's title or body running into it (master-met.ts). */
 const ON_MASTER = /^ *⚑ (?:it runs (\d+\.\d\d) in past the slide's|the words of .+ run into it: )/u;
+
+/** A table or a chart whose own box runs past the slide's edge, which cuts figures off; a picture or a shape may be meant to. */
+const PAST_SLIDE = /^ *⚑ (\d+\.\d\d) in past the slide's (?:left|top|right|bottom) edge/u;
+const OF_FIGURES = /^\{[a-z0-9]+\} (?:table|chart)\b/u;
 
 /** A piece line's words or ink drawn past an edge (drawn.ts): of a picture with its ink named, the ink's alone. */
 function pastOf(
@@ -150,6 +154,9 @@ function ownOf(text: string): Found[] {
         line: i + 1,
         size: master[1] === undefined ? null : Number(master[1]),
       });
+    const off = piece !== null && OF_FIGURES.test(piece.head) ? PAST_SLIDE.exec(l) : null;
+    if (off !== null && piece !== null)
+      out.push({ piece: piece.head, key: `${piece.anchor}>off an edge`, text: l.trim(), line: i + 1, size: Number(off[1]) });
     if (EMPTY.test(l) && piece !== null)
       out.push({
         piece: piece.head,
