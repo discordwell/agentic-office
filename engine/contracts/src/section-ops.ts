@@ -25,6 +25,7 @@ export const SetSectionSchema: Schema<SetSection> = z.strictObject({
   op: z.literal("set_section"),
   anchor: AnchorIdSchema,
   after: opt(z.literal(true)),
+  start: opt(z.enum(["nextPage", "continuous", "evenPage", "oddPage"])),
   ...PAGE_LAYOUT,
   linked: opt(headersAndFooters),
   own: opt(headersAndFooters),

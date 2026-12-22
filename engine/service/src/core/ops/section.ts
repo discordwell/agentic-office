@@ -270,8 +270,10 @@ export function resolveSection(
     ),
   );
   const renumbered = page.numbersFrom !== was.numbersFrom;
+  const start = op.start ?? was.start;
   const alone =
     firstPage === null &&
+    start === was.start &&
     page.width === was.width &&
     page.height === was.height &&
     page.columns === was.columns &&
@@ -294,7 +296,7 @@ export function resolveSection(
     sect: at.sect,
     props: same
       ? null
-      : setupChildren(at.n, at.sect, page, was.start, wAt(at.n.t, at.sect), false, firstPage),
+      : setupChildren(at.n, at.sect, page, start, wAt(at.n.t, at.sect), false, firstPage),
     numbers: tracked && renumbered ? { alone } : null,
     unlink,
     copies,

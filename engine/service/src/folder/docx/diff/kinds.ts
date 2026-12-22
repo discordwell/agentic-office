@@ -3,6 +3,7 @@ import type { Anchored, BaseEntry } from "./base.ts";
 import { boxRead } from "./box-lines.ts";
 import { lineText } from "./line.ts";
 import { readOnly, rowLineSaid, tableShape } from "./problems.ts";
+import { isSectionLine, startOf } from "./sections.ts";
 import { tableInstead, tableTag, takesTag, type Given } from "./table-tag.ts";
 
 const fixedKinds = new Set(["table", "opaque", "section_mark"]);
@@ -33,15 +34,19 @@ export function kindProblem(
     const box = line.kind === "fixed" ? boxRead(b.block, was?.raw ?? "", line.raw) : null;
     if (box !== null) return "refused" in box ? box.refused : null;
     const held = b.block.kind === "opaque" && b.block.words !== undefined;
-    // Where the line shows its section's page setup in [ ], the setup changes there.
+    // Where the line shows its section's page setup in [ ], the setup changes there, and its words say how the next starts.
     const shown = was?.meta !== undefined;
+    if (shown && b.block.kind === "section_mark" && isSectionLine(line)) {
+      const typed = startOf(line.raw);
+      return "refused" in typed ? typed.refused : null;
+    }
     return readOnly(
       b.block.kind === "table"
         ? `{${b.anchor}} is a table: its ⟦table · …⟧ stays as it was, and its look, a table style's name too, goes in the [ ] before ⟦table⟧.`
         : b.block.kind !== "section_mark"
           ? `{${b.anchor}} describes an object of the document; the line stays as it was.${held ? " The words in its quotes are the object's own, which a save keeps: say in your reply that they are changed in Word." : ""}`
           : shown
-          ? `{${b.anchor}} is a section break: its ⟦section break · …⟧ stays as it was, and its section's page setup changes in the [ ] before it.`
+          ? `{${b.anchor}} is a section break: its ⟦section break · next page⟧ says how the next section starts (or continuous, even page, odd page), and its section's page setup changes in the [ ] before it.`
             : `{${b.anchor}} is a section break: a save cannot change a section's page setup (orientation, size, margins, columns) yet. Keep the line as it was, and say in your reply that the page setup is not changed.`,
     );
   }

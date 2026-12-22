@@ -95,6 +95,19 @@ const STARTS: Readonly<Record<string, SectionStart>> = {
   "odd page": "oddPage",
 };
 
+/** How the section after a ⟦section break · …⟧ starts by the line's words, or why they name none. */
+export function startOf(raw: string): { readonly start: SectionStart } | { readonly refused: Refusal } {
+  const typed = SECTION_LINE.exec(raw)?.[1]?.trim().toLowerCase();
+  const start = typed === undefined ? "nextPage" : STARTS[typed];
+  return start !== undefined
+    ? { start }
+    : {
+        refused: refusal(
+          `⟦section break · ${typed ?? ""}⟧ says only how the next section starts: next page, continuous, even page or odd page. A section's page setup goes in the [ ] of the line where it ends, as [landscape] ⟦section break · next page⟧ for a landscape section that ends there.`,
+        ),
+      };
+}
+
 const NEW_NUMBERS =
   "A new ⟦section break⟧ line's [ ] restarts no page numbers in the save that makes it: save the break without page numbers from N, then write it in the [ ] of the break's line. To number the section after the break from N, write it on the line where that section ends.";
 
@@ -110,14 +123,8 @@ export function newSection(
 ): { readonly block: NewBlock; readonly links: PageSetup } | { readonly refused: Refusal } {
   if (!sw.expressible.has("set_section"))
     return { refused: refusal("A save cannot add a section break here.") };
-  const typed = SECTION_LINE.exec(line.raw)?.[1]?.trim().toLowerCase();
-  const start = typed === undefined ? "nextPage" : STARTS[typed];
-  if (start === undefined)
-    return {
-      refused: refusal(
-        `⟦section break · ${typed ?? ""}⟧ says only how the next section starts: next page, continuous, even page or odd page. A section's page setup goes in the [ ] of the line where it ends, as [landscape] ⟦section break · next page⟧ for a landscape section that ends there.`,
-      ),
-    };
+  const typed = startOf(line.raw);
+  if ("refused" in typed) return typed;
   const words = wordsOf(line);
   if ("refused" in words) return words;
   if (words.words.numbersFrom !== undefined) return { refused: refusal(NEW_NUMBERS) };
@@ -126,7 +133,7 @@ export function newSection(
   return {
     block: {
       text: "",
-      section: { start, ...(Object.keys(setup).length === 0 ? {} : { setup }) },
+      section: { start: typed.start, ...(Object.keys(setup).length === 0 ? {} : { setup }) },
     },
     links: { ...(own === undefined ? {} : { own }), ...(linked === undefined ? {} : { linked }) },
   };

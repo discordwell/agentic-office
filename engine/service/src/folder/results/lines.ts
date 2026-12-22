@@ -61,12 +61,16 @@ function sectionWords(op: SetSection): string {
   const turned = op.orientation !== undefined && op.margins === undefined;
   const setup = setupSaid(rest);
   const margins = turned ? ", the margins turned with the page" : "";
+  const start =
+    op.start === undefined
+      ? []
+      : [`${op.after === true && setup === "" ? "the lines after it start" : "its section starts"} on ${startSaid(op.start)}`];
   const page = setup === "" ? [] : [`page setup of its section: ${setup}${margins}`];
   const first =
     op.firstPage === true
       ? ["its first page's own header and footer start empty: header-footer.md shows their lines"]
       : [];
-  return [...page, ...ownWords(own), ...first].join("; ");
+  return [...page, ...start, ...ownWords(own), ...first].join("; ");
 }
 
 /**

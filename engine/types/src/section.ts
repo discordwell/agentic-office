@@ -54,6 +54,8 @@ export interface SetSection extends PageSetup {
    * of its own to name it by.
    */
   readonly after?: true;
+  /** How the section starts after the one before it: Word's Section start. */
+  readonly start?: SectionStart;
   /**
    * Headers and footers made new where the section has none of its own of that kind, as Word's Insert > Header does:
    * each one empty paragraph in the Header or Footer style, untracked in either mode. The receipt names each one's

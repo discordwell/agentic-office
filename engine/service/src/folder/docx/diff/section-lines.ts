@@ -1,13 +1,13 @@
 // One sequence's section lines in a save: each ⟦section break⟧ line's [ ] and the body's last line against the base's,
 // and a new break line where walk.ts makes its run's insert.
 import type { FolderChange, FolderSwitches, LineAt } from "@agentic-office/contracts/folder";
-import type { AnchorId, DocOp, NewBlock, SetSection } from "@agentic-office/types";
+import type { AnchorId, DocOp, NewBlock, SectionStart, SetSection } from "@agentic-office/types";
 import type { BaseView } from "./base.ts";
 import type { Collect } from "./collect.ts";
 import { lineText } from "./line.ts";
 import { problem, readOnly } from "./problems.ts";
 import { emptySection, END, type Links, type SectionPlan } from "./section-plan.ts";
-import { endOfBase, isSectionLine, newSection, setupChange, type Fixed } from "./sections.ts";
+import { endOfBase, isSectionLine, newSection, setupChange, startOf, type Fixed } from "./sections.ts";
 import type { Seq } from "./seq.ts";
 
 export { isSectionLine } from "./sections.ts";
@@ -47,6 +47,56 @@ function setup(
   return o.change;
 }
 
+/** The words of a kept break's line that ask another start of the section after it. */
+interface NextStart {
+  readonly anchor: AnchorId;
+  readonly at: LineAt;
+  readonly start: SectionStart;
+}
+
+/**
+ * Each kept break's line whose words ask another start of the section after it, by the entry of the line where that
+ * section ends (END: the document's last line). Refused where the save also puts a break into that section or takes its
+ * own out, as the section that starts there is then another.
+ */
+function nextStarts(view: BaseView, seq: Seq, sw: FolderSwitches, out: Collect): Map<number, NextStart> {
+  const starts = new Map<number, NextStart>();
+  if (!sw.expressible.has("set_section")) return starts;
+  const marks = (view.groups.get("body") ?? []).filter((b) => b.block.kind === "section_mark");
+  const lines = seq.entries.flatMap((e, k) => (!e.refused && isSectionLine(e.line) ? [{ e, k }] : []));
+  lines.forEach(({ e }, i) => {
+    const was = e.base?.line.kind === "fixed" ? startOf(e.base.line.raw) : null;
+    const now = startOf(isSectionLine(e.line) ? e.line.raw : "");
+    if (e.base === null || was === null || "refused" in was || "refused" in now) return;
+    if (was.start === now.start) return;
+    const next = lines[i + 1];
+    const mark = marks[marks.indexOf(e.base) + 1];
+    if (next === undefined ? mark === undefined : next.e.base !== null && next.e.base === mark)
+      starts.set(next?.k ?? END, { anchor: e.base.anchor, at: e.line.at, start: now.start });
+    else
+      out.problems.push(problem(readOnly(SPLIT), e.line.at, lineText(e.line), lineText(e.base.line)));
+  });
+  return starts;
+}
+const SPLIT =
+  "The section after this break is another once this save's own breaks are made or taken out, so how it starts is a save of its own: keep this line as it was, save, then write how the section after it starts.";
+
+/** The change of the section line at `k` with the start its section is asked, which it takes from `starts`. */
+function started(c: FolderChange | null, starts: Map<number, NextStart>, k: number): FolderChange | null {
+  const next = starts.get(k);
+  const op = c?.c === "format" ? c.ops[0] : undefined;
+  if (c?.c !== "format" || next === undefined || op?.op !== "set_section") return c;
+  starts.delete(k);
+  return { ...c, ops: [{ ...op, start: next.start }] };
+}
+
+const startAlone = ({ anchor, at, start }: NextStart): FolderChange => ({
+  c: "format",
+  anchor,
+  at,
+  ops: [{ op: "set_section", anchor, after: true, start }],
+});
+
 /**
  * Each section's line against its base line: a changed [ ] is its section's set_section, or a refusal. The end
  * line's goes on a kept block of the last part; on a new one, it is returned for the insert that makes it.
@@ -58,22 +108,31 @@ export function sectionSetups(
   plan: SectionPlan,
   out: Collect,
 ): LastSetup | null {
+  const starts = nextStarts(view, seq, sw, out);
   seq.entries.forEach((e, k) => {
     const b = e.base;
     if (e.refused || b === null || b.block.kind !== "section_mark" || !isSectionLine(e.line))
       return;
     const was = b.line.kind === "fixed" ? b.line : undefined;
-    const c = setup(e.line, was, b.anchor, sw, out, plan.links.get(k));
+    const c = started(setup(e.line, was, b.anchor, sw, out, plan.links.get(k)), starts, k);
     if (c !== null) out.change(out.key(e.line.at), c);
   });
   const end = endOfBase(view);
   if (seq.group === "body" && seq.end === undefined && end !== null)
     out.notes.push({ note: "end_kept", at: end.line.at });
-  if (seq.end === undefined || end === null) return null;
+  // A start no section line's own change took is told on its break's line.
+  const alone = (): void => {
+    for (const s of starts.values()) out.change(out.key(s.at), startAlone(s));
+  };
+  if (seq.end === undefined || end === null) {
+    alone();
+    return null;
+  }
   const last = plan.last ?? { anchor: end.anchor };
   // A new block has no anchor yet: the insert that makes it takes the set_section (walk.ts).
   const anchor = "anchor" in last ? last.anchor : end.anchor;
-  const c = setup(seq.end, end.line, anchor, sw, out, plan.links.get(END));
+  const c = started(setup(seq.end, end.line, anchor, sw, out, plan.links.get(END)), starts, END);
+  alone();
   if (c?.c !== "format") return null;
   const op = c.ops[0];
   if (op?.op !== "set_section") return null;
