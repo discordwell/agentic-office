@@ -27,7 +27,7 @@ import {
 import { tokensMatchText } from "@agentic-office/contracts/marks";
 import { END_LINE } from "../docx/parse/line.ts";
 import { markerDefaults } from "../docx/render/body.ts";
-import type { DecidedText } from "./decided.ts";
+import { textOf, type DecidedText } from "./decided.ts";
 import { asTurned, keptMarks, linkDiffers, type StyleMarks } from "./kept-marks.ts";
 import { coreFault, problem } from "./problems.ts";
 import { KIND, readFault } from "./read-faults.ts";
@@ -365,7 +365,12 @@ export function readsAsFolder(
       problems.push(coreFault(at, `readback: ${what}`, a === undefined ? null : lineText(a)));
       break;
     }
-    const text = o.decided?.get(r.anchor);
+    const text = textOf(
+      o.decided,
+      a.anchor,
+      r.anchor,
+      (t) => a.kind === "block" && plain(a.text, notes.wrote) === compared(t, notes.wrote),
+    );
     const seen =
       text === undefined
         ? differs(a, r, a.anchor === "new" ? undefined : wasBy.get(a.anchor), notes, {

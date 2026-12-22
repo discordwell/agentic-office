@@ -74,6 +74,10 @@ function withoutTyped(now: readonly Unit[], words: string): Unit[] {
   return i < 0 || j < 0 ? [...now] : [...now.slice(0, i), ...now.slice(j)];
 }
 
+/** A line's words without the first `words` in them. */
+export const wordsOut = (text: readonly InlineToken[], words: string): InlineToken[] =>
+  tokensOfUnits(withoutTyped(unitsOf(text), words));
+
 /**
  * Where a pending insertion's words start in a text: at its place, where they stand there, else where they stand
  * once; null where they stand twice and its place is not known.
@@ -136,7 +140,7 @@ export function rejectTouch(base: Anchored, now: Anchored, p: PendingChange): Re
     const refusal = said(
       `The reject puts "${short(p.text)}" back in this line itself, so a save would write those words twice: leave them out of your line and edit the rest, ${LEAVE}.`,
     );
-    return { refusal, text: tokensOfUnits(withoutTyped(unitsOf(now.text), p.text)) };
+    return { refusal, text: wordsOut(now.text, p.text) };
   }
   const from = b.indexOf(p.text);
   if (p.kind !== "insertion" || from < 0 || p.text === "") return { refusal: OTHER, text: null };

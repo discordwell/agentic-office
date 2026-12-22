@@ -2,7 +2,8 @@
 // A reject changes its line, which the agent left as it was, so such a line reads back as the decision's text; a row
 // whose cell it changed, and a block it added or took out, are left out. A decision the save's text follows on its
 // line (plan/decided.ts) leaves the line as the agent wrote it, which reads back so; a comment written after the
-// decisions (plan/restored.ts) leaves the line's text as they left it. The reject of a format change leaves the text and
+// decisions (plan/restored.ts) leaves the line's text as they left it. A line the save moves after its decision reads at
+// its new place as the decision's text too, where the agent left its words as they were (textOf). The reject of a format change leaves the text and
 // takes the look back, which the receipt's changed blocks do not name: its line is the one the base lists it under.
 import type { Applied, ProjectedBlock } from "@agentic-office/contracts";
 import type { FolderBase } from "@agentic-office/contracts/folder";
@@ -51,7 +52,8 @@ export function decidedOf(
     for (const u of r.changed) {
       const line = lineOf(u.anchor);
       if (!review) {
-        if (u.change !== "comment" && (texts.has(line) || lines.has(line))) edited.add(line);
+        const goes = u.change === "deleted" && line === u.anchor;
+        if (u.change !== "comment" && !goes && (texts.has(line) || lines.has(line))) edited.add(line);
       } else if (u.change === "text" && line === u.anchor)
         texts.set(line, { before: texts.get(line)?.before ?? u.before, after: u.after });
       else if (u.change === "text" || u.change === "inserted" || u.change === "deleted")
@@ -64,4 +66,19 @@ export function decidedOf(
     lines.delete(l);
   }
   return { texts, lines };
+}
+
+/**
+ * The decision's text of the line that shows block `now`, which the agent wrote under `wrote`: the block's own, or, of
+ * a line that moved, its old block's where the line still has the words it had (`held`).
+ */
+export function textOf(
+  texts: ReadonlyMap<string, DecidedText> | undefined,
+  wrote: string,
+  now: string,
+  held: (before: string) => boolean,
+): DecidedText | undefined {
+  const own = texts?.get(now);
+  const old = wrote === now ? undefined : texts?.get(wrote);
+  return own ?? (old !== undefined && held(old.before) ? old : undefined);
 }
