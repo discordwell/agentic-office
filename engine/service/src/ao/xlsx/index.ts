@@ -9,7 +9,7 @@ export { anchored, mapped, origin, placed, valuesChanged } from "./changed.ts";
 export { cameOut } from "./came-out.ts";
 export { chartsLayout, type ChartsLayout } from "./charts.ts";
 export { faintLines } from "./contrast.ts";
-export { cutLine, cutWritten, hashLine, hashRows } from "./cut.ts";
+export { cutLine, cutWritten, hashLine, hashRows, standInSaid } from "./cut.ts";
 export { bookCopied, copiesAsked, copyCall, isCopy, type CopyEdit } from "./copy-lines.ts";
 export { bookEdits } from "./diff-book.ts";
 export { same } from "./diff-ctx.ts";

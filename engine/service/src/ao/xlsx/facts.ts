@@ -5,6 +5,7 @@
 import { columnLetters, formatA1, parseA1, type Area } from "@agentic-office/types";
 import { narrowColumns } from "../../core/regions/index.ts";
 import type { SheetModel, Validation, WorkbookModel } from "../../core/sml/index.ts";
+import { standInSaid } from "./cut.ts";
 import { manyText, ruleGroups } from "./rule-groups.ts";
 import { shownText, typed } from "./text.ts";
 
@@ -144,7 +145,8 @@ function keptLines(
 
 /** Columns too narrow for what they show, as Excel prints them: "B: 3 cells show ### (width 9, needs 12)". */
 function narrowLine(model: WorkbookModel, sheet: SheetModel): string[] {
-  const narrow = narrowColumns(model, sheet).map((n) => {
+  const columns = narrowColumns(model, sheet);
+  const narrow = columns.map((n) => {
     const what = [
       ...(n.cells > 0 ? [`${n.cells} show ###`] : []),
       ...(n.cut > n.further ? [`${n.cut - n.further} texts cut off by the next cell`] : []),
@@ -152,7 +154,9 @@ function narrowLine(model: WorkbookModel, sheet: SheetModel): string[] {
     ].join(", ");
     return `${columnLetters(n.col)} ${what} (width ${Math.round(n.width * 10) / 10}, needs ${n.needs})`;
   });
-  return narrow.length === 0 ? [] : [`# too narrow in print: ${counted(narrow, 12)}`];
+  const by = columns.find((n) => n.standIn !== null)?.standIn ?? null;
+  const said = by === null ? "" : ` · ${standInSaid(by)}`;
+  return narrow.length === 0 ? [] : [`# too narrow in print: ${counted(narrow, 12)}${said}`];
 }
 
 /**

@@ -17,6 +17,7 @@ import {
   factsAfter,
   faintLines,
   hashLine,
+  standInSaid,
   hashRows,
   lookedCells,
   looksKept,
@@ -66,10 +67,12 @@ function cutNow(
     after,
     edits.map((e) => ("sheet" in e ? { ...e, sheet: named(e.sheet) } : e)),
   );
+  const standIns = new Set(written.flatMap((w) => (w.standIn === null ? [] : [standInSaid(w.standIn)])));
   const counted = after.sheets.flatMap((s) => {
     if (s.kind !== "worksheet") return [];
     const old = was(s);
     return narrowColumns(after, s).flatMap((n) => {
+      if (n.standIn !== null && n.cut > (old.get(n.col)?.cut ?? 0)) standIns.add(standInSaid(n.standIn));
       const mine = written.find((w) => w.sheet === s && w.col === n.col)?.rows.length ?? 0;
       const [hashes, cut] = [
         n.cells - (old.get(n.col)?.cells ?? 0),
@@ -87,7 +90,7 @@ function cutNow(
       ];
     });
   });
-  return [...counted, ...written.map(cutLine)];
+  return [...counted, ...written.map(cutLine), ...standIns];
 }
 
 /** Errors the save's writes made that the workbook still shows. */

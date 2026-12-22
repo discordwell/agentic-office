@@ -1,12 +1,13 @@
 // How wide a cell's shown value is against its column. Excel measures a column in digits of the default font, plus 5
 // pixels of padding (5/7 of a digit at Calibri 11). A number or a date in a format other than General that is wider
 // than its column shows "###"; General drops digits to fit, and text runs into the next cell, or is cut off where
-// that cell holds something, as print shows it. A cell's text is measured with its face's advances from the font
-// pack, in digits of the default font. For a face the pack lacks, the count inferred from Calibri's metrics: a
-// character is one digit wide, a narrow one half, a capital 1.2 and M, W, m, w, @ and % 1.6, times the cell's font
+// that cell holds something, as print shows it. A cell's text is measured with its face's advances, or those of the
+// face nearest to it (near.ts), in digits of the default font; text is cut off only where it would be at the least the
+// face is likely to take. The lines wrapped text takes are counted by the character (textWidth), inferred from
+// Calibri's metrics: a digit each, a narrow one half, a capital 1.2 and M, W, m, w, @ and % 1.6, times the cell's font
 // size over the default font's, and 1.1 when bold.
 import type { XfIndex } from "@agentic-office/types";
-import { packFace } from "../fit/fonts.ts";
+import { emsOf, nearFace } from "../fit/near.ts";
 import type { CellModel, SheetModel, WorkbookModel } from "../sml/model.ts";
 import { isFilled, valueOf } from "./grid.ts";
 import { shownText } from "./shown.ts";
@@ -48,6 +49,8 @@ const inMerge = (sheet: SheetModel, c: CellModel): boolean =>
 export interface CellNeed {
   /** The column width the shown value needs, padding and indent included. */
   readonly need: number;
+  /** The least it is likely to need: `need` itself where the pack has the cell's face. */
+  readonly least: number;
   /** Too narrow a column shows "###" for it. */
   readonly hashes: boolean;
 }
@@ -64,27 +67,44 @@ export function cellNeed(model: WorkbookModel, sheet: SheetModel, c: CellModel):
   const text = shownText(c, model).shown;
   if (text.trim() === "") return null;
   const kind = cls?.numberFormat.kind ?? "general";
+  const { need, least } = textNeed(model, c.xf, text);
+  const indent = (cls?.align.indent ?? 0) * INDENT_STEP;
   return {
-    need:
-      (drawnWidth(model, c.xf, text) ?? textWidth(text) * fontScale(model, c.xf)) +
-      PADDING +
-      (cls?.align.indent ?? 0) * INDENT_STEP,
+    need: need + indent,
+    least: least + indent,
     hashes: v.kind === "number" && kind !== "general" && kind !== "text",
   };
 }
 
-/** A text's width in digits of the default font, drawn in its cell's face; null when the pack lacks either face. */
-function drawnWidth(model: WorkbookModel, xf: XfIndex, text: string): number | null {
-  const font = model.styles.classOf(xf)?.font;
-  const base = model.styles.classOf(0 as XfIndex)?.font;
-  if (font === undefined || base === undefined) return null;
-  const face = packFace(font.name, font.bold, font.italic)?.metrics;
-  const digits = packFace(base.name, false, false)?.metrics;
-  const zero = digits?.advance(48) ?? null;
-  if (face === undefined || digits === undefined || zero === null || zero <= 0) return null;
-  let units = 0;
-  for (const ch of text) units += face.advance(ch.codePointAt(0) ?? 32) ?? face.advance(48) ?? 0;
-  return ((units / face.unitsPerEm) * font.size) / ((zero / digits.unitsPerEm) * base.size);
+const PLAIN = { name: "Calibri", size: 11, bold: false, italic: false };
+
+/** The width a text needs in its cell's face, padding included, in digits of the default font. */
+export function textNeed(
+  model: WorkbookModel,
+  xf: XfIndex,
+  text: string,
+): { readonly need: number; readonly least: number } {
+  const font = model.styles.classOf(xf)?.font ?? PLAIN;
+  const base = model.styles.classOf(0 as XfIndex)?.font ?? PLAIN;
+  const face = nearFace(font.name, font.bold, font.italic);
+  const digit = emsOf("0", nearFace(base.name, false, false)) * (base.size > 0 ? base.size : PLAIN.size);
+  const width = (emsOf(text, face) * font.size) / digit;
+  return { need: width + PADDING, least: width * face.least + PADDING };
+}
+
+/** A face the pack lacks, and the one its texts are measured with. */
+export interface StandIn {
+  readonly font: string;
+  readonly as: string;
+  /** The other face is known to be about as wide, not only of its class. */
+  readonly known: boolean;
+}
+
+/** What stands in for a cell's face where its text is measured; null for a face of the pack. */
+export function standInOf(model: WorkbookModel, xf: XfIndex): StandIn | null {
+  const font = model.styles.classOf(xf)?.font ?? PLAIN;
+  const { by } = nearFace(font.name, font.bold, font.italic);
+  return by === null ? null : { font: font.name, ...by };
 }
 
 /** The cell shows "###" at its column's width now. */
@@ -127,19 +147,19 @@ function room(
  */
 export function cutOf(model: WorkbookModel, sheet: SheetModel, c: CellModel, more = 0): Cut | null {
   const now = cellNeed(model, sheet, c);
-  const n = now === null ? null : { ...now, need: now.need + more };
+  const n = now === null ? null : { need: now.need + more, least: now.least + more };
   const own = columnWidth(sheet, c.at.col);
-  if (n === null || valueOf(c)?.kind !== "text" || n.need <= own) return null;
+  if (n === null || valueOf(c)?.kind !== "text" || n.least <= own) return null;
   const h = model.styles.classOf(c.xf)?.align.horizontal ?? null;
   if (h === "center" || h === "centerContinuous") {
     // Text centred in its cell runs as far each way: the nearer stop on either side cuts it.
     const sides = [room(sheet, c, -1), room(sheet, c, 1)].filter((x) => x !== null);
     const near = sides.toSorted((a, b) => a.width - b.width)[0];
-    if (near === undefined || (n.need - own) / 2 <= near.width) return null;
+    if (near === undefined || (n.least - own) / 2 <= near.width) return null;
     return { need: n.need - 2 * near.width, next: near.next };
   }
   const side = room(sheet, c, h === "right" ? -1 : 1);
-  if (side === null || n.need <= own + side.width) return null;
+  if (side === null || n.least <= own + side.width) return null;
   return { need: n.need - side.width, next: side.next };
 }
 
@@ -157,6 +177,8 @@ export interface NarrowColumn {
   readonly width: number;
   /** The width that shows them all, past the widest a write makes (widthFor) too: always more than `width`. */
   readonly needs: number;
+  /** What measured the first text cut off, where the pack lacks its face. */
+  readonly standIn: StandIn | null;
 }
 
 const narrow = new WeakMap<WorkbookModel, WeakMap<SheetModel, readonly NarrowColumn[]>>();
@@ -168,7 +190,10 @@ export function narrowColumns(model: WorkbookModel, sheet: SheetModel): readonly
   narrow.set(model, book);
   const hit = book.get(sheet);
   if (hit !== undefined) return hit;
-  const found = new Map<number, { cells: number; cut: number; further: number; need: number }>();
+  const found = new Map<
+    number,
+    { cells: number; cut: number; further: number; need: number; standIn: StandIn | null }
+  >();
   for (const row of sheet.cells.rowNumbers())
     for (const c of sheet.cells.row(row)) {
       if (sheet.cols.get(c.at.col)?.hidden === true) continue;
@@ -176,12 +201,13 @@ export function narrowColumns(model: WorkbookModel, sheet: SheetModel): readonly
       const cut = hashes ? null : cutOf(model, sheet, c);
       if (!hashes && cut === null) continue;
       const need = cut?.need ?? cellNeed(model, sheet, c)?.need ?? 0;
-      const was = found.get(c.at.col) ?? { cells: 0, cut: 0, further: 0, need: 0 };
+      const was = found.get(c.at.col) ?? { cells: 0, cut: 0, further: 0, need: 0, standIn: null };
       found.set(c.at.col, {
         cells: was.cells + (hashes ? 1 : 0),
         cut: was.cut + (hashes ? 0 : 1),
         further: was.further + (cut?.next === false ? 1 : 0),
         need: Math.max(was.need, need),
+        standIn: was.standIn ?? (cut === null ? null : standInOf(model, c.xf)),
       });
     }
   const out = [...found]
@@ -193,6 +219,7 @@ export function narrowColumns(model: WorkbookModel, sheet: SheetModel): readonly
       further: f.further,
       width: columnWidth(sheet, col),
       needs: Math.ceil(f.need + MARGIN),
+      standIn: f.standIn,
     }));
   book.set(sheet, out);
   return out;

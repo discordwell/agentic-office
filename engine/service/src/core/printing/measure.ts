@@ -1,6 +1,6 @@
 // How wide a column prints and a text runs, in points, and whether a cell holds something: what the estimate of a
 // sheet's printing (estimate.ts) is made of.
-import { packFace } from "../fit/fonts.ts";
+import { emsOf, nearFace } from "../fit/near.ts";
 import type { CellModel, SheetModel, WorkbookModel } from "../sml/index.ts";
 
 export const DIGIT_PX = 8;
@@ -24,15 +24,11 @@ export const columnPoints = (
   return Math.trunc(((256 * w + Math.trunc(128 / digit)) / 256) * digit) * PT_PER_PX;
 };
 
-/** A text's width in points in its cell's font, with Calibri's advances for a face the pack lacks. */
+/** A text's width in points in its cell's font, or the face nearest to it that is known (near.ts). */
 export function textPoints(model: WorkbookModel, c: CellModel, text: string): number {
   const font = model.styles.classOf(c.xf)?.font;
-  const face = packFace(font?.name ?? "Calibri", font?.bold ?? false, font?.italic ?? false);
-  const m = (face ?? packFace("Calibri", false, false))?.metrics;
-  if (m === undefined) return 0;
-  let units = 0;
-  for (const ch of text) units += m.advance(ch.codePointAt(0) ?? 32) ?? m.advance(48) ?? 0;
-  return (units / m.unitsPerEm) * (font?.size ?? 11) + TEXT_PAD;
+  const face = nearFace(font?.name ?? "Calibri", font?.bold ?? false, font?.italic ?? false);
+  return emsOf(text, face) * (font?.size ?? 11) + TEXT_PAD;
 }
 
 /** Whether a cell holds something: a value or a formula, its own or a spill's. */

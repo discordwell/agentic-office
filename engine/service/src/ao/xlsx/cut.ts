@@ -4,7 +4,7 @@
 // them. Only text wider than that column is told to wrap alone. A number or a date that shows ### is named with its
 // width too, and never told to wrap, which Excel does to text alone.
 import { WIDEST_COLUMN } from "@agentic-office/contracts";
-import { cellNeed, cutOf, showsHashes, widthFor } from "../../core/regions/index.ts";
+import { cellNeed, cutOf, showsHashes, standInOf, widthFor, type StandIn } from "../../core/regions/index.ts";
 import type { SheetModel, WorkbookModel } from "../../core/sml/index.ts";
 import { columnLetters } from "@agentic-office/types";
 import type { SheetEdit } from "./edits.ts";
@@ -21,7 +21,13 @@ export interface CutColumn {
   readonly need: number;
   /** Rows whose text a filled cell past empty ones cuts off, not the next cell. */
   readonly further: readonly number[];
+  /** What measured the first of them, where their face is one ao has no widths of. */
+  readonly standIn: StandIn | null;
 }
+
+/** What the widths said of a face ao has no widths of go by, so that a column fitted to it elsewhere is left alone. */
+export const standInSaid = (s: StandIn): string =>
+  `${s.font} is not here to measure, so its texts go by ${s.as}, ${s.known ? "set about as wide" : "which can be a tenth out"}: a column that was fitted in Excel is right as it is`;
 
 /** Rows' cells of a column named, "B2, B3, B4 and 6 more". */
 function cellsNamed(letters: string, rows: readonly number[]): string {
@@ -87,18 +93,19 @@ export function cutLine(c: CutColumn): string {
 export function cutWritten(after: WorkbookModel, edits: readonly SheetEdit[]): CutColumn[] {
   return after.sheets.flatMap((s) => {
     if (s.kind !== "worksheet") return [];
-    const cut = new Map<number, { rows: number[]; need: number; further: number[] }>();
+    const cut = new Map<number, Pick<CutColumn, "rows" | "need" | "further" | "standIn">>();
     for (const { row, col } of writtenCells(
       edits.filter((e) => "sheet" in e && e.sheet === s.name),
     )) {
       const c = s.cells.get(row, col);
       const at = c === undefined ? null : cutOf(after, s, c);
-      if (at === null) continue;
-      const was = cut.get(col) ?? { rows: [], need: 0, further: [] };
+      if (c === undefined || at === null) continue;
+      const was = cut.get(col) ?? { rows: [], need: 0, further: [], standIn: null };
       cut.set(col, {
         rows: [...was.rows, row],
         need: Math.max(was.need, at.need),
         further: at.next ? was.further : [...was.further, row],
+        standIn: was.standIn ?? standInOf(after, c.xf),
       });
     }
     const sorted = (rows: readonly number[]): number[] => rows.toSorted((a, b) => a - b);
@@ -110,6 +117,7 @@ export function cutWritten(after: WorkbookModel, edits: readonly SheetEdit[]): C
         rows: sorted(x.rows),
         need: x.need,
         further: sorted(x.further),
+        standIn: x.standIn,
       }));
   });
 }

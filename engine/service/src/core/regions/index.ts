@@ -21,6 +21,8 @@ export {
   INDENT_STEP,
   narrowColumns,
   showsHashes,
+  standInOf,
   widthFor,
   type NarrowColumn,
+  type StandIn,
 } from "./widths.ts";

@@ -6,14 +6,7 @@ import type { SheetReceiptNote } from "@agentic-office/contracts";
 import { formatA1, type CellAt } from "@agentic-office/types";
 import { valueOf } from "../regions/grid.ts";
 import { shownText } from "../regions/shown.ts";
-import {
-  cellNeed,
-  columnWidth,
-  cutOf,
-  fontScale,
-  PADDING,
-  textWidth,
-} from "../regions/widths.ts";
+import { cellNeed, columnWidth, cutOf, PADDING, textNeed } from "../regions/widths.ts";
 import type { SheetModel, WorkbookModel } from "../sml/index.ts";
 import { addressAt } from "./context.ts";
 
@@ -35,8 +28,8 @@ function cutAt(model: WorkbookModel, sheet: SheetModel, at: CellAt): Cut | null 
   let width = cut === null ? 0 : (cellNeed(model, sheet, c)?.need ?? cut.need) - cut.need;
   for (let col = at.col; col <= right; col++) width += columnWidth(sheet, col);
   const text = shownText(c, model).shown;
-  const need = textWidth(text) * fontScale(model, c.xf) + PADDING;
-  if (need <= width) return null;
+  const { need, least } = textNeed(model, c.xf, text);
+  if (least <= width) return null;
   const within = { top: at.row, left: at.col, bottom: m?.bottom ?? at.row, right };
   return {
     note: "text_cut",
