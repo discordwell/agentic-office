@@ -312,7 +312,7 @@ describe("a paragraph longer than the deck's others", () => {
               "Fuel costs rise",
               "Spare vans short",
               "Depot lease ends",
-              "Rota gaps",
+              "Shift gaps",
             ]),
             lines("Notes 3", 4.6, [
               "The north depot runs two shifts every weekday and one shift on most weekends",
@@ -357,7 +357,7 @@ describe("a paragraph longer than the deck's others", () => {
 
   describe("a new paragraph longer than every other line of its box", () => {
     it("is named with a ⚑ under its piece and in the receipt", async () => {
-      const { now, receipt } = await saved(after("Rota gaps", LONG));
+      const { now, receipt } = await saved(after("Shift gaps", LONG));
       expect({
         slide:
           now.includes(`⚑ "${LONG}" takes`) && now.includes("every other line in its box takes one"),

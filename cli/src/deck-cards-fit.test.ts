@@ -34,7 +34,7 @@ describe("cards", () => {
     return own.map((w, i) => (i === 0 ? `${w.charAt(0).toUpperCase()}${w.slice(1)}` : i === n - 1 ? `${w}.` : w));
   };
 
-  const HEADINGS = ["North shore", "The long pier", "Mussel beds", "Harbour wall", "The river mouth", "Seal rocks", "East dunes"];
+  const HEADINGS = ["North shore", "The long pier", "Mussel beds", "Granite wall", "The river mouth", "Seal rocks", "East dunes"];
 
   const ICONS = ["anchor", "ship", "fish", "home", "map", "eye", "sun"];
 

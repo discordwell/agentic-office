@@ -89,7 +89,7 @@ describe("words that end close above it", () => {
     pieces: [
       {
         kind: "shape",
-        name: "Rota",
+        name: "Shifts",
         textBox: true,
         box: box(0.92, bottom - 1.2, 11.5, 1.2),
         body: {

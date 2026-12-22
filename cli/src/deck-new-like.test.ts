@@ -126,7 +126,7 @@ describe("its layouts' names", () => {
   test("a kind of slide drawn by hand keeps its name beside the other deck's layout of that name", async () => {
     const words = (name: string, y: number, size: number, text: string): GPiece => ({ kind: "shape", name, textBox: true, box: box(1, y, 9, 1.2), body: { paras: [{ runs: [{ text, size, bold: true }] }] } });
     const cover: GSlide = { layout: "Blank", pieces: [{ kind: "shape", name: "Band", box: box(0, 0, 13.333, 2), fill: { rgb: "7A2E3A" } }, words("Head", 2.6, 44, "The boathouse in spring"), words("Under", 4.2, 20, "Oars, ropes and paint")] };
-    const { file, layouts } = await made("Boathouse", smallDeck("Boathouse", [cover, page("What we have"), page("What we lack"), page("What it costs")]));
+    const { file, layouts } = await made("Net loft", smallDeck("Net loft", [cover, page("What we have"), page("What we lack"), page("What it costs")]));
     expect(layouts.get("Title slide")).toBe("title, subtitle");
     expect(layouts.get("Title Slide 2")).toBe("title, subtitle");
     expect(layouts.has("Title Slide")).toBe(false);
