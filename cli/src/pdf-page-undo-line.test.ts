@@ -23,7 +23,7 @@ it("a page save that takes a page out says ao undo puts the file back, and it do
   expect(said.exit, said.text).toBe(0);
   expect(said.text.split("\n")[0]).toBe("wherry.pdf: 2 pages.");
   expect(said.text.split("\n")).toContain(
-    'Until ao close, ao undo "wherry.pdf" puts the file back as it was before this save.',
+    'ao undo "wherry.pdf" puts the file back as it was before this save.',
   );
   expect((await runAo(["undo", f], {})).exit).toBe(0);
   expect(readFileSync(f).equals(before)).toBe(true);
