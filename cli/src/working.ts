@@ -8,7 +8,7 @@ import { scratchMade } from "./scratch.ts";
 
 /** The line every open prints; the folder it names for scratch files is there from then on. */
 export const workingLine = (p: Paths): string =>
-  `Make a request's edits and its ao save in one message: the calls of one message run in order, so the edits land before the save. Scripts and scratch files go in ${scratchMade(p)}/ only, not in this folder, which ao close removes.`;
+  `Make a request's edits and its ao save in one message, whose calls run in order. Scripts and scratch files go in ${scratchMade(p)}/ only, which ao close empties.`;
 
 /** A path of the folder under work/: the agent's scratch, which a save neither reads nor removes. */
 export const isScratch = (path: string): boolean => path.split("/")[0] === "work";
