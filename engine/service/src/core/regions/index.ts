@@ -17,6 +17,7 @@ export { WINDOW_ROWS } from "./views.ts";
 export { CELL_CAP } from "./window.ts";
 export {
   cellNeed,
+  columnWidth,
   cutOf,
   cutOff,
   INDENT_STEP,

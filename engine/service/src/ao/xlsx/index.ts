@@ -78,6 +78,7 @@ export { looksNotHeld } from "./looks-held.ts";
 export { stateLooks } from "./state-looks.ts";
 export { stateIn, statesStanding, type StateGiven, type StateStands } from "./state-stands.ts";
 export { noFormatSaid } from "./no-format.ts";
+export { headingEdits, headingRanges, headingsSaid, leftHeadings, leftHeadingsSaid } from "./headings-right.ts";
 export {
   setInColumns,
   setInEdits,
