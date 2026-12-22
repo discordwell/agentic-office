@@ -400,7 +400,9 @@ export function stillOpen(standing: readonly Standing[], flagged: boolean, lost:
       "Faults new since ao open that the file still has, on any slide (a reply that calls the work done answers each one):",
       ...lines,
     ]);
-  if (!flagged && lost.length === 0) return out(["No fault new since ao open is left in the file."]);
-  const narrow = "No overflow, overlap or edge fault new since ao open is left in the file";
-  return out([flagged ? `${narrow}; each new ⚑ listed above is still to answer.` : `${narrow}.`]);
+  if (!flagged && lost.length === 0) return out([NO_FAULT]);
+  return out([flagged ? `${NO_OVERFLOW}; each new ⚑ listed above is still to answer.` : `${NO_OVERFLOW}.`]);
 }
+
+export const NO_FAULT = "No fault new since ao open is left in the file.";
+export const NO_OVERFLOW = "No overflow, overlap or edge fault new since ao open is left in the file";

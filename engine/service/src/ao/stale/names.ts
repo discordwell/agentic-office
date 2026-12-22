@@ -39,11 +39,15 @@ const blank = (m: string): string => "\u0000".repeat(m.length);
 /** An e-mail or web address, whose words name a mailbox or a site. */
 const ADDRESS = /\S+@\S+|\S*(?:https?:|www\.)\S+/gu;
 
-/** The name's words as a pattern: "&" for "and" and the other way round, either apostrophe. */
-const pattern = (name: string): string =>
-  wordsOf(name)
-    .map((w) => (/^(?:&|and)$/iu.test(w) ? "(?:&|and|AND)" : escaped(w).replace(/['’]/gu, "['’]")))
-    .join("[ \\u00a0]");
+/** The names as whole words, one of them at a time: "&" for "and" and the other way round, either apostrophe. */
+function pattern(names: readonly string[], flags: string): RegExp {
+  const forms = names.map((name) =>
+    wordsOf(name)
+      .map((w) => (/^(?:&|and)$/iu.test(w) ? "(?:&|and|AND)" : escaped(w).replace(/['’]/gu, "['’]")))
+      .join("[ \\u00a0]"),
+  );
+  return new RegExp(`(?<![\\p{L}\\p{N}])(?:${forms.join("|")})(?![\\p{L}\\p{N}])`, flags);
+}
 
 export interface Held {
   readonly at: number;
@@ -55,8 +59,7 @@ export interface Held {
  * `now`, the name that took its place, where that holds the old one's words; null where it does not.
  */
 export function holdsName(text: string, was: string, now: string): Held | null {
-  const said = text.replace(ADDRESS, blank).replaceAll(now, blank);
-  const forms = [was, was.toUpperCase()].map(pattern).join("|");
-  const m = new RegExp(`(?<![\\p{L}\\p{N}])(?:${forms})(?![\\p{L}\\p{N}])`, "u").exec(said);
+  const said = text.replace(ADDRESS, blank).replace(pattern([now], "gu"), blank);
+  const m = pattern([was, was.toUpperCase()], "u").exec(said);
   return m === null ? null : { at: m.index, text: m[0] };
 }

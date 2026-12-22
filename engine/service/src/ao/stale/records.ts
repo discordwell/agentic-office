@@ -117,10 +117,13 @@ function tableRecords(places: readonly Place[]): VersionRecord[] {
   });
 }
 
-/** Opens with a version and its day: "3.1, 2 March 2027: new cold store", "Version 2 (May 2026)". */
+/** Opens with a version and then its day: "3.1, 2 March 2027: new cold store", "Version 2 (May 2026)", not "5 April 2027". */
 const ENTRY = new RegExp(`^(?:(?:${NAMES}|rev|ver) ?)?v?${NUMBER}[ ,:(–—-]`, "iu");
-const isEntry = (p: Place): boolean =>
-  (p.kind === "line" || p.kind === "head") && ENTRY.test(p.text) && (datesIn(p.text)[0]?.at ?? 99) < 24;
+function isEntry(p: Place): boolean {
+  const version = p.kind === "line" || p.kind === "head" ? ENTRY.exec(p.text) : null;
+  const day = version === null ? undefined : datesIn(p.text)[0];
+  return version !== null && day !== undefined && day.at >= version[0].length && day.at < 24;
+}
 
 function listRecords(places: readonly Place[]): VersionRecord[] {
   const entries = places.filter(isEntry);

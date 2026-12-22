@@ -53,6 +53,7 @@ import { deckOpened, keptFiles } from "./lines.ts";
 import { keepOpened, namedLast, oversAtOpen, standingIn, stillOpen } from "./faults.ts";
 import { deckLeft } from "./left-faults.ts";
 import { leftOfOld } from "./left-of-old.ts";
+import { deckUntrue, lastLines } from "./left-untrue.ts";
 import { laidOut, laidOutNow } from "./laid-out.ts";
 import { keptAnew } from "./opened-again.ts";
 import { lostIn } from "./lost.ts";
@@ -177,6 +178,8 @@ export async function deckSave(
   close = false,
   limit: Limit = limitOf(env),
 ): Promise<Said> {
+  const p = pathsOf(file);
+  const was = readBase(p);
   let last = await saved(file, author, env, close, null, limit);
   let s: Said = last;
   for (let n = 1; last.again !== null && n < PASSES; n++) {
@@ -193,10 +196,16 @@ export async function deckSave(
     last = next;
   }
   // The faults come last, after the drawings, from the file as the last pass left it.
-  const old = last.left === null ? null : leftOfOld(pathsOf(file), env);
-  if (last.left !== null) keepFaults(pathsOf(file), [...last.left, ...(old?.faults ?? [])], env);
-  const stays = close ? [] : beside(pathsOf(file));
-  const ended = withScratchNote(file, { ...s, text: [s.text, ...stays, ...(old?.lines ?? []), ...last.open].join("\n") });
+  const old = last.left === null ? null : leftOfOld(p, env);
+  const now = last.left === null ? null : readBase(p);
+  // A deck written over an old one has every old word named by what is left of that one.
+  const untrue = was === null || now === null || (old?.faults.length ?? 0) > 0 ? null : deckUntrue(p, was, now, env);
+  if (last.left !== null) keepFaults(p, [...last.left, ...(old?.faults ?? []), ...(untrue?.faults ?? [])], env);
+  const stays = close ? [] : beside(p);
+  const ended = withScratchNote(file, {
+    ...s,
+    text: [s.text, ...stays, ...(old?.lines ?? []), ...lastLines(last.open, untrue)].join("\n"),
+  });
   return close ? closedAfter(file, ended, env) : ended;
 }
 

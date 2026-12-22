@@ -1,9 +1,11 @@
 // What a save left untrue, in words: where the old value or the total stands with the words there, what a reader sees
 // and what to write. A receipt says each once; the record of a file's faults keeps them while they stand.
 import { plural } from "@agentic-office/contracts/view";
+import { offAgenda, type OffAgenda } from "./agenda.ts";
 import { behindIn, type Behind } from "./behind.ts";
 import { changesOf } from "./changed.ts";
 import { miscountedIn, type Miscounted } from "./counts.ts";
+import { undrawnIn, type Undrawn } from "./drawn.ts";
 import type { Place } from "./places.ts";
 import { astrayIn, type Astray } from "./pointers.ts";
 import { standingIn, type Left, type Standing } from "./standing.ts";
@@ -169,6 +171,24 @@ function miscountedUntrue({ place, at, text, was, now, write }: Miscounted): Unt
   return { key: `count ${place.id} ${at}`, at: here, seen, fix, rank: 1, line: `${here}: ${seen}. ${fix}.` };
 }
 
+/** A chart's series that drew a table and draws other figures than it shows now. */
+function undrawnUntrue({ series, row, of, draws, says, more }: Undrawn): Untrue {
+  const at = `${series.at} (series "${series.cells?.[0] ?? ""}")`;
+  const rest = more === 0 ? "" : `, and so for ${plural(more, "more value")}`;
+  const seen = `it drew the table's figures and no longer does: ${of} is ${draws} in the chart and ${says} in ${row.at}${rest}`;
+  const fix = "Write the same figures in both";
+  return { key: `drawn ${series.id}`, at, seen, fix, rank: 1, line: `${at}: ${seen}. ${fix}.` };
+}
+
+function agendaUntrue({ place, slide, title, kind }: OffAgenda): Untrue {
+  const at = where({ place, at: 0, text: "" });
+  const [seen, fix] =
+    kind === "renamed"
+      ? [`it was the title of slide ${slide}, which is "${title}" now`, "Write that there"]
+      : [`the agenda ends there and lists every slide but the new slide ${slide}, "${title}"`, "Give it its line, or say in your reply that it stays off"];
+  return { key: `agenda ${place.id} ${title}`, at, seen, fix, rank: kind === "renamed" ? 1 : 2, line: `${at}: ${seen}. ${fix}.` };
+}
+
 /** A record of versions, or a stamp of the last change, that does not know of the work. */
 function behindUntrue({ place, kind, version, down }: Behind): Untrue {
   const at = where({ place, at: 0, text: "" });
@@ -204,9 +224,11 @@ export function untrueIn(
     ...unmadeIn(before, after).map(madeUntrue),
     ...(rows.before === before ? [] : unmadeIn(rows.before, rows.after).map(madeUntrue)),
     ...unsummedIn(rows.before, rows.after).map(sumUntrue),
+    ...undrawnIn(before, after).map(undrawnUntrue),
     ...together(standingIn(before, after, changes, unseen)).map(standingUntrue),
     ...astrayUntrue(astrayIn(before, after)),
     ...miscountedIn(before, after).map(miscountedUntrue),
+    ...offAgenda(before, after).map(agendaUntrue),
     ...(behind === null ? [] : [behindUntrue(behind)]),
   ];
 }

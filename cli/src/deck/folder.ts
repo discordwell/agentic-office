@@ -119,6 +119,9 @@ const basePath = (p: Paths): string => join(p.state, "deck-base.json");
 
 export const readBase = (p: Paths): DeckBase | null => readJson(basePath(p), BaseSchema);
 
+/** A base kept as text, as it was. */
+export const baseFrom = (text: string): DeckBase => BaseSchema.parse(JSON.parse(text));
+
 /** The slides' size as deck.md's line gives it; null for a text with no such line. */
 export function slideSizeIn(deckMd: string | undefined): SlideSize | null {
   const line = deckMd?.split("\n").find((l) => l.startsWith(`${SIZE_KEY}:`));

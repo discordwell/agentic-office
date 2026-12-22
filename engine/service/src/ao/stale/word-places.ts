@@ -6,7 +6,7 @@ import { isPropertiesLine, readProperties, WORDS } from "../../folder/docx/rende
 import { packageParts } from "../../core/index.ts";
 import { decodeAttribute } from "../../core/xml/index.ts";
 import { wordsOutside, type Held } from "../unseen.ts";
-import type { Place, PlaceKind } from "./places.ts";
+import { raised, type Place, type PlaceKind } from "./places.ts";
 
 const LINE = /^\{([0-9a-z]{6})\}(\+?) ?(.*)$/u;
 /** A look's words before a line's or a cell's text, not a link's or a run's words. */
@@ -26,7 +26,7 @@ const back = (s: string): string =>
 /** A line's or a cell's words as a reader sees them; a tab, a line break and a cell's paragraph part them. */
 const wordsOf = (raw: string): string =>
   back(
-    raw
+    raised(raw)
       .replace(LOOKS, "")
       .replace(RUN, "$1")
       .replace(OBJECT, " ")

@@ -107,4 +107,10 @@ describe("a record of versions that does not know of the work", () => {
     const file = wordFile("Yard rules.docx", [para("Nobody lifts a lamp alone after dark."), issues, para("Lamps kept"), stock].join(""));
     expect(await left(file, newRule)).toEqual([]);
   });
+
+  it("is no programme of days", async () => {
+    const days = ["5 March 2020: lamps out of the store", "9 March 2020: lamps hung", "12 March 2020: lamps lit"];
+    const file = wordFile("Yard rules.docx", [...["Nobody lifts a lamp alone after dark.", "Ring the bell twice.", "Shut the gate.", ...days].map(para)].join(""));
+    expect(await left(file, newRule)).toEqual([]);
+  });
 });

@@ -73,7 +73,7 @@ function runsIn(places: readonly Place[]): Run[] {
     if (p.kind === "head") head = p.text;
     const lead = places[i - 1] ?? null;
     const same = (q: Place | undefined): boolean =>
-      q !== undefined && (p.cells !== undefined ? q.table === p.table && q.cells !== undefined : q.item !== undefined && q.cells === undefined);
+      q !== undefined && (p.cells !== undefined ? q.table === p.table && q.cells !== undefined : q.item !== undefined && q.cells === undefined && q.list === p.list);
     if (p.cells === undefined && p.item === undefined) continue;
     let end = i;
     while (same(places[end + 1])) end++;
@@ -116,8 +116,11 @@ function countsIn(p: Place): Count[] {
     // The words up to the first small one: "keepers" of "three keepers of the sites".
     const small = words.findIndex((w) => SMALL_WORDS.has(w.toLowerCase()));
     const of = small < 0 ? words : words.slice(0, small);
-    const all = ALL.test(p.text.slice(0, m.index));
-    return UNITS.test(of[0] ?? "") ? [] : [{ at: m.index, n: m.groups?.["n"] ?? "", of, all }];
+    const [front, n] = [p.text.slice(0, m.index), m.groups?.["n"] ?? ""];
+    // "Two looms run all day" may count two of three; as a title, "Two looms" counts what stands under it.
+    const some = valueOf(n) === 2 && p.kind !== "head" && p.kind !== "unseen" && !/\p{L}\s+$/u.test(front);
+    const all = ALL.test(front) && !some;
+    return UNITS.test(of[0] ?? "") ? [] : [{ at: m.index, n, of, all }];
   });
 }
 

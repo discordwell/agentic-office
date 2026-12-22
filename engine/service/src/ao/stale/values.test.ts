@@ -40,7 +40,7 @@ describe("a date", () => {
   });
 
   it("is none in a version, an amount, a time or a word", () => {
-    expect(datesIn("version 3.1.12, 1.250 kg, 14:05, we may 14 of them, room 14/200")).toEqual([]);
+    expect(datesIn("version 3.1.12, 1.250 kg, 14:05, we may 14 of them, room 14/200, 7 out of 12, 3 set lunches")).toEqual([]);
     expect(sameDate(day("14 May 2027"), day("14 May 2028"))).toBe(false);
   });
 });
@@ -52,6 +52,12 @@ describe("a figure", () => {
     if (pounds === undefined || euros === undefined || bare === undefined) throw new Error("no figure");
     expect(sameFigure(pounds, euros)).toBe(false);
     expect(sameFigure(pounds, bare)).toBe(true);
+  });
+
+  it("of so many is one with them, a small one too", () => {
+    const [a, b, c, d] = ["7 of 12 kilns", "only 7 out of 12", "7 of 15 kilns", "7 pots"].map((t) => figuresIn(t)[0]);
+    if (a === undefined || b === undefined || c === undefined || d === undefined) throw new Error("no figure");
+    expect([sameFigure(a, b), sameFigure(a, c), sameFigure(a, d)]).toEqual([true, false, false]);
   });
 
   it("is no date, year, time, phone number, address or reference", () => {

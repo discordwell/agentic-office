@@ -7,11 +7,12 @@ const PARTS =
   "sections?|sect\\.|chapters?|parts?|abschnitte?n?|kapiteln?|abschn\\.|chapitres?|secci(?:ón|ones)|apartados?|capítulos?|se(?:c)?ç(?:ão|ões)|sezion[ei]|capitol[oi]|hoofdstuk(?:ken)?|paragra(?:af|fen)|avsnitt(?:et)?|afsnit|kapit(?:tel|let|ler)|rozdzia(?:ł|łu|le|ły)";
 const ITEMS =
   "(?:sub-?)?clauses?|cl\\.|paragraphs?|paras?\\.?|articles?|art\\.|steps?|items?|points?|rules?|questions?|conditions?|terms?|§§?|ziffern?|ziff\\.|klauseln?|punkte?n?|schritte?n?|regeln?|artikeln?|nummern?|étapes?|paragraphes?|règles?|cláusulas?|artículos?|pasos?|puntos?|reglas?|artigos?|passos?|etapas?|pontos?|regras?|clausol[ae]|articol[oi]|pass[oi]|punt[oi]|regol[ae]|artikel(?:en|s)?|stap(?:pen)?|regels?|punkt(?:en|er|et|u|y|ów)?|steg(?:en)?|regler|trinn?|kroku?|kroki|zasad[ay]?|paragraf(?:u|y)?";
+const SLIDES = "slides?|folien?|diapositiv(?:es?|as?)|lysbilder?|slajd(?:y|u|zie)?";
 const NUMBER = "\\d+(?:\\.\\d+)*(?!\\p{N}|[.,]\\p{N})";
 const JOINED =
   " ?[–—-] ?|, |,? (?:and|or|to|through|und|oder|bis|et|ou|à|y|o|a|al|e|en|of|tot|och|eller|til|till|og|i|lub|do) |&";
 const REFERENCE = new RegExp(
-  `(?<!\\p{L})(?:(?<part>${PARTS})|(?<item>${ITEMS}))[ \\u00a0](?<numbers>${NUMBER}(?:(?:${JOINED})${NUMBER})*)(?!\\p{L}|%|[ \\u00a0](?:%|percent|Prozent))`,
+  `(?<!\\p{L})(?:(?<part>${PARTS})|(?<item>${ITEMS})|(?<slide>${SLIDES}))[ \\u00a0](?<numbers>${NUMBER}(?:(?:${JOINED})${NUMBER})*)(?!\\p{L}|%|[ \\u00a0](?:%|percent|Prozent))`,
   "giu",
 );
 /** What a reference to another document goes on with. */
@@ -21,7 +22,7 @@ const ELSEWHERE =
 interface Reference {
   readonly text: string;
   readonly at: number;
-  readonly part: boolean;
+  readonly of: "part" | "item" | "slide";
   readonly numbers: readonly string[];
 }
 
@@ -35,13 +36,14 @@ function referencesIn(text: string): Reference[] {
           {
             text: m[0],
             at: m.index,
-            part: m.groups?.["part"] !== undefined,
+            of: m.groups?.["slide"] !== undefined ? "slide" : m.groups?.["part"] !== undefined ? "part" : "item",
             numbers: numbersIn(m.groups?.["numbers"] ?? ""),
           },
         ],
   );
 }
 
+const slideOf = (p: Place): string | null => (p.slide === undefined ? null : String(p.slide));
 /** A place's number: the one Word counts, or one typed before a heading's or a paragraph's words. */
 const numberOf = (p: Place): string | null =>
   p.kind === "row" || p.kind === "running" || p.kind === "unseen"
@@ -49,10 +51,11 @@ const numberOf = (p: Place): string | null =>
     : (p.mark ?? /^(\d+(?:\.\d+)*)(?:[.)]\s|(?<=\.\d+)\s|\s(?=\p{Lu}))/u.exec(p.text)?.[1] ?? null);
 
 /** The one place that stands under the number; a heading where a list has the same number, and for a section always. */
-function targetOf(number: string, part: boolean, places: readonly Place[]): Place | null {
+function targetOf(number: string, of: Reference["of"], places: readonly Place[]): Place | null {
+  if (of === "slide") return places.find((p) => slideOf(p) === number) ?? null;
   const all = places.filter((p) => numberOf(p) === number);
   const heads = all.filter((p) => p.kind === "head");
-  const [one, ...more] = part || heads.length > 0 ? heads : all;
+  const [one, ...more] = of === "part" || heads.length > 0 ? heads : all;
   return one === undefined || more.length > 0 ? null : one;
 }
 
@@ -70,8 +73,9 @@ export interface Astray {
 /** Each typed reference whose number named another place before the save, `before` and `after` the file's places. */
 export function astrayIn(before: readonly Place[], after: readonly Place[]): Astray[] {
   const now = new Map(after.map((p) => [p.id, p]));
-  const moved = before.some((p) => numberOf(p) !== null && numberOf(now.get(p.id) ?? p) !== numberOf(p));
-  const gone = before.some((p) => numberOf(p) !== null && !now.has(p.id));
+  const by = [numberOf, slideOf];
+  const moved = before.some((p) => by.some((n) => n(p) !== null && n(now.get(p.id) ?? p) !== n(p)));
+  const gone = before.some((p) => by.some((n) => n(p) !== null) && !now.has(p.id));
   if (!moved && !gone) return [];
   const had = new Map(before.map((p) => [p.id, p]));
   return after.flatMap((p): Astray[] => {
@@ -81,14 +85,14 @@ export function astrayIn(before: readonly Place[], after: readonly Place[]): Ast
     // A reference the save wrote anew is the writer's; the same words in the same order are as they were.
     if (olds.map((r) => r.text).join("|") !== refs.map((r) => r.text).join("|")) return [];
     return refs.flatMap((r): Astray[] => {
-      const targets = r.numbers.map((n) => ({ n, target: targetOf(n, r.part, before) }));
+      const targets = r.numbers.map((n) => ({ n, target: targetOf(n, r.of, before) }));
       const lost = targets.find((t) => t.target !== null && !now.has(t.target.id))?.target;
       if (lost !== undefined && lost !== null)
         return [{ place: p, at: r.at, text: r.text, now: null, named: lost.text }];
       const next = new Map(
         targets.flatMap(({ n, target }) => {
           const to = target === null ? undefined : now.get(target.id);
-          const number = to === undefined ? null : numberOf(to);
+          const number = to === undefined ? null : r.of === "slide" ? slideOf(to) : numberOf(to);
           return number === null || number === n ? [] : [[n, number] as const];
         }),
       );

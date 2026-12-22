@@ -51,8 +51,22 @@ export const today = (): string => dateNow().slice(0, 10);
 export interface LeftUntrue {
   /** The receipt's, on what no receipt said before. */
   readonly lines: readonly string[];
+  /** Where what an earlier receipt said still stands. */
+  readonly still: readonly string[];
   /** All that stands, for the record of the file's faults. */
   readonly faults: readonly StillFault[];
+}
+
+/** What changed since the file as the record keeps it; since this save's own where another ao kept it in a form of its own. */
+function foundBy(kept: string | null, own: () => string, find: (found: string) => readonly Untrue[]): { readonly found: string; readonly all: readonly Untrue[] } {
+  if (kept !== null)
+    try {
+      return { found: kept, all: find(kept) };
+    } catch {
+      // Not in a form this ao reads.
+    }
+  const found = own();
+  return { found, all: find(found) };
 }
 
 /**
@@ -67,8 +81,7 @@ export function leftUntrue(
 ): LeftUntrue {
   const session = sessionId(env["CLAUDE_CODE_SESSION_ID"]);
   const kept = goingOn(p, before.version, session);
-  const found = kept?.found ?? before.found();
-  const all = find(found);
+  const { found, all } = foundBy(kept?.found ?? null, before.found, find);
   const saidBefore = new Set(kept?.told ?? []);
   const lines = untrueLines(all.filter((u) => !saidBefore.has(u.key)));
   const told = new Set(
@@ -76,7 +89,7 @@ export function leftUntrue(
   );
   writeJson(recordIn(p), { version: versionAt(p.file), session, found, told: [...told] });
   const faults = all.map((u) => ({ ...u, key: `untrue ${u.key}`, named: told.has(u.key) }));
-  return { lines, faults };
+  return { lines, still: all.filter((u) => saidBefore.has(u.key)).map((u) => u.at), faults };
 }
 
 const unseenIn = (bytes: Uint8Array): Place[] => {

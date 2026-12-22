@@ -13,6 +13,8 @@ export interface FigureIn {
   readonly unit: string | null;
   /** The words after it up to the next mark, three at most, as stems. */
   readonly of: readonly string[];
+  /** Of how many it is, "63" of "48 of 63"; null where the words give none. */
+  readonly over: string | null;
 }
 
 const S = "[ \\u00a0\\u202f\\u2009]";
@@ -77,6 +79,7 @@ function wordsAfter(text: string): string[] {
   return (run.match(/\p{L}[\p{L}’']*/gu) ?? []).filter(tells).map(stem);
 }
 
+const OVER = new RegExp(`^ (?:(?:out )?of|von|sur|de|av|af|van de|van|z|su) (?:the |los |las |les |den |di )?(${NUMBER})(?![\\p{L}\\p{N}%]|[.,/:-]\\p{N})`, "u");
 const isYear = (n: string, unit: string | null): boolean => unit === null && /^(?:1[89]|20)\d\d$/u.test(n);
 
 /** Each figure in the text, in its order. */
@@ -89,15 +92,19 @@ export function figuresIn(text: string): FigureIn[] {
     const written = g["n"] ?? "";
     const [n, unit] = [digitsOf(written), unitOf(g["pre"] ?? g["post"])];
     const year = isYear(n, unit) && !/[.,\s]/u.test(written);
+    const rest = text.slice(m.index + m[0].length);
+    const whole = unit === null ? OVER.exec(rest) : null;
+    const over = whole === null ? null : digitsOf(whole[1] ?? "");
     return year
       ? []
-      : [{ k: "figure", text: m[0], at: m.index, n, unit, of: wordsAfter(text.slice(m.index + m[0].length)) }];
+      : [{ k: "figure", text: m[0], at: m.index, n, unit, of: wordsAfter(rest.slice(whole?.[0].length ?? 0)), over }];
   });
 }
 
 const digits = (n: string): number => n.replace(".", "").replace(/^0+|0+$/gu, "").length;
 /** Whether a figure is so many digits long that another thing hardly has the same by chance. */
 export const telling = (f: FigureIn): boolean =>
+  (f.over !== null && digits(f.n) + digits(f.over) >= 3) ||
   digits(f.n) >= 3 || (f.unit !== null && f.unit !== "%" && digits(f.n) >= 2 && Number(f.n) >= 1000);
 
 /** Whether two figures are the same amount of the same thing, as far as their words say. */
@@ -105,7 +112,8 @@ export const sameFigure = (a: FigureIn, b: FigureIn): boolean =>
   a.n === b.n &&
   (a.unit === b.unit || a.unit === null || b.unit === null) &&
   (a.unit === "%") === (b.unit === "%") &&
-  ((telling(a) && telling(b)) || a.of.some((w) => b.of.includes(w)));
+  (a.over === b.over || a.over === null || b.over === null) &&
+  ((telling(a) && telling(b) && a.over === b.over) || a.of.some((w) => b.of.includes(w)));
 
 const SEPARATED = /\d([.,'’ \u00a0\u202f\u2009])\d{3}(?!\d)/u;
 

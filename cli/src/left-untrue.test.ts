@@ -6,6 +6,8 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { z } from "zod";
+import { readJson, writeJson } from "@agentic-office/host/state";
 import { runAo } from "./cli.ts";
 import { editBody, removeCopies } from "./testing/files.ts";
 import { editCore, left, next, noted, open, para, picture, put, table } from "./testing/untrue.ts";
@@ -199,6 +201,16 @@ describe("the saves of one piece of work", () => {
     const undone = await runAo(["undo", file], {});
     expect(undone.exit, undone.text).toBe(0);
     expect(await next(file, put("a spade", "two spades"))).toEqual([]);
+  });
+
+  it("start anew where another ao kept the file as found in a form of its own", async () => {
+    const file = plan();
+    await open(file);
+    const [was, now] = ["14 May 2032", "28 May 2032"];
+    await next(file, put(was, now, "close"), put(was, now, "takes"));
+    const kept = join(`${file}.ao`, ".state", "left-untrue.json");
+    writeJson(kept, { ...readJson(kept, z.looseObject({})), found: '{"parts":[]}' });
+    expect(await next(file, put(was, now, "brought"), put(was, now, "Lock"))).toEqual([]);
   });
 });
 

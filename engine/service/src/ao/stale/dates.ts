@@ -89,6 +89,8 @@ function daysOf(g: Readonly<Record<string, string | undefined>>): Day[] {
 
 /** A month's name that is a word of its own where it has no capital: "may 5", "a march 12 km long". */
 const isWord = (name: string | undefined): boolean => name === "may" || name === "march" || name === "mar";
+/** A short name that is an English word where no year follows: "7 out of 12", "3 set lunches". */
+const mayBeWord = (name: string | undefined): boolean => name === "out" || name === "set" || name === "ago";
 
 const PARTED = /\d[./-]\d{1,2}[./-]\d/u;
 /** Whether the text can hold a date at all, told without reading it for one: digits parted twice, or a month's name by a digit. */
@@ -100,7 +102,7 @@ export function datesIn(text: string): DateIn[] {
   if (!canDate(text)) return [];
   return [...text.matchAll(DATE)].flatMap((m): DateIn[] => {
     const g = m.groups ?? {};
-    if (isWord(g["m1"]) || isWord(g["m2"])) return [];
+    if (isWord(g["m1"]) || isWord(g["m2"]) || (mayBeWord(g["m1"]) && g["y1"] === undefined)) return [];
     const days = daysOf(g).filter(real);
     return days.length === 0 ? [] : [{ k: "date", text: unstopped(m[0], g["m1"]), at: m.index, days }];
   });

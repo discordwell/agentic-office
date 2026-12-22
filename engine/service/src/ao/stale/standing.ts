@@ -6,6 +6,7 @@
 // versions says what was so then, and a line that holds the new value too tells of the change.
 import { grownIn, sameValue, type Change, type Pair, type Value } from "./changed.ts";
 import { DAY_NAMES, datesIn, dateLike, sameDate } from "./dates.ts";
+import { isField, oneFact } from "./fields.ts";
 import { figureLike, figuresIn, sameFigure, stem, telling, tells } from "./figures.ts";
 import { holdsName, namesIn, wordsOf } from "./names.ts";
 import { labelOf, sentenceAt, type Place } from "./places.ts";
@@ -36,7 +37,7 @@ const QUOTED = /[“„«"]([^“”„«»"]*)[”“»"]/gu;
 
 /** What the words round a value speak of, as stems: no value of theirs, no day's or month's name, no figure's unit. */
 function subjects(p: Place, at: number, own: string): Set<string> {
-  const said = `${p.kind === "row" ? p.text : sentenceAt(p.text, at)} | ${p.under ?? ""}`;
+  const said = `${p.kind === "row" ? p.text : sentenceAt(p.text, at)} | ${p.label ?? ""} ${p.under ?? ""}`;
   // What a bare number counts; money and percents count nothing the next word names.
   const units = new Set(figuresIn(said).flatMap((f) => (f.unit === null ? f.of.slice(0, 1) : [])));
   const words = said.replaceAll(own, " ").match(/\p{L}{3,}/gu) ?? [];
@@ -155,6 +156,9 @@ function sameThing(c: Change, left: Place, at: Found, rivals: readonly Rival[]):
   const other = others.some((r) => [...r.about].some((w) => about.has(w)));
   if (others.length > 0 && !c.pairs.some(kin) && (other || c.was.k === "figure")) return false;
   if (other && c.was.k === "figure") return false;
+  const [first] = c.pairs;
+  if (first !== undefined && isField(left) && isField(first.before))
+    return c.pairs.length > 1 ? strong(c.was) : oneFact(c.was.k, first.whole ?? c.was.text, first.before, left);
   const [label, labels] = [labelOf(left), c.pairs.map((p) => labelOf(p.before))];
   // Two sections' headers, two rows or two labelled lines name two things, until the words say it is one.
   const beside =

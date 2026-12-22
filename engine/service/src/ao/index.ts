@@ -13,12 +13,16 @@ export { handHeadings } from "./hand-heading.ts";
 export { staleEquations } from "./stale-equations.ts";
 export {
   bookPlaces,
+  deckPlaces,
+  pdfPlaces,
   unseenPlaces,
   untrueIn,
   untrueLines,
   wordPlaces,
   type Book,
+  type PdfWords,
   type Place,
+  type SlideFile,
   type Untrue,
 } from "./stale/index.ts";
 export { staleBoxes } from "./stale-boxes.ts";

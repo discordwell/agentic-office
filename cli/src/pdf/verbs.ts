@@ -34,6 +34,7 @@ import {
 import { notBeside } from "../dates-given.ts";
 import { unsourcedDates, unsourcedSection } from "../dates-said.ts";
 import { putBack, textIn } from "../laid.ts";
+import { keepFaults } from "../still-faults.ts";
 import { withScratchNote } from "../working.ts";
 import { noteAuthor, openPdfTurn, PdfUnreadable, wholeProjection, type PdfTurn } from "./engine.ts";
 import {
@@ -48,6 +49,7 @@ import {
   type Layout,
   type PdfBase,
 } from "./folder.ts";
+import { pdfUntrue } from "./left-untrue.ts";
 import { carriedOver, drawnLines, keptLines, pdfOpened } from "./lines.ts";
 import { drawPages } from "./look.ts";
 import { pageInk } from "./page-order.ts";
@@ -316,6 +318,8 @@ async function saved(
     // and notes before it.
     const dates = notBeside(unsourcedDates(wroteAt(facts), Object.values(base.files)), p.file, env);
     writeLayout(p, layout, kept.texts);
+    const untrue = pdfUntrue(p, base, layout.base, env);
+    if (untrue !== null) keepFaults(p, untrue.faults, env);
     const refused = fills.refused.length + notes.refused.length + stamps.refused.length;
     const pageWrong = (order?.problems.length ?? 0) + (paged?.sent.refused == null ? 0 : 1);
     const all = refused + told.length + pageWrong === 0;
@@ -326,6 +330,7 @@ async function saved(
       ...(asks + problems.length === 0 && pageLines.length > 0 ? [] : [receipt.text]),
       ...unsourcedSection(dates),
       ...wrongDayLine(wroteAt(facts), Object.values(base.files)),
+      ...(untrue?.lines ?? []),
       ...drawn,
       ...keptSaid([...kept.texts.keys()]),
       ...(receipt.left.length === 0 ? [] : ["", ...receipt.left]),

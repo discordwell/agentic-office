@@ -31,29 +31,41 @@ export interface Place {
   readonly under?: string;
   /** The number or letter it stands under, less its brackets and stop: "7", "4.2", "a". */
   readonly mark?: string;
-  /** Of a list's item, how deep it stands: 0 for the outermost. */
+  /** Of a list's item, how deep it stands: 0 for the outermost; and what names its list, where two can stand side by side. */
   readonly item?: number;
+  readonly list?: string;
+  /** Of a slide's title: the slide's number. */
+  readonly slide?: number;
+  /** Of a chart's series, whose cells are its name and its values: what each value is of. */
+  readonly drawn?: readonly string[];
   /** A formula's result, which no one writes by hand. */
   readonly computed?: true;
   /** No line of the folder writes it. */
   readonly lineless?: true;
 }
 
+const RAISED = "⁰¹²³⁴⁵⁶⁷⁸⁹";
+/** A line's raised digits as signs of their own, so that 10² is not read as 102 once its marks are off. */
+export const raised = (line: string): string =>
+  line.replace(/<sup>(\d+)<\/sup>/gu, (_, digits: string) => [...digits].map((d) => RAISED[Number(d)] ?? d).join(""));
+
 /** Words beside its date, figure or name past which what follows a colon is a sentence and no value. */
 const SAID = 2;
 
+/** The words of a value beside its dates, figures and names. */
+const beside = (value: string): number =>
+  ([...datesIn(value), ...figuresIn(value), ...namesIn(value)].reduce((t, v) => t.replace(v.text, " "), value).match(/\p{L}{2,}/gu) ?? []).length;
+
 /** The label of a place that gives a value under one: a row's first cell, or "Closing date" of "Closing date: 14 May 2027". */
 export function labelOf(p: Place): string | null {
-  if (p.label !== undefined) return p.label;
+  if (p.label !== undefined) return beside(p.text) > SAID ? null : p.label;
   if (p.cells !== undefined) {
     const [first = "", ...rest] = p.cells.filter((c) => c.trim() !== "");
     return rest.length > 0 && /\p{L}/u.test(first) ? first : null;
   }
   const m = /^\s*(\p{L}[^:.!?]{1,40}):\s+(\S.{0,60})$/u.exec(p.text);
   if (m === null) return null;
-  const value = [...datesIn(m[2] ?? ""), ...figuresIn(m[2] ?? ""), ...namesIn(m[2] ?? "")]
-    .reduce((t, v) => t.replace(v.text, " "), m[2] ?? "");
-  return (value.match(/\p{L}{2,}/gu) ?? []).length > SAID ? null : (m[1] ?? null);
+  return beside(m[2] ?? "") > SAID ? null : (m[1] ?? null);
 }
 
 /** The sentence, or the row, that holds the character at `at`. */
