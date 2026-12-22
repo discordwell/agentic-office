@@ -89,8 +89,11 @@ export function headWhys(c: HeadCtx, base: HeadNode, now: HeadNode): Problem[] {
 }
 
 const PUT_BACK_END = / \(delete this line to put it back\)$/u;
-/** A ⚑ line's words without the offer to put its piece back, which a copied slide's lines may lack. */
-export const flagWords = (text: string): string => text.trim().replace(PUT_BACK_END, "");
+/**
+ * A ⚑ line's words without the offer to put its piece back, which a copied slide's lines may lack, and without the
+ * anchors of the pieces it names, which a copy's has others of and a file typed again without anchors none.
+ */
+export const flagWords = (text: string): string => text.trim().replace(PUT_BACK_END, "").replace(/\{[a-z0-9]+\} ?/gu, "");
 
 /** Every ⚑ line the folder showed, by its words: a line moved or copied brings one that says nothing new. */
 export const flagsShown = (texts: Iterable<string>): Set<string> =>

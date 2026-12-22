@@ -31,18 +31,24 @@ interface Lines {
 const nameIn = (label: string): string => label.split(" · ")[0] ?? "";
 const joined = (texts: readonly string[]): string => texts.map(plain).join("\n");
 
+const isGroup = (name: string): boolean => name.startsWith("group");
+
+/** The new lines among a group's members, which are read as words of the group (group-cards.ts); a group's in it too. */
+const newMembers = (group: PieceNode, size: SlideSize | null): Lines[] =>
+  cardsOf(group, size).map(({ line, lines, head, texts }) => {
+    const name = nameIn(head.label);
+    const under = group.paras.filter((x) => x.line !== line && lines.includes(x.line));
+    const own = { anchor: null, line, name, box: head.box, facts: head.facts };
+    return isGroup(name)
+      ? { ...own, words: "", paras: [], members: newMembers({ ...group, members: [], paras: under }, size) }
+      : { ...own, words: joined(texts), paras: under, members: [] };
+  });
+
 function linesOf(p: PieceNode, size: SlideSize | null): Lines {
   const own = [...(p.text === null ? [] : [p.text]), ...p.paras.map((x) => x.text)];
   const name = nameIn(p.label);
-  // A new line among a group's members is read as words of the group (group-cards.ts).
-  const cards = name.startsWith("group") ? cardsOf(p, size) : [];
-  const members = [
-    ...p.members.map((m) => linesOf(m, size)),
-    ...cards.map(({ line, lines, head, texts }) => ({
-      ...{ anchor: null, line, name: nameIn(head.label), box: head.box, facts: head.facts, words: joined(texts) },
-      ...{ paras: p.paras.filter((x) => x.line !== line && lines.includes(x.line)), members: [] },
-    })),
-  ];
+  const cards = isGroup(name) ? newMembers(p, size) : [];
+  const members = [...p.members.map((m) => linesOf(m, size)), ...cards];
   return {
     ...{ anchor: p.anchor, line: p.line, name, box: p.box, facts: p.facts, members },
     words: joined([...own, ...p.rows.flatMap((r) => r.cells.map((c) => c.text))]),

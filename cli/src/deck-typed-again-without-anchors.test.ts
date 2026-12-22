@@ -44,6 +44,31 @@ const slides = [
     pieces: [titleOf("Loads"), contentOf(["Fire at dawn", "Cool all day", "Open at dusk"], { color: RED })],
   },
   { layout: "Title Only" as const, pieces: [titleOf("Trugs"), boxOf("TextBox 2", 3, "Stack them dry", { size: 28 })] },
+  {
+    layout: "Title Only" as const,
+    pieces: [
+      titleOf("Shelves"),
+      {
+        kind: "group",
+        name: "Group 2",
+        box: box(1, 2, 8, 2.6),
+        children: [
+          card("Card 3", 1, 2, [[{ text: "Upper shelf", size: 14 }]]),
+          {
+            kind: "group",
+            name: "Group 4",
+            box: box(3.8, 2, 5.2, 2.6),
+            children: [
+              card("Card 5", 3.8, 2, [[{ text: "Jugs", size: 20, color: RED }], [{ text: "ten of them", size: 12 }]], "D9E8F5"),
+              card("Card 6", 6.6, 3.4, [[{ text: "Bowls", size: 20 }]], "F5D9E8"),
+            ],
+          } as GPiece,
+        ],
+      } as GPiece,
+      // Over the card in front of it, which the folder says on a line of its own that names both by their anchors.
+      card("Card 7", 1.6, 2.4, [[{ text: "Lower shelf", size: 14 }]]),
+    ],
+  },
 ];
 
 /** The deck opened, slide n's lines but its head turned by `to`, saved: the file and the receipt. */
@@ -59,7 +84,8 @@ async function typed(n: number, to: (lines: string) => string): Promise<{ file: 
   return { file, ...(await ao("save", file)) };
 }
 
-const bare = (lines: string): string => lines.replace(/^( *)\{\w+\} /gmu, "$1").replace(/^notes \{\w+\}/mu, "notes");
+/** Every anchor taken out, those a ⚑ line names too. */
+const bare = (lines: string): string => lines.replace(/^notes \{\w+\}/mu, "notes").replace(/\{\w+\} ?/gu, "");
 const slideXml = (file: string, n: number): string => deckPart(file, `ppt/slides/slide${n}.xml`);
 const wordsIn = (xml: string): string[] => [...xml.matchAll(/<a:t>([^<]*)<\/a:t>/gu)].map((m) => m[1] ?? "");
 /** The shape of slide n that holds `word`, as its XML. */
@@ -68,7 +94,7 @@ const shapeOf = (file: string, n: number, word: string): string =>
     .split("<p:sp>")
     .find((s) => wordsIn(s).join("").includes(word)) ?? "";
 
-it.each([1, 2, 3])("finds nothing to write where every line of slide %i is typed again as it was", async (n) => {
+it.each([1, 2, 3, 4])("finds nothing to write where every line of slide %i is typed again as it was", async (n) => {
   const { file, exit, text } = await typed(n, bare);
   expect(exit, text).toBe(0);
   expect(text).toContain("Nothing to write");
@@ -82,6 +108,14 @@ it("writes the changed words of a group's members typed again, each in its own l
   expect(wordsIn(slideXml(file, 1))).toEqual(["Kiln rota", "Glaze ", "room", "Bisque", "Friday load", "Saggar"]);
   expect(shapeOf(file, 1, "Bisque")).toMatch(/D9E8F5.*sz="2000" b="1".*B03A2E.*Bisque/su);
   expect(shapeOf(file, 1, "Saggar")).toContain("F5D9E8");
+});
+
+it("writes the changed words of a group in a group typed again, each in its own look", async () => {
+  const { file, exit, text } = await typed(4, (l) => bare(l).replace("ten of them", "nine of them").replace("Bowls", "Plates"));
+  expect(exit, text).toBe(0);
+  expect(wordsIn(slideXml(file, 4))).toEqual(["Shelves", "Upper shelf", "Jugs", "nine of them", "Plates", "Lower shelf"]);
+  expect(shapeOf(file, 4, "Jugs")).toMatch(/D9E8F5.*sz="2000".*B03A2E.*Jugs/su);
+  expect(shapeOf(file, 4, "Plates")).toContain("F5D9E8");
 });
 
 it("moves a card whose line is typed again at another place, with its looks", async () => {
