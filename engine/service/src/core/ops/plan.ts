@@ -13,7 +13,6 @@ import {
 } from "../constructs/index.ts";
 import type { Region } from "./diff.ts";
 import { resolveDelete, wholeOf, type DeletePlan } from "./delete.ts";
-import { rechained } from "./drop.ts";
 import { resolveTableFormat, type TableFormatPlan } from "./table-format.ts";
 import { resolveSection, type SectionPlan } from "./section.ts";
 import { sectionTables } from "./section-tables.ts";
@@ -354,14 +353,14 @@ export function planBatch(c: Context, ops: readonly Numbered[], ctx: ApplyContex
       reason: clash,
       index: clash.code === "batch_overlap" ? clash.second : null,
     };
-  const carried = carriedOn(c, plans, ctx);
-  if (!carried.ok) return carried;
+  const untracked = untrackedCarry(plans, ctx);
+  if (untracked !== null) return untracked;
   const whole = wholeOf(
     batch,
     ctx,
-    carried.plans.filter((p): p is DeletePlan => p.k === "delete"),
+    plans.filter((p): p is DeletePlan => p.k === "delete"),
   );
-  return placedGaps(c, carried.plans, ctx, whole);
+  return placedGaps(c, plans, ctx, whole);
 }
 
 /** A break the turn itself put in and nobody has accepted: a tracked deletion takes it out whole, as Reject does. */
@@ -369,36 +368,17 @@ const ownBreak = (t: DeletePlan["targets"][number], ctx: ApplyContext): boolean 
   t.para.pieces.length === 0 && t.para.mark?.kind === "ins" && ownBy(ctx.stamp)(t.para.mark);
 
 /**
- * A deleted break's header and footer references pass each later break the batch deletes too (drop.ts). Tracked, a
- * break that has to pass them on is refused, but the turn's own: Word tracks no change of a section's header
- * references.
+ * Tracked, a deleted break that has to pass its header and footer references on (carry.ts) is refused, but the turn's
+ * own: Word tracks no change of a section's header references.
  */
-function carriedOn(c: Context, plans: readonly Plan[], ctx: ApplyContext): Planned {
+function untrackedCarry(plans: readonly Plan[], ctx: ApplyContext): Extract<Planned, { ok: false }> | null {
   for (const p of plans)
     for (const t of p.k === "delete" && ctx.mode === "tracked" ? p.targets : [])
       if (t.carry !== undefined && !ownBreak(t, ctx))
         return {
           ok: false,
-          reason: { code: "protected_part", anchor: t.target.anchor, part: "header" },
+          reason: { code: "protected_part", anchor: t.target.anchor, part: "tracked_break" },
           index: p.index,
         };
-  const gone = new Set(
-    plans.flatMap((p) =>
-      p.k === "delete"
-        ? p.targets.flatMap((t) => (t.target.block.source.k === "sect" ? [t.para.sect] : []))
-        : [],
-    ),
-  );
-  if (gone.size < 2) return { ok: true, plans: [...plans] };
-  const moved = plans.map((p) =>
-    p.k !== "delete"
-      ? p
-      : {
-          ...p,
-          targets: p.targets.map((t) =>
-            t.carry === undefined ? t : { ...t, carry: rechained(c, t.carry, gone) },
-          ),
-        },
-  );
-  return { ok: true, plans: moved };
+  return null;
 }

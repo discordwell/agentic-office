@@ -64,6 +64,9 @@ function landedLines(landed: Landed | null, short: boolean, kept = ""): Line[] {
 const parted = (was: string, now: string): string =>
   was === "" ? `added "${now}"` : `"${was}" → "${now}"`;
 
+/** Why a header's or footer's line went that no line of the folder's deleted. */
+export const UNSHOWN = ", as no section shows it now";
+
 function changeLines(c: ChangeLine, short: boolean): Line[] {
   if (c.k === "text") {
     const spans = c.spans
@@ -80,7 +83,8 @@ function changeLines(c: ChangeLine, short: boolean): Line[] {
   if (c.k === "op" && c.noted === true) return [];
   if (c.k === "deleted") {
     const along = (c.struck ?? []).map((s) => `, and with it ${s}`).join("");
-    const text = `"${c.text}"${objectsText(c.objects)}${along}`;
+    const unshown = c.unshown === true ? UNSHOWN : "";
+    const text = `"${c.text}"${objectsText(c.objects)}${along}${unshown}`;
     return [keep(`${c.at.file}, was line ${c.at.line} · {${c.anchor}} deleted: ${text}`)];
   }
   if (c.k === "inserted") {

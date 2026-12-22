@@ -38,6 +38,7 @@ import { besideHanded, handedBy, heldBack, markOf, REFERENCE, type Handed } from
 import { madeStories, writeMade, type MadeStory } from "./section-made.ts";
 import { pageOf, roomProblem, setupChildren, withNumbering } from "./section-markup.ts";
 import { kindsOf, ownCopies, writeCopies, type OwnCopy } from "./section-own.ts";
+import { goneWith } from "./stories-gone.ts";
 import { found, locateTarget, refuse, type Context, type Found, type Target } from "./targets.ts";
 import { partOf, type Writer } from "./writer.ts";
 
@@ -307,7 +308,7 @@ export function resolveSection(
     made,
     defines,
     replaced,
-    gone: goneWith(c, at, unlink, id),
+    gone: goneWith(c, at, unlink).map((x) => ({ op: id, ...x })),
     mark: markOf(c, at.sect),
     notes:
       tracked && renumbered
@@ -316,30 +317,6 @@ export function resolveSection(
     text: was.columns === 1 && page.columns === 1 && text.was !== text.now ? text : null,
     keepWidths: op.keepWidths ?? [],
   });
-}
-
-/** The blocks of each part only the references `drop` name, which leaves the view once they go. */
-function goneWith(
-  c: Context,
-  at: { readonly n: Named; readonly part: PartName },
-  drop: readonly number[],
-  op: OpId,
-): OpEffect["deleted"] {
-  if (drop.length === 0) return [];
-  const byId = new Map(relationshipsOf(c.state.doc, at.part).map((r) => [r.id, r.part]));
-  const partOfRef = (r: number): PartName | null =>
-    byId.get(attr(at.n, r, "r", "id") ?? "") ?? null;
-  const kept = new Set<PartName | null>();
-  for (const s of sectionProps(at.n))
-    for (const r of referencesOf(at.n, s)) if (!drop.includes(r)) kept.add(partOfRef(r));
-  const gone = new Set(drop.map(partOfRef).filter((p) => p !== null && !kept.has(p)));
-  return c.bound.stories.flatMap((s) =>
-    s.story.blocks.flatMap((b, i) => {
-      const anchor = s.anchors[i];
-      if (!gone.has(s.story.part) || anchor === undefined) return [];
-      return [{ op, anchor, text: b.body.k === "text" ? b.body.text : "" }];
-    }),
-  );
 }
 
 const sourceOf = (n: Named, el: number): string => {

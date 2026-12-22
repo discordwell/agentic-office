@@ -13,6 +13,7 @@ import {
   styleLinesBackText,
   TABLE_FACE_KEPT,
   unchangedText,
+  UNSHOWN,
   type ChangeLine,
   type FolderNote,
   type FolderProblem,
@@ -349,7 +350,7 @@ function changeText(c: Shown): string {
       c.emptied === true
         ? `, its empty paragraph kept${c.unlisted === true ? " with no bullet or number" : ""}, as Word ends the body, a cell and a note with one`
         : "";
-    return `${c.at.file}, was line ${c.at.line}: deleted ${paragraph(c.text)}${gone}${kept}`;
+    return `${c.at.file}, was line ${c.at.line}: deleted ${paragraph(c.text)}${gone}${kept}${c.unshown === true ? UNSHOWN : ""}`;
   }
   if (c.k === "moved") {
     const now = c.text === c.was ? "" : `, now ${quoted(c.text)}`;

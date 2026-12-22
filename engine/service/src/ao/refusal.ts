@@ -1,7 +1,7 @@
 // Why a save could not write a line, in the folder's words: the core's refusal of the operation the line became, said
 // as what to change in the line. The typed tools' words (an item of a call, a field path, a tool to send) never reach
 // ao's receipt; each reason the core gives a folder save keeps its whole data.
-import type { RefusalReason } from "@agentic-office/contracts";
+import type { ProtectedPart, RefusalReason } from "@agentic-office/contracts";
 import { KIND_WORDS, pendingLine } from "@agentic-office/contracts/view";
 import { styleAtCommas } from "../folder/docx/parse/lead.ts";
 import { fillGoes, shadeOf, TABLE_TAKES } from "../folder/docx/parse/table-words.ts";
@@ -15,6 +15,18 @@ const LEAVE = "leave the line as it was";
 const PART = `it is in a part of the document a save cannot change here: ${LEAVE}.`;
 const LOCKED = `this form field is locked in the file (its contents cannot be edited), in Word too: ${LEAVE}, and tell the user.`;
 const KEPT_ELSEWHERE = `Word keeps what this form field shows elsewhere in the file, as data or a picture, and would not show words written here: ${LEAVE}, and tell the user.`;
+/** Why a section break stays (core/ops/carry.ts), and how its section is joined to the next one all the same. */
+const joins = (what: string): string =>
+  `without this break the pages before it would show the ${what} of the section after it: leave the line as it was, or first write "${what} as the section before" in the [ ] of the next ⟦section break⟧ or ⟦end of the document⟧ line and save, and then delete this line.`;
+const KEPT_PART: Partial<Record<ProtectedPart, string>> = {
+  section_properties:
+    "a paragraph with words and the section break after them are one paragraph: delete both lines, or keep both.",
+  locked_control: LOCKED,
+  next_header: joins("header"),
+  next_footer: joins("footer"),
+  next_header_footer: joins("header and footer"),
+  tracked_break: `the section after this break shows its header or footer, and Word tracks no change of those: ${LEAVE}, or delete it in a save without --track.`,
+};
 /** What else a table's line takes than its style (folder/docx/parse/table-words.ts, diff/looks.ts, table-line.ts). */
 const TABLE_WORDS = `Name one of those or a built-in one, as [Table Grid]; the other words a table's line takes are its look: ${TABLE_TAKES.join(" · ")}, joined by " · ".`;
 /** A fill typed on an old table's line, which reads as its style's name (diff/looks.ts readLook): where it goes. */
@@ -109,12 +121,7 @@ const SAID: { readonly [K in Code]?: (r: Of<K>) => string | null } = {
     `it holds tracked changes of a kind a save cannot change safely (${words(r.shape)}): ${LEAVE}.`,
   would_drop_atom: (r) =>
     `${ATOM[r.how]} ${r.atoms.join(", ")}: keep each ⟦…⟧ token and note mark whole and in its order; one left out is deleted.`,
-  protected_part: (r) =>
-    r.part === "section_properties"
-      ? "a paragraph with words and the section break after them are one paragraph: delete both lines, or keep both."
-      : r.part === "locked_control"
-        ? LOCKED
-        : PART,
+  protected_part: (r) => KEPT_PART[r.part] ?? PART,
   read_only_scope: () => PART,
   opaque_target: () => `it holds an object a save cannot change or delete: ${LEAVE}.`,
   unsupported_in_v1: (r) =>

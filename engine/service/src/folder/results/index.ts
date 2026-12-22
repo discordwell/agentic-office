@@ -31,10 +31,12 @@ import { heldPast } from "./held-past.ts";
 import { saidNow } from "./line-said.ts";
 import { lookAfter } from "./look-after.ts";
 import { changesLines, decidedLines, refitLines, type LineFacts } from "./lines.ts";
+import { unshownLines } from "./unshown.ts";
 import { unchangedOf } from "./unchanged.ts";
 
 export { atomName, keptOf } from "./lines.ts";
 export { excerpts } from "./excerpts.ts";
+export { unshownIn } from "./unshown.ts";
 
 export interface SaveFacts {
   readonly result: SaveResult;
@@ -331,7 +333,7 @@ function appliedReport(f: SaveFacts, r: Extract<SaveResult, { outcome: "applied"
     ...w.form,
     author: w.author,
     kinds: w.kinds,
-    lines: [...changesLines(w.facts, toldOf(f)), ...refit],
+    lines: [...changesLines(w.facts, toldOf(f)), ...unshownLines(f.base, r.receipts), ...refit],
     marks: r.notes.flatMap((n) => (n.note === "marks_given" ? [n] : [])),
     notes: r.notes,
     looks: looksOf(r.receipts, f),
@@ -424,7 +426,11 @@ function partialReport(f: SaveFacts, r: Extract<SaveResult, { outcome: "partial"
     ...w.form,
     author: w.author,
     kinds: w.kinds,
-    lines: [...changesLines(w.facts, toldOf(f), (k) => done.has(k)), ...refit],
+    lines: [
+      ...changesLines(w.facts, toldOf(f), (k) => done.has(k)),
+      ...unshownLines(f.base, r.receipts),
+      ...refit,
+    ],
     notes: r.notes,
     looks: looksOf(r.receipts, f),
     rewritten: w.rewritten,

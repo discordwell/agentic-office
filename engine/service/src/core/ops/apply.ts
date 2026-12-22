@@ -19,7 +19,7 @@ import { takenThreads } from "../comments/threads.ts";
 import { staysOnAccept } from "../comments/visible.ts";
 import { packagePart, packageParts, replaceParts, withoutLostLinks } from "../opc/index.ts";
 import { deletedNotes, noteAt } from "../projection/flatten.ts";
-import type { ViewBlock } from "../projection/model.ts";
+import type { DocView, ViewBlock } from "../projection/model.ts";
 import { applyParts } from "../projection/policy.ts";
 import { viewOf } from "../projection/view.ts";
 import { acceptRevisions } from "../revisions/write/index.ts";
@@ -109,9 +109,9 @@ const headerOrFooter = (s: { readonly scope: string }): boolean =>
   s.scope.startsWith("hdr") || s.scope.startsWith("ftr");
 
 /** Each header and footer story's part before a write and its scope after it, which can renumber (inherit.ts). */
-function storyParts(before: BoundDoc, after: OpenDocument): StoryParts {
+function storyParts(before: DocView, after: OpenDocument): StoryParts {
   return {
-    before: new Map(before.view.stories.filter(headerOrFooter).map((s) => [s.scope, s.part])),
+    before: new Map(before.stories.filter(headerOrFooter).map((s) => [s.scope, s.part])),
     after: new Map(
       viewOf(after)
         .stories.filter(headerOrFooter)
@@ -336,7 +336,7 @@ function written(base: DocState, ops: readonly Numbered[], ctx: ApplyContext): N
   };
   let anchors;
   try {
-    anchors = inheritAnchors(base.anchors, first.effect, ctx.draft, storyParts(bound, first.doc));
+    anchors = inheritAnchors(base.anchors, first.effect, ctx.draft, storyParts(bound.view, first.doc));
   } catch (error) {
     if (error instanceof AnchorMapMismatch)
       return refused(fault(`anchors: ${error.message}`), null);
@@ -385,15 +385,21 @@ function written(base: DocState, ops: readonly Numbered[], ctx: ApplyContext): N
     );
     return { outcome: { ok: true, next, effect, notes }, perOp, decisions: new Map() };
   }
-  // The tracked draft already shows the accepted one's blocks but a deleted column's cells and the comments the
-  // acceptance takes, so its anchors carry over exactly, each retired by the op that deleted its block.
+  // The tracked draft already shows the accepted one's blocks but a deleted column's cells, the comments the acceptance
+  // takes and the headers and footers that go with a section break, so its anchors carry over exactly, each retired by
+  // the op that deleted its block.
   const accepted = withEmptiedLooks(base, acceptRevisions(tracked, written.effect.revisions), written.effect);
   const by = written.effect.deleted[0]?.op ?? ops[0]?.id ?? ctx.firstOp;
   const gone = [...(written.directDeleted ?? []), ...takenComments(tracked, accepted, by)];
   const kept =
     gone.length === 0
       ? tracked.anchors
-      : inheritAnchors(tracked.anchors, { ...NOTHING, deleted: gone }, ctx.draft);
+      : inheritAnchors(
+          tracked.anchors,
+          { ...NOTHING, deleted: gone },
+          ctx.draft,
+          storyParts(viewOf(tracked.doc), accepted.doc),
+        );
   const settled = notesInOrder(readDocument(tracked.doc), accepted.doc);
   if (settled === null) return refused(fault("the notes' ids no longer read"), null);
   const next: DocState = { doc: settled.doc, anchors: kept };

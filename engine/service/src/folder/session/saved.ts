@@ -19,7 +19,7 @@ import { BUILT_FIELDS } from "../../session/kernel/built.ts";
 import { parseInput } from "../../session/kernel/input.ts";
 import { changedSinceLines } from "@agentic-office/contracts/view";
 import { opLines, type FolderPlan } from "../docx/plan/index.ts";
-import type { SaveFacts } from "../results/index.ts";
+import { unshownIn, type SaveFacts } from "../results/index.ts";
 import { takeBack, type AppliedDoc } from "./apply.ts";
 import { blameOf, checkFaults, failingOf } from "./checked.ts";
 import { claimedLines, inCoreTerms, inFolderTerms, type CoreClaim } from "./claim.ts";
@@ -186,6 +186,7 @@ async function readBack(
           ...sectionBlocks(a.receipts).filter((x) => !minted.includes(x)),
           ...drawnAsCopies(read, rendered.base, sectionBlocks(a.receipts)),
           ...newNoteLines(read, rendered.base),
+          ...unshownIn(read.doc.base, a.receipts).map((u) => u.anchor),
         ]),
         decided: decided.texts,
         blame,

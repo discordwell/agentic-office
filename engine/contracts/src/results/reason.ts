@@ -72,6 +72,10 @@ const PROTECTED: Partial<Record<ProtectedPart, string>> = {
     "is in a header or footer that holds only a picture or a drawing, such as a letterhead, which you may not edit.",
   restricted_editing:
     "is in a header or footer, and the document restricts editing there (in Word: Review, Restrict Editing). Ask the user to lift the restriction.",
+  next_header: "ends a section whose pages would show the next section's header without it.",
+  next_footer: "ends a section whose pages would show the next section's footer without it.",
+  next_header_footer: "ends a section whose pages would show the next section's header and footer without it.",
+  tracked_break: "ends a section whose header or footer the next one shows, and Word tracks no change of those.",
 };
 const NO_CHANGE = {
   same_text: (i: number) => `${item(i)} would leave the text as it is`,

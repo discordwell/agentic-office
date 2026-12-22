@@ -45,6 +45,7 @@ import { writeSection } from "./section.ts";
 import { writeSectionBreaks } from "./section-breaks.ts";
 import { wAt } from "../revisions/write/xml.ts";
 import { ownBy } from "./targets.ts";
+import { storiesGo } from "./stories-gone.ts";
 import { writeTableDrops } from "./table-drops.ts";
 import { writeTableRowsChange } from "./table-rows-change.ts";
 import { writeTableFormat, writeTableInsert } from "./table-write.ts";
@@ -247,8 +248,9 @@ function writeDelete(w: Writer, wdoc: WDoc, plan: DeletePlan): void {
       const mark = para.mark;
       // A paragraph the turn inserted goes whole, as does a direct container's last that may (delete.ts goesWhole);
       // a mark another author deleted stays theirs.
-      if (target.whole === true || (gone.own && mark?.kind === "ins" && ownBy(w.ctx.stamp)(mark)))
-        part.splices.push({ ...elementRange(part.n.t, at), text: "" });
+      const whole = target.whole === true || (gone.own && mark?.kind === "ins" && ownBy(w.ctx.stamp)(mark));
+      storiesGo(w, plan.op, target.stories ?? [], whole);
+      if (whole) part.splices.push({ ...elementRange(part.n.t, at), text: "" });
       else {
         part.splices.push(...gone.splices);
         if (mark?.kind !== "del") markFor(w, name, at, "del", plan.op);

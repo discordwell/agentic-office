@@ -18,7 +18,9 @@ import { AnchorIdSchema, CommentKeySchema, RevisionKeySchema } from "./schemas.t
 /**
  * header and footer: a policy protects them. letterhead: a header or footer that holds only pictures or drawings.
  * restricted_editing: the document's own protection (w:documentProtection) keeps every header and footer from edits.
- * locked_control: a content control whose w:lock keeps its content from edits.
+ * locked_control: a content control whose w:lock keeps its content from edits. next_header, next_footer and
+ * next_header_footer: a deleted section break's pages would show the next section's own in place of theirs.
+ * tracked_break: a break whose header or footer the next section shows, deleted with changes tracked.
  */
 export type ProtectedPart =
   | "header"
@@ -26,6 +28,10 @@ export type ProtectedPart =
   | "letterhead"
   | "restricted_editing"
   | "section_properties"
+  | "next_header"
+  | "next_footer"
+  | "next_header_footer"
+  | "tracked_break"
   | "locked_control";
 export type Capability =
   | "table_structure"
@@ -146,6 +152,10 @@ export const ProtectedPartSchema: Schema<ProtectedPart> = z.enum([
   "letterhead",
   "restricted_editing",
   "section_properties",
+  "next_header",
+  "next_footer",
+  "next_header_footer",
+  "tracked_break",
   "locked_control",
 ]);
 export const CapabilitySchema: Schema<Capability> = z.enum([

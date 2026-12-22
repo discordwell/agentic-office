@@ -25,7 +25,7 @@ export interface Writer {
   readonly marks: Map<PartName, Map<number, { tag: MarkTag; op: OpId }[]>>;
   /** The paragraphs the batch moves whole (movedName), each with the name its move's two halves share. */
   readonly moves: ReadonlyMap<string, string>;
-  /** Blocks a direct-mode write removes that the tracked draft still shows: a deleted column's cells. */
+  /** Blocks a direct-mode write removes that the tracked draft still shows, as a deleted column's cells. */
   readonly directDeleted: { op: OpId; anchor: AnchorId; text: string }[];
   /** The construct writer, which new blocks with links write through too. */
   constructs: ConstructState | null;

@@ -63,8 +63,8 @@ export interface Merge {
 export function mergeParagraph(n: Named, p: number): Merge | null {
   const m = joined(n, p);
   const sect = child(n, child(n, p, "w:pPr"), "w:sectPr");
-  const carry = m === null || sect < 0 ? null : carried(n, sect, p);
-  if (m === null || carry === null || carry === "lost") return m;
+  const carry = m === null || sect < 0 ? null : carried(n, sect);
+  if (m === null || carry === null || "lost" in carry) return m;
   return { ...m, splices: [...m.splices, { from: carry.at, to: carry.at, text: carry.xml }] };
 }
 

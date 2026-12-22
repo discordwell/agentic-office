@@ -619,7 +619,7 @@ function newLineOf(
 }
 
 /** The words the block had before the save, as its lines quote it. */
-function textWas(base: FolderBase, a: AnchorId): string {
+export function textWas(base: FolderBase, a: AnchorId): string {
   const b = base.blocks.get(a)?.block;
   if (b === undefined) return "";
   if ("text" in b) return b.text;

@@ -14,6 +14,7 @@ import { child, children, type Named, type WPara } from "../wml/index.ts";
 import { contentProblem } from "./content.ts";
 import type { Carry } from "./carry.ts";
 import { controlOf, resolveBreak, resolveControl } from "./drop.ts";
+import type { GoneBlock } from "./stories-gone.ts";
 import { formatPlan, type FormatPlan } from "./format-plan.ts";
 import { resolveReplace, type ReplacePlan } from "./replace.ts";
 import { resolveTableDrop, type TableDrop } from "./table-delete.ts";
@@ -41,6 +42,8 @@ export interface DeleteTarget {
   readonly more?: readonly WPara[];
   /** A deleted section break's header and footer references, for the next section (drop.ts). */
   readonly carry?: Carry;
+  /** The headers' and footers' blocks no section shows once this break is gone (stories-gone.ts). */
+  readonly stories?: readonly GoneBlock[];
   /** Direct, a container's last paragraph that goes whole, not emptied (goesWhole). */
   readonly whole?: true;
 }
