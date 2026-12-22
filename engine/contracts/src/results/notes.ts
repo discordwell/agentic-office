@@ -52,7 +52,7 @@ function headerText(n: TableLook): string {
     return "; its first row, of plain words as labels are, is a header row, repeated on each page ([no header row] on its line takes it off)";
   if (n.like !== null)
     return "; its first row is a row like the others, as that table's first row is ([header row] on its line makes it a header row, repeated on each page)";
-  return `; it lays out lines of the document, as its rows hold moved lines or its cells headings, styled lines, lists or more than one paragraph, so it has no lines and no header row${sized ? "" : ", its columns equal"} (on its line, [Table Grid · header row] makes it a ruled table with a header row)`;
+  return `; it lays out lines of the document, as its rows hold moved lines or its cells headings, styled lines, or blocks of paragraphs or list items side by side, so it has no lines and no header row${sized ? "" : ", its columns equal"} (on its line, [Table Grid · header row] makes it a ruled table with a header row)`;
 }
 
 /** Whose look a new table has, ahead of what it is: a table's of the document, or those of the file it was made like. */

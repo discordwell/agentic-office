@@ -109,22 +109,26 @@ export function apartOf(
 
 /**
  * A new table lays out the document's own lines (NewBlock.layout): a row holds a line moved into it, a cell names a
- * paragraph by its {anchor}, or a cell holds a heading, a styled line, a list item or more than one paragraph. Cells of
- * one paragraph of plain words each make a table of data, its first row's words its labels.
+ * paragraph by its {anchor}, or a cell holds a heading or a styled line. Cells of several paragraphs or list items are
+ * blocks side by side where they are its only row, or its first and the document has no table to be like (`like`), or
+ * its line asks for no lines; under a row of labels, or where its line asks for a header row, they are data's.
  */
 export function laysOut(
   rows: readonly Entry[],
   made: readonly (readonly (readonly MadePart[])[])[],
+  like: boolean,
+  asked: NewBlock["lined"],
 ): boolean {
   if (rows.some((e) => e.moved) || made.some((r) => r.some((c) => c.some((p) => p.id !== null))))
     return true;
-  return made.some((r) =>
-    r.some(
-      (c) =>
-        c.length > 1 ||
-        c.some((p) => p.typed !== null || p.form?.marker !== undefined || p.form?.tag !== undefined),
-    ),
+  const parts = made.flat(2);
+  if (parts.some((p) => p.form?.marker?.m === "heading" || p.form?.tag !== undefined)) return true;
+  if (asked?.header === true) return false;
+  const blocks = made.map((r) =>
+    r.some((c) => c.length > 1 || c.some((p) => p.typed !== null || p.form?.marker !== undefined)),
   );
+  if (asked?.lines === false) return blocks.includes(true);
+  return blocks[0] === true && (made.length === 1 || !like);
 }
 
 /**
