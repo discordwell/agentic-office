@@ -29,7 +29,7 @@ function cutAt(model: WorkbookModel, sheet: SheetModel, at: CellAt): Cut | null 
   for (let col = at.col; col <= right; col++) width += columnWidth(sheet, col);
   const text = shownText(c, model).shown;
   const { need, least } = textNeed(model, c.xf, text);
-  if (least <= width) return null;
+  if (least - PADDING <= width) return null;
   const within = { top: at.row, left: at.col, bottom: m?.bottom ?? at.row, right };
   return {
     note: "text_cut",

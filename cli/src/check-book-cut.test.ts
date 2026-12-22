@@ -9,8 +9,8 @@ import { removeCopies } from "./testing/files.ts";
 
 afterEach(removeCopies);
 
-async function findings(now: string, old: string): Promise<string[]> {
-  const { text } = await runAo(["check", now, "--against", old], { PATH: "" });
+async function findings(now: string, ...old: string[]): Promise<string[]> {
+  const { text } = await runAo(["check", now, ...old.flatMap((o) => ["--against", o])], { PATH: "" });
   return text.split("\n").filter((l) => l.startsWith("- "));
 }
 
@@ -53,6 +53,9 @@ it("says nothing of a heading that was cut off before, or that shows whole", asy
 it("says nothing of a word that a column a hair narrower, as LibreOffice writes it, cuts by less than a letter", async () => {
   const december = (width: number): string => palings({ heading: "December", beside: "Crossbars", width });
   expect(await findings(december(8.6796875), december(9.140625))).toEqual([]);
+  // With no old file known too: the last letter's right edge is all that a column without the padding cuts.
+  expect(await findings(december(8.6796875))).toEqual([]);
+  expect(await findings(december(6))).toEqual([expect.stringContaining('sheet "Palings", B1: shows its text cut off')]);
   expect(await findings(december(6), december(9.140625))).toEqual([expect.stringContaining('sheet "Palings", B1: its text is cut off')]);
 });
 

@@ -145,12 +145,13 @@ function room(
 
 /**
  * Text wider than its column that runs over the empty cells beside it into one holding something: right of it, left
- * when it is right aligned, either side when centred. Print cuts it off there. Null for text that shows whole. `more`:
- * digits it needs besides, as an indent to come does.
+ * when it is right aligned, either side when centred. Print cuts it off there. Null for text that shows whole, or
+ * lacks no more than its padding. `more`: digits it needs besides, as an indent to come does.
  */
 export function cutOf(model: WorkbookModel, sheet: SheetModel, c: CellModel, more = 0): Cut | null {
   const now = cellNeed(model, sheet, c);
-  const n = now === null ? null : { need: now.need + more, least: now.least + more };
+  // A text that only wants the padding loses a pixel or two of its last letter, which nobody sees.
+  const n = now === null ? null : { need: now.need + more, least: now.least + more - PADDING };
   const own = columnWidth(sheet, c.at.col);
   if (n === null || valueOf(c)?.kind !== "text" || n.least <= own) return null;
   const h = model.styles.classOf(c.xf)?.align.horizontal ?? null;
