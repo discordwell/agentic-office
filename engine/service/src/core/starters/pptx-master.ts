@@ -52,9 +52,9 @@ export const FOOTERS: Readonly<Record<"dt" | "ftr" | "sldNum", StarterBox>> = {
 
 export const fill = (slot: string): string =>
   `<a:solidFill><a:schemeClr val="${slot}"/></a:solidFill>`;
-/** A footer's grey: the text colour at two thirds. */
+/** A footer's grey: the text colour at three quarters, which reads on a cream slide as on a white one. */
 const GREY =
-  '<a:solidFill><a:schemeClr val="tx1"><a:lumMod val="65000"/><a:lumOff val="35000"/></a:schemeClr></a:solidFill>';
+  '<a:solidFill><a:schemeClr val="tx1"><a:lumMod val="75000"/><a:lumOff val="25000"/></a:schemeClr></a:solidFill>';
 
 export interface RunLook {
   readonly size: number;
