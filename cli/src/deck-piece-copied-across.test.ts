@@ -1,7 +1,7 @@
 // A group, a card, a table or a picture taken to another slide by its lines: with its own lines where they were, the
 // save writes the copy, its look and its picture with it, then what the lines change, whether they kept their anchors
 // or not. A line that joins two boxes of a copied group joins their copies, one joined to a box outside it is joined to
-// none. Lines cut from their slide are not written there, and the save after makes the copy of them.
+// none. Lines cut from their slide and put on one the save adds are not written there, and the save after makes the copy.
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { box, type GPiece } from "@agentic-office/bench/generator/pptx";
@@ -231,16 +231,16 @@ it("joins the copies of the boxes a copied group's line joins, and nothing for a
   expect(all(now, /<a:endCxn id="(\d+)"/gu)).toEqual([id("Bind up")]);
 });
 
-it("names a group cut from its slide with what makes a copy of it, which the next save writes", async () => {
+it("names a group cut from its slide for one the save adds with what makes a copy of it, which the next save writes", async () => {
   const file = await leeks("Leek cut.pptx");
   const group = linesOf(file, 2, /group "/u);
   const own = slidePath(file, 2);
   writeFileSync(own, readFileSync(own, "utf8").replace(/^\{[a-z0-9]+\} group "[^\n]*\n(?: {2}[^\n]*\n)+/mu, ""));
-  pasted(file, 4, group);
+  writeFileSync(join(`${file}.ao`, "slides", "04a.md"), ['# slide · layout "Title Only"', "title: Rows again", ...group, ""].join("\n"));
   const s = await ao("save", file);
   expect(s.exit).toBe(1);
   expect(s.text).toMatch(
-    /a save moves no piece from one slide to another, .* Its own lines are back on slide 2: save again as it stands, and these lines, with their anchors or without, are written as a copy of it here; to move it, then delete its lines on slide 2\./u,
+    /^- slides\/04a\.md line 3: not written: \{[a-z0-9]+\} is a piece of another slide, and a save moves none to a slide it adds: its own lines are back there, so save again as it stands, and these lines, with their anchors or without, are written as a copy of it here$/mu,
   );
   const next = await ao("save", file);
   expect(next.text).toMatch(/: a group added at .*, a copy of \{[a-z0-9]+\} of slide 2$/mu);
