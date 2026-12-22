@@ -38,6 +38,8 @@ export function missedSeen({ blank, other }: Missed, fresh: boolean): string {
   return parts.join("; and ");
 }
 
-/** What to do about them; `path`: their page's file in the folder. */
-export const unshownFix = (path: string): string =>
-  `Take these words out of ${path} and save, then write them there again as new lines: ao sets them in a font every reader draws`;
+/** What to do about them; `path`: their page's file in the folder, null where the file has none. */
+export const unshownFix = (path: string | null): string =>
+  path === null
+    ? "Write these words there in a font that the file holds whole, or in one every reader has, as Helvetica"
+    : `Take these words out of ${path} and save, then write them there again as new lines: ao sets them in a font every reader draws`;

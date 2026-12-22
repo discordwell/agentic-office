@@ -5,7 +5,6 @@ import { namedPdfAnchors } from "../../core/anchors/index.ts";
 import { readForm } from "../../core/pdf/form/index.ts";
 import { openPdf, pageTree, readPdf, type PageModel, type PdfModel, type TextLine } from "../../core/pdf/read/index.ts";
 import { unshownIn } from "../../core/pdf/words/index.ts";
-import { pageFile } from "../pdf/pages.ts";
 import { unshownFix, unshownSeen } from "../pdf/unshown-words.ts";
 import { answers } from "./pdf-answers.ts";
 import { boxedFindings } from "./pdf-boxed.ts";
@@ -137,14 +136,14 @@ function unshown(old: PdfRead | null, read: PdfRead, before: (p: PageModel) => P
     return (p: PageModel) => tree.flatMap((n) => (n.key === p.key ? find(n) : []));
   };
   const [was, now] = [old === null ? () => [] : wordsOf(old), wordsOf(read)];
-  return read.model.pages.flatMap((p, i) => {
+  return read.model.pages.flatMap((p) => {
     const page = before(p);
     const had = new Set((page === undefined ? [] : was(page)).flatMap((u) => u.words));
     return now(p).flatMap((u): Finding[] => {
       const words = u.words.filter((w) => !had.has(w));
       const at = pageName(read.model, p);
       if (words.length === 0) return [];
-      return [{ key: `unshown ${at} ${u.font}`, at, seen: unshownSeen({ ...u, words }), fix: unshownFix(pageFile(i + 1, read.model.pages.length)), rank: 1 }];
+      return [{ key: `unshown ${at} ${u.font}`, at, seen: unshownSeen({ ...u, words }), fix: unshownFix(null), rank: 1 }];
     });
   });
 }

@@ -16,14 +16,16 @@ afterEach(removeCopies);
 const WORDS = ["目录", "第一章"];
 const APART = cutFontPdf(WORDS, 40);
 const ALIKE = cutFontPdf(WORDS, 1);
-const NAMED = /Page 1: "目录" and "第一章" are drawn here, but are blank or other letters in some readers.*StallSong.*pages\/01\.md/u;
+const NAMED = /Page 1: "目录" and "第一章" are drawn here, but are blank or other letters in some readers.*StallSong/u;
 
 describe("words in a font whose list numbers its letters otherwise than the page does", () => {
   it("are named by a look, though the page's drawing shows them, and by an open", async () => {
     const file = written("Tandem yard.pdf", APART);
     expect(await printedText(file)).toBe("Tandem yard 目录 第一章");
-    expect((await runAo(["look", file], {})).text).toMatch(NAMED);
-    expect((await runAo(["open", file], {})).text).toMatch(NAMED);
+    const looked = (await runAo(["look", file], {})).text;
+    expect(looked).toMatch(NAMED);
+    expect(looked).not.toContain("pages/01.md");
+    expect((await runAo(["open", file], {})).text).toMatch(new RegExp(`${NAMED.source}.*pages/01\\.md`, "u"));
   });
 
   it("are no matter where the list and the page say one number", async () => {

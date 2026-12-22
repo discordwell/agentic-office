@@ -98,7 +98,7 @@ describe("a look at a page", () => {
 
   it("names the letters the second reader leaves blank, and those of a font whose list disagrees by their words alone", async () => {
     expect(await blankInAny(pathsOf(card()), [1], second)).toEqual([
-      expect.stringMatching(/^Page 1: the letter "1" is drawn here, but blank in PDF\.js, the reader in Firefox\. Take these words out/u),
+      expect.stringMatching(/^Page 1: the letter "1" is drawn here, but blank in PDF\.js, the reader in Firefox\. Write these words there in a font that the file holds whole/u),
     ]);
     const cut = written("Tandem list.pdf", cutFontPdf(["目录"], 40));
     expect(await blankInAny(pathsOf(cut), [1], second)).toEqual([expect.stringMatching(/^Page 1: "目录" is drawn here/u)]);
