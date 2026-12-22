@@ -8,7 +8,7 @@ import { basename, dirname, join } from "node:path";
 import { XSheet } from "@agentic-office/bench/generator/xlsx";
 import { afterEach, expect, it } from "vitest";
 import { bookFile } from "./testing/books.ts";
-import { SAVE_MS } from "./testing/command.ts";
+import { answerIn, SAVE_MS } from "./testing/command.ts";
 import { removeCopies } from "./testing/files.ts";
 import { modelOf } from "./xlsx/layout.ts";
 
@@ -74,7 +74,7 @@ async function shellSave(args: readonly string[], env: Record<string, string>): 
   child.stdout.on("data", (d: Buffer) => (text += d.toString()));
   child.stderr.on("data", (d: Buffer) => (text += d.toString()));
   await new Promise((done) => child.on("exit", done));
-  return text;
+  return answerIn(text);
 }
 
 /** Sheet "Cores": a row of a code, a depth and a weight each. */

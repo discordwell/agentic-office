@@ -5,6 +5,7 @@ import { appendFileSync, readdirSync, readFileSync, writeFileSync } from "node:f
 import { basename, dirname, join } from "node:path";
 import { XSheet } from "@agentic-office/bench/generator/xlsx";
 import { modelOf } from "../xlsx/layout.ts";
+import { answerIn } from "./command.ts";
 
 const MAIN = join(import.meta.dirname, "..", "main.ts");
 const ROWS = 3000;
@@ -108,7 +109,7 @@ export function runningShell(
   const ended = new Promise<Shell>((done) =>
     child.on("close", (exit) => {
       shells.delete(child);
-      done({ exit, text, ms: performance.now() - start });
+      done({ exit, text: answerIn(text), ms: performance.now() - start });
     }),
   );
   return { pid: child.pid ?? 0, ended };

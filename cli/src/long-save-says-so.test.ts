@@ -34,7 +34,8 @@ async function typed(): Promise<string> {
   return file;
 }
 
-const FAR = /^Still saving after \d+ s: \d+ of 18 changes made, none in the file yet\.$/u;
+/** No beginning of an answer: "Still saving" begins that of a save that goes on after its call. */
+const FAR = /^\d+ s: the deck is being saved, \d+ of 18 changes made, none in the file yet\.$/u;
 
 it("says on the command line how far a long save is, and nothing of a quick one", async () => {
   const [quick, long]: string[][] = [[], []];

@@ -10,6 +10,9 @@ const MAIN = join(import.meta.dirname, "..", "main.ts");
 /** ao as a command, as a server's save starts it in a process of its own. */
 export const AO_COMMAND: readonly string[] = [process.execPath, MAIN];
 
+/** A command's output without the lines it prints as it goes on a loaded machine, "12 s: … is being saved": its answer alone. */
+export const answerIn = (printed: string): string => printed.replace(/^\d+ s: .* is being saved.*\n/gmu, "");
+
 /** No renderer, and an answer within 30 s. */
 export const COMMAND_ENV = { PATH: "", AO_LIMIT_S: "30" };
 
@@ -46,7 +49,7 @@ async function command(
   child.stdout.on("data", (d: Buffer) => (text += d.toString()));
   child.stderr.on("data", (d: Buffer) => (text += d.toString()));
   const exit = await new Promise<number | null>((done) => child.on("exit", done));
-  return { exit, text };
+  return { exit, text: answerIn(text) };
 }
 
 const goingIn = (text: string): number | null => {
