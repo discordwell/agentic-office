@@ -2,15 +2,17 @@
 // onto the slide `on` names, at the box the op gives. A group brings its members and a table its cells, with their
 // words, looks, pictures and links; the target stays as it is. Every shape in the copy takes a new id, a line that joins
 // two pieces of the copied group joins their copies, one joined to a piece not copied is joined to none, as PowerPoint
-// pastes it, and what the copy names in its slide's relationships is named again in the new one's. It is drawn right in
-// front of the piece of that slide `over` names, else in front of them all. Guards: a piece whose look or parts are its
-// own slide's (a placeholder's words, a chart, a SmartArt diagram, an object) is not copied, and no copy goes wholly
-// off the slide.
+// pastes it, and what the copy names in its slide's relationships is named again in the new one's; a chart brings copies
+// of its own parts, its workbook and its looks among them, so that neither chart changes with the other. It is drawn
+// right in front of the piece of that slide `over` names, else in front of them all. Guards: a piece whose look or parts
+// are its own slide's (a placeholder's words, a SmartArt diagram, an object) is not copied, and no copy goes wholly off
+// the slide.
 import type { RefusalReason } from "@agentic-office/contracts";
 import type { AnchorId, AnchorMap, DeckAnchorEntry, OpId, PlaceOp } from "@agentic-office/types";
 import { inches } from "@agentic-office/types";
 import { carryRelationships } from "../../deck-refs/run-rels.ts";
 import { wrongUnit } from "../../deck-write/target.ts";
+import { relType } from "../../deck-write/parts.ts";
 import { unitAt } from "../../deck-write/units.ts";
 import { nodeKey, slideNodes } from "../../pieces/nodes.ts";
 import { pieceLabel } from "../../pieces/views.ts";
@@ -19,6 +21,7 @@ import { A, attr, descendants, P } from "../../pml/xml.ts";
 import { attributesOf, elementRange } from "../../xml/access.ts";
 import { spliceXml, type XmlSplice } from "../../xml/patch.ts";
 import type { XmlTokens } from "../../xml/tokenize.ts";
+import { copier, copyPart } from "../slides/copy.ts";
 import { copiedTo, forward, turnedOff90, type Placed } from "./frame.ts";
 import type { Item } from "./place.ts";
 import { offSlide } from "./place-guards.ts";
@@ -32,14 +35,15 @@ const invalid = (index: number, field: string, problem: string, expected: string
   issues: [{ path: `ops[${index}].${field}`, problem, expected, didYouMean: null }],
 });
 
-const COPIED: ReadonlySet<PieceModel["kind"]> = new Set(["text", "shape", "picture", "connector", "group", "table"]);
+const COPIED: ReadonlySet<PieceModel["kind"]> = new Set(["text", "shape", "picture", "connector", "group", "table", "chart"]);
+/** Kinds whose place is their own once they are given a box, where a placeholder's words take their look from it. */
+const PLACED: ReadonlySet<PieceModel["kind"]> = new Set(["picture", "table", "chart"]);
 
 /** Why a piece cannot stand on another slide as it stands on its own, or null when it can. */
 function uncarried(p: PieceModel): string | null {
-  if (p.alternate || p.kept !== null || !COPIED.has(p.kind))
+  if (p.alternate || (p.kept !== null && p.kind !== "chart") || !COPIED.has(p.kind))
     return `a ${pieceLabel(p, null)}, which a copy does not carry`;
-  // A picture's or a table's place is its own once it is given a box; a placeholder's words take their look from it.
-  if (p.placeholder !== null && p.kind !== "picture" && p.kind !== "table")
+  if (p.placeholder !== null && !PLACED.has(p.kind))
     return "a placeholder, whose words take their look from its slide's layout";
   const why = p.children.map(uncarried).find((x) => x !== null);
   return why === undefined ? null : `a group with ${why}`;
@@ -118,13 +122,16 @@ function copyXml(w: LookWork, src: Item, placed: Placed, to: SlideModel): string
     from: s.from - r.from,
     to: s.to - r.from,
   }));
+  const c = copier(w.state.doc, w.d.plan, [...w.d.ctx.usedParts, ...w.d.newNames]);
   const xml = carryRelationships(
     w.state.doc,
     w.d.plan,
     spliceXml(t.source.slice(r.from, r.to), inner),
     { part: slide.part, t },
     { part: to.part, t: there },
+    (type, part) => (type === relType("chart") ? copyPart(c, part) : part),
   );
+  w.d.newNames.push(...c.copies.values());
   return xml.replace(/^<[^\s/>]+/u, (tag) => tag + namespaces(t, there, xml));
 }
 
@@ -140,7 +147,7 @@ export function planOnto(
     return invalid(index, "copy", "`on` with `text` or `grow`", "`on` alone: the copy keeps its words, which are edited after");
   const why = uncarried(piece);
   if (why !== null)
-    return invalid(index, "targets", `{${from}} is ${why}`, "a shape, text box, picture, table, line, or a group of these");
+    return invalid(index, "targets", `{${from}} is ${why}`, "a shape, text box, picture, table, chart, line, or a group of these");
   const at = placeOn(w, copy, index);
   if ("code" in at) return at;
   const { slide, over } = at;

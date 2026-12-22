@@ -30,6 +30,7 @@ export interface PartSide {
 /**
  * The paragraph's XML as it must read in `to`: each relationship it names re-created there (once per id), and the
  * DrawingML and relationship prefixes rewritten to the target part's. From and to the same part, it is unchanged.
+ * `partFor`: the part the target's relationship goes to in place of the source's; one part keeps every other as it is.
  */
 export function carryRelationships(
   doc: OpenDocument,
@@ -37,8 +38,10 @@ export function carryRelationships(
   xml: string,
   from: PartSide,
   to: PartSide,
+  partFor?: (type: string, part: PartName) => PartName,
 ): string {
-  if (from.part === to.part) return xml;
+  const same = from.part === to.part;
+  if (same && partFor === undefined) return xml;
   let out = xml;
   const rFrom = prefixFor(from.t, R);
   const rTo = prefixFor(to.t, R) ?? "r";
@@ -51,11 +54,8 @@ export function carryRelationships(
       if (rel === undefined) return whole;
       let next = made.get(rel.id);
       if (next === undefined) {
-        next = plan.relate(
-          to.part,
-          rel.type,
-          rel.external || rel.part === null ? { url: rel.target } : { part: rel.part },
-        );
+        const part = rel.external || rel.part === null ? null : (partFor?.(rel.type, rel.part) ?? rel.part);
+        next = same && part === rel.part ? rel.id : plan.relate(to.part, rel.type, part === null ? { url: rel.target } : { part });
         made.set(rel.id, next);
       }
       return `${space}${rTo}:${local}="${next}"`;

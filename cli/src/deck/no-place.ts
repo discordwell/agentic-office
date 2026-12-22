@@ -39,5 +39,5 @@ export function notNew(p: PieceNode, foreign: boolean, layout: string, base: Pla
     return `${anchor} is ${foreign ? "no anchor of this deck" : "a piece of another slide"}, and ${noPlace(name, layout, layouts)}`;
   return foreign
     ? `${anchor} is no anchor of this deck, and ${q(name)} is no piece a new slide takes: write it as a placeholder's line, \`title: words\`, or a new \`table\`, \`chart\`, \`picture\` or \`text box\` line, with no anchor`
-    : `${anchor} is a piece of another slide: a new slide takes its placeholders' words and new pieces, not a copy of a chart or of another slide's placeholder`;
+    : `${anchor} is a piece of another slide: a new slide takes its placeholders' words and new pieces, not a copy of another slide's placeholder or of an object`;
 }

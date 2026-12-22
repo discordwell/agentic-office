@@ -1,5 +1,5 @@
 // A piece's line taken to another slide's file than its own, whose own line is gone, where a save does not move it: a
-// chart or another kind that no copy carries, and any piece taken into a group. (Else it is copied whole and goes from
+// kind that no copy carries, as an object or a placeholder, and any piece taken into a group. (Else it is copied whole and goes from
 // its own slide: repeats.ts, and whole-copy.ts copiesLater for a slide the save adds.) The line is not written, it is named with its
 // piece's slide and with what makes the copy, or, for a piece no copy carries, what to write for a new one in its place,
 // and it holds the anchors on it, so the deletion of its own slide, whose file may be gone, waits for it (diff-deck.ts)

@@ -1,4 +1,4 @@
-// A group, a card, a table, a picture or a text box taken to a slide by its lines, from another slide or a second time
+// A group, a card, a table, a chart, a picture or a text box taken to a slide by its lines, from another slide or a second time
 // on its own: the save copies the piece they are of whole (deck.place `copy.on`), its look, its pictures and its links
 // with it, at the box its line gives, and writes what else the lines change in the pass after (whole-lines.ts). The
 // piece is the one whose anchors the lines were copied with (repeats.ts), or, for lines with none, the one of the deck
@@ -58,16 +58,26 @@ export function sourcesOf(
 /** Less alike than this, by the looks of their pieces, lines with no anchors are not a copy's of the deck's piece. */
 const ALIKE = 0.5;
 
+/** A piece's kind, by which it is like another: its line's name without the title it holds. */
+const kindOf = (p: PieceNode): string => (p.chart !== null ? "chart" : nameOf(p).replace(/ ".*"$/u, ""));
+
+/** How alike two blocks of one kind are: by their pieces' looks, a chart's by the lines under it that are the same. */
+function alikeness(kind: string, mine: readonly string[], own: readonly string[]): number {
+  if (kind !== "chart") return likeness(mine, own);
+  return sameLines(mine.slice(1), own.slice(1)) / Math.max(1, mine.length - 1);
+}
+
 /** The facts of a text box's line that a new one's does not take, so that a copy's line has them from the box it is of. */
 const boxFactsShown = (p: PieceNode): string[] => (nameOf(p) === "text box" ? untakenFacts(p.facts) : []);
 
 /** The piece lines with no anchors are a copy of: the most alike, of those the one that shares the most lines. */
 function alike(c: Pick<WholeCtx, "sources">, p: PieceNode, block: readonly string[]): Source | undefined {
   const facts = boxFactsShown(p);
+  const kind = kindOf(p);
   const near = c.sources
-    .filter((s) => s.block.length > 0 && nameOf(s.piece).replace(/ ".*"$/u, "") === nameOf(p).replace(/ ".*"$/u, ""))
+    .filter((s) => s.block.length > 0 && kindOf(s.piece) === kind)
     .filter((s) => facts.every((f) => s.piece.facts.includes(f)))
-    .map((s) => ({ s, like: likeness(block, s.block) }))
+    .map((s) => ({ s, like: alikeness(kind, block, s.block) }))
     .filter((x) => x.like >= ALIKE);
   const most = Math.max(...near.map((x) => x.like));
   const best = near.filter((x) => x.like === most).map((x) => ({ ...x, same: sameLines(block, x.s.block) }));
@@ -89,7 +99,7 @@ function onlyShown(now: SlideDoc, p: PieceNode): boolean {
 /** Whether a line with no anchor is one no other form of a new piece reads: as the folder writes a piece it holds. */
 function asShown(c: Pick<WholeCtx, "layouts">, now: SlideDoc, p: PieceNode): boolean {
   if (onlyShown(now, p)) return true;
-  if (/^group "/u.test(p.label) || SIZED_TABLE.test(p.label)) return true;
+  if (/^group "|^chart, /u.test(p.label) || SIZED_TABLE.test(p.label)) return true;
   if (/^picture "/u.test(p.label)) return p.text === null;
   const named = Object.values(c.layouts).some((ps) => ps.includes(nameOf(p)));
   return p.kind === "placeholder" && p.box !== null && !named && copiedFor(now, p) === undefined;
@@ -129,7 +139,7 @@ export function wholeCopies(c: WholeCtx, now: SlideDoc): { readonly now: SlideDo
     const size = from.piece.rows.length > 0 || p.box === null ? own : p.box;
     const box = { x: p.box?.x ?? own.x, y: p.box?.y ?? own.y, w: size.w, h: size.h };
     const below = under(now, p);
-    const kind = nameOf(p) === "content" || nameOf(p).startsWith("table") ? "table" : nameOf(p).replace(/ ".*"$/u, "");
+    const kind = from.piece.rows.length > 0 ? "table" : kindOf(p);
     const where = from.slide.anchor === c.slide ? "" : ` of slide ${from.slide.number}`;
     const copy = {
       ...change(
@@ -184,9 +194,7 @@ export function copiesLater(
     const from =
       p.anchor === null
         ? unanchored(c, doc, p, taken)
-        : own.has(nameOf(p))
-          ? undefined
-          : c.sources.find((s) => s.anchor === p.anchor);
+        : c.sources.find((s) => s.anchor === p.anchor);
     if (from === undefined) return true;
     later.push({
       at: { file: c.file, line: p.line, lines: blockLines([p]) },

@@ -14,15 +14,15 @@ export const aNamed = (name: string): string => `${/^[aeio]/iu.test(name) ? "an"
 export const SIZED_TABLE: RegExp = /(?:^| · )table \d+ × \d+$/u;
 
 /**
- * Whether a save copies a piece whole, to another slide too (deck.place `copy.on`): a shape, text box, picture, table or
- * line, or a group of these. A chart, an object, a placeholder's words and a slide's number, date and footer are
- * their slide's own; `places`: the placeholders the layouts name.
+ * Whether a save copies a piece whole, to another slide too (deck.place `copy.on`): a shape, text box, picture, table,
+ * chart or line, or a group of these. An object, a placeholder's words and a slide's number, date and footer are their
+ * slide's own; `places`: the placeholders the layouts name.
  */
 export function copiesWhole(p: PieceNode, places: ReadonlySet<string>): boolean {
   const name = nameOf(p);
-  if (COMES.has(name) || p.chart !== null) return false;
+  if (COMES.has(name)) return false;
   if (p.facts.some((f) => /^(?:kept as is|read only)\b/u.test(f))) return false;
-  if (places.has(name) && p.rows.length === 0 && !/ · picture\b/u.test(p.label)) return false;
+  if (places.has(name) && p.rows.length === 0 && p.chart === null && !/ · picture\b/u.test(p.label)) return false;
   return p.members.every((m) => copiesWhole(m, places));
 }
 
