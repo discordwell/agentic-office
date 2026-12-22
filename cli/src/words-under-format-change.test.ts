@@ -1,6 +1,6 @@
 // Words changed inside a run that another person's pending format change is on: the save writes them, and that change
-// stays pending on every word it was on and that stays, each piece of the run under an id of its own. The whole save
-// was refused, saying its changes broke the file's own structure.
+// stays pending on the whole phrase as it reads now, the new words in it too, so its reject leaves none of them in the
+// look it gave. Directly the run stays one; tracked, each piece of it has the change under an id of its own.
 import { afterEach, describe, expect, it } from "vitest";
 import { runAo } from "./cli.ts";
 import { bodyLines, editBody, removeCopies } from "./testing/files.ts";
@@ -55,33 +55,67 @@ it("a page number under their change is taken out as a tracked change", async ()
 });
 
 describe.each(SAVES)("saved $how", ({ flags, how }) => {
-  it.each<[string, Pairs, string[]]>([
-    ["one word", [["noon", "dusk"]], ["The ferry leaves at ", " and docks again before supper."]],
-    [
-      "two words",
-      [["noon", "dusk"], ["supper", "tea"]],
-      ["The ferry leaves at ", " and docks again before ", "."],
-    ],
-    ["the first word", [["The", "Our"]], [" ferry leaves at noon and docks again before supper."]],
-    ["the last words", [["before supper.", "by tea."]], ["The ferry leaves at noon and docks again ", "."]],
-    ["a word left out", [["again ", ""]], ["The ferry leaves at noon and docks ", "before supper."]],
-    ["a word put in", [["leaves at", "leaves daily at"]], ["The ferry leaves ", "at noon and docks again before supper."]],
-  ])("%s changed: their change stays on the words that stay", async (_, pairs, pieces) => {
+  it.each<[string, Pairs]>([
+    ["one word", [["noon", "dusk"]]],
+    ["two words", [["noon", "dusk"], ["supper", "tea"]]],
+    ["the first word", [["The", "Our"]]],
+    ["the last words", [["before supper.", "by tea."]]],
+    ["every word", [[LINE, "None today!"]]],
+    ["a word left out", [["again ", ""]]],
+    ["a word put in", [["leaves at", "leaves daily at"]]],
+  ])("%s changed: their change is on the phrase as it reads now", async (_, pairs) => {
     const file = await saved(flags, pairs);
     const xml = mainXml(file);
-    if (how === "direct") expect(wordsWith(xml, "Odo Pelt")).toEqual(pieces);
-    else expect(wordsWith(xml, "Odo Pelt").join("")).toBe(LINE);
+    const standing = xml.replaceAll(/<w:del .*?<\/w:del>/gsu, "");
+    const now = wordsWith(standing, "Odo Pelt");
+    if (how === "direct") expect(now).toEqual([swapped(LINE, pairs)]);
+    else expect(now.join("")).toBe(swapped(LINE, pairs));
     expect(changeIds(xml)).toContain("90");
     expect(new Set(changeIds(xml)).size).toBe(changeIds(xml).length);
+    const quote = bodyLines(file).filter((l) => l.includes("format change by Odo Pelt"));
+    expect(quote).toEqual([expect.stringContaining(swapped(LINE, pairs).slice(0, 10))]);
     const accepted = decided(file, "accept");
     expect(wordsWith(accepted, "<w:b/>").join("")).toBe(swapped(LINE, pairs));
     expect(wordsOf(accepted)).toBe(`Until autumn: ${swapped(LINE, pairs)} Fares as before.Bring a coat.`);
   });
 
-  it("a reject takes their look off every piece of the run", async () => {
+  it("a reject takes their look off the whole phrase", async () => {
     const xml = decided(await saved(flags, [["noon", "dusk"], ["supper", "tea"]]), "reject");
-    expect(wordsWith(xml, "<w:b/>")).toEqual(how === "direct" ? ["dusk", "tea"] : []);
-    if (how === "tracked") expect(wordsOf(xml)).toContain(`Until autumn: ${LINE} Fares`);
+    expect(wordsWith(xml, "<w:b/>")).toEqual([]);
+    const words = how === "direct" ? LINE.replace("noon", "dusk").replace("supper", "tea") : LINE;
+    expect(wordsOf(xml)).toContain(`Until autumn: ${words} Fares`);
+  });
+
+  it.each([
+    ["The", "Our", "Your"],
+    ["noon", "dusk", ""],
+  ])("%j typed over as %j goes to %j in the next save, still under their change", async (was, now, then) => {
+    const file = await saved(flags, [[was, now]]);
+    editBody(file, ([first = "", ...rest]) => [first.replace(`${now} `, then === "" ? "" : `${then} `), ...rest]);
+    const out = await runAo(["save", file, ...flags], {});
+    expect(out.exit, out.text).toBe(0);
+    const words = LINE.replace(`${was} `, then === "" ? "" : `${then} `);
+    const standing = mainXml(file).replaceAll(/<w:del .*?<\/w:del>/gsu, "");
+    expect(wordsWith(standing, "Odo Pelt").join("")).toBe(words);
+    expect(changeIds(mainXml(file))).toContain("90");
+    expect(wordsWith(decided(file, "reject"), "<w:b/>")).toEqual([]);
+  });
+
+  it("a word typed right after the phrase is not under their change", async () => {
+    const file = await saved(flags, [["supper.**", "supper.** All"]]);
+    expect(wordsWith(mainXml(file), "Odo Pelt")).toEqual([LINE]);
+    expect(wordsOf(decided(file, "accept"))).toContain(`${LINE} All Fares`);
+  });
+
+  it("a word of a link under their change is changed", async () => {
+    const link = `<w:hyperlink w:anchor="times">${run(LINE, BOLDED)}</w:hyperlink>`;
+    const file = wordFile("Ferry times.docx", `<w:p>${run("See: ")}${link}${run(" Fares as before.")}</w:p>`);
+    await runAo(["open", file], {});
+    editBody(file, ([first = "", ...rest]) => [first.replace("noon", "dusk"), ...rest]);
+    const out = await runAo(["save", file, ...flags], {});
+    expect(out.exit, out.text).toBe(0);
+    const standing = mainXml(file).replaceAll(/<w:del .*?<\/w:del>/gsu, "");
+    expect(wordsWith(standing, "Odo Pelt").join("")).toBe(LINE.replace("noon", "dusk"));
   });
 
   it("a comment on a word of it is written", async () => {
