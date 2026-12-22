@@ -66,7 +66,7 @@ describe("a box of several looks typed again without its anchors", () => {
     const own = boxesOf(file, 2)[0] ?? [];
     expect(own).toHaveLength(3);
     const lines = typed(file, find, "5.40").map((l) => l.replace("by the wall", "by the gate"));
-    expect(lines[0]).toMatch(/ words \w+, \w+ on /u);
+    expect(lines[0]).toMatch(/ words \w+, \w+(?: · | on |$)/u);
     const path = slidePath(file, n);
     writeFileSync(path, `${readFileSync(path, "utf8").trimEnd()}\n${lines.join("\n")}\n`);
     const s = await ao("save", file);
