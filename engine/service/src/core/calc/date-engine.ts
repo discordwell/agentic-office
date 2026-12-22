@@ -2,7 +2,8 @@
 // of holidays. Excel counts a day 0 of January 1900 and a 29 February 1900: MONTH of an empty cell is 1, YEAR 1900 and
 // DAY 0. IronCalc 0.9.1 has neither day, so each part is read from a later day of the same part. And it reads WORKDAY's
 // holidays as one cell, the formula's own row's, unless they stand under a name. What EDATE, DATEDIF and the others give
-// for such a day is in no source, and #NUM! of the engine's is not it: no value is given.
+// for such a day is in no source, and #NUM! of the engine's is not it: no value is given. YEARFRAC takes its two days in
+// either order in Excel, where the engine counts from a later day to an earlier one otherwise.
 import { functionName, type FormulaNode } from "../formula/index.ts";
 import { FIRST_TRUE_SERIAL } from "./early-dates.ts";
 import type { Rewriting, Rule } from "./rewriting.ts";
@@ -76,7 +77,7 @@ const COUNTED: ReadonlyMap<string, number> = new Map([
 const counted: Rule = (call, r) => {
   const fn = functionName(call.name);
   const days = call.args.slice(0, COUNTED.get(fn)).filter((a) => a !== null && !r.many(a) && !late(a, r));
-  const own = workday(call, r) ?? `${call.name}(${call.args.map((a) => (a === null ? "" : r.text(a))).join(",")})`;
+  const own = workday(call, r) ?? yearfrac(call, r) ?? `${call.name}(${call.args.map((a) => (a === null ? "" : r.text(a))).join(",")})`;
   if (days.length === 0) return own;
   const left = r.leave(
     `${fn} of an empty cell or of a day before March 1900, which Excel counts from 1900: give the cell a date, or write =IF(A2="","",${fn}(…)) for a row not filled in yet`,
@@ -93,6 +94,16 @@ const workday: Rule = (call, r) => {
   const days = r.name();
   const args = call.args.map((a) => (a === off ? days : a === null ? "" : r.text(a)));
   return `_xlfn.LET(${days},${r.text(off)},${call.name}(${args.join(",")}))`;
+};
+
+/** YEARFRAC from the earlier of its two days to the later; null for the call as it stands. */
+const yearfrac: Rule = (call, r) => {
+  const [from, to, ...basis] = call.args;
+  if (functionName(call.name) !== "YEARFRAC" || from == null || to == null || r.many(from) || r.many(to)) return null;
+  const [a, b] = [r.name(), r.name()];
+  const rest = basis.map((x) => `,${x === null ? "" : r.text(x)}`).join("");
+  const count = (x: string, y: string): string => `${call.name}(${x},${y}${rest})`;
+  return `_xlfn.LET(${a},${r.text(from)},${b},${r.text(to)},IF(${a}>${b},${count(b, a)},${count(a, b)}))`;
 };
 
 export const dateRules: ReadonlyMap<string, Rule> = new Map<string, Rule>([
