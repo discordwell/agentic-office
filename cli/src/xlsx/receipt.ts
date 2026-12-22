@@ -1,7 +1,7 @@
 // A workbook save's receipt: each line written, in the folder's words; each line not written with its whole
 // reason; each look line whose cells do not hold its look in the saved file (looks-held.ts); every cell that now
 // shows an error, and each that showed nothing and now shows a value in a gap a fill wrote (appeared.ts), or that
-// shows one past the last row with data (nothing-read.ts); each row
+// shows one past the last row with data (nothing-read.ts); each result other than its line gives, or a 0 (came-out.ts); each row
 // it wrote that leaves empty a cell the rest of its table fills (unfilled.ts); each date it wrote that the workbook
 // gave nowhere (dates-said.ts); what an insert or a delete moved; text and numbers that print cut off now and did
 // not before; how its sheets print (pages-said.ts); and what else the save did, each under its own heading. Short
@@ -11,6 +11,7 @@ import { narrowColumns } from "@agentic-office/service/core/regions";
 import type { SheetModel, WorkbookModel } from "@agentic-office/service/core/sml";
 import {
   appeared,
+  cameOut,
   cutLine,
   cutWritten,
   factsAfter,
@@ -39,6 +40,7 @@ import { chartsCut } from "./charts-cut.ts";
 import { chartsOver } from "./charts-over.ts";
 import { unsourcedLines } from "./dates.ts";
 import { frozenTall } from "./frozen-tall.ts";
+import { sheetPath } from "./layout.ts";
 import type { Folders } from "./lines-now.ts";
 import { notWritten, sameLines, writtenLines } from "./lines-written.ts";
 import { pagesChanged } from "./pages-said.ts";
@@ -254,6 +256,13 @@ function sections(x: ReceiptInput, facts: Facts, none: string | null): string[] 
 const manySheets = (x: ReceiptInput): boolean =>
   Math.max(x.before.sheets.length, x.after.sheets.length) > 1;
 
+/** What the formulas the save wrote came to, where that is not what their lines give, or 0 (came-out.ts). */
+const resultsToCheck = (x: ReceiptInput, written: readonly SheetEdit[], named: (s: string) => string): string[] =>
+  cameOut(x.after, written, named, (sheet) => {
+    const path = sheetPath(sheet);
+    return { text: x.folders?.wrote.get(path) ?? "", base: x.folders?.laid(path) };
+  });
+
 export function xlsxReceipt(x: ReceiptInput): string {
   // Each line once: a fill or a look over more cells than a call takes is sent in bands that share its edit.
   const written = [...new Set(x.sent.applied.flatMap((a) => a.edits))];
@@ -289,6 +298,7 @@ export function xlsxReceipt(x: ReceiptInput): string {
     ...(errors.length === 0 ? [] : [`Cells that now show an error: ${errors.join("; ")}.`]),
     ...(shows === "" ? [] : [`Cells that showed nothing and now show a value: ${shows}.`]),
     ...section("Formulas past the last row with data:", nothingRead(x.after, written, named)),
+    ...section("Results to check:", resultsToCheck(x, written, named)),
     ...section("Left empty in a row this save wrote:", unfilledLines(x.after, written)),
     ...section(UNSOURCED, unsourcedLines(written, x.before, x.after)),
     ...section(

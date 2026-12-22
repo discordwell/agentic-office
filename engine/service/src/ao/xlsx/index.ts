@@ -6,6 +6,7 @@ export { blockOf, blocksOf, type Block } from "./blocks.ts";
 export { bookText, namesText, sheetLineOf, usedOf, type SheetLine } from "./book.ts";
 export { addressesOf, CELLS, chunks, item, readsSheet, saysMore, withMore, type Call, type Item } from "./calls.ts";
 export { anchored, mapped, origin, placed, valuesChanged } from "./changed.ts";
+export { cameOut } from "./came-out.ts";
 export { chartsLayout, type ChartsLayout } from "./charts.ts";
 export { faintLines } from "./contrast.ts";
 export { cutLine, cutWritten, hashLine, hashRows } from "./cut.ts";

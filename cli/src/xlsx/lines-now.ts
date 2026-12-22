@@ -3,11 +3,13 @@
 // or none, and a look's words alone name no cells. The receipt quotes it whole, with the sheet whose `## ` line it was
 // under, so the agent can write it again. A sheet's file keeps such a line, or the receipt names its cell and value.
 
-import type { SheetEdit } from "@agentic-office/service/ao/xlsx";
+import type { SheetEdit, SheetLayout } from "@agentic-office/service/ao/xlsx";
 
 /** The agent's files as the save read them, and the folder's after it, by path; and the paths kept as written. */
 export interface Folders {
   readonly wrote: ReadonlyMap<string, string | null>;
+  /** A sheet's file as it was laid out before the save. */
+  readonly laid: (path: string) => SheetLayout | undefined;
   readonly now: (path: string) => string | undefined;
   readonly kept: ReadonlySet<string>;
 }

@@ -221,6 +221,7 @@ function answered(
   const written = sent.applied.flatMap((a) => a.edits);
   const folders: Folders = {
     wrote: s.seen,
+    laid: (path) => s.now.sheets.get(path),
     now: (path) =>
       moved.length > 0 ? (s.seen.get(path) ?? undefined) : (kept.get(path) ?? after.layout.files.get(path)?.text),
     kept: new Set(kept.keys()),
