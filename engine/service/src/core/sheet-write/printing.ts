@@ -74,11 +74,14 @@ export function printingOnly(
     const text = `<definedName name="_xlnm.Print_Area" localSheetId="${area.index}">${area.text}</definedName>`;
     const old = areas.find((el) => attr(el, "localSheetId")?.raw === String(area.index));
     const close = (el: number): number => t.start[t.pair[el] ?? el] ?? 0;
+    const list = `<definedNames>${text}</definedNames>`;
     if (old !== undefined) splices.push({ ...whole(old), text });
+    // openpyxl writes an empty <definedNames/> in a book with no names, which has no end tag to go before.
+    else if (names !== undefined && t.pair[names] === names) splices.push({ ...whole(names), text: list });
     else if (names !== undefined) splices.push({ from: close(names), to: close(names), text });
     else {
       const after = t.start[(t.pair[sheets] ?? sheets) + 1] ?? 0;
-      splices.push({ from: after, to: after, text: `<definedNames>${text}</definedNames>` });
+      splices.push({ from: after, to: after, text: list });
     }
   }
   if (splices.length === 0) return null;

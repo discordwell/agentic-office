@@ -1,12 +1,20 @@
 // ao look --range on a workbook: with one sheet shown, the range is that sheet's and needs no sheet named; with
-// more, the refusal names the sheets and the command that works. A stand-in soffice draws the pages.
+// more, the refusal names the sheets and the command that works. The copy drawn holds the range as the sheet's print
+// area, also where the book's list of names is one empty tag, as openpyxl writes it. A stand-in soffice draws the pages.
+import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it } from "vitest";
 import { writeXlsx, XSheet } from "@agentic-office/bench/generator/xlsx";
 import { runAo } from "./cli.ts";
+import { withPart } from "./testing/book-part.ts";
+import { cannedSoffice, removeCanned } from "./testing/canned-soffice.ts";
 import { removeCopies, written } from "./testing/files.ts";
 import { drawing } from "./testing/toc.ts";
+import { modelOf } from "./xlsx/layout.ts";
 
-afterEach(removeCopies);
+afterEach(() => {
+  removeCopies();
+  removeCanned();
+});
 
 /** Sheet `name`: a row of headings over three rows of a timber and its girth. */
 function sheet(name: string, state: XSheet["state"] = "visible"): XSheet {
@@ -44,4 +52,15 @@ describe("ao look --range with no sheet named", () => {
       '--range A1:B3 needs its sheet, as the workbook shows 2: --sheet "Garboard" --range A1:B3 (the sheets are Garboard, Rowlock)',
     );
   });
+});
+
+it("is the sheet's print area in the copy drawn of a book whose list of names is one empty tag", async () => {
+  const bytes = readFileSync(book("Garboard.xlsx", [sheet("Garboard")]));
+  const listed = withPart(bytes, "xl/workbook.xml", "</sheets>", "</sheets><definedNames/>");
+  const soffice = cannedSoffice([new Uint8Array()]);
+  await runAo(["look", written("Listed.xlsx", listed), "--range", "A1:B3"], soffice.env);
+  const sent = modelOf(soffice.sent()[0] ?? new Uint8Array());
+  expect(typeof sent === "string" ? sent : sent.model.names).toMatchObject([
+    { builtin: "print_area", formula: "Garboard!$A$1:$B$3" },
+  ]);
 });
