@@ -72,9 +72,10 @@ function textOf(c: CellModel, model: WorkbookModel): string {
   return `→ ${t.replace(/^'/u, "")}`;
 }
 
-function noteLines(o: Out, sheet: SheetModel, row: number, cols: readonly number[]): void {
+/** A row's notes, those on cells beside its block and on empty cells too. */
+function noteLines(o: Out, sheet: SheetModel, row: number): void {
   for (const n of sheet.notes)
-    if (n.at.row === row && cols.includes(n.at.col)) {
+    if (n.at.row === row) {
       const by = n.author.trim() === "" ? "" : ` by ${n.author.trim()}`;
       const entry = {
         kind: "note",
@@ -141,7 +142,7 @@ function blockLines(
         { kind: "row", row, left: b.left, cells },
         rowKey(row),
       );
-    noteLines(o, sheet, row, range(b.left, b.right));
+    noteLines(o, sheet, row);
     if (row === b.header) formulaLines();
   }
 }
@@ -212,7 +213,6 @@ function looseLines(
     for (let r = a.top; r <= a.bottom; r++)
       for (let k = a.left; k <= a.right; k++) inRun.add(cellKey(r, k));
   for (const row of rows) {
-    const cols: number[] = [];
     for (const c of sheet.cells.row(row)) {
       const key = cellKey(row, c.at.col);
       const run = runs.get(key);
@@ -237,12 +237,8 @@ function looseLines(
         const line = text.startsWith("'") ? `${key}: ${text}` : `${key}: ${text}`.trimEnd();
         put(o, line, { kind: "cell", row, col: c.at.col, text }, key);
       }
-      cols.push(c.at.col);
     }
-    const noted = sheet.notes
-      .filter((n) => n.at.row === row && !cols.includes(n.at.col))
-      .map((n) => n.at.col);
-    noteLines(o, sheet, row, [...cols, ...noted]);
+    noteLines(o, sheet, row);
   }
 }
 
