@@ -5,6 +5,7 @@ import { PUT_BACK } from "@agentic-office/service/ao/deck";
 import type { SlideSaid } from "./bands.ts";
 import { isDeletion, q, type At, type Noted, type Problem } from "./change.ts";
 import { movedAlike } from "./moved-alike.ts";
+import { refusedAlike, type Refused } from "./refused-alike.ts";
 import type { Sent } from "./send.ts";
 import type { Idle } from "./unprinted.ts";
 
@@ -190,21 +191,24 @@ const LEFT = {
 
 export function deckReceipt(x: ReceiptOf): string {
   const { sent } = x;
-  // Two refusals that say the same of one line, as a cell's fill and its text colour may, are one entry.
   // A copy that is not made is named once, with all its words: its paragraphs' steps say nothing more.
   const unmade = new Set(sent.refused.map((r) => r.change.makes));
   const back = x.problems.filter((p) => p.back === true).map((p) => `- ${where(p.at)}: not written: ${p.why}`);
-  const refused = [
-    ...new Set([
-      ...sent.refused.filter((r) => r.change.copied === undefined || !unmade.has(r.change.after ?? undefined)).map(
-        (r) =>
-          `- ${where(r.change.at)}: ${r.change.what}. Not written${r.change.copied === undefined ? "" : `, so ${r.change.copied.holds}`}: ${r.why}`,
-      ),
-      ...x.problems.filter((p) => p.back !== true).map((p) => `- ${where(p.at)}: not written: ${p.why}`),
-    ]),
+  const no: Refused[] = [
+    ...sent.refused
+      .filter((r) => r.change.copied === undefined || !unmade.has(r.change.after ?? undefined))
+      .map((r) => ({
+        at: r.change.at,
+        what: r.change.what,
+        so: r.change.copied === undefined ? "" : `, so ${r.change.copied.holds}`,
+        why: r.why,
+      })),
+    ...x.problems.filter((p) => p.back !== true).map((p) => ({ at: p.at, what: null, so: "", why: p.why })),
   ];
+  const refused = refusedAlike(no, where);
+  const count = new Set(no.map((r) => JSON.stringify([where(r.at), r.what, r.why]))).size;
   const [left, noted] = [x.noted.filter((n) => n.left !== undefined), x.noted.filter((n) => n.left === undefined)];
-  const head = headOf(x, refused.length + back.length + left.length);
+  const head = headOf(x, count + back.length + left.length);
   const written = movedAlike(sent.written.filter((c) => c.quiet !== true)).map((c) =>
     "file" in c ? `- ${c.file}: ${c.what}` : `- ${where(c.at)}: ${c.what}${c.then === undefined ? "" : `\n  ${c.then}`}`,
   );

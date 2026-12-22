@@ -46,7 +46,9 @@ it("names columns reordered by moving cells as not written, with the form that w
   const out = (await ao("save", file)).text;
   expect(out).not.toContain("Nothing to write");
   const named = out.split("\n").filter((l) => l.includes("stand in another order than its columns"));
-  expect(named).toHaveLength(3);
+  // The three rows are refused for one reason, so they are one entry.
+  expect(named).toHaveLength(1);
+  expect(named[0]).toMatch(/ lines \d+, \d+ and \d+: not written: /u);
   expect(named[0]).toContain("keep each cell's anchor in its place and write there the words");
   expect(readFileSync(file).equals(before)).toBe(true);
   // The form named: anchors in their places, the words of the reversed columns in them.

@@ -115,6 +115,8 @@ it("refuses a line with two words-on facts, naming what to keep", async () => {
   );
   const saved = await ao("save", file);
   const refused = saved.text.split("\n").filter((l) => l.includes("two `words … on …` on one line: keep one"));
-  expect(refused).toHaveLength(2);
+  // Both lines are refused for one reason, so they are one entry.
+  expect(refused).toHaveLength(1);
+  expect(refused[0]).toMatch(/ lines \d+ and \d+: not written: /u);
   expect(drawn(file, "Limpets held on the ledge.").ink).toBe("1C2430");
 });
