@@ -104,11 +104,16 @@ function tableAfter(op: DataOp, read: ChartRead, index: number): Table | Refusal
   for (const [i, name] of names.entries()) {
     if (op.remove.includes(name)) continue;
     const given = sent.get(name);
+    const old = read.series[i]?.values.points ?? [];
     if (given !== undefined) {
-      series.push({ ...given, from: i });
+      const values = given.values.map((v, k) => {
+        const point = given.kept?.[k] ?? null;
+        const held = point === null ? null : old[point];
+        return typeof held === "number" ? held : v;
+      });
+      series.push({ name, values, from: i });
       continue;
     }
-    const old = read.series[i]?.values.points ?? [];
     const values: (number | null)[] = [];
     for (const c of cats) {
       const j = was.indexOf(c);

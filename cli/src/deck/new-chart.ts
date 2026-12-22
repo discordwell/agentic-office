@@ -4,12 +4,11 @@
 // writes of a new chart is named with why.
 import { formatsOf, plainOf, STACK_LINES, type ChartNode, type PieceNode } from "@agentic-office/service/ao/deck";
 import type { ChartStack } from "@agentic-office/types";
-import { formatKind } from "@agentic-office/service/core/sml";
 import type { BlockCtx } from "./blocks.ts";
 import { centredSaid } from "./centred.ts";
 import { change, q, type At, type Change, type Problem } from "./change.ts";
+import { isPercent, numbersOf } from "./chart-points.ts";
 import { chartParas } from "./chart-strays.ts";
-import { numbersOf } from "./diff-chart.ts";
 import { chartLookChanges } from "./diff-chart-look.ts";
 import { isMeasured } from "./facts.ts";
 import { nameToken, pieceKey, pieceToken, type NewPieceAt } from "./new-piece.ts";
@@ -74,10 +73,10 @@ export function chartFill(
     return {
       why: "a new chart takes one number format: write one code, as `number format: #,##0`",
     };
-  const pct = format === null || formatKind(format.own) === "percent";
+  const read = { percent: format === null || isPercent(format.own), code: format?.own ?? null, kept: [] };
   const series: { name: string; values: (number | null)[] }[] = [];
   for (const s of c.series) {
-    const n = numbersOf(s, pct);
+    const n = numbersOf(s, read);
     if ("why" in n) return { why: `series "${s.name}": ${n.why}` };
     series.push({ name: plainOf(s.name), values: n.values });
   }

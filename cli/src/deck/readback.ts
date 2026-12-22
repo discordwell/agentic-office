@@ -5,6 +5,8 @@
 // number format and the line that sets it.
 import {
   allPieces,
+  EMPTY_POINT,
+  formatsOf,
   oneLine,
   plainOf,
   parseSlide,
@@ -12,7 +14,7 @@ import {
   type SlideDoc,
 } from "@agentic-office/service/ao/deck";
 import type { Change } from "./change.ts";
-import { hundredths, valueOf } from "./diff-chart.ts";
+import { hundredths, valueIn } from "./chart-points.ts";
 import { knownOf, type Layout } from "./folder.ts";
 
 const near = (a: number | null | undefined, b: number | null | undefined): boolean =>
@@ -84,26 +86,28 @@ export function chartReadback(
     const text = s === undefined ? undefined : layout.files.get(s.file)?.text;
     if (s === undefined || text === undefined) continue;
     const chart = chartIn(parseSlide(text, known), c.op.chart);
-    const wrote = chartIn(parseSlide(mine.get(c.at.file) ?? "", known), c.op.chart);
+    const mineOf = chartIn(parseSlide(mine.get(c.at.file) ?? "", known), c.op.chart);
     // A format the same save set is the agent's own: a sign it adds is not named, a sign written and not drawn is.
     const asked = "numberFormat" in c.op;
-    for (const sent of series as { name: string; values: (number | null)[] }[]) {
+    for (const sent of series as { name: string; values: (number | null)[]; kept?: (number | null)[] }[]) {
       const drawn = chart?.series.find((x) => plainOf(x.name) === sent.name);
       if (chart === null || drawn === undefined) continue;
       const pct = hundredths(chart, drawn);
-      const typed = wrote?.series.find((x) => plainOf(x.name) === sent.name)?.values ?? [];
-      // Each value as written, read in the code the chart now draws in, as a reader of both lines reads them.
-      const meant =
-        typed.length === sent.values.length ? typed.map((v) => valueOf(v, pct)) : sent.values;
-      const same = meant.every((v, i) => near(valueOf(drawn.values[i] ?? "", pct), v));
-      const kept = (v: string, i: number): boolean =>
-        asked
-          ? [...signs(v)].every((x) => signs(drawn.values[i] ?? "").includes(x))
-          : signs(v) === signs(drawn.values[i] ?? "");
-      const signed = typed.every(kept);
-      if (!same || !signed)
+      const code = chart.numberFormat === null ? null : formatsOf(chart.numberFormat.text).own;
+      const wrote = mineOf?.series.find((x) => plainOf(x.name) === sent.name)?.values ?? [];
+      const typed =
+        wrote.length === sent.values.length ? wrote : sent.values.map((v) => (v === null ? EMPTY_POINT : String(v)));
+      // Each value as written, read in the code the chart now draws in, as a reader of both lines reads them; a point
+      // that keeps its number was not written.
+      const holds = typed.every((v, i) => {
+        const now = drawn.values[i] ?? "";
+        if (v === now || (sent.kept?.[i] ?? null) !== null) return true;
+        const signed = asked ? [...signs(v)].every((x) => signs(now).includes(x)) : signs(v) === signs(now);
+        return signed && near(valueIn(code, now, pct), valueIn(code, v, pct));
+      });
+      if (!holds)
         out.push(
-          `- ${s.file} {${c.op.chart}} series "${oneLine(sent.name)}": written as ${sent.values.map((v) => (v === null ? "(empty)" : String(v))).join(" · ")}, drawn as ${drawn.values.join(" · ")} ${formatWords(s.file, chart)}`,
+          `- ${s.file} {${c.op.chart}} series "${oneLine(sent.name)}": written as ${typed.join(" · ")}, drawn as ${drawn.values.join(" · ")} ${formatWords(s.file, chart)}`,
         );
     }
   }

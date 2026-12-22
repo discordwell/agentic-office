@@ -29,7 +29,11 @@ type Length = number | string;
 const length = z.union([z.number(), z.string()]);
 const kinds = z.enum(["bar", "column", "line", "pie"]);
 const series = z.array(
-  z.strictObject({ name: z.string(), values: z.array(z.nullable(z.number())) }),
+  z.strictObject({
+    name: z.string(),
+    values: z.array(z.nullable(z.number())),
+    kept: opt(z.array(z.nullable(z.number().int().min(0)))),
+  }),
 );
 
 /** A new chart in a content placeholder of a new slide. */
@@ -68,9 +72,11 @@ export interface DeckChartInput {
     readonly h?: Length;
     readonly title?: string;
     readonly categories?: readonly (string | number)[];
+    /** `kept`: with `chart`, for each value the point from 0 whose stored number it keeps, or null. */
     readonly series?: readonly {
       readonly name: string;
       readonly values: readonly (number | null)[];
+      readonly kept?: readonly (number | null)[];
     }[];
     readonly remove?: readonly string[];
     readonly colours?: "position" | "series";

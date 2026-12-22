@@ -5,6 +5,7 @@ import type { Brand } from "@agentic-office/ids";
 import type { AnchorId, FileId } from "./ids.ts";
 import type {
   ChartFill,
+  DeckChartSeriesAgain,
   DeckChartSeriesIn,
   NewChartKind,
   PieceSlots,
@@ -368,7 +369,7 @@ export type DeckChartOp =
       readonly anchor: AnchorId;
       readonly expect: string;
       readonly categories?: readonly string[];
-      readonly series: readonly DeckChartSeriesIn[];
+      readonly series: readonly DeckChartSeriesAgain[];
       readonly remove: readonly string[];
       /**
        * "position", or absent: the nth series after the op draws in the colour the nth drew before; "series": each

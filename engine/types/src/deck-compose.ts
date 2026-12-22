@@ -55,6 +55,14 @@ export interface DeckChartSeriesIn {
   readonly name: string;
   readonly values: readonly (number | null)[];
 }
+/** A series of a chart that stands, given again. */
+export interface DeckChartSeriesAgain extends DeckChartSeriesIn {
+  /**
+   * For each value, the point from 0 of the series as it stands whose number it keeps, which its own number format may
+   * draw rounded, or null for one given anew. Absent: every value is given anew.
+   */
+  readonly kept?: readonly (number | null)[];
+}
 /** A new chart for a slide's content placeholder, or for a composed part. */
 export interface ChartFill {
   readonly chart: NewChartKind;

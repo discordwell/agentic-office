@@ -4,16 +4,13 @@
 // series that stays keeps its look (chart-series.ts). A category more or fewer, moved, or renamed in a save that
 // changes values sends the list whole with every series, so names and values are written together or not at all.
 import {
-  chartNumber,
   formatsOf,
   nbsp,
-  noNumberWhy,
   oneLine,
   plainOf,
   type ChartNode,
-  type SeriesNode,
 } from "@agentic-office/service/ao/deck";
-import { formatKind } from "@agentic-office/service/core/sml";
+import { hundredths, isPercent, keptIn, numbersOf } from "./chart-points.ts";
 import { seriesMoved, seriesPairs } from "./chart-series.ts";
 import { beforeAfter, change, q, type Change, type Problem } from "./change.ts";
 
@@ -25,24 +22,6 @@ interface ChartCtx {
   readonly expect: string;
   /** Its alt text before the save, which a chart's word edit counts among its texts, last. */
   readonly alt: string;
-}
-
-/** A value as written, `%` a hundredth when the read showed `%`; null for a point with no value, undefined for no number. */
-export function valueOf(s: string, percent: boolean): number | null | undefined {
-  const v = chartNumber(s);
-  if (v == null) return v;
-  return v.percent && percent ? v.n / 100 : v.n;
-}
-
-/**
- * Whether a `%` written on a series' values is a hundredth: the chart's own number format scales by 100, as `0%` does
- * and `0"%"` does not; with no `number format:` line, its values drawn with a `%`.
- */
-export function hundredths(c: ChartNode, s: SeriesNode): boolean {
-  const own = c.numberFormat === null ? null : formatsOf(c.numberFormat.text).own;
-  return own === null
-    ? s.values.some((v) => v.trim().endsWith("%"))
-    : formatKind(own) === "percent";
 }
 
 /**
@@ -223,26 +202,6 @@ function labelWords(
   }
 }
 
-/** A series' values as numbers, or why its line gives none, with what to write. */
-export function numbersOf(
-  s: SeriesNode,
-  percent: boolean,
-): { readonly values: (number | null)[] } | { readonly why: string } {
-  if (s.unread !== undefined) return { why: s.unread };
-  // Where a % is a hundredth, 55 beside 40% would be drawn a hundred times as high as typed.
-  const signed = s.values.find((v) => chartNumber(v)?.percent === true);
-  const bare = s.values.find((v) => chartNumber(v)?.percent === false && valueOf(v, false) !== 0);
-  if (percent && signed !== undefined && bare !== undefined)
-    return { why: `${q(bare)} has no % and ${q(signed)} has one: write every value of a series with its %, or none` };
-  const values: (number | null)[] = [];
-  for (const v of s.values) {
-    const n = valueOf(v, percent);
-    if (n === undefined) return { why: `${q(v)} ${noNumberWhy(v)}` };
-    values.push(n);
-  }
-  return { values };
-}
-
 /**
  * Whether the categories go as one list with the series' values, in one op that writes both or neither: where their
  * number changes, where a name moves to another place (a reorder, which renames one at a time would collide on), and
@@ -276,11 +235,10 @@ function seriesOps(
   }
   const catsChanged = catsWhole(base, now);
   const pairs = seriesPairs(base, now);
-  const sent: { name: string; values: (number | null)[] }[] = [];
+  const sent: { name: string; values: (number | null)[]; kept?: (number | null)[]; typed: readonly string[] }[] = [];
   const format = formatAsk(c, base, now, problems);
   // Values are read in the code they will be drawn in: the one this save sets, else the chart's own.
-  const scales = (s: SeriesNode): boolean =>
-    format === null ? hundredths(base, s) : formatKind(format) === "percent";
+  const code = format ?? (base.numberFormat === null ? null : formatsOf(base.numberFormat.text).own);
   now.series.forEach((s, i) => {
     const b = pairs[i];
     if (b !== undefined && b.name !== s.name)
@@ -304,9 +262,17 @@ function seriesOps(
       });
       return;
     }
-    const n = numbersOf(s, scales(b ?? s));
+    const kept = keptIn(base, now, b, s);
+    const percent = format === null ? hundredths(base, b ?? s) : isPercent(format);
+    const n = numbersOf(s, { percent, code, kept });
     if ("why" in n) problems.push({ at: { file: c.file, line: s.line }, why: n.why });
-    else sent.push({ name: plainOf(s.name), values: n.values });
+    else
+      sent.push({
+        name: plainOf(s.name),
+        values: n.values,
+        ...(kept.some((k) => k !== null) ? { kept } : {}),
+        typed: s.values,
+      });
   });
   const remove = base.series.filter((b) => !pairs.includes(b)).map((b) => plainOf(b.name));
   // A new series whose line is refused stands nowhere in the order.
@@ -318,10 +284,7 @@ function seriesOps(
   const categories = catsChanged ? { categories: (now.categories?.list ?? []).map(plainOf) } : {};
   const what = [
     ...(catsChanged ? [`categories set to ${(now.categories?.list ?? []).join(" · ")}`] : []),
-    ...sent.map(
-      (s) =>
-        `series "${oneLine(s.name)}" set to ${s.values.map((v) => (v === null ? "(empty)" : String(v))).join(" · ")}`,
-    ),
+    ...sent.map((s) => `series "${oneLine(s.name)}" set to ${s.typed.join(" · ")}`),
     ...remove.map((r) => `series "${oneLine(r)}" removed`),
     ...(order.length === 0 ? [] : [`series put in the order ${order.map((x) => `"${oneLine(x)}"`).join(", ")}`]),
     ...(format === null ? [] : [`number format set to ${format}`]),
@@ -335,7 +298,7 @@ function seriesOps(
       {
         chart: c.chart,
         expect: c.expect,
-        series: sent,
+        series: sent.map(({ typed: _, ...x }) => x),
         remove,
         colours: "series",
         ...(order.length === 0 ? {} : { order }),
