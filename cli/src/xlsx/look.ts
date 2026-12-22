@@ -7,7 +7,7 @@ import { printPagesText, type OpenDocument } from "@agentic-office/contracts";
 import { escapeText, partXml, replaceParts, savePackage } from "@agentic-office/service/core";
 import { acrossText, printEstimate, printPagesOf, wrapText } from "@agentic-office/service/core/printing";
 import { printingOnly } from "@agentic-office/service/core/sheet-write";
-import { otherHeading } from "@agentic-office/service/ao/xlsx";
+import { otherHeading, printsSmall, smallPrint, withoutCause } from "@agentic-office/service/ao/xlsx";
 import { lackedOf } from "@agentic-office/service/print";
 import type { SheetModel, WorkbookModel } from "@agentic-office/service/core/sml";
 import { columnLetters, formatA1, parseA1 } from "@agentic-office/types";
@@ -49,21 +49,27 @@ export function pagesOf(text: string): number[] | null {
 
 /**
  * Each printing sheet's estimate, "sheet "Items" prints about 2 pages wide and 5 tall at about 62% on Letter", then
- * the notes on its pages that hold no value or that it prints more than twenty (printed.ts).
+ * the way out of one too small to read, and the notes on its pages that show another table's heading, that hold no
+ * value or that it prints more than twenty of (printed.ts).
  */
 function estimates(model: WorkbookModel, only: SheetModel | null, whole: boolean): string[] {
   const sheets = printing(model).filter((s) => only === null || s === only);
   return [
     ...sheets.map((s) => `sheet ${JSON.stringify(s.name)} ${printsText(model, s)}`),
+    ...sheets.flatMap((s) => (printsSmall(model, s) === null ? [] : [smallPrint(model, s, null)])),
     ...sheets.flatMap((s) => otherHeading(model, s) ?? []),
     ...sheets.flatMap((s) => printedNote(model, s, whole) ?? []),
     ...sheets.flatMap((s) => unstoredNote(s) ?? []),
   ];
 }
 
-/** How a sheet prints, with the way out of a text that sets its width in a receipt's words: its lines, else a wrap. */
+/**
+ * How a sheet prints, with the way out of a text that sets its width in a receipt's words: its lines, else a wrap. The
+ * flag of one too small to read says what sets its width.
+ */
 function printsText(model: WorkbookModel, s: SheetModel): string {
   const [p, e] = [printPagesOf(model, s), printEstimate(model, s)];
+  if (printsSmall(model, s) === "flag") return printPagesText(withoutCause(p));
   const wrap = e.spill === null ? "" : `${wrapText(e.spill)}, ${acrossText(e.bare)}`;
   return printPagesText(e.spill === null ? p : { ...p, split: p.split ?? wrap });
 }
