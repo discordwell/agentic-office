@@ -62,6 +62,18 @@ describe("a table in a cell", () => {
     describe(track ? "tracked" : "direct", () => {
       const save = (file: string) => runAo(["save", file, ...(track ? ["--track"] : [])], {});
 
+      it("is the table it was where the text is typed again without anchors, a word of it changed", async () => {
+        const file = rota("Plot days.docx", ROTA);
+        const [first] = nestedTables(file);
+        await runAo(["open", file], {});
+        editBody(file, (ls) => ls.map((l) => l.replace(/^\{\w+\} /u, "").replace("1 to 3", "1 to 4")));
+        const saved = await save(file);
+        expect(saved.exit, saved.text).toBe(0);
+        const [same, second = ""] = nestedTables(file);
+        expect(same).toBe(first);
+        expect(accepted(second)).toBe("DayTaskHoursWednesdayCompost8 to 10SundaySeeds1 to 4");
+      });
+
       it("a word changed on a row of the table in the cell is saved in that cell", async () => {
         const file = rota("Rota.docx", ROTA);
         const [, other] = nestedTables(file);

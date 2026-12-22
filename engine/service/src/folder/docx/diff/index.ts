@@ -18,6 +18,7 @@ import { altLines } from "./alt-lines.ts";
 import { boxLines } from "./box-lines.ts";
 import { diffAttach } from "./attach.ts";
 import { readEvery } from "./attach-every.ts";
+import { nestedLinesBack } from "./nested-again.ts";
 import { objectLinesBack } from "./object-alone.ts";
 import { undoneLines } from "./undone-lines.ts";
 import { keepCaptions } from "./captions.ts";
@@ -153,7 +154,7 @@ export function diffFolder(
     links: sw.expressible.has("set_link"),
   };
   const editable = sw.notes === "edit" && sw.expressible.has("insert_note");
-  const undone = undoneLines(view, readEvery(view, objectLinesBack(view, typed)));
+  const undone = undoneLines(view, readEvery(view, nestedLinesBack(view, objectLinesBack(view, typed))));
   const names = nameNotes(view, undone.lines, parsed, editable);
   const out = new Collect(base.files.map((f) => f.path));
   const lists = sw.expressible.has("set_list");
