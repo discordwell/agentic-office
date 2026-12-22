@@ -14,6 +14,7 @@ import {
   newField,
   parseEquation,
 } from "@agentic-office/contracts/marks";
+import { pictureTyped } from "./new-picture.ts";
 
 /** A part of a line the save refuses, before the line's `instead` is known. */
 export interface Refusal {
@@ -113,6 +114,13 @@ export function atomRefusal(
   now: readonly string[],
   elsewhere: ReadonlySet<string> = new Set(),
 ): Refusal | null {
+  const drawn = now.map(pictureTyped).find((x) => x !== null);
+  if (drawn !== undefined)
+    return {
+      code: "not_expressible",
+      capability: null,
+      said: `${drawn} was not written: a save puts no new picture in a Word file. Put it in with another program, or take it off the line.`,
+    };
   const gone = was.filter((a) => !now.includes(a));
   const moved = gone.find((a) => elsewhere.has(a));
   if (now.length === 0 && moved === undefined) return null;

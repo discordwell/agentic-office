@@ -10,6 +10,7 @@ import { quotesIn, withQuotes } from "./box-lines.ts";
 import type { Collect } from "./collect.ts";
 import type { HeadingLinks } from "./heading-links.ts";
 import { lineText } from "./line.ts";
+import { picturesRead } from "./new-picture.ts";
 import { problem } from "./problems.ts";
 import { textOf, unitsOf } from "./units.ts";
 
@@ -118,6 +119,14 @@ function settled(
   });
 }
 
+/** The line with the pictures typed in it as objects, which no line takes (new-picture.ts). */
+function withPictures(l: Anchored, base: FolderLine | undefined): Anchored {
+  if (l.kind === "block") return { ...l, text: picturesRead(l.text, base?.kind === "block" ? base.text : []) };
+  if (l.kind !== "row") return l;
+  const had = base?.kind === "row" ? base.cells.flat(2) : [];
+  return { ...l, cells: l.cells.map((c) => c.map((p) => picturesRead(p, had))) };
+}
+
 /** What a line says, wherever it stands: its words by their marks and links, however they are cut. */
 const readOf = (l: FolderLine): string =>
   JSON.stringify({
@@ -146,10 +155,11 @@ export function checkedLinks(
     shown ??= shownTargets(view);
     return shown.has(target) ? { to: target } : { why: saidOf(words, target, names, fits) };
   };
-  const lineOf = (l: Anchored): FolderLine => {
+  const lineOf = (typed: Anchored): FolderLine => {
+    const base = typed.anchor === "new" ? undefined : view.entries.get(typed.anchor)?.line;
+    const l = withPictures(typed, base);
     const targets = leadsTo(l);
     if (targets.every(known)) return l;
-    const base = l.anchor === "new" ? undefined : view.entries.get(l.anchor)?.line;
     const led = ledFrom(l.at, base === undefined ? [] : leadsTo(base));
     const said = new Set<string>();
     const line: Anchored =
