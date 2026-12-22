@@ -4,6 +4,7 @@
 // outside the crop box are left out: no person sees them, and hidden.ts counts them.
 import type { EngineDoc } from "@agentic-office/contracts";
 import type { ObjRef, Rect } from "@agentic-office/types";
+import { isBold } from "./bold.ts";
 import { fontNamed } from "./fonts.ts";
 import { guttersOf, type Gutter } from "./gutters.ts";
 import { stretched } from "./justified.ts";
@@ -39,7 +40,6 @@ export interface LineInfo extends TextLine {
   readonly italic: boolean;
 }
 
-const BOLD_NAME = /bold|black|heavy|semibold|demi/iu;
 const ITALIC_NAME = /italic|oblique/iu;
 // Wider than any word gap of justified text, narrower than a column gutter or a form's tab stop (inferred).
 const SPLIT_GAP_EM = 1.6;
@@ -85,7 +85,7 @@ function place(i: number, c: EngineChar, rotate: number): PlacedChar {
     from,
     to,
     invisible: c.mode === 3 || c.mode === 7 || c.alpha === 0,
-    bold: c.weight >= 600 || BOLD_NAME.test(c.font),
+    bold: isBold(c.font, c.weight),
   };
 }
 
