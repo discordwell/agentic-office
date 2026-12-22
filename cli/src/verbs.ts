@@ -11,6 +11,7 @@ import { basename, dirname, join } from "node:path";
 import type { LineAt } from "@agentic-office/contracts/folder";
 import {
   aoReceipt,
+  leftOut,
   asideTyped,
   changedLines,
   citedIn,
@@ -572,6 +573,7 @@ async function saved(
     unchecked.length === 0 &&
     kept.length === 0 &&
     cited.every((c) => c.k === "cited") &&
+    !leftOut(report, lineOfAnchor(p)) &&
     (result.outcome === "applied" ? result.finish.accepted : result.problems.length === 0);
   return said(
     ok ? 0 : 1,
