@@ -157,8 +157,10 @@ function goesOn(a: WordBlock | undefined, b: WordBlock): boolean {
 export function shapeUnits(units: readonly Unit[], model: PdfModel): Shaped {
   const face = faceReader(model);
   const bodyUnits = units.filter((u) => u.k === "text" || u.k === "item");
+  // The words of a file that is tables alone are its body text.
+  const text = bodyUnits.length > 0 ? bodyUnits : units.filter((u) => u.k === "table");
   const body = mainFace(
-    bodyUnits.flatMap((u) => u.lines),
+    text.flatMap((u) => u.lines),
     face,
   );
   const levels = headingLevels(units, model, face);
@@ -166,8 +168,11 @@ export function shapeUnits(units: readonly Unit[], model: PdfModel): Shaped {
   const spacing = spacingOf(units, body);
   const gapBetween = median(units.flatMap((u, k) => (u.k === "item" && units[k - 1]?.k === "item" ? (spacing.gaps.get(u) ?? []) : [])));
   const space = headingSpace(units, levels, spacing);
-  /** A line of body text, in points, as a table's words stand in its rows. */
-  const words = (spacing.pitch ?? 1.2) * (body?.size ?? 10);
+  /** A line of a table's words, in points, as they stand in its rows: single where they are set in a size of their own. */
+  const words = ({ look }: Grid): number =>
+    look.face !== null && Math.abs(look.face.size - (body?.size ?? 10)) >= 0.5
+      ? 1.15 * look.face.size
+      : (spacing.pitch ?? 1.2) * (body?.size ?? 10);
   /** The space the block has after it anyway: body text's, a heading's style's; null where no gap gave one. */
   const usualAfter = (b: WordBlock): number | null =>
     b.k === "paragraph"
@@ -225,7 +230,7 @@ export function shapeUnits(units: readonly Unit[], model: PdfModel): Shaped {
           // A table has no space before of its own: the room the PDF leaves above it is the block's above.
           const above =
             last !== undefined && SPACED.has(last.k) && prior?.page === u.page
-              ? aboveTable(u, spacing, grid.look.height, words, usualAfter(last))
+              ? aboveTable(u, spacing, grid.look.height, words(grid), usualAfter(last))
               : null;
           if (last !== undefined && above !== null) blocks[blocks.length - 1] = { ...last, after: above };
           blocks.push({ k: "table", page: u.page, ...grid.look });
@@ -261,8 +266,8 @@ export function shapeUnits(units: readonly Unit[], model: PdfModel): Shaped {
     const before = units[k - 1];
     const cut = last?.k === "paragraph" && before !== undefined && cutBy(before, u);
     const under = before?.k === "table" && last?.k === "table" && grid !== null;
-    const room = under
-      ? belowTable(u, spacing, grid?.look.height ?? null, words)
+    const room = under && grid !== null
+      ? belowTable(u, spacing, grid.look.height, words(grid))
       : ownBefore(u, before, spacing);
     const item = last?.k === "item" && before !== undefined && u.under !== null && cutBy(before, u);
     if (head !== undefined && item && goesOn({ ...head, text: last.text }, head))

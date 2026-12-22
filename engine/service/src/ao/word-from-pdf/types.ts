@@ -111,6 +111,8 @@ export interface TableLook {
   readonly lines: "none" | "light" | "dark";
   /** How high its rows of one line stand, in points; null where it cannot be read. */
   readonly height: number | null;
+  /** The font and size most of its words are set in; null where it has none. */
+  readonly face: Face | null;
 }
 
 /** A tab stop at a distance from the page's left edge, in points. */

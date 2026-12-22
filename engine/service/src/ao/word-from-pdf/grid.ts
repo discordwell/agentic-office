@@ -6,7 +6,7 @@
 // columns' widths and the room beside their words (widths.ts).
 import type { Drawn, PageModel, TextLine, TextSpan } from "../../core/pdf/read/index.ts";
 import { acrossOf, FIGURE, lineRowHeight, rowGroups, type Row, type Word } from "./rows.ts";
-import { charXs, partTokens, type LinePart } from "./text.ts";
+import { charXs, mainFace, partTokens, type LinePart } from "./text.ts";
 import type { Face, TableCell, TableLook } from "./types.ts";
 import { alignOf, cellAlign, tableWidths, type Span } from "./widths.ts";
 
@@ -320,7 +320,7 @@ export function gridOf(
   );
   const drawn = ruled === null && frame === null ? "none" : darkest(downs) ? "dark" : "light";
   const height = lineRowHeight(groups, across);
-  return { look: { rows: cells, header: headed(cells), widths, gutter, lines: drawn, height }, columns };
+  return { look: { rows: cells, header: headed(cells), widths, gutter, lines: drawn, height, face: mainFace(lines, face) }, columns };
 }
 
 /** Whether rules are drawn dark: their commonest colour darker than a mid grey (#909090). */

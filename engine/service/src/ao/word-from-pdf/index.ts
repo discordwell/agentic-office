@@ -15,6 +15,7 @@ import { upright } from "./aslant.ts";
 import type { Finish } from "./finish.ts";
 import { itemized } from "./items.ts";
 import { carriedIn, type Carried } from "./carried.ts";
+import type { CellFace } from "./cells.ts";
 import { printedWords, type Count, type OnPage } from "./count.ts";
 import { inReadingOrder } from "./direction.ts";
 import { withValues } from "./fields.ts";
@@ -29,7 +30,7 @@ import { sectioned, type Section } from "./sections.ts";
 import { strandsOf } from "./strands.ts";
 import { withoutRepeatedHeads, withRowsOver } from "./table-ends.ts";
 import { familyOf } from "./text.ts";
-import type { NotCarried, PageSetup, StyleLook, UnseenText, WordBlock, WordList } from "./types.ts";
+import type { Face, NotCarried, PageSetup, StyleLook, UnseenText, WordBlock, WordList } from "./types.ts";
 
 export { bodyText, pageText, setupWords, stylesText } from "./folder.ts";
 export { lostWords } from "./count.ts";
@@ -156,7 +157,17 @@ export function wordFromPdf(
     pictures: model.pages.flatMap((p, k) =>
       p.text !== "ocr_layer" && p.images.length > 0 && ![...scans, ...pictured.written].includes(k + 1) ? [k + 1] : [],
     ),
-    fonts: swapsOf([shaped.body, shaped.title, shaped.subtitle, ...shaped.headings.values(), ...strands.map((s) => s.face)], widthsOf),
+    fonts: swapsOf(
+      [
+        shaped.body,
+        shaped.title,
+        shaped.subtitle,
+        ...shaped.headings.values(),
+        ...strands.map((s) => s.face),
+        ...blocks.map((b) => (b.k === "table" ? b.face : null)),
+      ],
+      widthsOf,
+    ),
     unseen: model.hidden.flatMap((h): UnseenText[] =>
       h.fact === "layer_off"
         ? h.on.map(({ page, chars }) => ({ fact: h.fact, page, chars }))
@@ -167,6 +178,7 @@ export function wordFromPdf(
     notes: model.notes.map((n) => model.pages.findIndex((p) => p.key === n.page) + 1),
     attachments: model.attachments.map((a) => a.name),
   };
+  const tables = blocks.flatMap((b) => (b.k === "table" ? [cellFace(b.face, shaped.body)] : []));
   const body =
     shaped.body === null ? null : [wordFont(shaped.body.font).to, `${shaped.body.size} pt`].filter((w) => w !== "").join(" ");
   const said = saidOf({ ...names, pages }, blocks, sections, body, carried.heads, not);
@@ -176,8 +188,16 @@ export function wordFromPdf(
     heads: carried.held,
     bullets: blocks.flatMap((b) => (b.k === "item" && b.bullet ? [b.label] : [])),
   };
-  const finish = { lists: listsPlaced(shaped.lists, blocks, sections), heads: headsOf(sections, pages), mirrored };
+  const finish = { lists: listsPlaced(shaped.lists, blocks, sections), heads: headsOf(sections, pages), tables, mirrored };
   return { ok: true, blocks, setup, looks, said, count, finish };
+}
+
+/** A table's font and size as its cells' style names them, where body text's are others: its font "" where it is body text's. */
+function cellFace(face: Face | null, body: Face | null): CellFace | null {
+  if (face === null || body === null) return null;
+  const [own, text] = [wordFont(face.font).to, wordFont(body.font).to];
+  const font = own === text ? "" : own;
+  return font === "" && Math.abs(face.size - body.size) < 0.5 ? null : { font, size: face.size };
 }
 
 /** The lists with where the text of their first item's page starts. */
