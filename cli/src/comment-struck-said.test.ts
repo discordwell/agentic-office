@@ -17,7 +17,7 @@ const struckLines = (lines: readonly string[]): string[] =>
   );
 const WANTED = STRUCK.map(
   (s) =>
-    `↳ comment #N by Author on "${s.quote}" (its range takes in "${s.kept}" so that Word shows it; it stays on "${s.kept}" if the deletion is accepted): ${s.text}`,
+    `↳ comment #N by Agent on "${s.quote}" (its range takes in "${s.kept}" so that Word shows it; it stays on "${s.kept}" if the deletion is accepted): ${s.text}`,
 );
 
 describe("a comment on words a tracked save deletes", () => {

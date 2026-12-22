@@ -207,8 +207,8 @@ describe("ao's own comment on a struck sentence after a kept word", () => {
       return { lines: comments(copy), taken: receipt.includes("went with the deletion") };
     };
     expect({ accept: await decided("accept"), reject: await decided("reject") }).toEqual({
-      accept: { lines: ['↳ comment #1 by Author on "dock.": Why close it?'], taken: false },
-      reject: { lines: [`↳ comment #1 by Author on "dock. ${GONE}": Why close it?`], taken: false },
+      accept: { lines: ['↳ comment #1 by Agent on "dock.": Why close it?'], taken: false },
+      reject: { lines: [`↳ comment #1 by Agent on "dock. ${GONE}": Why close it?`], taken: false },
     });
   });
 });
