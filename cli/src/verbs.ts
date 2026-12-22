@@ -80,6 +80,7 @@ import { takenFile, takesIn, type Turned } from "./take.ts";
 import { turnedAgain, turnedBeside, withHeld } from "./turned-beside.ts";
 import { savedFeet } from "./typed-foot.ts";
 import { typedRules } from "./typed-rules.ts";
+import { unitSpaceLine } from "./unit-space.ts";
 import { versionWritten } from "./versions.ts";
 import { wrongDayLine } from "./wrong-weekday.ts";
 import { drawnOut } from "./scratch-drawn.ts";
@@ -554,6 +555,8 @@ async function saved(
         );
   const wrongDays =
     result.outcome === "refused" ? [] : wrongDayLine(addedLines(t.base, now), t.base.values());
+  const units =
+    result.outcome === "refused" ? [] : unitSpaceLine(addedLines(t.base, now), t.base, now);
   const texts = textsNow(p);
   const saidLines = [
     aoReceipt(
@@ -567,6 +570,7 @@ async function saved(
     ),
     ...unsourcedSection(dates),
     ...wrongDays,
+    ...units,
     ...(report.outcome === "refused" ? [] : staleProperties(t.base, now, report)),
     ...(report.outcome === "refused" ? [] : staleBoxes(t.base, now, report)),
     ...uncheckedLines(unchecked, lineOfAnchor(p)),

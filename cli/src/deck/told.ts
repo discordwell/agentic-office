@@ -8,6 +8,7 @@ import { versionAt } from "@agentic-office/host/door";
 import { readUndos, type Paths } from "@agentic-office/host/state";
 import { unsourcedDates, unsourcedSection } from "../dates-said.ts";
 import type { Said } from "../verbs.ts";
+import { unitSpaceLine } from "../unit-space.ts";
 import { wrongDayLine } from "../wrong-weekday.ts";
 import { alikeLines } from "./alike.ts";
 import { figuresTold } from "./box-move.ts";
@@ -157,6 +158,9 @@ export function told(
         : unsourcedDates(slideTexts, Object.values(base.files)),
     ),
     ...(x.failed.length > 0 ? [] : wrongDayLine(slideTexts, Object.values(base.files))),
+    ...(x.failed.length > 0
+      ? []
+      : unitSpaceLine(slideTexts, Object.entries(base.files), Object.entries(layout.base.files))),
     ...section(
       FINER,
       x.failed.length > 0
