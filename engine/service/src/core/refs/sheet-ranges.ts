@@ -16,7 +16,7 @@ import {
   sqrefAreas,
   tokensOf,
 } from "./sheet-xml.ts";
-import { inPlace, keptLine, sameArea, shiftArea, shiftLine, shiftSpan } from "./span.ts";
+import { forFilter, keptLine, sameArea, shiftArea, shiftLine, shiftSpan } from "./span.ts";
 import {
   EditsBuilder,
   NO_EDITS,
@@ -90,9 +90,8 @@ export function sortState(p: Pass, sort: number): void {
   }
 }
 
-const autofilter: Run = (p) => {
-  // Rows typed under a list join it, and its filter buttons take them by their own line.
-  if (inPlace(p.c)) return;
+const autofilter: Run = (sheet) => {
+  const p = { ...sheet, c: forFilter(sheet.c) };
   const filter = childNamed(p.t, p.t.root, "autoFilter");
   const ref = filter === undefined ? null : attrAt(p.t, filter, "ref");
   const area = ref === null ? null : areaOfText(ref.value);

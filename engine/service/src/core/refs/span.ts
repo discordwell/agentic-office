@@ -44,6 +44,13 @@ export function grownBy(a: number, b: number, c: Change): "end" | "top" | null {
   return inPlace(c) || c.at === b + 1 ? "end" : c.at === a ? "top" : null;
 }
 
+/** The change as a filter's range takes it: rows put in under a list, or typed there, join its buttons by their own line. */
+export function forFilter<C extends Change>(c: C): C {
+  if (c.grow === null) return c;
+  const { header: _, ...grow } = c.grow;
+  return { ...c, grow: inPlace(c) ? null : grow };
+}
+
 /** Whether the columns a..b are of those the change grows spans in: all of them, unless it names some. */
 export const growsIn = (a: number, b: number, c: Change): boolean => {
   const cols = c.grow?.cols;

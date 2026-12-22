@@ -1,6 +1,6 @@
 // What an insert finds in the base: the detected region or Excel table whose data rows it lands in, and whether it
 // lands right after the last of them, or right under its header at the first, where rule 6 grows every span of exactly
-// those rows, a table with no totals row among them (parts/tables.ts). Rows inserted right above a row that totals the rows above it, a section's subtotal
+// those rows, and at their end each of its header and them, a table with no totals row among them (parts/tables.ts). Rows inserted right above a row that totals the rows above it, a section's subtotal
 // inside a region as much as the region's own total row, join those rows: rule 6 grows every span of exactly them.
 // Rule 6 runs only on a region of high confidence; for one of low confidence the receipt notes range_not_widened with
 // the call that widens each formula.
@@ -66,7 +66,11 @@ export function landingOf(
   const region = regionsOf(sheet, model).find((r) => joined(r, ins));
   if (region === undefined) return null;
   const end = ins.axis === "rows" && ins.before === region.data.last + 1;
-  const data = end || topOf(region, ins) ? { first: region.data.first, last: region.data.last } : null;
+  const { headerRow } = region;
+  const { first, last } = region.data;
+  // A span from the header row to the last data row, a name over the list or a lookup's, ends with the list as well.
+  const header = end && headerRow === first - 1 ? { header: headerRow } : {};
+  const data = end || topOf(region, ins) ? { first, last, ...header } : null;
   const span = (ins.axis === "rows" ? totalAbove(sheet, ins.before) : null) ?? data;
   const high = region.confidence === "high";
   return { region, grow: high ? span : null, notWidened: high ? null : span };

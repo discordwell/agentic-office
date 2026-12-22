@@ -20,7 +20,7 @@ import { shiftStored, siteOf, type FormulaShift } from "./formulas.ts";
 import { changedName, namesSheet, tableSheets, tabFormula } from "./parts/sheet-change.ts";
 import { moved } from "./parts/tables.ts";
 import { formulaUnparsed, threeD } from "./refusals.ts";
-import { inPlace, sameArea } from "./span.ts";
+import { forFilter, sameArea } from "./span.ts";
 import {
   attrAt,
   childNamed,
@@ -79,8 +79,7 @@ function nameEdit(p: NamesPass, el: number, scope: SheetKey | null): RefusalReas
   const name = attrAt(p.t, el, "name")?.value ?? "";
   const body = textOf(p.t, el);
   if (body === null || body.text === "") return null;
-  const c = p.c;
-  if (name.toLowerCase() === "_xlnm._filterdatabase" && !("kind" in c) && inPlace(c)) return null;
+  const c = "kind" in p.c || name.toLowerCase() !== "_xlnm._filterdatabase" ? p.c : forFilter(p.c);
   const site = siteOf(p.book.model, scope);
   const r: FormulaShift =
     "kind" in c ? tabFormula(body.text, site, c, p.tables) : shiftStored(body.text, site, c);
