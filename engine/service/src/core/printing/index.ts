@@ -15,4 +15,5 @@ export { printPagesOf } from "./pages.ts";
 export { paperNamed } from "./papers.ts";
 export { acrossText, linesWithin, splitOf, splitText, wrapText, type Split } from "./split.ts";
 export { filledPages, type Filled } from "./filled.ts";
+export { edgeTexts, type EdgeText } from "./edge-text.ts";
 export { drawsRows, emptyPages, type Band, type EmptyPages } from "./empty.ts";
