@@ -8,7 +8,7 @@ import { replaced } from "../folder/results/excerpts.ts";
 
 const ANCHOR = /^\{([0-9a-z]{6})\}\+?/u;
 /** Not a line's words: its anchors, look words in [ ] (not an escaped \[ or a link's words), its objects. */
-const NOT_WORDS = /\{[0-9a-z]{6}\}\+?|(?<!\\)\[[^\]\n]*\](?!\()|⟦[^⟧]*⟧/gu;
+export const NOT_WORDS: RegExp = /\{[0-9a-z]{6}\}\+?|(?<!\\)\[[^\]\n]*\](?!\()|⟦[^⟧]*⟧/gu;
 const isText = (path: string): boolean =>
   path === "body.md" || path.startsWith("body/") || path === "header-footer.md";
 
@@ -32,7 +32,7 @@ function blocksOf(files: ReadonlyMap<string, string>): Map<string, { at: string;
 }
 
 /** Words that name something: a digit or a capital, and four letters or digits at least. */
-const names = (words: string): boolean =>
+export const names = (words: string): boolean =>
   /[\p{N}\p{Lu}]/u.test(words) && words.replace(/[^\p{L}\p{N}]/gu, "").length >= 4;
 
 const escaped = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");

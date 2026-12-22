@@ -3,10 +3,9 @@
 // change still shows it. Said in the receipt to check, as the figure may be another quantity that happens to match.
 // A figure here has two digits at least, so a lone 1 or 2 matches nothing.
 import { equationForm } from "@agentic-office/contracts/marks";
+import { NOT_WORDS } from "./replaced-words.ts";
 
 const ANCHOR = /\{([0-9a-z]{6})\}/u;
-/** Not a line's words: its anchors, look words in [ ] (not an escaped \[ or a link's words), its objects. */
-const NOT_WORDS = /\{[0-9a-z]{6}\}\+?|(?<!\\)\[[^\]\n]*\](?!\()|⟦[^⟧]*⟧/gu;
 const EQUATION = /⟦equation [^⟧]*⟧/gu;
 const FIGURE = /\d+(?:[.,]\d+)*/gu;
 

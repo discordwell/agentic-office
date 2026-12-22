@@ -41,6 +41,7 @@ export {
   type Untrue,
 } from "./stale/index.ts";
 export { staleBoxes } from "./stale-boxes.ts";
+export { staleHeaders } from "./stale-headers.ts";
 export { staleProperties } from "./stale-properties.ts";
 export { lineNumbers, mergeFiles, mergeLines, type LostIn } from "./merge.ts";
 export { trackedOutside, type Outside } from "./outside.ts";
