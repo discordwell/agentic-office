@@ -121,7 +121,7 @@ describe("a new drawing's line", () => {
     expect(slideXml(file, 2)).not.toContain('<p:ph idx="1"/>');
   });
 
-  it("is told by its group's line alone, with the lines its pieces stand on", async () => {
+  it("is told in one line: where it stands now, by its group's anchor, and the lines its pieces stand on", async () => {
     const { file, saved } = await newDeck(
       slide(
         'drawing "Moorings" · x 1.00 y 2.00 w 4.00 h 1.00',
@@ -129,11 +129,33 @@ describe("a new drawing's line", () => {
         "  alt: Four moorings",
       ),
     );
-    const told = saved.split("\n").filter((l) => /^- slides\/\S+ line \d+: \{\w+\} (?:group|oval)/u.test(l));
-    const first = readFileSync(slidePath(file, 2), "utf8").split("\n").findIndex((l) => l.includes(" oval ")) + 1;
+    const lines = readFileSync(slidePath(file, 2), "utf8").split("\n");
+    const [first, group] = [lines.findIndex((l) => l.includes(" oval ")) + 1, lines.findIndex((l) => l.includes(' group "Moorings"')) + 1];
+    const anchor = /\{\w+\}/u.exec(lines[group - 1] ?? "")?.[0] ?? "none";
+    const told = saved.split("\n").filter((l) => l.includes("Moorings") || l.includes(anchor) || l.includes(" oval "));
     expect(told).toHaveLength(1);
-    expect(told[0]).toContain(`group "Moorings"`);
-    expect(told[0]).toContain(`(its 4 pieces: lines ${first} to ${first + 3})`);
+    expect(told[0]).toMatch(/^- slides\/\S+\.md line \d+: a drawing "Moorings" added as shapes in one group, now /u);
+    expect(told[0]).toContain(` line ${group}: `);
+    expect(told[0]).toContain(`, now ${anchor} · x 1.08 y 2.08 w 3.83 h 0.83 (its 4 pieces: lines ${first} to ${first + 3})`);
+  });
+
+  it("draws a ring's share as an arc on the ring, whose ends a person drags, and its words in the ring", async () => {
+    const { file, saved } = await newDeck(
+      slide(
+        'drawing "Berths taken" · x 1.00 y 2.00 w 3.00 h 3.00',
+        '  <circle cx="108" cy="108" r="80" fill="none" stroke="accent3" stroke-width="20"/>',
+        '  <circle cx="108" cy="108" r="80" fill="none" stroke="accent1" stroke-width="20" stroke-dasharray="376.99 502.65" transform="rotate(-90 108 108)"/>',
+        '  <text x="108" y="118" font-size="28" text-anchor="middle" fill="accent1">75%</text>',
+        "  alt: Three berths in four are taken",
+      ),
+    );
+    expect(saved).not.toContain("⚑");
+    const lines = shown(file).slice(2);
+    expect(lines).toHaveLength(2);
+    expect(lines[0]).toMatch(/^ {2}oval · x 1\.39 y 2\.39 w 2\.22 h 2\.22 .*: 75%$/u);
+    expect(lines[1]).toBe("  arc · x 1.39 y 2.39 w 2.22 h 2.22 · outline 20 pt accent1");
+    const ends = /prst="arc"><a:avLst><a:gd name="adj1" fmla="val (\d+)"\/><a:gd name="adj2" fmla="val (\d+)"/u.exec(slideXml(file, 2));
+    expect(ends?.slice(1).map((n) => Math.round(Number(n) / 60_000))).toEqual([270, 180]);
   });
 
   it("stands in the slide's free space when it gives no box, and is refused where that is too small for it", async () => {

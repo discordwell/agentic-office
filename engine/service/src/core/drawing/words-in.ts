@@ -59,6 +59,7 @@ const takesWords = (p: DrawnPart): p is DrawnShape =>
   p.kind === "shape" &&
   p.words.length === 0 &&
   p.geometry.kind !== "line" &&
+  p.geometry.kind !== "arc" &&
   (p.geometry.kind !== "path" || p.geometry.segments.at(-1)?.[0] === "Z");
 
 function isIn(s: DrawnShape, t: DrawnText, ascent: number): boolean {
@@ -110,5 +111,8 @@ export function wordsIn(parts: readonly DrawnPart[], ascent: number, behind: rea
   return out;
 }
 
+/** An arc has nothing in its circle: words in the middle of a ring stand on what is under it. */
+const isArc = (p: DrawnPart): boolean => p.kind === "shape" && p.geometry.kind === "arc";
+
 const partMeets = (p: DrawnPart, r: Area): boolean =>
-  p.kind === "group" ? p.parts.some((x) => partMeets(x, r)) : meets(upright(p.at), r);
+  p.kind === "group" ? p.parts.some((x) => partMeets(x, r)) : !isArc(p) && meets(upright(p.at), r);

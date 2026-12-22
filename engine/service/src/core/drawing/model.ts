@@ -49,6 +49,8 @@ export type Geometry =
   | { readonly kind: "round"; readonly radius: number }
   /** From its box's top left to its bottom right, or, `rising`, from its bottom left to its top right. */
   | { readonly kind: "line"; readonly rising: boolean }
+  /** Along the circle its box holds, clockwise, in degrees from three o'clock. */
+  | { readonly kind: "arc"; readonly from: number; readonly to: number }
   /** In the drawing's units, from the drawing's own corner. */
   | { readonly kind: "path"; readonly segments: readonly Segment[] };
 

@@ -27,27 +27,35 @@ const linesOf = (under: readonly PieceNode[]): string =>
     ? under.map((p) => ` (its piece: line ${p.line})`).join("")
     : ` (its ${under.length} pieces: lines ${under[0]?.line ?? 0} to ${under.at(-1)?.line ?? 0})`;
 
+/** A piece a save added or placed itself: its line of the folder, a long one cut, and where a new group's pieces stand. */
+export interface PlacedPiece {
+  readonly anchor: string;
+  readonly file: string;
+  readonly line: number;
+  readonly shown: string;
+  readonly pieces: string;
+}
+
 /**
  * Each piece on the slides the save wrote that is new since the layout before, or whose box the file holds otherwise
- * than the agent's line wrote it (a box the save worked out, or a frame it refit), as `- file line N: line`. `now`:
- * a slide file's text as the folder holds it, the lines a save kept unwritten included. `onlyNew`: after a new slide
+ * than the agent's line wrote it (a box the save worked out, or a frame it refit). `now`: a slide file's text as the folder holds it, the lines a save kept unwritten included. `onlyNew`: after a new slide
  * size, whose own lines name the pieces the layouts refit, only the new pieces.
  */
-export function placedLines(
+export function placedPieces(
   base: DeckBase,
   mine: ReadonlyMap<string, string>,
   disk: Layout,
   touched: ReadonlySet<string>,
   now: (file: string) => string,
   onlyNew = false,
-): string[] {
+): PlacedPiece[] {
   const held = new Set(base.pieces);
   const asked = new Map<string, InchBox>();
   for (const [file, text] of mine)
     if (file.startsWith("slides/"))
       for (const p of piecesOf(text, base))
         if (p.anchor !== null && p.box !== null) asked.set(p.anchor, p.box);
-  const out: string[] = [];
+  const out: PlacedPiece[] = [];
   for (const s of disk.base.slides.filter((x) => touched.has(x.anchor))) {
     const text = now(s.file);
     const lines = text.split("\n");
@@ -59,11 +67,16 @@ export function placedLines(
       const line = (lines[p.line - 1] ?? "").trim();
       const under = madeWith(p, (x) => x.anchor !== null && !held.has(x.anchor));
       for (const m of under) told.add(m);
-      out.push(
-        `- ${s.file} line ${p.line}: ${line.length > LONG ? `${line.slice(0, LONG - 1)}…` : line}${linesOf(under)}`,
-      );
+      const cut = line.length > LONG ? `${line.slice(0, LONG - 1)}…` : line;
+      out.push({ anchor: p.anchor, file: s.file, line: p.line, shown: cut, pieces: linesOf(under) });
     }
   }
+  return out;
+}
+
+/** Those pieces as a receipt lists them, `- file line N: line`. */
+export function placedLines(placed: readonly PlacedPiece[]): string[] {
+  const out = placed.map((p) => `- ${p.file} line ${p.line}: ${p.shown}${p.pieces}`);
   return out.length > LISTED
     ? [...out.slice(0, LISTED), `- and ${out.length - LISTED} more, each in its slide's file`]
     : out;

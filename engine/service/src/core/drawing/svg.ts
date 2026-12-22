@@ -2,11 +2,14 @@
 // drawing, rect, circle, ellipse, line, polyline, polygon, path and text, each under its transforms and in its style.
 // What no native shape is, a filter, a mask, a picture, HTML, is named by its line and the rest is drawn.
 import { compose, IDENTITY, type Affine } from "../fit/geometry.ts";
+import type { Segment } from "../icons/index.ts";
 import type { Drawing, DrawnPart, DrawnShape, Geometry, Area } from "./model.ts";
+import { arcsOn } from "./svg-arc.ts";
+import { cut } from "./svg-dash.ts";
 import { dataOf, outlineOf, pathParts, pointsOf } from "./svg-path.ts";
 import { readMarkup, type SvgNode } from "./svg-markup.ts";
 import { declared, fillInk, idOf, lengthOf, PLAIN, strokeOf, styleOf, unseen, type Style } from "./svg-style.ts";
-import { isSkewed, moved, placed, scaleOf, settled, transformOf } from "./svg-transform.ts";
+import { fitted, isSkewed, moved, placed, scaleOf, settled, transformOf } from "./svg-transform.ts";
 import { textsOf, type WordKit } from "./svg-words.ts";
 import { wordsIn } from "./words-in.ts";
 
@@ -21,6 +24,8 @@ interface Ctx extends WordKit {
   readonly using: readonly string[];
   /** How many elements were met, each `use` counting what it draws again, and how many shapes they made. */
   readonly met: { elements: number; shapes: number };
+  /** Every circle drawn, which an arc along it is an arc of. */
+  readonly circles: Area[];
 }
 interface Here {
   readonly style: Style;
@@ -64,11 +69,28 @@ function nameOf(n: SvgNode): string | null {
 const num = (c: Ctx, n: SvgNode, key: string, along: "w" | "h" = "w"): number =>
   lengthOf(n.attributes.get(key), c.whole[along]) ?? 0;
 
+/** An element with its line cut where its dashes fall, over its fill; or as it is, where they only give it its look. */
+function inDashes(c: Ctx, n: SvgNode, h: Here, typed: readonly Segment[], draw: (h: Here) => DrawnPart[]): DrawnPart[] {
+  const s = h.style;
+  if (s.stroke === null || s.dash.length === 0 || s.heads.start || s.heads.end) return draw(h);
+  const said = lengthOf(n.attributes.get("pathLength"));
+  const { segments, dash } = cut(typed, { dash: s.dash, offset: s.dashFrom, width: s.width, said });
+  if (segments === null) return draw({ ...h, style: { ...s, dash } });
+  const filled = s.fill !== null && typed.length > 2 && (s.fill !== undefined || typed.at(-1)?.[0] === "Z");
+  const ground = filled ? draw({ ...h, style: { ...s, stroke: null } }) : [];
+  return [...ground, ...pathParts(c, n, { ...h, style: { ...s, fill: null, dash } }, segments, nameOf(n))];
+}
+const pathed = (c: Ctx, n: SvgNode, h: Here, typed: readonly Segment[]): DrawnPart[] =>
+  inDashes(c, n, h, typed, (as) => pathParts(c, n, as, typed, nameOf(n)));
+
 /** A shape of a box, as its preset, or, skewed, as the outline of it. */
-function boxed(c: Ctx, n: SvgNode, h: Here, r: Area, geometry: Geometry): DrawnPart[] {
-  if (r.w <= 0 || r.h <= 0) return [];
+const boxed = (c: Ctx, n: SvgNode, h: Here, r: Area, own: Geometry): DrawnPart[] =>
+  r.w <= 0 || r.h <= 0 ? [] : inDashes(c, n, h, outlineOf(r, own), (as) => boxIn(c, n, as, r, own));
+
+function boxIn(c: Ctx, n: SvgNode, h: Here, r: Area, own: Geometry): DrawnPart[] {
+  const geometry = own.kind === "round" ? { ...own, radius: own.radius * scaleOf(h.m) } : own;
   if (fillInk(h.style) === null && strokeOf(h.style, 1) === null) return [];
-  if (isSkewed(h.m)) return pathParts(c, n, h, outlineOf(r, geometry), nameOf(n));
+  if (isSkewed(h.m)) return pathParts(c, n, h, outlineOf(r, own), nameOf(n));
   const shape: DrawnShape = {
     kind: "shape",
     name: nameOf(n),
@@ -88,11 +110,14 @@ const DRAW: Readonly<Record<string, Draw>> = {
     const [rx, ry] = [lengthOf(n.attributes.get("rx"), w), lengthOf(n.attributes.get("ry"), height)];
     const radius = Math.min(rx ?? ry ?? 0, w / 2, height / 2);
     const r = { x: num(c, n, "x"), y: num(c, n, "y", "h"), w, h: height };
-    return boxed(c, n, h, r, radius > 0 ? { kind: "round", radius: radius * scaleOf(h.m) } : { kind: "preset", prst: "rect" });
+    return boxed(c, n, h, r, radius > 0 ? { kind: "round", radius } : { kind: "preset", prst: "rect" });
   },
   circle: (c, n, h) => {
     const [x, y, r] = [num(c, n, "cx"), num(c, n, "cy", "h"), num(c, n, "r")];
-    return boxed(c, n, h, { x: x - r, y: y - r, w: 2 * r, h: 2 * r }, { kind: "preset", prst: "ellipse" });
+    const box = { x: x - r, y: y - r, w: 2 * r, h: 2 * r };
+    const at = placed(h.m, box);
+    if (r > 0 && !isSkewed(h.m) && Math.abs(at.w - at.h) < 0.005 * at.w) c.circles.push(at);
+    return boxed(c, n, h, box, { kind: "preset", prst: "ellipse" });
   },
   ellipse: (c, n, h) => {
     const [x, y, rx, ry] = [num(c, n, "cx"), num(c, n, "cy", "h"), num(c, n, "rx"), num(c, n, "ry", "h")];
@@ -101,11 +126,11 @@ const DRAW: Readonly<Record<string, Draw>> = {
   line: (c, n, h) => {
     const from = [num(c, n, "x1"), num(c, n, "y1", "h")] as const;
     const to = [num(c, n, "x2"), num(c, n, "y2", "h")] as const;
-    return pathParts(c, n, h, [["M", ...from], ["L", ...to]], nameOf(n));
+    return pathed(c, n, h, [["M", ...from], ["L", ...to]]);
   },
-  polyline: (c, n, h) => pathParts(c, n, h, pointsOf(n, false), nameOf(n)),
-  polygon: (c, n, h) => pathParts(c, n, h, pointsOf(n, true), nameOf(n)),
-  path: (c, n, h) => pathParts(c, n, h, dataOf(c, n), nameOf(n)),
+  polyline: (c, n, h) => pathed(c, n, h, pointsOf(n, false)),
+  polygon: (c, n, h) => pathed(c, n, h, pointsOf(n, true)),
+  path: (c, n, h) => pathed(c, n, h, dataOf(c, n)),
   use: used,
   text: (c, n, h) => {
     if (kid(n, "textPath") !== undefined) c.say(n.line, "words along a path are drawn straight");
@@ -114,12 +139,26 @@ const DRAW: Readonly<Record<string, Draw>> = {
   g: groupOf,
   a: groupOf,
   switch: groupOf,
-  svg: groupOf,
+  svg: (c, n, h) => asOne(n, true, inView(c, n, n, h)),
 };
 
 /** An element's parts: one group where it is a thing of its own, named or moved as one; else its parts themselves. */
 function groupOf(c: Ctx, n: SvgNode, h: Here): DrawnPart[] {
   return asOne(n, n.attributes.has("transform"), childParts(c, n, h));
+}
+
+/**
+ * What a drawing or a symbol inside this one draws, its own area fitted in the box that `by` gives it: itself, or the
+ * `use` that draws it.
+ */
+function inView(c: Ctx, n: SvgNode, by: SvgNode, h: Here): DrawnPart[] {
+  const [x, y] = [num(c, by, "x"), num(c, by, "y", "h")];
+  const side = (key: "width" | "height", along: "w" | "h"): number =>
+    lengthOf(by.attributes.get(key) ?? n.attributes.get(key), c.whole[along]) ?? c.whole[along];
+  const [box, view] = [{ x, y, w: side("width", "w"), h: side("height", "h") }, viewBoxOf(n)];
+  if (view === null || box.w <= 0 || box.h <= 0) return childParts(c, n, { ...h, m: compose(h.m, moved(x, y)) });
+  const m = compose(h.m, fitted(view, box, n.attributes.get("preserveAspectRatio")));
+  return childParts({ ...c, whole: view }, n, { ...h, m });
 }
 
 /** An element of the drawing drawn again where a `use` puts it. */
@@ -130,9 +169,11 @@ function used(c: Ctx, n: SvgNode, h: Here): DrawnPart[] {
     c.say(n.line, `\`<use>\` names no element of this drawing to draw again: write \`href="#oak"\` for one with \`id="oak"\``);
     return [];
   }
-  const at = { style: h.style, m: compose(h.m, moved(num(c, n, "x"), num(c, n, "y", "h"))) };
   const again: Ctx = { ...c, using: [...c.using, id] };
-  const parts = of.name === "symbol" ? childParts(again, of, { ...at, style: styleOf(c, of, at.style) }) : partsOf(again, of, at);
+  const parts =
+    of.name === "symbol" || of.name === "svg"
+      ? inView(again, of, n, { ...h, style: styleOf(c, of, h.style) })
+      : partsOf(again, of, { ...h, m: compose(h.m, moved(num(c, n, "x"), num(c, n, "y", "h"))) });
   const [only] = parts;
   // Each copy keeps the name of what it copies, or takes its own.
   const name = nameOf(n);
@@ -184,10 +225,16 @@ class TooMany extends Error {
   }
 }
 
+function viewBoxOf(n: SvgNode): Area | null {
+  const [x, y, w, h] = (n.attributes.get("viewBox") ?? "").trim().split(/[\s,]+/u).map(Number);
+  const read = x !== undefined && y !== undefined && w !== undefined && h !== undefined && w > 0 && h > 0;
+  return read && [x, y, w, h].every(Number.isFinite) ? { x, y, w, h } : null;
+}
+
 /** The area an `svg` element names: its viewBox, else its width and height. */
 function viewOf(root: SvgNode): Area | null {
-  const [x, y, w, h] = (root.attributes.get("viewBox") ?? "").trim().split(/[\s,]+/u).map(Number);
-  if (x !== undefined && y !== undefined && w !== undefined && h !== undefined && w > 0 && h > 0) return { x, y, w, h };
+  const view = viewBoxOf(root);
+  if (view !== null) return view;
   const [width, height] = [lengthOf(root.attributes.get("width")), lengthOf(root.attributes.get("height"))];
   return width !== null && height !== null && width > 0 && height > 0 ? { x: 0, y: 0, w: width, h: height } : null;
 }
@@ -217,10 +264,11 @@ export function readSvg(typed: string, page: Page): SvgDrawing {
     whole: view ?? page.size ?? { w: 0, h: 0 },
     using: [],
     met: { elements: 0, shapes: 0 },
+    circles: [],
   };
   try {
     const h = { style: styleOf(c, root, PLAIN), m: IDENTITY };
-    const parts = wordsIn(childParts(c, root, h), page.ascent);
+    const parts = wordsIn(arcsOn(childParts(c, root, h), c.circles), page.ascent);
     if (parts.length === 0) return { ok: false, line: 1, why: "it draws nothing" };
     const shows = wordsOf(kid(root, "desc")) || null;
     return { ok: true, drawing: { view, parts, name: nameOf(root), shows, left } };

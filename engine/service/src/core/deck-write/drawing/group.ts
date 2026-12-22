@@ -38,6 +38,7 @@ const textOf = (l: WordLine): string => l.runs.map((r) => r.text).join("");
 /** What PowerPoint calls a shape of the kind, and what the receipt does. */
 function kindOf(s: DrawnShape): readonly [string, string] {
   if (s.geometry.kind === "path") return ["Freeform", "freeform"];
+  if (s.geometry.kind === "arc") return ["Arc", "arc"];
   if (s.geometry.kind === "round") return ["Rounded Rectangle", "rounded rectangle"];
   if (s.geometry.kind === "preset") return s.geometry.prst === "rect" ? ["Rectangle", "rectangle"] : ["Oval", "oval"];
   const headed = s.stroke !== null && (s.stroke.heads.start || s.stroke.heads.end);

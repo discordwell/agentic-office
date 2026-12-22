@@ -28,7 +28,8 @@ import { MASTER_MD } from "./master-text.ts";
 import { mastersTold } from "./master-told.ts";
 import { MAY_STAY } from "./one-line.ts";
 import { overlapLines } from "./overlaps.ts";
-import { placedLines } from "./placed.ts";
+import { drawingsPlaced } from "./made-drawing.ts";
+import { placedLines, placedPieces } from "./placed.ts";
 import { chartBooks, chartReadback } from "./readback.ts";
 import { deckReceipt, newFlags } from "./receipt.ts";
 import { drawnNow, refitsOf } from "./refits.ts";
@@ -89,9 +90,13 @@ export function told(
     heldAtOpen(p),
   );
   const once = spaceOnce(x.failed.length > 0 ? [] : [...faintByTheme(base, layout), ...onPieces], bands);
+  // After a new slide size, the pieces the layouts refit are the size's lines' to name.
+  const sized = x.failed.length > 0 ? [] : sizedLines(base, layout, sent.written);
+  const now = (f: string): string => textIn(p, f);
+  const placed = drawingsPlaced(sent, x.failed.length > 0 ? [] : placedPieces(base, x.mine, layout, x.touched, now, sized.length > 0));
   const receipt = deckReceipt({
     name: p.name,
-    sent,
+    sent: placed.sent,
     problems: diff.problems,
     stays: diff.stays,
     empty: bands.map((b) => b.line),
@@ -123,8 +128,6 @@ export function told(
       : [];
   const back = chartReadback(sent.written, layout, x.mine);
   const books = chartBooks(sent.written, layout);
-  // After a new slide size, the pieces the layouts refit are the size's lines' to name.
-  const sized = x.failed.length > 0 ? [] : sizedLines(base, layout, sent.written);
   const refits =
     x.failed.length > 0 || sized.length > 0 ? [] : refitsOf(base, layout, sent.written, x.touched);
   const over = x.failed.length > 0 ? [] : overlapLines(base, layout, x.touched);
@@ -189,9 +192,7 @@ export function told(
     ),
     ...section(
       "The pieces this save added or placed itself, each line as the folder now holds it:",
-      x.failed.length > 0
-        ? []
-        : placedLines(base, x.mine, layout, x.touched, (f) => textIn(p, f), sized.length > 0),
+      placedLines(placed.others),
     ),
   ];
   const all = sent.refused.length + diff.problems.length === 0 && x.noted.every((n) => n.left !== true);

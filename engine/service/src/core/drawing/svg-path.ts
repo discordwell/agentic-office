@@ -47,9 +47,27 @@ function reachOf(segments: readonly Segment[]): Point[] {
   return out;
 }
 
-/** The outline of a box's shape, for one no box and turn give. */
+/** A rectangle's outline with its corners rounded. */
+function roundOf({ x, y, w, h }: Area, r: number): Segment[] {
+  const [e, f, i] = [x + w, y + h, r * (1 - KAPPA)];
+  return [
+    ["M", x + r, y],
+    ["L", e - r, y],
+    ["C", e - i, y, e, y + i, e, y + r],
+    ["L", e, f - r],
+    ["C", e, f - i, e - i, f, e - r, f],
+    ["L", x + r, f],
+    ["C", x + i, f, x, f - i, x, f - r],
+    ["L", x, y + r],
+    ["C", x, y + i, x + i, y, x + r, y],
+    ["Z"],
+  ];
+}
+
+/** The outline of a box's shape, for one no box and turn give, or whose line is drawn in part. */
 export function outlineOf(r: Area, g: Geometry): Segment[] {
   const [x, y, w, h] = [r.x, r.y, r.w, r.h];
+  if (g.kind === "round") return roundOf(r, g.radius);
   if (g.kind !== "preset" || g.prst === "rect")
     return [["M", x, y], ["L", x + w, y], ["L", x + w, y + h], ["L", x, y + h], ["Z"]];
   const [cx, cy, a, b] = [x + w / 2, y + h / 2, w / 2, h / 2];

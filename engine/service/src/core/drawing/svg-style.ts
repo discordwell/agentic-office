@@ -13,6 +13,8 @@ export interface Style {
   readonly strokeAlpha: number;
   readonly width: number;
   readonly dash: readonly number[];
+  /** How far into its dashes the line begins. */
+  readonly dashFrom: number;
   readonly round: boolean;
   readonly heads: Stroke["heads"];
   /** The elements' own opacity, multiplied down the tree. */
@@ -33,6 +35,7 @@ export const PLAIN: Style = {
   strokeAlpha: 1,
   width: 1,
   dash: [],
+  dashFrom: 0,
   round: false,
   heads: { start: false, end: false },
   alpha: 1,
@@ -163,7 +166,7 @@ function wordStyle(a: ReadonlyMap<string, string>, up: Style): Pick<Style, "size
 }
 
 /** The line's half of a style: its width, dashes, ends and arrowheads. */
-function lineStyle(a: ReadonlyMap<string, string>, up: Style): Pick<Style, "width" | "dash" | "round" | "heads"> {
+function lineStyle(a: ReadonlyMap<string, string>, up: Style): Pick<Style, "width" | "dash" | "dashFrom" | "round" | "heads"> {
   const dash = a.get("stroke-dasharray");
   const cap = a.get("stroke-linecap");
   const head = (key: string, was: boolean): boolean => {
@@ -172,7 +175,8 @@ function lineStyle(a: ReadonlyMap<string, string>, up: Style): Pick<Style, "widt
   };
   return {
     width: lengthOf(a.get("stroke-width"), 100) ?? up.width,
-    dash: dash === undefined ? up.dash : dash.split(/[\s,]+/u).flatMap((x) => lengthOf(x) ?? []),
+    dash: dash === undefined ? up.dash : dash.split(/[\s,]+/u).flatMap((x) => Math.max(0, lengthOf(x) ?? 0)),
+    dashFrom: lengthOf(a.get("stroke-dashoffset")) ?? up.dashFrom,
     round: cap === undefined ? up.round : cap === "round",
     heads: { start: head("marker-start", up.heads.start), end: head("marker-end", up.heads.end) },
   };

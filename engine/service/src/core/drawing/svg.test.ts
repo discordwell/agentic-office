@@ -47,6 +47,20 @@ describe("where a drawing's shapes stand", () => {
     expect(d.parts.map(told)).toEqual([at(50), at(90)]);
   });
 
+  it("fits a drawing or a symbol of its own area in the box it is given, as sets of icons are drawn", () => {
+    const d = drawn(
+      '<symbol id="mast" viewBox="0 0 24 24"><rect x="0" y="0" width="12" height="24"/></symbol>',
+      '<use href="#mast" x="100" y="10" width="48" height="48"/>',
+      '<svg x="200" y="10" width="96" height="48" viewBox="0 0 24 24"><rect x="0" y="0" width="12" height="24"/></svg>',
+      '<svg x="300" y="10"><rect x="5" y="5" width="12" height="24"/></svg>',
+    );
+    expect(d.parts.map(told)).toEqual([
+      ["preset", 100, 10, 24, 48, 0],
+      ["preset", 224, 10, 24, 48, 0],
+      ["preset", 305, 15, 12, 24, 0],
+    ]);
+  });
+
   it("bounds a curve by where it runs, not by its handles", () => {
     const [p] = drawn('<path d="M0 0 C 0 40 100 40 100 0" fill="none" stroke="accent1"/>').parts;
     expect(p === undefined ? null : told(p)).toEqual(["path", 0, 0, 100, 30, 0]);
@@ -78,6 +92,59 @@ describe("what a drawing's shapes look like", () => {
       stroke: 2,
       heads: { start: false, end: true },
     });
+  });
+});
+
+describe("a line whose dashes fall where they mean something", () => {
+  const RING = '<circle cx="100" cy="100" r="80" fill="none" stroke="accent3" stroke-width="20"/>';
+  const arcs = (d: Drawing): unknown =>
+    d.parts.flatMap((p) => (p.kind === "shape" && p.geometry.kind === "arc" ? [[p.geometry.from, p.geometry.to].map((x) => Math.round(x))] : []));
+  /** The lengths typed for a share of a circle of 80: what is drawn, and the whole way round. */
+  const way = 2 * Math.PI * 80;
+
+  it("is an arc from where it starts to its share of the ring, however the share is typed", () => {
+    const d = drawn(
+      RING,
+      `<circle cx="100" cy="100" r="80" fill="none" stroke="accent1" stroke-width="20" stroke-dasharray="${way * 0.62} ${way}" transform="rotate(-90 100 100)"/>`,
+      `<circle cx="100" cy="100" r="80" fill="none" stroke="accent1" stroke-width="20" stroke-dasharray="${way * 0.62} ${way * 0.38}" stroke-dashoffset="${way / 4}"/>`,
+      '<circle cx="100" cy="100" r="80" fill="none" stroke="accent1" stroke-width="20" pathLength="100" stroke-dasharray="62 38" stroke-dashoffset="25"/>',
+      '<path d="M 100 20 A 80 80 0 1 1 45.2 158.3" fill="none" stroke="accent1" stroke-width="20"/>',
+      '<path d="M 45.2 158.3 A 80 80 0 1 0 100 20" fill="none" stroke="accent1" stroke-width="20"/>',
+    );
+    expect(arcs(d)).toEqual(Array.from({ length: 5 }, () => [270, 133]));
+    expect(d.parts.map(told).slice(1)).toEqual(Array.from({ length: 5 }, () => ["arc", 20, 20, 160, 160, 0]));
+  });
+
+  it("leaves the words in the middle to the ring under the arc", () => {
+    const d = drawn(
+      RING,
+      `<circle cx="100" cy="100" r="80" fill="none" stroke="accent1" stroke-width="20" stroke-dasharray="${way / 2} ${way}"/>`,
+      '<text x="100" y="110" font-size="30" text-anchor="middle">50%</text>',
+    );
+    expect(d.parts.map((p) => (p.kind === "shape" ? [p.geometry.kind, p.words.length] : p.kind))).toEqual([["preset", 1], ["arc", 0]]);
+  });
+
+  it("is one shape of twelve stretches for a wheel in twelve parts, and a whole ring where all of it is drawn", () => {
+    const d = drawn(
+      `<circle cx="100" cy="100" r="80" fill="none" stroke="accent1" stroke-width="20" stroke-dasharray="${way / 12 - 4} 4"/>`,
+      `<circle cx="100" cy="100" r="80" fill="none" stroke="accent1" stroke-width="20" stroke-dasharray="${way} ${way}"/>`,
+    );
+    const starts = d.parts.map((p) => (p.kind === "shape" && p.geometry.kind === "path" ? p.geometry.segments.filter((s) => s[0] === "M").length : null));
+    expect(starts).toEqual([12, null]);
+    expect(d.parts.map((p) => (p.kind === "shape" ? p.stroke?.dash : null))).toEqual([[], []]);
+  });
+
+  it("stays the line's own look where its dashes are short", () => {
+    const d = drawn(
+      '<circle cx="100" cy="100" r="80" fill="none" stroke="accent1" stroke-width="1.5" stroke-dasharray="6 4"/>',
+      '<line x1="0" y1="0" x2="30" y2="0" stroke="accent1" stroke-width="3" stroke-dasharray="9 6"/>',
+      '<path d="M 0 0 C 0 40 60 40 60 0" fill="none" stroke="accent1" stroke-width="2" stroke-dasharray="4" marker-end="url(#h)"/>',
+    );
+    expect(d.parts.map((p) => (p.kind === "shape" ? [p.geometry.kind, p.stroke?.dash] : null))).toEqual([
+      ["preset", [6, 4]],
+      ["line", [9, 6]],
+      ["path", [4]],
+    ]);
   });
 });
 

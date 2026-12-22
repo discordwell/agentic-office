@@ -77,6 +77,10 @@ function geometryXml(b: Brush, g: Exclude<Geometry, { kind: "line" }>, box: Box,
   const { a } = b.x;
   if (g.kind === "path") return pathXml(b, g, box, filled);
   if (g.kind === "preset") return `<${a}prstGeom prst="${g.prst}"><${a}avLst/></${a}prstGeom>`;
+  if (g.kind === "arc") {
+    const end = (n: 1 | 2, deg: number): string => `<${a}gd name="adj${n}" fmla="val ${Math.round(deg * 60_000) % 21_600_000}"/>`;
+    return `<${a}prstGeom prst="arc"><${a}avLst>${end(1, g.from)}${end(2, g.to)}</${a}avLst></${a}prstGeom>`;
+  }
   const adj = Math.min(50_000, Math.round((g.radius * b.k * 100_000) / Math.max(1, Math.min(box.w, box.h))));
   return `<${a}prstGeom prst="roundRect"><${a}avLst><${a}gd name="adj" fmla="val ${adj}"/></${a}avLst></${a}prstGeom>`;
 }

@@ -31,6 +31,17 @@ function stepOf(name: string, n: readonly number[]): Affine {
   }
 }
 
+/** Where a drawing's own area, its `viewBox`, stands in a box: whole, as large as goes in, by `preserveAspectRatio`. */
+export function fitted(view: Area, box: Area, aspect: string | undefined): Affine {
+  const [sx, sy] = [box.w / view.w, box.h / view.h];
+  const [, x = "Mid", y = "Mid", slice] = /^x(Min|Mid|Max)Y(Min|Mid|Max)\s*(slice)?/u.exec(aspect ?? "") ?? [];
+  const k = slice === undefined ? Math.min(sx, sy) : Math.max(sx, sy);
+  const [a, d] = aspect?.startsWith("none") === true ? [sx, sy] : [k, k];
+  const at = (end: string, room: number): number => (end === "Min" ? 0 : end === "Mid" ? room / 2 : room);
+  const [e, f] = [box.x + at(x, box.w - a * view.w), box.y + at(y, box.h - d * view.h)];
+  return { a, b: 0, c: 0, d, e: e - a * view.x, f: f - d * view.y };
+}
+
 /** A `transform` attribute as one map. */
 export function transformOf(typed: string | undefined): Affine {
   let m = IDENTITY;
