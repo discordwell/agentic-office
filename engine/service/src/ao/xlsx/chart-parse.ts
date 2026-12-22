@@ -1,6 +1,7 @@
 // A chart's line of charts.md read into its parts (charts.ts writes it), in the forms people type as well as the folder's
 // own: `column chart`, `stacked bar`, the cells as a series and categories, as `of B3:B6 by A3:A6` or as one block, and
 // each part with or without a colon.
+import { runTogether } from "@agentic-office/contracts/marks";
 import type { ChartKind, ChartStack } from "@agentic-office/types";
 import { LEGEND_WORDS } from "../../core/charts/index.ts";
 import { asksStart, seriesAsks } from "../chart-series-asks.ts";
@@ -73,7 +74,7 @@ export function parseChart(line: string): { n: number | null; parts: ChartParts 
   };
   for (const seg of [more, ...rest].map((x) => x.trim())) {
     if (seg === "") continue;
-    const why = takePart(parts, seg);
+    const why = takeParts(parts, seg);
     if (why !== null) return why;
   }
   const { blocks, ...read } = parts;
@@ -100,6 +101,17 @@ const EMPTY: Readonly<Record<string, string>> = {
 };
 
 const PARTS = "at, categories, series, title, axes, values as, value axis, gridlines, legend, labels, data labels, stacked, 100% stacked, first at top, first at bottom, alt";
+
+const copyOf = (parts: Draft): Draft => ({ ...parts, blocks: [...parts.blocks] });
+/** Whether a part goes on after the one range it takes, `at F2:M18 legend none`. */
+const goesOn = (seg: string): boolean => isRange(/^(?:at|categories):? +([^\s,]+) +\S/u.exec(seg)?.[1] ?? "");
+
+/** Takes what stands between two dots of a chart line: a part, else the parts it runs together, `by A2:A5 at F2:M18`. */
+function takeParts(parts: Draft, seg: string): string | null {
+  const takes = (x: string): boolean => !goesOn(x) && takePart(copyOf(parts), x) === null;
+  const each = takes(seg) ? null : runTogether(seg, (x) => (takes(x) ? [x] : null));
+  return (each ?? [seg]).map((x) => takePart(parts, x)).find((x) => x !== null) ?? null;
+}
 
 /** Takes a part of a chart line into its draft; why it reads as none, or null. */
 function takePart(parts: Draft, seg: string): string | null {
