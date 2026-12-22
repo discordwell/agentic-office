@@ -55,16 +55,23 @@ export const item = (
   cells = 1,
 ): Item => ({ edit, field, wire, cells });
 
+/** The addresses an item's line names: its cell or range, the cell its look is like, the cells its chart draws. */
+export function addressesOf(i: Item): string[] {
+  const w = i.wire;
+  const series = Array.isArray(w["series"]) ? (w["series"] as readonly Record<string, unknown>[]) : [];
+  const all = [w["at"], w["range"], w["like"], w["categories"], ...series.flatMap((s) => [s["values"], s["name"]])];
+  return all.filter((x): x is string => typeof x === "string");
+}
+
 /**
- * Whether the item's formula, or the cell whose look its look is like, reads a cell of sheet `name`, by any case: a
- * refusal of a sheet the book lacks names it.
+ * Whether the item's formula, the cell whose look its look is like, or a range its chart draws is of sheet `name`, by
+ * any case: a refusal of a sheet the book lacks names it.
  */
 export function readsSheet(i: Item, name: string): boolean {
   const f = i.wire["value"] ?? i.wire["formula"];
-  const like = i.wire["like"];
   return (
     (typeof f === "string" && f.startsWith("=") && formulaReads(f, name)) ||
-    (typeof like === "string" && formulaReads(`=${like}`, name))
+    addressesOf(i).some((a) => formulaReads(a, name))
   );
 }
 

@@ -6,8 +6,8 @@ import { batchesOf, type Call, type Problem } from "@agentic-office/service/ao/x
 import type { DraftRev, FileId, SheetKey } from "@agentic-office/types";
 import type { Limit } from "../limit.ts";
 import type { SheetTurn } from "./engine.ts";
-import type { Sent } from "./send.ts";
-import { sendWhole, type Pace } from "./whole.ts";
+import type { Pace, Sent } from "./send.ts";
+import { sendWhole } from "./whole.ts";
 
 export interface SentWithin {
   readonly sent: Sent;

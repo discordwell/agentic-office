@@ -1,13 +1,12 @@
 // A save's writes: its edits as the workbook tools' calls, in one turn, every call at the folder's own draft. Sheets
 // are added and renamed first; then each sheet's cells, fills, looks and notes, and charts; then rows and columns
 // inserted and deleted; sheets deleted last. The cells and notes of the lines an insert adds go after it (again.ts).
-// The calls go as few core batches (whole.ts); sendAll sends calls one by one: a refusal that names one line drops
-// that line, with its reason, and the rest of the call goes again (sendAll says when one that names none splits it).
+// The calls go as few core batches (whole.ts); sendAlone sends one by itself: the line a refusal is about is dropped,
+// with its reason, and the rest of the call goes again (named.ts).
 import type { RefusalReason, Refused, SheetApplied } from "@agentic-office/contracts";
 import type { SheetModel, WorkbookModel } from "@agentic-office/service/core/sml";
 import {
   columnLetters,
-  parseA1,
   type Area,
   type DraftRev,
   type FileId,
@@ -24,14 +23,13 @@ import {
   lineOp,
   goesLate,
   newLine,
-  opNamed,
-  readsSheet,
   withLooks,
   type Call,
   type Item,
   type SheetEdit,
 } from "@agentic-office/service/ao/xlsx";
 import type { SheetTurn } from "./engine.ts";
+import { divided, lineNamed, unchangedNamed } from "./named.ts";
 
 export interface Sent {
   readonly applied: readonly {
@@ -44,6 +42,13 @@ export interface Sent {
   /** The lines that asked for what the workbook held already, so no call wrote them. */
   readonly same: readonly SheetEdit[];
 }
+
+/** When a pass over the book may start, and its time. */
+export interface Pace {
+  go(): boolean;
+  time<T>(work: () => Promise<T>): Promise<T>;
+}
+export const ALWAYS: Pace = { go: () => true, time: (work) => work() };
 
 const CHARTS = 20;
 
@@ -214,100 +219,6 @@ export function inputOf(c: Call, base: number): Record<string, unknown> {
   return input;
 }
 
-const SHEET = /^(?:'((?:[^']|'')+)'|([^!]+))!/u;
-const bare = (at: string): string => at.replace(SHEET, "").replaceAll("$", "");
-
-/** The cell or range a refusal is about, as the core names it; null when it names none. */
-function about(r: RefusalReason): string | null {
-  if (r.code === "fill_would_overwrite") return r.cells[0]?.at ?? null;
-  if ("at" in r && typeof r.at === "string") return r.at;
-  return "range" in r && typeof r.range === "string" ? r.range : null;
-}
-
-/** The sheet of the cell a refusal is about, where it names one: `'Night shift'!C3` is on Night shift. */
-export function sheetNamed(r: RefusalReason): string | null {
-  const m = SHEET.exec(about(r) ?? "");
-  return m === null ? null : (m[1]?.replaceAll("''", "'") ?? m[2] ?? null);
-}
-
-/**
- * The item a refusal names, by its place in the call, by the cell it is about, or by the sheet its formula reads that
- * the book lacks; null when it names none.
- */
-export function itemNamed(r: RefusalReason, items: readonly Item[]): number | null {
-  if (items.length === 1) return 0;
-  if (r.code === "sheet_not_found") {
-    const k = items.findIndex((x) => readsSheet(x, r.sheet));
-    return k < 0 ? null : k;
-  }
-  if (r.code === "invalid_input") {
-    const m = /^(\w+)\[(\d+)\]/u.exec(r.issues[0]?.path ?? "");
-    if (m === null) return null;
-    const same = items.flatMap((x, k) => (x.field === m[1] ? [k] : []));
-    return same[Number(m[2])] ?? null;
-  }
-  const named = about(r);
-  if (named === null) return null;
-  const cell = parseA1(bare(named).split(":")[0] ?? "");
-  if (!cell.ok) return null;
-  const k = items.findIndex((x) => {
-    const at = x.wire["at"] ?? x.wire["range"];
-    const p = typeof at === "string" ? parseA1(at) : null;
-    const a = p?.ok === true ? p.range : null;
-    return (
-      a !== null &&
-      cell.range.top >= a.top &&
-      cell.range.top <= a.bottom &&
-      cell.range.left >= a.left &&
-      cell.range.left <= a.right
-    );
-  });
-  return k < 0 ? null : k;
-}
-
-const TAB_VERBS = ["rename", "move", "delete", "hide", "unhide", "after"] as const;
-
-/**
- * The sheet op a refusal of book.md's sheet ops is about, which it names by a sheet and no place: the last op that
- * gives a name no sheet can take, the first that names a sheet the book lacks, the hide or delete of the last sheet
- * shown; null for any other refusal. The call goes again without it, since the ops after it name sheets by what the
- * ops before them in the same call gave.
- */
-export function tabNamed(r: RefusalReason, items: readonly Item[]): number | null {
-  if (items.length === 1) return 0;
-  const is = (x: unknown, name: string): boolean =>
-    typeof x === "string" && x.toLowerCase() === name.toLowerCase();
-  const k =
-    r.code === "sheet_name_invalid"
-      ? items.findLastIndex((i) => is(i.wire["add"], r.name) || is(i.wire["to"], r.name))
-      : r.code === "sheet_not_found"
-        ? items.findIndex((i) => TAB_VERBS.some((v) => is(i.wire[v], r.sheet)))
-        : r.code === "last_visible_sheet"
-          ? items.findLastIndex((i) => is(i.wire["hide"], r.sheet) || is(i.wire["delete"], r.sheet))
-          : -1;
-  return k < 0 ? null : k;
-}
-
-/**
- * The call's items without the one refused, `k`. The sheet ops after a sheet op refused name the book as it is without
- * it: the sheet a refused rename would have named by its old name, and a sheet placed after one not added after the
- * sheet that one was placed after.
- */
-export function without(items: readonly Item[], k: number): Item[] {
-  const gone = items[k]?.edit;
-  const rest = items.filter((_, j) => j !== k);
-  if (gone?.kind !== "tab") return rest;
-  const { rename, to, add, after } = gone.item;
-  const [name, instead] = rename === undefined ? [add, after] : [to, rename];
-  if (name === undefined || instead === undefined) return rest;
-  const verbs = rename === undefined ? (["after"] as const) : TAB_VERBS;
-  return rest.map((i) => {
-    const named = verbs.filter((v) => i.wire[v] === name);
-    if (named.length === 0) return i;
-    return { ...i, wire: { ...i.wire, ...Object.fromEntries(named.map((v) => [v, instead])) } };
-  });
-}
-
 /**
  * One call's answer: a write by the tools' wire input, or a batch of core ops at the folder's draft. A chart line's
  * legend and labels, which the wire lacks, go on the ops its call parses to.
@@ -331,65 +242,35 @@ async function sendOne(
   return (await t.s.apply(file, { base: base as DraftRev, ops }, t.call())).result;
 }
 
-/** Answers about one line of a call that may name none of its lines: a spilling formula, a call over a limit. */
-export const SPLIT: ReadonlySet<string> = new Set([
-  "unsupported_in_v1",
-  "limit_exceeded",
-  "no_change",
-]);
-
-/** The item a no_change answer names by its place, when the call holds one list; a lone item always. */
-function unchangedNamed(r: RefusalReason, items: readonly Item[]): number | null {
-  if (r.code !== "no_change") return null;
-  if (items.length === 1) return 0;
-  const one = items.every((i) => i.field === items[0]?.field);
-  return one && r.index < items.length ? r.index : null;
-}
-
-/** The item of a call its refusal is about, by what the core names in one of its kind; null when it names none. */
-function lineNamed(tool: Call["tool"], r: RefusalReason, items: readonly Item[]): number | null {
-  if (tool !== "batch" && tool !== "sheet.tabs") return itemNamed(r, items);
-  const op = opNamed(r as RefusalReason & Record<string, unknown>, items.length);
-  return tool === "batch" ? op : (tabNamed(r, items) ?? op);
-}
-
 /**
- * Runs each call. A refused one goes again without the line it names; one of SPLIT that names none goes again in
- * halves, down to the line it is about. A line that asks for what the workbook holds already is no change.
+ * Runs one call while `pace` lets each pass go. A refused one goes again without the line it is about, or in halves
+ * where it names none (divided); a line that asks for what the workbook holds already is no change. `late`: the parts
+ * of the call no pass was left for.
  */
-export async function sendAll(
+export async function sendAlone(
   t: SheetTurn,
   file: FileId,
   base: number,
-  calls: readonly Call[],
-): Promise<Sent> {
-  const applied: { edits: SheetEdit[]; result: SheetApplied }[] = [];
-  const refused: { edit: SheetEdit; reason: RefusalReason }[] = [];
+  call: Call,
+  pace: Pace,
+): Promise<{ readonly sent: Sent; readonly late: readonly Call[] }> {
+  const applied: Sent["applied"][number][] = [];
+  const refused: Sent["refused"][number][] = [];
   const same: SheetEdit[] = [];
-  for (const call of calls) {
-    const queue: Item[][] = [[...call.items]];
-    for (let items = queue.shift(); items !== undefined; items = queue.shift()) {
-      const out = await sendOne(t, file, base, call, items);
-      if (out.outcome === "applied") {
-        applied.push({ edits: items.map((i) => i.edit), result: out });
-        continue;
-      }
-      const unchanged = unchangedNamed(out.reason, items);
-      const k = unchanged ?? lineNamed(call.tool, out.reason, items);
-      if (k !== null) {
-        const gone = items[k];
-        if (unchanged === null && gone !== undefined)
-          refused.push({ edit: gone.edit, reason: out.reason });
-        else if (gone !== undefined) same.push(gone.edit);
-        const rest = without(items, k);
-        if (rest.length > 0) queue.unshift(rest);
-      } else if (call.tool === "batch" || items.length === 1 || !SPLIT.has(out.reason.code))
-        refused.push(...items.map((i) => ({ edit: i.edit, reason: out.reason })));
-      else {
-        const half = Math.ceil(items.length / 2);
-        queue.unshift(items.slice(0, half), items.slice(half));
-      }
+  const queue: (readonly Item[])[] = [call.items];
+  for (let items = queue.shift(); items !== undefined; items = queue.shift()) {
+    const now = items;
+    if (!pace.go()) return { sent: { applied, refused, said: [], same }, late: [now, ...queue].map((x) => ({ ...call, items: x })) };
+    const out = await pace.time(() => sendOne(t, file, base, call, now));
+    if (out.outcome === "applied") {
+      applied.push({ edits: now.map((i) => i.edit), result: out });
+      continue;
     }
+    const unchanged = unchangedNamed(out.reason, now);
+    const parts = divided(call, now, unchanged ?? lineNamed(call.tool, out.reason, now), out.reason);
+    if (unchanged === null) refused.push(...parts.out.map((i) => ({ edit: i.edit, reason: out.reason })));
+    else for (const i of parts.out) same.push(i.edit);
+    queue.unshift(...parts.again);
   }
-  return { applied, refused, said: [], same };
+  return { sent: { applied, refused, said: [], same }, late: [] };
 }

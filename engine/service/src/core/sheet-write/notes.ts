@@ -4,6 +4,7 @@
 // spliced as text, as core/refs does: it need not be well formed. A note's text replaces the old one in the old one's
 // runs' looks; a deleted note's comment and shape go.
 import { columnLetters, type PartName } from "@agentic-office/types";
+import { xstring } from "../calc/cells.ts";
 import { relType, type PartPlan } from "../deck-write/parts.ts";
 import { nextPartName, XML_DECLARATION } from "../opc/edits.ts";
 import { packageParts, partBytes, relationshipsOf } from "../opc/index.ts";
@@ -69,7 +70,7 @@ function runsOf(t: XmlTokens, comment: number): Run[] {
  * note keeps its font. With no runs, the words bare, as Excel draws a note's own font.
  */
 function bodyXml(p: string, text: string, runs: readonly Run[]): string {
-  const bare = (s: string): string => `<${p}t xml:space="preserve">${escapeText(s)}</${p}t>`;
+  const bare = (s: string): string => `<${p}t xml:space="preserve">${xstring(s)}</${p}t>`;
   const [first, last] = [runs[0], runs.at(-1)];
   if (first === undefined || last === undefined || text === "") return bare(text);
   const run = (rPr: string, s: string): string => `<${p}r>${rPr}${bare(s)}</${p}r>`;

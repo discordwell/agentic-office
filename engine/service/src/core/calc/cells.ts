@@ -30,7 +30,7 @@ const XSTRING_ESCAPE = /_x[0-9A-Fa-f]{4}_/gu;
 // ST_Xstring (ECMA-376 Part 1): a control character that XML 1.0 cannot carry is written _xHHHH_, and a literal
 // _xHHHH_ in the text gets _x005F_ before it, so readers that decode the escapes read the text back. Every
 // character but those XML 1.0 carries; \r, which it carries as a line end, is escaped on its own below.
-const CONTROL = /[^\t\n\r\u0020-\u{10FFFF}]/gu;
+const CONTROL = /[^\t\n\r\u0020-\uD7FF\uE000-\uFFFD\u{10000}-\u{10FFFF}]/gu;
 
 /** Text for a <v> or <t> element: XML-escaped, with Excel's escapes for what XML cannot hold. */
 export function xstring(s: string): string {

@@ -17,14 +17,8 @@ import {
   type SheetOp,
 } from "@agentic-office/types";
 import type { SheetTurn } from "./engine.ts";
-import { inputOf, itemNamed, sendAll, sheetNamed, SPLIT, without, type Sent } from "./send.ts";
-
-/** When a pass over the book may start, and its time. */
-export interface Pace {
-  go(): boolean;
-  time<T>(work: () => Promise<T>): Promise<T>;
-}
-export const ALWAYS: Pace = { go: () => true, time: (work) => work() };
+import { divided, itemNamed, sheetNamed } from "./named.ts";
+import { inputOf, sendAlone, type Pace, type Sent } from "./send.ts";
 
 /** A call as the kernel parsed it: its ops, in the order its items gave them. */
 interface Part {
@@ -34,12 +28,12 @@ interface Part {
 
 type Refusals = Sent["refused"][number][];
 
-/** The call's ops. A line whose parse is refused is refused, and the rest of the call parsed again, as sendAll does. */
+/** The call's ops. A line whose parse is refused is refused, and the rest of the call parsed again, as sendAlone does. */
 async function partsOf(t: SheetTurn, base: number, call: Call, refused: Refusals): Promise<Part[]> {
   if (call.tool === "batch") return [{ call, ops: call.items.flatMap((i) => i.op ?? []) }];
   const tool = call.tool;
   const out: Part[] = [];
-  const queue: Item[][] = [[...call.items]];
+  const queue: (readonly Item[])[] = [call.items];
   for (let items = queue.shift(); items !== undefined; items = queue.shift()) {
     const part = { ...call, items };
     const b = await t.s.parse(tool, inputOf(part, base), t.call());
@@ -47,18 +41,9 @@ async function partsOf(t: SheetTurn, base: number, call: Call, refused: Refusals
       out.push({ call: part, ops: withLooks(b.ops, items) });
       continue;
     }
-    const k = itemNamed(b.reason, items);
-    if (k !== null) {
-      const gone = items[k];
-      if (gone !== undefined) refused.push({ edit: gone.edit, reason: b.reason });
-      const rest = without(items, k);
-      if (rest.length > 0) queue.unshift(rest);
-    } else if (items.length === 1 || !SPLIT.has(b.reason.code))
-      refused.push(...items.map((i) => ({ edit: i.edit, reason: b.reason })));
-    else {
-      const half = Math.ceil(items.length / 2);
-      queue.unshift(items.slice(0, half), items.slice(half));
-    }
+    const parts = divided(call, items, itemNamed(b.reason, items), b.reason);
+    refused.push(...parts.out.map((i) => ({ edit: i.edit, reason: b.reason })));
+    queue.unshift(...parts.again);
   }
   return out;
 }
@@ -73,20 +58,28 @@ const clashes = (r: RefusalReason): boolean =>
 
 const ONE_FOR_ONE: ReadonlySet<Call["tool"]> = new Set(["batch", "sheet.chart", "sheet.tabs"]);
 
-/** The part the refused op came from, and its item the refusal names; null when it names neither. */
+/** The items of a part its op `k` was made of. A format call's notes are an op of their own beside its looks. */
+function itemsOfOp(p: Part, k: number): readonly Item[] {
+  const items = p.call.items;
+  if (ONE_FOR_ONE.has(p.call.tool)) return items.slice(k, k + 1);
+  if (p.ops.length === 1) return items;
+  return items.filter((i) => (i.field === "notes") === (p.ops[k]?.op === "set_notes"));
+}
+
+/** The part a refused op came from, its place there, and the item the refusal names; null when it names no part. */
 function blamed(
   r: RefusalReason,
   op: number | null,
   parts: readonly Part[],
-): { readonly part: number; readonly item: number | null } | null {
+): { readonly part: number; readonly op?: number; readonly item: number | null } | null {
   let first = 0;
   for (const [k, p] of parts.entries()) {
     if (op !== null && op < first + p.ops.length) {
       const items = p.call.items;
       // The items of a batch, a chart call and a call of sheet ops are its ops one for one: the op refused is its line.
       if (ONE_FOR_ONE.has(p.call.tool))
-        return { part: k, item: op - first };
-      return { part: k, item: items.length === 1 ? 0 : itemNamed(r, items) };
+        return { part: k, op: op - first, item: op - first };
+      return { part: k, op: op - first, item: items.length === 1 ? 0 : itemNamed(r, items) };
     }
     first += p.ops.length;
   }
@@ -143,7 +136,10 @@ interface Batch {
   readonly alone: Call[];
 }
 
-/** One refusal laid on the batch: the line refused, or the call moved to the next batch or sent alone. */
+/**
+ * One refusal laid on the batch: the line refused, or the call moved to the next batch or sent alone. An op that asks
+ * for what is there already leaves its lines alone out: the other lines of its call go again.
+ */
 async function laid(
   t: SheetTurn,
   base: number,
@@ -159,22 +155,26 @@ async function laid(
     return;
   }
   const part = b.parts[at.part];
+  if (part === undefined) return;
   const [before, after] = [b.parts.slice(0, at.part), b.parts.slice(at.part + 1)];
   b.parts = [...before, ...after];
-  if (part !== undefined && r.reason.code === "no_change")
-    same.push(...part.call.items.map((i) => i.edit));
-  if (part === undefined || r.reason.code === "no_change") return;
+  // The rest keeps its place: a look of a later call goes onto what this call writes.
+  const goesOn = async (rest: readonly Item[]): Promise<void> => {
+    const again = rest.length === 0 ? [] : await partsOf(t, base, { ...part.call, items: rest }, refused);
+    b.parts = [...before, ...again, ...after];
+  };
+  if (r.reason.code === "no_change") {
+    const held = new Set(at.op === undefined ? part.call.items : itemsOfOp(part, at.op));
+    same.push(...[...held].map((i) => i.edit));
+    return goesOn(part.call.items.filter((i) => !held.has(i)));
+  }
   if (clashes(r.reason) && at.part > 0) b.carry.push(part.call);
   else if (at.item === null) b.alone.push(part.call);
   else {
-    const gone = part.call.items[at.item];
     const why = clashes(r.reason) ? itself(r.reason, part.call.items, at.item) : r.reason;
-    if (gone !== undefined) refused.push({ edit: gone.edit, reason: why });
-    const rest = without(part.call.items, at.item);
-    // The rest keeps its place: a look of a later call goes onto what this call writes.
-    const again =
-      rest.length === 0 ? [] : await partsOf(t, base, { ...part.call, items: rest }, refused);
-    b.parts = [...before, ...again, ...after];
+    const parts = divided(part.call, part.call.items, at.item, why);
+    refused.push(...parts.out.map((i) => ({ edit: i.edit, reason: why })));
+    await goesOn(parts.again.flat());
   }
 }
 
@@ -191,17 +191,13 @@ export async function sendWhole(
   const same: SheetEdit[] = [];
   const late: Call[] = [];
   const alone: Call[] = [];
-  const sendAlone = async (): Promise<void> => {
+  const goAlone = async (): Promise<void> => {
     for (let c = alone.shift(); c !== undefined; c = alone.shift()) {
-      if (!pace.go()) {
-        late.push(c);
-        continue;
-      }
-      const call = c;
-      const r = await pace.time(() => sendAll(t, file, base, [call]));
-      applied.push(...r.applied);
-      refused.push(...r.refused);
-      same.push(...r.same);
+      const r = await sendAlone(t, file, base, c, pace);
+      applied.push(...r.sent.applied);
+      refused.push(...r.sent.refused);
+      same.push(...r.sent.same);
+      late.push(...r.late);
     }
   };
   let queue = [...calls];
@@ -219,13 +215,13 @@ export async function sendWhole(
         b.parts = [];
       } else {
         await laid(t, base, b, { reason: r.result.reason, op: r.op }, refused, same);
-        await sendAlone();
+        await goAlone();
       }
     }
     const cut = b.parts.length > 0;
     if (cut) late.push(...b.parts.map((p) => p.call), ...b.carry);
     queue = cut ? [] : b.carry;
   }
-  await sendAlone();
+  await goAlone();
   return { sent: { applied, refused, said: [], same }, late };
 }

@@ -22,8 +22,8 @@ import {
 } from "@agentic-office/service/ao/xlsx";
 import { columnLetters, formatA1, parseA1, type Area, type FileId, type SheetKey } from "@agentic-office/types";
 import type { SheetTurn } from "./engine.ts";
-import { ruleCalls, type Sent } from "./send.ts";
-import { ALWAYS, sendWhole } from "./whole.ts";
+import { ALWAYS, ruleCalls, type Sent } from "./send.ts";
+import { sendWhole } from "./whole.ts";
 import { withKey } from "./within.ts";
 
 type New = Extract<SheetEdit, { kind: "set" | "note" }>;
