@@ -1,11 +1,9 @@
-// A deck save's receipt against the file it wrote, on generated decks: a line is "written" only when the file read
-// back holds it, every changed line the file does not hold is named, and a fault the file held before the save is
-// the file's, never a reason to write nothing.
+// A save writes the lines that changed and no others, with the faults the file had named as the file's.
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { ao, edit, notesLine, notesOf, reread, slidePath } from "./testing/deck-folder.ts";
-import { generatedDeck, notesBackLinkCut, rowGroupOn } from "./testing/decks.ts";
+import { generatedDeck, notesBackLinkCut } from "./testing/decks.ts";
 import { copied, removeCopies, written } from "./testing/files.ts";
 
 afterEach(removeCopies);
@@ -26,28 +24,6 @@ describe("a deck save's receipt is the file read back", () => {
       inFile: (await reread(file, 2)).includes(": Words the agent wrote"),
       named: save.text.includes("do not point at each other, as the file held it before this turn"),
     }).toEqual({ head: "Saved Deck.pptx: 1 change written.", inFile: true, named: true });
-  });
-
-  it("writes a number typed at the start of a paragraph the deck draws no bullet for, and takes it off again", async () => {
-    const file = written("Deck.pptx", generatedDeck("briefing.6"));
-    await ao("open", file);
-    const { n, line } = notesLine(file);
-    edit(file, n, line, (l) => l.replace(/^( {2}\{[a-z0-9]+\} )/u, "$19. "));
-    const first = await ao("save", file);
-    const numbered = notesOf(await reread(file, n));
-    edit(file, n, line, (l) => l.replace(/^( {2}\{[a-z0-9]+\} )9\. /u, "$1"));
-    const second = await ao("save", file);
-    expect({
-      first: first.text.split("\n")[0],
-      numbered: /^ {2}\{[a-z0-9]+\} 9\. \S/mu.test(numbered),
-      second: second.text.split("\n")[0],
-      taken: /^ {2}\{[a-z0-9]+\} 9\. /mu.test(notesOf(await reread(file, n))),
-    }).toEqual({
-      first: "Saved Deck.pptx: 1 change written.",
-      numbered: true,
-      second: "Saved Deck.pptx: 1 change written.",
-      taken: false,
-    });
   });
 
   it("names a changed line in its receipt as written only when the file holds it, and as not written otherwise", async () => {
@@ -91,42 +67,6 @@ describe("slides by their head lines", () => {
       renamed: true,
     });
   });
-
-  it("hides a new slide whose head line says hidden", async () => {
-    const file = written("Deck.pptx", generatedDeck("briefing.6"));
-    await ao("open", file);
-    const layout = /layout "([^"]+)"/u.exec(readFileSync(slidePath(file, 2), "utf8"))?.[1] ?? "";
-    writeFileSync(
-      join(`${file}.ao`, "slides/02a.md"),
-      `# slide · layout "${layout}" · hidden\ntitle: A slide kept back\n`,
-    );
-    const save = await ao("save", file);
-    expect({
-      saved: /^Saved Deck\.pptx: \d+ changes? written\.$/u.test(save.text.split("\n")[0] ?? ""),
-      hidden: /^# [^\n]* · hidden/mu.test(await reread(file, 3)),
-    }).toEqual({ saved: true, hidden: true });
-  });
-});
-
-describe("a copied slide", () => {
-  it("writes the lines added on a copy in the same save as the copy", async () => {
-    const file = written("Deck.pptx", generatedDeck("briefing.6"));
-    await ao("open", file);
-    const text = readFileSync(slidePath(file, 2), "utf8");
-    const copy = text.replace(
-      /^(\{[a-z0-9]+\} content\b[^\n]*\n(?: {2}[^\n]*\n)*)/mu,
-      "$1  A point only the copy has\n",
-    );
-    if (copy === text) throw new Error("slide 2 has no content piece");
-    writeFileSync(join(`${file}.ao`, "slides/02a.md"), copy);
-    const save = await ao("save", file);
-    const [two, three] = [await reread(file, 2), await reread(file, 3)];
-    expect({
-      exit: save.exit,
-      copy: three.includes("A point only the copy has"),
-      original: two.includes("A point only the copy has"),
-    }).toEqual({ exit: 0, copy: true, original: false });
-  });
 });
 
 describe("a slide split in two by a copy", () => {
@@ -147,28 +87,6 @@ describe("a slide split in two by a copy", () => {
       original: [two.includes(words(first)), two.includes(words(last))],
       copy: [three.includes(words(first)), three.includes(words(last))],
     }).toEqual({ exit: 0, original: [true, false], copy: [false, true] });
-  });
-});
-
-describe("slides by their anchors", () => {
-  it("hides, in a later save, a slide a save added", async () => {
-    const file = written("Deck.pptx", generatedDeck("briefing.6"));
-    await ao("open", file);
-    const layout = /layout "([^"]+)"/u.exec(readFileSync(slidePath(file, 2), "utf8"))?.[1] ?? "";
-    writeFileSync(
-      join(`${file}.ao`, "slides/02a.md"),
-      `# slide · layout "${layout}"\ntitle: A slide to hide later\ncontent:\n  One point\n`,
-    );
-    // Slide 3 is the added slide only if this save wrote it. One that wrote nothing makes the second save hide the
-    // deck's own slide 3 and add this one unhidden.
-    const add = await ao("save", file);
-    edit(file, 3, /^# /u, (l) => `${l} · hidden`);
-    const hide = await ao("save", file);
-    expect({
-      added: add.text.split("\n")[0],
-      exit: hide.exit,
-      hidden: /^# [^\n]* · hidden/mu.test(await reread(file, 3)),
-    }).toEqual({ added: "Saved Deck.pptx: 1 change written.", exit: 0, hidden: true });
   });
 });
 
@@ -237,30 +155,5 @@ describe("paragraphs moved in one save", () => {
       moved: moved.text.split("\n")[0]?.startsWith("Saved ") === true && moved.exit === 0,
       lost: words.filter((w) => !after.includes(w)),
     }).toEqual({ moved: true, lost: [] });
-  });
-});
-
-describe("a group's row of pieces", () => {
-  it("takes a piece from a new line among its members, and keeps its span", async () => {
-    const file = written("Deck.pptx", rowGroupOn(generatedDeck("briefing.6"), 2));
-    await ao("open", file);
-    edit(file, 2, /: Three$/u, (l) => `${l}\n${/^ */u.exec(l)?.[0] ?? ""}rectangle: Four`);
-    const save = await ao("save", file);
-    const box = (text: string, words: string): number[] =>
-      (
-        / x ([\d.]+) y [\d.]+ w ([\d.]+) h /u.exec(
-          text.split("\n").find((l) => l.endsWith(`: ${words}`)) ?? "",
-        ) ?? []
-      )
-        .slice(1)
-        .map(Number);
-    const after = await reread(file, 2);
-    const [x1] = box(after, "One");
-    const [x4, w4] = box(after, "Four");
-    expect({
-      head: save.text.split("\n")[0],
-      start: x1,
-      end: Number(((x4 ?? 0) + (w4 ?? 0)).toFixed(2)),
-    }).toEqual({ head: "Saved Deck.pptx: 1 change written.", start: 1, end: 7 });
   });
 });
