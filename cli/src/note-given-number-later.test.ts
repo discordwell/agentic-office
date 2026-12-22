@@ -1,7 +1,7 @@
 // A line's note deleted and another given its number later in that line, "at noon[^2] today" to "at noon today[^2]" with
 // a new [^2] line in notes.md: the old note goes and the new one stands at its word. The save moved the old note to the
 // new word, refused the new note's line as moved, and left the file so. A note's line typed again anywhere in notes.md,
-// its mark still in its place, is that note with its words changed.
+// its mark still in its place, is that note with its words changed, also under another number.
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -17,7 +17,7 @@ const run = (words: string): string => `<w:r><w:t xml:space="preserve">${words}<
 const NOTES = ["Ferry log.", "Tide table.", "Letter of May."] as const;
 
 /** Three notes, the first two in one line. */
-const quay = (): string =>
+const quay = (notes: readonly string[] = NOTES): string =>
   wordMadeFile(
     "Quay history.docx",
     [
@@ -25,7 +25,7 @@ const quay = (): string =>
       `<w:p>${run("A letter survives")}${noteRef("footnote", 3)}${run(" in the chapel.")}</w:p>`,
       para("Nothing else is known."),
     ].join(""),
-    { footnotes: NOTES },
+    { footnotes: notes },
   );
 
 const notesFile = (file: string): string => join(`${file}.ao`, "notes.md");
@@ -126,5 +126,38 @@ describe.each(SAVES)("saved $how", ({ flags }) => {
       typedAnew("Ferry log", "[^1]: Ferry book."),
     );
     expect(read(file)).toBe(WAS.replace("Ferry log", "Ferry book").replace("chapel", "mill"));
+  });
+
+  it("the notes typed again under other numbers, a word of one changed, keep that note's look", async () => {
+    const green = '<w:r><w:rPr><w:color w:val="00B050"/><w:spacing w:val="20"/></w:rPr><w:t>';
+    const file = quay(["Ferry log.", `Tide table of the </w:t></w:r>${green}spring moon.`, "Letter of May."]);
+    await runAo(["open", file], {});
+    editBody(file, (ls) =>
+      ls.map((l) =>
+        l
+          .replace("[^2]", "[^3]")
+          .replace("[^1]", "[^2]")
+          .replace("The quay", "The quay[^1]")
+          .replace("survives[^3]", "survives[^4]"),
+      ),
+    );
+    editNotes(file, (ls) => [
+      "[^1]: Parish book.",
+      ...ls.map((l) =>
+        l
+          .replace(/^\{[0-9a-z]{6}\} /u, "")
+          .replace(/\[\^(\d)\]/u, (_, n: string) => `[^${Number(n) + 1}]`)
+          .replace("spring", "winter"),
+      ),
+    ]);
+    const out = await runAo(["save", file, ...flags], {});
+    expect(out.exit, out.text).toBe(0);
+    expect(read(file)).toBe(
+      WAS.replace("The quay", "The quay<Parish book.>").replace("Tide table.", "Tide table of the winter moon."),
+    );
+    expect(partText(file, "/word/footnotes.xml")).toMatch(
+      /<w:color w:val="00B050"\/><w:spacing w:val="20"\/><\/w:rPr><w:t[^>]*>[^<]*moon\./u,
+    );
+    expect(mainXml(file)).not.toContain("<w:del ");
   });
 });
