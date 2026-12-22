@@ -124,7 +124,7 @@ describe("a criterion of COUNTIF and its family typed new", () => {
     expect(cases.map(([f], i) => [f, values[i]])).toEqual(cases);
   });
 
-  it("stores no value for several criteria at once in a book that holds them", async () => {
+  it("counts several criteria at once in an array formula a book holds", async () => {
     const s = new XSheet("Jobs");
     const cells = [["open", "<>closed"], ["closed", "open"], ["open", "closed"], ["on hold", "open"]];
     cells.forEach(([state, asked], i) => {
@@ -143,6 +143,6 @@ describe("a criterion of COUNTIF and its family typed new", () => {
     const m = modelOf(new Uint8Array(readFileSync(file)));
     if (typeof m === "string") throw new Error(m);
     const now = [1, 2].map((row) => m.model.sheets[0]?.cells.get(row, 4)?.cached);
-    expect(now).toEqual([null, { kind: "number", n: 4 }]);
+    expect(now).toEqual([{ kind: "number", n: 4 }, { kind: "number", n: 4 }]);
   });
 });
