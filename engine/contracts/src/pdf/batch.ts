@@ -14,8 +14,8 @@ import { keyOfNormalized } from "../idempotency.ts";
 import { DraftRevSchema, opt, OpIdSchema } from "../schemas.ts";
 import { PdfOpSchema } from "./ops.ts";
 
-/** Inferred: a 199-field Form 1040 filled whole fits. Above it, limit_exceeded. */
-export const PDF_MAX_OPS = 500;
+/** Every field of a form of hundreds of pages, or a note on each of its lines, goes in one save. Above it, limit_exceeded. */
+export const PDF_MAX_OPS = 5000;
 /** 1 to PDF_MAX_OPS ops: one per filled field, note, page item or mark. */
 export interface PdfBatch {
   readonly base: DraftRev;

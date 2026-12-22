@@ -208,7 +208,7 @@ function target(
   return byField(fields, field ?? "", arm.view);
 }
 
-/** Every item of a pdf.fill call as a fill op, or the first that cannot be one; a batch holds 1 to 500. */
+/** Every item of a pdf.fill call as a fill op, or the first that cannot be one; a batch holds 1 to PDF_MAX_OPS. */
 export function resolveFill(
   model: PdfModel,
   input: PdfFillInput,
