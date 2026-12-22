@@ -27,6 +27,8 @@ export function footLines(
   for (const [file, now] of ownFiles(base, files, refused)) {
     const shown = base.files[base.slides.find((s) => s.anchor === now.head?.anchor)?.file ?? ""] ?? "";
     const isOwn = (p: PieceNode): boolean => p.anchor !== null && shown.includes(`{${p.anchor}}`);
+    /** A line of the slide's own under one put in above it, which belongs to the piece further up. */
+    const holds = (l: string): boolean => [...l.matchAll(/\{\w{6}\}/gu)].some(([a]) => shown.includes(a));
     const feet = now.pieces.filter(isFoot);
     const put = feet.filter((p) => !isOwn(p));
     if (put.length === 0) continue;
@@ -34,7 +36,7 @@ export function footLines(
     for (const p of put) {
       const own = feet.find((x) => isOwn(x) && nameOf(x) === nameOf(p));
       const none = own !== undefined && asksNone(p, own);
-      for (let i = p.line - 1; i < p.last; i++) lines[i] = none ? "" : (lines[i] ?? "").replace(/\{\w{6}\} ?/u, "");
+      for (let i = p.line - 1; i < p.last && (i < p.line || !holds(lines[i] ?? "")); i++) lines[i] = none ? "" : (lines[i] ?? "").replace(/\{\w{6}\} ?/u, "");
       if (none) noted.push({ at: { file, line: p.line }, note: `the slide shows its own ${nameOf(p)}, {${own.anchor ?? ""}}: this line adds no second one` });
     }
     out.set(file, lines.join("\n"));

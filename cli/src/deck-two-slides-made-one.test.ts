@@ -83,13 +83,18 @@ describe("two slides made one", () => {
     expect((await ao("save", file)).text).toMatch(/^Nothing to save/u);
   });
 
-  it("asks nothing where the second number is all that was put there", async () => {
+  it.each([
+    ["at the file's end", (lines: readonly string[]) => lines.length],
+    ["above the rows of a table, which stay the table's", (lines: readonly string[]) => lines.findIndex((l) => l.startsWith("  | "))],
+  ])("asks nothing where the second number is all that was put there, %s", async (_, at) => {
     const file = await plots();
-    const number = linesOf(file, 3).find((l) => l.includes(" slide number ")) ?? "";
-    writeFileSync(slidePath(file, 2), `${[...linesOf(file, 2), number].join("\n")}\n`);
+    const number = linesOf(file, 2).find((l) => l.includes(" slide number ")) ?? "";
+    const [lines, held] = [linesOf(file, 3), words(file, 3)];
+    writeFileSync(slidePath(file, 3), `${lines.toSpliced(at(lines), 0, number).join("\n")}\n`);
     const s = await ao("save", file);
     expect(s.exit, s.text).toBe(0);
-    expect(numbers(file, 2)).toBe(1);
+    expect(numbers(file, 3)).toBe(1);
+    expect(words(file, 3)).toEqual(held);
     expect((await ao("save", file)).text).toMatch(/^Nothing to save/u);
   });
 
