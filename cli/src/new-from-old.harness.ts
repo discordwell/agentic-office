@@ -46,6 +46,16 @@ it.each(["winch.doc", "winch.odt", "winch.rtf"])("makes a Word file of %s that h
   expect(mainXml(made)).toContain("until the last boat is up");
 });
 
+it.each(["tides.xls", "tides.ods"])("makes a workbook of %s that holds all of it", async (name) => {
+  const source = written(name, old(name));
+  const said = await runAo(["new", join(dirname(source), "made.xlsx"), "--from", source], env);
+  expect(said.text).toContain(
+    "Counted in both files and the same: 3 sheets, 39 cells, 9 formulas with what they show, 1 note, 1 picture, 1 chart, 3 words in text boxes and shapes, 1 name.",
+  );
+  // One formula is today's date, which LibreOffice works out anew: no fault.
+  expect(said.exit).toBe(0);
+});
+
 it("asks no server for what a file links", async () => {
   const at = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   const page = `<html><head><link rel="stylesheet" href="${at}/look.css"></head><body><p>Coil the tail</p><img src="${at}/panel.png"></body></html>`;

@@ -7,17 +7,19 @@ export interface OldFile {
   /** What a person calls it: "a Word 97 to 2003 file". */
   readonly what: string;
   /** The ending of the file ao makes from it. */
-  readonly to: ".docx";
+  readonly to: ".docx" | ".xlsx";
   /** The program that opens it, which saves a copy without its password. */
-  readonly program: "Word" | "LibreOffice" | "Word or LibreOffice";
+  readonly program: "Word" | "Excel" | "LibreOffice" | "Word or LibreOffice";
 }
 
 const OLD: Readonly<Record<string, OldFile>> = {
   ".doc": { what: "a Word 97 to 2003 file", to: ".docx", program: "Word" },
   ".rtf": { what: "a Rich Text file", to: ".docx", program: "Word or LibreOffice" },
   ".odt": { what: "an OpenDocument text", to: ".docx", program: "LibreOffice" },
+  ".xls": { what: "an Excel 97 to 2003 workbook", to: ".xlsx", program: "Excel" },
+  ".ods": { what: "an OpenDocument spreadsheet", to: ".xlsx", program: "LibreOffice" },
 };
-export const MADE: Readonly<Record<OldFile["to"], string>> = { ".docx": "a Word file" };
+export const MADE: Readonly<Record<OldFile["to"], string>> = { ".docx": "a Word file", ".xlsx": "a workbook" };
 
 /** What an old file is by its name's ending, or null for any other. */
 export function oldFile(path: string): OldFile | null {

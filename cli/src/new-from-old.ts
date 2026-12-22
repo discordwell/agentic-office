@@ -1,4 +1,4 @@
-// ao new <file.docx> --from <old.doc>: a file of today's form made from one of an older or a neighbouring form by
+// ao new <file.docx> --from <old.doc>, <file.xlsx> --from <old.xls>: a file of today's form made from one of an older or a neighbouring form by
 // LibreOffice, in a profile of its own that runs no macro and reaches no server. LibreOffice's word that it converted
 // the file is no proof, so ao counts what stands in both by readers of its own and names what the new file lacks. The
 // old file is read, never written.
@@ -11,10 +11,18 @@ import { aoHost } from "@agentic-office/host/host";
 import { limitOf, type Limit } from "./limit.ts";
 import { MADE, makeLine, oldFile, type OldFile } from "./old-forms.ts";
 import { aoOpen, type Asked, type Said } from "./verbs.ts";
+import { xlsxOpen } from "./xlsx/verbs.ts";
 
 const refused = (text: string): Said => ({ exit: 2, text: `ao: ${text}` });
-const FORMAT = { ".docx": "docx" } as const;
-const KIND = { ".docx": "wordprocessing" } as const;
+/** What each ending of today is to the converter, to the package reader and to the command that opens it. */
+const MAKES = {
+  ".docx": { format: "docx", kind: "wordprocessing", open: (file: string, asked: Asked) => aoOpen(file, asked) },
+  ".xlsx": {
+    format: "xlsx",
+    kind: "spreadsheet",
+    open: (file: string, asked: Asked, env: NodeJS.ProcessEnv) => xlsxOpen(file, asked.author, false, env),
+  },
+} as const;
 
 /** Why `file` cannot be made from `from`, or the old file it is made from. */
 function sourceOf(file: string, from: readonly string[], like: string | null): string | { readonly path: string; readonly old: OldFile } {
@@ -39,12 +47,12 @@ async function converted(path: string, old: OldFile, bytes: Uint8Array, env: Nod
   const save = `open ${name} in ${old.program}, save it as ${old.to} and give ao that file`;
   if (transport === null)
     return { why: `making ${MADE[old.to]} from ${name} needs LibreOffice (soffice), which is not installed here. Nothing was made. Install LibreOffice, or ${save}.` };
-  const r = await ooxmlWhenFree(ooxmlConverter(transport), { bytes, name }, FORMAT[old.to], limit.left());
+  const r = await ooxmlWhenFree(ooxmlConverter(transport), { bytes, name }, MAKES[old.to].format, limit.left());
   if (!r.ok) {
     const why = r.refusal.code === "deadline" ? `did not convert ${name} within ao's ${limit.seconds} s` : `could not read ${name}: it may be damaged, or no such file`;
     return { why: `LibreOffice ${why}. Nothing was made. To go on, ${save}.` };
   }
-  const by = writtenBy(r.bytes, KIND[old.to]);
+  const by = writtenBy(r.bytes, MAKES[old.to].kind);
   return by === null ? { why: `LibreOffice wrote ${name} so that ao cannot open it. Nothing was made. To go on, ${save}.` } : { bytes: r.bytes, by };
 }
 
@@ -77,17 +85,17 @@ export async function newFromOld(file: string, from: readonly string[], like: st
     return refused(`${name} opens only with a password, and ao opens no such file. Nothing was made. Open it in ${old.program}, save a copy without the password, and give ao that copy.`);
   if (form === "other")
     return refused(`${name} is not ${old.what}, though its name says so: it is damaged, or another program's file. Nothing was made.`);
-  const today = form === "office" ? openPackage(bytes, DEFAULT_LIMITS, [KIND[old.to]]) : null;
-  if (today?.ok === true && packageKind(today.doc) === KIND[old.to]) {
+  const today = form === "office" ? openPackage(bytes, DEFAULT_LIMITS, [MAKES[old.to].kind]) : null;
+  if (today?.ok === true && packageKind(today.doc) === MAKES[old.to].kind) {
     writeFileSync(file, bytes, { flag: "wx" });
-    const opened = await aoOpen(file, asked);
+    const opened = await MAKES[old.to].open(file, asked, env);
     return { exit: opened.exit, text: `Made ${basename(file)}: ${name} is a ${old.to} file under an old name, so the new file is the same, byte for byte.\n${opened.text}` };
   }
   const made = await converted(path, old, bytes, env, limitOf(env));
   if ("why" in made) return refused(made.why);
   writeFileSync(file, made.bytes, { flag: "wx" });
   const compared = comparedLines(name, file, held, made.bytes);
-  const opened = await aoOpen(file, asked);
+  const opened = await MAKES[old.to].open(file, asked, env);
   return {
     exit: opened.exit === 0 && !compared.whole ? 1 : opened.exit,
     text: [`Made ${basename(file)} from ${name} with ${made.by}. ${name} is as it was.`, ...compared.lines, "", opened.text].join("\n"),

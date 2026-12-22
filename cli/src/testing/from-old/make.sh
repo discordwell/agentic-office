@@ -11,4 +11,7 @@ to rtf winch.fodt
 sed -i -e '/^{.s2[0-9].sbasedon.*;}$/d' -e 's/Times [A-Z][a-z]* [A-Z][a-z]*/Georgia/g' -e 's/Liberation [A-Z][a-z]*/Georgia/g' winch.rtf
 to odt winch.fodt
 to "docx:MS Word 2007 XML" winch.doc
+to "xls:MS Excel 97" tides.fods
+to ods tides.fods
+to xlsx tides.xls
 rm -r "$dir"

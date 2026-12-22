@@ -1,13 +1,19 @@
 // @agentic-office/service/ao/from-old: what stands in a file of an older or a neighbouring form, counted beside the
 // file of today's form made from it.
+import type { OpenDocument } from "@agentic-office/contracts";
 import { DEFAULT_LIMITS, openPackage, partXml, type PackageKind } from "../../core/opc/index.ts";
+import { bookCompared } from "./book-said.ts";
+import type { BookStands } from "./book-types.ts";
 import { docStands } from "./doc.ts";
 import { docxStands } from "./docx.ts";
 import type { OldForm } from "./form.ts";
+import { odsStands } from "./ods.ts";
 import { odtStands } from "./odt.ts";
 import { rtfStands } from "./rtf.ts";
 import { docCompared, type Compared } from "./said.ts";
 import type { DocStands, OldRead } from "./types.ts";
+import { xlsStands } from "./xls.ts";
+import { xlsxStands } from "./xlsx.ts";
 
 export { formOf, type OldForm } from "./form.ts";
 export type { Compared } from "./said.ts";
@@ -29,31 +35,43 @@ export function writtenBy(bytes: Uint8Array, kind: PackageKind): string | null {
   return by === null ? "LibreOffice" : `${by[1] ?? ""} ${by[2] ?? ""}`;
 }
 
-const DOCUMENTS: Partial<Record<OldForm, (bytes: Uint8Array) => OldRead<DocStands>>> = {
-  doc: docStands,
-  odt: odtStands,
-  rtf: rtfStands,
+/** An old file's reader joined to the reader of the file made from it and to what is said of the two. */
+function held<T>(
+  kind: PackageKind,
+  read: (bytes: Uint8Array) => OldRead<T>,
+  made: (doc: OpenDocument) => T | null,
+  compared: (was: T, now: T) => Compared,
+): (bytes: Uint8Array) => OldHeld {
+  return (bytes) => {
+    const old = read(bytes);
+    if (old.kind !== "read") return old;
+    return {
+      kind: "read",
+      against(file) {
+        const opened = openPackage(file, DEFAULT_LIMITS, [kind]);
+        const now = opened.ok ? made(opened.doc) : null;
+        return now === null ? null : compared(old.stands, now);
+      },
+    };
+  };
+}
+
+const document = (read: (bytes: Uint8Array) => OldRead<DocStands>) => held("wordprocessing", read, docxStands, docCompared);
+const workbook = (read: (bytes: Uint8Array) => OldRead<BookStands>) => held("spreadsheet", read, xlsxStands, bookCompared);
+const READERS: Partial<Record<OldForm, (bytes: Uint8Array) => OldHeld>> = {
+  doc: document(docStands),
+  odt: document(odtStands),
+  rtf: document(rtfStands),
+  xls: workbook(xlsStands),
+  ods: workbook(odsStands),
 };
 
 /** Reads an old file by its form; a file whose own bytes make a reader stop is unread, not a fault of the call. */
 export function oldHeld(form: OldForm, bytes: Uint8Array): OldHeld {
   try {
-    return heldIn(form, bytes);
+    const why = form === "written" ? "it is a web page or plain text under that name" : "its form is not the one its name says";
+    return READERS[form]?.(bytes) ?? { kind: "unread", why };
   } catch (error) {
     return { kind: "unread", why: `its bytes do not read as its form asks (${error instanceof Error ? error.message : String(error)})` };
   }
-}
-
-function heldIn(form: OldForm, bytes: Uint8Array): OldHeld {
-  const document = DOCUMENTS[form]?.(bytes);
-  if (document === undefined)
-    return { kind: "unread", why: form === "written" ? "it is a web page or plain text under that name" : "its form is not the one its name says" };
-  if (document.kind !== "read") return document;
-  return {
-    kind: "read",
-    against(made) {
-      const opened = openPackage(made, DEFAULT_LIMITS);
-      return opened.ok ? docCompared(document.stands, docxStands(opened.doc)) : null;
-    },
-  };
 }

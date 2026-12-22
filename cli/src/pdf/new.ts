@@ -20,7 +20,6 @@ import { countLine, madeLines } from "./pages-receipt.ts";
 import { pdfOpen } from "./verbs.ts";
 
 const LEGACY: Readonly<Record<string, string>> = {
-  ".xls": "an Excel 97 workbook",
   ".ppt": "a PowerPoint 97 deck",
 };
 const PROGRAM = { deck: "PowerPoint", workbook: "Excel", word: "Word" } as const;
