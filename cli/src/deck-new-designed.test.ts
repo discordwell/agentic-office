@@ -1,9 +1,10 @@
-// A new deck's pieces drawn as designed: a card's text never under the floor (14 pt, pieces/dense.ts; on a deck with
-// cards of its own, the size their words take), words that do not fit there named as a line not written; a timeline
-// step marked `tone: accent` in the deck's second colour, its words in the slide's own and its badge above its marker;
-// a pieces block `beside` the content's on a new slide; deck.md's footer on every slide whose layout has one; and a new
-// table or chart with no box in the largest part of its place other pieces leave free that it fits. Expected values
-// are the rules' sizes, the theme's colours as theme.md lists them, and the boxes the folder reads back.
+// A new deck's pieces drawn as designed: a card's text at 14 pt or over where it fits so (on a deck with cards of
+// its own, at the size their words take), never under 12 pt, and words that do not fit there named as a line not
+// written; a timeline step marked `tone: accent` in the deck's second colour, its words in the slide's own and its
+// badge above its marker; a pieces block `beside` the content's on a new slide; deck.md's footer on every slide whose
+// layout has one; and a new table or chart with no box in the largest part of its place other pieces leave free that it
+// fits. Expected values are the rules' sizes, the theme's colours as theme.md lists them, and the boxes the folder
+// reads back.
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -54,17 +55,17 @@ const LONG =
   "Every check is written on paper at the line, carried to the office at the end of the shift, filed by the quality team and typed into a spreadsheet by hand a week later, so a gap shows up only after the batch has shipped.";
 
 describe("a card's text", () => {
-  it("is never set under the floor: cards that do not fit at it are a line not written, with what to write instead", async () => {
+  it("is never set under 12 pt: cards that do not fit at it are a line not written, with what to write instead", async () => {
     const items = Array.from(
       { length: 8 },
-      (_, i) => `- heading: Point ${i + 1}\n  text: ${LONG}`,
+      (_, i) => `- heading: Point ${i + 1}\n  text: ${LONG} ${LONG}`,
     ).join("\n");
     const { file, text } = await newDeck([
       `# slide · layout "Title and Content"\ntitle: Eight long points\ncontent: pieces · grid 4\n${items}\n`,
     ]);
     // What to write instead keeps the slide's words on slides: fewer words, two slides or a table, never the notes.
     const unwritten = new RegExp(
-      `^- slides/01a\\.md line 3: .*Not written: the pieces need [\\d.]+ in with their text at 15 pt.*expected fewer words a piece, the pieces split over two slides, or a table`,
+      `^- slides/01a\\.md line 3: .*Not written: the pieces need [\\d.]+ in with their text at 12 pt.*expected about \\d+ words fewer in the pieces' texts, the pieces split over two slides, or a table`,
       "mu",
     );
     expect({
@@ -145,9 +146,9 @@ describe("new cards on a deck with cards of its own", () => {
   });
 
   it("that do not fit at it are a line not written, with what to write instead", async () => {
-    const { file, text } = await ownCardsDeck(cards(9, LONG));
+    const { file, text } = await ownCardsDeck(cards(9, `${LONG} ${LONG}`));
     const m =
-      /^- slides\/03a\.md line 3: .*Not written: the pieces need [\d.]+ in with their text at ([\d.]+) pt.*expected fewer words a piece/mu.exec(
+      /^- slides\/03a\.md line 3: .*Not written: the pieces need [\d.]+ in with their text at ([\d.]+) pt.*expected about \d+ words fewer/mu.exec(
         text,
       );
     expect({

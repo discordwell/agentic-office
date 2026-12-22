@@ -1,5 +1,5 @@
 // Cards on slides 5.63 in high, as a web editor makes them, take type as much smaller as their slide is, since it is
-// shown as large as any: the options a person wrote fit, where they were refused at the type of a slide 7.5 in high.
+// shown as large as any: the options a person wrote fit there, and on a slide 7.5 in high.
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -51,8 +51,10 @@ describe("three options with a figure, a heading, a sentence and an icon each", 
     expect(Math.min(...words.flatMap((m) => sizes(m[0])))).toBeGreaterThanOrEqual(10.5);
   });
 
-  it("are refused as before in the same place of a slide 7.5 in high", async () => {
-    const { text } = await saved("13.33 × 7.50 in");
-    expect(text).toMatch(/with their text at 15 pt, the least it takes/u);
+  it("are written in the same place of a slide 7.5 in high too, no text of theirs under 12 pt but the badge's", async () => {
+    const { file, text } = await saved("13.33 × 7.50 in");
+    expect(text).not.toContain("the least it takes");
+    const words = [...deckPart(file, "ppt/slides/slide2.xml").matchAll(/<a:r>.*?<\/a:r>/gsu)].filter((m) => !/recommended/iu.test(m[0]));
+    expect(Math.min(...words.flatMap((m) => sizes(m[0])))).toBeGreaterThanOrEqual(12);
   });
 });
