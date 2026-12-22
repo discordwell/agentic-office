@@ -6,6 +6,7 @@ import { masterPieces, plainText, type MasterPiece } from "@agentic-office/servi
 import type { DeckModel, MasterModel, PieceModel, SlideModel } from "@agentic-office/service/core/pml";
 import type { FolderDeck, InchBox } from "@agentic-office/service/ao/deck";
 import { inches, offered, type Offered } from "./master-room.ts";
+import { wordsOf, type WordsLine } from "./master-words.ts";
 import { drawsMaster, seenOf, type Seen, type SeenCtx } from "./master-seen.ts";
 
 /** A piece as master.md names it. */
@@ -18,7 +19,7 @@ export interface OwnPiece {
   readonly name: string;
   readonly box: InchBox | null;
   readonly alt: string;
-  /** Its words, a master's own text, which a save does not write; null for none. */
+  /** Its words where they are one paragraph, which its line holds; null for none, or more (`MasterFacts.words`). */
   readonly words: string | null;
   /** The labels of the masters that hold it. */
   readonly masters: readonly string[];
@@ -56,6 +57,8 @@ export interface MasterFacts {
   readonly idle: readonly string[];
   /** Every master's label, in the file's order. */
   readonly labels: readonly string[];
+  /** The words the masters and layouts draw. */
+  readonly words: readonly WordsLine[];
   /** Where a new picture of the example's size is clear on every slide; null where no corner has room. */
   readonly free: Offered | null;
 }
@@ -63,18 +66,18 @@ export interface MasterFacts {
 /** The size of the example a new picture's line is given in, in inches. */
 const EXAMPLE = { w: 1.2, h: 0.5 };
 
-export const NO_MASTERS: MasterFacts = { shared: [], used: [], idle: [], labels: [], free: null };
+export const NO_MASTERS: MasterFacts = { shared: [], used: [], idle: [], labels: [], words: [], free: null };
 
 const FOOT: Readonly<Record<string, string>> = { ftr: "footer", dt: "date", sldNum: "slide number" };
 
-const wordsOf = (p: PieceModel): string | null => {
+const drawnText = (p: PieceModel): string | null => {
   const words = (p.text?.paragraphs ?? []).map(plainText).join(" ").trim();
   return words === "" ? null : words;
 };
 
 /** What makes a piece of one master and one of another the same drawing: all that master.md shows of them but a name. */
 const drawnAs = (p: PieceModel): string =>
-  JSON.stringify([p.kind, p.box, p.alt ?? "", p.picture?.media ?? null, wordsOf(p), p.fill]);
+  JSON.stringify([p.kind, p.box, p.alt ?? "", p.picture?.media ?? null, drawnText(p), p.fill]);
 
 const ownPiece = (own: readonly MasterPiece[], x: MasterPiece, seen: Seen): OwnPiece => ({
   anchor: x.anchor,
@@ -83,7 +86,7 @@ const ownPiece = (own: readonly MasterPiece[], x: MasterPiece, seen: Seen): OwnP
   name: x.piece.name,
   box: x.piece.boxFrom === "none" ? null : inches(x.piece.box),
   alt: x.piece.alt ?? "",
-  words: wordsOf(x.piece),
+  words: (x.piece.text?.paragraphs.length ?? 0) > 1 ? null : drawnText(x.piece),
   masters: own.map((o) => o.master.label),
   seen,
 });
@@ -132,7 +135,8 @@ export function masterFacts(deck: DeckModel, c: SeenCtx): MasterFacts {
   const all = masterPieces(deck);
   const groups = sharedBy(deck.masters, all);
   const taken = new Set<AnchorId>(groups.flat().map((x) => x.anchor));
-  const used = new Set(deck.slides.map((s) => s.master));
+  // A deck with no slide yet takes its slides on any of them.
+  const used = new Set((deck.slides.length === 0 ? deck.masters.map((m) => m.part) : deck.slides.map((s) => s.master)));
   const own = (m: MasterModel): OwnPiece[] =>
     all.filter((x) => x.master === m && !taken.has(x.anchor)).map((x) => ownPiece([x], x, seen([x])));
   return {
@@ -140,6 +144,7 @@ export function masterFacts(deck: DeckModel, c: SeenCtx): MasterFacts {
     used: deck.masters.filter((m) => used.has(m.part)).map((m) => blockOf(deck, m, own(m))),
     idle: deck.masters.filter((m) => !used.has(m.part)).map((m) => m.label),
     labels: deck.masters.map((m) => m.label),
+    words: wordsOf(deck),
     free: offered(deck, deck.masters, c.fits, EXAMPLE),
   };
 }

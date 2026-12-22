@@ -82,6 +82,7 @@ const TOOL_OF: Readonly<Partial<Record<DeckBatch["ops"][number]["op"], DeckTool>
   replace_picture: "deck.picture",
   add_master_picture: "deck.picture",
   edit_master_piece: "deck.picture",
+  set_drawn_words: "deck.picture",
   chart_data: "deck.chart",
   add_chart: "deck.chart",
   chart_look: "deck.chart",

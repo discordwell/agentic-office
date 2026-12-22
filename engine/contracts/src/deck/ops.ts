@@ -17,7 +17,7 @@ import { ScriptSchema } from "../ops.ts";
 import { AnchorIdSchema, DraftRevSchema, FileIdSchema, NewBulletSchema, opt, OpIdSchema } from "../schemas.ts";
 import { AddChartSchema, chartFill, ChartDataSchema, ChartLookSchema } from "./chart-ops.ts";
 import { ShapesOpSchema } from "./compose-ops.ts";
-import { AddMasterPictureSchema, EditMasterPieceSchema } from "./master-ops.ts";
+import { AddMasterPictureSchema, EditMasterPieceSchema, SetDrawnWordsSchema } from "./master-ops.ts";
 import { ClassIdSchema, EmuSchema } from "./model-values.ts";
 
 /** ThemeSlot's twelve, as a record's keys. */
@@ -406,6 +406,7 @@ export const DeckOpSchema: Schema<DeckOp> = z.union([
   ChartLookSchema,
   AddMasterPictureSchema,
   EditMasterPieceSchema,
+  SetDrawnWordsSchema,
   ...SlideOpSchemas,
 ]);
 export const DeckBatchSchema: Schema<DeckBatch> = z.strictObject({

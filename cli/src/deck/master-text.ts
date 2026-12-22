@@ -12,9 +12,10 @@ import {
 import { q } from "./change.ts";
 import type { MasterBlock, MasterFacts, OwnPiece } from "./master-facts.ts";
 import { metFlag, metNote } from "./master-met.ts";
+import { wordsText } from "./master-words.ts";
 import { boxSaid, slidesSaid } from "./say-inches.ts";
 
-export const MASTER_MD = "master.md";
+export { MASTER_MD } from "./master-words.ts";
 
 const KIND: Readonly<Partial<Record<OwnPiece["kind"], string>>> = { text: "text box" };
 
@@ -56,7 +57,7 @@ function blockLines(b: MasterBlock, several: boolean): string[] {
   const layouts = several ? ` · layout${b.layouts.length === 1 ? "" : "s"} ${names(b.layouts)}` : "";
   return [
     "",
-    `## master ${q(b.label)}${layouts} · ${slidesSaid(b.slides)}`,
+    `## master ${q(b.label)}${layouts} · ${b.slides.length === 0 ? "no slide yet" : slidesSaid(b.slides)}`,
     ...b.pieces.flatMap(pieceLines),
     ...hiddenLines(b),
     ...(b.places.length === 0
@@ -74,10 +75,11 @@ const WIDE: SlideSize = { w: 13.33, h: 7.5 };
 export function masterText(f: MasterFacts, size: SlideSize | null): string {
   return `${[
     "# What the slide masters draw under the slides",
-    `A picture line above the first \`##\` goes on every slide, those added later too; one under a \`##\`, on that master's slides: \`${newPicture(example(f, size ?? WIDE))}\`${f.free?.ofPlaces === true ? " (clear on every slide there)" : ""}, its file beside the deck, with its \`alt:\` under it. A save writes a new picture, a piece's box and its \`alt:\`, and a piece whose line you delete goes; the rest is read only.`,
+    `A picture line above the first \`##\` goes on every slide, those added later too; one under a \`##\`, on that master's slides: \`${newPicture(example(f, size ?? WIDE))}\`${f.free?.ofPlaces === true ? " (clear on every slide there)" : ""}, its file beside the deck, with its \`alt:\` under it. A save writes a new picture, a piece's box, its words and its \`alt:\`, and a piece whose line you delete goes; the rest is read only.`,
     ...(f.shared.length === 0 ? [] : ["", ...f.shared.flatMap(pieceLines)]),
     ...f.used.flatMap((b) => blockLines(b, f.used.length + f.idle.length > 1)),
     ...(f.idle.length === 0 ? [] : ["", `Masters no slide uses: ${names(f.idle)}`]),
+    ...wordsText(f.words),
   ].join("\n")}\n`;
 }
 

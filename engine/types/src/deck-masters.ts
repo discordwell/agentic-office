@@ -1,4 +1,5 @@
-// The deck ops on what a slide master draws under every slide: a picture added to it, and one of its own pieces changed.
+// The deck ops on what the masters and layouts draw under the slides: a picture added to a master, one of its own
+// pieces changed, and the words they draw.
 import type { Box } from "./deck.ts";
 import type { AnchorId, FileId } from "./ids.ts";
 
@@ -23,4 +24,12 @@ export interface EditMasterPiece {
   readonly box?: Box;
   readonly alt?: string;
   readonly remove?: true;
+}
+
+/** The words the masters and layouts draw beside their placeholders: every paragraph of theirs that reads `was`. */
+export interface SetDrawnWords {
+  readonly op: "set_drawn_words";
+  readonly was: string;
+  /** "" takes the words off. */
+  readonly words: string;
 }

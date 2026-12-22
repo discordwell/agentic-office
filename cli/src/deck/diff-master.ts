@@ -1,11 +1,12 @@
 // master.md compared with the base: a new picture on every master or on one, a piece there moved, sized, given another
-// alt text or deleted. What a save writes on a master is a picture and a piece's box and alt text; every other changed
-// line is named with what does what it asks.
+// alt text or deleted, and the words the masters and layouts draw. What a save writes on a master is a picture and a
+// piece's box, words and alt text; every other changed line is named with what does what it asks.
 import { plainOf, type InchBox, type Known, type PieceNode } from "@agentic-office/service/ao/deck";
 import { blockLines } from "./blocks.ts";
 import { centredSaid } from "./centred.ts";
 import { change, q, sameBox, sameInch, type At, type Change, type Problem } from "./change.ts";
 import { exampleIn, MASTER_MD, masterDoc, type MasterDoc, type MasterSection } from "./master-text.ts";
+import { wordChanges, wordsChange, wordsTaken } from "./master-words.ts";
 import { boxSaid } from "./say-inches.ts";
 
 /** The deck's masters as the base knows them. */
@@ -80,8 +81,9 @@ function boxAsked(was: InchBox, now: InchBox, picture: boolean): InchBox {
   return wide ? { ...now, h: (was.h * now.w) / was.w } : { ...now, w: (was.w * now.h) / was.h };
 }
 
-/** A line's words but its box and alt text, which are all a save writes of a piece there. */
-const fixed = (p: PieceNode): string => JSON.stringify([p.label, p.facts, p.text, p.paras.map((x) => x.text)]);
+/** What a save does not write of a piece there: all its line says but its box, its words and its alt text. */
+const fixed = (p: PieceNode): string =>
+  JSON.stringify([p.label, p.facts, p.text === null, p.paras.map((x) => x.text)]);
 
 function edited(c: Ctx, was: PieceNode, now: PieceNode): Change[] {
   const a = now.anchor ?? "";
@@ -90,7 +92,7 @@ function edited(c: Ctx, was: PieceNode, now: PieceNode): Change[] {
   if (fixed(was) !== fixed(now))
     c.problems.push({
       at,
-      why: `{${a}}: a save writes a master's piece's box and its \`alt:\`, and deletes it with its line; its other words are read only, and are changed in PowerPoint, in its slide master view`,
+      why: `{${a}}: a save writes a master's piece's box, the words its line ends with and its \`alt:\`, and deletes it with its line; the rest of it is read only, and is changed in PowerPoint, in its slide master view`,
     });
   const out: Change[] = [];
   if (was.box !== null && now.box !== null && !sameBox(was.box, now.box)) {
@@ -100,6 +102,8 @@ function edited(c: Ctx, was: PieceNode, now: PieceNode): Change[] {
       was: boxSaid(was.box),
     });
   }
+  if (was.text !== null && now.text !== null && was.text !== now.text)
+    out.push(wordsChange(at, a, was.text, now.text));
   const [altWas, altNow] = [was.alt?.text ?? "", now.alt?.text];
   if (altNow !== undefined && altNow !== altWas) {
     const alt = plainOf(altNow);
@@ -167,7 +171,8 @@ export function masterChanges(
     bullets: new Map(),
     ...(size === undefined ? {} : { size }),
   };
-  const [was, is] = [masterDoc(base, names), masterDoc(now, names)];
+  const [had, has] = [wordsTaken(base), wordsTaken(now)];
+  const [was, is] = [masterDoc(had.rest, names), masterDoc(has.rest, names)];
   const before = new Map(
     was.sections.flatMap((s) =>
       s.pieces.flatMap((p) => (p.anchor === null ? [] : [[p.anchor, { p, label: s.label }] as const])),
@@ -191,5 +196,5 @@ export function masterChanges(
     }
   // A line refused or read as none still stands: its piece is not deleted.
   for (const m of now.matchAll(/^\s*\{([a-z0-9]+)\}/gmu)) here.add(m[1] ?? "");
-  return [...out, ...gone(c, was, is, here)];
+  return [...out, ...gone(c, was, is, here), ...wordChanges(had, has, problems)];
 }

@@ -54,6 +54,7 @@ function lookOrSlideNamed(op: Extract<DeckOp, StyleOp | SlideOp>): Named[] {
     case "set_footers":
     case "add_master_picture":
     case "edit_master_piece":
+    case "set_drawn_words":
     case "add_slide":
     case "section_rename":
     case "section_delete":

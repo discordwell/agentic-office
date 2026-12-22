@@ -1,7 +1,7 @@
 // master.md after a save: each line it sent against the masters the file read back holds, and the agent's lines a save
 // did not write laid back onto the file as it is now laid out.
 import type { InchBox } from "@agentic-office/service/ao/deck";
-import type { Change } from "./change.ts";
+import { q, type Change } from "./change.ts";
 import type { Layout } from "./folder.ts";
 import type { MasterFacts, OwnPiece } from "./master-facts.ts";
 import { headLabel, isPieceLine, pieceSaid } from "./master-text.ts";
@@ -21,6 +21,8 @@ interface Asked {
   readonly at?: InchBox;
   readonly alt?: string;
   readonly remove?: true;
+  readonly was?: string;
+  readonly words?: string;
 }
 
 /** Inches a box read back may differ from the line's, which has hundredths. */
@@ -57,6 +59,8 @@ export function pictureMade(c: Change, before: ReadonlySet<string>, now: Layout)
 /** Null where the masters hold what the change asked; else what they hold in its place. */
 export function masterUnheld(c: Change, before: ReadonlySet<string>, now: Layout): string | null {
   const op = c.op.masters as Asked;
+  if (op.was !== undefined)
+    return op.was !== op.words && now.masters.words.some((w) => w.words === op.was) ? `the words ${q(op.was)} still` : null;
   const own = masterOwn(now.masters);
   if (op.image !== undefined)
     return pictureMade(c, before, now) === null ? "no such picture on the masters it names" : null;

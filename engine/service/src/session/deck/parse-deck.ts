@@ -201,6 +201,7 @@ function masterOp(k: ParseKit, m: DeckMasterOp, i: number): DeckOp {
       masters: m.on ?? "all",
     };
   }
+  if ("was" in m) return { op: "set_drawn_words", was: m.was, words: m.words };
   if (m.at === undefined && m.alt === undefined && m.remove === undefined)
     throw issue(path, "nothing to do", "`at`, `alt` or `remove`");
   return {

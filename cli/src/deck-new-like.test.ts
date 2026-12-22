@@ -1,7 +1,7 @@
 // ao new <deck> --like <other deck>: a new deck with the other's masters, layouts, theme, size and table styles, and
 // none of its words, notes, sections, shows, chart data or properties. It starts with no slide; the first save writes
 // the slides its files name, on the layouts of the look. Read from the saved file's own parts.
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { afterAll, describe, expect, test } from "vitest";
 import type { PartName } from "@agentic-office/types";
@@ -16,7 +16,6 @@ import { freeFile, OLD_WORDS, oldDeck, partTexts } from "./testing/like-deck.ts"
 afterAll(removeCopies);
 
 const slide = (file: string, name: string, text: string): void => {
-  mkdirSync(join(`${file}.ao`, "slides"), { recursive: true });
   writeFileSync(join(`${file}.ao`, "slides", name), text);
 };
 const texts = (file: string): string[] =>

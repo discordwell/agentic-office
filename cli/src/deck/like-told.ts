@@ -5,6 +5,7 @@ import type { MadeLikeDeck } from "@agentic-office/service/core";
 import { hasText, plainText } from "@agentic-office/service/core/pieces";
 import type { DeckModel, PieceModel, SlideModel } from "@agentic-office/service/core/pml";
 import { q } from "./change.ts";
+import { MASTER_MD, wordsOf } from "./master-words.ts";
 
 const plural = (n: number, one: string, many = `${one}s`): string => `${n} ${n === 1 ? one : many}`;
 const listed = (xs: readonly string[]): string =>
@@ -47,14 +48,25 @@ function left(was: DeckModel): string {
   ]);
 }
 
-const wordsOf = (p: Pick<PieceModel, "text">): string => (p.text?.paragraphs ?? []).map(plainText).join(" ").trim();
+const textOf = (p: Pick<PieceModel, "text">): string => (p.text?.paragraphs ?? []).map(plainText).join(" ").trim();
 
 /** The footer most of the old slides show, which stays with them; "" for none. */
 function oldFooter(was: DeckModel): string {
   const said = new Map<string, number>();
   for (const p of was.slides.flatMap((s) => s.pieces))
-    if (p.placeholder?.type === "ftr" && wordsOf(p) !== "") said.set(wordsOf(p), (said.get(wordsOf(p)) ?? 0) + 1);
+    if (p.placeholder?.type === "ftr" && textOf(p) !== "") said.set(textOf(p), (said.get(textOf(p)) ?? 0) + 1);
   return [...said].sort((a, b) => b[1] - a[1])[0]?.[0] ?? "";
+}
+
+/** The words that came with the masters and layouts, each with the line of master.md that changes it. */
+function stillDrawn(now: DeckModel): string[] {
+  const words = wordsOf(now);
+  return words.length === 0
+    ? []
+    : [
+        `Still the old deck's, as its masters and layouts draw them on the slides: a new deck's own go on their lines in ${MASTER_MD}, and a line deleted takes them off.`,
+        ...words.map((w) => `- {${w.anchor}} on ${w.on}: ${q(w.words)}`),
+      ];
 }
 
 /** The slides that draw a band, a box, a picture or a ground of their own under their words, which no layout holds. */
@@ -71,5 +83,6 @@ export function likeTold(name: string, like: string, made: MadeLikeDeck): string
       ? []
       : [`${byHand} of its ${plural(made.was.slides.length, "slide")} draw bands, boxes or pictures of their own, which no layout holds: none of those is in the new deck.`]),
     ...(foot === "" ? [] : [`Its slides' footer said ${q(foot)}: write the new one on deck.md's \`footer:\` line.`]),
+    ...stillDrawn(made.now),
   ].join("\n");
 }
