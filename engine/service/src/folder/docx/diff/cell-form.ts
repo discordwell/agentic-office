@@ -9,7 +9,7 @@ import type { CellForm } from "@agentic-office/contracts/folder";
 import type { AnchorId, DocOp, SetList } from "@agentic-office/types";
 import type { BaseView } from "./base.ts";
 import { tagOf } from "./block.ts";
-import { followsOn, kindOfLabel, typedForm, type ListKind } from "./lists.ts";
+import { followsOn, kindOfLabel, sameForm, typedForm, type ListKind } from "./lists.ts";
 import { readLook } from "./looks.ts";
 import { ownLookFields } from "./own-look.ts";
 
@@ -86,6 +86,12 @@ const blockOf = (view: BaseView, a: AnchorId | null): ProjectedBlock | undefined
 const textOf = (view: BaseView, a: AnchorId | null): TextBlock | null => {
   const b = blockOf(view, a);
   return b !== undefined && "text" in b ? b : null;
+};
+
+/** The label an item of the document shows; null for a paragraph that is none. */
+const labelOf = (view: BaseView, a: AnchorId): string | null => {
+  const b = textOf(view, a);
+  return b?.kind === "list_item" ? (b.list?.label ?? null) : null;
 };
 
 /** The item the document has that a new one joins the list of; null for one the save makes an item. */
@@ -189,7 +195,8 @@ function listOf(
   if (bullet !== null) return { like: bullet, level: level - 1 };
   if (p.run && p.run.starter !== p.self) return { like: p.run.starter, level: level - 1 };
   // A paragraph already numbered (a new row's cell copies its row's) starts a new list only in a typed form, 1. too.
-  const already = p.made && p.near?.item === true;
+  const already =
+    p.near?.item === true && (p.made || kindOfLabel(labelOf(view, p.near.anchor)) === "number");
   const numbers =
     kind === "number" && typed !== null
       ? (typedForm(typed) ?? (already ? typed : undefined))
@@ -248,12 +255,20 @@ function copiedOps(view: BaseView, from: AnchorId, p: NewPart): DocOp[] {
   return [...style, ...list, ...lookOps(view, from, self)];
 }
 
-/** The style most of the document's items of a kind have: what a new list of that kind looks like. */
-function kindStyle(view: BaseView, kind: ListKind): string | undefined {
+/**
+ * The style most of the document's items of a kind have: what a new list of that kind looks like. One that numbers its
+ * paragraphs itself in another form than the new list's, `typed`, as a contract's "Clause 1:", is no look of a list.
+ */
+function kindStyle(view: BaseView, kind: ListKind, typed: string): string | undefined {
   const count = new Map<string, number>();
-  for (const { block } of view.base.blocks.values())
-    if (block.kind === "list_item" && kindOfLabel(block.list?.label ?? null) === kind)
-      count.set(block.style, (count.get(block.style) ?? 0) + 1);
+  for (const { block } of view.base.blocks.values()) {
+    if (block.kind !== "list_item") continue;
+    const label = block.list?.label ?? null;
+    if (kindOfLabel(label) !== kind) continue;
+    const styled = view.base.styleListed?.has(block.anchor) === true;
+    if (kind === "number" && styled && !sameForm(typed, label)) continue;
+    count.set(block.style, (count.get(block.style) ?? 0) + 1);
+  }
   return [...count].sort((a, b) => b[1] - a[1])[0]?.[0];
 }
 
@@ -279,7 +294,7 @@ function styleOps(
       ? undefined
       : joins !== null
         ? textOf(view, joins)?.style
-        : (kindStyle(view, list.kind ?? kind) ?? plain);
+        : (kindStyle(view, list.kind ?? kind, p.typed ?? p.form?.label ?? "1.") ?? plain);
   const want = named ? formStyle(view, p.form) : (item ?? (fromPlain ? undefined : plain));
   const had = styleBefore(view, near);
   const style: DocOp[] =
@@ -287,6 +302,16 @@ function styleOps(
   const off: DocOp[] =
     list === null && near?.item === true ? [{ op: "set_list", anchor: p.self, remove: true }] : [];
   return [...style, ...off];
+}
+
+/**
+ * A new item's set_list once `style` is set: a numbered list it starts is numbered as typed, 1. too, where the style
+ * may number it already, since the core leaves an item of a numbered list in that list unless a form is typed.
+ */
+function listOp(p: NewPart, list: ReturnType<typeof listOf>, style: readonly DocOp[]): DocOp {
+  const starts = list.kind === "number" && style.some((op) => op.op === "set_style");
+  const numbers = starts ? { numbers: p.typed ?? p.form?.label ?? "1." } : {};
+  return { op: "set_list", anchor: p.self, ...numbers, ...list };
 }
 
 /** How a new cell paragraph is made. */
@@ -302,17 +327,17 @@ export function partPlan(view: BaseView, p: NewPart): PartPlan {
   const own = p.made ? null : (p.near?.anchor ?? null);
   if (list !== null) {
     const joined = itemOf(view, list.like);
-    const set: DocOp = { op: "set_list", anchor: p.self, ...list };
     // An item that joins a list the document has copies one of its items, in its list, as a new item line does.
     if (!p.made && joined !== null) {
       const near = { anchor: joined, plain: false, item: true };
       const formats = p.form?.tag === undefined ? [] : styleOps(view, { ...p, near }, list);
       return { like: joined, copy: false, formats, joined };
     }
+    const style = styleOps(view, p, list);
     return {
       like: own,
       copy: false,
-      formats: [...styleOps(view, p, list), set],
+      formats: [...style, listOp(p, list, style)],
       joined: list.like ?? null,
     };
   }
