@@ -2,13 +2,15 @@
 // the words it shows, "10.4", which set_ref then makes a live reference to the one clause so numbered (core
 // constructs/reference-words.ts), once all else is written. One that copies a reference a body line shows is that
 // field's copy (copies.ts); but where the agent typed new numbers over the ones it is a copy of, it is led by its
-// number too. The other operations on those words name them as they stand then.
-import type { FolderChange, FolderLine } from "@agentic-office/contracts/folder";
+// number too. A number typed as words is led likewise where it surely names one clause (plain-refs.ts). The other
+// operations on those words name them as they stand then.
+import type { FolderChange, FolderLine, LineAt } from "@agentic-office/contracts/folder";
 import { refShown, wordPlaces } from "@agentic-office/contracts/marks";
 import type { AnchorId, DocOp, MarkSpan, NewBlock, SetRef } from "@agentic-office/types";
 import { occurrences } from "../../../core/projection/span.ts";
-import type { BaseView } from "./base.ts";
+import { isBody, type BaseView } from "./base.ts";
 import { lineText } from "./line.ts";
+import { meantIn, plainFacts, type PlainFacts } from "./plain-refs.ts";
 import { spanAt } from "./span-at.ts";
 
 const refsIn = (text: string): string[] =>
@@ -21,6 +23,8 @@ export interface RefFacts {
   readonly copies: ReadonlySet<string>;
   /** Those the agent typed another number over, on a line of their own. */
   readonly retyped: ReadonlySet<string>;
+  /** Where the document's references are live, how a number typed as words is read; null: as words. */
+  readonly plain: PlainFacts | null;
 }
 
 export function refFacts(view: BaseView, now: ReadonlyMap<string, readonly FolderLine[]>): RefFacts {
@@ -32,7 +36,7 @@ export function refFacts(view: BaseView, now: ReadonlyMap<string, readonly Folde
     if (had.length !== has.length) continue;
     for (const t of had) if (count(has, t) < count(had, t)) retyped.add(t);
   }
-  return { copies: new Set(view.base.copies ?? []), retyped };
+  return { copies: new Set(view.base.copies ?? []), retyped, plain: plainFacts(view.base) };
 }
 
 /** A text with its new references as words. */
@@ -66,16 +70,17 @@ function worded(facts: RefFacts, text: string, had = ""): Worded | null {
       gone.push(nth);
     }
   }
-  if (cuts.length + copied.length === 0) return null;
+  const meant = facts.plain === null ? [] : meantIn(facts.plain, text, had);
+  if (cuts.length + copied.length + meant.length === 0) return null;
   const at = (i: number): number =>
     cuts.reduce((n, c) => (c.from >= i ? n : n - Math.min(c.to, i) + c.from + Math.min(c.shown.length, i - c.from)), i);
   const words = cuts.reduceRight((t, c) => `${t.slice(0, c.from)}${c.shown}${t.slice(c.to)}`, text);
+  const nthOf = (shown: string, from: number): number => wordPlaces(words, shown).indexOf(at(from)) + 1;
+  const op = "set_ref" as const;
   const leads = [
-    ...copied.map((c) => ({ op: "set_ref" as const, ref: c.nth, shown: c.shown })),
-    ...cuts.map(({ from, shown }) => {
-      const occurrence = wordPlaces(words, shown).indexOf(at(from)) + 1;
-      return { op: "set_ref" as const, occurrence, shown };
-    }),
+    ...copied.map((c) => ({ op, ref: c.nth, shown: c.shown })),
+    ...cuts.map(({ from, shown }) => ({ op, occurrence: nthOf(shown, from), shown })),
+    ...meant.map((m) => ({ op, occurrence: nthOf(m.shown, m.at), shown: m.shown, was: m.was })),
   ];
   return { was: text, text: words, at, gone, leads };
 }
@@ -181,11 +186,14 @@ class Blocks {
 }
 
 /** The changes as they write each new reference: its words, and the set_ref that makes them one. */
-export function withNewRefs(changes: readonly FolderChange[], facts: RefFacts): FolderChange[] {
+export function withNewRefs(changes: readonly FolderChange[], all: RefFacts): FolderChange[] {
+  // A number typed in a header, a footer or a note stays words, as no reference leads from there.
+  const factsAt = (at: LineAt | undefined): RefFacts =>
+    at !== undefined && isBody(at.file) ? all : { ...all, plain: null };
   const read = new Map<AnchorId, Worded>();
   for (const c of changes)
     if (c.c === "text") {
-      const w = worded(facts, c.after, c.before);
+      const w = worded(factsAt(c.at), c.after, c.before);
       if (w !== null) read.set(c.anchor, w);
     }
   return changes.flatMap((c): FolderChange[] => {
@@ -207,13 +215,13 @@ export function withNewRefs(changes: readonly FolderChange[], facts: RefFacts): 
       return [w === undefined ? c : { ...c, ops: c.ops.map((op) => asWorded(op, w)) }];
     }
     if (c.c === "inserted") {
-      const of = new Blocks(facts);
+      const of = new Blocks(factsAt(c.at[0]));
       const blocks = c.blocks.map((b, j) => of.block(b, `@${j}`));
       const formats = of.formats(c.formats ?? []);
       return [of.read.size === 0 ? c : { ...c, blocks, formats }];
     }
     if (c.c === "rows" && c.change === "added") {
-      const of = new Blocks(facts);
+      const of = new Blocks(factsAt(c.at));
       const { rows, marks } = of.cells([c.cells], c.marks);
       const formats = of.formats(c.formats ?? []);
       if (of.read.size === 0) return [c];

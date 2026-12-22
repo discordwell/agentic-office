@@ -318,16 +318,14 @@ const takenBefore = (reason: RefusalReason, results: readonly (Applied | Refused
       (r.decisions ?? []).some((d) => [d.key, ...d.with].some((key) => key === reason.key)),
   );
 
-/**
- * A typed reference the core led nowhere (core constructs/reference.ts), as the line to write: none for a number typed
- * as words (SetRef.was), which stays so. Null for another cause.
- */
-function refLeft(reason: RefusalReason, op: DocOp): { readonly said: string | null } | null {
+/** A number typed as words that seemed meant as a reference: refused, it stays words, whatever the cause. */
+const onlySeemed = (op: DocOp): boolean => op.op === "set_ref" && op.was !== undefined;
+
+/** A typed reference the core led nowhere (core constructs/reference.ts), as the line to write; null for another cause. */
+function refLeft(reason: RefusalReason, op: DocOp): string | null {
   const issue = reason.code === "invalid_input" ? reason.issues[0] : undefined;
   if (op.op !== "set_ref" || issue === undefined || !issue.path.endsWith(".shown")) return null;
-  if (op.was !== undefined) return { said: null };
-  const said = `⟦field REF: "${op.shown}"⟧ was not written, as ${issue.problem} once the rest of the save is written. Write ${issue.expected}.`;
-  return { said };
+  return `⟦field REF: "${op.shown}"⟧ was not written, as ${issue.problem} once the rest of the save is written. Write ${issue.expected}.`;
 }
 
 /**
@@ -365,21 +363,20 @@ export async function trialOf(
     );
     const named = js.flatMap((j) => (placed[j] === undefined ? [] : [placed[j]]));
     const ops = named.map((x) => x.op);
-    if (inEffect(r.reason, ops) || (ops.length > 0 && takenBefore(r.reason, results.slice(0, k)))) {
+    const none = ops.length > 0 && (takenBefore(r.reason, results.slice(0, k)) || ops.every(onlySeemed));
+    if (inEffect(r.reason, ops) || none) {
       done.push(...named.map((x) => ({ change: x.change, op: x.op })));
       left = { ...left, placed: left.placed.filter((x) => !named.includes(x)) };
       continue;
     }
     const refs = named.flatMap((x) => {
       const change = f.changes[x.change];
-      const left = refLeft(r.reason, x.op);
-      return left === null || change === undefined
-        ? []
-        : [{ at: refusedLine(change, r.reason, x.op), said: left.said }];
+      const said = refLeft(r.reason, x.op);
+      return said === null || change === undefined ? [] : [{ at: refusedLine(change, r.reason, x.op), said }];
     });
     if (refs.length > 0 && refs.length === named.length) {
       done.push(...named.map((x) => ({ change: x.change, op: x.op })));
-      leftOut.push(...refs.flatMap(({ at, said }) => (said === null ? [] : [{ at, said }])));
+      leftOut.push(...refs);
       left = { ...left, placed: left.placed.filter((x) => !named.includes(x)) };
       continue;
     }

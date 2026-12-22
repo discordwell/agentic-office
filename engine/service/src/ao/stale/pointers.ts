@@ -1,24 +1,22 @@
 // References typed as words, "clause 7", "rules 1 to 10", whose numbers a save moved: the clause that was 7 is 8 now,
 // or is gone, and the words still say 7. Certain where one numbered place alone had that number before; a reference to
 // another document, "section 21 of the Housing Act", is none of the file's.
+import {
+  ELSEWHERE,
+  ITEMS,
+  JOINED,
+  NO_UNIT,
+  NUMBER,
+  PARTS,
+  typedNumber,
+} from "../../folder/docx/diff/pointer-words.ts";
 import type { Place } from "./places.ts";
 
-const PARTS =
-  "sections?|sect\\.|chapters?|parts?|abschnitte?n?|kapiteln?|abschn\\.|chapitres?|secci(?:ón|ones)|apartados?|capítulos?|se(?:c)?ç(?:ão|ões)|sezion[ei]|capitol[oi]|hoofdstuk(?:ken)?|paragra(?:af|fen)|avsnitt(?:et)?|afsnit|kapit(?:tel|let|ler)|rozdzia(?:ł|łu|le|ły)";
-const ITEMS =
-  "(?:sub-?)?clauses?|cl\\.|paragraphs?|paras?\\.?|articles?|art\\.|steps?|items?|points?|rules?|questions?|conditions?|terms?|§§?|ziffern?|ziff\\.|klauseln?|punkte?n?|schritte?n?|regeln?|artikeln?|nummern?|étapes?|paragraphes?|règles?|cláusulas?|artículos?|pasos?|puntos?|reglas?|artigos?|passos?|etapas?|pontos?|regras?|clausol[ae]|articol[oi]|pass[oi]|punt[oi]|regol[ae]|artikel(?:en|s)?|stap(?:pen)?|regels?|punkt(?:en|er|et|u|y|ów)?|steg(?:en)?|regler|trinn?|kroku?|kroki|zasad[ay]?|paragraf(?:u|y)?";
 const SLIDES = "slides?|folien?|diapositiv(?:es?|as?)|lysbilder?|slajd(?:y|u|zie)?";
-const NUMBER = "\\d+(?:\\.\\d+)*(?!\\p{N}|[.,]\\p{N})";
-const JOINED =
-  " ?[–—-] ?|, |,? (?:and|or|to|through|und|oder|bis|et|ou|à|y|o|a|al|e|en|of|tot|och|eller|til|till|og|i|lub|do) |&";
 const REFERENCE = new RegExp(
-  `(?<!\\p{L})(?:(?<part>${PARTS})|(?<item>${ITEMS})|(?<slide>${SLIDES}))[ \\u00a0](?<numbers>${NUMBER}(?:(?:${JOINED})${NUMBER})*)(?!\\p{L}|%|[ \\u00a0](?:%|percent|Prozent))`,
+  `(?<!\\p{L})(?:(?<part>${PARTS})|(?<item>${ITEMS})|(?<slide>${SLIDES}))[ \\u00a0](?<numbers>${NUMBER}(?:(?:${JOINED})${NUMBER})*)${NO_UNIT}`,
   "giu",
 );
-/** What a reference to another document goes on with. */
-const ELSEWHERE =
-  /^(?:\([^)]*\))?,? (?:of|to|in|under|from|des|der|du|de|del|della|van|av|af|z)(?: (?:the|la|le|el|los|las|il|het|de))? \p{Lu}|^ [A-ZÄÖÜ]{2,}/u;
-
 interface Reference {
   readonly text: string;
   readonly at: number;
@@ -48,7 +46,7 @@ const slideOf = (p: Place): string | null => (p.slide === undefined ? null : Str
 const numberOf = (p: Place): string | null =>
   p.kind === "row" || p.kind === "running" || p.kind === "unseen"
     ? null
-    : (p.mark ?? /^(\d+(?:\.\d+)*)(?:[.)]\s|(?<=\.\d+)\s|\s(?=\p{Lu}))/u.exec(p.text)?.[1] ?? null);
+    : (p.mark ?? typedNumber(p.text));
 
 /** The one place that stands under the number; a heading where a list has the same number, and for a section always. */
 function targetOf(number: string, of: Reference["of"], places: readonly Place[]): Place | null {

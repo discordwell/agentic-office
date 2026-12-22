@@ -5,7 +5,7 @@ import type { ReceiptNote } from "@agentic-office/contracts";
 import { wordPlaces } from "@agentic-office/contracts/marks";
 import type { AnchorId, OpId, SetRef } from "@agentic-office/types";
 import type { Segment } from "../ops/layout.ts";
-import { placesNamed } from "../ops/ref-named.ts";
+import { placesNamed, type NamedPlace } from "../ops/ref-named.ts";
 import { targets } from "../ops/refs.ts";
 import { found, locateTarget, ownBy, refuse, textParagraph, type Context, type Found } from "../ops/targets.ts";
 import { unsafeShape } from "../revisions/read/refusal.ts";
@@ -37,6 +37,10 @@ function writable(c: Context, n: Named, para: number, held: readonly Segment[]):
   });
 }
 
+/** Whether plain words mean this place: it, or none, had the number before the save, and it is no line of theirs. */
+const sure = (op: SetRef, place: NamedPlace, para: number): boolean =>
+  op.was === undefined || (place.para !== para && (op.was.length === 0 || op.was.includes(place.anchor)));
+
 export function resolveRefWords(
   c: Context,
   op: SetRef & { readonly occurrence: number },
@@ -60,22 +64,21 @@ export function resolveRefWords(
   const span = { from, to: from + op.shown.length };
   const held = layout.segments.filter((s) => s.k !== "gone" && s.from < span.to && s.to > span.from);
   const typed = plain(op.shown);
+  const field: Words = { target, para: para.value, n, layout, span, notes: [] };
+  const plan = (write: RefPlan["write"], notes: readonly ReceiptNote[] = []): Found<RefPlan> =>
+    found({ k: "ref", index, op: id, notes, target, n, field, write, inPlace: false });
   const places = placesNamed(c.state, typed, { from: para.value.at });
   const [place] = places;
-  const stands = `"${op.shown}" stands there as words`;
-  if (place === undefined || places.length > 1)
-    return refuse(unnamed(path, typed, places.length, stands));
-  if (op.was !== undefined && op.was !== null && op.was !== place.anchor)
-    return refuse(unnamed(path, typed, `${typed} named another clause before`, stands));
-  if (!writable(c, n, para.value.at, held))
-    return refuse(unnamed(path, typed, "a link or a pending change of another holds it", stands));
+  const no = (why: number | string): Found<RefPlan> =>
+    op.was === undefined ? refuse(unnamed(path, typed, why, `"${op.shown}" stands there as words`)) : plan(null);
+  if (place === undefined || places.length > 1) return no(places.length);
+  if (!sure(op, place, para.value.at)) return no("");
+  if (!writable(c, n, para.value.at, held)) return no("a link or a pending change of another holds it");
   const lead = leadTo(c, place, targets(c.state), "", index, id);
   if (!lead.ok) return lead;
   const { name, mark } = lead.value;
   const how = place.form === null ? null : switchFor(usualSwitch(c), place.form, null);
-  const field: Words = { target, para: para.value, n, layout, span, notes: [] };
   const to: AnchorId = place.anchor;
   const note: ReceiptNote = { note: "ref_led", anchor: op.anchor, was: null, shown: typed, to, words: place.text };
-  const write = { text: op.shown, code: `${coded([], name, how)} \\h`, mark };
-  return found({ k: "ref", index, op: id, notes: [note], target, n, field, write, inPlace: false });
+  return plan({ text: op.shown, code: `${coded([], name, how)} \\h`, mark }, [note]);
 }

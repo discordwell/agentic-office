@@ -155,7 +155,7 @@ const CODES =
 const COPIES = ", and its whole ⟦field …⟧ typed on another line of the body copies the field";
 /** Told where a line shows a cross-reference (diff/typed-refs.ts, diff/new-refs.ts). */
 const REFERENCES =
-  '⟦field REF: "7"⟧ is a live cross-reference: a save writes its new number itself where clauses move. Another number typed in it, or a whole one typed in new words, leads to the one clause that has that number in the file as saved.';
+  '⟦field REF: "7"⟧ is a live cross-reference: a save writes its new number itself where clauses move. Another number typed in it, or a whole one typed in new words, leads to the one clause that has that number in the file as saved; so does "clause 7" typed plain in new words, where the document\'s references read so and it surely names one clause.';
 /** Told where a line shows a picture (contracts marks/alt.ts). */
 const ALT =
   'A picture\'s token ends in its alt text, alt text "…" or alt text absent: change the words in the quotes there, or write alt text "…" in place of absent. A … that ends them stands for the rest: leave it, or write the text anew.';

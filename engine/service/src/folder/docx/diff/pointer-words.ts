@@ -1,0 +1,19 @@
+// The words that name a numbered part of a document before its number, "clause 7", "rules 1 to 10", in the languages ao
+// reads, and what a reference to another document goes on with, "section 21 of the Housing Act".
+
+export const PARTS =
+  "sections?|sect\\.|chapters?|parts?|abschnitte?n?|kapiteln?|abschn\\.|chapitres?|secci(?:ón|ones)|apartados?|capítulos?|se(?:c)?ç(?:ão|ões)|sezion[ei]|capitol[oi]|hoofdstuk(?:ken)?|paragra(?:af|fen)|avsnitt(?:et)?|afsnit|kapit(?:tel|let|ler)|rozdzia(?:ł|łu|le|ły)";
+export const ITEMS =
+  "(?:sub-?)?clauses?|cl\\.|paragraphs?|paras?\\.?|articles?|art\\.|steps?|items?|points?|rules?|questions?|conditions?|terms?|§§?|ziffern?|ziff\\.|klauseln?|punkte?n?|schritte?n?|regeln?|artikeln?|nummern?|étapes?|paragraphes?|règles?|cláusulas?|artículos?|pasos?|puntos?|reglas?|artigos?|passos?|etapas?|pontos?|regras?|clausol[ae]|articol[oi]|pass[oi]|punt[oi]|regol[ae]|artikel(?:en|s)?|stap(?:pen)?|regels?|punkt(?:en|er|et|u|y|ów)?|steg(?:en)?|regler|trinn?|kroku?|kroki|zasad[ay]?|paragraf(?:u|y)?";
+export const NUMBER = "\\d+(?:\\.\\d+)*(?!\\p{N}|[.,]\\p{N})";
+export const JOINED =
+  " ?[–—-] ?|, |,? (?:and|or|to|through|und|oder|bis|et|ou|à|y|o|a|al|e|en|of|tot|och|eller|til|till|og|i|lub|do) |&";
+/** No unit goes on after the number: "part 5%" is a share. */
+export const NO_UNIT = "(?!\\p{L}|%|[ \\u00a0](?:%|percent|Prozent))";
+/** What a reference to another document goes on with. */
+export const ELSEWHERE: RegExp =
+  /^(?:\([^)]*\))?,? (?:of|to|in|under|from|des|der|du|de|del|della|van|av|af|z)(?: (?:the|la|le|el|los|las|il|het|de))? \p{Lu}|^ [A-ZÄÖÜ]{2,}/u;
+
+/** The number typed before a heading's or a paragraph's own words, "6.4 Fees". */
+export const typedNumber = (text: string): string | null =>
+  /^(\d+(?:\.\d+)*)(?:[.)]\s|(?<=\.\d+)\s|\s(?=\p{Lu}))/u.exec(text)?.[1] ?? null;

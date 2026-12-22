@@ -585,7 +585,8 @@ export interface SetEquation {
  * reference shows, or by a heading's words. The reference then shows it, its code written anew where it led elsewhere,
  * and a clause that has no bookmark takes one. One that shows it already stays as it is. With `occurrence` in the place
  * of `ref`, the words `shown` themselves, at their occurrence (1-based) outside the block's ⟦…⟧ tokens, become such a
- * reference; with `was`, only where they name that clause alone, or, for null, one that no clause was named by before.
+ * reference. `was` says that the words are plain ones that only seem to be meant so, and which paragraphs had that number
+ * before: they stay words, with nothing said, but where one of those has it now, or, where none had it, one place alone.
  */
 export interface SetRef {
   readonly op: "set_ref";
@@ -593,7 +594,7 @@ export interface SetRef {
   readonly ref?: number;
   readonly occurrence?: number;
   readonly shown: string;
-  readonly was?: AnchorId | null;
+  readonly was?: readonly AnchorId[];
 }
 /**
  * Writes words of the text box `anchor` names, a paragraph each: `paragraph` counts, from 1, those of the box that show
