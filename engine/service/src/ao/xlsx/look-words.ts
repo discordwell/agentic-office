@@ -58,13 +58,21 @@ const LOOSE: readonly Form[] = [
   [like("normal|default"), "plain"],
   [like(String.raw`(\d+(?:\.\d+)?) ?pt`), (m) => `size ${m[1] ?? ""}`],
   [like("(percent|percentage|currency|money|accounting|date|time|text)(?: format)?"), (m) => `number ${m[1] ?? ""}`],
+  [like("(?:currency|money|in):? ([$£€¥])|([$£€¥]) currency"), (m) => `number ${m[1] ?? m[2] ?? ""}#,##0.00`],
+  [like("comma style"), "number #,##0.00"],
   [like("thousands separators?|commas?"), "number #,##0"],
   [like(String.raw`(?:number )?(\d) decimals?(?: places?)?`), (m) => `number ${(0).toFixed(Number(m[1]))}`],
   [like(`(?:date|time|number|currency|percent)(?: format)?:? (${DATE_CODE}|${NUMBER_CODE})`), (m) => `number ${m[1] ?? ""}`],
   [like(`${DATE_CODE}|${NUMBER_CODE}`), (m) => `number ${m[0]}`],
 ];
 
-const INKED = /^(background|bg|fill|shading|(?:text |font )?colou?r)(?: colou?r)?:? ([a-z]+(?: [a-z]+)?)$/iu;
+const INKED = /^(background|bg|fill|shading|text|font|(?:text |font )?colou?r)(?: colou?r)?:? ([a-z]+(?: [a-z]+)?)$/iu;
+/** `white text` and `yellow background`, the colour first. */
+const COLOURED = /^([a-z]+(?: [a-z]+)?) (text|font|background|bg|fill|shading)$/iu;
+const inkOf = (part: string, name: string): string[] | null => {
+  const colour = colourOf(name);
+  return colour === undefined ? null : [`${/^(?:text|font)|colou?r$/iu.test(part) ? "color" : "fill"} ${colour}`];
+};
 /** `font Georgia 12`: a face and a size; or a face Office has, alone. */
 const FACE = /^(?:font|typeface):? (\D[^·]*?)(?:,? (\d+(?:\.\d+)?)(?: ?pt)?)?$/iu;
 const OFFICE =
@@ -84,17 +92,19 @@ const read = (forms: readonly Form[], word: string): string[] | null => {
 
 /** One word that is of a look and nothing else, typed another way, as the words it says; null where no form is its. */
 function oneTyped(word: string): string[] | null {
+  // `font red` is a colour: no face is called so.
+  const inked = INKED.exec(word);
+  const ink = inkOf(inked?.[1] ?? "", inked?.[2] ?? "");
+  if (ink !== null) return ink;
   const face = FACE.exec(word);
   if (face !== null && !/^(?:size|colou?r)\b/iu.test(face[1] ?? "")) return faced(face);
-  const inked = INKED.exec(word);
-  const colour = colourOf(inked?.[2] ?? "");
-  if (inked !== null && colour !== undefined) return [`${/colou?r$/iu.test(inked[1] ?? "") ? "color" : "fill"} ${colour}`];
   return read(SAME, word);
 }
 
 const looseTyped = (word: string): string[] | null => {
-  const face = OFFICE.exec(word);
-  return oneTyped(word) ?? (face === null ? read(LOOSE, word) : faced(face));
+  const [face, coloured] = [OFFICE.exec(word), COLOURED.exec(word)];
+  const one = oneTyped(word) ?? inkOf(coloured?.[2] ?? "", coloured?.[1] ?? "");
+  return one ?? (face === null ? read(LOOSE, word) : faced(face));
 };
 
 /** Whether a word is one of a look and of nothing else, as the folder writes it or typed another way; a border's aside. */
