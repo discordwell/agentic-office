@@ -1,7 +1,7 @@
 // book.md's lines as the agent left them: each the number and the name it gives, the sheet it is a copy of where it
 // says one, and how its sheet shows and prints. A line with a word no sheet's line takes is refused and held, so its
 // sheet stays as it is.
-import { columnNumber } from "@agentic-office/types";
+import { columnNumber, parseA1 } from "@agentic-office/types";
 import { pageRead, pagesRead } from "../../core/printing/index.ts";
 import { NO_PRINT } from "../../core/sml/index.ts";
 import { bookLine, type SheetLine } from "./book.ts";
@@ -76,7 +76,11 @@ function lookOf(words: readonly string[]): Look | { readonly why: string } {
     else if (pagesRead(w, "wide") === 1) look.fitWidth = true;
     else if (w === "landscape") look.landscape = true;
     else if (w === "portrait") look.landscape = false;
-    else if (w.startsWith("frozen at ")) look.frozen = w.slice(10).trim().toUpperCase();
+    else if (w.startsWith("frozen at ")) {
+      look.frozen = w.slice(10).trim().toUpperCase();
+      if (!parseA1(look.frozen).ok)
+        return { why: `"${w}" names no cell of a sheet: write the first cell that scrolls, as frozen at B2 to keep row 1 and column A in view` };
+    }
     else if (titles !== null)
       look.titleRows = { first: Number(titles[1]), last: Number(titles[2] ?? titles[1]) };
     else if (left !== null && columnNumber(left[2] ?? left[1] ?? "") >= columnNumber(left[1] ?? ""))
