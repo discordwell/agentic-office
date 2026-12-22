@@ -3,8 +3,9 @@
 // of the whole mark, a [List Number] the file has no such style for, the shown mark typed as the other), with the lines'
 // anchors and without. The new list is the file's own of that kind where it has one. A tracked save writes it as the
 // tracked numbering change Word reads: the old w:numPr in w:pPrChange (ECMA-376 17.13.5.29). An item one level in turns
-// alone. A new line typed "- " beside bullets made numbers stays a bullet of their list. A number left out of one item,
-// or of items put in another order, asks for no bullet: the item keeps its number, and the receipt says so.
+// alone. A new line typed "- " beside bullets made numbers stays a bullet of their list, and new numbered lines over
+// them are the first of the numbered one. A number left out of one item, or of items put in another order, asks for no
+// bullet: the item keeps its number, and the receipt says so.
 import { afterEach, describe, expect, it } from "vitest";
 import { runAo } from "./cli.ts";
 import { bodyLines, editBody, removeCopies } from "./testing/files.ts";
@@ -106,7 +107,7 @@ const beside =
   (lines: string[]): string[] =>
     lines.flatMap((l) => (!l.includes(words) ? [l] : side === "over" ? [...added, l] : [l, ...added]));
 
-describe.each(SAVES)("a new line beside bullets typed as numbers in one $how save", ({ flags }) => {
+describe.each(SAVES)("a new line beside lines typed as numbers in one $how save", ({ flags }) => {
   it.each([
     ["under them", "Fill the jars.", "under"],
     ["between them", "Rinse the jars.", "under"],
@@ -117,6 +118,34 @@ describe.each(SAVES)("a new line beside bullets typed as numbers in one $how sav
     await savedWith(file, flags, (lines) => beside(at, side, ["- Warm the jars."])(numbered(lines)));
     expect(paragraphOf(file, "Warm the jars.").numId).toBe("7");
     expect(await numbersOf(file, ...STEPS)).toEqual(["1.", "2.", "3."]);
+  });
+
+  it.each([
+    ["one line", ["1. Sort the quinces."]],
+    ["two lines", ["1. Sort the quinces.", "2. Wash the quinces."]],
+  ])("numbered on from by them, %s over the first, is one list with them", async (_, added) => {
+    const file = recipe(7);
+    const numbered = steps((a, w, k) => `${a}${k + 1 + added.length}. ${w}`);
+    await savedWith(file, flags, (lines) => beside("Rinse the jars.", "over", added)(numbered(lines)));
+    const all = [...added.map((l) => l.slice(3)), ...STEPS];
+    expect(await numbersOf(file, ...all)).toEqual(all.map((_line, k) => `${k + 1}.`));
+    expect(lists(file, all).size).toBe(1);
+  });
+
+  it("over plain lines the same save numbers on from it, is one list with them", async () => {
+    const all = ["Sort the quinces.", ...STEPS];
+    const body = [para("Quince jam", '<w:pStyle w:val="Heading1"/>'), ...STEPS.map((s) => para(s))];
+    const file = otherTool("Quince jam.docx", [...body, para("Serve cold.")].join(""), ABSTRACTS, NUMS.join(""));
+    await savedWith(file, flags, (lines) =>
+      beside("Rinse the jars.", "over", ["1. Sort the quinces."])(
+        lines.map((l) => {
+          const k = STEPS.findIndex((s) => l.endsWith(` ${s}`));
+          return k < 0 ? l : l.replace(STEPS[k] ?? "", `${k + 2}. ${STEPS[k]}`);
+        }),
+      ),
+    );
+    expect(await numbersOf(file, ...all)).toEqual(["1.", "2.", "3.", "4."]);
+    expect(lists(file, all).size).toBe(1);
   });
 });
 

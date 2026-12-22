@@ -268,15 +268,26 @@ function typedPlan(
 ): ListPlan | null {
   const above = itemAbove(seq, index, level);
   const typed = seq[index]?.typed ?? numbers;
-  if (above !== null && carriesOn(numberOf(seq[above], moved), typed))
-    return joined(seq, above, level, moved);
   const near =
     above !== null && sameForm(numbers, numberOf(seq[above], moved))
       ? above
       : formAbove(seq, index, level, numbers, moved);
-  if (near !== null && followsOn(numberOf(seq[near], moved), typed))
-    return joined(seq, near, level, moved);
-  return above === null ? null : { start: "number", numbers };
+  const on =
+    above !== null && carriesOn(numberOf(seq[above], moved), typed)
+      ? above
+      : near !== null && followsOn(numberOf(seq[near], moved), typed)
+        ? near
+        : null;
+  if (on === null) return above === null ? null : { start: "number", numbers };
+  const p = joined(seq, on, level, moved);
+  // New lines over the first item the document has are in the list that item starts, at the number of the top one.
+  return "after" in p && p.after === index ? { start: "number", numbers: topNumber(seq, index, level) } : p;
+}
+
+/** The number typed on the first of the item lines of `level` that count on to the one at `index`. */
+function topNumber(seq: readonly Entry[], index: number, level: number): string {
+  const [own, above] = [seq[index]?.typed ?? "1.", itemAbove(seq, index, level)];
+  return above !== null && followsOn(seq[above]?.typed ?? null, own) ? topNumber(seq, above, level) : own;
 }
 
 /**
