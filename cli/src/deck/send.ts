@@ -4,7 +4,7 @@
 // name its piece's add gave, the name read from its slide (one whose name no read gave is refused, saying why). A
 // refused call drops the change its reason names and goes again; a reason that names none holds for every change of
 // the call. A deletion that waits for a line that takes what it deletes elsewhere is not sent once that line is
-// refused (waits.ts). A new text box refused beside an empty placeholder goes again after the new charts and pictures.
+// refused (waits.ts). A new text box refused beside an empty placeholder goes again after the new pieces that take it.
 import type { DeckApplied, RefusalReason } from "@agentic-office/contracts";
 import { isMasterOp } from "./diff-master.ts";
 import { OPS_KEY, stepOf, TOOL_ORDER, type Change, type Step } from "./change.ts";
@@ -214,14 +214,16 @@ async function call(
 
 /**
  * Each step's changes in TOOL_ORDER. A new text box refused beside an empty placeholder goes again once the new charts
- * and pictures are in, as one of them may take that placeholder's place; the rest keep their order, which is the
- * order new pieces stack in.
+ * and pictures are in, and then the drawings and cards, as one of them may take that placeholder's place; the rest
+ * keep their order, which is the order new pieces stack in.
  */
 async function byTool(t: DeckTurn, st: State, changes: readonly Change[], holds: Holds): Promise<void> {
   const waiting: Change[] = [];
   for (const step of TOOL_ORDER) {
     await byStep(t, st, step, changes, holds, step === "new text box" ? waiting : undefined);
-    if (step === "deck.picture") for (const c of waiting.splice(0)) await call(t, st, c.tool, [c]);
+    const last = step === "deck.shapes";
+    if (last || step === "deck.picture")
+      for (const c of waiting.splice(0)) await call(t, st, c.tool, [c], last ? undefined : waiting);
   }
 }
 

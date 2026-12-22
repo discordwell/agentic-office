@@ -6,6 +6,7 @@ import type { RefusalReason } from "@agentic-office/contracts";
 import type { AddDrawing, Box, OpId } from "@agentic-office/types";
 import { prefixFor } from "../../deck-refs/run-rels.ts";
 import { partsBounds, readSvg, type Drawing, type Page, type Area } from "../../drawing/index.ts";
+import { blended } from "../../pml/index.ts";
 import { A, P } from "../../pml/xml.ts";
 import { clearOf, crowdedBy, placeOf, type Placed } from "../content-area.ts";
 import { deletePiece } from "../delete.ts";
@@ -76,15 +77,6 @@ function scaled(area: Area, box: Box, most: number): Pick<Brush, "k" | "dx" | "d
   };
 }
 
-const mixed = (top: string, under: string, alpha: number): string =>
-  [0, 2, 4]
-    .map((i) => {
-      const [a, b] = [top, under].map((h) => Number.parseInt(h.slice(i, i + 2), 16));
-      return Math.round((a ?? 0) * alpha + (b ?? 0) * (1 - alpha)).toString(16).padStart(2, "0");
-    })
-    .join("")
-    .toUpperCase();
-
 /** The slide's colours as a drawing's shapes and words use them. */
 function coloursOf(w: DeckWork, at: Placed): Pick<Brush, "slotOf" | "over"> {
   const slide = at.slide.slide;
@@ -94,7 +86,7 @@ function coloursOf(w: DeckWork, at: Placed): Pick<Brush, "slotOf" | "over"> {
     over: (fill) => {
       const under = backgroundOf(w, slide);
       const own = fill === null ? null : "rgb" in fill.color ? fill.color.rgb : rgbOf(w, slide, fill.color);
-      const rgb = fill === null || own === null ? under : fill.alpha < 1 && under !== null ? mixed(own, under, fill.alpha) : own;
+      const rgb = fill === null || own === null ? under : fill.alpha < 1 && under !== null ? blended(own, fill.alpha, under) : own;
       return { color: textOver(w, slide, rgb), alpha: 1 };
     },
   };

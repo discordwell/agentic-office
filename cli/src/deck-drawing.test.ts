@@ -151,6 +151,23 @@ describe("a new drawing's line", () => {
     expect(slideXml(file, 2)).not.toContain('<p:ph idx="1"/>');
   });
 
+  it("takes the empty content placeholder it stands over, so text boxes beside it are written in the same save", async () => {
+    const { file, saved } = await newDeck(
+      [
+        '# slide · layout "Title and Content"',
+        "title: Ferries on the loch",
+        'drawing "Slack" · x 1.00 y 2.00 w 5.00 h 3.00',
+        '  <rect x="0" y="0" width="360" height="216" fill="accent1"/>',
+        "  alt: Slack water",
+        "text box · x 7.00 y 2.00 w 4.00 h 1.00 · text 18 pt: Twice a day",
+      ].join("\n"),
+    );
+    expect(saved).not.toContain("Not written");
+    const text = readFileSync(slidePath(file, 2), "utf8");
+    expect(text).toMatch(/text box · x 7\.00 y 2\.00 .* text 18 pt.*: Twice a day$/mu);
+    expect(slideXml(file, 2)).not.toMatch(/<p:ph idx="1"/u);
+  });
+
   it("is told in one line: where it stands now, by its group's anchor, and the lines its pieces stand on", async () => {
     const { file, saved } = await newDeck(
       slide(
