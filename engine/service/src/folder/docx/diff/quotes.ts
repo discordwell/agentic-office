@@ -1,10 +1,11 @@
-// New words in the document's quotes, before the walk: a straight quote the agent typed in a new or changed line,
-// a new cell paragraph or a new comment is written as Word's AutoFormat types it, each kind (double; single, with
-// the apostrophe) as the document's own text has it. Kept words keep the document's characters anyway (text.ts
-// pair), and a line whose text folds equal to its base is written as typed (text.ts exact): that is how a value
-// whose own characters must stay keeps its straight quotes. Never in an object such as a field (an atom), a link's
-// address, a run or a line in a monospace font, a paragraph whose style is named for code, or words of code in a line
-// of prose (codeSpans).
+// New words in the document's quotes, before the walk: a straight quote the agent typed in a new or changed line, a
+// new cell paragraph or a new comment is written as Word's AutoFormat types it, each kind (double; single, with the
+// apostrophe) as the document's own text has it. A comment's or a reply's words are no text of the document: where
+// the document holds no curly quote to follow, they stay as typed. Kept words keep the document's characters anyway
+// (text.ts pair), and a line whose text folds equal to its base is written as typed (text.ts exact): that is how a
+// value whose own characters must stay keeps its straight quotes. Never in an object such as a field (an atom), a
+// link's address, a run or a line in a monospace font, a paragraph whose style is named for code, or words of code in
+// a line of prose (codeSpans).
 import type { InlineToken } from "@agentic-office/contracts";
 import { foldMap } from "@agentic-office/contracts/fold";
 import type { FolderBase } from "@agentic-office/contracts/folder";
@@ -225,6 +226,8 @@ export function typeQuotes(view: BaseView, seq: Seq, kinds: QuoteKinds, out: Sin
     e.line = typed;
     out.notes.push({ note: noteOf(said), at: line.at });
   });
+  const curly = { '"': kinds.double, "'": kinds.single };
+  if (!Object.entries(curly).some(([q, typed]) => typed && !kinds.unseen.has(q))) return;
   seq.attach.forEach((a, i) => {
     const said = { unseen: false };
     const raw = typedAttach(a.raw, kinds, said);
