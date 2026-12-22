@@ -7,7 +7,7 @@ import { aoHost } from "@agentic-office/host/host";
 import type { Limit } from "./limit.ts";
 import type { PageText } from "./page-lines.ts";
 
-/** Each page's lines and their feet; null with no converter, or a layout refused or past the call's limit. */
+/** Each page's lines, their feet and tops; null with no converter, or a layout refused or past the call's limit. */
 export async function laidPages(
   name: string,
   bytes: Uint8Array,
@@ -29,6 +29,7 @@ export async function laidPages(
       page: g.page,
       lines: g.lines.map((l) => l.text),
       feet: g.lines.map((l) => l.rect.bottom / g.h),
+      tops: g.lines.map((l) => l.rect.top / g.h),
     }));
     drawn.value.close();
     return pages;

@@ -45,6 +45,8 @@ export interface PageImage {
   readonly lines: readonly string[];
   /** Each line's foot as a share of the page's height, 0 at its top: how far down a page its text runs. */
   readonly feet?: readonly number[];
+  /** Each line's top, as its foot. */
+  readonly tops?: readonly number[];
 }
 
 /** What drew the pages, so that two drawings compare only when one engine made both. */

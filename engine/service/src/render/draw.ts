@@ -148,6 +148,7 @@ export async function renderPages(
         ...img,
         lines: facts.lines.map((l) => l.text),
         feet: facts.lines.map((l) => l.rect.bottom / facts.h),
+        tops: facts.lines.map((l) => l.rect.top / facts.h),
       });
     }
     return { ok: true, value: { pageCount: o.nodes.length, pages, engine: o.engine } };

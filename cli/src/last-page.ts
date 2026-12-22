@@ -10,7 +10,8 @@ import { plural } from "@agentic-office/contracts/view";
 import { writeAtomic, type Paths } from "@agentic-office/host/state";
 import { laidPages } from "./laid-pages.ts";
 import type { Limit } from "./limit.ts";
-import { bodyLinesIn, bodyLinesOf, folderLines, pageAnchors } from "./page-lines.ts";
+import { linesDown } from "./lines-down.ts";
+import { bodyFlags, bodyLinesIn, bodyLinesOf, folderLines, pageAnchors } from "./page-lines.ts";
 
 /** A last page is short when its lines are at most this share of the page before it's. */
 const SHORT = 1 / 4;
@@ -37,11 +38,14 @@ export async function shortLastPage(
   if (!isNew(p, base) || !existsSync(join(p.folder, "body.md"))) return [];
   const laid = await laidPages(p.name, new Uint8Array(readFileSync(p.file)), env, limit);
   if (laid === null) return [];
-  // The lines that repeat on most pages, a header's and a footer's, are not counted.
-  const pages = bodyLinesOf(laid.map(({ page, lines }) => ({ page, lines })));
+  // The lines that repeat on most pages, a header's and a footer's, are not counted, at whatever height they stand.
+  const words = laid.map(({ page, lines }) => ({ page, lines }));
+  const flags = bodyFlags(words);
+  const counts = laid.map((g, i) => linesDown(g, flags[i] ?? []));
+  const pages = bodyLinesOf(words);
   const n = pages.length;
-  const lines = pages.at(-1)?.length ?? 0;
-  if (lines === 0 || lines > (pages.at(-2)?.length ?? 0) * SHORT) return [];
+  const lines = counts.at(-1) ?? 0;
+  if (lines === 0 || lines > (counts.at(-2) ?? 0) * SHORT) return [];
   const at = pageAnchors(pages, folderLines(p.folder)).at(-1) ?? "";
   return [
     `As LibreOffice lays the pages out, page ${n}, the last, holds only ${plural(lines, "line")}${at === "" ? "" : ` (${at})`}, which a reader turns a page for: where the words are yours to shorten, fit ${lines === 1 ? "it" : "them"} on page ${n - 1} by condensing what matters least, or by giving back space the pages need not keep; a person's own account, or wording the document must carry, is not cut for a page: then leave the page, and say so.`,

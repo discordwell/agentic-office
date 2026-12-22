@@ -8,6 +8,7 @@ import { plural } from "@agentic-office/contracts/view";
 import { readJson, writeAtomic } from "@agentic-office/host/state";
 import { keptWhole } from "@agentic-office/service/core";
 import { inFolderOrder, NOTE_WORDS, PAPERS } from "@agentic-office/service/folder";
+import { feetDown, linesDown } from "./lines-down.ts";
 import { loneHeads } from "./lone-head.ts";
 
 export interface PageText {
@@ -15,6 +16,8 @@ export interface PageText {
   readonly lines: readonly string[];
   /** Each line's foot as a share of the page's height, where the drawing gives it. */
   readonly feet?: readonly number[];
+  /** Each line's top, as its foot. */
+  readonly tops?: readonly number[];
 }
 
 /** A line's words in small letters, its punctuation and marks as spaces. */
@@ -42,7 +45,7 @@ const SAME_PLACE = 0.01;
  * Whether each line of each page is the body's: not one that repeats on at least half the pages, two at least, at the
  * same place on each where the drawing gives its place.
  */
-function bodyFlags(pages: readonly PageText[]): boolean[][] {
+export function bodyFlags(pages: readonly PageText[]): boolean[][] {
   const at = new Map<string, { page: number; foot: number | undefined }[]>();
   pages.forEach((p, page) =>
     p.lines.forEach((l, k) => {
@@ -70,6 +73,12 @@ export function bodyLinesOf(pages: readonly PageText[]): string[][] {
   return pages.map((p, i) => p.lines.filter((_, k) => flags[i]?.[k] === true));
 }
 
+/** How many lines each page's body draws one under another, those side by side once (lines-down.ts). */
+export function bodyCountsOf(pages: readonly PageText[]): number[] {
+  const flags = bodyFlags(pages);
+  return pages.map((p, i) => linesDown(p, flags[i] ?? []));
+}
+
 /** How far down each page its body's text runs, as a share of the page's height; null where the drawing says not. */
 export function bodyFeetOf(pages: readonly PageText[]): (number | null)[] {
   const flags = bodyFlags(pages);
@@ -86,12 +95,10 @@ export function bodyFeetOf(pages: readonly PageText[]): (number | null)[] {
 export function bodyStepsOf(pages: readonly PageText[]): (number | null)[] {
   const flags = bodyFlags(pages);
   return pages.map((p, i) => {
-    const feet = (p.feet ?? []).filter((_, k) => flags[i]?.[k] === true).sort((a, b) => a - b);
-    // Cells of one row share a foot.
+    const feet = feetDown(p, flags[i] ?? []);
     const gaps = feet
       .slice(1)
       .map((f, k) => f - (feet[k] ?? f))
-      .filter((g) => g > 0.002)
       .sort((a, b) => a - b);
     return gaps[Math.floor(gaps.length / 2)] ?? null;
   });
@@ -743,7 +750,8 @@ export const NO_PAGES: WordPages = { anchors: [], breaks: [] };
 
 /**
  * `body`: each drawn page's words, `pages` its number, `feet` how far down each runs and `steps` its step from one
- * line to the next; `said`: the pages another note names already.
+ * line to the next; `said`: the pages another note names already; `counts`: how many lines each draws, those side by
+ * side once.
  */
 export function wordPages(
   body: readonly (readonly string[])[],
@@ -752,6 +760,7 @@ export function wordPages(
   feet: readonly (number | null)[] = [],
   steps: readonly (number | null)[] = [],
   said: readonly number[] = [],
+  counts: readonly number[] = body.map((b) => b.length),
 ): WordPages {
   const lines = folderLines(folder);
   const spans = pageSpans(body, lines);
@@ -769,8 +778,7 @@ export function wordPages(
     ...said,
     ...tables.flatMap((t) => [...t.matchAll(/\bpage (\d+)\b/gu)].map((m) => Number(m[1]))),
   ]);
-  const drawn = body.map((b) => b.length);
-  const tails = strandedTails(pages, spans, lines, drawn, named);
+  const tails = strandedTails(pages, spans, lines, counts, named);
   const tailed = tails.map((t) => Number(/^page (\d+):/u.exec(t)?.[1]));
   const ends = body.map((b) => b.at(-1) ?? "");
   const full = fullEnds(pages, spans, lines, ends, { feet, steps }, new Set([...named, ...tailed]));

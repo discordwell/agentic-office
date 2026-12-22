@@ -89,7 +89,7 @@ export function writtenEntries(file: string): string[] {
 
 const esc = (s: string): string => s.replace(/[\\()]/gu, (c) => `\\${c}`);
 
-/** A PDF whose pages draw these lines of text, one under the other. */
+/** A PDF whose pages draw these lines of text, one under the other; a tab parts words side by side at one height. */
 export function textPdf(pages: readonly (readonly string[])[]): Uint8Array {
   const kids = pages.map((_, i) => `${4 + 2 * i} 0 R`).join(" ");
   return pdfBytes([
@@ -100,7 +100,13 @@ export function textPdf(pages: readonly (readonly string[])[]): Uint8Array {
       `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R >> >> /Contents ${5 + 2 * i} 0 R >>`,
       stream(
         "",
-        lines.map((l, k) => `BT /F1 12 Tf 72 ${770 - 20 * k} Td (${esc(l)}) Tj ET`).join("\n"),
+        lines
+          .flatMap((l, k) =>
+            l
+              .split("\t")
+              .map((w, j) => `BT /F1 12 Tf ${72 + 240 * j} ${770 - 20 * k} Td (${esc(w)}) Tj ET`),
+          )
+          .join("\n"),
       ),
     ]),
   ]);

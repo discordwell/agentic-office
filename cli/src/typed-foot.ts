@@ -8,7 +8,10 @@ import { wordGiven } from "@agentic-office/service/ao";
 import type { Paths } from "@agentic-office/host/state";
 import { laidPages } from "./laid-pages.ts";
 import type { Limit } from "./limit.ts";
+import { linesDown } from "./lines-down.ts";
 import {
+  bodyCountsOf,
+  bodyFlags,
   bodyLinesOf,
   folderLines,
   norm,
@@ -61,10 +64,11 @@ export function typedFeet(lines: readonly BodyLine[]): Foot[] {
   return all.filter((f) => f.number || (count.get(shape(f.words)) ?? 0) > 1);
 }
 
-/** A page that ends with a typed foot after a few lines: its number, its body's drawn lines and the foot. */
+/** A page that ends with a typed foot after a few lines: its number, how many, the last one's words and the foot. */
 interface Pushed {
   readonly page: number;
-  readonly drawn: readonly string[];
+  readonly count: number;
+  readonly last: string;
   readonly foot: Foot;
   /** Whether each of its lines is a typed foot. */
   readonly alone: boolean;
@@ -74,15 +78,17 @@ function shortFeet(pages: readonly PageText[], lines: readonly BodyLine[]): Push
   const feet = typedFeet(lines);
   if (feet.length === 0) return [];
   const body = bodyLinesOf(pages);
+  const counts = bodyCountsOf(pages);
   const spans = pageSpans(body, lines);
   return pages.flatMap(({ page }, i) => {
     const drawn = body[i] ?? [];
-    const last = norm(drawn.at(-1) ?? "");
-    if (i === 0 || pages[i - 1]?.page !== page - 1 || drawn.length > TAIL) return [];
+    const count = counts[i] ?? 0;
+    const last = drawn.at(-1) ?? "";
+    if (i === 0 || pages[i - 1]?.page !== page - 1 || count > TAIL) return [];
     const from = spans[i - 1]?.first ?? 0;
-    const foot = feet.find((f) => f.at >= from && f.words === last);
+    const foot = feet.find((f) => f.at >= from && f.words === norm(last));
     const alone = drawn.every((l) => feet.some((f) => f.words === norm(l)));
-    return foot === undefined ? [] : [{ page, drawn, foot, alone }];
+    return foot === undefined ? [] : [{ page, count, last, foot, alone }];
   });
 }
 
@@ -91,13 +97,13 @@ function shortFeet(pages: readonly PageText[], lines: readonly BodyLine[]): Push
  * held it. A number can be a line of its own elsewhere, in a table: only a page's last lines are read.
  */
 function heldMore(was: readonly PageText[], p: Pushed): boolean | null {
-  const body = bodyLinesOf(was);
-  const over = was.flatMap((g, i) =>
-    g.lines.slice(-3).some((l) => norm(l) === p.foot.words)
-      ? [(body[i] ?? []).filter((l) => norm(l) !== p.foot.words).length]
-      : [],
-  );
-  return over.length === 0 ? null : Math.min(...over) > p.drawn.length - 1;
+  const flags = bodyFlags(was);
+  const over = was.flatMap((g, i) => {
+    const isFoot = g.lines.map((l) => norm(l) === p.foot.words);
+    const body = g.lines.map((_, k) => flags[i]?.[k] === true && isFoot[k] !== true);
+    return isFoot.slice(-3).includes(true) ? [linesDown(g, body)] : [];
+  });
+  return over.length === 0 ? null : Math.min(...over) > p.count - 1;
 }
 
 /** The first line of the page whose typed foot this is: the one after the break before it. */
@@ -117,7 +123,7 @@ function moves(p: Pushed, own: readonly BodyLine[], mine: readonly string[]): st
   const spaced = own
     .map((l) => ({ l, own: /^its line's own (\[.*\b[1-9][\d.]* pt .*\])$/u.exec(l.spacing ?? "")?.[1] }))
     .find((x) => x.own !== undefined);
-  const most = plural(p.drawn.length, "line");
+  const most = plural(p.count, "line");
   const ways = [
     mine.length === 0
       ? `make the text of page ${p.page - 1} ${most} shorter`
@@ -139,9 +145,9 @@ function sentence(
   const own = lines.slice(pageStart(lines, p.foot), p.foot.at);
   const mine = [...new Set(own.filter((l) => isMine(l.words)).map((l) => l.anchor))];
   const kind = p.foot.number ? "typed page number" : "typed footer line";
-  const foot = `the ${kind} "${p.drawn.at(-1) ?? ""}", {${lines[p.foot.at]?.anchor ?? ""}}`;
+  const foot = `the ${kind} "${p.last}", {${lines[p.foot.at]?.anchor ?? ""}}`;
   const before = `page ${p.page - 1}`;
-  const rest = p.drawn.length - 1;
+  const rest = p.count - 1;
   const holds = p.alone
     ? foot
     : `the last ${rest === 1 ? "line" : `${rest} lines`} of ${before}'s text and ${foot}`;
