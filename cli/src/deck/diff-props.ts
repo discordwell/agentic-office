@@ -83,7 +83,7 @@ export const readProps = (t: string): Map<string, string> =>
   new Map(
     t.split("\n").flatMap((l) => {
       const m = /^(title|author|language|slide size|footer|slide numbers|look): ?(.*)$/u.exec(l);
-      return m === null ? [] : [[m[1] ?? "", lineTail(m[2] ?? "")] as const];
+      return m === null ? [] : [[m[1] ?? "", lineTail((m[2] ?? "").trim())] as const];
     }),
   );
 

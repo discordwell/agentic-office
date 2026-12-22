@@ -453,7 +453,7 @@ function propsHeld(r: ReadBack, c: Change): Found {
   if (key === NUMBERS_KEY)
     return is(now !== null && /^on\b/iu.test(value(now)) === /^on\b/iu.test(value(mine)), now);
   const asked = key === "language" ? mine.trimEnd().replace(ALL_WORDS, "") : mine.trimEnd();
-  if (key !== SIZE_KEY) return is(now?.trimEnd() === asked, now);
+  if (key !== SIZE_KEY) return is(now !== null && value(now) === value(asked), now);
   const [a, b] = [sizeOf(mine.slice(key.length + 1)), sizeOf(now?.slice(key.length + 1) ?? "")];
   return is(a !== null && b !== null && sameInch(a.w, b.w) && sameInch(a.h, b.h), now);
 }
