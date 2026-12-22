@@ -36,8 +36,9 @@ const QUOTED = /[“„«"]([^“”„«»"]*)[”“»"]/gu;
 
 /** What the words round a value speak of, as stems: no value of theirs, no day's or month's name, no figure's unit. */
 function subjects(p: Place, at: number, own: string): Set<string> {
-  const said = p.kind === "row" ? `${p.text} | ${p.under ?? ""}` : sentenceAt(p.text, at);
-  const units = new Set(figuresIn(said).flatMap((f) => f.of.slice(0, 1)));
+  const said = `${p.kind === "row" ? p.text : sentenceAt(p.text, at)} | ${p.under ?? ""}`;
+  // What a bare number counts; money and percents count nothing the next word names.
+  const units = new Set(figuresIn(said).flatMap((f) => (f.unit === null ? f.of.slice(0, 1) : [])));
   const words = said.replaceAll(own, " ").match(/\p{L}{3,}/gu) ?? [];
   return new Set(
     words.filter((w) => tells(w) && !DAY_NAMES.has(w.toLowerCase())).map(stem).filter((w) => !units.has(w)),
@@ -131,16 +132,29 @@ const strong = (v: Value): boolean =>
       ? telling(v)
       : wordsOf(v.text).length > 1;
 
+/** A row that holds the old value still, with what its words speak of. */
+interface Rival {
+  readonly place: Place;
+  readonly about: ReadonlySet<string>;
+}
+
 /** Places left for each one changed, past which the save meant the few it changed. */
 const MOST = 3;
 
-/** Whether the file shows that the place left speaks of what the save changed. */
-function sameThing(c: Change, left: Place, at: Found): boolean {
+/**
+ * Whether the file shows that the place left speaks of what the save changed; `rivals`: the rows the save left the old
+ * value in, which the place can speak of as well.
+ */
+function sameThing(c: Change, left: Place, at: Found, rivals: readonly Rival[]): boolean {
   if (at === null) return false;
   if (c.row !== undefined) return versionIn(left) !== null || ofWhole(labelOf(left) ?? "");
   if (c.was.k === "version") return true;
   const about = subjects(left, at.at, at.text);
   const kin = (p: Pair): boolean => [...subjects(p.before, p.was.at, p.was.text)].some((w) => about.has(w));
+  const others = rivals.filter((r) => r.place !== left);
+  const other = others.some((r) => [...r.about].some((w) => about.has(w)));
+  if (others.length > 0 && !c.pairs.some(kin) && (other || c.was.k === "figure")) return false;
+  if (other && c.was.k === "figure") return false;
   const [label, labels] = [labelOf(left), c.pairs.map((p) => labelOf(p.before))];
   // Two sections' headers, two rows or two labelled lines name two things, until the words say it is one.
   const beside =
@@ -181,13 +195,17 @@ export function standingIn(
   return all.flatMap((c): Standing[] => {
     if (c.row === undefined && c.pairs.every((p) => recorded.has(p.before.id))) return [];
     const find = finderOf(c, before);
+    const rivals = after.flatMap((p): Rival[] => {
+      const at = p.kind === "row" && !recorded.has(p.id) ? find(p) : null;
+      return at === null ? [] : [{ place: p, about: subjects(p, at.at, at.text) }];
+    });
     const left = [...after, ...others].flatMap((p): Left[] => {
       const was = p.id.startsWith("unseen") ? p : had.get(p.id);
-      if (was === undefined || recorded.has(p.id)) return [];
+      if (was === undefined || recorded.has(p.id) || p.computed === true) return [];
       const at = find(p);
       if (at === null || find(was) === null || holdsNow(c, p)) return [];
       if (BEFORE.test(sentenceAt(p.text, at.at)) || inQuotes(p.text, at.at)) return [];
-      return sameThing(c, p, at) ? [{ place: p, ...at }] : [];
+      return sameThing(c, p, at, rivals) ? [{ place: p, ...at }] : [];
     });
     if (left.length === 0 || left.length > c.pairs.length * MOST) return [];
     return [

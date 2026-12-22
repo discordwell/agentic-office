@@ -1,6 +1,7 @@
 // What the saves of a piece of work left untrue in a file, in the parts they did not change (service/ao stale/): the
-// folder as the work found it is kept in its state at the first save, and each save after compares with that, so a name
-// changed in one save and forgotten in another place is still known two saves later. A receipt says each thing once.
+// file as the work found it is kept in its folder's state at the first save, and each save after compares with that, so
+// a name changed in one save and forgotten in another place is still known two saves later. A receipt says each thing
+// once; all that stands goes into the record of the file's faults.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
@@ -25,17 +26,17 @@ const RecordSchema = z.strictObject({
   /** The file as the last save of this work wrote it: one changed since by an undo or outside ao starts anew. */
   version: z.string(),
   session: z.nullable(z.string()),
-  /** The folder's files as the work found them, by path, and the words no line of them shows. */
-  found: z.record(z.string(), z.string()),
-  unseen: z.array(z.string()),
+  /** The file as the work found it, as its format keeps it. */
+  found: z.string(),
   /** The keys of what a receipt said. */
   told: z.array(z.string()),
 });
+type Kept = z.infer<typeof RecordSchema>;
 
 const recordIn = (p: Paths): string => join(p.state, "left-untrue.json");
 
 /** The record where it goes on from `version` in this session; null where none does, or it does not read. */
-function goingOn(p: Paths, version: string, session: string | null): z.infer<typeof RecordSchema> | null {
+function goingOn(p: Paths, version: string, session: string | null): Kept | null {
   try {
     const kept = readJson(recordIn(p), RecordSchema);
     return kept !== null && kept.version === version && kept.session === session ? kept : null;
@@ -44,11 +45,8 @@ function goingOn(p: Paths, version: string, session: string | null): z.infer<typ
   }
 }
 
-/** A file as a piece of work finds it: its folder's files, and the words no line of them shows. */
-export interface Found {
-  readonly files: Files;
-  readonly unseen: readonly string[];
-}
+/** The day of the clock ao dates by, as 2027-05-14. */
+export const today = (): string => dateNow().slice(0, 10);
 
 export interface LeftUntrue {
   /** The receipt's, on what no receipt said before. */
@@ -58,30 +56,25 @@ export interface LeftUntrue {
 }
 
 /**
- * What the work so far left untrue. `before`: the file as it was before this
- * save, and its version then; `find`: what the changes since the file it is given left untrue.
+ * What the work so far left untrue. `before`: the file's version before this save, and the file then as its format
+ * keeps it; `find`: what the changes since the file so kept left untrue.
  */
 export function leftUntrue(
   p: Paths,
-  before: { readonly version: string; readonly found: () => Found },
+  before: { readonly version: string; readonly found: () => string },
   env: NodeJS.ProcessEnv,
-  find: (found: Found) => Untrue[],
+  find: (found: string) => readonly Untrue[],
 ): LeftUntrue {
   const session = sessionId(env["CLAUDE_CODE_SESSION_ID"]);
   const kept = goingOn(p, before.version, session);
-  const found: Found =
-    kept === null ? before.found() : { files: new Map(Object.entries(kept.found)), unseen: kept.unseen };
+  const found = kept?.found ?? before.found();
   const all = find(found);
   const saidBefore = new Set(kept?.told ?? []);
   const lines = untrueLines(all.filter((u) => !saidBefore.has(u.key)));
-  const told = new Set(all.filter((u) => saidBefore.has(u.key) || lines.includes(u.line)).map((u) => u.key));
-  writeJson(recordIn(p), {
-    version: versionAt(p.file),
-    session,
-    found: Object.fromEntries(found.files),
-    unseen: found.unseen,
-    told: [...told],
-  });
+  const told = new Set(
+    all.filter((u) => saidBefore.has(u.key) || lines.includes(u.line)).map((u) => u.key),
+  );
+  writeJson(recordIn(p), { version: versionAt(p.file), session, found, told: [...told] });
   const faults = all.map(({ line: _, ...u }) => ({ ...u, key: `untrue ${u.key}`, named: told.has(u.key) }));
   return { lines, faults };
 }
@@ -91,28 +84,30 @@ const unseenIn = (bytes: Uint8Array): Place[] => {
   return opened.ok ? unseenPlaces(opened.doc) : [];
 };
 
-/** A Word file as found: its folder's files and its bytes. */
-export const wordFound = (files: Files, bytes: Uint8Array): Found => ({
-  files,
-  unseen: unseenIn(bytes).map((x) => x.text),
+const WordSchema = z.object({
+  files: z.record(z.string(), z.string()),
+  /** The words no line of the folder shows. */
+  unseen: z.array(z.string()),
 });
+
+/** A Word file as found: its folder's files and its bytes. */
+export const wordFound = (files: Files, bytes: Uint8Array): string =>
+  JSON.stringify({ files: Object.fromEntries(files), unseen: unseenIn(bytes).map((x) => x.text) });
 
 /**
  * What the changes since a Word file was found left untrue in it. `now`: the folder's files from the saved file;
  * `said`: the receipt so far, whose line on a property of the file is not said twice.
  */
-export function wordUntrue(p: Paths, now: Files, said: string): (found: Found) => Untrue[] {
+export function wordUntrue(p: Paths, now: Files, said: string): (found: string) => Untrue[] {
   const after = wordPlaces(now).filter((x) => !(x.kind === "unseen" && said.includes(` "${x.text}", with "`)));
   // The properties styles.md shows are places of their own.
   const shown = now.get("styles.md") ?? "";
-  return ({ files, unseen }) =>
-    untrueIn(
-      wordPlaces(files),
-      after,
-      () =>
-        unseenIn(new Uint8Array(readFileSync(p.file))).filter(
-          (x) => unseen.includes(x.text) && !shown.includes(`"${x.text}"`),
-        ),
-      dateNow().slice(0, 10),
-    );
+  return (found) => {
+    const { files, unseen } = WordSchema.parse(JSON.parse(found));
+    const left = () =>
+      unseenIn(new Uint8Array(readFileSync(p.file))).filter(
+        (x) => unseen.includes(x.text) && !shown.includes(`"${x.text}"`),
+      );
+    return untrueIn(wordPlaces(new Map(Object.entries(files))), after, left, today());
+  };
 }

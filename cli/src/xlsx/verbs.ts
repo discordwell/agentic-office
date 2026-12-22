@@ -50,6 +50,7 @@ import {
 import { folderLines } from "./folder-lines.ts";
 import { keptLines } from "./kept.ts";
 import { bookLeft } from "./left-faults.ts";
+import { bookUntrue } from "./left-untrue.ts";
 import type { Folders } from "./lines-now.ts";
 import type { WorkbookLayout } from "./layout.ts";
 import { openedLines } from "./lines.ts";
@@ -276,10 +277,13 @@ function answered(
     after: after.layout.model,
     folders,
   });
-  keepFaults(p, bookLeft({ before: s.now.model, after: end.layout.model, sent }, faultsIn(p)), s.env);
+  const stood = faultsIn(p);
+  const untrue = bookUntrue(p, s.now, base.version, end.layout, s.env);
+  const faults = bookLeft({ before: s.now.model, after: end.layout.model, sent }, stood);
+  keepFaults(p, [...faults, ...(untrue?.faults ?? stood.filter((f) => f.watch === undefined))], s.env);
   const all = sent.refused.length + problems.length === 0;
   const folder = folderLines(s.first, end.layout, { kept, wrote: s.seen, problems, lost }, moved);
-  return said(all ? 0 : 1, saidWithSigns(receipt, p.name), ...folder);
+  return said(all ? 0 : 1, saidWithSigns(receipt, p.name), ...(untrue?.lines ?? []), ...folder);
 }
 
 export function xlsxClose(file: string, discard: boolean, env: NodeJS.ProcessEnv = process.env): Said {

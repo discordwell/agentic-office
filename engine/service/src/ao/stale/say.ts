@@ -27,7 +27,7 @@ export interface Untrue {
 /** Lines a receipt says; the rest are counted. */
 const SAID = 3;
 /** Places one line names. */
-const PLACES = 3;
+const PLACES = 5;
 /** Typed references one line names. */
 const MOVED = 5;
 /** The words kept on each side of a value quoted from a long text. */
@@ -86,7 +86,7 @@ function standingUntrue(group: readonly Standing[]): Untrue {
   const more = all.length - PLACES;
   const at = listed([
     ...all.slice(0, PLACES).map(where),
-    ...(more > 0 ? [`${plural(more, "more place")}, which ao find names`] : []),
+    ...(more > 0 ? [`${plural(more, "more place")}, which the next receipt names once these are right`] : []),
   ]);
   const one = group.length === 1;
   const forms = listed([...new Set(left.filter((l) => l.place.lineless !== true).map((l) => `"${l.now}"`))]);

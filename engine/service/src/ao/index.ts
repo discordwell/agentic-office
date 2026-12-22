@@ -11,7 +11,16 @@ export { drawnLines } from "./drawn.ts";
 export { wordGiven } from "./given.ts";
 export { handHeadings } from "./hand-heading.ts";
 export { staleEquations } from "./stale-equations.ts";
-export { unseenPlaces, untrueIn, untrueLines, wordPlaces, type Place, type Untrue } from "./stale/index.ts";
+export {
+  bookPlaces,
+  unseenPlaces,
+  untrueIn,
+  untrueLines,
+  wordPlaces,
+  type Book,
+  type Place,
+  type Untrue,
+} from "./stale/index.ts";
 export { staleBoxes } from "./stale-boxes.ts";
 export { staleProperties } from "./stale-properties.ts";
 export { mergeFiles, mergeLines, type LostIn } from "./merge.ts";

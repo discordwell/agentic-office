@@ -1,6 +1,10 @@
 // The places of a file that hold words, as each format's reader gives them to the checks of what a save left untrue:
 // where each is, its words as a reader sees them, and what kind of place it is.
 
+import { datesIn } from "./dates.ts";
+import { figuresIn } from "./figures.ts";
+import { namesIn } from "./names.ts";
+
 /**
  * `line`: a paragraph or a text cell. `head`: a title or a heading. `row`: a table's row, or a cell of a labelled
  * figure. `running`: what every page repeats, a header, a footer or a print title. `aside`: a note under or beside the
@@ -18,24 +22,32 @@ export interface Place {
   /** A row's cells, in order, and what names its table. */
   readonly cells?: readonly string[];
   readonly table?: string;
-  /** What its words are about beside themselves: the labels over a table's columns. */
+  /** What its words are about beside themselves: the labels over a table's columns, the row a cell's note is on. */
   readonly under?: string;
   /** The number or letter it stands under, less its brackets and stop: "7", "4.2", "a". */
   readonly mark?: string;
   /** Of a list's item, how deep it stands: 0 for the outermost. */
   readonly item?: number;
+  /** A formula's result, which no one writes by hand. */
+  readonly computed?: true;
   /** No line of the folder writes it. */
   readonly lineless?: true;
 }
 
-/** The label and the value of a place that gives one: a row's first cell and its rest, "Closing date: 14 May 2027". */
+/** Words beside its date, figure or name past which what follows a colon is a sentence and no value. */
+const SAID = 2;
+
+/** The label of a place that gives a value under one: a row's first cell, or "Closing date" of "Closing date: 14 May 2027". */
 export function labelOf(p: Place): string | null {
   if (p.cells !== undefined) {
     const [first = "", ...rest] = p.cells.filter((c) => c.trim() !== "");
     return rest.length > 0 && /\p{L}/u.test(first) ? first : null;
   }
   const m = /^\s*(\p{L}[^:.!?]{1,40}):\s+(\S.{0,60})$/u.exec(p.text);
-  return m === null ? null : (m[1] ?? null);
+  if (m === null) return null;
+  const value = [...datesIn(m[2] ?? ""), ...figuresIn(m[2] ?? ""), ...namesIn(m[2] ?? "")]
+    .reduce((t, v) => t.replace(v.text, " "), m[2] ?? "");
+  return (value.match(/\p{L}{2,}/gu) ?? []).length > SAID ? null : (m[1] ?? null);
 }
 
 /** The sentence, or the row, that holds the character at `at`. */
