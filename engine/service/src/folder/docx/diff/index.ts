@@ -30,7 +30,6 @@ import { checkedLinks } from "./link-check.ts";
 import { readLists } from "./lists.ts";
 import { checkSpine } from "./moves.ts";
 import { checkAnchors, seqOf } from "./seq.ts";
-import { lastLineMoves } from "./last.ts";
 import { holdSources } from "./sources.ts";
 import { readStyles } from "./given.ts";
 import { movedLooks, readLooks } from "./looks.ts";
@@ -189,7 +188,6 @@ export function diffFolder(
     readLooks(seq);
     if (sw.expressible.has("set_box")) boxLines(seq, into);
     checkSpine(view, seq, into);
-    lastLineMoves(view, seq, into);
     const deleted = repairAnchors(view, seq, into);
     if (lists) readKinds(seq, into);
     places.add(view, seq, parsed);
