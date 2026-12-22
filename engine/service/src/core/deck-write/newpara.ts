@@ -18,15 +18,13 @@ import {
   newEl,
   PPR_ATTRS,
   RPR_ATTRS,
-  RPR_KIDS,
   withAttr,
-  withKid,
   type El,
 } from "./el.ts";
 import type { NearLook } from "./near-look.ts";
 import { levelOf, onRuns, type Item, type Para } from "./para.ts";
 import type { DeckWork } from "./work.ts";
-import { proofed, withBreaks, withMarks } from "./words.ts";
+import { proofed, unlinked, withBreaks, withMarks } from "./words.ts";
 
 /** Where a new paragraph's look comes from. */
 export type LookSource =
@@ -45,9 +43,6 @@ export type LookSource =
   | { readonly kind: "near"; readonly near: NearLook }
   | { readonly kind: "like"; readonly para: Para }
   | { readonly kind: "copy"; readonly para: Para | null };
-
-const unlinked = (rPr: El): El =>
-  withKid(withKid(rPr, ["hlinkClick"], A, null, RPR_KIDS), ["hlinkMouseOver"], A, null, RPR_KIDS);
 
 function firstRun(p: Para | null): El | null {
   const r = p?.items.find((x) => x.kind === "run");

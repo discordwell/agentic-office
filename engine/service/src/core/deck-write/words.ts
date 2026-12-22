@@ -25,13 +25,13 @@ type Seg =
       readonly unlink: boolean;
     };
 
-interface Spot {
+export interface Spot {
   readonly item: number;
   readonly from: number;
   readonly to: number;
 }
 
-function spots(p: Para): Spot[] {
+export function spots(p: Para): Spot[] {
   let at = 0;
   return p.items.map((x, item) => {
     const s = { item, from: at, to: at + x.text.length };
@@ -43,7 +43,11 @@ function spots(p: Para): Spot[] {
 const isRun = (p: Para, k: number): boolean => p.items[k]?.kind === "run";
 
 /** The run whose look new text at `from` takes, and whether it takes only its look and not its link. */
-function baseOf(p: Para, at: readonly Spot[], r: Region): { base: number | null; unlink: boolean } {
+export function baseOf(
+  p: Para,
+  at: readonly Spot[],
+  r: Pick<Region, "from" | "to">,
+): { base: number | null; unlink: boolean } {
   const holding = (o: number): number | undefined => at.find((s) => s.from <= o && o < s.to)?.item;
   if (r.to > r.from) {
     const k = holding(r.from);
@@ -108,7 +112,8 @@ export function withMarks(rPr: El, want: readonly Mark[], have: readonly Mark[])
   return out;
 }
 
-const unlinked = (rPr: El): El =>
+/** `rPr` with no link in it. */
+export const unlinked = (rPr: El): El =>
   withKid(withKid(rPr, ["hlinkClick"], A, null, RPR_KIDS), ["hlinkMouseOver"], A, null, RPR_KIDS);
 
 /** The a:rPr of new text on base `k`: its proofed copy, the link dropped where it only stands beside one. */
@@ -136,7 +141,7 @@ interface Group {
 }
 
 /** A run's properties as a look: none and an empty a:rPr are one. */
-const lookOf = (rPr: El | null): string =>
+export const lookOf = (rPr: El | null): string =>
   rPr === null || rPr.attrs.length + rPr.kids.length === 0 ? "" : JSON.stringify([rPr.attrs, rPr.kids]);
 
 /**

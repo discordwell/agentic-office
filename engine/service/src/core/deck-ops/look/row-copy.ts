@@ -1,8 +1,8 @@
 // A copy a row op adds (place-row.ts): the copied piece's element with a new p:cNvPr id, its own a:off and a:ext, and,
-// for the row's own copies, the new text's paragraphs, each in the look of the copied piece's in its place; a copy of
-// a shape that holds no text gets a text body of it, centred, as PowerPoint writes a shape typed into. A copy
-// whose name was its text takes the new text as its name. It is made and declared at its box, written after the
-// copied piece, and its anchor follows the copied piece's, or the copy before it.
+// for the row's own copies, the new text's paragraphs, each in the look of the copied piece's in its place, a word it
+// keeps in that word's own; a copy of a shape that holds no text gets a text body of it, centred, as PowerPoint writes a
+// shape typed into. A copy whose name was its text takes the new text as its name. It is made and declared at its box,
+// written after the copied piece, and its anchor follows the copied piece's, or the copy before it.
 import type { RefusalReason } from "@agentic-office/contracts";
 import type { LinkSpan } from "@agentic-office/contracts/marks";
 import type { AnchorId, MarkSpan, OpId } from "@agentic-office/types";
@@ -12,6 +12,7 @@ import { newParagraph } from "../../deck-write/newpara.ts";
 import { newEl, withAttr, RPR_ATTRS, PPR_ATTRS } from "../../deck-write/el.ts";
 import { emptyPara, levelOf, paraText, readPara, writePara, type Para } from "../../deck-write/para.ts";
 import { slideLang } from "../../deck-write/shapes/add.ts";
+import { rewordedItems } from "../../deck-write/reworded.ts";
 import { prefixFor } from "../../deck-refs/run-rels.ts";
 import { markupIn } from "../../ops/text.ts";
 import { bodyRun, type PieceModel } from "../../pml/index.ts";
@@ -107,7 +108,10 @@ function bodySplice(w: LookWork, t: XmlTokens, c: Copy, texts: readonly NewText[
   return [{ from: at, to: at, text: body }];
 }
 
-/** The copied body's paragraphs replaced by the new ones, each in the look of the one in its place, else of its last. */
+/**
+ * The copied body's paragraphs replaced by the new ones, each in the look of the one in its place, else of its last,
+ * the words it keeps in their own.
+ */
 function textSplice(w: LookWork, t: XmlTokens, c: Copy): XmlSplice[] {
   const paras = c.of.u.piece.text?.paragraphs ?? [];
   const first = paras[0];
@@ -120,7 +124,8 @@ function textSplice(w: LookWork, t: XmlTokens, c: Copy): XmlSplice[] {
     const like = readPara(t, (paras[k] ?? first).src.token);
     const src = { kind: "like", para: like } as const;
     const plain = newParagraph(w.d, like.pfx, x.text, x.marks, levelOf(like), src);
-    const para = ledTo(w, c, plain, x);
+    const items = rewordedItems(like, x.text, x.marks);
+    const para = ledTo(w, c, items === null ? plain : { ...plain, items }, x);
     return writePara(atShare(para, bodyRun(w.state.deck, slide, { piece: path }, k).sizePt, w.share));
   });
   const from = elementRange(t, first.src.token).from;
