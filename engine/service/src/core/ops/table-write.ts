@@ -28,7 +28,7 @@ import type { GridRow } from "./table-grid.ts";
 import { cellProps, gridMarkup } from "./table-props.ts";
 import type { TableFormatPlan } from "./table-format.ts";
 import type { ColumnsPlan, RowsPlan, TableInsertPlan, TablePlan } from "./table-insert.ts";
-import { cellLooks, rowCellLook } from "./table-cells.ts";
+import { cellLooks, rowCellLook, wordsLike } from "./table-cells.ts";
 import { newWidth, resized, sized, type Placed, type Sized } from "./table-widths.ts";
 import { markFor, partOf, type Writer } from "./writer.ts";
 
@@ -88,7 +88,8 @@ function writeRows(w: Writer, wdoc: WDoc, plan: RowsPlan): void {
   const at = plan.t.row?.w.at ?? -1;
   for (const r of plan.rows) {
     const marked = r.texts.map((text, k) => piecesOf(text, r.marks?.[k]));
-    const looks = cellLooks(n, r.like.w.at, r.keep === true, r.body === true ? wdoc.sheet : null);
+    const own = cellLooks(n, r.like.w.at, r.keep === true, r.body === true ? wdoc.sheet : null);
+    const looks = wordsLike(n, own, r, wdoc.sheet);
     const fills = r.body === true ? r.texts.map((_, k) => r.fills?.[k] ?? "none") : r.fills;
     const opts = {
       like: r.like.w.at,

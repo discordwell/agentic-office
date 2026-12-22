@@ -19,6 +19,7 @@ import type { NewCell } from "./cells.ts";
 import { cellLooks, unmergeable } from "./cell-looks.ts";
 import { freshRow, rowAbove } from "./row-new.ts";
 import { widthRefusal } from "./row-width.ts";
+import { dressStates } from "./states.ts";
 
 export interface TableRun {
   /** null: rows with no table above them, a new table. */
@@ -291,6 +292,7 @@ export function diffTable(
 ): void {
   if (run.table === null) return;
   const base = rowsOf(view, group, run.table);
+  dressStates(view, run.rows, base, out);
   const width = (base[0]?.line as RowLine | undefined)?.cells.length ?? 0;
   const paired = run.rows.filter((e) => e.base !== null && !e.refused);
   const fresh = run.rows.filter((e) => e.base === null && !e.refused);

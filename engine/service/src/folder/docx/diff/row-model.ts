@@ -25,7 +25,7 @@ function headed(view: BaseView, r: RowBlock | undefined): boolean {
  * How many of a table's first rows are its header: those that repeat, but where every row of several does; else its
  * first where it alone looks like one beside the row below it.
  */
-function headRows(view: BaseView, rows: readonly RowBlock[]): number {
+export function headRows(view: BaseView, rows: readonly RowBlock[]): number {
   const body = rows.findIndex((r) => !r.header);
   if (body < 0) return rows.length === 1 ? 1 : 0;
   if (body > 0) return body;

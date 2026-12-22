@@ -99,6 +99,7 @@ export function freshRow(
     index,
     ...cellsOf(firstsOf(made)),
     ...(line.fills === undefined ? {} : { fills: line.fills }),
+    ...(e.cellsLike === undefined ? {} : { cellsLike: e.cellsLike }),
     ...(line.height === undefined ? {} : { heights: [line.height] }),
     ...(own === null ? {} : { like: own.anchor }),
     ...(model === null ? {} : { model }),

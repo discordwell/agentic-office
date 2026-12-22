@@ -7,6 +7,7 @@
 // that row, and one moved here from another table keeps its cells' looks, but for a cell of other words than its own
 // there, which takes its word's colours; where no cell holds its word, a copied row's keeps those it copies.
 import type { PieceNode, RowNode } from "@agentic-office/service/ao/deck";
+import { wordOf } from "@agentic-office/contracts/states";
 import { q } from "./change.ts";
 import {
   bodyOf,
@@ -16,7 +17,6 @@ import {
   rowWide,
   statesOf,
   varied,
-  wordOf,
   type Cell,
   type CodedColumn,
   type Sides,

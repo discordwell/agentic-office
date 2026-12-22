@@ -1,7 +1,7 @@
 // insert_blocks with `cells` or `rows`: rows at a row anchor, columns at a cell anchor, a new table at a paragraph
 // anchor. Each is resolved against the draft the batch applies to and refused, typed, before any write.
 import type { ReceiptNote, RefusalReason } from "@agentic-office/contracts";
-import type { InsertBlocks, MarkSpan, NewBlock, OpId, PartName } from "@agentic-office/types";
+import type { AnchorId, InsertBlocks, MarkSpan, NewBlock, OpId, PartName } from "@agentic-office/types";
 import type { TableLook } from "../revisions/write/index.ts";
 import { gridWidths, type WDoc } from "../wml/index.ts";
 import { found, locateTarget, refuse, type Context, type Found, type Target } from "./targets.ts";
@@ -94,18 +94,41 @@ function copiesIn(c: Context, t: Target, blocks: readonly NewBlock[]): Found<Pic
 function likeRow(c: Context, t: TableTarget, b: NewBlock, path: string): Found<GridRow> {
   if (b.like === undefined)
     return t.row === null ? refuse(issue(path, "no row", "a row anchor")) : found(t.row);
-  const located = locateTarget(c, b.like);
+  return rowNamed(c, t, b.like, `${path}.like`);
+}
+
+/** The row of the table that `like` names. */
+function rowNamed(c: Context, t: TableTarget, like: AnchorId, path: string): Found<GridRow> {
+  const located = locateTarget(c, like);
   if (!located.ok) return located;
-  const row = t.grid.rows.find((r) => r.anchor === b.like);
+  const row = t.grid.rows.find((r) => r.anchor === like);
   return row === undefined
     ? refuse(
         issue(
-          `${path}.like`,
-          `{${b.like}} is not a row of table {${t.grid.anchor}}`,
+          path,
+          `{${like}} is not a row of table {${t.grid.anchor}}`,
           "a row of the same table",
         ),
       )
     : found(row);
+}
+
+/** The rows whose cells give a new row's words their looks (NewBlock.cellsLike). */
+function cellRows(
+  c: Context,
+  t: TableTarget,
+  b: NewBlock,
+  path: string,
+): Found<Pick<PlannedRow, "cellsLike">> {
+  if (b.cellsLike === undefined) return found({});
+  const rows: (GridRow | "plain" | null)[] = [];
+  for (const [k, like] of b.cellsLike.entries()) {
+    const own = like === null || like === "plain";
+    const row = own ? null : rowNamed(c, t, like as AnchorId, `${path}.cellsLike[${k}]`);
+    if (row !== null && !row.ok) return row;
+    rows.push(row === null ? (like as "plain" | null) : row.value);
+  }
+  return found({ cellsLike: rows });
 }
 
 function resolveRows(
@@ -135,8 +158,11 @@ function resolveRows(
     const spans = [spanOf(n, anchorRow.w.at), spanOf(n, like.value.w.at)];
     const stop = pendingIn(c, t.story.story.part, spans, t.anchor) ?? shapesIn(c, [t.anchor]);
     if (stop !== null) return refuse(stop);
+    const words = cellRows(c, tt.value, b, path);
+    if (!words.ok) return words;
     rows.push({
       ...shaped.value,
+      ...words.value,
       ...(b.cellMarks === undefined ? {} : { marks: b.cellMarks }),
       ...(b.fills === undefined ? {} : { fills: b.fills }),
       ...(b.kept === true ? { keep: true as const } : {}),

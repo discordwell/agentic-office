@@ -254,6 +254,8 @@ export type FolderChange =
       readonly marks?: readonly (readonly MarkSpan[])[];
       /** A new row's cells' fills, as NewBlock.fills. */
       readonly fills?: readonly (string | null)[];
+      /** The rows whose words' looks a new row's cells take, as NewBlock.cellsLike. */
+      readonly cellsLike?: readonly (AnchorId | "plain" | null)[];
       /** A new row's height its line writes, as NewBlock.heights; absent: the row it copies'. */
       readonly heights?: readonly (RowHeight | null)[];
       /** The field tokens the new cells copy, each a copy of a field of the body (NewBlock.fields). */
@@ -429,6 +431,8 @@ export type FolderNote =
   | { readonly note: "style_line_back"; readonly at: LineAt; readonly style: string }
   /** A link the save did not write, though it wrote the rest of its line: why, and what to write (diff/link-check.ts). */
   | { readonly note: "link_left"; readonly at: LineAt; readonly said: string }
+  /** A cell's look that went with its new words, as its table colours them, or did not: what it is (diff/states.ts). */
+  | { readonly note: "state_look"; readonly at: LineAt; readonly said: string }
   /** A table's ⟦table · …⟧ typed with a count its row lines do not give, and the counts they give (diff/table-tag.ts). */
   | { readonly note: "table_counted"; readonly at: LineAt; readonly words: string }
   /**
@@ -592,6 +596,7 @@ export const FolderNoteSchema: Schema<FolderNote> = z.union([
   }),
   z.strictObject({ note: z.literal("style_line_back"), at: LineAtSchema, style: z.string() }),
   z.strictObject({ note: z.literal("link_left"), at: LineAtSchema, said: z.string() }),
+  z.strictObject({ note: z.literal("state_look"), at: LineAtSchema, said: z.string() }),
   z.strictObject({ note: z.literal("table_counted"), at: LineAtSchema, words: z.string() }),
   z.strictObject({
     note: z.literal("label_computed"),

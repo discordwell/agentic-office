@@ -17,6 +17,8 @@ export interface PlannedRow {
   readonly marks?: readonly (readonly MarkSpan[])[];
   /** Each cell's fill, as NewBlock.fills gives them. */
   readonly fills?: readonly (string | null)[];
+  /** The row whose cell in its place gives each cell's words their look, as NewBlock.cellsLike asks; null: `like`'s. */
+  readonly cellsLike?: readonly (GridRow | "plain" | null)[];
   /** Its cells kept with the row after it, as NewBlock.kept asks. */
   readonly keep?: true;
   /** Its height, as NewBlock.heights gives it; absent: the copied row's. */

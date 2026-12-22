@@ -224,6 +224,7 @@ function block(b: NewBlock): unknown[] {
     : [];
   const copy = b.copy === true ? [b.moved === true ? "moved" : "copy"] : [];
   const fills = b.fills === undefined ? [] : [["fills", ...b.fills]];
+  const like = b.cellsLike === undefined ? [] : [["cellsLike", ...b.cellsLike]];
   const section =
     b.section === undefined
       ? []
@@ -240,6 +241,7 @@ function block(b: NewBlock): unknown[] {
     ...cells,
     ...copy,
     ...fills,
+    ...like,
     ...section,
   ];
 }

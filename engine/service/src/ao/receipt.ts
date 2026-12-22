@@ -229,6 +229,14 @@ function passagesMarked(notes: readonly FolderNote[]): string[] {
   );
 }
 
+/** What each cell's look is that went with its new words, or did not, one line for the cells of which it says the same. */
+function statesSaid(notes: readonly FolderNote[]): string[] {
+  const looks = notes.flatMap((n) => (n.note === "state_look" ? [n] : []));
+  return [...new Set(looks.map((n) => n.said))].map(
+    (said) => `- note: ${where(looks.filter((n) => n.said === said).map((n) => n.at))}: ${said}`,
+  );
+}
+
 /**
  * The plain quotes, apostrophes, spaces and dots the agent typed in kept words where the file has a curly, no-break or
  * one-character form, which stays as the file has it (diff/lookalike.ts): named, as no other line says it.
@@ -574,6 +582,7 @@ export function aoReceipt(
     ...unsaidLines(r.notes, r.mode === "tracked"),
     ...linesBack(r.notes),
     ...passagesMarked(r.notes),
+    ...statesSaid(r.notes),
     ...lookalikesKept(r.notes),
     ...unshownLines(r.unshown ?? []),
   ];

@@ -3,6 +3,7 @@
 // read as the save leaves it, or as the base held it where the save deletes its row or changes its words and names no
 // colour for it, so a state the save takes off every row that stays still shows its colour. The deck's other tables
 // answer for a word this one lacks, where a column of theirs colours the same words alike or has the same heading.
+import { isFigure, wordOf } from "@agentic-office/contracts/states";
 import { allPieces, type PieceNode, type RowNode, type SlideDoc } from "@agentic-office/service/ao/deck";
 import { entriesOf } from "./diff-cells.ts";
 
@@ -37,8 +38,6 @@ export interface Sides {
   readonly piece: PieceNode;
   readonly now: PieceNode;
 }
-
-export const wordOf = (text: string): string => text.replace(/\*+/gu, "").trim().toLowerCase();
 
 const keyOf = (t: Tint): string => `${t.fill ?? ""}|${t.ink ?? ""}`;
 const tinted = (x: Cell): boolean => x.tint.fill !== null || x.tint.ink !== null;
@@ -127,9 +126,6 @@ const single = (cells: readonly Cell[]): boolean => {
     return had === undefined || had === keyOf(x.tint);
   });
 };
-
-/** A figure, a date or a share: its colour says how much, which another figure's cannot. */
-export const isFigure = (word: string): boolean => /^[^\p{L}]*\d/u.test(word);
 
 /** What a column's own cells leave open: which column it is, and whether its table's rows are each one colour. */
 interface Column {

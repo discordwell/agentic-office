@@ -7,9 +7,10 @@
 import { allPieces, parseSlide, type PieceNode, type RowNode, type SlideDoc } from "@agentic-office/service/ao/deck";
 import type { Noted, Problem } from "./change.ts";
 import { knownOf, type DeckBase } from "./folder.ts";
-import { wordOf } from "./states.ts";
 
-const words = (r: RowNode): string[] => r.cells.map((x) => wordOf(x.text));
+/** A cell's words without their bold marks and case, a symbol with them: a row with another symbol is another row. */
+const plainOf = (text: string): string => text.replace(/\*+/gu, "").trim().toLowerCase();
+const words = (r: RowNode): string[] => r.cells.map((x) => plainOf(x.text));
 
 /** The base's column each column now is, by its place, null for a new one; null where the headings do not say. */
 function columnsNow(base: readonly RowNode[], now: readonly RowNode[]): (number | null)[] | null {
@@ -98,7 +99,7 @@ function named(was: PieceNode, now: PieceNode, elsewhere: ReadonlySet<string>): 
   if (gone.length === 0 || typed.length === 0 || (whole && gone.length < was.rows.length)) return out;
   const columns = columnsNow(was.rows, whole ? now.rows : [...now.rows, ...was.rows]);
   if (columns === null) return out;
-  const old = gone.map((r) => columns.map((k) => (k === null ? "" : wordOf(r.cells[k]?.text ?? ""))));
+  const old = gone.map((r) => columns.map((k) => (k === null ? "" : plainOf(r.cells[k]?.text ?? ""))));
   const is = typed.map((r) => words(r).map((w, k) => (columns[k] === null ? "" : w)));
   standsFor(old, is, whole).forEach((i, j) => {
     const row = i === null ? undefined : gone[i];

@@ -9,7 +9,8 @@ import { styledProps, type StyleSheet } from "../styles/index.ts";
 import { child, children, wVal, type Named, type WPara } from "../wml/index.ts";
 import { toggleOn } from "../wml/names.ts";
 import { elementRange, TOKEN } from "../xml/index.ts";
-import type { GridSlot } from "./table-grid.ts";
+import type { GridRow, GridSlot } from "./table-grid.ts";
+import type { PlannedRow } from "./table-rows.ts";
 import { firstRun } from "./usual.ts";
 
 /** In CT_RPr's order. */
@@ -105,6 +106,33 @@ export function cellLooks(
         pPr: own.join(""),
       };
     });
+}
+
+/**
+ * A new row's cells' looks `own`, each cell whose words take another cell's look with that of row `cellsLike` names in
+ * its place, or of the copied row less its bold and colour for "plain"; its paragraph stays as the copied row has it.
+ */
+export function wordsLike(
+  n: Named,
+  own: readonly CellLook[],
+  row: Pick<PlannedRow, "like" | "cellsLike">,
+  sheet: StyleSheet,
+): readonly CellLook[] {
+  const { cellsLike } = row;
+  if (cellsLike === undefined) return own;
+  const looks = new Map<GridRow | "plain", CellLook[]>();
+  const of = (like: GridRow | "plain"): CellLook[] => {
+    const had = looks.get(like);
+    if (had !== undefined) return had;
+    const made = like === "plain" ? cellLooks(n, row.like.w.at, false, sheet) : cellLooks(n, like.w.at);
+    looks.set(like, made);
+    return made;
+  };
+  return own.map((look, k) => {
+    const like = cellsLike[k] ?? null;
+    const { run, mark } = (like === null ? undefined : of(like)[k]) ?? look;
+    return { ...look, run, ...(mark === undefined ? {} : { mark }) };
+  });
 }
 
 /** Paragraph `p`'s own w:keepNext where it keeps it with the next, else -1. */

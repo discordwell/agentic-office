@@ -40,6 +40,7 @@ export const OTHER_NOTES: {
     | "label_computed"
     | "style_line_back"
     | "link_left"
+    | "state_look"
     | "passage_language"
   >]: string;
 } = {

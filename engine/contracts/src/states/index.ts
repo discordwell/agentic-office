@@ -1,0 +1,116 @@
+// What the looks of a table's cells say of their words: in a column whose words each have one look and two of them a
+// colour of their own (Red, Amber and Green, each filled), a cell's look is its word's, so a cell given another word
+// takes the look that word has. The cells of other columns may go with such a word too, as where a whole row is in its
+// state's colour. A Word table, a sheet and a deck's table read their cells by the same words here.
+
+/** A cell's words as a state: its folder's bold marks, a symbol before or after them and their case left out. */
+export const wordOf = (text: string): string => {
+  const words = text.replace(/\*+/gu, "").trim();
+  const bare = words.replace(/^[\p{So}\uFE0F\s]+|[\p{So}\uFE0F\s]+$/gu, "");
+  return (bare === "" ? words : bare).toLowerCase();
+};
+
+/** A figure, a date or a share: its colour says how much, which another figure's cannot. */
+export const isFigure = (word: string): boolean => /^[^\p{L}]*\d/u.test(word);
+
+/** Whether a cell's new words hold its old ones whole: "Amber, late" says still what "Amber" did. */
+export const holds = (words: string, word: string): boolean =>
+  word !== "" && ` ${words.replace(/[^\p{L}\p{N}]+/gu, " ")} `.includes(` ${word} `);
+
+/** One body cell: its word (wordOf), its own fill and its words' own colour, "" for none, and their whole look as a key. */
+export interface StateCell {
+  readonly word: string;
+  readonly fill: string;
+  readonly ink: string;
+  readonly words: string;
+}
+type Rows = readonly (readonly (StateCell | null)[])[];
+
+/** What the looks of one column's cells go with. */
+export interface StateColumn {
+  /** The column whose words they go with: its own, or that of its rows' states. */
+  readonly by: number;
+  /** The first row that shows each word's look. */
+  readonly rows: ReadonlyMap<string, number>;
+  /** A word stands on two rows: the looks are the words' for sure, and a word no row has has none. */
+  readonly sure: boolean;
+  /** Its cells' fills differ, and go with the words. */
+  readonly fill: boolean;
+  /** Its words' looks differ. */
+  readonly words: boolean;
+}
+
+/** Column `c`'s look `part` for each word of column `k`; null where a word has two. */
+function byWord(rows: Rows, k: number, c: number, part: "fill" | "ink"): Map<string, string> | null {
+  const out = new Map<string, string>();
+  for (const row of rows) {
+    const [key, cell] = [row[k], row[c]];
+    if (key == null || cell == null || key.word === "") continue;
+    const had = out.get(key.word);
+    if (had !== undefined && had !== cell[part]) return null;
+    out.set(key.word, cell[part]);
+  }
+  return out;
+}
+
+/** Whether two words at least each have a colour of their own. */
+const colours = (by: ReadonlyMap<string, string> | null): boolean =>
+  by !== null && new Set([...by.values()].filter((v) => v !== "")).size > 1;
+
+const differ = (values: readonly (string | undefined)[]): boolean => new Set(values).size > 1;
+
+function goes(rows: Rows, k: number, c: number): StateColumn | null {
+  const fills = byWord(rows, k, c, "fill");
+  const filled = colours(fills);
+  if (!filled && !colours(byWord(rows, k, c, "ink"))) return null;
+  const at = new Map<string, number>();
+  let sure = false;
+  rows.forEach((row, i) => {
+    const word = row[k]?.word ?? "";
+    if (word === "" || row[c] == null) return;
+    if (at.has(word)) sure = true;
+    else at.set(word, i);
+  });
+  if (!sure && [...at.keys()].some(isFigure)) return null;
+  const cells = rows.flatMap((r) => r[c] ?? []);
+  return {
+    by: k,
+    rows: at,
+    sure,
+    fill: fills !== null && differ([...fills.values()]),
+    words: differ(cells.map((x) => x.words)),
+  };
+}
+
+/** Rows shaded by turns, each in one of two fills: stripes, which say nothing of a word. */
+function striped(rows: Rows): boolean {
+  const fills = rows.map((r) => [...new Set(r.flatMap((x) => (x === null ? [] : [x.fill])))]);
+  return (
+    rows.length > 2 &&
+    fills.every((f, i) => f.length === 1 && (i < 2 || f[0] === fills[i - 2]?.[0])) &&
+    fills[0]?.[0] !== fills[1]?.[0]
+  );
+}
+
+/**
+ * What the looks of each column go with, null where they go with no words: its own words, else those of the column of
+ * its rows' states, the one with the fewest words, the last of equals. `cells`: the body rows', null for one that is
+ * merged into another.
+ */
+export function stateColumns(cells: Rows): (StateColumn | null)[] {
+  const rows = striped(cells) ? cells.map((r) => r.map((x) => x && { ...x, fill: "" })) : cells;
+  const places = [...Array(Math.max(0, ...rows.map((r) => r.length))).keys()];
+  const plain = places.filter((k) => !rows.some((r) => isFigure(r[k]?.word ?? "")));
+  const coloured = (c: number): boolean =>
+    (["fill", "ink"] as const).some((part) => new Set(rows.flatMap((r) => r[c]?.[part] || [])).size > 1);
+  return places.map((c) => {
+    if (!coloured(c)) return null;
+    const own = goes(rows, c, c);
+    if (own?.sure === true) return own;
+    const beside = plain
+      .flatMap((k) => (k === c ? [] : (goes(rows, k, c) ?? [])))
+      .filter((s) => s.sure)
+      .sort((a, b) => a.rows.size - b.rows.size || b.by - a.by);
+    return beside[0] ?? own;
+  });
+}

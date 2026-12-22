@@ -39,6 +39,8 @@ export interface Entry {
   reform?: boolean;
   /** A new item line typed with a bullet sign after "- ": it lists as bullets, under a numbered item too (list-plan.ts). */
   bullet?: true;
+  /** A new row's cells whose words take their state's look (states.ts), as NewBlock.cellsLike. */
+  cellsLike?: readonly (AnchorId | "plain" | null)[];
   /** A moved line the save refused: its block stays where the base has it, not where this line stands. */
   away?: boolean;
   /** The look words read off the line (looks.ts). */

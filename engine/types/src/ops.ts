@@ -101,6 +101,11 @@ export interface NewBlock {
   /** A new row's cells' fills, six hex digits or "none", in the order of `cells`; null takes the copied cell's. */
   readonly fills?: readonly (string | null)[];
   /**
+   * A new row's cells whose words take the look of the cell in their place of another row of the table, by its anchor,
+   * or none ("plain": not bold, in no colour of their own); null: the look of the row it copies.
+   */
+  readonly cellsLike?: readonly (AnchorId | "plain" | null)[];
+  /**
    * A new row whose `like` is a header row, the only row to copy, is a body row of it: it takes the header's borders,
    * widths and paragraphs, not its shading, bold, text colour or repeating.
    */

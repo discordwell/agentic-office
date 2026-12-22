@@ -6,9 +6,10 @@
 // the old (Amber, late) and where the save renames the state: every cell of the word changed to one new word, wherever
 // more than one stays, under a new heading, or in a table most of whose words change, as in a translation.
 import { matchText } from "@agentic-office/contracts/marks";
+import { holds, isFigure, wordOf } from "@agentic-office/contracts/states";
 import { change, q, type At, type Change } from "./change.ts";
 import { keyColumn, tintSaid, whereSaid } from "./row-look.ts";
-import { bodyOf, hasHeader, isFigure, rowWide, statesOf, wordOf, wordsNow, type Cell, type CodedColumn, type Sides, type Tint } from "./states.ts";
+import { bodyOf, hasHeader, rowWide, statesOf, wordsNow, type Cell, type CodedColumn, type Sides, type Tint } from "./states.ts";
 
 /** A cell whose words the save changes: its anchor, its row's line, and its words before and after. */
 export interface Reworded {
@@ -40,8 +41,6 @@ function sure(states: readonly Cell[]): boolean {
       marks.length === states.length)
   );
 }
-
-const holds = (a: string, b: string): boolean => b !== "" && ` ${a.replace(/[^\p{L}\p{N}]+/gu, " ")} `.includes(` ${b} `);
 
 /** Whether more than half of the table's cells with words, its header's too, have others now. */
 function rewritten({ piece, now }: Sides): boolean {
