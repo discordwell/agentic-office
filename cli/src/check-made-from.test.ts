@@ -194,3 +194,13 @@ it("holds a new deck, PDF and Word file that is a small part of a longer one aga
     MAYBE_OTHERS,
   ]);
 });
+
+it("holds a new deck in another language, with the old one's names, against the one whose slides it has", async () => {
+  const deck = (say: (text: string) => string, notes: boolean): Uint8Array =>
+    smallDeck("Orchard", parts.map(([title, said], i) => ({ layout: "Title Only", ...(notes ? { notes: [say(`Ask who sees to ${title}.`)] } : {}), pieces: [titleOf(say(title)), boxOf("Text", 2 + i / 10, say(said)), boxOf("Month", 4 + i / 10, say(`Month ${i + 3}`))] })));
+  writeFileSync(at("Year.pptx"), deck((t) => t, true));
+  writeFileSync(at("Letter.pptx"), smallDeck("Letter", [{ layout: "Title Only", pieces: [titleOf("Dear grower"), boxOf("Text", 2, "The rent falls due in June.")] }]));
+  request();
+  writeFileSync(at("Year, translated.pptx"), deck((t) => t.replace(/(?<!\p{L})\p{Ll}+/gu, (w) => [...w].toReversed().join("")), false));
+  expect((await checked("Year, translated.pptx")).slice(0, 2)).toEqual(["Year, translated.pptx against Year.pptx, the worst first:", expect.stringContaining("6 slides' speaker notes")]);
+});
