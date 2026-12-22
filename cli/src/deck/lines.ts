@@ -296,7 +296,8 @@ const keepsLine = (c: Change): boolean =>
   c.copied === undefined &&
   c.tool !== "doc.delete" &&
   !isMasterRemove(c) &&
-  !["delete", "deleteRow", "deleteColumn", "remove"].some((k) => k in c.op);
+  c.op.remove !== true &&
+  !["delete", "deleteRow", "deleteColumn"].some((k) => k in c.op);
 
 /**
  * A new slide's file the save kept but made no slide of, named again when the save numbered the slides' files again:

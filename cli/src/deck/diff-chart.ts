@@ -286,9 +286,11 @@ function seriesOps(
     ...(format === null ? [] : [`number format set to ${format}`]),
   ].join("; ");
   const line = data ? (now.series[0]?.line ?? now.categories?.line) : (now.numberFormat ?? now.series[0])?.line;
+  // One op sends them all, so they are written together, and where it is refused each stays as typed.
+  const lines = [now.categories, ...now.series].flatMap((x) => x?.line ?? []);
   out.push(
     change(
-      data ? pointsAt(c, now, line ?? null) : { file: c.file, line: line ?? null },
+      data ? (now.rows ?? { file: c.file, line: line ?? null, lines }) : { file: c.file, line: line ?? null },
       `{${c.chart}} ${what}`,
       "deck.chart",
       {
