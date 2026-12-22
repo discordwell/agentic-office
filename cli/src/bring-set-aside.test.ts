@@ -37,8 +37,10 @@ describe("a change set aside in a comment", () => {
     expect(comments(file)).toEqual([
       `Agent ${SAVED}: Caspian Threlfall suggested: replace "about 4,000" with "nearly 5,000"`,
     ]);
-    expect(bodyLines(file)).toContain(
-      '  ↳ comment #1 by Agent on "about 4,500" (turn "comment" into "pending" to make it Caspian Threlfall\'s change): Caspian Threlfall suggested: replace "about 4,000" with "nearly 5,000"',
+    expect(bodyLines(file)).toContainEqual(
+      expect.stringMatching(
+        /^ {2}↳ comment #1 by Agent on "about 4,500".*: Caspian Threlfall suggested: replace "about 4,000" with "nearly 5,000"$/u,
+      ),
     );
     turn(file, ours("Agent"), "comment", "pending");
     const back = await runAo(["save", file], {});

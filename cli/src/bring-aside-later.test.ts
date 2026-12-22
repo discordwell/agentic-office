@@ -15,8 +15,10 @@ describe("a set-aside change taken later", () => {
   it("names on its ↳ line the one edit that makes it the reviewer's change", async () => {
     const file = pondRules("Pond rules.docx");
     expect((await runAo(["bring", file, wenna(), caspian()], {})).exit).toBe(0);
-    expect(bodyLines(file)).toContain(
-      '  ↳ comment #1 by Agent on "about 4,500" (turn "comment" into "pending" to make it Caspian Threlfall\'s change): Caspian Threlfall suggested: replace "about 4,000" with "nearly 5,000"',
+    expect(bodyLines(file)).toContainEqual(
+      expect.stringMatching(
+        /^ {2}↳ comment #1 by Agent on "about 4,500".*: Caspian Threlfall suggested: replace "about 4,000" with "nearly 5,000"$/u,
+      ),
     );
     turn(file, (l) => l.includes("Caspian Threlfall suggested"), "comment", "pending");
     const saved = await runAo(["save", file], {});
@@ -32,11 +34,11 @@ describe("a set-aside change taken later", () => {
     expect((await runAo(["bring", file, wenna()], {})).exit).toBe(0);
     turn(file, hers, "pending", "comment");
     expect((await runAo(["save", file], {})).exit).toBe(0);
-    const at = bodyLines(file).findIndex((l) => l.includes("Wenna Polglaze suggested")) + 1;
-    expect(at).toBeGreaterThan(0);
     editBody(file, (ls) => ls.map((l) => l.replace("about 4,000 litres", "about 4,500 litres")));
     const typed = await runAo(["save", file, "--track"], {});
     expect(typed.exit, typed.text).toBe(0);
+    const at = bodyLines(file).findIndex((l) => l.includes("Wenna Polglaze suggested")) + 1;
+    expect(at).toBeGreaterThan(0);
     expect(typed.text).toContain(
       `"4,500", typed by this save, is what comment #1 (body.md line ${at}) says Wenna Polglaze suggested; this save wrote it as yours. To make it Wenna Polglaze's change instead, under their name and date, and keep the rest of this save: write "4,000" again where this save typed "4,500" and save, then turn that ↳ line's "comment" into "pending" and save.`,
     );

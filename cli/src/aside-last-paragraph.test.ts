@@ -37,14 +37,14 @@ describe("a line under the last paragraph that a save does not write", () => {
     turn(file, (l) => l.includes("by Jory Pascoe"), "pending", "comment");
     expect((await runAo(["save", file], {})).exit).toBe(0);
     expect(undated(file)).toEqual(['Agent: Jory Pascoe suggested: delete " night"']);
-    turn(file, (l) => l.includes("to make it Jory Pascoe's change"), "comment", "pending");
+    turn(file, (l) => l.includes(": Jory Pascoe suggested: "), "comment", "pending");
     editBody(file, weekly);
     const held = await runAo(["save", file], {});
     expect(held.exit, held.text).toBe(1);
     expect(held.text).toContain("a save with no other edit makes the change");
     const lines = laidOut(file);
     expect(lines.at(-3)).toMatch(/^\{[0-9a-z]{6}\} Bring a lamp to the night walk\.$/u);
-    expect(lines.at(-2)).toMatch(/^ {2}↳ pending #1 by Agent on " night" .*Jory Pascoe suggested: delete " night"$/u);
+    expect(lines.at(-2)).toMatch(/^ {2}↳ pending #1 by Agent on " night".*: Jory Pascoe suggested: delete " night"$/u);
     const next = await runAo(["save", file], {});
     expect(next.exit, next.text).toBe(0);
     expect(marks(mainXml(file))).toEqual(['del Jory Pascoe 2025-07-21T08:45:00Z " night"']);

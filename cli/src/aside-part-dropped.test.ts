@@ -1,6 +1,6 @@
 // A change set aside, then the file saved by another tool that drops part of what ao keeps of it, turns back as the
 // reviewer's change. Dropped comment durableIds (commentsIds.xml and commentsExtensible.xml): the set-aside is found
-// by its comment's paraId, its note shown, and the change keeps the reviewer's own date. The set-aside part dropped:
+// by its comment's paraId, and the change keeps the reviewer's own date. The set-aside part dropped:
 // the save's own comment in ao's words is still taken, dated as the comment, the only date the file keeps.
 import { readFileSync, writeFileSync } from "node:fs";
 import {
@@ -70,13 +70,13 @@ async function asideThenDropped(ends: readonly string[]): Promise<string> {
 
 const IDS = ["/commentsIds.xml", "/commentsExtensible.xml"];
 const PART = ["/item1.xml", "/itemProps1.xml", "/item1.xml.rels"];
-const note = (l: string): boolean => l.includes("(turn \"comment\" into \"pending\" to make it Tegwin Sarre's change)");
+const said = (l: string): boolean => l.endsWith(': Tegwin Sarre suggested: replace "30" with "35"');
 
 describe("a set-aside whose comments' durableIds another tool dropped", () => {
-  it("shows its note, and turned back is Tegwin's change under his own date", async () => {
+  it("is in its line, and turned back is Tegwin's change under his own date", async () => {
     const file = await asideThenDropped(IDS);
     expect(mainXml(file, "/word/commentsIds.xml")).toBe("");
-    expect(bodyLines(file).filter(note)).toHaveLength(1);
+    expect(bodyLines(file).filter(said)).toHaveLength(1);
     turn(file, (l) => l.includes("↳ comment #1 by Agent"), "comment", "pending");
     const back = await runAo(["save", file], {});
     expect(back.exit, back.text).toBe(0);

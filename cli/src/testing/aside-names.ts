@@ -63,7 +63,4 @@ export function olderForm(name: string): string {
 
 /** The ↳ comment line that says `name`'s change. */
 export const asideLine = (file: string, name: string): string =>
-  bodyLines(file).find((l) => /^\s*↳ comment #/u.test(l) && l.includes(`${name}'s change)`)) ?? "";
-
-/** The note after a set-aside change's quote, naming whose it is. */
-export const NOTE = (name: string): string => `(turn "comment" into "pending" to make it ${name}'s change)`;
+  bodyLines(file).find((l) => /^\s*↳ comment #/u.test(l) && l.includes(`: ${name} suggested: `)) ?? "";

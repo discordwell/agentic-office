@@ -1,5 +1,5 @@
 // A reviewer's display name can hold brackets, a colon or quote marks, and the ↳ comment line of their change set
-// aside prints it twice: in the note after the quote and in the comment's words. Turned into "pending" or "accept",
+// aside prints it in the comment's words. Turned into "pending" or "accept",
 // that line makes the change again under the reviewer's whole name and own date: a change the folder set aside, one
 // under a session name with a colon or with the ` on "` a quote follows, and a clash's side that ao bring set aside. A
 // comment under the reviewer's own name in ao's older words is theirs, as a person writes the same: read whole, and
@@ -13,7 +13,6 @@ import {
   fee,
   FORMS,
   DAY,
-  NOTE,
   olderForm,
   saved,
   setAside,
@@ -32,7 +31,8 @@ describe("a set-aside change of a reviewer whose name holds brackets, a colon or
       it(`comes back under their name and date in one save, its line turned into "pending" (${form}${flags.length > 0 ? ", tracked" : ""})`, async () => {
         const file = await setAside(name, flags);
         const line = asideLine(file, name);
-        expect(line).toContain(`on "340" ${NOTE(name)}: ${name} suggested: replace "340" with "365"`);
+        expect(line).toContain(' on "340"');
+        expect(line.endsWith(`: ${name} suggested: replace "340" with "365"`), line).toBe(true);
         turn(file, (l) => l === line, "comment", "pending");
         const s = await runAo(["save", file, ...flags], {});
         expect(s.exit, s.text).toBe(0);
@@ -55,7 +55,7 @@ describe("a set-aside change of a reviewer whose name holds brackets, a colon or
     const [name, session] = ["Brannoc Udy (Kelpwork)", "Capstan: Pellam Ruan (Slipway)"];
     const file = await setAside(name, ["--author", session]);
     const line = asideLine(file, name);
-    expect(line).toMatch(/^ {2}↳ comment #1 by Capstan: Pellam Ruan \(Slipway\) on "340" \(turn /u);
+    expect(line).toMatch(/^ {2}↳ comment #1 by Capstan: Pellam Ruan \(Slipway\) on "340"/u);
     turn(file, (l) => l === line, "comment", "pending");
     await saved(file, ["--author", session]);
     expect(authored(file)).toEqual(theirs(name));
@@ -66,7 +66,7 @@ describe("a set-aside change of a reviewer whose name holds brackets, a colon or
       const [name, session] = ["Brannoc Udy (Kelpwork)", 'Tallyroom on "B"'];
       const file = await setAside(name, ["--author", session]);
       const line = asideLine(file, name);
-      expect(line).toMatch(/^ {2}↳ comment #1 by Tallyroom on "B" on "340" \(turn /u);
+      expect(line).toMatch(/^ {2}↳ comment #1 by Tallyroom on "B" on "340"/u);
       turn(file, (l) => l === line, "comment", verb);
       await saved(file, ["--author", session]);
       expect(authored(file)).toEqual(verb === "pending" ? theirs(name) : []);
@@ -104,7 +104,7 @@ describe("the side of a clash that ao bring set aside, its reviewer's name holdi
     const theirsCopy = wordFile("Dues (theirs).docx", [other, SLIP].join(""));
     expect((await runAo(["bring", file, mine, theirsCopy], {})).exit).toBe(0);
     const line = asideLine(file, aside);
-    expect(line).toContain(`${NOTE(aside)}: ${aside} suggested: replace "340 for" with "365 from"`);
+    expect(line.endsWith(`: ${aside} suggested: replace "340 for" with "365 from"`), line).toBe(true);
     turn(file, (l) => l === line, "comment", "pending");
     await saved(file, []);
     expect(authored(file)).toEqual([`del ${aside} ${later} "340 for"`, `ins ${aside} ${later} "365 from"`]);

@@ -123,7 +123,7 @@ describe("↳ lines read as what they say", () => {
   it("attach: a set-aside change's comment, its author's name with a colon and its reviewer's with brackets, as written and turned, by the kind, state, verb and number the diff reads", () => {
     const [author, reviewer] = ["Wicket: Ysolde Quillet", "Iselt Varrow (Brine (Hulks))"];
     const text = `${reviewer} suggested: replace "30 days" with "45 days"`;
-    const comment = `comment #2 by ${author} on "30 days" (turn "comment" into "pending" to make it ${reviewer}'s change): ${text}`;
+    const comment = `comment #2 by ${author} on "30 days": ${text}`;
     expect(readAttach(comment)).toMatchObject({ k: "comment", state: "comment", id: "2" });
     expect(readAttach(comment.replace("comment #", "pending #"))).toMatchObject({ k: "take", verb: "pending", id: "2" });
   });

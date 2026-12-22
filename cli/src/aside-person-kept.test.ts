@@ -54,7 +54,7 @@ const paraOf = (file: string, words: string): string => {
 /** Senara's set-aside turned into her change, in a fresh layout of the file another program saved. */
 async function takeSenara(file: string): Promise<string> {
   expect((await runAo(["open", file], {})).exit).toBe(0);
-  turn(file, (l) => l.includes("to make it Senara Jewell's change"), "comment", "pending");
+  turn(file, (l) => l.includes(": Senara Jewell suggested: "), "comment", "pending");
   const s = await runAo(["save", file], {});
   expect(s.exit, s.text).toBe(0);
   expect(marks(mainXml(file))).toEqual([

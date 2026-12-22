@@ -43,7 +43,7 @@ describe("ao bring, where two reviewers change the same words", () => {
     expect(bodyLines(file)).toEqual(
       expect.arrayContaining([
         expect.stringMatching(
-          /^\s*↳ comment #\d+ by Agent on "[^"]*" \([^()]*\): Caspian Threlfall suggested: replace "about 4,000" with "nearly 5,000"$/u,
+          /^\s*↳ comment #\d+ by Agent on "[^"]*".*: Caspian Threlfall suggested: replace "about 4,000" with "nearly 5,000"$/u,
         ),
       ]),
     );

@@ -1,6 +1,6 @@
 // A change set aside is turned back under the reviewer the file keeps for it, whatever that reviewer's name holds: a
 // display name that holds the set-aside comment's own sentence, ` suggested: replace "12" with "4"`, is printed whole
-// in the note and gets its change back, under its name and date.
+// in its line and gets its change back, under its name and date.
 import { afterEach, describe, expect, it } from "vitest";
 import { runAo } from "./cli.ts";
 import { bodyLines, removeCopies } from "./testing/files.ts";
@@ -27,10 +27,10 @@ async function setAside(): Promise<string> {
 }
 
 describe("a set-aside change whose reviewer's name holds the comment's own sentence", () => {
-  it("names the whole reviewer in its line's note", async () => {
+  it("names the whole reviewer in its line", async () => {
     const file = await setAside();
     const line = bodyLines(file).find((l) => l.includes("↳ comment #1"));
-    expect(line).toContain(`(turn "comment" into "pending" to make it ${NAME}'s change)`);
+    expect(line).toContain(`: ${NAME} suggested: replace "12" with "15"`);
   });
 
   it("is turned back into the reviewer's change, under the name and date the file had", async () => {

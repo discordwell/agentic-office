@@ -31,6 +31,10 @@ async function setAside(name: string, first: string, flags: readonly string[]): 
   return file;
 }
 
+/** The line the comment is on in the folder as a save laid it out. */
+const lineNow = (file: string): number =>
+  bodyLines(file).findIndex((l) => l.includes("Tegen Pascoe suggested")) + 1;
+
 const advice = (said: string, at: number, back: string): string =>
   `${said} by this save, is what comment #1 (body.md line ${at}) says Tegen Pascoe suggested; this save wrote it as yours. To make it Tegen Pascoe's change instead, under their name and date, and keep the rest of this save: ${back} and save, then turn that ↳ line's "comment" into "pending" and save.`;
 
@@ -39,11 +43,10 @@ describe("a save that types a set-aside change's words beside other edits", () =
     it(`advises edits that keep the rest of the save, and followed, they do${flags.length > 0 ? " (tracked)" : ""}`, async () => {
       const toll = p(r("The toll is "), del(11, TEGEN, "40"), ins(12, TEGEN, "45"), r(" pence a cart."));
       const file = await setAside("tolls.docx", toll, flags);
-      const at = bodyLines(file).findIndex((l) => l.includes("Tegen Pascoe suggested")) + 1;
       swap(file, "toll is 40 pence", "toll is 45 pence");
       swap(file, "at six each", "at seven each");
       const typed = await saved(file, flags);
-      expect(typed).toContain(advice('"45", typed', at, 'write "40" again where this save typed "45"'));
+      expect(typed).toContain(advice('"45", typed', lineNow(file), 'write "40" again where this save typed "45"'));
       swap(file, "toll is 45 pence", "toll is 40 pence");
       await saved(file, flags);
       turn(file, (l) => l.includes("Tegen Pascoe suggested"), "comment", "pending");
@@ -58,11 +61,10 @@ describe("a save that types a set-aside change's words beside other edits", () =
   it("for words of a deletion alone taken out, advises putting them back", async () => {
     const gate = p(r("The keeper shuts the"), del(21, TEGEN, " lower"), r(" gate at dusk."));
     const file = await setAside("gates.docx", gate, []);
-    const at = bodyLines(file).findIndex((l) => l.includes("Tegen Pascoe suggested")) + 1;
     swap(file, "the lower gate", "the gate");
     swap(file, "at six each", "at seven each");
     const typed = await saved(file);
-    expect(typed).toContain(advice('" lower", taken out', at, 'put " lower" back where this save took it out'));
+    expect(typed).toContain(advice('" lower", taken out', lineNow(file), 'put " lower" back where this save took it out'));
     swap(file, "the gate", "the lower gate");
     await saved(file);
     turn(file, (l) => l.includes("Tegen Pascoe suggested"), "comment", "pending");
