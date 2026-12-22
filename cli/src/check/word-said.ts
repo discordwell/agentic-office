@@ -27,7 +27,8 @@ const kindOf = (n: PageNote): string => n.key.replace(/ (?:before )?\{.*$/u, "")
 /** What puts each kind right, as Word and its file name it. */
 const FIXES: readonly (readonly [RegExp, string])[] = [
   [/^heading/u, 'Set "keep with next" (w:keepNext) on the heading'],
-  [/^row/u, "Keep each row of the table on one page (w:cantSplit)"],
+  // Rows kept whole can go over the page and leave the table's first one at its foot.
+  [/^row/u, "Keep each row of the table on one page (w:cantSplit), and its first row with the one under it (w:keepNext in its paragraphs)"],
   [/^table split/u, 'Set "keep with next" (w:keepNext) on the paragraphs of its rows, but not the last row\'s'],
   [/^no header row/u, "Repeat its first row at the top of each page (w:tblHeader)"],
   [/^table start/u, "Repeat its first row at the top of each page (w:tblHeader), and keep it with the row under it (w:keepNext)"],

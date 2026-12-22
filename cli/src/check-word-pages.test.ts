@@ -49,4 +49,16 @@ describe("ao check on a Word file's pages", () => {
       "- page 2, as LibreOffice ends the pages: it is empty. Take out one of the page breaks before it.",
     ]);
   });
+
+  it("names a table's row a page's end cuts in two, with a mend that leaves no header row alone", async () => {
+    const lines = Array.from({ length: 30 }, (_, k) => `Term ${k + 1} of the orchard is kept.`);
+    const cell = (...words: readonly string[]): string => `<w:tc><w:tcPr><w:tcW w:w="4000" w:type="dxa"/></w:tcPr>${words.map((w) => para(w)).join("")}</w:tc>`;
+    const duties = ["Prune the trees in winter.", "Pick the fruit in autumn.", "Mend the fences in spring.", "Clear the ditch in summer."];
+    const body = `${lines.map((l) => para(l)).join("")}<w:tbl><w:tblPr><w:tblW w:w="8000" w:type="dxa"/></w:tblPr><w:tblGrid><w:gridCol w:w="4000"/><w:gridCol w:w="4000"/></w:tblGrid><w:tr>${cell("Grower")}${cell("Duties")}</w:tr><w:tr>${cell("Marta Lind")}${cell(...duties)}</w:tr></w:tbl>${para("Signed at the gate.")}`;
+    const pages = [[...lines, "Grower\tDuties", `Marta Lind\t${duties[0]}`, `\t${duties[1]}`], [...duties.slice(2).map((d) => `\t${d}`), "Signed at the gate."]];
+    const old = lettings(lines.map((l) => para(l)).join(""));
+    expect(await findings(lettings(body), old, pages, [lines.slice(0, 28), lines.slice(28)])).toEqual([
+      '- page 1, as LibreOffice ends the pages: it ends inside a row of the table "Marta Lind Prune the trees in …", whose other lines are on page 2. Keep each row of the table on one page (w:cantSplit), and its first row with the one under it (w:keepNext in its paragraphs).',
+    ]);
+  });
 });
