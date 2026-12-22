@@ -334,6 +334,7 @@ function changeText(c: Shown): string {
   }
   if (c.k === "inserted") {
     const looks = [
+      ...(c.item === undefined ? [] : [c.item]),
       ...(c.style === null ? [] : [c.style]),
       ...(c.own ?? lookSaid(c.look)),
       ...(c.language === undefined ? [] : [`lang ${c.language}`]),

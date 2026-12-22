@@ -260,6 +260,7 @@ export async function partialLanded(
       kept: x.w?.plan.kept ?? [],
       claim,
       after: x.files,
+      ...(x.w === undefined ? {} : { now: x.w.rendered.base.blocks }),
       agent: x.d.agent,
       keptAt: x.at,
       moved: x.moved,

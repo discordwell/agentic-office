@@ -310,6 +310,7 @@ export async function landed(
     kept: l.plan.kept,
     claim,
     after: l.rendered.files,
+    now: l.rendered.base.blocks,
     agent: l.read.agent,
     version: null,
     mode: l.read.doc.header.mode,

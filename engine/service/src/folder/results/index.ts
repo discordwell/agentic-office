@@ -46,6 +46,8 @@ export interface SaveFacts {
   readonly claim: FinishInput | null;
   /** The folder the save left, which the rewritten lines are read from, and each file as the agent left it. */
   readonly after: readonly FolderFile[];
+  /** The document's blocks as the save left them, which a new item's number is read from; absent where none was written. */
+  readonly now?: FolderBase["blocks"];
   readonly agent: ReadonlyMap<string, string>;
   /** After a partial save: where each line it kept as the agent wrote it stands, by "file:line" in the agent's file. */
   readonly keptAt?: ReadonlyMap<string, number>;
@@ -199,6 +201,7 @@ function writtenParts(f: SaveFacts, receipts: readonly Applied[], at: readonly L
     base: f.base,
     asked: (c) => (f.byChange[c] ?? []).flatMap((k) => (flat[k] === undefined ? [] : [flat[k]])),
     after,
+    now: (anchor) => f.now?.get(anchor)?.block,
     whole: (anchor, spans) => wholeSpans(f.base.files, f.after, anchor, spans),
   };
   const decided = new Set(receipts.flatMap((x) => decidedLines(x, after).map((l) => l.anchor)));

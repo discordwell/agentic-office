@@ -46,6 +46,7 @@ import { commentWords, isCommentOp } from "./comment-words.ts";
 import { excerpts, withNoteMarks, type Excerpt } from "./excerpts.ts";
 import { faceSaid, shortWords } from "./face-words.ts";
 import { filledLooks } from "./filled.ts";
+import { numberSaid } from "./item-words.ts";
 import { ownLook } from "./new-look.ts";
 
 /** Headers and footers a section took as its own, in a receipt's words, which send the agent to their lines. */
@@ -338,6 +339,8 @@ export interface LineFacts {
   ) => readonly { readonly asked: AskedChange; readonly receipt: Applied }[];
   /** The line a block starts after the save, its anchor taken off; null when no line starts with it. */
   readonly after: (anchor: AnchorId) => string | null;
+  /** The block as the save left it, a cell's paragraph too; undefined where the save wrote none. */
+  readonly now: (anchor: AnchorId) => ProjectedBlock | undefined;
   /** The changes this save wrote under a line where it struck and typed a stretch whole (after.ts), else null. */
   readonly whole?: (anchor: AnchorId, spans: number) => readonly Excerpt[] | null;
 }
@@ -537,6 +540,7 @@ function newLineOf(
   );
   // A paragraph of a table's cell is on no line of its own: the look it copies, with the space the save sets, says it.
   const own = ownLook(c, i, minted[i] === undefined ? null : f.after(minted[i]));
+  const item = minted[i] === undefined ? null : numberSaid(f.now(minted[i]));
   return {
     k: "inserted",
     at: c.at[i] ?? c.at[0] ?? ({ file: "", line: 1 } satisfies LineAt),
@@ -552,6 +556,7 @@ function newLineOf(
             ? model.style
             : null,
     like,
+    ...(item === null ? {} : { item }),
     look:
       set === undefined && took !== undefined && "look" in took
         ? lookAsSet(took.look ?? [], para)
