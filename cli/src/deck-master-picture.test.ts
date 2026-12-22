@@ -2,11 +2,13 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { PieceModel } from "@agentic-office/service/core/pml";
-import { afterAll, describe, expect, test } from "vitest";
-import { ao } from "./testing/deck-folder.ts";
-import { copied, removeCopies } from "./testing/files.ts";
+import { afterAll, afterEach, describe, expect, it, test } from "vitest";
+import { ao, slidePath } from "./testing/deck-folder.ts";
+import { masterPictureOn, wordsBoxOn } from "./testing/deck-ink.ts";
+import { generatedDeck } from "./testing/decks.ts";
+import { copied, removeCopies, written } from "./testing/files.ts";
 import { deckOf, pointSlide, savedDeck } from "./testing/foot.ts";
-import { framedSquarePng } from "./testing/png.ts";
+import { bandPng, framedSquarePng } from "./testing/png.ts";
 
 describe("the line", () => {
   afterAll(removeCopies);
@@ -174,6 +176,33 @@ describe("typed elsewhere", () => {
       onMasters(file, `${line}\n${alt}`);
       expect(await ao("save", file)).toMatchObject({ exit: 0 });
       expect(pictures(file)).toEqual(["Depot logo"]);
+    });
+  });
+});
+
+describe("a mark in the picture", () => {
+  afterEach(removeCopies);
+
+  describe("words over what a master draws", () => {
+    it("names where the words' ink meets the drawing's ink, not the drawing's whole frame", async () => {
+      const bytes = masterPictureOn(generatedDeck("briefing.6"), bandPng(200, 100, 40, 160));
+      const words = "Words by the band reaching the mark";
+      const file = written("Deck.pptx", wordsBoxOn(bytes, 1, { x: 8, y: 6.4 }, 0, words));
+      await ao("open", file);
+      const line = readFileSync(slidePath(file, 1), "utf8")
+        .split("\n")
+        .find((l) => l.endsWith(`: ${words}`));
+      const m =
+        /· words over the master's picture, where the inks meet at x (\d+\.\d\d) y (\d+\.\d\d) w (\d+\.\d\d) h (\d+\.\d\d),/u.exec(
+          line ?? "",
+        );
+      const [x, y, w, h] = [m?.[1], m?.[2], m?.[3], m?.[4]].map(Number);
+      expect({
+        // The mark's left edge, 160 of 200 columns across the picture; the picture's top; the line's foot.
+        from: [x, y, h],
+        // Within the words, which end short of the picture's right edge.
+        within: (w ?? 0) > 0 && (x ?? 0) + (w ?? 0) <= 13.33,
+      }).toEqual({ from: [10.66, 6.5, 0.25], within: true });
     });
   });
 });

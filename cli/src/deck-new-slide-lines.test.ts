@@ -134,6 +134,8 @@ describe("a place the layout has not", () => {
 });
 
 describe("a place with nothing after its name", () => {
+  const BOX = "text box · x 6.00 y 2.00 w 5.00 h 1.00: Loaded at the north quay";
+
   const FOOT = ["sldNum", "ftr", "dt"];
 
   /** What slide n holds but its number: its placeholders by type, how many are empty, its other pieces and all its words. */
@@ -150,6 +152,9 @@ describe("a place with nothing after its name", () => {
       words: pieces.map(wordsIn).filter((w) => w !== "").join(" | "),
     };
   }
+
+  /** The lines that say slides have no title: a ⚑ a slide, or the deck's one. */
+  const untitled = (text: string): string[] => text.split("\n").filter((l) => /ha(?:s|ve) no title/u.test(l));
 
   describe("a new slide", () => {
     it.each([
@@ -170,6 +175,22 @@ describe("a place with nothing after its name", () => {
       expect(slideOf(file, 2).slide.hidden).toBe(true);
       expect(held(file, 2).others).toEqual(["group"]);
     });
+  });
+
+  it.each([
+    ["its words deleted", (s: string) => s.replace(/^(\{\w+\} title · [^\n]*)\n {2}\{\w+\} Crews$/mu, "$1:")],
+  ])("copies a slide with its title cleared, %s, and all else it changes", async (_, cleared) => {
+    const { file } = await newDeck('# slide · layout "Title and Content"\ntitle: Crews\ncontent:\n  • Three crews\n  • Two locks');
+    const text = readFileSync(slidePath(file, 2), "utf8");
+    const copy = cleared(text).replace("Three crews", "Four crews").replace(/^notes/mu, `${BOX}\nnotes`);
+    expect(copy).not.toContain("Crews");
+    writeFileSync(join(`${file}.ao`, "slides/02a.md"), copy);
+    const { exit, text: saved } = await ao("save", file);
+    expect([exit, /ot written/u.test(saved)]).toEqual([0, false]);
+    expect(held(file, 2).words).toBe("Crews | Three crews / Two locks");
+    expect(held(file, 3)).toEqual({ full: ["obj"], empty: 0, others: ["text"], words: "Four crews / Two locks | Loaded at the north quay" });
+    expect(untitled(saved)).toEqual([expect.stringMatching(/^Slide 3 has no title/u)]);
+    expect(saved).not.toContain("took out of the file");
   });
 });
 

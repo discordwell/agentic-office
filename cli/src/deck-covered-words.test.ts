@@ -200,6 +200,21 @@ describe("under a turned piece", () => {
 
   const TEXT_BOX = /^\{[a-z0-9]+\} text box · /u;
 
+  /** The slide file with the line of `a` and the lines indented under it moved above the line `above` matches. */
+  function movedAbove(text: string, a: string, above: RegExp): string {
+    const lines = text.split("\n");
+    const indent = (l: string): number => l.length - l.trimStart().length;
+    const k = lines.findIndex((l) => l.trimStart().startsWith(`{${a}} `));
+    if (k < 0) throw new Error(`no line of {${a}}`);
+    const own = indent(lines[k] ?? "");
+    let end = k + 1;
+    while (end < lines.length && (lines[end] ?? "") !== "" && indent(lines[end] ?? "") > own) end++;
+    const block = lines.splice(k, end - k).map((l) => l.slice(own));
+    const at = lines.findIndex((l) => above.test(l));
+    lines.splice(at, 0, ...block);
+    return lines.join("\n");
+  }
+
   describe("words under a turned piece", () => {
     it("are named where the corner of a square turned by itself reaches into them", async () => {
       const file = await opened();
@@ -209,6 +224,32 @@ describe("under a turned piece", () => {
         tilted: tilted !== "",
         named: lineOf(slide, TEXT_BOX).includes(`words under {${tilted}}`),
       }).toEqual({ tilted: true, named: true });
+    });
+  });
+
+  describe("words under a member of a group", () => {
+    it("name the group's line to move above theirs, and moving it so clears the cover", async () => {
+      const file = await opened();
+      const path = slidePath(file, 3);
+      const before = readFileSync(path, "utf8");
+      const group = anchorOf(lineOf(before, /^\{[a-z0-9]+\} group "Group"/u));
+      const member = anchorOf(lineOf(before, /^ +\{[a-z0-9]+\} rectangle\b/u));
+      const fact = lineOf(before, TEXT_BOX);
+      // The fault's own advice, followed as written: the line it names moved above the words' line.
+      const named = /the line of \{([a-z0-9]+)\}/u.exec(fact)?.[1] ?? "";
+      writeFileSync(path, movedAbove(before, named, TEXT_BOX));
+      const saved = await ao("save", file);
+      const after = readFileSync(slidePath(file, 3), "utf8");
+      expect({
+        advice:
+          fact.includes(`words under {${member}}, drawn in front of them at x 1.10 `) &&
+          fact.includes(
+            `; the line of {${group}}, the group that holds {${member}}, moved above this one draws it behind them`,
+          ),
+        saved: saved.exit,
+        covered: lineOf(after, TEXT_BOX).includes("words under"),
+        behind: after.indexOf(`{${group}} group`) < after.search(/^\{[a-z0-9]+\} text box · /mu),
+      }).toEqual({ advice: true, saved: 0, covered: false, behind: true });
     });
   });
 });

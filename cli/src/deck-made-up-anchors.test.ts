@@ -203,3 +203,28 @@ describe("a sign that only looks like the folder's", () => {
     }).toEqual({ named: true, kept: true, again: false });
   });
 });
+
+describe("a new piece's line", () => {
+  const BOX = "text box · x 0.90 y 2.00 w 11.50 h 1.00 · text 24 pt: Kittiwakes nested on the ledges.";
+
+  async function deck(name: string): Promise<string> {
+    const file = written(name, new Uint8Array());
+    rmSync(file);
+    expect((await ao("new", file)).exit).toBe(0);
+    writeFileSync(join(`${file}.ao`, "slides", "02-seabirds.md"), '# slide · layout "Title Only"\ntitle: Seabird colony\n');
+    expect((await ao("save", file)).exit).toBe(0);
+    return file;
+  }
+
+  it("adds the piece of a new line headed by a made-up anchor, under an anchor of its own", async () => {
+    const file = await deck("Seabird colony.pptx");
+    pieceAdded(file, 2, `{qv7kx2} ${BOX}`);
+    const saved = await ao("save", file);
+    expect(saved.text).toContain('a text box added: "Kittiwakes nested on the ledges."');
+    expect(saved.text).toContain("{qv7kx2} is no anchor of this deck: read as the name of a new piece, which gets an anchor of its own");
+    expect(saved.exit).toBe(0);
+    const shown = readFileSync(slidePath(file, 2), "utf8");
+    expect(shown).toMatch(/^\{[a-z0-9]+\} text box · .*: Kittiwakes nested/mu);
+    expect(shown).not.toContain("qv7kx2");
+  });
+});

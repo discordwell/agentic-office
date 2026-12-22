@@ -1,10 +1,11 @@
 // A typeface or a colour the whole deck has is its own look, said once in deck.md, and a piece is asked back only to
 // a look it had.
-import { readFileSync, writeFileSync } from "node:fs";
+import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { box, type GPiece, type GSlide, writePptx } from "@agentic-office/bench/generator/pptx";
+import { DEFAULT_LIMITS, openPackage, partXml } from "@agentic-office/service/core";
 import { afterEach, describe, expect, it } from "vitest";
-import { ao, slidePath } from "./testing/deck-folder.ts";
+import { ao, edit, reread, slidePath } from "./testing/deck-folder.ts";
 import { removeCopies, written } from "./testing/files.ts";
 
 afterEach(removeCopies);
@@ -307,5 +308,41 @@ describe("a look the piece never had", () => {
     const s = await ao("save", file);
     expect(s.text).not.toContain("put back");
     expect(readFileSync(path, "utf8")).toMatch(/ words lt1 on accent1[^:]*: 4\.7 crates$/mu);
+  });
+});
+
+describe("a colour two of the theme's places share", () => {
+  /** The theme colour or hex each run of the slide's paragraph that holds `words` is written in. */
+  function runColours(file: string, words: string): string[] {
+    const o = openPackage(new Uint8Array(readFileSync(file)), DEFAULT_LIMITS, ["presentation"]);
+    const x = o.ok ? partXml(o.doc, "/ppt/slides/slide1.xml") : undefined;
+    const xml = x?.ok === true ? x.xml.text : "";
+    const para = [...xml.matchAll(/<a:p>.*?<\/a:p>/gsu)].map((m) => m[0]).find((p) => p.includes(words)) ?? "";
+    return [...para.matchAll(/<a:solidFill><a:(?:schemeClr|srgbClr) val="(\w+)"/gu)].map((m) => m[1] ?? "");
+  }
+
+  /** A starter deck's cover with a kicker (its class colour accent2), then accent1 and accent2 set to one hex. */
+  async function rebranded(kicker: string): Promise<string> {
+    const file = written("Wintering list.pptx", new Uint8Array());
+    rmSync(file);
+    await ao("new", file);
+    edit(file, 1, /^\{[a-z0-9]+\} kicker · /u, (l) => `${l.trimEnd()} Oarsmen's notice`);
+    edit(file, 1, /^\{[a-z0-9]+\} title · /u, (l) => `${l.trimEnd()} Wintering list`);
+    expect((await ao("save", file)).exit).toBe(0);
+    const theme = join(`${file}.ao`, "theme.md");
+    writeFileSync(
+      theme,
+      readFileSync(theme, "utf8").replace("accent1 1F5C8A", "accent1 C05A1F").replace("accent2 E08A2E", "accent2 C05A1F"),
+    );
+    edit(file, 1, /^\{[a-z0-9]+\} kicker · /u, (l) => l.replace(/ · fits/u, ` · fits · words ${kicker} on 14304A`));
+    expect((await ao("save", file)).text).not.toContain("Not written");
+    return file;
+  }
+
+  it("writes a hex its class's theme colour shares as that colour, with no departure named", async () => {
+    const file = await rebranded("C05A1F");
+    // The class's accent2, stated or left to the class.
+    expect(runColours(file, "notice").filter((c) => c !== "accent2")).toEqual([]);
+    expect(await reread(file, 1)).not.toMatch(/⚑ in colour accent1 where/u);
   });
 });
