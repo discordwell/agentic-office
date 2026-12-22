@@ -1,6 +1,6 @@
-// A save here cannot give a link another address. A line that tries is refused in a link's words, not formatting's,
-// and the line it gives to write is the link as it was, which saves. A line that changes only a link's words, so that
-// they read as another web address than the one it opens, saves with a note that says so.
+// A link whose words are its web address: a line that changes both saves with nothing to say of them, and one that
+// changes only the words, so that they read as another web address than the one it opens, saves with a note that says
+// so.
 import { readFileSync, writeFileSync } from "node:fs";
 import { afterEach, expect, it } from "vitest";
 import {
@@ -12,7 +12,7 @@ import {
 } from "@agentic-office/service/core";
 import type { PartName } from "@agentic-office/types";
 import { runAo } from "./cli.ts";
-import { bodyLines, editBody, removeCopies } from "./testing/files.ts";
+import { editBody, removeCopies, reopenedLines } from "./testing/files.ts";
 import { wordFile } from "./testing/word.ts";
 
 afterEach(removeCopies);
@@ -37,21 +37,16 @@ function linked(): string {
   return file;
 }
 
-it("refuses a link's new address in a link's words, and the line it gives to write saves", async () => {
+it("writes a link's new address with its new words, and says nothing of another address", async () => {
   const file = linked();
   expect((await runAo(["open", file], {})).exit).toBe(0);
-  const was = bodyLines(file).find((l) => l.includes("](https://thrush.example/rooms)"));
-  expect(was).toBeDefined();
   editBody(file, (ls) => ls.map((l) => l.replaceAll("thrush.example", "plover.example")));
-  const refused = await runAo(["save", file], {});
-  expect(refused.exit).toBe(1);
-  expect(refused.text).not.toContain("cannot change formatting");
-  expect(refused.text).toContain("A save cannot add, change or take out a link here");
-  expect(refused.text).toContain(`write instead: ${was ?? ""}`);
-  editBody(file, (ls) => ls.map((l) => (l.includes("plover.example") ? (was ?? l) : l)));
-  const again = await runAo(["save", file], {});
-  expect(again.exit, again.text).toBe(0);
-  expect(again.text).not.toContain("Not saved");
+  const saved = await runAo(["save", file], {});
+  expect(saved.exit, saved.text).toBe(0);
+  expect(saved.text).not.toContain("another web address");
+  expect((await reopenedLines(file)).join("\n")).toContain(
+    "[plover.example/rooms](https://plover.example/rooms)",
+  );
 });
 
 it("says so where a link's new words read as another web address than it opens", async () => {
