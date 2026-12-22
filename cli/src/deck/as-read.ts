@@ -1,4 +1,5 @@
-// The agent's files as a pass of a save reads them: each slide's file with no spaces beside a ↵ it typed
+// The agent's files as a pass of a save reads them: each slide's file with its tables' rows as the folder writes them
+// (bar-rows.ts), with no spaces beside a ↵ it typed
 // (typed-breaks.ts), its new lines by the folder's names (people-lines.ts), its layout's name as the deck has it
 // (layout-name.ts), with the links a save writes (links.ts), its head line's anchor (heads.ts), an anchor mistyped or
 // made up (made-up.ts), its blocks' lines under them (flush.ts), its pieces' facts on their lines (typed-facts.ts),
@@ -12,6 +13,7 @@
 // (copy-lines.ts), reads those lines' files alone: a line of another file an earlier pass did not write was answered
 // there, so it stays as it is in the folder, and is neither sent again nor said twice.
 import { arrowsLed } from "./arrows-led.ts";
+import { barRows } from "./bar-rows.ts";
 import { blockFacts } from "./block-facts.ts";
 import type { Noted } from "./change.ts";
 import { copiedSections } from "./copied-sections.ts";
@@ -56,7 +58,8 @@ export function asRead(
   cut: ReadonlySet<string> = new Set(),
   there: (name: string) => boolean = () => false,
 ): AsRead {
-  const people = peopleLines(base, closedBreaks(base, typed), there);
+  const rows = barRows(base, typed);
+  const people = peopleLines(base, closedBreaks(base, rows.files), there);
   const links = linksRead(base, layoutsRead(base.layouts, people.files));
   const heads = headed(base, links.files);
   const meant = anchorsMeant(base, heads.files);
@@ -77,6 +80,7 @@ export function asRead(
   return {
     mine,
     noted: [
+      ...rows.noted,
       ...people.noted,
       ...links.noted,
       ...heads.noted,

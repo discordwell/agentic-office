@@ -59,6 +59,7 @@ import { faultsIn, keepFaults } from "./still-faults.ts";
 import { limitOf, type Limit } from "./limit.ts";
 import { languageOfSave, languageSaid } from "./new-language.ts";
 import { ownFilesRead } from "./own-files.ts";
+import { wordRowsRead } from "./word-rows.ts";
 import { paperOfSave, paperSaid } from "./new-paper.ts";
 import type { Opened } from "./open-print.ts";
 import { pageChangeSplits } from "./page-change.ts";
@@ -493,7 +494,7 @@ async function saved(
     return said(2, `ao: no folder for ${p.name}: run ao open first`);
   const t = await openTurn(p, withAsked(host, asked));
   const guide = guideAgain(p, t) ? ["README.md"] : [];
-  const own = ownFilesRead(p, t.base);
+  const own = [...ownFilesRead(p, t.base), ...wordRowsRead(p, t.base)];
   const edits = await unsaved(t);
   const moved = t.door.onDisk().version !== t.laidOut;
   if (edits.length === 0) {
