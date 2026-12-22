@@ -3,6 +3,7 @@
 // Word shows beside it.
 import {
   DEFAULT_LIMITS,
+  headingLevel,
   openPackage,
   present,
   readDocument,
@@ -35,4 +36,28 @@ export function wordGiven(bytes: Uint8Array, self: string | null): string[] {
     ...[...wdoc.comments.values()].flatMap((c) => (c.author === self ? [] : [c.date])),
     ...revisionsIn(wdoc).entries.flatMap((e) => (e.author === self ? [] : [e.date])),
   ];
+}
+
+/** A heading of a Word file's body with the paragraphs under it, up to the next heading of any level. */
+export interface WordSection {
+  readonly level: number;
+  readonly heading: string;
+  readonly texts: readonly string[];
+}
+
+/** The body's sections in order; its words before the first heading are in none. None for a file the reader refuses. */
+export function wordSections(bytes: Uint8Array): WordSection[] {
+  const opened = openPackage(bytes, DEFAULT_LIMITS);
+  if (!opened.ok) return [];
+  const wdoc = readDocument(opened.doc);
+  const [body] = wdoc.stories;
+  const out: { level: number; heading: string; texts: string[] }[] = [];
+  for (const p of paragraphs(body?.blocks ?? [])) {
+    const { text } = present(p.pieces, wdoc);
+    if (text.trim() === "") continue;
+    const level = headingLevel(wdoc.sheet, p.styleId ?? wdoc.sheet.defaultParagraph, p.outlineLvl);
+    if (level === null) out.at(-1)?.texts.push(text);
+    else out.push({ level, heading: text.trim(), texts: [] });
+  }
+  return out;
 }

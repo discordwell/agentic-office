@@ -6,13 +6,13 @@
 // table's header) serves both.
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { readJson, readUndos, writeJson, type Paths } from "@agentic-office/host/state";
+import { readUndos, writeJson, type Paths } from "@agentic-office/host/state";
 import { besideFiles } from "../dates-given.ts";
-import { seedOf } from "../look.ts";
 import type { StillFault } from "../still-faults.ts";
 import { isAnother, marksIn } from "./another-deck.ts";
-import { deckSaid, DeckSaidSchema, keyOf, type DeckSaid, type Image } from "./deck-said.ts";
-import { readBase, type DeckBase, type SlideBase } from "./folder.ts";
+import { keyOf, type DeckSaid, type Image } from "./deck-said.ts";
+import type { DeckBase, SlideBase } from "./folder.ts";
+import type { Work } from "./work.ts";
 
 const OLD = "the deck this one was made from";
 /** A line of this many words says something of its deck, whatever it names. */
@@ -30,16 +30,6 @@ const quote = (s: string): string => `"${s.length > QUOTED ? `${s.slice(0, QUOTE
 const listed = (xs: readonly string[]): string => (xs.length < 2 ? (xs[0] ?? "") : `${xs.slice(0, -1).join(", ")} and ${xs.at(-1) ?? ""}`);
 const some = (xs: readonly string[]): string => (xs.length <= NAMED ? listed(xs) : `${xs.slice(0, NAMED).join(", ")} and ${xs.length - NAMED} more`);
 const slidesSaid = (ns: readonly number[]): string => `slide${ns.length === 1 ? "" : "s"} ${some([...new Set(ns)].map(String))}`;
-
-/** The old deck as the session was first given it, read once and kept in the folder's state. */
-function oldOf(p: Paths, seed: { readonly version: string; readonly bytes: Uint8Array }): DeckSaid | null {
-  const path = join(p.state, "deck-given.json");
-  const kept = readJson(path, DeckSaidSchema);
-  if (kept !== null) return kept;
-  const said = deckSaid(seed.bytes);
-  if (said !== null) writeJson(path, said);
-  return said;
-}
 
 interface Place {
   readonly slide: SlideBase;
@@ -281,9 +271,9 @@ function copyBeside(p: Paths, was: Uint8Array): boolean {
 }
 
 /** Said once, by the save that writes another deck over the only one: how the old one comes back beside the new. */
-function writtenOver(p: Paths, was: Uint8Array): string[] {
+export function writtenOver({ p, given }: Work): string[] {
   const told = join(p.state, "written-over.json");
-  if (existsSync(told) || copyBeside(p, was)) return [];
+  if (existsSync(told) || copyBeside(p, given)) return [];
   writeJson(told, true);
   const saves = readUndos(p).length;
   return [
@@ -291,15 +281,7 @@ function writtenOver(p: Paths, was: Uint8Array): string[] {
   ];
 }
 
-/** What a save leaves of the deck this one was made from: for the hand-over (still-faults.ts), and for its receipt. */
-export function leftOfOld(p: Paths, env: NodeJS.ProcessEnv): { readonly faults: readonly StillFault[]; readonly lines: readonly string[] } {
-  const none = { faults: [], lines: [] };
-  const [seed, base] = [seedOf(p), readBase(p)];
-  if (seed === null || base === null) return none;
-  const bytes = new Uint8Array(readFileSync(p.file));
-  if (Buffer.from(seed.bytes).equals(bytes)) return none;
-  const old = oldOf(p, seed);
-  const now = old === null || old.slides.length === 0 ? null : deckSaid(bytes);
-  if (old === null || now === null || !isAnother(old, now)) return none;
-  return { faults: leftBetween(old, now, base, givenBeside(p, old, env)), lines: writtenOver(p, seed.bytes) };
+/** What is left of the deck this one was made from, for the hand-over (still-faults.ts); null where it is that deck still. */
+export function leftOfOld({ p, old, now, base }: Work, env: NodeJS.ProcessEnv): StillFault[] | null {
+  return isAnother(old, now) ? leftBetween(old, now, base, givenBeside(p, old, env)) : null;
 }

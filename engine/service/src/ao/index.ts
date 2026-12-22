@@ -8,7 +8,7 @@ export { citedIn, withCites, type Cite, type CiteOutcome } from "./cited.ts";
 export { updateContents, type ContentsOutcome, type Unchecked } from "./contents.ts";
 export { citesIn, type CiteMarker, type CitesRead, type KeptMarkers } from "./cites.ts";
 export { drawnLines } from "./drawn.ts";
-export { wordGiven } from "./given.ts";
+export { wordGiven, wordSections, type WordSection } from "./given.ts";
 export { handHeadings } from "./hand-heading.ts";
 export { staleEquations } from "./stale-equations.ts";
 export {

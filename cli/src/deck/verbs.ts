@@ -53,8 +53,8 @@ import { deckOpened, keptFiles } from "./lines.ts";
 import { keepOpened, oversAtOpen, standingIn } from "./faults.ts";
 import { faultLines, namedLast, stillOpen } from "./last-lines.ts";
 import { deckLeft } from "./left-faults.ts";
-import { leftOfOld } from "./left-of-old.ts";
 import { deckUntrue, lastLines } from "./left-untrue.ts";
+import { workLeft } from "./work.ts";
 import { laidOut, laidOutNow } from "./laid-out.ts";
 import { keptAnew } from "./opened-again.ts";
 import { lostIn } from "./lost.ts";
@@ -197,16 +197,14 @@ export async function deckSave(
     last = next;
   }
   // The faults come last, after the drawings, from the file as the last pass left it.
-  const old = last.left === null ? null : leftOfOld(p, env);
+  const work = last.left === null ? null : workLeft(p, env);
   const now = last.left === null ? null : readBase(p);
-  // A deck written over an old one has every old word named by what is left of that one.
-  const over = (old?.faults.length ?? 0) > 0;
-  const untrue = was === null || now === null ? null : deckUntrue(p, was, now, env, over);
-  if (last.left !== null) keepFaults(p, [...last.left, ...(old?.faults ?? []), ...(untrue?.faults ?? [])], env);
+  const untrue = was === null || now === null ? null : deckUntrue(p, was, now, env, work?.over ?? false);
+  if (last.left !== null) keepFaults(p, [...last.left, ...(work?.faults ?? []), ...(untrue?.faults ?? [])], env);
   const stays = close ? [] : beside(p);
   const ended = withScratchNote(file, {
     ...s,
-    text: [s.text, ...stays, ...(old?.lines ?? []), ...lastLines(last.open, untrue)].join("\n"),
+    text: [s.text, ...stays, ...(work?.lines ?? []), ...lastLines(last.open, untrue)].join("\n"),
   });
   return close ? closedAfter(file, ended, env) : ended;
 }
