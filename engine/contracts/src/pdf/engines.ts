@@ -13,7 +13,8 @@ export interface PdfEngine {
 export interface EngineDoc {
   readonly pageCount: number;
   /**
-   * PDFium's characters, the ones it generates between lines (mode -1, obj -1) included. obj: the page-order index of
+   * PDFium's characters, the ones it generates between words and lines (mode -1, obj -1) included, those it generates
+   * inside a word left out. obj: the page-order index of
    * the object that draws it, the form XObject's for text inside one. size: points as drawn, the text matrix applied.
    * mode: the text render mode (3: invisible).
    * color and alpha: the fill. angle: degrees in user space. origin: the glyph origin, on the baseline. mcid: the

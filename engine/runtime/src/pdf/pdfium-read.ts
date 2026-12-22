@@ -3,7 +3,9 @@
 // with /Rotate applied, origin at the top left.
 import type { WrappedPdfiumModule } from "@embedpdf/pdfium";
 import type { Rect } from "@agentic-office/types";
+import { blanksInWords, type Glyph } from "./pdfium-blanks.ts";
 import type { AnnotsAnswer, CharsAnswer, FieldsAnswer, ObjectsAnswer } from "./pdfium-jobs.ts";
+import { drawnGlyph } from "./pdfium-glyph.ts";
 import { layersOf, objectIndex, utf16, utf8 } from "./pdfium-marks.ts";
 import { outlineOf } from "./pdfium-path.ts";
 
@@ -79,19 +81,9 @@ function colorOf(
   return { rgb: `#${hex(r ?? 0)}${hex(g ?? 0)}${hex(b ?? 0)}`, alpha: a ?? 255 };
 }
 
-// The size a character is drawn at: FPDFText_GetFontSize is the /Tf operand alone, 1 in files that scale text by
-// the matrix, so the matrix's scale (the root of its determinant) multiplies it. `m` holds 24 bytes.
-function drawnSize(l: WrappedPdfiumModule, text: number, i: number, m: number): number {
-  const size = l.FPDFText_GetFontSize(text, i);
-  if (!l.FPDFText_GetMatrix(text, i, m)) return size;
-  const [a, b, c, d] = [0, 4, 8, 12].map((k) => l.pdfium.getValue(m + k, "float") as number);
-  const scale = Math.sqrt(Math.abs((a ?? 0) * (d ?? 0) - (b ?? 0) * (c ?? 0)));
-  return scale > 0 ? size * scale : size;
-}
+type Placed = Pick<CharsAnswer[number], "rect" | "origin"> & Pick<Glyph, "at">;
 
-type Placed = Pick<CharsAnswer[number], "rect" | "origin">;
-
-/** Character `i` of text page `t`: its box and origin on the display `m`; `at` holds 48 bytes. */
+/** Character `i` of text page `t`: its box and origin on the display `m`, its origin on the page; `at` holds 48 bytes. */
 function placed(l: WrappedPdfiumModule, t: number, i: number, at: number, m: DisplayMap): Placed {
   l.FPDFText_GetCharBox(t, i, at, at + 8, at + 16, at + 24);
   const has = l.FPDFText_GetCharOrigin(t, i, at + 32, at + 40);
@@ -99,9 +91,10 @@ function placed(l: WrappedPdfiumModule, t: number, i: number, at: number, m: Dis
     (k) => l.pdfium.getValue(at + k, "double") as number,
   );
   const [ox, oy] = has ? m.point(x, y) : m.point(left, bottom);
-  return { rect: m.rect(left, bottom, right, top), origin: { x: ox, y: oy } };
+  return { rect: m.rect(left, bottom, right, top), origin: { x: ox, y: oy }, at: has ? [x, y] : [left, bottom] };
 }
 
+/** A page's characters, those PDFium generates inside a word left out. */
 export function chars(l: WrappedPdfiumModule, page: number): CharsAnswer {
   const text = l.FPDFText_LoadPage(page);
   const map = displayMap(l, page);
@@ -109,18 +102,22 @@ export function chars(l: WrappedPdfiumModule, page: number): CharsAnswer {
   try {
     const objects = objectIndex(l, page);
     const out = [];
+    const glyphs: Glyph[] = [];
     for (let i = 0; i < l.FPDFText_CountChars(text); i++) {
-      const { rect, origin } = placed(l, text, i, box, map);
+      const { rect, origin, at } = placed(l, text, i, box, map);
+      const glyph = drawnGlyph(l, text, i, box);
+      const ch = String.fromCodePoint(l.FPDFText_GetUnicode(text, i));
       const obj = l.FPDFText_GetTextObject(text, i);
       const info = obj === 0 ? undefined : objects.get(obj);
       const fill = colorOf(l, box + 32, (r, g, b, a) =>
         l.FPDFText_GetFillColor(text, i, r, g, b, a),
       );
+      glyphs.push({ ch, generated: obj === 0, at, ...glyph });
       out.push({
-        ch: String.fromCodePoint(l.FPDFText_GetUnicode(text, i)),
+        ch,
         rect,
         font: utf8(l, (b, n) => l.FPDFText_GetFontInfo(text, i, b, n, 0)),
-        size: drawnSize(l, text, i, box),
+        size: glyph.size,
         mode: obj === 0 ? -1 : l.FPDFTextObj_GetTextRenderMode(obj),
         obj: info?.index ?? -1,
         color: fill?.rgb ?? "#000000",
@@ -133,7 +130,8 @@ export function chars(l: WrappedPdfiumModule, page: number): CharsAnswer {
         ...(info === undefined || info.layers.length === 0 ? {} : { layers: info.layers }),
       });
     }
-    return out;
+    const inWords = blanksInWords(glyphs);
+    return out.filter((_, i) => !inWords.has(i));
   } finally {
     l.pdfium.wasmExports.free(box);
     map.free();
