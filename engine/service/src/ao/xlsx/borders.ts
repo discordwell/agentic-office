@@ -59,7 +59,7 @@ export function borderTyped(word: string): string[] {
 }
 
 export const BORDER_FORM =
-  "a border is `border`, `top border` or `bottom border`, with a weight, thin, medium, thick or double, and a colour, as `top border medium 1F4E78`";
+  "a border is `border`, `top border` or `bottom border`, with a weight, thin, medium, thick or double, and a colour, as `top border medium RRGGBB`";
 
 const SIDES: { readonly [kind: string]: readonly BorderSide[] } = {
   border: BORDER_SIDES,

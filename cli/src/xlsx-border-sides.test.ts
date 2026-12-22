@@ -109,6 +109,6 @@ it("says that each row of a range has its line", async () => {
 
 it("says the form of a border no save draws, and writes the line's other words", async () => {
   const { file, text } = await cellar("A5:B5: bold · left border wavy");
-  expect(text).toMatch(/Not written, to fix:\n- format\.md line \d+.*"left border wavy" is no border a save draws: a border is `border`, `top border` or `bottom border`.*`top border medium 1F4E78`/u);
+  expect(text).toMatch(/Not written, to fix:\n- format\.md line \d+.*"left border wavy" is no border a save draws: a border is `border`, `top border` or `bottom border`.*`top border medium RRGGBB`/u);
   expect(formatOf(file)).toContain("A5:B5: bold");
 });
