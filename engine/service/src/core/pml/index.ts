@@ -39,6 +39,7 @@ export {
   type Matched,
   type PhRef,
 } from "./match.ts";
+export { pixelSize } from "./image-size.ts";
 export { placeholderNames, type Placed } from "./names.ts";
 export { PRESET_COLORS } from "./preset-colors.ts";
 export { readDeck, type DeckRead } from "./read.ts";
