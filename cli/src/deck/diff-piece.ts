@@ -78,18 +78,29 @@ export interface PieceCtx extends ImageCtx {
 const UNMARKED = /\bno header row marked\b/u;
 
 /**
- * A piece whose words the base holds on lines under it, written in the one-line form with no line left under it: its
- * first paragraph gone from the folder takes the words, so they are an edit of it, not words after a `: ` it lacks.
+ * A piece's line that ends in a bare `:` over lines of its own gives no words: they are on those lines, as on a new
+ * piece's, and the folder shows the line with no colon.
+ */
+function noBareColon(base: PieceNode, now: PieceNode): PieceNode {
+  const [first] = now.paras;
+  if (now.text !== "" || first === undefined) return now;
+  return base.text === null || first.anchor === null ? { ...now, text: null } : now;
+}
+
+/**
+ * A piece whose words the base holds on lines under it, written with words on its own line and none of those left under
+ * it: its first paragraph gone from the folder takes them, so they are an edit of it, not words after a `: ` it lacks,
+ * and new lines under it follow.
  */
 function oneLine(c: PieceCtx, base: PieceNode, now: PieceNode): PieceNode {
-  if (now.text === null || base.text !== null || base.paras.length === 0 || now.paras.length > 0)
-    return now;
+  if (now.text === null || base.text !== null || base.paras.length === 0) return now;
+  if (now.paras.some((x) => x.anchor !== null) || !(now.paras.length === 0 || base.paras.every((x) => x.anchor === null || c.gone.has(x.anchor)))) return now;
   const first = base.paras.find((x) => x.anchor !== null && c.gone.has(x.anchor));
   const para = { anchor: first?.anchor ?? null, level: first?.level ?? 0 };
   return {
     ...now,
     text: null,
-    paras: [{ ...para, text: now.text, line: now.line, unbulleted: false, number: null }],
+    paras: [{ ...para, text: now.text, line: now.line, unbulleted: false, number: null }, ...now.paras],
   };
 }
 
@@ -293,7 +304,7 @@ export function pieceChanges(
 ): Change[] {
   const a = base.anchor ?? "";
   const at = { file: c.file, line: written.line };
-  const lines = oneLine(c, base, written);
+  const lines = oneLine(c, base, noBareColon(base, written));
   const under = linesUnder(base, lines);
   const lead = under === lines ? undefined : lines.paras[0];
   const from = problems.length;
