@@ -68,8 +68,9 @@ it("keeps the border its own line states", async () => {
   expect(shown(file).border).toBe("A1 B1 C1 A2 B2 C2 A3 B3 C3");
 });
 
-it("names a look it cannot take off, and the line to write for it", async () => {
+it("takes off a size with the rest", async () => {
   const file = await drawn("A1:C3: size 15 · bold", "A1: size 11");
-  const text = await looked(file, "B2: plain");
-  expect(text).toMatch(/line \d+: B2: plain: "size 15" is shown, and a save does not take off it/u);
+  expect(await looked(file, "B2: plain")).not.toMatch(/Not written/u);
+  const format = readFileSync(join(`${file}.ao`, "format.md"), "utf8").split("\n").filter((l) => /^[A-C]\d/u.test(l));
+  expect(format).toEqual(["A1: bold", "B1:C1: bold · size 15", "A2: bold · size 15", "C2: bold · size 15", "A3:C3: bold · size 15"]);
 });
