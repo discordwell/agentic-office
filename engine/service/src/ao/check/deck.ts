@@ -28,7 +28,7 @@ function standing({ doc, deck }: DeckRead): Finding[] {
   const twice = stated.find((id, i) => stated.indexOf(id) !== i);
   const bare = deck.slides.filter((s) => every(s.pieces).some((p) => p.placeholder !== null && bodyWords(p.text) !== "") && !relationshipsOf(doc, s.part).some((r) => r.type.endsWith("/slideLayout")));
   return [
-    ...(twice === undefined ? [] : [{ key: "slide id twice", at: "the file", seen: `ao cannot look at all of it, as two of its slides have one id, ${twice}`, fix: "Give each slide in ppt/presentation.xml an id of its own", rank: 0 as const }]),
+    ...(twice === undefined ? [] : [{ key: "slide id twice", at: "the file", seen: `two of its slides have one id, ${twice}`, fix: "Give each slide in ppt/presentation.xml an id of its own, as `ao save` does once a slide is added, moved or deleted", rank: 0 as const }]),
     ...bare.map((s) => ({ key: `no layout ${slideWords(s)}`, at: slideName(deck, s), seen: "it leads to no layout, and LibreOffice draws it without the words of its title and its text", fix: "Lead it to one of the deck's layouts", rank: 1 as const })),
     ...deck.sections.flatMap((x) => {
       const gone = x.slides.filter((id) => !ids.includes(id));

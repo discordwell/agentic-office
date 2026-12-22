@@ -80,7 +80,7 @@ it.each<[string, "xlsx" | "pptx", Edit, RegExp]>([
   ["a cell of a text past the last", "xlsx", [SHEET, '<c r="B3"><v>11</v>', '<c r="B3" t="s"><v>999</v>'], /B3: .*empty.*999/u],
   ["a formula with semicolons", "xlsx", [SHEET, "<f>SUM(B2:B4)</f>", "<f>SUM(B2;B4)</f>"], /B6: .*`=SUM\(B2;B4\)`.*Err:508/u],
   ["a name of a sheet that is not there", "xlsx", ["xl/workbook.xml", 'name="Picked"', 'name="Picked" localSheetId="2"'], /names: LibreOffice does not open this file .*"Picked"/u],
-  ["two slides of one id", "pptx", ["ppt/presentation.xml", 'id="257"', 'id="256"'], /the file: ao cannot look at all of it.*256/u],
+  ["two slides of one id", "pptx", ["ppt/presentation.xml", 'id="257"', 'id="256"'], /the file: two of its slides have one id, 256/u],
 ])("names %s for what shows of it, and not for what its program may do", async (_, format, edit, fault) => {
   const line = await saysOf(format, edit, true);
   expect(line).toMatch(fault);
