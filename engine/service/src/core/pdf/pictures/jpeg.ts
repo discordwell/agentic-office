@@ -140,6 +140,13 @@ const kept = (s: Segment): boolean =>
     ? isIcc(s) || isAdobe(s) || (s.marker === 0xe0 && ascii(s.body, 4) === "JFIF")
     : s.marker !== COMMENT;
 
+/** How the camera that made a JPEG was held, as its EXIF says; 1, upright, where it says nothing. */
+export const heldAs = (b: Uint8Array): Orientation => exifOf(segmentsOf(b).segments).orientation;
+
+/** The segments beside its picture's own that a JPEG written anew keeps: JFIF's head, the colour profile, Adobe's mark. */
+export const uprightKept = (b: Uint8Array): Uint8Array[] =>
+  segmentsOf(b).segments.filter((s) => isApp(s) && kept(s)).map((s) => b.subarray(s.from, s.to));
+
 export function readJpeg(b: Uint8Array): { readonly page: PageImage; readonly place: boolean } {
   const { segments, cut } = segmentsOf(b);
   const frame = frameOf(segments);

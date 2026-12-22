@@ -24,6 +24,7 @@ import type {
 import { bindDeckAnchors } from "../../core/anchors/deck-bind.ts";
 import { applyDeckLook, type DeckLookOp, type LookImage } from "../../core/deck-ops/look/index.ts";
 import { applySlideOps } from "../../core/deck-ops/slides/index.ts";
+import { uprightPicture } from "../../core/pictures/upright.ts";
 import {
   applyDeckWrites,
   type DeckTextOp,
@@ -197,7 +198,7 @@ async function imagesOf(
     for (const image of files) {
       if (image === null || out.has(image)) continue;
       const read = await attachments.read(image);
-      if (read !== null) out.set(image, read);
+      if (read !== null) out.set(image, { ...read, bytes: uprightPicture(read.bytes) });
     }
   }
   return out;
