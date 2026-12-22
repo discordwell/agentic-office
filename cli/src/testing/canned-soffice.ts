@@ -1,5 +1,6 @@
 // A stand-in soffice for the tests of what ao hands LibreOffice and what it makes of the answer: it keeps each file it
-// is given and answers with the PDFs given it, the first, then the second, the last one again from there on.
+// is given and answers with the PDFs given it, or files of another ending, the first, then the second, the last one
+// again from there on.
 import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -17,13 +18,13 @@ export interface Canned {
   readonly sent: () => Uint8Array[];
 }
 
-export function cannedSoffice(answers: readonly Uint8Array[]): Canned {
+export function cannedSoffice(answers: readonly Uint8Array[], ending = "pdf"): Canned {
   const dir = mkdtempSync(join(tmpdir(), "ao-canned-"));
   made.push(dir);
   const sent = join(dir, "sent");
   mkdirSync(sent);
   answers.forEach((pdf, i) => {
-    writeFileSync(join(dir, `${i + 1}.pdf`), pdf);
+    writeFileSync(join(dir, `${i + 1}.${ending}`), pdf);
   });
   const soffice = join(dir, "soffice");
   writeFileSync(
@@ -33,9 +34,9 @@ export function cannedSoffice(answers: readonly Uint8Array[]): Canned {
       'for a in "$@"; do [ "$prev" = "--outdir" ] && out="$a"; prev="$a"; last="$a"; done',
       `n=$(($(ls "${sent}" | wc -l) + 1))`,
       `cp "$last" "${sent}/$n"`,
-      `[ -f "${dir}/$n.pdf" ] || n=${answers.length}`,
+      `[ -f "${dir}/$n.${ending}" ] || n=${answers.length}`,
       'b=$(basename "$last")',
-      `mkdir -p "$out" && cp "${dir}/$n.pdf" "$out/\${b%.*}.pdf"`,
+      `mkdir -p "$out" && cp "${dir}/$n.${ending}" "$out/\${b%.*}.${ending}"`,
       "",
     ].join("\n"),
   );

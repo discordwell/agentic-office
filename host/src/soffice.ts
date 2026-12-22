@@ -1,6 +1,6 @@
 // The command line's converter: the product's conversion route answered by LibreOffice on this machine, with a
-// private profile that runs no macro and loads no linked picture. Each conversion runs in a process group of its
-// own, which ends with it, at its deadline, or when ao answers or is killed.
+// private profile that runs no macro, loads no linked picture and reaches no server. Each conversion runs in a process
+// group of its own, which ends with it, at its deadline, or when ao answers or is killed.
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
@@ -19,10 +19,27 @@ import { pathToFileURL } from "node:url";
 import type { AoLimit } from "@agentic-office/runtime/ao";
 import type { ConvertRequest, ConvertTransport } from "@agentic-office/service/render";
 
+/**
+ * LibreOffice asks a server for a picture or a page style that a .doc, .xls, .ods, .odp or web page links, whatever
+ * BlockUntrustedRefererLinks says (measured on LibreOffice 24.2 with a server on this machine). So every request goes to
+ * a proxy that is not there, the discard port of this machine, which refuses it at once.
+ */
+const NO_NETWORK = [
+  ["ooInetProxyType", "2"],
+  ["ooInetHTTPProxyName", "127.0.0.1"],
+  ["ooInetHTTPProxyPort", "9"],
+  ["ooInetHTTPSProxyName", "127.0.0.1"],
+  ["ooInetHTTPSProxyPort", "9"],
+  ["ooInetNoProxy", ""],
+]
+  .map(([name, value]) => `<prop oor:name="${name}" oor:op="fuse"><value>${value}</value></prop>`)
+  .join("");
+
 const PROFILE = `<?xml version="1.0" encoding="UTF-8"?>
 <oor:items xmlns:oor="http://openoffice.org/2001/registry" xmlns:xs="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
 <item oor:path="/org.openoffice.Office.Common/Security/Scripting"><prop oor:name="MacroSecurityLevel" oor:op="fuse"><value>3</value></prop></item>
 <item oor:path="/org.openoffice.Office.Common/Security/Scripting"><prop oor:name="BlockUntrustedRefererLinks" oor:op="fuse"><value>true</value></prop></item>
+<item oor:path="/org.openoffice.Inet/Settings">${NO_NETWORK}</item>
 </oor:items>
 `;
 
@@ -127,6 +144,16 @@ const FILTERS: readonly (readonly [RegExp, string])[] = [
 ];
 
 /**
+ * What --convert-to names for each of today's Office forms, by its route's last segment, and its media type. A Word
+ * file's filter goes by its name, since LibreOffice picks none by the ending for a web page.
+ */
+const OFFICE: Readonly<Record<string, { readonly to: string; readonly type: string }>> = {
+  docx: { to: "docx:MS Word 2007 XML", type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" },
+  xlsx: { to: "xlsx", type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" },
+  pptx: { to: "pptx", type: "application/vnd.openxmlformats-officedocument.presentationml.presentation" },
+};
+
+/**
  * What --convert-to names: "pdf", or with the form's export options (filter data as JSON, render/targets.ts) the
  * file's export filter and those options. Options for a file no filter is known for: null, refused as a bad form.
  */
@@ -137,17 +164,29 @@ function convertTo(form: ConvertRequest["form"], name: string): string | null {
   return filter === undefined ? null : `pdf:${filter}:${options.value}`;
 }
 
+/** What a route's last segment asks for: the ending of the file it gives, its type and what --convert-to names; or null. */
+function asked(path: string, form: ConvertRequest["form"], name: string) {
+  const ending = /\/(\w+)$/u.exec(path)?.[1] ?? "";
+  if (ending === "pdf") {
+    const to = convertTo(form, name);
+    return to === null ? null : { ending, type: "application/pdf", to };
+  }
+  const office = Object.hasOwn(OFFICE, ending) ? OFFICE[ending] : undefined;
+  return office === undefined ? null : { ending, ...office };
+}
+
 /**
- * The conversion route as soffice answers it: a PDF, 422 for a file that did not convert, nothing at the deadline or
- * at the call's limit, whichever comes first. The form's export options go to LibreOffice's export filter.
+ * The conversion route as soffice answers it: a PDF, or an old file in today's Office form, 422 for a file that did not
+ * convert, nothing at the deadline or at the call's limit, whichever comes first. The form's export options go to
+ * LibreOffice's PDF export filter.
  */
 export function sofficeTransport(soffice: string, limit: AoLimit | null = null): ConvertTransport {
   return {
     async send(request) {
       const field = request.form[0];
-      if (field === undefined || !("file" in field) || !request.path.endsWith("/pdf"))
+      if (field === undefined || !("file" in field))
         return { status: 400, contentType: null, bytes: new Uint8Array(0) };
-      const to = convertTo(request.form, field.file.name);
+      const to = asked(request.path, request.form, field.file.name);
       if (to === null) return { status: 400, contentType: null, bytes: new Uint8Array(0) };
       const ms = Math.min(request.deadlineMs, limit?.left() ?? request.deadlineMs);
       if (ms <= 0) return { timedOut: true };
@@ -161,15 +200,11 @@ export function sofficeTransport(soffice: string, limit: AoLimit | null = null):
         const profile = `-env:UserInstallation=${url}`;
         const args = ["--headless", "--norestore", "--nologo", "--nodefault", "--nolockcheck"];
         const out = join(dir, "out");
-        const at = [...args, profile, "--convert-to", to, "--outdir", out, input];
+        const at = [...args, profile, "--convert-to", to.to, "--outdir", out, input];
         if (await convertIn(soffice, at, pipeOf(url), ms)) return { timedOut: true };
-        const pdf = join(out, field.file.name.replace(/\.[^.]+$/u, ".pdf"));
-        return existsSync(pdf)
-          ? {
-              status: 200,
-              contentType: "application/pdf",
-              bytes: new Uint8Array(readFileSync(pdf)),
-            }
+        const made = join(out, field.file.name.replace(/\.[^.]+$/u, `.${to.ending}`));
+        return existsSync(made)
+          ? { status: 200, contentType: to.type, bytes: new Uint8Array(readFileSync(made)) }
           : { status: 422, contentType: null, bytes: new Uint8Array(0) };
       } finally {
         rmSync(dir, { recursive: true, force: true });

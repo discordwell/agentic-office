@@ -32,6 +32,8 @@ import type { PathAt } from "./shell-folder.ts";
 import { twinOpen } from "./twin.ts";
 import { aoUndo } from "./undo.ts";
 import { aoClose, aoOpen, aoSave, type Asked, type Said } from "./verbs.ts";
+import { newFromOld } from "./new-from-old.ts";
+import { oldFile, oldRefused } from "./old-forms.ts";
 import { newFromPdf } from "./word-from-pdf.ts";
 import { AO_VERSION } from "./version.ts";
 import { pagesOf, xlsxLook, type XlsxLookAsk } from "./xlsx/look.ts";
@@ -288,7 +290,7 @@ export async function newIn(
     /\.pdf$/iu.test(file)
       ? await pdfNew(file, from, asked, env)
       : from.length > 0
-        ? await newFromPdf(file, from, like, asked, env)
+        ? await (from.some((f) => oldFile(f) !== null) ? newFromOld : newFromPdf)(file, from, like, asked, env)
         : /\.pptx$/iu.test(file)
           ? await deckNew(file, like, asked.author, env)
           : await aoNew(file, like, asked);
@@ -330,6 +332,8 @@ async function byFormat(
   limit: Limit,
 ): Promise<Said> {
   const { pages, zoom, range, near } = values;
+  const old = oldRefused(file);
+  if (old !== null) return { exit: 2, text: old };
   if (near !== undefined && !/\.pptx$/iu.test(file))
     return { exit: 2, text: `ao look: --near lists a deck's pieces, and ${file} is not one` };
   if (/\.pptx$/iu.test(file)) {

@@ -12,6 +12,7 @@ import { drawSource, printKind, readPrint, type Drawn } from "@agentic-office/se
 import { officeConverter } from "@agentic-office/service/render";
 import { aoHost } from "@agentic-office/host/host";
 import { limitOf, type Limit } from "../limit.ts";
+import { MADE, makeLine, oldFile } from "../old-forms.ts";
 import { aoPorts } from "../ports.ts";
 import type { Asked, Said } from "../verbs.ts";
 import { drawnFrom, drawnLines, drawnWhat, paperOf } from "./drawn-receipt.ts";
@@ -19,7 +20,6 @@ import { countLine, madeLines } from "./pages-receipt.ts";
 import { pdfOpen } from "./verbs.ts";
 
 const LEGACY: Readonly<Record<string, string>> = {
-  ".doc": "a Word 97 file",
   ".xls": "an Excel 97 workbook",
   ".ppt": "a PowerPoint 97 deck",
 };
@@ -49,6 +49,9 @@ function sourceOf(arg: string): Source | string {
   const { path, words } = splitFrom(arg);
   const name = basename(path);
   if (!existsSync(path)) return `ao: no file ${path}: nothing was made`;
+  const old = oldFile(path);
+  if (old !== null)
+    return `ao: ${name} is ${old.what}, which ao does not draw as pages: nothing was made. Make ${MADE[old.to]} from it first, ${makeLine(path, old)}, and give that file.`;
   const legacy = LEGACY[extname(path).toLowerCase()];
   if (legacy !== undefined)
     return `ao: ${name} is ${legacy}, which ao does not draw: nothing was made. Save it as .docx, .xlsx or .pptx, or as a PDF, and give that file.`;
