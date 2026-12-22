@@ -1,7 +1,7 @@
 // A workbook as it is now against the workbook as it was: what the engine's check finds in the two files, the faults a
 // save looks for in what it wrote, looked for in what changed, and what the change left untrue in words.
 import { bookPlaces, untrueIn, type Untrue } from "@agentic-office/service/ao";
-import { bookAlone, bookChange, bookWorked, type BookRead, type Finding } from "@agentic-office/service/ao/check";
+import { asFinding, bookAlone, bookChange, bookWorked, type BookRead, type Finding } from "@agentic-office/service/ao/check";
 import { staleWorkedOut, type StaleWorked } from "@agentic-office/service/core/calc";
 import type { SheetModel, WorkbookModel } from "@agentic-office/service/core/sml";
 import { formatA1 } from "@agentic-office/types";
@@ -12,7 +12,7 @@ import { bookOf } from "../xlsx/left-untrue.ts";
 import { aoPorts } from "../ports.ts";
 import { today } from "../left-untrue.ts";
 import type { Limit } from "../limit.ts";
-import { fromUntrue, outsideFolder, unopened } from "./say.ts";
+import { outsideFolder, unopened } from "./say.ts";
 
 /** The share of the call's time left that each evaluation of a workbook may take. */
 const SHARE = 3;
@@ -74,6 +74,6 @@ export async function bookFound(old: Uint8Array | null, bytes: Uint8Array, env: 
     ...change.findings,
     ...bookWorked(now, worked?.written ?? []),
     ...left.map((f) => outsideFolder(f)),
-    ...untrue.map(fromUntrue),
+    ...untrue.map(asFinding),
   ];
 }

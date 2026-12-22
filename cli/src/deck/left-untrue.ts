@@ -7,14 +7,14 @@ import { leftUntrue, savedUntrue, sumsSaid, today, type LeftUntrue } from "../le
 import { NO_FAULT, NO_OVERFLOW } from "./last-lines.ts";
 import { baseFrom, knownOf, type DeckBase } from "./folder.ts";
 
-const placesOf = (b: DeckBase): Place[] =>
+export const deckPlacesOf = (b: DeckBase): Place[] =>
   deckPlaces(
     b.slides.map((s) => ({ file: s.file, doc: parseSlide(b.files[s.file] ?? "", knownOf(b), b.layouts) })),
     b.files["deck.md"] ?? "",
   );
 
 /** An open's line on the sums the slides print that do not work out. */
-export const deckSums = (base: DeckBase): string[] => sumsSaid(placesOf(base));
+export const deckSums = (base: DeckBase): string[] => sumsSaid(deckPlacesOf(base));
 
 /**
  * `was`: the deck as this save found it; `now`: as it left it; null where the save wrote nothing. `over`: whether it is
@@ -22,9 +22,9 @@ export const deckSums = (base: DeckBase): string[] => sumsSaid(placesOf(base));
  */
 export function deckUntrue(p: Paths, was: DeckBase, now: DeckBase, env: NodeJS.ProcessEnv, over: boolean): LeftUntrue | null {
   if (was.version === now.version) return null;
-  if (over) return savedUntrue(wrongWritten(placesOf(was), placesOf(now)));
+  if (over) return savedUntrue(wrongWritten(deckPlacesOf(was), deckPlacesOf(now)));
   return leftUntrue(p, { version: was.version, found: () => JSON.stringify(was) }, env, (found) =>
-    untrueIn({ before: placesOf(baseFrom(found)), after: placesOf(now) }, () => [], today()),
+    untrueIn({ before: deckPlacesOf(baseFrom(found)), after: deckPlacesOf(now) }, () => [], today()),
   );
 }
 

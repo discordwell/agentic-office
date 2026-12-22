@@ -59,7 +59,8 @@ export type ThingKind =
   | "hiding"
   | "animation"
   | "transition"
-  | "section";
+  | "section"
+  | "tags";
 
 /** What a kind is called, one and several, how bad its loss is, 1 for what a reader looks for, and whether one is told as several. */
 interface Kind {
@@ -126,6 +127,7 @@ const KINDS: Readonly<Record<ThingKind, Kind>> = {
   animation: kind("the animation", "slides' animations", 2, true),
   transition: kind("the transition", "slides' transitions", 3),
   section: kind("the section", "sections", 3),
+  tags: kind("the tags a screen reader reads it by", "sets of tags", 2, true),
 };
 
 export interface Thing {
@@ -162,6 +164,12 @@ export interface Finding {
   readonly rank: 1 | 2 | 3;
 }
 
+/** A thing a change left untrue elsewhere (../stale), as a finding; under the key a save gives it, so it is said once. */
+export const asFinding = (u: Omit<Finding, "rank"> & { readonly rank: number }): Finding => ({
+  ...{ key: `untrue ${u.key}`, at: u.at, seen: u.seen, fix: u.fix },
+  rank: u.rank <= 1 ? 1 : u.rank === 2 ? 2 : 3,
+});
+
 /** How like two things' words are for one to be the other changed. */
 const LIKE = 0.5;
 /** Things of a kind named one by one; past this many they are counted. */
@@ -177,17 +185,27 @@ export const cut = (t: string, most: number = QUOTED): string => {
 export const listed = (xs: readonly string[]): string =>
   xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs.at(-1) ?? ""}`;
 
+/** The first of them, and how many more there are. */
+export const some = (words: readonly string[]): string => {
+  const more = words.length - NAMED;
+  return more > 0 ? `${words.slice(0, NAMED).join(", ")} and ${more} more` : listed(words);
+};
+
 /** Takes from `now` one thing for each of `was` that `pairs` says it is, and gives those of `was` with none. */
 function unpaired(was: readonly Thing[], now: Set<Thing>, pairs: (a: Thing, b: Thing) => boolean): Thing[] {
   return was.filter((a) => {
     for (const b of now)
       if (pairs(a, b)) {
-        if (a.any !== true) now.delete(b);
+        if (a.any !== true && b.any !== true) now.delete(b);
         return false;
       }
     return true;
   });
 }
+
+/** Fewer plain shapes and lines than this, gone from one home, were moved out of the way more often than lost. */
+const DRAWING = 3;
+const isDrawn = (t: Thing): boolean => t.kind === "shape";
 
 const alike = (a: Thing, b: Thing): boolean =>
   a.words !== "" && b.words !== "" && similarity(bagOf(a.words), bagOf(b.words)) >= LIKE;
@@ -208,7 +226,8 @@ export function goneFrom(was: Holding, now: Holding): Thing[] {
     ].reduce((rest, pairs) => unpaired(rest, left, pairs), things);
     out.push(...others.filter((t) => t.beside.every((b) => now.stands(b, t.home))));
   }
-  return out;
+  const drawn = Map.groupBy(out.filter(isDrawn), (t) => t.home);
+  return out.filter((t) => !isDrawn(t) || (drawn.get(t.home)?.length ?? 0) >= DRAWING);
 }
 
 /** "the chart "Spend" at H2", "14 comments ("Check this" at B4, … and 11 more)". */

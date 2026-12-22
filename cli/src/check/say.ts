@@ -1,5 +1,4 @@
 // The words of ao check: each finding with its place, what a person sees and what to write, the worst first.
-import type { Untrue } from "@agentic-office/service/ao";
 import type { Finding } from "@agentic-office/service/ao/check";
 import type { StillFault } from "../still-faults.ts";
 
@@ -26,8 +25,6 @@ export function outsideFolder(f: StillFault): Finding {
     .replace(/,? (?:in|on its line in) (?:format|charts|book)\.md$/u, "");
   return { key: f.key, at: f.at, seen: f.seen, fix: upper(fix), rank: rankOf(f.rank) };
 }
-
-export const fromUntrue = (u: Untrue): Finding => ({ key: `untrue ${u.key}`, at: u.at, seen: u.seen, fix: u.fix, rank: u.rank });
 
 /** Findings said one by one; past this many the rest are counted. */
 const SAID = 12;

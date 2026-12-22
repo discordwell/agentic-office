@@ -1,0 +1,125 @@
+// What a deck holds, slide by slide, as the check compares two of them: pictures, charts, tables, boxes of words, notes,
+// comments, animations, links, slide numbers, and whether a slide is hidden.
+import type { OpenDocument } from "@agentic-office/contracts";
+import { packagePart, packageParts, relationshipsOf } from "../../core/index.ts";
+import { titleText } from "../../core/deck-refs/app-props.ts";
+import { linkTarget, plainText } from "../../core/pieces/text.ts";
+import type { DeckModel, PieceModel, SlideModel, TextBody } from "../../core/pml/index.ts";
+import { decodeText } from "../../core/xml/index.ts";
+import { mediaSign } from "./media.ts";
+import { paired, type Pairs } from "./pairs.ts";
+import { cut, type Holding, type Thing, type ThingKind } from "./things.ts";
+
+export interface DeckRead {
+  readonly doc: OpenDocument;
+  readonly deck: DeckModel;
+}
+
+const spaced = (t: string): string => t.replace(/\s+/gu, " ").trim();
+const wordsIn = (b: TextBody | null): string => spaced((b?.paragraphs ?? []).map(plainText).join(" ").replace(/⟦[^⟧]*⟧|↵/gu, " "));
+/** Pieces with those of their groups. */
+export const every = (ps: readonly PieceModel[]): PieceModel[] => ps.flatMap((p) => [p, ...every(p.children)]);
+
+const tableWords = (p: PieceModel): string[] => (p.table?.rows ?? []).map((r) => spaced(r.cells.map((c) => wordsIn(c.text)).join(" ")));
+const slideWords = (s: SlideModel): string =>
+  spaced(every(s.pieces).map((p) => `${wordsIn(p.text)} ${tableWords(p).join(" ")}`).join(" "));
+
+/** Which slide of the new deck each of the old one is. */
+export const slidesNow = (was: DeckModel, now: DeckModel): Pairs<SlideModel> => paired(was.slides, now.slides, slideWords);
+
+/** 'slide 4 "What the harvest came to"'. */
+export function slideName(deck: DeckModel, s: SlideModel): string {
+  const title = titleText(s);
+  return `slide ${deck.slides.indexOf(s) + 1}${title === null ? "" : ` "${cut(title)}"`}`;
+}
+
+type Found = Pick<Thing, "kind" | "same" | "words">;
+const NUMBER = /^\d{1,3}(?: ?(?:\/|of) ?\d{1,3})?$/u;
+const FOOT: Readonly<Record<string, ThingKind>> = { sldNum: "page number", ftr: "footer", dt: "date field" };
+const KINDS: Readonly<Partial<Record<PieceModel["kind"], ThingKind>>> = {
+  chart: "chart",
+  smartart: "diagram",
+  media: "video",
+  ole: "object",
+  connector: "shape",
+};
+
+function pieceThing(doc: OpenDocument, p: PieceModel): Found | null {
+  const words = wordsIn(p.text);
+  const foot = FOOT[p.placeholder?.type ?? ""];
+  if (foot !== undefined) return { kind: foot, same: "", words: foot === "footer" ? words : "" };
+  if (p.kind === "picture") return { kind: "picture", same: mediaSign(doc, p.picture?.media ?? null) || p.name, words: p.alt ?? "" };
+  if (p.table !== null) return { kind: "table", same: tableWords(p)[0] ?? "", words: tableWords(p).join(" ") };
+  const kind = KINDS[p.kind];
+  if (kind !== undefined) return { kind, same: p.kept?.summary ?? p.geometry ?? "", words: p.kind === "chart" ? (p.alt ?? p.name) : words };
+  // A number typed at a slide's foot does what the deck's own slide number does.
+  const counts = p.text?.paragraphs.some((x) => x.runs.some((r) => r.kind === "field" && r.type === "slidenum")) === true;
+  if (NUMBER.test(words) || (counts && words === "")) return { kind: "page number", same: "", words: "" };
+  if (words !== "") return { kind: "text box", same: words, words };
+  return p.kind === "shape" && p.placeholder === null ? { kind: "shape", same: p.geometry ?? "", words: "" } : null;
+}
+
+function linksIn(doc: OpenDocument, s: SlideModel, p: PieceModel): Found[] {
+  const bodies = [p.text, ...(p.table?.rows ?? []).flatMap((r) => r.cells.map((c) => c.text))];
+  return bodies.flatMap((b) =>
+    (b?.paragraphs ?? []).flatMap((para) =>
+      para.runs.flatMap((r): Found[] => {
+        const link = r.kind === "break" || r.kind === "math" ? undefined : r.props.link;
+        if (link === undefined) return [];
+        return [{ kind: "link", same: linkTarget(doc, s.part, link) ?? "", words: r.kind === "text" ? r.text : "" }];
+      }),
+    ),
+  );
+}
+
+const COMMENT = /<(?:\w+:)?(?:text|t)>([^<]*)</gu;
+/** The comments on a slide, of either form a deck keeps them in, each with its words. */
+function commentsOn(doc: OpenDocument, s: SlideModel): Found[] {
+  return relationshipsOf(doc, s.part).flatMap((r): Found[] => {
+    const xml = /\/comments?$/iu.test(r.type) && r.part !== null ? packagePart(doc, r.part)?.xml?.text : undefined;
+    const each = xml?.match(/<(?:\w+:)?cm\b[\s\S]*?<\/(?:\w+:)?cm>/gu) ?? [];
+    return each.map((c) => {
+      const words = spaced([...c.matchAll(COMMENT)].map((m) => decodeText(m[1] ?? "")).join(""));
+      return { kind: "comment", same: words, words };
+    });
+  });
+}
+
+function onSlide({ doc }: DeckRead, s: SlideModel): Found[] {
+  const pieces = every(s.pieces);
+  const notes = wordsIn(s.notes?.body ?? null);
+  const plain = (kind: ThingKind): Found => ({ kind, same: "", words: "" });
+  return [
+    ...pieces.flatMap((p) => pieceThing(doc, p) ?? []),
+    ...pieces.flatMap((p) => linksIn(doc, s, p)),
+    ...commentsOn(doc, s),
+    ...(notes === "" ? [] : [{ kind: "speaker notes" as const, same: notes, words: notes }]),
+    ...((s.timing?.effects.length ?? 0) > 0 ? [plain("animation")] : []),
+    ...(s.transition === null ? [] : [plain("transition")]),
+    ...(s.hidden ? [plain("hiding")] : []),
+  ];
+}
+
+/** What the layouts and masters draw under every slide: a logo put there is gone from no slide. */
+const drawnUnder = ({ deck, doc }: DeckRead): Thing[] =>
+  deck.masters
+    .flatMap((m) => [...m.shapes, ...m.layouts.flatMap((l) => l.shapes)])
+    .flatMap((p) => every([p]))
+    .flatMap((p) => pieceThing(doc, p) ?? [])
+    .map((t) => ({ ...t, home: "", place: "", beside: [], any: true }));
+
+/** `home`: what the old deck calls the slide, for the new deck's holding. */
+export function deckHolding(read: DeckRead, home: (s: SlideModel) => string): Holding {
+  const { deck, doc } = read;
+  const whole = (kind: ThingKind, words: string): Thing => ({ kind, home: "the deck", same: words, words, place: "", beside: [] });
+  return {
+    things: [
+      ...deck.slides.flatMap((s) => onSlide(read, s).map((t): Thing => ({ ...t, home: home(s), place: "", beside: [] }))),
+      ...deck.sections.map((x) => whole("section", x.name)),
+      ...(deck.macros ? [whole("macros", "")] : []),
+      ...packageParts(doc).filter((p) => /^\/ppt\/embeddings\/.*signature/iu.test(p.name)).map(() => whole("signature", "")),
+    ],
+    also: drawnUnder(read),
+    stands: () => true,
+  };
+}

@@ -5,7 +5,7 @@
 import type { DeckStatement } from "@agentic-office/contracts";
 import type { SlideKey } from "@agentic-office/types";
 import { packagePart, packageParts, partKey, relationshipsOf } from "../opc/index.ts";
-import type { DeckState } from "../pieces/index.ts";
+import type { DeckState as WholeState } from "../pieces/index.ts";
 import type { PieceModel, SlideModel } from "../pml/index.ts";
 
 const MAX_ID = 2 ** 31;
@@ -16,6 +16,9 @@ function ids(pieces: readonly PieceModel[]): number[] {
 }
 const repeated = (xs: readonly number[]): Set<number> =>
   new Set(xs.filter((x, i) => xs.indexOf(x) !== i));
+
+/** What a statement reads: no anchor, so a file ao never opened can be checked. */
+type DeckState = Pick<WholeState, "doc" | "deck">;
 
 function slideIds(s: DeckState): DeckStatement[] {
   const keys = s.deck.slides.map((x) => x.key as number);
