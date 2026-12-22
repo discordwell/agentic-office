@@ -375,6 +375,8 @@ export type FolderNote =
         | "table_line_kept"
         /** A link's new words read as a web address other than the one it opens (diff/link-reads.ts). */
         | "link_reads_other"
+        /** Words typed over a form's guidance, still in its pale colour as their line writes it (diff/guidance-kept.ts). */
+        | "guidance_colour"
         | "table_replaced"
         | "table_look_unset"
         | "caption_kept"
@@ -524,6 +526,7 @@ export const FolderNoteSchema: Schema<FolderNote> = z.union([
       "own_line_kept",
       "table_line_kept",
       "link_reads_other",
+      "guidance_colour",
       "table_replaced",
       "table_look_unset",
       "caption_kept",

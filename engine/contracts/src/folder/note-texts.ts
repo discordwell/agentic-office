@@ -45,6 +45,8 @@ export const OTHER_NOTES: {
   table_line_kept: `${STYLE_LINES_ONLY} The line is ao's own list of the tables, put back as the file has them now`,
   link_reads_other:
     "the link's words now read as another web address than the one it opens, written in its ( ), which a save cannot change here: put back words that match it, or tell the person the address to set in Word",
+  guidance_colour:
+    "its new words are in the pale colour of the words they took the place of, as its line writes it: if those were guidance, take the colour off the line, and the words are written in the text's own",
   end_kept:
     "the ⟦end of the document⟧ line stays, since it is the page set-up of the last section and no block: leaving it out deletes nothing, and its [ ] changes the page",
   table_replaced:

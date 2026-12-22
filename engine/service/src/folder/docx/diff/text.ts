@@ -11,6 +11,7 @@ import type { FolderNote, LineAt } from "@agentic-office/contracts/folder";
 import type { AnchorId, DocOp, MarkSpan } from "@agentic-office/types";
 import type { Makes } from "./copies.ts";
 import { equationWrite } from "./equations.ts";
+import { keepsGuidance } from "./guidance-kept.ts";
 import { keptChars } from "./lookalike.ts";
 import { spanOps, type Kept } from "./marks.ts";
 import { readsOther } from "./link-reads.ts";
@@ -367,6 +368,8 @@ export function diffText(input: TextInput): TextDiff {
   const refused = oneLinkRefusal([...w.refused, ...spans.refused]);
   if (refused.length === 0 && readsOther(base, w.after))
     notes.push({ note: "link_reads_other", at: input.at });
+  if (refused.length === 0 && keepsGuidance(a))
+    notes.push({ note: "guidance_colour", at: input.at });
   if (!exact && w.folds.count > 0)
     notes.push({
       note: "folded",

@@ -150,6 +150,30 @@ describe("a form most of whose words are grey guidance", () => {
   });
 });
 
+describe("the receipt of an answer whose line still writes the guidance's grey", () => {
+  const SAID = "its new words are in the pale colour of the words they took the place of";
+  const kept = (l: string): string => l.replace("Type your answer here.", "Pears and plums on the south wall.");
+  it.each([
+    ["in a cell", FORM],
+    ["in the body", `${ask("one")}${GUIDE}`],
+  ])("says so %s", async (_where, body) => {
+    const { file, text } = await answered(body, kept, []);
+    expect(colours(file, ["Pears and plums"])).toEqual(["808080"]);
+    expect(text).toContain(SAID);
+  });
+  it("says nothing of a figure, of words changed in part, or of an answer written plain", async () => {
+    const pale = `${ask("one")}${table(para("4.3 m", GREY), para("High water is at nine in the morning.", GREY), GUIDE)}`;
+    const { text } = await answered(
+      pale,
+      (l) =>
+        over("Type your answer here.", " ¶ ")(l).replace("4.3 m", "4.8 m").replace("at nine", "at ten"),
+      [],
+    );
+    expect(text).toContain("4.8 m");
+    expect(text).not.toContain(SAID);
+  });
+});
+
 it("a table set by hand in a colour its text is read in shows it on its line, and reworded cells and new lines keep it", async () => {
   const navy = '<w:rPr><w:color w:val="1F3864"/></w:rPr>';
   const { file, text } = await answered(

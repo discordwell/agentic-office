@@ -177,6 +177,7 @@ const UNSAID = [
   "end_kept",
   ...OWN_LINES,
   "link_reads_other",
+  "guidance_colour",
   "row_from_line",
   "header_row_gone",
   "label_dropped",
