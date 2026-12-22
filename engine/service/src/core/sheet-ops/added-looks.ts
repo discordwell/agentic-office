@@ -9,7 +9,7 @@ import { readFormula } from "../formula/index.ts";
 import { isFilled, kindOf } from "../regions/grid.ts";
 import { regionsOf } from "../regions/regions.ts";
 import { sheetNames } from "../regions/validations.ts";
-import { formatKind, type CellModel, type Region, type SheetModel } from "../sml/index.ts";
+import { formatKind, type CellModel, type Region, type SheetModel, type StyleTable } from "../sml/index.ts";
 import { startXf } from "./classes.ts";
 import { sheetOf, type CellWrite, type PlanContext } from "./context.ts";
 
@@ -24,8 +24,12 @@ interface Bare {
 
 /** The rows of the data that must be written in a column beside a table before it is the table's. */
 const ROWS = 2;
+/** The most stretches of one column the receipt names each; a column of more is named whole. */
+const RUNS = 2;
 /** Functions whose result is of the kind of what they read. */
 const SAME_KIND = new Set(["SUM", "ROUND", "ROUNDUP", "ROUNDDOWN", "MIN", "MAX", "ABS", "AVERAGE", "IF", "IFERROR"]);
+
+const PLAIN = 0 as XfIndex;
 
 const within = (r: Region, row: number): boolean => row >= r.range.top && row <= r.range.bottom;
 const isData = (r: Region, row: number): boolean => row >= r.data.first && row <= r.data.last;
@@ -110,47 +114,69 @@ function formatOf(ctx: PlanContext, sheet: SheetModel, r: Region, b: Bare, given
   return b.content.kind === "number" && b.xf === 0 ? formatShared(ctx, sheet, r, b.at.row, b.content.n) : null;
 }
 
-interface Took {
+/** A cell written beside one of its row's, and whether it took a look from it: a plain cell has none to give. */
+interface Beside {
   readonly at: CellAt;
   readonly like: CellAt;
+  readonly took: boolean;
 }
-/** Cells that took the look of those of one column beside them, row by row. */
+/** Cells of columns side by side that took the look of others in their rows. */
 export interface LookBeside {
   readonly at: RangeAt;
   readonly like: RangeAt;
 }
-/** The cells that took a look, given by column, as blocks beside one column's cells. */
-function blocksOf(took: readonly Took[]): LookBeside[] {
-  const runs: { at: CellAt; like: CellAt; rows: number; cols: number }[] = [];
-  for (const { at, like } of took) {
-    const run = runs.findLast((x) => x.at.col === at.col);
-    if (run?.like.col === like.col && run.at.row + run.rows === at.row) run.rows++;
-    else runs.push({ at, like, rows: 1, cols: 1 });
+/** The cells of one column from the first that took a look to the last, cut where the column they are like changes. */
+function runsOf(column: readonly Beside[]): (readonly Beside[])[] {
+  const runs: Beside[][] = [];
+  for (const b of column) {
+    const run = runs.at(-1);
+    if (run?.[0]?.like.col === b.like.col) run.push(b);
+    else runs.push([b]);
   }
-  const blocks: typeof runs = [];
-  for (const x of runs) {
-    const on = blocks.find(
-      (b) => b.at.col + b.cols === x.at.col && b.at.row === x.at.row && b.rows === x.rows && b.like.col === x.like.col,
-    );
-    if (on === undefined) blocks.push(x);
-    else on.cols++;
-  }
-  const range = (c: CellAt, rows: number, cols: number): RangeAt => ({
-    sheet: c.sheet,
-    top: c.row,
-    left: c.col,
-    bottom: c.row + rows - 1,
-    right: c.col + cols - 1,
-  });
-  return blocks.map(({ at, like, rows, cols }) => ({ at: range(at, rows, cols), like: range(like, rows, 1) }));
+  const took = runs.map(trimmed).filter((run) => run.length > 0);
+  return took.length > RUNS ? [trimmed(column)] : took;
 }
 
-/** The look of `like` with the number format `format`; a formula beside typed numbers takes its row's label's colour. */
-function lookLike(ctx: PlanContext, sheet: SheetModel, r: Region, b: Bare, like: CellModel, format: string | null): XfIndex {
-  const color = (c: CellModel | undefined): string | null => ctx.model.styles.classOf(c?.xf ?? like.xf)?.font.color ?? null;
+const trimmed = (cells: readonly Beside[]): readonly Beside[] =>
+  cells.slice(cells.findIndex((b) => b.took), cells.findLastIndex((b) => b.took) + 1);
+
+/** The cells that took a look, given by column, as blocks beside those they are like; columns side by side alike are one. */
+function blocksOf(beside: readonly Beside[]): LookBeside[] {
+  const blocks: { at: RangeAt; readonly like: RangeAt }[] = [];
+  for (const run of [...Map.groupBy(beside, (b) => b.at.col).values()].flatMap(runsOf)) {
+    const [first, last] = [run[0], run.at(-1)];
+    if (first === undefined || last === undefined) continue;
+    const { sheet, row, col } = first.at;
+    const from = run.map((b) => b.like.col);
+    const at = { sheet, top: row, left: col, bottom: last.at.row, right: col };
+    const like = { ...at, left: from.reduce((x, y) => Math.min(x, y)), right: from.reduce((x, y) => Math.max(x, y)) };
+    const on = blocks.find((b) => b.at.right + 1 === col && sameRange(b.like, like));
+    if (on === undefined) blocks.push({ at, like });
+    else on.at = { ...on.at, right: col };
+  }
+  return blocks;
+}
+
+const sameRange = (a: RangeAt, b: RangeAt): boolean =>
+  a.top === b.top && a.bottom === b.bottom && a.left === b.left && a.right === b.right;
+
+/** What a cell can take of the look `xf` beside it, as text to compare: not its number format, its colour with `ink` alone. */
+export function lookToTake(styles: StyleTable, xf: XfIndex, ink: boolean): string {
+  const s = styles.classOf(xf);
+  return JSON.stringify([s && { ...s.font, color: ink ? s.font.color : null }, s?.fill, s?.border, s?.align]);
+}
+
+/** The colour of the row's label where a formula takes it, standing beside a typed number of another; null: it does not. */
+function labelColor(ctx: PlanContext, sheet: SheetModel, r: Region, b: Bare, like: CellModel): { color: string | null } | null {
+  const color = (c: CellModel): string | null => ctx.model.styles.classOf(c.xf)?.font.color ?? null;
   const label = sheet.cells.get(b.at.row, r.range.left);
-  const typed = b.content.kind === "formula" && like.formula === null && isFilled(label) && color(label) !== color(like);
-  const props = { ...(format === null ? {} : { numberFormat: format }), ...(typed ? { color: color(label) } : {}) };
+  const typed = b.content.kind === "formula" && like.formula === null && isFilled(label);
+  return typed && color(label) !== color(like) ? { color: color(label) } : null;
+}
+
+/** The look of `like` with the number format `format` and the colour `ink` where they are given. */
+function lookLike(ctx: PlanContext, b: Bare, like: CellModel, format: string | null, ink: { color: string | null } | null): XfIndex {
+  const props = { ...(format === null ? {} : { numberFormat: format }), ...ink };
   const look = ctx.styles.withNumberOf(like.xf, b.xf);
   return Object.keys(props).length === 0 ? look : ctx.styles.withProps(look, props);
 }
@@ -169,21 +195,24 @@ export function lookAdded(ctx: PlanContext, writes: CellWrite[], from: number): 
     const bare = all.filter(
       (b) => b.content.kind !== "empty" && startXf(sheet, b.at) === 0 && sheet.cells.get(b.at.row, b.at.col) === undefined,
     );
-    const took: Took[] = [];
     const given = new Map<string, string>();
     for (const r of bare.length === 0 ? [] : regionsOf(sheet, ctx.model)) {
       if (r.source === "form" || r.confidence !== "high") continue;
+      const beside: Beside[] = [];
       for (const b of added(sheet, r, bare)) {
         const like = likeOf(sheet, r, b, ctx);
         const w = writes[b.k];
-        if (like === null || like.xf === 0 || w === undefined || w.xf !== b.xf) continue;
+        if (like === null || w === undefined || w.xf !== b.xf) continue;
+        const ink = labelColor(ctx, sheet, r, b, like);
+        const look = (xf: XfIndex): string => lookToTake(ctx.model.styles, xf, ink === null);
+        beside.push({ at: b.at, like: like.at, took: look(like.xf) !== look(PLAIN) });
+        if (like.xf === PLAIN) continue;
         const format = formatOf(ctx, sheet, r, b, given);
         if (format !== null) given.set(keyOf(b.at), format);
-        writes[b.k] = { ...w, xf: lookLike(ctx, sheet, r, b, like, format) };
-        took.push({ at: b.at, like: like.at });
+        writes[b.k] = { ...w, xf: lookLike(ctx, b, like, format, ink) };
       }
+      out.push(...blocksOf(beside));
     }
-    out.push(...blocksOf(took));
   }
   return out;
 }
