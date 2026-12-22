@@ -121,7 +121,8 @@ type Laid = Awaited<ReturnType<typeof laidOutAgain>>;
 /**
  * After a save's own turn wrote the file: its tables of contents brought to the headings, then, as any edit can move
  * a heading to another page, given the pages of a layout; the folder laid out again by `lay`, from the layout each
- * turn opened on, so a file the save kept for its refused lines takes the new entries too; the line the receipt adds.
+ * turn opened on, so a file the save kept for its refused lines takes the new entries too; the line the receipt adds;
+ * whether either turn wrote an entry.
  */
 export async function contentsPass(
   p: Paths,
@@ -129,13 +130,14 @@ export async function contentsPass(
   lay: (since?: ReadonlyMap<string, string>) => Promise<Laid>,
   env: NodeJS.ProcessEnv,
   limit: Limit,
-): Promise<{ readonly laid: Laid; readonly line: string | null }> {
+): Promise<{ readonly laid: Laid; readonly line: string | null; readonly wrote: boolean }> {
   const toc = await contentsTurn(p, null, before);
   const laid = await lay(toc.base);
   if (toc.outcome === "refused")
     return {
       laid,
       line: "The table of contents was not updated: it is as it was before this save.",
+      wrote: false,
     };
   const drawn = await linePages(p, env, limit);
   let pages: PagesOutcome = drawn.k === "pages" ? { k: "refused" } : drawn;
@@ -159,6 +161,7 @@ export async function contentsPass(
   return {
     laid: { ...laid, written, lost },
     line: contentsLine(toc.outcome === "updated", pages),
+    wrote: toc.outcome === "updated" || (pages.k === "checked" && pages.wrote),
   };
 }
 

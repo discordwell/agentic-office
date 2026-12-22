@@ -23,6 +23,7 @@ import {
   mostTaken,
   ownPending,
   progress,
+  provenBut,
   reviewCount,
   staleEquations,
   staleBoxes,
@@ -551,9 +552,9 @@ async function saved(
     result.outcome === "partial" ? heldIn(result.problems, report, lineIn(t.base)) : new Set<string>();
   const lay = (since?: ReadonlyMap<string, string>) =>
     laidOutAgain(p, held, new Set(t.base.keys()), since);
-  const { laid, line } =
+  const { laid, line, wrote } =
     after === before || !showsContents(t.base)
-      ? { laid: await lay(), line: null }
+      ? { laid: await lay(), line: null, wrote: false }
       : await contentsPass(p, before, lay, env, limit);
   const counted =
     after === before
@@ -579,7 +580,12 @@ async function saved(
     (result.outcome === "applied" ? result.finish.accepted : result.problems.length === 0);
   return said(
     ok ? 0 : 1,
-    withReadAsBefore(withHeld(receipt, turned), t.base, now, textsNow(p)),
+    withReadAsBefore(
+      withHeld(provenBut(receipt, { count: counted.laid !== null, contents: wrote }), turned),
+      t.base,
+      now,
+      textsNow(p),
+    ),
     ...(after === before ? [] : paperSaid(p, paper)),
     ...(line === null ? [] : [line]),
     ...(counted.line === null ? [] : [counted.line]),

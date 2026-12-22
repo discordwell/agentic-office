@@ -594,3 +594,20 @@ export function aoReceipt(
     ...undo,
   ].join("\n");
 }
+
+/**
+ * The receipt with what the save wrote after its own lines taken out of what it proved unchanged: the page count in
+ * the headers and footers (`count`), the entries of the tables of contents (`contents`).
+ */
+export const provenBut = (
+  receipt: string,
+  wrote: { readonly count: boolean; readonly contents: boolean },
+): string =>
+  receipt.replace(/^Proven unchanged: .*$/mu, (line) => {
+    const but = wrote.contents
+      ? line.replace(/every other block(?: but for those numbers)?/u, (all) =>
+          all.endsWith("block") ? `${all} but for the table of contents` : `${all} and the table of contents`,
+        )
+      : line;
+    return wrote.count ? but.replace("headers and footers", "$& but for the page count") : but;
+  });
