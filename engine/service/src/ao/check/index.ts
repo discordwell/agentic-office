@@ -10,3 +10,4 @@ export type { PdfRead } from "./pdf-things.ts";
 export { wordAlone, wordChange, wordUntrue } from "./word.ts";
 export { headingText, pagedContents, type PagedContents, type PagedEntry } from "./word-contents.ts";
 export { untrueFindings, cut, type Finding } from "./things.ts";
+export { unseenWords, type Unseen } from "./word-unseen.ts";
