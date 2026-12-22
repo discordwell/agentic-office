@@ -59,9 +59,9 @@ describe("the Word guide", () => {
     expect(list).toMatch(/a\) in place of its ⟨1\.⟩, takes that form/u);
   });
 
-  it("joins a number and unit the model writes with ⍽, not the file's own", async () => {
+  it("joins a number and unit with ⍽ where the file has no way of its own", async () => {
     expect(await guide("Memo.docx")).toMatch(
-      /for a number and unit you write: 5⍽kg, 68⍽°F, not the file's own/u,
+      /for a number and unit where the file has no way of its own: 5⍽kg/u,
     );
   });
 
@@ -91,9 +91,9 @@ describe("the workbook guide", () => {
 });
 
 describe("the deck guide", () => {
-  it("joins a number and unit the model writes with ⍽, not the deck's own", async () => {
+  it("joins a number and unit with ⍽ where the deck has no way of its own", async () => {
     expect(await guide("Deck.pptx")).toMatch(
-      /for a number and unit you write: 5⍽kg, 68⍽°F, not the deck's own/u,
+      /for a number and unit where the deck has no way of its own: 5⍽kg/u,
     );
   });
 
