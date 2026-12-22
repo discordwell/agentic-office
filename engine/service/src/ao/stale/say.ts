@@ -1,6 +1,8 @@
 // What a save left untrue, in words: where the old value or the total stands with the words there, what a reader sees
 // and what to write. A receipt says each once; the record of a file's faults keeps them while they stand.
 import { plural } from "@agentic-office/contracts/view";
+import { behindIn, type Behind } from "./behind.ts";
+import { changesOf } from "./changed.ts";
 import type { Place } from "./places.ts";
 import { standingIn, type Left, type Standing } from "./standing.ts";
 import { unsummedIn, type Unsummed } from "./sums.ts";
@@ -14,8 +16,8 @@ export interface Untrue {
   readonly seen: string;
   /** What puts it right, a sentence without its stop. */
   readonly fix: string;
-  /** The worst first: 1 where the page reads wrong, 3 where only a property or a picture's alt text does. */
-  readonly rank: 1 | 3;
+  /** The worst first: 1 where the page reads wrong, 2 where it lacks a row, 3 where only a property or alt text is wrong. */
+  readonly rank: 1 | 2 | 3;
   /** All three as the receipt says them. */
   readonly line: string;
 }
@@ -46,31 +48,59 @@ const listed = (xs: readonly string[]): string =>
 /** What to do about places no line of the folder writes. */
 const LINELESS = "change it in the saved file's XML, or say in your reply that it stays";
 
-function standingUntrue(s: Standing): Untrue {
-  const lines = s.left.filter((l) => l.place.lineless !== true);
-  const all = [...lines, ...s.left.filter((l) => l.place.lineless === true)];
+/** What stands in the same places, said as one. */
+function together(all: readonly Standing[]): Standing[][] {
+  const by = new Map<string, Standing[]>();
+  for (const s of all) {
+    const places = s.left.map((l) => l.place.id).join(" ");
+    by.set(places, [...(by.get(places) ?? []), s]);
+  }
+  return [...by.values()];
+}
+
+/** Where the new value stands. */
+const newIn = (s: Standing): string =>
+  s.row !== undefined
+    ? `the new row in ${s.row.at}`
+    : s.changed.length === 1
+      ? (s.changed[0]?.at ?? "")
+      : `${s.changed.length} places`;
+const madeOf = (s: Standing): string =>
+  s.row === undefined ? `"${s.was}", changed to "${s.now}" in ${newIn(s)}` : `"${s.was}", which ${newIn(s)} makes "${s.now}"`;
+const saysOf = (s: Standing): string =>
+  `${newIn(s)} now ${s.row === undefined && s.changed.length > 1 ? "say" : "says"} "${s.now}"`;
+
+/** A table's figure that a sentence no longer quotes, as likely the right one of the two. */
+const quoted = (s: Standing): boolean =>
+  s.kind === "figure" && s.left.every((l) => l.place.kind === "row") && s.changed.every((p) => p.kind !== "row");
+
+function standingUntrue(group: readonly Standing[]): Untrue {
+  const left = group.flatMap((s) => s.left);
+  const places = group[0]?.left ?? [];
+  const lines = places.filter((l) => l.place.lineless !== true);
+  const all = [...lines, ...places.filter((l) => l.place.lineless === true)];
   const more = all.length - PLACES;
   const at = listed([
     ...all.slice(0, PLACES).map(where),
     ...(more > 0 ? [`${plural(more, "more place")}, which ao find names`] : []),
   ]);
-  const [one, ...others] = s.changed;
-  const changed = others.length === 0 ? (one?.at ?? "") : `${s.changed.length} places`;
-  const forms = listed([...new Set(lines.map((l) => `"${l.now}"`))]);
-  // A table's figure that a sentence no longer quotes is as likely the right one.
-  const quoted = s.kind === "figure" && lines.every((l) => l.place.kind === "row") && s.changed.every((p) => p.kind !== "row");
-  const write = quoted
-    ? `make the two agree: ${forms} there, or "${s.was}" again in ${s.changed.length === 1 ? "the other" : "the others"}`
-    : `write ${forms} there, unless it means another ${s.kind}`;
+  const one = group.length === 1;
+  const forms = listed([...new Set(left.filter((l) => l.place.lineless !== true).map((l) => `"${l.now}"`))]);
+  const write =
+    one && group.every(quoted)
+      ? `make the two agree: ${forms} there, or "${group[0]?.was ?? ""}" again in ${group[0]?.changed.length === 1 ? "the other" : "the others"}`
+      : `write ${forms} there, unless ${one ? `it means another ${group[0]?.kind ?? ""}` : "they mean other things"}`;
   const none = `${lines.length === 0 ? "no line of the folder holds it" : "what no line of the folder holds"}: ${LINELESS}`;
-  const fix = [...(lines.length === 0 ? [] : [write]), ...(lines.length === all.length ? [] : [none])].join("; ");
+  const fix = capital([...(lines.length === 0 ? [] : [write]), ...(lines.length === all.length ? [] : [none])].join("; "));
+  const was = listed(group.map((s) => `"${s.was}"`));
+  const still = all.length === 1 ? "it still says" : "they still say";
   return {
-    key: `standing ${s.was} ${all.map((l) => l.place.id).join(" ")}`,
+    key: `standing ${was} ${all.map((l) => l.place.id).join(" ")}`,
     at,
-    seen: `${all.length === 1 ? "it still says" : "they still say"} "${s.was}", where ${changed} now ${others.length === 0 ? "says" : "say"} "${s.now}"`,
-    fix: capital(fix),
-    rank: s.left.every((l) => l.place.kind === "unseen") ? 3 : 1,
-    line: `"${s.was}", changed to "${s.now}" in ${changed}, still stands in ${at}. ${capital(fix)}.`,
+    seen: `${still} ${was}, where ${listed(group.map(saysOf))}`,
+    fix,
+    rank: all.every((l) => l.place.kind === "unseen") ? 3 : 1,
+    line: `${group.map(madeOf).join(", and ")}, still ${one ? "stands" : "stand"} in ${at}. ${fix}.`,
   };
 }
 
@@ -84,13 +114,34 @@ function sumUntrue({ place, shows, adds, rows: [first, last] }: Unsummed): Untru
   return { key: `sum ${place.id} ${shows}`, at, seen: `"${shows}" ${was}`, fix, rank: 1, line };
 }
 
-/** What the changes from `before` to `after`, the file's places then and now, left untrue in it. */
+/** A record of versions, or a stamp of the last change, that does not know of the work. */
+function behindUntrue({ place, kind, version, down }: Behind): Untrue {
+  const at = where({ place, at: 0, text: "" });
+  const beside = `${down ? "above" : "under"} it`;
+  const none = "or say in your reply that it has none";
+  const [seen, fix] =
+    kind === "stamp"
+      ? ["it does not know of what this work changed", `Write the new date there, and the new version if it has one, ${none.replace("has none", "stays")}`]
+      : version === null
+        ? ["the record of versions ends there, with no row for this work", `Write one ${beside} with the version, the date and what changed, ${none}`]
+        : [`the record of versions ends there, and the file now calls itself ${version}`, `Write a row for ${version} ${beside}, ${none}`];
+  return { key: `behind ${place.id} ${version ?? ""}`, at, seen, fix, rank: 2, line: `${at}: ${seen}. ${fix}.` };
+}
+
+/** What the changes from `before` to `after`, the file's places then and now, left untrue in it. `today`: YYYY-MM-DD. */
 export function untrueIn(
   before: readonly Place[],
   after: readonly Place[],
   unseen: () => readonly Place[],
+  today: string,
 ): Untrue[] {
-  return [...unsummedIn(before, after).map(sumUntrue), ...standingIn(before, after, unseen).map(standingUntrue)];
+  const changes = changesOf(before, after);
+  const behind = behindIn(before, after, changes, today);
+  return [
+    ...unsummedIn(before, after).map(sumUntrue),
+    ...together(standingIn(before, after, changes, unseen)).map(standingUntrue),
+    ...(behind === null ? [] : [behindUntrue(behind)]),
+  ];
 }
 
 /** The receipt's lines: the first of them, and how many more there are. */

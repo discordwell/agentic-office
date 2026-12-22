@@ -6,8 +6,9 @@ import { datesIn, sameDate, type DateIn } from "./dates.ts";
 import { figuresIn, sameFigure, type FigureIn } from "./figures.ts";
 import { coreOf, namesIn, type NameIn } from "./names.ts";
 import type { Place } from "./places.ts";
+import { versionIn, versionRecords, type VersionIn } from "./records.ts";
 
-export type Value = DateIn | FigureIn | NameIn;
+export type Value = DateIn | FigureIn | NameIn | VersionIn;
 
 export interface Pair {
   readonly was: Value;
@@ -23,6 +24,8 @@ export interface Change {
   readonly was: Value;
   readonly now: Value;
   readonly pairs: readonly Pair[];
+  /** The new row of a record of versions that gives the new value, where no place the document stamps itself in does. */
+  readonly row?: Place;
 }
 
 /** A text longer than this, or longer than this many times rewritten, is not read word by word. */
@@ -33,7 +36,7 @@ export const sameValue = (a: Value, b: Value): boolean =>
     ? sameDate(a, b)
     : a.k === "figure" && b.k === "figure"
       ? sameFigure(a, b)
-      : a.k === "name" && b.k === "name" && a.text === b.text;
+      : a.k === b.k && a.text === b.text;
 
 type Span = readonly [from: number, to: number];
 const meets = (v: Value, [from, to]: Span): boolean => v.at < to && v.at + v.text.length > from;
@@ -44,9 +47,11 @@ const counted = (text: string): Value[] => [...datesIn(text), ...figuresIn(text)
 
 function pairsIn(before: Place, after: Place): Pair[] {
   if (before.text.length + after.text.length > LONG) return [];
+  const [stamp, stamps] = [versionIn(before), versionIn(after)];
   const [had, has] = [counted(before.text), counted(after.text)];
   const [called, calls] = [namesIn(before.text), namesIn(after.text)];
-  const out: Pair[] = [];
+  const out: Pair[] =
+    stamp === null || stamps === null || stamp.text === stamps.text ? [] : [{ was: stamp, now: stamps, before, after }];
   const seen = new Set<Value>();
   for (const { was, now } of spansOf(before.text, after.text)) {
     const [a, b] = [had.filter((v) => meets(v, was)), has.filter((v) => meets(v, now))];
@@ -103,6 +108,23 @@ export function changesOf(before: readonly Place[], after: readonly Place[]): Ch
     const [was, now] = [fullest("was"), fullest("now")];
     return was === undefined || now === undefined ? [] : [{ was, now, pairs: kept }];
   });
+}
+
+/** The version and the day a record's new row takes over from the row that was its newest. */
+export function grownIn(before: readonly Place[], after: readonly Place[]): Change[] {
+  const [[was], [now]] = [versionRecords(before), versionRecords(after)];
+  if (was === undefined || now === undefined || was.ids.has(now.newest.place.id)) return [];
+  const pair = { before: was.newest.place, after: now.newest.place };
+  const row = now.newest.place;
+  const [v, next, day, later] = [was.newest.version, now.newest.version, was.newest.day, now.newest.day];
+  const version = (text: string): VersionIn => ({ k: "version", text, at: 0 });
+  const values: readonly (readonly [Value | null, Value | null])[] = [
+    [v === null ? null : version(v), next === null ? null : version(next)],
+    [day, later],
+  ];
+  return values.flatMap(([a, b]) =>
+    a === null || b === null || sameValue(a, b) ? [] : [{ was: a, now: b, pairs: [{ was: a, now: b, ...pair }], row }],
+  );
 }
 
 const weight = (v: Value): number =>

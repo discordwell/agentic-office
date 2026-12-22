@@ -5,6 +5,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
 import { versionAt } from "@agentic-office/host/door";
+import { dateNow } from "@agentic-office/host/sidecar";
 import { readJson, writeJson, type Paths } from "@agentic-office/host/state";
 import {
   unseenPlaces,
@@ -105,7 +106,13 @@ export function wordUntrue(p: Paths, now: Files, said: string): (found: Found) =
   // The properties styles.md shows are places of their own.
   const shown = now.get("styles.md") ?? "";
   return ({ files, unseen }) =>
-    untrueIn(wordPlaces(files), after, () =>
-      unseenIn(new Uint8Array(readFileSync(p.file))).filter((x) => unseen.includes(x.text) && !shown.includes(`"${x.text}"`)),
+    untrueIn(
+      wordPlaces(files),
+      after,
+      () =>
+        unseenIn(new Uint8Array(readFileSync(p.file))).filter(
+          (x) => unseen.includes(x.text) && !shown.includes(`"${x.text}"`),
+        ),
+      dateNow().slice(0, 10),
     );
 }

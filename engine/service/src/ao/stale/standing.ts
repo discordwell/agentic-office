@@ -4,12 +4,12 @@
 // the save changed it in two places or more, or one place that defines it, and the place left speaks of the same thing
 // or carries what the whole file is. A row beside a changed row is another thing with the same figure, a record of
 // versions says what was so then, and a line that holds the new value too tells of the change.
-import { changesOf, type Change, type Pair, type Value } from "./changed.ts";
+import { grownIn, sameValue, type Change, type Pair, type Value } from "./changed.ts";
 import { DAY_NAMES, datesIn, dateLike, sameDate } from "./dates.ts";
 import { figureLike, figuresIn, sameFigure, stem, telling, tells } from "./figures.ts";
 import { holdsName, namesIn, wordsOf } from "./names.ts";
 import { labelOf, type Place } from "./places.ts";
-import { ofWhole, recordTables } from "./records.ts";
+import { ofWhole, versionIn, versionRecords } from "./records.ts";
 
 export interface Left {
   readonly place: Place;
@@ -25,6 +25,8 @@ export interface Standing {
   /** The places the save changed it in. */
   readonly changed: readonly Place[];
   readonly left: readonly Left[];
+  /** The new row of the record of versions that gives the new value (Change). */
+  readonly row?: Place;
 }
 
 /** Words that tell of what was so before: the old value is right there. */
@@ -94,6 +96,11 @@ function finderOf(c: Change, before: readonly Place[]): Finder {
       const f = figuresIn(p.text).find((x) => c.pairs.some((q) => q.was.k === "figure" && sameFigure(x, q.was)));
       return f === undefined ? null : { at: f.at, text: f.text, now: figureLike(now, f) };
     };
+  if (was.k === "version")
+    return (p) => {
+      const v = versionIn(p);
+      return v?.text === was.text ? { at: v.at, text: v.text, now: now.text } : null;
+    };
   const wholes = new Set(c.pairs.flatMap((p) => (p.whole === undefined ? [] : [p.whole])));
   const words = wordsOf(was.text);
   const person = words.length >= 2 && words.length <= 3 && words.every((w) => /^\p{Lu}[\p{L}’'-]+$/u.test(w));
@@ -121,7 +128,9 @@ const holdsNow = (c: Change, p: Place): boolean =>
     ? datesIn(p.text).some((d) => c.now.k === "date" && sameDate(d, c.now))
     : c.now.k === "figure"
       ? figuresIn(p.text).some((f) => c.now.k === "figure" && f.n === c.now.n)
-      : holdsName(p.text, c.now.text, "\u0000") !== null;
+      : c.now.k === "version"
+        ? versionIn(p)?.text === c.now.text
+        : holdsName(p.text, c.now.text, "\u0000") !== null;
 
 const sameTable = (a: Place, b: Place): boolean => a.table !== undefined && a.table === b.table;
 const wide = (p: Place): boolean => p.kind === "running" || p.kind === "unseen" || p.kind === "head";
@@ -132,9 +141,14 @@ const strong = (v: Value): boolean =>
       ? telling(v)
       : wordsOf(v.text).length > 1;
 
+/** Places left for each one changed, past which the save meant the few it changed. */
+const MOST = 3;
+
 /** Whether the file shows that the place left speaks of what the save changed. */
 function sameThing(c: Change, left: Place, at: Found): boolean {
   if (at === null) return false;
+  if (c.row !== undefined) return versionIn(left) !== null || ofWhole(labelOf(left) ?? "");
+  if (c.was.k === "version") return true;
   const about = subjects(left, at.at, at.text);
   const kin = (p: Pair): boolean => [...subjects(p.before, p.was.at, p.was.text)].some((w) => about.has(w));
   const [label, labels] = [labelOf(left), c.pairs.map((p) => labelOf(p.before))];
@@ -159,32 +173,42 @@ function sameThing(c: Change, left: Place, at: Found): boolean {
 }
 
 /**
- * Each value the save changed that still stands in a place it left, `before` and `after` the file's places on either
- * side of the save; `unseen`: those of the saved file no line shows.
+ * Each value of `changes`, and each a record's new row takes over, that still stands in a place the save left; `before`
+ * and `after`: the file's places on either side of it; `unseen`: those of the saved file no line shows.
  */
 export function standingIn(
   before: readonly Place[],
   after: readonly Place[],
+  changes: readonly Change[],
   unseen: () => readonly Place[],
 ): Standing[] {
-  const changes = changesOf(before, after);
-  if (changes.length === 0) return [];
+  const grown = grownIn(before, after).filter((g) => !changes.some((c) => sameValue(c.was, g.was)));
+  const all = [...changes, ...grown];
+  if (all.length === 0) return [];
   const had = new Map(before.map((p) => [p.id, p]));
-  const records = new Set(recordTables(after).map((r) => r.table));
+  const recorded = new Set([before, after].flatMap((ps) => versionRecords(ps).flatMap((r) => [...r.ids])));
   const others = unseen();
-  return changes.flatMap((c): Standing[] => {
-    if (c.pairs.every((p) => p.before.table !== undefined && records.has(p.before.table))) return [];
+  return all.flatMap((c): Standing[] => {
+    if (c.row === undefined && c.pairs.every((p) => recorded.has(p.before.id))) return [];
     const find = finderOf(c, before);
     const left = [...after, ...others].flatMap((p): Left[] => {
       const was = p.id.startsWith("unseen") ? p : had.get(p.id);
-      if (was === undefined || (p.table !== undefined && records.has(p.table))) return [];
+      if (was === undefined || recorded.has(p.id)) return [];
       const at = find(p);
       if (at === null || find(was) === null || holdsNow(c, p)) return [];
       if (BEFORE.test(sentenceAt(p.text, at.at)) || inQuotes(p.text, at.at)) return [];
       return sameThing(c, p, at) ? [{ place: p, ...at }] : [];
     });
-    return left.length === 0 || left.length > c.pairs.length * 3
-      ? []
-      : [{ was: c.was.text, now: c.now.text, kind: c.was.k, changed: c.pairs.map((p) => p.after), left }];
+    if (left.length === 0 || left.length > c.pairs.length * MOST) return [];
+    return [
+      {
+        was: c.was.text,
+        now: c.now.text,
+        kind: c.was.k,
+        changed: c.pairs.map((p) => p.after),
+        left,
+        ...(c.row === undefined ? {} : { row: c.row }),
+      },
+    ];
   });
 }

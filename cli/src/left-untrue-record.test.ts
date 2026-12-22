@@ -1,0 +1,103 @@
+// What a document says of its own versions once a save changed it: the version in its header that the first page no
+// longer gives, a record of versions whose newest row knows nothing of the change, a "Last updated" that is older than
+// it. Said once, with the row or the words to write, and not where the record is kept up or nothing it speaks of changed.
+import { afterEach, describe, expect, it } from "vitest";
+import { inserted, removeCopies } from "./testing/files.ts";
+import { left, next, open, para, put, table } from "./testing/untrue.ts";
+import { wordFile } from "./testing/word.ts";
+
+afterEach(removeCopies);
+
+const RECORD = ["Version | Date | What changed", "3.0 | 4 June 2019 | First issue", "3.1 | 2 March 2020 | New lamps"];
+/** Yard rules, version 3.1, with a header, a table of its dates, two rules and a record of versions. */
+const rules = (record: readonly string[] = RECORD, header = "Yard rules, version 3.1, 2 March 2020"): string =>
+  wordFile(
+    "Yard rules.docx",
+    [
+      table("Version | 3.1", "Date | 2 March 2020"),
+      para("Ring the bell twice before the gate is opened."),
+      para("Nobody lifts a lamp alone after dark."),
+      para("Changes to these rules"),
+      ...(record.length === 0 ? [] : [table(...record)]),
+    ].join(""),
+    para(header),
+  );
+const newRule = put("Nobody lifts a lamp alone after dark.", "Two people lift each lamp, and both wear gloves.");
+const row = (text: string) => inserted("New lamps", text);
+
+describe("a version the document gives itself in two places", () => {
+  it("is named with its day where a header still gives the old ones, in one line", async () => {
+    expect(
+      await left(
+        rules(),
+        put("| 3.1 |", "| 3.2 |", "Version |"),
+        put("2 March 2020", "6 May 2032", "Date |"),
+        row("| 3.2 | 6 May 2032 | Two to a lamp |"),
+        newRule,
+      ),
+    ).toEqual([
+      '"3.1", changed to "3.2" in body.md line 2, and "2 March 2020", changed to "6 May 2032" in body.md line 3, still stand in header-footer.md line 1 ("Yard rules, version 3.1, 2 March 2020"). Write "3.2" and "6 May 2032" there, unless they mean other things.',
+    ]);
+  });
+
+  it("is named where only the record has a new row", async () => {
+    expect(await left(rules(RECORD, "Yard rules"), newRule, row("| 3.2 | 6 May 2032 | Two to a lamp |"))).toEqual([
+      '"3.1", which the new row in body.md line 11 makes "3.2", still stands in body.md line 2 ("Version | 3.1"). Write "3.2" there, unless it means another version.',
+      '"2 March 2020", which the new row in body.md line 11 makes "6 May 2032", still stands in body.md line 3 ("Date | 2 March 2020"). Write "6 May 2032" there, unless it means another date.',
+    ]);
+  });
+});
+
+describe("a record of versions that does not know of the work", () => {
+  it("is named by its newest row, once in the work", async () => {
+    const file = rules();
+    expect(await left(file, newRule)).toEqual([
+      'body.md line 10 ("3.1 | 2 March 2020 | New lamps"): the record of versions ends there, with no row for this work. Write one under it with the version, the date and what changed, or say in your reply that it has none.',
+    ]);
+    expect(await next(file, put("Ring the bell twice", "Ring the brass bell three times"))).toEqual([]);
+  });
+
+  it("is asked for the version the document now gives itself, above its newest row where that stands first", async () => {
+    const newestFirst = [RECORD[0] ?? "", RECORD[2] ?? "", RECORD[1] ?? ""];
+    expect(await left(rules(newestFirst, "Yard rules"), newRule, put("| 3.1 |", "| 3.2 |", "Version |"))).toEqual([
+      'body.md line 9 ("3.1 | 2 March 2020 | New lamps"): the record of versions ends there, and the file now calls itself 3.2. Write a row for 3.2 above it, or say in your reply that it has none.',
+    ]);
+  });
+
+  it("is a line that dates the last change where the document keeps no other", async () => {
+    const file = wordFile(
+      "Yard rules.docx",
+      [para("Last updated 2 March 2020"), para("Nobody lifts a lamp alone after dark."), para("Ring the bell twice.")].join(""),
+    );
+    expect(await left(file, newRule)).toEqual([
+      'body.md line 1 ("Last updated 2 March 2020"): it does not know of what this work changed. Write the new date there, and the new version if it has one, or say in your reply that it stays.',
+    ]);
+  });
+
+  it("is not named once it has a row for the work, whatever the rest says", async () => {
+    expect(
+      await left(rules(RECORD, "Yard rules"), newRule, row("| 3.1a | 2 March 2020 | Two to a lamp |"), put("| 3.1 |", "| 3.1a |", "Version |")),
+    ).toEqual([]);
+  });
+
+  it("is not named for a typo put right or a blank filled in", async () => {
+    const file = wordFile(
+      "Yard rules.docx",
+      [para("Key holder: ________"), para("Ring the bel twice."), para("Bring gloves."), table(...RECORD)].join(""),
+    );
+    expect(await left(file, put("________", "Ysolt Fenn of the north gate"), put("bel ", "bell "))).toEqual([]);
+  });
+
+  it("is not named where its newest day is today's", async () => {
+    const today = new Date().toISOString().slice(0, 10);
+    expect(await left(rules([...RECORD, `3.2 | ${today} | Two to a lamp`], "Yard rules"), newRule)).toEqual([]);
+  });
+
+  it("is not named for a day that dates no change of the text", async () => {
+    const file = wordFile(
+      "Yard letter.docx",
+      [para("Date: 2 March 2020"), para("Nobody lifts a lamp alone after dark."), para("Yours, Ysolt Fenn")].join(""),
+    );
+    expect(await left(file, newRule)).toEqual([]);
+  });
+});
