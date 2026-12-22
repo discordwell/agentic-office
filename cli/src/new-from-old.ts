@@ -21,12 +21,12 @@ const MAKES = {
   ".xlsx": {
     format: "xlsx",
     kind: "spreadsheet",
-    open: (file: string, asked: Asked, env: NodeJS.ProcessEnv) => xlsxOpen(file, asked.author, false, env),
+    open: (file: string, asked: Asked, env: NodeJS.ProcessEnv) => xlsxOpen(file, asked, false, env),
   },
   ".pptx": {
     format: "pptx",
     kind: "presentation",
-    open: (file: string, asked: Asked, env: NodeJS.ProcessEnv) => deckOpen(file, asked.author, false, env),
+    open: (file: string, asked: Asked, env: NodeJS.ProcessEnv) => deckOpen(file, asked, false, env),
   },
 } as const;
 

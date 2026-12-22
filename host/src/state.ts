@@ -5,6 +5,7 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { FileIdSchema, VersionIdSchema, type OwnList } from "@agentic-office/contracts";
+import { GUIDE_FORMS, type GuideForm } from "@agentic-office/contracts/folder";
 import type { Layout } from "@agentic-office/service/folder";
 import type { AnchorId, FileId, SessionId, VersionId } from "@agentic-office/types";
 import { SessionIdSchema, type Schema } from "@agentic-office/tools";
@@ -70,7 +71,8 @@ export function pathsOf(file: string): Paths {
 
 /**
  * What names the document's session between commands. `turns`: the turns run so far; each command is one. `track`:
- * --track was given, so edits are tracked even in a file that does not track; `author`: the name tracked edits carry.
+ * --track was given, so edits are tracked even in a file that does not track; `author`: the name tracked edits carry;
+ * `guide`: the form of the guide last asked for, which every later layout of the folder keeps.
  */
 export interface HostRecord {
   readonly file: FileId;
@@ -78,6 +80,7 @@ export interface HostRecord {
   readonly turns: number;
   readonly track: boolean;
   readonly author: string;
+  readonly guide?: GuideForm;
 }
 
 const HostSchema = z.strictObject({
@@ -87,6 +90,7 @@ const HostSchema = z.strictObject({
   turns: z.number().int().min(0),
   track: z.boolean(),
   author: z.string().min(1),
+  guide: z.exactOptional(z.enum(GUIDE_FORMS)),
 });
 
 let temps = 0;
@@ -138,9 +142,9 @@ export const writeJson = (path: string, value: unknown): void =>
 
 export function readHost(p: Paths): HostRecord | null {
   const h = readJson(p.host, HostSchema);
-  return h === null
-    ? null
-    : { file: h.file, session: h.session, turns: h.turns, track: h.track, author: h.author };
+  if (h === null) return null;
+  const { schema: _, ...host } = h;
+  return host;
 }
 
 export function writeHost(p: Paths, h: HostRecord): void {

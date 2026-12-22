@@ -4,7 +4,7 @@ import { existsSync } from "node:fs";
 import { DiskVersionDoor } from "@agentic-office/host/door";
 import { pathsOf, readHost, writeUndos } from "@agentic-office/host/state";
 import { undoneClosed, undosOf } from "../kept-undo.ts";
-import type { Said } from "../verbs.ts";
+import { NOT_ASKED, type Said } from "../verbs.ts";
 import { readBase, unsavedOf } from "./folder.ts";
 import { pdfOpen } from "./verbs.ts";
 
@@ -27,7 +27,7 @@ export async function pdfUndo(file: string, env: NodeJS.ProcessEnv): Promise<Sai
   const edits = unsavedOf(p, base);
   await door.putBack((await door.read(host.file, last.before)).bytes);
   writeUndos(p, undos.slice(0, -1));
-  const open = await pdfOpen(file, null, true, env);
+  const open = await pdfOpen(file, NOT_ASKED, true, env);
   if (open.exit !== 0) return open;
   return {
     exit: 0,

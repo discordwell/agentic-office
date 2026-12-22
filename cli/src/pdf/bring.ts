@@ -12,7 +12,7 @@ import { aoHost } from "@agentic-office/host/host";
 import { pathsOf, readHost, readUndos, writeUndos, type Paths } from "@agentic-office/host/state";
 import { limitOf, type Limit } from "../limit.ts";
 import { aoPorts } from "../ports.ts";
-import type { Said } from "../verbs.ts";
+import { NOT_ASKED, type Said } from "../verbs.ts";
 import { editedPages, readBase, unsavedOf } from "./folder.ts";
 import { pdfOpen } from "./verbs.ts";
 
@@ -52,7 +52,7 @@ export async function pdfBring(
       `Not brought: ${p.folder}/ holds edits no save took: ${left.join(", ")}. Run ao save first, or ao open --fresh to drop them; nothing was written.`,
     );
   if (readBase(p) === null) {
-    const first = await pdfOpen(file, null, false, env, limit);
+    const first = await pdfOpen(file, NOT_ASKED, false, env, limit);
     if (first.exit !== 0) return first;
   }
   const host = readHost(p);
@@ -101,7 +101,7 @@ export async function pdfBring(
       return said(1, `Not brought: ${p.name} changed on disk while ao read it, and nothing was written.`);
     writeUndos(p, [...readUndos(p), { before, after: w.committed }]);
     await sidecar.putAnchorMap(w.committed, r.anchors);
-    const open = await pdfOpen(file, null, false, env, limit);
+    const open = await pdfOpen(file, NOT_ASKED, false, env, limit);
     if (open.exit !== 0) return open;
     const lines = open.text.split("\n");
     const at = lines.findIndex((l) => l.startsWith(`${p.folder}/ holds the PDF`));

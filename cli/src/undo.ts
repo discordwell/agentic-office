@@ -17,7 +17,7 @@ import { filesUnder } from "@agentic-office/host/store";
 import { undoneClosed, undosOf } from "./kept-undo.ts";
 import { goneLine, lostLines } from "./layout.ts";
 import { asLeft } from "./left.ts";
-import { aoOpen, followed, numbered, type Said } from "./verbs.ts";
+import { aoOpen, followed, NOT_ASKED, numbered, type Said } from "./verbs.ts";
 
 /** What an undo would take back, said before it does, while the folder holds edits no save took. */
 const heldFor = (name: string, edits: readonly string[]): string =>
@@ -57,7 +57,7 @@ export async function aoUndo(file: string): Promise<Said> {
   forgetKept(p, last.after);
   if (left) return keptAsTyped(p, host);
   const before = filesUnder(p.folder);
-  const open = await aoOpen(file, { track: false, author: null }, true);
+  const open = await aoOpen(file, NOT_ASKED, true);
   if (open.exit !== 0) return open;
   const now = filesUnder(p.folder);
   const gone = before.filter((path) => !now.includes(path));

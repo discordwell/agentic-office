@@ -41,7 +41,7 @@ export async function aoNew(file: string, like: string | null, asked: Asked): Pr
   if (why !== null) return { exit: 2, text: why };
   if (isBook(file)) {
     writeFileSync(file, xlsxStarter(), { flag: "wx" });
-    const opened = await xlsxOpen(file, asked.author, false);
+    const opened = await xlsxOpen(file, asked, false);
     return { exit: opened.exit, text: `Made ${basename(file)}, a new workbook.\n${opened.text}` };
   }
   const made =

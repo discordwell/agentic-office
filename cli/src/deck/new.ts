@@ -4,13 +4,13 @@
 import { existsSync, writeFileSync } from "node:fs";
 import { basename } from "node:path";
 import { pptxStarter } from "@agentic-office/service/core";
-import type { Said } from "../verbs.ts";
+import type { Asked, Said } from "../verbs.ts";
 import { deckOpen } from "./verbs.ts";
 
 export async function deckNew(
   file: string,
   like: string | null,
-  author: string | null,
+  asked: Asked,
   env: NodeJS.ProcessEnv,
 ): Promise<Said> {
   if (like !== null)
@@ -21,7 +21,7 @@ export async function deckNew(
   if (existsSync(file))
     return { exit: 2, text: `ao: ${file} is there: new makes a file that is not` };
   writeFileSync(file, pptxStarter(), { flag: "wx" });
-  const opened = await deckOpen(file, author, false, env);
+  const opened = await deckOpen(file, asked, false, env);
   return {
     exit: opened.exit,
     text: `Made ${basename(file)}, a new deck of one empty title slide on a master of nine layouts.\n${opened.text}`,

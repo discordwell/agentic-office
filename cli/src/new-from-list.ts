@@ -64,7 +64,7 @@ export async function newFromList(file: string, from: readonly string[], like: s
   const held = heldAgainst(book, lists);
   if (held === null) return refused(`the workbook ao wrote does not open, so it was not kept. ${NOTHING}`);
   writeFileSync(file, book, { flag: "wx" });
-  const opened = await xlsxOpen(file, asked.author, false, env);
+  const opened = await xlsxOpen(file, asked, false, env);
   const whole = held.wrong.length === 0;
   const kept = sources.flatMap((s, k) => listSaid(s.read, (setting) => line(setting, from[k])));
   return {

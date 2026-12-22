@@ -8,7 +8,7 @@
 // caller's shell is in stays, empty, and counts as closed.
 import { existsSync, readdirSync, readFileSync, rmSync, type Dirent } from "node:fs";
 import { basename, dirname, join } from "node:path";
-import type { LineAt } from "@agentic-office/contracts/folder";
+import type { GuideForm, LineAt } from "@agentic-office/contracts/folder";
 import {
   aoReceipt,
   leftOut,
@@ -95,21 +95,24 @@ export interface Drawings {
   readonly read: string;
 }
 
-/** What --track and --author asked; the host record keeps both for the commands after. */
+/** What --track, --author and --guide asked; the host record keeps each for the commands after. */
 export interface Asked {
   readonly track: boolean;
   readonly author: string | null;
+  /** The guide's form an open or a new asks for (guide-asked.ts); absent: the folder's own stays. */
+  readonly guide?: GuideForm;
 }
 
-/** Neither --track nor --author: what an MCP client's open and save ask. */
-const NOT_ASKED: Asked = { track: false, author: null };
+/** Nothing asked: what an MCP client's open and save ask, and an open that lays a folder out again. */
+export const NOT_ASKED: Asked = { track: false, author: null };
 
 const said = (exit: Said["exit"], ...lines: string[]): Said => ({ exit, text: lines.join("\n") });
 
-const withAsked = (h: HostRecord, a: Asked): HostRecord => ({
+export const withAsked = (h: HostRecord, a: Asked): HostRecord => ({
   ...h,
   track: h.track || a.track,
   author: a.author ?? h.author,
+  ...(a.guide === undefined ? {} : { guide: a.guide }),
 });
 
 /** Why the file cannot be opened, or null when it can. */

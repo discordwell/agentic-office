@@ -26,6 +26,8 @@ import {
   cleared,
   folderThere,
   nothingOpen,
+  withAsked,
+  type Asked,
   type Said,
 } from "../verbs.ts";
 import { withScratchNote } from "../working.ts";
@@ -88,7 +90,7 @@ const withAuthor = (h: HostRecord, author: string | null): HostRecord => ({
 
 export async function deckOpen(
   file: string,
-  author: string | null,
+  asked: Asked,
   fresh: boolean,
   env: NodeJS.ProcessEnv,
 ): Promise<Said> {
@@ -101,7 +103,7 @@ export async function deckOpen(
       `ao: ${p.folder} is there and holds no ao state: move it away, or run ao open --fresh`,
     );
   if (fresh) cleared(p, host);
-  const h = withAuthor(host ?? newHost(), author);
+  const h = withAsked(host ?? newHost(), asked);
   const base = fresh ? null : readBase(p);
   let layout: Layout;
   try {

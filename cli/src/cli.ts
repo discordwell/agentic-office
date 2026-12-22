@@ -16,6 +16,7 @@ import { deckClose, deckOpen, deckSave } from "./deck/verbs.ts";
 import { endedCall, marked } from "./ended.ts";
 import { ChangedInStore, NotTakenByStore, pulled } from "@agentic-office/host/door";
 import { aoHost } from "@agentic-office/host/host";
+import { guideAsked } from "./guide-asked.ts";
 import { LIMIT_VAR, limitOf, type Limit } from "./limit.ts";
 import { pageLook, type PageLookAsk } from "./page-look.ts";
 import { pdfNew } from "./pdf/new.ts";
@@ -73,8 +74,8 @@ const usage: Said = { exit: 2, text: USAGE };
 
 /** The flags each verb takes; any other makes the call a usage error. */
 const TAKES: Readonly<Record<string, readonly string[]>> = {
-  open: ["fresh", "track", "author"],
-  new: ["like", "from", "track", "author"],
+  open: ["fresh", "track", "author", "guide"],
+  new: ["like", "from", "track", "author", "guide"],
   save: ["track", "author", "close"],
   undo: [],
   look: ["out", "sheet", "range", "pages", "zoom", "clean", "near"],
@@ -94,6 +95,7 @@ function parsedOf(args: readonly string[]) {
       options: {
         track: { type: "boolean" },
         author: { type: "string" },
+        guide: { type: "string" },
         out: { type: "string" },
         fresh: { type: "boolean" },
         discard: { type: "boolean" },
@@ -198,7 +200,9 @@ export async function runAo(
   } = parsed.values;
   const name = author?.trim();
   if (name === "") return usage;
-  const asked = { track, author: name ?? null };
+  const form = verb === "open" || verb === "new" ? guideAsked(env, parsed.values.guide) : {};
+  if ("refused" in form) return { exit: 2, text: form.refused };
+  const asked = { track, author: name ?? null, ...form };
   if (verb === "new") return newIn(file, like ?? null, asked, env, from);
   const call = { verb, file, out, fresh, discard, close, asked };
   const twin =
@@ -315,7 +319,7 @@ export async function newIn(
       : /\.pdf$/iu.test(file)
         ? await pdfNew(file, from, asked, env)
         : /\.pptx$/iu.test(file)
-          ? await deckNew(file, like, asked.author, env)
+          ? await deckNew(file, like, asked, env)
           : await aoNew(file, like, asked);
   if (made.exit !== 0 || !existsSync(abs)) return made;
   noteSession(abs, env);
@@ -360,7 +364,7 @@ async function byFormat(
   if (near !== undefined && !/\.pptx$/iu.test(file))
     return { exit: 2, text: `ao look: --near lists a deck's pieces, and ${file} is not one` };
   if (/\.pptx$/iu.test(file)) {
-    if (verb === "open") return deckOpen(file, asked.author, fresh, env);
+    if (verb === "open") return deckOpen(file, asked, fresh, env);
     if (verb === "save") return deckSave(file, asked.author, env, close, limit);
     if (verb === "look" && near !== undefined) return deckNear(file, env, { near, pages }, limit);
     if (verb === "look" && pages === undefined && zoom === undefined && range === undefined)
@@ -370,7 +374,7 @@ async function byFormat(
     return deckClose(file, discard);
   }
   if (/\.xls[xm]$/iu.test(file)) {
-    if (verb === "open") return xlsxOpen(file, asked.author, fresh, env, limit);
+    if (verb === "open") return xlsxOpen(file, asked, fresh, env, limit);
     if (verb === "save") return xlsxSave(file, asked.author, env, close, limit);
     // A workbook draws as a Word file does: LibreOffice converts it within the call's limit and PDFium draws the pages.
     // The sheet session's doc.render gives its conversion 13 seconds, which a large workbook's conversion outlasts.
@@ -380,7 +384,7 @@ async function byFormat(
   }
   if (verb === "look") return pageLook(file, out ?? null, env, values, limit);
   if (/\.pdf$/iu.test(file)) {
-    if (verb === "open") return pdfOpen(file, asked.author, fresh, env, limit);
+    if (verb === "open") return pdfOpen(file, asked, fresh, env, limit);
     if (verb === "save") return pdfSave(file, asked.author, env, close, limit);
     if (verb === "undo") return pdfUndo(file, env);
     return pdfClose(file, discard);

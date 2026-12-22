@@ -215,7 +215,7 @@ async function written(
 ): Promise<Said> {
   writeFileSync(file, bytes, { flag: "wx" });
   const past = pastLimit({ bytes: bytes.length, pages: brought.length });
-  if (past === null) return pdfOpen(file, asked.author, false, env, limit, brought);
+  if (past === null) return pdfOpen(file, asked, false, env, limit, brought);
   return {
     exit: 0,
     text: `${basename(file)} is written whole, but ao cannot open it: ${past}. It has no folder, and ao has not drawn it or read it back: look through it in a viewer before it goes out.`,

@@ -25,6 +25,9 @@ import {
   cleared,
   folderThere,
   nothingOpen,
+  NOT_ASKED,
+  withAsked,
+  type Asked,
   type Said,
 } from "../verbs.ts";
 import { isScratch, withScratchNote } from "../working.ts";
@@ -69,7 +72,7 @@ const CHANGED = (name: string): string =>
 /** `env` and `limit` reach the engine, which runs only on a file changed since its folder was laid out. */
 export async function xlsxOpen(
   file: string,
-  author: string | null,
+  asked: Asked,
   fresh: boolean,
   env: NodeJS.ProcessEnv = {},
   limit: Limit = limitOf(env),
@@ -83,7 +86,7 @@ export async function xlsxOpen(
       `ao: ${p.folder} is there and holds no ao state: move it away, or run ao open --fresh`,
     );
   if (fresh) cleared(p, host);
-  const h = withAuthor(host ?? newHost(), author);
+  const h = withAsked(host ?? newHost(), asked);
   writeHost(p, h);
   const base = fresh ? null : readBase(p);
   const moved =
@@ -291,7 +294,7 @@ export async function xlsxUndo(file: string): Promise<Said> {
   if (typeof back === "string") return said(back.startsWith("Nothing") ? 0 : 1, back);
   await new DiskVersionDoor(p, host.file, null).putBack(back);
   writeUndos(p, readUndos(p).slice(0, -1));
-  const open = await xlsxOpen(file, null, true);
+  const open = await xlsxOpen(file, NOT_ASKED, true);
   if (open.exit !== 0) return open;
   return said(
     0,

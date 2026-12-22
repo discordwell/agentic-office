@@ -27,6 +27,8 @@ import {
   cleared,
   folderThere,
   nothingOpen,
+  withAsked,
+  type Asked,
   type Said,
 } from "../verbs.ts";
 import { unsourcedDates, unsourcedSection } from "../dates-said.ts";
@@ -108,7 +110,7 @@ async function laidOut(
 /** `brought`: where each page of a file ao new just made came from. */
 export async function pdfOpen(
   file: string,
-  author: string | null,
+  asked: Asked,
   fresh: boolean,
   env: NodeJS.ProcessEnv,
   limit: Limit = limitOf(env),
@@ -124,7 +126,7 @@ export async function pdfOpen(
     );
   if (fresh) cleared(p, host);
   const there = existsSync(p.folder);
-  const h = withAuthor(host ?? newHost(), author);
+  const h = withAsked(host ?? newHost(), asked);
   const base = fresh ? null : readBase(p);
   let layout: Layout;
   let drawn: string[];

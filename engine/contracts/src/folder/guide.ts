@@ -3,6 +3,13 @@
 // holds. Advice is taste and care: what to keep, how long, what to say and where. Every format's guide is made of these
 // lines, and so is the head of a folder's file that holds advice; a head left plain text holds facts alone.
 
+/**
+ * The forms a guide can be asked for in: "short", its facts alone; "full", all of it, with a worked example of this file
+ * and the steps one at a time. Asked for neither, a guide is all its lines.
+ */
+export const GUIDE_FORMS = ["short", "full"] as const;
+export type GuideForm = (typeof GUIDE_FORMS)[number];
+
 interface Stretch {
   readonly advice: boolean;
   readonly text: string;

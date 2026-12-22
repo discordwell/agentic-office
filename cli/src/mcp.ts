@@ -17,6 +17,7 @@ import { deckUndo } from "./deck/undo.ts";
 import { deckClose, deckOpen, deckSave } from "./deck/verbs.ts";
 import { endedCall } from "./ended.ts";
 import { earlier, goingSave, self, WAITS_FOR_SAVE, wentOn } from "./going.ts";
+import { guideAsked } from "./guide-asked.ts";
 import { limitOf, settled, type Limit } from "./limit.ts";
 import { endConversions } from "@agentic-office/host/soffice";
 import { documentOf } from "@agentic-office/host/state";
@@ -163,10 +164,12 @@ export function aoServer(
 ): AoServer {
   const openFile = async (o: z.infer<typeof OpenInput>): Promise<McpAnswer> => {
     const { path, fresh = false } = o;
-    const asked = askedOf(o);
-    if (isPdf(path)) return said(await pdfOpen(path, asked.author, fresh, env));
-    if (isDeck(path)) return said(await deckOpen(path, asked.author, fresh, env));
-    if (isBook(path)) return said(await xlsxOpen(path, asked.author, fresh, env));
+    const form = guideAsked(env);
+    if ("refused" in form) return answer(form.refused);
+    const asked = { ...askedOf(o), ...form };
+    if (isPdf(path)) return said(await pdfOpen(path, asked, fresh, env));
+    if (isDeck(path)) return said(await deckOpen(path, asked, fresh, env));
+    if (isBook(path)) return said(await xlsxOpen(path, asked, fresh, env));
     return said(await aoOpen(path, asked, fresh));
   };
   const service: McpService = {
@@ -347,7 +350,10 @@ async function newFile(
   const made = z.safeParse(NewInput, args);
   if (!made.success) return answer("ao: new takes path, and like, from, track or author if you choose");
   const { path, like = null, from = [] } = made.data;
-  return said(await newIn(path, like, askedOf(made.data), env, typeof from === "string" ? [from] : from));
+  const form = guideAsked(env);
+  if ("refused" in form) return answer(form.refused);
+  const asked = { ...askedOf(made.data), ...form };
+  return said(await newIn(path, like, asked, env, typeof from === "string" ? [from] : from));
 }
 
 async function closeFile(args: Readonly<Record<string, unknown>>): Promise<McpAnswer> {
