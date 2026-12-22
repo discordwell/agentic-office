@@ -61,7 +61,7 @@ it("names an argument a tool has not, or cannot take as given, beside those it t
   }).toEqual({
     unknown: "ao: open has no filename; it takes path, and fresh, track or author if you choose",
     kind: "ao: open cannot take fresh as given; it takes path, and fresh, track or author if you choose",
-    missing: "ao: close takes path, and discard if you choose",
+    missing: "ao: close takes path, and discard or original if you choose",
     two: `ao: save works on one file, and path is "${file}" where file_path is "/tmp/other.docx": give path alone`,
   });
 });
