@@ -1,19 +1,25 @@
-// No close removes a scratch file. A work/ folder an agent left inside a file's folder goes beside it, where scripts
-// and scratch files go as the guide says, before the folder is removed: by ao save --close, ao close and ao close
-// --discard, in each format. Where a file there would be replaced, the close stops, says why, and removes nothing.
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+// No close removes a file it does not know as scratch. Of a work/ folder an agent left inside a file's folder, the
+// scripts go with the folder, and any other file goes first to the folder for scratch files, as the open named it: by ao
+// save --close, ao close and ao close --discard, in each format. Where a file there would be replaced, the close stops,
+// says why, and removes nothing.
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { runAo } from "./cli.ts";
 import { copied, removeCopies, written } from "./testing/files.ts";
 import { pdfBytes, stream } from "./testing/pdf-bytes.ts";
+import { removeScratch, scratchNamed } from "./testing/scratch.ts";
 import { TASKS } from "./testing/tasks.ts";
 import { wordFile } from "./testing/word.ts";
 
-afterEach(removeCopies);
+afterEach(() => {
+  removeScratch();
+  removeCopies();
+});
 
 const NO_RENDERER = { PATH: "" };
 const SCRIPT = "print('scratch')\n";
+const TABLE = "shade,3\n";
 
 /** A form of one text field, "Full name", as a form tool writes one. */
 const nameForm = (): Uint8Array =>
@@ -38,39 +44,43 @@ const CLOSES: readonly (readonly [string, (file: string) => string[]])[] = [
   ["ao close --discard", (file) => ["close", file, "--discard"]],
 ];
 
-/** The file opened, with a script left in work/ inside its folder. */
-async function withScratch(make: () => string): Promise<string> {
+/** The file opened, with a script and a table left in work/ inside its folder; the scratch folder the open named. */
+async function withScratch(make: () => string): Promise<{ file: string; place: string }> {
   const file = make();
-  expect((await runAo(["open", file], NO_RENDERER)).exit).toBe(0);
+  const open = await runAo(["open", file], NO_RENDERER);
+  expect(open.exit).toBe(0);
   mkdirSync(join(`${file}.ao`, "work"), { recursive: true });
   writeFileSync(join(`${file}.ao`, "work", "check.py"), SCRIPT);
-  return file;
+  writeFileSync(join(`${file}.ao`, "work", "rates.csv"), TABLE);
+  return { file, place: scratchNamed(open.text) };
 }
 
 describe("a close of a folder that holds work/", () => {
   for (const [kind, make] of FORMATS)
     for (const [how, args] of CLOSES)
-      it(`by ${how} of ${kind} moves the scratch files beside the folder and removes the rest`, async () => {
-        const file = await withScratch(make);
+      it(`by ${how} of ${kind} moves out what it does not know as scratch and removes the rest`, async () => {
+        const { file, place } = await withScratch(make);
         const closed = await runAo(args(file), NO_RENDERER);
         expect({ exit: closed.exit, folder: existsSync(`${file}.ao`) }).toEqual({
           exit: 0,
           folder: false,
         });
-        const beside = join(dirname(file), "work", "check.py");
-        expect(existsSync(beside) ? readFileSync(beside, "utf8") : null).toBe(SCRIPT);
-        expect(closed.text).toContain(`${join(dirname(file), "work")}/`);
+        const kept = join(place, "rates.csv");
+        expect(existsSync(kept) ? readFileSync(kept, "utf8") : null).toBe(TABLE);
+        expect(readdirSync(place)).toEqual(["rates.csv"]);
+        expect(existsSync(join(dirname(file), "work"))).toBe(false);
+        expect(closed.text).toContain(`rates.csv in ${place}/`);
       });
 
-  it("stops, and removes nothing, where a scratch file of the same name is already beside it", async () => {
+  it("stops, and removes nothing, where a scratch file of the same name is already there", async () => {
     const [, make] = FORMATS[0] ?? ["", () => ""];
-    const file = await withScratch(make);
-    mkdirSync(join(dirname(file), "work"), { recursive: true });
-    writeFileSync(join(dirname(file), "work", "check.py"), "print('older')\n");
+    const { file, place } = await withScratch(make);
+    writeFileSync(join(place, "rates.csv"), "older\n");
     const closed = await runAo(["close", file], NO_RENDERER);
     expect(closed.exit).toBe(1);
+    expect(readFileSync(join(`${file}.ao`, "work", "rates.csv"), "utf8")).toBe(TABLE);
     expect(readFileSync(join(`${file}.ao`, "work", "check.py"), "utf8")).toBe(SCRIPT);
-    expect(readFileSync(join(dirname(file), "work", "check.py"), "utf8")).toBe("print('older')\n");
-    expect(closed.text).toContain(join(dirname(file), "work", "check.py"));
+    expect(readFileSync(join(place, "rates.csv"), "utf8")).toBe("older\n");
+    expect(closed.text).toContain(join(place, "rates.csv"));
   });
 });

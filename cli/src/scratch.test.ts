@@ -1,5 +1,5 @@
 // Where an agent's scripts and scratch files go, said so it cannot be read two ways: every open names the folder by
-// its full path, beside the document's folder, and asks for a request's edits and its save in one message; a save
+// its full path, outside the person's folder, and asks for a request's edits and its save in one message; a save
 // that finds a work/ folder inside the document's folder names where it belongs, keeps it, and is not failed by it.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -7,10 +7,14 @@ import { afterEach, describe, expect, it } from "vitest";
 import { runAo } from "./cli.ts";
 import { copied, editBody, removeCopies, written } from "./testing/files.ts";
 import { pdfBytes, stream } from "./testing/pdf-bytes.ts";
+import { removeScratch, scratchNamed } from "./testing/scratch.ts";
 import { TASKS } from "./testing/tasks.ts";
 import { wordFile } from "./testing/word.ts";
 
-afterEach(removeCopies);
+afterEach(() => {
+  removeScratch();
+  removeCopies();
+});
 
 const NO_RENDERER = { PATH: "" };
 
@@ -73,25 +77,26 @@ const FORMATS: readonly {
 
 describe("where scripts and scratch files go", () => {
   for (const f of FORMATS)
-    it(`the open of ${f.kind} names the scratch folder beside it by its full path, and one message for edits and save`, async () => {
+    it(`the open of ${f.kind} names the scratch folder, outside the document's, by its full path, and one message for edits and save`, async () => {
       const file = f.make();
       const open = await runAo(["open", file], NO_RENDERER);
       expect(open.exit).toBe(0);
       const head = open.text.split("\n").slice(0, 3).join("\n");
-      expect(head).toContain(`${join(dirname(file), "work")}/`);
+      expect(scratchNamed(head).startsWith(dirname(file))).toBe(false);
       expect(head).toContain("in one message");
     });
 
   for (const f of FORMATS)
     it(`a save of ${f.kind} with work/ inside its folder keeps it and names where it goes`, async () => {
       const file = f.make();
-      expect((await runAo(["open", file], NO_RENDERER)).exit).toBe(0);
+      const open = await runAo(["open", file], NO_RENDERER);
+      expect(open.exit).toBe(0);
       mkdirSync(at(file, "work"), { recursive: true });
       writeFileSync(at(file, "work/check.py"), "print('scratch')\n");
       f.edit(file);
       const saved = await runAo(["save", file], NO_RENDERER);
       expect({ exit: saved.exit, text: saved.text }).toMatchObject({ exit: 0 });
-      expect(saved.text).toContain(`${join(dirname(file), "work")}/`);
+      expect(saved.text).toContain(`${scratchNamed(open.text)}/`);
       expect(saved.text).not.toContain("a save reads");
       expect(existsSync(at(file, "work/check.py"))).toBe(true);
     });
