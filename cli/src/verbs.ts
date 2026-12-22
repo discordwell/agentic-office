@@ -56,6 +56,7 @@ import { goneLine, laidOutAgain, lostLines, mergeEdits, readAgain, textsNow, wit
 import { noteLeft } from "./left.ts";
 import { leftUntrue, wordFound, wordUntrue } from "./left-untrue.ts";
 import { overEmptyLine } from "./first-line.ts";
+import { headerLinesPlaced } from "./header-lines.ts";
 import { pointlessLeft } from "./pointless-left.ts";
 import { statesLeft } from "./states-left.ts";
 import { faultsIn, keepFaults } from "./still-faults.ts";
@@ -533,11 +534,12 @@ async function saved(
     return said(1, not, ...own, ...beside.refused.map((r) => `- ${r}`));
   }
   const first = overEmptyLine(t.base, new Map([...now, ...beside.over]));
-  const read = new Map([...now, ...beside.over, ...first]);
+  const heads = headerLinesPlaced(t.base, now);
+  const read = new Map([...now, ...beside.over, ...first, ...heads]);
   const paper = paperOfSave(p, t.base, read);
   const language = languageOfSave(p, t.base, read);
   const foot = footOfSave(p, t.base, read);
-  const over = new Map([...anchors.over, ...beside.over, ...first, ...(paper?.over ?? []), ...(language?.over ?? []), ...(foot?.over ?? [])]);
+  const over = new Map([...anchors.over, ...beside.over, ...first, ...heads, ...(paper?.over ?? []), ...(language?.over ?? []), ...(foot?.over ?? [])]);
   const lines = changedLines(t.base, now);
   if (lines > LONG_SAVE_LINES)
     progress(
