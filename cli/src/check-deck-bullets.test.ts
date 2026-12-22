@@ -22,6 +22,11 @@ describe("ao check on a mark typed behind the one a box draws", () => {
     expect(await checkLines(list(...FARES, "Pay on board"), list(...FARES))).toEqual([]);
   });
 
+  it("says nothing of a deck that had them before, though a line put in counts the others on", async () => {
+    const more = ["1. Adults pay four pounds", "2. Dogs go for a pound", "3. Children ride free", "4. Bikes go for a pound"];
+    expect(await checkLines(list(...more), list(...FARES))).toEqual([]);
+  });
+
   it("names a bullet typed behind a bullet", async () => {
     expect(await checkLines(list("• Adults pay four pounds", "Children ride free"))).toEqual([
       '- slide 1: a line has two marks before the words, the bullet the box draws and a bullet typed behind it: "• • Adults pay four pounds". Take the typed one out.',
@@ -55,5 +60,7 @@ describe("ao check on a bullet's second line", () => {
     expect(await checkLines(words(deck(beside(4, drawn))))).toEqual([]);
     expect(await checkLines(deck(beside(10, typed)))).toEqual([]);
     expect(await checkLines(deck(beside(4, typed)), deck(beside(4, typed)))).toEqual([]);
+    const dearer: GPara = { runs: [{ text: `•  ${LONG.replace("four", "five")}`, size: 18 }] };
+    expect(await checkLines(deck(beside(4, dearer)), deck(beside(4, typed)))).toEqual([]);
   });
 });

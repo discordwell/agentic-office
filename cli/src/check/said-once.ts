@@ -1,17 +1,18 @@
-// A cause that stands in many places, said once with all of them: those the old file has too left out first.
+// A cause that stands in many places, said once with all of them, and not of a file that had it before: that is its way,
+// in whatever words, and an edit of such a line made nothing worse.
 import type { Finding } from "@agentic-office/service/ao/check";
 import type { Look } from "./parts.ts";
 
-/** A place a cause stands in: `key` the same while it does, `slide` its slide's number. */
+/** A place a cause stands in: `key` the same while its words do, `slide` its slide's number. */
 export interface Spot {
   readonly key: string;
   readonly slide: number;
 }
 
-/** What `find` finds in the file as it is and not, under the same key, in the file as it was, in one finding. */
+/** What `find` finds in the file as it is, in one finding; nothing where it finds any in the file as it was. */
 export function saidOnce<R, P extends Spot>({ was, now }: Look<R>, find: (read: R) => readonly P[], say: (spots: readonly P[], first: P) => Omit<Finding, "key" | "at">): Finding[] {
-  const had = new Set(was === null ? [] : find(was).map((p) => p.key));
-  const spots = find(now).filter((p) => !had.has(p.key));
+  if (was !== null && find(was).length > 0) return [];
+  const spots = find(now);
   const [first] = spots;
   return first === undefined ? [] : [{ key: first.key, at: slidesOf(spots), ...say(spots, first) }];
 }
