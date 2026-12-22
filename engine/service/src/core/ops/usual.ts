@@ -1,7 +1,8 @@
 // The look a new paragraph of a style takes: the direct spacing, indent and alignment, and the first text run's
 // font, colour and size, of the paragraphs beside it where two of them look alike, else that most of the story's
 // paragraphs of that style with words carry where it goes (in a table cell or not); on a tie the look of the nearest
-// such paragraph above. An empty paragraph gives none. A plain paragraph takes no look of a numbered one, whose
+// such paragraph above. One whose words the batch replaces (rewritten.ts) counts among the most, not as the nearest or
+// as one beside. An empty paragraph gives none. A plain paragraph takes no look of a numbered one, whose
 // hanging indent holds its number, nor a paragraph with a number typed in it that of a plain one, where the style has
 // its own kind. A line that holds a tab takes tab stops and its tabs' look from the nearest tabbed line of its style
 // (tabLook).
@@ -113,11 +114,12 @@ function beside(
   n: Named,
   blocks: readonly WBlock[],
   samples: readonly Sample[],
-  spot: Pick<NewSpot, "at" | "after">,
+  spot: Pick<NewSpot, "at" | "after" | "rewritten">,
 ): Sample | null {
   const k = blocks.findIndex((b) => b.at === spot.at);
   if (k < 0) return null;
-  const at = (j: number): Sample | undefined => samples.find((s) => s.at === blocks[j]?.at);
+  const at = (j: number): Sample | undefined => 
+    samples.find((s) => s.at === blocks[j]?.at && spot.rewritten?.has(s.at) !== true);
   const key = (s: Sample): string => [...s.para, ...s.run].map((el) => source(n, el)).join("");
   const top = spot.after ? k : k - 1;
   const [above, below, over] = [at(top), at(top + 1), at(top - 1)];
@@ -125,17 +127,23 @@ function beside(
   return [below, over].some((s) => s !== undefined && key(s) === key(above)) ? above : null;
 }
 
-/** The sample whose look is the most common, the nearest above `at` on a tie (below when none is above). */
+/**
+ * The sample whose look is the most common, the nearest above `at` on a tie (below when none is above), one of
+ * `rewritten` only where no other ties.
+ */
 function usual(
   n: Named,
   samples: readonly { readonly at: number; readonly els: readonly number[] }[],
   at: number,
+  rewritten: NewSpot["rewritten"],
 ): readonly number[] {
   const key = (els: readonly number[]): string => els.map((el) => source(n, el)).join("");
   const count = new Map<string, number>();
   for (const s of samples) count.set(key(s.els), (count.get(key(s.els)) ?? 0) + 1);
   const most = Math.max(0, ...count.values());
-  const tied = samples.filter((s) => count.get(key(s.els)) === most);
+  const equal = samples.filter((s) => count.get(key(s.els)) === most);
+  const standing = equal.filter((s) => rewritten?.has(s.at) !== true);
+  const tied = standing.length > 0 ? standing : equal;
   const above = tied.filter((s) => s.at < at).sort((a, b) => b.at - a.at)[0];
   return (above ?? [...tied].sort((a, b) => a.at - b.at)[0])?.els ?? [];
 }
@@ -255,6 +263,8 @@ export interface NewSpot {
   readonly after: boolean;
   /** A number is typed at its start. */
   readonly numbered: boolean;
+  /** The part's paragraphs whose words the batch replaces (rewritten.ts), by element. */
+  readonly rewritten?: ReadonlySet<number>;
 }
 
 /**
@@ -285,6 +295,7 @@ export function usualLook(
       n,
       (near === null ? found : [near]).map((s) => ({ at: s.at, els: els(s) })),
       at,
+      spot.rewritten,
     );
   const para = most((s) => s.para);
   const run = most((s) => s.run);

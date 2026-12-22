@@ -28,6 +28,7 @@ import {
 import { markupIn } from "./text.ts";
 import { PARAGRAPH_BREAK } from "./diff.ts";
 import { copiesOf, type FieldCopy } from "./field-copy.ts";
+import { rewrittenIn } from "./rewritten.ts";
 import { tabLook, typedNumber, usualLook, type UsualLook } from "./usual.ts";
 import { anchorAtPath, notText, placeBefore, type Place } from "./place.ts";
 import { breaksAt } from "./section.ts";
@@ -121,6 +122,7 @@ interface Spot {
   readonly inCell: boolean;
   readonly at: number;
   readonly after: boolean;
+  readonly rewritten: ReadonlySet<number>;
 }
 
 /**
@@ -144,6 +146,7 @@ function likeOf(
       at: spot.at,
       after: spot.after,
       numbered: typedNumber((block.text ?? "").replaceAll("⇥", "\t"), true),
+      rewritten: spot.rewritten,
     });
   const like = block.like;
   const anchor = like ?? (t.block.source.k === "p" ? t.anchor : null);
@@ -258,6 +261,7 @@ function newBlocks(
     inCell: body.k === "text" && body.cell !== null,
     at: element,
     after: op.where === "after",
+    rewritten: rewrittenIn(c, t.story.story.part),
   };
   for (const [k, b] of op.blocks.entries()) {
     if (b.section !== undefined) {
