@@ -22,6 +22,11 @@ const noIndent = (word: string): string =>
 const noSize = (word: string): string =>
   `"${word}" is no size Excel takes: a size is from 1 to 409, as \`size 14\``;
 
+/** A look with a test after it, as a rule is worded: "fill FFEE00 when B2>4", its words in quotes aside. */
+const TESTED = /\swhen\s/iu;
+const asRule = (word: string): string =>
+  `"${word}" is a look by a test, which is a rule on a line of its own, with the cells it is for: write it as \`conditional B2:B9: ${word}\``;
+
 /** `table` alone, or `table <name> [<style>]`. */
 const tableOf = (rest: readonly string[]): NonNullable<Props["table"]> =>
   rest.join(" ") === ""
@@ -32,6 +37,7 @@ const tableOf = (rest: readonly string[]): NonNullable<Props["table"]> =>
 export function propOf(word: string, on: boolean, props: Props): string | null {
   const [head = "", ...rest] = word.split(" ");
   const value = rest.join(" ");
+  if (on && TESTED.test(word.replace(/"[^"]*"/gu, ""))) return asRule(word);
   if (word === PLAIN && on) {
     props.numberFormat ??= "General";
     for (const k of ["bold", "italic", "wrap"] as const) props[k] ??= false;
