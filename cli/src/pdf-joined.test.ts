@@ -85,17 +85,17 @@ const form = (name: string, da: string, font: string): Source => ({
 it("draws a later form's value as that form sets it, in its own font of a name the first form has too", async () => {
   const { file, text } = await joined(
     form("Berth", "/Helv 12 Tf 0 g", "Helvetica"),
-    form("Litres", "/Helv 9 Tf 1 0 0 rg", "Courier"),
+    form("Volume", "/Helv 9 Tf 1 0 0 rg", "Courier"),
   );
   // Its own list of fonts holds both under two names, and the later form's field names its own.
-  const da = /\/T \(Litres\)[^>]*?\/DA \(\/(\w+) 9 Tf 1 0 0 rg\)/u.exec(text)?.[1] ?? "";
+  const da = /\/T \(Volume\)[^>]*?\/DA \(\/(\w+) 9 Tf 1 0 0 rg\)/u.exec(text)?.[1] ?? "";
   expect(da).not.toBe("Helv");
   expect(text).not.toMatch(/\/T \(Berth\)[^>]*?\/DA/u);
   const font = new RegExp(String.raw`/${da} (\d+) 0 R`, "u").exec(text)?.[1];
   expect(text).toMatch(new RegExp(String.raw`\s${font} 0 obj << /Type /Font /Subtype /Type1 /BaseFont /Courier`, "u"));
 
   const fields = join(`${file}.ao`, "fields.md");
-  writeFileSync(fields, readFileSync(fields, "utf8").replace(/^(\{.*Litres.*:) *$/mu, "$1 40"));
+  writeFileSync(fields, readFileSync(fields, "utf8").replace(/^(\{.*Volume.*:) *$/mu, "$1 40"));
   expect((await runAo(["save", file], {})).exit).toBe(0);
   expect(readFileSync(file, "latin1")).toMatch(new RegExp(String.raw`/${da} 9 Tf[^E]*?\(40\) Tj`, "u"));
 });
@@ -103,7 +103,7 @@ it("draws a later form's value as that form sets it, in its own font of a name t
 it("keeps one font for forms that set the same one, and writes no look they share on a field", async () => {
   const { text } = await joined(
     form("Berth", "/Helv 12 Tf 0 g", "Helvetica"),
-    form("Litres", "/Helv 12 Tf 0 g", "Helvetica"),
+    form("Volume", "/Helv 12 Tf 0 g", "Helvetica"),
   );
   expect(text.match(/\/DA/gu)).toHaveLength(1);
   expect(text.match(/\/Helv\b/gu)).toHaveLength(2);
@@ -121,7 +121,7 @@ it("names each bookmark that runs a script or opens a file, and no other", async
       mark(8, "Print this table", "/A << /S /JavaScript /JS (this.print\\(\\);) >>"),
       mark(9, "Open the chart", "/A << /S /Launch /F (chart.xlsx) >>"),
       mark(10, "Last year", "/A << /S /GoToR /F << /Type /Filespec /F (old.pdf) /UF (old.pdf) >> /D [0 /Fit] >>"),
-      mark(11, "Harbour site", "/A << /S /URI /URI (https://example.org) >>"),
+      mark(11, "Weather site", "/A << /S /URI /URI (https://example.org) >>"),
     ],
   };
   const { said } = await joined(tides, PLAIN);
@@ -151,16 +151,16 @@ it("says of a renamed field which file's field has its name", async () => {
 it("says of a renamed field that another one is computed from a field of its name that did not come", async () => {
   const box = (name: string, y: number, more = ""): string =>
     `<< /Type /Annot /Subtype /Widget /FT /Tx /T (${name}) /Rect [200 ${y} 400 ${y + 20}] /P 4 0 R /F 4 ${more} >>`;
-  const sum = '/AA << /C << /S /JavaScript /JS (AFSimple_Calculate\\("SUM", new Array\\("Litres"\\)\\);) >> >>';
-  // `on`: the page's boxes; the first form's "Litres" has none on a page.
+  const sum = '/AA << /C << /S /JavaScript /JS (AFSimple_Calculate\\("SUM", new Array\\("Volume"\\)\\);) >> >>';
+  // `on`: the page's boxes; the first form's "Volume" has none on a page.
   const slip = (on: string): Source => ({
     catalog: "/AcroForm << /Fields [6 0 R 7 0 R] /CO [6 0 R] >>",
     pages: [{ lines: ["Fuel slip"], more: `/Annots [${on}]` }],
-    more: [box("Sum", 600, sum), box("Litres", 640)],
+    more: [box("Sum", 600, sum), box("Volume", 640)],
   });
   const { said } = await joined(slip("6 0 R"), slip("6 0 R 7 0 R"));
   expect(said).toContain(
-    'Renamed: the field "Litres" of "part 2.pdf" is now "Litres 2", as the field "Sum" is computed from a field of its name that is not in whole.pdf.',
+    'Renamed: the field "Volume" of "part 2.pdf" is now "Volume 2", as the field "Sum" is computed from a field of its name that is not in whole.pdf.',
   );
   expect(said).toContain('the field "Sum" of "part 2.pdf" is now "Sum 2", as "part 1.pdf" has a field of that name too.');
 });
@@ -190,7 +190,7 @@ it("names the page labels a file's pages lose, and none that only number them as
 });
 
 it("reads, marks and joins the pages after one its file lists twice by their own words", async () => {
-  const pages = [{ lines: ["Harbour logo"] }, { lines: ["Moorings"] }];
+  const pages = [{ lines: ["Drawn logo"] }, { lines: ["Moorings"] }];
   const file = written("logo.pdf", pdf({ pages, listed: [0, 0, 1] }));
   await runAo(["open", file], {});
   const text = (f: string, name: string): string => readFileSync(join(`${f}.ao`, name), "utf8");
