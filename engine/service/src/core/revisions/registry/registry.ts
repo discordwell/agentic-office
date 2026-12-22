@@ -14,6 +14,7 @@ import { viewOf } from "../../projection/view.ts";
 import type { Named, WDoc } from "../../wml/index.ts";
 import { blockIndex, type BlockIndex } from "./blocks.ts";
 import { splitFormats } from "./split-formats.ts";
+import { splitInsertions } from "./split-insertions.ts";
 import { walkPart, type Found, type PartProblem } from "./walk.ts";
 
 /** An entry before anchors, with the elements it covers. */
@@ -211,7 +212,7 @@ export const sameChange = (r: RawEntry, later: RawEntry | undefined): boolean =>
 export function newRevisions(base: OpenDocument, draft: OpenDocument): RawEntry[] {
   const [was, now] = [revisionsOf(base), revisionsOf(draft)];
   const fresh = now.entries.filter((e) => ![e.key, ...e.also].some((k) => was.byKey.has(k)));
-  if (!fresh.some((e) => e.kind === "format")) return fresh;
-  const pieces = splitFormats(was, now);
+  if (!fresh.some((e) => e.kind === "format" || e.kind === "insertion")) return fresh;
+  const pieces = new Set([...splitFormats(was, now), ...splitInsertions(was, now)]);
   return fresh.filter((e) => !pieces.has(e.key));
 }
