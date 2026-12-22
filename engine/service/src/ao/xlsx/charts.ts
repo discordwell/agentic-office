@@ -5,7 +5,6 @@
 // parts in Excel's words: sheet.chart's wire has none of them for a chart it changes, so a save lays them on the parsed
 // op (diff-charts.ts, edits.ts).
 import {
-  advice,
   fact,
   guideText,
   type GuideForm,
@@ -84,10 +83,6 @@ export const CHARTS_HEAD: readonly GuideLine[] = [
   fact(
     "# `stacked` or `100% stacked` (a column, bar or area chart's series one on another, so each stack is their total), `first at top` or `first at bottom` (the end a bar chart draws its first category's bar at; a new one, the top).",
   ),
-  advice(
-    "# A chart made to answer a question plots the measure the answer is about (the total or the rate quoted), not only",
-  ),
-  advice("# its parts, and its title gives the basis."),
 ];
 
 /** The kinds a chart line names, in the order its guide lists them. */
