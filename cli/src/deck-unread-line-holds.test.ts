@@ -4,7 +4,7 @@
 // A chart's lines, which have no anchors, stay the chart's under another piece's line.
 import { readFileSync, writeFileSync } from "node:fs";
 import { afterEach, expect, it } from "vitest";
-import { ao, slidePath } from "./testing/deck-folder.ts";
+import { ao, reread, slidePath } from "./testing/deck-folder.ts";
 import { removeCopies } from "./testing/files.ts";
 import { newDeck, slideXml } from "./testing/new-deck.ts";
 
@@ -67,4 +67,16 @@ it("keeps a row's first card whose own line is gone while its words stand under 
   const s = await ao("save", file);
   expect(s.exit, s.text).toBe(1);
   expect(slideXml(file, 2), s.text).toContain("By hand");
+});
+
+it("keeps the words of a piece whose own line alone is deleted in it, and not in the title", async () => {
+  const { file } = await newDeck(SLIDE);
+  const was = await reread(file, 2);
+  const path = slidePath(file, 2);
+  const typed = readFileSync(path, "utf8").replace(/^\{\w+\} content.*\n/mu, "").replace("Rake the lane", "Rake the lane at dusk");
+  writeFileSync(path, typed);
+  const s = await ao("save", file);
+  expect(await reread(file, 2)).toBe(was.replace("Rake the lane", "Rake the lane at dusk"));
+  expect(s.text).toMatch(/^- slides\/\S+ line \d+: the line of \{[a-z0-9]+\} content was taken out/mu);
+  expect(s.exit).toBe(0);
 });

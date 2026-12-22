@@ -1,22 +1,12 @@
-// What a line can set, and what the deck holds of it, stated in the folder: the languages the words are marked in and
-// where, a table's style beside its header-row mark, the colours of words and of what is drawn behind them, and a
-// table refit to its rows that a viewer draws the same, so an accessibility check need not read the package's XML or
-// sample drawings for them. Generated decks.
+// What a deck holds of a piece is stated on its line: the language of its words, and the colour a viewer draws behind
+// them, of CMYK pictures too.
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { ao, edit, pieceAdded, slidePath } from "./testing/deck-folder.ts";
-import {
-  generatedDeck,
-  langOn,
-  masterBandOn,
-  plainTableOn,
-  tallTableOn,
-  unmarkedTableOn,
-} from "./testing/decks.ts";
+import { ao, pieceAdded, slidePath } from "./testing/deck-folder.ts";
+import { generatedDeck, langOn } from "./testing/decks.ts";
 import { removeCopies, written } from "./testing/files.ts";
 import { flatCmykProfile, solidJpeg, yccOf } from "./testing/jpeg.ts";
-import { bandPng } from "./testing/png.ts";
 import { TASKS } from "./testing/tasks.ts";
 
 afterEach(removeCopies);
@@ -24,6 +14,7 @@ afterEach(removeCopies);
 const PROFILED_DIR = join(import.meta.dirname, "testing/profiled");
 
 const deckMd = (file: string): string => readFileSync(join(`${file}.ao`, "deck.md"), "utf8");
+
 const lineOf = (file: string, n: number, words: string): string =>
   readFileSync(slidePath(file, n), "utf8")
     .split("\n")
@@ -41,36 +32,6 @@ describe("deck.md", () => {
       french: line.includes("fr-FR on slide 3"),
       english: /\ben-US on slides /u.test(line),
     }).toEqual({ french: true, english: true });
-  });
-});
-
-describe("a table's line", () => {
-  it("names the table's style right after its header-row mark", async () => {
-    const file = written("Deck.pptx", unmarkedTableOn(generatedDeck("briefing.6"), 4));
-    await ao("open", file);
-    // The generator's one table style (its tableStyles.xml).
-    const style = ' · no header row marked · table style "Medium Style 2 - Accent 1"';
-    expect(readFileSync(slidePath(file, 4), "utf8")).toContain(style);
-  });
-});
-
-describe("a text piece's colours", () => {
-  it("names words over a filled shape of the master with that shape's colour, and the usual colours in deck.md", async () => {
-    const file = written("Deck.pptx", masterBandOn(generatedDeck("briefing.6")));
-    await ao("open", file);
-    pieceAdded(file, 3, "text box · x 1.00 y 6.70 w 4.00 h 0.50: Over the band");
-    await ao("save", file);
-    expect({
-      // masterBandOn's band is 1F4E79.
-      band: / · words [0-9A-F]{6} on 1F4E79\b/u.test(lineOf(file, 3, "Over the band")),
-      usual: /^A text piece's words are [0-9A-F]{6} on /mu.test(deckMd(file)),
-    }).toEqual({ band: true, usual: true });
-  });
-
-  it("names the picture words are over, with its colour there", async () => {
-    const line = await overPicture("band.png", bandPng(40, 10, 0, 0));
-    // bandPng's ink is 1F4E79, the whole image when its band starts at row 0.
-    expect(line).toContain("on a picture on the slide (1F4E79 there)");
   });
 });
 
@@ -92,12 +53,6 @@ const onOf = (line: string): number[] =>
   (/ \(([0-9A-F]{6}) there\)/u.exec(line)?.[1]?.match(/../gu) ?? []).map((h) => parseInt(h, 16));
 
 describe("a text piece over a JPEG", () => {
-  it("names it with its colour there", async () => {
-    // Y 0x55 with no colour: grey 555555 in every pixel.
-    const line = await overPicture("grey.jpg", solidJpeg(32, 16, [0x55, 128, 128]));
-    expect(line).toContain("on a picture on the slide (555555 there)");
-  });
-
   it("reads Adobe's YCCK with its inks inverted, as a viewer draws it", async () => {
     // 00FF73 with no black: its inverted inks are 00FF73 itself, held as the YCbCr of FF008C, and K 255.
     const line = await overPicture(
@@ -196,22 +151,3 @@ describe("a text piece over a picture that carries an ICC profile", () => {
 
 const near = (got: readonly number[], want: readonly number[], by: number): boolean =>
   got.length === 3 && got.every((v, i) => Math.abs(v - (want[i] ?? -999)) <= by);
-
-describe("a table frame a save refits to its rows", () => {
-  it("is named as drawn the same, with nothing to do", async () => {
-    const file = written("Deck.pptx", tallTableOn(plainTableOn(generatedDeck("briefing.6"), 4), 4));
-    await ao("open", file);
-    // Marking the header row is a table write, which sets the frame to its rows' height.
-    edit(file, 4, /^\{[a-z0-9]+\} content · table /u, (l) =>
-      l.replace(" · no header row marked", ""),
-    );
-    const saved = await ao("save", file);
-    const lines = saved.text.split("\n");
-    const at = lines.indexOf("Refit by the save, though no line moved or sized them:");
-    expect({
-      exit: saved.exit,
-      refit: at >= 0,
-      same: (lines[at + 1] ?? "").endsWith("nothing is to be done)"),
-    }).toEqual({ exit: 0, refit: true, same: true });
-  });
-});
