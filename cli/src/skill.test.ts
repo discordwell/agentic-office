@@ -40,9 +40,9 @@ it("keeps a file something is made from as it is, a comparison among what is mad
   }).toEqual({ skill: true, mcp: true });
 });
 
-it("counts what the change needs to work and what it makes untrue as part of it, and has the faults of the rest named, in the skill and ao mcp's instructions", () => {
+it("counts what the change and its use need to work and what it makes untrue as part of it, and has the faults of the rest named, in the skill and ao mcp's instructions", () => {
   const said = (text: string): Record<string, boolean> => ({
-    needs: /do unasked what the change needs to work, old faults included/iu.test(text),
+    needs: /do unasked what the change and its use need to work, old faults included/iu.test(text),
     untrue: /put right what it breaks or makes untrue on every page, sheet and log/u.test(text),
     rest: /The rest stays: name its faults/u.test(text),
   });
