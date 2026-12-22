@@ -37,6 +37,7 @@ import { aoHost } from "@agentic-office/host/host";
 import { contentsPass, showsContents } from "./contents.ts";
 import { shortLastPage } from "./last-page.ts";
 import { heldIn } from "./held-files.ts";
+import { undosKept } from "./kept-undo.ts";
 import { goneLine, laidOutAgain, lostLines, mergeEdits } from "./layout.ts";
 import { limitOf, type Limit } from "./limit.ts";
 import { paperOfSave, paperSaid } from "./new-paper.ts";
@@ -303,6 +304,7 @@ export function closeFolder(p: Paths): Said {
   if (scratch?.ok === false) return said(1, scratch.said);
   const drawn = drawnOut(p);
   const there = [p.folder, `${p.file}.pages`].filter((dir) => existsSync(dir));
+  const undo = undosKept(p);
   const { inside, stuck } = removedAll(there);
   if (stuck.length > 0)
     return said(
@@ -314,7 +316,7 @@ export function closeFolder(p: Paths): Said {
   const others = stillOpen(p);
   const work = scratchEnd(p, drawn, others !== null);
   const came = inside ? null : cameFrom([...there, ...work.gone], dirname(p.file));
-  const beside = [work.said, others].filter((l) => l !== null);
+  const beside = [...undo, work.said, others].filter((l) => l !== null);
   return said(
     0,
     ...(scratch === null ? [] : [scratch.said]),

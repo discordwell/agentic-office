@@ -2,7 +2,8 @@
 // and the folder laid out again from it, as Word's undo does.
 import { existsSync } from "node:fs";
 import { DiskVersionDoor } from "@agentic-office/host/door";
-import { pathsOf, readHost, readUndos, writeUndos } from "@agentic-office/host/state";
+import { pathsOf, readHost, writeUndos } from "@agentic-office/host/state";
+import { undoneClosed, undosOf } from "../kept-undo.ts";
 import type { Said } from "../verbs.ts";
 import { readBase, unsavedOf } from "./folder.ts";
 import { deckOpen } from "./verbs.ts";
@@ -12,9 +13,8 @@ export async function deckUndo(file: string, env: NodeJS.ProcessEnv): Promise<Sa
   if (!existsSync(p.file)) return { exit: 2, text: `ao: no file ${p.file}` };
   const host = readHost(p);
   const base = readBase(p);
-  if (host === null || base === null)
-    return { exit: 2, text: `ao: no folder for ${p.name}: run ao open first` };
-  const undos = readUndos(p);
+  if (host === null || base === null) return undoneClosed(p);
+  const undos = undosOf(p);
   const last = undos.at(-1);
   if (last === undefined)
     return { exit: 0, text: `Nothing to undo: no save of ${p.name} through its folder is kept.` };

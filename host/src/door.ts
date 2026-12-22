@@ -46,6 +46,22 @@ const versionOf = (hash: ContentHash): VersionId => aoVersionOf(hash);
 export const versionAt = (path: string): VersionId =>
   versionOf(hashOf(new Uint8Array(readFileSync(path))));
 
+/** Where the state at `p` keeps the bytes of a version. */
+export const keptFile = (p: Paths, v: VersionId): string => join(p.versions, `${v}${KEPT}`);
+
+const knownAt = (p: Paths): Known[] => readJson(join(p.versions, "versions.json"), KnownSchema) ?? [];
+
+/** Kept versions copied from one state to another, where each counts as one a save wrote: no person's change. */
+export function versionsCopied(from: Paths, to: Paths, versions: readonly VersionId[]): void {
+  const known = knownAt(to);
+  for (const version of new Set(versions)) {
+    if (known.some((k) => k.version === version)) continue;
+    writeAtomic(keptFile(to, version), new Uint8Array(readFileSync(keptFile(from, version))));
+    known.push({ version, via: "tool", actor: null });
+  }
+  writeAtomic(join(to.versions, "versions.json"), `${JSON.stringify(known)}\n`);
+}
+
 /** A save the store refused because a version landed on it after the folder's base: nothing was written. */
 export class ChangedInStore extends Error {
   constructor(name: string) {
@@ -102,7 +118,7 @@ export class DiskVersionDoor implements FileVersionDoor {
   constructor(p: Paths, file: FileId, held: VersionId | null) {
     this.#p = p;
     this.#file = file;
-    this.#known = readJson(join(p.versions, "versions.json"), KnownSchema) ?? [];
+    this.#known = knownAt(p);
     this.#link = aoHost().store(p.file);
     this.#held = held;
   }
@@ -223,7 +239,7 @@ export class DiskVersionDoor implements FileVersionDoor {
   }
 
   #bytesPath(v: VersionId): string {
-    return join(this.#p.versions, `${v}${KEPT}`);
+    return keptFile(this.#p, v);
   }
 
   #mine(file: FileId): void {

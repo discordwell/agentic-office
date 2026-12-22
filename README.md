@@ -33,12 +33,12 @@ cannot be written whole; any other save adds one revision.
 | `ao new <file.pdf> --from <a.pdf> <b.pdf>...`       | Makes a PDF of those PDFs' pages in the order given, and lays it out as `open` does.                        |
 | `ao new <file.pdf> --from "<talk.pptx> · <settings>"` | Draws a Word file, workbook or deck as PDF pages through LibreOffice, with print settings after `·`: a handout of 1 to 9 slides a page, notes pages, a workbook's sheets with wide ones fitted a page wide, a Word file with its changes accepted or marked. |
 | `ao new <file.docx> --from <file.pdf>`              | Makes a Word file of a PDF's words, headings, lists, tables and page set-up, and says what it did not carry. |
-| `ao undo <file>`                                    | Puts the file back as it was before the folder's last save.                                                 |
+| `ao undo <file>`                                    | Puts the file back as it was before the last save, up to a day after its folder was closed.                 |
 | `ao bring <file.docx> <copy.docx>...`               | Brings other copies' tracked changes and comments into a Word file, each under its own author and date.     |
 | `ao bring <file.pdf> <copy.pdf>...`                 | Brings other copies' notes and marks into a PDF, each with its author, dates, colour and place.            |
 | `ao look <file> [--out <dir>] [--pages <3-5>]`      | Draws pages as PNG files: a PDF always, the other formats where LibreOffice is installed.                   |
 | `ao find <file> <words>`                            | Names every place a Word file or a deck holds the words, its other parts and properties too.                |
-| `ao close <file> [--discard]`                       | Removes the folder. It refuses while the folder holds edits that no save took.                              |
+| `ao close <file> [--discard]`                       | Removes the folder. It refuses while the folder holds edits that no save took. For `ao undo`, ao keeps the file as it was before each of its last saves for a day, beside its executable. |
 | `ao pending [--session <id>] [--saving]`            | Names each document the session worked on that `ao` saves now, or whose folder holds unsaved edits.         |
 | `ao mcp`                                            | Serves `open`, `new`, `save`, `undo`, `bring`, `look`, `find` and `close` as MCP tools on stdin and stdout. |
 

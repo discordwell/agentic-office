@@ -4,8 +4,9 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { asking, openTurn } from "@agentic-office/host/session";
-import { forgetKept, pathsOf, readHost, readUndos, writeUndos } from "@agentic-office/host/state";
+import { forgetKept, pathsOf, readHost, writeUndos } from "@agentic-office/host/state";
 import { filesUnder } from "@agentic-office/host/store";
+import { undoneClosed, undosOf } from "./kept-undo.ts";
 import { goneLine } from "./layout.ts";
 import { aoOpen, numbered, type Said } from "./verbs.ts";
 
@@ -20,8 +21,8 @@ export async function aoUndo(file: string): Promise<Said> {
   const p = pathsOf(file);
   if (!existsSync(p.file)) return { exit: 2, text: `ao: no file ${p.file}` };
   const host = readHost(p);
-  if (host === null) return { exit: 2, text: `ao: no folder for ${p.name}: run ao open first` };
-  const undos = readUndos(p);
+  if (host === null) return undoneClosed(p);
+  const undos = undosOf(p);
   const last = undos.at(-1);
   if (last === undefined)
     return { exit: 0, text: `Nothing to undo: no save of ${p.name} through its folder is kept.` };

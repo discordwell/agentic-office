@@ -225,7 +225,7 @@ export function pagesSaved(
           // Two drawings of one file say its hidden slides and what drew it once.
           ...new Set([...order.drawn.values()].flatMap((d) => drawnLines(d.name, d.drawn))),
           ...carriedLines(facts, name),
-          `Until ao close, ao undo "${name}" puts the file back as it was before this save.`,
+          `ao undo "${name}" puts the file back as it was before this save.`,
         ]),
     ...(sent?.refused == null ? [] : [`Not saved: ${refusedWhy(name, sent.refused, order)}.`]),
     ...(problems.length === 0

@@ -7,6 +7,7 @@ import { existsSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { nowNamed, type Problem, type SheetEdit } from "@agentic-office/service/ao/xlsx";
 import { DiskVersionDoor } from "@agentic-office/host/door";
+import { undoneClosed, undosOf } from "../kept-undo.ts";
 import { limitOf, type Limit } from "../limit.ts";
 import { aoPorts } from "../ports.ts";
 import { newHost } from "@agentic-office/host/session";
@@ -313,7 +314,7 @@ export function xlsxClose(file: string, discard: boolean): Said {
  * was laid out from it (a save does not lay it out over edits made while it ran).
  */
 async function lastBefore(p: Paths, host: HostRecord): Promise<Uint8Array | string> {
-  const last = readUndos(p).at(-1);
+  const last = undosOf(p).at(-1);
   if (last === undefined)
     return `Nothing to undo: no save of ${p.name} through its folder is kept.`;
   const door = new DiskVersionDoor(p, host.file, null);
@@ -326,7 +327,7 @@ export async function xlsxUndo(file: string): Promise<Said> {
   const p = pathsOf(file);
   if (!existsSync(p.file)) return said(2, `ao: no file ${p.file}`);
   const host = readHost(p);
-  if (host === null) return said(2, `ao: no folder for ${p.name}: run ao open first`);
+  if (host === null) return undoneClosed(p);
   const base = readBase(p);
   const edits = base === null ? [] : unsavedOf(p, base);
   const back = await lastBefore(p, host);
