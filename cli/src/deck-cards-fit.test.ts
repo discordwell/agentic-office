@@ -97,6 +97,17 @@ describe("cards that do not fit their place as asked", () => {
     expect(slide(file, 2)).not.toContain("⚑");
   });
 
+  it("keep every word whole: steps too narrow for their longest word stand under each other, numbered in their order", async () => {
+    const days = ["Wednesday", "Thursday", "Saturday", "Sunday", "Monday"].map((heading, i) => ({ heading, words: said(7, i) }));
+    const { file, saved } = await newDeck(textOf({ place: "beside a list", arrange: "timeline", cards: days }));
+    expect(saved).not.toMatch(/Not written|inside the word/u);
+    const lines = slide(file, 2).split("\n");
+    const headings = lines.flatMap((l, i) => (/\*\*(\w+day)\*\*|text box .*: (\w+day)$/u.test(l) ? [i] : []));
+    expect(headings).toHaveLength(5);
+    expect(least(slide(file, 2))).toBeGreaterThanOrEqual(14);
+    expect(lines.flatMap((l) => / text box · .*: \*\*([1-5])\*\*$/u.exec(l)?.[1] ?? [])).toEqual(["1", "2", "3", "4", "5"]);
+  });
+
   it("take the room under a low box before their words are smaller", async () => {
     const { file, saved } = await newDeck(textOf({ place: "in a low box", arrange: "row · join arrow", cards: cards(4, 50) }));
     expect(saved).not.toContain("Not written");

@@ -92,8 +92,13 @@ function trial(
   }
   const total = rows.reduce((s, r) => s + r.natural, 0) + gap * (rows.length - 1);
   const widows = sized.flatMap((s) => s.widows);
-  return { k, rows, total, widows };
+  const broken = rows.some((row) => row.parts.some((p) => "broken" in p && p.broken));
+  return { k, rows, total, widows, broken };
 }
+
+/** Whether a trial is one to draw: no higher than its place, and with every word whole where `whole` asks for it. */
+const fitsIn = (t: Trial | string, height: number, whole: boolean): t is Trial =>
+  typeof t !== "string" && t.total <= height && !(whole && t.broken);
 
 /**
  * The scale chosen of `scales`: the largest that fits, a smaller one near it when that one leaves a word alone; the
@@ -103,8 +108,9 @@ function choose(
   run: (k: number) => Trial | string,
   height: number,
   scales: readonly number[],
+  whole: boolean,
 ): Trial | string {
-  const fits = (t: Trial | string): t is Trial => typeof t !== "string" && t.total <= height;
+  const fits = (t: Trial | string): t is Trial => fitsIn(t, height, whole);
   let at = scales.length - 1;
   let best = run(scales[at] ?? 1);
   if (typeof best === "string") return best;
@@ -135,9 +141,6 @@ export interface Settled {
   readonly own: boolean;
 }
 
-/** Whether a way that was not asked breaks a word that is wider than its card. */
-const breaks = (t: Trial): boolean => t.widows.some((x) => x.includes("inside the word"));
-
 /** The op laid out this way in this place: tight, less space between its pieces, but where badges stand out over them. */
 function laidIn(c: ComposeCtx, at: ComposeCtx["at"], way: Way): ComposeCtx {
   const badged = c.op.shapes.some((s) => s.slots?.badge != null);
@@ -153,9 +156,6 @@ export function settle(c: ComposeCtx, parts: readonly Part[], pieces: readonly P
     const own = laidIn(c, at, way);
     return trial(own, layoutOf(own, way.parts), piecesIn(parts, way, pieces), k);
   };
-  const asked = (way: Way): boolean => way.parts === parts;
-  const fits = (at: ComposeCtx["at"], way: Way, t: Trial | string): t is Trial =>
-    typeof t !== "string" && t.total <= at.box.h && (asked(way) || !breaks(t));
   const done = (at: ComposeCtx["at"], way: Way, t: Trial, own: boolean): Settled => ({
     c: laidIn(c, at, way),
     way,
@@ -166,25 +166,29 @@ export function settle(c: ComposeCtx, parts: readonly Part[], pieces: readonly P
   });
   const grown = higher(c.w, c.at);
   const places = grown === null ? [c.at] : [c.at, grown];
-  for (const at of places)
-    for (const way of ways) {
-      const t = choose((k) => run(at, way, k), at.box.h, scales.own);
-      if (typeof t === "string" && asked(way)) return t;
-      if (fits(at, way, t)) return done(at, way, t, true);
-    }
   const at = places.at(-1) ?? c.at;
-  for (const k of scales.less)
-    for (const way of ways) {
-      const t = run(at, way, k);
-      if (fits(at, way, t)) return done(at, way, t, false);
-    }
+  const first = run(c.at, { parts, tight: false }, scales.own.at(-1) ?? 1);
+  if (typeof first === "string") return first;
+  // Every word whole first, in any way; a word no way holds whole breaks in the ways as asked.
+  for (const whole of [true, false]) {
+    const tried = whole ? ways : ways.filter((way) => way.parts === parts);
+    for (const p of places)
+      for (const way of tried) {
+        const t = choose((k) => run(p, way, k), p.box.h, scales.own, whole);
+        if (fitsIn(t, p.box.h, whole)) return done(p, way, t, true);
+      }
+    for (const k of scales.less)
+      for (const way of tried) {
+        const t = run(at, way, k);
+        if (fitsIn(t, at.box.h, whole)) return done(at, way, t, false);
+      }
+  }
   const least = scales.less.at(-1) ?? scales.own.at(-1) ?? 1;
-  const [best] = ways
-    .flatMap((way) => {
-      const t = run(at, way, least);
-      return typeof t === "string" || (!asked(way) && breaks(t)) ? [] : [{ way, t }];
-    })
-    .sort((x, y) => x.t.total - y.t.total);
+  const all = ways.flatMap((way) => {
+    const t = run(at, way, least);
+    return typeof t === "string" ? [] : [{ way, t }];
+  });
+  const [best] = all.sort((x, y) => Number(x.t.broken) - Number(y.t.broken) || x.t.total - y.t.total);
   if (best === undefined) return "no way to lay it out was measured";
   return { ...done(at, best.way, best.t, false), fits: false };
 }

@@ -67,6 +67,8 @@ export interface Sized {
   readonly overhang: number;
   readonly natural: number;
   readonly widows: readonly string[];
+  /** A word of a card is wider than it, and breaks inside itself. */
+  readonly broken: boolean;
 }
 
 export interface PartAt {
@@ -105,6 +107,10 @@ function widowsOf(ls: readonly BodyLayout[], ps: readonly Piece[]): string[] {
   }
   return out;
 }
+
+/** Whether a word of these boxes is wider than its own and breaks inside itself. */
+export const breaksIn = (ls: readonly BodyLayout[], paras: (box: number) => readonly { readonly text: string }[]): boolean =>
+  ls.some((l, i) => paras(i).some((p, j) => brokenWord(p.text, l.counts[j] ?? []) !== null));
 
 interface Pending {
   readonly at: PartAt;
@@ -311,6 +317,7 @@ function sizedOf(
     overhang,
     natural: title + overhang + down * card + (down - 1) * gapOf(p, sent, GAP, overhang),
     widows: (q.looks[0]?.side ?? 0) > 0 ? [] : widowsOf(ls, q.pieces),
+    broken: breaksIn(ls, (i) => q.specs[i]?.paras ?? []),
   };
 }
 

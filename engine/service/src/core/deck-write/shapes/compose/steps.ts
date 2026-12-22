@@ -16,7 +16,7 @@ import { MARKER_GAP, markerSize, saidIn, wordsOf } from "./card.ts";
 import { badgeAt, badgeH, decorOf, type DecorKit } from "./decor.ts";
 import { box } from "./grid.ts";
 import { BASE, floorAt, GAP, IN, pt } from "./looks.ts";
-import type { PartAt } from "./needs.ts";
+import { breaksIn, type PartAt } from "./needs.ts";
 import type { Piece } from "./pieces.ts";
 import { oneLineSize } from "./widths.ts";
 
@@ -37,6 +37,8 @@ export interface StepsSized {
   /** Every step's text box's height, the tallest's. */
   readonly text: number;
   readonly natural: number;
+  /** A word of a step is wider than its column, and breaks inside itself. */
+  readonly broken: boolean;
 }
 
 /** A step's date (its heading, else its label, else its first word), its other words in the order written, its chip's last. */
@@ -198,6 +200,10 @@ export function stepsNeeds(
     badge,
     text,
     natural: badge + marker + UNDER + text,
+    broken: breaksIn(ls, (i) => {
+      const { date, rest } = stepWords(pieces[i] as Piece);
+      return [date, ...rest];
+    }),
   };
 }
 

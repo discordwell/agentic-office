@@ -31,6 +31,8 @@ export interface Trial {
   readonly rows: readonly RowSized[];
   readonly total: number;
   readonly widows: readonly string[];
+  /** A word is wider than its card or its step's column, and breaks inside itself. */
+  readonly broken: boolean;
 }
 
 export const isSteps = (s: Sized | StepsSized | FrameSized): s is StepsSized => "dateLines" in s;
