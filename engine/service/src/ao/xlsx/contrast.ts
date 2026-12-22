@@ -50,7 +50,8 @@ const inks = (t: FormatTargetInput): boolean =>
 
 /**
  * The cells the save gave the ink they show text in: each look line's range that sets it, and each new table's header
- * row. A width, bold or a number format leaves the ink as it was, and a faint one is no fault of the save.
+ * row. A width, bold or a number format leaves the ink as it was, and a faint one is no fault of the save; nor is one
+ * a cell takes from the sheet's own cells, as a new row's from the row above or a state's from a row that says it.
  */
 function styledCells(
   before: WorkbookModel,
@@ -71,7 +72,7 @@ function styledCells(
     out.set(sheet, m);
   };
   for (const e of edits) {
-    if (e.kind !== "look" || e.from.after === "" || !inks(e.target)) continue;
+    if (e.kind !== "look" || e.from.file !== "format.md" || e.from.after === "" || !inks(e.target)) continue;
     const sheet = after.sheets.find((s) => s.name === e.sheet);
     const p = parseA1(e.target.range);
     if (sheet === undefined || !p.ok) continue;

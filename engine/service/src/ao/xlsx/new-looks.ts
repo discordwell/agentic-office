@@ -268,6 +268,14 @@ function renumbered(named: string | undefined, r: Area, axis: Axis): boolean {
   return ends(p.range) !== ends(r);
 }
 
+/** Where a look a sheet's own line gave its cell went, whose words name the cell: "" where the file still names it so. */
+function ownPlace(e: Extract<SheetEdit, { kind: "look" }>, r: Area, moves: readonly SheetEdit[]): string {
+  const area = e.late === true ? r : grown(r, moves);
+  if (area === null) return ", on no cell, as the save deletes its lines";
+  const now = formatA1(area, null);
+  return now === (e.named ?? e.target.range) ? "" : `, on ${now} as the file now numbers it`;
+}
+
 /**
  * Where a look the save wrote went, as the file now numbers its lines, on a sheet whose lines the save inserted or
  * deleted, so that a range read otherwise than meant shows in the receipt; "" elsewhere.
@@ -278,6 +286,7 @@ export function lookPlace(e: SheetEdit, written: readonly SheetEdit[]): string {
   const moves = linesMoved(written, e.sheet);
   if (!p.ok || moves.length === 0) return "";
   const r = p.range;
+  if (e.from.file !== "format.md") return ownPlace(e, r, moves);
   const axis = e.late === true ? inserted(r, moves) : null;
   if (axis !== null) {
     const n = axis === "rows" ? r.bottom - r.top + 1 : r.right - r.left + 1;

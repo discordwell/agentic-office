@@ -13,6 +13,7 @@ import {
   plusFormulas,
   roundedOf,
   sheetEdits,
+  stateLooks,
   usedOf,
   waitingEdits,
   type Collected,
@@ -178,14 +179,10 @@ export function collectEdits(
       why: `no sheet ${name}: add its line \`${name}\` to book.md to make it`,
     });
   const kept = ready.filter((e) => e.kind === "tab" || !orphans.has(e.sheet));
+  const late = lateLooks(plusFormulas(layout.model, aboveYields(kept), problems, notes), layout.model);
+  const states = stateLooks(layout.model, layout.sheets.values(), kept);
   return {
-    edits: lateRules(
-      countLooks(
-        lateLooks(plusFormulas(layout.model, aboveYields(kept), problems, notes), layout.model),
-        layout.model,
-      ),
-      layout.model,
-    ),
+    edits: lateRules(countLooks([...late, ...states], layout.model), layout.model),
     problems,
     notes,
     sorts,
