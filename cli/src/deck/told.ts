@@ -8,6 +8,7 @@ import { versionAt } from "@agentic-office/host/door";
 import { readUndos, type Paths } from "@agentic-office/host/state";
 import { unsourcedDates, unsourcedSection } from "../dates-said.ts";
 import type { Said } from "../verbs.ts";
+import { sidesTold } from "./box-move.ts";
 import { bandLines, spaceOnce } from "./bands.ts";
 import type { Noted } from "./change.ts";
 import { chartFitLines } from "./chart-fit.ts";
@@ -62,7 +63,7 @@ export function told(
     readonly noted: readonly Noted[];
   },
 ): Said & { readonly lower: ReadonlySet<string>; readonly flagged: boolean } {
-  const { sent } = x;
+  const sent = { ...x.sent, written: sidesTold(x.sent.written, layout) };
   const bands = x.failed.length > 0 ? [] : bandLines(base, layout, x.touched);
   const flags = newFlags(
     new Map(base.slides.map((s) => [s.anchor, base.files[s.file] ?? ""] as const)),

@@ -7,6 +7,7 @@ import {
   type PieceNode,
   type SlideSize,
 } from "@agentic-office/service/ao/deck";
+import { boxMove } from "./box-move.ts";
 import { beforeAfter, change, q, sameInch, type At, type Change, type Problem } from "./change.ts";
 import { chartParas } from "./chart-strays.ts";
 import { noSize, TEXT_SIZE } from "./departs.ts";
@@ -139,69 +140,6 @@ function ownWords(
       c.slide,
     ),
   ]);
-}
-
-/** A box's change as deck.place calls: a move, a size, and a centring on the slide, each axis as the line writes it. */
-function boxMove(
-  c: PieceCtx,
-  a: string,
-  at: At,
-  b: InchBox,
-  n: InchBox,
-  picture: boolean,
-): Change[] {
-  const [cx, cy] = [n.centred?.x === true, n.centred?.y === true];
-  const mx = !cx && !sameInch(b.x, n.x);
-  const my = !cy && !sameInch(b.y, n.y);
-  const wide = !sameInch(b.w, n.w);
-  const tall = !sameInch(b.h, n.h);
-  const target = {
-    targets: [{ anchor: a, expect: c.names.get(a) ?? "" }],
-    ...(c.members.has(a) ? { member: true } : {}),
-  };
-  const out: Change[] = [];
-  if (mx || my || wide || tall) {
-    // A picture given one new side keeps its aspect; any other piece takes the box as written.
-    const keepAspect = picture && !(wide && tall);
-    const size =
-      wide || tall
-        ? { size: { ...(wide ? { w: n.w } : {}), ...(tall ? { h: n.h } : {}), keepAspect } }
-        : {};
-    const move = mx || my ? { move: { ...(mx ? { x: n.x } : {}), ...(my ? { y: n.y } : {}) } } : {};
-    // The line's place and size where it changes them, as written and as the file holds them.
-    const sides = (m: InchBox): [string, string] => [
-      mx || my ? `x ${m.x.toFixed(2)} y ${m.y.toFixed(2)}` : "",
-      wide || tall ? `w ${m.w.toFixed(2)} h ${m.h.toFixed(2)}` : "",
-    ];
-    const [place, sized] = sides(n);
-    const said = [place && `moved to ${place}`, sized && `sized to ${sized}`].filter((x) => x !== "");
-    const op = { ...target, ...move, ...size };
-    const moved = change(at, `{${a}} ${said.join(", ")}`, "deck.place", op, [a], c.slide);
-    out.push({ ...moved, was: sides(b).filter((x) => x !== "").join(" ") });
-  }
-  if (cx)
-    out.push(
-      change(
-        at,
-        `{${a}} centred across the slide`,
-        "deck.place",
-        { ...target, align: "center", to: "slide" },
-        [a],
-        c.slide,
-      ),
-    );
-  if (cy)
-    out.push(
-      change(
-        at,
-        `{${a}} centred down the slide`,
-        "deck.place",
-        { ...target, align: "middle", to: "slide" },
-        [a],
-        c.slide,
-      ),
-    );
-  return out;
 }
 
 /**
@@ -373,14 +311,7 @@ export function pieceChanges(
   const changes = [
     ...ownWords(c, a, at, base, now, held, problems),
     ...(base.box !== null && now.box !== null
-      ? boxMove(
-          c,
-          a,
-          at,
-          base.box,
-          tableBox(base, now.box),
-          /\bpicture\b/u.test(base.label),
-        )
+      ? boxMove(c, at, base, base.box, tableBox(base, now.box))
       : []),
     ...looks(c, a, at, base, now, problems),
     // A group holds no paragraphs: its new lines add pieces to a row of its members.
