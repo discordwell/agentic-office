@@ -7,7 +7,7 @@ import { attr, child, rowWidth, setupOf, gridWidths } from "../wml/index.ts";
 import type { Named, WDoc, WTable } from "../wml/index.ts";
 import { intAttr } from "../wml/names.ts";
 import { bodyChild, sectionFrom } from "./section.ts";
-import { wordSized } from "./section-tables.ts";
+import { indentOf, wordSized } from "./section-tables.ts";
 import { cellLookOf, fitted, overBy, wordFloors } from "./table-fit.ts";
 
 /** A table past the right margin by no more than this, a quarter inch in twentieths of a point, is set so. */
@@ -61,10 +61,7 @@ function startOf(n: Named, t: WTable, width: number, text: number): number {
   const align = jc < 0 ? null : attr(n, jc, "w", "val");
   if (align === "center") return (text - width) / 2;
   if (align === "right" || align === "end") return text - width;
-  const ind = child(n, tblPr, "w:tblInd");
-  return ind < 0 || (attr(n, ind, "w", "type") ?? "dxa") !== "dxa"
-    ? 0
-    : (intAttr(n, ind, "w", "w") ?? 0);
+  return indentOf(n, t);
 }
 
 /** Each row's words by grid column; a cell over several columns sets no one column's width. */
