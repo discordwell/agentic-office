@@ -81,6 +81,18 @@ it.each(FORM_NAMES)("builds `content: %s` on the save after one that deleted the
   expect(refused.text).toMatch(/not written: this line builds its \w+ in the slide's empty content placeholder/u);
 });
 
+it.each(FORM_NAMES)("builds `content: %s` typed over the placeholder's own line there, beside a new text box", async (form) => {
+  const file = await deck();
+  const anchor = /^\{([a-z0-9]+)\} content · /mu.exec(readFileSync(slidePath(file, 2), "utf8"))?.[1] ?? "";
+  write(file, [...FORMS[form], "text box · x 0.60 y 6.20 w 6.00 h 0.50: Weighed at the slip"], true);
+  const s = await ao("save", file);
+  expect(s.exit, s.text).toBe(0);
+  expect(s.text).toContain(`in the content placeholder {${anchor}}`);
+  expect(s.text).not.toMatch(/ot written|deleted/u);
+  expect(readFileSync(slidePath(file, 2), "utf8")).toMatch(BUILT[form]);
+  expect((await ao("save", file)).text).toMatch(/^Nothing to save/u);
+});
+
 it("refuses a chart with no series there, keeps its lines, and writes no words of them on the next save", async () => {
   const file = await deck();
   const lines = ["content: chart column", "  title: Hauls by scow", "  categories: Pinnace · Coble"];

@@ -96,6 +96,25 @@ export function picturesPlaced(whole: SlideDoc, now: SlideDoc, layouts: Readonly
   return { ...now, pieces };
 }
 
+/**
+ * The slide with each empty placeholder of `whole` back whose line a form's line of its name is typed over: the form is
+ * built there, where the placeholder would be deleted and the form have no place.
+ */
+export function overEmpty(whole: SlideDoc, now: SlideDoc): SlideDoc {
+  if ((now.head?.layout ?? whole.head?.layout) !== whole.head?.layout) return now;
+  const stays = new Set(now.pieces.map((p) => p.anchor));
+  const free = new Set(whole.pieces.filter((x) => x.anchor !== null && isEmpty(x)));
+  const pieces = now.pieces.flatMap((p) => {
+    if (p.anchor !== null || p.kind !== "placeholder" || formLine(p) === null || wordsAlone(p) !== null) return [p];
+    const same = [...free].filter((x) => nameOf(x) === nameOf(p));
+    const slot = same.some((x) => stays.has(x.anchor)) ? undefined : same[0];
+    if (slot === undefined) return [p];
+    free.delete(slot);
+    return [{ ...slot, line: p.line }, p];
+  });
+  return { ...now, pieces };
+}
+
 /** The form's piece built in `slot`, the slide's empty placeholder its line names: its add, then what follows it. */
 function formIn(c: BlockCtx, form: PieceNode, slot: PieceNode, problems: Problem[]): Change[] {
   const [into, label] = [slot.anchor ?? "", nameOf(slot)];
@@ -117,8 +136,6 @@ function formIn(c: BlockCtx, form: PieceNode, slot: PieceNode, problems: Problem
 export interface FormPlace {
   /** The slide's empty placeholder of the line's name, which it fills. */
   readonly slot: PieceNode | undefined;
-  /** The slide's own placeholder of that name whose line the same save deletes. */
-  readonly gone: PieceNode | undefined;
   /** The head line changes the slide's layout in the same save: whether the new one has a placeholder of the name. */
   readonly relaid: "has" | "lacks" | null;
 }
@@ -136,7 +153,7 @@ export function formFill(c: BlockCtx, p: PieceNode, at: FormPlace, problems: Pro
     problems.push({ at: { file: c.file, line: p.line, lines: blockLines([p]) }, why });
     return [];
   };
-  const { slot, gone, relaid } = at;
+  const { slot, relaid } = at;
   const kind = form?.kind ?? "";
   const why = wordsAlone(p);
   if (why !== null && WORDS_ONLY.test(name) && form !== null) return refuse(why);
@@ -147,12 +164,7 @@ export function formFill(c: BlockCtx, p: PieceNode, at: FormPlace, problems: Pro
     problems.push(...(builds ? [{ at: { file: c.file, line: p.line, lines: blockLines([p]) }, why: LATER, later: "layout" as const }] : wrong));
     return [];
   }
-  if (slot?.anchor == null)
-    return form !== null && gone?.anchor != null && isEmpty(gone) && relaid === null
-      ? refuse(
-          `this line builds its ${kind} in the slide's empty ${name} placeholder {${gone.anchor}}, whose line this save deletes: that line is back, and a save with it builds the ${kind} there`,
-        )
-      : null;
+  if (slot?.anchor == null) return null;
   if (why !== null) return refuse(why);
   if (form === null) return null;
   if (relaid !== null)

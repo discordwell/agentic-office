@@ -12,7 +12,7 @@ import { misplaced } from "./misplaced.ts";
 import { arrowAsked } from "./arrow-asked.ts";
 import { isConnector } from "./arrows.ts";
 import { boxesMade, holdsWhy, notTaken, placeholderMade, shapeWhy } from "./placeholders.ts";
-import { formFill, formsOwn, isEmpty, picturesPlaced } from "./placeholder-form.ts";
+import { formFill, formsOwn, isEmpty, overEmpty, picturesPlaced } from "./placeholder-form.ts";
 import { nameOf } from "./kinds.ts";
 import { shiftsRefused } from "./shifts.ts";
 import { noLayout } from "./layout-name.ts";
@@ -222,7 +222,7 @@ function placeholderFill(
   }
   const into = { file: c.file, slide: c.slide, after: null, behind: c.behind, pieces: now.pieces };
   const has = (c.layouts[to ?? ""] ?? []).includes(p.label);
-  const built = formFill(into, p, { slot, gone: own, relaid: relaid ? (has ? "has" : "lacks") : null }, problems);
+  const built = formFill(into, p, { slot, relaid: relaid ? (has ? "has" : "lacks") : null }, problems);
   if (built !== null) return built;
   if (slot?.anchor == null && (texts.length > 0 || FOOT.has(p.label)) && !relaid) {
     const made = placeholderMade(c, base, now, p, going, problems);
@@ -318,7 +318,10 @@ export function slideChanges(
   problems: Problem[],
 ): Change[] {
   const taken = wholeCopies(c, elsewhere(c.file, c.slide, folder, c.homes, problems));
-  const mine = picturesPlaced(whole, formsOwn(whole, shiftsRefused(c.file, misplaced(c.file, whole, taken.now, problems), problems)), c.layouts);
+  const formed = formsOwn(whole, shiftsRefused(c.file, misplaced(c.file, whole, taken.now, problems), problems));
+  const mine = overEmpty(whole, picturesPlaced(whole, formed, c.layouts));
+  // An empty placeholder a form is typed over is here too (overEmpty), and not deleted.
+  const here = new Map([...mine.pieces.flatMap((p) => (p.anchor === null ? [] : [[p.anchor, c.file] as const])), ...c.piecesNow]);
   // A placeholder whose line this save deletes holds no place and takes no words: a box or a new line may take its place.
   const stays = new Set(mine.pieces.map((p) => p.anchor));
   const kept = { ...whole, pieces: whole.pieces.filter((p) => stays.has(p.anchor)) };
@@ -380,7 +383,7 @@ export function slideChanges(
       problems.push({ at: { file: c.file, line: n.line, lines: blockLines([n]) }, why: FIELD_WHY });
       return pieceChanges(c, b, wordsKept(n, b), problems);
     }),
-    ...heldBack(c.file, base, deletions(c, base), refused, problems),
+    ...heldBack(c.file, base, deletions({ ...c, piecesNow: here }, base), refused, problems),
     ...notesChanges(c, base, now, problems),
     ...boxes.changes,
     ...named.flatMap((p) => placeholderFill(c, kept, whole, mine, p, boxes.done, problems)),
