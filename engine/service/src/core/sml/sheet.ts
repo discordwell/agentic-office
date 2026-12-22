@@ -34,6 +34,7 @@ export interface SheetDraft {
   readonly merges: readonly RangeAt[];
   readonly frozen: { readonly rows: number; readonly cols: number } | null;
   readonly defaultWidth: number;
+  readonly defaultHeight: number | null;
   readonly protected: boolean;
   readonly validations: readonly Validation[];
   readonly conditional: readonly ConditionalFormat[];
@@ -59,6 +60,7 @@ export const EMPTY_DRAFT: SheetDraft = {
   merges: [],
   frozen: null,
   defaultWidth: DEFAULT_WIDTH,
+  defaultHeight: null,
   protected: false,
   validations: [],
   conditional: [],
@@ -157,6 +159,7 @@ interface Parts {
   merges: RangeAt[];
   frozen: SheetDraft["frozen"];
   defaultWidth: number;
+  defaultHeight: number | null;
   protected: boolean;
   validations: Validation[];
   conditional: ConditionalFormat[];
@@ -245,6 +248,7 @@ export function readSheet(t: XmlTokens, ctx: SheetContext): SheetDraft {
     merges: [],
     frozen: null,
     defaultWidth: DEFAULT_WIDTH,
+    defaultHeight: null,
     protected: false,
     validations: [],
     conditional: [],
@@ -257,7 +261,10 @@ export function readSheet(t: XmlTokens, ctx: SheetContext): SheetDraft {
   for (const el of worksheetChildren(t, t.root)) {
     if (nsOf(t, el) !== SML) continue;
     const name = localName(tagName(t, el));
-    if (name === "sheetFormatPr") p.defaultWidth = defaultWidthOf(t, el);
+    if (name === "sheetFormatPr") {
+      p.defaultWidth = defaultWidthOf(t, el);
+      p.defaultHeight = num(attr(t, el, "defaultRowHeight"));
+    }
     else child(t, el, name, ctx, p);
   }
   return p;

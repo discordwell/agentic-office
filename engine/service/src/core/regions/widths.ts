@@ -231,15 +231,18 @@ export const lineHeight = (size: number): number => Math.ceil((size * 1.32) / 0.
 
 /** The lines wrapped text takes in a cell `width` wide, in Excel's unit: it breaks at spaces and at line breaks, and a
  * word wider than the cell runs on to the next line. `scale` is the cell's font against the default font. */
-export function wrappedLines(text: string, width: number, scale: number): number {
+export const wrappedLines = (text: string, width: number, scale: number): number =>
+  brokenLines(text, width, (s) => textWidth(s) * scale);
+
+function brokenLines(text: string, width: number, wide: (s: string) => number): number {
   const room = Math.max(1, width - PADDING);
-  const space = textWidth(" ") * scale;
+  const space = wide(" ");
   let lines = 0;
   for (const para of text.split(/\r?\n/u)) {
     let used = 0;
     lines += 1;
     for (const word of para.split(" ")) {
-      const w = textWidth(word) * scale;
+      const w = wide(word);
       if (used > 0 && used + space + w > room) {
         lines += 1;
         used = 0;
@@ -249,6 +252,16 @@ export function wrappedLines(text: string, width: number, scale: number): number
     }
   }
   return lines;
+}
+
+/** Digits a face's own measure of a wrapped line is counted wider by, as the program that draws it breaks it its own way. */
+const LOOSE = 1.04;
+
+/** The lines wrapped text may take in the cell's own face: at the most where the face and the count by character differ. */
+export function mostLines(model: WorkbookModel, xf: XfIndex, text: string, width: number): number {
+  const counted = wrappedLines(text, width, fontScale(model, xf));
+  const own = (s: string): number => (textNeed(model, xf, s).need - PADDING) * LOOSE;
+  return Math.max(counted, brokenLines(text, width, own));
 }
 
 /** A cell's font against the sheet's default font, bold counted as wider. */

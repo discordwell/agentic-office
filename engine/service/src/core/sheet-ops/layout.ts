@@ -1,7 +1,7 @@
 // The layout a batch leaves: the column widths and frozen panes its format ops set, and each column where a cell the
 // batch changed would show "###", or text it changed is cut off by a filled neighbour, widened to show it up to
 // MAX_WIDTH; text only where the host widens it. A width the call names wins over the widening, which only ever widens.
-// A row whose wrapped text the batch changed needs more lines than its height shows is heightened.
+// The rows it makes taller are in row-heights.ts.
 import type {
   CellAt,
   ColumnWidth,
@@ -11,23 +11,18 @@ import type {
   SheetKey,
   XfIndex,
 } from "@agentic-office/types";
-import { tokenizeFormula } from "../formula/index.ts";
 import { newPaper } from "../printing/index.ts";
 import { isFilled, valueOf } from "../regions/grid.ts";
-import { shownText } from "../regions/shown.ts";
 import {
   cellNeed,
   columnWidth,
   MAX_WIDTH,
   cutOf,
-  fontScale,
-  INDENT_STEP,
-  lineHeight,
   showsHashes,
   widthFor,
-  wrappedLines,
 } from "../regions/widths.ts";
 import { fitsPages, type CellModel, type PrintFacts, type SheetModel, type WorkbookModel } from "../sml/index.ts";
+import { heightened, rewrapped, type RowChange } from "./row-heights.ts";
 
 /** shown: so a number or date shows, not ###; text: so text is not cut off. */
 export type WidthWhy = "set" | "fit" | "shown" | "text";
@@ -40,17 +35,6 @@ export interface ColumnChange {
 export interface Panes {
   readonly rows: number;
   readonly cols: number;
-}
-/**
- * A row a batch heightens so wrapped text it changed shows whole; from: its height, null for the sheet's default.
- * custom: a merged block's text needs it, so it is stored as set by hand, as Excel's own fit of a row leaves merged
- * cells out and would set it back to one line.
- */
-export interface RowChange {
-  readonly row: number;
-  readonly from: number | null;
-  readonly to: number;
-  readonly custom: boolean;
 }
 export interface SheetLayoutPlan {
   readonly sheet: SheetKey;
@@ -223,122 +207,6 @@ function widened(
     if (to > from && (was === undefined || to > was.to))
       cols.set(at.col, { col: at.col, from, to, why });
   }
-}
-
-/** Excel's tallest row, in points. */
-const MAX_HEIGHT = 409;
-
-/** The width a cell's text wraps in, less its indent: its merge's columns when it anchors a merge across columns, else
- * its own, each at the width the batch gives it. Null for a merge over several rows, whose height Excel shares out (inferred). */
-function wrapWidth(
-  sheet: SheetModel,
-  c: CellModel,
-  indent: number,
-  widths: ReadonlyMap<number, ColumnChange> | undefined,
-): number | null {
-  const m = sheet.merges.find((x) => x.top === c.at.row && x.left === c.at.col);
-  if (m !== undefined && m.bottom > m.top) return null;
-  let w = 0;
-  for (let col = c.at.col; col <= (m?.right ?? c.at.col); col++)
-    w += widths?.get(col)?.to ?? columnWidth(sheet, col);
-  return w - indent * INDENT_STEP;
-}
-
-/** The text of a formula Excel computes when it opens the file, as far as its own pieces tell: the strings of a &
- * chain, each other piece counted as 8 digits. Null for a formula of another shape, or one with a value here. */
-function pendingText(c: CellModel): string | null {
-  if (c.formula == null || c.cached !== null) return null;
-  const t = tokenizeFormula(c.formula.stored);
-  if (!t.ok) return null;
-  const parts: string[] = [];
-  let depth = 0;
-  for (const k of t.tokens.list) {
-    const text = t.tokens.text.slice(k.start, k.end);
-    if (k.kind === "close") depth--;
-    else if (depth === 0 && k.kind === "string")
-      parts.push(text.slice(1, -1).replaceAll('""', '"'));
-    else if (depth === 0 && (k.kind === "func" || k.kind === "ref")) parts.push("00000000");
-    else if (depth === 0 && k.kind === "op" && text !== "&") return null;
-    if (k.kind === "open") depth++;
-  }
-  return parts.length > 1 ? parts.join("") : null;
-}
-
-/** The height a wrapped cell's text needs, at most Excel's tallest row; null for a cell that does not wrap, is empty,
- * sits in a hidden row, or anchors a merge over several rows. */
-function heightNeed(
-  model: WorkbookModel,
-  sheet: SheetModel,
-  c: CellModel,
-  widths: ReadonlyMap<SheetKey, ReadonlyMap<number, ColumnChange>>,
-): number | null {
-  const cls = model.styles.classOf(c.xf);
-  if (cls?.align.wrap !== true || sheet.rows.get(c.at.row)?.hidden === true) return null;
-  const text = pendingText(c) ?? shownText(c, model).shown;
-  const width = text.trim() === "" ? null : wrapWidth(sheet, c, cls.align.indent, widths.get(sheet.key));
-  if (width === null) return null;
-  const lines = wrappedLines(text, width, fontScale(model, c.xf));
-  return Math.min(MAX_HEIGHT, lines * lineHeight(cls.font.size));
-}
-
-/** Each row where wrapped text the batch wrote or recalculated needs more lines than the row's height shows,
- * heightened to show them. Excel fits a row with no customHeight again when it opens the file, leaving merged cells
- * out, so a merged block's row stored with no customHeight draws at one line's height. */
-function heightened(
-  model: WorkbookModel,
-  shown: readonly CellAt[],
-  widths: ReadonlyMap<SheetKey, ReadonlyMap<number, ColumnChange>>,
-): Map<SheetKey, Map<number, RowChange>> {
-  const out = new Map<SheetKey, Map<number, RowChange>>();
-  const base = model.styles.classOf(0 as XfIndex)?.font.size ?? 11;
-  for (const at of shown) {
-    const sheet = sheetOf(model, at.sheet);
-    const c = sheet?.cells.get(at.row, at.col);
-    const need =
-      sheet === undefined || c === undefined ? null : heightNeed(model, sheet, c, widths);
-    if (sheet === undefined || need === null) continue;
-    const from = sheet.rows.get(at.row)?.size ?? null;
-    const rows = out.get(sheet.key) ?? new Map<number, RowChange>();
-    const had = rows.get(at.row);
-    const was = had?.to ?? from ?? lineHeight(base);
-    const merged = sheet.merges.some((m) => m.top === at.row && m.left === at.col);
-    if (need <= was) {
-      if (merged && had !== undefined) rows.set(at.row, { ...had, custom: true });
-      continue;
-    }
-    rows.set(at.row, { row: at.row, from, to: need, custom: merged || had?.custom === true });
-    out.set(sheet.key, rows);
-  }
-  return out;
-}
-
-/**
- * The wrapped cells of the columns the batch makes narrower, whose rows may now be too low for them: of rows with a
- * height stored, as a program sizes the rest itself when it opens the file. A height by hand that cut the cell's text
- * at the column's old width is someone's choice, and its row is left.
- */
-function rewrapped(
-  model: WorkbookModel,
-  widths: ReadonlyMap<SheetKey, ReadonlyMap<number, ColumnChange>>,
-): CellAt[] {
-  const out: CellAt[] = [];
-  for (const [key, cols] of widths) {
-    const sheet = sheetOf(model, key);
-    const less = [...cols.values()].filter((c) => c.to < c.from).map((c) => c.col);
-    if (sheet === undefined || less.length === 0) continue;
-    const across = sheet.merges.filter((m) => m.top === m.bottom && less.some((col) => m.left < col && col <= m.right));
-    const anchors = new Set(across.map((m) => `${m.top}:${m.left}`));
-    for (const row of sheet.cells.rowNumbers()) {
-      const line = sheet.rows.get(row);
-      if (line?.size == null) continue;
-      for (const c of sheet.cells.row(row)) {
-        if (!less.includes(c.at.col) && !anchors.has(`${row}:${c.at.col}`)) continue;
-        const cut = sheet.heightsByHand.has(row) && (heightNeed(model, sheet, c, new Map()) ?? 0) > line.size;
-        if (!cut) out.push(c.at);
-      }
-    }
-  }
-  return out;
 }
 
 export function planLayout(model: WorkbookModel, ask: LayoutAsk): SheetLayoutPlan[] {

@@ -86,6 +86,8 @@ export interface SheetModel {
   readonly frozen: { readonly rows: number; readonly cols: number } | null;
   /** The width of a column with none of its own, in Excel's unit (sheet.ts DEFAULT_WIDTH). */
   readonly defaultWidth: number;
+  /** The height in points of a row with none of its own; null where the sheet states none. */
+  readonly defaultHeight: number | null;
   /** Sparse, by row then column. */
   readonly cells: CellStore;
   readonly rows: ReadonlyMap<number, LineProps>;

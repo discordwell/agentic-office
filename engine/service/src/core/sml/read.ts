@@ -228,6 +228,7 @@ export function readWorkbook(doc: OpenDocument, meter: WorkMeter = workMeter()):
       used: built.used,
       frozen: d.frozen,
       defaultWidth: d.defaultWidth,
+      defaultHeight: d.defaultHeight,
       cells: built.store,
       rows: d.rows,
       heightsByHand: d.heightsByHand,
