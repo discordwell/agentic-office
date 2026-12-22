@@ -4,6 +4,7 @@
 import type { TableModel, WorkbookModel } from "../sml/index.ts";
 import { escapeAttribute, escapeText } from "../xml/index.ts";
 import { spaceAttr, xstring } from "./cells.ts";
+import { inCells } from "./named-tables.ts";
 
 const MAIN = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
 const REL = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
@@ -78,7 +79,7 @@ export function workbookXml(
     const scope = local === null ? "" : ` localSheetId="${local}"`;
     const hidden = n.hidden ? ' hidden="1"' : "";
     return [
-      `<definedName name="${escapeAttribute(n.name)}"${scope}${hidden}>${escapeText(n.formula)}</definedName>`,
+      `<definedName name="${escapeAttribute(n.name)}"${scope}${hidden}>${escapeText(inCells(model, n.formula))}</definedName>`,
     ];
   });
   const pr = model.date1904 ? '<workbookPr date1904="1"/>' : "<workbookPr/>";
