@@ -76,6 +76,17 @@ it("tells two slides of one id apart, and gives each its own once a slide is add
   expect(new Set(idsOf(deck)).size).toBe(4);
 });
 
+it("saves words in a deck with a slide of an id lower than PowerPoint gives", async () => {
+  const slides = ["Hedges", "Ditches"].map((t) => ({ layout: "Title Only" as const, pieces: [titleOf(t)] }));
+  const deck = written("Lanes.pptx", partsRewritten(smallDeck("Lanes", slides), () => [LIST], (xml) => xml.replace(/(<p:sldId [^>]*?\bid=")257"/u, '$15"')));
+  await ao("open", deck);
+  const two = slidePath(deck, 2);
+  writeFileSync(two, readFileSync(two, "utf8").replace("Ditches", "Drains"));
+  const s = await ao("save", deck);
+  expect(s.exit, s.text).toBe(0);
+  expect([slideXml(deck, 2).includes("Drains"), idsOf(deck)]).toEqual([true, ["256", "5"]]);
+});
+
 it("saves words beside and in a table with a cell too few in one row, and names that row in no save", async () => {
   const table: GPiece = { kind: "table", name: "Hedges", box: box(1, 2, 8, 1.5), rows: [["Lane", "Length", "Cut"], ["North", "90 m", "March"], ["South", "70 m", "April"]] };
   const whole = smallDeck("Lanes", [{ layout: "Title Only", pieces: [titleOf("Hedges"), table] }]);

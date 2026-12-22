@@ -90,8 +90,8 @@ export const AnchorEntrySchema: Schema<AnchorEntry> = z.strictObject({
   kind: BlockKindSchema,
   name: opt(z.string()),
 });
-/** <p:sldId id>: 256 to 2^31 - 1. */
-export const SlideKeySchema: Schema<SlideKey> = brandedInt<SlideKey>(256);
+/** <p:sldId id>: 256 to 2^31 - 1 as PowerPoint writes it; a script may have written a lower one, which is read as it is. */
+export const SlideKeySchema: Schema<SlideKey> = brandedInt<SlideKey>(0);
 export const DeckNodeKindSchema: Schema<DeckNodeKind> = z.enum([
   "slide",
   "piece",
