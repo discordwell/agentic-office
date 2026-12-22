@@ -82,9 +82,10 @@ it("a style's own line changed with a body that keeps none of its paragraphs is 
   expect(rows).toMatch(/^no marker +Normal · Constantia 12 · .*2 lines$/mu);
 });
 
-it("a style line for a style no line of the save takes still waits, and the body is written", async () => {
+it("a style line for a style no line of the save takes is written, and so is the body", async () => {
   const file = await moths(["Moth nights", "We counted at dusk."], [TITLE]);
   const saved = await runAo(["save", file], {});
-  expect(saved.text).toContain("No paragraph the file had keeps the style Title");
+  expect(saved.exit, saved.text).toBe(0);
+  expect(styleXml(file, "Title")).toContain('w:ascii="Constantia"');
   expect(saved.text).toContain('new line "We counted at dusk."');
 });

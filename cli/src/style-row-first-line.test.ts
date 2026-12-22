@@ -1,6 +1,6 @@
 // A look typed in styles.md is written in the save that writes the first line of its style: a header or footer the
 // save makes, or a line in a built-in style the file does not define yet. Where no line has the style and none takes
-// it, the refusal says which line to write, and that line's save writes the look.
+// it, the look is written to the style all the same.
 import { appendFileSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, expect, it } from "vitest";
@@ -66,20 +66,21 @@ it("a look for a built-in style the file does not define is written with its fir
   expect(xml).toContain('<w:i w:val="0"/>');
 });
 
-it("a look for a header the file has not got says to write the header, and the save that has it writes both", async () => {
+it("a look for a header the file has not got is written, and the header a later save makes is in it", async () => {
   const file = await moths(["We counted at dusk."], "[Header]    Calibri 8");
   const first = await runAo(["save", file], {});
-  expect(first.exit).toBe(1);
-  expect(first.text).toContain(
-    "no line of this save takes it, so its look would show on nothing: write one that takes it, as [section 1 · header] and its words in header-footer.md, or delete this line.",
-  );
+  expect(first.exit, first.text).toBe(0);
+  expect(first.text).toContain('note: style "Header": ');
+  expect(first.text).toContain("no line has this style, so its look shows once one takes it");
+  expect(styleXml(file, "Header")).toContain('<w:sz w:val="16"/>');
+  expect(styleXml(file, "Header")).toContain('<w:tab w:val="right" w:pos="9360"/>');
   appendFileSync(inFolder(file, "header-footer.md"), "[section 1 · header] Moth nights\n");
   const second = await runAo(["save", file], {});
   expect(second.exit, second.text).toBe(0);
   expect(styleXml(file, "Header")).toContain('<w:sz w:val="16"/>');
 });
 
-it("a look for Header where the file's header is in another style says to write it on the header's line", async () => {
+it("a look for Header where the file's header is in another style is written, and the save says where the header's own goes", async () => {
   const words = (text: string): string => `<w:p><w:r><w:t>${text}</w:t></w:r></w:p>`;
   const section =
     '<w:sectPr><w:headerReference w:type="default" r:id="rId21"/><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440" w:header="708" w:footer="708" w:gutter="0"/></w:sectPr>';
@@ -87,13 +88,14 @@ it("a look for Header where the file's header is in another style says to write 
     { id: "rId21", file: "header1.xml", kind: "header", blocks: words("Moth nights") },
   ]);
   await runAo(["open", file], {});
-  typeRow(file, "[Header]    9");
+  typeRow(file, "[Header]    Calibri 9");
   const first = await runAo(["save", file], {});
-  expect(first.exit).toBe(1);
+  expect(first.exit, first.text).toBe(0);
+  expect(styleXml(file, "Header")).toContain('<w:sz w:val="18"/>');
+  expect(first.text).toContain(
+    "the file's header is in another style, so its look is changed in the [ ] of its own line in header-footer.md",
+  );
   const line = "[section 1 · header · 9 pt]";
-  expect(first.text).toContain(`write its look on its own line in header-footer.md, as ${line}`);
-  const styles = inFolder(file, "styles.md");
-  writeFileSync(styles, readFileSync(styles, "utf8").replace("[Header]    9\n", ""));
   const header = inFolder(file, "header-footer.md");
   writeFileSync(header, readFileSync(header, "utf8").replace("[section 1 · header]", line));
   const second = await runAo(["save", file], {});
