@@ -1,14 +1,16 @@
 // A table's cell colours on its line: `cell fills` and `cell text` name a cell's own fill and its words' colour by its
-// anchor, or a row's by `row 2`, each as drawn (`808080 (bg2)` is a theme colour). A changed or new entry sets that
-// cell's, or each cell of the row the line does not name on its own, and a colour alone or after `all` each cell the
-// line names in no other entry, as PowerPoint's shading and font colour set them:
-// a theme colour such as accent1 or six hex digits, and for a fill `none`. A cell of a row moved here from another
-// table in the same save is set where it is, before the move, which keeps its cells' looks (diff-table.ts); a cell of
-// a row moved out or deleted takes its colour with it, so its entry's going asks for nothing.
+// anchor, or a row's by `row 2` (table-entries.ts), each as drawn (`808080 (bg2)` is a theme colour). A changed or new
+// entry sets that cell's, or each cell of the row the line does not name on its own, and a colour alone or after `all`
+// each cell the line names in no other entry, as PowerPoint's shading and font colour set them:
+// a theme colour such as accent1 or six hex digits, and for a fill `none`. A cell the save adds takes its row's with its
+// add (addedColours, diff-table.ts); one of a row moved here from another table that the line names by its anchor is set
+// where it is, before the move, which keeps its cells' looks; a cell of a row moved out or deleted takes its colour with
+// it, so its entry's going asks for nothing.
 import { plainOf, type PieceNode } from "@agentic-office/service/ao/deck";
 import { change, q, type At, type Change, type Problem } from "./change.ts";
 import { colourOf } from "./diff-colours.ts";
 import type { CellBase } from "./diff-table.ts";
+import { ALL, isNamed, numbered, rowIn, rowsNow, type Entries, type TableSides } from "./table-entries.ts";
 
 interface Target {
   readonly anchor: string;
@@ -34,98 +36,51 @@ export function movesOf(
   return { into };
 }
 
-const ENTRY = /^(row \d+|\{[a-z0-9]+\}|all) (.+)$/u;
-/** The entry of every cell no other one names. */
-const ALL = "all";
 export const KINDS = [
   { key: "fill", fact: "cell fills ", words: "filled with" },
   { key: "color", fact: "cell text ", words: "words set to" },
 ] as const;
 
-/** A fact's entries by `row N` or `{anchor}`, or the first entry that names neither. */
-export function entriesOf(p: PieceNode, fact: string): Map<string, string> | { readonly bad: string } {
-  const out = new Map<string, string>();
-  const text = p.facts.find((f) => f.startsWith(fact))?.slice(fact.length) ?? "";
-  for (const e of text.split(", ").map((x) => x.trim())) {
-    if (e === "") continue;
-    const m = ENTRY.exec(e);
-    if (m === null && (e === "none" || colourOf(e) !== null)) {
-      out.set(ALL, e);
-      continue;
-    }
-    if (m === null) return { bad: e };
-    out.set(m[1] ?? "", (m[2] ?? "").trim());
-  }
-  return out;
+/** A cell of the table as its lines now stand, by its row's place; `added`: the save makes it, or moves its row here. */
+interface Cell {
+  readonly row: number;
+  readonly anchor: string | null;
+  readonly expect: string;
+  readonly added: boolean;
 }
 
-/** Whether the entry of a cell or of its row, counted from 1, is among a line's. */
-export const isNamed = (entries: ReadonlySet<string>, row: number, cell: string | null): boolean =>
-  entries.has(`row ${row}`) || (cell !== null && entries.has(cell));
-
-/** The cells an entry for all of them sets: those no other entry names; where each is named, those by one that stood. */
-function allCells(sides: Sides, had: ReadonlyMap<string, string>, is: ReadonlyMap<string, string>): CellRef[] {
-  const but = (named: ReadonlySet<string>): CellRef[] => [
-    ...sides.base.rows.flatMap((r, i) =>
-      r.cells.flatMap((c) => (c.anchor === null || isNamed(named, i + 1, `{${c.anchor}}`) ? [] : [{ anchor: c.anchor, expect: wordsOf(c.text) }])),
-    ),
-    ...[...sides.moves.into].flatMap(([anchor, text]) => (named.has(`{${anchor}}`) ? [] : [{ anchor, expect: wordsOf(text) }])),
-  ];
-  const rest = but(new Set(is.keys()));
-  return rest.length > 0 ? rest : but(new Set([...is].filter(([k, v]) => had.get(k) !== v).map(([k]) => k)));
+function cellsNow(sides: Sides): Cell[] {
+  const was = new Map(sides.base.rows.flatMap((r) => r.cells.map((x) => [x.anchor, x.text] as const)));
+  const into = sides.moves.into;
+  return rowsNow(sides.base.rows, sides.now.rows).flatMap((r, row) =>
+    r.cells.flatMap(({ anchor }) => {
+      const text = anchor === null ? "" : (was.get(anchor) ?? into.get(anchor));
+      return text === undefined ? [] : [{ row, anchor, expect: wordsOf(text), added: anchor === null || into.has(anchor) }];
+    }),
+  );
 }
 
 /**
- * The cells an entry names: its cell, of the table or of a row moved into it, or each cell of its row the entries do
- * not name on their own.
+ * The cells an entry names: its cell, each cell of its row the entries do not name on their own, or for `all` those no
+ * other entry names, and where each is named, those named by one that stood.
  */
-function cellsOf(base: PieceNode, key: string, named: ReadonlySet<string>, moves: Moves): CellRef[] {
-  const row = /^row (\d+)$/u.exec(key);
-  const cells =
-    row === null ? base.rows.flatMap((r) => r.cells) : (base.rows[Number(row[1]) - 1]?.cells ?? []);
-  const moved = [...moves.into].flatMap(([anchor, text]) =>
-    row === null && `{${anchor}}` === key ? [{ anchor, expect: wordsOf(text) }] : [],
-  );
-  return cells
-    .flatMap((c) =>
-      c.anchor === null || (row === null ? `{${c.anchor}}` !== key : named.has(`{${c.anchor}}`))
-        ? []
-        : [{ anchor: c.anchor, expect: wordsOf(c.text) }],
-    )
-    .concat(moved);
+function cellsOf(cells: readonly Cell[], key: string, had: Entries, is: Entries): Cell[] {
+  const row = rowIn(key);
+  if (row !== null) return cells.filter((c) => c.row === row && !is.has(`{${c.anchor ?? ""}}`));
+  if (key !== ALL) return cells.filter((c) => `{${c.anchor ?? ""}}` === key);
+  const but = (named: Entries): Cell[] => cells.filter((c) => !isNamed(named, c.row + 1, `{${c.anchor ?? ""}}`));
+  const rest = but(is);
+  return rest.length > 0 ? rest : but(new Map([...is].filter(([k, v]) => had.get(k) !== v)));
 }
 
 /** A cell's words a target's expect names: its first paragraph's (` ¶ ` parts them on its line), to a line break. */
 export const wordsOf = (text: string): string =>
   plainOf((text.split(" ¶ ")[0] ?? "").split("↵")[0] ?? "");
 
-interface CellRef {
-  readonly anchor: string;
-  readonly expect: string;
-}
-
-/**
- * The entries the line dropped, less a cell whose row the line now names whole, and less a cell or row whose cells are
- * no longer under the line, deleted or moved out: their colours went with them.
- */
-function goneOf(
-  sides: Sides,
-  had: ReadonlyMap<string, string>,
-  is: ReadonlyMap<string, string>,
-): string[] {
-  const rows = sides.base.rows;
-  const keyOf = (c: PieceNode["rows"][number]["cells"][number]): string => `{${c.anchor ?? ""}}`;
-  const rowOf = (key: string): string =>
-    `row ${rows.findIndex((r) => r.cells.some((c) => keyOf(c) === key)) + 1}`;
-  const here = new Set(sides.now.rows.flatMap((r) => r.cells.map(keyOf)));
-  const left = (key: string): boolean => {
-    const row = /^row (\d+)$/u.exec(key);
-    const cells = row === null ? [key] : (rows[Number(row[1]) - 1]?.cells ?? []).map(keyOf);
-    return cells.every((c) => !here.has(c));
-  };
-  return [...had.keys()].filter(
-    (k) => !is.has(k) && !is.has(ALL) && !left(k) && !(k.startsWith("{") && is.has(rowOf(k))),
-  );
+/** The entries the line dropped, less a cell whose row the line now names whole. */
+function goneOf(cells: readonly Cell[], had: Entries, is: Entries): string[] {
+  const rowOf = (key: string): string => `row ${(cells.find((c) => `{${c.anchor ?? ""}}` === key)?.row ?? -1) + 1}`;
+  return [...had.keys()].filter((k) => !is.has(k) && !is.has(ALL) && !(k.startsWith("{") && is.has(rowOf(k))));
 }
 
 /** An entry's cells and what they are set to, as the receipt says it: `row 2 words set to FFFFFF`. */
@@ -139,7 +94,11 @@ export function colourSent(key: "fill" | "color", value: string): string | null 
   return colourOf(first) ?? undefined;
 }
 
-/** One kind's changed entries as deck.style ops on the cells they name. */
+/** What the entry `key` names where the table has no such cell or row. */
+const noneSuch = (key: string, table: string, rows: number): string =>
+  rowIn(key) === null ? `${key} is no cell of {${table}}` : `${key} is no row of {${table}}, which has ${rows} by the lines under it`;
+
+/** One kind's changed entries as deck.style ops on the cells they name that stand. */
 function kindChanges(
   at: At,
   t: Target,
@@ -147,30 +106,29 @@ function kindChanges(
   kind: (typeof KINDS)[number],
   problems: Problem[],
 ): Change[] {
-  const [was, is] = [entriesOf(sides.base, kind.fact), entriesOf(sides.now, kind.fact)];
-  if ("bad" in is) {
+  const read = numbered(sides, kind.fact);
+  if ("bad" in read) {
     problems.push({
       at,
-      why: `${q(is.bad)} names no cell: write \`row 2 accent1\` or \`{anchor} RRGGBB\` after \`${kind.fact.trim()}\``,
+      why: `${q(read.bad)} names no cell: write \`row 2 accent1\` or \`{anchor} RRGGBB\` after \`${kind.fact.trim()}\``,
     });
     return [];
   }
-  const had = "bad" in was ? new Map<string, string>() : was;
-  const gone = goneOf(sides, had, is);
+  const { had, is } = read;
+  const now = cellsNow(sides);
+  const gone = goneOf(now, had, is);
   if (gone.length > 0)
     problems.push({
       at,
       why: `a save sets a cell's colour and takes none away, so ${gone.join(", ")} stays: write the colour it should have`,
     });
-  const named = new Set([...is.keys()].filter((k) => k.startsWith("{")));
   // A cell no longer named on its own takes its row's colour, which an unchanged row entry sends to it alone.
   const unnamed = new Set([...had.keys()].filter((k) => k.startsWith("{") && !is.has(k)));
   return [...is].flatMap(([key, value]) => {
-    const all = key === ALL ? allCells(sides, had, is) : cellsOf(sides.base, key, named, sides.moves);
     const same = had.get(key) === value;
-    const cells = same ? all.filter((c) => unnamed.has(`{${c.anchor}}`)) : all;
-    if (cells.length === 0) {
-      if (!same) problems.push({ at, why: `${key} is no cell of {${t.anchor}}` });
+    const named = cellsOf(now, key, had, is).filter((c) => !same || unnamed.has(`{${c.anchor ?? ""}}`));
+    if (named.length === 0) {
+      if (!same) problems.push({ at, why: noneSuch(key, t.anchor, sides.now.rows.length) });
       return [];
     }
     const colour = colourSent(kind.key, value);
@@ -181,6 +139,10 @@ function kindChanges(
       });
       return [];
     }
+    const cells = named.flatMap(({ anchor, expect, added }) =>
+      anchor === null || (added && !key.startsWith("{")) ? [] : [{ anchor, expect }],
+    );
+    if (cells.length === 0) return [];
     const op = { set: { [kind.key]: colour }, targets: cells, departure: true };
     const what = `{${t.anchor}} ${cellsSaid(key, kind, colour)}`;
     const set = change(at, what, "deck.style", op, cells.map((c) => c.anchor), t.slide);
@@ -191,9 +153,7 @@ function kindChanges(
 }
 
 /** A table's line in the base and now, and the moves of its rows. */
-interface Sides {
-  readonly base: PieceNode;
-  readonly now: PieceNode;
+interface Sides extends TableSides {
   readonly moves: Moves;
 }
 
@@ -201,4 +161,25 @@ interface Sides {
 export function cellColourChanges(at: At, t: Target, sides: Sides, problems: Problem[]): Change[] {
   if (sides.base.rows.length === 0) return [];
   return KINDS.flatMap((k) => kindChanges(at, t, sides, k, problems));
+}
+
+/** The fill and words' colour a table's line gives a cell the save adds, `none` for no fill; absent: it names none. */
+export interface Asked {
+  readonly fill?: string;
+  readonly color?: string;
+}
+
+/** What the table's line gives a cell it adds in row `row`, from 0, by the row's entry or that of them all; `anchor`: a moved cell's. */
+export function addedColours(sides: TableSides): (row: number, anchor: string | null) => Asked {
+  const read = KINDS.map((kind) => ({ kind, entries: numbered(sides, kind.fact) }));
+  return (row, anchor) =>
+    Object.fromEntries(
+      read.flatMap(({ kind, entries: e }) => {
+        if ("bad" in e || (anchor !== null && e.is.has(`{${anchor}}`))) return [];
+        const key = [`row ${row + 1}`, ALL].find((k) => e.is.has(k)) ?? "";
+        const value = e.is.get(key);
+        const colour = value === undefined || e.had.get(key) === value ? undefined : colourSent(kind.key, value);
+        return colour === undefined ? [] : [[kind.key, colour ?? "none"] as const];
+      }),
+    );
 }

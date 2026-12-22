@@ -4,11 +4,12 @@
 import type { PieceNode } from "@agentic-office/service/ao/deck";
 import { change, q, type At, type Change, type Problem } from "./change.ts";
 import { WIDTHS } from "./departs.ts";
-import { cellsSaid, colourSent, entriesOf, isNamed, KINDS, wordsOf } from "./diff-cells.ts";
+import { cellsSaid, colourSent, KINDS, wordsOf } from "./diff-cells.ts";
 import { isMeasured, kindOf } from "./facts.ts";
 import { newTableLines } from "./diff-table-lines.ts";
 import { cellToken, type NewPieceAt } from "./new-piece.ts";
 import { strayWords } from "./stray.ts";
+import { entriesOf, isNamed } from "./table-entries.ts";
 import { noSize, TEXT_SIZE } from "./text-size.ts";
 
 /** The kinds of fact (facts.ts) a new table is given. */

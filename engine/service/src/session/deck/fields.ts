@@ -81,6 +81,8 @@ export const DECK_FIELDS: FieldTable = {
       "addColumn",
       "like",
       "colorsLike",
+      "fills",
+      "colors",
       "deleteRow",
       "deleteColumn",
       "moveRow",

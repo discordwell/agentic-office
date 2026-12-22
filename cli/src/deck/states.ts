@@ -5,7 +5,7 @@
 // answer for a word this one lacks, where a column of theirs colours the same words alike or has the same heading.
 import { isFigure, wordOf } from "@agentic-office/contracts/states";
 import { allPieces, type PieceNode, type RowNode, type SlideDoc } from "@agentic-office/service/ao/deck";
-import { entriesOf } from "./diff-cells.ts";
+import { entriesOf, numbered, rowsWere, type Entries } from "./table-entries.ts";
 
 /** A cell's own fill and its words' own colour as its table's line names them; null for none. */
 export interface Tint {
@@ -47,14 +47,13 @@ const words = (cells: readonly Cell[]): Set<string> => new Set(cells.map((x) => 
 /** A table's header row is its first, unless its line says none is marked. */
 export const hasHeader = (p: PieceNode): boolean => !p.facts.includes("no header row marked");
 
-type Entries = ReadonlyMap<string, string>;
 const NONE: Entries = new Map();
 const readable = (p: PieceNode, fact: string): Entries | null => {
   const e = entriesOf(p, fact);
   return "bad" in e ? null : e;
 };
 
-/** The entry that colours a cell: its own, or its row's in the base. */
+/** The entry that colours a cell: its own, or its row's, from 0. */
 const entry = (e: Entries, anchor: string, row: number): string | null =>
   e.get(`{${anchor}}`) ?? e.get(`row ${row + 1}`) ?? null;
 
@@ -75,7 +74,11 @@ export function bodyOf({ piece: base, now }: Sides): Cell[][] | null {
   const facts = ["cell fills ", "cell text "] as const;
   const [fills, inks] = facts.map((f) => readable(base, f));
   if (fills == null || inks == null) return null;
-  const [fillsNow, inksNow] = facts.map((f) => readable(now, f) ?? NONE);
+  const [fillsNow, inksNow] = facts.map((f) => {
+    const n = numbered({ base, now }, f);
+    return "bad" in n ? NONE : n.is;
+  });
+  const were = rowsWere(base.rows, now.rows);
   const said = wordsNow(now.rows);
   const out: Cell[][] = [];
   for (const [i, r] of base.rows.entries()) {
@@ -86,8 +89,8 @@ export function bodyOf({ piece: base, now }: Sides): Cell[][] | null {
       if (x.anchor === null) return null;
       const had = { fill: entry(fills, x.anchor, i), ink: entry(inks, x.anchor, i) };
       const has = {
-        fill: entry(fillsNow ?? NONE, x.anchor, i) ?? had.fill,
-        ink: entry(inksNow ?? NONE, x.anchor, i) ?? had.ink,
+        fill: entry(fillsNow ?? NONE, x.anchor, were.indexOf(i)) ?? had.fill,
+        ink: entry(inksNow ?? NONE, x.anchor, were.indexOf(i)) ?? had.ink,
       };
       const text = said.get(x.anchor);
       const was = text === undefined || (wordOf(text) !== wordOf(x.text) && keyOf(has) === keyOf(had));

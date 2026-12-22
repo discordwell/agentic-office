@@ -3,7 +3,8 @@
 // beside, the cell's its `like` names, of the same table (one a batch's earlier op deleted too) or of another table of
 // the deck (a row moved here keeps its cells' looks), or, for a null there, the plain look, the cell beside's with no
 // fill and no words' colour of its own, which the table's style then gives. Its `colorsLike` names a cell of the deck
-// whose fill and words' colour alone it takes in place of that look's (cell-colours.ts).
+// whose fill and words' colour alone it takes in place of that look's (cell-colours.ts), and its `fills` and `colors` give
+// each its own over both.
 import type { Mark, RefusalReason } from "@agentic-office/contracts";
 import type { AnchorId, OpId, PartName, TableOp } from "@agentic-office/types";
 import { attrOf } from "../el.ts";
@@ -12,7 +13,7 @@ import { unitAt } from "../units.ts";
 import type { DeckWork } from "../work.ts";
 import { cellXml } from "./cells.ts";
 import type * as G from "./grid.ts";
-import { coloursOf, lookElsewhere, lookIn, PLAIN } from "./cell-colours.ts";
+import { coloursOf, lookElsewhere, lookIn, painted, PLAIN } from "./cell-colours.ts";
 import type { CellLook } from "./look.ts";
 
 type AddLine = Extract<TableOp, { op: "edit_table"; edit: "add_row" | "add_column" }>;
@@ -44,6 +45,15 @@ function inColours(
   if (like == null || look === null) return look;
   const from = lookElsewhere(w, like, at.a, at.path);
   return "code" in from ? from : lookIn(look, coloursOf(from), at.a);
+}
+
+/** The look in the fill and words' colour the op gives the new cell itself, `k`; as it is where it gives none. */
+function inOwn(look: CellLook | null, op: AddLine, k: number, a: string): CellLook | null {
+  const [fill, ink] = [op.fills?.[k] ?? null, op.colors?.[k] ?? null];
+  if (fill === null && ink === null) return look;
+  const on = look ?? { para: null, bodyPr: null, lstStyle: null, tcPr: null, props: null };
+  const had = coloursOf(on);
+  return lookIn(on, { fill: fill === null ? had.fill : painted(a, fill), ink: ink === null ? had.ink : painted(a, ink) }, a);
 }
 
 /** The marks the line of the cell `anchor` names leaves unprinted; null for no cell of the deck. */
@@ -84,8 +94,9 @@ export function newCells(
   for (const [k, text] of op.cells.entries()) {
     const base = lookOf(w, rows, op.like?.[k], beside[k], { a, path: `ops[${at.index}].like[${k}]` });
     if (base !== null && "code" in base) return base;
-    const look = inColours(w, base, op.colorsLike?.[k], { a, path: `ops[${at.index}].colorsLike[${k}]` });
-    if (look !== null && "code" in look) return look;
+    const like = inColours(w, base, op.colorsLike?.[k], { a, path: `ops[${at.index}].colorsLike[${k}]` });
+    if (like !== null && "code" in like) return like;
+    const look = inOwn(like, op, k, a);
     // Its words with no mark keep the copied cell's unprinted marks only, not a lead-in's bold its line prints.
     const named = op.like?.[k];
     const given = givenOf(w, typeof named === "string" ? named : (beside[k]?.anchor ?? null));

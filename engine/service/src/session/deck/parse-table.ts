@@ -135,12 +135,25 @@ function colorOp(k: ParseKit, o: Item, i: number): DeckOp {
   return { op: "edit_table", ...cell, edit: "color_cell", like: like[0] ?? null };
 }
 
+const COLOUR = /^(?:#?[0-9A-Fa-f]{6}|dk[12]|lt[12]|tx[12]|bg[12]|accent[1-6])$/u;
+
+/** The colours `fills` or `colors` gives the new cells, one a cell of the op, or null for none sent. */
+function coloursAt(o: Item, i: number, key: "fills" | "colors", n: number): (string | null)[] | null {
+  const sent = o[key];
+  if (sent === undefined) return null;
+  if (sent.length !== n) throw issue(`ops[${i}].${key}`, `${sent.length} colours`, `${n}, one per cell`);
+  const bad = sent.find((c) => c !== null && !COLOUR.test(c) && !(key === "fills" && c === "none"));
+  if (bad != null) throw issue(`ops[${i}].${key}`, bad, "six hex digits, or a theme colour such as accent1");
+  return sent.map((c) => c?.replace(/^#/u, "") ?? null);
+}
+
 function addLineOp(k: ParseKit, o: Item, i: number, verb: "addRow" | "addColumn"): DeckOp {
   const beside = besideOf(o, i);
   const cells = o[verb] ?? [];
   if (cells.length === 0) throw issue(`ops[${i}].${verb}`, "no cells", "the new cells' text");
   const like = likes(k, o, i, "like", cells.length);
   const colorsLike = likes(k, o, i, "colorsLike", cells.length);
+  const [fills, colors] = [coloursAt(o, i, "fills", cells.length), coloursAt(o, i, "colors", cells.length)];
   return {
     op: "edit_table",
     anchor: anchorOf(k, beside),
@@ -150,6 +163,8 @@ function addLineOp(k: ParseKit, o: Item, i: number, verb: "addRow" | "addColumn"
     cells,
     ...(like === null ? {} : { like }),
     ...(colorsLike === null ? {} : { colorsLike }),
+    ...(fills === null ? {} : { fills }),
+    ...(colors === null ? {} : { colors }),
   };
 }
 
@@ -168,8 +183,6 @@ const namedTable = (k: ParseKit, o: Item, i: number): { anchor: AnchorId; expect
     "the table's label as a read shows it, or a cell's text",
   ),
 });
-
-const COLOUR = /^(?:#?[0-9A-Fa-f]{6}|dk[12]|lt[12]|tx[12]|bg[12]|accent[1-6])$/u;
 
 /** A table's lines, from a quarter of a point to 6 points wide, alone in their op. */
 function linesOp(k: ParseKit, o: Item, i: number): DeckOp {
@@ -275,6 +288,9 @@ function tableOp(k: ParseKit, o: Item, i: number): DeckOp {
     throw issue(`ops[${i}].like`, "looks beside an op that adds no row or column", "like with addRow or addColumn");
   if (o.colorsLike !== undefined && !adds)
     throw issue(`ops[${i}].colorsLike`, "colours beside an op that adds no row or column", "colorsLike with addRow or addColumn");
+  for (const key of ["fills", "colors"] as const)
+    if (o[key] !== undefined && !adds)
+      throw issue(`ops[${i}].${key}`, "colours beside an op that adds no row or column", `${key} with addRow or addColumn`);
   if (o.lines !== undefined && verb !== "table")
     throw issue(`ops[${i}].lines`, "lines beside an op that names no table", "lines with table");
   if (o.upTo !== undefined && (verb !== "table" || o.size === undefined))

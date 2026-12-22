@@ -1,12 +1,11 @@
 // The lines of a table's cells as PowerPoint's Borders button writes them: an a:lnL, a:lnR, a:lnT and a:lnB in each
 // cell's a:tcPr (ECMA-376 Part 1, 21.1.3.17), so the two cells at a side state the same; a side with no line is one with
 // a:noFill. Taken off, the four go, and the table's style draws its own.
-import type { ColorRef, TableLines } from "@agentic-office/types";
+import type { TableLines } from "@agentic-office/types";
 import { A } from "../../pml/xml.ts";
 import type { XmlTokens } from "../../xml/tokenize.ts";
-import { colorXml } from "../class-look.ts";
 import { TCPR_KIDS, withKid, type El, type ElKid } from "../el.ts";
-import { onProps } from "./cell-colours.ts";
+import { onProps, solidXml } from "./cell-colours.ts";
 import type { Grid } from "./grid.ts";
 import { cellEdited, declarationsAt } from "./text-size.ts";
 
@@ -14,15 +13,11 @@ type Side = "lnL" | "lnR" | "lnT" | "lnB";
 const SIDES: readonly Side[] = ["lnL", "lnR", "lnT", "lnB"];
 const POINT = 12_700;
 
-const isHex = (color: string): boolean => /^[0-9A-Fa-f]{6}$/u.test(color);
-
 function sideXml(a: string, side: Side, look: TableLines | null): ElKid {
   const tag = `${a}${side}`;
   if (look === null) return { ns: A, local: side, xml: `<${tag} w="${POINT}" cmpd="sng"><${a}noFill/></${tag}>` };
-  const { color } = look;
-  const paint = isHex(color) ? { rgb: color.toUpperCase(), mods: [] } : { slot: color as ColorRef, mods: [] };
   const w = Math.round(look.pt * POINT);
-  const xml = `<${tag} w="${w}" cap="flat" cmpd="sng" algn="ctr">${colorXml(a, paint)}<${a}prstDash val="solid"/></${tag}>`;
+  const xml = `<${tag} w="${w}" cap="flat" cmpd="sng" algn="ctr">${solidXml(a, look.color)}<${a}prstDash val="solid"/></${tag}>`;
   return { ns: A, local: side, xml };
 }
 

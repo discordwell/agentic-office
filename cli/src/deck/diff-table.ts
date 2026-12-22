@@ -14,12 +14,14 @@ import {
 import { change, q, type At, type Change, type Problem } from "./change.ts";
 import { cellsKey, type CopiedCells } from "./repeats.ts";
 import { statesFollowed, type Reworded } from "./cell-look.ts";
-import { movedLook, rowLook, type Own } from "./row-look.ts";
+import { inOp, movedLook, rowLook, type Own } from "./row-look.ts";
 import { rowsUnnamed } from "./rows-again.ts";
 import type { CodedColumn } from "./states.ts";
 import { rowMoves } from "./row-order.ts";
 import { reordered } from "./column-order.ts";
 import { cellEdit } from "./cell-paras.ts";
+import { addedColours } from "./diff-cells.ts";
+import { rowsNow } from "./table-entries.ts";
 
 /** A table cell of the base: its table's anchor, the file it is in and its words. */
 export interface CellBase {
@@ -134,23 +136,6 @@ function columnChange(
   return same && first.length === width - length ? { del: first } : null;
 }
 
-/**
- * The base cell a kept row's cell with no anchor stands in for: the one at its column, in a row of the base's width,
- * that no line names now; null for any other.
- */
-function ownCell(
-  base: readonly RowNode[],
-  row: RowNode,
-  k: number,
-  present: ReadonlySet<string>,
-): string | null {
-  const named = new Set(row.cells.flatMap((x) => (x.anchor === null ? [] : [x.anchor])));
-  const was = base.find((b) => b.cells.some((x) => x.anchor !== null && named.has(x.anchor)));
-  if (was === undefined || was.cells.length !== row.cells.length) return null;
-  const own = was.cells[k]?.anchor ?? null;
-  return own === null || present.has(own) ? null : own;
-}
-
 /** Each cell's changed words, those it writes returned; a cell whose anchor is none of the table's is named, not written. */
 function cellEdits(
   c: TableCtx,
@@ -161,11 +146,8 @@ function cellEdits(
 ): Reworded[] {
   const reworded: Reworded[] = [];
   const old = new Map(base.flatMap((r) => r.cells.map((x) => [x.anchor ?? "", x.text] as const)));
-  const present = new Set(
-    now.flatMap((r) => r.cells.flatMap((x) => (x.anchor === null ? [] : [x.anchor]))),
-  );
-  for (const r of now)
-    for (const [k, x] of r.cells.entries()) {
+  for (const r of rowsNow(base, now))
+    for (const x of r.cells) {
       const at = { file: c.file, line: r.line };
       if (x.anchor !== null && !old.has(x.anchor)) {
         problems.push({
@@ -175,7 +157,7 @@ function cellEdits(
         });
         continue;
       }
-      const anchor = x.anchor ?? ownCell(base, r, k, present);
+      const { anchor } = x;
       const before = anchor === null ? undefined : old.get(anchor);
       if (anchor === null || before === undefined || before === x.text) continue;
       const edits = cellEdit(at, anchor, c.slide, [before, x.text]);
@@ -191,6 +173,7 @@ function columnOps(
   base: readonly RowNode[],
   now: readonly RowNode[],
   col: NonNullable<ReturnType<typeof columnChange>>,
+  asked: ReturnType<typeof addedColours>,
   out: Change[],
 ): void {
   const top = base[0];
@@ -225,6 +208,7 @@ function columnOps(
   ];
   // A column not written keeps the cell typed in every row, so each row's line stays as written.
   const rows: At = { ...at, lines: kept.map((r) => r.line) };
+  const named = inOp(kept.map((r) => asked(now.indexOf(r), null)));
   for (const { k, where, beside } of ordered) {
     if (beside?.anchor == null) continue;
     const cells = kept.map((r) => r.cells[k]?.text ?? "");
@@ -236,7 +220,7 @@ function columnOps(
         rows,
         `column added ${where} {${beside.anchor}}: ${q(cells.join(" / "))}`,
         "deck.table",
-        { addColumn: cells, [where]: beside.anchor, expect: wordsOf(beside), ...like },
+        { addColumn: cells, [where]: beside.anchor, expect: wordsOf(beside), ...like, ...named },
         [beside.anchor],
         c.slide,
       ),
@@ -266,6 +250,7 @@ function rowOps(
   base: readonly RowNode[],
   now: readonly RowNode[],
   moved: ReadonlyMap<number, MovedIn>,
+  asked: ReturnType<typeof addedColours>,
   out: Change[],
 ): void {
   const present = new Set(
@@ -296,7 +281,8 @@ function rowOps(
     const from = moved.get(r.line);
     const whence =
       from === undefined ? "" : `, moved from {${from.from.table}} in ${from.from.file}`;
-    const at = { where, stay: present, others: c.coded };
+    const named = r.cells.map((_, i) => asked(k, from?.own[i] ?? null));
+    const at = { where, stay: present, others: c.coded, named };
     // The cells this row's were moved or copied from, with their words there.
     const cellsAs = (own: readonly (string | null)[]): Own[] =>
       own.map((anchor) => ({ anchor, text: c.cells.get(anchor ?? "")?.text ?? "" }));
@@ -305,17 +291,16 @@ function rowOps(
       from === undefined
         ? rowLook(c, near, cells, { ...at, copies: copies === undefined ? undefined : cellsAs(copies) })
         : movedLook(c, near, cells, cellsAs(from.own), at);
-    const like = look.like === undefined ? {} : { like: look.like };
-    const colorsLike = look.colorsLike === undefined ? {} : { colorsLike: look.colorsLike };
+    const { said, then, ...looks } = look;
     const row = change(
       { file: c.file, line: r.line },
-      `row added: ${q(cells.join(" | "))}${whence}${look.said === "" ? "" : `, ${look.said}`}`,
+      `row added: ${q(cells.join(" | "))}${whence}${said === "" ? "" : `, ${said}`}`,
       "deck.table",
-      { addRow: cells, [where]: ref.anchor, expect: wordsOf(ref), ...like, ...colorsLike },
+      { addRow: cells, [where]: ref.anchor, expect: wordsOf(ref), ...looks },
       [ref.anchor],
       c.slide,
     );
-    const added = look.then === "" ? row : { ...row, then: look.then };
+    const added = then === "" ? row : { ...row, then };
     const ch = from === undefined ? added : { ...added, carries: from.anchors };
     if (where === "after") afters.unshift(ch);
     else out.push(ch);
@@ -349,13 +334,14 @@ export function tableChanges(
   const ragged = now.some(
     (r) => r.cells.some((x) => x.anchor !== null) && r.cells.length !== width,
   );
-  if (col !== null) columnOps(c, base, now, col, out);
+  const asked = addedColours({ base: c.piece, now: c.now });
+  if (col !== null) columnOps(c, base, now, col, asked, out);
   else if (ragged)
     problems.push({
       at: { file: c.file, line: now.find((r) => r.cells.length !== width)?.line ?? null },
       why: `the rows of {${c.table}} no longer have ${width} cells each: add cells, or delete them, at the same places in every row, each place a column`,
     });
   out.push(...statesFollowed({ ...c, others: c.coded }, reworded));
-  rowOps(c, base, now, moved, out);
+  rowOps(c, base, now, moved, asked, out);
   return out;
 }

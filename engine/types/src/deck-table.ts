@@ -50,6 +50,10 @@ export type TableOp =
        * its look's own.
        */
       readonly colorsLike?: readonly (AnchorId | null)[];
+      /** Per new cell, its own fill over its look's: six hex digits, a theme colour or "none"; null for its look's. */
+      readonly fills?: readonly (string | null)[];
+      /** Per new cell, its words' colour over its look's: six hex digits or a theme colour; null for its look's. */
+      readonly colors?: readonly (string | null)[];
     }
   | {
       readonly op: "edit_table";

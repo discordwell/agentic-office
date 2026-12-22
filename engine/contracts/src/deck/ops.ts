@@ -200,6 +200,8 @@ const TableOpSchemas = [
     cells: z.array(z.string()).min(1),
     like: opt(z.array(z.nullable(AnchorIdSchema))),
     colorsLike: opt(z.array(z.nullable(AnchorIdSchema))),
+    fills: opt(z.array(z.nullable(z.string()))),
+    colors: opt(z.array(z.nullable(z.string()))),
   }),
   z.strictObject({ ...EditTable, edit: z.literal("color_cell"), like: z.nullable(AnchorIdSchema) }),
   z.strictObject({

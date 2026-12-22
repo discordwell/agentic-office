@@ -5,10 +5,12 @@
 // other cell copies the cell of the row it is put beside. The receipt says what fill each new cell of a column whose
 // fills differ took, and how to fill one that took none. A row whose line copies another's with its anchors looks as
 // that row, and one moved here from another table keeps its cells' looks, but for a cell of other words than its own
-// there, which takes its word's colours; where no cell holds its word, a copied row's keeps those it copies.
+// there, which takes its word's colours; where no cell holds its word, a copied row's keeps those it copies. A fill or
+// words' colour the table's line gives the new row is each cell's but one that takes its word's.
 import type { PieceNode, RowNode } from "@agentic-office/service/ao/deck";
 import { wordOf } from "@agentic-office/contracts/states";
 import { q } from "./change.ts";
+import type { Asked } from "./diff-cells.ts";
 import {
   bodyOf,
   columnOf,
@@ -28,6 +30,10 @@ export interface RowLook {
   readonly like?: readonly (string | null)[];
   /** Per new cell, the cell of another table whose fill and words' colour it takes, or null; absent: none does. */
   readonly colorsLike?: readonly (string | null)[];
+  /** Per new cell, the fill the table's line gives it, `none` for no fill, or null for its look's; absent: it gives none. */
+  readonly fills?: readonly (string | null)[];
+  /** Per new cell, its words' colour as the table's line gives it, or null for its look's; absent: it gives none. */
+  readonly colors?: readonly (string | null)[];
   /** What the receipt adds to the row's line: the fills it took, or "". */
   readonly said: string;
   /** The line that fills the cells left with no fill of their own, or "". */
@@ -39,6 +45,25 @@ export function tintSaid({ fill, ink }: Tint): string {
   const words = ink === null ? "" : `words ${ink}`;
   if (fill === null || fill === "none") return `with no fill of its own${words === "" ? "" : `, ${words}`}`;
   return `filled ${fill}${words === "" ? "" : `, ${words}`}`;
+}
+
+/** The colours a table's line gives its new cells, as an op that adds them takes them. */
+export function inOp(named: readonly Asked[]): Pick<RowLook, "fills" | "colors"> {
+  const [fills, colors] = [named.map((x) => x.fill ?? null), named.map((x) => x.color ?? null)];
+  return { ...(fills.some((x) => x !== null) ? { fills } : {}), ...(colors.some((x) => x !== null) ? { colors } : {}) };
+}
+
+/** What the table's line gives a new row, in the receipt's words, by the first cell it names; "" where it names none. */
+function namedSaid(named: readonly Asked[]): string {
+  const x = named.find((y) => y.fill !== undefined || y.color !== undefined);
+  if (x?.fill !== undefined) return tintSaid({ fill: x.fill, ink: x.color ?? null });
+  return x?.color === undefined ? "" : `words ${x.color}`;
+}
+
+/** A new row's look with what the table's line gives its cells over it, `by` between the two in the receipt's words. */
+function withNamed(look: RowLook, named: readonly Asked[], by: "; " | ", else "): RowLook {
+  const own = namedSaid(named);
+  return { ...look, ...inOp(named), said: own === "" || look.said === "" ? own + look.said : `${own}${by}${look.said}` };
 }
 
 /** Where the cell whose colours another takes stands, in the receipt's words. */
@@ -53,6 +78,8 @@ interface Looks {
   readonly said: string[];
   /** The new cells left plain, as no cell holds their word. */
   readonly plain: string[];
+  /** What the table's line gives each, less what it takes of its word. */
+  readonly named: Asked[];
 }
 
 /** The table a new row joins, the body cells its colours are read from, and the deck's other coded columns. */
@@ -82,8 +109,8 @@ const tintAt = (t: Table, c: number, anchor: string | null): Tint =>
   t.body.flatMap((r) => r[c] ?? []).find((x) => x.anchor === anchor)?.tint ?? { fill: null, ink: null };
 
 /** Each new cell's look, by its column, and what the receipt says of it. */
-function byColumn(t: Table, from: Pattern, cells: readonly string[]): Looks {
-  const out: Looks = { like: [], colorsLike: [], said: [], plain: [] };
+function byColumn(t: Table, from: Pattern, cells: readonly string[], named: readonly Asked[]): Looks {
+  const out: Looks = { like: [], colorsLike: [], said: [], plain: [], named: [] };
   cells.forEach((text, c) => {
     const near = from.row.cells[c]?.anchor ?? null;
     const states = statesOf(t.piece, t.body, c, t.others);
@@ -92,11 +119,13 @@ function byColumn(t: Table, from: Pattern, cells: readonly string[]): Looks {
     const other = hit !== undefined && hit.of !== null;
     out.like.push(asNear || other ? near : (hit?.anchor ?? null));
     out.colorsLike.push(other ? hit.anchor : null);
+    out.named.push(besides(named[c], hit?.tint));
+    const filled = named[c]?.fill !== undefined;
     if (asNear) {
-      if (states !== null || varied(columnOf(t.body, c)))
+      if (!filled && (states !== null || varied(columnOf(t.body, c))))
         out.said.push(`${q(text)} ${tintSaid(tintAt(t, c, near))}, as ${from.named}`);
     } else if (hit !== undefined) out.said.push(`${q(text)} ${tintSaid(hit.tint)}, ${whereSaid(hit)}`);
-    else if (wordOf(text) !== "") {
+    else if (wordOf(text) !== "" && !filled) {
       out.said.push(`${q(text)} with no fill of its own, the plain look: no row of this table holds it`);
       out.plain.push(text);
     }
@@ -104,8 +133,24 @@ function byColumn(t: Table, from: Pattern, cells: readonly string[]): Looks {
   return out;
 }
 
-/** The whole row's look, after the row whose key column `k` holds its word, else the row it copies or the plain look. */
-function byRow(t: Table, k: number, states: readonly Cell[], from: Pattern, cells: readonly string[]): Looks {
+/** What the table's line gives a new cell, less a colour it takes of its word, `tint`. */
+const besides = (named: Asked | undefined, tint: Tint | undefined): Asked => ({
+  ...(named?.fill === undefined || (tint?.fill ?? null) !== null ? {} : { fill: named.fill }),
+  ...(named?.color === undefined || (tint?.ink ?? null) !== null ? {} : { color: named.color }),
+});
+
+/**
+ * The whole row's look, after the row whose key column `k` holds its word, else the row it copies or the plain look. A
+ * fill the table's line gives the row is its own, on the words of the row beside where no row holds its word.
+ */
+function byRow(t: Table, k: number, states: readonly Cell[], from: Pattern, cells: readonly string[], named: readonly Asked[]): Looks {
+  const looks = byKey(t, k, states, from, cells);
+  if (!named.some((x) => x.fill !== undefined)) return { ...looks, named: [...named] };
+  const like = looks.plain.length > 0 ? from.row.cells.map((x) => x.anchor) : looks.like;
+  return { like, colorsLike: looks.colorsLike, said: [], plain: [], named: [...named] };
+}
+
+function byKey(t: Table, k: number, states: readonly Cell[], from: Pattern, cells: readonly string[]): Omit<Looks, "named"> {
   const word = cells[k] ?? "";
   const named = hasHeader(t.piece) ? q(t.piece.rows[0]?.cells[k]?.text ?? "") : `column ${k + 1}`;
   const hit = holding(states, word, from, k);
@@ -181,6 +226,8 @@ interface Place {
   readonly where: string;
   readonly stay: ReadonlySet<string>;
   readonly copies?: readonly Own[] | undefined;
+  /** What the table's line gives each new cell. */
+  readonly named: readonly Asked[];
   /** The columns of the deck's tables whose colours go with their words. */
   readonly others: readonly CodedColumn[];
 }
@@ -191,14 +238,14 @@ function looksOf(sides: Sides, from: Pattern, cells: readonly string[], at: Plac
   if (body === null || body[0]?.length !== cells.length) return null;
   const t = { piece: sides.piece, body, others: at.others };
   const key = rowWide(body) ? keyColumn(t, cells.length) : null;
-  return key === null ? byColumn(t, from, cells) : byRow(t, key.k, key.states, from, cells);
+  return key === null ? byColumn(t, from, cells, at.named) : byRow(t, key.k, key.states, from, cells, at.named);
 }
 
 /** The look of a row moved here from another table: each cell as it looked there (cellsElsewhere). */
 export function movedLook(sides: Sides, near: RowNode, cells: readonly string[], own: readonly Own[], at: Place): RowLook {
   const beside = lookRow(sides.piece, near, at.where, at.stay);
   const typed = own.some((x) => x.anchor === null) ? `; its cells with no anchor as the row it is put ${at.where}` : "";
-  return cellsElsewhere(sides, beside, cells, own, at.others, { as: `each cell as it looked there${typed}`, copied: false });
+  return cellsElsewhere(sides, beside, cells, own, at, { as: `each cell as it looked there${typed}`, copied: false });
 }
 
 /**
@@ -212,21 +259,23 @@ function cellsElsewhere(
   beside: RowNode,
   cells: readonly string[],
   own: readonly Own[],
-  others: readonly CodedColumn[],
+  at: Place,
   by: { readonly as: string; readonly copied: boolean },
 ): RowLook {
   const body = bodyOf(sides);
   const like = own.map((x, c) => x.anchor ?? beside.cells[c]?.anchor ?? null);
   const colorsLike: (string | null)[] = own.map(() => null);
+  const named = [...at.named];
   const [said, plain]: [string[], string[]] = [[], []];
   cells.forEach((text, c) => {
     const was = own[c];
     if (was === undefined || was.anchor === null || wordOf(was.text) === wordOf(text)) return;
     if (body === null || names(sides.now, was.anchor)) return;
-    const states = statesOf(sides.piece, body, c, others);
+    const states = statesOf(sides.piece, body, c, at.others);
     if (states === null) return;
     const hit = states.find((x) => x.word === wordOf(text));
-    if (hit === undefined && by.copied) return;
+    if (hit === undefined && (by.copied || named[c]?.fill !== undefined)) return;
+    named[c] = besides(named[c], hit?.tint);
     if (hit === undefined) {
       like[c] = null;
       plain.push(text);
@@ -235,7 +284,7 @@ function cellsElsewhere(
   });
   const but = said.length === 0 ? "" : `, but ${said.join("; ")}`;
   const colours = colorsLike.some((a) => a !== null) ? { colorsLike } : {};
-  return { like, ...colours, said: `${by.as}${but}`, then: thenFor(plain) };
+  return withNamed({ like, ...colours, said: `${by.as}${but}`, then: thenFor(plain) }, named, ", else ");
 }
 
 /** The look of a new row of `cells` put `where` ("after" or "before") the row `near` of the table `sides` holds. */
@@ -244,7 +293,7 @@ export function rowLook(sides: Sides, near: RowNode, cells: readonly string[], a
   const copies = at.copies;
   const home = sides.piece.rows.find((r) => r.cells.some((x) => x.anchor !== null && copies?.some((y) => y.anchor === x.anchor)));
   if (copies !== undefined && home === undefined)
-    return cellsElsewhere(sides, beside, cells, copies, at.others, { as: "each cell as the one its line copies", copied: true });
+    return cellsElsewhere(sides, beside, cells, copies, at, { as: "each cell as the one its line copies", copied: true });
   const from: Pattern =
     copies === undefined
       ? { row: beside, named: `the row it is put ${at.where}`, copied: false }
@@ -255,10 +304,10 @@ export function rowLook(sides: Sides, near: RowNode, cells: readonly string[], a
         };
   const looks = looksOf(sides, from, cells, at);
   if (from.copied && (looks === null || looks.said.length === 0))
-    return { like: from.row.cells.map((x) => x.anchor), said: `in the look of ${from.named}`, then: "" };
-  if (looks === null) return { said: "", then: "" };
+    return withNamed({ like: from.row.cells.map((x) => x.anchor), said: `in the look of ${from.named}`, then: "" }, looks?.named ?? at.named, ", else ");
+  if (looks === null) return withNamed({ said: "", then: "" }, at.named, "; ");
   const [said, then] = [looks.said.join("; "), thenFor(looks.plain)];
   const colorsLike = looks.colorsLike.some((a) => a !== null) ? { colorsLike: looks.colorsLike } : {};
   const same = looks.like.every((a, c) => a !== null && a === near.cells[c]?.anchor);
-  return { ...(same ? {} : { like: looks.like }), ...colorsLike, said, then };
+  return withNamed({ ...(same ? {} : { like: looks.like }), ...colorsLike, said, then }, looks.named, "; ");
 }

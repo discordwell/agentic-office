@@ -3,12 +3,13 @@
 // (color_cell), whose words, borders, margins and other marks stay as they are. A cell with neither is plain: the
 // table's style fills it and colours its words, so words set pale for a cell's own fill never land on the style's.
 import type { RefusalReason } from "@agentic-office/contracts";
-import type { AnchorId } from "@agentic-office/types";
+import type { AnchorId, ColorRef } from "@agentic-office/types";
 import { prefixFor } from "../../deck-refs/run-rels.ts";
 import { A, R } from "../../pml/xml.ts";
 import { localName, namespaceOf, tagName } from "../../xml/access.ts";
 import type { XmlSplice } from "../../xml/patch.ts";
 import { TOKEN, type XmlTokens } from "../../xml/tokenize.ts";
+import { colorXml } from "../class-look.ts";
 import { FILLS, newEl, readEl, RPR_KIDS, TCPR_KIDS, withKid, writeEl, type El, type ElKid } from "../el.ts";
 import { unitAt } from "../units.ts";
 import type { DeckWork } from "../work.ts";
@@ -21,6 +22,14 @@ export interface CellColours {
   readonly ink: ElKid | null;
 }
 export const PLAIN: CellColours = { fill: null, ink: null };
+
+/** A colour as an op names it, six hex digits or a theme colour, as a solid fill in the DrawingML prefix `a`. */
+export const solidXml = (a: string, color: string): string =>
+  colorXml(a, /^[0-9A-Fa-f]{6}$/u.test(color) ? { rgb: color.toUpperCase(), mods: [] } : { slot: color as ColorRef, mods: [] });
+
+/** A cell's fill or its words' colour as an op names it; "none" for a fill that draws nothing. */
+export const painted = (a: string, color: string): ElKid =>
+  color === "none" ? { ns: A, local: "noFill", xml: `<${a}noFill/>` } : { ns: A, local: "solidFill", xml: solidXml(a, color) };
 
 const fillOf = (el: El | null): ElKid | null => el?.kids.find((k) => k.ns === A && FILLS.includes(k.local)) ?? null;
 

@@ -50,6 +50,10 @@ export interface DeckTableInput {
      * look's, or null for its look's own.
      */
     readonly colorsLike?: readonly (string | null)[];
+    /** With addRow or addColumn, per new cell, its own fill over its look's, as hex, a theme colour or "none"; null for none. */
+    readonly fills?: readonly (string | null)[];
+    /** With addRow or addColumn, per new cell, its words' colour over its look's, as hex or a theme colour; null for none. */
+    readonly colors?: readonly (string | null)[];
     readonly deleteRow?: string;
     readonly deleteColumn?: string;
     /** A cell of a row to move beside the row of `after` or `before`, its cells as they are. */
@@ -99,6 +103,8 @@ export const DeckTableInputSchema: Schema<DeckTableInput> = z.strictObject({
       addColumn: opt(z.array(z.string())),
       like: opt(z.array(z.nullable(z.string()))),
       colorsLike: opt(z.array(z.nullable(z.string()))),
+      fills: opt(z.array(z.nullable(z.string()))),
+      colors: opt(z.array(z.nullable(z.string()))),
       deleteRow: opt(z.string()),
       deleteColumn: opt(z.string()),
       moveRow: opt(z.string()),
