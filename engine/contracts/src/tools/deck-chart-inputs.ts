@@ -2,7 +2,17 @@
 // One flat object at the root; unknown fields are refused.
 import { z } from "zod";
 import type { Schema } from "@agentic-office/tools";
-import type { ChartLegendAt, ChartSizePart, ChartStack, ChartTextPart, ChartTickLabels, NamedPlace } from "@agentic-office/types";
+import type {
+  AxisEnds,
+  ChartDress,
+  ChartLegendAt,
+  ChartSizePart,
+  ChartStack,
+  ChartTextPart,
+  ChartTickLabels,
+  NamedLabels,
+  NamedPlace,
+} from "@agentic-office/types";
 import { opt } from "../schemas.ts";
 
 /** The chart texts a size is set on, as ChartTextPart names them. */
@@ -47,6 +57,19 @@ export const SeriesPlaceSchema: Schema<NamedPlace> = z.strictObject({
   second: z.boolean(),
 });
 
+const ends: Schema<AxisEnds> = z.strictObject({ min: z.nullable(z.number()), max: z.nullable(z.number()) });
+const words = opt(z.nullable(z.string()));
+/** A chart's titles, its axes' titles, its gridlines and its value axes' ends. */
+export const ChartDressSchema: Schema<ChartDress> = z.strictObject({
+  title: words,
+  axisTitles: opt(z.strictObject({ category: words, value: words, second: words })),
+  gridlines: opt(z.enum(["none", "values", "categories", "both"])),
+  ends: opt(ends),
+  secondEnds: opt(ends),
+});
+/** Whether a named series' values are written at its points. */
+export const NamedLabelsSchema: Schema<NamedLabels> = z.strictObject({ series: z.string(), shown: z.boolean() });
+
 /** A new chart in a content placeholder of a new slide. */
 export interface DeckChartFill {
   readonly chart: "bar" | "column" | "line" | "pie";
@@ -63,12 +86,14 @@ export interface DeckChartFill {
   readonly stack?: ChartStack;
   /** Its series drawn as another kind than the chart's, or on a second value axis at the right. */
   readonly seriesPlaces?: readonly NamedPlace[];
+  /** Its value axis and gridlines are drawn, and no values at its points, however few it has. */
+  readonly axes?: true;
   /** Its alt text, for people who cannot see it. */
   readonly alt?: string;
 }
 /**
  * One of: `chart` with `expect` to change a chart's data, or with `sizes`, `seriesColours`, `seriesPlaces`, `valueAxis`, `stack`,
- * `legend` and `tickLabels` its look;
+ * `legend`, `tickLabels`, `dress` and `seriesLabels` its look;
  * `add` with `slide` to make a new chart. A category sent as a number is taken as its text; a scatter's categories are
  * its x values.
  */
@@ -120,6 +145,12 @@ export interface DeckChartInput {
     readonly legend?: ChartLegendAt | null;
     /** Where the names of its categories stand: next to the axis, or at the low or high end of the values. */
     readonly tickLabels?: ChartTickLabels;
+    /** Its titles, its gridlines and its value axes' ends. */
+    readonly dress?: ChartDress;
+    /** Whether each named series' values are written at its points. */
+    readonly seriesLabels?: readonly NamedLabels[];
+    /** With `add`: its value axis and gridlines are drawn, and no values at its points, however few it has. */
+    readonly axes?: true;
   }[];
   readonly note?: string;
 }
@@ -131,6 +162,7 @@ export const ChartFillSchema: Schema<DeckChartFill> = z.strictObject({
   numberFormat: opt(z.string().min(1)),
   stack: opt(z.enum(["stacked", "percent"])),
   seriesPlaces: opt(z.array(SeriesPlaceSchema)),
+  axes: opt(z.literal(true)),
   alt: opt(z.string()),
 });
 export const DeckChartInputSchema: Schema<DeckChartInput> = z.strictObject({
@@ -163,6 +195,9 @@ export const DeckChartInputSchema: Schema<DeckChartInput> = z.strictObject({
       stack: opt(z.nullable(z.enum(["stacked", "percent"]))),
       legend: opt(z.nullable(z.enum(CHART_LEGENDS))),
       tickLabels: opt(z.enum(CHART_TICK_LABELS)),
+      dress: opt(ChartDressSchema),
+      seriesLabels: opt(z.array(NamedLabelsSchema)),
+      axes: opt(z.literal(true)),
     }),
   ),
   note: opt(z.string()),

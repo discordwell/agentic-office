@@ -253,7 +253,7 @@ function chartXml(
     themed: true,
     ground,
     numberFormat: op.stack === "percent" ? null : look.format,
-    labels: axis ? like?.look.labels === true : bare,
+    labels: op.axes === true ? false : axis ? like?.look.labels === true : bare,
     onLabels: !axis && bare,
     stack: op.stack ?? null,
     ...(like?.legend == null ? {} : { legendAt: like.legend }),

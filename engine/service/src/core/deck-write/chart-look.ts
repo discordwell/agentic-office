@@ -25,6 +25,8 @@ interface ChartIn {
   readonly numberFormat: string | null;
   /** Series drawn as another kind, or on a second axis, whose labels would stand among the bars'. */
   readonly places?: readonly unknown[];
+  /** Its value axis and gridlines are asked for. */
+  readonly axes?: true;
 }
 
 /** At most this many bars, in at most MOST_CATEGORIES groups, are labelled one by one. */
@@ -83,7 +85,8 @@ export function chartLook(c: ChartIn): ChartLook {
     (c.kind === "bar" || c.kind === "column") &&
     c.categories.length <= MOST_CATEGORIES &&
     bars <= MOST_BARS &&
-    (c.places ?? []).length === 0;
+    (c.places ?? []).length === 0 &&
+    c.axes !== true;
   const shows = /[$€£¥%]/u.test(format.replaceAll(/\[[^\]]*\]/gu, ""));
   const cut = c.title?.replace(UNIT, "") ?? null;
   const title = shows && cut !== null && cut !== "" ? cut : c.title;

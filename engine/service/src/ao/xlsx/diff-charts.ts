@@ -1,8 +1,9 @@
 // charts.md against its layout: a changed line edits its chart with the parts that changed, a removed line deletes
 // it, and a `chart:` line with no number adds one on its heading's sheet.
 import type { ChartItem, ChartSeriesInput } from "@agentic-office/contracts";
-import type { ChartLegendAt, ChartLookIn } from "@agentic-office/types";
-import { placesAsked } from "../chart-series-asks.ts";
+import type { ChartDress, ChartLegendAt, ChartLookIn } from "@agentic-office/types";
+import { placesAsked, seriesColour } from "../chart-series-asks.ts";
+import { endsOf, GRIDLINES, labelsAsked, settingWhy } from "../chart-settings.ts";
 import { lineWords, parseChart, type ChartLine, type ChartParts, type ChartsLayout } from "./charts.ts";
 import type { Problem, SheetEdit } from "./edits.ts";
 
@@ -57,16 +58,67 @@ function lookChange(was: ChartParts, now: ChartParts, places: Pick<ChartLookIn, 
   const stack = now.stack === was.stack ? {} : { stack: now.stack };
   const first = now.firstAt === null || now.firstAt === was.firstAt ? {} : { firstAt: now.firstAt };
   const turn = now.kind === was.kind || !turns(now.kind) ? {} : { turn: now.kind };
-  const values = now.labelled === was.labelled ? {} : { labels: now.labelled };
   const alt = now.alt === lineWords(was.alt) ? {} : { alt: now.alt };
-  const second = now.second === lineWords(was.second) ? {} : { secondTitle: now.second };
-  const look = { ...legend, ...tick, ...stack, ...first, ...turn, ...values, ...alt, ...places, ...second };
+  const look = { ...legend, ...tick, ...stack, ...first, ...turn, ...labelsChange(was, now), ...alt, ...places, ...coloursOf(now, was), ...dressChange(was, now) };
   return Object.keys(look).length === 0 ? null : look;
+}
+
+/** Whether each series' points are labelled, where a changed line says other than the chart draws. */
+function labelsChange(was: ChartParts, now: ChartParts): Pick<ChartLookIn, "labels" | "seriesLabels"> {
+  const [had, want] = [was, now].map((p) => labelsAsked(p.labelled, p.series));
+  if (had === undefined || want === undefined || JSON.stringify([had, was.labelled]) === JSON.stringify([want, now.labelled])) return {};
+  const all = [had, want].every((x) => x.every((on) => on));
+  if (all) return {};
+  if (want.every((on) => on)) return { labels: true };
+  return want.includes(true) ? { seriesLabels: want } : had.includes(true) ? { labels: false } : {};
+}
+
+const inked = (colour: string | undefined): string | null => (colour === undefined ? null : seriesColour(colour));
+
+/** The colours a line's series ask for, where one's is not the one it has. */
+function coloursOf(now: ChartParts, was: ChartParts | null): Pick<ChartLookIn, "seriesColours"> {
+  const had = (values: string): string | null => inked(was?.series.find((s) => s.values === values)?.asks.colour);
+  const seriesColours = now.series.map((s) => (inked(s.asks.colour) === had(s.values) ? null : inked(s.asks.colour)));
+  return seriesColours.every((c) => c === null) ? {} : { seriesColours };
+}
+
+/** The gridlines, axes' ends and second axis' title a line asks for, where it says other than the chart draws. */
+function dressChange(was: ChartParts | null, now: ChartParts): Pick<ChartLookIn, "dress"> {
+  const ends = (key: "ends" | "secondEnds"): ChartDress => {
+    const is = endsOf(now[key] ?? "auto to auto");
+    return now[key] === (was?.[key] ?? null) || typeof is === "string" ? {} : { [key]: is };
+  };
+  const drawn = (p: ChartParts): string => p.gridlines ?? GRIDLINES[0];
+  const other = was === null ? now.gridlines !== null : drawn(was) !== drawn(now);
+  const dress: ChartDress = {
+    ...(other ? { gridlines: now.gridlines ?? GRIDLINES[0] } : {}),
+    ...ends("ends"),
+    ...ends("secondEnds"),
+    ...(now.second === lineWords(was?.second ?? null) ? {} : { axisTitles: { second: now.second } }),
+  };
+  return Object.keys(dress).length === 0 ? {} : { dress };
+}
+
+/** Why a chart of the line's kind has none of what one of its parts sets; null where each can be. */
+function unmet(p: ChartParts): string | null {
+  const second = p.series.some((s) => s.asks.second === true);
+  const asked = [
+    ...(p.gridlines === null ? [] : (["gridlines"] as const)),
+    ...(p.ends === null ? [] : (["value axis"] as const)),
+    ...(p.secondEnds === null ? [] : (["second value axis"] as const)),
+    ...(p.second === null ? [] : (["second value axis title"] as const)),
+  ];
+  const why = asked.map((key) => settingWhy(p.kind, second, key)).find((x) => x !== null);
+  const colour = p.series.map((s) => s.asks.colour).find((c) => c !== undefined && (p.kind === "pie" || seriesColour(c) === null));
+  if (why != null) return why;
+  if (colour === undefined) return null;
+  return p.kind === "pie" ? "a pie draws each slice in a colour of its own, not its series in one" : `"${colour}" is no colour: write six hex digits, or a theme colour such as accent1`;
 }
 
 function editItem(n: number, was: ChartParts, now: ChartParts, expect: string): Asked | string | null {
   const places = placesChange(was, now);
-  if (typeof places === "string") return places;
+  const why = typeof places === "string" ? places : unmet(now);
+  if (typeof places === "string" || why !== null) return why ?? null;
   const item: { -readonly [K in keyof ChartItem]?: ChartItem[K] } = { edit: n, expect };
   // An `at` taken off leaves the chart where it is.
   if (now.at !== null && now.at !== was.at) item.at = now.at;
@@ -84,15 +136,18 @@ function editItem(n: number, was: ChartParts, now: ChartParts, expect: string): 
 
 function addItem(p: ChartParts): Asked | string {
   const places = placesOf(p);
-  if (typeof places === "string") return places;
+  const why = typeof places === "string" ? places : unmet(p);
+  if (typeof places === "string" || why !== null) return why ?? "";
+  const want = labelsAsked(p.labelled, p.series);
   const look = {
     ...places,
-    ...(p.second === null ? {} : { secondTitle: p.second }),
+    ...coloursOf(p, null),
+    ...dressChange(null, p),
     ...(p.legend === null ? {} : { legend: legendOf(p) }),
     ...(p.labels === null ? {} : { tickLabels: p.labels }),
     ...(p.stack === null ? {} : { stack: p.stack }),
     ...(p.firstAt === null ? {} : { firstAt: p.firstAt }),
-    ...(p.labelled ? { labels: true } : {}),
+    ...(p.series.some((s) => s.asks.labels !== undefined) ? { labels: false, seriesLabels: want } : p.labelled ? { labels: true } : {}),
     ...(p.alt === null ? {} : { alt: p.alt }),
   };
   const item: ChartItem = {

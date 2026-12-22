@@ -175,29 +175,30 @@ interface Asked {
   readonly asks?: SeriesAsks;
 }
 
-/** What one ` · `-part of a series line asks: a colour, or its place among the others; null for a value. */
+/** What one ` · `-part of a series line asks, a colour of words no colour's name too; null for a value. */
 function askIn(part: string): Asked | null {
-  const colour = COLOUR.exec(part)?.[1];
-  if (colour !== undefined) return { colour: colour.trim() };
   const { asks, left } = seriesAsks(part);
-  return left === "" && part !== "" ? { asks } : null;
+  if (left === "" && part !== "") return asked(asks);
+  const colour = COLOUR.exec(part)?.[1];
+  return colour === undefined ? null : { colour: colour.trim() };
 }
+const asked = ({ colour, ...asks }: SeriesAsks): Asked => ({ asks, ...(colour === undefined ? {} : { colour }) });
 
 /** The asks at the end of a line's values, and those values: `10 · 20 · as line`, or `10 · 20, as line`. */
 function asksAfter(typed: string): { readonly asked: Asked[]; readonly values: string } {
   const parts = typed.split("·");
-  const asked: Asked[] = [];
+  const all: Asked[] = [];
   for (;;) {
     const last = askIn((parts.at(-1) ?? "").trim());
     if (last === null) break;
-    asked.unshift(last);
+    all.unshift(last);
     parts.pop();
   }
   const end = parts.pop() ?? "";
   const at = asksStart(end);
   const { asks, left } = seriesAsks(end.slice(at));
-  if (at === 0 || at === end.length || left !== "") return { asked, values: [...parts, end].join("·").trimEnd() };
-  return { asked: [{ asks }, ...asked], values: [...parts, end.slice(0, at).replace(/[\s,;]+$/u, "")].join("·") };
+  if (at === 0 || at === end.length || left !== "") return { asked: all, values: [...parts, end].join("·").trimEnd() };
+  return { asked: [asked(asks), ...all], values: [...parts, end.slice(0, at).replace(/[\s,;]+$/u, "")].join("·") };
 }
 
 /** A series line's name, its asks and its values as typed; null for any other line. */
@@ -207,13 +208,13 @@ export function seriesLine(s: string): SeriesLine | null {
   const before = trimmed((m[2] ?? "").split(/ · |, /u)).filter((x) => x !== "");
   const early = before.flatMap((x) => askIn(x) ?? []);
   if (early.length < before.length) return null;
-  const { asked, values } = asksAfter(m[3] ?? "");
-  const all = [...early, ...asked];
+  const after = asksAfter(m[3] ?? "");
+  const all = [...early, ...after.asked];
   return {
     name: m[1] ?? "",
     colour: all.findLast((x) => x.colour !== undefined)?.colour ?? null,
     asks: all.reduce<SeriesAsks>((to, x) => ({ ...to, ...x.asks }), {}),
-    typed: values,
+    typed: after.values,
   };
 }
 

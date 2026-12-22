@@ -32,6 +32,8 @@ function addOp(k: ParseKit, o: Item, i: number, kind: NonNullable<Item["add"]>):
     throw issue(`ops[${i}].legend`, "legend with add", "legend on the chart once made");
   if (o.tickLabels !== undefined)
     throw issue(`ops[${i}].tickLabels`, "tickLabels with add", "tickLabels on the chart once made");
+  if (o.dress !== undefined || o.seriesLabels !== undefined)
+    throw issue(`ops[${i}].dress`, "dress or seriesLabels with add", "each on the chart once made");
   if (box !== null && o.into !== undefined)
     throw issue(`ops[${i}].into`, "both into and a place", "into, or x, y, w and h");
   return {
@@ -49,6 +51,7 @@ function addOp(k: ParseKit, o: Item, i: number, kind: NonNullable<Item["add"]>):
     numberFormat: o.numberFormat ?? null,
     ...(o.stack == null ? {} : { stack: o.stack }),
     ...(o.seriesPlaces === undefined ? {} : { places: o.seriesPlaces }),
+    ...(o.axes === undefined ? {} : { axes: o.axes }),
   };
 }
 
@@ -80,7 +83,7 @@ function lookOp(k: ParseKit, o: Item, i: number, chart: string): DeckChartOp {
     throw issue(
       `ops[${i}].${stray ?? (o.colours === undefined ? "numberFormat" : "colours")}`,
       "a chart's data beside its look",
-      "sizes, seriesColours, seriesPlaces, valueAxis, stack, legend and tickLabels in an op of their own",
+      "sizes, seriesColours, seriesPlaces, valueAxis, stack, legend, tickLabels, dress and seriesLabels in an op of their own",
     );
   const axis = axisOf(o, i);
   const sizes = o.sizes ?? [];
@@ -111,6 +114,8 @@ function lookOp(k: ParseKit, o: Item, i: number, chart: string): DeckChartOp {
     ...(o.stack === undefined ? {} : { stack: o.stack }),
     ...(o.legend === undefined ? {} : { legend: o.legend }),
     ...(o.tickLabels === undefined ? {} : { tickLabels: o.tickLabels }),
+    ...(o.dress === undefined ? {} : { dress: o.dress }),
+    ...(o.seriesLabels === undefined ? {} : { labels: o.seriesLabels }),
   };
 }
 
@@ -155,7 +160,8 @@ export function chartOps(k: ParseKit, input: DeckChartInput): DeckChartOp[] {
         '{"chart":…} or {"add":"column",…}',
       );
     if (o.add !== undefined) return addOp(k, o, i, o.add);
-    const look = [o.sizes, o.seriesColours, o.seriesPlaces, o.valueAxis, o.stack, o.legend, o.tickLabels].some((v) => v !== undefined);
+    const looks = [o.sizes, o.seriesColours, o.seriesPlaces, o.valueAxis, o.stack, o.legend, o.tickLabels, o.dress, o.seriesLabels];
+    const look = looks.some((v) => v !== undefined);
     return look ? lookOp(k, o, i, o.chart ?? "") : dataOp(k, o, i, o.chart ?? "");
   });
 }

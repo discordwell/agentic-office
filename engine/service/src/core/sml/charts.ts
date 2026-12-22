@@ -4,13 +4,18 @@
 // scatter whose every series takes its values from cells; any other chart is read and kept as it is, with the reason.
 // The chart part itself stays a kept part (kept.ts).
 import type { OpenDocument } from "@agentic-office/contracts";
-import { parseA1, type Area, type ChartFirstAt, type ChartKind, type PartName } from "@agentic-office/types";
+import { parseA1, type Area, type AxisEnds, type ChartFirstAt, type ChartKind, type PartName } from "@agentic-office/types";
 // read.ts and model.ts, not the index: core/charts/data.ts reads workbooks through sml/index.ts.
 import { valueFormatsOf } from "../charts/format.ts";
-import type { ChartPoints, ChartRead, ChartText } from "../charts/model.ts";
+import type { ChartAxis, ChartPoints, ChartRead, ChartText } from "../charts/model.ts";
+import { ownColour } from "../charts/colours.ts";
+import { OFFICE_GROUND } from "../charts/paint.ts";
 import { kindOfPlaces, placesOf, secondValueAxis } from "../charts/combine.ts";
+import { gridlinesOf } from "../charts/dress.ts";
 import { readChart } from "../charts/read.ts";
-import { partXml, relationshipsOf } from "../opc/index.ts";
+import { labelledSeries } from "../charts/series-labels.ts";
+import { idxOf } from "../charts/series-look.ts";
+import { mainDocumentPart, partXml, relationshipsOf } from "../opc/index.ts";
 import { childElements, localName, tagName, textContent } from "../xml/access.ts";
 import type { XmlTokens } from "../xml/tokenize.ts";
 import { relOfType } from "./book-parts.ts";
@@ -122,7 +127,7 @@ function keptWhy(
 type Frame = Pick<ChartModel, "n" | "drawing" | "rid" | "at" | "alt">;
 
 /** The chart's part read through core/charts, the one chart reader, and whether the core edits it. */
-function chartOf(doc: OpenDocument, part: PartName, frame: Frame): ChartModel {
+function chartOf(doc: OpenDocument, part: PartName, frame: Frame, themed: boolean): ChartModel {
   const t = tokens(doc, part);
   const c = t === null ? null : readChart(t);
   if (t === null || c === null || c.ex)
@@ -134,9 +139,13 @@ function chartOf(doc: OpenDocument, part: PartName, frame: Frame): ChartModel {
       why: "its part does not read as a chart",
       title: null,
       series: [],
+      looks: [],
       axes: null,
       places: null,
       secondTitle: null,
+      gridlines: null,
+      ends: null,
+      secondEnds: null,
       legend: null,
       tickLabels: null,
       numberFormat: null,
@@ -148,16 +157,19 @@ function chartOf(doc: OpenDocument, part: PartName, frame: Frame): ChartModel {
   const [only, more] = c.plots;
   const places = placesOf(t, c);
   const kind = places !== null ? kindOfPlaces(places) : only !== undefined && more === undefined ? kindOf(t, only.el) : null;
+  const labelled = labelledSeries(t, c);
   const series = c.series.map((x) => ({
     name: nameRef(x.name),
     categories: pointsRef(x.categories),
     values: pointsRef(x.values),
   }));
+  const looks = c.series.map((x, i) => ({ labels: labelled[i] === true, colour: kind === "pie" ? null : colourOf(t, x.el, i, themed) }));
   const title = c.title === null ? null : c.title.from === "rich" ? c.title.text : textRef(c.title);
   const axisTitle = (k: readonly string[]): string | null =>
     c.axes.find((a) => k.includes(a.kind))?.title?.text ?? null;
   const second = more === undefined ? null : secondValueAxis(t, c);
-  const up = c.axes.find((a) => a.kind === "value" && a !== second)?.title?.text ?? null;
+  const value = c.axes.find((a) => a.kind === "value" && a !== second);
+  const up = value?.title?.text ?? null;
   const across = axisTitle(["category", "date"]);
   const axes = across === null && up === null ? null : { categories: across, values: up };
   const why = keptWhy(names, kind, series);
@@ -167,10 +179,24 @@ function chartOf(doc: OpenDocument, part: PartName, frame: Frame): ChartModel {
     numberFormat: formatOf(t, c, kind),
     stack: kind === null ? null : (c.plots.find((x) => x.stack !== null)?.stack ?? null),
     firstAt: kind === "bar" ? firstOf(t, c.axes) : null,
-    labelled: c.series.length > 0 && c.series.every((s) => s.showsValues),
+    labelled: labelled.length > 0 && labelled.every((on) => on),
+    gridlines: gridlinesOf(t, c),
+    ends: endsIn(value),
+    secondEnds: endsIn(second),
   };
   const secondTitle = second?.title?.text ?? null;
-  return { ...frame, part, plots: names, kind, why, title, series, axes, places, secondTitle, ...look };
+  return { ...frame, part, plots: names, kind, why, title, series, looks, axes, places, secondTitle, ...look };
+}
+
+const endsIn = (a: ChartAxis | null | undefined): AxisEnds | null => (a == null ? null : { min: a.min, max: a.max });
+
+/** The colour a series states, by a name a line may give it; null for none, one of its own making, or its place's own. */
+function colourOf(t: XmlTokens, ser: number, at: number, themed: boolean): string | null {
+  const name = ownColour(t, ser)?.name ?? "";
+  const place = `accent${(idxOf(t, ser, at) % 6) + 1}`;
+  // A workbook with no theme draws a place's colour by value, as Office has it.
+  const own = name === place || (!themed && name === OFFICE_GROUND.colour(place));
+  return !own && /^(?:[0-9A-F]{6}|[a-z]+\d)$/u.test(name) ? name : null;
 }
 
 /** The code the chart draws its values in; null for General, and for a pie, whose edit takes none. */
@@ -208,6 +234,7 @@ export function readCharts(doc: OpenDocument, sheetPart: PartName): ChartModel[]
   const t = drawing == null ? null : tokens(doc, drawing);
   if (drawing == null || t === null) return [];
   const rels = relationshipsOf(doc, drawing);
+  const themed = relOfType(relationshipsOf(doc, mainDocumentPart(doc)), "theme")?.part != null;
   const out: ChartModel[] = [];
   for (const i of childElements(t, t.root)) {
     const local = localName(tagName(t, i));
@@ -219,7 +246,7 @@ export function readCharts(doc: OpenDocument, sheetPart: PartName): ChartModel[]
     const shape = descendants(t, i, "cNvPr", XDR)[0];
     const alt = (shape === undefined ? undefined : attr(t, shape, "descr")) ?? "";
     const frame = { n: out.length + 1, drawing, rid, at: areaOf(t, i), alt: alt === "" ? null : alt };
-    out.push(chartOf(doc, part, frame));
+    out.push(chartOf(doc, part, frame, themed));
   }
   return out;
 }

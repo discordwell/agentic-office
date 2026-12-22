@@ -81,6 +81,8 @@ export interface ChartFill {
   readonly stack?: ChartStack;
   /** Its series among columns, lines and areas drawn as another of them, or on a second value axis at the right. */
   readonly seriesPlaces?: readonly NamedPlace[];
+  /** Its value axis and gridlines are drawn, and no values at its points, however few it has. */
+  readonly axes?: true;
   /** Its alt text, for people who cannot see it. */
   readonly alt?: string;
 }

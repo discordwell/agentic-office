@@ -4,7 +4,14 @@ import { z } from "zod";
 import type { Schema } from "@agentic-office/tools";
 import type { ChartFill, DeckChartOp } from "@agentic-office/types";
 import { AnchorIdSchema, opt } from "../schemas.ts";
-import { CHART_LEGENDS, CHART_SIZE_PARTS, CHART_TICK_LABELS, SeriesPlaceSchema } from "../tools/deck-chart-inputs.ts";
+import {
+  CHART_LEGENDS,
+  CHART_SIZE_PARTS,
+  CHART_TICK_LABELS,
+  ChartDressSchema,
+  NamedLabelsSchema,
+  SeriesPlaceSchema,
+} from "../tools/deck-chart-inputs.ts";
 import { BoxSchema } from "./model-values.ts";
 
 type ChartData = Extract<DeckChartOp, { op: "chart_data" }>;
@@ -29,6 +36,7 @@ export const chartFill: Schema<ChartFill> = z.strictObject({
   numberFormat: opt(z.string().min(1)),
   stack: opt(z.enum(["stacked", "percent"])),
   seriesPlaces: opt(z.array(SeriesPlaceSchema)),
+  axes: opt(z.literal(true)),
   alt: opt(z.string()),
 });
 export const ChartDataSchema: Schema<ChartData> = z.strictObject({
@@ -56,6 +64,7 @@ export const AddChartSchema: Schema<AddChart> = z.strictObject({
   numberFormat: z.nullable(z.string().min(1)),
   stack: opt(z.enum(["stacked", "percent"])),
   places: opt(z.array(SeriesPlaceSchema)),
+  axes: opt(z.literal(true)),
 });
 export const ChartLookSchema: Schema<ChartLook> = z.strictObject({
   op: z.literal("chart_look"),
@@ -68,4 +77,6 @@ export const ChartLookSchema: Schema<ChartLook> = z.strictObject({
   stack: opt(z.nullable(z.enum(["stacked", "percent"]))),
   legend: opt(z.nullable(z.enum(CHART_LEGENDS))),
   tickLabels: opt(z.enum(CHART_TICK_LABELS)),
+  dress: opt(ChartDressSchema),
+  labels: opt(z.array(NamedLabelsSchema)),
 });

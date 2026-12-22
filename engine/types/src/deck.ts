@@ -438,6 +438,8 @@ export type DeckChartOp =
       readonly stack?: ChartStack;
       /** Its series drawn otherwise than the chart's kind, or on a second value axis. */
       readonly places?: readonly NamedPlace[];
+      /** Its value axis and gridlines are drawn, and no values at its points, however few it has. */
+      readonly axes?: true;
     }
   | ChartLookOp;
 /** What a slide's background is of: a colour, or a picture that covers the slide, a session file or a media part's name. */

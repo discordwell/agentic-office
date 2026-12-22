@@ -4,10 +4,10 @@
 // none for side by side, its `labels:` line, where its
 // categories' names stand, next to the axis with no such line, and its `legend:` line, the side it stands at, none with no such line. A changed size, colour,
 // end, stack or side goes as deck.chart's look op, which PowerPoint's own font size, series fill, axis bounds, chart type
-// and legend options write. A new slide size leaves a chart's text at its size: only this
+// and legend options write, its titles, gridlines and labels beside them (diff-chart-dress.ts). A new slide size leaves a chart's text at its size: only this
 // line sets it.
 import {
-  axisRangeOf,
+  endsOf,
   LEGEND_WORDS,
   legendWords,
   placesAsked,
@@ -21,6 +21,7 @@ import { CHART_SIZE_PARTS } from "@agentic-office/contracts/deck";
 import type { ChartKind, ChartSeriesPlace } from "@agentic-office/types";
 import { coloursLeft, seriesPairs } from "./chart-series.ts";
 import { change, q, type Change, type Problem } from "./change.ts";
+import { dressAsks } from "./diff-chart-dress.ts";
 import { colourOf } from "./diff-colours.ts";
 
 interface ChartCtx {
@@ -122,9 +123,9 @@ function placesAsk(
   problems: Problem[],
 ): (ChartSeriesPlace & { readonly series: string; readonly line: number })[] {
   const pairs = seriesPairs(base, now);
-  const as = (s: SeriesNode | undefined): string =>
+  const drawn = (s: SeriesNode | undefined): string =>
     `${s?.asks.as ?? kind ?? ""} ${s?.asks.second === true ? 2 : 1}`;
-  const other = now.series.filter((s, i) => as(s) !== as(pairs[i]));
+  const other = now.series.filter((s, i) => drawn(s) !== drawn(pairs[i]));
   if (other.length === 0) return [];
   const places = placesAsked(kind ?? "scatter", now.series);
   if (places === null || typeof places === "string") {
@@ -151,8 +152,8 @@ function axisAsk(
   now: ChartNode,
   problems: Problem[],
 ): { readonly min: number | null; readonly max: number | null } | null {
-  const was = axisRangeOf(base.valueAxis?.text ?? "auto to auto");
-  const is = axisRangeOf(now.valueAxis?.text ?? "auto to auto");
+  const was = endsOf(base.valueAxis?.text ?? "auto to auto");
+  const is = endsOf(now.valueAxis?.text ?? "auto to auto");
   if (typeof is === "string") {
     problems.push({ at: { file: c.file, line: now.valueAxis?.line ?? null }, why: is });
     return null;
@@ -254,6 +255,7 @@ export function chartLookChanges(
   const names = namesAsk(c, base, now, problems);
   if (names !== null) send((now.tickLabels ?? base.tickLabels)?.line, `categories' names set ${names[1]}`, { tickLabels: names[0] });
   if (legend !== undefined) send((now.legend ?? base.legend)?.line, legendSaid(base, legend), { legend });
+  for (const x of dressAsks({ file: c.file, base, now, kind, fresh }, problems)) send(x.line, x.what, x.op);
   const sure = fresh ? surelyDrawn(now, kind === "pie") : () => true;
   const together = sizes.filter((s) => sure(s.part));
   for (const some of [together, ...sizes.filter((s) => !sure(s.part)).map((s) => [s])])

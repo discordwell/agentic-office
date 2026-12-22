@@ -33,7 +33,10 @@ export {
   type Refs,
 } from "./layout.ts";
 export { asKept, inNewOrder, looksMoved, newInPlace, type LooksBy } from "./series-order.ts";
-export { axisTitleSplices, secondTitled, sideOf } from "./axis-title.ts";
+export { axisTitleSplices, sideOf } from "./axis-title.ts";
+export { dressed, endsSplices, gridlinesOf, type DressIn } from "./dress.ts";
+export { labelledSeries } from "./series-labels.ts";
+export { inkSplices, seriesInked } from "./series-ink.ts";
 export { categoryPoints } from "./category-values.ts";
 export { kindOfPlaces, placeSeries, placesOf, secondValueAxis } from "./combine.ts";
 export { dataSplices, type DataOut, type SeriesOut } from "./write.ts";

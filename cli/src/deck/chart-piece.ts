@@ -51,6 +51,6 @@ export function charts(c: PieceAt, a: string, base: PieceNode, now: PieceNode, p
     ...(chart.twice === undefined
       ? chartChanges({ ...ctx, alt: base.alt?.text ?? "" }, base.chart, chart, problems)
       : inTwo(ctx, chart, chart.twice, problems)),
-    ...chartLookChanges(ctx, base.chart, written, problems, { kind: chartKindOf(base) }),
+    ...chartLookChanges(ctx, base.chart, { ...written, title: chart.title }, problems, { kind: chartKindOf(base) }),
   ];
 }

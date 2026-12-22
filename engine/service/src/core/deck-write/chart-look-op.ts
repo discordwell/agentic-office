@@ -1,5 +1,5 @@
 // chart_look: a chart's text sizes, its series' colours, its value axis's ends, its stacking, its legend's place
-// and where its categories' names stand,
+// and where its categories' names stand, its titles, its gridlines and the values at its series' points (core/charts/dress.ts),
 // written in the chart's own part as PowerPoint writes them: a size on each element of its part (core/charts/text-sizes.ts), a series'
 // colour as its own fill, a line's in its a:ln, a theme colour as a scheme colour so it follows the theme, an end as
 // c:min or c:max in the axis's c:scaling, a stack as its plot's c:grouping (core/charts/stack.ts). A part the chart does
@@ -8,26 +8,27 @@
 import type { RefusalReason } from "@agentic-office/contracts";
 import type { ChartSeriesPlace, ChartTextPart, DeckChartOp, OpId } from "@agentic-office/types";
 import {
-  A,
-  boundPrefix,
   categoryAxis,
-  CHART,
   chartTextSizes,
-  keptColour,
+  dressed,
+  endsSplices,
+  inkSplices,
   legendSplices,
+  paintOf,
   perPoint,
   placesOf,
   placeSeries,
+  secondValueAxis,
   stackSplices,
   textSizeSplices,
   tickLabelsAt,
   tickLabelSplice,
   type ChartRead,
+  type DressIn,
 } from "../charts/index.ts";
 import type { XmlSplice } from "../xml/patch.ts";
 import type { XmlTokens } from "../xml/tokenize.ts";
-import { kid } from "../sml/xml.ts";
-import { elementRange, tagName } from "../xml/access.ts";
+import { darkLook } from "./chart-ink.ts";
 import { chartClash, chartOf, chartUnit } from "./chart-words.ts";
 import { mismatch, pieceExpectOk, pieceLabels } from "./expect.ts";
 import { wrongUnit } from "./target.ts";
@@ -84,13 +85,6 @@ function colourSplices(
   op: LookOp,
   index: number,
 ): XmlSplice[] | RefusalReason {
-  const a = boundPrefix(t, A);
-  const root = tagName(t, t.root);
-  const x = {
-    p: root.includes(":") ? `${root.split(":")[0] ?? ""}:` : "",
-    a: a ?? "a:",
-    bound: a !== null,
-  };
   const names = read.series.map((s) => s.name?.text ?? "");
   const asked = new Map<string, { colour: string; j: number }>();
   op.colours.forEach((c, j) => asked.set(c.series, { colour: c.colour, j }));
@@ -108,10 +102,7 @@ function colourSplices(
         `"${name}" is drawn in a colour a point`,
         "a series of a chart that draws each series in one colour",
       );
-    const xml = /^[0-9A-F]{6}$/u.test(colour)
-      ? `<${x.a}srgbClr val="${colour}"/>`
-      : `<${x.a}schemeClr val="${colour}"/>`;
-    out.push(...keptColour(t, s.el, xml, x));
+    out.push(...inkSplices(t, s.el, colour));
   }
   return out;
 }
@@ -135,37 +126,33 @@ function placesAfter(t: XmlTokens, read: ChartRead, op: LookOp, index: number): 
   return want.every((x, i) => x.as === now[i]?.as && x.second === now[i].second) ? null : want;
 }
 
-/**
- * The value axis's c:scaling with the ends the op asks for, its other children kept, in the schema's order (logBase,
- * orientation, max, min); none where it has those ends now.
- */
-function axisSplices(
-  t: XmlTokens,
-  read: ChartRead,
-  op: LookOp,
-  index: number,
-): XmlSplice[] | RefusalReason {
+/** The value axis's ends the op asks for; none where it has those now. */
+function axisSplices(t: XmlTokens, read: ChartRead, op: LookOp, index: number): XmlSplice[] | RefusalReason {
   if (op.axis === undefined) return [];
   const axis = read.axes.find((a) => a.kind === "value");
   if (axis === undefined)
     return invalid(`ops[${index}].valueAxis`, "the chart draws no value axis", "a chart with one");
-  if (axis.min === op.axis.min && axis.max === op.axis.max) return [];
-  const scaling = kid(t, axis.el, "scaling", CHART);
-  const c = tagName(t, axis.el).replace(/[^:]*$/u, "");
-  const kept = (name: string): string => {
-    const k = scaling === undefined ? undefined : kid(t, scaling, name, CHART);
-    if (k === undefined) return "";
-    const r = elementRange(t, k);
-    return t.source.slice(r.from, r.to);
+  return axis.min === op.axis.min && axis.max === op.axis.max ? [] : endsSplices(t, axis.el, op.axis);
+}
+
+/** The titles, gridlines, ends of a second axis and labels the op asks for; null for none, the refusal for what the chart cannot have. */
+function dressOf(t: XmlTokens, read: ChartRead, op: LookOp, index: number): DressIn | RefusalReason | null {
+  const { dress, labels } = op;
+  if (dress === undefined && labels === undefined) return null;
+  const at = `ops[${index}].dress`;
+  const [first, second] = [read.axes.length > 0, secondValueAxis(t, read) !== null];
+  if (!first && (dress?.gridlines !== undefined || dress?.axisTitles !== undefined))
+    return invalid(at, "the chart has no axes", "a chart with axes");
+  if (!second && (dress?.secondEnds !== undefined || dress?.axisTitles?.second !== undefined))
+    return invalid(at, "the chart has no second value axis", "a series on a second axis");
+  const names = read.series.map((s) => s.name?.text ?? "");
+  const unknown = labels?.find((l) => !names.includes(l.series));
+  if (unknown !== undefined)
+    return invalid(`ops[${index}].labels`, `no series "${unknown.series}"`, `one of: "${names.join('", "')}"`);
+  return {
+    ...dress,
+    ...(labels === undefined ? {} : { labels: names.map((n) => labels.findLast((l) => l.series === n)?.shown) }),
   };
-  const end = (name: string, v: number | null): string =>
-    v === null ? "" : `<${c}${name} val="${v}"/>`;
-  const orientation = kept("orientation") || `<${c}orientation val="minMax"/>`;
-  const xml = `<${c}scaling>${kept("logBase")}${orientation}${end("max", op.axis.max)}${end("min", op.axis.min)}${kept("extLst")}</${c}scaling>`;
-  if (scaling !== undefined) return [{ ...elementRange(t, scaling), text: xml }];
-  const id = kid(t, axis.el, "axId", CHART);
-  const at = id === undefined ? (t.start[axis.el + 1] ?? 0) : elementRange(t, id).to;
-  return [{ from: at, to: at, text: xml }];
 }
 
 /** Plots whose series stack; a line's only come apart again. */
@@ -243,12 +230,18 @@ export function planChartLook(
   const all = [...sizes, ...colours, ...axis, ...stack, ...names, ...legendOf(t, chart.read, op)];
   const places = placesAfter(t, chart.read, op, index);
   if (places !== null && "code" in places) return places;
-  if (all.length === 0 && places === null)
+  const dress = dressOf(t, chart.read, op, index);
+  if (dress !== null && "code" in dress) return dress;
+  if (all.length === 0 && places === null && dress === null)
     return { code: "no_change", index, why: "already_formatted" };
   const clash = chartClash(w, chart.part, "look", index, op.anchor);
   if (clash !== null) return clash;
   for (const s of all) w.plan.splice(chart.part, s);
   if (places !== null) w.plan.reshape(chart.part, (xml) => placeSeries(xml, places));
+  if (dress !== null) {
+    const paint = paintOf(true, "a:", darkLook(w, u.slide) ?? undefined);
+    w.plan.reshape(chart.part, (xml) => dressed(xml, dress, { paint, themed: true }));
+  }
   w.declare({ op: id, anchor: u.anchor, kind: u.kind, text: null, box: null });
   return null;
 }

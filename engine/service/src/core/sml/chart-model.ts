@@ -1,5 +1,5 @@
 // A chart frame of a sheet's drawing as the workbook model holds it (core/sml/charts.ts reads it).
-import type { Area, ChartFirstAt, ChartKind, ChartSeriesPlace, ChartStack, PartName } from "@agentic-office/types";
+import type { Area, AxisEnds, ChartFirstAt, ChartGridlines, ChartKind, ChartSeriesPlace, ChartStack, PartName } from "@agentic-office/types";
 
 /**
  * A series' references as stored, "Summary!$C$4:$C$10"; a typed name or value in quotes, as is a name stored as a
@@ -9,6 +9,13 @@ export interface ChartSeriesModel {
   readonly name: string | null;
   readonly categories: string | null;
   readonly values: string | null;
+}
+/** What a series is drawn in, beside its cells. */
+export interface ChartSeriesLook {
+  /** Its points are labelled. */
+  readonly labels: boolean;
+  /** The colour it states, a theme colour's name or six hex digits, where that is not its place's own; null: that one. */
+  readonly colour: string | null;
 }
 /** One chart frame of a sheet's drawing (core/sml/charts.ts). kind null: the core keeps it as it is, for `why`. */
 export interface ChartModel {
@@ -26,12 +33,19 @@ export interface ChartModel {
   readonly why: string | null;
   readonly title: string | null;
   readonly series: readonly ChartSeriesModel[];
+  /** Each series' look, in their order. */
+  readonly looks: readonly ChartSeriesLook[];
   /** Its axis titles; null when it has none. */
   readonly axes: { readonly categories: string | null; readonly values: string | null } | null;
   /** What each series of columns, lines or areas is drawn as, and on which value axis; null for another chart. */
   readonly places: readonly ChartSeriesPlace[] | null;
   /** The second value axis's title; null with none. */
   readonly secondTitle: string | null;
+  /** The axes its gridlines run from; null for a chart with no axes. */
+  readonly gridlines: ChartGridlines | null;
+  /** Where its value axis and its second one start and end; null for one it has not. */
+  readonly ends: AxisEnds | null;
+  readonly secondEnds: AxisEnds | null;
   /** Its legend's c:legendPos; null when it has no legend. */
   readonly legend: string | null;
   /** Where the labels of its axis across sit, c:tickLblPos, "nextTo" when stated nowhere; null with no such axis. */

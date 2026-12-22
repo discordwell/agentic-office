@@ -9,6 +9,7 @@ import { centredSaid } from "./centred.ts";
 import { change, q, type At, type Change, type Problem } from "./change.ts";
 import { isPercent, numbersOf, percentCode } from "./chart-points.ts";
 import { chartParas } from "./chart-strays.ts";
+import { asksAxes, titleWordsOf } from "./diff-chart-dress.ts";
 import { chartKindOf, chartLookChanges } from "./diff-chart-look.ts";
 import { isMeasured } from "./facts.ts";
 import { nameToken, pieceKey, pieceToken, type NewPieceAt } from "./new-piece.ts";
@@ -91,6 +92,7 @@ export function chartFill(
     series.push({ name: plainOf(s.name), values: n.values, ...(own === null ? {} : { format: own }) });
   }
   const stack = c.stack?.stack ?? stackOn(p);
+  const title = titleWordsOf(c.title);
   const places = placesAsked(kind, c.series);
   if (typeof places === "string") return { why: places };
   const apart = (places ?? []).flatMap((x, i) =>
@@ -99,12 +101,13 @@ export function chartFill(
   return {
     fill: {
       chart: kind,
-      ...(c.title === null || c.title.text === "" ? {} : { title: plainOf(c.title.text) }),
+      ...(title === null ? {} : { title: plainOf(title) }),
       categories: c.categories.list.map(plainOf),
       series,
       ...(format === null ? {} : { numberFormat: format.own }),
       ...(stack === null ? {} : { stack }),
       ...(apart.length === 0 ? {} : { seriesPlaces: apart }),
+      ...(asksAxes(c) ? { axes: true } : {}),
     },
   };
 }
@@ -116,8 +119,6 @@ export function chartUnsent(file: string, p: PieceNode, problems: Problem[]): vo
   const named = (line: number, why: string): void => {
     problems.push({ at: { file, line }, why });
   };
-  for (const a of c?.axes ?? [])
-    named(a.line, "a new chart is made with no axis titles, and a save adds none to a chart");
   for (const l of c?.labels ?? [])
     named(l.line, "a new chart's data labels show its values; a save gives a label no words");
 }
@@ -128,7 +129,18 @@ export function chartUnsent(file: string, p: PieceNode, problems: Problem[]): vo
  */
 export function chartLook(at: NewPieceAt, label: string, chart: ChartNode, problems: Problem[]): Change[] {
   const series = chart.series.map((s) => ({ ...s, colour: null }));
-  const made = { ...chart, series, sizes: null, valueAxis: null, tickLabels: null, legend: null };
+  const made = {
+    ...chart,
+    series,
+    axes: [],
+    sizes: null,
+    valueAxis: null,
+    secondAxis: null,
+    gridlines: null,
+    labelled: null,
+    tickLabels: null,
+    legend: null,
+  };
   const ctx = {
     file: at.file,
     slide: at.slide,

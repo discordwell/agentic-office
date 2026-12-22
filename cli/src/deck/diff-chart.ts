@@ -13,6 +13,7 @@ import {
 import { hundredths, isPercent, keptIn, numbersOf, percentCode } from "./chart-points.ts";
 import { ledOn, looksSaid, seriesMoved, seriesPairs } from "./chart-series.ts";
 import { beforeAfter, change, q, type At, type Change, type Problem } from "./change.ts";
+import { titleWordsOf } from "./diff-chart-dress.ts";
 import { pointsSaid } from "./chart-said.ts";
 
 /** Where a chart's points stand as they are now: in its file of points where that was changed, else on line `line`. */
@@ -118,32 +119,14 @@ function words(
   out: Change[],
   problems: Problem[],
 ): void {
-  const [bt, nt] = [base.title, now.title];
-  if (bt !== null && nt !== null && bt.text !== nt.text) {
-    if (bt.text === "")
-      problems.push({
-        at: { file: c.file, line: nt.line },
-        why: `{${c.chart}} has no title to change: a chart takes a title when it is made, so leave its line empty or make a new chart with one`,
-      });
-    else
-      out.push(
-        wordEdit(c, nt.line, bt.text, nt.text, "title", occurrenceOf(c, base, "title", 0, bt.text)),
-      );
-  }
+  const [bt, nt] = [titleWordsOf(base.title), titleWordsOf(now.title)];
+  if (bt !== null && nt !== null && bt !== nt)
+    out.push(wordEdit(c, now.title?.line ?? 0, bt, nt, "title", occurrenceOf(c, base, "title", 0, bt)));
   for (const a of now.axes) {
     const k = base.axes.findIndex((x) => x.axis === a.axis);
-    const b = base.axes[k];
-    if (b !== undefined && b.text !== a.text)
-      out.push(
-        wordEdit(
-          c,
-          a.line,
-          b.text,
-          a.text,
-          `${a.axis} axis title`,
-          occurrenceOf(c, base, "axis", k, b.text),
-        ),
-      );
+    const b = titleWordsOf(base.axes[k]);
+    if (b !== null && titleWordsOf(a) !== null && b !== a.text)
+      out.push(wordEdit(c, a.line, b, a.text, `${a.axis} axis title`, occurrenceOf(c, base, "axis", k, b)));
   }
   const [bc, nc] = [base.categories, now.categories];
   if (bc !== null && nc !== null && !catsWhole(base, now))
@@ -153,16 +136,6 @@ function words(
         out.push(wordEdit(c, pointsAt(c, now, nc.line), x, y, "category", occurrenceOf(c, base, "category", i, x)));
     });
   labelWords(c, base, now, out, problems);
-  unwritable(c, base, now, problems);
-}
-
-/** A new axis title line: no save makes one, so each is named. */
-function unwritable(c: ChartCtx, base: ChartNode, now: ChartNode, problems: Problem[]): void {
-  for (const a of now.axes.filter((x) => !base.axes.some((b) => b.axis === x.axis)))
-    problems.push({
-      at: { file: c.file, line: a.line },
-      why: `{${c.chart}} has no ${a.axis} axis title to change, and a save adds none to a chart`,
-    });
 }
 
 /** A data label's own words changed on its line; a label line added or gone is named, since no save makes one. */

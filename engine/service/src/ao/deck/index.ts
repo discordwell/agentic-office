@@ -5,7 +5,8 @@ export { cellFacts, cellFill, colorIn } from "./cells.ts";
 export { backgroundIn, type Background } from "./background.ts";
 export { isOutline, outlineAsked, outlineFact } from "./outline.ts";
 export { isLines, linesAsked, linesFact, linesText, type LinesAsked } from "./cell-lines.ts";
-export { asksWords, placesAsked } from "../chart-series-asks.ts";
+export { asksWords, placesAsked, type SeriesAsks } from "../chart-series-asks.ts";
+export { endsOf, GRIDLINES, isGridlines, labelsAsked, settingWhy } from "../chart-settings.ts";
 export { folderLists } from "./chart-lists.ts";
 export { chartLookOf, type ChartLook } from "./chart-look.ts";
 export { chartTable } from "../../core/pieces/chart.ts";
@@ -28,7 +29,6 @@ export { isFirstLook, LOOK_CHOICES, LOOK_KEY, LOOK_WORDS, lookAsked, lookHeld, l
 export { onePair } from "../../core/starters/look-colours.ts";
 export { unnumbered } from "./marks.ts";
 export {
-  axisRangeOf,
   CENTRE,
   formatsOf,
   holdsBox,

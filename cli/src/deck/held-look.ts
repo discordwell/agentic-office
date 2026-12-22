@@ -4,10 +4,13 @@
 import {
   allPieces,
   asksWords,
-  axisRangeOf,
+  endsOf,
+  GRIDLINES,
+  labelsAsked,
   legendWords,
   plainOf,
   STACK_LINES,
+  type ChartNode,
   type SlideDoc,
 } from "@agentic-office/service/ao/deck";
 import type { Change } from "./change.ts";
@@ -20,6 +23,36 @@ function field(x: unknown, k: string): unknown {
   if (typeof x !== "object" || x === null) return undefined;
   const hit: unknown = Object.entries(x).find(([n]) => n === k)?.[1];
   return hit;
+}
+
+/** Whether the ends an op set, `asked`, are not those of the chart's line; false for an op that sets none. */
+function offEnds(asked: unknown, line: ChartNode["valueAxis"]): boolean {
+  const has = endsOf(line?.text ?? "auto to auto");
+  return asked !== undefined && (typeof has === "string" || has.min !== field(asked, "min") || has.max !== field(asked, "max"));
+}
+
+/** What a chart's lines say of the titles, gridlines, second axis and labels an op set, where one is not as it asked. */
+function dressUnheld(chart: ChartNode, op: Record<string, unknown>): string[] {
+  const { dress } = op;
+  const said = (off: boolean, what: string): string[] => (off ? [what] : []);
+  const title = field(dress, "title");
+  const titles = field(dress, "axisTitles");
+  const grid = field(dress, "gridlines");
+  const shown = labelsAsked(chart.labelled !== null, chart.series);
+  const has = (axis: string): string | null => chart.axes.find((a) => a.axis === axis)?.text ?? null;
+  return [
+    ...said(title !== undefined && title !== (plainOf(chart.title?.text ?? "") || null), `title: ${chart.title?.text ?? ""}`),
+    ...(["category", "value", "second"] as const).flatMap((k) => {
+      const [asked, now] = [field(titles, k), has(k === "second" ? "second value" : k)];
+      return said(asked !== undefined && asked !== (now === null ? null : plainOf(now)), `${k} axis title: ${now ?? "none"}`);
+    }),
+    ...said(grid !== undefined && grid !== (chart.gridlines?.text ?? GRIDLINES[0]), `gridlines: ${chart.gridlines?.text ?? GRIDLINES[0]}`),
+    ...said(offEnds(field(dress, "secondEnds"), chart.secondAxis), `second value axis: ${chart.secondAxis?.text ?? "auto to auto"}`),
+    ...listOf(op.seriesLabels).flatMap((l) => {
+      const i = chart.series.findIndex((s) => plainOf(s.name) === field(l, "series"));
+      return said(shown[i] !== field(l, "shown"), `series "${String(field(l, "series"))}" ${shown[i] === true ? "labelled" : "without labels"}`);
+    }),
+  ];
 }
 
 /** Whether a change is a chart's look op. */
@@ -49,12 +82,7 @@ export function chartLookUnheld(disk: SlideDoc, c: Change): string | null {
     return (series?.asks.as ?? kind) !== field(s, "as") || (series?.asks.second === true) !== field(s, "second");
   });
   const axis: unknown = c.op.valueAxis;
-  const range = axisRangeOf(chart.valueAxis?.text ?? "auto to auto");
-  const offAxis =
-    axis !== undefined &&
-    (typeof range === "string" ||
-      range.min !== field(axis, "min") ||
-      range.max !== field(axis, "max"));
+  const offAxis = offEnds(axis, chart.valueAxis);
   const stack: unknown = c.op.stack;
   const offStack = stack !== undefined && stack !== (chart.stack?.stack ?? null);
   const legend: unknown = c.op.legend;
@@ -62,8 +90,10 @@ export function chartLookUnheld(disk: SlideDoc, c: Change): string | null {
     legend !== undefined && (typeof legend === "string" ? legendWords(legend) : null) !== (chart.legend?.text ?? null);
   const names: unknown = c.op.tickLabels;
   const offNames = names !== undefined && names !== (chart.tickLabels?.text ?? "nextTo");
-  if (!offSize && !offColour && !offPlace && !offAxis && !offStack && !offLegend && !offNames) return null;
+  const dress = dressUnheld(chart, c.op);
+  if (!offSize && !offColour && !offPlace && !offAxis && !offStack && !offLegend && !offNames && dress.length === 0) return null;
   return [
+    ...dress,
     `text size: ${chart.sizes?.text ?? ""}`,
     ...chart.series.map((x) => `series "${x.name}"${asksWords(kind, x.asks).map((w) => ` · ${w}`).join("")} · colour ${x.colour ?? "none named"}`),
     ...(axis === undefined ? [] : [`value axis: ${chart.valueAxis?.text ?? "auto to auto"}`]),

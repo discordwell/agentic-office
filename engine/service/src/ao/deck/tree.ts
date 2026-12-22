@@ -99,6 +99,12 @@ export interface ChartNode {
   readonly numberFormat: { readonly text: string; readonly line: number } | null;
   /** The `value axis:` line's value, `0 to auto`; null with no such line, where the application sets both ends. */
   readonly valueAxis: { readonly text: string; readonly line: number } | null;
+  /** The `second value axis:` line's value, as `valueAxis`; null with no such line. */
+  readonly secondAxis: { readonly text: string; readonly line: number } | null;
+  /** The axes its gridlines run from, as its `gridlines:` line says; null with no such line: its values'. */
+  readonly gridlines: { readonly text: string; readonly line: number } | null;
+  /** `on` where its `data labels` line stands, else what that line says; null with none: no series but those that say so. */
+  readonly labelled: { readonly text: string; readonly line: number } | null;
   /** Where its categories' names stand, as its `labels:` line says; null with no such line: next to the axis. */
   readonly tickLabels: { readonly text: string; readonly line: number } | null;
   /** How its series stack, as its `stacked` or `100% stacked` line says; null with no such line: side by side. */

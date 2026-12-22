@@ -373,6 +373,10 @@ function sizes(height: number, width = 0): { readonly text: number; readonly tit
       : { text: 1400, title: 1600 };
 }
 
+/** A chart's title in the fill and face `look` gives, at `sz` hundredths of a point; `b`: bold, 1 or 0. */
+export const chartTitleXml = (text: string, look: string, sz: number, b = "0"): string =>
+  `<c:title><c:tx><c:rich><a:bodyPr/><a:lstStyle/><a:p><a:pPr><a:defRPr sz="${sz}" b="${b}">${look}</a:defRPr></a:pPr><a:r><a:rPr lang="en-US" sz="${sz}" b="${b}"/><a:t>${x(text)}</a:t></a:r></a:p></c:rich></c:tx><c:overlay val="0"/></c:title>`;
+
 /** The title: in the look of a chart's the file holds (`like`), else at `sz`, not bold, in a 65% grey. */
 function titleXml(c: NewChart, paint: Paint, sz: number): string {
   if (c.title === null) return "";
@@ -382,7 +386,7 @@ function titleXml(c: NewChart, paint: Paint, sz: number): string {
   const size = like?.sz ?? sz;
   const b = like?.bold === true ? "1" : "0";
   const fill = like === null ? paint.text(65_000) : inkOf(paint, like);
-  return `<c:title><c:tx><c:rich><a:bodyPr/><a:lstStyle/><a:p><a:pPr><a:defRPr sz="${size}" b="${b}">${fill}${face}</a:defRPr></a:pPr><a:r><a:rPr lang="en-US" sz="${size}" b="${b}"/><a:t>${x(c.title)}</a:t></a:r></a:p></c:rich></c:tx><c:overlay val="0"/></c:title>`;
+  return chartTitleXml(c.title, `${fill}${face}`, size, b);
 }
 
 /**

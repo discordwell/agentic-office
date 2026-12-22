@@ -1,6 +1,7 @@
 // Workbook coordinates and operations, beside DocOp in ops.ts so a caller in another feature reaches them without
 // a ring. The schemas are in contracts/src/sheet/ops.ts.
 import type { Brand } from "@agentic-office/ids";
+import type { ChartDress } from "./chart-dress.ts";
 import type { NewRule } from "./colour-rule.ts";
 import type { PageSettings } from "./page-settings.ts";
 
@@ -481,10 +482,13 @@ export interface ChartLookIn {
   readonly stack?: ChartStack | null;
   /** Each series' place, in the order of the op's series, or of the chart's where the op has none. */
   readonly places?: readonly ChartSeriesPlace[];
-  /** The second value axis's title; null for none. */
-  readonly secondTitle?: string | null;
   /** Each point's value written at it; undefined keeps an edited chart's, and gives a new one its neighbour's. */
   readonly labels?: boolean;
+  /** Whether each series' points are labelled, in their order, where some are and some are not. */
+  readonly seriesLabels?: readonly boolean[];
+  /** Each series' colour, a theme colour's name or six hex digits, in their order; null keeps it. */
+  readonly seriesColours?: readonly (string | null)[];
+  readonly dress?: ChartDress;
   /** What the chart says, for a reader who cannot see it; null for none. */
   readonly alt?: string | null;
 }

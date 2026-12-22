@@ -2,13 +2,11 @@
 // chart's own axis look, or none.
 import { attr, kid } from "../sml/xml.ts";
 import { childElements, elementRange, localName, tagName } from "../xml/access.ts";
-import { spliceXml, type XmlSplice } from "../xml/patch.ts";
-import { tokenizeXml, type XmlTokens } from "../xml/tokenize.ts";
-import { secondValueAxis } from "./combine.ts";
+import type { XmlSplice } from "../xml/patch.ts";
+import type { XmlTokens } from "../xml/tokenize.ts";
 import { axisTitleXml } from "./new.ts";
 import type { Paint } from "./paint.ts";
-import { A, CHART, readChart } from "./read.ts";
-import { chartTextSizes } from "./text-sizes.ts";
+import { A, CHART } from "./read.ts";
 import { titleWords } from "./title-words.ts";
 
 /** An axis's children after its title, in the schema's order. */
@@ -44,17 +42,4 @@ export function axisTitleSplices(t: XmlTokens, axis: number, text: string | null
   const next = childElements(t, axis).find((k) => AFTER_TITLE.includes(localName(tagName(t, k))));
   const at = next === undefined ? (t.start[t.pair[axis] ?? axis] ?? 0) : elementRange(t, next).from;
   return [{ from: at, to: at, text: xml }];
-}
-
-/** A chart part's text with its second value axis titled `text`, at its first one's size; null takes the title off. */
-export function secondTitled(xml: string, text: string | null, paint: Paint): string {
-  const r = tokenizeXml(xml);
-  if (!r.ok) return xml;
-  const t = r.tokens;
-  const read = readChart(t);
-  const axis = secondValueAxis(t, read);
-  if (axis === null) return xml;
-  const sizes = chartTextSizes(t, read);
-  const sz = (sizes.find((s) => s.part === "value axis title") ?? sizes.find((s) => s.part === "value axis"))?.sz ?? 1000;
-  return spliceXml(xml, axisTitleSplices(t, axis.el, text, { paint, sz, side: "r" }));
 }

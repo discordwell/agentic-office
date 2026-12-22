@@ -24,6 +24,7 @@ import {
   type ChartEdit,
   type ChartRoom,
   type ChartSpec,
+  type Given,
 } from "../sheet-write/charts.ts";
 import { relOfType } from "../sml/book-parts.ts";
 import {
@@ -146,8 +147,7 @@ function addOne(
     ...(op.tickLabels === undefined ? {} : { tickLabels: op.tickLabels }),
     ...(op.firstAt === undefined ? {} : { firstAt: op.firstAt }),
     stack: op.stack ?? null,
-    ...(op.places === undefined ? {} : { places: op.places }),
-    ...(op.secondTitle == null ? {} : { secondTitle: op.secondTitle }),
+    given: givenIn(op),
     ...(like === null ? {} : { like }),
   };
   const kind = op.places === undefined ? op.kind : kindOfPlaces(op.places);
@@ -178,6 +178,13 @@ function addOne(
   return { fact, declared };
 }
 
+const givenIn = (op: Given): Given => ({
+  ...(op.places === undefined ? {} : { places: op.places }),
+  ...(op.seriesColours === undefined ? {} : { seriesColours: op.seriesColours }),
+  ...(op.seriesLabels === undefined ? {} : { seriesLabels: op.seriesLabels }),
+  ...(op.dress === undefined ? {} : { dress: op.dress }),
+});
+
 /** What an edit sets, each field only when the op sends it. */
 function editOf(
   op: Extract<ChartOp, { op: "edit_chart" }>,
@@ -196,8 +203,7 @@ function editOf(
     ...(op.turn === undefined ? {} : { turn: op.turn }),
     ...(op.stack === undefined ? {} : { stack: op.stack }),
     ...(op.labels === undefined ? {} : { labels: op.labels }),
-    ...(op.places === undefined ? {} : { places: op.places }),
-    ...(op.secondTitle === undefined ? {} : { secondTitle: op.secondTitle }),
+    ...givenIn(op),
   };
 }
 

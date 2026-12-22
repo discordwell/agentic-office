@@ -1,6 +1,6 @@
 // A line under a chart that is none of a chart's lines. A chart holds no words of its own, so no save writes one: a
 // size typed as a line of its own (`labels 16 pt`) is told the `text size:` line that sets it, a setting no save has
-// (`gridlines: none`) the lines a chart takes, and other words the text box that holds them.
+// (`tick marks: outside`) the lines a chart takes, and other words the text box that holds them.
 import { CHART_TEXT_PARTS } from "@agentic-office/contracts/deck";
 import type { ParaNode, PieceNode } from "@agentic-office/service/ao/deck";
 import { q, type Problem } from "./change.ts";
@@ -13,11 +13,11 @@ const PARTS = [...CHART_TEXT_PARTS].sort((a, b) => b.length - a.length);
 const partOf = (words: string): string | undefined =>
   PARTS.find((p) => words.includes(p)) ?? (/\blabels?\b/u.test(words) ? "data labels" : undefined);
 
-/** A setting of a chart as an agent types one, `gridlines: none`, by the part of a chart its key names. */
+/** A setting of a chart as an agent types one, `tick marks: outside`, by the part of a chart its key names. */
 const SETTING =
   /^(?=[^:]*\b(?:grid ?lines?|ax[ei]s|ticks?|labels?|markers?|colou?rs?|gap|overlap|smooth|style|border|background|font|plot)\b)[a-z][a-z -]*:/iu;
 const TAKES =
-  "`title:`, `categories:`, `series \"Name\":` with its `· colour accent1`, `· as line` or `· on second axis`, `text size:`, `legend:`, `number format:`, `value axis:`, `labels:`, `stacked` and `alt:`";
+  "`title:`, `categories:`, `series \"Name\":` with its `· colour accent1`, `· data labels`, `· as line` or `· on second axis`, `axes \"Month\" / \"Sales\"`, `data labels`, `gridlines:`, `text size:`, `legend:`, `number format:`, `value axis:`, `labels:`, `stacked` and `alt:`";
 
 function why(text: string): string {
   const m = SIZE.exec(text);

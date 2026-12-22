@@ -1,6 +1,6 @@
 // What a chart's line says of one of its series after its cells or values, in a workbook and on a slide alike: `as line`
-// or `as area` among columns, `on second axis`, drawn against a value axis of its own at the right. Other words people
-// use for the same are taken too (`as a line`, `on the secondary axis`, `on its own axis`); words that are none of
+// or `as area` among columns, `on second axis`, drawn against a value axis of its own at the right, `data labels` or
+// `no data labels`, its values written at its points, and `colour accent2`. Other words people use for the same are taken too (`as a line`, `on the secondary axis`, `on its own axis`); words that are none of
 // these are named, never taken into the series' name or left out.
 import type { ChartKind, ChartSeriesKind, ChartSeriesPlace } from "@agentic-office/types";
 
@@ -8,28 +8,39 @@ import type { ChartKind, ChartSeriesKind, ChartSeriesPlace } from "@agentic-offi
 export interface SeriesAsks {
   readonly as?: ChartSeriesKind;
   readonly second?: boolean;
+  readonly labels?: boolean;
+  /** A colour as typed: a theme colour's name, or six hex digits. */
+  readonly colour?: string;
 }
 
 const AS = /^(?:(?:drawn |shown |plotted )?as )(?:an? )?(line|column|bar|area)s?(?: (?:chart|series))?(?![\w-])/iu;
 const SECOND =
   /^(?:plotted |drawn )?(?:on|against|to) (?:the |its |an? )?(?:own )?(?:(second(?:ary)?|2nd|right(?:-hand)?|own|other|separate|first|primary|left|main)(?: (?:value|vertical|y))?[ -]axis|axis 2|2nd axis)(?![\w-])/iu;
 const FIRST = /^(?:first|primary|left|main)$/iu;
+const LABELS = /^(?:(no|without) |with )?(?:data|value) labels?(?:: ?(on|off|none|yes|no))?(?![\w-])/iu;
+const COLOUR = /^(?:in )?colou?r(?:ed)?:? #?((?:[0-9a-f]{6}|[a-z]+[1-6]?)(?:, (?:darker|lighter))?)(?![\w-])/iu;
 /** What stands between two asks. */
 const BETWEEN = /^[\s,;·|]+/u;
 
 /** A series' words: what they ask, and what of them asks nothing this reads. */
 export function seriesAsks(words: string): { readonly asks: SeriesAsks; readonly left: string } {
-  const asks: { as?: ChartSeriesKind; second?: boolean } = {};
+  let asks: SeriesAsks = {};
   let rest = words.trim().replace(/^\((.*)\)$/u, "$1").replace(BETWEEN, "");
   for (;;) {
-    const as = AS.exec(rest);
-    const on = as === null ? SECOND.exec(rest) : null;
-    const m = as ?? on;
-    if (m === null) return { asks, left: rest.trim() };
-    if (as !== null) asks.as = kindWord(as[1] ?? "");
-    else asks.second = !FIRST.test(on?.[1] ?? "second");
-    rest = rest.slice(m[0].length).replace(BETWEEN, "");
+    const next = askAt(rest);
+    if (next === null) return { asks, left: rest.trim() };
+    asks = { ...asks, ...next.ask };
+    rest = rest.slice(next.length).replace(BETWEEN, "");
   }
+}
+
+/** The ask the words start with, and how many of them say it. */
+function askAt(words: string): { readonly ask: SeriesAsks; readonly length: number } | null {
+  const [as, on, labels, colour] = [AS, SECOND, LABELS, COLOUR].map((re) => re.exec(words));
+  if (as != null) return { ask: { as: kindWord(as[1] ?? "") }, length: as[0].length };
+  if (on != null) return { ask: { second: !FIRST.test(on[1] ?? "second") }, length: on[0].length };
+  if (labels != null) return { ask: { labels: labels[1] === undefined && !/^(?:off|none|no)$/iu.test(labels[2] ?? "") }, length: labels[0].length };
+  return colour == null ? null : { ask: { colour: colour[1] ?? "" }, length: colour[0].length };
 }
 
 const kindWord = (w: string): ChartSeriesKind => {
@@ -42,7 +53,7 @@ export function asksStart(words: string): number {
   for (const m of words.matchAll(/(?:^|[\s,;])(?=\S)/gu)) {
     const at = m.index + m[0].length;
     const rest = words.slice(at);
-    if (AS.test(rest) || SECOND.test(rest)) return m.index;
+    if (askAt(rest) !== null) return m.index;
   }
   const comma = words.search(/,\s/u);
   return comma < 0 ? words.length : comma;
@@ -58,7 +69,15 @@ export const asksOf = (kind: ChartKind, x: ChartSeriesPlace | undefined): Series
 export const asksWords = (kind: ChartKind, x: SeriesAsks): string[] => [
   ...(x.as === undefined || x.as === kind ? [] : [`as ${x.as}`]),
   ...(x.second === true ? ["on second axis"] : []),
+  ...(x.labels === undefined ? [] : [x.labels ? "data labels" : "no data labels"]),
+  ...(x.colour === undefined ? [] : [`colour ${x.colour}`]),
 ];
+
+/** A colour typed for a series as a save sends it: hex upper case, or the theme colour's name; null for other words. */
+export function seriesColour(words: string): string | null {
+  const m = /^#?(?:([0-9a-f]{6})|(dk1|lt1|dk2|lt2|tx1|tx2|bg1|bg2|accent[1-6]))$/iu.exec(words.trim());
+  return m === null ? null : (m[1]?.toUpperCase() ?? m[2]?.toLowerCase() ?? null);
+}
 
 const isCombining = (kind: ChartKind): kind is ChartSeriesKind => kind === "column" || kind === "line" || kind === "area";
 

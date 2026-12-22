@@ -20,13 +20,15 @@ import {
   groundSplices,
   hourAxisSplices,
   labelFormatSplices,
+  dressed,
   legendSplices,
   newChartXml,
+  OFFICE_GROUND,
   onFirst,
   placesOf,
   placeSeries,
   paintOf,
-  secondTitled,
+  seriesInked,
   stackSplices,
   titleWords,
   valueFormatsOf,
@@ -92,13 +94,23 @@ export interface ChartSpec {
   readonly firstAt?: ChartFirstAt;
   /** Its series one on another; null: side by side. */
   readonly stack: ChartStack | null;
-  /** Each series' place, where one is no column of a column chart, no line of a line chart, or on a second axis. */
-  readonly places?: readonly ChartSeriesPlace[];
-  /** The second value axis's title. */
-  readonly secondTitle?: string;
+  readonly given: Given;
   /** The look of the workbook's chart nearest it, where the workbook holds one. */
   readonly like?: TakenLook;
 }
+/** What a chart is given once its data stands: its series' places, colours and labels, its gridlines, ends and titles. */
+export type Given = Pick<ChartLookIn, "places" | "seriesColours" | "seriesLabels" | "dress">;
+
+function give(plan: PartPlan, part: PartName, { places, seriesColours, seriesLabels, dress }: Given, themed: boolean): void {
+  if (places !== undefined) plan.reshape(part, (xml) => placeSeries(xml, places));
+  // A theme's colour has no name in a workbook with no theme: it goes by value, as Office has it.
+  const inks = seriesColours?.map((c) => (themed || c === null ? c : (OFFICE_GROUND.colour(c) ?? c)));
+  if (inks !== undefined) plan.reshape(part, (xml) => seriesInked(xml, inks));
+  if (dress === undefined && seriesLabels === undefined) return;
+  const all = { ...dress, ...(seriesLabels === undefined ? {} : { labels: seriesLabels }) };
+  plan.reshape(part, (xml) => dressed(xml, all, { paint: paintOf(themed), themed }));
+}
+
 /** Where a batch's new charts go: the part names earlier ops took, the drawings it makes, and the book's theme. */
 export interface ChartRoom {
   readonly used: string[];
@@ -194,15 +206,14 @@ export function addChart(
   const rid = plan.relate(d.name, relType("chart"), { part });
   d.frames.push(anchorXml(at, d.top + d.frames.length + 1, rid, spec.alt));
   const height = (at.bottom - at.top + 1) * ROW_EMU;
-  const { legend, alt: _, places, secondTitle, ...rest } = spec;
+  const { legend, alt: _, given, ...rest } = spec;
   const legendAt = legend === undefined ? {} : { legendAt: legend };
   plan.add(
     part,
     newChartXml({ ...rest, ...legendAt, height, book: null, themed: room.themed, ground: room.ground }),
     CHART_TYPE,
   );
-  if (places !== undefined) plan.reshape(part, (xml) => placeSeries(xml, places));
-  if (secondTitle !== undefined) plan.reshape(part, (xml) => secondTitled(xml, secondTitle, paintOf(room.themed)));
+  give(plan, part, given, room.themed);
   return part;
 }
 
@@ -297,9 +308,6 @@ export function editChart(
     plan.splice(chart.part, axisFormatSplice(t, across.el, null, e.categories.formatCode));
   if (e.categories?.hours === true) for (const s of hourAxisSplices(t, read)) plan.splice(chart.part, s);
   if (e.legend !== undefined) for (const s of legendSplices(t, e.legend)) plan.splice(chart.part, s);
-  const places = e.places;
-  if (places !== undefined) plan.reshape(chart.part, (xml) => placeSeries(xml, places));
-  const second = e.secondTitle;
-  if (second !== undefined) plan.reshape(chart.part, (xml) => secondTitled(xml, second, paintOf(themed)));
+  give(plan, chart.part, e, themed);
   return looks;
 }

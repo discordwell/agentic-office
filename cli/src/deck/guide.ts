@@ -42,7 +42,7 @@ const FORMS: readonly GuideLine[] = [
   ),
   both(
     fact(
-      "- Under a piece, two spaces a level: its paragraphs (`{anchor} • words`, or `{anchor} 1. words` in a numbered list: the deck draws the mark; indent a line to change its level), a table's rows (`| {anchor} words | {anchor} words |`), a chart's title, categories, series (`(empty)` empties one point; a series may end `· colour accent1`, `· as line`, `· on second axis`) and labels' own words, its `text size:`, `legend:` (bottom, top, left, right or none), `number format:` (`0.0%`), `value axis: 0 to auto`, a `stacked` or `100% stacked` line, `alt:` its alt text (`alt title:` its title), a group's members, and `⚑` lines, what a viewer would see wrong",
+      "- Under a piece, two spaces a level: its paragraphs (`{anchor} • words`, or `{anchor} 1. words` in a numbered list: the deck draws the mark; indent a line to change its level), a table's rows (`| {anchor} words | {anchor} words |`), a chart's title, categories, series (`(empty)` empties one point; one may end `· colour accent1`, `· as line`, `· on second axis`, `· data labels`), `text size:`, `axes \"Month\" / \"Sales\"`, `data labels`, `legend: none` (bottom, top, left, right), `gridlines: none`, `number format: 0.0%`, `value axis: 0 to auto`, `stacked`, `100% stacked`, `alt:`, a group's members, and `⚑` lines, what a viewer would see wrong",
     ),
     advice(", to fix where your save made it or the request asks"),
     fact("."),

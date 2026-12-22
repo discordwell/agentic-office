@@ -13,6 +13,7 @@ import {
 import {
   formatA1,
   type ChartFirstAt,
+  type ChartGridlines,
   type ChartKind,
   type ChartLegendAt,
   type ChartStack,
@@ -21,6 +22,7 @@ import {
 import { LEGEND_WORDS } from "../../core/charts/index.ts";
 import type { ChartModel, WorkbookModel } from "../../core/sml/index.ts";
 import { asksOf, asksStart, asksWords, seriesAsks, type SeriesAsks } from "../chart-series-asks.ts";
+import { endsOf, endsText, GRIDLINES, isGridlines, settingOf, type Setting } from "../chart-settings.ts";
 
 export interface ChartSeries {
   readonly values: string;
@@ -49,6 +51,11 @@ export interface ChartParts {
   readonly firstAt: ChartFirstAt | null;
   /** Each point's value written at it; false for a chart where only some series write theirs. */
   readonly labelled: boolean;
+  /** The axes its gridlines run from; null: its values', no axes, or a new chart's default. */
+  readonly gridlines: ChartGridlines | null;
+  /** Where its value axis starts and ends, `0 to auto`, and its second one; null where the application sets both. */
+  readonly ends: string | null;
+  readonly secondEnds: string | null;
   /** Its alternative text; null for none. */
   readonly alt: string | null;
 }
@@ -80,10 +87,16 @@ export const CHARTS_HEAD: readonly GuideLine[] = [
     "# `, as line` after a series draws it as a line among a column chart's columns, `, on second axis` on an axis of its own at the right (a rate beside amounts),",
   ),
   fact(
+    "# `, colour C0504D` or `, colour accent2` after a series draws it in that colour, `, data labels` writes its values alone,",
+  ),
+  fact(
     '# `axes "Month" / "Sales"` (`none` for an axis with no title; a third for the second axis), `values as $#,##0` (the code its value axis and data labels draw in),',
   ),
   fact(
     "# `data labels` (each point's value written at it), `alt \"Sales fell in May\"` (what it says, for a reader who cannot see it),",
+  ),
+  fact(
+    "# `value axis 0 to 100` (its least and greatest value, `auto` for Excel's own; `second value axis 0 to 1`), `gridlines none` (values, categories, both),",
   ),
   fact(
     "# `legend bottom` (top, left, right, top right, none), `labels low` (the category axis's labels: low, high, none, next to axis),",
@@ -132,6 +145,9 @@ export function chartText(n: number | null, p: ChartParts): string {
     ...(p.axes === null && p.second === null ? [] : [`axes ${titles.map(quoted).join(" / ")}`]),
     ...(p.labelled ? [LABELLED] : []),
     ...(p.numberFormat === null ? [] : [`values as ${p.numberFormat}`]),
+    ...(p.ends === null ? [] : [`value axis ${p.ends}`]),
+    ...(p.secondEnds === null ? [] : [`second value axis ${p.secondEnds}`]),
+    ...(p.gridlines === null ? [] : [`gridlines ${p.gridlines}`]),
     ...(legend === null ? [] : [`legend ${legend}`]),
     ...(p.labels === null ? [] : [`labels ${LABEL_WORDS[p.labels]}`]),
     ...(p.stack === null ? [] : [STACK_WORDS[p.stack]]),
@@ -146,6 +162,18 @@ const legendOf = (v: string | null): ChartLegendAt | null =>
 const labelsOf = (v: string | null): ChartTickLabels | null =>
   v !== null && v !== "nextTo" && v in LABEL_WORDS ? (v as ChartTickLabels) : null;
 
+const endsIn = (e: ChartModel["ends"]): string | null => (e === null || (e.min === null && e.max === null) ? null : endsText(e.min, e.max));
+
+/** What the line of a chart's series says of it beside its cells. */
+function asksIn(c: ChartModel, kind: ChartKind, i: number): SeriesAsks {
+  const s = c.looks[i];
+  return {
+    ...asksOf(kind, c.places?.[i]),
+    ...(s?.labels === true && !c.labelled ? { labels: true } : {}),
+    ...(s?.colour == null ? {} : { colour: s.colour }),
+  };
+}
+
 function partsOf(c: ChartModel): ChartParts | null {
   const { kind } = c;
   if (kind === null) return null;
@@ -155,7 +183,7 @@ function partsOf(c: ChartModel): ChartParts | null {
     at: c.at === null ? null : formatA1(c.at, null),
     categories: plain(c.series[0]?.categories ?? null),
     series: c.series.flatMap((s, i) =>
-      s.values === null ? [] : [{ values: plain(s.values) ?? "", name: plain(s.name), asks: asksOf(kind, c.places?.[i]) }],
+      s.values === null ? [] : [{ values: plain(s.values) ?? "", name: plain(s.name), asks: asksIn(c, kind, i) }],
     ),
     axes: c.axes,
     second: c.secondTitle,
@@ -165,6 +193,9 @@ function partsOf(c: ChartModel): ChartParts | null {
     stack: c.stack,
     firstAt: c.firstAt,
     labelled: c.labelled,
+    gridlines: c.gridlines === GRIDLINES[0] ? null : c.gridlines,
+    ends: endsIn(c.ends),
+    secondEnds: endsIn(c.secondEnds),
     alt: c.alt,
   };
 }
@@ -209,7 +240,7 @@ export function parseChart(line: string): { n: number | null; parts: ChartParts 
   const kind = KINDS.find((k) => k === m[2]);
   if (kind === undefined) return `"${m[2] ?? ""}" is no kind of chart: write ${KINDS.slice(0, -1).join(", ")} or ${KINDS.at(-1) ?? ""}${COMBINED.test(line) ? "; a line among columns is a `column` chart whose series is written `series C2:C9 named C1, as line`" : ""}`;
   const [first = "", ...rest] = parted(m[3] ?? "", " · ");
-  const parts: { -readonly [K in keyof ChartParts]: ChartParts[K] } = {
+  const parts: Draft = {
     kind,
     title: unquoted(first),
     at: null,
@@ -223,38 +254,45 @@ export function parseChart(line: string): { n: number | null; parts: ChartParts 
     stack: null,
     firstAt: null,
     labelled: false,
+    gridlines: null,
+    ends: null,
+    secondEnds: null,
     alt: null,
   };
   for (const seg of rest) {
-    const [word = "", ...tail] = seg.trim().split(" ");
-    const value = tail.join(" ").trim();
-    const look = lookPart(word, value);
-    const stack = keyOf(STACK_WORDS, seg.trim());
-    const last = parts.series.at(-1);
-    const more = last === undefined ? null : seriesAsks(seg);
-    if (typeof look === "string") return look;
-    if (look !== null) Object.assign(parts, look);
-    else if (last !== undefined && more?.left === "")
-      parts.series = [...parts.series.slice(0, -1), { ...last, asks: { ...last.asks, ...more.asks } }];
-    else if (stack !== undefined) parts.stack = stack;
-    else if (seg.trim() === LABELLED) parts.labelled = true;
-    else if (word === "first" && (value === "at top" || value === "at bottom"))
-      parts.firstAt = value === "at top" ? "top" : "bottom";
-    else if (word === "at") parts.at = value;
-    else if (word === "categories") parts.categories = unquoted(value);
-    else if (word === "series") {
-      const s = seriesPart(value);
-      if (typeof s === "string") return s;
-      parts.series = [...parts.series, s];
-    } else if (word === "axes") {
-      const axes = axesPart(value);
-      if (typeof axes === "string") return axes;
-      Object.assign(parts, axes);
-    } else if (word === "values" && tail[0] === "as") parts.numberFormat = tail.slice(1).join(" ");
-    else
-      return `"${seg.trim()}" is no part of a chart line: at, categories, series, axes, values as, legend, labels, data labels, stacked, 100% stacked, first at top, first at bottom, alt`;
+    const why = takePart(parts, seg.trim());
+    if (why !== null) return why;
   }
   return { n: m[1] === undefined ? null : Number(m[1]), parts };
+}
+
+type Draft = { -readonly [K in keyof ChartParts]: ChartParts[K] };
+
+/** Takes a part of a chart line into its draft; why it reads as none, or null. */
+function takePart(parts: Draft, seg: string): string | null {
+  const [word = "", ...tail] = seg.split(" ");
+  const value = tail.join(" ").trim();
+  const stack = keyOf(STACK_WORDS, seg);
+  const last = parts.series.at(-1);
+  const more = seriesAsks(seg);
+  const whole = Object.keys(more.asks).join() === "labels";
+  if (last !== undefined && more.left === "" && seg !== "" && !whole)
+    parts.series = [...parts.series.slice(0, -1), { ...last, asks: { ...last.asks, ...more.asks } }];
+  else if (stack !== undefined) parts.stack = stack;
+  else if (word === "first" && (value === "at top" || value === "at bottom"))
+    parts.firstAt = value === "at top" ? "top" : "bottom";
+  else if (word === "at") parts.at = value;
+  else if (word === "categories") parts.categories = unquoted(value);
+  else if (word === "series") {
+    const s = seriesPart(value);
+    if (typeof s === "string") return s;
+    parts.series = [...parts.series, s];
+  } else {
+    const look = word.replace(/:$/u, "") === "axes" ? axesPart(value) : lookPart(word.replace(/:$/u, ""), value, seg);
+    if (typeof look === "string") return look;
+    Object.assign(parts, look);
+  }
+  return null;
 }
 
 /** The words of `s` parted at each `by` outside quotes; `marks` are what quotes them. */
@@ -299,26 +337,53 @@ function seriesPart(value: string): ChartSeries | string {
   };
 }
 
-/** A `legend`, `labels` or `alt` part's value, why it reads as none, or null for another part. */
-function lookPart(
-  word: string,
-  value: string,
-): Pick<ChartParts, "legend"> | Pick<ChartParts, "labels"> | Pick<ChartParts, "alt"> | string | null {
-  if (word === "legend") {
-    const at = value === "none" ? "none" : keyOf(LEGEND_WORDS, value);
-    return at === undefined
-      ? `"legend ${value}": a legend sits ${Object.values(LEGEND_WORDS).join(", ")}, or none`
-      : { legend: at };
-  }
+/** What a part that sets something of the chart beside its data sets, or why it reads as none. */
+function lookPart(word: string, value: string, seg: string): Partial<ChartParts> | string {
   if (word === "alt") {
     const alt = unquoted(value);
     return alt === ""
       ? `"alt ${value}": write what the chart says, \`alt "Sales fell in May"\`, or leave the part out for none`
       : { alt };
   }
-  if (word !== "labels") return null;
-  const at = keyOf(LABEL_WORDS, value);
-  return at === undefined
-    ? `"labels ${value}": the category axis's labels sit ${Object.values(LABEL_WORDS).join(", ")}; \`${LABELLED}\` writes each point's value at it`
-    : { labels: at };
+  if (word === "labels") {
+    const at = keyOf(LABEL_WORDS, value);
+    return at === undefined
+      ? `"labels ${value}": the category axis's labels sit ${Object.values(LABEL_WORDS).join(", ")}; \`${LABELLED}\` writes each point's value at it`
+      : { labels: at };
+  }
+  const set = settingOf(seg);
+  return set === null
+    ? `"${seg}" is no part of a chart line: at, categories, series, axes, values as, value axis, gridlines, legend, labels, data labels, stacked, 100% stacked, first at top, first at bottom, alt`
+    : setPart(set, seg);
+}
+
+const AXES_FORM = "an axis' title is a part of `axes \"Month\" / \"Sales\"`, the category axis's first, the value axis's next, and the second value axis's third";
+
+/** The part a setting is, or why its value is none. */
+function setPart({ key, value }: Setting, seg: string): Partial<ChartParts> | string {
+  switch (key) {
+    case "legend": {
+      const at = value === "none" ? "none" : keyOf(LEGEND_WORDS, value);
+      return at === undefined ? `"${seg}": a legend sits ${Object.values(LEGEND_WORDS).join(", ")}, or none` : { legend: at };
+    }
+    case "gridlines":
+      return isGridlines(value) ? { gridlines: value } : `"${seg}" is no part of a chart line: gridlines run from the values, the categories, both or none, as \`gridlines none\``;
+    case "data labels":
+      return value === "on" || value === "none"
+        ? { labelled: value === "on" }
+        : `"${seg}": \`${LABELLED}\` writes each point's value at it, and \`no ${LABELLED}\` takes them off`;
+    case "value axis":
+    case "second value axis": {
+      const ends = endsOf(value);
+      if (typeof ends === "string") return `"${seg}": ${ends}`;
+      const text = ends.min === null && ends.max === null ? null : endsText(ends.min, ends.max);
+      return key === "value axis" ? { ends: text } : { secondEnds: text };
+    }
+    case "number format":
+      return { numberFormat: value };
+    case "title":
+      return { title: unquoted(value) };
+    default:
+      return `"${seg}": ${AXES_FORM}`;
+  }
 }

@@ -2,14 +2,14 @@
 // categories and values are read together once all its lines are known (chart-lists.ts).
 import type { ChartStack } from "@agentic-office/types";
 import type { SeriesAsks } from "../chart-series-asks.ts";
+import { settingOf } from "../chart-settings.ts";
 import { chartLists, seriesLine } from "./chart-lists.ts";
 import { chartWhole } from "./chart-rows.ts";
 import type { Line } from "./new-lines.ts";
-import { AXIS_KEY, FORMAT_KEY, lineTail, SIZES_KEY, STACK_LINES } from "./parse-line.ts";
+import { lineTail, SIZES_KEY, STACK_LINES } from "./parse-line.ts";
 import type { ChartNode, Known } from "./tree.ts";
 
-const CHART_KEY =
-  /^(title|categories|legend|text size|number format|value axis|(?:category|second value|value|date|series) axis title): ?(.*)$/u;
+const CHART_KEY = /^(categories|text size|(?:date|series) axis title): ?(.*)$/u;
 
 /** Where a chart's categories' names stand; any other `labels` line is none of its. */
 const LABELS = /^labels:? *(low|high|none|next to axis)$/u;
@@ -30,6 +30,9 @@ export interface ChartDraft {
   sizes: ChartNode["sizes"];
   numberFormat: ChartNode["numberFormat"];
   valueAxis: ChartNode["valueAxis"];
+  secondAxis: ChartNode["secondAxis"];
+  gridlines: ChartNode["gridlines"];
+  labelled: ChartNode["labelled"];
   tickLabels: ChartNode["tickLabels"];
   stack: ChartNode["stack"];
   more: boolean;
@@ -45,6 +48,9 @@ export const chartDraft = (): ChartDraft => ({
   sizes: null,
   numberFormat: null,
   valueAxis: null,
+  secondAxis: null,
+  gridlines: null,
+  labelled: null,
   tickLabels: null,
   stack: null,
   more: false,
@@ -80,16 +86,44 @@ export function chartLine(chart: ChartDraft, l: Line): boolean {
     return true;
   }
   const m = CHART_KEY.exec(l.s);
-  if (m === null) return false;
+  if (m === null) return setLine(chart, l);
   const [key, value] = [m[1] ?? "", m[2] ?? ""];
-  if (key === "title") chart.title = { text: lineTail(value), line: l.n };
-  else if (key === "legend") chart.legend = { text: value.trim(), line: l.n };
-  else if (key === SIZES_KEY) chart.sizes = { text: value.trim(), line: l.n };
-  else if (key === FORMAT_KEY) chart.numberFormat = { text: value.trim(), line: l.n };
-  else if (key === AXIS_KEY) chart.valueAxis = { text: value.trim(), line: l.n };
+  if (key === SIZES_KEY) chart.sizes = { text: value.trim(), line: l.n };
   else if (key === "categories") chart.categories = { typed: value, line: l.n };
-  else if (key.endsWith("axis title"))
-    chart.axes.push({ axis: key.replace(/ axis title$/u, ""), text: lineTail(value), line: l.n });
+  else chart.axes.push({ axis: key.replace(/ axis title$/u, ""), text: lineTail(value), line: l.n });
+  return true;
+}
+
+/** The field of a chart each setting's value goes in; a title's and an axis title's words are read on their own. */
+const FIELDS = {
+  legend: "legend",
+  gridlines: "gridlines",
+  "data labels": "labelled",
+  "value axis": "valueAxis",
+  "second value axis": "secondAxis",
+  "number format": "numberFormat",
+} as const;
+
+/** Words a line may put in quotes, as a workbook's charts.md does. */
+const unquoted = (s: string): string => /^"([^"]*)"$/u.exec(s)?.[1] ?? s;
+
+/** Takes a line that sets something of the chart beside its data into its draft; false for any other. */
+function setLine(chart: ChartDraft, l: Line): boolean {
+  const axes = /^axes:? (.+)$/iu.exec(l.s)?.[1]?.split(" / ");
+  if (axes !== undefined) {
+    ["category", "value", "second value"].forEach((axis, i) => {
+      const text = axes[i]?.trim();
+      if (text !== undefined) chart.axes.push({ axis, text: lineTail(unquoted(text)), line: l.n });
+    });
+    return true;
+  }
+  const set = settingOf(l.s);
+  if (set === null) return false;
+  const { key, value } = set;
+  if (key === "title") chart.title = { text: lineTail(value), line: l.n };
+  else if (key === "category axis title" || key === "value axis title" || key === "second value axis title")
+    chart.axes.push({ axis: key.replace(/ axis title$/u, ""), text: lineTail(unquoted(value)), line: l.n });
+  else chart[FIELDS[key]] = { text: value, line: l.n };
   return true;
 }
 

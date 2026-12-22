@@ -2,6 +2,7 @@
 // whose language also becomes its words' proofing language; and a chart's look.
 import type { ChartSizePart, NamedPlace } from "./deck-compose.ts";
 import type { AnchorId } from "./ids.ts";
+import type { ChartDress, NamedLabels } from "./chart-dress.ts";
 import type { ChartLegendAt, ChartStack, ChartTickLabels } from "./sheet.ts";
 
 /**
@@ -24,6 +25,9 @@ export interface ChartLookOp {
   readonly legend?: ChartLegendAt | null;
   /** Where the names of its categories stand. */
   readonly tickLabels?: ChartTickLabels;
+  readonly dress?: ChartDress;
+  /** Each named series' values written at its points, or taken off. */
+  readonly labels?: readonly NamedLabels[];
 }
 
 /** A table's first row marked as the header row a screen reader announces with each cell, or unmarked. */

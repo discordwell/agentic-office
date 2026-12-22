@@ -14,7 +14,7 @@ import { paintOf } from "./paint.ts";
 import { A } from "./read.ts";
 
 /** A series' children after its c:dLbls, in any chart type's order. */
-const AFTER_LABELS = ["trendline", "errBars", "cat", "val", "xVal", "yVal", "shape", "smooth", "extLst"];
+export const AFTER_LABELS: readonly string[] = ["trendline", "errBars", "cat", "val", "xVal", "yVal", "shape", "smooth", "extLst"];
 /** A c:dLbls's children after c:showVal. */
 const AFTER_SHOW = ["showCatName", "showSerName", "showPercent", "showBubbleSize", "separator", "showLeaderLines", "leaderLines", "extLst"];
 
