@@ -59,6 +59,8 @@ export interface WrongDay {
 
 /** The dates of a text whose day of the week is another's, in the text's order. */
 export function wrongDays(text: string): WrongDay[] {
+  // Every form ends in a year; the search for the forms of all languages takes seconds on a long file without one.
+  if (!/\d{4}/u.test(text)) return [];
   // A mark for bold or italic round the day alone stands between it and its date in a folder's line.
   const plain = text.replace(/\*+/gu, "");
   const out = new Map<string, WrongDay>();
