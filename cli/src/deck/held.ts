@@ -295,7 +295,8 @@ function paraHeld(s: Sides, box: string | null, x: Para): Found {
     return not(null);
   }
   const d = all.find((y) => y.anchor === x.anchor);
-  if (d === undefined) return not(null);
+  // A title or notes whose one paragraph has no words show no line for it.
+  if (d === undefined) return is(x.text.trim() === "" && !all.some((y) => y.box === box && y.text.trim() !== ""), null);
   const said = lineWords(s, unbulleted(x.text, d.text), d.text, d.anchor);
   if (!said.holds) return said;
   if (d.level !== x.level) return not(`level ${d.level}`);
