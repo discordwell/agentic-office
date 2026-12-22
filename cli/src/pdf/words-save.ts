@@ -4,13 +4,17 @@
 // prints again.
 import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
+import { dirname } from "node:path";
 import type { RefusalReason } from "@agentic-office/contracts";
 import { changePdfWords, type PdfWords } from "@agentic-office/service/session/pdf";
 import {
+  newNow,
+  newWhy,
   pageWordsDiff,
   reasonWords,
   wordsNow,
   wordsWhy,
+  type FreshLine,
   type WordsLine,
   type WordsProblem,
 } from "@agentic-office/service/ao/pdf";
@@ -20,10 +24,12 @@ import { readUndos, writeUndos, type HostRecord, type Paths } from "@agentic-off
 import { textIn } from "../laid.ts";
 import type { Ports } from "../ports.ts";
 import { editedPages, type PdfBase } from "./folder.ts";
+import { machineFonts } from "./machine-fonts.ts";
 import { listed } from "./pages-receipt.ts";
 
 export interface WordsAsked {
   readonly lines: readonly WordsLine[];
+  readonly fresh: readonly FreshLine[];
   readonly problems: readonly WordsProblem[];
   /** The page files the agent took away: the layout puts each back. */
   readonly gone: readonly string[];
@@ -40,6 +46,7 @@ export function wordsAsked(p: Paths, base: PdfBase): WordsAsked | null {
   });
   return {
     lines: read.flatMap((d) => d.lines),
+    fresh: read.flatMap((d) => d.fresh),
     problems: read.flatMap((d) => d.problems),
     gone: paths.filter((path) => textIn(p.folder, path) === null),
   };
@@ -71,34 +78,66 @@ async function committed(p: Paths, host: HostRecord, w: Extract<PdfWords, { k: "
   return true;
 }
 
-export async function saveWords(p: Paths, host: HostRecord, asked: WordsAsked, ports: Ports): Promise<WordsSaved> {
+interface At {
+  readonly path: string;
+  readonly line: number;
+}
+const at = (l: At): string => `${l.path} line ${l.line}`;
+
+/** Each line asked for with its answer: what the page prints now, or why the line was not written. */
+function answered(asked: WordsAsked, r: PdfWords, name: string): { done: { page: number; fresh: boolean; text: string }[]; not: string[] } {
+  if (r.k === "refused" || r.k === "failed") return { done: [], not: [] };
+  const done: { page: number; fresh: boolean; text: string }[] = [];
+  const not: string[] = [];
+  for (const l of asked.lines) {
+    const a = r.answers.find((x) => x.asked === l.asked);
+    if (a === undefined) continue;
+    if ("refused" in a) not.push(`  ${at(l)}: ${wordsWhy(a.refused, name)}.`);
+    else if (a.done.length > 0) done.push({ page: l.asked.page, fresh: false, text: `  ${at(l)}: ${wordsNow(a)}.` });
+  }
+  for (const l of asked.fresh) {
+    const a = r.printed.find((x) => x.line === l.asked);
+    if (a === undefined) continue;
+    if ("refused" in a) not.push(`  ${at(l)}: ${newWhy(a.refused, l.asked)}.`);
+    else done.push({ page: l.asked.page, fresh: true, text: `  ${at(l)}: ${newNow(a)}.` });
+  }
+  return { done, not };
+}
+
+/** What the save says first of the words it wrote. */
+function headOf(name: string, done: readonly { readonly page: number; readonly fresh: boolean }[]): string {
+  const pages = [...new Set(done.map((d) => d.page))];
+  const [changed, fresh] = [done.some((d) => !d.fresh), done.some((d) => d.fresh)];
+  const what = changed && fresh ? "words changed and put in" : fresh ? "new words" : "words changed";
+  const letters = changed ? ", in the page's own letters" : "";
+  const [the, it] = pages.length === 1 ? ["the page", "it"] : ["the pages", "them"];
+  return `Saved ${name}: ${what} in print on ${listed(pages.map((n) => `page ${n}`))}${letters}. The file is written whole, so no earlier look of ${the} stays in it, and drawn before and after, nothing else of ${it} differs:`;
+}
+
+export async function saveWords(
+  p: Paths,
+  host: HostRecord,
+  asked: WordsAsked,
+  ports: Ports,
+  env: NodeJS.ProcessEnv,
+): Promise<WordsSaved> {
   const version = new DiskVersionDoor(p, host.file, null).onDisk().version;
   const r: PdfWords =
-    asked.lines.length === 0
-      ? { k: "nothing", answers: [] }
+    asked.lines.length + asked.fresh.length === 0
+      ? { k: "nothing", answers: [], printed: [] }
       : await changePdfWords(
           { bytes: new Uint8Array(readFileSync(p.file)), version },
-          asked.lines.map((l) => l.asked),
+          { changed: asked.lines.map((l) => l.asked), fresh: asked.fresh.map((l) => l.asked) },
           {
             engine: ports.of("pdf").pdfium,
             sidecar: aoHost().sidecar(p.file),
             entropy: { bytes: (n) => new Uint8Array(randomBytes(n)) },
+            fonts: machineFonts(dirname(p.file), env),
           },
         );
   const kept = r.k !== "written" || (await committed(p, host, r));
-  const answers = !kept || r.k === "refused" || r.k === "failed" ? [] : r.answers;
-  const at = (l: { readonly path: string; readonly line: number }): string => `${l.path} line ${l.line}`;
-  const done = asked.lines.flatMap((l) => {
-    const a = answers.find((x) => x.asked === l.asked);
-    return a !== undefined && "done" in a && a.done.length > 0 ? [{ l, a }] : [];
-  });
-  const not = [
-    ...asked.lines.flatMap((l) => {
-      const a = answers.find((x) => x.asked === l.asked);
-      return a !== undefined && "refused" in a ? [`  ${at(l)}: ${wordsWhy(a.refused, p.name)}.`] : [];
-    }),
-    ...asked.problems.map((x) => `  ${at(x)}: ${x.why}.`),
-  ];
+  const { done, not: refused } = kept ? answered(asked, r, p.name) : { done: [], not: [] };
+  const not = [...refused, ...asked.problems.map((x) => `  ${at(x)}: ${x.why}.`)];
   const whole = !kept
     ? `${p.name} changed on disk while ao read it`
     : r.k === "refused"
@@ -106,24 +145,19 @@ export async function saveWords(p: Paths, host: HostRecord, asked: WordsAsked, p
       : r.k === "failed"
         ? `ao's own check found that ${r.why}`
         : null;
-  const paths = [...new Set([...asked.lines, ...asked.problems].map((l) => l.path))];
-  const pages = [...new Set(done.map((d) => d.l.asked.page))];
+  const paths = [...new Set([...asked.lines, ...asked.fresh, ...asked.problems].map((l) => l.path))];
+  const said = listed(paths);
   return {
     written: r.k === "written" && kept,
     all: whole === null && not.length === 0 && asked.gone.length === 0,
     lines: [
-      ...(done.length === 0
-        ? []
-        : [
-            `Saved ${p.name}: words changed in print on ${listed(pages.map((n) => `page ${n}`))}, in the page's own letters. The file is written whole, so no earlier look of ${pages.length === 1 ? "the page" : "the pages"} stays in it, and drawn before and after, nothing else of ${pages.length === 1 ? "it" : "them"} differs:`,
-            ...done.map(({ l, a }) => `  ${at(l)}: ${wordsNow(a)}.`),
-          ]),
+      ...(done.length === 0 ? [] : [headOf(p.name, done), ...done.map((d) => d.text)]),
       ...(whole === null
         ? []
-        : [`Not saved: ${whole}, so no printed word was changed, and ${listed(paths)} ${paths.length === 1 ? "is" : "are"} as laid out again.`]),
+        : [`Not saved: ${whole}, so no printed word was changed, and ${said} ${paths.length === 1 ? "is" : "are"} as laid out again.`]),
       ...(not.length === 0
         ? []
-        : [`Not written, and ${listed(paths)} ${paths.length === 1 ? "holds" : "hold"} what the page prints again:`, ...not]),
+        : [`Not written, and ${said} ${paths.length === 1 ? "holds" : "hold"} what the page prints again:`, ...not]),
       ...asked.gone.map((path) => `${path} was gone, and is put back: to take words off a page, take them out of its lines.`),
     ],
   };

@@ -12,10 +12,12 @@ import {
   asPlanned,
   changeWords,
   sameOutside,
+  type Asked,
   type AskedAnswer,
-  type AskedLine,
   type WordsChange,
 } from "../../core/pdf/words/index.ts";
+import type { NewAnswer } from "../../core/pdf/print/index.ts";
+import type { MachineFonts } from "../../core/pdf/print/shelf.ts";
 import { asPackage, openVersion, openWith } from "./open.ts";
 
 export type PdfWords =
@@ -24,9 +26,10 @@ export type PdfWords =
       readonly bytes: Uint8Array;
       readonly anchors: AnchorMap<PdfAnchorEntry>;
       readonly answers: readonly AskedAnswer[];
+      readonly printed: readonly NewAnswer[];
     }
   /** No line asked for could be written; each says why. */
-  | { readonly k: "nothing"; readonly answers: readonly AskedAnswer[] }
+  | { readonly k: "nothing"; readonly answers: readonly AskedAnswer[]; readonly printed: readonly NewAnswer[] }
   /** The file's rights forbid a change of its text. */
   | { readonly k: "refused"; readonly reason: RefusalReason }
   /** What was written does not read or draw as it should, so it is not kept. */
@@ -36,6 +39,8 @@ interface Opening {
   readonly engine: PdfEngine;
   readonly sidecar: DocSidecarStore;
   readonly entropy: Entropy;
+  /** The fonts new lines may be set in, where the file has none that holds their letters. */
+  readonly fonts: MachineFonts;
 }
 
 /** The changes written into a file of its own, whole. */
@@ -59,7 +64,7 @@ async function wrong(
       if (!asPlanned(letters, await b.engine.chars(index)))
         return `page ${index + 1} does not read as asked once written`;
       if (page !== undefined && !(await sameOutside(a.engine, b.engine, page, index, boxes)))
-        return `page ${index + 1} would be drawn differently outside the changed words`;
+        return `page ${index + 1} would be drawn differently outside its new words`;
     }
     return null;
   } finally {
@@ -70,7 +75,7 @@ async function wrong(
 
 export async function changePdfWords(
   file: { readonly bytes: Uint8Array; readonly version: VersionId },
-  asks: readonly AskedLine[],
+  asks: Asked,
   o: Opening,
 ): Promise<PdfWords> {
   const mine = await openVersion(file.bytes, file.version, o);
@@ -82,13 +87,13 @@ export async function changePdfWords(
   if (forbidden !== null) return { k: "refused", reason: forbidden };
   const read = await openPdf(file.bytes, o.engine);
   if (!read.ok) return { k: "failed", why: asPackage(read.refusal).detail };
-  const c = await changeWords(doc, model, read.engine, asks).finally(() => read.engine.close());
-  if (c.changes.length === 0) return { k: "nothing", answers: c.answers };
+  const c = await changeWords(doc, model, read.engine, asks, o.fonts).finally(() => read.engine.close());
+  if (c.changes.length === 0) return { k: "nothing", answers: c.answers, printed: c.printed };
   const bytes = await written(doc, model, c);
   if (bytes === null) return { k: "failed", why: "the file written whole does not read back" };
   const now = await openWith(bytes, o.engine, carryPdfAnchors(anchors), doc);
   if (!now.ok) return { k: "failed", why: asPackage(now.refusal).detail };
   const why = await wrong({ bytes: file.bytes, model }, bytes, c, o.engine);
   if (why !== null) return { k: "failed", why };
-  return { k: "written", bytes, anchors: now.state.anchors, answers: c.answers };
+  return { k: "written", bytes, anchors: now.state.anchors, answers: c.answers, printed: c.printed };
 }

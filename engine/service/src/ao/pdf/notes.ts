@@ -203,7 +203,8 @@ export const NOTE_FORMS: readonly GuideLine[] = [
   fact(
     "# centre; `, N pt` sets its size, `, numbered` counts up the number TEXT ends with. Edit or delete its line to",
   ),
-  fact("# change or remove it."),
+  fact("# change or remove it. New words on one page are a new line of its pages/NN.md, like the line before it, or"),
+  fact("# as `{N% down, N% across, N pt, red} text` says."),
 ];
 
 /**

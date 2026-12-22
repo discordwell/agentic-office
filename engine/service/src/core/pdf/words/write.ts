@@ -15,7 +15,6 @@ import {
   pdfStream,
   sameValue,
   withKey,
-  type ObjectChange,
   type ObjectDoc,
   type PdfValue,
 } from "../objects/index.ts";
@@ -206,18 +205,18 @@ class PageWrite {
   }
 }
 
-/** The page `node` with its show operators and marks changed; `next` gives each new object its number. */
+/** The dictionary of page `node` with its show operators and marks changed; `next` gives each new object its number. */
 export function pageWritten(
   doc: ObjectDoc,
   node: PageNode,
   change: { readonly shows: readonly ShowEdit[]; readonly splices: readonly Splice[] },
   next: (value: PdfValue) => ObjRef,
-): ObjectChange {
+): PdfValue {
   const w = new PageWrite(doc, node, next);
   for (const s of change.splices) w.splice(s);
   for (const { show, moves, puts } of change.shows) {
     const named = puts.map((p) => ({ ...p, named: p.own ? null : w.fontName(show.in, p.font) }));
     w.splice({ in: show.in, at: show.at, end: show.end, text: rewritten(show, { moves, puts: named }) });
   }
-  return { ref: node.ref, value: w.page({ t: "dict", v: node.dict }), why: "stamp" };
+  return w.page({ t: "dict", v: node.dict });
 }

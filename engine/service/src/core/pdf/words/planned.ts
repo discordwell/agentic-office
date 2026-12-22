@@ -36,6 +36,14 @@ export function boxesOf(p: Page, c: LineChange): Rect[] {
   return [{ x0: x0 - ink, top: top - more, x1: x1 + ink, bottom: bottom + less }];
 }
 
+/** Where the words of a level line stand once it is changed. */
+export function nowOf(p: Page, c: LineChange): Rect[] {
+  const l = p.page.lines[c.line.line];
+  if (l === undefined || c.dir !== 0) return [];
+  const { x0, x1, top, bottom } = l.rect;
+  return c.laid.words.map((w) => ({ x0: Math.min(x0, w.from), x1: Math.max(x1, w.to), top, bottom }));
+}
+
 /**
  * The letters a page is to show once its lines are changed: each it showed, moved or gone, and the new ones. A letter
  * of a changed line, or of a show operator in `placed`, is read where its glyph stands; another where it was read.

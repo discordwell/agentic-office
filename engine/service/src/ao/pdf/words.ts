@@ -4,6 +4,8 @@
 import type { PdfProjection } from "@agentic-office/contracts";
 import type { AskedAnswer, AskedLine, WordsRefusal } from "../../core/pdf/words/index.ts";
 import { kept } from "../../core/pdf/words/diff.ts";
+import type { NewLine } from "../../core/pdf/print/index.ts";
+import { NEW_FORMS, newLineOf } from "./new-lines.ts";
 
 /** Whether a page's words may be changed in its file: a signature covers them, in a signed one. */
 export const wordsEditable = (x: PdfProjection): boolean =>
@@ -21,8 +23,15 @@ export interface WordsLine {
   readonly line: number;
   readonly asked: AskedLine;
 }
+/** A line the agent put into a page's file. */
+export interface FreshLine {
+  readonly path: string;
+  readonly line: number;
+  readonly asked: NewLine;
+}
 export interface PageWordsDiff {
   readonly lines: readonly WordsLine[];
+  readonly fresh: readonly FreshLine[];
   readonly problems: readonly WordsProblem[];
 }
 
@@ -33,20 +42,88 @@ const SAID = /^\((?:the form's \d+ fields here are in fields\.md|a scan: no text
 const MARKS = /\*\*|~~|<\/?[a-z]+>|^#+ /iu;
 const bare = (l: string): string => l.replace(/\s+/gu, " ").trim();
 
-/** For each line of `was` the line of `now` that stands for it: the same, or in a run of changed ones the next; -1 gone. */
+const wordsIn = (l: string): string[] => (/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u.test(l) ? [...l.replace(/\s/gu, "")] : l.split(" "));
+/** How much of two lines is the same, 0 to 1. */
+function alike(a: string, b: string): number {
+  const [x, y] = [wordsIn(a), wordsIn(b)];
+  const left = [...y];
+  const same = x.filter((w) => {
+    const k = left.indexOf(w);
+    if (k >= 0) left.splice(k, 1);
+    return k >= 0;
+  });
+  return (2 * same.length) / Math.max(1, x.length + y.length);
+}
+
+/** Of a run of changed lines, the new one each old one is now, in order, as much alike as can be; -1 for one gone. */
+function matched(was: readonly string[], now: readonly string[]): number[] {
+  if (was.length === now.length) return was.map((_, k) => k);
+  const best = Array.from({ length: was.length + 1 }, () => Array<number>(now.length + 1).fill(0));
+  const at = (i: number, k: number): number => best[i]?.[k] ?? 0;
+  // A line is likelier changed beyond likeness than gone where another stands in its place.
+  const pair = (i: number, k: number): number => 0.01 + alike(was[i] ?? "", now[k] ?? "");
+  for (let i = was.length - 1; i >= 0; i--)
+    for (let k = now.length - 1; k >= 0; k--) {
+      const row = best[i];
+      if (row !== undefined) row[k] = Math.max(pair(i, k) + at(i + 1, k + 1), at(i + 1, k), at(i, k + 1));
+    }
+  const out: number[] = was.map(() => -1);
+  for (let i = 0, k = 0; i < was.length && k < now.length;) {
+    if (at(i, k) === pair(i, k) + at(i + 1, k + 1)) out[i++] = k++;
+    else if (at(i, k) === at(i + 1, k)) i++;
+    else k++;
+  }
+  return out;
+}
+
+/** A page's own line that says it prints nothing: any words in its place are new. */
+const NONE = "(no text)";
+
+/** For each line of `was` the line of `now` that stands for it, -1 for one gone; and the lines of `now` that are new. */
 function paired(was: readonly string[], now: readonly string[]): { at: number[]; added: number[] } {
   const at = kept(was.map(bare), now.map(bare));
-  const taken = new Set(at.filter((k) => k >= 0));
-  let from = 0;
-  at.forEach((k, i) => {
-    if (k >= 0) {
-      from = k + 1;
-      return;
+  for (let i = 0; i < was.length;) {
+    if ((at[i] ?? -1) >= 0) {
+      i++;
+      continue;
     }
-    if (from < now.length && !taken.has(from)) at[i] = from++;
-  });
+    let end = i;
+    while (end < was.length && (at[end] ?? -1) < 0) end++;
+    const from = Math.max(-1, ...at.slice(0, i)) + 1;
+    const to = at[end] ?? now.length;
+    const [old, fresh] = [
+      Array.from({ length: end - i }, (_, k) => i + k).filter((k) => was[k] !== NONE && bare(was[k] ?? "") !== ""),
+      Array.from({ length: to - from }, (_, k) => from + k).filter((k) => bare(now[k] ?? "") !== ""),
+    ];
+    matched(old.map((k) => bare(was[k] ?? "")), fresh.map((k) => bare(now[k] ?? ""))).forEach((k, n) => {
+      const line = old[n];
+      if (line !== undefined) at[line] = fresh[k] ?? -1;
+    });
+    i = end;
+  }
   const used = new Set(at);
   return { at, added: now.flatMap((l, k) => (used.has(k) || bare(l) === "" ? [] : [k])) };
+}
+
+/** The new lines of a page's file, each with the block it follows, or the new line before it. */
+function newLines(page: number, path: string, is: readonly string[], added: readonly number[], blockOf: ReadonlyMap<number, number>): { fresh: FreshLine[]; problems: WordsProblem[] } {
+  const fresh: FreshLine[] = [];
+  const problems: WordsProblem[] = [];
+  const byLine = new Map<number, NewLine>();
+  for (const k of added) {
+    const read = newLineOf(is[k] ?? "");
+    if ("unread" in read || read.text === "") {
+      const what = "unread" in read ? `"${read.unread}" in its braces is nothing ao reads` : "it has no words";
+      problems.push({ path, line: k + 1, why: `${what}: write a new line as ${NEW_FORMS}` });
+      continue;
+    }
+    let up = k - 1;
+    while (up >= 0 && !blockOf.has(up) && !byLine.has(up)) up--;
+    const asked: NewLine = { page, under: blockOf.get(up) ?? byLine.get(up)?.under ?? null, after: byLine.get(up) ?? null, ...read };
+    byLine.set(k, asked);
+    fresh.push({ path, line: k + 1, asked });
+  }
+  return { fresh, problems };
 }
 
 /** What `now` changes of the file `path`, laid out as `laid` for page `page`. */
@@ -59,7 +136,7 @@ export function pageWordsDiff(path: string, page: number, laid: string, now: str
   was.forEach((l, i) => {
     const k = at[i] ?? -1;
     const text = is[k] ?? "";
-    if (bare(text) === bare(l)) return;
+    if (bare(text) === bare(l) || l === NONE) return;
     const line = k < 0 ? Math.min(i + 1, is.length) : k + 1;
     if (i < first || SAID.test(l))
       problems.push({ path, line, why: `it is ao's own line about the page, which the page does not print: write it back as "${l}"` });
@@ -67,13 +144,9 @@ export function pageWordsDiff(path: string, page: number, laid: string, now: str
       problems.push({ path, line, why: "a page's words take no marks, which it would print as they are: write the words alone, and they keep the look of those they replace" });
     else lines.push({ path, line, asked: { page, block: i - first, was: l, now: text } });
   });
-  for (const k of added)
-    problems.push({
-      path,
-      line: k + 1,
-      why: "the page prints no line there, and ao changes words the page prints and adds no line of them: take it out, and write a new text as a printed note in notes.md (`printed on page 3, 40% down: text`)",
-    });
-  return { lines, problems };
+  const blockOf = new Map(at.flatMap((k, i) => (k >= 0 && i >= first && !SAID.test(was[i] ?? "") ? [[k, i - first] as const] : [])));
+  const news = newLines(page, path, is, added, blockOf);
+  return { lines, fresh: news.fresh, problems: [...problems, ...news.problems] };
 }
 
 const quote = (s: string): string => `"${s.length <= 60 ? s : `${s.slice(0, 59).trimEnd()}…`}"`;

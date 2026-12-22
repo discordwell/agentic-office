@@ -197,7 +197,7 @@ function printable(
     `holds ${missing.map((c) => `"${c}"`).join(", ")}, which ${answer ? "an answer's" : "a printed note's"} font cannot draw`,
     answer
       ? "the text without those characters"
-      : "the text without those characters, or a note without printed",
+      : "the text without those characters, a note without printed, or a new line of the page's file in pages/, printed in a font that has them,",
   );
 }
 

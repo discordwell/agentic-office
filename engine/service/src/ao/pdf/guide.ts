@@ -133,12 +133,12 @@ export function pdfGuide(x: PdfProjection, form?: GuideForm): string {
     BLANK,
     fields,
     fact(
-      "notes.md lists the notes, with forms to add or answer one; others' notes stay unless a line asks `remove {anchor}`. `ao bring \"<file>\" \"<copy>\"` adds another copy's notes as they are. `stamp` lines print page numbers, prefixed running numbers or a legend.",
+      "notes.md lists the notes, with forms to add or answer one; others' notes stay unless a line asks `remove {anchor}`. `ao bring \"<file>\" \"<copy>\"` adds a copy's notes as they are. `stamp` lines print page numbers, prefixed running numbers or a legend.",
     ),
     fact(
       "page-order.md is the pages in order: move, delete or turn a line, or bring in another PDF's pages.",
     ),
-    fact(`pages/NN.md is each page's text${wordsEditable(x) ? ": edit it there" : ", read only"}; # is a heading.`),
+    fact(`pages/NN.md is each page's text${wordsEditable(x) ? ": edit or add lines" : ", read only"}; # is a heading.`),
     BLANK,
     both(
       fact(

@@ -31,4 +31,5 @@ export {
   type SourceRead,
 } from "./page-lines.ts";
 export { turnOf } from "./page-turns.ts";
-export { pageWordsDiff, wordsEditable, wordsNow, wordsWhy, type WordsLine, type WordsProblem } from "./words.ts";
+export { newNow, newWhy } from "./new-lines.ts";
+export { pageWordsDiff, wordsEditable, wordsNow, wordsWhy, type FreshLine, type WordsLine, type WordsProblem } from "./words.ts";

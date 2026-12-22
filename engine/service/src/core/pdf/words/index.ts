@@ -4,7 +4,12 @@
 import type { EngineDoc } from "@agentic-office/contracts";
 import { fileLine, wordsOfLine } from "@agentic-office/contracts/pdf-view";
 import type { ObjRef, Rect } from "@agentic-office/types";
-import { newRef, type ObjectChange, type ObjectDoc, type PdfValue } from "../objects/index.ts";
+import { unzlibSync } from "fflate";
+import { dictOf, newRef, pdfDict, type ObjectChange, type ObjectDoc, type PdfValue } from "../objects/index.ts";
+import { Fonts } from "../print/choose.ts";
+import { boxesOfLine, lettersOfLine, Printer, type NewAnswer, type NewLine } from "../print/index.ts";
+import type { MachineFonts } from "../print/shelf.ts";
+import { pageWith } from "../print/write.ts";
 import { pageTree, type PdfModel } from "../read/index.ts";
 import { runsLeft } from "../read/spaces.ts";
 import type { Attached } from "./attached.ts";
@@ -15,7 +20,7 @@ import { layLine, type LayRefusal } from "./lay.ts";
 import { editsByLine, printedLines } from "./onlines.ts";
 import { partedFrom, readPage, slanted, spaceOf, unseen, type LineChange, type Page } from "./page.ts";
 import { byLook } from "./looks.ts";
-import { boxesOf, plannedLetters, type PlannedLetter } from "./planned.ts";
+import { boxesOf, nowOf, plannedLetters, type PlannedLetter } from "./planned.ts";
 import type { PrintedBlock } from "./printed.ts";
 import { roomOf, sideOf } from "./side.ts";
 import { pageWritten } from "./write.ts";
@@ -67,6 +72,7 @@ export interface TouchedPage {
 }
 export interface WordsChange {
   readonly answers: readonly AskedAnswer[];
+  readonly printed: readonly NewAnswer[];
   readonly changes: readonly ObjectChange[];
   readonly pages: readonly TouchedPage[];
 }
@@ -101,6 +107,8 @@ function laidLines(p: Page, b: PrintedBlock, edits: readonly Edit[], faces: Face
   return out;
 }
 
+const NULL: PdfValue = { t: "null", v: null };
+
 /** The words changed, whole, those that stand next to each other as one. */
 function said(was: string, edits: readonly Edit[], narrow: number): ChangedWords[] {
   const runs: Edit[] = [];
@@ -127,24 +135,56 @@ function answerLine(p: Page, asked: AskedLine, faces: Faces, edits: Edits, all: 
   return { asked, done: said(b.text, words, narrow), was: b.text, now };
 }
 
-/** The asked lines of a file's pages changed; `engine` reads the file as it is. */
+/** The new objects of a change: each numbered as it is made, or held first and filled in once its value is known. */
+class NewObjects {
+  readonly changes: ObjectChange[] = [];
+  private readonly doc: ObjectDoc;
+  constructor(doc: ObjectDoc) {
+    this.doc = doc;
+  }
+  readonly next = (value: PdfValue): ObjRef => {
+    this.changes.push({ ref: "new", value, why: "stamp" });
+    return newRef(this.doc, this.changes.length - 1);
+  };
+  readonly hold = (): { ref: ObjRef; fill: (value: PdfValue) => void } => {
+    const k = this.changes.length;
+    const ref = this.next(NULL);
+    return { ref, fill: (value) => (this.changes[k] = { ref: "new", value, why: "stamp" }) };
+  };
+  /** A stream's dictionary and bytes, one of the file's or a new one. */
+  readonly streamOf = (v: PdfValue): { dict: ReadonlyMap<string, PdfValue>; data: Uint8Array } => {
+    const ref = v.t === "ref" ? v.v : null;
+    const fresh = this.changes.find((_, k) => newRef(this.doc, k) === ref)?.value;
+    const old = ref === null ? null : this.doc.get(ref);
+    const data = ref === null || fresh !== undefined ? null : this.doc.decoded(ref);
+    return {
+      dict: dictOf(fresh ?? old) ?? new Map(),
+      data: fresh?.t === "stream" ? unzlibSync(fresh.v.raw) : data instanceof Uint8Array ? data : new Uint8Array(),
+    };
+  };
+}
+
+/** What a file's pages are asked to print: lines of theirs changed, and lines that are new. */
+export interface Asked {
+  readonly changed: readonly AskedLine[];
+  readonly fresh: readonly NewLine[];
+}
+
+/** The asked lines of a file's pages changed or put in; `engine` reads the file as it is. */
 export async function changeWords(
   doc: ObjectDoc,
   model: PdfModel,
   engine: EngineDoc,
-  asks: readonly AskedLine[],
+  asks: Asked,
+  machine: MachineFonts,
 ): Promise<WordsChange> {
   const nodes = pageTree(doc);
   const faces = new Faces(doc);
-  const answers: AskedAnswer[] = [];
-  const changes: ObjectChange[] = [];
-  const fresh: ObjectChange[] = [];
-  const pages: TouchedPage[] = [];
-  const next = (value: PdfValue): ObjRef => {
-    fresh.push({ ref: "new", value, why: "stamp" });
-    return newRef(doc, fresh.length - 1);
-  };
-  for (const number of [...new Set(asks.map((a) => a.page))].sort((a, b) => a - b)) {
+  const news = new NewObjects(doc);
+  const fonts = new Fonts(doc, faces, machine, model.meta.pdfa !== null, news);
+  const [answers, printed, changes, pages]: [AskedAnswer[], NewAnswer[], ObjectChange[], TouchedPage[]] = [[], [], [], []];
+  const numbers = new Set([...asks.changed, ...asks.fresh].map((a) => a.page));
+  for (const number of [...numbers].sort((a, b) => a - b)) {
     const index = number - 1;
     const node = nodes[index];
     const p = node === undefined ? null : await readPage(doc, model, engine, node, index);
@@ -152,14 +192,23 @@ export async function changeWords(
     faces.learn(p.chars, p.glyphs);
     const edits: Edits = new Map();
     const lines: LineChange[] = [];
-    for (const a of asks.filter((x) => x.page === number)) answers.push(answerLine(p, a, faces, edits, lines));
+    for (const a of asks.changed.filter((x) => x.page === number)) answers.push(answerLine(p, a, faces, edits, lines));
+    const printer = new Printer(doc, model, p, fonts, lines.flatMap((l) => nowOf(p, l)));
+    for (const l of asks.fresh.filter((x) => x.page === number)) printed.push(printer.print(l));
     const shows = changedShows(edits);
-    if (shows.length === 0) continue;
+    if (shows.length + printer.lines.length === 0) continue;
     const { splices, under } = unsaidMarks(doc, p, shows);
-    changes.push(pageWritten(doc, p.node, { shows, splices }, next));
-    pages.push({ index, boxes: lines.flatMap((l) => boxesOf(p, l)), letters: plannedLetters(p, lines, under) });
+    let page: PdfValue = shows.length === 0 ? pdfDict(p.node.dict) : pageWritten(doc, p.node, { shows, splices }, news.next);
+    if (printer.lines.length > 0) page = pageWith(doc, p.page, page, dictOf(page)?.get("Resources") ?? p.node.resources, printer.lines, news);
+    changes.push({ ref: p.node.ref, value: page, why: "stamp" });
+    pages.push({
+      index,
+      boxes: [...lines.flatMap((l) => boxesOf(p, l)), ...printer.lines.flatMap(boxesOfLine)],
+      letters: [...plannedLetters(p, lines, under), ...printer.lines.flatMap(lettersOfLine)],
+    });
   }
-  return { answers, changes: [...changes, ...fresh], pages };
+  if (pages.length === 0 || !fonts.finish()) return { answers, printed, changes: [], pages: [] };
+  return { answers, printed, changes: [...changes, ...news.changes], pages };
 }
 export { asPlanned, sameOutside } from "./shown.ts";
 export type { PlannedLetter };

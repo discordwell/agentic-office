@@ -244,7 +244,7 @@ async function saved(
         `Not saved: ${p.name} changed on disk since the folder was laid out, and nothing was written. Run ao open on it to bring those changes into the folder; your edits stay.`,
       );
     // The pages' words write the file whole, in a version of its own that the notes of the same save can quote.
-    const worded = words === null ? null : await saveWords(p, h, words, ports);
+    const worded = words === null ? null : await saveWords(p, h, words, ports, env);
     const t = openPdfTurn(p, h, ports);
     const read = await t.s.read({ part: "facts" }, t.call(), t.render);
     if ("outcome" in read)

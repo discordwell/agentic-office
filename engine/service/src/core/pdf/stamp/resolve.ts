@@ -75,7 +75,7 @@ function unfit(model: PdfModel, s: PdfStampInput, i: number, key: string): Refus
       i,
       `${key}.text`,
       `its text holds ${missing.map((c) => `"${c}"`).join(", ")}, which a stamp's font, Helvetica, cannot draw`,
-      "the text without them",
+      "the text without them, or a new line of the page's file in pages/, printed in a font that has them,",
     );
   if (/[\r\n]/u.test(s.text))
     return issue(i, `${key}.text`, "its text holds a line break", "one line of text");
