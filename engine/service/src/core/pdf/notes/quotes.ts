@@ -15,6 +15,16 @@ type Box = TextLine["rect"];
 
 export const flat = (s: string): string => foldLookalikes(s).folded.replace(/\s+/gu, " ").trim();
 
+/** The folded text of a line or a span of the page, folded once: every quote of a save is sought in it. */
+const folded = new WeakMap<TextLine | TextSpan, string>();
+function flatOf(x: TextLine | TextSpan): string {
+  const hit = folded.get(x);
+  if (hit !== undefined) return hit;
+  const out = flat(x.text);
+  folded.set(x, out);
+  return out;
+}
+
 export interface Hit {
   readonly page: PageModel;
   readonly line: number;
@@ -58,7 +68,7 @@ function glyphOn(line: TextLine, at: number): readonly [number, number] | null {
   if (line.dir !== 0) return null;
   let seen = 0;
   for (const [k, s] of line.spans.entries()) {
-    const n = flat(s.text).length;
+    const n = flatOf(s).length;
     if (at < seen + n) return glyphsOf(s)?.[at - seen] ?? null;
     const next = line.spans[k + 1];
     if (at === seen + n && next !== undefined) return [s.rect.x1, next.rect.x0];
@@ -73,7 +83,7 @@ function xOn(line: TextLine, at: number): number {
   if (glyph !== null) return glyph[0];
   let seen = 0;
   for (const s of line.spans) {
-    const n = flat(s.text).length;
+    const n = flatOf(s).length;
     if (at <= seen + n) {
       const share = n === 0 ? 0 : (at - seen) / n;
       return s.rect.x0 + (s.rect.x1 - s.rect.x0) * share;
@@ -98,7 +108,7 @@ function wordsOn(page: PageModel, run: Run, i: number, from: number, length: num
   while (left > 0 && k < run.length) {
     const line = page.lines[run[k]?.line ?? -1];
     if (line === undefined) break;
-    const chars = flat(line.text).length;
+    const chars = flatOf(line).length;
     const end = Math.min(chars, start + left);
     const half = (line.rect.x1 - line.rect.x0) / Math.max(1, chars) / 2;
     const first = glyphOn(line, start);
@@ -146,7 +156,10 @@ function hitsOn(page: PageModel, quote: string): Hit[] {
   const want = flat(quote);
   const hits = new Map<number, Hit>();
   for (const run of want === "" ? [] : runsOf(page)) {
-    const texts = run.map((r) => r.join + flat(page.lines[r.line]?.text ?? ""));
+    const texts = run.map((r) => {
+      const line = page.lines[r.line];
+      return r.join + (line === undefined ? "" : flatOf(line));
+    });
     // Where each line's join starts in the run's text, and where its own text does.
     const starts = [0];
     for (const t of texts) starts.push((starts.at(-1) ?? 0) + t.length);

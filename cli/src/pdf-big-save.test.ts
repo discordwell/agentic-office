@@ -2,11 +2,25 @@
 // lines in full with a count of those like them, and each line that was not written.
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { afterEach, expect, it } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
+import type * as Fold from "../../engine/contracts/src/fold/fold.ts";
 import { ao } from "./testing/deck-folder.ts";
 import { removeCopies, written } from "./testing/files.ts";
 import { pdfBytes, stream } from "./testing/pdf-bytes.ts";
 import { addNotes, letterPage } from "./testing/pdf-written.ts";
+
+const folds = { n: 0 };
+
+vi.mock("../../engine/contracts/src/fold/fold.ts", async (original) => {
+  const real = await original<typeof Fold>();
+  return {
+    ...real,
+    foldLookalikes: (...args: Parameters<typeof real.foldLookalikes>) => {
+      folds.n++;
+      return real.foldLookalikes(...args);
+    },
+  };
+});
 
 afterEach(removeCopies);
 
@@ -95,4 +109,18 @@ it("names in one line the many lines that one reason holds back", { timeout: 300
   expect(exit).toBe(1);
   expect(text.match(/a save prints its stamps together or not at all/gu)).toHaveLength(1);
   for (const k of range(39)) expect(text).toContain(`Seen ${k + 1}.`);
+});
+
+it("reads the page's lines once for all the notes of a save, whichever of them quote words it lacks", { timeout: 300_000 }, async () => {
+  const folded = async (count: number): Promise<number> => {
+    const file = berths();
+    expect((await ao("open", file)).exit).toBe(0);
+    addNotes(file, range(count).map((k) => `on page 1 "Berth ${k % 2 === 0 ? k + 1 : k + 71} is let": Since when, ${k + 1}?`));
+    const before = folds.n;
+    const { text } = await ao("save", file);
+    expect(text).toMatch(new RegExp(`^Saved berths\\.pdf: ${count / 2} notes, `, "mu"));
+    return folds.n - before;
+  };
+  const [few, many] = [await folded(4), await folded(16)];
+  expect(many).toBeLessThan(6 * few);
 });

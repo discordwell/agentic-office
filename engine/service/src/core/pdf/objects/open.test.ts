@@ -1,5 +1,5 @@
 import { describe, expect, test, vi } from "vitest";
-import { PDFDocument } from "@cantoo/pdf-lib";
+import { PDFContext, PDFDocument } from "@cantoo/pdf-lib";
 import type { EngineDoc, PdfEngine } from "@agentic-office/contracts";
 import type { ObjRef } from "@agentic-office/types";
 import { fileKind } from "./kind.ts";
@@ -175,4 +175,13 @@ describe("a value written and read again", () => {
     if (!next.ok) throw new Error("did not reopen");
     expect(keyOf(next.doc.get(ref("4 0")), "Odd")).toEqual(odd);
   });
+});
+
+test("decodes a stream without a search of the file's other objects", async () => {
+  const drawing = { num: 4, body: "<< /BBox [0 0 90 20] /Length 9 >>\nstream\n0 0 m 0 l\nendstream" };
+  const opened = await openObjects(buildPdf([...PAGES, drawing], "/Root 1 0 R"), LIMITS);
+  if (!opened.ok) throw new Error("did not open");
+  const sought = vi.spyOn(PDFContext.prototype, "findContainingIndirectObject");
+  expect(opened.doc.decoded(ref("4 0"))).toEqual(latin1("0 0 m 0 l"));
+  expect(sought).not.toHaveBeenCalled();
 });

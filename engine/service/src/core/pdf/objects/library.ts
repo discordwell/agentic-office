@@ -34,8 +34,9 @@ export interface Bodies {
 }
 
 export async function parseBodies(bytes: Uint8Array): Promise<Bodies> {
+  // Not forIncrementalUpdate, since we write nothing with it: it searches every object of the file for the one changed
+  // each time an array we build takes an item.
   const doc = await PDFDocument.load(bytes, {
-    forIncrementalUpdate: true,
     preserveXFA: true,
     updateMetadata: false,
     parseSpeed: ParseSpeeds.Fastest,
