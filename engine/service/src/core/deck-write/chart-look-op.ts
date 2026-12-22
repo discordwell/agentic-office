@@ -49,6 +49,21 @@ const invalid = (path: string, problem: string, expected: string): RefusalReason
   issues: [{ path, problem, expected, didYouMean: null }],
 });
 
+/** A text's line is this much taller than its size, and an inch is 72 points. */
+const LINE = 1.2;
+const EMU_IN = 914_400;
+/** The heights a line of a chart's text is held against, in inches: the chart's and its slide's. */
+interface Held {
+  readonly chart: number;
+  readonly slide: number;
+}
+/** Why a size is not written: its one line is taller than the chart and than half the slide, so a zero was typed too many. */
+function pastAll(pt: number, held: Held): string | null {
+  const line = (pt * LINE) / 72;
+  const inches = (n: number): string => String(Math.round(n * 10) / 10);
+  return line > held.chart && line > held.slide / 2 ? `at ${pt} pt one line of text is ${inches(line)} in tall, and the chart ${inches(held.chart)} in` : null;
+}
+
 /**
  * Each part's size the op asks for, the last for a part named twice, `all` every part's the op does not name; one equal
  * to its size now writes nothing.
@@ -58,6 +73,7 @@ function sizeSplices(
   read: ChartRead,
   op: LookOp,
   index: number,
+  held: Held,
 ): XmlSplice[] | RefusalReason {
   // A legend the op takes out has no size to set, and a new one is made at its size (legendOf).
   const adds = read.legend === null && op.legend != null;
@@ -71,6 +87,8 @@ function sizeSplices(
   });
   const out: XmlSplice[] = [];
   for (const [part, { pt, j }] of asked) {
+    const past = pastAll(pt, held);
+    if (past !== null) return invalid(`ops[${index}].sizes[${j}].pt`, past, "a size the chart holds");
     if (part === "legend" && adds) continue;
     const at = have.find((h) => h.part === part);
     if (at === undefined)
@@ -225,7 +243,7 @@ export function planChartLook(
       detail: "it is a chart type this version does not read",
     };
   const t = w.plan.tokens(chart.part);
-  const sizes = sizeSplices(t, chart.read, op, index);
+  const sizes = sizeSplices(t, chart.read, op, index, { chart: u.piece.box.h / EMU_IN, slide: w.state.deck.size.cy / EMU_IN });
   if (!Array.isArray(sizes)) return sizes;
   const colours = colourSplices(t, chart.read, op, index);
   if (!Array.isArray(colours)) return colours;

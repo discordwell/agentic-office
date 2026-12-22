@@ -172,7 +172,7 @@ function drawnIn(text: string, base: DeckBase, anchor: string): Drawn | null {
 /** The receipt's lines: each part of a chart the save resized whose text fit before and does not now. */
 export function chartFitLines(base: DeckBase, disk: Layout, written: readonly Change[]): string[] {
   const m = bodyFace(disk.files.get("theme.md")?.text ?? "");
-  return written.filter(isChartLook).flatMap((c) => {
+  const lines = written.filter(isChartLook).flatMap((c) => {
     const anchor = typeof c.op.chart === "string" ? c.op.chart : "";
     const was = base.slides.find((s) => s.anchor === c.slide);
     const now = disk.base.slides.find((s) => s.anchor === c.slide);
@@ -188,4 +188,6 @@ export function chartFitLines(base: DeckBase, disk: Layout, written: readonly Ch
       .filter(([part]) => !had.has(part) && !(fresh && part === "data labels"))
       .map(([part, why]) => `- ${now.file} line ${line} {${anchor}} ${part}: ${why}`);
   });
+  // Several changes of one chart's look each find the same.
+  return [...new Set(lines)];
 }
