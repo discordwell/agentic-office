@@ -32,7 +32,12 @@ export interface McpService {
   readonly listChanged?: boolean;
   /** Told each time the tools are listed, as the answer goes out. */
   listed?(): void;
-  call(name: string, args: Readonly<Record<string, unknown>>): Promise<McpAnswer>;
+  /** `tell`: hears each line a long call says of how far it is, where the client asked for them. */
+  call(
+    name: string,
+    args: Readonly<Record<string, unknown>>,
+    tell?: (line: string) => void,
+  ): Promise<McpAnswer>;
 }
 
 /** Serves on standard input and output unless a transport is given, as a test's in-memory pair is. */
@@ -57,8 +62,16 @@ export async function serveMcp(
       })),
     });
   });
-  server.setRequestHandler(CallToolRequestSchema, async (req) => {
-    const answer = await service.call(req.params.name, req.params.arguments ?? {});
+  server.setRequestHandler(CallToolRequestSchema, async (req, { sendNotification }) => {
+    const token = req.params._meta?.progressToken;
+    let progress = 0;
+    const tell = (message: string): void => {
+      if (token === undefined) return;
+      const params = { progressToken: token, progress: ++progress, message };
+      // A client that is gone hears nothing, and its call ends as it would.
+      void sendNotification({ method: "notifications/progress", params }).catch(() => {});
+    };
+    const answer = await service.call(req.params.name, req.params.arguments ?? {}, tell);
     const images = (answer.images ?? []).map((data) => ({
       type: "image" as const,
       data,

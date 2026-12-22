@@ -7,6 +7,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { RENDER_IMAGES } from "@agentic-office/contracts";
 import type { RenderOutput } from "@agentic-office/contracts/render";
+import { doing } from "@agentic-office/service/ao";
 import { beforeLimit, LATE, limitOf, noneDrawn, spans, undrawn, type Limit } from "../limit.ts";
 import { DiskVersionDoor } from "@agentic-office/host/door";
 import { aoHost } from "@agentic-office/host/host";
@@ -162,6 +163,7 @@ async function drawnInTime(
   };
   for (let i = 0; i < shown.length; i += RENDER_IMAGES) {
     const batch = shown.slice(i, i + RENDER_IMAGES);
+    doing((s) => `Drawing the slides, ${s} s so far: ${i} of ${shown.length} drawn.`);
     let why = await call(batch);
     if (why === "deadline") why = await call(batch);
     if (why === LATE || why === "deadline") return { failed, late: shown.slice(i) };

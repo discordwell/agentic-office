@@ -6,6 +6,7 @@
 // for a line that takes what it deletes elsewhere is not sent once that line is refused (waits.ts). A new text box
 // refused beside an empty placeholder goes again after the new pieces that take it.
 import type { DeckApplied, RefusalReason } from "@agentic-office/contracts";
+import { doing } from "@agentic-office/service/ao";
 import { isMasterOp } from "./diff-master.ts";
 import { OPS_KEY, sentAs, stepOf, TOOL_ORDER, type Change, type Step } from "./change.ts";
 import type { DeckTool, DeckTurn } from "./engine.ts";
@@ -49,6 +50,8 @@ export interface MadePiece {
 
 interface State {
   draft: number;
+  /** How many changes the save sends. */
+  readonly of: number;
   readonly written: Change[];
   readonly unchanged: Change[];
   readonly refused: { change: Change; why: string }[];
@@ -144,6 +147,8 @@ async function call(
   const key = master ? "masters" : first !== undefined && isPictureAdd(first) ? "add" : OPS_KEY[tool];
   let left = changes.map((c) => placedAfter(c, st.made));
   while (left.length > 0) {
+    const sent = st.written.length + st.unchanged.length + st.refused.length;
+    doing((s) => `Still saving after ${s} s: ${sent} of ${st.of} changes made, none in the file yet.`);
     const input =
       key === null
         ? { base: st.draft, ...left[0]?.op, ...(left.length > 1 ? { also: left.slice(1).map((c) => c.op) } : {}) }
@@ -327,6 +332,7 @@ async function sendChanges(
 ): Promise<State> {
   const st: State = {
     draft,
+    of: changes.length,
     written: [],
     unchanged: [],
     refused: [],

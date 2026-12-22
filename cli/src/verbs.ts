@@ -16,6 +16,7 @@ import {
   changedLines,
   citedIn,
   citesIn,
+  doing,
   drawnLines,
   contentsByHand,
   handHeadings,
@@ -534,8 +535,9 @@ async function saved(
   const lines = changedLines(t.base, now);
   if (lines > LONG_SAVE_LINES)
     progress(
-      `Saving ${lines} changed lines into ${p.name}: a save this large can take a few minutes; its receipt follows.`,
+      `Saving ${lines} changed lines into ${p.name}: a save this large can take a minute or more; its receipt follows.`,
     );
+  doing((s) => `Still saving ${p.name} after ${s} s.`);
   const call = `ao-save-${host.turns + 1}` as CallId;
   const { result, cited, kept } = await folderSaved(t, now, call, over);
   const [report] = t.folder.reports();

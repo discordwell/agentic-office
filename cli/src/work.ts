@@ -6,7 +6,7 @@
 // the nearest one above it (shell-folder.ts). A workbook's save runs in a worker of its own
 // (going.ts). No signal handler is installed: a handler waits for the event loop, which the kernel's work can hold for
 // minutes, while the default action ends the process at once, and each conversion ends with it.
-import { progressTo } from "@agentic-office/service/ao";
+import { heard } from "@agentic-office/service/ao";
 import { namedBy, pathsIn } from "./cli.ts";
 import { aoCommand, saveWorker, self, WORKER_VAR } from "./going.ts";
 import { limitOf } from "./limit.ts";
@@ -26,13 +26,15 @@ export async function runCommand(given: readonly string[]): Promise<void> {
   if (stands.k === "not") return answer(`${stands.said.text}\n`, stands.said.exit);
   const { args, after } = stands;
   process.on("exit", endConversions);
-  progressTo((line) => process.stdout.write(`${line}\n`));
   const limit = limitOf(process.env, 0);
   const worker = process.env[WORKER_VAR];
   try {
     const said =
       worker === undefined
-        ? await aoCommand(args, process.env, limit)
+        ? await heard(
+            (line) => process.stdout.write(`${line}\n`),
+            () => aoCommand(args, process.env, limit),
+          )
         : await saveWorker(args, process.env, worker, limit);
     answer(`${inOneAnswer(said, process.env)}\n${after === null ? "" : `${after}\n`}`, said.exit);
   } catch (error) {

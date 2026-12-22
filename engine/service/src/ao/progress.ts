@@ -1,17 +1,59 @@
-// What ao says while a long command runs, before its answer. main.ts prints it at once; the tests and the MCP server
-// hear nothing.
-let say: (line: string) => void = () => {};
+// What ao says while a long command runs, before its answer: the command line prints it at once, and ao mcp sends it to
+// a client that asks how a call goes (heard). A command that nobody hears says nothing.
+import { AsyncLocalStorage } from "node:async_hooks";
 
-export const progressTo = (to: (line: string) => void): void => {
-  say = to;
-};
+/** A command says how far it is once it has run this long, */
+const FIRST_MS = 10_000;
+/** and again each time this long has passed. */
+const EVERY_MS = 30_000;
+/** How often a command whose work leaves the thread free is looked at. */
+const LOOK_MS = 1_000;
 
-export const progress = (line: string): void => {
-  say(line);
-};
+interface Hearing {
+  readonly say: (line: string) => void;
+  readonly began: number;
+  /** When it is next to say so. */
+  next: number;
+  /** What the command does now, given the whole seconds it has run. */
+  doing: ((seconds: number) => string) | null;
+}
+const hearing = new AsyncLocalStorage<Hearing>();
 
-/** A save of more changed lines than this says first that it is long. */
-export const LONG_SAVE_LINES = 150;
+function due(h: Hearing): void {
+  const now = performance.now();
+  if (h.doing === null || now < h.next) return;
+  h.next = now + EVERY_MS;
+  h.say(h.doing(Math.round((now - h.began) / 1000)));
+}
+
+/** Runs a command and tells `say` each line it says of itself before its answer. */
+export async function heard<T>(say: (line: string) => void, run: () => Promise<T>): Promise<T> {
+  const began = performance.now();
+  const h: Hearing = { say, began, next: began + FIRST_MS, doing: null };
+  const timer = setInterval(() => due(h), LOOK_MS);
+  try {
+    return await hearing.run(h, run);
+  } finally {
+    clearInterval(timer);
+  }
+}
+
+/** Says `line` now. */
+export const progress = (line: string): void => hearing.getStore()?.say(line);
+
+/**
+ * What the command does from now on, said where it has run long. The kernel's work holds the thread, so no timer runs
+ * beside it: a loop over its calls says this before each.
+ */
+export function doing(line: (seconds: number) => string): void {
+  const h = hearing.getStore();
+  if (h === undefined) return;
+  h.doing = line;
+  due(h);
+}
+
+/** A save of a Word file with more changed lines than this, which is one stretch of work, says first that it is long. */
+export const LONG_SAVE_LINES = 1500;
 
 const ANCHORED = /^\{([0-9a-z]{6})\}/u;
 const isBody = (path: string): boolean => path === "body.md" || path.startsWith("body/");

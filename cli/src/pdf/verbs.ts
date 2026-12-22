@@ -5,6 +5,7 @@
 // did not write kept as the agent wrote it; it refuses when the file changed since the layout. With --close it draws
 // no pages, and the folder goes once every line is written.
 import { existsSync, rmSync } from "node:fs";
+import { doing } from "@agentic-office/service/ao";
 import { fieldsDiff, notesDiff, type Brought, type Ink } from "@agentic-office/service/ao/pdf";
 import { limitOf, undrawn, type Limit } from "../limit.ts";
 import { foldersOf } from "../named-file.ts";
@@ -242,6 +243,7 @@ async function saved(
     const paging = order !== null && (order.changed || order.problems.length > 0);
     if (asks + problems.length === 0 && !paging && words === null)
       return said(0, `Nothing to save: no line of fields.md or notes.md differs from ${p.name}.`);
+    doing((s) => `Still saving ${p.name} after ${s} s.`);
     const before = new DiskVersionDoor(p, host.file, null).onDisk().version;
     if (before !== base.version)
       return said(

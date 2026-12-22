@@ -43,7 +43,7 @@ export { staleProperties } from "./stale-properties.ts";
 export { lineNumbers, mergeFiles, mergeLines, type LostIn } from "./merge.ts";
 export { trackedOutside, type Outside } from "./outside.ts";
 export { linesNow } from "./lines-now.ts";
-export { changedLines, LONG_SAVE_LINES, mostTaken, progress, progressTo } from "./progress.ts";
+export { changedLines, doing, heard, LONG_SAVE_LINES, mostTaken, progress } from "./progress.ts";
 export { leftOut } from "./held-lines.ts";
 export { ownPending } from "./own-pending.ts";
 export { leftPointingIn, pointless } from "./pointless.ts";

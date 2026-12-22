@@ -10,6 +10,7 @@
 import { spawn } from "node:child_process";
 import { closeSync, existsSync } from "node:fs";
 import { isSea } from "node:sea";
+import { doing } from "@agentic-office/service/ao";
 import { CHECK_VAR, checkApart } from "./check/apart.ts";
 import { checkIn, namedBy, opensIn, runAo } from "./cli.ts";
 import { endedMark } from "./ended.ts";
@@ -156,6 +157,11 @@ type Outcome =
  * still goes on. null: the record was gone before this command read it.
  */
 async function outcome(file: string, w: Waited, limit: Limit): Promise<Outcome | null> {
+  doing((s) => {
+    const { name } = pathsOf(file);
+    const wrote = w.run === null ? written(file) : wroteSince(file, w.run);
+    return `Still saving ${name} after ${s} s: ${wrote ? "it is written, and its folder is laid out again" : "nothing is in the file yet"}.`;
+  });
   while (answerIn(w) === null && goesOn(w)) {
     if (limit.left() <= MARGIN_MS) {
       const pid = pidIn(w) ?? w.run?.pid;

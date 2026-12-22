@@ -24,9 +24,9 @@ export async function serveAo(load: () => Promise<AoServer>): Promise<void> {
   await serveMcp({
     ...MCP_FACE,
     listed: () => void setTimeout(() => void ao().catch(() => null), LOAD_AFTER_MS),
-    async call(name, args) {
+    async call(name, args, tell) {
       try {
-        return await (await ao()).service.call(name, args);
+        return await (await ao()).service.call(name, args, tell);
       } catch (error) {
         return { text: `ao: ${error instanceof Error ? error.message : String(error)}`, isError: true };
       }

@@ -4,6 +4,7 @@
 // drawings as images (carried.ts). mcp-serve.ts lists the tools and hands each call here. A workbook's save runs in a
 // process of its own, as on the command line (going.ts): a call answers by its limit, the save goes on, and the next
 // call on the workbook waits for it and gives its receipt first.
+import { heard } from "@agentic-office/service/ao";
 import type { McpAnswer, McpService } from "@agentic-office/tools/mcp";
 import { aoBring } from "./bring.ts";
 import { answerOf } from "./carried.ts";
@@ -240,7 +241,9 @@ export function aoServer(
     if (isBook(path)) return said(await xlsxSave(path, asked.author, env, close));
     return said(await aoSave(path, asked, close));
   };
-  return { service, close: settled };
+  const call: McpService["call"] = (name, given, tell = () => {}) =>
+    heard(tell, () => service.call(name, given));
+  return { service: { ...service, call }, close: settled };
 }
 
 const askedOf = (o: {
