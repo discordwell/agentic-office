@@ -2,7 +2,7 @@
 // the new slides (send.ts), so each goes after the slide nearest above it in the folder that is there by then: a
 // standing one, or a copy, whose anchor only its making gives. Those that go after one slide are put in the folder's
 // order by the engine, so a new slide between two copies needs no word of the new one before it.
-import type { Change } from "./change.ts";
+import { sentAs, type Change } from "./change.ts";
 import type { Now } from "./slides-now.ts";
 
 export interface StandsAfter {
@@ -29,7 +29,7 @@ export function placedAfter(c: Change, made: ReadonlyMap<string, string>): Chang
   const copy = c.stands.copies.find((file) => made.has(file));
   const after = (copy === undefined ? undefined : made.get(copy)) ?? c.stands.after;
   // A copy goes right after its original where nothing stands above it.
-  return after === "start" && "duplicate" in c.op ? c : { ...c, op: { ...c.op, after } };
+  return after === "start" && "duplicate" in c.op ? c : sentAs(c, { op: { ...c.op, after } });
 }
 
 /** Copies in the calls they go in: one that goes after another waits for that one to be made. */

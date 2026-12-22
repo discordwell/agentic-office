@@ -7,7 +7,7 @@
 // refused (waits.ts). A new text box refused beside an empty placeholder goes again after the new pieces that take it.
 import type { DeckApplied, RefusalReason } from "@agentic-office/contracts";
 import { isMasterOp } from "./diff-master.ts";
-import { OPS_KEY, stepOf, TOOL_ORDER, type Change, type Step } from "./change.ts";
+import { OPS_KEY, sentAs, stepOf, TOOL_ORDER, type Change, type Step } from "./change.ts";
 import type { DeckTool, DeckTurn } from "./engine.ts";
 import { pieceNames, resolvedText, saidText, slideNames } from "./made-names.ts";
 import { joinedWhy, reasonOf } from "./reasons.ts";
@@ -115,7 +115,7 @@ function slideTitleFixed(
   );
   const hit = left[k];
   if (hit === undefined || r.expect !== hit.op.expect) return null;
-  return left.map((c, i) => (i === k ? { ...c, op: { ...c.op, expect: r.blockText } } : c));
+  return left.map((c, i) => (i === k ? sentAs(c, { op: { ...c.op, expect: r.blockText } }) : c));
 }
 
 /** A new picture: deck.picture's `add`, where its other ops are `targets`. */
@@ -275,13 +275,11 @@ function resolved(
   const out: Change[] = [];
   for (const c of changes) {
     const op = resolvedText(JSON.stringify(c.op), names);
-    const put = {
-      ...c,
+    const put = sentAs(c, {
       what: saidText(c.what, names),
       anchors: c.anchors.map((a) => resolvedText(a, names) ?? a),
       slide: c.slide === null ? null : (resolvedText(c.slide, names) ?? c.slide),
-      from: c.from ?? c,
-    };
+    });
     if (op === null) st.refused.push({ change: put, why: why(c) });
     else out.push({ ...put, op: JSON.parse(op) as Record<string, unknown> });
   }

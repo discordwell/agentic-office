@@ -70,6 +70,9 @@ export interface Change {
   readonly copied?: { readonly paragraph: number; readonly holds: string };
 }
 
+/** A change remade with `now` as the save sends it: it keeps the diff's own, by which a pass is written again without it. */
+export const sentAs = (c: Change, now: Partial<Change>): Change => ({ ...c, ...now, from: c.from ?? c });
+
 /** A line no change came from: a form the save cannot write, with the whole reason and what to write instead. */
 export interface Problem {
   readonly at: At;

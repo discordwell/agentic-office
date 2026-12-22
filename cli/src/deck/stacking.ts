@@ -3,7 +3,7 @@
 // from the first that stands out of its line's order are drawn in front in the order of their lines, in one restack.
 // A piece no line shows, as a number the layout gives a new slide, stays behind them.
 import type { PieceNode } from "@agentic-office/service/ao/deck";
-import { change, type Change } from "./change.ts";
+import { change, sentAs, type Change } from "./change.ts";
 import { keptInOrder } from "./diff-paras.ts";
 import type { DeckTurn } from "./engine.ts";
 import { nameOf } from "./kinds.ts";
@@ -68,5 +68,5 @@ export async function restackOf(
   if (kept.size === asked.length) return null;
   const front = asked.slice(asked.findIndex((_, i) => !kept.has(i)));
   const op = { targets: front.map((a) => ({ anchor: a, expect: names.get(a) ?? "" })), order: "listed" };
-  return { ...c, op, anchors: front, slide };
+  return sentAs(c, { op, anchors: front, slide });
 }
