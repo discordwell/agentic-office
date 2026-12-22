@@ -11,6 +11,7 @@ import {
   type SheetEdit,
 } from "@agentic-office/service/ao/xlsx";
 import { parseA1 } from "@agentic-office/types";
+import { sheetPath } from "./layout.ts";
 import { placeNow, type Folders } from "./lines-now.ts";
 
 /** The edits a save's time ran out before, and the seconds it had. */
@@ -138,11 +139,16 @@ function become(
     return { text: line === null ? edit.from.after : edit.from.before, why };
   }
   const text = lineOf(folders, file, line);
+  // The file of a sheet the save renamed holds the sheet's lines under its new name.
+  const at = "sheet" in edit && folders.now(file) === undefined ? sheetPath(named(edit.sheet)) : file;
   const place = file.startsWith("sheets/")
-    ? { said: text.trimEnd(), held: addressed(edit) && namesCell(edit, text) && folders.kept.has(file) }
+    ? { said: text.trimEnd(), held: addressed(edit) && namesCell(edit, text) && folders.kept.has(at) }
     : placeNow(folders, file, line, "sheet" in edit ? named(edit.sheet) : null);
   if (untouched || (place.held && !goesLate(edit)))
-    return { text: text.trim(), why: "the line stays in the folder, and a save again writes it" };
+    return {
+      text: text.trim(),
+      why: `the line stays in the folder${at === file ? "" : `, in ${at}`}, and a save again writes it`,
+    };
   const why = `the folder laid out anew does not hold it, so write it again${placeOf(l, folders)}, and save`;
   return { text: place.said, why, whole: true };
 }
