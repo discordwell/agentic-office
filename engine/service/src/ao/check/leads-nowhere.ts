@@ -1,4 +1,4 @@
-// What a deck or a workbook names and does not hold, where a reader misses it: a picture or a chart whose place stays
+// What a file names and does not hold, where a reader misses it: a picture or a chart whose place stays
 // empty, a link that leads nowhere, notes, a table or a sheet that is not there. What nobody would see gone, as a
 // printer's settings, is not said.
 import type { OpenDocument } from "@agentic-office/contracts";
@@ -22,6 +22,7 @@ export interface Homes {
 
 const BY_TAG: ReadonlyMap<string, Kind> = new Map([
   ["blip", "picture"],
+  ["imagedata", "picture"],
   ["chart", "chart"],
   ["relIds", "diagram"],
   ["videoFile", "film"],
@@ -36,13 +37,13 @@ const REL = /\/officeDocument(?:\/2006)?\/relationships$/u;
 const NAMED = /\s[\w.-]+:(?:id|embed|link|dm)\s*=\s*"([^"]+)"/gu;
 /** What a click does that needs no target of its own, as to go to the next slide. */
 const BY_ITSELF = /hlinkshowjump|macro|noaction|media|ole/u;
-const FRAMES: ReadonlySet<string> = new Set(["pic", "sp", "graphicFrame", "cxnSp"]);
+const FRAMES: ReadonlySet<string> = new Set(["pic", "sp", "graphicFrame", "cxnSp", "inline", "anchor"]);
 const QUOTED = 32;
 
 const tagOf = (t: XmlTokens, i: number): string => localName(tagName(t, i));
 const quoted = (words: string): string => (words.trim() === "" ? "" : `"${cut(words, QUOTED)}"`);
 
-/** The piece of a slide or a sheet that holds the element; null for one in no piece, as a background. */
+/** The piece of a slide, a sheet or a page that holds the element; null for one in no piece, as a background. */
 function pieceOf(t: XmlTokens, i: number): number | null {
   for (let k = i; k >= 0; k = t.parent[k] ?? -1) if (FRAMES.has(tagOf(t, k))) return k;
   return null;
@@ -53,10 +54,12 @@ function pieceName(t: XmlTokens, i: number): string {
   return "";
 }
 
-/** What a reader would click: the cell, the words of the run, or those of the piece. */
+/** What a reader would click: the cell, the words in the link, those of the run, or those of the piece. */
 function linked(t: XmlTokens, i: number): string {
   const cell = attribute(t, i, "ref");
   if (cell !== undefined) return cell;
+  const own = textContent(t, i);
+  if (own.trim() !== "") return quoted(own);
   const look = t.parent[i] ?? -1;
   const holder = tagOf(t, look) === "rPr" ? (t.parent[look] ?? -1) : pieceOf(t, i);
   return quoted((holder === null || holder < 0 ? "" : textContent(t, holder)) || pieceName(t, i));

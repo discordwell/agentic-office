@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { copyFolder } from "@agentic-office/host/copy-folder";
 import { newHost, openTurn } from "@agentic-office/host/session";
 import { pathsOf, type Paths } from "@agentic-office/host/state";
-import { pagedContents, type Finding } from "@agentic-office/service/ao/check";
+import { newFaults, pagedContents, type Finding } from "@agentic-office/service/ao/check";
 import { DEFAULT_LIMITS, docxStarter, openPackage } from "@agentic-office/service/core";
 import { marginLines } from "../drawn-words.ts";
 import { isFull } from "../full-page.ts";
@@ -57,17 +57,21 @@ const notesOf = (laid: Laid): PageNote[] => {
   return [...emptyPages(laid), ...ruled, ...emptyColumn(laid), ...kept];
 };
 
+/** Faults of a file's package that one line gives as the reason. */
+const WHY = 3;
+
 /** A file LibreOffice does not open, though it opens a plain one, and opened the file as it was; null where it opens none. */
-async function notOpened(dir: string, old: Uint8Array | null, env: NodeJS.ProcessEnv, limit: Limit): Promise<Finding[] | null> {
+async function notOpened(dir: string, old: Uint8Array | null, bytes: Uint8Array, env: NodeJS.ProcessEnv, limit: Limit): Promise<Finding[] | null> {
   const plain = await drawnIn(join(dir, "plain"), docxStarter("letter"), env, limit);
   if (plain === null || typeof plain === "string") return null;
   if (old !== null && (await drawnIn(join(dir, "was"), old, env, limit)) === "refused") return [];
+  const [now, was] = [bytes, old].map((b) => (b === null ? null : openPackage(b, DEFAULT_LIMITS)));
+  const why = now?.ok === true ? newFaults(was?.ok === true ? was.doc : null, now.doc) : [];
+  const open = { key: "LibreOffice does not open", at: "the file", rank: 0 } as const;
   return [
-    {
-      ...{ key: "LibreOffice does not open", at: "the file", rank: 0 },
-      seen: "LibreOffice does not open it, though it opens others, so another program may refuse it too",
-      fix: "Find what in it stands against the format's rules, such as a part or an id that it names and does not hold, and mend that",
-    },
+    why.length === 0
+      ? { ...open, seen: "LibreOffice does not open it, though it opens others, so another program may refuse it too", fix: "Find what in it stands against the format's rules, and mend that" }
+      : { ...open, seen: `LibreOffice does not open it, and another program may refuse it too: ${why.slice(0, WHY).join("; ")}${why.length > WHY ? `; and ${why.length - WHY} more` : ""}`, fix: `Mend ${why.length === 1 ? "that" : "those"}` },
   ];
 }
 
@@ -76,7 +80,7 @@ export async function wordPages(old: Uint8Array | null, bytes: Uint8Array, env: 
   const dir = copyFolder("ao-check-");
   try {
     const now = await drawnIn(join(dir, "now"), bytes, env, limit);
-    if (now === "refused") return await notOpened(dir, old, env, limit);
+    if (now === "refused") return await notOpened(dir, old, bytes, env, limit);
     if (now === null || now === "none") return now === null ? null : [];
     const { laid } = now;
     const notes = notesOf(laid);

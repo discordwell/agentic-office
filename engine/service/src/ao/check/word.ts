@@ -1,13 +1,14 @@
 // A Word file as it is now against the file as it was: what is gone from it, what it says of itself that is not so any
 // more, looks lost, and, with none to go by, what is wrong in itself.
 import type { OpenDocument } from "@agentic-office/contracts";
+import { mainDocumentPart, relationshipsOf } from "../../core/index.ts";
 import { pairedPlaces, unseenPlaces, untrueIn } from "../stale/index.ts";
 import { apartFindings } from "./word-cells-apart.ts";
 import { chartFindings } from "./charts-drawn.ts";
 import { fontFindings } from "./word-fonts.ts";
 import { lookFindings } from "./word-looks.ts";
 import { rebuiltFindings } from "./word-rebuilt.ts";
-import { openFindings, packageFaults } from "./opens.ts";
+import { leadsNowhere, type Homes } from "./leads-nowhere.ts";
 import { wordStops } from "./word-opens.ts";
 import { wordReadPlaces } from "./word-places.ts";
 import { pairedParas, wordRead } from "./word-read.ts";
@@ -15,6 +16,25 @@ import { referenceFindings } from "./word-refs.ts";
 import { withoutFilled, wordHolding } from "./word-things.ts";
 import { mostGone, unrecorded } from "./word-kept.ts";
 import { untrueFindings, goneFrom, goneSaid, type Finding } from "./things.ts";
+
+const HOMES: readonly (readonly [RegExp, string])[] = [
+  [/\/header$/u, "a page header"],
+  [/\/footer$/u, "a page footer"],
+  [/\/footnotes$/u, "the footnotes"],
+  [/\/endnotes$/u, "the endnotes"],
+  [/\/comments$/u, "the comments"],
+];
+function homes(doc: OpenDocument): Homes {
+  const main = mainDocumentPart(doc);
+  const beside = relationshipsOf(doc, main).flatMap((r) => {
+    const home = HOMES.find(([type]) => type.test(r.type))?.[1];
+    return r.part === null || home === undefined ? [] : [[r.part, home] as const];
+  });
+  return { doc, homes: new Map([[main, "the text"], ...beside]) };
+}
+/** What the file names and does not hold; that its comments are not there keeps LibreOffice from opening it, which is said of its pages. */
+const missing = (was: OpenDocument | null, now: OpenDocument): Finding[] =>
+  leadsNowhere(was === null ? null : homes(was), homes(now)).filter((f) => !f.key.startsWith("leads nowhere notes"));
 
 /** What a file with no old one says that is not so, by itself: words that say openly that something is not known yet are no fault of it. */
 export function wordUntrueAlone(doc: OpenDocument, today: string): Finding[] {
@@ -40,7 +60,7 @@ export function wordChange(old: OpenDocument, doc: OpenDocument, joined = false)
   const rebuilt = joined ? [] : rebuiltFindings(was, now, pairs);
   return [
     ...wordStops(doc),
-    ...openFindings("Word", packageFaults(old), packageFaults(doc)),
+    ...missing(old, doc),
     ...goneSaid(goneFrom(withoutFilled(wordHolding(was, null), holds), holds), joined),
     ...chartFindings(old, doc),
     ...referenceFindings(was, now),
@@ -56,5 +76,5 @@ export function wordChange(old: OpenDocument, doc: OpenDocument, joined = false)
 /** A Word file with no old one to go by. */
 export function wordAlone(doc: OpenDocument): Finding[] {
   const now = wordRead(doc);
-  return [...wordStops(doc), ...openFindings("Word", null, packageFaults(doc)), ...referenceFindings(null, now), ...fontFindings(null, now)];
+  return [...wordStops(doc), ...missing(null, doc), ...referenceFindings(null, now), ...fontFindings(null, now)];
 }

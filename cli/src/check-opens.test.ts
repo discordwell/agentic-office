@@ -1,5 +1,6 @@
 // ao check on a workbook whose notes are drawn under names nothing declares, which a save of ao puts right, or with a part
-// whose XML does not read; and on a deck, whose links that lead to no part are named, but not those that name none.
+// whose XML does not read; on a deck, whose links that lead to no part are named, but not those that name none; and on a
+// Word file whose picture and link lead to nothing in it.
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { packageParts, partBytes, replaceParts, savePackage } from "@agentic-office/service/core";
@@ -9,6 +10,8 @@ import { zip } from "../../engine/service/src/core/opc/packages.fixture.ts";
 import { runAo } from "./cli.ts";
 import { copied, removeCopies, written } from "./testing/files.ts";
 import { packageOf, textOf } from "./testing/parts-read.ts";
+import { para } from "./testing/toc.ts";
+import { wordFile } from "./testing/word.ts";
 import { boxOf, deckPart, smallDeck, titleOf } from "./testing/small-deck.ts";
 
 afterEach(removeCopies);
@@ -51,4 +54,14 @@ it("names a deck's link that leads to no part, and not one to the next slide, wh
   };
   expect(await linked("", ' action="ppaction://hlinkshowjump?jump=nextslide"')).toEqual([]);
   expect(await linked("rId77")).toEqual([expect.stringMatching(/^- slide 1 "Crates by yard": the link on "On to the prices" leads nowhere/u)]);
+});
+
+it("names a Word file's picture and link whose files or targets are not in it, by what a reader misses", async () => {
+  const RELS = 'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"';
+  const picture = `<w:p><w:r><w:drawing><wp:inline xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"><wp:extent cx="914400" cy="914400"/><wp:docPr id="7" name="Slipway"/><a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:nvPicPr><pic:cNvPr id="7" name="Slipway"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="rId77" ${RELS}/></pic:blipFill><pic:spPr/></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>`;
+  const link = `<w:p><w:r><w:t xml:space="preserve">See </w:t></w:r><w:hyperlink r:id="rId78" ${RELS}><w:r><w:t>the tide table</w:t></w:r></w:hyperlink></w:p>`;
+  expect(await checked(wordFile("Slip.docx", para("The slip is closed.") + picture + link))).toEqual([
+    '- the text: the picture "Slipway" is not in the file, so it does not show. Put it in the file, or take its frame out.',
+    '- the text: the link on "the tide table" leads nowhere, as the file does not say where to. Give it what it is to lead to, or take it off.',
+  ]);
 });
