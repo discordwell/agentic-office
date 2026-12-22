@@ -337,7 +337,10 @@ export function parseSlide(
     }
     last = null;
     // A second notes line, typed under notes that stand, adds its lines to theirs.
-    if (/^notes(?: \{[a-z0-9]+\})?:/u.test(l.s)) notes = joinedNotes(notes, notesOf(block, known));
+    if (/^notes(?: \{[a-z0-9]+\})?:/u.test(l.s)) {
+      notes = joinedNotes(notes, notesOf(block, known));
+      flags.push(...block.filter((x) => x.s.startsWith("⚑")).map((x) => ({ text: x.s, line: x.n, paragraph: null })));
+    }
     // The slide's own ⚑ lines under its head say what a viewer sees.
     else if (l.depth > 0 && l.s.startsWith("⚑") && pieces.length === 0 && notes === null)
       flags.push({ text: l.s, line: l.n, paragraph: null });

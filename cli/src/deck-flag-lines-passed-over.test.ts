@@ -125,6 +125,18 @@ describe("a ⚑ line that offers to put its piece back", () => {
     expect(readFileSync(slidePath(file, 2), "utf8")).toMatch(/\} content · .* · text 16 pt/u);
   });
 
+  it("puts nothing back where every ⚑ line stands at the end of the file, under the notes", async () => {
+    const file = await hill();
+    const own = (l: string): boolean => /^\s*⚑/u.test(l);
+    edit(file, 2, (t) => {
+      const lines = t.trimEnd().split("\n");
+      return [...lines.filter((l) => !own(l)), ...lines.filter(own).map((l) => `  ${l.trimStart()}`), ""].join("\n");
+    });
+    const s = await ao("save", file);
+    expect(s.exit, s.text).toBe(0);
+    expect(readFileSync(slidePath(file, 2), "utf8")).toMatch(/\} content · .* · text 16 pt/u);
+  });
+
   it("puts the piece back where it is deleted, as before", async () => {
     const file = await hill();
     edit(file, 2, (t) => t.split("\n").filter((l) => !/^\s*⚑/u.test(l)).join("\n"));
