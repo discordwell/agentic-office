@@ -4,7 +4,7 @@
 // a group's is the union of its members'. Its ink is its extent, or its whole box when it draws an outline, a line's
 // or connector's own included. Paths are spTree paths; anchors are core/pieces'.
 import type { FontMetricsSource } from "@agentic-office/contracts";
-import type { Box, Emu } from "@agentic-office/types";
+import { wholeEmu, type Box, type Emu } from "@agentic-office/types";
 import type { DeckModel, PieceModel, SlideModel, TextBody } from "../pml/index.ts";
 import { fitBody, type AutofitOutcome } from "./autofit.ts";
 import { frameOf, mapBox, type Frame } from "./geometry.ts";
@@ -70,13 +70,13 @@ interface Walk {
 /** The piece's own text in its frame: its body's fit, its box after autofit, and the lines' area on the slide. */
 function ownText(w: Walk, path: readonly number[], p: PieceModel, frame: Frame) {
   if (p.text === null || p.boxFrom === "none") return null;
-  const local: Box = { x: 0 as Emu, y: 0 as Emu, w: frame.w as Emu, h: frame.h as Emu };
+  const local: Box = { x: 0 as Emu, y: 0 as Emu, w: frame.w, h: frame.h };
   const f = fitBody(p.text, local, w.deck, w.slide, { piece: path }, w.fonts);
   const box = mapBox(frame.toSlide, f.box);
   w.bodies.push({ path, layout: f.layout, autofit: f.autofit, box });
   const c = f.layout.covered;
   const onSlide = (b: Box): Box =>
-    mapBox(frame.toSlide, { ...b, x: (f.box.x + b.x) as Emu, y: (f.box.y + b.y) as Emu });
+    mapBox(frame.toSlide, { ...b, x: wholeEmu(f.box.x + b.x), y: wholeEmu(f.box.y + b.y) });
   const text = c === null || !hasText(p.text) ? null : onSlide(c);
   return { box, text, words: frame.turned ? [] : f.layout.words.map(onSlide) };
 }
@@ -102,7 +102,7 @@ function tableText(w: Walk, path: readonly number[], p: PieceModel, frame: Frame
     for (const [c, cell] of row.cells.entries()) {
       if (cell.hMerge || cell.vMerge) continue;
       const width = table.cols.slice(c, c + cell.gridSpan).reduce((s, x) => s + x, 0);
-      const local: Box = { x: lefts[c] as Emu, y: top as Emu, w: width as Emu, h: row.h };
+      const local: Box = { x: wholeEmu(lefts[c] ?? 0), y: wholeEmu(top), w: wholeEmu(width), h: row.h };
       const f = fitBody(cell.text, local, w.deck, w.slide, { piece: path, cell: [r, c] }, w.fonts);
       w.bodies.push({
         path,
@@ -115,7 +115,7 @@ function tableText(w: Walk, path: readonly number[], p: PieceModel, frame: Frame
         tallest = Math.max(tallest, f.layout.needs);
       const words = union(f.layout.words) ?? f.layout.covered;
       if (words !== null && hasText(cell.text)) {
-        const at = { ...words, x: (local.x + words.x) as Emu, y: (top + words.y) as Emu };
+        const at = { ...words, x: wholeEmu(local.x + words.x), y: wholeEmu(top + words.y) };
         worded.push({ r, span: cell.rowSpan, at, anchor: f.layout.settings?.anchor });
       }
     }
@@ -123,14 +123,14 @@ function tableText(w: Walk, path: readonly number[], p: PieceModel, frame: Frame
   }
   const texts = worded.map(({ r, span, at, anchor }) => {
     const more = topOf(r + span) - topOf(r) - (table.rows[r]?.h ?? 0);
-    return mapBox(frame.toSlide, { ...at, y: Math.round(at.y + lowered(anchor, more)) as Emu });
+    return mapBox(frame.toSlide, { ...at, y: wholeEmu(at.y + lowered(anchor, more)) });
   });
   const grownH = Math.max(topOf(heights.length), frame.h);
   const box = mapBox(frame.toSlide, {
     x: 0 as Emu,
     y: 0 as Emu,
-    w: frame.w as Emu,
-    h: grownH as Emu,
+    w: frame.w,
+    h: wholeEmu(grownH),
   });
   return { box, text: union(texts), words: [] };
 }

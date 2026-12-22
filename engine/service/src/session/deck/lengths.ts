@@ -2,7 +2,7 @@
 // are converted to whole EMU and the receipt notes the conversion. Anything else is invalid_input with the field's
 // path.
 import type { DeckReceiptNote, InputIssue } from "@agentic-office/contracts";
-import type { Emu } from "@agentic-office/types";
+import { wholeEmu, type Emu } from "@agentic-office/types";
 
 const PER: Readonly<Record<string, number>> = {
   in: 914_400,
@@ -23,12 +23,12 @@ export type LengthRead =
 export function lengthOf(value: number | string, field: string): LengthRead {
   if (typeof value === "number")
     return Number.isFinite(value)
-      ? { ok: true, emu: Math.round(value * 914_400) as Emu, note: null }
+      ? { ok: true, emu: wholeEmu(value * 914_400), note: null }
       : bad(field, String(value));
   const m = /^\s*(-?\d+(?:\.\d+)?)\s*([a-z"]*)\s*$/iu.exec(value);
   const per = m === null ? undefined : PER[(m[2] ?? "").toLowerCase() || "in"];
   if (m === null || per === undefined) return bad(field, value);
-  const emu = Math.round(Number(m[1]) * per) as Emu;
+  const emu = wholeEmu(Number(m[1]) * per);
   return {
     ok: true,
     emu,

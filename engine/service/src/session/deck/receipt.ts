@@ -8,7 +8,7 @@ import type {
   DeckViewSwitches,
   FontMetricsSource,
 } from "@agentic-office/contracts";
-import type { AnchorId, DeckOp, Emu, PartName } from "@agentic-office/types";
+import { wholeEmu, type AnchorId, type DeckOp, type PartName } from "@agentic-office/types";
 import { bindDeckAnchors } from "../../core/anchors/deck-bind.ts";
 import { textClasses, type DeckState } from "../../core/pieces/index.ts";
 import type { Composed, Numbered } from "./apply.ts";
@@ -353,7 +353,7 @@ function boxesOf(
           : `${plural(bullets, "bullet")}${subs === 0 ? "" : `, ${plural(subs, "sub-point")}`}`;
       const was = before.unit(x.anchor)?.piece?.fit ?? null;
       const wasOver =
-        was?.status === "overflows" && was.needs !== null ? ((was.needs - was.has) as Emu) : null;
+        was?.status === "overflows" && was.needs !== null ? wholeEmu(was.needs - was.has) : null;
       const paragraphs = p.units
         .flatMap((v) => v.paragraphs)
         .filter((q) => q.text !== "")

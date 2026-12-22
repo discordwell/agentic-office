@@ -3,7 +3,7 @@
 // the group's child space, the group's flips about its centre, then its rotation about that centre. The inverse
 // writes a member's move in its group's child space, so a member of a flipped group moves the way it was asked on
 // the slide.
-import type { Box, Emu } from "@agentic-office/types";
+import { wholeEmu, type Box, type Emu } from "@agentic-office/types";
 import { pieceAt } from "../pml/index.ts";
 import type { PieceModel, SlideModel, Xfrm } from "../pml/index.ts";
 
@@ -92,13 +92,13 @@ export function groupsAffine(groups: readonly Xfrm[]): Affine {
 export function boundsOf(points: readonly Point[]): Box {
   const xs = points.map((p) => p[0]);
   const ys = points.map((p) => p[1]);
-  const x = Math.round(Math.min(...xs));
-  const y = Math.round(Math.min(...ys));
+  const x = wholeEmu(Math.min(...xs));
+  const y = wholeEmu(Math.min(...ys));
   return {
-    x: x as Emu,
-    y: y as Emu,
-    w: (Math.round(Math.max(...xs)) - x) as Emu,
-    h: (Math.round(Math.max(...ys)) - y) as Emu,
+    x,
+    y,
+    w: wholeEmu(wholeEmu(Math.max(...xs)) - x),
+    h: wholeEmu(wholeEmu(Math.max(...ys)) - y),
   };
 }
 
@@ -115,8 +115,8 @@ export function mapBox(m: Affine, r: Box): Box {
 
 /** A piece's own frame: its size on the slide, and the map from its local space (0..w, 0..h) to the slide. */
 export interface Frame {
-  readonly w: number;
-  readonly h: number;
+  readonly w: Emu;
+  readonly h: Emu;
   readonly toSlide: Affine;
   /** Some rotation on the way is not a multiple of 90 degrees: its box is the bounding box of a turned rectangle. */
   readonly turned: boolean;
@@ -150,7 +150,7 @@ export function frameOf(slide: SlideModel, path: readonly number[], piece: Piece
   const w = len([x.cx, 0]);
   const h = len([0, x.cy]);
   const toSlide = compose(full, scale(w === 0 ? 1 : x.cx / w, h === 0 ? 1 : x.cy / h));
-  return { w, h, toSlide, turned: oddTurn(x.rot) || groups.some((g) => oddTurn(g.rot)) };
+  return { w: wholeEmu(w), h: wholeEmu(h), toSlide, turned: oddTurn(x.rot) || groups.some((g) => oddTurn(g.rot)) };
 }
 
 /** A member's new child-space offset for a move of (dx, dy) on the slide: the delta through the inverse map. */
@@ -176,8 +176,8 @@ export function memberPlace(
   const [cx, cy] = quarter ? [b.h, b.w] : [b.w, b.h];
   const [mx, my] = [b.x + b.w / 2, b.y + b.h / 2];
   return {
-    x: Math.round(mx - cx / 2) as Emu,
-    y: Math.round(my - cy / 2) as Emu,
+    x: wholeEmu(mx - cx / 2),
+    y: wholeEmu(my - cy / 2),
     cx,
     cy,
   };

@@ -4,7 +4,7 @@
 // (top for t, just and dist, bottom for b, the centre for ctr), and with wrap="none" its width too, by the first
 // paragraph's alignment; with approximate metrics the box is left as it is.
 import type { FitFact, FontMetricsSource } from "@agentic-office/contracts";
-import type { Box, Emu } from "@agentic-office/types";
+import { wholeEmu, type Box } from "@agentic-office/types";
 import { effectivePara, type TextAt } from "../pml/index.ts";
 import type { DeckModel, SlideModel, TextBody } from "../pml/index.ts";
 import { layoutBody, type BodyLayout } from "./layout.ts";
@@ -34,10 +34,10 @@ function grown(box: Box, l: BodyLayout, anchor: string, align: string, unwrapped
   if (s === null) return box;
   const h = l.needs;
   const y = anchor === "b" ? box.y + box.h - h : anchor === "ctr" ? box.y + (box.h - h) / 2 : box.y;
-  if (!unwrapped) return { ...box, y: Math.round(y) as Emu, h };
+  if (!unwrapped) return { ...box, y: wholeEmu(y), h };
   const w = l.widest + s.insets.l + s.insets.r;
   const x = align === "r" ? box.x + box.w - w : align === "ctr" ? box.x + (box.w - w) / 2 : box.x;
-  return { x: Math.round(x) as Emu, y: Math.round(y) as Emu, w: Math.round(w) as Emu, h };
+  return { x: wholeEmu(x), y: wholeEmu(y), w: wholeEmu(w), h };
 }
 
 /** The body laid out in its box with its autofit setting applied. */
@@ -68,5 +68,5 @@ export function fitBody(
   const next = grown(box, first, s.anchor, align, s.wrap === "none");
   // The box was given the text's own height, so the 2% band of a measured fit does not apply to it.
   const layout: BodyLayout = { ...layoutBody(body, next, deck, slide, at, fonts), status: "fits" };
-  return { layout, autofit: { grew: (next.h - box.h) as Emu }, box: next };
+  return { layout, autofit: { grew: wholeEmu(next.h - box.h) }, box: next };
 }

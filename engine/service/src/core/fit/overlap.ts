@@ -6,7 +6,7 @@
 // with no fill in front of a picture or shape of its own group, such as a callout's text on its own fill. A group is
 // compared by its members, so a piece in a gap between them is no overlap. The front piece covers when it is opaque
 // and over the other's text.
-import type { Box, Emu } from "@agentic-office/types";
+import { wholeEmu, type Box, type Emu } from "@agentic-office/types";
 
 const OVERLAP_MIN = 45_720;
 const OFF_SLIDE_MIN = 9_144;
@@ -51,12 +51,19 @@ export interface OffSlide {
   readonly wholly: boolean;
 }
 
+const spanned = (x: number, y: number, r: number, t: number): Box => ({
+  x: wholeEmu(x),
+  y: wholeEmu(y),
+  w: wholeEmu(r - x),
+  h: wholeEmu(t - y),
+});
+
 export function intersect(a: Box, b: Box): Box | null {
   const x = Math.max(a.x, b.x);
   const y = Math.max(a.y, b.y);
   const r = Math.min(a.x + a.w, b.x + b.w);
   const t = Math.min(a.y + a.h, b.y + b.h);
-  return r > x && t > y ? { x: x as Emu, y: y as Emu, w: (r - x) as Emu, h: (t - y) as Emu } : null;
+  return r > x && t > y ? spanned(x, y, r, t) : null;
 }
 
 export function union(boxes: readonly Box[]): Box | null {
@@ -65,7 +72,7 @@ export function union(boxes: readonly Box[]): Box | null {
   const y = Math.min(...boxes.map((b) => b.y));
   const r = Math.max(...boxes.map((b) => b.x + b.w));
   const t = Math.max(...boxes.map((b) => b.y + b.h));
-  return { x: x as Emu, y: y as Emu, w: (r - x) as Emu, h: (t - y) as Emu };
+  return spanned(x, y, r, t);
 }
 
 const meets = (i: Box, text: Box | null): boolean => text !== null && intersect(i, text) !== null;
@@ -159,7 +166,7 @@ export function offSlide(
     ];
     const sides = by
       .filter(([, n]) => n > OFF_SLIDE_MIN)
-      .map(([side, n]) => ({ side, by: Math.round(n) as Emu }));
+      .map(([side, n]) => ({ side, by: wholeEmu(n) }));
     if (sides.length === 0) continue;
     const wholly = b.x >= slide.cx || b.y >= slide.cy || b.x + b.w <= 0 || b.y + b.h <= 0;
     out.push({ path: p.path, sides, wholly });

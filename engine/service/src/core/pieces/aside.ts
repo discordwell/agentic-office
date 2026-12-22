@@ -3,7 +3,7 @@
 // deck.place and deck.picture centre such a picture across its area when they size it; a read flags one that leaves
 // more than a third of the area's width bare on one side, such as the right half of the slide. A logo or badge placed
 // in a corner of the slide or outside the area is neither.
-import type { Box, Emu } from "@agentic-office/types";
+import { wholeEmu, type Box, type Emu } from "@agentic-office/types";
 import {
   layoutOf,
   masterOf,
@@ -64,7 +64,7 @@ export function loneArea(deck: DeckModel, slide: SlideModel, index: number, box:
 }
 
 /** The left edge that centres a box `w` wide across `area`. */
-export const centredX = (area: Box, w: number): Emu => Math.round(area.x + (area.w - w) / 2) as Emu;
+export const centredX = (area: Box, w: number): Emu => wholeEmu(area.x + (area.w - w) / 2);
 
 /** The first lone picture on the slide that is off its area's middle and leaves a third of the area bare on a side. */
 export function pictureAside(
@@ -82,7 +82,7 @@ export function pictureAside(
       flag: {
         flag: "picture_aside",
         side: right > left ? "right" : "left",
-        empty: Math.round(Math.max(left, right)) as Emu,
+        empty: wholeEmu(Math.max(left, right)),
         centred: centredX(area, p.box.w),
       },
     };

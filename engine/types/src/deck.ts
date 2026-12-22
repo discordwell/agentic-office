@@ -22,6 +22,8 @@ export const EMU_PER_INCH = 914_400;
 /** The wire and view unit, to two decimals. */
 export const inches = (e: Emu): number => Math.round((e / EMU_PER_INCH) * 100) / 100;
 export const emu = (inchesValue: number): Emu => Math.round(inchesValue * EMU_PER_INCH) as Emu;
+/** A computed length as the file and ao's state hold it: whole, as EmuSchema reads no other. */
+export const wholeEmu = (n: number): Emu => Math.round(n) as Emu;
 /** Slide space, top left origin, after every group transform. */
 export interface Box {
   readonly x: Emu;

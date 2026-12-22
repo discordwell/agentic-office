@@ -3,7 +3,7 @@
 // LEAST_PT, at which its rows' text fits the height from its top to that foot (a table's rows take their text's
 // height when its size changes), and the fewest rows off its end that leave the others inside.
 import { LEAST_PT, type DeckFlag, type FontMetricsSource } from "@agentic-office/contracts";
-import type { Box, Emu } from "@agentic-office/types";
+import { wholeEmu, type Box, type Emu } from "@agentic-office/types";
 import { layoutBody } from "../fit/layout.ts";
 import { inheritedBox } from "../pml/match.ts";
 import {
@@ -58,7 +58,7 @@ function rowsAt(
       const w = table.cols.slice(c, c + cell.gridSpan).reduce((s, x) => s + x, 0);
       const own = pt === null ? null : sizeOf(deck, slide, path, r, c, cell);
       const options = own === null || pt === null ? {} : { scale: (pt / own) * 100 };
-      const box = { x: 0 as Emu, y: 0 as Emu, w: w as Emu, h: row.h };
+      const box = { x: 0 as Emu, y: 0 as Emu, w: wholeEmu(w), h: row.h };
       const at = { piece: path, cell: [r, c] as const };
       const l = layoutBody(cell.text, box, deck, slide, at, fonts, options);
       if (l.status !== "not_computed") tallest = Math.max(tallest, l.needs);
@@ -101,5 +101,5 @@ export function pastPlace(
       rows = k;
       break;
     }
-  return { flag: "past_place", by: by as Emu, foot: place.foot as Emu, slide: place.slide, pt, rows };
+  return { flag: "past_place", by: wholeEmu(by), foot: wholeEmu(place.foot), slide: place.slide, pt, rows };
 }

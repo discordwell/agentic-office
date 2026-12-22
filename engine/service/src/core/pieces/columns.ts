@@ -3,7 +3,7 @@
 // width the widest cell under the header; a column of figures holds a figure in every body cell. A column far wider
 // than the others for short text is flagged.
 import type { FontMetricsSource } from "@agentic-office/contracts";
-import type { Emu } from "@agentic-office/types";
+import { wholeEmu } from "@agentic-office/types";
 import { measureParagraph, type Measurer } from "../fit/measure.ts";
 import { bodySettings } from "../fit/settings.ts";
 import { pieceAt, type DeckModel, type SlideModel, type TableCell } from "../pml/index.ts";
@@ -139,8 +139,8 @@ export function wideColumn(d: Drawn, fonts: FontMetricsSource): LookFlag | null 
       column: c + 1,
       header: head === undefined ? "" : head.text.paragraphs.map(plainText).join(" ").trim(),
       w,
-      text: Math.round(text) as Emu,
-      others: Math.round(others) as Emu,
+      text: wholeEmu(text),
+      others: wholeEmu(others),
     };
   }
   return null;

@@ -5,7 +5,7 @@
 // needs no room for them, but where the box or a table's row grows to hold them, or where they push the words up, in a
 // box that holds its text at its middle or its foot.
 import type { FitStatus, FontMetricsSource, FontShown } from "@agentic-office/contracts";
-import type { Box, Emu } from "@agentic-office/types";
+import { wholeEmu, type Box, type Emu } from "@agentic-office/types";
 import { effectivePara, type TextAt } from "../pml/index.ts";
 import type { DeckModel, EffectivePara, SlideModel, Spacing, TextBody } from "../pml/index.ts";
 import { breakLines, type Line } from "./lines.ts";
@@ -82,7 +82,7 @@ function amount(s: Spacing, sizeEmu: number): number {
 export function notComputed(has: number, why: string, faces: readonly FontShown[]): BodyLayout {
   return {
     needs: 0 as Emu,
-    has: has as Emu,
+    has: wholeEmu(has),
     lines: [],
     counts: [],
     heights: [],
@@ -259,10 +259,10 @@ function coveredArea(
   const x = columns > 1 ? s.insets.l : s.insets.l + left;
   const w = columns > 1 ? box.w - s.insets.l - s.insets.r : right - left;
   return {
-    x: Math.round(x) as Emu,
-    y: Math.round(top) as Emu,
-    w: Math.round(Math.max(w, 0)) as Emu,
-    h: Math.round(height) as Emu,
+    x: wholeEmu(x),
+    y: wholeEmu(top),
+    w: wholeEmu(Math.max(w, 0)),
+    h: wholeEmu(height),
   };
 }
 
@@ -282,10 +282,10 @@ function wordLines(
       const { left, right } = span(p, k);
       if (l.width > 0)
         out.push({
-          x: Math.round(s.insets.l + left) as Emu,
-          y: Math.round(y) as Emu,
-          w: Math.round(right - left) as Emu,
-          h: Math.round(h) as Emu,
+          x: wholeEmu(s.insets.l + left),
+          y: wholeEmu(y),
+          w: wholeEmu(right - left),
+          h: wholeEmu(h),
         });
       y += h;
     });
@@ -330,18 +330,18 @@ export function layoutBody(
   const vertical = status(needs, box.h, r.approximate, r.wider);
   const across = s.wrap === "none" ? status(widest, column, r.approximate, r.wider) : "fits";
   return {
-    needs: Math.round(needs) as Emu,
+    needs: wholeEmu(needs),
     has: box.h,
     lines: r.laid.map((p) => p.lines.length),
     counts: r.laid.map((p) => p.lines.map((l) => l.count)),
     heights: r.laid.map((p) => p.heights),
     spacing: r.laid.map((p) => [p.before, p.after] as const),
-    widest: Math.round(widest) as Emu,
+    widest: wholeEmu(widest),
     status: RANK[across] > RANK[vertical] ? across : vertical,
     blankEnd:
       blank === 0 || grows || pushed || shrink !== null
         ? null
-        : { lines: blank, needs: Math.round(textHeight + insets) as Emu },
+        : { lines: blank, needs: wholeEmu(textHeight + insets) },
     metrics: r.approximate ? "approximate" : "measured",
     wider: r.wider,
     faces,

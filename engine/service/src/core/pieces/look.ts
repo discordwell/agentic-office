@@ -8,7 +8,7 @@
 // (chart.ts), and composed pieces packed so tight their words are small (dense.ts). Flags only, never a refusal, and a
 // read carries at most LOOK_CAP.
 import type { DeckFlag, FontMetricsSource } from "@agentic-office/contracts";
-import type { Box, Emu } from "@agentic-office/types";
+import { wholeEmu, type Box, type Emu } from "@agentic-office/types";
 import { layoutBody, type BodyFit } from "../fit/index.ts";
 import {
   masterOf,
@@ -110,7 +110,7 @@ function brokenIn(c: TitleAt, t: TextBody, b: Box): Broken {
   const first = t.paragraphs[0];
   const text = first === undefined ? "" : plainText(first).replaceAll("↵", "");
   const at = (k: number): Broken => {
-    const box = { ...b, w: Math.round(b.w * k) as Emu };
+    const box = { ...b, w: wholeEmu(b.w * k) };
     const laid = layoutBody(t, box, c.deck, c.slide, { piece: c.path }, c.fonts);
     const lines = linesOf(text, laid.counts[0] ?? []);
     return lines === null ? null : brokenWords(lines);
@@ -119,7 +119,7 @@ function brokenIn(c: TitleAt, t: TextBody, b: Box): Broken {
 }
 
 /** The box `b` at the narrow edge of a measured fit's band, where another program's words take more room. */
-const narrow = (b: Box): Box => ({ ...b, w: Math.round(b.w * (1 - BAND)) as Emu });
+const narrow = (b: Box): Box => ({ ...b, w: wholeEmu(b.w * (1 - BAND)) });
 
 /**
  * The title's words written with a ↵ for the one space that sets them on two lines, each within its box at the band's
@@ -188,7 +188,7 @@ function unbroken(t: TextBody): TextBody | null {
 function widerUntil(b: Box, gone: (wider: Box) => boolean): Emu | null {
   for (let tenth = 1; tenth <= 20; tenth++) {
     const extra = Math.round((tenth * IN) / 10);
-    if (gone({ ...b, w: (b.w + extra) as Emu })) return extra as Emu;
+    if (gone({ ...b, w: wholeEmu(b.w + extra) })) return wholeEmu(extra);
   }
   return null;
 }
@@ -269,7 +269,7 @@ export function halfEmpty(
   const empty = Math.round(((1 - end.bottom / h) * 100) / 5) * 5;
   return {
     index: end.index,
-    flag: { flag: "half_empty", ends: Math.round(end.bottom) as Emu, empty },
+    flag: { flag: "half_empty", ends: wholeEmu(end.bottom), empty },
   };
 }
 
@@ -318,8 +318,8 @@ export function offLayout(deck: DeckModel): ReadonlyMap<string, LookFlag> {
       if (near(m.box, at) || (m.pic && centredIn(m.box, at))) continue;
       out.set(`${m.slide}.${m.piece}`, {
         flag: "off_layout",
-        dx: (m.box.x - at.x) as Emu,
-        dy: (m.box.y - at.y) as Emu,
+        dx: wholeEmu(m.box.x - at.x),
+        dy: wholeEmu(m.box.y - at.y),
         slides: shared.map((o) => o.slide + 1).slice(0, 4),
         at: { x: at.x, y: at.y },
       });
@@ -380,7 +380,7 @@ export function smallType(
     if (size !== null)
       return {
         index: i,
-        flag: { flag: "small_type", pt: size / 100, below: Math.max(0, Math.round(below)) as Emu },
+        flag: { flag: "small_type", pt: size / 100, below: wholeEmu(Math.max(0, below)) },
       };
   }
   return null;

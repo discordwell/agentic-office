@@ -3,7 +3,7 @@
 // substitute makes the fit approximate, and an approximate fit never overflows. A text piece whose chain gives
 // no box has no layout from core/fit; it reads not_computed, "no box".
 import type { DeckFlag, FitFact, FontMetricsSource, FontShown } from "@agentic-office/contracts";
-import type { AnchorId, Emu } from "@agentic-office/types";
+import { wholeEmu, type AnchorId } from "@agentic-office/types";
 import { fitSlide, intersect, type BodyFit, type PieceExtent } from "../fit/index.ts";
 import type { DeckModel, PieceModel, SlideModel } from "../pml/index.ts";
 import { pictureAside } from "./aside.ts";
@@ -84,11 +84,11 @@ function factOf(
 /** The empty lines after a body's words that run past its box, where its words fit. */
 function blankPast(l: BodyFit["layout"]): Pick<FitFact, "blankEnd"> {
   const past = l.blankEnd === null ? 0 : l.blankEnd.needs - l.has;
-  return l.blankEnd === null || past <= 0 ? {} : { blankEnd: { lines: l.blankEnd.lines, past: past as Emu } };
+  return l.blankEnd === null || past <= 0 ? {} : { blankEnd: { lines: l.blankEnd.lines, past: wholeEmu(past) } };
 }
 
 function fitFlags(f: FitFact): DeckFlag[] {
-  const over = f.needs === null ? null : ((f.needs - f.has) as Emu);
+  const over = f.needs === null ? null : wholeEmu(f.needs - f.has);
   if (f.status === "overflows" && f.needs !== null && over !== null)
     return [{ flag: "overflows", by: over, needs: f.needs }];
   if (f.status === "may_overflow")
