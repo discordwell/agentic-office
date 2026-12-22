@@ -1,5 +1,6 @@
 // What stands in brackets is worked out first, typed new: two texts joined and then multiplied, a comparison joined to
-// a text or compared, and a sum taken as a percentage, which the calculator works out as if no bracket were there.
+// a text or compared, a sum taken as a percentage, and a product or a quotient after a minus, which the calculator
+// works out as if no bracket were there.
 import { afterEach, expect, it } from "vitest";
 import { removeCopies } from "./testing/files.ts";
 import { typedFormulas } from "./testing/typed-formulas.ts";
@@ -44,6 +45,31 @@ it.each<readonly [string, readonly (readonly [string, number | string | boolean]
       ["(A1&B1)%", 0.72],
       ["(A1+C1)%%", 0.001],
       ["C1%", 0.03],
+      ["+(A1-B1)%", 0.05],
+      ['AVERAGEIF(A1:A3,"<>ab",A1:A2)%', 0.055],
+    ],
+  ],
+  [
+    "a product, a quotient or a power taken below zero",
+    [
+      ["-(B1^2*C1)", -12],
+      ["-(A2^2/B1)", -8],
+      ["-((1+B3)^2*B2)", -20],
+      ["-((1+B3)^2*B3)/((1+B3)^2-1)*C1", -4],
+      ["-(A2/B1)^2", 4],
+      ["-(A2/B1)%", -0.02],
+      ["-(C1*B1)^2", 36],
+      ["A2/-(B1*B1)", -1],
+      ["B2-(-(B1^2*C1))", 17],
+      ["-(-(B1^2*C1))", 12],
+      ["-+(B1^2*C1)", -12],
+      ["IF(B3=1,-(B1^2*C1),0)", -12],
+      ['-AVERAGEIF(A1:A3,"<>ab",A1:A2)^2', 30.25],
+      ["SUMPRODUCT(-(A1:A2^2*B1:B2))", -178],
+      ["-B1^2", 4],
+      ["-(B1^2)", -4],
+      ["-(A1-B1)^2", 25],
+      ["-B1*C1", -6],
     ],
   ],
 ])("works out %s", async (_, cases) => {

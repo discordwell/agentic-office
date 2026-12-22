@@ -20,7 +20,7 @@ import { Places } from "./sources.ts";
 import { subtotalRule } from "./subtotal-engine.ts";
 
 /** An operator that a bracket beside it, or a number it joins, may be handed otherwise for. */
-const OPERATORS = String.raw`[&%]|\)\s*:|:\s*[A-Z.]+\(|\)\s*[<>=]|[<>=]\s*\(`;
+const OPERATORS = String.raw`[&%]|(?:^|[-+*/^=<>&(,;])\s*-[+\s]*\(|\)\s*:|:\s*[A-Z.]+\(|\)\s*[<>=]|[<>=][+\s]*\(`;
 
 export class EngineFormulas {
   readonly #places: Places;
