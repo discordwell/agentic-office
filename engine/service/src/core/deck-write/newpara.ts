@@ -4,7 +4,8 @@
 // paragraph beside it at that level states for itself (what Enter at the end of its text gives), in a placeholder's body
 // what all its paragraphs at that level state alike, and the habit fills only what that leaves to the chain; under another
 // line it is no larger than that one (line-size.ts). With classes off a new paragraph copies its neighbour exactly.
-// Marked text shows exactly its marks.
+// Marked text shows its marks, and those every line there has and prints none of: a title with one word in italics
+// is bold where the deck's titles are.
 import type { ClassLook, Mark } from "@agentic-office/contracts";
 import type { MarkSpan } from "@agentic-office/types";
 import { levelSize } from "../pml/index.ts";
@@ -189,9 +190,14 @@ function unmarked(rPr: El | null, given: readonly Mark[]): El | null {
   return out;
 }
 
+/** The spans with the marks their line leaves unprinted, which it would not say it asks. */
+const withGiven = (marks: readonly MarkSpan[], given: readonly Mark[]): readonly MarkSpan[] =>
+  given.length === 0 ? marks : marks.map((s) => ({ ...s, marks: [...new Set([...s.marks, ...given])] }));
+
 /**
  * A new paragraph of `text` at `level` in the body's prefix, its look from `src`. Text with no mark drops the copied
- * run's bold or italic that its line prints (`given`, where known: those it leaves unprinted).
+ * run's bold or italic that its line prints (`given`, where known: those it leaves unprinted); text with marks has the
+ * unprinted ones beside its own.
  */
 export function newParagraph(
   w: DeckWork,
@@ -211,12 +217,13 @@ export function newParagraph(
   );
   const empty = pPr.attrs.length === 0 && pPr.kids.length === 0;
   const rPr = marks.length === 0 && given !== null ? unmarked(base.rPr, given) : base.rPr;
+  const unprinted = (given ?? []).filter((m) => base.have.includes(m));
   return {
     pfx,
     open: `<${pfx}p>`,
     pPr: empty ? null : pPr,
     def: null,
-    items: runsOf(pfx, rPr, text, marks, base.have),
+    items: runsOf(pfx, rPr, text, src.kind === "like" ? marks : withGiven(marks, unprinted), base.have),
     end: null,
     tail: [],
   };

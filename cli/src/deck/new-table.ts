@@ -15,7 +15,7 @@ import { noSize, TEXT_SIZE } from "./text-size.ts";
 const TAKEN: ReadonlySet<string> = new Set(["widths", "size", "lines", "cell fills", "cell text", "header"]);
 
 /** A table's style on a new table's line, as a copied line carries it: a new table takes the deck's table look. */
-const STYLE = /^(?:table style |no table style$)/u;
+export const STYLE: RegExp = /^(?:table style |no table style$)/u;
 
 /** What a new table's add takes of its line's facts. */
 export interface TableFacts {

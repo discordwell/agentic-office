@@ -39,6 +39,7 @@ import { drawnNow, refitsOf } from "./refits.ts";
 import { FINER, finerFigures } from "./rounding.ts";
 import type { Sent } from "./send.ts";
 import { sizedLines } from "./sized.ts";
+import { stylesNoted } from "./table-styles.ts";
 import { titleOffers } from "./title-even.ts";
 
 const section = (head: string, lines: readonly string[]): string[] =>
@@ -131,7 +132,7 @@ export function told(
     copies: x.copies,
     earlier: earlierSaves(p),
     already: x.already.map((a) => ({ ...a, at: a.change.at })),
-    noted: boxesNoted(x.noted, layout).map((n) => {
+    noted: boxesNoted([...x.noted, ...(x.failed.length > 0 ? [] : stylesNoted(base, x.mine, layout))], layout).map((n) => {
       const made = n.adds === true ? sent.made.get(n.at.file) : undefined;
       const is = layout.base.slides.some((s) => s.anchor === made);
       return is ? { ...n, note: `${n.note}, now {${made ?? ""}}` } : n;

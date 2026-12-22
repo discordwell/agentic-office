@@ -18,6 +18,7 @@ import { mastersNamed } from "./master-named.ts";
 import { MASTER_MD } from "./master-text.ts";
 import { deckSums } from "./left-untrue.ts";
 import { movedAnchors } from "./moved.ts";
+import { takesWords } from "./placeholder-form.ts";
 import type { Sent } from "./send.ts";
 
 /** The title a slide file's deck.md line gives it. */
@@ -81,7 +82,8 @@ export const deckOpened = (p: Paths, layout: Layout, ...first: readonly string[]
 
 /**
  * A new slide's run of lines re-formed for the slide its add made, as the parser read it (new-lines.ts underBlocks): a
- * placeholder's line that starts a block (`content: pieces · row`) is that block's line; a line written at the left
+ * placeholder's line that starts a block (`content: pieces · row`) is that block's line, but one of words alone
+ * (`subtitle: pieces`), which stays as written; a line written at the left
  * edge that starts no block, and every line after it up to one that does, goes one level in.
  */
 function asMade(run: readonly string[], places: ReadonlySet<string>): string[] {
@@ -90,7 +92,8 @@ function asMade(run: readonly string[], places: ReadonlySet<string>): string[] {
     const left = /^\S/u.test(l);
     if (i === 0 || (left && (startsBlock(l, places) || namesPlace(l)))) {
       under = false;
-      return /^[A-Za-z][\w ]*: ((?:pieces|chart|drawing)\b.*)$/u.exec(l)?.[1] ?? l;
+      const [, name = "", form] = /^([A-Za-z][\w ]*): ((?:pieces|chart|drawing)\b.*)$/u.exec(l) ?? [];
+      return form === undefined || takesWords(name) ? l : form;
     }
     under ||= left;
     return under && l !== "" ? `  ${l}` : l;

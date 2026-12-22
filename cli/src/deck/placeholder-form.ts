@@ -12,6 +12,9 @@ const nameOf = (p: PieceNode): string => p.label.split(" · ")[0] ?? "";
 /** The placeholders of words alone, by the names a slide's lines give them (core/pml/names.ts), numbered or not. */
 const WORDS_ONLY = /^(?:subtitle|date|footer|slide number|header)(?: \d+)?$/u;
 
+/** Whether the placeholder of this name takes no form, so a line that gives it one keeps the name. */
+export const takesWords = (name: string): boolean => name === "title" || WORDS_ONLY.test(name);
+
 /** Whether a piece holds nothing: no words, rows or chart. */
 export const isEmpty = (p: PieceNode): boolean =>
   (p.text ?? "") === "" &&
