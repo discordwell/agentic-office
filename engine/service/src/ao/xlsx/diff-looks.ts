@@ -16,6 +16,7 @@ import { isMany } from "./rule-groups.ts";
 import { readRule, ruleEdits, type RuleLine } from "./rules.ts";
 import { widthEdits } from "./diff-widths.ts";
 import { kindOf, SHOWN_ONLY, shownLooks, type ShownLooks } from "./shown.ts";
+import { noneOf, takenOff, without } from "./taken-off.ts";
 
 const PATH = "format.md";
 
@@ -26,6 +27,8 @@ interface Read {
   readonly lines: readonly number[];
   readonly range: string;
   readonly words: string[];
+  /** Its words that take a kind of word off, `no size`. */
+  readonly none: readonly string[];
   readonly text: string;
   /** The agent removed the line. */
   readonly gone?: true;
@@ -72,18 +75,20 @@ function linesOf(text: string, problems: Problem[], rules: RuleLine[], many: Man
       continue;
     }
     const range = m[1] === "widths" ? "widths" : (m[1] ?? "").toUpperCase();
-    const words = (m[2] ?? "")
+    const typed = (m[2] ?? "")
       .split(" · ")
       .map((w) => w.trim())
       .filter((w) => w !== "")
       .flatMap(borderTyped);
+    const words = typed.filter((w) => noneOf(w) === null);
+    const none = typed.filter((w) => noneOf(w) !== null);
     const first = byKey.get(`${sheet}!${range}`);
     const was = first === undefined ? undefined : out[first];
     if (first !== undefined && was !== undefined)
-      out[first] = { ...was, lines: [...was.lines, k + 1], words: over(was.words, words) };
+      out[first] = { ...was, lines: [...was.lines, k + 1], words: over(without(was.words, none), words), none: [...was.none, ...none] };
     else {
       byKey.set(`${sheet}!${range}`, out.length);
-      out.push({ sheet, line: k + 1, lines: [k + 1], range, words, text: t });
+      out.push({ sheet, line: k + 1, lines: [k + 1], range, words, none, text: t });
     }
   }
   return out;
@@ -180,23 +185,6 @@ function wordsAsProps(
 const namesNumber = (words: readonly string[]): boolean =>
   words.some((w) => kindOf(w) === "number" || w === PLAIN);
 
-/**
- * The shown words, a border among them, that a line new to say `plain` takes off with the rest: those its cells show
- * and those an earlier line gives any of them, but for the kinds the line states.
- */
-function plainTakes(r: Read, reads: readonly Read[], shown: ShownLooks): string[] {
-  const a = parseA1(r.range);
-  const under = reads.filter((o) => {
-    const b = o.sheet === r.sheet && o.line < r.line ? parseA1(o.range) : null;
-    return a.ok && b?.ok === true && minus(a.range, b.range)[0] !== a.range;
-  });
-  const words = [...shown.words(r.sheet, r.range), ...under.flatMap((o) => o.words)];
-  const stated = r.words.map(kindOf);
-  return [...new Set(words)].filter(
-    (w) => (SHOWN_ONLY.test(w) || isBorder(w)) && !stated.includes(kindOf(w)),
-  );
-}
-
 /** The part of a look each shown word names: a save sets it only from a cell that has it. */
 const PART: { readonly [kind: string]: LookPart } = {
   border: "border",
@@ -218,15 +206,18 @@ const KINDS: { readonly [P in LookPart]: readonly string[] } = {
   align: ["align"],
 };
 const partsOf = (words: readonly string[]): LookPart[] => [
-  ...new Set(words.filter((w) => SHOWN_ONLY.test(w)).flatMap((w) => PART[kindOf(w)] ?? [])),
+  ...new Set(words.flatMap((w) => PART[kindOf(w)] ?? [])),
 ];
+/** Of the words a line states no more, those a save takes off with the look of a cell that has none of their kind. */
+const fromBare = (gone: readonly string[]): string[] =>
+  gone.filter((w) => /^(?:size|font|underlined|struck|align)$/u.test(kindOf(w)));
 
 /**
- * The shown words a line adds that some cells of its range lack, and those it states no more, set on the cells from
+ * The shown words a line adds that some cells of its range lack, or those it states no more, set on the cells from
  * a cell that shows the line's words of each such part: each cell takes that part of that cell's look, its border, size
  * or font, and keeps all else of its own, a part the line names but does not change too. One cell gives every part
- * where one has them; else each part comes from a cell of its own. None where a part has no cell, or the line gives a
- * whole look or a table.
+ * where one has them; else each part comes from a cell of its own. None where a part has no cell, or a line that adds
+ * one gives a whole look or a table.
  */
 function copiedEdits(
   r: Read,
@@ -234,8 +225,9 @@ function copiedEdits(
   shown: ShownLooks,
   from: From,
 ): Extract<SheetEdit, { kind: "look" }>[] {
-  if (r.words.some((w) => kindOf(w) === "like" || kindOf(w) === "table")) return [];
+  if (words.unset.length > 0 && r.words.some((w) => kindOf(w) === "like" || kindOf(w) === "table")) return [];
   const wanted = partsOf([...words.unset, ...words.dropped]).map((part) => ({ part, kinds: KINDS[part] }));
+  if (wanted.length === 0) return [];
   const sources = shown.sources(r.sheet, r.range, r.words, wanted);
   if (sources === null) return [];
   return sources.flatMap((s) => {
@@ -313,27 +305,26 @@ export function looksEdits(
     // A line that comes to give `like B12` gives the range that cell's whole look: the words it replaces are not taken
     // off after it, or `B13: like B12` over `B13: bold` would take off the bold B12 gives.
     const likeAdded = added.some((w) => kindOf(w) === "like");
-    const off = added.includes(PLAIN) ? plainTakes(r, reads, shown) : [];
-    const removed = likeAdded ? [] : [...new Set([...was.filter((w) => !r.words.includes(w)), ...off])];
-    const from = { file: PATH, lines: r.lines, before: was.join(" · "), after: r.words.join(" · ") };
+    const off = takenOff(r, added.includes(PLAIN), reads, shown);
+    const kinds = r.words.map(kindOf);
+    const removed = likeAdded ? [] : [...new Set([...was, ...off])].filter((w) => !kinds.includes(kindOf(w)));
+    const from = { file: PATH, lines: r.lines, before: was.join(" · "), after: [...r.words, ...r.none].join(" · ") };
     // A shown word the line adds that some cells lack gives those cells that part of the look of a cell with the
-    // line's shown words, every one, and with it takes off the shown words the line states no more. Each cell keeps
-    // all else it has, what the folder does not show too: its vertical alignment, its protection, its cell style.
+    // line's shown words, every one, and one it states no more that part of a cell with none. Each cell keeps all
+    // else it has, what the folder does not show too: its vertical alignment, its protection, its cell style.
     const unset = added.filter((w) => SHOWN_ONLY.test(w) && !shown.every(r.sheet, r.range, w));
-    const dropped = removed.filter((w) => SHOWN_ONLY.test(w));
-    let copies = unset.length > 0 ? copiedEdits(r, { unset, dropped }, shown, from) : [];
+    const dropped = fromBare(removed);
+    const bared = copiedEdits(r, { unset: [], dropped }, shown, from);
+    let copies = copiedEdits(r, { unset, dropped: [] }, shown, from);
     // A size, an indent or a border is said whole by its word: one that no cell has for a save to copy is written as
     // it stands, `border` as a thin line on each edge, and the line's other shown words are copied without it.
     const made = copies.length === 0 ? unset.filter((w) => AS_WRITTEN.includes(kindOf(w))) : [];
     const rest = unset.filter((w) => !made.includes(w));
-    // The dropped words the copies take off: an indent the retried copy leaves is taken off as it stands.
-    const again = made.length > 0 && rest.length > 0;
-    const taken = again ? dropped.filter((w) => !AS_WRITTEN.includes(kindOf(w))) : dropped;
-    if (again) copies = copiedEdits(r, { unset: rest, dropped: taken }, shown, from);
-    edits.push(...copies);
+    if (made.length > 0) copies = copiedEdits(r, { unset: rest, dropped: [] }, shown, from);
+    edits.push(...bared, ...copies);
     const asked =
       copies.length === 0 ? added : added.filter((w) => !unset.includes(w) || made.includes(w));
-    const gone = copies.length === 0 ? removed : removed.filter((w) => !taken.includes(w));
+    const gone = bared.length === 0 ? removed : removed.filter((w) => !dropped.includes(w));
     const props = wordsAsProps(r, { added: asked, removed: gone }, shown, problems, made);
     if (Object.keys(props).length === 0) continue;
     const copied = copies[0]?.copied;
@@ -369,23 +360,18 @@ export function looksEdits(
       const text = `${range}: ${removed.join(" · ")}`;
       const words = leftWords(part, reads);
       const place = { sheet: l.sheet, line: l.line, lines: [l.line], range };
-      const gone: Read = { ...place, words, text, gone: true };
+      const gone: Read = { ...place, words, none: [], text, gone: true };
       const added = removed.includes(PLAIN) ? wholeWords(part, reads) : [];
-      const props = wordsAsProps(gone, { added, removed }, shown, problems);
+      // Words taken off part of the line's range name that part.
+      const before = range === l.range ? removed.join(" · ") : text;
+      const from = { file: PATH, lines: [l.line], before, after: "", gone: true } as const;
+      const dropped = fromBare(removed);
+      const bared = copiedEdits(gone, { unset: [], dropped }, shown, from);
+      const rest = bared.length === 0 ? removed : removed.filter((w) => !dropped.includes(w));
+      const props = wordsAsProps(gone, { added, removed: rest }, shown, problems);
+      clears.push(...bared);
       if (Object.keys(props).length > 0)
-        clears.push({
-          kind: "look",
-          sheet: l.sheet,
-          target: { range, ...props },
-          // Words taken off part of the line's range name that part.
-          from: {
-            file: PATH,
-            lines: [l.line],
-            before: range === l.range ? removed.join(" · ") : text,
-            after: "",
-            gone: true,
-          },
-        });
+        clears.push({ kind: "look", sheet: l.sheet, target: { range, ...props }, from });
     }
   }
   return { edits: [...clears, ...edits], problems };

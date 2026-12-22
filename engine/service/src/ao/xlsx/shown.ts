@@ -5,6 +5,8 @@
 import {
   columnLetters,
   formatA1,
+  MAX_COLS,
+  MAX_ROWS,
   parseA1,
   quoteSheet,
   type Area,
@@ -19,6 +21,10 @@ export const SHOWN_ONLY: RegExp =
 
 /** A word's kind, its first word: `size 12` is a size; a border's with its side: `top border thick` is a `top border`. */
 export const kindOf = (word: string): string => borderKind(word) ?? word.split(" ")[0] ?? word;
+
+/** The words a save takes off only by their name: those of SHOWN_ONLY, a border's and an alignment. */
+export const byName = (word: string): boolean =>
+  SHOWN_ONLY.test(word) || isBorder(word) || kindOf(word) === "align";
 
 /** Whether a look's words hold `word`; `border` alone is any line on every side, whatever its weight and colour. */
 const shows = (words: readonly string[], word: string): boolean =>
@@ -39,13 +45,20 @@ export interface Source<K extends string> {
   readonly to: readonly string[];
 }
 
+/** An empty cell past a sheet's cells, which has the plain look; null where its row or its column has a look. */
+function emptyPast(s: SheetModel): string | null {
+  const [row, col] = [(s.used?.bottom ?? 0) + 1, (s.used?.right ?? 0) + 1];
+  const looks = (s.rows.get(row)?.xf ?? 0) !== 0 || (s.cols.get(col)?.xf ?? 0) !== 0;
+  return looks || row > MAX_ROWS || col > MAX_COLS ? null : `${columnLetters(col)}${row}`;
+}
+
 /** Cells past this many in a range are not looked through for those that lack a word. */
 const LOOKED = 10_000;
 
 export interface ShownLooks {
   /** Whether every cell of the range shows the word: a cell the file does not hold has the plain look. */
   every(sheet: string, range: string, word: string): boolean;
-  /** The words of SHOWN_ONLY that cells of the range show, and those of their borders. */
+  /** The words that cells of the range show and a save takes off by their name. */
   words(sheet: string, range: string): readonly string[];
   /** A cell whose whole look is `asked`, of the sheet or else named with its own sheet; null when none has it. */
   like(sheet: string, asked: readonly string[]): string | null;
@@ -53,8 +66,8 @@ export interface ShownLooks {
   numbered(sheet: string, ref: string): boolean;
   /**
    * For each part a line changes, a cell that shows the line's words of the part's kinds and no other of them: one
-   * cell for every part where one has them all, else a cell a part; of the range, else of the sheet, else of another
-   * sheet. Null when a part has no such cell.
+   * cell for every part where one has them all, else a cell a part; of the range, else of the sheet, else an empty one
+   * past its cells for parts the line states no word of, else of another sheet. Null when a part has no such cell.
    */
   sources<K extends string>(
     sheet: string,
@@ -151,6 +164,9 @@ export function shownLooks(model: WorkbookModel): ShownLooks {
         const first = (x: SheetModel, b: Area | null): CellModel | undefined =>
           cellsIn(x, b).find((c) => has(c, parts));
         const own = s === undefined ? undefined : ((large ? undefined : first(s, a)) ?? first(s, null));
+        const bare = s !== undefined && own === undefined && parts.every((w) => of(words, w.kinds) === sorted([]));
+        const past = bare ? emptyPast(s) : null;
+        if (past !== null) return past;
         const other =
           own === undefined ? model.sheets.find((x) => x !== s && first(x, null) !== undefined) : undefined;
         const at = own ?? (other === undefined ? undefined : first(other, null));
@@ -181,7 +197,7 @@ export function shownLooks(model: WorkbookModel): ShownLooks {
       const p = parseA1(range);
       if (s === undefined || !p.ok) return [];
       const all = new Set([...cellsIn(s, p.range)].flatMap(wordsOf));
-      return [...all].filter((w) => SHOWN_ONLY.test(w) || isBorder(w));
+      return [...all].filter(byName);
     },
     every(sheet, range, word) {
       const s = sheetOf(sheet);
