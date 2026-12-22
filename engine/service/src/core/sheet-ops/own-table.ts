@@ -42,8 +42,10 @@ const holds = ({ range: r }: NamedTable, at: CellAt): boolean =>
 /** The tables of the workbook and those the batch makes, as a formula names them. */
 export class Tables {
   readonly #all: readonly NamedTable[];
+  readonly #names: ReadonlySet<string>;
 
   constructor(model: WorkbookModel, coming: TablesComing) {
+    this.#names = new Set(model.names.map((n) => n.name.toLowerCase()));
     this.#all = [...model.sheets.flatMap((s) => s.tables.map(ofModel)), ...coming.values()];
   }
 
@@ -52,22 +54,34 @@ export class Tables {
     return this.#all.find((t) => t.name.toLowerCase() === n);
   }
 
-  /** The formula in the file's words. What no table has stays as typed. */
+  /** The formula in the file's words, a table's name alone as its data. What no table has stays as typed. */
   spelled(t: Tokens, at: CellAt): string {
     let out = "";
     let from = 0;
     for (const k of t.list) {
-      if (!isStructured(k)) continue;
-      const { table, body } = k.target;
-      const own = table === "" ? this.#all.find((x) => holds(x, at)) : this.#named(table);
-      const read = readStructured(body);
-      if (own === undefined || read === null) continue;
-      const as = (name: string | null): string | null => (name === null ? null : (headerLike(own, name) ?? name));
-      const brackets = printStructured({ item: read.item, column: as(read.column), toColumn: as(read.toColumn) });
-      out += t.text.slice(from, k.end - table.length - body.length) + own.name + brackets;
+      const said = isStructured(k) ? this.#columns(k, at) : this.#whole(k);
+      if (said === null) continue;
+      out += t.text.slice(from, k.start) + said;
       from = k.end;
     }
     return out + t.text.slice(from);
+  }
+
+  #columns(k: Structured, at: CellAt): string | null {
+    const { table, body } = k.target;
+    const own = table === "" ? this.#all.find((x) => holds(x, at)) : this.#named(table);
+    const read = readStructured(body);
+    if (own === undefined || read === null) return null;
+    const as = (name: string | null): string | null => (name === null ? null : (headerLike(own, name) ?? name));
+    return own.name + printStructured({ item: read.item, column: as(read.column), toColumn: as(read.toColumn) });
+  }
+
+  /** =ROWS(Prices) reads the table's data, which a file names Prices[#Data]. */
+  #whole(k: Token): string | null {
+    if (k.kind !== "ref" || k.prefix !== null || k.target.kind !== "name") return null;
+    const { name } = k.target;
+    const own = this.#names.has(name.toLowerCase()) ? undefined : this.#named(name);
+    return own === undefined ? null : `${own.name}[#Data]`;
   }
 
   /** Why a reference to a table there is cannot be written at `at`, or down to the row `last`; null where it can. */

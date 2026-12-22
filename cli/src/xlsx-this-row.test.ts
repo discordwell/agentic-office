@@ -96,11 +96,13 @@ describe("a formula that names a table's columns", () => {
   it("is written with each as its header spells it", async () => {
     const file = await cones();
     add(file, SHEET, "F1: =SUM(cones[WEIGHT])\nF2: =SUM(Cones[[glaze]:[ Weight ]])\nF3: =ROWS(Cones[])\n");
+    add(file, SHEET, 'F4: =VLOOKUP("Birch",cones,3,0)\n');
     expect((await save(file)).exit).toBe(0);
     expect(formulas(file)).toEqual([
       "F1 SUM(Cones[Weight]) = 10",
       "F2 SUM(Cones[[Glaze]:[Weight]]) = 18",
       "F3 ROWS(Cones[#Data]) = 2",
+      'F4 VLOOKUP("Birch",Cones[#Data],3,0) = 6',
     ]);
   });
 
