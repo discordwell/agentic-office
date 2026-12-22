@@ -16,7 +16,7 @@ const formatFile = (file: string): string => join(`${file}.ao`, "format.md");
 async function ledger(): Promise<string> {
   const file = join(dirname(written("seed.txt", new Uint8Array())), "Cobles.xlsx");
   await runAo(["new", file], NO_RENDERER);
-  writeFileSync(join(`${file}.ao`, "sheets/Sheet1.md"), "A1: Coble\nB1: Tar\nA2: Thwart\nB2: 1234.5\nA3: Keelson\nB3: 2\n");
+  writeFileSync(join(`${file}.ao`, "sheets/Sheet1.md"), "A1: Coble\nB1: 2027\nA2: Thwart\nB2: 1234.5\nA3: Keelson\nB3: 2\n");
   const s = await runAo(["save", file], NO_RENDERER);
   expect(s.exit, s.text).toBe(0);
   return file;
