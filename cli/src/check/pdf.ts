@@ -7,6 +7,7 @@ import type { Limit } from "../limit.ts";
 import { aoPorts } from "../ports.ts";
 import { foundBy, once, type Finder, type Part, type PdfLook } from "./parts.ts";
 import { setOverPage } from "./pdf-notes.ts";
+import { otherFace } from "./pdf-other-face.ts";
 import { pagesAskew } from "./pdf-pages.ts";
 import { raggedAmounts } from "./pdf-ragged.ts";
 import { inOneLayer } from "./pdf-second-layer.ts";
@@ -39,6 +40,7 @@ const FINDERS: readonly Finder<PdfLook>[] = [
   inOneLayer,
   smallNotes,
   raggedAmounts,
+  otherFace,
 ];
 
 /** The parts of a PDF's check. `old`: the PDF as it was, null where none is known. */

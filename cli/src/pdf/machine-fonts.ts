@@ -109,8 +109,14 @@ function off(k: Known, ask: FaceAsk): number {
   );
 }
 
-/** The fonts beside the file in `beside`, then the machine's; no folder is read before the first ask. */
-export function machineFonts(beside: string, env: NodeJS.ProcessEnv): MachineFonts {
+/** The machine's fonts, each with the file that holds it. */
+export interface DiskFonts extends MachineFonts {
+  /** The file of the face `face` gives for the same ask. */
+  path(ask: FaceAsk): string | null;
+}
+
+/** The fonts beside the file in `beside`, null for none, then the machine's; no folder is read before the first ask. */
+export function machineFonts(beside: string | null, env: NodeJS.ProcessEnv): DiskFonts {
   let known: Known[] | null = null;
   const files = new Map<string, Uint8Array>();
   const faces = new Map<Known, Sfnt>();
@@ -128,21 +134,24 @@ export function machineFonts(beside: string, env: NodeJS.ProcessEnv): MachineFon
     return [...text].every((ch) => glyphOf(ch.codePointAt(0) ?? 0) !== 0);
   };
   const all = (): Known[] =>
-    (known ??= [...filesUnder(beside, 0), ...new Set(fontFolders(env).flatMap((d) => filesUnder(d)))]
+    (known ??= [...(beside === null ? [] : filesUnder(beside, 0)), ...new Set(fontFolders(env).flatMap((d) => filesUnder(d)))]
       .flatMap(knownIn)
       .filter((k) => k.style.embeds && k.outlines));
+  const found = (ask: FaceAsk): Known | null => {
+    const nearest = (list: readonly Known[]): Known | null =>
+      [...list].sort((a, b) => off(a, ask) - off(b, ask)).find((x) => holds(x, ask.text)) ?? null;
+    for (const family of ask.families) {
+      const key = nameKey(family);
+      const k = nearest(all().filter((x) => x.keys.has(key)));
+      if (k !== null) return k;
+    }
+    return ask.families.length > 0 ? null : nearest(all());
+  };
   return {
     face(ask) {
-      const nearest = (list: readonly Known[]): Sfnt | null => {
-        const k = [...list].sort((a, b) => off(a, ask) - off(b, ask)).find((x) => holds(x, ask.text));
-        return k === undefined ? null : faceOf(k);
-      };
-      for (const family of ask.families) {
-        const key = nameKey(family);
-        const face = nearest(all().filter((k) => k.keys.has(key)));
-        if (face !== null) return face;
-      }
-      return ask.families.length > 0 ? null : nearest(all());
+      const k = found(ask);
+      return k === null ? null : faceOf(k);
     },
+    path: (ask) => found(ask)?.path ?? null,
   };
 }

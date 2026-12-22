@@ -12,6 +12,7 @@ export { slidesNow, TITLE_NUMBER } from "./slide-pairs.ts";
 export { pdfAlone, pdfChange, pdfLetters, pdfRead } from "./pdf.ts";
 export { paintsGround } from "./pdf-boxed.ts";
 export { drawsGround, hasLook, wordsDrawn, type DrawnWords } from "./pdf-looks.ts";
+export { facesApart, familiesOf, putIn, type PutIn, type WordLook } from "./pdf-put-in.ts";
 export { secondLayer, type SecondLayer } from "./pdf-second-layer.ts";
 export { signsLostInPrint, signsLostOn } from "./pdf-signs.ts";
 export { answerOf, fieldName, lettersOf, pageName, pagesNow, type PdfRead } from "./pdf-things.ts";
