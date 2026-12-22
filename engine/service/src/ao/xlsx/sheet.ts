@@ -49,6 +49,17 @@ export interface SheetLayout {
   readonly merges: readonly Area[];
 }
 
+/** The layout of a sheet the file does not have yet, or of an empty one. */
+export const emptyLayout = (name: string): SheetLayout => ({
+  name,
+  text: "",
+  entries: new Map(),
+  blocks: [],
+  loose: new Map(),
+  facts: [],
+  merges: [],
+});
+
 export const cellKey = (row: number, col: number): string => `${columnLetters(col)}${row}`;
 export const noteKey = (row: number, col: number): string => `note ${cellKey(row, col)}`;
 export const rowKey = (row: number): string => `row ${row}`;

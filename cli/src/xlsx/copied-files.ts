@@ -1,7 +1,17 @@
 // The agent's lines for a sheet the save makes as a copy, laid over what the copy holds: a file written for it may hold
 // a few lines or be the first sheet's file copied and changed, and its sections of format.md and charts.md hold what the
 // agent adds or changes. A line the first sheet's file holds alike is no edit, so the copy keeps its own there.
-import { headedLefts, parseSheet, rowCells, type Parsed } from "@agentic-office/service/ao/xlsx";
+import {
+  besideText,
+  headedLefts,
+  headingArea,
+  headingLine,
+  listsBeside,
+  parseSheet,
+  rowCells,
+  type Parsed,
+  type SheetLayout,
+} from "@agentic-office/service/ao/xlsx";
 import { columnLetters } from "@agentic-office/types";
 import { keyOf } from "./kept.ts";
 import { aboutOf } from "./kept-looks.ts";
@@ -17,10 +27,11 @@ interface Laid {
 const rowOf = (p: Parsed): number | null =>
   p.kind === "range" ? p.area.top : "row" in p ? p.row : null;
 
-function laidLines(text: string): Laid[] {
+function laidLines(text: string, parsed: readonly Parsed[] = parseSheet(text)): Laid[] {
   const lines = text.replace(/\n$/u, "").split("\n");
-  return parseSheet(text).map((p) => ({
-    text: lines[p.line - 1] ?? "",
+  return parsed.map((p) => ({
+    // A cell of a list typed beside another's rows shares its line with the list's others: it gets one of its own.
+    text: p.kind === "cell" && p.of !== undefined ? `${p.key}: ${p.text}` : (lines[p.line - 1] ?? ""),
     key: keyOf(p),
     row: rowOf(p),
     kind: p.kind,
@@ -57,21 +68,32 @@ function placeOf(out: readonly Laid[], row: number | null, after: number): numbe
   return later < 0 ? out.length : later;
 }
 
+/** Whether the line is a heading with no row line under it before the next one, as its rows are read cell by cell. */
+function isBare(p: Parsed, k: number, parsed: readonly Parsed[]): boolean {
+  if (headingArea(p) === null) return false;
+  const next = parsed.slice(k + 1).find((x) => x.kind === "row" || x.kind === "new_row" || headingArea(x) !== null);
+  return next === undefined || headingArea(next) !== null;
+}
+
 /**
- * The copy's file: its own lines (`fresh`) with those of the agent's file `mine` over them. `was` is the file of the
- * first sheet, `from`; a line of it that a copied file, which keeps its head line, holds no more is taken out.
+ * The copy's file: its own lines (`fresh`) with those of the agent's file `mine` over them. `from` is the first sheet as
+ * laid out; a line of it that a copied file, which keeps its head line, holds no more is taken out. A list typed beside
+ * the copy's that no save writes goes last, under its heading.
  */
-export function sheetOver(fresh: string, mine: string, was: string, from: string): string {
-  const old = new Map(laidLines(was).flatMap((l) => (l.key === null ? [] : [[l.key, l.text]])));
-  const plain = new Set(laidLines(was).map((l) => l.text));
-  const has = new Set(laidLines(mine).map((l) => l.key));
-  const whole = headed(mine, from);
+export function sheetOver(fresh: string, mine: string, from: SheetLayout): string {
+  const was = laidLines(from.text);
+  const old = new Map(was.flatMap((l) => (l.key === null ? [] : [[l.key, l.text]])));
+  const plain = new Set(was.map((l) => l.text));
+  const lists = listsBeside(parseSheet(mine), from);
+  const read = laidLines(mine, lists.parsed.filter((p, k, all) => !isBare(p, k, all)));
+  const has = new Set(read.map((l) => l.key));
+  const whole = headed(mine, from.name);
   const out = laidLines(fresh).filter(
     (l) => !whole || l.key === null || !old.has(l.key) || has.has(l.key),
   );
   const inCells = new Set(out.flatMap((l) => (l.kind === "cell" && l.row !== null ? [l.row] : [])));
-  const lefts = headedLefts(parseSheet(mine));
-  const own = laidLines(mine).flatMap((l) =>
+  const lefts = headedLefts(lists.parsed);
+  const own = read.flatMap((l) =>
     l.kind === "row" && l.row !== null && inCells.has(l.row) && !out.some((x) => x.key === l.key) && !plain.has(l.text)
       ? asCells(l, old.get(l.key ?? ""), lefts.get(l.row) ?? 1)
       : [l],
@@ -92,7 +114,12 @@ export function sheetOver(fresh: string, mine: string, was: string, from: string
       out[at] = { ...l, text: row ? rowOver(l.text, base, there.text) : l.text };
     }
   }
-  return `${out.map((l) => l.text).join("\n")}\n`;
+  const lines = mine.split("\n");
+  const apart = lists.refused.flatMap((x) => [
+    ...x.lines.slice(0, 1).map((l) => headingLine(l.head)),
+    ...x.lines.map((l) => besideText(l, lines)),
+  ]);
+  return `${[...out.map((l) => l.text), ...apart].join("\n")}\n`;
 }
 
 /** The lines of a sheet's section, from its `## ` heading to the next: where it starts, and how many. */

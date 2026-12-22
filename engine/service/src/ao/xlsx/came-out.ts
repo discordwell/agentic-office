@@ -10,6 +10,7 @@ import { filled } from "./blocks.ts";
 import { mapped, type Moving } from "./changed.ts";
 import type { SheetEdit } from "./edits.ts";
 import { linesMoved } from "./lines-moved.ts";
+import { listsBeside } from "./lists-beside.ts";
 import { headedLefts, parseSheet } from "./parse.ts";
 import { cellKey, type SheetLayout } from "./sheet.ts";
 import { cellText, decimalsOf, formulaPart, numberIn, typed } from "./text.ts";
@@ -44,7 +45,7 @@ function given(text: string, base: SheetLayout | undefined): Map<string, Given> 
     if (value !== "") out.set(cellKey(row, col), { value, formula });
   };
   const own = (t: string): string => (t.startsWith("=") ? formulaPart(t) : "");
-  const parsed = parseSheet(text);
+  const { parsed } = listsBeside(parseSheet(text), base);
   const lefts = headedLefts(parsed);
   const of = (t: string): string => (t.startsWith("→") ? t.slice(1).trim() : t.startsWith("=") ? afterArrow(t) : "");
   for (const p of parsed) {

@@ -106,7 +106,7 @@ export function readBack(path: string, sheet: string, parsed: readonly Parsed[],
   if (plain.all.length === 0 || asShown(parsed, base, at, groupsOf(parsed, base, plain.inserts)))
     return { parsed, notes, problems, edits };
   const { ops, back, now, groups } = readingsIn(parsed, base, at, sheet, plain);
-  const out = new Map<number, Parsed>();
+  const out = new Map<Parsed, Parsed>();
   const unsaid = (p: Parsed, whose: string): void => {
     const why = `its formula names a row this save inserts, and the line is read as ${whose}: write it again after this save, when the folder shows the new row`;
     problems.push({ file: path, line: p.line, text: quoted(p), why, anew: true });
@@ -181,26 +181,26 @@ export function readBack(path: string, sheet: string, parsed: readonly Parsed[],
     if (r.how !== "moved") flush();
     else run.push([g, r]);
     for (const p of g.lines)
-      if (r.how === "moved") out.set(p.line, put(p, r.row, left(r.row), laidText(p, r.row)));
-      else if (r.how === "laid") out.set(p.line, own(p, g.row));
-      else if (g.under !== null && r.row !== g.row) out.set(p.line, put(p, r.row, 1, newText(p, g.under)));
+      if (r.how === "moved") out.set(p, put(p, r.row, left(r.row), laidText(p, r.row)));
+      else if (r.how === "laid") out.set(p, own(p, g.row));
+      else if (g.under !== null && r.row !== g.row) out.set(p, put(p, r.row, 1, newText(p, g.under)));
   }
   flush();
   for (const p of parsed) {
     const o = ops.inserts.get(p.line);
     if (p.kind === "structure" && p.op.verb === "insert" && o !== undefined)
-      out.set(p.line, { ...p, op: { ...p.op, after: o.after } });
+      out.set(p, { ...p, op: { ...p.op, after: o.after } });
     if (p.kind !== "range" || rowOf(p) !== null) continue;
     const e = base.entries.get(p.key);
     if (e?.kind === "range") {
-      out.set(p.line, own(p, p.area.top));
+      out.set(p, own(p, p.area.top));
       continue;
     }
     const [top, bottom] = [movedRows.get(p.area.top) ?? p.area.top, back.laid(p.area.bottom)];
     if (bottom === null || !base.entries.has(formatA1({ ...p.area, top, bottom }, null))) continue;
     // In a file whose rows keep the folder's numbers, an end past an insert is read where it is written (past-inserts.ts).
     if (movedRows.size > 0)
-      out.set(p.line, put({ ...p, area: { ...p.area, bottom: p.area.top + bottom - top } }, top, 1, laidText(p, top)));
+      out.set(p, put({ ...p, area: { ...p.area, bottom: p.area.top + bottom - top } }, top, 1, laidText(p, top)));
   }
-  return { parsed: parsed.map((p) => out.get(p.line) ?? p), notes, problems, edits };
+  return { parsed: parsed.map((p) => out.get(p) ?? p), notes, problems, edits };
 }

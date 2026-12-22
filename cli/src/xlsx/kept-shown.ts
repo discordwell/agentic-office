@@ -7,6 +7,7 @@ import {
   formulaPart,
   headedRows,
   keyed,
+  listsBeside,
   mapped,
   parseSheet,
   rowKey,
@@ -87,12 +88,15 @@ function ownLine(l: SheetLayout, key: string): string | null {
   return p?.kind === "cell" || p?.kind === "range" ? p.text : null;
 }
 
-/** A sheet's file kept whole as the agent wrote it, `text`, with what the cells of each of its lines show now. */
+/**
+ * A sheet's file kept whole as the agent wrote it, `text`, with what the cells of each of its lines show now; a line of
+ * a list typed beside another's rows stands as written.
+ */
 export function wholeAnew(text: string, was: SheetLayout, laid: SheetLayout): string {
-  const parsed = parseSheet(text);
+  const { parsed } = listsBeside(parseSheet(text), was);
   const heads = headedRows(parsed);
   const lines = text.split("\n");
   for (const x of parsed)
-    if (keyed(x)) lines[x.line - 1] = shownAnew(lines[x.line - 1] ?? "", x, x.kind === "row" ? heads.get(x.row) : undefined, { was, laid, made: [] });
+    if (keyed(x) && !(x.kind === "cell" && x.of !== undefined)) lines[x.line - 1] = shownAnew(lines[x.line - 1] ?? "", x, x.kind === "row" ? heads.get(x.row) : undefined, { was, laid, made: [] });
   return lines.join("\n");
 }

@@ -12,11 +12,14 @@ import type { SheetEdit } from "./edits.ts";
 import type { Parsed } from "./parse.ts";
 import { cellKey, rowKey } from "./sheet.ts";
 
+/** What tells the column a row line starts at: the layout, the file's row lines and the headings over them. */
+export type RowsRead = Pick<Ctx, "base" | "rows" | "aboveRun" | "under">;
+
 /**
  * The block whose last row is right above `row`, or above the run of row lines the file writes where the folder showed
  * none that ends right above it, when the folder showed no row line at `row`.
  */
-export function blockAbove(c: Ctx, row: number): Block | undefined {
+export function blockAbove(c: RowsRead, row: number): Block | undefined {
   const shown = (n: number): boolean => c.base.entries.has(rowKey(n));
   if (shown(row)) return undefined;
   let last = row - 1;
@@ -30,7 +33,7 @@ export function blockAbove(c: Ctx, row: number): Block | undefined {
  * The column a row line of the file at `row` starts at: its row's line's in the layout, else its block's left one, else
  * the one the heading over its line names, else that of the block right above it.
  */
-export function lineLeft(c: Ctx, row: number): number {
+export function lineLeft(c: RowsRead, row: number): number {
   const e = c.base.entries.get(rowKey(row));
   if (e?.kind === "row") return e.left;
   return blockOf(c.base.blocks, row)?.left ?? c.under.get(row)?.left ?? blockAbove(c, row)?.left ?? 1;

@@ -4,6 +4,7 @@
 import {
   bookCopied,
   copiesAsked,
+  emptyLayout,
   isCopy,
   type CopyEdit,
   type Problem,
@@ -108,7 +109,7 @@ export function filesCopied(
         made.reduce((t, m) => sectionOver(t, text(laid, path), text(was, path), m), mine),
       );
     else if (copy !== undefined)
-      kept.set(path, sheetOver(text(laid, path), mine, text(was, sheetPath(copy.from)), copy.from));
+      kept.set(path, sheetOver(text(laid, path), mine, was.sheets.get(sheetPath(copy.from)) ?? emptyLayout(copy.from)));
     else kept.set(path, mine);
   }
   return kept;

@@ -37,6 +37,8 @@ export type Parsed =
       readonly row: number;
       readonly col: number;
       readonly text: string;
+      /** The heading of the row line the cell stands on, in a list typed beside another's rows (lists-beside.ts). */
+      readonly of?: Headed;
     }
   | {
       readonly kind: "range";
@@ -286,8 +288,8 @@ export const parseSheet = (text: string): Parsed[] =>
     .split("\n")
     .map((l, k) => parseLine(l, k + 1));
 
-/** A block's heading, `## A9:C13: a row a line …`, its area first. */
-const HEADING = /^## ([A-Z]+\d+:[A-Z]+\d+): a row a line\b/u;
+/** A block's heading, `## A9:C13: a row a line …`, its area first; typed, the area may stand alone. */
+export const HEADING: RegExp = /^## ([A-Z]+\d+:[A-Z]+\d+)(?:: a row a line\b.*| · header row \d+|:)?$/u;
 
 /** The header row a block's heading line names, `· header row 9`, or null. */
 export const headerRowIn = (heading: string): number | null => {
@@ -307,17 +309,26 @@ export function headingArea(p: Parsed): Headed | null {
   return area?.ok === true && p.kind === "fact" ? { ...area.range, header: headerRowIn(p.text) } : null;
 }
 
+/** A heading's line, as the folder writes one. */
+export function headingLine(h: Headed): string {
+  const [a, z] = [columnLetters(h.left), columnLetters(h.right)];
+  const header = h.header === null ? "" : ` · header row ${h.header}`;
+  return `## ${a}${h.top}:${z}${h.bottom}: a row a line, its cells in columns ${a} to ${z}${header}`;
+}
+
 /** The areas of the block headings among the lines. */
 export const headings = (parsed: readonly Parsed[]): Headed[] =>
   parsed.flatMap((p) => headingArea(p) ?? []);
 
 /** Each row line's row, with the area of the nearest block heading above its line; a row's first line counts. */
 export function headedRows(parsed: readonly Parsed[]): Map<number, Headed> {
-  const out = new Map<number, Headed>();
+  const [out, seen] = [new Map<number, Headed>(), new Set<number>()];
   let area: Headed | null = null;
   for (const p of parsed) {
     area = headingArea(p) ?? area;
-    if (p.kind === "row" && area !== null && !out.has(p.row)) out.set(p.row, area);
+    if (p.kind !== "row" || seen.has(p.row)) continue;
+    seen.add(p.row);
+    if (area !== null) out.set(p.row, area);
   }
   return out;
 }

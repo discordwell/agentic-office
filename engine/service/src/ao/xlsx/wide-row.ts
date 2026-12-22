@@ -59,23 +59,23 @@ export function tooWide(c: Ctx, p: RowLine, row: number): boolean {
   if (formulasBeside(c, p, row, b)) return false;
   const head = b.header ?? b.top;
   if ((p.kind === "row" && p.row === head) || headsAll(c, b, head, count)) return false;
+  const line = `${p.kind === "row" ? p.row : "+"} | ${p.cells.join(" | ")}`;
+  problem(c, p, line, wideSaid(b, p.cells, p.kind === "row" ? p.row : null));
+  return true;
+}
+
+/** What the receipt says of a line of `b` with cells past its last column, `row` null for a `+ |` line. */
+export function wideSaid(b: Headed, cells: readonly string[], row: number | null): string {
   const [first, last, next] = [b.left, b.right, b.right + 1].map(columnLetters);
   const heading = b.header === null ? "" : `, give it a heading on row ${b.header}'s line`;
   const alone =
-    p.kind === "row"
-      ? `, or write its cell on a line of its own, \`${cellKey(p.row, b.right + 1)}: ${p.cells[b.right - b.left + 1] ?? ""}\``
-      : "";
-  const past = p.cells.flatMap((t, k) => {
+    row === null
+      ? ""
+      : `, or write its cell on a line of its own, \`${cellKey(row, b.right + 1)}: ${cells[b.right - b.left + 1] ?? ""}\``;
+  const past = cells.flatMap((t, k) => {
     const col = b.left + k;
     if (col <= b.right || t.trim() === "") return [];
-    return [`"${t}" in ${p.kind === "row" ? cellKey(p.row, col) : `column ${columnLetters(col)}`}`];
+    return [`"${t}" in ${row === null ? `column ${columnLetters(col)}` : cellKey(row, col)}`];
   });
-  const line = `${p.kind === "row" ? p.row : "+"} | ${p.cells.join(" | ")}`;
-  problem(
-    c,
-    p,
-    line,
-    `it has ${count} cells, and the block ${formatA1(b, null)} it is a row of has ${b.right - b.left + 1} columns, ${first} to ${last}, so it would put ${past.join(" and ")} beside them: take out the cell too many, so that each stands in its own column; where a new column ${next} is meant${heading}${alone}`,
-  );
-  return true;
+  return `it has ${countOf(cells)} cells, and the block ${formatA1(b, null)} it is a row of has ${b.right - b.left + 1} columns, ${first} to ${last}, so it would put ${past.join(" and ")} beside them: take out the cell too many, so that each stands in its own column; where a new column ${next} is meant${heading}${alone}`;
 }

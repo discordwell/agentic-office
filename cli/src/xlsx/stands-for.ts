@@ -2,7 +2,7 @@
 // would lose what the agent's file still holds: the save writes the sheet's rows anew (the label and half the cells of
 // a row that stays say something else), puts a new row where rows go out, or the line holds a row that goes out,
 // moved. A row taken out beside a line refused for a reason of its own goes, as the agent asked.
-import { headedLefts, parseSheet, same, type Parsed, type SheetLayout } from "@agentic-office/service/ao/xlsx";
+import { headedLefts, listsBeside, parseSheet, same, type Parsed, type SheetLayout } from "@agentic-office/service/ao/xlsx";
 
 /** The rows and columns a save takes out of a sheet, as laid out. */
 export interface Lost {
@@ -86,7 +86,7 @@ export function standsFor(
   own: readonly Parsed[],
   all: readonly Parsed[],
 ): boolean {
-  const [was, parsed] = [laidOut(base), parseSheet(text)];
+  const [was, { parsed }] = [laidOut(base), listsBeside(parseSheet(text), base)];
   if (own.length > 0 && (writtenAnew(was, written(parsed, base), lost) || inPlace(parsed, lost))) return true;
   return [...lost.rows].some((row) => {
     const old = [...(was.get(row)?.values() ?? [])];

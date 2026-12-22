@@ -2,11 +2,11 @@
 // before the last save, never an edit to refuse.
 import { FORMS_LINE } from "./column-forms.ts";
 import { STILL_LINE } from "./kept-at.ts";
+import { HEADING } from "./parse.ts";
 
-/** The sheet's head line and a block's heading: they say where the lines are. */
-const LAYOUT_HEAD =
-  /^(?:# [^:]+: (?:empty|[A-Z]+\d+(?::[A-Z]+\d+)?, \d+ cells? with content)|## [A-Z]+\d+:[A-Z]+\d+: a row a line\b.*)$/u;
+/** The sheet's head line, which says where its cells are, as a block's heading does (parse.ts). */
+const LAYOUT_HEAD = /^# [^:]+: (?:empty|[A-Z]+\d+(?::[A-Z]+\d+)?, \d+ cells? with content)$/u;
 
 /** A layout's own `#` line: one it holds, its head, a column's formulas, or one it put under a kept line. */
 export const ownFact = (text: string, heads: ReadonlySet<string>): boolean =>
-  heads.has(text) || LAYOUT_HEAD.test(text) || FORMS_LINE.test(text) || STILL_LINE.test(text);
+  heads.has(text) || LAYOUT_HEAD.test(text) || HEADING.test(text) || FORMS_LINE.test(text) || STILL_LINE.test(text);

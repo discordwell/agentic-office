@@ -19,11 +19,12 @@ import {
   type Ctx,
 } from "./diff-ctx.ts";
 import { onNote, type Note } from "./diff-note.ts";
-import { expectOf, type Collected, type SheetEdit } from "./edits.ts";
+import { expectOf, type Collected, type Problem, type SheetEdit } from "./edits.ts";
 import { factRefusal } from "./facts.ts";
 import { onFilterGone, onFilterLine } from "./filter-line.ts";
 import { ownFact } from "./layout-lines.ts";
 import { laterLines } from "./later-lines.ts";
+import { listsBeside, type Unwritten } from "./lists-beside.ts";
 import { namedTwice } from "./named-twice.ts";
 import { keyed, lineKey, namesAdded, newKey, onNewLine, stayNote } from "./new-lines.ts";
 import { headRead, headsOf } from "./own-lines.ts";
@@ -161,8 +162,10 @@ function setRange(c: Ctx, p: Parsed, area: Area, text: string, from: SheetEdit["
 
 function onRow(c: Ctx, p: Extract<Parsed, { kind: "row" }>): void {
   const e = c.base.entries.get(rowKey(p.row));
-  const above = blockAbove(c, p.row);
   const left = lineLeft(c, p.row);
+  const over = blockAbove(c, p.row);
+  // A row of a list typed beside the block that ends above it is no row of that block.
+  const above = over !== undefined && over.left <= left && left <= over.right ? over : undefined;
   const was = e?.kind === "row" ? e.cells : [];
   if (above !== undefined) looksFromAbove(c, p, above);
   else looksFromCells(c, p);
@@ -215,6 +218,12 @@ function onLine(c: Ctx, p: Parsed, text: string, heads: ReadonlySet<string>): vo
     }
 }
 
+/** The lines of a list no save writes, as the receipt names them: the first, with the others of the same reason. */
+function notWritten(path: string, { lines, why }: Unwritten, text: readonly string[]): Problem {
+  const [first = 0, ...also] = lines.map((l) => l.p.line);
+  return { file: path, line: first, text: (text[first - 1] ?? "").trim(), why, second: true, ...(also.length === 0 ? {} : { also }) };
+}
+
 export function sheetEdits(
   path: string,
   sheet: string,
@@ -226,7 +235,8 @@ export function sheetEdits(
   const read = parseSheet(text);
   const { doubt } = rowNumbers(read, base);
   const unread = new Set<Parsed>(doubt.flatMap((run) => run.lines.map((l) => l.p)));
-  const under = underNoInsert(path, headRead(read.filter((p) => !unread.has(p)), base, sheet), base, lines);
+  const lists = listsBeside(read.filter((p) => !unread.has(p)), base);
+  const under = underNoInsert(path, headRead(lists.parsed, base, sheet), base, lines);
   const back = readBack(path, sheet, under.parsed, base);
   const { parsed, nl, problems } = namedTwice(path, sheet, back.parsed, base, lines);
   const ranges = parsed.flatMap((p) => {
@@ -240,7 +250,13 @@ export function sheetEdits(
     sheet,
     base,
     edits: [...back.edits],
-    problems: [...doubt.map((run) => rowDoubt(path, run)), ...under.problems, ...back.problems, ...problems],
+    problems: [
+      ...doubt.map((run) => rowDoubt(path, run)),
+      ...lists.refused.map((x) => notWritten(path, x, lines)),
+      ...under.problems,
+      ...back.problems,
+      ...problems,
+    ],
     notes: [...back.notes, ...nl.stays.map((s) => stayNote(path, s, nl))],
     sorts: [],
     rounded,
@@ -290,7 +306,8 @@ export function sheetEdits(
     const [name, fills] = [keyOf(p), nl.fills.get(p.line)];
     const key = name === null || fills === undefined ? name : newKey(fills, name);
     if (key !== null && c.seen.has(key)) {
-      problem(c, p, line, `a second line for ${name}: only the first is read`);
+      const why = `a second line for ${name}: only the first is read`;
+      c.problems.push({ file: path, line: p.line, text: line, why, second: true });
       continue;
     }
     if (key !== null) c.seen.add(key);

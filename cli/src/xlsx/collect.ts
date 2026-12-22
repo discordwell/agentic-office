@@ -5,6 +5,7 @@
 import {
   aboveYields,
   countLooks,
+  emptyLayout,
   bookEdits,
   chartsEdits,
   lateLooks,
@@ -19,7 +20,6 @@ import {
   type Collected,
   type Problem,
   type SheetEdit,
-  type SheetLayout,
   type SortLine,
   type StateGiven,
   type Waiting,
@@ -29,16 +29,6 @@ import { bookRead } from "./file-sheets.ts";
 import { chartsWithout, goingSheets, looksWithout, withoutSheets } from "./going.ts";
 import { sheetPath, type WorkbookLayout } from "./layout.ts";
 import { sheetFiles } from "./sheet-files.ts";
-
-const empty = (name: string): SheetLayout => ({
-  name,
-  text: "",
-  entries: new Map(),
-  blocks: [],
-  loose: new Map(),
-  facts: [],
-  merges: [],
-});
 
 /** The sheets a book.md reading renames, by new name: each one's name in the layout. */
 const renamesOf = (edits: readonly SheetEdit[]): Map<string, string> =>
@@ -162,7 +152,7 @@ export function collectEdits(
     } else if (sheet !== undefined)
       take(sheetEdits(path, sheet.name, sheet, text, roundedOf(layout.model, sheet.name)));
     else if (/^sheets\/[^/]+\.md$/u.test(path))
-      take(sheetEdits(path, read.nameOf(path), empty(read.nameOf(path)), text, () => null));
+      take(sheetEdits(path, read.nameOf(path), emptyLayout(read.nameOf(path)), text, () => null));
     else
       problems.push({
         file: path,

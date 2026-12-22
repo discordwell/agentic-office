@@ -208,6 +208,11 @@ export interface Problem {
    * folder shows it laid out anew, or the agent removed it, and `line` is the layout's.
    */
   readonly anew?: true;
+  /**
+   * Another line of the file writes what its lines name: the folder never lays them in that line's place, but under a
+   * heading of their own, or the receipt quotes them.
+   */
+  readonly second?: true;
   /** The line of the unread insert line it waits with: the folder keeps it under that one or not at all. */
   readonly under?: number;
   /** The words of a look line it is about: the save writes the line's others. */
