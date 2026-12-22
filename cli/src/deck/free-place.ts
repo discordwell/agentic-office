@@ -1,6 +1,6 @@
 // The place nearest a slide's corner that a small picture can take clear of what the slides draw and of their layouts'
 // own places: at the top right, else the bottom right, else the left corners, as large as it was asked, else smaller to
-// half its size. At the foot it stands on the line of the footer and the number, beside them.
+// half its size and no less than a fifth of an inch. At the foot it stands on the line of the footer and the number, beside them.
 import type { InchBox } from "@agentic-office/service/ao/deck";
 
 export interface Room {
@@ -24,6 +24,8 @@ export interface Free {
 const GAP = 0.08;
 const EDGE = 0.15;
 const SIZES = [1, 0.9, 0.8, 0.7, 0.6, 0.5];
+/** No side of a picture made smaller is under this: a logo there says nothing. */
+const LEAST = 0.2;
 /** How far from its corner's edge a picture still stands in that corner, as a share of the slide's width. */
 const REACH = 0.4;
 
@@ -50,6 +52,7 @@ function along(r: Room, y: number, w: number, h: number, right: boolean): number
 export function freePlace(size: { readonly w: number; readonly h: number }, r: Room): Free | null {
   for (const share of SIZES) {
     const [w, h] = [size.w * share, size.h * share];
+    if (share < 1 && Math.min(w, h) < LEAST) break;
     const low = Math.min(r.h - EDGE - h, r.foot === null ? Infinity : r.foot - h / 2);
     for (const corner of ["top right", "bottom right", "top left", "bottom left"] as const) {
       const y = corner.startsWith("top") ? EDGE : low;

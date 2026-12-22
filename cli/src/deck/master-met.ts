@@ -15,8 +15,10 @@ const list = (xs: readonly string[]): string =>
 const freeSaid = (o: Offered): string =>
   `${o.ofPlaces ? "clear on every slide" : "clear of what the slides hold now"} at \`${boxSaid(o.box)}\` (${o.corner})`;
 
-const offer = (o: Offered | null): string =>
-  o === null ? "no corner of the slides is clear for it at half its size" : `it is ${freeSaid(o)}`;
+const NO_CORNER = "no corner of the slides is clear for it, nor for a smaller one";
+const offer = (o: Offered | null): string => (o === null ? NO_CORNER : `it is ${freeSaid(o)}`);
+
+const NO_PLACE = "no corner is clear of the layouts' places";
 
 /** `the words of {a1b2c3} on slide 4`, or of how many pieces on which slides. */
 function whose(ws: readonly Words[]): string {
@@ -44,8 +46,7 @@ export function metFlag(p: OwnPiece): string | null {
     return `it runs ${past.by.toFixed(2)} in past the slide's ${past.side} edge: ${offer(free)}`;
   const placed = words.filter((w) => w.placed);
   if (placed.length === 0) return null;
-  const smaller = free === null ? "a smaller picture or fewer words there" : "or use fewer words there";
-  return `${whose(placed)}: ${free === null ? `${smaller}, as ${offer(free)}` : `${offer(free)}, ${smaller}`}`;
+  return `${whose(placed)}: ${free === null ? `use fewer words there, as ${NO_CORNER}` : `${offer(free)}, or use fewer words there`}`;
 }
 
 /** What else it meets: words the slides' own files name, or a place whose words do not reach it now. */
@@ -56,5 +57,7 @@ export function metNote(p: OwnPiece): string | null {
     ...(words.length === 0 ? [] : [whose(words)]),
     ...(stands.length === 0 ? [] : [`it stands in ${places(p)}, where longer words would run into it`]),
   ];
-  return said.length === 0 ? null : `${said.join("; ")}; ${offer(free)}`;
+  // Where no words meet it, a place that is only clear of today's words is no better than the one it has.
+  const better = words.length > 0 || free?.ofPlaces === true ? offer(free) : NO_PLACE;
+  return said.length === 0 ? null : `${said.join("; ")}; ${better}`;
 }

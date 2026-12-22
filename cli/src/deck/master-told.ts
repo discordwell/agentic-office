@@ -58,6 +58,12 @@ const byWhose = (ms: readonly Met[]): [Met[], Met[]] => [
   ms.filter((m) => m.anchor === null),
 ];
 
+/** `the layout "Title Only"`, or `the layouts` with each. */
+const layoutsOf = (ms: readonly Met[]): string => {
+  const of = [...new Set(ms.map((m) => m.layout))];
+  return `the layout${of.length === 1 ? "" : "s"} ${names(of)}`;
+};
+
 const one = (ms: readonly Met[]): boolean => numbers(ms).length === 1;
 const whats = (ms: readonly Met[]): string => [...new Set(ms.map((m) => m.what))].join(" and ");
 
@@ -72,7 +78,7 @@ function over(ms: readonly Met[]): string[] {
     ...(layouts.length === 0
       ? []
       : [
-          `On ${slidesSaid(numbers(layouts))} the ${whats(layouts)} of the layout ${names([...new Set(layouts.map((m) => m.layout))])} lies over it`,
+          `On ${slidesSaid(numbers(layouts))} the ${whats(layouts)} of ${layoutsOf(layouts)} lies over it`,
         ]),
   ];
 }
@@ -88,7 +94,7 @@ function copies(ms: readonly Met[]): string[] {
     ...(layouts.length === 0
       ? []
       : [
-          `${upper(slidesSaid(numbers(layouts)))} ${one(layouts) ? "draws" : "draw"} the same picture from the layout ${names([...new Set(layouts.map((m) => m.layout))])} already: two draw at once there unless this line goes from ${MASTER_MD}`,
+          `${upper(slidesSaid(numbers(layouts)))} ${one(layouts) ? "draws" : "draw"} the same picture from ${layoutsOf(layouts)} already: two draw at once there unless this line goes from ${MASTER_MD}`,
         ]),
   ];
 }

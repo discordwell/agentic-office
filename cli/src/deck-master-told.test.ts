@@ -3,6 +3,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { afterAll, expect, test } from "vitest";
+import { relationshipsPartOf } from "@agentic-office/service/core";
 import { ao, pieceAdded } from "./testing/deck-folder.ts";
 import { partsRewritten } from "./testing/decks.ts";
 import { copied, removeCopies, written } from "./testing/files.ts";
@@ -103,4 +104,34 @@ test("a picture on one master of several names the slides the others keep withou
   expect(told(await ao("save", file))).toEqual([
     `- {} is off the slide master: slide${/[,-]/u.test(slides) ? "s" : ""} ${slides} ${/[,-]/u.test(slides) ? "draw" : "draws"} it no more`,
   ]);
+});
+
+test("a picture a layout holds already is said to draw twice, with the layouts that hold it", async () => {
+  const made = await deck([pointSlide("Van routes"), pointSlide("Depot hours")]);
+  pieceAdded(made, 2, line("x 0.20 y 6.80 w 0.50 h 0.50"));
+  expect(await ao("save", made)).toMatchObject({ exit: 0 });
+  const { deck: d, xml } = savedDeck(made);
+  const slide = d.slides[1];
+  const pic = /<p:pic>.*?<\/p:pic>/su.exec(slide === undefined ? "" : xml(slide.part))?.[0] ?? "";
+  const media = slide?.pieces.find((p) => p.kind === "picture")?.picture?.media ?? "";
+  const file = written(
+    "held.pptx",
+    partsRewritten(
+      new Uint8Array(readFileSync(made)),
+      () => (slide === undefined ? [] : [slide.layout, relationshipsPartOf(slide.layout)]),
+      (text, part) =>
+        part === slide?.layout
+          ? text.replace("</p:spTree>", `${pic.replace(/r:embed="\w+"/u, 'r:embed="rId90"')}</p:spTree>`)
+          : text.replace(
+              "</Relationships>",
+              `<Relationship Id="rId90" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="..${media.replace("/ppt", "")}"/></Relationships>`,
+            ),
+    ),
+  );
+  await ao("open", file);
+  image(file, "logo.png");
+  const [said] = await put(file, LINE);
+  expect(said).toContain(
+    `Slides 2-3 draw the same picture from the layout "Title and Content" already: two draw at once there unless this line goes from master.md`,
+  );
 });
