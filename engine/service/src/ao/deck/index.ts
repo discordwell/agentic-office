@@ -4,7 +4,9 @@ export { widthsFact } from "@agentic-office/contracts/deck-view";
 export { cellFacts, cellFill, colorIn } from "./cells.ts";
 export { isOutline, outlineAsked, outlineFact } from "./outline.ts";
 export { isLines, linesAsked, linesFact, linesText, type LinesAsked } from "./cell-lines.ts";
+export { folderLists } from "./chart-lists.ts";
 export { chartLookOf, type ChartLook } from "./chart-look.ts";
+export { chartNumber, EMPTY_POINT, noNumberWhy } from "./chart-number.ts";
 export { departureWords, eitherOf, lookWords, sizesOf } from "./flag-words.ts";
 export { deckText, PROPS, SIZE_KEY, sizeOf, themeText } from "./files.ts";
 export {
@@ -23,7 +25,6 @@ export { unnumbered } from "./marks.ts";
 export {
   axisRangeOf,
   CENTRE,
-  EMPTY_POINT,
   formatsOf,
   lineTail,
   nbsp,

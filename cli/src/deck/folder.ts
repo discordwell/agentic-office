@@ -8,6 +8,7 @@ import type { PieceView } from "@agentic-office/contracts";
 import type { GuideForm } from "@agentic-office/contracts/folder";
 import {
   deckText,
+  folderLists,
   NUMBERS_KEY,
   SIZE_KEY,
   sizeOf,
@@ -124,12 +125,24 @@ export function slideSizeIn(deckMd: string | undefined): SlideSize | null {
   return line === undefined ? null : sizeOf(line.slice(SIZE_KEY.length + 1));
 }
 
+const listsRead = new WeakMap<DeckBase["files"], ReadonlySet<string>>();
+
+/** The folder's own chart lists, read once a base. */
+function listsIn(b: DeckBase): ReadonlySet<string> {
+  const had = listsRead.get(b.files);
+  if (had !== undefined) return had;
+  const lists = folderLists(Object.entries(b.files).flatMap(([f, text]) => (f.startsWith("slides/") ? [text] : [])));
+  listsRead.set(b.files, lists);
+  return lists;
+}
+
 /** `deckMd`: the deck.md whose slide size the lines are read by, the agent's where a save changes it. */
 export function knownOf(b: DeckBase, deckMd: string | undefined = b.files["deck.md"]): Known {
   const size = slideSizeIn(deckMd);
   return {
     pieces: new Set(b.pieces),
     bullets: new Map(b.bullets),
+    lists: listsIn(b),
     ...(size === null ? {} : { size }),
   };
 }

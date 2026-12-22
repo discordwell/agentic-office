@@ -4,9 +4,10 @@
 // series that stays keeps its look (chart-series.ts). A category more or fewer, moved, or renamed in a save that
 // changes values sends the list whole with every series, so names and values are written together or not at all.
 import {
-  EMPTY_POINT,
+  chartNumber,
   formatsOf,
   nbsp,
+  noNumberWhy,
   oneLine,
   plainOf,
   type ChartNode,
@@ -26,17 +27,11 @@ interface ChartCtx {
   readonly alt: string;
 }
 
-/**
- * A value as written: separators, spaces and a currency sign dropped, `%` a hundredth when the read showed `%`; null
- * for a point with no value.
- */
+/** A value as written, `%` a hundredth when the read showed `%`; null for a point with no value, undefined for no number. */
 export function valueOf(s: string, percent: boolean): number | null | undefined {
-  const t = s.replace(/[\s,⍽$€£¥]/gu, "");
-  if (t === "" || t === EMPTY_POINT) return null;
-  const pct = t.endsWith("%");
-  const n = Number(pct ? t.slice(0, -1) : t);
-  if (!Number.isFinite(n)) return undefined;
-  return pct && percent ? n / 100 : n;
+  const v = chartNumber(s);
+  if (v == null) return v;
+  return v.percent && percent ? v.n / 100 : v.n;
 }
 
 /**
@@ -228,15 +223,21 @@ function labelWords(
   }
 }
 
-/** A series' values as numbers, or the first that is not one. */
-function numbers(
+/** A series' values as numbers, or why its line gives none, with what to write. */
+export function numbersOf(
   s: SeriesNode,
   percent: boolean,
-): { readonly values: (number | null)[] } | { readonly bad: string } {
+): { readonly values: (number | null)[] } | { readonly why: string } {
+  if (s.unread !== undefined) return { why: s.unread };
+  // Where a % is a hundredth, 55 beside 40% would be drawn a hundred times as high as typed.
+  const signed = s.values.find((v) => chartNumber(v)?.percent === true);
+  const bare = s.values.find((v) => chartNumber(v)?.percent === false && valueOf(v, false) !== 0);
+  if (percent && signed !== undefined && bare !== undefined)
+    return { why: `${q(bare)} has no % and ${q(signed)} has one: write every value of a series with its %, or none` };
   const values: (number | null)[] = [];
   for (const v of s.values) {
     const n = valueOf(v, percent);
-    if (n === undefined) return { bad: v };
+    if (n === undefined) return { why: `${q(v)} ${noNumberWhy(v)}` };
     values.push(n);
   }
   return { values };
@@ -303,12 +304,8 @@ function seriesOps(
       });
       return;
     }
-    const n = numbers(s, scales(b ?? s));
-    if ("bad" in n)
-      problems.push({
-        at: { file: c.file, line: s.line },
-        why: `${q(n.bad)} is not a number: write each value as a number, with its sign or separators if you like`,
-      });
+    const n = numbersOf(s, scales(b ?? s));
+    if ("why" in n) problems.push({ at: { file: c.file, line: s.line }, why: n.why });
     else sent.push({ name: plainOf(s.name), values: n.values });
   });
   const remove = base.series.filter((b) => !pairs.includes(b)).map((b) => plainOf(b.name));

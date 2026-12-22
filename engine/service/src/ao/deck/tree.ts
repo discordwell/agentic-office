@@ -65,6 +65,10 @@ export interface SeriesNode {
   /** The series' line ends "and N more values": its points past the shown ones are not written. */
   readonly cut: boolean;
   readonly line: number;
+  /** Why its values read no one way, with what to write (chart-lists.ts); absent where they do. */
+  readonly unread?: string;
+  /** Which way its values are read, where another would do too. */
+  readonly readAs?: string;
 }
 
 export interface ChartNode {
@@ -197,6 +201,8 @@ export interface Known {
   readonly bullets: ReadonlyMap<string, string>;
   /** The slide's lines are counted, an agenda's or a closing slide's: `• 1. words` is its first, numbered. */
   readonly counted?: boolean;
+  /** The categories and values of the folder's own chart lines, as those lines hold them (folderLists). */
+  readonly lists?: ReadonlySet<string>;
 }
 
 /** Every piece of a slide, members included, depth first. */

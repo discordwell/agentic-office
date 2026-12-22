@@ -1,19 +1,13 @@
 // A slide file read back into its tree: the forms render.ts writes, and the forms the guide gives for new pieces and
 // new slides. Two spaces are one depth; a piece's children are the lines deeper than it, up to the next line at its
 // depth or above. An anchor the base knows as a piece starts a piece; any other a paragraph.
-import type { ChartStack } from "@agentic-office/types";
+import { chartDraft, chartLine, chartOf, type ChartDraft } from "./parse-chart.ts";
 import {
-  AXIS_KEY,
-  FORMAT_KEY,
   lineTail,
   noBoxWhy,
   pieceHeadOf,
   type PieceHead,
   plainOf,
-  SIZES_KEY,
-  splitList,
-  STACK_LINES,
-  splitValues,
   unescapeCells,
   wordsIn,
 } from "./parse-line.ts";
@@ -21,7 +15,6 @@ import { boxLines, draftPara, noteLines, type DraftPara } from "./marks.ts";
 import { underBlocks, type Line } from "./new-lines.ts";
 import { allPieces } from "./tree.ts";
 import type {
-  ChartNode,
   FlagNode,
   HeadNode,
   ItemNode,
@@ -73,65 +66,6 @@ export function headOf(s: string): HeadNode {
       .map((x) => x.trim())
       .filter((x) => x !== "" && x !== "hidden" && !/^(?:layout|section) /u.test(x)),
   };
-}
-
-const CHART_KEY =
-  /^(title|categories|legend|text size|number format|value axis|(?:category|value|date|series) axis title): ?(.*)$/u;
-/** A series line's last part `colour accent1`: the series' colour, where it has one the line names. */
-const COLOUR = /(?:^|·)\s*colour:?\s+([^·]+?)\s*$/u;
-/** `series "2030" · colour accent3: 10 · 20`: the colour written before the `: `, as a piece line's facts are. */
-const COLOUR_FIRST = /^series "(.*)" · colour:? +([^·:]+?) *: ?(.*)$/u;
-
-function chartLine(chart: ChartDraft, l: Line): boolean {
-  const first = COLOUR_FIRST.exec(l.s);
-  const series = first ?? /^series "(.*)": ?(.*)$/u.exec(l.s);
-  if (series !== null) {
-    const rest = (first === null ? series[2] : series[3]) ?? "";
-    const c = first === null ? COLOUR.exec(rest) : null;
-    const { list, cut } = splitValues(c === null ? rest : rest.slice(0, c.index));
-    const colour = first !== null ? (first[2] ?? "").trim() : c === null ? null : (c[1] ?? "").trim();
-    chart.series.push({ name: lineTail(series[1] ?? ""), colour, values: list, cut, line: l.n });
-    return true;
-  }
-  if (/^and \d+ more series/u.test(l.s)) return true;
-  const stack = (Object.keys(STACK_LINES) as ChartStack[]).find(
-    (k) => STACK_LINES[k] === l.s.trim(),
-  );
-  if (stack !== undefined) {
-    chart.stack = { stack, line: l.n };
-    return true;
-  }
-  const label = /^label "(.*)" (\d+): ?(.*)$/u.exec(l.s);
-  if (label !== null) {
-    const [series, point, text] = [label[1] ?? "", Number(label[2]), label[3] ?? ""];
-    chart.labels.push({ series: lineTail(series), point, text: lineTail(text), line: l.n });
-    return true;
-  }
-  const m = CHART_KEY.exec(l.s);
-  if (m === null) return false;
-  const [key, value] = [m[1] ?? "", m[2] ?? ""];
-  if (key === "title") chart.title = { text: lineTail(value), line: l.n };
-  else if (key === "legend") chart.legend = { text: value.trim(), line: l.n };
-  else if (key === SIZES_KEY) chart.sizes = { text: value.trim(), line: l.n };
-  else if (key === FORMAT_KEY) chart.numberFormat = { text: value.trim(), line: l.n };
-  else if (key === AXIS_KEY) chart.valueAxis = { text: value.trim(), line: l.n };
-  else if (key === "categories") chart.categories = { ...splitList(value), line: l.n };
-  else if (key.endsWith("axis title"))
-    chart.axes.push({ axis: key.split(" ")[0] ?? "", text: lineTail(value), line: l.n });
-  return true;
-}
-
-interface ChartDraft {
-  title: ChartNode["title"];
-  axes: { axis: string; text: string; line: number }[];
-  categories: ChartNode["categories"];
-  series: ChartNode["series"][number][];
-  labels: ChartNode["labels"][number][];
-  legend: ChartNode["legend"];
-  sizes: ChartNode["sizes"];
-  numberFormat: ChartNode["numberFormat"];
-  valueAxis: ChartNode["valueAxis"];
-  stack: ChartNode["stack"];
 }
 
 interface Draft {
@@ -240,18 +174,7 @@ function pieceOf(block: readonly Line[], known: Known): PieceNode {
       isChart(head.label) ||
       head.kind === "chart" ||
       (head.kind === "placeholder" && /^chart\b/u.test(head.text ?? ""))
-        ? {
-            title: null,
-            axes: [],
-            categories: null,
-            series: [],
-            labels: [],
-            legend: null,
-            sizes: null,
-            numberFormat: null,
-            valueAxis: null,
-            stack: null,
-          }
+        ? chartDraft()
         : null,
     alt: null,
     altTitle: null,
@@ -262,9 +185,7 @@ function pieceOf(block: readonly Line[], known: Known): PieceNode {
     drawn: isA(head, "drawing") ? [] : null,
   };
   for (let k = 0; k < rest.length;) k += child(draft, rest, k, first.depth, known);
-  const c = draft.chart;
-  const chart: ChartNode | null =
-    c === null || (c.categories === null && c.series.length === 0 && c.title === null) ? null : c;
+  const chart = draft.chart === null ? null : chartOf(draft.chart, known);
   const items: ItemNode[] = draft.items;
   return {
     ...head,

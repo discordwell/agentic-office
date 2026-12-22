@@ -1,8 +1,9 @@
-// One line of a slide file read back: a piece line's anchor, label, box, facts and words, a table row's cells, a ` ·
-// `-list of chart values, the `\n` a line writes for a line break, and a * that pairs with nothing, a literal star.
+// One line of a slide file read back: a piece line's anchor, label, box, facts and words, a table row's cells, the
+// `\n` a line writes for a line break, and a * that pairs with nothing, a literal star.
 import { readInline } from "@agentic-office/contracts/marks";
 import type { ChartStack } from "@agentic-office/types";
 import { arrowLead, isArrowLine } from "./arrow-line.ts";
+import { chartNumber } from "./chart-number.ts";
 import type { CellNode, InchBox, NewKind, SlideSize } from "./tree.ts";
 
 /**
@@ -43,16 +44,6 @@ export const nbsp = (s: string): string => s.replaceAll("⍽", " ");
 /** A line's words for a field the engine takes as plain text (alt text, the file's properties): ↵ ⇥ ⍽ as they are. */
 export const plainOf = (s: string): string => nbsp(s.replaceAll("↵", "\n").replaceAll("⇥", "\t"));
 
-/** A ` · `-list, with its last part `and N more …` taken off as `cut`. */
-export function splitList(value: string): { readonly list: string[]; readonly cut: boolean } {
-  const parts = value === "" ? [] : value.split(" · ");
-  const cut = parts.length > 0 && /^and \d+ more /u.test(parts.at(-1) ?? "");
-  return { list: (cut ? parts.slice(0, -1) : parts).map((x) => lineTail(x.trim())), cut };
-}
-
-/** A chart's point with no value, as its series line shows it; a save also reads nothing between two `·` so. */
-export const EMPTY_POINT = "(empty)";
-
 /** The key of a chart's line of text sizes, `text size: title 18 pt · legend 10 pt`. */
 export const SIZES_KEY = "text size";
 
@@ -79,8 +70,8 @@ export function axisRangeOf(
   const ends = /^(\S+) to (\S+)$/u.exec(text.trim());
   const end = (s: string): number | null | undefined => {
     if (s === "auto") return null;
-    const n = Number(s.replaceAll(",", ""));
-    return s.trim() !== "" && Number.isFinite(n) ? n : undefined;
+    const v = chartNumber(s);
+    return v == null || v.percent ? undefined : v.n;
   };
   const [min, max] = [end(ends?.[1] ?? ""), end(ends?.[2] ?? "")];
   if (min === undefined || max === undefined)
@@ -97,16 +88,6 @@ export function formatsOf(text: string): {
 } {
   const [own = "", ...parts] = text.split(" · ").map((x) => x.trim());
   return { own, parts };
-}
-
-/** A series line's values: split at each `·` whatever the spaces, a value left out read as EMPTY_POINT. */
-export function splitValues(value: string): { readonly list: string[]; readonly cut: boolean } {
-  const parts = value.trim() === "" ? [] : value.split("·").map((x) => x.trim());
-  const cut = parts.length > 0 && /^and \d+ more /u.test(parts.at(-1) ?? "");
-  const list = (cut ? parts.slice(0, -1) : parts).map((x) =>
-    x === "" ? EMPTY_POINT : lineTail(x),
-  );
-  return { list, cut };
 }
 
 /** A row's cells: split at each `|` not written `\|`, one space taken off each side, an anchor first where there is one. */

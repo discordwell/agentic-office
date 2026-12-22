@@ -22,7 +22,8 @@ import {
 } from "@agentic-office/contracts/deck-view";
 import type { ChartLook } from "./chart-look.ts";
 import { departureWords } from "./flag-words.ts";
-import { AXIS_KEY, EMPTY_POINT, FORMAT_KEY, SIZES_KEY } from "./parse-line.ts";
+import { EMPTY_POINT } from "./chart-number.ts";
+import { AXIS_KEY, FORMAT_KEY, SIZES_KEY } from "./parse-line.ts";
 
 /** A piece as its folder file shows it: the projection's view and what ao's read of the file adds to it (departs.ts). */
 export interface FolderPiece extends PieceView {

@@ -16,7 +16,7 @@ import { flushed } from "./flush.ts";
 import type { DeckBase } from "./folder.ts";
 import { headed } from "./heads.ts";
 import { linksRead } from "./links.ts";
-import { placesRead } from "./new-places.ts";
+import { chartsRead, placesRead } from "./new-places.ts";
 import { onceEach, type CopiedCells, type CopiedPieces } from "./repeats.ts";
 import { rowsAgain } from "./rows-again.ts";
 import { sectionsListed } from "./sections-listed.ts";
@@ -70,6 +70,7 @@ export function asRead(
       ...facts.noted,
       ...led.noted,
       ...placesRead(base, facts.files),
+      ...chartsRead(base, facts.files),
       ...setOnce(base, facts.files),
       ...blockFacts(base, facts.files),
       ...read.noted,

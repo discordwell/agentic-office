@@ -9,7 +9,7 @@ import type { BlockCtx } from "./blocks.ts";
 import { centredSaid } from "./centred.ts";
 import { change, q, type At, type Change, type Problem } from "./change.ts";
 import { chartParas } from "./chart-strays.ts";
-import { valueOf } from "./diff-chart.ts";
+import { numbersOf } from "./diff-chart.ts";
 import { chartLookChanges } from "./diff-chart-look.ts";
 import { isMeasured } from "./facts.ts";
 import { nameToken, pieceKey, pieceToken, type NewPieceAt } from "./new-piece.ts";
@@ -77,10 +77,9 @@ export function chartFill(
   const pct = format === null || formatKind(format.own) === "percent";
   const series: { name: string; values: (number | null)[] }[] = [];
   for (const s of c.series) {
-    const values = s.values.map((v) => valueOf(v, pct));
-    const bad = values.findIndex((v) => v === undefined);
-    if (bad >= 0) return { why: `${q(s.values[bad] ?? "")} in series "${s.name}" is not a number` };
-    series.push({ name: plainOf(s.name), values: values.map((v) => v ?? null) });
+    const n = numbersOf(s, pct);
+    if ("why" in n) return { why: `series "${s.name}": ${n.why}` };
+    series.push({ name: plainOf(s.name), values: n.values });
   }
   const stack = c.stack?.stack ?? stackOn(p);
   return {
