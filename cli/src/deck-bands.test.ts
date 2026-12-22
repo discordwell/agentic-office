@@ -13,7 +13,7 @@ import { bandPng } from "./testing/png.ts";
 
 afterEach(removeCopies);
 
-const HEAD = /^Bands of a content area with no ink\b/u;
+const HEAD = /^Slides this save added or rearranged that stand empty\b/u;
 
 /** The receipt's band lines by slide file: what each says. */
 function bands(text: string): Map<string, string> {
