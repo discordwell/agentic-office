@@ -94,7 +94,9 @@ function matches(f: TocField, sheet: StyleSheet, all: readonly Candidate[]): (Ma
       const lead = leadBefore(shown, label, text);
       const start = startOf(e, label, text);
       if (lead === null && start === null) continue;
-      if (start !== null && best !== null) continue;
+      // A number that is not its own, as before a cell of the heading's words, does not take the entry from the heading.
+      const others = lead !== null && lead !== "" && signless(lead) !== signless(label);
+      if (best !== null && (start !== null || others)) continue;
       best = { c, at, level: e.level, shown, lead: lead ?? "", page: e.page, start };
       if (start === null) break;
     }

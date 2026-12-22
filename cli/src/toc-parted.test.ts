@@ -17,7 +17,7 @@ const tabbed = (number: string, words: string): string =>
   `${number}</w:t><w:tab/><w:t xml:space="preserve">${words}`;
 
 /** House rules under these headings in `style`, their table of contents reading `entries`. "Rule Head" is numbered. */
-function rules(style: "Heading1" | "RuleHead", headings: readonly string[], entries: readonly string[]): string {
+function rules(style: "Heading1" | "RuleHead", headings: readonly string[], entries: readonly string[], { label = "Section %1", after = "" } = {}): string {
   const file = withTocStyles(
     wordMadeFile(
       "Boat house rules.docx",
@@ -25,11 +25,12 @@ function rules(style: "Heading1" | "RuleHead", headings: readonly string[], entr
         toc(entries.map((e) => [1, e, "2"] as const)),
         PAGE_BREAK,
         ...headings.flatMap((h) => [para(h, style), para(`The keeper sees to ${h}.`)]),
+        after,
       ].join(""),
       {
         numbering: {
           abstracts:
-            '<w:abstractNum w:abstractNumId="7"><w:multiLevelType w:val="multilevel"/><w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="decimal"/><w:pStyle w:val="RuleHead"/><w:suff w:val="space"/><w:lvlText w:val="Section %1"/><w:lvlJc w:val="left"/></w:lvl></w:abstractNum>',
+            `<w:abstractNum w:abstractNumId="7"><w:multiLevelType w:val="multilevel"/><w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="decimal"/><w:pStyle w:val="RuleHead"/><w:suff w:val="space"/><w:lvlText w:val="${label}"/><w:lvlJc w:val="left"/></w:lvl></w:abstractNum>`,
           nums: '<w:num w:numId="7"><w:abstractNumId w:val="7"/></w:num>',
         },
       },
@@ -103,4 +104,10 @@ it("headings no old entry numbers have a typed number with its space and a list'
   expect(await savedEntries(typed, added)).toEqual(["1 Boats⇥2", "1 24 hours⇥2", "1 Oars⇥2"]);
   const listed = rules("RuleHead", ["Boats"], ["[Heading]"]);
   expect(await savedEntries(listed, atEnd("The end."))).toEqual(["1 Section 1⇥Boats⇥2"]);
+});
+
+it("a line of a heading's own words is no entry where the list writes the heading's number in a form of its own", async () => {
+  const file = rules("RuleHead", ["Boats", "Oars"], [tabbed("1", "Boats"), tabbed("2", "Oars")], { label: "%1:", after: para("Boats") });
+  const added = inserted("The keeper sees to Boats.", "# Ropes", "Ropes are dried.");
+  expect(await savedEntries(file, added)).toEqual(["1 1⇥Boats⇥2", "1 2⇥Ropes⇥2", "1 3⇥Oars⇥2"]);
 });
