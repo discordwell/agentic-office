@@ -63,7 +63,10 @@ function checked(
   return { had: old !== undefined };
 }
 
-/** Every notes op of the batch on `draft`, in the order sent, then the package written and read again. */
+/**
+ * Every notes op of the batch on `draft`, in the order sent, then the package written and read again. A new note that
+ * names no author is by `author`.
+ */
 export function applyNotes(
   draft: SheetDraft,
   ops: readonly Numbered[],
@@ -84,13 +87,13 @@ export function applyNotes(
       const c = checked(sheet, n, k, o.index);
       if ("reason" in c) return c;
       if (c.had) had.add(`${n.at.row},${n.at.col}`);
-      writes.push({ row: n.at.row, col: n.at.col, text: n.text });
+      writes.push({ row: n.at.row, col: n.at.col, text: n.text, author: n.author ?? author });
       const did = n.text === null ? "deleted" : c.had ? "changed" : "added";
       const at = `${columnLetters(n.at.col)}${n.at.row}`;
       facts.push({ op: o.id, sheet: sheet.name, at, did, text: n.text });
       declared.push({ sheet: sheet.key, row: n.at.row, col: n.at.col, text: n.text });
     }
-    writeNotes(plan, sheet, writes, author, had, used);
+    writeNotes(plan, sheet, writes, had, used);
   }
   const built = plan.build();
   if (!built.ok)

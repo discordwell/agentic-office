@@ -211,6 +211,8 @@ export interface SetNotes {
     readonly at: CellAt;
     readonly text: string | null;
     readonly expect?: string;
+    /** Who a new note is by; else the actor signs it. A note that stands keeps its author. */
+    readonly author?: string;
   }[];
 }
 

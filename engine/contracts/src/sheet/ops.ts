@@ -387,7 +387,12 @@ export const SheetOpSchema: Schema<SheetOp> = z.discriminatedUnion("op", [
     op: z.literal("set_notes"),
     sheet: SheetKeySchema,
     items: z.array(
-      z.strictObject({ at: CellAtSchema, text: z.nullable(z.string()), expect: opt(z.string()) }),
+      z.strictObject({
+        at: CellAtSchema,
+        text: z.nullable(z.string()),
+        expect: opt(z.string()),
+        author: opt(z.string().min(1)),
+      }),
     ),
   }),
 ]);

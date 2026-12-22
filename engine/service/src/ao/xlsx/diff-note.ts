@@ -16,27 +16,29 @@ interface NewNote {
 
 export function onNote(c: Ctx, p: Note, place?: NewNote): void {
   const e = place === undefined ? c.base.entries.get(noteKey(p.row, p.col)) : undefined;
-  const before = e?.kind === "note" ? e.text : null;
+  const had = e?.kind === "note" ? e : null;
+  const before = had?.text ?? null;
   const at = place?.at ?? cellKey(p.row, p.col);
+  const by = p.author?.trim() ?? "";
+  const keeps =
+    had !== null && by !== "" && by !== had.author.trim()
+      ? `a note keeps the name of who wrote it (${had.author}): to sign it anew, remove its line, save, and add it again`
+      : null;
   if (before !== null && before.trim() === p.text) {
-    if (e?.kind === "note" && p.author !== null && p.author !== e.author)
-      problem(
-        c,
-        p,
-        `note on ${at} by ${p.author}`,
-        `a note keeps the name of who wrote it (${e.author}): to sign it anew, remove its line, save, and add it again`,
-      );
+    if (keeps !== null) problem(c, p, `note on ${at} by ${by}`, keeps);
     return;
   }
   const from = { file: c.path, lines: [p.line], before: before ?? "", after: p.text };
   if (p.text === "")
     return problem(c, p, `note on ${at}`, "a note needs its text: remove its line to delete it");
+  if (keeps !== null) c.notes.push(`note on ${at} by ${by}: ${keeps}`);
   c.edits.push({
     kind: "note",
     sheet: c.sheet,
     at,
     text: unescaped(p.text),
     expect: before === null ? null : unescaped(before),
+    ...(had !== null || by === "" ? {} : { author: by }),
     from,
     ...(place === undefined ? {} : { under: place.under }),
   });

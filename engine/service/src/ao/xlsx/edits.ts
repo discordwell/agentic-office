@@ -69,6 +69,8 @@ export type SheetEdit =
       readonly at: string;
       readonly text: string | null;
       readonly expect: string | null;
+      /** The name a new note's line gives; without it the save's author signs. */
+      readonly author?: string;
       readonly from: From;
       readonly under?: Under;
     }

@@ -39,6 +39,8 @@ export interface NoteWrite {
   readonly col: number;
   /** null deletes the cell's note. */
   readonly text: string | null;
+  /** Who a new note is by; a note rewritten keeps its author. */
+  readonly author: string;
 }
 
 const refOf = (n: NoteWrite): string => `${columnLetters(n.col)}${n.row}`;
@@ -143,32 +145,34 @@ function vmlAfter(
   return out;
 }
 
-/** The author a comment names, which a replaced comment keeps; `id` when it names none. */
-const authorIdOf = (t: XmlTokens, el: number, id: number): string =>
-  attributesOf(t, el).find((a) => a.name === "authorId")?.raw ?? String(id);
+/** The author a comment names, which a replaced comment keeps. */
+const authorIdOf = (t: XmlTokens, el: number): string | undefined =>
+  attributesOf(t, el).find((a) => a.name === "authorId")?.raw;
 
-/** <author> added at the end of <authors>. */
-function authorSplice(t: XmlTokens, authors: number, p: string, author: string): XmlSplice {
-  const end = t.start[t.pair[authors] ?? authors] ?? 0;
-  return { from: end, to: end, text: `<${p}author>${escapeText(author)}</${p}author>` };
+/** Each author as an <author>, for <authors>. */
+const authorsXml = (p: string, names: readonly string[]): string =>
+  names.map((name) => `<${p}author>${escapeText(name)}</${p}author>`).join("");
+
+/** An author's place among `names`, added at their end where it is new. */
+function authorId(names: string[], author: string): number {
+  const k = names.indexOf(author);
+  return k >= 0 ? k : names.push(author) - 1;
 }
 
 /**
  * The comments part's edits: each write's comment replaced, removed or appended. A replaced comment keeps its
- * author; only an appended one takes `author`, added once to <authors>.
+ * author; an appended one takes its write's, added once to <authors>.
  */
 function commentsSplices(
   plan: PartPlan,
   part: PartName,
   writes: readonly NoteWrite[],
-  author: string,
 ): void {
   const t: XmlTokens = plan.tokens(part);
   const p = cellPrefix(t);
   const authors = childNamed(t, t.root, "authors");
-  const names = authors === undefined ? [] : childrenNamed(t, authors, "author");
-  const known = names.findIndex((a) => textContent(t, a) === author);
-  const id = known >= 0 ? known : names.length;
+  const had = authors === undefined ? [] : childrenNamed(t, authors, "author");
+  const names = had.map((a) => textContent(t, a));
   const list = childNamed(t, t.root, "commentList");
   const comments = list === undefined ? [] : childrenNamed(t, list, "comment");
   const fresh: string[] = [];
@@ -183,13 +187,16 @@ function commentsSplices(
           ? removal(t, el)
           : {
               ...elementRange(t, el),
-              text: commentXml(p, w, authorIdOf(t, el, id), runsOf(t, el)),
+              text: commentXml(p, w, authorIdOf(t, el) ?? authorId(names, w.author), runsOf(t, el)),
             },
       );
-    else if (w.text !== null) fresh.push(commentXml(p, w, id));
+    else if (w.text !== null) fresh.push(commentXml(p, w, authorId(names, w.author)));
+  }
+  if (names.length > had.length && authors !== undefined) {
+    const end = t.start[t.pair[authors] ?? authors] ?? 0;
+    plan.splice(part, { from: end, to: end, text: authorsXml(p, names.slice(had.length)) });
   }
   if (fresh.length === 0) return;
-  if (known < 0 && authors !== undefined) plan.splice(part, authorSplice(t, authors, p, author));
   const at =
     list === undefined
       ? (t.start[t.pair[t.root] ?? t.root] ?? 0)
@@ -204,18 +211,18 @@ function freshParts(
   plan: PartPlan,
   sheet: SheetModel & { readonly part: PartName },
   writes: readonly NoteWrite[],
-  author: string,
   used: string[],
 ): void {
   const comments = nextPartName(plan.doc, "/xl/", "comments", "xml", used);
   used.push(comments);
+  const names: string[] = [];
   const list = writes
     .filter((w) => w.text !== null)
-    .map((w) => commentXml("", w, 0))
+    .map((w) => commentXml("", w, authorId(names, w.author)))
     .join("");
   plan.add(
     comments,
-    `${XML_DECLARATION}<comments xmlns="${SML}"><authors><author>${escapeText(author)}</author></authors><commentList>${list}</commentList></comments>`,
+    `${XML_DECLARATION}<comments xmlns="${SML}"><authors>${authorsXml("", names)}</authors><commentList>${list}</commentList></comments>`,
     COMMENTS_TYPE,
   );
   plan.relate(sheet.part, relType("comments"), { part: comments });
@@ -241,12 +248,11 @@ function freshParts(
   });
 }
 
-/** The sheet's notes as `writes` say, by `author`; `had` holds the cells that held a note, "row,col". */
+/** The sheet's notes as `writes` say; `had` holds the cells that held a note, "row,col". */
 export function writeNotes(
   plan: PartPlan,
   sheet: SheetModel,
   writes: readonly NoteWrite[],
-  author: string,
   had: ReadonlySet<string>,
   used: string[],
 ): void {
@@ -254,10 +260,10 @@ export function writeNotes(
   const rels = relationshipsOf(plan.doc, sheet.part);
   const comments = relOfType(rels, "comments")?.part;
   if (comments == null) {
-    freshParts(plan, { ...sheet, part: sheet.part }, writes, author, used);
+    freshParts(plan, { ...sheet, part: sheet.part }, writes, used);
     return;
   }
-  commentsSplices(plan, comments, writes, author);
+  commentsSplices(plan, comments, writes);
   const vml = relOfType(rels, "vmlDrawing")?.part;
   if (vml != null) {
     const text = vmlAfter(textOfPart(plan, vml), writes, had, 1024, sheet);

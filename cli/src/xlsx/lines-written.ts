@@ -80,7 +80,7 @@ function writtenText(e: SheetEdit, refused: readonly string[] = []): string {
     case "note":
       return e.text === null
         ? `note on ${e.at} deleted`
-        : `note on ${e.at} ${f.before === "" ? "added" : "changed"}`;
+        : `note on ${e.at} ${f.before === "" ? "added" : "changed"}${e.author === undefined ? "" : `, by ${e.author}`}`;
     case "insert":
       return `${lines(e.count, e.axis)} inserted after ${e.axis === "rows" ? `row ${e.after}` : `column ${columnLetters(Math.max(1, e.after))}`}`;
     case "delete": {
