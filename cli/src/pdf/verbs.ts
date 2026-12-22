@@ -243,7 +243,7 @@ async function saved(
     const paging = order !== null && (order.changed || order.problems.length > 0);
     if (asks + problems.length === 0 && !paging && words === null)
       return said(0, `Nothing to save: no line of fields.md or notes.md differs from ${p.name}.`);
-    doing((s) => `Still saving ${p.name} after ${s} s.`);
+    doing((s) => `${s} s: ${p.name} is being saved.`);
     const before = new DiskVersionDoor(p, host.file, null).onDisk().version;
     if (before !== base.version)
       return said(

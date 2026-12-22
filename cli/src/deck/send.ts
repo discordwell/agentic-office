@@ -148,7 +148,7 @@ async function call(
   let left = changes.map((c) => placedAfter(c, st.made));
   while (left.length > 0) {
     const sent = st.written.length + st.unchanged.length + st.refused.length;
-    doing((s) => `Still saving after ${s} s: ${sent} of ${st.of} changes made, none in the file yet.`);
+    doing((s) => `${s} s: the deck is being saved, ${sent} of ${st.of} changes made, none in the file yet.`);
     const input =
       key === null
         ? { base: st.draft, ...left[0]?.op, ...(left.length > 1 ? { also: left.slice(1).map((c) => c.op) } : {}) }

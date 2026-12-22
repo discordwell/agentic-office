@@ -533,7 +533,7 @@ async function saved(
     progress(
       `Saving ${lines} changed lines into ${p.name}: a save this large can take a minute or more; its receipt follows.`,
     );
-  doing((s) => `Still saving ${p.name} after ${s} s.`);
+  doing((s) => `${s} s: ${p.name} is being saved.`);
   const call = `ao-save-${host.turns + 1}` as CallId;
   const { result, cited, kept } = await folderSaved(t, now, call, over);
   const [report] = t.folder.reports();

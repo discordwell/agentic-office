@@ -160,7 +160,7 @@ async function outcome(file: string, w: Waited, limit: Limit): Promise<Outcome |
   doing((s) => {
     const { name } = pathsOf(file);
     const wrote = w.run === null ? written(file) : wroteSince(file, w.run);
-    return `Still saving ${name} after ${s} s: ${wrote ? "it is written, and its folder is laid out again" : "nothing is in the file yet"}.`;
+    return `${s} s: ${name} is being saved, ${wrote ? "it is written, and its folder is laid out again" : "nothing is in the file yet"}.`;
   });
   while (answerIn(w) === null && goesOn(w)) {
     if (limit.left() <= MARGIN_MS) {
