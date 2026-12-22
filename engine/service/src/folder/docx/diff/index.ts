@@ -37,6 +37,7 @@ import { checkedLinks } from "./link-check.ts";
 import { readHeadingNumbers, type Headed } from "./heading-number.ts";
 import { readLists } from "./lists.ts";
 import { checkSpine } from "./moves.ts";
+import { rowsApart } from "./rows-leave.ts";
 import { tableLinesBack } from "./table-lines-back.ts";
 import { checkAnchors, seqOf, type Entry, type Seq } from "./seq.ts";
 import { holdSources } from "./sources.ts";
@@ -197,6 +198,7 @@ export function diffFolder(
     if (sw.expressible.has("set_alt")) altLines(seq, into);
     checkSpine(view, seq, into);
     remakeMerged(view, seq);
+    rowsApart(view, seq, into);
     const unread = seq.entries.filter((e) => e.base === null);
     const missing = repairAnchors(view, seq, into);
     // The rows whose anchors the line above gave back may be of a table whose line the agent left out too.

@@ -39,7 +39,8 @@ import { moveTable } from "./table-moved.ts";
 import { diffNested, isNested, nestedLines, tableRuns, type RunAt } from "./nested.ts";
 import { keepOf, rowsKeep } from "./table-keep.ts";
 import { newTable, tableFields } from "./new-cells.ts";
-import { newTableLine } from "./table-line.ts";
+import { moreThanWords } from "./rows-leave.ts";
+import { asLeft, newTableLine } from "./table-line.ts";
 import { newTableCells } from "./moved-cells.ts";
 import { spaceUnder } from "./after-table.ts";
 import { apartOf, isTableLine, laysOut, partings, type Partings } from "./apart.ts";
@@ -266,7 +267,11 @@ class SeqWalk {
       if (this.seq.group === "body" && end === this.seq.entries.length && head !== undefined)
         this.out.notes.push({ note: "table_last", at: head.line.at });
       // A table of the document's own lines takes no look of a table to follow, and no keep of the engine's.
-      const near = tableLike(this.seq.entries, r.first, line);
+      // Rows of another table, one parted by a line among them (rows-leave.ts), keep to that table's look.
+      const theirs = r.rows.find((e) => e.from?.block.kind === "row")?.from?.block;
+      const from = this.seq.entries.find((e) => theirs?.kind === "row" && e.base?.anchor === theirs.table);
+      const asked = line.tableStyle === undefined ? from?.base?.anchor : undefined;
+      const near = asked ?? tableLike(this.seq.entries, r.first, line);
       const layout = laysOut(r.rows, made, near !== null, line.lined);
       const like = layout ? null : near;
       // The table it is like shows the style its line names, so it takes that with the rest of its look.
@@ -302,6 +307,7 @@ class SeqWalk {
             ...(like === null ? {} : { like }),
             ...shaped,
             ...rest,
+            ...asLeft(r.rows[0], from?.base ?? null, line.lined),
             ...named,
           },
         ],
@@ -476,10 +482,15 @@ class SeqWalk {
   }
 
   private inserts(from: number, to: number): void {
-    // A line between two rows would land after the table's last row: refused, a table is never cut.
+    // A line between two rows that rows-leave.ts could not part would land after the table's last row: refused.
     const split = this.tableNear(from - 1, -1);
     if (split !== null && split === this.tableNear(to, 1)) {
-      const said = "A line cannot split a table; write it after the table's last row.";
+      const more = this.seq.entries.slice(to).flatMap((e) => {
+        const b = e.base?.block;
+        return b?.kind === "row" && b.table === split ? (moreThanWords(this.view, this.seq, e) ?? []) : [];
+      })[0];
+      const where = more === undefined ? "" : ` where a row under it holds more than words (${more})`;
+      const said = `A line cannot split a table${where}; write it after the table's last row.`;
       for (const e of this.seq.entries.slice(from, to)) {
         if (e.line.kind !== "block") continue;
         const wrote = blockText(null, e.line);

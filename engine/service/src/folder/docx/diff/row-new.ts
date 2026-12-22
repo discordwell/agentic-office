@@ -72,7 +72,8 @@ export function freshRow(
   const made = newCells(view, e, width, out, ctx.copies, under);
   if (made === null) return;
   const rows = rowsOfTable(view.base, table);
-  const own = e.from?.block.kind === "row" ? (e.from.block as RowBlock) : null;
+  // A row of another table takes this one's look.
+  const own = e.from?.block.kind === "row" && e.from.block.table === table ? e.from.block : null;
   const was = own === null ? null : ((e.from?.line as RowLine | undefined) ?? null);
   const model = own === null ? rowModel(view, rows, index - 1) : null;
   const likeId = own?.anchor ?? model?.row;

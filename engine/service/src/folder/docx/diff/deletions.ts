@@ -127,7 +127,9 @@ export function deletions(
   let run: BaseEntry[] = [];
   // A block whose paragraphs new cells copy goes after the copies (cut.ts "away").
   const copied = (b: BaseEntry): boolean =>
-    out.copied.has(b.anchor) || (b.cells ?? []).flat().some((a) => out.copied.has(a));
+    out.copied.has(b.anchor) ||
+    (b.cells ?? []).flat().some((a) => out.copied.has(a)) ||
+    (b.block.kind === "table" && rowsOf(view, seq.group, b.anchor).some(copied));
   const flush = (): void => {
     const first = run[0];
     if (first !== undefined)

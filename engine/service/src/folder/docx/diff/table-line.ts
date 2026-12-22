@@ -30,6 +30,7 @@ import {
   tableWord,
 } from "../parse/table-words.ts";
 import { isNewTableLine } from "./apart.ts";
+import type { BaseEntry } from "./base.ts";
 import type { Collect } from "./collect.ts";
 import { faceChange } from "./face-change.ts";
 import { metaFace } from "./faces.ts";
@@ -81,6 +82,24 @@ const NOT_TAKEN = "no word of a table's look";
 /** A table style's name among the words that are no look: the first written as a name is, else the first. */
 const styleIn = (named: readonly string[]): string | undefined =>
   named.find((w) => /^\p{Lu}/u.test(w)) ?? named[0];
+
+/**
+ * What a new table of rows that left table `from` takes of it where its own line asks for no other: its columns'
+ * widths, and no header row where its first row was none there.
+ */
+export function asLeft(
+  first: Entry | undefined,
+  from: BaseEntry | null,
+  lined: NewBlock["lined"],
+): Pick<NewBlock, "lined"> {
+  if (from?.line.kind !== "fixed" || first?.line.kind !== "row") return {};
+  const widths = (from.line.meta ?? []).map(widthsOf).find((x) => x !== null) ?? null;
+  const same = widths?.length === first.line.cells.length && lined?.widths === undefined && lined?.width === undefined;
+  const body = first.from?.block.kind === "row" && !first.from.block.header && lined?.header === undefined;
+  if (!same && !body) return {};
+  const more = { ...(same ? { widths } : {}), ...(body ? { header: false } : {}) };
+  return { lined: { ...(lined ?? { words: [] }), ...more } };
+}
 
 /** The new table's fields its line asks for: {} with no line of its own; null when the line is refused, its problem told. */
 export function newTableLine(

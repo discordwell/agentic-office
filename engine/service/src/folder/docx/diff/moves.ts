@@ -11,6 +11,7 @@ import { heldByPending, heldByReject, type Unmoved } from "./moved-pending.ts";
 import { problem } from "./problems.ts";
 import { isNested } from "./nested.ts";
 import type { Entry, Seq, Sink } from "./seq.ts";
+import { moreThanWords } from "./rows-leave.ts";
 import { spineOf } from "./spine.ts";
 import { movedTables } from "./table-moved.ts";
 
@@ -26,7 +27,7 @@ function unmovable(
   links: boolean,
   whole: boolean,
 ): string | null {
-  if (b.kind === "row") return "a row moves only among its own table's rows";
+  if (b.kind === "row") return "a row of a table in a cell moves only among its own table's rows";
   if (line.kind !== "block" || !("text" in b)) return "it is not a paragraph";
   if (b.kind !== "paragraph" && b.kind !== "list_item" && b.kind !== "heading")
     return "it is not a paragraph";
@@ -125,6 +126,12 @@ function rowStays(seq: Seq, k: number, b: BaseEntry): boolean {
 /** Why the save cannot move the line at k off the spine, or null when a delete and an insert rebuild its block. */
 function unmoved(view: BaseView, seq: Seq, k: number, e: Entry, b: BaseEntry): Unmoved | null {
   if (rowStays(seq, k, b)) return heldByReject(view, seq, b);
+  // A row that goes to another table, or a new one, is a new row there.
+  if (b.block.kind === "row" && e.line.kind === "row" && !isNested(e)) {
+    const more = moreThanWords(view, seq, e);
+    const why = more === null ? null : `${more}, which a new row of another table cannot hold`;
+    return why === null ? null : { why, or: "and move the lines around it instead", instead: null };
+  }
   const why = rebuildable(view, e);
   if (why === null) return heldByPending(view, seq, e, b);
   const instead = asNewLine(e.line, view.links === true);
@@ -143,6 +150,7 @@ function goes(seq: Seq, e: Entry, b: BaseEntry, out: Sink): void {
   e.moved = true;
   e.from = b;
   seq.movedAway.add(b.anchor);
+  if (b.block.kind === "row") out.follows.push([b.anchor, e.line.at]);
   out.notes.push({ note: "moved_as_delete_insert", at: e.line.at });
 }
 

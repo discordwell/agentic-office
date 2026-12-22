@@ -111,6 +111,8 @@ export interface Sink {
   readonly notes: FolderNote[];
   /** Lines saved together or not at all. */
   readonly joined: (readonly LineAt[])[];
+  /** Each block moved into a table, and its row's line: saved together or not at all. */
+  readonly follows: [AnchorId, LineAt][];
 }
 
 /**

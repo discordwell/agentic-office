@@ -10,6 +10,7 @@ import type { Makes } from "./copies.ts";
 import type { RowLine } from "./line.ts";
 import { newPlace } from "./new-cells.ts";
 import type { Refusal } from "./problems.ts";
+import { moreThanWords } from "./rows-leave.ts";
 import type { Entry, Seq } from "./seq.ts";
 
 const refusal = (said: string): { readonly refused: Refusal } => ({
@@ -111,17 +112,6 @@ export function across(e: Entry, rows: readonly BaseEntry[] | null, copies: Make
   return spanAsks(block, was, now, down, copies);
 }
 
-/** Whether every paragraph of the row's cells is words alone: no object, comment or pending change, nor a line under it. */
-function wordsAlone(view: BaseView, seq: Seq, e: Entry): boolean {
-  const b = e.base;
-  const atoms = [b?.line, e.line].some((l) => l?.kind === "row" && l.cells.flat(2).some((t) => t.t === "atom"));
-  if (b === null || atoms || seq.attach.some((a) => a.owner === b.anchor)) return false;
-  return (b.cells ?? []).flat().every((a) => {
-    const block = view.base.blocks.get(a)?.block;
-    return block !== undefined && "text" in block && block.pending.length + block.comments.length === 0;
-  });
-}
-
 /**
  * Tracked, a row whose line merges cells is struck and written again merged, a new row like it above its old one: beside
  * cells struck in it, the merged cell would run the row past the table's edge until the change is accepted. A row that
@@ -137,7 +127,7 @@ export function remakeMerged(view: BaseView, seq: Seq): void {
     if (now.cells.some((_, k) => starts(now, k) && !starts(was, k))) continue;
     const below = view.groups.get(seq.group)?.[b.order + 1]?.line;
     const down = [was, now, below].some((r) => r?.kind === "row" && r.above?.includes(true) === true);
-    if (down || !wordsAlone(view, seq, e)) continue;
+    if (down || moreThanWords(view, seq, e) !== null) continue;
     e.base = null;
     e.moved = true;
     e.remade = true;
