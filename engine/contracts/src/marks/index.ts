@@ -30,6 +30,7 @@ export {
   langForm,
   LANGUAGE_TAG,
   readFace,
+  typedLook,
   unreadLangWord,
 } from "./look.ts";
 export {

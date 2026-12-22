@@ -10,6 +10,7 @@ import { OPS_KEY, stepOf, TOOL_ORDER, type Change, type Step } from "./change.ts
 import type { DeckTool, DeckTurn } from "./engine.ts";
 import { pieceNames, resolvedText, slideNames } from "./made-names.ts";
 import { joinedWhy, reasonOf } from "./reasons.ts";
+import { lookWhy } from "./typed-look.ts";
 import { rounds } from "./rounds.ts";
 import { andCarried, waited, type Holds } from "./waits.ts";
 
@@ -295,9 +296,14 @@ export async function sendAll(
     made: new Map(),
     pieces: new Map(),
   };
+  const written = changes.filter((change) => {
+    const why = lookWhy(change);
+    if (why !== null) st.refused.push({ change, why });
+    return why === null;
+  });
   const live = waitedOn(
     st,
-    changes.filter((c) => c.slide === null || !deleted.has(c.slide) || "delete" in c.op),
+    written.filter((c) => c.slide === null || !deleted.has(c.slide) || "delete" in c.op),
     holds,
   );
   // A copy is made of the slide as the base holds it, as the copy's file was, before the save changes the original.

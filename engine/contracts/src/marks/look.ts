@@ -86,6 +86,19 @@ export function readFace(words: string): RunLook | null {
   return items.every((w) => faceWord(w, out)) ? out : null;
 }
 
+const NAMED_LOOK = /^(?:colou?r|highlight|font) \S/u;
+
+/**
+ * The { } of a [words]{look} in a text whose file takes none, as a slide's or a cell's, or null: face words, or a
+ * colour by a name no { } reads, as {colour accent1}. A backslash before the ] or the { keeps them as signs.
+ */
+export function typedLook(text: string): string | null {
+  for (const [whole, words = ""] of text.matchAll(/(?<!\\)\]\{([^{}]*)\}/gu))
+    if (words.split("·").every((w) => isFaceWord(w.trim()) || NAMED_LOOK.test(w.trim())))
+      return whole.slice(1);
+  return null;
+}
+
 /**
  * A face as its words, in a fixed order. The font goes with a size, so `fill` gives the one missing: its styles'
  * value, which a reader takes back as no change.

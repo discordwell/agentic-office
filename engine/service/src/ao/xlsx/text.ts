@@ -3,6 +3,7 @@
 // `=… → value`. Text that would read back as something else gets a leading ', as Excel's typing has it. A line break
 // is \n; in a row line, a bar inside a value is \|.
 import type { CellValue } from "@agentic-office/contracts";
+import { typedLook } from "@agentic-office/contracts/marks";
 import { parseA1, type ValueInput } from "@agentic-office/types";
 import {
   formatCode,
@@ -129,6 +130,7 @@ function readsAsOther(s: string): boolean {
     s.startsWith("'") ||
     s.startsWith("→") ||
     /\s→$/u.test(s) ||
+    typedLook(s) !== null ||
     (s.startsWith("=") && s.length > 1) ||
     /^#[A-Z/0!?]+[!?A-Z0-9/]*$/u.test(s) ||
     typedValue(s).kind !== "text" ||
@@ -235,6 +237,10 @@ function typedValue(s: string): Typed {
   return n === null ? { kind: "text", value: s } : { kind: "value", value: n };
 }
 
+/** A look typed round a cell's words as Word's folder writes one, `[words]{colour 808080}`, would stand in the cell. */
+const lookWhy = (look: string, at: string): string =>
+  `a cell's words take no look in { }, so ${look} would stand in the cell: write the words alone, and the cell's look on a line of format.md, as \`${at}: color 808080\`. To keep the signs as text, start the text with '`;
+
 /**
  * What a typed cell text writes: "" empties it, `=…` is a formula, a leading ' keeps text as text. Another cell's line
  * after a bar is refused, naming the lines to write with `at`, the cell or range the text is typed in.
@@ -251,6 +257,8 @@ export function typed(text: string, at = "this cell"): Typed {
       : { kind: "problem", why: "a formula needs more than =" };
   }
   if (s.startsWith("'")) return { kind: "value", value: { text: s.slice(1) } };
+  const look = typedLook(s);
+  if (look !== null) return { kind: "problem", why: lookWhy(look, at) };
   const t = typedValue(s);
   if (t.kind === "value" && typeof t.value === "number") {
     const format = formOf(s.trim());
