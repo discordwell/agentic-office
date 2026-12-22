@@ -6,7 +6,7 @@ import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import type { Said } from "./verbs.ts";
 
 /** Whether `path` is `dir` or inside it. */
-function within(dir: string, path: string): boolean {
+export function within(dir: string, path: string): boolean {
   const rel = relative(dir, path);
   return rel === "" || (!rel.startsWith("..") && !isAbsolute(rel));
 }

@@ -14,6 +14,7 @@ import { namedBy, runAo } from "./cli.ts";
 import { endedMark } from "./ended.ts";
 import { versionAt } from "@agentic-office/host/door";
 import { LIMIT_VAR, limitOf, type Limit } from "./limit.ts";
+import { withAccess } from "./no-access.ts";
 import { pathsOf } from "@agentic-office/host/state";
 import {
   answerIn,
@@ -281,6 +282,17 @@ export async function aoCommand(
   const { verb = "", file } = namedBy(args);
   if (file === undefined || !WAITS_FOR_SAVE.has(verb) || !/\.xls[xm]$/iu.test(file))
     return runAo(args, env, limit);
+  return withAccess(verb, file, () => afterEarlier(verb, file, args, env, limit));
+}
+
+/** A command on a workbook, after the save an earlier call left going, whose receipt it gives first. */
+async function afterEarlier(
+  verb: string,
+  file: string,
+  args: readonly string[],
+  env: NodeJS.ProcessEnv,
+  limit: Limit,
+): Promise<Said> {
   const before = await earlier(file, limit);
   if (before?.going === true) return before.said;
   const now =

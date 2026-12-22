@@ -24,6 +24,7 @@ import { pdfUndo } from "./pdf/undo.ts";
 import { pdfClose, pdfOpen, pdfSave } from "./pdf/verbs.ts";
 import { aoBring } from "./bring.ts";
 import { aoNew } from "./new.ts";
+import { withAccess } from "./no-access.ts";
 import { aoPending } from "./pending.ts";
 import { savedWhole } from "./save-whole.ts";
 import { noteSession, sessionId } from "./sessions.ts";
@@ -263,14 +264,23 @@ async function withoutDamage(state: string, open: () => Promise<Said>): Promise<
  * copy is brought to the store's head, the file goes in the record of the command's session (sessions.ts), a mark no
  * live call holds is cleared and what became of its call said first, a save or an undo is marked while it runs
  * (ended.ts), a save is whole or nothing (save-whole.ts), a save the store refuses is answered with its reason (exit
- * 1), and the host measures the command. The command line and ao mcp both run a verb so. `anew`: ao open --fresh.
+ * 1), what this user may not read or write is named (no-access.ts), and the host measures the command. The command
+ * line and ao mcp both run a verb so. `anew`: ao open --fresh.
  */
-export async function withStore(
+export const withStore = (
   verb: string,
   file: string,
   work: () => Promise<Said>,
   env: NodeJS.ProcessEnv,
   anew = false,
+): Promise<Said> => withAccess(verb, file, () => onStore(verb, file, work, env, anew));
+
+async function onStore(
+  verb: string,
+  file: string,
+  work: () => Promise<Said>,
+  env: NodeJS.ProcessEnv,
+  anew: boolean,
 ): Promise<Said> {
   const { file: abs, state } = pathsOf(file);
   const start = performance.now();
