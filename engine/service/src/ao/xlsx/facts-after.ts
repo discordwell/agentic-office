@@ -8,6 +8,7 @@ import type { WorkbookModel } from "../../core/sml/index.ts";
 import { columnLetters, columnNumber, formatA1, parseA1 } from "@agentic-office/types";
 import { besideLine } from "./beside-line.ts";
 import { departedLines, type Asked } from "./departs.ts";
+import { formatLines } from "./formats-said.ts";
 import { heightLines } from "./heights.ts";
 import { paperLine, printLine, type Looked, type Print } from "./print-line.ts";
 import { regionLine, type Regional } from "./region-line.ts";
@@ -175,8 +176,9 @@ function noteLine(n: Note, after: WorkbookModel): string | null {
     case "number_from_text":
       return `${n.at} took "${n.from}" as the number ${n.to}`;
     case "format_typed":
+    case "format_taken":
     case "merge_undone":
-      // Said once for the save (typedLines, undoneLine).
+      // Said once for the save (formatLines, undoneLine).
       return null;
     case "look_beside":
       return besideLine(n, after);
@@ -201,34 +203,6 @@ function noteLine(n: Note, after: WorkbookModel): string | null {
       // The folder sends addresses as laid out and the save maps them: these say nothing a reader acts on.
       return null;
   }
-}
-
-/** Whether a cell that took the format it was typed in holds it in the saved workbook: a later format line stands. */
-function stillTyped(n: Extract<Note, { note: "format_typed" }>, after: WorkbookModel): boolean {
-  const p = parseA1(n.at);
-  const sheet = p.ok ? after.sheets.find((s) => s.name === p.sheet) : undefined;
-  if (!p.ok || sheet === undefined) return true;
-  const c = sheet.cells.get(p.range.top, p.range.left);
-  return c !== undefined && after.styles.xf(c.xf)?.code === n.format;
-}
-
-/**
- * The cells that took the number format their numbers were typed in and hold it after the save, one line a format,
- * four cells named at most.
- */
-function typedLines(notes: readonly Note[], after: WorkbookModel): string[] {
-  const by = new Map<string, string[]>();
-  for (const n of notes)
-    if (n.note === "format_typed" && stillTyped(n, after))
-      by.set(n.format, [...(by.get(n.format) ?? []), n.at]);
-  return [...by].map(([format, ats]) => {
-    const named =
-      ats.length <= 4
-        ? ats.join(", ").replace(/, ([^,]*)$/u, " and $1")
-        : `${ats.slice(0, 4).join(", ")} and ${ats.length - 4} more cells`;
-    const one = ats.length === 1;
-    return `${named} ${one ? "takes" : "take"} the number format ${format}, as typed, where ${one ? "it" : "each"} had none`;
-  });
 }
 
 type Fact = SheetApplied["layout"][number];
@@ -364,7 +338,7 @@ export function factsAfter(
     ),
   );
   out.other.push(...undoneLine(applied.flatMap((a) => a.notes)));
-  out.other.push(...typedLines(applied.flatMap((a) => a.notes), after));
+  out.other.push(...formatLines(applied.flatMap((a) => a.notes), after));
   for (const [sheet, rows] of heights) readable.push(...heightLines(sheet, rows));
   const region = regionLine([...regional.values()]);
   if (region !== null) out.other.push(region);

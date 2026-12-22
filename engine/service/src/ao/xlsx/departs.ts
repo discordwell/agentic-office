@@ -3,10 +3,11 @@
 // the look …" alone does not lead to the line to write. A look a look line of the save gave is what it asked for, as
 // is the formula a range line of the save gave its cells: naming it, or the line that takes it off, would invite
 // undoing it. So would naming a look the cell had before the save (looks-kept.ts), as a total's bold. Text in a row the
-// folder names a block's header row is that block's header, whatever column it heads.
-import { departuresAt } from "../../core/sheet-ops/index.ts";
+// folder names a block's header row is that block's header, whatever column it heads, and a count among amounts is no
+// amount.
+import { departuresAt, formOf, givesPlain } from "../../core/sheet-ops/index.ts";
 import type { SheetModel, WorkbookModel } from "../../core/sml/index.ts";
-import { columnLetters, formatA1, parseA1, type Area, type CellAt } from "@agentic-office/types";
+import { columnLetters, formatA1, parseA1, type Area, type CellAt, type XfIndex } from "@agentic-office/types";
 import { blocksOf, type Block } from "./blocks.ts";
 import type { LooksKept } from "./looks-kept.ts";
 import { partTotals } from "./part-totals.ts";
@@ -140,6 +141,27 @@ function inside(d: string, re: RegExp, areas: Areas): boolean {
   );
 }
 
+/**
+ * Whether a departure is the look of a plain number a formula gives among amounts, dates or times: the days between
+ * two dates, or the share of one amount in another. The column's look would show 35 days as 1900-02-04.
+ */
+function plainResult(model: WorkbookModel, d: string): boolean {
+  const m = LOOK.exec(d);
+  const p = m === null ? null : parseA1(`${m[2]}${m[3]}`);
+  const s = model.sheets.find((x) => x.name === unquoteSheet(m?.[1] ?? ""));
+  if (s === undefined || p?.ok !== true) return false;
+  const { top: row, left: col } = p.range;
+  const codeAt = (r: number, c: number): string =>
+    model.styles.xf(s.cells.get(r, c)?.xf ?? (0 as XfIndex))?.code ?? "General";
+  if (s.cells.get(row, col)?.formula == null || codeAt(row, col) !== "General") return false;
+  const like = parseA1(columnLook(model, s, col, [row]) ?? "");
+  const kind = like.ok ? formOf(codeAt(like.range.top, col))?.kind : undefined;
+  return (
+    (kind === "unit" || kind === "date" || kind === "time") &&
+    givesPlain(model, { sheet: s.key, row, col })
+  );
+}
+
 /** Whether a departure is text in a header row of a block of its sheet, as the folder lays the sheet out. */
 function headerText(model: WorkbookModel): (d: string) => boolean {
   const blocks = new Map<string, Block[]>();
@@ -169,7 +191,10 @@ export function departedLines(
 ): string[] {
   const all = called.length === 0 ? [] : stillTrue(model, called);
   const header = headerText(model);
-  const { rest: departs, said } = partTotals(model, all.filter((d) => !asked(d, looked) && !header(d)));
+  const { rest: departs, said } = partTotals(
+    model,
+    all.filter((d) => !asked(d, looked) && !header(d) && !plainResult(model, d)),
+  );
   if (departs.length === 0) return said;
   // A cell unlike its column two ways, a typed text in a formula column of numbers, is named once, by the first.
   const once = departs.filter((d, k) => departs.findIndex((x) => cellOf(x) === cellOf(d)) === k);

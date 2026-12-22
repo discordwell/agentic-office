@@ -32,6 +32,8 @@ export type SheetReceiptNote =
   | { readonly note: "format_typed"; readonly at: string; readonly format: string }
   /** Cells written in a column added to a table took the look of the table's cells beside them: "Lots!F1:F9", "E1:E9". */
   | { readonly note: "look_beside"; readonly at: string; readonly like: string }
+  /** A formula written over a value of General takes the number format of the cells it reads. */
+  | { readonly note: "format_taken"; readonly at: string; readonly format: string }
   /** "Lines!D150 in draft 1 is Lines!D151 now". */
   | {
       readonly note: "address_moved";
@@ -120,6 +122,7 @@ export const SheetReceiptNoteSchema: Schema<SheetReceiptNote> = z.union([
   }),
   z.strictObject({ note: z.literal("format_typed"), at: z.string(), format: z.string() }),
   z.strictObject({ note: z.literal("look_beside"), at: z.string(), like: z.string() }),
+  z.strictObject({ note: z.literal("format_taken"), at: z.string(), format: z.string() }),
   z.strictObject({
     note: z.literal("address_moved"),
     sent: z.string(),
@@ -201,6 +204,8 @@ export function sheetNoteText(n: SheetReceiptNote): string {
       return `note: ${n.at} takes the number format ${n.format}, the form its number was typed in`;
     case "look_beside":
       return `note: ${n.at} took the look of ${n.like} beside it`;
+    case "format_taken":
+      return `note: ${n.at} takes the number format ${n.format} of the cells its formula reads`;
     case "address_moved":
       return `note: ${n.sent} in draft ${n.base} is ${n.now} now`;
     case "range_not_widened":

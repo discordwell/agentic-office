@@ -55,6 +55,13 @@ export function valueText(v: CellValue, code: string, date1904: boolean): string
   return v.kind === "bool" ? (v.b ? "TRUE" : "FALSE") : v.e;
 }
 
+/** A formula's result: a length of time of a day or more as its hours count on, 26:15, not as a day of 1900. */
+function resultText(v: CellValue, code: string, date1904: boolean): string {
+  const long = v.kind === "number" && v.n >= 1 && formatKind(code) === "time" && /\[h+\]/iu.test(code);
+  const r = long ? renderNumber(v, code, date1904) : null;
+  return r !== null && "shown" in r ? r.shown.trim() : valueText(v, code, date1904);
+}
+
 /** A number at Excel's own precision, 15 significant digits. */
 const excel = (n: number): number => Number(n.toPrecision(15));
 
@@ -191,7 +198,7 @@ export function cellText(c: CellModel, model: WorkbookModel): string {
   const code = model.styles.xf(c.xf)?.code ?? "General";
   const i = c.input;
   if (i.kind === "formula") {
-    const shown = c.cached === null ? "" : valueText(c.cached, code, model.date1904);
+    const shown = c.cached === null ? "" : resultText(c.cached, code, model.date1904);
     return `${escaped(i.text)}${ARROW}${escaped(shown)}`;
   }
   if (i.kind === "empty") return "";
@@ -204,7 +211,7 @@ export function cellText(c: CellModel, model: WorkbookModel): string {
 export function shownText(c: CellModel, model: WorkbookModel): string {
   if (c.input.kind !== "formula") return cellText(c, model);
   const code = model.styles.xf(c.xf)?.code ?? "General";
-  return c.cached === null ? "" : escaped(valueText(c.cached, code, model.date1904));
+  return c.cached === null ? "" : escaped(resultText(c.cached, code, model.date1904));
 }
 
 export type Typed =

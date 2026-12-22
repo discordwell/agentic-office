@@ -1,7 +1,6 @@
 // Every address names the draft the batch applies to, whatever the items before it do, so the draft a batch makes
 // does not depend on the order its items were sent in. All or none: any refusal returns before a byte is kept.
 import type {
-  CellInput,
   RefusalReason,
   SheetChartFact,
   SheetEffect,
@@ -18,7 +17,7 @@ import type {
   SheetOp,
 } from "@agentic-office/types";
 import { signerOf } from "../../core/comments/look.ts";
-import { declared, rewrittenCells } from "../../core/refs/apply.ts";
+import { rewrittenCells } from "../../core/refs/apply.ts";
 import { oneFormula } from "../../core/refs/one-formula.ts";
 import { blocksOf, phase4, phase5, type LineOpsOutcome } from "../../core/refs/phases.ts";
 import { cellBefore, cellThrough, planLines, type LineOp } from "../../core/refs/plan.ts";
@@ -28,7 +27,7 @@ import { applyCharts, type ChartsDone } from "../../core/sheet-ops/charts.ts";
 import { applyNotes, type NotesDone } from "../../core/sheet-ops/notes.ts";
 import { circularRefusal } from "../../core/sheet-ops/circular.ts";
 import { cutTexts } from "../../core/sheet-ops/cut-text.ts";
-import { addressAt, sheetOf, type CellWrite } from "../../core/sheet-ops/context.ts";
+import { addressAt, type CellWrite } from "../../core/sheet-ops/context.ts";
 import type { SheetDraft, SheetOpsContext } from "../../core/sheet-ops/index.ts";
 import { settle } from "../../core/sheet-ops/settle.ts";
 import { tabSteps } from "../../core/sheet-ops/tabs/index.ts";
@@ -37,7 +36,9 @@ import type { StyleTable } from "../../core/sml/index.ts";
 import { numberedAs } from "./classes.ts";
 import { besideNote } from "./beside-note.ts";
 import { factsOfBatch, type BatchFacts, type LinePhase } from "./batch-facts.ts";
+import { declaredCells, writesOf } from "./batch-cells.ts";
 import { cellPhase, cellsWritten, isCellOp } from "./phase-cells.ts";
+import { formsPhase } from "./phase-forms.ts";
 import { layoutPhase, tablesFirst, type FormatAt } from "./phase-layout.ts";
 import { addHideUnhide, isEditTab, takesDefaultOf, withCopies, type TabPhaseOut } from "./phase-tabs.ts";
 
@@ -60,7 +61,6 @@ const isFormat = (op: SheetOp): op is FormatCells => op.op === "format";
 const isChart = (op: SheetOp): op is ChartOp =>
   op.op === "add_chart" || op.op === "edit_chart" || op.op === "delete_chart";
 const isNotes = (op: SheetOp): op is SetNotes => op.op === "set_notes";
-const keyOf = (at: CellAt): string => `${String(at.sheet)}!${at.row},${at.col}`;
 
 interface Numbered<T> {
   readonly op: T;
@@ -266,37 +266,6 @@ export async function composeBatch(
   );
 }
 
-/** The input a phase-3 cell must hold after the batch: what the op wrote, or, when a later phase of the same batch
- * moved or renamed what its formula reads, what the holders left there. */
-function inputAfter(next: SheetDraft, w: CellWrite, at: CellAt, later: boolean): CellInput {
-  const now = sheetOf(next.model, at.sheet)?.cells.get(at.row, at.col)?.input;
-  if (later && w.input?.kind === "formula" && now !== undefined) return now;
-  return w.input ?? now ?? { kind: "empty" };
-}
-
-/** The cell writes of every phase, where the batch leaves them: recalculation's seeds of the batch's own cells. */
-function allWrites(ph: Phases, cellsNow: readonly { w: CellWrite; at: CellAt }[]): CellWrite[] {
-  const made = ph.lines?.p5.made ?? [];
-  return [
-    ...cellsNow.map(({ w, at }) => ({ ...w, at })),
-    ...made.flatMap((m): CellWrite[] =>
-      m.change.content === undefined
-        ? []
-        : [
-            {
-              op: m.op,
-              at: m.at,
-              content: m.change.content,
-              input: m.input,
-              xf: m.xf,
-              how: "filled",
-            },
-          ],
-    ),
-    ...(ph.lines?.p5.payload ?? []),
-  ];
-}
-
 /** Phase 7: one recalculation of everything the batch reached, then the effect the guard verifies. */
 async function settled(
   draft: SheetDraft,
@@ -310,7 +279,7 @@ async function settled(
     const at = cellThrough(w.at, changes);
     return at === null ? [] : [{ w, at }];
   });
-  const writes = allWrites(ph, cellsNow);
+  const writes = writesOf(cellsNow, lines);
   const formulas = writes.filter((w) => w.content?.kind === "formula").map((w) => w.at);
   const circular = circularRefusal(book.model, formulas);
   if (circular !== null) return refused(circular, null);
@@ -327,8 +296,12 @@ async function settled(
     ...tabs.seeds,
   ]);
   if ("code" in s) return refused(s, null);
+  // Each new formula's number format, once the cells it reads hold their values and before widths are fitted to it.
+  const formed = ctx.wholeSave === true ? formsPhase(draft, s.next, formulas, ph.formats, changes) : null;
+  if (formed !== null && "code" in formed) return refused(formed, null);
+  ph.notes.push(...(formed?.notes ?? []));
   const shown = [...writes.map((w) => w.at), ...s.recalculated];
-  const laid = layoutPhase({ ...tabled, book: s.next }, ph.formats, ph.quiet, changes, shown, {
+  const laid = layoutPhase({ ...tabled, book: formed?.book ?? s.next }, ph.formats, ph.quiet, changes, shown, {
     ...ctx,
     takes: takesDefaultOf(ctx.printDefault, tabs),
   });
@@ -339,23 +312,6 @@ async function settled(
   const next: SheetDraft = { ...cached.book, model: numberedAs(cached.book.model, ph.classes) };
   if (s.chainDropped) ph.notes.push({ note: "calc_chain_removed" });
   ph.notes.push(...cutTexts(next.model, shown));
-  const declaredCells = new Map<string, SheetEffect["cells"][number]>();
-  for (const { w, at } of cellsNow)
-    declaredCells.set(keyOf(at), {
-      op: w.op,
-      at,
-      input: inputAfter(next, w, at, later),
-      xf: w.xf,
-    });
-  if (lines !== null)
-    for (const d of declared(
-      lines.p5.book,
-      lines.p5.made,
-      lines.p5.payload,
-      re.grown,
-      lines.p4.done,
-    ))
-      declaredCells.set(keyOf(d.at), d);
   const parts = new Set<PartName>([
     ...ph.cellParts,
     ...(lines?.p4.done.flatMap((d) => d.edits.map((e) => e.part)) ?? []),
@@ -363,6 +319,7 @@ async function settled(
     ...tabs.parts,
     ...s.edits.map((e) => e.part),
     ...s.removed,
+    ...(formed?.parts ?? []),
     ...laid.parts,
     ...ph.chartParts,
     ...ph.noteParts,
@@ -370,7 +327,7 @@ async function settled(
   ]);
   const own: SheetEffect = {
     format: "xlsx",
-    cells: [...declaredCells.values()],
+    cells: declaredCells(next, cellsNow, lines, re.grown, later, formed?.xfs),
     coordinates: {
       draft: ctx.draft,
       shifts: changes.map((c) => ({
