@@ -74,8 +74,8 @@ it("names the largest size at which an overflowing body's words fit, and that si
   const pt = Number(named?.[1]);
   const receipt = await sized(file, pt);
   expect(body(file).line).toMatch(/ · fits, /u);
-  const advice = receipt.split("\n").find((l) => l.includes(`text ${pt} pt, under the `)) ?? "";
-  expect(advice).toMatch(/: its last \d+ paragraphs? on another slide, or fewer words, keep that size$/u);
+  // The size its ⚑ named is what was asked: the save that writes it names no fault of it.
+  expect(receipt).not.toMatch(/, under the \d+ pt of its placeholder's body/u);
   await sized(file, pt + 1);
   expect(body(file).flag).toMatch(/^ {2}⚑ (?:may overflow|overflows) by /u);
 });
