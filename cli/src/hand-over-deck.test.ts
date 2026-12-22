@@ -5,6 +5,7 @@ import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { afterEach, expect, it } from "vitest";
 import { ao, edit } from "./testing/deck-folder.ts";
+import { generatedDeck, masterBandOn } from "./testing/decks.ts";
 import { removeCopies, written } from "./testing/files.ts";
 import { bandPng } from "./testing/png.ts";
 
@@ -45,8 +46,17 @@ it("leaves words laid on a picture to the receipt, which are a caption more ofte
   expect(caption).toEqual([]);
 });
 
-it("says where words run over what the layout draws, and the place that clears it", async () => {
-  expect(await handed(["text box · x 1.00 y 0.05 w 2.00 h 0.30: Harl Trust"])).toEqual([
-    '- slide 2, text box "Harl Trust": its words run over the layout\'s shape, at x 1.10 y 0.27. In slides/02.md line 5 write `x 1.10` for `x 1.00`.',
+it("says where words run over what the master draws, and the place or the size that clears it", async () => {
+  // The master's band starts at y 6.60 in, under a box laid onto it: slide 1 has room above the box, slide 2 none.
+  const file = written("Deck.pptx", masterBandOn(generatedDeck("briefing.6")));
+  await ao("open", file);
+  for (const n of [1, 2])
+    edit(file, n, /^notes /u, (l) => `text box · x 1.00 y 6.40 w 6.00 h 0.60: Words near the foot\n${l}`);
+  await ao("save", file);
+  const said = (await ao("close", file)).text.split("\n").filter((l) => l.startsWith("- "));
+  const seen = 'text box "Words near the foot": its words run over the master\'s shape, at x 1.10 y 6.60.';
+  expect(said.map((l) => l.replace(/0([12])-[a-z0-9]+\.md line \d+/u, "0$1.md"))).toEqual([
+    `- slide 1, ${seen} In slides/01.md write \`y 6.22\` for \`y 6.40\`.`,
+    `- slide 2, ${seen} In slides/02.md make its words 0.18 in less high, by fewer lines or a smaller size.`,
   ]);
 });

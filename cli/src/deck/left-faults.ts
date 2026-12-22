@@ -99,7 +99,8 @@ function overTold(f: Standing, lines: readonly string[], foot: number | null): T
   if (m === null) return null;
   const [, what = "", x = "", y = "", side = "", by = "", less = ""] = m;
   const own = lines[lineOfPiece(lines, pieceOf(f))] ?? "";
-  const room = less.startsWith("words") ? `make its ${less}` : `move it ${less.replace(" and words", " and make its words")}`;
+  const size = less.replace(/ in shorter$/u, " in less high, by fewer lines or a smaller size");
+  const room = size.startsWith("words") ? `make its ${size}` : `move it ${size.replace(" and words", " and make its words")}`;
   const fix = less !== "" ? room : (moveText(own, side, Number(by), foot) ?? `move it ${side} ${by} in`);
   return { seen: `its words run over ${what}, at x ${x} y ${y}`, fix, rank: 1 };
 }
