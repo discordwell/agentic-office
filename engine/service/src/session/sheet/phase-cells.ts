@@ -28,6 +28,7 @@ import { grownNote, rulesEdits, type RuleGrowth } from "../../core/sheet-ops/fil
 import { cellsFormatted, planFormat } from "../../core/sheet-ops/format.ts";
 import type { SheetDraft, SheetOpsContext } from "../../core/sheet-ops/index.ts";
 import { planSet } from "../../core/sheet-ops/set.ts";
+import { tablesComing } from "../../core/sheet-ops/tables.ts";
 import { StringTable, StyleWriter, writeCells } from "../../core/sheet-write/index.ts";
 import { lineLooksEdits } from "../../core/sheet-write/line-looks.ts";
 import { readWorkbook } from "../../core/sml/index.ts";
@@ -198,6 +199,12 @@ export function cellPhase(
         }
       : {}),
     linesBefore: () => [...lines.values()],
+    tablesComing: tablesComing(
+      draft.model,
+      ops.flatMap(({ op }) =>
+        op.op === "format" ? op.targets.flatMap((t) => t.table ?? []) : [],
+      ),
+    ),
   };
   const total = ops.reduce((n, o) => n + cellCount(o.op), 0);
   if (total > MAX_CELLS && !whole)

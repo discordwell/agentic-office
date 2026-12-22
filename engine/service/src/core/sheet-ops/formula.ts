@@ -67,14 +67,34 @@ function worksheetNames(model: WorkbookModel): string[] {
   return model.sheets.filter((s) => s.kind === "worksheet").map((s) => s.name);
 }
 
-/** A defined name visible from `host`: a workbook name, or one scoped to the host or to the sheet the ref names. */
-function nameKnown(model: WorkbookModel, name: string, scope: SheetModel | undefined): boolean {
+/** The workbook's tables by name. */
+const tablesOf = (model: WorkbookModel): string[] =>
+  model.sheets.flatMap((s) => s.tables.map((t) => t.name));
+
+const NONE: ReadonlySet<string> = new Set();
+
+/**
+ * The name a reference reads that the workbook does not have: a table's, which `coming`, the tables the same batch
+ * makes, may have; or a defined name's or a table's, a workbook name or one scoped to `scope`, the host or the sheet
+ * the reference names. `binds`: the formula names values of its own.
+ */
+function lackedBy(
+  k: Extract<Token, { kind: "ref" }>,
+  model: WorkbookModel,
+  scope: SheetModel | undefined,
+  binds: boolean,
+  coming: ReadonlySet<string>,
+): string | null {
+  const t = k.target;
+  const name = t.kind === "structured" ? t.table : t.kind === "name" && !binds ? t.name : "";
   const n = name.toLowerCase();
-  return (
-    model.names.some(
-      (d) => d.name.toLowerCase() === n && (d.scope === null || d.scope === scope?.key),
-    ) || model.sheets.some((s) => s.tables.some((t) => t.name.toLowerCase() === n))
-  );
+  if (n === "" || tablesOf(model).some((x) => x.toLowerCase() === n)) return null;
+  if (t.kind === "structured") return coming.has(n) ? null : name;
+  return model.names.some(
+    (d) => d.name.toLowerCase() === n && (d.scope === null || d.scope === scope?.key),
+  )
+    ? null
+    : name;
 }
 
 /** The first token a check refuses, in reading order. */
@@ -83,6 +103,7 @@ function refusedToken(
   model: WorkbookModel,
   host: SheetModel,
   at: string,
+  coming: ReadonlySet<string>,
 ): RefusalReason | null {
   const binds = t.list.some((k) => k.kind === "func" && BINDERS.has(functionName(k.name)));
   for (const k of t.list) {
@@ -109,14 +130,11 @@ function refusedToken(
           candidates: byNearness(name, worksheetNames(model)),
         };
     const scope = first === null ? host : sheetOf(model, first);
-    if (k.target.kind === "name" && !binds && !nameKnown(model, k.target.name, scope)) {
-      const all = model.names.map((d) => d.name);
-      return {
-        code: "name_unknown",
-        at,
-        name: k.target.name,
-        nearest: byNearness(k.target.name, all).slice(0, 3),
-      };
+    const lacked = lackedBy(k, model, scope, binds, coming);
+    if (lacked !== null) {
+      const names = k.target.kind === "structured" ? [] : model.names.map((d) => d.name);
+      const nearest = byNearness(lacked, [...names, ...tablesOf(model)]).slice(0, 3);
+      return { code: "name_unknown", at, name: lacked, nearest };
     }
   }
   return null;
@@ -222,19 +240,23 @@ export function checkTest(
   if (!first.ok) return bad(first.at + 1, first.why);
   const t = tokenizeFormula(plainFunctions(first.tokens));
   if (!t.ok) return bad(t.at + 1, t.why);
-  const refused = refusedToken(t.tokens, model, host, address);
+  const refused = refusedToken(t.tokens, model, host, address, NONE);
   if (refused !== null) return { ok: false, reason: refused };
   const away = t.tokens.list.find((k) => k.kind === "ref" && k.prefix !== null);
   if (away !== undefined) return bad(away.start + 1, "another_sheet");
   return { ok: true, stored: storedFormula(t.tokens.text), notes: [] };
 }
 
-/** The formula as it will be stored, with its repairs; or the refusal. `text` starts with "=". */
+/**
+ * The formula as it will be stored, with its repairs; or the refusal. `text` starts with "="; `coming` holds the names,
+ * folded, of the tables the same batch makes.
+ */
 export function checkFormula(
   text: string,
   at: CellAt,
   model: WorkbookModel,
   address: string,
+  coming: ReadonlySet<string> = NONE,
 ): CheckedFormula {
   const host = model.sheets.find((s) => s.key === at.sheet);
   if (host === undefined) throw new RangeError(`no sheet ${String(at.sheet)}`);
@@ -259,7 +281,7 @@ export function checkFormula(
     notes.push({ note: "function_case", field: address, from: quoted, to: upper });
   const t = tokenizeFormula(upper);
   if (!t.ok) throw new RangeError("a formula that tokenized stops tokenizing in upper case");
-  const refused = refusedToken(t.tokens, model, host, address);
+  const refused = refusedToken(t.tokens, model, host, address, coming);
   if (refused !== null) return { ok: false, reason: refused };
   const lookups = lookupsOf(t.tokens, model, at);
   const dynamic = t.tokens.list.find(

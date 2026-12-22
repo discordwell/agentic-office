@@ -51,7 +51,7 @@ function sourceOf(ctx: PlanContext, f: Fill, k: number): Source | RefusalReason 
   const first = { sheet: f.range.sheet, row: f.range.top, col: f.range.left };
   if (f.formula !== undefined) {
     const text = f.formula.startsWith("=") ? f.formula : `=${f.formula}`;
-    const checked = checkFormula(text, first, ctx.model, addressAt(ctx.model, first));
+    const checked = checkFormula(text, first, ctx.model, addressAt(ctx.model, first), ctx.tablesComing);
     if (!checked.ok) return checked.reason;
     withTableNotes(ctx.notes, checked.notes);
     return { stored: checked.stored, from: first, xf: null };

@@ -204,7 +204,7 @@ function contentOf(ctx: PlanContext, at: CellAt, v: SentValue): Content | Refusa
     case "text":
       return { content: { kind: "text", s: v.s }, input: { kind: "text", s: v.s } };
     case "formula": {
-      const f = checkFormula(v.text, at, ctx.model, addressAt(ctx.model, at));
+      const f = checkFormula(v.text, at, ctx.model, addressAt(ctx.model, at), ctx.tablesComing);
       if (!f.ok) return f.reason;
       withTableNotes(ctx.notes, f.notes);
       return {

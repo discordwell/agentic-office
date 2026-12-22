@@ -107,7 +107,7 @@ export const SHEET_LINES: { readonly [K in SheetRefusal["code"]]: (r: Of<K>) => 
     ...list("nearest", r.nearest),
   ],
   name_unknown: (r) => [
-    keep(`name_unknown: the workbook defines no name ${r.name} (${r.at}).`),
+    keep(`name_unknown: the workbook has no table or name ${r.name} (${r.at}).`),
     ...list("nearest", r.nearest),
   ],
   formula_unparsed: (r) => [

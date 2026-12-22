@@ -52,13 +52,18 @@ const already = (t: TableModel, r: RangeAt, asked: TableIn): boolean =>
   (asked.name === null || t.name.toLowerCase() === asked.name.toLowerCase()) &&
   (asked.style === null || t.style === asked.style);
 
-/** Every name a table or a defined name holds, folded, and the largest table id. */
+/** Every name a table or a defined name holds, folded. */
+const namesTaken = (model: WorkbookModel): Set<string> =>
+  new Set(
+    [...model.names, ...model.sheets.flatMap((s) => s.tables)].map((n) => n.name.toLowerCase()),
+  );
+
+/** Every name taken, and the largest table id. */
 function taken(doc: SheetDraft["doc"], model: WorkbookModel): { names: Set<string>; top: number } {
-  const names = new Set(model.names.map((n) => n.name.toLowerCase()));
+  const names = namesTaken(model);
   let top = 0;
   for (const s of model.sheets)
     for (const t of s.tables) {
-      names.add(t.name.toLowerCase());
       const r = partXml(doc, t.part);
       const id = r?.ok === true ? Number(attr(r.xml.tokens, r.xml.tokens.root, "id") ?? 0) : 0;
       top = Math.max(top, Number.isFinite(id) ? id : 0);
@@ -107,6 +112,17 @@ interface Made {
 
 function freeName(names: ReadonlySet<string>): string {
   for (let n = 1; ; n++) if (!names.has(`table${n}`)) return `Table${n}`;
+}
+
+/** The names, folded, the tables `asked` for take, in the order sent: the one given, or the first free one. */
+export function tablesComing(model: WorkbookModel, asked: readonly TableIn[]): ReadonlySet<string> {
+  const names = namesTaken(model);
+  const coming = asked.map((t) => {
+    const name = (t.name ?? freeName(names)).toLowerCase();
+    names.add(name);
+    return name;
+  });
+  return new Set(coming);
 }
 
 /** The table `r` makes: its name, style and header names; or why it cannot be one. */

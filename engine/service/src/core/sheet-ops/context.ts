@@ -40,6 +40,8 @@ export interface PlanContext {
   readonly xfBefore?: (at: CellAt) => XfIndex | undefined;
   /** A whole save's: the cells earlier ops of the batch write on the sheet, which a look on whole lines reaches. */
   readonly writtenBefore?: (sheet: SheetKey) => readonly CellAt[];
+  /** The names, folded, of the tables the batch makes, which its formulas may read (tables.ts). */
+  readonly tablesComing?: ReadonlySet<string>;
   /** The looks earlier ops of the batch give whole rows and columns. */
   readonly linesBefore?: () => readonly LineWrite[];
 }
