@@ -26,7 +26,7 @@ import { copier, copyName, copyPart, type Copier } from "./copy.ts";
 import { replaceOps } from "./dup-replace.ts";
 import { ownIds } from "./own-ids.ts";
 import { landedAt, landingAfter } from "./place.ts";
-import { insertSlideEntry, newSlideId } from "./pres.ts";
+import { idSplices, insertSlideEntry, newSlideId } from "./pres.ts";
 import { slideAt } from "./resolve.ts";
 
 type Duplicate = Extract<SlideOp, { op: "duplicate_slide" }>;
@@ -78,7 +78,7 @@ export function duplicateSlide(chain: SlideChain, op: Duplicate, id: OpId): Refu
   const rel = plan.relate(deck.part, relType("slide"), { part });
   const t = plan.tokens(deck.part);
   plan.splice(deck.part, insertSlideEntry(t, l.prev, key, rel));
-  for (const s of sectionSplices(t, key, section.section, l.prev)) plan.splice(deck.part, s);
+  for (const s of [...idSplices(t), ...sectionSplices(t, key, section.section, l.prev)]) plan.splice(deck.part, s);
   const step = chain.step(plan, (next) => {
     const copy = next.slides.find((s) => s.key === key);
     if (copy === undefined) return { moved: [], made: [], slides: [], removed: [] };

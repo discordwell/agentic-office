@@ -7,6 +7,7 @@ import type { SlideKey } from "@agentic-office/types";
 import { packagePart, packageParts, partKey, relationshipsOf } from "../opc/index.ts";
 import type { DeckState as WholeState } from "../pieces/index.ts";
 import type { PieceModel, SlideModel } from "../pml/index.ts";
+import { statedSlideIds } from "../pml/presentation.ts";
 
 const MAX_ID = 2 ** 31;
 const SHARED_KINDS = new Set(["chart", "smartart", "ole"]);
@@ -21,7 +22,7 @@ const repeated = (xs: readonly number[]): Set<number> =>
 type DeckState = Pick<WholeState, "doc" | "deck">;
 
 function slideIds(s: DeckState): DeckStatement[] {
-  const keys = s.deck.slides.map((x) => x.key as number);
+  const keys = statedSlideIds(s.doc, s.deck.part);
   return keys.flatMap((id, i): DeckStatement[] => {
     if (keys.indexOf(id) !== i) return [{ kind: "deck.slide_id_invalid", id, why: "duplicate" }];
     if (id < 256) return [{ kind: "deck.slide_id_invalid", id, why: "below_256" }];

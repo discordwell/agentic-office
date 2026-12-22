@@ -9,6 +9,7 @@ import { bindDeckAnchors } from "../anchors/deck-bind.ts";
 import { partKey, relationshipsOf } from "../opc/index.ts";
 import type { DeckState } from "../pieces/state.ts";
 import type { DeckModel } from "../pml/index.ts";
+import { statedSlideIds } from "../pml/presentation.ts";
 import { EXT_PROPS, kid, R } from "../pml/xml.ts";
 import { attributesOf, isElement, prefixOf, resolvePrefix, textContent } from "../xml/access.ts";
 import { decodeAttribute } from "../xml/escape.ts";
@@ -41,10 +42,11 @@ function orderDiffs(after: DeckState, effect: DeckEffect): Diff[] {
       ];
 }
 
-function idDiffs(before: DeckModel, after: DeckModel): Diff[] {
+function idDiffs(was: DeckState, now: DeckState): Diff[] {
   const out: Diff[] = [];
-  const had = repeats(before.slides.map((s) => s.key));
-  for (const id of repeats(after.slides.map((s) => s.key)))
+  const [before, after] = [was.deck, now.deck];
+  const had = repeats(statedSlideIds(was.doc, before.part));
+  for (const id of repeats(statedSlideIds(now.doc, after.part)))
     if (!had.has(id)) out.push(diff(null, "id_not_unique", `slide id ${id} repeats`));
   const old = new Set(before.slides.map((s) => s.key));
   for (const s of after.slides)
@@ -226,7 +228,7 @@ export function slideDeckDiffs(before: DeckState, after: DeckState, effect: Deck
   );
   return [
     ...orderDiffs(after, effect),
-    ...idDiffs(before.deck, after.deck),
+    ...idDiffs(before, after),
     ...sectionDiffs(before, after, named),
     ...showDiffs(before, after, gone),
     ...presentationDiffs(before, after),

@@ -17,7 +17,7 @@ import type { PartTokenEdit, SlideDeleted } from "../../deck-refs/slide-holders.
 import { zoomsTo } from "../../deck-refs/slide-links.ts";
 import { packagePart, partKey, relationshipsOf } from "../../opc/index.ts";
 import { fault, type SlideChain } from "./chain.ts";
-import { slideEntry } from "./pres.ts";
+import { idSplices, slideEntry } from "./pres.ts";
 import { slideAt } from "./resolve.ts";
 
 type Delete = Extract<SlideOp, { op: "delete_slide" }>;
@@ -122,6 +122,7 @@ export function deleteSlide(chain: SlideChain, op: Delete, id: OpId): RefusalRea
   }
   for (const { part, edits } of byPart.values())
     for (const s of combineEdits(plan.tokens(part), edits)) plan.splice(part, s);
+  for (const s of idSplices(plan.tokens(main), entry)) plan.splice(main, s);
   for (const u of a.unrelate) plan.unrelate(u.source, u.id);
   for (const r of relationshipsOf(chain.state.doc, main))
     if (r.part !== null && partKey(r.part) === partKey(slide.part)) plan.unrelate(main, r.id);

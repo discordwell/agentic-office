@@ -1,6 +1,8 @@
 // ppt/presentation.xml (pml.xsd CT_Presentation): the slide size, the slide, master and notes-master lists by
 // relationship id, the default text style, embedded fonts, custom shows, and PowerPoint 2010's section list.
-import type { Emu, SlideKey } from "@agentic-office/types";
+import type { OpenDocument } from "@agentic-office/contracts";
+import type { Emu, PartName, SlideKey } from "@agentic-office/types";
+import { partXml } from "../opc/index.ts";
 import { childElements, localName, tagName } from "../xml/access.ts";
 import type { XmlTokens } from "../xml/tokenize.ts";
 import type { ListStyle } from "./model.ts";
@@ -74,15 +76,58 @@ function sections(t: XmlTokens, root: number): PresentationRead["sections"] {
   });
 }
 
+/** One p:sldId of the slide list. */
+export interface SlideEntry {
+  readonly el: number;
+  /** Its id as written; null where it has none. */
+  readonly id: number | null;
+  /** What the slide is known by: its id, or where that is none or an earlier slide's, one that no slide has. */
+  readonly key: SlideKey;
+}
+
+/**
+ * The slide list's entries in order. A script that copies a slide may leave the copy with the id of the first, which
+ * tells the two apart nowhere, so the copy is known by an id of its own; what changes the list writes that one there.
+ */
+export function slideEntries(t: XmlTokens): SlideEntry[] {
+  const list = kid(t, t.root, "sldIdLst", P);
+  const all = (list === undefined ? [] : kids(t, list, "sldId", P)).map((el) => ({ el, id: int(attr(t, el, "id")) }));
+  const listed = sections(t, t.root).flatMap((s) => s.slides);
+  const used = new Set<number>([...listed, ...all.flatMap((e) => e.id ?? [])]);
+  const seen = new Set<number>();
+  return all.map(({ el, id }) => {
+    const own = id !== null && id >= 0 && !seen.has(id);
+    const key = own ? id : unusedSlideId(used);
+    seen.add(key);
+    used.add(key);
+    return { el, id, key: key as SlideKey };
+  });
+}
+
+/** The slides' ids as the presentation part states them, one that two slides share twice. */
+export function statedSlideIds(doc: OpenDocument, main: PartName): number[] {
+  const x = partXml(doc, main);
+  return x?.ok === true ? slideEntries(x.xml.tokens).flatMap((e) => e.id ?? []) : [];
+}
+
+const FIRST = 256;
+const LIMIT = 2 ** 31;
+
+/** A slide id not in use: one above the largest, at least 256 and under 2^31, else the lowest free one. */
+export function unusedSlideId(used: ReadonlySet<number>): SlideKey {
+  const top = [...used].reduce((a, b) => Math.max(a, b), FIRST - 1);
+  if (top + 1 < LIMIT) return (top + 1) as SlideKey;
+  for (let id = FIRST; id < LIMIT; id++) if (!used.has(id)) return id as SlideKey;
+  throw new RangeError("every slide id is in use");
+}
+
 export function readPresentation(t: XmlTokens): PresentationRead | string {
   const root = t.root;
   if (!isEl(t, root, "presentation", P)) return "the main part is not a p:presentation";
   const sz = kid(t, root, "sldSz", P);
-  const slideList = kid(t, root, "sldIdLst", P);
-  const slides = (slideList === undefined ? [] : kids(t, slideList, "sldId", P)).flatMap((e) => {
-    const id = int(attr(t, e, "id"));
-    const rel = relId(t, e);
-    return id === null || rel === undefined ? [] : [{ key: id as SlideKey, rel }];
+  const slides = slideEntries(t).flatMap(({ el, key }) => {
+    const rel = relId(t, el);
+    return rel === undefined ? [] : [{ key, rel }];
   });
   return {
     size: {

@@ -1,6 +1,6 @@
 // A slide that came with a fault of its own, a name in its part for what the deck does not hold, takes every edit of its
-// other lines, and so does a deck whose sections list a slide that is gone, or a table with a cell too few in a row: the
-// fault stays as it was, stops no save, and is named by none.
+// other lines, and so does a deck whose sections list a slide that is gone, one with two slides of one id, or a table with
+// a cell too few in a row: the fault stays as it was, stops no save, and is named by none.
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { box, type GPiece } from "@agentic-office/bench/generator/pptx";
@@ -54,6 +54,26 @@ it("saves words, a new slide and one less in a deck whose sections list a slide 
   const s = await ao("save", deck);
   expect(s.exit, s.text).toBe(0);
   expect([1, 2, 3, 4].flatMap((n) => /<a:t>([^<]* in [^<]*)</u.exec(deckPart(deck, `/ppt/slides/slide${n}.xml`))?.[1] ?? [])).toEqual(["Hedges in April", "Gates in March", "Verges in March"]);
+});
+
+const LIST = "/ppt/presentation.xml" as PartName;
+const idsOf = (deck: string): string[] => [...deckPart(deck, LIST).matchAll(/<p:sldId [^>]*?\bid="(\d+)"/gu)].map((m) => m[1] ?? "");
+
+it("tells two slides of one id apart, and gives each its own once a slide is added", async () => {
+  const slides = ["Hedges", "Ditches", "Gates"].map((t) => ({ layout: "Title Only" as const, pieces: [titleOf(t), boxOf("Said", 3, `${t} in March`)] }));
+  const deck = written("Lanes.pptx", partsRewritten(smallDeck("Lanes", slides), () => [LIST], (xml) => xml.replace(/(<p:sldId [^>]*?\bid=")257"/u, '$1256"')));
+  const opened = await ao("open", deck);
+  expect(opened.exit, opened.text).toBe(0);
+  const two = slidePath(deck, 2);
+  writeFileSync(two, readFileSync(two, "utf8").replace("Ditches in March", "Ditches in April"));
+  const words = await ao("save", deck);
+  expect(words.exit, words.text).toBe(0);
+  expect([1, 2, 3].map((n) => /<a:t>([^<]* in [^<]*)</u.exec(slideXml(deck, n))?.[1])).toEqual(["Hedges in March", "Ditches in April", "Gates in March"]);
+  expect(idsOf(deck)).toEqual(["256", "256", "258"]);
+  writeFileSync(join(dirname(two), "02a.md"), '# slide · layout "Title Only"\ntitle: Verges\n');
+  const added = await ao("save", deck);
+  expect(added.exit, added.text).toBe(0);
+  expect(new Set(idsOf(deck)).size).toBe(4);
 });
 
 it("saves words beside and in a table with a cell too few in one row, and names that row in no save", async () => {

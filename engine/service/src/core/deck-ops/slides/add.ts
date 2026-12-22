@@ -40,7 +40,7 @@ import { placeFrom } from "./footers.ts";
 import { inkPlaces } from "./ground-ink.ts";
 import { FOOTERS, newSlideRels, newSlideXml, SLIDE_TYPE, type FootWords } from "./new-slide.ts";
 import { landedAt, landingAfter, type Landing } from "./place.ts";
-import { insertSlideEntry, newSlideId } from "./pres.ts";
+import { idSplices, insertSlideEntry, newSlideId } from "./pres.ts";
 import { invalid, layoutNamed, layoutNotFound, masterLabelled } from "./resolve.ts";
 import { editSection } from "./sections.ts";
 
@@ -277,7 +277,7 @@ export function addSlide(chain: SlideChain, op: Add, id: OpId): RefusalReason | 
   const rel = plan.relate(deck.part, relType("slide"), { part });
   const t = plan.tokens(deck.part);
   plan.splice(deck.part, insertSlideEntry(t, l.prev, key, rel));
-  for (const s of sectionSplices(t, key, section.section, l.prev)) plan.splice(deck.part, s);
+  for (const s of [...idSplices(t), ...sectionSplices(t, key, section.section, l.prev)]) plan.splice(deck.part, s);
   const step = chain.step(plan, (next) => {
     const s = next.slides.find((x) => x.key === key);
     const entries =

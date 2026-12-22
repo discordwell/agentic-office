@@ -2,6 +2,7 @@
 // what people ask for and see.
 import { relationshipsOf } from "../../core/index.ts";
 import type { SlideModel } from "../../core/pml/index.ts";
+import { statedSlideIds } from "../../core/pml/presentation.ts";
 import { chartFindings } from "./charts-drawn.ts";
 import { besideFindings } from "./deck-beside.ts";
 import { deckFonts } from "./deck-fonts.ts";
@@ -23,8 +24,8 @@ const homes = ({ doc, deck }: DeckRead): Homes => ({
 
 /** What a deck lists and does not hold, by the ids of its slides, and slides drawn without their words for want of a layout. */
 function standing({ doc, deck }: DeckRead): Finding[] {
-  const ids = deck.slides.map((s) => s.key);
-  const twice = ids.find((id, i) => ids.indexOf(id) !== i);
+  const [ids, stated] = [deck.slides.map((s) => s.key), statedSlideIds(doc, deck.part)];
+  const twice = stated.find((id, i) => stated.indexOf(id) !== i);
   const bare = deck.slides.filter((s) => every(s.pieces).some((p) => p.placeholder !== null && bodyWords(p.text) !== "") && !relationshipsOf(doc, s.part).some((r) => r.type.endsWith("/slideLayout")));
   return [
     ...(twice === undefined ? [] : [{ key: "slide id twice", at: "the file", seen: `ao cannot look at all of it, as two of its slides have one id, ${twice}`, fix: "Give each slide in ppt/presentation.xml an id of its own", rank: 0 as const }]),
