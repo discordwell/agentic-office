@@ -3,6 +3,7 @@
 // show, not with General: a month a date formula works out reads as its month, not as its serial number.
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { writeXlsx, XSheet } from "@agentic-office/bench/generator/xlsx";
 import { afterEach, expect, it } from "vitest";
 import { runAo } from "./cli.ts";
 import { chartXmlOf } from "./testing/chart-xml.ts";
@@ -45,4 +46,28 @@ it("gives a value axis over money formulas the cells' money code", async () => {
     'chart: column "Takings a month" · at D2:J16 · categories A2:A3 · series C2:C3 named C1',
   );
   expect(axisFormat(file, "valAx")).toBe('<c:numFmt formatCode="$#,##0" sourceLinked="1"/>');
+});
+
+it("leaves the axis of a chart the file holds in the format it has when a number it draws changes", async () => {
+  const s = new XSheet("Kegs");
+  s.line(1, 1, [{ v: "Month" }, { v: "Takings" }]);
+  s.line(2, 1, [{ v: "May" }, { v: 280, s: { numFmt: "#,##0.00" } }]);
+  s.line(3, 1, [{ v: "June" }, { v: 360, s: { numFmt: "#,##0.00" } }]);
+  s.chart = {
+    title: "Takings a month",
+    from: [3, 1],
+    to: [9, 15],
+    fill: "1F4E79",
+    series: [{ name: "Kegs!$B$1", cat: "Kegs!$A$2:$A$3", val: "Kegs!$B$2:$B$3" }],
+    cache: [{ cat: ["May", "June"], val: [280, 360] }],
+  };
+  const file = written("Kegs.xlsx", writeXlsx({ title: "Kegs", sheets: [s], names: [], date1904: false }));
+  expect((await runAo(["open", file], NO_RENDERER)).exit).toBe(0);
+  const chart = (): string => /^chart 1: .*$/mu.exec(readFileSync(join(`${file}.ao`, "charts.md"), "utf8"))?.[0] ?? "";
+  const [line, format] = [chart(), axisFormat(file, "valAx")];
+  const sheet = join(`${file}.ao`, "sheets/Kegs.md");
+  writeFileSync(sheet, readFileSync(sheet, "utf8").replace("360.00", "410.00"));
+  expect((await runAo(["save", file], NO_RENDERER)).exit).toBe(0);
+  expect(chartXmlOf(file)).toContain("<c:v>410</c:v>");
+  expect([line, axisFormat(file, "valAx"), chart()]).toEqual([expect.stringContaining("Takings a month"), format, line]);
 });
