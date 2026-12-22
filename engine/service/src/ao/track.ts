@@ -9,7 +9,7 @@ import {
   mainDocumentPart,
   openPackage,
   packageParts,
-  partBytes,
+  partXml,
   protectionOf,
   readDocument,
 } from "../core/index.ts";
@@ -21,9 +21,10 @@ const TRACKING = /<w:trackRevisions\b(?![^>]*w:val="(?:false|0|off)")/u;
 /** A tracked insertion, deletion, move or format change. */
 const REVISION = /<w:(?:ins|del|moveFrom|moveTo|rPrChange|pPrChange)\b/u;
 
+/** A Word part's text under Office's own prefixes, whatever the program that wrote it calls them. */
 function textOf(doc: OpenDocument, name: string): string {
-  const read = partBytes(doc, name);
-  return read?.ok === true ? new TextDecoder().decode(read.bytes) : "";
+  const read = partXml(doc, name);
+  return read?.ok === true ? read.xml.text : "";
 }
 
 /**

@@ -9,10 +9,14 @@ import {
   DEFAULT_LIMITS,
   openPackage,
   packageParts,
+  replaceParts,
+  savePackage,
 } from "@agentic-office/service/core";
+import type { PartName } from "@agentic-office/types";
 import { runAo } from "./cli.ts";
 import { editBody, inserted, removeCopies } from "./testing/files.ts";
 import { officePrefixes, renamePrefixes, undeclared, type Naming } from "./testing/prefixes.ts";
+import { drawing } from "./testing/toc.ts";
 import { wordFile, wordFileWithParts, withComments, withStyles } from "./testing/word.ts";
 
 afterEach(removeCopies);
@@ -271,6 +275,24 @@ describe("a Word file whose parts name their namespaces another way", () => {
     };
     const plain = await twice(null);
     for (const naming of NAMINGS) expect(await twice(naming), naming).toEqual(plain);
+  });
+
+  it.each(NAMINGS)("is tracked where its Track Changes setting is on, and its drawing says what it leaves out, %s", async (naming) => {
+    const file = lease();
+    const opened = openPackage(new Uint8Array(readFileSync(file)), DEFAULT_LIMITS);
+    if (!opened.ok) throw new Error(opened.refusal.detail);
+    const settings = packageParts(opened.doc).find((p) => p.name === "/word/settings.xml");
+    const text = (settings?.xml?.text ?? "").replace("<w:defaultTabStop", "<w:trackRevisions/><w:defaultTabStop");
+    const on = replaceParts(opened.doc, [{ part: "/word/settings.xml" as PartName, text }]);
+    if (!on.ok) throw new Error(on.refusal.detail);
+    writeFileSync(file, savePackage(on.doc));
+    renamePrefixes(file, naming);
+    const look = await runAo(["look", file], drawing([["Orchard lease"]]));
+    expect(look.text).toMatch(/^Not drawn: the file's .*pending change.*Wenna Polglaze/mu);
+    await ran("open", file);
+    body("ten", "twelve")(file);
+    await ran("save", file);
+    expect(parts(file)["/word/document.xml"]).toMatch(/<w:ins [^>]*w:author="Agent"[^>]*>(?:(?!<\/w:ins>).)*twelve/su);
   });
 
   it("takes in the changes and comments of its copies as one in Office's own prefixes does", async () => {
