@@ -3,9 +3,10 @@
 // executable they are its assets, written once to ao's folder under the build's name, since a worker starts from a
 // file and the worker host reads its files from disk. The bundle, its test and sessions.ts (ao's folder) import it.
 import { existsSync, mkdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { createRequire, enableCompileCache } from "node:module";
 import { join } from "node:path";
 import { getAsset, getAssetKeys, getRawAsset, isSea } from "node:sea";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 /** The asset that names the build: its folder's name inside ao's folder. */
 export const BUILD_ID = "build-id";
@@ -83,4 +84,14 @@ export function aoAsset(name: string): URL {
   const url = new URL(name, base);
   if (!existsSync(url)) throw new Error(`${name} is not carried by this build of ao`);
   return url;
+}
+
+/**
+ * A bundle of this build as a module. The executable's own module may import no file, and require may. Its code as Node
+ * compiled it is kept beside it in ao's folder, so the next start need not compile it: that is some 0.3 s of 0.7.
+ */
+export function aoModule(name: string): unknown {
+  const url = aoAsset(name);
+  if (isSea()) enableCompileCache(fileURLToPath(new URL("compiled", url)));
+  return createRequire(url)(fileURLToPath(url));
 }

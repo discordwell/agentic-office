@@ -1,5 +1,5 @@
-// ao as plain JavaScript: one bundle for the program and one for each worker it starts, each whole in itself, with
-// PDFium's and IronCalc's WebAssembly beside them. The workers start from `.ts` URLs in the source, so each such URL is
+// ao as plain JavaScript: one bundle for the program's start, one for its work and one for each worker it starts, each
+// whole in itself, with PDFium's and IronCalc's WebAssembly beside them. The workers start from `.ts` URLs in the source, so each such URL is
 // rewritten to aoAsset (assets.ts), which finds the built file beside the bundle or in the executable. A worker or file
 // URL the table below does not name fails the build, so none is left pointing at a source file.
 import { createHash } from "node:crypto";
@@ -22,6 +22,7 @@ const RUNTIME = "engine/runtime";
 /** Each bundle, by the name it is built to, and the source it starts from (PDF.js's worker: pdfjsEntry). */
 export const ENTRIES: Readonly<Record<string, string>> = {
   ao: "cli/src/main.ts",
+  "ao-work": "cli/src/work.ts",
   "pdfium-worker": `${RUNTIME}/src/pdf/pdfium-worker.ts`,
   "regex-probe": "kernel/tools/src/regex/probe.ts",
   "ironcalc-engine": `${RUNTIME}/src/calc/engine.ts`,
@@ -33,6 +34,7 @@ interface Rewrite {
   readonly to: string;
 }
 const REWRITES: readonly Rewrite[] = [
+  { file: "cli/src/main.ts", from: 'import("./work.ts")', to: 'aoModule("ao-work.mjs")' },
   {
     file: "engine/runtime/src/pdf/pdfium.ts",
     from: 'new URL("./pdfium-worker.ts", import.meta.url)',
@@ -82,7 +84,7 @@ function carryAssets(): Plugin {
       if (FILE_URL.test(out)) this.error(`${rel} builds a file URL the bundle does not carry`);
       return mine.length === 0
         ? null
-        : `import { aoAsset } from ${JSON.stringify(ASSETS)};\n${out}`;
+        : `import { aoAsset, aoModule } from ${JSON.stringify(ASSETS)};\n${out}`;
     },
   };
 }
@@ -162,7 +164,7 @@ export async function bundleAo(out: string): Promise<Record<string, string>> {
   await pdfjsEntry(out);
   copyFileSync(packageFile("@embedpdf/pdfium", "pdfium.wasm"), join(out, "pdfium.wasm"));
   copyFileSync(packageFile("@ironcalc/wasm-xlsx", "wasm_bg.wasm"), join(out, "ironcalc.wasm"));
-  const workers = ["pdfium-worker", "regex-probe", "ironcalc-engine", "pdfjs-worker"];
+  const workers = ["ao-work", "pdfium-worker", "regex-probe", "ironcalc-engine", "pdfjs-worker"];
   const assets = [...workers.map((w) => `${w}.mjs`), "pdfium.wasm", "ironcalc.wasm"];
   const hash = createHash("sha256");
   for (const name of ["ao.mjs", ...assets]) hash.update(readFileSync(join(out, name)));

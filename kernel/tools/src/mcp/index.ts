@@ -30,6 +30,8 @@ export interface McpService {
   readonly tools: readonly McpTool[];
   /** The list changes while the server runs: the server says so at initialize, and toolsChanged() tells the client. */
   readonly listChanged?: boolean;
+  /** Told each time the tools are listed, as the answer goes out. */
+  listed?(): void;
   call(name: string, args: Readonly<Record<string, unknown>>): Promise<McpAnswer>;
 }
 
@@ -45,15 +47,16 @@ export async function serveMcp(
       instructions: service.instructions,
     },
   );
-  server.setRequestHandler(ListToolsRequestSchema, () =>
-    Promise.resolve({
+  server.setRequestHandler(ListToolsRequestSchema, () => {
+    service.listed?.();
+    return Promise.resolve({
       tools: service.tools.map((t) => ({
         name: t.name,
         description: t.description,
         inputSchema: { ...t.inputSchema, type: "object" as const },
       })),
-    }),
-  );
+    });
+  });
   server.setRequestHandler(CallToolRequestSchema, async (req) => {
     const answer = await service.call(req.params.name, req.params.arguments ?? {});
     const images = (answer.images ?? []).map((data) => ({
