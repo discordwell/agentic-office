@@ -27,6 +27,7 @@ const NEW = {
     '  <rect x="0" y="0" width="144" height="72" fill="accent1"/>',
     "  alt: A bolt",
   ],
+  shape: ["oval · x 1.10 y 4.60 w 3.00 h 1.00 · fill accent1"],
   pieces: ["pieces · row · x 1.00 y 3.00 w 6.00 h 1.60", "  - heading: Scrape", "  - heading: Grease"],
 };
 type Kind = keyof typeof NEW;
@@ -37,6 +38,7 @@ const MARKS: readonly (readonly [string, RegExp])[] = [
   ["table", /<a:tbl>/u],
   ["chart", /<c:chart /u],
   ["drawing", /name="Bolt"/u],
+  ["shape", /prst="ellipse"/u],
   ["pieces", /Scrape/u],
   ["old words", /Oiled in May/u],
 ];
@@ -64,6 +66,8 @@ function drawn(file: string, n: number): string[] {
 describe("the pieces a save adds are drawn in the order of their lines", () => {
   const orders: Kind[][] = [
     ["picture", "words"],
+    ["shape", "words"],
+    ["words", "shape"],
     ["words", "table", "drawing", "picture", "chart", "pieces"],
     ["pieces", "chart", "picture", "drawing", "table", "words"],
   ];
@@ -80,6 +84,16 @@ describe("the pieces a save adds are drawn in the order of their lines", () => {
     slide(file, "02a.md", [...NEW.picture, "title: The hinges", ...NEW.words]);
     expect((await ao("save", file)).exit).toBe(0);
     expect(drawn(file, 3)).toEqual(["picture", "title", "words"]);
+  });
+
+  it.each([
+    ["shape", "words"],
+    ["words", "shape"],
+  ] as const)("on a slide that stands: %s, %s", async (behind, front) => {
+    const file = await hinges("Paint.pptx");
+    edit(file, 2, /Oiled in May/u, (l) => [l, ...NEW[behind], ...NEW[front]].join("\n"));
+    expect((await ao("save", file)).exit).toBe(0);
+    expect(drawn(file, 2)).toEqual(["title", "old words", behind, front]);
   });
 
   it("pieces typed above a line that stands, behind its piece", async () => {

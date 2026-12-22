@@ -8,6 +8,7 @@ import { keptInOrder } from "./diff-paras.ts";
 import type { DeckTurn } from "./engine.ts";
 import { nameOf } from "./kinds.ts";
 import { pieceKey } from "./new-piece.ts";
+import { kindNamed } from "./new-shape.ts";
 import type { MadePiece } from "./send.ts";
 
 /** A slide's line: the anchor of a piece that stands, or else the key of what its add makes and the placeholder it may fill. */
@@ -19,19 +20,22 @@ interface StackLine {
 /** A slide's top level lines, in order. */
 export type Stack = readonly StackLine[];
 
+/** Whether a line of a new slide fills a placeholder: a shape's name reads as one until it is known for a preset's. */
+const isFill = (p: PieceNode): boolean => p.kind === "placeholder" && kindNamed(nameOf(p)) !== "shape";
+
 /** What puts a slide's pieces in the order of its lines: nothing where no line asks a new piece, or one alone, last. */
 export function inLineOrder(
   c: { readonly file: string; readonly slide: string; readonly after: string | null },
   pieces: readonly PieceNode[],
 ): Change[] {
   // On a new slide every line is a new piece's, one copied with another slide's anchor too.
-  const first = pieces.findIndex((p) => (p.anchor === null || c.after !== null) && p.kind !== "placeholder");
+  const first = pieces.findIndex((p) => (p.anchor === null || c.after !== null) && !isFill(p));
   if (first < 0 || first === pieces.length - 1) return [];
   const at = { file: c.file, line: pieces[first]?.line ?? null };
   const stack = pieces.map((p) => ({
     anchor: p.anchor,
     key: pieceKey(c.file, p.line),
-    place: p.kind === "placeholder" ? nameOf(p) : null,
+    place: isFill(p) ? nameOf(p) : null,
   }));
   const what = "the slide's pieces drawn in the order of their lines";
   return [{ ...change(at, what, "deck.place", {}, [], c.slide, c.after), stack, quiet: true }];
