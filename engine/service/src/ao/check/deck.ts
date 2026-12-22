@@ -64,12 +64,12 @@ export function deckChange(was: DeckRead, now: DeckRead): Finding[] {
   const kept = (t: Thing): boolean => (t.kind === "section" ? now.deck.sections.length === 0 : !cutHomes.has(t.home));
   const all = goneFrom({ things: here.things.filter(kept), stands: here.stands }, deckHolding(now, (s) => names.get(s) ?? ""));
   const slides = new Map(was.deck.slides.map((s) => [slideName(was.deck, s), s] as const));
-  const gone = [...Map.groupBy(all.flatMap(goneOf(was.deck, now.deck)), (t) => t.home)].flatMap(([home, ts]) => {
+  const gone = [...Map.groupBy(all.flatMap(goneOf(now.deck)), (t) => t.home)].flatMap(([home, ts]) => {
     const s = slides.get(home);
     const meant = put(ts, s, s === undefined ? undefined : pairs.to.get(s));
     return ts.filter((t) => !meant(t));
   });
-  const dropped = droppedInMerging(was.deck, now.deck, gone);
+  const dropped = droppedInMerging(was.deck, now.deck, pairs.cut);
   return [...openFindings("PowerPoint", faults(was, was), faults(was, now)), ...goneSaid([...gone, ...dropped]), ...chartFindings(was.doc, now.doc), ...looseEnds(now, (s) => before.get(s)), ...besideFindings(now.deck, (s) => before.get(s)), ...lostLooks(was.deck, now.deck, (s) => before.get(s)), ...deckFonts(was, now)];
 }
 
