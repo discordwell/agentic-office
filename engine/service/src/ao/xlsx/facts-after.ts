@@ -10,6 +10,7 @@ import { besideLine } from "./beside-line.ts";
 import { departedLines, type Asked } from "./departs.ts";
 import { heightLines } from "./heights.ts";
 import { paperLine, printLine, type Looked, type Print } from "./print-line.ts";
+import { regionLine, type Regional } from "./region-line.ts";
 import { cellsOf, EACH } from "./rule-groups.ts";
 import { undoneLine } from "./split-merges.ts";
 
@@ -55,7 +56,7 @@ function totalsLeft(fact: string, what: string, call: number, wrote: ReadonlyMap
 }
 
 function structureLines(a: SheetApplied, call: number, wrote: ReadonlyMap<string, number>): string[] {
-  return a.structure.map((s) => {
+  return a.structure.filter((s) => s.copied !== true).map((s) => {
     const r = s.rewritten;
     const moved = [
       ...counted(r.formulas, "formula", "formulas"),
@@ -284,30 +285,10 @@ function layoutLines(
   return { readable, other };
 }
 
-type Regional = NonNullable<Extract<SheetApplied["recalc"], { ran: true }>["regional"]>[number];
-const REGION: Readonly<Record<Regional["region"], string>> = {
-  day_first:
-    "a date in numbers, whose day and month a region that writes the day first reads swapped",
-  currency: "a sum in a currency other than $ and €, which only a region of that currency reads",
-  decimal_comma:
-    "a number with a decimal comma, which only a region that writes one reads as that number",
-};
-
-/** One line for the save: the cells whose values the reader's region decides, and why the first does. */
-function regionLine(cells: readonly Regional[]): string | null {
-  const first = cells[0];
-  if (first === undefined) return null;
-  const ats = cells.map((c) => c.at);
-  const named =
-    ats.length <= 4
-      ? ats.join(", ").replace(/, ([^,]*)$/u, " and $1")
-      : `${ats.slice(0, 4).join(", ")} and ${ats.length - 4} more cells`;
-  const one = cells.length === 1;
-  return `${named} ${one ? "reads" : "read"} "${first.text}", ${REGION[first.region]}: ${one ? "its value depends" : "their values depend"} on the reader's region, and ao shows what a US English Excel shows`;
-}
-
 export interface Facts {
   readonly moved: string[];
+  /** What each sheet made as a copy of another holds. */
+  readonly copied: string[];
   readonly errors: string[];
   /** Widths and heights the save set so the sheet reads whole. */
   readonly readable: string[];
@@ -390,8 +371,10 @@ export function factsAfter(
   const once = (xs: readonly string[]): string[] => [...new Set(xs)];
   const prints = applied.flatMap((a) => a.layout.filter((f): f is Print => f.fact === "print"));
   const paper = paperLine(prints, after);
+  const copies = applied.flatMap((a) => a.structure.filter((s) => s.copied === true));
   return {
     moved: out.moved,
+    copied: copies.map((s) => [s.what, s.facts.join("; ")].filter((x) => x !== "").join(": ")),
     errors: once(out.errors),
     readable: once(readable),
     printing: [...printing.values(), ...(paper === null ? [] : [paper])],

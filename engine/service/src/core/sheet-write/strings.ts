@@ -78,6 +78,11 @@ export class StringTable {
     if (this.tokens !== null) this.refs--;
   }
 
+  /** `n` cells more read the table: a copied sheet's. */
+  held(n: number): void {
+    if (this.tokens !== null) this.refs += n;
+  }
+
   /** The part with its new entries and counts, or null when the batch changed neither. */
   edit(): PartEdit | null {
     const t = this.tokens;

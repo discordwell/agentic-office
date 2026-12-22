@@ -1,5 +1,6 @@
-// book.md's lines as the agent left them: each the number and the name it gives and how its sheet shows and prints. A
-// line with a word no sheet's line takes is refused and held, so its sheet stays as it is.
+// book.md's lines as the agent left them: each the number and the name it gives, the sheet it is a copy of where it
+// says one, and how its sheet shows and prints. A line with a word no sheet's line takes is refused and held, so its
+// sheet stays as it is.
 import { columnNumber } from "@agentic-office/types";
 import { pageRead, pagesRead } from "../../core/printing/index.ts";
 import { NO_PRINT } from "../../core/sml/index.ts";
@@ -8,12 +9,18 @@ import type { Problem, SheetEdit } from "./edits.ts";
 
 export type Look = Omit<SheetLine, "n" | "name">;
 export type Held = Pick<Line, "n" | "name" | "line">;
+/** `copy of April, figures empty`: the sheet a new one is a copy of, and whether its typed numbers are emptied. */
+export interface CopyOf {
+  readonly of: string;
+  readonly empty: boolean;
+}
 /** A line of book.md: the number and the name it gives, and how the sheet shows and prints. */
 export interface Line {
   readonly line: number;
   readonly n: number | null;
   readonly name: string;
   readonly look: Look;
+  readonly copy: CopyOf | null;
   readonly text: string;
 }
 
@@ -23,7 +30,25 @@ const LEFT = /^prints columns? ([A-Z]{1,3})(?: to ([A-Z]{1,3}))? at the left of 
 
 /** The forms a line takes, for a refusal. */
 const FORMS =
-  'hidden, frozen at A5, prints row 1 atop each page, prints column A at the left of each page, one page wide, landscape, A4 (or Letter, Legal, A3), one page tall or 2 pages tall, scale 80%, margins 0.5 in, prints only A1:F40, header "&CStock", footer "&CPage &P of &N", centred across the page, gridlines printed';
+  'hidden, frozen at A5, prints row 1 atop each page, prints column A at the left of each page, one page wide, landscape, A4 (or Letter, Legal, A3), one page tall or 2 pages tall, scale 80%, margins 0.5 in, prints only A1:F40, header "&CStock", footer "&CPage &P of &N", centred across the page, gridlines printed; and on a new sheet\'s line copy of April, or copy of April, figures empty';
+
+const EMPTY = String.raw`(?:with )?(?:(?:the|its|all) )?figures (?:empty|emptied)`;
+const COPY = new RegExp(String.raw`^(?:an? )?(?:copy|duplicate) of (.+?)(,? ${EMPTY})?$`, "iu");
+const EMPTIED = new RegExp(`^${EMPTY}$`, "iu");
+
+/** The words that make a sheet a copy, and the rest of the line's words. */
+function copyOf(words: readonly string[]): {
+  readonly copy: CopyOf | null;
+  readonly rest: readonly string[];
+} {
+  const said = words.map((w) => COPY.exec(w)).find((m) => m !== null);
+  if (said === undefined) return { copy: null, rest: words };
+  const of = (said[1] ?? "").replace(/^(["'])(.*)\1$/u, "$2");
+  return {
+    copy: { of, empty: said[2] !== undefined || words.some((w) => EMPTIED.test(w)) },
+    rest: words.filter((w) => w !== said[0] && !EMPTIED.test(w)),
+  };
+}
 
 /** A line's words, parted at each ` · ` outside quotes. */
 function parted(text: string): string[] {
@@ -32,8 +57,8 @@ function parted(text: string): string[] {
   return bare.split(" · ").map((w) => w.replace(/"(\d+)"/gu, (_, n: string) => quotes[Number(n)] ?? "").trim());
 }
 
-/** The words after `name` as its sheet's look, or why they give none. */
-function lookOf(words: readonly string[], name: string): Look | { readonly why: string } {
+/** The words after a sheet's name as its look, or why they give none. */
+function lookOf(words: readonly string[]): Look | { readonly why: string } {
   const look = {
     hidden: false,
     frozen: null as string | null,
@@ -60,7 +85,7 @@ function lookOf(words: readonly string[], name: string): Look | { readonly why: 
         last: columnNumber(left[2] ?? left[1] ?? ""),
       };
     else if (page !== null) look.page = { ...look.page, ...page };
-    else return { why: copyAsked(w, name) ?? `"${w}" is no word of a sheet's line: ${FORMS}` };
+    else return { why: `"${w}" is no word of a sheet's line: ${FORMS}` };
   }
   const { wide, tall, scale } = look.page;
   if (look.fitWidth && wide !== null)
@@ -70,13 +95,6 @@ function lookOf(words: readonly string[], name: string): Look | { readonly why: 
       why: `a sheet prints at a scale or fitted to a number of pages, not both: take out \`scale ${scale}%\`, or the words that fit it to pages`,
     };
   return look;
-}
-
-/** What a sheet's line that asks for a copy of another is answered with: the lines that make one; null for other words. */
-function copyAsked(word: string, name: string): string | null {
-  const of = /^(?:copy|duplicate) of "?(.+?)"?$/iu.exec(word)?.[1];
-  if (of === undefined) return null;
-  return `a sheet is not copied on its line: write the line as \`${name}\` alone, copy sheets/${of}.md to sheets/${name}.md, and in format.md the lines under \`## ${of}\` to a \`## ${name}\` at its end. Conditional formats and merged cells do not come with them, and charts are added in charts.md`;
 }
 
 /** The file's sheet lines; `held` takes each line refused, whose sheet stays as it is. */
@@ -89,7 +107,8 @@ export function linesOf(text: string, problems: Problem[], held: Held[]): Line[]
     const body = m === null ? t : (m[2] ?? "");
     const cut = body.indexOf(" · ");
     const name = (cut < 0 ? body : body.slice(0, cut)).trim();
-    const look = lookOf(cut < 0 ? [] : parted(body.slice(cut + 3)), name);
+    const { copy, rest } = copyOf(cut < 0 ? [] : parted(body.slice(cut + 3)));
+    const look = lookOf(rest);
     if ("why" in look) {
       held.push({ n: m === null ? null : Number(m[1]), name, line: k + 1 });
       problems.push({
@@ -100,7 +119,7 @@ export function linesOf(text: string, problems: Problem[], held: Held[]): Line[]
       });
       continue;
     }
-    out.push({ line: k + 1, n: m === null ? null : Number(m[1]), name, look, text: t });
+    out.push({ line: k + 1, n: m === null ? null : Number(m[1]), name, look, copy, text: t });
   }
   return out;
 }

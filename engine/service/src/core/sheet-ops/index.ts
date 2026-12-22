@@ -9,3 +9,5 @@ export { dateSerial, numberFromText } from "./values.ts";
 export type { SheetTabOp } from "./sheets.ts";
 export type { CellOp, SheetCellOp, SheetDraft, SheetOpsContext } from "./types.ts";
 export { coveredBy, type Covered } from "./chart-room.ts";
+export { rangesOf } from "./tabs/copy.ts";
+export { figuresOf } from "./tabs/figures.ts";

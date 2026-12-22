@@ -165,8 +165,9 @@ export function lookAdded(ctx: PlanContext, writes: CellWrite[], from: number): 
   for (const [key, all] of bySheet) {
     const sheet = sheetOf(ctx.model, key);
     if (sheet === undefined) continue;
+    // An empty cell the file holds, as a copy of a sheet leaves an emptied figure, has its look: plain.
     const bare = all.filter(
-      (b) => b.content.kind !== "empty" && startXf(sheet, b.at) === 0 && !isFilled(sheet.cells.get(b.at.row, b.at.col)),
+      (b) => b.content.kind !== "empty" && startXf(sheet, b.at) === 0 && sheet.cells.get(b.at.row, b.at.col) === undefined,
     );
     const took: Took[] = [];
     const given = new Map<string, string>();

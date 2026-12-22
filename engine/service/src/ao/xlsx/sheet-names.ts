@@ -115,7 +115,7 @@ export function namesHandedOn(
   text: string,
   files: SheetFiles,
 ): SheetEdit[] {
-  const read = linesOf(text, [], []);
+  const read = linesOf(text, [], []).filter((l) => l.copy === null);
   return base.flatMap((b): SheetEdit[] => {
     const on = read.find((l) => l.name === b.name);
     const given = read.filter((l) => l.n === b.n && !base.some((x) => fold(x.name) === fold(l.name)));

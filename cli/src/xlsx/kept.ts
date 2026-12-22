@@ -28,7 +28,7 @@ import { keptLooks } from "./kept-looks.ts";
 import { sheetPath, type WorkbookLayout } from "./layout.ts";
 import type { Sent } from "./send.ts";
 
-const keyOf = (p: Parsed): string | null =>
+export const keyOf = (p: Parsed): string | null =>
   p.kind === "cell" || p.kind === "range"
     ? p.key
     : p.kind === "row"

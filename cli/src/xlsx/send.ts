@@ -17,11 +17,13 @@ import {
 import {
   CELLS,
   chunks,
+  copyCall,
   fillWires,
   formatCalls,
   item,
   lineOp,
   goesLate,
+  isCopy,
   newLine,
   saysMore,
   withMore,
@@ -150,7 +152,8 @@ function structureCalls(model: WorkbookModel, sheet: string, edits: readonly She
 /** Every call of the save, in the order they go. */
 export function callsOf(model: WorkbookModel, edits: readonly SheetEdit[]): Call[] {
   const tabs = edits.filter((e) => e.kind === "tab");
-  const early = tabs.filter((e) => e.kind === "tab" && e.item.delete === undefined);
+  const copies = tabs.filter(isCopy);
+  const early = tabs.filter((e) => e.kind === "tab" && e.item.delete === undefined && !isCopy(e));
   const late = tabs.filter((e) => e.kind === "tab" && e.item.delete !== undefined);
   const sheets = [...new Set(edits.flatMap((e) => (e.kind === "tab" ? [] : [e.sheet])))];
   const of = <K extends SheetEdit["kind"]>(
@@ -208,7 +211,7 @@ export function callsOf(model: WorkbookModel, edits: readonly SheetEdit[]): Call
       edits.filter((e) => e.kind !== "tab" && e.sheet === sheet),
     ),
   );
-  return [...tabCall(early), ...perSheet, ...structure, ...tabCall(late)];
+  return [...copyCall(model, copies), ...tabCall(early), ...perSheet, ...structure, ...tabCall(late)];
 }
 
 /** A call's wire input at draft `base`. */

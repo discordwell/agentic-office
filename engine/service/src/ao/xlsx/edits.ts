@@ -94,8 +94,13 @@ export type SheetEdit =
       readonly last: number;
       readonly from: From;
     }
-  /** A sheet added, renamed, moved, hidden, shown or deleted: one op of sheet.tabs. */
-  | { readonly kind: "tab"; readonly item: TabItem; readonly from: From }
+  /** A sheet added, renamed, moved, hidden, shown or deleted: one op of sheet.tabs; `like`: one added as a copy. */
+  | {
+      readonly kind: "tab";
+      readonly item: TabItem;
+      readonly like?: { readonly of: string; readonly empty: boolean };
+      readonly from: From;
+    }
   /** A sheet's frozen panes and printing. */
   | {
       readonly kind: "view";

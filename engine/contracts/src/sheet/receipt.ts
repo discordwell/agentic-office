@@ -137,6 +137,8 @@ export interface StructureFact {
   readonly what: string;
   /** "rows 187 to 212 are now 188 to 213". */
   readonly moved: string;
+  /** A sheet made as a copy of another: `facts` say what the copy holds. */
+  readonly copied?: true;
   readonly rewritten: {
     readonly formulas: number;
     readonly names: number;

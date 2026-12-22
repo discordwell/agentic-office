@@ -5,7 +5,7 @@
 import { sheetAbove } from "./kept-charts.ts";
 
 /** The cells a line is about, with its rule's kind: `A5:B5`, `validation C2:C9`. */
-const aboutOf = (line: string): string => {
+export const aboutOf = (line: string): string => {
   const rule = /^(?:conditional|validation) .*?(?=: )/iu.exec(line)?.[0];
   return (rule ?? /^(\S+?):?(?=\s)/u.exec(line)?.[1] ?? "").toUpperCase();
 };

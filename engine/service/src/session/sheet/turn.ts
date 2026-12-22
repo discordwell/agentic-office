@@ -58,6 +58,9 @@ export function carried(
   const printAsked = new Set(turn.printAsked);
   for (const op of ops)
     if (op.op === "format" && op.print !== undefined && laysPages(op.print)) printAsked.add(op.print.sheet);
+  // A copy prints as the sheet it was made of.
+  const adds = ops.filter((op) => op.op === "add_sheet");
+  for (const [k, key] of c.added.entries()) if (adds[k]?.like !== undefined) printAsked.add(key);
   return { declared, affected, widened, printAsked };
 }
 

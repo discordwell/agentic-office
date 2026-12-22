@@ -8,6 +8,7 @@ import { pageChanges, paperNamed } from "../../core/printing/index.ts";
 import { NO_PRINT } from "../../core/sml/index.ts";
 import { BOOK, from, linesOf, type Held, type Line, type Look } from "./book-lines.ts";
 import type { SheetLine } from "./book.ts";
+import { copyFaults } from "./copy-lines.ts";
 import type { Problem, SheetEdit } from "./edits.ts";
 import { clashesOf, clashWhy, nameFaults, type Clash, type SheetFiles } from "./sheet-names.ts";
 import type { Waiting } from "./waiting.ts";
@@ -146,7 +147,12 @@ export function bookEdits(
 } {
   const problems: Problem[] = [];
   const refused: Held[] = [];
-  const all = linesOf(text, problems, refused);
+  const said = linesOf(text, problems, refused);
+  for (const { line, why } of copyFaults(base, said)) {
+    refused.push(line);
+    problems.push({ file: BOOK, line: line.line, text: line.text, why });
+  }
+  const all = said.filter((l) => l.copy === null);
   const clashes = clashesOf(base, all, files);
   for (const c of clashes)
     problems.push({ file: BOOK, line: c.line.line, text: c.line.text, why: clashWhy(c) });

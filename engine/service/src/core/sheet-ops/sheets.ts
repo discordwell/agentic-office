@@ -1,11 +1,13 @@
 // Adding, hiding and unhiding sheets. A new sheet's name has at most 31 characters, none of: \ / ? * [ ], no
 // apostrophe at either end, is not "History", and is unused without regard to case. A hide leaves another visible
-// sheet. Renaming, moving and deleting are in sheet-ops/tabs, which names a sheet by these rules too.
+// sheet. Renaming, moving and deleting are in sheet-ops/tabs, which names a sheet by these rules too, and so is what a
+// new sheet that copies another takes from it (tabs/copy.ts).
 import type { OpenDocument, RefusalReason } from "@agentic-office/contracts";
 import type { SheetKey, TabOp } from "@agentic-office/types";
 import { addSheetEdits, visibilityEdits } from "../sheet-write/index.ts";
 import type { PartEdit } from "../opc/index.ts";
 import type { WorkbookModel } from "../sml/index.ts";
+import { copiedSheet, type CopyMade } from "./tabs/copy.ts";
 
 export type SheetTabOp = Extract<
   TabOp,
@@ -57,7 +59,13 @@ const visible = (model: WorkbookModel, key: SheetKey): boolean =>
   model.sheets.some((s) => s.key !== key && s.state === "visible");
 
 export type TabPlan =
-  | { readonly ok: true; readonly edits: readonly PartEdit[]; readonly added: SheetKey | null }
+  | {
+      readonly ok: true;
+      readonly edits: readonly PartEdit[];
+      readonly added: SheetKey | null;
+      /** What a copied sheet holds, and its formulas, which are worked out again. */
+      readonly copy?: CopyMade;
+    }
   | { readonly ok: false; readonly reason: RefusalReason };
 
 /** One sheet operation against the workbook as the batch has left it. */
@@ -84,6 +92,12 @@ export function planTab(doc: OpenDocument, model: WorkbookModel, op: SheetTabOp)
       };
     if (op.after !== null && !model.sheets.some((s) => s.key === op.after))
       return missing(op.after);
+    if (op.like !== undefined) {
+      const copy = copiedSheet({ doc, model }, { ...op, like: op.like });
+      return "code" in copy
+        ? { ok: false, reason: copy }
+        : { ok: true, edits: copy.edits, added: copy.key, copy };
+    }
     const added = addSheetEdits(doc, model, op.name, op.after);
     return { ok: true, edits: added.edits, added: added.key };
   }

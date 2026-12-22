@@ -30,6 +30,8 @@ import {
 import { isScratch, withScratchNote } from "../working.ts";
 import { filterShort } from "./filter-short.ts";
 import { collectEdits } from "./collect.ts";
+import { copiesCut, copiesFirst, filesCopied, inOrder, NOTHING, notTried, together, type Before } from "./copies-first.ts";
+import { copiesSaid } from "./copies-said.ts";
 import { cutKept, cutLines, NONE_CUT, type Cut } from "./cut-lines.ts";
 import {
   editedSince,
@@ -137,18 +139,12 @@ export async function xlsxSave(
   );
 }
 
-/** The renames a save made on their own first (renames-first.ts): what it sent, and the version it began from. */
-interface Renamed {
-  readonly sent: Sent;
-  readonly before: XlsxBase["version"];
-}
-
 async function saved(
   file: string,
   author: string | null,
   env: NodeJS.ProcessEnv,
   limit: Limit,
-  renamed: Renamed | null = null,
+  before: Before | null = null,
 ): Promise<Said> {
   const p = pathsOf(file);
   if (!existsSync(p.file)) return said(2, `ao: no file ${p.file}`);
@@ -157,7 +153,7 @@ async function saved(
   if (host === null || base === null)
     return said(2, `ao: no folder for ${p.name}: run ao open first`);
   const changed = unsavedOf(p, base);
-  if (changed.length === 0)
+  if (changed.length === 0 && before === null)
     return said(0, `Nothing to save: no file of ${p.folder}/ differs from ${p.name}.`);
   const seen = new Map(changed.map((path) => [path, nowText(p, path)] as const));
   const h = withAuthor(host, author);
@@ -168,32 +164,41 @@ async function saved(
   if (now.version !== base.version) return said(1, CHANGED(p.name));
   const text = (path: string): string | null => nowText(p, path);
   const turn: Turn = { p, h, base, now: now.layout, wrote: text, env, limit, layoutMs };
-  const first = renamed === null ? renamesFirst(now.layout, changed, text) : [];
-  if (first.length > 0) {
-    const kept = filesKept(first, changed, text);
-    const t = await turned(turn, first);
-    if (t.sent.refused.length + t.cut.edits.length > 0)
-      return answered({ p, base, now: now.layout, changed, seen, notes: [] }, t.after, t.waiting, t.sent, t.cut);
+  const s: Saving = { p, base, first: before?.base ?? base, now: now.layout, changed, seen, notes: [] };
+  const renames = before === null ? renamesFirst(now.layout, changed, text) : [];
+  const copies = renames.length > 0 ? [] : copiesFirst(now.layout, changed, text, before);
+  const step = [...renames, ...copies];
+  if (step.length > 0) {
+    const t = await turned(turn, step);
+    if (before !== null) oneUndo(p, before.base.version);
+    if (renames.length > 0 && t.sent.refused.length + t.cut.edits.length > 0)
+      return answered(s, t.after, t.waiting, t.sent, t.cut);
+    const kept =
+      renames.length > 0
+        ? filesKept(renames, changed, text)
+        : filesCopied({ was: now.layout, now: t.after.layout }, t.sent, changed, text);
     writeLayout(p, t.after.version, t.after.layout, kept);
-    return saved(file, author, env, limit, { sent: t.sent, before: base.version });
+    const problems = [...(before?.problems ?? []), ...t.waiting, ...copiesCut(t.cut)];
+    const sent = together(before, copies.length === 0 ? t.sent : inOrder(t.sent));
+    const next = { sent, problems, base: s.first };
+    return saved(file, author, env, limit, next);
   }
   const collected = collectEdits(now.layout, changed, text);
-  const s: Saving = { p, base, now: now.layout, changed, seen, notes: collected.notes };
-  const was = renamed?.sent ?? { applied: [], refused: [], said: [], same: [] };
+  const problems = notTried(collected.problems, before);
   // A save with no line left to write answers from the layout alone, with no engine and no turn.
-  if (collected.edits.length === 0) return answered(s, now, collected.problems, was);
+  if (collected.edits.length === 0)
+    return answered({ ...s, notes: collected.notes }, now, problems, together(before, NOTHING));
   const t = await turned(turn, collected.edits, collected.problems);
-  if (renamed !== null) oneUndo(p, renamed.before);
-  const sent = { ...t.sent, applied: [...was.applied, ...t.sent.applied] };
-  const notes = [...s.notes, ...t.rules];
-  return answered({ ...s, notes }, t.after, [...collected.problems, ...t.waiting], sent, t.cut);
+  if (before !== null) oneUndo(p, before.base.version);
+  const notes = [...collected.notes, ...t.rules];
+  return answered({ ...s, notes }, t.after, [...problems, ...t.waiting], together(before, t.sent), t.cut);
 }
 
-/** The last two saves the folder can undo, a save's renames and its rest, as one from the version `before`. */
+/** The last two saves the folder can undo, a save's first step and its rest, as one from the version `before`. */
 function oneUndo(p: Paths, before: XlsxBase["version"]): void {
   const undos = readUndos(p);
-  const [renames, rest] = undos.slice(-2);
-  if (renames?.before === before && rest?.before === renames.after)
+  const [first, rest] = undos.slice(-2);
+  if (first?.before === before && rest?.before === first.after)
     writeUndos(p, [...undos.slice(0, -2), { before, after: rest.after }]);
 }
 
@@ -201,6 +206,8 @@ function oneUndo(p: Paths, before: XlsxBase["version"]): void {
 interface Saving {
   readonly p: Paths;
   readonly base: XlsxBase;
+  /** The base before the save's first step, where it made renames or copies on their own first. */
+  readonly first: XlsxBase;
   readonly now: WorkbookLayout;
   readonly changed: readonly string[];
   readonly seen: ReadonlyMap<string, string | null>;
@@ -239,13 +246,14 @@ function answered(
       ...goneSheets(p.file, s.now.model, after.layout.model, written),
       ...namedInText(after.layout.model, written),
     ],
+    copies: copiesSaid(after.layout, written, nowNamed(s.now.model, after.layout.model)),
     sent,
     before: s.now.model,
     after: after.layout.model,
     folders,
   });
   const all = sent.refused.length + problems.length === 0;
-  return said(all ? 0 : 1, receipt, ...folderLines(base, after.layout, { kept, wrote: s.seen, problems }, moved));
+  return said(all ? 0 : 1, receipt, ...folderLines(s.first, after.layout, { kept, wrote: s.seen, problems }, moved));
 }
 
 export function xlsxClose(file: string, discard: boolean): Said {

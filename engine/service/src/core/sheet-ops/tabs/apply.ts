@@ -17,6 +17,7 @@ import { settle } from "../settle.ts";
 import type { SheetDraft, SheetOpsContext } from "../types.ts";
 import { deleteStep } from "./delete.ts";
 import { moveStep } from "./move.ts";
+import { followsPlace } from "./placed.ts";
 import { renameStep } from "./rename.ts";
 import type { TabCall, TabEditOp, TabStep } from "./step.ts";
 
@@ -30,14 +31,12 @@ export interface TabPhase {
   readonly seeds: readonly CellAt[];
 }
 
-const PLACED: ReadonlySet<string> = new Set(["CELL", "INDIRECT", "INFO", "SHEET", "SHEETS"]);
-
 function seedsOf(model: WorkbookModel): CellAt[] {
   const out: CellAt[] = [];
   for (const s of model.sheets)
     for (const r of s.cells.rowNumbers())
       for (const c of s.cells.row(r))
-        if ((c.formula?.functions ?? []).some((f) => PLACED.has(f))) out.push(c.at);
+        if (followsPlace(c)) out.push(c.at);
   return out;
 }
 

@@ -88,7 +88,7 @@ function normalize(op: SheetOp): unknown[] {
     case "format":
       return formatKey(op);
     case "add_sheet":
-      return [op.op, op.name, op.after];
+      return [op.op, op.name, op.after, op.like?.sheet ?? null, op.like?.empty ?? false];
     case "rename_sheet":
       return [op.op, op.sheet, op.to];
     case "move_sheet":
@@ -353,6 +353,7 @@ export const SheetOpSchema: Schema<SheetOp> = z.discriminatedUnion("op", [
     op: z.literal("add_sheet"),
     name: z.string(),
     after: z.nullable(SheetKeySchema),
+    like: z.exactOptional(z.strictObject({ sheet: SheetKeySchema, empty: z.boolean() })),
   }),
   z.strictObject({ op: z.literal("rename_sheet"), sheet: SheetKeySchema, to: z.string() }),
   z.strictObject({

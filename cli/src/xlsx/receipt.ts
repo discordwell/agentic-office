@@ -117,6 +117,8 @@ export interface ReceiptInput {
   readonly problems: readonly Problem[];
   /** What the save did other than the lines say: a typed number's digits kept. */
   readonly notes: readonly string[];
+  /** What a sheet the save copied still says of the first (copies-said.ts). */
+  readonly copies?: readonly string[];
   readonly sent: Sent;
   readonly before: WorkbookModel;
   readonly after: WorkbookModel;
@@ -287,6 +289,7 @@ export function xlsxReceipt(x: ReceiptInput): string {
   const shows = appeared(x.before, x.after, written);
   const none = noValueLine(x, facts);
   const rest = [
+    ...section("Sheets copied:", [...facts.copied, ...(x.copies ?? [])]),
     ...section("Moved with the rows and columns:", facts.moved),
     ...(refused.length === 0
       ? []

@@ -4,6 +4,7 @@
 import {
   CELLS,
   chunks,
+  isCopy,
   item,
   setInColumns,
   setInEdits,
@@ -29,8 +30,10 @@ export async function sendSetIn(
   const now = draft === undefined || limit.left() < limit.seconds * 500 ? null : await t.s.bookNow(file);
   if (draft === undefined || now === null) return sent;
   const held = new Set(before.sheets.filter((s) => s.cells.count > 0).map((s) => s.key));
+  // A copy keeps the looks of the sheet it was made of.
+  const copies = new Set(sent.applied.flatMap((a) => a.edits.filter(isCopy).map((e) => e.item.add)));
   const made = now.sheets
-    .filter((s) => !held.has(s.key))
+    .filter((s) => !held.has(s.key) && !copies.has(s.name))
     .map((s) => ({ sheet: s.name, columns: setInColumns(now, s) }))
     .filter((s) => s.columns.length > 0);
   const calls = made.flatMap(({ sheet, columns }) =>

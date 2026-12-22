@@ -39,7 +39,7 @@ import { besideNote } from "./beside-note.ts";
 import { factsOfBatch, type BatchFacts, type LinePhase } from "./batch-facts.ts";
 import { cellPhase, cellsWritten, isCellOp } from "./phase-cells.ts";
 import { layoutPhase, tablesFirst, type FormatAt } from "./phase-layout.ts";
-import { addHideUnhide, isEditTab, type TabPhaseOut } from "./phase-tabs.ts";
+import { addHideUnhide, isEditTab, takesDefaultOf, withCopies, type TabPhaseOut } from "./phase-tabs.ts";
 
 export type { BatchFacts } from "./batch-facts.ts";
 
@@ -54,11 +54,7 @@ export type Composed =
   | { readonly ok: false; readonly reason: RefusalReason; readonly index: number | null };
 type Failed = Extract<Composed, { ok: false }>;
 
-const refused = (reason: RefusalReason, index: number | null): Failed => ({
-  ok: false,
-  reason,
-  index,
-});
+const refused = (reason: RefusalReason, index: number | null): Failed => ({ ok: false, reason, index });
 const isLine = (op: SheetOp): op is LineOp => op.op === "insert" || op.op === "delete";
 const isFormat = (op: SheetOp): op is FormatCells => op.op === "format";
 const isChart = (op: SheetOp): op is ChartOp =>
@@ -144,6 +140,7 @@ const NO_TABS = (book: SheetDraft): TabPhaseOut => ({
   added: [],
   structure: [],
   seeds: [],
+  copies: [],
 });
 
 /** Phase 6, in the order sent: rename, move and delete, then add, hide and unhide (phase-tabs.ts). */
@@ -160,10 +157,10 @@ function tabsPhase(book: SheetDraft, ops: readonly SheetOp[], first: OpId): TabP
         renames: [...out.renames, ...s.renames],
         removed: [...out.removed, ...s.removed],
         structure: [...out.structure, ...s.structure],
-        seeds: s.seeds,
+        seeds: [...out.seeds, ...s.seeds],
       };
     } else if (op.op === "add_sheet" || op.op === "hide_sheet" || op.op === "unhide_sheet") {
-      const s = addHideUnhide(out, op, index);
+      const s = addHideUnhide(out, op, (first + index) as OpId, index);
       if ("reason" in s) return refused(s.reason, s.index);
       out = s;
     }
@@ -332,9 +329,8 @@ async function settled(
   if ("code" in s) return refused(s, null);
   const shown = [...writes.map((w) => w.at), ...s.recalculated];
   const laid = layoutPhase({ ...tabled, book: s.next }, ph.formats, ph.quiet, changes, shown, {
-    takes: ctx.printDefault,
-    fresh: ctx.fresh,
-    widenText: ctx.widenText,
+    ...ctx,
+    takes: takesDefaultOf(ctx.printDefault, tabs),
   });
   if ("reason" in laid) return refused(laid.reason, laid.index);
   const cached = refreshCaches(laid.book, shown);
@@ -372,7 +368,7 @@ async function settled(
     ...ph.noteParts,
     ...cached.parts,
   ]);
-  const effect: SheetEffect = {
+  const own: SheetEffect = {
     format: "xlsx",
     cells: [...declaredCells.values()],
     coordinates: {
@@ -397,5 +393,5 @@ async function settled(
     ...(ph.notesDeclared.length === 0 ? {} : { notes: ph.notesDeclared }),
   };
   const facts = factsOfBatch(draft, next, ph, cellsNow, s.facts, re.grown, laid.facts);
-  return { ok: true, next, effect, engine: s.engine, facts };
+  return { ok: true, next, effect: withCopies(own, tabs), engine: s.engine, facts };
 }

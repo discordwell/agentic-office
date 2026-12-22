@@ -370,7 +370,13 @@ export interface RuleMove {
   readonly first?: number;
 }
 export type TabOp =
-  | { readonly op: "add_sheet"; readonly name: string; readonly after: SheetKey | null }
+  | {
+      readonly op: "add_sheet";
+      readonly name: string;
+      readonly after: SheetKey | null;
+      /** The sheet it is a copy of; `empty`: with that sheet's typed numbers emptied. */
+      readonly like?: { readonly sheet: SheetKey; readonly empty: boolean };
+    }
   | { readonly op: "rename_sheet"; readonly sheet: SheetKey; readonly to: string }
   /** after null: first. */
   | { readonly op: "move_sheet"; readonly sheet: SheetKey; readonly after: SheetKey | null }
