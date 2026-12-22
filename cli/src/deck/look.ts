@@ -6,7 +6,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { RENDER_IMAGES } from "@agentic-office/contracts";
-import type { RenderOutput } from "@agentic-office/contracts/render";
+import type { LayoutNote, RenderOutput } from "@agentic-office/contracts/render";
 import { doing } from "@agentic-office/service/ao";
 import { beforeLimit, LATE, limitOf, noneDrawn, spans, undrawn, type Limit } from "../limit.ts";
 import { DiskVersionDoor } from "@agentic-office/host/door";
@@ -30,7 +30,7 @@ import {
   slidePng,
 } from "./look-at.ts";
 import { beforeLines, rightStill, showing, showsOf, type Before, type Shows } from "../picture-shows.ts";
-import { slidesShow } from "./slide-shows.ts";
+import { slidesAsOpened, slidesShow } from "./slide-shows.ts";
 
 interface Drawn {
   readonly paths: string[];
@@ -41,15 +41,16 @@ interface Drawn {
 const legendLine = (l: RenderOutput["legend"][number]): string =>
   `slide ${l.slide?.number ?? l.page}${l.slide?.hidden === true ? " (hidden)" : ""}: ${l.first === null ? "(no text)" : `"${l.first}"`}${l.last === null || l.last === l.first ? "" : ` … "${l.last}"`}`;
 
-/**
- * The slides drawn, in order, by anchor, with what each drawing shows; `lower`: the slides whose empty lower part a
- * save's receipt names already.
- */
+/** The slides drawn, in order, by anchor, with what each drawing shows, and which notes on a slide are told. */
 interface Slides {
   readonly anchors: readonly string[];
   readonly shows: readonly Shows[];
-  readonly lower?: ReadonlySet<string>;
+  readonly tells: (note: LayoutNote, slide: string) => boolean;
 }
+
+/** A note on an empty lower part of one of the slides something else names for it. */
+const lowerOf = (n: LayoutNote, slides: ReadonlySet<string>, slide: string): boolean =>
+  n.kind === "empty_lower_part" && slides.has(slide);
 
 /** Where slide n's drawing goes, and what it shows. */
 const pictureOf = (dir: string, { anchors, shows }: Slides, n: number): { path: string; shows: Shows } => ({
@@ -86,7 +87,7 @@ async function drawCall(
   }
   for (const n of o.notes) {
     const slide = o.legend.find((l) => l.page === n.page)?.slide?.number ?? n.page ?? 0;
-    if (n.kind === "empty_lower_part" && at.lower?.has(at.anchors[slide - 1] ?? "") === true) continue;
+    if (n.page !== null && !at.tells(n, at.anchors[slide - 1] ?? "")) continue;
     const line = `- ${n.page === null || n.text.startsWith("slide ") ? "" : `slide ${n.page}: `}${n.text}${n.turn === "new" ? " (new with this save)" : ""}`;
     if (!d.notes.includes(line)) d.notes.push(line);
   }
@@ -207,8 +208,9 @@ export const READ_ONE = " (read a file to look)";
 export const NO_DRAWINGS: SaveDrawings = { lines: [], drawn: { paths: [], read: READ_ONE } };
 
 /**
- * The slides a save changed, by anchor, drawn beside the file until the call's limit, with their notes, less the note
- * on an empty lower part the receipt names already (`lower`); with no converter here, the host's words for why.
+ * The slides a save changed, by anchor, drawn beside the file until the call's limit, with their notes, less those that
+ * stood before the save and the one on an empty lower part the receipt names already (`lower`); with no converter here,
+ * the host's words for why.
  */
 export async function drawSlides(
   t: DeckTurn,
@@ -236,7 +238,8 @@ export async function drawSlides(
   const d: Drawn = { paths: [], lines: [], notes: [] };
   const bytes = new Uint8Array(readFileSync(file));
   const shows = slidesShow(bytes).map((s) => showsOf(s));
-  const deck = { numbers, anchors: lines.map((l) => l.anchor), shows, lower };
+  const tells = (n: LayoutNote, slide: string): boolean => n.turn !== "before" && !lowerOf(n, lower, slide);
+  const deck = { numbers, anchors: lines.map((l) => l.anchor), shows, tells };
   const { failed, late, before } = await drawPages(t, dir, deck, hidden, d, limit);
   d.notes.push(...guessedSaid(pathsOf(file), bytes, env, numbers).map((l) => `- ${l}`));
   // A slide the limit left undrawn is named, so no look is needed to learn which were left out.
@@ -318,10 +321,14 @@ async function everySlide(
     // A slide named emptied is not named again for its empty lower part.
     const lower = new Set(emptied.map((e) => anchors[e.index] ?? ""));
     const shows = slidesShow(bytes).map((s) => showsOf(s));
-    const deck = { numbers, anchors, shows, lower };
+    // A look at the deck as it was given says what it shows; one after a change, only what the change may have made.
+    const same = seed === null || Buffer.from(seed.bytes).equals(bytes) ? new Set<number>() : slidesAsOpened(seed.bytes, bytes);
+    const tells = (n: LayoutNote, slide: string): boolean =>
+      !same.has(anchors.indexOf(slide)) && !lowerOf(n, lower, slide);
+    const deck = { numbers, anchors, shows, tells };
     const { failed, late, before } = await drawPages(t, dir, deck, hidden, d, limit);
     d.notes.push(...emptied.map((e) => `- ${emptiedNote(e, e.index + 1)}`));
-    d.notes.push(...crowded.map((c) => `- ${crowdedNote(c)}`));
+    d.notes.push(...crowded.flatMap((c) => (same.has(c.index) ? [] : [`- ${crowdedNote(c)}`])));
     d.notes.push(...guessedSaid(p, bytes, env, numbers).map((l) => `- ${l}`));
     if (d.paths.length + before.length === 0 && late.length === 0) {
       const why = count === 0 ? "the deck could not be read" : (failed[0] ?? "no image");

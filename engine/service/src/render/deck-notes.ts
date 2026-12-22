@@ -94,7 +94,7 @@ function boxNotes(r: SlideRead, n: number): LayoutNote[] {
     out.push({
       kind: "text_outside_box",
       page: n,
-      text: `slide ${n}: the text of {${p.anchor}} runs ${length(off.by)} ${off.side} its box as drawn${says}`,
+      text: `slide ${n}: the text of {${p.anchor}} runs ${length(off.by)} ${off.side} its box as drawn${says}; a larger box takes it whole`,
     });
   }
   return out;
@@ -105,6 +105,7 @@ const covers = (a: Rect, b: Rect): boolean =>
   Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > OVERLAP_SLACK;
 
 function overlapNotes(r: SlideRead, n: number): LayoutNote[] {
+  if (r.slide?.clicks === true) return [];
   const drawn = measured(r).flatMap((p) => {
     const d = drawnText(r, p);
     return d === null ? [] : [{ p, lines: d.lines }];
@@ -116,7 +117,7 @@ function overlapNotes(r: SlideRead, n: number): LayoutNote[] {
       out.push({
         kind: "text_overlap",
         page: n,
-        text: `slide ${n}: the text of {${a.p.anchor}} and of {${b.p.anchor}} are drawn over each other`,
+        text: `slide ${n}: the text of {${a.p.anchor}} and of {${b.p.anchor}} are drawn over each other; one of them moved clear, or its box made larger, parts them`,
       });
     }
   });

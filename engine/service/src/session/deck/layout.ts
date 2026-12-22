@@ -7,7 +7,7 @@ import { anchorFate } from "../../core/anchors/index.ts";
 import { bindDeckAnchors } from "../../core/anchors/deck-bind.ts";
 import { geometryByAnchor } from "../../core/deck-write/fit.ts";
 import type { DeckState } from "../../core/pieces/index.ts";
-import type { PieceModel } from "../../core/pml/index.ts";
+import { comeByClicks, type PieceModel } from "../../core/pml/index.ts";
 import type { DeckLayout, DeckPiece } from "../../render/deck-types.ts";
 
 const EMU_PER_POINT = 12_700;
@@ -51,6 +51,7 @@ export function deckLayout(state: DeckState, fonts: FontMetricsSource): DeckLayo
       anchor: bound.anchorOf(s.key, "slide", []) ?? "",
       number: i + 1,
       hidden: s.hidden,
+      clicks: comeByClicks(state.doc, s),
       pieces,
       anchors,
     };

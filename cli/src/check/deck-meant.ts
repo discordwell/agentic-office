@@ -1,6 +1,6 @@
 // Pieces of a slide that stand on one another as they were meant to, which a layout's faults name and nobody would
 // mind: words whole on a card or a panel, with none of its own words under them; words whose line only, and none of
-// their letters, reaches into what is beside them; and pieces that come or go by a click, which are not all seen at
+// their letters, reaches into what is beside them; and pieces of a slide that works by clicks, which are not all seen at
 // once. A fault is told where letters meet letters, where a filled piece hides letters, and where some of a piece's
 // words stand on a card and some do not, or run over its edge.
 import type { Box } from "@agentic-office/types";
@@ -47,11 +47,13 @@ const UNDER = /^(?:⚑ )?words under \{([a-z0-9]+)\}/u;
 const BAND = /past the foot of the band they are drawn on, \{([a-z0-9]+)\}/u;
 const OVER = /^(?:⚑ )?words over (the (?:layout|master)'s \w+)/u;
 
+/** A fault of one piece with another. */
+const MEETS = /^(?:⚑ )?(?:in front of|words under|words over) |past the foot of the band/u;
+
 /** Whether two pieces that a fault names stand so on purpose. */
 function pairMeant(s: Slide, front: string, back: string): boolean {
   const [f, b] = [s.at.get(front), s.at.get(back)];
   if (f === undefined || b === undefined) return false;
-  if (s.comes(f) || s.comes(b)) return true;
   return leaves(s.fit, f).every((x) => leaves(s.fit, b).every((y) => seen(x, y) === false));
 }
 
@@ -67,6 +69,7 @@ function panelMeant(d: DrawnDeck, s: Slide, own: string, what: string): boolean 
 export function meantIn(d: DrawnDeck, slideAt: (anchor: string) => Slide | null): (f: Standing) => boolean {
   return (f) => {
     const s = slideAt(f.anchor);
+    if (s?.clicks === true && MEETS.test(f.text)) return true;
     const own = f.key.split(">")[0] ?? "";
     if (s === null) return false;
     const [on, by, band, what] = [FRONT, UNDER, BAND, OVER].map((r) => r.exec(f.text)?.[1]);

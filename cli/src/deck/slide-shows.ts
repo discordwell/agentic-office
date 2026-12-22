@@ -31,8 +31,8 @@ function drawnFrom(doc: OpenDocument, slide: PartName): PartName[] {
   return [...seen].sort();
 }
 
-/** What a drawing of each slide shows, in the deck's order; none for a file that does not read. */
-export function slidesShow(bytes: Uint8Array): string[] {
+/** Of each slide, in the deck's order: what the presentation says of all slides, and what its own parts hold. */
+function slidesDrawn(bytes: Uint8Array): { readonly all: string; readonly own: string }[] {
   const opened = openPackage(bytes, DEFAULT_LIMITS, ["presentation"]);
   const read = opened.ok ? readDeck(opened.doc) : null;
   if (!opened.ok || read?.ok !== true) return [];
@@ -44,7 +44,18 @@ export function slidesShow(bytes: Uint8Array): string[] {
     known.set(part, had);
     return had;
   };
-  return read.model.slides.map((s, i) =>
-    [i + 1, digest(main), ...drawnFrom(doc, s.part).map((part) => `${part} ${of(part)}`)].join("\n"),
-  );
+  return read.model.slides.map((s) => ({
+    all: digest(main),
+    own: drawnFrom(doc, s.part).map((part) => `${part} ${of(part)}`).join("\n"),
+  }));
+}
+
+/** What a drawing of each slide shows, in the deck's order; none for a file that does not read. */
+export const slidesShow = (bytes: Uint8Array): string[] =>
+  slidesDrawn(bytes).map(({ all, own }, i) => [i + 1, all, own].join("\n"));
+
+/** The slides of `now`, by their index, that hold what they held in `opened`, wherever they stand. */
+export function slidesAsOpened(opened: Uint8Array, now: Uint8Array): Set<number> {
+  const was = new Set(slidesDrawn(opened).map((s) => s.own));
+  return new Set(slidesDrawn(now).flatMap(({ own }, i) => (was.has(own) ? [i] : [])));
 }

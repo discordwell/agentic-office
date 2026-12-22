@@ -45,6 +45,8 @@ describe("ao check on pieces that stand on one another", () => {
     const cards = [card("First", 2, 1.5, "Before the bridge opened"), card("Then", 2, 1.5, "While it was mended")];
     expect(await findings(deck(cards, [{ piece: "First", by: "piece" }, { piece: "Then", by: "piece" }]))).toEqual([]);
     expect(await findings(deck(cards))).toEqual([expect.stringMatching(/^- slide 1, rectangle "While it was mended": it hides words of the rectangle "Before the bridge opened"/u)]);
+    const later = boxOf("Later", 5, "And since then", { color: { rgb: "14304A" } });
+    expect(await findings(deck([...cards, later], [{ piece: "Later", by: "piece" }]))).toEqual([]);
   });
 
   it("leaves words on a panel of the layout, and names a line that runs off it", async () => {
@@ -65,7 +67,7 @@ describe("ao check on pieces that stand on one another", () => {
     };
     expect(await findings(deck([...quays, long]))).toEqual([
       expect.stringMatching(
-        /^- slide 1, the text box "The first crossing leaves at six[^"]*": it runs into 4 other pieces: the text box "North quay", the text box "South quay" and 2 more\. Write fewer words in it or make them smaller until it clears them, or move it where nothing stands\.$/u,
+        /^- slide 1, the text box "The first crossing leaves at six[^"]*": it runs into 4 other pieces: the text box "North quay", the text box "South quay" and 2 more\. Set its words smaller until it clears them, or move it where nothing stands\.$/u,
       ),
     ]);
   });

@@ -23,6 +23,8 @@ export interface DeckSlide {
   readonly number: number;
   /** Shown in no slide show, so a converter may leave it out of the PDF. */
   readonly hidden: boolean;
+  /** Pieces of it come or go by a click or in their own time, so its drawing shows at once what no viewer sees at once. */
+  readonly clicks?: boolean;
   readonly pieces: readonly DeckPiece[];
   /** Every anchor of the slide's units: its pieces, their members and bullet groups. */
   readonly anchors: readonly string[];

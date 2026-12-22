@@ -54,7 +54,7 @@ describe("the drawing against core/fit", () => {
     const [note] = slideWith({ box: BOX, fit: "fits" }, [64, 80, 96, 112, 128]);
     expect(note?.kind).toBe("text_outside_box");
     expect(note?.text).toMatch(
-      /below its box as drawn; the measurement said it fits, so the two disagree$/u,
+      /below its box as drawn; the measurement said it fits, so the two disagree; a larger box takes it whole$/u,
     );
   });
 

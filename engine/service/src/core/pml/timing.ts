@@ -1,10 +1,12 @@
 // A slide's p:timing: what animations name, which is all the writer needs to keep them true. Each effect node with
 // its shape and paragraph targets and the shape that triggers its sequence; the media nodes; the interactive
 // sequences by their trigger; the build list.
+import type { OpenDocument } from "@agentic-office/contracts";
 import type { PartName } from "@agentic-office/types";
 import { childElements, localName, tagName } from "../xml/access.ts";
 import type { XmlTokens } from "../xml/tokenize.ts";
-import type { TimingModel, TimingTarget } from "./model.ts";
+import { packageParts } from "../opc/index.ts";
+import type { SlideModel, TimingModel, TimingTarget } from "./model.ts";
 import { attr, descendants, int, isEl, kid, P, spanOf } from "./xml.ts";
 
 function targetOf(t: XmlTokens, spTgt: number): TimingTarget | null {
@@ -88,4 +90,16 @@ export function readTiming(t: XmlTokens, part: PartName, el: number): TimingMode
       : [{ spid, build: buildOf(t, b), src: spanOf(t, part, b) }];
   });
   return { effects, media, interactive, builds, src: spanOf(t, part, el) };
+}
+
+/** Whether a click, or the slide's own time, brings in or takes away a piece of the slide whole. */
+export function comeByClicks(doc: OpenDocument, slide: SlideModel): boolean {
+  const effects = slide.timing?.effects ?? [];
+  if (effects.length === 0) return false;
+  const text = packageParts(doc).find((p) => p.name === slide.part)?.xml?.text ?? "";
+  return effects.some(
+    (e) =>
+      /\bpresetClass="(?:entr|exit)"/u.test(text.slice(e.node.from, e.node.to)) &&
+      e.targets.some((t) => t.paragraphs === null),
+  );
 }
