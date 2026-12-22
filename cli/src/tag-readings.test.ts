@@ -1,5 +1,5 @@
-// A line whose tag would read otherwise once saved is held with both readings, and a new line [like {anchor}] a line
-// of a style its marker does not give takes that style and saves.
+// A line whose tag is taken off is saved in the style a line with no tag had, whatever style the save gives the lines
+// round it, and a new line [like {anchor}] a line of a style its marker does not give takes that style and saves.
 import { afterEach, describe, expect, it } from "vitest";
 import { runAo } from "./cli.ts";
 import { bodyLines, editBody, removeCopies } from "./testing/files.ts";
@@ -14,7 +14,7 @@ const p = (id: string, t: string): string =>
   `<w:p><w:pPr><w:pStyle w:val="${id}"/></w:pPr><w:r><w:t>${t}</w:t></w:r></w:p>`;
 
 describe("a line's tag once saved", () => {
-  it("is named with what it would read and what was written when it would read otherwise", async () => {
+  it("taken off in the save that gives the other lines another style is the style no tag had", async () => {
     const file = wordFile(
       "Tags.docx",
       [p("PlainA", "One."), p("PlainA", "Two."), p("PlainA", "Three."), p("QuoteB", "Four.")].join(
@@ -23,7 +23,8 @@ describe("a line's tag once saved", () => {
     );
     withStyles(file, STYLES);
     await runAo(["open", file], {});
-    // Three lines move to Note C, which then is what a line with no tag has; the fourth takes off its tag.
+    // Three lines move to Note C, which then is what a line with no tag has; the fourth takes off its tag, which said
+    // Plain A in the folder it was taken off in.
     editBody(file, (ls) =>
       ls.map((l) =>
         l
@@ -32,8 +33,9 @@ describe("a line's tag once saved", () => {
       ),
     );
     const saved = await runAo(["save", file], {});
-    expect(saved.exit).toBe(1);
-    expect(saved.text).toContain("would read [Plain A] where you wrote no tag");
+    expect(saved.exit, saved.text).toBe(0);
+    expect(mainXml(file)).toMatch(/<w:pStyle w:val="PlainA"\/>(?:(?!<\/w:p>).)*Four\./u);
+    expect(mainXml(file).match(/<w:pStyle w:val="NoteC"\/>/gu)).toHaveLength(3);
   });
 
   it("a new line like a line of another style takes that style, with the look its words give", async () => {
