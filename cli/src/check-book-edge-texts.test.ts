@@ -7,8 +7,8 @@ import { removeCopies, written } from "./testing/files.ts";
 
 afterEach(removeCopies);
 
-const TOP = "&amp;14Moorings at the upper quay_x000a_&amp;11Season 2027, as paid by March_x000a_Harbour office";
-const FOOT = "Paid means paid in full.\nLengths are over all.\nBerths 60 to 70 lie dry.\nHarbour office\nPage &amp;P";
+const TOP = "&amp;14Moorings at the upper quay_x000a_&amp;11Season 2027, as paid by March_x000a_Landing office";
+const FOOT = "Paid means paid in full.\nLengths are over all.\nBerths 60 to 70 lie dry.\nLanding office\nPage &amp;P";
 const MARGINS = '<pageMargins left="0.7" right="0.7" top="0.75" bottom="0.75" header="0.3" footer="0.3"/>';
 const MARGIN = { top: 0.75, bottom: 0.75 };
 
