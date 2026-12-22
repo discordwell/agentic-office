@@ -75,7 +75,7 @@ const JUDGMENT: readonly GuideLine[] = [
     "A figure worked out from the workbook's cells goes in as a formula, each rate, limit or date it uses in one labelled cell it points at; a value typed over a formula is marked where it sits.",
   ),
   advice(
-    "Leave the user's source data and others' notes as they are; new inputs and working go where asked, or beside them. On a sheet of a row per item, results, flags and dates due go right after the item's data, before the working, and an item needing action is marked across its row.",
+    "Leave the user's source data and others' notes as they are; new inputs and working go where asked, or beside them.",
   ),
   // A cell's note does not print, so what a figure rests on is written where a printout shows it; and a note nobody
   // asked for goes out with the file under the name of whoever sends it.
