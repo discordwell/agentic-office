@@ -186,6 +186,9 @@ function inserts(chain: SlideChain, op: Add, slide: SlideModel): DeckTextOp[] {
   return out;
 }
 
+/** A new table or chart: written once the slide's words are, as its place starts under the lines its title takes. */
+const isPiece = (op: DeckTextOp): boolean => op.op === "add_table" || op.op === "add_chart";
+
 /** The fill written into the new slide, then the section its `section` names made from it. */
 function filled(
   chain: SlideChain,
@@ -195,8 +198,11 @@ function filled(
   id: OpId,
 ): RefusalReason | null {
   const ops = inserts(chain, op, slide);
-  const wrote = ops.length === 0 ? null : chain.write(ops, id);
-  if (wrote !== null || at.make === undefined) return wrote;
+  for (const part of [ops.filter((o) => !isPiece(o)), ops.filter(isPiece)]) {
+    const no = part.length === 0 ? null : chain.write(part, id);
+    if (no !== null) return no;
+  }
+  if (at.make === undefined) return null;
   const start = { op: "section_start", name: at.make, slide: at.anchor, expect: "" } as const;
   return editSection(chain, start, 0, id);
 }

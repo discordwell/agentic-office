@@ -35,7 +35,7 @@ import { escapeAttribute } from "../xml/escape.ts";
 import { darkLook, readable } from "./chart-ink.ts";
 import { likeChart, type LikeChart } from "./chart-like.ts";
 import { chartLook, drawable, type ChartLook } from "./chart-look.ts";
-import { CLEAR, crowdedBy, freeParts } from "./content-area.ts";
+import { CLEAR, crowdedBy, freeParts, underTitle } from "./content-area.ts";
 import { deletePiece } from "./delete.ts";
 import { relType } from "./parts.ts";
 import { wrongUnit } from "./target.ts";
@@ -115,7 +115,7 @@ function placeOf(w: DeckWork, slide: SlideUnit, op: AddOp): Place | RefusalReaso
   }
   if (pick !== undefined && pick.p.placeholder !== null)
     return {
-      box: pick.p.box,
+      box: underTitle(w, slide, pick.p.box),
       ph: { i: pick.i, type: pick.p.placeholder.type, idx: pick.p.placeholder.idx },
       under: null,
     };

@@ -55,6 +55,15 @@ export function inkLefts(file: string, n: number): number[] {
   );
 }
 
+/** The space in inches between the words of slide n's title and the highest of its pieces under it. */
+export function underTitle(file: string, n: number): number {
+  const { model, slide } = slideOf(file, n);
+  const ends = fitSlide(model, slide, packMetrics()).pieces.map((e) => (e.ink === null ? 0 : e.ink.y + e.ink.h));
+  const of = slide.pieces.map((p, i) => ({ box: p.box, end: ends[i] ?? 0, ph: p.placeholder?.type }));
+  const title = of.find((p) => p.ph === "title")?.end ?? 0;
+  return (Math.min(...of.filter((p) => p.ph !== "title" && p.box.y > title / 2).map((p) => p.box.y)) - title) / 914_400;
+}
+
 export function slideOf(file: string, n: number): { readonly model: DeckModel; readonly slide: SlideModel } {
   const opened = openPackage(new Uint8Array(readFileSync(file)), DEFAULT_LIMITS, ["presentation"]);
   const read = opened.ok ? readDeck(opened.doc) : null;

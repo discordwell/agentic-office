@@ -8,6 +8,7 @@ import type { RefusalReason } from "@agentic-office/contracts";
 import type { Box, Emu } from "@agentic-office/types";
 import { fitSlide, intersect, isBackground, type PieceExtent } from "../fit/index.ts";
 import { masterOf, type PieceModel } from "../pml/index.ts";
+import { starterSlide, UNDER_TITLE } from "../pieces/under-title.ts";
 import { unitAt, type Unit } from "./units.ts";
 import type { DeckWork } from "./work.ts";
 
@@ -58,6 +59,23 @@ export interface Placed {
   readonly narrowed: boolean;
 }
 
+/**
+ * The place under the slide's title, in a deck of ao's own starter: its content starts right under a title of one
+ * line, so under one of two a table's header or a card would touch the words, and starts lower.
+ */
+export function underTitle(w: DeckWork, s: SlideUnit, box: Box): Box {
+  const { deck } = w.state;
+  const titles = s.slide.pieces.map((p) => p.placeholder?.type === "title");
+  if (!titles.includes(true) || !starterSlide(deck, s.slide)) return box;
+  const ends = fitSlide(deck, s.slide, w.ctx.fonts).pieces.flatMap((e) =>
+    e.ink !== null && e.path.length === 1 && titles[e.path[0] ?? -1] === true && intersect(e.ink, { ...box, y: 0 as Emu }) !== null
+      ? [e.ink.y + e.ink.h]
+      : [],
+  );
+  const y = Math.max(box.y, ...ends.filter((end) => end <= box.y).map((end) => end + UNDER_TITLE));
+  return { ...box, y: y as Emu, h: (box.h - (y - box.y)) as Emu };
+}
+
 /** Where a piece the call places goes, or null when the call names neither a slide nor an empty content placeholder. */
 export function placeOf(
   w: DeckWork,
@@ -72,7 +90,7 @@ export function placeOf(
       slide,
       placeholder: u,
       ph: true,
-      box: sent ?? u.piece.box,
+      box: sent ?? underTitle(w, slide, u.piece.box),
       where: "in the content placeholder",
       narrowed: false,
     };
@@ -87,7 +105,7 @@ export function placeOf(
       slide,
       placeholder: ph,
       ph: true,
-      box: ph.piece.box,
+      box: underTitle(w, slide, ph.piece.box),
       where: "in the content placeholder",
       narrowed: false,
     };
