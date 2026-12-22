@@ -32,8 +32,9 @@ function apart({ words, level }: Pick<ListedEntry, "words" | "level">): Parted {
 /** An entry's words, or a heading's, as they compare. */
 export const headingText = (words: string): string => apart({ words, level: null }).text;
 
-/** What a list of contents says that its headings do not: each kind of fault in words, by its kind; `are`: what it lists. */
-function unlike(shows: readonly Parted[], wants: readonly Parted[], are: string): Map<string, string> {
+/** What a list of contents says that its headings do not: each kind of fault in words, by its kind; `are`: what it lists.
+ *  `all`: every heading of the text, those of a level the list does not take too. */
+function unlike(shows: readonly Parted[], wants: readonly Parted[], are: string, all: readonly Parted[]): Map<string, string> {
   const kept = keptWords(shows, wants);
   const [had, has] = [new Set(kept.map(([i]) => i)), new Set(kept.map(([, j]) => j))];
   const [extra, lacks] = [shows.filter((_, i) => !had.has(i)), wants.filter((_, j) => !has.has(j))];
@@ -44,7 +45,8 @@ function unlike(shows: readonly Parted[], wants: readonly Parted[], are: string)
   };
   const quote = (x: Parted): string => `"${cut(x.words, 40)}"`;
   say("lacks", lacks.filter((x) => !known(extra)(x)), quote, (said) => `lacks ${said}`);
-  const strange = extra.filter((x) => x.text !== "" && !known(lacks)(x));
+  const times = (xs: readonly Parted[], x: Parted): number => xs.filter((y) => y.text === x.text).length;
+  const strange = extra.filter((x) => x.text !== "" && !known(lacks)(x) && times(shows, x) > times(all, x));
   say("lists", strange, quote, (said) => `lists ${said}, which ${strange.length === 1 ? `is no ${are}` : `are no ${are}s`} of the text`);
   say("place", extra.filter(known(lacks)), quote, (said) => `has ${said} in another place than the text`);
   const numbered = pairs.filter(([a, b]) => a.number !== "" && b.number !== "" && a.number !== b.number);
@@ -56,16 +58,17 @@ function unlike(shows: readonly Parted[], wants: readonly Parted[], are: string)
 /** The word before a caption's number, "Figure 3: Boats", which is no part of what tells it from the others. */
 const LABEL = /^\p{L}+\.?\s+(?=\d)/u;
 
-/** The faults of a list, by their kind. */
-function faultsOf({ shows, wants, captions }: ContentsListed): Map<string, string> {
+/** The faults of a list, by their kind. `r`: the file it stands in. */
+function faultsOf(r: WordRead, { shows, wants, captions }: ContentsListed): Map<string, string> {
   const bare = (e: ListedEntry): Parted => apart({ ...e, words: captions === null ? e.words : e.words.replace(LABEL, "") });
-  return unlike(shows.map((e) => bare({ ...e, words: withoutError(e.words) })), wants.map(bare), captions === null ? "heading" : "caption");
+  const headings = captions === null ? r.paras.flatMap((p) => (p.heading === null ? [] : [apart({ words: p.words, level: p.heading })])) : [];
+  return unlike(shows.map((e) => bare({ ...e, words: withoutError(e.words) })), wants.map(bare), captions === null ? "heading" : "caption", headings);
 }
 
 function contentsStale(was: WordRead | null, now: WordRead): Finding[] {
   const held = was === null ? [] : contentsHeld(was.doc);
   const faults = (r: WordRead): { readonly of: string | null; readonly said: Map<string, string> }[] =>
-    contentsListed(r.doc, held).map((c) => ({ of: c.captions, said: faultsOf(c) }));
+    contentsListed(r.doc, held).map((c) => ({ of: c.captions, said: faultsOf(r, c) }));
   // A list that was wrong in one way before is its owner's to put right, and with none to go by a number may be one this
   // program counts otherwise than Word.
   const had = new Set(was === null ? ["number"] : faults(was).flatMap((f) => [...f.said.keys()]));
@@ -81,6 +84,14 @@ function contentsStale(was: WordRead | null, now: WordRead): Finding[] {
 interface Entry {
   readonly words: string;
   readonly page: number;
+  /** It stands for none of the headings the list takes, which is said of the list itself. */
+  readonly strange?: true;
+}
+
+/** The entries of a list that Word fills, but those with no page number. */
+function filled({ shows, wants }: ContentsListed): Entry[] {
+  const known = new Set(keptWords(shows.map(apart), wants.map(apart)).map(([i]) => i));
+  return shows.flatMap(({ words, page }, i): Entry[] => (/^\d+$/u.test(page) ? [{ words, page: Number(page), ...(known.has(i) ? {} : { strange: true }) }] : []));
 }
 
 /** An entry typed as text: its words, a tab or a row of dots, and a number. */
@@ -107,7 +118,7 @@ function typedLists(r: WordRead): Entry[][] {
 }
 
 const listsOf = (r: WordRead): Entry[][] => [
-  ...contentsListed(r.doc, []).filter((c) => c.captions === null).map((c) => c.shows.flatMap(({ words, page }): Entry[] => (/^\d+$/u.test(page) ? [{ words, page: Number(page) }] : []))),
+  ...contentsListed(r.doc, []).filter((c) => c.captions === null).map(filled),
   ...typedLists(r),
 ];
 
@@ -174,5 +185,5 @@ export interface PagedContents {
 export function pagedContents(doc: OpenDocument): PagedContents {
   const r = wordRead(doc);
   const paged = ({ words, page }: Entry): PagedEntry => ({ words, page, text: headingText(words) });
-  return { restarts: restarts(r), lists: listsOf(r).map((l) => (wrongPages(r, l) === null ? l.map(paged) : [])) };
+  return { restarts: restarts(r), lists: listsOf(r).map((l) => (wrongPages(r, l) === null ? l.filter((e) => e.strange !== true).map(paged) : [])) };
 }
