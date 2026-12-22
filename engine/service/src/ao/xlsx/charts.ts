@@ -22,7 +22,7 @@ import {
 import { LEGEND_WORDS } from "../../core/charts/index.ts";
 import type { ChartModel, WorkbookModel } from "../../core/sml/index.ts";
 import { asksOf, asksStart, asksWords, seriesAsks, type SeriesAsks } from "../chart-series-asks.ts";
-import { endsOf, endsText, GRIDLINES, isGridlines, settingOf, type Setting } from "../chart-settings.ts";
+import { endsOf, endsText, GRIDLINES, isGridlines, parted, settingOf, unquoted, type Setting } from "../chart-settings.ts";
 
 export interface ChartSeries {
   readonly values: string;
@@ -227,12 +227,6 @@ export function chartsLayout(model: WorkbookModel, form?: GuideForm): ChartsLayo
   return { text: `${lines.join("\n")}\n`, lines: new Map(entries.map((e) => [e.key, e] as const)) };
 }
 
-const unquoted = (s: string): string | null => {
-  const t = s.trim();
-  if (t === "none" || t === "untitled") return null;
-  return t.startsWith('"') && t.endsWith('"') && t.length >= 2 ? t.slice(1, -1) : t;
-};
-
 /** A chart line's number (null for a new one) and parts, or why it reads as none. */
 export function parseChart(line: string): { n: number | null; parts: ChartParts } | string {
   const m = /^chart(?: (\d+))?: (\S+)(?: (.*))?$/u.exec(line.trim());
@@ -270,41 +264,26 @@ type Draft = { -readonly [K in keyof ChartParts]: ChartParts[K] };
 
 /** Takes a part of a chart line into its draft; why it reads as none, or null. */
 function takePart(parts: Draft, seg: string): string | null {
-  const [word = "", ...tail] = seg.split(" ");
-  const value = tail.join(" ").trim();
-  const stack = keyOf(STACK_WORDS, seg);
+  const [, word = "", value = ""] = /^(at|categories|series):? +(.*)$/u.exec(seg) ?? [];
   const last = parts.series.at(-1);
   const more = seriesAsks(seg);
   const whole = Object.keys(more.asks).join() === "labels";
   if (last !== undefined && more.left === "" && seg !== "" && !whole)
     parts.series = [...parts.series.slice(0, -1), { ...last, asks: { ...last.asks, ...more.asks } }];
-  else if (stack !== undefined) parts.stack = stack;
-  else if (word === "first" && (value === "at top" || value === "at bottom"))
-    parts.firstAt = value === "at top" ? "top" : "bottom";
-  else if (word === "at") parts.at = value;
+  else if (word === "at") parts.at = value.trim();
   else if (word === "categories") parts.categories = unquoted(value);
   else if (word === "series") {
-    const s = seriesPart(value);
+    const s = seriesPart(value.trim());
     if (typeof s === "string") return s;
     parts.series = [...parts.series, s];
   } else {
-    const look = word.replace(/:$/u, "") === "axes" ? axesPart(value) : lookPart(word.replace(/:$/u, ""), value, seg);
+    const set = settingOf(seg);
+    if (set === null) return `"${seg}" is no part of a chart line: at, categories, series, title, axes, values as, value axis, gridlines, legend, labels, data labels, stacked, 100% stacked, first at top, first at bottom, alt`;
+    const look = setPart(parts, set, seg);
     if (typeof look === "string") return look;
     Object.assign(parts, look);
   }
   return null;
-}
-
-/** The words of `s` parted at each `by` outside quotes; `marks` are what quotes them. */
-function parted(s: string, by: string, marks = '"'): string[] {
-  let mark = "";
-  for (let k = 0; k < s.length; k++) {
-    const c = s[k] ?? "";
-    if (mark !== "") mark = c === mark ? "" : mark;
-    else if (s.startsWith(by, k)) return [s.slice(0, k), ...parted(s.slice(k + by.length), by, marks)];
-    else if (marks.includes(c)) mark = c;
-  }
-  return [s];
 }
 
 /** An `axes` part's titles, the second value axis's the third, or why it reads as none. */
@@ -337,30 +316,9 @@ function seriesPart(value: string): ChartSeries | string {
   };
 }
 
-/** What a part that sets something of the chart beside its data sets, or why it reads as none. */
-function lookPart(word: string, value: string, seg: string): Partial<ChartParts> | string {
-  if (word === "alt") {
-    const alt = unquoted(value);
-    return alt === ""
-      ? `"alt ${value}": write what the chart says, \`alt "Sales fell in May"\`, or leave the part out for none`
-      : { alt };
-  }
-  if (word === "labels") {
-    const at = keyOf(LABEL_WORDS, value);
-    return at === undefined
-      ? `"labels ${value}": the category axis's labels sit ${Object.values(LABEL_WORDS).join(", ")}; \`${LABELLED}\` writes each point's value at it`
-      : { labels: at };
-  }
-  const set = settingOf(seg);
-  return set === null
-    ? `"${seg}" is no part of a chart line: at, categories, series, axes, values as, value axis, gridlines, legend, labels, data labels, stacked, 100% stacked, first at top, first at bottom, alt`
-    : setPart(set, seg);
-}
-
-const AXES_FORM = "an axis' title is a part of `axes \"Month\" / \"Sales\"`, the category axis's first, the value axis's next, and the second value axis's third";
-
-/** The part a setting is, or why its value is none. */
-function setPart({ key, value }: Setting, seg: string): Partial<ChartParts> | string {
+/** The part of its line a setting is, or why its value is none. */
+function setPart(parts: ChartParts, { key, value }: Setting, seg: string): Partial<ChartParts> | string {
+  const axes = parts.axes ?? { categories: null, values: null };
   switch (key) {
     case "legend": {
       const at = value === "none" ? "none" : keyOf(LEGEND_WORDS, value);
@@ -383,7 +341,27 @@ function setPart({ key, value }: Setting, seg: string): Partial<ChartParts> | st
       return { numberFormat: value };
     case "title":
       return { title: unquoted(value) };
-    default:
-      return `"${seg}": ${AXES_FORM}`;
+    case "axes":
+      return axesPart(value);
+    case "category axis title":
+      return { axes: { ...axes, categories: unquoted(value) } };
+    case "value axis title":
+      return { axes: { ...axes, values: unquoted(value) } };
+    case "second value axis title":
+      return { second: unquoted(value) };
+    case "labels": {
+      const at = keyOf(LABEL_WORDS, value);
+      return at === undefined
+        ? `"${seg}": the category axis's labels sit ${Object.values(LABEL_WORDS).join(", ")}; \`${LABELLED}\` writes each point's value at it`
+        : { labels: at };
+    }
+    case "stacked":
+      return { stack: keyOf(STACK_WORDS, value) ?? null };
+    case "first at":
+      return { firstAt: value === "top" ? "top" : "bottom" };
+    case "alt":
+      return unquoted(value) === ""
+        ? `"${seg}": write what the chart says, \`alt "Sales fell in May"\`, or leave the part out for none`
+        : { alt: unquoted(value) };
   }
 }

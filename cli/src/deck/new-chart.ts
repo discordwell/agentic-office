@@ -138,6 +138,7 @@ export function chartLook(at: NewPieceAt, label: string, chart: ChartNode, probl
     secondAxis: null,
     gridlines: null,
     labelled: null,
+    firstAt: null,
     tickLabels: null,
     legend: null,
   };

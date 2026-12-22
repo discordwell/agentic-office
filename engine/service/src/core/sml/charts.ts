@@ -4,7 +4,7 @@
 // scatter whose every series takes its values from cells; any other chart is read and kept as it is, with the reason.
 // The chart part itself stays a kept part (kept.ts).
 import type { OpenDocument } from "@agentic-office/contracts";
-import { parseA1, type Area, type AxisEnds, type ChartFirstAt, type ChartKind, type PartName } from "@agentic-office/types";
+import { parseA1, type Area, type AxisEnds, type ChartKind, type PartName } from "@agentic-office/types";
 // read.ts and model.ts, not the index: core/charts/data.ts reads workbooks through sml/index.ts.
 import { valueFormatsOf } from "../charts/format.ts";
 import type { ChartAxis, ChartPoints, ChartRead, ChartText } from "../charts/model.ts";
@@ -12,6 +12,7 @@ import { ownColour } from "../charts/colours.ts";
 import { OFFICE_GROUND } from "../charts/paint.ts";
 import { kindOfPlaces, placesOf, secondValueAxis } from "../charts/combine.ts";
 import { gridlinesOf } from "../charts/dress.ts";
+import { firstAtOf } from "../charts/first-at.ts";
 import { readChart } from "../charts/read.ts";
 import { labelledSeries } from "../charts/series-labels.ts";
 import { idxOf } from "../charts/series-look.ts";
@@ -178,7 +179,7 @@ function chartOf(doc: OpenDocument, part: PartName, frame: Frame, themed: boolea
     tickLabels: labelsOf(t, c.axes),
     numberFormat: formatOf(t, c, kind),
     stack: kind === null ? null : (c.plots.find((x) => x.stack !== null)?.stack ?? null),
-    firstAt: kind === "bar" ? firstOf(t, c.axes) : null,
+    firstAt: kind === "bar" ? firstAtOf(t, c) : null,
     labelled: labelled.length > 0 && labelled.every((on) => on),
     gridlines: gridlinesOf(t, c),
     ends: endsIn(value),
@@ -218,14 +219,6 @@ function labelsOf(t: XmlTokens, axes: ChartRead["axes"]): string | null {
   if (across === undefined) return null;
   const lbl = kid(t, across.el, "tickLblPos", CHART);
   return (lbl === undefined ? undefined : attr(t, lbl, "val")) ?? "nextTo";
-}
-
-/** The end a bar chart draws its first category at: the top where its category axis runs maxMin, else the bottom. */
-function firstOf(t: XmlTokens, axes: ChartRead["axes"]): ChartFirstAt {
-  const across = axes.find((a) => a.kind === "category" || a.kind === "date");
-  const scaling = across === undefined ? undefined : kid(t, across.el, "scaling", CHART);
-  const o = scaling === undefined ? undefined : kid(t, scaling, "orientation", CHART);
-  return o !== undefined && attr(t, o, "val") === "maxMin" ? "top" : "bottom";
 }
 
 /** Every chart frame of the sheet part's drawing, numbered from 1 in the drawing's order. */

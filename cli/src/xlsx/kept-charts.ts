@@ -2,7 +2,8 @@
 // next save takes it again once fixed: a chart's line in place of that chart's fresh line, a new chart's line, and a
 // second one for a chart, at the end of its sheet's lines, as the next save would write a second one put in the first
 // one's place over the chart. A line the save wrote is the fresh layout's alone, as a kept `chart:` line would add its
-// chart a second time.
+// chart a second time. Parts under a chart's line go back in it.
+import { chartEntries } from "@agentic-office/service/ao/xlsx";
 
 /** The sheet whose `## ` heading stands above line `k` (0-based) of `lines`, or null. */
 export function sheetAbove(lines: readonly string[], k: number): string | null {
@@ -24,9 +25,10 @@ export function keptCharts(
   named: (sheet: string) => string,
 ): string {
   const mine = now.split("\n");
+  const entries = chartEntries(now);
   const out = fresh.replace(/\n$/u, "").split("\n");
   for (const k of [...keep].toSorted((a, b) => a - b)) {
-    const text = mine[k - 1]?.trim() ?? "";
+    const text = entries.find((e) => e.lines[0] === k)?.text ?? "";
     const wrote = sheetAbove(mine, k - 1);
     if (!text.startsWith("chart") || wrote === null) continue;
     const sheet = named(wrote);

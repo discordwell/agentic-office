@@ -105,6 +105,8 @@ export interface ChartNode {
   readonly gridlines: { readonly text: string; readonly line: number } | null;
   /** `on` where its `data labels` line stands, else what that line says; null with none: no series but those that say so. */
   readonly labelled: { readonly text: string; readonly line: number } | null;
+  /** The end a bar chart draws its first category's bar at, as its `first at` line says; null with no such line: as it is. */
+  readonly firstAt: { readonly text: string; readonly line: number } | null;
   /** Where its categories' names stand, as its `labels:` line says; null with no such line: next to the axis. */
   readonly tickLabels: { readonly text: string; readonly line: number } | null;
   /** How its series stack, as its `stacked` or `100% stacked` line says; null with no such line: side by side. */

@@ -1,6 +1,7 @@
 // What a chart is given beside its data, as a line says it, in the same words in a workbook's charts.md and on a slide:
-// `legend: none`, `gridlines: none`, `data labels`, `value axis: 0 to 120`, `value axis title: "Tins"`. A colon after the
-// key or none, `no legend` for `legend: none`, and the ways people write a range are read as the folder's own form.
+// `legend: none`, `gridlines: none`, `data labels`, `value axis: 0 to 120`, `first at top`, each a part of the chart's line
+// or a line of its own under it. CHART_FORMS holds them all, so what one of the two reads the other does. A colon after
+// the key or none, `no legend` for `legend: none`, and the ways people write a range are read as the folder's own form.
 import type { ChartKind } from "@agentic-office/types";
 import type { SeriesAsks } from "./chart-series-asks.ts";
 import { chartNumber } from "./deck/chart-number.ts";
@@ -13,6 +14,11 @@ export type ChartSetting =
   | "second value axis"
   | "number format"
   | "title"
+  | "axes"
+  | "labels"
+  | "stacked"
+  | "first at"
+  | "alt"
   | "category axis title"
   | "value axis title"
   | "second value axis title";
@@ -20,6 +26,25 @@ export interface Setting {
   readonly key: ChartSetting;
   readonly value: string;
 }
+
+/** Each setting as a line writes it. */
+export const CHART_FORMS: Readonly<Record<ChartSetting, string>> = {
+  title: 'title "Tins by month"',
+  axes: 'axes "Month" / "Tins"',
+  "category axis title": 'category axis title "Month"',
+  "value axis title": 'value axis title "Tins"',
+  "second value axis title": 'second value axis title "Share"',
+  "value axis": "value axis 0 to 120",
+  "second value axis": "second value axis 0 to 1",
+  "number format": "values as #,##0.0",
+  "data labels": "data labels",
+  gridlines: "gridlines none",
+  legend: "legend top",
+  labels: "labels low",
+  stacked: "stacked",
+  "first at": "first at bottom",
+  alt: 'alt "Tins rose in May"',
+};
 
 const OFF = /^(?:none|no|off|hidden|hide|false|removed?)$/iu;
 const ON = /^(?:|on|yes|true|shown?|values?|all)$/iu;
@@ -29,7 +54,12 @@ const SECOND = "second(?:ary)?(?: value)? axis|right(?:-hand)? axis";
 const ENDS = new RegExp(`^(value axis|axis|y[- ]axis|${SECOND})(?::| range:?| scale:?)? (?!title\\b)(.+)$`, "iu");
 const AXIS_TITLE = new RegExp(`^(category axis|value axis|${SECOND}) title(?:: ?| |$)(.*)$`, "iu");
 const FORMAT = /^(?:number format:?|values as:?) (.+)$/iu;
-const TITLE = /^(?:chart )?title: ?(.*)$/iu;
+const TITLE = /^(?:chart )?title(?:: ?| (?="))(.*)$/iu;
+const AXES = /^axes:? (.+)$/iu;
+const STACKED = /^(?:(100 ?%|percent|full) )?stacked(?: (?:to )?(100 ?%))?(?:: ?(?:yes|on|true))?$/iu;
+const FIRST_AT = /^first(?: category| bar| item)?:? (?:at )?(?:the )?(top|bottom)$/iu;
+const LABELS = /^labels:? (.+)$/iu;
+const ALT = /^alt(?: text)?:? (.+)$/iu;
 
 /** Words for a legend's side, by the folder's own. */
 const SIDES: Readonly<Record<string, string>> = { below: "bottom", under: "bottom", above: "top", "top-right": "top right" };
@@ -59,6 +89,13 @@ function rangeOf(given: string): string {
 /** The setting a line or a part of one names, its key and value in the folder's form; null for one that names none. */
 export function settingOf(words: string): Setting | null {
   const s = words.trim();
+  const plain = [["axes", AXES], ["labels", LABELS], ["first at", FIRST_AT], ["alt", ALT]] as const;
+  for (const [key, form] of plain) {
+    const value = form.exec(s)?.[1]?.trim();
+    if (value !== undefined) return { key, value: key === "alt" || key === "axes" ? value : value.toLowerCase() };
+  }
+  const stacked = STACKED.exec(s);
+  if (stacked !== null) return { key: "stacked", value: (stacked[1] ?? stacked[2]) === undefined ? "stacked" : "100% stacked" };
   const not = NOT.exec(s)?.[1];
   if (not !== undefined) return /title/iu.test(not) ? { key: "title", value: "none" } : switched(not, "none");
   const on = SWITCH.exec(s);
@@ -106,11 +143,32 @@ export const isGridlines = (s: string): s is (typeof GRIDLINES)[number] => GRIDL
 
 /** Why a chart of `kind`, with or without a second value axis, has none of what a setting names; null where it does. */
 export function settingWhy(kind: ChartKind | null, second: boolean, key: ChartSetting): string | null {
-  if (kind === "pie" && /axis|gridlines/u.test(key)) return `a pie has no axes: take \`${key}\` off`;
+  if (kind === "pie" && /axis|axes|gridlines|^labels/u.test(key)) return `a pie has no axes: take \`${key}\` off`;
+  if (key === "first at" && kind !== null && kind !== "bar")
+    return `a ${kind} chart's first category stands at the left: \`first at\` says which end of a bar chart its first bar is at, so take it off`;
   return key.startsWith("second") && !second
     ? `no series stands on a second axis: write \`on second axis\` on the line of the one that should, or \`${key.replace("second ", "")}\``
     : null;
 }
+
+/** The words of `s` parted at each `by` outside quotes; `marks` are what quotes them. */
+export function parted(s: string, by: string, marks = '"'): string[] {
+  let mark = "";
+  for (let k = 0; k < s.length; k++) {
+    const c = s[k] ?? "";
+    if (mark !== "") mark = c === mark ? "" : mark;
+    else if (s.startsWith(by, k)) return [s.slice(0, k), ...parted(s.slice(k + by.length), by, marks)];
+    else if (marks.includes(c)) mark = c;
+  }
+  return [s];
+}
+
+/** Words in quotes without them; null for `none` and `untitled`. */
+export const unquoted = (s: string): string | null => {
+  const t = s.trim();
+  if (t === "none" || t === "untitled") return null;
+  return t.startsWith('"') && t.endsWith('"') && t.length >= 2 ? t.slice(1, -1) : t;
+};
 
 /** Whether each series' points are labelled: as the chart's line says, but where a series' own words say otherwise. */
 export const labelsAsked = (whole: boolean, series: readonly { readonly asks: SeriesAsks }[]): boolean[] =>

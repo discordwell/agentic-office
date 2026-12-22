@@ -2,7 +2,7 @@
 // new slides. Two spaces are one depth; a piece's children are the lines deeper than it, up to the next line at its
 // depth or above. An anchor the base knows as a piece starts a piece; any other a paragraph.
 import { headRule } from "@agentic-office/contracts/marks";
-import { chartDraft, chartLine, chartOf, type ChartDraft } from "./parse-chart.ts";
+import { altIn, chartDraft, chartLine, chartOf, chartOwn, ownSet, type ChartDraft } from "./parse-chart.ts";
 import {
   lineTail,
   noBoxWhy,
@@ -117,6 +117,11 @@ function child(draft: Draft, lines: readonly Line[], k: number, d: number, known
     draft.alt = { text: lineTail(l.s.slice(4).trimStart()), line: l.n };
     return 1;
   }
+  const alt = draft.chart === null || l.depth !== d + 1 ? null : altIn(l.s);
+  if (alt !== null) {
+    draft.alt = { text: alt, line: l.n };
+    return 1;
+  }
   if (draft.drawn !== null) {
     draft.drawn.push({ text: l.s, line: l.n });
     return 1;
@@ -196,16 +201,15 @@ const isA = (head: PieceHead, kind: "pieces" | "drawing"): boolean =>
 function pieceOf(block: readonly Line[], known: Known): PieceNode {
   const [first, ...rest] = block;
   if (first === undefined) throw new Error("an empty block");
-  const head = pieceHeadOf(first.s, known.size);
+  const typed = pieceHeadOf(first.s, known.size);
+  const charted = isChart(typed.label) || typed.kind === "chart" || (typed.kind === "placeholder" && /^chart\b/u.test(typed.text ?? ""));
+  const chart = charted ? chartDraft() : null;
+  const own = chart === null ? null : chartOwn(typed);
+  const head = own?.head ?? typed;
   const draft: Draft = {
     paras: [],
     rows: [],
-    chart:
-      isChart(head.label) ||
-      head.kind === "chart" ||
-      (head.kind === "placeholder" && /^chart\b/u.test(head.text ?? ""))
-        ? chartDraft()
-        : null,
+    chart,
     alt: null,
     altTitle: null,
     flags: [],
@@ -215,7 +219,8 @@ function pieceOf(block: readonly Line[], known: Known): PieceNode {
     drawn: isA(head, "drawing") ? [] : null,
   };
   for (let k = 0; k < rest.length;) k += child(draft, rest, k, first.depth, known);
-  const chart = draft.chart === null ? null : chartOf(draft.chart, known, head.anchor);
+  if (chart !== null && own !== null) ownSet(chart, own, first.n);
+  const alt = own?.parts.map(altIn).findLast((x) => x !== null) ?? null;
   const items: ItemNode[] = draft.items;
   return {
     ...head,
@@ -224,8 +229,8 @@ function pieceOf(block: readonly Line[], known: Known): PieceNode {
     depth: first.depth,
     paras: boxLines(draft.paras),
     rows: draft.rows,
-    chart,
-    alt: draft.alt,
+    chart: chart === null ? null : chartOf(chart, known, head.anchor),
+    alt: alt === null ? draft.alt : { text: alt, line: first.n },
     altTitle: draft.altTitle,
     flags: draft.flags,
     members: draft.members,

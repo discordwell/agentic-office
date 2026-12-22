@@ -1,6 +1,7 @@
 // What a chart is given beside its data, in a workbook and on a slide alike, each as a person switches it on or off in
 // Office: its title, its axes' titles, its gridlines, where its value axes start and end, and the values at its points.
 // Each undefined stays as the chart has it, or as a new chart is drawn.
+import type { ChartFirstAt } from "./sheet.ts";
 
 /** Which axes' gridlines a chart draws: across the values, across the categories, both or none. */
 export type ChartGridlines = "none" | "values" | "categories" | "both";
@@ -25,6 +26,8 @@ export interface ChartDress {
   readonly gridlines?: ChartGridlines;
   readonly ends?: AxisEnds;
   readonly secondEnds?: AxisEnds;
+  /** The end a bar chart draws its first category's bar at. */
+  readonly firstAt?: ChartFirstAt;
 }
 
 /** Whether each point of a named series has its value written at it. */

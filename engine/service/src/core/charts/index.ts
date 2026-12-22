@@ -34,6 +34,7 @@ export {
 } from "./layout.ts";
 export { asKept, inNewOrder, looksMoved, newInPlace, type LooksBy } from "./series-order.ts";
 export { axisTitleSplices, sideOf } from "./axis-title.ts";
+export { firstAtOf, firstAtSplices } from "./first-at.ts";
 export { dressed, endsSplices, gridlinesOf, type DressIn } from "./dress.ts";
 export { labelledSeries } from "./series-labels.ts";
 export { inkSplices, seriesInked } from "./series-ink.ts";

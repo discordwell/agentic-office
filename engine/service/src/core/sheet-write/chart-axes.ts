@@ -2,7 +2,7 @@
 // written into its part in place. The axis across is the category or date axis, or a scatter's value axis at the bottom
 // or top; the axis up is the other value axis.
 import type { ChartFirstAt, ChartLookIn, ChartTickLabels, PartName } from "@agentic-office/types";
-import { axisFormatSplice, axisTitleSplices, paintOf, readChart, sideOf, tickLabelSplice } from "../charts/index.ts";
+import { axisFormatSplice, axisTitleSplices, firstAtSplices, paintOf, readChart, sideOf, tickLabelSplice } from "../charts/index.ts";
 import type { PartPlan } from "../deck-write/parts.ts";
 import { childNamed } from "../refs/sheet-xml.ts";
 import { CHART } from "../sml/strict.ts";
@@ -29,32 +29,6 @@ function setVal(plan: PartPlan, part: PartName, t: XmlTokens, el: number, local:
   const a = k === undefined ? undefined : attributesOf(t, k).find((x) => x.name === "val");
   if (a !== undefined) plan.splice(part, { from: a.valueStart, to: a.valueEnd, text: val });
   return a !== undefined;
-}
-
-/**
- * A bar chart's first category put at the top (its category axis's orientation maxMin, the value axis crossing it at
- * its maximum, so the values stay at the bottom) or at the bottom (minMax, crossing at zero), as a new chart's are.
- */
-function setFirstAt(
-  plan: PartPlan,
-  part: PartName,
-  t: XmlTokens,
-  [across, up]: readonly [number, number | undefined],
-  at: ChartFirstAt,
-): void {
-  const scaling = childNamed(t, across, "scaling");
-  const orientation = at === "top" ? "maxMin" : "minMax";
-  // A scaling that states no orientation runs minMax; its orientation goes first among its children.
-  if (scaling !== undefined && !setVal(plan, part, t, scaling, "orientation", orientation)) {
-    const text = `<c:orientation xmlns:c="${CHART}" val="${orientation}"/>`;
-    const first = childElements(t, scaling)[0];
-    const name = tagName(t, scaling);
-    if (first !== undefined) {
-      const from = elementRange(t, first).from;
-      plan.splice(part, { from, to: from, text });
-    } else plan.splice(part, { ...elementRange(t, scaling), text: `<${name}>${text}</${name}>` });
-  }
-  if (up !== undefined) setVal(plan, part, t, up, "crosses", at === "top" ? "max" : "autoZero");
 }
 
 /** The first element down `locals` from `el`, each a child of the one before. */
@@ -146,5 +120,5 @@ export function setAxes(
   if (e.turn !== undefined) turnBars(plan, part, t, area, sets, e.turn);
   // Bars turned start where a new chart's do, unless the edit says the end.
   const first = e.firstAt ?? (e.turn === undefined ? undefined : e.turn === "bar" ? "top" : "bottom");
-  if (across !== undefined && first !== undefined) setFirstAt(plan, part, t, [across, up], first);
+  if (across !== undefined && first !== undefined) for (const s of firstAtSplices(t, across, up, first)) plan.splice(part, s);
 }

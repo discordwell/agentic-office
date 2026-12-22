@@ -47,6 +47,7 @@ function dressUnheld(chart: ChartNode, op: Record<string, unknown>): string[] {
       return said(asked !== undefined && asked !== (now === null ? null : plainOf(now)), `${k} axis title: ${now ?? "none"}`);
     }),
     ...said(grid !== undefined && grid !== (chart.gridlines?.text ?? GRIDLINES[0]), `gridlines: ${chart.gridlines?.text ?? GRIDLINES[0]}`),
+    ...said(field(dress, "firstAt") !== undefined && field(dress, "firstAt") !== chart.firstAt?.text, `first at ${chart.firstAt?.text ?? "neither end"}`),
     ...said(offEnds(field(dress, "secondEnds"), chart.secondAxis), `second value axis: ${chart.secondAxis?.text ?? "auto to auto"}`),
     ...listOf(op.seriesLabels).flatMap((l) => {
       const i = chart.series.findIndex((s) => plainOf(s.name) === field(l, "series"));

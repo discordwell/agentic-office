@@ -4,6 +4,7 @@ import type { ChartItem, ChartSeriesInput } from "@agentic-office/contracts";
 import type { ChartDress, ChartLegendAt, ChartLookIn } from "@agentic-office/types";
 import { placesAsked, seriesColour } from "../chart-series-asks.ts";
 import { endsOf, GRIDLINES, labelsAsked, settingWhy } from "../chart-settings.ts";
+import { chartEntries } from "./chart-lines.ts";
 import { lineWords, parseChart, type ChartLine, type ChartParts, type ChartsLayout } from "./charts.ts";
 import type { Problem, SheetEdit } from "./edits.ts";
 
@@ -228,12 +229,8 @@ export function chartsEdits(
   const problems: Problem[] = [];
   const seen = new Set<string>();
   const first = new Map<string, number>();
-  let sheet: string | null = null;
-  for (const [k, raw] of text.replace(/\n$/u, "").split("\n").entries()) {
-    const t = raw.trim();
-    if (t.startsWith("## ")) sheet = t.slice(3).trim();
-    if (t === "" || t.startsWith("#") || t === "(no charts)") continue;
-    const line = k + 1;
+  for (const { sheet, text: t, lines } of chartEntries(text)) {
+    const [line = 0] = lines;
     const n = /^chart (\d+):/u.exec(t)?.[1];
     const above = n === undefined ? undefined : first.get(`${sheet}!${n}`);
     if (above !== undefined) {
@@ -262,7 +259,7 @@ export function chartsEdits(
     const key = `${sheet}!${parsed.n ?? ""}`;
     const was = base.lines.get(key);
     seen.add(key);
-    const from = { file: PATH, lines: [line], before: was?.text ?? "", after: t };
+    const from = { file: PATH, lines, before: was?.text ?? "", after: t };
     if (parsed.n === null) {
       const added = addItem(parsed.parts);
       if (typeof added === "string") problems.push({ file: PATH, line, text: t, why: added });

@@ -103,6 +103,13 @@ function secondEnds({ file, base, now }: Asked, problems: Problem[]): DressAsk[]
   return [{ line, what: `second value axis set: ${is.min ?? "auto"} to ${is.max ?? "auto"}`, op: { dress: { secondEnds: is } } }];
 }
 
+/** The end a bar chart's first bar is asked at; a line taken out leaves it where it is. */
+function firstAsk({ base, now }: Asked): DressAsk[] {
+  const is = now.firstAt;
+  if (is === null || is.text === base.firstAt?.text) return [];
+  return [{ line: is.line, what: `first bar set at the ${is.text}`, op: { dress: { firstAt: is.text } } }];
+}
+
 function labelsAsk({ file, base, now, fresh }: Asked, problems: Problem[]): DressAsk[] {
   const said = now.labelled?.text ?? "none";
   if (said !== "on" && said !== "none") {
@@ -147,11 +154,13 @@ export function dressAsks(a: Asked, problems: Problem[]): DressAsk[] {
   };
   const grid = a.now.gridlines !== null && none("gridlines", a.now.gridlines.line);
   const ends = a.now.secondAxis !== null && none("second value axis", a.now.secondAxis.line);
+  const first = a.now.firstAt !== null && none("first at", a.now.firstAt.line);
   return [
     ...titleAsk(a),
     ...axisTitleAsks(a, none),
     ...(grid || (a.kind === "pie" && a.now.gridlines === null) ? [] : gridAsk(a, problems)),
     ...(ends ? [] : secondEnds(a, problems)),
+    ...(first ? [] : firstAsk(a)),
     ...labelsAsk(a, problems),
   ];
 }

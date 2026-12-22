@@ -9,6 +9,7 @@ import { spliceXml, type XmlSplice } from "../xml/patch.ts";
 import { tokenizeXml, type XmlTokens } from "../xml/tokenize.ts";
 import { axisTitleSplices, sideOf } from "./axis-title.ts";
 import { secondValueAxis } from "./combine.ts";
+import { firstAtSplices } from "./first-at.ts";
 import { valueFormatsOf } from "./format.ts";
 import type { ChartRead } from "./model.ts";
 import { chartTitleXml } from "./new.ts";
@@ -170,6 +171,7 @@ export function dressed(xml: string, d: DressIn, { paint, themed }: { readonly p
   return spliceXml(xml, [
     ...ends,
     ...drawnAgain(t, read, axes, d),
+    ...(d.firstAt === undefined || axes.category === undefined ? [] : firstAtSplices(t, axes.category, axes.value, d.firstAt)),
     ...(d.gridlines === undefined ? [] : gridSplices(t, axes, d.gridlines, paint)),
     ...(d.axisTitles === undefined ? [] : titlesSplices(t, axes, d.axisTitles, { paint: own, size })),
     ...(d.title === undefined ? [] : chartTitleSplices(t, d.title, own, titleSize(size("category axis")))),

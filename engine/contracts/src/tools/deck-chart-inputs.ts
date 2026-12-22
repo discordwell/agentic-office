@@ -66,6 +66,7 @@ export const ChartDressSchema: Schema<ChartDress> = z.strictObject({
   gridlines: opt(z.enum(["none", "values", "categories", "both"])),
   ends: opt(ends),
   secondEnds: opt(ends),
+  firstAt: opt(z.enum(["top", "bottom"])),
 });
 /** Whether a named series' values are written at its points. */
 export const NamedLabelsSchema: Schema<NamedLabels> = z.strictObject({ series: z.string(), shown: z.boolean() });

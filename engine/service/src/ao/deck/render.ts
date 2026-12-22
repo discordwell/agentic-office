@@ -274,6 +274,7 @@ export function chartLines(c: ChartView, depth: number, look: ChartLook | null =
     ...(look === null || look.gridlines === "" ? [] : [`${inner}gridlines: ${look.gridlines}`]),
     ...(look?.values === true ? [`${inner}data labels`] : []),
     ...(look === null || look.stack === "" ? [] : [`${inner}${look.stack}`]),
+    ...(look === null || look.firstAt === "" ? [] : [`${inner}first at ${look.firstAt}`]),
     ...(look === null || look.labels === "" ? [] : [`${inner}labels: ${look.labels}`]),
     ...(c.legend === null ? [] : [`${inner}legend: ${c.legend}`]),
     ...(look === null || look.sizes === "" ? [] : [`${inner}${SIZES_KEY}: ${look.sizes}`]),

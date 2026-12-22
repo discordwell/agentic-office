@@ -9,6 +9,7 @@ import type { OpenDocument } from "@agentic-office/contracts";
 import {
   categoryAxis,
   chartTextSizes,
+  firstAtOf,
   gridlinesOf,
   kindOfPlaces,
   labelledSeries,
@@ -48,6 +49,8 @@ export interface ChartLook {
   readonly values: boolean;
   /** Its `stacked` or `100% stacked` line; "" where its series stand side by side. */
   readonly stack: string;
+  /** The `first at` line's end of a bar chart, `bottom`; "" for any other chart. */
+  readonly firstAt: string;
   /** The `labels:` line's value, `low`; "" where its categories' names stand next to the axis, or it draws none. */
   readonly labels: string;
 }
@@ -90,5 +93,5 @@ export function chartLookOf(doc: OpenDocument, p: PieceModel): ChartLook | null 
   const at = across === undefined ? "nextTo" : tickLabelsAt(x.xml.tokens, across.el);
   const labels = at === "nextTo" ? "" : at;
   const gridlines = lines === null || lines === GRIDLINES[0] ? "" : lines;
-  return { sizes, colours, asks, format: format === "General" ? "" : format, axis, second, gridlines, values, stack, labels };
+  return { sizes, colours, asks, format: format === "General" ? "" : format, axis, second, gridlines, values, stack, firstAt: firstAtOf(x.xml.tokens, read) ?? "", labels };
 }
