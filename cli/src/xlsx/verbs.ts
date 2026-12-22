@@ -75,6 +75,7 @@ import { xlsxReceipt } from "./receipt.ts";
 import { filesKept, renamesFirst } from "./renames-first.ts";
 import { linesPut } from "./lines-put.ts";
 import { rowsPut } from "./rows-put.ts";
+import { signsPut } from "./signs-put.ts";
 import type { Sent } from "./send.ts";
 import { workedOutAgain } from "./stale.ts";
 import { sortsLast, withSorts, type Last } from "./sorts-last.ts";
@@ -187,7 +188,7 @@ async function saved(
   const put = before === null ? linesPut(p, now.layout, typed) : [];
   const changed = unsavedOf(p, base);
   const seen = new Map(changed.map((path) => [path, nowText(p, path)] as const));
-  const rows = [...(before?.notes ?? []), ...put, ...rowsPut(p, now.layout, seen)];
+  const rows = [...(before?.notes ?? []), ...put, ...signsPut(p, now.layout, seen), ...rowsPut(p, now.layout, seen)];
   const text = (path: string): string | null => nowText(p, path);
   const turn: Turn = { p, h, base, now: now.layout, wrote: text, env, limit, layoutMs };
   const s: Saving = { p, env, base, first: before?.base ?? base, now: now.layout, changed, seen, notes: rows };

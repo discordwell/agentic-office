@@ -28,6 +28,7 @@ import { listsBeside, type Unwritten } from "./lists-beside.ts";
 import { namedTwice } from "./named-twice.ts";
 import { onHiddenGone, onHiddenLine } from "./hidden-lines.ts";
 import { onMergeLine, onMergesGone } from "./merge-line.ts";
+import { boldSigns } from "./bold-signs.ts";
 import { linksParted } from "./links.ts";
 import { keyed, laidOut, lineKey, namesAdded, newKey, onNewLine, stayNote } from "./new-lines.ts";
 import { headRead, headsOf } from "./own-lines.ts";
@@ -338,5 +339,6 @@ export function sheetEdits(
   wordsTaken(c, writtenWhole(c));
   inDeletedLines(c);
   splitMerges(c);
-  return { edits: linksParted(c.edits), problems: c.problems, notes: c.notes, sorts: c.sorts };
+  const bold = boldSigns(c.edits);
+  return { edits: linksParted(bold.edits), problems: c.problems, notes: [...c.notes, ...bold.notes], sorts: c.sorts };
 }
