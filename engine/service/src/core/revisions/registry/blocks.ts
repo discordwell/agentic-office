@@ -1,5 +1,5 @@
-// The block each revision sits in: the nearest element above it that a view block shows (a paragraph, a table, a row,
-// a block control), else the block before it in its part, as the projection carries a deleted paragraph's changes to
+// The block each revision sits in: the nearest element above it that a view block shows (a paragraph, an object on a
+// line of its own as a text box, a table, a row, a block control), else the block before it in its part, as the projection carries a deleted paragraph's changes to
 // the block before. The body's last section properties belong to no block.
 import type { AnchorId, PartName } from "@agentic-office/types";
 import type { BoundDoc } from "../../anchors/bind.ts";
@@ -43,6 +43,7 @@ export function blockIndex(bound: BoundDoc): BlockIndex {
     s.story.blocks.forEach((b, i) => {
       const token = sourceToken(b.source);
       const anchor = s.anchors[i];
+      if (anchor !== undefined && b.source.k === "object") entry.at.set(b.source.piece.el, anchor);
       if (anchor !== undefined && !entry.at.has(token)) {
         entry.at.set(token, anchor);
         entry.order.push(token);

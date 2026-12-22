@@ -123,6 +123,15 @@ describe("a text box's words changed in its quotes", () => {
     expect(mainXml(file, "/word/header1.xml")).toContain("Dunmarrow");
   });
 
+  it("are the ones a receipt shows beside a decision, not the paragraph the box hangs on", async () => {
+    const file = guide(para(run("Moorings"), boxRun(COVER)));
+    expect((await saved(file, "Skelby", "Dunmarrow", "--track", "--author", "Wrenna Orde", "--close")).exit).toBe(0);
+    const settled = await saved(file, "↳ pending", "↳ reject");
+    expect(settled.exit, settled.text).toBe(0);
+    expect(settled.text).toMatch(/line 3: rejected .* now: .*"Skelby Boat Club"/u);
+    expect(settled.text).not.toMatch(/now: .*Moorings/u);
+  });
+
   it("leave a paragraph empty where its quotes are", async () => {
     const file = guide(para(boxRun(COVER)));
     const said = await saved(file, ' · "Season guide 2041"', ' · ""');
