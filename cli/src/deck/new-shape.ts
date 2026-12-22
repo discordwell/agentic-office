@@ -70,7 +70,7 @@ export function newShape(c: ShapeAt, at: At & { readonly line: number }, p: Piec
   const key = pieceKey(c.file, p.line);
   const place = { ...c, line: p.line, key };
   const box = { preset: presetNamed(name), x: b.x, y: b.y, w: b.w, h: b.h };
-  const words = texts.length === 0 ? "" : `: ${q(texts.join(" / "))}`;
+  const words = texts.length === 0 ? "" : `: ${q(lines.map((x) => x.said).join(" / "))}`;
   const like = texts.length === 0 ? undefined : likeFor(c, p);
   if (like !== undefined) {
     const from = like.anchor ?? "";

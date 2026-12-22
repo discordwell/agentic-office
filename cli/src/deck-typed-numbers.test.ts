@@ -1,6 +1,6 @@
-// A number typed before a new line's words is its words, as on a line that exists: a new box of `1. `, `2. ` lines
-// keeps its numbers on the slide and in the receipt. In a box the deck numbers, a new line's typed number is the
-// marker the folder shows, so the deck's own numbering draws it once.
+// A number typed before a new line's words is drawn once: a new box of `1. `, `2. ` lines is a numbered list on the
+// slide, as PowerPoint makes of them, and keeps its numbers in the receipt. In a box the deck numbers, a new line's
+// typed number is the marker the folder shows, so the deck's own numbering draws it once.
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, expect, it } from "vitest";
@@ -11,14 +11,21 @@ import { removeCopies, written } from "./testing/files.ts";
 
 afterEach(removeCopies);
 
-/** Slide 2's runs' words, in order. */
-function wordsOn(file: string): string[] {
+function slideTwo(file: string): string {
   const opened = openPackage(new Uint8Array(readFileSync(file)), DEFAULT_LIMITS, ["presentation"]);
   if (!opened.ok) throw new Error("the deck does not open");
   const read = partXml(opened.doc, "/ppt/slides/slide2.xml");
-  const xml = read?.ok === true ? read.xml.text : "";
-  return [...xml.matchAll(/<a:t>([^<]*)<\/a:t>/gu)].map((m) => m[1] ?? "");
+  return read?.ok === true ? read.xml.text : "";
 }
+
+/** Slide 2's runs' words, in order. */
+const wordsOn = (file: string): string[] => [...slideTwo(file).matchAll(/<a:t>([^<]*)<\/a:t>/gu)].map((m) => m[1] ?? "");
+
+/** The numbering of each of slide 2's paragraphs whose words `find` matches. */
+const numbersOn = (file: string, find: RegExp): string[] =>
+  [...slideTwo(file).matchAll(/<a:p>[^]*?<\/a:p>/gu)]
+    .filter(([p]) => find.test(p))
+    .map(([p]) => /<a:buAutoNum type="(\w+)"/u.exec(p)?.[1] ?? "none");
 
 const BOX = "text box · x 0.90 y 2.00 w 11.50 h 3.00 · text 16 pt";
 
@@ -41,10 +48,12 @@ it("keeps the numbers typed before a new box's lines", async () => {
   expect({
     said: /a text box added: "1\. notes on ferns \/ 2\. mosses of the north"/u.test(saved.text),
     drawn: wordsOn(file).filter((w) => /ferns|mosses/u.test(w)),
+    numbered: numbersOn(file, /ferns|mosses/u),
     folder: readFileSync(slidePath(file, 2), "utf8").split("\n").filter((l) => /ferns|mosses/u.test(l)).map((l) => l.replace(/\{[a-z0-9]+\} /u, "")),
   }).toEqual({
     said: true,
-    drawn: ["1. notes on ferns", "2. mosses of the north"],
+    drawn: ["notes on ferns", "mosses of the north"],
+    numbered: ["arabicPeriod", "arabicPeriod"],
     folder: ["  1. notes on ferns", "  2. mosses of the north"],
   });
 });

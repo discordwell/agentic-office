@@ -268,7 +268,7 @@ export function blockChanges(c: BlockCtx, p: PieceNode, problems: Problem[]): Ch
     const pt = sizeOf(p);
     const add = change(
       at,
-      `a text box added${centredSaid(p.box)}: ${q(lines.map((x) => x.text).join(" / "))}`,
+      `a text box added${centredSaid(p.box)}: ${q(lines.map((x) => x.said).join(" / "))}`,
       "doc.insert",
       {
         anchor: c.slide,

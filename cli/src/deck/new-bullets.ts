@@ -14,14 +14,16 @@ interface Drawn {
 }
 interface Line extends Drawn {
   readonly text: string;
+  /** Its words with the number typed before them, as the receipt says them. */
+  readonly said: string;
 }
 
 /** A new piece's lines of words, the one on its own line first, each without the bullet or number typed before it. */
 export function linesOf(p: PieceNode): Line[] {
   const lead = p.text === null || p.text === "" ? null : typedBullet(p.text);
   return [
-    ...(lead === null ? [] : [{ text: lead.words, level: 1, bullet: lead.bullet ? BULLET : "none" }]),
-    ...p.paras.map((x) => ({ text: unnumbered(x), level: x.level, bullet: bulletAsked(x).bullet ?? "none" })),
+    ...(lead === null ? [] : [{ text: lead.words, said: lead.words, level: 1, bullet: lead.bullet ? BULLET : "none" }]),
+    ...p.paras.map((x) => ({ text: unnumbered(x), said: x.text, level: x.level, bullet: bulletAsked(x).bullet ?? "none" })),
   ];
 }
 
