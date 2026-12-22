@@ -75,3 +75,22 @@ describe("the spaces beside a line break typed in a deck", () => {
     expect(shown(file)[0]).toBe("The slipway / opens at ten");
   });
 });
+
+describe("a line break typed as the tag <br>", () => {
+  it("is the ↵ of a new slide's lines and of a cell of a table that stands", async () => {
+    const file = await deckWith("The slipway<br>opens at nine", "- Bring a line<br/>and a hook", "- Hours: <br /> nine to five");
+    expect(shown(file)).toEqual(["The slipway/opens at nine", "Bring a line/and a hook", "Hours: /nine to five"]);
+    const table = await deckWith("Berths", "table", "  | Berth | Boat |", "  | Three | Heron |");
+    await put(table, "} Heron |", "} Heron<br>and tender |");
+    expect(shown(table)).toContain("Heron/and tender");
+  });
+
+  it("stays the slide's words where the deck's own hold it", async () => {
+    const file = await deckWith("The tag XX ends a line", "- One line");
+    const xx = (x: string): string => x.replace("tag XX ends", "tag &lt;br&gt; ends");
+    writeFileSync(file, partsRewritten(new Uint8Array(readFileSync(file)), (d) => d.slides.slice(1, 2).map((x) => x.part), xx));
+    await ao("open", file, "--fresh");
+    await put(file, "ends a line", "breaks a line");
+    expect(shown(file)[0]).toBe("The tag &lt;br&gt; breaks a line");
+  });
+});
