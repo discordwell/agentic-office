@@ -9,6 +9,8 @@ export interface ContentsLinks {
   /** The old entries are links; their page numbers are fields. */
   readonly linked: boolean;
   readonly paged: boolean;
+  /** The bookmarks the entry in paragraph `entry` leads to. */
+  readonly of: (entry: number) => readonly string[];
   /** The bookmark an entry of the heading in paragraph `heading` leads to, or null. */
   readonly to: (heading: number) => string | null;
 }
@@ -43,17 +45,25 @@ export function contentsLinks(
   bookmarks: ReadonlyMap<number, readonly string[]>,
 ): ContentsLinks {
   const links: string[] = [];
-  let code = "";
-  for (const p of f.paras)
+  const pages: string[] = [];
+  const by = new Map<number, string[]>();
+  for (const p of f.paras) {
+    const own: string[] = [];
+    let code = "";
     for (let i = p.at; i < (n.t.pair[p.at] ?? p.at); i++) {
       if (n.name[i] === "w:hyperlink" && n.t.kind[i] === TOKEN.start)
-        links.push(attr(n, i, "w", "anchor") ?? "");
+        own.push(attr(n, i, "w", "anchor") ?? "");
       if (n.name[i] === "w:instrText") code += textContent(n.t, i);
     }
-  links.push(...[...code.matchAll(LINK)].map((m) => m[1] ?? ""));
-  const pages = [...code.matchAll(PAGE)].map((m) => m[1] ?? "");
-  const held = new Set([...links, ...pages].filter((x) => x !== ""));
+    own.push(...[...code.matchAll(LINK)].map((m) => m[1] ?? ""));
+    const page = [...code.matchAll(PAGE)].map((m) => m[1] ?? "");
+    links.push(...own);
+    pages.push(...page);
+    by.set(p.at, [...new Set([...own, ...page])].filter((x) => x !== ""));
+  }
+  const held = new Set([...by.values()].flat());
   return {
+    of: (entry) => by.get(entry) ?? [],
     linked: links.some((x) => x !== ""),
     paged: pages.length > 0,
     to: (heading) => {

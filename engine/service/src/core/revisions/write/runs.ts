@@ -36,6 +36,11 @@ export interface RunWork {
   readonly drop?: boolean;
 }
 
+/** What a child of a run shows, in match offsets: text an edit may cut, or one character. */
+export type RunSeg =
+  | Pick<TextSeg, "k" | "from" | "to" | "text">
+  | Pick<CharSeg, "k" | "from" | "to">;
+
 interface Unit {
   readonly from: number;
   readonly to: number;
@@ -90,7 +95,7 @@ function unitsOf(
   n: Named,
   w: W,
   work: RunWork,
-  segs: ReadonlyMap<number, TextSeg | CharSeg>,
+  segs: ReadonlyMap<number, RunSeg>,
 ): Unit[] {
   const units: Unit[] = [];
   let pos = -1;
@@ -148,7 +153,7 @@ export function rewriteRun(
   n: Named,
   w: W,
   work: RunWork,
-  segs: ReadonlyMap<number, TextSeg | CharSeg>,
+  segs: ReadonlyMap<number, RunSeg>,
   ids: RevisionIds,
   stamp: TurnStamp,
 ): string {

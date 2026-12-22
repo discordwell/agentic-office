@@ -247,7 +247,7 @@ function contentsLine(entries: boolean, pages: PagesOutcome, tracked: boolean): 
   const wrote = entries || (pages.k === "checked" && pages.wrote);
   return line === null || !wrote || !tracked
     ? line
-    : `${line} That is tracked too: the old list is struck and the new one inserted.`;
+    : `${line} That is tracked too, each entry on its own.`;
 }
 
 function updateLine(entries: boolean, pages: PagesOutcome): string | null {

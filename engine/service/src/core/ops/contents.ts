@@ -1,42 +1,39 @@
 // update_toc resolved and written: Word's Update Table on each table of contents of the body whose entries no longer
-// match the headings its switches collect (contents/). Each entry goes in its level's TOC style with the look of the
-// old entry of that level. Written as Word writes an update with Track Changes on: the field's paragraphs deleted and
-// rebuilt ones inserted after them, the field whole in them, begin to end; direct mode accepts it.
+// match the headings its switches collect (contents/). An entry that stays is changed where it stands and a new one goes
+// in the style and the look of the old entry of its level, else in its level's TOC style (contents-lines.ts). Where the field's own
+// paragraphs cannot stay, as when it is to show no entry, they are struck and rebuilt ones inserted after them, the
+// field whole in them, begin to end. Direct mode accepts what is written tracked.
 import type { ReceiptNote } from "@agentic-office/contracts";
 import type { AnchorId, ContentsHeld, OpId, PartName, UpdateToc } from "@agentic-office/types";
 import { mintForOp } from "../anchors/mint.ts";
-import { showsNow, wantedEntries } from "../contents/entries.ts";
-import { tocFields, type TocField } from "../contents/fields.ts";
-import { heldFor } from "../contents/held.ts";
+import { showsNow, wantedEntries, type Entry } from "../contents/entries.ts";
+import type { OldEntry, TocField } from "../contents/fields.ts";
+import { contentsIn, heldFor } from "../contents/held.ts";
 import { bookmarksByPara, contentsLinks } from "../contents/links.ts";
 import { pageLabels } from "../contents/pages.ts";
 import { replaceParts } from "../opc/index.ts";
 import { viewOf } from "../projection/view.ts";
 import { deletedParagraph } from "../revisions/write/runs.ts";
-import { closeRevision, markRevision, newRun, openRevision, wAt } from "../revisions/write/xml.ts";
+import { idFloor, RevisionIds } from "../revisions/write/index.ts";
+import { wAt } from "../revisions/write/xml.ts";
 import type { Definition } from "../styles/define.ts";
-import { paragraphStyleName } from "../styles/index.ts";
 import { child, children, type Named, type WDoc, type WPara } from "../wml/index.ts";
-import { elementRange, escapeText, spliceXml } from "../xml/index.ts";
+import { elementRange, spliceXml, type XmlSplice } from "../xml/index.ts";
+import { linesOf, type Line, type NewPara } from "./contents-lines.ts";
 import { entryRuns, mark, opened, type EntryLook } from "./contents-runs.ts";
+import { apart, entrySplices, markSplices, paragraphXml, type Hand, type NewMark } from "./contents-written.ts";
 import { found, ownBy, refuse, type Context, type Found } from "./targets.ts";
 import { firstRun, tabRunLooks } from "./usual.ts";
 import { markFor, partOf, type Writer } from "./writer.ts";
 
-/** A rebuilt paragraph: its properties' children and its runs, as the part writes them. */
-interface NewPara {
-  readonly pPr: string;
-  readonly runs: string;
-}
-
 export interface ContentsField {
   readonly part: PartName;
-  readonly old: readonly WPara[];
-  /** The old paragraphs' blocks; empty where a control holds the field and `control` names it. */
-  readonly blocks: readonly { readonly anchor: AnchorId; readonly text: string }[];
+  readonly field: TocField;
+  readonly update: Update;
+  /** The old paragraphs' blocks, by paragraph; none where a control holds the field and `control` names it. */
+  readonly blocks: ReadonlyMap<WPara, { readonly anchor: AnchorId; readonly text: string }>;
   readonly control: AnchorId | null;
-  readonly paras: readonly NewPara[];
-  /** Each rebuilt paragraph's text as the view reads it. */
+  /** The text of each paragraph that stands after the update, as the view reads it. */
   readonly texts: readonly string[];
 }
 
@@ -100,9 +97,9 @@ function lookOf(
   const pPr = any === null ? -1 : child(n, any.para.at, "w:pPr");
   const own = pPr < 0 ? -1 : child(n, pPr, "w:pStyle");
   let props = kept(n, pPr, ["w:pStyle", "w:rPr", "w:pPrChange", "w:sectPr"]);
-  if (same === null || own < 0)
+  if (same !== null) props = `${own < 0 ? "" : source(n, own)}${props}`;
+  else
     props = `<${w.el("pStyle")} ${w.el("val")}="${tocStyle(c, level, defines)}"/>${props}`;
-  else props = `${source(n, own)}${props}`;
   const run = any === null ? -1 : firstRun(n, any.para.at);
   const words = kept(n, run < 0 ? -1 : child(n, run, "w:rPr"), ["w:rPrChange"]);
   const tabs = (any === null ? [] : tabRunLooks(n, any.para.at)).map((look) =>
@@ -116,9 +113,39 @@ function lookOf(
   };
 }
 
+/** What an update makes of a field's paragraphs: each of them line by line, or, `lines` null, all struck and rebuilt. */
+interface Update {
+  readonly lines: readonly Line[] | null;
+  readonly paras: readonly NewPara[];
+  readonly marks: readonly NewMark[];
+}
+
+/** The names of bookmarks to make for headings that hold none their entries can lead to, as Word names its own. */
+class Marks {
+  readonly made = new Map<number, string>();
+  private last: number;
+
+  constructor(bookmarks: ReadonlyMap<number, readonly string[]>) {
+    const numbers = [...bookmarks.values()].flat().map((x) => Number(/^_Toc(\d{1,15})$/u.exec(x)?.[1] ?? 0));
+    this.last = Math.max(FIRST_MARK, ...numbers);
+  }
+
+  of(heading: number): string {
+    const name = this.made.get(heading) ?? `_Toc${++this.last}`;
+    this.made.set(heading, name);
+    return name;
+  }
+}
+
+const FIRST_MARK = 200000000;
+
+/** Whether paragraph `p`'s mark is struck. */
+const struck = (n: Named, p: number): boolean =>
+  child(n, child(n, child(n, p, "w:pPr"), "w:rPr"), "w:del") >= 0;
+
 /**
- * The field's rebuilt paragraphs, the runs beside it kept where they stood, or null when they read as its paragraphs
- * do now; with the entries whose page numbers no layout checked counted into `unchecked`.
+ * What the field becomes, or null when it reads as its paragraphs do now; with the entries whose page numbers no layout
+ * checked counted into `unchecked`.
  */
 function rebuilt(
   c: Context,
@@ -126,22 +153,46 @@ function rebuilt(
   f: TocField,
   held: ContentsHeld,
   bookmarks: ReadonlyMap<number, readonly string[]>,
+  names: Marks,
   pages: { readonly labels: readonly (string | null | undefined)[]; readonly laid: boolean },
   defines: Definition[],
   unchecked: { held: number; unnumbered: number },
-): NewPara[] | null {
+): Update | null {
   const want = wantedEntries(f, c.wdoc.sheet, bodyBlocks(c), pages.labels, pages.laid, held);
   if (showsNow(f, want.entries)) return null;
   unchecked.held += want.held;
   unchecked.unnumbered += want.unnumbered;
   const w = wAt(n.t, f.paras[0]?.at ?? 0);
+  const links = contentsLinks(n, f, bookmarks);
+  const marks: NewMark[] = [];
+  const to = (heading: number): string | null => {
+    const own = links.to(heading);
+    if (own !== null || heading < 0 || !(links.linked || links.paged)) return own;
+    const name = names.of(heading);
+    if (!marks.some((m) => m.para === heading)) marks.push({ para: heading, name });
+    return name;
+  };
+  const make = (e: Entry): NewPara => {
+    const look = lookOf(c, n, w, f, e.level, defines);
+    return { pPr: look.pPr, runs: entryRuns(w, e, look, { ...links, to }) };
+  };
+  const headings = new Set(want.entries.map((e) => e.heading));
+  const home = new Map([...bookmarks].flatMap(([p, own]) => own.map((name) => [name, p] as const)));
+  const known = f.entries.some((e) => links.of(e.para.at).some((name) => home.has(name)));
+  const leads = (old: OldEntry, e: Entry): boolean =>
+    links.of(old.para.at).every((name) => {
+      const at = home.get(name);
+      return at === undefined ? !known : at === e.heading || !(headings.has(at) || struck(n, at));
+    });
+  const lines = apart(n, f) ? linesOf(f, want.entries, leads, make) : null;
+  if (lines !== null) return { lines, paras: [], marks };
+  marks.length = 0;
   const begin = `${f.before}${opened(w, f.instr)}`;
   const none = { level: 1, words: NONE, page: "", heading: -1 };
-  const lines = want.entries.length === 0 ? [none] : want.entries;
-  const links = contentsLinks(n, f, bookmarks);
-  const out: NewPara[] = lines.map((e, k) => {
-    const look = lookOf(c, n, w, f, e.level, defines);
-    return { pPr: look.pPr, runs: `${k === 0 ? begin : ""}${entryRuns(w, e, look, links)}` };
+  const entries = want.entries.length === 0 ? [none] : want.entries;
+  const out = entries.map((e, k): NewPara => {
+    const made = make(e);
+    return k === 0 ? { ...made, runs: `${begin}${made.runs}` } : made;
   });
   // Word ends a table of contents in a paragraph of its own where the field's end stood alone.
   const last = f.paras.at(-1);
@@ -157,37 +208,67 @@ function rebuilt(
       pPr: out[end]?.pPr ?? "",
       runs: `${out[end]?.runs ?? ""}${mark(w, "end")}${f.after}`,
     };
-  return out;
+  return { lines: null, paras: out, marks };
 }
 
 const bodyBlocks = (c: Context) =>
   c.bound.stories.find((s) => s.story.scope === "body")?.story.blocks ?? [];
 
-const paragraph = (w: W, p: NewPara, mark: string, runs: string): string =>
-  `<${w.el("p")}><${w.el("pPr")}>${p.pPr}${mark}</${w.el("pPr")}>${runs}</${w.el("p")}>`;
+/** The splices of a field's update in the part that holds it, `gone` writing a paragraph struck. */
+function updateSplices(
+  n: Named,
+  f: TocField,
+  u: Update,
+  hand: Hand,
+  gone: (para: WPara) => readonly XmlSplice[],
+): XmlSplice[] {
+  const last = f.paras.at(-1);
+  if (last === undefined) return [];
+  const w = wAt(n.t, last.at);
+  const put = (after: WPara, paras: readonly NewPara[]): XmlSplice => {
+    const at = elementRange(n.t, after.at).to;
+    return { from: at, to: at, text: paras.map((p) => paragraphXml(w, p, hand)).join("") };
+  };
+  if (u.lines === null) return [...f.paras.flatMap(gone), put(last, u.paras)];
+  let after = last;
+  return u.lines.flatMap((line, k) => {
+    if (line.k === "new") {
+      // Several new ones side by side go in as one splice, in their order.
+      const before = u.lines?.[k - 1];
+      if (before?.k === "new") return [];
+      const next = u.lines?.slice(k) ?? [];
+      const until = next.findIndex((x) => x.k !== "new");
+      return [put(after, (until < 0 ? next : next.slice(0, until)).filter((x) => x.k === "new"))];
+    }
+    after = line.para;
+    return line.k === "gone" ? gone(line.para) : entrySplices(n, f, line, hand);
+  });
+}
 
-/** The texts the view reads for the rebuilt paragraphs, from a draft that holds them in place of the old. */
+/**
+ * The words of the blocks that stand after the update, in order, from a draft that holds it; `blocks` has those of now,
+ * none for an entry struck before.
+ */
 function textsOf(
   c: Context,
   part: PartName,
   n: Named,
   f: TocField,
-  paras: readonly NewPara[],
+  u: Update,
+  blocks: ContentsField["blocks"],
 ): string[] | null {
-  const first = f.paras[0];
-  const last = f.paras.at(-1);
-  if (first === undefined || last === undefined) return null;
-  const w = wAt(n.t, first.at);
-  const xml = paras.map((p) => paragraph(w, p, "", p.runs)).join("");
-  const at = { from: elementRange(n.t, first.at).from, to: elementRange(n.t, last.at).to };
-  const r = replaceParts(c.state.doc, [
-    { part, text: spliceXml(n.t.source, [{ ...at, text: xml }]) },
-  ]);
+  const first = f.paras.find((p) => blocks.has(p));
+  if (first === undefined) return null;
+  const hand = { ids: new RevisionIds(idFloor(c.state.doc)), stamp: c.stamp, tracked: false };
+  const splices = updateSplices(n, f, u, hand, (p) => [{ ...elementRange(n.t, p.at), text: "" }]);
+  splices.sort((a, b) => a.from - b.from || a.to - b.to);
+  const r = replaceParts(c.state.doc, [{ part, text: spliceXml(n.t.source, splices) }]);
   if (!r.ok) return null;
-  const before = c.bound.stories.find((s) => s.story.scope === "body")?.story.blocks ?? [];
-  const from = before.findIndex((b) => b.source.k === "p" && b.source.para.at === first.at);
+  const from = bodyBlocks(c).findIndex((b) => b.source.k === "p" && b.source.para.at === first.at);
   const now = viewOf(r.doc).stories.find((s) => s.scope === "body")?.blocks ?? [];
-  return now.slice(from, from + paras.length).map((b) => (b.body.k === "text" ? b.body.text : ""));
+  const stays = (l: Line): boolean => l.k === "new" || (l.k !== "gone" && blocks.has(l.para));
+  const stay = u.lines === null ? u.paras.length : u.lines.filter(stays).length;
+  return now.slice(from, from + stay).map((b) => (b.body.k === "text" ? b.body.text : ""));
 }
 
 export function resolveContents(
@@ -201,41 +282,42 @@ export function resolveContents(
   if (story === undefined || bound === undefined)
     return refuse({ code: "no_change", index, why: "same_text" });
   const n = story.named;
-  const name = (p: WPara): string => paragraphStyleName(c.wdoc.sheet, p.styleId);
   const drawn = new Map((op.pages ?? []).map((p) => [p.anchor, p.page]));
   const labels = pageLabels(n, bound.story.blocks, bound.anchors, drawn);
   const pages = { labels, laid: op.pages !== undefined };
   const defines: Definition[] = [];
   const fields: ContentsField[] = [];
   const unchecked = { held: 0, unnumbered: 0 };
-  const all = tocFields(n, story.blocks, name);
+  const all = contentsIn(story, c.wdoc.sheet, bound.story.blocks);
   const bookmarks = bookmarksByPara(n);
+  const names = new Marks(bookmarks);
   for (const f of all) {
     const held = heldFor(op.held ?? [], f, all);
     if (f.unsupported !== null || held.off !== null) continue;
-    const paras = rebuilt(c, n, f, held, bookmarks, pages, defines, unchecked);
-    if (paras === null) continue;
-    const blocks = f.paras.flatMap((p) => {
-      const k = bound.story.blocks.findIndex((b) => b.source.k === "p" && b.source.para === p);
-      const b = bound.story.blocks[k];
-      const anchor = bound.anchors[k];
-      return b === undefined || anchor === undefined
-        ? []
-        : [{ anchor, text: b.body.k === "text" ? b.body.text : "" }];
-    });
+    const update = rebuilt(c, n, f, held, bookmarks, names, pages, defines, unchecked);
+    if (update === null) continue;
     const first = f.paras[0]?.at ?? -1;
     const control = bound.story.blocks.findIndex(
       (b) =>
         b.source.k === "sdt" && b.source.sdt.at < first && first < (n.t.pair[b.source.sdt.at] ?? 0),
     );
-    const texts = control >= 0 ? [] : textsOf(c, story.part, n, f, paras);
+    const own = new Set(f.paras);
+    const blocks = new Map(
+      bound.story.blocks.flatMap((b, k) => {
+        const anchor = bound.anchors[k];
+        return b.source.k !== "p" || !own.has(b.source.para) || anchor === undefined
+          ? []
+          : [[b.source.para, { anchor, text: b.body.k === "text" ? b.body.text : "" }] as const];
+      }),
+    );
+    const texts = control >= 0 ? [] : textsOf(c, story.part, n, f, update, blocks);
     if (texts === null) continue;
     fields.push({
       part: story.part,
-      old: f.paras,
-      blocks: control >= 0 ? [] : blocks,
+      field: f,
+      update,
+      blocks,
       control: control >= 0 ? (bound.anchors[control] ?? null) : null,
-      paras,
       texts,
     });
   }
@@ -246,48 +328,50 @@ export function resolveContents(
   return found({ k: "contents", index, op: id, fields, notes, ...more });
 }
 
-/** The old paragraphs deleted and the rebuilt ones inserted after them, tracked; their blocks declared. */
+/** Each field's update written, tracked, the bookmarks its new links need made, and its blocks declared. */
 export function writeContents(w: Writer, wdoc: WDoc, plan: ContentsPlan): void {
   for (const f of plan.fields) {
-    const part = partOf(w, wdoc, f.part);
-    const n = part.n;
-    const last = f.old.at(-1);
-    if (last === undefined) continue;
-    for (const para of f.old) {
-      const gone = deletedParagraph(n, para.at, w.ids, w.ctx.stamp);
-      if (gone.own && para.mark?.kind === "ins" && ownBy(w.ctx.stamp)(para.mark))
-        part.splices.push({ ...elementRange(n.t, para.at), text: "" });
-      else {
-        part.splices.push(...gone.splices);
-        if (para.mark?.kind !== "del") markFor(w, f.part, para.at, "del", plan.op);
-      }
-    }
-    const x = wAt(n.t, last.at);
-    const xml = f.paras
-      .map((p) => {
-        const mark = `<${x.el("rPr")}>${markRevision(x, "ins", w.ids, w.ctx.stamp)}</${x.el("rPr")}>`;
-        return paragraph(
-          x,
-          p,
-          mark,
-          `${openRevision(x, "ins", w.ids, w.ctx.stamp)}${p.runs}${closeRevision(x, "ins")}`,
-        );
-      })
-      .join("");
-    const at = elementRange(n.t, last.at).to;
-    part.splices.push({ from: at, to: at, text: xml });
+    const { n, splices } = partOf(w, wdoc, f.part);
+    const hand = { ids: w.ids, stamp: w.ctx.stamp, tracked: true };
+    const gone = (para: WPara): XmlSplice[] => {
+      const out = deletedParagraph(n, para.at, w.ids, w.ctx.stamp);
+      if (out.own && para.mark?.kind === "ins" && ownBy(w.ctx.stamp)(para.mark))
+        return [{ ...elementRange(n.t, para.at), text: "" }];
+      if (para.mark?.kind !== "del") markFor(w, f.part, para.at, "del", plan.op);
+      return out.splices;
+    };
+    splices.push(...updateSplices(n, f.field, f.update, hand, gone));
+    for (const m of f.update.marks) splices.push(...markSplices(n, m, w.ids));
     if (f.control !== null) {
       w.effect.changed.push({ op: plan.op, anchor: f.control, before: "", after: "" });
       continue;
     }
-    for (const b of f.blocks)
-      w.effect.deleted.push({ op: plan.op, anchor: b.anchor, text: b.text });
-    let prior = f.blocks.at(-1)?.anchor ?? null;
-    f.texts.forEach((text, k) => {
-      const anchor = mintForOp(w.ctx.proposal, plan.op, k, w.issued);
+    declare(w, plan, f);
+  }
+}
+
+/** The effect of a field's update: its blocks struck, changed and new, in the order they stand. */
+function declare(w: Writer, plan: ContentsPlan, f: ContentsField): void {
+  const { lines, paras } = f.update;
+  const all: readonly (Line | { readonly k: "new" })[] =
+    lines ?? [...f.field.paras.map((para) => ({ k: "gone" as const, para })), ...paras.map(() => ({ k: "new" as const }))];
+  let prior: AnchorId | null = null;
+  let made = 0;
+  let at = 0;
+  for (const line of all) {
+    if (line.k === "new") {
+      const anchor = mintForOp(w.ctx.proposal, plan.op, made++, w.issued);
       w.issued.add(anchor);
-      w.effect.inserted.push({ op: plan.op, anchor, afterAnchor: prior, text });
+      w.effect.inserted.push({ op: plan.op, anchor, afterAnchor: prior, text: f.texts[at++] ?? "" });
       prior = anchor;
-    });
+      continue;
+    }
+    const block = f.blocks.get(line.para);
+    if (block === undefined) continue;
+    const after = line.k === "gone" ? null : (f.texts[at++] ?? "");
+    if (after === null) w.effect.deleted.push({ op: plan.op, anchor: block.anchor, text: block.text });
+    else if (line.k !== "kept")
+      w.effect.changed.push({ op: plan.op, anchor: block.anchor, before: block.text, after });
+    prior = block.anchor;
   }
 }

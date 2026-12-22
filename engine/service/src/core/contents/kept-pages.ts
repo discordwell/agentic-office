@@ -7,7 +7,7 @@ import type { ContentsHeld } from "@agentic-office/types";
 type Pages = ContentsHeld["pages"];
 
 /** The pairs [i, j] of the longest run, in order, of old entries `was` whose words the headings `now` have. */
-function inOrder(was: readonly string[], now: readonly string[]): [number, number][] {
+export function inOrder(was: readonly string[], now: readonly string[]): [number, number][] {
   const wide = now.length + 1;
   const longest = new Uint32Array((was.length + 1) * wide);
   const at = (i: number, j: number): number => longest[i * wide + j] ?? 0;

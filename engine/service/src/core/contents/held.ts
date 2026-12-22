@@ -10,10 +10,10 @@ import type { ContentsHeld } from "@agentic-office/types";
 import { viewOf } from "../projection/view.ts";
 import { paragraphStyleName, type StyleSheet } from "../styles/index.ts";
 import type { ViewBlock } from "../projection/model.ts";
-import type { WPara } from "../wml/index.ts";
+import type { Story, WPara } from "../wml/index.ts";
 import { tocFields, type TocField } from "./fields.ts";
 import { candidates, levelOf, type Candidate } from "./headings.ts";
-import { leadBefore, words } from "./parted.ts";
+import { leadBefore, startOf, words } from "./parted.ts";
 
 type Numbers = ContentsHeld["takes"][number]["numbers"];
 
@@ -30,6 +30,8 @@ export const kindOf = (c: Candidate): string =>
   `${c.para.styleId ?? ""}|${c.para.outlineLvl ?? ""}|${c.label === null ? "" : "numbered"}`;
 
 const bareOf = (number: string): string => number.replace(/\.$/u, "");
+/** The figures and letters of a number, without what stands round them. */
+const signless = (number: string): string => number.replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 
 /** The level a rebuild lists `c` at, its words `text`, where the switches give it `named`; null to leave it out. */
 export function levelHeld(
@@ -61,29 +63,45 @@ interface Match {
   /** The number the entry shows, "" for none. */
   readonly lead: string;
   readonly page: string;
+  /** How the entry starts, where not as its heading does. */
+  readonly start: ReturnType<typeof startOf>;
 }
 
-/** Each entry's paragraph: one its switches name before any other, after the entry before's before any. */
+/** The last word of a paragraph, which its entry ends in. */
+const tail = (text: string): string => text.slice(text.lastIndexOf(" ") + 1);
+
+/**
+ * Each entry's paragraph: one whose number it writes as the heading has it before one whose number it writes in a form
+ * of its own; of those one its switches name before any other, after the entry before's before any.
+ */
 function matches(f: TocField, sheet: StyleSheet, all: readonly Candidate[]): (Match | null)[] {
   const texts = all.map((c) => words(c.text));
+  const tails = texts.map(tail);
   const named = all.map((c) => levelOf(f.switches, sheet, c.para) !== null);
   const used = new Set<number>();
   let from = 0;
   return f.entries.map((e): Match | null => {
     const shown = words(e.words);
-    const fits = (k: number): string | null =>
-      used.has(k) ? null : leadBefore(shown, all[k]?.label?.trim() ?? "", texts[k] ?? "");
     const order = [true, false].flatMap((n) => [
       ...all.keys().filter((k) => named[k] === n && k >= from),
       ...all.keys().filter((k) => named[k] === n && k < from),
     ]);
-    const at = order.find((k) => fits(k) !== null);
-    const c = at === undefined ? undefined : all[at];
-    if (at === undefined || c === undefined) return null;
-    const lead = fits(at) ?? "";
-    used.add(at);
-    from = at + 1;
-    return { c, at, level: e.level, shown, lead, page: e.page };
+    let best: Match | null = null;
+    for (const at of order) {
+      const [c, text] = [all[at], texts[at]];
+      if (c === undefined || text === undefined || used.has(at) || !shown.endsWith(tails[at] ?? "")) continue;
+      const label = c.label?.trim() ?? "";
+      const lead = leadBefore(shown, label, text);
+      const start = startOf(e, label, text);
+      if (lead === null && start === null) continue;
+      if (start !== null && best !== null) continue;
+      best = { c, at, level: e.level, shown, lead: lead ?? "", page: e.page, start };
+      if (start === null) break;
+    }
+    if (best === null) return null;
+    used.add(best.at);
+    from = best.at + 1;
+    return best;
   });
 }
 
@@ -99,11 +117,20 @@ function numbersOf(own: readonly Match[], uptodate: boolean): Numbers {
   return labelled.every(bare) ? "bare" : "whole";
 }
 
+/** How the entries start that do not start as their headings do; without their numbers only where none has one. */
+function startsOf(found: readonly Match[]): NonNullable<ContentsHeld["starts"]> {
+  const all = found.flatMap((m) => (m.start === null ? [] : [m.start]));
+  const out = all.filter(
+    (s) => s.as !== "" || all.every((x) => x.level !== s.level || x.of !== s.of || x.as === ""),
+  );
+  return [...new Map(out.reverse().map((s) => [`${s.level}|${s.of}`, s])).values()];
+}
+
 /** Why the core cannot number the table `found` matched, or null. */
 function unnumbered(found: readonly Match[], uptodate: boolean): string | null {
   for (const m of found) {
     const label = m.c.label?.trim() ?? "";
-    if (m.lead === "" || bareOf(m.lead) === bareOf(label)) continue;
+    if (m.lead === "" || signless(m.lead) === signless(label)) continue;
     const text = words(m.c.text);
     if (m.c.uncounted) return `it shows "${m.shown}", a number of a form ao does not work out`;
     if (uptodate)
@@ -159,7 +186,40 @@ function heldBy(f: TocField, sheet: StyleSheet, blocks: readonly ViewBlock[]): C
   }
   const pages = found.map((m) => ({ text: words(m.c.text), page: m.page }));
   const off = unnumbered(found, uptodate);
-  return { instr: f.instr, takes, keeps, leaves: [...leaves], pages, off };
+  const starts = startsOf(found);
+  return { instr: f.instr, takes, keeps, leaves: [...leaves], pages, starts, off };
+}
+
+/** The headings of the text that the table's switches name. */
+const namedBy = (f: TocField, sheet: StyleSheet, blocks: readonly ViewBlock[]): Candidate[] => {
+  const own = new Set(f.paras.map((p) => p.at));
+  return candidates(blocks).filter(
+    (c) => !own.has(c.para.at) && words(c.text) !== "" && levelOf(f.switches, sheet, c.para) !== null,
+  );
+};
+
+/**
+ * The table with the level of each entry whose style tells none, as where its entries are plain paragraphs with a tab
+ * stop: that of the heading it shows, else that of an entry with its style and indent.
+ */
+function levelled(f: TocField, sheet: StyleSheet, blocks: readonly ViewBlock[]): TocField {
+  if (f.entries.every((e) => e.level !== null)) return f;
+  const some = { ...f, entries: f.entries.map((e) => ({ ...e, level: e.level ?? 0 })) };
+  const found = matches(some, sheet, namedBy(f, sheet, blocks));
+  const look = (p: WPara): string => [p.styleId, p.para.left ?? 0, p.para.first ?? 0].join("|");
+  const levels = f.entries.map((e, k) => {
+    const c = found[k]?.c;
+    return e.level ?? (c === undefined ? null : levelOf(f.switches, sheet, c.para));
+  });
+  const like = new Map(f.entries.flatMap((e, k) => (levels[k] == null ? [] : [[look(e.para), levels[k]] as const])));
+  const entries = f.entries.map((e, k) => ({ ...e, level: levels[k] ?? like.get(look(e.para)) ?? null }));
+  return { ...f, entries };
+}
+
+/** The tables of contents of the body `story`, whose view is `blocks`, each entry with its level. */
+export function contentsIn(story: Story, sheet: StyleSheet, blocks: readonly ViewBlock[]): TocField[] {
+  const name = (p: WPara): string => paragraphStyleName(sheet, p.styleId);
+  return tocFields(story.named, story.blocks, name).map((f) => levelled(f, sheet, blocks));
 }
 
 /** What each table of contents of the body holds, in reading order. */
@@ -169,8 +229,7 @@ export function contentsHeld(doc: OpenDocument): ContentsHeld[] {
   const blocks = view.stories.find((s) => s.scope === "body")?.blocks ?? [];
   if (story === undefined) return [];
   const sheet = view.wdoc.sheet;
-  const name = (p: WPara): string => paragraphStyleName(sheet, p.styleId);
-  return tocFields(story.named, story.blocks, name).map((f) => heldBy(f, sheet, blocks));
+  return contentsIn(story, sheet, blocks).map((f) => heldBy(f, sheet, blocks));
 }
 
 /** The held state of the table `f`, the nth of the file's with its instruction, among those before the save. */

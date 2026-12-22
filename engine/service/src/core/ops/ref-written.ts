@@ -40,7 +40,7 @@ function resultRuns(n: Named, f: Field): number[] {
 }
 
 /** The elements around run `r` up to the pending addition it stands in, innermost first; none in no addition. */
-function addition(n: Named, r: number): number[] {
+export function addition(n: Named, r: number): number[] {
   const chain: number[] = [];
   for (let a = n.t.parent[r] ?? -1; a >= 0 && n.name[a] !== "w:p"; a = n.t.parent[a] ?? -1) {
     chain.push(a);
@@ -55,14 +55,14 @@ const source = (n: Named, el: number): string => {
 };
 
 /** Whether the addition of these elements, innermost first, is of the kinds named and of the turn's own. */
-function ownOf(n: Named, around: readonly number[], stamp: TurnStamp, kinds: readonly string[]): boolean {
+export function ownOf(n: Named, around: readonly number[], stamp: TurnStamp, kinds: readonly string[]): boolean {
   const outer = around.at(-1) ?? -1;
   const by = (name: string): string | undefined => attr(n, outer, "w", name);
   return kinds.includes(n.name[outer] ?? "") && ownStamp(stamp, by("author"), by("date"));
 }
 
 /** `runs` as an insertion, between the halves of the addition `around` where one holds the place: none holds another. */
-function inserted(
+export function inserted(
   n: Named,
   w: W,
   around: readonly number[],
@@ -76,7 +76,7 @@ function inserted(
 }
 
 /** The look of a run, as markup. */
-function looksOf(n: Named, run: number): string {
+export function looksOf(n: Named, run: number): string {
   const rPr = child(n, run, "w:rPr");
   return rPr < 0 ? "" : source(n, rPr);
 }

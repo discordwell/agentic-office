@@ -685,7 +685,9 @@ export interface LanguageMark {
  * paragraph it had entries for, each with its level and how its numbers were written, whole, less their full stop or
  * not at all; headings it held whose kind it did not; the kinds its switches name that it had no entry for; each heading
  * it held, by its words, with the page number its entry showed, "" for none; and why it cannot be numbered, in words
- * that end a sentence, null where it can. `instr`, the field's instruction, names it.
+ * that end a sentence, null where it can. `instr`, the field's instruction, names it. `starts`: how its entries of a
+ * level start where that is not as their headings do: `as`, "1⇥", for the headings whose number is of the form `of`,
+ * "0.".
  */
 export interface ContentsHeld {
   readonly instr: string;
@@ -697,6 +699,7 @@ export interface ContentsHeld {
   readonly keeps: readonly { readonly text: string; readonly level: number }[];
   readonly leaves: readonly string[];
   readonly pages: readonly { readonly text: string; readonly page: string }[];
+  readonly starts?: readonly { readonly level: number; readonly of: string; readonly as: string }[];
   readonly off: string | null;
 }
 /**
@@ -706,8 +709,9 @@ export interface ContentsHeld {
  * before, and each page is numbered as its section's page numbering says. With no pages, an entry keeps the number
  * its heading's old entry showed; one of a new heading, or one that moved, takes the number the entries on both sides
  * of it show, 1 above one on page 1, or none. `held`: what each table held before the save, in reading order; one
- * that cannot be numbered is left as it is. Tracked as Word tracks an update: the old entries deleted, the new
- * inserted. Alone in its batch.
+ * that cannot be numbered is left as it is. Tracked entry by entry: one that stays holds no change, one whose number,
+ * page or words changed has those struck and written, and one that went or is new is a paragraph deleted or inserted.
+ * Alone in its batch.
  */
 export interface UpdateToc {
   readonly op: "update_toc";

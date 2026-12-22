@@ -375,9 +375,22 @@ const listing = (body: ViewText, gone: Gone): ViewText =>
         comments: [...body.comments, ...gone.comments],
       };
 
-/** A paragraph a pending change deletes whole: its mark and all it shows. */
+/** Whether a pending change takes away all this piece shows. */
+const goes = (x: Piece): boolean =>
+  x.k === "link" || x.k === "control"
+    ? x.children.every(goes)
+    : x.k === "field"
+      ? removes(x.revs) || x.result.every(goes)
+      : x.k === "mark" || removes(x.revs);
+
+/** Whether all paragraph `p` holds is struck part of a field that began before it and goes on after it. */
+const struckWithin = (p: WPara): boolean =>
+  p.pieces.every((x) => goes(x) && (x.k !== "field" || (x.at < p.at && x.end < 0)));
+
+/** A paragraph a pending change deletes whole: its mark and all it shows, as an entry of a table of contents is. */
 function deletedWhole(p: WPara, pres: Presented): boolean {
-  return p.mark !== null && removes([p.mark]) && !pres.content && pres.units.length === 0;
+  if (p.mark === null || !removes([p.mark]) || pres.units.length > 0) return false;
+  return !pres.content || struckWithin(p);
 }
 
 /** A control every paragraph of which a pending change deletes whole: Accept takes it with them. */

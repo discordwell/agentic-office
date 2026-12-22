@@ -1,7 +1,10 @@
 // How the entries of a table of contents part a heading's number from its words: by a tab, as Word writes one after
 // a list's number or for a tab in the heading, or by a space, as after a number the list sets a space after. The
 // table's old entries show which: the one of the same words, else one of the same level with a number of that form, and
-// whether a tab stands before the number too, as where the numbers end at one place under each other.
+// whether a tab stands before the number too, as where the numbers end at one place under each other. A table whose
+// entries write a number in a form of their own, "1" for the heading "1. Rent" or "Schedule 1" for "Schedule 1: Rent",
+// goes on in it.
+import type { ContentsHeld } from "@agentic-office/types";
 import type { OldEntry } from "./fields.ts";
 
 /** An entry's words as they compare: a field's shown text, no other object, a tab or a break a space. */
@@ -42,6 +45,52 @@ const starts = (text: string): { lead: string; tab: boolean }[] =>
     tab: m[0].includes("⇥"),
   }));
 
+/** A heading's number and its words: the number its list gives, else each one that may be typed before the words. */
+const splits = (label: string, text: string): { lead: string; rest: string }[] =>
+  label !== ""
+    ? [{ lead: label, rest: text }]
+    : starts(text).flatMap(({ lead }) =>
+        /^\S+(?: \S+)?$/u.test(lead) && numbered(form(lead))
+          ? [{ lead, rest: text.slice(lead.length + 1) }]
+          : [],
+      );
+
+/** An entry's words with no number before them; whole where they start with none. */
+export const unnumbered = (shown: string): string =>
+  splits("", words(shown))[0]?.rest ?? words(shown);
+
+type Start = NonNullable<ContentsHeld["starts"]>[number];
+const FIGURES = /[\p{L}\p{N}]+/gu;
+const figures = (lead: string): string => form((lead.match(FIGURES) ?? []).join(" "));
+
+/**
+ * How the entry `e` of a heading starts where its number is not written as the heading's own, `as` "" where a number
+ * typed in the heading is left out; null where it is written so, or the entry is of another heading.
+ */
+export function startOf(e: OldEntry, label: string, text: string): Start | null {
+  for (const { lead, rest } of splits(label, text)) {
+    const cuts = [0, ...[...e.words.matchAll(/[⇥\s]+/gu)].map((m) => m.index + m[0].length)];
+    const cut = cuts.find((k) => words(e.words.slice(k)) === rest);
+    if (cut === undefined || e.level === null) continue;
+    const as = e.words.slice(0, cut);
+    if (as === "" ? label !== "" : figures(as) !== figures(lead) || form(as) === form(lead)) continue;
+    return { level: e.level, of: form(lead), as };
+  }
+  return null;
+}
+
+/** An entry that starts as `starts` has those of its level and form of number start; null where it tells of none. */
+function started(starts: readonly Start[], level: number, label: string, text: string): string | null {
+  for (const { lead, rest } of splits(label, text)) {
+    const like = starts.find((s) => s.level === level && s.of === form(lead));
+    if (like === undefined) continue;
+    const own = lead.match(FIGURES) ?? [];
+    let k = 0;
+    return `${like.as.replace(FIGURES, (was) => own[k++] ?? was)}${rest}`;
+  }
+  return null;
+}
+
 /** How the old entries of a level stand their numbers: what stands before one, and whether a tab does after it. */
 interface Numbered {
   readonly before: string;
@@ -62,24 +111,28 @@ function numberedAs(old: readonly OldEntry[], level: number, lead: string): Numb
 
 /**
  * An entry's text, its page number apart: `label` the number its list gives, "" for none, and the heading's words.
- * With no old entry to go by, a tab follows a list's number and a typed one keeps its space.
+ * With no old entry to go by, a tab follows a list's number and a typed one keeps its space. `own`: the starts of the
+ * table's entries that are of a form of their own.
  */
 export function parted(
   old: readonly OldEntry[],
   level: number,
   label: string,
   text: string,
+  own: readonly Start[] = [],
 ): string {
   const whole = words(`${label} ${text}`);
   const same = old.find((e) => e.level === level && words(e.words) === whole);
   if (same !== undefined) return same.words.replace(/[\t\n]+/gu, " ");
+  const as = started(own, level, label, text);
+  if (as !== null) return as;
   if (label !== "") {
-    const as = numberedAs(old, level, label) ?? { before: "", tab: true };
-    return `${as.before}${label}${as.tab ? "⇥" : " "}${text}`;
+    const like = numberedAs(old, level, label) ?? { before: "", tab: true };
+    return `${like.before}${label}${like.tab ? "⇥" : " "}${text}`;
   }
   const typed = starts(text).flatMap(({ lead }) => {
-    const as = numberedAs(old, level, lead);
-    return as === null ? [] : [{ ...as, lead }];
+    const like = numberedAs(old, level, lead);
+    return like === null ? [] : [{ ...like, lead }];
   });
   const at = typed.find((s) => s.tab);
   if (at !== undefined) return `${at.before}${at.lead}⇥${text.slice(at.lead.length + 1)}`;

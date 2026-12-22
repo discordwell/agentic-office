@@ -19,7 +19,7 @@ export interface TocSwitches {
   readonly outline: boolean;
 }
 
-/** One entry as the field shows it now: its level, from its TOC style, and its words, page number apart. */
+/** One entry as the field shows it now: its level, from its TOC style (held.ts tells one in another), and its words, page number apart. */
 export interface OldEntry {
   readonly para: WPara;
   readonly level: number | null;
@@ -28,8 +28,10 @@ export interface OldEntry {
 }
 
 export interface TocField {
-  /** The token of its begin character. */
+  /** The tokens of its begin, separate and end characters. */
   readonly begin: number;
+  readonly separate: number;
+  readonly end: number;
   readonly instr: string;
   /** The paragraphs the field stands in, in order: the begin's to the end's, every one a sibling of the first. */
   readonly paras: readonly WPara[];
@@ -87,7 +89,7 @@ export function paraOf(n: Named, i: number): number {
 }
 
 /** Whether token `i` lies in a pending deletion or a deleted paragraph's run. */
-function deleted(n: Named, i: number): boolean {
+export function deleted(n: Named, i: number): boolean {
   for (let a = n.t.parent[i] ?? -1; a >= 0; a = n.t.parent[a] ?? -1)
     if (n.name[a] === "w:del" || n.name[a] === "w:moveFrom") return true;
   return false;
@@ -225,6 +227,8 @@ function field(
     .filter((e) => e.words !== "");
   return {
     begin: f.begin,
+    separate: f.separate,
+    end,
     instr: f.instr,
     paras: list,
     switches:

@@ -11,7 +11,7 @@ import { paragraphStyleName, type StyleSheet } from "../styles/index.ts";
 import type { Named, WDoc, WPara } from "../wml/index.ts";
 import { tocFields, type TocField } from "./fields.ts";
 import { candidates, levelOf, titles } from "./headings.ts";
-import { contentsHeld, heldFor, LISTED_UNDER, levelHeld, NOTHING_HELD, numberShown } from "./held.ts";
+import { contentsHeld, contentsIn, heldFor, LISTED_UNDER, levelHeld, NOTHING_HELD, numberShown } from "./held.ts";
 import { keptPages } from "./kept-pages.ts";
 import { parted, words } from "./parted.ts";
 
@@ -77,7 +77,7 @@ export function wantedEntries(
     if (!bare && c.held) inControl++;
     else if (!bare && !checked && (laid || pages[c.block] === null)) unnumbered++;
     const page = bare ? "" : typeof given === "string" ? given : (kept[k] ?? "");
-    return { level, words: parted(f.entries, level, label, text), page, heading: c.para.at };
+    return { level, words: parted(f.entries, level, label, text, held.starts), page, heading: c.para.at };
   });
   return { entries: out, held: inControl, unnumbered };
 }
@@ -121,9 +121,8 @@ function contentsOf(
   const blocks = view.stories.find((s) => s.scope === "body")?.blocks ?? [];
   if (story === undefined) return [];
   const sheet = view.wdoc.sheet;
-  const name = (p: WPara): string => paragraphStyleName(sheet, p.styleId);
   const pages = blocks.map(() => undefined);
-  const fields = tocFields(story.named, story.blocks, name);
+  const fields = contentsIn(story, sheet, blocks);
   return fields.map((f) => {
     const held = heldFor(before, f, fields);
     return { f, held, entries: wantedEntries(f, sheet, blocks, pages, false, held).entries };
