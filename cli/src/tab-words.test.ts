@@ -1,5 +1,6 @@
-// Tab stop and indent words a save does not read, such as "tabs N pt underline", are refused with the forms it reads,
-// never dropped unsaid, and an unread word leaves the line's own tab stops on.
+// Tab stop and indent words a save does not read, such as "tabs N pt lined", are refused with the forms it reads,
+// never dropped unsaid, and an unread word leaves the line's own tab stops on; "tabs N pt underline" is a stop with a
+// line to write on up to it.
 import { afterEach, describe, expect, it } from "vitest";
 import { runAo } from "./cli.ts";
 import { bodyLines, editBody, inserted, removeCopies } from "./testing/files.ts";
@@ -33,14 +34,14 @@ describe("tab stop and indent words a save does not read", () => {
     withStyles(file, STYLE);
     await runAo(["open", file], {});
     expect(lineWith(file, "Applicant")).toContain("[Field Line · tabs 360 pt]");
-    editBody(file, (ls) => ls.map((l) => l.replace("tabs 360 pt]", "tabs 360 pt underline]")));
+    editBody(file, (ls) => ls.map((l) => l.replace("tabs 360 pt]", "tabs 360 pt lined]")));
     const held = await runAo(["save", file], {});
     expect(held.exit).toBe(1);
-    const said = held.text.split("\n").find((l) => l.includes("[tabs 360 pt underline]")) ?? "";
+    const said = held.text.split("\n").find((l) => l.includes("[tabs 360 pt lined]")) ?? "";
     expect(said).toContain("is not written");
     for (const w of LEADERS) expect(said).toContain(w);
     expect(stopsOf(file)).toEqual(["7200 none"]);
-    editBody(file, (ls) => ls.map((l) => l.replace("360 pt underline]", "360 pt underlined]")));
+    editBody(file, (ls) => ls.map((l) => l.replace("360 pt lined]", "360 pt underline]")));
     const saved = await runAo(["save", file], {});
     expect({ exit: saved.exit, text: saved.text }).toMatchObject({ exit: 0 });
     expect(stopsOf(file)).toEqual(["7200 underscore"]);
@@ -50,10 +51,10 @@ describe("tab stop and indent words a save does not read", () => {
     const file = wordFile("Form.docx", `${FIELD}${para("Sign below.")}${para("Date.")}`);
     withStyles(file, STYLE);
     await runAo(["open", file], {});
-    editBody(file, inserted("Sign below", "[Field Line · indent 1 inch] Witness:"));
+    editBody(file, inserted("Sign below", "[Field Line · indent 1 thumb] Witness:"));
     const held = await runAo(["save", file], {});
     expect(held.exit).toBe(1);
-    expect(held.text).toContain("[indent 1 inch] is not written");
+    expect(held.text).toContain("[indent 1 thumb] is not written");
     expect(mainXml(file)).not.toContain("Witness");
   });
 
