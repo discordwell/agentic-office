@@ -17,6 +17,7 @@ import {
   type SheetOp,
 } from "@agentic-office/types";
 import type { SheetTurn } from "./engine.ts";
+import { appliedEdits } from "./apart.ts";
 import { divided, itemNamed, sheetNamed } from "./named.ts";
 import { inputOf, sendAlone, type Pace, type Sent } from "./send.ts";
 
@@ -209,7 +210,7 @@ export async function sendWhole(
       const r = await pace.time(() => t.s.apply(file, { base: base as DraftRev, ops }, t.call()));
       if (r.result.outcome === "applied") {
         applied.push({
-          edits: b.parts.flatMap((p) => p.call.items.map((i) => i.edit)),
+          ...appliedEdits(b.parts.flatMap((p) => p.call.items)),
           result: r.result,
         });
         b.parts = [];

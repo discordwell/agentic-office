@@ -34,6 +34,12 @@ export interface Under {
   readonly row?: number;
 }
 
+/** A cell of a `+ |` line: what it is read as, and its text. */
+export interface TypedCell {
+  readonly value: ValueInput;
+  readonly text: string;
+}
+
 export type SheetEdit =
   | {
       readonly kind: "set";
@@ -50,6 +56,10 @@ export type SheetEdit =
       /** A cell of a range line, `line`, down a new column with rows inserted among its own: the line's first cell and
        * its formula there, which goes down from that cell as a fill does. */
       readonly down?: { readonly line: string; readonly at: string; readonly formula: string };
+      /** A `+ |` line's cell: the rows its run adds, which no insert line names, and the run's lines as written. */
+      readonly plus?: { readonly count: number; readonly text: string };
+      /** A `+ |` line's cell that goes once its row is in, as the insert was refused for one of its run's: the insert. */
+      readonly of?: SheetEdit;
       /** Its cell is inside a merge, which the save undoes (split-merges.ts). */
       readonly split?: true;
     }
@@ -84,6 +94,8 @@ export type SheetEdit =
       readonly header: string | null;
       readonly formula: string | null;
       readonly numberFormat: string | null;
+      /** A `+ |` run's `values` as its lines type them, their formulas in the folder's numbers. */
+      readonly typed?: readonly Readonly<Record<string, TypedCell>>[];
       readonly from: From;
     }
   | {
@@ -174,6 +186,8 @@ export interface Problem {
   readonly words?: readonly string[];
   /** The agent is to write the line again from the receipt, which quotes it whole. */
   readonly whole?: true;
+  /** The new row's cell it is about, whose row goes in without it: its address in the numbers of the row's run. */
+  readonly cell?: { readonly at: string; readonly after: number };
   /** Every line of the file's sheet waits, those of format.md and charts.md too: the folder keeps them as written. */
   readonly waits?: true;
 }

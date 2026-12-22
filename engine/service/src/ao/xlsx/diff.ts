@@ -31,6 +31,7 @@ import { filledByLine, fillParts, leftToLine, rowLines } from "./own-values.ts";
 import { inDeletedLines } from "./in-deleted.ts";
 import { headedLefts, headings, parseSheet, type Parsed } from "./parse.ts";
 import { pastInserts, readAsNew, rowInserts } from "./past-inserts.ts";
+import { onNewRows, type NewRow } from "./plus-rows.ts";
 import {
   blockAbove,
   lineLeft,
@@ -174,95 +175,6 @@ function onRow(c: Ctx, p: Extract<Parsed, { kind: "row" }>): void {
   }
 }
 
-/** `+ |` lines in a run: rows inserted together below the row line above them; false when it inserts none. */
-function onNewRows(
-  c: Ctx,
-  run: Extract<Parsed, { kind: "new_row" }>[],
-  after: number | null,
-): boolean {
-  const first = run[0];
-  if (first === undefined) return false;
-  if (after === null) {
-    problem(
-      c,
-      first,
-      "+ |",
-      "a `+ |` line inserts a row below the row line above it, and this one has none above it",
-    );
-    return false;
-  }
-  const left = blockOf(c.base.blocks, after)?.left ?? 1;
-  const values: Record<string, ValueInput>[] = [];
-  const over: Extract<SheetEdit, { kind: "set" }>[] = [];
-  for (const [n, p] of run.entries()) {
-    const row: Record<string, ValueInput> = {};
-    for (const [k, cell] of p.cells.entries()) {
-      if (cell === "" || cell.startsWith("→")) continue;
-      const t = typed(cell);
-      if (t.kind === "problem") {
-        problem(c, p, cell, t.why);
-        return false;
-      }
-      // A cell in a column whose formula the new row takes is written over it once the row is in, as a cell line
-      // under an insert line is: the insert itself takes no value there.
-      if (!filledColumn(c, left + k, after)) row[columnLetters(left + k)] = t.value;
-      else over.push(overFill(c, p, [after, n + 1, left + k], cell, t.value));
-    }
-    values.push(row);
-  }
-  c.edits.push({
-    kind: "insert",
-    sheet: c.sheet,
-    axis: "rows",
-    after,
-    count: run.length,
-    values,
-    header: null,
-    formula: null,
-    numberFormat: null,
-    from: {
-      file: c.path,
-      lines: run.map((p) => p.line),
-      before: "",
-      after: run.map((p) => `+ | ${p.cells.join(" | ")}`).join("\n"),
-    },
-  });
-  c.edits.push(...over);
-  return true;
-}
-
-/** Whether a column formula of the block runs over the rows around line `after`, so a row inserted there takes it. */
-const filledColumn = (c: Ctx, col: number, after: number): boolean =>
-  [...c.base.entries.values()].some(
-    (e) =>
-      e.kind === "range" &&
-      e.column &&
-      e.area.left <= col &&
-      col <= e.area.right &&
-      e.area.top <= after + 1 &&
-      after <= e.area.bottom,
-  );
-
-/** The `n`th new row's cell in column `col` set to what its `+ |` line types, once the insert after `after` is in. */
-function overFill(
-  c: Ctx,
-  p: Parsed,
-  [after, n, col]: readonly [number, number, number],
-  text: string,
-  value: ValueInput,
-): Extract<SheetEdit, { kind: "set" }> {
-  return {
-    kind: "set",
-    sheet: c.sheet,
-    at: cellKey(after + n, col),
-    value,
-    expect: null,
-    departure: !(typeof value === "string" && value.startsWith("=")),
-    from: { file: c.path, lines: [p.line], before: "", after: text },
-    under: { axis: "rows", after },
-  };
-}
-
 function onStructure(c: Ctx, p: Extract<Parsed, { kind: "structure" }>, text: string): void {
   const from = { file: c.path, lines: [p.line], before: "", after: text };
   const o = p.op;
@@ -341,7 +253,7 @@ export function sheetEdits(
   };
   const heads = headsOf(base);
   let lastRow: number | null = null;
-  let run: Extract<Parsed, { kind: "new_row" }>[] = [];
+  let run: NewRow[] = [];
   let held: [Note, number][] = [];
   const flush = (): void => {
     const after = lastRow ?? 0;

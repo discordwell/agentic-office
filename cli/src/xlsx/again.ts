@@ -14,6 +14,7 @@ import {
   newLineFormula,
   placed,
   ruleFrom,
+  runOf,
   writtenAgain,
   type Call,
   type Item,
@@ -22,6 +23,7 @@ import {
 } from "@agentic-office/service/ao/xlsx";
 import { columnLetters, formatA1, parseA1, type Area, type FileId, type SheetKey, type ValueInput } from "@agentic-office/types";
 import { afterRenames } from "./after-renames.ts";
+import { cellsApart, together } from "./apart.ts";
 import type { SheetTurn } from "./engine.ts";
 import { ALWAYS, ruleCalls, type Sent } from "./send.ts";
 import { sendWhole } from "./whole.ts";
@@ -133,7 +135,7 @@ function newItem(
   if (e.kind === "note") return { item: item(e, "notes", { at, text: e.text }), value: e.text, said: [] };
   const first = topOf(e, moves);
   const from = first ?? { e, at };
-  const f = e.left !== true && typesFormula(from.e) ? newLineFormula(model, moves, from.e, from.at) : null;
+  const f = e.left !== true && typesFormula(from.e) ? newLineFormula(model, moves, from.e, from.at, runOf(from.e)) : null;
   if (f?.kind === "deleted")
     return {
       code: "invalid_input",
@@ -260,7 +262,7 @@ export async function sendAgain(
   asked: readonly SheetEdit[],
   first: Sent,
 ): Promise<Sent> {
-  const { model, edits, sent, given } = afterRenames(laidOut, asked, first);
+  const { model, edits, sent, given } = afterRenames(laidOut, [...asked, ...cellsApart(first)], first);
   const again = writtenAgain(
     model,
     sent.applied.flatMap((a) => a.edits),
@@ -275,9 +277,9 @@ export async function sendAgain(
     refused: [...sent.refused, ...fresh.refused, ...late.refused],
     same: [...sent.same, ...late.same],
   };
-  if (calls.length === 0 || draft === undefined) return given(was);
+  if (calls.length === 0 || draft === undefined) return together(given(was));
   const more = await sendWhole(t, file, draft, calls, ALWAYS);
-  return given({
+  return together(given({
     applied: [
       ...was.applied,
       ...more.sent.applied.map((a) => ({ edits: a.edits.filter(goesLate), result: a.result })),
@@ -285,5 +287,5 @@ export async function sendAgain(
     refused: [...was.refused, ...more.sent.refused],
     said: [...sent.said, ...again.said, ...fresh.said],
     same: [...was.same, ...more.sent.same],
-  });
+  }));
 }

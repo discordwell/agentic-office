@@ -32,11 +32,14 @@ import {
   type SheetEdit,
 } from "@agentic-office/service/ao/xlsx";
 import type { SheetTurn } from "./engine.ts";
+import { appliedEdits } from "./apart.ts";
 import { divided, lineNamed, unchangedNamed } from "./named.ts";
 
 export interface Sent {
   readonly applied: readonly {
     readonly edits: readonly SheetEdit[];
+    /** Those of them whose rows went in without their cells, which go after (apart.ts). */
+    readonly apart?: readonly SheetEdit[];
     readonly result: SheetApplied;
   }[];
   readonly refused: readonly { readonly edit: SheetEdit; readonly reason: RefusalReason }[];
@@ -268,7 +271,7 @@ export async function sendAlone(
     if (!pace.go()) return { sent: { applied, refused, said: [], same }, late: [now, ...queue].map((x) => ({ ...call, items: x })) };
     const out = await pace.time(() => sendOne(t, file, base, call, now));
     if (out.outcome === "applied") {
-      applied.push({ edits: now.map((i) => i.edit), result: out });
+      applied.push({ ...appliedEdits(now), result: out });
       continue;
     }
     const unchanged = unchangedNamed(out.reason, now);

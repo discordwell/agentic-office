@@ -1,0 +1,98 @@
+// The `+ |` lines of a sheet's file: a run of them inserts its rows together below the row line above it, each cell with
+// what its line types. One line on its own is written whole or waits whole; of a run, a cell no save writes waits alone
+// and its row goes in without it, as the run's formulas count the run's rows.
+import { columnLetters, type ValueInput } from "@agentic-office/types";
+import { blockOf } from "./blocks.ts";
+import { problem, type Ctx } from "./diff-ctx.ts";
+import type { SheetEdit, TypedCell } from "./edits.ts";
+import type { Parsed } from "./parse.ts";
+import { cellKey } from "./sheet.ts";
+import { typed } from "./text.ts";
+
+export type NewRow = Extract<Parsed, { kind: "new_row" }>;
+type NewCell = Extract<SheetEdit, { kind: "set" }>;
+
+/** The rows of a run of `+ |` lines below row `after`; false when it inserts none. */
+export function onNewRows(c: Ctx, run: readonly NewRow[], after: number | null): boolean {
+  const first = run[0];
+  if (first === undefined) return false;
+  if (after === null) {
+    problem(
+      c,
+      first,
+      "+ |",
+      "a `+ |` line inserts a row below the row line above it, and this one has none above it",
+    );
+    return false;
+  }
+  const left = blockOf(c.base.blocks, after)?.left ?? 1;
+  const lines = run.map((p) => `+ | ${p.cells.join(" | ")}`).join("\n");
+  const rows: Record<string, TypedCell>[] = [];
+  const over: NewCell[] = [];
+  for (const [n, p] of run.entries()) {
+    const row: Record<string, TypedCell> = {};
+    for (const [k, text] of p.cells.entries()) {
+      if (text === "" || text.startsWith("→")) continue;
+      const [at, t] = [cellKey(after + n + 1, left + k), typed(text)];
+      if (t.kind === "problem") {
+        // A line on its own waits whole; of a run, the cell alone does, as the run's formulas count its rows.
+        if (run.length === 1) {
+          problem(c, p, text, t.why);
+          return false;
+        }
+        c.problems.push({ file: c.path, line: p.line, text: `${at}: ${text}`, why: t.why, cell: { at, after } });
+        continue;
+      }
+      // A cell in a column whose formula the new row takes is written over it once the row is in, as a cell line
+      // under an insert line is: the insert itself takes no value there.
+      if (!filledColumn(c, left + k, after)) row[columnLetters(left + k)] = { value: t.value, text };
+      else over.push(overFill(c, p, { at, after, value: t.value, text }, { count: run.length, text: lines }));
+    }
+    rows.push(row);
+  }
+  c.edits.push({
+    kind: "insert",
+    sheet: c.sheet,
+    axis: "rows",
+    after,
+    count: run.length,
+    values: rows.map((row) => Object.fromEntries(Object.entries(row).map(([col, x]) => [col, x.value]))),
+    header: null,
+    formula: null,
+    numberFormat: null,
+    typed: rows,
+    from: { file: c.path, lines: run.map((p) => p.line), before: "", after: lines },
+  });
+  c.edits.push(...over);
+  return true;
+}
+
+/** Whether a column formula of the block runs over the rows around line `after`, so a row inserted there takes it. */
+const filledColumn = (c: Ctx, col: number, after: number): boolean =>
+  [...c.base.entries.values()].some(
+    (e) =>
+      e.kind === "range" &&
+      e.column &&
+      e.area.left <= col &&
+      col <= e.area.right &&
+      e.area.top <= after + 1 &&
+      after <= e.area.bottom,
+  );
+
+/** A new row's cell set to what its `+ |` line types, once the insert after `after` is in; `plus`: the line's run. */
+const overFill = (
+  c: Ctx,
+  p: Parsed,
+  { at, after, value, text }: TypedCell & { readonly at: string; readonly after: number },
+  plus: NewCell["plus"],
+): NewCell => ({
+  kind: "set",
+  sheet: c.sheet,
+  at,
+  value,
+  expect: null,
+  departure: !(typeof value === "string" && value.startsWith("=")),
+  from: { file: c.path, lines: [p.line], before: "", after: text },
+  under: { axis: "rows", after },
+  ...(plus === undefined ? {} : { plus }),
+});

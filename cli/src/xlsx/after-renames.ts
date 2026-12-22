@@ -73,7 +73,11 @@ export function afterRenames(model: WorkbookModel, edits: readonly SheetEdit[], 
     return made;
   };
   const through = (s: Sent, of: (e: SheetEdit) => SheetEdit): Sent => ({
-    applied: s.applied.map((a) => ({ ...a, edits: a.edits.map(of) })),
+    applied: s.applied.map((a) => ({
+      ...a,
+      edits: a.edits.map(of),
+      ...(a.apart === undefined ? {} : { apart: a.apart.map(of) }),
+    })),
     refused: s.refused.map((r) => ({ ...r, edit: of(r.edit) })),
     said: s.said,
     same: s.same.map(of),

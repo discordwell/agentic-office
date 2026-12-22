@@ -27,6 +27,8 @@ export interface Item {
   readonly keyed?: (key: SheetKey) => SheetOp;
   /** A chart line's legend and labels, which sheet.chart's wire lacks: laid on the op the item parses to. */
   readonly look?: ChartLookIn;
+  /** An insert that goes without its values, whose cells go after it. */
+  readonly apart?: true;
 }
 
 /** Whether the item's cells undo the merges they are in. */

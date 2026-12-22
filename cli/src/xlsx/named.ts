@@ -4,6 +4,7 @@
 // writes, a protected one, is every line's.
 import type { RefusalReason } from "@agentic-office/contracts";
 import { parseA1 } from "@agentic-office/types";
+import { recounted, withoutValues } from "./apart.ts";
 import { addressesOf, opNamed, readsSheet, type Call, type Item } from "@agentic-office/service/ao/xlsx";
 
 const SHEET = /^(?:'((?:[^']|'')+)'|([^!]+))!/u;
@@ -126,8 +127,9 @@ const ofSheet = (r: RefusalReason, call: Call): boolean =>
   (r.code === "sheet_not_found" && r.sheet === call.sheet);
 
 /**
- * A call's `items` after a refusal of them: those refused, and the parts that go again. It names the item at `k`, or
- * none, null: then each half goes again. Sheet ops name sheets by what the ops before them gave, so they are not cut.
+ * A call's `items` after a refusal of them: those refused, and the parts that go again. It names the item at `k`, and
+ * the rest goes again, a run of new rows first without its cells (apart.ts); or none, null: then each half goes again.
+ * Sheet ops name sheets by what the ops before them gave, so they are not cut.
  */
 export function divided(
   call: Call,
@@ -136,7 +138,10 @@ export function divided(
   r: RefusalReason,
 ): { readonly out: readonly Item[]; readonly again: readonly (readonly Item[])[] } {
   if (k !== null) {
-    const rest = without(items, k);
+    const e = items[k]?.edit;
+    const bare = e?.kind !== "insert" || e.count === 1 || ofSheet(r, call) ? null : withoutValues(items[k]);
+    if (bare !== null) return { out: [], again: [items.with(k, bare)] };
+    const rest = e === undefined ? [] : recounted(e, without(items, k));
     return { out: items.slice(k, k + 1), again: rest.length === 0 ? [] : [rest] };
   }
   if (items.length === 1 || call.tool === "sheet.tabs" || ofSheet(r, call)) return { out: items, again: [] };

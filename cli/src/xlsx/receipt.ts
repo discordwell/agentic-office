@@ -196,10 +196,13 @@ function noValueLine(x: ReceiptInput, facts: Facts): string | null {
 const section = (heading: string, lines: readonly string[]): string[] =>
   lines.length === 0 ? [] : [heading, ...lines.map((l) => `- ${l}`)];
 
-/** The save's notes but those on a line it did not write: they say what the line's cells were saved as. */
+/**
+ * The save's notes but those on a line it did not write, or wrote in another way: they say what the line's cells were
+ * saved as, and a run of new rows whose cells went after their rows has its own (apart.ts).
+ */
 function notesKept(x: ReceiptInput): string[] {
-  const lines = x.sent.refused.flatMap((r) =>
-    r.edit.from.lines.map((n) => `${r.edit.from.file} line ${n}, `),
+  const lines = [...x.sent.refused.map((r) => r.edit), ...x.sent.applied.flatMap((a) => a.apart ?? [])].flatMap((e) =>
+    e.from.lines.map((n) => `${e.from.file} line ${n}, `),
   );
   return x.notes.filter((n) => !lines.some((l) => n.startsWith(l)));
 }

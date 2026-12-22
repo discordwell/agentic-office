@@ -118,7 +118,9 @@ export async function turned(
         after: a.after,
         rules: a.rules,
       };
-    refused.push(...a.sent.refused.filter((r) => a.held.edits.has(r.edit)));
+    const waits = (e: SheetEdit): boolean =>
+      a.held.edits.has(e) || (e.kind === "set" && e.of !== undefined && a.held.edits.has(e.of));
+    refused.push(...a.sent.refused.filter((r) => waits(r.edit)));
     waiting.push(...a.held.problems);
     left = left.filter((e) => !a.held.edits.has(e));
     if (left.length === 0)
