@@ -27,6 +27,7 @@ import {
 } from "./context.ts";
 import { departureChanges } from "./departures.ts";
 import { planFill } from "./fill.ts";
+import { secondValidation } from "./one-validation.ts";
 import { grownNote, rulesEdits, withGrowths, type RuleGrowth } from "./fill-rules.ts";
 import { planFormat } from "./format.ts";
 import { planSet } from "./set.ts";
@@ -126,6 +127,8 @@ function planCells(
 ): CellPhase | SheetOpsOutcome {
   const styles = new StyleWriter(draft.doc, draft.model);
   let rules: readonly RuleGrowth[] = [];
+  /** Each rule's op, and its place in it. */
+  const ruled = new Map<RuleGrowth, { readonly index: number; readonly k: number }>();
   const pc: PlanContext = {
     doc: draft.doc,
     model: draft.model,
@@ -149,6 +152,7 @@ function planCells(
     const p = plan(pc, op, (ctx.firstOp + i) as OpId);
     if (!p.ok) return refused(p.reason, i);
     rules = withGrowths(rules, p.rules ?? []);
+    p.rules?.forEach((r, k) => ruled.set(r, { index: i, k }));
     if (idle(draft.model, p.writes))
       return refused({ code: "no_change", index: i, why: NO_CHANGE[op.op] }, i);
     for (const w of p.writes) {
@@ -175,6 +179,8 @@ function planCells(
       writes.push(w);
     }
   }
+  const second = secondValidation(draft.model, rules, (r) => `rules[${ruled.get(r)?.k ?? 0}]`);
+  if (second !== null) return refused(second.reason, ruled.get(second.rule)?.index ?? null);
   notes.push(...rules.map((r) => grownNote(draft.model, r)));
   return { writes, styles, rules };
 }

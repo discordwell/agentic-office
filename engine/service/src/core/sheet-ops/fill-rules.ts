@@ -23,6 +23,7 @@ import type { SheetModel, WorkbookModel } from "../sml/index.ts";
 import { rowsText } from "./filter-check.ts";
 import { filterNames, filterSplices, type FilterMove } from "./filter-move.ts";
 import { mergeSplices } from "./merges.ts";
+import { areasWithout, validationsHeld } from "./one-validation.ts";
 import { anchoredFirst, ruleFormulaAt } from "./rule-anchor.ts";
 import { madeSplices, type MadeAt, type RuleMade } from "./rule-made.ts";
 import { nthOn, sameAreas, withNth } from "./rule-nth.ts";
@@ -98,7 +99,10 @@ function follows(areas: readonly RangeAt[], r: RangeAt, like: CellAt | null): bo
   );
 }
 
-/** Each rule of the sheet a fill of `range` carries, grown; `held` is what earlier fills of the call grew. */
+/**
+ * Each rule of the sheet a fill of `range` carries, grown; `held` is what earlier fills of the call grew. A cell of the
+ * range that has a validation keeps it.
+ */
 export function rulesFollowing(
   sheet: SheetModel,
   range: RangeAt,
@@ -114,7 +118,10 @@ export function rulesFollowing(
     const grown = { sheet: sheet.key, kind, from: rule.at, nth };
     const was = held.find((g) => sameRule(g, grown));
     const now = was?.to ?? rule.at;
-    if (follows(now, range, like)) out.push({ ...(was ?? grown), to: joined(now, range) });
+    if (!follows(now, range, like)) continue;
+    const taken = kind === "validation" ? validationsHeld(sheet, withGrowths(held, out)).flatMap((h) => h.to) : [];
+    const more = areasWithout([range], taken);
+    if (more.length > 0) out.push({ ...(was ?? grown), to: more.reduce<readonly RangeAt[]>(joined, now) });
   }
   return out;
 }

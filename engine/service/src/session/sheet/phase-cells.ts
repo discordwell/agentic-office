@@ -25,6 +25,7 @@ import {
 } from "../../core/sheet-ops/context.ts";
 import { lookAdded, type LookBeside } from "../../core/sheet-ops/added-looks.ts";
 import { planFill } from "../../core/sheet-ops/fill.ts";
+import { secondValidation } from "../../core/sheet-ops/one-validation.ts";
 import { grownNote, rulesEdits, withGrowths, type RuleGrowth } from "../../core/sheet-ops/fill-rules.ts";
 import { cellsFormatted, planFormat } from "../../core/sheet-ops/format.ts";
 import type { SheetDraft, SheetOpsContext } from "../../core/sheet-ops/index.ts";
@@ -201,6 +202,8 @@ export function cellPhase(
   // A later op's look on a line replaces an earlier one's, which it started from.
   const lines = new Map<string, LineWrite>();
   let rules: readonly RuleGrowth[] = [];
+  /** Each rule's op, and its place in it. */
+  const ruled = new Map<RuleGrowth, { readonly index: number; readonly k: number }>();
   const pc: PlanContext = {
     doc: draft.doc,
     model: draft.model,
@@ -251,6 +254,7 @@ export function cellPhase(
     const p = planOne(pc, o.op, o.id);
     if (!p.ok) return { reason: p.reason, index: o.index, also: p.also };
     rules = withGrowths(rules, p.rules ?? []);
+    p.rules?.forEach((r, k) => ruled.set(r, { index: o.index, k }));
     // A format op that moves a rule changes the sheet though it writes no cell.
     const still = idle(draft, p) && (p.rules ?? []).length === 0;
     if (still && setsLayout(o.op)) quiet.push(o.index);
@@ -265,6 +269,8 @@ export function cellPhase(
       lines.set(`${String(l.line.sheet)}|${l.line.axis}|${l.line.n}`, l);
   }
   dress();
+  const second = secondValidation(draft.model, rules, (r) => `rules[${ruled.get(r)?.k ?? 0}]`);
+  if (second !== null) return { reason: second.reason, index: ruled.get(second.rule)?.index ?? null };
   notes.push(...rules.map((r) => grownNote(draft.model, r)));
   return { writes: at.writes, lines: [...lines.values()], styles, rules, beside, idle: quiet };
 }

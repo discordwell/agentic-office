@@ -22,6 +22,7 @@ import type { RuleGrowth } from "./fill-rules.ts";
 import { plannedMerge } from "./merges.ts";
 import { LineLooks, lineCells, linesOf, wholeAxis } from "./format-lines.ts";
 import { listProblem, listSheetGone } from "./rule-list.ts";
+import { NEW_LIST } from "./one-validation.ts";
 import { nthOn } from "./rule-nth.ts";
 import { plannedRule } from "./rule-plan.ts";
 import {
@@ -269,24 +270,11 @@ export function planFormat(ctx: PlanContext, op: FormatCells, id: OpId): Planned
   };
 }
 
-// Its fields are the call's, which a save's folder does not show: ao/xlsx/refusals.ts leaves out an expected that
-// says it names fields.
-const NEW_LIST =
-  'a new rule as a drop-down list on cells no validation covers, its fields no `from`, `to` its cells, `list` its choices, \'"Yes,No"\' or a range';
-
-const meets = (a: readonly Area[], b: readonly Area[]): boolean =>
-  a.some((x) =>
-    b.some((y) => x.left <= y.right && y.left <= x.right && x.top <= y.bottom && y.top <= x.bottom),
-  );
-
-/** Why a rule with no `from` cannot be a new drop-down list on its cells, or null when it can. */
-function newListProblem(model: WorkbookModel, sheet: SheetModel, r: RuleMove): string | null {
+/** Why a rule with no `from` cannot be a new drop-down list, or null when it can. */
+function newListProblem(model: WorkbookModel, r: RuleMove): string | null {
   if (r.kind !== "validation" || r.list === undefined)
     return "a new rule is a drop-down list or a colour rule";
   if (r.to.length === 0) return "a new list names the cells it goes on";
-  const held = sheet.validations.find((v) => meets(v.at, r.to));
-  if (held !== undefined)
-    return `${held.at.map((a) => formatA1(a, null)).join(" ")} has a validation already, and a cell takes one`;
   return listProblem(model, r.list);
 }
 
@@ -321,12 +309,7 @@ function rulesMoved(ctx: PlanContext, op: FormatCells): RuleGrowth[] | RefusalRe
       continue;
     }
     if (r.from.length === 0) {
-      const made = out.filter(
-        (m) => m.sheet === r.sheet && m.from.length === 0 && m.make === undefined,
-      );
-      const why = made.some((m) => meets(m.to, r.to))
-        ? "two new lists of the op take the same cells, and a cell takes one"
-        : newListProblem(ctx.model, sheet, r);
+      const why = newListProblem(ctx.model, r);
       if (why !== null) return invalid(`rules[${k}]`, why, NEW_LIST);
       out.push(planned);
       continue;

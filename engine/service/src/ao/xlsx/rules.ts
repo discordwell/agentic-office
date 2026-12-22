@@ -3,6 +3,7 @@
 // more ranges on its line or on a second line with its words grow it, and its line removed removes it. A list's line
 // with other choices on the list's cells gives it those choices (lists.ts). A list's line on cells no validation has
 // makes a new list, and a colour rule's line with words of its own makes a new one (colour-rules.ts).
+import { areasMeet, heldBy, type Held } from "../../core/sheet-ops/one-validation.ts";
 import { withNth } from "../../core/sheet-ops/rule-nth.ts";
 import type { SheetModel, WorkbookModel } from "../../core/sml/index.ts";
 import { formatA1, parseA1, type Area } from "@agentic-office/types";
@@ -106,10 +107,6 @@ const keyOf = (r: Pick<RuleLine, "sheet" | "kind" | "words">): string =>
   `${r.sheet}|${r.kind}|${r.words}`;
 export const sameAreas = (a: readonly Area[], b: readonly Area[]): boolean =>
   a.map(a1).join(" ") === b.map(a1).join(" ");
-const meets = (a: readonly Area[], b: readonly Area[]): boolean =>
-  a.some((x) =>
-    b.some((y) => x.left <= y.right && y.left <= x.right && x.top <= y.bottom && y.top <= x.bottom),
-  );
 
 function moveEdit(
   base: RuleLine,
@@ -141,21 +138,19 @@ function moveEdit(
   };
 }
 
+const heldWhy = (areas: readonly Area[], text: string): string =>
+  `${areas.map(a1).join(" ")} has a validation already, \`${text}\`, and a cell takes one: change that rule's line, or name cells no rule covers`;
+
 /**
  * A line on cells no rule of its kind has: a new drop-down list where it gives a list's choices, else a problem that
- * says what to write. A cell takes one validation, so a list's line on cells another one covers is refused.
+ * says what to write.
  */
 function newRule(r: RuleLine, base: readonly RuleLine[], edits: SheetEdit[]): string | null {
   const list = `\`validation ${r.areas.map(a1).join(" ")}: takes one of: Yes, No\``;
   const one = `among validations, no line makes a new rule but a drop-down list, ${list}, or \`takes one of: (from D2:D9)\` for choices in cells`;
-  const held = base.find((b) => b.sheet === r.sheet && b.kind === r.kind && meets(b.areas, r.areas));
-  if (held !== undefined)
-    return `${held.areas.map(a1).join(" ")} has a validation already, \`${ruleText(held)}\`, and a cell takes one: change that rule's line, or name cells no rule covers`;
-  const twin = edits.some(
-    (e) => e.kind === "rule" && e.sheet === r.sheet && e.rule.from.length === 0 && meets(e.rule.to, r.areas),
-  );
-  if (twin) return "another new list of this save takes some of these cells, and a cell takes one list";
+  const held = base.find((b) => b.sheet === r.sheet && b.kind === r.kind && areasMeet(b.areas, r.areas));
   const change = newListOf(r.words);
+  if (change?.kind !== "write" && held !== undefined) return heldWhy(held.areas, ruleText(held));
   if (change === null) return `no validation rule of ${r.sheet} reads "${r.words}": ${one}`;
   if (change.kind !== "write") return change.kind === "refused" ? change.why : null;
   edits.push({
@@ -165,6 +160,61 @@ function newRule(r: RuleLine, base: readonly RuleLine[], edits: SheetEdit[]): st
     from: { file: PATH, lines: [r.line], before: "", after: ruleText(r) },
   });
   return null;
+}
+
+type RuleEdit = Extract<SheetEdit, { kind: "rule" }>;
+interface Standing extends Held {
+  readonly sheet: string;
+  readonly text: string;
+  readonly edit: RuleEdit | null;
+}
+
+/** The validations of the workbook as `edits` leave them, the new lists last. */
+function standing(base: readonly RuleLine[], edits: readonly SheetEdit[]): Standing[] {
+  const mine = edits.flatMap((e) => (e.kind === "rule" && e.rule.kind === "validation" ? [e] : []));
+  const of = (b: RuleLine): RuleEdit | undefined =>
+    mine.find((e) => e.sheet === b.sheet && (e.rule.nth ?? 0) === (b.nth ?? 0) && sameAreas(e.rule.from, b.areas));
+  return [
+    ...base.flatMap((b): Standing[] => {
+      if (b.kind !== "validation") return [];
+      const edit = of(b) ?? null;
+      return [{ sheet: b.sheet, was: b.areas, to: edit?.rule.to ?? b.areas, text: edit?.from.after ?? ruleText(b), edit }];
+    }),
+    ...mine.flatMap((edit): Standing[] =>
+      edit.rule.from.length > 0 ? [] : [{ sheet: edit.sheet, was: [], to: edit.rule.to, text: edit.from.after, edit }],
+    ),
+  ];
+}
+
+/**
+ * A cell takes one validation: of the lines whose rules would take a cell another one holds once all of them stand, the
+ * last is a problem, until none does.
+ */
+function oneEach(base: readonly RuleLine[], all: readonly RuleLine[], edits: SheetEdit[], problems: Problem[]): void {
+  for (;;) {
+    const now = standing(base, edits);
+    const clashes = now.flatMap((one) => {
+      const other = one.edit === null ? undefined : heldBy(one, now.filter((x) => x.sheet === one.sheet));
+      return one.edit === null || other === undefined ? [] : [{ edit: one.edit, other }];
+    });
+    const last = clashes.reduce<(typeof clashes)[number] | undefined>(
+      (a, b) => (a === undefined || Math.max(...b.edit.from.lines) >= Math.max(...a.edit.from.lines) ? b : a),
+      undefined,
+    );
+    if (last === undefined) return;
+    const { edit, other } = last;
+    edits.splice(edits.indexOf(edit), 1);
+    const line = all.findLast((l) => edit.from.lines.includes(l.line) && areasMeet(l.areas, other.to));
+    problems.push({
+      file: PATH,
+      line: line?.line ?? Math.max(...edit.from.lines),
+      text: line === undefined ? edit.from.after : ruleText(line),
+      why:
+        other.was.length === 0
+          ? "another new list of this save takes some of these cells, and a cell takes one list"
+          : heldWhy(other.to, other.text),
+    });
+  }
 }
 
 /** A stray line read as rule `b` with its words changed: a list's new choices, else a problem that says what to do. */
@@ -228,7 +278,7 @@ function rewordedOf(
   for (const b of lost) {
     if (out.size >= lost.length - free.length) break;
     const mine = strays.filter(
-      (s) => s.sheet === b.sheet && s.kind === b.kind && meets(s.areas, b.areas) && !reworded.has(s),
+      (s) => s.sheet === b.sheet && s.kind === b.kind && areasMeet(s.areas, b.areas) && !reworded.has(s),
     );
     const stray = mine.find((s) => sameAreas(s.areas, b.areas)) ?? mine[0];
     if (stray === undefined) continue;
@@ -315,4 +365,5 @@ export function ruleEdits(
           : rewordedEdit(r, b, edits);
     if (why !== null) problems.push({ file: PATH, line: r.line, text: ruleText(r), why });
   }
+  oneEach(base, all, edits, problems);
 }
