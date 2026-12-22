@@ -65,11 +65,11 @@ describe("a new table's line as an agent may type it", () => {
 
   const INDENTED = ["⟦table⟧", "⟦Table⟧", "[no lines] ⟦table⟧", "[no lines · widths 90 pt, 90 pt]"];
   for (const typed of INDENTED)
-    it(`${typed} indented under a row is refused as a table in a cell`, async () => {
+    it(`${typed} indented under a row is refused as a table in a cell, once for its lines`, async () => {
       const file = await made(["| Caisse | Kiste |", `  ${typed}`, ...ROWS.map((r) => `  ${r}`)]);
       const out = await runAo(["save", file], {});
       expect(out.exit).toBe(1);
-      expect(out.text).toMatch(/^- body\.md line 2: A save cannot make a table in a cell yet/mu);
+      expect(out.text).toMatch(/^- body\.md lines 2 to 4: A save cannot make a table in a cell yet/mu);
       expect(out.text).not.toMatch(/is a table's line, not text/u);
     });
 });
