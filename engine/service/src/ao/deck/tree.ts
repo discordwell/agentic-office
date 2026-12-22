@@ -195,6 +195,8 @@ export interface Known {
   readonly size?: SlideSize;
   readonly pieces: ReadonlySet<string>;
   readonly bullets: ReadonlyMap<string, string>;
+  /** The slide's lines are counted, an agenda's or a closing slide's: `• 1. words` is its first, numbered. */
+  readonly counted?: boolean;
 }
 
 /** Every piece of a slide, members included, depth first. */

@@ -316,13 +316,17 @@ const badBoxes = (piece: PieceNode, isNew: boolean): Stray[] =>
       : [{ line: p.line, why: noBoxWhy(p.badBox), ...(isNew && p === piece ? { piece } : {}) }],
   );
 
+/** The layouts whose lines are counted, by the names ao's own starter gives them. */
+const COUNTED = /^(?:agenda|closing)$/iu;
+
 export function parseSlide(
   text: string,
-  known: Known,
+  base: Known,
   layouts: Readonly<Record<string, readonly string[]>> = {},
 ): SlideDoc {
   const lines = linesOf(text);
   const head = lines[0]?.s.startsWith("#") === true ? headOf(lines[0].s) : null;
+  const known: Known = COUNTED.test(head?.layout ?? "") ? { ...base, counted: true } : base;
   const rest = head === null ? lines : lines.slice(1);
   const isNew = head?.anchor == null;
   const { lines: body, readAs } = isNew ? underBlocks(rest, head?.layout ?? "", layouts) : { lines: rest, readAs: [] };

@@ -1,7 +1,8 @@
 // How the lines of a box are marked where a bullet goes: with one, with the number of a numbered list, or with neither.
 // A number the deck draws stands before its line's words as the folder shows it. One typed there is the line's number in
-// a run of them, `1.` `2.` `3.` (also `1)`, `a.`, `a)`), and in a list the deck numbers; alone, or on a line whose deck
-// draws neither bullet nor number, it is words.
+// a run of them, `1.` `2.` `3.` (also `1)`, `a.`, `a)`), and in a list the deck numbers; alone, on a line whose deck
+// draws neither bullet nor number, or after a typed bullet, it is words. On an agenda and a closing slide, whose lines
+// are counted, a run of `• 1.` is numbers too.
 import { wordsIn } from "./parse-line.ts";
 import type { Known, ListNumber, ParaNode } from "./tree.ts";
 
@@ -49,8 +50,11 @@ function markOf(s: string, drawn: string | undefined, anchor: string | null): "b
   return drawn === undefined || NUMBER.test(drawn) ? "kept" : "none";
 }
 
-/** The number a line may have, by itself: null on one with a bullet, and on one whose deck draws nothing before it. */
-function numberOf(s: string, drawn: string | undefined, anchor: string | null): Numbered | null {
+/**
+ * The number a line may have, by itself: null on one whose deck draws nothing before it, and on one with a bullet, but
+ * on a slide whose lines are `counted`.
+ */
+function numberOf(s: string, drawn: string | undefined, anchor: string | null, counted: boolean): Numbered | null {
   const [head = "", mark = null] = TYPED.exec(s) ?? [];
   const words = wordsIn(s.slice(head.length));
   if (drawn !== undefined && NUMBER.test(drawn)) {
@@ -60,7 +64,10 @@ function numberOf(s: string, drawn: string | undefined, anchor: string | null): 
       : { mark: mark ?? drawn, words, drawn: true };
   }
   if (anchor !== null) return drawn === undefined || mark === null ? null : { mark, words, drawn: false };
-  return GLYPH.test(s) ? null : { mark, words, drawn: false };
+  if (!GLYPH.test(s)) return { mark, words, drawn: false };
+  const after = s.replace(GLYPH, "");
+  const both = counted ? TYPED.exec(after) : null;
+  return both === null ? null : { mark: both[1] ?? null, words: wordsIn(after.slice(both[0].length)), drawn: false };
 }
 
 /** A line of a box, by itself: `s` what stands after its anchor. */
@@ -76,7 +83,7 @@ export function draftPara(
     text: wordsIn(withoutBullet(s, drawn, at.anchor)),
     unbulleted: mark === "none",
     bulleted: mark === "bullet",
-    numbered: numberOf(s, drawn, at.anchor),
+    numbered: numberOf(s, drawn, at.anchor, known.counted === true),
   };
 }
 
@@ -151,7 +158,7 @@ export function boxLines(paras: readonly DraftPara[]): ParaNode[] {
     const number = lists.get(k);
     const one = alone(p);
     if (number !== undefined)
-      return { ...one, number, unbulleted: false, text: p.anchor === null && !draws ? p.text : (p.numbered?.words ?? p.text) };
+      return { ...alone({ ...p, bulleted: false }), number, unbulleted: false, text: p.anchor === null && !draws ? p.text : (p.numbered?.words ?? p.text) };
     if (p.anchor !== null) return one;
     if (draws) return { ...one, unbulleted: false, text: p.text.replace(/^\d{1,2}[.)]\s+/u, "") };
     return marked ? one : { ...one, unbulleted: false };
