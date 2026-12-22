@@ -39,7 +39,7 @@ function namedIn({ files }: DeckLaid["now"]): Named {
 }
 
 /** What a change left unlike the old deck's own; of a deck written over a copy of one about something else, nothing is. */
-const OF_THE_OLD = /^(?:gone|look lost|unlike|unlike others|unjoined) /u;
+const OF_THE_OLD = /^(?:gone|look lost|whole look|unlike|unlike others|unjoined) /u;
 
 function ownNow(old: Uint8Array, bytes: Uint8Array, found: readonly Finding[]): Finding[] {
   const own = found.filter((f) => !OF_THE_OLD.test(f.key));

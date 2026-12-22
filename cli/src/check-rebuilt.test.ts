@@ -5,6 +5,7 @@ import { writeXlsx, XSheet } from "@agentic-office/bench/generator/xlsx";
 import { runAo } from "./cli.ts";
 import { editedPart } from "./testing/book-part.ts";
 import { removeCopies, written } from "./testing/files.ts";
+import { contentOf, smallDeck, titleOf } from "./testing/small-deck.ts";
 import { para } from "./testing/toc.ts";
 import { editStyles, withStyles, wordFile } from "./testing/word.ts";
 
@@ -55,5 +56,14 @@ describe("ao check on a file written again from an empty document", () => {
       `- the workbook: its look as a whole is another now: text in Calibri 11 (Georgia 10 before), no filled cells (3 before), no bold words (3 before). ${ASKED}`,
     ]);
     expect((await findings(written("Rents.xlsx", book(false)), old)).join()).not.toContain("as a whole");
+  });
+
+  it("names a deck's slides of another shape, and its typefaces", async () => {
+    const plain = smallDeck("Lettings", [{ layout: "Title and Content", pieces: [titleOf("Lettings"), contentOf(["The orchard is let by the season", "The gate is locked at dusk"])] }]);
+    const house = editedPart(plain, "ppt/theme/theme1.xml", (xml) => xml.replaceAll("Calibri Light", "Georgia").replaceAll("Calibri", "Verdana"));
+    const narrow = editedPart(anew(plain), "ppt/presentation.xml", (xml) => xml.replace(/<p:sldSz [^>]*>/u, '<p:sldSz cx="9144000" cy="6858000"/>'));
+    expect((await findings(written("Lettings.pptx", narrow), written("Lettings.pptx", house))).filter((l) => l.startsWith("- the deck"))).toEqual([
+      `- the deck: its look as a whole is another now: 4:3 slides (16:9 before), titles in Calibri Light (Georgia before), text in Calibri (Verdana before). ${ASKED}`,
+    ]);
   });
 });

@@ -22,3 +22,8 @@ export function madeAnew(was: OpenDocument, now: OpenDocument): boolean {
   const [before, after] = [madeOn(was), madeOn(now)];
   return after !== null && (before === null || Math.abs(before - after) >= SECOND);
 }
+
+/** The day that python-pptx's own empty deck bears, and so each deck that a script starts from it. */
+const EMPTY_DECK = Date.parse("2013-01-27T09:14:16Z");
+/** Whether both decks bear that day, which then does not tell whether the new one was made from the old one or anew. */
+export const fromOneEmpty = (was: OpenDocument, now: OpenDocument): boolean => [was, now].every((doc) => madeOn(doc) === EMPTY_DECK);
