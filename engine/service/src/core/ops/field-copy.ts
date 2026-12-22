@@ -92,18 +92,19 @@ export const definesOf = (copies: ReadonlyMap<string, FieldCopy> | undefined): r
  * its format shows in other words, which `path` holds.
  */
 export function copiesOf(
-  { wdoc }: Context,
+  c: Context,
   t: Target,
   tokens: readonly string[] | undefined,
   spot: FormSpot,
   path: string,
 ): Found<ReadonlyMap<string, FieldCopy>> {
   if (tokens === undefined || tokens.length === 0) return found(new Map());
+  const { wdoc } = c;
   const story = wdoc.stories.find((s) => s.part === t.story.story.part);
   const all = story === undefined ? new Map<string, string>() : fieldCopies(story, wdoc);
   const paged = story !== undefined && holdsPageFields(story.scope);
   const copies = new Map<string, FieldCopy>();
-  const formOf = story === undefined ? () => null : formMaker(wdoc, story, spot);
+  const formOf = story === undefined ? () => null : formMaker(c, story, spot);
   for (const token of tokens) {
     const page = paged ? pageFieldOf(token) : null;
     const xml =
@@ -118,7 +119,7 @@ export function copiesOf(
   const missing = [...new Set(tokens)].filter((x) => !copies.has(x));
   if (missing.length > 0)
     return refuse({ code: "would_drop_atom", anchor: t.anchor, atoms: missing, how: "added" });
-  const date = story === undefined ? null : datesProblem(tokens, () => dateUseAt(wdoc, story, spot), path);
+  const date = story === undefined ? null : datesProblem(tokens, () => dateUseAt(c, story, spot), path);
   return date === null ? found(copies) : refuse(date);
 }
 

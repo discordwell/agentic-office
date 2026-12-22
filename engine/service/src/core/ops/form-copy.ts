@@ -3,6 +3,7 @@
 // a field of that control's kind, as a copy and paste in Word does: its list, its date's format, its box's signs.
 import type { RefusalReason } from "@agentic-office/contracts";
 import { newField, type NewField } from "@agentic-office/contracts/marks";
+import type { DocOp } from "@agentic-office/types";
 import { HexIds } from "../comments/ids.ts";
 import { dateProblem } from "../constructs/fill.ts";
 import { wordsBefore } from "../constructs/form-facts.ts";
@@ -25,6 +26,7 @@ import type { Definition } from "../styles/define.ts";
 import { styledProps } from "../styles/resolve.ts";
 import { allPieces, attr, styleNamed, type Story, type WDoc } from "../wml/index.ts";
 import type { EquationSpot } from "./equation-copy.ts";
+import type { Context } from "./targets.ts";
 
 /**
  * Where new text lands, the words of the cell before each text's own in its row, which name a field alone there, and
@@ -85,9 +87,20 @@ function likeOf(story: Story, wdoc: WDoc, token: string, field: NewField): Contr
 /** The most of a part's text read for the language and the form of its dates. */
 const READ = 20_000;
 
-/** The language and the format of a new date there: the document's, by the default style and the words round it. */
-export function dateUseAt({ sheet }: WDoc, story: Story, { texts }: FormSpot): DateUse {
-  let words = `${texts.join("\n")}\n`;
+/** The texts an operation writes. */
+const written = (op: DocOp): readonly string[] =>
+  op.op === "replace_text"
+    ? [op.replace]
+    : op.op === "insert_blocks"
+      ? op.blocks.flatMap((b) => [b.text ?? "", ...(b.cells ?? []), ...(b.rows?.flat() ?? [])])
+      : [];
+
+/**
+ * The language and the format of a new date there: the document's, by the default style and the words round it, those
+ * the same save writes among them.
+ */
+export function dateUseAt({ wdoc: { sheet }, batch = [] }: Context, story: Story, { texts }: FormSpot): DateUse {
+  let words = `${[...texts, ...batch.flatMap(written)].join("\n")}\n`;
   for (const p of allPieces(story.blocks)) {
     if (p.k === "text") words += p.text;
     if (words.length > READ) break;
@@ -140,7 +153,8 @@ export function datesProblem(
 }
 
 /** Makes the new fields of one operation's texts, each with an id of its own; null for a token that types none. */
-export function formMaker(wdoc: WDoc, story: Story, spot: FormSpot): (token: string) => NewForm | null {
+export function formMaker(c: Context, story: Story, spot: FormSpot): (token: string) => NewForm | null {
+  const { wdoc } = c;
   const n = story.named;
   const m = markupAt(n, spot.at);
   let ids: HexIds | null = null;
@@ -167,7 +181,7 @@ export function formMaker(wdoc: WDoc, story: Story, spot: FormSpot): (token: str
     }
     const was = replaced.get(token);
     const typed =
-      like === undefined ? typedControl(m, field, () => dateUseAt(wdoc, story, spot)) : controlLike(n, like, field.words);
+      like === undefined ? typedControl(m, field, () => dateUseAt(c, story, spot)) : controlLike(n, like, field.words);
     const made = was === undefined ? typed : inPlaceOf(n, was, field.k, typed);
     const name = nameOf(token, spot);
     return {

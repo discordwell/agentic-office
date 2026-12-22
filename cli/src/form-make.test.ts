@@ -173,6 +173,14 @@ describe("a new form field", () => {
     }
   });
 
+  it("a date with no format is in the order of the dates the same save writes, on other lines too", async () => {
+    const file = wordFile("Hire.docx", LAST);
+    const lines = ["Boats go out on Friday 14 May 2027.", "", "⟦table⟧", '| Born | ⟦control "Pick" · date⟧ |', '| Name | ⟦control "Name"⟧ |'];
+    const r = await saved(file, (had) => [...lines, "", ...had]);
+    expect(r.text).not.toMatch(/Not written|Not saved/u);
+    expect(controls(file)[0]).toContain('<w:dateFormat w:val="d MMMM yyyy"/>');
+  });
+
   it("that no form of a field reads is refused with the lines that make one", async () => {
     const file = wordFile("Hire.docx", para(run(TOP)) + LAST);
     for (const typed of ['⟦control "Boat" · Canoe⟧', '⟦drop-down "Canoe, Raft"⟧', "⟦date⟧", '⟦control "Day" · date soon⟧']) {
