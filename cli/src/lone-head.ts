@@ -1,5 +1,5 @@
 // A table whose first row ends a drawn page alone, its other rows on the next: what ao look says of it, with the word
-// that takes the row there with them, and the one that takes the line that leads into the table along with it.
+// that takes the row there with them, and the one that takes the lines that lead into the table along with it.
 import { keptWhole } from "@agentic-office/service/core";
 import { NOTE_WORDS } from "@agentic-office/service/folder";
 import { rowsIn, type BodyLine, type PageSpan } from "./page-lines.ts";
@@ -11,20 +11,28 @@ export interface BreakNote {
   readonly said: string;
 }
 
-/** The line over the table at `at` that a page break would now part from it: a short one, not kept with the next. */
-function leadOf(lines: readonly BodyLine[], at: number, from: number): BodyLine | null {
+/**
+ * The lines over the table at `at` that a page break would now part from it, by index: the short line that leads into
+ * it and each heading over that line, which would else end the page alone, but not a line that keeps with the next, nor
+ * a heading that starts the page, whose lines would leave it empty.
+ */
+function leadsOf(lines: readonly BodyLine[], at: number, from: number): number[] {
   const lead = at - 1 < from ? undefined : lines[at - 1];
-  if (lead === undefined || lead.row !== undefined || lead.breaks === true) return null;
+  if (lead === undefined || lead.row !== undefined || lead.breaks === true) return [];
   const words = lead.words.split(" ").filter((w) => w !== "").length;
-  return lead.keeps === true || words === 0 || words > NOTE_WORDS ? null : lead;
+  if (words === 0 || words > NOTE_WORDS) return [];
+  let top = at - 1;
+  while (top - 1 > from && lines[top - 1]?.heading !== undefined) top--;
+  return Array.from({ length: at - top }, (_, k) => top + k).filter((k) => lines[k]?.keeps !== true);
 }
 
-/** The word that takes the line over the table at `at` along with it, as a clause; "" where none would stay behind. */
+/** The word that takes the lines over the table at `at` along with it, as a clause; "" where none would stay behind. */
 export function alongWith(lines: readonly BodyLine[], at: number, from: number): string {
-  const lead = leadOf(lines, at, from);
-  return lead === null
-    ? ""
-    : `; [keep with next] on {${lead.anchor}}, the line over the table, takes that line along`;
+  const leads = leadsOf(lines, at, from);
+  if (leads.length === 0) return "";
+  const which = leads.length > 1 ? "the lines" : leads[0] === at - 1 ? "the line" : "the heading";
+  const names = leads.map((k) => `{${lines[k]?.anchor ?? ""}}`).join(", ");
+  return `; [keep with next] on ${names}, ${which} over the table, takes ${leads.length > 1 ? "those lines" : "that line"} along`;
 }
 
 /**

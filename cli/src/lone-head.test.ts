@@ -48,6 +48,23 @@ describe("ao look at a table's first row alone at a page's foot", () => {
     expect(said(kegs(PLAIN), alone)).toEqual([note]);
   });
 
+  it("names the heading over that line too, which it would else leave alone at the foot, where Word does not keep it", () => {
+    const page = [["Skeins are counted on Mondays.", ...(alone[0] ?? [])], alone[1] ?? []];
+    const under = (head: string, lead?: string): string => {
+      const [, ...rest] = kegs(LINED, HEAD, lead);
+      return said(["{ppppp0} Skeins are counted on Mondays.", `{ppppp1} ${head}`, ...rest], page).join("\n");
+    };
+    expect(under("# Kegs")).toContain(
+      "; [keep with next] on {ppppp1}, {ppppp2}, the lines over the table, takes those lines along.",
+    );
+    expect(under("[keep with next] # Kegs")).toContain(
+      "; [keep with next] on {ppppp2}, the line over the table, takes that line along.",
+    );
+    expect(under("# Kegs", "[keep with next] The skeins of each keg:")).toContain(
+      "; [keep with next] on {ppppp1}, the heading over the table, takes that line along.",
+    );
+  });
+
   it("names no line over the table that is kept already, nor a table where the pages do not show it", () => {
     const kept = said(kegs(LINED, HEAD, "[keep with next] The skeins of each keg:"), alone);
     expect(kept).toHaveLength(1);
