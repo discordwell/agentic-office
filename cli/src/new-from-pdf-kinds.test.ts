@@ -95,9 +95,11 @@ describe("a report with a table", () => {
 });
 
 describe("a page in two columns", () => {
-  it("reads down each column, joins the paragraph the column end cuts, and says so", async () => {
+  it("reads down each column, joins the paragraph the column end cuts, sets a section of two columns, and says so", async () => {
     const m = await made("columns.pdf");
-    expect(m.out.text).toContain("Page 1 is set in columns: read down each column and laid as one.");
+    expect(m.out.text).toContain(
+      "Its text is set in two columns on page 1, as in the PDF: a section of the Word file for each run of it, whose words flow from column to column.",
+    );
     expect(m.body.filter((l) => l.startsWith("The proposal is that cars park"))[0]).toMatch(
       /a small card for the windscreen is being printed/u,
     );
