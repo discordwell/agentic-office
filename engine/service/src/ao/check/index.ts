@@ -5,5 +5,5 @@ export { deckAlone, deckChange } from "./deck.ts";
 export type { DeckRead } from "./deck-things.ts";
 export { pdfAlone, pdfChange, pdfRead } from "./pdf.ts";
 export type { PdfRead } from "./pdf-things.ts";
-export { wordAlone, wordChange } from "./word.ts";
-export { asFinding, cut, type Finding } from "./things.ts";
+export { wordAlone, wordChange, wordUntrue } from "./word.ts";
+export { untrueFindings, cut, type Finding } from "./things.ts";

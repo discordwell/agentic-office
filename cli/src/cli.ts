@@ -26,6 +26,7 @@ import { pdfNew } from "./pdf/new.ts";
 import { pdfUndo } from "./pdf/undo.ts";
 import { pdfClose, pdfOpen, pdfSave } from "./pdf/verbs.ts";
 import { aoBring } from "./bring.ts";
+import { partTold } from "./check/apart.ts";
 import { aoCheck } from "./check/check.ts";
 import { aoNew } from "./new.ts";
 import { withAccess } from "./no-access.ts";
@@ -165,6 +166,14 @@ export function opensIn(args: readonly string[]): string[][] | null {
   );
 }
 
+/** The file ao check looks at and the file it was; null for any other command. */
+export function checkIn(args: readonly string[]): { readonly file: string; readonly against: string | null } | null {
+  const parsed = parsedOf(args);
+  const [verb, named] = parsed?.positionals ?? [];
+  if (parsed === null || verb !== "check" || named === undefined || parsed.values.help === true) return null;
+  return { file: documentOf(named), against: parsed.values.against ?? null };
+}
+
 /**
  * A command's verb and the document it names, as runAo reads them: a switch may stand before the path, and a
  * document's folder given as the path stands for its document. Each undefined where the command has none.
@@ -237,7 +246,7 @@ export async function runAo(
   const form = verb === "open" || verb === "new" ? guideAsked(env, parsed.values.guide) : {};
   if ("refused" in form) return { exit: 2, text: form.refused };
   if (verb === "check")
-    return withStore(verb, file, () => aoCheck(file, { against: parsed.values.against ?? null, values: parsed.values.values === true }, env, limit), env);
+    return withStore(verb, file, () => aoCheck(file, { against: parsed.values.against ?? null, values: parsed.values.values === true }, env, limit, partTold(env)), env);
   const asked = { track, author: name ?? null, ...form };
   if (verb === "new") return newIn(file, like ?? null, asked, env, from);
   const call = { verb, file, out, fresh, discard, close, asked };

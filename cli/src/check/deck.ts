@@ -1,7 +1,7 @@
 // A deck as it is now against the deck as it was: what the engine's check finds in the two files, what its slides show
 // that they did not (deck-laid.ts), and what the change left untrue in words.
 import { pairedPlaces, untrueIn } from "@agentic-office/service/ao";
-import { asFinding, cut, deckAlone, deckChange, type DeckRead, type Finding } from "@agentic-office/service/ao/check";
+import { untrueFindings, cut, deckAlone, deckChange, type DeckRead, type Finding } from "@agentic-office/service/ao/check";
 import { DEFAULT_LIMITS, openPackage } from "@agentic-office/service/core";
 import { readDeck } from "@agentic-office/service/core/pml";
 import { DeckUnreadable } from "../deck/engine.ts";
@@ -9,6 +9,7 @@ import { deckPlacesOf } from "../deck/left-untrue.ts";
 import { today } from "../left-untrue.ts";
 import { deckLaid, type DeckLaid } from "./deck-laid.ts";
 import { deckSaid, type Named } from "./deck-said.ts";
+import { once, type Part } from "./parts.ts";
 import { unopened } from "./say.ts";
 
 /** The deck, or why it does not read. */
@@ -25,9 +26,7 @@ const bySlide = (text: string): string => text.replace(/slides\/0*(\d+)-\w+\.md(
 const leftUntrue = ({ was, now }: DeckLaid): Finding[] => {
   if (was === null) return [];
   const before = deckPlacesOf(was);
-  return untrueIn({ before, after: pairedPlaces(before, deckPlacesOf(now)) }, () => [], today())
-    .map(asFinding)
-    .map((f) => ({ ...f, at: bySlide(f.at), seen: bySlide(f.seen), fix: bySlide(f.fix) }));
+  return untrueFindings(untrueIn({ before, after: pairedPlaces(before, deckPlacesOf(now)) }, () => [], today())).map((f) => ({ ...f, at: bySlide(f.at), seen: bySlide(f.seen), fix: bySlide(f.fix) }));
 };
 
 /** Each piece by its anchor as a person would point to it: its kind, and its words where it has any. */
@@ -41,18 +40,29 @@ function namedIn({ files }: DeckLaid["now"]): Named {
   };
 }
 
-/** `old`: the deck as it was, null where none is known. */
-export async function deckFound(old: Uint8Array | null, bytes: Uint8Array, env: NodeJS.ProcessEnv): Promise<Finding[]> {
+/** The parts of a deck's check. `old`: the deck as it was, null where none is known. */
+export function deckParts(old: Uint8Array | null, bytes: Uint8Array, env: NodeJS.ProcessEnv): Part[] {
   const now = readOf(bytes);
-  if (typeof now === "string") return [unopened("PowerPoint", now)];
+  if (typeof now === "string") return [() => [unopened("PowerPoint", now)], () => [], () => []];
   const read = old === null ? null : readOf(old);
   const was = typeof read === "string" ? null : read;
-  const own = was === null ? deckAlone(now) : deckChange(was, now);
-  try {
-    const laid = await deckLaid(was === null ? null : old, bytes, env);
-    return [...own, ...laid.faults.map((f) => deckSaid(f, namedIn(laid.now))), ...leftUntrue(laid)];
-  } catch (error) {
-    if (error instanceof DeckUnreadable) return [...own, unopened("PowerPoint", error.message)];
-    throw error;
-  }
+  const laid = once(async () => {
+    try {
+      return await deckLaid(was === null ? null : old, bytes, env);
+    } catch (error) {
+      if (error instanceof DeckUnreadable) return error;
+      throw error;
+    }
+  });
+  return [
+    () => (was === null ? deckAlone(now) : deckChange(was, now)),
+    async () => {
+      const shown = await laid();
+      return shown instanceof DeckUnreadable ? [unopened("PowerPoint", shown.message)] : shown.faults.map((f) => deckSaid(f, namedIn(shown.now)));
+    },
+    async () => {
+      const shown = await laid();
+      return shown instanceof DeckUnreadable ? [] : leftUntrue(shown);
+    },
+  ];
 }

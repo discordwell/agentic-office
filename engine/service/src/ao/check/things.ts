@@ -164,11 +164,9 @@ export interface Finding {
   readonly rank: 1 | 2 | 3;
 }
 
-/** A thing a change left untrue elsewhere (../stale), as a finding; under the key a save gives it, so it is said once. */
-export const asFinding = (u: Omit<Finding, "rank"> & { readonly rank: number }): Finding => ({
-  ...{ key: `untrue ${u.key}`, at: u.at, seen: u.seen, fix: u.fix },
-  rank: u.rank <= 1 ? 1 : u.rank === 2 ? 2 : 3,
-});
+/** Things a change left untrue elsewhere, as findings; each under the key a save gives it, so it is said once. */
+export const untrueFindings = (all: readonly (Omit<Finding, "rank"> & { readonly rank: number })[]): Finding[] =>
+  all.map((u) => ({ key: `untrue ${u.key}`, at: u.at, seen: u.seen, fix: u.fix, rank: u.rank <= 1 ? 1 : u.rank === 2 ? 2 : 3 }));
 
 /** How like two things' words are for one to be the other changed. */
 const LIKE = 0.5;

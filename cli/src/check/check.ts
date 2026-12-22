@@ -7,12 +7,13 @@ import type { Finding } from "@agentic-office/service/ao/check";
 import { pathsOf } from "@agentic-office/host/state";
 import type { Limit } from "../limit.ts";
 import type { Said } from "../verbs.ts";
-import { bookFound } from "./book.ts";
-import { deckFound } from "./deck.ts";
-import { pdfFound } from "./pdf.ts";
+import { bookParts } from "./book.ts";
+import { deckParts } from "./deck.ts";
+import { PARTS, type Done, type FileKind, type Part } from "./parts.ts";
+import { pdfParts } from "./pdf.ts";
 import { findingLines } from "./say.ts";
 import { valuesStored } from "./values.ts";
-import { wordFound } from "./word.ts";
+import { wordParts } from "./word.ts";
 
 export interface CheckAsk {
   /** The file as it was; null: the one ao kept, if any. */
@@ -23,28 +24,49 @@ export interface CheckAsk {
 
 const said = (exit: Said["exit"], ...lines: readonly string[]): Said => ({ exit, text: lines.join("\n") });
 const bytesOf = (path: string): Uint8Array => new Uint8Array(readFileSync(path));
-const kindOf = (path: string): string => (/\.xls[xm]$/iu.test(path) ? "workbook" : (/\.(docx|pptx|pdf)$/iu.exec(path)?.[1] ?? "").toLowerCase());
 
-/** What a person would mind in `bytes`, against `old` where it is known. */
-export async function findingsOf(name: string, old: Uint8Array | null, bytes: Uint8Array, env: NodeJS.ProcessEnv, limit: Limit): Promise<Finding[]> {
-  const kind = kindOf(name);
-  if (kind === "workbook") return bookFound(old, bytes, env, limit);
-  if (kind === "pptx") return deckFound(old, bytes, env);
-  if (kind === "pdf") return pdfFound(old, bytes, env, limit);
-  return wordFound(old, bytes);
+/** What a file is by its name; null for one no check takes. */
+export const kindOf = (path: string): FileKind | null =>
+  /\.xls[xm]$/iu.test(path) ? "workbook" : ((/\.(docx|pptx|pdf)$/iu.exec(path)?.[1]?.toLowerCase() as FileKind | undefined) ?? null);
+
+function partsOf(kind: FileKind, old: Uint8Array | null, bytes: Uint8Array, env: NodeJS.ProcessEnv, limit: Limit): readonly Part[] {
+  if (kind === "workbook") return bookParts(old, bytes, env, limit);
+  if (kind === "pptx") return deckParts(old, bytes, env);
+  return kind === "pdf" ? pdfParts(old, bytes, env, limit) : wordParts(old, bytes);
 }
 
-export async function aoCheck(file: string, { against, values }: CheckAsk, env: NodeJS.ProcessEnv, limit: Limit): Promise<Said> {
+/** Each part of the check of `bytes`, against `old` where it is known; one that would begin past the limit does not. */
+export async function* checked(kind: FileKind, old: Uint8Array | null, bytes: Uint8Array, env: NodeJS.ProcessEnv, limit: Limit): AsyncGenerator<Done> {
+  for (const [part, find] of partsOf(kind, old, bytes, env, limit).entries()) yield { part, found: limit.left() > 0 ? await find() : null };
+}
+
+/** A check's answer from the parts that came to an end. `stored`: what --values stored, a line. */
+export function answerOf(name: string, against: string | null, kind: FileKind, done: readonly Done[], stored: readonly string[], seconds: number): Said {
+  const found = done.flatMap((d) => d.found ?? []);
+  const ended = new Set(done.flatMap((d) => (d.found === null ? [] : [d.part])));
+  const missed = PARTS[kind].filter((_, i) => !ended.has(i));
+  const late = missed.length === 0 ? [] : [`Not checked within ao's ${seconds} s: ${missed.join("; ")}. Look at ${missed.length === 1 ? "that" : "those"} yourself, or give the check longer: AO_LIMIT_S=${seconds * 5} before the command.`];
+  const file = `${name}${against === null ? "" : ` against ${basename(against)}`}`;
+  if (found.length > 0) return said(1, ...stored, `${file}: ${plural(found.length, "thing")} a person would mind, the worst first:`, ...findingLines(found), ...late);
+  if (missed.length > 0) return said(1, ...stored, `${file}: nothing to mend found in what was checked.`, ...late);
+  return said(0, ...stored, `${file}: nothing to mend found.`);
+}
+
+/** `told`: called with each part as it ends. */
+export async function aoCheck(file: string, { against, values }: CheckAsk, env: NodeJS.ProcessEnv, limit: Limit, told: (done: Done) => void = () => undefined): Promise<Said> {
   const p = pathsOf(file);
   for (const path of [p.file, ...(against === null ? [] : [against])]) if (!existsSync(path)) return said(2, `ao: no file ${path}`);
-  if (kindOf(p.name) === "") return said(2, `ao check: ${file} is no Word file, workbook, deck or PDF`);
-  if (against !== null && kindOf(against) !== kindOf(p.name))
+  const kind = kindOf(p.name);
+  if (kind === null) return said(2, `ao check: ${file} is no Word file, workbook, deck or PDF`);
+  if (against !== null && kindOf(against) !== kind)
     return said(2, `ao check: ${against} is no earlier ${p.name}: name the file as it was, of the same kind`);
-  if (values && kindOf(p.name) !== "workbook") return said(2, `ao check: --values stores the values of a workbook's formulas, and ${file} is none`);
+  if (values && kind !== "workbook") return said(2, `ao check: --values stores the values of a workbook's formulas, and ${file} is none`);
   const old = against === null ? null : bytesOf(against);
   const stored = values ? [await valuesStored(p, old, env, limit)] : [];
-  const found = await findingsOf(p.name, old, bytesOf(p.file), env, limit);
-  const beside = against === null ? "" : ` against ${basename(against)}`;
-  if (found.length === 0) return said(0, ...stored, `${p.name}${beside}: nothing to mend found.`);
-  return said(1, ...stored, `${p.name}${beside}: ${plural(found.length, "thing")} a person would mind, the worst first:`, ...findingLines(found));
+  const done: Done[] = [];
+  for await (const part of checked(kind, old, bytesOf(p.file), env, limit)) {
+    done.push(part);
+    told(part);
+  }
+  return answerOf(p.name, against, kind, done, stored, limit.seconds);
 }

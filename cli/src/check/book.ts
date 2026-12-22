@@ -1,7 +1,7 @@
 // A workbook as it is now against the workbook as it was: what the engine's check finds in the two files, the faults a
 // save looks for in what it wrote, looked for in what changed, and what the change left untrue in words.
-import { bookPlaces, untrueIn, type Untrue } from "@agentic-office/service/ao";
-import { asFinding, bookAlone, bookChange, bookWorked, type BookRead, type Finding } from "@agentic-office/service/ao/check";
+import { bookPlaces, untrueIn } from "@agentic-office/service/ao";
+import { untrueFindings, bookAlone, bookChange, bookWorked, type BookRead } from "@agentic-office/service/ao/check";
 import { staleWorkedOut, type StaleWorked } from "@agentic-office/service/core/calc";
 import type { SheetModel, WorkbookModel } from "@agentic-office/service/core/sml";
 import { formatA1 } from "@agentic-office/types";
@@ -12,6 +12,7 @@ import { bookOf } from "../xlsx/left-untrue.ts";
 import { aoPorts } from "../ports.ts";
 import { today } from "../left-untrue.ts";
 import type { Limit } from "../limit.ts";
+import { once, type Part } from "./parts.ts";
 import { outsideFolder, unopened } from "./say.ts";
 
 /** The share of the call's time left that each evaluation of a workbook may take. */
@@ -58,22 +59,25 @@ export const workedOut = async (now: BookRead, was: BookRead | null, env: NodeJS
 const holdsFormulas = (m: WorkbookModel): boolean =>
   m.sheets.some((s) => s.cells.rowNumbers().some((r) => s.cells.row(r).some((c) => c.formula !== null)));
 
-/** `old`: the workbook as it was, null where none is known. */
-export async function bookFound(old: Uint8Array | null, bytes: Uint8Array, env: NodeJS.ProcessEnv, limit: Limit): Promise<Finding[]> {
+/** The parts of a workbook's check. `old`: the workbook as it was, null where none is known. */
+export function bookParts(old: Uint8Array | null, bytes: Uint8Array, env: NodeJS.ProcessEnv, limit: Limit): Part[] {
   const now = modelOf(bytes);
-  if (typeof now === "string") return [unopened("Excel", now)];
+  if (typeof now === "string") return [() => [unopened("Excel", now)], () => [], () => [], () => []];
   const read = old === null ? null : modelOf(old);
   const was = typeof read === "string" ? null : read;
-  const change = was === null ? bookAlone(now) : bookChange(was, now);
-  const made: Made = { edits: change.edits, errors: newErrors(was?.model ?? null, now.model), charts: newCharts(was?.model ?? null, now.model) };
-  const before = was?.model ?? { ...now.model, sheets: [] };
-  const left = bookLeft({ before, after: now.model, made, states: [] }, []);
-  const untrue: Untrue[] = was === null ? [] : untrueIn(bookPlaces(bookOf(was), bookOf(now)), () => [], today());
-  const worked = change.edits.length > 0 && holdsFormulas(now.model) ? await workedOut(now, was, env, limit) : null;
+  const change = once(() => (was === null ? bookAlone(now) : bookChange(was, now)));
   return [
-    ...change.findings,
-    ...bookWorked(now, worked?.written ?? []),
-    ...left.map((f) => outsideFolder(f)),
-    ...untrue.map(asFinding),
+    () => change().findings,
+    () => {
+      const made: Made = { edits: change().edits, errors: newErrors(was?.model ?? null, now.model), charts: newCharts(was?.model ?? null, now.model) };
+      const before = was?.model ?? { ...now.model, sheets: [] };
+      return bookLeft({ before, after: now.model, made, states: [] }, []).map((f) => outsideFolder(f));
+    },
+    async () => {
+      if (change().edits.length === 0 || !holdsFormulas(now.model)) return bookWorked(now, []);
+      const worked = await workedOut(now, was, env, limit);
+      return worked.notRun === null ? bookWorked(now, worked.written) : null;
+    },
+    () => (was === null ? [] : untrueFindings(untrueIn(bookPlaces(bookOf(was), bookOf(now)), () => [], today()))),
   ];
 }
