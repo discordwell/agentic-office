@@ -211,6 +211,7 @@ export async function changeWords(
   if (pages.length === 0 || !fonts.finish()) return { answers, printed, changes: [], pages: [] };
   return { answers, printed, changes: [...changes, ...news.changes], pages };
 }
+export { lettersIn, missesNone, newlyMissed, type Missed, type TwoReads } from "./missed.ts";
 export { asPlanned, sameOutside } from "./shown.ts";
 export { unshownIn, type Unshown } from "./unshown.ts";
 export type { PlannedLetter };

@@ -85,6 +85,11 @@ export interface EngineDoc {
   ): Promise<Uint8Array>;
   close(): void;
 }
+/** A page's letters as the second reader finds them: all it would show, and those of them its font has no shape for. */
+export interface SecondLetters {
+  readonly text: string;
+  readonly blank: string;
+}
 export interface SecondReader {
   read(
     bytes: Uint8Array,
@@ -99,13 +104,14 @@ export interface SecondReader {
     readonly pageCount: number;
     readonly rotations: readonly number[];
   }>;
+  /** The letters of each of `pages`, 0-based, in the order given. */
+  letters(bytes: Uint8Array, pages: readonly number[], deadlineMs: number): Promise<readonly SecondLetters[]>;
 }
 /** The engine of a host that serves no PDF: every open is refused, so no PDF is ever read. */
 export const NO_PDFIUM: PdfEngine = { open: () => Promise.resolve({ refused: "engine_fault" }) };
 /** The second reader of a host that serves no PDF: asking it is a host's bug. */
-export const NO_PDFJS: SecondReader = {
-  read: () => Promise.reject(new Error("this host serves no PDF, so it reads none")),
-};
+const readsNone = (): Promise<never> => Promise.reject(new Error("this host serves no PDF, so it reads none"));
+export const NO_PDFJS: SecondReader = { read: readsNone, letters: readsNone };
 /** Both engines of a host that serves no PDF, for a DocSessionDeps literal. */
 export const NO_PDF_ENGINES: { readonly pdfium: PdfEngine; readonly pdfjs: SecondReader } = {
   pdfium: NO_PDFIUM,

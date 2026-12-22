@@ -1,5 +1,6 @@
 // Words of a page that not every reader draws (core/pdf/words/unshown.ts), as what a person who opens the file sees
 // and the way that puts them right.
+import type { Missed } from "../../core/pdf/words/missed.ts";
 import type { Unshown } from "../../core/pdf/words/unshown.ts";
 
 const NAMED = 3;
@@ -23,6 +24,18 @@ export function unshownSeen({ words, fault, font }: Unshown): string {
       ? `${are} drawn here, but ${are} blank or other letters in some readers, Firefox and a Mac's Preview among them`
       : `${are} blank or other letters in some readers`;
   return `${some(words)} ${where}: ${why} was cut down and numbers its letters otherwise than the page does`;
+}
+
+/** What another reader makes of a page's words, a sentence that follows the page's name; `fresh`: words a save wrote. */
+export function missedSeen({ blank, other }: Missed, fresh: boolean): string {
+  const whose = fresh ? " of the new words" : "";
+  const of = (letters: string): string =>
+    [...letters].length === 1 ? `the letter "${letters}"${whose} is` : `the letters "${short(letters)}"${whose} are`;
+  const parts = [
+    ...(blank === "" ? [] : [`${of(blank)} drawn here, but blank in PDF.js, the reader in Firefox`]),
+    ...(other === "" ? [] : [`${of(other)} read as others by PDF.js, the reader in Firefox, so a search there does not find the words`]),
+  ];
+  return parts.join("; and ");
 }
 
 /** What to do about them; `path`: their page's file in the folder. */

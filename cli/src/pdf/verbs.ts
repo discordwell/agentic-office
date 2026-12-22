@@ -63,7 +63,7 @@ import { pdfReceipt } from "./receipt.ts";
 import { triedAdvice } from "./printed-marks.ts";
 import { sendFills, sendNotes, sendStamps } from "./send.ts";
 import { wroteAt } from "./sent-lines.ts";
-import { unshownLines } from "./unshown.ts";
+import { unshownLeft, unshownLines } from "./unshown.ts";
 import { saveWords, wordsAsked } from "./words-save.ts";
 import { wrongDayLine } from "../wrong-weekday.ts";
 
@@ -307,7 +307,9 @@ async function saved(
     const dates = notBeside(unsourcedDates(wroteAt(facts), Object.values(base.files)), p.file, env);
     writeLayout(p, layout, kept.texts);
     const untrue = pdfUntrue(p, base, layout.base, env);
-    if (untrue !== null) keepFaults(p, [...untrue.faults, ...pdfLeft(facts, faultsIn(p))], env);
+    const stood = faultsIn(p);
+    const unshown = unshownLeft(worded?.shown ?? null, stood, pagesOut !== null);
+    if (untrue !== null) keepFaults(p, [...untrue.faults, ...pdfLeft(facts, stood), ...unshown], env);
     const refused = fills.refused.length + notes.refused.length + stamps.refused.length;
     const pageWrong = (order?.problems.length ?? 0) + (paged?.sent.refused == null ? 0 : 1);
     const all = refused + told.length + pageWrong === 0 && worded?.all !== false;
@@ -320,7 +322,7 @@ async function saved(
       ...unsourcedSection(dates),
       ...wrongDayLine(wroteAt(facts), Object.values(base.files)),
       ...(untrue?.lines ?? []),
-      ...drawn,
+      ...drawn.filter((l) => worded?.lines.includes(l) !== true),
       ...keptSaid([...kept.texts.keys()]),
       ...(receipt.left.length === 0 ? [] : ["", ...receipt.left]),
     );

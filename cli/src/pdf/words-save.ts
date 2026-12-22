@@ -26,6 +26,7 @@ import type { Ports } from "../ports.ts";
 import { editedPages, type PdfBase } from "./folder.ts";
 import { machineFonts } from "./machine-fonts.ts";
 import { listed } from "./pages-receipt.ts";
+import { wordsShown, type WordsShown } from "./unshown.ts";
 
 export interface WordsAsked {
   readonly lines: readonly WordsLine[];
@@ -58,6 +59,8 @@ export interface WordsSaved {
   readonly all: boolean;
   /** The save's lines about them, first in its receipt. */
   readonly lines: readonly string[];
+  /** How readers show the pages it changed; null where it wrote none. */
+  readonly shown: WordsShown | null;
 }
 
 /** The words as a version of the file, with an undo record from the version before it. */
@@ -130,6 +133,7 @@ export async function saveWords(
           { changed: asked.lines.map((l) => l.asked), fresh: asked.fresh.map((l) => l.asked) },
           {
             engine: ports.of("pdf").pdfium,
+            second: ports.of("pdf").pdfjs,
             sidecar: aoHost().sidecar(p.file),
             entropy: { bytes: (n) => new Uint8Array(randomBytes(n)) },
             fonts: machineFonts(dirname(p.file), env),
@@ -147,11 +151,15 @@ export async function saveWords(
         : null;
   const paths = [...new Set([...asked.lines, ...asked.fresh, ...asked.problems].map((l) => l.path))];
   const said = listed(paths);
+  const pages = [...new Set(done.map((d) => d.page))].sort((a, b) => a - b);
+  const shown = r.k === "written" && kept ? await wordsShown(p, pages, r.second) : null;
   return {
     written: r.k === "written" && kept,
     all: whole === null && not.length === 0 && asked.gone.length === 0,
+    shown,
     lines: [
       ...(done.length === 0 ? [] : [headOf(p.name, done), ...done.map((d) => d.text)]),
+      ...(shown?.lines ?? []),
       ...(whole === null
         ? []
         : [`Not saved: ${whole}, so no printed word was changed, and ${said} ${paths.length === 1 ? "is" : "are"} as laid out again.`]),

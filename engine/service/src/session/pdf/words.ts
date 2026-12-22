@@ -1,7 +1,8 @@
 // Printed words of a PDF changed, outside a turn: the file read as a session reads it, the core's change of its pages'
 // content (core/pdf/words), and the file written whole, so no revision of it keeps the old words. What was written is
-// read again cold and drawn beside the old before it counts: each line as asked, and nothing else moved.
-import type { DocSidecarStore, PdfEngine, RefusalReason } from "@agentic-office/contracts";
+// read again cold and drawn beside the old before it counts: each line as asked, and nothing else moved. A second
+// reader reads the changed pages too, and what it misses of them is told (second-look.ts).
+import type { DocSidecarStore, EngineDoc, PdfEngine, RefusalReason, SecondReader } from "@agentic-office/contracts";
 import type { AnchorMap, Entropy, PdfAnchorEntry, VersionId } from "@agentic-office/types";
 import { carryPdfAnchors } from "../../core/anchors/index.ts";
 import { forbiddenFor } from "../../core/pdf/fill/plan.ts";
@@ -19,6 +20,7 @@ import {
 import type { NewAnswer } from "../../core/pdf/print/index.ts";
 import type { MachineFonts } from "../../core/pdf/print/shelf.ts";
 import { asPackage, openVersion, openWith } from "./open.ts";
+import { secondLook, type SecondLook } from "./second-look.ts";
 
 export type PdfWords =
   | {
@@ -27,6 +29,7 @@ export type PdfWords =
       readonly anchors: AnchorMap<PdfAnchorEntry>;
       readonly answers: readonly AskedAnswer[];
       readonly printed: readonly NewAnswer[];
+      readonly second: SecondLook;
     }
   /** No line asked for could be written; each says why. */
   | { readonly k: "nothing"; readonly answers: readonly AskedAnswer[]; readonly printed: readonly NewAnswer[] }
@@ -37,6 +40,7 @@ export type PdfWords =
 
 interface Opening {
   readonly engine: PdfEngine;
+  readonly second: SecondReader;
   readonly sidecar: DocSidecarStore;
   readonly entropy: Entropy;
   /** The fonts new lines may be set in, where the file has none that holds their letters. */
@@ -50,23 +54,30 @@ async function written(doc: ObjectDoc, model: PdfModel, c: WordsChange): Promise
 }
 
 /** Why the written file does not show what was asked, read and drawn beside the old; null when it does. */
-async function wrong(
+async function wrong(before: EngineDoc, after: EngineDoc, model: PdfModel, c: WordsChange): Promise<string | null> {
+  for (const { index, boxes, letters } of c.pages) {
+    const page = model.pages[index];
+    if (!asPlanned(letters, await after.chars(index)))
+      return `page ${index + 1} does not read as asked once written`;
+    if (page !== undefined && !(await sameOutside(before, after, page, index, boxes)))
+      return `page ${index + 1} would be drawn differently outside its new words`;
+  }
+  return null;
+}
+
+/** The written file looked at beside the old: why it is not to be kept, else what the second reader misses of it. */
+async function looked(
   before: { readonly bytes: Uint8Array; readonly model: PdfModel },
   after: Uint8Array,
   c: WordsChange,
-  engine: PdfEngine,
-): Promise<string | null> {
-  const [a, b] = [await openPdf(before.bytes, engine), await openPdf(after, engine)];
-  if (!a.ok || !b.ok) return "the written file does not open again";
+  o: Opening,
+): Promise<{ readonly why: string } | { readonly second: SecondLook }> {
+  const [a, b] = [await openPdf(before.bytes, o.engine), await openPdf(after, o.engine)];
+  if (!a.ok || !b.ok) return { why: "the written file does not open again" };
   try {
-    for (const { index, boxes, letters } of c.pages) {
-      const page = before.model.pages[index];
-      if (!asPlanned(letters, await b.engine.chars(index)))
-        return `page ${index + 1} does not read as asked once written`;
-      if (page !== undefined && !(await sameOutside(a.engine, b.engine, page, index, boxes)))
-        return `page ${index + 1} would be drawn differently outside its new words`;
-    }
-    return null;
+    const why = await wrong(a.engine, b.engine, before.model, c);
+    if (why !== null) return { why };
+    return { second: await secondLook({ before: { bytes: before.bytes, engine: a.engine }, after, pages: c.pages }, o.second) };
   } finally {
     a.engine.close();
     b.engine.close();
@@ -93,7 +104,7 @@ export async function changePdfWords(
   if (bytes === null) return { k: "failed", why: "the file written whole does not read back" };
   const now = await openWith(bytes, o.engine, carryPdfAnchors(anchors), doc);
   if (!now.ok) return { k: "failed", why: asPackage(now.refusal).detail };
-  const why = await wrong({ bytes: file.bytes, model }, bytes, c, o.engine);
-  if (why !== null) return { k: "failed", why };
-  return { k: "written", bytes, anchors: now.state.anchors, answers: c.answers, printed: c.printed };
+  const look = await looked({ bytes: file.bytes, model }, bytes, c, o);
+  if ("why" in look) return { k: "failed", why: look.why };
+  return { k: "written", bytes, anchors: now.state.anchors, answers: c.answers, printed: c.printed, second: look.second };
 }

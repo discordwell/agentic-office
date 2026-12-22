@@ -2,7 +2,7 @@
 // the bytes the core wrote, never a file the object layer refused at open.
 import type { SecondReader } from "@agentic-office/contracts";
 import { workerHost, type WorkerHost } from "@agentic-office/tools/worker-host";
-import type { SecondRead } from "./pdfjs-jobs.ts";
+import type { PdfjsJob, PdfjsReply } from "./pdfjs-jobs.ts";
 
 // PDF.js holds a parsed document and its annotations in the JavaScript heap.
 const HEAP_MB = 1024;
@@ -27,21 +27,26 @@ export interface PdfjsReader extends SecondReader {
 }
 
 /** The worker PDF.js reads in, started on the first read. */
-export function pdfjsHost(): WorkerHost<Uint8Array, SecondRead> {
-  return workerHost<Uint8Array, SecondRead>(new URL("./pdfjs-worker.ts", import.meta.url), {
+export function pdfjsHost(): WorkerHost<PdfjsJob, PdfjsReply> {
+  return workerHost<PdfjsJob, PdfjsReply>(new URL("./pdfjs-worker.ts", import.meta.url), {
     keepAlive: true,
     maxOldGenerationSizeMb: HEAP_MB,
   });
 }
 
 /** `host`: the worker it reads in; a host may bound each read's deadline further. */
-export function pdfjsReader(host: WorkerHost<Uint8Array, SecondRead> = pdfjsHost()): PdfjsReader {
+export function pdfjsReader(host: WorkerHost<PdfjsJob, PdfjsReply> = pdfjsHost()): PdfjsReader {
+  const ask = async <K extends PdfjsJob["kind"]>(
+    job: Extract<PdfjsJob, { kind: K }>,
+    deadlineMs: number,
+  ): Promise<Extract<PdfjsReply, { kind: K }>> => {
+    const r = await host.call(job, deadlineMs);
+    if (!r.ok) throw new SecondReadFailed(r.why, deadlineMs);
+    return r.value as Extract<PdfjsReply, { kind: K }>;
+  };
   return {
-    async read(bytes, deadlineMs) {
-      const r = await host.call(bytes, deadlineMs);
-      if (!r.ok) throw new SecondReadFailed(r.why, deadlineMs);
-      return r.value;
-    },
+    read: async (pdf, deadlineMs) => (await ask<"facts">({ kind: "facts", pdf }, deadlineMs)).read,
+    letters: async (pdf, pages, deadlineMs) => (await ask<"letters">({ kind: "letters", pdf, pages }, deadlineMs)).pages,
     close: () => host.close(),
   };
 }
