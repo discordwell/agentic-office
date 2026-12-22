@@ -6,7 +6,7 @@ import type { InlineToken } from "@agentic-office/contracts";
 import type { AnchorId } from "@agentic-office/types";
 import { tagOf } from "./block.ts";
 import { LIKE } from "./faces.ts";
-import { isItemLine, levelOf } from "./item-lines.ts";
+import { beside, isItemLine, levelOf } from "./item-lines.ts";
 import { numberOf } from "./list-plan.ts";
 import type { BlockLine } from "./line.ts";
 import type { Entry, Seq } from "./seq.ts";
@@ -65,9 +65,10 @@ function isPlain(e: Entry | undefined): boolean {
 
 /** The item line that shows `number` in the run of item lines above entry `k`, plain lines between; null for none. */
 function itemOf(seq: Seq, k: number, number: string): number | null {
-  let j = k - 1;
-  while (isPlain(seq.entries[j])) j--;
-  for (; isItemLine(seq.entries[j]); j--)
+  const over = (j: number): number => beside(seq.entries, j, -1);
+  let j = over(k);
+  while (isPlain(seq.entries[j])) j = over(j);
+  for (; isItemLine(seq.entries[j]); j = over(j))
     if (numberIn(numberOf(seq.entries[j], false)) === number) return j;
   return null;
 }

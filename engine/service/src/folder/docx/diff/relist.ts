@@ -8,7 +8,7 @@ import { tokensMatchText } from "@agentic-office/contracts/marks";
 import type { BaseView } from "./base.ts";
 import { tagOf } from "./block.ts";
 import type { BlockLine } from "./line.ts";
-import { isItemLine, levelOf } from "./item-lines.ts";
+import { beside, isItemLine, levelOf } from "./item-lines.ts";
 import {
   followsOn,
   headingTagged,
@@ -159,7 +159,9 @@ const asWas = (e: Entry): boolean =>
 /** The items of `level` in the run of item lines from `from`, deeper ones passed over, up to a shallower one. */
 function siblings(seq: Seq, from: number, level: number): Entry[] {
   const out: Entry[] = [];
-  for (let k = from; isItemLine(seq.entries[k]) && levelOf(seq.entries[k]) >= level; k++)
+  const inRun = (k: number): boolean =>
+    isItemLine(seq.entries[k]) && levelOf(seq.entries[k]) >= level;
+  for (let k = from; inRun(k); k = beside(seq.entries, k, 1))
     if (levelOf(seq.entries[k]) === level) out.push(seq.entries[k] as Entry);
   return out;
 }

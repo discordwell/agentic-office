@@ -1,7 +1,7 @@
 // "1. text", the folder's way to write a numbered item, typed in a list whose own numbers have another form: A. B. C.,
 // (a) (b), or 1 2 3 with no full stop. The document numbers the line, so it is an item of that list.
 import type { AnchorId } from "@agentic-office/types";
-import { blockOf, isItemLine, levelOf } from "./item-lines.ts";
+import { beside, blockOf, isItemLine, levelOf } from "./item-lines.ts";
 import { followsOn, kindOfLabel } from "./lists.ts";
 import type { Entry } from "./seq.ts";
 
@@ -27,7 +27,8 @@ function itemBeside(
   level: number,
   moved: boolean,
 ): Item | null {
-  for (let k = index + step; isItemLine(seq[k]) && levelOf(seq[k]) >= level; k += step) {
+  const inRun = (k: number): boolean => isItemLine(seq[k]) && levelOf(seq[k]) >= level;
+  for (let k = beside(seq, index, step); inRun(k); k = beside(seq, k, step)) {
     const b = levelOf(seq[k]) === level ? blockOf(seq[k], moved) : undefined;
     if (b === undefined) continue;
     if (b.kind !== "list_item" || b.inCell !== null || seq[k]?.reform === true) return null;

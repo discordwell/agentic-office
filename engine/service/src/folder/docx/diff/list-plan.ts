@@ -4,7 +4,7 @@
 import type { AnchorId } from "@agentic-office/types";
 import { bareNumberLike } from "./bare-number.ts";
 import type { ListFields } from "./block.ts";
-import { blockOf, isItemLine, levelOf } from "./item-lines.ts";
+import { beside, blockOf, isItemLine, levelOf } from "./item-lines.ts";
 import { carriesOn, followsOn, kindOfLabel, sameForm, type ListKind } from "./lists.ts";
 import type { Entry } from "./seq.ts";
 
@@ -35,12 +35,7 @@ export function itemLike(
   level: number,
   moved: boolean,
 ): AnchorId | null {
-  const isItem = (e: Entry | undefined): boolean =>
-    e?.line.kind === "block" && e.line.marker?.m === "item";
-  let start = index;
-  while (isItem(seq[start - 1])) start--;
-  let end = index;
-  while (isItem(seq[end + 1])) end++;
+  const [start, end] = runOf(seq, index, (k) => isItemLine(seq[k]));
   const run = seq.slice(start, end + 1);
   for (const k of outward(run.length, index - start, index === start)) {
     const b = run[k]?.reform === true ? undefined : blockOf(run[k], moved);
@@ -49,6 +44,20 @@ export function itemLike(
     if (fits(seq[index], b.list?.label ?? null)) return b.anchor;
   }
   return null;
+}
+
+/** The first and the last line of the run around `index` whose lines `holds` is true of, held objects passed over. */
+function runOf(
+  seq: readonly Entry[],
+  index: number,
+  holds: (k: number) => boolean,
+): readonly [number, number] {
+  const last = (step: 1 | -1): number => {
+    let at = index;
+    for (let k = beside(seq, at, step); holds(k); k = beside(seq, k, step)) at = k;
+    return at;
+  };
+  return [last(-1), last(1)];
 }
 
 /** How a line that becomes an item joins a list. */
@@ -189,8 +198,7 @@ function formAbove(
   numbers: string,
   moved: boolean,
 ): number | null {
-  let run = index;
-  while (isItemLine(seq[run - 1])) run--;
+  const [run] = runOf(seq, index, (k) => isItemLine(seq[k]));
   for (let k = index - 1; k >= 0; k--) {
     if (!isItemLine(seq[k]) || levelOf(seq[k]) !== level) continue;
     if (!sameForm(numbers, numberOf(seq[k], moved))) continue;
@@ -202,7 +210,7 @@ function formAbove(
 
 /** The item line of `level` just above `index` in its run of item lines, deeper ones passed over; null for none. */
 function itemAbove(seq: readonly Entry[], index: number, level: number): number | null {
-  for (let k = index - 1; isItemLine(seq[k]); k--) {
+  for (let k = beside(seq, index, -1); isItemLine(seq[k]); k = beside(seq, k, -1)) {
     const at = levelOf(seq[k]);
     if (at < level) return null;
     if (at === level) return k;
@@ -248,11 +256,8 @@ function itemRun(seq: readonly Entry[], index: number, level: number, moved: boo
   const holds = (k: number): boolean =>
     isItemLine(seq[k]) &&
     (levelOf(seq[k]) !== level || fits(seq[index], listedAs(seq[k], moved)));
-  let start = index;
-  while (holds(start - 1)) start--;
-  let end = index;
-  while (holds(end + 1)) end++;
-  return [...Array(end - start + 1).keys()].map((k) => start + k);
+  const [start, end] = runOf(seq, index, holds);
+  return [...Array(end - start + 1).keys()].map((k) => start + k).filter((k) => isItemLine(seq[k]));
 }
 
 /** The number or bullet an item line lists under: the one it shows (numberOf), else as a new line it was written. */
@@ -269,10 +274,7 @@ function formRun(seq: readonly Entry[], index: number, level: number, numbers: s
     return levelOf(e) === level && e?.numbers !== undefined && sameForm(numbers, e.numbers);
   };
   const passes = (k: number): boolean => inForm(k) || levelOf(seq[k]) > level;
-  let start = index;
-  for (let k = index - 1; k >= 0 && passes(k); k--) if (inForm(k)) start = k;
-  let end = index;
-  for (let k = index + 1; k < seq.length && passes(k); k++) if (inForm(k)) end = k;
+  const [start, end] = runOf(seq, index, passes);
   return [...Array(end - start + 1).keys()].map((k) => start + k).filter(inForm);
 }
 
