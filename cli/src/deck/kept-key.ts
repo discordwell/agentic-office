@@ -7,7 +7,7 @@ const KEYED =
   /^\s+(series "[^"]*"|label "[^"]*" \d+|title|categories|legend|text size|number format|value axis|alt|alt title|(?:category|value|date|series) axis title|stacked|100% stacked)(?=:|$| ·)/u;
 
 /** What a line under a piece sets: a chart's `series "Name"`, `legend` or stacking, an `alt:`; null for words. */
-function keyOf(l: string): string | null {
+export function keyOf(l: string): string | null {
   const m = KEYED.exec(l)?.[1];
   return m === undefined ? null : m.endsWith("stacked") ? "stacked" : m;
 }

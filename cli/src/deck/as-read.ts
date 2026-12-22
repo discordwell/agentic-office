@@ -3,7 +3,8 @@
 // them (flush.ts), its pieces' facts on their lines (typed-facts.ts), each anchor on one line (repeats.ts), a piece's or
 // a paragraph's line typed again under its anchor (typed-again.ts), a table typed again whole under its rows' anchors
 // (rows-again.ts) and a section deck.md's list names anew on its slides' heads (sections-listed.ts); a new slide's
-// lines read as another place than they name are said (new-places.ts). A save's later pass, which writes the copied
+// lines read as another place than they name are said (new-places.ts), and a chart's line that a later one takes the
+// place of (set-once.ts). A save's later pass, which writes the copied
 // slides' other lines (copies.ts) and what the lines of the pieces it copied still ask (copy-lines.ts), reads those
 // lines' files alone: a line of another file an earlier pass did not write was answered there, so it stays as it is in
 // the folder, and is neither sent again nor said twice.
@@ -16,6 +17,7 @@ import { placesRead } from "./new-places.ts";
 import { onceEach, type CopiedCells, type CopiedPieces } from "./repeats.ts";
 import { rowsAgain } from "./rows-again.ts";
 import { sectionsListed } from "./sections-listed.ts";
+import { setOnce } from "./set-once.ts";
 import { typedAgain } from "./typed-again.ts";
 import { closedBreaks } from "./typed-breaks.ts";
 import { factsOnLines } from "./typed-facts.ts";
@@ -62,6 +64,7 @@ export function asRead(
       ...lines.noted,
       ...facts.noted,
       ...placesRead(base, facts.files),
+      ...setOnce(base, facts.files),
       ...read.noted,
       ...typedOver.noted,
       ...again.noted,
