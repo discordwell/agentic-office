@@ -231,6 +231,7 @@ export function pictureOps(k: ParseKit, input: DeckPictureInput): DeckOp[] {
                 fit: t.fit ?? "fill",
                 alt: t.alt ?? "",
                 ...(t.altTitle === undefined ? {} : { altTitle: t.altTitle }),
+                ...(t.link === undefined ? {} : { link: t.link }),
                 ...(t.aspect === undefined ? {} : { aspect: t.aspect }),
               };
             }),

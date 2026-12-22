@@ -269,6 +269,7 @@ const LookOpSchemas = [
           fit: z.enum(["fill", "fit"]),
           alt: z.string(),
           altTitle: opt(z.string()),
+          link: opt(z.string()),
           aspect: opt(z.enum(["fit", "fill"])),
         }),
       )

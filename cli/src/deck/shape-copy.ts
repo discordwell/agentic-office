@@ -1,17 +1,18 @@
 // A new line naming a shape kind the slide shows, `rounded rectangle · x … y … w … h …: words`: a copy of the nearest
 // piece of that kind on a line above it, at the line's box, holding its words, in that piece's look (deck.place `copy`,
 // as a new line among a group's members is). Its shape, fill, outline and text look are the copied piece's; its words,
-// box and anchor are new. A line with no box, with another count of paragraphs than one or the copied piece's, with
+// box, link and anchor are new. A line with no box, with another count of paragraphs than one or the copied piece's, with
 // other bold or italic marks than its paragraphs', or with a fact the copied piece's line does not hold is named with
 // what to write. A connector or a group, or a slide with no such piece above the line, is left to shapeWhy's refusal:
 // a connector's copy would keep the ends it is glued to, and a group's its members' words.
 import { paragraphEdits, type PieceNode, type SlideDoc } from "@agentic-office/service/ao/deck";
 import { blockLines } from "./blocks.ts";
 import { change, q, type Change, type Problem } from "./change.ts";
-import { isMeasured } from "./facts.ts";
+import { isMeasured, kindOf } from "./facts.ts";
 import { nameOf } from "./kinds.ts";
 import { noColon } from "./last-words.ts";
-import { nameToken, pieceKey, pieceToken } from "./new-piece.ts";
+import { nameToken, newLink, pieceKey, pieceToken } from "./new-piece.ts";
+import { linkIn } from "./piece-link.ts";
 
 interface CopyCtx {
   readonly file: string;
@@ -53,7 +54,7 @@ export function shapeCopy(c: CopyCtx, now: SlideDoc, p: PieceNode, problems: Pro
   const [texts, own] = [parasOf(p), parasOf(src)];
   const bare = texts.length === 0 ? noColon(p) : null;
   if (bare !== null) return fail(bare);
-  const other = p.facts.filter((f) => !isMeasured(f) && !src.facts.includes(f));
+  const other = p.facts.filter((f) => !isMeasured(f) && kindOf(f) !== "link" && !src.facts.includes(f));
   if (other.length > 0)
     return fail(
       `it takes that piece's look, so ${other.map(q).join(", ")} is no fact of its line; drop it, and change the copy's own line after this save`,
@@ -100,6 +101,7 @@ export function shapeCopy(c: CopyCtx, now: SlideDoc, p: PieceNode, problems: Pro
   const anchor = pieceToken(key);
   return [
     { ...copy, makes: key },
+    ...newLink({ ...c, line: p.line, key }, at, p, linkIn(src.facts)),
     // The copy's own line of the receipt gives all its words, so each paragraph's edit is a quiet step of it.
     ...edits.map(({ paragraph: i, edit }) => ({
       ...change(

@@ -36,6 +36,7 @@ const FACTS: readonly FactKind[] = [
   { kind: "size", is: /^text \d/u, on: ["words", "table", "chart"], form: "text … pt", instead: "" },
   { kind: "words", is: /^words .+ on /u, on: ["words"], form: "words … on …", instead: "" },
   { kind: "fill", is: /^fill \S+$/u, on: ["words"], form: "fill …", instead: "" },
+  { kind: "link", is: /^link \S/u, on: ["words", "picture"], form: "link https://…", instead: "" },
   { kind: "widths", is: /^widths /u, on: ["table"], form: "widths … in", instead: "a new w on its line makes it wider" },
   { kind: "cell fills", is: /^cell fills\b/u, on: ["table"], form: "cell fills …", instead: "write `words X on Y` on its line, X its words' colour and Y its fill, or `fill X` where it holds no words" },
   { kind: "cell text", is: /^cell text\b/u, on: ["table"], form: "cell text …", instead: "write `words X on Y` on its line, X its words' colour and Y what is behind them" },
@@ -76,7 +77,7 @@ export const kindOf = (fact: string): string | null => {
 };
 
 const WRITES =
-  "a save writes `text N pt`, `words X on Y` and `fill X` on a piece's line, and a table's `widths`, `cell fills`, `cell text` and header mark. Take it off the line";
+  "a save writes `text N pt`, `words X on Y`, `fill X` and `link https://…` on a piece's line, and a table's `widths`, `cell fills`, `cell text` and header mark. Take it off the line";
 
 const holderOf = (p: PieceNode): Holder => {
   const has = (re: RegExp): boolean => p.label.split(" · ").some((x) => re.test(x));
@@ -94,6 +95,8 @@ function whyOf(f: string, k: FactKind | null, holder: Holder, shown: boolean): s
     return shown
       ? `${q(f)} is shown only: ${k.instead}`
       : `${q(f)} is no fact a save writes: ${k.instead}. Take it off the line`;
+  if (k.kind === "link")
+    return `${q(f)} is a shape's or a picture's: take it off the line, and write the link on words of the slide, as [words](https://…)`;
   if (holder === "group") return `${q(f)} is not a group's: ${OWN_LINES}`;
   if (holder === "table" && k.on.includes("words"))
     return `${q(f)} is not a table's, whose colours are its cells': write \`cell text row 2 FFFFFF\` and \`cell fills row 2 accent1\` on its line, or a cell's by its anchor`;

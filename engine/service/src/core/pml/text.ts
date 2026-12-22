@@ -53,7 +53,8 @@ function fillColor(t: XmlTokens, el: number): ColorValue | undefined {
   return solid === undefined ? undefined : (firstColor(t, solid) ?? undefined);
 }
 
-function link(t: XmlTokens, el: number): RunProps["link"] {
+/** The a:hlinkClick an a:rPr or a p:cNvPr holds. */
+export function linkOf(t: XmlTokens, el: number): RunProps["link"] {
   const h = kid(t, el, "hlinkClick", A);
   if (h === undefined) return undefined;
   return { rel: nsAttr(t, h, R, "id") ?? null, action: attr(t, h, "action") ?? null };
@@ -90,7 +91,7 @@ export function runProps(t: XmlTokens, el: number | undefined): RunProps {
     color: fillColor(t, el),
     spacing: int(attr(t, el, "spc")) ?? undefined,
     baseline: int(attr(t, el, "baseline")) ?? undefined,
-    link: link(t, el),
+    link: linkOf(t, el),
   });
 }
 

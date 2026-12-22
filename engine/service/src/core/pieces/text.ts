@@ -10,6 +10,7 @@ import {
   effectiveRun,
   type DeckModel,
   type ParagraphModel,
+  type PieceModel,
   type RunModel,
   type RunProps,
   type SlideModel,
@@ -69,6 +70,11 @@ export function linkTarget(
   if (rel?.external === true) return rel.target;
   if (link.action?.includes("hlinksldjump") === true) return rel?.target ?? "slide";
   return rel?.target ?? link.action ?? null;
+}
+
+/** Where a click on a piece leads; null for a film's or a sound's, which plays it. */
+export function pieceLink(doc: OpenDocument, part: PartName, p: PieceModel): string | null {
+  return p.link?.action === "ppaction://media" ? null : linkTarget(doc, part, p.link);
 }
 
 /** The paragraph's tokens, each run with every mark it shows. */

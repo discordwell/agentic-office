@@ -7,7 +7,7 @@ import { acrossSaid, centredSaid } from "./centred.ts";
 import { change, q, type Change, type Problem } from "./change.ts";
 import { TEXT_SIZE } from "./text-size.ts";
 import { newChart } from "./new-chart.ts";
-import { boxFacts, centredDown, pieceKey } from "./new-piece.ts";
+import { boxFacts, centredDown, newLink, pieceKey } from "./new-piece.ts";
 import { tableColours, tableFacts } from "./new-table.ts";
 import { FIELD_WHY, typesNumber } from "./typed-field.ts";
 
@@ -319,17 +319,18 @@ function pictureChange(
     });
     return [];
   }
-  return [
-    change(
-      at,
-      `a picture added from ${image}${centredSaid(p.box)}`,
-      "deck.picture",
-      { slide: c.slide, image, alt, at: box },
-      [c.slide],
-      c.slide,
-      c.after,
-    ),
-  ];
+  const add = change(
+    at,
+    `a picture added from ${image}${centredSaid(p.box)}`,
+    "deck.picture",
+    { slide: c.slide, image, alt, at: box },
+    [c.slide],
+    c.slide,
+    c.after,
+  );
+  const key = pieceKey(c.file, p.line);
+  const link = newLink({ ...c, line: p.line, key }, at, p);
+  return link.length === 0 ? [add] : [{ ...add, makes: key }, ...link];
 }
 
 /** The new blocks of a slide, in order: runs of pieces blocks as one deck.shapes op each. */

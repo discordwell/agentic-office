@@ -25,6 +25,7 @@ import { bindDeckAnchors } from "../../anchors/deck-bind.ts";
 import { inheritDeckAnchors } from "../../anchors/deck-inherit.ts";
 import { packagePart, partBytes, samePart } from "../../opc/index.ts";
 import type { DeckState } from "../../pieces/state.ts";
+import { pieceLink } from "../../pieces/text.ts";
 import { readDeck } from "../../pml/index.ts";
 import { settleGroups } from "../../deck-write/anchors.ts";
 import { declareUnits } from "../../deck-write/declared.ts";
@@ -160,6 +161,9 @@ function missedPicture(w: LookWork, next: DeckState): string | null {
       return `{${p.anchor}} has alt text "${piece.alt ?? ""}", the op wrote "${p.alt}"`;
     if (p.altTitle !== undefined && (piece.altTitle ?? "") !== p.altTitle)
       return `{${p.anchor}} has the alt title "${piece.altTitle ?? ""}", the op wrote "${p.altTitle}"`;
+    const link = r.ok ? pieceLink(next.doc, r.value.slide.part, piece) : null;
+    if (p.link !== undefined && (link ?? "") !== p.link)
+      return `{${p.anchor}} leads to "${link ?? ""}", the op wrote "${p.link}"`;
     const media = piece.picture?.media ?? null;
     const bytes = media === null ? undefined : partBytes(next.doc, media);
     if (

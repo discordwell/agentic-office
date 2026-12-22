@@ -9,7 +9,7 @@ import { adjustsOf } from "./adjusts.ts";
 import { firstColor } from "./color.ts";
 import type { Crop, PieceModel, TextBody, Xfrm } from "./model.ts";
 import { readTable } from "./table.ts";
-import { textBody } from "./text.ts";
+import { linkOf, textBody } from "./text.ts";
 import { boxOf, readXfrm, slideBox } from "./transform.ts";
 import {
   A,
@@ -338,17 +338,19 @@ function placed(
   return { box: slideBox({ box: up.box, rot: 0 }, groups), boxFrom: up.from };
 }
 
-/** p:cNvPr's id, name, descr, title and hidden. */
+/** p:cNvPr's id, name, descr, title, link and hidden. */
 function identity(
   t: XmlTokens,
   cNvPr: number | undefined,
-): Pick<PieceModel, "fileId" | "name" | "alt" | "altTitle" | "hidden"> {
+): Pick<PieceModel, "fileId" | "name" | "alt" | "altTitle" | "link" | "hidden"> {
   if (cNvPr === undefined) return { fileId: 0, name: "", alt: null, altTitle: null, hidden: false };
+  const link = linkOf(t, cNvPr);
   return {
     fileId: int(attr(t, cNvPr, "id")) ?? 0,
     name: attr(t, cNvPr, "name") ?? "",
     alt: attr(t, cNvPr, "descr") ?? null,
     altTitle: attr(t, cNvPr, "title") ?? null,
+    ...(link === undefined ? {} : { link }),
     hidden: bool(attr(t, cNvPr, "hidden"), false),
   };
 }

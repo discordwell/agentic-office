@@ -3,6 +3,7 @@
 // Each kind stands once, after the box: a table's cell colours joined, an entry typed later in place of an earlier one
 // of its cell or row, and of any other kind the one the folder did not show; two it did not show stay two, which are
 // refused by name (facts.ts). The words after a line's colon stay.
+import { isAddress } from "@agentic-office/contracts/marks";
 import { wordsAt } from "@agentic-office/service/ao/deck";
 import { WORDS_ON } from "./diff-colours.ts";
 import { isFact, sameKind } from "./facts.ts";
@@ -44,9 +45,16 @@ export function withEach(own: readonly string[], facts: readonly string[], shown
   return out;
 }
 
+/** A link written with a colon after its name, `· link: https://…`, without it. */
+function linkUncoloned(line: string): string {
+  const at = wordsAt(line);
+  const named = at >= 0 && line.slice(0, at).endsWith(" · link") && isAddress(/^\S*/u.exec(line.slice(at + 2))?.[0] ?? "");
+  return named ? `${line.slice(0, at)}${line.slice(at + 1)}` : line;
+}
+
 /** A piece's line with its facts so; `shown` is the line as the folder showed it, `table` whether it is a table's. */
 export function tidied(line: string, shown: string, table: boolean): string {
-  const s = table ? uncoloned(line) : line;
+  const s = table ? uncoloned(line) : linkUncoloned(line);
   const at = wordsAt(s);
   const head = (at < 0 ? s : s.slice(0, at)).split(" · ");
   const was = clausesOf(shown);

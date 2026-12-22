@@ -227,6 +227,8 @@ export interface PictureOp {
     readonly alt: string;
     /** The alt text's title (p:cNvPr title), "" to take it out; absent keeps it. */
     readonly altTitle?: string;
+    /** With no image: where a click on the piece leads, a whole address or a target the deck shows; "" takes it off. */
+    readonly link?: string;
     /** With no image: the picture it holds drawn again at its own aspect, whole in its frame or cropped to fill it. */
     readonly aspect?: "fit" | "fill";
   }[];

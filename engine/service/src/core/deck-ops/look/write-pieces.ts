@@ -8,6 +8,7 @@ import { childElements, elementRange, localName, tagName, attribute } from "../.
 import type { XmlSplice } from "../../xml/patch.ts";
 import type { XmlTokens } from "../../xml/tokenize.ts";
 import { readEl, withAttr, withKid, writeEl, newEl, type El } from "../../deck-write/el.ts";
+import { linkIn } from "../../deck-write/links.ts";
 import { prefixFor } from "../../deck-refs/run-rels.ts";
 import { autofitSplice } from "../../deck-write/autofit.ts";
 import { paintXml } from "./sets.ts";
@@ -36,6 +37,7 @@ const SPPR_KIDS = [
 const FILLS = ["noFill", "solidFill", "gradFill", "blipFill", "pattFill", "grpFill"];
 const XFRM_KIDS = ["off", "ext", "chOff", "chExt"];
 const CNVPR_ATTRS = ["id", "name", "descr", "hidden", "title"];
+const CNVPR_KIDS = ["hlinkClick", "hlinkHover", "extLst"];
 const BLIPFILL_KIDS = ["blip", "srcRect", "tile", "stretch"];
 /** The extension of an a:blip that names the SVG a PNG stands in for (Office's a:ext list, inferred). */
 const SVG_EXT = "{96DAC541-7B7A-43D3-8B79-37D633B846F1}";
@@ -98,13 +100,16 @@ function nonVisual(t: XmlTokens, el: number): number | undefined {
     : childElements(t, nv).find((c) => localName(tagName(t, c)) === "cNvPr");
 }
 
-/** p:cNvPr with the edit's id, name, alt text and its title, or null when it sets none. */
+/** The a:hlinkClick of a piece's p:cNvPr as its XML; null for none. */
+export function pieceLinkXml(t: XmlTokens, el: number): string | null {
+  const cNvPr = nonVisual(t, el);
+  return cNvPr === undefined ? null : linkIn(readEl(t, cNvPr));
+}
+
+/** p:cNvPr with the edit's id, name, alt text, its title and its link, or null when it sets none. */
 function cNvPrSplice(t: XmlTokens, el: number, e: PieceEdit): XmlSplice | null {
   const cNvPr = nonVisual(t, el);
-  if (
-    cNvPr === undefined ||
-    (e.alt === undefined && e.altTitle === undefined && e.id === undefined)
-  )
+  if (cNvPr === undefined || [e.alt, e.altTitle, e.id, e.link].every((x) => x === undefined))
     return null;
   let nv = readEl(t, cNvPr);
   if (e.id !== undefined) nv = withAttr(nv, "id", String(e.id), CNVPR_ATTRS);
@@ -112,6 +117,14 @@ function cNvPrSplice(t: XmlTokens, el: number, e: PieceEdit): XmlSplice | null {
   if (e.alt !== undefined) nv = withAttr(nv, "descr", e.alt === "" ? null : e.alt, CNVPR_ATTRS);
   if (e.altTitle !== undefined)
     nv = withAttr(nv, "title", e.altTitle === "" ? null : e.altTitle, CNVPR_ATTRS);
+  if (e.link !== undefined)
+    nv = withKid(
+      nv,
+      ["hlinkClick"],
+      A,
+      e.link === null ? null : { local: "hlinkClick", xml: e.link },
+      CNVPR_KIDS,
+    );
   return range(t, cNvPr, writeEl(nv));
 }
 

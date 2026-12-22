@@ -226,8 +226,8 @@ function pieceHeld(s: Sides, p: PieceNode): Found {
   if (left !== undefined) return not(left);
   // A place or fact is what its own change sets: words refused beside it are another's. A table's line holds none.
   if (s.fact !== undefined || s.off !== undefined || Object.keys(s.place).length > 0 || d.rows.length > 0) return HELD;
-  // A new piece's line that names its form (`content: chart column`) holds none of its words.
-  const form = isNew(s, p.anchor) && formLine(p) !== null;
+  // A new piece's line that names its form (`content: chart column`) or its image file holds none of its words.
+  const form = isNew(s, p.anchor) && (formLine(p) !== null || /^picture\b/u.test(p.label));
   return p.text === null || p.text === "" || form ? HELD : words(p.text, wordsOf(d), s.unmarked, d.anchor);
 }
 

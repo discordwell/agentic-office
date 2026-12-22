@@ -7,6 +7,7 @@ import { noSize, TEXT_SIZE } from "./text-size.ts";
 import { colourOf, TWO_WORDS, WORDS_ON } from "./diff-colours.ts";
 import { isMeasured, newFactWhy } from "./facts.ts";
 import { noColon } from "./last-words.ts";
+import { linkChanges, linkIn } from "./piece-link.ts";
 
 /** The key a new piece is known by until its add has made it: its line in the agent's file. */
 export const pieceKey = (file: string, line: number): string => `${line}@${file}`;
@@ -70,6 +71,15 @@ export function boxSize(at: NewPieceAt, p: PieceNode, problems: Problem[], of = 
     ),
   ];
 }
+
+/** A new piece's `link https://…`, set once the piece is made; `had`: the one it has from the piece it copies. */
+export const newLink = (at: NewPieceAt, line: Change["at"], p: PieceNode, had = ""): Change[] =>
+  linkChanges(
+    line,
+    { anchor: pieceToken(at.key), expect: nameToken(at.key), slide: at.slide, name: "its", after: at.key },
+    had,
+    linkIn(p.facts),
+  );
 
 /** The add that makes a placeholder from its line, then the line's `text N pt`, set once the add has made it. */
 export function withSize(add: Change, p: PieceNode, problems: Problem[]): Change[] {
@@ -172,7 +182,7 @@ export function placeFacts(
 }
 
 /**
- * A new text box's facts, each set once the box is made: `text N pt` and `words X on Y` (boxColours). Null where a fact
+ * A new text box's facts, each set once the box is made: `text N pt`, `words X on Y` (boxColours) and its link. Null where a fact
  * is none a save writes, or names no colour: the line is not written, and `problems` names the fact.
  */
 export function boxFacts(
@@ -194,11 +204,11 @@ export function boxFacts(
     });
     return null;
   }
-  const other = p.facts.find((f) => !isMeasured(f) && !/^text \d/u.test(f) && !WORDS_ON.test(f));
+  const other = p.facts.find((f) => !isMeasured(f) && !/^(?:text \d|link \S)/u.test(f) && !WORDS_ON.test(f));
   if (other !== undefined) {
     problems.push({
       at: where,
-      why: `${q(other)} is no fact a new text box takes: it takes \`text N pt\` and \`words RRGGBB on RRGGBB\` (its words' colour and its fill); drop the rest`,
+      why: `${q(other)} is no fact a new text box takes: it takes \`text N pt\`, \`words RRGGBB on RRGGBB\` (its words' colour and its fill) and \`link https://…\`; drop the rest`,
     });
     return null;
   }
@@ -207,7 +217,9 @@ export function boxFacts(
     return null;
   }
   const set = boxColours(p.facts.find((f) => WORDS_ON.test(f)), behind, where, problems);
-  return set === null ? null : [...boxSize(at, p, problems), ...coloured(at, where, set, "its")];
+  return set === null
+    ? null
+    : [...boxSize(at, p, problems), ...coloured(at, where, set, "its"), ...newLink(at, where, p)];
 }
 
 /**

@@ -3,21 +3,26 @@
 // equally both ways, and `fit` writes a smaller extent centred in the old box with no crop, a lone picture then
 // centred across its content area (pieces/aside.ts). An old picture with alt text takes new alt text or "keep",
 // never silence; an op's alt "" is the wire's absent alt. The old relationship goes when no other markup of the
-// slide names it, and the old image when nothing reaches it. Alt text alone is any piece's: a table's, a chart's, a
-// group's or a title's description is its p:cNvPr descr too.
+// slide names it, and the old image when nothing reaches it. Alt text and a link alone are any piece's: a table's, a
+// chart's, a group's or a title's description is its p:cNvPr descr too, and where a click on it leads its a:hlinkClick.
 import type { RefusalReason } from "@agentic-office/contracts";
 import type { Box, OpId, PartName, PictureOp } from "@agentic-office/types";
 import { relationshipsOf } from "../../opc/index.ts";
 import type { Crop, PieceModel } from "../../pml/index.ts";
+import { prefixFor } from "../../deck-refs/run-rels.ts";
+import { linkProblem, PartLinks } from "../../deck-write/links.ts";
 import { relType } from "../../deck-write/parts.ts";
 import { wrongUnit } from "../../deck-write/target.ts";
 import { forward, groupsOf, ownOf, placedAt, sizedTo, type Placed } from "./frame.ts";
 import { centredX, loneArea } from "../../pieces/aside.ts";
+import { pieceLink } from "../../pieces/text.ts";
+import { A } from "../../pml/xml.ts";
 import { captionsFollow } from "./caption.ts";
 import { across } from "./place-write.ts";
 import { readImage } from "./media.ts";
 import { pieceTarget, type PieceUnit } from "./targets.ts";
 import type { LookWork, PieceEdit } from "./work.ts";
+import { pieceLinkXml } from "./write-pieces.ts";
 
 type Target = PictureOp["targets"][number];
 
@@ -58,7 +63,7 @@ function fitted(w: LookWork, u: PieceUnit, p: Placed, image: { w: number; h: num
   return { own: placedAt(sized, x, y), centred: area };
 }
 
-/** The target's piece: a picture, or for alt text alone any piece, such as a table, a chart or a title. */
+/** The target's piece: a picture, or for alt text or a link alone any piece, such as a table, a chart or a title. */
 function pictureOf(
   w: LookWork,
   t: Target,
@@ -176,13 +181,43 @@ function redrawn(
   return { box: r.box, digest: null, centred: r.centred };
 }
 
+/** The link the target sends, set on the piece's edit when it leads elsewhere than the piece's; whether it does. */
+function linkSet(
+  w: LookWork,
+  t: Target,
+  u: PieceUnit,
+  e: PieceEdit,
+  path: string,
+): boolean | RefusalReason {
+  const { part } = u.slide;
+  if (t.link === undefined || t.link === (pieceLink(w.state.doc, part, u.piece) ?? ""))
+    return false;
+  if (t.link === "") {
+    e.link = null;
+    return true;
+  }
+  const why = linkProblem(w.d, [{ target: t.link }], path);
+  if (why !== null) return why;
+  const tokens = w.d.plan.tokens(part);
+  const a = prefixFor(tokens, A);
+  const old = pieceLinkXml(tokens, u.piece.src.token);
+  e.link = new PartLinks(w.d, part).to(t.link, old, a === null ? "" : `${a}:`);
+  return true;
+}
+
 const WHAT = {
   fit: "drawn whole at its own aspect",
   fill: "cropped to fill its frame at its own aspect",
 } as const;
 function whatOf(t: Target, centred: Box | null): string {
   const what =
-    t.image !== null ? "picture replaced" : t.aspect === undefined ? "alt text" : WHAT[t.aspect];
+    t.image !== null
+      ? "picture replaced"
+      : t.aspect !== undefined
+        ? WHAT[t.aspect]
+        : t.link === undefined
+          ? "alt text"
+          : "link";
   return centred === null ? what : `${what}, centred in its content area${across(centred)}`;
 }
 
@@ -199,8 +234,9 @@ function onePicture(w: LookWork, t: Target, index: number, id: OpId): RefusalRea
   if (!r.ok) return r.reason;
   const { u } = r;
   const old = u.piece.alt ?? "";
-  // A picture drawn again at its own aspect keeps its image, so its description holds unless one is sent.
-  const keeps = t.image === null && t.aspect !== undefined;
+  // A picture drawn again at its own aspect or given a link keeps its image, so its description holds unless one is
+  // sent.
+  const keeps = t.image === null && (t.aspect !== undefined || t.link !== undefined);
   if (t.alt === "" && old !== "" && !keeps)
     return { code: "alt_text_needed", anchor: u.anchor, oldAlt: old };
   const alt = t.alt === "keep" || (keeps && t.alt === "") ? old : t.alt;
@@ -209,9 +245,11 @@ function onePicture(w: LookWork, t: Target, index: number, id: OpId): RefusalRea
   const e = w.piece(u.slide, u.piece);
   if (alt !== old) e.alt = alt;
   const titled = titleSet(t, u.piece, e);
+  const led = linkSet(w, t, u, e, `ops[${index}].targets.link`);
+  if (typeof led === "object") return led;
   const got = redrawn(w, u, t, e);
   if (got !== null && "code" in got) return got;
-  if (got === null && alt === old && !titled)
+  if (got === null && alt === old && !titled && !led)
     return { code: "no_change", index, why: "already_formatted" };
   const drawn: Redrawn = got ?? { box: u.piece.box, digest: null, centred: null };
   w.pictures.push({
@@ -220,6 +258,7 @@ function onePicture(w: LookWork, t: Target, index: number, id: OpId): RefusalRea
     digest: drawn.digest,
     alt,
     ...(titled ? { altTitle: e.altTitle } : {}),
+    ...(led ? { link: t.link } : {}),
   });
   w.d.declare({ op: id, anchor: u.anchor, kind: u.kind, text: null, box: drawn.box });
   w.facts.pieces.push({

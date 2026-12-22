@@ -305,6 +305,7 @@ function pieceView(env: ViewEnv, w: At, p: PieceModel, path: readonly number[]):
     kept: p.kind === "chart" && chart !== null && chart.readOnly === null ? null : keptWords(p),
     alt: p.alt,
     facts: pieceFacts(
+      env.state.doc,
       deck,
       w.slide,
       p,

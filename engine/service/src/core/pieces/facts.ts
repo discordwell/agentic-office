@@ -2,7 +2,9 @@
 // hidden piece, text no viewer sees, and a piece kept read only. Text off the slide or invisible prints in every arm,
 // because it is the data notice's safety line, not a layout flag; with geometry flags on, the off-slide flag says it
 // already.
+import type { OpenDocument } from "@agentic-office/contracts";
 import type { BodyProps, DeckModel, PieceModel, SlideModel } from "../pml/index.ts";
+import { pieceLink } from "./text.ts";
 
 function autofitFact(own: BodyProps["autofit"] | undefined): string[] | null {
   if (own === undefined || own === null) return null;
@@ -52,6 +54,7 @@ function unseenFacts(deck: DeckModel, slide: SlideModel, path: readonly number[]
 }
 
 export function pieceFacts(
+  doc: OpenDocument,
   deck: DeckModel,
   slide: SlideModel,
   p: PieceModel,
@@ -60,8 +63,10 @@ export function pieceFacts(
   body: BodyProps,
 ): string[] {
   const build = buildFact(slide, p);
+  const link = pieceLink(doc, slide.part, p);
   return [
     ...frameFacts(p, body),
+    ...(link === null ? [] : [`link ${link}`]),
     ...(build === null ? [] : [build]),
     ...(p.rotation === 0 ? [] : [`turned ${Math.round(p.rotation * 10) / 10}°`]),
     ...(p.hidden ? ["hidden"] : []),

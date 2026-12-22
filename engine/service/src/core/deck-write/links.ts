@@ -35,6 +35,10 @@ const bodiesOf = (p: PieceModel): TextBody[] => [
 
 /** Every link the lines of a slide show, each with the part whose relationships it names. */
 function linksOn(s: SlideModel): { part: PartName; link: NonNullable<RunProps["link"]> }[] {
+  const own = (p: PieceModel): NonNullable<RunProps["link"]>[] => [
+    ...(p.link === undefined || p.link.action === "ppaction://media" ? [] : [p.link]),
+    ...p.children.flatMap(own),
+  ];
   const within = (part: PartName, bodies: readonly TextBody[]) =>
     bodies
       .flatMap((b) => b.paragraphs.flatMap((p) => p.runs))
@@ -42,6 +46,7 @@ function linksOn(s: SlideModel): { part: PartName; link: NonNullable<RunProps["l
       .map((link) => ({ part, link }));
   return [
     ...within(s.part, s.pieces.flatMap(bodiesOf)),
+    ...s.pieces.flatMap(own).map((link) => ({ part: s.part, link })),
     ...(s.notes?.body == null ? [] : within(s.notes.part, [s.notes.body])),
   ];
 }
@@ -76,13 +81,13 @@ export function reached(w: DeckWork, target: string): string[] {
   return rel === null ? [] : ["part" in rel.to ? rel.to.part : rel.to.url];
 }
 
-/** Why a link of `spans` is not written: its target is no address, and none the deck's lines show. */
+/** Why a link of `links` is not written: its target is no address, and none the deck's lines show. */
 export function linkProblem(
   w: DeckWork,
-  spans: readonly LinkSpan[],
+  links: readonly Pick<LinkSpan, "target">[],
   path: string,
 ): RefusalReason | null {
-  const bad = spans.find((s) => wayOf(w, s.target) === null);
+  const bad = links.find((s) => wayOf(w, s.target) === null);
   if (bad === undefined) return null;
   const issue = {
     path,

@@ -11,6 +11,7 @@ import type { PieceCtx } from "./diff-piece.ts";
 import type { SlideFit } from "./drawn.ts";
 import { isMeasured } from "./facts.ts";
 import type { Layout } from "./folder.ts";
+import { linkSet } from "./piece-link.ts";
 import { putsBack } from "./put-back.ts";
 
 /** What a line states of a piece's own that a save takes off with it: the key of the op's `set`, and how it is shown. */
@@ -72,6 +73,7 @@ const setOf = (c: Change): Record<string, unknown> =>
 
 /** The fact a change takes off its piece's line, by its form; undefined where it takes none. */
 export const offOf = (c: Change): RegExp | undefined => {
+  if (linkSet(c) === "") return /^link /u;
   const own = (Object.keys(OWN) as Own[]).find((k) => setOf(c)[k] === null);
   return own === undefined ? undefined : OWN[own];
 };

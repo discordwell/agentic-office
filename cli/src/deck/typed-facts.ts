@@ -78,13 +78,14 @@ const said = (facts: readonly string[], piece: string): string => {
 /** What a piece's line holds after its colon, as written; "" with none. */
 const tailOf = (line: string): string => (wordsAt(line) < 0 ? "" : line.slice(wordsAt(line) + 2));
 
-/** A piece's line as the folder showed it, "" for a new piece's, and whether the piece is a table. */
+/** A piece's line as the folder showed it, "" for a new piece's, and whether the piece is a table or a picture. */
 interface Shown {
   readonly line: string;
   readonly table: boolean;
+  readonly picture: boolean;
 }
 
-/** The lines of a file that hold a text piece or a table, by index. */
+/** The lines of a file that hold a text piece, a picture or a table, by index. */
 function pieceLines(base: DeckBase, file: string, text: string): Map<number, Shown> {
   const known = knownOf(base);
   const shown = (base.files[file] ?? "").split("\n");
@@ -94,17 +95,23 @@ function pieceLines(base: DeckBase, file: string, text: string): Map<number, Sho
   const out = new Map<number, Shown>();
   for (const p of allPieces(parseSlide(text, known, base.layouts).pieces)) {
     const name = p.label.split(" · ")[0] ?? "";
-    const form = /^(?:chart|pieces|picture)\b/u;
-    if (form.test(name) || form.test(p.text ?? "") || p.chart !== null || p.members.length > 0) continue;
-    if (p.anchor === null && p.kind !== "text box" && p.kind !== "table" && !places.has(name)) continue;
+    const forms = /^(?:chart|pieces)\b/u.test(name) || /^(?:chart|pieces|picture)\b/u.test(p.text ?? "");
+    if (forms || p.chart !== null || p.members.length > 0) continue;
+    if (p.anchor === null && !["text box", "table", "picture"].includes(p.kind ?? "") && !places.has(name)) continue;
     const mine = p.anchor === null ? undefined : had.get(p.anchor);
-    out.set(p.line - 1, { line: mine?.line ?? "", table: mine?.table === true || p.kind === "table" || p.rows.length > 0 });
+    out.set(p.line - 1, {
+      line: mine?.line ?? "",
+      table: mine?.table === true || p.kind === "table" || p.rows.length > 0,
+      picture: /^picture\b/u.test(name),
+    });
   }
   return out;
 }
 
-/** The facts a line under a piece holds alone, or null. */
-function alone(line: string, table: boolean): readonly string[] | null {
+/** The facts a line under a piece holds alone, or null: under a picture, whose words go on no line, its link. */
+function alone(line: string, { table, picture }: Shown): readonly string[] | null {
+  const link = picture ? /^(?:· )?link:? (\S+)$/u.exec(line.trim())?.[1] : undefined;
+  if (link !== undefined) return [`link ${link}`];
   const facts = clausesOf((table ? uncoloned(line.trim()) : line.trim()).replace(/^·\s+/u, ""));
   return facts.every(table ? isTableFact : isFact) ? facts : null;
 }
@@ -113,14 +120,14 @@ function alone(line: string, table: boolean): readonly string[] | null {
  * The lines of facts alone under the piece at `k`, by index: before its first paragraph, and for a table anywhere
  * under its line, before the next piece's or the notes'.
  */
-function factsUnder(lines: readonly string[], k: number, table: boolean, pieces: ReadonlyMap<number, Shown>): Map<number, readonly string[]> {
+function factsUnder(lines: readonly string[], k: number, was: Shown, pieces: ReadonlyMap<number, Shown>): Map<number, readonly string[]> {
   const out = new Map<number, readonly string[]>();
   for (let i = k + 1; i < lines.length && !pieces.has(i); i++) {
     const s = lines[i] ?? "";
     if (s.trim() === "" || s.trim().startsWith("⚑")) continue;
-    const facts = alone(s, table);
+    const facts = alone(s, was);
     if (facts !== null) out.set(i, facts);
-    else if (!table || !/^\s/u.test(s)) break;
+    else if (!was.table || !/^\s/u.test(s)) break;
   }
   return out;
 }
@@ -150,7 +157,7 @@ function onLines(base: DeckBase, file: string, text: string): { readonly text: s
       lines[k] = withFacts(lines[k] ?? "", led.facts, led.words === "" ? shown : led.words);
       noted.push({ at: { file, line: k + 1 }, note: said(led.facts, nameOf(lines[k] ?? "")) });
     }
-    for (const [i, facts] of factsUnder(lines, k, was.table, pieces)) {
+    for (const [i, facts] of factsUnder(lines, k, was, pieces)) {
       const head = lines[k] ?? "";
       lines[k] = withFacts(head, facts, tailOf(head));
       lines[i] = "";

@@ -11,7 +11,7 @@ import type {
 } from "@agentic-office/contracts";
 import type { Box, Emu, MappedSlot, PartName, SlideKey, ThemeSlot } from "@agentic-office/types";
 import type { ThemeFontScheme } from "../styles/theme.ts";
-import type { ListStyle, TextBody, TimingModel } from "./model-text.ts";
+import type { ListStyle, RunProps, TextBody, TimingModel } from "./model-text.ts";
 import type { Even } from "./image-even.ts";
 
 export type * from "./model-text.ts";
@@ -250,6 +250,8 @@ export interface PieceModel {
   readonly alt: string | null;
   /** p:cNvPr title: the alt text's title, which a screen reader may speak with the description. */
   readonly altTitle: string | null;
+  /** p:cNvPr a:hlinkClick: where a click on the piece leads. */
+  readonly link?: RunProps["link"];
   readonly hidden: boolean;
   readonly kind: PieceKind;
   readonly placeholder: { readonly type: PhType; readonly idx: number } | null;

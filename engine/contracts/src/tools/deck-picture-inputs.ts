@@ -39,6 +39,7 @@ export interface DeckPictureInput {
     readonly image?: string;
     readonly alt?: string;
     readonly altTitle?: string;
+    readonly link?: string;
     readonly fit?: "fill" | "fit";
     readonly aspect?: "fit" | "fill";
   }[];
@@ -81,6 +82,7 @@ const pictureFields = {
   image: opt(z.string()),
   alt: opt(z.string()),
   altTitle: opt(z.string()),
+  link: opt(z.string()),
   fit: opt(z.enum(["fill", "fit"])),
   aspect: opt(z.enum(["fit", "fill"])),
 };

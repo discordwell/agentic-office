@@ -55,6 +55,8 @@ export interface PieceEdit {
   alt?: string;
   /** p:cNvPr title; "" takes it out. */
   altTitle?: string;
+  /** p:cNvPr's a:hlinkClick as its XML; null takes it out. */
+  link?: string | null;
   blip?: { readonly embed: string; readonly crop: Crop | null };
   /** The shrink its a:normAutofit stores, in percent; 100 drops the stored scale and line reduction. */
   scale?: number;
@@ -169,6 +171,7 @@ export class LookWork {
     digest: string | null;
     alt: string;
     altTitle?: string | undefined;
+    link?: string | undefined;
   }[] = [];
   /** Match scopes, whose departures left the receipt lists. */
   readonly matches: { op: OpId; scope: Scope }[] = [];
