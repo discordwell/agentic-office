@@ -42,7 +42,11 @@ function goes(slides: readonly Outside[], them: string, of: readonly (string | n
   if (back.length === slides.length) return `put ${them} back in ${name}`;
   if (back.length > 0) return `put ${them} in ${name}, where ${slidesOf(back)} ${back.length === 1 ? "was" : "were"}`;
   const inRow = slides.some((x, i) => slides[i + PART - 1]?.slide === x.slide + PART - 1);
-  return `put ${them} in ${name}, as the slides beside ${one ? "it" : "them"} are${inRow ? ", or in a section of their own" : ""}`;
+  const it = one ? "it" : "them";
+  // Between two sections the slide goes to the one it follows.
+  const ends = slides.some((x) => (of.slice(x.slide).find((s) => s !== null) ?? x.section) !== x.section);
+  const like = ends ? `the slide${one ? "" : "s"} before ${it} ${one ? "is" : "are"}` : `the slides beside ${it} are`;
+  return `put ${them} in ${name}, as ${like}${inRow ? ", or in a section of their own" : ""}`;
 }
 
 export function outOfSections({ was, now }: DeckLook): Finding[] {
