@@ -15,7 +15,7 @@ import { alikeLines } from "./alike.ts";
 import { firstLookLines } from "./starter-look.ts";
 import { figuresTold } from "./box-move.ts";
 import { ownTold } from "./own-looks.ts";
-import { bandLines, spaceOnce } from "./bands.ts";
+import { bandLines, spaceOnce, type InkBefore } from "./bands.ts";
 import { saysUntitled } from "./blank-fields.ts";
 import { boxesNoted, ledBy, ledLines } from "./arrows-led.ts";
 import type { Noted } from "./change.ts";
@@ -76,10 +76,12 @@ export function told(
     readonly failed: readonly string[];
     readonly unconfirmed: readonly string[];
     readonly touched: ReadonlySet<string>;
-    /** The new slides whose copied pieces a later pass puts there: their empty space is not told yet. */
+    /** The slides whose copied pieces a later pass puts there: their empty space is not told yet. */
     readonly filling: ReadonlySet<string>;
     /** The slides no person has seen yet, whose missing titles the save's last line says. */
     readonly fresh: ReadonlySet<string>;
+    /** Of each slide, before this pass or the one that left its empty space untold. */
+    readonly ink: InkBefore;
     readonly respelled: readonly Respelled[];
     /** The agent's files as the save read them. */
     readonly mine: ReadonlyMap<string, string>;
@@ -94,7 +96,7 @@ export function told(
 ): Said & { readonly lower: ReadonlySet<string>; readonly flagged: boolean } {
   const sent = { ...x.sent, written: languagesTold(p.file, ownTold(figuresTold(x.sent.written, base, layout), layout)) };
   const settled = new Set([...x.touched].filter((a) => !x.filling.has(a)));
-  const bands = x.failed.length > 0 ? [] : bandLines(base, layout, settled);
+  const bands = x.failed.length > 0 ? { said: [], asFull: new Set<string>() } : bandLines(base, layout, settled, x.ink);
   const onPieces = newFlags(
     new Map(flagFiles(base).map((s) => [s.anchor, base.files[s.file] ?? ""] as const)),
     new Map(
@@ -119,7 +121,7 @@ export function told(
     sent: placed.sent,
     problems: diff.problems,
     stays: diff.stays,
-    empty: bands.map((b) => b.line),
+    empty: bands.said.map((b) => b.line),
     flags: once.flags.filter((f) => !x.last(f.line)),
     slides: layout.base.slides.length,
     touched: x.touched.size,
@@ -196,7 +198,7 @@ export function told(
     ...(x.failed.length > 0 ? [] : firstLookLines(base, layout)),
     ...section(
       "Slides in a row that look alike, each pair better in two forms:",
-      x.failed.length > 0 ? [] : alikeLines(base, layout, new Set(bands.map((b) => b.anchor))),
+      x.failed.length > 0 ? [] : alikeLines(base, layout, new Set(bands.said.map((b) => b.anchor))),
     ),
     ...section(
       "Titles whose second line is one word, each right as it stands (offered, not asked):",

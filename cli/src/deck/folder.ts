@@ -26,6 +26,7 @@ import { isScratch } from "../working.ts";
 import { footFacts, type FootFacts } from "./foot-told.ts";
 import { deckGuide } from "./guide.ts";
 import type { Advised } from "./advised.ts";
+import type { Filled } from "./bands.ts";
 import type { MastersBase } from "./diff-master.ts";
 import { withFacts, type MasterFacts } from "./master-facts.ts";
 import { MASTER_MD, masterText } from "./master-text.ts";
@@ -81,6 +82,8 @@ export interface DeckBase {
   readonly quiet: Readonly<Record<string, readonly string[]>>;
   /** The text size a ⚑ told to write on a piece's line, by its anchor (advised.ts). */
   readonly advised: Advised;
+  /** Where each slide's ink stands down its content area, by its anchor (bands.ts); none from an older ao. */
+  readonly ink: Readonly<Record<string, readonly number[]>>;
   readonly files: Readonly<Record<string, string>>;
 }
 
@@ -118,6 +121,7 @@ const BaseSchema = z.strictObject({
     .default({ labels: [], pieces: [] }),
   quiet: z.record(z.string(), z.array(z.string())).default({}),
   advised: z.record(z.string(), z.number()).default({}),
+  ink: z.record(z.string(), z.array(z.number())).default({}),
   files: z.record(z.string(), z.string()),
 });
 
@@ -202,8 +206,8 @@ export interface Layout {
   readonly files: ReadonlyMap<string, { readonly text: string; readonly editable: boolean }>;
   /** Where each chart's points come from, by its anchor: its own workbook, a linked one, none. */
   readonly charts: ReadonlyMap<string, string>;
-  /** Each slide's bands of its content area with no ink, by its anchor, which a save's receipt names. */
-  readonly bands: ReadonlyMap<string, string>;
+  /** What each slide's content area holds, by its anchor: a save's receipt names its bands with no ink. */
+  readonly bands: ReadonlyMap<string, Filled>;
   /** The footers and numbers the slides show, and the text boxes at their feet (foot-told.ts). */
   readonly foot: FootFacts;
   /** What the slide masters draw under the slides (master-facts.ts). */
@@ -232,8 +236,8 @@ function chartsOf(ps: readonly PieceView[], out: Map<string, string>): Map<strin
 export interface LaidWith {
   /** deck.md's lines of the text's languages and usual colours, after its properties, read only (departs.ts). */
   readonly deckLines: readonly string[];
-  /** Each slide's bands of its content area with no ink, by its anchor (bands.ts). */
-  readonly bands: ReadonlyMap<string, string>;
+  /** What each slide's content area holds, by its anchor (bands.ts). */
+  readonly bands: ReadonlyMap<string, Filled>;
   /** What a line that names no colours asks of a piece whose line names some, by its anchor (usual-colours.ts). */
   readonly usualBacks: ReadonlyMap<string, UsualBack>;
   readonly grounds: DeckBase["grounds"];
@@ -315,6 +319,7 @@ export function layoutOf(version: string, deck: FolderDeck, laid: LaidWith): Lay
       masters: mastersBase(laid.masters),
       quiet: laid.quiet,
       advised: laid.advised,
+      ink: Object.fromEntries([...laid.bands].map(([a, b]) => [a, b.ink])),
       files: texts,
     },
     files,

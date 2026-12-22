@@ -31,7 +31,7 @@ import { arrowsShown } from "./arrows.ts";
 import { backsOf } from "./backs.ts";
 import { q } from "./change.ts";
 import { asAtOpen, hairOver, hairRoom, lettersInside, ontoNothing, overNow, pastFact, type OversAtOpen } from "./onto-nothing.ts";
-import { emptyBands } from "./bands.ts";
+import { filledOf } from "./bands.ts";
 import { colorFacts, groundsOf, groundsShown, nameOf, type BehindCtx, type WordsOn } from "./behind.ts";
 import { drawnFacts, inkSeen, slideFit } from "./drawn.ts";
 import { faintCells } from "./faint-cells.ts";
@@ -372,7 +372,7 @@ export function withDepartures(
   const deckLines = [languagesLine(deck.model, xml), ...facesLine(deck.model), ...(most === null ? [] : [usualLine(most)]), ...faintLine(faint)];
   const bands = new Map(
     fits.flatMap((sf, i) => {
-      const [band, anchor] = [sf === null ? null : emptyBands(deck.model, sf), x.slides[i]?.anchor];
+      const [band, anchor] = [sf === null ? null : filledOf(deck.model, sf), x.slides[i]?.anchor];
       return band === null || anchor === undefined ? [] : [[anchor, band] as const];
     }),
   );

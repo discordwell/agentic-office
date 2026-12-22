@@ -3,8 +3,8 @@
 // box of a picture, chart, table, or shape with a fill or an outline, a line's included. The content area is the
 // layout's content placeholders, else the area under its title down to its footers; a cover, a section slide and a
 // layout with neither have none; nor has a slide whose content stands near the middle of its area, as placed there. A
-// save names them on the slides it added or whose pieces it added, removed, moved, sized or filled, each with the form
-// that would fill it (fill-form.ts).
+// save names them on the slides it added, and on those whose pieces it changed and which it left emptier or empty at
+// another place, each with the form that would fill it (fill-form.ts).
 import type { Box, Emu } from "@agentic-office/types";
 import { union, type PieceExtent } from "@agentic-office/service/core/fit";
 import {
@@ -104,11 +104,28 @@ export function inkShare(deck: DeckModel, sf: SlideFit): number | null {
   return covered / ink.area.h;
 }
 
-/** The slide's bands with no ink in its content area, as a receipt says them; null when it has none. */
-export function emptyBands(deck: DeckModel, sf: SlideFit): string | null {
+/** Where a slide's ink stands down its content area, and what a receipt says of the bands with none; null for none. */
+export interface Filled {
+  readonly said: string | null;
+  /** The area's top and foot, then the top and foot of each stretch of it that holds ink, in order, none meeting another. */
+  readonly ink: readonly number[];
+}
+
+/** Null where the slide has no content area. */
+export function filledOf(deck: DeckModel, sf: SlideFit): Filled | null {
   const ink = inkSpans(deck, sf);
   if (ink === null) return null;
-  const { area, spans } = ink;
+  const joined: number[] = [];
+  for (const [from, to] of ink.spans) {
+    const foot = joined.at(-1);
+    if (foot !== undefined && from <= foot) joined[joined.length - 1] = Math.max(foot, to);
+    else joined.push(from, to);
+  }
+  return { said: emptyBands(ink), ink: [ink.area.y, ink.area.y + ink.area.h, ...joined] };
+}
+
+/** The bands with no ink in a content area, as a receipt says them; null when it has none. */
+function emptyBands({ area, spans }: NonNullable<ReturnType<typeof inkSpans>>): string | null {
   const [top, bottom] = [area.y, area.y + area.h];
   if (spans.length === 0)
     return `no ink in its content area (y ${inch(top)} to ${inch(bottom)} in, ${inch(area.h)} in high)`;
@@ -159,6 +176,28 @@ function reshaped(base: DeckBase, disk: Layout, anchor: string, file: string): b
   });
 }
 
+/** A slide lost ink once it covers this much less of its area than before, a share of the area's height. */
+const LESS = 0.02;
+/** A slide's ink moved once this much of what it covered is bare, a share of the area's height. */
+const BARED = 0.1;
+
+/**
+ * Whether a slide's content area is emptier than before the save, or empty at another place: a piece moved a little
+ * leaves a slide someone else made as full as it was. True for a slide the folder's base says nothing of, a new one.
+ */
+function emptier(was: readonly number[] | undefined, now: readonly number[]): boolean {
+  const [top = 0, foot = 0, ...old] = was ?? [];
+  if (was === undefined || foot <= top) return true;
+  const pairs = (xs: readonly number[]): (readonly [number, number])[] =>
+    xs.flatMap((x, i) => (i % 2 === 0 ? [[x, xs[i + 1] ?? x] as const] : []));
+  const [before, after] = [pairs(old), pairs(now.slice(2))];
+  const length = (xs: readonly (readonly [number, number])[]): number => xs.reduce((n, [a, b]) => n + b - a, 0);
+  const both = before.flatMap(([a, b]) => after.map(([c, d]) => Math.max(0, Math.min(b, d) - Math.max(a, c))));
+  const kept = both.reduce((n, x) => n + x, 0);
+  const share = (n: number): number => n / (foot - top);
+  return share(length(before) - length(after)) > LESS || share(length(before) - kept) > BARED;
+}
+
 /** A slide's line in a receipt, with the slide's anchor. */
 export interface SlideSaid {
   readonly anchor: string;
@@ -197,15 +236,28 @@ function filledBy(disk: Layout, file: string): string {
   return form === null ? "" : `. Filled by ${form.what}: ${writeOver(own, form)}`;
 }
 
-/** The receipt's lines: each band on a slide the save changed that it added or whose pieces it reshaped. */
-export function bandLines(base: DeckBase, disk: Layout, touched: ReadonlySet<string>): SlideSaid[] {
-  return disk.base.slides.flatMap((s) => {
+/** Where each slide's ink stood before the save, by its anchor; undefined for a slide the save made. */
+export type InkBefore = (slide: string) => readonly number[] | undefined;
+
+/** What a save says of the empty space on its slides. */
+export interface Bands {
+  /** Each band on a slide the save added, or whose pieces it reshaped and left emptier. */
+  readonly said: readonly SlideSaid[];
+  /** The slides whose pieces it reshaped and left as full as they were: their empty space is their author's, by anchor. */
+  readonly asFull: ReadonlySet<string>;
+}
+
+export function bandLines(base: DeckBase, disk: Layout, touched: ReadonlySet<string>, before: InkBefore): Bands {
+  const asFull = new Set<string>();
+  const said = disk.base.slides.flatMap((s) => {
     const band = disk.bands.get(s.anchor);
-    if (band === undefined || !touched.has(s.anchor)) return [];
-    return reshaped(base, disk, s.anchor, s.file)
-      ? [{ anchor: s.anchor, line: `- ${s.file}: ${band}${filledBy(disk, s.file)}` }]
-      : [];
+    if (band === undefined || band.said === null || !touched.has(s.anchor)) return [];
+    if (!reshaped(base, disk, s.anchor, s.file)) return [];
+    if (emptier(before(s.anchor), band.ink)) return [{ anchor: s.anchor, line: `- ${s.file}: ${band.said}${filledBy(disk, s.file)}` }];
+    asFull.add(s.anchor);
+    return [];
   });
+  return { said, asFull };
 }
 
 /** A ⚑ line on a slide's empty lower part: where its content ends, or the room under it (contracts deck-view words). */
@@ -214,14 +266,14 @@ const LOWER =
 
 /**
  * Each empty space named once, with one thing to do: a slide's band line names its space, so its ⚑ lines on its empty
- * lower part are left out of `flags`. `lower`: the slides whose empty lower part the receipt names, by anchor, whose
- * drawing's note on it is left out too.
+ * lower part are left out of `flags`, as are those of a slide the save left as full as it was. `lower`: the slides whose
+ * empty lower part the receipt names, or leaves to its author, by anchor, whose drawing's note on it is left out too.
  */
 export function spaceOnce(
   flags: readonly SlideSaid[],
-  bands: readonly SlideSaid[],
+  { said, asFull }: Bands,
 ): { readonly flags: SlideSaid[]; readonly lower: ReadonlySet<string> } {
-  const banded = new Set(bands.map((b) => b.anchor));
+  const banded = new Set([...said.map((b) => b.anchor), ...asFull]);
   const kept = flags.filter((f) => !(banded.has(f.anchor) && LOWER.test(f.line)));
   const flagged = kept.filter((f) => LOWER.test(f.line)).map((f) => f.anchor);
   return { flags: kept, lower: new Set([...banded, ...flagged]) };

@@ -75,6 +75,7 @@ import { cutFrom } from "./repeats.ts";
 import type { Sent } from "./send.ts";
 import { writes } from "./writes.ts";
 import { askedOf, touchedOf } from "./touched.ts";
+import type { InkBefore } from "./bands.ts";
 import { beforeOf, type Before } from "./lone-words.ts";
 
 const said = (exit: Said["exit"], ...lines: string[]): Said => ({ exit, text: lines.join("\n") });
@@ -94,6 +95,8 @@ type Pass = Said & {
   readonly wrote: Undo | null;
   /** The pieces whose lines the first pass did not find on their own slides (repeats.ts). */
   readonly cut?: ReadonlySet<string>;
+  /** The slides whose empty space this pass left untold, with where their ink stood before the save (bands.ts). */
+  readonly untold?: ReadonlyMap<string, readonly number[] | undefined>;
   /** Each line this pass or one before it left out, with why. */
   readonly told?: ReadonlySet<string>;
   /** The slides the save made, or was the first to fill (blank-fields.ts). */
@@ -311,6 +314,8 @@ async function saved(
       notSaved || read.putBack ? undefined : sent.made.get(file);
     const later = diff.problems.filter((q) => q.later === true && added(q.at.file) !== undefined);
     const filling = new Set(later.flatMap((q) => added(q.at.file) ?? []));
+    const untold = prev?.untold;
+    const ink: InkBefore = (slide) => (untold?.has(slide) === true ? untold.get(slide) : base.ink[slide]);
     const problems = diff.problems.flatMap((q) => {
       if (onto.answered.has(q.at.file) || later.includes(q)) return [];
       const to = moved.get(q.at.file);
@@ -331,6 +336,7 @@ async function saved(
       touched,
       filling,
       fresh,
+      ink,
       respelled,
       mine,
       copies: prev?.again?.slides ?? null,
@@ -374,6 +380,7 @@ async function saved(
       left: deckLeft(last, layout.base),
       wrote,
       cut,
+      untold: new Map([...filling].map((slide) => [slide, ink(slide)])),
       told: new Set([...(prev?.told ?? []), ...leftOut.map((q) => `${lineAt(q.at)}|${q.why}`)]),
     };
   } finally {
