@@ -45,6 +45,7 @@ import { shortLastPage } from "./last-page.ts";
 import { heldIn } from "./held-files.ts";
 import { undosKept } from "./kept-undo.ts";
 import { goneLine, laidOutAgain, lostLines, mergeEdits } from "./layout.ts";
+import { noteLeft } from "./left.ts";
 import { limitOf, type Limit } from "./limit.ts";
 import { paperOfSave, paperSaid } from "./new-paper.ts";
 import { pageChangeSplits } from "./page-change.ts";
@@ -213,18 +214,29 @@ async function trackedSince(p: Paths, t: Turn): Promise<string[]> {
   return [...now.said];
 }
 
+/** The folder laid out from the file as it is now, the agent's `edits` laid onto it: which files hold them, and which edits not. */
+export async function followed(
+  p: Paths,
+  t: Turn,
+  edits: readonly string[],
+): Promise<
+  ReturnType<typeof mergeEdits> & Pick<Awaited<ReturnType<typeof laidOutAgain>>, "gone" | "fresh">
+> {
+  const agent = new Map((await t.store.read(t.file)).map((f) => [f.path, f.text] as const));
+  t.door.release();
+  await t.folder.sync();
+  await t.close();
+  const { fresh, gone } = await laidOutAgain(p, new Set(), new Set(t.base.keys()));
+  return { ...mergeEdits(p, edits, { base: t.base, agent, fresh }), gone, fresh };
+}
+
 /**
  * The file's changes since the folder was laid out: the session follows the file, the folder is laid out fresh from
  * it, and the agent's edits are merged onto that layout where the file's changes do not overlap them.
  */
 async function broughtUp(p: Paths, t: Turn, edits: readonly string[]): Promise<string[]> {
-  const agent = new Map((await t.store.read(t.file)).map((f) => [f.path, f.text] as const));
   const tracked = await trackedSince(p, t);
-  t.door.release();
-  await t.folder.sync();
-  await t.close();
-  const { fresh, gone } = await laidOutAgain(p, new Set(), new Set(t.base.keys()));
-  const { held, lost } = mergeEdits(p, edits, { base: t.base, agent, fresh });
+  const { held, lost, gone, fresh } = await followed(p, t, edits);
   const kept = held.length === 0 ? "" : `, with your unsaved edits in ${held.join(", ")}`;
   return [
     `${p.name} changed on disk since the folder was laid out: the folder now holds the file as it is${kept}.`,
@@ -574,6 +586,7 @@ async function saved(
           ...(await savedFeet(p, seed, env, limit)),
         ];
   const turned = turnedAgain(p.folder, beside.held);
+  if (after !== before) noteLeft(p);
   const ok =
     turned.length === 0 &&
     unchecked.length === 0 &&
