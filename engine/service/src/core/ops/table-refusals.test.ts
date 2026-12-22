@@ -1,5 +1,5 @@
-// What a table edit refuses, typed, before it writes anything: another author's pending change in the rows, cells or
-// table an insertion goes beside, a cell count that does not fit, text in a cell that continues a merge, what deleting
+// What a table edit refuses, typed, before it writes anything: another author's pending change in the cells or table
+// a new column goes beside, though not in the row a new row does, a cell count that does not fit, text in a cell that continues a merge, what deleting
 // a paragraph refuses, Word's repeated grid change on a column edit, an edit of a block that holds no text, two edits
 // of one table that cannot both be written, and a table's cells where only a paragraph's text goes (a note's blocks,
 // links).
@@ -54,13 +54,6 @@ const cases: readonly {
   readonly code: string;
   readonly shape?: string;
 }[] = [
-  {
-    name: "a row inserted beside a row holding another author's pending insertion",
-    ops: (s) => [
-      { op: "insert_blocks", where: "after", anchor: row(s, 2), blocks: [{ cells: ["a", "b"] }] },
-    ],
-    code: "overlaps_foreign_revision",
-  },
   {
     name: "a row of three texts for two cells",
     ops: (s) => [
@@ -184,6 +177,16 @@ describe("table refusals", () => {
       { op: "delete_blocks", targets: [{ anchor: anchor(s), expect: expect_ }] },
     ]);
     expect(out.ok ? "applied" : out.reason.code).toBe("applied");
+  });
+
+  test("a row inserted beside a row holding another author's pending insertion applies, and that stays theirs", () => {
+    const s = base();
+    const out = apply(s, [
+      { op: "insert_blocks", where: "after", anchor: row(s, 2), blocks: [{ cells: ["a", "b"] }] },
+    ]);
+    expect(out.ok ? "applied" : out.reason.code).toBe("applied");
+    const pending = out.ok ? blocksOf(out.next).flatMap((b) => ("text" in b ? b.pending : [])) : [];
+    expect(pending.filter((x) => !x.yours).map((x) => x.text)).toEqual(["added"]);
   });
 
   test("a row inserted in a table with Word's repeated grid change applies: a row writes no grid change", () => {
