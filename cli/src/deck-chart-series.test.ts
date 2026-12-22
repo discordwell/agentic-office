@@ -148,6 +148,7 @@ describe("a series put on", () => {
 
   it.each([
     ["12 | 14 | 11", "40% | 35% | 25%", ["#,##0", "0%"]],
+    ["12 | 14 | 11", "40.5% | 35.0% | 24.5%", ["#,##0", "0.0%"]],
   ])("%s, then %s", async (first, second, codes) => {
     expect(await putOn(first, second)).toEqual({
       drawn: [first, second].map((v) => v.replaceAll(" | ", " · ")),

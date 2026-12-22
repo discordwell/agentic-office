@@ -150,6 +150,15 @@ describe("to a card the same save makes", () => {
   }
 
   describe("an arrow between two cards of the same save", () => {
+    it("is drawn on a new slide", async () => {
+      slide("01a.md", [...CARDS, 'arrow from "Sow" to "Lift": then']);
+      const s = await ao("save", file);
+      expect(s.text).not.toContain("Not written");
+      expect(s.exit).toBe(0);
+      expect(arrows()).toEqual([["Sow", "Lift"]]);
+      expect((await ao("save", file)).text).toMatch(/^Nothing to save/u);
+    });
+
     it("is drawn on a slide that stands, from a box it has too", async () => {
       slide("01a.md", ["text box · x 0.60 y 5.00 w 3.00 h 0.50: Rake the bed"]);
       expect((await ao("save", file)).exit).toBe(0);
