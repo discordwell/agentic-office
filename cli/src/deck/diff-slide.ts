@@ -382,7 +382,10 @@ export function slideChanges(
           ...arrowAsked({ ...c, pieces: mine.pieces }, b, n, problems),
           ...pieceChanges(c, b, { ...n, text: null }, problems),
         ];
-      problems.push(...labelWhys(c, b, n, to));
+      const whys = labelWhys(c, b, n, to);
+      problems.push(...whys);
+      // The rows and series of a table or a chart whose line is refused for the piece it names stay with it.
+      if (whys.length > 0 && ((b.rows.length > 0 && n.rows.length === 0) || (b.chart !== null && n.chart === null))) return [];
       if (!typesNumber(n, b)) return pieceChanges(led, b, n, problems);
       problems.push({ at: { file: c.file, line: n.line, lines: blockLines([n]) }, why: FIELD_WHY });
       return pieceChanges(c, b, wordsKept(n, b), problems);
