@@ -62,7 +62,7 @@ function withPagesText(raw: unknown): unknown {
 function countNote(
   unit: string,
   count: number,
-  before: { readonly count: number | null; readonly failed: RenderRefusal | null },
+  before: number | null,
   made: boolean,
   hidden: PagesRead["hidden"],
 ): LayoutNote {
@@ -70,11 +70,11 @@ function countNote(
   const now = hidden?.drawn === true ? `${units(count)}, ${hidden.count} hidden` : units(count);
   const versus = made
     ? "; the file is new this turn"
-    : before.count === null
-      ? `; the count before this turn is not known: ${before.failed?.code.replaceAll("_", " ") ?? "not drawn"}`
-      : before.count === count
+    : before === null
+      ? ""
+      : before === count
         ? ", as before this turn"
-        : `; it was ${before.count} before this turn`;
+        : `; it was ${before} before this turn`;
   const left =
     hidden === null || hidden.drawn
       ? ""
@@ -85,8 +85,8 @@ function countNote(
 /** The version the turn opened, as drawn: its page count, and its notes and legend read as the draft's are; the
  * draft's own when the turn changed nothing. */
 interface Opened {
+  /** null: it was not drawn. */
   readonly count: number | null;
-  readonly failed: RenderRefusal | null;
   readonly seen: Seen | null;
 }
 
@@ -97,19 +97,19 @@ async function openedOf<X extends Parts>(
   read: PagesRead,
   look: FormatLook<X>,
 ): Promise<Opened> {
-  if (doc.state === doc.base) return { count: drawing.pageCount, failed: null, seen: read };
-  if (look.bare?.(doc.base) === true) return { count: 0, failed: null, seen: null };
+  if (doc.state === doc.base) return { count: drawing.pageCount, seen: read };
+  if (look.bare?.(doc.base) === true) return { count: 0, seen: null };
   const converter = s.deps.converter;
-  if (converter === undefined) return { count: null, failed: null, seen: null };
+  if (converter === undefined) return { count: null, seen: null };
   const base = await openDrawing(
     { bytes: look.drawn?.(doc.base) ?? doc.core.save(doc.base), name: doc.name },
     { converter, engine: s.deps.pdfium },
     BASE_MS,
   );
-  if (!base.ok) return { count: null, failed: base.refusal, seen: null };
+  if (!base.ok) return { count: null, seen: null };
   try {
     const seen = look.read({ ...doc, state: doc.base }, base.value.pages, s.deps);
-    return { count: base.value.pageCount, failed: null, seen };
+    return { count: base.value.pageCount, seen };
   } finally {
     base.value.close();
   }
@@ -215,7 +215,7 @@ async function drawnOutput<X extends Parts>(
   const read = look.read(doc, drawing.pages, s.deps);
   const made = s.made.has(doc.file);
   const before = made
-    ? { count: null, failed: null, seen: null }
+    ? { count: null, seen: null }
     : await openedOf(s, doc, drawing, read, look);
   const byAnchor = [...new Set(a.anchors.map((x) => read.pageOf(x)))].sort((x, y) => x - y);
   const asked = a.pages ?? (a.anchors.length > 0 ? byAnchor : null);
@@ -232,7 +232,7 @@ async function drawnOutput<X extends Parts>(
     before: before.count,
     legend: read.legend.filter((p) => listed.includes(p.page)),
     unlisted: asked === null ? Math.max(0, count - LEGEND_MAX) : 0,
-    notes: [countNote(look.unit, count, before, made, read.hidden), ...markTurn(read, before.seen)],
+    notes: [countNote(look.unit, count, before.count, made, read.hidden), ...markTurn(read, before.seen)],
     images: pngs.map((p) => ({ page: p.page, width: p.width, height: p.height })),
     noImages: ask.images ? null : "text_only",
     failed: null,
