@@ -82,11 +82,15 @@ export function positionSplices(t: XmlTokens, to: (at: number) => number): XmlSp
   return out;
 }
 
-/** The prefix the workbook part binds to the relationships namespace, from a <sheet>'s r:id. */
-function relPrefix(t: XmlTokens, sheets: number): string {
-  for (const s of kids(t, sheets, "sheet"))
-    for (const a of attributesOf(t, s)) if (a.name.endsWith(":id")) return a.name.slice(0, -3);
-  return "r";
+/**
+ * A new <sheet>'s relationship id under the prefix the other sheets' have. A part that binds the prefix on each <sheet>
+ * alone, as openpyxl writes it, gets the binding on the new one too.
+ */
+function relId(t: XmlTokens, sheets: number, id: string): string {
+  const other = kids(t, sheets, "sheet").flatMap((s) => attributesOf(t, s));
+  const p = other.find((a) => a.name.endsWith(":id"))?.name.slice(0, -3) ?? "r";
+  const bound = [t.root, sheets].some((n) => attributesOf(t, n).some((a) => a.name === `xmlns:${p}`));
+  return `${bound ? "" : `xmlns:${p}="${R}" `}${p}:id="${id}"`;
 }
 
 export interface SheetAdded {
@@ -123,7 +127,7 @@ export function addSheetEdits(
   ]);
   const tag = tagName(t, sheets);
   const p = tag.slice(0, tag.length - "sheets".length);
-  const el = `<${p}sheet name="${escapeAttribute(name, '"')}" sheetId="${key}" ${relPrefix(t, sheets)}:id="${id}"/>`;
+  const el = `<${p}sheet name="${escapeAttribute(name, '"')}" sheetId="${key}" ${relId(t, sheets, id)}/>`;
   const anchor = list[position];
   const at =
     anchor === undefined ? (t.start[t.pair[sheets] ?? sheets] ?? 0) : (t.start[anchor] ?? 0);
