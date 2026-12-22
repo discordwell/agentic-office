@@ -11,71 +11,13 @@ import { departedLines, type Asked } from "./departs.ts";
 import { formatLines } from "./formats-said.ts";
 import type { NewError } from "./errors-now.ts";
 import { heightLines } from "./heights.ts";
+import { movedLines } from "./moved-lines.ts";
 import { paperLine, printLine, type Looked, type Print } from "./print-line.ts";
 import { regionLine, type Regional } from "./region-line.ts";
 import { cellsOf, EACH } from "./rule-groups.ts";
 import { undoneLine } from "./split-merges.ts";
 
 type Note = SheetApplied["notes"][number];
-
-const counted = (n: number, one: string, many: string): string[] =>
-  n === 0 ? [] : [`${n} ${n === 1 ? one : many}`];
-
-const BETWEEN =
-  /^((?:'(?:[^']|'')*'|[^'\s!]+)![A-Z]+\d+(?::[A-Z]+\d+)?) (?:takes|take|left empty)\b/u;
-
-/**
- * Whether an insert's fact on its new cells between two formulas ("Sheet1!E5 takes the formula of E4 and E6") still
- * holds: a later call of the save that wrote one of them, as a new row's line does, has the last word.
- */
-function standing(fact: string, call: number, wrote: ReadonlyMap<string, number>): boolean {
-  const m = BETWEEN.exec(fact);
-  const p = m === null ? null : parseA1(m[1] ?? "");
-  if (p?.ok !== true) return true;
-  for (let row = p.range.top; row <= p.range.bottom; row++) {
-    const at = formatA1({ ...p.range, top: row, bottom: row }, p.sheet ?? null);
-    if ((wrote.get(at) ?? -1) > call) return false;
-  }
-  return true;
-}
-
-/** An insert's fact that its rows are in no total: the save names every such row, once all its calls are made (left-out.ts). */
-const NO_TOTAL = /^rows? .* in no total: /u;
-
-function structureLines(a: SheetApplied, call: number, wrote: ReadonlyMap<string, number>): string[] {
-  return a.structure.filter((s) => s.copied !== true).map((s) => {
-    const r = s.rewritten;
-    const moved = [
-      ...counted(r.formulas, "formula", "formulas"),
-      ...counted(r.names, "name", "names"),
-      ...counted(r.tables, "table", "tables"),
-      ...counted(
-        r.ranges,
-        "range of formats, lists or filters",
-        "ranges of formats, lists and filters",
-      ),
-      ...counted(r.keptParts, "chart or other part", "charts and other parts"),
-    ];
-    const widened = s.widened.map(
-      (w) => `${w.at.replace(/^name _xlnm\.Print_Area$/u, "the print area")} to ${w.to}`,
-    );
-    return [
-      `${s.what}: ${s.moved}`,
-      ...(moved.length === 0 ? [] : [`moved with it: ${moved.join(", ")}`]),
-      ...(widened.length === 0
-        ? []
-        : [
-            `grown to take the rows: ${widened.slice(0, 8).join(", ")}${widened.length > 8 ? ` and ${widened.length - 8} more` : ""}`,
-          ]),
-      ...(s.removed.length === 0 ? [] : [`gone with it: ${s.removed.join(", ")}`]),
-      // The sheet session says "classes" for the looks a new row copies; the folder says looks.
-      ...s.facts
-        .filter((f) => standing(f, call, wrote))
-        .filter((f) => !NO_TOTAL.test(f))
-        .map((f) => f.replace(/^classes from/u, "looks from")),
-    ].join("; ");
-  });
-}
 
 /**
  * The formulas either side of a typed value: "of one pattern" only when they match once moved to one cell; the engine
@@ -285,7 +227,7 @@ export function factsAfter(
   after: WorkbookModel,
   looked: Asked,
 ): Facts {
-  const out = { moved: [] as string[], errors: [] as NewError[], other: [] as string[] };
+  const out = { errors: [] as NewError[], other: [] as string[] };
   const readable: string[] = [];
   const printing = new Map<string, string>();
   const heights = new Map<string, Map<number, number>>();
@@ -297,8 +239,7 @@ export function factsAfter(
   const wrote = new Map(applied.flatMap((a, k) => a.cells.map((c) => [c.at, k] as const)));
   const manyGone = rulesGone(applied.flatMap((a) => a.notes));
   if (manyGone !== null) out.other.push(manyGone);
-  for (const [k, a] of applied.entries()) {
-    out.moved.push(...structureLines(a, k, wrote));
+  for (const a of applied) {
     const r = a.recalc;
     if (!r.ran) notRun.push(r.detail);
     else {
@@ -341,7 +282,7 @@ export function factsAfter(
   const paper = paperLine(prints, after);
   const copies = applied.flatMap((a) => a.structure.filter((s) => s.copied === true));
   return {
-    moved: out.moved,
+    moved: movedLines(applied, after, wrote),
     copied: copies.map((s) => [s.what, s.facts.join("; ")].filter((x) => x !== "").join(": ")),
     errors: out.errors,
     readable: once(readable),

@@ -273,6 +273,9 @@ function through(c: HolderChange, n: number, changes: readonly HolderChange[]): 
   return at === null ? null : row ? at.row : at.col;
 }
 
+/** Runs of moved lines a change names. */
+const RUNS = 3;
+
 /**
  * The lines below a change of a batch of several, base to saved: "rows 5 to 7 are now 4 to 6", each run that moved
  * alike, as the batch's changes leave them; each change alone counts its own lines in its own step's numbers, which
@@ -303,13 +306,16 @@ function netMoved(was: SheetModel, c: HolderChange, changes: readonly HolderChan
   }
   if (runs.length === 0) return "nothing below moved";
   const [one, lines] = c.axis === "row" ? ["row", "rows"] : ["column", "columns"];
-  return runs
+  // Of many rows put in one by one, each line would name every run below it: the nearest are enough to read it by.
+  const more = runs.length > RUNS + 1 ? runs.splice(RUNS).length : 0;
+  const said = runs
     .map((r) =>
       r.first === r.last
         ? `${one} ${name(r.first)} is now ${name(r.to)}`
         : `${lines} ${name(r.first)} to ${name(r.last)} are now ${name(r.to)} to ${name(r.to + r.last - r.first)}`,
     )
     .join(", ");
+  return more === 0 ? said : `${said}, and ${more} more runs of ${lines} below those moved too`;
 }
 
 /**

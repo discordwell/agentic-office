@@ -1,6 +1,6 @@
 // A save of a workbook takes time with the number of its changes: a row put in between others is a change of its own,
 // after which the sheet it went into is read again and no other, and the statement that closes the save works out the
-// rows it shows and no more.
+// rows it shows and no more. Its receipt names the first of many such rows and counts the rest by sheet.
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { writeXlsx, XSheet } from "@agentic-office/bench/generator/xlsx";
@@ -86,4 +86,23 @@ it("works out no more of the rows put in than the statement shows", { timeout: 3
     row === 9 ? Array.from({ length: count }, (_, k) => `+ | Tub ${k + 1} | ${k + 7} | ${k + 8}`) : [];
   const [some, many] = [await saved(copied(file, "some.xlsx"), block(40)), await saved(file, block(400))];
   expect(many.labels).toBe(some.labels);
+});
+
+it("names the first rows put in of many and each that did more than move those below, and counts the rest by sheet", { timeout: 300_000 }, async () => {
+  const file = vats();
+  expect((await ao("open", file)).exit).toBe(0);
+  for (const s of [1, 2, 3]) {
+    const path = join(`${file}.ao`, "sheets", `Pan ${s}.md`);
+    const lines = readFileSync(path, "utf8").split("\n");
+    const put = (l: string): string[] => (/^(?:[2-9]|1\d|2[01]) \| Vat /u.test(l) ? [l, `+ | Tub ${s} | 7 | 8`] : [l]);
+    writeFileSync(path, lines.flatMap(put).join("\n"));
+  }
+  const { text, exit } = await ao("save", file);
+  expect(exit, text).toBe(0);
+  const moved = (text.split("Moved with the rows and columns:\n")[1] ?? "").split("\n").filter((l) => l.startsWith("- "));
+  expect(moved.filter((l) => / row \d+ inserted after row \d+ /u.test(l))).toHaveLength(12);
+  for (const s of [1, 2, 3]) expect(moved.some((l) => l.startsWith(`- Pan ${s} row `)), `Pan ${s}`).toBe(true);
+  const rest = moved.find((l) => l.startsWith("- and "));
+  expect(rest).toMatch(/^- and 48 more, .*: \d+ on Pan 1, \d+ on Pan 2, \d+ on Pan 3$/u);
+  expect(Math.max(...moved.map((l) => l.length))).toBeLessThan(400);
 });
