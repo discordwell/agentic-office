@@ -13,6 +13,7 @@ export type ThingKind =
   | "chart"
   | "picture"
   | "text box"
+  | "line"
   | "shape"
   | "watermark"
   | "diagram"
@@ -79,6 +80,7 @@ const KINDS: Readonly<Record<ThingKind, Kind>> = {
   chart: kind("the chart", "charts", 1),
   picture: kind("the picture", "pictures", 1),
   "text box": kind("the text box", "text boxes", 1),
+  line: kind("the line", "lines", 1),
   shape: kind("the shape", "shapes", 1),
   watermark: kind("the watermark", "watermarks", 1),
   diagram: kind("the diagram", "diagrams", 1),
@@ -136,6 +138,8 @@ export interface Thing {
   readonly same: string;
   /** Its own words, "" for none. */
   readonly words: string;
+  /** Those words line by line, where they may be put together with others: a line that stands elsewhere is not gone. */
+  readonly lines?: readonly string[];
   /** Where on its home, with its preposition: `at H2`, `after "The boiler …"`; "" where the home says it. */
   readonly place: string;
   /** What stands round it, as Holding.stands knows it: where one of them is gone too, a person cut the part it stood in. */
@@ -180,6 +184,8 @@ const NAMED = 3;
 /** Homes a kind is told of one by one; past this many it is one line of all of them. */
 const HOMES = 3;
 const QUOTED = 48;
+/** A line of words is quoted longer: it is to be typed again. */
+const LINE = 120;
 
 export const cut = (t: string, most: number = QUOTED): string => {
   const line = t.replace(/\s+/gu, " ").trim();
@@ -240,7 +246,7 @@ export function goneFrom(was: Holding, now: Holding): Thing[] {
 function phrase(kind: ThingKind, things: readonly Thing[], homes: boolean): string {
   const { one, many } = KINDS[kind];
   const named = things.map((t) => {
-    const words = t.words === "" ? "" : ` "${cut(t.words)}"`;
+    const words = t.words === "" ? "" : ` "${cut(t.words, kind === "line" ? LINE : QUOTED)}"`;
     const place = [t.place, ...(homes ? [`on ${t.home}`] : [])].filter((x) => x !== "").join(" ");
     return `${words}${place === "" ? "" : ` ${place}`}`;
   });

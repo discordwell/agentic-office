@@ -18,10 +18,17 @@ export interface DeckRead {
 const spaced = (t: string): string => t.replace(/\s+/gu, " ").trim();
 /** The words of a text, in one line, without its fields. */
 export const bodyWords = (b: TextBody | null): string => spaced((b?.paragraphs ?? []).map(plainText).join(" ").replace(/⟦[^⟧]*⟧|↵/gu, " "));
+/** The same line by line, a break typed in a paragraph as the end of one. */
+export const bodyLines = (b: TextBody | null): string[] =>
+  (b?.paragraphs ?? []).flatMap((p) => plainText(p).replace(/⟦[^⟧]*⟧/gu, " ").split("↵")).map(spaced).filter((l) => l !== "");
 /** A piece's own words, in one line. */
 export const pieceWords = (p: PieceModel): string => bodyWords(p.text);
 /** Pieces with those of their groups. */
 export const every = (ps: readonly PieceModel[]): PieceModel[] => ps.flatMap((p) => [p, ...every(p.children)]);
+
+const tableLines = (p: PieceModel): string[] => (p.table?.rows ?? []).flatMap((r) => r.cells.flatMap((c) => bodyLines(c.text)));
+/** Every line a slide holds, of its boxes, its tables' cells and its notes. */
+export const slideLines = (s: SlideModel): string[] => [...every(s.pieces).flatMap((p) => [...bodyLines(p.text), ...tableLines(p)]), ...bodyLines(s.notes?.body ?? null)];
 
 const tableWords = (p: PieceModel): string[] => (p.table?.rows ?? []).map((r) => spaced(r.cells.map((c) => bodyWords(c.text)).join(" ")));
 export const slideWords = (s: SlideModel): string =>
@@ -36,7 +43,7 @@ export function slideName(deck: DeckModel, s: SlideModel): string {
   return `slide ${deck.slides.indexOf(s) + 1}${title === null ? "" : ` "${cut(title)}"`}`;
 }
 
-type Found = Pick<Thing, "kind" | "same" | "words">;
+type Found = Pick<Thing, "kind" | "same" | "words" | "lines">;
 const NUMBER = /^\d{1,3}(?: ?(?:\/|of) ?\d{1,3})?$/u;
 const FOOT: Readonly<Record<string, ThingKind>> = { sldNum: "page number", ftr: "footer", dt: "date field" };
 const KINDS: Readonly<Partial<Record<PieceModel["kind"], ThingKind>>> = {
@@ -52,13 +59,13 @@ function pieceThing(doc: OpenDocument, p: PieceModel): Found | null {
   const foot = FOOT[p.placeholder?.type ?? ""];
   if (foot !== undefined) return { kind: foot, same: "", words: foot === "footer" ? words : "" };
   if (p.kind === "picture") return { kind: "picture", same: mediaSign(doc, p.picture?.media ?? null) || p.name, words: p.alt ?? "" };
-  if (p.table !== null) return { kind: "table", same: tableWords(p)[0] ?? "", words: tableWords(p).join(" ") };
+  if (p.table !== null) return { kind: "table", same: tableWords(p)[0] ?? "", words: tableWords(p).join(" "), lines: tableLines(p) };
   const kind = KINDS[p.kind];
   if (kind !== undefined) return { kind, same: p.kept?.summary ?? p.geometry ?? "", words: p.kind === "chart" ? (p.alt ?? p.name) : words };
   // A number typed at a slide's foot does what the deck's own slide number does.
   const counts = p.text?.paragraphs.some((x) => x.runs.some((r) => r.kind === "field" && r.type === "slidenum")) === true;
   if (NUMBER.test(words) || (counts && words === "")) return { kind: "page number", same: "", words: "" };
-  if (words !== "") return { kind: "text box", same: words, words };
+  if (words !== "") return { kind: "text box", same: words, words, lines: bodyLines(p.text) };
   return p.kind === "shape" && p.placeholder === null ? { kind: "shape", same: p.geometry ?? "", words: "" } : null;
 }
 
@@ -96,7 +103,7 @@ function onSlide({ doc }: DeckRead, s: SlideModel): Found[] {
     ...pieces.flatMap((p) => pieceThing(doc, p) ?? []),
     ...pieces.flatMap((p) => linksIn(doc, s, p)),
     ...commentsOn(doc, s),
-    ...(notes === "" ? [] : [{ kind: "speaker notes" as const, same: notes, words: notes }]),
+    ...(notes === "" ? [] : [{ kind: "speaker notes" as const, same: notes, words: notes, lines: bodyLines(s.notes?.body ?? null) }]),
     ...((s.timing?.effects.length ?? 0) > 0 ? [plain("animation")] : []),
     ...(s.transition === null ? [] : [plain("transition")]),
     ...(s.hidden ? [plain("hiding")] : []),
