@@ -107,10 +107,29 @@ function bracesOf(n: FormulaNode, t: Tokens): CellValue[][] | null {
 export class Places {
   readonly model: WorkbookModel;
   readonly #names: SheetNames;
+  readonly #full = new Map<string, boolean>();
 
   constructor(model: WorkbookModel) {
     this.model = model;
     this.#names = sheetNamesOf(model);
+  }
+
+  /** Whether every cell of the range holds a value or a formula. */
+  full({ sheet, top, left, bottom, right }: RangeAt): boolean {
+    const key = `${sheet}!${top}:${left}:${bottom}:${right}`;
+    let known = this.#full.get(key);
+    if (known === undefined) {
+      const cells = this.model.sheets.find((s) => s.key === sheet)?.cells;
+      const holds = (row: number, col: number): boolean => {
+        const c = cells?.get(row, col);
+        return c !== undefined && (c.formula !== null || c.cached !== null);
+      };
+      known = true;
+      for (let row = top; known && row <= bottom; row++)
+        for (let col = left; known && col <= right; col++) known = holds(row, col);
+      this.#full.set(key, known);
+    }
+    return known;
   }
 
   /** The cells or the braces an expression names, null for one it works out or that ao cannot place. */

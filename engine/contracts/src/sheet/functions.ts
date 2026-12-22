@@ -33,7 +33,6 @@ export interface FunctionEntry {
 export type RiskyFeature =
   | "three_d_reference"
   | "external_link"
-  | "legacy_array"
   | "text_custom_format"
   | "union_or_intersection"
   | "date_before_1900_03_01"
@@ -85,7 +84,6 @@ export const FUNCTION_CATALOG: FunctionCatalog = {
   riskyFeatures: [
     { feature: "three_d_reference", what: "a reference across sheets, such as Jan:Dec!B2" },
     { feature: "external_link", what: "a reference into another workbook, such as [1]Rates!B2" },
-    { feature: "legacy_array", what: "a legacy array formula entered over a range" },
     { feature: "text_custom_format", what: "TEXT with a custom format code" },
     {
       feature: "union_or_intersection",

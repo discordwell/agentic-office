@@ -45,7 +45,7 @@ export class Rewriting {
   readonly places: Places;
   readonly t: Tokens;
   readonly at: CellAt;
-  /** Whether the formula is a dynamic array, in which a function of one value takes each of several. */
+  /** Whether it is an array formula, in which a function of one value takes each of several. */
   readonly array: boolean;
   readonly #rules: Rules;
   #names = 0;

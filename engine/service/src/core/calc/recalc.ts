@@ -172,7 +172,7 @@ function decideAll(x: Context, affected: readonly CellAt[]): Map<string, Decided
     const members = [...membersOf(x.input.model, c)];
     if (members.length > 0 && d !== "keep" && d.kind === "blank") {
       for (const m of members) if (m.cached !== null) put(m, d);
-    } else if ((members.length > 0 || c.formula.storage === "dynamic_array") && !spillKept(x, c)) {
+    } else if (!spillKept(x, c)) {
       d = { kind: "blank", why: "spill_resized", detail: "its spill would change size" };
       for (const m of members) if (m.cached !== null) put(m, d);
     } else

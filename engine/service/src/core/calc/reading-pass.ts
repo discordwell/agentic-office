@@ -326,8 +326,9 @@ interface Pass {
   readonly needs: { id: string; cell: CellModel; t: Tokens; node: FormulaNode; several: boolean }[];
 }
 
+const isArray = (c: CellModel): boolean => c.formula !== null && c.formula.spill !== null;
 const gives = (x: Pass, c: CellModel, t: Tokens, n: FormulaNode, here: Takes): boolean =>
-  severalAt(n, here, { t, source: (e) => x.b.places.source(e, t, c.at) });
+  severalAt(n, here, { t, array: isArray(c), source: (e) => x.b.places.source(e, t, c.at) });
 
 function found(x: Pass, c: CellModel, t: Tokens, s: Site, id: string): Found {
   const o = s.operand;
@@ -340,7 +341,8 @@ function found(x: Pass, c: CellModel, t: Tokens, s: Site, id: string): Found {
     holdsSuspect(t.text.slice(a, z)) ||
     inside.some((r) => touches(r, c.at, x.b, x.holders)) ||
     ((c.formula?.volatile ?? "none") === "indirect" && x.holders.size > 0);
-  if (!may) return NONE;
+  // The engine passes over a text of a list in SUM and COUNT, as Excel does: no array formula converts one there.
+  if (!may || (isArray(c) && (s.as === "total" || s.fn === "COUNT") && gives(x, c, t, o.node, "whole"))) return NONE;
   if (!probeable(x.b, c, t, o.node))
     return {
       kind: "not",

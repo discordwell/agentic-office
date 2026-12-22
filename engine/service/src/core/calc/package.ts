@@ -23,7 +23,6 @@ import {
   workbookRels,
   workbookXml,
 } from "./package-parts.ts";
-import { engineText } from "./text-round.ts";
 import { engineTime } from "./time-parts.ts";
 
 /** Whether the package gives this cell its formula. Data tables, pivots and members are written as their values. */
@@ -77,17 +76,18 @@ function formulaCell(
   const v = c.cached === null ? null : valueXml(c.cached);
   const t = v?.t === null || v === null ? "" : ` t="${v.t}"`;
   // IronCalc marks a spill by cm="1" alone and reads no metadata.xml, whatever index the file's own cm names.
-  const cm = f.storage === "dynamic_array" ? ' cm="1"' : "";
-  const array =
-    (f.storage === "array" || f.storage === "dynamic_array") && f.spill !== null
-      ? ` t="array" ref="${area(f.spill)}"`
-      : "";
+  // An array formula entered over its cells is handed to it as one that fills them.
+  const cm = f.spill === null ? "" : ' cm="1"';
+  const array = f.spill === null ? "" : ` t="array" ref="${area(f.spill)}"`;
   const value = v === null ? "" : `<v>${v.v}</v>`;
   const cuts = formulaFacts(c, book)?.cuts ?? [];
   const stored = edits.formulas.get(keyOf(c.at)) ?? writtenOver(f.stored, cuts);
-  const worked = formulas.formula(stored, c.at, array !== "", edits.crumbs.has(keyOf(c.at)));
+  const worked =
+    f.spill === null
+      ? formulas.formula(stored, c.at, edits.crumbs.has(keyOf(c.at)))
+      : formulas.array(stored, c.at, f.storage === "array" ? f.spill : null);
   if (cuts[0] !== undefined) formulas.leaves.set(keyOf(c.at), cuts[0].why);
-  const text = engineTime(array === "" ? engineText(worked) : worked);
+  const text = engineTime(worked);
   return `<c r="${ref}"${attrs}${t}${cm}><f${array}>${escapeText(text)}</f>${value}</c>`;
 }
 
@@ -99,7 +99,7 @@ function probeXml(
   for (const c of [...cells].sort((a, b) => a.row - b.row || a.col - b.col)) {
     const ref = `${columnLetters(c.col)}${c.row}`;
     const text = formulas.formula(c.formula, { sheet, row: c.row, col: c.col });
-    const f = `<c r="${ref}"><f>${escapeText(engineTime(engineText(text)))}</f></c>`;
+    const f = `<c r="${ref}"><f>${escapeText(engineTime(text))}</f></c>`;
     rows.set(c.row, [...(rows.get(c.row) ?? []), f]);
   }
   const xml = [...rows].map(([r, cs]) => `<row r="${r}">${cs.join("")}</row>`).join("");

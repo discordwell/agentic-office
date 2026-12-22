@@ -235,7 +235,7 @@ const manyRef = (r: FormulaRef): boolean =>
     : r.kind !== "cell" && r.kind !== "external";
 
 /** A table of the workbook, or a defined name that holds a range, by its name in any case. */
-const wideOf =
+export const wideOf =
   (model: WorkbookModel): Wide =>
   (name) => {
     const n = name.toLowerCase();
@@ -243,10 +243,11 @@ const wideOf =
     return table || model.names.some((d) => d.name.toLowerCase() === n && d.refs.some(manyRef));
   };
 
-function callFeature(t: Tokens, model: WorkbookModel): FormulaFacts["risky"] {
+/** What a call makes risky; an array formula's IF that gives a range is looked at with its text (engine-formula.ts). */
+function callFeature(t: Tokens, model: WorkbookModel, array: boolean): FormulaFacts["risky"] {
   const calls = callsOf(t.list);
   const wide = wideOf(model);
-  const one = rangeFromIf(t, calls, wide) ?? lookupWorkedOut(t, calls);
+  const one = (array ? null : rangeFromIf(t, calls, wide)) ?? lookupWorkedOut(t, calls);
   if (one !== null) return one;
   for (const call of calls) {
     const tok = t.list[call.func];
@@ -310,15 +311,13 @@ function riskyOf(f: FormulaInfo, model: WorkbookModel): FormulaFacts["risky"] {
     };
   if (f.refs.some((r) => r.kind === "three_d"))
     return { feature: "three_d_reference", what: "a reference across sheets" };
-  if (f.storage === "array")
-    return { feature: "legacy_array", what: "a legacy array formula entered over a range" };
   if (f.functions.includes("CELL") || f.functions.includes("INFO"))
     return { feature: "environment_function", what: "CELL or INFO, which describe Excel itself" };
   if (!MAY_HOLD.test(f.stored)) return null;
   const tokenized = tokenizeFormula(f.stored);
   if (!tokenized.ok) return null;
   const t = tokenized.tokens;
-  const call = callFeature(t, model);
+  const call = callFeature(t, model, f.spill !== null);
   if (call !== null) return call;
   if (operators(t))
     return { feature: "union_or_intersection", what: "the union or intersection operator" };

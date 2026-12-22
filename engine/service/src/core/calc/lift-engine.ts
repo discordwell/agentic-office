@@ -57,7 +57,7 @@ const ROWS = "work the rows out in a column of their own";
 
 type Shape = readonly [number, number];
 /** How many values an expression is: its shape, "unknown" for several ao cannot count, null for one. */
-type Several = Shape | "unknown" | null;
+export type Several = Shape | "unknown" | null;
 
 const same = (a: Several, b: Several): boolean =>
   a !== null && b !== null && a !== "unknown" && b !== "unknown" && a[0] === b[0] && a[1] === b[1];
@@ -86,6 +86,8 @@ const valueArgs = (call: CallNode): readonly FormulaNode[] => {
 /** A formula's tokens, and the cells or the braces an expression of it names. */
 interface Placed {
   readonly t: Tokens;
+  /** Whether it is an array formula, in which IF takes the cells of a range one by one. */
+  readonly array?: boolean;
   source(n: FormulaNode): Source | null;
 }
 
@@ -103,11 +105,12 @@ function severalOfCall(call: CallNode, r: Placed, cells: boolean): Several {
   }
   if (fn === "INDEX") return isZero(call.args[1], r) || isZero(call.args[2], r) ? "unknown" : null;
   if (FUNCTION_CATALOG.functions.get(fn)?.result === "array") return cells ? "unknown" : null;
+  if (fn === "IF" && r.array === true) return joint(call.args.map((a) => (a === null ? null : severalOf(a, r, cells))));
   return joint(valueArgs(call).map((a) => severalOf(a, r, cells)));
 }
 
 /** How many values an expression is; cells of a range are one where `cells` is false. */
-function severalOf(n: FormulaNode, r: Placed, cells: boolean): Several {
+export function severalOf(n: FormulaNode, r: Placed, cells: boolean): Several {
   const x = inner(n);
   if (x.kind === "call") return severalOfCall(x, r, cells);
   const s = r.source(x);
@@ -139,7 +142,8 @@ const CHOSEN =
 function takenOneByOne(call: CallNode, r: Rewriting, cells: boolean): readonly FormulaNode[] {
   const fn = functionName(call.name);
   const several = (a: FormulaNode | null | undefined): a is FormulaNode => a != null && severalOf(a, r, cells) !== null;
-  if (fn === "IF" && several(call.args[0]) && severalOf(call.args[0], r, false) === null) r.refuse(IF_BY_CELL);
+  if (fn === "IF" && !r.array && several(call.args[0]) && severalOf(call.args[0], r, false) === null)
+    r.refuse(IF_BY_CELL);
   if (OWN.has(fn)) return [];
   if (UNSHOWN.has(fn)) {
     if (cells && several(call.args[0])) r.refuse(`${fn} of several values at once: ${ROWS}`);
