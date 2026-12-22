@@ -16,6 +16,7 @@ import type {
   WriteProvenance,
 } from "@agentic-office/files";
 import type { ToolActor } from "@agentic-office/ids";
+import { unreadPart, type UnreadPart } from "@agentic-office/service/core";
 import { ToolActorSchema } from "@agentic-office/tools";
 import { z } from "zod";
 import { aoHost } from "./host.ts";
@@ -88,6 +89,15 @@ export class ChangedInStore extends Error {
 
 /** A save the store did not take for a reason of its own, in the words the store gave: nothing was written. */
 export class NotTakenByStore extends Error {}
+
+/** A save whose file Word, Excel or PowerPoint would not open whole: nothing was written. */
+export class PartNotRead extends Error {
+  constructor(name: string, { part, detail }: UnreadPart) {
+    super(
+      `Not saved: ${name} is as it was, and your edits stay in the folder. The save would leave ${part} so that no program reads it (${detail.replace(`${part}: `, "")}), which is a fault of ao and not of your lines: save them in smaller parts to find the one that does it, leave that line out, and tell the user what the file does not hold.`,
+    );
+  }
+}
 
 /** By working copy, the store's version of each of its versions this process saw: the head it pulled, its commits. */
 const stored = new Map<string, Map<VersionId, VersionId>>();
@@ -221,6 +231,8 @@ export class DiskVersionDoor implements FileVersionDoor {
     this.#mine(input.file);
     const disk = this.onDisk();
     if (disk.version !== input.baseVersion) return { staleBase: disk.version };
+    const unread = unreadPart(new Uint8Array(readFileSync(this.#p.file)), input.bytes);
+    if (unread !== null) throw new PartNotRead(this.#p.name, unread);
     if (this.#link !== null) await committed(this.#link, this.#p, input.baseVersion, input.bytes);
     const version = versionOf(hashOf(input.bytes));
     this.#keep({ version, via: input.via, actor: input.actor }, input.bytes);

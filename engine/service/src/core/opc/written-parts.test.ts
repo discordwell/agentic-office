@@ -1,0 +1,49 @@
+import { describe, expect, it } from "vitest";
+import { zip } from "./packages.fixture.ts";
+import { unreadPart } from "./written-parts.ts";
+
+const PLAIN = '<a xmlns:v="urn:v"><v:b n="1"/></a>';
+const UNBOUND = '<a><v:b n="1"/></a>';
+/** As Office writes the drawing of a control: an attribute with no quotes. */
+const LOOSE = '<a xmlns:v="urn:v"><v:b n=1/></a>';
+const PARTS = ["xl/sheet1.xml", "xl/_rels/sheet1.xml.rels", "xl/drawings/vmlDrawing1.vml"];
+
+const holding = (parts: Readonly<Record<string, string>>): Uint8Array => zip({ "a.xml": "<a/>", ...parts });
+const unread = (was: Record<string, string>, now: Record<string, string>): string | null =>
+  unreadPart(holding(was), holding(now))?.part ?? null;
+
+describe("the parts a save wrote", () => {
+  it.each(PARTS)("are named when one no longer parses: %s", (part) => {
+    expect(unread({ [part]: PLAIN }, { [part]: UNBOUND })).toBe(`/${part}`);
+    expect(unread({}, { [part]: UNBOUND })).toBe(`/${part}`);
+    expect(unread({ [part]: PLAIN }, { [part]: PLAIN.replace("1", "2") })).toBeNull();
+  });
+
+  it("are the only ones judged", () => {
+    const [sheet, , drawing] = PARTS as [string, string, string];
+    expect(unread({ [drawing]: LOOSE, [sheet]: PLAIN }, { [drawing]: LOOSE, [sheet]: "<a/>" })).toBeNull();
+    expect(unread({ "xl/media/note.txt": "a" }, { "xl/media/note.txt": "<a" })).toBeNull();
+  });
+
+  it("may keep the fault they came with, and take no other", () => {
+    const [, , drawing] = PARTS as [string, string, string];
+    expect(unread({ [drawing]: LOOSE }, { [drawing]: LOOSE.replace("<v:b", "\n  <v:c/><v:b") })).toBeNull();
+    expect(unread({ [drawing]: LOOSE }, { [drawing]: LOOSE.replace("<v:b", "<x:c/><v:b") })).toBe(`/${drawing}`);
+  });
+
+  it("may be copies of a part with that fault", () => {
+    const old = { "ppt/drawings/vmlDrawing1.vml": LOOSE };
+    expect(unread(old, { ...old, "ppt/drawings/vmlDrawing2.vml": LOOSE.replace("<a", "<a id='2'") })).toBeNull();
+    expect(unread(old, { ...old, "ppt/drawings/vmlDrawing2.vml": UNBOUND })).toBe("/ppt/drawings/vmlDrawing2.vml");
+  });
+
+  it("say why, with the place", () => {
+    const found = unreadPart(holding({}), holding({ "xl/drawings/vmlDrawing1.vml": UNBOUND }));
+    expect(found?.detail).toMatch(/^\/xl\/drawings\/vmlDrawing1\.vml: .*prefix v is not bound/u);
+  });
+
+  it("are none in a file that is no archive", () => {
+    const pdf = new TextEncoder().encode("%PDF-1.7 and more than twenty-two bytes");
+    expect(unreadPart(pdf, pdf.slice(1))).toBeNull();
+  });
+});
