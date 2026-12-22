@@ -2,23 +2,17 @@
 // which also fills an empty placeholder or empty notes. A title or one-paragraph cell named where a paragraph is wanted
 // is repaired to its paragraph, a slide with one content placeholder to that placeholder, and a bullet character typed
 // into a level that draws one is stripped; a paragraph with `bullet: "none"` draws none, and one with the number its
-// list starts with is numbered where it would draw a bullet, the number typed before its words off them (bullet-off.ts).
+// list starts with is numbered where it would draw a bullet, the number typed before its words off them (made-line.ts).
 // With `box`, a new text box.
-import type { DeckNote, Mark, RefusalReason } from "@agentic-office/contracts";
-import type { AnchorId, InsertParagraphs, MarkSpan, NewParagraph, OpId } from "@agentic-office/types";
-import { markupIn } from "../ops/text.ts";
-import { effectivePara, type PieceModel } from "../pml/index.ts";
-import { carryRelationships } from "../deck-refs/run-rels.ts";
-import { agreedLook } from "./agreed-look.ts";
-import { classFor, whereOf } from "./class-look.ts";
-import { bulletIndents, numberedFrom } from "./bullet-off.ts";
+import type { DeckNote, RefusalReason } from "@agentic-office/contracts";
+import type { AnchorId, InsertParagraphs, OpId } from "@agentic-office/types";
+import type { PieceModel } from "../pml/index.ts";
 import { claimBody } from "./claims.ts";
 import type { Slot } from "./body.ts";
-import { givenAt, written } from "./marks.ts";
-import { newParagraph, type LookSource } from "./newpara.ts";
+import { madeSlot, type Sides } from "./made-line.ts";
+import { givenAt } from "./marks.ts";
 import { addNotes } from "./notes.ts";
-import { cutStart, withoutNumber, type Words } from "./numbering.ts";
-import { levelOf, onRuns, paraText, readPara, writePara, type Item, type Para } from "./para.ts";
+import { levelOf, paraText, type Para } from "./para.ts";
 import { wrongUnit } from "./target.ts";
 import { planTextBox } from "./textbox.ts";
 import {
@@ -178,131 +172,6 @@ function pointOf(w: DeckWork, op: InsertParagraphs, index: number): Resolved<Poi
   }
 }
 
-/** A typed bullet, which a body that draws its own would show twice; a typed number, "2. ", is the paragraph's words. */
-const BULLET_CHAR = /^(?:• |- )/u;
-
-/** Whether paragraphs at `level` of the body draw a bullet: its class says so, or a neighbour at that level does. */
-function drawsBullet(w: DeckWork, loc: BodyLoc, level: number): boolean {
-  const cls = classFor(w, loc, level);
-  if (cls?.look.bullet !== undefined) return cls.look.bullet !== "none";
-  const k = loc.body.paragraphs.findIndex((p) => p.level === level);
-  return k >= 0 && effectivePara(w.state.deck, loc.slide, loc.at, k).bullet.kind !== "none";
-}
-
-function likeOf(w: DeckWork, anchor: AnchorId): Resolved<{ para: Para; part: BodyLoc["part"] }> {
-  const r = unitAt(w.bound, anchor);
-  if (!r.ok) return r;
-  const u = r.value;
-  const loc =
-    u.kind === "paragraph"
-      ? u.body
-      : u.kind === "piece" || u.kind === "member" || u.kind === "cell"
-        ? u.body
-        : null;
-  const p = u.kind === "paragraph" ? u.paragraph : 0;
-  const model = loc?.body.paragraphs[p];
-  if (loc === null || model === undefined)
-    return no(wrongUnit(u, "a paragraph to copy the look of", null));
-  return ok({ para: readPara(w.plan.tokens(loc.part), model.src.token), part: loc.part });
-}
-
-/** The runs and atoms of the body's paragraphs at `level`, each run with its paragraph's look on it. */
-const itemsAt = (w: DeckWork, loc: BodyLoc, level: number): Item[] =>
-  w.body(loc).slots.flatMap((s) =>
-    s.gone !== null || levelOf(s.para) !== level ? [] : onRuns(s.para).items,
-  );
-
-/** One new paragraph's slot, or the refusal its text or level earns. */
-export function madeSlot(
-  w: DeckWork,
-  loc: BodyLoc,
-  np: NewParagraph,
-  path: string,
-  level: number,
-  neighbour: Para | null,
-  id: OpId,
-  index: number,
-  given: readonly Mark[] | null,
-): Resolved<Slot> {
-  if (!Number.isInteger(level) || level < 1 || level > 9)
-    return no({ code: "level_out_of_range", anchor: loc.holder, level, max: 9 });
-  const markup = markupIn(np.text, index, `${path}.text`, true, "");
-  if (markup !== null) return no(markup);
-  const nw = written(np.text, `${path}.text`, null);
-  if (!nw.ok) return nw;
-  let { text, marks }: Words = nw.value;
-  const strip = BULLET_CHAR.exec(text);
-  if (strip !== null && drawsBullet(w, loc, level)) {
-    w.facts.notes.push({
-      note: "deck_repaired",
-      rule: "bullet_char_stripped",
-      field: `${path}.text`,
-      from: text,
-      to: text.slice(strip[0].length),
-      anchor: null,
-    });
-    ({ text, marks } = cutStart({ text, marks }, strip[0].length));
-  }
-  const free = loc.cell !== null || (loc.piece !== null && loc.piece.placeholder === null);
-  let src: LookSource = w.ctx.classes
-    ? {
-        kind: "class",
-        where: whereOf(loc),
-        free,
-        neighbour,
-        agreed: free ? null : agreedLook(itemsAt(w, loc, level)),
-      }
-    : { kind: "copy", para: neighbour };
-  let likePart: BodyLoc["part"] | null = null;
-  if (np.like !== undefined) {
-    const like = likeOf(w, np.like);
-    if (!like.ok) return like;
-    src = { kind: "like", para: like.value.para };
-    likePart = like.value.part;
-  }
-  const made = (t: string, m: readonly MarkSpan[]): Para =>
-    newParagraph(w, w.body(loc).prefix, t, m, level, src, given);
-  const para = made(text, marks);
-  const { deck } = w.state;
-  if (np.bullet === "none") {
-    const pPr = bulletIndents(deck, loc, level, para.pPr, para.pfx, true);
-    return ok(slotOf(w, loc, { ...para, pPr }, likePart, id));
-  }
-  const list = np.bullet === undefined ? null : numberedFrom(deck, loc, level, para, np.bullet);
-  if (list === null) return ok(slotOf(w, loc, para, likePart, id));
-  const words = withoutNumber({ text, marks });
-  return ok(slotOf(w, loc, { ...made(words.text, words.marks), pPr: list.pPr }, likePart, id));
-}
-
-function slotOf(
-  w: DeckWork,
-  loc: BodyLoc,
-  para: Para,
-  likePart: BodyLoc["part"] | null,
-  id: OpId,
-): Slot {
-  const xml = writePara(para);
-  const raw =
-    likePart === null
-      ? null
-      : carryRelationships(
-          w.state.doc,
-          w.plan,
-          xml,
-          { part: likePart, t: w.plan.tokens(likePart) },
-          { part: loc.part, t: w.plan.tokens(loc.part) },
-        );
-  return {
-    origin: null,
-    para,
-    raw: raw === xml ? null : raw,
-    gone: null,
-    by: id,
-    made: w.mint(id),
-    moved: null,
-  };
-}
-
 /** An empty placeholder or empty notes gives up its empty lines to the text that fills it. */
 export function fillEmpty(w: DeckWork, loc: BodyLoc, id: OpId): void {
   for (const s of w.body(loc).slots) {
@@ -328,6 +197,15 @@ const besideAt = (loc: BodyLoc, where: Where): number =>
 function neighbourOf(w: DeckWork, loc: BodyLoc, where: Where): Para | null {
   const at = besideAt(loc, where);
   return w.body(loc).slots.find((s) => s.origin === at)?.para ?? null;
+}
+
+/** The body's lines on each side of `where`. */
+function sidesOf(w: DeckWork, loc: BodyLoc, where: Where): Sides {
+  const slots = w.body(loc).slots.filter((s) => s.gone === null);
+  const at = besideAt(loc, where) + (where === "end" || (typeof where === "object" && "after" in where) ? 1 : 0);
+  const k = slots.findIndex((s) => s.origin !== null && s.origin >= at);
+  const [above, below] = k < 0 ? [slots, []] : [slots.slice(0, k), slots.slice(k)];
+  return { above: above.map((s) => s.para).reverse(), below: below.map((s) => s.para) };
 }
 
 /** Each new paragraph made and declared, with the level the op asked for. */
@@ -390,12 +268,16 @@ export function planInsert(
   const neighbour = neighbourOf(w, loc, where);
   // The marks its line leaves unprinted: the only bold or italic of its own a new line with no mark keeps.
   const given = givenAt(w, loc, besideAt(loc, where));
+  const { above, below } = sidesOf(w, loc, where);
   const slots: Slot[] = [];
   const levels: number[] = [];
   for (const [j, np] of op.paragraphs.entries()) {
     const level = np.level ?? (neighbour === null ? 1 : levelOf(neighbour));
     const at = `ops[${index}].paragraphs[${j}]`;
-    const s = madeSlot(w, loc, np, at, level, neighbour, id, index, given);
+    const s = madeSlot(w, loc, np, at, level, neighbour, id, index, given, {
+      above: [...slots.map((x) => x.para).reverse(), ...above],
+      below,
+    });
     if (!s.ok) return s.reason;
     slots.push(s.value);
     levels.push(level);

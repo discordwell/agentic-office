@@ -186,7 +186,7 @@ function lookOf(
     at: { piece: [slide.slide.pieces.length] },
     role: "text" as const,
   };
-  return { kind: "class", where, free: false, neighbour: null, agreed: null };
+  return { kind: "class", where, free: false, neighbour: null, agreed: null, most: null };
 }
 
 interface Shape {
