@@ -21,6 +21,10 @@ type NewLines = Pick<InsertLines, "before" | "count">;
 
 const isOwn = (n: number, ins: NewLines): boolean => n >= ins.before && n < ins.before + ins.count;
 
+/** Whether a reference of a formula on `sheet`, by name, names that sheet's cells. */
+const here = ({ prefix: p }: RefToken, sheet: string): boolean =>
+  p === null || (p.book === null && p.last === null && p.first?.toLowerCase() === sheet.toLowerCase());
+
 /** The columns a reference's corners name; none for a name, whole rows or what a delete broke. */
 function columnsOf(t: RefToken): readonly number[] {
   const g = t.target;
@@ -29,15 +33,21 @@ function columnsOf(t: RefToken): readonly number[] {
   return g.kind === "cols" ? [g.a.n, g.b.n] : [];
 }
 
+/** The rows a reference's corners name. */
+function rowsOf(t: RefToken): readonly Corner[] {
+  const g = t.target;
+  if (g.kind === "cell") return [g.a.row];
+  if (g.kind === "area") return [g.a.row, g.b.row];
+  return g.kind === "rows" ? [g.a, g.b] : [];
+}
+
 /** Whether a reference to the new column takes in the cell of its own row, on one of the rows the formula fills. */
 function takesItself(t: RefToken, { first, last }: Region["data"]): boolean {
-  const g = t.target;
-  if (g.kind === "cols") return true;
-  if (g.kind !== "cell" && g.kind !== "area") return false;
-  const rows = g.kind === "cell" ? [g.a.row, g.a.row] : [g.a.row, g.b.row];
-  for (let row = first; row <= last; row++) {
-    const [a = row, b = row] = rows.map((c) => (c.abs ? c.n : c.n + row - first));
-    if (Math.min(a, b) <= row && row <= Math.max(a, b)) return true;
+  if (t.target.kind === "cols") return true;
+  const rows = rowsOf(t);
+  for (let row = first; rows.length > 0 && row <= last; row++) {
+    const at = rows.map((c) => (c.abs ? c.n : c.n + row - first));
+    if (Math.min(...at) <= row && row <= Math.max(...at)) return true;
   }
   return false;
 }
@@ -49,10 +59,8 @@ function takesItself(t: RefToken, { first, last }: Region["data"]): boolean {
 export function ownRefs(formula: string, sheet: string, ins: NewLines, block: Region): ReadonlySet<number> {
   const t = tokenizeFormula(formula.replace(/^=/u, ""));
   if (!t.ok) return new Set();
-  const here = ({ prefix: p }: RefToken): boolean =>
-    p === null || (p.book === null && p.last === null && p.first?.toLowerCase() === sheet.toLowerCase());
   const own = t.tokens.list.flatMap((k, at) =>
-    k.kind === "ref" && here(k) && columnsOf(k).some((n) => isOwn(n, ins)) ? [{ k, at }] : [],
+    k.kind === "ref" && here(k, sheet) && columnsOf(k).some((n) => isOwn(n, ins)) ? [{ k, at }] : [],
   );
   const stood = ins.before <= block.range.right;
   if (stood && own.some(({ k }) => takesItself(k, block.data))) return new Set();
@@ -87,9 +95,33 @@ function withOwn(
 }
 
 /**
+ * The row of the block whose formula the others are filled from: the first the batch keeps with every row its formula
+ * names as far from it as the line has them, a row put in or deleted between them making that distance another; else
+ * the first it keeps.
+ */
+function modelRow(
+  written: string,
+  sheet: string,
+  { first, last }: Region["data"],
+  place: (row: number) => number | null,
+): number {
+  const t = tokenizeFormula(written);
+  const refs = t.ok ? t.tokens.list.filter((k): k is RefToken => k.kind === "ref" && here(k, sheet)) : [];
+  const away = refs.flatMap(rowsOf).flatMap((c) => (c.abs ? [] : [c.n - first]));
+  let kept: number | null = null;
+  for (let row = first; row <= last; row++) {
+    const to = place(row);
+    if (to === null) continue;
+    kept ??= row;
+    if (away.every((d) => place(row + d) === to + d)) return row;
+  }
+  return kept ?? first;
+}
+
+/**
  * The formula an insert gives its new column, written for the first data row of its block, as the batch leaves it at
- * the first of those rows it keeps, and that row; null for an insert that gives none. `book` is the workbook after the
- * batch's `changes`, which leave the first of the new columns at `left`.
+ * one of those rows, and that row; null for an insert that gives none. `book` is the workbook after the batch's
+ * `changes`, which leave the first of the new columns at `left`.
  */
 export function columnFormula(
   book: WorkbookModel,
@@ -98,12 +130,11 @@ export function columnFormula(
   changes: readonly Change[],
 ): { readonly text: string; readonly row: number } | null {
   if (insert?.axis !== "cols" || insert.formula === undefined || block === null) return null;
-  const { first, last } = block.data;
+  const { first } = block.data;
   const place = (n: number, axis: "row" | "col"): number | null => lineThrough(n, insert.sheet, axis, changes);
-  let from = first;
-  while (from <= last && place(from, "row") === null) from++;
-  if (from > last) from = first;
   const written = insert.formula.replace(/^=/u, "");
+  const sheet = book.sheets.find((s) => s.key === insert.sheet)?.name ?? "";
+  const from = modelRow(written, sheet, block.data, (row) => place(row, "row"));
   const col = insert.before;
   const formula = translateFormula(written, { row: first, col }, { row: from, col })?.text ?? written;
   const site = siteOf(book, insert.sheet);
@@ -112,7 +143,6 @@ export function columnFormula(
     const r = shiftStored(moved, site, c);
     if (r.ok) moved = r.text;
   }
-  const sheet = book.sheets.find((s) => s.key === insert.sheet)?.name ?? "";
   const text = withOwn(formula, moved, ownRefs(written, sheet, insert, block), (n, axis) =>
     axis === "col" && isOwn(n, insert) ? left + n - insert.before : place(n, axis),
   );

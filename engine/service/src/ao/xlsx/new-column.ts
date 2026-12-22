@@ -5,7 +5,7 @@ import { shownFormula } from "../../core/formula/index.ts";
 import { columnBlock, ownRefs } from "../../core/refs/index.ts";
 import type { CellModel, Region, WorkbookModel } from "../../core/sml/index.ts";
 import { formatA1 } from "@agentic-office/types";
-import { anchored, mapped } from "./changed.ts";
+import { anchored, mapped, origin } from "./changed.ts";
 import type { SheetEdit } from "./edits.ts";
 import { lineOp } from "./line-ops.ts";
 import { linesMoved } from "./lines-moved.ts";
@@ -54,7 +54,11 @@ function putOf(x: Written, e: Insert): Put | null {
   const own = new Set(x.edits.flatMap((o) => (o.kind === "set" && o.sheet === e.sheet && o.under?.axis === "cols" ? [o.at] : [])));
   const rows = rowsOf(block).filter((row) => !own.has(cellKey(row, e.after + 1)));
   const kept = rows.flatMap((row) => mapped(row, "rows", moves) ?? []);
-  const [first, last] = [kept[0], kept.at(-1)];
+  let [first, last] = [kept[0], kept.at(-1)];
+  // The rows the save put in at either end are filled too.
+  const added = (row: number): boolean => origin(row, "rows", moves) === null && cell(row)?.formula != null;
+  while (first !== undefined && added(first - 1)) first--;
+  while (last !== undefined && added(last + 1)) last++;
   const formula = first === undefined ? null : cell(first)?.formula;
   return {
     block,
