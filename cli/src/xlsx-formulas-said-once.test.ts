@@ -57,7 +57,7 @@ describe("a save's receipt of formulas that go on with a column's own", () => {
     const rows = await punts();
     const text = await saved(rows, (was) => [...was, ...NEW.map((r) => `${r} | Skiff ${r} | ${r} | 5 | ${hire(r)} | ${tax(r)}`)]);
     expect(formulas(rows, NEW)).toEqual(asWritten(NEW));
-    expect(text).toContain("D12 (empty) → the formula of D9, carried down; E12 (empty) → the formula of E9, carried down");
+    expect(text).toContain("D10:E12 (empty) → the formulas of D9:E9, carried down");
     expect(text).not.toContain("ROUND(");
 
     const ranges = await punts();
