@@ -13,6 +13,7 @@ export {
   inkIn,
   isFull,
   looksClose,
+  pageFile,
   pageOrderFile,
   pageWords,
   type Brought,
@@ -32,4 +33,5 @@ export {
 } from "./page-lines.ts";
 export { turnOf } from "./page-turns.ts";
 export { newNow, newWhy } from "./new-lines.ts";
+export { unshownFix, unshownSeen } from "./unshown-words.ts";
 export { pageWordsDiff, wordsEditable, wordsNow, wordsWhy, type FreshLine, type WordsLine, type WordsProblem } from "./words.ts";

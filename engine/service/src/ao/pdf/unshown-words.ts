@@ -1,0 +1,30 @@
+// Words of a page that not every reader draws (core/pdf/words/unshown.ts), as what a person who opens the file sees
+// and the way that puts them right.
+import type { Unshown } from "../../core/pdf/words/unshown.ts";
+
+const NAMED = 3;
+const short = (s: string): string => (s.length <= 40 ? s : `${s.slice(0, 39).trimEnd()}…`);
+
+/** The first of the words, quoted: `"目录", "第一章" and 2 more`. */
+function some(words: readonly string[]): string {
+  const said = words.slice(0, words.length <= NAMED ? NAMED : NAMED - 1).map((w) => `"${short(w)}"`);
+  const more = words.length - said.length;
+  const last = more > 0 ? `${more} more` : said.pop();
+  return said.length === 0 ? `${last}` : `${said.join(", ")} and ${last}`;
+}
+
+/** What a reader sees of them, as a sentence that follows their page's name. */
+export function unshownSeen({ words, fault, font }: Unshown): string {
+  const are = words.length === 1 ? "is" : "are";
+  const why = `the font ${words.length === 1 ? "it is" : "they are"} set in, ${font},`;
+  if (fault === "empty") return `${some(words)} ${are} blank in every reader: ${why} holds no shape for ${words.length === 1 ? "it" : "them"}`;
+  const where =
+    fault === "unlisted"
+      ? `${are} drawn here, but ${are} blank or other letters in some readers, Firefox and a Mac's Preview among them`
+      : `${are} blank or other letters in some readers`;
+  return `${some(words)} ${where}: ${why} was cut down and numbers its letters otherwise than the page does`;
+}
+
+/** What to do about them; `path`: their page's file in the folder. */
+export const unshownFix = (path: string): string =>
+  `Take these words out of ${path} and save, then write them there again as new lines: ao sets them in a font every reader draws`;

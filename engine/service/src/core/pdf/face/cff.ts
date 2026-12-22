@@ -1,6 +1,7 @@
 // A part of a CFF font (Adobe Technical Note 5176), written as a CID-keyed one: the glyphs asked for, in the order
 // asked, whose CIDs are their own numbers. A reader that looks a CID up in the font's list of characters and one that
 // takes it for the glyph's number then draw the same glyph.
+import type { Glyphs } from "./agree.ts";
 import { flatProgram } from "./charstring.ts";
 import { Bytes } from "./sfnt.ts";
 
@@ -173,6 +174,40 @@ function written(p: Part): Uint8Array {
   );
   at.sets = next;
   return joined([header, names, top(at), strings, none, charset, select, programs, ...privates, sets]);
+}
+
+/** A charset's list (formats 0 to 2): each glyph's character, the missing-glyph sign's left out; and back. */
+function charsetAt(b: Bytes, at: number, count: number): Map<number, number> {
+  const out = new Map<number, number>();
+  const format = b.u8(at);
+  let [from, glyph] = [at + 1, 1];
+  while (glyph < count && from < b.length) {
+    const first = b.u16(from);
+    const left = format === 0 ? 0 : format === 1 ? b.u8(from + 2) : b.u16(from + 2);
+    for (let k = 0; k <= left && glyph < count; k++) out.set(first + k, glyph++);
+    from += format === 0 ? 2 : format === 1 ? 3 : 4;
+  }
+  return out;
+}
+
+/** A glyph's program that draws nothing: its width at most, and its end. */
+const NOTHING = 6;
+
+/** What a CFF font says of its glyphs; null for one that does not read. */
+export function cffGlyphs(table: Uint8Array): Glyphs | null {
+  const b = new Bytes(table);
+  const [first] = indexAt(b, indexAt(b, b.u8(2)).end).items;
+  if (b.u8(0) !== 1 || first === undefined) return null;
+  const top = dictOf(first);
+  const programs = indexAt(b, top.get(CHARSTRINGS)?.values[0] ?? 0).items;
+  const charset = top.get(CHARSET)?.values[0] ?? 0;
+  // The first three are lists every reader has by heart, which no font of numbered characters uses.
+  const list = top.has(ROS) && charset > 2 ? charsetAt(b, charset, programs.length) : null;
+  return {
+    count: programs.length,
+    blank: (g) => (programs[g]?.length ?? 0) < NOTHING,
+    listed: list === null ? null : (cid) => list.get(cid),
+  };
 }
 
 /** The CFF font holding `glyphs`, the first of them its missing-glyph sign; null where one cannot be written alone. */

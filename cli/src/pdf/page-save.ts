@@ -8,6 +8,7 @@ import type { OfficeConverter } from "@agentic-office/contracts/render";
 import {
   namedFiles,
   namedKey,
+  pageFile,
   pageOrderDiff,
   type Brought,
   type ListedLine,
@@ -24,7 +25,7 @@ import { spans, type Limit } from "../limit.ts";
 import { fileNamed, nearest, foldersOf } from "../named-file.ts";
 import { bringsPages, type Ports } from "../ports.ts";
 import { openPdfTurn, type PdfTurn } from "./engine.ts";
-import { pageFile, type PdfBase } from "./folder.ts";
+import type { PdfBase } from "./folder.ts";
 import { drawnFrom, drawnLines } from "./drawn-receipt.ts";
 import { carriedLines, countLine, listed, span, TURNED } from "./pages-receipt.ts";
 import { pictureLines, picturesOf } from "./picture-receipt.ts";

@@ -63,6 +63,7 @@ import { pdfReceipt } from "./receipt.ts";
 import { triedAdvice } from "./printed-marks.ts";
 import { sendFills, sendNotes, sendStamps } from "./send.ts";
 import { wroteAt } from "./sent-lines.ts";
+import { unshownLines } from "./unshown.ts";
 import { saveWords, wordsAsked } from "./words-save.ts";
 import { wrongDayLine } from "../wrong-weekday.ts";
 
@@ -85,6 +86,7 @@ async function drawnBy(t: PdfTurn, p: Paths, pageCount: number, limit: Limit): P
   if (typeof d === "string") return [];
   return [
     ...drawnLines(d.paths),
+    ...(await unshownLines(p, Array.from({ length: pageCount }, (_, k) => k + 1))),
     ...pagesThereLines(d.before, `${p.file}.pages`),
     ...(d.late.length === 0 ? [] : [undrawn("page", d.late, p.file)]),
   ];

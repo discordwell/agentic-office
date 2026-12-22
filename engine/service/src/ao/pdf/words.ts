@@ -193,5 +193,5 @@ export function wordsNow(a: Extract<AskedAnswer, { readonly done: unknown }>): s
     w.now === "" ? `${quote(w.was)} is gone` : w.was === "" ? `${quote(w.now)} is put in` : `${quote(w.was)} is ${quote(w.now)} now`,
   );
   const first = a.done[0]?.now ?? "";
-  return `${said.join(", ")}: "${round(a.now, first)}"`;
+  return bare(a.now) === "" ? said.join(", ") : `${said.join(", ")}: "${round(a.now, first)}"`;
 }

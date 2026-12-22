@@ -19,6 +19,10 @@ export interface Brought {
   readonly what?: string | undefined;
 }
 
+/** The file of page `page` of `of`, in the folder. */
+export const pageFile = (page: number, of: number): string =>
+  `pages/${String(page).padStart(Math.max(2, String(of).length), "0")}.md`;
+
 /** One page as page-order.md lays it out. */
 export interface PageEntry {
   readonly anchor: string;

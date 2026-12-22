@@ -3,7 +3,10 @@
 import type { PdfEngine } from "@agentic-office/contracts";
 import { namedPdfAnchors } from "../../core/anchors/index.ts";
 import { readForm } from "../../core/pdf/form/index.ts";
-import { openPdf, readPdf, type PageModel, type PdfModel, type TextLine } from "../../core/pdf/read/index.ts";
+import { openPdf, pageTree, readPdf, type PageModel, type PdfModel, type TextLine } from "../../core/pdf/read/index.ts";
+import { unshownIn } from "../../core/pdf/words/index.ts";
+import { pageFile } from "../pdf/pages.ts";
+import { unshownFix, unshownSeen } from "../pdf/unshown-words.ts";
 import { answers } from "./pdf-answers.ts";
 import { pageName, pagesNow, pdfHolding, wordsOn, type PdfRead } from "./pdf-things.ts";
 import { cut, goneFrom, goneSaid, some, type Finding } from "./things.ts";
@@ -114,11 +117,31 @@ const broken = (was: PdfModel | null, now: PdfModel): Finding[] =>
     return [{ key: `signature ${s.field ?? ""}`, at: "the file", seen: `the signature${s.signer === null ? "" : ` of ${s.signer}`} no longer holds, as the file was written again under it`, fix: "Add to the signed file without writing it anew, or have it signed again", rank: 1 }];
   });
 
+/** Words some readers leave blank, but those the page had so. */
+function unshown(old: PdfRead | null, read: PdfRead, before: (p: PageModel) => PageModel | undefined): Finding[] {
+  const wordsOf = ({ doc, model }: PdfRead) => {
+    const [tree, find] = [pageTree(doc), unshownIn(doc)];
+    return (p: PageModel) => tree.flatMap((n) => (n.key === p.key ? find(n) : []));
+  };
+  const [was, now] = [old === null ? () => [] : wordsOf(old), wordsOf(read)];
+  return read.model.pages.flatMap((p, i) => {
+    const page = before(p);
+    const had = new Set((page === undefined ? [] : was(page)).flatMap((u) => u.words));
+    return now(p).flatMap((u): Finding[] => {
+      const words = u.words.filter((w) => !had.has(w));
+      const at = pageName(read.model, p);
+      if (words.length === 0) return [];
+      return [{ key: `unshown ${at} ${u.font}`, at, seen: unshownSeen({ ...u, words }), fix: unshownFix(pageFile(i + 1, read.model.pages.length)), rank: 1 }];
+    });
+  });
+}
+
 function seen(old: PdfRead | null, read: PdfRead, before: (p: PageModel) => PageModel | undefined): Finding[] {
   const [was, now] = [old?.model ?? null, read.model];
   return [
     ...broken(was, now),
     ...answers(old, read),
+    ...unshown(old, read, before),
     ...hidden(was, now, before),
     ...now.pages.flatMap((p) => [...emptied(now, p, before(p)), ...newLines(pageName(now, p), p, before(p) ?? null, outside(now, p) > (was === null ? 0 : outside(was, before(p))))]),
   ];

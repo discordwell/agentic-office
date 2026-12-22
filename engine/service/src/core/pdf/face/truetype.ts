@@ -1,7 +1,8 @@
 // A part of a TrueType font: the glyphs asked for, numbered in the order asked, with the tables a PDF's embedded
 // TrueType program needs (ISO 32000-1 9.9: glyf, head, hhea, hmtx, loca, maxp, and cvt, fpgm and prep where it has
 // them). A glyph made of others brings them, numbered after those asked for.
-import { Bytes, type Sfnt } from "./sfnt.ts";
+import type { Glyphs } from "./agree.ts";
+import { Bytes, type Sfnt, type Tables } from "./sfnt.ts";
 
 /** The bits of a composite glyph's part (OpenType glyf). */
 const [WORDS, SCALE, MORE, XY_SCALE, TWO_BY_TWO] = [0x0001, 0x0008, 0x0020, 0x0040, 0x0080];
@@ -57,6 +58,15 @@ function fileOf(tables: ReadonlyMap<string, Uint8Array>): Uint8Array {
 }
 
 const copyOf = (b: Bytes): Uint8Array => new Uint8Array(b.data);
+
+/** What a TrueType program says of its glyphs; null for one without the tables that find them. */
+export function trueTypeGlyphs(b: Bytes, tables: Tables): Glyphs | null {
+  const [head, maxp, loca, glyf] = ["head", "maxp", "loca", "glyf"].map((t) => tables.get(t));
+  if (head === undefined || maxp === undefined || loca === undefined || glyf === undefined) return null;
+  const long = b.i16(head.at + 50) === 1;
+  const start = (g: number): number => (long ? b.u32(loca.at + 4 * g) : 2 * b.u16(loca.at + 2 * g));
+  return { count: b.u16(maxp.at + 4), blank: (g) => start(g + 1) <= start(g), listed: null };
+}
 
 /** The font holding `glyphs`, the first of them its missing-glyph sign; null where a glyph is not in the file. */
 export function trueTypePart(font: Sfnt, glyphs: readonly number[]): Uint8Array | null {

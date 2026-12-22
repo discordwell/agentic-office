@@ -17,6 +17,7 @@ import { pagesThere, pagesThereLines, showing, showsOf, type PagesThere } from "
 import type { Said } from "../verbs.ts";
 import { longSidePx, pixelsOf, sizesSaid } from "../zoom.ts";
 import { openPdfTurn, unreadWhy, type PdfTurn } from "./engine.ts";
+import { unshownLines } from "./unshown.ts";
 
 const WORDS = 12;
 const firstWords = (line: string | null): string => {
@@ -164,6 +165,7 @@ export async function pdfLook(
     const lines = x.pages
       .filter((pg) => shown.has(pg.page))
       .map((pg) => `page ${pg.page}: ${firstWords(pg.firstLine)}`);
+    const unshown = await unshownLines(p, [...shown].sort((a, b) => a - b));
     const outlined = clean
       ? ", with no anchors drawn"
       : viewer !== null || (x.facts.form?.fields ?? 0) === 0
@@ -191,7 +193,7 @@ export async function pdfLook(
     const where = drawnIn(dir, passing && out === null);
     return {
       exit: drawn.late.length === 0 ? 0 : 1,
-      text: [...by, head, ...drawn.paths, ...lines, ...none, ...late, where].join("\n"),
+      text: [...by, head, ...drawn.paths, ...lines, ...unshown, ...none, ...late, where].join("\n"),
       drawn: { paths: [...drawn.paths, ...drawn.before.right.map((b) => b.path)], read: "" },
     };
   } finally {

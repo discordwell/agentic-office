@@ -10,6 +10,7 @@ import { fileLine } from "@agentic-office/contracts/pdf-view";
 import {
   fieldsFile,
   notesFile,
+  pageFile,
   pageOrderFile,
   pdfGuide,
   wordsEditable,
@@ -97,10 +98,6 @@ const basePath = (p: Paths): string => join(p.state, "pdf-base.json");
 export function readBase(p: Paths): PdfBase | null {
   return readJson(basePath(p), BaseSchema);
 }
-
-/** The file of page `page` of `of`, in the folder. */
-export const pageFile = (page: number, of: number): string =>
-  `pages/${String(page).padStart(Math.max(2, String(of).length), "0")}.md`;
 
 /**
  * One page's text blocks, one a line: a heading after `# `, the form's area as a pointer to fields.md, words a box

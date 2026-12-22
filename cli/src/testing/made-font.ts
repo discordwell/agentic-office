@@ -12,6 +12,8 @@ export interface MadeFont {
   readonly outlines: "truetype" | "cff";
   /** Glyphs no letter names. */
   readonly spare?: number;
+  /** The CFF outlines numbered as a font of many characters has them: the first letter's number, the next ones on from it. */
+  readonly numbered?: number;
 }
 /** The box a letter is, by its place among the font's letters: its width and height in thousandths of an em. */
 export const boxOf = (k: number): { readonly wide: number; readonly high: number } => ({
@@ -40,8 +42,8 @@ function index(items: readonly (readonly number[])[]): number[] {
 const short = (n: number): number[] => [28, ...u16(n)];
 const long = (n: number): number[] => [29, ...u32(n)];
 
-/** The table of a font named by its glyphs' names, which count as the standard strings do. */
-function cff(count: number, advances: readonly number[]): number[] {
+/** The table of a font named by its glyphs' names, which count as the standard strings do, or numbered from `first`. */
+function cff(count: number, advances: readonly number[], first: number | null): number[] {
   const [rmoveto, hlineto, callsubr, back, end, callgsubr] = [21, 6, 10, 11, 14, 29];
   const programs = Array.from({ length: count }, (_, g) => {
     if (g === 0) return [end];
@@ -52,19 +54,26 @@ function cff(count: number, advances: readonly number[]): number[] {
     ];
   });
   const head = [1, 0, 4, 4, ...index([text("Made")])];
-  const strings = [...index([]), ...index([[rmoveto, back]])];
-  const charset = [2, ...u16(1), ...u16(count - 2)];
+  const strings = [...index(first === null ? [] : [text("Adobe"), text("Identity")]), ...index([[rmoveto, back]])];
+  const charset = [2, ...u16(first ?? 1), ...u16(count - 2)];
   const glyphs = index(programs);
   // The default width is none's; 500 is what each program's own width is told from; the subroutines follow at once.
   const priv = [...short(0), 20, ...short(500), 21, ...short(12), 19];
   const priv12 = [...priv, ...Array<number>(12 - priv.length).fill(139)];
+  const locals = index([[hlineto, back]]);
+  const set = (at: number): number[] => [...long(priv12.length), ...long(at + charset.length + glyphs.length), 18];
+  // Behind the outlines a numbered font has its one set of private values, and which glyphs use it: all.
+  const sets = (at: number): number[] => (first === null ? [] : index([set(at)]));
+  const all = first === null ? [] : [3, ...u16(1), ...u16(0), 0, ...u16(count)];
+  const behind = (at: number): number => at + charset.length + glyphs.length + priv12.length + locals.length;
   const top = (at: number): number[] => [
+    ...(first === null ? [] : [...long(391), ...long(392), ...long(0), 12, 30]),
     ...long(at), 15,
     ...long(at + charset.length), 17,
-    ...long(priv12.length), ...long(at + charset.length + glyphs.length), 18,
+    ...(first === null ? set(at) : [...long(behind(at)), 12, 36, ...long(behind(at) + sets(at).length), 12, 37]),
   ];
   const at = head.length + index([top(0)]).length + strings.length;
-  return [...head, ...index([top(at)]), ...strings, ...charset, ...glyphs, ...priv12, ...index([[hlineto, back]])];
+  return [...head, ...index([top(at)]), ...strings, ...charset, ...glyphs, ...priv12, ...locals, ...sets(at), ...all];
 }
 
 function nameTable(family: string): number[] {
@@ -89,7 +98,7 @@ export function madeFont(f: MadeFont): Uint8Array {
   let at = 0;
   const loca = [0, ...outlines.map((o) => (at += o.length))].flatMap(u32);
   const tables: [string, number[]][] = [
-    ...(f.outlines === "cff" ? [["CFF ", cff(count, advances)] as [string, number[]]] : []),
+    ...(f.outlines === "cff" ? [["CFF ", cff(count, advances, f.numbered ?? null)] as [string, number[]]] : []),
     ["OS/2", [...u16(4), ...u16(700), ...u16(400), ...u16(5), ...u16(0), ...Array<number>(58).fill(0), ...u16(880), ...u16(-120), ...Array<number>(24).fill(0)]],
     ["cmap", [...u16(0), ...u16(1), ...u16(3), ...u16(10), ...u32(12), ...u16(12), ...u16(0), ...u32(16 + groups.length), ...u32(0), ...u32(letters.length), ...groups]],
     ...(f.outlines === "truetype" ? [["glyf", outlines.flat()] as [string, number[]]] : []),

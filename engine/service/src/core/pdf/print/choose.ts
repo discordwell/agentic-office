@@ -2,6 +2,7 @@
 // is like, where that holds them; the same face elsewhere in the file; then the machine's own of that name or its
 // kind, a part of it embedded; then one of the fourteen every reader has.
 import type { ObjRef } from "@agentic-office/types";
+import { agreedOn, type Agreed } from "../face/agree.ts";
 import { PartFont } from "../face/part.ts";
 import type { Sfnt } from "../face/sfnt.ts";
 import { fontFrom, measuredFonts, type DrawFont } from "../fill/fonts.ts";
@@ -46,6 +47,7 @@ export class Fonts {
   private readonly next: (value: PdfValue) => ObjRef;
   private readonly parts = new Map<Sfnt, { readonly font: PartFont; readonly fill: (value: PdfValue) => void }>();
   private own: DrawFont[] | null = null;
+  private readonly agreed = new Map<DrawFont, Agreed>();
   /** The file declares PDF/A, which takes no font that is not embedded. */
   private readonly archived: boolean;
   constructor(doc: ObjectDoc, faces: Faces, machine: MachineFonts, archived: boolean, make: { readonly hold: Fonts["hold"]; readonly next: Fonts["next"] }) {
@@ -69,7 +71,17 @@ export class Fonts {
     });
   }
 
-  /** `text` in `font`; null where it lacks a letter. A blank it lacks takes a quarter of its size. */
+  /** What a font of the file's has wrong with a code of it, which leaves the letter blank to some readers. */
+  private agreedOf(font: DrawFont): Agreed {
+    const now = this.agreed.get(font) ?? agreedOn(this.doc, font);
+    this.agreed.set(font, now);
+    return now;
+  }
+
+  /**
+   * `text` in `font`; null where it lacks a letter, or some readers would not draw one. A blank it lacks takes a
+   * quarter of its size.
+   */
   private setIn(font: DrawFont, text: string): SetRun | null {
     if (font instanceof PartFont) {
       const letters = [...text].map((ch) => {
@@ -79,7 +91,8 @@ export class Fonts {
       return letters.includes(null) ? null : { font, letters: letters.flatMap((l) => l ?? []) };
     }
     const { codes, missing } = this.faces.codes(font, text);
-    if (missing.length > 0) return null;
+    const agreed = this.agreedOf(font);
+    if (missing.length > 0 || [...text].some((ch, k) => ch !== " " && agreed(codes[k] ?? 0) !== null)) return null;
     return {
       font,
       letters: [...text].map((ch, k) => {

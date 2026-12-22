@@ -212,4 +212,5 @@ export async function changeWords(
   return { answers, printed, changes: [...changes, ...news.changes], pages };
 }
 export { asPlanned, sameOutside } from "./shown.ts";
+export { unshownIn, type Unshown } from "./unshown.ts";
 export type { PlannedLetter };
