@@ -2,9 +2,9 @@
 // which headings it collects, and the entries it shows now. Word's own TOC switches: \o "1-3" the heading levels,
 // \t "Style,1,Other,2" styles at levels, \u a paragraph's own outline level, \n "2-3" levels shown without a page
 // number, \h entries as links, \z and \w and \x for the web and tabs, \c "Figure" a list of figures: the paragraphs
-// that a SEQ field of that name numbers, in place of headings. Any other switch builds a list a save does not make (of
-// TC entries, of a bookmark's part), so such a field is left as it is. Words and breaks beside
-// the field in its first or last paragraph, a page break after its end among them, are kept as they are.
+// that a SEQ field of that name numbers, in place of headings, \b "Name" the part of the text a bookmark marks, as each
+// file's own has where files were joined. Any other switch builds a list a save does not make (of TC entries), so such
+// a field is left as it is. Words and breaks beside the field in its first or last paragraph, a page break after its end among them, are kept as they are.
 import { allPieces, type Named, type WBlock, type WPara } from "../wml/index.ts";
 import { attr, children, fieldName } from "../wml/index.ts";
 import { elementRange, textContent, TOKEN } from "../xml/index.ts";
@@ -22,6 +22,8 @@ export interface TocSwitches {
   readonly outline: boolean;
   /** \c: the series of captions collected, by its SEQ fields' name in small letters; null for a list of headings. */
   readonly captions: string | null;
+  /** \b: the bookmark whose part of the text alone is collected; null for the whole text. */
+  readonly bookmark: string | null;
 }
 
 /** One entry as the field shows it now: its level, from its TOC style (held.ts tells one in another), and its words, page number apart. */
@@ -41,6 +43,8 @@ export interface TocField {
   /** The paragraphs the field stands in, in order: the begin's to the end's, every one a sibling of the first. */
   readonly paras: readonly WPara[];
   readonly switches: TocSwitches;
+  /** The tokens between which the paragraphs it collects begin. */
+  readonly part: { readonly from: number; readonly to: number };
   readonly entries: readonly OldEntry[];
   /** The lines right under it that stand in the styles of its entries and in no such field: entries it left out. */
   readonly under: readonly OldEntry[];
@@ -51,7 +55,7 @@ export interface TocField {
   readonly unsupported: string | null;
 }
 
-const BUILT = new Set(["o", "t", "u", "n", "h", "z", "w", "x", "c"]);
+const BUILT = new Set(["o", "t", "u", "n", "h", "z", "w", "x", "c", "b"]);
 
 /** A switch's quoted or bare argument after `at` in the instruction's words. */
 const argOf = (words: readonly string[], at: number): string =>
@@ -70,12 +74,14 @@ export function tocSwitches(instr: string): TocSwitches | string {
   const styles = new Map<string, number>();
   let outline = false;
   let captions: string | null = null;
+  let bookmark: string | null = null;
   for (const [k, w] of words.entries()) {
     const s = /^\\(\w)$/u.exec(w)?.[1]?.toLowerCase();
     if (s === undefined) continue;
     if (!BUILT.has(s)) return `its \\${s} switch builds a list a save does not make`;
     if (s === "u") outline = true;
     if (s === "c") captions = argOf(words, k).toLowerCase();
+    if (s === "b") bookmark = argOf(words, k).toLowerCase();
     if (s === "o") levels = range(argOf(words, k)) ?? [1, 9];
     if (s === "n") noPages = range(argOf(words, k)) ?? [1, 9];
     if (s === "t") {
@@ -87,9 +93,20 @@ export function tocSwitches(instr: string): TocSwitches | string {
   if (captions !== null)
     return captions === "" || outline || levels !== null || styles.size > 0
       ? "its \\c switch stands beside another way to pick its lines"
-      : { levels, styles, noPages, outline, captions };
+      : { levels, styles, noPages, outline, captions, bookmark };
   if (levels === null && styles.size === 0) levels = [1, 9];
-  return { levels, styles, noPages, outline, captions };
+  return { levels, styles, noPages, outline, captions, bookmark };
+}
+
+/** The tokens between which a bookmark of this name, its case aside, stands; null for none. */
+function marked(n: Named, name: string): TocField["part"] | null {
+  let [from, id] = [-1, ""];
+  for (let i = 0; i < n.t.count; i++) {
+    if (from < 0 && n.name[i] === "w:bookmarkStart" && attr(n, i, "w", "name")?.toLowerCase() === name)
+      [from, id] = [i, attr(n, i, "w", "id") ?? ""];
+    else if (from >= 0 && n.name[i] === "w:bookmarkEnd" && attr(n, i, "w", "id") === id) return { from, to: i };
+  }
+  return null;
 }
 
 /** The paragraph that holds token `i`, or -1. */
@@ -228,6 +245,9 @@ function field(
     shape = "something other than words and breaks stands beside it in its first or last paragraph";
   if (shape === null && list.some((p) => p.sect >= 0)) shape = "a section break stands in it";
   const switches = tocSwitches(f.instr);
+  const bookmark = typeof switches === "string" ? null : switches.bookmark;
+  const part = bookmark === null ? { from: 0, to: n.t.count } : marked(n, bookmark);
+  if (part === null) shape ??= "the bookmark its \\b switch names is not in the file";
   const start = (p: WPara): number => (p.at === first ? Math.max(f.separate, f.begin) : p.at);
   const stop = (p: WPara): number => (p.at === last ? end : (n.t.pair[p.at] ?? p.at));
   const captions = typeof switches === "string" ? null : switches.captions;
@@ -244,8 +264,9 @@ function field(
     paras: list,
     switches:
       typeof switches === "string"
-        ? { levels: null, styles: new Map(), noPages: null, outline: false, captions: null }
+        ? { levels: null, styles: new Map(), noPages: null, outline: false, captions: null, bookmark: null }
         : switches,
+    part: part ?? { from: 0, to: 0 },
     entries,
     before: before ?? "",
     after: after ?? "",

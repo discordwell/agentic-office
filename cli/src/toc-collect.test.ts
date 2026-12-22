@@ -203,6 +203,41 @@ describe("a table of contents collects", () => {
   });
 });
 
+describe("a table of contents of the part a bookmark marks, as each of two joined files has its own", () => {
+  const own = (name: string): string => ` TOC \\o "1-3" \\h \\z \\u \\b ${name} `;
+  const marked = (name: string, id: number, blocks: string): string =>
+    `<w:bookmarkStart w:id="${id}" w:name="${name}"/>${blocks}<w:bookmarkEnd w:id="${id}"/>`;
+  const joined = (second = "_JoinedFile_2"): string =>
+    withTocStyles(
+      wordFile(
+        "Handbook.docx",
+        [
+          marked("_JoinedFile_1", 1, toc([[1, "Boats", "1"], [1, "Oars", "1"]], own("_JoinedFile_1")) + para("Boats", "Heading1") + para("Two of them.") + para("Oars", "Heading1") + para("Eight of them.")),
+          marked("_JoinedFile_2", 2, toc([[1, "Tents", "2"]], own(second)) + para("Tents", "Heading1") + para("Four of them.")),
+        ].join(""),
+      ),
+    );
+  const withSails = (lines: string[]): string[] =>
+    lines.flatMap((l) => (l.endsWith(" # Oars") ? ["# Sails", "Three of them.", l] : [l]));
+
+  it("takes a new heading of its part, and the other's does not", async () => {
+    const file = joined();
+    await runAo(["open", file], {});
+    expect(readme(file)).toContain(CURRENT);
+    editBody(file, withSails);
+    expect((await runAo(["save", file], {})).exit).toBe(0);
+    expect(writtenEntries(file)).toEqual(["1 Boats⇥1", "1 Sails⇥1", "1 Oars⇥1", "1 Tents⇥2"]);
+  });
+
+  it("is left as it is where the file has no such bookmark", async () => {
+    const file = joined("_JoinedFile_9");
+    await runAo(["open", file], {});
+    editBody(file, (lines) => withSails(lines).map((l) => l.replace("# Tents", "# Two tents")));
+    expect((await runAo(["save", file], {})).exit).toBe(0);
+    expect(writtenEntries(file)).toEqual(["1 Boats⇥1", "1 Sails⇥1", "1 Oars⇥1", "1 Tents⇥2"]);
+  });
+});
+
 describe("a table of contents inside a content control", () => {
   it("is written when a save updates it, though the folder shows it as one line", async () => {
     const file = withTocStyles(

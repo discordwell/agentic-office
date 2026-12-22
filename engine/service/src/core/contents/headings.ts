@@ -10,6 +10,7 @@ import {
 import type { WPara } from "../wml/index.ts";
 import { countsIn, seriesOf } from "./captions.ts";
 import type { TocField, TocSwitches } from "./fields.ts";
+import { words } from "./parted.ts";
 
 /**
  * The level `f` collects a paragraph at: a style \t names at its level; with \u, the paragraph's own outline level
@@ -51,7 +52,11 @@ export interface Candidate {
   readonly held: boolean;
 }
 
-export function candidates(blocks: readonly ViewBlock[]): Candidate[] {
+/** The paragraphs of the text with words that `f` may collect: those of its part, its own apart. */
+export function candidates(f: TocField, blocks: readonly ViewBlock[]): Candidate[] {
+  const own = new Set(f.paras.map((p) => p.at));
+  const isIn = ({ para, text }: Candidate): boolean =>
+    !own.has(para.at) && words(text) !== "" && para.at >= f.part.from && para.at < f.part.to;
   return blocks.flatMap((b, block): Candidate[] => {
     if (b.body.k === "text" && b.source.k === "p") {
       const label = b.body.list?.label ?? null;
@@ -60,5 +65,5 @@ export function candidates(blocks: readonly ViewBlock[]): Candidate[] {
     }
     if (b.body.k !== "opaque") return [];
     return (b.body.held ?? []).map((h) => ({ ...h, uncounted: false, block, held: true }));
-  });
+  }).filter(isIn);
 }

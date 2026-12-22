@@ -53,15 +53,13 @@ export function wantedEntries(
   laid: boolean,
   held: ContentsHeld = NOTHING_HELD,
 ): Wanted {
-  const own = new Set(f.paras.map((p) => p.at));
   const old = f.entries.map((e) => ({ text: words(e.words), page: e.page }));
   // A caption's number stands in its words, and is another where one was put in before it.
   const same = f.switches.captions === null ? words : withoutNumber;
-  const listed = candidates(blocks).flatMap((c) => {
-    if (own.has(c.para.at)) return [];
+  const listed = candidates(f, blocks).flatMap((c) => {
     const text = words(c.text);
     const level = levelHeld(held, c, text, levelOf(f.switches, sheet, c.para));
-    if (level === null || text === "") return [];
+    if (level === null) return [];
     const label = numberShown(held, c);
     const key = words(`${label} ${text}`);
     return titles(f, sheet, c.para) && !old.some((e) => e.text === key) ? [] : [{ c, text, level, label, key }];

@@ -160,8 +160,7 @@ function listedUnder(f: TocField, sheet: StyleSheet, all: readonly Candidate[]):
 function heldBy(f: TocField, sheet: StyleSheet, blocks: readonly ViewBlock[]): ContentsHeld {
   const none = { ...NOTHING_HELD, instr: f.instr };
   if (f.unsupported !== null || f.switches.captions !== null) return none;
-  const own = new Set(f.paras.map((p) => p.at));
-  const all = candidates(blocks).filter((c) => !own.has(c.para.at) && words(c.text) !== "");
+  const all = candidates(f, blocks);
   if (listedUnder(f, sheet, all)) return { ...none, off: LISTED_UNDER };
   const tried = matches(f, sheet, all);
   const found = tried.filter((m) => m !== null);
@@ -190,14 +189,6 @@ function heldBy(f: TocField, sheet: StyleSheet, blocks: readonly ViewBlock[]): C
   return { instr: f.instr, takes, keeps, leaves: [...leaves], pages, starts, off };
 }
 
-/** The headings of the text that the table's switches name. */
-const namedBy = (f: TocField, sheet: StyleSheet, blocks: readonly ViewBlock[]): Candidate[] => {
-  const own = new Set(f.paras.map((p) => p.at));
-  return candidates(blocks).filter(
-    (c) => !own.has(c.para.at) && words(c.text) !== "" && levelOf(f.switches, sheet, c.para) !== null,
-  );
-};
-
 /**
  * The table with the level of each entry whose style tells none, as where its entries are plain paragraphs with a tab
  * stop: that of the heading it shows, else that of an entry with its style and indent.
@@ -205,7 +196,8 @@ const namedBy = (f: TocField, sheet: StyleSheet, blocks: readonly ViewBlock[]): 
 function levelled(f: TocField, sheet: StyleSheet, blocks: readonly ViewBlock[]): TocField {
   if (f.entries.every((e) => e.level !== null)) return f;
   const some = { ...f, entries: f.entries.map((e) => ({ ...e, level: e.level ?? 0 })) };
-  const found = matches(some, sheet, namedBy(f, sheet, blocks));
+  const named = candidates(f, blocks).filter((c) => levelOf(f.switches, sheet, c.para) !== null);
+  const found = matches(some, sheet, named);
   const look = (p: WPara): string => [p.styleId, p.para.left ?? 0, p.para.first ?? 0].join("|");
   const levels = f.entries.map((e, k) => {
     const c = found[k]?.c;
