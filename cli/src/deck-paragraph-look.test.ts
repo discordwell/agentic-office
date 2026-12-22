@@ -110,7 +110,7 @@ describe("an edit of text whose look stands on its paragraph", () => {
         const line = /^ {2}\{\w+\} \*\*Winch greased\*\*\n/mu.exec(t)?.[0] ?? "";
         return t.replace(line, "").replace(/(^ {2}\{\w+\} ropes dry\n)/mu, `$1${line}`);
       },
-      /text 12 pt.*\n.* Capstan oiled\n.* ropes dry\n.*\*\*Winch greased\*\*\n/u,
+      /text 12–18 pt.*\n.* Capstan oiled\n.* ropes dry\n.*\*\*Winch greased\*\*\n/u,
     ],
   ])("%s", async (_, change, shown) => {
     const now = await saidAfter(await boxes("paragraph, its run a language"), change);

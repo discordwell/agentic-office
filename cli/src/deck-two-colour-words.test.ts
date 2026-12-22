@@ -60,7 +60,7 @@ it("refuses a two-size card's shown sizes on a one-size card saying what it take
   edit(file, 1, /\} rounded rectangle · x 4\.00 /u, (l) => l.replace(/ · text 16 pt/u, " · text 14–16 pt"));
   const saved = (await ao("save", file)).text;
   expect(saved).not.toMatch(/is no text size/u);
-  expect(saved).toContain(
-    '"text 14–16 pt" is the sizes of words that have several, as ao shows them; a save gives a piece\'s words one size: write one, as `text 24 pt`',
+  expect(saved).toMatch(
+    /"text 14–16 pt" is a smallest and a largest size, and every word of \{\w+\} is 16 pt: write one size, as `text 14 pt`/u,
   );
 });
