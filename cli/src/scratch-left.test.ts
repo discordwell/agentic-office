@@ -51,6 +51,7 @@ describe("a close beside a work/ folder", () => {
     const { file, work } = await openedWith([]);
     const closed = await runAo(["close", file], NO_RENDERER);
     expect(closed.exit).toBe(0);
-    expect(closed.text).not.toContain(work);
+    // Its files' line, which the others hold: where no shell runs ao, a line on the shell's folder may name it as gone.
+    expect(closed.text).not.toContain(`${work}/`);
   });
 });
