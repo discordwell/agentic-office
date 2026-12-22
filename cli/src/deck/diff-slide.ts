@@ -21,7 +21,7 @@ import { namesShape } from "./new-shape.ts";
 import { shapeCopy } from "./shape-copy.ts";
 import type { ShapeLooks } from "./shape-looks.ts";
 import { heldBack, waitingForNew } from "./replaces.ts";
-import { inLineOrder } from "./stacking.ts";
+import { inLineOrder, withCopied } from "./stacking.ts";
 import { FIELD_WHY, typesNumber, wordsKept } from "./typed-field.ts";
 import { anchorsUnder } from "./waits.ts";
 import { elsewhere, type Homes } from "./elsewhere.ts";
@@ -387,7 +387,7 @@ export function slideChanges(
     ...readingOrder(c, base, now),
     ...copies,
     ...blocks,
-    ...inLineOrder({ file: c.file, slide: c.slide, after: null }, now.pieces.map((p) => shapes.find((x) => x.line === p.line) ?? p)),
+    ...inLineOrder({ file: c.file, slide: c.slide, after: null }, withCopied(c.file, now.pieces.map((p) => shapes.find((x) => x.line === p.line) ?? p), folder.pieces, taken.copies)),
     ...relayout(c, base, now, problems),
   ];
   return waitingForNew(c.file, base, now, changes, problems, from);

@@ -23,6 +23,13 @@ export type Stack = readonly StackLine[];
 /** Whether a line of a new slide fills a placeholder: a shape's name reads as one until it is known for a preset's. */
 const isFill = (p: PieceNode): boolean => p.kind === "placeholder" && kindNamed(nameOf(p)) !== "shape";
 
+/** The slide's `pieces` with those of its `folder` lines that `copies` make, pieces copied whole, each at its line. */
+export function withCopied(file: string, pieces: readonly PieceNode[], folder: readonly PieceNode[], copies: readonly Change[]): PieceNode[] {
+  const made = new Set(copies.map((c) => c.makes));
+  const copied = folder.filter((p) => made.has(pieceKey(file, p.line))).map((p) => ({ ...p, kind: "shape" as const }));
+  return [...pieces, ...copied].sort((a, b) => a.line - b.line);
+}
+
 /** What puts a slide's pieces in the order of its lines: nothing where no line asks a new piece, or one alone, last. */
 export function inLineOrder(
   c: { readonly file: string; readonly slide: string; readonly after: string | null },
