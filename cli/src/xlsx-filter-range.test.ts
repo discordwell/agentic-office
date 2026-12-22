@@ -164,7 +164,7 @@ describe("a sheet's filter buttons", () => {
     expect(named).toContain("`# filter buttons on A1:D6` in sheets/Standings.md");
   });
 
-  it("are not made by a filter line on a sheet that has none", async () => {
+  it("are put on by a filter line on a sheet that has none", async () => {
     const s = results();
     s.autoFilter = null;
     const file = written(
@@ -174,8 +174,7 @@ describe("a sheet's filter buttons", () => {
     await runAo(["open", file], NO_RENDERER);
     edit(file, (t) => t.replace(/^(# Results: .*)$/mu, "$1\n# filter buttons on A1:C6"));
     const saved = await runAo(["save", file], NO_RENDERER);
-    expect(saved.exit).toBe(1);
-    expect(saved.text).toMatch(/# filter buttons on A1:C6: .*`table`/u);
-    expect(attr(partOf(file, SHEET), "autoFilter", "ref")).toEqual([]);
+    expect(saved.exit, saved.text).toBe(0);
+    expect(attr(partOf(file, SHEET), "autoFilter", "ref")).toEqual(["A1:C6"]);
   });
 });
