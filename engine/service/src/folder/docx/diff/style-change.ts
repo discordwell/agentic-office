@@ -3,7 +3,8 @@
 import { langForm, unreadLangWord } from "@agentic-office/contracts/marks";
 import { LANGUAGE_TAGS, type AnchorId, type SetParagraph } from "@agentic-office/types";
 import { languageSlot, type LanguageSlot } from "../../../core/styles/slots.ts";
-import { LIST_ITEM, marksIn, type Row } from "./styles.ts";
+import { marksIn } from "./style-face.ts";
+import { LIST_ITEM, type Row } from "./styles.ts";
 
 type Op = { -readonly [K in keyof SetParagraph]: SetParagraph[K] };
 

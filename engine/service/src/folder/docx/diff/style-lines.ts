@@ -39,7 +39,13 @@ export function lookOnly(was: Row, now: Row): string {
   const had = was.rest.split(" · ");
   const words = now.rest.split(" · ").filter((w) => w !== "" && !had.includes(w));
   const quoted = words.map((w) => `"${w}"`).join(", ");
-  const named = words.length === 0 ? "" : `${quoted} ${words.length === 1 ? "is" : "are"} not written. `;
+  const font = was.face?.font ?? null;
+  const fontless =
+    font === null || now.face === null || now.face.font !== null
+      ? ""
+      : `its size goes with its font, as ${font} ${now.face.size}. `;
+  const named =
+    words.length === 0 ? fontless : `${quoted} ${words.length === 1 ? "is" : "are"} not written. `;
   return `${named}${SAID}`;
 }
 

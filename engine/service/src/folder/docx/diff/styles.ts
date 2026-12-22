@@ -20,6 +20,7 @@ import { otherLines } from "./other-lines.ts";
 import { ownLines, takenOutAt } from "./own-lines.ts";
 import { problem, readOnly } from "./problems.ts";
 import { propertiesOutcome } from "./properties.ts";
+import { FACE, faceOf, type Face } from "./style-face.ts";
 import { againstUnsized, changeOf, faceChange, langSlip } from "./style-change.ts";
 import { linesFor, lookKey, lookOnly, sameLine, sameWords, TWO_LOOKS } from "./style-lines.ts";
 import { waitsIn, type Waits } from "./style-waits.ts";
@@ -42,15 +43,6 @@ export interface Spacing {
   readonly pageBreak?: boolean;
   /** "keep lines together": the paragraph's lines stay on one page. */
   readonly lines?: boolean;
-}
-/**
- * A style's face as its line says it: "Georgia 14 bold", the font left out when the style names none; its size null
- * where the file gives the style none (style-change.ts againstUnsized).
- */
-export interface Face {
-  readonly font: string | null;
-  readonly size: number | null;
-  readonly marks: readonly string[];
 }
 export interface Row {
   readonly key: string;
@@ -75,22 +67,10 @@ export const ALIGNS: Readonly<Record<string, Spacing["align"]>> = {
   justified: "justify",
 };
 export const ROW: RegExp = /^(no marker|#{1,9}|-|\[[^\]]+\])\s+(.*)$/u;
-const FACE =
-  /^(?:(.*\S) )?(\d+(?:\.\d+)?)((?: (?:bold|italic|underlined|struck through|superscript|subscript))*)$/u;
 const INK = /^colour ([0-9A-Fa-f]{6})$/u;
 /** The items of a list's line that are no look: its bullet or number. */
 export const LIST_ITEM: RegExp = /^(list|numbered)( ⟨.*⟩)?$/u;
 
-function faceOf(item: string): Face | null {
-  const m = FACE.exec(item);
-  if (m === null) return null;
-  return { font: m[1] ?? null, size: Number(m[2]), marks: marksIn(m[3] ?? "") };
-}
-/** The mark words a face ends in, " bold italic", each a mark. */
-export function marksIn(words: string): readonly string[] {
-  const marks = words.trim();
-  return marks === "" ? [] : marks.replace("struck through", "struck_through").split(" ");
-}
 const COUNT = /^\d+ lines?$/u;
 
 const KIND_OF: Readonly<Record<string, ParagraphBorder>> = Object.fromEntries(
