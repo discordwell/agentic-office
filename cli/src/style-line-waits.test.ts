@@ -38,6 +38,9 @@ it("writes a style line for a style the file does not define yet in the save tha
   expect(saved.text).not.toContain("Not written");
   expect(sizeOf(file, "Heading4")).toBe("26");
   const kept = readFileSync(styles, "utf8").split("\n");
-  expect(kept).toContain("####        Heading 4 · Calibri 13 bold · centered · 2 lines");
+  // The style's own spacing and keeps, which the typed line did not say, stay.
+  expect(kept).toContain(
+    "####        Heading 4 · Calibri 13 bold · 2 pt before · line 1.08 · keep with next · keep lines together · centered · 2 lines",
+  );
   expect(kept).not.toContain(typed);
 });
