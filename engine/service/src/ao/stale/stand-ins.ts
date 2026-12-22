@@ -12,7 +12,7 @@ export interface StandIn {
 }
 
 /** Past this many places the words are a form's. */
-const FORM = 5;
+export const MOST_LEFT = 5;
 
 /** What a bracket asks for, as its last word or its first before "of": "[start date]", "[name of the tenant]". */
 const ASKED: ReadonlySet<string> = new Set(
@@ -102,10 +102,13 @@ export function promptsLeft(before: readonly Place[], after: readonly Place[]): 
 
 /** What says openly that something is not known yet, "TBC", which an honest file may hold; "" for words nobody means to
  *  leave, "[Name]", "XX" or filler Latin. */
-export const openIn = (s: StandIn): string => /\b(?:tbc|tbd|tba)\b/iu.exec(s.text)?.[0].toUpperCase() ?? "";
+export const openIn = (s: Pick<StandIn, "text">): string => /\b(?:tbc|tbd|tba)\b/iu.exec(s.text)?.[0].toUpperCase() ?? "";
+
+/** What one text holds that nobody means to leave. */
+export const leftIn = (text: string): string[] => found(text).flatMap((m) => (openIn({ text: m[0] }) === "" ? [m[0]] : []));
 
 /** Those `after` holds where `before` held none. */
 export function standInsIn(before: readonly Place[], after: readonly Place[]): StandIn[] {
   const now = standInsOf(after);
-  return now.length === 0 || now.length > FORM || standInsOf(before).length > 0 ? [] : now;
+  return now.length === 0 || now.length > MOST_LEFT || standInsOf(before).length > 0 ? [] : now;
 }

@@ -16,6 +16,7 @@ import { hanging } from "./deck-hanging.ts";
 import { narrowLayouts } from "./deck-narrow-layouts.ts";
 import { deckSaid as faultSaid, type Named } from "./deck-said.ts";
 import { smallWords } from "./deck-small-words.ts";
+import { standIns } from "./deck-stand-ins.ts";
 import { tableHeads } from "./deck-table-heads.ts";
 import { tableTurns } from "./deck-table-turns.ts";
 import { twoMarks } from "./deck-two-marks.ts";
@@ -64,7 +65,7 @@ function ownNow(old: Uint8Array, bytes: Uint8Array, found: readonly Finding[]): 
 }
 
 /** The finders in files of their own, a line each. */
-const FINDERS: readonly Finder<DeckLook>[] = [unseenWords, wordsCrossed, wordsBeside, narrowLayouts, twoMarks, hanging, deckCharts, smallWords, tableHeads, tableTurns];
+const FINDERS: readonly Finder<DeckLook>[] = [unseenWords, wordsCrossed, wordsBeside, narrowLayouts, twoMarks, hanging, deckCharts, smallWords, tableHeads, tableTurns, standIns];
 
 /** The parts of a deck's check. `old`: the deck as it was, null where none is known. */
 export function deckParts(old: Uint8Array | null, bytes: Uint8Array, env: NodeJS.ProcessEnv, limit: Limit, joined = false): Part[] {
