@@ -219,7 +219,7 @@ describe("ao check on a workbook against the workbook as it was", () => {
       '- sheet "Kiln log 2", D2: shows #DIV/0! in place of a value. Mend the formula of D2, `=B2/C2`.',
       '- sheet "Kiln log 2", E2: shows ###, not its value. Width 10 shows it (it is 4): set that width on E.',
       '- sheet "Kiln log 2", A3: shows its text cut off by the next cell. Width 27 shows it whole (it is 11): set that width on A, or wrap it.',
-      '- sheet "Kiln log 2", chart 1 "Cones": it is drawn over 8 filled cells in A1:C3. Move it clear of them.',
+      '- sheet "Kiln log 2", chart 1 "Cones": it is drawn over 8 filled cells in A1:C3, its own figures among them. Move it clear of them: at G1 nothing stands.',
     ]);
   });
 
