@@ -118,6 +118,7 @@ export function context(
     classes: true,
     expectOptional: false,
     printDefault: () => false,
+    fresh: () => false,
     widenText: true,
     ...over,
   };

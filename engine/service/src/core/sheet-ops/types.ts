@@ -43,6 +43,8 @@ export interface SheetOpsContext {
   readonly expectOptional: boolean;
   /** The sheet takes the default print set-up: the turn filled it from nothing and gave it none. */
   readonly printDefault: (sheet: SheetKey) => boolean;
+  /** The turn fills the sheet from nothing, whether or not it gave it a print set-up. */
+  readonly fresh: (sheet: SheetKey) => boolean;
   /** DocPolicy.widenCutText: text the batch wrote that a neighbour cuts off widens its column. */
   readonly widenText: boolean;
   /** DocPolicy.wholeSave: no cap on the batch's cells, and a format op's look laid onto an earlier op's cell. */

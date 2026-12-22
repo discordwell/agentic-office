@@ -333,6 +333,7 @@ async function settled(
   const shown = [...writes.map((w) => w.at), ...s.recalculated];
   const laid = layoutPhase({ ...tabled, book: s.next }, ph.formats, ph.quiet, changes, shown, {
     takes: ctx.printDefault,
+    fresh: ctx.fresh,
     widenText: ctx.widenText,
   });
   if ("reason" in laid) return refused(laid.reason, laid.index);

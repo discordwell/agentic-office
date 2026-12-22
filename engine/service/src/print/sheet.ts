@@ -100,7 +100,7 @@ function fitOf(doc: OpenDocument, model: WorkbookModel, index: number): { ask: P
   const t = tokensOf(doc, sheet.part);
   const breaks = childNamed(t, t.root, "colBreaks");
   if (breaks !== undefined && childrenNamed(t, breaks, "brk").length > 0) return null;
-  const page = { ...sheet.print.page, paper: sheet.print.page.paper ?? newPaper(model, sheet) };
+  const page = { ...sheet.print.page, paper: newPaper(model, sheet) };
   const to = { ...sheet.print, fitWidth: true, page };
   const onePage: SheetModel = { ...sheet, print: to };
   return { ask: { sheet, index, to }, expected: wide ? printEstimate(model, onePage).scale : 100 };

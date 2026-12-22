@@ -14,7 +14,7 @@ import {
   type SheetKey,
 } from "@agentic-office/types";
 import { replaceParts, type PartEdit } from "../../core/opc/index.ts";
-import { defaultPrint, printPagesOf } from "../../core/printing/index.ts";
+import { defaultPrint, laysPages, printPagesOf } from "../../core/printing/index.ts";
 import { lineThrough } from "../../core/refs/plan.ts";
 import type { HolderChange } from "../../core/refs/types.ts";
 import { panesText } from "../../core/regions/views.ts";
@@ -148,6 +148,7 @@ function factsOf(
         sheet: sheet.name,
         ...printFact(p.print.from, p.print.to),
         set: defaults.has(p.sheet) ? "default" : "asked",
+        ...(p.print.paperChosen === undefined ? {} : { paperChosen: true }),
         pages: printPagesOf(after.model, sheet),
       });
     return out;
@@ -215,7 +216,7 @@ function defaulted(
   book: SheetDraft,
   plans: readonly SheetLayoutPlan[],
   ask: { readonly ops: readonly FormatAt[]; readonly shown: readonly CellAt[] },
-  takes: (sheet: SheetKey) => boolean,
+  { takes, fresh }: Pick<Parameters<typeof layoutPhase>[5], "takes" | "fresh">,
 ):
   | {
       after: SheetDraft;
@@ -225,14 +226,14 @@ function defaulted(
     }
   | Failed {
   const asked = new Set(
-    ask.ops.flatMap(({ op }) => (op.print === undefined ? [] : [op.print.sheet])),
+    ask.ops.flatMap(({ op }) => (op.print !== undefined && laysPages(op.print) ? [op.print.sheet] : [])),
   );
   const defaults = new Set<SheetKey>();
   const extra: SheetLayoutPlan[] = [];
   for (const key of new Set(ask.shown.map((c) => c.sheet))) {
     const sheet = book.model.sheets.find((s) => s.key === key);
     if (sheet === undefined || asked.has(key) || !takes(key)) continue;
-    const d = defaultPrint(book.model, sheet);
+    const d = defaultPrint(book.model, sheet, fresh);
     const to: PrintFacts = {
       titleRows: d.titleRows ?? null,
       titleCols: d.titleCols ?? null,
@@ -242,7 +243,10 @@ function defaulted(
     };
     if (samePrint(sheet.print, to)) continue;
     defaults.add(key);
-    extra.push({ sheet: key, widths: [], print: { from: sheet.print, to } });
+    const chosen =
+      sheet.print.page.paper === null || plans.some((p) => p.sheet === key && p.print?.paperChosen === true);
+    const print = { from: sheet.print, to, ...(chosen ? { paperChosen: true as const } : {}) };
+    extra.push({ sheet: key, widths: [], print });
   }
   const merged: SheetLayoutPlan[] = [
     ...plans.map((p): SheetLayoutPlan => {
@@ -267,17 +271,20 @@ export function layoutPhase(
   quiet: readonly number[],
   changes: readonly HolderChange[],
   shown: readonly CellAt[],
-  host: { readonly takes: (sheet: SheetKey) => boolean; readonly widenText: boolean },
+  host: {
+    readonly takes: (sheet: SheetKey) => boolean;
+    readonly fresh: (sheet: SheetKey) => boolean;
+    readonly widenText: boolean;
+  },
 ): LayoutOut | Failed {
   const idle = quietOp(t, ops, quiet, changes);
   if (idle !== null) return idle;
   const before = { parts: t.parts, facts: t.facts, tables: t.declared };
-  const ask = { ...askOf(ops, changes, shown), widenText: host.widenText };
+  const ask = { ...askOf(ops, changes, shown), widenText: host.widenText, fresh: host.fresh };
   const asked = planLayout(t.book.model, ask);
-  const takes = host.takes;
   const w = asked.length === 0 ? { after: t.book, parts: [] } : written(t.book, asked);
   if ("reason" in w) return w;
-  const d = defaulted(w.after, asked, { ops, shown }, takes);
+  const d = defaulted(w.after, asked, { ops, shown }, host);
   if ("reason" in d) return d;
   if (d.plans.length === 0) return { book: t.book, ...before, effect: [] };
   return {

@@ -1,4 +1,5 @@
-export { defaultPrint, newPaper, takesDefault } from "./default.ts";
+export { defaultPrint, laysPages, takesDefault } from "./default.ts";
+export { newPaper, paperTold } from "./new-paper.ts";
 export {
   pagesAcross,
   pastFirstPage,

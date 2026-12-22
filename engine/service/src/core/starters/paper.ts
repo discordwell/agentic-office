@@ -58,3 +58,15 @@ export function otherScript(text: string): boolean {
   const letters = text.match(/\p{L}/gu) ?? [];
   return letters.length >= 8 && letters.filter((c) => !/\p{Script=Latin}/u.test(c)).length * 2 > letters.length;
 }
+
+/** Words that Britain and most countries that write English spell one way, and the American spelling of each. */
+const BRITISH =
+  /\b(?:colours?|favourites?|neighbours?|harbours?|labour|honours?|centres?|metres?|litres?|kilometres?|theatres?|fibres?|grey|cheques?|tyres?|kerbs?|programmes?|catalogues?|jewellery|aluminium|enrolments?|instalments?|maths|postcodes?|organis(?:e|ed|er|ers|ing|ation|ations))\b/giu;
+const AMERICAN =
+  /\b(?:colors?|favorites?|neighbors?|harbors?|labor|honors?|centers?|meters?|liters?|kilometers?|theaters?|fibers?|gray|tires|curbs?|jewelry|aluminum|enrollments?|installments?|zip codes?|organiz(?:e|ed|er|ers|ing|ation|ations))\b/giu;
+
+/** Whose English a text is spelled in, by its words that differ; null where none do, or as many each way. */
+export function spelling(text: string): "British" | "American" | null {
+  const [british, american] = [text.match(BRITISH)?.length ?? 0, text.match(AMERICAN)?.length ?? 0];
+  return british === american ? null : british > american ? "British" : "American";
+}

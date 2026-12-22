@@ -1,26 +1,19 @@
 // The print set-up a careful person leaves on a sheet the tools fill from nothing: one page wide, landscape when
 // its columns are wider than a portrait page's printable width, and its header row repeated atop every page when
 // it runs to more than one page down. A sheet that held cells or a set-up of its own keeps it.
-import type { PrintSetup } from "@agentic-office/types";
+import type { PrintSetup, SheetKey } from "@agentic-office/types";
 import { regionsOf } from "../regions/index.ts";
 import { NO_PRINT, type SheetModel, type WorkbookModel } from "../sml/index.ts";
 import { printEstimate } from "./estimate.ts";
+import { newPaper } from "./new-paper.ts";
 
-/**
- * The paper a sheet that names none takes with its print set-up: the paper most of the book's other sheets name, so a
- * sheet added to an A4 book prints on A4. With none, none: Excel prints a sheet that names no paper on the printer's
- * own, A4 where A4 is used, where naming Letter would print it on Letter there.
- */
-export function newPaper(model: WorkbookModel, sheet: SheetModel): number | null {
-  const count = new Map<number, number>();
-  for (const s of model.sheets)
-    if (s.key !== sheet.key && s.paper.fixed)
-      count.set(s.paper.size, (count.get(s.paper.size) ?? 0) + 1);
-  return [...count].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
-}
-
-export function defaultPrint(model: WorkbookModel, sheet: SheetModel): PrintSetup {
-  const size = sheet.print.page.paper ?? newPaper(model, sheet);
+/** `fresh` tells the sheets the turn fills from nothing (new-paper.ts). */
+export function defaultPrint(
+  model: WorkbookModel,
+  sheet: SheetModel,
+  fresh: (sheet: SheetKey) => boolean = () => false,
+): PrintSetup {
+  const size = newPaper(model, sheet, fresh);
   const paper = size === null ? sheet.paper : { ...sheet.paper, size };
   const flat = {
     ...sheet,
@@ -45,6 +38,14 @@ export function defaultPrint(model: WorkbookModel, sheet: SheetModel): PrintSetu
     page: { paper: size },
   };
 }
+
+/**
+ * Whether a set-up someone asks for says how the sheet lies on its pages, which the default then leaves to them: a
+ * paper, margins, a header or a footer alone do not.
+ */
+export const laysPages = (p: PrintSetup): boolean =>
+  [p.titleRows, p.titleCols, p.fitWidth, p.landscape].some((x) => x !== undefined) ||
+  [p.page?.wide, p.page?.tall, p.page?.scale, p.page?.area].some((x) => x !== undefined);
 
 /** A sheet that starts the turn with no cell and no print set-up of its own, or that the turn made. */
 export const takesDefault = (was: SheetModel | undefined): boolean =>

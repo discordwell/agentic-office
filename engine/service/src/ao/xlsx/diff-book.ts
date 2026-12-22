@@ -33,31 +33,27 @@ function viewEdit(was: Look, now: Look): { freeze: FreezeInput | null; print: Pr
         ? { rows: 0, columns: 0 }
         : { rows: p.range.top - 1, columns: p.range.left - 1 };
   }
+  return { freeze, print: printEdit(was, now) };
+}
+
+/** What a sheet's line changes of how it prints, and nothing it leaves; null where it changes nothing. */
+function printEdit(was: Look, now: Look): PrintInput | null {
   const t = now.titleRows;
   const titles = t === null ? null : t.first === t.last ? String(t.first) : `${t.first}:${t.last}`;
   const c = now.titleCols;
   const left = c === null ? null : `${columnLetters(c.first)}:${columnLetters(c.last)}`;
-  const cols = JSON.stringify(was.titleCols) !== JSON.stringify(c);
+  const differs = (a: unknown, b: unknown): boolean => JSON.stringify(a) !== JSON.stringify(b);
   const page: { -readonly [K in keyof PageSettings]?: PageSettings[K] } = pageChanges(was.page, now.page);
   // A sheet always prints on some paper: a line that names none leaves it on the one it has.
   if (page.paper === null) delete page.paper;
-  const paged = Object.keys(page).length > 0;
-  const changed =
-    cols ||
-    paged ||
-    JSON.stringify(was.titleRows) !== JSON.stringify(t) ||
-    was.fitWidth !== now.fitWidth ||
-    was.landscape !== now.landscape;
-  const print = changed
-    ? {
-        repeatRows: titles,
-        ...(cols ? { repeatCols: left } : {}),
-        fitWidth: now.fitWidth,
-        landscape: now.landscape,
-        ...(paged ? { page } : {}),
-      }
-    : null;
-  return { freeze, print };
+  const print: PrintInput = {
+    ...(differs(was.titleRows, t) ? { repeatRows: titles } : {}),
+    ...(differs(was.titleCols, c) ? { repeatCols: left } : {}),
+    ...(was.fitWidth === now.fitWidth ? {} : { fitWidth: now.fitWidth }),
+    ...(was.landscape === now.landscape ? {} : { landscape: now.landscape }),
+    ...(Object.keys(page).length > 0 ? { page } : {}),
+  };
+  return Object.keys(print).length === 0 ? null : print;
 }
 
 const NONE: Look = {

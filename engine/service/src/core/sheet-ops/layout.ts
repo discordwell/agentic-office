@@ -57,8 +57,8 @@ export interface SheetLayoutPlan {
   readonly heights?: readonly RowChange[];
   /** Set when an op froze or unfroze the sheet's panes and they differ from before; null is not frozen. */
   readonly frozen?: { readonly from: Panes | null; readonly to: Panes | null };
-  /** Set when an op changed how the sheet prints. */
-  readonly print?: { readonly from: PrintFacts; readonly to: PrintFacts };
+  /** Set when an op changed how the sheet prints. paperChosen: a sheet filled from nothing for which no one named a paper. */
+  readonly print?: { readonly from: PrintFacts; readonly to: PrintFacts; readonly paperChosen?: true };
 }
 export interface LayoutAsk {
   /** Each width target, at its place after the batch's line ops. */
@@ -69,6 +69,8 @@ export interface LayoutAsk {
   readonly shown: readonly CellAt[];
   /** false: text cut off by a neighbour leaves its column as it is (DocPolicy.widenCutText). Absent: widened. */
   readonly widenText?: boolean;
+  /** The sheets the turn fills from nothing, whose paper is still to choose. Absent: none. */
+  readonly fresh?: (sheet: SheetKey) => boolean;
 }
 
 const sheetOf = (m: WorkbookModel, k: SheetKey): SheetModel | undefined =>
@@ -145,12 +147,23 @@ function settled(p: PrintFacts): PrintFacts {
   return { ...p, page };
 }
 
+/** The book with each sheet on the paper the batch names for it, which the sheets it names none for go by. */
+function onPapers(model: WorkbookModel, prints: readonly PrintSetup[]): WorkbookModel {
+  const named = new Map(prints.map((p) => [p.sheet, p.page?.paper ?? null]));
+  const sheets = model.sheets.map((s): SheetModel => {
+    const size = named.get(s.key) ?? null;
+    return size === null ? s : { ...s, paper: { ...s.paper, size, fixed: true } };
+  });
+  return { ...model, sheets };
+}
+
 /** Each sheet whose print set-up an op changes, from what it has to what it will have. */
 function printPlans(
   model: WorkbookModel,
-  prints: readonly PrintSetup[],
+  { prints, fresh }: LayoutAsk,
 ): Map<SheetKey, SheetLayoutPlan["print"]> {
   const out = new Map<SheetKey, SheetLayoutPlan["print"]>();
+  const book = onPapers(model, prints);
   for (const p of prints) {
     const sheet = sheetOf(model, p.sheet);
     if (sheet === undefined) continue;
@@ -163,9 +176,15 @@ function printPlans(
       landscape: p.landscape ?? was.landscape,
       page: { ...was.page, ...p.page },
     });
-    const paper = to.page.paper ?? newPaper(model, sheet);
+    const paper = to.page.paper ?? newPaper(book, sheet, fresh);
+    const chosen = fresh?.(p.sheet) === true && sheetOf(book, p.sheet)?.paper.fixed === false;
     if (samePrint(from, to)) out.delete(p.sheet);
-    else out.set(p.sheet, { from, to: { ...to, page: { ...to.page, paper } } });
+    else
+      out.set(p.sheet, {
+        from,
+        to: { ...to, page: { ...to.page, paper } },
+        ...(chosen ? { paperChosen: true } : {}),
+      });
   }
   return out;
 }
@@ -294,7 +313,7 @@ export function planLayout(model: WorkbookModel, ask: LayoutAsk): SheetLayoutPla
     if (!samePanes(from, to)) frozen.set(f.sheet, { from, to });
     else frozen.delete(f.sheet);
   }
-  const prints = printPlans(model, ask.prints);
+  const prints = printPlans(model, ask);
   const keys = new Set([...widths.keys(), ...heights.keys(), ...frozen.keys(), ...prints.keys()]);
   return [...keys].flatMap((sheet): SheetLayoutPlan[] => {
     const cols = [...(widths.get(sheet)?.values() ?? [])]

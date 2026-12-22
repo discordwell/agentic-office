@@ -13,6 +13,7 @@ import type { CellAt, DraftRev, SheetOp } from "@agentic-office/types";
 import { addressOf, cellOfKey, keyOf } from "../../core/calc/index.ts";
 import { mapForward } from "../../core/refs/map.ts";
 import { uncrossed } from "../../core/refs/restored.ts";
+import { laysPages } from "../../core/printing/index.ts";
 import type { WorkbookModel } from "../../core/sml/index.ts";
 import { coordinatesOf } from "./names.ts";
 import type { SheetView, TurnCells } from "./types.ts";
@@ -56,7 +57,7 @@ export function carried(
   for (const at of grown) widened.add(keyOf(at));
   const printAsked = new Set(turn.printAsked);
   for (const op of ops)
-    if (op.op === "format" && op.print !== undefined) printAsked.add(op.print.sheet);
+    if (op.op === "format" && op.print !== undefined && laysPages(op.print)) printAsked.add(op.print.sheet);
   return { declared, affected, widened, printAsked };
 }
 

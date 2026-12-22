@@ -9,7 +9,7 @@ import { columnLetters, columnNumber, formatA1, parseA1 } from "@agentic-office/
 import { besideLine } from "./beside-line.ts";
 import { departedLines, type Asked } from "./departs.ts";
 import { heightLines } from "./heights.ts";
-import { printLine, type Looked } from "./print-line.ts";
+import { paperLine, printLine, type Looked, type Print } from "./print-line.ts";
 import { cellsOf, EACH } from "./rule-groups.ts";
 
 type Note = SheetApplied["notes"][number];
@@ -384,11 +384,13 @@ export function factsAfter(
   const region = regionLine([...regional.values()]);
   if (region !== null) out.other.push(region);
   const once = (xs: readonly string[]): string[] => [...new Set(xs)];
+  const prints = applied.flatMap((a) => a.layout.filter((f): f is Print => f.fact === "print"));
+  const paper = paperLine(prints, after);
   return {
     moved: out.moved,
     errors: once(out.errors),
     readable: once(readable),
-    printing: [...printing.values()],
+    printing: [...printing.values(), ...(paper === null ? [] : [paper])],
     other: once(out.other),
     why,
     follows,

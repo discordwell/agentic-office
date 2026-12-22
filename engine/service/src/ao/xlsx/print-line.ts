@@ -1,14 +1,14 @@
 // How a sheet prints after a save set it up, in a receipt's words: pages across and down, the scale, and what sets the
 // width when the print is small; the pages at its end that print nothing, what takes them out unless the save's own
 // look lines formatted their rows, and whether ao look draws them; for a new sheet's set-up that no line asked for,
-// what was set and why.
+// what was set and why, with the paper a new book's sheets take and what tells it.
 import { printPagesText, type SheetApplied } from "@agentic-office/contracts";
 import type { Area } from "@agentic-office/types";
-import { drawsRows, printPagesOf } from "../../core/printing/index.ts";
+import { drawsRows, pageSaid, paperTold, printPagesOf } from "../../core/printing/index.ts";
 import type { SheetModel, WorkbookModel } from "../../core/sml/index.ts";
 import { printsSmall, withoutCause } from "./small-print.ts";
 
-type Print = Extract<SheetApplied["layout"][number], { fact: "print" }>;
+export type Print = Extract<SheetApplied["layout"][number], { fact: "print" }>;
 
 /** The cells the save's look lines gave their looks, each on its sheet as the saved workbook names it. */
 export type Looked = readonly { readonly sheet: string; readonly area: Area }[];
@@ -62,10 +62,30 @@ export function printLine(f: Print, after: WorkbookModel, looks: Looked): string
   const off = f.off === undefined ? "" : `; no longer set: ${f.off.map((w) => `\`${w}\``).join(", ")}`;
   const how = `${f.sheet} ${printPagesText(small ? withoutCause(pages) : pages)}${blank}${off}`;
   if (f.set !== "default") return how;
+  const paper = sheet === undefined ? undefined : pageSaid(sheet.print.page).get("paper");
   const set = [
+    ...(paper === undefined ? [] : [paper]),
     f.fitWidth ? "one page wide" : "as wide as its columns",
     ...(f.landscape ? ["landscape"] : []),
     ...(f.rows === null ? [] : [`prints row ${f.rows} atop each page`]),
   ];
   return `${how}. This save set it up as for every new sheet, ${set.join(" · ")}: change that set-up on the sheet's line in book.md`;
+}
+
+/**
+ * The paper the sheets of a new book print on, once for them all, and what tells it; that none is named where nothing
+ * does. null where someone named one, or a sheet that printed before gives them theirs.
+ */
+export function paperLine(set: readonly Print[], after: WorkbookModel): string | null {
+  const names = new Set(set.map((f) => f.sheet));
+  const made = after.sheets.find((s) => names.has(s.name));
+  if (made === undefined || set.some((f) => f.paperChosen !== true)) return null;
+  if (after.sheets.some((s) => s.cells.count > 0 && !names.has(s.name))) return null;
+  const paper = pageSaid(made.print.page).get("paper");
+  if (paper === undefined)
+    return "Nothing tells the country of its text, so no paper is named: Excel prints on each printer's own, reckoned here as Letter. ` · A4` on a sheet's line in book.md sets A4";
+  const told = paperTold(after);
+  if (told === null || told.size !== made.print.page.paper) return null;
+  const other = paper === "A4" ? "Letter" : "A4";
+  return `The paper is ${paper}, as ${told.why}: \` · ${other}\` in its place on a sheet's line in book.md sets ${other}`;
 }
