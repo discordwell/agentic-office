@@ -63,17 +63,34 @@ const found = (l: Line, kind: string, text: string, size: number | null = null):
 const THROUGH = /^runs through \{([a-z0-9]+)\}(?:, which (a straight line|an elbow|a curve) (from .+) goes round)?$/u;
 const RUN: Readonly<Record<string, string>> = { "an elbow": " · elbow", "a curve": " · curved" };
 
+/**
+ * For a piece no arrow joins yet, of the size of both ends, whose line stands between theirs, a step put in: the two
+ * arrows by way of it.
+ */
+function byWayOf({ arrow, from, to }: Both, x: Line | undefined, joined: ReadonlySet<string>): string {
+  if (x === undefined || joined.has(x.anchor)) return "";
+  const [first, last] = [from, to].map((p) => p.line).sort((p, q) => p - q) as [number, number];
+  const alike = [from, to].every((p) => Math.abs(p.w - x.w) <= HAIR && Math.abs(p.h - x.h) <= HAIR);
+  if (!alike || x.line <= first || x.line >= last) return "";
+  const name = (a: Line, b: Line): string => `\`${arrow.kind} from {${a.anchor}} to {${b.anchor}}\``;
+  return `; or, where {${x.anchor}} is a step between the two, delete it and write ${name(from, x)} and ${name(x, to)}`;
+}
+
 /** The pieces a connector runs through, a line each, with the way round as its line writes it. */
-const through = ({ l, arrow }: Both): Found[] =>
-  l.facts.flatMap((f) => {
+const through = (b: Both, lines: readonly Line[], all: readonly Both[]): Found[] => {
+  const { l, arrow } = b;
+  const joined = new Set(all.flatMap((x) => [x.from.anchor, x.to.anchor]));
+  return l.facts.flatMap((f) => {
     const m = THROUGH.exec(f);
     if (m === null) return [];
     const way =
       m[3] === undefined
         ? `move {${m[1]}} clear of it, or one of the two it joins`
         : `write its line as \`{${l.anchor}} ${arrow.kind} ${m[3]}${RUN[m[2] ?? ""] ?? ""}\`, which goes round`;
-    return [found(l, `through ${m[1]}`, `it runs through {${m[1]}}: ${way}`)];
+    const step = byWayOf(b, lines.find((x) => x.anchor === m[1]), joined);
+    return [found(l, `through ${m[1]}`, `it runs through {${m[1]}}: ${way}${step}`)];
   });
+};
 
 const RUNS = /^it runs through (\{[a-z0-9]+\}): /u;
 
@@ -139,7 +156,7 @@ export function arrowFaults(text: string): Found[] {
     const write = t.slice(t.indexOf(": write "));
     return !out.has(write) && out.add(write);
   });
-  return [...all.flatMap(through), ...once, ...all.flatMap((b) => aslant(b, all))];
+  return [...all.flatMap((b) => through(b, lines, all)), ...once, ...all.flatMap((b) => aslant(b, all))];
 }
 
 /** What a deck's connectors joined and which words stood beside one, as its files first showed them, by their anchors. */
