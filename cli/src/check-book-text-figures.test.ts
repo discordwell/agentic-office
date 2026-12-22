@@ -1,0 +1,55 @@
+// ao check on figures that a script wrote into a workbook as text: a sum leaves them out and a sort puts them last, while
+// the sheet looks right.
+import { afterEach, describe, expect, it } from "vitest";
+import { XSheet, type XCell } from "@agentic-office/bench/generator/xlsx";
+import { runAo } from "./cli.ts";
+import { bookFile } from "./testing/books.ts";
+import { removeCopies } from "./testing/files.ts";
+
+afterEach(removeCopies);
+
+async function texts(now: string, ...old: string[]): Promise<string[]> {
+  const { text } = await runAo(["check", now, ...old.flatMap((o) => ["--against", o])], { PATH: "" });
+  return text.split("\n").filter((l) => l.includes("reads as") || l.includes("read as"));
+}
+
+const DAY = "dd/mm/yyyy";
+/** Sheet "Baling": a field a row with its day, its bales and its price. */
+function book(...more: readonly (readonly XCell[])[]): string {
+  const s = new XSheet("Baling");
+  s.cols.push({ min: 1, max: 4, width: 16 });
+  s.line(1, 1, [{ v: "Field" }, { v: "Day" }, { v: "Bales" }, { v: "Price" }]);
+  const rows = [0, 1, 2, 3, 4].map((k): readonly XCell[] => [{ v: `Field ${k + 1}` }, { v: 46200 + k, s: { numFmt: DAY } }, { v: 40 + k }, { v: 210.5 + k, s: { numFmt: "#,##0.00" } }]);
+  for (const [k, row] of [...rows, ...more].entries()) s.line(k + 2, 1, row);
+  return bookFile("Baling.xlsx", [s]);
+}
+const NEW: readonly XCell[] = [{ v: "Field 6" }, { v: "03/07/2026" }, { v: "46" }, { v: "1,216.00" }];
+
+describe("ao check on figures written as text", () => {
+  it("names those of new rows with what leaves them out, by their kind, and the format of their column", async () => {
+    const [days, numbers, ...rest] = await texts(book(NEW), book());
+    expect(rest).toEqual([]);
+    expect(numbers).toBe(
+      '- sheet "Baling", C7 to D7: texts that read as numbers, "46": a sum leaves them out, and a sort puts them after every number. Write them as numbers (openpyxl: a number, not a string).',
+    );
+    expect(days).toBe(
+      `- sheet "Baling", B7: a text that reads as a date, "03/07/2026": MIN, MAX and a count by date leave it out, and a sort puts it after every date. Write it as a date (openpyxl: a datetime.date, not a string), in its column's format, \`${DAY}\`. Whether 03/07/2026 has the day or the month first, its source says.`,
+    );
+    expect(await texts(book(NEW), book(NEW))).toEqual([]);
+    expect(await texts(book(NEW))).toHaveLength(2);
+  });
+
+  it("names a whole column that was numbers, and leaves codes, words and cells in the Text format", async () => {
+    const all = (as: (n: number) => XCell): string => {
+      const s = new XSheet("Baling");
+      s.line(1, 1, [{ v: "Field" }, { v: "Bales" }]);
+      for (let k = 0; k < 6; k++) s.line(k + 2, 1, [{ v: `Field ${k + 1}` }, as(30 + k)]);
+      return bookFile("Baling.xlsx", [s]);
+    };
+    const [line] = await texts(all((n) => ({ v: String(n) })), all((n) => ({ v: n })));
+    expect(line).toContain('sheet "Baling", B2 to B7: texts that read as numbers');
+    expect(line).toContain("Write them as numbers again");
+    const kept: readonly XCell[] = [{ v: "Field 6" }, { v: "too wet" }, { v: "0046" }, { v: "216.00", s: { numFmt: "@" } }];
+    expect(await texts(book(kept), book())).toEqual([]);
+  });
+});

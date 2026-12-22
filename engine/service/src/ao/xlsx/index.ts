@@ -12,6 +12,7 @@ export { chartTextsAt, chartTextsNew, chartTextsSaid, readsUnvalued, type ChartT
 export { chartEntries } from "./chart-lines.ts";
 export { chartsLayout, type ChartsLayout } from "./charts.ts";
 export { errorsNow } from "./errors-now.ts";
+export { figureIn, type Figure } from "./figure-in.ts";
 export { faintAmong, faintLine, faintLines, faintStyled } from "./contrast.ts";
 export {
   cutAmong,

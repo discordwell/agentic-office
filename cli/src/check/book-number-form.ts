@@ -1,9 +1,10 @@
 // Texts that a change turned into numbers, "R 187 750" or "12,50 €" as a script cleans them, and left without the
 // number format of their column: 187750 among prices, 46510 among dates.
 import { colsNow, rowsNow, sheetsNow, type Finding } from "@agentic-office/service/ao/check";
-import { isFilled, shownText } from "@agentic-office/service/core/regions";
+import { shownText } from "@agentic-office/service/core/regions";
 import { formatKind, type CellModel, type SheetModel, type WorkbookModel } from "@agentic-office/service/core/sml";
 import { columnLetters } from "@agentic-office/types";
+import { block, codeOf, numeric, plain } from "./book-columns.ts";
 import { cellsOn, listed } from "./book-places.ts";
 import type { BookLook } from "./parts.ts";
 
@@ -59,25 +60,11 @@ function turnedIn(old: SheetModel, sheet: SheetModel): Map<number, Turned[]> {
   return Map.groupBy(turned, (t) => t.cell.at.col);
 }
 
-const codeOf = (model: WorkbookModel, c: CellModel): string => model.styles.xf(c.xf)?.code ?? "General";
-const plain = (code: string): boolean => ["general", "text"].includes(formatKind(code));
-/** A number, or a formula in a form that comes to one or whose value the file does not hold; a plain total tells no form. */
-const numeric = (model: WorkbookModel, c: CellModel): boolean =>
-  c.input.kind === "number" || (c.formula !== null && !plain(codeOf(model, c)) && (c.cached === null || c.cached.kind === "number"));
 /** Whether a text in one money would stand as another: "12,50 €" among prices in dollars. */
 const otherMoney = (text: string, shown: string): boolean => {
   const [was, is] = [moneyIn(text), moneyIn(shown)];
   return was.length > 0 && is.length > 0 && !was.some((m) => is.includes(m));
 };
-
-/** The rows around `row` down to the next blank one on either side. */
-function block(sheet: SheetModel, row: number): readonly [number, number] {
-  const filled = (r: number): boolean => sheet.cells.row(r).some(isFilled);
-  let [first, last] = [row, row];
-  while (first > 1 && filled(first - 1)) first--;
-  while (filled(last + 1)) last++;
-  return [first, last];
-}
 
 /** Turned cells of one column that lack the one form its other numbers have. */
 interface Bare {
