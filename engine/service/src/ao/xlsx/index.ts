@@ -64,5 +64,6 @@ export { cellKey, noteKey, rowKey, sheetLayout, type SheetLayout } from "./sheet
 export { cellText, roundedOf } from "./text.ts";
 export { typedSaid } from "./typed-said.ts";
 export { unfilledLines } from "./unfilled.ts";
+export { leftOutLines } from "./left-out.ts";
 export { unvalued } from "./unvalued.ts";
 export { waitingEdits, type Waiting } from "./waiting.ts";
