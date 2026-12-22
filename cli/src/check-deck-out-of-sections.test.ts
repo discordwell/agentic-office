@@ -22,14 +22,31 @@ describe("ao check on slides outside the deck's sections", () => {
   it("names them with the section of the slide beside each", async () => {
     expect(await checkLines(deck(2))).toEqual([`- slide 2: it stands ${NONE}. Put it in "Now", as the slides beside it are.`]);
     expect(await checkLines(deck(1))).toEqual([`- slide 1: it stands ${NONE}. Put it in "Now", as the slides beside it are.`]);
-    expect(await checkLines(deck(2, 5))).toEqual([`- slides 2 and 5: they stand ${NONE}. Put slide 2 in "Now" and slide 5 in "Next", as the slides beside them are.`]);
+    expect(await checkLines(deck(2, 5))).toEqual([`- slides 2 and 5: they stand ${NONE}. Put slide 2 in "Now", as the slides beside it are; put slide 5 in "Next", as the slides beside it are.`]);
     expect(await checkLines(deck(3, 4, 5))).toEqual([`- slides 3-5: they stand ${NONE}. Put them in "Now", as the slides beside them are, or in a section of their own.`]);
   });
 
   it("names the section each was in, for a slide that the old deck had", async () => {
     expect(await checkLines(deck(4), deck())).toEqual([`- slide 4: it stands ${NONE}. Put it back in "Next".`]);
+    const after = sorted([FARES, PIERS, CREW, WINTER, DOCK, REPAIRS], [1, 2, 3], [6]);
+    expect(await checkLines(after, deck())).toEqual([`- slides 4 and 5: they stand ${NONE}. Put them in "Next", where slide 4 was.`]);
     const added = sorted([FARES, DOCK, PIERS, CREW, WINTER, REPAIRS], [1, 3, 4], [6]);
-    expect(await checkLines(added, deck())).toEqual([`- slides 2 and 5: they stand ${NONE}. Put slide 5 back in "Next", and slide 2 in "Now", as the slides beside it are.`]);
+    expect(await checkLines(added, deck())).toEqual([`- slides 2 and 5: they stand ${NONE}. Put slide 2 in "Now", as the slides beside it are; put slide 5 back in "Next".`]);
+  });
+
+  it("gives a chapter that starts with a divider slide, as the other sections do, a section of its own by its name", async () => {
+    const divider = (title: string): GSlide => ({ layout: "Section Header", pieces: [titleOf(title)] });
+    const old = [divider("1. Boats"), FARES, PIERS, divider("2. People"), CREW, WINTER];
+    const now = [...old.slice(0, 3), divider("2. Repairs"), REPAIRS, DOCK, divider("3. People"), CREW, WINTER];
+    const line = `- slides 4-6: they stand ${NONE}. Give them a section of their own, "Repairs", between "Now" and "Next", as the other chapters have that start with such a slide.`;
+    expect(await checkLines(sorted(now, [1, 2, 3], [7, 8, 9]), sorted(old, [1, 2, 3], [4, 5, 6]))).toEqual([line]);
+  });
+
+  it("names sections that the deck lists in another order than their slides", async () => {
+    const line = `- the sections "Now" and "Next": the deck lists them in this order, and their slides stand in another: slides 3-5 and slides 1 and 2. List them in the order of their slides.`;
+    const moved = sorted([WINTER, REPAIRS, FARES, PIERS, CREW], [3, 4, 5], [1, 2]);
+    expect(await checkLines(moved, deck())).toEqual([line]);
+    expect(await checkLines(moved, moved)).toEqual([]);
   });
 
   it("says nothing of a deck whose sections hold them all or none, or that had some outside before", async () => {
