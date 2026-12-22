@@ -83,14 +83,34 @@ function waysOut(front: readonly [number, number], other: readonly [number, numb
   return front[0] + front[1] / 2 < other[0] + other[1] / 2 ? [over, Infinity] : [Infinity, over];
 }
 
-/** The least move of the front piece that clears an overlap of w × h inches. */
-function moveOf(front: Box | undefined, other: Box | undefined, w: string, h: string): string {
+/** A piece as its slide's file shows it: its box, its name, and whether its foot has a ⚑ with its own way to clear it. */
+interface Placed {
+  readonly anchor: string;
+  readonly box: Box;
+  readonly name: string;
+  readonly tooTall: boolean;
+}
+
+/** The pieces that stand where their layout has them on every slide, which no other piece's overlap moves. */
+const LAID: ReadonlySet<string> = new Set(["title", "subtitle", "date", "footer", "slide number"]);
+
+/** What clears an overlap of w × h inches of two pieces: the front one's least move, or the other's where that is laid. */
+function clears(front: Placed | undefined, other: Placed | undefined, w: string, h: string): string {
   if (front === undefined || other === undefined) return "";
+  const [a, b] = [LAID.has(front.name), LAID.has(other.name)];
+  const tall = a && other.tooTall ? other : b && front.tooTall ? front : null;
+  if (tall !== null) return `; the ⚑ on {${tall.anchor}}'s foot says what clears it`;
+  if (a && b) return "";
+  return a ? `; moving {${other.anchor}} ${moveOf(other.box, front.box, w, h)}` : `; moving it ${moveOf(front.box, other.box, w, h)}`;
+}
+
+/** The least move of the front piece that clears an overlap of w × h inches. */
+function moveOf(front: Box, other: Box, w: string, h: string): string {
   const [up, down] = waysOut([front.y, front.h], [other.y, other.h], Number(h));
   const [left, right] = waysOut([front.x, front.w], [other.x, other.w], Number(w));
   const ways = [["up", up], ["down", down], ["left", left], ["right", right]] as const;
   const [side, by] = ways.reduce((best, x) => (x[1] < best[1] - 0.001 ? x : best));
-  return `; moving it ${side} ${by.toFixed(2)} in clears it`;
+  return `${side} ${by.toFixed(2)} in clears it`;
 }
 
 /** Whether the piece whose line is at `i` holds no words: a panel, or a picture with its alt text. */
@@ -104,14 +124,22 @@ function isBare(lines: readonly string[], i: number): boolean {
 
 /** Each overlap a slide file shows, by the piece it is on. */
 export function overlapsIn(text: string): Overlap[] {
-  const boxes = new Map<string, Box>();
-  for (const l of text.split("\n")) {
+  const placed = new Map<string, Placed>();
+  const lines = text.split("\n");
+  let last = "";
+  for (const l of lines) {
     const m = PIECE.exec(l);
-    if (m !== null)
-      boxes.set(m[2] ?? "", { x: Number(m[3]), y: Number(m[4]), w: Number(m[5]), h: Number(m[6]) });
+    if (m !== null) {
+      const [, head = "", anchor = "", x, y, w, h] = m;
+      const name = head.replace(/^\{[a-z0-9]+\} /u, "").split(" · ")[0] ?? "";
+      placed.set(anchor, { anchor, name, box: { x: Number(x), y: Number(y), w: Number(w), h: Number(h) }, tooTall: false });
+      last = anchor;
+    } else if (/^ *⚑ the table's foot runs /u.test(l)) {
+      const own = placed.get(last);
+      if (own !== undefined) placed.set(last, { ...own, tooTall: true });
+    }
   }
   const out: Overlap[] = [];
-  const lines = text.split("\n");
   let piece: { readonly head: string; readonly anchor: string; readonly at: number } | null = null;
   for (const [i, l] of lines.entries()) {
     const m = PIECE.exec(l);
@@ -126,7 +154,7 @@ export function overlapsIn(text: string): Overlap[] {
     const f = IN_FRONT.exec(l);
     if (f === null || piece === null) continue;
     const [, said = "", other = "", w = "", h = ""] = f;
-    const move = moveOf(boxes.get(piece.anchor), boxes.get(other), w, h);
+    const move = clears(placed.get(piece.anchor), placed.get(other), w, h);
     const hides = said.includes("covering its text") && isBare(lines, piece.at);
     const behind = hides ? `${move === "" ? ";" : ", or"} its line moved above {${other}}'s draws it behind` : "";
     out.push({

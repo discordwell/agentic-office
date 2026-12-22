@@ -1,5 +1,6 @@
 // A table whose foot runs past its place: the foot of the placeholder it fills, as its layout or master places it, or
-// the slide's foot for a table in none. Its flag names what keeps it inside: other widths for its columns, each by its
+// the slide's foot for a table in none; or the top of the slide's date, footer or number where it runs into one, which
+// stands where every slide has it. Its flag names what keeps it inside: other widths for its columns, each by its
 // words (fit-widths.ts), where its text fits at its own size with them and not with those it has, and then nothing
 // else; or the largest whole text size, down to LEAST_PT, at which its rows' text fits the height from its top to that
 // foot (a table's rows take their text's height when its size or widths change), with other widths where they keep it
@@ -117,7 +118,26 @@ function rowsOff(t: TableAt, room: number): number | null {
   return null;
 }
 
-/** The flag of a top-level table at `path` drawn as `drawn` when its foot runs past its place; null when it does not. */
+/** The slide's date, footer or number a table runs into, by its placeholder's type, and its top. */
+export interface FootPiece {
+  readonly type: keyof typeof FOOT_NAMES;
+  readonly top: number;
+}
+const FOOT_NAMES = { dt: "date", ftr: "footer", sldNum: "slide number" } as const;
+
+/** The highest of `pieces`, those a table at `y` overlaps, that is a date, footer or number under its top; null for none. */
+export function footUnder(pieces: readonly PieceModel[], y: number): FootPiece | null {
+  const own = pieces.flatMap((p): FootPiece[] => {
+    const type = p.placeholder?.type;
+    return (type === "dt" || type === "ftr" || type === "sldNum") && p.box.y > y ? [{ type, top: p.box.y }] : [];
+  });
+  return own.toSorted((a, b) => a.top - b.top)[0] ?? null;
+}
+
+/**
+ * The flag of a top-level table at `path` drawn as `drawn` when its foot runs past its place, or into the piece `under`
+ * at the slide's foot; null when it does not.
+ */
 export function pastPlace(
   deck: DeckModel,
   slide: SlideModel,
@@ -125,10 +145,13 @@ export function pastPlace(
   p: PieceModel,
   drawn: Box,
   fonts: FontMetricsSource,
+  under: FootPiece | null = null,
 ): DeckFlag | null {
   const table = p.table;
   if (table === null || p.rotation !== 0) return null;
-  const place = placeFoot(deck, slide, p);
+  const own = placeFoot(deck, slide, p);
+  const onto = under !== null && under.top < own.foot ? under : null;
+  const place = onto === null ? own : { foot: onto.top, slide: false };
   const by = drawn.y + drawn.h - place.foot;
   if (by <= SLACK) return null;
   const t = { deck, slide, path, table, fonts };
@@ -137,5 +160,5 @@ export function pastPlace(
   // Other widths alone are the whole answer.
   const alone = ways.widths !== undefined && ways.pt === null;
   const rows = room > 0 && !alone ? rowsOff(t, room) : null;
-  return { flag: "past_place", by: wholeEmu(by), foot: wholeEmu(place.foot), slide: place.slide, ...ways, rows };
+  return { flag: "past_place", by: wholeEmu(by), foot: wholeEmu(place.foot), slide: place.slide, ...(onto === null ? {} : { onto: FOOT_NAMES[onto.type] }), ...ways, rows };
 }

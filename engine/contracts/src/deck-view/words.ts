@@ -256,7 +256,8 @@ export function pastPlaceText(
   const size = sizeWords(f);
   const way = f.widths === undefined ? sizeWay(size, line) : widthsWay(f.widths, size, line);
   const same = f.widths !== undefined && size === null ? " at the text size it has" : "";
-  return `⚑ the table's foot runs ${inch(f.by)} in past ${f.slide ? "the slide's foot" : "the foot of its place"}, at y ${inch(f.foot)} in: ${keeps(way, rows, half, "it", line)}${same}`;
+  const place = f.onto !== undefined ? `the top of the ${f.onto}` : f.slide ? "the slide's foot" : "the foot of its place";
+  return `⚑ the table's foot runs ${inch(f.by)} in past ${place}, at y ${inch(f.foot)} in: ${keeps(way, rows, half, "it", line)}${same}`;
 }
 
 /**

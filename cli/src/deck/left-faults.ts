@@ -72,7 +72,7 @@ interface Told {
 }
 
 const FRONT =
-  /^in front of (.+?) ?\{([a-z0-9]+)\}(.*?), overlapping it by ([\d.]+ × [\d.]+) in(, covering its text)?(?:; moving it (\w+) ([\d.]+) in clears it)?((?:;|, or) its line moved above)?/u;
+  /^in front of (.+?) ?\{([a-z0-9]+)\}(.*?), overlapping it by ([\d.]+ × [\d.]+) in(, covering its text)?(?:; moving (it|\{[a-z0-9]+\}) (\w+) ([\d.]+) in clears it)?((?:;|, or) its line moved above)?/u;
 const PICTURED = /^(?:picture|chart)\b/u;
 
 /** Whether the piece whose line is `own` has the other's whole box inside its own. */
@@ -87,12 +87,13 @@ function holdsAll(own: string, other: string): boolean {
 function frontTold(f: Standing, lines: readonly string[], foot: number | null): Told | null {
   const m = FRONT.exec(f.text);
   if (m === null) return null;
-  const [, kind = "", other = "", , size = "", covers = "", side = "", by = "", behind = ""] = m;
+  const [, kind = "", other = "", , size = "", covers = "", mover = "", side = "", by = "", behind = ""] = m;
   if (covers === "" && PICTURED.test(kind) && !PICTURED.test(nameOf(f))) return null;
   const words = wordsOf(lines, other);
   const what = `${kind}${words === "" ? "" : ` "${cut(words)}"`}`;
   const own = lines[lineOfPiece(lines, pieceOf(f))] ?? "";
-  const move = side === "" ? null : moveText(own, side, Number(by), foot);
+  // A footer or a title stays where every slide has it: the other piece is the one to move.
+  const move = side === "" ? null : mover === "it" ? moveText(own, side, Number(by), foot) : `move ${mover} ${side} ${by} in`;
   // A picture that meets the edge of some words is moved clear of them; a panel, or a photo with its caption on it, goes behind.
   const under = behind !== "" && (move === null || !PICTURED.test(nameOf(f)) || holdsAll(own, lines[lineOfPiece(lines, other)] ?? ""));
   return {

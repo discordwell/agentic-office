@@ -9,7 +9,8 @@ import { EmuSchema } from "./model-values.ts";
 export const LEAST_PT = 12;
 
 /**
- * A table whose foot runs `by` past `foot`: its placeholder's (`slide` false), or the slide's for a table in none. What
+ * A table whose foot runs `by` past `foot`: its placeholder's (`slide` false), or the slide's for a table in none, or the
+ * top of the slide's date, footer or number it runs into, named by `onto`. What
  * keeps it inside: its columns at other `widths`, in inches, where they let its text take fewer lines, at the size it
  * has where `pt` and `rows` are null; its text at `pt` points, at those widths where it has them too, of words of several
  * sizes the smallest with the largest as `upTo`, null when no size down to the least it names does; or its last `rows`
@@ -20,6 +21,7 @@ export interface PastPlaceFlag {
   readonly by: Emu;
   readonly foot: Emu;
   readonly slide: boolean;
+  readonly onto?: "date" | "footer" | "slide number" | undefined;
   readonly widths?: readonly number[] | undefined;
   readonly pt: number | null;
   readonly upTo?: number | undefined;
@@ -31,6 +33,7 @@ export const PastPlaceFlagSchema: Schema<PastPlaceFlag> = z.strictObject({
   by: EmuSchema,
   foot: EmuSchema,
   slide: z.boolean(),
+  onto: z.optional(z.enum(["date", "footer", "slide number"])),
   widths: z.optional(z.array(z.number().positive())),
   pt: z.nullable(z.number().positive()),
   upTo: z.optional(z.number().positive()),

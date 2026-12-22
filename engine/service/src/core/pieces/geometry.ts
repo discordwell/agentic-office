@@ -14,7 +14,7 @@ import { halfEmpty, smallType } from "./look.ts";
 import { titleBreak } from "./title-lines.ts";
 import { hasText } from "./members.ts";
 import { bodyWays } from "./body-ways.ts";
-import { pastPlace } from "./past-place.ts";
+import { footUnder, pastPlace } from "./past-place.ts";
 import { sparseBox } from "./sparse.ts";
 import { smallShrink } from "./shrink.ts";
 
@@ -216,7 +216,9 @@ export function slideGeometry(
   lookFlags(deck, slide, fonts, bodies, out);
   for (const [i, p] of slide.pieces.entries()) {
     const drawn = byPath.get(key([i]))?.box;
-    const past = p.table === null || drawn === undefined ? null : pastPlace(deck, slide, [i], p, drawn, fonts);
+    const met = fit.overlaps.flatMap(({ front, back }) => (key(front) === key([i]) ? [back] : key(back) === key([i]) ? [front] : []));
+    const under = footUnder(met.flatMap((x) => (x.length === 1 ? (slide.pieces[x[0] ?? -1] ?? []) : [])), p.box.y);
+    const past = p.table === null || drawn === undefined ? null : pastPlace(deck, slide, [i], p, drawn, fonts, under);
     if (past !== null) out.get(key([i]))?.flags.push(past);
   }
   for (const s of fit.offSlide) {
