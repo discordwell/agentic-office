@@ -17,6 +17,7 @@ export {
 } from "./cell-xml.ts";
 export { chainDrop, type ChainDrop } from "./chain.ts";
 export { bookMarks, marksOf, marksText } from "./marks.ts";
+export { mended, mends } from "./mend.ts";
 export { printingOnly } from "./printing.ts";
 export { placeCells, type Placement } from "./rows.ts";
 export { groupMembers } from "./shared.ts";

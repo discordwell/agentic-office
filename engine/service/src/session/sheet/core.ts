@@ -19,7 +19,7 @@ import type { FileId, IdempotencyKey, OpId, SheetKey, VersionId } from "@agentic
 import { checkAtOpen, type TrustCheck } from "../../core/calc/index.ts";
 import { openPackage, reopenPackage, savePackage } from "../../core/opc/index.ts";
 import { takesDefault } from "../../core/printing/index.ts";
-import { verifySheetEffect } from "../../core/sheet-write/index.ts";
+import { mended, verifySheetEffect } from "../../core/sheet-write/index.ts";
 import { readWorkbook } from "../../core/sml/index.ts";
 import { sheetChecks, SHEET_COVERS } from "./checks.ts";
 import { numberedAs } from "./classes.ts";
@@ -55,11 +55,14 @@ export const SHEET_WRITES: readonly string[] = [
 
 type Opened = { readonly doc: SheetState["doc"]; readonly model: SheetState["model"] };
 
+/** The workbook as its draft starts: with what an earlier ao left broken in it mended, so that a save writes it so. */
 function readBook(opened: ReturnType<typeof openPackage>) {
   if (!opened.ok) return opened;
   const read = readWorkbook(opened.doc);
   if (!read.ok) return { ok: false as const, refusal: read.refusal };
-  return { ok: true as const, book: { doc: opened.doc, model: read.model } satisfies Opened };
+  const doc = mended(opened.doc, read.model.sheets.flatMap((s) => s.part ?? []));
+  const again = doc === opened.doc ? read : readWorkbook(doc);
+  return { ok: true as const, book: (again.ok ? { doc, model: again.model } : { doc: opened.doc, model: read.model }) satisfies Opened };
 }
 
 /** The tool host's date for TODAY and NOW: "2026-11-24". */

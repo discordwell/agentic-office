@@ -66,6 +66,7 @@ import { bookOpened } from "./lines.ts";
 import { linesUnread } from "./going.ts";
 import { goneSheets } from "./gone.ts";
 import { marksSaid } from "./marks-said.ts";
+import { mendedSaid } from "./mended-said.ts";
 import { namedInText } from "./named-in-text.ts";
 import { xlsxReceipt } from "./receipt.ts";
 import { filesKept, renamesFirst } from "./renames-first.ts";
@@ -202,7 +203,7 @@ async function saved(
     writeLayout(p, t.after.version, t.after.layout, kept);
     const problems = [...(before?.problems ?? []), ...t.waiting, ...copiesCut(t.cut)];
     const sent = together(before, copies.length === 0 ? t.sent : inOrder(t.sent));
-    const next = { sent, problems, notes: rows, base: s.first };
+    const next = { sent, problems, notes: [...rows, ...mendedSaid(now.layout, t.after.layout)], base: s.first };
     return saved(file, author, env, limit, next);
   }
   const collected = collectEdits(now.layout, changed, text);
@@ -285,6 +286,7 @@ function answered(
       ...filterShort(s.now.model, after.layout, written),
       ...unnamedColumns(s.now.model, end.layout.model).map(unnamedLine),
       ...marksSaid(p.file, s.now.model, after.layout.model),
+      ...mendedSaid(s.now, after.layout),
       ...goneSheets(p.file, s.now.model, after.layout.model, written),
       ...namedInText(after.layout.model, written),
     ],
