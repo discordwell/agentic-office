@@ -384,7 +384,7 @@ export function sheetEdits(
       continue;
     }
     if (key !== null) c.seen.add(key);
-    if (fills !== undefined && keyed(p)) onNewLine(c, p, fills);
+    if (fills !== undefined && keyed(p)) onNewLine(c, p, fills, nl);
     else if (namesAdded(c, nl, p, line)) continue;
     else if (p.kind !== "row") onLine(c, p, line, heads);
     else {

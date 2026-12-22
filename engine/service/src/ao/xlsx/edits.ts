@@ -30,6 +30,8 @@ export interface Under {
   readonly after: number;
   /** One cell of a range line over old rows and new, which the receipt names as a whole. */
   readonly ranged?: true;
+  /** Of a new column's cell on a row the save inserts too: the row that insert goes after. */
+  readonly row?: number;
 }
 
 export type SheetEdit =
@@ -45,6 +47,9 @@ export type SheetEdit =
       /** The value is a formula in the numbers the save leaves, which no formula laid out says: a total that now
        * ends on a new row. It goes in as written once the save's inserts are made. */
       readonly left?: true;
+      /** A cell of a range line, `line`, down a new column with rows inserted among its own: the line's first cell and
+       * its formula there, which goes down from that cell as a fill does. */
+      readonly down?: { readonly line: string; readonly at: string; readonly formula: string };
     }
   | {
       readonly kind: "fill";

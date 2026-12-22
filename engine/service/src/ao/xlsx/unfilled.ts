@@ -21,7 +21,8 @@ function rowsWritten(edits: readonly SheetEdit[]): Set<number> {
         if (Object.keys(v).length > 0) out.add(top + k + 1);
       });
     }
-    const at = e.kind === "set" ? e.at : e.kind === "fill" ? e.range : null;
+    // A cell of a new column is that column's, not a row the save wrote.
+    const at = e.kind === "set" && e.under?.axis !== "cols" ? e.at : e.kind === "fill" ? e.range : null;
     const p = at === null ? null : parseA1(at);
     if (p?.ok !== true || (e.kind === "fill" && p.range.top !== p.range.bottom)) continue;
     for (let row = p.range.top; row <= p.range.bottom; row++) {

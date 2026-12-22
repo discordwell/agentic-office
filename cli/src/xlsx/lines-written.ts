@@ -58,6 +58,8 @@ function writtenText(e: SheetEdit, refused: readonly string[] = []): string {
   const f = e.from;
   switch (e.kind) {
     case "set":
+      if (e.down !== undefined)
+        return `${e.down.line} (new column) filled with ${e.down.formula}, the rows inserted among them too`;
       return `${e.at} ${e.under !== undefined ? `(new ${e.under.axis === "rows" ? "row" : "column"})` : f.before === "" ? "(empty)" : shortText(content(f.before))} → ${f.after === "" ? "(empty)" : shortText(content(f.after))}`;
     case "fill":
       return `${e.range} filled with ${e.formula}`;

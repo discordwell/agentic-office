@@ -22,7 +22,7 @@ export interface Landing {
 
 /** An Excel table takes every row inserted from its first data row to just after its last, and a column only inside
  * it, as its holder grows it (parts/tables.ts). */
-function joined(r: Region, ins: InsertLines): boolean {
+export function joined(r: Region, ins: InsertLines): boolean {
   if (r.source === "form") return false;
   const table = r.source === "excel_table";
   if (ins.axis === "cols")

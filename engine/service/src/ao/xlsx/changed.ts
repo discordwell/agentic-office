@@ -82,8 +82,8 @@ export function placed(
   edits: readonly Moving[],
 ): number | null {
   const u = e.kind === "set" || e.kind === "note" ? e.under : undefined;
-  if (u?.axis !== axis) return mapped(n, axis, edits);
-  return anchored(u.after, axis, edits) + n - u.after;
+  const after = u?.axis === axis ? u.after : axis === "rows" ? u?.row : undefined;
+  return after === undefined ? mapped(n, axis, edits) : anchored(after, axis, edits) + n - after;
 }
 
 /** The cells of one sheet the save wrote, as base addresses "row:col"; a new line's cell is none of them. */

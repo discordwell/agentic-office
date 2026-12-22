@@ -2,6 +2,7 @@
 // the cells and notes of the new lines, written where the inserts made them, and the looks and rules over the lines they
 // add, as one more core batch (whole.ts).
 import type { RefusalReason } from "@agentic-office/contracts";
+import { translateFormula } from "@agentic-office/service/core/formula";
 import type { SheetModel, WorkbookModel } from "@agentic-office/service/core/sml";
 import {
   CELLS,
@@ -19,7 +20,7 @@ import {
   type NewCell,
   type SheetEdit,
 } from "@agentic-office/service/ao/xlsx";
-import { columnLetters, formatA1, parseA1, type FileId, type SheetKey } from "@agentic-office/types";
+import { columnLetters, formatA1, parseA1, type Area, type FileId, type SheetKey } from "@agentic-office/types";
 import type { SheetTurn } from "./engine.ts";
 import { ruleCalls, type Sent } from "./send.ts";
 import { ALWAYS, sendWhole } from "./whole.ts";
@@ -78,6 +79,24 @@ function filledBy(sent: Sent): Map<string, string> {
   return out;
 }
 
+/** The first cell of the range line a new column's cell is filled down from, and where the save leaves it. */
+function topOf(e: New, moves: readonly SheetEdit[]): { readonly e: NewCell; readonly at: string } | null {
+  if (e.kind !== "set" || e.down === undefined || e.under === undefined) return null;
+  const { axis, after } = e.under;
+  const top = { ...e, at: e.down.at, value: e.down.formula, under: { axis, after } };
+  const at = placedAt(top, moves.filter((x) => "sheet" in x && x.sheet === e.sheet));
+  return at === null ? null : { e: top, at };
+}
+
+/** A formula of cell `from` as a fill writes it in cell `to`. */
+function filledDown(formula: string, from: string, to: string): string {
+  const [a, b] = [parseA1(from), parseA1(to)];
+  if (!a.ok || !b.ok) return formula;
+  const pos = (r: Area): { row: number; col: number } => ({ row: r.top, col: r.left });
+  const moved = translateFormula(formula.replace(/^=/u, ""), pos(a.range), pos(b.range));
+  return moved === null ? formula : `=${moved.text}`;
+}
+
 /**
  * A new line's cell or note as the item that writes it at `at` over what the insert filled there, `filled`, a
  * formula's references as the save leaves them, and what the receipt says of a reference that could have meant other
@@ -90,13 +109,16 @@ function newItem(
   moves: readonly SheetEdit[],
 ): { item: Item; said: readonly string[] } | RefusalReason {
   if (e.kind === "note") return { item: item(e, "notes", { at, text: e.text }), said: [] };
-  const f = e.left !== true && typesFormula(e) ? newLineFormula(model, moves, e, at) : null;
+  const first = topOf(e, moves);
+  const from = first ?? { e, at };
+  const f = e.left !== true && typesFormula(from.e) ? newLineFormula(model, moves, from.e, from.at) : null;
   if (f?.kind === "deleted")
     return {
       code: "invalid_input",
       issues: [{ path: "cells", problem: f.problem, expected: f.expected, didYouMean: null }],
     };
-  const value = f?.formula ?? e.value;
+  const written = f?.formula ?? e.value;
+  const value = first === null || typeof written !== "string" ? written : filledDown(written, first.at, at);
   const expect = filled ?? e.expect ?? undefined;
   const wire = {
     at,
@@ -104,7 +126,7 @@ function newItem(
     ...(expect === undefined ? {} : { expect }),
     ...(e.departure ? { departure: true } : {}),
   };
-  return { item: item(e, "cells", wire), said: f?.said ?? [] };
+  return { item: item(e, "cells", wire), said: at === from.at ? (f?.said ?? []) : [] };
 }
 
 /**

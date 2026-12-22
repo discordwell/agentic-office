@@ -3,12 +3,14 @@
 // core/sheet-ops' set_cells on the draft that holds them.
 import type { RefusalReason, SheetReceiptNote, StructureFact } from "@agentic-office/contracts";
 import type { CellAt, InsertLines, OpId, XfIndex } from "@agentic-office/types";
+import { translateFormula } from "../formula/index.ts";
 import type { PartEdit } from "../opc/index.ts";
 import type { SheetOpsContext, SheetDraft, SheetOpsOutcome } from "../sheet-ops/index.ts";
 import type { CellWrite, LineWrite, PlanContext } from "../sheet-ops/context.ts";
 import { StringTable, StyleWriter, writeCells, type CellChange } from "../sheet-write/index.ts";
 import { lineLooksEdits } from "../sheet-write/line-looks.ts";
-import type { SheetModel, WorkbookModel } from "../sml/index.ts";
+import { regionsOf } from "../regions/index.ts";
+import type { Region, SheetModel, WorkbookModel } from "../sml/index.ts";
 import { aroundOf, type Between } from "./between.ts";
 import { newLineCells, planPayload, type Block, type NewCell } from "./fill.ts";
 import { shiftStored, siteOf, type FormulaShift } from "./formulas.ts";
@@ -22,7 +24,7 @@ import type { Change } from "./span.ts";
 import { applyChange, written } from "./step.ts";
 import { structureFact } from "./structure.ts";
 import type { HolderBook, HolderChange } from "./types.ts";
-import { landingOf, notWidenedNotes, type Landing } from "./widen.ts";
+import { joined, landingOf, notWidenedNotes, type Landing } from "./widen.ts";
 
 export type LineOpsOutcome =
   | (Extract<SheetOpsOutcome, { ok: true }> & { readonly structure: readonly StructureFact[] })
@@ -57,7 +59,7 @@ export interface Phase4 {
 
 /**
  * The guards of one change that read the draft, then the change itself. `gone` is the sheet before the batch deleted
- * the rows right below a rows insert, the change just before it.
+ * the rows right below a rows insert, the change just before it; `start` is the book as the batch found it.
  */
 function one(
   book: HolderBook,
@@ -65,10 +67,14 @@ function one(
   ctx: SheetOpsContext,
   notes: SheetReceiptNote[],
   gone: SheetModel | null,
+  start: WorkbookModel,
 ): { book: HolderBook; done: Done } | RefusalReason {
   const sheet = lineSheet(book.model, p.change);
   if ("code" in sheet) return sheet;
-  const landing = p.insert === null ? null : landingOf(book.model, sheet, p.insert, ctx.classes);
+  // Rows the batch has put in are empty yet, so the region a new column joins is read where the batch began.
+  const [on, model] = p.insert?.axis === "cols" ? [lineSheet(start, p.change), start] : [sheet, book.model];
+  const landing =
+    p.insert === null || "code" in on ? null : landingOf(model, on, p.insert, ctx.classes);
   const c: HolderChange = { ...p.change, grow: landing?.grow ?? null };
   // A whole save's deletes name the lines of the version it began from, and its own writes may have changed their labels.
   const problem =
@@ -117,7 +123,7 @@ export function phase4(
   const notes: SheetReceiptNote[] = [];
   let was: HolderBook = draft;
   for (const p of planned) {
-    const r = one(book, p, ctx, notes, goneBelow(was, done.at(-1), p));
+    const r = one(book, p, ctx, notes, goneBelow(was, done.at(-1), p), draft.model);
     if ("code" in r) return refused(r, p.change.index);
     [was, book] = [book, r.book];
     done.push(r.done);
@@ -136,20 +142,49 @@ function goneBelow(was: HolderBook, last: Done | undefined, p: Planned): SheetMo
   return was.model.sheets.find((x) => x.key === c.sheet) ?? null;
 }
 
-/** The insert's own formula for a new column, as the agent wrote it in base, through each later change. */
-function columnFormula(
-  book: HolderBook,
-  insert: InsertLines,
-  changes: readonly Change[],
-): string | null {
-  if (insert.axis !== "cols" || insert.formula === undefined) return null;
-  let text = insert.formula.replace(/^=/u, "");
+/**
+ * A new column's data rows as the batch leaves them: those of its region, `r` at the batch's start, that it keeps, and
+ * the rows it inserts among them. A row it puts in is empty until phase 5, where a region read then would end.
+ */
+function dataRowsOf(book: HolderBook, r: Region, done: readonly Done[]): number[] {
+  const changes = done.map((d) => d.change);
+  if (r.source === "excel_table") {
+    const s = book.model.sheets.find((x) => x.key === r.sheet);
+    const data = s && regionsOf(s, book.model).find((x) => x.source === r.source && x.id === r.id)?.data;
+    return data === undefined ? [] : lines(data.first, data.last);
+  }
+  const kept = lines(r.data.first, r.data.last).map((row) => lineThrough(row, r.sheet, "row", changes));
+  const news = done.flatMap((d, k) =>
+    d.insert?.axis === "rows" && d.change.sheet === r.sheet && joined(r, d.insert)
+      ? lines(d.change.at, d.change.at + d.change.delta - 1).map((row) =>
+          lineThrough(row, r.sheet, "row", changes.slice(k + 1)),
+        )
+      : [],
+  );
+  return [...kept, ...news].filter((row) => row !== null).toSorted((a, b) => a - b);
+}
+
+const lines = (first: number, last: number): number[] =>
+  Array.from({ length: Math.max(0, last - first + 1) }, (_, k) => first + k);
+
+/**
+ * The formula an insert gives its new column, written in the numbers of the batch's start for the first data row, as
+ * the batch leaves it at the first of those rows it keeps.
+ */
+function columnFormula(book: HolderBook, d: Done, changes: readonly Change[]): Block["formula"] {
+  const [insert, data] = [d.insert, d.landing?.region.data];
+  if (insert?.axis !== "cols" || insert.formula === undefined || data === undefined) return null;
+  const at = (row: number): number | null => lineThrough(row, insert.sheet, "row", changes);
+  const from = lines(data.first, data.last).find((row) => at(row) !== null) ?? data.first;
+  const col = insert.before;
+  const written = insert.formula.replace(/^=/u, "");
+  let text = translateFormula(written, { row: data.first, col }, { row: from, col })?.text ?? written;
   const site = siteOf(book.model, insert.sheet);
   for (const c of changes) {
     const r = shiftStored(text, site, c);
     if (r.ok) text = r.text;
   }
-  return text;
+  return { text, row: at(from) ?? from };
 }
 
 /**
@@ -185,6 +220,8 @@ export function blocksOf(book: HolderBook, done: readonly Done[]): Block[] {
     const last = line(ins.at + ins.delta - 1);
     if (first === null || last === null) return [];
     const cross = ins.axis === "row" ? "col" : "row";
+    // A new column's region is read at the batch's start, a row insert's where it was made.
+    const from = ins.axis === "row" ? changes.slice(k) : changes;
     const before = ins.at > 1 ? line(ins.at - 1) : null;
     const block: Omit<Block, "looks"> = {
       op: ins.op,
@@ -194,9 +231,10 @@ export function blocksOf(book: HolderBook, done: readonly Done[]): Block[] {
       last,
       before,
       region: d.landing?.region ?? null,
-      place: (n) => lineThrough(n, ins.sheet, cross, changes.slice(k)),
-      cell: (at) => cellThrough(at, changes.slice(k)),
-      formula: columnFormula(book, insert, changes.slice(k)),
+      place: (n) => lineThrough(n, ins.sheet, cross, from),
+      cell: (at) => cellThrough(at, from),
+      formula: columnFormula(book, d, changes),
+      dataRows: insert.axis === "cols" && d.landing !== null ? dataRowsOf(book, d.landing.region, done) : [],
       // The batch deletes the row above or the row below: the cells around them are those the insert put them
       // between.
       around: ins.at > 1 && (before === null || d.belowGone) ? aroundThrough(book, d, later) : null,

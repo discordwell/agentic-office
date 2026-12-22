@@ -44,8 +44,10 @@ export interface Block {
   readonly place: (line: number) => number | null;
   /** A base cell as the batch leaves it. */
   readonly cell: (at: CellAt) => CellAt | null;
-  /** The insert's own formula text, shifted by the batch, for a new column. */
-  readonly formula: string | null;
+  /** A new column's formula as the batch leaves it, and the row it stands for there. */
+  readonly formula: { readonly text: string; readonly row: number } | null;
+  /** A new column's data rows: its region's as the batch leaves them, the rows the batch puts among them too. */
+  readonly dataRows: readonly number[];
   /**
    * Where the batch deletes the row above or the row below: by column, the formula of the cells around then (between.ts
    * aroundOf).
@@ -121,11 +123,10 @@ function styled(book: HolderBook, b: Block, styles: StyleWriter, out: Map<string
     }
     return;
   }
-  const dataRows = dataRowsOf(b);
   const xfs = new Map(before.map((c) => [c.n, c.xf]));
-  for (const r of new Set([...sheet.cells.rowNumbers(), ...dataRows, ...xfs.keys()])) {
+  for (const r of new Set([...sheet.cells.rowNumbers(), ...b.dataRows, ...xfs.keys()])) {
     const xf = xfs.get(r) ?? (0 as XfIndex);
-    if (xf === 0 && !(fmt !== undefined && dataRows.includes(r))) continue;
+    if (xf === 0 && !(fmt !== undefined && b.dataRows.includes(r))) continue;
     for (let col = b.first; col <= b.last; col++) put(r, col, xf);
   }
 }
@@ -138,17 +139,6 @@ function columnLook(b: Block, col: number, above: XfIndex, styles: StyleWriter):
   const p = b.region?.columns.find((x) => b.place(x.col) === col);
   if (p === undefined || p.filled === 0 || p.dominantXf === above) return above;
   return styles.withFrameOf(p.dominantXf, above);
-}
-
-function dataRowsOf(b: Block): number[] {
-  const r = b.region;
-  if (r === null) return [];
-  const out: number[] = [];
-  for (let row = r.data.first; row <= r.data.last; row++) {
-    const at = b.cell({ sheet: r.sheet, row, col: r.range.left });
-    if (at !== null) out.push(at.row);
-  }
-  return out;
 }
 
 type Profile = Region["columns"][number];
@@ -365,11 +355,9 @@ function columnItems(b: Block, one: (row: number, col: number, value: ValueInput
     if (b.insert.header !== undefined && header !== null && r.source !== "excel_table")
       one(header.row, col, { text: b.insert.header });
     const f = b.formula;
-    const rows = dataRowsOf(b);
-    const top = rows[0];
-    if (f === null || top === undefined) continue;
-    for (const row of rows) {
-      const text = translateFormula(f, { row: top, col: b.first }, { row, col })?.text;
+    if (f === null) continue;
+    for (const row of b.dataRows) {
+      const text = translateFormula(f.text, { row: f.row, col: b.first }, { row, col })?.text;
       if (text !== undefined) one(row, col, `=${shownFormula(text)}`);
     }
   }

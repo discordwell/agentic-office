@@ -196,6 +196,37 @@ function pastData(c: Ctx, a: Area, reads: ReadonlySet<number>): Past | null {
   return a.bottom > last + rows ? null : afterInserts(a, among);
 }
 
+/** The text of a line read so on its first row as laid out, in the layout's numbers; null when it names a new row. */
+function readBackAt(c: Ctx, p: Range, { was, news }: Past): string | null {
+  const text = writtenPart(p.text);
+  if (!text.startsWith("=")) return text;
+  const gone = news.map(({ ins, first }) => ({
+    kind: "delete" as const,
+    axis: "rows" as const,
+    first,
+    last: first + ins.count - 1,
+  }));
+  // The first row as laid out is lower where rows go in above it.
+  const top = news.reduce((n, x) => (x.ins.after < was.top ? n + x.ins.count : n), was.top);
+  const f = movedTo(unescaped(text), p.area, cellKey(top, was.left));
+  const back = shifted(gone, c.sheet)(f.slice(1));
+  return back === null ? null : `=${back}`;
+}
+
+/**
+ * A range line down a new column over its rows as laid out, and the rows the save inserts among them, which it takes in
+ * as the block's own columns do; the new ones at its end too where the line is written in the numbers after the insert.
+ */
+export function columnRows(c: Ctx, p: Range): { readonly p: Range; readonly news: readonly NewRows[] } {
+  const a = p.area;
+  const past = pastData(c, a, readsOnRow(writtenPart(p.text), a.top));
+  const back = past === null ? null : readBackAt(c, p, past);
+  if (past !== null && back !== null)
+    return { p: { ...p, area: past.was, text: back }, news: past.news };
+  const news = c.inserts.filter((i) => i.after >= a.top && i.after < a.bottom);
+  return { p, news: news.map((ins) => ({ ins, first: ins.after + 1, count: ins.count })) };
+}
+
 /** What the receipt says of a line read so: the rows it covers, and those past them it would name as laid out. */
 function readNote(c: Ctx, p: Range, { was, news }: Past): string {
   const key = formatA1(was, null);
@@ -228,15 +259,7 @@ export function readAsNew(
   const formula = text.startsWith("=");
   const on = (row: number, col: number): string =>
     formula ? movedTo(unescaped(text), p.area, cellKey(row, col)) : text;
-  const gone = news.map(({ ins, first }) => ({
-    kind: "delete" as const,
-    axis: "rows" as const,
-    first,
-    last: first + ins.count - 1,
-  }));
-  // The first row as laid out is lower where rows go in above it.
-  const top = news.reduce((n, x) => (x.ins.after < was.top ? n + x.ins.count : n), was.top);
-  const back = formula ? shifted(gone, c.sheet)(on(top, was.left).slice(1)) : text;
+  const back = readBackAt(c, p, past);
   const key = formatA1(was, null);
   if (back === null) {
     c.problems.push({
@@ -247,7 +270,7 @@ export function readAsNew(
     });
     return;
   }
-  asLaid(c, { ...p, key, area: was, text: formula ? `=${back}` : text });
+  asLaid(c, { ...p, key, area: was, text: back });
   const from: SheetEdit["from"] = { file: c.path, lines: [p.line], before: "", after: p.text };
   for (const { ins, first, count } of news)
     for (let k = 1; k <= count; k++)

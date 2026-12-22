@@ -15,9 +15,10 @@ import { anchored, mapped, type Moving } from "./changed.ts";
 import { movedTo, problem, same, type Ctx } from "./diff-ctx.ts";
 import { onNote } from "./diff-note.ts";
 import { eitherWay } from "./either-way.ts";
-import type { Under } from "./edits.ts";
+import type { SheetEdit, Under } from "./edits.ts";
 import { ownRows } from "./own-rows.ts";
 import type { Insert, Parsed } from "./parse.ts";
+import { columnRows } from "./past-inserts.ts";
 import { cellKey, noteKey, rowKey, type SheetLayout } from "./sheet.ts";
 import { typed, unescaped, writtenPart } from "./text.ts";
 
@@ -243,8 +244,10 @@ export function stayNote(path: string, s: Stays, nl: NewLines): string {
   return `${path} line ${p.line}, ${line}, is read as the folder's own line for ${at}${to}, not as the new ${what}'s ${at}: to fill that, write a line for it under the insert line, above this one`;
 }
 
+type NewSet = Extract<SheetEdit, { kind: "set" }>;
+
 /** A new line's cell set to what its line types; an empty cell or a `→` one is left to what fills the line. */
-function setNew(c: Ctx, p: Parsed, at: string, text: string, under: Under): void {
+function setNew(c: Ctx, p: Parsed, at: string, text: string, under: Under, down?: NewSet["down"]): void {
   if (text === "" || text.startsWith("→")) return;
   const t = typed(text, at);
   if (t.kind === "problem") return problem(c, p, `${at}: ${text}`, t.why);
@@ -258,23 +261,43 @@ function setNew(c: Ctx, p: Parsed, at: string, text: string, under: Under): void
     departure: !(typeof value === "string" && value.startsWith("=")),
     from: { file: c.path, lines: [p.line], before: "", after: text },
     under,
+    ...(down === undefined ? {} : { down }),
   });
 }
 
-/** Each cell of a range line over new lines: its formula moved to the cell, or its value. */
-function rangeNew(c: Ctx, p: Extract<Parsed, { kind: "range" }>, under: Under): void {
+/**
+ * Each cell of a range line over new lines: its formula moved to the cell, or its value. A line down a new column
+ * takes in the rows the save inserts among its own.
+ */
+function rangeNew(c: Ctx, line: Extract<Parsed, { kind: "range" }>, under: Under, nl: NewLines): void {
+  const { p, news } = under.axis === "cols" ? columnRows(c, line) : { p: line, news: [] };
   const text = writtenPart(p.text);
   const area: Area = p.area;
+  const formula = text.startsWith("=");
+  const on = (at: string): string => (formula ? movedTo(unescaped(text), area, at) : text);
+  // With rows put in among its own the line goes down from its first cell, so that a formula which reads the row
+  // above it reads the new one.
+  const whole = formula && news.length > 0 && nl.moved(area.top, "rows") !== null;
+  const down = (col: number): NewSet["down"] => {
+    const at = cellKey(area.top, col);
+    return whole ? { line: line.key, at, formula: on(at) } : undefined;
+  };
   for (let row = area.top; row <= area.bottom; row++)
     for (let col = area.left; col <= area.right; col++) {
       const at = cellKey(row, col);
-      const cell = text.startsWith("=") ? movedTo(unescaped(text), area, at) : text;
-      setNew(c, p, at, cell, under);
+      setNew(c, p, at, on(at), under, down(col));
     }
+  for (const { ins, count } of news)
+    for (let k = 1; k <= count; k++)
+      for (let col = area.left; col <= area.right; col++) {
+        const at = cellKey(ins.after + k, col);
+        setNew(c, p, at, on(at), { ...under, row: ins.after }, down(col));
+      }
 }
 
 /** A new line's key, apart from the key of the cell the folder shows at that address. */
-export const newKey = (a: Under, key: string): string => `new ${a.axis} ${a.after} ${key}`;
+export const newKey = (a: Under, key: string): string =>
+  `new ${a.axis} ${a.after}${a.row === undefined ? "" : ` row ${a.row}`} ${key}`;
 
 /**
  * What the receipt says of a cell or range line under an insert line that writes nothing, empty or a `→` and what it
@@ -295,11 +318,11 @@ function leftNote(c: Ctx, p: Extract<Parsed, { kind: "cell" | "range" }>, a: Und
 }
 
 /** A line that fills lines an insert adds, as the edits that write them once the insert has made them. */
-export function onNewLine(c: Ctx, p: Keyed, a: Added): void {
+export function onNewLine(c: Ctx, p: Keyed, a: Added, nl: NewLines): void {
   const under: Under = { axis: a.axis, after: a.after };
   if (p.kind === "cell" || p.kind === "range") leftNote(c, p, under);
   if (p.kind === "cell") return setNew(c, p, p.key, p.text, under);
-  if (p.kind === "range") return rangeNew(c, p, under);
+  if (p.kind === "range") return rangeNew(c, p, under, nl);
   if (p.kind === "note") return onNote(c, p, { under, at: cellKey(p.row, p.col) });
   const left = rowLeft(c.base, a, p.row);
   p.cells.forEach((cell, k) => setNew(c, p, cellKey(p.row, left + k), cell, under));
