@@ -85,7 +85,7 @@ export function typedNumberText(n: number, code: string, date1904: boolean): str
   if (kind === "date" || kind === "time") return clockTyped(shown) === null ? isoOf(n, date1904, kind === "time") : shown;
   const run = DIGIT_RUN.exec(shown);
   if (run === null) return shown;
-  const x = excel(Math.abs(n) * (shown.trimEnd().endsWith("%") ? 100 : 1));
+  const x = excel(Math.abs(n) * (/%\)?$/u.test(shown.trimEnd()) ? 100 : 1));
   if (excel(Number(run[0].replaceAll(",", ""))) === x) return shown;
   const dressed = `${shown.slice(0, run.index)}${whole(x, run[0].includes(","))}${shown.slice(run.index + run[0].length)}`;
   const t = typedValue(dressed);
@@ -290,13 +290,15 @@ export function typedPlain(s: string): Typed {
 
 /**
  * The number format a number typed in a form keeps, which a cell with no number format takes, as Excel gives one:
- * 12.5% is 0.0%, a time and a fraction take their form's (typed-forms.ts), and brackets and thousands the built-in format
- * of theirs (groupedForm). Null for a bare number; money has its own (money.ts).
+ * 12.5% is 0.0%, (12.5%) is that with a loss in brackets, a time and a fraction take their form's (typed-forms.ts), and
+ * brackets and thousands the built-in format of theirs (groupedForm). Null for a bare number; money has its own (money.ts).
  */
 function formOf(s: string): string | null {
-  if (s.endsWith("%")) {
+  const loss = /^\(.*%\)$/u.test(s);
+  if (loss || s.endsWith("%")) {
     const decimals = decimalsOf(s);
-    return decimals === 0 ? "0%" : `0.${"0".repeat(decimals)}%`;
+    const code = decimals === 0 ? "0%" : `0.${"0".repeat(decimals)}%`;
+    return loss ? `${code}_);\\(${code}\\)` : code;
   }
   return (clockTyped(s) ?? fractionTyped(s))?.format ?? groupedForm(s);
 }

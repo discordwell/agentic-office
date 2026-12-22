@@ -46,6 +46,16 @@ describe("a typed percentage", () => {
     expect((await runAo(["save", file], NO_RENDERER)).text).toMatch(/^Nothing to save/u);
   });
 
+  it("in brackets is a loss shown in brackets, with its decimals, where it read back as (0.05)", async () => {
+    const file = await book();
+    writeFileSync(sheetPath(file), "A1: Tithe\nB1: (5%)\nB2: (12.5%)\n");
+    const saved = await runAo(["save", file], NO_RENDERER);
+    expect(saved.exit).toBe(0);
+    expect(cells(file, 2)).toEqual(["-0.05 0%_);\\(0%\\)", "-0.125 0.0%_);\\(0.0%\\)"]);
+    expect(readFileSync(sheetPath(file), "utf8")).toMatch(/^B1: \(5%\)\nB2: \(12\.5%\)$/mu);
+    expect((await runAo(["save", file], NO_RENDERER)).text).toMatch(/^Nothing to save/u);
+  });
+
   it("keeps the number format a cell has", async () => {
     const file = await book();
     writeFileSync(sheetPath(file), "A1: Tithe\nB1: 0.5\nB2: 12.5%\n");
