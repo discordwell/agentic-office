@@ -2,6 +2,7 @@
 // more, looks lost, and, with none to go by, what is wrong in itself.
 import type { OpenDocument } from "@agentic-office/contracts";
 import { pairedPlaces, unseenPlaces, untrueIn } from "../stale/index.ts";
+import { apartFindings } from "./word-cells-apart.ts";
 import { chartFindings } from "./charts-drawn.ts";
 import { fontFindings } from "./word-fonts.ts";
 import { lookFindings } from "./word-looks.ts";
@@ -35,6 +36,7 @@ export function wordChange(old: OpenDocument, doc: OpenDocument, joined = false)
     ...referenceFindings(was, now),
     ...fontFindings(was, now),
     ...lookFindings(was, now, pairs),
+    ...apartFindings(was, now, pairs),
     ...unrecorded(was, now),
     ...mostGone(was, now, pairs),
   ];

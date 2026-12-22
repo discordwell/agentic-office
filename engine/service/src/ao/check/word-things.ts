@@ -2,6 +2,7 @@
 // tracked change, field, link, form field, header and footer, with the paragraph it stands in or between.
 import {
   attr,
+  child,
   mainDocumentPart,
   namedPart,
   outermost,
@@ -193,12 +194,16 @@ function marginsIn(read: WordRead): Thing[] {
 }
 const textOf = (n: Named, p: number): string => outermost(n, p, "w:t").map((t) => textContent(n.t, t)).join("");
 
-function settingsIn(read: WordRead): Thing[] {
+function settingsIn(read: WordRead, body: Story | undefined): Thing[] {
   const main = mainDocumentPart(read.doc);
   const settings = namedPart(read.doc, related(relationshipsOf(read.doc, main), "settings"));
   const guard = protectionOf(read.doc);
   const one = (kind: ThingKind, same: string): Thing => ({ kind, home: "the file", same, words: "", place: "", beside: [] });
+  const n = body?.named;
+  const inSections = (name: string): boolean => n !== undefined && sectionProps(n).some((s) => child(n, s, name) >= 0);
   return [
+    ...(inSections("w:pgBorders") ? [one("page border", "")] : []),
+    ...(inSections("w:lnNumType") ? [one("line numbers", "")] : []),
     ...(guard === null ? [] : [one("protection", guard.kind)]),
     ...(tracksRevisions(settings) ? [one("change tracking", "")] : []),
   ];
@@ -225,7 +230,7 @@ export function wordHolding(read: WordRead, old: { readonly was: WordRead; reado
       ...(body === undefined ? [] : [...notesIn(read, body), ...commentsIn(read, body)]),
       ...changesIn(read, body),
       ...marginsIn(read),
-      ...settingsIn(read),
+      ...settingsIn(read, body),
     ],
     stands: (beside) => (beside.startsWith("the ") ? homes.has(beside) : !cutAt.has(beside)),
   };

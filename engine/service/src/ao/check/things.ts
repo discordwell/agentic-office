@@ -35,6 +35,8 @@ export type ThingKind =
   | "contents"
   | "landscape section"
   | "text columns"
+  | "page border"
+  | "line numbers"
   | "sparklines"
   | "video"
   | "reference"
@@ -102,6 +104,8 @@ export const KINDS: Readonly<Record<ThingKind, Kind>> = {
   contents: kind("the contents list", "contents lists", 1),
   "landscape section": kind("the landscape section", "landscape sections", 1),
   "text columns": kind("the section in columns", "sections in columns", 2),
+  "page border": kind("the border round its pages", "page borders", 1),
+  "line numbers": kind("the numbers beside its lines", "line numbers", 1, true),
   sparklines: kind("the sparklines", "sets of sparklines", 1, true),
   video: kind("the video or sound", "videos or sounds", 1),
   reference: kind("the live reference", "live references", 2),

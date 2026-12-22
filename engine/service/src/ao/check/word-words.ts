@@ -13,6 +13,8 @@ export interface Look {
   /** Six hex digits, "" for the text's own. */
   readonly colour: string;
   readonly highlight: string;
+  /** Whether a figure or a letter of it stands above or below the line, as in m² or H₂O. */
+  readonly raised: boolean;
 }
 export interface Word {
   readonly text: string;
@@ -31,7 +33,12 @@ export const lookOf = (p: RunProps): Look => ({
   struck: p.s === true || p.dstrike === true,
   colour: colourOf(p.color),
   highlight: p.highlight === undefined || p.highlight === "none" ? "" : p.highlight,
+  raised: false,
 });
+/** What a typist raises, and nobody misses: the letters after a day's number, a mark of a trade name. */
+const TYPED_RAISED = /^(?:st|nd|rd|th|er|re|e|o|a|tm|sm|r|c|®|©|™)$/iu;
+const isRaised = (text: string, p: RunProps): boolean =>
+  (p.vert === "sup" || p.vert === "sub") && /[\p{L}\p{N}]/u.test(text) && !TYPED_RAISED.test(text.trim());
 
 /** A link's line and colour say that it is one, and go with it. */
 const unlinked = ({ u: _u, color: _c, ...rest }: RunProps): RunProps => rest;
@@ -48,19 +55,21 @@ export function* textsIn(pieces: readonly Piece[]): Generator<{ readonly text: s
   }
 }
 
+const longer = ({ text, look }: Word, by: string, raised: boolean): Word => ({ text: text + by, look: raised ? { ...look, raised } : look });
+
 /** Its words, a word over two runs in the look of its first letter. */
 export function wordsOf(p: TextPara): Word[] {
   const out: Word[] = [];
-  let open: { text: string; look: Look } | null = null;
+  let open: Word | null = null;
   for (const { text, props } of textsIn(p.para.pieces)) {
-    const look = lookOf(props);
+    const look = { ...lookOf(props), raised: isRaised(text, props) };
     for (const c of text.split(/(\s+)/u)) {
       if (c === "") continue;
       if (/^\s/u.test(c)) {
         if (open !== null) out.push(open);
         open = null;
       } else if (open === null) open = { text: c, look };
-      else open.text += c;
+      else open = longer(open, c, look.raised);
     }
   }
   if (open !== null) out.push(open);

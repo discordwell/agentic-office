@@ -19,6 +19,7 @@ const MARKS = {
   struck: "struck out",
   colour: "in colour",
   highlight: "highlighted",
+  raised: "raised or lowered in part",
 } as const;
 type Mark = keyof typeof MARKS;
 
