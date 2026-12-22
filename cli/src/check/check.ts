@@ -13,6 +13,7 @@ import type { Said } from "../verbs.ts";
 import { bookParts } from "./book.ts";
 import { copiesFor } from "./copy-of.ts";
 import { deckParts } from "./deck.ts";
+import { lessGiven } from "./given.ts";
 import { againstSource, together, type Old } from "./joined.ts";
 import { keepsSheetOf } from "./kept-sheet.ts";
 import { bytesOf, kindOf } from "./kinds.ts";
@@ -51,7 +52,7 @@ export async function* checked(kind: FileKind, old: Uint8Array | null, bytes: Ui
   for (const [part, find] of PARTS_OF[kind](old, bytes, env, limit, false).entries()) {
     const found = limit.left() <= 0 ? null : await (stopped ? readable(find) : find());
     stopped ||= stops(found);
-    yield { part, found };
+    yield { part, found: found === null ? null : await lessGiven(found, old === null ? [] : [old], env, limit) };
   }
 }
 
@@ -61,7 +62,8 @@ async function* checkedJoined(kind: FileKind, olds: readonly Old[], bytes: Uint8
   for (const part of PARTS[kind].keys()) {
     const each: (readonly Finding[] | null)[] = [];
     for (const parts of all) each.push(limit.left() > 0 ? ((await parts[part]?.()) ?? null) : null);
-    yield { part, found: together(olds, each) };
+    const found = together(olds, each);
+    yield { part, found: found === null ? null : await lessGiven(found, olds.map((o) => o.bytes), env, limit) };
   }
 }
 

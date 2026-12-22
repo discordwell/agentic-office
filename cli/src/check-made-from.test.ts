@@ -186,6 +186,22 @@ it("leaves words in their cell's own colour where a workbook that was given has 
   expect((await checked("Winter.xlsx"))[1]).toContain('"Counted in the shed" is there and nobody sees it');
 });
 
+it("says nothing of a total that is no sum of its rows where a file that was given has these figures", async () => {
+  const rents = (porch: number, total: number): string => {
+    const s = new XSheet("Rents");
+    s.line(1, 1, [{ v: "Plot" }, { v: "Rent" }]);
+    Object.entries({ Mill: 240, Porch: porch, Quay: 410, Total: total }).forEach(([plot, rent], i) => s.line(2 + i, 1, [{ v: plot }, { v: rent }]));
+    return bookFile("Rents.xlsx", [s]);
+  };
+  copyFileSync(rents(310, 960), at("Rents.xlsx"));
+  copyFileSync(wordFile("Letter.docx", para("Porch pays £1,325 from June, and all three together £2,980.")), at("Letter.docx"));
+  request();
+  copyFileSync(rents(1325, 2980), at("Rents.xlsx"));
+  expect(await checked("Rents.xlsx")).toEqual(["Rents.xlsx against the file as it was when this request came: nothing to mend found."]);
+  copyFileSync(rents(1325, 2985), at("Rents.xlsx"));
+  expect((await checked("Rents.xlsx"))[1]).toContain('"2985"');
+});
+
 it("reads no more of the folder's documents once the time a turn's end has for it is over", async () => {
   const [rules, made] = [at("Orchard.docx"), at("Orchard to send.docx")];
   copyFileSync(wordFile("Orchard.docx", RULES, para("Orchard rules")), rules);

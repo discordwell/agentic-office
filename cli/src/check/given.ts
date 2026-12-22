@@ -1,17 +1,91 @@
-// The documents that were there when a session's request came, by the copies the plugin keeps of them: what a change
-// has in common with one of them was given, and is no fault of the change.
+// The documents that were there when a session's request came, by the copies the plugin keeps of them, and the plain
+// files beside them: what a change has in common with one of them was given, and is no fault of the change.
+import { readFileSync } from "node:fs";
+import { figuresIn } from "@agentic-office/service/ao";
+import { pdfLetters, type Finding } from "@agentic-office/service/ao/check";
+import { DEFAULT_LIMITS, openPackage, packageParts, partXml } from "@agentic-office/service/core";
 import type { WorkbookModel } from "@agentic-office/service/core/sml";
+import type { Limit } from "../limit.ts";
+import { aoPorts } from "../ports.ts";
 import { modelOf } from "../xlsx/layout.ts";
-import { givenHere } from "./copy-of.ts";
+import { givenHere, givenLike, notesHere } from "./copy-of.ts";
 import { bytesOf, kindOf } from "./kinds.ts";
 
-/** Documents of a kind read whole for one line of a check. */
-const READ = 6;
+const booksOf = (bytes: Uint8Array): WorkbookModel[] => {
+  const read = modelOf(bytes);
+  return typeof read === "string" ? [] : [read.model];
+};
 
-export function givenBooks(env: NodeJS.ProcessEnv): WorkbookModel[] {
-  const books = [...givenHere(env)].filter(([was]) => kindOf(was) === "workbook").slice(0, READ);
-  return books.flatMap(([, copy]) => {
-    const read = modelOf(bytesOf(copy));
-    return typeof read === "string" ? [] : [read.model];
+export const givenBooks = (env: NodeJS.ProcessEnv): WorkbookModel[] => givenLike("workbook", env).flatMap((copy) => booksOf(bytesOf(copy)));
+
+/** The figures of a text's lines, and of each word and each cell of a line by itself, as columns stand side by side. */
+function numbersIn(text: string, cellsOf: (line: string) => readonly string[] = (line) => line.split(/[\s|]+/u)): number[] {
+  return text.split(/[\r\n]+/u).flatMap((line) => [line, ...cellsOf(line)].flatMap((t) => figuresIn(t).map((f) => Number(f.n))));
+}
+const cellsIn = (line: string): readonly string[] =>
+  (/[;\t]/u.test(line) ? line.split(/[;\t]/u) : (line.match(/"[^"]*"|[^,]+/gu) ?? [])).map((c) => c.replaceAll('"', ""));
+
+const WORDS = /^\/?(?:word\/(?:document|footnotes|endnotes|header\d*|footer\d*)|ppt\/(?:slides\/slide|notesSlides\/notesSlide)\d+)\.xml$/u;
+/** The words of a Word file or a deck, a paragraph a line. */
+function wordsOf(bytes: Uint8Array): string {
+  const read = openPackage(bytes, DEFAULT_LIMITS, ["wordprocessing", "presentation"]);
+  if (!read.ok) return "";
+  const texts = packageParts(read.doc).flatMap((p) => {
+    const xml = WORDS.test(p.name) ? partXml(read.doc, p.name) : undefined;
+    return xml?.ok === true ? [xml.xml.text] : [];
   });
+  return texts.map((t) => t.replace(/<\/\w+:p>|<\w+:(?:tab|br)\b[^>]*>/gu, "\n").replace(/<[^>]*>/gu, "")).join("\n");
+}
+
+const numbersOfBook = (m: WorkbookModel): number[] =>
+  m.sheets.flatMap((s) =>
+    s.cells.rowNumbers().flatMap((r) =>
+      s.cells.row(r).flatMap((c) => {
+        if (c.input.kind === "number") return [Math.abs(c.input.n)];
+        if (c.cached?.kind === "number") return [Math.abs(c.cached.n)];
+        return c.cached?.kind === "text" ? numbersIn(c.cached.s) : [];
+      }),
+    ),
+  );
+
+/** Every number of each file that was given, but of `olds`, one file after another. */
+async function* givenNumbers(olds: readonly Uint8Array[], env: NodeJS.ProcessEnv, limit: Limit): AsyncGenerator<readonly number[]> {
+  for (const note of notesHere(env)) yield numbersIn(readFileSync(note, "utf8"), /sv$/iu.test(note) ? cellsIn : undefined);
+  const ports = aoPorts(env, null, limit);
+  try {
+    for (const [was, copy] of givenHere(env)) {
+      const [bytes, kind] = [bytesOf(copy), kindOf(was)];
+      if (olds.some((old) => Buffer.from(old).equals(bytes))) continue;
+      if (kind === "workbook") yield booksOf(bytes).flatMap(numbersOfBook);
+      else yield numbersIn(kind === "pdf" ? await pdfLetters(bytes, ports.of("pdf").pdfium) : wordsOf(bytes));
+    }
+  } finally {
+    await ports.close();
+  }
+}
+
+/** Whether each figure stands among the numbers, or one of them rounded as the figure is. */
+const allIn = (figures: readonly string[], numbers: readonly number[]): boolean =>
+  figures.every((text) => {
+    const n = figuresIn(text)[0]?.n;
+    return n !== undefined && numbers.some((x) => Number(x.toFixed(n.split(".")[1]?.length ?? 0)) === Number(n));
+  });
+
+/** How long the files that were given are read for the totals of one part, in ms. */
+const READING_MS = 4000;
+
+/**
+ * What a check found, less each total that does not work out and whose figures all stand in one file that was given: who
+ * gave them so meant them so. `olds`: what the file is held against, which is no such file.
+ */
+export async function lessGiven(found: readonly Finding[], olds: readonly Uint8Array[], env: NodeJS.ProcessEnv, limit: Limit): Promise<readonly Finding[]> {
+  const totals = found.filter((f) => (f.figures ?? []).length > 0);
+  if (totals.length === 0) return found;
+  const given = new Set<Finding>();
+  const until = performance.now() + Math.min(READING_MS, limit.left() / 2);
+  for await (const numbers of givenNumbers(olds, env, limit)) {
+    for (const f of totals) if (allIn(f.figures ?? [], numbers)) given.add(f);
+    if (given.size === totals.length || performance.now() > until) break;
+  }
+  return found.filter((f) => !given.has(f));
 }

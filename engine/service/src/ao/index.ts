@@ -24,6 +24,7 @@ export { staleEquations } from "./stale-equations.ts";
 export {
   bookPlaces,
   deckPlaces,
+  figuresIn,
   leftIn,
   MOST_LEFT,
   pairedPlaces,

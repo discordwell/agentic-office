@@ -11,6 +11,8 @@ export interface Unsummed {
   readonly shows: string;
   readonly adds: string;
   readonly rows: readonly [first: Place, last: Place];
+  /** The total and each figure above it that is another now, as they are shown; none where no figure is. */
+  readonly figures: readonly string[];
 }
 
 const TOTAL =
@@ -94,7 +96,7 @@ export function unsummedIn(before: readonly Place[], after: readonly Place[]): U
     if (is === undefined || is.map((r) => r.text).join("\n") === was.map((r) => r.text).join("\n")) return [];
     return sumsIn(was).flatMap((s): Unsummed[] => {
       const at = is.findIndex((r) => r.id === s.total.id);
-      const had = new Set(was.map((r) => r.id));
+      const had = new Map(was.map((r) => [r.id, r]));
       // The rows that gave it, and those put in among them. A row put in over the first of them is one of them only
       // where no row of figures stands over it: a line put in over "Net" is one more that Net adds, not "To pay".
       const first = is.findIndex((r) => s.ids.includes(r.id));
@@ -112,9 +114,16 @@ export function unsummedIn(before: readonly Place[], after: readonly Place[]): U
         return [];
       const sum = rows.reduce((t, r) => t + (amount(r.cells?.[s.column]) ?? 0), 0);
       const figures = rows.map((r) => r.cells?.[s.column] ?? "");
-      return cents(sum) === cents(shown) || roundedShares(is[0]?.cells?.[s.column] ?? "", shown, sum, figures)
-        ? []
-        : [{ place, column: s.column, shows: cell.trim(), adds: digitsLike(String(cents(Math.abs(sum)) / 100), cell.trim(), by()), rows: [head, last] }];
+      if (cents(sum) === cents(shown) || roundedShares(is[0]?.cells?.[s.column] ?? "", shown, sum, figures)) return [];
+      const anew = rows.filter((r) => had.get(r.id)?.cells?.[s.column] !== r.cells?.[s.column]).map((r) => r.cells?.[s.column] ?? "");
+      const isNew = anew.length > 0 || s.total.cells?.[s.column] !== cell;
+      return [
+        {
+          ...{ place, column: s.column, shows: cell.trim(), rows: [head, last] },
+          adds: digitsLike(String(cents(Math.abs(sum)) / 100), cell.trim(), by()),
+          figures: isNew ? [cell, ...anew] : [],
+        },
+      ];
     });
   });
 }

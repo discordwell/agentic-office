@@ -30,6 +30,8 @@ export interface Untrue {
   readonly line: string;
   /** Said however many others there are, as another line of the receipt was left out for it. */
   readonly always?: boolean;
+  /** Of a total that is no sum any more, the figures the work wrote, with the total: no fault where they were given so. */
+  readonly figures?: readonly string[];
 }
 
 /** Lines a receipt says; the rest are counted. */
@@ -127,13 +129,13 @@ const GIVEN = "Put right the one that is wrong, or, if these figures were given 
 
 const capital = (s: string): string => s.slice(0, 1).toUpperCase() + s.slice(1);
 
-function sumUntrue({ place, column, shows, adds, rows: [first, last] }: Unsummed): Untrue {
+function sumUntrue({ place, column, shows, adds, rows: [first, last], figures }: Unsummed): Untrue {
   const at = where({ place, at: place.text.lastIndexOf(shows), text: shows }, column);
   const [top, end] = [atCell(first, column), atCell(last, column)];
   // Rows no reader can tell apart by their place are those right above the total.
   const rows = top === end ? "the rows above it" : `the rows from ${top} to ${end}`;
   const was = `was the sum of ${rows} and no longer is: they add up to ${adds}`;
-  return { key: `sum ${place.id} ${shows}`, at, seen: `"${shows}" ${was}`, fix: GIVEN, rank: 1, line: `"${shows}" in ${at} ${was}. ${GIVEN}.` };
+  return { key: `sum ${place.id} ${shows}`, at, seen: `"${shows}" ${was}`, fix: GIVEN, rank: 1, line: `"${shows}" in ${at} ${was}. ${GIVEN}.`, figures };
 }
 
 function madeUntrue({ place, at: from, column, shows, was, now, makes }: Unmade): Untrue {

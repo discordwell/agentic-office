@@ -1,7 +1,7 @@
 // A document as it was when a session's request came, by the copy the plugin's hooks keep of it until the session
 // ends (plugin/hooks/start.sh, which says what stands where): what ao check holds it against, and ao look goes by,
 // where the document has no folder.
-import { appendFileSync, existsSync, readdirSync, readFileSync } from "node:fs";
+import { appendFileSync, existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
 import { pathsOf, type Paths } from "@agentic-office/host/state";
 import { aoFolders } from "../../build/assets.ts";
@@ -37,10 +37,25 @@ export function keptIn(dir: string): Map<string, string> {
   return new Map(all.filter((e) => e.isFile()).map((e) => join(e.parentPath, e.name)).map((at) => [at.slice(was.length), at]));
 }
 
+/** A plain file that a person writes figures in, and the most one of them holds. */
+const NOTE = /\.(?:csv|tsv|txt|md|eml|json)$/iu;
+const NOTE_BYTES = 1_000_000;
+
 /** Every document that was there when this session's request came, by its path, with the copy that is kept of it. */
 export function givenHere(env: NodeJS.ProcessEnv): Map<string, string> {
   const dir = ownCopies(env);
   return dir === null ? new Map() : keptIn(dir);
+}
+
+/** The plain files of the folders a session works in that were there when its request came: no copy is kept of these. */
+export function notesHere(env: NodeJS.ProcessEnv): string[] {
+  const dir = ownCopies(env);
+  if (dir === null) return [];
+  const came = statSync(join(dir, "at")).mtimeMs;
+  return linesIn(join(dir, "in")).flatMap((folder) => {
+    const files = statSync(folder, { throwIfNoEntry: false })?.isDirectory() === true ? readdirSync(folder, { withFileTypes: true }) : [];
+    return files.filter((e) => e.isFile() && NOTE.test(e.name)).map((e) => join(folder, e.name)).filter((at) => statSync(at).mtimeMs <= came && statSync(at).size <= NOTE_BYTES);
+  });
 }
 
 export interface Copy {
@@ -53,10 +68,8 @@ export interface Copy {
 const OTHERS = 10;
 
 /** The documents of a kind that lay there when this session's request came, as they were, the first of many. */
-export function givenLike(kind: FileKind, env: NodeJS.ProcessEnv): readonly string[] {
-  const dir = ownCopies(env);
-  return dir === null ? [] : [...keptIn(dir)].flatMap(([was, at]) => (kindOf(was) === kind ? [at] : [])).slice(0, OTHERS);
-}
+export const givenLike = (kind: FileKind, env: NodeJS.ProcessEnv): readonly string[] =>
+  [...givenHere(env)].flatMap(([was, at]) => (kindOf(was) === kind ? [at] : [])).slice(0, OTHERS);
 
 /** The copies to hold a document against: its own, with those of the documents joined into it, or for a new one those of
  *  the documents it was made from. */
