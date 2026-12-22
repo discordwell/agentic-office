@@ -11,7 +11,7 @@ import { isDeletion, type Change, type Problem } from "./change.ts";
 import { COMES } from "./comes.ts";
 import { cardsOf, ownBox } from "./group-cards.ts";
 import type { CopiedPieces } from "./repeats.ts";
-import { unitsOf } from "./waits.ts";
+import { anchorsUnder, unitsOf } from "./waits.ts";
 
 const meets = (a: InchBox, b: InchBox): boolean =>
   a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
@@ -78,6 +78,8 @@ interface NewLine {
   /** The group a new piece's line is under, by anchor; null at the slide's top level. */
   readonly group: string | null;
   readonly words: ReadonlySet<string>;
+  /** The anchors on the lines under a new piece's: the paragraphs and rows it takes from where they stood. */
+  readonly under?: readonly string[];
 }
 
 /** Each piece of a slide with the group it is a member of. */
@@ -97,7 +99,7 @@ function newLines(now: SlideDoc): NewLine[] {
   const out: NewLine[] = [
     ...now.pieces
       .filter((p) => p.anchor === null)
-      .map((p) => ({ line: p.line, piece: newOf(p), group: null, words: new Set(wordsOf(p)) })),
+      .map((p) => ({ line: p.line, piece: newOf(p), group: null, words: new Set(wordsOf(p)), under: anchorsUnder([p]) })),
     ...allPieces(now.pieces).filter((p) => p.anchor !== null && isGroup(p)).flatMap(newMembers),
   ];
   for (const p of allPieces(now.pieces).filter((x) => x.anchor !== null && !isGroup(x))) {
@@ -137,12 +139,20 @@ export function waitingForNew(
 ): Change[] {
   const deleted = deletedIn(changes);
   const by: By = new Map();
+  const under: By = new Map();
   const add = (n: NewLine, a: string): void => {
     const k = keyOf({ file, line: n.line });
     by.set(k, [...(by.get(k) ?? []), a]);
   };
+  // The lines that a change writes: not the base's that a deletion names, nor the one the slide's order starts at.
+  const written = new Set(
+    changes.flatMap((c) => (c.at.file === file && !isDeletion(c) && c.stack === undefined ? [c.at.line, ...(c.at.lines ?? [])] : [])),
+  );
   const olds = withGroups(base.pieces).filter((x) => x.piece.anchor !== null && deleted.has(x.piece.anchor));
   for (const n of newLines(now)) {
+    // A piece that is added takes what stands under its line though a word of the line is refused.
+    if (written.has(n.line)) under.set(keyOf({ file, line: n.line }), [...(n.under ?? [])]);
+    else for (const a of n.under ?? []) add(n, a);
     for (const { piece: old, group } of olds) {
       const inPlace = n.piece === null || n.group !== group ? null : replaces(old, n.piece);
       if (inPlace ?? wordsOf(old).some((t) => n.words.has(t))) add(n, old.anchor ?? "");
@@ -150,7 +160,7 @@ export function waitingForNew(
     for (const x of allPieces(base.pieces).flatMap((p) => p.paras))
       if (x.anchor !== null && deleted.has(x.anchor) && n.words.has(plain(x.text))) add(n, x.anchor);
   }
-  return waitFor(by, changes, problems, from);
+  return waitFor(by, changes, problems, from, under);
 }
 
 /** A slide that stays: its file, the base's and the agent's. */
@@ -204,9 +214,12 @@ export function waitingElsewhere(
   return waitFor(by, changes, problems, 0);
 }
 
-/** The changes with each deletion `by` names waiting for its line, which carries it and whose refusals hold it. */
-function waitFor(by: By, changes: readonly Change[], problems: Problem[], from: number): Change[] {
-  if (by.size === 0) return [...changes];
+/**
+ * The changes with each deletion `by` names waiting for its line, which carries it and whose refusals hold it; a line's
+ * own change carries what `under` names too.
+ */
+function waitFor(by: By, changes: readonly Change[], problems: Problem[], from: number, under: By = new Map()): Change[] {
+  if (by.size === 0 && under.size === 0) return [...changes];
   const replaced = new Set([...by.values()].flat());
   // A line of a block, as an item of a pieces block, holds what the block's own line does.
   const of = (at: Change["at"]): string[] | undefined => {
@@ -226,7 +239,7 @@ function waitFor(by: By, changes: readonly Change[], problems: Problem[], from: 
     if (isDeletion(c))
       return c.tool === "doc.delete" && replaced.has(own) ? { ...c, waits: [...(c.waits ?? []), own] } : c;
     // A new piece's follow-ups (its facts once it is made) carry nothing: its add holds its words.
-    const carried = c.after === null ? of(c.at) : undefined;
+    const carried = c.after === null ? (of(c.at) ?? under.get(keyOf(c.at))) : undefined;
     return carried === undefined ? c : { ...c, carries: [...(c.carries ?? []), ...carried] };
   });
 }

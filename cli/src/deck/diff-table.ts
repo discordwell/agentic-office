@@ -74,6 +74,8 @@ interface TableCtx {
   readonly now: PieceNode;
   readonly cells: ReadonlyMap<string, CellBase>;
   readonly cellsNow: ReadonlyMap<string, string>;
+  /** The anchors that stand on lines where none is read: their rows stay. */
+  readonly typed: ReadonlySet<string>;
   /** The cells a new row's or column's were copied from with their anchors (repeats.ts). */
   readonly copied: CopiedCells;
   /** The columns of the deck's tables whose cells' colours go with their words. */
@@ -270,7 +272,7 @@ function rowOps(
   );
   for (const r of base) {
     const cell = namer(r.cells.filter((_, k) => !lost.includes(k)));
-    if (cell?.anchor == null || r.cells.some((x) => x.anchor !== null && present.has(x.anchor)))
+    if (cell?.anchor == null || r.cells.some((x) => x.anchor !== null && (present.has(x.anchor) || c.typed.has(x.anchor))))
       continue;
     out.push(rowDeleted(c, r, cell, cell.anchor));
   }

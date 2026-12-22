@@ -54,6 +54,8 @@ export interface PieceCtx extends ImageCtx {
   readonly cells: ReadonlyMap<string, CellBase>;
   /** Each cell anchor on a row line of the folder now, with the piece the line is under (diff-table.ts cellsUnder). */
   readonly cellsNow: ReadonlyMap<string, string>;
+  /** The anchors that stand on lines where none is read (still-typed.ts). */
+  readonly typed: ReadonlySet<string>;
   /** The cells a new row's or column's were copied from with their anchors (repeats.ts). */
   readonly copied: CopiedCells;
   /** The columns of the base's tables whose cells' colours go with their words (states.ts). */

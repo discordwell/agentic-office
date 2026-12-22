@@ -36,7 +36,7 @@ export function untakenOnce(problems: readonly Problem[]): Problem[] {
   return problems.map((p) => {
     if (p.untaken === undefined) return p;
     const like = by.get(keyOf(p)) ?? [];
-    if (like.length === 1 && p.untaken.alone !== undefined) return { at: p.at, why: p.untaken.alone };
+    if (like.length === 1 && p.untaken.alone !== undefined) return { at: p.at, why: p.untaken.alone, ...(p.holds === undefined ? {} : { holds: p.holds }) };
     return { ...p, why: whyOf({ words: like.flatMap((x) => x.untaken?.words ?? []), of: p.untaken.of }) };
   });
 }

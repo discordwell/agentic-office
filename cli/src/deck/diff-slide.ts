@@ -32,8 +32,6 @@ import { wholeCopies, type WholeCtx } from "./whole-copy.ts";
 export interface SlideCtx extends PieceCtx, WholeCtx {
   /** Where each piece is now, by anchor: the file it is in. */
   readonly piecesNow: ReadonlyMap<string, string>;
-  /** The anchors that stand on lines where none is read (still-typed.ts). */
-  readonly typed: ReadonlySet<string>;
   /** The pieces whose lines stand on a new or a copied slide's file, by anchor. */
   readonly onNew: ReadonlySet<string>;
   /** Each base piece's slide, by anchor. */
