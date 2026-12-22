@@ -54,6 +54,26 @@ const TABLE = [
   "O5: 100",
 ];
 
+/** Sheet "Pieces": a list out of order, and a VLOOKUP in it for the value itself, as LibreOffice writes one. */
+function pieces(): string {
+  const s = new XSheet("Pieces");
+  s.line(1, 1, [{ v: "Piece" }, { v: "Fee" }, null, { v: "Wanted" }, { v: "Fee" }]);
+  [["tube", 6.8], ["card", 1.1], ["parcel", 3.4]].forEach((r, k) => s.line(k + 2, 1, r.map((v) => ({ v }))));
+  s.put(2, 4, { v: "card" });
+  s.put(2, 5, { f: "VLOOKUP(D2,$A$2:$B$4,2,FALSE())", v: 1.1 });
+  return bookFile("Pieces.xlsx", [s]);
+}
+
+it("a lookup that ends in FALSE() is for the value itself, and its value is stored after a save that changed the fee", async () => {
+  const file = pieces();
+  await runAo(["open", file], NO_RENDERER);
+  const path = join(`${file}.ao`, "sheets", "Pieces.md");
+  writeFileSync(path, readFileSync(path, "utf8").replace("card | 1.1", "card | 1.3"));
+  const saved = await runAo(["save", file], NO_RENDERER);
+  expect(saved.text).toContain("E2 1.1 → 1.3");
+  expect(saved.text).not.toContain("no stored value");
+});
+
 describe("a lookup of the nearest value typed new", () => {
   it.each<readonly [string, string, number | string]>([
     ["VLOOKUP over whole columns", "VLOOKUP(350,A:B,2,TRUE)", 1.9],

@@ -2,7 +2,7 @@
 // name puts them, a list in braces, and values written out.
 import type { CellValue } from "@agentic-office/contracts";
 import type { CellAt, RangeAt } from "@agentic-office/types";
-import type { FormulaNode, SheetNames, Tokens } from "../formula/index.ts";
+import { functionName, type FormulaNode, type SheetNames, type Tokens } from "../formula/index.ts";
 import { refOf } from "../formula/read.ts";
 import type { CellModel, WorkbookModel } from "../sml/index.ts";
 import { sheetNamesOf } from "./affected.ts";
@@ -70,11 +70,16 @@ export function numberOf(n: FormulaNode, t: Tokens): number | null {
   return k?.kind === "number" ? Number(t.text.slice(k.start, k.end)) : null;
 }
 
-/** A value the formula writes out: a number, a text, TRUE or FALSE; null for anything else. */
+const CALLED: Readonly<Record<string, boolean>> = { TRUE: true, FALSE: false };
+
+/** A value the formula writes out: a number, a text, TRUE or FALSE, as TRUE() and FALSE() too; null for anything else. */
 export function literalValue(n: FormulaNode, t: Tokens): CellValue | null {
   const number = numberOf(n, t);
   if (number !== null) return { kind: "number", n: number };
   const x = inner(n);
+  // LibreOffice writes a workbook's TRUE and FALSE as calls.
+  const called = x.kind === "call" && x.args.length === 0 ? CALLED[functionName(x.name)] : undefined;
+  if (called !== undefined) return { kind: "bool", b: called };
   const k = x.kind === "leaf" ? t.list[x.from] : undefined;
   if (k?.kind === "string")
     return { kind: "text", s: t.text.slice(k.start + 1, k.end - 1).replaceAll('""', '"') };
