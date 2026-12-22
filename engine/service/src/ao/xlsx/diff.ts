@@ -26,6 +26,7 @@ import { ownFact } from "./layout-lines.ts";
 import { laterLines } from "./later-lines.ts";
 import { listsBeside, type Unwritten } from "./lists-beside.ts";
 import { namedTwice } from "./named-twice.ts";
+import { onHiddenGone, onHiddenLine } from "./hidden-lines.ts";
 import { keyed, lineKey, namesAdded, newKey, onNewLine, stayNote } from "./new-lines.ts";
 import { headRead, headsOf } from "./own-lines.ts";
 import { filledByLine, fillParts, leftToLine, rowLines } from "./own-values.ts";
@@ -205,6 +206,7 @@ function onLine(c: Ctx, p: Parsed, text: string, heads: ReadonlySet<string>): vo
   else if (p.kind === "structure") onStructure(c, p, text);
   else if (p.kind === "sort")
     c.sorts.push({ sheet: c.sheet, ask: p.ask, from: { file: c.path, lines: [p.line], before: "", after: text.trim() } });
+  else if ((p.kind === "unknown" || p.kind === "fact") && onHiddenLine(c, p)) return;
   else if (p.kind === "unknown") problem(c, p, p.text, p.why);
   else if (p.kind === "fact" && !ownFact(p.text, heads))
     if (!onFilterLine(c, p)) {
@@ -325,6 +327,7 @@ export function sheetEdits(
   laterLines(c);
   removed(c);
   onFilterGone(c, lines);
+  onHiddenGone(c, lines);
   wordsTaken(c, writtenWhole(c));
   inDeletedLines(c);
   splitMerges(c);

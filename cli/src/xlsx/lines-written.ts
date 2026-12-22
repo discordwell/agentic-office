@@ -39,7 +39,7 @@ const shortText = (s: string): string => (s.length > 70 ? `${s.slice(0, 67)}…`
  * " (sheet Sheet1)", by the name `named` gives it.
  */
 const onSheet = (e: SheetEdit, many: boolean, named = (s: string): string => s): string =>
-  many && e.kind === "look" && e.from.file === "format.md" ? ` (sheet ${named(e.sheet)})` : "";
+  many && (e.kind === "look" || e.kind === "lines") && e.from.file === "format.md" ? ` (sheet ${named(e.sheet)})` : "";
 
 /** Ranges by name, the first three and a count of the rest. */
 const cellsNamed = (ranges: readonly string[]): string =>
@@ -126,6 +126,8 @@ function writtenText(
           : `; chart ${n} moved from ${was} to ${e.item.at}`;
       return shortText(f.after === "" ? `${f.before} removed` : f.after) + moved;
     }
+    case "lines":
+      return shortText(f.after);
     case "tab":
     case "view":
     case "rule":

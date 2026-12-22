@@ -3,9 +3,9 @@
 // is moved only where its words are plainly of the other file: a sheet's range line would write `table Fees` into every
 // cell of its range, while `B4: bold` alone may be what a cell is to say, and stays.
 import { parseA1 } from "@agentic-office/types";
-import { borderTyped } from "./borders.ts";
 import { bookWords } from "./book-lines.ts";
 import { propOf } from "./look-props.ts";
+import { plainlyTyped } from "./look-words.ts";
 import { ruleOfWords } from "./rule-words.ts";
 import { SHOWN_ONLY } from "./shown.ts";
 import { noneOf } from "./taken-off.ts";
@@ -26,16 +26,16 @@ const WIDTH =
   /^(?:col(?:umn)?s? )?([A-Z]{1,3})(?:(?::| to |-)([A-Z]{1,3}))?:? (?:width:? |is |wide )?(\d+(?:\.\d+)?|fit)(?: wide| characters?)?$/iu;
 /** Words that are of a look and nothing else, whatever the cell. */
 const PLAINLY =
-  /^(?:(?:fill|color) [0-9A-F]{6}|align (?:left|center|right)|like (?:\S+!)?[A-Z]{1,3}\d+|number \S*[#0@%]\S*|(?:top|bottom) border.*|border (?:thin|medium|thick|double).*)$/iu;
+  /^(?:(?:fill|color) [0-9A-F]{6}|align (?:left|center|right)|vertical (?:top|center|middle)|like (?:\S+!)?[A-Z]{1,3}\d+|number \S*[#0@%]\S*|(?:top|bottom) border.*|border (?:thin|medium|thick|double).*)$/iu;
 /** Words of a look that no save of a range writes as text: they are refused in format.md where it takes none. */
-const NEAR = /^(?:merged?|unmerged?|hidden|filter(?: buttons)?|autofilter|(?:height|width|rotate|vertical) \S+)$/iu;
+const NEAR = /^(?:merged?|unmerged?|hidden|filter(?: buttons)?|autofilter|(?:height|width|rotate) \S+)$/iu;
 
 const partsOf = (words: string): string[] => words.split(" · ").map((w) => w.trim());
 const isLook = (word: string): boolean =>
   noneOf(word) !== null ||
   SHOWN_ONLY.test(word) ||
   NEAR.test(word) ||
-  borderTyped(word).every((w) => SHOWN_ONLY.test(w) || propOf(w, true, {}) === null);
+  plainlyTyped(word).every((w) => SHOWN_ONLY.test(w) || propOf(w, true, {}) === null);
 
 /** `A:C 12`, a word of a widths line, from the ways one is typed; null for other words. */
 function widthTyped(t: string): string | null {
@@ -46,6 +46,8 @@ function widthTyped(t: string): string | null {
   const cols = a.toUpperCase() === z.toUpperCase() ? a : `${a}:${z}`;
   return `${cols.toUpperCase()} ${n.toLowerCase()}`;
 }
+
+const HEIGHTS = /^(?:row )?heights?:? (?=(?:rows? )?\d+(?:(?: to |[:-])\d+)? (?:fit|\d))/iu;
 
 /** A widths line of format.md, from the ways one is typed; null for a line of another kind. */
 function widthsTyped(t: string): string | null {
@@ -88,7 +90,7 @@ export function fromSheetFile(line: string): Elsewhere | null {
   if (RULE.test(t)) return inFormat(t);
   const table = TABLE.exec(t);
   if (table !== null) return inFormat(`${table[2]}: table${table[1] === undefined ? "" : ` ${table[1]}`}`);
-  const widths = widthsTyped(t);
+  const widths = widthsTyped(t) ?? (HEIGHTS.test(t) ? `heights: ${t.replace(HEIGHTS, "")}` : null);
   if (widths !== null) return inFormat(widths);
   const m = ADDRESS.exec(t);
   const look = m === null ? null : lookTyped(m[1] ?? "", m[2] ?? "");
@@ -104,8 +106,8 @@ export function fromFormatFile(line: string): Elsewhere | null {
   const t = line.trim();
   if (CHART.test(t)) return { place: "charts.md", text: t };
   if (/^\$?[A-Z]{1,3}\$?\d+(?::\$?[A-Z]{1,3}\$?\d+)?: =\S/iu.test(t)) return { place: "sheet", text: t };
-  if (/^widths: /u.test(t)) return null;
-  const widths = widthsTyped(t);
+  if (/^(?:widths|heights): /u.test(t)) return null;
+  const widths = widthsTyped(t) ?? (HEIGHTS.test(t) ? `heights: ${t.replace(HEIGHTS, "")}` : null);
   if (widths !== null) return inFormat(widths);
   const book = ADDRESS.test(t) ? null : bookWords(t);
   return book === null ? null : { place: "book.md", text: book };

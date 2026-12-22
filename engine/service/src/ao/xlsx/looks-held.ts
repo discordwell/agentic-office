@@ -31,6 +31,9 @@ function asked(t: FormatTargetInput): Map<string, string> {
       out.set(kind, v === null || (kind === "color" && v === "000000") ? "" : `${kind} ${v.toUpperCase()}`);
   }
   if (t.align !== undefined) out.set("align", `align ${t.align}`);
+  if (t.underline !== undefined) out.set("underlined", t.underline ? "underlined" : "");
+  if (t.strike !== undefined) out.set("struck", t.strike ? "struck through" : "");
+  if (t.vertical !== undefined) out.set("vertical", t.vertical === "bottom" ? "" : `vertical ${t.vertical}`);
   return out;
 }
 

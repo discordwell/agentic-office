@@ -83,6 +83,12 @@ function askOf(
         return range === null || t.width === undefined ? [] : [{ range, width: t.width }];
       }),
     ),
+    lines: ops.flatMap(({ op }) =>
+      (op.lines ?? []).flatMap((l) => {
+        const range = through(l.range, changes);
+        return range === null ? [] : [{ ...l, range }];
+      }),
+    ),
     freezes: ops.flatMap(({ op }) => (op.freeze === undefined ? [] : [op.freeze])),
     prints: ops.flatMap(({ op }) => (op.print === undefined ? [] : [op.print])),
     shown,
@@ -95,6 +101,7 @@ const round = (w: number): number => Math.round(w * 100) / 100;
 function heightFacts(p: SheetLayoutPlan, sheet: string): SheetLayoutFact[] {
   const out: Extract<SheetLayoutFact, { fact: "height" }>[] = [];
   for (const r of p.heights ?? []) {
+    if (r.by !== undefined) continue;
     const last = out.at(-1);
     if (last !== undefined && last.to === r.to && last.from === r.from)
       out[out.length - 1] = { ...last, rows: [...last.rows, r.row] };
@@ -215,8 +222,9 @@ function written(
     const widths = new Map(p.widths.map((c) => [c.col, c.to]));
     const heights = new Map((p.heights ?? []).map((r) => [r.row, r]));
     const frozen = p.frozen === undefined ? undefined : (p.frozen.to ?? { rows: 0, cols: 0 });
-    if (widths.size > 0 || heights.size > 0 || frozen !== undefined)
-      edits.push(layoutEdit(start.doc, sheet, widths, frozen, heights));
+    const hidden = p.hidden ?? [];
+    if (widths.size > 0 || heights.size > 0 || hidden.length > 0 || frozen !== undefined)
+      edits.push(layoutEdit(start.doc, sheet, widths, frozen, heights, hidden));
   }
   const r = replaceParts(start.doc, edits);
   if (!r.ok) return fault(`layout_write: ${r.refusal.reason}: ${r.refusal.detail}`);
@@ -340,6 +348,7 @@ export function layoutPhase(
       ...(p.heights === undefined
         ? {}
         : { heights: p.heights.map((r) => ({ row: r.row, height: r.to })) }),
+      ...(p.hidden === undefined ? {} : { hidden: p.hidden }),
       ...(p.frozen === undefined ? {} : { frozen: p.frozen.to }),
       ...(p.print === undefined ? {} : { print: p.print.to }),
     })),

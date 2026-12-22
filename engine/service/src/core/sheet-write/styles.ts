@@ -37,7 +37,7 @@ const AFTER_NUMFMTS = [
 ];
 const FONT_TAIL = ["sz", "color", "name", "family", "charset", "scheme"];
 /** The properties a font holds. */
-const FONT_PROPS = ["bold", "italic", "color", "size"] as const;
+const FONT_PROPS = ["bold", "italic", "color", "size", "underline", "strike", "font"] as const;
 /** The horizontal alignments an indent applies to (ECMA-376 Part 1, 18.18.40). */
 const INDENTED: readonly string[] = ["left", "right", "distributed"];
 /** A font's children in the order the code here writes them, and those each part of a look names. */
@@ -114,6 +114,8 @@ export class StyleWriter {
     };
     flag("b", props.bold, ["i", "strike", "u", ...FONT_TAIL]);
     flag("i", props.italic, ["strike", "u", ...FONT_TAIL]);
+    flag("strike", props.strike, ["u", ...FONT_TAIL]);
+    flag("u", props.underline, FONT_TAIL);
     if (props.color !== undefined) {
       const argb = props.color === null ? null : argbOf(props.color);
       f = withKid(
@@ -125,6 +127,11 @@ export class StyleWriter {
     }
     if (props.size !== undefined)
       f = withKid(f, "sz", el("sz", { val: String(props.size) }), FONT_TAIL.slice(1));
+    // A theme's font goes by the theme's name for it, which another font drops, and its family and script with it.
+    if (props.font !== undefined) {
+      f = withKid(f, "name", el("name", { val: props.font }), FONT_TAIL.slice(FONT_TAIL.indexOf("name") + 1));
+      for (const kin of ["family", "charset", "scheme"]) f = withKid(f, kin, null);
+    }
     return this.index(this.fonts, f);
   }
 
@@ -171,10 +178,11 @@ export class StyleWriter {
   }
 
   private aligned(x: El, props: FormatProps): El {
-    if (props.align === undefined && props.wrap === undefined && props.indent === undefined) return x;
+    if ([props.align, props.wrap, props.indent, props.vertical].every((v) => v === undefined)) return x;
     let a = x.kids.find((k) => k.name === "alignment") ?? el("alignment");
     if (props.align !== undefined) a = withAttr(a, "horizontal", props.align);
     if (props.wrap !== undefined) a = withAttr(a, "wrapText", props.wrap ? "1" : null);
+    if (props.vertical !== undefined) a = withAttr(a, "vertical", props.vertical === "bottom" ? null : props.vertical);
     if (props.indent !== undefined) {
       a = withAttr(a, "indent", props.indent > 0 ? String(props.indent) : null);
       // An indent is from a side: text aligned to neither is aligned left with it, as Excel's Increase Indent does.

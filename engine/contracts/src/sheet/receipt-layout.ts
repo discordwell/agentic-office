@@ -211,6 +211,8 @@ export interface LayoutEffect {
   readonly widths: readonly { readonly col: number; readonly width: number }[];
   /** Rows the batch heightened, in points. */
   readonly heights?: readonly { readonly row: number; readonly height: number }[];
+  /** Rows and columns the batch hid, or showed again. */
+  readonly hidden?: readonly { readonly axis: "rows" | "cols"; readonly line: number; readonly hidden: boolean }[];
   /** Set when the batch froze or unfroze the panes; null is not frozen. */
   readonly frozen?: { readonly rows: number; readonly cols: number } | null;
   /** Set when the batch changed how the sheet prints. */
@@ -236,6 +238,7 @@ export const LayoutEffectSchema: Schema<LayoutEffect> = z.strictObject({
   sheet: SheetKeySchema,
   widths: z.array(z.strictObject({ col: line, width: z.number().min(0) })),
   heights: opt(z.array(z.strictObject({ row: line, height: z.number().min(0) }))),
+  hidden: opt(z.array(z.strictObject({ axis: z.enum(["rows", "cols"]), line, hidden: z.boolean() }))),
   frozen: opt(
     z.nullable(z.strictObject({ rows: z.number().int().min(0), cols: z.number().int().min(0) })),
   ),

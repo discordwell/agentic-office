@@ -300,6 +300,10 @@ const props = {
   size: opt(z.number().min(1).max(409)),
   indent: opt(z.number().int().min(0).max(250)),
   border: opt(z.union([z.boolean(), BorderLinesSchema])),
+  underline: opt(z.boolean()),
+  strike: opt(z.boolean()),
+  font: opt(z.string().min(1).max(31)),
+  vertical: opt(z.enum(["top", "center", "bottom"])),
 };
 /** The widest column a width target sets, in characters, as Excel's widest column. */
 export const WIDEST_COLUMN = 255;

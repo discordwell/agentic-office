@@ -18,6 +18,8 @@ export interface RowChange {
   readonly from: number | null;
   readonly to: number;
   readonly custom: boolean;
+  /** The batch asks for it: the height it names, or one that fits the row's text. */
+  readonly by?: "set" | "fit";
 }
 /** Excel's tallest row, in points. */
 const MAX_HEIGHT = 409;
@@ -82,7 +84,7 @@ function linePoints(model: WorkbookModel, sheet: SheetModel, font: { readonly na
 }
 
 /** The height a wrapped cell's text needs; null for a cell that does not wrap, is empty or sits in a hidden row. */
-function heightNeed(
+export function heightNeed(
   model: WorkbookModel,
   sheet: SheetModel,
   c: CellModel,

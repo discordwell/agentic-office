@@ -14,6 +14,8 @@ const NONE: { readonly [word: string]: string } = {
   underline: "underlined",
   underlined: "underlined",
   strike: "struck",
+  strikethrough: "struck",
+  vertical: "vertical",
   "struck through": "struck",
   border: "border",
   borders: "border",
@@ -27,7 +29,10 @@ const NONE: { readonly [word: string]: string } = {
   "number format": "number",
 };
 /** The kinds a save takes off by the word alone, whatever the cells show. */
-const BY_WORD: readonly string[] = ["border", "bold", "italic", "wrap", "color", "fill", "number"];
+const BY_WORD: readonly string[] = ["border", "bold", "italic", "underlined", "struck", "wrap", "color", "fill", "number", "vertical"];
+
+/** A kind as the word a look line has for it. */
+const wordOf = (kind: string): string => (kind === "struck" ? "struck through" : kind);
 
 /** The kind of word `no size` takes off; null for a word that takes none off. */
 export const noneOf = (word: string): string | null =>
@@ -68,5 +73,5 @@ export function takenOff(r: Line, plain: boolean, reads: readonly Line[], shown:
   const [stated, none] = [r.words.map(kindOf), kindsOf(r.none)];
   const all = plain ? words.filter((w) => byName(w) && !stated.includes(kindOf(w))) : [];
   const named = words.filter((w) => none.includes(kindOf(w)));
-  return [...new Set([...all, ...named, ...none.filter((k) => BY_WORD.includes(k))])];
+  return [...new Set([...all, ...named, ...none.filter((k) => BY_WORD.includes(k)).map(wordOf)])];
 }

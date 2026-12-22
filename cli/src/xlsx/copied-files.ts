@@ -136,13 +136,14 @@ const linesIn = (text: string, sheet: string): string[] => {
   return s === null ? [] : lines.slice(s.at + 1, s.at + s.n).filter((l) => l.trim() !== "");
 };
 
-/** A `widths` line with the columns the agent's line names over the copy's. */
-function widthsOver(fresh: string, mine: string): string {
-  const words = (l: string): string[] => l.replace(/^widths:?\s*/iu, "").split(" · ");
+const OF_LINES = /^(?:widths|heights):?\s*/iu;
+/** A `widths` or a `heights` line with the columns or rows the agent's line names over the copy's. */
+function sizesOver(fresh: string, mine: string): string {
+  const words = (l: string): string[] => l.replace(OF_LINES, "").split(" · ");
   const cols = (w: string): string => (w.split(" ")[0] ?? "").toUpperCase();
   const own = words(mine);
   const named = new Set(own.map(cols));
-  const head = /^widths:?\s*/iu.exec(fresh)?.[0] ?? "widths: ";
+  const head = OF_LINES.exec(fresh)?.[0] ?? "widths: ";
   return head + [...words(fresh).filter((w) => !named.has(cols(w))), ...own].join(" · ");
 }
 
@@ -168,7 +169,7 @@ export function sectionOver(
     const key = lineKey(l);
     const at = key === null || key === "" ? -1 : section.findIndex((x) => lineKey(x) === key);
     if (at < 0) section.push(l);
-    else section[at] = key === "WIDTHS" ? widthsOver(section[at] ?? "", l) : l;
+    else section[at] = key === "WIDTHS" || key === "HEIGHTS" ? sizesOver(section[at] ?? "", l) : l;
   }
   if (section.length === 0) return mine;
   const lines = mine.replace(/\n+$/u, "").split("\n");

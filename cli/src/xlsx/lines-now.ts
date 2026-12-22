@@ -65,7 +65,7 @@ export function lookLine(f: Folders | undefined, e: SheetEdit, many: boolean): s
   if (e.kind !== "look" || e.from.gone === true || first === undefined || e.from.lines.length > 1) return null;
   const mine = placed(f?.wrote.get(e.from.file) ?? "")[first - 1];
   const text = mine?.text.trim() ?? "";
-  if (text === "" || text.startsWith("widths")) return null;
+  if (text === "" || /^(?:widths|heights)/u.test(text)) return null;
   const under = many && mine?.under != null ? `, under ${mine.under}` : "";
   return `${nowAt(f, e.from.file, first)}${under}: ${text}`;
 }

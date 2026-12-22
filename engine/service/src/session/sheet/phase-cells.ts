@@ -78,6 +78,7 @@ function cellCount(op: CellOp): number {
 export const setsLayout = (op: CellOp): boolean =>
   op.op === "format" &&
   (op.freeze !== undefined ||
+    op.lines !== undefined ||
     op.print !== undefined ||
     op.targets.some((t) => t.width !== undefined || t.table !== undefined));
 

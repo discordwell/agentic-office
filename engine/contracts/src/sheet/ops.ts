@@ -138,7 +138,9 @@ function formatKey(op: FormatCells): unknown[] {
     ...(t.table === undefined ? [] : [["table", t.table.name, t.table.style]]),
   ]);
   const f = op.freeze;
-  const base = f === undefined ? [op.op, targets] : [op.op, targets, [f.sheet, f.rows, f.cols]];
+  const panes = f === undefined ? [op.op, targets] : [op.op, targets, [f.sheet, f.rows, f.cols]];
+  const lines = op.lines?.map((l) => [range(l.range), "height" in l ? l.height : l.hidden]);
+  const base = lines === undefined ? panes : [...panes, ["lines", lines]];
   const rules =
     op.rules === undefined
       ? []
@@ -241,6 +243,10 @@ const propsSchema = z.strictObject({
   size: opt(z.number().min(1).max(409)),
   indent: opt(z.number().int().min(0).max(250)),
   border: opt(z.union([z.boolean(), BorderLinesSchema])),
+  underline: opt(z.boolean()),
+  strike: opt(z.boolean()),
+  font: opt(z.string().min(1).max(31)),
+  vertical: opt(z.enum(["top", "center", "bottom"])),
 });
 const widthSchema = z.union([z.number().min(1).max(255), z.literal("fit")]);
 const seriesSchema = z.strictObject({
@@ -331,6 +337,14 @@ export const SheetOpSchema: Schema<SheetOp> = z.discriminatedUnion("op", [
         z.strictObject({ range: RangeAtSchema, width: widthSchema, table: opt(tableSchema) }),
         z.strictObject({ range: RangeAtSchema, table: tableSchema }),
       ]),
+    ),
+    lines: opt(
+      z.array(
+        z.union([
+          z.strictObject({ range: RangeAtSchema, height: z.union([z.number().min(1).max(409), z.literal("fit")]) }),
+          z.strictObject({ range: RangeAtSchema, hidden: z.boolean() }),
+        ]),
+      ),
     ),
     freeze: opt(
       z.strictObject({

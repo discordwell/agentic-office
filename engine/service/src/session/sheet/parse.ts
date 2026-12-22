@@ -159,6 +159,10 @@ const PROPS = [
   "size",
   "indent",
   "border",
+  "underline",
+  "strike",
+  "font",
+  "vertical",
 ] as const;
 
 function propsOf(t: FormatTargetInput): FormatProps | null {

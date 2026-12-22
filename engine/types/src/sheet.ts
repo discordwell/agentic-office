@@ -324,6 +324,12 @@ export interface FormatProps {
    * take off those of the sides they name, and leave the other sides'.
    */
   readonly border?: boolean | BorderLines;
+  readonly underline?: boolean;
+  readonly strike?: boolean;
+  /** The font's name. */
+  readonly font?: string;
+  /** Where the text stands in a row taller than it; "bottom" is Excel's own. */
+  readonly vertical?: "top" | "center" | "bottom";
 }
 /** A column width in Excel's unit, characters of the default font's digit; "fit": as wide as the range's cells show. */
 export type ColumnWidth = number | "fit";
@@ -373,9 +379,18 @@ export interface PrintSetup {
   readonly landscape?: boolean;
   readonly page?: Partial<PageSettings>;
 }
+/**
+ * Whole rows given a height in points, kept as one set by hand, or "fit": as tall as their text, for Excel to fit again;
+ * or whole rows or columns hidden, or shown again.
+ */
+export type LinesSet = { readonly range: RangeAt } & (
+  | { readonly height: number | "fit" }
+  | { readonly hidden: boolean }
+);
 export interface FormatCells {
   readonly op: "format";
   readonly targets: readonly FormatTarget[];
+  readonly lines?: readonly LinesSet[];
   readonly freeze?: FreezePanes;
   readonly print?: PrintSetup;
   readonly rules?: readonly RuleMove[];

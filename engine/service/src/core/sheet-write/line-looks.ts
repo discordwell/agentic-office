@@ -5,75 +5,13 @@
 import type { OpenDocument } from "@agentic-office/contracts";
 import type { XfIndex } from "@agentic-office/types";
 import type { PartEdit } from "../opc/index.ts";
-import { attrAt, attrSplice, rowsOf, sheetDataOf, tokensOf } from "../refs/sheet-xml.ts";
+import { tokensOf } from "../refs/sheet-xml.ts";
 import type { LineWrite } from "../sheet-ops/context.ts";
 import type { SheetModel, WorkbookModel } from "../sml/index.ts";
-import {
-  elementRange,
-  spliceXml,
-  tagName,
-  TOKEN,
-  type XmlSplice,
-  type XmlTokens,
-} from "../xml/index.ts";
+import { spliceXml } from "../xml/index.ts";
 import { colsSplice } from "./layout.ts";
+import { rowTagSplices } from "./row-tags.ts";
 import { cellPrefix } from "./rows.ts";
-
-type Row = ReturnType<typeof rowsOf>[number];
-
-/** Each held row's s and customFormat set on its <row>. */
-function heldSplices(t: XmlTokens, held: readonly Row[], rows: ReadonlyMap<number, XfIndex>) {
-  return held.flatMap((r): XmlSplice[] => {
-    const xf = rows.get(r.row);
-    if (xf === undefined) return [];
-    const s = attrSplice(t, r.el, "s", String(xf));
-    const custom = attrAt(t, r.el, "customFormat")?.value;
-    if (custom === "1" || custom === "true") return [s];
-    if (custom !== undefined) return [s, attrSplice(t, r.el, "customFormat", "1")];
-    // Both new: one insert at the same place, as two splices there may not share it.
-    return [{ ...s, text: `${s.text} customFormat="1"` }];
-  });
-}
-
-/** A <row> with no cells for each row the part lacks, before the first row below it. */
-function freshSplices(
-  t: XmlTokens,
-  data: number,
-  held: readonly Row[],
-  fresh: readonly (readonly [number, XfIndex])[],
-  p: string,
-): XmlSplice[] {
-  const text = (n: number, xf: XfIndex): string => `<${p}row r="${n}" s="${xf}" customFormat="1"/>`;
-  if (t.kind[data] === TOKEN.empty) {
-    const name = tagName(t, data);
-    const body = fresh.map(([n, xf]) => text(n, xf)).join("");
-    return [{ ...elementRange(t, data), text: `<${name}>${body}</${name}>` }];
-  }
-  const end = t.start[t.pair[data] ?? data] ?? 0;
-  const byOffset = new Map<number, string[]>();
-  let k = 0;
-  for (const [n, xf] of fresh) {
-    while (k < held.length && (held[k]?.row ?? 0) < n) k++;
-    const next = held[k];
-    const at = next === undefined ? end : (t.start[next.el] ?? end);
-    const texts = byOffset.get(at);
-    if (texts === undefined) byOffset.set(at, [text(n, xf)]);
-    else texts.push(text(n, xf));
-  }
-  return [...byOffset].map(([at, texts]) => ({ from: at, to: at, text: texts.join("") }));
-}
-
-/** Each row's s and customFormat set on its <row>, and a <row> with no cells for a row the part lacks. */
-function rowSplices(t: XmlTokens, rows: ReadonlyMap<number, XfIndex>, p: string): XmlSplice[] {
-  const data = sheetDataOf(t);
-  const held = rowsOf(t, data);
-  const there = new Set(held.map((r) => r.row));
-  const fresh = [...rows].filter(([n]) => !there.has(n)).toSorted(([a], [b]) => a - b);
-  return [
-    ...heldSplices(t, held, rows),
-    ...(fresh.length === 0 ? [] : freshSplices(t, data, held, fresh, p)),
-  ];
-}
 
 /** A column's style set on its <col>, which takes the sheet's default width when it gives none. */
 function colSets(
@@ -110,7 +48,7 @@ export function lineLooksEdits(
     const p = cellPrefix(t);
     const splices = [
       ...(cols.size === 0 ? [] : [colsSplice(t, colSets(sheet, cols), p)]),
-      ...rowSplices(t, rows, p),
+      ...rowTagSplices(t, new Map([...rows].map(([n, xf]) => [n, { s: String(xf), customFormat: "1" }])), p),
     ];
     edits.push({ part: sheet.part, text: spliceXml(t.source, splices) });
   }

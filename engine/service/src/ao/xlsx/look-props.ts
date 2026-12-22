@@ -1,9 +1,11 @@
 // A format.md look line's words as the props of a sheet.format target: a word of a look sets its prop or takes it
 // off, and a shown word that says its whole value, a size or an indent, is set as its line states it where no cell has
-// it for a save to copy. A border's words come to its lines by side (borders.ts).
+// it for a save to copy. A border's words come to its lines by side (borders.ts), a number format's code to one Excel
+// reads (number-code.ts).
 import type { FormatTargetInput } from "@agentic-office/contracts";
 import { BORDER_FORM } from "./borders.ts";
 import { PLAIN } from "./looks.ts";
+import { numberCode } from "./number-code.ts";
 import { kindOf } from "./shown.ts";
 
 export type Props = { -readonly [K in keyof FormatTargetInput]?: FormatTargetInput[K] };
@@ -11,11 +13,11 @@ export type Props = { -readonly [K in keyof FormatTargetInput]?: FormatTargetInp
 const HEX = /^[0-9A-Fa-f]{6}$/u;
 
 /** The kinds of shown word that say their whole value, so a save writes one no cell has to copy. */
-export const AS_WRITTEN: readonly string[] = ["size", "indent", "border"];
+export const AS_WRITTEN: readonly string[] = ["size", "indent", "border", "underlined", "struck", "font"];
 
 /** Every word a look line takes, as a refusal lists them. */
 const WORDS =
-  "number, bold, italic, color, fill, align, wrap, size, indent, border, top border, bottom border, underlined, struck through, font, plain, like, table";
+  "number, bold, italic, underlined, struck through, color, fill, align, vertical, wrap, size, font, indent, border, top border, bottom border, plain, like, table";
 
 const noIndent = (word: string): string =>
   `"${word}" is no indent Excel takes: an indent is a whole number of steps, as \`indent 2\``;
@@ -44,7 +46,14 @@ export function propOf(word: string, on: boolean, props: Props): string | null {
     for (const k of ["color", "fill"] as const) props[k] ??= null;
   } else if (word === PLAIN) return null;
   else if (word === "bold" || word === "italic" || word === "wrap") props[word] = on;
-  else if (head === "number") props.numberFormat = on ? value : "General";
+  else if (head === "number") {
+    const made = on ? numberCode(value) : { code: "General" };
+    if ("why" in made) return made.why;
+    props.numberFormat = made.code;
+  } else if (head === "vertical") {
+    if (on && !/^(?:top|center|bottom)$/u.test(value)) return `"${word}" is no place in a row: write vertical top, center or bottom`;
+    props.vertical = on ? (value as "top" | "center" | "bottom") : "bottom";
+  }
   else if (head === "color" || head === "fill") {
     if (on && !HEX.test(value)) return `"${word}" needs a colour as six hex digits, ${head} RRGGBB`;
     props[head] = on ? value.toUpperCase() : null;
@@ -64,7 +73,7 @@ export function propOf(word: string, on: boolean, props: Props): string | null {
 }
 
 /**
- * A size or an indent that no cell has, set as its line states it; a string says why it sets none. `words`:
+ * A size, an indent, a font or a line under or through that no cell has, set as its line states it; a string says why it sets none. `words`:
  * the line's, as an indent is from the side they align to.
  */
 export function madeProp(word: string, words: readonly string[], props: Props): string | null {
@@ -74,6 +83,12 @@ export function madeProp(word: string, words: readonly string[], props: Props): 
       return `"${word}" is from a side: write it with align left or align right, not align center`;
     if (!Number.isInteger(n) || n < 0 || n > 250) return noIndent(word);
     props.indent = n;
+  } else if (kindOf(word) === "underlined") props.underline = true;
+  else if (kindOf(word) === "struck") props.strike = true;
+  else if (kindOf(word) === "font") {
+    const face = word.slice("font ".length).trim();
+    if (face.length > 31) return `"${word}" is longer than a font's name may be, 31 characters`;
+    props.font = face;
   } else if (n >= 1 && n <= 409) props.size = n;
   else return noSize(word);
   return null;

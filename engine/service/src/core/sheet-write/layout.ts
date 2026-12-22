@@ -7,7 +7,6 @@ import { columnLetters } from "@agentic-office/types";
 import type { PartEdit } from "../opc/index.ts";
 import {
   attrAt,
-  attrSplice,
   childNamed,
   childrenNamed,
   removal,
@@ -25,6 +24,7 @@ import {
   type XmlSplice,
   type XmlTokens,
 } from "../xml/index.ts";
+import { rowTagSplices, type RowAttrs } from "./row-tags.ts";
 import { cellPrefix } from "./rows.ts";
 
 export interface Frozen {
@@ -164,54 +164,73 @@ function paneSplices(t: XmlTokens, f: Frozen, p: string): XmlSplice[] {
   return [{ from: at, to: at, text }];
 }
 
-/** A row's new height; custom: stored as set by hand, which Excel keeps. */
+/** A row's new height; custom: stored as set by hand, which Excel keeps; by "fit": as Excel fits it, by hand no more. */
 export interface RowHeight {
   readonly to: number;
   readonly custom: boolean;
+  readonly by?: "set" | "fit";
+}
+export interface LineHidden {
+  readonly axis: "rows" | "cols";
+  readonly line: number;
+  readonly hidden: boolean;
 }
 
 /**
- * Each row's ht set to its new height. A height Excel may fit itself is written as Excel writes one it fitted, with no
- * customHeight, so Excel and LibreOffice fit the row again; a merged block's row takes customHeight, as their fit
- * leaves merged cells out.
+ * Each row's tag as its new height and its hiding leave it. A height Excel may fit itself is written as Excel writes one
+ * it fitted, with no customHeight, so Excel and LibreOffice fit the row again; a height asked for and a merged block's
+ * row take customHeight, as their fit leaves merged cells out.
  */
-function heightSplices(t: XmlTokens, heights: ReadonlyMap<number, RowHeight>): XmlSplice[] {
-  const data = childNamed(t, t.root, "sheetData");
-  if (data === undefined || heights.size === 0) return [];
-  const out: XmlSplice[] = [];
-  for (const el of childrenNamed(t, data, "row")) {
-    const h = heights.get(Number(attrAt(t, el, "r")?.value ?? Number.NaN));
-    if (h === undefined) continue;
-    const ht = attrSplice(t, el, "ht", String(h.to));
-    if (!h.custom || attrAt(t, el, "customHeight")?.value === "1") {
-      out.push(ht);
-      continue;
-    }
-    const custom = attrSplice(t, el, "customHeight", "1");
-    // Both new: one insert at the same place, as two splices there may not share it.
-    if (custom.from === ht.from && custom.to === ht.to)
-      out.push({ ...ht, text: `${ht.text}${custom.text}` });
-    else out.push(ht, custom);
+function rowTags(heights: ReadonlyMap<number, RowHeight>, hidden: readonly LineHidden[]): Map<number, RowAttrs> {
+  const out = new Map<number, RowAttrs>();
+  for (const [row, h] of heights)
+    out.set(row, {
+      ht: String(h.to),
+      ...(h.custom ? { customHeight: "1" } : h.by === "fit" ? { customHeight: null } : {}),
+    });
+  for (const h of hidden)
+    if (h.axis === "rows") out.set(h.line, { ...out.get(h.line), hidden: h.hidden ? "1" : null });
+  return out;
+}
+
+/** Each column's new width, and whether it is hidden: one hidden with no width of its own keeps the sheet's. */
+function columnSets(
+  sheet: SheetModel,
+  widths: ReadonlyMap<number, number>,
+  hidden: readonly LineHidden[],
+): Map<number, (attrs: Map<string, string>) => void> {
+  const out = widthSets(widths);
+  for (const h of hidden) {
+    if (h.axis !== "cols") continue;
+    const width = out.get(h.line);
+    out.set(h.line, (attrs) => {
+      width?.(attrs);
+      if (h.hidden) attrs.set("hidden", "1");
+      else attrs.delete("hidden");
+      if (!(Number(attrs.get("width") ?? 0) > 0)) attrs.set("width", String(sheet.defaultWidth));
+    });
   }
   return out;
 }
 
-/** The sheet's part with `widths` set on their columns, `heights` on their rows and, when given, its panes frozen as
- * `frozen` says. */
+/** The sheet's part with its columns' new widths, its rows' new heights, its lines hidden or shown and, when given,
+ * its panes frozen. */
 export function layoutEdit(
   doc: OpenDocument,
   sheet: SheetModel,
   widths: ReadonlyMap<number, number>,
   frozen: Frozen | undefined,
   heights: ReadonlyMap<number, RowHeight> = new Map(),
+  hidden: readonly LineHidden[] = [],
 ): PartEdit {
   if (sheet.part === null) throw new RangeError(`sheet ${sheet.name} has no part to write`);
   const t = tokensOf(doc, sheet.part);
   const p = cellPrefix(t);
+  const cols = columnSets(sheet, widths, hidden);
   const splices = [
     ...(frozen === undefined ? [] : paneSplices(t, frozen, p)),
-    ...(widths.size === 0 ? [] : [colsSplice(t, widthSets(widths), p)]),
-    ...heightSplices(t, heights),
+    ...(cols.size === 0 ? [] : [colsSplice(t, cols, p)]),
+    ...rowTagSplices(t, rowTags(heights, hidden), p),
   ];
   return { part: sheet.part, text: spliceXml(t.source, splices) };
 }

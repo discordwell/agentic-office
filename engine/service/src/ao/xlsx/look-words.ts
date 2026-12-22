@@ -1,0 +1,108 @@
+// A word of a look as it is typed another way, made the word format.md shows: `strikethrough`, `vertical middle`,
+// `font size 14`, `background yellow`, `0.0%`, and one that says several, `Georgia 12` or `bold, centered`. A border's
+// are borders.ts's.
+import { borderTyped } from "./borders.ts";
+
+/** The colours the colour button of Excel and Word names. */
+const COLOURS: Readonly<Record<string, string>> = {
+  black: "000000",
+  white: "FFFFFF",
+  "dark red": "C00000",
+  red: "FF0000",
+  orange: "FFC000",
+  yellow: "FFFF00",
+  "light green": "92D050",
+  green: "00B050",
+  "light blue": "00B0F0",
+  blue: "0070C0",
+  "dark blue": "002060",
+  navy: "002060",
+  purple: "7030A0",
+  "light gray": "D9D9D9",
+  gray: "808080",
+  "dark gray": "404040",
+};
+const colourOf = (name: string): string | undefined => COLOURS[name.toLowerCase().replace("grey", "gray")];
+
+const UPRIGHT = String.raw`(?:v(?:ertical(?:ly)?|align)(?: align(?:ed|ment)?)?:?)`;
+const like = (form: string): RegExp => new RegExp(`^(?:${form})$`, "iu");
+/** The parts of a date's code, and the text of a number's: `dd/mm/yyyy`, `$#,##0.00`, `0.0%`. */
+const DATE_CODE = String.raw`(?:d{1,4}|m{1,4}|y{2,4})(?:[-/., ]+(?:d{1,4}|m{1,4}|y{2,4}))+`;
+const NUMBER_CODE = String.raw`(?=[^A-Za-z]*(?:#|0[.%]|0$))(?!\d*[1-9])[#0?,.%$£€¥()_;\- ]+`;
+
+type Form = readonly [RegExp, string | ((m: RegExpExecArray) => string)];
+const SAME: readonly Form[] = [
+  [like("underlined?"), "underlined"],
+  [like("(?:strike|struck)[ -]?through"), "struck through"],
+  [like(`(?:${UPRIGHT}|align(?:ed)?) top|top[ -]aligned`), "vertical top"],
+  [like(`${UPRIGHT} (?:middle|cent(?:er|re)(?:ed|d)?)|align(?:ed)? middle|middle[ -]aligned`), "vertical center"],
+  [like(`(?:${UPRIGHT}|align(?:ed)?) bottom|bottom[ -]aligned`), "vertical bottom"],
+  [like("align(?:ed)? cent(?:er|re)(?:ed|d)?"), "align center"],
+  [like("align(?:ed)? (left|right)"), (m) => `align ${m[1]?.toLowerCase() ?? ""}`],
+  [like("(left|right)[ -]aligned"), (m) => `align ${m[1]?.toLowerCase() ?? ""}`],
+  [like(String.raw`(?:font[ -])?size:? (\d+(?:\.\d+)?)(?: ?pt| points?)?`), (m) => `size ${m[1] ?? ""}`],
+  [like("(?:background|bg|fill|shading)(?: colou?r)?:? #?([0-9a-f]{6})"), (m) => `fill ${m[1] ?? ""}`],
+  [like("(?:text |font )?colou?r:? #?([0-9a-f]{6})"), (m) => `color ${m[1] ?? ""}`],
+  [like("wrap text|text wrap"), "wrap"],
+  [like("(?:not|without) (bold|italic|underlined?|wrap|border)"), (m) => `no ${m[1] ?? ""}`],
+  [like("(fill|color|size|font|border|borders|indent|wrap)(?: colou?r)?:? none"), (m) => `no ${m[1] ?? ""}`],
+];
+/** Those that may as well be what cells say, `Center` or `0%`: a look in format.md alone. */
+const LOOSE: readonly Form[] = [
+  [like("strike|striked|struck"), "struck through"],
+  [like("cent(?:er|re)(?:ed|d)?"), "align center"],
+  [like("wrapped"), "wrap"],
+  [like("italics"), "italic"],
+  [like("normal|default"), "plain"],
+  [like(String.raw`(\d+(?:\.\d+)?) ?pt`), (m) => `size ${m[1] ?? ""}`],
+  [like("(percent|percentage|currency|money|accounting|date|time|text)(?: format)?"), (m) => `number ${m[1] ?? ""}`],
+  [like("thousands separators?|commas?"), "number #,##0"],
+  [like(String.raw`(?:number )?(\d) decimals?(?: places?)?`), (m) => `number ${(0).toFixed(Number(m[1]))}`],
+  [like(`(?:date|time|number|currency|percent)(?: format)?:? (${DATE_CODE}|${NUMBER_CODE})`), (m) => `number ${m[1] ?? ""}`],
+  [like(`${DATE_CODE}|${NUMBER_CODE}`), (m) => `number ${m[0]}`],
+];
+
+const INKED = /^(background|bg|fill|shading|(?:text |font )?colou?r)(?: colou?r)?:? ([a-z]+(?: [a-z]+)?)$/iu;
+/** `font Georgia 12`: a face and a size; or a face Office has, alone. */
+const FACE = /^(?:font|typeface):? (\D[^·]*?)(?:,? (\d+(?:\.\d+)?)(?: ?pt)?)?$/iu;
+const OFFICE =
+  /^(Aptos|Arial|Calibri|Cambria|Consolas|Courier New|Garamond|Georgia|Helvetica|Segoe UI|Tahoma|Times New Roman|Trebuchet MS|Verdana)(?:,? (\d+(?:\.\d+)?)(?: ?pt)?)?$/iu;
+const faced = (m: RegExpExecArray): string[] => [`font ${m[1] ?? ""}`, ...(m[2] === undefined ? [] : [`size ${m[2]}`])];
+/** The words of format.md that stand as they are typed. */
+const SHOWN =
+  /^(?:bold|italic|underlined|struck through|wrap|plain|align (?:left|center|right)|(?:color|fill) [0-9a-f]{6}|(?:size|indent) \d+(?:\.\d+)?|no \w+(?: \w+)?|.*\bborders?\b.*)$/iu;
+
+const read = (forms: readonly Form[], word: string): string[] | null => {
+  for (const [form, shown] of forms) {
+    const m = form.exec(word);
+    if (m !== null) return [typeof shown === "string" ? shown : shown(m)];
+  }
+  return null;
+};
+
+/** One word that is of a look and nothing else, typed another way, as the words it says; null where no form is its. */
+function oneTyped(word: string): string[] | null {
+  const face = FACE.exec(word);
+  if (face !== null && !/^(?:size|colou?r)\b/iu.test(face[1] ?? "")) return faced(face);
+  const inked = INKED.exec(word);
+  const colour = colourOf(inked?.[2] ?? "");
+  if (inked !== null && colour !== undefined) return [`${/colou?r$/iu.test(inked[1] ?? "") ? "color" : "fill"} ${colour}`];
+  return read(SAME, word);
+}
+
+const looseTyped = (word: string): string[] | null => {
+  const face = OFFICE.exec(word);
+  return oneTyped(word) ?? (face === null ? read(LOOSE, word) : faced(face));
+};
+
+/** The words a typed one says where a look may be meant or not; the word itself where it is none ao knows. */
+export const plainlyTyped = (word: string): string[] => oneTyped(word) ?? borderTyped(word);
+
+/** The words a typed one of format.md says; the word itself where it is one of the folder's or none ao knows. */
+export function wordsTyped(word: string): string[] {
+  const one = looseTyped(word);
+  if (one !== null) return one;
+  const parts = word.split(/\s*[,;+&]\s+|\s+and\s+/iu);
+  const all = parts.map((p) => looseTyped(p) ?? (SHOWN.test(p) ? borderTyped(p) : null));
+  return parts.length > 1 && all.every((p) => p !== null) ? all.flat() : borderTyped(word);
+}

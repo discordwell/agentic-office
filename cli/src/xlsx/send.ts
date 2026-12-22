@@ -7,6 +7,8 @@ import type { RefusalReason, Refused, SheetApplied } from "@agentic-office/contr
 import type { SheetModel, WorkbookModel } from "@agentic-office/service/core/sml";
 import {
   columnLetters,
+  MAX_COLS,
+  MAX_ROWS,
   type Area,
   type DraftRev,
   type FileId,
@@ -30,6 +32,7 @@ import {
   type Call,
   type Item,
   type SheetEdit,
+  type Span,
 } from "@agentic-office/service/ao/xlsx";
 import { writing } from "../save-stopped.ts";
 import { linesOf } from "./being-written.ts";
@@ -102,6 +105,22 @@ export function ruleCalls(sheet: string, edits: readonly SheetEdit[]): Call[] {
         ...(e.rule.first === undefined ? {} : { first: e.rule.first }),
       };
       return { op: "format", targets: [], rules: [rule] };
+    };
+    return [{ ...item(e, "ops", {}), keyed }];
+  });
+  return items.length === 0 ? [] : [{ tool: "batch", sheet, items }];
+}
+
+/** The heights and the hiding asked of a sheet's whole rows and columns, a format op each, at the folder's draft. */
+function lineCalls(sheet: string, edits: readonly SheetEdit[]): Call[] {
+  const items = edits.flatMap((e): Item[] => {
+    if (e.kind !== "lines") return [];
+    const keyed = (key: SheetKey): SheetOp => {
+      const at = ({ first, last }: Span): RangeAt =>
+        e.axis === "rows"
+          ? { sheet: key, top: first, bottom: last, left: 1, right: MAX_COLS }
+          : { sheet: key, left: first, right: last, top: 1, bottom: MAX_ROWS };
+      return { op: "format", targets: [], lines: e.spans.map((s) => ({ range: at(s), ...e.set })) };
     };
     return [{ ...item(e, "ops", {}), keyed }];
   });
@@ -183,6 +202,7 @@ export function callsOf(model: WorkbookModel, edits: readonly SheetEdit[]): Call
   // Rules move first: a fill below a rule grows it, and the rule's line then names areas the file no longer holds.
   const perSheet = sheets.flatMap((sheet) => [
     ...ruleCalls(sheet, of(sheet, "rule").filter((e) => !goesLate(e))),
+    ...lineCalls(sheet, of(sheet, "lines")),
     ...chunks(
       "sheet.set",
       sheet,

@@ -8,6 +8,7 @@ import type {
   TabItem,
 } from "@agentic-office/contracts";
 import type { Area, ChartLookIn, Expect, NewRule, SortRows, ValueInput } from "@agentic-office/types";
+import type { Axis, Span } from "./line-spans.ts";
 import type { SortAsked } from "./parse.ts";
 import { typed } from "./text.ts";
 
@@ -132,6 +133,15 @@ export type SheetEdit =
       readonly sheet: string;
       readonly freeze: FreezeInput | null;
       readonly print: PrintInput | null;
+      readonly from: From;
+    }
+  /** Whole rows given a height, or whole rows or columns hidden or shown again: a format op's lines. */
+  | {
+      readonly kind: "lines";
+      readonly sheet: string;
+      readonly axis: Axis;
+      readonly spans: readonly Span[];
+      readonly set: { readonly height: number | "fit" } | { readonly hidden: boolean };
       readonly from: From;
     }
   /** One look of format.md: a sheet.format target. */

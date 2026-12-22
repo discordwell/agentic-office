@@ -243,6 +243,17 @@ function heightDiffs(
   });
 }
 
+type LayoutEffect = NonNullable<SheetEffect["layout"]>[number];
+
+/** Each row and column the batch hid or showed again, as declared. */
+function hiddenDiffs(s: SheetModel, said: LayoutEffect | undefined): SheetEffectDiff[] {
+  return (said?.hidden ?? []).flatMap((h) => {
+    const is = (h.axis === "rows" ? s.rows : s.cols).get(h.line)?.hidden ?? false;
+    const what = `${h.axis === "rows" ? "row" : "column"} ${h.line} is ${is ? "" : "not "}hidden`;
+    return is === h.hidden ? [] : [{ at: s.name, what: "layout_differs" as const, detail: what }];
+  });
+}
+
 /** Each declared width, height and pane as declared; every other column's width and every other sheet's panes as
  * before. */
 function layoutDiffs(
@@ -270,7 +281,7 @@ function layoutDiffs(
           what: "layout_differs",
           detail: `column ${col} is ${widthAt(s, col)}, not ${width}`,
         });
-    out.push(...heightDiffs(s, said));
+    out.push(...heightDiffs(s, said), ...hiddenDiffs(s, said));
     if (was === undefined) continue;
     // With no column moved, a column that gained an entry is seen too; else each old one at its new place.
     const moved = effect.coordinates.shifts.some((x) => x.sheet === s.key && x.axis === "col");

@@ -6,6 +6,7 @@ import type {
   CellAt,
   ColumnWidth,
   FreezePanes,
+  LinesSet,
   PrintSetup,
   RangeAt,
   SheetKey,
@@ -22,6 +23,8 @@ import {
   widthFor,
 } from "../regions/widths.ts";
 import { fitsPages, type CellModel, type PrintFacts, type SheetModel, type WorkbookModel } from "../sml/index.ts";
+import type { LineHidden } from "../sheet-write/layout.ts";
+import { linesPlans } from "./lines-set.ts";
 import { heightened, rewrapped, type RowChange } from "./row-heights.ts";
 
 /** shown: so a number or date shows, not ###; text: so text is not cut off. */
@@ -40,6 +43,7 @@ export interface SheetLayoutPlan {
   readonly sheet: SheetKey;
   readonly widths: readonly ColumnChange[];
   readonly heights?: readonly RowChange[];
+  readonly hidden?: readonly LineHidden[];
   /** Set when an op froze or unfroze the sheet's panes and they differ from before; null is not frozen. */
   readonly frozen?: { readonly from: Panes | null; readonly to: Panes | null };
   /**
@@ -56,6 +60,8 @@ export interface SheetLayoutPlan {
 export interface LayoutAsk {
   /** Each width target, at its place after the batch's line ops. */
   readonly widths: readonly { readonly range: RangeAt; readonly width: ColumnWidth }[];
+  /** The heights and the hiding asked of whole lines, where the batch leaves them. */
+  readonly lines?: readonly LinesSet[];
   readonly freezes: readonly FreezePanes[];
   readonly prints: readonly PrintSetup[];
   /** The cells the batch wrote, filled or recalculated, where the batch leaves them. */
@@ -213,6 +219,7 @@ export function planLayout(model: WorkbookModel, ask: LayoutAsk): SheetLayoutPla
   const widths = asked(model, ask);
   widened(model, ask, widths);
   const heights = heightened(model, [...ask.shown, ...rewrapped(model, widths)], widths);
+  const lines = linesPlans(model, ask.lines ?? [], widths);
   const frozen = new Map<SheetKey, SheetLayoutPlan["frozen"]>();
   for (const f of ask.freezes) {
     const from = panesOf(sheetOf(model, f.sheet)?.frozen ?? null);
@@ -221,20 +228,24 @@ export function planLayout(model: WorkbookModel, ask: LayoutAsk): SheetLayoutPla
     else frozen.delete(f.sheet);
   }
   const prints = printPlans(model, ask);
-  const keys = new Set([...widths.keys(), ...heights.keys(), ...frozen.keys(), ...prints.keys()]);
+  const keys = new Set([...widths.keys(), ...heights.keys(), ...lines.keys(), ...frozen.keys(), ...prints.keys()]);
   return [...keys].flatMap((sheet): SheetLayoutPlan[] => {
     const cols = [...(widths.get(sheet)?.values() ?? [])]
       .filter((c) => c.to !== c.from)
       .sort((a, b) => a.col - b.col);
-    const rows = [...(heights.get(sheet)?.values() ?? [])].sort((a, b) => a.row - b.row);
+    // A height asked for is the row's, whatever its text needs.
+    const tall = new Map([...(heights.get(sheet) ?? []), ...(lines.get(sheet)?.heights ?? [])]);
+    const rows = [...tall.values()].sort((a, b) => a.row - b.row);
+    const hidden = lines.get(sheet)?.hidden ?? [];
     const f = frozen.get(sheet);
     const p = prints.get(sheet);
-    if (cols.length === 0 && rows.length === 0 && f === undefined && p === undefined) return [];
+    if (cols.length === 0 && rows.length === 0 && hidden.length === 0 && f === undefined && p === undefined) return [];
     return [
       {
         sheet,
         widths: cols,
         ...(rows.length === 0 ? {} : { heights: rows }),
+        ...(hidden.length === 0 ? {} : { hidden }),
         ...(f === undefined ? {} : { frozen: f }),
         ...(p === undefined ? {} : { print: p }),
       },

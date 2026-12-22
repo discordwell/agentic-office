@@ -7,102 +7,20 @@
 // line of its own reads.
 import { formatA1, parseA1, type Area, type LookPart } from "@agentic-office/types";
 import type { WorkbookModel } from "../../core/sml/index.ts";
-import { bordersOf, borderTyped, isBorder } from "./borders.ts";
+import { bordersOf, isBorder } from "./borders.ts";
 import type { From, Problem, SheetEdit } from "./edits.ts";
+import { heightEdits } from "./height-line.ts";
+import { linesOf, over, type Read } from "./look-lines.ts";
 import { AS_WRITTEN, madeProp, propOf, type Props } from "./look-props.ts";
 import { PLAIN, type LookLine, type LooksLayout } from "./looks.ts";
 import { rulesOf, type ManyLine } from "./many-rules.ts";
-import { isMany } from "./rule-groups.ts";
-import { readRule, ruleEdits, type RuleLine } from "./rules.ts";
+import { ruleEdits, type RuleLine } from "./rules.ts";
 import { widthEdits } from "./diff-widths.ts";
 import { kindOf, SHOWN_ONLY, shownLooks, type ShownLooks } from "./shown.ts";
-import { noneOf, takenOff, without } from "./taken-off.ts";
+import { takenOff } from "./taken-off.ts";
 
 const PATH = "format.md";
 
-interface Read {
-  readonly sheet: string;
-  readonly line: number;
-  /** Every line for the range, the first's and any written after it. */
-  readonly lines: readonly number[];
-  readonly range: string;
-  readonly words: string[];
-  /** Its words that take a kind of word off, `no size`. */
-  readonly none: readonly string[];
-  readonly text: string;
-  /** Each word a later line for the range gives, by the line it stands on. */
-  readonly later?: ReadonlyMap<string, { readonly line: number; readonly text: string }>;
-  /** The agent removed the line. */
-  readonly gone?: true;
-}
-
-/** `words` with each of `later` in place of the word of its kind, the new kinds after. */
-const over = (words: readonly string[], later: readonly string[]): string[] => [
-  ...words.filter((w) => !later.some((x) => kindOf(x) === kindOf(w))),
-  ...later,
-];
-
-/** The file's look lines, one read a range: a second line for a range is read into the first. */
-function linesOf(text: string, problems: Problem[], rules: RuleLine[], many: ManyLine[]): Read[] {
-  const out: Read[] = [];
-  const byKey = new Map<string, number>();
-  let sheet: string | null = null;
-  for (const [k, raw] of text.replace(/\n$/u, "").split("\n").entries()) {
-    const t = raw.trim();
-    if (t.startsWith("## ")) sheet = t.slice(3).trim();
-    if (t === "" || t.startsWith("#")) continue;
-    if (sheet !== null && isMany(t)) {
-      many.push({ sheet, line: k + 1, text: t });
-      continue;
-    }
-    const rule = sheet === null ? null : readRule(sheet, k + 1, t);
-    if (typeof rule === "string") problems.push({ file: PATH, line: k + 1, text: t, why: rule });
-    if (rule !== null) {
-      if (typeof rule !== "string") rules.push(rule);
-      continue;
-    }
-    const m = /^(widths(?=[: ])|\d+:\d+|[A-Za-z]{1,3}\d*(?::[A-Za-z]{1,3}\d*)?):?\s+(.*)$/u.exec(
-      t,
-    );
-    if (m === null || sheet === null) {
-      problems.push({
-        file: PATH,
-        line: k + 1,
-        text: t,
-        why:
-          sheet === null
-            ? "a look line goes under its sheet's ## heading"
-            : "a look line is `A4:H4: bold · fill RRGGBB`",
-      });
-      continue;
-    }
-    const range = m[1] === "widths" ? "widths" : (m[1] ?? "").toUpperCase();
-    const typed = (m[2] ?? "")
-      .split(" · ")
-      .map((w) => w.trim())
-      .filter((w) => w !== "")
-      .flatMap(borderTyped);
-    const words = typed.filter((w) => noneOf(w) === null);
-    const none = typed.filter((w) => noneOf(w) !== null);
-    const first = byKey.get(`${sheet}!${range}`);
-    const was = first === undefined ? undefined : out[first];
-    if (first !== undefined && was !== undefined)
-      out[first] = {
-        ...was,
-        lines: [...was.lines, k + 1],
-        words: over(without(was.words, none), words),
-        none: [...was.none, ...none],
-        later: new Map([...(was.later ?? []), ...typed.map((w) => [w, { line: k + 1, text: t }] as const)]),
-      };
-    else {
-      byKey.set(`${sheet}!${range}`, out.length);
-      out.push({ sheet, line: k + 1, lines: [k + 1], range, words, none, text: t });
-    }
-  }
-  return out;
-}
-
-/** "B:D 12" as the columns and the width; null when the word is none. */
 /** The parts of `a` outside `r`. */
 function minus(a: Area, r: Area): Area[] {
   if (r.right < a.left || r.left > a.right || r.bottom < a.top || r.top > a.bottom) return [a];
@@ -159,13 +77,15 @@ function wordsAsProps(
   };
   for (const w of made) if (!isBorder(w)) refused(madeProp(w, r.words, props), [w]);
   const turned = (list: readonly string[], on: boolean): void => {
-    // An indent the line states no more is taken off as it stands: no cell is needed to copy its absence from.
+    // These the line states no more are taken off as they stand: no cell is needed to copy their absence from.
     if (!on && list.some((w) => kindOf(w) === "indent")) props.indent = 0;
+    if (!on && list.some((w) => kindOf(w) === "underlined")) props.underline = false;
+    if (!on && list.some((w) => kindOf(w) === "struck")) props.strike = false;
     const unset = list.filter(
       (w) =>
         SHOWN_ONLY.test(w) &&
         !made.includes(w) &&
-        (on ? !shown.every(r.sheet, r.range, w) : !["indent", "border"].includes(kindOf(w))),
+        (on ? !shown.every(r.sheet, r.range, w) : !["indent", "border", "underlined", "struck"].includes(kindOf(w))),
     );
     if (unset.length > 0) refused(shown.why(r.sheet, r.range, unset, r.words, on), unset);
     for (const w of list.filter((x) => !SHOWN_ONLY.test(x) && !isBorder(x)))
@@ -219,7 +139,7 @@ const partsOf = (words: readonly string[]): LookPart[] => [
 ];
 /** Of the words a line states no more, those a save takes off with the look of a cell that has none of their kind. */
 const fromBare = (gone: readonly string[]): string[] =>
-  gone.filter((w) => /^(?:size|font|underlined|struck|align)$/u.test(kindOf(w)));
+  gone.filter((w) => /^(?:size|font|align)$/u.test(kindOf(w)));
 
 /**
  * The shown words a line adds that some cells of its range lack, or those it states no more, set on the cells from
@@ -278,7 +198,7 @@ function leftWords(l: LookLine, reads: readonly Read[]): string[] {
   if (!a.ok) return [];
   let words: string[] = [];
   for (const r of reads) {
-    const b = r.sheet === l.sheet && r.range !== "widths" ? parseA1(r.range) : null;
+    const b = r.sheet === l.sheet && r.range !== "widths" && r.range !== "heights" ? parseA1(r.range) : null;
     if (b?.ok !== true) continue;
     const [x, y] = [a.range, b.range];
     if (x.top >= y.top && x.bottom <= y.bottom && x.left >= y.left && x.right <= y.right)
@@ -298,7 +218,7 @@ export function looksEdits(
   const rules: RuleLine[] = [];
   const shown = shownLooks(model);
   const many: ManyLine[] = [];
-  const reads = linesOf(text, problems, rules, many);
+  const reads = linesOf(text, { edits, problems }, rules, many);
   const names = new Set(model.names.map((n) => n.name.toLowerCase()));
   const now = [...rules, ...rulesOf(base.many, many, problems)].toSorted((a, b) => a.line - b.line);
   ruleEdits(base.rules, now, names, edits, problems);
@@ -308,6 +228,10 @@ export function looksEdits(
     const was = base.lines.get(key)?.words ?? [];
     if (r.range === "widths") {
       widthEdits(r, was, model, edits, problems);
+      continue;
+    }
+    if (r.range === "heights") {
+      heightEdits(r, was, edits, problems);
       continue;
     }
     const added = r.words.filter((w) => !was.includes(w));
@@ -362,6 +286,10 @@ export function looksEdits(
     if (l.range === "widths") {
       const line = { sheet: l.sheet, line: l.line, lines: [l.line], words: [] };
       widthEdits(line, l.words, model, clears, problems, true);
+      continue;
+    }
+    if (l.range === "heights") {
+      heightEdits({ sheet: l.sheet, line: l.line, lines: [l.line], words: [] }, l.words, clears, problems, true);
       continue;
     }
     for (const [range, removed] of leftOver(l, reads)) {

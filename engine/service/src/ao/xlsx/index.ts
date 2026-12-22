@@ -70,6 +70,7 @@ export { lateLooks, lookedCells, lookPlace } from "./new-looks.ts";
 export { lineOp, opNamed } from "./line-ops.ts";
 export { bracketsInLine, bracketsSaid } from "./brackets.ts";
 export { rowsJoining, type Joining } from "./joins.ts";
+export type { Span } from "./line-spans.ts";
 export { linesMoved } from "./lines-moved.ts";
 export { looksLayout, wordsOfClass, type LooksLayout } from "./looks.ts";
 export { rulesMade } from "./rules-made.ts";

@@ -1,9 +1,8 @@
-// A workbook's format.md: per sheet, its column widths on one line, its tables a line each, `A1:D9: table Fares`, then
+// A workbook's format.md: per sheet, its column widths on one line, the row heights set by hand on another, its tables a line each, `A1:D9: table Fares`, then
 // its cells' looks, a range a line with the look in words, `A4:H4: bold · color FFFFFF · fill 1F4E78 · border`. Whole
 // columns and rows with a look of their own read `B:C: italic` and `4:4: bold`, and a cell with its line's look is
 // left out, as are cells of the workbook's default look but under such a line, where Excel draws them plain: those
-// read `B5: plain`. A save writes a changed or added line as a sheet.format target; words a format target cannot set
-// (underlined, font) are shown and named when changed.
+// read `B5: plain`. A save writes a changed or added line as a sheet.format target.
 import {
   columnLetters,
   formatA1,
@@ -14,6 +13,7 @@ import {
 } from "@agentic-office/types";
 import type { SheetModel, StyleClass, StyleTable, WorkbookModel } from "../../core/sml/index.ts";
 import { borderWords } from "./borders.ts";
+import { heightsOf } from "./height-line.ts";
 import { manyLines, type ManyRules } from "./many-rules.ts";
 import { ruleGroups } from "./rule-groups.ts";
 import { ruleText, sheetRules, type RuleLine } from "./rules.ts";
@@ -22,14 +22,14 @@ export interface LookLine {
   readonly sheet: string;
   readonly key: string;
   readonly line: number;
-  /** "widths", or the range. */
+  /** "widths", "heights", or the range. */
   readonly range: string;
   readonly words: readonly string[];
 }
 
 export interface LooksLayout {
   readonly text: string;
-  /** By "<sheet>!<range>" and "<sheet>!widths". */
+  /** By "<sheet>!<range>", "<sheet>!widths" and "<sheet>!heights". */
   readonly lines: ReadonlyMap<string, LookLine>;
   /** The conditional formats and validations, a line each but for those `many` holds. */
   readonly rules: readonly RuleLine[];
@@ -45,9 +45,9 @@ export const PLAIN = "plain";
 
 export const HEAD: readonly string[] = [
   "# The look of each sheet's cells, a range a line. Change a line's words, or add a line, to give a range a look:",
-  "# number <format code>, as `number $#,##0_);($#,##0)` for losses in brackets · size 16 · bold · italic · color RRGGBB · fill RRGGBB · align left|center|right · indent 1 · wrap · border, top border or bottom border, thin and black or as `top border medium RRGGBB` (thick, double); plain (none of them, under a whole column's or row's look), or like B5 (B5's look, and its number format if it has one; like Sheet2!B5 for another sheet's cell).",
-  "# `widths: A 24 · B:D 12 · E fit` sets columns' widths in characters, or fits them to their cells; `table` (or `table Name`) makes the range an Excel table.",
-  "# underlined, struck through and font are copied from a cell that has them, a `border` alone too where one has it; an indent aligns left a cell aligned to neither side. A line that adds a word changes nothing else of its cells.",
+  "# number <format code>, as `number $#,##0_);($#,##0)` for losses in brackets · size 16 · font Georgia · bold · italic · underlined · struck through · color RRGGBB · fill RRGGBB · align left|center|right · vertical top|center · indent 1 · wrap · border, top border or bottom border, thin and black or as `top border medium RRGGBB` (thick, double); plain (none of them, under a whole column's or row's look), or like B5 (B5's look, and its number format if it has one; like Sheet2!B5 for another sheet's cell).",
+  "# `widths: A 24 · B:D 12 · E fit` sets columns' widths in characters, or fits them to their cells; `heights: 1 30 · 5:8 22` rows' in points, `4 fit` as tall as its text; `C:C: hidden` hides whole columns or rows; `table` (or `table Name`) makes the range an Excel table.",
+  "# A `border` alone is copied from a cell that has one, where one has it; an indent aligns left a cell aligned to neither side. A line that adds a word changes nothing else of its cells.",
   "# `conditional Q2:Q412: …` and `validation B2:B40: …` are rules: change the range to move one, add ranges to grow it, remove its line to remove it, and change its words, a list's choices or the range in its `(from …)` to change what it does. A new colour rule: `conditional B2:B9: red when B2<TODAY()`, its test written for the first cell; or `green when value = \"Paid\"`, `yellow when text contains \"late\"`, `fill RRGGBB, bold when top 3`, `duplicate values`, `colour scale`, `data bar`. Where two hold, the upper line's colour shows. A new list: `validation B2:B40: takes one of: Yes, No` or `(from D2:D9)`.",
 ];
 
@@ -69,6 +69,7 @@ export function wordsOfClass(
     ...(c.fill === null ? [] : [`fill ${c.fill}`]),
     ...border,
     ...(h === null || h === "general" ? [] : [`align ${h}`]),
+    ...(/^(?:top|center)$/u.test(c.align.vertical ?? "") ? [`vertical ${c.align.vertical}`] : []),
     ...(c.align.wrap ? ["wrap"] : []),
     ...(c.align.indent > 0 ? [`indent ${c.align.indent}`] : []),
     ...(base !== undefined && f.size !== base.font.size ? [`size ${f.size}`] : []),
@@ -226,6 +227,13 @@ export function looksLayout(model: WorkbookModel): LooksLayout {
         range: "widths",
         words: widths,
       });
+    }
+    const heights = heightsOf(sheet);
+    if (heights.words.length > 0) {
+      lines.push(`heights: ${heights.words.join(" · ")}`);
+      const at = { sheet: sheet.name, key: `${sheet.name}!heights`, line: lines.length };
+      entries.push({ ...at, range: "heights", words: heights.words });
+      if (heights.more > 0) lines.push(`# and ${heights.more} more rows have a height set by hand`);
     }
     const line = (range: string, words: string[]): void => {
       if (words.length === 0) return;
