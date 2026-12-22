@@ -59,11 +59,16 @@ export interface RunLook {
   /** Capitals and spacing in hundredths of a point, for a kicker line. */
   readonly caps?: boolean;
   readonly spc?: number;
+  /** The colour of the marks of a list typed in it; the master's when not given. */
+  readonly mark?: string;
 }
 export const run = (r: RunLook): string =>
   `<a:defRPr sz="${r.size}"${r.bold === true ? ' b="1"' : ""}${r.caps === true ? ' cap="all"' : ""}` +
   `${r.spc === undefined ? "" : ` spc="${r.spc}"`} kern="1200">${r.slot === "grey" ? GREY : fill(r.slot)}` +
   `<a:latin typeface="${r.font}-lt"/><a:ea typeface="${r.font}-ea"/><a:cs typeface="${r.font}-cs"/></a:defRPr>`;
+/** A level's list marks in a theme colour. */
+export const markClr = (slot: string): string =>
+  `<a:buClr><a:schemeClr val="${slot}"/></a:buClr>`;
 const LINES = '<a:lnSpc><a:spcPct val="90000"/></a:lnSpc>';
 const before = (pt: number): string => `<a:spcBef><a:spcPts val="${pt * 100}"/></a:spcBef>`;
 
@@ -74,7 +79,7 @@ function bodyLevels(): string {
     const char = i % 2 === 0 ? "•" : "–";
     return (
       `<a:lvl${i + 1}pPr marL="${228_600 + i * 457_200}" indent="-228600" algn="l">${before(i === 0 ? 12 : 6)}` +
-      `<a:buClr><a:schemeClr val="accent1"/></a:buClr><a:buFont typeface="Arial"/><a:buChar char="${char}"/>` +
+      `${markClr("accent1")}<a:buFont typeface="Arial"/><a:buChar char="${char}"/>` +
       `${run({ size, slot: "tx1", font: "+mn" })}</a:lvl${i + 1}pPr>`
     );
   }).join("");
@@ -146,7 +151,7 @@ export const tileXml = (id: number, b: StarterBox, slot: string, mods = ""): str
 
 /** One plain level: no bullet or indent, in a size, a colour, a face and an alignment. */
 export const plain = (r: RunLook, algn: "ctr" | "l" | "r" = "l"): string =>
-  `<a:lvl1pPr marL="0" indent="0" algn="${algn}"><a:spcBef><a:spcPts val="0"/></a:spcBef><a:buNone/>${run(r)}</a:lvl1pPr>`;
+  `<a:lvl1pPr marL="0" indent="0" algn="${algn}"><a:spcBef><a:spcPts val="0"/></a:spcBef>${r.mark === undefined ? "" : markClr(r.mark)}<a:buNone/>${run(r)}</a:lvl1pPr>`;
 
 /** The date, footer and slide-number placeholders, ids from `id`, as the master and each content layout hold them;
  * the footer's text is the deck's footer, or empty. `slot` is their text's colour: grey, or light on a dark slide. */

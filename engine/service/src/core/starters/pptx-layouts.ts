@@ -15,6 +15,7 @@ import {
   FULL,
   IN,
   inches,
+  markClr,
   phXml,
   plain,
   PML_NS,
@@ -29,6 +30,7 @@ import {
   type StarterBox,
   type StarterPh,
 } from "./pptx-master.ts";
+import { contrast } from "../checks/sheet-look.ts";
 import type { CoverTreatment, DeckThemeSpec, TitleMark } from "./pptx-themes.ts";
 
 export interface StarterLayout {
@@ -235,7 +237,7 @@ function coverLayout(t: DeckThemeSpec, section: boolean): StarterLayout {
   // 40 pt: a title of about seven words keeps to two lines beside the cover's graphic.
   const size = 4000;
   const title = plain({ size, slot: c.titleSlot, font: "+mj", bold: t.bold });
-  const sub = plain({ size: 2000, slot: c.subSlot, font: "+mn" });
+  const sub = plain({ size: 2000, slot: c.subSlot, font: "+mn", mark: c.subSlot });
   const kicker = plain({
     size: 1400,
     slot: c.kickerSlot,
@@ -284,21 +286,31 @@ const content = (
 });
 
 /** Light text on the closing layout's dark field: its title and content levels take bg1, its footers bg2. */
-const light = (levels: number): string =>
+const light = (levels: number, mark = ""): string =>
   Array.from(
     { length: levels },
-    (_, i) => `<a:lvl${i + 1}pPr><a:defRPr>${fill("bg1")}</a:defRPr></a:lvl${i + 1}pPr>`,
+    (_, i) => `<a:lvl${i + 1}pPr>${mark}<a:defRPr>${fill("bg1")}</a:defRPr></a:lvl${i + 1}pPr>`,
   ).join("");
 
+/** WCAG 2's least contrast for large text, as the marks of 18 pt lines and more are. */
+const MARK_SHOWS = 3;
+
+/** The list marks' colour on the dark field, where the master's accent1 is lost: accent2 where it shows, else bg1. */
+function darkMark(t: DeckThemeSpec): string {
+  const rgb = new Map(t.colors);
+  const shows = contrast(rgb.get("accent2") ?? "", rgb.get("dk2") ?? "") >= MARK_SHOWS;
+  return markClr(shows ? "accent2" : "bg1");
+}
+
 /** The closing layout: the title and the content area of a content slide on the dark colour, a rule above the title. */
-const closing = (footer: string | null): StarterLayout => ({
+const closing = (t: DeckThemeSpec, footer: string | null): StarterLayout => ({
   name: "Closing",
   type: "cust",
   background: "tx2",
   art: [artXml(20, "Title Mark", inches(0.7, 0.27, 0.6, 0.06), "accent2")],
   pieces: [
     titlePh(TITLE, light(1)),
-    { ...contentPh(3, 1, BODY), lst: light(3) },
+    { ...contentPh(3, 1, BODY), lst: light(9, darkMark(t)) },
     ...footerPhs(10, footer, "bg2"),
   ],
 });
@@ -337,7 +349,7 @@ export function layoutsOf(t: DeckThemeSpec, footer: string | null): StarterLayou
     ]),
     content(t, footer, "Title Only", "titleOnly", []),
     { name: "Blank", type: "blank", background: null, art: [], pieces: [] },
-    closing(footer),
+    closing(t, footer),
   ];
 }
 
