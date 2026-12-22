@@ -308,6 +308,10 @@ function paraChange(view: BaseView, e: Entry, style: string, restyled: boolean):
     if (value !== undefined && JSON.stringify(value) !== JSON.stringify(base[k]))
       Object.assign(out, { [k]: value });
   }
+  // A border's colour taken off its word: the border is written again, in the text's colour, as the word alone asks.
+  const { border } = now;
+  const uncoloured = base.borderColor !== undefined && now.borderColor === undefined;
+  if (uncoloured && border !== undefined && border === base.border) out.border = border;
   return out;
 }
 
