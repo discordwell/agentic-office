@@ -8,6 +8,7 @@ import { unshownIn } from "../../core/pdf/words/index.ts";
 import { unshownFix, unshownSeen } from "../pdf/unshown-words.ts";
 import { answers } from "./pdf-answers.ts";
 import { boxedFindings, fieldsOver } from "./pdf-boxed.ts";
+import { flattened } from "./pdf-flattened.ts";
 import { overprinted } from "./pdf-overprint.ts";
 import { pageName, pagesNow, pdfHolding, wordsOn, type PdfRead } from "./pdf-things.ts";
 import { cut, goneFrom, goneSaid, some, type Finding } from "./things.ts";
@@ -172,7 +173,9 @@ export function pdfChange(was: PdfRead, now: PdfRead, joined = false): Finding[]
     const old = before.get(p);
     return old === undefined ? "" : pageName(was.model, old);
   };
-  return [...goneSaid(goneFrom(here, pdfHolding(now, names)), joined), ...seen(was, now, (p) => before.get(p))];
+  const flat = flattened(was, now, pairs.to);
+  const gone = goneFrom(flat ? { ...here, things: here.things.filter((t) => t.kind !== "form field") } : here, pdfHolding(now, names));
+  return [...goneSaid(gone, joined), ...seen(was, now, (p) => before.get(p))];
 }
 
 export const pdfAlone = (now: PdfRead): Finding[] => seen(null, now, () => undefined);
