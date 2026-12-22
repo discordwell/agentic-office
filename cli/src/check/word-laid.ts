@@ -2,9 +2,9 @@
 // over the page, a row cut in two, a heading at a page's foot, an empty page. ao's saves look for the same (page-notes.ts)
 // in their folder; here each file is laid out in a private folder of its own, gone with the check. Nothing is said
 // with no program to draw pages, or where a face that sets much of the text is not here, as its pages end elsewhere.
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { copyFolder } from "@agentic-office/host/copy-folder";
 import { newHost, openTurn } from "@agentic-office/host/session";
 import { pathsOf, type Paths } from "@agentic-office/host/state";
 import { pagedContents, type Finding } from "@agentic-office/service/ao/check";
@@ -47,7 +47,7 @@ const notesOf = (laid: Laid): PageNote[] => [...emptyPages(laid), ...saveNotes(l
 
 /** What the pages show now and did not show then; null where they were not drawn within the limit. */
 export async function wordPages(old: Uint8Array | null, bytes: Uint8Array, env: NodeJS.ProcessEnv, limit: Limit): Promise<Finding[] | null> {
-  const dir = mkdtempSync(join(tmpdir(), "ao-check-"));
+  const dir = copyFolder("ao-check-");
   try {
     const now = await drawnIn(join(dir, "now"), bytes, env, limit);
     if (now === null || now === "none") return now === null ? null : [];

@@ -8,16 +8,15 @@ import {
   constants,
   existsSync,
   mkdirSync,
-  mkdtempSync,
   readFileSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import type { AoLimit } from "@agentic-office/runtime/ao";
 import type { ConvertRequest, ConvertTransport } from "@agentic-office/service/render";
+import { copyFolder } from "./copy-folder.ts";
 
 /**
  * LibreOffice asks a server for a picture or a page style that a .doc, .xls, .ods, .odp or web page links, whatever
@@ -110,16 +109,21 @@ export function endConversions(): void {
 const WATCHED =
   'exec 3<&0; p=$1; shift; "$@" < /dev/null & c=$!; { /bin/cat <&3 > /dev/null; rm -f "$p"; kill -KILL 0; } & wait $c';
 
-/** soffice in a process group of its own, ended whole when it exits or at `ms`; true when `ms` came first. */
+/**
+ * soffice in a process group of its own, ended whole when it exits or at `ms`; true when `ms` came first. `dir`: where
+ * its own temporary files go, which it leaves behind when it is ended.
+ */
 function convertIn(
   soffice: string,
   args: readonly string[],
   pipe: string,
+  dir: string,
   ms: number,
 ): Promise<boolean> {
   return new Promise((resolve) => {
     const child = spawn("/bin/sh", ["-c", WATCHED, "soffice", pipe, soffice, ...args], {
       detached: true,
+      env: { ...process.env, TMPDIR: dir },
       stdio: ["pipe", "ignore", "ignore"],
     });
     let late = false;
@@ -194,7 +198,7 @@ export function sofficeTransport(soffice: string, limit: AoLimit | null = null):
       if (to === null) return { status: 400, contentType: null, bytes: new Uint8Array(0) };
       const ms = Math.min(request.deadlineMs, limit?.left() ?? request.deadlineMs);
       if (ms <= 0) return { timedOut: true };
-      const dir = mkdtempSync(join(tmpdir(), "ao-look-"));
+      const dir = copyFolder("ao-look-");
       const url = pathToFileURL(join(dir, "profile")).href;
       try {
         const input = join(dir, field.file.name);
@@ -205,7 +209,7 @@ export function sofficeTransport(soffice: string, limit: AoLimit | null = null):
         const args = ["--headless", "--norestore", "--nologo", "--nodefault", "--nolockcheck"];
         const out = join(dir, "out");
         const at = [...args, profile, "--convert-to", to.to, "--outdir", out, input];
-        if (await convertIn(soffice, at, pipeOf(url), ms)) return { timedOut: true };
+        if (await convertIn(soffice, at, pipeOf(url), dir, ms)) return { timedOut: true };
         const made = join(out, field.file.name.replace(/\.[^.]+$/u, `.${to.ending}`));
         return existsSync(made)
           ? { status: 200, contentType: to.type, bytes: new Uint8Array(readFileSync(made)) }

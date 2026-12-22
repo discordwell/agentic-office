@@ -66,13 +66,21 @@ export async function checkDue(p: Paths, env: NodeJS.ProcessEnv, limit: Limit): 
   if (given === null) return NOTHING;
   const dir = join(p.state, "as-it-was");
   const old = join(dir, p.name);
-  mkdirSync(dir, { recursive: true });
-  writeFileSync(old, given.bytes);
-  const within = limitOf({ [LIMIT_VAR]: String(Math.min(CHECK_S, limit.left() / 1000)) });
-  const done = await firstParts(p.file, old, 1, env, within);
-  const found = done.flatMap((d) => d.found ?? []).filter((f) => record?.said.includes(f.key) !== true && !saveLooks(f));
-  noteChecked(p, found.map((f) => f.key));
-  if (found.some(isGone)) return { found, old, later: given.later };
-  rmSync(dir, { recursive: true, force: true });
-  return { found, old: null, later: given.later };
+  const removed = (): void => rmSync(dir, { recursive: true, force: true });
+  // A command that is stopped while the check runs ends its process there.
+  process.once("exit", removed);
+  let kept = false;
+  try {
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(old, given.bytes);
+    const within = limitOf({ [LIMIT_VAR]: String(Math.min(CHECK_S, limit.left() / 1000)) });
+    const done = await firstParts(p.file, old, 1, env, within);
+    const found = done.flatMap((d) => d.found ?? []).filter((f) => record?.said.includes(f.key) !== true && !saveLooks(f));
+    noteChecked(p, found.map((f) => f.key));
+    kept = found.some(isGone);
+    return { found, old: kept ? old : null, later: given.later };
+  } finally {
+    process.off("exit", removed);
+    if (!kept) removed();
+  }
 }
