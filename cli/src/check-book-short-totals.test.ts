@@ -1,0 +1,90 @@
+// ao check on a workbook whose total leaves out a row of its list: the last one of a new file that a script wrote, one that
+// the total counted before the change, or one that the other totals of its row count. Rows the change put in are said by
+// another line, once.
+import { afterEach, describe, expect, it } from "vitest";
+import { XSheet, type XCell } from "@agentic-office/bench/generator/xlsx";
+import { runAo } from "./cli.ts";
+import { bookFile } from "./testing/books.ts";
+import { removeCopies } from "./testing/files.ts";
+
+afterEach(removeCopies);
+
+async function totals(now: string, ...old: string[]): Promise<string[]> {
+  const { text } = await runAo(["check", now, ...old.flatMap((o) => ["--against", o])], { PATH: "" });
+  return text.split("\n").filter((l) => l.startsWith("- ") && /total/u.test(l));
+}
+
+/** Sheet "Baling": so many fields with their trips and tonnes, and the cells of a total row under them. */
+function book(fields: number, total: readonly XCell[], label: (k: number) => string = (k) => `Field ${k + 1}`): string {
+  const s = new XSheet("Baling");
+  s.cols.push({ min: 1, max: 3, width: 14 });
+  s.line(1, 1, [{ v: "Field" }, { v: "Trips" }, { v: "Tonnes" }]);
+  for (let k = 0; k < fields; k++) s.line(k + 2, 1, [{ v: label(k) }, { v: k + 3 }, { v: 10 * k + 45 }]);
+  s.line(fields + 2, 1, [{ v: "All" }, ...total]);
+  return bookFile("Baling.xlsx", [s]);
+}
+const sums = (first: number, last: number): XCell[] => ["B", "C"].map((c) => ({ f: `SUM(${c}${first}:${c}${last})`, v: 1 }));
+
+describe("ao check on totals that leave out a row of their list", () => {
+  it("names those of a new file that end a row too soon, with the range over the whole list", async () => {
+    expect(await totals(book(5, sums(2, 5)))).toEqual([
+      '- sheet "Baling", B7 to C7: total rows 2 to 5 and leave out row 6, right above them. Make B7 `=SUM(B2:B6)`, and the others so, or say in your reply why row 6 is not counted.',
+    ]);
+    expect(await totals(book(5, sums(2, 6)))).toEqual([]);
+  });
+
+  it("names one that counted a row before the change, and nothing the old file had", async () => {
+    const [line, ...rest] = await totals(book(5, [sums(3, 6)[0] ?? {}]), book(5, [sums(2, 6)[0] ?? {}]));
+    expect(rest).toEqual([]);
+    expect(line).toBe('- sheet "Baling", B7: totals B3:B6 and leaves out row 2, which it counted before. Make it `=SUM(B2:B6)`, or say in your reply why row 2 is not counted.');
+    expect(await totals(book(5, sums(3, 6)))).toEqual([]);
+    expect(await totals(book(5, sums(2, 5), (k) => `Plot ${k + 1}`), book(5, sums(2, 5)))).toEqual([]);
+  });
+
+  it("names one on another sheet than its list, whose rows moved down", async () => {
+    const made = (first: number, total: string): string => {
+      const [list, sum] = [new XSheet("Baling"), new XSheet("Sums")];
+      if (first > 2) list.line(1, 1, [{ v: "Baling of the summer" }]);
+      list.line(first - 1, 1, [{ v: "Field" }, { v: "Trips" }]);
+      for (let k = 0; k < 5; k++) list.line(first + k, 1, [{ v: `Field ${k + 1}` }, { v: k + 3 }]);
+      sum.line(1, 1, [{ v: "Trips in all" }, { f: total, v: 1 }]);
+      return bookFile("Baling.xlsx", [list, sum]);
+    };
+    const old = made(2, "SUM(Baling!B2:B6)");
+    expect(await totals(made(4, "SUM(Baling!B4:B7)"), old)).toEqual([
+      '- sheet "Sums", B1: totals Baling!B4:B7 and leaves out row 8, which it counted before. Make it `=SUM(Baling!B4:B8)`, or say in your reply why row 8 is not counted.',
+    ]);
+    expect(await totals(made(4, "SUM(Baling!B4:B8)"), old)).toEqual([]);
+  });
+
+  it("names one that takes fewer rows than the other totals of its row, of a file with no old one", async () => {
+    const s = new XSheet("Baling");
+    s.line(1, 1, [{ v: "Field" }, { v: "June" }, { v: "July" }, { v: "August" }]);
+    for (const r of [2, 3, 4, 7, 8, 9]) s.line(r, 1, [{ v: `Field ${r}` }, { v: r * 3 }, { v: r * 4 }, { v: r * 5 }]);
+    const under = (row: number, first: number, ...last: readonly number[]): void =>
+      s.line(row, 1, [{ v: "All" }, ...last.map((to, k) => ({ f: `SUM(${"BCD"[k] ?? ""}${first}:${"BCD"[k] ?? ""}${to})`, v: 1 }))]);
+    under(5, 2, 4, 4, 4);
+    under(10, 7, 9, 8, 9);
+    const lines = await totals(bookFile("Baling.xlsx", [s]));
+    expect(lines).toEqual([
+      '- sheet "Baling", C10: totals C7:C8 and leaves out row 9, which the other totals of its row count. Make it `=SUM(C7:C9)`, or say in your reply why row 9 is not counted.',
+    ]);
+  });
+
+  it("takes a heading that a change set over the list for no row it leaves out", async () => {
+    const old = new XSheet("Baling");
+    const now = new XSheet("Baling");
+    for (const [s, more] of [[old, []], [now, [4]]] as const) {
+      s.line(1, 1, [{ v: "Field" }, { v: "Trips" }, ...more.map((v) => ({ v }))]);
+      for (let k = 0; k < 6; k++) s.line(k + 2, 1, [{ v: `Field ${k + 1}` }, { v: k + 3 }, ...more.map((v) => ({ v: v + k }))]);
+      s.line(8, 1, [{ v: "All" }, { f: "SUM(B2:B7)", v: 33 }]);
+    }
+    expect(await totals(bookFile("Baling.xlsx", [now]), bookFile("Baling as it was.xlsx", [old]))).toEqual([]);
+  });
+
+  it("leaves a row the change put in to the line that names such rows", async () => {
+    const lines = await totals(book(5, sums(2, 5)), book(4, sums(2, 5)));
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toContain("row 6: no total counts it");
+  });
+});

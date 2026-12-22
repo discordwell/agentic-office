@@ -117,6 +117,7 @@ export { cellText, formulaPart, roundedOf } from "./text.ts";
 export { typedSaid } from "./typed-said.ts";
 export { unfilledLines } from "./unfilled.ts";
 export { leftOutLine, rowsLeftOut } from "./left-out.ts";
+export { leavesFigures, shortTotals } from "./part-totals.ts";
 export { lostRow, type LostRow } from "./lost-rows.ts";
 export { newTableTotals, tableTotals, totalLine, type TableTotal } from "./table-totals.ts";
 export { unnamedColumns, unnamedLine, unnamedSaid } from "./unnamed-columns.ts";
