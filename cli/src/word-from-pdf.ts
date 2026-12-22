@@ -7,10 +7,24 @@ import { randomBytes } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { pdfiumEngine } from "@agentic-office/runtime/pdf";
-import { bodyText, finishedFile, lostSaid, lostWords, pageText, stylesText, wordFromPdfBytes } from "@agentic-office/service/ao/word-from-pdf";
+import {
+  bodyText,
+  finishedFile,
+  lostSaid,
+  lostWords,
+  pageText,
+  plainSaid,
+  stylesText,
+  withoutMarks,
+  wordFromPdfBytes,
+  type FromPdf,
+  type Plain,
+} from "@agentic-office/service/ao/word-from-pdf";
 import { pathsOf } from "@agentic-office/host/state";
 import { aoNew } from "./new.ts";
 import { aoOpen, aoSave, laidOutLines, type Asked, type Said } from "./verbs.ts";
+
+type Read = Extract<FromPdf, { ok: true }>;
 
 const refused = (text: string): Said => ({ exit: 2, text: `ao: ${text}` });
 
@@ -43,6 +57,18 @@ function listNumbers(folder: string): string[] {
   return files.flatMap((f) => [...readFileSync(f, "utf8").matchAll(/\u27e8([^\u27e9]*)\u27e9/gu)].map((m) => m[1] ?? ""));
 }
 
+/** A PDF's blocks written into the new file in its three saves; null when they wrote every line, else what the first to fail said. */
+async function notMade(file: string, read: Read, asked: Asked, env: NodeJS.ProcessEnv): Promise<string | null> {
+  const { folder } = pathsOf(file);
+  const starter = readFileSync(join(folder, "body.md"), "utf8");
+  const first = /^\{[0-9a-z]{6}\}/u.exec(starter)?.[0] ?? "";
+  const page = pageText(read.setup, first);
+  const laid = page === starter ? null : await savedAs(file, "body.md", page, asked, env);
+  const body = laid ?? (await savedAs(file, "body.md", bodyText(read.blocks, read.setup, first), asked, env));
+  const looks = (): string => stylesText(readFileSync(join(folder, "styles.md"), "utf8"), read.looks);
+  return body ?? savedAs(file, "styles.md", looks(), asked, env);
+}
+
 export async function newFromPdf(
   file: string,
   from: readonly string[],
@@ -61,23 +87,24 @@ export async function newFromPdf(
     { file: basename(file), source: basename(source) },
   ).finally(() => engine.close());
   if (!read.ok) return refused(read.why);
-  const made = await aoNew(file, null, asked);
-  if (made.exit !== 0) return made;
   const p = pathsOf(file);
-  const starter = readFileSync(join(p.folder, "body.md"), "utf8");
-  const first = /^\{[0-9a-z]{6}\}/u.exec(starter)?.[0] ?? "";
-  const page = pageText(read.setup, first);
-  const laid = page === starter ? null : await savedAs(file, "body.md", page, asked, env);
-  const body = laid ?? (await savedAs(file, "body.md", bodyText(read.blocks, read.setup, first), asked, env));
-  const looks = (): string => stylesText(readFileSync(join(p.folder, "styles.md"), "utf8"), read.looks);
-  const styles = body ?? (await savedAs(file, "styles.md", looks(), asked, env));
-  if (styles !== null) {
+  // A mark never costs the file: a line whose marks the save cannot write is written plain, and the receipt names it.
+  const plain: Plain["lines"][number][] = [];
+  for (let blocks = read.blocks; ; ) {
+    const made = await aoNew(file, null, asked);
+    if (made.exit !== 0) return made;
+    const refusal = await notMade(file, { ...read, blocks }, asked, env);
+    if (refusal === null) break;
     rmSync(p.folder, { recursive: true, force: true });
     rmSync(p.file, { force: true });
-    return {
-      exit: 1,
-      text: `ao: ${basename(file)} was not made: the Word writer did not take every line read from ${basename(source)}, so no file is left. Its words:\n${styles}`,
-    };
+    const next = withoutMarks(blocks, refusal);
+    if (next === null)
+      return {
+        exit: 1,
+        text: `ao: ${basename(file)} was not made: the Word writer did not take every line read from ${basename(source)}, so no file is left. Its words:\n${refusal}`,
+      };
+    blocks = next.blocks;
+    plain.push(...next.lines);
   }
   // What no line of the folder says, as a list's levels, is put into the file itself, and the folder laid out from it.
   const finished = finishedFile(new Uint8Array(readFileSync(p.file)), read.finish);
@@ -90,5 +117,5 @@ export async function newFromPdf(
   // The proof that nothing is lost without a word: the PDF's words against the finished file's and the receipt's.
   const lost = lostSaid(lostWords(read.count, new Uint8Array(readFileSync(p.file)), listNumbers(p.folder)));
   const [head = "", ...rest] = read.said;
-  return { exit: lost.length === 0 ? 0 : 1, text: [head, ...lost, ...rest, "", ...laidOutLines(p)].join("\n") };
+  return { exit: lost.length === 0 ? 0 : 1, text: [head, ...lost, ...plainSaid(plain), ...rest, "", ...laidOutLines(p)].join("\n") };
 }

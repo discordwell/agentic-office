@@ -34,6 +34,7 @@ import type { NotCarried, PageSetup, StyleLook, UnseenText, WordBlock, WordList 
 export { bodyText, pageText, setupWords, stylesText } from "./folder.ts";
 export { lostWords } from "./count.ts";
 export { finishedFile, type Finish } from "./finish.ts";
+export { plainSaid, withoutMarks, type Plain } from "./plain.ts";
 export { lostSaid, pagesWords } from "./said.ts";
 export type { NotCarried, PageSetup, StyleLook, WordBlock } from "./types.ts";
 
