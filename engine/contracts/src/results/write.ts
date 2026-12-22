@@ -83,8 +83,8 @@ const COMMENT_OPS: ReadonlySet<AskedChange["kind"]> = new Set([
 ]);
 
 /**
- * How a write's changes reached the document, and as whom, on both layouts: comments are written; a review,
- * which Word does not track, is made directly, as the card counts it; any other write follows the mode.
+ * How a write's changes reached the document, on both layouts: comments are written; a review, which Word does not
+ * track, is made directly, as the card counts it; any other write follows the mode. Only a tracked change has a name.
  */
 export function writtenAs(
   kinds: readonly AskedChange["kind"][],
@@ -93,9 +93,9 @@ export function writtenAs(
 ): string {
   const all = (test: (k: AskedChange["kind"]) => boolean): boolean =>
     kinds.length > 0 && kinds.every(test);
-  if (all((k) => COMMENT_OPS.has(k))) return `written as "${author}"`;
+  if (all((k) => COMMENT_OPS.has(k))) return "written";
   return mode === "direct" || all((k) => k === "review_revisions" || COMMENT_OPS.has(k))
-    ? `made directly as "${author}"`
+    ? "made directly"
     : `tracked as "${author}"`;
 }
 

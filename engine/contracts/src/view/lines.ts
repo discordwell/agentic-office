@@ -15,7 +15,7 @@ export function plural(n: number, one: string, many: string = `${one}s`): string
 export function modeLine(h: ProjectionHeader): string {
   return h.mode === "tracked"
     ? `tracked changes: on · your edits are recorded as "${h.editAuthor}"`
-    : `tracked changes: off · your edits are made directly, as "${h.editAuthor}"`;
+    : "tracked changes: off · your edits are made directly";
 }
 
 const CHANGE_VERBS = { text: "edited", inserted: "inserted", deleted: "deleted" } as const;
