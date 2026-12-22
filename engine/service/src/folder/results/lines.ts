@@ -402,6 +402,18 @@ function madeLines(
   }));
 }
 
+/** The operations that give a line its style, list, look or links. */
+const LOOKS: ReadonlySet<DocOp["op"]> = new Set([
+  "set_style",
+  "set_list",
+  "format_runs",
+  "set_paragraph",
+  "set_link",
+]);
+/** A link's look comes and goes with it, and its set_link says it. */
+const linkLook = (op: DocOp): boolean =>
+  op.op === "format_runs" && op.link !== undefined && !looksOf(op);
+
 function insertedLines(
   f: LineFacts,
   c: Extract<FolderChange, { c: "inserted" }>,
@@ -415,11 +427,15 @@ function insertedLines(
     (c.formats ?? []).find(
       (op): op is SetSection => op.op === "set_section" && op.anchor === `@${i}`,
     );
-  // A new line's notes are told under it, each on a line of its own.
+  // A new line's notes are told under it, each on a line of its own, and so is the look given to a paragraph moved
+  // here, which its line says beside its words.
+  const mode = f.asked(k)[0]?.receipt;
+  const told = (i: number, op: DocOp): boolean =>
+    op.op === "insert_note" || (c.blocks[i]?.moved === true && LOOKS.has(op.op) && !linkLook(op));
   const noted = (i: number): ChangeLine[] =>
     (c.formats ?? []).flatMap((op): ChangeLine[] =>
-      op.op === "insert_note" && op.anchor === `@${i}`
-        ? [{ k: "op", at: at(i), anchor: minted[i] ?? null, words: noteWords(op), landed: null }]
+      "anchor" in op && op.anchor === `@${i}` && told(i, op)
+        ? [{ k: "op", at: at(i), anchor: minted[i] ?? null, words: opWords(op, mode), landed: null }]
         : [],
     );
   const each = c.blocks.map((b, i): ChangeLine[] =>
@@ -606,8 +622,7 @@ function changeLines(f: LineFacts, c: FolderChange, k: number): ChangeLine[] {
       if (table !== null)
         return [{ k: "op", at: c.at, anchor: c.anchor, words: table, landed: null }];
       return c.ops.flatMap((op, i): ChangeLine[] => {
-        // A link's look comes and goes with it, and its set_link says it.
-        if (op.op === "format_runs" && op.link !== undefined && !looksOf(op)) return [];
+        if (linkLook(op)) return [];
         const asked = f.asked(k)[i];
         const now = decidedLines(asked?.receipt, f.after, asked?.asked.anchors).map((l) =>
           l.anchor === c.anchor ? l.now : `{${l.anchor}} ${l.now}`,
