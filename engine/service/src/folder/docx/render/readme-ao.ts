@@ -76,9 +76,9 @@ export const CAN_AO: Partial<Record<DocOp["op"], string | null>> = {
 };
 /** What a save adds and deletes that no other sentence says: its lines and tables have theirs. */
 export const UNITS_AO = "columns";
-/** A form's fields, each kind by a token to type (contracts marks/form-new.ts): one's prompt is said, the others Word's own. */
+/** A form's fields, each kind by a token to type (contracts marks/form-new.ts), its prompt in the quotes. */
 export const FIELDS_AO =
-  'make form fields: ⟦control "Your name"⟧, ⟦control · Yes, No⟧, ⟦control · date⟧, ⟦check box ☐⟧';
+  'make form fields: ⟦control "Name"⟧, ⟦control "Choose" · Yes, No⟧, ⟦control "Day" · date⟧, ⟦check box ☐⟧';
 export const TAGS_AO: GuideLine = fact(
   "A line takes the style its [ ] names, as [Title], a built-in added if absent.",
 );
@@ -124,7 +124,7 @@ export const OWN_LOOK_AO: GuideLine = fact(
  * one's own look (NewBlock.copy), in a cell too (diff/cell-made.ts); a moved row is a new row like it (diff/row-new.ts).
  */
 export const MOVES_AO: GuideLine = fact(
-  "To move a line or table, cut it, anchors and ⟦table⟧ line too, paste it where it goes, a cell too.",
+  "To move a line, table or cell, cut and paste it, anchors and ⟦table⟧ line too.",
 );
 /**
  * A length is met by cutting what matters least, the look kept. Where each page ends, and that Word can end it
