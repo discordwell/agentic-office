@@ -73,12 +73,13 @@ export const reachByKey = <T extends { readonly key: string; readonly text: stri
 
 /**
  * How far a piece goes each way along one axis to clear another, `over` the length the two share there: that length,
- * from the side it comes in by, but where one covers the other end to end it has the rest of the way to go too.
+ * from the side it comes in by, but where one covers the other end to end it has the rest of the way to go too. Words
+ * past a box reach further than the box tells, so a way by the boxes that is less than the length shared is not used.
  */
 function waysOut(front: readonly [number, number], other: readonly [number, number], over: number): [number, number] {
   const [back, on] = [front[0] + front[1] - other[0], other[0] + other[1] - front[0]];
   const covers = front[0] <= other[0] + 0.01 && front[0] + front[1] >= other[0] + other[1] - 0.01;
-  if (covers || over >= front[1] - 0.01) return [back, on];
+  if ((covers || over >= front[1] - 0.01) && Math.min(back, on) >= over - 0.01) return [back, on];
   return front[0] + front[1] / 2 < other[0] + other[1] / 2 ? [over, Infinity] : [Infinity, over];
 }
 

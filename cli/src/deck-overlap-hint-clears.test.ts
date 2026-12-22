@@ -9,12 +9,12 @@ import { boxOf, smallDeck, titleOf } from "./testing/small-deck.ts";
 
 afterEach(removeCopies);
 
-const shape = (name: string, b: readonly [number, number, number, number], text: string | null): GPiece => ({
+const shape = (name: string, b: readonly [number, number, number, number], text: string | null, filled = true): GPiece => ({
   kind: "shape",
   name,
   geom: "rect",
   box: box(...b),
-  fill: { rgb: "DDE3EA" },
+  ...(filled ? { fill: { rgb: "DDE3EA" } } : {}),
   ...(text === null ? {} : { body: { paras: [{ runs: [{ text }] }] } }),
 });
 
@@ -46,6 +46,14 @@ it.each([
   const to = { up: [x, y - +by], down: [x, y + +by], left: [x - +by, y], right: [x + +by, y] }[side] ?? [x, y];
   edit(file, 1, /\} rectangle/u, (l) => l.replace(/x [\d.-]+ y [\d.-]+/u, `x ${to[0]?.toFixed(2)} y ${to[1]?.toFixed(2)}`));
   expect((await ao("save", file)).text).not.toMatch(/in front of text box/u);
+});
+
+it("a shape with no fill whose words run past its box is told no less than the length the two share", async () => {
+  const words = "Osier cut in January and laid out to dry on the north side of the shed until the frost is gone";
+  const { text } = await covered(shape("Card 2", [1.2, 2.8, 1.4, 0.25], words, false));
+  const [, h = "", , by = ""] = /overlapping it by [\d.]+ × ([\d.]+) in.*?; moving it (up|down) (-?[\d.]+) in clears it/u.exec(text) ?? [];
+  expect(Number(h), text).toBeGreaterThan(0);
+  expect(Number(by), text).toBeGreaterThanOrEqual(Number(h));
 });
 
 it("a panel over a note is told to go behind it by its line, which clears it", async () => {
