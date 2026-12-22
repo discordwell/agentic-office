@@ -164,13 +164,13 @@ describe.each(SAVES)("saved $how", ({ flags, how }) => {
     ["insertion", { "and petrol": "reject" }],
     ["deletion", { "or paraffin": "reject" }],
     ["changed look", { "format change": "reject" }],
-  ])("a table's row moved with the reject of the %s in it is held, and said to go in a later save", async (_, one) => {
+  ])("a table's row moved with the reject of the %s in it: both are written, and Reject All gives the old order", async (_, one) => {
     const file = fuelTable();
-    const before = wordsOf(decided(file, "accept"));
     const out = await movedRow(file, flags, one);
-    expect(out.exit).toBe(1);
-    expect(out.text).toContain("and move it in a save after this one");
-    expect(wordsOf(decided(file, "accept"))).toBe(before);
+    expect(out.exit, out.text).toBe(0);
+    expect(wordsOf(decided(file, "accept"))).toContain(`ItemTermsWaterFreeFuel${reads(one, "accept")}`);
+    const old = reads(one, "reject");
+    expect(wordsOf(decided(file, "reject"))).toContain(how === "tracked" ? `Fuel${old}WaterFree` : `WaterFreeFuel${old}`);
   });
 
   it("a table's row moved with every change in it accepted reads as the accepts leave it", async () => {
