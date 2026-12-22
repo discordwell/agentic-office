@@ -7,12 +7,24 @@ import { join } from "node:path";
 import { box, type GPiece } from "@agentic-office/bench/generator/pptx";
 import { afterEach, expect, it, vi } from "vitest";
 import type * as Package from "../../engine/service/src/core/opc/package.ts";
+import type * as Anchor from "../../engine/types/src/anchor.ts";
 import type * as Tokenize from "../../engine/service/src/core/xml/tokenize.ts";
 import { ao, reread, slidePath } from "./testing/deck-folder.ts";
 import { copied, removeCopies, written } from "./testing/files.ts";
 import { smallDeck, titleOf } from "./testing/small-deck.ts";
 
-const deck = { reads: 0, parts: 0 };
+const deck = { reads: 0, parts: 0, sought: 0 };
+
+vi.mock("../../engine/types/src/anchor.ts", async (original) => {
+  const real = await original<typeof Anchor>();
+  return {
+    ...real,
+    nearestIssued: (...args: Parameters<typeof real.nearestIssued>) => {
+      deck.sought++;
+      return real.nearestIssued(...args);
+    },
+  };
+});
 
 vi.mock("../../engine/service/src/core/opc/package.ts", async (original) => {
   const real = await original<typeof Package>();
@@ -102,6 +114,7 @@ it("reads the deck no more often for every box of forty slides than for those of
 });
 
 it("reads the deck no more often for new pieces on forty slides than for those of one", { timeout: 300_000 }, async () => {
+  const sought = deck.sought;
   const { reads, last } = await more((slide, n) =>
     added(slide, [
       `text box · x 0.60 y 6.40 w 3.00 h 0.40: Weft count ${n}`,
@@ -114,6 +127,8 @@ it("reads the deck no more often for new pieces on forty slides than for those o
   );
   for (const words of ["Weft count 40", "Pick rate 40", "Selvedge 40", "Reed"]) expect(last).toContain(words);
   expect(reads).toBeLessThanOrEqual(2);
+  // Each unit it makes is new to the deck before it, which is no reason to look for the anchors most like its own.
+  expect(deck.sought).toBe(sought);
 });
 
 it("reads the deck no more often for forty slides' new lines in a list than for one's", { timeout: 300_000 }, async () => {

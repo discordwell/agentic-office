@@ -257,10 +257,15 @@ function unitOfNode(bound: BoundDeck, anchor: AnchorId, n: DeckNode): Unit | nul
   }
 }
 
-/** The unit an anchor names, or anchor_not_found with its fate. */
-export function unitAt(bound: BoundDeck, anchor: AnchorId): Resolved<Unit> {
+/** The unit an anchor names, or null. */
+export function unitIn(bound: BoundDeck, anchor: AnchorId): Unit | null {
   const n = bound.nodeOf(anchor);
-  const u = n === null ? null : unitOfNode(bound, anchor, n);
+  return n === null ? null : unitOfNode(bound, anchor, n);
+}
+
+/** The unit an anchor names, or anchor_not_found with its fate, which a search of every anchor finds. */
+export function unitAt(bound: BoundDeck, anchor: AnchorId): Resolved<Unit> {
+  const u = unitIn(bound, anchor);
   if (u !== null) return ok(u);
   return no({
     code: "anchor_not_found",

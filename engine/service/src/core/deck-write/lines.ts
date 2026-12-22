@@ -15,7 +15,7 @@ import {
   type PieceModel,
   type TextBody,
 } from "../pml/index.ts";
-import { unitAt, type BodyLoc, type Unit } from "./units.ts";
+import { unitIn, type BodyLoc, type Unit } from "./units.ts";
 import type { DeckState } from "../pieces/state.ts";
 
 export function paragraphLine(state: DeckState, loc: BodyLoc, p: number): string {
@@ -81,10 +81,5 @@ export function unitsOf(
   bound: BoundDeck,
   anchors: readonly AnchorId[],
 ): Map<AnchorId, Unit | null> {
-  return new Map(
-    anchors.map((a) => {
-      const r = unitAt(bound, a);
-      return [a, r.ok ? r.value : null] as const;
-    }),
-  );
+  return new Map(anchors.map((a) => [a, unitIn(bound, a)] as const));
 }
