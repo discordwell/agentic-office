@@ -15,7 +15,7 @@ const REFERENCES = new Set(["REF", "PAGEREF", "NOTEREF"]);
 const bodyOf = (r: WordRead): Named | null => r.view.wdoc.stories.find((s) => s.scope === "body")?.named ?? null;
 
 /** Each bookmark of the text, with the paragraph it begins in. */
-function bookmarks(r: WordRead, n: Named): Map<string, TextPara | null> {
+export function bookmarks(r: WordRead, n: Named): Map<string, TextPara | null> {
   const out = new Map<string, TextPara | null>();
   for (const at of outermost(n, n.t.root, "w:bookmarkStart")) {
     let up = at;

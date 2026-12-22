@@ -26,7 +26,7 @@ export function wordUntrue(old: OpenDocument, doc: OpenDocument, today: string):
 export function wordChange(old: OpenDocument, doc: OpenDocument): Finding[] {
   const [was, now] = [wordRead(old), wordRead(doc)];
   const pairs = pairedParas(was, now);
-  const holds = wordHolding(now, pairs);
+  const holds = wordHolding(now, { was, pairs });
   return [
     ...openFindings("Word", packageFaults(old), packageFaults(doc)),
     ...goneSaid(goneFrom(withoutFilled(wordHolding(was, null), holds), holds)),

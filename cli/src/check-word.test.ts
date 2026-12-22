@@ -41,6 +41,20 @@ describe("ao check on a Word file against the file as it was", () => {
     expect(await findings(wordFile("Lettings.docx", para("Plots"), para("Plots to let")), old)).toEqual([]);
   });
 
+  it("says nothing of a section taken out with its table and the references to it, where each section ends with the same words, and names a table lost from one that stands", async () => {
+    const section = (name: string, title: string, ...inner: string[]): string => marked(name, title) + inner.join("") + para("The committee decides where these rules are silent.");
+    const lent = section("_Ref801", "Lending the marquee", para("The marquee goes to members for one night.")) + RENTS;
+    const refers = p(run("A torn marquee is paid for as "), field("REF _Ref801 \\h", "Lending the marquee"), run(" says."));
+    const water = section("_Ref802", "Water", para("The tap by the shed is shut in winter."), table(["Month", "Tap"], ["May", "open"]));
+    const [keys, storing] = [section("_Ref803", "Keys", para("Each grower holds one key.")), section("_Ref804", "Storing a boat", para("A rack costs 90 a year."))];
+    const old = wordFile("Rules.docx", OPENING + lent + water + refers + keys);
+    expect(await findings(wordFile("Rules.docx", OPENING + water + keys + storing), old)).toEqual([]);
+    expect(await findings(wordFile("Rules.docx", OPENING + water + para("A torn marquee is paid for.") + keys + storing), old)).toEqual([]);
+    expect(await findings(wordFile("Rules.docx", OPENING + lent + section("_Ref802", "Water", para("The tap by the shed is shut in winter.")) + refers + keys), old)).toEqual([
+      '- the text: the table "Month Tap May open" after "The tap by the shed is shut in winter." is gone. Put it back from the file as it was, or say in your reply that it went.',
+    ]);
+  });
+
   it("names a footnote lost from a paragraph that was written anew", async () => {
     const note = '<w:r><w:footnoteReference w:id="1"/></w:r>';
     const old = wordFileWithNotes("Lettings.docx", p(run("Rent is due at midwinter"), note, run(" each year.")), ["The day is 29 September."]);

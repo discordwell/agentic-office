@@ -19,6 +19,7 @@ import { textContent } from "../../core/xml/index.ts";
 import { bookmarkOf, fieldsIn, type Field } from "./word-fields.ts";
 import { drawnIn } from "./word-drawn.ts";
 import type { TextPara, ParaPairs, WordRead } from "./word-read.ts";
+import { bookmarks } from "./word-refs.ts";
 import { cut, type Holding, type Thing, type ThingKind } from "./things.ts";
 
 type Found = Pick<Thing, "kind" | "same" | "words"> & { readonly at: number };
@@ -90,9 +91,24 @@ function sectionsIn(n: Named): Found[] {
   });
 }
 
-/** Where a token of the text stands: the paragraph with words that holds it, else those before and after it. */
+const mark = (p: TextPara): string => String(p.index);
+const headingOver = (read: WordRead, at: number): TextPara | undefined => read.paras.findLast((p) => p.heading !== null && p.para.at < at);
+const sectionMark = (heading: TextPara): string => `section ${heading.index}`;
+
+/** The sections of the old file that went as a whole: the heading, and at least half of the words under it. What reads the same under each heading stands on under another. */
+function cutSections(was: WordRead, { cut: gone }: ParaPairs): string[] {
+  const sections = Map.groupBy(was.paras.filter((p) => p.words !== ""), (p) => headingOver(was, p.para.at));
+  return [...sections].flatMap(([heading, under]) => (heading !== undefined && gone.has(heading) && under.filter((p) => gone.has(p)).length * 2 >= under.length ? [sectionMark(heading)] : []));
+}
+
+/** Where a token of the text stands: the paragraph with words that holds it, else those before and after it, and its section. */
 function placeOf(read: WordRead, n: Named, f: Found): Pick<Thing, "place" | "beside"> {
-  const mark = (p: TextPara): string => String(p.index);
+  const heading = headingOver(read, f.at);
+  const { place, beside } = betweenOf(read, n, f);
+  return { place, beside: [...beside, ...(heading === undefined ? [] : [sectionMark(heading)])] };
+}
+
+function betweenOf(read: WordRead, n: Named, f: Found): Pick<Thing, "place" | "beside"> {
   let up = f.kind === "table" ? -1 : f.at;
   while (up >= 0 && !(n.name[up] === "w:p" && read.at.has(up))) up = n.t.parent[up] ?? -1;
   const own = read.at.get(up);
@@ -109,6 +125,12 @@ function storyThings(read: WordRead, s: Story): Thing[] {
   const n = s.named;
   const home = homeOf(s);
   const body = s.scope === "body";
+  const marks = body ? bookmarks(read, n) : null;
+  /** The paragraph a live reference leads to, which takes the reference with it. */
+  const leadsTo = (f: Found): string[] => {
+    const to = f.kind === "reference" ? marks?.get(f.same) : null;
+    return to == null || to.words === "" ? [] : [mark(to)];
+  };
   const found: Found[] = [
     ...drawnIn(read.doc, s.part, n),
     ...fieldsIn(n).flatMap((f) => fieldThing(f) ?? []),
@@ -118,7 +140,9 @@ function storyThings(read: WordRead, s: Story): Thing[] {
   return found.map(({ at: _, ...t }, k): Thing => {
     const f = found[k];
     // What stands in a header is gone with it, and the header says so.
-    return { ...t, home, ...(body && f !== undefined ? placeOf(read, n, f) : { place: "", beside: body ? [] : [home] }) };
+    if (!body || f === undefined) return { ...t, home, place: "", beside: body ? [] : [home] };
+    const { place, beside } = placeOf(read, n, f);
+    return { ...t, home, place, beside: [...beside, ...leadsTo(f)] };
   });
 }
 
@@ -185,11 +209,11 @@ const isMerge = (t: Thing): boolean => t.kind === "merge field";
 export const withoutFilled = (was: Holding, now: Holding): Holding =>
   now.things.some(isMerge) ? was : { ...was, things: was.things.filter((t) => !isMerge(t)) };
 
-/** `pairs`: which of the old file's paragraphs stand no more, for the new file's holding; null for the old file's own. */
-export function wordHolding(read: WordRead, pairs: ParaPairs | null): Holding {
+/** `old`: the old file, and which of its paragraphs stand no more, for the new file's holding; null for the old file's own. */
+export function wordHolding(read: WordRead, old: { readonly was: WordRead; readonly pairs: ParaPairs } | null): Holding {
   const stories = read.view.wdoc.stories.filter(shown);
   const body = stories.find((s) => s.scope === "body");
-  const cutAt = new Set([...(pairs?.cut ?? [])].map((p) => String(p.index)));
+  const cutAt = new Set(old === null ? [] : [...[...old.pairs.cut].map(mark), ...cutSections(old.was, old.pairs)]);
   const homes = new Set(stories.map(homeOf));
   return {
     things: [
