@@ -1,7 +1,6 @@
-// A new chart beside a chart the file holds states the text that chart draws: its axis labels', data labels' and
-// legend's sizes and colours, its minor tick marks, and its title's weight and size, each read as the old chart draws
-// it (its own, else the chart's, else the default: 10 pt and the text colour, a title 18 pt and plain), so every
-// reader draws the two alike. In workbooks and in decks.
+// A new chart beside a chart the file holds states the text that chart states: its axis labels', data labels' and
+// legend's sizes and colours, its minor tick marks, and its title's weight and size; and nothing where that chart states
+// nothing, which each reader draws in a default of its own, so that it draws the two alike. In workbooks and in decks.
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -113,19 +112,12 @@ async function newSheetChart(file: string): Promise<string> {
   return chartPart(file, "Yarn by loom, again");
 }
 
+const UNSAID = { title: "none b=none", categoryAxis: "none none", valueAxis: "none none", minor: [], labels: "none none", legend: "none none" };
+
 describe("a new workbook chart beside a chart that states nothing of its text", () => {
-  it("states that chart's text as Office draws it: labels and legend at 10 pt in the text colour, a plain 18 pt title, minor tick marks across the axes", async () => {
+  it("states nothing of its own either: no size, weight or colour of a text, and no tick marks", async () => {
     const file = written("Looms.xlsx", looms());
-    const look = textOf(await newSheetChart(file));
-    expect(look).toMatchObject({
-      title: "1800 b=0",
-      minor: ["cross", "cross"],
-    });
-    expect([look["categoryAxis"], look["valueAxis"], look["legend"]]).toEqual(
-      Array.from({ length: 3 }, () =>
-        expect.stringMatching(/^1000 (?:<a:srgbClr val="000000"\/>|<a:schemeClr val="tx1"\/>)$/u),
-      ),
-    );
+    expect(textOf(await newSheetChart(file))).toEqual(UNSAID);
   });
 });
 
@@ -212,16 +204,9 @@ async function newDeckChart(file: string): Promise<string> {
 }
 
 describe("a new deck chart beside a chart that states nothing of its text", () => {
-  it("states that chart's text as PowerPoint draws it: labels and legend at 10 pt in the text colour, a plain 18 pt title, minor tick marks", async () => {
+  it("states nothing of its own either", async () => {
     const file = written("Barges.pptx", barges());
-    expect(textOf(await newDeckChart(file))).toEqual({
-      title: "1800 b=0",
-      categoryAxis: '1000 <a:schemeClr val="tx1"/>',
-      valueAxis: '1000 <a:schemeClr val="tx1"/>',
-      minor: ["cross", "cross"],
-      labels: "none none",
-      legend: '1000 <a:schemeClr val="tx1"/>',
-    });
+    expect(textOf(await newDeckChart(file))).toEqual(UNSAID);
   });
 
   it("takes the sizes and colours a chart that states them draws", async () => {
