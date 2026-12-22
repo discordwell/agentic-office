@@ -10,6 +10,7 @@ import type { SheetEdit } from "../xlsx/edits.ts";
 import { blankFindings } from "./book-blanks.ts";
 import { editsOf } from "./book-edits.ts";
 import { colsNow, rowsNow, type RowMap } from "./book-rows.ts";
+import { bookStops } from "./book-stops.ts";
 import { settingsLeft } from "./book-settings.ts";
 import { shiftedIn, stuckFormulas, type Sheets } from "./book-shifted.ts";
 import { rebuiltFindings } from "./book-rebuilt.ts";
@@ -49,6 +50,7 @@ const bookFaults = (r: BookRead): string[] => [
   ...packageFaults(r.doc),
   ...sheetPackageStatements(r.doc, r.model).map(sheetStatementText),
   ...repairedLists(r.doc).map(({ name, detail }) => `/${name}: ${detail}`),
+  ...bookStops(r),
   ...mendedOf(r).filter((part) => /\.vml$/iu.test(part)).map((part) => `${part} names prefixes it does not declare`),
 ];
 

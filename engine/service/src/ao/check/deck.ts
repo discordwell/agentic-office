@@ -10,6 +10,7 @@ import { deckFonts } from "./deck-fonts.ts";
 import { droppedInMerging, editedOn, goneOf } from "./deck-lines.ts";
 import { lostLooks } from "./deck-lost-looks.ts";
 import { rebuiltFindings } from "./deck-rebuilt.ts";
+import { deckStops } from "./deck-stops.ts";
 import { deckHolding, every, slideName, slideWords, type DeckRead } from "./deck-things.ts";
 import { mendOf, misreadParts } from "./misread.ts";
 import { slidesNow } from "./slide-pairs.ts";
@@ -20,6 +21,7 @@ const UNSAID: ReadonlySet<string> = new Set(["deck.shape_id_duplicate", "deck.no
 const faults = (base: DeckRead, r: DeckRead): string[] => [
   ...packageFaults(r.doc),
   ...deckPackageStatements(base, r).filter((x) => !UNSAID.has(x.kind)).map(deckStatementText),
+  ...deckStops(r.doc),
 ];
 const opensIn = (was: DeckRead | null, now: DeckRead): Finding[] =>
   openFindings("PowerPoint", was === null ? null : faults(was, was), [...faults(was ?? now, now), ...misreadParts(was?.doc ?? null, now.doc)], mendOf);
