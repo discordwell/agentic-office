@@ -97,7 +97,8 @@ describe("a row line under an insert written with its row's number after the ins
     const [file] = await edited(run);
     await savedByCommand(file);
     expect(saved(file)).toEqual({
-      list: "Herbarium!$A$2:$A$8",
+      // Spleenwort is typed right under the list's last row, so the name takes its row as well.
+      list: "Herbarium!$A$2:$A$9",
       ferns: [...FERNS.slice(0, 5), "Duckweed", "Horsetail", "Spleenwort"],
     });
   });

@@ -1,5 +1,5 @@
 // A row added at the end of a list by a `+ |` line joins the names and the table that end at the list's last row, and
-// the guide says so where it speaks of row lines; a row line with a new number under the list stays outside them.
+// the guide says so where it speaks of row lines; a row line with the next number does so too, and past an empty row not.
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { writeXlsx, XSheet } from "@agentic-office/bench/generator/xlsx";
@@ -42,12 +42,17 @@ async function heads(line: string): Promise<{ guide: string; ref: string; sum: n
 it("the guide says that a `+ |` line under a list's last row joins the names and tables that end there, and it does", async () => {
   const { guide, ref, sum } = await heads("+ | Yard | 4 | 20");
   expect(guide).toContain(
-    "under a list's last row it joins the names and tables that end there; a line with a new number does not",
+    "under a list's last row it joins the names and tables that end there, as a line with the next number does",
   );
   expect({ ref, sum }).toEqual({ ref: "Crew!$B$2:$B$10", sum: 40 });
 });
 
-it("a row line with a new number under the list does not, as the guide says", async () => {
+it("a row line with the next number does too, as the guide says", async () => {
   const { ref, sum } = await heads("10 | Yard | 4 | 20");
+  expect({ ref, sum }).toEqual({ ref: "Crew!$B$2:$B$10", sum: 40 });
+});
+
+it("one past an empty row does not", async () => {
+  const { ref, sum } = await heads("11 | Yard | 4 | 20");
   expect({ ref, sum }).toEqual({ ref: "Crew!$B$2:$B$9", sum: 36 });
 });

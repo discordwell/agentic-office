@@ -98,30 +98,30 @@ it("names a row put in right under the total of the section before", async () =>
 });
 
 describe("cells typed right under a list", () => {
-  it("are named with the totals above it, a total the save mended left out", async () => {
-    const lines = ["A1: Total", "B1: =SUM(B4:B6)", "C1: =MAX(B4:B6)", ...LIST.map((l, k) => l.replace(/^\d/u, String(k + 3)))];
+  it("are named with the totals above it over a part of it, a total the save mended left out, and counted by those over all of it", async () => {
+    const lines = ["A1: Total", "B1: =SUM(B5:B6)", "C1: =MAX(B5:B6)", ...LIST.map((l, k) => l.replace(/^\d/u, String(k + 3)))];
     const [said] = await leftOut(lines, typed("A7: Hornbeam", "B7: 7"));
     expect(said).toBe(
-      "- Sheet1 row 7 is in no total: B1 and C1 total B4:B6, which ends right above it; to count it, make that B4:B7",
+      "- Sheet1 row 7 is in no total: B1 and C1 total B5:B6, which ends right above it; to count it, make that B5:B7",
     );
     const mended = await leftOut(lines, (now) => {
       typed("A7: Hornbeam", "B7: 7")(now);
-      now[now.findIndex((l) => l.startsWith("B1:"))] = "B1: =SUM(B4:B7)";
+      now[now.findIndex((l) => l.startsWith("B1:"))] = "B1: =SUM(B5:B7)";
     });
     expect(mended).toEqual([
-      "- Sheet1 row 7 is left out: C1 totals B4:B6, which ends right above it; to count it, make that B4:B7",
+      "- Sheet1 row 7 is left out: C1 totals B5:B6, which ends right above it; to count it, make that B5:B7",
     ]);
+    const whole = lines.map((l) => l.replace("B5:B6", "B4:B6"));
+    expect(await leftOut(whole, typed("A7: Hornbeam", "B7: 7"))).toEqual([]);
   });
 
-  it("are named with every range of a formula that reads their rows, and each row's share by its cell", async () => {
+  it("are named with every range of a formula that reads their rows, and counted by each row's share", async () => {
     const kinds = ["1 | Tree | Kind | Crates", "2 | Quince | a | 4", "3 | Medlar | b | 5", "4 | Damson | a | 6"];
     expect(await leftOut([...kinds, "E1: a", "F1: =SUMIF(B2:B4,E1,C2:C4)"], typed("5 | Hornbeam | a | 7"))).toEqual([
       "- Sheet1 row 5 is in no total: F1 totals B2:B4 and C2:C4, which end right above it; to count it, make those B2:B5 and C2:C5",
     ]);
     const shares = LIST.map((l, k) => (k === 0 ? `${l} | Share` : `${l} | =B${k + 1}/SUM(B$2:B$4)`));
-    expect(await leftOut(shares, typed("A5: Hornbeam", "B5: 7"))).toEqual([
-      "- Sheet1 row 5 is in no total: C2, C3 and C4 total B$2:B$4, which ends right above it; to count it, make that B$2:B$5",
-    ]);
+    expect(await leftOut(shares, typed("A5: Hornbeam", "B5: 7"))).toEqual([]);
   });
 
   it("are named with a lookup that would not find them", async () => {
