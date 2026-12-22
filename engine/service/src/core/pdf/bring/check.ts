@@ -5,49 +5,17 @@ import {
   checkNamedObjects,
   checkPrefix,
   checkXref,
-  dictOf,
   openObjects,
   type ObjectChange,
   type ObjectDoc,
-  type PdfValue,
 } from "../objects/index.ts";
 import type { ObjRef } from "@agentic-office/types";
-import { resolve } from "../read/index.ts";
+import { alike } from "../read/alike.ts";
 import type { BringFile } from "./annots.ts";
 import type { Brought } from "./write.ts";
 
 /** What a note names of its own file, which the bring writes as the file's, and what it leaves out (write.ts). */
 const PER_FILE: ReadonlySet<string> = new Set(["P", "Parent", "IRT", "NM", "StructParent", "A", "AA"]);
-
-/** Whether a value of one file reads as a value of another, each file's references followed. */
-function alike(
-  a: { readonly doc: ObjectDoc; readonly v: PdfValue | null | undefined },
-  b: { readonly doc: ObjectDoc; readonly v: PdfValue | null | undefined },
-  seen: Set<string>,
-): boolean {
-  if (a.v?.t === "ref" && b.v?.t === "ref") {
-    const pair = `${a.v.v} ${b.v.v}`;
-    if (seen.has(pair)) return true;
-    seen.add(pair);
-  }
-  const [x, y] = [resolve(a.doc, a.v), resolve(b.doc, b.v)];
-  if (x === null || y === null || x.t === "null" || y.t === "null")
-    return (x === null || x.t === "null") === (y === null || y.t === "null");
-  if (x.t === "array" && y.t === "array")
-    return (
-      x.v.length === y.v.length &&
-      x.v.every((e, i) => alike({ doc: a.doc, v: e }, { doc: b.doc, v: y.v[i] }, seen))
-    );
-  const [p, q] = [dictOf(x), dictOf(y)];
-  if (p === null || q === null) return JSON.stringify(plain(x)) === JSON.stringify(plain(y));
-  const keys = [...new Set([...p.keys(), ...q.keys()])].filter((k) => !PER_FILE.has(k) && k !== "Length");
-  if (!keys.every((k) => alike({ doc: a.doc, v: p.get(k) }, { doc: b.doc, v: q.get(k) }, seen)))
-    return false;
-  if (x.t !== "stream" || y.t !== "stream") return x.t === y.t;
-  return x.v.raw.length === y.v.raw.length && x.v.raw.every((c, i) => c === y.v.raw[i]);
-}
-
-const plain = (v: PdfValue): unknown => (v.t === "str" ? [v.t, ...v.v] : [v.t, v.v]);
 
 /** The first thing the written file has wrong, or null; with the file opened again. */
 export async function checkBring(
@@ -72,7 +40,7 @@ export async function checkBring(
       { doc: copy?.doc ?? next, v: b.note.entry },
       { doc: next, v: { t: "ref" as const, v: b.ref } },
     ];
-    if (!alike(was, now, new Set()))
+    if (!alike(was, now, PER_FILE))
       return `the note on page ${b.note.page + 1} "${b.note.text.slice(0, 60)}" does not read as its copy has it`;
   }
   return null;

@@ -19,6 +19,7 @@ import {
 import { textBytes } from "../fill/text-bytes.ts";
 import { fieldScripts } from "../form/actions.ts";
 import { at, catalogOf, resolve, textString } from "../read/index.ts";
+import { keptLook, type KeptLook, type TakenLooks } from "./form-look.ts";
 import { nameNow, namesIn, scriptNow, scriptsOn, type Renames } from "./names.ts";
 import { renamesOf, type TakenNames } from "./result-names.ts";
 
@@ -85,7 +86,9 @@ export interface KeptFields {
   readonly count: number;
   /** Field nodes not kept, which read as null in the result. */
   readonly cut: ReadonlySet<ObjRef>;
-  /** A kept field written with its kept kids only, or under a new name. */
+  /** The fonts its form gives them, by their names in the result; null for a file with no kept field. */
+  readonly look: KeptLook | null;
+  /** A kept field written with its kept kids only, under a new name, or with the look its own form gives it. */
   instead(ref: ObjRef): PdfValue | null;
   readonly renamed: readonly { readonly was: string; readonly now: string }[];
   /** The names the file's scripts change (result-names.ts). */
@@ -138,12 +141,13 @@ function namesInResult(
   };
 }
 
-/** The fields a widget of which is on a kept page, named beside those in `taken`, which grows. */
+/** The fields a widget of which is on a kept page, named beside those in `taken` and looking so beside `looks`, which grow. */
 export function keptFields(
   doc: ObjectDoc,
   tree: FieldTree,
   widgets: ReadonlySet<ObjRef>,
   taken: TakenNames,
+  looks: TakenLooks,
 ): KeptFields {
   const kept = new Map<ObjRef, boolean>();
   const isKept = (ref: ObjRef, depth: number): boolean => {
@@ -166,10 +170,12 @@ export function keptFields(
   const count = nodes.filter((n) => n.own !== null && terminal(n)).length;
   const names = namesInResult(doc, tree, nodes, taken);
   const cut = new Set([...tree.nodes.keys()].filter((r) => kept.get(r) !== true));
+  const look = roots.length === 0 ? null : keptLook(doc, looks);
   return {
     roots,
     count,
     cut,
+    look,
     ...names,
     instead(ref) {
       const node = tree.nodes.get(ref);
@@ -178,7 +184,9 @@ export function keptFields(
       if (value === null || dictOf(value) === null) return null;
       const kids = node.kids.filter((k) => kept.get(k) === true);
       if (kids.length !== node.kids.length) value = withKey(value, "Kids", pdfArray(kids.map(pdfRef)));
-      const name = roots.includes(ref) ? names.renames.get(node.own ?? "") : undefined;
+      const root = roots.includes(ref);
+      value = look?.instead(value, root) ?? value;
+      const name = root ? names.renames.get(node.own ?? "") : undefined;
       return name === undefined ? value : withKey(value, "T", pdfStr(textBytes(name)));
     },
   };

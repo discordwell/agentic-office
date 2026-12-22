@@ -2,7 +2,8 @@
 // pages as they were: the page tree, bookmarks, form and named destinations are written anew, its page labels and
 // thread beads go when the pages change, its layers are then written with the other files' (layers.ts), its tags go when
 // they cannot stay. A new file's catalog is only the result's.
-// The form is every file's kept fields under one /AcroForm, with the first form's look and every form's fonts.
+// The form is every file's kept fields under one /AcroForm, with the first form's look and every form's fonts
+// (form-look.ts).
 import type { ObjRef } from "@agentic-office/types";
 import {
   arrayOf,
@@ -29,16 +30,6 @@ export interface FormPart {
   readonly kept: KeptFields;
 }
 
-/** A font resource dictionary with `more`'s fonts of names it lacks. */
-function fontsJoined(a: PdfValue | null, more: PdfValue | null): PdfValue | null {
-  const [x, y] = [dictOf(a), dictOf(more)];
-  if (y === null) return a;
-  if (x === null) return more;
-  const out = new Map(x);
-  for (const [k, v] of y) if (!out.has(k)) out.set(k, v);
-  return { t: "dict", v: out };
-}
-
 /** One /AcroForm for every file's kept fields; null when none has a field. `xfa`: the file's own second layer, kept. */
 export function formOf(parts: readonly FormPart[], xfa: PdfValue | null): PdfValue | null {
   const withFields = parts.filter((p) => p.kept.roots.length > 0);
@@ -46,20 +37,18 @@ export function formOf(parts: readonly FormPart[], xfa: PdfValue | null): PdfVal
   if (first === undefined) return null;
   const out = new Map<string, PdfValue>();
   for (const [k, v] of formDefaults(first.doc)) if (k !== "DR") out.set(k, first.copy.value(v));
-  let fonts: PdfValue | null = null;
+  const fonts = new Map<string, PdfValue>();
   const dr = new Map<string, PdfValue>();
   let appearances = false;
   for (const p of withFields) {
     const own = formDefaults(p.doc);
     const res = dictOf(resolve(p.doc, own.get("DR") ?? null));
-    if (res !== null) {
-      fonts = fontsJoined(fonts, p.copy.value(resolve(p.doc, res.get("Font") ?? null) ?? { t: "null", v: null }));
-      for (const [k, v] of res) if (k !== "Font" && !dr.has(k)) dr.set(k, p.copy.value(v));
-    }
+    for (const [k, v] of res ?? []) if (k !== "Font" && !dr.has(k)) dr.set(k, p.copy.value(v));
+    for (const [k, v] of p.kept.look?.fonts ?? []) if (!fonts.has(k)) fonts.set(k, p.copy.value(v));
     const need = resolve(p.doc, own.get("NeedAppearances") ?? null);
     appearances ||= need?.t === "bool" && need.v;
   }
-  if (fonts !== null && fonts.t === "dict") dr.set("Font", fonts);
+  if (fonts.size > 0) dr.set("Font", { t: "dict", v: fonts });
   if (dr.size > 0) out.set("DR", { t: "dict", v: dr });
   if (appearances) out.set("NeedAppearances", pdfBool(true));
   const fields = withFields.flatMap((p) => p.kept.roots.flatMap((r) => p.copy.ref(r) ?? []));

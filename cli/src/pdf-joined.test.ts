@@ -1,6 +1,6 @@
 // What a PDF made of other files' pages keeps of them, beside what the pages show: each source's own version of the
 // format, its links to places in it, and its form's look; and what it cannot keep, named.
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { afterEach, expect, it } from "vitest";
 import { runAo } from "./cli.ts";
@@ -68,4 +68,41 @@ it("sends each link to its place, one written straight into its page's list too"
   expect(page).toBeDefined();
   expect([...text.matchAll(/\/Dest \[ (\d+) 0 R \/Fit \]/gu)].map((m) => m[1])).toEqual([page, page, page]);
   expect(text).not.toContain("(tolls)");
+});
+
+/** A form with one field, `name` its /T: its default look, and the font its own list of fonts has as /Helv. */
+const form = (name: string, da: string, font: string): Source => ({
+  catalog: `/AcroForm << /Fields [6 0 R] /DA (${da}) /DR << /Font << /Helv 7 0 R >> >> >>`,
+  pages: [{ lines: [`${name}:`], more: "/Annots [6 0 R]" }],
+  more: [
+    `<< /Type /Annot /Subtype /Widget /FT /Tx /T (${name}) /Rect [200 692 400 712] /P 4 0 R /F 4 >>`,
+    `<< /Type /Font /Subtype /Type1 /BaseFont /${font} /Encoding /WinAnsiEncoding >>`,
+  ],
+});
+
+it("draws a later form's value as that form sets it, in its own font of a name the first form has too", async () => {
+  const { file, text } = await joined(
+    form("Berth", "/Helv 12 Tf 0 g", "Helvetica"),
+    form("Litres", "/Helv 9 Tf 1 0 0 rg", "Courier"),
+  );
+  // Its own list of fonts holds both under two names, and the later form's field names its own.
+  const da = /\/T \(Litres\)[^>]*?\/DA \(\/(\w+) 9 Tf 1 0 0 rg\)/u.exec(text)?.[1] ?? "";
+  expect(da).not.toBe("Helv");
+  expect(text).not.toMatch(/\/T \(Berth\)[^>]*?\/DA/u);
+  const font = new RegExp(String.raw`/${da} (\d+) 0 R`, "u").exec(text)?.[1];
+  expect(text).toMatch(new RegExp(String.raw`\s${font} 0 obj << /Type /Font /Subtype /Type1 /BaseFont /Courier`, "u"));
+
+  const fields = join(`${file}.ao`, "fields.md");
+  writeFileSync(fields, readFileSync(fields, "utf8").replace(/^(\{.*Litres.*:) *$/mu, "$1 40"));
+  expect((await runAo(["save", file], {})).exit).toBe(0);
+  expect(readFileSync(file, "latin1")).toMatch(new RegExp(String.raw`/${da} 9 Tf[^E]*?\(40\) Tj`, "u"));
+});
+
+it("keeps one font for forms that set the same one, and writes no look they share on a field", async () => {
+  const { text } = await joined(
+    form("Berth", "/Helv 12 Tf 0 g", "Helvetica"),
+    form("Litres", "/Helv 12 Tf 0 g", "Helvetica"),
+  );
+  expect(text.match(/\/DA/gu)).toHaveLength(1);
+  expect(text.match(/\/Helv\b/gu)).toHaveLength(2);
 });
