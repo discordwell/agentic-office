@@ -23,6 +23,8 @@ interface Level {
   readonly spacing: number | undefined;
   /** The mark's own colour, size and face, as the paragraph writes them. */
   readonly mark: string;
+  /** Which way its words run, where the paragraph states it: a master may run its lists right to left. */
+  readonly way: string;
 }
 
 const MARKS = /<(?:\w+:)?(buClrTx|buClr|buSzTx|buSzPct|buSzPts|buFontTx|buFont)\b[^>]*?(?:\/>|>[\s\S]*?<\/(?:\w+:)?\1>)/gu;
@@ -51,6 +53,7 @@ function levelsOf(deck: DeckModel, t: XmlTokens, s: Seen, a: string): Map<number
       fill: color === null ? "" : colorXml(a, color),
       spacing: props !== undefined && props.kind !== "math" ? props.props.spacing : undefined,
       mark: (own.match(MARKS) ?? []).join(""),
+      way: /^<[^>]*>\s*<(?:\w+:)?pPr\b[^>]*?(\srtl="[^"]*")/u.exec(src)?.[1] ?? "",
     });
   }
   return out;
@@ -77,7 +80,7 @@ function levelXml(a: string, n: number, l: Level, scale: number): string {
   ].join(" ");
   const face = `<${a}latin typeface="${escapeAttribute(faceName(run.fontRef))}"/>`;
   return (
-    `<${a}lvl${n}pPr marL="${para.marL}" indent="${para.indent}" algn="${para.align}">` +
+    `<${a}lvl${n}pPr marL="${para.marL}" indent="${para.indent}" algn="${para.align}"${l.way}>` +
     `${spacingXml(a, "lnSpc", para.lineSpacing)}${spacingXml(a, "spcBef", para.before)}${spacingXml(a, "spcAft", para.after)}` +
     `${bulletXml(a, para.bullet, l.mark)}<${a}defRPr ${attrs}>${l.fill}${face}</${a}defRPr></${a}lvl${n}pPr>`
   );

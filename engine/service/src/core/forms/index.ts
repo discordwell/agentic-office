@@ -6,7 +6,7 @@ import { relType, type PartPlan } from "../deck-write/parts.ts";
 import { dropUnnamed } from "../deck-write/unnamed-rels.ts";
 import { switched } from "../deck-ops/slides/footer-places.ts";
 import { nextPartName, relationshipsOf } from "../opc/index.ts";
-import type { ColorMap, DeckModel, MasterModel, SlideModel } from "../pml/index.ts";
+import { layoutOf, type ColorMap, type DeckModel, type MasterModel, type SlideModel } from "../pml/index.ts";
 import { A, attr, descendants, kid, kids, P, relId } from "../pml/xml.ts";
 import { elementRange } from "../xml/access.ts";
 import { escapeAttribute } from "../xml/escape.ts";
@@ -198,12 +198,15 @@ export function makeForms(plan: PartPlan, deck: DeckModel): FormsMade {
     const { colours, dark }: Palette = byHand ? paletteOf(deck, m, source, chartsOf(plan, its), new Set(lone.map((c) => c.rgb))) : { colours: {}, dark: false };
     const map = dark ? DARK : m.clrMap;
     const faces = byHand ? facesOf(deck, m, its.flatMap((r) => r.title ?? []), its.flatMap(wordsOf)) : {};
-    const named = byTheme(m, map, colours, faces);
-    const inTheme = (xml: string): string => named(owned(xml));
-    said.set(m.part, inTheme);
+    const inMap = (own: ColorMap): ((xml: string) => string) => {
+      const named = byTheme(m, own, colours, faces);
+      return (xml) => named(owned(xml));
+    };
+    said.set(m.part, inMap(map));
     const layouts: Listed[] = [];
     for (const f of drawn) {
       const part = nextPartName(plan.doc, "/ppt/slideLayouts/", "slideLayout", "xml", taken);
+      const inTheme = inMap(f.read.slide.clrMapOvr ?? layoutOf(deck, f.read.slide)?.clrMapOvr ?? map);
       if (!writeLayout({ plan, deck, usual, inTheme }, f, part)) continue;
       taken.add(part);
       layouts.push({ part, name: f.name });
