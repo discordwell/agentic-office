@@ -11,18 +11,26 @@ import { DEFAULT_LIMITS, openPackage, packageParts, partXml } from "@agentic-off
 import { openDeckTurn } from "./deck/engine.ts";
 import { aoPorts } from "./ports.ts";
 import { ao } from "./testing/deck-folder.ts";
+import { withoutTableStyles } from "./testing/decks.ts";
 import { removeCopies, written } from "./testing/files.ts";
 
 afterEach(removeCopies);
 
-/** A new deck, its theme's colours in `colours` changed on theme.md and saved, then `slides` added and saved. */
+/**
+ * A new deck, its theme's colours in `colours` changed on theme.md and saved, then `slides` added and saved; `made`
+ * changes the new file before its folder is read.
+ */
 async function deckWith(
   colours: Readonly<Record<string, string>>,
   slides: readonly string[],
+  made: (bytes: Uint8Array) => Uint8Array = (b) => b,
 ): Promise<string> {
   const file = written("Kites.pptx", new Uint8Array());
   rmSync(file);
   await ao("new", file);
+  await ao("close", file);
+  writeFileSync(file, made(new Uint8Array(readFileSync(file))));
+  await ao("open", file);
   const theme = join(`${file}.ao`, "theme.md");
   let text = readFileSync(theme, "utf8");
   for (const [slot, rgb] of Object.entries(colours))
@@ -100,7 +108,7 @@ describe("words a save draws on a fill", () => {
         "  | Sled | 18 |",
         "",
       ].join("\n"),
-    ]);
+    ], withoutTableStyles);
     const styles = partsText(file, /^\/ppt\/tableStyles\d*\.xml$/u);
     const head = /<a:firstRow><a:tcTxStyle\b[^>]*>(.*?)<\/a:tcTxStyle>/u.exec(styles)?.[1] ?? "";
     expect(/<a:schemeClr val="(\w+)"\/>$/u.exec(head)?.[1]).toBe("dk1");

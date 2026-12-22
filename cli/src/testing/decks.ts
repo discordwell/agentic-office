@@ -100,6 +100,14 @@ export function partsRewritten(
   return savePackage(r.doc);
 }
 
+/** The deck with no table style, as many programs write one, whose first table then brings its own. */
+export function withoutTableStyles(bytes: Uint8Array): Uint8Array {
+  const opened = openPackage(bytes, DEFAULT_LIMITS, ["presentation"]);
+  const part = "/ppt/tableStyles.xml" as PartName;
+  if (!opened.ok || partXml(opened.doc, part) === undefined) return bytes;
+  return partsRewritten(bytes, () => [part], (xml) => xml.replace(/<a:tblStyle [\s\S]*<\/a:tblStyle>/u, ""));
+}
+
 /** One XML part of the deck rewritten by `edit`, the part chosen from the deck's model. */
 const rewritten = (
   bytes: Uint8Array,
