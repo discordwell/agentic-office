@@ -11,6 +11,7 @@ export {
   type GraphName,
   type StructuredRef,
 } from "./graph.ts";
+export { givesCount } from "./counting.ts";
 export { functionName, shownFormula, storedFormula } from "./prefixes.ts";
 export { printTokens, printWith, refText, type RefToken } from "./print.ts";
 export { readFormula, readTokens, UNPARSED } from "./read.ts";

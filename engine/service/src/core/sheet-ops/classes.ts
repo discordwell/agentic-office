@@ -14,12 +14,15 @@ export function startXf(sheet: SheetModel, at: CellAt): XfIndex {
   return sheet.rows.get(at.row)?.xf ?? sheet.cols.get(at.col)?.xf ?? (0 as XfIndex);
 }
 
-export function writtenXf(ctx: PlanContext, sheet: SheetModel, at: CellAt, col: Column): XfIndex {
+export function columnXf(sheet: SheetModel, at: CellAt, col: Column): XfIndex {
   const xf = startXf(sheet, at);
   const held = isFilled(sheet.cells.get(at.row, at.col));
-  if (!ctx.classes || xf !== 0 || held || !col.data || col.profile === undefined) return xf;
+  if (xf !== 0 || held || !col.data || col.profile === undefined) return xf;
   return plainBeside(sheet, at, col) ? xf : col.profile.dominantXf;
 }
+
+export const writtenXf = (ctx: PlanContext, sheet: SheetModel, at: CellAt, col: Column): XfIndex =>
+  ctx.classes ? columnXf(sheet, at, col) : startXf(sheet, at);
 
 /** How far a plain neighbour is looked for past empty cells. */
 const NEAR = 64;

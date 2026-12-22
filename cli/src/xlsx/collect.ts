@@ -4,6 +4,7 @@
 // layout, and a line of format.md or charts.md under its new name is its own.
 import {
   aboveYields,
+  countLooks,
   bookEdits,
   chartsEdits,
   lateLooks,
@@ -179,7 +180,10 @@ export function collectEdits(
   const kept = ready.filter((e) => e.kind === "tab" || !orphans.has(e.sheet));
   return {
     edits: lateRules(
-      lateLooks(plusFormulas(layout.model, aboveYields(kept), problems, notes), layout.model),
+      countLooks(
+        lateLooks(plusFormulas(layout.model, aboveYields(kept), problems, notes), layout.model),
+        layout.model,
+      ),
       layout.model,
     ),
     problems,

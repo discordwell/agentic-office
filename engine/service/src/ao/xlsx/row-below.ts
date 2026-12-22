@@ -113,21 +113,32 @@ function lookArea(e: SheetEdit): { readonly sheet: string; readonly area: Area }
   return a.ok ? { sheet: e.sheet, area: a.range } : null;
 }
 
-/**
- * The edits without each number format a new cell takes from above (numberFromAbove) over cells a format.md line of the
- * same save gives a number format, a `like` or a style: the line the writer wrote names the look.
- */
-export function aboveYields(edits: readonly SheetEdit[]): SheetEdit[] {
+/** Whether a format.md line of the save gives the cells of an area a number format, a `like` or a style. */
+export function namesNumber(edits: readonly SheetEdit[]): (sheet: string, range: string) => boolean {
   const numbered = (e: SheetEdit): boolean =>
     e.kind === "look" &&
     e.from.file === "format.md" &&
     (e.target.numberFormat !== undefined || e.target.like !== undefined || e.target.style !== undefined);
   const given = edits.filter(numbered).flatMap((e) => lookArea(e) ?? []);
-  const meet = (a: Area, b: Area): boolean =>
-    a.top <= b.bottom && b.top <= a.bottom && a.left <= b.right && b.left <= a.right;
+  return (sheet, range) => {
+    const a = parseA1(range);
+    if (!a.ok) return false;
+    const { top, left, bottom, right } = a.range;
+    return given.some(
+      ({ sheet: on, area: b }) =>
+        on === sheet && top <= b.bottom && b.top <= bottom && left <= b.right && b.left <= right,
+    );
+  };
+}
+
+/**
+ * The edits without each number format a new cell takes from above (numberFromAbove) over cells a format.md line of the
+ * same save names one for: the line the writer wrote names the look.
+ */
+export function aboveYields(edits: readonly SheetEdit[]): SheetEdit[] {
+  const named = namesNumber(edits);
   return edits.filter((e) => {
     const mine = e.kind === "look" && e.from.file !== "format.md" && e.target.numberFormat !== undefined;
-    const at = mine ? lookArea(e) : null;
-    return at === null || !given.some((g) => g.sheet === at.sheet && meet(g.area, at.area));
+    return !mine || !named(e.sheet, e.target.range);
   });
 }
