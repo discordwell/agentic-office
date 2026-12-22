@@ -68,6 +68,10 @@ export interface Finish {
   readonly shade: string | null;
   readonly right: readonly number[];
   readonly header: boolean;
+  /** Its header row's words are bold, with no table of the document's to follow. */
+  readonly bold?: true;
+  /** Its rows, from 0, that total others and are set apart for it (table-total.ts). */
+  readonly totals?: readonly number[];
   /** Why its first row is no header row, where its own words say so (table-form.ts). */
   readonly noHead?: NoHead;
   /** Whose whole look it has: a table's of the document, or one's of the file the document was made like. */
@@ -88,6 +92,7 @@ export function lookNote(
 ): ReceiptNote {
   const like = model === null || finish.whose === "file" ? null : anchorOfTable(t, model);
   const right = finish.right;
+  const totals = finish.totals?.length ?? 0;
   return {
     note: "table_look",
     anchor: t.anchor,
@@ -103,6 +108,8 @@ export function lookNote(
     ...(finish.shade === null ? {} : { shade: finish.shade }),
     ...(right.length === 0 ? {} : { right }),
     header: finish.header,
+    ...(finish.bold === undefined ? {} : { bold: finish.bold }),
+    ...(totals === 0 ? {} : { totals }),
     ...(finish.noHead === undefined ? {} : { noHead: finish.noHead }),
     ...(finish.whose === undefined ? {} : { whose: finish.whose }),
   };

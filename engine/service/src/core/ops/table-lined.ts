@@ -20,7 +20,7 @@ import {
   type StyleSheet,
 } from "../styles/index.ts";
 import { shares, type FitLook } from "./table-fit.ts";
-import { EDGES, tableStyleOf, TBLPR_ORDER, widthXml } from "./table-format.ts";
+import { EDGES, LIGHT, tableStyleOf, TBLPR_ORDER, widthXml } from "./table-format.ts";
 import { withGutter } from "./table-gutter.ts";
 import { noFirstRow, type NewLook } from "./table-look-parts.ts";
 import type { TableContext } from "./table-page.ts";
@@ -47,10 +47,6 @@ function withProps(tblPr: string, put: ReadonlyMap<string, string>): string {
 
 const NIL: Borders = Object.fromEntries(
   SIDES.map((side) => [side, { val: "nil", sz: null, color: null }]),
-);
-/** Light lines, as a new table with nothing of the document's to follow has (table-look.ts). */
-const LIGHT: Borders = Object.fromEntries(
-  SIDES.map((side) => [side, { val: "single", sz: 4, color: "BFBFBF" }]),
 );
 
 /** Whether the look before its line's words draws no lines, as that of a table it is made like. */
@@ -176,7 +172,7 @@ function noteOf(
   },
 ): ReceiptNote {
   if (note.note !== "table_look") return note;
-  const { shade, ...rest } = note;
+  const { shade, bold, ...rest } = note;
   const taken = asked.words.filter((w) => w !== unknown);
   const left = [
     ...(unknown === null ? [] : [`"${unknown}" (no table style of this document or of Word's own)`]),
@@ -185,6 +181,7 @@ function noteOf(
   return {
     ...rest,
     ...(header && shade !== undefined ? { shade } : {}),
+    ...(header && bold !== undefined ? { bold } : {}),
     ...(asked.lines === false ? { borders: bordersText(NIL) } : ruled ? { borders: bordersText(LIGHT) } : {}),
     header,
     ...(undressed ? { noHead: "unlined" as const } : {}),

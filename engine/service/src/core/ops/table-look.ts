@@ -12,9 +12,9 @@ import {
   readBorders,
   SIDES,
   styleBorders,
-  type Borders,
   type StyleSheet,
 } from "../styles/index.ts";
+import { bolded } from "../revisions/write/tables.ts";
 import { wAt } from "../revisions/write/xml.ts";
 import { child, children, type Named, type WTable } from "../wml/index.ts";
 import { escapeAttribute } from "../xml/index.ts";
@@ -30,7 +30,7 @@ import {
   wordFloors,
   type FitLook,
 } from "./table-fit.ts";
-import { tableStyleOf } from "./table-format.ts";
+import { LIGHT, tableStyleOf } from "./table-format.ts";
 import { CELL_ROOM, cellRoom, headerShade, shadeMarkup } from "./table-finish.ts";
 import { finishCells } from "./table-follow.ts";
 import { formWidths, noHead } from "./table-form.ts";
@@ -49,11 +49,6 @@ import { found, refuse, type Context, type Found, type Target } from "./targets.
 import { usualLook } from "./usual.ts";
 
 const BLOCKS = new Set(["w:p", "w:tbl", "w:sdt"]);
-
-/** Light single lines on every side: a new table's borders when the document has no table to follow. */
-const LIGHT: Borders = Object.fromEntries(
-  SIDES.map((side) => [side, { val: "single", sz: 4, color: "BFBFBF" }]),
-);
 
 /** A new table's own properties: a table style with Word's default look, then borders as markup; a fixed layout when
  * its words do not all fit; `room`, its cells' margins as markup. */
@@ -168,34 +163,43 @@ export function lookOf(
     ...styleBorders(sheet, style),
     ...(light ? LIGHT : readBorders(n, own)),
   };
-  // With no table to follow, cells take no space after from Normal but room from the table (table-finish.ts), and
-  // the header row a shade where the model shades none of its cells; a model table's cells keep their own spacing.
+  // With no table to follow, nor a look of its own from a style, cells take no space after from Normal but room from
+  // the table, and the header row bold words on a shade, where the table's lines shade none of its cells
+  // (table-finish.ts); a model table's cells keep their own spacing.
+  const plain = style === null || follows || isWordTable(sheet, style);
+  const finished = model === null && plain;
+  // One row alone, a box round some words, is no header of anything.
+  const heads = finished && rows.length > 1;
   const around = aroundFace(c, t, cellLookOf(sheet, n, model, style), model);
   const cells = faced(w, sheet, around, asked.lined?.face, style);
   const tight = (cell: FitLook["cell"]): FitLook["cell"] =>
     model === null ? { ...cell, after: 0 } : cell;
   const fills = (asked.fills ?? []).slice(0, rows[0]?.length ?? 0);
   const shaded = fills.some((f) => f !== null && f !== undefined);
-  const shade = light && !shaded ? headerShade(c.wdoc) : null;
-  const head =
-    cells.head ?? (shade === null ? null : { cell: cells.cell, props: shadeMarkup(w, shade) });
+  const shade = finished && !shaded ? headerShade(c.wdoc) : null;
+  const head = finished
+    ? {
+        cell: heads ? { ...cells.cell, run: bolded(w, cells.cell.run) } : cells.cell,
+        props: shade === null ? "" : shadeMarkup(w, shade),
+      }
+    : cells.head;
   const fit = {
     ...cells,
     cell: tight(cells.cell),
     head: head === null ? null : { ...head, cell: tight(head.cell) },
   };
   const text = c.text.width;
+  const none = noHead(rows);
+  const header = none === null;
+  const headed = asked.lined?.header ?? header;
   const weights =
     asked.widths ?? formWidths(rows, fit, 2 * CELL_ROOM.left, text) ?? contentWeights(rows);
   const floors = wordFloors(rows, fit.points);
   const over = overBy(floors, text);
   // A style of the file's own with no table of it to follow is the look: ao's figure alignment stays out.
-  const plain = style === null || follows || isWordTable(sheet, style);
-  const none = noHead(rows);
-  const header = none === null;
-  const finish = finishCells(rows, header, follows ? { n, table: model } : null, plain);
+  const finish = finishCells(rows, headed, follows ? { n, table: model } : null, plain, plain ? w : null);
   const says = header || asked.lined?.header === true;
-  const tblPr = ownProps(w, style, borders, over > 0, light ? cellRoom(w) : "");
+  const tblPr = ownProps(w, style, borders, over > 0, finished ? cellRoom(w) : "");
   return found({
     look: {
       tblPr: says ? tblPr : noFirstRow(tblPr),
@@ -210,6 +214,8 @@ export function lookOf(
       shade: says && cells.head === null ? (shade ?? sameFill(fills)) : null,
       right: finish.right,
       header,
+      ...(heads && says ? { bold: true as const } : {}),
+      totals: finish.totals,
       ...(none === null ? {} : { noHead: none }),
     }),
     ...named.value.added,
@@ -250,7 +256,7 @@ function layoutLook(
   const ruled =
     asked.lined?.lines !== false && drawn.some((e) => e.val !== "nil" && e.val !== "none");
   const props = ownProps(w, style, "", over > 0, ruled || asked.parted ? cellRoom(w) : "");
-  const finish = finishCells(rows, false, null, true);
+  const finish = finishCells(rows, false, null, true, null);
   return {
     look: {
       tblPr: noFirstRow(props),

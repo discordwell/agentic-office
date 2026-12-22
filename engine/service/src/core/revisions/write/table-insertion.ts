@@ -6,7 +6,7 @@ import type { FieldCopy } from "../../ops/field-copy.ts";
 import type { MarkedPieces } from "./blocks.ts";
 import type { RevisionIds } from "./ids.ts";
 import { afterMoved } from "./moves.ts";
-import { heightXml, newCell, shdMarkup, type CellLook } from "./tables.ts";
+import { bolded, heightXml, newCell, shdMarkup, type CellLook } from "./tables.ts";
 import { noRoomBelow } from "./exact-row.ts";
 import { markRevision, wAt } from "./xml.ts";
 
@@ -37,6 +37,8 @@ export interface CellFinish {
   readonly jc: string | null;
   readonly borders: string;
   readonly rest: string;
+  /** Its words are bold: a cell of a row that totals others. */
+  readonly bold?: true;
 }
 
 /**
@@ -90,11 +92,12 @@ export function tableInsertion(
           const given = `${tcW}${own?.borders ?? ""}${fill === "" ? (head?.props ?? "") : fill}${own?.rest ?? ""}`;
           const props = exact ? noRoomBelow(w, given) : given;
           const jc = own?.jc ?? null;
+          const words = own?.bold === true ? { ...cellLook, run: bolded(w, cellLook.run) } : cellLook;
           const aligned: CellLook =
             jc === null
-              ? cellLook
+              ? words
               : {
-                  ...cellLook,
+                  ...words,
                   para: {
                     spacing: cellLook.para?.spacing ?? "",
                     jc: `<${w.el("jc")} ${w.el("val")}="${escapeAttribute(jc)}"/>`,

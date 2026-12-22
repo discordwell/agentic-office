@@ -48,6 +48,13 @@ export interface RunItem {
   readonly xml: string;
 }
 
+/** Run properties with bold on, in the schema's place for it: after the style and the fonts (CT_RPr). */
+export function bolded(w: ReturnType<typeof wAt>, run: readonly RunItem[]): RunItem[] {
+  const rest = run.filter((x) => x.name !== "w:b");
+  const at = rest.findLastIndex((x) => x.name === "w:rStyle" || x.name === "w:rFonts") + 1;
+  return [...rest.slice(0, at), { name: "w:b", xml: `<${w.el("b")}/>` }, ...rest.slice(at)];
+}
+
 /** What each new cell's paragraph of a new table takes: a style (null: the default), run properties, no indent. */
 export interface CellLook {
   readonly style: string | null;

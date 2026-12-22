@@ -29,7 +29,7 @@ import {
 import { tokenizeXml } from "../xml/index.ts";
 import { cellLookOf, contentWeights, fitted, modelText, overBy, wordFloors } from "./table-fit.ts";
 import { CELL_ROOM } from "./table-finish.ts";
-import { finishCells, wordsOf } from "./table-follow.ts";
+import { bold, finishCells, wordsOf } from "./table-follow.ts";
 import { formWidths, noHead } from "./table-form.ts";
 import { faced } from "./table-lined.ts";
 import { pendingIn, spanOf } from "./table-guard.ts";
@@ -111,16 +111,6 @@ export function linesShown(sheet: StyleSheet, n: Named, table: WTable): string {
   return bordersText(shown);
 }
 
-/** Whether every cell of row `r` that has words has them all bold. */
-const bold = (r: WRow | undefined): boolean => {
-  const texts = (r?.cells ?? []).flatMap((c) =>
-    c.blocks.flatMap((b) =>
-      b.k === "p" ? b.pieces.flatMap((x) => (x.k === "text" && x.text.trim() !== "" ? [x] : [])) : [],
-    ),
-  );
-  return texts.length > 0 && texts.every((x) => x.props.b === true);
-};
-
 /** Whether the table's first row is its head: one that repeats, or one set apart from the row under it, filled or bold. */
 export function headed(n: Named, table: WTable): boolean {
   const [first, second] = table.rows;
@@ -185,7 +175,7 @@ function modelLook(
   const within = asked.widths === undefined ? total : text;
   const over = overBy(floors, within);
   const header = replaces ? table.rows[0]?.header === true : headed(n, table) && none === null;
-  const finish = finishCells(rows, header, { n, table }, true);
+  const finish = finishCells(rows, header, { n, table }, true, replaces ? null : wAt(n.t, table.at));
   const heights = replaces ? undefined : rowHeights(table, rows.length, header);
   const props = likeProps(n, child(n, table.at, "w:tblPr"), over > 0, replaces);
   // The model's style may set its first row apart, which a form's first label is not.
@@ -205,6 +195,7 @@ function modelLook(
       shade: null,
       right: finish.right,
       header,
+      totals: finish.totals,
       ...(none === null ? {} : { noHead: none }),
       whose,
     }),

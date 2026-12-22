@@ -89,6 +89,11 @@ export const EDGES: Readonly<Record<Exclude<Asked, undefined | "style">, string>
   single: 'w:val="single" w:sz="4" w:space="0" w:color="auto"',
 };
 
+/** The light single lines on every side a new table has where the document has none to follow. */
+export const LIGHT: Borders = Object.fromEntries(
+  SIDES.map((side) => [side, { val: "single", sz: 4, color: "BFBFBF" }]),
+);
+
 const source = (n: Named, el: number): string => {
   const r = elementRange(n.t, el);
   return n.t.source.slice(r.from, r.to);

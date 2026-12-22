@@ -28,7 +28,7 @@ export {
 } from "./foot.ts";
 export { isFirstLook, LOOK_CHOICES, LOOK_KEY, LOOK_WORDS, lookAsked, lookHeld, lookRead, lookSaid } from "./look-line.ts";
 export { onePair } from "../../core/starters/look-colours.ts";
-export { isTotalled } from "../../core/deck-write/table/total.ts";
+export { isTotalled } from "../../core/totals.ts";
 export { unnumbered } from "./marks.ts";
 export {
   CENTRE,

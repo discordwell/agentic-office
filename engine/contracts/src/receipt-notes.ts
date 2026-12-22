@@ -279,6 +279,10 @@ export type ReceiptNote =
       readonly over?: number;
       /** Its header row's fill, where it had no table of the document's to follow. */
       readonly shade?: string;
+      /** Its header row's words are bold, where it had no table of the document's to follow. */
+      readonly bold?: true;
+      /** How many of its rows total others and are bold for it. */
+      readonly totals?: number;
       /** The columns, from 1, that hold figures and are right-aligned. */
       readonly right?: readonly number[];
       /** Whether its first row is a header row, repeated on each page it runs onto. */
@@ -503,6 +507,8 @@ export const ReceiptNoteSchema: Schema<ReceiptNote> = z.union([
     whose: opt(z.enum(["table", "file"])),
     over: opt(z.number()),
     shade: opt(z.string()),
+    bold: opt(z.literal(true)),
+    totals: opt(z.number()),
     right: opt(z.array(z.number())),
     header: opt(z.boolean()),
     noHead: opt(z.enum(["blanks", "empty", "unlined"])),

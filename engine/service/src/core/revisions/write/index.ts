@@ -42,6 +42,7 @@ export {
 } from "./props.ts";
 export {
   cellDeletion,
+  bolded,
   cellInsertion,
   cellMerge,
   rowDeletion,

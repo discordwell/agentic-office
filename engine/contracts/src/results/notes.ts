@@ -87,12 +87,18 @@ function tableLookText(n: TableLook): string {
   const taken =
     n.taken === undefined ? "" : `; it took from its ⟦table⟧ line: ${n.taken.join(" · ")}`;
   const left = n.left === undefined ? "" : `, without ${n.left.join(", ")},`;
-  const shade = n.shade === undefined ? "" : `; its header row is shaded ${n.shade}`;
+  const dress = [
+    ...(n.shade === undefined ? [] : [`shaded ${n.shade}`]),
+    ...(n.bold === undefined ? [] : ["bold"]),
+  ];
+  const shade = dress.length === 0 ? "" : `; its header row is ${andList(dress)}`;
+  const totals =
+    n.totals === undefined ? "" : `; its ${n.totals === 1 ? "total row is" : `${n.totals} total rows are`} bold`;
   const right =
     n.right === undefined
       ? ""
       : `; its figures are right-aligned, in column${n.right.length === 1 ? "" : "s"} ${andList(n.right.map(String))}`;
-  return `the new table ${n.where} {${n.anchor}}${left} ${whoseText(n)}${styleText(n)} and ${n.borders}; its cells are "${n.cells}"${face}, ${n.points} pt${like}${header}${shade}${right}${over}${taken}`;
+  return `the new table ${n.where} {${n.anchor}}${left} ${whoseText(n)}${styleText(n)} and ${n.borders}; its cells are "${n.cells}"${face}, ${n.points} pt${like}${header}${shade}${totals}${right}${over}${taken}`;
 }
 
 /** The look a new block took from its style's paragraphs, after its style. */
