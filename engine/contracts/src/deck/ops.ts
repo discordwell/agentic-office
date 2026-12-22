@@ -15,6 +15,7 @@ import {
 import { keyOfNormalized } from "../idempotency.ts";
 import { ScriptSchema } from "../ops.ts";
 import { AnchorIdSchema, DraftRevSchema, FileIdSchema, NewBulletSchema, opt, OpIdSchema } from "../schemas.ts";
+import { CONNECT_SIDES } from "../tools/deck-shape-inputs.ts";
 import { AddChartSchema, chartFill, ChartDataSchema, ChartLookSchema } from "./chart-ops.ts";
 import { ShapesOpSchema } from "./compose-ops.ts";
 import { DeckLookSchema } from "./file-props.ts";
@@ -240,7 +241,24 @@ const DrawingAddSchema = z.strictObject({
   name: z.nullable(z.string()),
   area: z.nullable(BoxShape),
 });
+const connectEnd = z.nullable(
+  z.strictObject({ anchor: AnchorIdSchema, side: z.nullable(z.enum(CONNECT_SIDES)) }),
+);
+const ConnectOpSchema = z.strictObject({
+  op: z.literal("connect"),
+  slide: AnchorIdSchema,
+  connector: z.nullable(z.strictObject({ anchor: AnchorIdSchema, expect: z.string() })),
+  from: connectEnd,
+  to: connectEnd,
+  run: z.nullable(z.enum(["straight", "elbow", "curved"])),
+  heads: z.nullable(z.strictObject({ from: z.boolean(), to: z.boolean() })),
+  color: z.nullable(z.string()),
+  widthPt: z.nullable(z.number().positive()),
+  dash: z.nullable(z.enum(["solid", "dash", "dot"])),
+  text: z.nullable(z.string()),
+});
 const LookOpSchemas = [
+  ConnectOpSchema,
   z.strictObject({
     op: z.literal("place"),
     targets,

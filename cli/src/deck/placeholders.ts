@@ -48,7 +48,7 @@ function deckRoutes(name: string, held: readonly string[], slide: SlideDoc): str
 /**
  * Why a new line whose word before its box names no placeholder of any layout (`rounded rectangle · …`, `connector ·
  * …`) adds nothing, with the routes the guide gives to the deck's own shapes where a slide holds one, and the form
- * that adds words in a box of their own: a save adds no shape of another kind and no connector by a new line. Null for
+ * that adds words in a box of their own: a save adds no shape of another kind, and a connector by its ends alone. Null for
  * a line that names a placeholder, which the slide may lack or hold.
  */
 export function shapeWhy(
@@ -61,8 +61,8 @@ export function shapeWhy(
   if (COMES.has(name) || Object.values(layouts).some((ps) => ps.includes(name))) return null;
   const forms = "a new piece is a text box, a table, a chart, a picture or pieces";
   const routes = deckRoutes(name, held, slide);
-  if (/\bconnector\b/u.test(name) || isConnector(name))
-    return `a save adds no connector by a new line (${forms}): delete this line${routes}`;
+  if (/\bconnector\b|^(?:arrow|line)$/u.test(name) || isConnector(name))
+    return "a save adds no connector by a new line that gives its box: write `arrow from {…} to {…}` in its place, with the anchors of the two pieces it joins (`line from` for one with no head), and it is drawn between them";
   const b = p.box;
   const at = (v: number): string => v.toFixed(2);
   const box =

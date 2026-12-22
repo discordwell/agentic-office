@@ -34,6 +34,7 @@ const PARAS = {
   instead: "",
   table: "whose columns keep the alignment and spacing they have: take it off the line",
 } as const;
+const LINES_OF = "a save changes no other piece's outline";
 const OWN_LINES = "each piece of a group has a line of its own under it: write it there";
 
 const FACTS: readonly FactKind[] = [
@@ -53,7 +54,7 @@ const FACTS: readonly FactKind[] = [
   { kind: "space before", is: PARA_LOOKS.spaceBefore.is, ...PARAS },
   { kind: "space after", is: PARA_LOOKS.spaceAfter.is, ...PARAS },
   { kind: "widths", is: /^widths /u, on: ["table"], form: "widths … in", instead: "a new w on its line makes it wider" },
-  { kind: "lines", is: /^(?:lines \S|no lines$)/u, on: ["table"], form: "lines … pt …", instead: "a save changes no other piece's outline" },
+  { kind: "lines", is: /^(?:lines \S|no lines$)/u, on: ["table"], form: "lines … pt …", instead: LINES_OF },
   { kind: "cell fills", is: /^cell fills\b/u, on: ["table"], form: "cell fills …", instead: "write `words X on Y` on its line, X its words' colour and Y its fill, or `fill X` where it holds no words" },
   { kind: "cell text", is: /^cell text\b/u, on: ["table"], form: "cell text …", instead: "write `words X on Y` on its line, X its words' colour and Y what is behind them" },
   { kind: "header", is: /^no header\b/u, on: ["table"], form: "no header row marked", instead: "take it off the line" },
@@ -66,7 +67,8 @@ const FACTS: readonly FactKind[] = [
   { kind: "autofit", is: /^(?:autofit off$|shrinks text to fit)/u, instead: "a save does not change how a box fits its text: write a `text N pt` or an h that holds the words" },
   { kind: "language", is: /^languages? [a-z]{2,3}\b/u, instead: "a save marks new words in the deck's language, which deck.md's `language:` line sets" },
   { kind: "build", is: /^(?:builds |animated$)/u, instead: "a save keeps a slide's animations as they are" },
-  { kind: "run", is: /^(?:elbow|curved)$/u, instead: "a save draws a line the way it is drawn" },
+  { kind: "run", is: /^(?:elbow|curved|straight)$/u, on: ["connector"], form: "elbow", instead: "" },
+  { kind: "dash", is: /^(?:dashed|dotted|solid)$/u, on: ["connector"], form: "dashed", instead: LINES_OF },
   { kind: "turn", is: /^turned -?\d/u, instead: "a save turns no piece" },
   { kind: "hidden piece", is: /^hidden$/u, instead: "a save hides no piece and shows none: delete its line, or hide the slide with `· hidden` on the slide's first line" },
   { kind: "kept", is: /^(?:kept as is\b|read only$|linked, not embedded$|cropped to |WordArt$|vertical text$)/u, instead: "it says what the file holds, and no save changes it" },
@@ -120,7 +122,7 @@ function whyOf(f: string, k: FactKind | null, holder: Holder, shown: boolean): s
       ? `${q(f)} is not a table's, ${k.table}`
       : `${q(f)} is not a table's, whose colours are its cells': write \`cell text row 2 RRGGBB\` and \`cell fills row 2 accent1\` on its line, or a cell's by its anchor`;
   if (holder !== "words" || k.instead === "") return `${q(f)} is nothing a ${holder} has: take it off the line`;
-  return `${q(f)} is a table's: ${k.instead}`;
+  return `${q(f)} is ${k.on.includes("connector") ? "an arrow" : "a table"}'s: ${k.instead}`;
 }
 
 /** Why a fact of a new line of words is not written with it, past the kinds it `takes`; null for one ao works out. */

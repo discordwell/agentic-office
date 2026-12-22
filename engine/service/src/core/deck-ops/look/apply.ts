@@ -14,6 +14,7 @@ import { digest } from "@agentic-office/crypto/keyless";
 import type {
   AnchorId,
   Box,
+  ConnectOp,
   OpId,
   PartName,
   PictureOp,
@@ -35,6 +36,7 @@ import { unitAt } from "../../deck-write/units.ts";
 import type { Facts } from "../../deck-write/work.ts";
 import { classLook } from "./class-write.ts";
 import { compileLook } from "./compile.ts";
+import { planConnect } from "./connect.ts";
 import { leadConnectors } from "./lead.ts";
 import { classLines, departures, matchLeftovers, missedLook, reach } from "./facts.ts";
 import { planMatch } from "./match.ts";
@@ -48,7 +50,7 @@ import { planTheme } from "./theme.ts";
 import { LookWork, type LookContext } from "./work.ts";
 import { planFile } from "./file.ts";
 
-export type DeckLookOp = PlaceOp | PictureOp | StyleOp;
+export type DeckLookOp = PlaceOp | PictureOp | StyleOp | ConnectOp;
 
 export type DeckLookOutcome =
   | {
@@ -98,6 +100,7 @@ const PHASE: Readonly<Record<DeckLookOp["op"], number>> = {
   match: 2,
   place: 3,
   set_file: 4,
+  connect: 5,
 };
 
 /** Each distinct target of a set_look, every expect mismatch among them in one refusal. */
@@ -134,6 +137,8 @@ function plan(w: LookWork, op: DeckLookOp, index: number, id: OpId): RefusalReas
       return planPlace(w, op, index, id);
     case "set_file":
       return planFile(w, op, index);
+    case "connect":
+      return planConnect(w, op, index, id);
   }
 }
 
@@ -210,6 +215,23 @@ function anchorsAfter(
   }
 }
 
+type Indexed = { readonly op: DeckLookOp; readonly index: number };
+
+/** Each op planned in its turn; the refusal of the first that has a problem, with what else is wrong like it. */
+function planned(w: LookWork, ops: readonly Indexed[]): DeckLookOutcome | null {
+  let refusal: RefusalReason | null = null;
+  let at = 0;
+  for (const { op, index } of ops) {
+    const r = joined(refusal, plan(w, op, index, w.opId(index)));
+    if (r !== null && refusal === null) at = index;
+    refusal = r;
+    if (stops(r)) break;
+  }
+  return refusal === null ? null : refused(refusal, at);
+}
+
+const ledOr = (why: RefusalReason | null): DeckLookOutcome | null => (why === null ? null : refused(why, null));
+
 /** The batch applied; a row whose words are to fit it (`fit`) at the largest size at which they do (row-fit.ts). */
 export function applyDeckLook(
   draft: DeckState,
@@ -239,20 +261,15 @@ function applyAt(
     );
   const w = new LookWork(draft, ctx);
   w.share = share;
-  const order = ops
+  const order: Indexed[] = ops
     .map((op, index) => ({ op, index }))
     .sort((a, b) => PHASE[a.op.op] - PHASE[b.op.op] || a.index - b.index);
-  let refusal: RefusalReason | null = null;
-  let at = 0;
-  for (const { op, index } of order) {
-    const r = joined(refusal, plan(w, op, index, w.opId(index)));
-    if (r !== null && refusal === null) at = index;
-    refusal = r;
-    if (stops(r)) break;
-  }
-  if (refusal !== null) return refused(refusal, at);
-  const led = leadConnectors(w);
-  if (led !== null) return refused(led, null);
+  const connects = order.filter((x) => x.op.op === "connect");
+  const no =
+    planned(w, order.filter((x) => x.op.op !== "connect")) ??
+    ledOr(leadConnectors(w)) ??
+    planned(w, connects);
+  if (no !== null) return no;
   const c = compileLook(w);
   if (!c.ok) return refused(c.reason, null);
   // Every value the batch sets is already the file's: the ops wrote the bytes that were there.

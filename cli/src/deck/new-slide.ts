@@ -363,7 +363,7 @@ export function newSlide(
     token,
   );
   const add = fills.length === 0 ? added : { ...added, fills };
-  const ctx = { file, slide: token, after: file, behind: base.behind };
+  const ctx = { file, slide: token, after: file, behind: base.behind, pieces: doc.pieces };
   const shapes = shapesOps(ctx, pieces, problems);
   // An add takes no `hidden`: a head that says it hides the slide once it is added.
   const hide =

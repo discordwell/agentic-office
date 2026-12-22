@@ -113,7 +113,7 @@ export interface FlagNode {
 }
 
 /** What a top-level line with no anchor starts: a new piece of one of these kinds, or a placeholder of a new slide. */
-export type NewKind = "text box" | "table" | "chart" | "pieces" | "picture" | "drawing" | "placeholder";
+export type NewKind = "text box" | "table" | "chart" | "pieces" | "picture" | "drawing" | "arrow" | "placeholder";
 
 export interface PieceNode {
   readonly anchor: string | null;

@@ -1,5 +1,6 @@
 // core/connect: a deck's connectors: where they are glued to pieces, the way they take between them, and where each
 // run of one is drawn.
+export { chosen, pathOf, type Around, type Chosen, type Wish } from "./choose.ts";
 export { coverOf, glueOf, siteOf, type Glue } from "./glue.ts";
 export type { SiteForm } from "./guides.ts";
 export { keptAdjusts } from "./kept.ts";

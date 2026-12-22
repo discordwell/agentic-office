@@ -272,6 +272,13 @@ function headsOf(t: XmlTokens, spPr: number | undefined): { start: boolean; end:
   return { start: at("headEnd"), end: at("tailEnd") };
 }
 
+/** The preset dash of a connector's own a:ln; null for a solid or a custom one. */
+function dashOf(t: XmlTokens, spPr: number | undefined): string | null {
+  const ln = spPr === undefined ? undefined : kid(t, spPr, "ln", A);
+  const dash = ln === undefined ? undefined : kid(t, ln, "prstDash", A);
+  return dash === undefined ? null : (attr(t, dash, "val") ?? null);
+}
+
 function shape(
   r: PieceReader,
   el: number,
@@ -296,6 +303,7 @@ function shape(
         ? {
             ...{ start: of(st, "id"), end: of(en, "id"), startSite: of(st, "idx"), endSite: of(en, "idx") },
             heads: headsOf(t, spPr),
+            dash: dashOf(t, spPr),
           }
         : null,
   };

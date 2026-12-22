@@ -4,6 +4,7 @@
 // row emphasised, or a chart.
 import { z } from "zod";
 import type { Schema } from "@agentic-office/tools";
+import type { ConnectSide } from "@agentic-office/types";
 import { opt } from "../schemas.ts";
 import { ChartFillSchema, type DeckChartFill } from "./deck-chart-inputs.ts";
 import type { Length } from "./deck-inputs.ts";
@@ -74,11 +75,29 @@ export interface DeckRowInput {
   readonly title?: string;
   readonly share?: number;
 }
+/** An end of a connector: its piece by anchor, and the side it leaves or meets. */
+export interface DeckConnectorEnd {
+  readonly anchor: string;
+  readonly side?: ConnectSide;
+}
+/** A connector between two pieces of the slide `add` names, or one that stands, `of`, led to others. */
+export interface DeckConnectorInput {
+  readonly of?: { readonly anchor: string; readonly expect: string };
+  readonly from?: DeckConnectorEnd;
+  readonly to?: DeckConnectorEnd;
+  readonly run?: "straight" | "elbow" | "curved";
+  readonly heads?: "to" | "both" | "none";
+  readonly color?: string;
+  readonly width?: number;
+  readonly dash?: "solid" | "dash" | "dot";
+  readonly text?: string;
+}
 export interface DeckShapesInput {
   readonly doc?: string;
   readonly base: number;
   readonly ops: readonly {
     readonly add: string;
+    readonly connector?: DeckConnectorInput;
     readonly shapes?: readonly DeckShapeInput[];
     readonly rows?: readonly DeckRowInput[];
     readonly parts?: readonly DeckPartInput[];
@@ -165,12 +184,36 @@ const row = z.strictObject({
   title: opt(z.string()),
   share: opt(z.number()),
 });
+/** The sides a connector joins a piece by. */
+export const CONNECT_SIDES: readonly [ConnectSide, ...ConnectSide[]] = [
+  "top",
+  "right",
+  "bottom",
+  "left",
+  "top left",
+  "top right",
+  "bottom left",
+  "bottom right",
+];
+const end = opt(z.strictObject({ anchor: z.string(), side: opt(z.enum(CONNECT_SIDES)) }));
+const connector = z.strictObject({
+  of: opt(z.strictObject({ anchor: z.string(), expect: z.string() })),
+  from: end,
+  to: end,
+  run: opt(z.enum(["straight", "elbow", "curved"])),
+  heads: opt(z.enum(["to", "both", "none"])),
+  color: opt(z.string()),
+  width: opt(z.number().positive()),
+  dash: opt(z.enum(["solid", "dash", "dot"])),
+  text: opt(z.string()),
+});
 export const DeckShapesInputSchema: Schema<DeckShapesInput> = z.strictObject({
   doc: opt(z.string()),
   base: z.number().int().min(0),
   ops: z.array(
     z.strictObject({
       add: z.string(),
+      connector: opt(connector),
       shapes: opt(z.array(shape)),
       rows: opt(z.array(row)),
       parts: opt(z.array(part)),

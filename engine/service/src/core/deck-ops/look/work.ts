@@ -21,6 +21,7 @@ import type { Member } from "../../pieces/members.ts";
 import type { DeckState } from "../../pieces/state.ts";
 import type { Crop, PieceModel, SlideModel, Xfrm } from "../../pml/index.ts";
 import { DeckWork, type DeckWriteContext } from "../../deck-write/work.ts";
+import type { LineSet } from "./line-look.ts";
 import type { Scope } from "./match.ts";
 import type { Outline } from "./look-props.ts";
 import { EMPTY_SET, merged, type LookSet, type Paint } from "./sets.ts";
@@ -63,6 +64,8 @@ export interface PieceEdit {
   run?: { readonly preset: string; readonly adjusts: readonly number[] };
   /** The piece and the site each end of a connector is glued to; null takes the end off. */
   glue?: { readonly start?: GluedTo | null; readonly end?: GluedTo | null };
+  /** What it sets on a connector's a:ln. */
+  line?: LineSet;
   fill?: Paint | "none";
   outline?: Outline | "none";
   alt?: string;

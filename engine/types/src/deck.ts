@@ -65,6 +65,7 @@ export type DeckOp =
   | AddPicture
   | AddDrawing
   | PlaceOp
+  | ConnectOp
   | PictureOp
   | StyleOp
   | DeckChartOp
@@ -222,6 +223,42 @@ export interface PlaceOp {
     readonly grow?: boolean;
     readonly on?: AnchorId;
   };
+}
+/** The side of a piece a connector leaves or meets, or its corner. */
+export type ConnectSide =
+  | "top"
+  | "right"
+  | "bottom"
+  | "left"
+  | "top left"
+  | "top right"
+  | "bottom left"
+  | "bottom right";
+/** An end of a connector: the piece it is glued to, by the side it gives, or with null the one a person would choose. */
+export interface ConnectEnd {
+  readonly anchor: AnchorId;
+  readonly side: ConnectSide | null;
+}
+/**
+ * A new connector between two pieces of a slide in the look of the slide's others, or one that stands, `connector`, led
+ * to others or drawn otherwise: what is null stays, or is as the others are.
+ */
+export interface ConnectOp {
+  readonly op: "connect";
+  readonly slide: AnchorId;
+  readonly connector: { readonly anchor: AnchorId; readonly expect: string } | null;
+  /** In the way its arrowhead points; null only for one that stands, whose end stays. */
+  readonly from: ConnectEnd | null;
+  readonly to: ConnectEnd | null;
+  readonly run: "straight" | "elbow" | "curved" | null;
+  /** Its arrowheads, where it comes from and where it goes. */
+  readonly heads: { readonly from: boolean; readonly to: boolean } | null;
+  /** Theme colour or RRGGBB. */
+  readonly color: string | null;
+  readonly widthPt: number | null;
+  readonly dash: "solid" | "dash" | "dot" | null;
+  /** The words beside a new one: "Yes". */
+  readonly text: string | null;
 }
 /** image null: alt text only. */
 export interface PictureOp {

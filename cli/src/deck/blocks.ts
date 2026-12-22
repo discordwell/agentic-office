@@ -8,6 +8,7 @@ import { change, q, type Change, type Problem } from "./change.ts";
 import { BULLET, typedBullet } from "./diff-paras.ts";
 import { TEXT_SIZE } from "./text-size.ts";
 import { isMeasured, kindOf } from "./facts.ts";
+import { newArrow } from "./new-arrow.ts";
 import { newChart } from "./new-chart.ts";
 import { drawingChange } from "./new-drawing.ts";
 import { boxFacts, centredDown, newLink, pieceKey } from "./new-piece.ts";
@@ -23,6 +24,8 @@ export interface BlockCtx {
   readonly after: string | null;
   /** What deck.md says is behind a text piece with no fill of its own, which a new line's fill is told from. */
   readonly behind: string | null;
+  /** The pieces on the slide's lines, new ones among them, which a new connector joins. */
+  readonly pieces: readonly PieceNode[];
 }
 
 const field = (it: ItemNode, key: string): string | undefined =>
@@ -302,6 +305,7 @@ export function blockChanges(c: BlockCtx, p: PieceNode, problems: Problem[]): Ch
       ...downToMiddle(c, p, at),
     ];
   }
+  if (p.kind === "arrow") return newArrow(c, p, at, problems);
   if (p.kind === "chart") return newChart(c, at, p, box, problems);
   if (p.kind === "picture") return pictureChange(c, p, box, problems);
   if (p.kind === "drawing") return drawingChange(c, at, p, problems);

@@ -3,6 +3,7 @@
 // for a place of words that the layout does not have, `text:` or `body:`, is the layout's one open place for them, and so
 // are lines with no name under a title that has its words; any other name written like a place's starts a block of its
 // own, which the slide then refuses by the places it has.
+import { isArrowLine } from "./arrow-line.ts";
 import { holdsBox } from "./parse-line.ts";
 import type { ReadAs } from "./tree.ts";
 
@@ -24,7 +25,7 @@ const NAME = /^([A-Za-z][\w ]*?)(?::(?: |$)| · )/u;
  */
 export function startsBlock(s: string, places: ReadonlySet<string>): boolean {
   // A line that gives a box is a piece's line, never words of the block above: a copied date or footer line is one.
-  if (/^[{#]|^(?:text box|table|chart|picture|pieces|drawing|notes)\b/u.test(s) || FOOT.test(s) || holdsBox(s)) return true;
+  if (/^[{#]|^(?:text box|table|chart|picture|pieces|drawing|notes)\b/u.test(s) || FOOT.test(s) || holdsBox(s) || isArrowLine(s)) return true;
   const name = /^([A-Za-z][\w ]*?)(?::| · )/u.exec(s)?.[1];
   return name !== undefined && places.has(name);
 }
@@ -49,7 +50,7 @@ type Under = "list" | "notes" | "piece" | "none";
 
 function underOf(s: string): Under {
   if (/^notes\b/u.test(s)) return "notes";
-  if (/^\{|^(?:text box|table|chart|picture|pieces|drawing)\b/u.test(s)) return "piece";
+  if (/^\{|^(?:text box|table|chart|picture|pieces|drawing)\b/u.test(s) || isArrowLine(s)) return "piece";
   const words = /^[^:]*:(.*)$/u.exec(s)?.[1]?.trim() ?? "";
   if (/^(?:table|chart|pieces|drawing)\b/u.test(words)) return "piece";
   return words === "" ? "list" : "none";

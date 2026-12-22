@@ -22,6 +22,8 @@ import {
   type PieceNode,
   type SlideDoc,
 } from "@agentic-office/service/ao/deck";
+import { isConnector } from "./arrows.ts";
+import { arrowUnheld } from "./held-arrow.ts";
 import { isDeletion, isHeight, sameInch, type Change } from "./change.ts";
 import { isMasterOp } from "./diff-master.ts";
 import { themesOf } from "./diff-theme.ts";
@@ -217,6 +219,10 @@ function pieceHeld(s: Sides, p: PieceNode): Found {
   }
   const d = disk.find((x) => x.anchor === p.anchor);
   if (d === undefined) return not(null);
+  if (isConnector(d.label)) {
+    const now = arrowUnheld(p, d, disk.filter((x) => isNew(s, x.anchor)));
+    return now === undefined ? HELD : not(now);
+  }
   const box = d.box;
   const off = Object.entries(s.place).some(([k, v]) => box === null || !sameInch(box[k as "x"], v));
   if (off) return not(boxText(box));

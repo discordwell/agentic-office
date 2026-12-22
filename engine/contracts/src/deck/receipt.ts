@@ -224,6 +224,7 @@ const DECK_ASKED_KINDS = [
   "add_picture",
   "add_drawing",
   "place",
+  "connect",
   "replace_picture",
   "set_look",
   "match",

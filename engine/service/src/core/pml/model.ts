@@ -314,6 +314,8 @@ export interface PieceModel {
     readonly startSite: number | null;
     readonly endSite: number | null;
     readonly heads: { readonly start: boolean; readonly end: boolean };
+    /** The preset dash its own a:ln gives. */
+    readonly dash: string | null;
   } | null;
   /** "chart, clustered column, 2 series × 4 categories". */
   readonly kept: { readonly parts: readonly PartName[]; readonly summary: string } | null;

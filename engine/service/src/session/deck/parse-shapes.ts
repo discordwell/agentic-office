@@ -1,9 +1,15 @@
 // deck.shapes' input as add_shapes ops: each shape's kind as its preset geometry, its text as paragraphs with the
 // look each asks for, and its own box when it sends all of x, y, w and h. Colours stay as sent: the core resolves
-// them against the slide's theme. A composed op is parse-compose.ts's rows.
-import type { DeckShapeInput, DeckShapesInput } from "@agentic-office/contracts";
+// them against the slide's theme. A composed op is parse-compose.ts's rows, and a connector an op of its own.
+import type {
+  DeckConnectorEnd,
+  DeckConnectorInput,
+  DeckShapeInput,
+  DeckShapesInput,
+} from "@agentic-office/contracts";
 import type {
   Box,
+  ConnectEnd,
   DeckOp,
   Emu,
   NewShape,
@@ -154,5 +160,31 @@ function shapesOp(k: ParseKit, o: Op, i: number): DeckOp {
   };
 }
 
+/** A connector between two pieces, or one that stands led to others; its line's width from a quarter point to 6 pt. */
+function connectOp(k: ParseKit, slide: string, c: DeckConnectorInput, i: number): DeckOp {
+  const end = (e: DeckConnectorEnd | undefined): ConnectEnd | null =>
+    e === undefined ? null : { anchor: anchorOf(k, e.anchor), side: e.side ?? null };
+  const path = `ops[${i}].connector`;
+  if (c.width !== undefined && (c.width < 0.25 || c.width > 6))
+    throw issue(`${path}.width`, `${c.width} pt`, "a line from 0.25 to 6 points wide");
+  if (c.of === undefined && (c.from === undefined || c.to === undefined))
+    throw issue(path, "a new connector with one end", "from and to, the two pieces it joins");
+  return {
+    op: "connect",
+    slide: anchorOf(k, slide),
+    connector: c.of === undefined ? null : { anchor: anchorOf(k, c.of.anchor), expect: c.of.expect },
+    from: end(c.from),
+    to: end(c.to),
+    run: c.run ?? null,
+    heads: c.heads === undefined ? null : { from: c.heads === "both", to: c.heads !== "none" },
+    color: c.color ?? null,
+    widthPt: c.width ?? null,
+    dash: c.dash ?? null,
+    text: c.text ?? null,
+  };
+}
+
 export const shapeOps = (k: ParseKit, input: DeckShapesInput): DeckOp[] =>
-  input.ops.map((o, i) => shapesOp(k, o, i));
+  input.ops.map((o, i) =>
+    o.connector === undefined ? shapesOp(k, o, i) : connectOp(k, o.add, o.connector, i),
+  );

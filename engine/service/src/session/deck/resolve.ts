@@ -34,6 +34,10 @@ export function namedBy(op: DeckOp): Named[] {
     op.op === "add_drawing"
   )
     return [pair(op.anchor, undefined)];
+  if (op.op === "connect") {
+    const own = op.connector === null ? [] : [pair(op.connector.anchor, op.connector.expect)];
+    return [...own, ...[op.from, op.to].flatMap((e) => (e === null ? [] : [pair(e.anchor, undefined)]))];
+  }
   if (op.op === "edit_table") return [pair(op.anchor, op.expect)];
   if (op.op === "delete_units" || op.op === "place" || op.op === "replace_picture")
     return op.targets.map((t) => pair(t.anchor, t.expect));

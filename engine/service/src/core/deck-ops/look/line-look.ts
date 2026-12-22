@@ -1,0 +1,126 @@
+// A connector's line: the look a new one takes from the slide's other connectors, else from the deck's, else the one
+// PowerPoint draws a new arrow in, and what an op sets on it: colour, width, dash and arrowheads (ECMA-376 20.1.2.2.24
+// a:ln, its children in the schema's order).
+import type { PartName } from "@agentic-office/types";
+import { A, kid, P } from "../../pml/xml.ts";
+import { prefixFor } from "../../deck-refs/run-rels.ts";
+import { newEl, readEl, withAttr, withKid, writeEl, type El } from "../../deck-write/el.ts";
+import { elementRange } from "../../xml/access.ts";
+import type { XmlTokens } from "../../xml/tokenize.ts";
+import type { PieceModel } from "../../pml/index.ts";
+import { paintXml, type Paint } from "./sets.ts";
+import type { LookWork } from "./work.ts";
+
+/** What an op sets on a connector's line; what is absent stays. */
+export interface LineSet {
+  readonly color?: Paint;
+  /** In EMU. */
+  readonly width?: number;
+  readonly dash?: "solid" | "dash" | "sysDot";
+  /** Whether it has an arrowhead at its start and at its end, as the file has them. */
+  readonly heads?: { readonly start: boolean; readonly end: boolean };
+}
+
+const FILLS = ["noFill", "solidFill", "gradFill", "pattFill"];
+const LN_KIDS = [...FILLS, "prstDash", "custDash", "round", "bevel", "miter", "headEnd", "tailEnd", "extLst"];
+const LN_ATTRS = ["w", "cap", "cmpd", "algn"];
+
+const kidOf = (ln: El, local: string): string | undefined => ln.kids.find((k) => k.ns === A && k.local === local)?.xml;
+
+/** An arrowhead's element, `local`: as it is, as the line's other end has it, or PowerPoint's own triangle. */
+function headXml(ln: El, pfx: string, local: "headEnd" | "tailEnd"): string {
+  const drawn = (xml: string | undefined): string | null =>
+    xml !== undefined && /\btype="(?!none")/u.test(xml) ? xml : null;
+  const other = local === "headEnd" ? "tailEnd" : "headEnd";
+  const own = drawn(kidOf(ln, local)) ?? drawn(kidOf(ln, other))?.replaceAll(other, local);
+  return own ?? `<${pfx}${local} type="triangle"/>`;
+}
+
+/** An a:ln with what an op sets. */
+export function lineWith(was: El, pfx: string, set: LineSet): El {
+  let ln = was;
+  if (set.width !== undefined) ln = withAttr(ln, "w", String(set.width), LN_ATTRS);
+  if (set.color !== undefined)
+    ln = withKid(ln, FILLS, A, { local: "solidFill", xml: paintXml(pfx, set.color) }, LN_KIDS);
+  if (set.dash !== undefined) {
+    const next = set.dash === "solid" ? null : { local: "prstDash", xml: `<${pfx}prstDash val="${set.dash}"/>` };
+    ln = withKid(ln, ["prstDash", "custDash"], A, next, LN_KIDS);
+  }
+  if (set.heads === undefined) return ln;
+  const { start, end } = set.heads;
+  return ([["headEnd", start], ["tailEnd", end]] as const).reduce(
+    (x, [local, on]) => withKid(x, [local], A, on ? { local, xml: headXml(ln, pfx, local) } : null, LN_KIDS),
+    ln,
+  );
+}
+
+/** A connector's a:ln and p:style as they stand. */
+export interface LineLook {
+  readonly ln: El | null;
+  readonly style: string;
+}
+
+/** PowerPoint's own look of a new arrow: a hairline in accent 1 by the theme's first line style, a triangle at its end. */
+const newLook = (a: string, p: string): LineLook => {
+  const ref = (name: string, idx: string, slot: string): string =>
+    `<${a}${name} idx="${idx}"><${a}schemeClr val="${slot}"/></${a}${name}>`;
+  const refs = [ref("lnRef", "1", "accent1"), ref("fillRef", "0", "accent1"), ref("effectRef", "0", "accent1")];
+  return { ln: newEl(`${a}ln`), style: `<${p}style>${refs.join("")}${ref("fontRef", "minor", "tx1")}</${p}style>` };
+};
+
+function lookOf(t: XmlTokens, c: PieceModel): LineLook {
+  const el = c.src.token;
+  const [spPr, style] = [kid(t, el, "spPr", P), kid(t, el, "style", P)];
+  const ln = spPr === undefined ? undefined : kid(t, spPr, "ln", A);
+  const text = (i: number): string => t.source.slice(elementRange(t, i).from, elementRange(t, i).to);
+  const read = ln === undefined ? null : readEl(t, ln);
+  return {
+    // An extension names the drawing it came from.
+    ln: read === null ? null : { ...read, kids: read.kids.filter((k) => k.local !== "extLst") },
+    style: style === undefined ? "" : text(style),
+  };
+}
+
+const connectorsIn = (pieces: readonly PieceModel[]): PieceModel[] =>
+  pieces.flatMap((p) => [...(p.connector === null || p.alternate ? [] : [p]), ...connectorsIn(p.children)]);
+
+/** The look most of `cs` have, among those with `heads` where some have; null for none. */
+function mostOf(t: XmlTokens, cs: readonly PieceModel[], heads: LineSet["heads"]): LineLook | null {
+  const joined = cs.filter((c) => c.connector?.start != null || c.connector?.end != null);
+  // A line that joins nothing and points nowhere is a rule of the slide's.
+  const all = joined.length > 0 ? joined : cs.filter((c) => c.connector?.heads.start || c.connector?.heads.end);
+  const headed = all.filter((c) => {
+    const h = c.connector?.heads;
+    return h?.start === heads?.start && h?.end === heads?.end;
+  });
+  const counts = new Map<string, { n: number; look: LineLook }>();
+  for (const c of headed.length > 0 ? headed : all) {
+    const look = lookOf(t, c);
+    const key = `${look.ln === null ? "" : writeEl(look.ln)}${look.style}`;
+    counts.set(key, { n: (counts.get(key)?.n ?? 0) + 1, look });
+  }
+  return [...counts.values()].sort((a, b) => b.n - a.n)[0]?.look ?? null;
+}
+
+/** The look a new connector of the slide in `part` takes from the deck's own, with what the op sets. */
+export function newLine(w: LookWork, part: PartName, set: LineSet): { readonly ln: string; readonly style: string } {
+  const t = w.d.plan.tokens(part);
+  const [a, p] = [`${prefixFor(t, A) ?? "a"}:`, `${prefixFor(t, P) ?? "p"}:`];
+  const own = w.state.deck.slides.findIndex((s) => s.part === part);
+  const near = w.state.deck.slides
+    .map((s, i) => ({ s, away: Math.abs(i - own) }))
+    .sort((x, y) => x.away - y.away);
+  const heads = set.heads ?? { start: false, end: true };
+  let look = newLook(a, p);
+  for (const { s } of near) {
+    const from = w.d.plan.tokens(s.part);
+    // Its XML is taken as it stands, so its names must mean the same there.
+    if (prefixFor(from, A) !== prefixFor(t, A) || prefixFor(from, P) !== prefixFor(t, P)) continue;
+    const found = mostOf(from, connectorsIn(s.pieces), heads);
+    if (found === null) continue;
+    look = found;
+    break;
+  }
+  return { ln: writeEl(lineWith(look.ln ?? newEl(`${a}ln`), a, { ...set, heads })), style: look.style };
+}
+

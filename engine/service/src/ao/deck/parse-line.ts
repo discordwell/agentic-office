@@ -2,6 +2,7 @@
 // `-list of chart values, the `\n` a line writes for a line break, and a * that pairs with nothing, a literal star.
 import { readInline } from "@agentic-office/contracts/marks";
 import type { ChartStack } from "@agentic-office/types";
+import { arrowLead, isArrowLine } from "./arrow-line.ts";
 import type { CellNode, InchBox, NewKind, SlideSize } from "./tree.ts";
 
 /**
@@ -180,6 +181,7 @@ export function newKind(label: string): NewKind | null {
   if (/^pieces\b/u.test(label)) return "pieces";
   if (/^picture\b/u.test(label)) return "picture";
   if (/^drawing\b/u.test(label)) return "drawing";
+  if (isArrowLine(label)) return "arrow";
   return /^[A-Za-z][\w ]*$/u.test(label) ? "placeholder" : null;
 }
 
@@ -217,6 +219,13 @@ const PLACED_FORM = /^[A-Za-z][\w ]*: ((?:table|chart|pieces|picture|drawing)\b.
  */
 export function pieceHeadOf(s: string, size?: SlideSize): PieceHead {
   const { anchor, rest: written } = anchorOf(s);
+  // The words that name a connector by its ends may hold a colon or a dot of their own, in quotes.
+  const lead = arrowLead(written);
+  if (lead > 0) {
+    const h = pieceHeadOf(`arrow${written.slice(lead)}`, size);
+    const facts = [...h.label.split(" · ").slice(1), ...h.facts];
+    return { ...h, anchor, label: written.slice(0, lead), kind: anchor === null ? "arrow" : null, facts };
+  }
   const form = anchor === null && boxIn(written) !== null ? PLACED_FORM.exec(written) : null;
   const rest = form === null ? written : (form[1] ?? "");
   const at = boxIn(rest, size);

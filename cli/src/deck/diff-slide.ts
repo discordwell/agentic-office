@@ -8,6 +8,8 @@ import { boxChanges, bulletAsked, keptInOrder, type ParaBase } from "./diff-para
 import { filledLooks, pieceChanges, type PieceCtx } from "./diff-piece.ts";
 import { COMES, FOOT, relaidWhy, standsWhy } from "./comes.ts";
 import { misplaced } from "./misplaced.ts";
+import { arrowAsked } from "./arrow-asked.ts";
+import { isConnector } from "./arrows.ts";
 import { boxesMade, holdsWhy, placeholderMade, shapeWhy } from "./placeholders.ts";
 import { formFill, isEmpty } from "./placeholder-form.ts";
 import { nameOf } from "./kinds.ts";
@@ -203,7 +205,7 @@ function placeholderFill(
     problems.push({ at, why: holdsWhy(p.label, own.anchor ?? "") });
     return [];
   }
-  const into = { file: c.file, slide: c.slide, after: null, behind: c.behind };
+  const into = { file: c.file, slide: c.slide, after: null, behind: c.behind, pieces: now.pieces };
   const built = formFill(into, p, { slot, gone: own, relaid }, problems);
   if (built !== null) return built;
   if (slot?.anchor == null && (texts.length > 0 || FOOT.has(p.label)) && !relaid) {
@@ -327,7 +329,7 @@ export function slideChanges(
     });
   regrouped(c.file, base, now, problems);
   const own: Problem[] = [];
-  const blocks = newBlocks({ file: c.file, slide: c.slide, after: null, behind: c.behind }, fresh, own);
+  const blocks = newBlocks({ file: c.file, slide: c.slide, after: null, behind: c.behind, pieces: mine.pieces }, fresh, own);
   problems.push(...own);
   // A new piece not added: its line, or one of its block's, is refused, and no change adds it.
   const refused = fresh.filter(
@@ -339,6 +341,11 @@ export function slideChanges(
   const changes = [
     ...taken.copies,
     ...staying.flatMap(([b, n]) => {
+      if (isConnector(b.label))
+        return [
+          ...arrowAsked({ ...c, pieces: mine.pieces }, b, n, problems),
+          ...pieceChanges(c, b, { ...n, text: null }, problems),
+        ];
       problems.push(...labelWhys(c.file, b, n, to));
       if (!typesNumber(n, b)) return pieceChanges(c, b, n, problems);
       problems.push({ at: { file: c.file, line: n.line, lines: blockLines([n]) }, why: FIELD_WHY });

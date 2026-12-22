@@ -51,7 +51,7 @@ const FORMS: readonly GuideLine[] = [
     fact("Edit words to change them (⍽ is a no-break space"),
     advice(", for a number and unit where the deck has no way of its own: 5⍽kg"),
     fact(
-      "; ↵ a line break, ⇥ a tab); add or delete `**bold**` and `*italic*` marks too, and links, `[words](https://…)`, to a web page, mailto:… or a slide, `slide2.xml`. To add a paragraph, row, series or piece to a group's row of pieces, write a line with no anchor where it goes; delete a line to delete it. In a group, a new line with its own box copies the member above it into that box, its paragraphs the lines under it; a new line of a shape its slide shows (`rounded rectangle · x … y … w … h …: words`) copies the nearest above, with its own words. A piece's lines on another slide too copy it there. An anchored line put under another piece, on any slide, moves there. A cell more or fewer in every row adds or deletes a column; delete `· no header row marked` from a table's line to mark its first row the header.",
+      "; ↵ a line break, ⇥ a tab); add or delete `**bold**` and `*italic*` marks too, and links, `[words](https://…)`, to a web page, mailto:… or a slide, `slide2.xml`. To add a paragraph, row, series or piece to a group's row of pieces, write a line with no anchor where it goes; delete a line to delete it. A new line of a shape its slide or group shows (`rounded rectangle · x … y … w … h …: words`) copies the nearest above. A piece's lines on another slide too copy it there. An anchored line put under another piece, on any slide, moves there. A cell more or fewer in every row adds or deletes a column; delete `· no header row marked` from a table's line to mark its first row the header.",
     ),
   ),
   fact("New pieces are lines with no anchor:"),
@@ -65,6 +65,9 @@ const FORMS: readonly GuideLine[] = [
   ),
   fact(
     '- `drawing "Name" · x 1.00 y 2.00 w 6.00 h 3.00`, then SVG in points, `<circle cx="36" cy="36" r="30" fill="accent1"/>`, and `alt:`: what words speak of, as native shapes: a count\'s things, some marked, a place, a cycle, how a thing is built',
+  ),
+  fact(
+    '- `arrow from {anchor} to {anchor}: Yes`, glued to both, a new one by its "words" (`line from`: no head; `· elbow`, `· dashed`)',
   ),
   both(
     fact(

@@ -1,4 +1,5 @@
 // @agentic-office/service/ao/deck: a deck's folder files read and written, with no Node.
+export { arrowOf, isArrowLine, type ArrowEnd, type ArrowName, type ArrowSide } from "./arrow-line.ts";
 export { widthsFact } from "@agentic-office/contracts/deck-view";
 export { cellFacts, cellFill, colorIn } from "./cells.ts";
 export { isOutline, outlineAsked, outlineFact } from "./outline.ts";

@@ -12,6 +12,7 @@ import { readEl, withAttr, withKid, writeEl, newEl, type El } from "../../deck-w
 import { linkIn } from "../../deck-write/links.ts";
 import { prefixFor } from "../../deck-refs/run-rels.ts";
 import { autofitSplice } from "../../deck-write/autofit.ts";
+import { lineWith } from "./line-look.ts";
 import { paintXml } from "./sets.ts";
 import type { Outline } from "./look-props.ts";
 import type { PieceEdit as SlidePieceEdit } from "./work.ts";
@@ -107,6 +108,11 @@ function shapeProps(t: XmlTokens, spPr: number, e: PieceEdit, pfx: string): stri
   }
   if (e.run !== undefined)
     el = withKid(el, ["prstGeom", "custGeom"], A, { local: "prstGeom", xml: runXml(pfx, e.run) }, SPPR_KIDS);
+  if (e.line !== undefined) {
+    const ln = kid(t, spPr, "ln", A);
+    const xml = writeEl(lineWith(ln === undefined ? newEl(`${pfx}ln`) : readEl(t, ln), pfx, e.line));
+    el = withKid(el, ["ln"], A, { local: "ln", xml }, SPPR_KIDS);
+  }
   if (e.fill !== undefined) {
     const xml = e.fill === "none" ? `<${pfx}noFill/>` : paintXml(pfx, e.fill);
     el = withKid(
@@ -254,7 +260,7 @@ export function pieceSplices(t: XmlTokens, e: PieceEdit): XmlSplice[] {
   if (name === "graphicFrame" && e.xfrm !== undefined && e.xfrm !== "remove") {
     const x = kid(t, el, "xfrm", P);
     if (x !== undefined) out.push(range(t, x, writeEl(xfrmEl(t, x, tagName(t, x), e.xfrm, pfx))));
-  } else if (e.xfrm !== undefined || e.run !== undefined || e.fill !== undefined || e.outline !== undefined) {
+  } else if ([e.xfrm, e.run, e.line, e.fill, e.outline].some((x) => x !== undefined)) {
     const sp = kid(t, el, name === "grpSp" ? "grpSpPr" : "spPr", P);
     if (sp !== undefined) out.push(range(t, sp, shapeProps(t, sp, e, pfx)));
   }
