@@ -6,7 +6,6 @@ import { unvalued } from "@agentic-office/service/ao/xlsx";
 import { staleWorkedOut, type StaleWorked } from "@agentic-office/service/core/calc";
 import type { CellModel, WorkbookModel } from "@agentic-office/service/core/sml";
 import { formatA1 } from "@agentic-office/types";
-import { modelOf } from "../xlsx/layout.ts";
 import { bookLeft, type Made } from "../xlsx/left-faults.ts";
 import { bookOf } from "../xlsx/left-untrue.ts";
 import { WORKBOOK } from "../xlsx/where.ts";
@@ -33,6 +32,7 @@ import { shortSums } from "./book-short-totals.ts";
 import { textFigures } from "./book-text-figures.ts";
 import { givenBooks } from "./given.ts";
 import { foundBy, once, type BookLook, type Finder, type Part } from "./parts.ts";
+import { readBook } from "./read-book.ts";
 import { findingOf, unread } from "./say.ts";
 
 /** The share of the call's time left that each evaluation of a workbook may take. */
@@ -68,14 +68,14 @@ const FINDERS: readonly Finder<BookLook>[] = [unprefixed, circles, oneCells, sho
 
 /** The parts of a workbook's check. `old`: the workbook as it was, null where none is known. */
 export function bookParts(old: Uint8Array | null, bytes: Uint8Array, env: NodeJS.ProcessEnv, limit: Limit, joined = false, names?: FileNames): Part[] {
-  const opened = modelOf(bytes);
+  const opened = readBook(bytes);
   const now = typeof opened === "string" ? opened : (unreadXml(opened.doc) ?? opened);
   if (typeof now === "string") return [() => [unread("Excel", now)], () => [], () => [], () => [], () => []];
-  const read = old === null ? null : modelOf(old);
+  const read = old === null ? null : readBook(old);
   const was = typeof read === "string" ? null : read;
   const change = once(() => (was === null ? bookAlone(now) : bookChange(was, now, joined)));
   const worked = once(() => workedOut(now, was, env, limit));
-  const look: BookLook = { was, now, bytes: { was: old, now: bytes }, env, limit, worked };
+  const look: BookLook = { was, now, bytes: { was: old, now: bytes }, env, limit, worked, edits: () => change().edits };
   return [
     () => [...change().findings, ...faintFindings(was?.model ?? null, now.model, () => givenBooks(env))],
     () => foundBy(FINDERS, look),

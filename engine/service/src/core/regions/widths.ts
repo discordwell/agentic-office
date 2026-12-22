@@ -49,6 +49,13 @@ const inMerge = (sheet: SheetModel, c: CellModel): boolean =>
       c.at.col <= m.right,
   );
 
+/** A number or a date in a format of its own, which too narrow a column shows as "###". */
+function mayHash(model: WorkbookModel, c: CellModel): boolean {
+  if (valueOf(c)?.kind !== "number") return false;
+  const kind = model.styles.classOf(c.xf)?.numberFormat.kind ?? "general";
+  return kind !== "general" && kind !== "text";
+}
+
 export interface CellNeed {
   /** The column width the shown value needs, padding and indent included. */
   readonly need: number;
@@ -69,13 +76,12 @@ export function cellNeed(model: WorkbookModel, sheet: SheetModel, c: CellModel):
     return null;
   const text = shownText(c, model).shown;
   if (text.trim() === "") return null;
-  const kind = cls?.numberFormat.kind ?? "general";
   const { need, least } = textNeed(model, c.xf, text);
   const indent = (cls?.align.indent ?? 0) * INDENT_STEP;
   return {
     need: need + indent,
     least: least + indent,
-    hashes: v.kind === "number" && kind !== "general" && kind !== "text",
+    hashes: mayHash(model, c),
   };
 }
 
@@ -112,8 +118,8 @@ export function standInOf(model: WorkbookModel, xf: XfIndex): StandIn | null {
 
 /** The cell shows "###" at its column's width now. */
 export function showsHashes(model: WorkbookModel, sheet: SheetModel, c: CellModel): boolean {
-  const n = cellNeed(model, sheet, c);
-  return n !== null && n.hashes && n.need > columnWidth(sheet, c.at.col);
+  const n = mayHash(model, c) ? cellNeed(model, sheet, c) : null;
+  return n !== null && n.need > columnWidth(sheet, c.at.col);
 }
 
 /** Text cut off in print: the width its own column needs to show it whole, and whether the cell holding something
@@ -149,11 +155,11 @@ function room(
  * lacks no more than its padding. `more`: digits it needs besides, as an indent to come does.
  */
 export function cutOf(model: WorkbookModel, sheet: SheetModel, c: CellModel, more = 0): Cut | null {
-  const now = cellNeed(model, sheet, c);
+  const now = valueOf(c)?.kind === "text" ? cellNeed(model, sheet, c) : null;
   // A text that only wants the padding loses a pixel or two of its last letter, which nobody sees.
   const n = now === null ? null : { need: now.need + more, least: now.least + more - PADDING };
   const own = columnWidth(sheet, c.at.col);
-  if (n === null || valueOf(c)?.kind !== "text" || n.least <= own) return null;
+  if (n === null || n.least <= own) return null;
   const h = model.styles.classOf(c.xf)?.align.horizontal ?? null;
   if (h === "center" || h === "centerContinuous") {
     // Text centred in its cell runs as far each way: the nearer stop on either side cuts it.

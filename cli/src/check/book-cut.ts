@@ -2,10 +2,10 @@
 // filled, or that its column, made narrower, no longer holds. What the change itself wrote too wide is said with the
 // faults of what it wrote (left-faults.ts). A line a sheet, with the width that shows each column's.
 import { WIDEST_COLUMN } from "@agentic-office/contracts";
-import { colsNow, editsOf, rowsNow, sheetsNow, type BookRead, type Finding } from "@agentic-office/service/ao/check";
+import { sheetsNow, type Finding } from "@agentic-office/service/ao/check";
 import { cutAmong, cutSaid, writtenCells, type CutColumn } from "@agentic-office/service/ao/xlsx";
 import { cutOff, narrowColumns, PADDING, widthFor } from "@agentic-office/service/core/regions";
-import type { CellModel, SheetModel } from "@agentic-office/service/core/sml";
+import type { CellModel, SheetModel, WorkbookModel } from "@agentic-office/service/core/sml";
 import { columnLetters } from "@agentic-office/types";
 import { WORKBOOK } from "../xlsx/where.ts";
 import { cellsOn, listed } from "./book-places.ts";
@@ -22,15 +22,14 @@ const widthOf = (s: SheetModel, col: number): number => s.cols.get(col)?.size ??
 const cellsOf = (s: SheetModel): CellModel[] => s.cells.rowNumbers().flatMap((r) => [...s.cells.row(r)]);
 
 /** The columns of a sheet with texts it held before and showed whole, cut off now. */
-function since(was: BookRead, now: BookRead, old: SheetModel, sheet: SheetModel): CutColumn[] {
+function since(was: WorkbookModel, { now, edits }: BookLook, old: SheetModel, sheet: SheetModel): CutColumn[] {
   const cutIn = new Set(narrowColumns(now.model, sheet).flatMap((n) => (n.cut > 0 ? [n.col] : [])));
   if (cutIn.size === 0) return [];
-  const rows = rowsNow(old, sheet);
-  const wrote = new Set(writtenCells(editsOf(old, sheet, rows, colsNow(old, sheet, rows))).map((c) => `${c.row}:${c.col}`));
+  const wrote = new Set(writtenCells(edits().filter((e) => "sheet" in e && e.sheet === sheet.name)).map((c) => `${c.row}:${c.col}`));
   const cut = cellsOf(sheet).filter((c) => cutIn.has(c.at.col) && textOf(c) !== "" && !wrote.has(`${c.at.row}:${c.at.col}`) && cutOff(now.model, sheet, c));
   const texts = new Set(cut.map(textOf));
   const stood = Map.groupBy(cellsOf(old).filter((c) => texts.has(textOf(c))), textOf);
-  const whole = (c: CellModel): boolean => stood.get(textOf(c))?.every((o) => !cutOff(was.model, old, o)) === true;
+  const whole = (c: CellModel): boolean => stood.get(textOf(c))?.every((o) => !cutOff(was, old, o)) === true;
   return cutAmong(now.model, sheet, cut.filter(whole).map((c) => c.at)).filter((c) => c.need >= widthOf(sheet, c.col) + SEEN && (c.standIn === null || c.need >= widthOf(sheet, c.col) * CLEAR));
 }
 
@@ -54,9 +53,10 @@ function said(sheet: SheetModel, cut: readonly CutColumn[]): Finding[] {
   ];
 }
 
-export function cutSince({ was, now }: BookLook): Finding[] {
+export function cutSince(look: BookLook): Finding[] {
+  const { was, now } = look;
   if (was === null) return [];
   return [...sheetsNow(was.model, now.model)].flatMap(([old, sheet]) =>
-    sheet.kind === "worksheet" && old.kind === "worksheet" && sheet.state === "visible" ? said(sheet, since(was, now, old, sheet)) : [],
+    sheet.kind === "worksheet" && old.kind === "worksheet" && sheet.state === "visible" ? said(sheet, since(was.model, look, old, sheet)) : [],
   );
 }

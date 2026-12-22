@@ -23,7 +23,7 @@ export function heldBy(c: CellModel | undefined): ValueInput {
       return null;
   }
 }
-const same = (a: ValueInput, b: ValueInput): boolean => JSON.stringify(a) === JSON.stringify(b);
+const same = (a: ValueInput, b: ValueInput): boolean => a === b || JSON.stringify(a) === JSON.stringify(b);
 
 interface Gap {
   /** The old rows between two that stayed, and the new ones that stand there now. */

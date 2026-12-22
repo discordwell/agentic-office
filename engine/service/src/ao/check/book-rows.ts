@@ -18,7 +18,10 @@ const signOf = (c: CellModel): string =>
 function signs(s: SheetModel): Map<number, string> {
   const out = new Map<number, string>();
   for (const r of s.cells.rowNumbers()) {
-    const cells = s.cells.row(r).flatMap((c) => (signOf(c) === "" ? [] : [`${c.at.col}:${signOf(c)}`]));
+    const cells = s.cells.row(r).flatMap((c) => {
+      const sign = signOf(c);
+      return sign === "" ? [] : [`${c.at.col}:${sign}`];
+    });
     if (cells.length > 0) out.set(r, cells.join("|"));
   }
   return out;
@@ -45,7 +48,18 @@ function stays(was: SheetModel, now: SheetModel, r: number): boolean {
   return cells.some((c) => signOf(c) !== "=") && cells.every((c) => signOf(is(c) ?? c) === signOf(c) && is(c) !== undefined);
 }
 
+// Kept by the two sheets, which never change once read: several checks of one workbook ask for the same two.
+const matched = new WeakMap<SheetModel, WeakMap<SheetModel, RowMap>>();
+
 export function rowsNow(was: SheetModel, now: SheetModel): RowMap {
+  const by = matched.get(was) ?? new WeakMap<SheetModel, RowMap>();
+  matched.set(was, by);
+  const rows = by.get(now) ?? matchedRows(was, now);
+  by.set(now, rows);
+  return rows;
+}
+
+function matchedRows(was: SheetModel, now: SheetModel): RowMap {
   const [old, own] = [signs(was), signs(now)];
   const [oldAlone, ownAlone] = [alone(old), alone(own)];
   const out = new Map<number, number>();

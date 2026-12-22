@@ -2,6 +2,7 @@
 // found and which parts it did not come to. A finder in a file of its own (<kind>-<what>.ts) is one line in its kind's
 // FINDERS, which make up a part together.
 import type { BookRead, DeckRead, Finding, PdfRead } from "@agentic-office/service/ao/check";
+import type { SheetEdit } from "@agentic-office/service/ao/xlsx";
 import type { OpenDocument } from "@agentic-office/contracts";
 import type { StaleWorked } from "@agentic-office/service/core/calc";
 import type { Limit } from "../limit.ts";
@@ -44,6 +45,8 @@ export interface Look<R> {
 }
 export type WordLook = Look<OpenDocument>;
 export interface BookLook extends Look<BookRead> {
+  /** The change as the edits that would make it, found once for all that ask. */
+  readonly edits: () => readonly SheetEdit[];
   /** The values its formulas come to where the file holds none or a stale one, worked out once for all that ask. */
   readonly worked: () => Promise<StaleWorked>;
 }

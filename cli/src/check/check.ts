@@ -68,8 +68,8 @@ async function* checkedJoined(kind: FileKind, olds: readonly Old[], bytes: Uint8
   }
 }
 
-async function* checkedAgainst(kind: FileKind, olds: readonly Old[], file: string, env: NodeJS.ProcessEnv, limit: Limit): AsyncGenerator<Done> {
-  const [[old], bytes] = [olds, bytesOf(file)];
+async function* checkedAgainst(kind: FileKind, olds: readonly Old[], { file, bytes }: { readonly file: string; readonly bytes: Uint8Array }, env: NodeJS.ProcessEnv, limit: Limit): AsyncGenerator<Done> {
+  const [old] = olds;
   if (olds.length > 1) return yield* checkedJoined(kind, olds, bytes, env, limit);
   const names = old === undefined ? undefined : { was: old.name, now: basename(file) };
   for await (const { part, found } of checked(kind, old?.bytes ?? null, bytes, env, limit, names)) yield { part, found: old?.source === true && found !== null ? againstSource(found) : found };
@@ -111,7 +111,7 @@ async function asItWas(p: Paths, env: NodeJS.ProcessEnv): Promise<readonly Old[]
 
 /** Each part of the check of `file` against the file as it was, where no command names that, as it ends. */
 export async function* checkedByItself(file: string, kind: FileKind, env: NodeJS.ProcessEnv, limit: Limit): AsyncGenerator<Done> {
-  yield* checkedAgainst(kind, await asItWas(pathsOf(file), env), file, env, limit);
+  yield* checkedAgainst(kind, await asItWas(pathsOf(file), env), { file, bytes: bytesOf(file) }, env, limit);
 }
 
 /** `told`: called with each part as it ends. */
@@ -127,13 +127,14 @@ export async function aoCheck(file: string, { against, values }: CheckAsk, env: 
   // A file written over in place and held against its own path shows nothing of what the change took from it.
   const itself = against !== null && realpathSync(against) === realpathSync(p.file);
   const named: Old | null = against === null || itself ? null : { bytes: bytesOf(against), name: basename(against), said: basename(against) };
-  const another = named !== null && kind === "workbook" && named.said !== p.name && !keepsSheetOf(named.bytes, bytesOf(p.file));
+  const bytes = bytesOf(p.file);
+  const another = named !== null && kind === "workbook" && named.said !== p.name && !keepsSheetOf(named.bytes, bytes);
   const olds = named === null ? await asItWas(p, env) : another ? [] : [named];
   const apart = another ? [`${p.name} keeps no sheet of ${named.said}, so it is looked at by itself.`] : [];
   const alone = itself && olds.length === 0 ? [`${p.name} is that very file, not the file as it was: nothing says what the change took from it. Name a copy from before the change, if there is one.`] : [];
   const stored = [...alone, ...apart, ...(values ? [await valuesStored(p, olds.length === 1 ? (olds[0]?.bytes ?? null) : null, env, limit)] : [])];
   const done: Done[] = [];
-  for await (const { part, found } of checkedAgainst(kind, olds, p.file, env, limit)) {
+  for await (const { part, found } of checkedAgainst(kind, olds, { file: p.file, bytes: values ? bytesOf(p.file) : bytes }, env, limit)) {
     const d: Done = { part, found: values && found !== null ? found.map(byExcel) : found };
     done.push(d);
     told(d);

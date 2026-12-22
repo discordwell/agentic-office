@@ -3,7 +3,7 @@
 // name across the save by its row's words and its column, so a row put in above it makes it no other cell.
 import type { CellModel, SheetModel, WorkbookModel } from "../../core/sml/index.ts";
 import { shownText } from "../../core/regions/index.ts";
-import { formatA1 } from "@agentic-office/types";
+import { columnLetters, formatA1 } from "@agentic-office/types";
 import { datesIn } from "./dates.ts";
 import { figuresIn } from "./figures.ts";
 import type { Place } from "./places.ts";
@@ -26,6 +26,12 @@ const isText = (c: CellModel): boolean =>
 const words = (s: string): number => (s.match(/[\p{L}\p{N}]+/gu) ?? []).length;
 const a1 = (s: SheetModel, row: number, col: number): string =>
   formatA1({ top: row, bottom: row, left: col, right: col }, s.name);
+
+/** The address of any cell of a sheet, whose name is quoted once for them all. */
+function addressIn(s: SheetModel): (row: number, col: number) => string {
+  const sheet = a1(s, 1, 1).slice(0, -"A1".length);
+  return (row, col) => `${sheet}${columnLetters(col)}${row}`;
+}
 
 /** Each row's words, by its number: what it is about, whatever its figures are. */
 const wordsOf = (s: SheetModel, m: WorkbookModel): Map<number, string> =>
@@ -76,7 +82,7 @@ interface Read {
   readonly rows: Place[];
 }
 interface Cells extends Read {
-  /** What each cell's row and column say of it, by its address. */
+  /** What each cell's row and column say of it, by its address, on a sheet with notes. */
   readonly about: ReadonlyMap<string, string>;
 }
 
@@ -106,6 +112,7 @@ type Shown = ReturnType<typeof shownRows>;
 function wholeRows(s: SheetModel, shown: Shown, idOf: (row: number) => string): Map<number, Place> {
   if (shown.size > ROWS) return new Map();
   const key = `sheet ${s.key}`;
+  const address = addressIn(s);
   const width = Math.min(COLUMNS, Math.max(0, ...[...shown.values()].map((cs) => cs.at(-1)?.c.at.col ?? 0)));
   return new Map(
     [...shown].flatMap(([r, cs]): [number, Place][] => {
@@ -119,7 +126,7 @@ function wholeRows(s: SheetModel, shown: Shown, idOf: (row: number) => string): 
       const [from, to] = [cs[0]?.c.at.col, cs.at(-1)?.c.at.col];
       if (from === undefined || to === undefined) return [];
       const at = formatA1({ top: r, bottom: r, left: from, right: Math.min(to, width) }, s.name);
-      const ats = cells.map((_, k) => a1(s, r, k + 1));
+      const ats = cells.map((_, k) => address(r, k + 1));
       return [[r, { id: `${key} row ${idOf(r)}`, at, text: cells.join(" | "), kind: "row", cells, formulas, ats, table: `${key} rows` }]];
     }),
   );
@@ -147,6 +154,7 @@ function cellsIn(s: SheetModel, m: WorkbookModel, idOf: (row: number) => string)
   const rows = shownRows(s, m);
   const whole = wholeRows(s, rows, idOf);
   const logged = loggedIn(whole);
+  const address = addressIn(s);
   for (const [r, cells] of rows) {
     const log = logged.get(r);
     if (log !== undefined) {
@@ -155,11 +163,11 @@ function cellsIn(s: SheetModel, m: WorkbookModel, idOf: (row: number) => string)
     }
     const label = cells.find(({ c }) => isText(c));
     for (const { c, shown } of cells) {
-      const at = a1(s, r, c.at.col);
+      const at = address(r, c.at.col);
       const place = { id: `${key} ${idOf(r)} ${c.at.col}`, at, text: shown, ...(c.formula === null ? {} : { computed: true as const }) };
       const under = `${heads.get(c.at.col) ?? ""} ${s.name}`;
       const first = label === undefined ? "" : label.shown;
-      about.set(at, `${first} ${under}`);
+      if (s.notes.length > 0) about.set(at, `${first} ${under}`);
       const alone = isText(c) && (cells.length === 1 || words(shown) > LABEL);
       if (alone) texts.push({ ...place, kind: r <= 2 && cells.length === 1 ? "head" : "line" });
       else {
