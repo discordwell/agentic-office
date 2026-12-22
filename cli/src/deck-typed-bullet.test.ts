@@ -1,10 +1,11 @@
 // The bullet the folder writes for a line, `• `, typed at the start of a line that is already in the deck is the
 // line's bullet, not its words: a line that drew none is given the bullet and keeps its words, and a line that draws
-// another keeps its own and its words, as a new line written so already does. Words that started with it stay.
+// another keeps its own and its words, as a new line written so already does. Words that started with it stay. A dash
+// typed so, `- `, as Markdown writes a bullet, is that bullet too, but in a box whose own words start with dashes.
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { box, writePptx, type GPara } from "@agentic-office/bench/generator/pptx";
 import { DEFAULT_LIMITS, openPackage, partXml } from "@agentic-office/service/core";
-import { afterEach, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { ao, slidePath } from "./testing/deck-folder.ts";
 import { removeCopies, written } from "./testing/files.ts";
 
@@ -144,4 +145,65 @@ it("keeps `• ` as words on a line whose words started with it", async () => {
   const s = await ao("save", file);
   expect(s.exit).toBe(0);
   expect(paragraphs(file)).toEqual(["• Stake the early peas (no bullet)", "Lime the far bed"]);
+});
+
+describe("a dash typed before a line's words", () => {
+  it("in place of the bullet it draws keeps that bullet, with the words changed and not", async () => {
+    const file = await opened([
+      { runs: [{ text: "Lime the far bed" }] },
+      { runs: [{ text: "Stake the peas" }] },
+      { runs: [{ text: "Two sacks from the shed" }], level: 2 },
+    ]);
+    const path = slidePath(file, 1);
+    const text = readFileSync(path, "utf8");
+    writeFileSync(path, text.replace(" • Lime the far", " - Lime the near").replace(" • Stake", " - Stake").replace(" ◦ Two", " - Two"));
+    const s = await ao("save", file);
+    expect(s.exit, s.text).toBe(0);
+    expect(paragraphs(file)).toEqual(["Lime the near bed", "Stake the peas", "Two sacks from the shed"]);
+    expect(readFileSync(path, "utf8")).toMatch(/ • Lime the near bed\n.* • Stake the peas\n.* ◦ Two sacks from the shed\n/u);
+  });
+
+  it("in place of the number it draws is a bullet", async () => {
+    const file = await opened([{ runs: [{ text: "Lime the far bed" }] }, { runs: [{ text: "Stake the peas" }] }]);
+    const path = slidePath(file, 1);
+    writeFileSync(path, readFileSync(path, "utf8").replace(" • Lime", " 1. Lime").replace(" • Stake", " 2. Stake"));
+    expect((await ao("save", file)).exit).toBe(0);
+    const numbered = readFileSync(path, "utf8");
+    expect(numbered).toMatch(/ 1\. Lime the far bed\n.* 2\. Stake the peas\n/u);
+    writeFileSync(path, numbered.replace(" 1. Lime", " - Lime").replace(" 2. Stake", " - Stake"));
+    const s = await ao("save", file);
+    expect(s.exit, s.text).toBe(0);
+    expect(paragraphs(file)).toEqual(["Lime the far bed", "Stake the peas"]);
+    expect(readFileSync(path, "utf8")).toMatch(/ • Lime the far bed\n.* • Stake the peas\n/u);
+  });
+
+  it("on a line that draws none gives it the bullet", async () => {
+    const file = await opened([typed("Stake the peas"), typed("Net the brassicas")]);
+    const path = slidePath(file, 1);
+    writeFileSync(path, readFileSync(path, "utf8").replace(/^( {2}\{[a-z0-9]+\}) (Stake|Net)/gmu, "$1 - $2"));
+    const s = await ao("save", file);
+    expect(s.exit, s.text).toBe(0);
+    expect(paragraphs(file)).toEqual(["Stake the peas", "Net the brassicas"]);
+  });
+
+  it("is words beside lines whose own words start with one", async () => {
+    const file = await opened([typed("- Stake the peas"), typed("Net the brassicas")]);
+    const path = slidePath(file, 1);
+    writeFileSync(path, readFileSync(path, "utf8").replace("} Net", "} - Net"));
+    const s = await ao("save", file);
+    expect(s.exit, s.text).toBe(0);
+    expect(paragraphs(file)).toEqual(["- Stake the peas (no bullet)", "- Net the brassicas (no bullet)"]);
+  });
+
+  it("before a line of the notes goes, as on a new line of them", async () => {
+    const file = await opened([typed("Stake the peas")]);
+    const path = slidePath(file, 1);
+    const text = readFileSync(path, "utf8").trimEnd();
+    writeFileSync(path, `${text}\n  Ask for canes\n`);
+    expect((await ao("save", file)).exit).toBe(0);
+    writeFileSync(path, readFileSync(path, "utf8").replace("} Ask for canes", "} - Ask for canes\n  - Ask for twine"));
+    const s = await ao("save", file);
+    expect(s.exit, s.text).toBe(0);
+    expect(readFileSync(path, "utf8")).toMatch(/\} Ask for canes\n.*\} Ask for twine\n/u);
+  });
 });

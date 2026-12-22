@@ -9,6 +9,9 @@ import type { Known, ListNumber, ParaNode } from "./tree.ts";
 /** A bullet glyph typed before a new line's words. */
 const GLYPH = /^[•◦▪▫‣⁃–—*●○■□➢✓-]\s+/u;
 
+/** A glyph typed in place of the one the deck draws before a line's words; a dash as long as `—` starts words. */
+const IN_PLACE = /^[•◦▪▫‣⁃–*●○■□➢✓-]\s+(?=\S)/u;
+
 /** A number the deck draws before a paragraph: `3.`, `b)`, `iv.`. */
 const NUMBER = /^(?:\d{1,3}|[a-z]{1,4})[.)]$/iu;
 
@@ -70,13 +73,18 @@ function numberOf(s: string, drawn: string | undefined, anchor: string | null, c
   return both === null ? null : { mark: both[1] ?? null, words: wordsIn(after.slice(both[0].length)), drawn: false };
 }
 
-/** A line of a box, by itself: `s` what stands after its anchor. */
+/** What stands after a line's anchor, another glyph typed in place of the bullet or the number the deck draws read as `•`. */
+const bulletKept = (s: string, drawn: string | undefined): string =>
+  drawn === undefined || s.startsWith(`${drawn} `) ? s : s.replace(IN_PLACE, "• ");
+
+/** A line of a box, by itself: `typed` what stands after its anchor. */
 export function draftPara(
-  s: string,
+  typed: string,
   at: { readonly anchor: string | null; readonly level: number; readonly line: number },
   known: Known,
 ): DraftPara {
   const drawn = at.anchor === null ? undefined : known.bullets.get(at.anchor);
+  const s = bulletKept(typed, drawn);
   const mark = markOf(s, drawn, at.anchor);
   return {
     ...at,

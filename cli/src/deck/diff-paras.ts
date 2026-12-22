@@ -136,9 +136,18 @@ function bulletTo(c: BoxCtx, x: ParaNode, b: ParaBase, typed: boolean): string |
   return first === b.number?.first || !STARTS.test(first) ? null : first;
 }
 
-/** Whether a line's words start with the bullet the folder writes where its words before the save did not. */
-const marked = (x: ParaNode, b: ParaBase | undefined): boolean =>
-  b !== undefined && x.text.startsWith(MARK) && !b.text.startsWith(MARK);
+/** A dash or a star typed before a line's words for its bullet, as Markdown writes one. */
+const DASH = /^[-*] (?=\S)/u;
+
+/** A line's words without the bullet or the dash typed before them. */
+export const bulletOff = (text: string): string => (text.startsWith(MARK) ? text.slice(MARK.length) : text.replace(DASH, ""));
+
+/**
+ * Whether a line's words start with a bullet where its words before the save did not: the one the folder writes, or a
+ * dash, but in a box that has lines whose words start with one.
+ */
+const marked = (x: ParaNode, b: ParaBase | undefined, dashes: boolean): boolean =>
+  b !== undefined && !b.text.startsWith(MARK) && (x.text.startsWith(MARK) || (!dashes && DASH.test(x.text)));
 
 /** The longest run of base places that already stand in order; the rest of the box's own lines moved. */
 export function keptInOrder(indices: readonly number[]): Set<number> {
@@ -312,8 +321,10 @@ export function boxChanges(
   const out: Change[] = [];
   const baseOf = (x: ParaNode): ParaBase | undefined =>
     x.anchor === null ? undefined : c.paras.get(x.anchor);
-  const typed = written.map((x) => !c.notes && marked(x, baseOf(x)));
-  const now = written.map((x, k) => (typed[k] === true ? { ...x, text: x.text.slice(MARK.length) } : x));
+  const dashes = base.some((x) => DASH.test(x.text));
+  // The notes draw no bullet: a dash typed before their words goes, as on a new line of them.
+  const typed = written.map((x) => marked(x, baseOf(x), dashes) && !(c.notes && x.text.startsWith(MARK)));
+  const now = written.map((x, k) => (typed[k] === true ? { ...x, text: bulletOff(x.text) } : x));
   if (!c.whole) {
     now.forEach((x, k) => {
       if (x.anchor === null) return;
@@ -323,7 +334,7 @@ export function boxChanges(
           at: { file: c.file, line: x.line },
           why: `{${x.anchor}} is no paragraph of this deck: write a new line with no anchor`,
         });
-      else wordsAndLevel(c, x, b, typed[k] === true, out);
+      else wordsAndLevel(c, x, b, typed[k] === true && !c.notes, out);
     });
     moves(
       c,

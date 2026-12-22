@@ -45,7 +45,7 @@ import { isPicturePlace } from "./place-picture.ts";
 import { formLine } from "./placeholder-form.ts";
 import { ALL_WORDS } from "./diff-props.ts";
 import { lookIsHeld } from "./starter-look.ts";
-import { BULLET, bulletGiven, typedBullet } from "./diff-paras.ts";
+import { BULLET, bulletGiven, bulletOff } from "./diff-paras.ts";
 import { bulletHeld } from "./held-bullet.ts";
 
 /** Where the save's lines are read: the agent's files, the base they were laid out from, the file laid out now. */
@@ -152,8 +152,8 @@ export function sameWords(
   return (mine, now, at) => words(mine, now, { moved, unprinted: disk.unprinted }, at).holds;
 }
 
-/** A line's words without the `• ` typed before them where the file's have none: the line's bullet (diff-paras.ts). */
-const unbulleted = (mine: string, now: string): string => (typedBullet(now).bullet ? mine : typedBullet(mine).words);
+/** A line's words without the bullet or dash typed before them where the file's have none: the line's bullet (diff-paras.ts). */
+const unbulleted = (mine: string, now: string): string => (bulletOff(now) === now ? bulletOff(mine) : mine);
 
 const anchorsIn = (texts: Iterable<string>): Set<string> =>
   new Set([...texts].flatMap((t) => [...t.matchAll(/\{([a-z0-9]+)\}/gu)].map((m) => m[1] ?? "")));
