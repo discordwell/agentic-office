@@ -22,6 +22,7 @@ import { folderReason } from "./refusal.ts";
 import { numbersMoved, saidOnce, where } from "./taken.ts";
 import { heldLines, movedApart, placed, restored, type LineOfAnchor } from "./held-lines.ts";
 import type { NowOf } from "./lines-now.ts";
+import { ownHow, ownText, type OwnMarks } from "./own-pending.ts";
 import { movedOff, type MovedOff } from "./split-lines.ts";
 import type { ReviewCount } from "./track.ts";
 
@@ -347,10 +348,10 @@ function noneNeeded(notes: readonly FolderNote[]): string {
 }
 
 /** The first SHOWN change lines of what was asked, and every line of what no line asked; the rest counted. */
-function changeLines(lines: readonly Shown[]): string[] {
+function changeLines(lines: readonly Shown[], own: OwnMarks): string[] {
   let asked = 0;
   const out: string[] = [];
-  for (const c of lines) if (unasked(c) || asked++ < SHOWN) out.push(`- ${changeText(c)}`);
+  for (const c of lines) if (unasked(c) || asked++ < SHOWN) out.push(`- ${changeText(c)}${ownText(own(c))}`);
   const more = lines.length - out.length;
   return more === 0 ? out : [...out, `- and ${plural(more, "change")} more`];
 }
@@ -508,7 +509,8 @@ const PART =
 /** The receipt of one document's save. */
 /**
  * `wasOf`: where an anchor's line was in the folder the save read, for the lines it took out. `held`: the saved
- * file's tracked changes and comments. `nowOf`: a ↳ line of before the save, as the folder now has it.
+ * file's tracked changes and comments. `nowOf`: a ↳ line of before the save, as the folder now has it. `own`: what a
+ * change did to the agent's own pending ones.
  */
 export function aoReceipt(
   name: string,
@@ -517,6 +519,7 @@ export function aoReceipt(
   wasOf: LineOfAnchor = () => null,
   held: ReviewCount | null = null,
   nowOf: NowOf = () => null,
+  own: OwnMarks = () => null,
 ): string {
   if (r.outcome === "refused") {
     const lines = refusedLines([...r.problems], lineOf);
@@ -561,11 +564,11 @@ export function aoReceipt(
           ...looks,
         ]
       : [
-          `Saved ${name}: ${plural(lines.length, "change")}, ${how}.${r.outcome === "partial" && notWritten.length + putBack.length + moved.length > 0 ? PART : ""}`,
+          `Saved ${name}: ${plural(lines.length, "change")}, ${ownHow(own, lines, how)}.${r.outcome === "partial" && notWritten.length + putBack.length + moved.length > 0 ? PART : ""}`,
           ...countLines(held),
           ...typedOver(held, r),
           ...looks,
-          ...changeLines(lines),
+          ...changeLines(lines, own),
         ];
   const undo =
     r.changes === 0 ? [] : [`ao undo "${name}" puts the file back as it was before this save.`];
