@@ -1,9 +1,11 @@
-// A new table cell: its text in one paragraph that copies the look of the deck's table cell it stands beside, the
-// cell's own body and cell properties copied too, aligned right in a column of numbers, and at a size the call sends.
+// A new table cell: its text in one paragraph, or in one a bare ¶ parts it into, as a cell's line shows them and
+// doc.edit reads them, each a copy of the look of the deck's table cell it stands beside, the cell's own body and cell
+// properties copied too, aligned right in a column of numbers, and at a size the call sends.
 // Marked text shows its marks; a cell holds no markup or anchor. A composed table's cells sit in the middle of their
 // row, and its emphasised column or row is filled and bold, its header cell dark with the badge in capitals above its
 // text, all set in the cell's own properties and list style, not on runs.
 import type { Mark, RefusalReason } from "@agentic-office/contracts";
+import { breaksOf, PARAGRAPH_BREAK } from "@agentic-office/contracts/marks";
 import { markupIn } from "../../ops/text.ts";
 import { escapeText } from "../../xml/escape.ts";
 import { isNumber } from "../../pieces/columns.ts";
@@ -83,17 +85,18 @@ function markedLst(a: string, m: CellMark): string {
 const badgeXml = (a: string, badge: string): string =>
   `<${a}p><${a}pPr lvl="1"/><${a}r><${a}rPr lang="en-US"/><${a}t>${escapeText(badge)}</${a}t></${a}r></${a}p>`;
 
-/** The cell's paragraph, or the refusal its text earns. */
+/** One paragraph of the cell, its words `text`, or the refusal they earn. */
 function paragraphOf(
   w: DeckWork,
   a: string,
   s: CellSpec,
+  text: string,
   index: number,
   path: string,
 ): Para | RefusalReason {
-  const markup = markupIn(s.text, index, path, false, "");
+  const markup = markupIn(text, index, path, false, "");
   if (markup !== null) return markup;
-  const nw = written(s.text, path, null);
+  const nw = written(text, path, null);
   if (!nw.ok) return nw.reason;
   const like = s.look?.para ?? null;
   const p = newParagraph(
@@ -125,8 +128,11 @@ export function cellXml(
   index: number,
   path: string,
 ): { readonly xml: string; readonly text: string } | RefusalReason {
-  const para = paragraphOf(w, a, s, index, path);
-  if ("code" in para) return para;
+  const parts = breaksOf(s.text).split(PARAGRAPH_BREAK);
+  const made = parts.map((x) => paragraphOf(w, a, s, parts.length === 1 ? x : x.trim(), index, path));
+  const refused = made.find((x) => "code" in x);
+  if (refused !== undefined) return refused;
+  const paras = made.flatMap((x) => ("code" in x ? [] : [x]));
   const m = s.mark;
   const lst = m === undefined ? (s.look?.lstStyle ?? `<${a}lstStyle/>`) : markedLst(a, m);
   const badge = m?.badge == null ? "" : badgeXml(a, m.badge);
@@ -137,7 +143,7 @@ export function cellXml(
   return {
     xml:
       `<${a}tc><${a}txBody>${s.look?.bodyPr ?? `<${a}bodyPr/>`}${lst}` +
-      `${badge}${writePara(para)}</${a}txBody>${tcPr}</${a}tc>`,
-    text: paraText(para),
+      `${badge}${paras.map(writePara).join("")}</${a}txBody>${tcPr}</${a}tc>`,
+    text: paras.map(paraText).join(" "),
   };
 }

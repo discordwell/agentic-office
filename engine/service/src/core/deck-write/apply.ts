@@ -38,6 +38,7 @@ import { fitFacts } from "./fit.ts";
 import { atFullSize } from "./full-size.ts";
 import { planFormat } from "./format.ts";
 import { planInsert } from "./insert.ts";
+import { planCellLines } from "./cell-lines.ts";
 import { planLevels } from "./levels.ts";
 import { planMove } from "./move.ts";
 import { planReplace } from "./replace.ts";
@@ -106,7 +107,7 @@ function plan(w: DeckWork, op: DeckTextOp, index: number, id: OpId): RefusalReas
     case "replace_words":
       return planReplace(w, op, index, id);
     case "insert_paragraphs":
-      return planInsert(w, op, index, id);
+      return op.where === "all" ? planCellLines(w, op, index, id) : planInsert(w, op, index, id);
     case "delete_units":
       return planDelete(w, op, index, id);
     case "set_level":

@@ -6,21 +6,19 @@
 import { matchText } from "@agentic-office/contracts/marks";
 import {
   allPieces,
-  paragraphEdits,
-  wordEdit,
   type CellNode,
   type PieceNode,
   type RowNode,
   type SlideDoc,
 } from "@agentic-office/service/ao/deck";
-import { beforeAfter, change, q, type At, type Change, type Problem } from "./change.ts";
-import { withEmphasis } from "./emphasis.ts";
+import { change, q, type At, type Change, type Problem } from "./change.ts";
 import { cellsKey, type CopiedCells } from "./repeats.ts";
 import { statesFollowed, type Reworded } from "./cell-look.ts";
 import { movedLook, rowLook, type Own } from "./row-look.ts";
 import type { CodedColumn } from "./states.ts";
 import { rowMoves } from "./row-order.ts";
 import { reordered } from "./column-order.ts";
+import { cellEdit } from "./cell-paras.ts";
 
 /** A table cell of the base: its table's anchor, the file it is in and its words. */
 export interface CellBase {
@@ -179,48 +177,12 @@ function cellEdits(
       const anchor = x.anchor ?? ownCell(base, r, k, present);
       const before = anchor === null ? undefined : old.get(anchor);
       if (anchor === null || before === undefined || before === x.text) continue;
-      const insert = { anchor, where: "start", blocks: [{ text: x.text }] };
-      const edits =
-        before === ""
-          ? [change(at, `{${anchor}}: ${q(x.text)}`, "doc.insert", insert, [anchor], c.slide)]
-          : cellEdit(c, at, anchor, [before, x.text], problems);
+      const edits = cellEdit(at, anchor, c.slide, [before, x.text]);
       if (edits.length === 0) continue;
       out.push(...edits.map((e) => ({ ...e, carries: [anchor] })));
       reworded.push({ at, anchor, before, after: x.text });
     }
   return reworded;
-}
-
-const PARA = " ¶ ";
-
-/**
- * A cell's changed words: one edit, or in a cell of several paragraphs (` ¶ ` in its line) one edit a paragraph,
- * since an edit's words stay inside one paragraph. A cell whose paragraphs are more or fewer is named.
- */
-function cellEdit(
-  c: TableCtx,
-  at: At,
-  anchor: string,
-  [before, after]: readonly [string, string],
-  problems: Problem[],
-): Change[] {
-  const what = `{${anchor}}: ${beforeAfter(before, after)}`;
-  if (!before.includes(PARA) && !after.includes(PARA))
-    return withEmphasis(at, anchor, c.slide, [before, after], [
-      change(at, what, "doc.edit", { anchor, ...wordEdit(before, after) }, [anchor], c.slide),
-    ]);
-  const [olds, news] = [before.split(PARA), after.split(PARA)];
-  // An edit stays inside one paragraph, so a cell keeps its count of them.
-  if (olds.length !== news.length) {
-    problems.push({
-      at,
-      why: `{${anchor}} holds ${olds.length} paragraphs, each after a ¶, and a save keeps that count: write ${olds.length}, an empty one where you want none`,
-    });
-    return [];
-  }
-  return paragraphEdits(olds, news)
-    .filter((x) => x.edit.expect.trim() !== "")
-    .map((x) => change(at, what, "doc.edit", { anchor, ...x.edit }, [anchor], c.slide));
 }
 
 function columnOps(

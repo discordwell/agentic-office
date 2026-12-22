@@ -27,7 +27,7 @@ import {
 } from "./units.ts";
 import type { DeckWork } from "./work.ts";
 
-type Where = { readonly before: number } | { readonly after: number } | "start" | "end";
+export type Where = { readonly before: number } | { readonly after: number } | "start" | "end";
 interface Point {
   readonly loc: BodyLoc | null;
   /** A slide with no notes slide yet, when loc is null. */
@@ -162,7 +162,7 @@ function pointOf(w: DeckWork, op: InsertParagraphs, index: number): Resolved<Poi
       });
     case "notes":
       if (between) return no(wrongWhere(w, u, op.where));
-      return ok({ loc: u.body, unit: u, where: op.where, note: null });
+      return ok({ loc: u.body, unit: u, where: op.where === "start" ? "start" : "end", note: null });
     case "slide":
       return slideSide(w, u, op, index);
     case "piece":
@@ -265,13 +265,25 @@ export function planInsert(
   if (loc === null) return addNotes(w, point.value.unit, op, index, id);
   const clash = claimBody(w, loc, index, op.anchor);
   if (clash !== null) return clash;
+  return insertAt(w, loc, where, op.paragraphs, index, id);
+}
+
+/** New paragraphs made at `where` in a body the op has claimed, each in the look of the one it lands beside. */
+export function insertAt(
+  w: DeckWork,
+  loc: BodyLoc,
+  where: Where,
+  paragraphs: InsertParagraphs["paragraphs"],
+  index: number,
+  id: OpId,
+): RefusalReason | null {
   const neighbour = neighbourOf(w, loc, where);
   // The marks its line leaves unprinted: the only bold or italic of its own a new line with no mark keeps.
   const given = givenAt(w, loc, besideAt(loc, where));
   const { above, below } = sidesOf(w, loc, where);
   const slots: Slot[] = [];
   const levels: number[] = [];
-  for (const [j, np] of op.paragraphs.entries()) {
+  for (const [j, np] of paragraphs.entries()) {
     const level = np.level ?? (neighbour === null ? 1 : levelOf(neighbour));
     const at = `ops[${index}].paragraphs[${j}]`;
     const s = madeSlot(w, loc, np, at, level, neighbour, id, index, given, {

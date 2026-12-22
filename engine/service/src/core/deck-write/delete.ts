@@ -45,7 +45,8 @@ function ids(p: PieceModel): number[] {
   return [p.fileId, ...p.children.flatMap(ids)];
 }
 
-function deleteParagraphs(
+/** Paragraphs of a body deleted by op `index`, each claimed by it. */
+export function deleteParagraphs(
   w: DeckWork,
   loc: BodyLoc,
   ps: readonly number[],

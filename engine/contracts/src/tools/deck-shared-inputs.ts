@@ -24,11 +24,14 @@ export interface DeckInsertItem extends InsertItem {
   readonly level?: number;
   /** "none": no bullet where its level draws one; "1.", "1)", "a." or "a)": numbered from there. */
   readonly bullet?: string;
+  /** With where "all": the cell's paragraph of this number, from 1, stays here as it is, `text` its words. */
+  readonly keep?: number;
 }
 export interface DeckInsertInput {
   readonly doc?: string;
   readonly base: number;
-  readonly where: "before" | "after" | "start" | "end";
+  /** "all", for a table cell: its paragraphs become the blocks, those `keep` names as they are, its others gone. */
+  readonly where: "before" | "after" | "start" | "end" | "all";
   readonly anchor: string;
   readonly blocks: readonly DeckInsertItem[];
   readonly box?: {
@@ -96,7 +99,7 @@ const boxSchema = z.strictObject({
 export const DeckInsertInputSchema: Schema<DeckInsertInput> = z.strictObject({
   doc,
   base,
-  where: z.enum(["before", "after", "start", "end"]),
+  where: z.enum(["before", "after", "start", "end", "all"]),
   anchor: z.string(),
   blocks: z.array(
     z.strictObject({
@@ -104,6 +107,7 @@ export const DeckInsertInputSchema: Schema<DeckInsertInput> = z.strictObject({
       level: opt(level),
       like: opt(z.string()),
       bullet: opt(NewBulletSchema),
+      keep: opt(z.number().int().min(1)),
     }),
   ),
   box: opt(boxSchema),

@@ -83,6 +83,7 @@ const NewParagraphSchema: Schema<NewParagraph> = z.strictObject({
   level: opt(level),
   like: opt(AnchorIdSchema),
   bullet: opt(NewBulletSchema),
+  keep: opt(z.number().int().min(1)),
 });
 const swap = z.strictObject({ expect: z.string(), to: z.string() });
 const lookProps = z.strictObject({
@@ -111,7 +112,7 @@ const TextOpSchemas = [
   z.strictObject({
     op: z.literal("insert_paragraphs"),
     anchor: AnchorIdSchema,
-    where: z.enum(["before", "after", "start", "end"]),
+    where: z.enum(["before", "after", "start", "end", "all"]),
     paragraphs: z.array(NewParagraphSchema).min(1),
     box: opt(
       z.strictObject({

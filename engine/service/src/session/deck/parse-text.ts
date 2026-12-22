@@ -35,6 +35,7 @@ export function insertOps(k: ParseKit, input: DeckInsertInput): DeckOp[] {
       ...(b.level === undefined ? {} : { level: b.level }),
       ...(b.like === undefined ? {} : { like: anchorOf(k, b.like) }),
       ...(b.bullet === undefined ? {} : { bullet: b.bullet }),
+      ...(b.keep === undefined ? {} : { keep: b.keep }),
     };
   });
   const box = input.box;

@@ -131,12 +131,15 @@ export interface NewParagraph {
    * them; elsewhere the paragraph and that number stay its words.
    */
   readonly bullet?: string;
+  /** With where "all": the cell's paragraph of this number, from 1, stays here as it is, `text` its words. */
+  readonly keep?: number;
 }
 export interface InsertParagraphs {
   readonly op: "insert_paragraphs";
   /** A paragraph, a box, notes, or a slide when `box` is given. */
   readonly anchor: AnchorId;
-  readonly where: "before" | "after" | "start" | "end";
+  /** "all": a table cell's paragraphs become these, those `keep` names as they are and the cell's others gone. */
+  readonly where: "before" | "after" | "start" | "end" | "all";
   readonly paragraphs: readonly NewParagraph[];
   /** A new text box. */
   readonly box?: {
