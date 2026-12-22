@@ -16,6 +16,9 @@ import type { DeckWork } from "../work.ts";
 /** A theme colour, drawn as it is or, for a composed piece's quiet text and hairlines, lighter. */
 export type Paint = { readonly ref: string; readonly mod?: keyof typeof LIGHTER } | "none";
 
+/** What a shape is drawn in: a theme colour, or the one its line gives in six hex digits. */
+export type Drawn = Paint | { readonly rgb: string };
+
 /** lumMod and lumOff of a lighter colour: muted text at two thirds, a faint hairline at a fifth. */
 export const LIGHTER = { muted: [65_000, 35_000], faint: [20_000, 80_000] } as const;
 
@@ -96,8 +99,9 @@ const mapOf = (w: DeckWork, slide: SlideModel): ColorMap | null =>
   null;
 
 /** The colour a paint draws on the slide, through its colour map. */
-export function rgbOf(w: DeckWork, slide: SlideModel, p: Paint): string | null {
+export function rgbOf(w: DeckWork, slide: SlideModel, p: Drawn): string | null {
   if (p === "none") return null;
+  if ("rgb" in p) return p.rgb;
   const [colors, map] = [theme(w, slide), mapOf(w, slide)];
   const slot = (MAPPED.has(p.ref) ? map?.[p.ref as "tx1"] : p.ref) as ThemeSlot | undefined;
   const rgb = slot === undefined ? null : (colors?.[slot] ?? null);
@@ -141,7 +145,7 @@ export function onDark(w: DeckWork, slide: SlideModel): boolean {
  * Text that reads on the fill, or on the slide's background where the fill is none: of the slide's text and
  * background colours (tx1, bg1, through its colour map), the one with the higher contrast on it.
  */
-export const textOn = (w: DeckWork, slide: SlideModel, fill: Paint): Paint =>
+export const textOn = (w: DeckWork, slide: SlideModel, fill: Drawn): Paint =>
   textOver(w, slide, fill === "none" ? backgroundOf(w, slide) : rgbOf(w, slide, fill));
 
 /** The same on a colour drawn, six hex digits; the slide's text colour where it is not known. */

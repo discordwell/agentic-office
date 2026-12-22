@@ -1,7 +1,6 @@
-// A new slide's file: its head names a layout, each top-level line a placeholder of it, and the notes follow. It
-// maps to one deck.slides add with its fill; pieces, and blocks that are not a placeholder's, follow once the add
-// gives the slide its anchor.
-import { newKind, plainOf, type PieceNode, type SlideDoc } from "@agentic-office/service/ao/deck";
+// A new slide's file: its head names a layout, each top-level line a placeholder of it, and the notes follow. It maps to
+// one deck.slides add with its fill; pieces, shapes and blocks that are no placeholder's follow once it has its anchor.
+import { plainOf, type PieceNode, type SlideDoc } from "@agentic-office/service/ao/deck";
 import { change, q, type Change, type Problem } from "./change.ts";
 import { blockLines, newBlocks, shapesOps } from "./blocks.ts";
 import { COMES, comesAsked, footMade, shownWith, type Placing, type Shown } from "./comes.ts";
@@ -12,6 +11,7 @@ import { chartFill, chartLook, chartUnsent } from "./new-chart.ts";
 import { unknownParts } from "./line-says.ts";
 import { misplaced } from "./misplaced.ts";
 import { pieceKey, placeFacts, withFacts } from "./new-piece.ts";
+import { kindNamed, namesShape } from "./new-shape.ts";
 import { tableColours, tableFacts } from "./new-table.ts";
 import { formLine, wordsAlone } from "./placeholder-form.ts";
 import { inLineOrder } from "./stacking.ts";
@@ -98,7 +98,7 @@ function asNew(p: PieceNode, places: readonly string[], foreign: boolean): Piece
     return { ...p, anchor: null, kind: "placeholder", label: name, box: null, facts: p.facts.filter(isTaken) };
   if (name === "text box" && p.box !== null)
     return { ...p, anchor: null, kind: "text box", label: name };
-  const kind = foreign ? newKind(name) : null;
+  const kind = foreign ? kindNamed(name) : null;
   return kind === null || kind === "placeholder" ? null : { ...p, anchor: null, kind };
 }
 
@@ -249,6 +249,10 @@ function linesOf(
       continue;
     }
     run = false;
+    if (namesShape(p, layouts)) {
+      out.others.push({ ...p, kind: "shape" });
+      continue;
+    }
     if (!places.includes(p.label)) {
       problems.push({
         at: { file, line: p.line, lines: blockLines([p]) },
@@ -363,7 +367,7 @@ export function newSlide(
     token,
   );
   const add = fills.length === 0 ? added : { ...added, fills };
-  const ctx = { file, slide: token, after: file, behind: base.behind, pieces: doc.pieces };
+  const ctx = { file, slide: token, after: file, behind: base.behind, pieces: doc.pieces, ...(base.looks === undefined ? {} : { looks: base.looks }) };
   const shapes = shapesOps(ctx, pieces, problems);
   // An add takes no `hidden`: a head that says it hides the slide once it is added.
   const hide =

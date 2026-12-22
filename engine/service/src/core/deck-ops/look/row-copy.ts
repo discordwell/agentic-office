@@ -37,6 +37,8 @@ export interface Copy {
   /** The new paragraphs; null for a copy of a piece drawn against the row, which keeps its own. */
   readonly text: readonly NewText[] | null;
   placed: Placed;
+  /** The preset shape the copy is, where it is another than the copied one's. */
+  readonly preset?: string;
 }
 
 const KINDS: ReadonlySet<string> = new Set(["text", "shape", "picture", "connector"]);
@@ -145,6 +147,7 @@ function copyXml(w: LookWork, t: XmlTokens, c: Copy, id: number): string {
     xfrm: { x: own.x, y: own.y, cx: own.cx, cy: own.cy },
     id,
     ...(renamed ? { name: named } : {}),
+    ...(c.preset === undefined ? {} : { run: { preset: c.preset, adjusts: [] } }),
   };
   const r = elementRange(t, piece.src.token);
   const inner = [...pieceSplices(t, edit), ...textSplice(w, t, c)].map((s) => ({

@@ -140,7 +140,7 @@ export function planCopy(
     const clash = growGroup(w, src, group, index, id);
     if (clash !== null) return clash;
   }
-  const c: Copy = { of: src, text: texts[0] ?? null, placed };
+  const c: Copy = { of: src, text: texts[0] ?? null, placed, ...(copy.preset === undefined ? {} : { preset: copy.preset }) };
   addCopy(w, c, id, over);
   const b = forward(placed);
   w.facts.said.push(

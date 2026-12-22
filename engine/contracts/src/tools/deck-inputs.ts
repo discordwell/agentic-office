@@ -75,6 +75,8 @@ export interface DeckPlaceInput<T = { readonly anchor: string; readonly expect: 
     readonly over?: string;
     readonly grow?: boolean;
     readonly on?: string;
+    /** The copy is this preset shape in the copied one's look, by its name in the file: `diamond`. */
+    readonly preset?: string;
   };
   readonly note?: string;
 }
@@ -267,6 +269,7 @@ function placeSchema<T>(t: Schema<T>) {
         over: opt(z.string()),
         grow: opt(z.boolean()),
         on: opt(z.string()),
+        preset: opt(z.string()),
       }),
     ),
     note,

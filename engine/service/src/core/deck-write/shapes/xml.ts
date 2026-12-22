@@ -5,7 +5,7 @@
 // spaced capitals and a lighter theme colour.
 import type { Box, MarkSpan, ShapeWords } from "@agentic-office/types";
 import { escapeAttribute, escapeText } from "../../xml/escape.ts";
-import { LIGHTER, type Paint } from "./paint.ts";
+import { LIGHTER, type Drawn, type Paint } from "./paint.ts";
 
 /** The slide's prefixes with their colons, and the language its text is in. */
 export interface Px {
@@ -19,7 +19,7 @@ export interface Px {
 export interface Para extends ShapeWords {
   readonly sizePt: number | null;
   readonly bold: boolean;
-  readonly color: Paint;
+  readonly color: Drawn;
   readonly align: "l" | "ctr" | "r";
   /** Space after, in hundredths of a point; absent: the paragraph's own. */
   readonly after?: number;
@@ -50,8 +50,9 @@ export const xfrmXml = (
   (o.child === true ? `<${a}chOff x="${b.x}" y="${b.y}"/><${a}chExt cx="${b.w}" cy="${b.h}"/>` : "") +
   `</${a}xfrm>`;
 
-export function fillXml(a: string, p: Paint): string {
+export function fillXml(a: string, p: Drawn): string {
   if (p === "none") return `<${a}noFill/>`;
+  if ("rgb" in p) return `<${a}solidFill><${a}srgbClr val="${p.rgb}"/></${a}solidFill>`;
   const m = p.mod === undefined ? null : LIGHTER[p.mod];
   const mods = m === null ? "" : `<${a}lumMod val="${m[0]}"/><${a}lumOff val="${m[1]}"/>`;
   return mods === ""
@@ -59,7 +60,7 @@ export function fillXml(a: string, p: Paint): string {
     : `<${a}solidFill><${a}schemeClr val="${p.ref}">${mods}</${a}schemeClr></${a}solidFill>`;
 }
 
-function lineXml(a: string, p: Paint | null, w: number, arrow: boolean, round = false): string {
+function lineXml(a: string, p: Drawn | null, w: number, arrow: boolean, round = false): string {
   if (p === null) return "";
   if (p === "none") return `<${a}ln><${a}noFill/></${a}ln>`;
   const cap = round ? ' cap="rnd"' : "";
@@ -121,7 +122,7 @@ function bodyXml(x: Px, s: SpSpec): string {
   const i = s.insets;
   const ins = i === undefined ? "" : ` lIns="${i.l}" tIns="${i.t}" rIns="${i.r}" bIns="${i.b}"`;
   return (
-    `<${p}txBody><${a}bodyPr wrap="square"${ins} rtlCol="0" anchor="${s.anchor}"><${a}noAutofit/></${a}bodyPr><${a}lstStyle/>` +
+    `<${p}txBody><${a}bodyPr wrap="square"${ins} rtlCol="0" anchor="${s.anchor}">${s.fitUnsaid === true ? "" : `<${a}noAutofit/>`}</${a}bodyPr><${a}lstStyle/>` +
     `${s.paras.map((q) => paraXml(x, q)).join("")}</${p}txBody>`
   );
 }
@@ -131,10 +132,12 @@ export interface SpSpec {
   readonly name: string;
   readonly prst: string;
   readonly box: Box;
-  readonly fill: Paint;
-  readonly line: Paint | null;
+  readonly fill: Drawn;
+  readonly line: Drawn | null;
   readonly paras: readonly Para[];
   readonly anchor: "t" | "ctr" | "b";
+  /** Its body says nothing of how it fits its words, as a shape PowerPoint inserts; absent: they never change it. */
+  readonly fitUnsaid?: boolean;
   readonly textBox: boolean;
   /** In EMU; absent: PowerPoint's default insets. */
   readonly insets?: Insets;
@@ -168,7 +171,7 @@ export function spXml(x: Px, s: SpSpec): string {
 /** A line or arrow from the box's top left to its bottom right, joined to no piece; 2 pt unless `w` says. */
 export function cxnXml(
   x: Px,
-  s: { id: number; name: string; box: Box; line: Paint; arrow: boolean; w?: number },
+  s: { id: number; name: string; box: Box; line: Drawn; arrow: boolean; w?: number },
 ): string {
   const { p, a } = x;
   return (

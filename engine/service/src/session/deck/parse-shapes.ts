@@ -72,6 +72,7 @@ function boxOf(k: ParseKit, s: DeckShapeInput, path: string): Box | null {
 function shapeOf(k: ParseKit, s: DeckShapeInput, path: string, slots: boolean): NewShape {
   return {
     geometry: GEOMETRY[s.shape ?? "rounded"],
+    ...(s.preset === undefined ? {} : { preset: s.preset }),
     paragraphs: paragraphsOf(s, path),
     fill: s.fill ?? null,
     line: s.line ?? null,

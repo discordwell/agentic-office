@@ -52,11 +52,14 @@ const FORMS: readonly GuideLine[] = [
     fact("Edit words to change them (⍽ is a no-break space"),
     advice(", for a number and unit where the deck has no way of its own: 5⍽kg"),
     fact(
-      "; ↵ a line break, ⇥ a tab); add or delete `**bold**` and `*italic*` marks too, and links, `[words](https://…)`, to a web page, mailto:… or a slide, `slide2.xml`. To add a paragraph, row, series or piece to a group's row of pieces, write a line with no anchor where it goes; delete a line to delete it. A new line of a shape its slide or group shows (`rounded rectangle · x … y … w … h …: words`) copies the nearest above. A piece's lines on another slide too copy it there. An anchored line put under another piece, on any slide, moves there. A cell more or fewer in every row adds or deletes a column; delete `· no header row marked` from a table's line to mark its first row the header.",
+      "; ↵ a line break, ⇥ a tab); add or delete `**bold**` and `*italic*` marks too, and links, `[words](https://…)`, to a web page, mailto:… or a slide, `slide2.xml`. To add a paragraph, row, series or piece to a group's row of pieces, write a line with no anchor where it goes; delete a line to delete it. A piece's lines on another slide too copy it there. An anchored line put under another piece, on any slide, moves there. A cell more or fewer in every row adds or deletes a column; delete `· no header row marked` from a table's line to mark its first row the header.",
     ),
   ),
   fact("New pieces are lines with no anchor:"),
   fact("- `text box · x 1.00 y 6.40 w 11.00 h 0.50: words`"),
+  fact(
+    "- `rectangle · x 1.00 y 2.00 w 2.50 h 1.00: words` (`rounded rectangle`, `oval`, `diamond` …), in the deck's look",
+  ),
   fact("- `table`, then its rows `| Name | Cost |`, the first the header"),
   fact(
     '- `chart column` (or bar, line, pie), then `title: …`, `categories: A · B`, `series "Name": 10 · 20`, `alt: …`',

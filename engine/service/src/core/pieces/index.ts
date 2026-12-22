@@ -12,7 +12,7 @@ export {
   type BodyUnit,
   type BulletGroup,
 } from "./groups.ts";
-export { classLabel, geometryWord } from "./labels.ts";
+export { classLabel, geometryWord, presetNamed } from "./labels.ts";
 export { memberLook, type Look, type LookProp } from "./looks.ts";
 export { hasText, membersOf, paragraphText, roleOf, type Member } from "./members.ts";
 export { deckNodes, nodeKey, slideNodes, type DeckNode } from "./nodes.ts";

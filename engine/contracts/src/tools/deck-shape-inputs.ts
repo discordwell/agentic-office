@@ -25,6 +25,8 @@ export interface DeckBarInput {
 }
 export interface DeckShapeInput {
   readonly shape?: ShapeKind;
+  /** Any preset shape by its name in the file, `diamond`, in place of `shape`; its colours may be six hex digits. */
+  readonly preset?: string;
   readonly text?: string | readonly (string | DeckShapeText)[];
   /** A composed piece's words in the order drawn down its card, `text` once for each text paragraph in turn. */
   readonly order?: readonly ("label" | "heading" | "stat" | "text")[];
@@ -131,6 +133,7 @@ const arrange = opt(z.enum(["row", "column", "grid", "timeline"]));
 const join = opt(z.union([z.literal("arrow"), z.array(z.string())]));
 const shape = z.strictObject({
   shape: opt(z.enum(["rectangle", "rounded", "ellipse", "chevron", "line", "arrow"])),
+  preset: opt(z.string()),
   text: opt(z.union([z.string(), z.array(z.union([z.string(), text]))])),
   order: opt(z.array(z.enum(["label", "heading", "stat", "text"]))),
   label: opt(z.string()),

@@ -14,7 +14,7 @@ import { blockLines } from "./blocks.ts";
 import { change, q, type Change, type Problem } from "./change.ts";
 import { COMES, FIELD, FOOT, footMade, NUMBER_WORDS, otherFooter, standsWhy, type FootCtx } from "./comes.ts";
 import { TEXT_SIZE } from "./text-size.ts";
-import { copyRoute } from "./kinds.ts";
+import { aNamed, copyRoute } from "./kinds.ts";
 import { withFacts } from "./new-piece.ts";
 import { fillOf, type FillPara } from "./new-slide.ts";
 
@@ -59,7 +59,7 @@ export function shapeWhy(
 ): string | null {
   const name = nameOf(p);
   if (COMES.has(name) || Object.values(layouts).some((ps) => ps.includes(name))) return null;
-  const forms = "a new piece is a text box, a table, a chart, a picture or pieces";
+  const forms = "a new piece is a text box, a shape by its name, as rectangle or diamond, a table, a chart, a picture or pieces";
   const routes = deckRoutes(name, held, slide);
   if (/\bconnector\b|^(?:arrow|line)$/u.test(name) || isConnector(name))
     return "a save adds no connector by a new line that gives its box: write `arrow from {…} to {…}` in its place, with the anchors of the two pieces it joins (`line from` for one with no head), and it is drawn between them";
@@ -71,7 +71,7 @@ export function shapeWhy(
   const size = p.facts.filter((f) => TEXT_SIZE.test(f)).map((f) => ` · ${f}`);
   const words = p.text === null || p.text === "" ? "words" : p.text;
   const line = `text box · ${box}${size.join("")}: ${words}`;
-  return `a save adds no ${name} by a new line and no layout has a ${name} placeholder (${forms})${routes}; for words in a box of their own write \`${line}\``;
+  return `a save adds no ${name} by a new line and no layout has ${aNamed(name)} placeholder (${forms})${routes}; for words in a box of their own write \`${line}\``;
 }
 
 /** Why a slide that holds its own `name`, `anchor`, takes no new one. */

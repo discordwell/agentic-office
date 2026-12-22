@@ -67,6 +67,7 @@ const ShapeRowSchema = z.strictObject({
 
 const ShapeSchema = z.strictObject({
   geometry: z.enum(["rect", "roundRect", "ellipse", "chevron", "line", "arrow"]),
+  preset: opt(z.string()),
   paragraphs: z.array(
     z.strictObject({
       ...words,

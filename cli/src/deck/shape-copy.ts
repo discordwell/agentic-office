@@ -9,7 +9,7 @@ import { paragraphEdits, type PieceNode, type SlideDoc } from "@agentic-office/s
 import { blockLines } from "./blocks.ts";
 import { isConnector } from "./arrows.ts";
 import { change, q, type Change, type Problem } from "./change.ts";
-import { nameOf } from "./kinds.ts";
+import { aNamed, nameOf } from "./kinds.ts";
 import { noColon } from "./last-words.ts";
 import { pieceKey, pieceToken } from "./new-piece.ts";
 import { ownFacts, ownLook } from "./own-look.ts";
@@ -93,7 +93,7 @@ export function shapeCopy(c: CopyCtx, now: SlideDoc, p: PieceNode, problems: Pro
   const drawn = under === null ? "" : `, drawn in front of {${under}}, where its line stands`;
   const copy = change(
     at,
-    `a ${name} added, a copy of {${from}} at ${where}${drawn}: ${q(texts.join(" / "))}; nothing else moved`,
+    `${aNamed(name)} added, a copy of {${from}} at ${where}${drawn}: ${q(texts.join(" / "))}; nothing else moved`,
     "deck.place",
     {
       targets: [{ anchor: from, expect: c.names.get(from) ?? "" }],

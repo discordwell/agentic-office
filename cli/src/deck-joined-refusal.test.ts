@@ -1,6 +1,6 @@
 // A save moves a box a connector joins and the connector goes along; a size typed for the connector alone is named as
-// not written, once, with what moves it, and the folder shows the connector's own box again. A new line of a shape the deck draws (a rounded rectangle) is refused with the guide's
-// route to the deck's own, on a slide that stands and on a new slide: copying the file of a slide that holds one.
+// not written, once, with what moves it, and the folder shows the connector's own box again. A new line of a shape the
+// deck draws on another slide (a rounded rectangle) makes one in the look the deck's own have, on a new slide too.
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { box, writePptx } from "@agentic-office/bench/generator/pptx";
@@ -111,23 +111,20 @@ it("moves a joined box with its connector, and names a size typed for the connec
   expect(shown()).toBe(before);
 });
 
-it("points a new rounded rectangle at copying the file of a slide that holds the deck's own", async () => {
+it("makes a new rounded rectangle on a slide that shows none, in the look the deck's own have", async () => {
   const file = await opened();
   const path = slidePath(file, 2);
   const shape = "rounded rectangle · x 1.00 y 2.30 w 1.60 h 0.80: stack the bats";
   writeFileSync(path, `${readFileSync(path, "utf8").trimEnd()}\n${shape}\n`);
-  const out = (await ao("save", file)).text;
-  const holding = slidePath(file, 1).replace(`${file}.ao/`, "");
-  expect(out).toContain(
-    `a slide with the deck's own rounded rectangle is a copy of a slide's file that holds one (${holding}): copy it to a new name and change its words`,
-  );
-  expect(out).toContain("for words in a box of their own write `text box · x 1.00 y 2.30");
+  const looks = (text: string): string[] =>
+    text.split("\n").flatMap((l) => (/\} rounded rectangle · /u.test(l) ? [l.replace(/^.* h \S+ · |: .*$/gu, "")] : []));
+  const own = looks(readFileSync(slidePath(file, 1), "utf8"))[0] ?? "";
+  expect(own).toContain("text 12 pt");
+  const out = await ao("save", file);
+  expect({ exit: out.exit, added: out.text.includes('a rounded rectangle added: "stack the bats"') }).toEqual({ exit: 0, added: true });
+  expect(looks(readFileSync(path, "utf8"))[0]).toContain("text 12 pt");
   // On a new slide's file too.
-  writeFileSync(path, readFileSync(path, "utf8").replace(`${shape}\n`, ""));
-  const fresh = join(`${file}.ao`, "slides", "03.md");
-  writeFileSync(fresh, `# slide · layout "Title Only"\ntitle: Saggar order\n${shape}\n`);
-  const made = (await ao("save", file)).text;
-  expect(made).toContain(
-    `has no "rounded rectangle" placeholder, and a save adds no rounded rectangle by a new line: a slide with the deck's own rounded rectangle is a copy of a slide's file that holds one (${holding})`,
-  );
+  writeFileSync(join(`${file}.ao`, "slides", "03.md"), `# slide · layout "Title Only"\ntitle: Saggar order\n${shape}\n`);
+  const made = await ao("save", file);
+  expect({ exit: made.exit, added: made.text.includes('a rounded rectangle added: "stack the bats"') }).toEqual({ exit: 0, added: true });
 });

@@ -2,6 +2,7 @@
 // heading or body font; a colour as its reference, else its hex. A title class adds its alignment and a body
 // class its bullet; a shape class leads with its geometry and fill.
 import type { ClassLook, DeckClass, FontRef } from "@agentic-office/contracts";
+import presets from "../connect/presets.generated.json" with { type: "json" };
 
 const ALIGN: Readonly<Record<string, string>> = {
   l: "left",
@@ -78,6 +79,18 @@ const GEOMETRY: Readonly<Record<string, string>> = {
 export function geometryWord(prst: string): string {
   return GEOMETRY[prst] ?? prst.replace(/([a-z])([A-Z0-9])/gu, "$1 $2").toLowerCase();
 }
+
+/** The presets by the words a person reads them in, and two that people write for an oval; none that is only a line. */
+const PRESET_OF: ReadonlyMap<string, string> = new Map([
+  ...[...Object.keys(GEOMETRY), ...Object.keys(presets)]
+    .filter((prst) => !/^(?:line|lineInv|custom)$/u.test(prst))
+    .map((prst) => [geometryWord(prst), prst] as const),
+  ["ellipse", "ellipse"],
+  ["circle", "ellipse"],
+]);
+
+/** The preset a shape's words name, as a slide's lines print them: "rounded rectangle" is roundRect; null for none. */
+export const presetNamed = (words: string): string | null => PRESET_OF.get(words.trim().toLowerCase()) ?? null;
 
 /** A shape class's label: "rounded rectangle, fill accent2, body font 16 pt bold lt1". */
 export function shapeLabel(look: ClassLook): string {

@@ -81,6 +81,8 @@ export interface ShapeParagraph extends ShapeWords {
 export type ShapeGeometry = "rect" | "roundRect" | "ellipse" | "chevron" | "line" | "arrow";
 export interface NewShape {
   readonly geometry: ShapeGeometry;
+  /** A preset by its own name, as `diamond`, in place of `geometry`: its colours may be six hex digits too. */
+  readonly preset?: string;
   readonly paragraphs: readonly ShapeParagraph[];
   /** A theme colour by name or "none"; null: the default for its geometry. */
   readonly fill: string | null;
@@ -223,6 +225,8 @@ export interface PlaceOp {
     readonly over?: AnchorId;
     readonly grow?: boolean;
     readonly on?: AnchorId;
+    /** The copy is this preset shape, in the copied one's look: `diamond`, by its name in the file. */
+    readonly preset?: string;
   };
 }
 /** The side of a piece a connector leaves or meets, or its corner. */

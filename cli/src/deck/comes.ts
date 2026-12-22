@@ -10,6 +10,7 @@ import { plainOf, type PieceNode, type SlideDoc } from "@agentic-office/service/
 import { blockLines } from "./blocks.ts";
 import { change, q, type Change } from "./change.ts";
 import type { DeckBase, SlideBase } from "./folder.ts";
+import type { ShapeLooks } from "./shape-looks.ts";
 
 /** The placeholders every new slide gets as its layout has them, which no line fills. */
 export const COMES: ReadonlySet<string> = new Set(["slide number", "date", "footer"]);
@@ -28,6 +29,8 @@ export type Placing = Pick<DeckBase, "layouts" | "footers"> & {
   readonly behind: string | null;
   /** The base's slides' files that hold a piece of each kind, by its name (kinds.ts). */
   readonly held?: ReadonlyMap<string, readonly string[]>;
+  /** The deck's own looks of its shapes, which a new one takes (shape-looks.ts). */
+  readonly looks?: ShapeLooks;
 };
 
 /** A slide of the deck in the save's order: its layout, the number, date and footer it shows, and whether it is new. */

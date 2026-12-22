@@ -7,6 +7,9 @@ import { COMES } from "./comes.ts";
 /** The name a piece's line starts with: its kind, or a placeholder's name. */
 export const nameOf = (p: { readonly label: string }): string => p.label.split(" · ")[0] ?? "";
 
+/** A piece's name with its article: "a rectangle", "an oval". */
+export const aNamed = (name: string): string => `${/^[aeio]/iu.test(name) ? "an" : "a"} ${name}`;
+
 /** `table 4 × 3`, as a table's line names it in the folder; a new one's line says `table` alone. */
 export const SIZED_TABLE: RegExp = /(?:^| · )table \d+ × \d+$/u;
 

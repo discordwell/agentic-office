@@ -1,7 +1,7 @@
-// New pieces written as lines with no anchor: a text box (doc.insert with a box), a table (deck.table add), a chart
-// (deck.chart add), a picture from an image file (deck.picture add), a drawing (new-drawing.ts) and a
-// block of composed pieces (deck.shapes), on a slide that exists or on a new slide once it is added. Each maps to the typed tool's own wire
-// form.
+// New pieces written as lines with no anchor: a text box (doc.insert with a box), a shape by its name (new-shape.ts), a
+// table (deck.table add), a chart (deck.chart add), a picture from an image file (deck.picture add), a
+// drawing (new-drawing.ts) and a block of composed pieces (deck.shapes), on a slide that exists or on a new slide once it
+// is added. Each maps to the typed tool's own wire form.
 import { plainOf, type ItemNode, type PieceNode } from "@agentic-office/service/ao/deck";
 import { acrossSaid, centredSaid } from "./centred.ts";
 import { change, q, type Change, type Problem } from "./change.ts";
@@ -12,7 +12,9 @@ import { newArrow } from "./new-arrow.ts";
 import { newChart } from "./new-chart.ts";
 import { drawingChange } from "./new-drawing.ts";
 import { boxFacts, centredDown, newLink, pieceKey } from "./new-piece.ts";
+import { newShape } from "./new-shape.ts";
 import { tableColours, tableFacts } from "./new-table.ts";
+import type { ShapeLooks } from "./shape-looks.ts";
 import { clausesOf, strayWords } from "./stray.ts";
 import { FIELD_WHY, typesNumber } from "./typed-field.ts";
 
@@ -26,6 +28,9 @@ export interface BlockCtx {
   readonly behind: string | null;
   /** The pieces on the slide's lines, new ones among them, which a new connector joins. */
   readonly pieces: readonly PieceNode[];
+  /** What a new shape takes of its look, where its line does not say: from the slide's pieces, by name, and the deck's. */
+  readonly names?: ReadonlyMap<string, string>;
+  readonly looks?: ShapeLooks;
 }
 
 const field = (it: ItemNode, key: string): string | undefined =>
@@ -321,6 +326,7 @@ export function blockChanges(c: BlockCtx, p: PieceNode, problems: Problem[]): Ch
       ...downToMiddle(c, p, at),
     ];
   }
+  if (p.kind === "shape") return newShape(c, at, p, problems);
   if (p.kind === "arrow") return newArrow(c, p, at, problems);
   if (p.kind === "chart") return newChart(c, at, p, box, problems);
   if (p.kind === "picture") return pictureChange(c, p, box, problems);

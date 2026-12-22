@@ -30,6 +30,7 @@ import { waitingElsewhere, type Staying } from "./replaces.ts";
 import { flagsShown, headFlags, headWhys } from "./line-says.ts";
 import { landings, sectionOps, splitOf, type Placed } from "./sections.ts";
 import { elsewhere, homesOf } from "./elsewhere.ts";
+import { shapeLooks } from "./shape-looks.ts";
 import { lookChange } from "./starter-look.ts";
 import { standsAfter } from "./stands-after.ts";
 import { copiesLater, sourcesOf } from "./whole-copy.ts";
@@ -201,6 +202,8 @@ export function folderDiff(
   const held = kindsHeld([...baseDocs].map(([file, d]) => [file, d.doc] as const));
   const deckMd = base.files["deck.md"] ?? "";
   const usual = USUAL.exec(deckMd)?.[1];
+  const behind = behindOf(deckMd);
+  const looks = shapeLooks([...baseDocs.values()].map((d) => d.doc), usual === undefined || behind !== null ? null : `words ${usual}`);
   const masterMd = base.files[MASTER_MD] ?? "";
   const themed = themeChanges(base.files["theme.md"] ?? "", files.get("theme.md"), masterMd, problems);
   const changes: Change[] = [
@@ -248,7 +251,8 @@ export function folderDiff(
       held,
       usual: usual === undefined ? null : `words ${usual}`,
       usualBacks: base.usualBacks,
-      behind: behindOf(deckMd),
+      behind,
+      looks,
       flags,
       footer: footerNow,
     };
@@ -321,7 +325,7 @@ export function folderDiff(
             : before === undefined
               ? ""
               : `, after the new slide ${q(before)}`;
-    const placing = { ...base, gets, footer: footerNow, behind: behindOf(deckMd), held };
+    const placing = { ...base, gets, footer: footerNow, behind, looks, held };
     const lines = (files.get(x.file) ?? "").split("\n");
     const { doc, later } = copiesLater({ file: x.file, lines, sources, layouts: base.layouts }, x.doc, piecesNow);
     problems.push(...later);

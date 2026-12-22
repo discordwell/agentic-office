@@ -151,6 +151,7 @@ function placeOp(k: ParseKit, input: Omit<DeckPlaceInput, "base" | "also">): Dec
             ...(c.over === undefined ? {} : { over: anchorOf(k, c.over) }),
             ...(c.grow === true ? { grow: true } : {}),
             ...(c.on === undefined ? {} : { on: anchorOf(k, c.on) }),
+            ...(c.preset === undefined ? {} : { preset: c.preset }),
           },
         }),
   };

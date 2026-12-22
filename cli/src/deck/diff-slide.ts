@@ -15,7 +15,9 @@ import { formFill, isEmpty } from "./placeholder-form.ts";
 import { nameOf } from "./kinds.ts";
 import { shiftsRefused } from "./shifts.ts";
 import { labelWhys, layoutNow } from "./line-says.ts";
+import { namesShape } from "./new-shape.ts";
 import { shapeCopy } from "./shape-copy.ts";
+import type { ShapeLooks } from "./shape-looks.ts";
 import { heldBack, waitingForNew } from "./replaces.ts";
 import { inLineOrder } from "./stacking.ts";
 import { FIELD_WHY, typesNumber, wordsKept } from "./typed-field.ts";
@@ -35,6 +37,8 @@ export interface SlideCtx extends PieceCtx, WholeCtx {
   readonly footers: Readonly<Record<string, readonly string[]>> | null;
   /** The base's slides' files that hold a piece of each kind, by its name (placeholders.ts `kindsHeld`). */
   readonly held: ReadonlyMap<string, readonly string[]>;
+  /** The deck's own looks of its shapes (shape-looks.ts). */
+  readonly looks: ShapeLooks;
   /** The words deck.md's `footer:` gives every footer, as this save leaves it. */
   readonly footer: string;
 }
@@ -306,21 +310,23 @@ export function slideChanges(
     const n = nowPieces.get(b.anchor ?? "");
     return n === undefined ? [] : [[b, n] as const];
   });
-  const fresh = now.pieces.filter((p) => p.anchor === null && p.kind !== "placeholder");
   const from = problems.length;
-  // A line that names no placeholder is a copy of the shape of its kind above it (shape-copy.ts), or a shape a save
-  // does not add, refused here, holding what it replaces. The copies go last line first, as each is drawn right in
+  // A line that names no placeholder is a copy of a shape above it (shape-copy.ts), a shape of its own by its name
+  // (new-shape.ts), or a piece a save does not add, refused here, holding what it replaces. The copies go last line first, as each is drawn right in
   // front of the piece above its line.
   const copies: Change[] = [];
+  const shapes: PieceNode[] = [];
   const named = now.pieces.filter((p) => {
     if (p.anchor !== null || p.kind !== "placeholder") return false;
     const why = shapeWhy(c.layouts, p, c.held.get(nameOf(p)) ?? [], whole);
     if (why === null) return true;
     const copy = shapeCopy(c, now, p, problems);
     if (copy !== null) copies.unshift(...copy);
+    else if (namesShape(p, c.layouts)) shapes.push({ ...p, kind: "shape" });
     else problems.push({ at: { file: c.file, line: p.line, lines: blockLines([p]) }, why });
     return false;
   });
+  const fresh = [...now.pieces.filter((p) => p.anchor === null && p.kind !== "placeholder"), ...shapes];
   // A line not read holds the words on it, which a deletion of them waits for.
   for (const s of now.strays)
     problems.push({
@@ -330,7 +336,7 @@ export function slideChanges(
     });
   regrouped(c.file, base, now, problems);
   const own: Problem[] = [];
-  const blocks = newBlocks({ file: c.file, slide: c.slide, after: null, behind: c.behind, pieces: mine.pieces }, fresh, own);
+  const blocks = newBlocks({ ...{ file: c.file, slide: c.slide, after: null, behind: c.behind }, names: c.names, looks: c.looks, pieces: mine.pieces }, fresh, own);
   problems.push(...own);
   // A new piece not added: its line, or one of its block's, is refused, and no change adds it.
   const refused = fresh.filter(
@@ -359,7 +365,7 @@ export function slideChanges(
     ...readingOrder(c, base, now),
     ...copies,
     ...blocks,
-    ...inLineOrder({ file: c.file, slide: c.slide, after: null }, now.pieces),
+    ...inLineOrder({ file: c.file, slide: c.slide, after: null }, now.pieces.map((p) => shapes.find((x) => x.line === p.line) ?? p)),
     ...relayout(c, base, now, problems),
   ];
   return waitingForNew(c.file, base, now, changes, problems, from);

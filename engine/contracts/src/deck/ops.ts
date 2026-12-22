@@ -300,6 +300,7 @@ const LookOpSchemas = [
         over: opt(AnchorIdSchema),
         grow: opt(z.boolean()),
         on: opt(AnchorIdSchema),
+        preset: opt(z.string()),
       }),
     ),
   }),

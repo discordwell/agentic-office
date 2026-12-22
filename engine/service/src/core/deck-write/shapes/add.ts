@@ -24,34 +24,11 @@ import { around, evenly, timeline } from "./arrange.ts";
 import { writeFrames, type FrameAt } from "./compose/frames.ts";
 import { composedFits, planComposed } from "./compose/plan.ts";
 import { linedOr, lineUpCards, lineUpSteps, type Laid } from "./line-up.ts";
-import { paintOf, textOn, type Paint } from "./paint.ts";
+import { shapeKind } from "./kinds.ts";
+import { paintOf, textOn, type Drawn } from "./paint.ts";
 import { told, type Item } from "./told.ts";
 import { cxnXml, groupXml, spXml, wordsAlone, type Para, type Px, type SpSpec } from "./xml.ts";
 
-const PRESET: Readonly<Record<NewShape["geometry"], string>> = {
-  rect: "rect",
-  roundRect: "roundRect",
-  ellipse: "ellipse",
-  chevron: "chevron",
-  line: "line",
-  arrow: "straightConnector1",
-};
-const LABEL: Readonly<Record<NewShape["geometry"], string>> = {
-  rect: "rectangle",
-  roundRect: "rounded rectangle",
-  ellipse: "ellipse",
-  chevron: "chevron",
-  line: "line",
-  arrow: "arrow",
-};
-const NAME: Readonly<Record<NewShape["geometry"], string>> = {
-  rect: "Rectangle",
-  roundRect: "Rounded Rectangle",
-  ellipse: "Oval",
-  chevron: "Chevron",
-  line: "Straight Connector",
-  arrow: "Straight Arrow Connector",
-};
 const GAP = 228_600;
 const inches = (e: number): string => (e / 914_400).toFixed(2);
 const ALIGN = { left: "l", center: "ctr", right: "r" } as const;
@@ -69,15 +46,18 @@ interface Ctx {
   readonly x: Px;
 }
 
-/** A colour the call sends, its default where it sends none, or the refusal. */
+/** A colour the call sends, its default where it sends none, or the refusal; `free`: six hex digits as they are. */
 function paint(
   c: Ctx,
   sent: string | null,
-  fallback: Paint,
+  fallback: Drawn,
   path: string,
   what: "color" | "fill",
-): Paint | RefusalReason {
-  return sent === null ? fallback : paintOf(c.w, c.at.slide.slide, sent, path, what, null);
+  free = false,
+): Drawn | RefusalReason {
+  if (sent === null) return fallback;
+  if (free && /^[0-9a-f]{6}$/iu.test(sent)) return { rgb: sent.toUpperCase() };
+  return paintOf(c.w, c.at.slide.slide, sent, path, what, null);
 }
 
 /** A shape's paragraphs with their looks, on its fill. */
@@ -85,15 +65,17 @@ function parasOf(
   c: Ctx,
   s: NewShape,
   j: number,
-  fill: Paint,
+  fill: Drawn,
   base: Partial<Para>,
 ): Para[] | RefusalReason {
+  const free = s.preset !== undefined;
   const color = paint(
     c,
     s.color,
     base.color ?? textOn(c.w, c.at.slide.slide, fill),
     `ops[${c.index}].shapes[${j}].color`,
     "color",
+    free,
   );
   if (typeof color !== "string" && "code" in color) return color;
   const out: Para[] = [];
@@ -113,7 +95,8 @@ function parasOf(
 
 function shapeItem(c: Ctx, s: NewShape, j: number, box: Box): Item | RefusalReason {
   const id = c.w.shapeIds.next(c.at.slide.slide.part, c.w.plan.tokens(c.at.slide.slide.part));
-  const name = `${NAME[s.geometry]} ${id - 1}`;
+  const kind = shapeKind(s);
+  const name = `${kind.name} ${id - 1}`;
   if (s.geometry === "line" || s.geometry === "arrow") {
     if (s.paragraphs.some((q) => q.text !== ""))
       return invalid(
@@ -130,36 +113,39 @@ function shapeItem(c: Ctx, s: NewShape, j: number, box: Box): Item | RefusalReas
     );
     if (typeof line !== "string" && "code" in line) return line;
     const xml = cxnXml(c.x, { id, name, box, line, arrow: s.geometry === "arrow" });
-    return { xml, box, label: LABEL[s.geometry], texts: [], id };
+    return { xml, box, label: kind.label, texts: [], id };
   }
+  const free = s.preset !== undefined;
   const fill = paint(
     c,
     s.fill,
     { ref: s.geometry === "ellipse" ? "accent1" : "bg2" },
     `ops[${c.index}].shapes[${j}].fill`,
     "fill",
+    free,
   );
   if (typeof fill !== "string" && "code" in fill) return fill;
   const line =
-    s.line === null ? null : paint(c, s.line, "none", `ops[${c.index}].shapes[${j}].line`, "fill");
+    s.line === null ? null : paint(c, s.line, "none", `ops[${c.index}].shapes[${j}].line`, "fill", free);
   if (line !== null && typeof line !== "string" && "code" in line) return line;
   const paras = parasOf(c, s, j, fill, {});
   if ("code" in paras) return paras;
   const sp: SpSpec = {
     id,
     name,
-    prst: PRESET[s.geometry],
+    prst: kind.prst,
     box,
     fill,
     line,
     paras,
     anchor: "ctr",
+    fitUnsaid: free,
     textBox: false,
   };
   return {
     xml: spXml(c.x, sp),
     box,
-    label: LABEL[s.geometry],
+    label: kind.label,
     texts: paras.map((q) => q.text),
     id,
     sp,

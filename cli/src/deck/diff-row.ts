@@ -14,8 +14,10 @@ import {
   type PieceNode,
   type SlideSize,
 } from "@agentic-office/service/ao/deck";
+import { presetNamed } from "@agentic-office/service/core/pieces";
 import { change, q, sameInch, type At, type Change, type Problem } from "./change.ts";
 import { cardsOf, type Card } from "./group-cards.ts";
+import { aNamed } from "./kinds.ts";
 import { noColon } from "./last-words.ts";
 import { isFact } from "./facts.ts";
 import { pieceKey } from "./new-piece.ts";
@@ -137,7 +139,10 @@ function boxedCopy(
   const a = group.anchor ?? "";
   const at = { file: c.file, line: x.line, lines: x.lines };
   const from = above?.anchor ?? null;
-  if (above === undefined || from === null || kindOf(x.head.label) !== kindOf(above.label)) {
+  const kind = kindOf(x.head.label);
+  // A shape of another kind is the member's copy as that shape: a decision's diamond among a flow's boxes.
+  const preset = above === undefined || kind === kindOf(above.label) || presetNamed(kindOf(above.label)) === null ? null : presetNamed(kind);
+  if (above === undefined || from === null || (kind !== kindOf(above.label) && preset === null)) {
     problems.push({
       at,
       why: `a new member at its own box is a copy of the member line above it${from === null ? "" : `, {${from}} ${kindOf(above?.label ?? "")}`}: write it under a member of its kind`,
@@ -150,7 +155,7 @@ function boxedCopy(
   const words = x.texts.length === 0 ? "" : `: ${q(x.texts.join(" / "))}`;
   const copy = change(
     at,
-    `{${a}} takes a copy of {${from}} at ${boxText(box)}${words}; nothing else moved${grow ? ", and the group's box grew to hold it" : ""}`,
+    `{${a}} takes ${preset === null ? `a copy of {${from}}` : `${aNamed(kind)} in the look of {${from}}`} at ${boxText(box)}${words}; nothing else moved${grow ? ", and the group's box grew to hold it" : ""}`,
     "deck.place",
     {
       targets: [{ anchor: from, expect: c.names.get(from) ?? "" }],
@@ -158,6 +163,7 @@ function boxedCopy(
       copy: {
         ...{ x: box.x, y: box.y, w: box.w, h: box.h },
         ...(x.texts.length === 0 ? {} : { text: sent(x.texts) }),
+        ...(preset === null ? {} : { preset }),
         ...(grow ? { grow } : {}),
       },
     },
