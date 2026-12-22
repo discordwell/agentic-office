@@ -2,8 +2,9 @@
 // word of it: a sign only lists use, a structure tag that says so, the number before it or after it in one form at the
 // same place, words that hang under the item's own, or a gap as wide as a tab after it. A number, a letter or a dash
 // with none of these is words, as "14. Mai", "(c) 2031" and "A. Hobb" are; an "o" is a word of some languages besides,
-// so its line was started by hand too, the one before ended short. A paragraph set where an item's words stand
-// is the item's own second one, and one that goes on at the next page's top is the rest of the item.
+// so its line was started by hand too, the one before ended short. A dash alone, set in under an item, is an inner
+// list's one item. A paragraph set where an item's words stand is the item's own second one, and one that goes on at
+// the next page's top is the rest of the item.
 import type { TextLine } from "../../core/pdf/read/index.ts";
 import { roomFor } from "./breaks.ts";
 import type { LanedUnit } from "./lanes.ts";
@@ -43,8 +44,26 @@ function hangs(c: Candidate): boolean {
   return next !== undefined && Math.abs(next.rect.x0 - c.marker.at) <= 1.5 && c.marker.at - c.marker.x0 > 4;
 }
 
-/** The candidates whose markers are no words. `amongOf`: the lines a unit's stand among. */
-function markersOf(all: readonly Candidate[], amongOf: (u: LanedUnit) => readonly TextLine[]): Map<TextLine, Marker> {
+/** The marker of the item whose last line stands right before `line`, among those found so far; null for none. */
+function itemOver(line: TextLine, before: ReadonlyMap<TextLine, TextLine>, found: ReadonlyMap<TextLine, Marker>): Marker | null {
+  const rest: TextLine[] = [];
+  for (let l = before.get(line); l !== undefined; l = before.get(l)) {
+    const marker = found.get(l);
+    if (marker !== undefined) return rest.every((r) => near(r.rect.x0, marker.at)) ? marker : null;
+    rest.push(l);
+  }
+  return null;
+}
+
+/**
+ * The candidates whose markers are no words. `amongOf`: the lines a unit's stand among; `before`: the line read before
+ * each.
+ */
+function markersOf(
+  all: readonly Candidate[],
+  amongOf: (u: LanedUnit) => readonly TextLine[],
+  before: ReadonlyMap<TextLine, TextLine>,
+): Map<TextLine, Marker> {
   const out = new Map<TextLine, Marker>();
   const number = all.filter((c) => c.marker.mark.k === "number");
   const counted = new Set<Candidate>();
@@ -65,11 +84,19 @@ function markersOf(all: readonly Candidate[], amongOf: (u: LanedUnit) => readonl
     );
     const word = marker.mark.k === "number" ? MONTH.test(words) && marker.mark.after === "." : false;
     const proved = marker.mark.k === "number" ? counted.has(c) : twin;
+    // Whether the line was started by hand: the one before it had room for its first word.
+    const began = (last: TextLine | undefined, edge = (l: TextLine): number => edgeOf(l, amongOf(unit))): boolean =>
+      last === undefined || roomFor(last, line, edge(last));
+    // A dash set in from the words of the item over it, or under them on a line of its own: an inner list of one item.
+    const inner = (): boolean => {
+      const over = marker.mark.k === "bullet" ? itemOver(line, before, out) : null;
+      if (over === null) return false;
+      const right = Math.max(...amongOf(unit).map((l) => l.rect.x1));
+      return marker.x0 > over.at + NEAR || (near(marker.x0, over.at) && over.at - over.x0 > 4 && began(before.get(line), () => right));
+    };
     if (marker.text === LETTER && !marker.sure) {
-      const before = unit.lines[j - 1];
-      const began = before === undefined || roomFor(before, line, edgeOf(before, amongOf(unit)));
-      if ((began || hangs(c)) && (twin || said || hangs(c) || wide)) out.set(line, marker);
-    } else if (marker.sure || (!word && (proved || (starts && (said || hangs(c) || wide))))) out.set(line, marker);
+      if ((began(unit.lines[j - 1]) || hangs(c)) && (twin || said || hangs(c) || wide)) out.set(line, marker);
+    } else if (marker.sure || (!word && (proved || (starts && (said || hangs(c) || wide)) || inner()))) out.set(line, marker);
   });
   return out;
 }
@@ -112,7 +139,9 @@ export function itemized(raw: readonly LanedUnit[]): Unit[] {
   for (const u of raw) if (u.lane === null) pages.set(u.page, [...(pages.get(u.page) ?? []), ...u.lines]);
   /** The lines a unit's stand among: its column's, or those across its page. */
   const amongOf = (u: LanedUnit): readonly TextLine[] => (u.lane === null ? (pages.get(u.page) ?? []) : u.among);
-  const markers = markersOf(all, amongOf);
+  const read = raw.flatMap((u) => (u.k === "text" ? u.lines : []));
+  const before = new Map(read.slice(1).map((l, k) => [l, read[k] as TextLine] as const));
+  const markers = markersOf(all, amongOf, before);
   const out: Unit[] = [];
   let item: Marker | null = null;
   for (const u of raw) {

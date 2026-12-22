@@ -179,3 +179,40 @@ it("words that start with a number, a letter or a dash and stand alone are no it
   expect(lines).toEqual(own.map((l) => l.replace(/^- /u, "\\- ")));
   expect(mainXml(docx)).not.toContain("<w:numPr>");
 }, MS);
+
+describe("a dash alone under a list's item", () => {
+  const list = (under: readonly string[]): string[] => [
+    words(72, 80, "Read these before the first walk of the year, all of them, and then again on the day itself.", "F 11"),
+    ...item(72, 104, "\xb7", 90, "Pack the bag", "S 11"),
+    ...under,
+    ...item(72, 132, "\xb7", 90, "Post the times on the board.", "S 11"),
+    words(72, 156, "The next steps are done on the day.", "F 11"),
+  ];
+
+  it.each([90, 108])("set in at %s pt is the one item of an inner list", async (x) => {
+    const { lines } = await made([list([words(x, 118, "\x96 the key to the shed", "F 11")])]);
+    expect(lines).toEqual([
+      "Read these before the first walk of the year, all of them, and then again on the day itself.",
+      "- ⟨•⟩ Pack the bag",
+      "  - ⟨–⟩ the key to the shed",
+      "- ⟨•⟩ Post the times on the board.",
+      "The next steps are done on the day.",
+    ]);
+  }, MS);
+
+  it("that a full line of the item runs into is a word of the item", async () => {
+    const { lines } = await made([
+      [
+        words(72, 80, "Read these before the first walk of the year, all of them, and then again on the day itself.", "F 11"),
+        ...item(72, 104, "\xb7", 90, "Pack the bag that hangs behind the door of the shed, and the long rope from the hook", "S 11"),
+        words(90, 118, "\x96 the red one \x96 for the boat.", "F 11"),
+        ...item(72, 132, "\xb7", 90, "Post the times on the board.", "S 11"),
+      ],
+    ]);
+    expect(lines).toEqual([
+      "Read these before the first walk of the year, all of them, and then again on the day itself.",
+      "- ⟨•⟩ Pack the bag that hangs behind the door of the shed, and the long rope from the hook – the red one – for the boat.",
+      "- ⟨•⟩ Post the times on the board.",
+    ]);
+  }, MS);
+});
