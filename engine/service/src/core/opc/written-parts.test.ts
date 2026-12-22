@@ -42,6 +42,17 @@ describe("the parts a save wrote", () => {
     expect(found?.detail).toMatch(/^\/xl\/drawings\/vmlDrawing1\.vml: .*prefix v is not bound/u);
   });
 
+  it("lose no relationship and no content type to another namespace than their list's", () => {
+    const rels = (entry: string): string => `<n:Relationships xmlns:n="urn:rels"><n:Relationship Id="rId1"/>${entry}</n:Relationships>`;
+    const at = "ppt/slides/_rels/slide1.xml.rels";
+    expect(unread({ [at]: rels("") }, { [at]: rels('<n:Relationship Id="rId2"/>') })).toBeNull();
+    const lost = unreadPart(holding({ [at]: rels("") }), holding({ [at]: rels('<Relationship Id="rId2"/>') }));
+    expect(lost?.detail).toBe(`/${at}: the Relationship "rId2" is not of the list's namespace`);
+    const types = '<Types xmlns="urn:types"><Override xmlns="" PartName="/a.xml"/></Types>';
+    expect(unread({}, { "[Content_Types].xml": types })).toBe("/[Content_Types].xml");
+    expect(unread({ [at]: rels('<Relationship Id="rId2"/>') }, { [at]: rels('<Relationship Id="rId3"/>') })).toBeNull();
+  });
+
   it("are none in a file that is no archive", () => {
     const pdf = new TextEncoder().encode("%PDF-1.7 and more than twenty-two bytes");
     expect(unreadPart(pdf, pdf.slice(1))).toBeNull();
