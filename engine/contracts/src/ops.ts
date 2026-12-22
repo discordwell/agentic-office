@@ -512,6 +512,7 @@ export const UpdateTocSchema: Schema<UpdateToc> = z.strictObject({
         ),
         keeps: z.array(z.strictObject({ text: z.string(), level: z.number().int() })),
         leaves: z.array(z.string()),
+        pages: z.array(z.strictObject({ text: z.string(), page: z.string() })),
         off: z.nullable(z.string()),
       }),
     ),

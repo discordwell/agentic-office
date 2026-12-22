@@ -20,6 +20,7 @@ export { titleOfSlide } from "./deck-refs/app-props.ts";
 export {
   contentsBehind,
   contentsShown,
+  entriesUnpaged,
   keptContents,
   type ContentsShown,
 } from "./contents/entries.ts";

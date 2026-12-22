@@ -7,6 +7,7 @@ export { bringReceipt, takeReceipt, type Brought } from "./bring.ts";
 export { citedIn, withCites, type Cite, type CiteOutcome } from "./cited.ts";
 export {
   contentsBefore,
+  contentsUnpaged,
   updateContents,
   type ContentsBefore,
   type ContentsOutcome,

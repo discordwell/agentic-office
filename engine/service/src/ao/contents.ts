@@ -2,7 +2,13 @@
 // citations are (cited.ts). The core leaves a table whose entries match its headings as it is: a no_change refusal.
 import type { DocSession, ReceiptNote } from "@agentic-office/contracts";
 import type { AnchorId, CallId, ContentsHeld, FileId } from "@agentic-office/types";
-import { contentsBehind, contentsHeld, DEFAULT_LIMITS, openPackage } from "../core/index.ts";
+import {
+  contentsBehind,
+  contentsHeld,
+  DEFAULT_LIMITS,
+  entriesUnpaged,
+  openPackage,
+} from "../core/index.ts";
 
 /** "updated": the draft's tables of contents were rebuilt; "same": each already matched; "refused": the core refused. */
 export type ContentsOutcome = "updated" | "same" | "refused";
@@ -27,6 +33,12 @@ export function contentsBefore(bytes: Uint8Array): ContentsBefore {
       return r.ok ? contentsBehind(was.doc, r.doc) : [];
     },
   };
+}
+
+/** The entries of these bytes' tables of contents that show no page number beside others that do. */
+export function contentsUnpaged(bytes: Uint8Array): string[] {
+  const r = openPackage(bytes, DEFAULT_LIMITS);
+  return r.ok ? entriesUnpaged(r.doc) : [];
 }
 
 export async function updateContents(

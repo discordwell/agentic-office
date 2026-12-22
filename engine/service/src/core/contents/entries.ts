@@ -1,9 +1,8 @@
 // The entries a table of contents should show: each paragraph its switches collect, in reading order, a table cell's
 // and a block content control's included, as its list label, its words and its page number, the label parted from the
-// words as the old entries do (parted.ts). A page a layout gave is written; else the one the old entry of the same
-// words showed; else the entry before's. A heading inside a control takes the control's first page, its own only
-// where the control fits on that page, so it is counted as not checked. The table is current when its entries read so
-// now, each at its level.
+// words as the old entries do (parted.ts). A page a layout gave is written; else the one the heading's old entry showed
+// (kept-pages.ts). A heading inside a control takes the control's first page, its own only where the control fits on
+// that page, so it is counted as not checked. The table is current when its entries read so now, each at its level.
 import type { OpenDocument } from "@agentic-office/contracts";
 import type { ContentsHeld } from "@agentic-office/types";
 import type { ViewBlock } from "../projection/model.ts";
@@ -13,6 +12,7 @@ import type { Named, WDoc, WPara } from "../wml/index.ts";
 import { tocFields, type TocField } from "./fields.ts";
 import { candidates, levelOf, titles } from "./headings.ts";
 import { contentsHeld, heldFor, levelHeld, NOTHING_HELD, numberShown } from "./held.ts";
+import { keptPages } from "./kept-pages.ts";
 import { parted, words } from "./parted.ts";
 
 export interface Entry {
@@ -36,6 +36,9 @@ export interface Wanted {
   readonly unnumbered: number;
 }
 
+const inRange = (range: readonly [number, number] | null, level: number | null): boolean =>
+  range !== null && level !== null && level >= range[0] && level <= range[1];
+
 /**
  * The entries `f` should show, from the body's blocks. `pages`: each block's page as its number reads (pages.ts),
  * which a layout gave where `laid`. The counts say which entries no layout checks: always those held in a control
@@ -51,29 +54,31 @@ export function wantedEntries(
   held: ContentsHeld = NOTHING_HELD,
 ): Wanted {
   const own = new Set(f.paras.map((p) => p.at));
-  const old = new Map(f.entries.map((e) => [words(e.words), e.page] as const));
-  const out: Entry[] = [];
-  let inControl = 0;
-  let unnumbered = 0;
-  let page = f.entries.find((e) => e.page !== "")?.page ?? "1";
-  for (const c of candidates(blocks)) {
-    if (own.has(c.para.at)) continue;
+  const old = f.entries.map((e) => ({ text: words(e.words), page: e.page }));
+  const listed = candidates(blocks).flatMap((c) => {
+    if (own.has(c.para.at)) return [];
     const text = words(c.text);
     const level = levelHeld(held, c, text, levelOf(f.switches, sheet, c.para));
-    if (level === null || text === "") continue;
+    if (level === null || text === "") return [];
     const label = numberShown(held, c);
     const key = words(`${label} ${text}`);
-    if (titles(f, sheet, c.para) && !old.has(key)) continue;
+    return titles(f, sheet, c.para) && !old.some((e) => e.text === key) ? [] : [{ c, text, level, label, key }];
+  });
+  const kept =
+    held.pages.length > 0
+      ? keptPages(held.pages, listed.map((x) => x.text))
+      : keptPages(old, listed.map((x) => x.key));
+  let inControl = 0;
+  let unnumbered = 0;
+  const out = listed.map(({ c, text, level, label }, k): Entry => {
     const given = laid ? pages[c.block] : undefined;
     const checked = typeof given === "string" && !c.held;
-    page = typeof given === "string" ? given : (old.get(key) ?? page);
-    const plain = f.switches.noPages;
-    const bare = plain !== null && level >= plain[0] && level <= plain[1];
+    const bare = inRange(f.switches.noPages, level);
     if (!bare && c.held) inControl++;
     else if (!bare && !checked && (laid || pages[c.block] === null)) unnumbered++;
-    const shown = parted(f.entries, level, label, text);
-    out.push({ level, words: shown, page: bare ? "" : page, heading: c.para.at });
-  }
+    const page = bare ? "" : typeof given === "string" ? given : (kept[k] ?? "");
+    return { level, words: parted(f.entries, level, label, text), page, heading: c.para.at };
+  });
   return { entries: out, held: inControl, unnumbered };
 }
 
@@ -153,6 +158,16 @@ export function contentsListed(doc: OpenDocument, before: readonly ContentsHeld[
     f.unsupported === null ? [{ shows: f.entries.map(listed), wants: entries.map(listed) }] : [],
   );
 }
+
+/** The entries of the tables a save keeps that show no page number, where others of the table do and its \n names none. */
+export const entriesUnpaged = (doc: OpenDocument): string[] =>
+  contentsOf(doc, contentsHeld(doc)).flatMap(({ f, held, entries }) =>
+    (f.unsupported ?? held.off) !== null || entries.every((e) => e.page === "")
+      ? []
+      : f.entries.flatMap((e) =>
+          e.page !== "" || inRange(f.switches.noPages, e.level) ? [] : [words(e.words)],
+        ),
+  );
 
 /** Why each table of contents a save cannot number is left as it is, of those whose headings the save changed. */
 export function contentsBehind(before: OpenDocument, now: OpenDocument): string[] {

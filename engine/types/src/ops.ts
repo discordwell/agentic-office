@@ -644,8 +644,9 @@ export interface LanguageMark {
 /**
  * What a table of contents held before a save changed the file, by which update_toc rebuilds it: the kinds of
  * paragraph it had entries for, each with its level and how its numbers were written, whole, less their full stop or
- * not at all; headings it held whose kind it did not; the kinds its switches name that it had no entry for; and why it
- * cannot be numbered, in words that end a sentence, null where it can. `instr`, the field's instruction, names it.
+ * not at all; headings it held whose kind it did not; the kinds its switches name that it had no entry for; each heading
+ * it held, by its words, with the page number its entry showed, "" for none; and why it cannot be numbered, in words
+ * that end a sentence, null where it can. `instr`, the field's instruction, names it.
  */
 export interface ContentsHeld {
   readonly instr: string;
@@ -656,6 +657,7 @@ export interface ContentsHeld {
   }[];
   readonly keeps: readonly { readonly text: string; readonly level: number }[];
   readonly leaves: readonly string[];
+  readonly pages: readonly { readonly text: string; readonly page: string }[];
   readonly off: string | null;
 }
 /**
@@ -663,7 +665,8 @@ export interface ContentsHeld {
  * its entries rebuilt from those headings, as its field's switches say, with page numbers. `pages`: the page a layout
  * drew each block on, counted from 1, by the block's anchor; a block it leaves out lies on the page of the block
  * before, and each page is numbered as its section's page numbering says. With no pages, an entry keeps the number
- * its old entry showed, or takes the one before. `held`: what each table held before the save, in reading order; one
+ * its heading's old entry showed; one of a new heading, or one that moved, takes the number the entries on both sides
+ * of it show, 1 above one on page 1, or none. `held`: what each table held before the save, in reading order; one
  * that cannot be numbered is left as it is. Tracked as Word tracks an update: the old entries deleted, the new
  * inserted. Alone in its batch.
  */

@@ -16,7 +16,14 @@ import { leadBefore, words } from "./parted.ts";
 
 type Numbers = ContentsHeld["takes"][number]["numbers"];
 
-export const NOTHING_HELD: ContentsHeld = { instr: "", takes: [], keeps: [], leaves: [], off: null };
+export const NOTHING_HELD: ContentsHeld = {
+  instr: "",
+  takes: [],
+  keeps: [],
+  leaves: [],
+  pages: [],
+  off: null,
+};
 
 export const kindOf = (c: Candidate): string =>
   `${c.para.styleId ?? ""}|${c.para.outlineLvl ?? ""}|${c.label === null ? "" : "numbered"}`;
@@ -52,6 +59,7 @@ interface Match {
   readonly shown: string;
   /** The number the entry shows, "" for none. */
   readonly lead: string;
+  readonly page: string;
 }
 
 /** Each entry's paragraph: one its switches name before any other, after the entry before's before any. */
@@ -74,7 +82,7 @@ function matches(f: TocField, sheet: StyleSheet, all: readonly Candidate[]): (Ma
     const lead = fits(at) ?? "";
     used.add(at);
     from = at + 1;
-    return { c, at, level: e.level, shown, lead };
+    return { c, at, level: e.level, shown, lead, page: e.page };
   });
 }
 
@@ -130,7 +138,9 @@ function heldBy(f: TocField, sheet: StyleSheet, blocks: readonly ViewBlock[]): C
       takes.push({ kind, level, numbers: numbersOf(ms, uptodate) });
     else keeps.push(...ms.map((m) => ({ text: words(m.c.text), level })));
   }
-  return { instr: f.instr, takes, keeps, leaves: [...leaves], off: unnumbered(found, uptodate) };
+  const pages = found.map((m) => ({ text: words(m.c.text), page: m.page }));
+  const off = unnumbered(found, uptodate);
+  return { instr: f.instr, takes, keeps, leaves: [...leaves], pages, off };
 }
 
 /** What each table of contents of the body holds, in reading order. */
