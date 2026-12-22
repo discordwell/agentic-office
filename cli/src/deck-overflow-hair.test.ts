@@ -38,7 +38,7 @@ it("puts no overflow ⚑ on bullets a hair past their box's text area, over clea
   const { line, flags, receipt } = await saved(BULLETS);
   expect(line).not.toContain("fits");
   expect(flags.filter((f) => f.includes("overflow"))).toEqual([]);
-  expect(receipt).toContain("No overflow, overlap or edge fault new since ao open is left in the file");
+  expect(receipt).toContain("No fault new since ao open is left in the file.");
 });
 
 it("keeps the ⚑ and the fault of bullets that run past their box onto the slide number", async () => {
