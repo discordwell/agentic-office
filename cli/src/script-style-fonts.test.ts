@@ -106,4 +106,24 @@ describe("a new Word file", () => {
     expect(slots(quay, "Normal")).toMatchObject({ ascii: "SimHei", eastAsia: "SimHei" });
     expect(rowOf(quay)).toContain("Normal · SimHei 12");
   });
+
+  it("says of a heading and a table the font they have once the style's is changed in the same save", async () => {
+    const quay = written("Quay.docx", new Uint8Array());
+    rmSync(quay);
+    expect((await runAo(["new", quay], {})).exit).toBe(0);
+    editBody(quay, (lines) => [
+      "# Boats",
+      "",
+      "The office shuts at six.",
+      "",
+      "| Boat | Length |",
+      "| Heron | 12 m |",
+      "",
+      ...lines.filter((l) => l.includes("end of the document")),
+    ]);
+    const text = await styled(quay, "Calibri 11", "Georgia 12");
+    expect(text).toContain('its cells are "Normal", Georgia, 12 pt');
+    expect(text).toMatch(/Heading 1 is new to this document: Georgia 16 pt bold black, as the file defines it/u);
+    expect(text).not.toMatch(/is new to this document: Calibri|"Normal", Calibri/u);
+  });
 });

@@ -23,10 +23,12 @@ import { foldMap } from "@agentic-office/contracts/fold";
 import { builtBody, differLine, openText, recordedAs } from "@agentic-office/contracts/results";
 import type { AnchorId, ChangeMode, DocOp } from "@agentic-office/types";
 import { remarked } from "../docx/note-marks.ts";
+import { STYLES_FILE, stylesText } from "../docx/diff/styles.ts";
 import { lineOf } from "../docx/plan/lines.ts";
 import { unshownOf, wholeSpans } from "./after.ts";
 import { heldPast } from "./held-past.ts";
 import { saidNow } from "./line-said.ts";
+import { lookAfter } from "./look-after.ts";
 import { changesLines, decidedLines, refitLines, type LineFacts } from "./lines.ts";
 import { unchangedOf } from "./unchanged.ts";
 
@@ -273,7 +275,8 @@ function onLine(base: FolderBase, n: ReceiptNote): ReceiptNote {
  * A definition once, though each format of a batch that makes it says it (core styles/levels.ts); a style's first use
  * not where the save changes that style too, whose note says the look it ends with.
  */
-const looksOf = (receipts: readonly Applied[], base: FolderBase): ReceiptNote[] => {
+const looksOf = (receipts: readonly Applied[], { base, after }: SaveFacts): ReceiptNote[] => {
+  const inEffect = lookAfter(stylesText(base), after.find((f) => f.path === STYLES_FILE)?.text ?? "");
   const said = new Set<string>();
   const changed = new Set(
     receipts.flatMap((x) => x.notes.flatMap((n) => (n.note === "style_changed" ? [n.style] : []))),
@@ -289,7 +292,7 @@ const looksOf = (receipts: readonly Applied[], base: FolderBase): ReceiptNote[] 
         said.add(key);
         return true;
       })
-      .map((n) => heldPast(base, onLine(base, n))),
+      .map((n) => inEffect(heldPast(base, onLine(base, n)))),
   );
 };
 
@@ -321,7 +324,7 @@ function appliedReport(f: SaveFacts, r: Extract<SaveResult, { outcome: "applied"
     lines: [...changesLines(w.facts, f.changes), ...refit],
     marks: r.notes.flatMap((n) => (n.note === "marks_given" ? [n] : [])),
     notes: r.notes,
-    looks: looksOf(r.receipts, f.base),
+    looks: looksOf(r.receipts, f),
     kept: f.kept ?? [],
     unshown: unshownOf(f.base.files, f.after),
     claim: claimOf(f, r),
@@ -413,7 +416,7 @@ function partialReport(f: SaveFacts, r: Extract<SaveResult, { outcome: "partial"
     kinds: w.kinds,
     lines: [...changesLines(w.facts, f.changes, (k) => done.has(k)), ...refit],
     notes: r.notes,
-    looks: looksOf(r.receipts, f.base),
+    looks: looksOf(r.receipts, f),
     rewritten: w.rewritten,
     ...nowAt(f, r),
     ...((f.moved ?? []).length === 0 ? {} : { moved: f.moved }),
