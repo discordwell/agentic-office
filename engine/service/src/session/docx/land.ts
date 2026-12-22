@@ -7,8 +7,9 @@ import type {
   FormatApply,
   Landing,
   OpEffect,
+  ReceiptNote,
 } from "@agentic-office/contracts";
-import type { AnchorId, DocOp, OpId } from "@agentic-office/types";
+import type { AnchorId, ChangeMode, DocOp, OpId } from "@agentic-office/types";
 import {
   byAnchor,
   differences,
@@ -47,6 +48,18 @@ export function historyOf(
   return { changed, coordinates: null };
 }
 
+/**
+ * A write's notes as its mode has them: a definition made in a direct write is as direct as the rest, so it is said
+ * only where it names the document's own list, and without the words on rejecting.
+ */
+const notesOf = (mode: ChangeMode, notes: readonly ReceiptNote[]): readonly ReceiptNote[] =>
+  mode === "tracked"
+    ? notes
+    : notes.flatMap((n): readonly ReceiptNote[] => {
+        if (n.note !== "definition_added") return [n];
+        return n.own === true ? [{ ...n, direct: true }] : [];
+      });
+
 /** The receipt in its fields' order, from the kernel's envelope and the format's facts. */
 function receiptOf(view: WordView, body: Body): WordLanding["receipt"] {
   return (e) => ({
@@ -63,7 +76,7 @@ function receiptOf(view: WordView, body: Body): WordLanding["receipt"] {
     revisions: body.revisions,
     decisions: body.decisions,
     surfaces: body.surfaces,
-    notes: e.notes,
+    notes: notesOf(view.mode, e.notes),
     changedSinceBase: e.changedSinceBase,
     turn: e.turn,
   });

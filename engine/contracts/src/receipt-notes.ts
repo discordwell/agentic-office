@@ -66,13 +66,15 @@ export type ReceiptNote =
     }
   /**
    * A definition Word has no tracked form for, written directly: a new list's, or a built-in style's. `own`: a new
-   * list's in a file made like another, taken from that file's list (DocPolicy.ownLists).
+   * list's in a file made like another, taken from that file's list (DocPolicy.ownLists). `direct`: of a save that
+   * tracks nothing, which has no change to reject.
    */
   | {
       readonly note: "definition_added";
       readonly what: "list" | "style";
       readonly name: string;
       readonly own?: true;
+      readonly direct?: true;
     }
   /**
    * A tracked save's change of a section's page numbering, written directly: Word lists no change for section
@@ -304,6 +306,7 @@ export const ReceiptNoteSchema: Schema<ReceiptNote> = z.union([
     what: z.enum(["list", "style"]),
     name: z.string(),
     own: opt(z.literal(true)),
+    direct: opt(z.literal(true)),
   }),
   z.strictObject({
     note: z.literal("numbering_direct"),
