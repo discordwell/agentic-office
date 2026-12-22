@@ -1,12 +1,12 @@
 // What the line of a new piece gives of its look where the piece is made as a copy: the facts the copied piece does not
-// have, its text's size, alignment and spacing, its words' colour, its fill, its outline and its link, each set once the
+// have, its text's size, typeface, alignment and spacing, its words' colour, its fill, its outline and its link, each set once the
 // copy stands. A band put in between two others takes the box of one and its own fill in one save.
 import type { PieceNode } from "@agentic-office/service/ao/deck";
 import type { At, Change, Problem } from "./change.ts";
 import { colourChanges, namesColours } from "./diff-colours.ts";
 import { outlineChanges } from "./diff-outline.ts";
 import { isMeasured, isWrittenOn } from "./facts.ts";
-import { boxSize, nameToken, newLink, newParas, pieceToken, type NewPieceAt } from "./new-piece.ts";
+import { boxSize, nameToken, newFont, newLink, newParas, pieceToken, type NewPieceAt } from "./new-piece.ts";
 import { linkIn } from "./piece-link.ts";
 
 /** The facts of a new line its copy does not come with: those a save sets on a piece of its kind, and the others. */
@@ -30,6 +30,7 @@ export function ownLook(
   const now = { ...above, facts: set };
   const out = [
     ...boxSize(p, now, found),
+    ...newFont(p, at, set, found),
     ...newParas(p, at, set, found),
     ...newLink(p, at, { ...above, facts }, linkIn(above.facts)),
     ...(set.some(namesColours)

@@ -85,6 +85,17 @@ it("keeps the height a box with a fill or an outline is given, its words in from
   expect(held("Trim the edge")[1]).toBe("spAutoFit");
 });
 
+it("sets the typeface a new shape's line gives, made afresh or as a copy of one that stands", async () => {
+  const file = await chartOpened([]);
+  const shape = (y: number, words: string): string => `rectangle · x 1.00 y ${y}.00 w 4.00 h 0.80 · font Georgia: ${words}`;
+  pieceAdded(file, 1, shape(2, "Card the wool"));
+  expect((await ao("save", file)).exit).toBe(0);
+  pieceAdded(file, 1, shape(3, "Wet the felt").replace("Georgia", "Verdana"));
+  expect((await ao("save", file)).exit).toBe(0);
+  const face = (words: string): string => /<a:latin typeface="([^"]+)"/u.exec(shapeOf(file, 1, words))?.[1] ?? "";
+  expect(["Card the wool", "Wet the felt"].map(face)).toEqual(["Georgia", "Verdana"]);
+});
+
 it("reads the same ways of writing a look on a line that stands", async () => {
   const file = await chartOpened([step("card the wool", 1, 2)]);
   edit(file, 1, /: card the wool$/u, (l) => l.replace(": card", " · words FFE9A8 · fill #1B4332 · outline 404040: card"));
