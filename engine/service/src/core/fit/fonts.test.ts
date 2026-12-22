@@ -57,7 +57,7 @@ describe("the metrics source", () => {
   });
 
   test("a character outside the measured blocks has no advance", () => {
-    expect(fonts.face("Arial", false, false, null).metrics.advance(0x4e2d)).toBeNull();
+    expect(fonts.face("Arial", false, false, null).metrics.advance(0x0e01)).toBeNull();
   });
 
   test("the table names its hash", () => {
