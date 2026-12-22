@@ -109,9 +109,10 @@ export const wordFound = (files: Files, bytes: Uint8Array): string =>
 
 /**
  * What the changes since a Word file was found left untrue in it. `now`: the folder's files from the saved file;
- * `said`: the receipt so far, whose line on a property of the file is not said twice.
+ * `said`: the receipt so far, whose line on a property of the file is not said twice; `last`: the folder's files before
+ * this save.
  */
-export function wordUntrue(p: Paths, now: Files, said: string): (found: string) => Untrue[] {
+export function wordUntrue(p: Paths, now: Files, said: string, last: Files): (found: string) => Untrue[] {
   const after = wordPlaces(now).filter((x) => !(x.kind === "unseen" && said.includes(` "${x.text}", with "`)));
   // The properties styles.md shows are places of their own.
   const shown = now.get("styles.md") ?? "";
@@ -121,6 +122,7 @@ export function wordUntrue(p: Paths, now: Files, said: string): (found: string) 
       unseenIn(new Uint8Array(readFileSync(p.file))).filter(
         (x) => unseen.includes(x.text) && !shown.includes(`"${x.text}"`),
       );
-    return untrueIn({ before: wordPlaces(new Map(Object.entries(files))), after }, left, today());
+    const before = wordPlaces(new Map(Object.entries(files)));
+    return untrueIn({ before, after, last: wordPlaces(last) }, left, today());
   };
 }

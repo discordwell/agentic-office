@@ -638,7 +638,7 @@ async function saved(
           p,
           { version: before, found: () => wordFound(t.base, was) },
           env,
-          wordUntrue(p, end, receipt),
+          wordUntrue(p, end, receipt, t.base),
         );
   if (after !== before) {
     const states = statesLeft(report.outcome === "refused" ? [] : report.notes, faultsIn(p), textsNow(p));

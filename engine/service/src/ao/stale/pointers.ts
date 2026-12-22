@@ -70,8 +70,15 @@ export interface Astray {
   readonly named: string;
 }
 
-/** Each typed reference whose number named another place before the save, `before` and `after` the file's places. */
-export function astrayIn(before: readonly Place[], after: readonly Place[]): Astray[] {
+/**
+ * Each typed reference whose number named another place before the save, `before` and `after` the file's places; none of
+ * a place in `known`.
+ */
+export function astrayIn(
+  before: readonly Place[],
+  after: readonly Place[],
+  known: ReadonlySet<string> = new Set(),
+): Astray[] {
   const now = new Map(after.map((p) => [p.id, p]));
   const by = [numberOf, slideOf];
   const moved = before.some((p) => by.some((n) => n(p) !== null && n(now.get(p.id) ?? p) !== n(p)));
@@ -80,7 +87,7 @@ export function astrayIn(before: readonly Place[], after: readonly Place[]): Ast
   const had = new Map(before.map((p) => [p.id, p]));
   return after.flatMap((p): Astray[] => {
     const was = had.get(p.id);
-    if (was === undefined) return [];
+    if (was === undefined || known.has(p.id)) return [];
     const [olds, refs] = [referencesIn(was.text), referencesIn(p.text)];
     // A reference the save wrote anew is the writer's; the same words in the same order are as they were.
     if (olds.map((r) => r.text).join("|") !== refs.map((r) => r.text).join("|")) return [];

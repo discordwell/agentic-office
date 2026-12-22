@@ -211,10 +211,11 @@ export interface Both {
 
 /**
  * What the changes from `before` to `after` left untrue in a file. `today`: YYYY-MM-DD; `rows`: its tables' whole rows,
- * where the places give a table's cells one by one.
+ * where the places give a table's cells one by one; `last`: the places before the last of the changes, a save, whose
+ * numbers the references typed in an earlier one name.
  */
 export function untrueIn(
-  { before, after, rows = { before, after } }: Both & { readonly rows?: Both },
+  { before, after, rows = { before, after }, last = before }: Both & { readonly rows?: Both; readonly last?: readonly Place[] },
   unseen: () => readonly Place[],
   today: string,
 ): Untrue[] {
@@ -226,7 +227,10 @@ export function untrueIn(
     ...unsummedIn(rows.before, rows.after).map(sumUntrue),
     ...undrawnIn(before, after).map(undrawnUntrue),
     ...together(standingIn(before, after, changes, unseen)).map(standingUntrue),
-    ...astrayUntrue(astrayIn(before, after)),
+    ...astrayUntrue([
+      ...astrayIn(before, after),
+      ...(last === before ? [] : astrayIn(last, after, new Set(before.map((p) => p.id)))),
+    ]),
     ...miscountedIn(before, after).map(miscountedUntrue),
     ...offAgenda(before, after).map(agendaUntrue),
     ...(behind === null ? [] : [behindUntrue(behind)]),
