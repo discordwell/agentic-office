@@ -45,7 +45,7 @@ it("is said at a turn's end with what it found, and nothing of a new document th
   const [rules, note] = [join(work, "Rules.docx"), join(work, "Note.docx")];
   const input = JSON.stringify({ session_id: "orchard", cwd: work, hook_event_name: "UserPromptSubmit", prompt: "Tidy the rules." });
   copyFileSync(wordFile("Rules.docx", para("The gate is locked at dusk, and the key hangs in the porch of the mill.")), rules);
-  spawnSync("sh", [join(import.meta.dirname, "../../plugin-check/hooks/start.sh")], { input, env: { ...envOf("2"), PATH: process.env["PATH"] ?? "" }, cwd: work });
+  spawnSync("sh", [join(import.meta.dirname, "../../plugin/hooks/start.sh")], { input, env: { ...envOf("2"), PATH: process.env["PATH"] ?? "" }, cwd: work });
   copyFileSync(wordFile("Rules.docx", para("The gate is locked at dusk.")), rules);
   copyFileSync(wordFile("Note.docx", para("Boats lie bottom up in the rack that bears their number.")), note);
   const copies = join(root, "data/copies/orchard");

@@ -1,5 +1,5 @@
-// A document as it was when a session's request came, by the copy the plugin's second form keeps of it until the session
-// ends (plugin-check/hooks/start.sh, which says what stands where): what ao check holds it against, and ao look goes by,
+// A document as it was when a session's request came, by the copy the plugin's hooks keep of it until the session
+// ends (plugin/hooks/start.sh, which says what stands where): what ao check holds it against, and ao look goes by,
 // where the document has no folder.
 import { appendFileSync, existsSync, readdirSync, readFileSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
@@ -79,7 +79,7 @@ export async function copiesFor(path: string, env: NodeJS.ProcessEnv): Promise<r
 }
 
 /** The answer of a look at `file`. Pages it was first to draw beside a document with no folder, which no close takes
- *  away, are noted for the turn's end, which does (plugin-check/hooks/stop.sh). */
+ *  away, are noted for the turn's end, which does (plugin/hooks/stop.sh). */
 export async function besideNoted<T>(file: string, env: NodeJS.ProcessEnv, look: () => Promise<T>): Promise<T> {
   const p = pathsOf(file);
   const pages = `${p.file}.pages`;

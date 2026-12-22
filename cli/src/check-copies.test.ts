@@ -1,4 +1,4 @@
-// The hooks of the plugin's second form: each document of the folder a request works in is copied before the work, and
+// The plugin's hooks: each document of the folder a request works in is copied before the work, and
 // the turn does not end, once, before what ao check finds in those that changed is said. The hooks are the plugin's own,
 // with the built ao through a stand-in launcher.
 import { spawnSync } from "node:child_process";
@@ -17,7 +17,7 @@ import { para } from "./testing/toc.ts";
 import { wordFile } from "./testing/word.ts";
 import { builtAo } from "./testing/built.ts";
 
-const HOOKS = join(import.meta.dirname, "../../plugin-check/hooks");
+const HOOKS = join(import.meta.dirname, "../../plugin/hooks");
 /** Each stop starts ao twice. */
 const SLOW = 240_000;
 let root = "";

@@ -72,7 +72,7 @@ not allow sharing is not carried.
 | bench/tasks/dev/q2-deck-accessible-publish/public.pptx | Public Service Commission of Canada, "Employment Equity Promotion Rate Study", https://open.canada.ca/data/en/dataset/7974d7e0-4014-4a4a-800d-513bcf4ba985, taken on 2026-11-23, unchanged | Open Government Licence - Canada 2.0 |
 | bench/tasks/dev/q2-register-additions/crown-corporation-documents-tabled-in-parliament.xlsx | Treasury Board of Canada Secretariat, "Crown Corporation Documents Tabled in Parliament", https://open.canada.ca/data/en/dataset/c57b99e1-c8fe-4907-a66b-d1947ee980f0, taken on 2026-11-23. This copy is changed: the 67 entries tabled in the House from 7 October 2024 are removed from the sheet. | Open Government Licence - Canada 2.0 |
 | bench/package.json | This project's own | Apache-2.0 |
-| plugin/.claude-plugin/plugin.json, plugin/.mcp.json, plugin/skills/office/SKILL.md, plugin/skills/office/scripts/release.txt | This project's own | Apache-2.0 |
+| plugin/.claude-plugin/plugin.json, plugin/hooks/hooks.json, plugin/skills/office/SKILL.md, plugin/skills/office/scripts/release.txt | This project's own | Apache-2.0 |
 
 The two files under the Open Government Licence - Canada carry this attribution, as the licence asks: "Contains
 information licensed under the Open Government Licence - Canada." The licence is at

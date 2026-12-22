@@ -8,6 +8,7 @@ import { createHash } from "node:crypto";
 import {
   chmodSync,
   copyFileSync,
+  cpSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -19,7 +20,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
-const HOOK = join(import.meta.dirname, "../../plugin/hooks/stop.sh");
+const HOOKS = join(import.meta.dirname, "../../plugin/hooks");
 let root = "";
 afterEach(() => rmSync(root, { recursive: true, force: true }));
 
@@ -33,9 +34,8 @@ function worked(data: string): void {
 /** The hook in a plugin whose ao answers `pending` with `exit` and `text`, and writes the arguments it was given. */
 function plugin(exit: number, text: string): { hook: string; args: string } {
   root = mkdtempSync(join(tmpdir(), "ao-stop-hook-"));
-  mkdirSync(join(root, "hooks"));
   mkdirSync(join(root, "skills/office/scripts"), { recursive: true });
-  copyFileSync(HOOK, join(root, "hooks/stop.sh"));
+  cpSync(HOOKS, join(root, "hooks"), { recursive: true });
   const args = join(root, "args.txt");
   const ao = join(root, "skills/office/scripts/ao");
   writeFileSync(ao, `#!/bin/sh\necho "$@" > "${args}"\nprintf '%s' '${text}'\nexit ${exit}\n`);
@@ -76,7 +76,7 @@ describe("the plugin's Stop hook", () => {
     expect({ ...stop(p.hook, false), args: readFileSync(p.args, "utf8").trim() }).toEqual({
       exit: 2,
       err: "ao is saving Plan.pptx in process 7: wait for it",
-      args: "pending --session s",
+      args: "pending --session s --check",
     });
   });
 
@@ -112,9 +112,9 @@ function released(): {
   build: string;
 } {
   root = mkdtempSync(join(tmpdir(), "ao-stop-launcher-"));
-  for (const d of ["hooks", "skills/office/scripts", "home", "t", "plugin-data"])
+  for (const d of ["skills/office/scripts", "home", "t", "plugin-data"])
     mkdirSync(join(root, d), { recursive: true });
-  copyFileSync(HOOK, join(root, "hooks/stop.sh"));
+  cpSync(HOOKS, join(root, "hooks"), { recursive: true });
   copyFileSync(LAUNCHER, join(root, "skills/office/scripts/ao"));
   const ran = join(root, "ran");
   const build = join(root, "build-ao");

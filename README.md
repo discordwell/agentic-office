@@ -1,13 +1,18 @@
 # agentic-office
 
-`ao` lets an AI agent edit Word files, workbooks, decks and PDFs that already exist, with the agent's own file tools.
-`ao open` lays a file out as a folder of plain text files beside it. The agent edits those files. `ao save` writes
-the edits into the file, keeps everything the agent did not change, and prints a receipt of what changed.
+`ao` works beside an AI agent on Word files, workbooks, decks and PDFs. The agent writes them any way it likes.
+`ao look` shows it a file as its reader sees it, and `ao check` names what a change lost or broke: a table that is
+gone, words cut off, a total that no longer adds up. With the Claude Code plugin the check runs by itself, once, before
+a turn ends that changed a document.
+
+For many exact edits, tracked changes, forms and joining files, `ao open` lays a file out as a folder of plain text
+files beside it. The agent edits those files with its own file tools. `ao save` writes the edits into the file, keeps
+everything the agent did not change, and prints a receipt of what changed.
 
 The repository holds `ao`, the skill that tells an agent how to use it, and a Claude Code plugin that carries both.
 "agentic-office" is a working name.
 
-## What it does with each format
+## What a save does with each format
 
 | Format         | What a save does                                                                                                                         |
 | -------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
@@ -81,38 +86,28 @@ claude plugin marketplace add discordwell/agentic-office
 claude plugin install office@agentic-office
 ```
 
-The plugin brings the skill, `ao` on the Bash tool's PATH, `ao mcp` as an MCP server, and a Stop hook: a turn
-does not end while an `ao` save runs on a document the session opened, saved or undid, nor, once, while such a
-document's folder holds edits no save took, or the document still has faults the session's own saves left in it,
-such as words that run out of their box (`ao pending` names them to the model); the hook downloads nothing, and
-starts nothing in a session with no document open. The first time it runs, its launcher
-(`plugin/skills/office/scripts/ao`) downloads the executable for the machine from this repository's release of
-the plugin's version, about 50 MB, and unpacks it with `gzip`. It checks the executable's SHA-256 against the
-table that the plugin itself carries (`plugin/skills/office/scripts/release.txt`), never against one it
-downloads, and runs nothing whose SHA-256 differs. It keeps the executable in the plugin's data folder, else in
-`~/.cache/agentic-office`, else in a folder of its own under the temporary folder, whichever it can write.
+The plugin brings a skill of 60 words, `ao` on the Bash tool's PATH, and hooks that run the check once by itself before
+a turn ends that changed a document. To know the files as they were, the hooks copy the documents of the folder Claude
+works in, and those your request names by their path, into `ao`'s own folder on your machine at each request, readable
+by you alone: at most 100, none over 50 MB and 10 over 5 MB. The copies go when the session ends, or after a crash at
+the next request in another session; `AO_COPIES=no` turns them off. The pages `ao look` drew beside a document that is
+not open go as the turn ends, unless Claude's reply names them. A turn also does not end while an `ao` save runs on a
+document the session opened, saved or undid, nor, once, while such a document's folder holds edits no save took.
 
-There is a second form, `office-check`, for an agent that writes documents its own way. Its skill is 60 words long:
-`ao look` shows a file as its reader sees it, `ao check` names what a change lost or broke, and `ao open` is there for
-many exact edits, tracked changes and forms. Install one form, not both: `claude plugin install
-office-check@agentic-office` in place of `office`. It runs the check once by itself before a turn ends that changed a
-document. To know the files as they were, it copies the documents of the folder Claude works in, and those your request
-names by their path, into `ao`'s own folder on your machine at each request, readable by you alone: at most 100, none
-over 50 MB and 10 over 5 MB. The copies go when the session ends, or after a crash at the next request in a session
-with this form; `AO_COPIES=no` turns them off. The pages `ao look` drew beside a document that is not open go as the
-turn ends, unless Claude's reply names them. Its hooks download nothing: where `ao` is not there yet, Claude is asked to
-run `ao check`, and that command fetches it.
+The hooks download nothing: where `ao` is not there yet, Claude is asked to run `ao check`, and that command fetches
+it. The first time it runs, the plugin's launcher (`plugin/skills/office/scripts/ao`) downloads the executable for the
+machine from this repository's release of the plugin's version, about 50 MB, and unpacks it with `gzip`. It checks the
+executable's SHA-256 against the table that the plugin itself carries (`plugin/skills/office/scripts/release.txt`),
+never against one it downloads, and runs nothing whose SHA-256 differs. It keeps the executable in the plugin's data
+folder, else in `~/.cache/agentic-office`, else in a folder of its own under the temporary folder, whichever it can
+write.
 
 ### In Claude Desktop
 
 The desktop app's Code tab runs Claude Code, so the plugin installs there as above.
 
-In Cowork, add the marketplace `discordwell/agentic-office` under Customize, then Plugins, and install `office`.
-Connect the folder that holds the documents: Cowork reaches only the folders you connect. The plugin's MCP server
-runs on your machine through the desktop app, so the app stays open while Cowork works.
-
-Not yet tried in Cowork: the launcher's first download of the executable, which needs `github.com` and
-`release-assets.githubusercontent.com`.
+Not yet tried in Cowork, which runs commands in a machine of its own: there the launcher's first download needs
+`github.com` and `release-assets.githubusercontent.com`.
 
 ### As an MCP server for another client
 
@@ -160,8 +155,8 @@ $gz.CopyTo($out); $out.Close(); $gz.Close()
 
 Install the executable as `ao` on the PATH, as above. Then take `plugin/skills/office/` from a clone of this
 repository (`git clone https://github.com/discordwell/agentic-office.git`) and copy it into the project's
-`.agents/skills/office/`. Codex finds the skill there. Without `ao` on the PATH, the skill runs its launcher, which
-needs the network once to download the executable.
+`.agents/skills/office/`. Codex finds the skill there. The hooks are Claude Code's, so there the check does not run by
+itself: ask for it in the project's `AGENTS.md`, as in "Run `ao check` on each document you changed before you finish."
 
 ### As a library
 
@@ -230,10 +225,9 @@ package alone, into `<out>/agentic-office-<version>.tgz`.
 | `engine/`         | The four format engines, the session, the save and the folder mapping, as a library.                                         |
 | `host/`           | The file on disk as the engine's version door, and the side store beside the file.                                           |
 | `cli/`            | `ao` itself, and its build into one executable.                                                                              |
-| `plugin/`         | The Claude Code plugin: its manifest, its MCP server entry, and `skills/office/`, the skill with the launcher and its table. |
-| `plugin-check/`   | The plugin's second form, a skill that checks what the agent wrote its own way; its launcher and table are `plugin/`'s.      |
+| `plugin/`         | The Claude Code plugin: its manifest, its hooks, and `skills/office/`, the skill with the launcher and its table.            |
 | `bench/`          | The generators that make the decks and workbooks `ao`'s tests run on, and the task files those tests open.                   |
-| `.claude-plugin/` | The marketplace that lists the plugin's two forms.                                                                           |
+| `.claude-plugin/` | The marketplace that lists the plugin.                                                                                       |
 | `scripts/`        | The check, the local build, the release build and the library package's build.                                               |
 
 ## Licence

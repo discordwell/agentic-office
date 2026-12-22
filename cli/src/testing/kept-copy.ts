@@ -1,4 +1,4 @@
-// A copy of a document as it was when a session's request came, where the plugin's second form keeps it (check/copy-of.ts).
+// A copy of a document as it was when a session's request came, where the plugin's hooks keep it (check/copy-of.ts).
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 

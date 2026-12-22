@@ -14,8 +14,6 @@ node=node_modules/.bin/node
 version=$("$node" -p 'require("./plugin/.claude-plugin/plugin.json").version')
 [ "$version" = "$("$node" -p 'require("./package.json").version')" ] \
   || { echo "release: package.json and plugin/.claude-plugin/plugin.json name different versions" >&2; exit 2; }
-[ "$version" = "$("$node" -p 'require("./plugin-check/.claude-plugin/plugin.json").version')" ] \
-  || { echo "release: plugin/ and plugin-check/ name different versions in .claude-plugin/plugin.json" >&2; exit 2; }
 url=https://github.com/discordwell/agentic-office/releases/download/v$version
 out=release/v$version
 build=release/build

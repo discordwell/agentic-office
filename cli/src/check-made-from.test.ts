@@ -23,7 +23,7 @@ const at = (name: string): string => join(root, "work", name);
 /** A request comes, and the documents that stand in the folder are copied. */
 const request = (): void => {
   const input = JSON.stringify({ session_id: "orchard", cwd: join(root, "work"), hook_event_name: "UserPromptSubmit", prompt: "Join them." });
-  spawnSync("sh", [join(import.meta.dirname, "../../plugin-check/hooks/start.sh")], { input, env: { ...envOf(), PATH: process.env["PATH"] ?? "" }, cwd: join(root, "work") });
+  spawnSync("sh", [join(import.meta.dirname, "../../plugin/hooks/start.sh")], { input, env: { ...envOf(), PATH: process.env["PATH"] ?? "" }, cwd: join(root, "work") });
 };
 const checked = async (name: string): Promise<string[]> => (await runAo(["check", at(name)], envOf())).text.split("\n");
 

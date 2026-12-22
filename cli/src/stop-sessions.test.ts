@@ -7,7 +7,7 @@
 import { spawn, spawnSync } from "node:child_process";
 import {
   chmodSync,
-  copyFileSync,
+  cpSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -27,7 +27,7 @@ import { heavyPdf } from "./testing/pdf-bytes.ts";
 import { builtAo } from "./testing/built.ts";
 
 const MAIN = builtAo();
-const HOOK = join(import.meta.dirname, "../../plugin/hooks/stop.sh");
+const HOOKS = join(import.meta.dirname, "../../plugin/hooks");
 const TITLE = /^\{[a-z0-9]+\} title · .*: /u;
 let root = "";
 let hook = "";
@@ -65,10 +65,10 @@ function stop(id: string, active = false): { exit: number | null; err: string } 
 
 beforeAll(async () => {
   root = mkdtempSync(join(tmpdir(), "ao-stop-sessions-"));
-  for (const d of ["data", "home", "t", "plugin/hooks", "plugin/skills/office/scripts"])
+  for (const d of ["data", "home", "t", "plugin/skills/office/scripts"])
     mkdirSync(join(root, d), { recursive: true });
   hook = join(root, "plugin/hooks/stop.sh");
-  copyFileSync(HOOK, hook);
+  cpSync(HOOKS, join(root, "plugin/hooks"), { recursive: true });
   const ao = join(root, "plugin/skills/office/scripts/ao");
   writeFileSync(ao, `#!/bin/sh\nexec "${process.execPath}" "${MAIN}" "$@"\n`);
   chmodSync(ao, 0o755);

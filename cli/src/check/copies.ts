@@ -1,5 +1,5 @@
-// The documents a request may change, as they were when it came. The plugin's second form copies them before Claude
-// works on it (plugin-check/hooks/start.sh, which says what stands where), and its Stop hook names those that differ
+// The documents a request may change, as they were when it came. The plugin's hooks copy them before Claude
+// works on it (plugin/hooks/start.sh, which says what stands where), and its Stop hook names those that differ
 // when the turn ends: what ao check finds in one is said once. One the work made is held against the document it was
 // made from, or each it was joined from, where that is plain, else read by itself. One that stands as ao left it was
 // looked at by ao's own hand-over.
@@ -21,7 +21,7 @@ import { PARTS, type Done } from "./parts.ts";
 import { findingLines } from "./say.ts";
 
 /** What the check may take of a turn's end, in seconds: a document, where AO_LIMIT_S sets nothing, and all of them, inside
- *  the 120 that plugin-check/hooks/hooks.json gives the hook; and the documents looked at. */
+ *  the 120 that plugin/hooks/hooks.json gives the hook; and the documents looked at. */
 const CHECK_S = 45;
 const TURN_S = 100;
 const FILES = 8;

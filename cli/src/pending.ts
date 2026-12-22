@@ -3,7 +3,7 @@
 // edits no save took, and, once, one with something due (hand-over.ts): faults the session's saves left in it, or the
 // pages of one it made that nobody looked at. The plugin's Stop hook (plugin/hooks/stop.sh) asks it, with the
 // session's id, before a turn ends. Another session's documents, and documents only ao run by hand touched, hold
-// nothing. That hook of the plugin's second form (plugin-check/hooks/stop.sh) asks with --check, its own input on
+// nothing. The hook asks with --check, its own input on
 // standard input: then what ao check finds in the documents the request changed without ao is named too, once.
 import { existsSync } from "node:fs";
 import { isAbsolute, relative } from "node:path";
@@ -53,7 +53,7 @@ const STOP = {
     one ? "say in your reply why it stays: it is not listed again" : "say in your reply why one stays: they are not listed again",
   shown: ": they are not shown again.",
 };
-/** How a turn goes on that the plugin's second form held (plugin-check/hooks/stop.sh says the same where ao is not there). */
+/** How a turn goes on that the plugin's Stop hook held (plugin/hooks/stop.sh says the same where ao is not there). */
 const DECIDE = "Mend what is wrong, and leave what was meant or what somebody else changed: you decide.";
 export const WHOLE =
   "The person sees only your next answer, not this and not your last one: give that last answer again, whole and in its order, changed only where the files now differ from it. What you leave, tell them there as a fact about the file.";
