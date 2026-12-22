@@ -1,0 +1,43 @@
+// ao check on a Word file a script wrote with Markdown's marks, a program's codes or its word for no value left in the
+// words; and nothing for a writer's own stars and brackets, a path, code set as code, a text about such marks, or what
+// the old file showed.
+import { afterEach, expect, it } from "vitest";
+import { runAo } from "./cli.ts";
+import { copied, removeCopies } from "./testing/files.ts";
+import { para } from "./testing/toc.ts";
+import { wordFile } from "./testing/word.ts";
+
+afterEach(removeCopies);
+
+async function findings(now: string, old?: string): Promise<string[]> {
+  const { text } = await runAo(["check", now, ...(old === undefined ? [] : ["--against", old])], { PATH: "" });
+  return text.split("\n").filter((l) => l.startsWith("- "));
+}
+
+const file = (...lines: readonly string[]): string => wordFile("Berths.docx", lines.map((l) => para(l)).join(""));
+const cells = (...words: readonly string[]): string =>
+  `<w:tbl><w:tblPr><w:tblW w:w="0" w:type="auto"/></w:tblPr><w:tblGrid><w:gridCol w:w="3000"/></w:tblGrid>${words.map((w) => `<w:tr><w:tc><w:tcPr><w:tcW w:w="3000" w:type="dxa"/></w:tcPr>${para(w)}</w:tc></w:tr>`).join("")}</w:tbl>${para("Paid by the month.")}`;
+
+it("names Markdown's marks left in the words, once", async () => {
+  const now = file("## Fees", "**Bring a rope** and a lamp.", "|---|---|", "See [the tide table](https://example.org/tides).", "Boats moor by the stern.");
+  const said =
+    '- the text: Markdown\'s marks stand in the words: "## Fees", "**Bring a rope**", "|---|---|" and 1 more. Give the words the look the marks mean, bold, a heading, a table or a link, and take the marks out.';
+  expect(await findings(now)).toEqual([said]);
+  expect(await findings(now, file("Boats moor by the stern."))).toEqual([said]);
+  expect(await findings(now, copied(now, "was.docx"))).toEqual([]);
+});
+
+it("names a program's codes, and its word for no value in a cell", async () => {
+  expect(await findings(file("Pier A\\nPier B", "Larch &amp;amp; Lowe"))).toEqual([
+    '- the text: a program\'s codes stand in the words: "A\\nPier", "&amp;". Write what each stands for, a new line for \\n, "&" for &amp;.',
+  ]);
+  expect(await findings(wordFile("Berths.docx", cells("Depth", "2.4 m", "nan", "nan")))).toEqual([
+    '- the text: 2 cells show "nan", a program\'s word for no value. Write the value there, or leave the cell empty.',
+  ]);
+});
+
+it("says nothing of a writer's own marks, a path, or a text about them", async () => {
+  expect(await findings(file("Depth 2.4 m** at low tide", "** Read at noon.", "#1 berth is free", "The file is in D:\\boats\\new\\notes.", "Fees [see part 3] (in euro)"))).toEqual([]);
+  expect(await findings(wordFile("Berths.docx", cells("Allergies", "None")))).toEqual([]);
+  expect(await findings(file("In Markdown, **words** are bold.", "## makes a heading."))).toEqual([]);
+});
