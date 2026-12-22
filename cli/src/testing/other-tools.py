@@ -6,6 +6,7 @@ import sys
 
 import docx
 import openpyxl
+import openpyxl.comments
 from openpyxl.worksheet.filters import AutoFilter
 from openpyxl.worksheet.table import Table, TableStyleInfo
 
@@ -70,6 +71,15 @@ p.title = "Plain"
 rows(p, 6, 3)
 p.auto_filter.ref = "A1:C6"
 wb.save(f"{OUT}/openpyxl-plain.xlsx")
+
+# A note on A2 and none on B2: openpyxl's VML part declares its prefixes, ns0 to ns3, on each shape and none on its root.
+wb = openpyxl.Workbook()
+n = wb.active
+n.title = "Crates"
+for row in (["Shelf", "Crates"], ["Upper", 12], ["Lower", 7]):
+    n.append(row)
+n["A2"].comment = openpyxl.comments.Comment("Count again", "Store desk")
+wb.save(f"{OUT}/openpyxl-note.xlsx")
 
 # python-docx's own List Number items, then plain paragraphs.
 doc = docx.Document()

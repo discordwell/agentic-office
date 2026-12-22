@@ -1,7 +1,8 @@
 // Cell notes written (ECMA-376 Part 1): each note a <comment> of the sheet's comments part, its author in <authors>,
 // and a VML shape Excel draws it with (its x:Row and x:Column from 0, hidden until hovered), all through the one
 // package writer. A sheet with no notes gets both parts, their relationships and <legacyDrawing>. VML is read and
-// spliced as text, as core/refs does: it need not be well formed. A note's text replaces the old one in the old one's
+// spliced as text, as core/refs does: it need not be well formed. A shape put into a part another program wrote names
+// its own namespaces, as that part may declare them under other prefixes or on each shape alone. A note's text replaces the old one in the old one's
 // runs' looks; a deleted note's comment and shape go.
 import { columnLetters, type PartName } from "@agentic-office/types";
 import { xstring } from "../calc/cells.ts";
@@ -32,6 +33,12 @@ const AFTER_LEGACY = [
   "tableParts",
   "extLst",
 ];
+const VML_NAMES =
+  'xmlns:v="urn:schemas-microsoft-com:vml" xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel"';
+/** The kind of shape a note is, which each note's shape names by this id. */
+const NOTE_TYPE = "_x0000_t202";
+const shapeType = (names: string): string =>
+  `<v:shapetype${names} id="${NOTE_TYPE}" coordsize="21600,21600" o:spt="202" path="m,l,21600r21600,l21600,xe"><v:stroke joinstyle="miter"/><v:path gradientshapeok="t" o:connecttype="rect"/></v:shapetype>`;
 const SHAPE = /<(?:[\w.-]+:)?shape\b[\s\S]*?<\/(?:[\w.-]+:)?shape>/gu;
 
 export interface NoteWrite {
@@ -89,20 +96,21 @@ const commentXml = (
 ): string =>
   `<${p}comment ref="${refOf(n)}" authorId="${author}"><${p}text>${bodyXml(p, n.text ?? "", runs)}</${p}text></${p}comment>`;
 
-function shapeXml(id: number, n: NoteWrite, sheet: SheetModel): string {
+/** A note's shape; `names` declares its namespaces where the part around it may not. */
+function shapeXml(id: number, n: NoteWrite, sheet: SheetModel, names: string): string {
   const [r0, c0] = [n.row - 1, n.col - 1];
   const box = noteBox(sheet, n.row, n.col, n.text ?? "");
   return (
-    `<v:shape id="_x0000_s${id}" type="#_x0000_t202" style="position:absolute;margin-left:59.25pt;margin-top:1.5pt;width:${box.widthPt}pt;height:${box.heightPt}pt;z-index:${id};visibility:hidden" fillcolor="#ffffe1" o:insetmode="auto">` +
+    `<v:shape${names} id="_x0000_s${id}" type="#${NOTE_TYPE}" style="position:absolute;margin-left:59.25pt;margin-top:1.5pt;width:${box.widthPt}pt;height:${box.heightPt}pt;z-index:${id};visibility:hidden" fillcolor="#ffffe1" o:insetmode="auto">` +
     `<v:fill color2="#ffffe1"/><v:shadow on="t" color="black" obscured="t"/><v:path o:connecttype="none"/><v:textbox style="mso-direction-alt:auto"><div style="text-align:left"></div></v:textbox>` +
     `<x:ClientData ObjectType="Note"><x:MoveWithCells/><x:SizeWithCells/><x:Anchor>${box.anchor.join(", ")}</x:Anchor><x:AutoFill>False</x:AutoFill><x:Row>${r0}</x:Row><x:Column>${c0}</x:Column></x:ClientData></v:shape>`
   );
 }
 
 const vmlText = (data: number, shapes: string): string =>
-  `<xml xmlns:v="urn:schemas-microsoft-com:vml" xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel">` +
+  `<xml ${VML_NAMES}>` +
   `<o:shapelayout v:ext="edit"><o:idmap v:ext="edit" data="${data}"/></o:shapelayout>` +
-  `<v:shapetype id="_x0000_t202" coordsize="21600,21600" o:spt="202" path="m,l,21600r21600,l21600,xe"><v:stroke joinstyle="miter"/><v:path gradientshapeok="t" o:connecttype="rect"/></v:shapetype>${shapes}</xml>`;
+  `${shapeType("")}${shapes}</xml>`;
 
 const textOfPart = (plan: PartPlan, part: PartName): string => {
   const b = partBytes(plan.doc, part);
@@ -119,12 +127,20 @@ function nextBlock(plan: PartPlan): number {
   return top + 1;
 }
 
-/** The VML text with each write's shape added after id `first`, or taken off; a changed note keeps its shape. */
+/** The shapes of the notes `writes` add, numbered from above `first`. */
+function shapesOf(writes: readonly NoteWrite[], first: number, sheet: SheetModel, names: string): string {
+  let id = first;
+  return writes
+    .filter((w) => w.text !== null)
+    .map((w) => shapeXml(++id, w, sheet, names))
+    .join("");
+}
+
+/** The part's text with each write's shape added, or taken off; a changed note keeps its shape. */
 function vmlAfter(
   text: string,
   writes: readonly NoteWrite[],
   had: ReadonlySet<string>,
-  first: number,
   sheet: SheetModel,
 ): string {
   const at = (s: string) => {
@@ -133,16 +149,15 @@ function vmlAfter(
     return row === undefined || col === undefined ? "" : `${Number(row) + 1},${Number(col) + 1}`;
   };
   const gone = new Set(writes.filter((w) => w.text === null).map((w) => `${w.row},${w.col}`));
-  let out = text.replace(SHAPE, (s) => (/ObjectType="Note"/u.test(s) && gone.has(at(s)) ? "" : s));
-  let id = Math.max(first, ...[...out.matchAll(/_x0000_s(\d+)/gu)].map((m) => Number(m[1])));
-  const added = writes
-    .filter((w) => w.text !== null && !had.has(`${w.row},${w.col}`))
-    .map((w) => shapeXml(++id, w, sheet))
-    .join("");
-  const end = out.lastIndexOf("</xml>");
-  if (added !== "")
-    out = end < 0 ? `${out}${added}` : `${out.slice(0, end)}${added}${out.slice(end)}`;
-  return out;
+  const out = text.replace(SHAPE, (s) => (/ObjectType="Note"/u.test(s) && gone.has(at(s)) ? "" : s));
+  const top = Math.max(1024, ...[...out.matchAll(/_x0000_s(\d+)/gu)].map((m) => Number(m[1])));
+  const names = ` ${VML_NAMES}`;
+  const fresh = shapesOf(writes.filter((w) => !had.has(`${w.row},${w.col}`)), top, sheet, names);
+  if (fresh === "") return out;
+  const added = `${out.includes(`"${NOTE_TYPE}"`) ? "" : shapeType(names)}${fresh}`;
+  const end = /<\/xml\s*>\s*$/u.exec(out)?.index;
+  if (end !== undefined) return `${out.slice(0, end)}${added}${out.slice(end)}`;
+  return out.replace(/\s*\/>\s*$/u, () => `>${added}</xml>`);
 }
 
 /** The author a comment names, which a replaced comment keeps. */
@@ -228,14 +243,14 @@ function freshParts(
   plan.relate(sheet.part, relType("comments"), { part: comments });
   const vml = relOfType(relationshipsOf(plan.doc, sheet.part), "vmlDrawing")?.part;
   if (vml != null) {
-    const text = vmlAfter(textOfPart(plan, vml), writes, new Set(), 1024, sheet);
+    const text = vmlAfter(textOfPart(plan, vml), writes, new Set(), sheet);
     plan.copy(vml, new TextEncoder().encode(text), null);
     return;
   }
   const name = nextPartName(plan.doc, "/xl/drawings/", "vmlDrawing", "vml", used);
   used.push(name);
   const block = nextBlock(plan);
-  plan.add(name, vmlText(block, vmlAfter("", writes, new Set(), block * 1024, sheet)), VML_TYPE);
+  plan.add(name, vmlText(block, shapesOf(writes, block * 1024, sheet, "")), VML_TYPE);
   const rid = plan.relate(sheet.part, relType("vmlDrawing"), { part: name });
   const t = plan.tokens(sheet.part);
   const next = AFTER_LEGACY.map((n) => childNamed(t, t.root, n)).find((el) => el !== undefined);
@@ -266,7 +281,7 @@ export function writeNotes(
   commentsSplices(plan, comments, writes);
   const vml = relOfType(rels, "vmlDrawing")?.part;
   if (vml != null) {
-    const text = vmlAfter(textOfPart(plan, vml), writes, had, 1024, sheet);
+    const text = vmlAfter(textOfPart(plan, vml), writes, had, sheet);
     plan.copy(vml, new TextEncoder().encode(text), null);
   }
 }
