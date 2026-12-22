@@ -36,7 +36,7 @@ function punts({ fees = FEES, styled = true, fill = false }: { readonly fees?: r
 
 it("names a table that lost its style, with how to give it again", async () => {
   expect(await findings(punts({ styled: false }), punts())).toEqual([
-    '- table "Fleet" on sheet "Punts": has lost its style, TableStyleMedium2, so Excel shows it without that style\'s colours, stripes and lines. Give it that style (openpyxl: ws.tables["Fleet"].tableStyleInfo); LibreOffice may drop it as it saves, so do this after its last save.',
+    '- table "Fleet" on sheet "Punts": has lost its style, TableStyleMedium2, so Excel shows it without that style\'s colours, stripes and lines. Give it that style (openpyxl: ws.tables["Fleet"].tableStyleInfo); LibreOffice drops it as it saves, so do this after its last save.',
   ]);
 });
 

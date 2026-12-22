@@ -39,7 +39,7 @@ export function unstyled({ was, now }: BookLook): Finding[] {
     key: `unstyled ${lost.map((l) => l.table.name).join(" ")}`,
     at: `table${one ? "" : "s"} ${more === "" ? listed(names) : `${names.join(", ")}${more}`}`,
     seen: `${one ? `has lost its style, ${first.style}` : `have lost their styles, the first ${first.style}`}, so Excel shows ${one ? "it without that style's" : "them without their styles'"} colours, stripes and lines`,
-    fix: `Give ${one ? "it that style" : "each its own"} (openpyxl: ws.tables["${first.table.name}"].tableStyleInfo); LibreOffice may drop it as it saves, so do this after its last save`,
+    fix: `Give ${one ? "it that style" : "each its own"} (openpyxl: ws.tables["${first.table.name}"].tableStyleInfo); LibreOffice drops it as it saves, so do this after its last save`,
     rank: 2,
   }];
 }
