@@ -62,14 +62,19 @@ const sectionOf = (d: DeckModel, key: SlideKey): string | null =>
 const sectionsHolding = (d: DeckModel, key: SlideKey): number =>
   d.sections.reduce((n, s) => n + s.slides.filter((k) => k === key).length, 0);
 
+/** The slide ids the deck's sections list that no slide of it has, as a slide deleted by a script leaves its own there. */
+const strangers = (d: DeckModel): Set<SlideKey> =>
+  new Set(d.sections.flatMap((s) => s.slides).filter((k) => !d.slides.some((s) => s.key === k)));
+
 function sectionDiffs(before: DeckState, after: DeckState, named: ReadonlySet<AnchorId>): Diff[] {
   const out: Diff[] = [];
   const a = after.deck;
   if (a.sections.length === 0) return out;
-  const live = new Set(a.slides.map((s) => s.key));
+  const had = strangers(before.deck);
+  const lost = strangers(a);
   for (const s of a.sections)
     for (const k of s.slides)
-      if (!live.has(k))
+      if (lost.has(k) && !had.has(k))
         out.push(
           diff(
             null,

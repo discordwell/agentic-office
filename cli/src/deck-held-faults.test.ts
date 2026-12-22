@@ -1,12 +1,14 @@
 // A slide that came with a fault of its own, a name in its part for what the deck does not hold, takes every edit of its
-// other lines: the fault stays as it was and stops no save.
-import { readFileSync, writeFileSync } from "node:fs";
+// other lines, and so does a deck whose sections list a slide that is gone: the fault stays as it was and stops no save.
+import { readFileSync, rmSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { DEFAULT_LIMITS, openPackage, partXml, replaceParts, savePackage } from "@agentic-office/service/core";
 import type { PartName } from "@agentic-office/types";
 import { afterEach, expect, it } from "vitest";
 import { ao, slidePath } from "./testing/deck-folder.ts";
 import { removeCopies, written } from "./testing/files.ts";
 import { newDeck, slideXml } from "./testing/new-deck.ts";
+import { boxOf, deckPart, smallDeck, titleOf } from "./testing/small-deck.ts";
 
 afterEach(removeCopies);
 
@@ -35,4 +37,18 @@ it.each<[string, string, (xml: string) => string]>([
   expect(s.exit, s.text).toBe(0);
   expect(slideXml(deck, 2)).toContain("Hedge care");
   expect(slideXml(deck, 2)).toContain(held);
+});
+
+it("saves words, a new slide and one less in a deck whose sections list a slide that is gone", async () => {
+  const slides = ["Hedges", "Ditches", "Gates"].map((t) => ({ layout: "Title Only" as const, pieces: [titleOf(t), boxOf("Said", 3, `${t} in March`)] }));
+  // Slide 700 of three is the one that is gone.
+  const deck = written("Lanes.pptx", smallDeck("Lanes", slides, [], [], [{ name: "Care", slides: [0, 1, 2, 700] }]));
+  await ao("open", deck);
+  const [one, two] = [slidePath(deck, 1), slidePath(deck, 2)];
+  writeFileSync(join(dirname(one), "01a.md"), readFileSync(one, "utf8").replaceAll("Hedges", "Verges"));
+  writeFileSync(one, readFileSync(one, "utf8").replace("Hedges in March", "Hedges in April"));
+  rmSync(two);
+  const s = await ao("save", deck);
+  expect(s.exit, s.text).toBe(0);
+  expect([1, 2, 3, 4].flatMap((n) => /<a:t>([^<]* in [^<]*)</u.exec(deckPart(deck, `/ppt/slides/slide${n}.xml`))?.[1] ?? [])).toEqual(["Hedges in April", "Gates in March", "Verges in March"]);
 });
