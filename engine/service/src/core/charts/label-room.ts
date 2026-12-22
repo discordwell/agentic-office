@@ -33,13 +33,15 @@ const LINE = 1.2;
 interface Touch {
   readonly line: number;
   readonly side: number;
+  /** Two on lying bars touch only where their figures meet along the bars too; else a figure higher than its bar is crowded enough. */
+  readonly meet?: true;
 }
 /** What a figure needs to stand clear of the one above it. */
 const CLEAR: Touch = { line: 0.95, side: 1 };
 /** What two figures side by side need so as not to read as one, in a frame grown for them. */
 const APART: Touch = { line: 1, side: 1.25 };
 /** Figures, 0.64 of their size tall, that run into each other in anybody's eyes. */
-const OVER: Touch = { line: 0.6, side: 0.85 };
+const OVER: Touch = { line: 0.6, side: 0.85, meet: true };
 /** The most a frame is grown, as a share of itself. */
 const MOST = 4;
 
@@ -95,12 +97,13 @@ function barsOf(t: XmlTokens, read: ChartRead): Bars | null {
   const ticks = pt("value axis") === 0 ? 0 : up ? Math.max(...values.flat().map((v) => wide(shown(v), pt("value axis")))) + PAD : line("value axis", 4);
   const top = line("title", PAD);
   const beside = 2 * PAD + ticks + line("value axis title", 4) + (up === side ? legend : 0) + (up ? 0 : top);
+  const named = pt("category axis") === 0 ? 0 : Math.max(...(read.series[0]?.categories.points ?? []).map((n) => wide(String(n ?? ""), pt("category axis"))), 0) + PAD;
   const over = 1 - (val(t, plot.el, "overlap") ?? 0) / 100;
   return {
     up,
     categories: Math.max(...mine.map(({ s }) => s.values.count), 1),
     beside,
-    along: 2 * PAD + line("category axis", 4) + line("category axis title", 4) + (up === side ? 0 : legend) + (up ? top : 0),
+    along: 2 * PAD + (up ? line("category axis", 4) : named) + line("category axis title", 4) + (up === side ? 0 : legend) + (up ? top : 0),
     next: over,
     whole: 1 + (mine.length - 1) * over + (val(t, plot.el, "gapWidth") ?? 150) / 100,
     series: mine.flatMap(({ on }, i) => (on ? [{ at: i, values: values[i] ?? [], texts: (values[i] ?? []).map(shown) }] : [])),
@@ -115,13 +118,21 @@ function touch(b: Bars, frame: Frame, sz: number, by: Touch = { line: LINE, side
   const slot = Math.max(span, 1) / b.categories;
   const bar = slot / b.whole;
   const line = (sz / 100) * by.line;
-  // A bar's own room: two that lie one above the other are never closer than their step.
-  if (!b.up) return line > (b.series.length > 1 ? bar * b.next : slot);
   const top = Math.max(...b.series.flatMap((s) => s.values.map((v) => Math.abs(v ?? 0))), 0) - floor || 1;
+  // A category with no value in a series has no figure there, as where one bar alone is given another colour.
   const labels = b.series
     .flatMap((s) => s.values.map((v, c) => ({ x: slot * c + bar * s.at * b.next, y: v === null ? null : (v / top) * Math.max(grown, 1), w: wide(s.texts[c] ?? "", sz) })))
     .filter((l): l is { x: number; y: number; w: number } => l.y !== null)
     .toSorted((p, q) => p.x - q.x);
+  if (!b.up)
+    return labels.some((l, i) => {
+      for (let j = i + 1; j < labels.length; j++) {
+        const m = labels[j];
+        if (m === undefined || m.x - l.x >= line) return false;
+        if (by.meet !== true || Math.abs(m.y - l.y) < ((l.w + m.w) / 2) * by.side) return true;
+      }
+      return false;
+    });
   const most = Math.max(...labels.map((l) => l.w), 0) * by.side;
   return labels.some((l, i) => {
     for (let j = i + 1; j < labels.length; j++) {
