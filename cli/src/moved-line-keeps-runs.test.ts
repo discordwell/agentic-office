@@ -18,10 +18,16 @@ const WIDE = '<w:caps/><w:spacing w:val="30"/>';
 const REST = [p(r("The hall opens at nine.")), p(r("Bring your own cup."))].join("");
 
 type Run = readonly [look: string, text: string];
-/** The runs of the paragraph whose words start with `start`, those of one look side by side as one; `skip`: deleted. */
+/**
+ * The runs of the paragraph whose words start with `start`, those of one look side by side as one: no words a change
+ * takes away, and no look a change records.
+ */
 function runsOf(xml: string, start: string): Run[] {
   const paras = [...xml.matchAll(/<w:p[ >](?:(?!<\/w:p>)[\s\S])*<\/w:p>/gu)].map((m) =>
-    m[0].replace(/<w:del [\s\S]*?<\/w:del>|<w:moveFrom [^>]*[^/]>[\s\S]*?<\/w:moveFrom>/gu, ""),
+    m[0].replace(
+      /<w:del [\s\S]*?<\/w:del>|<w:moveFrom [^>]*[^/]>[\s\S]*?<\/w:moveFrom>|<w:rPrChange[\s\S]*?<\/w:rPrChange>/gu,
+      "",
+    ),
   );
   const words = (x: string): string =>
     [...x.matchAll(/<w:t(?: [^>]*)?>([^<]*)<\/w:t>/gu)].map((m) => m[1]).join("");

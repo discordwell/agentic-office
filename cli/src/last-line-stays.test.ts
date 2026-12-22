@@ -37,6 +37,12 @@ async function moved(...flags: string[]): Promise<{ file: string; text: string }
 const paragraphs = (file: string): string[] =>
   [...mainXml(file).matchAll(/<w:p[ >][\s\S]*?<\/w:p>/gu)].map((m) => m[0]);
 
+/** The words that changes delete or move away, a change's each. */
+const struck = (file: string): string[] =>
+  [...mainXml(file).matchAll(/<w:(del|moveFrom) [^>]*[^/]>([\s\S]*?)<\/w:\1>/gu)].map((m) =>
+    (m[2] ?? "").replace(/<[^>]*>/gu, ""),
+  );
+
 describe("lines moved up from the body's end", () => {
   it("leave the line above them as it was, and nothing under it", async () => {
     const { file, text } = await moved();
@@ -58,12 +64,8 @@ describe("lines moved up from the body's end", () => {
     const { file, text } = await moved("--track");
     expect(text).not.toContain('"Beans."');
     expect(paragraphs(file)).toContain(para("0A000003", "Beans."));
-    const marks = [...mainXml(file).matchAll(/<w:(delText|t)(?: [^>]*)?>([^<]*)/gu)];
-    expect(marks.filter((m) => m[1] === "delText").map((m) => m[2])).toEqual([
-      "Advice.",
-      "Water early.",
-    ]);
-    expect(marks.filter((m) => m[2] === "Beans.")).toHaveLength(1);
+    expect(struck(file)).toEqual(["Advice.", "Water early."]);
+    expect(mainXml(file).match(/>Beans\.</gu)).toHaveLength(1);
     editBody(file, (ls) => ls.map((l) => l.replace("↳ your pending ", "↳ your reject ")));
     const back = await runAo(["save", file], {});
     expect(back.exit, back.text).toBe(0);

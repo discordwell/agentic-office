@@ -22,10 +22,10 @@ async function moved(file: string, edit: (line: string) => string, args: readonl
 }
 /** The properties the moved paragraph has at its new place. */
 const now = (file: string): string => {
-  const xml = mainXml(file);
+  const xml = mainXml(file).replace(/<w:pPrChange.*?<\/w:pPrChange>/gu, "");
   const at = xml.lastIndexOf("Dues are four.");
   const props = /<w:pPr>(.*?)<\/w:pPr>/u.exec(xml.slice(xml.lastIndexOf("<w:p>", at), at))?.[1];
-  return (props ?? "").replace(/<w:pPrChange.*?<\/w:pPrChange>/gu, "");
+  return props ?? "";
 };
 
 describe.each([

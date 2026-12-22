@@ -25,10 +25,10 @@ const REST = [p(r("The hall opens at nine.")), p(r("Bring your own cup."))].join
 const field = (code: string, shown: string): string =>
   `<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> ${code} </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r>${r(shown)}<w:r><w:fldChar w:fldCharType="end"/></w:r>`;
 
-/** The paragraph whose words start with `start`, without its ids. */
+/** The paragraph whose words start with `start`, not one they moved away from, and with no look a change records. */
 const para = (file: string, start: string): string =>
   [...mainXml(file).matchAll(/<w:p[ >](?:(?!<\/w:p>)[\s\S])*<\/w:p>/gu)]
-    .map((m) => m[0])
+    .map((m) => m[0].replace(/<w:moveFrom [^>]*[^/]>[\s\S]*?<\/w:moveFrom>|<w:([rp]PrChange)[\s\S]*?<\/w:\1>/gu, ""))
     .find((x) =>
       [...x.matchAll(/<w:t(?: [^>]*)?>([^<]*)<\/w:t>/gu)]
         .map((m) => m[1])
