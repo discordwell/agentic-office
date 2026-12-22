@@ -10,6 +10,7 @@ export { chartsLayout, type ChartsLayout } from "./charts.ts";
 export { faintLines } from "./contrast.ts";
 export { cutLine, cutWritten, hashLine, hashRows } from "./cut.ts";
 export { bookEdits } from "./diff-book.ts";
+export { same } from "./diff-ctx.ts";
 export { chartsEdits } from "./diff-charts.ts";
 export { looksEdits } from "./diff-looks.ts";
 export { sheetEdits } from "./diff.ts";
@@ -50,7 +51,7 @@ export {
   touchingSaid,
 } from "./set-in.ts";
 export { printsSmall, smallPrint, withoutCause } from "./small-print.ts";
-export { parseSheet, type Parsed } from "./parse.ts";
+export { headedLefts, parseSheet, type Parsed } from "./parse.ts";
 export { whyNot } from "./refusals.ts";
 export { EACH } from "./rule-groups.ts";
 export { namesHandedOn, type SheetFiles } from "./sheet-names.ts";

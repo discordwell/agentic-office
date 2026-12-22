@@ -164,6 +164,8 @@ export interface Problem {
   readonly words?: readonly string[];
   /** The agent is to write the line again from the receipt, which quotes it whole. */
   readonly whole?: true;
+  /** Every line of the file's sheet waits, those of format.md and charts.md too: the folder keeps them as written. */
+  readonly waits?: true;
 }
 
 /** A new line's cell or note, or a formula that names new lines, which goes once the insert has made them. */

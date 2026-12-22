@@ -1,7 +1,8 @@
 // The agent's lines a save's new layout keeps: a cell, range, row or note line that the save did not write, of an old
 // sheet or of one the save made, goes back in place of the fresh line with its key, its address moved to where the
 // save's inserts and deletes left its cell (kept-at.ts), so the next save takes it again once fixed, for that cell. A
-// line of no key (a new row, an insert) is not kept: the receipt quotes it, to write again. A kept row line is cut
+// line of no key (a new row, an insert) is not kept: the receipt quotes it, to write again. A sheet whose every line
+// waits (whole-sheet.ts) keeps its file as written, and its lines of format.md and charts.md. A kept row line is cut
 // again to its block's columns as the save left them: a block that took in a cell written beside it is wider, and the
 // old line's missing cell would read as emptied.
 import {
@@ -89,6 +90,11 @@ export function keptLines(
     if (!newLine(r.edit) && r.edit.from.gone !== true)
       for (const l of r.edit.from.lines) note(r.edit.from.file, l);
   const out = whole;
+  const waits = problems.flatMap((x) => (x.waits === true ? [x.file] : []));
+  for (const path of changed) {
+    const text = waits.includes(path) ? nowText(p, path) : null;
+    if (text !== null) out.set(path, text);
+  }
   const charts = lines.get("charts.md");
   const [fresh, now] = [after.files.get("charts.md")?.text, nowText(p, "charts.md")];
   if (!out.has("charts.md") && charts !== undefined && fresh !== undefined && now !== null)
@@ -113,7 +119,29 @@ export function keptLines(
     const agent = agentLines(now, keep, was, moves(sent, was.name));
     if (agent.size > 0) out.set(path, placedLines(fresh, agent, was, laid));
   }
+  const names = [...before.sheets].flatMap(([path, s]) => (waits.includes(path) ? [s.name] : []));
+  for (const path of names.length === 0 ? [] : ["format.md", "charts.md"]) {
+    const [laid, now] = [out.get(path) ?? after.files.get(path)?.text, nowText(p, path)];
+    if (changed.includes(path) && laid !== undefined && now !== null) out.set(path, keptSections(laid, now, names));
+  }
   return out;
+}
+
+/** A file laid out anew with the agent's lines under the headings of `sheets` in place of the fresh ones. */
+function keptSections(laid: string, now: string, sheets: readonly string[]): string {
+  const out = laid.replace(/\n$/u, "").split("\n");
+  const mine = now.replace(/\n$/u, "").split("\n");
+  const under = (lines: readonly string[], sheet: string): readonly [number, number] => {
+    const head = lines.indexOf(`## ${sheet}`);
+    if (head < 0) return [lines.length, lines.length];
+    const next = lines.findIndex((l, k) => k > head && l.startsWith("## "));
+    return [head, next < 0 ? lines.length : next];
+  };
+  for (const s of sheets) {
+    const [from, to] = under(out, s);
+    out.splice(from, to - from, ...mine.slice(...under(mine, s)));
+  }
+  return `${out.join("\n")}\n`;
 }
 
 /** The inserts and deletes the save made on a sheet. */

@@ -5,11 +5,10 @@
 // refuses when the file changed since the layout. Undo puts the file back as it was before the last save.
 import { existsSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import { nowNamed, type Problem, type SheetEdit } from "@agentic-office/service/ao/xlsx";
+import { nowNamed, type Problem } from "@agentic-office/service/ao/xlsx";
 import { DiskVersionDoor } from "@agentic-office/host/door";
 import { undoneClosed, undosOf } from "../kept-undo.ts";
 import { limitOf, type Limit } from "../limit.ts";
-import { aoPorts } from "../ports.ts";
 import { newHost } from "@agentic-office/host/session";
 import {
   pathsOf,
@@ -30,11 +29,9 @@ import {
   type Said,
 } from "../verbs.ts";
 import { isScratch, withScratchNote } from "../working.ts";
-import { sendAgain } from "./again.ts";
 import { filterShort } from "./filter-short.ts";
 import { collectEdits } from "./collect.ts";
-import { cutEdits, cutKept, cutLines, NONE_CUT, type Cut } from "./cut-lines.ts";
-import { openSheetTurn } from "./engine.ts";
+import { cutKept, cutLines, NONE_CUT, type Cut } from "./cut-lines.ts";
 import {
   editedSince,
   laidOutNow,
@@ -54,10 +51,9 @@ import { goneSheets } from "./gone.ts";
 import { marksSaid } from "./marks-said.ts";
 import { xlsxReceipt } from "./receipt.ts";
 import { filesKept, renamesFirst } from "./renames-first.ts";
-import { callsOf, type Sent } from "./send.ts";
+import type { Sent } from "./send.ts";
 import { workedOutAgain } from "./stale.ts";
-import { sendSetIn } from "./set-in.ts";
-import { sendWithin } from "./within.ts";
+import { turned, type Turn } from "./turned.ts";
 import { wentInto } from "./went.ts";
 
 const said = (exit: Said["exit"], ...lines: string[]): Said => ({ exit, text: lines.join("\n") });
@@ -171,13 +167,13 @@ async function saved(
   if (typeof now === "string") return said(2, `ao: ${p.name} cannot be opened: ${now}`);
   if (now.version !== base.version) return said(1, CHANGED(p.name));
   const text = (path: string): string | null => nowText(p, path);
-  const turn: Turn = { p, h, base, now: now.layout, env, limit, layoutMs };
+  const turn: Turn = { p, h, base, now: now.layout, wrote: text, env, limit, layoutMs };
   const first = renamed === null ? renamesFirst(now.layout, changed, text) : [];
   if (first.length > 0) {
     const kept = filesKept(first, changed, text);
     const t = await turned(turn, first);
     if (t.sent.refused.length + t.cut.edits.length > 0)
-      return answered({ p, base, now: now.layout, changed, seen, notes: [] }, t.after, [], t.sent, t.cut);
+      return answered({ p, base, now: now.layout, changed, seen, notes: [] }, t.after, t.waiting, t.sent, t.cut);
     writeLayout(p, t.after.version, t.after.layout, kept);
     return saved(file, author, env, limit, { sent: t.sent, before: base.version });
   }
@@ -186,10 +182,10 @@ async function saved(
   const was = renamed?.sent ?? { applied: [], refused: [], said: [], same: [] };
   // A save with no line left to write answers from the layout alone, with no engine and no turn.
   if (collected.edits.length === 0) return answered(s, now, collected.problems, was);
-  const t = await turned(turn, collected.edits);
+  const t = await turned(turn, collected.edits, collected.problems);
   if (renamed !== null) oneUndo(p, renamed.before);
   const sent = { ...t.sent, applied: [...was.applied, ...t.sent.applied] };
-  return answered(s, t.after, collected.problems, sent, t.cut);
+  return answered(s, t.after, [...collected.problems, ...t.waiting], sent, t.cut);
 }
 
 /** The last two saves the folder can undo, a save's renames and its rest, as one from the version `before`. */
@@ -198,56 +194,6 @@ function oneUndo(p: Paths, before: XlsxBase["version"]): void {
   const [renames, rest] = undos.slice(-2);
   if (renames?.before === before && rest?.before === renames.after)
     writeUndos(p, [...undos.slice(0, -2), { before, after: rest.after }]);
-}
-
-/** What a save's turn of the engine runs on. */
-interface Turn {
-  readonly p: Paths;
-  readonly h: HostRecord;
-  readonly base: XlsxBase;
-  readonly now: WorkbookLayout;
-  readonly env: NodeJS.ProcessEnv;
-  readonly limit: Limit;
-  readonly layoutMs: number;
-}
-
-/** The edits written in one turn of the workbook session, and the file laid out as it left it. */
-async function turned(
-  { p, h, base, now, env, limit, layoutMs }: Turn,
-  edits: readonly SheetEdit[],
-): Promise<{
-  readonly sent: Sent;
-  readonly cut: Cut;
-  readonly after: { readonly version: XlsxBase["version"]; readonly layout: WorkbookLayout };
-}> {
-  const ports = aoPorts(env, null, limit);
-  try {
-    const t = openSheetTurn(p, h, ports, limit);
-    const first = now.model.sheets.find((x) => x.kind === "worksheet");
-    const read = await t.s.read({ sheet: first?.name ?? "", rows: "1" }, t.call(), t.render);
-    if (!("projection" in read))
-      throw new Error(`the save could not read ${p.name}: ${read.reason.code}`);
-    const calls = callsOf(now.model, edits);
-    const draft = read.projection.header.draft;
-    const within = await sendWithin(t, h.file, draft, calls, limit, layoutMs);
-    const cut = cutEdits(within.late, edits);
-    const late = new Set(cut);
-    const inTime = edits.filter((e) => !late.has(e));
-    const again = await sendAgain(t, h.file, now.model, inTime, within.sent);
-    const sent = await sendSetIn(t, h.file, now.model, again, limit);
-    // The close keeps the version the folder was laid out from, which ao undo puts back.
-    await t.close([base.version]);
-    // The undo record goes with the write, before the read back.
-    const wrote = t.door.onDisk().version;
-    if (wrote !== base.version)
-      writeUndos(p, [...readUndos(p), { before: base.version, after: wrote }]);
-    const after = laidOutNow(p, h);
-    if (typeof after === "string")
-      throw new Error(`the save wrote ${p.name} so it reads no more: ${after}`);
-    return { sent, cut: { edits: cut, seconds: limit.seconds }, after };
-  } finally {
-    await ports.close();
-  }
 }
 
 /** What a save read before it wrote: the folder, its base, the layout it laid out again, and the agent's files. */

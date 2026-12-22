@@ -264,7 +264,7 @@ export function xlsxReceipt(x: ReceiptInput): string {
     return [
       refused.length === 0
         ? `Nothing written: every changed line asks for what ${x.name} holds already.`
-        : `Not saved: ${x.name} is as it was; no line could be written.`,
+        : `Not saved: ${x.name} is as it was; no line ${x.problems.some((p) => p.waits === true) ? "was" : "could be"} written.`,
       ...(refused.length === 0 ? [] : ["Not written, to fix:", ...refused]),
       ...section("Also:", notesKept(x)),
     ].join("\n");
