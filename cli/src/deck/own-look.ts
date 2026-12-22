@@ -7,6 +7,7 @@ import { colourChanges, namesColours } from "./diff-colours.ts";
 import { outlineChanges } from "./diff-outline.ts";
 import { isMeasured, isWrittenOn } from "./facts.ts";
 import { boxSize, nameToken, newFont, newLink, newParas, pieceToken, type NewPieceAt } from "./new-piece.ts";
+import type { Worded } from "./piece-font.ts";
 import { linkIn } from "./piece-link.ts";
 
 /** The facts of a new line its copy does not come with: those a save sets on a piece of its kind, and the others. */
@@ -15,24 +16,23 @@ export function ownFacts(facts: readonly string[], above: PieceNode): { readonly
   return { set: own.filter((f) => isWrittenOn(f, above)), other: own.filter((f) => !isWrittenOn(f, above)) };
 }
 
-/** The steps that set `set`, of a line's `facts`, on the copy of `above` made at `p`; null where one names no value.
- *  `words`: the piece as typed, whose own words a typeface is set on. */
+/** The steps that set what the line `typed` gives of its own on the copy of `above` made at `p`; null where one names no value. */
 export function ownLook(
   p: NewPieceAt,
   at: At,
   usual: string | null,
   above: PieceNode,
-  facts: readonly string[],
+  typed: Worded,
   problems: Problem[],
-  words: PieceNode = above,
 ): Change[] | null {
+  const { facts } = typed;
   const { set } = ownFacts(facts, above);
   const target = { anchor: pieceToken(p.key), expect: nameToken(p.key), slide: p.slide };
   const found: Problem[] = [];
   const now = { ...above, facts: set };
   const out = [
     ...boxSize(p, now, found),
-    ...newFont(p, at, { ...words, facts: set }, found),
+    ...newFont(p, at, { ...typed, facts: set }, found),
     ...newParas(p, at, set, found),
     ...newLink(p, at, { ...above, facts }, linkIn(above.facts)),
     ...(set.some(namesColours)

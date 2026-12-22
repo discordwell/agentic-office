@@ -117,6 +117,12 @@ it("puts a card with a box of its own there, its words the lines under it, and l
   expect(now).toMatch(/ group "Jobs" · x 1\.00 y 2\.00 w 11\.20 h 3\.05$/mu);
 });
 
+it("takes an East Asian font on a card whose own words have such letters, though its neighbours' have none", async () => {
+  const s = await typed("  rectangle · x 1.00 y 3.80 w 3.60 h 1.25 · East Asian font SimHei", "    每天翻一次");
+  expect(s.exit, s.text).toBe(0);
+  expect(await reread(s.file, 1)).toMatch(/ rectangle · x 1\.00 y 3\.80 .*· font SimHei: \*\*每天翻一次/u);
+});
+
 it("adds a card with no box to the row, all of its words smaller together so that every card's fit", async () => {
   const s = await typed("  Orpine", "    Turn it each day so that it dries through");
   expect(s.exit).toBe(0);

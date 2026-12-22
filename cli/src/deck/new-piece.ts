@@ -11,7 +11,7 @@ import { noColon } from "./last-words.ts";
 import { untaken } from "./untaken.ts";
 import { asksPara, PARA_KEYS, PARA_LOOKS } from "./para-looks.ts";
 import { linkChanges, linkIn } from "./piece-link.ts";
-import { fontSet, fontsTyped, isFont, pieceWords } from "./piece-font.ts";
+import { fontSet, fontsTyped, isFont, pieceWords, type Worded } from "./piece-font.ts";
 
 /** The key a new piece is known by until its add has made it: its line in the agent's file. */
 export const pieceKey = (file: string, line: number): string => `${line}@${file}`;
@@ -89,7 +89,7 @@ export const newLink = (at: NewPieceAt, line: Change["at"], p: PieceNode, had = 
   );
 
 /** A new piece's `font X`, set once it is made, `of` its name; none without one. */
-export function newFont(at: NewPieceAt, line: Change["at"], p: PieceNode, problems: Problem[], of = "its"): Change[] {
+export function newFont(at: NewPieceAt, line: Change["at"], p: Worded, problems: Problem[], of = "its"): Change[] {
   const to = { anchor: pieceToken(at.key), expect: nameToken(at.key), slide: at.slide, after: at.key, of, words: pieceWords(p) };
   return fontsTyped(p.facts).flatMap((f) => fontSet(line, to, f, problems));
 }

@@ -74,7 +74,7 @@ function memberLook(
   at: At & { readonly line: number },
   group: PieceNode,
   above: PieceNode,
-  head: PieceHead,
+  { head, texts }: Card,
   problems: Problem[],
 ): Change[] | null {
   const typed = ownFacts(head.facts, above).other.filter((f) => !isFact(f) || !group.members.some((m) => m.facts.includes(f)));
@@ -86,7 +86,7 @@ function memberLook(
     return null;
   }
   const p = { file: c.file, line: at.line, slide: c.slide, key: pieceKey(c.file, at.line) };
-  return ownLook(p, at, c.usual, above, head.facts, problems);
+  return ownLook(p, at, c.usual, above, { ...head, paras: texts.map((text) => ({ text })) }, problems);
 }
 
 /** Inside the box, to the hundredth of an inch the folder prints. */
@@ -121,7 +121,7 @@ function boxedCopy(
     });
     return [];
   }
-  const look = memberLook(c, at, group, above, x.head, problems);
+  const look = memberLook(c, at, group, above, x, problems);
   if (look === null) return [];
   const grow = group.box !== null && !within(box, group.box);
   const words = x.texts.length === 0 ? "" : `: ${q(x.texts.join(" / "))}`;
@@ -185,7 +185,7 @@ export function rowAdds(c: RowCtx, base: PieceNode, now: PieceNode, problems: Pr
       });
       continue;
     }
-    const look = x.kind === null || above === undefined ? [] : memberLook(c, at, now, above, x.head, problems);
+    const look = x.kind === null || above === undefined ? [] : memberLook(c, at, now, above, x, problems);
     if (look === null) continue;
     const key = row.map((m) => m.anchor ?? "").join(",");
     const run = runs.get(key) ?? { row, cards: [] };

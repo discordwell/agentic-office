@@ -105,7 +105,7 @@ export function shapeCopy(c: CopyCtx, now: SlideDoc, p: PieceNode, problems: Pro
     c.slide,
   );
   const anchor = pieceToken(key);
-  const look = ownLook({ ...c, line: p.line, key }, at, c.usual, src, p.facts, problems, p);
+  const look = ownLook({ ...c, line: p.line, key }, at, c.usual, src, p, problems);
   if (look === null) return [];
   return [
     { ...copy, makes: key },

@@ -74,7 +74,7 @@ export function newShape(c: ShapeAt, at: At & { readonly line: number }, p: Piec
   const like = texts.length === 0 ? undefined : likeFor(c, p);
   if (like !== undefined) {
     const from = like.anchor ?? "";
-    const look = ownLook(place, at, null, like, p.facts, problems, p);
+    const look = ownLook(place, at, null, like, p, problems);
     const op = { targets: [{ anchor: from, expect: c.names?.get(from) ?? "" }], copy: { ...box, text: texts.length === 1 ? texts[0] : texts } };
     const add = change(at, `${aNamed(name)} added in the look of {${from}}${words}`, "deck.place", op, [from], c.slide);
     return look === null ? [] : [{ ...add, makes: key }, ...look, ...newBullets(place, at, lines, asCopied(like, c.looks?.bullets ?? new Map()), p.facts)];
@@ -84,7 +84,7 @@ export function newShape(c: ShapeAt, at: At & { readonly line: number }, p: Piec
   if (typeof colours === "string") return no(noColour(colours));
   const pt = facts.map((f) => TEXT_SIZE.exec(f)?.[1]).find((x) => x !== undefined);
   const rest = facts.filter((f) => !namesColours(f) && !/^text /u.test(f));
-  const look = ownLook(place, at, null, { ...p, facts: [] }, rest, problems);
+  const look = ownLook(place, at, null, { ...p, facts: [] }, { ...p, facts: rest }, problems);
   if (look === null) return [];
   const shape = {
     ...box,

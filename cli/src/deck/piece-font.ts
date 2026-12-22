@@ -48,8 +48,13 @@ export function scriptsOff(facts: readonly string[], was: readonly string[]): Sc
       });
 }
 
+/** A line's facts and its words, on it and under it. */
+export interface Worded extends Pick<PieceNode, "facts" | "text"> {
+  readonly paras: readonly { readonly text: string }[];
+}
+
 /** All of a piece's words, whose letters say which typefaces draw them. */
-export const pieceWords = (p: PieceNode): string => [p.text ?? "", ...p.paras.map((x) => x.text)].join("\n");
+export const pieceWords = (p: Worded): string => [p.text ?? "", ...p.paras.map((x) => x.text)].join("\n");
 
 /** The piece whose words take a typeface, `of` how the receipt names it, and `words`, all of them. */
 export interface FontOn {
