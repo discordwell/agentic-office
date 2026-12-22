@@ -33,36 +33,52 @@ function formatsPut({ doc }: Read): ReadonlyMap<number, Face> {
 
 const filled = (s: SheetModel): CellModel[] => s.cells.rowNumbers().flatMap((r) => s.cells.row(r).filter((c) => c.input.kind !== "empty" || c.formula !== null));
 
-/** The cells in it on each sheet a person sees, and the typeface most cells of the workbook have. */
-function putIn(read: Read): { readonly on: (readonly [SheetModel, CellModel[]])[]; readonly most: string; readonly face: Face } {
-  const put = formatsPut(read);
-  if (put.size === 0) return { on: [], most: "", face: "put" };
-  const faces = new Map<string, number>();
-  const on = read.model.sheets.flatMap((s) => {
-    const cells = filled(s);
-    for (const c of cells) {
-      const name = read.model.styles.classOf(c.xf)?.font.name ?? "";
-      faces.set(name, (faces.get(name) ?? 0) + 1);
-    }
-    const those = cells.filter((c) => put.has(c.xf));
-    return those.length === 0 || s.state !== "visible" ? [] : [[s, those] as const];
-  });
-  const all = on.flatMap(([, cells]) => cells.map((c) => put.get(c.xf)));
-  return { on, face: all.includes("put") ? "put" : "open", most: [...faces].filter(([name]) => name !== "").toSorted((a, b) => b[1] - a[1])[0]?.[0] ?? "" };
+/** One sheet's cells in it, and the typeface most of its other cells have. */
+interface Stray {
+  readonly sheet: SheetModel;
+  readonly cells: readonly CellModel[];
+  readonly beside: string;
 }
 
-/** The cells a change left in that serif, among cells of another typeface; one line a workbook. */
+const mostOf = (faces: ReadonlyMap<string, number>): string => [...faces].filter(([name]) => name !== "").toSorted((a, b) => b[1] - a[1])[0]?.[0] ?? "";
+
+/** The cells in it on each sheet a person sees, and the typeface most cells of the workbook have. */
+function putIn(read: Read): { readonly on: readonly Stray[]; readonly most: string; readonly face: Face } {
+  const put = formatsPut(read);
+  if (put.size === 0) return { on: [], most: "", face: "put" };
+  const all = new Map<string, number>();
+  const on = read.model.sheets.flatMap((sheet): Stray[] => {
+    const [cells, own] = [filled(sheet), new Map<string, number>()];
+    for (const c of cells) {
+      const name = read.model.styles.classOf(c.xf)?.font.name ?? "";
+      all.set(name, (all.get(name) ?? 0) + 1);
+      if (!put.has(c.xf)) own.set(name, (own.get(name) ?? 0) + 1);
+    }
+    const those = cells.filter((c) => put.has(c.xf));
+    return those.length === 0 || sheet.state !== "visible" ? [] : [{ sheet, cells: those, beside: mostOf(own) }];
+  });
+  return { on, face: on.some(({ cells }) => cells.some((c) => put.get(c.xf) === "put")) ? "put" : "open", most: mostOf(all) };
+}
+
+/**
+ * The cells a change left in that serif, among cells of another typeface; one line a workbook, with the typeface that
+ * the cells beside them have, and of the other sheets those where it is the same.
+ */
 export function strayFaces({ was, now }: BookLook): Finding[] {
   const { on, most, face } = putIn(now);
-  const [first, ...rest] = on;
+  const [first] = on;
   if (first === undefined || most === FACE || most === "" || (was !== null && putIn(was).on.length > 0)) return [];
-  const others = rest.reduce((n, [, cells]) => n + cells.length, 0);
-  const more = others === 0 ? "" : ` and ${others} cells on ${rest.length === 1 ? `sheet "${rest[0]?.[0].name ?? ""}"` : `${rest.length} more sheets`}`;
+  const own = ({ beside }: Stray): string => (beside === "" ? most : beside);
+  const wants = own(first);
+  const rest = on.slice(1).filter((s) => own(s) === wants);
+  const others = rest.reduce((n, { cells }) => n + cells.length, 0);
+  const more = others === 0 ? "" : ` and ${others} cells on ${rest.length === 1 ? `sheet "${rest[0]?.sheet.name ?? ""}"` : `${rest.length} more sheets`}`;
+  const where = `where ${wants === most ? "the workbook" : "the rest of the sheet"} is in ${wants}`;
   return [{
     key: "stray faces",
-    at: `${cellsOn(first[0].name, first[1].map((c) => c.at))}${more}`,
-    seen: face === "put" ? `show in ${FACE}, a serif, where the workbook is in ${most}: LibreOffice saves it so where a script set a font and named no typeface` : `have a font with no typeface named, and LibreOffice shows them in a serif where the workbook is in ${most}`,
-    fix: `Set ${most} on them, and name it in each font you set (openpyxl: Font(name="${most}", bold=True))`,
+    at: `${cellsOn(first.sheet.name, first.cells.map((c) => c.at))}${more}`,
+    seen: face === "put" ? `show in ${FACE}, a serif, ${where}: LibreOffice saves it so where a script set a font and named no typeface` : `have a font with no typeface named, and LibreOffice shows them in a serif ${where}`,
+    fix: `Set ${wants} on them, and name it in each font you set (openpyxl: Font(name="${wants}", bold=True))`,
     rank: 2,
   }];
 }
