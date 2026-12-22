@@ -45,7 +45,7 @@ function hook(name: string, event: Readonly<Record<string, unknown>>, env: NodeJ
 }
 const request = (prompt = "Tidy the lettings.", env: NodeJS.ProcessEnv = {}): Ran => hook("start.sh", { hook_event_name: "UserPromptSubmit", prompt }, env);
 const stop = (reply = "Done.", active = false): Ran => hook("stop.sh", { hook_event_name: "Stop", stop_hook_active: active, last_assistant_message: reply });
-const WHOLE = "The person has seen neither this nor your last answer: end with your whole reply to them, on the finished files and without a word about this check. What you leave, tell them as a fact about the file.";
+const WHOLE = "The person has seen neither this nor your last answer: end with your whole reply to them, on what the finished files hold and not on how they came to. What you leave, tell them as a fact about the file.";
 const QUIET = { exit: 0, text: "" };
 const MAYBE_OTHERS = "Some of this may be somebody else's change: leave that as it is.";
 const TABLE_GONE = `- the text: the table "Plot Rent North 240" after "The orchard is let by the season to one grower,…" is gone.`;
