@@ -3,8 +3,8 @@
 // language: a word and an exclamation mark are none. One that shows words is, where they open as such an error does.
 import type { OpenDocument } from "@agentic-office/contracts";
 import { attr, outermost, viewOf, type Named } from "../../core/index.ts";
-import { textContent, TOKEN } from "../../core/xml/index.ts";
 import { bookmarkOf, fieldsIn, type Field } from "./word-fields.ts";
+import { copied, over, spaced, tokensOf, wordsAt } from "./word-tokens.ts";
 
 /** The word such an error opens with, in the languages of Word and LibreOffice. */
 const WORD =
@@ -37,7 +37,6 @@ const SENTENCES = [
   "Fout! Bladwijzer niet gedefinieerd.",
   "Fout! Verwijzingsbron niet gevonden.",
 ] as const;
-const spaced = (t: string): string => t.replace(/[\s\u00a0\u202f]+/gu, " ").trim();
 const escaped = (t: string): string => t.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
 const WHOLE = new RegExp(SENTENCES.map(escaped).join("|"), "gu");
 const TAIL = new RegExp(`\\s¡?(?:${WORD})\\s?[!！]\\s*\\p{L}.*$`, "u");
@@ -61,35 +60,8 @@ export interface ErrorText {
   readonly beside: string;
 }
 
-/** The words of the paragraph at token `p`, a tab a space, those taken out left out, and a text box's on it. */
-function wordsAt(n: Named, p: number): string {
-  let out = "";
-  for (let i = p + 1; i < (n.t.pair[p] ?? p); i++) {
-    if (n.t.kind[i] !== TOKEN.start && n.t.kind[i] !== TOKEN.empty) continue;
-    if (n.name[i] === "w:p") i = n.t.pair[i] ?? i;
-    else if (n.name[i] === "w:t") out += textContent(n.t, i);
-    else if (n.name[i] === "w:tab" || n.name[i] === "w:br") out += " ";
-  }
-  return spaced(out);
-}
-
-const over = (n: Named, at: number, name: string): number => {
-  let up = n.t.parent[at] ?? -1;
-  while (up >= 0 && n.name[up] !== name) up = n.t.parent[up] ?? -1;
-  return up;
-};
-/** Whether token `at` stands in the copy of a drawing kept for older programs, which shows its words again. */
-const copied = (n: Named, at: number): boolean => over(n, at, "mc:AlternateContent") >= 0 && over(n, at, "mc:Choice") < 0;
-
 /** A paragraph that speaks of the error, as a guide to Word does, or quotes it. */
 const ABOUT = /\b(?:Word|F9|fields?)\b|["“„«'‘]\s*¡?(?:Error|Fehler|Erreur|Fout)/u;
-
-/** The tokens of a story's paragraphs. */
-function paragraphs(n: Named): number[] {
-  const out: number[] = [];
-  for (let i = 0; i < n.t.count; i++) if (n.t.kind[i] === TOKEN.start && n.name[i] === "w:p" && !copied(n, i)) out.push(i);
-  return out;
-}
 
 function errorsIn(n: Named, at: ErrorText["in"], marks: ReadonlySet<string>): ErrorText[] {
   const out: ErrorText[] = [];
@@ -101,7 +73,7 @@ function errorsIn(n: Named, at: ErrorText["in"], marks: ReadonlySet<string>): Er
     held.set(p, [...(held.get(p) ?? []), text]);
     out.push({ text, of: f.within === "TOC" ? "list" : "field", in: at, beside: spaced(wordsAt(n, p).replace(text, " ")) });
   }
-  for (const p of paragraphs(n)) {
+  for (const p of tokensOf(n, "w:p")) {
     const words = wordsAt(n, p);
     if (ABOUT.test(words)) continue;
     const of = held.get(p) ?? [];
