@@ -87,7 +87,7 @@ function foundText(name: string, { found, old, later }: Due, also: boolean): str
 async function dueText(p: Paths, name: string, session: string | null, { first, end, receipt = "", edited = false, reply = "" }: Say, at: At): Promise<string[]> {
   const faults = faultsDue(p, session).filter((f) => !isTold(f, reply));
   // Edits no save took make another file of it, which its save's hand-over looks at. A check that fails says nothing.
-  const check = edited ? NOTHING : await checkDue(p, at.env, at.limit).catch(() => NOTHING);
+  const check = edited ? NOTHING : await checkDue(p, session, at.env, at.limit).catch(() => NOTHING);
   const known = new Set(faults.map((f) => f.key));
   const due = { ...check, found: check.found.filter((f) => !known.has(f.key) && !isTold(f, reply)) };
   const all = faults.length + due.found.length;

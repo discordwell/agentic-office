@@ -20,11 +20,11 @@ afterEach(() => {
   for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true });
 });
 type Ao = (...args: string[]) => Promise<{ exit: number; text: string }>;
-/** ao in a session of its own, whose documents it lists in a folder of the test's. */
-function inSession(): Ao {
+/** ao in the session `id`, whose documents it lists in a folder of the test's. */
+function inSession(id = "others-test"): Ao {
   const data = mkdtempSync(join(tmpdir(), "ao-others-"));
   dirs.push(data);
-  return (...args) => runAo(args, { PATH: "", CLAUDE_CODE_SESSION_ID: "others-test", AO_DATA: data });
+  return (...args) => runAo(args, { PATH: "", CLAUDE_CODE_SESSION_ID: id, AO_DATA: data });
 }
 
 /** `file` opened, saved by somebody else as `theirs` stands, opened again, edited and saved. */
@@ -106,5 +106,19 @@ describe("a file that somebody else saved without a part of it while the work we
     ]);
     expect(held.text).not.toContain("Rates");
     expect((await ao("check", file)).text).toMatch(/^Fees\.xlsx against the file as somebody else last saved it, the worst first:\n- sheet "Slips", D2: [^\n]*$/u);
+  });
+
+  it("is another session's too, whose ao saved it: each is held for what its own saves did", async () => {
+    const [mine, theirs, file] = [inSession("mine"), inSession("theirs"), fees(false)];
+    await mine("open", file);
+    typed(file, /^D2: =B2\*C2.*$/mu, "D2: 100");
+    await theirs("save", file);
+    const held = await theirs("pending", "--session", "theirs");
+    expect(held.text).toContain("a typed number stands where the formula");
+    expect(held.text).not.toContain("somebody else");
+    typed(file, /\bEast\b/u, "West");
+    expect((await mine("save", file)).exit).toBe(0);
+    expect((await mine("check", file)).text).toBe("Fees.xlsx against the file as somebody else last saved it: nothing to mend found.");
+    expect((await mine("close", file)).exit).toBe(0);
   });
 });

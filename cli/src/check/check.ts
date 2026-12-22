@@ -7,6 +7,7 @@ import { brought, givenTo } from "@agentic-office/host/door";
 import { pathsOf, type Paths } from "@agentic-office/host/state";
 import type { Limit } from "../limit.ts";
 import { seedOf } from "../look.ts";
+import { sessionId } from "../sessions.ts";
 import type { Said } from "../verbs.ts";
 import { bookParts } from "./book.ts";
 import { copiesFor } from "./copy-of.ts";
@@ -73,10 +74,10 @@ const OPENED = "the file as ao open found it";
 const byExcel = (f: Finding): Finding =>
   f.key === "no stored values" ? { ...f, fix: "Open it in Excel and save it, or say in your reply that Excel fills them when it opens the file" } : f;
 
-/** The file as it was where no command names it: the last one that no save here wrote, as its folder
+/** The file as it was where no command names it: the last one that no save of this session wrote, as its folder
  *  keeps it, or a copy, which for a new file is that of the document it was made from, or of each it was joined from. */
 async function asItWas(p: Paths, env: NodeJS.ProcessEnv): Promise<readonly Old[]> {
-  const [given, opened] = [givenTo(p), seedOf(p)];
+  const [given, opened] = [givenTo(p, sessionId(env["CLAUDE_CODE_SESSION_ID"])), seedOf(p)];
   if (given !== null) return [{ bytes: given.bytes, said: given.later ? LATER : OPENED, own: true }];
   if (opened !== null) return [{ bytes: opened.bytes, said: OPENED }];
   return (await copiesFor(p.file, env)).map((c) => ({ bytes: bytesOf(c.path), said: c.said }));

@@ -16,7 +16,7 @@ import { deckNew } from "./deck/new.ts";
 import { deckUndo } from "./deck/undo.ts";
 import { deckClose, deckOpen, deckSave } from "./deck/verbs.ts";
 import { endedCall, marked } from "./ended.ts";
-import { brought } from "@agentic-office/host/door";
+import { brought, worksFor } from "@agentic-office/host/door";
 import { aoHost } from "@agentic-office/host/host";
 import { guideAsked } from "./guide-asked.ts";
 import { LIMIT_VAR, limitOf, type Limit } from "./limit.ts";
@@ -343,6 +343,7 @@ async function onStore(
   const start = performance.now();
   let said: Said;
   if (WORKS.has(verb)) noteSession(abs, env);
+  worksFor(sessionId(env["CLAUDE_CODE_SESSION_ID"]));
   const ended = await endedCall(abs);
   try {
     await brought([abs]);

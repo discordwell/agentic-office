@@ -28,14 +28,23 @@ interface Known {
   readonly version: VersionId;
   readonly via: Via;
   readonly actor: ToolActor | null;
+  /** The Claude Code session whose save wrote it; absent for a command of none, and for a version no save wrote. */
+  readonly by?: string;
 }
 const KnownSchema = z.array(
   z.strictObject({
     version: VersionIdSchema,
     via: z.enum(["seed", "tool", "person"]),
     actor: z.nullable(ToolActorSchema),
+    by: z.exactOptional(z.string()),
   }),
 );
+
+/** The Claude Code session this process's command runs in, null for one run by hand. */
+let working: string | null = null;
+export function worksFor(session: string | null): void {
+  working = session;
+}
 
 /** A kept version's file ends so, not in the format's own extension: nothing that looks for documents takes an old version for one. */
 const KEPT = ".kept";
@@ -56,23 +65,25 @@ const knownAt = (p: Paths): Known[] => readJson(join(p.versions, "versions.json"
 /** Every version of the document its state keeps. */
 export const keptVersions = (p: Paths): VersionId[] => knownAt(p).map((k) => k.version);
 
-/** The last version no save here wrote: a person's, else the seed. */
-const lastGiven = (known: readonly Known[]): Known | undefined => known.findLast((k) => k.via !== "tool");
+/** Whether a save of `session` wrote the version, or one that nothing says was another's. */
+const isOwn = (k: Known, session: string | null): boolean => k.via === "tool" && (k.by === undefined || session === null || k.by === session);
+/** The last version that no save of `session` wrote: a person's, another session's, else the seed. */
+const lastGiven = (known: readonly Known[], session: string | null): Known | undefined => known.findLast((k) => !isOwn(k, session));
 
-/** What the saves here are held against: the last version none of them wrote. */
+/** What a session's saves are held against: the last version none of them wrote. */
 export interface Given {
   readonly bytes: Uint8Array;
   /** Whether somebody else saved it so since the folder was first laid out. */
   readonly later: boolean;
 }
 
-/** Null where no save here wrote the file as it stands: what differs in it may be anybody's. */
-export function givenTo(p: Paths): Given | null {
+/** Null where no save of `session` wrote the file as it stands: what differs in it may be anybody's. */
+export function givenTo(p: Paths, session: string | null): Given | null {
   const known = knownAt(p);
-  const [version, given] = [versionAt(p.file), lastGiven(known)];
-  if (given === undefined || !known.some((k) => k.version === version && k.via === "tool")) return null;
+  const [version, given] = [versionAt(p.file), lastGiven(known, session)];
+  if (given === undefined || !known.some((k) => k.version === version && isOwn(k, session))) return null;
   const bytes = keptBytes(p, given.version);
-  return bytes === null ? null : { bytes, later: given.via === "person" };
+  return bytes === null ? null : { bytes, later: given.via !== "seed" };
 }
 
 /** Kept versions copied from one state to another, where each counts as one a save wrote: no person's change. */
@@ -204,9 +215,11 @@ export class DiskVersionDoor implements FileVersionDoor {
     return seed === undefined || bytes === null ? null : { version: seed.version, bytes };
   }
 
-  /** The versions a look and a check hold the file against, kept as long as the folder: the seed, and the last one no save here wrote. */
+  /** The versions a look and a check hold the file against, kept as long as the folder: the seed, and for each session the last one it did not write. */
   grounds(): VersionId[] {
-    return [this.#known.find((k) => k.via === "seed"), lastGiven(this.#known)].flatMap((k) => (k === undefined ? [] : [k.version]));
+    const sessions = new Set([null, ...this.#known.flatMap((k) => k.by ?? [])]);
+    const given = [...sessions].map((s) => lastGiven(this.#known, s));
+    return [this.#known.find((k) => k.via === "seed"), ...given].flatMap((k) => (k === undefined ? [] : [k.version]));
   }
 
   /** Removes every kept version but these. */
@@ -270,7 +283,7 @@ export class DiskVersionDoor implements FileVersionDoor {
     const unread = again ? null : unreadPart(new Uint8Array(readFileSync(this.#p.file)), input.bytes);
     if (unread !== null) throw new PartNotRead(this.#p.name, unread);
     if (this.#link !== null) await committed(this.#link, this.#p, input.baseVersion, input.bytes);
-    this.#keep({ version, via: input.via, actor: input.actor }, input.bytes);
+    this.#keep({ version, via: input.via, actor: input.actor, ...(working === null ? {} : { by: working }) }, input.bytes);
     writeAtomic(this.#p.file, input.bytes);
     return { committed: version };
   }

@@ -1,6 +1,6 @@
 // What ao check finds in what a session's saves made of a file, said once before the work is called done (hand-over.ts),
-// so that nobody has to know the command. It is held against the last version that no save here wrote: the file as it
-// was first laid out, or as somebody else saved it since. What they made of it, or another program did, is not said: it
+// so that nobody has to know the command. It is held against the last version that none of them wrote: the file as it
+// was first laid out, or as somebody else saved it since, another session too. What they made of it, or another program did, is not said: it
 // may be what they meant, and an agent told of it would undo a person's work. Only what no save looks for is, the
 // check's first part: a receipt says the rest. Each version is checked once, within a few seconds, and what does not come
 // out in them is not said: nobody asked for it.
@@ -60,9 +60,9 @@ const saveLooks = ({ key }: Finding): boolean =>
   /^(?:unshown|reference to nothing|unrecorded) /u.test(key) || (key.startsWith("gone ") && key.slice(5).split("|").every((t) => MARKED.test(t)));
 
 /** What the check finds that no hand-over said before; from now on it is said. */
-export async function checkDue(p: Paths, env: NodeJS.ProcessEnv, limit: Limit): Promise<Due> {
+export async function checkDue(p: Paths, session: string | null, env: NodeJS.ProcessEnv, limit: Limit): Promise<Due> {
   const [version, record] = [versionAt(p.file), recordOf(p)];
-  const given = record?.version === version ? null : givenTo(p);
+  const given = record?.version === version ? null : givenTo(p, session);
   if (given === null) return NOTHING;
   const dir = join(p.state, "as-it-was");
   const old = join(dir, p.name);
