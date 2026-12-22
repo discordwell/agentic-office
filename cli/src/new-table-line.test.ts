@@ -74,7 +74,7 @@ describe("a new table's own line above its new rows", () => {
     expect(grid).toEqual(["4680", "4680"]);
     expect(out.text).toContain("it took from its ⟦table⟧ line: fixed columns · widths 234 pt, 234 pt");
     expect(bodyLines(file)[0]).toMatch(
-      /^\{\w{6}\} \[fixed columns · widths 234 pt, 234 pt\] ⟦table · 3 rows × 2 columns/u,
+      /^\{\w{6}\} \[rows not split · fixed columns · widths 234 pt, 234 pt\] ⟦table · 3 rows × 2 columns/u,
     );
   });
 
