@@ -2,10 +2,12 @@
 // font, colour and size, of the paragraphs beside it where two of them look alike, else that most of the story's
 // paragraphs of that style with words carry where it goes (in a table cell or not); on a tie the look of the nearest
 // such paragraph above. One whose words the batch replaces (rewritten.ts) counts among the most, not as the nearest or
-// as one beside, and a new one beside it takes no guidance's colour. An empty paragraph gives none. A plain paragraph takes no look of a numbered one, whose
-// hanging indent holds its number, nor a paragraph with a number typed in it that of a plain one, where the style has
-// its own kind. A line that holds a tab takes tab stops and its tabs' look from the nearest tabbed line of its style
-// (tabLook). A contents list, the line over it and what stands out of the text by hand give none (unlike.ts).
+// as one beside, and a new one beside it takes no guidance's colour. A paragraph with no words gives none. A plain
+// paragraph takes no look of a numbered one, whose hanging indent holds its number, nor a paragraph with a number typed
+// in it that of a plain one, where the style has its own kind. A line that holds a tab takes tab stops and its tabs'
+// look from the nearest tabbed line of its style (tabLook). A contents list, the line over it and what stands out of
+// the text by hand give none, and under the first heading a cover gives its font alone, where the text has no such
+// line, and a line over that heading no spacing, indent or alignment that no other line has (unlike.ts).
 import type { PartName } from "@agentic-office/types";
 import {
   attr,
@@ -82,6 +84,10 @@ interface Sample {
   readonly run: readonly number[];
 }
 
+/** Whether a paragraph shows no words but spaces: one that only holds room between two others. */
+const blank = (b: WPara): boolean =>
+  b.pieces.every((x) => x.k === "mark" || (x.k === "text" && x.text.trim() === ""));
+
 function samplesOf(
   n: Named,
   blocks: readonly WBlock[],
@@ -94,8 +100,7 @@ function samplesOf(
       else if (b.k === "tbl") for (const r of b.rows) for (const c of r.cells) walk(c.blocks, true);
       else if (keep(b.styleId, cell) && b.mark?.kind !== "del" && b.mark?.kind !== "moveFrom") {
         const run = firstRun(n, b.at);
-        // An empty paragraph gives no look.
-        if (run < 0) continue;
+        if (run < 0 || blank(b)) continue;
         out.push({
           at: b.at,
           numbered: isNumbered(b),
@@ -256,7 +261,7 @@ export function tabLook(
   if (story === undefined) return null;
   const n = story.named;
   const def = wdoc.sheet.defaultParagraph;
-  const { contents } = unlike(wdoc, story, at);
+  const { contents } = unlike(wdoc, story, { at, after: true });
   const found = samplesOf(n, story.blocks, (id, cell) => cell === inCell && (id ?? def) === style)
     .filter((s) => !contents.has(s.at))
     .map((s) => {
@@ -308,7 +313,7 @@ export function usualLook(
   if (story === undefined) return { pPr: "", run: [], words: [] };
   const n = story.named;
   const def = wdoc.sheet.defaultParagraph;
-  const { contents, outstanding } = unlike(wdoc, story, spot.at);
+  const { contents, outstanding, front, cover } = unlike(wdoc, story, spot);
   const all = samplesOf(
     n,
     story.blocks,
@@ -324,21 +329,31 @@ export function usualLook(
   const found = ofKind(all.filter((s) => !outstanding.has(s.at)));
   // After the block at `at`, that block is the nearest above.
   const at = spot.after ? spot.at + 1 : spot.at;
-  const most = (els: (s: Sample) => readonly number[]): readonly number[] =>
+  const most = (
+    from: readonly Sample[],
+    els: (s: Sample) => readonly number[],
+  ): readonly number[] =>
     usual(
       n,
-      (near === null ? found : [near]).map((s) => ({ at: s.at, els: els(s) })),
+      (near === null ? from : [near]).map((s) => ({ at: s.at, els: els(s) })),
       at,
       spot.rewritten,
     );
-  const para = most((s) => s.para);
+  const look = (s: Sample): string => s.para.map((el) => source(n, el)).join("");
+  const shared = (s: Sample): boolean => found.some((x) => x !== s && look(x) === look(s));
+  const text = found.filter((s) => !cover.has(s.at));
+  const para = most(text.filter((s) => !front.has(s.at) || shared(s)), (s) => s.para);
   // Beside words that take the place of a form's guidance, which most cells may still hold, the text's own colour.
   const ink = spot.rewritten?.has(spot.at) === true ? textInk(inked(wdoc, story.blocks)) : null;
   const guidance = (el: number): boolean =>
     ink !== null &&
     n.name[el] === "w:color" &&
     isGuidanceInk(attr(n, el, "w", "val") ?? "auto", ink);
-  const run = most((s) => s.run).filter((el) => !guidance(el));
+  const run = (
+    text.length > 0
+      ? most(text, (s) => s.run)
+      : most(found, (s) => s.run.filter((el) => n.name[el] === "w:rFonts"))
+  ).filter((el) => !guidance(el));
   const words = (els: readonly number[]): string[] =>
     els.flatMap((el) => WORDS[n.name[el] ?? ""]?.((local) => attr(n, el, "w", local)) ?? []);
   return {
