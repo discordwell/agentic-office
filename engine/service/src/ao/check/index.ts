@@ -1,8 +1,8 @@
 // A file as it is now against the file as it was, whoever changed it: what a person would mind.
 export { errorTexts, type ErrorText } from "./error-texts.ts";
 export { bookAlone, bookChange, bookWorked, stuckCells, type BookChange } from "./book.ts";
-export { repairedIn } from "./book-repaired.ts";
 export { faintFindings } from "./book-faint.ts";
+export { unreadXml } from "./opens.ts";
 export { keepsASheet, sheetsNow, type BookRead } from "./book-things.ts";
 export { editsOf } from "./book-edits.ts";
 export { colsNow, rowsNow } from "./book-rows.ts";

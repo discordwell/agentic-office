@@ -9,10 +9,10 @@ import type { SheetModel, TableModel, WorkbookModel } from "../../core/sml/index
 import type { BookRead } from "./book-things.ts";
 import { cut, some, type Finding } from "./things.ts";
 
-const refused = (key: string, at: string, what: string, fix: string): Finding => ({ key: `refused ${key}`, at, seen: `Excel does not open this file as it is: ${what}`, fix, rank: 0 });
+export const refused = (key: string, at: string, what: string, fix: string): Finding => ({ key: `refused ${key}`, at, seen: `Excel does not open this file as it is: ${what}`, fix, rank: 0 });
 
-const kids = (t: XmlTokens, i: number, name: string): number[] => childElements(t, i).filter((k) => localName(tagName(t, k)) === name);
-const partsOf = (doc: OpenDocument, type: RegExp): { readonly name: string; readonly t: XmlTokens }[] =>
+export const kids = (t: XmlTokens, i: number, name: string): number[] => childElements(t, i).filter((k) => localName(tagName(t, k)) === name);
+export const partsOf = (doc: OpenDocument, type: RegExp): { readonly name: string; readonly t: XmlTokens }[] =>
   packageParts(doc).flatMap((p) => (p.xml !== null && type.test(p.contentType ?? "") ? [{ name: p.name, t: p.xml.tokens }] : []));
 
 const VALUE_FIRST = /<\/(?:\w+:)?v>\s*<(?:\w+:)?f[\s/>]/gu;

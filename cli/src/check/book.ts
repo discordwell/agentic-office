@@ -1,7 +1,7 @@
 // A workbook as it is now against the workbook as it was: what the engine's check finds in the two files, the faults a
 // save looks for in what it wrote, looked for in what changed, and what the change left untrue in words.
 import { bookPlaces, untrueIn } from "@agentic-office/service/ao";
-import { untrueFindings, bookAlone, bookChange, bookWorked, faintFindings, newErrors, type BookRead, type Finding } from "@agentic-office/service/ao/check";
+import { untrueFindings, bookAlone, bookChange, bookWorked, faintFindings, newErrors, unreadXml, type BookRead, type Finding } from "@agentic-office/service/ao/check";
 import { unvalued } from "@agentic-office/service/ao/xlsx";
 import { staleWorkedOut, type StaleWorked } from "@agentic-office/service/core/calc";
 import type { WorkbookModel } from "@agentic-office/service/core/sml";
@@ -24,7 +24,6 @@ import { plainNumbers } from "./book-number-form.ts";
 import { printed } from "./book-print.ts";
 import { programWords } from "./book-program-words.ts";
 import { rawDays } from "./book-raw-days.ts";
-import { repaired } from "./book-repaired.ts";
 import { edgesOver } from "./book-edge-texts.ts";
 import { strayFaces } from "./book-faces.ts";
 import { errorWords, unstyled } from "./book-resaved.ts";
@@ -32,7 +31,7 @@ import { shortSums } from "./book-short-totals.ts";
 import { textFigures } from "./book-text-figures.ts";
 import { givenBooks } from "./given.ts";
 import { foundBy, once, type BookLook, type Finder, type Part } from "./parts.ts";
-import { findingOf, unopened } from "./say.ts";
+import { findingOf, unread } from "./say.ts";
 
 /** The share of the call's time left that each evaluation of a workbook may take. */
 const SHARE = 3;
@@ -63,12 +62,13 @@ const holdsFormulas = (m: WorkbookModel): boolean =>
 const plainAt = (f: Finding): Finding => ({ ...f, at: f.at.replace(/ \((?:book|charts|format|names)\.md\)/gu, "") });
 
 /** The finders in files of their own, a line each. */
-const FINDERS: readonly Finder<BookLook>[] = [unprefixed, repaired, circles, shortSums, errorWords, unstyled, strayFaces, textFigures, rawDays, plainNumbers, programWords, cutSince, lowRows, edgesOver, printed];
+const FINDERS: readonly Finder<BookLook>[] = [unprefixed, circles, shortSums, errorWords, unstyled, strayFaces, textFigures, rawDays, plainNumbers, programWords, cutSince, lowRows, edgesOver, printed];
 
 /** The parts of a workbook's check. `old`: the workbook as it was, null where none is known. */
 export function bookParts(old: Uint8Array | null, bytes: Uint8Array, env: NodeJS.ProcessEnv, limit: Limit, joined = false): Part[] {
-  const now = modelOf(bytes);
-  if (typeof now === "string") return [() => [unopened("Excel", now)], () => [], () => [], () => [], () => []];
+  const opened = modelOf(bytes);
+  const now = typeof opened === "string" ? opened : (unreadXml(opened.doc) ?? opened);
+  if (typeof now === "string") return [() => [unread("Excel", now)], () => [], () => [], () => [], () => []];
   const read = old === null ? null : modelOf(old);
   const was = typeof read === "string" ? null : read;
   const change = once(() => (was === null ? bookAlone(now) : bookChange(was, now, joined)));

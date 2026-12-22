@@ -1,23 +1,22 @@
 // A workbook as it is now against the workbook as it was: what is gone from it, what reads or shows something else than
 // a person would expect, and, with none to go by, what is wrong in itself.
-import { sheetStatementText } from "@agentic-office/contracts";
 import { parseA1, type Area } from "@agentic-office/types";
 import type { CellModel, SheetModel, WorkbookModel } from "../../core/sml/index.ts";
-import { sheetPackageStatements } from "../../core/checks/sheet-package.ts";
-import { repairedLists } from "../../core/opc/index.ts";
+import { mainDocumentPart } from "../../core/index.ts";
 import { mends } from "../../core/sheet-write/mend.ts";
 import type { SheetEdit } from "../xlsx/edits.ts";
 import { blankFindings } from "./book-blanks.ts";
 import { editsOf } from "./book-edits.ts";
 import { colsNow, rowsNow, type RowMap } from "./book-rows.ts";
-import { refusedIn } from "./book-refused.ts";
+import { missedIn } from "./book-misses.ts";
+import { refused, refusedIn } from "./book-refused.ts";
 import { settingsLeft } from "./book-settings.ts";
 import { shiftedIn, stuckFormulas, type Sheets } from "./book-shifted.ts";
 import { rebuiltFindings } from "./book-rebuilt.ts";
 import { bookHolding, sheetsNow, type BookRead } from "./book-things.ts";
 import { cellFindings, staleFindings, valueless, type Worked } from "./book-values.ts";
 import { chartFindings } from "./charts-drawn.ts";
-import { MENDED, openFindings, packageFaults } from "./opens.ts";
+import { leadsNowhere, type Homes } from "./leads-nowhere.ts";
 import { goneFrom, goneSaid, type Finding, type Thing } from "./things.ts";
 
 /** The sheets of the old workbook that are none of the new one's, each one line for all it held. */
@@ -41,24 +40,23 @@ const reader = (m: WorkbookModel) => (ref: string): { readonly on: SheetModel; r
   return !p.ok || on === undefined ? null : { on, area: p.range };
 };
 
-/** What the next save of ao puts right by itself, whatever else it changes, of the parts of a workbook. */
-const mendedOf = (r: BookRead): string[] => mends(r.doc, r.model.sheets.flatMap((s) => s.part ?? [])).map((e) => e.part);
+/** The parts that draw a sheet's notes with names they do not declare, which Excel for Mac was seen to stop at. */
+const undeclared = ({ doc, model }: BookRead): Finding[] =>
+  mends(doc, model.sheets.flatMap((s) => s.part ?? []))
+    .filter(({ part }) => /\.vml$/iu.test(part))
+    .map(({ part }) => refused(`names ${part}`, "the notes of a sheet", `${part.slice(1)}, which draws them, uses names it does not declare`, "Open it with ao and save it with any change, which puts that right"));
 
-const bookFaults = (r: BookRead): string[] => [
-  ...packageFaults(r.doc),
-  ...sheetPackageStatements(r.doc, r.model).map(sheetStatementText),
-  ...repairedLists(r.doc).flatMap(({ name, detail }) => (/ sheetId /u.test(detail) ? [] : [`/${name}: ${detail}`])),
-  ...mendedOf(r).filter((part) => /\.vml$/iu.test(part)).map((part) => `${part} names prefixes it does not declare`),
-];
+const standing = (r: BookRead): Finding[] => [...refusedIn(r), ...undeclared(r), ...missedIn(r)];
+const homes = ({ doc, model }: BookRead): Homes => ({
+  doc,
+  homes: new Map([...model.sheets.flatMap((s) => (s.part === null ? [] : [[s.part, `sheet "${s.name}"`] as const])), [mainDocumentPart(doc), "the workbook"]]),
+});
 
-/** Whether the workbook opens cleanly, and what puts it right where it does not. */
+/** What keeps the workbook from opening, and what it names and does not hold, but for what the old one had too. */
 function opensFindings(was: BookRead | null, now: BookRead): Finding[] {
-  const byAo = new Set(mendedOf(now));
-  const fix = (faults: readonly string[]): string =>
-    faults.every((f) => byAo.has(/^[^\s:]+/u.exec(f)?.[0] ?? "")) ? "Open it with ao and save it with any change, which puts that right" : MENDED;
-  const stops = refusedIn(now);
-  const had = new Set(was === null || stops.length === 0 ? [] : refusedIn(was).map((f) => f.key));
-  return [...stops.filter((f) => !had.has(f.key)), ...openFindings("Excel", was === null ? null : bookFaults(was), bookFaults(now), fix)];
+  const stand = standing(now);
+  const had = new Set(was === null || stand.length === 0 ? [] : standing(was).map((f) => f.key));
+  return [...stand.filter((f) => !had.has(f.key)), ...leadsNowhere(was === null ? null : homes(was), homes(now))];
 }
 
 export interface BookChange {

@@ -1,8 +1,6 @@
 // A deck as it is now against the deck as it was: what is gone from the slides that stand. A slide taken out whole is
 // what people ask for and see.
-import { deckStatementText, type DeckStatement } from "@agentic-office/contracts";
-import { openFindings, packageFaults } from "./opens.ts";
-import { deckPackageStatements } from "../../core/checks/deck-package.ts";
+import { relationshipsOf } from "../../core/index.ts";
 import type { SlideModel } from "../../core/pml/index.ts";
 import { chartFindings } from "./charts-drawn.ts";
 import { besideFindings } from "./deck-beside.ts";
@@ -10,19 +8,38 @@ import { deckFonts } from "./deck-fonts.ts";
 import { droppedInMerging, editedOn, goneOf } from "./deck-lines.ts";
 import { lostLooks } from "./deck-lost-looks.ts";
 import { rebuiltFindings } from "./deck-rebuilt.ts";
-import { deckHolding, every, slideName, slideWords, type DeckRead } from "./deck-things.ts";
+import { bodyWords, deckHolding, every, slideName, slideWords, type DeckRead } from "./deck-things.ts";
+import { leadsNowhere, type Homes } from "./leads-nowhere.ts";
 import { slidesNow } from "./slide-pairs.ts";
-import { goneFrom, goneSaid, type Finding, type Thing } from "./things.ts";
+import { goneFrom, goneSaid, some, type Finding, type Thing } from "./things.ts";
 
-/** Not said: what PowerPoint opens without a word and many a deck comes with, as shapes that share an id and notes that do not lead back to their slide; a part of no type, which packageFaults names; and what nobody saw PowerPoint stop at, a slide's id below 256. */
-const UNSAID: ReadonlySet<string> = new Set(["deck.shape_id_duplicate", "deck.notes_link_broken", "deck.content_type_missing"]);
-const isSaid = (x: DeckStatement): boolean => !UNSAID.has(x.kind) && !(x.kind === "deck.slide_id_invalid" && x.why === "below_256");
-const faults = (base: DeckRead, r: DeckRead): string[] => [
-  ...packageFaults(r.doc),
-  ...deckPackageStatements(base, r).filter(isSaid).map(deckStatementText),
-];
-const opensIn = (was: DeckRead | null, now: DeckRead): Finding[] =>
-  openFindings("PowerPoint", was === null ? null : faults(was, was), faults(was ?? now, now));
+const homes = ({ doc, deck }: DeckRead): Homes => ({
+  doc,
+  homes: new Map([
+    ...deck.slides.flatMap((s) => [[s.part, slideName(deck, s)] as const, ...(s.notes === null ? [] : [[s.notes.part, `the notes of ${slideName(deck, s)}`] as const])]),
+    ...deck.masters.flatMap((m) => [[m.part, "the slide master"] as const, ...m.layouts.map((l) => [l.part, "the slide layouts"] as const)]),
+  ]),
+});
+
+/** What a deck lists and does not hold, by the ids of its slides, and slides drawn without their words for want of a layout. */
+function standing({ doc, deck }: DeckRead): Finding[] {
+  const ids = deck.slides.map((s) => s.key);
+  const twice = ids.find((id, i) => ids.indexOf(id) !== i);
+  const bare = deck.slides.filter((s) => every(s.pieces).some((p) => p.placeholder !== null && bodyWords(p.text) !== "") && !relationshipsOf(doc, s.part).some((r) => r.type.endsWith("/slideLayout")));
+  return [
+    ...(twice === undefined ? [] : [{ key: "slide id twice", at: "the file", seen: `ao cannot look at all of it, as two of its slides have one id, ${twice}`, fix: "Give each slide in ppt/presentation.xml an id of its own", rank: 0 as const }]),
+    ...bare.map((s) => ({ key: `no layout ${slideWords(s)}`, at: slideName(deck, s), seen: "it leads to no layout, and LibreOffice draws it without the words of its title and its text", fix: "Lead it to one of the deck's layouts", rank: 1 as const })),
+    ...deck.sections.flatMap((x) => {
+      const gone = x.slides.filter((id) => !ids.includes(id));
+      return gone.length === 0 ? [] : [{ key: `section ${x.name} ${gone.join(" ")}`, at: `the section "${x.name}"`, seen: `it lists ${gone.length === 1 ? `a slide that is` : `${gone.length} slides that are`} not in the deck, id ${some(gone.map(String))}`, fix: "Take that out of its list", rank: 2 as const }];
+    }),
+  ];
+}
+
+function opensIn(was: DeckRead | null, now: DeckRead): Finding[] {
+  const had = new Set(was === null ? [] : standing(was).map((f) => f.key));
+  return [...standing(now).filter((f) => !had.has(f.key)), ...leadsNowhere(was === null ? null : homes(was), homes(now))];
+}
 
 /** The arrows of a slide that end at a piece it has not. */
 function looseOn(s: SlideModel): number {

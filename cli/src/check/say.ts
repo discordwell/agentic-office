@@ -14,6 +14,15 @@ export const unopened = (program: string, why: string): Finding => ({
   rank: 0,
 });
 
+/** A workbook or a deck that ao cannot read, with why; whether its own program opens it nobody has seen. */
+export const unread = (program: string, why: string): Finding => ({
+  key: "not read",
+  at: "the file",
+  seen: `nothing in it was checked, as ao does not read it: ${why.replace(/^[a-z]+(?:_[a-z]+)+: /u, "")}`,
+  fix: `Mend that, and open it in ${program} to see that it opens`,
+  rank: 0,
+});
+
 /** A fault as a save's checks give it, as a finding. */
 export const findingOf = (f: StillFault): Finding => ({ key: f.key, at: f.at, seen: f.seen, fix: upper(f.fix), rank: rankOf(f.rank) });
 

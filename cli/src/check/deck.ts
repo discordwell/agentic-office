@@ -1,7 +1,7 @@
 // A deck as it is now against the deck as it was: what the engine's check finds in the two files, what its slides show
 // that they did not (deck-laid.ts), and what the change left untrue in words.
 import { pairedPlaces, untrueIn, wrongWritten } from "@agentic-office/service/ao";
-import { untrueFindings, cut, deckAlone, deckChange, type DeckRead, type Finding } from "@agentic-office/service/ao/check";
+import { untrueFindings, cut, deckAlone, deckChange, unreadXml, type DeckRead, type Finding } from "@agentic-office/service/ao/check";
 import { isAnother } from "../deck/another-deck.ts";
 import { deckSaid } from "../deck/deck-said.ts";
 import { DeckUnreadable } from "../deck/engine.ts";
@@ -20,7 +20,7 @@ import { readOf, SHOWN } from "./deck-shown.ts";
 import { twoMarks } from "./deck-two-marks.ts";
 import { bytesOf } from "./kinds.ts";
 import { foundBy, once, type DeckLook, type Finder, type Part } from "./parts.ts";
-import { unopened } from "./say.ts";
+import { unread } from "./say.ts";
 
 /** Slides as a person counts them, for the folder's files that a text names by their lines. */
 const bySlide = (text: string): string => text.replace(/slides\/0*(\d+)-\w+\.md(?: lines? \d+)?/gu, "slide $1").replace(/deck\.md(?: lines? \d+)?/gu, "the deck");
@@ -69,8 +69,9 @@ function shownFaults(shown: DeckLaid, was: DeckRead | null, env: NodeJS.ProcessE
 
 /** The parts of a deck's check. `old`: the deck as it was, null where none is known. */
 export function deckParts(old: Uint8Array | null, bytes: Uint8Array, env: NodeJS.ProcessEnv, limit: Limit, joined = false): Part[] {
-  const now = readOf(bytes);
-  if (typeof now === "string") return [() => [unopened("PowerPoint", now)], () => [], () => [], () => []];
+  const opened = readOf(bytes);
+  const now = typeof opened === "string" ? opened : (unreadXml(opened.doc) ?? opened);
+  if (typeof now === "string") return [() => [unread("PowerPoint", now)], () => [], () => [], () => []];
   const read = old === null ? null : readOf(old);
   const was = typeof read === "string" ? null : read;
   const laid = once(async () => {
@@ -93,7 +94,7 @@ export function deckParts(old: Uint8Array | null, bytes: Uint8Array, env: NodeJS
       }),
     async () => {
       const shown = await laid();
-      return shown instanceof DeckUnreadable ? [unopened("PowerPoint", shown.message)] : shownFaults(shown, was, env);
+      return shown instanceof DeckUnreadable ? [unread("PowerPoint", shown.message)] : shownFaults(shown, was, env);
     },
     async () => {
       const shown = await laid();
