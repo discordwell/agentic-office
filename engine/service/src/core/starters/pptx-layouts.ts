@@ -1,8 +1,9 @@
-// The deck starter's ten layouts, drawn for one theme: the cover and the section slide in the theme's treatment
-// (pptx-cover.ts), six content layouts whose titles share one top-anchored box and one mark, and an agenda and a dark
-// closing layout with the title down the left. The placeholders' places differ by theme only on the cover and the
-// section slide, so every theme's layouts carry the same names (pml/names.ts): a short text below a content placeholder
-// is its "takeaway", and the cover's short line above its title, in spaced capitals, is its "kicker".
+// The deck starter's twelve layouts, drawn for one theme: the cover and the section slide in the theme's treatment
+// (pptx-cover.ts), six content layouts whose titles share one top-anchored box and one mark, an agenda and a dark
+// closing layout with the title down the left, and a cover and a content slide that carry a photo (pptx-photo.ts). The
+// placeholders' places differ by theme only on the cover and the section slide, so every theme's layouts carry the same
+// names (pml/names.ts): a short text below a content placeholder is its "takeaway", and the cover's short line above its
+// title, in spaced capitals, is its "kicker".
 // USES says what each layout is for, and a read of a deck whose theme is a starter's prints it.
 import {
   artXml,
@@ -31,6 +32,7 @@ import {
 } from "./pptx-master.ts";
 import { contrast } from "../checks/sheet-look.ts";
 import { coverLayout, textPh, titlePh, type StarterLayout } from "./pptx-cover.ts";
+import { photoAside, photoCover } from "./pptx-photo.ts";
 import type { DeckThemeSpec, TitleMark } from "./pptx-themes.ts";
 
 /** What each layout is for, in the words a read prints after its name. */
@@ -46,6 +48,8 @@ export const USES: Readonly<Record<string, string>> = {
   "Title Only": "a title over shapes or a picture you place",
   Blank: "a picture or a diagram across the whole slide",
   Closing: "the last slide, dark: the ask or the decision, a numbered line or a card each",
+  "Photo Cover": "the cover with a photo filling its right half: `picture: photo.jpg`, `alt:` under it",
+  "Photo and Content": "a photo down the right side, and bullets or cards beside it",
 };
 
 /** One large figure and under it what it means, light on a dark block as wide as the content. */
@@ -78,6 +82,10 @@ function markArt(t: DeckThemeSpec): string {
   return artXml(20, "Title Mark", b, slot);
 }
 
+/** The title of a content layout, on the rule under it where the theme's mark is one. */
+const titleOf = (t: DeckThemeSpec): StarterPh =>
+  t.mark === "underline" ? titlePh(ON_RULE, "", 'type="title"', "b") : titlePh();
+
 /** A content layout: the title, its pieces, the footers; the theme's mark behind them. A title on a rule sits on it. */
 const content = (
   t: DeckThemeSpec,
@@ -92,7 +100,7 @@ const content = (
   background: null,
   art: [markArt(t), ...art],
   pieces: [
-    t.mark === "underline" ? titlePh(ON_RULE, "", 'type="title"', "b") : titlePh(),
+    titleOf(t),
     ...pieces,
     ...footerPhs(10, footer),
   ],
@@ -166,7 +174,7 @@ const closing = (t: DeckThemeSpec, footer: string | null): StarterLayout => ({
 const takeaway = (at: StarterBox, look: RunLook): StarterPh =>
   textPh(4, 'type="body" sz="quarter" idx="2"', at, plain(look));
 
-/** The ten layouts, in the master's order. Their names are the ones deck.slides' `add` takes. */
+/** The twelve layouts, in the master's order. Their names are the ones deck.slides' `add` takes. */
 export function layoutsOf(t: DeckThemeSpec, footer: string | null): StarterLayout[] {
   const right = { ...box(0.6, CONTENT_Y, HALF, CONTENT_H), x: SIDE + HALF + Math.round(0.4 * IN) };
   const figure = plain({ size: 11500, slot: onDark(t), font: "+mj", bold: true });
@@ -206,6 +214,8 @@ export function layoutsOf(t: DeckThemeSpec, footer: string | null): StarterLayou
     content(t, footer, "Title Only", "titleOnly", []),
     { name: "Blank", type: "blank", background: null, art: [], pieces: [] },
     closing(t, footer),
+    photoCover(t),
+    photoAside(markArt(t), titleOf(t), footer),
   ];
 }
 

@@ -13,12 +13,12 @@ const sizes = (xml: string): number[] => [...xml.matchAll(/ sz="(\d+)"/gu)].map(
 const placeSize = (layout: string, ph: RegExp): number | undefined => sizes(layout.split("<p:sp>").find((s) => ph.test(s)) ?? "")[0];
 
 describe("a new deck", () => {
-  it("has its line to remember and its cover's second line as large as its body text", async () => {
+  it("has its line to remember and its covers' second line as large as its body text", async () => {
     const { file } = await newDeck();
     const body = sizes(/<p:bodyStyle>.*?<\/p:bodyStyle>/su.exec(partOf(file, "/ppt/slideMasters/slideMaster1.xml"))?.[0] ?? "")[0];
     expect(body).toBe(24);
     expect(placeSize(layoutNamed(file, "Content and Takeaway"), /idx="2"/u)).toBe(body);
-    expect(placeSize(layoutNamed(file, "Title Slide"), /type="subTitle"/u)).toBe(body);
+    for (const cover of ["Title Slide", "Photo Cover"]) expect(placeSize(layoutNamed(file, cover), /type="subTitle"/u)).toBe(body);
     expect(placeSize(layoutNamed(file, "Section Header"), /type="body"/u)).toBe(body);
   });
 

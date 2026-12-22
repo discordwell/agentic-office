@@ -1,5 +1,5 @@
 // ao new on a deck: a new deck from the starter the typed tools' doc.create makes (one empty title slide on a master
-// of ten layouts, 16:9), or in another deck's look with no slide yet (core/starters/deck-like.ts), laid out as open
+// of twelve layouts, 16:9), or in another deck's look with no slide yet (core/starters/deck-like.ts), laid out as open
 // lays out any deck.
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { basename } from "node:path";
@@ -79,7 +79,7 @@ export async function deckNew(
   if (made !== null && faint !== null && existsSync(p.state)) keepLike(p, made, faint);
   const what =
     made === null || faint === null
-      ? `Made ${basename(file)}, a new deck of one empty title slide on a master of ten layouts.`
+      ? `Made ${basename(file)}, a new deck of one empty title slide on a master of twelve layouts.`
       : likeTold(basename(file), basename(like ?? ""), made, { turned: shown?.turned ?? 0, dimmed: faint.dimmed });
   return above([what], opened);
 }

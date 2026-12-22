@@ -1,4 +1,4 @@
-// A deck's starter: a 16:9 deck of one master with ten layouts in one of the starter themes (pptx-themes.ts,
+// A deck's starter: a 16:9 deck of one master with twelve layouts in one of the starter themes (pptx-themes.ts,
 // pptx-master.ts, pptx-layouts.ts), and one title slide whose kicker, title and subtitle placeholders are empty, as a
 // slide added from that layout is, written by the core's own writer from code. A new deck's first writes fill the title
 // slide and add slides from the layouts, which carry the slide number and the deck's footer; its tables take the
@@ -129,7 +129,7 @@ function parts(theme: DeckTheme, footer: string | null): readonly (readonly [str
   ];
 }
 
-/** A new deck: one empty title slide on a master of ten layouts, 16:9, in a starter theme, with a footer or none. */
+/** A new deck: one empty title slide on a master of twelve layouts, 16:9, in a starter theme, with a footer or none. */
 export function pptxStarter(
   theme: DeckTheme = DEFAULT_THEME,
   footer: string | null = null,
