@@ -38,9 +38,28 @@ export const imageOf = (bytes: Uint8Array): Image | null =>
 
 const paeth = (a: number, b: number, c: number): number => {
   const p = a + b - c;
-  const [pa, pb, pc] = [Math.abs(p - a), Math.abs(p - b), Math.abs(p - c)];
+  const pa = Math.abs(p - a);
+  const pb = Math.abs(p - b);
+  const pc = Math.abs(p - c);
   return pa <= pb && pa <= pc ? a : pb <= pc ? b : c;
 };
+
+/** A PNG's filters by their number, each undone in a row given the row above: a loop of its own each, as a picture has millions of bytes. */
+const FILTERS: readonly ((row: Uint8Array, above: Uint8Array, bpp: number) => void)[] = [
+  () => undefined,
+  (row, _, bpp) => {
+    for (let i = bpp; i < row.length; i++) row[i] = (row[i] ?? 0) + (row[i - bpp] ?? 0);
+  },
+  (row, above) => {
+    for (let i = 0; i < row.length; i++) row[i] = (row[i] ?? 0) + (above[i] ?? 0);
+  },
+  (row, above, bpp) => {
+    for (let i = 0; i < row.length; i++) row[i] = (row[i] ?? 0) + (((i < bpp ? 0 : (row[i - bpp] ?? 0)) + (above[i] ?? 0)) >> 1);
+  },
+  (row, above, bpp) => {
+    for (let i = 0; i < row.length; i++) row[i] = (row[i] ?? 0) + (i < bpp ? (above[i] ?? 0) : paeth(row[i - bpp] ?? 0, above[i] ?? 0, above[i - bpp] ?? 0));
+  },
+];
 
 /** `h` rows of `stride` bytes from `at` in the inflated data, their filters undone; null when the data ends early. */
 function unfiltered(
@@ -54,19 +73,10 @@ function unfiltered(
   let prev = new Uint8Array(stride);
   for (let y = 0; y < h; y++) {
     const from = at + y * (stride + 1);
-    if (from + stride + 1 > data.length) return null;
-    const filter = data[from] ?? 0;
+    const undo = FILTERS[data[from] ?? 0];
+    if (from + stride + 1 > data.length || undo === undefined) return null;
     const row = data.slice(from + 1, from + 1 + stride);
-    for (let i = 0; i < stride; i++) {
-      const [a, b, c] = [
-        i >= bpp ? (row[i - bpp] ?? 0) : 0,
-        prev[i] ?? 0,
-        i >= bpp ? (prev[i - bpp] ?? 0) : 0,
-      ];
-      const add = [0, a, b, (a + b) >> 1, paeth(a, b, c)][filter];
-      if (add === undefined) return null;
-      row[i] = ((row[i] ?? 0) + add) & 255;
-    }
+    undo(row, prev, bpp);
     out.push(row);
     prev = row;
   }
