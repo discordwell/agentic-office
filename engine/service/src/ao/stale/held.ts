@@ -2,7 +2,7 @@
 // save that called it by another word before.
 import type { CellAt, RangeAt } from "@agentic-office/types";
 import { formatA1 } from "@agentic-office/types";
-import { validationAt, valueOf } from "../../core/regions/index.ts";
+import { takes, validationAt, valueOf } from "../../core/regions/index.ts";
 import type { CellModel, SheetModel, WorkbookModel } from "../../core/sml/index.ts";
 import { soughtIn, type Sought } from "./sought.ts";
 
@@ -121,6 +121,8 @@ export function renamedIn(was: Lines, now: Lines, from: Sought, to: Sought): Ren
   });
   const [word] = new Set(words.filter((w) => w !== null && plain(w) !== ""));
   if (word == null || words.some((w) => w !== null && w !== word)) return null;
+  // =IF(B2>6,"Deep","Shallow") gives its other answer: no new name.
+  if (held.some((c) => c.formula?.stored.toLowerCase().includes(`"${word.toLowerCase()}"`))) return null;
   const before = was.having(from.line, { kind: "text", s: word }, false) ?? [];
   return before.length > 0 ? null : { word, all: words.length > 1 && !words.includes(null) };
 }
@@ -129,13 +131,18 @@ const STATE =
   /^(?:open|done|yes|no|ok|new|late|ready|sent|paid|due|draft|final|active|inactive|pending|live|lost|won|hold|on hold|in progress|to ?do|x|✓|✔|\p{L}+ed|not \p{L}+|offen|erledigt|bezahlt|fertig|ja|nein|neu|oui|non|payé|fait|sí|si|pagado|hecho|abierto|cerrado|klaar|betaald|open|gesloten|ge\p{L}+t)$/iu;
 const OF_STATES = /(?<!\p{L})(?:status|state|stage|phase|progress|done|paid|priority|result|outcome|stand|statut|état|estado|stato|erledigt|bezahlt)(?!\p{L})/iu;
 
-/** Whether the line is a column of states, by its header, its choices or its words. */
-export function ofStates(lines: Lines, line: RangeAt, words: readonly string[]): boolean {
-  const sheet = lines.sheet(line);
-  const headed = [line.top, line.top - 1].some((row) => {
-    const cell = sheet?.cells.get(row, line.left);
-    const v = cell === undefined ? null : valueOf(cell);
-    return v?.kind === "text" && OF_STATES.test(v.s);
-  });
-  return headed || words.some((w) => STATE.test(w)) || (sheet !== undefined && validationAt(sheet, line.bottom, line.left) !== null);
+/**
+ * Whether the cells that held the value go from one state to the next where they hold `word` now: by a header above
+ * them, by the words, or by a drop-down that offered both.
+ */
+export function ofStates(was: Lines, from: Sought, word: string): boolean {
+  const { sheet: key, left, top } = from.line;
+  const sheet = was.sheet(from.line);
+  const [first] = was.having(from.line, from.value, from.strict) ?? [];
+  if (sheet === undefined || first === undefined) return false;
+  const above = was.cells({ sheet: key, left, right: left, top: Math.max(1, top - 1), bottom: first.at.row - 1 });
+  const headed = above.map(valueOf).some((v) => v?.kind === "text" && OF_STATES.test(v.s));
+  const drop = validationAt(sheet, first.at.row, first.at.col);
+  const offered = drop !== null && takes(was.model, sheet, drop, { kind: "text", s: word }) !== false;
+  return headed || offered || [wordOf(from.value), word].some((w) => STATE.test(w));
 }

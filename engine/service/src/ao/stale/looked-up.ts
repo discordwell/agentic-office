@@ -6,6 +6,7 @@
 // A count of the cells that say "Open" comes to 0 when the last is done, so of a criterion only a word that every cell
 // of it left for one that was not in the list, and that no other formula looks for, is another name; a column of states
 // is never one. A lookup that found its word and does not is named wherever the word went.
+import type { RangeAt } from "@agentic-office/types";
 import { shownText, valueOf } from "../../core/regions/index.ts";
 import type { CellModel, WorkbookModel } from "../../core/sml/index.ts";
 import { lineKey, Lines, ofStates, plain, renamedIn, wordOf } from "./held.ts";
@@ -46,19 +47,24 @@ interface Lost {
 /** Why a formula that found what it looked for finds nothing since; null where the file does not show it. */
 function lostBy(was: Lines, now: Lines, from: Sought, s: Sought, known: ReadonlySet<string>): Pick<Lost, "word" | "by"> | null {
   const [old, own] = [wordOf(from.value), wordOf(s.value)];
+  // A formula that asks for another word than it did asks another thing.
+  if (old !== own && s.key === null && !s.strict) return null;
   if (old !== own && (now.having(s.line, from.value, s.strict) ?? []).length > 0) return { word: old, by: "label" };
   const renamed = renamedIn(was, now, from, s);
   if (renamed === null) return null;
   // A criterion's 0 can be right: see above.
-  const another = !known.has(`${lineKey(s.line)} ${renamed.word.toLowerCase()}`) && !ofStates(now, s.line, [old, renamed.word]);
+  const another = !known.has(`${laneOf(s.line)} ${renamed.word.toLowerCase()}`) && !ofStates(was, from, renamed.word);
   return s.strict || (renamed.all && another) ? { word: renamed.word, by: "line" } : null;
 }
+
+/** The column or the row a line is part of. */
+const laneOf = (r: RangeAt): string => (r.left === r.right ? `${r.sheet} column ${r.left}` : `${r.sheet} row ${r.top}`);
 
 /** What the work's changes left formulas looking for in vain. */
 function lostIn(was: Lines, now: Lines): Lost[] {
   const vain = now.sought.filter((s) => !isError(s.cell) && s.key?.formula == null && !now.finds(s));
   if (vain.length === 0) return [];
-  const known = new Set(now.sought.map((s) => `${lineKey(s.line)} ${wordOf(s.value).toLowerCase()}`));
+  const known = new Set(now.sought.map((s) => `${laneOf(s.line)} ${wordOf(s.value).toLowerCase()}`));
   const had = was.sought.filter((s) => was.finds(s));
   const at = Map.groupBy(had, (s) => cellKey(s.cell));
   const by = new Map(had.map((s) => [`${s.line.sheet} ${s.line.left} ${wordOf(s.value)}`, s]));
