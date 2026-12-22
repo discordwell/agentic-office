@@ -79,6 +79,7 @@ export function withoutLayersOff(doc: ObjectDoc, engine: EngineDoc): ShownDoc {
     pageCount: engine.pageCount,
     chars,
     objects: async (page) => (await engine.objects(page)).filter((o) => layerOf(o) === undefined),
+    ahead: (pages) => engine.ahead?.(pages),
     formFields: () => engine.formFields(),
     annots: (page) => engine.annots(page),
     render: (page, o) => engine.render(page, o),

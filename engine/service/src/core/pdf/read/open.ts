@@ -15,6 +15,7 @@ function byOwnPages(doc: ObjectDoc, engine: EngineDoc): EngineDoc {
     pageCount: at.filter((p) => p < engine.pageCount).length,
     chars: (i) => engine.chars(place(i)),
     objects: (i) => engine.objects(place(i)),
+    ahead: (pages) => engine.ahead?.(pages.map(place)),
     formFields: () => engine.formFields(),
     annots: (i) => engine.annots(place(i)),
     render: (i, o) => engine.render(place(i), o),

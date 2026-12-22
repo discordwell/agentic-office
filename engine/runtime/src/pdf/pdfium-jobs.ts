@@ -31,10 +31,18 @@ export type ObjectsAnswer = Awaited<ReturnType<EngineDoc["objects"]>>;
 export type FieldsAnswer = Awaited<ReturnType<EngineDoc["formFields"]>>;
 export type AnnotsAnswer = Awaited<ReturnType<EngineDoc["annots"]>>;
 
+/** All a page's reader asks of one page. */
+export interface PageAnswer {
+  readonly chars: CharsAnswer;
+  readonly objects: ObjectsAnswer;
+}
+
 export type PdfiumJob =
   | ({ readonly kind: "draw" } & DrawJob)
   | { readonly kind: "open"; readonly id: number; readonly pdf: Uint8Array }
   | { readonly kind: "chars" | "objects" | "annots"; readonly id: number; readonly page: number }
+  /** The characters and objects of `pages` in their order, as many as are read in a short while and one at least. */
+  | { readonly kind: "pages"; readonly id: number; readonly pages: readonly number[] }
   | { readonly kind: "fields"; readonly id: number }
   | {
       readonly kind: "render";
@@ -55,6 +63,7 @@ export type PdfiumReply =
   | { readonly kind: "gone" }
   | { readonly kind: "chars"; readonly chars: CharsAnswer }
   | { readonly kind: "objects"; readonly objects: ObjectsAnswer }
+  | { readonly kind: "pages"; readonly pages: readonly PageAnswer[] }
   | { readonly kind: "annots"; readonly annots: AnnotsAnswer }
   | { readonly kind: "fields"; readonly fields: FieldsAnswer }
   | { readonly kind: "png"; readonly png: Uint8Array }

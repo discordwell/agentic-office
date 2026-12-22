@@ -4,7 +4,7 @@
 import { serveWorker } from "@agentic-office/tools/worker-host";
 import { init, type WrappedPdfiumModule } from "@embedpdf/pdfium";
 import { drawPages, renderPage } from "./pdfium-draw.ts";
-import type { PdfiumJob, PdfiumReply } from "./pdfium-jobs.ts";
+import type { PageAnswer, PdfiumJob, PdfiumReply } from "./pdfium-jobs.ts";
 import { annots, chars, fields, objects, withPage, type OpenDoc } from "./pdfium-read.ts";
 
 let lib: WrappedPdfiumModule | null = null;
@@ -51,6 +51,20 @@ function close(l: WrappedPdfiumModule, id: number): PdfiumReply {
   return { kind: "closed" };
 }
 
+/** How long pages are read ahead in one call: past it the call answers with those it has. */
+const AHEAD_MS = 250;
+
+/** The first of `pages`, and those after it until the time is up. */
+function pagesOf(l: WrappedPdfiumModule, d: OpenDoc, pages: readonly number[]): PageAnswer[] {
+  const until = performance.now() + AHEAD_MS;
+  const out: PageAnswer[] = [];
+  for (const page of pages) {
+    out.push(withPage(l, d, page, (p) => ({ chars: chars(l, p), objects: objects(l, p) })));
+    if (performance.now() >= until) break;
+  }
+  return out;
+}
+
 /** The names of the functions the build exports. */
 const exported = (l: WrappedPdfiumModule): string[] =>
   Object.keys(l).filter((k) => typeof (l as unknown as Record<string, unknown>)[k] === "function");
@@ -88,6 +102,10 @@ export function handle(job: PdfiumJob): PdfiumReply {
     case "fields": {
       const d = docs.get(job.id);
       return d === undefined ? { kind: "gone" } : { kind: "fields", fields: fields(l, d) };
+    }
+    case "pages": {
+      const d = docs.get(job.id);
+      return d === undefined ? { kind: "gone" } : { kind: "pages", pages: pagesOf(l, d, job.pages) };
     }
     case "exports":
       return { kind: "exports", names: exported(l) };

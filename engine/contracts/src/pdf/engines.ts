@@ -64,6 +64,11 @@ export interface EngineDoc {
       readonly layers?: readonly string[];
     }[]
   >;
+  /**
+   * Says that the characters and the objects of these pages are asked next, in this order: a reader of a whole file has
+   * them read while it works on the pages before. Without it each page is read when it is asked.
+   */
+  ahead?(pages: readonly number[]): void;
   /** PDFium's own form layer. */
   formFields(): Promise<
     readonly {

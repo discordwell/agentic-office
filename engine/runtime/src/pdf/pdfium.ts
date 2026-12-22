@@ -3,6 +3,7 @@
 // and a document it held is opened again on its next call.
 import type { EngineDoc, PdfEngine } from "@agentic-office/contracts";
 import { workerHost, type WorkerHost } from "@agentic-office/tools/worker-host";
+import { pagesAhead } from "./pdfium-ahead.ts";
 import type { PdfiumJob, PdfiumReply } from "./pdfium-jobs.ts";
 
 export type { DrawJob, DrawReply, PdfiumJob, PdfiumReply } from "./pdfium-jobs.ts";
@@ -84,10 +85,14 @@ function engineDoc(
       );
     throw new Error(`PDFium answered ${reply.kind} where ${kind} was asked`);
   };
+  const ahead = pagesAhead(async (pages) => expect(await ask({ kind: "pages", id, pages }), "pages").pages);
   return {
     pageCount,
-    chars: async (page) => expect(await ask({ kind: "chars", id, page }), "chars").chars,
-    objects: async (page) => expect(await ask({ kind: "objects", id, page }), "objects").objects,
+    chars: async (page) =>
+      (await ahead.of(page))?.chars ?? expect(await ask({ kind: "chars", id, page }), "chars").chars,
+    objects: async (page) =>
+      (await ahead.of(page))?.objects ?? expect(await ask({ kind: "objects", id, page }), "objects").objects,
+    ahead: (pages) => ahead.read(pages),
     formFields: async () => expect(await ask({ kind: "fields", id }), "fields").fields,
     annots: async (page) => expect(await ask({ kind: "annots", id, page }), "annots").annots,
     render: async (page, o) =>
@@ -102,7 +107,10 @@ function engineDoc(
         }),
         "png",
       ).png,
-    close: () => void host.call({ kind: "close", id }, deadlineMs),
+    close: () => {
+      ahead.stop();
+      void host.call({ kind: "close", id }, deadlineMs);
+    },
   };
 }
 

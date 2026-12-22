@@ -189,9 +189,10 @@ export async function readPdf(
   const signatures = readSignatures(doc, fields);
   const tree = readStructTree(doc);
   const reads: PageRead[] = [];
-  const earlier = earlierRead(doc, parts.earlier ?? null);
+  const earlier = nodes.map(earlierRead(doc, parts.earlier ?? null));
+  engine.ahead?.(earlier.flatMap((r, i) => (r === null && i < engine.pageCount ? [i] : [])));
   for (const [i, node] of nodes.entries())
-    reads.push(earlier(node, i) ?? (await readPage(doc, engine, node, i)));
+    reads.push(earlier[i] ?? (await readPage(doc, engine, node, i)));
   keepReads(doc, reads);
   const known = columnsIn(reads.map((r) => r.seen));
   const found = reads.map((r) =>
