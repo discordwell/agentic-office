@@ -195,7 +195,7 @@ export const CLASH_AO: GuideLine = advice(
  * are tracked: a tracked fix is never silent, and the owner of a source file sees what an update changed.
  */
 export const TRACKED_AO: GuideLine = advice(
-  "Where edits are tracked, a fix in a part the request does not name may be made, not only proposed; a file you make something from is updated, when asked, tracked.",
+  "Where edits are tracked, a fix in a part the request does not name may be made; a file you make something from is updated, when asked, tracked.",
 );
 /**
  * Reviewers' copies merged by ao bring (cli/src/bring.ts), never by a script: it keeps each reviewer's own name, date
