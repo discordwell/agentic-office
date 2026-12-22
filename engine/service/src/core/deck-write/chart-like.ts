@@ -1,9 +1,12 @@
 // The look a new chart takes from a chart the deck holds: of its kind on the slide or the nearest slide, else of any
 // kind on the nearest. It takes that chart's legend, whether a value axis shows, and what it states of its texts, axes,
 // gridlines, data labels and series' colours (charts/taken-look.ts). With none in the deck, it keeps
-// its own look (chart-look.ts): a few bars labelled with no value axis, a legend for more than one series.
+// its own look (chart-look.ts): a few bars labelled with no value axis, a legend for more than one series. So does a
+// chart of a deck of ao's own starter, whose charts are of one look as they are: a few bars take no axis from a chart of
+// many.
 import { paletteOf, readChart, takenLook, type ChartRead, type Palette, type TakenLook } from "../charts/index.ts";
 import type { PartName } from "@agentic-office/types";
+import { starterSlide } from "../pieces/under-title.ts";
 import type { PieceModel, SlideModel } from "../pml/index.ts";
 import type { XmlTokens } from "../xml/tokenize.ts";
 import type { DeckWork } from "./work.ts";
@@ -40,6 +43,7 @@ function readOf(tokens: Tokens, p: PieceModel): { read: ChartRead; t: XmlTokens;
  * look of, which is on none of its slides (slide 0); null when neither holds one.
  */
 export function likeChart(w: DeckWork, slide: SlideModel, kind: string): LikeChart | null {
+  if (starterSlide(w.state.deck, slide)) return null;
   const slides = w.state.deck.slides;
   const palette = (part: PartName, t: XmlTokens): Palette => paletteOf(w.state.doc, part, t);
   const own = chartIn(slides, (part) => w.plan.tokens(part), slides.findIndex((s) => s.key === slide.key), kind, palette);
