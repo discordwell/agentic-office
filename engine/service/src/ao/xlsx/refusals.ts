@@ -94,6 +94,8 @@ const WORDS: { readonly [K in RefusalReason["code"]]?: (r: Of<K>) => string } = 
       .map((i) =>
         i.path.endsWith(".expect")
           ? `${i.problem}: change the line the folder shows for it, in place of adding a second`
+          : i.path.endsWith(".value")
+            ? `${i.problem}: a leading ' keeps it as text`
           : /tool|field/iu.test(i.expected)
             ? i.problem
             : `${i.problem}; ${i.expected}`,

@@ -1,11 +1,12 @@
 // What the receipt says of a typed number the saved cell does not show as it was typed: a sign the cell's own number
 // format leaves out or shows another for, £20 in a column of dollars, and text that may mean a number, 1 200 or
-// €1.200, which is stored as text and which a sum leaves out.
+// €1.200, which is stored as text and which a sum leaves out. And of a day before the first one a workbook
+// holds, which is stored as the words typed, as Excel stores it.
 import { columnLetters } from "@agentic-office/types";
 import type { SheetModel, WorkbookModel } from "../../core/sml/index.ts";
 import type { SheetEdit } from "./edits.ts";
 import { moneyMeant } from "./money.ts";
-import { shownText, valueText } from "./text.ts";
+import { beforeDays, shownText, valueText } from "./text.ts";
 import { numberMeant } from "./typed-number.ts";
 import { writtenCells, type WrittenCell } from "./written-cells.ts";
 
@@ -55,6 +56,18 @@ function numbersAsText(s: SheetModel, cells: readonly WrittenCell[]): string[] {
     : [`stored as text, so a sum leaves it out: ${all.slice(0, NAMED).join(", ")}${rest(all.length)}`];
 }
 
+/** The cells whose typed day is before the first one a workbook holds, with what its words do to a sum and a sort. */
+function daysAsWords(s: SheetModel, cells: readonly WrittenCell[]): string[] {
+  const all = cells.flatMap((w) =>
+    typeof w.value === "string" && beforeDays(w.value) ? [`${place(s, w)} ${w.value.trim()}`] : [],
+  );
+  return all.length === 0
+    ? []
+    : [
+        `stored as words, as a workbook's days begin on 1900-01-01, so a formula counts no days from them, a sum leaves them out, and a sort puts them after every date: ${all.slice(0, NAMED).join(", ")}${rest(all.length)}`,
+      ];
+}
+
 /** The receipt's lines for the typed numbers of a save's `written` edits; `named` gives each sheet's name in `after`. */
 export function typedSaid(
   after: WorkbookModel,
@@ -63,6 +76,6 @@ export function typedSaid(
 ): string[] {
   return after.sheets.flatMap((s) => {
     const cells = writtenCells(written.filter((e) => "sheet" in e && named(e.sheet) === s.name));
-    return [...signsKept(after, s, cells), ...numbersAsText(s, cells)];
+    return [...signsKept(after, s, cells), ...numbersAsText(s, cells), ...daysAsWords(s, cells)];
   });
 }

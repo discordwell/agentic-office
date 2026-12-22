@@ -10,6 +10,13 @@ export interface WrittenCell {
   readonly value: ValueInput | undefined;
 }
 
+/** What a set's line typed: a word written as text whatever its column holds (whole.ts) is still that word. */
+function typedBy(e: Extract<SheetEdit, { kind: "set" }>): ValueInput {
+  const v = e.value;
+  const word = typeof v === "object" && v !== null && "text" in v && !e.from.after.trimStart().startsWith("'");
+  return word ? v.text : v;
+}
+
 /** The cells the save set, filled or inserted with values, each once; `edits` are one sheet's. */
 export function writtenCells(edits: readonly SheetEdit[]): WrittenCell[] {
   const lines = edits.filter((e) => e.kind === "insert" || e.kind === "delete");
@@ -32,7 +39,7 @@ export function writtenCells(edits: readonly SheetEdit[]): WrittenCell[] {
         put(
           placed(row, "rows", e, lines),
           placed(col, "cols", e, lines),
-          e.kind === "set" ? e.value : undefined,
+          e.kind === "set" ? typedBy(e) : undefined,
         );
   }
   return [...out.values()];

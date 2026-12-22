@@ -45,7 +45,7 @@ function calendarOf(text: string): { readonly day: number; readonly time: number
     .map((x) => (x === undefined ? 0 : Number(x)));
   const day = Date.UTC(y, mo - 1, d);
   const back = new Date(day);
-  const real = back.getUTCMonth() === mo - 1 && back.getUTCDate() === d;
+  const real = back.getUTCFullYear() === y && back.getUTCMonth() === mo - 1 && back.getUTCDate() === d;
   return real && h <= 23 && mi <= 59 && s <= 59
     ? { day, time: (h * 3600 + mi * 60 + s) / 86_400 }
     : null;
@@ -72,12 +72,12 @@ export function readValue(v: ValueInput, date1904: boolean): ReadValue {
       ? { ok: true, value: { kind: "number", n: v.number, format: v.format } }
       : { ok: false, problem: "a number must be finite" };
   const n = dateSerial(v.date, date1904);
-  return n === null
-    ? {
-        ok: false,
-        problem: `"${v.date}" is not a date the workbook can hold, written 2027-04-01 or 2027-04-01T09:30`,
-      }
-    : { ok: true, value: { kind: "date", n, time: v.date.includes("T") } };
+  if (n !== null) return { ok: true, value: { kind: "date", n, time: v.date.includes("T") } };
+  const problem =
+    calendarOf(v.date) === null
+      ? `"${v.date}" is no date, written 2027-04-01 or 2027-04-01T09:30`
+      : `${v.date.replace("T", " ")} is before ${date1904 ? "1904-01-01" : "1900-01-01"}, the first day this workbook holds`;
+  return { ok: false, problem };
 }
 
 const EN_NUMBER = /^[-+]?(?:\$)?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?$|^[-+]?(?:\$)?\.\d+$/u;

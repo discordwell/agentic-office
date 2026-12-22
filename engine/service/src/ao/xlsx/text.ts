@@ -215,11 +215,20 @@ export type Typed =
 const ISO = /^(\d{4}-\d{2}-\d{2})(?:[ T](\d{1,2}:\d{2}(?::\d{2})?))?$/u;
 const CLOCK = /^(\d{1,2}):(\d{2})(?::(\d{2}))?$/u;
 
+/** The first day a workbook holds: Excel keeps an earlier one, typed, as its words. */
+const FIRST_DAY = "1900-01-01";
+/** Whether a text is a day, with a time or none, before the first day a workbook holds. */
+export const beforeDays = (s: string): boolean => {
+  const day = ISO.exec(s.trim())?.[1];
+  return day !== undefined && day < FIRST_DAY;
+};
+
 /** Text with no ' read as Excel's typing reads it: a number, money, a date, a time, a truth value, else text. */
 function typedValue(s: string): Typed {
   const t = s.trim();
   if (/^(true|false)$/iu.test(t)) return { kind: "value", value: t.toUpperCase() === "TRUE" };
   const iso = ISO.exec(t);
+  if (iso !== null && beforeDays(t)) return { kind: "text", value: s };
   if (iso !== null) {
     const [day = t, time] = [iso[1], iso[2]];
     return {
@@ -298,10 +307,12 @@ function groupedForm(s: string): string | null {
   return formatCode(bracket ? (decimals ? 39 : 37) : decimals ? 4 : 3, NO_FORMATS);
 }
 
+/** Whether a day, or a day and a time, `2026-01-05T09:30`, is one of the calendar and of a clock. */
 function validDate(iso: string): boolean {
   const [y, m, d] = iso.slice(0, 10).split("-").map(Number);
+  const [h = 0, min = 0, sec = 0] = iso.slice(11).split(":").map(Number);
   const day = new Date(Date.UTC(y ?? 0, (m ?? 1) - 1, d ?? 1));
-  return day.getUTCMonth() === (m ?? 1) - 1 && day.getUTCDate() === d;
+  return day.getUTCMonth() === (m ?? 1) - 1 && day.getUTCDate() === d && h < 24 && min < 60 && sec < 60;
 }
 
 /** A formula's text before its ` → value`, the arrow outside any quoted string. */

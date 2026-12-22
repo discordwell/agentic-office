@@ -42,6 +42,12 @@ const invalid = (path: string, problem: string, expected: string): RefusalReason
   issues: [{ path, problem, expected, didYouMean: null }],
 });
 
+/** A refusal of a value of item `k`, with the item's place in the call before its path, so the item is named. */
+const inItem = (r: RefusalReason, k: number): RefusalReason =>
+  r.code === "invalid_input"
+    ? { ...r, issues: r.issues.map((i) => ({ ...i, path: `cells[${k}].${i.path}` })) }
+    : r;
+
 function columnName(col: Column, at: CellAt): string {
   const header = col.profile?.header ?? null;
   return header === null ? columnLetters(at.col) : `${columnLetters(at.col)} "${header}"`;
@@ -304,7 +310,7 @@ export function planSet(ctx: PlanContext, op: SetCells, id: OpId): Planned {
         // The cell sent was read as empty, or as what it holds unseen, where the merge shows its first cell's value.
         const unread = "code" in w && w.code === "expected_value_mismatch" && merged.range !== item.at;
         if (unread) return refuse(innerMerge(ctx, sheet, { ...at, row: item.at.top, col: item.at.left }));
-        if ("code" in w) return refuse(w);
+        if ("code" in w) return refuse(inItem(w, k));
         writes.push(w);
       }
   }
