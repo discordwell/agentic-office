@@ -4,7 +4,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Paths } from "@agentic-office/host/state";
-import { namesPlace, startsBlock } from "@agentic-office/service/ao/deck";
+import { blockHeads } from "@agentic-office/service/ao/deck";
 import { numbered, openedSaid, size, within, type Shown } from "../open-print.ts";
 import type { Said } from "../verbs.ts";
 import { workingLine } from "../working.ts";
@@ -83,14 +83,14 @@ export const deckOpened = (p: Paths, layout: Layout, ...first: readonly string[]
 /**
  * A new slide's run of lines re-formed for the slide its add made, as the parser read it (new-lines.ts underBlocks): a
  * placeholder's line that starts a block (`content: pieces · row`) is that block's line, but one of words alone
- * (`subtitle: pieces`), which stays as written; a line written at the left
- * edge that starts no block, and every line after it up to one that does, goes one level in.
+ * (`subtitle: pieces`), which stays as written; a line written at the left edge that starts no block (`heads`, by
+ * number), and every line after it up to one that does, goes one level in. `first`: the run's first line's number.
  */
-function asMade(run: readonly string[], places: ReadonlySet<string>): string[] {
+function asMade(run: readonly string[], first: number, heads: ReadonlySet<number>): string[] {
   let under = false;
   return run.map((l, i) => {
     const left = /^\S/u.test(l);
-    if (i === 0 || (left && (startsBlock(l, places) || namesPlace(l)))) {
+    if (i === 0 || heads.has(first + i)) {
       under = false;
       const [, name = "", form] = /^([A-Za-z][\w ]*): ((?:pieces|chart|drawing)\b.*)$/u.exec(l) ?? [];
       return form === undefined || takesWords(name) ? l : form;
@@ -123,7 +123,7 @@ function withSettings(fresh: string, mine: string, lines: readonly number[]): st
  * fresh line with its anchor (a piece's line laid onto it, kept-line.ts, against `base`, the file the folder showed),
  * any other after the fresh line holding the anchor nearest above it in the agent's file, a run of lines in their
  * order; an anchored line the agent wrote under another piece (`moved`) goes there too, out of the fresh line's place.
- * With `made`, the deck's placeholder names, the agent's file was a new slide's, whose lines hold no anchor
+ * With `made`, the lines that start its blocks, the agent's file was a new slide's, whose lines hold no anchor
  * but a new piece's the save made: a run in the block of such a piece, or under a placeholder the slide's add filled,
  * goes with that piece; the others after the slide's pieces, before its notes, in the form of the slide its add made.
  */
@@ -132,7 +132,7 @@ function withKept(
   mine: string,
   lines: readonly number[],
   base: string,
-  made: ReadonlySet<string> | null,
+  made: ReadonlySet<number> | null,
   moved: ReadonlySet<string>,
 ): string {
   const out = fresh.replace(/\n$/u, "").split("\n");
@@ -148,14 +148,17 @@ function withKept(
   }
   const anchored = made === null ? agent : placesAnchored(out, agent);
   for (const run of runs) {
-    if (made !== null && !withPiece(out, agent, anchored, run.first)) {
+    if (made !== null && !withPiece(out, agent, anchored, run.first, made)) {
       const notes = out.findIndex((x) => /^notes\b/u.test(x));
-      out.splice(notes < 0 ? out.length : notes, 0, ...asMade(run.lines, made));
+      out.splice(notes < 0 ? out.length : notes, 0, ...asMade(run.lines, run.first, made));
       continue;
     }
     let after = -1;
-    for (const [i, l] of run.lines.entries())
-      after = placeKept(out, anchored, shown, run.first + i, l, after, moved);
+    for (const [i, l] of run.lines.entries()) {
+      // A new slide's line typed at the left edge under its piece's goes under it, as it was read.
+      const under = made !== null && !made.has(run.first + i) && /^\S/u.test(l) ? `  ${l}` : l;
+      after = placeKept(out, anchored, shown, run.first + i, under, after, moved);
+    }
   }
   return `${out.join("\n")}\n`;
 }
@@ -174,14 +177,9 @@ function anchorsOf(l: string): string[] {
 const shares = (anchors: readonly string[], l: string): boolean =>
   anchorsOf(l).some((x) => anchors.includes(x));
 
-/** The index of the line that heads agent's line n's block: the last line at the left edge at or above it. */
-function headAt(agent: readonly string[], n: number): number {
-  for (let k = n - 1; k >= 0; k--) {
-    const l = agent[k] ?? "";
-    if (l.trim() !== "" && !/^\s/u.test(l)) return k;
-  }
-  return -1;
-}
+/** The index of the line that heads agent's line n's block: the last of `heads`, which start one, at or above it. */
+const headAt = (agent: readonly string[], n: number, heads: ReadonlySet<number>): number =>
+  agent.findLastIndex((_, k) => k < n && heads.has(k + 1));
 
 /**
  * A new slide's file with each placeholder's line (`content: chart column`) given the anchor of the placeholder the
@@ -206,8 +204,9 @@ function withPiece(
   agent: readonly string[],
   anchored: readonly string[],
   n: number,
+  heads: ReadonlySet<number>,
 ): boolean {
-  const k = headAt(agent, n);
+  const k = headAt(agent, n, heads);
   const a = k < 0 ? [] : anchorsOf(anchored[k] ?? "");
   if (a.length === 0 || !out.some((x) => shares(a, x))) return false;
   return k < n - 1 || anchorsOf(agent[k] ?? "").length > 0;
@@ -352,7 +351,6 @@ export function keptFiles(
   const fileOfSlide = new Map(layout.base.slides.map((s) => [s.anchor, s.file] as const));
   const laidOf = (f: string): string | undefined =>
     fileOfSlide.get(sent.made.get(f) ?? headIn(now.get(f) ?? "") ?? "");
-  const places = new Set(Object.values(base.layouts).flat());
   for (const [file, lines] of keptLinesOf(ats)) {
     const mine = now.get(file);
     if (mine === undefined) continue;
@@ -391,7 +389,7 @@ export function keptFiles(
           mine,
           lines,
           base.files[file] ?? "",
-          made === undefined ? null : places,
+          made === undefined ? null : blockHeads(mine, base.layouts),
           movedAnchors(mine, base.files[file] ?? "", knownOf(base)),
         ),
       );

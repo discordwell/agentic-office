@@ -13,7 +13,7 @@ import {
   wordsIn,
 } from "./parse-line.ts";
 import { boxLines, draftPara, noteLines, type DraftPara } from "./marks.ts";
-import { underBlocks, type Line } from "./new-lines.ts";
+import { holderOf, underBlocks, type Line } from "./new-lines.ts";
 import { allPieces } from "./tree.ts";
 import type {
   CellNode,
@@ -86,6 +86,8 @@ interface Draft {
   items: { fields: { key: string; value: string; line: number }[]; line: number }[];
   /** A pieces block, whose children are its items. */
   readonly pieces: boolean;
+  /** Whether the piece holds no words, so that a line that sets something of it does so at any depth under it. */
+  readonly wordless: boolean;
   /** A new drawing's lines of SVG, which its children are; null for any other piece. */
   readonly drawn: { text: string; line: number }[] | null;
 }
@@ -113,15 +115,16 @@ function child(draft: Draft, lines: readonly Line[], k: number, d: number, known
     flag(draft, l, d);
     return 1;
   }
-  if (l.depth === d + 1 && l.s.startsWith("alt title:")) {
+  const own = l.depth === d + 1 || draft.wordless;
+  if (own && l.s.startsWith("alt title:")) {
     draft.altTitle = { text: lineTail(l.s.slice(10).trimStart()), line: l.n };
     return 1;
   }
-  if (l.depth === d + 1 && l.s.startsWith("alt:")) {
+  if (own && l.s.startsWith("alt:")) {
     draft.alt = { text: lineTail(l.s.slice(4).trimStart()), line: l.n };
     return 1;
   }
-  const alt = draft.chart === null || l.depth !== d + 1 ? null : altIn(l.s);
+  const alt = draft.chart === null ? null : altIn(l.s);
   if (alt !== null) {
     draft.alt = { text: alt, line: l.n };
     return 1;
@@ -135,7 +138,7 @@ function child(draft: Draft, lines: readonly Line[], k: number, d: number, known
     if (!isHeadRule(draft.rows, cells)) draft.rows.push({ cells, line: l.n });
     return 1;
   }
-  if (draft.chart !== null && l.depth === d + 1 && chartLine(draft.chart, l)) return 1;
+  if (draft.chart !== null && chartLine(draft.chart, l)) return 1;
   if (draft.pieces) return item(draft, l);
   const m = ANCHORED.exec(l.s);
   if (m !== null && known.pieces.has(m[1] ?? "")) {
@@ -220,6 +223,7 @@ function pieceOf(block: readonly Line[], known: Known): PieceNode {
     members: [],
     items: [],
     pieces: isA(head, "pieces"),
+    wordless: ["table", "chart", "picture", "drawing"].includes(holderOf(first.s) ?? ""),
     drawn: isA(head, "drawing") ? [] : null,
   };
   for (let k = 0; k < rest.length;) k += child(draft, rest, k, first.depth, known);
@@ -256,6 +260,7 @@ function notesOf(block: readonly Line[], known: Known): Notes {
     members: [],
     items: [],
     pieces: false,
+    wordless: false,
     drawn: null,
   };
   for (let k = 0; k < rest.length;) k += child(draft, rest, k, 0, known);
@@ -297,6 +302,15 @@ function madeUp(block: readonly Line[], rest: string, name: string, known: Known
   if (first === undefined || known.anchors?.has(name) !== false || FOOT.test(rest)) return null;
   const piece = pieceOf([{ ...first, s: rest }, ...under], known);
   return piece.kind === "placeholder" && piece.box === null && piece.badBox === null ? null : { ...piece, called: name };
+}
+
+/** The lines of a new slide's file that start a block as it is read, by number: its places, its pieces and its notes. */
+export function blockHeads(text: string, layouts: Readonly<Record<string, readonly string[]>>): ReadonlySet<number> {
+  const [head, ...rest] = linesOf(text);
+  if (head === undefined) return new Set();
+  const { lines } = underBlocks(rest, headOf(head.s).layout ?? "", layouts);
+  const under = new Set(lines.filter((l) => l.depth > 0).map((l) => l.n));
+  return new Set(lines.filter((l) => l.depth === 0 && !under.has(l.n)).map((l) => l.n));
 }
 
 /** The layouts whose lines are counted, by the names ao's own starter gives them. */

@@ -2,8 +2,10 @@
 // are the words of the block above them. A placeholder is named as the layout names it, in capitals too. A common name
 // for a place of words that the layout does not have, `text:` or `body:`, is the layout's one open place for them, and so
 // are lines with no name under a title that has its words; any other name written like a place's starts a block of its
-// own, which the slide then refuses by the places it has.
+// own, which the slide then refuses by the places it has. A piece's own lines, a table's rows, what a chart, a drawing
+// or a picture is given, are its own at whatever depth they are typed: a chart's `title:` is no slide's title.
 import { isArrowLine } from "./arrow-line.ts";
+import { chartDraft, chartLine } from "./parse-chart.ts";
 import { holdsBox } from "./parse-line.ts";
 import type { ReadAs } from "./tree.ts";
 
@@ -38,9 +40,51 @@ const NO_WORDS = /^(?:title|picture|chart|table|clip art|diagram|media|date|foot
 const PIECE_KEY = /^(?:alt|alt title|categories|legend|labels|text size|number format|values as|(?:second )?value axis|gridlines|data labels|axes|series|[\w ]+ axis title)$/u;
 
 /** Whether a line starts with a name written as a layout writes a place's: one or two words in small letters, or numbered. */
-export function namesPlace(s: string): boolean {
+function namesPlace(s: string): boolean {
   const name = NAME.exec(s)?.[1] ?? "";
   return /^[a-z]+(?: [a-z]+)?(?: \d+)?$/u.test(name) && !PIECE_KEY.test(name);
+}
+
+/** The pieces that hold lines of their own, none of them words: a group is what a drawing or a pieces block became. */
+export type Holder = "table" | "chart" | "picture" | "drawing" | "pieces" | "group";
+const HOLDER =
+  /^(?:\{[a-z0-9]+\} )?(?!(?:text box|title|subtitle|notes)\b)(?:[A-Za-z][\w ]*(?: · [^:]*)?: |[A-Za-z][\w ]* · )?(table|chart|picture|drawing|pieces|group)\b/u;
+const ALT = /^alt(?: title)?:/u;
+const TITLE = /^title:/u;
+
+/** What a line at the left edge starts that holds such lines, alone, in the placeholder it names or as the folder shows it. */
+export const holderOf = (s: string): Holder | null => (HOLDER.exec(s)?.[1] ?? null) as Holder | null;
+
+/** Whether a line sets something of such a piece, whatever else it could be: a chart's `title:` is named apart. */
+export function setsOf(kind: Holder, s: string): boolean {
+  if (ALT.test(s)) return true;
+  if (kind === "table") return s.startsWith("|");
+  if (kind === "drawing") return s.startsWith("<");
+  if (kind === "pieces") return s.startsWith("- ");
+  return kind === "chart" && !TITLE.test(s) && chartLine(chartDraft(), { n: 0, depth: 0, s });
+}
+
+/**
+ * Reads the lines at the left edge under the pieces that hold them, asked of each line of a slide in its order, `next`
+ * the line after it: the piece whose own line it is, null for any other. A `title:` under a chart with none is the
+ * chart's where the slide has its title, or where more of the chart follows.
+ */
+export function ownLines(): (l: Line, next: string) => Holder | null {
+  let [kind, titled, named]: [Holder | null, boolean, boolean] = [null, false, false];
+  return (l, next) => {
+    const title = kind === "chart" && !titled && TITLE.test(l.s);
+    if (l.depth > 0) {
+      titled ||= title;
+      return null;
+    }
+    if (kind !== null && (setsOf(kind, l.s) || (title && (named || setsOf(kind, next))))) {
+      titled ||= title;
+      return kind;
+    }
+    if (/^(?:\{[a-z0-9]+\} )?title\b/u.test(l.s)) named = true;
+    [kind, titled] = [holderOf(l.s), false];
+    return null;
+  };
 }
 
 type Layouts = Readonly<Record<string, readonly string[]>>;
@@ -112,8 +156,9 @@ export function underBlocks(
   let open = openPlace(lines, own);
   let above: Block | null = null;
   let shift = 0;
-  for (const l of lines) {
-    const read: Read = l.depth > 0 ? { s: null } : readEdge(l.s, above, open, own, all);
+  const mine = ownLines();
+  for (const [i, l] of lines.entries()) {
+    const read: Read = mine(l, lines[i + 1]?.s ?? "") !== null || l.depth > 0 ? { s: null } : readEdge(l.s, above, open, own, all);
     if (read.s !== null) {
       above = { name: NAME.exec(read.s)?.[1] ?? "", under: underOf(read.s) };
       shift = 0;
@@ -125,7 +170,7 @@ export function underBlocks(
     }
     if (read.s !== null && read.typed !== null) continue;
     if (l.depth === 0 && above !== null) shift = 1;
-    out.push({ ...l, depth: l.depth + shift });
+    out.push({ ...l, depth: l.depth === 1 && ALT.test(l.s) ? 1 : l.depth + shift });
   }
   return { lines: out, readAs };
 }
