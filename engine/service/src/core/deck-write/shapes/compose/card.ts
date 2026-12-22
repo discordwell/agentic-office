@@ -25,7 +25,10 @@ export interface Look {
   readonly markerLeft: boolean;
   /** A card of a column: a list's row, with slimmer padding above and below. */
   readonly list: boolean;
-  /** A wide list's row sets its heading in a column this wide beside its text (needs.ts); 0: above it. */
+  /**
+   * A wide list's row sets its heading in a column this wide beside its text, and a banner its figure (needs.ts); 0:
+   * above it.
+   */
   readonly side: number;
 }
 
@@ -112,6 +115,9 @@ export function frameOf(s: NewShape, slots: PieceSlots, look: Look, width: numbe
   };
 }
 
+/** What a card with a side column sets in it: its figure, or with none its heading. */
+export const asideOf = (slots: PieceSlots): "stat" | "heading" => (slots.stat === null ? "heading" : "stat");
+
 /** One of a card's paragraphs: a named part, or its text paragraph i. */
 export type Word =
   | { readonly part: "label" | "heading" | "stat" }
@@ -119,7 +125,7 @@ export type Word =
 
 /**
  * A card's paragraphs in the order drawn: as its slots' order gives them, then what that leaves out, as label, heading,
- * stat, then text. A heading set beside the text (`side`) is no paragraph.
+ * stat, then text. The part set beside the text (`side`) is no paragraph.
  */
 export function wordsOf(s: NewShape, slots: PieceSlots, side: boolean): Word[] {
   const out: Word[] = [];
@@ -127,7 +133,7 @@ export function wordsOf(s: NewShape, slots: PieceSlots, side: boolean): Word[] {
   for (const p of [...slots.order, "label", "heading", "stat"] as const) {
     if (p === "text") {
       if (text < s.paragraphs.length) out.push({ part: "text", i: text++ });
-    } else if (slots[p] !== null && !(p === "heading" && side) && !out.some((w) => w.part === p))
+    } else if (slots[p] !== null && !(side && p === asideOf(slots)) && !out.some((w) => w.part === p))
       out.push({ part: p });
   }
   while (text < s.paragraphs.length) out.push({ part: "text", i: text++ });
@@ -201,12 +207,16 @@ export function cardSpec(
   };
 }
 
-/** A wide list's row's heading in its own column left of the card's text: an unfilled text box in front of the card. */
+/**
+ * A wide list's row's heading, or a banner's figure, in its own column left of the card's text: an unfilled text box in
+ * front of the card, the figure in the middle of its height.
+ */
 export function sideSpec(
   slots: PieceSlots,
   look: Look,
   at: { readonly id: number; readonly box: Box },
 ): SpSpec {
+  const figure = asideOf(slots) === "stat";
   return {
     id: at.id,
     name: `TextBox ${at.id - 1}`,
@@ -216,14 +226,14 @@ export function sideSpec(
     line: null,
     paras: [
       {
-        ...(slots.heading ?? NO_WORDS),
-        sizePt: pt(BASE.heading, look.k),
+        ...(slots[asideOf(slots)] ?? NO_WORDS),
+        sizePt: figure ? look.statPt : pt(BASE.heading, look.k),
         bold: true,
-        color: look.tone.strong,
+        color: figure ? look.tone.stat : look.tone.strong,
         align: "l",
       },
     ],
-    anchor: "t",
+    anchor: figure ? "ctr" : "t",
     textBox: true,
     insets: { l: 0, t: 0, r: 0, b: 0 },
   };

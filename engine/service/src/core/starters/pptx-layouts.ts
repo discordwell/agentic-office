@@ -50,8 +50,8 @@ export const USES: Readonly<Record<string, string>> = {
 
 /** One large figure and under it what it means, light on a dark block as wide as the content. */
 const FIGURE_BLOCK: StarterBox = box(0.6, 1.85, FULL, 4.5);
-const FIGURE = inches(1.0, 1.95, 11.3, 2.75);
-const MEANING = inches(1.0, 4.72, 9.2, 1.35);
+const FIGURE = inches(1.0, 1.85, 11.3, 2.8);
+const MEANING = inches(1.0, 4.68, 11.3, 1.35);
 
 const HALF = (FULL - Math.round(0.4 * IN)) / 2;
 const contentPh = (id: number, idx: number, b: StarterBox, ph = `idx="${idx}"`): StarterPh => ({
@@ -169,7 +169,7 @@ const takeaway = (at: StarterBox, look: RunLook): StarterPh =>
 /** The ten layouts, in the master's order. Their names are the ones deck.slides' `add` takes. */
 export function layoutsOf(t: DeckThemeSpec, footer: string | null): StarterLayout[] {
   const right = { ...box(0.6, CONTENT_Y, HALF, CONTENT_H), x: SIDE + HALF + Math.round(0.4 * IN) };
-  const figure = plain({ size: 9600, slot: onDark(t), font: "+mj", bold: true });
+  const figure = plain({ size: 11500, slot: onDark(t), font: "+mj", bold: true });
   return [
     coverLayout(t, false),
     content(t, footer, "Title and Content", "obj", [contentPh(3, 1, BODY)]),
@@ -199,7 +199,7 @@ export function layoutsOf(t: DeckThemeSpec, footer: string | null): StarterLayou
       "cust",
       [
         textPh(3, 'type="body" idx="1"', FIGURE, figure, "b"),
-        takeaway(MEANING, { size: 2400, slot: "bg1", font: "+mn" }),
+        takeaway(MEANING, { size: 2800, slot: "bg1", font: "+mn" }),
       ],
       [artXml(21, "Figure Block", FIGURE_BLOCK, "tx2")],
     ),

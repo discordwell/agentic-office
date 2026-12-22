@@ -6,7 +6,7 @@ import type { Box, Emu, PieceSlots } from "@agentic-office/types";
 import type { Item } from "../told.ts";
 import { cxnXml, spXml, type SpSpec } from "../xml.ts";
 import { inkOn, onDark, textOn, type Paint } from "../paint.ts";
-import { cardSpec, chipOnly, SIDE_GAP, sideSpec, type Frame, type Look } from "./card.ts";
+import { asideOf, cardSpec, chipOnly, SIDE_GAP, sideSpec, type Frame, type Look } from "./card.ts";
 import { chip, decorOf, type DecorKit } from "./decor.ts";
 import { box, cellsOf, gapOf, shapeOf } from "./grid.ts";
 import { BASE, GAP, IN, pt } from "./looks.ts";
@@ -205,14 +205,11 @@ function card(pen: Pen, s: Sized, i: number, q: Piece, cell: Box): void {
     ),
   );
   if (look.side > 0) {
-    const at = box(
-      cell.x + frame.left - look.side,
-      cell.y + frame.top,
-      look.side - SIDE_GAP,
-      cell.h - frame.top - frame.bottom,
-    );
+    const part = asideOf(q.slots);
+    const [top, foot] = part === "stat" ? [frame.vpad, frame.vpad] : [frame.top, frame.bottom];
+    const at = box(cell.x + frame.left - look.side, cell.y + top, look.side - SIDE_GAP, cell.h - top - foot);
     const head = sideSpec(q.slots, look, { id: pen.id(), box: at });
-    pen.front.push(itemOf(pen, head, "text box", [q.slots.heading?.text ?? ""]));
+    pen.front.push(itemOf(pen, head, "text box", [q.slots[part]?.text ?? ""]));
   }
   const kit = kitOf(pen, q.icon?.name ?? null, q.slots);
   pen.front.push(...decorOf(kit, q.slots, look, cell, s.frames[i] as Frame, inner));

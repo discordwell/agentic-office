@@ -9,6 +9,7 @@ import { houseFloor } from "../../../pieces/house.ts";
 import { measured, rooms, SLACK, type LineKit, type Rooms } from "../line-up.ts";
 import type { SpSpec } from "../xml.ts";
 import {
+  asideOf,
   cardSpec,
   chipBox,
   chipOnly,
@@ -38,6 +39,11 @@ const BANNER = 9 * IN;
  * line: a row is then one line shorter, and five rows take larger type.
  */
 const LIST_SIDE = 8 * IN;
+/** The figure of a banner beside its words, at scale 1 and at most: twice what stands over them in a narrower card. */
+const BANNER_STAT = 60;
+const BANNER_CAP = 88;
+/** The most of a banner's width its figure takes. */
+const FIGURE_SHARE = 0.45;
 /** A heading's line, as tall as Carlito's and Lato's ascent and descent need. */
 const LINE = 1.25 * 12_700;
 
@@ -52,7 +58,7 @@ export interface Sized {
   readonly after: readonly (readonly (number | null)[])[];
   /** The tallest card's height, as its text needs. */
   readonly card: number;
-  /** What the tallest card beside each needs, itself in a column: the cards side by side have their words level. */
+  /** What the words of the tallest card beside each need, its own in a column: cards side by side have them level. */
   readonly beside: readonly number[];
   /** The fit's share of a box its words may need (fitShare), which the cards were sized by. */
   readonly share: number;
@@ -136,6 +142,17 @@ function sideOf(p: Part, pieces: readonly Piece[], cell: number, k: number, face
  */
 const hasFigure = (q: Piece): boolean => q.slots.stat !== null;
 
+/** The figure of a part's only card as wide as the slide, beside its words: its size, and its column's width; null for others. */
+function bannerOf(p: Part, pieces: readonly Piece[], cell: number, k: number, face: string): { readonly pt: number; readonly w: number } | null {
+  const [q] = pieces;
+  const figure = q?.slots.stat?.text;
+  if (q === undefined || figure === undefined || pieces.length > 1 || cell < BANNER) return null;
+  if (q.slots.bar !== null || (q.s.paragraphs.length === 0 && q.slots.heading === null)) return null;
+  const most = Math.min(BANNER_CAP, pt(BANNER_STAT, k));
+  const size = oneLineSize(face, [figure], cell * FIGURE_SHARE - SIDE_GAP, true, most);
+  return { pt: size, w: Math.ceil(lineWidth(face, figure, { bold: true, pt: size }) / ONE_LINE) + SIDE_GAP };
+}
+
 /** A card part's looks, frames and specs at scale k, its cells `cell` wide. */
 function pending(
   at: PartAt,
@@ -149,7 +166,8 @@ function pending(
   const cell = cellWidth(p, at.w, GAP, k);
   const markerLeft =
     p.arrange === "column" || (cell >= WIDE && p.pieces.length > 1) || cell >= BANNER;
-  const side = sideOf(p, pieces, cell, k, face);
+  const banner = bannerOf(p, pieces, cell, k, face);
+  const side = banner?.w ?? sideOf(p, pieces, cell, k, face);
   const base = pieces.map((q) => ({
     k,
     textPt,
@@ -177,7 +195,7 @@ function pending(
     STAT_CAP,
     oneLineSize(face, stats, text, true, STAT_CAP),
   );
-  const looks = base.map((l) => ({ ...l, statPt }));
+  const looks = base.map((l) => ({ ...l, statPt: banner?.pt ?? statPt }));
   const box: Box = {
     x: 0 as Emu,
     y: 0 as Emu,
@@ -243,28 +261,33 @@ function sizedOf(
   const p = q.at.part;
   const lined = linedOf(q, ls);
   // needs counts a box's insets: a card's are its frame's. A chip alone is its pill, which holds no text.
-  const heights = ls.map((l, i) => {
+  const tall = ls.map((l, i): { readonly card: number; readonly words: number } => {
     const f = q.frames[i] as Frame;
+    const look = q.looks[i] as Look;
     const share = fitShare(l.metrics);
-    const piece = q.pieces[i];
-    if (piece !== undefined && chipOnly(piece.s, piece.slots))
-      return chipBox(q.looks[i]?.k ?? 1, 0).h;
+    const { s, slots } = q.pieces[i] as Piece;
+    const chip = chipBox(look.k, 0).h;
+    if (chipOnly(s, slots)) return { card: chip, words: chip };
     const text = lined === null ? l.needs - f.top - f.bottom : (lined.texts[i] ?? 0);
-    // A marker beside the text holds the card open to its own height and padding; so does a heading beside it.
-    const marker = q.looks[i]?.markerLeft === true && f.marker > 0 ? f.marker + 2 * f.vpad : 0;
-    const look = q.looks[i];
-    const head = look === undefined || look.side === 0 ? 0 : pt(BASE.heading, look.k) * LINE;
-    const words = Math.max(text, head);
+    // A marker beside the text holds the card open to its own height and padding; so does what a side column holds.
+    const marker = look.markerLeft && f.marker > 0 ? f.marker + 2 * f.vpad : 0;
+    const figure = look.side > 0 && asideOf(slots) === "stat";
+    const aside = look.side === 0 ? 0 : (figure ? look.statPt : pt(BASE.heading, look.k)) * LINE;
     // Its words clear the fit's band by the band again: sized to the band's edge, a corner's rounding tipped it over.
-    return Math.max(Math.ceil((words + f.top + f.bottom) / share / share) + SLACK, marker);
+    const of = (words: number): number =>
+      Math.max(Math.ceil((words + f.top + f.bottom) / share / share) + SLACK, marker);
+    const card = of(Math.max(text, aside));
+    // A figure stands in the middle of its card, and the words beside it are centred by their own height.
+    return { card, words: figure ? of(text) : card };
   });
+  const heights = tall.map((x) => x.card);
   const card = Math.max(...heights);
   const n = p.pieces.length;
   const across = p.arrange === "grid" ? p.columns : p.arrange === "column" ? 1 : n;
   const down = Math.ceil(n / across);
   const inRow = (i: number): number[] => {
     const from = i - (i % across);
-    return heights.slice(from, from + across);
+    return tall.slice(from, from + across).map((x) => x.words);
   };
   const badge = q.pieces.some((x) => x.slots.badge !== null);
   const overhang = badge ? Math.round(0.15 * IN * Math.min(q.looks[0]?.k ?? 1, 1.2)) : 0;
@@ -278,7 +301,7 @@ function sizedOf(
     frames: q.frames,
     after: lined === null ? ls.map(() => []) : lined.after,
     card,
-    beside: heights.map((_, i) => Math.max(...inRow(i))),
+    beside: tall.map((_, i) => Math.max(...inRow(i))),
     share: Math.min(...ls.map((l) => fitShare(l.metrics))),
     title,
     overhang,
