@@ -12,6 +12,7 @@ import {
   propertyPart,
   propertySplice,
 } from "../opc/index.ts";
+import { shownText } from "../projection/box-words.ts";
 import { viewOf } from "../projection/view.ts";
 import { nextRunProps } from "../revisions/write/format.ts";
 import { changeProperties, current } from "../revisions/write/props.ts";
@@ -35,17 +36,17 @@ function tokensOf(s: ConstructState, part: PartName): XmlTokens | null {
 }
 
 /**
- * Each run of a text block or a block content control that carried an old language in a slot takes the new one, and
- * each that holds a language the change takes off runs loses it, as a format change of its properties, so tracked
- * mode records it as Word does; so does each paragraph mark that carried an old language (its w:pPr/w:rPr). Each such
- * block is declared formatted, a control changed. Comments keep theirs, as does a run or a mark under another
- * author's pending change (langRuns, langMarks).
+ * Each run of a text block, a block content control, or a box or a picture alone in its paragraph, that carried an old
+ * language in a slot takes the new one, and each that holds a language the change takes off runs loses it, as a format
+ * change of its properties, so tracked mode records it as Word does; so does each paragraph mark that carried an old
+ * language (its w:pPr/w:rPr). Each such block is declared formatted, one that is no text block changed. Comments keep
+ * theirs, as does a run or a mark under another author's pending change (langRuns, langMarks).
  */
 function relanguageRuns(s: ConstructState, plan: PropertiesPlan, change: Relanguage): void {
   if (change.changes.every((c) => c.from === "") && change.unmark === undefined) return;
   const host = s.host;
   const bound = bindAnchors(viewOf(host.state.doc), host.state.anchors);
-  const touched = new Map<AnchorId, { readonly text: string; readonly control: boolean }>();
+  const touched = new Map<AnchorId, { readonly text: string; readonly format: boolean }>();
   const runs = langRuns(bound.view).map((r) => ({ ...r, mark: false }));
   const marks = langMarks(bound.view).map((r) => ({ ...r, mark: true }));
   for (const r of [...runs, ...marks]) {
@@ -67,12 +68,11 @@ function relanguageRuns(s: ConstructState, plan: PropertiesPlan, change: Relangu
     const written = changeProperties(r.n, at, "w:rPr", next, host.ids, host.ctx.stamp);
     if (!written.ok) continue;
     host.part(story.story.part).splices.push(written.splice);
-    const control = block.body.k === "opaque";
-    touched.set(anchor, { text: block.body.k === "text" ? block.body.text : "", control });
+    touched.set(anchor, { text: shownText(block.body), format: block.body.k === "text" });
   }
   for (const [anchor, b] of touched)
-    if (b.control) host.effect.changed.push({ op: plan.op, anchor, before: "", after: "" });
-    else host.effect.formatted.push({ op: plan.op, anchor, what: "run", text: b.text });
+    if (b.format) host.effect.formatted.push({ op: plan.op, anchor, what: "run", text: b.text });
+    else host.effect.changed.push({ op: plan.op, anchor, before: b.text, after: b.text });
 }
 
 export function writeProperties(s: ConstructState, plan: PropertiesPlan): void {

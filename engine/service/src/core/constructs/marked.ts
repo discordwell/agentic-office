@@ -43,7 +43,7 @@ export function slotsInUse(view: DocView): LanguageSlot[] {
       b.body.k === "text"
         ? [b.body.text]
         : b.body.k === "opaque"
-          ? (b.body.held ?? []).map((h) => h.text)
+          ? [...(b.body.held ?? []).map((h) => h.text), ...(b.body.words ?? [])]
           : [],
     ),
   );
@@ -71,12 +71,19 @@ function blockAt(n: Named, el: number, blocks: ReadonlyMap<number, number>): num
   return undefined;
 }
 
-/** Each paragraph of the story whose runs a change of language rewrites, by its token, with its block's index. */
+/**
+ * Each paragraph of the story whose runs a change of language rewrites, by its token, with its block's index: its text
+ * block's, else, where it holds no text, that of the box, the picture or the section break that stands alone in it.
+ */
 function blocksOf(story: StoryView): Map<number, number> {
   const out = new Map<number, number>();
   story.blocks.forEach((b, i) => {
     if (b.source.k === "p" && b.body.k === "text") out.set(b.source.para.at, i);
-    else if (b.body.k === "opaque") for (const h of b.body.held ?? []) out.set(h.para.at, i);
+    else if (b.source.k === "object" || b.source.k === "sect") {
+      if (!out.has(b.source.para.at)) out.set(b.source.para.at, i);
+    }
+    else if (b.body.k === "opaque")
+      for (const h of b.body.held ?? []) out.set(h.para.at, i);
   });
   return out;
 }
