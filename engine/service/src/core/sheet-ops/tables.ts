@@ -38,7 +38,7 @@ export interface TablesDone {
 type Failed = { readonly reason: RefusalReason; readonly index: number };
 
 const STYLE = /^TableStyle(Light|Medium|Dark)\d{1,2}$/u;
-const NAME = /^[A-Za-z_\\][A-Za-z0-9_.]{0,254}$/u;
+const NAME = /^[\p{L}_\\][\p{L}\p{M}\p{N}_.]{0,254}$/u;
 /** A name Excel reads as a cell, Q1, R1C1, R or C, or as a value: a table so called is one it repairs. */
 const CELL = /^(?:[A-Z]{1,3}\d+|R\d*(?:C\d*)?|C|TRUE|FALSE)$/iu;
 const bad = (index: number, path: string, problem: string, expected: string): Failed => ({
