@@ -7,6 +7,7 @@ import { foundBy, type Finder, type Part, type WordLook } from "./parts.ts";
 import type { Limit } from "../limit.ts";
 import { unopened } from "./say.ts";
 import { answerFindings } from "./word-answers.ts";
+import { columnTopFindings } from "./word-column-tops.ts";
 import { countingFindings } from "./word-counting.ts";
 import { errorTextFindings } from "./word-error-text.ts";
 import { wordPages } from "./word-laid.ts";
@@ -33,6 +34,7 @@ const FINDERS: readonly Finder<WordLook>[] = [
   pictureFindings,
   typedPageFindings,
   numberSizeFindings,
+  columnTopFindings,
   languageFindings,
 ];
 
