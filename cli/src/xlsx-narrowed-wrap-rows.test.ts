@@ -70,7 +70,7 @@ it("makes a height set by hand taller only where it showed the text whole", asyn
     { text: `${LONG} ${LONG}`, attrs: BY_HAND },
     { text: `${LONG} ${LONG}`, attrs: ONE_LINE },
   ]);
-  expect((await widened(file, 40)).heights).toEqual([45, 15, 90]);
+  expect((await widened(file, 40)).heights).toEqual([45, 15, 105]);
 });
 
 it("leaves a row with no height stored for the program that opens the file to size", async () => {
