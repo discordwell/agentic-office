@@ -1,14 +1,15 @@
 // A new piece's line as people write it, given as the folder writes it, before anything else reads it: its kind by
 // another word (`image`, `textbox`, `rect`), a shape's name in quotes, a picture in Markdown, an icon by its name, SVG
-// with no `drawing` line over it, and the pieces of a new group, which a save puts on the slide one by one. The file
-// keeps its count of lines. A line the folder shows, one under an anchor of the deck, and one that names a placeholder
-// of its slide's layout are as typed.
+// with no `drawing` line over it, an arrow by the bare words of the pieces it joins, and the pieces of a new group,
+// which a save puts on the slide one by one. The file keeps its count of lines. A line the folder shows, one under an
+// anchor of the deck, and one that names a placeholder of its slide's layout are as typed.
 import { headOf, holdsBox, newKind } from "@agentic-office/service/ao/deck";
 import { iconPath, resolveIcon } from "@agentic-office/service/core/icons";
 import { presetNamed } from "@agentic-office/service/core/pieces";
 import type { Noted } from "./change.ts";
 import { knownOf, type DeckBase } from "./folder.ts";
 import { groundRead } from "./ground.ts";
+import { arrowsNamed } from "./people-arrows.ts";
 
 /** The words that name a piece of a kind where its line gives a box; with none they are words of the slide. */
 const KINDS: ReadonlyMap<string, string> = new Map(
@@ -131,7 +132,8 @@ export function peopleLines(
   base: DeckBase,
   files: ReadonlyMap<string, string>,
 ): { readonly files: ReadonlyMap<string, string>; readonly noted: readonly Noted[] } {
-  const { anchors } = knownOf(base);
+  const deck = knownOf(base);
+  const { anchors } = deck;
   const known = new Set(Object.values(base.files).flatMap((t) => [...t.matchAll(/\bgroup ("[^"]*")/gu)].map((m) => m[1] ?? "")));
   const noted: Noted[] = [];
   const read = [...files].map(([file, text]) => {
@@ -146,7 +148,7 @@ export function peopleLines(
       if (rest === "" || (name !== undefined && anchors?.has(name) !== false)) return l;
       return `${name === undefined ? "" : `{${name}} `}${lineOf(rest, places)}`;
     });
-    return [file, now.join("\n")] as const;
+    return [file, arrowsNamed(now.join("\n"), deck)] as const;
   });
   return { files: new Map(read), noted };
 }

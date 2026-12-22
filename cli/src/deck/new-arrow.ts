@@ -32,7 +32,7 @@ const wordsOf = (p: PieceNode): string =>
 const nameOf = (p: PieceNode): string => (p.anchor === null ? `line ${p.line}` : `{${p.anchor}}`);
 
 /** The piece of the slide's lines that holds these words, or why none does. */
-function worded(pieces: readonly PieceNode[], words: string): PieceNode | string {
+export function worded(pieces: readonly PieceNode[], words: string): PieceNode | string {
   const all = allPieces(pieces).filter((p) => p.kind !== "arrow" && wordsOf(p) !== "");
   const is = plain(words);
   const [same, start] = [all.filter((p) => wordsOf(p) === is), all.filter((p) => is !== "" && wordsOf(p).startsWith(is))];

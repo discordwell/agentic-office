@@ -53,3 +53,23 @@ it("leaves words of a list alone that start with such a name and give no box", a
   expect(slide).toContain("Photo: the osier bed in May");
   expect(slide).toContain("Box: sent on Monday");
 });
+
+const CAULDRON = "rectangle · x 1.00 y 2.00 w 2.50 h 1.00: Soak in\nrectangle · x 5.00 y 2.00 w 2.50 h 1.00: Strip to white\nrectangle · x 9.00 y 2.00 w 2.50 h 1.00: Weave";
+
+it("glues an arrow to the pieces its line names by their words with no quotes round them", async () => {
+  const file = await opened();
+  writeFileSync(join(`${file}.ao`, "slides", "02.md"), `# slide · layout "Title Only"\ntitle: Weaving\n${CAULDRON}\narrow from Soak in to Strip to white: Yes\nline from Strip to white right to Weave left · dashed\n`);
+  const saved = await ao("save", file);
+  expect(saved.text).not.toMatch(/ot written/u);
+  const slide = readFileSync(slidePath(file, 2), "utf8");
+  const [soak, strip, weave] = ["Soak in", "Strip to white", "Weave"].map((w) => new RegExp(`(\\{\\w+\\}) rectangle [^\\n]*: ${w}$`, "mu").exec(slide)?.[1]);
+  expect(slide).toContain(` arrow from ${soak} right to ${strip} left `);
+  expect(slide).toMatch(/ line from [^\n]* · dashed/u);
+  expect(slide).toContain(` line from ${strip} right to ${weave} left `);
+});
+
+it("says which name of an arrow's line no piece holds", async () => {
+  const file = await opened();
+  pieceAdded(file, 1, `${CAULDRON}\narrow from Soak in to Wave`);
+  expect((await ao("save", file)).text).toMatch(/no piece of this slide holds the words "Wave"/u);
+});
