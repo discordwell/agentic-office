@@ -53,9 +53,10 @@ function hires(third: string | number, code: string | number): string {
   ["Jan", "Feb", "Mar"].forEach((m, k) =>
     pick.line(k + 2, 1, [{ v: m }, { f: `IFERROR(INDEX(Hires!$B$2:$D$2,MATCH(A${k + 2},Hires!$B$1:$D$1,0)),"")`, v: m === third ? 5 : k < 2 ? k + 3 : "" }]),
   );
+  // FALSE() is how some programs write FALSE.
   const codes = new XSheet("Codes");
   codes.line(1, 1, [{ v: "Code" }, { v: "Piece" }, null, { v: "Ordered" }, { v: "Piece" }]);
-  codes.line(2, 1, [{ v: code }, { v: "Oak plank" }, null, { v: 1042 }, { f: 'IFERROR(VLOOKUP(D2,$A$2:$B$3,2,FALSE),"?")', v: code === 1042 ? "Oak plank" : "?" }]);
+  codes.line(2, 1, [{ v: code }, { v: "Oak plank" }, null, { v: 1042 }, { f: 'IFERROR(VLOOKUP(D2,$A$2:$B$3,2,FALSE()),"?")', v: code === 1042 ? "Oak plank" : "?" }]);
   codes.line(3, 1, [{ v: 1077 }, { v: "Ash oar" }]);
   return bookFile("Hires.xlsx", [s, pick, codes]);
 }

@@ -37,8 +37,11 @@ interface Asked {
 /** Whether an argument asks for the value itself: 0 or FALSE, or one left out where that is what it means. */
 function exact(n: FormulaNode | null | undefined, t: Tokens, left: boolean): boolean {
   if (n === undefined) return left;
-  const v = n === null ? null : literalValue(n, t);
-  return n === null || (v?.kind === "number" && v.n === 0) || (v?.kind === "bool" && !v.b);
+  if (n === null) return true;
+  const [x, v] = [inner(n), literalValue(n, t)];
+  // FALSE() is how some programs write it.
+  const called = x.kind === "call" && functionName(x.name) === "FALSE";
+  return called || (v?.kind === "number" && v.n === 0) || (v?.kind === "bool" && !v.b);
 }
 
 /** Pairs of a line and its criterion, from the `from`th argument on. */
