@@ -2,6 +2,7 @@
 // more, looks lost, and, with none to go by, what is wrong in itself.
 import type { OpenDocument } from "@agentic-office/contracts";
 import { pairedPlaces, unseenPlaces, untrueIn } from "../stale/index.ts";
+import { chartFindings } from "./charts-drawn.ts";
 import { fontFindings } from "./word-fonts.ts";
 import { lookFindings } from "./word-looks.ts";
 import { openFindings, packageFaults } from "./opens.ts";
@@ -29,6 +30,7 @@ export function wordChange(old: OpenDocument, doc: OpenDocument): Finding[] {
   return [
     ...openFindings("Word", packageFaults(old), packageFaults(doc)),
     ...goneSaid(goneFrom(withoutFilled(wordHolding(was, null), holds), holds)),
+    ...chartFindings(old, doc),
     ...referenceFindings(was, now),
     ...fontFindings(was, now),
     ...lookFindings(was, now, pairs),

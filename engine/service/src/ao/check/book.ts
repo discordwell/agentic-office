@@ -10,6 +10,7 @@ import { colsNow, rowsNow, type RowMap } from "./book-rows.ts";
 import { shiftedIn, type Sheets } from "./book-shifted.ts";
 import { bookHolding, sheetsNow, type BookRead } from "./book-things.ts";
 import { cellFindings, staleFindings, valueless, type Worked } from "./book-values.ts";
+import { chartFindings } from "./charts-drawn.ts";
 import { openFindings, packageFaults } from "./opens.ts";
 import { goneFrom, goneSaid, type Finding, type Thing } from "./things.ts";
 
@@ -68,6 +69,7 @@ export function bookChange(was: BookRead, now: BookRead): BookChange {
       ...openFindings("Excel", bookFaults(was), bookFaults(now)),
       ...shiftedIn(x, reader(was.model)),
       ...gone(was, now, still),
+      ...chartFindings(was.doc, now.doc),
       ...cellFindings(x, now.model),
       ...valueless(was.model, now.model),
     ],

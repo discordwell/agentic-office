@@ -1,5 +1,6 @@
 // A deck's agenda, a slide whose lines are the titles of the slides after it, once a save gave one of those another
-// title or put a slide in: its line still says the old title, or it lists every slide but the new one.
+// title, took one out or put one in: its line still says the old title, names a slide that is gone, or it lists every
+// slide but the new one.
 import type { Place } from "./places.ts";
 
 export interface OffAgenda {
@@ -7,7 +8,7 @@ export interface OffAgenda {
   readonly place: Place;
   readonly slide: number;
   readonly title: string;
-  readonly kind: "renamed" | "missing";
+  readonly kind: "renamed" | "gone" | "missing";
 }
 
 const same = (text: string): string => text.toLowerCase().replace(/^\s*\d+(?:\.\d+)*[.):]?\s+/u, "").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
@@ -45,7 +46,8 @@ export function offAgenda(before: readonly Place[], after: readonly Place[]): Of
   const renamed = agenda.lines.flatMap((was): OffAgenda[] => {
     const [line, old] = [now.get(was.id), agenda.named.get(was.id)];
     const title = old === undefined ? undefined : now.get(old.id);
-    if (line === undefined || title?.slide === undefined || line.text !== was.text || is.has(same(line.text))) return [];
+    if (line === undefined || old === undefined || line.text !== was.text || is.has(same(line.text))) return [];
+    if (title?.slide === undefined) return [{ place: line, slide: old.slide ?? 0, title: old.text, kind: "gone" }];
     // A topic's line may stay for a slide whose title came to say what it shows.
     return title.text === "" || words(title.text) > words(line.text) * 2 ? [] : [{ place: line, slide: title.slide, title: title.text, kind: "renamed" }];
   });

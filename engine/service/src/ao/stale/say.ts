@@ -8,6 +8,7 @@ import { miscountedIn, type Miscounted } from "./counts.ts";
 import { undrawnIn, type Undrawn } from "./drawn.ts";
 import type { Place } from "./places.ts";
 import { astrayIn, type Astray } from "./pointers.ts";
+import { outrankedIn, type Outranked } from "./ranked.ts";
 import { standingIn, type Left, type Standing } from "./standing.ts";
 import { wrongSumsIn, type Wrong } from "./printed-sums.ts";
 import { unmadeIn, type Unmade } from "./products.ts";
@@ -184,11 +185,20 @@ function undrawnUntrue({ series, row, of, draws, says, more }: Undrawn): Untrue 
 
 function agendaUntrue({ place, slide, title, kind }: OffAgenda): Untrue {
   const at = where({ place, at: 0, text: "" });
-  const [seen, fix] =
-    kind === "renamed"
-      ? [`it was the title of slide ${slide}, which is "${title}" now`, "Write that there"]
-      : [`the agenda ends there and lists every slide but the new slide ${slide}, "${title}"`, "Give it its line, or say in your reply that it stays off"];
-  return { key: `agenda ${place.id} ${title}`, at, seen, fix, rank: kind === "renamed" ? 1 : 2, line: `${at}: ${seen}. ${fix}.` };
+  const said = {
+    renamed: [`it was the title of slide ${slide}, which is "${title}" now`, "Write that there"],
+    gone: ["the agenda names a slide there that is gone", "Take the line out, or name the slide that says it now"],
+    missing: [`the agenda ends there and lists every slide but the new slide ${slide}, "${title}"`, "Give it its line, or say in your reply that it stays off"],
+  } as const;
+  const [seen, fix] = said[kind];
+  return { key: `agenda ${place.id} ${title}`, at, seen, fix, rank: kind === "missing" ? 2 : 1, line: `${at}: ${seen}. ${fix}.` };
+}
+
+function outrankedUntrue({ place, at: from, part, most, value, now, over }: Outranked): Untrue {
+  const at = where({ place, at: from, text: "" });
+  const seen = `it calls "${part}" the ${most ? "largest" : "smallest"}, which is ${value} in the chart now, and "${now}" is ${over}`;
+  const fix = "Write what the chart shows";
+  return { key: `ranked ${place.id} ${part}`, at, seen, fix, rank: 1, line: `${at}: ${seen}. ${fix}.` };
 }
 
 /** A stamp of a review, which a change of the words alone is not. */
@@ -287,6 +297,7 @@ export function untrueIn(
       ...(last === before ? [] : astrayIn(last, after, new Set(before.map((p) => p.id)))),
     ]),
     ...miscountedIn(before, after).map(miscountedUntrue),
+    ...outrankedIn(before, after).map(outrankedUntrue),
     ...offAgenda(before, after).map(agendaUntrue),
     ...behindIn(before, after, changes, today).map(behindUntrue),
     ...(standIns.length === 0 ? [] : [standInUntrue(standIns)]),

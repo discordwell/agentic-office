@@ -3,6 +3,7 @@
 import { existsSync } from "node:fs";
 import { afterEach, describe, expect, it } from "vitest";
 import { box, type GPiece, type GRun, type GSlide } from "@agentic-office/bench/generator/pptx";
+import type { PartName } from "@agentic-office/types";
 import { runAo } from "./cli.ts";
 import { partsRewritten } from "./testing/decks.ts";
 import { removeCopies, written } from "./testing/files.ts";
@@ -82,6 +83,50 @@ describe("ao check on a deck against the deck as it was", () => {
     expect(lines).toEqual([
       `- slide 1 "Honey": "${said}" is set in SimHei for Latin letters only, and shows in the deck's own typeface. Set the run's East Asian typeface too: <a:ea typeface="SimHei"/> beside its <a:latin>.`,
     ]);
+  });
+
+  it("names the agenda's line for a slide that was taken out, and not one that went with it", async () => {
+    const deck = (listed: readonly string[], titles: readonly string[]): Uint8Array =>
+      smallDeck("Hives", [slide("Where we stand", [HONEY]), { layout: "Title and Content", pieces: [titleOf("What this covers"), contentOf([...listed])] }, ...titles.map((t) => slide(t, [boxOf("Text", 3, `${t} by the pound`)]))]);
+    const [all, less] = [["Honey", "Wax", "Frames", "Swarms"], ["Honey", "Frames", "Swarms"]];
+    expect(await findings(deck(all, less), deck(all, all))).toEqual([
+      '- slide 2 ("Wax"): the agenda names a slide there that is gone. Take the line out, or name the slide that says it now.',
+    ]);
+    expect(await findings(deck(less, less), deck(all, all))).toEqual([]);
+  });
+
+  it("names a line over a chart's columns that is one more column now", async () => {
+    const deck = smallDeck(
+      "Kilns",
+      [{ layout: "Title Only", pieces: [titleOf("What we fired"), { kind: "chart", name: "Chart 3", box: box(1, 2, 8, 4), chart: 0, alt: "Pots by ware" }] }],
+      [],
+      [{ title: "", categories: ["Raku", "Salt glaze"], series: [{ name: "Pots", values: [96, 60] }, { name: "Pots a kiln", values: [12, 10] }] }],
+    );
+    const lined = partsRewritten(deck, () => ["/ppt/charts/chart1.xml" as PartName], (xml) =>
+      xml.replace(/(<c:ser>(?:(?!<c:ser>)[\s\S])*?<\/c:ser>)((?:(?!<c:ser>)[\s\S])*?<\/c:barChart>)/u, (all, ser: string, rest: string) =>
+        all.includes("Pots a kiln") ? `${rest}<c:lineChart><c:grouping val="standard"/>${ser.replace(/<c:invertIfNegative[^>]*>/u, "")}${/(?:<c:axId[^>]*>)+/u.exec(rest)?.[0] ?? ""}</c:lineChart>` : all,
+      ),
+    );
+    expect(await findings(deck, lined)).toEqual([
+      '- the chart: "Pots a kiln" was drawn as a line over the others and is drawn as a column like them now. Draw it as a line again, in a plot of its own on the same axes.',
+    ]);
+    expect(await findings(lined, deck)).toEqual([]);
+  });
+
+  it("names a sentence that calls a chart's part the smallest once another is, and not one still so", async () => {
+    const deck = (raku: number, said: string): Uint8Array =>
+      smallDeck(
+        "Kilns",
+        [{ layout: "Title Only", pieces: [titleOf("What we fired"), boxOf("Said", 1.3, said), { kind: "chart", name: "Chart 3", box: box(1, 2.4, 8, 4), chart: 0, alt: "Pots by ware" }] }],
+        [],
+        [{ title: "", categories: ["Raku", "Slipware", "Salt glaze"], series: [{ name: "Pots", values: [raku, 96, 60] }] }],
+      );
+    const said = "Raku is still the smallest group. We fire it in June.";
+    expect(await findings(deck(75, said), deck(40, said))).toEqual([
+      '- slide 1 ("Raku is still the smallest group. We fire it in June."): it calls "Raku" the smallest, which is 75 in the chart now, and "Salt glaze" is 60. Write what the chart shows.',
+    ]);
+    for (const kept of ["Slipware is the largest group.", "Raku had the smallest rise.", "Raku was the largest group in 2019."])
+      expect(await findings(deck(75, kept), deck(40, kept))).toEqual([]);
   });
 
   it("names a place left empty in a deck no earlier one is known of", async () => {

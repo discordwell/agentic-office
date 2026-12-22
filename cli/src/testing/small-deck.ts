@@ -15,8 +15,12 @@ const THEME = {
   minor: "Calibri",
 };
 
-export const smallDeck = (title: string, slides: readonly GSlide[], media: GDeck["media"] = []): Uint8Array =>
-  writePptx({ title, theme: THEME, sectionTitleSize: 40, charts: [], media, slides });
+export const smallDeck = (
+  title: string,
+  slides: readonly GSlide[],
+  media: GDeck["media"] = [],
+  charts: GDeck["charts"] = [],
+): Uint8Array => writePptx({ title, theme: THEME, sectionTitleSize: 40, charts, media, slides });
 
 /** The slide's title, its run with `look`. */
 export const titleOf = (text: string, look: Omit<GRun, "text"> = {}): GPiece => ({
