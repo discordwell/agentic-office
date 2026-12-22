@@ -1,7 +1,9 @@
 // One limit for an ao call: every call answers within AO_LIMIT_S seconds of its start, 90 unless its host sets it, so
 // a client's 120 s shell never moves it to the background. A save writes its file and lays its folder out first; only
-// drawing stops at the limit, and the answer names what it did not draw with the command that draws it.
+// drawing stops at the limit, and the answer names what it did not draw with the command that draws it. A LibreOffice
+// that does nothing is given up long before (host/at-work.ts), and the answer says that it does not answer.
 import { AsyncLocalStorage } from "node:async_hooks";
+import { noAnswerIn } from "@agentic-office/host/soffice";
 import type { WorkerCall, WorkerHost } from "@agentic-office/tools/worker-host";
 
 export const LIMIT_VAR = "AO_LIMIT_S";
@@ -99,15 +101,32 @@ export function spans(pages: readonly number[]): string {
   return out.join(",");
 }
 
+/** Why LibreOffice did not "draw it" or "convert it" in a call: it does not answer, or the call's time was over. */
+export const notDone = (limit: Limit, what: string): string =>
+  noAnswerIn(limit) ?? `LibreOffice did not ${what} within ao's ${limit.seconds} s`;
+
+/** The line of a save whose file's pages were asked for and not laid out in the call; none with time left and an answer. */
+export function notLaidOut(file: string, limit: Limit): string[] {
+  const why = noAnswerIn(limit);
+  if (why === null && limit.left() > 0) return [];
+  const look = why === null ? `AO_LIMIT_S=${limit.seconds * 5} ao look "${file}" draws them` : `ao look "${file}" draws them once it does`;
+  return [`The file is saved, but its pages were not laid out, so nothing is said of them: ${notDone(limit, "lay them out")}. ${look}.`];
+}
+
 /** The first line of a look that drew nothing before its limit. */
-export const noneDrawn = (unit: "page" | "slide", name: string, limit: Limit): string =>
-  `No ${unit} of ${name} was drawn within ao's ${limit.seconds} s.`;
+export function noneDrawn(unit: "page" | "slide", name: string, limit: Limit): string {
+  const why = noAnswerIn(limit);
+  return `No ${unit} of ${name} was drawn${why === null ? ` within ao's ${limit.seconds} s` : `: ${why}`}.`;
+}
 
 /** What a look did not draw before its limit, with the one command that draws it. */
-export const undrawn = (
+export function undrawn(
   unit: "page" | "slide",
   pages: readonly number[],
   file: string,
+  limit: Limit,
   inOffice = false,
-): string =>
-  `Not drawn in time: ${unit}s ${spans(pages)}. ao look "${file}"${inOffice ? " --in office" : ""} --pages ${spans(pages)} draws them.`;
+): string {
+  const [late, then] = noAnswerIn(limit) === null ? [" in time", ""] : ["", " once LibreOffice answers"];
+  return `Not drawn${late}: ${unit}s ${spans(pages)}. ao look "${file}"${inOffice ? " --in office" : ""} --pages ${spans(pages)} draws them${then}.`;
+}

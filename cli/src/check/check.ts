@@ -5,6 +5,7 @@ import { basename } from "node:path";
 import { listed, type Finding } from "@agentic-office/service/ao/check";
 import { brought, givenTo } from "@agentic-office/host/door";
 import { pathsOf, type Paths } from "@agentic-office/host/state";
+import { noAnswerIn } from "@agentic-office/host/soffice";
 import type { Limit } from "../limit.ts";
 import { seedOf } from "../look.ts";
 import { sessionId } from "../sessions.ts";
@@ -56,12 +57,13 @@ interface Against {
   readonly own: boolean;
 }
 
-/** A check's answer from the parts that came to an end. `stored`: what is said first, such as what --values stored. */
-export function answerOf(name: string, against: Against | null, kind: FileKind, done: readonly Done[], stored: readonly string[], seconds: number): Said {
+/** A check's answer from the parts that came to an end. `stored`: what is said first, such as what --values stored. `why`: why parts of it did not come to an end, where that is not the time. */
+export function answerOf(name: string, against: Against | null, kind: FileKind, done: readonly Done[], stored: readonly string[], seconds: number, why: string | null = null): Said {
   const found = done.flatMap((d) => d.found ?? []);
   const ended = new Set(done.flatMap((d) => (d.found === null ? [] : [d.part])));
   const missed = PARTS[kind].filter((_, i) => !ended.has(i));
-  const late = missed.length === 0 ? [] : [`Not checked within ao's ${seconds} s: ${missed.join("; ")}. Look at ${missed.length === 1 ? "that" : "those"} yourself, or give the check longer: AO_LIMIT_S=${seconds * 5} before the command.`];
+  const [cause, longer] = why === null ? [` within ao's ${seconds} s`, `, or give the check longer: AO_LIMIT_S=${seconds * 5} before the command`] : [`, as ${why}`, ""];
+  const late = missed.length === 0 ? [] : [`Not checked${cause}: ${missed.join("; ")}. Look at ${missed.length === 1 ? "that" : "those"} yourself${longer}.`];
   const file = `${name}${against === null ? "" : ` against ${against.said}`}`;
   if (found.length > 0) return said(1, ...stored, `${file}, the worst first:`, ...findingLines(found), ...(against === null || against.own ? [] : [MAYBE_OTHERS]), ...late);
   if (missed.length > 0) return said(1, ...stored, `${file}: nothing to mend found in what was checked.`, ...late);
@@ -109,5 +111,5 @@ export async function aoCheck(file: string, { against, values }: CheckAsk, env: 
     done.push(d);
     told(d);
   }
-  return answerOf(p.name, olds.length === 0 ? null : { said: listed(olds.map((o) => o.said)), own: olds.every((o) => o.own === true) }, kind, done, stored, limit.seconds);
+  return answerOf(p.name, olds.length === 0 ? null : { said: listed(olds.map((o) => o.said)), own: olds.every((o) => o.own === true) }, kind, done, stored, limit.seconds, noAnswerIn(limit));
 }

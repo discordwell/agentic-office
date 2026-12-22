@@ -21,7 +21,7 @@ import { pageCountOf } from "@agentic-office/service/core/pdf/pages";
 import { drawPicture, drawSource, paperOfPdf, printWords, type Drawn } from "@agentic-office/service/print";
 import type { HostRecord, Paths } from "@agentic-office/host/state";
 import { textIn } from "../laid.ts";
-import { spans, type Limit } from "../limit.ts";
+import { notDone, spans, type Limit } from "../limit.ts";
 import { fileNamed, nearest, foldersOf } from "../named-file.ts";
 import { bringsPages, type Ports } from "../ports.ts";
 import { openPdfTurn, type PdfTurn } from "./engine.ts";
@@ -76,7 +76,7 @@ async function sourceRead(
     return { refused: `"${name}" was not drawn as pages: ${r.detail}; nothing was brought in from it` };
   if (!r.ok)
     return {
-      refused: `"${name}" was not drawn as pages (${r.why === "late" ? `LibreOffice did not draw it within ao's ${drawer.limit.seconds} s` : r.detail}): nothing was brought in from it. Export a PDF from ${program} and bring that PDF in`,
+      refused: `"${name}" was not drawn as pages (${r.why === "late" ? notDone(drawer.limit, "draw it") : r.detail}): nothing was brought in from it. Export a PDF from ${program} and bring that PDF in`,
     };
   drawn.set(namedKey(named), { name, drawn: r.drawn });
   return { count: r.drawn.pages };

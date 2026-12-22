@@ -1,6 +1,7 @@
 // The command line's converter: the product's conversion route answered by LibreOffice on this machine, with a
 // private profile that runs no macro, loads no linked picture and reaches no server. Each conversion runs in a process
-// group of its own, which ends with it, at its deadline, or when ao answers or is killed.
+// group of its own, which ends with it, at its deadline, once it does nothing (at-work.ts), or when ao answers or is
+// killed.
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
@@ -16,6 +17,7 @@ import { delimiter, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import type { AoLimit } from "@agentic-office/runtime/ao";
 import type { ConvertRequest, ConvertTransport } from "@agentic-office/service/render";
+import { watchWork } from "./at-work.ts";
 import { copyFolder } from "./copy-folder.ts";
 
 /**
@@ -109,9 +111,17 @@ export function endConversions(): void {
 const WATCHED =
   'exec 3<&0; p=$1; shift; "$@" < /dev/null & c=$!; { /bin/cat <&3 > /dev/null; rm -f "$p"; kill -KILL 0; } & wait $c';
 
+/** How a conversion ended: by itself, at its deadline, or as it did nothing for that many seconds. */
+type Ended = "itself" | "late" | { readonly silent: number };
+
+/** A conversion that does nothing for this long is given up. */
+const SILENT_S = 5;
+/** With a longer limit than ao's own 90 s, a larger share of it: a program that has its work done elsewhere needs it. */
+const silenceOf = (ms: number): number => Math.max(SILENT_S, Math.round(ms / 18_000));
+
 /**
- * soffice in a process group of its own, ended whole when it exits or at `ms`; true when `ms` came first. `dir`: where
- * its own temporary files go, which it leaves behind when it is ended.
+ * soffice in a process group of its own, ended whole when it exits, at `ms`, or once it does nothing. `dir`: where its
+ * own temporary files go, which it leaves behind when it is ended.
  */
 function convertIn(
   soffice: string,
@@ -119,30 +129,45 @@ function convertIn(
   pipe: string,
   dir: string,
   ms: number,
-): Promise<boolean> {
+): Promise<Ended> {
   return new Promise((resolve) => {
     const child = spawn("/bin/sh", ["-c", WATCHED, "soffice", pipe, soffice, ...args], {
       detached: true,
       env: { ...process.env, TMPDIR: dir },
       stdio: ["pipe", "ignore", "ignore"],
     });
-    let late = false;
+    const group = child.pid;
+    let how: Ended = "itself";
     let timer: NodeJS.Timeout | undefined;
+    let unwatch = (): void => undefined;
     const done = (): void => {
       clearTimeout(timer);
-      if (child.pid !== undefined) endGroup(child.pid);
-      resolve(late);
+      unwatch();
+      if (group !== undefined) endGroup(group);
+      resolve(how);
     };
     child.once("error", done);
     child.once("exit", done);
-    if (child.pid === undefined) return;
-    running.add(child.pid);
-    timer = setTimeout(() => {
-      late = true;
-      if (child.pid !== undefined) endGroup(child.pid);
-    }, ms);
+    if (group === undefined) return;
+    running.add(group);
+    const end = (as: Ended): void => {
+      how = as;
+      endGroup(group);
+    };
+    timer = setTimeout(() => end("late"), ms);
+    const silent = silenceOf(ms);
+    unwatch = watchWork(group, silent, () => end({ silent }));
   });
 }
+
+/** The calls, by their limit, in which soffice did nothing, and what is said of it. */
+const unanswered = new WeakMap<AoLimit, string>();
+
+/**
+ * Why the call of this limit has no answer from LibreOffice, where it was started and did nothing; null where it
+ * answered, was not asked, or worked until its time was over.
+ */
+export const noAnswerIn = (limit: AoLimit): string | null => unanswered.get(limit) ?? null;
 
 /** LibreOffice's PDF export filter for a file, by its extension: the export options are that filter's. */
 const FILTERS: readonly (readonly [RegExp, string])[] = [
@@ -185,8 +210,8 @@ function asked(path: string, form: ConvertRequest["form"], name: string) {
 
 /**
  * The conversion route as soffice answers it: a PDF, or an old file in today's Office form, 422 for a file that did not
- * convert, nothing at the deadline or at the call's limit, whichever comes first. The form's export options go to
- * LibreOffice's PDF export filter.
+ * convert, nothing at the deadline or at the call's limit, whichever comes first, or once soffice does nothing: the
+ * call's other conversions are then not begun. The form's export options go to LibreOffice's PDF export filter.
  */
 export function sofficeTransport(soffice: string, limit: AoLimit | null = null): ConvertTransport {
   return {
@@ -197,7 +222,7 @@ export function sofficeTransport(soffice: string, limit: AoLimit | null = null):
       const to = asked(request.path, request.form, field.file.name);
       if (to === null) return { status: 400, contentType: null, bytes: new Uint8Array(0) };
       const ms = Math.min(request.deadlineMs, limit?.left() ?? request.deadlineMs);
-      if (ms <= 0) return { timedOut: true };
+      if (ms <= 0 || (limit !== null && unanswered.has(limit))) return { timedOut: true };
       const dir = copyFolder("ao-look-");
       const url = pathToFileURL(join(dir, "profile")).href;
       try {
@@ -209,7 +234,10 @@ export function sofficeTransport(soffice: string, limit: AoLimit | null = null):
         const args = ["--headless", "--norestore", "--nologo", "--nodefault", "--nolockcheck"];
         const out = join(dir, "out");
         const at = [...args, profile, "--convert-to", to.to, "--outdir", out, input];
-        if (await convertIn(soffice, at, pipeOf(url), dir, ms)) return { timedOut: true };
+        const ended = await convertIn(soffice, at, pipeOf(url), dir, ms);
+        if (typeof ended === "object" && limit !== null)
+          unanswered.set(limit, `LibreOffice does not answer here (${soffice} was started, did nothing for ${ended.silent} s and was ended)`);
+        if (ended !== "itself") return { timedOut: true };
         const made = join(out, field.file.name.replace(/\.[^.]+$/u, `.${to.ending}`));
         return existsSync(made)
           ? { status: 200, contentType: to.type, bytes: new Uint8Array(readFileSync(made)) }

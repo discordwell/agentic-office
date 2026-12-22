@@ -203,7 +203,7 @@ export async function pdfLook(
         : [`No page ${lacking.join(", ")}: ${p.name} has ${count} ${count === 1 ? "page" : "pages"}.`];
     const late = [
       ...pagesThereLines(drawn.before, dir),
-      ...(drawn.late.length === 0 ? [] : [undrawn("page", drawn.late, p.file, view.inOffice)]),
+      ...(drawn.late.length === 0 ? [] : [undrawn("page", drawn.late, p.file, limit, view.inOffice)]),
     ];
     const where = drawnIn(dir, passing && out === null);
     return {

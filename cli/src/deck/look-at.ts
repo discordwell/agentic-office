@@ -17,7 +17,7 @@ import {
 import { readDeck, type DeckModel } from "@agentic-office/service/core/pml";
 import { drawnDeck } from "@agentic-office/service/render";
 import { drawerOf, drawnAfterAll } from "../drawer.ts";
-import { limitOf, noneDrawn, undrawn, type Limit } from "../limit.ts";
+import { limitOf, noneDrawn, notDone, undrawn, type Limit } from "../limit.ts";
 import { guessedSaid } from "../guessed-colours.ts";
 import { drawnIn, readThese } from "../look.ts";
 import { aoPorts } from "../ports.ts";
@@ -231,9 +231,9 @@ export async function deckLookAt(
     return {
       exit: left.length === 0 ? 0 : 1,
       text: [
-        `ao look: ${p.name} was not drawn: LibreOffice did not convert it within ao's ${limit.seconds} s.`,
+        `ao look: ${p.name} was not drawn: ${notDone(limit, "convert it")}.`,
         ...beforeLines("slide", before),
-        ...(left.length === 0 ? [] : [undrawn("slide", left, p.file, ask.in !== undefined)]),
+        ...(left.length === 0 ? [] : [undrawn("slide", left, p.file, limit, ask.in !== undefined)]),
       ].join("\n"),
       drawn: { paths: before.map((b) => b.path), read: "" },
     };
@@ -294,7 +294,7 @@ export async function deckLookAt(
         ...(paths.length === 0 ? [noneDrawn("slide", p.name, limit)] : now),
         ...(by.own === null ? guessedSaid(p, shown.bytes, env, pages) : []),
         ...beforeLines("slide", before),
-        ...(left.length === 0 ? [] : [undrawn("slide", left, p.file, ask.in !== undefined)]),
+        ...(left.length === 0 ? [] : [undrawn("slide", left, p.file, limit, ask.in !== undefined)]),
         ...by.also,
         drawnIn(dir, closed),
       ].join("\n"),

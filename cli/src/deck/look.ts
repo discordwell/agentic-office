@@ -17,6 +17,7 @@ import { guessedSaid } from "../guessed-colours.ts";
 import { drawnIn } from "../look.ts";
 import { aoPorts } from "../ports.ts";
 import { newHost } from "@agentic-office/host/session";
+import { noAnswerIn } from "@agentic-office/host/soffice";
 import { pathsOf, readHost } from "@agentic-office/host/state";
 import type { Drawings, Said } from "../verbs.ts";
 import { deckOf, emptiedNote, emptiedSlides } from "./emptied.ts";
@@ -129,10 +130,10 @@ async function drawPages(
 /**
  * drawPages' drawing, a call of RENDER_IMAGES at a time, until the call's limit: a call starts only while more time
  * is left than the last one took, and one the limit cuts is left behind. A call whose conversion passed doc.render's
- * deadline is asked again whole once, since slide by slide would convert the deck once a slide; one that
- * fails otherwise is drawn again slide by slide, so one slide that cannot be drawn costs only itself. The drawing
- * leaves hidden slides out, so a slide is asked for by its page among the shown ones, and a hidden one is named with
- * the look that draws it.
+ * deadline is asked again whole once, unless LibreOffice does not answer, since slide by slide would convert the deck
+ * once a slide; one that fails otherwise is drawn again slide by slide, so one slide that cannot be drawn costs only
+ * itself. The drawing leaves hidden slides out, so a slide is asked for by its page among the shown ones, and a hidden
+ * one is named with the look that draws it.
  */
 async function drawnInTime(
   t: DeckTurn,
@@ -167,7 +168,7 @@ async function drawnInTime(
     const batch = shown.slice(i, i + RENDER_IMAGES);
     doing((s) => `Drawing the slides, ${s} s so far: ${i} of ${shown.length} drawn.`);
     let why = await call(batch);
-    if (why === "deadline") why = await call(batch);
+    if (why === "deadline" && noAnswerIn(limit) === null) why = await call(batch);
     if (why === LATE || why === "deadline") return { failed, late: shown.slice(i) };
     if (why === null) continue;
     for (const [k, n] of batch.entries()) {
@@ -184,12 +185,14 @@ const notDrawn = (failed: readonly string[]): string[] =>
   failed.length === 0 ? [] : ["Not drawn:", ...failed.map((f) => `- ${f}`)];
 
 /** The slides not drawn for time, with the one look that draws them all. */
-const undrawnLine = (file: string, late: readonly number[]): string[] =>
-  late.length === 0
-    ? []
-    : [
-        `Also changed, not drawn in time: slides ${late.join(", ")} (ao look "${file}" --pages ${spans(late)} draws them).`,
-      ];
+function undrawnLine(file: string, late: readonly number[], limit: Limit): string[] {
+  if (late.length === 0) return [];
+  const [slides, look] = [`slides ${late.join(", ")}`, `ao look "${file}" --pages ${spans(late)} draws them`];
+  const why = noAnswerIn(limit);
+  return why === null
+    ? [`Also changed, not drawn in time: ${slides} (${look}).`]
+    : [`The file is saved, but what changed on ${slides} could not be drawn: ${why}. ${look} once it does.`];
+}
 
 /** The layout notes, or why the drawing that reads them did not run. */
 const notesOf = (d: Drawn): string[] =>
@@ -244,7 +247,7 @@ export async function drawSlides(
   const { failed, late, before } = await drawPages(t, dir, deck, hidden, d, limit);
   d.notes.push(...guessedSaid(pathsOf(file), bytes, env, numbers).map((l) => `- ${l}`));
   // A slide the limit left undrawn is named, so no look is needed to learn which were left out.
-  const more = [...beforeLines("slide", before), ...undrawnLine(file, late)];
+  const more = [...beforeLines("slide", before), ...undrawnLine(file, late, limit)];
   if (d.paths.length + before.length === 0 && late.length === 0)
     return {
       ...NO_DRAWINGS,
@@ -346,7 +349,7 @@ async function everySlide(
         ...d.lines,
         ...beforeLines("slide", before),
         ...notDrawn(failed),
-        ...(late.length === 0 ? [] : [undrawn("slide", late, p.file)]),
+        ...(late.length === 0 ? [] : [undrawn("slide", late, p.file, limit)]),
         ...notesOf(d),
         ...by.also,
         drawnIn(dir, closed),

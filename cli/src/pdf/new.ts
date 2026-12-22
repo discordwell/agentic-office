@@ -21,7 +21,7 @@ import {
 } from "@agentic-office/service/print";
 import { aoHost } from "@agentic-office/host/host";
 import { libreOffice } from "../drawer.ts";
-import { limitOf, type Limit } from "../limit.ts";
+import { limitOf, notDone, type Limit } from "../limit.ts";
 import { above } from "../open-print.ts";
 import { aoPorts } from "../ports.ts";
 import type { Asked, Said } from "../verbs.ts";
@@ -80,7 +80,7 @@ async function drawnAll(
     if (!r.ok) {
       const why =
         r.why === "late"
-          ? `LibreOffice did not draw it within ao's ${limit.seconds} s`
+          ? notDone(limit, "draw it")
           : r.why === "no_pages"
             ? `its drawing has no page (${r.detail})`
             : r.detail;

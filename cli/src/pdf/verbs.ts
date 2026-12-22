@@ -91,7 +91,7 @@ async function drawnBy(t: PdfTurn, p: Paths, pageCount: number, limit: Limit): P
     ...drawnLines(d.paths),
     ...(await unshownLines(p, Array.from({ length: pageCount }, (_, k) => k + 1))),
     ...pagesThereLines(d.before, `${p.file}.pages`),
-    ...(d.late.length === 0 ? [] : [undrawn("page", d.late, p.file)]),
+    ...(d.late.length === 0 ? [] : [undrawn("page", d.late, p.file, limit)]),
   ];
 }
 

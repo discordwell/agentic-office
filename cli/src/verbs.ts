@@ -60,7 +60,7 @@ import { headerLinesPlaced } from "./header-lines.ts";
 import { pointlessLeft } from "./pointless-left.ts";
 import { statesLeft } from "./states-left.ts";
 import { faultsIn, keepFaults } from "./still-faults.ts";
-import { limitOf, type Limit } from "./limit.ts";
+import { limitOf, notLaidOut, type Limit } from "./limit.ts";
 import { footOfSave, footPass } from "./new-foot.ts";
 import { anchorsMeant, withAnchorsRead } from "./made-up-anchors.ts";
 import { languageOfSave, languageSaid } from "./new-language.ts";
@@ -718,6 +718,7 @@ async function saved(
     ...(after === before ? [] : contentsByHand(t.base, end)),
     ...lostLines(lost),
     ...(pages?.lines ?? []),
+    ...(pages === null || ends !== null ? [] : notLaidOut(p.file, limit)),
     ...(untrue?.lines ?? []),
     ...(unmarked ? marksSaid(p) : []),
     ...readAgain([...new Set([...guide, ...[...written, ...shifted].sort(inFolderOrder)])]),

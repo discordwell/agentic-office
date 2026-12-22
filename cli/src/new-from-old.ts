@@ -9,7 +9,7 @@ import { DEFAULT_LIMITS, openPackage, packageKind } from "@agentic-office/servic
 import { ooxmlConverter, ooxmlWhenFree } from "@agentic-office/service/render";
 import { aoHost } from "@agentic-office/host/host";
 import { deckOpen } from "./deck/verbs.ts";
-import { limitOf, type Limit } from "./limit.ts";
+import { limitOf, notDone, type Limit } from "./limit.ts";
 import { MADE, makeLine, oldFile, type OldFile } from "./old-forms.ts";
 import { above } from "./open-print.ts";
 import { aoOpen, type Asked, type Said } from "./verbs.ts";
@@ -56,8 +56,8 @@ async function converted(path: string, old: OldFile, bytes: Uint8Array, env: Nod
     return { why: `making ${MADE[old.to]} from ${name} needs LibreOffice (soffice), which is not installed here. Nothing was made. Install LibreOffice, or ${save}.` };
   const r = await ooxmlWhenFree(ooxmlConverter(transport), { bytes, name }, MAKES[old.to].format, limit.left());
   if (!r.ok) {
-    const why = r.refusal.code === "deadline" ? `did not convert ${name} within ao's ${limit.seconds} s` : `could not read ${name}: it may be damaged, or no such file`;
-    return { why: `LibreOffice ${why}. Nothing was made. To go on, ${save}.` };
+    const why = r.refusal.code === "deadline" ? notDone(limit, `convert ${name}`) : `LibreOffice could not read ${name}: it may be damaged, or no such file`;
+    return { why: `${why}. Nothing was made. To go on, ${save}.` };
   }
   const by = writtenBy(r.bytes, MAKES[old.to].kind);
   return by === null ? { why: `LibreOffice wrote ${name} so that ao cannot open it. Nothing was made. To go on, ${save}.` } : { bytes: r.bytes, by };

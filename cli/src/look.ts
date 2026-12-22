@@ -28,7 +28,7 @@ import { readAgain } from "./layout.ts";
 import { facesSaid, wordLooked } from "./look-word.ts";
 import { guessedSaid } from "./guessed-colours.ts";
 import type { Said } from "./verbs.ts";
-import { LATE, limitOf, noneDrawn, spans, undrawn, type Limit } from "./limit.ts";
+import { LATE, limitOf, noneDrawn, notDone, spans, undrawn, type Limit } from "./limit.ts";
 import { ownDrew } from "./page-drawer.ts";
 import { marksSaid } from "./page-marks.ts";
 import { pagesLooked } from "./page-news.ts";
@@ -245,7 +245,7 @@ export async function aoLook(
       return {
         exit: 1,
         text: [
-          `ao look: ${p.name} was not drawn: LibreOffice did not convert it within ao's ${limit.seconds} s.`,
+          `ao look: ${p.name} was not drawn: ${notDone(limit, "convert it")}.`,
           ...pagesThereLines(there, dir),
         ].join("\n"),
         drawn: { paths: there.right.map((b) => b.path), read: "" },
@@ -311,7 +311,7 @@ export async function aoLook(
         : [];
     const cut = [
       ...pagesThereLines(there, dir),
-      ...(late.length === 0 ? [] : [undrawn("page", late, p.file, view.inOffice)]),
+      ...(late.length === 0 ? [] : [undrawn("page", late, p.file, limit, view.inOffice)]),
     ];
     // The count again at the end, so a run cut to its tail keeps it.
     const again = `${counted} in all${beforeText(before, limit)}.`;
