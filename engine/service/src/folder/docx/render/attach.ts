@@ -156,6 +156,7 @@ export function numberedComments(blocks: readonly ProjectedBlock[]): ProjectedBl
   const renumbered = (c: ProjectedComment): ProjectedComment => ({
     ...c,
     key: n.get(c.key) ?? c.key,
+    own: c.key,
     replyTo: c.replyTo === null ? null : (n.get(rootOf(c, byKey).key) ?? c.replyTo),
   });
   return blocks.map((b) =>

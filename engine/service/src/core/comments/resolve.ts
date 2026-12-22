@@ -165,7 +165,7 @@ function listed(c: Context, t: Target): CommentInfo[] {
   });
 }
 
-/** The thread whose comments hold the words, after folding: one, or the refusal for none or several. */
+/** The thread the op's key names, else the one whose comments hold its words, after folding; the refusal for none or several. */
 function pickThread(
   c: Context,
   op: Extract<CommentOp, { op: "reply_comment" | "resolve_comment" | "delete_comment" }>,
@@ -194,7 +194,9 @@ function pickThread(
       listed: list,
     });
   }
-  const chosen = hits.length === 1 ? hits[0] : hits[(op.occurrence ?? 0) - 1];
+  const own = op.key === undefined ? undefined : rootOf(c.wdoc, op.key.replace(/^cmt:/u, ""));
+  const chosen =
+    hits.length === 1 ? hits[0] : (hits.find((h) => h.info.id === own) ?? hits[(op.occurrence ?? 0) - 1]);
   if (chosen !== undefined) return found(chosen.info);
   return refuse({
     code: "ambiguous_occurrence",

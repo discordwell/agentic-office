@@ -50,7 +50,14 @@ import {
 } from "@agentic-office/types";
 import { RevisionKindSchema, type RevisionKind } from "./revisions.ts";
 import { PageLayoutSchema, SetSectionSchema } from "./section-ops.ts";
-import { AnchorIdSchema, DraftRevSchema, opt, OpIdSchema, RevisionKeySchema } from "./schemas.ts";
+import {
+  AnchorIdSchema,
+  CommentKeySchema,
+  DraftRevSchema,
+  opt,
+  OpIdSchema,
+  RevisionKeySchema,
+} from "./schemas.ts";
 
 export * from "./fold-kinds.ts";
 export * from "./section-ops.ts";
@@ -223,6 +230,7 @@ export const ReplyCommentSchema: Schema<ReplyComment> = z.strictObject({
   anchor: AnchorIdSchema,
   comment: z.string(),
   occurrence: opt(z.number().int().min(1)),
+  key: opt(CommentKeySchema),
   text: z.string(),
 });
 export const ResolveCommentSchema: Schema<ResolveComment> = z.strictObject({
@@ -230,12 +238,14 @@ export const ResolveCommentSchema: Schema<ResolveComment> = z.strictObject({
   anchor: AnchorIdSchema,
   comment: z.string(),
   occurrence: opt(z.number().int().min(1)),
+  key: opt(CommentKeySchema),
 });
 export const DeleteCommentSchema: Schema<DeleteComment> = z.strictObject({
   op: z.literal("delete_comment"),
   anchor: AnchorIdSchema,
   comment: z.string(),
   occurrence: opt(z.number().int().min(1)),
+  key: opt(CommentKeySchema),
 });
 const span = {
   anchor: AnchorIdSchema,

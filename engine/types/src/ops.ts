@@ -1,5 +1,5 @@
 // Their schemas are in contracts/src/ops.ts.
-import type { AnchorId, OpId, RevisionKey } from "./ids.ts";
+import type { AnchorId, CommentKey, OpId, RevisionKey } from "./ids.ts";
 import type { PageLayout, SectionStart, SetSection } from "./section.ts";
 
 export type DocOp =
@@ -213,12 +213,16 @@ export interface AddComment extends SpanRef {
   /** Match-text notation, as a new block's text. */
   readonly text: string;
 }
-/** `comment`: words of one comment of the thread, matched after folding. `anchor`: the block the thread is listed under. */
+/**
+ * `comment`: words of one comment of the thread, matched after folding. `anchor`: the block the thread is listed under.
+ * `key`: a comment of the thread by its key, which names it where several threads there hold those words.
+ */
 export interface ReplyComment {
   readonly op: "reply_comment";
   readonly anchor: AnchorId;
   readonly comment: string;
   readonly occurrence?: number;
+  readonly key?: CommentKey;
   readonly text: string;
 }
 export interface ResolveComment {
@@ -226,6 +230,7 @@ export interface ResolveComment {
   readonly anchor: AnchorId;
   readonly comment: string;
   readonly occurrence?: number;
+  readonly key?: CommentKey;
 }
 /** Deletes the thread `comment` names as a resolve does, its replies with it. */
 export interface DeleteComment {
@@ -233,6 +238,7 @@ export interface DeleteComment {
   readonly anchor: AnchorId;
   readonly comment: string;
   readonly occurrence?: number;
+  readonly key?: CommentKey;
 }
 /** A paragraph style the document defines, named by its id or by the name the projection shows. */
 export interface SetStyle {

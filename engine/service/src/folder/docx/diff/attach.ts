@@ -5,7 +5,7 @@
 import type { PendingChange, ProjectedComment, TextBlock } from "@agentic-office/contracts";
 import { pendingLine } from "@agentic-office/contracts/view";
 import type { FolderLine, LineAt } from "@agentic-office/contracts/folder";
-import type { AnchorId, DocOp, RevisionKey } from "@agentic-office/types";
+import type { AnchorId, DocOp, ReplyComment, RevisionKey } from "@agentic-office/types";
 import { readAttach, type AttachFact } from "../parse/attach.ts";
 import { listedUnder } from "../render/attach.ts";
 import { matchText } from "@agentic-office/contracts/marks";
@@ -34,6 +34,12 @@ function holderOf(
     for (const c of block.comments) if (c.key.replace(/^cmt:/u, "") === id) return { block, c };
   return null;
 }
+
+/** A thread as its operation names it: by the words of the comment a line numbers, and by the document's key of it. */
+const thread = (c: ProjectedComment): Pick<ReplyComment, "comment" | "key"> => ({
+  comment: c.text,
+  key: c.own ?? c.key,
+});
 
 const reviewOf = (p: PendingChange, choice: "accept" | "reject"): DocOp => ({
   op: "review_revisions",
@@ -74,7 +80,7 @@ function resolveOp(view: BaseView, id: string): DocOp | null {
   const held = holderOf(view, id);
   return held === null
     ? null
-    : { op: "resolve_comment", anchor: held.block.anchor, comment: held.c.text };
+    : { op: "resolve_comment", anchor: held.block.anchor, ...thread(held.c) };
 }
 
 /**
@@ -122,7 +128,7 @@ function newReply(
   if (author === null)
     return {
       k: "op",
-      op: { op: "reply_comment", anchor: held.block.anchor, comment: held.c.text, text: fact.text },
+      op: { op: "reply_comment", anchor: held.block.anchor, ...thread(held.c), text: fact.text },
     };
   if (base.some((b) => b.raw.startsWith(`reply #${fact.to} by ${author}: `))) return RESTORED;
   return cannotBuild(
@@ -349,7 +355,7 @@ function deleted(
     const held = fact.k === "comment" ? holderOf(view, fact.id) : null;
     if (fact.k !== "comment" || owner === undefined || held === null) continue;
     const anchor = held.block.anchor;
-    const op: DocOp = { op: "delete_comment", anchor, comment: held.c.text };
+    const op: DocOp = { op: "delete_comment", anchor, ...thread(held.c) };
     out.change(out.key(owner.line.at), { c: "format", anchor, at: owner.line.at, ops: [op] });
     ids.add(fact.id);
   }
