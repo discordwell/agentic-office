@@ -46,6 +46,7 @@ const FACTS: readonly FactKind[] = [
   { kind: "even lines", is: /^a ↵ before "/u, ...MEASURED },
   { kind: "under its place's size", is: /^\d+(?:\.\d+)? pt under its placeholder's /u, ...MEASURED },
   { kind: "rows' height", is: /^rows \d+(?:\.\d+)? in high$/u, ...MEASURED },
+  { kind: "print colours", is: /^print colours \(CMYK\)/u, ...MEASURED },
   { kind: "size", is: /^text \d/u, on: ["words", "table", "chart"], form: "text … pt", instead: "" },
   { kind: "words", is: /^words .+ on /u, on: ["words"], form: "words … on …", instead: "" },
   { kind: "fill", is: /^fill \S+$/u, on: ["words"], form: "fill …", instead: "" },

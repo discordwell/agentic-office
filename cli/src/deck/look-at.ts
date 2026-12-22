@@ -18,6 +18,7 @@ import { readDeck, type DeckModel } from "@agentic-office/service/core/pml";
 import { drawnDeck } from "@agentic-office/service/render";
 import { drawerOf, drawnAfterAll } from "../drawer.ts";
 import { limitOf, undrawn, type Limit } from "../limit.ts";
+import { guessedSaid } from "../guessed-colours.ts";
 import { drawnIn, readThese } from "../look.ts";
 import { aoPorts } from "../ports.ts";
 import { newHost } from "@agentic-office/host/session";
@@ -259,6 +260,7 @@ export async function deckLookAt(
         `${paths.length} of ${count} slides of ${p.name}${what}${sizesSaid(sizes)}, ${Math.round(perInch)} px an inch:`,
         read,
         ...lines,
+        ...(by.own === null ? guessedSaid(p, shown.bytes, env, pages) : []),
         ...(late.length === 0 ? [] : [undrawn("slide", late, p.file, ask.in !== undefined)]),
         ...by.also,
         drawnIn(dir, closed),

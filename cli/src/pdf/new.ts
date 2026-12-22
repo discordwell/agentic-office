@@ -19,8 +19,8 @@ import {
   type Drawn,
   type ReadPicture,
 } from "@agentic-office/service/print";
-import { officeConverter } from "@agentic-office/service/render";
 import { aoHost } from "@agentic-office/host/host";
+import { libreOffice } from "../drawer.ts";
 import { limitOf, type Limit } from "../limit.ts";
 import { above } from "../open-print.ts";
 import { aoPorts } from "../ports.ts";
@@ -72,7 +72,7 @@ async function drawnAll(
     const transport = aoHost().converter(env, limit);
     if (transport === null)
       return `ao: drawing ${s.name} as pages needs LibreOffice (soffice), which is not installed here. Nothing was made. Install it, or export a PDF from ${PROGRAM[s.print.kind]} and give that PDF.`;
-    const converter = officeConverter(transport);
+    const converter = libreOffice(transport);
     const ports = aoPorts(env, null, limit, converter);
     const engine = ports.of("pdf").pdfium;
     const r = await drawSource(s, s.print, converter, limit.left(), engine).finally(() => ports.close());

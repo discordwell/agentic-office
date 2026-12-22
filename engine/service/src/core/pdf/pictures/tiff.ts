@@ -9,7 +9,7 @@ import { profileFor } from "./jpeg.ts";
 import { rowsOf } from "./tiff-colour.ts";
 import { CODINGS, reversedBits, undoPredictor } from "./tiff-data.ts";
 import { joinedJpeg } from "./tiff-jpeg.ts";
-import { OtherCoding, Unread, type PageImage } from "./types.ts";
+import { OtherCoding, Unread, type ImageSpace, type PageImage } from "./types.ts";
 
 const TAG = {
   subfile: 254,
@@ -174,17 +174,25 @@ function tallOf(ifd: Ifd): number {
   return tall > 0.2 && tall < 5 ? tall : 1;
 }
 
+const channelsOf = (s: ImageSpace): number => (s.t === "rgb" ? 3 : s.t === "cmyk" ? 4 : 1);
+
+/** The colours of a page's samples with the directory's colour profile, where it is one for them. */
+function profiled(space: ImageSpace, ifd: Ifd): ImageSpace {
+  const icc = space.t === "indexed" ? null : ifd.bytes(TAG.icc);
+  return space.t === "indexed" || icc === null ? space : { ...space, icc: profileFor(icc, channelsOf(space)) };
+}
+
 function pageOf(t: Tiff): PageImage {
   const page = { w: t.w, h: t.h, orientation: orientationOf(t.ifd), tall: tallOf(t.ifd) };
   if (t.ifd.number(TAG.compression, 1) === JPEG_IN_TIFF) {
     if (t.ifd.numbers(TAG.tileAt).length > 0) throw new OtherCoding("is a TIFF in tiles of JPEG, which ao does not read");
-    return { ...joinedJpeg(t, piecesOf(t).map((p) => p.packed), t.ifd.number(TAG.rowsPerStrip, t.h)), ...page };
+    const jpeg = joinedJpeg(t, piecesOf(t).map((p) => p.packed), t.ifd.number(TAG.rowsPerStrip, t.h));
+    return { ...jpeg, ...page, space: profiled(jpeg.space, t.ifd) };
   }
   const { rows, cut } = samplesOf(t);
-  const icc = t.ifd.bytes(TAG.icc);
   const drawn = rowsOf(t, rows);
-  const channels = drawn.space.t === "rgb" ? 3 : drawn.space.t === "cmyk" ? 4 : 1;
-  const space = drawn.space.t === "indexed" || icc === null ? drawn.space : { ...drawn.space, icc: profileFor(icc, channels) };
+  const space = profiled(drawn.space, t.ifd);
+  const channels = channelsOf(space);
   const stride = strideOf(t.w, channels, drawn.bits);
   return {
     ...page,

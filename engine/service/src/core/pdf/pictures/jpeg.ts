@@ -31,9 +31,8 @@ function afterScan(b: Uint8Array, at: number): number {
   return b.length;
 }
 
-/** The segments up to the picture's end, and whether the file ends before it. */
-export function segmentsOf(b: Uint8Array): { readonly segments: Segment[]; readonly cut: boolean } {
-  const segments: Segment[] = [];
+/** The segments up to the picture's end, one at a time; and at the end whether the file ends before it. */
+function* walked(b: Uint8Array): Generator<Segment, boolean, undefined> {
   let at = 2;
   while (at + 4 <= b.length) {
     if (b[at] !== 0xff) throw new Unread("is damaged: a JPEG segment does not start where the one before it ends");
@@ -42,14 +41,23 @@ export function segmentsOf(b: Uint8Array): { readonly segments: Segment[]; reado
       at++;
       continue;
     }
-    if (marker === 0xd9) return { segments, cut: false };
+    if (marker === 0xd9) return false;
     const end = at + 2 + u16(b, at + 2);
     const to = marker === 0xda ? afterScan(b, end) : end;
     if (end > b.length) break;
-    segments.push({ marker, from: at, to, body: b.subarray(at + 4, end) });
+    yield { marker, from: at, to, body: b.subarray(at + 4, end) };
     at = to;
   }
-  return { segments, cut: !(b[at] === 0xff && b[at + 1] === 0xd9) };
+  return !(b[at] === 0xff && b[at + 1] === 0xd9);
+}
+
+/** The segments up to the picture's end, and whether the file ends before it. */
+export function segmentsOf(b: Uint8Array): { readonly segments: Segment[]; readonly cut: boolean } {
+  const [segments, walk] = [[] as Segment[], walked(b)];
+  for (let s = walk.next(); ; s = walk.next()) {
+    if (s.done === true) return { segments, cut: s.value };
+    segments.push(s.value);
+  }
 }
 
 interface Frame {
@@ -102,6 +110,17 @@ function iccOf(segments: readonly Segment[], n: number): Uint8Array | null {
   const parts = segments.filter(isIcc).sort((a, b) => (a.body[12] ?? 0) - (b.body[12] ?? 0));
   if (parts.length === 0 || parts.length !== parts[0]?.body[13]) return null;
   return profileFor(joined(parts.map((p) => p.body.subarray(14))), n);
+}
+
+/** Whether a JPEG has the four inks of print colours, and then whether it holds a profile for them; its picture unread. */
+export function jpegInks(b: Uint8Array): { readonly profile: boolean } | null {
+  const icc: Segment[] = [];
+  for (const s of walked(b)) {
+    if (isIcc(s)) icc.push(s);
+    if (isFrame(s.marker) && s.body[5] !== 4) return null;
+    if (isFrame(s.marker)) return { profile: iccOf(icc.length > 0 ? icc : segmentsOf(b).segments, 4) !== null };
+  }
+  return null;
 }
 
 function spaceOf(frame: Frame, icc: Uint8Array | null): ImageSpace {

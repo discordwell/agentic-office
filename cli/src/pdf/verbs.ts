@@ -12,7 +12,7 @@ import { aoPorts } from "../ports.ts";
 import { DiskVersionDoor } from "@agentic-office/host/door";
 import { aoHost } from "@agentic-office/host/host";
 import { newHost } from "@agentic-office/host/session";
-import { cachedConverter, officeConverter } from "@agentic-office/service/render";
+import { cachedConverter } from "@agentic-office/service/render";
 import {
   pathsOf,
   readHost,
@@ -34,6 +34,7 @@ import {
 } from "../verbs.ts";
 import { notBeside } from "../dates-given.ts";
 import { unsourcedDates, unsourcedSection } from "../dates-said.ts";
+import { libreOffice } from "../drawer.ts";
 import { keepFaults } from "../still-faults.ts";
 import { withScratchNote } from "../working.ts";
 import { noteAuthor, openPdfTurn, PdfUnreadable, wholeProjection, type PdfTurn } from "./engine.ts";
@@ -217,7 +218,7 @@ async function saved(
   const asks = fd.fills.length + fd.places.length + nd.notes.length + nd.stamps.length;
   // One converter for the save: a file page-order.md brings in is drawn once, for its page count and its pages.
   const transport = aoHost().converter(env, limit);
-  const converter = transport === null ? null : cachedConverter(officeConverter(transport));
+  const converter = transport === null ? null : cachedConverter(libreOffice(transport));
   const h = withAuthor(host, author);
   const ports = aoPorts(env, dirname(p.file), limit, converter);
   const words = wordsAsked(p, base);

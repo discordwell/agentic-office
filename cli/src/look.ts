@@ -23,6 +23,7 @@ import { pathsOf, readHost, readJson, writeJson, type Paths } from "@agentic-off
 import { bodyLinesOf, folderLines, pageAnchors } from "./page-lines.ts";
 import { pagesRead } from "./laid-pages.ts";
 import { facesSaid, wordLooked } from "./look-word.ts";
+import { guessedSaid } from "./guessed-colours.ts";
 import type { Said } from "./verbs.ts";
 import { LATE, limitOf, spans, undrawn, type Limit } from "./limit.ts";
 import { ownDrew } from "./page-drawer.ts";
@@ -263,7 +264,7 @@ export async function aoLook(
       ? await wordLooked(p, all, { bytes, first: seed?.bytes ?? null, whole }, env, limit)
       : null;
     const faces =
-      read === null || typeof read === "string" ? [] : facesSaid(p, read.off, seed !== null, env);
+      read === null || typeof read === "string" ? [] : facesSaid(p, read.off, env);
     const body = docx ? bodyLinesOf(drawn.value.pages) : drawn.value.pages.map((g) => g.lines);
     const anchors = docx && looked === null ? pageAnchors(body, folderLines(p.folder)) : [];
     const pages = drawn.value.pages.map((page, i) => {
@@ -288,6 +289,7 @@ export async function aoLook(
       count,
       ...marked,
       ...faces,
+      ...(pdf || own !== null ? [] : guessedSaid(p, bytes, env)),
       these,
       ...pages,
       ...(looked?.notes ?? []),

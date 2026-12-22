@@ -236,7 +236,7 @@ async function saved(
   const diff = folderDiff(base, mine, refused, cells, only !== null, pieces);
   const holds = heldBy(diff.problems);
   // A new picture is made from an image file beside the deck.
-  const ports = aoPorts(env, dirname(p.file), limit);
+  const ports = aoPorts(env, dirname(p.file), limit, undefined, p);
   try {
     const t = openDeckTurn(p, withAuthor(host, author), ports);
     const before = t.door.onDisk().version;

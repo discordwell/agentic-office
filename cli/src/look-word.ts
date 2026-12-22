@@ -1,14 +1,12 @@
 // What ao look says of a Word file's pages as LibreOffice ends them. Every page is read, drawn or not, so a look of
 // some pages names what is wrong on each: an agent that asks for the first two learns of a line left alone on the
 // ninth. Each page's place in the folder, its words and what changed there stand on its own line in the answer.
-import { join } from "node:path";
-import { z } from "zod";
-import { readJson, writeJson, type Paths } from "@agentic-office/host/state";
+import type { Paths } from "@agentic-office/host/state";
 import type { FaceOff } from "@agentic-office/service/print";
 import { offStopNotes } from "./footer-stops.ts";
 import { movesPages } from "./laid-pages.ts";
 import type { Limit } from "./limit.ts";
-import { LIBRE, sessionOf } from "./page-drawer.ts";
+import { LIBRE } from "./page-drawer.ts";
 import {
   bodyFeetOf,
   bodyLinesOf,
@@ -19,6 +17,7 @@ import {
   wordPages,
   type PageText,
 } from "./page-lines.ts";
+import { firstNamed } from "./said-once.ts";
 import { footLines, pushedFeet } from "./typed-foot.ts";
 import { unshownOnPages } from "./unshown.ts";
 import { lookWide } from "./wide-tables.ts";
@@ -72,18 +71,11 @@ export async function wordLooked(
   };
 }
 
-/** The faces a session's looks named, and the session. */
-const FacesSchema = z.strictObject({ session: z.nullable(z.string()), named: z.array(z.string()) });
-
 /** The faces of the file that were drawn in other widths, a line each, once a session where the file has a folder. */
-export function facesSaid(p: Paths, off: readonly FaceOff[], open: boolean, env: NodeJS.ProcessEnv): string[] {
-  const kept = join(p.state, "look-faces.json");
-  const session = sessionOf(env);
-  const had = open ? readJson(kept, FacesSchema) : null;
-  const named = had?.session === session ? had.named : [];
-  const fresh = off.filter((f) => !named.includes(f.named));
-  if (open && fresh.length > 0) writeJson(kept, { session, named: [...named, ...fresh.map((f) => f.named)] });
-  return fresh.map((f) => {
+export function facesSaid(p: Paths, off: readonly FaceOff[], env: NodeJS.ProcessEnv): string[] {
+  const fresh = firstNamed(p, "look-faces", off.map((f) => f.named), env);
+  return off.flatMap((f) => {
+    if (!fresh.includes(f.named)) return [];
     const ends = movesPages(f) ? "its lines and the file's pages" : "its lines";
     return `"${f.named}" is not installed here, drawn with ${f.drawnWith ?? "another face"}, so ${ends} may end elsewhere.`;
   });

@@ -26,10 +26,12 @@ import {
 } from "@agentic-office/runtime/pdf";
 import { packMetrics } from "@agentic-office/service/core/fit";
 import { printKind } from "@agentic-office/service/print";
-import { officeConverter, type OfficeConverter } from "@agentic-office/service/render";
+import type { OfficeConverter } from "@agentic-office/contracts/render";
 import type { WorkerHost } from "@agentic-office/tools/worker-host";
 import { limitedCalc, type LimitedCalc } from "./calc-limit.ts";
 import { aoHost } from "@agentic-office/host/host";
+import type { Paths } from "@agentic-office/host/state";
+import { libreOffice } from "./drawer.ts";
 import { limitedHost, type Limit } from "./limit.ts";
 
 export type TypedFormat = "xlsx" | "pptx" | "pdf";
@@ -73,17 +75,18 @@ function filesIn(dir: string, kind: "image" | "pdf"): SessionAttachments {
  * `beside`: the folder whose image files a deck's new pictures are made from, and whose files a PDF's page list brings
  * pages in from; null for none. `limit`: the call's, by
  * which every conversion ends, and every engine call of work raced against it: none works on after the call's
- * answer. `given`: a converter the caller made and shares, else one is made from the host's.
+ * answer. `given`: a converter the caller made and shares, else one is made from the host's; `p`: the file it draws.
  */
 export function aoPorts(
   env: NodeJS.ProcessEnv,
   beside: string | null = null,
   limit: Limit | null = null,
   given?: OfficeConverter | null,
+  p: Paths | null = null,
 ): Ports {
   const transport = given === undefined ? aoHost().converter(env, limit) : null;
   const converter: OfficeConverter | null =
-    given !== undefined ? given : transport === null ? null : officeConverter(transport);
+    given !== undefined ? given : transport === null ? null : libreOffice(transport, p);
   const bounded = <I, O>(host: WorkerHost<I, O>): WorkerHost<I, O> =>
     limit === null ? host : limitedHost(host);
   let calc: LimitedCalc | null = null;

@@ -92,16 +92,13 @@ export interface PicturePages {
   readonly placed: readonly PlacedImage[];
 }
 
-export function picturePages(
-  images: readonly PageImage[],
-  asked: HandoutPaper | null,
-  beside: HandoutPaper | null,
-): PicturePages {
+/** The PDF of a page a picture, each drawn into its box; `stands`: the pages' sizes and the boxes, in the pictures' order. */
+function pdfOf(images: readonly PageImage[], stands: readonly Pick<PlacedImage, "size" | "box">[]): Uint8Array {
   const objects = new Objects();
   const [catalog, tree] = [objects.ref(), objects.ref()];
-  const stands = images.map((p) => placed(p, asked, beside));
-  const kids = images.map((p, i) => {
-    const at = stands[i] ?? placed(p, asked, beside);
+  const kids = stands.flatMap((at, i) => {
+    const p = images[i];
+    if (p === undefined) return [];
     const image = objects.add(imageValue(p, objects));
     const draw = `q ${matrixOf(p, at.box).map(n4).join(" ")} cm /Picture Do Q`;
     return objects.add(
@@ -116,5 +113,20 @@ export function picturePages(
   });
   objects.put(tree, pdfDict([["Type", pdfName("Pages")], ["Kids", pdfArray(kids)], ["Count", pdfNum(kids.length)]]));
   objects.put(catalog, pdfDict([["Type", pdfName("Catalog")], ["Pages", pdfRef(tree)]]));
-  return { bytes: wholeFile(latin1("%PDF-1.7"), objects.all, [["Root", pdfRef(catalog)]]), placed: stands };
+  return wholeFile(latin1("%PDF-1.7"), objects.all, [["Root", pdfRef(catalog)]]);
+}
+
+export function picturePages(
+  images: readonly PageImage[],
+  asked: HandoutPaper | null,
+  beside: HandoutPaper | null,
+): PicturePages {
+  const stands = images.map((p) => placed(p, asked, beside));
+  return { bytes: pdfOf(images, stands), placed: stands };
+}
+
+/** A page that is the picture and no more, a point a pixel, as it is stored: its orientation is left to who shows it. */
+export function pictureAlone(p: PageImage): Uint8Array {
+  const box = { x: 0, y: 0, w: p.w, h: p.h };
+  return pdfOf([{ ...p, orientation: 1 }], [{ size: [p.w, p.h], box }]);
 }

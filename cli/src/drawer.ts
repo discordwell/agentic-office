@@ -1,9 +1,18 @@
 // Which program draws a look of a Word file, a workbook or a deck: LibreOffice, the quick one, or the program a person
 // here opens the file in, when --in office asks for it or there is no LibreOffice. That program draws the file as it
 // opens there, tracked changes and comments marked, so what ao adjusts for LibreOffice's drawing is left as it is.
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { aoHost } from "@agentic-office/host/host";
+import { pathsOf, writeAtomic, type Paths } from "@agentic-office/host/state";
 import type { OfficeConverter } from "@agentic-office/contracts/render";
-import { officeConverter } from "@agentic-office/service/render";
+import { pdfiumEngine } from "@agentic-office/runtime/pdf";
+import {
+  officeConverter,
+  screenConverter,
+  type ConvertTransport,
+  type TurnedPictures,
+} from "@agentic-office/service/render";
 import type { Limit } from "./limit.ts";
 
 export interface Drawer {
@@ -15,6 +24,23 @@ export interface Drawer {
   /** Lines near its end: that the person's own program is here too, where LibreOffice drew the pages unasked. */
   readonly also: readonly string[];
 }
+
+/** The pictures of a file with a folder that were turned to screen colours, kept beside its state until ao close. */
+function turnedOf(p: Paths): TurnedPictures | null {
+  if (!existsSync(p.host)) return null;
+  const at = (stamp: string): string => join(p.state, `screen-${stamp.replace(":", "-")}.png`);
+  return {
+    get: (stamp) => (existsSync(at(stamp)) ? new Uint8Array(readFileSync(at(stamp))) : null),
+    put: (stamp, png) => writeAtomic(at(stamp), png),
+  };
+}
+
+/**
+ * LibreOffice as it draws pages somebody sees: a picture in print colours reaches it in the screen colours its profile
+ * gives it, turned once a session where `p`, the file's, is given.
+ */
+export const libreOffice = (transport: ConvertTransport, p: Paths | null = null): OfficeConverter =>
+  screenConverter(officeConverter(transport), () => pdfiumEngine(), p === null ? null : turnedOf(p));
 
 /** Why no person's own program draws a file where the host has nobody at the machine. */
 export const NOBODY = "no person opens files at this machine";
@@ -44,14 +70,14 @@ export function drawerOf(
       typeof own === "string"
         ? []
         : [`${own.name} is here: ao look "${path}" --in office draws the file as it opens there.`];
-    return { converter: officeConverter(transport), own: null, said: [], also: here };
+    return { converter: libreOffice(transport, pathsOf(path)), own: null, said: [], also: here };
   }
   if (typeof own !== "string" && "converter" in own)
     return { converter: own.converter, own: own.name, said: [drawnBy(own.name)], also: [] };
   const why = typeof own === "string" ? own : `${own.name} draws PDFs alone`;
   if (transport !== null)
     return {
-      converter: officeConverter(transport),
+      converter: libreOffice(transport, pathsOf(path)),
       own: null,
       said: [`${why}: LibreOffice drew this.`],
       also: [],

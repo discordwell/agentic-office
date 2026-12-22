@@ -343,6 +343,12 @@ export function samePart(a: OpenDocument, b: OpenDocument, name: string): boolea
   return bx !== undefined && by !== undefined && bx.ok && by.ok && sameBytes(bx.bytes, by.bytes);
 }
 
+/** What tells a part's bytes from another's without unpacking them, their checksum and length; null for one edited since. */
+export function partStamp(doc: OpenDocument, name: string): string | null {
+  const s = slotOf(doc, name);
+  return s === undefined || s.data !== null || s.entry === null ? null : `${s.entry.crc}:${s.entry.size}`;
+}
+
 /** A part's bytes, uncompressed. */
 export function partBytes(doc: OpenDocument, name: string): EntryBytes | undefined {
   const s = slotOf(doc, name);

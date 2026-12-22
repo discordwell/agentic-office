@@ -20,7 +20,7 @@ import { FieldReader } from "./fields.ts";
 import { linkOfField } from "./link-field.ts";
 import type { Counted, ObjectPiece, Piece, Revision, ShapeProblem, WBlock } from "./model.ts";
 import { attr, child, children, text, toggleOn, type Named } from "./names.ts";
-import { objectFacts } from "./objects.ts";
+import { objectFacts, outermost, type ObjectFacts } from "./objects.ts";
 
 export interface ReadContext {
   readonly n: Named;
@@ -28,6 +28,8 @@ export interface ReadContext {
   /** Relationship targets of the part, by id: hyperlinks. */
   readonly rels: ReadonlyMap<string, string>;
   readonly fields: FieldReader;
+  /** What a picture's line says of its colours, by the relationship that holds its file; null for screen colours. */
+  readonly colours?: (id: string) => string | null;
   /** Reads the block-level children of an element, such as a text box's w:txbxContent. */
   readonly blocks: (container: number) => readonly WBlock[];
 }
@@ -40,6 +42,11 @@ interface RunState {
   readonly format: Revision | null;
 }
 
+/** What names the file a picture draws, and by which attribute: DrawingML's and VML's. */
+const PICTURE_FILES = [
+  ["a:blip", "embed"],
+  ["v:imagedata", "id"],
+] as const;
 const TRANSPARENT = new Set(["w:smartTag", "w:dir", "w:bdo", "w:customXml"]);
 const NOTE_REFS: Readonly<Record<string, readonly ["fn" | "en", boolean]>> = {
   "w:footnoteReference": ["fn", false],
@@ -321,6 +328,18 @@ export class InlineReader {
     } else this.object(c, s);
   }
 
+  /** ", print colours (CMYK)" where a file the picture draws is in them; "" for any other object. */
+  private coloursOf(c: number, facts: ObjectFacts): string {
+    const { n, colours } = this.ctx;
+    if (colours === undefined || !facts.construct.startsWith("drawing.")) return "";
+    for (const [name, id] of PICTURE_FILES)
+      for (const at of outermost(n, c, name)) {
+        const said = colours(attr(n, at, "r", id) ?? "");
+        if (said !== null) return `, ${said}`;
+      }
+    return "";
+  }
+
   private object(c: number, s: RunState): void {
     const facts = objectFacts(this.ctx.n, c);
     if (facts === null) return;
@@ -329,7 +348,7 @@ export class InlineReader {
       ...this.leaf(c, s),
       k: "object",
       construct: facts.construct,
-      label: facts.label,
+      label: `${facts.label}${this.coloursOf(c, facts)}`,
       alt: facts.alt,
       note: null,
       inner,

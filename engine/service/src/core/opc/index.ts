@@ -27,6 +27,7 @@ export {
   packagePart,
   packageParts,
   partBytes,
+  partStamp,
   partXml,
   relationshipsOf,
   samePart,

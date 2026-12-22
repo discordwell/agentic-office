@@ -267,6 +267,7 @@ export function blockReader(
   sheet: ReadContext["sheet"],
   rels: ReadonlyMap<string, string>,
   fields: FieldReader,
+  colours?: ReadContext["colours"],
 ): BlockReader {
   const counted: Counted = {};
   const holder: { r: BlockReader | null } = { r: null };
@@ -275,6 +276,7 @@ export function blockReader(
     sheet,
     rels,
     fields,
+    ...(colours === undefined ? {} : { colours }),
     blocks: (container) => (holder.r === null ? [] : readBlocks(holder.r, container)),
   };
   holder.r = { n, ctx, counted, note: null, inherited: [], cell: null };

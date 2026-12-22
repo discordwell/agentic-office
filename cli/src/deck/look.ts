@@ -11,6 +11,7 @@ import { beforeLimit, LATE, limitOf, spans, undrawn, type Limit } from "../limit
 import { DiskVersionDoor } from "@agentic-office/host/door";
 import { aoHost } from "@agentic-office/host/host";
 import { drawerOf, type Drawer } from "../drawer.ts";
+import { guessedSaid } from "../guessed-colours.ts";
 import { drawnIn } from "../look.ts";
 import { aoPorts } from "../ports.ts";
 import { newHost } from "@agentic-office/host/session";
@@ -202,6 +203,7 @@ export async function drawSlides(
   const d: Drawn = { paths: [], lines: [], notes: [] };
   const deck = { numbers, anchors: lines.map((l) => l.anchor), lower };
   const { failed, late } = await drawPages(t, dir, deck, hidden, d, limit);
+  d.notes.push(...guessedSaid(pathsOf(file), new Uint8Array(readFileSync(file)), env, numbers).map((l) => `- ${l}`));
   // A slide the limit left undrawn is named, so no look is needed to learn which were left out.
   const more = undrawnLine(file, late);
   if (d.paths.length === 0 && late.length === 0)
@@ -261,7 +263,7 @@ async function everySlide(
   const p = pathsOf(file);
   if (!existsSync(p.file)) return { exit: 2, text: `ao: no file ${p.file}` };
   if (typeof by === "string") return { exit: 0, text: `ao look: ${by}` };
-  const ports = aoPorts(env, null, limit);
+  const ports = aoPorts(env, null, limit, undefined, p);
   try {
     const t = openDeckTurn(p, readHost(p) ?? newHost(), ports);
     const anchors = await slideAnchors(t);
@@ -284,6 +286,7 @@ async function everySlide(
     const { failed, late } = await drawPages(t, dir, deck, hidden, d, limit);
     d.notes.push(...emptied.map((e) => `- ${emptiedNote(e, e.index + 1)}`));
     d.notes.push(...crowded.map((c) => `- ${crowdedNote(c)}`));
+    d.notes.push(...guessedSaid(p, bytes, env, numbers).map((l) => `- ${l}`));
     if (d.paths.length === 0 && late.length === 0) {
       const why = count === 0 ? "the deck could not be read" : (failed[0] ?? "no image");
       return { exit: 2, text: `ao look: no slide of ${p.name} could be drawn: ${why}` };

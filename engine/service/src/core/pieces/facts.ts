@@ -4,6 +4,7 @@
 // already.
 import type { OpenDocument } from "@agentic-office/contracts";
 import type { BodyProps, DeckModel, PieceModel, SlideModel } from "../pml/index.ts";
+import { printedPart, printWords } from "../pdf/pictures/index.ts";
 import { pieceLink } from "./text.ts";
 
 function autofitFact(own: BodyProps["autofit"] | undefined): string[] | null {
@@ -24,6 +25,13 @@ function buildFact(slide: SlideModel, p: PieceModel): string | null {
   if (builds.length > 0) return "builds in steps";
   const animated = slide.timing?.effects.some((e) => e.targets.some((t) => t.spid === p.fileId));
   return animated === true ? "animated" : null;
+}
+
+/** What a picture's line says of its file's colours, where they are print colours. */
+function colourFact(doc: OpenDocument, p: PieceModel): string[] {
+  const media = p.picture?.media ?? null;
+  const inks = media === null ? null : printedPart(doc, media);
+  return inks === null ? [] : [printWords(inks)];
 }
 
 function frameFacts(p: PieceModel, body: BodyProps): string[] {
@@ -65,6 +73,7 @@ export function pieceFacts(
   const build = buildFact(slide, p);
   const link = pieceLink(doc, slide.part, p);
   return [
+    ...colourFact(doc, p),
     ...frameFacts(p, body),
     ...(link === null ? [] : [`link ${link}`]),
     ...(build === null ? [] : [build]),

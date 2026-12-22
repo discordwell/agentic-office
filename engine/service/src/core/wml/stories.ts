@@ -3,6 +3,7 @@
 import type { OpenDocument, StoryPlace } from "@agentic-office/contracts";
 import type { PartName, StoryScope } from "@agentic-office/types";
 import { mainDocumentPart, packagePart, relationshipsOf, type Relationship } from "../opc/index.ts";
+import { printedPart, printWords } from "../pdf/pictures/index.ts";
 import { readDeckTheme, readNumbering, readStyles, readThemeFontLang } from "../styles/index.ts";
 import { blockReader, readBlocks, type BlockReader } from "./blocks.ts";
 import { asideEntries, readComments } from "./comments.ts";
@@ -32,7 +33,13 @@ export function related(
 }
 
 function reader(doc: OpenDocument, part: PartName, n: Named, sheet: WDoc["sheet"]): BlockReader {
-  return blockReader(n, sheet, targets(relationshipsOf(doc, part)), new FieldReader());
+  const rels = relationshipsOf(doc, part);
+  const colours = (id: string): string | null => {
+    const file = rels.find((r) => r.id === id)?.part ?? null;
+    const inks = file === null ? null : printedPart(doc, file);
+    return inks === null ? null : printWords(inks);
+  };
+  return blockReader(n, sheet, targets(rels), new FieldReader(), colours);
 }
 
 function story(
