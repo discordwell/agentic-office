@@ -6,7 +6,7 @@ import { deletedRun } from "../revisions/write/blocks.ts";
 import type { RevisionIds } from "../revisions/write/index.ts";
 import { closeRevision, newRun, openRevision, reopenTags, wAt, type W } from "../revisions/write/xml.ts";
 import { attr, child, children, type Named, type Piece } from "../wml/index.ts";
-import { elementRange, escapeText, tagName, TOKEN, type XmlSplice } from "../xml/index.ts";
+import { childElements, elementRange, escapeText, tagName, TOKEN, type XmlSplice } from "../xml/index.ts";
 import { mark, opened } from "./contents-runs.ts";
 import { goes } from "./pointers.ts";
 
@@ -20,8 +20,15 @@ export const shown = (pieces: readonly Piece[]): string =>
     )
     .join("");
 
-/** The runs of a field's result: those that hold text after its separator and before its end. */
+/** The runs under an element that hold text. */
+const textRuns = (n: Named, el: number): number[] =>
+  childElements(n.t, el).flatMap((c) =>
+    n.name[c] !== "w:r" ? textRuns(n, c) : child(n, c, "w:t") < 0 ? [] : [c],
+  );
+
+/** The runs of a field's result: those that hold text after its separator and before its end, or in a w:fldSimple. */
 function resultRuns(n: Named, f: Field): number[] {
+  if (f.construct === "field.simple") return textRuns(n, f.at);
   if (f.end < 0) return [];
   let sep = -1;
   for (let i = f.at; i < f.end && sep < 0; i++)
