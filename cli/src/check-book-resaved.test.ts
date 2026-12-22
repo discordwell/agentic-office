@@ -1,5 +1,5 @@
 // ao check on a workbook that a program saved again: a table whose style it dropped, and LibreOffice's words for an
-// error typed where a formula or a value was; and nothing of a table that never had a style or whose rows the change
+// error typed where a formula or a value was, and cells in a serif it put in; and nothing of a table that never had a style or whose rows the change
 // filled itself, or of a list of such words.
 import { readFileSync, writeFileSync } from "node:fs";
 import { afterEach, expect, it } from "vitest";
@@ -58,4 +58,22 @@ it("says nothing of such words that stood there before, or of a list of them", a
   const listed = punts({ fees: ["Err:502", "Err:508", "Err:522"] });
   expect(await findings(listed)).toEqual([]);
   expect(await findings(punts({ fees: ["Err:502", "3", "4"] }), punts({ fees: ["Err:502", "3", "4"] }))).toEqual([]);
+});
+
+it("names cells in the serif LibreOffice gives a font of no name, unless they had it before", async () => {
+  const styled = (font: string): string => {
+    const s = new XSheet("Moorings");
+    s.line(1, 1, [{ v: "Punt", s: { font: { bold: true } } }, { v: "Fee", s: { font: { bold: true } } }]);
+    for (const [k, name] of ["Quince", "Damson", "Bullace"].entries()) s.line(k + 2, 1, [{ v: name }, { v: 12 + k }]);
+    const file = bookFile("Moorings.xlsx", [s]);
+    writeFileSync(file, editedPart(new Uint8Array(readFileSync(file)), "xl/styles.xml", (xml) => xml.replaceAll(/<font><b\/><sz val="11"\/>.*?<\/font>/gu, `<font><b/><sz val="11"/>${font}</font>`)));
+    return file;
+  };
+  const chosen = '<name val="Cambria"/><family val="1"/>';
+  const put = '<name val="Cambria"/><family val="0"/><charset val="1"/>';
+  expect(await findings(styled(put), styled('<name val="Calibri"/>'))).toEqual([
+    '- sheet "Moorings", A1 to B1: show in Cambria, a serif, where the workbook is in Calibri: LibreOffice saves it so where a script set a font and named no typeface. Set Calibri on them, and name it in each font you set (openpyxl: Font(name="Calibri", bold=True)).',
+  ]);
+  expect(await findings(styled(put), styled(put))).toEqual([]);
+  expect(await findings(styled(chosen), styled('<name val="Calibri"/>'))).toEqual([]);
 });
