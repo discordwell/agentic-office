@@ -51,18 +51,18 @@ it("keeps a held move of a table in the file it went to only, and the next save 
   const anchor = /^\{[0-9a-z]{6}\}/u.exec(cut[1] ?? "")?.[0] ?? "";
   expect(cut[1]).toContain("⟦table");
   writeFileSync(last, lines.join("\n"));
-  const pasted = [...cut, "| Coracle | Round frame |", "⟦page break⟧"];
+  const pasted = [...cut, "| Coracle | Round frame |", "⟦picture⟧"];
   const rest = readFileSync(first, "utf8").replace("Entry 100 of the log", "Entry 100 of the day's log");
   writeFileSync(first, `${pasted.join("\n")}\n${rest}`);
   const held = await runAo(["save", file], {});
-  expect(held.text).toContain("⟦page break⟧ is not in the document here");
+  expect(held.text).toContain("⟦picture⟧ is not in the document here");
   expect(holding(file, anchor)).toEqual([files[0]]);
   expect(held.text).toContain(`of ${files.at(-1)} you took out, left out of your files until`);
   writeFileSync(
     first,
     readFileSync(first, "utf8")
       .split("\n")
-      .filter((l) => l !== "⟦page break⟧")
+      .filter((l) => l !== "⟦picture⟧")
       .join("\n"),
   );
   const saved = await runAo(["save", file], {});

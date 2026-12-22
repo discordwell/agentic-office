@@ -1,6 +1,6 @@
 // A new line with no words but a look an empty paragraph shows, as [6 pt after], [Arial 4 pt] or [bottom rule], is
 // written as that paragraph, and an empty paragraph moved goes with its line, where the save refused both as an empty
-// line. One that asks for a new page above a line of words is refused with that line written to start it.
+// line. One that asks for a new page above a line of words is that line starting it.
 import { afterEach, describe, expect, it } from "vitest";
 import { runAo } from "./cli.ts";
 import { bodyLines, editBody, inserted, removeCopies } from "./testing/files.ts";
@@ -103,14 +103,14 @@ describe.each([[[]], [["--track"]]])("saved with %j", (flags) => {
   });
 });
 
-it("[page break before] with no words above a line of words is refused with that line starting the page", async () => {
+it("[page break before] with no words above a line of words starts that line's page", async () => {
   const file = await mill();
   editBody(file, inserted("Rope", "[page break before]"));
-  const was = mainXml(file);
   const s = await runAo(["save", file], {});
-  expect(s.exit).not.toBe(0);
-  expect(s.text).toMatch(/write body\.md line \d+ so: \{[0-9a-z]{6}\} \[page break before\] Closed on Monday\./u);
-  expect(mainXml(file)).toBe(was);
+  expect(s.exit, s.text).toBe(0);
+  const xml = mainXml(file);
+  expect(shape(xml)).toEqual(WAS);
+  expect(xml).toMatch(/<w:pageBreakBefore\/>(?:(?!<w:p[ >]).)*Closed on Monday\./su);
 });
 
 it("an empty line with no look, or with one that shows only beside words, is still no paragraph", async () => {
