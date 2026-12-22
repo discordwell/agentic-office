@@ -19,7 +19,7 @@ export type Paint = { readonly ref: string; readonly mod?: keyof typeof LIGHTER 
 /** lumMod and lumOff of a lighter colour: muted text at two thirds, a faint hairline at a fifth. */
 export const LIGHTER = { muted: [65_000, 35_000], faint: [20_000, 80_000] } as const;
 
-const SLOTS: readonly ThemeSlot[] = [
+export const SLOTS: readonly ThemeSlot[] = [
   "dk1",
   "lt1",
   "dk2",
@@ -41,7 +41,7 @@ function distance(a: string, b: string): number {
   return [0, 2, 4].reduce((s, k) => s + (c(a, k) - c(b, k)) ** 2, 0);
 }
 
-function theme(w: DeckWork, slide: SlideModel): Readonly<Record<ThemeSlot, string>> | null {
+export function theme(w: DeckWork, slide: SlideModel): Readonly<Record<ThemeSlot, string>> | null {
   return masterOf(w.state.deck, slide)?.theme.colors ?? null;
 }
 
@@ -96,7 +96,7 @@ const mapOf = (w: DeckWork, slide: SlideModel): ColorMap | null =>
   null;
 
 /** The colour a paint draws on the slide, through its colour map. */
-function rgbOf(w: DeckWork, slide: SlideModel, p: Paint): string | null {
+export function rgbOf(w: DeckWork, slide: SlideModel, p: Paint): string | null {
   if (p === "none") return null;
   const [colors, map] = [theme(w, slide), mapOf(w, slide)];
   const slot = (MAPPED.has(p.ref) ? map?.[p.ref as "tx1"] : p.ref) as ThemeSlot | undefined;
@@ -141,8 +141,11 @@ export function onDark(w: DeckWork, slide: SlideModel): boolean {
  * Text that reads on the fill, or on the slide's background where the fill is none: of the slide's text and
  * background colours (tx1, bg1, through its colour map), the one with the higher contrast on it.
  */
-export function textOn(w: DeckWork, slide: SlideModel, fill: Paint): Paint {
-  const rgb = fill === "none" ? backgroundOf(w, slide) : rgbOf(w, slide, fill);
+export const textOn = (w: DeckWork, slide: SlideModel, fill: Paint): Paint =>
+  textOver(w, slide, fill === "none" ? backgroundOf(w, slide) : rgbOf(w, slide, fill));
+
+/** The same on a colour drawn, six hex digits; the slide's text colour where it is not known. */
+export function textOver(w: DeckWork, slide: SlideModel, rgb: string | null): { readonly ref: string } {
   const text = rgbOf(w, slide, { ref: "tx1" });
   const back = rgbOf(w, slide, { ref: "bg1" });
   if (rgb === null || text === null || back === null) return { ref: "tx1" };

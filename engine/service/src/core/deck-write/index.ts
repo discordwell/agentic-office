@@ -4,6 +4,7 @@
 export { applyDeckWrites, type DeckTextOp, type DeckWriteOutcome } from "./apply.ts";
 export { topShapeId, ShapeIds } from "./ids.ts";
 export { PartPlan, reachable, relType, type Built, type RelTarget } from "./parts.ts";
+export { SCALED } from "./drawing/add.ts";
 export { WHOLE_WORDS } from "./table/said.ts";
 export { verifyDeckEffect } from "./verify.ts";
 export type { DeckWriteContext } from "./work.ts";

@@ -17,7 +17,7 @@ import { nodeKey, slideNodes, type DeckNode } from "../pieces/nodes.ts";
 import type { DeckModel, SlideModel } from "../pml/index.ts";
 import type { BodyWork, Slot } from "./body.ts";
 import { paragraphAnchor } from "./units.ts";
-import type { DeckWork } from "./work.ts";
+import type { DeckWork, NewMember } from "./work.ts";
 
 type Made = DeckAnchorEdits["made"][number];
 type Moved = DeckAnchorEdits["moved"][number];
@@ -113,6 +113,14 @@ function outerRemovals(w: DeckWork): DeckAnchorEdits["removed"] {
     .map(({ r }) => r);
 }
 
+/** A new group's members, each after the one before it, and theirs in them. */
+const memberEdits = (op: OpId, group: AnchorId, members: readonly NewMember[]): Made[] =>
+  members.flatMap((m): Made[] => [
+    { op, anchor: m.anchor, kind: "member", to: { lastIn: group } },
+    ...m.paragraphs.map((a): Made => ({ op, anchor: a, kind: "paragraph", to: { lastIn: m.anchor } })),
+    ...memberEdits(op, m.anchor, m.members ?? []),
+  ]);
+
 function newPieceEdits(w: DeckWork): Made[] {
   const out: Made[] = [];
   for (const p of w.pieces) {
@@ -121,11 +129,7 @@ function newPieceEdits(w: DeckWork): Made[] {
     out.push({ op: p.op, anchor: p.anchor, kind: "piece", to: { lastIn: slide } });
     for (const a of p.paragraphs)
       out.push({ op: p.op, anchor: a, kind: "paragraph", to: { lastIn: p.anchor } });
-    for (const m of p.members ?? []) {
-      out.push({ op: p.op, anchor: m.anchor, kind: "member", to: { lastIn: p.anchor } });
-      for (const a of m.paragraphs)
-        out.push({ op: p.op, anchor: a, kind: "paragraph", to: { lastIn: m.anchor } });
-    }
+    out.push(...memberEdits(p.op, p.anchor, p.members ?? []));
   }
   for (const n of w.notes.values()) {
     const notes = w.bound.anchorOf(n.slide.key, "notes", [-1]);

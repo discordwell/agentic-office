@@ -113,7 +113,7 @@ const textOf = (x: FillPara): string => (typeof x === "string" ? x : x.text);
 
 /** The line of a new table, chart or pieces on a slide that stands: `table`, `chart column`, `pieces · row`. */
 const formOf = (p: PieceNode): string =>
-  p.rows.length > 0 && !/^(?:pieces|chart)\b/u.test(p.text ?? "") ? "table" : (p.text ?? "");
+  p.rows.length > 0 && !/^(?:pieces|chart|drawing)\b/u.test(p.text ?? "") ? "table" : (p.text ?? "");
 
 /** A line's words as a placeholder op's fill; null, with the problem named, for a table, chart or pieces. */
 function wordsOf(c: PlaceCtx, p: PieceNode, own: boolean, problems: Problem[]): FillPara[] | null {

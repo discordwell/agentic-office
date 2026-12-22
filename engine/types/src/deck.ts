@@ -62,6 +62,7 @@ export type DeckOp =
   | TableOp
   | AddShapes
   | AddPicture
+  | AddDrawing
   | PlaceOp
   | PictureOp
   | StyleOp
@@ -249,6 +250,19 @@ export interface AddPicture {
   readonly alt: string;
   /** The box it is fitted into; null: the placeholder's or the content area. */
   readonly box: Box | null;
+}
+/** A drawing typed as SVG, as native shapes in one group, in a placeholder's place, a box or the free part of a slide. */
+export interface AddDrawing {
+  readonly op: "add_drawing";
+  /** A slide, or an empty content placeholder of one, whose place it takes. */
+  readonly anchor: AnchorId;
+  /** SVG elements, or a whole `svg`; one unit is a point where it names no area of its own. */
+  readonly svg: string;
+  readonly alt: string;
+  /** The group's name; null: the one the drawing says, else "Drawing N". */
+  readonly name: string | null;
+  /** The box it is drawn inside; null: the placeholder's or the content area's free part. */
+  readonly area: Box | null;
 }
 /** Colours are a ColorRef, written as sent, or six hex digits. */
 /** A font, size, colour or alignment of null takes the unit's own off, so its layout's shows again. */

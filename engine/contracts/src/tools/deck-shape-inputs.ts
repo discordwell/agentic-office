@@ -1,6 +1,6 @@
 // deck.shapes' wire schema: one flat object at the root, as every deck tool's. A piece is a shape with text,
 // or a composed piece with named parts; an op lays its pieces out by `arrange`, or by `rows` and `parts`, a small grid
-// inside the slide's content area, with no recursion in the schema. A part holds pieces, a table with one column or
+// inside the slide's content area, with no recursion in the schema, or holds a drawing as SVG. A part holds pieces, a table with one column or
 // row emphasised, or a chart.
 import { z } from "zod";
 import type { Schema } from "@agentic-office/tools";
@@ -94,6 +94,9 @@ export interface DeckShapesInput {
     readonly gap?: Length;
     readonly height?: Length;
     readonly group?: string;
+    /** A drawing as SVG in place of shapes, with the alt text it needs; `group` is its name. */
+    readonly svg?: string;
+    readonly alt?: string;
   }[];
   readonly note?: string;
 }
@@ -178,6 +181,8 @@ export const DeckShapesInputSchema: Schema<DeckShapesInput> = z.strictObject({
       gap: opt(length),
       height: opt(length),
       group: opt(z.string()),
+      svg: opt(z.string()),
+      alt: opt(z.string()),
     }),
   ),
   note: opt(z.string()),

@@ -77,7 +77,7 @@ function insetFact(p: PieceModel): string[] {
         );
   if (ins === undefined || own.length === 0) return [];
   const sides = (["l", "t", "r", "b"] as const).map((k) => `${k} ${inch(ins[k] ?? DEFAULT_INSET[k])}`);
-  return [`inset ${sides.join(" ")} in`];
+  return [sides.every((s) => s.endsWith(" 0.00")) ? "inset 0 in" : `inset ${sides.join(" ")} in`];
 }
 
 /** A shape a reader sees nothing of, though a screen reader reads it: no words, no fill and no outline. */

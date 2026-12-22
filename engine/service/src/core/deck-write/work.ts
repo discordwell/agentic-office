@@ -45,6 +45,13 @@ export interface DeckWriteContext {
   readonly images?: ReadonlyMap<FileId, { readonly name: string; readonly bytes: Uint8Array }>;
 }
 
+/** A member of a new group, with its paragraphs' anchors when it holds several, and a group's own members. */
+export interface NewMember {
+  readonly anchor: AnchorId;
+  readonly paragraphs: readonly AnchorId[];
+  readonly members?: readonly NewMember[];
+}
+
 /** A piece the batch adds at the front of its slide: a text box or a table. */
 export interface NewPiece {
   readonly op: OpId;
@@ -55,11 +62,8 @@ export interface NewPiece {
   readonly id: number;
   /** A table's cell anchors, row by row. */
   readonly cells?: readonly (readonly AnchorId[])[];
-  /** A group's members, in order, each with its paragraphs' anchors when it holds several. */
-  readonly members?: readonly {
-    readonly anchor: AnchorId;
-    readonly paragraphs: readonly AnchorId[];
-  }[];
+  /** A group's members, in order. */
+  readonly members?: readonly NewMember[];
 }
 /** A table whose grid an op wrote again: its frame's new XML, where each old row and column went, its new cells. */
 export interface TableRewrite {

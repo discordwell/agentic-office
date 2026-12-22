@@ -30,7 +30,8 @@ export function namedBy(op: DeckOp): Named[] {
     op.op === "insert_paragraphs" ||
     op.op === "add_table" ||
     op.op === "add_shapes" ||
-    op.op === "add_picture"
+    op.op === "add_picture" ||
+    op.op === "add_drawing"
   )
     return [pair(op.anchor, undefined)];
   if (op.op === "edit_table") return [pair(op.anchor, op.expect)];

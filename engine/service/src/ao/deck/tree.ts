@@ -113,7 +113,7 @@ export interface FlagNode {
 }
 
 /** What a top-level line with no anchor starts: a new piece of one of these kinds, or a placeholder of a new slide. */
-export type NewKind = "text box" | "table" | "chart" | "pieces" | "picture" | "placeholder";
+export type NewKind = "text box" | "table" | "chart" | "pieces" | "picture" | "drawing" | "placeholder";
 
 export interface PieceNode {
   readonly anchor: string | null;
@@ -141,6 +141,8 @@ export interface PieceNode {
   readonly flags: readonly FlagNode[];
   readonly members: readonly PieceNode[];
   readonly items: readonly ItemNode[];
+  /** A new drawing's lines of SVG, each with its line in the file; none for any other piece. */
+  readonly drawn: readonly { readonly text: string; readonly line: number }[];
 }
 
 export interface HeadNode {

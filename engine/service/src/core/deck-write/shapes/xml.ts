@@ -38,9 +38,14 @@ export interface Insets {
   readonly b: number;
 }
 
-const xfrm = (a: string, b: Box, child: boolean): string =>
-  `<${a}xfrm><${a}off x="${b.x}" y="${b.y}"/><${a}ext cx="${b.w}" cy="${b.h}"/>` +
-  (child ? `<${a}chOff x="${b.x}" y="${b.y}"/><${a}chExt cx="${b.w}" cy="${b.h}"/>` : "") +
+/** A box as an a:xfrm: turned clockwise by `turn` degrees, upside down, or a group's, its members' space its own. */
+export const xfrmXml = (
+  a: string,
+  b: Box,
+  o: { readonly turn?: number; readonly flipV?: boolean; readonly child?: boolean } = {},
+): string =>
+  `<${a}xfrm${o.turn ? ` rot="${Math.round(o.turn * 60_000)}"` : ""}${o.flipV === true ? ' flipV="1"' : ""}><${a}off x="${b.x}" y="${b.y}"/><${a}ext cx="${b.w}" cy="${b.h}"/>` +
+  (o.child === true ? `<${a}chOff x="${b.x}" y="${b.y}"/><${a}chExt cx="${b.w}" cy="${b.h}"/>` : "") +
   `</${a}xfrm>`;
 
 export function fillXml(a: string, p: Paint): string {
@@ -131,7 +136,7 @@ export function spXml(x: Px, s: SpSpec): string {
   const line = lineXml(a, s.line, s.lineW ?? 12_700, false, s.geom !== undefined);
   return (
     `<${p}sp><${p}nvSpPr><${p}cNvPr id="${s.id}" name="${escapeAttribute(s.name)}"${descr}/><${p}cNvSpPr${s.textBox ? ' txBox="1"' : ""}/><${p}nvPr/></${p}nvSpPr>` +
-    `<${p}spPr>${xfrm(a, s.box, false)}${geometry}${fillXml(a, s.fill)}${line}</${p}spPr>` +
+    `<${p}spPr>${xfrmXml(a, s.box)}${geometry}${fillXml(a, s.fill)}${line}</${p}spPr>` +
     `${bodyXml(x, s)}</${p}sp>`
   );
 }
@@ -144,17 +149,18 @@ export function cxnXml(
   const { p, a } = x;
   return (
     `<${p}cxnSp><${p}nvCxnSpPr><${p}cNvPr id="${s.id}" name="${escapeAttribute(s.name)}"/><${p}cNvCxnSpPr/><${p}nvPr/></${p}nvCxnSpPr>` +
-    `<${p}spPr>${xfrm(a, s.box, false)}<${a}prstGeom prst="${s.arrow ? "straightConnector1" : "line"}"><${a}avLst/></${a}prstGeom>${lineXml(a, s.line, s.w ?? 25_400, s.arrow)}</${p}spPr></${p}cxnSp>`
+    `<${p}spPr>${xfrmXml(a, s.box)}<${a}prstGeom prst="${s.arrow ? "straightConnector1" : "line"}"><${a}avLst/></${a}prstGeom>${lineXml(a, s.line, s.w ?? 25_400, s.arrow)}</${p}spPr></${p}cxnSp>`
   );
 }
 
 export function groupXml(
   x: Px,
-  g: { id: number; name: string; box: Box; members: string },
+  g: { id: number; name: string; box: Box; members: string; descr?: string },
 ): string {
   const { p, a } = x;
+  const descr = g.descr === undefined ? "" : ` descr="${escapeAttribute(g.descr)}"`;
   return (
-    `<${p}grpSp><${p}nvGrpSpPr><${p}cNvPr id="${g.id}" name="${escapeAttribute(g.name)}"/><${p}cNvGrpSpPr/><${p}nvPr/></${p}nvGrpSpPr>` +
-    `<${p}grpSpPr>${xfrm(a, g.box, true)}</${p}grpSpPr>${g.members}</${p}grpSp>`
+    `<${p}grpSp><${p}nvGrpSpPr><${p}cNvPr id="${g.id}" name="${escapeAttribute(g.name)}"${descr}/><${p}cNvGrpSpPr/><${p}nvPr/></${p}nvGrpSpPr>` +
+    `<${p}grpSpPr>${xfrmXml(a, g.box, { child: true })}</${p}grpSpPr>${g.members}</${p}grpSp>`
   );
 }

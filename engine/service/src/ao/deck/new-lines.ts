@@ -24,7 +24,7 @@ const NAME = /^([A-Za-z][\w ]*?)(?::(?: |$)| · )/u;
  */
 export function startsBlock(s: string, places: ReadonlySet<string>): boolean {
   // A line that gives a box is a piece's line, never words of the block above: a copied date or footer line is one.
-  if (/^[{#]|^(?:text box|table|chart|picture|pieces|notes)\b/u.test(s) || FOOT.test(s) || holdsBox(s)) return true;
+  if (/^[{#]|^(?:text box|table|chart|picture|pieces|drawing|notes)\b/u.test(s) || FOOT.test(s) || holdsBox(s)) return true;
   const name = /^([A-Za-z][\w ]*?)(?::| · )/u.exec(s)?.[1];
   return name !== undefined && places.has(name);
 }
@@ -49,9 +49,9 @@ type Under = "list" | "notes" | "piece" | "none";
 
 function underOf(s: string): Under {
   if (/^notes\b/u.test(s)) return "notes";
-  if (/^\{|^(?:text box|table|chart|picture|pieces)\b/u.test(s)) return "piece";
+  if (/^\{|^(?:text box|table|chart|picture|pieces|drawing)\b/u.test(s)) return "piece";
   const words = /^[^:]*:(.*)$/u.exec(s)?.[1]?.trim() ?? "";
-  if (/^(?:table|chart|pieces)\b/u.test(words)) return "piece";
+  if (/^(?:table|chart|pieces|drawing)\b/u.test(words)) return "piece";
   return words === "" ? "list" : "none";
 }
 

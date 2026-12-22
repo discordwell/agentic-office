@@ -1,6 +1,6 @@
 // New pieces written as lines with no anchor: a text box (doc.insert with a box), a table (deck.table add), a chart
-// (deck.chart add), a picture from an image file beside the deck (deck.picture add) and a block of composed pieces
-// (deck.shapes), on a slide that exists or on a new slide once it is added. Each maps to the typed tool's own wire
+// (deck.chart add), a picture from an image file beside the deck (deck.picture add), a drawing (new-drawing.ts) and a
+// block of composed pieces (deck.shapes), on a slide that exists or on a new slide once it is added. Each maps to the typed tool's own wire
 // form.
 import { plainOf, type ItemNode, type PieceNode } from "@agentic-office/service/ao/deck";
 import { acrossSaid, centredSaid } from "./centred.ts";
@@ -9,6 +9,7 @@ import { BULLET, typedBullet } from "./diff-paras.ts";
 import { TEXT_SIZE } from "./text-size.ts";
 import { isMeasured, kindOf } from "./facts.ts";
 import { newChart } from "./new-chart.ts";
+import { drawingChange } from "./new-drawing.ts";
 import { boxFacts, centredDown, newLink, pieceKey } from "./new-piece.ts";
 import { tableColours, tableFacts } from "./new-table.ts";
 import { clausesOf, strayWords } from "./stray.ts";
@@ -305,13 +306,14 @@ export function blockChanges(c: BlockCtx, p: PieceNode, problems: Problem[]): Ch
   }
   if (p.kind === "chart") return newChart(c, at, p, box, problems);
   if (p.kind === "picture") return pictureChange(c, p, box, problems);
+  if (p.kind === "drawing") return drawingChange(c, at, p, problems);
   problems.push({
     at,
     why: p.label.startsWith("- ")
       ? "a piece's `- ` item goes right under its pieces block's line: write `pieces · row`, and on the next line `- heading: Words`"
       : /^\|.*\|$/u.test(p.label)
         ? `${q(p.label)} is a table's row with no table above it: a row goes under its table's line, two spaces in, and a new table starts with a \`table\` line`
-        : `${q(p.label)} is no form a slide takes here: a new piece is a text box, a table, a chart, a picture or pieces (the guide's forms)`,
+        : `${q(p.label)} is no form a slide takes here: a new piece is a text box, a table, a chart, a picture, a drawing or pieces (the guide's forms)`,
   });
   return [];
 }

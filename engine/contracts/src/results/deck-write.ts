@@ -226,7 +226,7 @@ function slideLines(r: DeckApplied): Line[] {
     });
   // A table's own lines, in `said`, give each new cell; the piece lines give each new shape and picture.
   const tabled = has(r, "add_table") || has(r, "edit_table");
-  const shaped = has(r, "add_shapes") || has(r, "add_picture");
+  const shaped = has(r, "add_shapes") || has(r, "add_picture") || has(r, "add_drawing");
   const made = told
     ? []
     : r.made.filter(

@@ -8,6 +8,7 @@ import {
   lineTail,
   noBoxWhy,
   pieceHeadOf,
+  type PieceHead,
   plainOf,
   SIZES_KEY,
   splitList,
@@ -144,6 +145,8 @@ interface Draft {
   items: { fields: { key: string; value: string; line: number }[]; line: number }[];
   /** A pieces block, whose children are its items. */
   readonly pieces: boolean;
+  /** A new drawing's lines of SVG, which its children are; null for any other piece. */
+  readonly drawn: { text: string; line: number }[] | null;
 }
 
 const isChart = (label: string): boolean => /^chart\b|· chart\b|^\S+ · chart/u.test(label);
@@ -169,6 +172,10 @@ function child(draft: Draft, lines: readonly Line[], k: number, d: number, known
   }
   if (l.depth === d + 1 && l.s.startsWith("alt:")) {
     draft.alt = { text: lineTail(l.s.slice(4).trimStart()), line: l.n };
+    return 1;
+  }
+  if (draft.drawn !== null) {
+    draft.drawn.push({ text: l.s, line: l.n });
     return 1;
   }
   if (l.s.startsWith("|")) {
@@ -212,6 +219,10 @@ function blockEnd(lines: readonly Line[], k: number): number {
   return end;
 }
 
+/** Whether a line starts a new piece of a kind, on its own or in the placeholder it names. */
+const isA = (head: PieceHead, kind: "pieces" | "drawing"): boolean =>
+  head.kind === kind || (head.kind === "placeholder" && new RegExp(`^${kind}\\b`, "u").test(head.text ?? ""));
+
 /** A piece and its children, from its block's lines. */
 function pieceOf(block: readonly Line[], known: Known): PieceNode {
   const [first, ...rest] = block;
@@ -242,8 +253,8 @@ function pieceOf(block: readonly Line[], known: Known): PieceNode {
     flags: [],
     members: [],
     items: [],
-    pieces:
-      head.kind === "pieces" || (head.kind === "placeholder" && /^pieces\b/u.test(head.text ?? "")),
+    pieces: isA(head, "pieces"),
+    drawn: isA(head, "drawing") ? [] : null,
   };
   for (let k = 0; k < rest.length;) k += child(draft, rest, k, first.depth, known);
   const c = draft.chart;
@@ -263,6 +274,7 @@ function pieceOf(block: readonly Line[], known: Known): PieceNode {
     flags: draft.flags,
     members: draft.members,
     items,
+    drawn: draft.drawn ?? [],
   };
 }
 
@@ -279,6 +291,7 @@ function notesOf(block: readonly Line[], known: Known): SlideDoc["notes"] {
     members: [],
     items: [],
     pieces: false,
+    drawn: null,
   };
   for (let k = 0; k < rest.length;) k += child(draft, rest, k, 0, known);
   const inline = /^notes(?: \{[a-z0-9]+\})?: ?(.+)$/u.exec(first?.s ?? "")?.[1];
@@ -326,7 +339,10 @@ export function parseSlide(
     const l = body[k];
     k = end;
     if (l === undefined) continue;
-    const row = l.depth === 0 && ROW.test(l.s) && (pieces.at(-1)?.rows.length ?? 0) > 0;
+    // A table's row or a drawing's element at the left edge under its block is a line of it.
+    const row =
+      l.depth === 0 &&
+      ((ROW.test(l.s) && (pieces.at(-1)?.rows.length ?? 0) > 0) || (l.s.startsWith("<") && pieces.at(-1)?.kind === "drawing"));
     if (row && last !== null) {
       last = [...last, { ...l, depth: 1 }, ...block.slice(1)];
       pieces[pieces.length - 1] = pieceOf(last, known);

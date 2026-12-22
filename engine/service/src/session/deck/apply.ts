@@ -46,6 +46,7 @@ const PHASE_OF: Readonly<Record<DeckOp["op"], Phase>> = {
   edit_table: "pieces",
   add_shapes: "pieces",
   add_picture: "pieces",
+  add_drawing: "pieces",
   chart_data: "text",
   add_chart: "text",
   chart_look: "text",

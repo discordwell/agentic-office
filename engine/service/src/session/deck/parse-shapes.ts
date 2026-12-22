@@ -11,7 +11,7 @@ import type {
   ShapeParagraph,
 } from "@agentic-office/types";
 import { composed, rowsOf, slotsOf } from "./parse-compose.ts";
-import { anchorOf, issue, lengthAt, type ParseKit } from "./parse-kit.ts";
+import { anchorOf, issue, lengthAt, need, type ParseKit } from "./parse-kit.ts";
 
 type Op = DeckShapesInput["ops"][number];
 
@@ -122,7 +122,17 @@ function heightOf(k: ParseKit, o: Op, i: number): Emu | null {
   return h;
 }
 
+/** A drawing: its SVG and the alt text it needs, with none of the fields that lay shapes out. */
+function drawingOp(k: ParseKit, o: Op, i: number, svg: string): DeckOp {
+  const other = (["shapes", "rows", "parts", "arrange", "columns", "join", "gap", "height"] as const).find((f) => o[f] !== undefined);
+  if (other !== undefined)
+    throw issue(`ops[${i}].${other}`, "beside an svg", "a drawing takes `add`, `at`, `svg`, `alt` and `group`");
+  const alt = need(o.alt, `ops[${i}].alt`, "a description of the drawing for people who cannot see it");
+  return { op: "add_drawing", anchor: anchorOf(k, o.add), svg, alt, name: o.group ?? null, area: areaOf(k, o, i) };
+}
+
 function shapesOp(k: ParseKit, o: Op, i: number): DeckOp {
+  if (o.svg !== undefined) return drawingOp(k, o, i, o.svg);
   if (composed(o)) return composedOp(k, o, i);
   const shapes = o.shapes ?? [];
   if (shapes.length === 0 || shapes.length > 30)

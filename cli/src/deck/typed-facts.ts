@@ -16,7 +16,7 @@ const FACE = String.raw`[A-Z]\w*(?: [A-Z]\w*){0,3}(?: \(drawn here with [^()]+\)
 const SIZE = new RegExp(`^text ${N}(?: ?[–-] ?${N})? pt$`, "u");
 const SHOWN: readonly RegExp[] = [
   new RegExp(`^fits(?:, ${N} in free)?$`, "u"),
-  new RegExp(`^inset(?: [ltrb] ${N})+ in$`, "u"),
+  new RegExp(`^inset(?:(?: [ltrb] ${N})+| 0) in$`, "u"),
   new RegExp(`^fonts? ${FACE}(?:, ${FACE})*$`, "u"),
   new RegExp(`^letter spacing -?${N}(?:, -?${N})* pt$`, "u"),
   /^autofit off$/u,
@@ -100,7 +100,7 @@ function pieceLines(base: DeckBase, file: string, text: string): Map<number, Sho
   const out = new Map<number, Shown>();
   for (const p of allPieces(parseSlide(text, known, base.layouts).pieces)) {
     const name = p.label.split(" · ")[0] ?? "";
-    const forms = /^(?:chart|pieces)\b/u.test(name) || /^(?:chart|pieces|picture)\b/u.test(p.text ?? "");
+    const forms = /^(?:chart|pieces|drawing)\b/u.test(name) || /^(?:chart|pieces|picture|drawing)\b/u.test(p.text ?? "");
     if (forms || p.chart !== null || p.members.length > 0) continue;
     if (p.anchor === null && !["text box", "table", "picture"].includes(p.kind ?? "") && !places.has(name)) continue;
     const mine = p.anchor === null ? undefined : had.get(p.anchor);

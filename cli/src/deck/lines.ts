@@ -101,7 +101,7 @@ function asMade(run: readonly string[], places: ReadonlySet<string>): string[] {
     const left = /^\S/u.test(l);
     if (i === 0 || (left && (startsBlock(l, places) || namesPlace(l)))) {
       under = false;
-      return /^[A-Za-z][\w ]*: ((?:pieces|chart)\b.*)$/u.exec(l)?.[1] ?? l;
+      return /^[A-Za-z][\w ]*: ((?:pieces|chart|drawing)\b.*)$/u.exec(l)?.[1] ?? l;
     }
     under ||= left;
     return under && l !== "" ? `  ${l}` : l;

@@ -26,6 +26,7 @@ export function formLine(p: PieceNode): PieceNode | null {
     return { ...p, kind: "pieces", label: text, text: null, facts: [] };
   if (/^chart (?:bar|column|line|pie)\b/u.test(text) || (/^chart\b/u.test(text) && p.chart !== null))
     return { ...p, kind: "chart", label: text, text: null };
+  if (/^drawing\b/u.test(text) && p.drawn.length > 0) return { ...p, kind: "drawing", label: text, text: null, facts: [] };
   const table = /^table(?: · (.+))?$/u.exec(text);
   if (table === null) return null;
   const facts = [...p.facts, ...(table[1]?.split(" · ") ?? [])];

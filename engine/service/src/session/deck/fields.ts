@@ -96,7 +96,7 @@ export const DECK_FIELDS: FieldTable = {
   },
   "deck.shapes": {
     "": WRITE,
-    "ops[]": ["add", "shapes", "arrange", "columns", "at", "gap", "height", "group"],
+    "ops[]": ["add", "shapes", "arrange", "columns", "at", "gap", "height", "group", "svg", "alt"],
     "shapes[]": [
       "shape",
       "text",

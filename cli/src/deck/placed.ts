@@ -17,6 +17,16 @@ const LONG = 240;
 const piecesOf = (text: string, base: DeckBase): PieceNode[] =>
   allPieces(parseSlide(text, knownOf(base), base.layouts).pieces);
 
+/** A group new with its pieces is told by its own line, which says where theirs stand: they follow it in its file. */
+function madeWith(g: PieceNode, isNew: (p: PieceNode) => boolean): readonly PieceNode[] {
+  const under = allPieces(g.members);
+  return under.length > 0 && isNew(g) && under.every(isNew) ? under : [];
+}
+const linesOf = (under: readonly PieceNode[]): string =>
+  under.length < 2
+    ? under.map((p) => ` (its piece: line ${p.line})`).join("")
+    : ` (its ${under.length} pieces: lines ${under[0]?.line ?? 0} to ${under.at(-1)?.line ?? 0})`;
+
 /**
  * Each piece on the slides the save wrote that is new since the layout before, or whose box the file holds otherwise
  * than the agent's line wrote it (a box the save worked out, or a frame it refit), as `- file line N: line`. `now`:
@@ -41,13 +51,16 @@ export function placedLines(
   for (const s of disk.base.slides.filter((x) => touched.has(x.anchor))) {
     const text = now(s.file);
     const lines = text.split("\n");
+    const told = new Set<PieceNode>();
     for (const p of piecesOf(text, disk.base)) {
-      if (p.anchor === null || p.box === null) continue;
+      if (p.anchor === null || p.box === null || told.has(p)) continue;
       const wrote = asked.get(p.anchor);
       if (held.has(p.anchor) && (onlyNew || wrote === undefined || sameBox(wrote, p.box))) continue;
       const line = (lines[p.line - 1] ?? "").trim();
+      const under = madeWith(p, (x) => x.anchor !== null && !held.has(x.anchor));
+      for (const m of under) told.add(m);
       out.push(
-        `- ${s.file} line ${p.line}: ${line.length > LONG ? `${line.slice(0, LONG - 1)}…` : line}`,
+        `- ${s.file} line ${p.line}: ${line.length > LONG ? `${line.slice(0, LONG - 1)}…` : line}${linesOf(under)}`,
       );
     }
   }

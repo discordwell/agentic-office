@@ -5,6 +5,7 @@
 // save, the reopen and the receipt text.
 import type { DeckEffect, DeckNote, FitFact, RefusalReason } from "@agentic-office/contracts";
 import type {
+  AddDrawing,
   AddPicture,
   AddShapes,
   AnchorId,
@@ -43,13 +44,14 @@ import { planLevels } from "./levels.ts";
 import { planMove } from "./move.ts";
 import { planReplace } from "./replace.ts";
 import { joined, stops } from "./expect.ts";
+import { planAddDrawing } from "./drawing/add.ts";
 import { planAddPicture } from "./picture-add.ts";
 import { planAddShapes } from "./shapes/add.ts";
 import { planAddTable } from "./table/add.ts";
 import { finishTables, planEditTable } from "./table/edit.ts";
 import { unitText } from "./lines.ts";
 import { unitAt } from "./units.ts";
-import { DeckWork, type DeckWriteContext, type Facts } from "./work.ts";
+import { DeckWork, type DeckWriteContext, type Facts, type NewMember } from "./work.ts";
 
 export type DeckTextOp =
   | ReplaceWords
@@ -59,6 +61,7 @@ export type DeckTextOp =
   | BulletsOp
   | TableOp
   | AddShapes
+  | AddDrawing
   | AddPicture
   | DeckChartOp;
 
@@ -97,6 +100,7 @@ const PHASE: Readonly<Record<DeckTextOp["op"], number>> = {
   edit_table: 4,
   add_shapes: 4,
   add_picture: 4,
+  add_drawing: 4,
   chart_data: 0,
   add_chart: 0,
   chart_look: 0,
@@ -122,6 +126,8 @@ function plan(w: DeckWork, op: DeckTextOp, index: number, id: OpId): RefusalReas
       return planEditTable(w, op, index, id);
     case "add_shapes":
       return planAddShapes(w, op, index, id);
+    case "add_drawing":
+      return planAddDrawing(w, op, index, id);
     case "add_picture":
       return planAddPicture(w, op, index, id);
     case "chart_data":
@@ -141,6 +147,10 @@ const refused = (reason: RefusalReason, index: number | null): DeckWriteOutcome 
 const fault = (id: string, index: number | null = null): DeckWriteOutcome =>
   refused({ code: "core_fault", guard: "post_write_check", id }, index);
 
+/** The anchors of a new group's members, and theirs. */
+const membersOf = (ms: readonly NewMember[]): AnchorId[] =>
+  ms.flatMap((m) => [m.anchor, ...membersOf(m.members ?? [])]);
+
 /** The slides the batch touches, and the pieces on each whose fit it reports. */
 function changedPieces(w: DeckWork): Map<SlideKey, Set<AnchorId>> {
   const out = new Map<SlideKey, Set<AnchorId>>();
@@ -158,7 +168,7 @@ function changedPieces(w: DeckWork): Map<SlideKey, Set<AnchorId>> {
   }
   for (const p of w.pieces) {
     put(p.slide.key, p.anchor);
-    for (const m of p.members ?? []) put(p.slide.key, m.anchor);
+    for (const a of membersOf(p.members ?? [])) put(p.slide.key, a);
   }
   return out;
 }

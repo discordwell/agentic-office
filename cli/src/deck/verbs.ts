@@ -59,6 +59,7 @@ import { andCarried, heldBy } from "./waits.ts";
 import { drawSlides, NO_DRAWINGS, READ_ONE } from "./look.ts";
 import { clearDrawings } from "./look-at.ts";
 import { wholeLines } from "./whole-lines.ts";
+import { withMadeDrawings } from "./made-drawing.ts";
 import { withMadeTables } from "./made-table.ts";
 import { withMadeSizes } from "./made-size.ts";
 import { cutFrom } from "./repeats.ts";
@@ -261,7 +262,7 @@ async function saved(
     const { layout, agent, after, wrote, respelled, already } = read;
     const { sent, failed, notSaved, unconfirmed: said } = read.turned;
     const touched = read.putBack ? new Set<string>() : touchedOf(sent, diff.deleted, base, layout);
-    const done = withMadeSizes(withMadeTables(read.done, layout), base, layout);
+    const done = withMadeSizes(withMadeTables(withMadeDrawings(read.done), layout), base, layout);
     const { files: kept, moved } = keptFiles(
       agent,
       base,

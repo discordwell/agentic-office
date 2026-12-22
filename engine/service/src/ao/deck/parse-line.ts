@@ -179,6 +179,7 @@ export function newKind(label: string): NewKind | null {
   if (/^chart\b/u.test(label)) return "chart";
   if (/^pieces\b/u.test(label)) return "pieces";
   if (/^picture\b/u.test(label)) return "picture";
+  if (/^drawing\b/u.test(label)) return "drawing";
   return /^[A-Za-z][\w ]*$/u.test(label) ? "placeholder" : null;
 }
 
@@ -207,7 +208,7 @@ function anchorOf(s: string): { readonly anchor: string | null; readonly rest: s
  * A new line with a box whose placeholder's name stands before a new piece's form, `content: table · x … y …`: the
  * new piece the form names, in its box, as a placeholder's line with no box names its fill.
  */
-const PLACED_FORM = /^[A-Za-z][\w ]*: ((?:table|chart|pieces|picture)\b.*)$/u;
+const PLACED_FORM = /^[A-Za-z][\w ]*: ((?:table|chart|pieces|picture|drawing)\b.*)$/u;
 
 /**
  * A piece line: `{anchor} label · x … y … w … h … · facts: words`, or a new piece's line with no anchor; `size`, the
@@ -230,8 +231,8 @@ export function pieceHeadOf(s: string, size?: SlideSize): PieceHead {
   const segments = headPart.split(" · ");
   const label = at === null ? (segments[0] ?? "") : headPart;
   const kind = anchor === null ? newKind(label.trim()) : null;
-  // A picture's words are its image file's name.
-  const words = kind === "picture" ? lineTail : wordsIn;
+  // A picture's words are its image file's name, a drawing's its first line of SVG.
+  const words = kind === "picture" ? lineTail : kind === "drawing" ? String : wordsIn;
   const text = colon < 0 ? (bare ? "" : null) : words((at === null ? before : after).slice(colon + 2));
   const badBox = at === null ? (segments.slice(1).find((x) => TRIED.test(x)) ?? null) : null;
   const facts = [

@@ -45,21 +45,22 @@ const fillLine = (text: string): FillPara => {
   return bullet ? { text: words, bullet: BULLET } : text;
 };
 
-/** A placeholder's fill, or a pieces block that follows the add. */
+/** A placeholder's fill, or a pieces block or a drawing that follows the add. */
 export function fillOf(
   p: PieceNode,
   file: string,
   problems: Problem[],
-): { readonly fill: FillValue } | { readonly pieces: PieceNode } | null {
+): { readonly fill: FillValue } | { readonly pieces: PieceNode } | { readonly block: PieceNode } | null {
   const text = p.text ?? "";
   const at = { file, line: p.line, lines: blockLines([p]) };
   const alt = p.alt === null || p.alt.text === "" ? {} : { alt: plainOf(p.alt.text) };
-  const why = wordsAlone(p);
+  const [why, form] = [wordsAlone(p), formLine(p)];
   if (why !== null) {
     problems.push({ at, why });
     return null;
   }
   if (/^pieces\b/u.test(text)) return { pieces: { ...p, kind: "pieces", label: text, text: null, facts: [] } };
+  if (form?.kind === "drawing") return { block: form };
   if (/^chart\b/u.test(text)) {
     const f = chartFill({ ...p, label: text, text: null });
     if ("why" in f) {
@@ -70,7 +71,7 @@ export function fillOf(
     return { fill: { ...f.fill, ...alt } };
   }
   if (p.rows.length > 0) {
-    const facts = tableFacts(at, formLine(p) ?? p, problems);
+    const facts = tableFacts(at, form ?? p, problems);
     if (facts === null) return null;
     return { fill: { table: p.rows.map((r) => r.cells.map((c) => c.text)), ...facts, ...alt } };
   }
@@ -258,6 +259,8 @@ function linesOf(
     if (f !== null && "pieces" in f) {
       out.pieces.push(f.pieces);
       run = true;
+    } else if (f !== null && "block" in f) {
+      out.others.push(f.block);
     } else if (f !== null) {
       const cells = p.rows.length > 0 ? coloursOf(file, p, problems) : NOTHING;
       if (cells === null) continue;

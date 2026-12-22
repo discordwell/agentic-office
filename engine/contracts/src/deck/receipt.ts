@@ -220,6 +220,7 @@ const DECK_ASKED_KINDS = [
   "edit_table",
   "add_shapes",
   "add_picture",
+  "add_drawing",
   "place",
   "replace_picture",
   "set_look",

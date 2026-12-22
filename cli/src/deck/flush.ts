@@ -33,7 +33,7 @@ function blockAt(l: string, line: number, note: (l: string) => boolean): Block |
 }
 
 /** A line led by a new piece's word that is a sentence, `table of all we saw`, not that piece's form. */
-const SENTENCE = /^(?!(?:text box|table|picture|pieces|chart(?: [\w%-]+){0,2}) *(?:·|:|$))(?:text box|table|picture|pieces|chart)\b(?!.* · )/u;
+const SENTENCE = /^(?!(?:text box|table|picture|pieces|drawing|chart(?: [\w%-]+){0,2}) *(?:·|:|$))(?:text box|table|picture|pieces|drawing|chart)\b(?!.* · )/u;
 
 /** Whether a line at the left edge after a slide's notes line is one of its notes. */
 function noteLine(base: DeckBase): (l: string) => boolean {

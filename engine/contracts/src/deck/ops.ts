@@ -230,6 +230,14 @@ const PictureAddSchema = z.strictObject({
   alt: z.string().min(1),
   box: z.nullable(BoxShape),
 });
+const DrawingAddSchema = z.strictObject({
+  op: z.literal("add_drawing"),
+  anchor: AnchorIdSchema,
+  svg: z.string().min(1),
+  alt: z.string(),
+  name: z.nullable(z.string()),
+  area: z.nullable(BoxShape),
+});
 const LookOpSchemas = [
   z.strictObject({
     op: z.literal("place"),
@@ -400,6 +408,7 @@ export const DeckOpSchema: Schema<DeckOp> = z.union([
   ...TableOpSchemas,
   ShapesOpSchema,
   PictureAddSchema,
+  DrawingAddSchema,
   ...LookOpSchemas,
   ChartDataSchema,
   AddChartSchema,

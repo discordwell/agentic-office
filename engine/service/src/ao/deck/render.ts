@@ -95,9 +95,14 @@ export function ownWords(p: PieceView): string | null {
   return emptyText && p.table === null && p.chart === null && p.children.length === 0 ? "" : null;
 }
 
-/** Pieces whose alt text a reader of the slide needs: pictures, tables, charts and groups. */
-export const wantsAlt = (p: PieceView): boolean =>
-  ["pic", "graphicFrame", "grpSp"].includes(p.file.element) || p.alt !== null;
+/**
+ * Pieces whose alt text a reader of the slide needs: pictures, tables, charts and groups. A group in a group is told
+ * with the one round it, so it shows only an alt text it has.
+ */
+const wantsAlt = (p: PieceView, depth: number): boolean =>
+  ["pic", "graphicFrame"].includes(p.file.element) ||
+  (p.file.element === "grpSp" && depth === 0) ||
+  p.alt !== null;
 
 /** What a departure's ⚑ line ends with where deleting it puts its piece back. */
 export const PUT_BACK = "(delete this line to put it back)";
@@ -287,7 +292,7 @@ export function pieceLines(
           u.paragraphs.flatMap((x) => paragraphLines(x, depth + 1, pieces, p.backs)),
         )),
     ...rowLines(p, depth + 1),
-    ...(wantsAlt(p) ? [`${pad(depth + 1)}alt: ${oneLine(p.alt ?? "")}`] : []),
+    ...(wantsAlt(p, depth) ? [`${pad(depth + 1)}alt: ${oneLine(p.alt ?? "")}`] : []),
     ...(title === null ? [] : [`${pad(depth + 1)}alt title: ${oneLine(title)}`]),
     ...p.children.flatMap((c) => pieceLines(c, depth + 1, pieces, places)),
   ];

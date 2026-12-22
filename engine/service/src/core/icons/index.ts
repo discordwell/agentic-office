@@ -2,4 +2,5 @@
 // in a theme colour. The table is lucide.generated.json, generated from the lucide-static package at the version its
 // header gives, under the ISC licence (MIT for the icons from Feather), as NOTICE says.
 export { iconGeometry, iconStroke, ICON_SPACE } from "./geometry.ts";
+export { parsePathData, type Segment } from "./path-data.ts";
 export { findIcons, resolveIcon } from "./search.ts";
