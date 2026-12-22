@@ -81,7 +81,8 @@ export function lookOff(c: PieceCtx, a: string, at: At, base: PieceNode, now: Pi
   return [change(at, `{${a}} ${said} taken off`, "deck.style", op, [a], c.slide)];
 }
 
-const setOf = (c: Change): Record<string, unknown> =>
+/** What a change sets of a piece's look; empty for one of anything else. */
+export const setOf = (c: Change): Record<string, unknown> =>
   c.tool === "deck.style" && typeof c.op.set === "object" && c.op.set !== null ? (c.op.set as Record<string, unknown>) : {};
 
 /** The fact a change takes off its piece's line, by its kind; undefined where it takes none. */

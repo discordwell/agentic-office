@@ -15,6 +15,7 @@ import { alikeLines } from "./alike.ts";
 import { firstLookLines } from "./starter-look.ts";
 import { figuresTold } from "./box-move.ts";
 import { ownTold } from "./own-looks.ts";
+import { sidesAsked } from "./side-asked.ts";
 import { bandLines, spaceOnce, type InkBefore } from "./bands.ts";
 import { saysUntitled } from "./blank-fields.ts";
 import { boxesNoted, ledBy, ledLines } from "./arrows-led.ts";
@@ -95,7 +96,7 @@ export function told(
     readonly last: (line: string) => boolean;
   },
 ): Said & { readonly lower: ReadonlySet<string>; readonly flagged: boolean } {
-  const sent = { ...x.sent, written: languagesTold(p.file, ownTold(figuresTold(x.sent.written, base, layout), layout)) };
+  const own = languagesTold(p.file, ownTold(figuresTold(x.sent.written, base, layout), layout));
   const settled = new Set([...x.touched].filter((a) => !x.filling.has(a)));
   const bands = x.failed.length > 0 ? { said: [], asFull: new Set<string>() } : bandLines(base, layout, settled, x.ink);
   const onPieces = newFlags(
@@ -109,7 +110,9 @@ export function told(
     ),
     heldAtOpen(p),
   );
-  const said = onPieces.filter((f) => !saysUntitled(f.line, layout.base, x.fresh));
+  const asked = sidesAsked(onPieces, own);
+  const sent = { ...x.sent, written: asked.written };
+  const said = asked.flags.filter((f) => !saysUntitled(f.line, layout.base, x.fresh));
   const once = spaceOnce(x.failed.length > 0 ? [] : [...faintByTheme(base, layout), ...said], bands);
   // After a new slide size, the pieces the layouts refit are the size's lines' to name.
   const sized = x.failed.length > 0 ? [] : sizedLines(base, layout, sent.written);
