@@ -55,10 +55,10 @@ function labelPrefix(prefix: string, own: ReadonlySet<string>): boolean {
   return (letters.length === 1 && sign.startsWith(".")) || PART_WORDS.has(letters);
 }
 
-/** The clause number a line's words start with, and the words after it; null for none. */
+/** The clause number a line's words start with, and the words after it; null for none, or one typed as words. */
 function leadOf(text: readonly InlineToken[]): Omit<Marked, "k"> | null {
   const [first, ...rest] = text;
-  if (first?.t !== "text") return null;
+  if (first?.t !== "text" || first.signs === true) return null;
   const m = LEAD.exec(first.text);
   const clause = m === null ? null : clauseNumber(m[1] ?? "");
   if (m === null || clause === null) return null;

@@ -81,6 +81,12 @@ describe("a line typed with a number among paragraphs numbered by hand", () => {
     expect(mainXml(file)).not.toContain("<w:numPr>");
   });
 
+  it("stays words with a line of its own number's parts under it", async () => {
+    const { file } = await edited(SPACED, after("a month.", "3. Medlars keep a day.", "3.1 Slice them."));
+    expect(bare(file).slice(2, 4)).toEqual(["3. Medlars keep a day.", "3.1 Slice them."]);
+    expect(mainXml(file)).not.toContain("<w:numPr>");
+  });
+
   it("passes a paragraph with no number between them", async () => {
     const { file } = await edited(
       [...SPACED.slice(0, 2), p(t("They like straw.")), p(t("The end."))],
