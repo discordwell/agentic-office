@@ -112,6 +112,6 @@ describe.each(["by its style", "item by item"] as const)("tasks numbered %s", (n
       new RegExp(`<w:style [^>]*w:styleId="${id}"[^>]*><w:name w:val="([^"]+)"/>`, "u"),
       mainXml(file, "/word/styles.xml"),
     );
-    expect(r.text).toContain(`new line "Bring the forms." (${name})`);
+    expect(r.text).toContain(`new line "Bring the forms." (item a) · ${name})`);
   });
 });
