@@ -271,7 +271,7 @@ export function applyCharts(draft: SheetDraft, ops: readonly Numbered[]): Charts
   const model = draft.model;
   const themed =
     relOfType(relationshipsOf(draft.doc, mainDocumentPart(draft.doc)), "theme") !== undefined;
-  const room: ChartRoom = { used: [], fresh: new Map(), themed, ground: bookGround(draft.doc) };
+  const room: ChartRoom = { used: [], drawings: new Map(), themed, ground: bookGround(draft.doc) };
   const facts: SheetChartFact[] = [];
   const declared: Declared[] = [];
   const seen = new Set<string>();
@@ -323,7 +323,7 @@ export function applyCharts(draft: SheetDraft, ops: readonly Numbered[]): Charts
     facts.push(r.fact);
     declared.push(r.declared);
   }
-  writeDrawings(plan, room.fresh);
+  writeDrawings(plan, room.drawings);
   const built = plan.build();
   if (!built.ok)
     return {

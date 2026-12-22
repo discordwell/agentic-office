@@ -16,7 +16,7 @@ import {
 import { PartPlan } from "../deck-write/parts.ts";
 import { partXml } from "../opc/index.ts";
 import { shownText } from "../regions/shown.ts";
-import { addTable } from "../sheet-write/tables.ts";
+import { addTable, nameTables } from "../sheet-write/tables.ts";
 import { readWorkbook, type SheetModel, type TableModel, type WorkbookModel } from "../sml/index.ts";
 import { attr } from "../sml/xml.ts";
 import { writableSheet } from "./context.ts";
@@ -246,6 +246,8 @@ export function applyTables(
   const made = new Set<number>();
   /** The sheets whose own filter a table takes over. */
   const filters: SheetModel[] = [];
+  /** The tables' relationships by their sheet's part. */
+  const named = new Map<PartName, string[]>();
   let id = top;
   for (const item of items) {
     const sheet = writableSheet(model, item.range.sheet);
@@ -266,7 +268,9 @@ export function applyTables(
     const held = sheet.autoFilter !== null && overlaps(sheet.autoFilter, r) ? sheet.autoFilter : null;
     const filter = held === null ? null : takenFilter(book.doc, sheet, r);
     const spec = { id: ++id, name: t.name, style: t.style, ref, columns: t.columns, ...(filter === null ? {} : { filter }) };
-    const part = addTable(plan, sheet, spec, used);
+    if (sheet.part === null) throw new RangeError(`sheet ${sheet.name} has no part`);
+    const { part, rid } = addTable(plan, sheet.part, spec, used);
+    named.set(sheet.part, [...(named.get(sheet.part) ?? []), rid]);
     if (held !== null) filters.push(sheet);
     const over = held === null ? {} : { filter: formatA1(held, null) };
     facts.push({ fact: "table", sheet: sheet.name, name: t.name, range: ref, style: t.style, ...over });
@@ -274,6 +278,7 @@ export function applyTables(
     made.add(item.index);
   }
   if (made.size === 0) return null;
+  for (const [part, rids] of named) nameTables(plan, part, rids);
   dropFilter(plan, model, filters);
   const done = rebuilt(plan, first.index);
   if ("reason" in done) return done;

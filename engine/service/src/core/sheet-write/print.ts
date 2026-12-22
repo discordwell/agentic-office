@@ -5,7 +5,7 @@
 import type { OpenDocument } from "@agentic-office/contracts";
 import { columnLetters, quoteSheet } from "@agentic-office/types";
 import type { PartEdit } from "../opc/index.ts";
-import { childNamed, childrenNamed, removal, tokensOf } from "../refs/sheet-xml.ts";
+import { childNamed, childrenNamed, listSplices, removal, tokensOf } from "../refs/sheet-xml.ts";
 import { fitsPages, type PrintFacts, type SheetModel, type WorkbookModel } from "../sml/index.ts";
 import {
   attributesOf,
@@ -17,7 +17,7 @@ import {
   type XmlSplice,
   type XmlTokens,
 } from "../xml/index.ts";
-import { pageSplices, setAttr, slot } from "./page-settings.ts";
+import { pageSplices, setAttr } from "./page-settings.ts";
 import { cellPrefix } from "./rows.ts";
 
 /** CT_Workbook's children after <definedNames>. */
@@ -120,14 +120,7 @@ function namesSplices(t: XmlTokens, p: string, asks: readonly PrintAsk[]): XmlSp
       else if (text !== "") added.push(item);
     }
   if (added.length === 0) return out;
-  if (list === undefined) {
-    const at = slot(t, t.root, AFTER_NAMES);
-    return [
-      ...out,
-      { from: at, to: at, text: `<${p}definedNames>${added.join("")}</${p}definedNames>` },
-    ];
-  }
-  return [...out, lastChild(t, list, added.join(""))];
+  return [...out, ...listSplices(t, "definedNames", added.join(""), AFTER_NAMES)];
 }
 
 /** Each asked sheet's part, and the workbook part where a sheet's repeated rows or columns or its print area change. */

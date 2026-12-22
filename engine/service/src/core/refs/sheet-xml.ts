@@ -80,6 +80,32 @@ export function removal(t: XmlTokens, el: number): XmlSplice {
   return { from: r.from, to: r.to, text: "" };
 }
 
+/**
+ * `items` written last in the root's list `name`, and its count set. A list the root lacks is made before the first of
+ * `after` it holds; one that stands empty, as the <definedNames/> of openpyxl and Google Sheets does, is made in its place.
+ */
+export function listSplices(
+  t: XmlTokens,
+  name: string,
+  items: string,
+  after: readonly string[],
+  count: number | null = null,
+): XmlSplice[] {
+  const list = childNamed(t, t.root, name);
+  if (list !== undefined && t.kind[list] !== TOKEN.empty) {
+    const end = t.start[t.pair[list] ?? list] ?? 0;
+    const counted = count === null ? [] : [attrSplice(t, list, "count", String(count))];
+    return [...counted, { from: end, to: end, text: items }];
+  }
+  const root = tagName(t, t.root);
+  const tag = `${root.slice(0, root.length - localName(root).length)}${name}`;
+  const text = `<${tag}${count === null ? "" : ` count="${count}"`}>${items}</${tag}>`;
+  if (list !== undefined) return [{ ...elementRange(t, list), text }];
+  const next = after.map((n) => childNamed(t, t.root, n)).find((el) => el !== undefined);
+  const at = next === undefined ? (t.start[t.pair[t.root] ?? t.root] ?? 0) : elementRange(t, next).from;
+  return [{ from: at, to: at, text }];
+}
+
 /** An element's character data, and the range a new text replaces; null for an empty element. */
 export function textOf(
   t: XmlTokens,

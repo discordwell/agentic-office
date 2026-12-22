@@ -35,7 +35,7 @@ import {
   type TakenLook,
 } from "../charts/index.ts";
 import { relType, type PartPlan } from "../deck-write/parts.ts";
-import { nextPartName, XML_DECLARATION } from "../opc/edits.ts";
+import { appendToRoot, nextPartName, XML_DECLARATION } from "../opc/edits.ts";
 import { relationshipsOf } from "../opc/index.ts";
 import { childNamed, childrenNamed } from "../refs/sheet-xml.ts";
 import type { ChartModel, SheetModel } from "../sml/index.ts";
@@ -43,7 +43,6 @@ import { relOfType } from "../sml/book-parts.ts";
 import { CHART, XDR } from "../sml/strict.ts";
 import { attributesOf, childElements, elementRange, localName, tagName } from "../xml/access.ts";
 import { escapeAttribute, escapeText } from "../xml/escape.ts";
-import { lastChild } from "../xml/patch.ts";
 import type { XmlTokens } from "../xml/tokenize.ts";
 import { setAxes } from "./chart-axes.ts";
 import { prefixOf, seriesFrom, seriesSplices } from "./chart-series.ts";
@@ -91,7 +90,7 @@ export interface ChartSpec {
 /** Where a batch's new charts go: the part names earlier ops took, the drawings it makes, and the book's theme. */
 export interface ChartRoom {
   readonly used: string[];
-  readonly fresh: FreshDrawings;
+  readonly drawings: Drawings;
   readonly themed: boolean;
   readonly ground: Ground;
 }
@@ -131,17 +130,40 @@ function drawingSlot(t: XmlTokens): number {
     : elementRange(t, after).from;
 }
 
-/** The drawings a batch makes for sheets that had none, by sheet part, with the frames they hold so far. */
-export type FreshDrawings = Map<PartName, { readonly name: PartName; readonly frames: string[] }>;
+/** The drawings a batch puts charts in, by sheet part, with the frames it adds to each. */
+export type Drawings = Map<
+  PartName,
+  { readonly name: PartName; readonly made: boolean; readonly top: number; readonly frames: string[] }
+>;
 
-/** Each new drawing written whole, once every chart of the batch has its frame. */
-export function writeDrawings(plan: PartPlan, fresh: FreshDrawings): void {
-  for (const d of fresh.values())
-    plan.add(
-      d.name,
-      `${XML_DECLARATION}<xdr:wsDr xmlns:xdr="${XDR}" xmlns:a="${A}">${d.frames.join("")}</xdr:wsDr>`,
-      DRAWING_TYPE,
-    );
+/** Each drawing written once every chart of the batch has its frame: a new one whole, one that stands added to. */
+export function writeDrawings(plan: PartPlan, drawings: Drawings): void {
+  for (const { name, made, frames } of drawings.values())
+    if (made)
+      plan.add(
+        name,
+        `${XML_DECLARATION}<xdr:wsDr xmlns:xdr="${XDR}" xmlns:a="${A}">${frames.join("")}</xdr:wsDr>`,
+        DRAWING_TYPE,
+      );
+    else plan.splice(name, appendToRoot(plan.tokens(name), frames.join("")));
+}
+
+/** The drawing the sheet's charts go in: the one it has, else a new one its part names. */
+function drawingOf(plan: PartPlan, part: PartName, { used, drawings }: ChartRoom): NonNullable<ReturnType<Drawings["get"]>> {
+  const held = drawings.get(part);
+  if (held !== undefined) return held;
+  const standing = relOfType(relationshipsOf(plan.doc, part), "drawing")?.part ?? null;
+  const name = standing ?? nextPartName(plan.doc, "/xl/drawings/", "drawing", "xml", used);
+  const made = standing === null;
+  const d = { name, made, top: Math.max(1, made ? 0 : topId(plan.tokens(name))), frames: [] };
+  drawings.set(part, d);
+  if (!made) return d;
+  used.push(name);
+  const t = plan.tokens(part);
+  const rid = plan.relate(part, relType("drawing"), { part: name });
+  const slot = drawingSlot(t);
+  plan.splice(part, { from: slot, to: slot, text: `<${cellPrefix(t)}drawing xmlns:r="${R}" r:id="${rid}"/>` });
+  return d;
 }
 
 /** A new chart on `sheet` over the cells of `at`; `used` holds the part names earlier ops took. Its part. */
@@ -152,33 +174,13 @@ export function addChart(
   at: Area,
   room: ChartRoom,
 ): PartName {
-  const { used, fresh } = room;
+  const { used } = room;
   if (sheet.part === null) throw new RangeError(`sheet ${sheet.name} has no part`);
   const part = nextPartName(plan.doc, "/xl/charts/", "chart", "xml", used);
   used.push(part);
-  const drawing = relOfType(relationshipsOf(plan.doc, sheet.part), "drawing")?.part ?? null;
-  if (drawing === null) {
-    let made = fresh.get(sheet.part);
-    if (made === undefined) {
-      made = { name: nextPartName(plan.doc, "/xl/drawings/", "drawing", "xml", used), frames: [] };
-      used.push(made.name);
-      fresh.set(sheet.part, made);
-      const t = plan.tokens(sheet.part);
-      const sid = plan.relate(sheet.part, relType("drawing"), { part: made.name });
-      const slot = drawingSlot(t);
-      plan.splice(sheet.part, {
-        from: slot,
-        to: slot,
-        text: `<${cellPrefix(t)}drawing xmlns:r="${R}" r:id="${sid}"/>`,
-      });
-    }
-    const rid = plan.relate(made.name, relType("chart"), { part });
-    made.frames.push(anchorXml(at, made.frames.length + 2, rid, spec.alt));
-  } else {
-    const t = plan.tokens(drawing);
-    const rid = plan.relate(drawing, relType("chart"), { part });
-    plan.splice(drawing, lastChild(t, t.root, anchorXml(at, topId(t) + 1, rid, spec.alt)));
-  }
+  const d = drawingOf(plan, sheet.part, room);
+  const rid = plan.relate(d.name, relType("chart"), { part });
+  d.frames.push(anchorXml(at, d.top + d.frames.length + 1, rid, spec.alt));
   const height = (at.bottom - at.top + 1) * ROW_EMU;
   const { legend, alt: _, ...rest } = spec;
   const legendAt = legend === undefined ? {} : { legendAt: legend };

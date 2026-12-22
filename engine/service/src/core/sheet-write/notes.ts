@@ -9,10 +9,10 @@ import { xstring } from "../calc/cells.ts";
 import { relType, type PartPlan } from "../deck-write/parts.ts";
 import { nextPartName, XML_DECLARATION } from "../opc/edits.ts";
 import { packageParts, partBytes, relationshipsOf } from "../opc/index.ts";
-import { childNamed, childrenNamed, removal } from "../refs/sheet-xml.ts";
+import { childNamed, childrenNamed, listSplices, removal } from "../refs/sheet-xml.ts";
 import type { SheetModel } from "../sml/index.ts";
 import { relOfType } from "../sml/book-parts.ts";
-import { attributesOf, elementRange, escapeText, lastChild, type XmlSplice } from "../xml/index.ts";
+import { attributesOf, elementRange, escapeText, type XmlSplice } from "../xml/index.ts";
 import { textContent } from "../xml/access.ts";
 import type { XmlTokens } from "../xml/tokenize.ts";
 import { noteBox } from "./note-box.ts";
@@ -207,12 +207,12 @@ function commentsSplices(
       );
     else if (w.text !== null) fresh.push(commentXml(p, w, authorId(names, w.author)));
   }
-  if (names.length > had.length && authors !== undefined) {
-    plan.splice(part, lastChild(t, authors, authorsXml(p, names.slice(had.length))));
-  }
-  if (fresh.length === 0) return;
-  const made = fresh.join("");
-  plan.splice(part, list === undefined ? lastChild(t, t.root, `<${p}commentList>${made}</${p}commentList>`) : lastChild(t, list, made));
+  const added: (readonly [string, string, readonly string[]])[] = [
+    ["authors", authorsXml(p, names.slice(had.length)), ["commentList", "extLst"]],
+    ["commentList", fresh.join(""), ["extLst"]],
+  ];
+  for (const [name, items, after] of added)
+    if (items !== "") for (const s of listSplices(t, name, items, after)) plan.splice(part, s);
 }
 
 /** A new comments part and VML part for a sheet that has neither, with their relationships and <legacyDrawing>. */

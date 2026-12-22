@@ -12,6 +12,7 @@ import {
   attrSplice,
   childNamed,
   childrenNamed,
+  listSplices,
   removal,
   sqrefAreas,
   textOf,
@@ -205,28 +206,11 @@ const newList = (p: string, r: RuleGrowth): string =>
   `<${p}dataValidation type="list" allowBlank="1" showInputMessage="1" showErrorMessage="1" sqref="${sqrefText(r.to)}">` +
   `<${p}formula1>${escapeText(r.list ?? "")}</${p}formula1></${p}dataValidation>`;
 
-/**
- * The new lists written last in the sheet's <dataValidations>, its count `count`, or in a new one where CT_Worksheet
- * takes it.
- */
-function newListSplices(
-  t: XmlTokens,
-  list: number | undefined,
-  made: readonly RuleGrowth[],
-  count: number,
-): XmlSplice[] {
+/** The new lists written last in the sheet's <dataValidations>, its count `count`. */
+function newListSplices(t: XmlTokens, made: readonly RuleGrowth[], count: number): XmlSplice[] {
   const root = tagName(t, t.root);
   const p = root.slice(0, root.length - localName(root).length);
-  const text = made.map((r) => newList(p, r)).join("");
-  const whole = `<${p}dataValidations count="${count}">${text}</${p}dataValidations>`;
-  if (list !== undefined && t.kind[list] !== TOKEN.empty) {
-    const end = t.start[t.pair[list] ?? list] ?? 0;
-    return [attrSplice(t, list, "count", String(count)), { from: end, to: end, text }];
-  }
-  if (list !== undefined) return [{ ...elementRange(t, list), text: whole }];
-  const next = AFTER_VALIDATIONS.map((n) => childNamed(t, t.root, n)).find((e) => e !== undefined);
-  const at = next === undefined ? (t.start[t.pair[t.root] ?? t.root] ?? 0) : elementRange(t, next).from;
-  return [{ from: at, to: at, text: whole }];
+  return listSplices(t, "dataValidations", made.map((r) => newList(p, r)).join(""), AFTER_VALIDATIONS, count);
 }
 
 /** The conditional formats a save makes or writes anew, each with its element where it has one. */
@@ -288,7 +272,7 @@ export function rulesEdits(
       if (r.to.length > 0) splices.push(...ruleSplices(t, el, r));
       else if (r.kind === "conditional" || lists > 0) splices.push(removal(t, el));
     // The last list removed takes its <dataValidations> with it; else its count says how many are left.
-    if (made.length > 0) splices.push(...newListSplices(t, list, made, lists));
+    if (made.length > 0) splices.push(...newListSplices(t, made, lists));
     else if (list !== undefined && lists !== els.validation.length)
       splices.push(lists === 0 ? removal(t, list) : attrSplice(t, list, "count", String(lists)));
     if (splices.length > 0) out.push({ part: sheet.part, text: spliceXml(t.source, splices) });
