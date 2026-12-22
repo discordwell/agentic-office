@@ -3,6 +3,7 @@
 import type {
   Applied,
   AskedChange,
+  PendingChange,
   ProjectedBlock,
   RowBlock,
   TextBlock,
@@ -665,6 +666,20 @@ const faceNoted = (styled: string, receipt: Applied | undefined): { readonly not
     ? { noted: true }
     : {};
 
+/** A pending deletion that went with its line, as the receipt names it. */
+const struckText = (p: PendingChange): string =>
+  `${p.yours ? "your" : p.author === "" ? "a" : `${p.author}'s`} pending deletion of "${p.text}"`;
+
+/** Whether block `anchor`, a paragraph, row or table, holds the pending change `p`. */
+function holds(base: FolderBase, anchor: AnchorId, p: PendingChange): boolean {
+  const b = base.blocks.get(anchor);
+  if (b === undefined) return false;
+  if ("text" in b.block) return b.block.pending.includes(p);
+  const inTable = [...base.blocks.values()].filter((r) => r.block.kind === "row" && r.block.table === anchor);
+  const rows = b.block.kind === "table" ? inTable : [b];
+  return rows.some((r) => (r.cells ?? []).flat().some((a) => holds(base, a, p)));
+}
+
 /** The receipt's lines of one change. */
 function changeLines(f: LineFacts, c: FolderChange, k: number): ChangeLine[] {
   switch (c.c) {
@@ -684,7 +699,9 @@ function changeLines(f: LineFacts, c: FolderChange, k: number): ChangeLine[] {
         const text = textWas(f.base, anchor);
         const at = c.was[i] ?? c.was[0] ?? { file: "", line: 1 };
         const block = f.base.blocks.get(anchor)?.block;
+        const struck = (c.struck ?? []).filter((p) => holds(f.base, anchor, p));
         const kept = {
+          ...(struck.length === 0 ? {} : { struck: struck.map(struckText) }),
           ...(emptied.has(anchor) ? { emptied: true as const } : {}),
           ...(emptied.has(anchor) && block?.kind === "list_item" ? { unlisted: true as const } : {}),
         };

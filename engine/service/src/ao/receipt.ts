@@ -343,7 +343,8 @@ function changeText(c: Shown): string {
     return `${lineRef(c.at)}${under}: ${spans}${c.made === undefined ? "" : ` ${c.made}`}${gone}`;
   }
   if (c.k === "deleted") {
-    const gone = c.objects.length === 0 ? "" : `, and with it ${c.objects.join(", ")}`;
+    const along = [...c.objects, ...(c.struck ?? [])];
+    const gone = along.length === 0 ? "" : `, and with it ${along.join(", ")}`;
     const kept =
       c.emptied === true
         ? `, its empty paragraph kept${c.unlisted === true ? " with no bullet or number" : ""}, as Word ends the body, a cell and a note with one`

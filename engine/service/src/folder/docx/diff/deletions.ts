@@ -1,6 +1,7 @@
 // The blocks no line holds any more, as deletions: consecutive ones in one change, placed after the line before
 // them; a table's head only with all its rows; and the body's empty last paragraph kept, and the empty one between
 // two tables (apart.ts).
+import type { PendingChange } from "@agentic-office/contracts";
 import type { AnchorId } from "@agentic-office/types";
 import type { BaseEntry, BaseView } from "./base.ts";
 import { keptBetween } from "./apart.ts";
@@ -89,6 +90,36 @@ export function withEmptied(view: BaseView, seq: Seq, deleted: readonly BaseEntr
   return [...deleted, ...heads.map((h) => h.b)].sort((x, y) => x.order - y.order);
 }
 
+/** The paragraphs a block's lines show: itself, or the cells' of a row or of a table's rows. */
+function paragraphsOf(view: BaseView, seq: Seq, b: BaseEntry): readonly AnchorId[] {
+  if (b.block.kind === "table")
+    return rowsOf(view, seq.group, b.anchor).flatMap((r) => (r.cells ?? []).flat());
+  return b.block.kind === "row" ? (b.cells ?? []).flat() : [b.anchor];
+}
+
+/**
+ * The pending deletions in the lines `run` that a direct save takes out. Their words are struck and no words of the
+ * lines, so the lines' own deletion leaves them, and without a paragraph of their own they would stand in the next one.
+ * None of a line that moves, which waits for their decision (moved-pending.ts).
+ */
+function struckIn(
+  view: BaseView,
+  seq: Seq,
+  run: readonly BaseEntry[],
+): { readonly struck?: readonly PendingChange[] } {
+  if (view.tracked === true) return {};
+  const moved = new Set(seq.entries.flatMap((e) => (e.from === undefined ? [] : [e.from.anchor])));
+  const struck = run
+    .filter((b) => !moved.has(b.anchor))
+    .flatMap((b) => paragraphsOf(view, seq, b))
+    .flatMap((a) => {
+      const block = view.base.blocks.get(a)?.block;
+      return block !== undefined && "text" in block ? block.pending : [];
+    })
+    .filter((p) => p.kind === "deletion" && p.carried !== true);
+  return struck.length === 0 ? {} : { struck };
+}
+
 /** The blocks no line holds any more, consecutive ones in one change; a table's head goes only with all its rows. */
 export function deletions(
   view: BaseView,
@@ -138,6 +169,7 @@ export function deletions(
         anchors: run.map((b) => b.anchor),
         was: run.map((b) => b.line.at),
         ...(run.some(copied) ? { copied: true as const } : {}),
+        ...struckIn(view, seq, run),
       });
     run = [];
   };

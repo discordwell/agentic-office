@@ -47,6 +47,8 @@ export type ChangeLine =
       readonly anchor: AnchorId;
       readonly text: string;
       readonly objects: readonly string[];
+      /** The pending deletions that went with it, as "Rosa Field's pending deletion of "all "", or "your …". */
+      readonly struck?: readonly string[];
       /** Its words went and its paragraph stays, empty: a cell, note or story keeps its last. */
       readonly emptied?: true;
       /** The emptied paragraph was a list's item: its bullet or number went with its words. */

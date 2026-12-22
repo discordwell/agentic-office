@@ -141,7 +141,7 @@ export function planFolder(
       if (cells) spaced.set(ops.length, cells === "first" ? "spaced" : "spacedLast");
       if (c.c === "format" && c.first === true) spaced.set(ops.length, "make");
       if (answers(op)) spaced.set(ops.length, "uncomment");
-      if (decided.first.has(k)) early.add(ops.length);
+      if (decided.first.has(k) || (c.c === "deleted" && op.op === "review_revisions")) early.add(ops.length);
       ops.push(op);
       from.push(k);
     }

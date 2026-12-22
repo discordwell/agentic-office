@@ -254,6 +254,8 @@ export type FolderChange =
       readonly was: readonly LineAt[];
       /** Paragraphs moved into new cells, whose copies take their style and list first: deleted after them. */
       readonly copied?: true;
+      /** Direct, the pending deletions the lines hold, whose struck words go with them: accepted first. */
+      readonly struck?: readonly PendingChange[];
     }
   | {
       readonly c: "rows" | "column";

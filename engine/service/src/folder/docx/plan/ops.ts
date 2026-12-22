@@ -1,6 +1,6 @@
 // A new row copies the row the diff chose (diff/row-model.ts); a column goes in beside the first row's cell,
 // as doc.insert adds one; a deletion names each block by its first three words.
-import type { GridCell, RowBlock } from "@agentic-office/contracts";
+import type { GridCell, PendingChange, RowBlock } from "@agentic-office/contracts";
 import type { FolderBase, FolderChange } from "@agentic-office/contracts/folder";
 import type { AnchorId, DocOp, OpId } from "@agentic-office/types";
 import { isCounted, tokenize } from "../../../core/ops/diff.ts";
@@ -207,6 +207,13 @@ function madeOps(
   ];
 }
 
+/** The review that accepts the pending deletions `struck`. */
+const acceptOf = (struck: readonly PendingChange[]): DocOp => ({
+  op: "review_revisions",
+  choice: "accept",
+  select: { by: "keys", keys: struck.flatMap((p) => [p.key, ...(p.parts ?? [])]) },
+});
+
 /**
  * One change's operations, in the order its batches take them. `kept`: a new row written kept with the next; `gone`:
  * the columns deleted before a row's deletion.
@@ -254,6 +261,7 @@ export function opsOf(
     }
     case "deleted":
       return [
+        ...(c.struck === undefined ? [] : [acceptOf(c.struck)]),
         {
           op: "delete_blocks",
           targets: c.anchors.map((anchor) => ({ anchor, expect: expectOf(base, anchor, gone) })),

@@ -78,12 +78,11 @@ function changeLines(c: ChangeLine, short: boolean): Line[] {
     return [keep(head), ...landedLines(c.landed, short, kept)];
   }
   if (c.k === "op" && c.noted === true) return [];
-  if (c.k === "deleted")
-    return [
-      keep(
-        `${c.at.file}, was line ${c.at.line} · {${c.anchor}} deleted: "${c.text}"${objectsText(c.objects)}`,
-      ),
-    ];
+  if (c.k === "deleted") {
+    const along = (c.struck ?? []).map((s) => `, and with it ${s}`).join("");
+    const text = `"${c.text}"${objectsText(c.objects)}${along}`;
+    return [keep(`${c.at.file}, was line ${c.at.line} · {${c.anchor}} deleted: ${text}`)];
+  }
   if (c.k === "inserted") {
     const anchors = c.anchors.map((a) => `{${a}}`).join(", ");
     const [words, whose] =
