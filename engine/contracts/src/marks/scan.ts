@@ -2,6 +2,7 @@
 // the signs ⍽ ⇥ ↵ are read here; runs of * and ~ stay delimiters for parse.ts to pair. The renderer escapes by
 // the same reading, so the two cannot drift.
 import type { AtomKind } from "../projection.ts";
+import { readFace } from "./look.ts";
 
 /**
  * A backslash before one of these makes it literal; before any other character the backslash is text. ^ is one so a
@@ -58,9 +59,17 @@ export interface Scanned {
   readonly unclosed: string | null;
   /** Where that construct starts: its ⟦ or its [. */
   readonly unclosedAt: number | null;
+  /** The face words of the first {…} no [words] stand before, where looks are read: it marks no words. */
+  readonly looseLook: string | null;
 }
 
 const isSpace = (ch: string | undefined): boolean => ch === undefined || /\s/u.test(ch);
+
+/** The words in the { } at the start of `rest` when each is a face word, else null. */
+function faceBraces(rest: string): string | null {
+  const words = /^\{([^{}]*)\}/u.exec(rest)?.[1];
+  return words === undefined || readFace(words) === null ? null : words;
+}
 
 /** The atom a token's words name, as core/projection spells each kind. */
 export function atomKindOfToken(token: string): AtomKind {
@@ -137,6 +146,7 @@ class Scanner {
   readonly nodes: Node[] = [];
   unclosed: string | null = null;
   unclosedAt: number | null = null;
+  looseLook: string | null = null;
 
   constructor(text: string, base: number, looks: boolean) {
     this.text = text;
@@ -165,7 +175,8 @@ class Scanner {
   run(): Scanned {
     while (this.at < this.text.length) this.step();
     this.flush();
-    return { nodes: this.nodes, unclosed: this.unclosed, unclosedAt: this.unclosedAt };
+    const { nodes, unclosed, unclosedAt, looseLook } = this;
+    return { nodes, unclosed, unclosedAt, looseLook };
   }
 
   private step(): void {
@@ -185,9 +196,18 @@ class Scanner {
     else if (ch === "⇥") this.push({ k: "tab" }, 1);
     else if (ch === "↵") this.push({ k: "break" }, 1);
     else {
+      if (ch === "{" && this.looks) this.looseLook ??= faceBraces(rest);
       this.buffer += ch === "⍽" ? NBSP : ch;
       this.at += 1;
     }
+  }
+
+  /** The nodes of the text from `from` to `to`, what it leaves open noted here. */
+  private inside(from: number, to: number): readonly Node[] {
+    const inner = scanInline(this.text.slice(from, to), this.base + from, this.looks);
+    if (inner.unclosed !== null) this.open(inner.unclosed, inner.unclosedAt ?? undefined);
+    this.looseLook ??= inner.looseLook;
+    return inner.nodes;
   }
 
   private atom(): void {
@@ -224,20 +244,16 @@ class Scanner {
       this.at += 1;
       return;
     }
-    const words = this.text.slice(this.at + 1, close);
-    const inner = scanInline(words, this.base + this.at + 1, this.looks);
-    if (inner.unclosed !== null) this.open(inner.unclosed, inner.unclosedAt ?? undefined);
-    this.push({ k: "link", target: target.target, inner: inner.nodes }, target.end - this.at);
+    const inner = this.inside(this.at + 1, close);
+    this.push({ k: "link", target: target.target, inner }, target.end - this.at);
   }
 
   /** A look span whose words close at `close`, its braces after; false when the braces never close. */
   private look(close: number): boolean {
     const end = this.text.indexOf("}", close + 2);
     if (end < 0) return false;
-    const inner = scanInline(this.text.slice(this.at + 1, close), this.base + this.at + 1, true);
-    if (inner.unclosed !== null) this.open(inner.unclosed, inner.unclosedAt ?? undefined);
-    const words = this.text.slice(close + 2, end);
-    this.push({ k: "look", words, inner: inner.nodes }, end + 1 - this.at);
+    const inner = this.inside(this.at + 1, close);
+    this.push({ k: "look", words: this.text.slice(close + 2, end), inner }, end + 1 - this.at);
     return true;
   }
 
@@ -246,13 +262,16 @@ class Scanner {
     while (this.text[end] === ch) end++;
     const before = this.text[this.at - 1];
     const after = this.text[end];
+    // A cell's paragraphs are read as one text: the * that ends one, as in "Price*", opens nothing in the next.
+    const edge = (c: string | undefined): boolean =>
+      isSpace(c) || (this.looks && c === PARAGRAPH_BREAK);
     this.push(
       {
         k: "delim",
         ch,
         length: end - this.at,
-        canOpen: !isSpace(after),
-        canClose: !isSpace(before),
+        canOpen: !edge(after),
+        canClose: !edge(before),
         at: this.base + this.at,
       },
       end - this.at,

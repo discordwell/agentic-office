@@ -8,6 +8,7 @@ import {
 } from "@agentic-office/types";
 import {
   atomEnd,
+  bracketEnd,
   breaksOf,
   ESCAPABLE,
   isFaceWord,
@@ -16,6 +17,7 @@ import {
   langForm,
   PARA_LOOK_FORMS,
   PARAGRAPH_BREAK,
+  paragraphsOf,
   parseInline,
   tokensMatchText,
   unreadLangWord,
@@ -267,6 +269,13 @@ function partForm(head: Head): { readonly form: CellForm | null; readonly rest: 
   return { form: Object.keys(form).length === 0 ? null : form, rest };
 }
 
+/** A part's form, its marker also where it stands inside a span that a later part closes: [- One ¶ - Two]{…}. */
+function spanForm(head: Head): ReturnType<typeof partForm> {
+  if (!head.rest.startsWith("[") || bracketEnd(head.rest, 0) >= 0) return partForm(head);
+  const { form, rest } = partForm({ ...head, rest: head.rest.slice(1) });
+  return { form, rest: `[${rest}` };
+}
+
 interface Cell {
   readonly paras: InlineToken[][];
   readonly ids: (AnchorId | null)[];
@@ -278,6 +287,7 @@ interface Cell {
   readonly above: boolean;
   readonly unclosed: string | null;
   readonly badLook: string | null;
+  readonly looseLook: string | null;
   /** A cell paragraph's leading [ ] of look words it takes no part of, such as [top rule]. */
   readonly cellLook: string | null;
   /** A word of a cell paragraph's leading [ ] that names an indent or tab stops in no form a save reads. */
@@ -310,6 +320,7 @@ const EMPTY: Cell = {
   above: false,
   unclosed: null,
   badLook: null,
+  looseLook: null,
   cellLook: null,
   unread: null,
   strayFill: false,
@@ -321,8 +332,6 @@ function cellOf(text: string): Cell {
   const merged = partHead(text);
   if (merged.id === null && merged.rest === MERGED_ABOVE)
     return { ...EMPTY, above: true, strayFill: merged.fill !== null };
-  let unclosed: string | null = null;
-  let badLook: string | null = null;
   let cellLook: string | null = null;
   let unread: string | null = null;
   let fill: string | null = null;
@@ -331,11 +340,11 @@ function cellOf(text: string): Cell {
   const ids: (AnchorId | null)[] = [];
   const looks: (readonly string[])[] = [];
   const forms: (CellForm | null)[] = [];
-  const paras = parts.map((p, i) => {
+  const words = parts.map((p, i) => {
     const from = i > 0 && p.startsWith(" ") ? 1 : 0;
     const to = i < parts.length - 1 && p.endsWith(" ") ? p.length - 1 : p.length;
     const head = partHead(p.slice(from, Math.max(from, to)));
-    const { form, rest } = partForm(head);
+    const { form, rest } = spanForm(head);
     ids.push(head.id);
     looks.push(head.look);
     forms.push(form);
@@ -343,13 +352,13 @@ function cellOf(text: string): Cell {
     else strayFill ||= head.fill !== null;
     cellLook ??= cellLookOf(rest);
     unread ??= cellLead(rest)?.[1]?.split(" · ").find(unreadParaWord) ?? null;
-    const read = parseInline(rest, true);
-    unclosed ??= read.unclosed;
-    badLook ??= read.badLook ?? null;
-    return [...read.tokens];
+    return rest;
   });
-  const shown = { paras, ids, looks, forms, fill, above: false };
-  return { ...shown, unclosed, badLook, cellLook, unread, strayFill };
+  // Read as one text, so a span or a mark opened in one paragraph and closed in a later one is on each between them.
+  const read = parseInline(words.join(PARAGRAPH_BREAK), true);
+  const shown = { paras: paragraphsOf(read.tokens), ids, looks, forms, fill, above: false };
+  const { unclosed, badLook = null, looseLook = null } = read;
+  return { ...shown, unclosed, badLook, looseLook, cellLook, unread, strayFill };
 }
 
 function rowContent(content: string): {
@@ -367,6 +376,7 @@ function rowContent(content: string): {
   const cells = splitOutside(spaced.slice(2, -2), " | ").map(cellOf);
   const open = cells.find((c) => c.unclosed !== null)?.unclosed ?? null;
   const bad = cells.find((c) => c.badLook !== null)?.badLook ?? null;
+  const loose = cells.find((c) => c.looseLook !== null)?.looseLook ?? null;
   const cellLook = cells.find((c) => c.cellLook !== null)?.cellLook ?? null;
   const unread = cells.find((c) => c.unread !== null)?.unread ?? null;
   const fills = cells.map((c) => c.fill);
@@ -387,13 +397,15 @@ function rowContent(content: string): {
         ? unclosedSlip(open)
         : bad !== null
           ? lookSlip(bad)
-          : unread !== null
-            ? paraSlip(unread)
-            : cells.some((c) => c.strayFill)
-              ? FILL_SLIP
-              : cellLook === null
-                ? null
-                : cellLookSlip(cellLook),
+          : loose !== null
+            ? looseSlip(loose)
+            : unread !== null
+              ? paraSlip(unread)
+              : cells.some((c) => c.strayFill)
+                ? FILL_SLIP
+                : cellLook === null
+                  ? null
+                  : cellLookSlip(cellLook),
   };
 }
 
@@ -430,6 +442,15 @@ function lookSlip(words: string): Slip {
   return {
     code: "line_unparsed",
     said: `{${words}} is not a look a save can set: write its words' font and size as <font> N pt, colour RRGGBB or colour auto, highlight yellow or highlight none, ${langForm(words)}, joined by " · ".`,
+    instead: null,
+  };
+}
+
+/** A look in { } that no [words] stand before, as where the [ is on another line or in another cell. */
+function looseSlip(words: string): Slip {
+  return {
+    code: "line_unparsed",
+    said: `{${words}} follows no [words]: a look goes on words as [words]{${words}}, the [ and the ] on one line and in one cell. Write \\{ for the sign itself.`,
     instead: null,
   };
 }
@@ -555,6 +576,22 @@ export function readContent(
     return lead.slip !== null ? lead : withHeight(rowContent(lead.rest), lead.height);
   const fixed = fixedOf(content, anchored);
   if (fixed !== null) return { content: fixed, slip: null };
+  const { meta, marker, label, rest } = blockLead(content);
+  if (label === null && rest.startsWith("⟨") && !rest.includes("⟩"))
+    return { content: null, slip: unclosedSlip("⟨") };
+  const text = parseInline(breaksOf(rest), true);
+  const unread = meta.find((w) => unreadParaWord(w) || unreadLangWord(w));
+  const slip = textSlip(text) ?? (unread === undefined ? null : paraSlip(unread));
+  return { content: { k: "block", meta, marker, label, text: text.tokens }, slip };
+}
+
+/** A block line's [ ] words, marker and ⟨label⟩, and `rest`, its words after them. */
+export function blockLead(content: string): {
+  readonly meta: readonly string[];
+  readonly marker: Marker | null;
+  readonly label: string | null;
+  readonly rest: string;
+} {
   const meta = lineLead(content);
   const { marker, rest: afterMarker } = markerOf(
     meta === null ? content : content.slice(meta[0].length + 1),
@@ -565,22 +602,15 @@ export function readContent(
   let rest = afterMark === null ? afterMarker : afterMark.rest;
   const label = LABEL.exec(rest);
   if (label !== null) rest = rest.slice(label[0].length);
-  else if (rest.startsWith("⟨") && !rest.includes("⟩"))
-    return { content: null, slip: unclosedSlip("⟨") };
   const late =
     afterMark ?? (marker !== null && label !== null ? lookAfterMarker(rest) : null);
   if (late !== afterMark && late !== null) rest = late.rest;
-  const text = parseInline(breaksOf(rest), true);
-  const block: Content = {
-    k: "block",
+  return {
     meta: [...(meta === null ? [] : (meta[1] ?? "").split(" · ")), ...(late?.words ?? [])],
     marker,
     label: label === null ? null : (label[1] ?? ""),
-    text: text.tokens,
+    rest,
   };
-  const unread = block.meta.find((w) => unreadParaWord(w) || unreadLangWord(w));
-  const slip = textSlip(text) ?? (unread === undefined ? null : paraSlip(unread));
-  return { content: block, slip };
 }
 
 /**
@@ -604,5 +634,6 @@ export function readPlaced(content: string, anchored: boolean): ReturnType<typeo
 function textSlip(text: ReturnType<typeof parseInline>): Slip | null {
   if (text.unclosed !== null) return unclosedSlip(text.unclosed);
   if (text.badLook !== undefined) return lookSlip(text.badLook);
+  if (text.looseLook !== undefined) return looseSlip(text.looseLook);
   return tokensMatchText(text.tokens).includes(PARAGRAPH_BREAK) ? BREAK_SLIP : null;
 }

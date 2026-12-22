@@ -21,6 +21,7 @@ import {
   type Content,
   type Slip,
 } from "./line.ts";
+import { spansJoined } from "./spans.ts";
 import { tagsJoined } from "./tag-alone.ts";
 import { isTableLook, ROW_LEAD } from "./table-words.ts";
 
@@ -190,6 +191,21 @@ function lineOf(content: Content, anchor: AnchorId | "new", at: LineAt): FolderL
   };
 }
 
+const looked = (tokens: readonly InlineToken[]): boolean =>
+  tokens.some((t) => (t.t === "link" ? looked(t.children) : "look" in t));
+
+/** Whether the words hold a [words]{look}, or a { } of face words after none, which no line of notes.md takes. */
+function typesLook(words: string): boolean {
+  const { tokens, badLook, looseLook } = parseInline(words, true);
+  return badLook !== undefined || looseLook !== undefined || looked(tokens);
+}
+
+const NOTE_LOOK_SLIP: Slip = {
+  code: "line_unparsed",
+  said: "A note's words take no font, size or colour of their own: write them without the [ ]{…}, or write \\[ and \\{ for the signs themselves.",
+  instead: null,
+};
+
 const NOTE_LINE = /^(?:\[([^\]^][^\]]*)\] )?\[\^(e?)([0-9]+)\](:| |$)/u;
 
 /** notes.md's line: [^n]: and the note's first paragraph after its own number, or [^n] and a later paragraph. */
@@ -199,7 +215,8 @@ export function readNote(content: string): ReturnType<typeof readContent> {
     const said = "A line of notes.md starts with its note's [^n].";
     return { content: null, slip: { code: "line_unparsed", said, instead: null } };
   }
-  const text = parseInline(breaksOf(content.slice(m[0].length)));
+  const words = breaksOf(content.slice(m[0].length));
+  const text = parseInline(words);
   const own: InlineToken[] =
     m[4] === ":"
       ? [{ t: "atom", atom: "note_ref", token: `⟦${m[2] === "e" ? "en" : "fn"} ${m[3] ?? ""}⟧` }]
@@ -213,7 +230,9 @@ export function readNote(content: string): ReturnType<typeof readContent> {
   };
   const slip: Slip | null =
     text.unclosed === null
-      ? null
+      ? typesLook(words)
+        ? NOTE_LOOK_SLIP
+        : null
       : {
           code: "markup_unclosed",
           said: `${text.unclosed} is opened and never closed.`,
@@ -284,6 +303,7 @@ export function parseFolderFile(file: FolderFile, text: string): FolderParse {
     return new Reader(file.path, readNote).run(text, anchorsIn(file.text));
   if (file.path === HEADER_FOOTER_FILE)
     return new Reader(file.path, readPlaced).run(tagsJoined(text), anchorsIn(file.text));
-  const read = new Reader(file.path, readContent).run(text, anchorsIn(file.text));
+  const issued = anchorsIn(file.text);
+  const read = new Reader(file.path, readContent).run(spansJoined(text, issued), issued);
   return { ...read, lines: read.lines.map((l, i) => tableHead(l, read.lines[i + 1])) };
 }

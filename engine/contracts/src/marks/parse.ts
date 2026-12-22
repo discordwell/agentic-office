@@ -3,7 +3,7 @@
 // "(b)" as a reader expects. An unpaired * or ~ is literal; ~ pairs only as ~~.
 import type { AtomKind, InlineToken, Mark, RunLook } from "../projection.ts";
 import { faceKey, readFace } from "./look.ts";
-import { scanInline, type Node, type Tag } from "./scan.ts";
+import { PARAGRAPH_BREAK, scanInline, type Node, type Tag } from "./scan.ts";
 
 /** The order the core lists marks in (core/styles/props.ts, marksOf). */
 export const MARK_ORDER: readonly Mark[] = ["b", "i", "u", "s", "sup", "sub"];
@@ -152,6 +152,8 @@ export interface InlineRead {
   readonly stray: Unclosed | null;
   /** The words of the first [words]{…} whose braces hold a word that is no face word. */
   readonly badLook?: string;
+  /** The words of the first {…} of face words that stands after no [words] (scan.ts). */
+  readonly looseLook?: string;
 }
 
 /** A look span's words: each text inside takes its face, over the face around it. */
@@ -225,6 +227,7 @@ export function readInline(text: string, looks = false): InlineRead {
     unclosed: opened ?? built.unclosed,
     stray: built.stray,
     ...(built.badLook === undefined ? {} : { badLook: built.badLook }),
+    ...(scanned.looseLook === null ? {} : { looseLook: scanned.looseLook }),
   };
 }
 
@@ -235,13 +238,32 @@ export function readInline(text: string, looks = false): InlineRead {
 export function parseInline(
   text: string,
   looks = false,
-): InlineParse & { readonly badLook?: string } {
-  const read = readInline(text, looks);
+): InlineParse & Pick<InlineRead, "badLook" | "looseLook"> {
+  const { tokens, unclosed, badLook, looseLook } = readInline(text, looks);
   return {
-    tokens: read.tokens,
-    unclosed: read.unclosed?.what ?? null,
-    ...(read.badLook === undefined ? {} : { badLook: read.badLook }),
+    tokens,
+    unclosed: unclosed?.what ?? null,
+    ...(badLook === undefined ? {} : { badLook }),
+    ...(looseLook === undefined ? {} : { looseLook }),
   };
+}
+
+/** Tokens with a PARAGRAPH_BREAK in their texts as the tokens of each paragraph, a link cut by one as a link in each. */
+export function paragraphsOf(tokens: readonly InlineToken[]): InlineToken[][] {
+  const out: InlineToken[][] = [[]];
+  const add = (parts: readonly (readonly InlineToken[])[]): void =>
+    parts.forEach((part, i) => {
+      if (i > 0) out.push([]);
+      out.at(-1)?.push(...part);
+    });
+  for (const t of tokens) {
+    if (t.t === "text")
+      add(t.text.split(PARAGRAPH_BREAK).map((text) => (text === "" ? [] : [{ ...t, text }])));
+    else if (t.t === "link")
+      add(paragraphsOf(t.children).map((children) => (children.length === 0 ? [] : [{ ...t, children }])));
+    else add([[t]]);
+  }
+  return out;
 }
 
 /** Tokens as the core's match text: marks and link targets dropped, ⇥ and ↵ as signs, atoms as their tokens. */

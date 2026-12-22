@@ -53,6 +53,7 @@ export {
   FACED,
   MARK_ORDER,
   matchText,
+  paragraphsOf,
   parseInline,
   readInline,
   tokensMatchText,
