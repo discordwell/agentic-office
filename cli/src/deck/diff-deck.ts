@@ -29,7 +29,7 @@ import { kindsHeld } from "./kinds.ts";
 import type { CopiedCells, CopiedPieces } from "./repeats.ts";
 import { waitingElsewhere, type Staying } from "./replaces.ts";
 import { flagsShown, headFlags, headWhys, hidingIn } from "./line-says.ts";
-import { landings, sectionOps, splitOf, type Placed } from "./sections.ts";
+import { landings, sectionOps, splitOf, unsplit, type Placed } from "./sections.ts";
 import { elsewhere, homesOf } from "./elsewhere.ts";
 import { groundChange, mediaIn } from "./ground.ts";
 import { shapeLooks } from "./shape-looks.ts";
@@ -399,9 +399,10 @@ export function folderDiff(
   // Heads that ask for a section in two places move no slide and set no section (sections.ts).
   const split = splitOf(placed, base.slides.map((s) => s.section));
   if (split !== null) {
-    problems.push(split);
-    const still = changes.filter((c) => c.tool !== "deck.slides" || typeof c.op.move !== "string");
-    return { changes: still, ...sorted(problems, later || still.length > 0), deleted, added: [...added.keys()] };
+    const still = unsplit(split, placed, changes);
+    problems.push(...still.problems);
+    const made = [...added.keys()].filter((f) => !still.out.has(f));
+    return { changes: still.changes, ...sorted(problems, later || still.changes.length > 0), deleted, added: made };
   }
   const baseNames = base.slides.flatMap((s) => (s.section === null ? [] : [s.section]));
   // A moved slide whose head names the section beside where it lands goes into that section with its move.

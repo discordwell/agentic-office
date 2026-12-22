@@ -6,6 +6,7 @@
 // its first slide; the receipt names only the sections whose slides change. Heads that ask for one section in two
 // places, which no deck holds, are refused before anything of the order is written (splitOf).
 import { change, type Change, type Problem } from "./change.ts";
+import { carriedBy } from "./waits.ts";
 
 export interface Placed {
   readonly file: string;
@@ -106,6 +107,36 @@ export function splitOf(placed: readonly Placed[], was: readonly (string | null)
     };
   }
   return null;
+}
+
+/** What a save writes and refuses of slides whose heads ask for a section in two places. */
+interface Unsplit {
+  readonly changes: readonly Change[];
+  readonly problems: readonly Problem[];
+  /** The new slides' files that are not made. */
+  readonly out: ReadonlySet<string>;
+}
+
+/**
+ * The changes `split` leaves: no slide moves, and no new one is made that would stand in another section than its head
+ * asks for, each with one refusal, `split` where that stands on its file. What such a slide's lines hold of the deck's
+ * waits for it.
+ */
+export function unsplit(split: Problem, placed: readonly Placed[], changes: readonly Change[]): Unsplit {
+  const [want, left] = [labels(placed, true), labels(placed, false)];
+  const astray = placed.flatMap((p, i) => (p.isNew && want[i] !== left[i] ? [{ file: p.file, name: want[i] ?? "" }] : []));
+  const out = new Set(astray.map((x) => x.file));
+  const others = astray.flatMap(({ file, name }): Problem[] =>
+    file === split.at.file
+      ? []
+      : [{ at: { file, line: 1 }, why: `section "${name}" would stand in two places, and what ${split.at.file} line 1 is told goes for this slide too` }],
+  );
+  const each = [split, ...others];
+  return {
+    changes: changes.filter((c) => !out.has(c.at.file) && (c.tool !== "deck.slides" || typeof c.op.move !== "string")),
+    problems: each.map((p) => ({ ...p, holds: out.has(p.at.file) ? changes.filter((c) => c.at.file === p.at.file).flatMap(carriedBy) : [] })),
+    out,
+  };
 }
 
 /** The section ops that set the deck's sections to what the head lines ask, or none when the moves leave them so. */
