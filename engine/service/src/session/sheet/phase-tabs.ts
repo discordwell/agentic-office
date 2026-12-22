@@ -27,7 +27,12 @@ export interface TabPhaseOut {
   /** Formula cells whose value can follow a sheet's name or place, where the phase leaves them. */
   readonly seeds: readonly CellAt[];
   /** What each sheet made as a copy of another, and each sorted block, must hold once saved, by the op that made it. */
-  readonly held: readonly { readonly op: OpId; readonly declared: CopyMade["declared"] | SortMade["declared"] }[];
+  readonly held: readonly {
+    readonly op: OpId;
+    readonly declared: CopyMade["declared"] | SortMade["declared"];
+    /** The cells of it that hold another value than the cells they are made of or stood on. */
+    readonly changed: readonly CellAt[];
+  }[];
 }
 type Refused = { readonly reason: RefusalReason; readonly index: number };
 
@@ -64,7 +69,7 @@ function addHideUnhide(
       : {
           structure: [...out.structure, { ...p.copy.fact, op: id }],
           seeds: [...out.seeds, ...p.copy.seeds],
-          held: [...out.held, { op: id, declared: p.copy.declared }],
+          held: [...out.held, { op: id, declared: p.copy.declared, changed: p.copy.emptied }],
         }),
   };
 }
@@ -90,7 +95,7 @@ function sorted(out: TabPhaseOut, op: SortRows, id: OpId, index: number): TabPha
     parts: [...out.parts, ...made.parts],
     structure: [...out.structure, { ...made.fact, op: id }],
     seeds: [...out.seeds, ...made.seeds],
-    held: [...out.held, { op: id, declared: made.declared }],
+    held: [...out.held, { op: id, declared: made.declared, changed: made.declared.cells.map((c) => c.at) }],
   };
 }
 
@@ -135,9 +140,11 @@ export function tabsPhase(book: SheetDraft, ops: readonly SheetOp[], first: OpId
   return out;
 }
 
-/** The cells of the phase's copied sheets and sorted rows, which a chart's stored points may read. */
-export const heldCells = ({ held }: TabPhaseOut): CellAt[] =>
-  held.flatMap(({ declared }) => declared.cells.map((c) => c.at));
+/**
+ * The cells the phase emptied on a copied sheet or sorted, which a chart's stored points may read. A copy's other cells
+ * hold what the first sheet's do, so a chart that reads them alone stays as the first sheet's is.
+ */
+export const changedCells = ({ held }: TabPhaseOut): CellAt[] => held.flatMap((h) => h.changed);
 
 type LayoutEffect = NonNullable<SheetEffect["layout"]>[number];
 

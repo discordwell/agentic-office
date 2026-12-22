@@ -39,7 +39,7 @@ import { declaredCells, writesOf } from "./batch-cells.ts";
 import { cellPhase, cellsWritten, isCellOp } from "./phase-cells.ts";
 import { formsPhase } from "./phase-forms.ts";
 import { layoutPhase, tablesFirst, type FormatAt } from "./phase-layout.ts";
-import { heldCells, takesDefaultOf, tabsPhase, withHeld, type TabPhaseOut } from "./phase-tabs.ts";
+import { changedCells, takesDefaultOf, tabsPhase, withHeld, type TabPhaseOut } from "./phase-tabs.ts";
 
 export type { BatchFacts } from "./batch-facts.ts";
 
@@ -269,7 +269,7 @@ async function settled(
     takes: takesDefaultOf(ctx.printDefault, tabs),
   });
   if ("reason" in laid) return refused(laid.reason, laid.index);
-  const cached = refreshCaches(laid.book, [...shown, ...heldCells(tabs)]);
+  const cached = refreshCaches(laid.book, [...shown, ...changedCells(tabs)]);
   if (typeof cached === "string")
     return refused({ code: "core_fault", guard: "post_write_check", id: cached }, null);
   const next: SheetDraft = { ...cached.book, model: numberedAs(cached.book.model, ph.classes) };

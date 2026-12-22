@@ -31,6 +31,8 @@ export interface CopyMade {
   readonly key: SheetKey;
   /** The cells the recalculation starts from: those emptied, and the formulas whose value is not the first sheet's. */
   readonly seeds: readonly CellAt[];
+  /** Its cells that do not hold what the first sheet's do: those emptied. */
+  readonly emptied: readonly CellAt[];
   readonly fact: Omit<StructureFact, "op">;
   /** What the guard holds the saved copy to: each cell as the copy has it, its panes, printing and notes. */
   readonly declared: {
@@ -248,13 +250,15 @@ function finished(
     copy = next.copy;
   }
   const cells = copy.cells.rowNumbers().flatMap((r) => [...copy.cells.row(r)]);
+  const emptied = figures?.figures ?? [];
   return {
     edits: [...laid.edits.values()],
     key: made.key,
     seeds: [
-      ...(figures?.figures ?? []),
+      ...emptied,
       ...cells.flatMap((c) => (c.formula !== null && (c.cached === null || followsPlace(c)) ? [c.at] : [])),
     ],
+    emptied,
     declared: {
       cells: cells.map(({ at, input, xf }) => ({ at, input, xf })),
       layout: { sheet: copy.key, widths: [], frozen: copy.frozen, print: copy.print },
