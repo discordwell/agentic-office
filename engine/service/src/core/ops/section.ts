@@ -33,7 +33,7 @@ import {
 } from "../wml/index.ts";
 import { elementRange, tokenText, type XmlSplice } from "../xml/index.ts";
 import type { Definition } from "../styles/define.ts";
-import { handedBy, heldBack, markOf, REFERENCE, type Handed } from "./section-handed.ts";
+import { besideHanded, handedBy, heldBack, markOf, REFERENCE, type Handed } from "./section-handed.ts";
 import { madeStories, writeMade, type MadeStory } from "./section-made.ts";
 import { pageOf, roomProblem, setupChildren, withNumbering } from "./section-markup.ts";
 import { kindsOf, ownCopies, writeCopies, type OwnCopy } from "./section-own.ts";
@@ -63,6 +63,8 @@ export interface SectionPlan {
   readonly copies: readonly OwnCopy[];
   /** By copy: the pending break whose reference the section takes, the copy going to the break; null for none. */
   readonly handed: readonly (Handed | null)[];
+  /** The pending breaks' references it names again beside them (besideHanded). */
+  readonly beside: readonly number[];
   /** The headers and footers it is given new (section-made.ts), and the styles they add. */
   readonly made: readonly MadeStory[];
   readonly defines: readonly Definition[];
@@ -256,6 +258,7 @@ export function resolveSection(
         : setupProblem(c, at, roomProblem(page), unlink, tracked);
   if (problem !== null) return refuse(sectionRefusal(index, ...problem));
   const copies = "copies" in owned ? owned.copies : [];
+  const handed = copies.map((copy) => handedBy(c, at.n, follows, at.sect, copy));
   const { stories: made, firstPage } =
     "stories" in given ? given : { stories: [], firstPage: null };
   const replaced = referencesOf(at.n, at.sect).filter((r) =>
@@ -295,7 +298,8 @@ export function resolveSection(
     numbers: tracked && renumbered ? { alone } : null,
     unlink,
     copies,
-    handed: copies.map((copy) => handedBy(c, at.n, follows, at.sect, copy)),
+    handed,
+    beside: besideHanded(c, at.n, follows, at.sect, handed, [...copies, ...made]),
     made,
     defines,
     replaced,
@@ -419,14 +423,18 @@ export function writeSection(w: Writer, wdoc: WDoc, plan: SectionPlan): void {
   const minted = plan.copies.reduce((k, x) => k + x.from.length, 0);
   // A copy's reference, or the pending break's own in its place, the copy's then going to the break.
   const breaks = new Map<number, { drop: number[]; refs: string; mark: AnchorId | null }>();
-  const own = copied.map((copy, k) => {
+  const own: string[] = [];
+  const back = [...plan.beside];
+  copied.forEach((copy, k) => {
     const h = plan.handed[k] ?? null;
-    if (h === null) return copy;
+    if (h === null) return void own.push(copy);
     const b = breaks.get(h.holder) ?? { drop: [], refs: "", mark: h.mark };
     breaks.set(h.holder, { ...b, drop: [...b.drop, h.ref], refs: `${b.refs}${copy}` });
-    return sourceOf(part.n, h.ref);
+    back.push(h.ref);
   });
-  const refs = `${own.join("")}${writeMade(w, plan.op, plan.made, at, minted)}`;
+  // The references taken back stand in the order the breaks had them, as the section named them before.
+  const named = back.toSorted((a, b) => a - b).map((ref) => sourceOf(part.n, ref));
+  const refs = `${named.join("")}${own.join("")}${writeMade(w, plan.op, plan.made, at, minted)}`;
   const drop = [...plan.unlink, ...plan.replaced];
   part.splices.push(sectionSplice(w, part.n, plan.sect, plan.props, drop, refs, plan.numbers));
   for (const [holder, b] of breaks) {

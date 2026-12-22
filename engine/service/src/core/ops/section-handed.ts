@@ -11,6 +11,9 @@ export const REFERENCE: Readonly<Record<string, HdrFtr>> = {
   "w:footerReference": "ftr",
 };
 
+/** The kinds of pages a reference names its header or footer for (w:type). */
+const KINDS = ["default", "first", "even"] as const;
+
 /** A reference a pending break holds, which a section after it takes in place of its copy. */
 export interface Handed {
   /** The break's w:sectPr. */
@@ -83,10 +86,35 @@ export function heldBack(
   const parts = new Map(relationshipsOf(c.state.doc, at.part).map((r) => [r.id, r.part]));
   const named = new Set(referencesOf(at.n, at.sect).map((r) => keyOf(at.n, r)));
   return [...own].flatMap((which) =>
-    (["default", "first", "even"] as const).flatMap((kind) => {
+    KINDS.flatMap((kind) => {
       const h = named.has(`${which} ${kind}`) ? null : handedBy(c, at.n, follows, at.sect, { which, kind });
       const source = h === null ? null : (parts.get(attr(at.n, h.ref, "r", "id") ?? "") ?? null);
       return source === null ? [] : [{ which, kind, source }];
+    }),
+  );
+}
+/**
+ * The references section `sect` names again beside the pending breaks that took them, once it takes back one of them
+ * for a copy (`handed`): a rejected break hands its own on only to a section that has none of its kinds (carry.ts), so
+ * those the section does not name, and takes no story of its own for (`taken`), would be lost with the break.
+ */
+export function besideHanded(
+  c: Context,
+  n: Named,
+  follows: ReadonlySet<number>,
+  sect: number,
+  handed: readonly (Handed | null)[],
+  taken: readonly { readonly which: HdrFtr; readonly kind: OwnCopy["kind"] }[],
+): number[] {
+  if (handed.every((h) => h === null)) return [];
+  const has = new Set([
+    ...referencesOf(n, sect).map((r) => keyOf(n, r)),
+    ...taken.map((x) => `${x.which} ${x.kind}`),
+  ]);
+  return (["hdr", "ftr"] as const).flatMap((which) =>
+    KINDS.flatMap((kind) => {
+      const h = has.has(`${which} ${kind}`) ? null : handedBy(c, n, follows, sect, { which, kind });
+      return h === null ? [] : [h.ref];
     }),
   );
 }
