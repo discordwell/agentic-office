@@ -125,7 +125,8 @@ const policyOf = (
   dropBlocks: true,
   ...(lists.length === 0 ? {} : { ownLists: lists }),
   ...(table === null ? {} : { ownTable: table }),
-  ...(author === AO_AUTHOR ? { commentsBy: NOBODY } : {}),
+  // A tracked save's changes carry ao's name, so its comments do too: one hand has one name in a file.
+  ...(author === AO_AUTHOR && mode !== "tracked" ? { commentsBy: NOBODY } : {}),
 });
 
 export interface Turn {

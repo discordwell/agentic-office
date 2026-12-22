@@ -10,7 +10,10 @@ import { pathsOf } from "./state.ts";
 
 /** The name the agent's tracked changes carry when no --author names one: Word needs one on each. */
 export const AO_AUTHOR = "Agent";
-/** The author Word itself gives every comment of a file whose personal information is taken out, which stands for nobody. */
+/**
+ * The author Word itself gives every comment of a file whose personal information is taken out, which stands for
+ * nobody: a new comment's in a direct save with no --author, which leaves no other name of ao's in the file.
+ */
 export const NOBODY = "Author";
 
 export const diskHost: AoHost = {
