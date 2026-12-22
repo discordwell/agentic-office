@@ -4,7 +4,7 @@ import { columnLetters, formatA1 } from "@agentic-office/types";
 import type { SheetModel, WorkbookModel } from "../sml/index.ts";
 import { printEstimate } from "./estimate.ts";
 import { columnPoints } from "./measure.ts";
-import { splitOf, splitText } from "./split.ts";
+import { acrossText, splitOf, splitText } from "./split.ts";
 
 const span = (first: number, last: number): string =>
   first === last ? columnLetters(first) : `${columnLetters(first)}:${columnLetters(last)}`;
@@ -70,7 +70,7 @@ export function printPagesOf(model: WorkbookModel, sheet: SheetModel): PrintPage
     ...(e.spill === null || split === null
       ? {}
       : {
-          split: `${splitText(e.spill, split)}, so the sheet prints ${e.bare.wide === 1 ? "one page" : `${e.bare.wide} pages`} across at about ${e.bare.scale}%`,
+          split: `${splitText(e.spill, split)}, ${acrossText(e.bare)}`,
         }),
     charts: e.charts.flatMap((c) => [
       ...(c.pages.length > 1

@@ -9,6 +9,7 @@ import type { CellAt } from "@agentic-office/types";
 import type { SheetModel, WorkbookModel } from "../sml/index.ts";
 import { shownText } from "../regions/shown.ts";
 import { printEstimate } from "./estimate.ts";
+import { runsTo } from "./extent.ts";
 import { holds } from "./measure.ts";
 
 export interface Band {
@@ -104,11 +105,12 @@ export function emptyPages(model: WorkbookModel, sheet: SheetModel): EmptyPages 
       if (!shows) continue;
       held.add(page);
       rows.add(r);
-      cols.add(col);
+      // Text shows on every page it runs onto over empty cells, whatever sets how far the sheet prints.
+      const to = Math.min(runsTo(model, sheet, c), right);
+      if (to > col) hold(r, col, r, to);
+      for (let k = col; k <= to; k++) cols.add(k);
     }
   }
-  if (e.spill !== null)
-    for (const at of [e.spill.at, ...e.spill.others]) hold(at.row, at.col, at.row, e.spill.to);
   for (const ch of sheet.charts) {
     if (ch.at === null) continue;
     hold(ch.at.top, ch.at.left, ch.at.bottom, ch.at.right);

@@ -23,19 +23,27 @@ function undrawnText(e: EmptyPages): string {
     e.undrawn.length === e.empty.length
       ? `, ${e.empty.length === 1 ? "not drawn here" : "none of them drawn here"}`
       : `; ${e.undrawn.length === 1 ? "page" : "pages"} ${pagesText(e.undrawn)} not drawn here`;
-  return `${which}, as LibreOffice leaves out a page with no value or formula on it`;
+  // The drawings are numbered as LibreOffice prints them, without those pages.
+  const later = Array.from({ length: e.total }, (_, i) => i + 1).some(
+    (n) => n > (e.undrawn[0] ?? n) && !e.undrawn.includes(n),
+  );
+  const numbers = later ? " (these are Excel's page numbers: the drawings after them are numbered lower)" : "";
+  return `${which}, as LibreOffice leaves out a page with no value or formula on it${numbers}`;
 }
 
 /**
- * The way out of the pages across that a long text makes: its lines, which the sheet's print line gives where it has
- * them, or the sheet one page wide. No column holds what prints those pages, so none is there to delete.
+ * The way out of the pages across that a long text makes, which the sheet's print line gives: its lines, for which the
+ * sheet one page wide does too, or its wrap. No column holds what prints those pages, so none is there to delete.
  */
 function spilled(model: WorkbookModel, sheet: SheetModel, e: EmptyPages): string[] {
   if (e.spill === null || e.empty.length === 0) return [];
-  const lines = printPagesOf(model, sheet).split === undefined ? "" : "cut it into lines as its print line above says, or ";
+  const way =
+    printPagesOf(model, sheet).split === undefined
+      ? "wrap it as its print line above says"
+      : "cut it into lines as its print line above says, or write ` · one page wide` on the sheet's line in book.md";
   const at = `${columnLetters(e.spill.at.col)}${e.spill.at.row}`;
   return [
-    `the pages past column ${columnLetters(e.spill.within)} are there for ${at}'s text, which runs to column ${columnLetters(e.spill.to)}: ${lines}write \` · one page wide\` on the sheet's line in book.md`,
+    `the pages past column ${columnLetters(e.spill.within)} are there for ${at}'s text, which runs to column ${columnLetters(e.spill.to)}: ${way}`,
   ];
 }
 

@@ -5,7 +5,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { printPagesText, type OpenDocument } from "@agentic-office/contracts";
 import { escapeText, partXml, replaceParts, savePackage } from "@agentic-office/service/core";
-import { printPagesOf } from "@agentic-office/service/core/printing";
+import { acrossText, printEstimate, printPagesOf, wrapText } from "@agentic-office/service/core/printing";
 import { printingOnly } from "@agentic-office/service/core/sheet-write";
 import type { SheetModel, WorkbookModel } from "@agentic-office/service/core/sml";
 import { columnLetters, formatA1, parseA1 } from "@agentic-office/types";
@@ -47,12 +47,17 @@ export function pagesOf(text: string): number[] | null {
 function estimates(model: WorkbookModel, only: SheetModel | null): string[] {
   const sheets = printing(model).filter((s) => only === null || s === only);
   return [
-    ...sheets.map(
-      (s) => `sheet ${JSON.stringify(s.name)} ${printPagesText(printPagesOf(model, s))}`,
-    ),
+    ...sheets.map((s) => `sheet ${JSON.stringify(s.name)} ${printsText(model, s)}`),
     ...sheets.flatMap((s) => printedNote(model, s) ?? []),
     ...sheets.flatMap((s) => unstoredNote(s) ?? []),
   ];
+}
+
+/** How a sheet prints, with the way out of a text that sets its width in a receipt's words: its lines, else a wrap. */
+function printsText(model: WorkbookModel, s: SheetModel): string {
+  const [p, e] = [printPagesOf(model, s), printEstimate(model, s)];
+  const wrap = e.spill === null ? "" : `${wrapText(e.spill)}, ${acrossText(e.bare)}`;
+  return printPagesText(e.spill === null ? p : { ...p, split: p.split ?? wrap });
 }
 
 const printing = (model: WorkbookModel): SheetModel[] =>

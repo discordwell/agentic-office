@@ -7,6 +7,7 @@ import {
   printPagesOf,
   splitOf,
   splitText,
+  wrapText,
   type PrintEstimate,
 } from "@agentic-office/service/core/printing";
 import type { SheetModel, WorkbookModel } from "@agentic-office/service/core/sml";
@@ -42,10 +43,7 @@ function runsText(
   const at = formatA1({ top: row, left: col, bottom: row, right: col }, null);
   const pages = wrapped === 1 ? "one page" : `${wrapped} pages`;
   const split = splitOf(after, s, spill);
-  const keep =
-    split === null
-      ? `\`wrap\` on a line for column ${columnLetters(col)}'s cells in format.md keeps it in its column`
-      : splitText(spill, split);
+  const keep = split === null ? wrapText(spill) : splitText(spill, split);
   return `${at}'s text runs to column ${columnLetters(spill.to)} and sets that width: ${keep}, so the sheet prints ${pages} across`;
 }
 

@@ -72,6 +72,22 @@ export function splitOf(model: WorkbookModel, sheet: SheetModel, spill: Spill): 
   return null;
 }
 
+/**
+ * The way out for texts that no lines take: "`wrap` on a line for column C's cells in format.md keeps it in its
+ * column"; with the others that set the width too in other columns, each column named.
+ */
+export function wrapText(spill: Spill): string {
+  const cols = [...new Set([spill.at, ...spill.others].map((a) => a.col))].sort((a, b) => a - b);
+  const [first, ...rest] = cols.map((c) => columnLetters(c));
+  return rest.length === 0
+    ? `\`wrap\` on a line for column ${first ?? ""}'s cells in format.md keeps it in its column`
+    : `\`wrap\` on a line for the cells of columns ${[first, ...rest.slice(0, -1)].join(", ")} and ${rest.at(-1) ?? ""} in format.md keeps the texts in their columns`;
+}
+
+/** What that leaves: "so the sheet prints 2 pages across at about 81%". */
+export const acrossText = (bare: PrintEstimate["bare"]): string =>
+  `so the sheet prints ${bare.wide === 1 ? "one page" : `${bare.wide} pages`} across at about ${bare.scale}%`;
+
 /** The others named, three at most. */
 const NAMED = 3;
 
