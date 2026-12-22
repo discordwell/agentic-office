@@ -112,7 +112,9 @@ function writtenText(
         e.target.border === true
           ? `, border drawn on ${e.target.range} as a thin line in the automatic colour on each edge, as no cell had one to copy`
           : ruledRows(e.target);
-      return shortText(lookWritten(f, refused)) + how + drawn;
+      // A look the save gives a cell with its state (state-looks.ts) is said whole.
+      const said = lookWritten(f, refused);
+      return (f.file === "format.md" ? shortText(said) : said) + how + drawn;
     }
     case "chart": {
       const was = / · at ([^ ·]+)/u.exec(f.before)?.[1];

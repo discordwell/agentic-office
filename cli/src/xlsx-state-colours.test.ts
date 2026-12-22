@@ -100,15 +100,18 @@ describe("a sheet's list whose colours go with its states", () => {
       "Paint Amber F6B26B",
       "Roof Paused none",
     ]);
-    expect(said).toContain('takes no fill, as no other row says "Paused"');
+    expect(said).toContain(
+      'B8 takes no fill, as no other row says "Paused": `B8: fill RRGGBB` in format.md gives it one',
+    );
   });
 
   it("a row typed again under another keeps its state's look", async () => {
     const file = bookFile("Jobs.xlsx", [jobs()]);
-    await saved(file, (t) =>
+    const said = await saved(file, (t) =>
       t.replace(/^2 \| Drain .*\n/mu, "").replace(/^(6 \| Shed .*\n)/mu, "$1+ | Drain | Red | 4\n"),
     );
     expect(states(file)).toEqual([GUTTER, PORCH, FENCE, SHED, DRAIN]);
+    expect(said).toContain('as "Red" has in B4');
   });
 
   it("a new row under a row whose state the save changes takes its own state's look", async () => {
