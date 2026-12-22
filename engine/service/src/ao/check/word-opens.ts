@@ -9,7 +9,7 @@ import { attr, children, nameElements, type Named } from "../../core/wml/index.t
 import { attributesOf, TOKEN } from "../../core/xml/index.ts";
 import { cut, type Finding } from "./things.ts";
 
-const TEXT_PART = /\.wordprocessingml\.(?:document\.main|template\.main|header|footer|footnotes|endnotes|comments)\+xml$|ms-word\.(?:document|template)\.macroEnabled\.main\+xml$/iu;
+const TEXT_PART = /\.wordprocessingml\.(?:document\.main|template\.main|header|footer|footnotes|endnotes|comments|styles|numbering)\+xml$|ms-word\.(?:document|template)\.macroEnabled\.main\+xml$/iu;
 
 /** Around other content, which stands as if they were not there. */
 const AROUND = new Set(["w:sdt", "w:sdtContent", "w:customXml", "w:smartTag", "w:ins", "w:del", "w:moveFrom", "w:moveTo", "mc:AlternateContent", "mc:Choice", "mc:Fallback"]);
