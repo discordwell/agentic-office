@@ -1,5 +1,5 @@
-// Bold and italic added to or taken from words a line keeps, the `**` and `*` it gains or loses on them, as
-// doc.format calls on the base's words. They go before the line's word edit, which then finds its kept words marked
+// Bold, italic, an underline, a line through, and raised and lowered figures added to or taken from words a line keeps,
+// the `**`, `*`, `<u>`, `~~`, `<sup>` and `<sub>` it gains or loses on them, as doc.format calls on the base's words. They go before the line's word edit, which then finds its kept words marked
 // as it gives them.
 import type { InlineToken, Mark } from "@agentic-office/contracts";
 import { escapeAll, parseInline, tokensMatchText } from "@agentic-office/contracts/marks";
@@ -67,7 +67,18 @@ function startsOf(text: string, words: string): number[] {
   return out;
 }
 
-const WORD = { b: "bold", i: "italic" } as const;
+/** What each mark is called, and what a format op sets where a line turns it on or off. */
+const SETS: Readonly<Record<Mark, { readonly name: string; readonly op: (on: boolean) => Readonly<Record<string, unknown>> }>> = {
+  b: { name: "bold", op: (bold) => ({ bold }) },
+  i: { name: "italic", op: (italic) => ({ italic }) },
+  u: { name: "underline", op: (underline) => ({ underline }) },
+  s: { name: "line through", op: (strike) => ({ strike }) },
+  sup: { name: "superscript", op: (on) => ({ script: on ? "superscript" : "baseline" }) },
+  sub: { name: "subscript", op: (on) => ({ script: on ? "subscript" : "baseline" }) },
+};
+const MARKS = ["b", "i", "u", "s", "sup", "sub"] as const satisfies readonly Mark[];
+/** Raised or lowered, as the figure of `m²` and `CO₂` is, a part of a word is meant so. */
+const isScript = (m: Mark): boolean => m === "sup" || m === "sub";
 
 const LETTER = /[\p{L}\p{N}]/u;
 
@@ -76,7 +87,7 @@ const cuts = (text: string, r: Run): boolean =>
   [r.from, r.to].some((k) => LETTER.test(text[k - 1] ?? "") && LETTER.test(text[k] ?? ""));
 
 /**
- * The doc.format calls that turn the bold and italic of the kept words of `anchor`, a paragraph, a one-paragraph
+ * The doc.format calls that turn the marks of the kept words of `anchor`, a paragraph, a one-paragraph
  * piece or a cell, from those its line `before` shows to those of `after`: none when no kept word's mark changes,
  * or when a change starts or ends inside a word, which the line's word edit then refuses.
  */
@@ -88,8 +99,8 @@ function emphasisChanges(
 ): Change[] {
   const [b, n] = [unitsOf(before), unitsOf(after)];
   const kept = keptIn(b.text, n.text);
-  const runs = (["b", "i"] as const).flatMap((m) => runsOf(b, n, kept, m).map((r) => ({ ...r, m })));
-  if (runs.some((r) => cuts(b.text, r))) return [];
+  const runs = MARKS.flatMap((m) => runsOf(b, n, kept, m).map((r) => ({ ...r, m })));
+  if (runs.some((r) => !isScript(r.m) && cuts(b.text, r))) return [];
   return runs.map(({ from, to, on, m }) => {
     const words = b.text.slice(from, to);
     const starts = startsOf(b.text, words);
@@ -99,25 +110,21 @@ function emphasisChanges(
       // A run of the whole line names no words: the paragraph is all of them.
       ...(from === 0 && to === b.text.length ? {} : { expect: escapeAll(words), exact: true }),
       ...(starts.length < 2 ? {} : { occurrence: starts.indexOf(from) + 1 }),
-      [WORD[m]]: on,
+      ...SETS[m].op(on),
       departure: true,
     };
-    const what = `{${anchor}}: ${WORD[m]} ${on ? "set on" : "taken off"} ${q(words)}`;
+    const what = `{${anchor}}: ${SETS[m].name} ${on ? "set on" : "taken off"} ${q(words)}`;
     return change(at, what, "doc.format", op, [anchor], slide);
   });
 }
 
-/** A line's words, its links and every mark of its words but bold and italic. */
+/** A line's words, its links and which of its units have marks. */
 const restOf = (line: string): string => {
   const u = unitsOf(line);
-  return JSON.stringify([
-    u.text,
-    u.links,
-    u.marks.map((m) => m?.filter((x) => x !== "b" && x !== "i")),
-  ]);
+  return JSON.stringify([u.text, u.links, u.marks.map((m) => m === null)]);
 };
 
-/** A line's changes: its kept words' bold and italic first, then `edits`, unless all else of the line is as before. */
+/** A line's changes: its kept words' marks first, then `edits`, unless all else of the line is as before. */
 export function withEmphasis(
   at: At,
   anchor: string,

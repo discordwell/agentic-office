@@ -1,5 +1,5 @@
-// Bold and italic on words a line keeps, set or taken off by adding or deleting their marks in the folder: on a
-// paragraph, on a one-paragraph piece's line, and beside words the same line changes. The receipt says which marks
+// Marks on words a line keeps, bold, italic, `<u>`, `~~`, `<sup>` and `<sub>`, set or taken off by adding or deleting
+// them in the folder: on a paragraph, on a one-paragraph piece's line, and beside words the same line changes. The receipt says which marks
 // went on or came off, the saved slide draws them so, and a save after it finds nothing to write.
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -77,4 +77,25 @@ it("sets and takes off bold and italic on words that stay, as the line's marks s
     runs: [false, true, false],
     again: expect.stringMatching(/Nothing to save/u),
   });
+});
+
+it.each([
+  ["<u>A new slip</u> opens in May", "A new slip", ' u="sng"'],
+  ["A new slip ~~opens~~ in May", "opens", ' strike="sngStrike"'],
+  ["A new slip<sup>2</sup> opens in May", "2", " baseline="],
+  ["**<u>A</u>** new slip opens in May", "A", ' u="sng"'],
+])("sets on words that stand, and takes off, the marks of %s", async (typed, words, drawn) => {
+  const file = await deckWith("Ferry marks.pptx");
+  const plain = typed.replace(/<[^>]+>|\*\*|~~/gu, "");
+  edit(file, 2, /A new slip opens in May$/u, (l) => l.replace("A new slip opens in May", plain));
+  await ao("save", file);
+  edit(file, 2, /A new slip/u, (l) => l.replace(plain, typed));
+  const set = await ao("save", file);
+  expect(set.exit, set.text).toBe(0);
+  expect(await reread(file, 2)).toContain(`• ${typed}\n`);
+  expect(runOf(file, words)).toContain(drawn);
+  edit(file, 2, /opens/u, (l) => l.replace(typed, plain));
+  const off = await ao("save", file);
+  expect(off.exit, off.text).toBe(0);
+  expect(await reread(file, 2)).toContain(`• ${plain}\n`);
 });
