@@ -57,7 +57,7 @@ it("draws the sheet the session's saves changed alone, and says how to draw the 
   const { text, drawn } = await looked(true);
   expect({ drawn, first: text.split("\n")[0] }).toEqual({
     drawn: ["Upshot"],
-    first: `1 pages of Fathoms.xlsx (sheet "Upshot" alone, which this session's saves changed):`,
+    first: `1 page of Fathoms.xlsx (sheet "Upshot" alone, which this session's saves changed):`,
   });
   expect(text).toContain("--pages 1-20 draws the book from its first page");
 });
