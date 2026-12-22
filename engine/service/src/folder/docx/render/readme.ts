@@ -50,7 +50,6 @@ import {
   STRUCK_AO,
   TABLES_AO,
   TAGS_AO,
-  TRACKED_AO,
   UNITS_AO,
   UNTHREAD_AO,
 } from "./readme-ao.ts";
@@ -171,7 +170,7 @@ function modeLine(facts: ReadmeFacts, tracked: boolean): string {
   const how =
     view.mode === "tracked"
       ? `Tracked changes on: your edits are recorded as "${view.viewer.author}".`
-      : `Tracked changes off: your edits are made directly, as "${view.viewer.author}".`;
+      : "Tracked changes off: your edits are made directly.";
   return `${how} Nothing reaches the document until doc_save.`;
 }
 
@@ -479,7 +478,7 @@ export function renderReadme(facts: ReadmeFacts): string {
       : []),
     ao ? EARLIER_AO : advice(EARLIER),
     ...(ao ? [CLASH_AO] : []),
-    ...(ao && tracked ? [TRACKED_AO, BRING_AO] : []),
+    ...(ao && tracked ? [BRING_AO] : []),
     ...(ao && facts.blocks.some((b) => "comments" in b && b.comments.some((c) => c.aside === true))
       ? [ASIDE_AO]
       : []),

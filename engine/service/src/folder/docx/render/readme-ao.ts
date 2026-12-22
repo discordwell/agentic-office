@@ -195,13 +195,6 @@ export const CLASH_AO: GuideLine = advice(
   "Where the file's rule settles a clash with the request, write its answer and say why; where the file or notes point to a value, rating or wording, write it and say it is your reading, from what. Text to print or send keeps no placeholder or empty field unasked: write what is known (to 3 Nov 2025), say what is missing; a signer's lines (signature, printed name, date) and fields the file says to leave blank stay blank.",
 );
 /**
- * The skill's rules on parts a request does not name and on a file something is made from, as they stand where changes
- * are tracked: a tracked fix is never silent, and the owner of a source file sees what an update changed.
- */
-export const TRACKED_AO: GuideLine = advice(
-  "Where edits are tracked, a fix in a part the request does not name may be made; a file you make something from is updated, when asked, tracked.",
-);
-/**
  * Reviewers' copies merged by ao bring (cli/src/bring.ts), never by a script: it keeps each reviewer's own name, date
  * and extent, which a tracked save cannot. Of a clash, whatever form the bring wrote it in (one side pending and one a
  * comment, or both pending), one word of a side's ↳ lines takes it or sets it aside in a comment that says it, so one
