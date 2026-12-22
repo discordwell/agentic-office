@@ -33,6 +33,7 @@ import { themesOf } from "./diff-theme.ts";
 import { knownOf, type DeckBase, type Layout } from "./folder.ts";
 import { cardsOf } from "./group-cards.ts";
 import { groundHeld } from "./ground.ts";
+import { grownFrom } from "./group-grown.ts";
 import { factSet, type FactSet } from "./held-fact.ts";
 import { masterUnheld } from "./held-master.ts";
 import { chartLookUnheld, formatUnheld, isChartLook } from "./held-look.ts";
@@ -241,7 +242,8 @@ function pieceHeld(s: Sides, p: PieceNode): Found {
   }
   const box = d.box;
   const off = Object.entries(s.place).some(([k, v]) => box === null || !sameInch(box[k as "x"], v));
-  if (off) return not(boxText(box));
+  const grown = s.place.w === undefined && s.place.h === undefined && p.box !== null && grownFrom(p.box, d);
+  if (off && !grown) return not(boxText(box));
   // What its layout gives it is written by the piece stating none.
   if (s.fact !== undefined && !(s.given ?? []).some(s.fact.shows)) {
     const { key, is: ofIts, shows } = s.fact;

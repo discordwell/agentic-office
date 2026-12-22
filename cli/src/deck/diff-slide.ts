@@ -4,6 +4,7 @@
 import { allPieces, type PieceNode, type SlideDoc, type Stray } from "@agentic-office/service/ao/deck";
 import { afterWords, change, q, unanchored, type Change, type Problem } from "./change.ts";
 import { blockLines, newBlocks } from "./blocks.ts";
+import { groupsMoved } from "./box-move.ts";
 import { boxChanges, bulletAsked, keptInOrder, type ParaBase } from "./diff-paras.ts";
 import { filledLooks, pieceChanges, type PieceCtx } from "./diff-piece.ts";
 import { COMES, FOOT, relaidWhy, standsWhy } from "./comes.ts";
@@ -365,6 +366,7 @@ export function slideChanges(
       !blocks.some((x) => x.at.line === p.line),
   );
   const to = layoutNow(c.layouts, base, now);
+  const led = { ...c, groupsMoved: groupsMoved(staying) };
   const changes = [
     ...taken.copies,
     ...staying.flatMap(([b, n]) => {
@@ -374,7 +376,7 @@ export function slideChanges(
           ...pieceChanges(c, b, { ...n, text: null }, problems),
         ];
       problems.push(...labelWhys(c, b, n, to));
-      if (!typesNumber(n, b)) return pieceChanges(c, b, n, problems);
+      if (!typesNumber(n, b)) return pieceChanges(led, b, n, problems);
       problems.push({ at: { file: c.file, line: n.line, lines: blockLines([n]) }, why: FIELD_WHY });
       return pieceChanges(c, b, wordsKept(n, b), problems);
     }),

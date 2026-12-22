@@ -2,9 +2,10 @@
 // picture whose line changes one side keeps its shape, so the other side follows; one that stands stretched takes the
 // box its line has, as that one side is how it is drawn at its image's shape again.
 import type { InchBox, PieceNode } from "@agentic-office/service/ao/deck";
-import { change, sameInch, type At, type Change } from "./change.ts";
+import { change, sameBox, sameInch, type At, type Change } from "./change.ts";
 import type { PieceCtx } from "./diff-piece.ts";
 import type { DeckBase, Layout } from "./folder.ts";
+import { grownTold } from "./group-grown.ts";
 import { byAnchor } from "./refits.ts";
 
 /** Each member of the groups among `pieces`, with the groups that hold it, the nearest first. */
@@ -19,6 +20,16 @@ export const groupsAbove = (
 
 /** Inches: boxes this near only touch. */
 const HAIR = 0.02;
+
+/** The groups whose own lines give them another place or size than they had. */
+export const groupsMoved = (kept: readonly (readonly [PieceNode, PieceNode])[]): ReadonlySet<string> =>
+  new Set(
+    kept.flatMap(([b, n]) =>
+      b.members.length === 0 || b.anchor === null || b.box === null || n.box === null || (sameBox(b.box, n.box) && n.box.centred === undefined)
+        ? []
+        : [b.anchor],
+    ),
+  );
 
 const isPicture = (p: PieceNode): boolean => /\bpicture\b/u.test(p.label);
 
@@ -45,10 +56,11 @@ function runsOver(c: Pick<PieceCtx, "size" | "standing">, piece: PieceNode, b: I
 /**
  * A box's change as deck.place calls: a move, a size, and a centring on the slide, each axis as the line writes it. A
  * picture's one new side brings the other with it, but where the box is `typed` for its image, as with a new crop, or
- * where that would lay it over another piece.
+ * where that would lay it over another piece. A member whose line changes its size alone goes with its group where that
+ * moves; one whose line changes its x or its y stands at the x and y of the line.
  */
 export function boxMove(
-  c: Pick<PieceCtx, "names" | "members" | "slide" | "size" | "standing">,
+  c: Pick<PieceCtx, "names" | "members" | "slide" | "size" | "standing" | "groupsMoved">,
   at: At,
   piece: PieceNode,
   b: InchBox,
@@ -57,15 +69,16 @@ export function boxMove(
 ): Change[] {
   const a = piece.anchor ?? "";
   const [cx, cy] = [n.centred?.x === true, n.centred?.y === true];
-  const mx = !cx && !sameInch(b.x, n.x);
-  const my = !cy && !sameInch(b.y, n.y);
+  const within = c.members.get(a) ?? [];
+  const [ax, ay] = [!cx && !sameInch(b.x, n.x), !cy && !sameInch(b.y, n.y)];
+  const led = (ax || ay) && within.some((g) => c.groupsMoved?.has(g) === true);
+  const [mx, my] = [ax || (led && !cx), ay || (led && !cy)];
   const wide = !sameInch(b.w, n.w);
   const tall = !sameInch(b.h, n.h);
   const target = {
     targets: [{ anchor: a, expect: c.names.get(a) ?? "" }],
     ...(c.members.has(a) ? { member: true } : {}),
   };
-  const within = c.members.get(a) ?? [];
   const placed = (what: string, op: Change["op"]): Change => ({
     ...change(at, what, "deck.place", op, [a], c.slide),
     ...(within.length === 0 ? {} : { within }),
@@ -77,8 +90,8 @@ export function boxMove(
       wide || tall
         ? { size: { ...(wide ? { w: n.w } : {}), ...(tall ? { h: n.h } : {}), keepAspect: shaped } }
         : {};
-    // A picture sized with no x given is centred in its content area: its line has an x, which it keeps.
-    const x = mx || ((wide || tall) && !cx && isPicture(piece)) ? { x: n.x } : {};
+    // A picture sized with no x given is centred in its content area, but in a group: its line has an x, which it keeps.
+    const x = mx || ((wide || tall) && !cx && isPicture(piece) && within.length === 0) ? { x: n.x } : {};
     const move = { ...x, ...(my ? { y: n.y } : {}) };
     // The line's place and size where it changes them, as written and as the file holds them.
     const sides = (m: InchBox): [string, string] => [
@@ -134,7 +147,7 @@ export function figuresTold(written: readonly Change[], base: DeckBase, disk: La
     const now = piecesOf(disk.base, c.slide, (f) => disk.files.get(f)?.text ?? "");
     const size = c.op.size as Record<string, unknown> | undefined;
     if (size?.keepAspect === true) return { ...c, what: `${c.what}${sideTold(c, size, now)}` };
-    if (!("row" in c.op)) return c;
+    if (!("row" in c.op)) return { ...c, what: `${c.what}${grownTold(c, now)}` };
     const was = piecesOf(base, c.slide, (f) => base.files[f] ?? "");
     return { ...c, what: `${c.what}${rowTold(c, was, now)}` };
   });

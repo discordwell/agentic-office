@@ -48,6 +48,8 @@ export interface PieceCtx extends ImageCtx {
   readonly size: SlideSize | null;
   /** The pieces that are members of a group, each with the groups that hold it, the nearest first. */
   readonly members: ReadonlyMap<string, readonly string[]>;
+  /** The slide's groups that this save moves or sizes on their own lines (box-move.ts). */
+  readonly groupsMoved?: ReadonlySet<string>;
   /** Each table cell of the base, by anchor. */
   readonly cells: ReadonlyMap<string, CellBase>;
   /** Each cell anchor on a row line of the folder now, with the piece the line is under (diff-table.ts cellsUnder). */
