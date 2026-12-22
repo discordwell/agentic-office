@@ -15,6 +15,7 @@ import {
   readRunProps,
   type RunProps,
 } from "../styles/index.ts";
+import { runsToLeft } from "../styles/direction.ts";
 import { child, type WPara } from "../wml/index.ts";
 import { formatFor, runsOf } from "./marked.ts";
 import {
@@ -344,7 +345,9 @@ function newBlocks(
     });
     const from = like.value.anchor;
     const note = like.value.byNext === true ? "next_style" : "style_inherited";
-    const words = look === undefined || look.words.length === 0 ? {} : { look: look.words };
+    // A line of words that run left stands at the right edge, whichever way its like is aligned (directions.ts).
+    const shown = look?.words.filter((x) => x !== "left-aligned" || runsToLeft(text) !== true) ?? [];
+    const words = shown.length === 0 ? {} : { look: shown };
     if (from !== null && !notes.some((n) => n.note === note && n.from === from))
       notes.push({ note, style: like.value.style, from, ...words });
   }

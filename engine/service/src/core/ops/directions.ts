@@ -83,26 +83,35 @@ class Turner {
     this.ctx = ctx;
   }
 
-  /** Whether table `table`'s columns stand from the right; a new one's (`made`) are set so where its words run left. */
-  table(n: Named, table: WTable, made: boolean, out: XmlSplice[]): boolean {
+  /**
+   * Whether table `table`'s columns stand from the right. A new one's (`made`) do where its words run left; with none
+   * that say, or with a row the batch took out of another table (`gone`), they stand as those of the table it follows.
+   */
+  table(n: Named, table: WTable, made: boolean, gone: ReadonlySet<string>, out: XmlSplice[]): boolean {
     const tblPr = child(n, table.at, "w:tblPr");
     const own = child(n, tblPr, "w:bidiVisual");
-    if (own >= 0) return toggleOn(n, own);
-    const words = parasIn([table]).map((p) => {
-      const layout = layoutIn(n, p, this.wdoc);
-      return layout === null ? "" : wordsOf(layout);
-    });
-    if (!made || tblPr < 0 || runsToLeft(words.join(" ")) !== true) return false;
+    const stands = own >= 0 && toggleOn(n, own);
+    if (!made || tblPr < 0) return stands;
+    const rows = table.rows.map((r) => r.cells.map((c) => this.words(n, c.blocks)).join(" | "));
+    const left = runsToLeft(rows.join(" ")) ?? stands;
+    if (left === stands || (stands && rows.some((r) => gone.has(r)))) return stands;
     const w = wAt(n.t, tblPr);
     const bidi = TBLPR_ORDER.indexOf("w:bidiVisual");
-    const items = children(n, tblPr).map((c) => {
+    const items = children(n, tblPr).filter((c) => c !== own).map((c) => {
       const r = elementRange(n.t, c);
       return { late: TBLPR_ORDER.indexOf(n.name[c] ?? "") > bidi, xml: n.t.source.slice(r.from, r.to) };
     });
     const [early, late] = [items.filter((x) => !x.late), items.filter((x) => x.late)];
-    const next = [...early, { xml: `<${w.el("bidiVisual")}/>` }, ...late].map((x) => x.xml).join("");
-    out.push(madeProperties(n, table.at, "w:tblPr", next));
-    return true;
+    const turn = left ? [{ xml: `<${w.el("bidiVisual")}/>` }] : [];
+    out.push(madeProperties(n, table.at, "w:tblPr", [...early, ...turn, ...late].map((x) => x.xml).join("")));
+    return left;
+  }
+
+  private words(n: Named, blocks: readonly WBlock[]): string {
+    return parasIn(blocks).map((p) => {
+      const layout = layoutIn(n, p, this.wdoc);
+      return layout === null ? "" : wordsOf(layout);
+    }).join(" ");
   }
 
   /** Paragraph `p` turned where its words run left, or, with none that say, where its new table does (`inLeft`). */
@@ -211,10 +220,13 @@ export function withDirections(base: DocState, draft: DocState, w: Written, ctx:
   );
   for (const x of w.effect.inserted) if (x.moved !== true) was.set(x.anchor, { k: "new" });
   const texts = [...w.effect.changed.map((c) => c.after), ...w.effect.inserted.map((x) => x.text)];
-  if (!texts.some(holdsLeft) || standFromLeft(viewOf(base.doc).wdoc)) return same;
+  // A new table of other words may have taken the look of one whose columns stand from the right.
+  const turnable = texts.some(holdsLeft) || w.effect.inserted.some((x) => x.kind === "table");
+  if (!turnable || standFromLeft(viewOf(base.doc).wdoc)) return same;
   const view = viewOf(draft.doc);
   const turner = new Turner(view.wdoc, new RevisionIds(idFloor(draft.doc, ctx.floor)), ctx);
   const perOp = new Map(w.perOp);
+  const gone = new Set(w.effect.deleted.map((d) => d.text).filter((t) => /[\p{L}\p{N}]/u.test(t)));
   const opOf = new Map(w.effect.changed.map((c) => [c.anchor, c.op]));
   const parts = new Map<PartName, XmlSplice[]>();
   for (const s of bindAnchors(view, draft.anchors).stories) {
@@ -224,7 +236,7 @@ export function withDirections(base: DocState, draft: DocState, w: Written, ctx:
     const tables = new Set<WPara>();
     s.story.blocks.forEach(({ source }, i) => {
       const made = was.get(s.anchors[i] as AnchorId)?.k === "new";
-      if (source.k === "tbl" && turner.table(story.named, source.table, made, out))
+      if (source.k === "tbl" && turner.table(story.named, source.table, made, gone, out))
         for (const p of parasIn([source.table])) tables.add(p);
     });
     s.story.blocks.forEach(({ source }, i) => {

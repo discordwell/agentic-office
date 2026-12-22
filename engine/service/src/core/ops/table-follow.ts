@@ -8,7 +8,7 @@
 // aligns as the table's first column of its kind does (columnAligns).
 import type { CellFinish } from "../revisions/write/index.ts";
 import type { wAt } from "../revisions/write/xml.ts";
-import { bordersText, readBorders } from "../styles/index.ts";
+import { bordersText, edgeOf, readBorders } from "../styles/index.ts";
 import { child, type Named, type Piece, type WCell, type WRow, type WTable } from "../wml/index.ts";
 import { figureColumns } from "./table-finish.ts";
 import { LIGHT } from "./table-format.ts";
@@ -56,10 +56,10 @@ interface Followed extends CellFinish {
   readonly text: string;
 }
 
-/** A cell's alignment: its first paragraph's own w:jc value, null for none. */
+/** A cell's alignment: its first paragraph's own w:jc value, as one that runs from the left has it; null for none. */
 export function alignOf(cell: WCell): string | null {
   const p = cell.blocks.find((b) => b.k === "p");
-  return p?.k === "p" ? (p.para.align ?? null) : null;
+  return p?.k !== "p" || p.para.align === undefined ? null : edgeOf(p.para.align, p.para.bidi);
 }
 
 /** The table's cells, row by row: each one's words, its alignment and its own look. */

@@ -152,6 +152,36 @@ describe("a file whose lines run from right to left", () => {
     expect(bodyLines(file).find((l) => l.includes("מעיל"))).toContain("[left-aligned]");
   });
 
+  // Its figures stand at the right edge, which w:jc calls left there.
+  const row = (words: string, figure: string, trPr = ""): string =>
+    `<w:tr>${trPr}${cell(p(words, ...LEFT))}${cell(p(figure, '<w:bidi/><w:jc w:val="left"/>', LEFT[1]))}</w:tr>`;
+  const TABLE = `${HEBREW}<w:tbl><w:tblPr><w:bidiVisual/><w:tblW w:w="6000" w:type="dxa"/></w:tblPr><w:tblGrid><w:gridCol w:w="3000"/><w:gridCol w:w="3000"/></w:tblGrid>${row("פריט", "מחיר", "<w:trPr><w:tblHeader/></w:trPr>")}${row("חבל", "340")}${row("Buoy", "80")}</w:tbl>${p("התשלום במשרד.", ...LEFT)}`;
+  const tables = (xml: string): string[] => [...xml.matchAll(/<w:tbl>[\s\S]*?<\/w:tbl>/gu)].map((m) => m[0]);
+
+  it.each([
+    ["English words has its first column at the left", ["| Item | Price |", "| Rope | 95 |"], false, "right"],
+    ["Hebrew words has it at the right", ["| שם | מחיר |", "| משוט | 95 |"], true, "left"],
+    ["figures alone stands as the one before it", ["| 2031 | 2032 |", "| 95 | 96 |"], true, "left"],
+  ] as const)("a new table like theirs of %s, its figures at the right of their cells", async (_, typed, left, edge) => {
+    const { xml } = await save(TABLE, under("במשרד", "⟦table⟧", ...typed));
+    const [theirs = "", made = ""] = tables(xml);
+    expect(TABLE).toContain(theirs);
+    expect(made.includes("<w:bidiVisual/>")).toBe(left);
+    expect(turned(paraOf(made, ">95<"))).toBe(left);
+    expect(jc(paraOf(made, ">95<"))).toBe(edge);
+  });
+
+  it("a table of theirs parted in two keeps its first column at the right in both", async () => {
+    const { xml } = await save(TABLE, (all) => all.flatMap((l) => (l.includes("Buoy") ? ["", "ועוד:", "", l] : [l])));
+    expect(tables(xml).map((t) => t.includes("<w:bidiVisual/>"))).toEqual([true, true]);
+  });
+
+  it("a new line of such words is not said to stand at the left", async () => {
+    const { text } = await save(TABLE, (all) => all.map((l) => l.replace("| 340 |", "| 340 ¶ ליום |")));
+    expect(text).toContain('new line "ליום"');
+    expect(text).not.toContain("left-aligned");
+  });
+
   it("that no line says so gets its new ones from the left too", async () => {
     const { xml } = await save(`${p("השער נסגר בשש.")}${p("נא להביא מעיל.")}`, under("מעיל", "מפתח"));
     expect(xml).not.toContain("<w:bidi/>");
