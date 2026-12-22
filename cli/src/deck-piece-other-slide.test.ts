@@ -1,7 +1,7 @@
-// A piece's lines written on another slide's file. A table, a text box or a picture is moved to a slide that stands, and
-// its own slide deleted with its file, as it is to one the save adds or copies; a chart is not: the lines are not
-// written there, and the piece's own slide is not deleted while they stand there, even with its file deleted. The
-// refusal names the piece's slide and what to write for a new piece in its place, which a save then writes.
+// A piece's lines written on another slide's file. A table, a chart, a text box or a picture is moved to a slide that
+// stands, and its own slide deleted with its file, as it is to one the save adds or copies; a slide's number is not: its
+// line is not written there, and its own slide is not deleted while it stands there, even with its file deleted. The
+// refusal names the piece's slide and what to do.
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -158,7 +158,7 @@ describe("a piece's lines written on another slide's file", () => {
     expect(await reread(file, 2)).toMatch(/text box · .*: Spout check due/u);
   });
 
-  it("says how to write a chart and a slide's number that another slide holds, and copies its picture", async () => {
+  it("copies another slide's chart and picture, and says what to do with its number", async () => {
     const file = await deck();
     const slides = join(`${file}.ao`, "slides");
     writeFileSync(join(`${file}.ao`, "..", "dot.png"), DOT);
@@ -180,7 +180,7 @@ describe("a piece's lines written on another slide's file", () => {
     for (const find of [/ chart, /u, / picture "/u, / slide number · /u]) pasted(file, 2, cut(file, 4, find).lines);
     rmSync(slidePath(file, 4));
     const s = await ao("save", file);
-    expect(s.text).toMatch(/ is a chart of slide 4 .*`chart column · x 0\.60 y 1\.85 w 6\.00 h 3\.00` \(or bar, line, pie\)/u);
+    expect(s.text).toMatch(/: a chart added at x 0\.60 y 1\.85 w 6\.00 h 3\.00, a copy of \{[a-z0-9]+\} of slide 4$/mu);
     expect(s.text).toMatch(/: a picture added at x 7\.00 y 1\.85 w 2\.00 h 2\.00, a copy of \{[a-z0-9]+\} of slide 4$/mu);
     expect(s.text).toMatch(/ is a slide number of slide 4 .* Delete these lines: a slide's slide number comes with its layout$/mu);
     expect(slideCount(file)).toBe(4);
