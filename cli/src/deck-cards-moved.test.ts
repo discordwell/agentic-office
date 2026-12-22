@@ -104,3 +104,20 @@ describe("a card copied, box and all, in the save that deletes another of its ro
     expect((await ao("save", file)).text).toMatch(/^Nothing to save/u);
   });
 });
+
+describe("a card typed before the first of its row", () => {
+  it("is refused with the two saves that put it there, and they do", async () => {
+    const file = await steps();
+    const typed = "  - heading: Sieve\n    text: Fine mesh\n";
+    const s = await arranged(file, ([sow = "", ...rest]) => [typed + sow, ...rest]);
+    expect(s.exit, s.text).toBe(1);
+    expect(s.text).toMatch(/no card stands above this one: write it under the lines of \{\w+\}, save, then move its lines before that card's and save again/u);
+    const path = slidePath(file, 2);
+    writeFileSync(path, readFileSync(path, "utf8").replace(typed, ""));
+    expect((await arranged(file, ([sow = "", ...rest]) => [sow + typed, ...rest])).exit).toBe(0);
+    const moved = await arranged(file, ([sow = "", sieve = "", ...rest]) => [sieve, sow, ...rest]);
+    expect(moved.exit, moved.text).toBe(0);
+    expect([...readFileSync(path, "utf8").matchAll(/\*\*(\w+)\*\*/gu)].map((m) => m[1])).toEqual(["Sieve", "Sow", "Weed", "Lift"]);
+    expect(cards(file)[0]?.[0]).toBe("Sow");
+  });
+});

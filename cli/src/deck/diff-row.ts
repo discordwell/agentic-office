@@ -139,6 +139,13 @@ function modelOf(members: readonly PieceNode[], x: Card): PieceNode | undefined 
   return like ?? above.at(-1);
 }
 
+/** The first member below a new line that starts a row of its like, by anchor; null where none does. */
+function firstOfRow(base: readonly PieceNode[], now: readonly PieceNode[]): string | null {
+  const first = now.find((m) => m.anchor !== null && holdsWords(m));
+  const was = base.find((m) => m.anchor === first?.anchor);
+  return was !== undefined && rowOf(base, was)[0] === was ? was.anchor : null;
+}
+
 export function rowAdds(c: RowCtx, base: PieceNode, now: PieceNode, problems: Problem[]): Change[] {
   const a = base.anchor ?? "";
   const runs = new Map<string, Run>();
@@ -161,6 +168,14 @@ export function rowAdds(c: RowCtx, base: PieceNode, now: PieceNode, problems: Pr
     const own = ownBox(x.head, now.members);
     if (own !== null) {
       copies.push(...boxedCopy(c, now, above, x, own, problems));
+      continue;
+    }
+    const first = above === undefined ? firstOfRow(base.members, now.members) : null;
+    if (first !== null) {
+      problems.push({
+        at,
+        why: `a new card goes in after the one above its line, and no card stands above this one: write it under the lines of {${first}}, save, then move its lines before that card's and save again`,
+      });
       continue;
     }
     const was = base.members.find((m) => m.anchor === above?.anchor);
