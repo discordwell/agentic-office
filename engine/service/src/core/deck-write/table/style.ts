@@ -7,11 +7,10 @@ import type { PartName, ThemeSlot } from "@agentic-office/types";
 import { contrast } from "../../checks/sheet-look.ts";
 import { prefixFor } from "../../deck-refs/run-rels.ts";
 import { appendToRoot, freeName, XML_DECLARATION } from "../../opc/edits.ts";
+import { THEME_STYLE_ID } from "../../pieces/own-tables.ts";
 import { A } from "../../pml/xml.ts";
 import { relType, type PartPlan } from "../parts.ts";
 
-/** Its id, fixed so a replay writes the same bytes and a second table finds the first one's style. */
-export const THEME_STYLE_ID = "{8F44A2AB-5E0B-4C2A-9D1F-3B6C7E2A9D10}";
 const TYPE = "application/vnd.openxmlformats-officedocument.presentationml.tableStyles+xml";
 
 /** The header's text in a theme's colours: lt1 or dk1, whichever has the higher contrast on accent1. */

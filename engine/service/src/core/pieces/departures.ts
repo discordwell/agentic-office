@@ -24,6 +24,7 @@ import { hasText, type Member } from "./members.ts";
 import { departsFrom, placeClasses } from "./places.ts";
 import { departingLook, tableDeparts } from "./table-looks.ts";
 import { HABIT_MIN_SLIDES, HABIT_SHARE } from "./thresholds.ts";
+import { underTable } from "./under-table.ts";
 
 type WithoutAt<T> = T extends unknown ? Omit<T, "at" | "emptyTitle"> : never;
 /** A departure before it has anchors: its unit by slide and path, and the empty title's path for title_in_text_box. */
@@ -173,6 +174,7 @@ function placeDepartures(deck: DeckModel, set: ClassSet): DepartureAt[] {
     const place = places.of.get(p);
     if (place === undefined || !departsFrom(p.piece.box, place, p.piece.kind === "table"))
       return [];
+    if (underTable(deck, p.slide, p.piece)) return [];
     const first = set.members.find((m) => m.slide === p.slide && m.path.join() === p.path.join());
     return [
       {

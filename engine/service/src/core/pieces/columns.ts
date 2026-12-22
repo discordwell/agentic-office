@@ -112,7 +112,7 @@ export function columnWidths(d: Drawn, fonts: FontMetricsSource): Measured {
 }
 
 const IN = 914_400;
-const median = (xs: readonly number[]): number => {
+export const median = (xs: readonly number[]): number => {
   const s = [...xs].sort((a, b) => a - b);
   const mid = (s.length - 1) / 2;
   return ((s[Math.floor(mid)] ?? 0) + (s[Math.ceil(mid)] ?? 0)) / 2;

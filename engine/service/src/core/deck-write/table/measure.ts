@@ -2,12 +2,13 @@
 // (core/pieces/columns.ts): the table is written once into a copy of the draft and read back, so every cell's face,
 // size and bold come from the chain a read draws it with, the table style's bands included. The columns fill the
 // width: first each its natural width, the columns of figures at one width, the widest of theirs, all grown by one
-// share; else the narrowest at their natural width, each other at its least and the rest shared by what wrapping costs
-// it (wrapped), else each its least width scaled down, which breaks words.
+// share, up to the point where a last column of words takes the rest (MOST_SHARE); else the narrowest at their natural
+// width, each other at its least and the rest shared by what wrapping costs it (wrapped), else each its least width
+// scaled down, which breaks words.
 import type { FontMetricsSource } from "@agentic-office/contracts";
 import type { Emu } from "@agentic-office/types";
 import { layoutBody } from "../../fit/index.ts";
-import type { Drawn, Measured } from "../../pieces/columns.ts";
+import { median, type Drawn, type Measured } from "../../pieces/columns.ts";
 import { pieceAt, readDeck, type PieceModel, type SlideModel } from "../../pml/index.ts";
 import { frontOf } from "../compile.ts";
 import { PartPlan } from "../parts.ts";
@@ -87,6 +88,40 @@ function wrapped(m: Measured, total: number): number[] {
   return out;
 }
 
+/**
+ * The most a column has of its widest line's width while a last column of words can take the rest: a date then stands
+ * near what happens on it, where an even share puts half a slide between two short columns.
+ */
+const MOST_SHARE = 1.75;
+/**
+ * What the words of that last column fill of it at least, in a table of three columns or more: more than the 40% under
+ * which a column is flagged as wide (wideColumn), so that a smaller size typed later leaves it filled enough too.
+ */
+const LAST_FILLED = 0.5;
+
+/** The share of its natural width each column but the last has, `share` what an even one gives. */
+function shareOf(m: Measured, base: readonly number[], total: number, share: number): number {
+  if (m.figures.at(-1) !== false) return share;
+  const filled = base.length < 3 ? 0 : (total - (m.body.at(-1) ?? 0) / LAST_FILLED) / sum(base.slice(0, -1));
+  return Math.min(share, Math.max(MOST_SHARE, filled));
+}
+
+/** Past this share of its natural width a column's words fill under 40% of it, which is flagged where it is the widest. */
+const SPARSE = 2.5;
+/** The widest of such columns is this much of the others' median at most: under the 1.4 at which it is flagged. */
+const WIDEST = 1.35;
+
+/** These widths with the widest brought to WIDEST of the others' median, which share what it leaves. */
+function levelled(widths: readonly number[]): number[] {
+  const widest = Math.max(...widths);
+  const c = widths.indexOf(widest);
+  const others = widths.filter((_, k) => k !== c);
+  const n = others.length;
+  const most = (WIDEST * (median(others) + widest / n)) / (1 + WIDEST / n);
+  if (widest <= most) return [...widths];
+  return widths.map((x, k) => (k === c ? most : x + (widest - most) / n));
+}
+
 /** The columns' widths across `total` (see the head comment). */
 export function fitWidths(m: Measured, total: number): Emu[] {
   const nat = sum(m.natural);
@@ -101,9 +136,11 @@ export function fitWidths(m: Measured, total: number): Emu[] {
     const level = Math.max(0, ...m.natural.filter((_, c) => m.figures[c] === true));
     const even = m.natural.map((x, c) => (m.figures[c] === true ? level : x));
     const base = sum(even) <= total ? even : m.natural;
-    const all = sum(base);
+    const share = total / sum(base);
+    if (base.length > 2 && share > SPARSE) return rounded(levelled(base.map((x) => x * share)), total);
+    const most = shareOf(m, base, total, share);
     return rounded(
-      base.map((x) => (x * total) / all),
+      base.map((x) => x * most),
       total,
     );
   }

@@ -18,10 +18,12 @@ import { clearOf, crowdedBy, placeOf, type Placed } from "../content-area.ts";
 import { unitAt } from "../units.ts";
 import type { DeckWork } from "../work.ts";
 import { cellXml, numberColumns, type CellMark } from "./cells.ts";
+import { followsNew } from "./follow.ts";
 import { frameXml, type FrameSpec } from "./frame.ts";
 import { tableLook, type TableLook } from "./look.ts";
 import { columnWidths } from "../../pieces/columns.ts";
 import { drawnWith, fitWidths, rowHeights } from "./measure.ts";
+import { inRoom } from "./room.ts";
 import { footerTop, sharedRows } from "./rows.ts";
 import { cellsMade, tableTold } from "./said.ts";
 import { writeThemeStyle } from "./style.ts";
@@ -125,6 +127,7 @@ function cellsOf(
         text: t,
         look: cellLook,
         right: right[c] ?? false,
+        apart: marks === null && look.grows && right[c] === true && right[c + 1] === false,
         middle: true,
         sizePt: op.sizePt,
         ...(mark === undefined ? {} : { mark }),
@@ -331,6 +334,15 @@ export function planAddTable(w: DeckWork, op: Add, index: number, id: OpId): Ref
   const need = m.heights.reduce((a, h) => a + h, 0);
   if (target.narrowed && need > target.box.h)
     return crowdedBy(target.box, index, "the table", need);
-  const heights = op.box === null ? m.heights : sharedRows(m.heights.map(() => 1), m.heights, op.box.h);
-  return writeTable(w, target, op, m, heights, { index, id, marked: "" });
+  if (op.box !== null) {
+    const shared = sharedRows(m.heights.map(() => 1), m.heights, op.box.h);
+    return writeTable(w, target, op, m, shared, { index, id, marked: "" });
+  }
+  const { measured, heights } =
+    op.sizePt === null
+      ? inRoom(w, target, m, (sizePt) => measureTable(w, target, { ...op, sizePt }, null, index))
+      : { measured: m, heights: m.heights };
+  const wrote = writeTable(w, target, op, measured, heights, { index, id, marked: "" });
+  if (wrote === null) followsNew(w, id, target.slide.slide, target.box.y + heights.reduce((a, h) => a + h, 0));
+  return wrote;
 }

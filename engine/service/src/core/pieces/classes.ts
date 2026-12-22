@@ -330,7 +330,7 @@ export function textClasses(deck: DeckModel): ClassSet {
     m.path.length > 1 && COMPOSED.has(m.slide.pieces[m.path[0] ?? -1]?.name ?? "");
   const voting = new Map(
     [...looks].flatMap(([m, look]) =>
-      quiet.has(m) || composed(m) ? [] : [[m, onFill(m, votingLook(m, look))] as const],
+      quiet.has(m) || composed(m) ? [] : [[m, onFill(m, votingLook(deck, m, look))] as const],
     ),
   );
   const draftOf = draftsOf(deck, members);

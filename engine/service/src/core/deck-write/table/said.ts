@@ -5,7 +5,7 @@
 import type { AnchorId, Box, Emu, OpId } from "@agentic-office/types";
 import type { DeckWork } from "../work.ts";
 import { footerFlag } from "./rows.ts";
-import { THEME_STYLE_ID } from "./style.ts";
+import { THEME_STYLE_ID } from "../../pieces/own-tables.ts";
 
 const IN = 914_400;
 const inches = (e: number): string => (e / IN).toFixed(2);

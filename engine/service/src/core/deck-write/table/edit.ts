@@ -22,6 +22,7 @@ import { cellColoured } from "./recolour.ts";
 import { newCells } from "./new-cells.ts";
 import { declareRestyled } from "./restyled.ts";
 import { asDrawn, gridSized, type Fit, type Sized } from "./fit.ts";
+import { followsEdit } from "./follow.ts";
 import { gridOf, type Holder } from "./grid-read.ts";
 import { headerInPlace } from "./header-place.ts";
 import { drawnWith, rowHeights } from "./measure.ts";
@@ -318,13 +319,12 @@ export function finishTables(w: DeckWork): RefusalReason | null {
 function told(w: DeckWork, h: Held, s: Sized): void {
   const heights = s.heights;
   const slide = w.slideNumber(h.slide);
-  const cells = h.grid.rows.map((row) =>
-    row.cells.map((c) => ({ text: c.text, anchor: c.anchor ?? h.anchor })),
-  );
+  const cells = h.grid.rows.map((r) => r.cells.map((c) => ({ text: c.text, anchor: c.anchor ?? h.anchor })));
   const was = h.piece.table?.rows.reduce((a, r) => a + r.h, 0) ?? 0;
   const now = heights.reduce((a, x) => a + x, 0);
-  const x = s.x ?? h.piece.box.x;
-  const bottom = h.piece.box.y + now - w.state.deck.size.cy;
+  const { x, y } = { x: s.x ?? h.piece.box.x, y: h.piece.box.y };
+  followsEdit(w, h.op, h.slide, y + was, y + now);
+  const bottom = y + now - w.state.deck.size.cy;
   const right = x + s.widths.reduce((a, c) => a + c, 0) - w.state.deck.size.cx;
   const off = (by: number, side: string): string =>
     by > 0 ? `; ⚑ it runs ${(by / IN).toFixed(2)} in off the ${side} of the slide` : "";
@@ -342,7 +342,7 @@ function told(w: DeckWork, h: Held, s: Sized): void {
       box: null,
       footer: footerTop(w.state.deck, h.slide),
       x,
-      y: h.piece.box.y,
+      y,
       approximate: s.approximate,
       narrow: s.narrow,
       right: [],

@@ -54,7 +54,13 @@ export interface CellSpec {
   /** With no look to copy, its text in the middle of its row, which may be taller than the text. */
   readonly middle?: boolean;
   readonly mark?: CellMark;
+  /** A figure with a column of words after it: 0.25 in between them, where no line parts the two. */
+  readonly apart?: boolean;
 }
+
+/** The cell's a:tcPr with its right inset 0.25 in. */
+const apartTcPr = (tcPr: string): string =>
+  tcPr.replace(/\smarR="[^"]*"/u, "").replace(/^<[\w:]*tcPr/u, '$& marR="228600"');
 
 const FILL = {
   head: (a: string): string => `<${a}solidFill><${a}schemeClr val="tx2"/></${a}solidFill>`,
@@ -143,10 +149,11 @@ export function cellXml(
   const m = s.mark;
   const lst = m === undefined ? (s.look?.lstStyle ?? `<${a}lstStyle/>`) : markedLst(a, m);
   const badge = m?.badge == null ? "" : badgeXml(a, m.badge);
-  const tcPr =
+  const own =
     m === undefined
       ? (s.look?.tcPr ?? `<${a}tcPr${s.middle === true ? ' anchor="ctr"' : ""}/>`)
       : markedTcPr(a, s.look?.tcPr ?? null, m);
+  const tcPr = s.apart === true ? apartTcPr(own) : own;
   return {
     xml:
       `<${a}tc><${a}txBody>${s.look?.bodyPr ?? `<${a}bodyPr/>`}${lst}` +

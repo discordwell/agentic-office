@@ -19,6 +19,7 @@ import {
   type TextBody,
 } from "../pml/index.ts";
 import { plainText } from "./text.ts";
+import { underTable } from "./under-table.ts";
 
 /** At most this many look flags in one read, the first slides' first. */
 export const LOOK_CAP = 6;
@@ -294,7 +295,7 @@ export function offLayout(deck: DeckModel): ReadonlyMap<string, LookFlag> {
     s.pieces.forEach((p, pi) => {
       const ph = p.placeholder;
       if (ph === null || FOOTERS.has(ph.type) || p.boxFrom === "none") return;
-      if (p.kind === "text" && !filled(p)) return;
+      if ((p.kind === "text" && !filled(p)) || underTable(deck, s, p)) return;
       const k = `${s.layout}|${ph.type}|${ph.idx}`;
       const m = { slide: si, piece: pi, box: p.box, pic: p.kind === "picture" };
       groups.set(k, [...(groups.get(k) ?? []), m]);

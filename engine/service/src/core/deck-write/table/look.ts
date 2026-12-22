@@ -9,12 +9,13 @@ import type { PieceModel, SlideModel, TableCell } from "../../pml/index.ts";
 import { A, kid } from "../../pml/xml.ts";
 import { elementRange } from "../../xml/access.ts";
 import type { XmlTokens } from "../../xml/tokenize.ts";
-import { attrOf, PPR_ATTRS, readEl, withAttr, type El } from "../el.ts";
+import { attrOf, PPR_ATTRS, readEl, RPR_ATTRS, withAttr, type El } from "../el.ts";
 import { onRuns, readPara, type Para } from "../para.ts";
 import { relType } from "../parts.ts";
 import type { DeckWork } from "../work.ts";
 import { numberColumns } from "./cells.ts";
-import { THEME_STYLE_ID } from "./style.ts";
+import { madeInRoom } from "./room.ts";
+import { ownStyle, THEME_STYLE_ID } from "../../pieces/own-tables.ts";
 
 /** One cell's look to copy: its first paragraph, its look on its runs, its body's properties and its own a:tcPr, as written. */
 export interface CellLook {
@@ -34,6 +35,8 @@ export interface TableLook {
   readonly body: readonly CellLook[];
   /** The smallest row height the deck's table keeps; null for none. */
   readonly rowH: Emu | null;
+  /** The table's words and rows grow into the room it has: no table of the deck sets a size to keep (room.ts). */
+  readonly grows: boolean;
   /**
    * Whether a column of figures is aligned right: as the deck's table aligns its own figures, or, with none, its
    * cells; true for a deck with no table.
@@ -118,6 +121,14 @@ const wordsLook = (l: CellLook): CellLook =>
     ? l
     : { ...l, para: { ...l.para, pPr: withAttr(l.para.pPr, "algn", null, PPR_ATTRS) } };
 
+/** The look with no text size of its own: the size a new table grew to is that table's, not the next one's. */
+const unsized = (l: CellLook): CellLook => {
+  if (l.para === null) return l;
+  const bare = (el: El | null): El | null => (el === null ? null : withAttr(el, "sz", null, RPR_ATTRS));
+  const items = l.para.items.map((x) => (x.kind === "run" ? { ...x, rPr: bare(x.rPr) } : x));
+  return { ...l, para: { ...l.para, items, end: bare(l.para.end) } };
+};
+
 const FLAGS = ["firstRow", "firstCol", "lastRow", "lastCol", "bandRow", "bandCol"] as const;
 
 function flagsOf(piece: PieceModel, header: boolean): string {
@@ -155,17 +166,20 @@ export function tableLook(w: DeckWork, slide: SlideModel, header: boolean): Tabl
     const body = rows.slice(found.piece.table.flags.firstRow ? 1 : 0, 3);
     // A column of words gives each cell its look: one of figures is aligned right, which a new column of words is not.
     const words = columnOf(rows.slice(found.piece.table.flags.firstRow ? 1 : 0), false);
+    const grows = madeInRoom(w, found.slide, found.piece);
     const look = (r: (typeof rows)[number] | undefined): CellLook | null => {
       const c = r?.cells[words ?? 0];
       if (c === undefined || !same) return null;
-      return words === undefined ? wordsLook(cellLookAt(src, c)) : cellLookAt(src, c);
+      const l = words === undefined ? wordsLook(cellLookAt(src, c)) : cellLookAt(src, c);
+      return grows ? unsized(l) : l;
     };
     return {
       styleId: found.piece.table.style ?? "",
       flags: flagsOf(found.piece, header),
       header: header ? look(first ?? rows[0]) : null,
       body: body.flatMap((r) => look(r) ?? []),
-      rowH: (Math.min(...rows.map((r) => r.h)) || null) as Emu | null,
+      rowH: grows ? null : ((Math.min(...rows.map((r) => r.h)) || null) as Emu | null),
+      grows,
       figuresRight: figuresRight(rows.slice(found.piece.table.flags.firstRow ? 1 : 0)),
       part,
       write: false,
@@ -178,6 +192,7 @@ export function tableLook(w: DeckWork, slide: SlideModel, header: boolean): Tabl
     header: null,
     body: [],
     rowH: null,
+    grows: own === null || ownStyle(own),
     figuresRight: true,
     part,
     write: own === null && !w.state.deck.tableStyles.styles.has(THEME_STYLE_ID.toUpperCase()),

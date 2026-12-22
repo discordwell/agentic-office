@@ -2,7 +2,8 @@
 // of the layout put that placeholder somewhere and K2 of them agree within K3 on every edge, that box is the habit.
 // The title, subtitle and content placeholders that hold text have places, and so does a table in a content
 // placeholder, whose place is its top left; a picture or chart fills its frame its own way, so it has none. A table is
-// as tall as its rows, so where its placeholder holds text on other slides its box makes no habit of the place.
+// as tall as its rows, so where its placeholder holds text on other slides its box makes no habit of the place; nor does a
+// takeaway right under a table (under-table.ts), which is at its place there.
 import type { PlaceClass, PlaceholderName } from "@agentic-office/contracts";
 import type { Box } from "@agentic-office/types";
 import { inheritedBox } from "../pml/match.ts";
@@ -22,6 +23,7 @@ import {
   PLACE_SAME,
   SMALL_DECK,
 } from "./thresholds.ts";
+import { underTable } from "./under-table.ts";
 
 export interface PlaceInfo extends PlaceClass {
   /** Compare the top left only: a table grows with its rows. */
@@ -98,7 +100,7 @@ export function placeClasses(deck: DeckModel): PlaceSet {
     if (first === undefined) continue;
     const topLeft = list.every((p) => p.piece.kind === "table");
     const declared = declaredBox(deck, first);
-    const voters = topLeft ? list : list.filter((p) => p.piece.kind !== "table");
+    const voters = topLeft ? list : list.filter((p) => p.piece.kind !== "table" && !underTable(deck, p.slide, p.piece));
     const habit = deck.slides.length <= SMALL_DECK ? null : habitBox(voters, topLeft);
     const box =
       habit !== null && (declared === null || !near(habit, declared, PLACE_SAME, topLeft))
