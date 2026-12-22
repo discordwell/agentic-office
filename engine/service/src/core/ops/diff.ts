@@ -84,10 +84,22 @@ export interface Span {
  */
 export type Rewritable = (doc: Span, given: Span) => boolean;
 type Pair = [number, number];
+/** Whether token `i` of one text is the same word as token `j` of the other. */
+type Same = (i: number, j: number) => boolean;
 
-function equalFn(exact: boolean): (a: string, b: string) => boolean {
-  if (exact) return (a, b) => a === b;
-  return (a, b) => a === b || (!isAtom(a) && !isAtom(b) && foldMap(a).folded === foldMap(b).folded);
+/**
+ * A number for each token of both texts, the same where they are the same word: as they stand, or, unless `exact`, as
+ * folding reads them. Each token is folded once: a pairing compares every one of a text with every one of the other.
+ */
+function numbered(texts: readonly (readonly Token[])[], exact: boolean): number[][] {
+  const ids = new Map<string, number>();
+  const id = ({ text }: Token): number => {
+    const word = exact || isAtom(text) ? text : foldMap(text).folded;
+    const had = ids.get(word) ?? ids.size;
+    ids.set(word, had);
+    return had;
+  };
+  return texts.map((tokens) => tokens.map(id));
 }
 
 /**
@@ -113,14 +125,13 @@ function keepWeights(a: readonly Token[], most: number, atoms: boolean): number[
 function lcsPairs(
   a: readonly Token[],
   b: readonly Token[],
-  eq: (x: string, y: string) => boolean,
+  same: Same,
   atoms = false,
 ): [number, number][] {
   const n = a.length;
   const m = b.length;
   const worth = keepWeights(a, Math.min(n, m), atoms);
-  const weight = (i: number, j: number): number =>
-    eq(a[i]?.text ?? "", b[j]?.text ?? "") ? (worth[i] ?? 0) : 0;
+  const weight = (i: number, j: number): number => (same(i, j) ? (worth[i] ?? 0) : 0);
   // Float64: the weights pass 2^32 on a long block, and stay exact integers to 2^53.
   const table = new Float64Array((n + 1) * (m + 1));
   const at = (i: number, j: number): number => table[i * (m + 1) + j] ?? 0;
@@ -188,12 +199,14 @@ function atomsAttached(
 function pairsOf(
   a: readonly Token[],
   b: readonly Token[],
-  eq: (x: string, y: string) => boolean,
+  same: Same,
 ): [number, number][] {
-  if (a.length * b.length > MAX_CELLS) return headTail(a, b, eq);
-  const plain = lcsPairs(a, b, eq);
+  // A line nobody changed, as nearly every one of a save's: each word is its own pair.
+  if (a.length === b.length && a.every((_, i) => same(i, i))) return a.map((_, i) => [i, i]);
+  if (a.length * b.length > MAX_CELLS) return headTail(a, b, same);
+  const plain = lcsPairs(a, b, same);
   if (!strandedAtoms(a, b, plain)) return plain;
-  const kept = lcsPairs(a, b, eq, true);
+  const kept = lcsPairs(a, b, same, true);
   return atomsAttached(a, b, kept) ? kept : plain;
 }
 
@@ -201,15 +214,15 @@ function pairsOf(
 function headTail(
   a: readonly Token[],
   b: readonly Token[],
-  eq: (x: string, y: string) => boolean,
+  same: Same,
 ): [number, number][] {
   const out: [number, number][] = [];
   let h = 0;
-  while (h < a.length && h < b.length && eq(a[h]?.text ?? "", b[h]?.text ?? "")) out.push([h, h++]);
+  while (h < a.length && h < b.length && same(h, h)) out.push([h, h++]);
   const tail: [number, number][] = [];
   for (
     let i = a.length - 1, j = b.length - 1;
-    i >= h && j >= h && eq(a[i]?.text ?? "", b[j]?.text ?? "");
+    i >= h && j >= h && same(i, j);
     i--, j--
   )
     tail.unshift([i, j]);
@@ -433,8 +446,8 @@ export function wordDiff(
 ): { readonly regions: Region[]; readonly kept: Kept[] } {
   const a = tokenize(docText);
   const b = tokenize(replace);
-  const eq = equalFn(exact);
-  const slid = changesSlid(wordsWhole(pairsOf(a, b, eq), a, b), a, b);
+  const [was = [], now = []] = numbered([a, b], exact);
+  const slid = changesSlid(wordsWhole(pairsOf(a, b, (i, j) => was[i] === now[j]), a, b), a, b);
   const whole = rewritable === null ? slid : stretchesRewritten(slid, a, b, base, rewritable);
   const joined = spacesJoined(spacesOutside(whole, a, b), a, b);
   const { pairs, slid: moved } =
