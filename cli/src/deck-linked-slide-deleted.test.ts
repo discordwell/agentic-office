@@ -1,6 +1,6 @@
 // A slide deleted by its file, to which words of other slides lead: a copy of linked words shares the link with the
 // words it is of, in another box, another cell or another slide, and the deletion takes the link off each of them, with
-// their words as they were.
+// their words as they were, and the receipt says where they stand.
 import { rmSync, readFileSync, writeFileSync } from "node:fs";
 import { box, type GPiece } from "@agentic-office/bench/generator/pptx";
 import { afterEach, describe, expect, it } from "vitest";
@@ -69,6 +69,9 @@ describe.each(Object.keys(PIECES))("a slide that a copied %s leads to", (kind) =
     const s = await ao("save", file);
     expect(s.exit, s.text).toBe(0);
     expect([links(file, 1), links(file, 2)]).toEqual([0, 0]);
+    const [one, all] = kind === "group" ? [", in 2 places", ", in 4 places"] : ["", ", in 2 places"];
+    const told = n === 2 ? [`- the link on slide 2 to slide 3${all}`] : [`- the link on slide 1 to slide 3${one}`, `- the link on slide 2 to slide 3${one}`];
+    expect(s.text.split("\n").filter((l) => l.startsWith("- the link on"))).toEqual(told);
     expect([1, 2].map((k) => words(file, k))).toEqual(was);
     expect((await ao("save", file)).text).toMatch(/^Nothing to save/u);
   });

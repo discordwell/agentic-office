@@ -44,6 +44,7 @@ import { FINER, finerFigures } from "./rounding.ts";
 import type { Sent } from "./send.ts";
 import { sizedLines } from "./sized.ts";
 import { stylesNoted } from "./table-styles.ts";
+import { takenOff } from "./taken-off.ts";
 import { titleOffers } from "./title-even.ts";
 
 const section = (head: string, lines: readonly string[]): string[] =>
@@ -208,6 +209,10 @@ export function told(
     ...section("Labels of a chart's bars with too little room:", crowdedLines(sent, layout)),
     ...section("The charts' data:", books),
     ...section("The arrows of the pieces it moved or sized:", x.failed.length > 0 ? [] : ledLines(sent.applied, layout)),
+    ...section(
+      "Taken off with what it deleted, the words left as they were (slides by their numbers before):",
+      x.failed.length > 0 ? [] : takenOff(sent.applied, layout),
+    ),
     ...section("Refit by the save, though no line moved or sized them:", refits),
     ...(x.failed.length > 0 ? [] : firstLookLines(base, layout)),
     ...section(
