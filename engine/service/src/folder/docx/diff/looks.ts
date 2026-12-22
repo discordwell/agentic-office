@@ -37,9 +37,8 @@ export interface LineLook {
   /** "last rows kept": the row before the last keeps with the last, and no row before it with the next. */
   readonly last: boolean;
   readonly cells: LookFields | null;
-  /** A table style named on a table's line, as [Table Grid], and its rows kept whole on a page. */
+  /** A table style named on a table's line, as [Table Grid]. */
   readonly style: string | null;
-  readonly whole: boolean;
   /** "header row": the table's first row repeats at the top of each page it runs onto. */
   readonly header: boolean;
   /** "no header row": the table's first row is a row like the others. */
@@ -105,7 +104,6 @@ export function readLook(
   // On a table's line, a word that is no look word names its table style; its cells' face words name none.
   const style = table ? (rest.filter((m) => !isFaceWord(m)).at(-1) ?? null) : null;
   if (words.length === 0 && style === null) return { meta, look: null };
-  const whole = table && words.includes(WHOLE);
   const header = table && words.includes(HEADER);
   const widths = words.map(widthsOf).find((x) => x !== null) ?? null;
   const look = {
@@ -115,7 +113,6 @@ export function readLook(
     cells: fieldsOf(cells),
     words,
     style,
-    whole,
     header,
     unheaded: table && words.includes(NO_HEADER),
     widths,
@@ -255,6 +252,13 @@ function linesAsked(
   return had && style === null ? { borders: "style" } : {};
 }
 
+/** Whether a row may split over two pages: not where "rows not split" is new on the line; again where it is taken off. */
+const splitAsked = (
+  was: readonly string[],
+  now: readonly string[],
+): Pick<SetTable, "breakAcrossPages"> =>
+  was.includes(WHOLE) === now.includes(WHOLE) ? {} : { breakAcrossPages: !now.includes(WHOLE) };
+
 /** A paragraph look no word changes: no space, single lines, left, no border, no fill. */
 const PLAIN: Written = {
   before: 0,
@@ -337,11 +341,14 @@ export function lookChange(
         ? false
         : null;
   const [was, now] = [shownOn(e), e.look?.words ?? []];
-  const laid = { ...laidAsked(was, now), ...linesAsked(was, now, fresh?.style ?? null) };
+  const laid = {
+    ...laidAsked(was, now),
+    ...linesAsked(was, now, fresh?.style ?? null),
+    ...splitAsked(was, now),
+  };
   const styled: DocOp[] =
     (fresh !== null &&
       (fresh.style !== null ||
-        fresh.whole ||
         header !== null ||
         fresh.widths !== null ||
         fresh.rows !== null)) ||
@@ -351,7 +358,6 @@ export function lookChange(
             op: "set_table",
             anchor: b.anchor,
             ...(fresh === null || fresh.style === null ? {} : { tableStyle: fresh.style }),
-            ...(fresh?.whole === true ? { breakAcrossPages: false } : {}),
             ...(fresh === null || fresh.rows === null ? {} : { rowHeight: fresh.rows }),
             ...(header === null ? {} : { headerRow: header }),
             ...(fresh === null ? {} : widthsAsked(e, fresh)),
