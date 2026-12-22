@@ -110,6 +110,11 @@ export class PartPlan {
     this.copies.set(name, { bytes, contentType });
   }
 
+  /** The parts copied as their bytes so far. */
+  copied(): (readonly [PartName, Uint8Array])[] {
+    return [...this.copies].map(([name, c]) => [name, c.bytes] as const);
+  }
+
   isFresh(name: PartName): boolean {
     return this.fresh.has(name);
   }

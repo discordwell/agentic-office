@@ -54,7 +54,7 @@ export function imageFile(
   return { name: got.name, bytes: got.bytes, ...format, px };
 }
 
-/** The media part that holds the image's bytes already, or a new one `plan` takes for them. */
+/** The media part of the deck or of the plan that holds the image's bytes already, or a new one `plan` takes for them. */
 export function mediaFor(
   doc: OpenDocument,
   plan: PartPlan,
@@ -67,9 +67,11 @@ export function mediaFor(
     const b = partBytes(doc, p.name);
     if (b !== undefined && b.ok && sha(b.bytes) === hash) return p.name;
   }
-  const used = [...taken, ...packageParts(doc).map((p) => p.name)].map((n) =>
-    n.replace(/\.[^./]+$/u, `.${img.ext}`),
-  );
+  const copied = plan.copied();
+  const same = copied.find(([, bytes]) => sha(bytes) === hash);
+  if (same !== undefined) return same[0];
+  const names = [...taken, ...copied.map(([name]) => name), ...packageParts(doc).map((p) => p.name)];
+  const used = names.map((n) => n.replace(/\.[^./]+$/u, `.${img.ext}`));
   const part = nextPartName(doc, "/ppt/media/", "image", img.ext, used);
   plan.copy(part, img.bytes, img.type);
   return part;
