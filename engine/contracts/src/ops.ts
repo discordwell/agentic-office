@@ -390,7 +390,8 @@ export const SetParagraphSchema: Schema<SetParagraph> = z.strictObject({
   anchor: AnchorIdSchema,
   spaceBefore: opt(z.number().min(0).max(1584).nullable()),
   spaceAfter: opt(z.number().min(0).max(1584).nullable()),
-  lineSpacing: opt(z.number().min(0.5).max(5).nullable()),
+  // Word's least and most of a multiple of lines: 0.7 pt and 1584 pt of a 12 pt line.
+  lineSpacing: opt(z.number().min(0.06).max(132).nullable()),
   keepWithNext: opt(z.boolean().nullable()),
   keepLines: opt(z.boolean().nullable()),
   align: opt(z.enum(["left", "center", "right", "justify"]).nullable()),
@@ -418,7 +419,7 @@ export const SetParagraphSchema: Schema<SetParagraph> = z.strictObject({
     z
       .array(
         z.strictObject({
-          pos: z.number().min(0).max(1584),
+          pos: z.number().min(-1584).max(1584),
           align: opt(z.enum(["center", "right", "decimal", "bar"])),
           leader: opt(z.enum(["dot", "hyphen", "underscore", "heavy", "middleDot"])),
         }),

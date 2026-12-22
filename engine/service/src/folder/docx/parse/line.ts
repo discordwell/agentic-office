@@ -11,6 +11,7 @@ import {
   bracketEnd,
   breaksOf,
   ESCAPABLE,
+  heightForm,
   isFaceWord,
   isLangWord,
   isParaLookWord,
@@ -21,6 +22,7 @@ import {
   parseInline,
   tokensMatchText,
   unreadLangWord,
+  unreadHeightWord,
   unreadParaWord,
 } from "@agentic-office/contracts/marks";
 import type { CellForm } from "@agentic-office/contracts/folder";
@@ -201,6 +203,10 @@ function anchorHead(h: Head): Head {
 /** An alignment word, as a cell paragraph's [ ] takes it: "centered", "right-aligned" or "justified". */
 const isAlignWord = (w: string): boolean => Object.hasOwn(ALIGNS, w);
 
+/** A word that starts as an indent, tab stops, a height or a language does, in no form a save reads. */
+const unread = (w: string): boolean =>
+  unreadParaWord(w) || unreadHeightWord(w) || unreadLangWord(w);
+
 const CELL_LIKE = /^like \{([0-9a-z]{6})\}$/u;
 const isLookWord = (w: string): boolean =>
   isParaLookWord(w) || isAlignWord(w) || isSpaceWord(w) || FILL_WORD.test(w);
@@ -211,8 +217,7 @@ const isTagWord = (w: string): boolean =>
   !CELL_LIKE.test(w) &&
   !isFaceWord(w) &&
   !spacingWord(w, {}) &&
-  !unreadParaWord(w) &&
-  !unreadLangWord(w) &&
+  !unread(w) &&
   w !== "all hidden" &&
   w !== "other formatting";
 
@@ -341,7 +346,7 @@ function cellOf(text: string): Cell {
   if (merged.id === null && merged.rest === MERGED_ABOVE)
     return { ...EMPTY, above: true, strayFill: merged.fill !== null };
   let cellLook: string | null = null;
-  let unread: string | null = null;
+  let odd: string | null = null;
   let fill: string | null = null;
   let strayFill = false;
   const parts = splitOutside(text, "¶");
@@ -362,7 +367,8 @@ function cellOf(text: string): Cell {
     else strayFill ||= head.fill !== null;
     if (span === null) {
       cellLook ??= cellLookOf(rest);
-      unread ??= cellLead(rest)?.[1]?.split(" · ").find(unreadParaWord) ?? null;
+      const lead = cellLead(rest)?.[1]?.split(" · ") ?? [];
+      odd ??= lead.find((w) => unreadParaWord(w) || unreadHeightWord(w)) ?? null;
     }
     return rest;
   });
@@ -370,7 +376,7 @@ function cellOf(text: string): Cell {
   const read = parseInline(words.join(PARAGRAPH_BREAK), true);
   const shown = { paras: paragraphsOf(read.tokens), ids, looks, forms, fill, above: false };
   const { unclosed, badLook = null, looseLook = null } = read;
-  return { ...shown, unclosed, badLook, looseLook, cellLook, unread, strayFill };
+  return { ...shown, unclosed, badLook, looseLook, cellLook, unread: odd, strayFill };
 }
 
 function rowContent(content: string): {
@@ -469,9 +475,14 @@ function looseSlip(words: string): Slip {
 
 /** A [ ] word that names an indent, tab stops or a language in no form a save reads, with the forms it reads. */
 function paraSlip(word: string): Slip {
+  const form = unreadLangWord(word)
+    ? langForm(word)
+    : unreadHeightWord(word)
+      ? heightForm(word)
+      : PARA_LOOK_FORMS;
   return {
     code: "line_unparsed",
-    said: `[${word}] is not written: write ${unreadLangWord(word) ? langForm(word) : PARA_LOOK_FORMS}.`,
+    said: `[${word}] is not written: write ${form}.`,
     instead: null,
   };
 }
@@ -587,13 +598,16 @@ export function readContent(
   if (lead !== null)
     return lead.slip !== null ? lead : withHeight(rowContent(lead.rest), lead.height);
   const fixed = fixedOf(content, anchored);
-  if (fixed !== null) return { content: fixed, slip: null };
+  if (fixed !== null) {
+    const odd = fixed.k === "fixed" ? fixed.meta?.find(unreadHeightWord) : undefined;
+    return { content: fixed, slip: odd === undefined ? null : paraSlip(odd) };
+  }
   const { meta, marker, label, rest } = blockLead(content);
   if (label === null && rest.startsWith("⟨") && !rest.includes("⟩"))
     return { content: null, slip: unclosedSlip("⟨") };
   const text = parseInline(breaksOf(rest), true);
-  const unread = meta.find((w) => unreadParaWord(w) || unreadLangWord(w));
-  const slip = textSlip(text) ?? (unread === undefined ? null : paraSlip(unread));
+  const odd = meta.find(unread);
+  const slip = textSlip(text) ?? (odd === undefined ? null : paraSlip(odd));
   return { content: { k: "block", meta, marker, label, text: text.tokens }, slip };
 }
 

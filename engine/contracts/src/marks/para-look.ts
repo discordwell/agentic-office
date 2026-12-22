@@ -3,6 +3,7 @@
 // read them from the file's XML.
 import type { ParaIndent, TabStop } from "@agentic-office/types";
 import { POINTS_IN } from "./length.ts";
+import { HEIGHT_FORMS, heightOf } from "./row-height.ts";
 
 /** What look words say of a paragraph's own indent and tab stops; a field absent was not said. */
 export interface ParaLook {
@@ -12,6 +13,8 @@ export interface ParaLook {
 
 const NUMBER = "(-?\\d+(?:\\.\\d+)?)";
 const INDENT = new RegExp(`^(indent|right indent|first line|hanging) ${NUMBER} pt$`, "u");
+/** A line spacing as a save reads it, a number of lines. */
+const LINES = /^line \d+(?:\.\d+)?$/u;
 const ALIGNS = ["center", "right", "decimal", "bar"] as const;
 const LEADERS: Readonly<Record<string, NonNullable<TabStop["leader"]>>> = {
   dotted: "dot",
@@ -62,6 +65,22 @@ export function paraLookWord(word: string, out: ParaLook): boolean {
   out.tabs = tabs.filter((t): t is TabStop => t !== null);
   return true;
 }
+
+/**
+ * A paragraph's line spacing or a table's rows' height in no form a save reads, as "line exactly 14 pt" or "rows 2000
+ * pt": read as a font of that name, it would set the words' size.
+ */
+export const unreadHeightWord = (word: string): boolean =>
+  (/^line (?:(?:spacing|exactly|at least) )?-?[\d.,]/u.test(word) && !LINES.test(word)) ||
+  (/^(?:rows|height) (?:at least )?-?[\d.,]/u.test(word) &&
+    heightOf(word, "rows") === null &&
+    heightOf(word, "height") === null);
+
+/** How the line spacing or the height such a word means is written. */
+export const heightForm = (word: string): string =>
+  word.startsWith("line ")
+    ? "a paragraph's line spacing as line 1.15, in lines from 0.06 to 132, and not as a height in points"
+    : `the height of a table's rows as [rows 143.5 mm] or [rows at least 20 mm] on its ⟦table⟧ line, or a row's ${HEIGHT_FORMS} before its first |, each at most 1584 pt`;
 
 export const isParaLookWord = (word: string): boolean => paraLookWord(word, {});
 

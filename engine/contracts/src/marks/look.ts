@@ -3,7 +3,7 @@
 // run's Latin text is checked in is one of its words too: "lang es-ES".
 import { HIGHLIGHTS } from "@agentic-office/types";
 import type { RunLook } from "../projection.ts";
-import { gutterOf, isParaLookWord, tableWidthOf, widthsOf } from "./para-look.ts";
+import { gutterOf, isParaLookWord, tableWidthOf, unreadHeightWord, widthsOf } from "./para-look.ts";
 import { heightOf } from "./row-height.ts";
 
 const FACE = /^(.+\S) (\d+(?:\.\d+)?) pt$/u;
@@ -24,9 +24,10 @@ export function faceWord(
   out: { -readonly [K in keyof RunLook]: RunLook[K] },
 ): boolean {
   // "indent 18 pt" reads as a font and a size: an indent word is no face word, nor a table's width, widths, gutter or
-  // its rows' height.
+  // its rows' height, nor a line spacing or a height in a form no save reads.
   if (
     isParaLookWord(item) ||
+    unreadHeightWord(item) ||
     heightOf(item, "rows") !== null ||
     widthsOf(item) !== null ||
     tableWidthOf(item) !== null ||

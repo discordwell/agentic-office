@@ -1,7 +1,7 @@
 // A batch resolved against one draft: every operation planned or the first refusal, then the batch's own rules.
 // Operations are resolved against the draft the batch applies to, not one after another, so each names what the
 // model read; two that touch one span, or a block one deletes and another edits, are refused with batch_overlap.
-import type { ApplyContext, RefusalReason } from "@agentic-office/contracts";
+import { opIssues, type ApplyContext, type RefusalReason } from "@agentic-office/contracts";
 import type { AnchorId, DocOp, OpId } from "@agentic-office/types";
 import { resolveComment, type CommentPlan } from "../comments/resolve.ts";
 import { resolveContents, type ContentsPlan } from "./contents.ts";
@@ -291,6 +291,8 @@ export function planBatch(c: Context, ops: readonly Numbered[], ctx: ApplyContex
   const resolved: Plan[] = [];
   const batch = { ...c, batch: ops.map((n) => n.op) };
   for (const [index, n] of ops.entries()) {
+    const issues = opIssues(n.op, index);
+    if (issues.length > 0) return { ok: false, reason: { code: "invalid_input", issues }, index };
     const r = resolveOne(batch, n, index, ctx);
     if (r === null)
       return {

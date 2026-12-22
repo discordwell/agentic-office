@@ -36,11 +36,13 @@ export {
 export {
   gutterOf,
   gutterWord,
+  heightForm,
   isParaLookWord,
   PARA_LOOK_FORMS,
   paraLookWord,
   paraLookWords,
   shownWord,
+  unreadHeightWord,
   unreadParaWord,
   tableWidthOf,
   tableWidthWord,
