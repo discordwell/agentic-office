@@ -58,7 +58,7 @@ describe("a no-break space in a deck's lines", () => {
 });
 
 describe("the lines under a new chart", () => {
-  it("writes its alt text, and names its legend line as not written", async () => {
+  it("writes its alt text, and its legend at the side its line names", async () => {
     const file = written("Deck.pptx", generatedDeck("briefing.6"));
     await ao("open", file);
     edit(
@@ -69,12 +69,9 @@ describe("the lines under a new chart", () => {
         `chart column · x 1.00 y 4.50 w 6.00 h 2.50\n  title: Riders\n  categories: Q1 · Q2\n  series "Riders": 10 · 20\n  legend: right\n  alt: Riders by quarter\n${l}`,
     );
     const save = await ao("save", file);
-    const legend = save.text
-      .split("\n")
-      .find((l) => / line \d+: not written: a save sets no chart's legend/u.test(l));
     expect({
       alt: piecesOf(file, 2).some((p) => p.kind === "chart" && p.alt === "Riders by quarter"),
-      legend: legend !== undefined,
+      legend: save.exit === 0 && /legend set at the right$/mu.test(save.text) && /^ {2}legend: right$/mu.test(readFileSync(slidePath(file, 2), "utf8")),
     }).toEqual({ alt: true, legend: true });
   });
 });
