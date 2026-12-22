@@ -5,6 +5,7 @@
 import {
   headlessBreaks,
   loneRows,
+  norm,
   rowsIn,
   type BodyLine,
   type PageSpan,
@@ -192,9 +193,22 @@ function tableNote(kind: string, said: string): PageNote[] {
 /** The table a note is of. */
 const tableOf = (n: PageNote): string => /\{([0-9a-z]{6})\}/u.exec(n.key)?.[1] ?? "";
 
+/** Whether page `i` holds the last rows of `table` alone, under its header again or not, and is empty under them. */
+function restAlone({ pages, lines, placing }: Laid, table: string, i: number): boolean {
+  const end = placing.ends[i];
+  if (i < pages.length - 1 && (end === null || end === undefined || !asked(lines, end))) return false;
+  const header = ` ${norm(lines.find((l) => l.row?.table === table)?.draws.words.join(" ") ?? "")} `;
+  return (pages[i]?.lines ?? []).every((words, k) => {
+    if (placing.body[i]?.[k] !== true) return true;
+    const at = placing.of[i]?.[k] ?? -1;
+    return at < 0 ? header.includes(` ${norm(words)} `) : lines[at]?.row?.table === table;
+  });
+}
+
 /**
  * What a page's end does to a table: its first row alone, its last alone, or its rows on a page with no header over
- * them, where it has one. A table that splits between two rows under a header that repeats reads on.
+ * them, where it has one. A table that splits between two rows under a header that repeats reads on, but where it could
+ * stand whole on a page that its last rows leave empty.
  */
 function tableNotes(laid: Laid): PageNote[] {
   const { pages, lines } = laid;
@@ -206,8 +220,13 @@ function tableNotes(laid: Laid): PageNote[] {
   const told = new Set([...heads, ...splits].map((h) => h.next));
   return [
     ...splits
-      .flatMap((h) => tableNote("table split", h.said))
-      .filter((n) => !repeats.has(tableOf(n)) && isHeaded(lines, tableOf(n))),
+      .flatMap((h) =>
+        tableNote("table split", h.said).flatMap((n) => {
+          if (!isHeaded(lines, tableOf(n))) return [];
+          if (!repeats.has(tableOf(n))) return [n];
+          return restAlone(laid, tableOf(n), h.next) ? [{ ...n, seen: `${n.seen}, which holds nothing else` }] : [];
+        }),
+      ),
     ...headlessBreaks(numbers, spans, lines, told, Infinity)
       .flatMap((s) => tableNote("no header row", s))
       .filter((n) => isHeaded(lines, tableOf(n))),

@@ -122,6 +122,22 @@ describe("ao check on a Word file's pages", () => {
     expect(await findings(file(sums), file(`${sums} `), cut, cut)).toEqual([]);
   });
 
+  it("names a short table whose last rows stand alone on a page, under its header again, and none that other words follow there", async () => {
+    const terms = Array.from({ length: 27 }, (_, k) => `Term ${k + 1} of the orchard is kept.`);
+    const cell = (words: string, head: boolean): string => `<w:tc><w:tcPr><w:tcW w:w="4000" w:type="dxa"/></w:tcPr><w:p><w:r>${head ? "<w:rPr><w:b/></w:rPr>" : ""}<w:t>${words}</w:t></w:r></w:p></w:tc>`;
+    const rows = [["Tool", "Where it hangs"], ["Ladder", "In the barn"], ["Saw", "By the door"], ["Rake", "Under the stairs"]];
+    const grid = `<w:tbl><w:tblPr><w:tblStyle w:val="TableGrid"/><w:tblW w:w="8000" w:type="dxa"/></w:tblPr><w:tblGrid><w:gridCol w:w="4000"/><w:gridCol w:w="4000"/></w:tblGrid>${rows.map((r, k) => `<w:tr>${k === 0 ? "<w:trPr><w:tblHeader/></w:trPr>" : ""}${r.map((c) => cell(c, k === 0)).join("")}</w:tr>`).join("")}</w:tbl>`;
+    const text = terms.map((l) => para(l)).join("");
+    const [head, ladder, saw, rake] = rows.map((r) => r.join("\t")) as [string, string, string, string];
+    const before = [["Tools."], ["Saws."]];
+    const old = lettings(para("Tools.") + para("Saws."));
+    const split = [[...terms, head, ladder], [head, saw, rake]];
+    const said = '- page 1, as LibreOffice ends the pages: the table "Tool Where it hangs" starts near its foot and splits, its last 2 rows on page 2, which holds nothing else. Set "keep with next" (w:keepNext) on the paragraphs of its rows, but not the last row\'s.';
+    expect(await findings(lettings(`${text}${grid}<w:p/>`), old, split, before)).toEqual([said]);
+    const more = "Each tool goes back at dusk.";
+    expect(await findings(lettings(text + grid + para(more)), old, [split[0] ?? [], [head, saw, rake, more]], before)).toEqual([]);
+  });
+
   it("names a last page in two columns with all its text in the first, and none with text in both", async () => {
     const terms = Array.from({ length: 54 }, (_, k) => `Term ${k + 1} of the orchard is kept.`);
     const body = terms.map((l) => para(l)).join("");
