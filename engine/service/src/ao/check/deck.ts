@@ -41,7 +41,7 @@ const looseEnds = (now: DeckRead, was: (s: SlideModel) => SlideModel | undefined
     if (n <= 0) return [];
     const at = slideName(now.deck, s);
     const seen = n === 1 ? "an arrow ends in nothing, as the piece it joined is gone" : `${n} arrows end in nothing, as the pieces they joined are gone`;
-    return [{ key: `loose ${at}`, at, seen, fix: n === 1 ? "Lead it to another piece, or delete it" : "Lead each to another piece, or delete it", rank: 1 }];
+    return [{ key: `loose ${at}`, at, seen, fix: n === 1 ? "Lead it to another piece, or take it away with the one that is gone" : "Lead each to another piece, or take it away with the one that is gone", rank: 1 }];
   });
 
 /** The share of a box's words that stand on its slide still, in another piece, for them to have been moved there. */

@@ -79,7 +79,7 @@ describe("ao check on a deck against the deck as it was", () => {
     const cut = partsRewritten(old, (d) => d.slides.map((s) => s.part), (xml) => xml.replace(/<p:sp>(?:(?!<\/p:sp>)[\s\S])*name="Spin"[\s\S]*?<\/p:sp>/u, ""));
     expect(await findings(cut, old)).toEqual([
       '- slide 1 "From comb to jar": the text box "Spin" is gone.',
-      '- slide 1 "From comb to jar": an arrow ends in nothing, as the piece it joined is gone. Lead it to another piece, or delete it.',
+      '- slide 1 "From comb to jar": an arrow ends in nothing, as the piece it joined is gone. Lead it to another piece, or take it away with the one that is gone.',
     ]);
   });
 
@@ -143,7 +143,7 @@ describe("ao check on a deck against the deck as it was", () => {
 
   it("names a place left empty in a deck no earlier one is known of", async () => {
     expect(await findings(smallDeck("Hives", [{ layout: "Title and Content", pieces: [titleOf("Honey"), contentOf([""])] }]), null)).toEqual([
-      "- slide 1, content: an empty placeholder, which a viewer sees as a gap. Write its words, or delete it.",
+      "- slide 1, content: an empty placeholder, which a viewer sees as a gap. Fill it, or say in your reply that it waits to be filled.",
     ]);
   });
 });

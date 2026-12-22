@@ -208,7 +208,7 @@ function toldOf(f: Standing, lines: readonly string[], slide: { readonly w: numb
     case "past the slide":
       return { seen: text.slice(0, text.indexOf(": ")), fix: afterColon(text), rank: 1 };
     case "empty placeholder":
-      return { seen: "an empty placeholder, which a viewer sees as a gap", fix: "write its words, or delete the line", rank: 3 };
+      return { seen: "an empty placeholder, which a viewer sees as a gap", fix: "write its words, or say in your reply that it waits for them", rank: 3 };
     default: {
       if (text.startsWith("in front of ")) return frontTold(f, lines, foot);
       if (size < HAIR) return null;

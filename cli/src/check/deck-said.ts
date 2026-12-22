@@ -22,7 +22,7 @@ const FORMS: readonly (readonly [RegExp, (m: readonly string[], named: Named) =>
   [/^write `([wh]) (\S+)` for `[wh] (\S+)`, which keeps it whole/iu, ([, side = "", to, was]) => `Set its ${SIDES[side] ?? side} at ${to} in, not ${was} in, which keeps the word whole, or its text smaller`],
   [/^write `w (\S+)` for `w (\S+)`, which narrows its columns/iu, ([, to, was]) => `Narrow its columns to ${to} in together, from ${was} in`],
   [/^write `([wh]) (\S+)` for `[wh] (\S+)`, which keeps it on/iu, ([, side = "", to, was]) => `Set its ${SIDES[side] ?? side} at ${to} in, not ${was} in`],
-  [/^write its words, or delete the line$/iu, () => "Write its words, or delete it"],
+  [/^write its words, (or say in your reply that it waits) for them$/iu, ([, or]) => `Fill it, ${or} to be filled`],
 ];
 
 /** A place in a file of the folder, whose names are in letters, figures and hyphens. */
