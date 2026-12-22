@@ -430,12 +430,15 @@ export function writeLayout(
 export const writeGuide = (p: Paths, layout: Layout): void =>
   put(p.folder, "README.md", layout.files.get("README.md")?.text ?? "", false);
 
+/** A text file's words: with no byte order mark, and a `\n` at each line's end, as some editors write neither. */
+const plain = (text: string): string => text.replace(/^\uFEFF/u, "").replaceAll("\r\n", "\n");
+
 /** The folder's editable files as they are now, by path. */
 export function folderNow(p: Paths): Map<string, string> {
   return new Map(
     filesUnder(p.folder)
       .filter(isEditable)
-      .map((path) => [path, readFileSync(join(p.folder, path), "utf8")] as const),
+      .map((path) => [path, plain(readFileSync(join(p.folder, path), "utf8"))] as const),
   );
 }
 
