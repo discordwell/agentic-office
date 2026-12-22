@@ -172,12 +172,16 @@ export function staleFindings(was: WorkbookModel | null, now: WorkbookModel, wor
   const stale = worked.filter((w) => w.was !== null && w.now.kind !== "error" && !isCrumb(w));
   const [bad] = errors;
   const [old] = stale;
+  const asBefore = errors.every((w) => {
+    const [then, c] = [was?.sheets.find((s) => s.name === nameOf(w))?.cells.get(w.at.row, w.at.col)?.formula, cellOf(w)?.formula];
+    return then != null && then.stored === c?.stored;
+  });
   return [
     ...(bad === undefined ? [] : [
       {
         ...{ key: `comes to an error ${place(bad)}`, at: some(errors.map(place)), rank: 1 as const },
         seen: `${errors.length === 1 ? "its formula comes" : "their formulas come"} to ${shows(bad.now, undefined, now)}${cellOf(bad)?.formula === null ? "" : `, \`=${cut(cellOf(bad)?.formula?.stored ?? "", 80)}\``}`,
-        fix: `Mend ${errors.length === 1 ? "the formula" : "the formulas"}`,
+        fix: asBefore ? `${errors.length === 1 ? "The formula is" : "The formulas are"} as before and what ${errors.length === 1 ? "it reads" : "they read"} is not: mend that` : `Mend ${errors.length === 1 ? "the formula" : "the formulas"}`,
       },
     ]),
     ...(old === undefined || old.was === null ? [] : [
