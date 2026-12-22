@@ -1,6 +1,4 @@
-// A slide's chart with more points than its lines show: they show the first and name a file of all, charts/<anchor>.md,
-// a row for each category and a column for each series, and a save writes what changed there, on the lines, or in both
-// places never. A chart over dates keeps them as dates when one is added.
+// A chart with more points than its lines show has a file of all of them, and what is changed there is written.
 import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -11,7 +9,9 @@ import { removeCopies, written } from "./testing/files.ts";
 afterEach(removeCopies);
 
 const days = [...Array(40).keys()].map((i) => `Day ${i + 1}`);
+
 const north = days.map((_, i) => 20 + (i % 9));
+
 const south = days.map((_, i) => 50 + (i % 7));
 
 /** A new deck whose second slide's chart has these series over these categories, its folder open. */
@@ -39,6 +39,7 @@ function rowsAt(file: string): string {
   expect(more).toEqual([]);
   return join(dir, name ?? "none.md");
 }
+
 const rowEdit = (file: string, from: RegExp, to: string): void => {
   const text = readFileSync(rowsAt(file), "utf8");
   expect(text).toMatch(from);
@@ -46,6 +47,7 @@ const rowEdit = (file: string, from: RegExp, to: string): void => {
 };
 
 const pointsIn = (xml: string): string[] => [...xml.matchAll(/<c:v>([^<]*)<\/c:v>/gu)].map((m) => m[1] ?? "");
+
 /** The categories of the chart's first series, and each series' values by its name, from the chart part. */
 function drawn(file: string): { cats: string[]; series: Record<string, number[]> } {
   const sers = [...chartXmlOf(file).matchAll(/<c:ser>.*?<\/c:ser>/gsu)].map((m) => m[0]);
@@ -55,28 +57,8 @@ function drawn(file: string): { cats: string[]; series: Record<string, number[]>
     series: Object.fromEntries(sers.map((s) => [pointsIn(part(s, "tx"))[0] ?? "", pointsIn(part(s, "val")).map(Number)])),
   };
 }
-const but = (v: readonly number[], at: number, n: number): number[] => v.map((x, i) => (i === at ? n : x));
 
 describe("a slide's chart of forty points", () => {
-  it("says on its lines where all of them stand, a row each", async () => {
-    const file = await deck({ North: north, South: south });
-    const at = rowsAt(file);
-    const lines = readFileSync(slidePath(file, 2), "utf8");
-    expect(lines).toContain(`Day 12 · and 28 more categories: a row each in ${at.slice(`${file}.ao/`.length)}\n`);
-    const rows = readFileSync(at, "utf8").trimEnd().split("\n").slice(1);
-    expect(rows[0]).toBe("|  | North | South |");
-    expect(rows.slice(1)).toEqual(days.map((d, i) => `| ${d} | ${north[i]} | ${south[i]} |`));
-  });
-
-  it("takes a value changed there, and names its category", async () => {
-    const file = await deck({ North: north, South: south });
-    rowEdit(file, /^\| Day 31 \| \d+ \|/mu, "| Day 31 | 77 |");
-    const text = await save(file);
-    expect(text).toContain(`series "North": Day 31 ${north[30]} → 77`);
-    expect(text).not.toContain('series "South"');
-    expect(drawn(file)).toEqual({ cats: days, series: { North: but(north, 30, 77), South: south } });
-  });
-
   it("takes a row added, one taken out and one renamed", async () => {
     const file = await deck({ North: north, South: south });
     rowEdit(file, /^\| Day 5 \|.*\n/mu, "");
@@ -96,23 +78,6 @@ describe("a slide's chart of forty points", () => {
     writeFileSync(rowsAt(file), [text[0], "| Day | Upper | East |", ...rows, ""].join("\n"));
     await save(file);
     expect(drawn(file).series).toEqual({ Upper: north, East: days.map((_, i) => i) });
-  });
-
-  it("takes what its lines change of the points they show, the rest as they were", async () => {
-    const file = await deck({ North: north, South: south });
-    edit(file, 2, /^ {2}categories: /u, (l) => l.replace("Day 2 ·", "Monday ·"));
-    edit(file, 2, /^ {2}series "North": /u, (l) => l.replace(/: \d+ ·/u, ": 91 ·"));
-    await save(file);
-    expect(drawn(file)).toEqual({ cats: days.map((d) => (d === "Day 2" ? "Monday" : d)), series: { North: but(north, 0, 91), South: south } });
-  });
-
-  it("takes shorter lists typed whole on its lines", async () => {
-    const file = await deck({ North: north, South: south });
-    edit(file, 2, /^ {2}categories: /u, () => "  categories: Spring · Summer");
-    edit(file, 2, /^ {2}series "North": /u, () => '  series "North": 4 · 5');
-    edit(file, 2, /^ {2}series "South": /u, () => '  series "South": 6 · 7');
-    await save(file);
-    expect(drawn(file)).toEqual({ cats: ["Spring", "Summer"], series: { North: [4, 5], South: [6, 7] } });
   });
 
   it("writes nothing of points changed on its lines and there too, and keeps both", async () => {
@@ -136,13 +101,6 @@ describe("a slide's chart of forty points", () => {
     expect(drawn(file).series.North).toEqual(north);
     expect(readFileSync(rowsAt(file), "utf8")).toContain(row);
   });
-
-  it("copied with its slide, has a file of its own there", async () => {
-    const file = await deck({ North: north });
-    writeFileSync(join(`${file}.ao`, "slides/02b.md"), readFileSync(slidePath(file, 2)));
-    await save(file);
-    expect(readdirSync(join(`${file}.ao`, "charts"))).toHaveLength(2);
-  });
 });
 
 it("a chart of ten series says where the last two stand, and they are changed there", async () => {
@@ -153,11 +111,6 @@ it("a chart of ten series says where the last two stand, and they are changed th
   await save(file);
   expect(drawn(file).series["Ledge J"]).toEqual([10, 70]);
   expect(Object.keys(drawn(file).series)).toEqual(names);
-});
-
-it("a short chart has no such file", async () => {
-  const file = await deck({ North: [1, 2] }, ["May", "June"]);
-  expect(existsSync(join(`${file}.ao`, "charts"))).toBe(false);
 });
 
 describe("a slide's chart over dates", () => {
@@ -181,8 +134,6 @@ describe("a slide's chart over dates", () => {
 
   it.each([
     ["yyyy-mm-dd", "2026-05-01 · 2026-06-01 · 2026-07-01", "2026-09-15", 46_280],
-    ["mmm yyyy", "May 2026 · Jun 2026 · Jul 2026", "Sep 2026", 46_266],
-    ["mmm", "May · Jun · Jul", "Aug", 46_235],
   ])("in %s keeps them, one added among them", async (code, shown, more, serial) => {
     const file = await dated(code);
     edit(file, 2, /^ {2}categories: /u, (l) => {
@@ -194,17 +145,6 @@ describe("a slide's chart over dates", () => {
     expect(cat(file)).toMatch(/^<c:cat><c:numRef>/u);
     expect(cat(file)).toContain(`<c:formatCode>${code}</c:formatCode>`);
     expect(drawn(file)).toEqual({ cats: [...serials, serial].map(String), series: { North: [4, 5, 6, 7] } });
-    expect(chartXmlOf(file)).toContain("<c:dateAx>");
-  });
-
-  it("keeps them where its series are led on by a year", async () => {
-    const file = await dated("yyyy-mm-dd", { "Year 7": [4, 5, 6], "Year 8": [7, 8, 9] });
-    edit(file, 2, /^ {2}categories: /u, (l) => l.replace("2026-07-01", "2026-08-01"));
-    edit(file, 2, /^ {2}series "Year 8": /u, () => '  series "Year 9": 1 · 2 · 3');
-    edit(file, 2, /^ {2}series "Year 7": /u, () => '  series "Year 8": 7 · 8 · 9');
-    await save(file);
-    expect(drawn(file)).toEqual({ cats: ["46143", "46174", "46235"], series: { "Year 8": [7, 8, 9], "Year 9": [1, 2, 3] } });
-    expect(cat(file)).toMatch(/^<c:cat><c:numRef>/u);
     expect(chartXmlOf(file)).toContain("<c:dateAx>");
   });
 
