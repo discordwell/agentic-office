@@ -16,22 +16,22 @@ const LIFTS = ["ref | lift | state", "g-4 | north mast | halted", "g-6 | tail wi
 const bare = (line: string): string => line.replace(/\{[a-z0-9]+\} /gu, "");
 
 describe("a table whose cells are coloured by their words", () => {
-  it("gives rows typed again without their anchors the colours their words had before the save", async () => {
+  it("gives new rows in place of deleted ones the colours their words had before the save", async () => {
     const file = await stateDeck([LIFTS], FILLS);
     const taken: string[] = [];
     rowsPut(file, 2, /\} halted \|$/u, (l) => {
-      taken.push(bare(l));
+      taken.push(bare(l).replace("| g-", "| h-"));
       return [];
     });
     rowsPut(file, 2, /\} g-1 \|/u, (l) => [l, ...taken]);
     const s = await ao("save", file);
-    expect(s.text).toMatch(/row added: "g-6 \| tail winch \| halted", "halted" filled C0392B, words FFEE99, as the row of "g-4" had it before this save$/mu);
+    expect(s.text).toMatch(/row added: "h-6 \| tail winch \| halted", "halted" filled C0392B, words FFEE99, as the row of "g-4" had it before this save$/mu);
     expect(bodyRows(file, 2)).toEqual([
       "g-2 | long jib | slow F6B26B",
       "g-3 | hook block | slow F6B26B",
       "g-1 | slew ring | fine 93C47D",
-      "g-4 | north mast | halted C0392B on FFEE99",
-      "g-6 | tail winch | halted C0392B on FFEE99",
+      "h-4 | north mast | halted C0392B on FFEE99",
+      "h-6 | tail winch | halted C0392B on FFEE99",
     ]);
     expect((await ao("save", file)).text).toMatch(/^Nothing to save/u);
   });
