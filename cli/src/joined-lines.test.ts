@@ -1,10 +1,13 @@
 // A line that holds another line's anchor in its words, where one line ran into the next, holds both lines: the save
 // neither writes the second's anchor and tags into the first as words nor deletes the second, and it names the line.
-// A row's line joined to the row above is held so too.
+// A row's line joined to the row above, and a note's to the note above, are held so too.
+import { readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { runAo } from "./cli.ts";
 import { editBody, removeCopies } from "./testing/files.ts";
 import { mainXml, wordFile } from "./testing/word.ts";
+import { noteRef, partText, wordMadeFile } from "./testing/word-notes.ts";
 
 afterEach(removeCopies);
 
@@ -79,5 +82,22 @@ describe("a line that ran into the next", () => {
     const saved = await runAo(["save", file], {});
     expect(saved.exit).toBe(1);
     expect(paragraphs(file)).toEqual(["Room", "Key", "Attic", "Brass", "Cellar", "Iron", "Lock up."]);
+  });
+
+  it.each([
+    ["ran into the one above", (notes: string) => notes.replace(/\n(?=\{\w+\} \[\^2\])/u, "")],
+    ["lost the start of its mark", (notes: string) => notes.replace("[^2]", "2]")],
+  ])("holds a note whose line in notes.md %s, and its mark", async (_, broken) => {
+    const at = (words: string, n: number): string => `<w:p><w:r><w:t>${words}</w:t></w:r>${noteRef("footnote", n)}</w:p>`;
+    const file = wordMadeFile("Keys.docx", at("The attic key is brass.", 1) + at("The cellar key is iron.", 2), {
+      footnotes: ["Cut in May.", "Cut in June."],
+    });
+    await runAo(["open", file], {});
+    const list = join(`${file}.ao`, "notes.md");
+    writeFileSync(list, broken(readFileSync(list, "utf8")));
+    const saved = await runAo(["save", file], {});
+    expect(saved.exit).toBe(1);
+    expect(mainXml(file).match(/<w:footnoteReference /gu)).toHaveLength(2);
+    expect(partText(file, "word/footnotes.xml")).toContain("Cut in June.");
   });
 });

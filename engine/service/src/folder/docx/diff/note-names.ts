@@ -43,17 +43,24 @@ export function withMarks(l: FolderLine, marks: Marks): FolderLine {
   return l.kind === "row" ? { ...l, cells: l.cells.map((c) => c.map((p) => mapLeaves(p, to))) } : l;
 }
 
-/** The marks of the lines the parser refused (`parsed`) and of those under an anchor no note has, with their lines. */
+/**
+ * The marks of the lines the parser refused (`parsed`), as typed and as the anchors on them have them (`known`), and of
+ * those under an anchor no note has, with their lines.
+ */
 function unreadMarks(
   mine: readonly FolderLine[],
-  known: ReadonlySet<string>,
+  known: Marks,
   parsed: readonly FolderProblem[],
 ): Map<string, LineAt> {
   const out = new Map<string, LineAt>();
   for (const { at, wrote } of parsed) {
+    if (at?.file !== NOTES_FILE) continue;
     const m = /\[\^(e?)([0-9]+)\]/u.exec(wrote ?? "");
-    if (at?.file === NOTES_FILE && m !== null)
-      out.set(`⟦${m[1] === "e" ? "en" : "fn"} ${m[2] ?? ""}⟧`, at);
+    if (m !== null) out.set(`⟦${m[1] === "e" ? "en" : "fn"} ${m[2] ?? ""}⟧`, at);
+    for (const [, a = ""] of (wrote ?? "").matchAll(/\{([0-9a-z]{6})\}/gu)) {
+      const mark = known.get(a);
+      if (mark !== undefined) out.set(mark, at);
+    }
   }
   for (const l of mine) {
     const mark = ownMark(l);
@@ -94,7 +101,7 @@ export function nameNotes(
   const parted = partTwice(new Map([...now, [NOTES_FILE, anchored] as const]), base);
   const lines = parted.lines.get(NOTES_FILE) ?? anchored;
   const by = new Map<string, string>(base.map((n) => [n.paras[0] ?? "", n.mark] as const));
-  const unread = unreadMarks(lines, new Set(by.keys()), parsed);
+  const unread = unreadMarks(lines, by, parsed);
   const shown = lines.flatMap((l): Shown[] => {
     const mark = ownMark(l);
     if (l.kind !== "block" || mark === null) return [];
