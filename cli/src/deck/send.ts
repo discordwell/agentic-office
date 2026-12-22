@@ -16,6 +16,7 @@ import { joinedWhy, reasonOf } from "./reasons.ts";
 import { lookWhy } from "./typed-look.ts";
 import { bySlide, rounds } from "./rounds.ts";
 import { restackOf } from "./stacking.ts";
+import { beforeRows, roomUnder } from "./table-room.ts";
 import { inTurn, placedAfter } from "./stands-after.ts";
 import { andCarried, waited, type Holds } from "./waits.ts";
 
@@ -311,7 +312,9 @@ export async function sendAll(
   draft: number,
   holds: Holds,
 ): Promise<Sent> {
+  const rows = await beforeRows(t, changes);
   const st = await sendChanges(t, changes.filter((c) => c.stack === undefined), deleted, draft, holds);
+  await roomUnder(t, st, rows);
   const restacks: Change[] = [];
   for (const c of changes) {
     const slide = c.after === null ? c.slide : st.made.get(c.after);
