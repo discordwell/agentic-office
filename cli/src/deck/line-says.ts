@@ -1,5 +1,5 @@
 // What a slide's file says of the slide that a save does not set from there: a piece's label (its placeholder, shape or
-// counts), the slide's number, an unknown word on the head line, and a ⚑ line typed by hand. Each written otherwise
+// counts), the slide's number and an unknown word on the head line. Each written otherwise
 // than the folder showed it is refused with the line that does what it asks. A label a new layout places, and counts
 // the lines under a table now have, are as asked.
 import { HIDES_MASTER, type HeadNode, type PieceNode, type SlideDoc } from "@agentic-office/service/ao/deck";
@@ -115,14 +115,9 @@ const PUT_BACK_END = / \(delete this line to put it back\)$/u;
  */
 export const flagWords = (text: string): string => text.trim().replace(PUT_BACK_END, "").replace(/\{[a-z0-9]+\} ?/gu, "");
 
+/** Whether a line of the folder is a ⚑ line, which is ao's own and asks nothing of a save wherever it stands. */
+export const isFlagLine = (l: string): boolean => l.trimStart().startsWith("⚑");
+
 /** Every ⚑ line the folder showed, by its words: a line moved or copied brings one that says nothing new. */
 export const flagsShown = (texts: Iterable<string>): Set<string> =>
-  new Set([...texts].flatMap((t) => t.split("\n").filter((l) => l.trimStart().startsWith("⚑")).map(flagWords)));
-
-/** Why a ⚑ line's typed words are not read: they are ao's. */
-export const FLAG_WHY =
-  "a ⚑ line is ao's own word of what a viewer sees, and one written by hand is not read: fix what it names on the piece's line, or leave the line and say in the reply why it stays";
-
-/** The slide's own ⚑ lines, under its first line, typed otherwise than the folder showed any. */
-export const headFlags = (file: string, now: SlideDoc, shown: ReadonlySet<string>): Problem[] =>
-  now.flags.filter((f) => !shown.has(flagWords(f.text))).map((f) => ({ at: { file, line: f.line }, why: FLAG_WHY }));
+  new Set([...texts].flatMap((t) => t.split("\n").filter(isFlagLine).map(flagWords)));

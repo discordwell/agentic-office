@@ -5,6 +5,7 @@ import { plainOf, type InchBox, type Known, type PieceNode } from "@agentic-offi
 import { blockLines } from "./blocks.ts";
 import { centredSaid } from "./centred.ts";
 import { change, q, sameBox, sameInch, type At, type Change, type Problem } from "./change.ts";
+import { isFlagLine } from "./line-says.ts";
 import { exampleIn, MASTER_MD, masterDoc, type MasterDoc, type MasterSection } from "./master-text.ts";
 import { pictureChanges, picturesTaken } from "./master-pictures.ts";
 import { wordChanges, wordsChange, wordsTaken } from "./master-words.ts";
@@ -150,7 +151,7 @@ function gone(c: Ctx, was: MasterDoc, now: MasterDoc, here: ReadonlySet<string>)
 /** Changed lines that are no piece's: ao's own. */
 function readOnly(c: Ctx, was: MasterDoc, now: MasterDoc): void {
   const had = new Set(was.others.map((o) => o.text.trim()));
-  const line = now.others.find((o) => !had.has(o.text.trim()));
+  const line = now.others.find((o) => !had.has(o.text.trim()) && !isFlagLine(o.text));
   if (line === undefined) return;
   c.problems.push({
     at: { file: MASTER_MD, line: line.line },

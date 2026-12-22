@@ -1,12 +1,7 @@
 // The whole folder compared with the base: deck.md's properties, each slide file that stays (diff-slide.ts), slides
 // deleted, moved, hidden or put in another section, and new slide files (new-slide.ts). The files' name order is the
 // deck's order; each file's head line names its slide.
-import {
-  allPieces,
-  parseSlide,
-  type PieceNode,
-  type SlideDoc,
-} from "@agentic-office/service/ao/deck";
+import { allPieces, parseSlide, type PieceNode, type SlideDoc } from "@agentic-office/service/ao/deck";
 import { groupsAbove } from "./box-move.ts";
 import { change, q, type Change, type Problem } from "./change.ts";
 import { keptInOrder, parasOf } from "./diff-paras.ts";
@@ -28,7 +23,8 @@ import { copyChange } from "./copy.ts";
 import { kindsHeld } from "./kinds.ts";
 import type { CopiedCells, CopiedPieces } from "./repeats.ts";
 import { waitingElsewhere, type Staying } from "./replaces.ts";
-import { flagsShown, headFlags, headWhys, hidingIn } from "./line-says.ts";
+import { flagsShown, headWhys, hidingIn } from "./line-says.ts";
+import { flagsHome } from "./put-back.ts";
 import { landings, sectionOps, splitOf, unsplit, type Placed } from "./sections.ts";
 import { elsewhere, homesOf } from "./elsewhere.ts";
 import { groundChange, mediaIn } from "./ground.ts";
@@ -275,10 +271,10 @@ export function folderDiff(
     };
     const head = { file: x.file, place: now.indexOf(x) + 1, renamed: x.file !== s.file, hiding: { layout: x.doc.head?.layout ?? null, all: hiding } };
     if (b.doc.head !== null && x.doc.head !== null) problems.push(...headWhys(head, b.doc.head, x.doc.head));
-    problems.push(...headFlags(x.file, x.doc, flags));
     const was = footer === null ? b.doc : withFooter(b.doc, x.doc, footer);
-    changes.push(...slideChanges(ctx, was, x.doc, problems));
-    sides.push({ file: x.file, base: was, now: x.doc });
+    const is = flagsHome(was, x.doc);
+    changes.push(...slideChanges(ctx, was, is, problems));
+    sides.push({ file: x.file, base: was, now: is });
   }
   // A deleted slide waits for the lines that hold its anchors on other files, and for a new slide written in its file.
   const standing = new Set([...read.flatMap((x) => unitsOf(x.doc)), ...pieces.values()]);

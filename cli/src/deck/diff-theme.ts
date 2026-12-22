@@ -1,6 +1,7 @@
 // theme.md's colours lines: a theme colour changed there changes on every slide, piece, chart and table that draws it,
 // as a change to PowerPoint's theme colours does; the rest of theme.md is read only.
 import { change, q, type Change, type Problem } from "./change.ts";
+import { isFlagLine } from "./line-says.ts";
 import { pictureTyped } from "./picture-elsewhere.ts";
 
 export interface ThemeColours {
@@ -40,7 +41,7 @@ function otherLines(base: string, now: string, master: string, problems: Problem
   const other = (t: string): string[] => t.split("\n").filter((l) => !COLOURS.test(l));
   const had = new Set(other(base));
   const lines = now.split("\n");
-  const changed = (l: string): boolean => !COLOURS.test(l) && !had.has(l);
+  const changed = (l: string): boolean => !COLOURS.test(l) && !isFlagLine(l) && !had.has(l);
   const picture = pictureTyped(lines, changed, master);
   if (picture !== null) problems.push({ at: { file: "theme.md", line: picture.line }, why: picture.why, back: true });
   const line = lines.findIndex((l, i) => changed(l) && !(picture?.lines.includes(i + 1) ?? false));

@@ -15,6 +15,7 @@ import {
 } from "@agentic-office/service/ao/deck";
 import type { DeckNumbers } from "@agentic-office/types";
 import { change, q, sameInch, type Change, type Problem } from "./change.ts";
+import { isFlagLine } from "./line-says.ts";
 import { pictureTyped } from "./picture-elsewhere.ts";
 import { isSection, sectionsAstray } from "./sections-listed.ts";
 
@@ -61,7 +62,7 @@ export function readOnlyLines(
   const had = new Set([...same, ...listed]);
   const lines = now.split("\n");
   const astray = sectionsAstray(base, now, heads);
-  const changed = (l: string): boolean => !PROP_LINE.test(l) && !isSection(l) && !had.has(l);
+  const changed = (l: string): boolean => !PROP_LINE.test(l) && !isFlagLine(l) && !isSection(l) && !had.has(l);
   const picture = pictureTyped(lines, changed, master);
   if (picture !== null) problems.push({ at: { file: "deck.md", line: picture.line }, why: picture.why, back: true });
   const line = lines.findIndex(

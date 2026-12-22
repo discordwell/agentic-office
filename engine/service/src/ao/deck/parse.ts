@@ -33,15 +33,19 @@ const ROW = /^\|.*\|$/u;
 
 /** The file's lines with their depth; blank lines dropped. */
 function linesOf(text: string): Line[] {
-  return text.split("\n").flatMap((raw, i) => {
+  const out: Line[] = [];
+  text.split("\n").forEach((raw, i) => {
     const t = raw.replace(/\r$/u, "");
     // A tab in the indent is one depth; a tab in the words is the words' own.
     const indent = /^[ \t]*/u.exec(t)?.[0] ?? "";
     const s = t.slice(indent.length);
-    if (s.trim() === "") return [];
-    const width = indent.replace(/\t/gu, "  ").length;
-    return [{ n: i + 1, depth: Math.floor(width / 2), s }];
+    if (s.trim() === "") return;
+    const typed = Math.floor(indent.replace(/\t/gu, "  ").length / 2);
+    if (typed > 0 || !s.startsWith("⚑")) out.push({ n: i + 1, depth: typed, s });
+    // A ⚑ line at the left edge is of the line above it, and one above every line is of none.
+    else if (out.length > 0) out.push({ n: i + 1, depth: (out.at(-1)?.depth ?? 0) + 1, s });
   });
+  return out;
 }
 
 /** The head line's parts: anchor, number, layout, section, hidden, and the rest as written. */
