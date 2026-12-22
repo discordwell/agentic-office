@@ -1,8 +1,9 @@
 // The entries a table of contents should show: each paragraph its switches collect, in reading order, a table cell's
-// and a block content control's included, as its list label, its words and its page number, a tab between each. A
-// page a layout gave is written; else the one the old entry of the same words showed; else the entry before's. A
-// heading inside a control takes the control's first page, its own only where the control fits on that page, so it is
-// counted as not checked. The table is current when its entries read so now, each at its level.
+// and a block content control's included, as its list label, its words and its page number, the label parted from the
+// words as the old entries do (parted.ts). A page a layout gave is written; else the one the old entry of the same
+// words showed; else the entry before's. A heading inside a control takes the control's first page, its own only
+// where the control fits on that page, so it is counted as not checked. The table is current when its entries read so
+// now, each at its level.
 import type { OpenDocument } from "@agentic-office/contracts";
 import type { ViewBlock } from "../projection/model.ts";
 import { viewOf } from "../projection/view.ts";
@@ -14,6 +15,7 @@ import {
 } from "../styles/index.ts";
 import type { Named, WDoc, WPara } from "../wml/index.ts";
 import { tocFields, type TocField, type TocSwitches } from "./fields.ts";
+import { parted, words } from "./parted.ts";
 
 export interface Entry {
   readonly level: number;
@@ -29,14 +31,6 @@ export interface Wanted {
   /** Entries on no page drawn, or in a section that numbers its pages in a form the core does not write. */
   readonly unnumbered: number;
 }
-
-/** A heading's words as an entry shows them: no object, a tab or a break a space. */
-export const words = (text: string): string =>
-  text
-    .replace(/⟦[^⟧]*⟧/gu, "")
-    .replace(/[⇥↵\t\n]/gu, " ")
-    .replace(/\s+/gu, " ")
-    .trim();
 
 /**
  * The level `f` collects a paragraph at: a style \t names at its level; with \u, the paragraph's own outline level
@@ -107,16 +101,17 @@ export function wantedEntries(
     const text = words(c.text);
     if (level === null || text === "") continue;
     const label = c.label?.trim() ?? "";
-    const key = label === "" ? text : `${label}⇥${text}`;
-    if (titles(f, sheet, c.para) && !old.has(words(key))) continue;
+    const key = words(`${label} ${text}`);
+    if (titles(f, sheet, c.para) && !old.has(key)) continue;
     const given = laid ? pages[c.block] : undefined;
     const checked = typeof given === "string" && !c.held;
-    page = typeof given === "string" ? given : (old.get(words(key)) ?? page);
+    page = typeof given === "string" ? given : (old.get(key) ?? page);
     const plain = f.switches.noPages;
     const bare = plain !== null && level >= plain[0] && level <= plain[1];
     if (!bare && c.held) held++;
     else if (!bare && !checked && (laid || pages[c.block] === null)) unnumbered++;
-    out.push({ level, text: bare ? key : `${key}⇥${page}` });
+    const entry = parted(f.entries, level, label, text);
+    out.push({ level, text: bare ? entry : `${entry}⇥${page}` });
   }
   return { entries: out, held, unnumbered };
 }
