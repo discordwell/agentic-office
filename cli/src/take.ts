@@ -15,6 +15,7 @@ import {
   openPackage,
   savePackage,
   takeComments,
+  threadsOf,
   type LeaveAsk,
   type LeftChange,
   type SetAside,
@@ -22,19 +23,25 @@ import {
   type TakeAsk,
   type Taken,
 } from "@agentic-office/service/core";
+import type { PendingChange } from "@agentic-office/contracts";
+import { pendingLine } from "@agentic-office/contracts/view";
 import { readCommentLine } from "@agentic-office/service/folder";
+import type { AnchorId } from "@agentic-office/types";
 
 const COMMENT = /^(\s*↳ )comment (#\S+ by [\s\S]*)$/u;
 const TURNED = /^(\s*↳ )(pending|accept) (#\S+ by [\s\S]*)$/u;
 /** Another author's pending change's line, its kind, author, day and words, with "pending" or "comment". */
 const PENDING =
-  /^(\s*↳ )(pending|comment) ((?!#)\S.*?) by (.+), (\d{4}-\d{2}-\d{2}|no date)(?:: (?:"([\s\S]*)"|[\s\S]*))?$/u;
+  /^(\s*↳ )(pending|comment) ((?!#)\S.*?) by (.+), (?:\d{4}-\d{2}-\d{2}|no date)(?:: (?:"([\s\S]*)"|[\s\S]*))?$/u;
 
 /** A set-aside comment's ↳ line deleted beside a comment made its change: its number and words. */
 interface Dropped {
   readonly n: string;
   readonly text: string;
 }
+
+const isDropped = (ask: TakeAsk | Omit<LeaveAsk, "key"> | Dropped): ask is Dropped =>
+  !("mode" in ask || "kind" in ask);
 
 const ANCHOR = /^\{([0-9a-z]{6})\}/u;
 
@@ -52,11 +59,11 @@ export interface Turned {
 }
 
 /** One changed line: a comment line turned, or a pending line turned, as an ask; null for any other change. */
-function turnedLine(was: string, now: string): TakeAsk | LeaveAsk | null {
+function turnedLine(was: string, now: string): TakeAsk | Omit<LeaveAsk, "key"> | null {
   const [p, q] = [PENDING.exec(was), PENDING.exec(now)];
   if (p !== null && q !== null && p[2] === "pending" && q[2] === "comment")
     return was.replace("↳ pending ", "↳ comment ") === now
-      ? { kind: p[3] ?? "", author: p[4] ?? "", day: p[5] ?? "", text: p[6] ?? "" }
+      ? { kind: p[3] ?? "", author: p[4] ?? "", text: p[5] ?? "" }
       : null;
   const a = COMMENT.exec(was);
   const b = TURNED.exec(now);
@@ -64,7 +71,7 @@ function turnedLine(was: string, now: string): TakeAsk | LeaveAsk | null {
   const w = readCommentLine(`comment ${a[2] ?? ""}`);
   if (w === null) return null;
   const mode = b[2] === "accept" ? "accept" : "pending";
-  return { author: w.read.author, authors: w.authors, text: w.read.text, mode };
+  return { n: w.read.n, author: w.read.author, authors: w.authors, text: w.read.text, mode };
 }
 
 /** A set-aside comment's ↳ line, as one deleted; null for any other line. */
@@ -94,55 +101,68 @@ interface Edit {
   readonly owner: string;
 }
 
+/** The pending changes the ↳ lines under the line of an anchor list, in their order. */
+type PendingUnder = (anchor: AnchorId) => readonly PendingChange[];
+
 /** A file's edited lines, when each one turns a ↳ line or deletes a set-aside comment's; else null. */
 function editsOf(
   path: string,
   was: string,
   text: string,
   asides: readonly SetAside[],
+  pendingUnder: PendingUnder,
 ): Edit[] | null {
   const b = text.split("\n");
   const out: Edit[] = [];
   let [j, owner] = [0, ""];
+  /** The ↳ lines so far under the owner's line. Two can read alike; each is the change at its place among those. */
+  let under: string[] = [];
+  const keyOf = (line: string) =>
+    pendingUnder(owner as AnchorId).filter((c) => pendingLine(c) === line)[
+      under.filter((l) => l === line).length
+    ]?.key ?? null;
   for (const line of was.split("\n")) {
-    owner = ANCHOR.exec(line)?.[1] ?? owner;
-    if (line === b[j]) {
-      j++;
-      continue;
-    }
-    const ask = turnedLine(line, b[j] ?? "") ?? droppedLine(line, asides);
-    if (ask === null) return null;
-    out.push({ ask, at: `${path} line ${j + 1}`, owner: `${path} ${owner}` });
-    if (!("n" in ask)) j++;
+    const anchor = ANCHOR.exec(line)?.[1];
+    if (anchor !== undefined) [owner, under] = [anchor, []];
+    const now = b[j];
+    if (line !== now) {
+      const ask = turnedLine(line, now ?? "") ?? droppedLine(line, asides);
+      if (ask === null) return null;
+      const keyed = "kind" in ask ? { ...ask, key: keyOf(line.trim()) } : ask;
+      out.push({ ask: keyed, at: `${path} line ${j + 1}`, owner: `${path} ${owner}` });
+      if (!isDropped(ask)) j++;
+    } else j++;
+    under.push(line.trim());
   }
   return j === b.length ? out : null;
 }
 
 /**
  * The ↳ lines the folder's edits turn, when that is all its edits do; else null. `mine`: the agent's files. `asides`:
- * the changes the file holds set aside in comments.
+ * the changes the file holds set aside in comments. `pendingUnder`: the changes a line's ↳ lines list.
  */
 export function takesIn(
   base: ReadonlyMap<string, string>,
   now: ReadonlyMap<string, string>,
   mine: (path: string) => boolean,
   asides: readonly SetAside[],
+  pendingUnder: PendingUnder,
 ): Turned | null {
   if ([...now.keys()].some((path) => mine(path) && !base.has(path))) return null;
   const edits: Edit[] = [];
   for (const [path, was] of base) {
     const text = now.get(path);
     if (text === was || !mine(path)) continue;
-    const of = text === undefined ? null : editsOf(path, was, text, asides);
+    const of = text === undefined ? null : editsOf(path, was, text, asides, pendingUnder);
     if (of === null) return null;
     edits.push(...of);
   }
   const takes = edits.flatMap((e) => ("mode" in e.ask ? [e.ask] : []));
   const leaves = edits.flatMap((e) => ("kind" in e.ask ? [e.ask] : []));
-  const dropped = edits.flatMap((e) => ("n" in e.ask ? [e.ask] : []));
+  const dropped = edits.flatMap((e) => (isDropped(e.ask) ? [e.ask] : []));
   // A set-aside comment's line deleted under a line no comment is made its change under is another edit of the save.
   const taken = new Set(edits.flatMap((e) => ("mode" in e.ask ? [e.owner] : [])));
-  if (edits.some((e) => "n" in e.ask && !taken.has(e.owner))) return null;
+  if (edits.some((e) => isDropped(e.ask) && !taken.has(e.owner))) return null;
   const at = new Map(edits.map((e) => [e.ask, e.at] as const));
   return takes.length + leaves.length === 0 ? null : { takes, leaves, dropped, at };
 }
@@ -167,7 +187,7 @@ export function takenFile(
   if (!opened.ok) return { ok: false, why: opened.refusal.detail };
   const l = leaveChanges(opened.doc, asks.leaves, stamp);
   if (!l.ok) return { ok: false, why: `${asks.at.get(l.ask) ?? "a ↳ line"}: ${l.why}` };
-  const r = takeComments(l.doc, asks.takes, stamp.author);
+  const r = takeComments(l.doc, asks.takes, stamp.author, threadsOf(opened.doc));
   if (!r.ok) return { ok: false, why: `${asks.at.get(r.ask) ?? "a ↳ line"}: ${r.why}` };
   const kept = notDropped(asks.dropped, r.taken);
   if (kept !== undefined)

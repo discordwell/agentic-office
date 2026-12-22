@@ -4,6 +4,7 @@
 import type {
   DocSession,
   OutlineOutput,
+  PendingChange,
   ProjectionHeader,
   Refused,
 } from "@agentic-office/contracts";
@@ -16,6 +17,7 @@ import type {
   SaveResult,
 } from "@agentic-office/contracts/folder";
 import type { AnchorId, CallId, FileId } from "@agentic-office/types";
+import { listedUnder } from "../docx/render/attach.ts";
 import type { Layout } from "../docx/render/index.ts";
 import { renderSave, saveReport } from "../results/index.ts";
 import { folderCheck } from "./check.ts";
@@ -32,6 +34,8 @@ export interface OpenedFolderSession extends FolderSession {
   text(result: SaveResult, budgetChars: number): string;
   /** The last save's report per document, before it is text: a host that words its own receipt reads these. */
   reports(): readonly SaveReport[];
+  /** The pending changes the ↳ lines under a document's line list, in their order. */
+  pendingUnder(anchor: AnchorId): readonly PendingChange[];
 }
 
 const OTHER_FORMATS = /\.(xlsx|pptx|pdf)$/iu;
@@ -155,6 +159,11 @@ export async function openFolderSession(
     clientUnknown: (call, cause) =>
       serial(() => (st.applied.has(call) ? doc.clientUnknown(call, cause) : Promise.resolve())),
     reports: () => st.last.map(saveReport),
+    pendingUnder: (anchor) =>
+      st.docs.flatMap(({ base }) => {
+        const block = base.blocks.get(anchor)?.block;
+        return block === undefined ? [] : listedUnder(base)(block);
+      }),
     text: (_result, budget) => {
       const [first = "", ...rest] = st.last
         .map((f) => renderSave(f, budget))

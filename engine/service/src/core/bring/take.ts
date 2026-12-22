@@ -13,6 +13,7 @@ import type { RevisionKey } from "@agentic-office/types";
 import { commentPartEdits } from "../comments/parts.ts";
 import { replaceParts } from "../opc/index.ts";
 import { asideDate, commentText, madeHers } from "../projection/blocks.ts";
+import { viewOf } from "../projection/view.ts";
 import { revisionsOf } from "../revisions/registry/index.ts";
 import { maxPackageId } from "../revisions/write/ids.ts";
 import { readDocument, type CommentInfo, type WDoc } from "../wml/index.ts";
@@ -26,6 +27,8 @@ import { firstWords } from "./pair.ts";
 import { asideIn } from "./set-asides.ts";
 
 export interface TakeAsk {
+  /** The comment's number in its folder (threadsOf), which tells it from one that reads alike. */
+  readonly n: string;
   /** The comment's author, as its ↳ line reads best. */
   readonly author: string;
   /** Every author its ↳ line can be read as naming, `author` first: the comment is the first's that reads `text`. */
@@ -154,17 +157,16 @@ function takenDate(wdoc: WDoc, c: CommentInfo, session: string): string | null {
 function takeOne(
   doc: OpenDocument,
   ask: TakeAsk,
+  named: string | undefined,
   session: string,
-): { doc: OpenDocument; taken: Taken } | string {
+): { doc: OpenDocument; taken: Taken; dropped: readonly string[] } | string {
   const wdoc = readDocument(doc);
   const all = [...wdoc.comments.values()];
   const of = (author: string) =>
     all.filter((c) => c.author === author && c.replyTo === null && commentText(wdoc, c.id) === ask.text);
   const mine = ask.authors.map(of).find((m) => m.length > 0) ?? [];
-  const c = mine[0];
+  const c = mine.length > 1 ? mine.find((x) => x.id === named) : mine[0];
   if (c === undefined) return `no comment of ${ask.author} reads "${firstWords(ask.text)}"`;
-  if (mine.length > 1)
-    return `${mine.length} comments of ${c.author} read "${firstWords(ask.text)}": write the change yourself, with --author`;
   const date = takenDate(wdoc, c, session);
   const read = date === null ? null : readAside(ask.text, c.aside?.reviewer ?? null);
   if (date === null || read === null) {
@@ -274,6 +276,7 @@ function takeOne(
     return "the change it would write does not read as the comment says";
   return {
     doc: done,
+    dropped: others.map((x) => x.id),
     taken: {
       ask,
       author,
@@ -289,25 +292,43 @@ function takeOne(
   };
 }
 
+/** The first comment of each thread in reading order, by its id: the first is #1 in the document's folder. */
+export function threadsOf(doc: OpenDocument): string[] {
+  const { stories, wdoc } = viewOf(doc);
+  return stories
+    .flatMap((s) => s.blocks.flatMap((b) => (b.body.k === "text" ? b.body.comments : [])))
+    .flatMap(({ id }) => (wdoc.comments.get(id)?.replyTo === null ? [id] : []));
+}
+
 /**
  * Each comment asked for turned into its change, in order; the first that cannot be is why nothing is, as is one that
- * says a change of an earlier one's words (another side of the same words). `session`: the save's author.
+ * says a change of an earlier one's words (another side of the same words). `session`: the save's author. `threads`:
+ * threadsOf the file the asks' folder shows.
  */
-export function takeComments(doc: OpenDocument, asks: readonly TakeAsk[], session: string): TakeOutcome {
+export function takeComments(
+  doc: OpenDocument,
+  asks: readonly TakeAsk[],
+  session: string,
+  threads: readonly string[],
+): TakeOutcome {
   let now = doc;
   const taken: Taken[] = [];
+  /** The comments a take deleted, by id: the author of that take's change. */
+  const dropped = new Map<string, string>();
   for (const ask of asks) {
-    const by = taken.find((t) => t.dropped.includes(ask.text));
+    const id = threads[Number(ask.n) - 1];
+    const by = id === undefined ? undefined : dropped.get(id);
     if (by !== undefined)
       return {
         ok: false,
-        why: `the comment "${firstWords(ask.text)}" says a change of the same words as ${by.author}'s, which this save takes: turn only one of them into "pending"`,
+        why: `the comment "${firstWords(ask.text)}" says a change of the same words as ${by}'s, which this save takes: turn only one of them into "pending"`,
         ask,
       };
-    const t = takeOne(now, ask, session);
+    const t = takeOne(now, ask, id, session);
     if (typeof t === "string") return { ok: false, why: t, ask };
     now = t.doc;
     taken.push(t.taken);
+    for (const gone of t.dropped) dropped.set(gone, t.taken.author);
   }
   return { ok: true, doc: now, taken };
 }

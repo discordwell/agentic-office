@@ -10,7 +10,7 @@ import type { RevisionKey } from "@agentic-office/types";
 import { commentLook } from "../comments/look.ts";
 import { commentPartEdits } from "../comments/parts.ts";
 import { replaceParts } from "../opc/index.ts";
-import { revisionsOf } from "../revisions/registry/index.ts";
+import { revisionsOf, type RawEntry } from "../revisions/registry/index.ts";
 import { maxPackageId } from "../revisions/write/ids.ts";
 import { readDocument } from "../wml/index.ts";
 import { escapeAttribute, spliceXml } from "../xml/index.ts";
@@ -28,9 +28,9 @@ export interface LeaveAsk {
   readonly author: string;
   /** The change's kind as its ↳ line words it: "deletion" or "insertion". */
   readonly kind: string;
-  /** Its day, as its ↳ line shows it. */
-  readonly day: string;
   readonly text: string;
+  /** The change its ↳ line stands for, which another one may read as; null where that line lists none. */
+  readonly key: RevisionKey | null;
 }
 
 export interface Left {
@@ -110,35 +110,22 @@ function wholeDeletion(g: Group, span: { s: number; e: number }): Set<string> {
 const wordsOf = (atoms: readonly Atom[]): string =>
   atoms.map((a) => (a.k === "char" ? (a.code ? "" : a.ch) : a.k === "item" ? a.key : "")).join("");
 
-/** A pending change as its ↳ line names it: whose, its kind's word, its day and its words. */
-const lineOf = (e: { author: string; kind: string; date: string; text: string }): string =>
-  `${e.author}\u0000${e.kind}\u0000${e.date === "" ? "no date" : e.date.slice(0, 10)}\u0000${e.text}`;
-const lineAsked = (a: LeaveAsk): string =>
-  `${a.author}\u0000${a.kind}\u0000${a.day}\u0000${a.text}`;
+const keysOf = (e: RawEntry): RevisionKey[] => [e.key, ...e.also];
 
-/** The change set aside, and each pending change its comment stands for, as their ↳ lines name them. */
+/** The change set aside, and each pending change its comment stands for. */
 function leaveOne(
   doc: OpenDocument,
   ask: LeaveAsk,
   stamp: Stamp,
-): { doc: OpenDocument; left: Omit<Left, "where">; unit: number; covers: readonly string[] } | string {
+): { doc: OpenDocument; left: Omit<Left, "where">; unit: number; covers: readonly RevisionKey[] } | string {
   const kind = KINDS[ask.kind];
   const quote = ask.text === "" ? "" : ` "${firstWords(ask.text)}"`;
   const named = `${ask.author}'s pending ${ask.kind}${quote}`;
   if (kind === undefined)
     return `${named} cannot become a comment: only a pending insertion or deletion of words does; accept or reject it instead`;
-  const all = revisionsOf(doc).entries;
-  const found = all.filter(
-    (e) =>
-      e.author === ask.author &&
-      e.kind === ask.kind &&
-      e.text === ask.text &&
-      (e.date === "" ? "no date" : e.date.slice(0, 10)) === ask.day,
-  );
-  const entry = found[0];
+  const { entries: all, byKey } = revisionsOf(doc);
+  const entry = ask.key === null ? undefined : byKey.get(ask.key);
   if (entry === undefined) return `no ${named} is in the file`;
-  if (found.length > 1)
-    return `${found.length} pending changes read as ${named}: reject it and comment yourself`;
   const body = bodyOf("file", doc, "f");
   const ids = new Set(entry.elements.map((f) => f.id));
   const unit = body.units.find((u) => u.group !== null && spanOf(u.group, ids) !== null);
@@ -194,8 +181,8 @@ function leaveOne(
   const doc1 = decidedAs(doc, keys, "reject");
   if (typeof doc1 === "string") return doc1;
   // A change the reject takes with it, as a deletion of words inside the insertion rejected.
-  const after = new Set(revisionsOf(doc1).entries.map(lineOf));
-  const gone = all.map(lineOf).filter((l) => !after.has(l));
+  const after = revisionsOf(doc1).byKey;
+  const gone = all.filter((e) => !after.has(e.key));
   const was = bodyOf("file", doc1, "f").units[unit.index]?.group ?? null;
   if (was === null) return `rejecting ${named} took its paragraph away`;
   const again: Group =
@@ -277,7 +264,7 @@ function leaveOne(
       said,
     },
     unit: unit.index,
-    covers: [...mine.map(lineOf), ...gone],
+    covers: [...mine, ...gone].flatMap(keysOf),
   };
 }
 
@@ -300,10 +287,10 @@ export function leaveChanges(
 ): LeaveOutcome {
   let now = doc;
   const left: { readonly left: Omit<Left, "where">; readonly unit: number }[] = [];
-  const covered = new Set<string>();
+  const covered = new Set<RevisionKey>();
   const order = [...asks].sort((a, b) => Number(b.kind === "deletion") - Number(a.kind === "deletion"));
   for (const ask of order) {
-    if (covered.has(lineAsked(ask))) continue;
+    if (ask.key !== null && covered.has(ask.key)) continue;
     const l = leaveOne(now, ask, stamp);
     if (typeof l === "string") return { ok: false, why: l, ask };
     now = l.doc;

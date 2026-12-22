@@ -470,7 +470,7 @@ async function saved(
   const seed = t.door.seed()?.bytes ?? null;
   const now = new Map((await t.store.read(t.file)).map((f) => [f.path, f.text] as const));
   const asides = setAsides(was);
-  const asks = takesIn(t.base, now, (path) => t.store.mayChange(path), asides);
+  const asks = takesIn(t.base, now, (path) => t.store.mayChange(path), asides, t.folder.pendingUnder);
   if (asks !== null) return tookSaved(file, t, asks, withAsked(host, asked).author);
   const beside = turnedBeside(t.base, now, (path) => t.store.mayChange(path));
   if (beside.refused.length > 0) {
