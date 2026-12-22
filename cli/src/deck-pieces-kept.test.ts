@@ -36,7 +36,7 @@ describe("a pieces block on a new slide that the save does not write", () => {
         "title: Two figures on one card",
         "content: pieces · row",
         "- stat: 6.8%",
-        "  stat: target 2%",
+        "  size: target 2%",
         "  label: missing or late",
         "",
       ].join("\n"),
@@ -47,11 +47,11 @@ describe("a pieces block on a new slide that the save does not write", () => {
     const block = [
       "pieces · row",
       "  - stat: 6.8%",
-      "    stat: target 2%",
+      "    size: target 2%",
       "    label: missing or late",
     ];
     const kept = from(made, "pieces · row", 4);
-    writeFileSync(slidePath(file, 2), made.replace("    stat: target 2%", "    text: target 2%"));
+    writeFileSync(slidePath(file, 2), made.replace("    size: target 2%", "    text: target 2%"));
     const second = await ao("save", file);
     const cards = readFileSync(slidePath(file, 2), "utf8").split("\n");
     // A word drawn is on a piece's line, which an anchor starts; a line not written holds none.
