@@ -1,6 +1,6 @@
 // A piece's edits written as splices on its slide part: its own a:off and a:ext in p:spPr's a:xfrm, a group's
 // p:grpSpPr or a graphic frame's p:xfrm, an a:xfrm added to a placeholder that had none and removed to give it its
-// layout's place again; its fill; its alt text, and a copy's id and name, in p:cNvPr; its picture's a:blip, crop and
+// layout's place again; its fill and line; its alt text, and a copy's id and name, in p:cNvPr; its picture's a:blip, crop and
 // SVG extension. Each element is rewritten from its source with every attribute and child it does not set kept.
 import type { Crop } from "../../pml/index.ts";
 import { A, kid, P, R } from "../../pml/xml.ts";
@@ -12,6 +12,7 @@ import { linkIn } from "../../deck-write/links.ts";
 import { prefixFor } from "../../deck-refs/run-rels.ts";
 import { autofitSplice } from "../../deck-write/autofit.ts";
 import { paintXml } from "./sets.ts";
+import type { Outline } from "./look-props.ts";
 import type { PieceEdit as SlidePieceEdit } from "./work.ts";
 
 /** An edit of a piece of a slide or of a master: the part is the one `t` holds. */
@@ -35,6 +36,9 @@ const SPPR_KIDS = [
   "extLst",
 ];
 const FILLS = ["noFill", "solidFill", "gradFill", "blipFill", "pattFill", "grpFill"];
+const LINE_FILLS = ["noFill", "solidFill", "gradFill", "pattFill"];
+const LN_KIDS = [...LINE_FILLS, "prstDash", "custDash", "round", "bevel", "miter", "headEnd", "tailEnd", "extLst"];
+const LN_ATTRS = ["w", "cap", "cmpd", "algn"];
 const XFRM_KIDS = ["off", "ext", "chOff", "chExt"];
 const CNVPR_ATTRS = ["id", "name", "descr", "hidden", "title"];
 const CNVPR_KIDS = ["hlinkClick", "hlinkHover", "extLst"];
@@ -71,7 +75,7 @@ function xfrmEl(
   return withKid(withKid(placed, ["chOff"], A, chOff, XFRM_KIDS), ["chExt"], A, chExt, XFRM_KIDS);
 }
 
-/** p:spPr or p:grpSpPr with the edit's place and fill. */
+/** p:spPr or p:grpSpPr with the edit's place, fill and line. */
 function shapeProps(t: XmlTokens, spPr: number, e: PieceEdit, pfx: string): string {
   let el = readEl(t, spPr);
   const x = kid(t, spPr, "xfrm", A);
@@ -90,7 +94,19 @@ function shapeProps(t: XmlTokens, spPr: number, e: PieceEdit, pfx: string): stri
       SPPR_KIDS,
     );
   }
+  if (e.outline !== undefined) {
+    const xml = outlineXml(t, kid(t, spPr, "ln", A), e.outline, pfx);
+    el = withKid(el, ["ln"], A, { local: "ln", xml }, SPPR_KIDS);
+  }
   return writeEl(el);
+}
+
+/** A shape's a:ln with its width and colour, its dashes, joins and arrowheads kept. */
+function outlineXml(t: XmlTokens, ln: number | undefined, o: Outline | "none", pfx: string): string {
+  const was = ln === undefined ? newEl(`${pfx}ln`) : readEl(t, ln);
+  if (o === "none") return writeEl(withKid(was, LINE_FILLS, A, { local: "noFill", xml: `<${pfx}noFill/>` }, LN_KIDS));
+  const wide = withAttr(was, "w", String(o.width), LN_ATTRS);
+  return writeEl(withKid(wide, LINE_FILLS, A, { local: "solidFill", xml: paintXml(pfx, o.paint) }, LN_KIDS));
 }
 
 function nonVisual(t: XmlTokens, el: number): number | undefined {
@@ -201,7 +217,7 @@ export function pieceSplices(t: XmlTokens, e: PieceEdit): XmlSplice[] {
   if (name === "graphicFrame" && e.xfrm !== undefined && e.xfrm !== "remove") {
     const x = kid(t, el, "xfrm", P);
     if (x !== undefined) out.push(range(t, x, writeEl(xfrmEl(t, x, tagName(t, x), e.xfrm, pfx))));
-  } else if (e.xfrm !== undefined || e.fill !== undefined) {
+  } else if (e.xfrm !== undefined || e.fill !== undefined || e.outline !== undefined) {
     const sp = kid(t, el, name === "grpSp" ? "grpSpPr" : "spPr", P);
     if (sp !== undefined) out.push(range(t, sp, shapeProps(t, sp, e, pfx)));
   }

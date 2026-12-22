@@ -40,7 +40,7 @@ describe("a new drawing's line", () => {
       "  rectangle · x 1.00 y 2.00 w 1.00 h 0.50 · fill accent2",
       "  oval · x 2.00 y 2.00 w 1.00 h 1.00 · fill accent1",
       "  oval · x 3.50 y 2.25 w 1.00 h 0.50 · fill 8A5A2B",
-      "  connector · x 1.00 y 3.50 w 4.00 h 0.00",
+      "  connector · x 1.00 y 3.50 w 4.00 h 0.00 · outline 3 pt accent3",
       "  freeform · x 3.00 y 3.50 w 1.00 h 0.50 · fill accent4",
     ]);
     expect(saved).toContain('a drawing "Ferry pier" added as shapes in one group');
@@ -177,5 +177,53 @@ describe("a drawing that cannot be read", () => {
     expect(r.exit).toBe(1);
     expect(r.text).toContain("the drawing is not written: ");
     expect(r.slides).not.toContain('name="Loch"');
+  });
+});
+
+describe("a drawing that stands", () => {
+  const DRAWN = slide(
+    'drawing "Pontoon" · x 1.00 y 2.00 w 5.00 h 2.00',
+    '  <g id="post"><rect x="0" y="18" width="36" height="72" fill="accent1"/><circle cx="18" cy="18" r="18" fill="accent1"/></g>',
+    '  <g id="far post"><rect x="72" y="18" width="36" height="72" fill="accent1"/><circle cx="90" cy="18" r="18" fill="accent1"/></g>',
+    '  <line x1="0" y1="108" x2="144" y2="108" stroke="accent3" stroke-width="3" stroke-dasharray="9 6" marker-end="url(#h)"/>',
+    '  <rect x="216" y="0" width="72" height="36" fill="accent2"/>',
+    '  <text x="252" y="24" text-anchor="middle" font-size="16">Day 1</text>',
+    "  alt: Two posts",
+  );
+
+  it("is changed in one save: a shape of a group in it filled, a line's width and colour set, its dashes and arrowhead kept", async () => {
+    const { file } = await newDeck(DRAWN);
+    const line = shown(file).find((l) => l.includes("connector"));
+    expect(line).toMatch(/^ {2}connector · x 1\.00 y 3\.50 w 2\.00 h 0\.00 · outline 3 pt accent3$/u);
+    edit(file, 2, / oval · x 2\.00 /u, (l) => l.replace("fill accent1", "fill BFBFBF"));
+    edit(file, 2, / connector · /u, (l) => l.replace("outline 3 pt accent3", "outline 1.5 pt accent2"));
+    const saved = await ao("save", file);
+    expect(saved.text).toContain("outline set to 1.5 pt accent2");
+    expect(saved.exit).toBe(0);
+    const now = await reread(file, 2);
+    expect(now).toMatch(/oval · x 2\.00 .* fill BFBFBF/u);
+    expect(now).toMatch(/oval · x 1\.00 .* fill accent1/u);
+    expect(now).toMatch(/connector · .* outline 1\.5 pt accent2/u);
+    const ln = /<p:cxnSp>[\s\S]*?(<a:ln [\s\S]*?<\/a:ln>)/u.exec(slideXml(file, 2))?.[1] ?? "";
+    expect(ln).toMatch(/^<a:ln w="19050".*<a:schemeClr val="accent2"\/>.*<a:prstDash val="sysDash"\/>.*<a:tailEnd type="triangle"\/>/u);
+  });
+
+  it("takes one more of a shape on a line of its own under it, and loses one whose line is deleted", async () => {
+    const { file } = await newDeck(DRAWN);
+    edit(file, 2, /: Day 1$/u, (l) => `${l}\n  rectangle · x 5.50 y 2.00 w 1.00 h 0.50 · words FFFFFF on accent1: Day 2`);
+    edit(file, 2, / connector · /u, () => "  ");
+    const saved = await ao("save", file);
+    expect(saved.exit).toBe(0);
+    const now = await reread(file, 2);
+    expect(now).toMatch(/ {2}\{\w+\} rectangle · x 5\.50 y 2\.00 w 1\.00 h 0\.50 .*words lt1 on accent1: Day 2/u);
+    expect(now).not.toContain("connector");
+  });
+
+  it("names an outline in no form a save writes, with the form", async () => {
+    const { file } = await newDeck(DRAWN);
+    edit(file, 2, / connector · /u, (l) => l.replace("outline 3 pt accent3", "outline thick blue"));
+    const saved = await ao("save", file);
+    expect(saved.exit).toBe(1);
+    expect(saved.text).toContain('"outline thick blue" is no outline a save writes: write `outline 2 pt accent2`');
   });
 });

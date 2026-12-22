@@ -32,9 +32,12 @@ export const linesText = (l: LinesAsked | "none"): string =>
 /** PowerPoint's own width of a line that states none, in points. */
 const PLAIN_PT = 0.75;
 
-/** One side of a cell: its line's width and colour, "none" where it states it draws none, null where it says nothing. */
-function sideOf(cellXml: string, local: string, ctx: ColorContext): string | null {
-  const m = new RegExp(`<(?:\\w+:)?${local}\\b([^>]*?)(?:/>|>([\\s\\S]*?)</(?:\\w+:)?${local}>)`, "u").exec(cellXml);
+/**
+ * A line of a cell or a shape, `local` its element, `lnL` or `ln`: its width and colour, "none" where it states it draws
+ * none, null where it says nothing.
+ */
+export function sideOf(xml: string, local: string, ctx: ColorContext): string | null {
+  const m = new RegExp(`<(?:\\w+:)?${local}\\b([^>]*?)(?:/>|>([\\s\\S]*?)</(?:\\w+:)?${local}>)`, "u").exec(xml);
   const inside = m?.[2] ?? "";
   if (/<(?:\w+:)?noFill\b/u.test(inside)) return "none";
   const c = colorIn(/<(?:\w+:)?solidFill>\s*(<[\s\S]*?)<\/(?:\w+:)?solidFill>/u.exec(inside)?.[1] ?? "");

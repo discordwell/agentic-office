@@ -131,6 +131,7 @@ export interface DeckLookInput {
   readonly underline?: boolean;
   readonly color?: string | null;
   readonly fill?: string | null;
+  readonly outline?: { readonly pt: number; readonly color: string } | null;
   readonly align?: string | null;
   readonly lineSpacing?: number | null;
   readonly spaceBefore?: number | null;
@@ -330,6 +331,7 @@ const look = z.strictObject({
   underline: opt(z.boolean()),
   color: opt(z.nullable(z.string())),
   fill: opt(z.nullable(z.string())),
+  outline: opt(z.nullable(z.strictObject({ pt: z.number().positive(), color: z.string() }))),
   align: opt(z.nullable(z.enum(["left", "center", "right", "justify"]))),
   lineSpacing: opt(z.nullable(z.number().positive())),
   spaceBefore: opt(z.nullable(z.number().min(0))),

@@ -45,6 +45,7 @@ const FACTS: readonly FactKind[] = [
   { kind: "size", is: /^text \d/u, on: ["words", "table", "chart"], form: "text … pt", instead: "" },
   { kind: "words", is: /^words .+ on /u, on: ["words"], form: "words … on …", instead: "" },
   { kind: "fill", is: /^fill \S+$/u, on: ["words"], form: "fill …", instead: "" },
+  { kind: "outline", is: /^(?:outline \S|no outline$)/u, on: ["words", "picture", "connector"], form: "outline … pt …", instead: "" },
   { kind: "link", is: /^link \S/u, on: ["words", "picture"], form: "link https://…", instead: "" },
   { kind: "alignment", is: PARA_LOOKS.align.is, ...PARAS },
   { kind: "line spacing", is: PARA_LOOKS.lineSpacing.is, ...PARAS },
@@ -91,7 +92,7 @@ export const kindOf = (fact: string): string | null => {
 };
 
 const WRITES =
-  "a save writes `text N pt`, `centered`, `line 1.2`, `6 pt after`, `words X on Y`, `fill X` and `link https://…` on a piece's line, and a table's `widths`, `lines 1 pt RRGGBB`, `cell fills`, `cell text` and header mark. Take it off the line";
+  "a save writes `text N pt`, `centered`, `line 1.2`, `6 pt after`, `words X on Y`, `fill X`, `outline 2 pt X` and `link https://…` on a piece's line, and a table's `widths`, `lines 1 pt RRGGBB`, `cell fills`, `cell text` and header mark. Take it off the line";
 
 const holderOf = (p: PieceNode): Holder => {
   const has = (re: RegExp): boolean => p.label.split(" · ").some((x) => re.test(x));
@@ -125,6 +126,7 @@ export function newFactWhy(f: string, takes: readonly string[]): string | null {
   const k = rowOf(f);
   if (k?.measured === true || takes.includes(k?.kind ?? "")) return null;
   if (k?.kind === "fill") return `${q(f)} is a shape's with no words: write \`words X on Y\`, Y the fill`;
+  if (k?.kind === "outline") return `${q(f)} is set on a piece that stands: save its line without it, then write it there`;
   return whyOf(f, k, "words", false);
 }
 

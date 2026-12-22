@@ -137,7 +137,8 @@ export const DECK_FIELDS: FieldTable = {
     ],
     file: ["title", "author", "language", "size"],
     footers: ["footer", "numbers"],
-    set: ["font", "size", "bold", "italic", "underline", "color", "fill", "align", "lineSpacing", "spaceBefore", "spaceAfter", "bullet"],
+    set: ["font", "size", "bold", "italic", "underline", "color", "fill", "outline", "align", "lineSpacing", "spaceBefore", "spaceAfter", "bullet"],
+    outline: ["pt", "color"],
     "targets[]": ["class", "anchor", "expect"],
   },
   "deck.chart": {

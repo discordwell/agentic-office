@@ -329,8 +329,13 @@ export function anchorLook(
   const filled =
     asked.value.fill === undefined ? false : fillWritten(w, u, asked.value.fill, index, id);
   if (typeof filled !== "boolean") return filled;
-  return wrote || filled ? null : { code: "no_change", index, why: "already_formatted" };
+  const lined = asked.value.outline !== undefined && isShape(u);
+  if (lined) w.piece(u.slide, u.piece).outline = asked.value.outline;
+  return wrote || filled || lined ? null : { code: "no_change", index, why: "already_formatted" };
 }
+
+const isShape = (u: Unit): u is Extract<Unit, { kind: "piece" | "member" }> =>
+  (u.kind === "piece" || u.kind === "member") && u.piece.kind !== "group";
 
 /** A fill on a shape or a cell: true once written, false for a unit that takes none, or the refusal. */
 function fillWritten(
@@ -340,7 +345,7 @@ function fillWritten(
   index: number,
   id: OpId,
 ): RefusalReason | boolean {
-  if ((u.kind === "piece" || u.kind === "member") && u.piece.kind !== "group") {
+  if (isShape(u)) {
     w.piece(u.slide, u.piece).fill = fill;
     return true;
   }

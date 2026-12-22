@@ -275,6 +275,8 @@ export interface LookProps {
   readonly underline?: boolean;
   readonly color?: string | null;
   readonly fill?: string | null;
+  /** The line round a shape, or a line's own, its dashes and arrowheads kept; null: none. */
+  readonly outline?: { readonly pt: number; readonly color: string } | null;
   readonly align?: "left" | "center" | "right" | "justify" | null;
   /** Its paragraphs' lines, as a multiple of single spacing. */
   readonly lineSpacing?: number | null;

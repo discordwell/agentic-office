@@ -17,6 +17,7 @@ import {
 import { change, q, sameInch, type At, type Change, type Problem } from "./change.ts";
 import { cardsOf, type Card } from "./group-cards.ts";
 import { colourChanges, WORDS_ON } from "./diff-colours.ts";
+import { outlineChanges } from "./diff-outline.ts";
 import { noColon } from "./last-words.ts";
 import { isFact, isMeasured, kindOf as factKind } from "./facts.ts";
 import { boxSize, nameToken, newLink, newParas, pieceKey, pieceToken } from "./new-piece.ts";
@@ -125,6 +126,7 @@ function ownLook(
     ...(set.some((f) => WORDS_ON.test(f) || /^fill /u.test(f))
       ? colourChanges(at, target, { base: above, now, usual: c.usual, back: undefined }, found)
       : []),
+    ...outlineChanges(at, target, above, now, found),
   ];
   problems.push(...found);
   return found.length > 0 ? null : out.map((x) => ({ ...x, after: key }));

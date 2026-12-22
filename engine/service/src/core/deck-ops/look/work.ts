@@ -22,6 +22,7 @@ import type { DeckState } from "../../pieces/state.ts";
 import type { Crop, PieceModel, SlideModel, Xfrm } from "../../pml/index.ts";
 import { DeckWork, type DeckWriteContext } from "../../deck-write/work.ts";
 import type { Scope } from "./match.ts";
+import type { Outline } from "./look-props.ts";
 import { EMPTY_SET, merged, type LookSet, type Paint } from "./sets.ts";
 
 /** One of the session's files that deck.picture's `image` names, read by the session before the batch. */
@@ -52,6 +53,7 @@ export interface PieceEdit {
       }
     | "remove";
   fill?: Paint | "none";
+  outline?: Outline | "none";
   alt?: string;
   /** p:cNvPr title; "" takes it out. */
   altTitle?: string;

@@ -20,6 +20,8 @@ const ALIGN: Readonly<Record<string, string>> = {
   justify: "just",
 };
 
+const EMU_PER_PT = 12_700;
+
 /** A look property as a receipt names it. */
 export const LOOK_WORD: Readonly<Record<string, string>> = {
   face: "face",
@@ -34,6 +36,12 @@ export const LOOK_WORD: Readonly<Record<string, string>> = {
 export interface Asked {
   readonly set: LookSet;
   readonly fill?: Paint | "none";
+  readonly outline?: Outline | "none";
+}
+/** A shape's line: its width in EMU and its colour. */
+export interface Outline {
+  readonly width: number;
+  readonly paint: Paint;
 }
 
 export interface Where {
@@ -95,11 +103,27 @@ export function askedLook(w: LookWork, props: LookProps, at: Where): Resolved<As
       fill = c.value;
     }
   }
+  let outline: Outline | "none" | undefined;
+  if (props.outline === null) outline = "none";
+  else if (props.outline !== undefined) {
+    const { pt } = props.outline;
+    const line = { ...at, field: `${at.field}.outline`, classRef: null };
+    const c = paint(w, props.outline.color, "color", line, (color) => ({ outline: { pt, color } }));
+    if (!c.ok) return c;
+    outline = { width: Math.round(pt * EMU_PER_PT), paint: c.value };
+  }
   const set: LookSet = { run, para };
-  return { ok: true, value: fill === undefined ? { set } : { set, fill } };
+  return { ok: true, value: { set, ...(fill === undefined ? {} : { fill }), ...(outline === undefined ? {} : { outline }) } };
 }
 
-function paint(w: LookWork, sent: string, what: "color" | "fill", at: Where): Resolved<Paint> {
+/** `set`: the change of the op's set that writes a colour offered in place of the one sent. */
+function paint(
+  w: LookWork,
+  sent: string,
+  what: "color" | "fill",
+  at: Where,
+  set: (color: string) => Record<string, unknown> = (color) => ({ [what]: color }),
+): Resolved<Paint> {
   return resolveColour(w, {
     sent,
     field: `${at.field}.${what}`,
@@ -109,7 +133,7 @@ function paint(w: LookWork, sent: string, what: "color" | "fill", at: Where): Re
     classRef: what === "color" ? at.classRef : null,
     departure: at.departure,
     asSaid: at.asSaid,
-    call: (slot) => at.call(slot === null ? { departure: true } : { [what]: slot }),
+    call: (slot) => at.call(slot === null ? { departure: true } : set(slot)),
   });
 }
 

@@ -95,6 +95,7 @@ const lookProps = z.strictObject({
   underline: opt(z.boolean()),
   color: opt(color),
   fill: opt(z.nullable(color)),
+  outline: opt(z.nullable(z.strictObject({ pt: z.number().positive(), color }))),
   align: opt(z.nullable(z.enum(["left", "center", "right", "justify"]))),
   lineSpacing: opt(z.nullable(z.number().positive())),
   spaceBefore: opt(z.nullable(z.number().min(0))),

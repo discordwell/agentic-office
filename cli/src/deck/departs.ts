@@ -21,6 +21,7 @@ import {
   cellFacts,
   chartLookOf,
   linesFact,
+  outlineFact,
   runFacts,
   type ChartLook,
   type FolderDeck,
@@ -208,6 +209,7 @@ function lineFacts(c: LineCtx, v: PieceView, m: PieceModel, ctx: ColorContext | 
     ...cellFacts(m, v, c.xml, ctx),
     ...linesFact(m, c.xml, ctx),
     ...fillFact(m, ctx),
+    ...outlineFact(m, c.xml, ctx),
     ...drawsNothing(m, c.xml),
     ...(c.drawn.get(m) ?? []),
   ];
