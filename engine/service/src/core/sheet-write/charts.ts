@@ -15,6 +15,7 @@ import type {
   PartName,
 } from "@agentic-office/types";
 import {
+  axisFormatSplice,
   groundSplices,
   hourAxisSplices,
   labelFormatSplices,
@@ -265,6 +266,9 @@ export function editChart(
   const fresh = (n: number): number[] => freshPlaces(t, sers, n, { line: kind === "line", palette, ground: under });
   for (const s of seriesSplices(t, { plot, sers, from }, e, { kind, themed, labels, fresh }, plotted))
     plan.splice(chart.part, s);
+  const across = read.axes.find((a) => a.kind === "category" || a.kind === "date");
+  if (e.categories?.formatCode !== undefined && across?.format?.linked === true && kind !== "scatter")
+    plan.splice(chart.part, axisFormatSplice(t, across.el, null, e.categories.formatCode));
   if (e.categories?.hours === true) for (const s of hourAxisSplices(t, read)) plan.splice(chart.part, s);
   if (e.legend !== undefined) for (const s of legendSplices(t, e.legend)) plan.splice(chart.part, s);
 }

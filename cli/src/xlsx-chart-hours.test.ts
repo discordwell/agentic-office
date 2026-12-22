@@ -111,6 +111,12 @@ describe("a chart that stands", () => {
     expect(xml).toMatch(/<c:catAx><c:axId val="500000001"\/>.*<c:lblOffset val="100"\/><\/c:catAx>/su);
   });
 
+  it("labels a linked axis in the format of the cells its categories are now", async () => {
+    const file = await overDays((xml) => xml.replace(/(<c:catAx>.*?<c:numFmt formatCode=")[^"]*/su, "$1General"));
+    await overHours(file);
+    expect(/<c:catAx>.*?(<c:numFmt [^>]*\/>)/su.exec(chartXmlOf(file))?.[1]).toBe('<c:numFmt formatCode="yyyy-mm-dd hh:mm" sourceLinked="1"/>');
+  });
+
   it("keeps an axis of days somebody chose", async () => {
     const file = await overDays((xml) =>
       xml.replace(/(<\/?c:)catAx>/gu, "$1dateAx>").replace(/<c:lblAlgn[^>]*\/>|<c:noMultiLvlLbl[^>]*\/>/gu, "").replace('<c:auto val="1"/>', '<c:auto val="0"/>'),
