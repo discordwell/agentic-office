@@ -5,9 +5,9 @@
 // this needs to know one direction only. A PDF with no such letters is given back as it is.
 import type { Rect } from "@agentic-office/types";
 import type { PageModel, PdfModel, TextLine, TextSpan } from "../../core/pdf/read/index.ts";
+import { inOrder, type Drawn } from "../../core/pdf/read/bidi.ts";
 import { displaySize } from "../../core/pdf/read/pages.ts";
 import { letterCounts } from "../../core/styles/direction.ts";
-import { inOrder, type Drawn } from "./bidi.ts";
 
 export interface Directed {
   readonly model: PdfModel;

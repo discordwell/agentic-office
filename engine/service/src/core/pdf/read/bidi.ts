@@ -2,7 +2,7 @@
 // run to the left, and words of other letters and every number among them run to the right (the Unicode Bidirectional
 // Algorithm, UAX 9, taken backwards: a PDF holds what it gave, not what went in). Where one drawing comes from two
 // orders ("Club 18" in a Hebrew line is also "18 Club"), a number goes with the words it follows.
-import { runsLeft } from "../../core/styles/direction.ts";
+import { runsLeft } from "../../styles/direction.ts";
 
 /** A character with where it is drawn, its left and its right. */
 export interface Drawn {

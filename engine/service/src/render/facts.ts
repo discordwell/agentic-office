@@ -4,10 +4,12 @@
 import type { EngineDoc } from "@agentic-office/contracts";
 import type { LayoutNote, PageLegend } from "@agentic-office/contracts/render";
 import type { Rect } from "@agentic-office/types";
+import { inOrder, type Drawn } from "../core/pdf/read/bidi.ts";
 import { asDrawn, linesDrawnApart } from "../core/pdf/read/drawn-apart.ts";
-import { placedChars } from "../core/pdf/read/lines.ts";
+import { placedChars, type LineInfo } from "../core/pdf/read/lines.ts";
 import { isGenerated } from "../core/pdf/read/spaces.ts";
 import { displaySize, type PageNode } from "../core/pdf/read/pages.ts";
+import { letterCounts, runsLeft } from "../core/styles/direction.ts";
 import { normal } from "./pages.ts";
 
 /** Points, display space: origin top left, y down. */
@@ -63,6 +65,24 @@ const EDGE = 1;
 
 type Chars = Awaited<ReturnType<EngineDoc["chars"]>>;
 
+/** A line's characters in the order they are read, its blanks between them: Hebrew's and Arabic's from the right. */
+function readIn(l: LineInfo): readonly Drawn[] {
+  let [at, x] = [0, l.rect.x0];
+  const glyphs = l.chars.flatMap(({ c }): Drawn[] => {
+    const blank = l.text.startsWith(c.ch, at) ? "" : " ";
+    at += blank.length + c.ch.length;
+    const own = { ch: c.ch, x0: c.rect.x0, x1: c.rect.x1 };
+    const before = { ch: blank, x0: x, x1: own.x0 };
+    x = own.x1;
+    return blank === "" ? [own] : [before, own];
+  });
+  if (!runsLeft(l.text)) return glyphs;
+  const { left, right } = letterCounts(l.text);
+  return inOrder(glyphs, left > right);
+}
+const textOf = (l: LineInfo): string =>
+  (runsLeft(l.text) ? readIn(l).map((g) => g.ch).join("") : l.text).trim();
+
 /** The visible lines of a page's characters, in the order the converter wrote them. */
 function visibleLines(chars: Chars, node: PageNode) {
   const placed = placedChars(chars, { ...displaySize(node), rotate: node.rotate });
@@ -91,7 +111,7 @@ export async function linedPage(
   const lines = visibleLines(await engine.chars(index), node);
   return {
     page: index + 1,
-    lines: lines.map((l) => l.text.trim()),
+    lines: lines.map(textOf),
     feet: lines.map((l) => l.rect.bottom / h),
     tops: lines.map((l) => l.rect.top / h),
   };
@@ -107,15 +127,13 @@ export async function drawnPage(
   const chars = await engine.chars(index);
   const objects = await engine.objects(index);
   const lines = visibleLines(chars, node).map((l, order) => ({
-    text: l.text.trim(),
+    text: textOf(l),
     rect: l.rect,
     base: l.base,
     order,
     size: l.size,
     xs: Float32Array.from(
-      l.chars.flatMap((p) =>
-        Array.from({ length: normal(p.c.ch).length }, () => [p.c.rect.x0, p.c.rect.x1]).flat(),
-      ),
+      readIn(l).flatMap((g) => Array.from({ length: normal(g.ch).length }, () => [g.x0, g.x1]).flat()),
     ),
   }));
   const cut = chars
