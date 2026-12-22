@@ -83,6 +83,13 @@ describe("a workbook given to Excel", () => {
     });
   });
 
+  it("is said not to open where Excel answered without a word and showed nothing, or wrote no pages", async () => {
+    const shown = mac(["Microsoft Excel"], 'echo "fault 9001 it showed nothing" >&2');
+    expect(await asked(shown.of("Fees.xlsx"), "Fees.xlsx")).toMatchObject({ refusal: { code: "load_failed", detail: expect.stringMatching(/^Microsoft Excel does not open this file: /u) } });
+    const none = mac(["Microsoft Excel"], 'printf "opened\\nwritten\\n" >&2');
+    expect(await asked(none.of("Fees.xlsx"), "Fees.xlsx")).toMatchObject({ refusal: { code: "load_failed", detail: "Microsoft Excel answered that it wrote its pages, and wrote none." } });
+  });
+
   it("is not blamed where Excel opens nothing, a plain file neither, or answers nothing", async () => {
     const stuck = mac(["Microsoft Excel"], '[ -s "$7" ] && printf "fault -9074 An error.\\nstuck\\n" >&2');
     expect(await asked(stuck.of("Fees.xlsx"), "Fees.xlsx")).toMatchObject({

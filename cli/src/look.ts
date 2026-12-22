@@ -7,7 +7,7 @@
 // the values it stores, where LibreOffice would work out its arrays anew or show #NAME? (sheet-look.ts).
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type { OfficeConverter, PageImage } from "@agentic-office/contracts/render";
+import type { OfficeConverter, PageImage, RenderRefusal } from "@agentic-office/contracts/render";
 import { z } from "zod";
 import { pdfiumEngine } from "@agentic-office/runtime/pdf";
 import { holdsRevisions, reviewCount } from "@agentic-office/service/ao";
@@ -180,6 +180,10 @@ function copyNamed(pages: readonly PageImage[]): string[] {
       ];
 }
 
+/** Why the file was not drawn, and where a program did not open it, what may name the cause. */
+const refusedSaid = ({ code, detail }: RenderRefusal, file: string): string =>
+  code === "load_failed" && !/\.pdf$/iu.test(file) ? `${detail.replace(/\.$/u, "")}. ao check "${file}" names what it knows to keep it from opening.` : detail;
+
 /**
  * The file's pages drawn until the call's limit: the conversion has what is left of it, and a page is drawn only
  * while time is left. The pages asked and not drawn are named with the look that draws them.
@@ -238,7 +242,7 @@ export async function aoLook(
     if (!drawn.ok && own !== null)
       return {
         exit: drawn.refusal.code === "deadline" ? 1 : 2,
-        text: `ao look: ${p.name} was not drawn: ${drawn.refusal.detail}`,
+        text: `ao look: ${p.name} was not drawn: ${refusedSaid(drawn.refusal, p.file)}`,
       };
     if (!drawn.ok && drawn.refusal.code === "deadline") {
       const there = pagesThere(dir, shows, (n) => view.pages?.includes(n) ?? true);
@@ -252,7 +256,7 @@ export async function aoLook(
       };
     }
     if (!drawn.ok)
-      return { exit: 2, text: `ao look: ${drawn.refusal.code}: ${drawn.refusal.detail}` };
+      return { exit: 2, text: `ao look: ${drawn.refusal.code}: ${refusedSaid(drawn.refusal, p.file)}` };
     if (own !== null) ownDrew(p, env);
     const { pageCount } = drawn.value;
     mkdirSync(dir, { recursive: true });

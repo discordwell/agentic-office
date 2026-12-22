@@ -36,8 +36,9 @@ interface OfficeApp {
   readonly files: RegExp;
   readonly name: string;
   readonly bundle: string;
-  /** What its scripts call the open files. */
+  /** What its scripts call the open files, and one of them. */
   readonly documents: string;
+  readonly one: string;
   /** A plain file it opens unless it opens nothing. */
   readonly plain: () => Uint8Array;
   /** AppleScript that opens the copy at theCopy, writes the pages of the document theName to thePdf, and closes it. */
@@ -52,6 +53,7 @@ const APPS: readonly OfficeApp[] = [
     name: "Microsoft Word",
     bundle: "com.microsoft.Word",
     documents: "documents",
+    one: "document",
     plain: () => docxStarter("letter"),
     open: "open file name theCopy with read only without add to recent files and confirm conversions",
     write: "save as document theName file name thePdf file format format PDF without add to recent files",
@@ -62,6 +64,7 @@ const APPS: readonly OfficeApp[] = [
     name: "Microsoft Excel",
     bundle: "com.microsoft.Excel",
     documents: "workbooks",
+    one: "workbook",
     plain: xlsxStarter,
     open: "open workbook workbook file name theCopy update links do not update links with read only and ignore read only recommended",
     write: "save workbook as workbook theName filename thePdf file format PDF file format",
@@ -72,6 +75,7 @@ const APPS: readonly OfficeApp[] = [
     name: "Microsoft PowerPoint",
     bundle: "com.microsoft.Powerpoint",
     documents: "presentations",
+    one: "presentation",
     plain: pptxStarter,
     open: "open POSIX file theCopy",
     write: "save presentation theName in (POSIX file thePdf) as save as PDF",
@@ -102,6 +106,8 @@ export const COPY_NAME: RegExp = /ao-look-[0-9a-f]{8}/u;
 
 /** Seconds a program has to say that it is free before it is given a file. */
 const ANSWER_S = 15;
+/** The script's own number for an open that was answered and showed no document. */
+const NOTHING = 9001;
 /** Seconds a script then waits for it, past the look's limit: half an hour. */
 const PATIENCE_S = 1800;
 
@@ -110,8 +116,10 @@ const PATIENCE_S = 1800;
  * put while a program opens a file is taken up in the middle of it, and leaves Word a document with no name to close it
  * by and PowerPoint half open, after which it opens nothing. So nothing is asked meanwhile, and a script that has
  * passed the look's limit goes on, writes nothing and closes its copy. A program that answers nothing is given no file.
- * One that does not open the copy is given a plain file, theCheck, which tells a file it refuses from a program that
- * opens nothing. The copies of looks whose script was killed (old) are closed first. Each step is logged as it ends.
+ * A program may answer an open without a word and show nothing, as Word does with a file it finds damaged, so it is asked
+ * for the document next. One that does not open the copy is given a plain file, theCheck, which tells a file it refuses
+ * from a program that opens nothing. The copies of looks whose script was killed (old) are closed first. Each step is
+ * logged as it ends.
  */
 const officeScript = (a: OfficeApp): string => `
 on run argv
@@ -142,6 +150,11 @@ on run argv
     set theName to wanted
     try
       tell application "${a.name}" to ${a.open}
+      set shown to missing value
+      try
+        tell application "${a.name}" to set shown to name of ${a.one} theName
+      end try
+      if shown is missing value then error "it showed nothing" number ${NOTHING}
       log "opened"
     on error why number n
       log "fault " & n & " " & why
@@ -229,6 +242,8 @@ function whatBecame(app: string, copy: string, ran: Ran, secs: number): RenderRe
   const said = ran.log.split("\n").filter((l) => l !== "");
   const opened = said.includes("opened");
   const fault = said.map((l) => /^fault (-?\d+) (.*)$/u.exec(l)).find((m) => m !== null);
+  if (opened && fault === undefined && said.includes("written"))
+    return { code: "load_failed", detail: `${app} answered that it wrote its pages, and wrote none.` };
   if (opened && fault === undefined)
     return { code: "deadline", detail: `${app} opened it, but too late to write its pages within ${secs} s.` };
   if (ran.late) {
@@ -250,6 +265,8 @@ function whatBecame(app: string, copy: string, ran: Ran, secs: number): RenderRe
       detail: `${app} opens nothing now, not even a plain file of ao's, until the person at this Mac quits it and opens it again.`,
     };
   const [, number, why] = fault ?? [];
+  if (number === String(NOTHING))
+    return { code: "load_failed", detail: `${app} does not open this file: it answered without a word and showed nothing, and opened a plain file of ao's at once` };
   const words = why ?? said.filter((l) => l !== "copied" && l !== "waits").join(" ");
   const detail = !said.includes("copied")
     ? `macOS did not let ao put a copy where ${app} reads files: ${words}`

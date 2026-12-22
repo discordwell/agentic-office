@@ -49,11 +49,15 @@ export function send(
   });
 }
 
+/** The status of a file that did not load (REFUSED_STATUSES). */
+const NOT_OPENED = 422;
+
 /** The refusal an answer that is not a 200 means, or null for a 200. */
 export function refused(answer: TransportAnswer, deadlineMs: number): Refused | null {
   if ("timedOut" in answer) return refuse("deadline", `no answer within ${deadlineMs} ms`);
   if ("unreachable" in answer) return refuse("unreachable", "the converter was not reached");
   if (answer.status === 200) return null;
+  if (answer.status === NOT_OPENED) return refuse("load_failed", "LibreOffice does not open this file");
   const what = `HTTP ${answer.status}, ${answer.bytes.length} bytes of ${answer.contentType ?? "no type"}`;
   // The converter's 503 is its cap on conversions at once: a caller tries again.
   const busy =
