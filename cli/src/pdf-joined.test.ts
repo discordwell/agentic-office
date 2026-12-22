@@ -129,3 +129,36 @@ it("names each bookmark that runs a script or opens a file, and no other", async
   );
   expect((await joined(PLAIN, PLAIN)).said).not.toContain("Bookmarks");
 });
+
+it("says of a renamed field which file's field has its name", async () => {
+  const helv = "/Helv 12 Tf 0 g";
+  const renamed = (said: string): string => said.split("\n").find((l) => l.startsWith("Renamed: ")) ?? "";
+  const { file, said } = await joined(form("Berth", helv, "Helvetica"), form("Berth", helv, "Helvetica"));
+  expect(renamed(said)).toBe(
+    'Renamed: the field "Berth" of "part 2.pdf" is now "Berth 2", as "part 1.pdf" has a field of that name too.',
+  );
+
+  // Pages brought into a file that has the name itself.
+  const order = join(`${file}.ao`, "page-order.md");
+  writeFileSync(order, `${readFileSync(order, "utf8").trimEnd()}\npage 1 of "part 1.pdf"\n`);
+  expect(renamed((await runAo(["save", file], {})).text)).toBe(
+    'Renamed: the field "Berth" of "part 1.pdf" is now "Berth 3", as whole.pdf has a field of that name itself.',
+  );
+});
+
+it("says of a renamed field that another one is computed from a field of its name that did not come", async () => {
+  const box = (name: string, y: number, more = ""): string =>
+    `<< /Type /Annot /Subtype /Widget /FT /Tx /T (${name}) /Rect [200 ${y} 400 ${y + 20}] /P 4 0 R /F 4 ${more} >>`;
+  const sum = '/AA << /C << /S /JavaScript /JS (AFSimple_Calculate\\("SUM", new Array\\("Litres"\\)\\);) >> >>';
+  // `on`: the page's boxes; the first form's "Litres" has none on a page.
+  const slip = (on: string): Source => ({
+    catalog: "/AcroForm << /Fields [6 0 R 7 0 R] /CO [6 0 R] >>",
+    pages: [{ lines: ["Fuel slip"], more: `/Annots [${on}]` }],
+    more: [box("Sum", 600, sum), box("Litres", 640)],
+  });
+  const { said } = await joined(slip("6 0 R"), slip("6 0 R 7 0 R"));
+  expect(said).toContain(
+    'Renamed: the field "Litres" of "part 2.pdf" is now "Litres 2", as the field "Sum" is computed from a field of its name that is not in whole.pdf.',
+  );
+  expect(said).toContain('the field "Sum" of "part 2.pdf" is now "Sum 2", as "part 1.pdf" has a field of that name too.');
+});

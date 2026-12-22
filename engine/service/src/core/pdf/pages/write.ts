@@ -28,9 +28,9 @@ import { copier, numbersFrom, type Copier, type Numbers, type Written } from "./
 import { layerFacts, layersOf, type LayerPart } from "./layers.ts";
 import { formOfResult } from "./form-own.ts";
 import { entriesNow, scriptNow, scriptsOn } from "./names.ts";
-import { fieldTree, hasXfa, inTree, keptFields, type KeptFields } from "./fields.ts";
-import { noLooks, type TakenLooks } from "./form-look.ts";
-import { noNames, type TakenNames } from "./result-names.ts";
+import { fieldTree, hasXfa, inTree, keptFields, type FormsSoFar, type KeptFields } from "./fields.ts";
+import { noLooks } from "./form-look.ts";
+import { noNames } from "./result-names.ts";
 import { bookmarksOf, writeBookmarks, type Bookmarks } from "./outline.ts";
 import { annotsOf, keptAnnots, linkInstead, pageDict, treeNodes, type PageCount } from "./page.ts";
 import { partOf, placePages, slotsOf, type Key, type PagesInput, type PagesRefusal, type Part, type Slot } from "./slots.ts";
@@ -68,7 +68,7 @@ const versionOf = (doc: ObjectDoc): number => Number(headerOf(doc).slice("%PDF-"
 function build(
   part: Part,
   slots: readonly Slot[],
-  ctx: { readonly numbers: Numbers; readonly out: Map<number, Written>; readonly taken: TakenNames; readonly looks: TakenLooks },
+  ctx: { readonly numbers: Numbers; readonly out: Map<number, Written> } & Omit<FormsSoFar, "file">,
 ): Built {
   const doc = part.src.doc;
   const tree = fieldTree(doc);
@@ -78,7 +78,7 @@ function build(
       .flatMap((s) => annotsOf(doc, s.node).flatMap((a) => refOf(a) ?? [])),
   );
   const widgets = new Set([...onPages].filter((w) => inTree(tree, w)));
-  const kept = keptFields(doc, tree, widgets, ctx.taken, ctx.looks);
+  const kept = keptFields(doc, tree, widgets, { ...ctx, file: part.key === "own" ? null : part.src.name });
   const root = rootRef(doc);
   const pagesRoot = dictOf(catalogOf(doc))?.get("Pages") ?? null;
   const cut = new Set([...treeNodes(doc, pagesRoot), ...kept.cut, ...(root === null ? [] : [root])]);

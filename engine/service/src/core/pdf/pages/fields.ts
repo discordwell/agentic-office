@@ -21,7 +21,7 @@ import { fieldScripts } from "../form/actions.ts";
 import { at, catalogOf, resolve, textString } from "../read/index.ts";
 import { keptLook, type KeptLook, type TakenLooks } from "./form-look.ts";
 import { nameNow, namesIn, scriptNow, scriptsOn, type Renames } from "./names.ts";
-import { renamesOf, type TakenNames } from "./result-names.ts";
+import { renamesOf, type TakenBy, type TakenNames } from "./result-names.ts";
 
 interface Node {
   readonly ref: ObjRef;
@@ -90,7 +90,7 @@ export interface KeptFields {
   readonly look: KeptLook | null;
   /** A kept field written with its kept kids only, under a new name, or with the look its own form gives it. */
   instead(ref: ObjRef): PdfValue | null;
-  readonly renamed: readonly { readonly was: string; readonly now: string }[];
+  readonly renamed: readonly { readonly was: string; readonly now: string; readonly takenBy: TakenBy }[];
   /** The names the file's scripts change (result-names.ts). */
   readonly renames: Renames;
   /** The kept fields, by their names in the result, with a script that may name a renamed field in a way ao does not read. */
@@ -113,7 +113,7 @@ function namesInResult(
   doc: ObjectDoc,
   tree: FieldTree,
   nodes: readonly Node[],
-  taken: TakenNames,
+  { file, taken }: Pick<FormsSoFar, "file" | "taken">,
 ): Pick<KeptFields, "renamed" | "renames" | "unread" | "apart"> {
   const kept = new Set(nodes.map((n) => n.ref));
   const fields = new Set(nodes.map((n) => n.name));
@@ -126,12 +126,12 @@ function namesInResult(
   }));
   const gone = namedGone(tree, fields);
   const reads = scripts.flatMap(({ field, js }) => js.flatMap(gone).map((of) => ({ field, of })));
-  const renames = renamesOf({ kept: names, roots: own(tree.roots), fields, reads }, taken);
+  const { renames, takenBy } = renamesOf({ file, kept: names, roots: own(tree.roots), fields, reads }, taken);
   const now = (name: string): string => nameNow(name, renames);
   for (const f of fields) taken.fields.add(now(f));
   const unread = scripts.filter(({ js }) => js.some((x) => !scriptNow(x, renames).sure));
   return {
-    renamed: [...names].flatMap((was) => (now(was) === was ? [] : [{ was, now: now(was) }])),
+    renamed: [...takenBy].map(([was, by]) => ({ was, now: now(was), takenBy: by })),
     renames,
     unread: [...new Set(unread.map(({ field }) => now(field)))],
     apart: nodes.flatMap((n) => {
@@ -141,13 +141,19 @@ function namesInResult(
   };
 }
 
-/** The fields a widget of which is on a kept page, named beside those in `taken` and looking so beside `looks`, which grow. */
+/** What the forms before a file's have taken, which grows by the file's, and the file's name, null for the one written into. */
+export interface FormsSoFar {
+  readonly file: string | null;
+  readonly taken: TakenNames;
+  readonly looks: TakenLooks;
+}
+
+/** The fields a widget of which is on a kept page, named and looking as they can beside the forms before. */
 export function keptFields(
   doc: ObjectDoc,
   tree: FieldTree,
   widgets: ReadonlySet<ObjRef>,
-  taken: TakenNames,
-  looks: TakenLooks,
+  before: FormsSoFar,
 ): KeptFields {
   const kept = new Map<ObjRef, boolean>();
   const isKept = (ref: ObjRef, depth: number): boolean => {
@@ -168,9 +174,9 @@ export function keptFields(
     n.kids.every((k) => tree.nodes.get(k)?.own === null || !tree.nodes.has(k));
   const nodes = [...tree.nodes.values()].filter((n) => kept.get(n.ref) === true);
   const count = nodes.filter((n) => n.own !== null && terminal(n)).length;
-  const names = namesInResult(doc, tree, nodes, taken);
+  const names = namesInResult(doc, tree, nodes, before);
   const cut = new Set([...tree.nodes.keys()].filter((r) => kept.get(r) !== true));
-  const look = roots.length === 0 ? null : keptLook(doc, looks);
+  const look = roots.length === 0 ? null : keptLook(doc, before.looks);
   return {
     roots,
     count,
