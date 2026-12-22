@@ -33,9 +33,25 @@ const said = (exit: Said["exit"], ...lines: readonly string[]): Said => ({ exit,
 type PartsOf = (old: Uint8Array | null, bytes: Uint8Array, env: NodeJS.ProcessEnv, limit: Limit, joined: boolean) => readonly Part[];
 const PARTS_OF: Readonly<Record<FileKind, PartsOf>> = { workbook: bookParts, pptx: deckParts, pdf: pdfParts, docx: wordParts };
 
+const stops = (found: readonly Finding[] | null): boolean => found?.some((f) => f.rank === 0) === true;
+
+/** What a part finds in a file its program stops at, where ids and names may stand twice; null where it cannot be read for them. */
+const readable = async (find: Part): Promise<readonly Finding[] | null> => {
+  try {
+    return await find();
+  } catch {
+    return null;
+  }
+};
+
 /** Each part of the check of `bytes`, against `old` where it is known; one that would begin past the limit does not. */
 export async function* checked(kind: FileKind, old: Uint8Array | null, bytes: Uint8Array, env: NodeJS.ProcessEnv, limit: Limit): AsyncGenerator<Done> {
-  for (const [part, find] of PARTS_OF[kind](old, bytes, env, limit, false).entries()) yield { part, found: limit.left() > 0 ? await find() : null };
+  let stopped = false;
+  for (const [part, find] of PARTS_OF[kind](old, bytes, env, limit, false).entries()) {
+    const found = limit.left() <= 0 ? null : await (stopped ? readable(find) : find());
+    stopped ||= stops(found);
+    yield { part, found };
+  }
 }
 
 /** The same against each document that it was joined from. */
@@ -114,5 +130,5 @@ export async function aoCheck(file: string, { against, values }: CheckAsk, env: 
     done.push(d);
     told(d);
   }
-  return answerOf(p.name, olds.length === 0 ? null : { said: listed(olds.map((o) => o.said)), own: olds.every((o) => o.own === true) }, kind, done, stored, limit.seconds, noAnswerIn(limit));
+  return answerOf(p.name, olds.length === 0 ? null : { said: listed(olds.map((o) => o.said)), own: olds.every((o) => o.own === true) }, kind, done, stored, limit.seconds, noAnswerIn(limit) ?? (done.some((d) => stops(d.found)) ? "the file does not open as it should" : null));
 }

@@ -43,7 +43,8 @@ const OF_THE_OLD = /^(?:gone|look lost|whole look|unlike|unlike others|unjoined)
 
 function ownNow(old: Uint8Array, bytes: Uint8Array, found: readonly Finding[]): Finding[] {
   const own = found.filter((f) => !OF_THE_OLD.test(f.key));
-  if (own.length === found.length) return own;
+  // A deck PowerPoint stops at may have two slides of one id, which ao's own reading takes none of.
+  if (own.length === found.length || found.some((f) => f.rank === 0)) return [...found];
   const [was, now] = [deckSaid(old), deckSaid(bytes)];
   return was !== null && now !== null && isAnother(was, now) ? own : [...found];
 }

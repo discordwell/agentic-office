@@ -17,7 +17,8 @@ import { bookHolding, sheetsNow, type BookRead } from "./book-things.ts";
 import { cellFindings, staleFindings, valueless, type Worked } from "./book-values.ts";
 import { faintFindings } from "./book-faint.ts";
 import { chartFindings } from "./charts-drawn.ts";
-import { MENDED, openFindings, packageFaults } from "./opens.ts";
+import { mendOf, misreadParts } from "./misread.ts";
+import { openFindings, packageFaults } from "./opens.ts";
 import { goneFrom, goneSaid, type Finding, type Thing } from "./things.ts";
 
 /** The sheets of the old workbook that are none of the new one's, each one line for all it held. */
@@ -55,8 +56,8 @@ const bookFaults = (r: BookRead): string[] => [
 function opensFindings(was: BookRead | null, now: BookRead): Finding[] {
   const byAo = new Set(mendedOf(now));
   const fix = (faults: readonly string[]): string =>
-    faults.every((f) => byAo.has(/^[^\s:]+/u.exec(f)?.[0] ?? "")) ? "Open it with ao and save it with any change, which puts that right" : MENDED;
-  return openFindings("Excel", was === null ? null : bookFaults(was), bookFaults(now), fix);
+    faults.every((f) => byAo.has(/^[^\s:]+/u.exec(f)?.[0] ?? "")) ? "Open it with ao and save it with any change, which puts that right" : mendOf(faults);
+  return openFindings("Excel", was === null ? null : bookFaults(was), [...bookFaults(now), ...misreadParts(was?.doc ?? null, now.doc)], fix);
 }
 
 export interface BookChange {

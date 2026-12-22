@@ -11,15 +11,18 @@ import { droppedInMerging, editedOn, goneOf } from "./deck-lines.ts";
 import { lostLooks } from "./deck-lost-looks.ts";
 import { rebuiltFindings } from "./deck-rebuilt.ts";
 import { deckHolding, every, slideName, slideWords, type DeckRead } from "./deck-things.ts";
+import { mendOf, misreadParts } from "./misread.ts";
 import { slidesNow } from "./slide-pairs.ts";
 import { goneFrom, goneSaid, type Finding, type Thing } from "./things.ts";
 
-/** What PowerPoint opens without a word, and many a deck comes with: shapes that share an id, notes that do not lead back to their slide. */
-const OPENS: ReadonlySet<string> = new Set(["deck.shape_id_duplicate", "deck.notes_link_broken"]);
+/** Not said: what PowerPoint opens without a word and many a deck comes with, as shapes that share an id and notes that do not lead back to their slide; and a part of no type, which packageFaults names. */
+const UNSAID: ReadonlySet<string> = new Set(["deck.shape_id_duplicate", "deck.notes_link_broken", "deck.content_type_missing"]);
 const faults = (base: DeckRead, r: DeckRead): string[] => [
   ...packageFaults(r.doc),
-  ...deckPackageStatements(base, r).filter((x) => !OPENS.has(x.kind)).map(deckStatementText),
+  ...deckPackageStatements(base, r).filter((x) => !UNSAID.has(x.kind)).map(deckStatementText),
 ];
+const opensIn = (was: DeckRead | null, now: DeckRead): Finding[] =>
+  openFindings("PowerPoint", was === null ? null : faults(was, was), [...faults(was ?? now, now), ...misreadParts(was?.doc ?? null, now.doc)], mendOf);
 
 /** The arrows of a slide that end at a piece it has not. */
 function looseOn(s: SlideModel): number {
@@ -75,7 +78,7 @@ export function deckChange(was: DeckRead, now: DeckRead, joined = false): Findin
     return ts.filter((t) => !meant(t)).flatMap((t) => left(t, edited));
   });
   const dropped = droppedInMerging(was.deck, now.deck, pairs);
-  return [...openFindings("PowerPoint", faults(was, was), faults(was, now)), ...goneSaid([...gone, ...dropped], joined), ...(joined ? [] : rebuiltFindings(was, now, pairs)), ...chartFindings(was.doc, now.doc), ...looseEnds(now, (s) => before.get(s)), ...besideFindings(now.deck, (s) => before.get(s)), ...lostLooks(was.deck, now.deck, (s) => before.get(s)), ...deckFonts(was, now)];
+  return [...opensIn(was, now), ...goneSaid([...gone, ...dropped], joined), ...(joined ? [] : rebuiltFindings(was, now, pairs)), ...chartFindings(was.doc, now.doc), ...looseEnds(now, (s) => before.get(s)), ...besideFindings(now.deck, (s) => before.get(s)), ...lostLooks(was.deck, now.deck, (s) => before.get(s)), ...deckFonts(was, now)];
 }
 
-export const deckAlone = (now: DeckRead): Finding[] => [...openFindings("PowerPoint", null, faults(now, now)), ...looseEnds(now, () => undefined), ...deckFonts(null, now)];
+export const deckAlone = (now: DeckRead): Finding[] => [...opensIn(null, now), ...looseEnds(now, () => undefined), ...deckFonts(null, now)];
