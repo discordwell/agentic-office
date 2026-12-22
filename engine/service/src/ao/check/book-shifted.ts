@@ -14,7 +14,11 @@ export interface Sheets {
   /** Each old sheet still there, with the sheet it is now. */
   readonly now: ReadonlyMap<SheetModel, SheetModel>;
   readonly rows: (s: SheetModel) => RowMap;
+  readonly cols: (s: SheetModel) => RowMap;
 }
+/** The cell of the new sheet that an old one's is, by its row and column. */
+export const cellNow = (x: Sheets, s: SheetModel, to: SheetModel, row: number, col: number): CellModel | undefined =>
+  to.cells.get(row, x.cols(s).now.get(col) ?? col);
 
 const a1 = (r: Area, sheet: string | null = null): string => formatA1(r, sheet);
 
@@ -44,7 +48,7 @@ function stuckIn(x: Sheets, s: SheetModel, to: SheetModel): Stuck[] {
   return s.cells.rowNumbers().flatMap((r) =>
     s.cells.row(r).flatMap((c): Stuck[] => {
       const row = now.get(r);
-      const cell = c.formula === null || row === undefined ? undefined : to.cells.get(row, c.at.col);
+      const cell = c.formula === null || row === undefined ? undefined : cellNow(x, s, to, row, c.at.col);
       if (c.formula === null || cell?.formula?.stored !== c.formula.stored) return [];
       for (const ref of c.formula.refs) {
         if (ref.kind !== "cell" && ref.kind !== "range") continue;

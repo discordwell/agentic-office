@@ -96,6 +96,39 @@ describe("ao check on a workbook against the workbook as it was", () => {
     expect(await findings(book(pots({ above: 2 })), old)).toEqual([]);
   });
 
+  it("follows cells to the right of a column put in, and takes its heading for no row a total leaves out", async () => {
+    const s = new XSheet("Glazes");
+    s.cols.push({ min: 1, max: 5, width: 14 });
+    s.line(1, 1, [{ v: "Glaze" }, { v: "Sold" }, { v: "Kiln" }, { v: "Price" }, { v: "Takings" }]);
+    for (const [k, name] of ["Celadon", "Tenmoku", "Shino"].entries())
+      s.line(k + 2, 1, [{ v: name }, { v: 10 * (k + 1) }, { v: k + 1 }, { v: 6 }, { f: `B${k + 2}*D${k + 2}`, v: 60 * (k + 1) }]);
+    s.line(5, 1, [{ v: "Total" }, null, null, null, { f: "SUM(E2:E4)", v: 360 }]);
+    const kilns = new XSheet("Kilns");
+    kilns.cols.push({ min: 1, max: 2, width: 14 });
+    kilns.line(1, 1, [{ v: "Third kiln" }, { f: 'COUNTIF(Glazes!C2:C4,"3")', v: 1 }]);
+    expect(await findings(book(s, kilns), book(pots()))).toEqual([]);
+  });
+
+  it("names the text a new sheet shows cut off", async () => {
+    const s = new XSheet("Clay");
+    s.cols.push({ min: 1, max: 2, width: 9 });
+    s.line(1, 1, [{ v: "Stoneware from the pit behind the workshop" }, { v: 12 }]);
+    expect(await findings(book(pots(), s), book(pots()))).toEqual([expect.stringMatching(/^- sheet "Clay", A1: shows its text cut off by the next cell\./u)]);
+  });
+
+  it("takes a form's line that was filled in for the line it was", async () => {
+    const form = (filled: boolean): XSheet => {
+      const s = new XSheet("Return");
+      s.cols.push({ min: 1, max: 2, width: 24 });
+      for (const [k, name] of ["Celadon", "Tenmoku", "Shino", "Total"].entries())
+        s.line(k + 1, 1, filled ? [{ v: name }, k === 3 ? { f: "SUM(B1:B3)", v: 6 } : { v: k + 1 }] : [{ v: name }]);
+      if (filled) s.line(9, 1, [{ v: "Total" }]);
+      return s;
+    };
+    const lines = (n: number): XSheet => ((s) => (s.line(1, 1, [{ v: "Kiln" }, { f: `COUNTA(Return!A${n}:A4)`, v: 3 }]), s))(new XSheet("Kiln"));
+    expect(await findings(book(form(true), lines(2)), book(form(false), lines(2)))).toEqual([]);
+  });
+
   it("says nothing of a workbook saved as it was, and refuses to weigh it against another kind of file", async () => {
     const old = book(pots());
     const same = book(pots());

@@ -6,7 +6,7 @@ import type { SheetModel, WorkbookModel } from "../../core/sml/index.ts";
 import { sheetPackageStatements } from "../../core/checks/sheet-package.ts";
 import type { SheetEdit } from "../xlsx/edits.ts";
 import { editsOf } from "./book-edits.ts";
-import { rowsNow, type RowMap } from "./book-rows.ts";
+import { colsNow, rowsNow, type RowMap } from "./book-rows.ts";
 import { shiftedIn, type Sheets } from "./book-shifted.ts";
 import { bookHolding, sheetsNow, type BookRead } from "./book-things.ts";
 import { cellFindings, staleFindings, valueless, type Worked } from "./book-values.ts";
@@ -45,16 +45,24 @@ export interface BookChange {
   readonly edits: readonly SheetEdit[];
 }
 
+/** Of a sheet with no old one. */
+const NO_ROWS: RowMap = { now: new Map(), moved: false };
+
 /** `was`: the workbook as it was. */
 export function bookChange(was: BookRead, now: BookRead): BookChange {
   const still = sheetsNow(was.model, now.model);
-  const maps = new Map<SheetModel, RowMap>();
-  const rows = (s: SheetModel): RowMap => {
-    const had = maps.get(s) ?? rowsNow(s, still.get(s) ?? s);
-    maps.set(s, had);
-    return had;
+  const each = (find: (s: SheetModel, to: SheetModel) => RowMap): ((s: SheetModel) => RowMap) => {
+    const maps = new Map<SheetModel, RowMap>();
+    return (s) => {
+      const had = maps.get(s) ?? find(s, still.get(s) ?? s);
+      maps.set(s, had);
+      return had;
+    };
   };
-  const x: Sheets = { was: was.model, now: still, rows };
+  const rows = each(rowsNow);
+  const cols = each((s, to) => colsNow(s, to, rows(s)));
+  const x: Sheets = { was: was.model, now: still, rows, cols };
+  const stayed = new Set(still.values());
   return {
     findings: [
       ...openFindings("Excel", bookFaults(was), bookFaults(now)),
@@ -63,14 +71,17 @@ export function bookChange(was: BookRead, now: BookRead): BookChange {
       ...cellFindings(x, now.model),
       ...valueless(was.model, now.model),
     ],
-    edits: [...still].flatMap(([s, to]) => (s.kind === "worksheet" ? editsOf(s, to, rows(s)) : [])),
+    edits: [
+      ...[...still].flatMap(([s, to]) => (s.kind === "worksheet" ? editsOf(s, to, rows(s), cols(s)) : [])),
+      ...now.model.sheets.flatMap((s) => (s.kind === "worksheet" && !stayed.has(s) ? editsOf(null, s, NO_ROWS) : [])),
+    ],
   };
 }
 
 /** A workbook with no old one to go by: what is wrong in itself, as though all of it had just been written. */
 export const bookAlone = (now: BookRead): BookChange => ({
   findings: [...openFindings("Excel", null, bookFaults(now)), ...valueless(null, now.model)],
-  edits: now.model.sheets.flatMap((s) => (s.kind === "worksheet" ? editsOf(null, s, { now: new Map(), moved: false }) : [])),
+  edits: now.model.sheets.flatMap((s) => (s.kind === "worksheet" ? editsOf(null, s, NO_ROWS) : [])),
 });
 
 /** `worked`: the formulas whose stored value is not the engine's (calc/stale.ts). */

@@ -6,7 +6,7 @@ import { shownText } from "../../core/regions/index.ts";
 import type { CellModel, SheetModel, WorkbookModel } from "../../core/sml/index.ts";
 import { areasOf } from "../xlsx/areas.ts";
 import { unvalued } from "../xlsx/unvalued.ts";
-import type { Sheets } from "./book-shifted.ts";
+import { cellNow, type Sheets } from "./book-shifted.ts";
 import { cut, listed, type Finding } from "./things.ts";
 
 const NAMED = 3;
@@ -23,16 +23,17 @@ interface Pair {
 
 const textOf = (c: CellModel): string => (c.input.kind === "text" ? c.input.s : "");
 /** Whether a row still has one of the words it had, or never had any: the cells of another row are not these ones changed. */
-function sameRow(was: SheetModel, now: SheetModel, r: number, to: number): boolean {
+function sameRow(x: Sheets, was: SheetModel, now: SheetModel, r: number, to: number): boolean {
   const words = was.cells.row(r).filter((c) => textOf(c) !== "");
-  return words.length === 0 || words.some((c) => textOf(now.cells.get(to, c.at.col) ?? c) === textOf(c) && now.cells.get(to, c.at.col) !== undefined);
+  const is = (c: CellModel): CellModel | undefined => cellNow(x, was, now, to, c.at.col);
+  return words.length === 0 || words.some((c) => textOf(is(c) ?? c) === textOf(c) && is(c) !== undefined);
 }
 
 function pairs(x: Sheets, s: SheetModel, to: SheetModel): Pair[] {
   return [...x.rows(s).now].flatMap(([r, row]) =>
-    sameRow(s, to, r, row)
+    sameRow(x, s, to, r, row)
       ? s.cells.row(r).flatMap((old): Pair[] => {
-          const now = to.cells.get(row, old.at.col);
+          const now = cellNow(x, s, to, row, old.at.col);
           return now === undefined ? [] : [{ old, now }];
         })
       : [],

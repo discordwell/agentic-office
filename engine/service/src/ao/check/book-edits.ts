@@ -2,6 +2,7 @@
 // rows put in and taken out of each sheet, and each cell that holds something else than it did.
 import { columnLetters, formatA1, type ValueInput } from "@agentic-office/types";
 import type { CellModel, SheetModel } from "../../core/sml/index.ts";
+import { anchored } from "../xlsx/changed.ts";
 import type { From, SheetEdit } from "../xlsx/edits.ts";
 import type { RowMap } from "./book-rows.ts";
 
@@ -44,11 +45,36 @@ function gaps(rows: RowMap, filled: ReadonlySet<number>): Gap[] {
   });
 }
 
+/** The columns put in and taken out, by where those that stayed stand. */
+function columnMoves(sheet: string, cols: RowMap): SheetEdit[] {
+  if (!cols.moved) return [];
+  const kept: [number, number][] = [[0, 0], ...[...cols.now].toSorted(([a], [b]) => a - b)];
+  return kept.slice(1).flatMap(([c, to], k): SheetEdit[] => {
+    const [c0, to0] = kept[k] ?? [0, 0];
+    const more = to - to0 - (c - c0);
+    if (more === 0) return [];
+    if (more < 0) return [{ kind: "delete", sheet, axis: "cols", first: c0 + 1, last: c0 - more, from: NOWHERE }];
+    const none = { values: null, header: null, formula: null, numberFormat: null, from: NOWHERE };
+    return [{ kind: "insert", sheet, axis: "cols", after: c - 1, count: more, ...none }];
+  });
+}
+
+/** A column of the new sheet that was put in, as its insert's own lines name it; null for one that was there. */
+function columnPut(col: number, moves: readonly SheetEdit[]): { readonly col: number; readonly after: number } | null {
+  for (const m of moves) {
+    if (m.kind !== "insert" || m.axis !== "cols") continue;
+    const from = anchored(m.after, "cols", moves);
+    if (col > from && col <= from + m.count) return { col: col - from + m.after, after: m.after };
+  }
+  return null;
+}
+
 /** `was`: the sheet as it was, null for a new one. Addresses are those of the old sheet, as a folder's lines give them. */
-export function editsOf(was: SheetModel | null, now: SheetModel, rows: RowMap): SheetEdit[] {
+export function editsOf(was: SheetModel | null, now: SheetModel, rows: RowMap, cols: RowMap = { now: new Map(), moved: false }): SheetEdit[] {
   const sheet = now.name;
+  const colWas = new Map([...cols.now].map(([c, to]) => [to, c] as const));
   const filled = new Set(now.cells.rowNumbers().filter((r) => now.cells.row(r).some((c) => heldBy(c) !== null)));
-  const moves: SheetEdit[] = [];
+  const moves: SheetEdit[] = columnMoves(sheet, cols);
   const put = new Set<number>();
   for (const g of gaps(rows, filled)) {
     if (g.more < 0) {
@@ -74,9 +100,12 @@ export function editsOf(was: SheetModel | null, now: SheetModel, rows: RowMap): 
     for (const c of now.cells.row(n)) {
       const value = heldBy(c);
       const row = old ?? n - shift;
-      if (value === null || same(value, heldBy(was?.cells.get(row, c.at.col)))) continue;
-      const at = formatA1({ top: row, bottom: row, left: c.at.col, right: c.at.col }, null);
-      sets.push({ kind: "set", sheet, at, value, expect: null, departure: false, from: NOWHERE });
+      const put = columnPut(c.at.col, moves);
+      const col = put?.col ?? colWas.get(c.at.col) ?? c.at.col;
+      if (value === null || (put === null && same(value, heldBy(was?.cells.get(row, col))))) continue;
+      const at = formatA1({ top: row, bottom: row, left: col, right: col }, null);
+      const under = put === null ? {} : { under: { axis: "cols" as const, after: put.after } };
+      sets.push({ kind: "set", sheet, at, value, expect: null, departure: false, ...under, from: NOWHERE });
     }
   }
   return [...moves, ...sets];

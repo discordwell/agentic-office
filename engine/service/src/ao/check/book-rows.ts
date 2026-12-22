@@ -1,5 +1,6 @@
-// Which row of a changed workbook's sheet each row of the old one is, by the words and typed values of its cells: a row
-// put in above it makes it no other row. Rows with nothing of their own to tell them by go with the row above.
+// Which row and column of a changed workbook's sheet each of the old one's is, by the words and typed values of its
+// cells: a row put in above it makes it no other row. Those with nothing of their own to tell them by go with the one
+// before.
 import type { CellModel, SheetModel } from "../../core/sml/index.ts";
 
 /** What a cell holds that a change elsewhere leaves alone: a typed value; a formula only that it is one. */
@@ -37,6 +38,13 @@ export interface RowMap {
   readonly moved: boolean;
 }
 
+/** Whether a row still stands on its own number, with all it held and maybe more: a form's line that was filled in. */
+function stays(was: SheetModel, now: SheetModel, r: number): boolean {
+  const cells = was.cells.row(r).filter((c) => signOf(c) !== "");
+  const is = (c: CellModel): CellModel | undefined => now.cells.get(r, c.at.col);
+  return cells.some((c) => signOf(c) !== "=") && cells.every((c) => signOf(is(c) ?? c) === signOf(c) && is(c) !== undefined);
+}
+
 export function rowsNow(was: SheetModel, now: SheetModel): RowMap {
   const [old, own] = [signs(was), signs(now)];
   const [oldAlone, ownAlone] = [alone(old), alone(own)];
@@ -44,7 +52,7 @@ export function rowsNow(was: SheetModel, now: SheetModel): RowMap {
   let last = 0;
   // Pairs that keep their order: a sorted sheet's rows are others, not moved ones.
   for (const [r, sign] of old) {
-    const to = oldAlone.get(sign) === r ? ownAlone.get(sign) : undefined;
+    const to = stays(was, now, r) ? r : oldAlone.get(sign) === r ? ownAlone.get(sign) : undefined;
     if (to !== undefined && to !== null && to > last) {
       out.set(r, to);
       last = to;
@@ -58,4 +66,58 @@ export function rowsNow(was: SheetModel, now: SheetModel): RowMap {
     else if (own.has(r + down) && !taken.has(r + down)) out.set(r, r + down);
   }
   return { now: out, moved: [...out].some(([r, to]) => r !== to) };
+}
+
+/** Rows whose cells tell the columns apart; a sheet's first ones hold its headings. */
+const ROWS = 200;
+/** A sheet wider than this is taken to have its columns where they were. */
+const WIDEST = 120;
+
+/** What a column's cells hold, by the row of the new sheet each stands in. */
+function columnSigns(s: SheetModel, rowOf: (r: number) => number | undefined): Map<number, Map<number, string>> {
+  const out = new Map<number, Map<number, string>>();
+  for (const r of s.cells.rowNumbers().slice(0, ROWS)) {
+    const row = rowOf(r);
+    if (row === undefined) continue;
+    for (const c of s.cells.row(r)) {
+      const sign = signOf(c);
+      if (sign !== "" && sign !== "=") out.set(c.at.col, (out.get(c.at.col) ?? new Map<number, string>()).set(row, sign));
+    }
+  }
+  return out;
+}
+
+const shared = (a: ReadonlyMap<number, string> | undefined, b: ReadonlyMap<number, string> | undefined): number =>
+  a === undefined || b === undefined ? 0 : [...a].filter(([r, sign]) => b.get(r) === sign).length;
+
+/** Each old column with the column it is now, in their order, so that the most cells stand under their own. */
+export function colsNow(was: SheetModel, now: SheetModel, rows: RowMap): RowMap {
+  const old = columnSigns(was, (r) => rows.now.get(r));
+  const own = columnSigns(now, (r) => r);
+  const [from, to] = [[...old.keys()].toSorted((a, b) => a - b), [...own.keys()].toSorted((a, b) => a - b)];
+  const stayed = from.every((c) => shared(old.get(c), own.get(c)) * 2 >= (old.get(c)?.size ?? 0));
+  if (stayed || from.length > WIDEST || to.length > WIDEST) return { now: new Map(from.map((c) => [c, c])), moved: false };
+  const best: number[][] = [Array.from({ length: to.length + 1 }, () => 0)];
+  const at = (i: number, j: number): number => best[i]?.[j] ?? 0;
+  const like = (i: number, j: number): number => shared(old.get(from[i - 1] ?? 0), own.get(to[j - 1] ?? 0));
+  for (let i = 1; i <= from.length; i++) {
+    const row = [0];
+    best.push(row);
+    for (let j = 1; j <= to.length; j++) row.push(Math.max(at(i - 1, j), row[j - 1] ?? 0, at(i - 1, j - 1) + like(i, j)));
+  }
+  const out = new Map<number, number>();
+  for (let [i, j] = [from.length, to.length]; i > 0 && j > 0; ) {
+    const n = like(i, j);
+    if (n > 0 && at(i, j) === at(i - 1, j - 1) + n) out.set(from[--i] ?? 0, to[--j] ?? 0);
+    else if (at(i, j) === at(i - 1, j)) i--;
+    else j--;
+  }
+  const taken = new Set(out.values());
+  let across = 0;
+  for (let c = 1; c <= (was.used?.right ?? 0); c++) {
+    const is = out.get(c);
+    if (is !== undefined) across = is - c;
+    else if (!taken.has(c + across)) out.set(c, c + across);
+  }
+  return { now: out, moved: [...out].some(([c, is]) => c !== is) };
 }
