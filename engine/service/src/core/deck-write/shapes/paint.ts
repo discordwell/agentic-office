@@ -163,6 +163,14 @@ export function drawnRgb(w: DeckWork, slide: SlideModel, c: ColorValue): string 
   return colors === null || map === null ? null : drawColor(c, { theme: colors, map }).rgb;
 }
 
+/** The least contrast at which a card is seen on the slide it stands on. */
+const SEEN = 1.25;
+/** Whether a fill is seen on the slide's background; true where either is no one colour. */
+export function showsOn(w: DeckWork, slide: SlideModel, fill: Paint): boolean {
+  const [own, under] = [rgbOf(w, slide, fill), backgroundOf(w, slide)];
+  return own === null || under === null || contrast(own, under) >= SEEN;
+}
+
 /**
  * Whether words of `pt` points in a colour as the file writes it read on the slide's background; true where that is no
  * one colour.

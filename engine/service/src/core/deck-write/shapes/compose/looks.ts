@@ -7,7 +7,7 @@ import { houseFloor } from "../../../pieces/house.ts";
 import { effectiveRun, type SlideModel } from "../../../pml/index.ts";
 import type { Placed } from "../../content-area.ts";
 import type { DeckWork } from "../../work.ts";
-import { onDark, textOn, type Paint } from "../paint.ts";
+import { onDark, showsOn, textOn, type Paint } from "../paint.ts";
 
 /** Sizes in points at scale 1; the scale runs from SCALES' last to its first. Text at 1 is 15 pt. */
 export const BASE = {
@@ -99,7 +99,9 @@ const ON_DARK: Readonly<Record<PieceTone, Paint>> = {
 
 export function toneOf(w: DeckWork, slide: SlideModel, tone: PieceTone): Tone {
   const night = onDark(w, slide);
-  const fill = (night ? ON_DARK : FILLS)[tone];
+  const own = (night ? ON_DARK : FILLS)[tone];
+  // On a field of accent1, or of a colour near it, a card in accent1 is none: there it is a light one.
+  const fill: Paint = night && !showsOn(w, slide, own) ? { ref: "bg2" } : own;
   const onFill = textOn(w, slide, fill);
   const dark = onFill !== "none" && onFill.ref === "bg1";
   const line: Paint | null = tone === "plain" && !night ? { ref: "tx1", mod: "faint" } : "none";

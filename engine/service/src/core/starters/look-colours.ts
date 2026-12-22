@@ -220,6 +220,15 @@ export function coloursOf(first: string, second: string | null): LookColours | n
   };
 }
 
+/** The least contrast at which a shape in accent1 is seen on the title slide's field. */
+const PARTED = 1.25;
+/** Where a theme's dark field and its accent1 are nearly one colour: the slot to change and what to, as a look has it. */
+export function onePair(dark: string, mid: string): { readonly slot: "dk2" | "accent1"; readonly hex: string } | null {
+  if (contrast(dark, mid) >= PARTED) return null;
+  const m = mainOf(dark);
+  return m.dark === dark ? { slot: "accent1", hex: m.mid } : { slot: "dk2", hex: mainOf(mid).dark };
+}
+
 /** Words for a colour that are not the look's own, each with the one of its own it is nearest, as a main or a second. */
 const NEAREST: Readonly<Record<string, readonly [main: MainWord, second: SecondWord]>> = {
   "dark blue": ["navy", "sky"],

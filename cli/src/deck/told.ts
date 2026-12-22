@@ -32,6 +32,7 @@ import { lookalikeLines } from "./lookalike.ts";
 import { MASTER_MD } from "./master-text.ts";
 import { mastersTold } from "./master-told.ts";
 import { MAY_STAY } from "./one-line.ts";
+import { onePairByTheme } from "./one-pair.ts";
 import { drawingsPlaced } from "./made-drawing.ts";
 import { placedLines, placedPieces } from "./placed.ts";
 import { chartBooks, chartReadback, namesMoved } from "./readback.ts";
@@ -113,7 +114,7 @@ export function told(
   const asked = sidesAsked(onPieces, own);
   const sent = { ...x.sent, written: asked.written };
   const said = asked.flags.filter((f) => !saysUntitled(f.line, layout.base, x.fresh));
-  const once = spaceOnce(x.failed.length > 0 ? [] : [...faintByTheme(base, layout), ...said], bands);
+  const once = spaceOnce(x.failed.length > 0 ? [] : [...faintByTheme(base, layout), ...onePairByTheme(base, layout), ...said], bands);
   // After a new slide size, the pieces the layouts refit are the size's lines' to name.
   const sized = x.failed.length > 0 ? [] : sizedLines(base, layout, sent.written);
   const now = (f: string): string => textIn(p, f);
