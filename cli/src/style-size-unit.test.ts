@@ -54,11 +54,11 @@ describe("a style's size typed with its unit", () => {
   });
 });
 
-it("a size typed with no font is refused with the font it goes with", async () => {
+it("a size typed with no font is the size of the font the style has", async () => {
   const file = await saved();
   const out = await typed(file, "20 pt · 8 pt after");
-  expect(out.exit, out.text).toBe(1);
-  expect(out.text).toContain("its size goes with its font, as Calibri 20.");
+  expect(out.exit, out.text).toBe(0);
+  expect(normal(file)).toContain("Calibri 20 · 8 pt after");
 });
 
 it("an indent typed on a style's line is refused by its name, not read as a font of 18 pt", async () => {
