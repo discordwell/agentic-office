@@ -136,7 +136,7 @@ describe("a line under a chart that is none of its lines", () => {
     expect({ exit: again.exit, labels: sizes(file).labels }, again.text).toEqual({ exit: 0, labels: [16] });
   });
 
-  it.each(["gridlines: none", "y axis: hidden", "data labels: off"])("a setting no save has, `%s`, is told what a chart takes, not to go in a text box", async (line) => {
+  it.each(["tick marks: outside", "y axis: hidden", "gap width: 40"])("a setting no save has, `%s`, is told what a chart takes, not to go in a text box", async (line) => {
     const { exit, text } = await charted("a new slide's placeholder", `  ${line}\n`);
     expect(exit, text).toBe(1);
     const said = text.split("\n").find((l) => l.includes(`"${line}"`)) ?? "";

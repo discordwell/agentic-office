@@ -61,19 +61,19 @@ describe("a chart series named by a reference to no cell", () => {
   it("is laid out as the text it shows, and its line copied as shown adds the chart again", async () => {
     const file = fallow("Acreage", true);
     expect((await runAo(["open", file], NO_RENDERER)).exit).toBe(0);
-    expect(chartLine(file)).toMatch(/ · series Furrow!B2:B5 named "Furrows"$/u);
+    expect(chartLine(file)).toMatch(/ · series Furrow!B2:B5 named "Furrows"(?: ·|$)/u);
     moved(file, "D8:K20");
     const saved = await runAo(["save", file], NO_RENDERER);
     expect(saved.exit).toBe(0);
     expect(saved.text).not.toMatch(/Not written|no address/u);
-    expect(chartLine(file)).toMatch(/^chart 1: column "Furrows by selion" · at D8:K20 · .*named "Furrows"$/u);
+    expect(chartLine(file)).toMatch(/^chart 1: column "Furrows by selion" · at D8:K20 · .*named "Furrows"(?: ·|$)/u);
     expect(chartXmlOf(file)).toMatch(/<c:tx><c:v>Furrows<\/c:v><\/c:tx>/u);
   });
 
   it("with no text kept beside it, is laid out as the reference's own words", async () => {
     const file = fallow("Acreage", false);
     expect((await runAo(["open", file], NO_RENDERER)).exit).toBe(0);
-    expect(chartLine(file)).toMatch(/ named "Acreage"$/u);
+    expect(chartLine(file)).toMatch(/ named "Acreage"(?: ·|$)/u);
     moved(file, "D8:K20");
     const saved = await runAo(["save", file], NO_RENDERER);
     expect(saved.exit).toBe(0);
@@ -99,6 +99,6 @@ describe("a chart series named by a reference to no cell", () => {
   it("from a cell is laid out as that cell, as before", async () => {
     const file = fallow("Furrow!$B$1", false);
     expect((await runAo(["open", file], NO_RENDERER)).exit).toBe(0);
-    expect(chartLine(file)).toMatch(/ named Furrow!B1$/u);
+    expect(chartLine(file)).toMatch(/ named Furrow!B1(?: ·|$)/u);
   });
 });

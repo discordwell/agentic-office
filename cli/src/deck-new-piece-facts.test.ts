@@ -120,7 +120,7 @@ describe("a new chart written under a slide's title", () => {
 
   it("keeps a line it cannot write under the chart, in place of the chart's own, never under the title", async () => {
     const file = await deckWith("Nets by quay");
-    const lines = [...CHART, "  category axis title: Slipway"];
+    const lines = [...CHART, "  tick marks: outside"];
     lines[2] = '  series "2034": 14 · 22 · 9 · colour reddish';
     addedAfter(file, 2, "Nets by quay", lines);
     const first = await ao("save", file);
@@ -129,7 +129,7 @@ describe("a new chart written under a slide's title", () => {
     expect({
       first: head(first.text),
       series: chart.filter((l) => l.startsWith("  series ")),
-      axis: chart.filter((l) => l.includes("axis title")),
+      kept: chart.filter((l) => l.includes("tick marks")),
       second: second.text.includes("Nets by quay"),
       title: blockOf(file, 2, /^\{[a-z0-9]+\} title /u).slice(1),
     }).toEqual({
@@ -138,7 +138,7 @@ describe("a new chart written under a slide's title", () => {
         '  series "2034": 14 · 22 · 9 · colour reddish',
         '  series "2035": 17 · 19 · 12 · colour accent5',
       ],
-      axis: ["  category axis title: Slipway"],
+      kept: ["  tick marks: outside"],
       second: false,
       title: [expect.stringMatching(/^ {2}\{[a-z0-9]+\} Nets by quay$/u)],
     });
