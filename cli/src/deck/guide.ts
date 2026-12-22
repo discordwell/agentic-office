@@ -78,7 +78,7 @@ const FORMS: readonly GuideLine[] = [
       "- `pieces · row` (or `column`, `grid 3`, `timeline`; `· join arrow`; `· beside`: beside the new block above it), then one `- ` item a piece, each with lines `label:`, `stat:`, `heading:`, `text:` (in written order; a timeline step's date is its `heading:`, first), `icon:` (a Lucide name), `number:`, `badge:`, `chip:`, `tone:` (tint, plain, dark, accent, none) or `bar: 3 Now · 5 Target`: cards and steps at one scale, their text 14 pt or the deck's cards' size.",
     ),
     advice(
-      " Words that do not fit take fewer words a card, two slides or a table; the notes hold what the presenter says.",
+      " Words that do not fit take fewer words a card, two slides or a table; the notes hold what the presenter says beyond the slide, in whole sentences: the reason, an example, the answer to a likely question.",
     ),
   ),
   fact(
