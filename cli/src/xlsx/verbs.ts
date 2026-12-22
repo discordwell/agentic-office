@@ -234,7 +234,7 @@ function answered(
       ...wentInto(s.now, after.layout, written),
       ...filterShort(s.now.model, after.layout, written),
       ...marksSaid(p.file, s.now.model, after.layout.model),
-      ...goneSheets(p.file, s.now.model, written),
+      ...goneSheets(p.file, s.now.model, after.layout.model, written),
     ],
     sent,
     before: s.now.model,

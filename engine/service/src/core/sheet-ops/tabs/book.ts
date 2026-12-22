@@ -160,15 +160,10 @@ export function goneWith(doc: OpenDocument, sheet: PartName): PartName[] {
   return out;
 }
 
-/**
- * The sheet that takes the tab of the one at `at` when it goes: the next visible sheet, else the one before, as
- * Excel does when a sheet is hidden. Its position before the delete.
- */
-function nextVisible(model: WorkbookModel, at: number): number {
-  const ok = (i: number): boolean => i !== at && model.sheets[i]?.state === "visible";
-  for (let i = at + 1; i < model.sheets.length; i++) if (ok(i)) return i;
-  for (let i = at - 1; i >= 0; i--) if (ok(i)) return i;
-  return at;
+/** The sheet the workbook opens on when the open one, at `at`, goes: the first visible one. Its position before the delete. */
+function firstVisible(model: WorkbookModel, at: number): number {
+  const first = model.sheets.findIndex((s, i) => i !== at && s.state === "visible");
+  return first < 0 ? at : first;
 }
 
 function activeTab(b: Book): number {
@@ -205,7 +200,7 @@ export function deletedBook(
   const el = b.sheets[at];
   const rid = el === undefined ? null : attr(b.t, el, (n) => n.endsWith(":id"));
   if (el === undefined || rid === null) throw new RangeError(`no <sheet> for sheet ${String(key)}`);
-  const heir = nextVisible(model, at);
+  const heir = firstVisible(model, at);
   const moved = (k: number): number => (k > at ? k - 1 : k);
   const splices: XmlSplice[] = [
     { ...elementRange(b.t, el), text: "" },

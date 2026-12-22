@@ -21,6 +21,7 @@ import {
   type Waiting,
 } from "@agentic-office/service/ao/xlsx";
 import { isScratch } from "../working.ts";
+import { chartsWithout, goingSheets, looksWithout, withoutSheets } from "./going.ts";
 import { sheetPath, type WorkbookLayout } from "./layout.ts";
 import { sheetFiles } from "./sheet-files.ts";
 
@@ -87,6 +88,8 @@ export function collectEdits(
   const bookText = changed.includes("book.md") ? now("book.md") : null;
   const book =
     bookText === null ? null : bookEdits(layout.book, used, bookText, sheetFiles(layout, now));
+  const going = goingSheets(book?.edits ?? []);
+  const gone = new Set([...going].map(sheetPath));
   const known = new Set([...layout.sheets.values()].map((s) => s.name));
   const renamed = new Map([...renamesOf(book?.edits ?? [])].filter(([to]) => !known.has(to)));
   // A renamed sheet's file under its new name, moved or copied there: the old file's layout, by its new path.
@@ -116,7 +119,7 @@ export function collectEdits(
     });
   }
   for (const path of changed) {
-    if (isScratch(path) || movedFrom.has(path)) continue;
+    if (isScratch(path) || movedFrom.has(path) || gone.has(path)) continue;
     const text = now(path);
     const sheet = layout.sheets.get(path);
     const move = moved.get(path);
@@ -130,8 +133,9 @@ export function collectEdits(
       waits.push(...book.waits);
     }
     else if (path === "format.md")
-      take(looksEdits(layout.looks, underLaidOut(text, renamed), layout.model));
-    else if (path === "charts.md") take(chartsEdits(layout.charts, underLaidOut(text, renamed)));
+      take(looksEdits(looksWithout(layout.looks, going), withoutSheets(underLaidOut(text, renamed), going), layout.model));
+    else if (path === "charts.md")
+      take(chartsEdits(chartsWithout(layout.charts, going), withoutSheets(underLaidOut(text, renamed), going)));
     else if (move !== undefined) {
       const name = move.base.name;
       take(sheetEdits(path, name, move.base, text, roundedOf(layout.model, name)));
