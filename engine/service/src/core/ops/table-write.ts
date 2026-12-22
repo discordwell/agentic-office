@@ -27,7 +27,7 @@ import type { Place } from "./place.ts";
 import { ownColumns, placedAfter, wideCells } from "./table-across.ts";
 import { columnSlot } from "./table-column.ts";
 import { formatFor, runsOf } from "./marked.ts";
-import { cellProps, gridMarkup, spanMarkup } from "./table-props.ts";
+import { cellProps, downMarkup, gridMarkup, spanMarkup } from "./table-props.ts";
 import type { TableFormatPlan } from "./table-format.ts";
 import { widthsOf, type ColumnsPlan, type RowsPlan, type TablePlan } from "./table-insert.ts";
 import type { TableMovePlan } from "./table-move.ts";
@@ -203,7 +203,7 @@ function writeColumns(w: Writer, n: Named, splices: XmlSplice[], plan: ColumnsPl
       const props = cellProps(
         n,
         slot.cell.w.at,
-        `${size === undefined ? "" : newWidth(n, slot.cell.w.at, size)}${spanMarkup(n, slot.cell.w.at, span)}`,
+        `${size === undefined ? "" : newWidth(n, slot.cell.w.at, size)}${spanMarkup(n, slot.cell.w.at, span)}${downMarkup(n, slot.cell.w.at, plan.merges?.[c]?.[k] ?? null)}`,
         plan.looks[c]?.fills?.[k] ?? null,
       );
       const made = cellInsertion(
@@ -308,6 +308,7 @@ function writeTable(w: Writer, n: Named, splices: XmlSplice[], plan: TablePlan):
     plan.fills ?? [],
     plan.copies,
     covered,
+    plan.merges,
   );
   const tight = plan.look.heights?.every((h) => h?.rule === "exact") === true;
   placeTable(w, n, splices, plan, s.text, tight, mint, (place) => {

@@ -90,6 +90,13 @@ export function tableBlockProblem(b: NewBlock, index: number, width: number): Re
       `cell ${(lone % width) + 1} of row ${Math.floor(lone / width) + 1} has words or none before it`,
       "an empty cell after another of its row",
     );
+  const over = b.merges?.findIndex((m, k) => m === "continue" && (k < width || (rows.flat()[k] ?? "") !== ""));
+  if (over !== undefined && over >= 0)
+    return issue(
+      `ops[${index}].blocks[0].merges`,
+      `cell ${(over % width) + 1} of row ${Math.floor(over / width) + 1} has words or none above it`,
+      "an empty cell under another of its column",
+    );
   if (b.heights !== undefined && b.heights.length !== rows.length)
     return issue(
       `ops[${index}].blocks[0].heights`,

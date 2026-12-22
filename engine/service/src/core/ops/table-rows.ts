@@ -75,17 +75,25 @@ function madeCells(like: GridRow, covered: readonly boolean[]): MadeCell[] {
   return out;
 }
 
-/** Each new cell's place in a vertical merge: it goes on with the one the row below it goes on with. */
+/**
+ * Each new cell's place in a vertical merge: the one `asked` for it (NewBlock.merges), else it goes on with the one the
+ * row below it goes on with.
+ */
 function mergesOf(
   next: GridRow | undefined,
   cells: readonly { readonly column: number; readonly span: number }[],
   texts: readonly string[],
+  asked: readonly Merge[],
   path: string,
 ): Found<Merge[]> {
   const merges: Merge[] = [];
   for (const [k, cell] of cells.entries()) {
     const under = next?.cells.find((s) => s.column === cell.column && s.span === cell.span);
-    const continues = under?.w.vmerge === "continue";
+    if (asked[k] === "restart") {
+      merges.push("restart");
+      continue;
+    }
+    const continues = asked[k] === "continue" || under?.w.vmerge === "continue";
     if (continues && (texts[k] ?? "") !== "")
       return refuse(
         issue(
@@ -105,6 +113,7 @@ function acrossShape(
   next: GridRow | undefined,
   given: readonly string[],
   covered: readonly boolean[],
+  asked: readonly Merge[],
   path: string,
 ): Found<Pick<PlannedRow, "texts" | "gone" | "merges" | "made">> {
   const last = like.cells.at(-1);
@@ -119,7 +128,7 @@ function acrossShape(
     return refuse(wrong("a covered cell with words or none before it", "an empty cell after another"));
   const made = madeCells(like, covered);
   const texts = given.filter((_, k) => covered[k] !== true);
-  const merges = mergesOf(next, made, texts, path);
+  const merges = mergesOf(next, made, texts, asked.filter((_, k) => covered[k] !== true), path);
   if (!merges.ok) return merges;
   const cut = next?.cells.some(
     (s) => s.w.vmerge === "continue" && !made.some((m) => m.column === s.column && m.span === s.span),
@@ -135,7 +144,7 @@ export function rowShapes(
   like: GridRow,
   given: readonly string[],
   path: string,
-  { body, covered }: Pick<NewBlock, "body" | "covered"> = {},
+  { body, covered, merges: asked = [] }: Pick<NewBlock, "body" | "covered" | "merges"> = {},
 ): Found<PlannedRow> {
   const { above, below } = sides(t, at, where);
   const shownAbove = above.filter((r) => r.anchor !== null);
@@ -147,7 +156,7 @@ export function rowShapes(
       : shownAbove.every((r) => r.w.header) && (shownBelow === undefined || shownBelow.w.header));
   const rest = { like, header, ...(body === true ? { body } : {}) };
   if (covered !== undefined) {
-    const across = acrossShape(like, below[0], given, covered, path);
+    const across = acrossShape(like, below[0], given, covered, asked, path);
     return across.ok ? found({ ...across.value, ...rest }) : across;
   }
   const gone = like.cells.map((s) => s.w.mark?.kind === "del");
@@ -161,6 +170,6 @@ export function rowShapes(
       ),
     );
   const texts = spread(gone, given, "");
-  const merges = mergesOf(below[0], like.cells, texts, path);
+  const merges = mergesOf(below[0], like.cells, texts, spread(gone, asked, null), path);
   return merges.ok ? found({ texts, gone, merges: merges.value, ...rest }) : merges;
 }

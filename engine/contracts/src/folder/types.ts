@@ -270,6 +270,8 @@ export type FolderChange =
       readonly cellsLike?: readonly (AnchorId | "plain" | null)[];
       /** The new cells the cell before each covers, as NewBlock.covered. */
       readonly covered?: readonly boolean[];
+      /** The new cells merged down their columns, as NewBlock.merges. */
+      readonly merges?: readonly ("restart" | "continue" | null)[];
       /** A new row's height its line writes, as NewBlock.heights; absent: the row it copies'. */
       readonly heights?: readonly (RowHeight | null)[];
       /** The field tokens the new cells copy, each a copy of a field of the body (NewBlock.fields). */

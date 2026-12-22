@@ -90,8 +90,18 @@ function columnWords(
   const made = after.filter((a) => !before.some((b) => same(a, b)));
   const undone = before.filter((b) => !after.some((a) => same(a, b)));
   const place = `cell ${column}`;
+  // The first of a block's rows whose cell neither starts its merge nor stood in one: the block starts in a new row.
+  const underNew = (a: Block): boolean => {
+    const g = rows[a.first]?.grid.find((x) => x.column === column);
+    return g !== undefined && asks.get(g.anchor)?.merge !== "restart" && !before.some((b) => overlaps(b, { first: a.first, last: a.first }));
+  };
   return [
     ...made.map((a) => {
+      if (underNew(a)) {
+        const more = a.last - a.first - 1;
+        const too = more === 0 ? "" : `, with the ${more === 1 ? "row" : `${more} rows`} under it`;
+        return { block: { first: a.first + 1, last: a.last }, words: `${place} joins the block of the new row above it${too}` };
+      }
       const was = undone.filter((b) => overlaps(a, b)).map((b) => rowsSaid(base, rows, b));
       const now = rowsSaid(base, rows, a);
       const words =

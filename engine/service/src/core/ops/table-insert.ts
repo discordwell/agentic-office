@@ -50,6 +50,8 @@ export interface ColumnsPlan extends Base {
   readonly looks: readonly (Pick<NewBlock, "fills"> & Pick<PlannedRow, "cellsLike">)[];
   /** Each new column's rows whose cell before it covers it too (NewBlock.covered), by row from the top. */
   readonly covered?: readonly (readonly boolean[] | undefined)[];
+  /** Each new column's cells merged down it (NewBlock.merges), by row from the top. */
+  readonly merges?: readonly NewBlock["merges"][];
   /** The grid's widths after the edit, the new columns' among them (table-widths.ts). */
   readonly grid: readonly number[];
 }
@@ -64,6 +66,8 @@ export interface TablePlan extends Base, TableSpot {
   readonly fills?: readonly (string | null)[];
   /** The cells the one before each covers, row by row, as NewBlock.covered. */
   readonly covered?: readonly boolean[];
+  /** The cells merged down their columns, row by row, as NewBlock.merges. */
+  readonly merges?: NewBlock["merges"];
   readonly look: TableLook;
   /** The table it takes the place of (NewBlock.replaces), which the save deletes in this batch or in a later one. */
   readonly replaces?: number;
@@ -248,6 +252,7 @@ function resolveColumns(
     ...(marks.some((m) => m !== undefined) ? { marks } : {}),
     looks,
     ...(covered.some((x) => x !== undefined) ? { covered } : {}),
+    ...(op.blocks.some((b) => b.merges !== undefined) ? { merges: op.blocks.map((b) => b.merges) } : {}),
     grid: newGrid(c, tt.value, at, columns, marks),
     ...copied.value,
   });
@@ -323,6 +328,7 @@ function resolveTable(
     ...(b.cellMarks === undefined ? {} : { marks: b.cellMarks }),
     ...(b.fills === undefined ? {} : { fills: b.fills }),
     ...(b.covered === undefined ? {} : { covered: b.covered }),
+    ...(b.merges === undefined ? {} : { merges: b.merges }),
     look: {
       ...look.look,
       kept,

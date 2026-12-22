@@ -66,6 +66,13 @@ export function spanMarkup(n: Named, el: number, span: number): string {
   return span > 1 ? `<${w.el("gridSpan")} ${w.el("val")}="${span}"/>` : "";
 }
 
+/** A new cell's w:vMerge, beside cell `el`: it starts a merge down its column or goes on with one; none: "". */
+export function downMarkup(n: Named, el: number, merge: "restart" | "continue" | null): string {
+  if (merge === null) return "";
+  const w = wAt(n.t, el);
+  return merge === "restart" ? `<${w.el("vMerge")} ${w.el("val")}="restart"/>` : `<${w.el("vMerge")}/>`;
+}
+
 /** A new column's cell, shaped like cell `tc`: one grid column, no merge, its width the w:tcW `tcW`. */
 export function cellProps(n: Named, tc: number, tcW: string, fill: string | null = null): string {
   return withSize(n, tc, tcW, fill === null ? null : shdMarkup(n, tc, fill));

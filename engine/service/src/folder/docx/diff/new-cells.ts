@@ -12,7 +12,9 @@ import { numberedParts, rowByHand } from "./cell-numbers.ts";
 import type { Collect } from "./collect.ts";
 import type { Makes } from "./copies.ts";
 import { lineText, rowText, type RowLine } from "./line.ts";
+import { above, mergeAt, mergeProblem, mergesOf, rowMergeProblem, type Merge } from "./new-merges.ts";
 import { atomRefusal, formatRefusal, problem, tableShape, type Refusal } from "./problems.ts";
+import { starts } from "./row-spans.ts";
 import type { Entry } from "./seq.ts";
 import { markSpans } from "./marks.ts";
 import type { NewCell } from "./cells.ts";
@@ -80,9 +82,11 @@ function onePart(tokens: readonly InlineToken[], copies: Makes, what: NewWhat): 
 
 /**
  * One place of a new column, or a cell's new paragraph, as the one paragraph it holds, or why it cannot be one and the
- * place to write instead: its parts joined, links as their words, and no atom it cannot copy.
+ * place to write instead: its parts joined, links as their words, and no atom it cannot copy. `down`: it is merged into
+ * the cell above it, not covered by the one before.
  */
-export function newPlace(p: Place, copies: Makes, what: NewWhat): Made {
+export function newPlace(p: Place, copies: Makes, what: NewWhat, down = false): Made {
+  if (p.length === 0 && down) return { text: "", marks: [] };
   if (p.length === 0) return { text: "", marks: [], covered: true };
   if (p.length > 1) {
     const plain = p.map((t) => plainOf(t, copies));
@@ -104,7 +108,7 @@ function newParts(
   heads: { readonly forms: readonly (CellForm | null)[]; readonly ids: readonly (AnchorId | null)[] },
   looks: readonly (readonly string[])[],
   copies: Makes,
-  { hand, under }: { readonly hand: boolean; readonly under: boolean },
+  { hand, under, down }: { readonly hand: boolean; readonly under: boolean; readonly down: boolean },
 ): MadePart[] | { readonly refused: Refusal; readonly instead: Place } {
   const parts = p.length === 0 ? [[]] : p;
   const read = numberedParts(
@@ -120,7 +124,7 @@ function newParts(
   });
   const refused = made.find((m) => "refused" in m);
   if (refused === undefined || !("refused" in refused))
-    return p.length === 0 ? made.map((m) => ({ ...(m as MadePart), covered: true as const })) : (made as MadePart[]);
+    return p.length === 0 && !down ? made.map((m) => ({ ...(m as MadePart), covered: true as const })) : (made as MadePart[]);
   return { refused: refused.refused, instead: parts.map((t) => plainOf(t, copies)) };
 }
 
@@ -149,6 +153,7 @@ export function newCells(
     newParts(p, { forms: line.forms?.[k] ?? [], ids: line.ids?.[k] ?? [] }, line.looks?.[k] ?? [], copies, {
       hand,
       under: under(k),
+      down: above(line, k),
     }),
   );
   const cells = made.flatMap((c) => ("refused" in c ? [] : [c]));
@@ -184,23 +189,28 @@ export const firstsOf = (row: readonly (readonly MadePart[])[]): MadePart[] =>
 
 /**
  * A new column's cells at grid place `at` of each row line, or null when one cannot be a cell: each row it refuses is
- * named with why, and each other row with the column it goes in with, as the column goes in whole.
+ * named with why, and each other row with the column it goes in with, as the column goes in whole. `rows`: the table's
+ * row lines, new ones among them.
  */
 export function newColumn(
   paired: readonly Entry[],
   at: number,
   copies: Makes,
   out: Collect,
+  rows: readonly RowLine[],
 ): NewCell[] | null {
   // Inside a cell merged across columns no cell goes in: the merged one widens over the new column.
   const inside = tableShape(
     `The new column goes through a merged cell of this row, which widens over it: write ⟨merged⟩ as cell ${at + 1} here.`,
   );
-  const made = paired.map(({ line }) => {
-    const { cells } = line as RowLine;
-    return cells[at]?.length !== 0 && cells[at + 1]?.length === 0
+  const made = paired.map((e): Made => {
+    const line = rowLine(e);
+    const down = above(line, at);
+    const no = down ? mergeProblem(rows, rows.indexOf(line), at) : null;
+    if (no !== null) return { refused: no, instead: [[]] };
+    return starts(line, at) && at + 1 < line.cells.length && !starts(line, at + 1)
       ? { refused: inside, instead: [] }
-      : newPlace(cells[at] ?? [], copies.written ?? copies, "A new column's cell");
+      : newPlace(line.cells[at] ?? [], copies.written ?? copies, "A new column's cell", down);
   });
   const cells = made.flatMap((m) => ("refused" in m ? [] : [m]));
   if (cells.length === made.length) return cells;
@@ -228,7 +238,13 @@ export function newTable(
   copies: Makes,
 ): MadePart[][][] | null {
   const width = rowLine(lines[0] as Entry).cells.length;
-  const rows = lines.map((e) => newCells(view, e, width, out, copies));
+  const all = lines.map(rowLine);
+  const rows = lines.map((e, i) => {
+    const no = rowMergeProblem(all, i);
+    if (no === null) return newCells(view, e, width, out, copies);
+    out.problems.push(problem(no, e.line.at, lineText(rowLine(e)), null));
+    return null;
+  });
   if (rows.every((r) => r !== null)) return rows;
   // A new table goes in whole, so each row it holds back with a refused one is named too.
   const said =
@@ -252,14 +268,17 @@ export function tableFields(
   readonly fields?: string[];
   readonly heights?: (RowHeight | null)[];
   readonly covered?: boolean[];
+  readonly merges?: (Merge | null)[];
 } {
   const all = cellsOf(rows.flatMap(firstsOf));
+  const typed = lines.map(rowLine);
   const fills = lines.flatMap((e) => rowLine(e).cells.map((_, k) => rowLine(e).fills?.[k] ?? null));
   const heights = lines.map((e) => rowLine(e).height ?? null);
   return {
     rows: rows.map((r) => firstsOf(r).map((c) => c.text)),
     ...(all.marks === undefined ? {} : { cellMarks: all.marks }),
     ...(all.covered === undefined ? {} : { covered: all.covered }),
+    ...mergesOf(typed.flatMap((r, i) => r.cells.map((_, k) => mergeAt(typed, i, k)))),
     ...(fills.some((f) => f !== null) ? { fills } : {}),
     ...(all.fields === undefined ? {} : { fields: all.fields }),
     ...(heights.some((h) => h !== null) ? { heights } : {}),

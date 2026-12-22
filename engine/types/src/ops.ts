@@ -122,6 +122,12 @@ export interface NewBlock {
    */
   readonly covered?: readonly boolean[];
   /**
+   * A new row's, column's or table's cells merged down their columns, in the order of `covered`: "continue" for one that
+   * joins the cell above it, whose text is "", and "restart" for one the cell below joins; null for one the rows on
+   * either side say it of, or no merge.
+   */
+  readonly merges?: readonly ("restart" | "continue" | null)[];
+  /**
    * A new row whose `like` is a header row, the only row to copy, is a body row of it: it takes the header's borders,
    * widths and paragraphs, not its shading, bold, text colour or repeating.
    */

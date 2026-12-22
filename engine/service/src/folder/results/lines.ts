@@ -699,7 +699,7 @@ function changeLines(f: LineFacts, c: FolderChange, k: number): ChangeLine[] {
           at: c.at,
           anchor: minted,
           // A moved row (its change's `like`) is written as this new row and its old one deleted.
-          words: `${c.like === undefined ? "new row of the table" : c.remade === true ? "row written again, its cells merged" : "row moved here, a new row like it"}: "${c.cells.map((x, i) => (c.covered?.[i] === true ? "⟨merged⟩" : x)).join(" | ")}"`,
+          words: `${c.like === undefined ? "new row of the table" : c.remade === true ? "row written again, its cells merged" : "row moved here, a new row like it"}: "${c.cells.map((x, i) => (c.covered?.[i] === true ? "⟨merged⟩" : c.merges?.[i] === "continue" ? "⟨merged above⟩" : x)).join(" | ")}"`,
           landed: null,
         },
         ...(c.formats ?? []).flatMap((op) => (op.op === "set_ref" ? cellRef(f, op, k, c.at, minted) : [])),

@@ -1,12 +1,11 @@
 // Cells merged across columns as a new row and new columns make them (NewBlock.covered): each new cell's columns, its
 // width of the row's, and where a row's old and new cells stand after new columns.
-import { wAt } from "../revisions/write/xml.ts";
 import { rowWidth, type Named } from "../wml/index.ts";
 import type { ColumnSlot } from "./table-column.ts";
 import { shares } from "./table-fit.ts";
 import type { GridRow } from "./table-grid.ts";
 import type { ColumnsPlan } from "./table-insert.ts";
-import { cellProps, spanMarkup, widthMarkup } from "./table-props.ts";
+import { cellProps, downMarkup, spanMarkup, widthMarkup } from "./table-props.ts";
 import type { PlannedRow } from "./table-rows.ts";
 import { sum, type Placed } from "./table-widths.ts";
 
@@ -18,7 +17,7 @@ export function wideCells(n: Named, r: PlannedRow, fills: PlannedRow["fills"], g
   return (r.made ?? []).map((m, k) => {
     const at = r.like.cells[m.like]?.w.at ?? -1;
     const tcW = widthMarkup(n, at, row?.unit ?? "dxa", widths[k] ?? 0);
-    const down = r.merges[k] === "continue" ? `<${wAt(n.t, at).el("vMerge")}/>` : "";
+    const down = downMarkup(n, at, r.merges[k] ?? null);
     return cellProps(n, at, `${tcW}${spanMarkup(n, at, m.span)}${down}`, fills?.[k] ?? null);
   });
 }

@@ -4,17 +4,23 @@
 import type { RowBlock, RunLook } from "@agentic-office/contracts";
 import type { AnchorId } from "@agentic-office/types";
 import { rowsOfTable } from "../plan/ops.ts";
-import type { BaseView } from "./base.ts";
+import type { BaseEntry, BaseView } from "./base.ts";
 import type { BlockContext } from "./block.ts";
 import { formKey, type PartRef } from "./cell-form.ts";
 import { madeFormats } from "./cell-made.ts";
 import { underItems } from "./cell-numbers.ts";
 import type { Collect } from "./collect.ts";
-import type { RowLine } from "./line.ts";
+import { inPlaces } from "./columns.ts";
+import { lineText, type RowLine } from "./line.ts";
 import { cellsOf, firstsOf, newCells, type MadePart } from "./new-cells.ts";
+import { above, mergeAt, mergesOf, rowMergeProblem, type Merge } from "./new-merges.ts";
+import { problem } from "./problems.ts";
 import { rowComments } from "./row-comments.ts";
 import { rowModel } from "./row-model.ts";
+import type { TableRun } from "./rows.ts";
 import type { Entry, Seq } from "./seq.ts";
+
+const lineOf = (e: Entry): RowLine => e.line as RowLine;
 
 /** A paragraph of the document a part names by its {anchor}: copied there. */
 export const textAt = (view: BaseView, id: AnchorId | null): AnchorId | null => {
@@ -44,7 +50,8 @@ export function rowAbove(view: BaseView, e: Entry | undefined): (k: number) => P
 /**
  * One new row line of `table`, after its row `index - 1`, as a change; `over`: the row lines above it; `seq`: its
  * lines, whose comments under it ride on its insert (row-comments.ts); `places`: the base place of each of its cells,
- * where the save changes the table's columns, which `over`'s rows are read by already.
+ * where the save changes the table's columns, which `over`'s rows are read by already; `merges`: its cells merged down
+ * their columns (new-merges.ts).
  */
 export function freshRow(
   view: BaseView,
@@ -57,6 +64,7 @@ export function freshRow(
   out: Collect,
   seq?: Seq,
   places?: readonly (number | null)[],
+  merges: readonly (Merge | null)[] = [],
 ): void {
   const line = e.line as RowLine;
   const from = (k: number): number => (places === undefined ? k : (places[k] ?? -1));
@@ -105,6 +113,7 @@ export function freshRow(
     index,
     ...cells,
     ...(wide && cells.covered === undefined ? { covered: cells.cells.map(() => false) } : {}),
+    ...mergesOf(merges),
     ...(line.fills === undefined ? {} : { fills: line.fills }),
     ...(e.cellsLike === undefined ? {} : { cellsLike: e.cellsLike }),
     ...(line.height === undefined ? {} : { heights: [line.height] }),
@@ -112,4 +121,41 @@ export function freshRow(
     ...(model === null ? {} : { model }),
     ...(formats.length === 0 ? {} : { formats }),
   });
+}
+
+/** The new row lines of a table, each as a row in it; `places`: the base places of its columns, where they change. */
+export function freshRows(
+  view: BaseView,
+  table: AnchorId,
+  run: TableRun,
+  base: readonly BaseEntry[],
+  width: number,
+  ctx: BlockContext,
+  out: Collect,
+  seq: Seq | undefined,
+  places?: readonly (number | null)[],
+): void {
+  const lines = run.rows.map(lineOf);
+  // A cell and the new one it joins, or the new one that joins it, are saved in one save.
+  for (const [k, e] of run.rows.entries()) {
+    const up = run.rows[k - 1];
+    const joins = lineOf(e).cells.some((_, p) => above(lineOf(e), p));
+    if (up !== undefined && joins && (e.base === null || up.base === null)) out.joined.push([up.line.at, e.line.at]);
+  }
+  for (const [k, e] of run.rows.entries()) {
+    if (e.base !== null || e.refused) continue;
+    const no = rowMergeProblem(lines, k);
+    if (no !== null) {
+      out.problems.push(problem(no, e.line.at, lineText(lineOf(e)), null));
+      continue;
+    }
+    const next = run.rows[k + 1]?.base?.line as RowLine | undefined;
+    const goesOn = (p: number): boolean => above(next, places === undefined ? p : (places[p] ?? -1));
+    const merges = lineOf(e).cells.map((_, p) => mergeAt(lines, k, p, goesOn(p)));
+    const over = run.rows.slice(0, k).reverse();
+    const kept = over.find((x) => x.base !== null);
+    const index = base.findIndex((b) => b.anchor === kept?.base?.anchor) + 1;
+    const rows = places === undefined ? over : over.map((x) => inPlaces(x, places));
+    freshRow(view, table, e, index, rows, width, ctx, out, seq, places, merges);
+  }
 }

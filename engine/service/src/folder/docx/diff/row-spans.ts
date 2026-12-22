@@ -24,7 +24,7 @@ export const spansChange = (was: RowLine, now: RowLine): boolean =>
   was.cells.length === now.cells.length && was.cells.some((_, k) => starts(was, k) !== starts(now, k));
 
 /** The end, from 0, of the columns the cell at place `k` covers: the next place that starts a cell. */
-const endOf = (r: RowLine, k: number): number => {
+export const endOf = (r: RowLine, k: number): number => {
   const next = r.cells.findIndex((_, j) => j > k && starts(r, j));
   return next < 0 ? r.cells.length : next;
 };

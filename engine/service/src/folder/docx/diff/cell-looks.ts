@@ -1,7 +1,7 @@
 // A table's cells' fills and vertical merges from its row lines: each cell's fill as its [ ] gives it, a fill taken
 // off with its word; a ⟨merged above⟩ joins the cell above, and a cell no longer so leaves its merge. A merged cell
 // takes the fill of the cell its merge starts in; one split off keeps its own unless its [ ] or that cell's changes.
-// A new row is as the core writes it (core/ops/table-rows.ts): its cell continues a merge the row below it continued.
+// A new row is as its line says (new-merges.ts), and goes on with a merge the row below it went on with.
 // One set_table of each row's cells that change, so a row the save holds keeps no other row's fills back; one of them
 // all where a merge joins rows. A save sends them after the table's own look (plan/cut.ts); a cell already as asked is
 // left by the core.
@@ -12,6 +12,7 @@ import type { BaseEntry } from "./base.ts";
 import type { RowLine } from "./line.ts";
 import type { Refusal } from "./problems.ts";
 import type { Entry } from "./seq.ts";
+import { above, mergeProblem } from "./new-merges.ts";
 import { starts } from "./row-spans.ts";
 import { shownGrid } from "../render/lines.ts";
 
@@ -38,7 +39,6 @@ interface Top {
   readonly refill: boolean;
 }
 
-const above = (r: RowLine | null | undefined, k: number): boolean => r?.above?.[k] === true;
 const fillAt = (r: RowLine | null, k: number): string => r?.fills?.[k] ?? "none";
 /** The cell whose own place is grid place `k` of its line, from 0 (render/lines.ts shownGrid). */
 const cellAt = (row: RowBlock | null | undefined, k: number): GridCell | undefined =>
@@ -117,30 +117,28 @@ const refusal = (said: string): Refusal => ({
   said,
 });
 
-/**
- * Each paired row a ⟨merged above⟩ typed anew cannot merge, with why: in the first row, under a cell of other
- * columns, or under a new row, which a save writes before the merges and starts no merge in.
- */
+/** Each row a ⟨merged above⟩ typed anew cannot merge, with why: in the first row, or under a cell of other columns. */
 export function unmergeable(rows: readonly Entry[]): Map<Entry, Refusal> {
   const out = new Map<Entry, Refusal>();
   rows.forEach((e, i) => {
     const now = e.line as RowLine;
     const was = e.base?.line as RowLine | undefined;
-    if (e.base === null || e.refused) return;
+    if (e.refused) return;
     const up = rows.slice(0, i).findLast((x) => !(x.base === null && x.refused));
     const k = now.cells.findIndex((_, p) => above(now, p) && !above(was, p));
     if (k < 0) return;
+    if (e.base === null || up === undefined || up.base === null) {
+      const no = mergeProblem([...(up === undefined ? [] : [up.line as RowLine]), now], up === undefined ? 0 : 1, k);
+      if (no !== null) out.set(e, no);
+      return;
+    }
     const cell = cellAt(rowBlock(e), k);
     const over = cellAt(rowBlock(up), k);
-    const said =
-      up === undefined
-        ? `Cell ${k + 1} of this row is in the table's first row, with no cell above it to merge into.`
-        : up.base === null
-          ? `Cell ${k + 1} of this row is under a new row: save the new row first, then merge into it.`
-          : over === undefined || over.span !== cell?.span
-            ? `Cell ${k + 1} of this row is under a cell of other columns; a merge joins cells of the same columns.`
-            : null;
-    if (said !== null) out.set(e, refusal(said));
+    if (over === undefined || over.span !== cell?.span)
+      out.set(
+        e,
+        refusal(`Cell ${k + 1} of this row is under a cell of other columns; a merge joins cells of the same columns.`),
+      );
   });
   return out;
 }
@@ -179,7 +177,7 @@ export function cellLooks(
       was,
       below: k < 0 ? null : ((base[k + 1]?.line as RowLine | undefined) ?? null),
       written,
-      self: (p: number) => (e.base === null ? above(below, p) : above(line, p)),
+      self: (p: number) => above(line, p) || above(below, p),
       restarts: (p: number) => k >= 0 && restarted(base, k, p, kept),
     };
   });

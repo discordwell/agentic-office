@@ -23,7 +23,6 @@ import {
   asAligned,
   basePlaces,
   column,
-  inPlaces,
   keptOnly,
   lost,
   narrow,
@@ -34,7 +33,8 @@ import {
 } from "./columns.ts";
 import type { NewCell } from "./cells.ts";
 import { cellLooks, unmergeable } from "./cell-looks.ts";
-import { freshRow, rowAbove } from "./row-new.ts";
+import { freshRows, rowAbove } from "./row-new.ts";
+import { columnMerges } from "./new-merges.ts";
 import { across, spansChange } from "./row-spans.ts";
 import { widthRefusal } from "./row-width.ts";
 import { dressStates } from "./states.ts";
@@ -236,9 +236,10 @@ function columnChange(
   col: Column,
   ctx: BlockContext,
   out: Collect,
+  rows: readonly RowLine[],
 ): void {
   // A new column's cells keep the marks their lines show and copy the fields they name.
-  const made = col.change === "added" ? newColumn(paired, col.at, ctx.copies, out) : null;
+  const made = col.change === "added" ? newColumn(paired, col.at, ctx.copies, out, rows) : null;
   if (col.change === "added" && made === null) return;
   const at = paired[0]?.line.at as LineAt;
   out.change(out.key(at), {
@@ -249,7 +250,7 @@ function columnChange(
     index: col.at,
     ...(made === null
       ? { cells: wordsAt(base, col.at) }
-      : { ...cellsOf(cellEach(base, paired, made)), ...columnLooks(view, base, paired, col.at, besideOne(col.at)) }),
+      : { ...cellsOf(cellEach(base, paired, made)), ...columnMerges(base, paired, rows, col.at), ...columnLooks(view, base, paired, col.at, besideOne(col.at)) }),
   });
   keptCells(view, table, paired.map((e) => besideColumn(e, col)), ctx, out);
 }
@@ -288,10 +289,11 @@ function columnsChange(
   a: Aligned,
   ctx: BlockContext,
   out: Collect,
+  rows: readonly RowLine[],
 ): void {
   const made = new Map<number, NewCell[]>();
   for (const j of a.added) {
-    const cells = newColumn(paired, j, ctx.copies, out);
+    const cells = newColumn(paired, j, ctx.copies, out, rows);
     if (cells === null) return;
     made.set(j, cellEach(base, paired, cells));
   }
@@ -307,6 +309,7 @@ function columnsChange(
         index: j,
         beside: run.beside,
         ...cellsOf(made.get(j) ?? []),
+        ...columnMerges(base, paired, rows, j),
         ...columnLooks(view, base, paired, j, run.beside),
       });
   for (const i of a.deleted)
@@ -319,28 +322,6 @@ function columnsChange(
       cells: wordsAt(base, i),
     });
   keptCells(view, table, paired.map((e) => keptOnly(e, a)), ctx, out);
-}
-
-/** The new row lines of a table, each as a row in it; `places`: the base places of its columns, where they change. */
-function freshRows(
-  view: BaseView,
-  table: AnchorId,
-  run: TableRun,
-  base: readonly BaseEntry[],
-  width: number,
-  ctx: BlockContext,
-  out: Collect,
-  seq: Seq | undefined,
-  places?: readonly (number | null)[],
-): void {
-  for (const [k, e] of run.rows.entries()) {
-    if (e.base !== null || e.refused) continue;
-    const over = run.rows.slice(0, k).reverse();
-    const above = over.find((x) => x.base !== null);
-    const index = base.findIndex((b) => b.anchor === above?.base?.anchor) + 1;
-    const rows = places === undefined ? over : over.map((x) => inPlaces(x, places));
-    freshRow(view, table, e, index, rows, width, ctx, out, seq, places);
-  }
 }
 
 export function diffTable(
@@ -361,8 +342,9 @@ export function diffTable(
   const many = col === null ? aligned(paired, fits) : asAligned(col, width);
   if (many !== null) {
     const kept = inStates(view, run.rows, base, many, out).filter((e) => e.base !== null);
-    if (col !== null) columnChange(view, run.table, base, kept, col, ctx, out);
-    else columnsChange(view, run.table, base, kept, many, ctx, out);
+    const lines = run.rows.map(rowLine);
+    if (col !== null) columnChange(view, run.table, base, kept, col, ctx, out, lines);
+    else columnsChange(view, run.table, base, kept, many, ctx, out, lines);
     const places = basePlaces(many);
     freshRows(view, run.table, run, base, places.length, ctx, out, seq, places);
     // A new row is as wide as the columns make the table, and a deleted one is named without theirs: they go together.
