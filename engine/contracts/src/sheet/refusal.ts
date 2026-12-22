@@ -83,6 +83,8 @@ export type SheetRefusal =
       readonly formula: string;
       readonly position: number;
       readonly problem: string;
+      /** The argument the problem is with: its function, its number from 1 and its text, empty where nothing stands. */
+      readonly argument?: { readonly of: string; readonly number: number; readonly given: string };
     }
   | {
       readonly code: "function_unknown";
@@ -253,6 +255,7 @@ const OPTIONS = [
     formula: z.string(),
     position: op,
     problem: z.string(),
+    argument: opt(z.strictObject({ of: z.string(), number: op, given: z.string() })),
   }),
   z.strictObject({ code: z.literal("function_unknown"), at, name: z.string(), nearest: names }),
   z.strictObject({ code: z.literal("name_unknown"), at, name: z.string(), nearest: names }),

@@ -94,6 +94,9 @@ export const SHEET_LINES: { readonly [K in SheetRefusal["code"]]: (r: Of<K>) => 
     keep(
       `formula_invalid: ${r.formula} at ${r.at} cannot be written: ${r.problem.replaceAll("_", " ")} at position ${r.position}.`,
     ),
+    ...(r.argument === undefined
+      ? []
+      : [keep(`Argument ${r.argument.number} of ${r.argument.of}, ${r.argument.given || "left out"}, is no range of cells.`)]),
     ...(r.problem === "implicit_intersection"
       ? [
           keep(

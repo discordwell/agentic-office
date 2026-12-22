@@ -25,6 +25,7 @@ import { lookupsOf } from "./lookup-shape.ts";
 import { Tables, type TablesComing } from "./own-table.ts";
 import { conditionOverRange, reckonedRange } from "./reckoned-range.ts";
 import { tableReferences } from "./table-refs.ts";
+import { noRange } from "./tested-ranges.ts";
 
 export type CheckedFormula =
   | { readonly ok: true; readonly stored: string; readonly notes: readonly SheetReceiptNote[] }
@@ -320,6 +321,14 @@ export function checkFormula(
     reason: { code: "formula_invalid", at: address, formula, position: k.start + 1, problem },
   });
   if (lookups.refused !== null) return invalid(lookups.refused.at, lookups.refused.problem);
+  const none = noRange(t.tokens);
+  if (none !== null) {
+    const [position, problem] = [none.start + 1, "no_range_for_a_test"];
+    return {
+      ok: false,
+      reason: { code: "formula_invalid", at: address, formula, position, problem, argument: none.argument },
+    };
+  }
   const one = intersected(t.tokens, model, lookups.calls) ?? reckonedRange(t.tokens, many);
   if (one !== null) return invalid(one, "implicit_intersection");
   const condition = conditionOverRange(t.tokens, many);

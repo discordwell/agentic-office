@@ -47,21 +47,41 @@ const LIMITS: Readonly<Record<string, string>> = {
   too_long_a_text: "holds a text in quotes longer than the 255 characters Excel takes in a formula",
 };
 
+/** How a function that tests rows is written: what goes before the first test, where that is no range of it. */
+const TESTED: Readonly<Record<string, string>> = {
+  COUNTIF: "range, test",
+  COUNTIFS: "range, test, range, test",
+  SUMIF: "range, test, cells to sum",
+  SUMIFS: "cells to sum, range, test, range, test",
+  AVERAGEIF: "range, test, cells to average",
+  AVERAGEIFS: "cells to average, range, test, range, test",
+  MAXIFS: "cells to look in, range, test, range, test",
+  MINIFS: "cells to look in, range, test, range, test",
+};
+
+const noRange = (formula: string, a: NonNullable<Of<"formula_invalid">["argument"]>): string =>
+  `${formula} gives ${a.of} ${a.given === "" ? "nothing" : a.given} as its argument ${a.number}, where a range of cells goes: write it as ${a.of}(${TESTED[a.of] ?? "range, test"})`;
+
 const start = (formula: string): string => (formula.length > 70 ? `${formula.slice(0, 67)}…` : formula);
+
+function invalidFormula(r: Of<"formula_invalid">): string {
+  if (r.argument !== undefined) return noRange(r.formula, r.argument);
+  if (r.problem === "another_sheet")
+    return `${r.formula} reads another sheet, which a colour rule written here cannot: bring the value into a cell of this sheet, =${r.formula.replace(/^=/u, "")} beside the rows, and test that cell`;
+  const form = ARRAY_FORMS[r.problem] ?? TABLE_FORMS[r.problem];
+  if (form !== undefined) return `${r.formula} ${form}`;
+  const limit = LIMITS[r.problem];
+  return limit === undefined
+    ? `${r.formula} is no formula Excel reads (${r.problem.replaceAll("_", " ")} at character ${r.position})`
+    : `${start(r.formula)} ${limit}: work parts of it out in cells of their own and read those`;
+}
 
 /** What cells inside a merge are, and which cell of it shows. */
 export const underMerge = (range: string, merge: string, first: string): string =>
   `${range} ${range.includes(":") ? "covers part of" : "is under"} the merged cells ${merge}, which show only what ${first} holds`;
 
 const WORDS: { readonly [K in RefusalReason["code"]]?: (r: Of<K>) => string } = {
-  formula_invalid: (r) =>
-    r.problem === "another_sheet"
-      ? `${r.formula} reads another sheet, which a colour rule written here cannot: bring the value into a cell of this sheet, =${r.formula.replace(/^=/u, "")} beside the rows, and test that cell`
-      : (ARRAY_FORMS[r.problem] ?? TABLE_FORMS[r.problem]) !== undefined
-        ? `${r.formula} ${ARRAY_FORMS[r.problem] ?? TABLE_FORMS[r.problem]}`
-        : LIMITS[r.problem] !== undefined
-          ? `${start(r.formula)} ${LIMITS[r.problem]}: work parts of it out in cells of their own and read those`
-        : `${r.formula} is no formula Excel reads (${r.problem.replaceAll("_", " ")} at character ${r.position})`,
+  formula_invalid: invalidFormula,
   function_unknown: (r) =>
     `Excel has no function ${r.name}${r.nearest.length === 0 ? "" : `: did you mean ${r.nearest.join(", ")}`}`,
   name_unknown: (r) =>
