@@ -10,7 +10,7 @@
 import { sheetsNow, type BookRead, type Finding } from "@agentic-office/service/ao/check";
 import { fileProperties } from "@agentic-office/service/core/opc";
 import { pastFirstPage, printEstimate, repeatedRows } from "@agentic-office/service/core/printing";
-import { regionsOf } from "@agentic-office/service/core/regions";
+import { isFilled, regionsOf } from "@agentic-office/service/core/regions";
 import type { SheetModel, WorkbookModel } from "@agentic-office/service/core/sml";
 import { columnLetters, formatA1 } from "@agentic-office/types";
 import { cureOf, cutIn, type Cure } from "./book-cure.ts";
@@ -20,6 +20,8 @@ import { runFinding, runsWide } from "./book-runs.ts";
 import type { BookLook } from "./parts.ts";
 
 const ROWS = 1000;
+/** Rows under a table that read as its footnotes; more are a part of their own. */
+const FOOTNOTES = 3;
 /** Sheets named; past this many they are counted. */
 const NAMED = 4;
 
@@ -67,14 +69,22 @@ function pagesOf(l: Laid, was: Laid | null): string {
   return `${now} pages across${was === null ? "" : before === "several" || now === "several" ? ", more than before" : ` and not ${before}`}`;
 }
 
-/** The row of the heading that the later pages of a table do not show, in every program that prints them; null where they do. */
+/**
+ * The row of the heading that the later pages of a table do not show, in every program that prints them; null where they
+ * do, and where a repeated one would stand over another table, over notes, or over a page that holds no row of its table.
+ */
 function lostHeading(model: WorkbookModel, sheet: SheetModel): number | null {
   const rows = sheet.print.titleRows === null ? repeatedRows(model, sheet) : null;
-  const table = rows === null ? undefined : regionsOf(sheet, model).find((r) => r.headerRow === rows.first);
+  const regions = regionsOf(sheet, model);
+  const table = rows === null ? undefined : regions.find((r) => r.headerRow === rows.first);
   if (rows === null || table === undefined) return null;
+  const { bottom } = table.range;
+  const under = sheet.cells.rowNumbers().filter((r) => r > bottom && sheet.cells.row(r).some(isFilled));
+  if (under.length > FOOTNOTES || regions.some((r) => r.headerRow !== null && r.headerRow > bottom)) return null;
   const e = printEstimate(model, sheet);
-  const crossed = [e.rowsDown, ...e.laidDown, e.wholeDown].every((down) => down.some((p, k) => k > 0 && p.first > rows.first && p.first <= table.range.bottom));
-  return crossed ? rows.first : null;
+  const layings = [e.rowsDown, ...e.laidDown, e.wholeDown];
+  if (layings.some((down) => down.some((p) => p.first > bottom && under.some((r) => r >= p.first && r <= p.last)))) return null;
+  return layings.every((down) => down.some((p, k) => k > 0 && p.first > rows.first && p.first <= bottom)) ? rows.first : null;
 }
 
 /** Whether a sheet prints more pages across than it did, for its values, in every program. */

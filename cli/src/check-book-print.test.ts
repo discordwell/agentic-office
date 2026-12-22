@@ -129,3 +129,24 @@ it("leaves alone a sheet that printed as many pages across before for a long tex
   };
   expect(await findings(book([...old, 18, 14, 62]), book(old))).toEqual([]);
 });
+
+it("names a heading for later pages where the list alone goes on there, a footnote under it or not, and none where another table or notes follow", async () => {
+  const list = (under: (s: XSheet) => void): string => {
+    const s = punts("Towpath", 60, FOUR);
+    under(s);
+    return byScript(s);
+  };
+  const notes = (from: number, many: number) => (s: XSheet): void => {
+    for (let r = from; r < from + many; r++) s.put(r, 1, { v: `Pole ${r}` });
+  };
+  const repeat = [expect.stringContaining("only the first of its pages down shows its heading, row 1.")];
+  expect(await findings(list(() => {}))).toEqual(repeat);
+  expect(await findings(list(notes(63, 1)))).toEqual(repeat);
+  expect(await findings(list(notes(63, 6)))).toEqual([]);
+  expect(await findings(list(notes(140, 1)))).toEqual([]);
+  const second = (s: XSheet): void => {
+    s.line(64, 1, ["Thwarts", "Poles", "Fee"].map((v) => ({ v, s: { font: { bold: true } } })));
+    for (let r = 65; r < 70; r++) s.line(r, 1, [{ v: `Rowlocks ${r}` }, { v: r }, { v: r * 2 }]);
+  };
+  expect(await findings(list(second))).toEqual([]);
+});
