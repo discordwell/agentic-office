@@ -1,7 +1,7 @@
 // A table, chart or pieces written under an empty content placeholder's name on a slide that stands (`content: table`
 // over its rows) is built in that placeholder, as on a new slide, and the receipt names it; never the form's name
-// written as a bullet with the lines under it gone. With the placeholder's line deleted in the same save, the line is
-// refused and the placeholder's line comes back, and the next save builds it. A form not built is refused and kept.
+// written as a bullet with the lines under it gone, and also where the placeholder's line is deleted in the same save, as
+// where the form is typed over it. A form not built is refused and kept.
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, expect, it } from "vitest";
@@ -68,17 +68,14 @@ it.each(FORM_NAMES)("builds `content: %s` in the slide's empty content placehold
   expect(saved.exit).toBe(0);
 });
 
-it.each(FORM_NAMES)("builds `content: %s` on the save after one that deleted the placeholder's line", async (form) => {
+it.each(FORM_NAMES)("builds `content: %s` on the save that deletes the placeholder's line", async (form) => {
   const file = await deck();
   write(file, FORMS[form], true);
-  const refused = await ao("save", file);
-  expect(readFileSync(slidePath(file, 2), "utf8")).toContain(FORMS[form].join("\n"));
-  const again = await ao("save", file);
+  const saved = await ao("save", file);
   const text = readFileSync(slidePath(file, 2), "utf8");
   expect(text).not.toMatch(/• (?:table|chart column|pieces · row)$/mu);
   expect(text).toMatch(BUILT[form]);
-  expect(again.exit).toBe(0);
-  expect(refused.text).toMatch(/not written: this line builds its \w+ in the slide's empty content placeholder/u);
+  expect(saved.exit).toBe(0);
 });
 
 it.each(FORM_NAMES)("builds `content: %s` typed over the placeholder's own line there, beside a new text box", async (form) => {
