@@ -1,9 +1,9 @@
 // A box its words leave half empty: a filled shape that is no placeholder, at least an inch tall, whose text and the
 // shapes inside it (a marker, an icon, bars) cover under half its height, the bare part on one side; or under a third
 // when they sit centred down it, which reads as meant (a process box's two lines); or under a sixth when they are one
-// centred line, a label (a flow's step, a tile's name). Beside a fuller box of its height, as a row's shorter card, it is
-// thin under a third too. A box that holds no words is no box of words. One flag a slide, on the emptiest box, naming
-// how many others are thin.
+// centred line, a label (a flow's step, a tile's name). A lane's head is as high as its lane, so its label is never thin.
+// Beside a fuller box of its height, as a row's shorter card, a box is thin under a third too. A box that holds no words
+// is no box of words. One flag a slide, on the emptiest box, naming how many others are thin.
 import type { Box } from "@agentic-office/types";
 import type { BodyFit } from "../fit/index.ts";
 import type { PieceModel, SlideModel } from "../pml/index.ts";
@@ -32,11 +32,20 @@ const inside = (b: Box, box: Box): boolean =>
   b.x + b.w <= box.x + box.w + EDGE &&
   b.y + b.h <= box.y + box.h + EDGE;
 
+/** Whether two boxes stand side by side as one row: the same top and height, each a card its fullest sets the height of. */
+const inRow = (a: Box, b: Box): boolean => Math.abs(a.y - b.y) <= EDGE && Math.abs(a.h - b.h) <= EDGE;
+
 interface Cover {
   readonly share: number;
   /** Under this share the box reads as half empty. */
   readonly least: number;
 }
+
+const wordless = (p: PieceModel): boolean => (p.text?.paragraphs ?? []).every((q) => plainText(q).trim() === "");
+
+/** Whether `p` is a lane's head: it stands on a wordless band that is as high and reaches at least as far again past it. */
+const headsLane = (p: PieceModel, siblings: readonly PieceModel[]): boolean =>
+  siblings.some((o) => o !== p && !o.hidden && wordless(o) && inside(p.box, o.box) && inRow(p.box, o.box) && o.box.w >= 2 * p.box.w);
 
 /** The share of `p`'s height its words and the shapes inside it cover; null for a box with no laid-out text. */
 function covers(
@@ -61,11 +70,9 @@ function covers(
   const share = (bottom - top) / p.box.h;
   const centred = Math.abs(above - below) <= CENTRED * p.box.h;
   const label = centred && body.layout.words.length === 1;
+  if (label && headsLane(p, siblings)) return null;
   return { share, least: label ? SIXTH : centred ? THIRD : HALF };
 }
-
-/** Whether two boxes stand side by side as one row: the same top and height, each a card its fullest sets the height of. */
-const inRow = (a: Box, b: Box): boolean => Math.abs(a.y - b.y) <= EDGE && Math.abs(a.h - b.h) <= EDGE;
 
 /** The emptiest thin box on the slide, and how many others are thin; null when none is. */
 export function sparseBox(
