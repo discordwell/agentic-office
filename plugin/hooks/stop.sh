@@ -21,9 +21,13 @@ for d in "${AO_DATA:-}" "${CLAUDE_PLUGIN_DATA:-}" "${cache:+$cache/agentic-offic
 done
 changed=
 if [ -n "$copies" ] && [ -z "$active" ]; then
-  changed=$(documents -cnewer "$copies/at" | sort -u | head -n 50 | while IFS= read -r file; do
-    cmp -s "$file" "$copies/was$file" || printf '%s\n' "$file"
-  done)
+  # Of a document no copy was made of, only the time it was written tells whether it changed.
+  left=$(cat "$copies/left" 2> /dev/null)
+  written=${left:+$(documents -newer "$copies/at")}
+  changed=$(documents -cnewer "$copies/at" | sort -u | while IFS= read -r file; do
+    if [ -e "$copies/was$file" ]; then cmp -s "$file" "$copies/was$file" && continue; elif names "$left" "$file" && ! names "$written" "$file"; then continue; fi
+    printf '%s\n' "$file"
+  done | head -n 50)
   printf '%s\n' "$changed" > "$copies/changed"
 fi
 [ -z "$copies" ] || echo > "$copies/looked"

@@ -292,6 +292,20 @@ describe("what the person changes after a turn's end", () => {
     expect(request("Good.")).toEqual(QUIET);
   }, SLOW);
 
+  it("is found, as is what the work changed, among many documents that another program only touched", () => {
+    const others = Array.from({ length: 60 }, (_, k) => join(work, `Bed ${k}.docx`));
+    for (const path of others) write(path, DOGS);
+    const touch = (): void => others.forEach((path) => chmodSync(path, 0o600));
+    request();
+    expect(stop()).toEqual(QUIET);
+    touch();
+    write(file, FIRST + RISEN + LAST);
+    expect(request("Thanks.").text).toContain('"Lettings.docx" was changed after your last turn');
+    touch();
+    write(file, FIRST + LAST);
+    expect(stop().text).toMatch(/the table "Plot Rent North 265" .* is gone/u);
+  }, SLOW);
+
   it("is not said of the work's own changes, of a turn that was broken off, nor where the file is as it was", () => {
     request();
     write(file, FIRST + DOGS + RENTS + LAST);

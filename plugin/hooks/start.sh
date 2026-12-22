@@ -79,7 +79,7 @@ esac
 # the copies stay, and a document written since the request came is the work's own, which no copy is made of.
 own=
 if [ -e "$copies/looked" ]; then
-  documents -cnewer "$copies/at" | while IFS= read -r file; do rm -f "$copies/was$file"; done
+  documents -cnewer "$copies/at" | while IFS= read -r file; do [ ! -e "$copies/was$file" ] || rm -f "$copies/was$file"; done
   rm -rf "$copies/looked" "$copies/at" "$copies/end"
 fi
 if [ -e "$copies/at" ]; then own=$(documents -newer "$copies/at"); else
@@ -98,13 +98,14 @@ over50=${over5:+$(documents -size +102400)}
 documents | while IFS= read -r file; do
   to=$copies/was$file
   if [ -e "$to" ]; then kept=$((kept + 1)); continue; fi
+  if [ "$kept" -ge 100 ]; then printf '%s\n' "$file" >> "$copies/left"; continue; fi
   names "$own" "$file" && continue
   if names "$over5" "$file"; then
     large=$((large + 1))
     if [ "$large" -gt 10 ] || names "$over50" "$file"; then printf '%s\n' "$file" >> "$copies/left"; continue; fi
   fi
   [ -d "${to%/*}" ] || mkdir -p "${to%/*}"
-  if [ "$kept" -lt 100 ] && cp $clone "$file" "$to" 2> /dev/null; then kept=$((kept + 1)); else rm -f "$to"; printf '%s\n' "$file" >> "$copies/left"; fi
+  if cp $clone "$file" "$to" 2> /dev/null; then kept=$((kept + 1)); else rm -f "$to"; printf '%s\n' "$file" >> "$copies/left"; fi
 done
 rm -f "$copies/busy"
 [ -z "$since" ] || told

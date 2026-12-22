@@ -15,7 +15,7 @@ if [ -e "$copies/ended" ]; then
     awk "$1" ../there now > new
   )
   new=$(cat "$copies/hand/new")
-  documents -cnewer "$copies/ended" | sort -u | head -n 50 | while IFS= read -r file; do
+  documents -cnewer "$copies/ended" | sort -u | while IFS= read -r file; do
     was=$copies/end$file
     [ -e "$was" ] || was=$copies/was$file
     if [ ! -e "$was" ] || names "$new" "$file" || cmp -s "$file" "$was"; then continue; fi
