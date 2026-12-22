@@ -1,7 +1,7 @@
 // A deck of short slides whose speaker notes a test gives, on a notes master that sets them at 12 pt.
 import { writePptx, type GPiece } from "@agentic-office/bench/generator/pptx";
 
-const COLORS = {
+export const COLORS = {
   dk1: "000000",
   lt1: "FFFFFF",
   dk2: "22304A",

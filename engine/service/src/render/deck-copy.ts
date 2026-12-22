@@ -8,7 +8,7 @@ import type { ClassLook, OpenDocument } from "@agentic-office/contracts";
 import { statePara, stateRun } from "../core/deck-write/class-look.ts";
 import { newEl, readEl, writeEl, type El } from "../core/deck-write/el.ts";
 import { insertFirst } from "../core/deck-refs/xml-edits.ts";
-import { partXml, replaceParts } from "../core/opc/index.ts";
+import { partXml, replaceParts, type PartEdit } from "../core/opc/index.ts";
 import {
   effectivePara,
   effectiveRun,
@@ -21,6 +21,7 @@ import { A, kid } from "../core/pml/xml.ts";
 import { elementRange, prefixOf, tagName } from "../core/xml/access.ts";
 import { spliceXml, type XmlSplice } from "../core/xml/patch.ts";
 import type { XmlTokens } from "../core/xml/tokenize.ts";
+import { unstatedEdits } from "./deck-unstated.ts";
 
 const FOOTERS: ReadonlySet<string> = new Set(["dt", "ftr", "sldNum"]);
 
@@ -72,16 +73,28 @@ function pieceSplices(t: XmlTokens, deck: DeckModel, slide: SlideModel, i: numbe
   });
 }
 
-/** The package with each slide's footer placeholders' look stated, or `doc` itself when none needs it. */
+/**
+ * The package with each slide's footer placeholders' look stated, and what deck-unstated.ts states, or `doc` itself
+ * when none needs it.
+ */
 export function drawnDeck(doc: OpenDocument, deck: DeckModel): OpenDocument {
-  const edits = deck.slides.flatMap((slide) => {
+  // The deck's own places are of the file as it was read, so its footers go first.
+  const footed = edited(doc, footerEdits(doc, deck));
+  return edited(footed, unstatedEdits(footed));
+}
+
+function edited(doc: OpenDocument, edits: readonly PartEdit[]): OpenDocument {
+  if (edits.length === 0) return doc;
+  const r = replaceParts(doc, edits);
+  return r.ok ? r.doc : doc;
+}
+
+function footerEdits(doc: OpenDocument, deck: DeckModel): PartEdit[] {
+  return deck.slides.flatMap((slide) => {
     const read = partXml(doc, slide.part);
     if (read === undefined || !read.ok) return [];
     const t = read.xml.tokens;
     const splices = slide.pieces.flatMap((_, i) => pieceSplices(t, deck, slide, i));
     return splices.length === 0 ? [] : [{ part: slide.part, text: spliceXml(t.source, splices) }];
   });
-  if (edits.length === 0) return doc;
-  const r = replaceParts(doc, edits);
-  return r.ok ? r.doc : doc;
 }

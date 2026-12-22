@@ -75,18 +75,22 @@ function defaults(t: XmlTokens, body: number | undefined): number | undefined {
 /** The chart's own text properties, which every text with none of its own draws with. */
 const chartProps = (t: XmlTokens): number | undefined => defaults(t, kid(t, t.root, "txPr", CHART));
 
+/** Where the chart states how every text with none of its own draws, and where a title does for all its words. */
+export const chartTextDefaults = (t: XmlTokens): number[] => [chartProps(t)].filter((x) => x !== undefined);
+export function titleTextDefaults(t: XmlTokens, title: number): number[] {
+  const tx = kid(t, title, "tx", CHART);
+  const rich = tx === undefined ? undefined : kid(t, tx, "rich", CHART);
+  return [defaults(t, rich), defaults(t, kid(t, title, "txPr", CHART))].filter((x) => x !== undefined);
+}
+
 /** The run properties a title's text draws with, nearest first: its first run's, its paragraph's, its, the chart's. */
 function titleProps(t: XmlTokens, title: number): number[] {
   const tx = kid(t, title, "tx", CHART);
   const rich = tx === undefined ? undefined : kid(t, tx, "rich", CHART);
   const p = rich === undefined ? undefined : kids(t, rich, "p", A)[0];
   const run = p === undefined ? undefined : kids(t, p, "r", A)[0];
-  return [
-    run === undefined ? undefined : kid(t, run, "rPr", A),
-    defaults(t, rich),
-    defaults(t, kid(t, title, "txPr", CHART)),
-    chartProps(t),
-  ].filter((x): x is number => x !== undefined);
+  const own = run === undefined ? undefined : kid(t, run, "rPr", A);
+  return [...(own === undefined ? [] : [own]), ...titleTextDefaults(t, title), ...chartTextDefaults(t)];
 }
 
 /** The first colour `props` state, nearest first; null where none does. */
