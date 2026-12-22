@@ -42,9 +42,19 @@ function looks(file: string, row: number): string[] {
   });
 }
 
+/** Sheet "Larder" as above, the lower shelf's label filled as well and its totals beside it. */
+function shelved(): XSheet {
+  const s = larder();
+  const own = { font: { bold: true }, fill: "F2E6D8" };
+  s.put(6, 2, { v: "Lower shelf", s: own });
+  s.put(6, 3, { f: "SUM(C7:C8)", v: 35, s: own });
+  s.put(6, 5, { f: "SUM(E7:E8)", v: 87.5, s: { ...own, numFmt: "0.00" } });
+  return s;
+}
+
 /** The book with `+ | Ramekin | 30 | 2.5 | ` put in under row `after`: the saved file and the receipt. */
-async function added(after: number): Promise<{ file: string; receipt: string }> {
-  const file = bookFile("Larder.xlsx", [larder()]);
+async function added(after: number, sheet = larder()): Promise<{ file: string; receipt: string }> {
+  const file = bookFile("Larder.xlsx", [sheet]);
   await runAo(["open", file], NO_RENDERER);
   const path = join(`${file}.ao`, "sheets/Larder.md");
   const was = readFileSync(path, "utf8");
@@ -70,6 +80,28 @@ it("gives a row under a section's bold label the look of the data below", async 
   const { file, receipt } = await added(6);
   expect(looks(file, 7)).toEqual(DATA);
   expect(receipt).toContain("looks from row 8, the data right below");
+});
+
+it("gives a row under a section's label with the section's totals beside it the look of the data below", async () => {
+  const { file, receipt } = await added(6, shelved());
+  expect(looks(file, 7)).toEqual(DATA);
+  expect(looks(file, 6)).toEqual(["bold fill General", "bold fill General", "General", "bold fill 0.00"]);
+  expect(receipt).toContain("looks from row 8, the data right below");
+  expect(receipt).not.toContain("unlike the rest of their column");
+});
+
+it("passes over a section's label and totals to the first data row for a row under the header", async () => {
+  const s = new XSheet("Larder");
+  const own = { font: { bold: true }, fill: "F2E6D8" };
+  s.line(3, 2, ["Crock", "Glazes", "Rate", "Outlay"].map((v) => ({ v, s: { font: { bold: true }, fill: "DDE6EE" } })));
+  s.put(4, 2, { v: "Upper shelf", s: own });
+  s.put(4, 3, { f: "SUM(C5:C6)", v: 29, s: own });
+  for (const [r, name] of [[5, "Tureen"], [6, "Cruet"]] as const) {
+    s.line(r, 2, [{ v: name }, { v: 9 + r }, { v: 2.5, s: { numFmt: "0.00" } }]);
+    s.put(r, 5, { f: `C${r}*D${r}`, v: (9 + r) * 2.5, s: { numFmt: "0.00" } });
+  }
+  const { file } = await added(3, s);
+  expect(looks(file, 4)).toEqual(DATA);
 });
 
 it("gives a row under a data row that row's look", async () => {
