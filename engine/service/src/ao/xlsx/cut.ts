@@ -65,6 +65,10 @@ export interface NotWhole {
   readonly how: string;
 }
 
+/** How a column's width is set: on the folder's widths line, or, for a workbook with no folder, its own. */
+export type SetWidth = (letters: string, width: number) => string;
+export const onWidthsLine: SetWidth = (letters, width) => `set ${letters} ${width} on format.md's widths line`;
+
 /** The rows of a column that show ### now and did not before the save; all of them where the save made none anew. */
 export function hashFresh(model: WorkbookModel, sheet: SheetModel, col: number, before: readonly number[]): readonly number[] {
   const all = hashRows(model, sheet, col);
@@ -73,7 +77,13 @@ export function hashFresh(model: WorkbookModel, sheet: SheetModel, col: number, 
 }
 
 /** A column's cells in `rows` that show ###, and the width that shows every one of the column's. */
-export function hashSaid(model: WorkbookModel, sheet: SheetModel, col: number, rows: readonly number[]): NotWhole {
+export function hashSaid(
+  model: WorkbookModel,
+  sheet: SheetModel,
+  col: number,
+  rows: readonly number[],
+  set: SetWidth,
+): NotWhole {
   const letters = columnLetters(col);
   const needs = hashRows(model, sheet, col).map((r) => {
     const c = sheet.cells.get(r, col);
@@ -84,7 +94,7 @@ export function hashSaid(model: WorkbookModel, sheet: SheetModel, col: number, r
   const it = rows.length === 1 ? "it" : "them";
   const how =
     width >= need
-      ? `width ${width} shows ${it} (it is ${widthNow(sheet, col)}): set ${letters} ${width} on format.md's widths line`
+      ? `width ${width} shows ${it} (it is ${widthNow(sheet, col)}): ${set(letters, width)}`
       : `no column width a save sets shows ${it}: give ${it} a shorter number format`;
   const seen = rows.length === 1 ? "shows ###, not its value" : "show ###, not their values";
   return { cells: cellsNamed(letters, rows), seen, how };
@@ -97,7 +107,7 @@ export function hashLine(
   col: number,
   before: readonly number[],
 ): string {
-  const { cells, seen, how } = hashSaid(model, sheet, col, hashFresh(model, sheet, col, before));
+  const { cells, seen, how } = hashSaid(model, sheet, col, hashFresh(model, sheet, col, before), onWidthsLine);
   return `${sheet.name} column ${columnLetters(col)}: ${cells} ${seen}; ${how}`;
 }
 
@@ -128,14 +138,14 @@ function besideText({ sheet, col, rows }: CutColumn, { table, side, chars, lines
   return `${they} ${side} the table ${area}, whose column ${columnLetters(col)} stays ${widthNow(sheet, col)} wide: ${cut}on a row that holds nothing else${lines === 1 ? "" : ","} ${it} whole`;
 }
 
-export function cutSaid(c: CutColumn): NotWhole {
+export function cutSaid(c: CutColumn, set: SetWidth): NotWhole {
   const letters = columnLetters(c.col);
   const them = c.rows.length === 1 ? "it" : "them";
   const width = widthFor(c.need, WIDEST_COLUMN);
   const now = widthNow(c.sheet, c.col);
   const wider =
     width >= c.need
-      ? `width ${width} shows ${them} whole (it is ${now}): set ${letters} ${width} on format.md's widths line, or wrap ${them}`
+      ? `width ${width} shows ${them} whole (it is ${now}): ${set(letters, width)}, or wrap ${them}`
       : `no column width a save sets shows ${them} whole: wrap ${them}`;
   const how = c.beside === null ? wider : besideText(c, c.beside);
   const further = c.further.slice(0, NAMED).map((r) => `${letters}${r}`);
@@ -150,7 +160,7 @@ export function cutSaid(c: CutColumn): NotWhole {
 }
 
 export function cutLine(c: CutColumn): string {
-  const { cells, seen, how } = cutSaid(c);
+  const { cells, seen, how } = cutSaid(c, onWidthsLine);
   return `${c.sheet.name} column ${columnLetters(c.col)}: ${cells}, which this save wrote, ${seen}; ${how}`;
 }
 

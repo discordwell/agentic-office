@@ -14,17 +14,8 @@ export const unopened = (program: string, why: string): Finding => ({
   rank: 1,
 });
 
-/** A place in a file of the folder, which a file changed by a script may not have. */
-const IN_FOLDER = /^In (?:book|format|charts|names|deck|body|styles|sheets\/\S+|slides\/\S+|body\/\S+)(?:\.md)? (?:lines? [\d, and]+ )?/u;
-
-/** A fault a save names, in words for a file whatever wrote it: without the folder's file and line. */
-export function outsideFolder(f: StillFault): Finding {
-  const fix = f.fix
-    .replace(IN_FOLDER, "")
-    .replace(/: set (\S+) ([\d.]+) on format\.md's widths line/u, ": set that width on $1")
-    .replace(/,? (?:in|on its line in) (?:format|charts|book)\.md$/u, "");
-  return { key: f.key, at: f.at, seen: f.seen, fix: upper(fix), rank: rankOf(f.rank) };
-}
+/** A fault as a save's checks give it, as a finding. */
+export const findingOf = (f: StillFault): Finding => ({ key: f.key, at: f.at, seen: f.seen, fix: upper(f.fix), rank: rankOf(f.rank) });
 
 /** Findings said one by one; past this many the rest are counted. */
 const SAID = 12;

@@ -5,6 +5,7 @@ import type { CellValue } from "@agentic-office/contracts";
 import { shownText } from "../../core/regions/index.ts";
 import type { CellModel, SheetModel, WorkbookModel } from "../../core/sml/index.ts";
 import { areasOf } from "../xlsx/areas.ts";
+import { isGap } from "../xlsx/gaps.ts";
 import { unvalued } from "../xlsx/unvalued.ts";
 import { cellNow, type Sheets } from "./book-shifted.ts";
 import { cut, listed, type Finding } from "./things.ts";
@@ -121,7 +122,7 @@ const shows = (v: CellValue, c: CellModel | undefined, m: WorkbookModel): string
 export function staleFindings(now: WorkbookModel, worked: readonly Worked[]): Finding[] {
   const cellOf = (w: Worked): CellModel | undefined => now.sheets.find((s) => s.key === w.at.sheet)?.cells.get(w.at.row, w.at.col);
   const place = (w: Worked): string => `${now.sheets.find((s) => s.key === w.at.sheet)?.name ?? ""}!${one(w.at)}`;
-  const errors = worked.filter((w) => w.now.kind === "error" && w.was?.kind !== "error");
+  const errors = worked.filter((w) => w.now.kind === "error" && w.was?.kind !== "error" && !isGap(cellOf(w), w.now.e));
   const stale = worked.filter((w) => w.was !== null && w.now.kind !== "error");
   const [bad] = errors;
   const [old] = stale;

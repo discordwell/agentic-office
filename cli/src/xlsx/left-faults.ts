@@ -15,6 +15,7 @@ import {
   hashLine,
   hashRows,
   hashSaid,
+  isGapAmongValues,
   leftOutLine,
   lostRow,
   nowNamed,
@@ -35,6 +36,7 @@ import { chartCovers, chartLine, chartsPlaced, type PlacedChart } from "./charts
 import { sheetPath } from "./layout.ts";
 import { keptLost, lostIn, lostSaid, type Lost } from "./lost-rows-said.ts";
 import type { Sent } from "./send.ts";
+import { FOLDER, type Where } from "./where.ts";
 
 /** Under this contrast to 1 text can hardly be read; the receipt names every one under 4.5. */
 const UNREAD = 3;
@@ -63,7 +65,7 @@ interface Found extends Watch {
   readonly line?: string | undefined;
 }
 /** A fault as it stands in the file now, from where it was found; null once it is gone. */
-type Look = (model: WorkbookModel, sheet: SheetModel, w: Found) => Omit<StillFault, "key" | "named" | "line" | "watch"> & { readonly cells: readonly string[] } | null;
+type Look = (model: WorkbookModel, sheet: SheetModel, w: Found, where: Where) => Omit<StillFault, "key" | "named" | "line" | "watch"> & { readonly cells: readonly string[] } | null;
 
 const widthOf = (sheet: SheetModel, col: number): number => sheet.cols.get(col)?.size ?? sheet.defaultWidth;
 /** Whether what needs `need` is wider than a width whatever the face, where `by` stands in for its own. */
@@ -79,7 +81,7 @@ function whyError(model: WorkbookModel, cause: string): { readonly why: string; 
 }
 
 const LOOKS: Readonly<Record<string, Look>> = {
-  error: (model, sheet, w) => {
+  error: (model, sheet, w, where) => {
     const cells = cellsOf(sheet, w.cells).filter((c) => c.cached?.kind === "error");
     const [first] = cells;
     if (first === undefined || first.cached?.kind !== "error") return null;
@@ -89,18 +91,18 @@ const LOOKS: Readonly<Record<string, Look>> = {
     return {
       at: `sheet "${sheet.name}", ${some(ats)}`,
       seen: `${ats.length === 1 ? "shows" : "show"} ${first.cached.e} in place of a value${why}`,
-      fix: `In ${sheetPath(sheet.name)} ${fill}mend the formula of ${ats[0] ?? ""}${formula}`,
+      fix: upper(`${where.sheet(sheet.name)}${fill}mend the formula of ${ats[0] ?? ""}${formula}`),
       rank: 1,
       cells: ats,
     };
   },
-  "not found": (_, sheet, w) => {
+  "not found": (_, sheet, w, where) => {
     const all = lostIn(w.found).filter((l) => cellsOf(sheet, [l.at])[0]?.cached?.kind === "error");
     const [first] = cellsOf(sheet, all.map((l) => l.at));
     if (first?.cached?.kind !== "error") return null;
-    return { ...lostSaid(all, sheet.name, first.cached.e), rank: 1, cells: all.map((l) => l.at) };
+    return { ...lostSaid(all, sheet.name, first.cached.e, where), rank: 1, cells: all.map((l) => l.at) };
   },
-  hashes: (model, sheet, w) => {
+  hashes: (model, sheet, w, where) => {
     const cells = cellsOf(sheet, w.cells);
     const col = cells[0]?.at.col;
     if (col === undefined) return null;
@@ -109,15 +111,15 @@ const LOOKS: Readonly<Record<string, Look>> = {
       .filter((c) => now.has(c.at.row) && surely(standInOf(model, c.xf), cellNeed(model, sheet, c)?.need ?? 0, widthOf(sheet, col)))
       .map((c) => c.at.row);
     if (rows.length === 0) return null;
-    const { cells: named, seen, how } = hashSaid(model, sheet, col, rows);
+    const { cells: named, seen, how } = hashSaid(model, sheet, col, rows, where.width);
     return { at: `sheet "${sheet.name}", ${named}`, seen, fix: upper(how), rank: 1, cells: rows.map((row) => a1({ row, col })) };
   },
-  cut: (model, sheet, w) => {
+  cut: (model, sheet, w, where) => {
     const [cut] = cutAmong(model, sheet, cellsOf(sheet, w.cells).map((c) => c.at)).filter((c) =>
       surely(c.standIn, c.need, widthOf(sheet, c.col)),
     );
     if (cut === undefined) return null;
-    const { cells: named, seen, how } = cutSaid(cut);
+    const { cells: named, seen, how } = cutSaid(cut, where.width);
     const ats = cut.rows.map((row) => a1({ row, col: cut.col }));
     return { at: `sheet "${sheet.name}", ${named}`, seen, fix: upper(how), rank: 1, cells: ats };
   },
@@ -128,7 +130,7 @@ const LOOKS: Readonly<Record<string, Look>> = {
     const same = first !== undefined && stateIn(model, sheet, first.at.row, first.at.col) === w.found;
     return w.said === undefined || !same ? null : { ...w.said, rank: 2, cells: w.cells };
   },
-  chart: (_, sheet, w) => {
+  chart: (_, sheet, w, where) => {
     const n = Number(w.cells[0]);
     const chart = sheet.charts.find((c) => c.n === n);
     const over = chartCovers(sheet, n);
@@ -136,27 +138,27 @@ const LOOKS: Readonly<Record<string, Look>> = {
     return {
       at: `sheet "${sheet.name}", chart ${n}${chart.title === null ? "" : ` "${chart.title}"`}`,
       seen: `it is drawn over ${over}`,
-      fix: "Give it an `at` clear of them on its line in charts.md",
+      fix: where.chart,
       rank: 1,
       cells: w.cells,
     };
   },
-  unnamed: (_, sheet, w) => {
+  unnamed: (_, sheet, w, where) => {
     const cells = cellsOf(sheet, w.cells).filter((c) => c.input.kind === "text" && /^Column\d+$/u.test(c.input.s));
     const [first] = cells;
     if (first?.input.kind !== "text") return null;
     const ats = cells.map((c) => a1(c.at));
     const { seen, how } = unnamedSaid({ sheet, table: w.found, cells: ats, name: first.input.s });
-    return { at: `sheet "${sheet.name}", ${some(ats)}`, seen, fix: `In ${sheetPath(sheet.name)} ${how}`, rank: 3, cells: ats };
+    return { at: `sheet "${sheet.name}", ${some(ats)}`, seen, fix: upper(`${where.sheet(sheet.name)}${how}`), rank: 3, cells: ats };
   },
-  faint: (model, sheet, w) => {
+  faint: (model, sheet, w, where) => {
     const [faint] = faintAmong(model, sheet, cellsOf(sheet, w.cells), UNREAD);
     if (faint === undefined) return null;
     const ats = faint.cells.map((c) => a1(c.at));
     return {
       at: `sheet "${sheet.name}", ${some(ats)}`,
       seen: `a reader can hardly see ${ats.length === 1 ? "its" : "their"} text, ${faint.font} on ${faint.fill}`,
-      fix: `Give ${ats.length === 1 ? "it" : "them"} a font colour or fill that reads, in format.md`,
+      fix: `Give ${ats.length === 1 ? "it" : "them"} a font colour or fill that reads${where.look}`,
       rank: 2,
       cells: ats,
     };
@@ -205,6 +207,7 @@ function found({ before, after, made, states }: LeftIn): Found[] {
     const sheet = p.ok ? after.sheets.find((s) => s.name === p.sheet) : undefined;
     if (!p.ok || sheet === undefined) return [];
     const { top: row, left: col } = p.range;
+    if (isGapAmongValues(sheet.cells.get(row, col), e.error)) return [];
     const lost = e.error === "#N/A" && e.cause === null ? lostRow(before, after, { sheet: sheet.key, row, col }) : null;
     return [{ ...e, sheet, cell: a1({ row, col }), lost }];
   });
@@ -271,12 +274,12 @@ function hashed(before: WorkbookModel, after: WorkbookModel): Hashed[] {
 }
 
 /** The faults to hand over of a workbook as a save left it: its own, and those the saves before it left that still stand. */
-export function bookLeft(x: LeftIn, stood: readonly StillFault[]): StillFault[] {
+export function bookLeft(x: LeftIn, stood: readonly StillFault[], where: Where = FOLDER): StillFault[] {
   const out = new Map<string, StillFault>();
   const old = stood.flatMap((f): Found[] => (f.watch === undefined ? [] : [{ ...f.watch, said: f }]));
   for (const w of [...found(x), ...old]) {
     const sheet = x.after.sheets.find((s) => String(s.key) === w.sheet);
-    const look = sheet === undefined ? null : (LOOKS[w.kind]?.(x.after, sheet, w) ?? null);
+    const look = sheet === undefined ? null : (LOOKS[w.kind]?.(x.after, sheet, w, where) ?? null);
     if (look === null) continue;
     const { cells, at, seen, fix, rank } = look;
     const key = `${w.kind} ${w.sheet} ${cells[0] ?? ""}`;

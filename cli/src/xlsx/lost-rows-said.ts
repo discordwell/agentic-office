@@ -3,7 +3,7 @@
 import { z } from "zod";
 import type { LostRow } from "@agentic-office/service/ao/xlsx";
 import type { StillFault } from "../still-faults.ts";
-import { sheetPath } from "./layout.ts";
+import type { Where } from "./where.ts";
 
 /** A cell in error, by its address, and the row it looks up. */
 export interface Lost extends LostRow {
@@ -36,7 +36,7 @@ const some = (cells: readonly string[]): string => {
 };
 
 /** What to write for each key, those with a row that stayed first. */
-function keysSaid(all: readonly Lost[]): string {
+function keysSaid(all: readonly Lost[], where: Where): string {
   const by = [...Map.groupBy(all, (l) => `${l.sheet} ${l.key}`).values()];
   const [stay, gone] = [by.filter((g) => g[0]?.stays != null), by.filter((g) => g[0]?.stays == null)];
   const more = (n: number): string => (n > KEYS ? ` and so for ${n - KEYS} more` : "");
@@ -45,7 +45,7 @@ function keysSaid(all: readonly Lost[]): string {
   const without = gone.slice(0, KEYS).map((g) => `${g[0]?.key ?? ""} in ${cells(g)} ("${g[0]?.row ?? ""}")`);
   const [one] = all;
   return [
-    ...(written.length === 0 ? [] : [`In ${sheetPath(one?.sheet ?? "")} write ${written.join(", ")}${more(stay.length)}`]),
+    ...(written.length === 0 ? [] : [`${where.sheet(one?.sheet ?? "")}write ${written.join(", ")}${more(stay.length)}`]),
     ...(without.length === 0
       ? []
       : [
@@ -55,25 +55,25 @@ function keysSaid(all: readonly Lost[]): string {
 }
 
 /** Those whose keys the list never held. */
-function strangers(all: readonly Lost[]): string {
+function strangers(all: readonly Lost[], where: Where): string {
   const [one] = all;
   const by = [...Map.groupBy(all, (l) => `${l.sheet} ${l.key}`).values()];
   const keys = by.slice(0, KEYS).map((g) => `${g[0]?.key ?? ""} in ${some(g.map((l) => l.cell))}`);
   const more = by.length > KEYS ? ` and ${by.length - KEYS} more` : "";
-  return `In ${sheetPath(one?.sheet ?? "")} write what ${one?.cells ?? ""} of that sheet holds in place of ${keys.join(", ")}${more}, or add the row there`;
+  return `${where.sheet(one?.sheet ?? "")}write what ${one?.cells ?? ""} of ${where.list(one?.list ?? "")} holds in place of ${keys.join(", ")}${more}, or add the row there`;
 }
 
 /** `sheet`: the name of the sheet of the cells in error; `error`: what they show. */
-export function lostSaid(all: readonly Lost[], sheet: string, error: string): Pick<StillFault, "at" | "seen" | "fix"> {
+export function lostSaid(all: readonly Lost[], sheet: string, error: string, where: Where): Pick<StillFault, "at" | "seen" | "fix"> {
   const one = all.length === 1;
   const lists = [...new Set(all.map((l) => `"${l.list}"`))].join(" and ");
   const never = all.every((l) => l.row === null);
   const why = never
     ? `what ${one ? "it looks" : "they look"} up is not in sheet ${lists}`
-    : `a save took the ${one ? "row it looks up" : "rows they look up"} out of sheet ${lists}`;
+    : `${where.by} took the ${one ? "row it looks up" : "rows they look up"} out of sheet ${lists}`;
   return {
     at: `sheet "${sheet}", ${some(all.map((l) => l.at))}`,
     seen: `${one ? "shows" : "show"} ${error} in place of a value, as ${why}`,
-    fix: never ? strangers(all) : keysSaid(all),
+    fix: never ? strangers(all, where) : keysSaid(all, where),
   };
 }

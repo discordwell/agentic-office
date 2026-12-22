@@ -20,9 +20,11 @@ export {
   hashLine,
   hashRows,
   hashSaid,
+  onWidthsLine,
   standInSaid,
   type CutColumn,
   type NotWhole,
+  type SetWidth,
 } from "./cut.ts";
 export { bookCopied, copiesAsked, copyCall, isCopy, type CopyEdit } from "./copy-lines.ts";
 export { linesOf, withBookWords, type Held } from "./book-lines.ts";
@@ -101,5 +103,6 @@ export { unfilledLines } from "./unfilled.ts";
 export { leftOutLine, rowsLeftOut } from "./left-out.ts";
 export { lostRow, type LostRow } from "./lost-rows.ts";
 export { unnamedColumns, unnamedLine, unnamedSaid } from "./unnamed-columns.ts";
+export { isGap, isGapAmongValues } from "./gaps.ts";
 export { unvalued } from "./unvalued.ts";
 export { waitingEdits, type Waiting } from "./waiting.ts";

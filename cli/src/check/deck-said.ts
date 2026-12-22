@@ -2,7 +2,7 @@
 // a deck changed by a script has none of, so each names the piece by its words, and its place in inches.
 import type { Finding } from "@agentic-office/service/ao/check";
 import type { StillFault } from "../still-faults.ts";
-import { outsideFolder } from "./say.ts";
+import { findingOf } from "./say.ts";
 
 /** What a piece is called by its anchor: `the rectangle "Team"`. */
 export type Named = (anchor: string) => string;
@@ -22,11 +22,14 @@ const FORMS: readonly (readonly [RegExp, (m: readonly string[], named: Named) =>
   [/^write its words, or delete the line$/iu, () => "Write its words, or delete it"],
 ];
 
+/** A place in a file of the folder, whose names are in letters, figures and hyphens. */
+const IN_FOLDER = /^In (?:deck|names|slides\/\S+)\.md (?:lines? [\d, and]+ )?/u;
+
 /** What any fix comes to where its words name the folder's lines still. */
 const ELSE = "Give its words more room, or write fewer";
 
 export function deckSaid(f: StillFault, named: Named): Finding {
-  const out = outsideFolder(f);
+  const out = findingOf({ ...f, fix: f.fix.replace(IN_FOLDER, "") });
   const form = FORMS.flatMap(([is, say]) => {
     const m = is.exec(out.fix);
     return m === null ? [] : [say(m, named)];

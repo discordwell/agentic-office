@@ -129,6 +129,41 @@ describe("ao check on a workbook against the workbook as it was", () => {
     expect(await findings(book(form(true), lines(2)), book(form(false), lines(2)))).toEqual([]);
   });
 
+  it("takes an error a formula gives by NA() for a gap in a chart, and names the same error out of a lookup", async () => {
+    const gap = (f: string): string => book(pots({ more: (s) => s.line(8, 1, [{ v: "Raku" }, { v: "none" }, { f, v: { error: "#N/A" } }]) }));
+    for (const f of ["IF(ISNUMBER(B8),B8,NA())", "NA()"]) expect(await findings(gap(f), book(pots()))).toEqual([]);
+    expect(await findings(gap("VLOOKUP(B8,A2:C4,3,FALSE)"), book(pots()))).toEqual([expect.stringContaining('sheet "Glazes", C8: shows #N/A in place of a value')]);
+  });
+
+  it("names cells and sheets, and no file or line of a folder, whatever the fault and the sheet's name", async () => {
+    const firing = (now: boolean): XSheet => {
+      const s = new XSheet("Kiln log 2");
+      s.cols.push({ min: 1, max: 4, width: 11 }, { min: 5, max: 5, width: 4 });
+      s.line(1, 1, [{ v: "Kiln" }, { v: "Cones" }, { v: "Shelves" }, { v: "Each" }, { v: "Gas" }]);
+      s.line(2, 1, [{ v: "North" }, { v: 12 }, now ? null : { v: 3 }, { f: "B2/C2", v: now ? { error: "#DIV/0!" } : 4 }, { v: now ? 1250000 : 12, s: { numFmt: "#,##0" } }]);
+      s.line(3, 1, [{ v: now ? "The small one behind the shed" : "Shed" }, { v: 9 }, { v: 3 }, { f: "B3/C3", v: 3 }, { v: 12 }]);
+      s.line(4, 1, [{ v: "Closed" }]);
+      s.line(6, 1, [{ v: "Keeper" }, { v: "Name" }]);
+      s.line(7, 1, [{ v: 2 }, { f: "VLOOKUP(A7,Keepers!A2:B4,2,FALSE)", v: now ? { error: "#N/A" } : "Ada Quill" }]);
+      s.chart = { title: "Cones", from: [now ? 0 : 6, 0], to: [now ? 3 : 12, 3], series: [{ name: "'Kiln log 2'!B1", cat: "'Kiln log 2'!A2:A3", val: "'Kiln log 2'!B2:B3" }], cache: [{ cat: ["North", "Shed"], val: [12, 9] }] };
+      return s;
+    };
+    const keepers = (...names: readonly string[]): XSheet => {
+      const s = new XSheet("Keepers");
+      s.line(1, 1, [{ v: "No" }, { v: "Name" }]);
+      names.forEach((v, k) => s.line(k + 2, 1, [{ v: k + 5 - names.length }, { v }]));
+      return s;
+    };
+    const said = await findings(book(firing(true), keepers("Bo Marsh", "Cy Hale")), book(firing(false), keepers("Ada Quill", "Bo Marsh", "Cy Hale")));
+    expect(said).toEqual([
+      '- sheet "Kiln log 2", B7: shows #N/A in place of a value, as the change took the row it looks up out of sheet "Keepers". No row of that name stayed for 2 in A7 ("2 | Ada Quill"): put the row back, or have the formula show words there, as =IFNA(…, "not on the list").',
+      '- sheet "Kiln log 2", D2: shows #DIV/0! in place of a value. Mend the formula of D2, `=B2/C2`.',
+      '- sheet "Kiln log 2", E2: shows ###, not its value. Width 10 shows it (it is 4): set that width on E.',
+      '- sheet "Kiln log 2", A3: shows its text cut off by the next cell. Width 27 shows it whole (it is 11): set that width on A, or wrap it.',
+      '- sheet "Kiln log 2", chart 1 "Cones": it is drawn over 8 filled cells in A1:C3. Move it clear of them.',
+    ]);
+  });
+
   it("says nothing of a workbook saved as it was, and refuses to weigh it against another kind of file", async () => {
     const old = book(pots());
     const same = book(pots());
