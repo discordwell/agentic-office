@@ -4,7 +4,7 @@
 import { WIDEST_COLUMN } from "@agentic-office/contracts";
 import { sheetsNow, type Finding } from "@agentic-office/service/ao/check";
 import { cutAmong, cutSaid, writtenCells, type CutColumn } from "@agentic-office/service/ao/xlsx";
-import { cutOff, narrowColumns, PADDING, widthFor } from "@agentic-office/service/core/regions";
+import { cellNeed, cutOf, cutOff, narrowColumns, PADDING, widthFor } from "@agentic-office/service/core/regions";
 import type { CellModel, SheetModel, WorkbookModel } from "@agentic-office/service/core/sml";
 import { columnLetters } from "@agentic-office/types";
 import { WORKBOOK } from "../xlsx/where.ts";
@@ -15,6 +15,9 @@ import type { BookLook } from "./parts.ts";
 const CLEAR = 1.1;
 /** What a text must need past its column to lose a part someone sees, in digits: the padding at its sides, and half a digit. */
 const SEEN = PADDING + 0.5;
+
+/** The share of its need by which a text may be wider than measured: Excel rounds a digit to whole pixels, 7.43 to 7 at Calibri 11. */
+const ROUNDED = 0.07;
 
 const textOf = (c: CellModel | undefined): string => (c?.input.kind === "text" ? c.input.s : "");
 const widthOf = (s: SheetModel, col: number): number => s.cols.get(col)?.size ?? s.defaultWidth;
@@ -29,7 +32,7 @@ function since(was: WorkbookModel, { now, edits }: BookLook, old: SheetModel, sh
   const cut = cellsOf(sheet).filter((c) => cutIn.has(c.at.col) && textOf(c) !== "" && !wrote.has(`${c.at.row}:${c.at.col}`) && cutOff(now.model, sheet, c));
   const texts = new Set(cut.map(textOf));
   const stood = Map.groupBy(cellsOf(old).filter((c) => texts.has(textOf(c))), textOf);
-  const whole = (c: CellModel): boolean => stood.get(textOf(c))?.every((o) => !cutOff(was, old, o)) === true;
+  const whole = (c: CellModel): boolean => stood.get(textOf(c))?.every((o) => cutOf(was, old, o, (cellNeed(was, old, o)?.need ?? 0) * ROUNDED) === null) === true;
   return cutAmong(now.model, sheet, cut.filter(whole).map((c) => c.at)).filter((c) => c.need >= widthOf(sheet, c.col) + SEEN && (c.standIn === null || c.need >= widthOf(sheet, c.col) * CLEAR));
 }
 

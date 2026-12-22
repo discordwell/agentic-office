@@ -59,6 +59,12 @@ it("says nothing of a word that a column a hair narrower, as LibreOffice writes 
   expect(await findings(december(6), december(9.140625))).toEqual([expect.stringContaining('sheet "Palings", B1: its text is cut off')]);
 });
 
+it("says nothing of a heading that just fitted its column, which LibreOffice wrote a little narrower", async () => {
+  const dowels = (width: number): string => palings({ beside: "Crossbars", width });
+  expect(await findings(dowels(21.1171875), dowels(22.5))).toEqual([]);
+  expect(await findings(dowels(16), dowels(30))).toEqual([expect.stringContaining('sheet "Palings", B1: its text is cut off')]);
+});
+
 it("says a heading the change wrote once, with what it wrote", async () => {
   const said = await findings(palings({ beside: "Crossbars", heading: "Dowels to drive in by the spring" }), palings());
   expect(said).toEqual([expect.stringContaining('sheet "Palings", B1: shows its text cut off by the next cell')]);
