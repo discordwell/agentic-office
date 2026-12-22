@@ -154,6 +154,10 @@ export function newErrors(was: WorkbookModel | null, now: WorkbookModel): { read
   );
 }
 
+/** What is left of a sum that comes to nothing, 0.0000000000073 in one program and 0 in another, is no other value. */
+const CRUMB = 1e-8;
+const isCrumb = ({ was, now }: Worked): boolean => was?.kind === "number" && now.kind === "number" && (was.n === 0 || now.n === 0) && Math.abs(was.n - now.n) < CRUMB;
+
 /** Formulas whose stored value is not what they come to since what they read changed, and those that come to an error now. */
 export function staleFindings(was: WorkbookModel | null, now: WorkbookModel, worked: readonly Worked[]): Finding[] {
   const before = erredBefore(was);
@@ -165,7 +169,7 @@ export function staleFindings(was: WorkbookModel | null, now: WorkbookModel, wor
   const cellOf = (w: Worked): CellModel | undefined => now.sheets.find((s) => s.key === w.at.sheet)?.cells.get(w.at.row, w.at.col);
   const place = (w: Worked): string => `${nameOf(w)}!${one(w.at)}`;
   const errors = worked.filter((w) => w.now.kind === "error" && w.was?.kind !== "error" && !isGap(cellOf(w), w.now.e) && !stood(w));
-  const stale = worked.filter((w) => w.was !== null && w.now.kind !== "error");
+  const stale = worked.filter((w) => w.was !== null && w.now.kind !== "error" && !isCrumb(w));
   const [bad] = errors;
   const [old] = stale;
   return [

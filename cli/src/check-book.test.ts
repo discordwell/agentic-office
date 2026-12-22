@@ -145,11 +145,12 @@ describe("ao check on a workbook against the workbook as it was", () => {
     expect(await findings(noted(25), book(pots()))).toEqual([expect.stringMatching(/^- the workbook, Glazes!E4: 1 of 7 formulas hold no stored value/u)]);
   });
 
-  it("names a stored value from before a figure it reads changed", async () => {
-    const dearer = book(pots({ more: (s) => s.put(2, 3, { v: 9 }) }));
-    const [line, ...rest] = await findings(dearer, book(pots()));
+  it("names a stored value from before a figure it reads changed, and not what is left of a sum that comes to nothing", async () => {
+    const even = (s: XSheet): void => (s.put(2, 5, { v: 100000.1 }), s.put(3, 5, { v: 200000.2 }), s.put(4, 5, { v: 300000.3 }), s.put(8, 5, { f: "E2+E3-E4", v: 100000.1 + 200000.2 - 300000.3 }));
+    const dearer = book(pots({ more: (s) => (s.put(2, 3, { v: 9 }), even(s)) }));
+    const [line, ...rest] = await findings(dearer, book(pots({ more: even })));
     expect(rest).toEqual([]);
-    expect(line).toContain('Glazes!D2 shows "60" and comes to "90"');
+    expect(line).toContain(`Glazes!D2 and Glazes!D5: Glazes!D2 shows "60" and comes to "90"; 1 more`);
   });
 
   it("names formulas that stayed where they were while rows went in above them, and nothing where they moved", async () => {
