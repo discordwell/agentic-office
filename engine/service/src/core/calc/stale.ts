@@ -17,6 +17,7 @@ import type { CellModel, WorkbookModel } from "../sml/index.ts";
 import { graphOf } from "./affected.ts";
 import { allCells, asCellValue, keyOf, sameValue } from "./cells.ts";
 import { bookFacts, formulaFacts, type BookFacts } from "./features.ts";
+import { mayBeStale } from "./may-be-stale.ts";
 import { evaluateBook, stores, type BookEvaluation } from "./readings.ts";
 import { valueEdits } from "./splice.ts";
 
@@ -107,7 +108,8 @@ function spread(model: WorkbookModel, outcome: Ok, stale: Stale): void {
 
 /**
  * Each formula `now` holds whose stored result a change made outside the tools left stale, given the engine's value;
- * `was` is the version the change was made on, evaluated only when a formula's stored result is as it held it.
+ * `was` is the version the change was made on, evaluated only when a formula's stored result is as it held it, and
+ * neither is where the cells alone show that none can be stale.
  */
 export async function staleWorkedOut(
   now: Book,
@@ -115,7 +117,8 @@ export async function staleWorkedOut(
   calculator: Calculator,
   deadlineMs: number,
 ): Promise<StaleWorked> {
-  const none = (notRun: string): StaleWorked => ({ edits: [], written: [], notRun });
+  const none = (notRun: string | null): StaleWorked => ({ edits: [], written: [], notRun });
+  if (!mayBeStale(now.model, was.model)) return none(null);
   const { outcome } = await evaluateBook(calculator, now.doc, now.model, deadlineMs);
   if (!outcome.ok) return none(outcome.detail);
   const held: { before: BookEvaluation | null } = { before: null };
