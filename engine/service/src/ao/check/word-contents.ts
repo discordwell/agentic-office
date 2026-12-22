@@ -110,7 +110,7 @@ const wordsIn = (p: TextPara): number => p.words.split(" ").filter((w) => w !== 
 const breaks = (p: WPara): boolean => p.para.pageBreak === true || p.sect >= 0 || p.pieces.some((x) => x.k === "object" && x.construct === "break.page");
 
 /** Whether the headings a list names stand on two pages at least: a break between them, or more words than a page holds. */
-function spread(r: WordRead, list: readonly Entry[]): boolean {
+export function spread(r: WordRead, list: readonly Pick<Entry, "words">[]): boolean {
   const named = new Set(list.map((e) => headingText(e.words)));
   const at = r.paras.filter((p) => p.heading !== null && named.has(headingText(p.words)));
   const [first, last] = [at[0], at.at(-1)];
