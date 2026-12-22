@@ -1,7 +1,7 @@
 // What fills a slide whose content ends half way down: the form its own words ask for, as the lines to write in their
 // place. Dates are a timeline, two to six short points cards, one figure a card that shows it large. A slide that
 // already shows more than one list or one table has none: what fills it is not in its words.
-import type { PieceNode } from "@agentic-office/service/ao/deck";
+import { isTotalled, type PieceNode } from "@agentic-office/service/ao/deck";
 import { figureIn } from "./one-figure.ts";
 
 /** One point of a slide: a line of its list with the deeper ones under it, or a row of its table. */
@@ -76,10 +76,18 @@ const item = (...lines: readonly (readonly [key: string, words: string])[]): str
 /** A number as a chart takes it, with one unit before or after it: 1,310, 4.5, $66,000, 12%. */
 const NUMBER = /^([$£€]?)(-?\d[\d,]*(?:\.\d+)?)(%?)$/u;
 
-/** A table of numbers of one unit as a chart: its first column the categories, each other column a series. */
+/** The fewest categories of a chart, and the fewest that are left of a table with a total. */
+const [FEWEST, PARTS] = [2, 3];
+
+/**
+ * A table of numbers of one unit as a chart: its first column the categories, each other column a series. The row that
+ * totals the others is no category: its bar would dwarf its own parts.
+ */
 function chartOf(p: PieceNode): Form | null {
-  const [head, ...rows] = p.rows.map((r) => r.cells.map((c) => plain(c.text.trim())));
-  if (head === undefined || rows.length < 2 || head.length < 2 || head.length > 4) return null;
+  const all = p.rows.map((r) => r.cells.map((c) => plain(c.text.trim())));
+  const totalled = isTotalled(all, true);
+  const [head, ...rows] = totalled ? all.slice(0, -1) : all;
+  if (head === undefined || rows.length < (totalled ? PARTS : FEWEST) || head.length < 2 || head.length > 4) return null;
   const cells = rows.map((r) => r.slice(1).map((v) => NUMBER.exec(v)));
   const [first] = cells[0] ?? [];
   if (first == null) return null;
@@ -92,7 +100,7 @@ function chartOf(p: PieceNode): Form | null {
     .map((h, c) => `  series "${h}": ${cells.map((r) => (r[c]?.[2] ?? "").replace(/,/gu, "")).join(" · ")}`);
   const format = before !== "" ? [`  number format: ${before}#,##0`] : after !== "" ? ['  number format: 0"%"'] : [];
   const kind = names.some((n) => n.length > ACROSS) ? "chart bar" : "chart column";
-  return { what: "a chart of its numbers", lines: [kind, `  categories: ${names.join(" · ")}`, ...series, ...format] };
+  return { what: totalled ? "a chart of its numbers, their total left to the title" : "a chart of its numbers", lines: [kind, `  categories: ${names.join(" · ")}`, ...series, ...format] };
 }
 
 /** A step's lines, from its first words; null where they are no date. */
