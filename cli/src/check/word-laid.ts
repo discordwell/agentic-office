@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { copyFolder } from "@agentic-office/host/copy-folder";
 import { newHost, openTurn } from "@agentic-office/host/session";
 import { pathsOf, type Paths } from "@agentic-office/host/state";
-import { newFaults, pagedContents, type Finding } from "@agentic-office/service/ao/check";
+import { newFaults, pagedContents, wordStops, type Finding } from "@agentic-office/service/ao/check";
 import { DEFAULT_LIMITS, docxStarter, openPackage } from "@agentic-office/service/core";
 import { marginLines } from "../drawn-words.ts";
 import { isFull } from "../full-page.ts";
@@ -66,6 +66,8 @@ async function notOpened(dir: string, old: Uint8Array | null, bytes: Uint8Array,
   if (plain === null || typeof plain === "string") return null;
   if (old !== null && (await drawnIn(join(dir, "was"), old, env, limit)) === "refused") return [];
   const [now, was] = [bytes, old].map((b) => (b === null ? null : openPackage(b, DEFAULT_LIMITS)));
+  // What keeps Word from opening it is said already, and is the reason here too.
+  if (now?.ok === true && wordStops(now.doc).some((f) => f.key.startsWith("stops Word"))) return [];
   const why = now?.ok === true ? newFaults(was?.ok === true ? was.doc : null, now.doc) : [];
   const open = { key: "LibreOffice does not open", at: "the file", rank: 0 } as const;
   return [

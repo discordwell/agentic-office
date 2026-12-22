@@ -32,9 +32,12 @@ function homes(doc: OpenDocument): Homes {
   });
   return { doc, homes: new Map([[main, "the text"], ...beside]) };
 }
-/** What the file names and does not hold; that its comments are not there keeps LibreOffice from opening it, which is said of its pages. */
-const missing = (was: OpenDocument | null, now: OpenDocument): Finding[] =>
-  leadsNowhere(was === null ? null : homes(was), homes(now)).filter((f) => !f.key.startsWith("leads nowhere notes"));
+/** What keeps Word from opening the file, then what else it names and does not hold, but for the links and the comments that are among the first. */
+function stops(was: OpenDocument | null, now: OpenDocument): Finding[] {
+  const stop = wordStops(now);
+  const said = stop.some((f) => f.key === "stops Word link") ? /^leads nowhere (?:notes|link)/u : /^leads nowhere notes/u;
+  return [...stop, ...leadsNowhere(was === null ? null : homes(was), homes(now)).filter((f) => !said.test(f.key))];
+}
 
 /** What a file with no old one says that is not so, by itself: words that say openly that something is not known yet are no fault of it. */
 export function wordUntrueAlone(doc: OpenDocument, today: string): Finding[] {
@@ -59,8 +62,7 @@ export function wordChange(old: OpenDocument, doc: OpenDocument, joined = false)
   // One of several documents gives the joined one its look.
   const rebuilt = joined ? [] : rebuiltFindings(was, now, pairs);
   return [
-    ...wordStops(doc),
-    ...missing(old, doc),
+    ...stops(old, doc),
     ...goneSaid(goneFrom(withoutFilled(wordHolding(was, null), holds), holds), joined),
     ...chartFindings(old, doc),
     ...referenceFindings(was, now),
@@ -76,5 +78,5 @@ export function wordChange(old: OpenDocument, doc: OpenDocument, joined = false)
 /** A Word file with no old one to go by. */
 export function wordAlone(doc: OpenDocument): Finding[] {
   const now = wordRead(doc);
-  return [...wordStops(doc), ...missing(null, doc), ...referenceFindings(null, now), ...fontFindings(null, now)];
+  return [...stops(null, doc), ...referenceFindings(null, now), ...fontFindings(null, now)];
 }

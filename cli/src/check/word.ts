@@ -6,7 +6,7 @@ import { wordAlone, wordChange, wordUntrue, wordUntrueAlone } from "@agentic-off
 import { today } from "../left-untrue.ts";
 import { foundBy, type Finder, type Part, type WordLook } from "./parts.ts";
 import type { Limit } from "../limit.ts";
-import { unopened } from "./say.ts";
+import { unopenedWord } from "./say.ts";
 import { answerFindings } from "./word-answers.ts";
 import { columnTopFindings } from "./word-column-tops.ts";
 import { countingFindings } from "./word-counting.ts";
@@ -46,7 +46,7 @@ const FINDERS: readonly Finder<WordLook>[] = [
 /** The parts of a Word file's check. `old`: the file as it was, null where none is known. */
 export function wordParts(old: Uint8Array | null, bytes: Uint8Array, env: NodeJS.ProcessEnv, limit: Limit, joined = false, names?: FileNames): Part[] {
   const now = openPackage(bytes, DEFAULT_LIMITS);
-  if (!now.ok) return [() => [unopened("Word", now.refusal.detail)], () => [], () => [], () => []];
+  if (!now.ok) return [() => [unopenedWord(now.refusal)], () => [], () => [], () => []];
   const pages: Part = () => wordPages(old, bytes, env, limit);
   const was = old === null ? null : openPackage(old, DEFAULT_LIMITS);
   const before = was?.ok === true ? was.doc : null;

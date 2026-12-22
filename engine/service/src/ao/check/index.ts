@@ -22,6 +22,7 @@ export { cutAnswers, type CutAnswer } from "./pdf-cut.ts";
 export { answerOf, fieldName, lettersOf, pageName, pagesNow, type PdfRead } from "./pdf-things.ts";
 export { wordAlone, wordChange, wordUntrue, wordUntrueAlone } from "./word.ts";
 export { wordRead, type WordRead } from "./word-read.ts";
+export { wordStops } from "./word-opens.ts";
 export { headingText, pagedContents, type PagedContents, type PagedEntry } from "./word-contents.ts";
 export { isTold } from "./told.ts";
 export { untrueFindings, cut, listed, some, type Finding } from "./things.ts";

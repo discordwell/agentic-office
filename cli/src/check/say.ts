@@ -1,4 +1,5 @@
 // The words of ao check: each finding with its place, what a person sees and what to write, the worst first.
+import type { PackageRefusal } from "@agentic-office/contracts";
 import type { Finding } from "@agentic-office/service/ao/check";
 import type { StillFault } from "../still-faults.ts";
 
@@ -13,6 +14,10 @@ export const unopened = (program: string, why: string): Finding => ({
   fix: "Write it so that it opens there",
   rank: 0,
 });
+
+/** A Word file whose text ao cannot read: XML that does not read, as with a prefix that nothing declares, Word does not open. */
+export const unopenedWord = ({ reason, detail }: PackageRefusal): Finding =>
+  reason === "xml_malformed" && detail.startsWith("/word/") ? { key: "does not open", at: "the file", seen: `Word does not open this file as it is: ${detail}`, fix: "Mend its XML there", rank: 0 } : unopened("Word", detail);
 
 /** A workbook or a deck that ao cannot read, with why; whether its own program opens it nobody has seen. */
 export const unread = (program: string, why: string): Finding => ({
