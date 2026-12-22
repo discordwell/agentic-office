@@ -36,6 +36,12 @@ export function keptIn(dir: string): Map<string, string> {
   return new Map(all.filter((e) => e.isFile()).map((e) => join(e.parentPath, e.name)).map((at) => [at.slice(was.length), at]));
 }
 
+/** Every document that was there when this session's request came, by its path, with the copy that is kept of it. */
+export function givenHere(env: NodeJS.ProcessEnv): Map<string, string> {
+  const dir = ownCopies(env);
+  return dir === null ? new Map() : keptIn(dir);
+}
+
 export interface Copy {
   readonly path: string;
   /** The document it is of. */

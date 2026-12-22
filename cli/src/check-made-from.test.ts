@@ -163,6 +163,21 @@ it("holds a new workbook that only takes figures from another against none, and 
   expect(named).not.toMatch(/gone/u);
 });
 
+it("leaves words in their cell's own colour where a workbook that was given has some in the same cell", async () => {
+  const sheet = (name: string, rows: readonly string[], note: readonly [row: number, col: number, words: string]): XSheet => {
+    const s = new XSheet(name);
+    s.put(note[0], note[1], { v: note[2], s: "white" });
+    rows.forEach((r, i) => s.line(3 + i, 1, [{ v: r }, { v: 40 + rows.length * i }]));
+    return s;
+  };
+  copyFileSync(bookFile("Spring.xlsx", [sheet("Hives", ["Lime", "Heath", "Clover"], [1, 1, "The table has two columns, the hive and its yield"])]), at("Spring.xlsx"));
+  request();
+  copyFileSync(bookFile("Autumn.xlsx", [sheet("Jars", ["Sold", "Kept", "Given", "Broken"], [1, 1, "Two columns: what became of the jars, and how many"])]), at("Autumn.xlsx"));
+  copyFileSync(bookFile("Winter.xlsx", [sheet("Frames", ["Mended", "Burnt"], [2, 2, "Counted in the shed"])]), at("Winter.xlsx"));
+  expect(await checked("Autumn.xlsx")).toEqual(["Autumn.xlsx: nothing to mend found."]);
+  expect((await checked("Winter.xlsx"))[1]).toContain('"Counted in the shed" is there and nobody sees it');
+});
+
 it("reads no more of the folder's documents once the time a turn's end has for it is over", async () => {
   const [rules, made] = [at("Orchard.docx"), at("Orchard to send.docx")];
   copyFileSync(wordFile("Orchard.docx", RULES, para("Orchard rules")), rules);

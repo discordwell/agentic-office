@@ -1,7 +1,7 @@
 // A workbook as it is now against the workbook as it was: what the engine's check finds in the two files, the faults a
 // save looks for in what it wrote, looked for in what changed, and what the change left untrue in words.
 import { bookPlaces, untrueIn } from "@agentic-office/service/ao";
-import { untrueFindings, bookAlone, bookChange, bookWorked, newErrors, type BookRead, type Finding } from "@agentic-office/service/ao/check";
+import { untrueFindings, bookAlone, bookChange, bookWorked, faintFindings, newErrors, type BookRead, type Finding } from "@agentic-office/service/ao/check";
 import { staleWorkedOut, type StaleWorked } from "@agentic-office/service/core/calc";
 import type { WorkbookModel } from "@agentic-office/service/core/sml";
 import { formatA1 } from "@agentic-office/types";
@@ -27,6 +27,7 @@ import { strayFaces } from "./book-faces.ts";
 import { errorWords, unstyled } from "./book-resaved.ts";
 import { shortSums } from "./book-short-totals.ts";
 import { textFigures } from "./book-text-figures.ts";
+import { givenBooks } from "./given.ts";
 import { foundBy, once, type BookLook, type Finder, type Part } from "./parts.ts";
 import { findingOf, unopened } from "./say.ts";
 
@@ -52,7 +53,6 @@ export const workedOut = async (now: BookRead, was: BookRead | null, env: NodeJS
   }
 };
 
-/** Whether a cell anywhere holds something else than it did, so a stored result may be stale. */
 const holdsFormulas = (m: WorkbookModel): boolean =>
   m.sheets.some((s) => s.cells.rowNumbers().some((r) => s.cells.row(r).some((c) => c.formula !== null)));
 
@@ -72,7 +72,7 @@ export function bookParts(old: Uint8Array | null, bytes: Uint8Array, env: NodeJS
   const worked = once(() => workedOut(now, was, env, limit));
   const look: BookLook = { was, now, bytes: { was: old, now: bytes }, env, limit, worked };
   return [
-    () => change().findings,
+    () => [...change().findings, ...faintFindings(was?.model ?? null, now.model, () => givenBooks(env))],
     () => foundBy(FINDERS, look),
     async () => {
       const made: Made = { edits: change().edits, errors: errorsNow(was?.model ?? null, now.model), charts: [], texts: [] };

@@ -2,6 +2,7 @@
 export { errorTexts, type ErrorText } from "./error-texts.ts";
 export { bookAlone, bookChange, bookWorked, stuckCells, type BookChange } from "./book.ts";
 export { repairedIn } from "./book-repaired.ts";
+export { faintFindings } from "./book-faint.ts";
 export { keepsASheet, sheetsNow, type BookRead } from "./book-things.ts";
 export { editsOf } from "./book-edits.ts";
 export { colsNow, rowsNow } from "./book-rows.ts";
