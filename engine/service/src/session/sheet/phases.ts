@@ -39,6 +39,7 @@ import { factsOfBatch, type BatchFacts, type LinePhase } from "./batch-facts.ts"
 import { declaredCells, writesOf } from "./batch-cells.ts";
 import { cellPhase, cellsWritten, isCellOp } from "./phase-cells.ts";
 import { formsPhase } from "./phase-forms.ts";
+import { headingPhase, type HeadingPhase } from "./phase-headings.ts";
 import { joinPhase, withPrintAreas, type JoinPhase } from "./phase-join.ts";
 import { layoutPhase, tablesFirst, type FormatAt } from "./phase-layout.ts";
 import { changedCells, takesDefaultOf, tabsPhase, withHeld, type TabPhaseOut } from "./phase-tabs.ts";
@@ -153,6 +154,7 @@ interface Phases {
   readonly cellParts: readonly PartName[];
   readonly changes: readonly HolderChange[];
   readonly lines: LinePhase | null;
+  readonly headings: HeadingPhase;
   readonly joins: JoinPhase;
   readonly tabs: TabPhaseOut;
   readonly notes: SheetReceiptNote[];
@@ -206,7 +208,9 @@ export async function composeBatch(
   const lost = writesDeleted(draft, cells.writes, changes);
   if (lost !== null) return lost;
   notes.push(...cells.beside.flatMap((b) => besideNote(book.model, b, changes)));
-  const joins = joinPhase(book, pick(ops, ctx.firstOp, isJoin));
+  const headings = headingPhase(draft, book, cells.writes, changes, ctx.firstOp, notes);
+  if ("reason" in headings) return refused(headings.reason, headings.index);
+  const joins = joinPhase(headings.book, pick(ops, ctx.firstOp, isJoin));
   if ("reason" in joins) return refused(joins.reason, joins.index);
   const tabs = tabsPhase(joins.book, ops, ctx.firstOp);
   if ("reason" in tabs) return refused(tabs.reason, tabs.index);
@@ -226,6 +230,7 @@ export async function composeBatch(
       cellParts,
       changes,
       lines,
+      headings,
       joins,
       tabs,
       charts: charts.facts,
@@ -248,8 +253,8 @@ async function settled(
   ph: Phases,
   ctx: SheetOpsContext,
 ): Promise<Composed> {
-  const { changes, lines, joins, tabs } = ph;
-  const later = [changes, joins.grown, tabs.renames, tabs.removed].some((x) => x.length > 0);
+  const { changes, lines, headings, joins, tabs } = ph;
+  const later = [changes, headings.spelled, joins.grown, tabs.renames, tabs.removed].some((x) => x.length > 0);
   const cellsNow = ph.cells.flatMap((w) => {
     const at = cellThrough(w.at, changes);
     return at === null ? [] : [{ w, at }];
@@ -268,6 +273,7 @@ async function settled(
   if ("reason" in tabled) return refused(tabled.reason, tabled.index);
   const s = await settle({ ...ctx, trustAt }, draft, tabled.book, writes, [
     ...re.all,
+    ...headings.seeds,
     ...joins.seeds,
     ...tabs.seeds,
   ]);
@@ -292,6 +298,7 @@ async function settled(
     ...ph.cellParts,
     ...(lines?.p4.done.flatMap((d) => d.edits.map((e) => e.part)) ?? []),
     ...(lines?.p5.edits.map((e) => e.part) ?? []),
+    ...headings.parts,
     ...joins.parts,
     ...tabs.parts,
     ...s.edits.map((e) => e.part),
@@ -303,9 +310,10 @@ async function settled(
     ...cached.parts,
   ]);
   const layout = joins.structure.length === 0 ? laid.effect : withPrintAreas(laid.effect, draft, joins.book);
+  const joined = [...headings.spelled, ...joins.grown];
   const own: SheetEffect = {
     format: "xlsx",
-    cells: declaredCells(next, cellsNow, { lines, joined: joins.grown }, re.grown, later, formed?.xfs),
+    cells: declaredCells(next, cellsNow, { lines, joined }, re.grown, later, formed?.xfs),
     coordinates: {
       draft: ctx.draft,
       shifts: changes.map((c) => ({

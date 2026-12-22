@@ -1,7 +1,8 @@
-// A formula through a sheet rename or a sheet delete: a rename prints every reference that names the sheet with the
-// new name, quoted as it needs; a delete leaves the text and names each reference that reads the sheet, a structured
-// reference to a table on it among them, as a broken reference. A 3D reference whose span holds the deleted sheet
-// refuses the op, since Excel would move its end or drop the sheet from it (inferred).
+// A formula through a sheet rename, a sheet delete or a table's reworded headings (headings.ts): a rename prints every
+// reference that names the sheet with the new name, quoted as it needs; a delete leaves the text and names each
+// reference that reads the sheet, a structured reference to a table on it among them, as a broken reference. A 3D
+// reference whose span holds the deleted sheet refuses the op, since Excel would move its end or drop the sheet from
+// it (inferred).
 import { quoteSheet, type SheetKey } from "@agentic-office/types";
 import {
   renameTokens,
@@ -12,6 +13,7 @@ import {
 import type { WorkbookModel } from "../../sml/index.ts";
 import type { FormulaShift } from "../formulas.ts";
 import type { AnyChange, SheetRemoval, SheetRename, TabChange } from "../types.ts";
+import { withHeadings } from "./headings.ts";
 
 const same = (a: string | null, b: string): boolean =>
   a !== null && a.toLowerCase() === b.toLowerCase();
@@ -51,6 +53,7 @@ export function tabFormula(
   const t = tokenizeFormula(stored);
   if (!t.ok) return { ok: false, why: "unparsed" };
   if (c.kind === "rename") return ok(stored, renameTokens(t.tokens, c.from, c.to).text, []);
+  if (c.kind === "rename_columns") return ok(stored, withHeadings(t.tokens, c), []);
   const broken: string[] = [];
   for (const k of t.tokens.list) {
     if (k.kind !== "ref") continue;
@@ -65,6 +68,10 @@ export function tabFormula(
   }
   return ok(stored, stored, broken);
 }
+
+/** Whether a formula on sheet `host` may read what the change moves without naming it: not where only headings change. */
+export const readsUnnamed = (c: AnyChange, host: SheetKey | null): boolean =>
+  host === c.sheet && !("kind" in c && c.kind === "rename_columns");
 
 /** The text names the sheet, quoted or not: a fail-closed test for a formula the tokenizer cannot read. */
 export function namesSheet(text: string, name: string): boolean {
@@ -90,8 +97,12 @@ export function renamedPlace(place: string, c: SheetRename): string | null {
   return namesSheet(bare, c.from) ? null : place;
 }
 
-/** The name of the sheet a change is about, as a formula's text names it before the change. */
+/** The name of the sheet a tab change is about, or of the table whose headings change, as a formula names it before. */
+export const tabName = (c: TabChange): string =>
+  c.kind === "rename" ? c.from : c.kind === "rename_columns" ? c.table : c.name;
+
+/** The name of the sheet or the table a change is about, as a formula's text names it before the change. */
 export function changedName(model: WorkbookModel, c: AnyChange): string {
-  if ("kind" in c) return c.kind === "rename" ? c.from : c.name;
+  if ("kind" in c) return tabName(c);
   return model.sheets.find((s) => s.key === c.sheet)?.name ?? "";
 }

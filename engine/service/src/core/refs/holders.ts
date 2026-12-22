@@ -110,7 +110,9 @@ export function rewriteAll(
   book: HolderBook,
   c: AnyChange,
 ): Rewritten | { readonly refused: RefusalReason } {
-  const kept = !("kind" in c) && inPlace(c) ? null : keptGuard(book, c);
+  // Neither rows joined in place nor headings reworded move a cell or a sheet's name that a kept part reads.
+  const still = "kind" in c ? c.kind === "rename_columns" : inPlace(c);
+  const kept = still ? null : keptGuard(book, c);
   if (kept !== null) return { refused: kept };
   const op = opOf(c);
   const byPart = new Map<PartName, XmlSplice[]>();

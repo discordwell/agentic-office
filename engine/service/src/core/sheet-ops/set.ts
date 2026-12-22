@@ -29,7 +29,8 @@ import {
 import { cellMatches, expectAt, isEmpty, type Scalar } from "./expect.ts";
 import { checkFormula } from "./formula.ts";
 import { withTableNotes } from "./table-refs.ts";
-import { againstMerges, blank, readOnlyCell } from "./guards.ts";
+import { againstMerges, blank, headedBy, readOnlyCell } from "./guards.ts";
+import { headingText } from "./headings.ts";
 import { undoing } from "./merges.ts";
 import { mismatch } from "./mismatch.ts";
 import { noteTyped } from "./patterned.ts";
@@ -249,7 +250,7 @@ function planCell(
   at: CellAt,
   sent: ValueInput,
 ): CellWrite | RefusalReason {
-  const locked = readOnlyCell(ctx, sheet, at);
+  const locked = readOnlyCell(ctx, sheet, at, true);
   if (locked !== null) return locked;
   const c = sheet.cells.get(at.row, at.col);
   const col = columnAt(ctx.model, sheet, at);
@@ -261,6 +262,12 @@ function planCell(
     return invalid("value", read.problem, "a number, text, true, false, null, {text}, {date} or {number, format}");
   const isFormula = read.value.kind === "formula";
   // A column of per-row formulas or a spill has no one formula to restore; the cell guards still hold.
+  const table = headedBy(sheet, at);
+  if (table !== undefined) {
+    const heading = headingText(ctx, table, at, sent);
+    if ("code" in heading) return heading;
+    return { op, at, content: heading, input: heading, xf: writtenXf(ctx, sheet, at, col), how: "written" };
+  }
   const formulaCol =
     ctx.classes && col.data && col.profile?.role === "formula" && col.profile.group !== null;
   if (formulaCol && !isFormula && item.departure !== true && (isEmpty(c) || holdsGroup(c, col)))

@@ -67,6 +67,15 @@ export type SheetReceiptNote =
       /** Filter buttons taken off: the rows their criteria hid, "3 to 4, 6", which show again. */
       readonly shows?: string | undefined;
     }
+  /** Headings of a table typed over, which name its columns, and the formula cells that named them, spelled anew. */
+  | {
+      readonly note: "heading_renamed";
+      readonly table: string;
+      readonly columns: readonly { readonly at: string; readonly from: string; readonly to: string }[];
+      readonly formulas: number;
+      /** The first of those formula cells. */
+      readonly first?: string | undefined;
+    }
   /** A merge undone, as a write gave a cell of it past its first a value of its own. */
   | { readonly note: "merge_undone"; readonly merge: string }
   /** A constant written where the cell's data validation does not take it; the write stands. */
@@ -152,6 +161,13 @@ export const SheetReceiptNoteSchema: Schema<SheetReceiptNote> = z.union([
     test: z.string().optional(),
     shows: z.string().optional(),
   }),
+  z.strictObject({
+    note: z.literal("heading_renamed"),
+    table: z.string(),
+    columns: z.array(z.strictObject({ at: z.string(), from: z.string(), to: z.string() })),
+    formulas: z.number().int().min(0),
+    first: z.string().optional(),
+  }),
   z.strictObject({ note: z.literal("merge_undone"), merge: z.string() }),
   z.strictObject({
     note: z.literal("outside_validation"),
@@ -188,6 +204,20 @@ function typedText(n: Extract<SheetReceiptNote, { note: "typed_among_formulas" }
       ? ""
       : `, where ${n.beside.cells} hold formulas of one pattern (${n.beside.formula})`;
   return `note: ${more(n.at, n.cells, "holds", "hold")} a typed value${held}${beside}`;
+}
+
+/** At most this many of a table's new names are said. */
+const NAMES = 4;
+
+/** `table Berths: its column "Column1" is now "Phone", and 3 formulas from Sums!B2 on name it so`. */
+export function headingsText(n: Extract<SheetReceiptNote, { note: "heading_renamed" }>): string {
+  const names = n.columns.slice(0, NAMES).map((c) => `"${c.from}" is now "${c.to}"`);
+  const rest = n.columns.length - names.length;
+  const what = `table ${n.table}: ${n.columns.length === 1 ? "its column" : "column"} ${names.join(", ")}${rest > 0 ? ` and ${rest} more` : ""}`;
+  if (n.first === undefined) return what;
+  const them = n.columns.length === 1 ? "it" : "them";
+  const read = n.formulas === 1 ? `the formula in ${n.first} names` : `${n.formulas} formulas from ${n.first} on name`;
+  return `${what}, and ${read} ${them} so`;
 }
 
 export function sheetNoteText(n: SheetReceiptNote): string {
@@ -227,6 +257,8 @@ export function sheetNoteText(n: SheetReceiptNote): string {
         : n.from === ""
           ? `note: a new drop-down list covers ${n.to}`
           : `note: the ${n.what === "conditional" ? "conditional format" : "validation"} on ${n.from} now covers ${n.to}, as the fill copies it`;
+    case "heading_renamed":
+      return `note: ${headingsText(n)}`;
     case "merge_undone":
       return `note: the merge ${n.merge} is undone, as its cells hold values of their own now`;
     case "outside_validation":

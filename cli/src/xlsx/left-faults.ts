@@ -1,6 +1,6 @@
 // A workbook's faults a person would send it back for, of those a save made and those the saves before it made that it
 // left standing (still-faults.ts), in the words that hand them over: a cell that shows an error, figures shown as ###,
-// text the save wrote cut off, new rows a total leaves out, a chart over filled cells, text that can hardly be read. A
+// text the save wrote cut off, new rows a total leaves out, a table's new column headed Column1, a chart over filled cells, text that can hardly be read. A
 // save's checks see what that save wrote; a fault of an earlier one is looked at again in its own cells, so that it is
 // said as it is now, and no more once it is gone. Left to the receipts: how the sheets print, dates with no source, a
 // result of 0, an empty cell, and every width measured by a stand-in for a face that is not here, but for a clear loss.
@@ -19,6 +19,9 @@ import {
   nowNamed,
   rowsLeftOut,
   stateIn,
+  unnamedColumns,
+  unnamedLine,
+  unnamedSaid,
   writtenCells,
   type SheetEdit,
   type StateStands,
@@ -130,6 +133,14 @@ const LOOKS: Readonly<Record<string, Look>> = {
       cells: w.cells,
     };
   },
+  unnamed: (_, sheet, w) => {
+    const cells = cellsOf(sheet, w.cells).filter((c) => c.input.kind === "text" && /^Column\d+$/u.test(c.input.s));
+    const [first] = cells;
+    if (first?.input.kind !== "text") return null;
+    const ats = cells.map((c) => a1(c.at));
+    const { seen, how } = unnamedSaid({ sheet, table: w.found, cells: ats, name: first.input.s });
+    return { at: `sheet "${sheet.name}", ${some(ats)}`, seen, fix: `In ${sheetPath(sheet.name)} ${how}`, rank: 3, cells: ats };
+  },
   faint: (model, sheet, w) => {
     const [faint] = faintAmong(model, sheet, cellsOf(sheet, w.cells), UNREAD);
     if (faint === undefined) return null;
@@ -199,6 +210,7 @@ function found({ before, after, sent, states }: LeftIn): Found[] {
       return [{ ...at(x.sheet, "state", x.cells, stateSaid(x), stateIn(after, x.sheet, first.at.row, first.at.col)), said }];
     }),
     ...chartsPlaced(sent, before, after).map((c) => at(c.sheet, "chart", [String(c.n)], chartLine(c), c.title ?? "")),
+    ...unnamedColumns(before, after).map((u) => at(u.sheet, "unnamed", u.cells, unnamedLine(u), u.table)),
     ...faintStyled(before, after, written, UNREAD).map((f) => at(f.sheet, "faint", f.cells.map((c) => a1(c.at)), faintLine(f))),
   ];
 }

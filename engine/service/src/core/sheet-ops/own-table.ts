@@ -6,6 +6,7 @@ import type { CellAt, RangeAt } from "@agentic-office/types";
 import { byNearness } from "../constructs/bookmarks.ts";
 import type { Token, Tokens } from "../formula/index.ts";
 import { printStructured, readStructured } from "../formula/structured.ts";
+import { headingOf } from "../refs/parts/headings.ts";
 import type { TableModel, WorkbookModel } from "../sml/index.ts";
 
 /** A table a formula may read, of the workbook or one the same batch makes. */
@@ -16,8 +17,10 @@ export interface NamedTable {
   readonly data: readonly [number, number];
   /** Its headers; null for one the batch has yet to work out. */
   readonly columns: readonly (string | null)[];
+  /** The columns the batch renames: each one's new name by the one it had, folded. */
+  readonly was?: ReadonlyMap<string, string>;
 }
-/** The tables a batch makes, by name, folded. */
+/** The tables a batch makes, and those whose headings it types over, by name, folded. */
 export type TablesComing = ReadonlyMap<string, NamedTable>;
 
 type Structured = Extract<Token, { kind: "ref" }> & {
@@ -25,15 +28,12 @@ type Structured = Extract<Token, { kind: "ref" }> & {
 };
 const isStructured = (k: Token): k is Structured => k.kind === "ref" && k.target.kind === "structured";
 
-/** A table part writes a header's line break as _x000a_. */
-const headerOf = (name: string): string =>
-  name.replace(/_x([\da-f]{4})_/giu, (_m, hex: string) => String.fromCharCode(Number.parseInt(hex, 16)));
-
-const ofModel = (t: TableModel): NamedTable => ({
+/** A table of the workbook as a formula names it. */
+export const tableNamed = (t: TableModel): NamedTable => ({
   name: t.name,
   range: t.range,
   data: [t.range.top + (t.header ? 1 : 0), t.range.bottom - (t.totals ? 1 : 0)],
-  columns: t.columns.map((c) => headerOf(c.name)),
+  columns: t.columns.map((c) => headingOf(c.name)),
 });
 
 const holds = ({ range: r }: NamedTable, at: CellAt): boolean =>
@@ -46,7 +46,8 @@ export class Tables {
 
   constructor(model: WorkbookModel, coming: TablesComing) {
     this.#names = new Set(model.names.map((n) => n.name.toLowerCase()));
-    this.#all = [...model.sheets.flatMap((s) => s.tables.map(ofModel)), ...coming.values()];
+    const held = model.sheets.flatMap((s) => s.tables).filter((t) => !coming.has(t.name.toLowerCase()));
+    this.#all = [...held.map(tableNamed), ...coming.values()];
   }
 
   #named(name: string): NamedTable | undefined {
@@ -116,10 +117,11 @@ const MANY = 12;
 
 const folded = (name: string): string => name.trim().replace(/\s+/gu, " ").toLowerCase();
 
-/** The table's header a typed column name spells, whatever its case and spaces. */
+/** The table's header a typed column name spells, whatever its case and spaces, or the one that takes its place. */
 function headerLike(t: NamedTable, name: string): string | undefined {
   const headers = t.columns.flatMap((c) => c ?? []);
-  return headers.find((h) => h === name) ?? headers.find((h) => folded(h) === folded(name));
+  const now = headers.find((h) => h === name) ?? headers.find((h) => folded(h) === folded(name));
+  return now ?? t.was?.get(name.toLowerCase());
 }
 
 const lacks = (t: NamedTable, name: string): boolean =>

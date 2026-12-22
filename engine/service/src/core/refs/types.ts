@@ -49,7 +49,20 @@ export interface SheetRemoval {
   readonly name: string;
   readonly position: number;
 }
-export type TabChange = SheetRename | SheetRemoval;
+/** Headings of one table reworded: every formula, name, rule and table formula that names the columns (headings.ts). */
+export interface ColumnRename {
+  readonly kind: "rename_columns";
+  readonly op: OpId;
+  readonly index: number;
+  /** The table's sheet. */
+  readonly sheet: SheetKey;
+  readonly table: string;
+  /** Each column's new name by the one it had, folded: all at once, as two columns may trade theirs. */
+  readonly names: ReadonlyMap<string, string>;
+  /** Formula cells the batch wrote, by "sheet!row,col", which name the columns as they are now. */
+  readonly keep: ReadonlySet<string>;
+}
+export type TabChange = SheetRename | SheetRemoval | ColumnRename;
 export type HolderOp = "shift" | TabChange["kind"];
 export type AnyChange = HolderChange | TabChange;
 

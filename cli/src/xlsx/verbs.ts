@@ -4,7 +4,15 @@
 // receipt and lays the folder out again, each cell, row or note line it did not write kept as the agent wrote it; it
 // refuses when the file changed since the layout. Undo puts the file back as it was before the last save.
 import { existsSync } from "node:fs";
-import { nowNamed, saidWithSigns, statesStanding, type Problem, type StateGiven } from "@agentic-office/service/ao/xlsx";
+import {
+  nowNamed,
+  saidWithSigns,
+  statesStanding,
+  unnamedColumns,
+  unnamedLine,
+  type Problem,
+  type StateGiven,
+} from "@agentic-office/service/ao/xlsx";
 import { DiskVersionDoor } from "@agentic-office/host/door";
 import { faultsIn, keepFaults } from "../still-faults.ts";
 import { notBeside } from "../dates-given.ts";
@@ -271,6 +279,7 @@ function answered(
       ...states.map(stateSaid),
       ...wentInto(s.now, after.layout, written),
       ...filterShort(s.now.model, after.layout, written),
+      ...unnamedColumns(s.now.model, end.layout.model).map(unnamedLine),
       ...marksSaid(p.file, s.now.model, after.layout.model),
       ...goneSheets(p.file, s.now.model, after.layout.model, written),
       ...namedInText(after.layout.model, written),

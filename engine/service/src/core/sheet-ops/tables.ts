@@ -21,7 +21,8 @@ import { readWorkbook, type SheetModel, type TableModel, type WorkbookModel } fr
 import { attr } from "../sml/xml.ts";
 import { writableSheet } from "./context.ts";
 import { dropFilter, takenFilter, takesFilter } from "./filter-taken.ts";
-import type { NamedTable, TablesComing } from "./own-table.ts";
+import { reworded } from "./headings.ts";
+import type { TablesComing } from "./own-table.ts";
 import type { SheetDraft } from "./types.ts";
 
 type Declared = NonNullable<SheetEffect["tables"]>[number];
@@ -141,7 +142,8 @@ function comingHeader(model: WorkbookModel, at: CellAt, typed: ValueInput | unde
 }
 
 /**
- * The tables `asked` for by the name each takes, folded, in the order sent: the one given, or the first free one.
+ * The tables `asked` for by the name each takes, folded, in the order sent: the one given, or the first free one; after
+ * those of the workbook whose headings the batch types over (headings.ts).
  * `typed`: what the batch writes in a cell.
  */
 export function tablesComing(
@@ -150,7 +152,7 @@ export function tablesComing(
   typed: (at: CellAt) => ValueInput | undefined,
 ): TablesComing {
   const names = namesTaken(model);
-  const coming = new Map<string, NamedTable>();
+  const coming = reworded(model, typed);
   for (const { table, range } of asked) {
     const name = table.name ?? freeName(names);
     names.add(name.toLowerCase());

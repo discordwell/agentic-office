@@ -200,6 +200,6 @@ function rewrite(book: HolderBook, c: AnyChange): HolderResult {
 
 export const extX14Holder: ReferenceHolder = {
   kind: "ext_x14",
-  ops: ["shift", "rename", "delete_sheet"],
+  ops: ["shift", "rename", "rename_columns", "delete_sheet"],
   rewrite,
 };

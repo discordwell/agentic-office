@@ -26,7 +26,7 @@ import {
 } from "./sheet-xml.ts";
 import { isDeleted, shiftLine, shiftSpan } from "./span.ts";
 import { formulaUnparsed, threeD } from "./refusals.ts";
-import { namesSheet, tableSheets, tabFormula } from "./parts/sheet-change.ts";
+import { namesSheet, tableSheets, tabFormula, tabName } from "./parts/sheet-change.ts";
 import {
   EditsBuilder,
   type AnyChange,
@@ -211,12 +211,13 @@ function tabCell(
     f === undefined || attrAt(p.t, f, "t")?.value === "dataTable" ? null : textOf(p.t, f);
   if (body === null || body.text === "") return null;
   const at: CellAt = { sheet: p.sheet.key, row: cell.row, col: cell.col };
+  if (c.kind === "rename_columns" && c.keep.has(`${String(at.sheet)}!${at.row},${at.col}`)) return null;
   const where = addressAt(p.book.model, at);
   const r = tabFormula(body.text, siteOf(p.book.model, p.sheet.key), c, tables);
   if (!r.ok) {
     if (r.why === "three_d_reference") return `three_d:${where}: =${shownFormula(body.text)}`;
     const own = c.kind === "rename" && p.sheet.key === c.sheet;
-    return own || namesSheet(body.text, c.kind === "rename" ? c.from : c.name)
+    return own || namesSheet(body.text, tabName(c))
       ? `unparsed:${where}`
       : null;
   }
@@ -266,7 +267,7 @@ function refusedFor(
 
 export const cellsHolder: ReferenceHolder = {
   kind: "cells",
-  ops: ["shift", "rename", "delete_sheet"],
+  ops: ["shift", "rename", "rename_columns", "delete_sheet"],
   rewrite: (book: HolderBook, c: AnyChange): HolderResult =>
     "kind" in c ? tabCells(book, c) : rewriteCells(book, c),
 };

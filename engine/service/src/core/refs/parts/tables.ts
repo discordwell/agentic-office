@@ -37,7 +37,8 @@ import {
   type HolderResult,
   type ReferenceHolder,
 } from "../types.ts";
-import { changedName, namesSheet, tableSheets, tabFormula } from "./sheet-change.ts";
+import { headingSplices } from "./headings.ts";
+import { changedName, namesSheet, readsUnnamed, tableSheets, tabFormula } from "./sheet-change.ts";
 import { columnSplices, structuredReaders } from "./table-columns.ts";
 
 interface TablePass {
@@ -245,7 +246,7 @@ function formulas(p: TablePass, c: AnyChange): RefusalReason | null {
     if (!r.ok) {
       if (r.why === "three_d_reference") return threeD(c, [at]);
       if (r.why === "gone") continue;
-      if (p.sheet.key === c.sheet || namesSheet(f.text, changedName(p.book.model, c)))
+      if (readsUnnamed(c, p.sheet.key) || namesSheet(f.text, changedName(p.book.model, c)))
         return formulaUnparsed(c, [at]);
       continue;
     }
@@ -276,6 +277,7 @@ function rewrite(book: HolderBook, c: AnyChange): HolderResult {
       const p: TablePass = { book, sheet, table, t: tokensOf(book.doc, table.part), out };
       const own = !("kind" in c) && c.sheet === sheet.key ? lines(p, c) : null;
       if (own !== null) return { refused: own };
+      if ("kind" in c && c.kind === "rename_columns") out.splice(table.part, ...headingSplices(p.t, table, c));
       const refused = formulas(p, c);
       if (refused !== null) return { refused };
     }
@@ -285,6 +287,6 @@ function rewrite(book: HolderBook, c: AnyChange): HolderResult {
 
 export const tablesHolder: ReferenceHolder = {
   kind: "tables",
-  ops: ["shift", "rename", "delete_sheet"],
+  ops: ["shift", "rename", "rename_columns", "delete_sheet"],
   rewrite,
 };

@@ -12,7 +12,7 @@ import { decodeAttribute, elementRange } from "../../xml/index.ts";
 import { keptRefers, type KeptBlock } from "../refusals.ts";
 import { childNamed, tokensOf } from "../sheet-xml.ts";
 import { reaches } from "../span.ts";
-import { namesSheet } from "./sheet-change.ts";
+import { namesSheet, tabName } from "./sheet-change.ts";
 import type { AnyChange, HolderBook, HolderChange, TabChange } from "../types.ts";
 
 /** Elements of a worksheet that can hold references and that no holder rewrites. */
@@ -85,7 +85,7 @@ function unheld(book: HolderBook, c: AnyChange): KeptBlock | null {
       if (!own && "kind" in c) {
         const r = elementRange(t, el);
         const text = decodeAttribute(t.source.slice(r.from, r.to));
-        if (!namesSheet(text, c.kind === "rename" ? c.from : c.name)) continue;
+        if (!namesSheet(text, tabName(c))) continue;
       }
       const part: PartName = sheet.part;
       return {

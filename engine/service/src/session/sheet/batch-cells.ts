@@ -41,7 +41,7 @@ export function writesOf(cellsNow: CellsNow, lines: LinePhase | null): CellWrite
   ];
 }
 
-/** The batch's line phase, and the formula cells its joined rows grew, each with the op that grew it. */
+/** The batch's line phase, and the formula cells its joined rows grew or its headings spelled anew, each with its op. */
 interface Grown {
   readonly lines: LinePhase | null;
   readonly joined: readonly { readonly op: OpId; readonly at: CellAt }[];

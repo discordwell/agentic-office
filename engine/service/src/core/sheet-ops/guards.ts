@@ -7,7 +7,7 @@
 import type { RefusalReason } from "@agentic-office/contracts";
 import { formatA1, type CellAt, type RangeAt } from "@agentic-office/types";
 import { partXml } from "../opc/index.ts";
-import type { CellModel, SheetModel } from "../sml/index.ts";
+import type { CellModel, SheetModel, TableModel } from "../sml/index.ts";
 import { childElements, localName, tagName } from "../xml/index.ts";
 import { addressAt, rangeText, type PlanContext } from "./context.ts";
 
@@ -69,16 +69,22 @@ function runsOf(ctx: PlanContext, sheet: SheetModel, c: CellModel): number {
     : childElements(t, si).filter((k) => localName(tagName(t, k)) === "r").length;
 }
 
-/** read_only_cell or rich_text_cell for a value written at `at`, or null. */
+/** The table whose column the cell heads. */
+export const headedBy = (sheet: SheetModel, at: CellAt): TableModel | undefined =>
+  sheet.tables.find((t) => t.header && t.range.top === at.row && inside(t.range, at.row, at.col));
+
+/**
+ * read_only_cell or rich_text_cell for a value written at `at`, or null. A table's heading is read-only to a fill; a set
+ * asks with `heading`, as it renames the column (headings.ts).
+ */
 export function readOnlyCell(
   ctx: PlanContext,
   sheet: SheetModel,
   at: CellAt,
+  heading = false,
 ): RefusalReason | null {
   const address = addressAt(ctx.model, at);
-  const header = sheet.tables.find(
-    (t) => t.header && t.range.top === at.row && inside(t.range, at.row, at.col),
-  );
+  const header = heading ? undefined : headedBy(sheet, at);
   if (header !== undefined)
     return { code: "read_only_cell", at: address, why: "table_header", owner: header.name };
   const totals = sheet.tables.find(

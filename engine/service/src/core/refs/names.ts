@@ -17,7 +17,7 @@ import {
 import { shownFormula } from "../formula/index.ts";
 import type { XmlTokens } from "../xml/index.ts";
 import { shiftStored, siteOf, type FormulaShift } from "./formulas.ts";
-import { changedName, namesSheet, tableSheets, tabFormula } from "./parts/sheet-change.ts";
+import { changedName, namesSheet, readsUnnamed, tableSheets, tabFormula } from "./parts/sheet-change.ts";
 import { moved } from "./parts/tables.ts";
 import { formulaUnparsed, threeD } from "./refusals.ts";
 import { forFilter, sameArea } from "./span.ts";
@@ -86,7 +86,7 @@ function nameEdit(p: NamesPass, el: number, scope: SheetKey | null): RefusalReas
   if (!r.ok) {
     if (r.why === "three_d_reference")
       return threeD(c, [`name ${name}: =${shownFormula(body.text)}`]);
-    const unread = scope === c.sheet || namesSheet(body.text, changedName(p.book.model, c));
+    const unread = readsUnnamed(c, scope) || namesSheet(body.text, changedName(p.book.model, c));
     return unread ? formulaUnparsed(c, [`name ${name}`]) : null;
   }
   for (const ref of r.broken)
@@ -130,6 +130,6 @@ function rewrite(book: HolderBook, c: AnyChange): HolderResult {
 
 export const namesHolder: ReferenceHolder = {
   kind: "names",
-  ops: ["shift", "rename", "delete_sheet"],
+  ops: ["shift", "rename", "rename_columns", "delete_sheet"],
   rewrite,
 };

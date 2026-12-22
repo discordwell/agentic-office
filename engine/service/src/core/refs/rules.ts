@@ -13,7 +13,7 @@ import type { SheetModel } from "../sml/index.ts";
 import { childElements, type XmlSplice, type XmlTokens } from "../xml/index.ts";
 import { shownFormula, type CellPos } from "../formula/index.ts";
 import { shiftRuleFormula, siteOf, type FormulaShift } from "./formulas.ts";
-import { changedName, namesSheet, tableSheets, tabFormula } from "./parts/sheet-change.ts";
+import { changedName, namesSheet, readsUnnamed, tableSheets, tabFormula } from "./parts/sheet-change.ts";
 import { formulaUnparsed, threeD } from "./refusals.ts";
 import {
   areaText,
@@ -99,7 +99,7 @@ function movedSqref(p: RulePass, areas: readonly RefArea[], was: string): string
 /** The rule sits on the changed sheet, or a text of it names that sheet. A deleted sheet's own rules go with it. */
 function mayRead(p: RulePass, texts: readonly string[]): boolean {
   const c = p.c;
-  if (p.sheet.key === c.sheet) return !("kind" in c && c.kind === "delete_sheet");
+  if (readsUnnamed(c, p.sheet.key)) return !("kind" in c && c.kind === "delete_sheet");
   const changed = changedName(p.book.model, c);
   return texts.some((t) => namesSheet(t, changed));
 }
@@ -249,7 +249,7 @@ function holder(kind: "conditional" | "validation"): ReferenceHolder {
   const pass = kind === "conditional" ? conditional : validation;
   return {
     kind,
-    ops: ["shift", "rename", "delete_sheet"],
+    ops: ["shift", "rename", "rename_columns", "delete_sheet"],
     rewrite(book: HolderBook, c: AnyChange): HolderResult {
       const out = new EditsBuilder();
       for (const sheet of ruleSheets(book, c)) {

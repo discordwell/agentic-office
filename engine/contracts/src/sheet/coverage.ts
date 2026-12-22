@@ -135,7 +135,7 @@ export const SHEET_COVERAGE: readonly SheetCoverageRow[] = [
   ),
   row("cell.array_member", "shown_read_only", "read_only_cell", "Holds only a cached result"),
   row("cell.data_table", "shown_read_only", "read_only_cell", "Its formula is never rewritten"),
-  row("cell.table_header", "shown_read_only", "read_only_cell", "A table's column name"),
+  row("cell.table_header", "shown_editable", "duplicate_header", "Typed over, it renames its column"),
   row("cell.pivot", "shown_read_only", "read_only_cell", "A pivot table's output"),
   row("cell.rich_text", "shown_read_only", "rich_text_cell", "Read as text; never flattened"),
   row("sheet.chartsheet", "shown_read_only", "read_only_sheet", "Listed in the map"),
