@@ -195,13 +195,18 @@ export function coveredChars(p: PageHiddenInput): Set<number> {
 
 type TextFact = Extract<PdfHiddenFact, { readonly chars: number; readonly page: number }>["fact"];
 
-/** The characters of one page no person sees, by why; a fact of blanks alone is none, as a template's spacers are. */
-function textFacts(p: PageHiddenInput): (readonly [TextFact, readonly EngineChar[]])[] {
+/** Characters of a page that no person sees, and why. */
+type UnseenChars = readonly [TextFact, readonly EngineChar[]];
+
+/**
+ * The characters of one page no person sees, by why, `hidden` the ones covered (coveredChars); a fact of blanks alone is
+ * none, as a template's spacers are.
+ */
+export function textFacts(p: PageHiddenInput, hidden: ReadonlySet<number>): UnseenChars[] {
   const scan = hasScan(p.objects, p.w, p.h);
   const drawn = p.chars.filter((c) => !isGenerated(c));
   const inside = drawn.filter((c) => !outsideCrop(c.rect, p.w, p.h));
   const visible = inside.filter((c) => !invisible(c));
-  const hidden = coveredChars(p);
   const covered = p.chars.filter((_, i) => hidden.has(i));
   const facts = [
     ["invisible_text", scan ? [] : inside.filter((c) => invisible(c))],
@@ -213,16 +218,16 @@ function textFacts(p: PageHiddenInput): (readonly [TextFact, readonly EngineChar
 }
 
 /** The text facts of one page, counting every character the file draws, blanks between words included. */
-export const pageTextFacts = (p: PageHiddenInput): PdfHiddenFact[] =>
-  textFacts(p).map(([fact, cs]) => ({ fact, page: p.page, chars: cs.length }));
+export const pageTextFacts = (page: number, facts: readonly UnseenChars[]): PdfHiddenFact[] =>
+  facts.map(([fact, cs]) => ({ fact, page, chars: cs.length }));
 
 /** Two letters or figures: a lone one past an edge, or a mark, is no words. */
 const WORDS = /[\p{L}\p{N}].*[\p{L}\p{N}]/u;
 
 /** The first words of each text fact of one page, but those a box covers, which the page's text names where they stand. */
-export const unseenWords = (p: PageHiddenInput): UnseenWords[] =>
-  textFacts(p).flatMap(([fact, cs]) => {
+export const unseenWords = (chars: readonly EngineChar[], facts: readonly UnseenChars[]): UnseenWords[] =>
+  facts.flatMap(([fact, cs]) => {
     const own = new Set(cs);
-    const text = quoted(p.chars, (c) => own.has(c));
+    const text = quoted(chars, (c) => own.has(c));
     return fact === "covered_text" || !WORDS.test(text) ? [] : [{ fact, text }];
   });

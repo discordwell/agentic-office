@@ -5,7 +5,7 @@ import type { EngineDoc, PdfHiddenFact, PdfTextKind } from "@agentic-office/cont
 import type { ObjRef, Rect } from "@agentic-office/types";
 import type { ObjectDoc } from "../objects/index.ts";
 import { fontNamed, fontRefs } from "./fonts.ts";
-import { coveredChars, darkBoxes, hasScan, pageTextFacts, unseen, unseenWords } from "./hidden.ts";
+import { coveredChars, darkBoxes, hasScan, pageTextFacts, textFacts, unseen, unseenWords } from "./hidden.ts";
 import type { LayerWords, ShownDoc } from "./layers-off.ts";
 import { linesDrawnApart } from "./drawn-apart.ts";
 import { placedChars, type EngineChar, type LineInfo } from "./lines.ts";
@@ -144,6 +144,7 @@ export async function readPage(
   const placed = all.filter((p) => !ours(p.c));
   const page = await withShown({ page: index + 1, chars, objects, w, h }, engine);
   const covered = coveredChars(page);
+  const facts = textFacts(page, covered);
   // Words typed anew over a box that hides the old ones stand at the old ones' height: each is a line of its own.
   const lines = linesDrawnApart(chars, placed, fonts, (l) => l.chars.some((p) => covered.has(p.i)));
   const images = imagesOf(objects, w, h);
@@ -160,8 +161,8 @@ export async function readPage(
     text: textKind(placed, scan),
     blank: isBlank(placed, objects, w, h),
     stored: placed.length === 0 ? storedOf(doc, node) : null,
-    hidden: pageTextFacts(page),
-    unseen: unseenWords(page),
+    hidden: pageTextFacts(page.page, facts),
+    unseen: unseenWords(chars, facts),
     offLayers: inEngine ? ((await engine.offLayers?.(index)) ?? []) : [],
     covered,
     boxes: darkBoxes(page),
