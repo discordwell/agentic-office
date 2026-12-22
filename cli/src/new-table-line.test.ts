@@ -93,10 +93,10 @@ describe("a new table's own line above its new rows", () => {
   });
 
   it("refuses a word it does not take, naming the words it takes", async () => {
-    const { out } = await savedNew(["Stalls.", "[Arial 10 pt · no lines] ⟦table⟧", ...ROWS], false);
+    const { out } = await savedNew(["Stalls.", "[cells centered · no lines] ⟦table⟧", ...ROWS], false);
     expect(out.exit).toBe(1);
     expect(out.text).toContain(
-      "[Arial 10 pt] is not a word a table's line takes: a new table's line takes a table style's name, as [Table Grid], and widths N pt, N pt · fixed columns · no lines · header row · no header row · kept on one page",
+      "[cells centered] is not a word a table's line takes: a new table's line takes a table style's name, as [Table Grid], its words' look, as Cambria 10 pt · colour 1F3864, and widths N pt, N pt · fixed columns · no lines · header row · no header row · kept on one page",
     );
     expect(out.text).toMatch(/write instead: \[no lines\] ⟦table⟧/u);
   });
