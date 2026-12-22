@@ -6,6 +6,7 @@ export { brokenWord } from "./broken.ts";
 export { laidLines, shortEnd } from "./short-end.ts";
 export { SINGLE_LINE_EM } from "./calibration.ts";
 export { classOf, type FaceClass } from "./classes.ts";
+export { letterEm, parted, UNSPACED, widestWord } from "./east-asian.ts";
 export { fallbackMetrics, packFace, packMetrics, type PackFace } from "./fonts.ts";
 export {
   apply,
@@ -25,7 +26,7 @@ export {
   type Frame,
   type Point,
 } from "./geometry.ts";
-export { fitShare, layoutBody, type BodyLayout, type LayoutOptions } from "./layout.ts";
+export { fitShare, layoutBody, roomShare, type BodyLayout, type LayoutOptions } from "./layout.ts";
 export { boundsIn, drawsAt, filledOf, type Drawn } from "./outline.ts";
 export { ENDLESS_PT, leastLength } from "./least.ts";
 export { hasWidthsOf } from "./pdf-widths.ts";

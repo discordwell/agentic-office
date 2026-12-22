@@ -2,7 +2,7 @@
 // pushing down what stands under it in every card of its row, a figure kept on one line, and what stood between two of
 // the old cards, an arrow, between each two of the new.
 import type { Box, NewShape, ShapeWords } from "@agentic-office/types";
-import { fitShare, layoutBody, type BodyLayout } from "../../fit/index.ts";
+import { layoutBody, roomShare, type BodyLayout } from "../../fit/index.ts";
 import { around, bottom, IN, right } from "../../forms/seen.ts";
 import { resolveIcon } from "../../icons/index.ts";
 import { layoutOf, pieceAt } from "../../pml/index.ts";
@@ -97,7 +97,7 @@ function measured(c: Ctx, t: Taken, asks: readonly Ask[], scaleOf: (l: number) =
     const l = sure.metrics === "approximate" ? at(a.box.w * UNSURE) : sure;
     if (l.status === "not_computed") return null;
     if (role.get(a.l) === "count") continue;
-    const need = Math.ceil(l.needs / fitShare(l.metrics)) + 2;
+    const need = Math.ceil(l.needs / roomShare(l)) + 2;
     needs[a.i]?.set(a.l, need);
     if (a.leaf.round && need > a.box.h) burst = true;
     if (role.get(a.l) === "stat" && l.needs > at(20 * IN).needs * 1.3) broken = true;

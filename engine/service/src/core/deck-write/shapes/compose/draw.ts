@@ -133,11 +133,11 @@ function joins(
 }
 
 /**
- * How far down its cell card i's words start: the share squared of half the room, so the words, sized to clear the fit's
- * band, still clear it.
+ * How far down its cell card i's words start: that share of half the room, so the words, sized to clear the fit's band,
+ * still clear it.
  */
 const spareOf = (s: Sized, i: number, cell: Box): number =>
-  (s.share * s.share * (cell.h - (s.beside[i] ?? s.card))) / 2;
+  (s.share * (cell.h - (s.beside[i] ?? s.card))) / 2;
 
 /** A card's words and decor centred down it, `d` from its top and bottom: its frame and the box they sit in. */
 function lowered(

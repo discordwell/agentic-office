@@ -1,6 +1,6 @@
-// Line breaking: greedy, at spaces and after hyphens and dashes; a word longer than a line breaks between
-// characters; a:br forces a line; with wrap="none" only a:br breaks. A subset of UAX #14, inferred to match
-// PowerPoint on Latin text.
+// Line breaking: greedy, at spaces, after hyphens and dashes and between East Asian letters (east-asian.ts); a word
+// longer than a line breaks between characters; a:br forces a line; with wrap="none" only a:br breaks. A subset of
+// UAX #14, inferred to match PowerPoint on Latin text.
 import type { Glyph } from "./measure.ts";
 
 /** PowerPoint's default tab stops, every inch from the text's left edge (inferred from defTabSz's default). */
@@ -93,8 +93,9 @@ export function breakLines(g: readonly Glyph[], o: BreakOptions): Line[] {
     let j = i;
     while (j < g.length && g[j]?.brk === "none") j++;
     const stop = g[j];
-    placeWord(s, g.slice(i, stop?.brk === "after" ? j + 1 : j));
-    placeStop(s, stop?.brk === "after" ? undefined : stop);
+    const held = stop?.brk === "after" || stop?.brk === "between";
+    placeWord(s, g.slice(i, held ? j + 1 : j));
+    placeStop(s, held ? undefined : stop);
     i = j + 1;
   }
   if (s.cur.count > 0 || s.lines.length === 0 || s.forcedLast) close(s);

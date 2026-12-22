@@ -1,10 +1,11 @@
 // Kerning is not applied, which the 2% band of a measured fit covers. A face drawn with a substitute, a character
 // the face has no advance for, and a run whose look is not computed make the fit approximate; only a substitute
 // measured wider than its face says which way it errs.
-import type { FaceAnswer, FontMetricsSource, FontShown } from "@agentic-office/contracts";
+import type { FaceAnswer, FontMetricsSource, FontRef, FontShown } from "@agentic-office/contracts";
 import { effectiveRun, faceOf, masterOf, type TextAt } from "../pml/index.ts";
 import type { DeckModel, ParagraphModel, ParaProps, SlideModel } from "../pml/index.ts";
 import { SINGLE_LINE_EM } from "./calibration.ts";
+import { letterEm, parted, setsNarrower } from "./east-asian.ts";
 import { fallbackMetrics, measuredWider } from "./fonts.ts";
 
 const EMU_PER_PT = 12_700;
@@ -17,7 +18,8 @@ const SMALL_CAPS = 0.8;
 export const MASTER_UNIT: number = 914_400 / 576;
 const toMaster = (emu: number): number => Math.round(emu / MASTER_UNIT) * MASTER_UNIT;
 
-export type Break = "none" | "space" | "after" | "forced" | "tab";
+/** Where a line may end: not here, at a space, after the character, or between it and the next of its word's letters. */
+export type Break = "none" | "space" | "after" | "between" | "forced" | "tab";
 export interface Glyph {
   readonly w: number;
   /** The line height this character asks for at single spacing, in EMU. */
@@ -34,7 +36,9 @@ export interface MeasuredParagraph {
   readonly approximate: boolean;
   /** Approximate only through substitutes measured wider than their faces: the faces take no more lines. */
   readonly wider: boolean;
-  /** Why the paragraph cannot be laid out: an equation, right-to-left or East Asian text. */
+  /** It holds East Asian letters, whose lines some faces and programs draw taller than SINGLE_LINE_EM. */
+  readonly tall: boolean;
+  /** Why the paragraph cannot be laid out: an equation or right-to-left text. */
   readonly notComputed: string | null;
 }
 export interface Measurer {
@@ -47,7 +51,6 @@ export interface Measurer {
 }
 
 const RTL = /[֐-ࣿיִ-﷿ﹰ-﻿]/u;
-const EAST_ASIAN = /[ᄀ-ᇿ⺀-꓏가-힯豈-﫿＀-￯]/u;
 const BREAK_AFTER = new Set([0x2d, 0x2010, 0x2012, 0x2013, 0x2014, 0x2015]);
 
 function breakOf(cp: number): Break {
@@ -63,16 +66,17 @@ interface RunFace {
   readonly italic: boolean;
   readonly sizeEmu: number;
   readonly caps: "none" | "small" | "all";
-  readonly notComputed: boolean;
+  readonly approximate: boolean;
   /** Its widths are approximate, and which way they err is not known. */
   readonly unsure: boolean;
 }
 
-function runFace(m: Measurer, run: ReturnType<typeof effectiveRun>): RunFace {
+/** A run's face; `eastern`: its letters are all East Asian ones, which that face does not draw. */
+function runFace(m: Measurer, run: ReturnType<typeof effectiveRun>, eastern = false): RunFace {
   const answer = m.fonts.face(run.face, run.bold, run.italic, null);
-  m.faces.set(run.face, { name: run.face, drawnWith: answer.drawnWith, status: answer.status });
-  const sub = answer.status === "substitute";
-  const notComputed = run.notComputed.length > 0;
+  if (!eastern) m.faces.set(run.face, { name: run.face, drawnWith: answer.drawnWith, status: answer.status });
+  const sub = !eastern && answer.status === "substitute";
+  const notComputed = !eastern && run.notComputed.length > 0;
   return {
     answer,
     name: run.face,
@@ -80,7 +84,7 @@ function runFace(m: Measurer, run: ReturnType<typeof effectiveRun>): RunFace {
     italic: run.italic,
     sizeEmu: ((m.size?.(run.sizePt) ?? run.sizePt) * EMU_PER_PT * m.scale) / 100,
     caps: run.caps,
-    notComputed,
+    approximate: notComputed || sub,
     unsure:
       notComputed || (sub && !measuredWider(run.face, run.bold, run.italic, answer.drawnWith)),
   };
@@ -106,7 +110,8 @@ function advance(f: RunFace, cp: number, size: number): Advance {
   return { w: toMaster((w / fb.unitsPerEm) * size), missing: true };
 }
 
-function glyphsOf(f: RunFace, text: string, spc: number, out: Glyph[]): boolean {
+/** A run's characters after those of the runs before it, `said` the letter of each; whether its face lacks one. */
+function glyphsOf(f: RunFace, text: string, spc: number, out: Glyph[], said: string[]): boolean {
   let missing = false;
   const lh = singleLine(f.sizeEmu);
   for (const ch of text) {
@@ -118,9 +123,23 @@ function glyphsOf(f: RunFace, text: string, spc: number, out: Glyph[]): boolean 
       const a = cp === 0x09 ? { w: 0, missing: false } : advance(f, cp, size);
       missing ||= a.missing;
       out.push({ w: a.w + spc * 127, lh, brk: breakOf(cp) });
+      said.push(c);
     }
   }
   return missing;
+}
+
+/** Whether a text's letters are all East Asian ones, spaces aside, and it has some. */
+const isEastern = (text: string): boolean => {
+  const letters = Array.from(text).filter((c) => c.trim() !== "");
+  return letters.length > 0 && letters.every((c) => letterEm(c) !== null);
+};
+
+/** Whether the run's East Asian face, its own or its theme's, sets letters narrower than they are measured. */
+function narrower(deck: DeckModel, slide: SlideModel, own: FontRef | undefined, latin: FontRef): boolean {
+  const theme = masterOf(deck, slide)?.theme;
+  if (theme === undefined) return false;
+  return setsNarrower(faceOf(own ?? { theme: "theme" in latin ? latin.theme : "minor", script: "ea" }, theme));
 }
 
 /** The characters of paragraph `index` of the body at `at`. */
@@ -133,38 +152,47 @@ export function measureParagraph(
   index: number,
 ): MeasuredParagraph {
   const glyphs: Glyph[] = [];
+  const said: string[] = [];
   let approximate = false;
   let unsure = false;
+  let tall = false;
+  let plain = false;
   let first: RunFace | null = null;
   for (const [j, r] of p.runs.entries()) {
     if (r.kind === "math") return notComputed(m, deck, slide, at, p, index, "an equation");
-    const f = runFace(m, effectiveRun(deck, slide, at, index, j));
+    const run = effectiveRun(deck, slide, at, index, j);
+    const eastern = r.kind !== "break" && isEastern(r.text);
+    const f = runFace(m, run, eastern);
     first ??= f;
-    approximate ||= f.answer.status === "substitute" || f.notComputed;
+    approximate ||= f.approximate;
     unsure ||= f.unsure;
     if (r.kind === "break") {
       glyphs.push({ w: 0, lh: singleLine(f.sizeEmu), brk: "forced" });
+      said.push("\n");
       continue;
     }
     if (RTL.test(r.text)) return notComputed(m, deck, slide, at, p, index, "right-to-left text");
-    if (EAST_ASIAN.test(r.text))
-      return notComputed(m, deck, slide, at, p, index, "East Asian text");
     // A character the face has no advance for takes the fallback's, which may be narrower.
-    const missing = glyphsOf(f, r.text, r.props.spacing ?? 0, glyphs);
+    const missing = glyphsOf(f, r.text, r.props.spacing ?? 0, glyphs, said);
     approximate ||= missing;
     unsure ||= missing;
+    plain ||= !eastern;
+    if (!eastern && !Array.from(r.text).some((c) => letterEm(c) !== null)) continue;
+    tall = true;
+    approximate ||= narrower(deck, slide, r.props.ea, run.fontRef);
   }
-  const end = runFace(m, effectiveRun(deck, slide, at, index, p.runs.length));
+  const end = runFace(m, effectiveRun(deck, slide, at, index, p.runs.length), tall && !plain);
   const lead = first ?? end;
-  approximate ||= end.answer.status === "substitute";
+  approximate ||= end.approximate;
   unsure ||= end.unsure;
   return {
-    glyphs,
+    glyphs: parted(glyphs, said),
     emptyLh: singleLine(end.sizeEmu),
     firstSizePt: lead.sizeEmu / EMU_PER_PT,
     firstFace: lead.name,
     approximate,
     wider: approximate && !unsure,
+    tall,
     notComputed: null,
   };
 }
@@ -186,6 +214,7 @@ function notComputed(
     firstFace: end.name,
     approximate: true,
     wider: false,
+    tall: false,
     notComputed: why,
   };
 }

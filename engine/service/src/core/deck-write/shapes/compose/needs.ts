@@ -4,7 +4,7 @@
 // title above it. A heading or label that breaks with one short word alone on its last line is named; where a card's
 // text does, every card's takes up to a point less, if that leaves fewer so.
 import type { Box, Emu } from "@agentic-office/types";
-import { brokenWord, fitShare, shortEnd, type BodyLayout } from "../../../fit/index.ts";
+import { brokenWord, fitShare, letterEm, roomShare, shortEnd, type BodyLayout } from "../../../fit/index.ts";
 import { measured, rooms, SLACK, type LineKit, type Rooms } from "../line-up.ts";
 import type { SpSpec } from "../xml.ts";
 import {
@@ -60,7 +60,7 @@ export interface Sized {
   readonly card: number;
   /** What the words of the tallest card beside each need, its own in a column: cards side by side have them level. */
   readonly beside: readonly number[];
-  /** The fit's share of a box its words may need (fitShare), which the cards were sized by. */
+  /** The share of a card its words take at most, which the cards were sized by (clearShare). */
   readonly share: number;
   readonly title: number;
   /** A badge's half above the cards' top. */
@@ -77,8 +77,11 @@ export interface PartAt {
   readonly w: number;
 }
 
+/** A card's words clear the fit's band by the band again: sized to its edge, a corner's rounding tipped them over. */
+const clearShare = (l: BodyLayout): number => roomShare(l) * fitShare(l.metrics);
+
 /** The height a laid-out text needs in its box, by its fit's band. */
-const needed = (l: BodyLayout): number => Math.ceil(l.needs / fitShare(l.metrics)) + SLACK;
+const needed = (l: BodyLayout): number => Math.ceil(l.needs / roomShare(l)) + SLACK;
 
 /**
  * Heading and label lines that break a word inside itself, a word wider than its card, or end on one short word:
@@ -99,7 +102,7 @@ function widowsOf(ls: readonly BodyLayout[], ps: readonly Piece[]): string[] {
         out.push(
           `"${text}" breaks "${broken}" inside the word, which is wider than its card: a shorter word keeps it whole`,
         );
-      else if (counts.length > 1 && last <= 4)
+      else if (counts.length > 1 && last <= (letterEm(text.slice(-1)) === null ? 4 : 1))
         out.push(
           `"${text}" leaves "${text.slice(-last).trim()}" alone on its last line: a shorter line keeps it whole`,
         );
@@ -274,7 +277,6 @@ function sizedOf(
   const tall = ls.map((l, i): { readonly card: number; readonly words: number } => {
     const f = q.frames[i] as Frame;
     const look = q.looks[i] as Look;
-    const share = fitShare(l.metrics);
     const { s, slots } = q.pieces[i] as Piece;
     const chip = chipBox(look.k, 0).h;
     if (chipOnly(s, slots)) return { card: chip, words: chip };
@@ -283,9 +285,8 @@ function sizedOf(
     const marker = look.markerLeft && f.marker > 0 ? f.marker + 2 * f.vpad : 0;
     const figure = look.side > 0 && asideOf(slots) === "stat";
     const aside = look.side === 0 ? 0 : (figure ? look.statPt : pt(BASE.heading, look.k)) * LINE;
-    // Its words clear the fit's band by the band again: sized to the band's edge, a corner's rounding tipped it over.
     const of = (words: number): number =>
-      Math.max(Math.ceil((words + f.top + f.bottom) / share / share) + SLACK, marker);
+      Math.max(Math.ceil((words + f.top + f.bottom) / clearShare(l)) + SLACK, marker);
     const card = of(Math.max(text, aside));
     // A figure stands in the middle of its card, and the words beside it are centred by their own height.
     return { card, words: figure ? of(text) : card };
@@ -312,7 +313,7 @@ function sizedOf(
     after: lined === null ? ls.map(() => []) : lined.after,
     card,
     beside: tall.map((_, i) => Math.max(...inRow(i))),
-    share: Math.min(...ls.map((l) => fitShare(l.metrics))),
+    share: Math.min(...ls.map(clearShare)),
     title,
     overhang,
     natural: title + overhang + down * card + (down - 1) * gapOf(p, sent, GAP, overhang),

@@ -36,6 +36,8 @@ export interface BodyLayout {
   readonly metrics: "measured" | "approximate";
   /** Approximate only through substitutes measured wider than their faces (fonts.ts): no more lines than laid out. */
   readonly wider: boolean;
+  /** It holds East Asian letters, whose lines some faces and programs draw taller than laid out here. */
+  readonly tall: boolean;
   readonly faces: readonly FontShown[];
   readonly why: string | null;
   /** The area its lines and bullets cover through its last words, from the box's top left in its unturned frame; null when
@@ -92,6 +94,7 @@ export function notComputed(has: number, why: string, faces: readonly FontShown[
     blankEnd: null,
     metrics: "approximate",
     wider: false,
+    tall: false,
     faces,
     why,
     covered: null,
@@ -114,16 +117,18 @@ export function paragraphs(
   at: TextAt,
   body: TextBody,
   s: BodySettings & { column: number; reduction: number },
-): { laid: LaidParagraph[]; approximate: boolean; wider: boolean } | string {
+): { laid: LaidParagraph[]; approximate: boolean; wider: boolean; tall: boolean } | string {
   const laid: LaidParagraph[] = [];
   let approximate = false;
   let unsure = false;
+  let tall = false;
   for (const [i, p] of body.paragraphs.entries()) {
     const ep = effectivePara(deck, slide, at, i);
     const mp = measureParagraph(m, deck, slide, at, p, i);
     if (mp.notComputed !== null) return mp.notComputed;
     approximate ||= mp.approximate;
     unsure ||= mp.approximate && !mp.wider;
+    tall ||= mp.tall;
     const bullet = ep.bullet.kind !== "none" && mp.glyphs.length > 0;
     const bw = bullet ? bulletWidth(m, deck, slide, ep.bullet, mp) : 0;
     // PowerPoint draws a bullet at the lesser of marL and marL + indent and the words from the greater, past the
@@ -149,7 +154,7 @@ export function paragraphs(
       hang: bullet ? first - mark : 0,
     });
   }
-  return { laid, approximate, wider: approximate && !unsure };
+  return { laid, approximate, wider: approximate && !unsure, tall };
 }
 
 const sum = (xs: readonly number[]): number => xs.reduce((a, b) => a + b, 0);
@@ -199,10 +204,14 @@ function columnHeight(laid: readonly LaidParagraph[], n: number): number {
 export const heightOf = (laid: readonly LaidParagraph[], n: number): number =>
   n > 1 ? columnHeight(laid, n) : sum(laid.map(paraHeight));
 
-/** The share of a box's height that text may need for its fit to say fits; a box sized for text divides by it. */
+/** The share of a box that text may need for its fit to say fits. */
 export function fitShare(metrics: BodyLayout["metrics"]): number {
   return metrics === "approximate" ? APPROXIMATE_FITS : 1 - MEASURED_BAND;
 }
+
+/** The share of its height a box sized for text gives it, so that its fit says fits and a taller line has room. */
+export const roomShare = (l: Pick<BodyLayout, "metrics" | "tall">): number =>
+  fitShare(l.tall ? "approximate" : l.metrics);
 
 function status(needs: number, has: number, approximate: boolean, wider: boolean): FitStatus {
   // Faces narrower than their substitutes need no more than measured: within the box, they fit.
@@ -351,6 +360,7 @@ export function layoutBody(
         : { lines: blank, needs: wholeEmu(textHeight + insets) },
     metrics,
     wider: r.wider,
+    tall: r.tall,
     faces,
     why: null,
     covered: coveredArea(worded, box, s, textHeight, wordsHeight),

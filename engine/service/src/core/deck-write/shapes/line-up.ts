@@ -3,11 +3,11 @@
 // into a copy of the draft and measured by core/fit, as a new table's columns are: text i of every card gets the room
 // of the tallest text i as space after it, the text starts at the top, and every card is as tall as the tallest text
 // needs with even padding; a timeline's texts above the line, and those below, each get the height of the tallest, from
-// the top. Each box is sized so its fit says fits (fitShare). A rounded card's corner is 0.1 in, as the default
+// the top. Each box is sized so its fit says fits (roomShare). A rounded card's corner is 0.1 in, as the default
 // corner takes 0.26 in of a 2.7 in card's text width. core/fit lays text inside the preset's text rectangle, so a
 // card's height holds that rectangle's inset at its top and bottom within the fit's band.
 import type { Box, Emu } from "@agentic-office/types";
-import { fitShare, layoutBody, type BodyLayout } from "../../fit/index.ts";
+import { layoutBody, roomShare, type BodyLayout } from "../../fit/index.ts";
 import { pieceAt, type SlideModel } from "../../pml/index.ts";
 import { drawnWith } from "../table/measure.ts";
 import type { DeckWork } from "../work.ts";
@@ -71,7 +71,7 @@ export function measured(k: LineKit, specs: readonly SpSpec[]): BodyLayout[] | s
 }
 
 /** The least height a laid-out text fits in, by its fit's band. */
-export const fitted = (l: BodyLayout): number => Math.ceil(l.needs / fitShare(l.metrics)) + SLACK;
+export const fitted = (l: BodyLayout): number => Math.ceil(l.needs / roomShare(l)) + SLACK;
 
 const paraHeight = (l: BodyLayout, i: number): number =>
   (l.spacing[i]?.[0] ?? 0) + sum(l.heights[i] ?? []) + (l.spacing[i]?.[1] ?? 0);
@@ -215,7 +215,7 @@ export function lineUpCards(
   const ls = measured(k, top);
   if (typeof ls === "string") return ls;
   const r = rooms(ls);
-  const share = Math.min(...ls.map((l) => fitShare(l.metrics)));
+  const share = Math.min(...ls.map((l) => roomShare(l)));
   const slot = top[0]?.box.h ?? 0;
   const corner = cornerOf(specs, Math.max(slot, asked ?? 0));
   const size = cardSize(r.text, pad, corner, share, asked, slot);

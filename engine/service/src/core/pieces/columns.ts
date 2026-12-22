@@ -1,9 +1,10 @@
 // A table's columns measured by core/fit, for deck.table's sizing and for a read's look flag: a column's natural
-// width is its widest cell on one line and its least width its longest word, each with the cell's insets; its body
-// width the widest cell under the header; a column of figures holds a figure in every body cell. A column far wider
-// than the others for short text is flagged.
+// width is its widest cell on one line and its least width its longest word (widestWord), each with the cell's insets;
+// its body width the widest cell under the header; a column of figures holds a figure in every body cell. A column far
+// wider than the others for short text is flagged.
 import type { FontMetricsSource } from "@agentic-office/contracts";
 import { wholeEmu } from "@agentic-office/types";
+import { widestWord } from "../fit/east-asian.ts";
 import { measureParagraph, type Measurer } from "../fit/measure.ts";
 import { bodySettings, isUpright } from "../fit/settings.ts";
 import { pieceAt, type DeckModel, type SlideModel, type TableCell } from "../pml/index.ts";
@@ -74,16 +75,11 @@ function cellWidths(
     const g = measureParagraph(m, d.deck, d.slide, at, para, i);
     approximate ||= g.approximate || g.notComputed !== null;
     across += Math.max(g.emptyLh, ...g.glyphs.map((x) => x.lh));
+    least = Math.max(least, widestWord(g.glyphs));
     let line = 0;
-    let word = 0;
     for (const x of g.glyphs) {
       line = x.brk === "forced" ? 0 : line + x.w;
       natural = Math.max(natural, line);
-      if (x.brk === "none" || x.brk === "after") {
-        word += x.w;
-        least = Math.max(least, word);
-      }
-      if (x.brk !== "none") word = 0;
     }
   }
   if (isUpright(s)) return { natural: across + pad, least: across + pad, approximate };

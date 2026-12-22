@@ -7,7 +7,7 @@
 // centred too (its box moved with the picture and its paragraph still set left).
 import type { AnchorId, Box, Emu, OpId } from "@agentic-office/types";
 import { effectivePara, type PieceModel } from "../../pml/index.ts";
-import { fitShare, intersect, layoutBody, type BodyLayout } from "../../fit/index.ts";
+import { intersect, layoutBody, roomShare, type BodyLayout } from "../../fit/index.ts";
 import { plainText } from "../../pieces/text.ts";
 import { unitAt } from "../../deck-write/units.ts";
 import { forward, ownOf, placedAt, sameBox, sizedTo, type Placed } from "./frame.ts";
@@ -109,7 +109,7 @@ function captionBox(w: LookWork, u: PieceUnit, k: number, was: Box, now: Box): B
   if (words.status === "fits" || words.status === "not_computed" || words.needs <= laid(c).needs)
     return same;
   if (!inTheWay(w, u, p, own)) return own;
-  const more = Math.ceil(words.needs / fitShare(words.metrics)) - words.has;
+  const more = Math.ceil(words.needs / roomShare(words)) - words.has;
   const grown = boxed(same.w, c.h + Math.max(0, more));
   return inTheWay(w, u, p, grown) ? same : grown;
 }

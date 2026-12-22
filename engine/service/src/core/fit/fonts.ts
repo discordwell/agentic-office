@@ -1,10 +1,12 @@
 // The engine's FontMetricsSource, over the packs' generated table. A Microsoft name of a pack is drawn with its
 // clone, same widths (Cambria's are Caladea 1.002's; an older copy of it is narrower); the clone's own name is drawn
 // exactly; Calibri Light is drawn with Carlito Regular, whose widths differ; any other face is measured with the class fallback, a substitute. Pack 2's faces are measured with
-// their clones, though a renderer that lacks them draws them with other faces.
+// their clones, though a renderer that lacks them draws them with other faces. No pack holds East Asian letters, whose
+// widths any face of theirs shares (east-asian.ts).
 import type { FaceAnswer, FaceMetrics, FontMetricsSource } from "@agentic-office/contracts";
 import type { Sha256 } from "@agentic-office/types";
 import { classOf, type FaceClass } from "./classes.ts";
+import { letterEm } from "./east-asian.ts";
 import table from "./metrics.generated.json" with { type: "json" };
 
 interface FaceRow {
@@ -72,7 +74,12 @@ function decode(row: FaceRow, ranges: readonly (readonly number[])[]): PackFace 
       unitsPerEm: row.unitsPerEm,
       winAscent: row.winAscent,
       winDescent: row.winDescent,
-      advance: (cp) => byCode.get(cp) ?? null,
+      advance: (cp) => {
+        const own = byCode.get(cp);
+        if (own !== undefined) return own;
+        const em = letterEm(String.fromCodePoint(cp));
+        return em === null ? null : em * row.unitsPerEm;
+      },
     },
   };
 }

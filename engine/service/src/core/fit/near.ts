@@ -3,6 +3,7 @@
 // Calibri's digits and letters up to a twentieth narrower. Any other goes by the pack's face of its class.
 import type { FaceMetrics } from "@agentic-office/contracts";
 import { classOf, type FaceClass } from "./classes.ts";
+import { letterEm } from "./east-asian.ts";
 import { packFace, type PackFace } from "./fonts.ts";
 
 export interface NearFace {
@@ -34,6 +35,13 @@ const NEAR: ReadonlyMap<string, readonly [as: string, regular: number, bold: num
   ["lucida console", ["courier new", 1.004, 1.004]],
 ]);
 const NEAR_LEAST = 0.95;
+/** Chinese and Japanese faces whose Latin letters and digits are half an em each, by either of their names. */
+const HALF_WIDTH: ReadonlySet<string> = new Set([
+  "simsun", "nsimsun", "simhei", "kaiti", "fangsong", "ms gothic", "ms mincho",
+  "宋体", "新宋体", "黑体", "楷体", "仿宋", "ｍｓ ゴシック", "ｍｓ 明朝",
+]);
+/** Half an em over the one advance of the pack's face of typewriter letters. */
+const HALF = ["courier new", 0.833, 0.833] as const;
 
 const BY_CLASS: Readonly<Record<FaceClass, string>> = {
   sans: "arial",
@@ -51,7 +59,8 @@ function inPack(name: string, bold: boolean, italic: boolean): PackFace {
 export function nearFace(name: string, bold: boolean, italic: boolean): NearFace {
   const own = packFace(name, bold, italic);
   if (own !== null) return { metrics: own.metrics, scale: 1, least: 1, by: null };
-  const near = NEAR.get(name.trim().toLowerCase());
+  const key = name.trim().toLowerCase();
+  const near = HALF_WIDTH.has(key) ? HALF : NEAR.get(key);
   const { metrics, row } = inPack(near?.[0] ?? BY_CLASS[classOf(name, null)], bold, italic);
   return {
     metrics,
@@ -61,10 +70,16 @@ export function nearFace(name: string, bold: boolean, italic: boolean): NearFace
   };
 }
 
-/** A text's width in ems of its face, a character the face measured with lacks counted as a digit. */
+/**
+ * A text's width in ems of its face, a character the face measured with lacks counted as a digit. An East Asian letter
+ * is as wide in every face.
+ */
 export function emsOf(text: string, f: NearFace): number {
-  let units = 0;
-  for (const ch of text)
-    units += f.metrics.advance(ch.codePointAt(0) ?? 32) ?? f.metrics.advance(48) ?? 0;
-  return (units / f.metrics.unitsPerEm) * f.scale;
+  let [units, eastern] = [0, 0];
+  for (const ch of text) {
+    const em = letterEm(ch);
+    if (em !== null) eastern += em;
+    else units += f.metrics.advance(ch.codePointAt(0) ?? 32) ?? f.metrics.advance(48) ?? 0;
+  }
+  return (units / f.metrics.unitsPerEm) * f.scale + eastern;
 }

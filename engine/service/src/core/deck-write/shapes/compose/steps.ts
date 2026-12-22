@@ -8,7 +8,7 @@
 // under it in the order written, then its chip's; `icon` or `number` fills its marker, else its place in order; its
 // badge sits above its marker.
 import type { Box, Emu, ShapeWords } from "@agentic-office/types";
-import { fitShare, shortEnd, type BodyLayout } from "../../../fit/index.ts";
+import { roomShare, shortEnd, type BodyLayout } from "../../../fit/index.ts";
 import { EMU_PER_SPC, measured, rooms, SLACK, type LineKit } from "../line-up.ts";
 import type { Item } from "../told.ts";
 import { cxnXml, spXml, type Para, type SpSpec } from "../xml.ts";
@@ -126,7 +126,7 @@ function leveled(ls: readonly BodyLayout[]): Pick<StepsSized, "after" | "text"> 
         (sum, a, i) => sum + (a === null ? 0 : a * EMU_PER_SPC - (l.spacing[i]?.[1] ?? 0)),
         0,
       );
-      return Math.ceil((l.needs + added) / fitShare(l.metrics)) + SLACK;
+      return Math.ceil((l.needs + added) / roomShare(l)) + SLACK;
     }),
   );
   return { after: r.after, text };
