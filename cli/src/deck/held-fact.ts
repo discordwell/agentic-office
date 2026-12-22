@@ -2,29 +2,44 @@
 // a smallest and a largest, or, of words of several sizes kept together, a range one of whose sizes is the one set.
 import { widthsFact } from "@agentic-office/service/ao/deck";
 import type { Change } from "./change.ts";
+import { PARA_LOOKS, type ParaLook } from "./para-looks.ts";
 import { linkSet } from "./piece-link.ts";
 import { sizesIn, sizeText } from "./text-size.ts";
 
 export interface FactSet {
-  /** The fact's first word. */
+  /** What it is, in the words of a line that shows none. */
   readonly key: string;
+  /** Whether a fact of the line is of its kind. */
+  readonly is: (fact: string) => boolean;
   readonly shows: (fact: string) => boolean;
 }
 
 /** A size set on words of several, one of which has it while the others keep their proportion to it. */
 const among = (pt: number): FactSet => ({
   key: "text",
+  is: (fact) => fact.startsWith("text "),
   shows: (fact) => {
     const now = sizesIn(fact);
     return now !== null && now.from <= pt && pt <= now.to;
   },
 });
-const exactly = (fact: string): FactSet => ({ key: fact.split(" ")[0] ?? "", shows: (now) => now === fact });
+const exactly = (fact: string): FactSet => {
+  const key = fact.split(" ")[0] ?? "";
+  return { key, is: (now) => now.startsWith(`${key} `), shows: (now) => now === fact };
+};
+
+/** An alignment or spacing set on a piece's paragraphs; undefined where the op sets none. */
+function paraSet(set: object): FactSet | undefined {
+  const [k, v] = Object.entries(set).find(([key]) => key in PARA_LOOKS) ?? [];
+  if (k === undefined || v === null) return undefined;
+  const look = PARA_LOOKS[k as ParaLook];
+  return { key: look.name, is: (fact) => look.is.test(fact), shows: (fact) => look.value(fact) === v };
+}
 
 const sizeSet = (pt: number, upTo: unknown): FactSet =>
   upTo === "in proportion" ? among(pt) : exactly(sizeText(pt, Number(upTo ?? pt)));
 
-/** The fact a size, a table's widths or a link sets, as the piece's line shows it. */
+/** The fact a size, an alignment, a spacing, a table's widths or a link sets, as the piece's line shows it. */
 export function factSet(c: Change): FactSet | undefined {
   const link = linkSet(c);
   if (link !== null) return link === "" ? undefined : exactly(`link ${link}`);
@@ -32,6 +47,7 @@ export function factSet(c: Change): FactSet | undefined {
   if (c.tool === "deck.style" && typeof set === "object" && set !== null && "size" in set && set.size !== null) {
     return sizeSet(Number(set.size), upTo);
   }
+  if (c.tool === "deck.style" && typeof set === "object" && set !== null) return paraSet(set);
   if (c.tool === "deck.table" && typeof size === "number") return sizeSet(size, upTo);
   if (c.tool === "deck.table" && Array.isArray(widths)) return exactly(widthsFact(widths.map(Number)));
   return undefined;

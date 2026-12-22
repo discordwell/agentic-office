@@ -117,7 +117,10 @@ export interface DeckSlidesInput {
   }[];
   readonly note?: string;
 }
-/** A font, size, color or align of null takes the target's own off, so its layout's shows again. */
+/**
+ * `lineSpacing` is a multiple of single spacing, `spaceBefore` and `spaceAfter` points. A font, size, color, align or
+ * spacing of null takes the target's own off, so its layout's shows again.
+ */
 export interface DeckLookInput {
   readonly font?: string | null;
   readonly size?: number | null;
@@ -127,6 +130,9 @@ export interface DeckLookInput {
   readonly color?: string | null;
   readonly fill?: string | null;
   readonly align?: string | null;
+  readonly lineSpacing?: number | null;
+  readonly spaceBefore?: number | null;
+  readonly spaceAfter?: number | null;
   readonly bullet?: string;
 }
 /** A theme slot or "heading" or "body", to its value: `theme` the new one, `expect` the one now. */
@@ -322,6 +328,9 @@ const look = z.strictObject({
   color: opt(z.nullable(z.string())),
   fill: opt(z.nullable(z.string())),
   align: opt(z.nullable(z.enum(["left", "center", "right", "justify"]))),
+  lineSpacing: opt(z.nullable(z.number().positive())),
+  spaceBefore: opt(z.nullable(z.number().min(0))),
+  spaceAfter: opt(z.nullable(z.number().min(0))),
   bullet: opt(z.string()),
 });
 const fileKeys = z.strictObject({

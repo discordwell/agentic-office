@@ -34,6 +34,10 @@ export interface RunSet {
 export interface ParaSet {
   /** "l", "ctr", "r", "just". */
   readonly algn?: string | null;
+  /** Its lines in thousandths of a percent of single spacing, and the space before and after it in hundredths of a point. */
+  readonly lnSpc?: number | null;
+  readonly spcBef?: number | null;
+  readonly spcAft?: number | null;
   /** "none", the character drawn, or the number the paragraph's list starts with ("1.", "a)"). */
   readonly bullet?: string | null;
 }
@@ -106,10 +110,23 @@ function bulletKid(pfx: string, b: string): { local: string; xml: string } {
   return { local: "buChar", xml: `<${pfx}buChar char="${b.replace(/"/gu, "&quot;")}"/>` };
 }
 
+/** A paragraph's spacing by its element, and the unit a save writes it in. */
+const SPACES = [
+  ["lnSpc", "spcPct"],
+  ["spcBef", "spcPts"],
+  ["spcAft", "spcPts"],
+] as const;
+
 /** A paragraph's a:pPr, or a list level's a:lvlNpPr, with the set's paragraph values stated or dropped. */
 export function setPara(pPr: El, s: ParaSet, pfx: string): El {
   let out = pPr;
   if (s.algn !== undefined) out = withAttr(out, "algn", s.algn, PPR_ATTRS);
+  for (const [local, unit] of SPACES) {
+    const val = s[local];
+    if (val === undefined) continue;
+    const xml = `<${pfx}${local}><${pfx}${unit} val="${val ?? 0}"/></${pfx}${local}>`;
+    out = withKid(out, [local], A, val === null ? null : { local, xml }, PPR_KIDS);
+  }
   if (s.bullet === undefined) return out;
   const list = s.bullet === null ? null : numberingOf(s.bullet);
   return list !== null

@@ -95,7 +95,10 @@ const lookProps = z.strictObject({
   underline: opt(z.boolean()),
   color: opt(color),
   fill: opt(z.nullable(color)),
-  align: opt(z.enum(["left", "center", "right", "justify"])),
+  align: opt(z.nullable(z.enum(["left", "center", "right", "justify"]))),
+  lineSpacing: opt(z.nullable(z.number().positive())),
+  spaceBefore: opt(z.nullable(z.number().min(0))),
+  spaceAfter: opt(z.nullable(z.number().min(0))),
   bullet: opt(z.string()),
 });
 const slideAfter = z.union([AnchorIdSchema, z.literal("start")]);

@@ -6,6 +6,7 @@
 import type { PieceNode } from "@agentic-office/service/ao/deck";
 import { q, type At, type Problem } from "./change.ts";
 import { coloursGone, coloursStay } from "./diff-colours.ts";
+import { PARA_LOOKS } from "./para-looks.ts";
 
 /** What a piece is to a fact: a table, a chart, a group, a picture, a connector, or a shape or placeholder of words. */
 type Holder = "table" | "chart" | "group" | "picture" | "connector" | "words";
@@ -22,9 +23,16 @@ interface FactKind {
   readonly measured?: true;
   /** What to write instead, where a save does not write it. */
   readonly instead: string;
+  /** Why a table's line takes none, where that is not its cells' colours. */
+  readonly table?: string;
 }
 
 const MEASURED = { measured: true, instead: "" } as const;
+const PARAS = {
+  on: ["words"],
+  instead: "",
+  table: "whose columns keep the alignment and spacing they have: take it off the line",
+} as const;
 const OWN_LINES = "each piece of a group has a line of its own under it: write it there";
 
 const FACTS: readonly FactKind[] = [
@@ -38,6 +46,10 @@ const FACTS: readonly FactKind[] = [
   { kind: "words", is: /^words .+ on /u, on: ["words"], form: "words … on …", instead: "" },
   { kind: "fill", is: /^fill \S+$/u, on: ["words"], form: "fill …", instead: "" },
   { kind: "link", is: /^link \S/u, on: ["words", "picture"], form: "link https://…", instead: "" },
+  { kind: "alignment", is: PARA_LOOKS.align.is, ...PARAS },
+  { kind: "line spacing", is: PARA_LOOKS.lineSpacing.is, ...PARAS },
+  { kind: "space before", is: PARA_LOOKS.spaceBefore.is, ...PARAS },
+  { kind: "space after", is: PARA_LOOKS.spaceAfter.is, ...PARAS },
   { kind: "widths", is: /^widths /u, on: ["table"], form: "widths … in", instead: "a new w on its line makes it wider" },
   { kind: "cell fills", is: /^cell fills\b/u, on: ["table"], form: "cell fills …", instead: "write `words X on Y` on its line, X its words' colour and Y its fill, or `fill X` where it holds no words" },
   { kind: "cell text", is: /^cell text\b/u, on: ["table"], form: "cell text …", instead: "write `words X on Y` on its line, X its words' colour and Y what is behind them" },
@@ -78,7 +90,7 @@ export const kindOf = (fact: string): string | null => {
 };
 
 const WRITES =
-  "a save writes `text N pt`, `words X on Y`, `fill X` and `link https://…` on a piece's line, and a table's `widths`, `cell fills`, `cell text` and header mark. Take it off the line";
+  "a save writes `text N pt`, `centered`, `line 1.2`, `6 pt after`, `words X on Y`, `fill X` and `link https://…` on a piece's line, and a table's `widths`, `cell fills`, `cell text` and header mark. Take it off the line";
 
 const holderOf = (p: PieceNode): Holder => {
   const has = (re: RegExp): boolean => p.label.split(" · ").some((x) => re.test(x));
@@ -100,7 +112,9 @@ function whyOf(f: string, k: FactKind | null, holder: Holder, shown: boolean): s
     return `${q(f)} is a shape's or a picture's: take it off the line, and write the link on words of the slide, as [words](https://…)`;
   if (holder === "group") return `${q(f)} is not a group's: ${OWN_LINES}`;
   if (holder === "table" && k.on.includes("words"))
-    return `${q(f)} is not a table's, whose colours are its cells': write \`cell text row 2 FFFFFF\` and \`cell fills row 2 accent1\` on its line, or a cell's by its anchor`;
+    return k.table !== undefined
+      ? `${q(f)} is not a table's, ${k.table}`
+      : `${q(f)} is not a table's, whose colours are its cells': write \`cell text row 2 FFFFFF\` and \`cell fills row 2 accent1\` on its line, or a cell's by its anchor`;
   if (holder !== "words" || k.instead === "") return `${q(f)} is nothing a ${holder} has: take it off the line`;
   return `${q(f)} is a table's: ${k.instead}`;
 }

@@ -7,6 +7,7 @@ import { isAddress } from "@agentic-office/contracts/marks";
 import { wordsAt } from "@agentic-office/service/ao/deck";
 import { WORDS_ON } from "./diff-colours.ts";
 import { isFact, sameKind } from "./facts.ts";
+import { PARA_LOOKS } from "./para-looks.ts";
 
 const CELLS = /^(cell (?:fills|text)) /u;
 const COLON = /(^| · )(cell fills|cell text|widths) ?: ?(?=\S)/gu;
@@ -60,7 +61,9 @@ export function tidied(line: string, shown: string, table: boolean): string {
   const was = clausesOf(shown);
   const box = head.findIndex((x) => BOX.test(x));
   const label = was.slice(0, Math.max(0, was.findIndex((x) => BOX.test(x))));
-  const early = (x: string, i: number): boolean => i < box && isFact(x) && !label.includes(x);
+  // A new line may start with a place of the layout named `left` or `right`, which are alignments elsewhere.
+  const names = (x: string, i: number): boolean => i === 0 && PARA_LOOKS.align.is.test(x);
+  const early = (x: string, i: number): boolean => i < box && isFact(x) && !label.includes(x) && !names(x, i);
   const out = [...head.filter((x, i) => !early(x, i)), ...head.filter(early)].reduce<string[]>(
     (own, x) => (WORDS_ON.test(x) ? [...own, x] : withEach(own, [x], was)),
     [],

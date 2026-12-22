@@ -1,4 +1,4 @@
-// A text size or typeface set on a piece itself, and the one its layout gives it. One taken off the piece's line goes,
+// A text size, typeface, alignment or spacing set on a piece itself, and the one its layout gives it. One taken off the piece's line goes,
 // and the layout's holds again; a size typed that is the layout's own is not written on the piece, so its line states
 // none. The receipt names the layout's size in both. A free text box has no layout to give it a size, and a table's
 // sizes are its cells', so a size taken off either stays, which the line not written says (diff-size.ts).
@@ -6,17 +6,25 @@ import type { DeckModel } from "@agentic-office/service/core/pml";
 import { effectiveRun } from "@agentic-office/service/core/pml";
 import type { PieceNode } from "@agentic-office/service/ao/deck";
 import { COMES } from "./comes.ts";
-import { change, sameBox, type At, type Change } from "./change.ts";
+import { change, q, sameBox, type At, type Change } from "./change.ts";
 import type { PieceCtx } from "./diff-piece.ts";
 import type { SlideFit } from "./drawn.ts";
 import { isMeasured } from "./facts.ts";
+import { PARA_KEYS, PARA_LOOKS, paraFact, type ParaLook } from "./para-looks.ts";
 import type { Layout } from "./folder.ts";
 import { linkSet } from "./piece-link.ts";
 import { putsBack } from "./put-back.ts";
 
 /** What a line states of a piece's own that a save takes off with it: the key of the op's `set`, and how it is shown. */
-export type Own = "size" | "font";
-const OWN: Readonly<Record<Own, RegExp>> = { size: /^text \d/u, font: /^fonts? /u };
+export type Own = "size" | "font" | ParaLook;
+const OWN: Readonly<Record<Own, RegExp>> = {
+  size: /^text \d/u,
+  font: /^fonts? /u,
+  align: PARA_LOOKS.align.is,
+  lineSpacing: PARA_LOOKS.lineSpacing.is,
+  spaceBefore: PARA_LOOKS.spaceBefore.is,
+  spaceAfter: PARA_LOOKS.spaceAfter.is,
+};
 
 const factOf = (p: PieceNode, own: Own): string | undefined => p.facts.find((f) => OWN[own].test(f));
 
@@ -55,7 +63,7 @@ export function tookOff(base: PieceNode, now: PieceNode, own: Own): boolean {
   return (boxed && now.text === base.text) || measured.some((f) => now.facts.includes(f));
 }
 
-/** A piece's own size or typeface taken off its line: its runs' and its list style's go, and its layout's holds. */
+/** A piece's own look taken off its line: its runs' and its list style's go, and its layout's holds. */
 export function lookOff(c: PieceCtx, a: string, at: At, base: PieceNode, now: PieceNode, own: Own): Change[] {
   if (!tookOff(base, now, own)) return [];
   const op = {
@@ -84,9 +92,28 @@ export const givenSize = (disk: Pick<Layout, "sizes">, anchor: string | undefine
   return sizes.length === 1 ? (sizes[0] ?? null) : null;
 };
 
-/** Written changes of a size or typeface, each told with what its layout gives the piece now that it states none. */
-export function ownTold(written: readonly Change[], disk: Pick<Layout, "sizes">): readonly Change[] {
+/** The facts a piece's layout gives it, as its line would show them were they its own. */
+export const givenFacts = (disk: Pick<Layout, "sizes" | "paras">, anchor: string | undefined): readonly string[] => {
+  const pt = givenSize(disk, anchor);
+  return [...(pt === null ? [] : [`text ${pt} pt`]), ...(disk.paras?.get(anchor ?? "") ?? [])];
+};
+
+/** A written alignment or spacing told so: undefined for a change of none. */
+function paraTold(c: Change, disk: Pick<Layout, "paras">): Change | undefined {
+  const set = setOf(c);
+  const k = PARA_KEYS.find((x) => x in set);
+  if (k === undefined) return undefined;
+  const given = paraFact(disk.paras?.get(c.anchors[0] ?? "") ?? [], k);
+  if (set[k] === null) return { ...c, what: `${c.what}: ${given === undefined ? "its layout's holds" : `${q(given)}, its layout's, holds`} now` };
+  const same = given !== undefined && PARA_LOOKS[k].value(given) === set[k];
+  return same ? { ...c, what: `${c.what}, as its layout has it, so its line states none` } : c;
+}
+
+/** Written changes of a piece's own look, each told with what its layout gives the piece now that it states none. */
+export function ownTold(written: readonly Change[], disk: Pick<Layout, "sizes" | "paras">): readonly Change[] {
   return written.map((c) => {
+    const para = paraTold(c, disk);
+    if (para !== undefined) return para;
     const [set, given] = [setOf(c), givenSize(disk, c.anchors[0])];
     if (set.font === null) return { ...c, what: `${c.what}: the font the deck gives it holds now` };
     if (set.size === null)

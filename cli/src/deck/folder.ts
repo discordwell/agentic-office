@@ -177,6 +177,8 @@ export interface Layout {
   readonly overs?: OversAtOpen;
   /** The sizes the words of a piece that sets none have from its layout, by its anchor (own-looks.ts). */
   readonly sizes?: ReadonlyMap<string, readonly number[]>;
+  /** The alignment and spacing its layout gives a piece's words, by its anchor (para-looks.ts). */
+  readonly paras?: ReadonlyMap<string, readonly string[]>;
   /** What is the deck's own, for ao open to keep (untouched.ts). */
   readonly own?: OwnAtOpen;
 }

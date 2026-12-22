@@ -9,7 +9,7 @@ import type { AnchorId, LookProps, OpId, StyleOp } from "@agentic-office/types";
 import type { ClassInfo } from "../../pieces/classes.ts";
 import { hasText } from "../../pieces/members.ts";
 import { plainText } from "../../pieces/text.ts";
-import { bodyRun } from "../../pml/index.ts";
+import { bodyRun, declaredPara, type Spacing } from "../../pml/index.ts";
 import { classOfParagraph } from "../../deck-write/class-look.ts";
 import { holdsRun, mismatch, pieceExpectOk, pieceLabels } from "../../deck-write/expect.ts";
 import { wrongUnit } from "../../deck-write/target.ts";
@@ -166,6 +166,13 @@ const KEYS: Readonly<Partial<Record<keyof ClassLook, readonly ["run" | "para", P
   bullet: ["para", "bullet"],
 };
 
+/** A paragraph's spacing, which no class compares. */
+const SPACING = [
+  ["para", "lnSpc"],
+  ["para", "spcBef"],
+  ["para", "spcAft"],
+] as const;
+
 /**
  * The set as this paragraph writes it: each value equal to its declared class value dropped, so the chain gives it.
  * A value the shape's own list style states at the paragraph's level stays written, or the drop would show that one.
@@ -203,14 +210,28 @@ function bodyDrawn(w: LookWork, set: LookSet, loc: BodyLoc, p: number): LookSet 
   return body === drawnOn(w, loc.slide, c) ? { ...set, run: { ...set.run, color: null } } : set;
 }
 
+/** Each spacing of the set that is the one the paragraph's layout gives it dropped, unless its own list style states one. */
+function spacedAs(w: LookWork, set: LookSet, loc: BodyLoc, p: number): LookSet {
+  const { lnSpc, spcBef, spcAft } = set.para;
+  if (lnSpc == null && spcBef == null && spcAft == null) return set;
+  const given = declaredPara(w.state.deck, loc.slide, loc.at, p);
+  const level = loc.body.paragraphs[p]?.level ?? 1;
+  const line = "pct" in given.lineSpacing ? Math.round(given.lineSpacing.pct * 1000) : null;
+  const points = (s: Spacing): number | null => ("pts" in s ? Math.round(s.pts * 100) : null);
+  const values = { lnSpc: line, spcBef: points(given.before), spcAft: points(given.after) };
+  const para: Record<string, unknown> = { ...set.para };
+  for (const key of ["lnSpc", "spcBef", "spcAft"] as const)
+    if (para[key] === values[key] && !states(loc.body.lstStyle, level, key)) para[key] = null;
+  return { ...set, para };
+}
+
 /** The values an op takes off, dropped from the body's own list style too; false where that states none of them. */
 function takenOff(w: LookWork, loc: BodyLoc, p: number, asked: LookSet): boolean {
   const level = loc.body.paragraphs[p]?.level ?? 1;
-  return Object.keys(KEYS)
-    .map((prop) => {
-      const set = pick(asked, prop as keyof ClassLook);
-      const [key, value] = Object.entries({ ...set.run, ...set.para })[0] ?? [];
-      return value === null && listDropped(w, loc, level, key as PropKey, set);
+  return ([...Object.values(KEYS), ...SPACING] as const)
+    .map(([side, key]) => {
+      const off: LookSet = { run: {}, para: {}, [side]: { [key]: null } };
+      return (asked[side] as Record<string, unknown>)[key] === null && listDropped(w, loc, level, key, off);
     })
     .includes(true);
 }
@@ -298,7 +319,7 @@ export function anchorLook(
     const clash = w.d.claim(`look:${loc.key}:${p}`, index, unit.anchor);
     if (clash !== null) return clash;
     const cls = w.ctx.classes ? classOfParagraph(w.d, loc, p) : null;
-    const classed = forParagraph(own, cls, loc, p);
+    const classed = spacedAs(w, forParagraph(own, cls, loc, p), loc, p);
     const set = op.asSaid ? bodyDrawn(w, classed, loc, p) : classed;
     if (writeParagraph(w, loc, p, set, id, runs)) wrote = true;
     if (takenOff(w, loc, p, own)) wrote = true;

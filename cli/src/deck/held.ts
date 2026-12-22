@@ -30,7 +30,7 @@ import { cardsOf } from "./group-cards.ts";
 import { factSet, type FactSet } from "./held-fact.ts";
 import { masterUnheld } from "./held-master.ts";
 import { chartLookUnheld, formatUnheld, isChartLook } from "./held-look.ts";
-import { givenSize, offOf } from "./own-looks.ts";
+import { givenFacts, offOf } from "./own-looks.ts";
 import { asWritten } from "./placeholders.ts";
 import { idleMarks, type Idle, type Unprinted } from "./unprinted.ts";
 import { formLine } from "./placeholder-form.ts";
@@ -175,8 +175,8 @@ interface Sides {
   readonly fact?: FactSet | undefined;
   /** The form of the fact a change takes off a piece's line, which the line then shows none of (own-looks.ts). */
   readonly off?: RegExp | undefined;
-  /** The one size the change's piece has from its layout, stating none of its own. */
-  readonly given?: number | null;
+  /** The facts the change's piece has from its layout, stating none of its own. */
+  readonly given?: readonly string[];
   /** The unit the change names first: a cell's words are read back from that cell alone. */
   readonly target?: string | undefined;
   /** The anchors the change takes to its line from another (a row moved here, read back as a new row). */
@@ -219,11 +219,10 @@ function pieceHeld(s: Sides, p: PieceNode): Found {
   const box = d.box;
   const off = Object.entries(s.place).some(([k, v]) => box === null || !sameInch(box[k as "x"], v));
   if (off) return not(boxText(box));
-  // The size its layout gives it is written by the piece stating none.
-  const layouts = s.given != null && s.fact?.key === "text" && s.fact.shows(`text ${s.given} pt`);
-  if (s.fact !== undefined && !layouts) {
-    const { key, shows } = s.fact;
-    const now = d.facts.find((f) => f.startsWith(`${key} `));
+  // What its layout gives it is written by the piece stating none.
+  if (s.fact !== undefined && !(s.given ?? []).some(s.fact.shows)) {
+    const { key, is: ofIts, shows } = s.fact;
+    const now = d.facts.find(ofIts);
     if (now === undefined || !shows(now)) return not(now ?? `no ${key} of its own`);
   }
   const left = s.off === undefined ? undefined : d.facts.find((f) => s.off?.test(f));
@@ -523,7 +522,7 @@ function heldOne(
     place: isHeight(c) ? { h: Number(c.op.height) } : c.tool === "deck.place" ? placed(c.op) : {},
     fact: factSet(c),
     off: offOf(c),
-    given: givenSize(r.disk, c.anchors[0]),
+    given: givenFacts(r.disk, c.anchors[0]),
     target: c.anchors[0],
     carried: c.carries,
     unmarked,

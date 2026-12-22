@@ -259,6 +259,11 @@ export interface LookProps {
   readonly color?: string | null;
   readonly fill?: string | null;
   readonly align?: "left" | "center" | "right" | "justify" | null;
+  /** Its paragraphs' lines, as a multiple of single spacing. */
+  readonly lineSpacing?: number | null;
+  /** The points of space before and after its paragraphs. */
+  readonly spaceBefore?: number | null;
+  readonly spaceAfter?: number | null;
   /** A bullet character, "none", or the number the paragraph's list starts with: "1.", "1)", "a." or "a)". */
   readonly bullet?: string;
 }

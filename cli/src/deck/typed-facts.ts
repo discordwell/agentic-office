@@ -9,6 +9,7 @@ import type { Noted } from "./change.ts";
 import { colourOf, WORDS_ON } from "./diff-colours.ts";
 import { knownOf, type DeckBase } from "./folder.ts";
 import { clausesOf, isTablesOwn, tidied, uncoloned, withEach } from "./line-facts.ts";
+import { PARA_KEYS, PARA_LOOKS } from "./para-looks.ts";
 
 const N = String.raw`\d+(?:\.\d+)?`;
 const FACE = String.raw`[A-Z]\w*(?: [A-Z]\w*){0,3}(?: \(drawn here with [^()]+\))?`;
@@ -27,8 +28,12 @@ const isColours = (s: string): boolean => {
   return m !== null && colourOf(m[1] ?? "") !== null && colourOf(on) !== null;
 };
 
+/** A word that aligns, which alone after a colon may be the piece's words. */
+const isSide = (s: string): boolean => PARA_LOOKS.align.is.test(s);
+const isPara = (s: string): boolean => PARA_KEYS.some((k) => PARA_LOOKS[k].is.test(s) && PARA_LOOKS[k].value(s) !== null);
+
 /** A whole fact of a text piece, in the form its line shows it. */
-const isFact = (s: string): boolean => SIZE.test(s) || isColours(s) || SHOWN.some((r) => r.test(s));
+const isFact = (s: string): boolean => SIZE.test(s) || isColours(s) || isPara(s) || SHOWN.some((r) => r.test(s));
 
 /** A fact a table's line takes, among those typed after the word `table` or on a line of their own under its rows. */
 const isTableFact = (s: string): boolean => isFact(s) || isTablesOwn(s);
@@ -48,7 +53,7 @@ function ledBy(tail: string): { readonly facts: readonly string[]; readonly word
     if (facts.every(isFact)) return { facts, words: rest.slice(at + 2) };
   }
   const all = clausesOf(rest.replace(/:$/u, ""));
-  if (all.every(isFact)) return { facts: all, words: "" };
+  if (all.every(isFact) && (dot !== "" || !all.every(isSide))) return { facts: all, words: "" };
   const n = all.findIndex((x) => !isFact(x));
   return dot !== "" && n > 0 ? { facts: all.slice(0, n), words: clausesOf(rest).slice(n).join(" · ") } : null;
 }
@@ -113,7 +118,7 @@ function alone(line: string, { table, picture }: Shown): readonly string[] | nul
   const link = picture ? /^(?:· )?link:? (\S+)$/u.exec(line.trim())?.[1] : undefined;
   if (link !== undefined) return [`link ${link}`];
   const facts = clausesOf((table ? uncoloned(line.trim()) : line.trim()).replace(/^·\s+/u, ""));
-  return facts.every(table ? isTableFact : isFact) ? facts : null;
+  return facts.every(table ? isTableFact : isFact) && !facts.every(isSide) ? facts : null;
 }
 
 /**

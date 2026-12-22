@@ -1,5 +1,5 @@
-// A set_look's properties in the file's terms: a face, a size, bold, italic, underline, a colour, an alignment and a
-// bullet as one LookSet, the colour and face resolved to theme references (resolve.ts), and a fill for a shape. A
+// A set_look's properties in the file's terms: a face, a size, bold, italic, underline, a colour, an alignment, spacing
+// and a bullet as one LookSet, the colour and face resolved to theme references (resolve.ts), and a fill for a shape. A
 // class compares the set by its own values: a colour by its reference, a face by its theme reference or its name, so
 // a set equal to a class's look departs from nothing. A value of null takes the unit's own off.
 import type { ClassLook, RefusalReason } from "@agentic-office/contracts";
@@ -75,6 +75,16 @@ export function askedLook(w: LookWork, props: LookProps, at: Where): Resolved<As
     run.color = c.value;
   }
   if (props.align !== undefined) para.algn = props.align === null ? null : (ALIGN[props.align] ?? props.align);
+  const spaced = (v: number | null | undefined, unit: number): number | null | undefined =>
+    v == null ? v : Math.round(v * unit);
+  const [lnSpc, spcBef, spcAft] = [
+    spaced(props.lineSpacing, 100_000),
+    spaced(props.spaceBefore, 100),
+    spaced(props.spaceAfter, 100),
+  ];
+  if (lnSpc !== undefined) para.lnSpc = lnSpc;
+  if (spcBef !== undefined) para.spcBef = spcBef;
+  if (spcAft !== undefined) para.spcAft = spcAft;
   if (props.bullet !== undefined) para.bullet = props.bullet;
   let fill: Paint | "none" | undefined;
   if (props.fill !== undefined) {

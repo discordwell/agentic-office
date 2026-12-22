@@ -24,6 +24,7 @@ import { withEmphasis } from "./emphasis.ts";
 import type { CodedColumn } from "./states.ts";
 import { wordsChanged } from "./links.ts";
 import { lookOff } from "./own-looks.ts";
+import { paraChanges } from "./diff-para.ts";
 import { linkChanges, linkIn } from "./piece-link.ts";
 import { isEmpty } from "./placeholder-form.ts";
 import { putBacks } from "./put-back.ts";
@@ -181,6 +182,7 @@ function factChanges(
     ...sizeChange(c, a, at, base, now, problems),
     ...linkChanges(at, { ...target, name: `{${a}}` }, linkIn(base.facts), linkIn(now.facts)),
     ...(base.rows.length > 0 || base.chart !== null ? [] : lookOff(c, a, at, base, now, "font")),
+    ...paraChanges(c, a, at, base, now, problems),
     ...colourChanges(at, target, { base, now, usual: c.usual, back: c.usualBacks[a] }, problems),
     ...cellColourChanges(at, target, { base, now, moves: movesOf(a, c.cells, c.cellsNow) }, problems),
   ];

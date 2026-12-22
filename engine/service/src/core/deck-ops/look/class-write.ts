@@ -31,6 +31,9 @@ const PROP: Readonly<Record<PropKey | "u", LookProp | null>> = {
   color: "color",
   algn: "align",
   bullet: "bullet",
+  lnSpc: null,
+  spcBef: null,
+  spcAft: null,
   u: null,
 };
 const RUN_KEYS = new Set(["latin", "sz", "b", "i", "u", "color"]);

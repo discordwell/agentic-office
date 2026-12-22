@@ -17,7 +17,7 @@ import type { LookSet } from "./sets.ts";
 import type { LevelAt, LookWork } from "./work.ts";
 
 /** A property as a list level states it: the run keys of RunSet and the paragraph keys of ParaSet. */
-export type PropKey = "latin" | "sz" | "b" | "i" | "color" | "algn" | "bullet";
+export type PropKey = "latin" | "sz" | "b" | "i" | "color" | "algn" | "lnSpc" | "spcBef" | "spcAft" | "bullet";
 
 export interface Site {
   /** "part|list token or body token" with the level: one place a value is written. */
@@ -38,6 +38,9 @@ const STATED: Readonly<Record<PropKey, (p: Entry) => unknown>> = {
   i: (p) => p.defRun?.italic,
   color: (p) => p.defRun?.color,
   algn: (p) => p.align,
+  lnSpc: (p) => p.lineSpacing,
+  spcBef: (p) => p.before,
+  spcAft: (p) => p.after,
   bullet: (p) => p.bullet,
 };
 

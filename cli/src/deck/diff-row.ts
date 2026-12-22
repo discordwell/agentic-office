@@ -16,10 +16,10 @@ import {
 } from "@agentic-office/service/ao/deck";
 import { change, q, sameInch, type At, type Change, type Problem } from "./change.ts";
 import { cardsOf, type Card } from "./group-cards.ts";
-import { colourChanges } from "./diff-colours.ts";
+import { colourChanges, WORDS_ON } from "./diff-colours.ts";
 import { noColon } from "./last-words.ts";
 import { isFact, isMeasured, kindOf as factKind } from "./facts.ts";
-import { boxSize, nameToken, newLink, pieceKey, pieceToken } from "./new-piece.ts";
+import { boxSize, nameToken, newLink, newParas, pieceKey, pieceToken } from "./new-piece.ts";
 import { linkIn } from "./piece-link.ts";
 import { boxText } from "./refits.ts";
 
@@ -110,7 +110,7 @@ function ownLook(
   if (typed.length > 0) {
     problems.push({
       at,
-      why: `a new member takes the look of {${above.anchor ?? ""}}, the ${kindOf(above.label)} above it, but for its own \`text N pt\`, \`words RRGGBB on RRGGBB\` (its words' colour and its fill) and \`link https://…\`, so ${typed.map(q).join(", ")} is no fact of its line: drop it`,
+      why: `a new member takes the look of {${above.anchor ?? ""}}, the ${kindOf(above.label)} above it, but for its own \`text N pt\`, alignment, spacing, \`words RRGGBB on RRGGBB\` (its words' colour and its fill) and \`link https://…\`, so ${typed.map(q).join(", ")} is no fact of its line: drop it`,
     });
     return null;
   }
@@ -120,8 +120,9 @@ function ownLook(
   const now = { ...above, facts: set };
   const out = [
     ...boxSize({ file: c.file, line: at.line, slide: c.slide, key }, now, found),
+    ...newParas({ file: c.file, line: at.line, slide: c.slide, key }, at, set, found),
     ...newLink({ file: c.file, line: at.line, slide: c.slide, key }, at, { ...above, facts: head.facts }, linkIn(above.facts)),
-    ...(set.some((f) => !/^(?:text|link) /u.test(f))
+    ...(set.some((f) => WORDS_ON.test(f) || /^fill /u.test(f))
       ? colourChanges(at, target, { base: above, now, usual: c.usual, back: undefined }, found)
       : []),
   ];

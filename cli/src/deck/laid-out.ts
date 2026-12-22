@@ -35,7 +35,13 @@ export async function laidOut(
     advised: advisedIn(s.x, before),
     ...(host.guide === undefined ? {} : { guide: host.guide }),
   };
-  return { ...layoutOf(version, s.x, laid), overs: d.overs, sizes: d.sizes, own: { signs: d.signs, habits: s.habits } };
+  return {
+    ...layoutOf(version, s.x, laid),
+    overs: d.overs,
+    sizes: d.sizes,
+    paras: d.paras,
+    own: { signs: d.signs, habits: s.habits },
+  };
 }
 
 export async function laidOutNow(

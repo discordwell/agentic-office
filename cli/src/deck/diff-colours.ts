@@ -6,6 +6,7 @@
 // is: only this line sets one.
 import type { PieceNode } from "@agentic-office/service/ao/deck";
 import { change, q, sameBox, type At, type Change, type Problem } from "./change.ts";
+import { PARA_KEYS, PARA_LOOKS } from "./para-looks.ts";
 import type { UsualBack } from "./usual-colours.ts";
 
 /** `words 1F4E79 on FFFFFF`, or two colours before `on`; not `words drawn at …` nor `words over …`. */
@@ -59,8 +60,8 @@ function inkAsked(ink: string, on: string): Asked {
 export const coloursGone = (base: PieceNode, now: PieceNode): boolean =>
   factOf(now, WORDS_ON) === null && factOf(base, WORDS_ON) !== null;
 
-/** A piece's own size or typeface, which may go from its line with its colours (own-looks.ts). */
-const SIZE_OR_FONT = /^(?:text \d|fonts? )/u;
+/** A piece's own size, typeface, alignment or spacing, which may go from its line with its colours (own-looks.ts). */
+const isOwnLook = (f: string): boolean => /^(?:text \d|fonts? )/u.test(f) || PARA_KEYS.some((k) => PARA_LOOKS[k].is.test(f));
 
 /**
  * The line lost its `words X on Y`: its box, its other facts and the words on it are as ao wrote them. A line
@@ -72,7 +73,7 @@ const onlyColoursGone = (base: PieceNode, now: PieceNode): boolean =>
   now.text === base.text &&
   !now.paras.some((x) => x.line === now.line) &&
   base.facts
-    .filter((f) => !WORDS_ON.test(f) && (!SIZE_OR_FONT.test(f) || now.facts.includes(f)))
+    .filter((f) => !WORDS_ON.test(f) && (!isOwnLook(f) || now.facts.includes(f)))
     .join(" · ") === now.facts.join(" · ");
 
 /**

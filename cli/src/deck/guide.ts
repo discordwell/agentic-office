@@ -31,7 +31,7 @@ const FORMS: readonly GuideLine[] = [
     ),
     advice("; a row of boxes that narrows takes room from its gaps first"),
     fact(
-      "), facts, then its words when it holds one paragraph. Of the facts you may change `text N pt` (words of several sizes show the smallest and the largest, `text 18–24 pt`: one new size keeps them in proportion, `text 16–16 pt` gives them all one; deleted, a placeholder has its layout's size again, as a deleted `font` fact has the deck's), a table's `widths 2.00, 3.00 in`",
+      "), facts, then its words when it holds one paragraph. Of the facts you may change `text N pt` (words of several sizes show the smallest and the largest, `text 18–24 pt`: one new size keeps them in proportion, `text 16–16 pt` gives them all one), its words' setting, `centered`, `line 1.2` or `6 pt after`, shown where its layout's differs (one of these or a `font` deleted, the layout's holds again), a table's `widths 2.00, 3.00 in`",
     ),
     advice(" (long text the room, the rest what they need)"),
     fact(

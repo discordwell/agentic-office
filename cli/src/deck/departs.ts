@@ -42,6 +42,7 @@ import { titleEvens } from "./title-even.ts";
 import { NO_TITLE, titleless } from "./titleless.ts";
 import { oneFigures } from "./one-figure.ts";
 import { sizesGiven } from "./own-looks.ts";
+import { paraFacts } from "./para-looks.ts";
 import { unprintedMarks } from "./unprinted.ts";
 import { signsOf, type Signs } from "./untouched.ts";
 import { usualBack, usualLine, usualOf, type UsualBack } from "./usual-colours.ts";
@@ -151,6 +152,8 @@ export interface Departed extends Omit<LaidWith, "quiet" | "advised"> {
   readonly overs: OversAtOpen;
   /** The sizes its layout gives a piece's words, by its anchor (own-looks.ts). */
   readonly sizes: ReadonlyMap<string, readonly number[]>;
+  /** The alignment and spacing its layout gives them (para-looks.ts). */
+  readonly paras: ReadonlyMap<string, readonly string[]>;
   /** What the file holds of each piece, as a sign by its anchor (untouched.ts). */
   readonly signs: Signs;
 }
@@ -162,6 +165,7 @@ const bare = (x: DeckProjection): Departed => ({
   bands: new Map(),
   overs: new Map(),
   sizes: new Map(),
+  paras: new Map(),
   usualBacks: new Map(),
   unprinted: new Map(),
   masters: NO_MASTERS,
@@ -177,6 +181,7 @@ interface LineCtx {
   readonly usual: string | null;
   readonly runs: ReadonlyMap<PieceModel, readonly string[]>;
   readonly sizes: ReadonlyMap<PieceModel, string>;
+  readonly paras: ReadonlyMap<PieceModel, readonly string[]>;
 }
 
 /** The facts the folder adds to one piece's line. */
@@ -190,6 +195,7 @@ function lineFacts(c: LineCtx, v: PieceView, m: PieceModel, ctx: ColorContext | 
   return [
     ...lang,
     ...(size === undefined ? [] : [size]),
+    ...(c.paras.get(m) ?? []),
     ...insetFact(m),
     ...(c.runs.get(m) ?? []),
     ...(color === undefined || color === c.usual ? [] : [color]),
@@ -260,6 +266,7 @@ export function withDepartures(
     was === null
       ? new Map<PieceModel, string[]>()
       : loneOf(deck.model, fits, (m) => views.get(m) ?? null, was);
+  const paras = paraFacts(deck.model, fits, anchorOf);
   const c: LineCtx = {
     xml,
     deckLang,
@@ -268,6 +275,7 @@ export function withDepartures(
     usual,
     runs: new Map(x.slides.flatMap((_, i) => [...runFacts(deck.model, i)])),
     sizes: new Map(x.slides.flatMap((_, i) => [...sizeFacts(deck.model, i)])),
+    paras: paras.own,
   };
   const evens = titleEvens(deck.model, fits);
   const facts = new Map<PieceView, string[]>();
@@ -353,5 +361,16 @@ export function withDepartures(
   const signs = signsOf(deck.model, bySlide.map((ps) => ps.map(([v, m]) => [v, m] as const)), xml);
   const sizes = sizesGiven(deck.model, fits, anchorOf);
   const unprinted = unprintedMarks(deck.model, x.slides);
-  return { x: { ...x, slides }, deckLines, bands, overs, sizes, usualBacks, unprinted, masters, signs };
+  return {
+    x: { ...x, slides },
+    deckLines,
+    bands,
+    overs,
+    sizes,
+    paras: paras.given,
+    usualBacks,
+    unprinted,
+    masters,
+    signs,
+  };
 }
