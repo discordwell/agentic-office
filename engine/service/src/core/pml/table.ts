@@ -51,6 +51,7 @@ function cell(t: XmlTokens, part: PartName, tc: number): TableCell {
     vMerge: bool(attr(t, tc, "vMerge"), false),
     insets: { l: ins("marL"), r: ins("marR"), t: ins("marT"), b: ins("marB") },
     anchor: anchor !== undefined && ANCHORS.has(anchor) ? (anchor as TableCell["anchor"]) : null,
+    vert: (pr === undefined ? undefined : attr(t, pr, "vert")) ?? null,
     src,
   };
 }

@@ -1,6 +1,6 @@
 // The body settings layout reads: a piece's a:bodyPr through its layout and master placeholders and the defaults; a
-// table cell's a:tcPr insets and anchor, which wrap and never autofit; and the notes body's own a:bodyPr with the
-// defaults.
+// table cell's a:tcPr insets, anchor and text direction, which wrap and never autofit; and the notes body's own
+// a:bodyPr with the defaults.
 import { effectiveBody, pieceAt, type TextAt } from "../pml/index.ts";
 import type { BodyProps, DeckModel, SlideModel, TextBody } from "../pml/index.ts";
 
@@ -19,6 +19,10 @@ export interface BodySettings {
   readonly vert: string;
   readonly warp: string | null;
 }
+
+/** Text directions that turn Latin words a quarter: the others stand letters one under another. */
+const UPRIGHT: ReadonlySet<string> = new Set(["vert", "vert270", "eaVert"]);
+export const isUpright = (s: BodySettings): boolean => UPRIGHT.has(s.vert);
 
 const INSET = { l: 91_440, t: 45_720, r: 91_440, b: 45_720 } as const;
 
@@ -63,5 +67,6 @@ export function bodySettings(
     anchor: cell?.anchor ?? "t",
     wrap: "square",
     autofit: { kind: "none" },
+    vert: cell?.vert ?? "horz",
   };
 }

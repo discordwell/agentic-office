@@ -148,12 +148,13 @@ function arrowTold(f: Standing, lines: readonly string[]): Told | null {
 function brokenTold(f: Standing, lines: readonly string[]): Told | null {
   const word = brokenIn(f.text);
   if (word === null) return null;
-  const was = BOX.exec(lines[lineOfPiece(lines, pieceOf(f))] ?? "")?.[3];
-  const now = /; `w ([\d.]+)` keeps it whole$/u.exec(f.text)?.[1];
+  const box = BOX.exec(lines[lineOfPiece(lines, pieceOf(f))] ?? "");
+  const [, side = "w", now] = /; `([wh]) ([\d.]+)` keeps it whole$/u.exec(f.text) ?? [];
+  const was = box?.[side === "w" ? 3 : 4];
   const fix =
     now === undefined || was === undefined
-      ? f.text.replace(/^.*? inside the word, which (?:is wider than its box|needs a column [^:]*): /u, "")
-      : `write \`w ${now}\` for \`w ${was}\`, which keeps it whole; else a smaller \`text N pt\` or a shorter word`;
+      ? f.text.replace(/^.*? inside the word, which (?:is wider than its box|needs a column [^:]*|is longer than its upright \w+): /u, "")
+      : `write \`${side} ${now}\` for \`${side} ${was}\`, which keeps it whole; else a smaller \`text N pt\` or a shorter word`;
   return { seen: `its word "${word}" is broken over two lines`, fix, rank: 1 };
 }
 

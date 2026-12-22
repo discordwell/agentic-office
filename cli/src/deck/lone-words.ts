@@ -25,6 +25,7 @@ import type { SlideFit } from "./drawn.ts";
 import { oneLineWidth, stayOr } from "./one-line.ts";
 import { linesOf, unitSplit } from "./unit-split.ts";
 import type { OversAtOpen } from "./onto-nothing.ts";
+import { uprightWords } from "./upright-words.ts";
 import { widened, wroteCell } from "./wrote-cell.ts";
 import { heldBefore, withWords } from "./para-words.ts";
 import { costlyBreaks } from "./costly-break.ts";
@@ -351,6 +352,7 @@ export function loneOf(
         ...(before === null
           ? brokenCells(c, p, own, () => false, footAsks(view)).flags
           : longerCells(c, p, own, before)),
+        ...uprightWords(c, p, own, before),
       ];
       if (lines.length > 0) out.set(p, lines);
     }

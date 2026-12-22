@@ -2,6 +2,7 @@
 // break and stand a little apart from the drawing's, so words fit by a hair where a line broken one letter sooner
 // makes a line more than the box holds, and upright ones where a letter more has no place along the box.
 import type { AnchorId } from "@agentic-office/types";
+import { ENDLESS_PT, leastLength } from "../fit/index.ts";
 import type { StyleSheet } from "../styles/index.ts";
 import type { WBlock } from "../wml/index.ts";
 import { blocksLaid, blocksNeed, lettersOf, type Needs } from "./measure.ts";
@@ -61,9 +62,6 @@ export interface Upright extends Tight {
   readonly shown: boolean;
 }
 
-/** Any line is shorter than this, in points. */
-const ENDLESS = 100_000;
-const HALVINGS = 40;
 /** Less than this, in points, is no difference. */
 const LEAST = 0.05;
 
@@ -73,7 +71,7 @@ const LEAST = 0.05;
  */
 export function uprightRoom({ sheet, blocks, width, height, table }: Held): Upright | null {
   const laid = (length: number) => blocksLaid(sheet, blocks, length, table);
-  const one = laid(ENDLESS);
+  const one = laid(ENDLESS_PT);
   const { word, letter } = lettersOf(blocks);
   if (one === null || letter === 0) return null;
   const across = (length: number): boolean => {
@@ -82,12 +80,7 @@ export function uprightRoom({ sheet, blocks, width, height, table }: Held): Upri
   };
   const holds = (length: number): boolean => word <= length && across(length);
   if (holds(height - letter)) return null;
-  let [least, most] = [Math.max(height - letter, 0), ENDLESS];
-  for (let k = 0; k < HALVINGS; k++) {
-    const mid = (least + most) / 2;
-    if (holds(mid)) most = mid;
-    else least = mid;
-  }
+  const most = leastLength(holds, height - letter, ENDLESS_PT);
   const { lines } = one;
   // A letter with no place breaks off at once, so a measured face needs no band.
   const k = most > (one.guessed ? height * bandOf(true) : height + LEAST) ? "cut" : "hair";

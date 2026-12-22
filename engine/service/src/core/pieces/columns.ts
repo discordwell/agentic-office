@@ -5,7 +5,7 @@
 import type { FontMetricsSource } from "@agentic-office/contracts";
 import { wholeEmu } from "@agentic-office/types";
 import { measureParagraph, type Measurer } from "../fit/measure.ts";
-import { bodySettings } from "../fit/settings.ts";
+import { bodySettings, isUpright } from "../fit/settings.ts";
 import { pieceAt, type DeckModel, type SlideModel, type TableCell } from "../pml/index.ts";
 import type { LookFlag } from "./look.ts";
 import { plainText } from "./text.ts";
@@ -68,9 +68,12 @@ function cellWidths(
   let natural = 0;
   let least = 0;
   let approximate = false;
+  // Upright words take a line's height across their column each.
+  let across = 0;
   for (const [i, para] of cell.text.paragraphs.entries()) {
     const g = measureParagraph(m, d.deck, d.slide, at, para, i);
     approximate ||= g.approximate || g.notComputed !== null;
+    across += Math.max(g.emptyLh, ...g.glyphs.map((x) => x.lh));
     let line = 0;
     let word = 0;
     for (const x of g.glyphs) {
@@ -83,6 +86,7 @@ function cellWidths(
       if (x.brk !== "none") word = 0;
     }
   }
+  if (isUpright(s)) return { natural: across + pad, least: across + pad, approximate };
   return { natural: natural + pad, least: least + pad, approximate };
 }
 

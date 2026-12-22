@@ -57,7 +57,7 @@ export interface LayoutOptions {
   readonly size?: (pt: number) => number;
 }
 
-interface LaidParagraph {
+export interface LaidParagraph {
   readonly lines: readonly Line[];
   /** Each line's height after line spacing. */
   readonly heights: readonly number[];
@@ -107,7 +107,7 @@ function settingsReason(s: BodySettings): string | null {
 }
 
 /** Each paragraph's lines and heights; a string when one cannot be laid out. */
-function paragraphs(
+export function paragraphs(
   m: Measurer,
   deck: DeckModel,
   slide: SlideModel,
@@ -196,7 +196,7 @@ function columnHeight(laid: readonly LaidParagraph[], n: number): number {
 }
 
 /** The height the paragraphs take in n columns filled one after another. */
-const heightOf = (laid: readonly LaidParagraph[], n: number): number =>
+export const heightOf = (laid: readonly LaidParagraph[], n: number): number =>
   n > 1 ? columnHeight(laid, n) : sum(laid.map(paraHeight));
 
 /** The share of a box's height that text may need for its fit to say fits; a box sized for text divides by it. */

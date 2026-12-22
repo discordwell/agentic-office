@@ -58,7 +58,7 @@ export function brokenFlag(c: LaidAt, p: PieceModel, body: BodyFit, i: number, w
   return `⚑ "${said}" breaks "${word}" inside the word, which is wider than its box: give it a larger w, a smaller \`text N pt\`, or a shorter word${p.text === null ? "" : wideEnough(c, p, p.text, body, i)}`;
 }
 
-const BROKEN = /^ *⚑ (?:"(?:.*)"|column \d+) breaks "([^"]+)" inside the word, which (?:is wider than its box|needs a column [\d.]+ in wide)/u;
+const BROKEN = /^ *⚑ (?:"(?:.*)"|column \d+) breaks "([^"]+)" inside the word, which (?:is wider than its box|needs a column [\d.]+ in wide|is longer than its upright (?:box|cell))/u;
 
 /** The word a folder's ⚑ line says its piece breaks; null for any other line. */
 export const brokenIn = (line: string): string | null => BROKEN.exec(line)?.[1] ?? null;

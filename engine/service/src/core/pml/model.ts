@@ -204,6 +204,8 @@ export interface TableCell {
     readonly b: Emu | null;
   };
   readonly anchor: "t" | "ctr" | "b" | null;
+  /** a:tcPr vert: which way its text runs, "vert270" upright; null for level. */
+  readonly vert: string | null;
   readonly src: Span;
 }
 export interface TableRow {

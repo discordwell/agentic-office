@@ -27,6 +27,7 @@ export {
 } from "./geometry.ts";
 export { fitShare, layoutBody, type BodyLayout, type LayoutOptions } from "./layout.ts";
 export { boundsIn, drawsAt, filledOf, type Drawn } from "./outline.ts";
+export { ENDLESS_PT, leastLength } from "./least.ts";
 export { hasWidthsOf } from "./pdf-widths.ts";
 export {
   intersect,
@@ -42,3 +43,4 @@ export {
 export type { BodySettings } from "./settings.ts";
 export { fitSlide, hasText, type BodyFit, type SlideFit } from "./slide.ts";
 export { textAreaInset } from "./text-area.ts";
+export { uprightRoom, type UprightRoom } from "./upright.ts";
