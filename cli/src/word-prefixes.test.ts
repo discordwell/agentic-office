@@ -187,6 +187,7 @@ async function ran(...args: string[]): Promise<string> {
 const NAMINGS: readonly Naming[] = [
   "numbered on the root",
   "on each element",
+  "with no prefix for the root's",
   "by each other's prefixes",
 ];
 
