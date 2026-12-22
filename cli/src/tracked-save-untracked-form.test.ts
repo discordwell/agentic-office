@@ -37,7 +37,7 @@ const styles = (file: string, from: RegExp, to: string): void => {
   writeFileSync(path, had.replace(from, to));
 };
 const DIRECTLY =
-  'made directly as "Agent", as Word has no tracked form for such a change.';
+  "made directly, as Word has no tracked form for such a change.";
 
 it("says page numbers that start again were written directly, once", async () => {
   const file = await twoParts();

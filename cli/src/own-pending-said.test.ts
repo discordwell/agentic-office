@@ -67,7 +67,7 @@ it("a direct save inside a pending change says its words stay pending", async ()
   const said = await edited(file, "nine", "ten");
   expect(marks(file)).toBe(2);
   expect(said).toContain(
-    'made directly as "Agent", but for words in pending changes of yours, which stay tracked.',
+    "made directly, but for words in pending changes of yours, which stay tracked.",
   );
   expect(said).toContain('"at nine" → "at ten" (touches a pending change of yours, which stays pending)');
 });

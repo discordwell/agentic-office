@@ -57,7 +57,7 @@ async function trackedThenDirect(
   expect((await runAo(["close", file], {})).exit).toBe(0);
   expect((await runAo(["open", file], {})).exit).toBe(0);
   editBody(file, (ls) => ls.map(then));
-  expect((await runAo(["save", file], {})).text).toContain('made directly as "Agent"');
+  expect((await runAo(["save", file], {})).text).toContain("made directly");
   return { file, tracked };
 }
 

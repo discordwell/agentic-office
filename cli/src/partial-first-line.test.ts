@@ -32,7 +32,7 @@ describe("the first line of a save's receipt", () => {
     });
     const out = await runAo(["save", file], {});
     const [first] = out.text.split("\n");
-    expect(first).toBe(`Saved Pantry.docx: 1 change, made directly as "Agent". ${REST}`);
+    expect(first).toBe(`Saved Pantry.docx: 1 change, made directly. ${REST}`);
     expect(out.text).toMatch(/^- body\.md line 4: ⟦table⟧ is a new table's line/mu);
     expect(mainXml(file).replace(/<[^>]+>/gu, "")).toContain("Bring a big flask.");
   });
@@ -41,7 +41,7 @@ describe("the first line of a save's receipt", () => {
     const file = await saved();
     editBody(file, (ls) => ls.map((l) => l.replace("Bring a flask.", "Bring a big flask.")));
     const out = await runAo(["save", file], {});
-    expect(out.text.split("\n")[0]).toBe('Saved Pantry.docx: 1 change, made directly as "Agent".');
+    expect(out.text.split("\n")[0]).toBe("Saved Pantry.docx: 1 change, made directly.");
     expect(out.exit).toBe(0);
   });
 });
