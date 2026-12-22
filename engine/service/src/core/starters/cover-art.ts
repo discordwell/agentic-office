@@ -29,7 +29,7 @@ interface Shape {
   readonly attrs?: string;
 }
 
-/** Where a cover's words end, 0.45 in left of its graphic. */
+/** Where a cover's words end: no shape of a motif stands left of it within the height the words may take. */
 export const WORDS_END: number = Math.round(8.78 * IN);
 
 const W = SLIDE_W / IN;
@@ -83,10 +83,10 @@ function tiles(): Shape[] {
 const rings = (): Shape[] =>
   (
     [
-      [5.2, "full"],
-      [3.9, "tint"],
-      [2.6, "deep"],
-      [1.3, "mark"],
+      [4.7, "full"],
+      [3.525, "tint"],
+      [2.35, "deep"],
+      [1.175, "mark"],
     ] as const
   ).map(([r, tone]) => ({ geom: QUARTER, x: W - r, y: H - r, w: r, h: r, tone }));
 
@@ -102,14 +102,15 @@ function leaves(): Shape[] {
     [null, ["tint", true], ["full", false]],
     [["full", true], ["tint", false], ["full", true]],
     [["tint", false], ["full", true], ["mark", false]],
-    [null, ["tint", false], ["tint", true]],
+    [["full", true], ["tint", false], ["full", true]],
+    [null, ["full", true], ["tint", false]],
   ];
-  const side = H / 4;
+  const side = H / 5;
   return rows.flatMap((row, r) =>
     row.flatMap((cell, c) =>
       cell === null
         ? []
-        : [{ geom: LEAF, x: W - (3 - c) * side + 0.06, y: r * side + 0.06, w: side - 0.12, h: side - 0.12, tone: cell[0], ...(cell[1] ? { attrs: ' flipH="1"' } : {}) }],
+        : [{ geom: LEAF, x: W - (3 - c) * side + 0.05, y: r * side + 0.05, w: side - 0.1, h: side - 0.1, tone: cell[0], ...(cell[1] ? { attrs: ' flipH="1"' } : {}) }],
     ),
   );
 }
