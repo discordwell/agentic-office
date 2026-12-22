@@ -78,7 +78,7 @@ async function resized(name: string, widths: string): Promise<{ said: string; no
 }
 
 it("names a cell its narrowed column makes take more than one line", async () => {
-  const { said, now } = await resized("Towrope reaches.pptx", "4.50, 1.10, 3.00, 2.92");
+  const { said, now } = await resized("Towrope reaches.pptx", "4.40, 1.35, 2.90, 2.87");
   const flag = new RegExp(`⚑ cell \\{[a-z0-9]+\\} "Reach \\(leagues\\)" takes [2-9] lines where ${WRAP}`, "u");
   expect({ said: flag.test(said), now: flag.test(now) }).toEqual({ said: true, now: true });
 });
