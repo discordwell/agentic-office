@@ -3,11 +3,12 @@
 // happens under the date, every step's text from one top (and bands of white sat above and below). A date the floor
 // does not fit on one line wraps as its box wraps it, in as few lines as fit, and is never broken by hand: each date
 // takes the room of the tallest as space after it (line-up.ts rooms), so the dates sit at the top of one row and the
-// words under them start level. A step is a piece: its heading, label or first word is the date, its other words
+// words under them start level. Where a step's words leave one short word alone on their last line, every step's take
+// up to a point less, or a box a little wider, if that leaves fewer so. A step is a piece: its heading, label or first word is the date, its other words
 // under it in the order written, then its chip's; `icon` or `number` fills its marker, else its place in order; its
 // badge sits above its marker.
 import type { Box, Emu } from "@agentic-office/types";
-import { fitShare, type BodyLayout } from "../../../fit/index.ts";
+import { fitShare, shortEnd, type BodyLayout } from "../../../fit/index.ts";
 import { EMU_PER_SPC, measured, rooms, SLACK, type LineKit } from "../line-up.ts";
 import type { Item } from "../told.ts";
 import { cxnXml, spXml, type Para, type SpSpec } from "../xml.ts";
@@ -26,7 +27,7 @@ export interface StepsSized {
   readonly at: PartAt;
   readonly pieces: readonly Piece[];
   readonly k: number;
-  readonly datePt: number;
+  readonly type: StepType;
   /** The most lines a date takes. */
   readonly dateLines: number;
   /** Each step's paragraphs' space after in hundredths of a point; null where a paragraph keeps its own. */
@@ -57,20 +58,37 @@ function stepWords(p: Piece): { readonly date: string; readonly rest: readonly s
 
 const column = (at: PartAt, n: number): number => at.w / n;
 
+/** What every step's text is set at: its date's size and its other words', in points, and the space between boxes. */
+interface StepType {
+  readonly datePt: number;
+  readonly textPt: number;
+  readonly gap: number;
+}
+
+/** What is tried, in this order, so that no step's words end on one short word: points less, and a share of GAP. */
+const TRIES: readonly (readonly [number, number])[] = [
+  [0, 1],
+  [0.5, 1],
+  [1, 1],
+  [0, 0.5],
+  [0.5, 0.5],
+  [1, 0.5],
+];
+
 function stepSpec(
   p: Piece,
   k: number,
-  datePt: number,
+  type: StepType,
   b: Box,
   id: number,
   after: readonly (number | null)[] = [],
 ): SpSpec {
   const { date, rest } = stepWords(p);
   const own: Para[] = [
-    { text: date, sizePt: datePt, bold: true, color: p.tone.strong, align: "ctr" },
+    { text: date, sizePt: type.datePt, bold: true, color: p.tone.strong, align: "ctr" },
     ...rest.map((text): Para => ({
       text,
-      sizePt: Math.min(pt(BASE.text - 1, k), datePt),
+      sizePt: type.textPt,
       bold: false,
       color: p.tone.text,
       align: "ctr",
@@ -113,6 +131,35 @@ function leveled(ls: readonly BodyLayout[]): Pick<StepsSized, "after" | "text"> 
   return { after: r.after, text };
 }
 
+/**
+ * The steps' texts at the first of TRIES that leaves the fewest of them on one short word, measured; or why they could
+ * not be. Their words go no lower than `floor`.
+ */
+function laidSteps(
+  kit: LineKit,
+  pieces: readonly Piece[],
+  k: number,
+  col: number,
+  own: Pick<StepType, "datePt" | "textPt"> & { readonly floor: number },
+): { readonly ls: readonly BodyLayout[]; readonly type: StepType } | string {
+  let best: { readonly ls: readonly BodyLayout[]; readonly type: StepType; readonly alone: number } | null = null;
+  for (const [less, share] of TRIES) {
+    const textPt = own.textPt - less;
+    if (less > 0 && textPt < own.floor) continue;
+    const type = { datePt: own.datePt, textPt, gap: GAP * share };
+    const specs = pieces.map((p, i) => stepSpec(p, k, type, box(0, 0, col - type.gap, 4 * IN), 2 + i));
+    const ls = measured(kit, specs);
+    if (typeof ls === "string") return ls;
+    const alone = specs.reduce(
+      (n, s, i) => n + s.paras.filter((q, j) => j > 0 && shortEnd(q.text, ls[i]?.counts[j] ?? []) !== null).length,
+      0,
+    );
+    if (best === null || alone < best.alone) best = { ls, type, alone };
+    if (alone === 0) break;
+  }
+  return best ?? "no step";
+}
+
 /** The timeline part at scale k, its texts measured; or why they could not be. */
 export function stepsNeeds(
   kit: LineKit,
@@ -123,8 +170,9 @@ export function stepsNeeds(
 ): StepsSized | string {
   const n = pieces.length;
   const width = column(at, n) - GAP;
+  const floor = houseFloor(kit.w.state.deck);
   const datePt = Math.max(
-    houseFloor(kit.w.state.deck),
+    floor,
     oneLineSize(
       face,
       pieces.map((p) => stepWords(p).date),
@@ -133,10 +181,10 @@ export function stepsNeeds(
       pt(BASE.step, k),
     ),
   );
-  const b = box(0, 0, width, 4 * IN);
-  const specs = pieces.map((p, i) => stepSpec(p, k, datePt, b, 2 + i));
-  const ls = measured(kit, specs);
-  if (typeof ls === "string") return ls;
+  const textPt = Math.min(pt(BASE.text - 1, k), datePt);
+  const laid = laidSteps(kit, pieces, k, column(at, n), { datePt, textPt, floor });
+  if (typeof laid === "string") return laid;
+  const { ls, type } = laid;
   const { after, text } = leveled(ls);
   const marker = markerSize(k);
   const badge = pieces.some((p) => p.slots.badge !== null) ? badgeH(k) + MARKER_GAP(k) : 0;
@@ -144,7 +192,7 @@ export function stepsNeeds(
     at,
     pieces,
     k,
-    datePt,
+    type,
     dateLines: Math.max(...ls.map((l) => l.lines[0] ?? 1)),
     after,
     marker,
@@ -185,6 +233,7 @@ export function stepsItems(s: StepsSized, top0: number, kits: readonly DecorKit[
     const tone = p.s.fill === null ? p.tone : { ...p.tone, marker: p.fill };
     const look = {
       k: s.k,
+      textPt: s.type.textPt,
       statPt: 0,
       tone,
       fill: p.fill,
@@ -211,8 +260,9 @@ export function stepsItems(s: StepsSized, top0: number, kits: readonly DecorKit[
     return [...badgeAt(k, slots, look, at), ...decorOf(k, own, look, card, frame)];
   });
   const texts = s.pieces.map((p, i) => {
-    const b = box(centre(i) - (col - GAP) / 2, top + s.marker + UNDER, col - GAP, s.text);
-    const sp = stepSpec(p, s.k, s.datePt, b, kit.id(), s.after[i]);
+    const w = col - s.type.gap;
+    const b = box(centre(i) - w / 2, top + s.marker + UNDER, w, s.text);
+    const sp = stepSpec(p, s.k, s.type, b, kit.id(), s.after[i]);
     return {
       xml: spXml(kit.x, sp),
       box: b,

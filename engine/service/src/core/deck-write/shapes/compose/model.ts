@@ -31,5 +31,5 @@ export interface Trial {
   readonly widows: readonly string[];
 }
 
-export const isSteps = (s: Sized | StepsSized | FrameSized): s is StepsSized => "datePt" in s;
+export const isSteps = (s: Sized | StepsSized | FrameSized): s is StepsSized => "dateLines" in s;
 export const isFrame = (s: Sized | StepsSized | FrameSized): s is FrameSized => "frame" in s;

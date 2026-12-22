@@ -1,9 +1,11 @@
 // What a composed op's card parts need at one scale: each part's cards drawn into a copy of the draft at their cell
 // widths and measured by core/fit; text i of every card in a row or grid on one shared line
 // (line-up.ts's rooms); a figure at the largest size that keeps it on one line; and the height the part needs, its
-// title above it. A heading or label that breaks with one short word alone on its last line is named.
+// title above it. A heading or label that breaks with one short word alone on its last line is named; where a card's
+// text does, every card's takes up to a point less, if that leaves fewer so.
 import type { Box, Emu } from "@agentic-office/types";
-import { brokenWord, fitShare, type BodyLayout } from "../../../fit/index.ts";
+import { brokenWord, fitShare, shortEnd, type BodyLayout } from "../../../fit/index.ts";
+import { houseFloor } from "../../../pieces/house.ts";
 import { measured, rooms, SLACK, type LineKit, type Rooms } from "../line-up.ts";
 import type { SpSpec } from "../xml.ts";
 import {
@@ -130,6 +132,7 @@ function pending(
   at: PartAt,
   pieces: readonly Piece[],
   k: number,
+  textPt: number,
   face: string,
   h: number,
 ): Pending {
@@ -140,6 +143,7 @@ function pending(
   const side = sideOf(p, pieces, cell, k, face);
   const base = pieces.map((q) => ({
     k,
+    textPt,
     statPt: pt(BASE.stat, k),
     tone: q.tone,
     fill: q.fill,
@@ -253,6 +257,34 @@ function sizedOf(
   };
 }
 
+/** What every card's text is tried at, in points under the scale's, so that none ends on one short word. */
+const LESS: readonly number[] = [0.5, 1];
+
+interface Tried {
+  readonly all: readonly Pending[];
+  readonly ls: readonly BodyLayout[];
+  /** How many of the cards' texts end on one short word. */
+  readonly alone: number;
+}
+
+/** The parts' specs, each part's cards then its title, measured; or why they could not be. */
+function tried(kit: LineKit, all: readonly Pending[]): Tried | string {
+  const specs = all.flatMap((q) => [...q.specs, ...(q.title === null ? [] : [q.title])]);
+  const ls = specs.length === 0 ? [] : measured(kit, specs);
+  if (typeof ls === "string") return ls;
+  const words = all.flatMap((q) => [
+    ...q.pieces.map((x, i) => wordsOf(x.s, x.slots, (q.looks[i]?.side ?? 0) > 0)),
+    ...(q.title === null ? [] : [[]]),
+  ]);
+  const alone = specs.reduce((n, s, i) => {
+    const short = s.paras.filter(
+      (p, j) => words[i]?.[j]?.part === "text" && shortEnd(p.text, ls[i]?.counts[j] ?? []) !== null,
+    );
+    return n + short.length;
+  }, 0);
+  return { all, ls, alone };
+}
+
 /** Every card part at scale k, measured together; or why the text could not be measured. */
 export function cardNeeds(
   kit: LineKit,
@@ -263,19 +295,30 @@ export function cardNeeds(
   h: number,
   sent: number | null | undefined,
 ): Sized[] | string {
-  const all = parts.map((at) =>
-    pending(
-      at,
-      at.part.pieces.map((j) => pieces[j] as Piece),
-      k,
-      face,
-      h,
-    ),
-  );
-  const specs = all.flatMap((q) => [...q.specs, ...(q.title === null ? [] : [q.title])]);
-  if (specs.length === 0) return [];
-  const ls = measured(kit, specs);
-  if (typeof ls === "string") return ls;
+  const floor = houseFloor(kit.w.state.deck);
+  const triedAt = (textPt: number): Tried | string =>
+    tried(
+      kit,
+      parts.map((at) =>
+        pending(
+          at,
+          at.part.pieces.map((j) => pieces[j] as Piece),
+          k,
+          textPt,
+          face,
+          h,
+        ),
+      ),
+    );
+  const full = pt(BASE.text, k);
+  let best = triedAt(full);
+  for (const less of LESS) {
+    if (typeof best === "string" || best.alone === 0 || full - less < floor) break;
+    const next = triedAt(full - less);
+    if (typeof next !== "string" && next.alone < best.alone) best = next;
+  }
+  if (typeof best === "string") return best;
+  const { all, ls } = best;
   let at = 0;
   return all.map((q) => {
     const own = ls.slice(at, at + q.specs.length);

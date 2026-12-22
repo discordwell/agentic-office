@@ -25,6 +25,8 @@ import { oneLineWidth, stayOr } from "./one-line.ts";
 import { linesOf, unitSplit } from "./unit-split.ts";
 import type { OversAtOpen } from "./onto-nothing.ts";
 import { widened, wroteCell } from "./wrote-cell.ts";
+import { heldBefore, withWords } from "./para-words.ts";
+import { costlyBreaks } from "./costly-break.ts";
 
 const IN = 914_400;
 const TITLES: ReadonlySet<string> = new Set(["title", "ctrTitle"]);
@@ -140,12 +142,6 @@ export function loneWords(
   });
 }
 
-/** Whether a paragraph's words stand on one of the piece's lines before the save. */
-const heldBefore = (text: string, lines: readonly string[]): boolean => {
-  const words = oneLine(text);
-  return lines.some((l) => l === words || l.endsWith(` ${words}`));
-};
-
 const LONGER = (what: string, n: number, others: string, answer: string): string =>
   `${what} takes ${n} lines where every other ${others} takes one: ${answer}`;
 
@@ -167,15 +163,6 @@ function wordsBefore(
 /** Words as a line writes them, read plain: no bold or italic marks, the notation's signs as their characters. */
 const unmarked = (words: string): string =>
   plainOf(words.replace(/\*\*(.+?)\*\*/gu, "$1").replace(/\*(.+?)\*/gu, "$1"));
-
-/** Paragraph i of `text` with its runs as one run of `words`, in its first run's look. */
-function withWords(text: TextBody, i: number, words: string): TextBody {
-  const para = text.paragraphs[i];
-  const first = para?.runs.find((r) => r.kind === "text");
-  if (para === undefined || first === undefined) return text;
-  const one: ParagraphModel = { ...para, runs: [{ ...first, text: words }] };
-  return { ...text, paragraphs: text.paragraphs.map((x, k) => (k === i ? one : x)) };
-}
 
 /** The line breaks typed in a text: its own, and those between its paragraphs. */
 const typedBreaks = (paras: readonly ParagraphModel[]): number =>
@@ -354,7 +341,7 @@ export function loneOf(
                 before.widths.get(view.anchor) ?? null,
               ),
               ...(composed
-                ? []
+                ? costlyBreaks(deck, sf.slide, { p, path, body }, before.lines.get(view.anchor) ?? null)
                 : longerLines(
                     { deck, slide: sf.slide, path, view },
                     p,

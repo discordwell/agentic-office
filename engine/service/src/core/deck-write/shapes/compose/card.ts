@@ -14,6 +14,8 @@ const ALIGN = { left: "l", center: "ctr", right: "r" } as const;
 /** How one piece is drawn at the op's scale: its tone, its figure's size, where its marker sits. */
 export interface Look {
   readonly k: number;
+  /** Its text's size, in points, where a paragraph names none. */
+  readonly textPt: number;
   readonly statPt: number;
   readonly tone: Tone;
   /** The card's fill: the tone's, or the one the piece sends, resolved against the theme. */
@@ -141,7 +143,7 @@ export function parasOf(s: NewShape, slots: PieceSlots, look: Look): Para[] {
       const q = s.paragraphs[w.i];
       return {
         text: q?.text ?? "",
-        sizePt: q?.sizePt ?? s.sizePt ?? pt(BASE.text, k),
+        sizePt: q?.sizePt ?? s.sizePt ?? look.textPt,
         bold: q?.bold ?? s.bold ?? false,
         color: look.colors[w.i] ?? tone.text,
       };

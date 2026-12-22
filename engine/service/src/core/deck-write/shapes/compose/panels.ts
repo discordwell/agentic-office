@@ -12,7 +12,7 @@ import { bodyFace } from "./widths.ts";
 /** The size a timeline of the op sets its steps' words at (steps.ts); null for an op with none. */
 function stepsPt(rows: readonly RowSized[]): number | null {
   const sizes = rows.flatMap((r) =>
-    r.parts.flatMap((s) => (isSteps(s) ? [Math.min(pt(BASE.text - 1, s.k), s.datePt)] : [])),
+    r.parts.flatMap((s) => (isSteps(s) ? [s.type.textPt] : [])),
   );
   return sizes.length === 0 ? null : Math.max(...sizes);
 }

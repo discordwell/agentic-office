@@ -292,6 +292,6 @@ function drawPart(
       s.dateLines === 1
         ? "on one line each"
         : `on up to ${s.dateLines} lines, the words under them level`;
-    pen.said.push(`a timeline of ${s.pieces.length} steps, dates at ${s.datePt} pt ${lines}`);
+    pen.said.push(`a timeline of ${s.pieces.length} steps, dates at ${s.type.datePt} pt ${lines}`);
   } else cards(pen, s, pieces, y + row.titleH, h - row.titleH, row.parts.length > 1);
 }

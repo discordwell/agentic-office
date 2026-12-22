@@ -205,7 +205,8 @@ export function planComposed(
     parts.some(
       (p) => p.arrange !== "timeline" && p.pieces.some((j) => pieces[j]?.slots.tone === null),
     );
-  const text = pt(BASE.text, t.k);
+  const cards = t.rows.flatMap((r) => r.parts).flatMap((s) => ("looks" in s ? s.looks : []));
+  const text = cards[0]?.textPt ?? pt(BASE.text, t.k);
   const sizes = `text ${text} pt${own ? `; cards "${house}", as the deck's own boxes` : ""}`;
   const said = [
     `  composed at one scale: ${sizes}; ${d.said}`,

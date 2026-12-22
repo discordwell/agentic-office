@@ -3,6 +3,7 @@
 // the open clones that share their widths; pack 2 is more faces, measured through their clones.
 export { fitBody, type AutofitOutcome, type Fitted } from "./autofit.ts";
 export { brokenWord } from "./broken.ts";
+export { laidLines, shortEnd } from "./short-end.ts";
 export { SINGLE_LINE_EM } from "./calibration.ts";
 export { classOf, type FaceClass } from "./classes.ts";
 export { fallbackMetrics, packFace, packMetrics, type PackFace } from "./fonts.ts";
