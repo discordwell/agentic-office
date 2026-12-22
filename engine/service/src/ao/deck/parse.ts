@@ -197,6 +197,11 @@ function child(draft: Draft, lines: readonly Line[], k: number, d: number, known
 }
 
 function item(draft: Draft, l: Line): number {
+  // A dash alone starts a piece, whose words are the lines under it.
+  if (/^-\s*$/u.test(l.s)) {
+    draft.items.push({ fields: [], line: l.n });
+    return 1;
+  }
   const m = /^(- )?([a-z]+): ?(.*)$/u.exec(l.s);
   if (m === null) {
     draft.items

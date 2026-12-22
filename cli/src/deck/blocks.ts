@@ -44,6 +44,16 @@ function barOf(s: string): Record<string, unknown> | null {
 }
 
 const KEYS = ["label", "stat", "heading", "icon", "number", "badge", "chip", "tone"] as const;
+/** Words for a part of a card that its keys name otherwise. */
+const MEANT: Readonly<Record<string, string>> = {
+  when: "label",
+  date: "label",
+  title: "heading",
+  value: "stat",
+  figure: "stat",
+  body: "text",
+  description: "text",
+};
 /** The keys whose words a card draws as its paragraphs. */
 const WORDS: readonly string[] = ["label", "heading", "stat", "text"];
 
@@ -60,6 +70,11 @@ type Shape =
  * every line's are: ⍽ a no-break space, ↵ a line break, ⇥ a tab.
  */
 function shapeOf(it: ItemNode): Shape {
+  if (it.fields.length === 0)
+    return {
+      why: "a `-` with nothing under it: write the card's words, as `- heading: Words`, or delete the line",
+      line: it.line,
+    };
   const out: Record<string, unknown> = {};
   for (const k of KEYS) {
     const v = field(it, k);
@@ -89,9 +104,10 @@ function shapeOf(it: ItemNode): Shape {
     out.bar = b;
   }
   const unknown = it.fields.find((f) => !["text", "bar", ...KEYS].includes(f.key));
+  const meant = MEANT[unknown?.key ?? ""];
   if (unknown !== undefined)
     return {
-      why: `\`${unknown.key}:\` is not a piece's key: use label, stat, heading, text, icon, number, badge, chip, tone or bar`,
+      why: `\`${unknown.key}:\` is not a piece's key: ${meant === undefined ? "" : `write \`${meant}: ${unknown.value}\`; or `}use label, stat, heading, text, icon, number, badge, chip, tone or bar`,
       line: unknown.line,
     };
   return { wire: out };
