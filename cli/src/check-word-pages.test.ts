@@ -43,6 +43,19 @@ describe("ao check on a Word file's pages", () => {
     expect(await findings(file(guessed), file(guessed), drawn(guessed))).toEqual([]);
   });
 
+  it("names a word that a column cuts in two on the drawn page, and not two words of the file under each other", async () => {
+    const cell = (text: string): string => `<w:tc><w:tcPr><w:tcW w:w="900" w:type="dxa"/></w:tcPr>${para(text)}</w:tc>`;
+    const rota = (...names: string[]): string =>
+      lettings(`<w:tbl><w:tblPr><w:tblW w:w="0" w:type="auto"/></w:tblPr><w:tblGrid><w:gridCol w:w="900"/><w:gridCol w:w="900"/></w:tblGrid>${names.map((n) => `<w:tr>${cell(n)}${cell("9 to 5")}</w:tr>`).join("")}</w:tbl>${para("Swaps by Thursday.")}`);
+    const cut = [["Feathers 9 to 5", "tonhaugh", "Cole 9 to 5", "Swaps by Thursday."]];
+    expect(await findings(rota("Featherstonhaugh", "Cole"), rota("Marsh", "Cole"), cut, [["Marsh 9 to 5", "Cole 9 to 5", "Swaps by Thursday."]])).toEqual([
+      `- the text, as LibreOffice ends the lines: a word is cut in two, as the column is too narrow: "Featherstonhaugh" after "Feathers" on page 1. Give that column more of the table's width, in its cells and in the table's grid alike.`,
+    ]);
+    expect(await findings(rota("Featherstonhaugh", "Cole"), rota("Featherstonhaugh", "Cole", "Marsh"), cut)).toEqual([]);
+    const words = ["another", "an", "other"];
+    expect(await findings(rota(...words), rota(...words, "Marsh"), [["an 9 to 5", "other 9 to 5", "Swaps by Thursday."]], [["another 9 to 5", "an 9 to 5", "other 9 to 5"]])).toEqual([]);
+  });
+
   it("names a page a change left empty between two others", async () => {
     const pages = (breaks: number): string => lettings(para(said("Rent")) + PAGE_BREAK.repeat(breaks) + para(said("Gates")));
     expect(await findings(pages(2), pages(1), [[said("Rent")], [], [said("Gates")]], [[said("Rent")], [said("Gates")]])).toEqual([

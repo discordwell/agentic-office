@@ -36,6 +36,6 @@ export function tableFindings(at: WordLook): Finding[] {
     ...wide
       .filter((t) => made.has(t))
       .map((t): Finding => ({ key: `wide ${named(t.at)}`, at: named(t.at), seen: `it ${wideSeen(t)}`, fix: wideFix(t), rank: t.lost > 0 ? 1 : 2 })),
-    ...madeBroken(now, () => was).map((t): Finding => ({ key: `broken ${named(t.at)}`, at: named(t.at), seen: `its ${brokenSeen(t)}`, fix: brokenFix(t), rank: 2 })),
+    ...madeBroken({ ...now, wide }, () => was).map((t): Finding => ({ key: `broken ${named(t.at)}`, at: named(t.at), seen: `its ${brokenSeen(t)}`, fix: brokenFix(t), rank: 2 })),
   ];
 }
