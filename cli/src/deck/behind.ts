@@ -10,7 +10,9 @@ import { relationshipsOf } from "@agentic-office/service/core";
 import { contrast } from "@agentic-office/service/core/checks";
 import { colorIn } from "@agentic-office/service/ao/deck";
 import {
+  blended,
   bodyRun,
+  coverOf,
   drawColor,
   effectiveRun,
   layoutOf,
@@ -44,6 +46,8 @@ export interface Paint {
   readonly name?: string;
   /** The slide draws it, by a piece or its own background, where its layout or master does not. */
   readonly here?: boolean;
+  /** How much of what is behind it shows not, 0 to 1, for a fill a person sees through; absent for the whole. */
+  readonly cover?: number;
 }
 
 const WHITE: Paint = { rgb: "FFFFFF", from: null };
@@ -112,6 +116,8 @@ function paintOf(
   if (fill === "inherited" || fill === "none") return null;
   if (fill === "picture" || fill === "gradient" || fill === "pattern")
     return { rgb: null, from: `${whose} ${fill === "picture" ? "picture fill" : fill}` };
+  const cover = coverOf(fill);
+  if (cover < 1) return { rgb: drawColor(fill, colors).rgb, from: null, cover };
   // The piece's own fill set by a theme colour's name reads as that name, as a save writes it.
   const named = whose === "its own" && q.fill !== "inherited" ? nameOf(fill) : null;
   const rgb = drawColor(fill, colors).rgb;
@@ -153,6 +159,14 @@ function backgroundOf(
   return color === null ? null : { rgb: drawColor(color, colors).rgb, from: null };
 }
 
+/** A paint over what is behind it, as a person sees the two: itself, where it covers the whole. */
+function seenOver(top: Paint, below: Paint): Paint {
+  if (top.cover === undefined || top.rgb === null) return top;
+  const here = top.here === true || below.here === true;
+  if (below.rgb === null) return { ...below, here };
+  return { rgb: blended(top.rgb, top.cover, below.rgb), from: below.from, here };
+}
+
 /** A piece drawn on the slide with its frame there: a member's frame is its group's child space mapped. */
 type Framed = readonly [PieceModel, Box];
 
@@ -172,13 +186,19 @@ function under(
   if (s.showMasterShapes) drawn.push([framed(layout?.shapes ?? []), "the layout's"]);
   if (s.showMasterShapes && layout?.showMasterShapes !== false)
     drawn.push([framed(master?.shapes ?? []), "the master's"]);
+  // What a person sees through is kept, front to back, until something behind it covers the whole.
+  const veils: Paint[] = [];
+  const through = (last: Paint): Paint => veils.reduceRight((below, v) => seenOver(v, below), last);
   for (const [pieces, whose] of drawn)
     for (const [q, box] of pieces) {
       // A layout's or master's placeholder draws on no slide; a slide's own may be filled.
       const prompt = q.placeholder !== null && whose !== "the slide's";
       if (q.hidden || q.kind === "group" || prompt || !holds(box, x, y)) continue;
       const paint = paintOf(c, s, q, box, area, colors, whose);
-      if (paint !== null) return { ...paint, here: whose === "the slide's" };
+      if (paint === null) continue;
+      const seen = { ...paint, here: whose === "the slide's" };
+      if (paint.cover === undefined) return through(seen);
+      veils.push(seen);
     }
   for (const [part, whose] of [
     [s.part, "the slide's"],
@@ -186,9 +206,9 @@ function under(
     [s.master, "the master's"],
   ] as const) {
     const paint = backgroundOf(c, part, area, colors, whose);
-    if (paint !== null) return { ...paint, here: whose === "the slide's" };
+    if (paint !== null) return through({ ...paint, here: whose === "the slide's" });
   }
-  return WHITE;
+  return through(WHITE);
 }
 
 /** The theme colours a line may name, as a save reads them (diff-colours.ts). */
@@ -204,6 +224,12 @@ export interface Ink {
   readonly rgb: string;
 }
 
+/** A run's colour as a person sees it over what is behind it, where the colour it sets lets some of that through. */
+export function inkOver(rgb: string, set: ColorValue | null | undefined, behind: string | null): string {
+  const cover = set == null ? 1 : coverOf(set);
+  return cover < 1 && behind !== null ? blended(rgb, cover, behind) : rgb;
+}
+
 /** A text piece's words: what they are drawn in, and whose colour that is. */
 interface Inks {
   /** The colours they are drawn in, the most used first, at most two. */
@@ -216,9 +242,9 @@ interface Inks {
 
 /**
  * The colours a text piece's words are drawn in: a theme colour a run sets for itself by its name, as a save writes
- * `words lt1 on …`, else as drawn.
+ * `words lt1 on …`, else as drawn `on` what is behind them.
  */
-function wordColors(deck: DeckModel, s: SlideModel, path: readonly number[], p: PieceModel): Inks {
+function wordColors(deck: DeckModel, s: SlideModel, path: readonly number[], p: PieceModel, on: Paint): Inks {
   let own = false;
   let body: string | null = null;
   const counts = new Map<string, { ink: Ink; n: number }>();
@@ -227,7 +253,7 @@ function wordColors(deck: DeckModel, s: SlideModel, path: readonly number[], p: 
       if (r.kind !== "text" || r.text.trim() === "") return;
       try {
         const { color, from } = effectiveRun(deck, s, { piece: path }, n, j);
-        const { rgb } = color;
+        const rgb = inkOver(color.rgb, r.props.color, on.rgb);
         own ||= from.color === "run" || from.color === "shape";
         body ??= bodyRun(deck, s, { piece: path }, n).color.rgb;
         const said = nameOf(r.props.color) ?? rgb;
@@ -297,7 +323,7 @@ export function groundsOf(c: BehindCtx, sf: SlideFit, colors: ColorContext): Map
     const mine = paintOf(c, sf.slide, p, e.box, area, colors, "its own");
     const below = under(c, sf.slide, all, at, area, colors);
     const filled = mine !== null && p.fill !== "inherited";
-    out.set(p, { own: mine !== null, on: mine === null ? below : { ...mine, here: filled }, under: below, filled });
+    out.set(p, { own: mine !== null, on: mine === null ? below : seenOver({ ...mine, here: filled }, below), under: below, filled });
   });
   return out;
 }
@@ -315,7 +341,7 @@ export function colorFacts(
   const out = new Map<PieceModel, WordsOn>();
   for (const [p, path] of sf.all) {
     const ground = grounds.get(p);
-    const words = ground === undefined ? null : wordColors(c.deck, sf.slide, path, p);
+    const words = ground === undefined ? null : wordColors(c.deck, sf.slide, path, p, ground.on);
     const main = words?.inks[0];
     if (ground === undefined || words === null || main === undefined) continue;
     const fact = `words ${words.inks.map((w) => w.said).join(", ")} on ${shownOf(ground.on)}`;

@@ -4,7 +4,7 @@
 import type { HiddenDeckFact, KeptDeckPart, OpenDocument } from "@agentic-office/contracts";
 import { packageParts, relationshipsOf, transitionalType } from "../opc/index.ts";
 import { lastSegment } from "../sml/kept-kinds.ts";
-import { drawColor } from "./color.ts";
+import { coverOf, drawColor } from "./color.ts";
 import { effectiveRun, type TextAt } from "./inherit.ts";
 import { IDENTITY_MAP } from "./masters.ts";
 import { layoutOf, masterOf } from "./match.ts";
@@ -27,7 +27,8 @@ function fillRgb(deck: DeckModel, slide: SlideModel, p: PieceModel): string | nu
   const fill =
     typeof p.fill === "object" ? p.fill : p.fill === "inherited" ? (p.style?.fill ?? null) : null;
   const master = masterOf(deck, slide);
-  if (fill === null || master === null) return null;
+  // A fill that shows more of what is behind it than of itself hides no words of its own colour.
+  if (fill === null || master === null || coverOf(fill) < 0.5) return null;
   const map = slide.clrMapOvr ?? layoutOf(deck, slide)?.clrMapOvr ?? master.clrMap ?? IDENTITY_MAP;
   return drawColor(fill, { theme: master.theme.colors, map }).rgb;
 }

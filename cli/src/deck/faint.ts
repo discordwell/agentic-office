@@ -14,7 +14,7 @@ import {
   type TextAt,
   type TextBody,
 } from "@agentic-office/service/core/pml";
-import { shownOf, showing, type Ground } from "./behind.ts";
+import { inkOver, shownOf, showing, type Ground } from "./behind.ts";
 import type { SlideSaid } from "./bands.ts";
 import type { SlideFit } from "./drawn.ts";
 import type { DeckBase, Layout } from "./folder.ts";
@@ -52,8 +52,8 @@ export interface FaintCells {
   readonly slot: string;
 }
 
-/** The colours a body's words and fields are drawn in, each with whether every word in it is large. */
-export function inksOf(deck: DeckModel, sf: SlideFit, at: TextAt, body: TextBody | null): Ink[] {
+/** The colours a body's words and fields are drawn in, over `behind` where that is known, each with whether every word in it is large. */
+export function inksOf(deck: DeckModel, sf: SlideFit, at: TextAt, body: TextBody | null, behind: string | null = null): Ink[] {
   const out = new Map<string, Ink>();
   body?.paragraphs.forEach((para, n) =>
     para.runs.forEach((r, j) => {
@@ -61,7 +61,7 @@ export function inksOf(deck: DeckModel, sf: SlideFit, at: TextAt, body: TextBody
       if (chars === 0) return;
       try {
         const run = effectiveRun(deck, sf.slide, at, n, j);
-        const { rgb } = run.color;
+        const rgb = inkOver(run.color.rgb, "props" in r ? r.props.color : null, behind);
         const had = out.get(rgb);
         const large = run.sizePt >= (run.bold ? 14 : 18) && had?.size !== "small";
         const set = run.from.color === "run" || run.from.color === "shape" || had?.set === true;
@@ -93,7 +93,7 @@ export function faintOn(
     const [v, ground] = [viewOf(p), grounds.get(p)];
     const rgb = ground?.on.from === null ? ground.on.rgb : null;
     if (v === undefined || ground === undefined || rgb === null) return [];
-    const inks = inksOf(deck, sf, { piece: path }, p.text);
+    const inks = inksOf(deck, sf, { piece: path }, p.text, rgb);
     const ink = inks.find((x) => contrast(x.rgb, rgb) < LEAST[x.size]);
     if (ink === undefined) return [];
     const [ratio, best] = [contrast(ink.rgb, rgb), showing(rgb, colors)];

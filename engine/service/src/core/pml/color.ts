@@ -111,6 +111,19 @@ export function drawColor(
   return { ref: v.slot, rgb: applyMods(ctx.theme[slot] ?? "000000", v.mods) };
 }
 
+/** How much of what is behind it a colour covers, 0 to 1, by its alpha. */
+export function coverOf(v: ColorValue): number {
+  if (!("mods" in v)) return 1;
+  const alpha = v.mods.map((m) => /^alpha(?:Mod)?=(\d+)$/u.exec(m)?.[1]).filter((x) => x !== undefined);
+  return alpha.reduce((n, x) => Math.min(1, (n * Number(x)) / 100_000), 1);
+}
+
+/** The colour a person sees where one that covers a share of what is behind it is drawn over another. */
+export function blended(top: string, cover: number, below: string): string {
+  const [a, b] = [hexToRgb(top), hexToRgb(below)];
+  return a.map((x, i) => toHex(x * cover + (b[i] ?? 0) * (1 - cover))).join("");
+}
+
 // Gamma 2.3, as LibreOffice's oox Color converts to and from its linear "crgb" model.
 const gammaIn = (c: number): number => Math.pow(c, 2.3);
 const gammaOut = (c: number): number => Math.pow(pct(c), 1 / 2.3);

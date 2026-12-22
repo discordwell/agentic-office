@@ -30,7 +30,7 @@ import {
 import { arrowsShown } from "./arrows.ts";
 import { backsOf } from "./backs.ts";
 import { q } from "./change.ts";
-import { asAtOpen, hairOver, hairRoom, ontoNothing, overNow, pastFact, type OversAtOpen } from "./onto-nothing.ts";
+import { asAtOpen, hairOver, hairRoom, lettersInside, ontoNothing, overNow, pastFact, type OversAtOpen } from "./onto-nothing.ts";
 import { emptyBands } from "./bands.ts";
 import { colorFacts, groundsOf, nameOf, type BehindCtx, type WordsOn } from "./behind.ts";
 import { drawnFacts, inkSeen, slideFit } from "./drawn.ts";
@@ -327,6 +327,7 @@ export function withDepartures(
     fits.flatMap((sf) => (sf === null ? [] : [...ontoNothing(deck.model, sf)])),
   );
   const hair = new Set(fits.flatMap((sf) => (sf === null ? [] : [...hairRoom(deck.model, sf)])));
+  const inside = new Set(fits.flatMap((sf) => (sf === null ? [] : [...lettersInside(sf)])));
   const models = new Map(pairs.map(([v, m]) => [v, m] as const));
   const seen = inkSeen(deck.model, pairs, ink, drawn);
   // Words past an unseen box onto nothing are no fault a viewer sees: a ⚑ only where a save since ao open made them
@@ -336,7 +337,7 @@ export function withDepartures(
   const over = pairs.map(([v]) => v).filter((v) => still.has(v) || OVERFLOWS.has(v.fit?.status ?? ""));
   const quiet = (v: PieceView): boolean => {
     const m = models.get(v);
-    return still.has(v) || (m !== undefined && hair.has(m) && hairOver(v.fit));
+    return still.has(v) || (m !== undefined && ((hair.has(m) && hairOver(v.fit)) || (inside.has(m) && OVERFLOWS.has(v.fit?.status ?? ""))));
   };
   const grown = (v: PieceView): FolderPiece => {
     const [title, look, lone] = [titles.get(v), looks.get(v), loneBy.get(v)];
