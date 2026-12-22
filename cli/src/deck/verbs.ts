@@ -312,8 +312,14 @@ async function saved(
     // A refusal names a new slide's file by the name the layout gave it (keptFiles); a copy's line, in the next pass.
     const added = (file: string): string | undefined =>
       notSaved || read.putBack ? undefined : sent.made.get(file);
-    const later = diff.problems.filter((q) => q.later === true && added(q.at.file) !== undefined);
-    const filling = new Set(later.flatMap((q) => added(q.at.file) ?? []));
+    // A slide that stands takes such a line once the piece it is a copy of is there, copied by this pass (diff-slide.ts).
+    const grown = (file: string): string | undefined =>
+      notSaved || read.putBack || !done.written.some((c) => c.whole !== undefined && c.at.file === file)
+        ? undefined
+        : base.slides.find((s) => s.file === file)?.anchor;
+    const filled = (file: string): string | undefined => added(file) ?? grown(file);
+    const later = diff.problems.filter((q) => q.later === true && filled(q.at.file) !== undefined);
+    const filling = new Set(later.flatMap((q) => filled(q.at.file) ?? []));
     const untold = prev?.untold;
     const ink: InkBefore = (slide) => (untold?.has(slide) === true ? untold.get(slide) : base.ink[slide]);
     const problems = diff.problems.flatMap((q) => {

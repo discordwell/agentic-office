@@ -137,7 +137,7 @@ export interface Next {
   readonly head: string;
 }
 
-/** What the next pass writes: the copied slides' other lines, and what the lines of the pieces this one copied, some `whole`, ask; `later`: the new slides' files that hold lines of copies to make. */
+/** What the next pass writes: the copied slides' other lines, and what the lines of the pieces this one copied, some `whole`, ask; `later`: the files that hold lines of copies to make. */
 export function nextOf(
   onto: CopiedOnto,
   pieces: ReadonlySet<string>,
@@ -148,7 +148,7 @@ export function nextOf(
   const heads = [
     ...(slides.size === 0 ? [] : ["the copied slides' added and deleted lines"]),
     ...(pieces.size === 0 ? [] : ["what the lines of the pieces it copied ask besides their words"]),
-    ...(later.size === 0 ? [] : ["the copies of other slides' pieces on the new slides"]),
+    ...(later.size === 0 ? [] : ["the lines that waited for a slide or a piece to be there"]),
     ...(whole.size === 0 ? [] : ["what the lines of the pieces it copied whole change on them"]),
   ];
   if (heads.length === 0) return null;

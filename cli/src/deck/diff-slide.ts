@@ -300,6 +300,14 @@ function strayWhy(c: SlideCtx, doc: SlideDoc, s: Stray): string {
 const without = (doc: SlideDoc, done: ReadonlySet<string>): SlideDoc =>
   done.size === 0 ? doc : { ...doc, pieces: doc.pieces.filter((p) => !done.has(p.anchor ?? "")) };
 
+/** Whether a piece of `p`'s kind is among those the save copies here whole, on a line above it. */
+const kindComes = (taken: ReturnType<typeof wholeCopies>, folder: SlideDoc, p: PieceNode): boolean =>
+  taken.copies.length > 0 &&
+  folder.pieces.some((x) => x.line < p.line && nameOf(x) === nameOf(p) && taken.copies.some((k) => k.at.line === x.line));
+
+const comesWhy = (name: string): string =>
+  `it is written as a copy of the ${name} whose lines stand above it, once that is on the slide`;
+
 export function slideChanges(
   c: SlideCtx,
   whole: SlideDoc,
@@ -329,9 +337,11 @@ export function slideChanges(
     const why = shapeWhy(c.layouts, p, c.held.get(nameOf(p)) ?? [], whole);
     if (why === null) return true;
     const copy = shapeCopy(c, now, p, problems);
+    const at = { file: c.file, line: p.line, lines: blockLines([p]) };
     if (copy !== null) copies.unshift(...copy);
+    else if (kindComes(taken, folder, p)) problems.push({ at, why: comesWhy(nameOf(p)), later: true });
     else if (namesShape(p, c.layouts)) shapes.push({ ...p, kind: "shape" });
-    else problems.push({ at: { file: c.file, line: p.line, lines: blockLines([p]) }, why });
+    else problems.push({ at, why });
     return false;
   });
   const fresh = [...now.pieces.filter((p) => p.anchor === null && p.kind !== "placeholder"), ...shapes];
