@@ -39,17 +39,20 @@ export interface Unsure {
  * Whether measured widths off by a substitute's spread could add a line: a body that wraps, with a paragraph of more
  * than one line or a line past that share of its column. A short label on one line takes no line more.
  */
-function couldWrap(body: BodyFit): boolean {
+function couldWrap(body: BodyFit, share: number = fitShare("approximate")): boolean {
   const { lines, settings: s, widest } = body.layout;
   if (s === null || s.wrap === "none") return false;
   if (lines.some((n) => n > 1)) return true;
   const column = (body.box.w - s.insets.l - s.insets.r - (s.columns - 1) * s.gap) / s.columns;
-  return widest > fitShare("approximate") * column;
+  return widest > share * column;
 }
+
+/** The share of its box the narrowest text area of a shape PowerPoint draws takes: a diamond's, half of it. */
+const LEAST_AREA = 0.5;
 
 /** Why the folder cannot know the piece's breaks, or null when it can. */
 function whyOf(p: PieceModel, body: BodyFit): string | null {
-  if (textAreaInset(p, p.box.w, p.box.h) === null)
+  if (textAreaInset(p, p.box.w, p.box.h) === null && couldWrap(body, LEAST_AREA))
     return `the text area of a ${geometryWord(p.geometry ?? "custom")} is not known here`;
   if (body.layout.metrics === "measured" || !couldWrap(body)) return null;
   const subs = body.layout.faces.filter((f) => f.status === "substitute");

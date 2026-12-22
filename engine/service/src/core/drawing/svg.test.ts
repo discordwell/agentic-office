@@ -95,6 +95,58 @@ describe("what a drawing's shapes look like", () => {
   });
 });
 
+describe("an outline PowerPoint has a shape for", () => {
+  /** Each part's preset, adjusts, box and turn; a freeform's kind alone. */
+  const presets = (d: Drawing): unknown =>
+    d.parts.map((p) => {
+      if (p.kind !== "shape" || p.geometry.kind !== "preset") return p.kind === "shape" ? p.geometry.kind : p.kind;
+      return [p.geometry.prst, (p.geometry.adj ?? []).map(round), ...[p.at.x, p.at.y, p.at.w, p.at.h, p.at.turn].map(round)];
+    });
+
+  it("is that shape, whichever corner it is typed from and whichever way round", () => {
+    const d = drawn(
+      '<path d="M10 10 H 110 V 60 H 10 Z"/>',
+      '<polygon points="100,0 200,40 100,80 0,40"/>',
+      '<polygon points="0,60 60,60 20,0"/>',
+      '<polygon points="0,0 80,0 100,25 80,50 0,50"/>',
+      '<path d="M 0 0 L 20 25 L 0 50 L 80 50 L 100 25 L 80 0 Z"/>',
+      '<polygon points="0,15 70,15 70,0 100,30 70,60 70,45 0,45"/>',
+    );
+    expect(presets(d)).toEqual([
+      ["rect", [], 10, 10, 100, 50, 0],
+      ["diamond", [], 0, 0, 200, 80, 0],
+      ["triangle", [0.33], 0, 0, 60, 60, 0],
+      ["homePlate", [0.4], 0, 0, 100, 50, 0],
+      ["chevron", [0.4], 0, 0, 100, 50, 0],
+      ["rightArrow", [0.5, 0.5], 0, 0, 100, 60, 0],
+    ]);
+  });
+
+  it("is turned where it points another way, about the box it was typed in", () => {
+    const d = drawn(
+      '<polygon points="0,0 80,0 40,30"/>',
+      '<polygon points="15,100 15,30 0,30 30,0 60,30 45,30 45,100"/>',
+      '<polygon points="100,0 20,0 0,25 20,50 100,50"/>',
+    );
+    expect(presets(d)).toEqual([
+      ["triangle", [0.5], 0, 0, 80, 30, 180],
+      ["rightArrow", [0.5, 0.5], -20, 20, 100, 60, 270],
+      ["homePlate", [0.4], 0, 0, 100, 50, 180],
+    ]);
+  });
+
+  it("stays a freeform where its words have no room in that shape, or no shape has its corners", () => {
+    const d = drawn(
+      '<polygon points="100,0 200,40 100,80 0,40"/>',
+      '<text x="100" y="45" font-size="14" text-anchor="middle">Is it open?</text>',
+      '<polygon points="100,100 200,140 100,180 0,140"/>',
+      '<text x="100" y="145" font-size="14" text-anchor="middle">Is the upper gate open?</text>',
+      '<polygon points="0,0 80,5 90,50 10,60"/>',
+    );
+    expect(presets(d)).toEqual([["diamond", [], 0, 0, 200, 80, 0], "path", "path"]);
+  });
+});
+
 describe("a line whose dashes fall where they mean something", () => {
   const RING = '<circle cx="100" cy="100" r="80" fill="none" stroke="accent3" stroke-width="20"/>';
   const arcs = (d: Drawing): unknown =>

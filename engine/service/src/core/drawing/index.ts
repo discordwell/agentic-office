@@ -11,6 +11,7 @@ export type {
   Ink,
   Measure,
   Place,
+  Preset,
   Area,
   Run,
   Stroke,

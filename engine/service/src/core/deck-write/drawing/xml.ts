@@ -73,10 +73,16 @@ function pathXml(b: Brush, g: Extract<Geometry, { kind: "path" }>, box: Box, fil
   );
 }
 
+function presetXml(a: string, prst: string, adj: readonly number[]): string {
+  if (adj.length === 0) return `<${a}prstGeom prst="${prst}"><${a}avLst/></${a}prstGeom>`;
+  const guides = adj.map((v, i) => `<${a}gd name="adj${adj.length === 1 ? "" : i + 1}" fmla="val ${Math.round(v * 100_000)}"/>`);
+  return `<${a}prstGeom prst="${prst}"><${a}avLst>${guides.join("")}</${a}avLst></${a}prstGeom>`;
+}
+
 function geometryXml(b: Brush, g: Exclude<Geometry, { kind: "line" }>, box: Box, filled: boolean): string {
   const { a } = b.x;
   if (g.kind === "path") return pathXml(b, g, box, filled);
-  if (g.kind === "preset") return `<${a}prstGeom prst="${g.prst}"><${a}avLst/></${a}prstGeom>`;
+  if (g.kind === "preset") return presetXml(a, g.prst, g.adj ?? []);
   if (g.kind === "arc") {
     const end = (n: 1 | 2, deg: number): string => `<${a}gd name="adj${n}" fmla="val ${Math.round(deg * 60_000) % 21_600_000}"/>`;
     return `<${a}prstGeom prst="arc"><${a}avLst>${end(1, g.from)}${end(2, g.to)}</${a}avLst></${a}prstGeom>`;

@@ -77,6 +77,25 @@ describe("a new drawing's line", () => {
     expect(lines[1]).toMatch(/^ {2}text box · x 1\.00 .*text 16 pt.*: Low water, \*\*no landing\*\*$/u);
   });
 
+  it("makes a step's arrow and a question's diamond the shapes PowerPoint has for them", async () => {
+    const { file } = await newDeck(
+      slide(
+        'drawing "Boarding" · x 1.00 y 2.00 w 6.00 h 3.00',
+        '  <polygon points="0,0 122,0 144,36 122,72 0,72" fill="accent1"/>',
+        '  <text x="66" y="42" font-size="16" text-anchor="middle" fill="white">Queue</text>',
+        '  <polygon points="288,0 396,36 288,72 180,36" fill="none" stroke="accent2" stroke-width="1.5"/>',
+        '  <text x="288" y="42" font-size="16" text-anchor="middle">Full?</text>',
+        "  alt: From the queue to the question",
+      ),
+    );
+    const lines = shown(file).filter((l) => l.includes(" · fits"));
+    expect(lines).toHaveLength(2);
+    expect(lines[0]).toMatch(/^ {2}pentagon arrow · x 1\.00 y 2\.00 w 2\.00 h 1\.00 .*: Queue$/u);
+    expect(lines[1]).toMatch(/^ {2}diamond · x 3\.50 y 2\.00 w 3\.00 h 1\.00 .*: Full\?$/u);
+    expect(lines.join("\n")).not.toContain("unsure");
+    expect(slideXml(file, 2)).toContain('<a:prstGeom prst="homePlate"><a:avLst><a:gd name="adj" fmla="val 30556"/></a:avLst></a:prstGeom>');
+  });
+
   it("names by its line what no native shape is, and draws the rest", async () => {
     const { file, saved } = await newDeck(
       slide(

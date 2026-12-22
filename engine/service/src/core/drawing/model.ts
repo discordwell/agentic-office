@@ -43,8 +43,12 @@ export interface WordLine {
   readonly lead: number;
 }
 
+/** A shape PowerPoint has by name. */
+export type Preset = "rect" | "ellipse" | "triangle" | "diamond" | "homePlate" | "chevron" | "rightArrow";
+
 export type Geometry =
-  | { readonly kind: "preset"; readonly prst: "rect" | "ellipse" }
+  /** `adj`: its adjusts in order, in shares of what PowerPoint measures each by. */
+  | { readonly kind: "preset"; readonly prst: Preset; readonly adj?: readonly number[] }
   /** `radius` in the drawing's units. */
   | { readonly kind: "round"; readonly radius: number }
   /** From its box's top left to its bottom right, or, `rising`, from its bottom left to its top right. */

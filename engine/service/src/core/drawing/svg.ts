@@ -10,6 +10,7 @@ import { dataOf, outlineOf, pathParts, pointsOf } from "./svg-path.ts";
 import { readMarkup, type SvgNode } from "./svg-markup.ts";
 import { declared, fillInk, idOf, lengthOf, PLAIN, strokeOf, styleOf, unseen, type Style } from "./svg-style.ts";
 import { fitted, isSkewed, moved, placed, scaleOf, settled, transformOf } from "./svg-transform.ts";
+import { presetsOf } from "./svg-preset.ts";
 import { textsOf, type WordKit } from "./svg-words.ts";
 import { wordsIn } from "./words-in.ts";
 
@@ -268,7 +269,8 @@ export function readSvg(typed: string, page: Page): SvgDrawing {
   };
   try {
     const h = { style: styleOf(c, root, PLAIN), m: IDENTITY };
-    const parts = wordsIn(arcsOn(childParts(c, root, h), c.circles), page.ascent);
+    const worded = wordsIn(arcsOn(childParts(c, root, h), c.circles), page.ascent);
+    const parts = presetsOf(worded, page.measure, page.ascent);
     if (parts.length === 0) return { ok: false, line: 1, why: "it draws nothing" };
     const shows = wordsOf(kid(root, "desc")) || null;
     return { ok: true, drawing: { view, parts, name: nameOf(root), shows, left } };

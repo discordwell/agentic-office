@@ -3,7 +3,7 @@
 // `id="oak"`, or those PowerPoint gives a shape of the kind.
 import type { AnchorId, Box, Emu, OpId } from "@agentic-office/types";
 import type { AddDrawing } from "@agentic-office/types";
-import type { Drawing, DrawnGroup, DrawnPart, DrawnShape, DrawnText, Place, WordLine } from "../../drawing/index.ts";
+import type { Drawing, DrawnGroup, DrawnPart, DrawnShape, DrawnText, Place, Preset, WordLine } from "../../drawing/index.ts";
 import { union } from "../../fit/index.ts";
 import { slideBox } from "../../pml/transform.ts";
 import type { SlideModel } from "../../pml/index.ts";
@@ -35,12 +35,22 @@ function boxOf(b: Brush, p: Place): Box {
 
 const textOf = (l: WordLine): string => l.runs.map((r) => r.text).join("");
 
+const PRESETS: Readonly<Record<Preset, readonly [string, string]>> = {
+  rect: ["Rectangle", "rectangle"],
+  ellipse: ["Oval", "oval"],
+  triangle: ["Isosceles Triangle", "triangle"],
+  diamond: ["Diamond", "diamond"],
+  homePlate: ["Arrow: Pentagon", "pentagon arrow"],
+  chevron: ["Arrow: Chevron", "chevron"],
+  rightArrow: ["Arrow: Right", "right arrow"],
+};
+
 /** What PowerPoint calls a shape of the kind, and what the receipt does. */
 function kindOf(s: DrawnShape): readonly [string, string] {
   if (s.geometry.kind === "path") return ["Freeform", "freeform"];
   if (s.geometry.kind === "arc") return ["Arc", "arc"];
   if (s.geometry.kind === "round") return ["Rounded Rectangle", "rounded rectangle"];
-  if (s.geometry.kind === "preset") return s.geometry.prst === "rect" ? ["Rectangle", "rectangle"] : ["Oval", "oval"];
+  if (s.geometry.kind === "preset") return PRESETS[s.geometry.prst];
   const headed = s.stroke !== null && (s.stroke.heads.start || s.stroke.heads.end);
   return headed ? ["Straight Arrow Connector", "arrow"] : ["Straight Connector", "line"];
 }
