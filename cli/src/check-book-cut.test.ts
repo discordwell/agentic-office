@@ -65,6 +65,18 @@ it("says nothing of a heading that just fitted its column, which LibreOffice wro
   expect(await findings(dowels(16), dowels(30))).toEqual([expect.stringContaining('sheet "Palings", B1: its text is cut off')]);
 });
 
+it("says nothing of a new row's text that its column cut off in the rows above it too", async () => {
+  const list = (rows: number, last = "To be bound with wire at the foot"): string => {
+    const s = new XSheet("Palings");
+    s.cols.push({ min: 1, max: 3, width: 14 });
+    s.line(1, 1, [{ v: "Hurdle" }, { v: "Remark" }, { v: "Dowels" }]);
+    for (let r = 2; r <= rows; r++) s.line(r, 1, [{ v: `Hurdle ${r}` }, { v: r === rows ? last : "To be bound with wire at the foot" }, { v: r }]);
+    return bookFile("Palings.xlsx", [s]);
+  };
+  expect(await findings(list(7), list(6))).toEqual([]);
+  expect(await findings(list(7, "Sound, but its dowels want oiling"), list(6))).toEqual([expect.stringContaining('sheet "Palings", B7: shows its text cut off')]);
+});
+
 it("says a heading the change wrote once, with what it wrote", async () => {
   const said = await findings(palings({ beside: "Crossbars", heading: "Dowels to drive in by the spring" }), palings());
   expect(said).toEqual([expect.stringContaining('sheet "Palings", B1: shows its text cut off by the next cell')]);

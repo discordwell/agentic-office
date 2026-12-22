@@ -15,7 +15,7 @@ import type { Limit } from "../limit.ts";
 import { bookCharts } from "./book-charts.ts";
 import { chartTexts } from "./book-chart-texts.ts";
 import { circles } from "./book-circles.ts";
-import { cutSince } from "./book-cut.ts";
+import { cutAsBefore, cutSince } from "./book-cut.ts";
 import { lowRows } from "./book-low.ts";
 import { oddFormulas } from "./book-odd-formulas.ts";
 import { columnsOnce } from "./book-once.ts";
@@ -83,7 +83,8 @@ export function bookParts(old: Uint8Array | null, bytes: Uint8Array, env: NodeJS
     async () => {
       const made: Made = { edits: change().edits, errors: errorsNow(was?.model ?? null, now.model), charts: [], texts: [] };
       const before = was?.model ?? { ...now.model, sheets: [] };
-      return [...columnsOnce(now.model, bookLeft({ before, after: now.model, made, states: [] }, [], WORKBOOK)).map(findingOf), ...(await foundBy([chartTexts, bookCharts], look))];
+      const left = bookLeft({ before, after: now.model, made, states: [] }, [], WORKBOOK).filter((f) => !cutAsBefore(look, f));
+      return [...columnsOnce(now.model, left).map(findingOf), ...(await foundBy([chartTexts, bookCharts], look))];
     },
     async () => {
       const lost = unvalued(now.model).count > (was === null ? 0 : unvalued(was.model).count);

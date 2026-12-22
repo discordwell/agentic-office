@@ -6,7 +6,8 @@ import { sheetsNow, type Finding } from "@agentic-office/service/ao/check";
 import { cutAmong, cutSaid, writtenCells, type CutColumn } from "@agentic-office/service/ao/xlsx";
 import { cellNeed, cutOf, cutOff, narrowColumns, PADDING, widthFor } from "@agentic-office/service/core/regions";
 import type { CellModel, SheetModel, WorkbookModel } from "@agentic-office/service/core/sml";
-import { columnLetters } from "@agentic-office/types";
+import { columnLetters, parseA1 } from "@agentic-office/types";
+import type { StillFault } from "../still-faults.ts";
 import { WORKBOOK } from "../xlsx/where.ts";
 import { cellsOn, listed } from "./book-places.ts";
 import type { BookLook } from "./parts.ts";
@@ -54,6 +55,20 @@ function said(sheet: SheetModel, cut: readonly CutColumn[]): Finding[] {
       return finding([c], `${how.charAt(0).toUpperCase()}${how.slice(1)}`);
     }),
   ];
+}
+
+/** Whether each text of a fault of the change's own cells stood cut off in the same column before, as a value that a list repeats. */
+export function cutAsBefore({ was, now }: Pick<BookLook, "was" | "now">, { watch }: StillFault): boolean {
+  if (was === null || watch?.kind !== "cut") return false;
+  const [old, sheet] = [...sheetsNow(was.model, now.model)].find(([, s]) => String(s.key) === watch.sheet) ?? [];
+  if (old === undefined || sheet === undefined) return false;
+  return watch.cells.every((cell) => {
+    const at = parseA1(cell);
+    if (!at.ok) return false;
+    const { top: row, left: col } = at.range;
+    const text = textOf(sheet.cells.get(row, col));
+    return cellsOf(old).some((c) => c.at.col === col && textOf(c) === text && cutOff(was.model, old, c));
+  });
 }
 
 export function cutSince(look: BookLook): Finding[] {
