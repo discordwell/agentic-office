@@ -3,9 +3,8 @@
 // span (format-runs.ts). Each refusal is typed and writes nothing; a block that already has what was asked is
 // no_change.
 import type { RefusalReason } from "@agentic-office/contracts";
-import type { FormatOp, OpId, SetList, SetStyle } from "@agentic-office/types";
-import { paragraphStyleName, findStyle, hasLevel, styleNumbering } from "../styles/index.ts";
-import { builtinShown, builtinStyle, builtinXml } from "../styles/builtins.ts";
+import type { FormatOp, OpId, SetList } from "@agentic-office/types";
+import { hasLevel, styleNumbering } from "../styles/index.ts";
 import { levelsMade } from "../styles/levels.ts";
 import { kindAt, newList, numberedForm, type ListKind } from "../styles/lists.ts";
 import { outlineLevels, typedNumbers } from "../styles/typed-numbers.ts";
@@ -14,11 +13,10 @@ import { unsafeShape } from "../revisions/read/refusal.ts";
 import { readRevision } from "../revisions/read/shape.ts";
 import { child, children, type Named, type Revision, type WPara } from "../wml/index.ts";
 import { toggleOn } from "../wml/names.ts";
-import { headLook, restyleTo, sheetWith, styleLines } from "./first-look.ts";
 import { itemStyle, joinStyle, newItemStyle, turnedFrom } from "./item-style.ts";
-import { firstUse, withBuiltin } from "./first-use.ts";
 import { levelShown, likeList, listBeside, listsShown, styleList } from "./list-beside.ts";
 import { formatPlan, type FormatPlan } from "./format-plan.ts";
+import { already, blockText, resolveStyle } from "./format-style.ts";
 import { resolveParagraph } from "./format-paragraph.ts";
 import { resolveMark } from "./format-mark.ts";
 import { resolveRuns } from "./format-runs.ts";
@@ -37,12 +35,6 @@ const issue = (index: number, field: string, problem: string, expected: string):
   code: "invalid_input",
   issues: [{ path: `ops[${index}].${field}`, problem, expected, didYouMean: null }],
 });
-const already = (index: number): RefusalReason => ({
-  code: "no_change",
-  index,
-  why: "already_formatted",
-});
-
 /**
  * Whether list item `like` has contextual spacing of its own (w:contextualSpacing in its w:pPr): a paragraph that
  * joins its list takes it as a new item beside it does (insert.ts likeOf), so one list has one spacing.
@@ -83,78 +75,6 @@ function foreignMark(
   return theirs === undefined
     ? null
     : { code: "overlaps_foreign_revision", anchor: t.anchor, revision: pendingChange(theirs, "") };
-}
-
-/** Direct paragraph properties that clear removes: all but w:pStyle, w:numPr, the mark's w:rPr and w:sectPr. */
-function clearable(n: Named, p: WPara): boolean {
-  const pPr = child(n, p.at, "w:pPr");
-  const keep = new Set(["w:pStyle", "w:numPr", "w:rPr", "w:sectPr", "w:pPrChange"]);
-  return pPr >= 0 && children(n, pPr).some((c) => !keep.has(n.name[c] ?? ""));
-}
-
-function resolveStyle(
-  c: Context,
-  op: SetStyle,
-  index: number,
-  t: Target,
-  n: Named,
-  p: WPara,
-): Found<FormatPlan> {
-  const sheet = c.wdoc.sheet;
-  const found = findStyle(sheet, op.style, "paragraph");
-  if (!found.ok) {
-    const built = builtinStyle(sheet, op.style, "paragraph");
-    if (built === null)
-      return refuse({
-        code: "style_not_found",
-        style: op.style,
-        type: "paragraph",
-        latent: found.latent,
-        candidates: found.candidates,
-      });
-    // A built-in style the document lacks is added untracked, as Word adds it, and applied tracked.
-    const shown = builtinShown(sheet, built);
-    const lines = styleLines(c, built.id, { anchor: t.anchor, p, n });
-    const hand = headLook(c, built.id, lines);
-    const first = firstUse(
-      c.wdoc,
-      built.id,
-      shown,
-      lines,
-      withBuiltin(sheet, built, hand),
-      hand?.apart === true,
-    );
-    return {
-      ok: true,
-      value: formatPlan(op, index, t, n, p, {
-        paragraph: { style: built.id, ...(op.clear === true ? { clear: true } : {}) },
-        declared: { what: "style", text: blockText(t), style: shown },
-        notes: [
-          { note: "definition_added", what: "style", name: shown },
-          ...(first === null ? [] : [first]),
-        ],
-        defines: [{ k: "style", id: built.id, xml: builtinXml(sheet, built, hand) }],
-      }),
-    };
-  }
-  const id = found.style.id;
-  const clear = op.clear === true && clearable(n, p);
-  if ((p.styleId ?? sheet.defaultParagraph) === id && !clear) return refuse(already(index));
-  const shown = paragraphStyleName(sheet, id);
-  const lines = styleLines(c, id, { anchor: t.anchor, p, n });
-  const hand = headLook(c, id, lines);
-  const restyle = hand === null ? null : restyleTo(sheet, id, hand);
-  const after = restyle === null ? sheet : sheetWith(sheet, id, restyle.run);
-  const first = firstUse(c.wdoc, id, shown, lines, after, hand?.apart === true);
-  return {
-    ok: true,
-    value: formatPlan(op, index, t, n, p, {
-      paragraph: { style: id, ...(op.clear === true ? { clear: true } : {}) },
-      declared: { what: "style", text: blockText(t), style: shown },
-      ...(first === null ? {} : { notes: [first] }),
-      ...(restyle === null ? {} : { defines: [restyle.define] }),
-    }),
-  };
 }
 
 function resolveList(
@@ -346,10 +266,6 @@ function resolveNewList(
       defines: [list, ...added],
     }),
   };
-}
-
-function blockText(t: Target): string {
-  return t.block.body.k === "text" ? t.block.body.text : "";
 }
 
 export function resolveFormat(
