@@ -37,15 +37,14 @@ function writesTo(c: FolderChange, keep: TableKeep): boolean {
   return c.c !== "inserted" && c.c !== "moved" && keep.blocks.has(c.anchor);
 }
 
-/** Each keep by the change it goes with: its new row's, else the first that writes to its table. */
+/** Each keep by the change it goes with: its first new row's, else the first that writes to its table. */
 function keptBy(
   changes: readonly FolderChange[],
   keeps: readonly TableKeep[],
 ): Map<number, TableKeep> {
   const out = new Map<number, TableKeep>();
   for (const keep of keeps) {
-    const k =
-      keep.row === null ? changes.findIndex((c) => writesTo(c, keep)) : changes.indexOf(keep.row);
+    const k = changes.findIndex((c) => (keep.rows.size === 0 ? writesTo(c, keep) : keep.rows.has(c)));
     if (k >= 0) out.set(k, keep);
   }
   return out;
@@ -101,6 +100,7 @@ export function planFolder(
 ): FolderPlan {
   const revertable = sw.expressible.has("revert_ops");
   const keptAt = keptBy(changes, keeps);
+  const keptNew = new Set(keeps.flatMap((keep) => [...keep.rows]));
   const decided = decidedFirst(changes, base);
   const early = new Set<number>();
   const kept: KeptRows[] = [];
@@ -123,12 +123,12 @@ export function planFolder(
   changes.forEach((c, k) => {
     const keep = keptAt.get(k);
     const one = placedBeside(decided.changes[k] ?? c, changes);
-    const own = opsOf(decided.base, one, saved, revertable, k, keep?.row === c, columns.gone);
+    const own = opsOf(decided.base, one, saved, revertable, k, keptNew.has(c), columns.gone);
     const rows = rowTables(c, base).some((t) => columns.count.has(t));
     // A line put back reverts what the turn wrote to it: no keep goes with that.
     const back = own.some((op) => op.op === "revert_ops");
     const rule = back ? [] : (keep?.ops ?? []);
-    if (keep !== undefined && (keep.row === c || rule.length > 0 || (keep.how === "freed" && !back)))
+    if (keep !== undefined && keep.how !== "whole" && (keptNew.has(c) || rule.length > 0 || (keep.how === "freed" && !back)))
       kept.push({ table: keep.table, how: keep.how });
     for (const op of [...own, ...rule]) {
       if (done(k, op)) continue;
