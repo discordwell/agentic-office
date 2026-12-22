@@ -265,7 +265,7 @@ class Flattener implements TableHost {
     const words = boxWords(u.inner);
     const plain =
       u.construct === "textbox" && words.length > 0
-        ? plainParts(boxForms(this.story.named, this.wdoc, u))
+        ? plainParts(boxForms(this.story, this.wdoc, u))
         : [];
     const body: ViewBody = {
       k: "opaque",

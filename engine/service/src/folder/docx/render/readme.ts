@@ -174,7 +174,7 @@ const BOX =
   "A check box is ⟦check box ☐⟧, ticked ⟦check box ☒⟧: write the other sign in it to tick or clear it.";
 /** Told where a line shows a text box whose words a save can change (diff/box-lines.ts). */
 const TEXT_BOX =
-  'A ⟦text box: "…" · "…"⟧ quotes a paragraph of the box in each pair of quotes: change the words there.';
+  'A ⟦text box: "…" · "…"⟧ quotes a paragraph of the box in each pair of quotes: change the words there, and a link\'s address in its ( ).';
 /** Told where a line shows an equation in its linear form (core/wml/math.ts), which a new one is written in. */
 const EQUATION =
   "An equation is ⟦equation …⟧ in Word's linear form, as (a)/(b), x_(i+1), √(x): change it there, or write a new one in that form, alone on its line or among words.";

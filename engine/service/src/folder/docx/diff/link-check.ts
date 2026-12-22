@@ -3,14 +3,17 @@
 // write, and the line's other edits go on. A line with no other edit is refused, so its files keep it as it was typed.
 import type { InlineToken } from "@agentic-office/contracts";
 import type { FolderLine } from "@agentic-office/contracts/folder";
-import { isAddress } from "@agentic-office/contracts/marks";
+import { isAddress, linkedForm, linkedWords, targetsIn } from "@agentic-office/contracts/marks";
 import type { Anchored, BaseView } from "./base.ts";
+import { quotesIn, withQuotes } from "./box-lines.ts";
 import type { Collect } from "./collect.ts";
 import { lineText } from "./line.ts";
 import { problem } from "./problems.ts";
 import { textOf, unitsOf } from "./units.ts";
 
 type Link = Extract<InlineToken, { t: "link" }>;
+/** Why a link on these words cannot lead to `target`, or null. */
+type Why = (words: string, target: string) => string | null;
 
 const linksOf = (tokens: readonly InlineToken[]): Link[] =>
   tokens.flatMap((t) => (t.t === "link" ? [t] : []));
@@ -18,13 +21,42 @@ const partsOf = (l: FolderLine): readonly (readonly InlineToken[])[] =>
   l.kind === "block" ? [l.text] : l.kind === "row" ? l.cells.flat() : [];
 const wordsOf = (tokens: readonly InlineToken[]): string => textOf(unitsOf(tokens));
 
+/** The text boxes a line shows, ⟦text box: "…"⟧. */
+const boxesOf = (l: FolderLine): string[] =>
+  (l.kind === "fixed"
+    ? [l.raw]
+    : partsOf(l).flatMap((p) => p.flatMap((t) => (t.t === "atom" ? [t.token] : [])))
+  ).filter((raw) => quotesIn(raw) !== null);
+
+/** Every address a link of a line leads to. */
+const leadsTo = (l: FolderLine): string[] => [
+  ...partsOf(l).flatMap((p) => linksOf(p).map((t) => t.target)),
+  ...boxesOf(l).flatMap((raw) => (quotesIn(raw) ?? []).flatMap(targetsIn)),
+];
+
 /** Every address a link of the document leads to, which a line may write as the folder shows it. */
 const shownTargets = (view: BaseView): ReadonlySet<string> =>
-  new Set(
-    [...view.entries.values()]
-      .flatMap((e) => partsOf(e.line).flatMap(linksOf))
-      .map((t) => t.target),
-  );
+  new Set([...view.entries.values()].flatMap((e) => leadsTo(e.line)));
+
+/** A text box's line with each link a save cannot write as `was` has it; what is said of each goes in `said`. */
+function settledBox(raw: string, was: string, no: Why, said: Set<string>): string {
+  const before = quotesIn(was) ?? [];
+  const now = (quotesIn(raw) ?? []).map((text, k) => {
+    const had = targetsIn(before[k] ?? "");
+    let at = 0;
+    return linkedForm(
+      linkedWords(text).map((s) => {
+        if (s.target === null) return s;
+        const old = had[at++] ?? null;
+        const why = no(s.words, s.target);
+        if (why === null) return s;
+        said.add(why);
+        return { ...s, target: old };
+      }),
+    );
+  });
+  return withQuotes(raw, now);
+}
 
 /** Why a link to `target` cannot be written, and what to write. */
 function saidOf(words: string, target: string, names: readonly string[]): string {
@@ -45,15 +77,20 @@ function saidOf(words: string, target: string, names: readonly string[]): string
 function settled(
   tokens: readonly InlineToken[],
   was: readonly InlineToken[],
-  no: (l: Link) => string | null,
+  no: Why,
   said: Set<string>,
 ): readonly InlineToken[] {
   const now = linksOf(tokens);
   const had = linksOf(was);
   const underlined = (words: string): boolean =>
     was.some((t) => t.t === "text" && t.marks.includes("u") && t.text.includes(words));
+  const box = was.flatMap((t) =>
+    t.t === "atom" && quotesIn(t.token) !== null ? [t.token] : [],
+  )[0];
   return tokens.flatMap((t): InlineToken[] => {
-    const why = t.t === "link" ? no(t) : null;
+    if (t.t === "atom" && quotesIn(t.token) !== null)
+      return [{ ...t, token: settledBox(t.token, box ?? "", no, said) }];
+    const why = t.t === "link" ? no(wordsOf(t.children), t.target) : null;
     if (t.t !== "link" || why === null) return [t];
     said.add(why);
     const words = wordsOf(t.children);
@@ -88,14 +125,14 @@ export function checkedLinks(
 ): ReadonlyMap<string, readonly FolderLine[]> {
   const names = view.base.bookmarks ?? [];
   let shown: ReadonlySet<string> | null = null;
-  const no = (l: Link): string | null => {
-    if (isAddress(l.target) || (l.target.startsWith("#") && names.includes(l.target.slice(1))))
+  const no: Why = (words, target) => {
+    if (isAddress(target) || (target.startsWith("#") && names.includes(target.slice(1))))
       return null;
     shown ??= shownTargets(view);
-    return shown.has(l.target) ? null : saidOf(wordsOf(l.children), l.target, names);
+    return shown.has(target) ? null : saidOf(words, target, names);
   };
   const lineOf = (l: Anchored): FolderLine => {
-    if (partsOf(l).every((p) => linksOf(p).every((t) => no(t) === null))) return l;
+    if (leadsTo(l).every((target) => no("", target) === null)) return l;
     const base = l.anchor === "new" ? undefined : view.entries.get(l.anchor)?.line;
     const said = new Set<string>();
     const line: Anchored =
@@ -110,7 +147,9 @@ export function checkedLinks(
                 ),
               ),
             }
-          : l;
+          : l.kind === "fixed"
+            ? { ...l, raw: settledBox(l.raw, base?.kind === "fixed" ? base.raw : "", no, said) }
+            : l;
     const alone = base !== undefined && readOf(line) === readOf(base);
     for (const s of said)
       if (alone)

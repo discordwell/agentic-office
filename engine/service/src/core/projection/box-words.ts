@@ -1,8 +1,10 @@
 // The words of a text box or a block content control as its line shows them: each paragraph's as a reader sees it, once
 // its pending changes are accepted, a table's cell by cell, and those of a box inside it after the paragraph that
-// holds it. A field shows its stored result, and a tab or a line break is a space. A paragraph with no words is left
-// out. A paragraph of a text box itself that is text alone is plain: a save can change its words by the line
-// (constructs/box.ts), in each form the file holds the box in.
+// holds it. A link shows as [words](address), a field its stored result, and a tab or a line break is a space. A
+// paragraph with no words is left out. A paragraph of a text box itself that is text and links alone is plain: a save
+// can change its words, and where its links lead, by the line (constructs/box.ts), in each form the file holds the box
+// in.
+import { linkedForm, linkedWords, wordsAlone, type LinkedWords } from "@agentic-office/contracts/marks";
 import { removes } from "../revisions/read/shape.ts";
 import {
   blockReader,
@@ -14,6 +16,7 @@ import {
   type Named,
   type ObjectPiece,
   type Piece,
+  type Story,
   type WBlock,
   type WDoc,
   type WPara,
@@ -21,11 +24,15 @@ import {
 import type { ViewBody } from "./model.ts";
 import { rowDeleted } from "./table-view.ts";
 
+type LinkPiece = Extract<Piece, { k: "link" }>;
+
 /** One paragraph's words as its object's line shows them. */
 export interface BoxPart {
   readonly words: string;
   readonly para: WPara;
-  /** The object's own paragraph, of text, tabs and line breaks alone, in words its quotes can hold. */
+  /** The links `words` shows, in order. */
+  readonly links: readonly LinkPiece[];
+  /** The object's own paragraph, of text, tabs, line breaks and links alone, in words its quotes can hold. */
   readonly plain: boolean;
 }
 
@@ -47,7 +54,26 @@ function wordsOf(pieces: readonly Piece[]): string {
 }
 
 const isText = (p: Piece): boolean =>
-  p.k === "mark" || ((p.k === "text" || p.k === "tab" || p.k === "break") && p.props.vanish !== true);
+  p.k === "mark" ||
+  (p.k === "link" && p.children.every(isText)) ||
+  ((p.k === "text" || p.k === "tab" || p.k === "break") && p.props.vanish !== true);
+
+/**
+ * A paragraph's words with its links, and the links; its words alone where they hold signs that would be read as a
+ * link, or a link that would be read as another. `read`: the quotes read back as the paragraph is.
+ */
+function quoted(pieces: readonly Piece[]): Pick<BoxPart, "words" | "links"> & { readonly read: boolean } {
+  const links = pieces.filter((p): p is LinkPiece => p.k === "link" && wordsOf(p.children) !== "");
+  const is = pieces.map((p): LinkedWords => ({ words: wordsOf([p]), target: p.k === "link" ? p.target : null }));
+  const alone = wordsOf(pieces).trim();
+  const words = linkedForm(is.filter((s) => s.words !== "")).trim();
+  const back = linkedWords(words).filter((s) => s.target !== null);
+  const read =
+    wordsAlone(words).trim() === alone &&
+    back.length === links.length &&
+    back.every((s, k) => s.target === links[k]?.target && s.words === wordsOf(links[k]?.children ?? []));
+  return read ? { words, links, read } : { words: alone, links: [], read };
+}
 
 const boxesIn = (pieces: readonly Piece[]): (readonly WBlock[])[] =>
   pieces.flatMap((p) => (p.k === "object" && !removes(p.revs) && p.inner.length > 0 ? [p.inner] : []));
@@ -62,10 +88,10 @@ export function boxParts(blocks: readonly WBlock[], own = true): BoxPart[] {
           ? []
           : r.cells.flatMap((c) => (c.vmerge === "continue" ? [] : boxParts(c.blocks, false))),
       );
-    const words = wordsOf(b.pieces).trim();
-    const plain = own && b.pieces.every(isText) && !UNQUOTABLE.test(words);
+    const { words, links, read } = quoted(b.pieces);
+    const plain = own && read && b.pieces.every(isText) && !UNQUOTABLE.test(words);
     return [
-      ...(words === "" ? [] : [{ words, para: b, plain }]),
+      ...(words === "" ? [] : [{ words, para: b, links, plain }]),
       ...boxesIn(b.pieces).flatMap((x) => boxParts(x, false)),
     ];
   });
@@ -77,10 +103,19 @@ export const boxWords = (blocks: readonly WBlock[]): string[] =>
 export const isTextBox = (body: ViewBody): body is Extract<ViewBody, { k: "opaque" }> =>
   body.k === "opaque" && body.construct === "textbox";
 
-/** What a block reads, as the checks compare it: its text, or a text box's words, a paragraph a line; else nothing. */
+/** The links a text box's line shows, in order; none for any other block. */
+export const boxLinks = (body: ViewBody): { readonly words: string; readonly target: string }[] =>
+  (isTextBox(body) ? (body.words ?? []) : [])
+    .flatMap(linkedWords)
+    .flatMap(({ words, target }) => (target === null ? [] : [{ words, target }]));
+
+/**
+ * What a block reads, as the checks compare it: its text, or a text box's words, a paragraph a line; else nothing.
+ * Where a link leads is no text of it.
+ */
 export function shownText(body: ViewBody): string {
   if (body.k === "text") return body.text;
-  return isTextBox(body) ? (body.words ?? []).join("\n") : "";
+  return isTextBox(body) ? (body.words ?? []).map(wordsAlone).join("\n") : "";
 }
 
 /** The forms beside the one that is read of what the object stands in (mc:AlternateContent), nearest first. */
@@ -102,9 +137,13 @@ function partInTwoForms(n: Named, el: number): boolean {
  * A text box's parts in every form the file holds it in, the one that is read first, where all show the same words in
  * the same paragraphs; else the one that is read alone, none of it plain.
  */
-export function boxForms(n: Named, wdoc: WDoc, piece: ObjectPiece): readonly (readonly BoxPart[])[] {
+export function boxForms(
+  { named: n, rels }: Pick<Story, "named" | "rels">,
+  wdoc: WDoc,
+  piece: ObjectPiece,
+): readonly (readonly BoxPart[])[] {
   const read = boxParts(piece.inner);
-  const reader = blockReader(n, wdoc.sheet, new Map(), new FieldReader());
+  const reader = blockReader(n, wdoc.sheet, rels, new FieldReader());
   const beside = formsBeside(n, piece.el).map((form) =>
     boxParts(outermost(n, form, "w:txbxContent").flatMap((c) => readBlocks(reader, c))),
   );

@@ -106,9 +106,9 @@ function structureDifferences(
   fresh: ReadonlySet<string>,
   engine: ReadonlySet<AnchorId>,
 ): CheckStatement[] {
-  const have = storyPrints(got, fresh, true);
+  const have = storyPrints(got, fresh, "links and controls");
   const index = blockIndex(bindAnchors(viewOf(expected.doc), expected.anchors));
-  return storyPrints(expected, fresh, true).flatMap((story) => {
+  return storyPrints(expected, fresh, "links and controls").flatMap((story) => {
     if (skip.has(story.scope) || story.scope === "cmt") return [];
     const other = have.find((h) => h.part === story.part)?.prints ?? [];
     const anchorOf = (p: Print): AnchorId | null => index.anchorAt(story.part, p.at);

@@ -1,8 +1,10 @@
 // A text box's line, ⟦text box: "…" · "…"⟧, a paragraph in each pair of quotes: words changed in the quotes are written
-// in the box (set_box, core constructs/box.ts), in the body, a header or footer, and a table's cell. A paragraph that
-// holds a field, a link or a picture, or stands in a table, keeps its words, and no paragraph is added or taken out.
+// in the box (set_box, core constructs/box.ts), in the body, a header or footer, and a table's cell. A link there,
+// [words](address), takes other words and another address. A paragraph that holds a field or a picture, or stands in a
+// table, keeps its words, and no paragraph and no link is added or taken out.
 import type { InlineToken, OpaqueBlock } from "@agentic-office/contracts";
 import type { LineAt } from "@agentic-office/contracts/folder";
+import { targetsIn, wordsAlone } from "@agentic-office/contracts/marks";
 import type { AnchorId, BoxWords, DocOp } from "@agentic-office/types";
 import type { BaseEntry, BaseView } from "./base.ts";
 import type { Collect } from "./collect.ts";
@@ -13,8 +15,15 @@ const BOX = /^⟦text box: "(.*)"(?: · kept as is)?⟧$/su;
 /** Signs a text line writes a look with, which a box's quotes would print. */
 const LOOK = /\*\*|~~|<\/?(?:u|sup|sub)>/u;
 
+/** What stands between two paragraphs of a text box's line. */
+const NEXT = '" · "';
+
 /** The words in a text box's quotes, a paragraph each; null for any other line. */
-export const quotesIn = (raw: string): string[] | null => BOX.exec(raw)?.[1]?.split('" · "') ?? null;
+export const quotesIn = (raw: string): string[] | null => BOX.exec(raw)?.[1]?.split(NEXT) ?? null;
+
+/** A text box's line with `now` in its quotes. */
+export const withQuotes = (raw: string, now: readonly string[]): string =>
+  raw.replace((quotesIn(raw) ?? []).join(NEXT), () => now.join(NEXT));
 
 const isBox = (b: BaseEntry["block"] | undefined): b is OpaqueBlock =>
   b?.kind === "opaque" && b.plain !== undefined;
@@ -38,9 +47,16 @@ export function boxRead(
   const held = words.find((w) => b.plain?.includes(w.paragraph - 1) !== true);
   if (held !== undefined)
     return said(
-      `"${held.was}" stands there with a field, a link, a picture or a table, which a save keeps with its words: leave those as they were, and say in your reply that they are changed in Word.`,
+      `"${held.was}" stands there with a field, a picture or a table, which a save keeps with its words: leave those as they were, and say in your reply that they are changed in Word.`,
     );
-  if (words.some((w) => LOOK.test(w.text) && !LOOK.test(w.was)))
+  const links = words.find((w) => w.text !== "" && targetsIn(w.text).length !== targetsIn(w.was).length);
+  if (links !== undefined)
+    return said(
+      targetsIn(links.text).length > targetsIn(links.was).length
+        ? "a save gives a link there another address, and makes no new one: write the words without [ ]( ), and say in your reply that their link is made in Word."
+        : `a save gives a link there other words and another address, and takes none off: keep each link of "${links.was}" as [words](address), and say in your reply that it is taken off in Word.`,
+    );
+  if (words.some((w) => LOOK.test(wordsAlone(w.text)) && !LOOK.test(wordsAlone(w.was))))
     return said("the words in its quotes are plain, and ** or a tag there would be printed: write the words alone.");
   return words.length === 0 ? null : { words };
 }

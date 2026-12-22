@@ -3,7 +3,8 @@
 // and words of none: the core puts one link around it and leaves the rest of a link it cuts (SetLink.split). Its look,
 // Word's Hyperlink style, goes on and off with it (marks.ts), so a line's own <u> on such words is that look, no mark.
 import type { InlineToken } from "@agentic-office/contracts";
-import type { AnchorId, DocOp, LinkTarget, NewLink } from "@agentic-office/types";
+import type { AnchorId, DocOp, NewLink } from "@agentic-office/types";
+import { targetOf } from "../../../core/constructs/index.ts";
 import { spanAt } from "./span-at.ts";
 import { textOf, unitsOf, type Unit } from "./units.ts";
 
@@ -63,9 +64,6 @@ function stretches<K>(n: number, key: (i: number) => K): (readonly [number, numb
   }
   return out;
 }
-
-const targetOf = (link: string): LinkTarget =>
-  link.startsWith("#") ? { bookmark: link.slice(1) } : { url: link };
 
 /** The links of a new block's words (NewBlock.links), where the operation that makes it puts them on. */
 export function newLinks(tokens: readonly InlineToken[]): NewLink[] {

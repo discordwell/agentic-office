@@ -170,9 +170,9 @@ export interface OpaqueBlock extends BlockBase {
   readonly construct: ConstructId;
   readonly description: string;
   readonly altText: "present" | "absent" | "n/a";
-  /** A text box's words, a paragraph each, in reading order. */
+  /** A text box's words, a paragraph each, in reading order, each link as [words](address). */
   readonly words?: readonly string[];
-  /** Which of a text box's words, from 0, a save can change by its line: those of paragraphs of text alone. */
+  /** Which of a text box's words, from 0, a save can change by its line: those of paragraphs of text and links alone. */
   readonly plain?: readonly number[];
   /** The changes pending inside it, where the folder lists them under its line. */
   readonly pending?: readonly PendingChange[];

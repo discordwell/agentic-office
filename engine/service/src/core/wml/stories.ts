@@ -46,6 +46,7 @@ function story(
     scope,
     part,
     named: r.n,
+    rels: r.ctx.rels,
     blocks,
     counted: r.counted,
     ...(shows === undefined ? {} : { shows }),

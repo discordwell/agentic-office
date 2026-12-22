@@ -182,6 +182,8 @@ export interface Story {
   readonly scope: StoryScope;
   readonly part: PartName;
   readonly named: Named;
+  /** Its part's relationships: what each leads to, by its id. */
+  readonly rels: ReadonlyMap<string, string>;
   readonly blocks: readonly WBlock[];
   /** Constructs counted outside every block, such as a bookmark between two paragraphs. */
   readonly counted: Counted;

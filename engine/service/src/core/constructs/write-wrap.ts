@@ -8,9 +8,9 @@ import { child, type ControlProps, type Named, type WDoc } from "../wml/index.ts
 import { elementRange, type XmlSplice } from "../xml/index.ts";
 import { wrappersIn } from "./edges.ts";
 import type { ConstructState } from "./host.ts";
-import { retargetSplices, untagSplices } from "./link-tags.ts";
+import { untagSplices } from "./link-tags.ts";
 import type { WrapPlan } from "./wrap.ts";
-import { linkWords } from "./write-link.ts";
+import { leadTo, linkWords } from "./write-link.ts";
 import {
   controlClose,
   controlNames,
@@ -105,13 +105,9 @@ export function writeWrap(s: ConstructState, plan: WrapPlan, rank: number): void
       s.place(part, a.open, controlOpen(m, a.tag, a.title, controlId(s, plan)), rank);
       s.place(part, a.close, controlClose(m), -rank);
       break;
-    case "retarget": {
-      // A field's address stands in its code, not in a relationship.
-      const rel =
-        "url" in a.target && a.link.field === undefined ? related(s, part, a.target.url) : null;
-      splices.push(...retargetSplices(n, m, a.link, a.target, rel));
+    case "retarget":
+      leadTo(s, part, a.link, a.target);
       break;
-    }
     case "unlink":
       splices.push(...untagSplices(n, a.link));
       break;

@@ -39,7 +39,7 @@ import {
   tablePendingWords,
   tableWords,
 } from "./spacing.ts";
-import { atomText } from "@agentic-office/contracts/marks";
+import { atomText, ledElsewhere } from "@agentic-office/contracts/marks";
 import { cellLines } from "./cell-words.ts";
 import { commentWords, isCommentOp } from "./comment-words.ts";
 import { excerpts, withNoteMarks, type Excerpt } from "./excerpts.ts";
@@ -229,13 +229,15 @@ function opWords(op: DocOp, receipt: Applied | undefined, style?: string): strin
   if (op.op === "fill_slot") return `form field filled: "${op.text ?? ""}"`;
   if (op.op === "set_check") return `check box ${op.box} ${op.checked ? "ticked" : "cleared"}`;
   if (op.op === "set_equation") return `equation ${op.equation} written: ${op.text}`;
+  // Word tracks no link and no address: rejecting the changes leaves it as written.
+  const led =
+    op.op === "set_link" || (op.op === "set_box" && op.words.some((w) => ledElsewhere(w.was, w.text)));
+  const left = led && receipt?.mode === "tracked" ? ` (${NOT_TRACKED})` : "";
   if (op.op === "set_box")
-    return `text box: ${op.words.map((w) => (w.text === "" ? `"${w.was}" taken out` : `"${w.was}" now "${w.text}"`)).join(" · ")}`;
+    return `text box: ${op.words.map((w) => (w.text === "" ? `"${w.was}" taken out` : `"${w.was}" now "${w.text}"`)).join(" · ")}${left}`;
   if (op.op === "set_properties") return propertiesWords(op);
   if (op.op === "set_section") return sectionWords(op);
   if (op.op === "insert_note") return noteWords(op);
-  // Word tracks no link and no address: rejecting the changes leaves it as written.
-  const left = op.op === "set_link" && receipt?.mode === "tracked" ? ` (${NOT_TRACKED})` : "";
   return WORDED.has(op.op) ? `${wordsOf(op as Worded)}${left}` : op.op;
 }
 

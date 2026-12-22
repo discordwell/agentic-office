@@ -31,6 +31,8 @@ export interface LinkTag {
 
 /** A link target as the reader shows it: the relationship's target, or "#" and a bookmark. */
 export const targetText = (t: LinkTarget): string => ("url" in t ? t.url : `#${t.bookmark}`);
+export const targetOf = (link: string): LinkTarget =>
+  link.startsWith("#") ? { bookmark: link.slice(1) } : { url: link };
 
 const tokenRange = (n: Named, i: number): Span => ({
   from: n.t.start[i] ?? 0,

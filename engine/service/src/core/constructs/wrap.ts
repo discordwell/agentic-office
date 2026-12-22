@@ -64,7 +64,8 @@ export interface WrapPlan {
 
 const LINK_PARENTS = new Set(["w:p", "w:sdtContent", "w:smartTag", "w:customXml", "w:fldSimple"]);
 
-function targetProblem(c: Context, target: LinkTarget, path: string): RefusalReason | null {
+/** Why no link can lead to `target`, or null. */
+export function targetProblem(c: Context, target: LinkTarget, path: string): RefusalReason | null {
   if ("url" in target) return null;
   const names = bookmarkNames(c.wdoc);
   if (names.includes(target.bookmark)) return null;

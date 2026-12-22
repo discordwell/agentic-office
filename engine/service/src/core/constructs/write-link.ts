@@ -1,7 +1,7 @@
 // The links of a batch written: each set_link's tags placed around its words, the tags of a link it takes words of
 // taken off, and that link's own put again around every stretch left to it. The tags of a paragraph are placed once,
 // after every link of the batch is known, so two that take words of one link share its rest.
-import type { PartName } from "@agentic-office/types";
+import type { LinkTarget, PartName } from "@agentic-office/types";
 import { reopenTags } from "../revisions/write/xml.ts";
 import type { Named } from "../wml/index.ts";
 import { tagName } from "../xml/index.ts";
@@ -9,6 +9,7 @@ import { rangeOf } from "./edges.ts";
 import type { ConstructState } from "./host.ts";
 import {
   restOf,
+  retargetSplices,
   tagRanges,
   tagsAround,
   untagSplices,
@@ -17,6 +18,7 @@ import {
   type Span,
 } from "./link-tags.ts";
 import type { Words } from "./words.ts";
+import { HYPERLINK_REL, markupAt } from "./xml.ts";
 
 /** One tag of a link to place: `at` its match offset, `xml` the tag. */
 interface Placed extends LinkTag {
@@ -61,6 +63,21 @@ export function linkWords(
     had.spans.push(words.span);
     work.over.set(link.at, had);
   }
+}
+
+/** Leads a link elsewhere in place, by a relationship of its own; a field's address stands in its code. */
+export function leadTo(
+  s: ConstructState,
+  part: PartName,
+  link: LinkPiece,
+  target: LinkTarget,
+): void {
+  const { n, splices } = s.host.part(part);
+  const rel =
+    "url" in target && link.field === undefined
+      ? s.relate(part, { type: HYPERLINK_REL, url: target.url })
+      : null;
+  splices.push(...retargetSplices(n, markupAt(n, link.at), link, target, rel));
 }
 
 /** The tags of each link that lost words, off its first place and again around each stretch it keeps. */

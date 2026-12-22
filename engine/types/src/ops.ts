@@ -520,9 +520,10 @@ export interface SetEquation {
 }
 /**
  * Writes words of the text box `anchor` names, a paragraph each: `paragraph` counts, from 1, those of the box that show
- * words, as its line quotes them, `was` is what it reads and `text` what it reads then. The words that change are
- * changed as replace_text changes a paragraph's, tracked in tracked mode, and in every form the file holds the box in,
- * DrawingML and VML.
+ * words, as its line quotes them, `was` is what it reads and `text` what it reads then, each link as [words](address).
+ * The words that change are changed as replace_text changes a paragraph's, tracked in tracked mode, and in every form
+ * the file holds the box in, DrawingML and VML. A link keeps its place and takes other words and another address, which
+ * is not tracked; none is made or taken off.
  */
 export interface SetBox {
   readonly op: "set_box";

@@ -75,7 +75,7 @@ function balanced(target: string): boolean {
   return depth === 0;
 }
 
-function linkTarget(target: string): string {
+export function linkTarget(target: string): string {
   return /[\s<>]/u.test(target) || !balanced(target) ? `<${target}>` : target;
 }
 

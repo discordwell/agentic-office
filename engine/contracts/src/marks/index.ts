@@ -28,6 +28,14 @@ export {
   type LinkSpan,
   type Written,
 } from "./given.ts";
+export {
+  ledElsewhere,
+  linkedForm,
+  linkedWords,
+  targetsIn,
+  wordsAlone,
+  type LinkedWords,
+} from "./linked-words.ts";
 export { dropOf, lineSlice, lineText, markedText, sliceTokens } from "./line.ts";
 export {
   faceKey,

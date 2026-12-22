@@ -9,12 +9,14 @@ import type {
   ReceiptNote,
   RenumberedNote,
 } from "@agentic-office/contracts";
+import { ledElsewhere } from "@agentic-office/contracts/marks";
 import type { AnchorId, OpId, StoryScope } from "@agentic-office/types";
 import { bindAnchors, matchedNotes } from "../../core/anchors/index.ts";
 import { byAnchor, shownStories } from "../../core/checks/index.ts";
 import { boxesIn } from "../../core/constructs/check.ts";
 import { wrappersIn } from "../../core/constructs/edges.ts";
 import { FILE_PROPERTIES, packagePart, packageParts, samePart } from "../../core/opc/index.ts";
+import { boxLinks } from "../../core/projection/box-words.ts";
 import { viewOf } from "../../core/projection/view.ts";
 
 export function declaredConstructs(
@@ -36,7 +38,11 @@ export function declaredConstructs(
     if (e.state !== "live") return [];
     const op = e.source;
     if (op.op === "set_link" && op.target === null && movedHere.has(op.anchor)) return [];
-    if (op.op === "set_link") return [{ kind: "link", on: op.anchor, key: "" }];
+    if (
+      op.op === "set_link" ||
+      (op.op === "set_box" && op.words.some((w) => ledElsewhere(w.was, w.text)))
+    )
+      return [{ kind: "link", on: op.anchor, key: "" }];
     if (op.op === "set_control" || op.op === "set_check")
       return [{ kind: "control", on: op.anchor, key: "" }];
     if (op.op === "add_bookmark") return [{ kind: "bookmark", on: op.anchor, key: op.name }];
@@ -80,6 +86,7 @@ function copiedConstructs(state: DocState, made: readonly AnchorId[]): DeclaredC
   return made.flatMap((on): DeclaredConstruct[] => {
     const at = bound.at.get(on);
     const b = at === undefined ? undefined : bound.stories[at.story]?.story.blocks[at.block];
+    if (b !== undefined && boxLinks(b.body).length > 0) return [{ kind: "link", on, key: "" }];
     if (b?.source.k !== "p") return [];
     const pieces = b.source.para.pieces;
     const kinds = wrappersIn(pieces).map((p) => (p.k === "link" ? "link" : "control"));

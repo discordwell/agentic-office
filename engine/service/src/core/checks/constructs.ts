@@ -22,6 +22,7 @@ import {
   relationshipsOf,
 } from "../opc/index.ts";
 import { parseContentTypes } from "../opc/content-types.ts";
+import { boxLinks, shownText } from "../projection/box-words.ts";
 import { present } from "../projection/present.ts";
 import { removes } from "../revisions/read/shape.ts";
 import { viewOf } from "../projection/view.ts";
@@ -40,7 +41,7 @@ import {
 } from "../wml/index.ts";
 import { mainDocumentPart } from "../opc/index.ts";
 
-/** A text block's links and controls. */
+/** A text block's links and controls, and a text box's links. */
 interface Wrappers {
   /** "link <target>" and "control <tag>", sorted. */
   readonly facts: string;
@@ -58,6 +59,12 @@ function wrapperFacts(state: DocState): Map<AnchorId, Wrappers> | null {
     const out = new Map<AnchorId, Wrappers>();
     bound.stories.forEach((s) =>
       s.story.blocks.forEach((b, i) => {
+        const anchor = s.anchors[i];
+        const boxed = boxLinks(b.body);
+        if (anchor !== undefined && boxed.length > 0) {
+          const facts = boxed.map((l) => `link ${l.target}`).sort();
+          out.set(anchor, { facts: facts.join("\u0000"), links: boxed, text: shownText(b.body) });
+        }
         if (b.source.k !== "p") return;
         const pieces = b.source.para.pieces;
         const wrappers = wrappersIn(pieces);
@@ -67,7 +74,6 @@ function wrapperFacts(state: DocState): Map<AnchorId, Wrappers> | null {
           ),
           ...boxesIn(pieces).map((x, k) => `control box ${k + 1} ${boxChecked(x) ? "on" : "off"}`),
         ].sort();
-        const anchor = s.anchors[i];
         if (anchor === undefined || facts.length === 0) return;
         const shown = (of: typeof pieces): string => present(of, bound.view.wdoc).text;
         const links = wrappers.flatMap((p) =>

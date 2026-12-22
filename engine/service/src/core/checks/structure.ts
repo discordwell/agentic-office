@@ -48,10 +48,15 @@ const SKIPPED = new Set(["w:proofErr"]);
  */
 const NAMED = new Set(["w:ins", "w:del"]);
 /**
- * Links and inline controls, which honesty compares apart (constructs.ts): their tags read as nothing, the codes of a
- * link's field too.
+ * What honesty compares apart (constructs.ts): a paragraph's links and inline controls, and a text box's links alone.
+ * Their tags read as nothing, the codes of a link's field too.
  */
-const APART = new Set(["w:hyperlink", "w:sdt", "w:sdtContent"]);
+export type Apart = "none" | "links" | "links and controls";
+const APART: Readonly<Record<Apart, ReadonlySet<string>>> = {
+  none: new Set(),
+  links: new Set(["w:hyperlink"]),
+  "links and controls": new Set(["w:hyperlink", "w:sdt", "w:sdtContent"]),
+};
 const APART_PROPS = new Set(["w:sdtPr", "w:sdtEndPr"]);
 const MARKS = new Set(["w:commentRangeStart", "w:commentRangeEnd", "w:commentReference"]);
 const BOOKMARKS = new Set(["w:bookmarkStart", "w:bookmarkEnd"]);
@@ -104,7 +109,7 @@ function bare(n: Named, el: number): boolean {
 /** A text box's blocks as a story's print: a tracked edit splits its runs too, and Reject leaves them split. */
 function boxed(n: Named, content: number): string {
   const prints: Print[] = [];
-  blocks(n, content, prints, new Set(), false, new Set());
+  blocks(n, content, prints, new Set(), "links", new Set());
   return prints.map((p) => `<${p.what}>${p.text}</${p.what}>`).join("");
 }
 
@@ -174,14 +179,14 @@ function runContent(n: Named, run: number, fresh: ReadonlySet<string>): string {
 }
 
 /** A paragraph's inline content: runs merged by their wrappers and properties, other markup in place. */
-function inline(n: Named, p: number, fresh: ReadonlySet<string>, apart: boolean): string {
+function inline(n: Named, p: number, fresh: ReadonlySet<string>, apart: Apart): string {
   const items: { key: string; body: string }[] = [];
   const add = (key: string, body: string): void => {
     const last = items.at(-1);
     if (last !== undefined && last.key === key) last.body += body;
     else items.push({ key, body });
   };
-  const codes = apart ? linkCodes(n, p) : null;
+  const codes = apart === "none" ? null : linkCodes(n, p);
   const walk = (el: number, context: string): void => {
     for (const c of children(n, el)) {
       const name = n.name[c] ?? "";
@@ -191,8 +196,8 @@ function inline(n: Named, p: number, fresh: ReadonlySet<string>, apart: boolean)
       }
       if (name === "w:pPr" || name === "w:rPr" || SKIPPED.has(name) || freshMark(n, c, fresh))
         continue;
-      if (apart && APART_PROPS.has(name)) continue;
-      if (apart && APART.has(name)) {
+      if (apart === "links and controls" && APART_PROPS.has(name)) continue;
+      if (APART[apart].has(name)) {
         walk(c, context);
         continue;
       }
@@ -270,7 +275,7 @@ function paragraph(
   p: number,
   out: Print[],
   fresh: ReadonlySet<string>,
-  apart: boolean,
+  apart: Apart,
   follows: ReadonlySet<number>,
 ): void {
   const pPr = children(n, p).find((c) => n.name[c] === "w:pPr");
@@ -291,7 +296,7 @@ function table(
   tbl: number,
   out: Print[],
   fresh: ReadonlySet<string>,
-  apart: boolean,
+  apart: Apart,
   follows: ReadonlySet<number>,
 ): void {
   const props = children(n, tbl).filter(
@@ -321,7 +326,7 @@ function blocks(
   container: number,
   out: Print[],
   fresh: ReadonlySet<string>,
-  apart: boolean,
+  apart: Apart,
   follows: ReadonlySet<number>,
 ): void {
   for (const c of children(n, container)) {
@@ -336,13 +341,13 @@ function blocks(
 }
 
 /**
- * Each story's prints, in the view's story order. `fresh`: the w:ids of comments the turn wrote. `apart`: links and
- * inline controls are left out, for honesty, which compares them apart.
+ * Each story's prints, in the view's story order. `fresh`: the w:ids of comments the turn wrote. `apart`: what of
+ * its paragraphs is left out, for honesty, which compares it apart; a text box's links always are.
  */
 export function storyPrints(
   state: DocState,
   fresh: ReadonlySet<string> = new Set(),
-  apart = false,
+  apart: Apart = "none",
 ): StoryPrint[] {
   const view = viewOf(state.doc);
   const seen = new Set<PartName>();
