@@ -22,6 +22,11 @@ export interface Place {
   /** A row's cells, in order, and what names its table. */
   readonly cells?: readonly string[];
   readonly table?: string;
+  /** Which of its cells hold formulas, whose results no one writes by hand, and where each cell is, in a workbook. */
+  readonly formulas?: ReadonlySet<number>;
+  readonly ats?: readonly string[];
+  /** Of one cell alone: what its row starts with, as its label. */
+  readonly label?: string;
   /** What its words are about beside themselves: the labels over a table's columns, the row a cell's note is on. */
   readonly under?: string;
   /** The number or letter it stands under, less its brackets and stop: "7", "4.2", "a". */
@@ -39,6 +44,7 @@ const SAID = 2;
 
 /** The label of a place that gives a value under one: a row's first cell, or "Closing date" of "Closing date: 14 May 2027". */
 export function labelOf(p: Place): string | null {
+  if (p.label !== undefined) return p.label;
   if (p.cells !== undefined) {
     const [first = "", ...rest] = p.cells.filter((c) => c.trim() !== "");
     return rest.length > 0 && /\p{L}/u.test(first) ? first : null;

@@ -81,6 +81,7 @@ const isYear = (n: string, unit: string | null): boolean => unit === null && /^(
 
 /** Each figure in the text, in its order. */
 export function figuresIn(text: string): FigureIn[] {
+  if (!/\d/u.test(text)) return [];
   let left = datesIn(text).reduce((t, d) => blank(t, d.at, d.text.length), text);
   for (const m of left.matchAll(NO_FIGURE)) left = blank(left, m.index, m[0].length);
   return [...left.matchAll(FIGURE)].flatMap((m): FigureIn[] => {
@@ -121,6 +122,17 @@ export function digitsLike(n: string, like: string, sep = ""): string {
   const mark = decimals > 0 ? shown.at(-decimals - 1) : by === "." ? "," : ".";
   const rest = decimals > 0 ? b.padEnd(decimals, "0") : b;
   return like.replace(shown, rest === "" ? whole : `${whole}${mark ?? "."}${rest}`);
+}
+
+/** What the file parts its thousands with, "" where it shows none; read once it is asked for. */
+export function thousandsIn(places: readonly { readonly text: string }[]): () => string {
+  let mark: string | null = null;
+  return () => {
+    for (let i = 0; mark === null && i < places.length; i++)
+      mark = figuresIn(places[i]?.text ?? "").flatMap((f) => SEPARATED.exec(f.text)?.[1] ?? [])[0] ?? null;
+    mark ??= "";
+    return mark;
+  };
 }
 
 /** The figure `to` as the words of `form` write theirs. */

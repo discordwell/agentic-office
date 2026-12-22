@@ -100,4 +100,11 @@ describe("a record of versions that does not know of the work", () => {
     );
     expect(await left(file, newRule)).toEqual([]);
   });
+
+  it("is no list of issues or of a stock, whatever its labels", async () => {
+    const issues = table("Issue | Date raised | Change needed", "Lamp out | 2 March 2020 | New lamp", "Gate stuck | 5 March 2020 | New hinge");
+    const stock = table("Date | Lamps | Change since", "2 March 2020 | 40 | +4", "9 March 2020 | 38 | -2");
+    const file = wordFile("Yard rules.docx", [para("Nobody lifts a lamp alone after dark."), issues, para("Lamps kept"), stock].join(""));
+    expect(await left(file, newRule)).toEqual([]);
+  });
 });

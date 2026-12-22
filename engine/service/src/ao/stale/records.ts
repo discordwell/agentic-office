@@ -37,7 +37,7 @@ const LABEL = new RegExp(`^(?:document |current |this )?(?:${NAMES}|rev|ver)(?: 
 export function versionIn(p: Place): VersionIn | null {
   const label = labelOf(p);
   if (label !== null && LABEL.test(label.trim())) {
-    const at = p.text.indexOf(label) + label.length;
+    const at = p.label === undefined ? p.text.indexOf(label) + label.length : 0;
     const m = new RegExp(`^[\\s|:]*v?(?<n>${NUMBER})`, "du").exec(p.text.slice(at));
     const span = m?.indices?.groups?.["n"];
     return m === null || span === undefined ? null : { k: "version", text: m.groups?.["n"] ?? "", at: at + span[0] };
@@ -83,9 +83,28 @@ function recordOf(ids: readonly Place[], rows: readonly Place[], column: number)
   };
 }
 
-/** Whether the first row's labels are those of a record: two of a version, a date and a change. */
-const heads = (cells: readonly string[]): boolean =>
-  [VERSION, DATED, CHANGED].filter((is) => cells.some((c) => c.length < 40 && is.test(c))).length >= 2;
+/** Labels of a list of things to do or of a stock, whose rows are no versions. */
+const TRACKED =
+  /(?<!\p{L})(?:status|due|priority|assigned|assignee|severity|resolved|closed|balance|amount|quantity|qty|price|cost|fällig|priorität|betrag|menge|preis|saldo|échéance|montant|quantité|prix|estado|importe|cantidad|precio)(?!\p{L})/iu;
+const VERSIONS = new RegExp(`^\\s*(?:(?:${NAMES}|rev|ver) ?)?v?${NUMBER}`, "iu");
+
+/** Whether a table's labels can be those of a record of versions: two of a version, a date and a change. */
+export const recordLabels = (labels: readonly string[]): boolean =>
+  [VERSION, DATED, CHANGED].filter((is) => labels.some((c) => c.length < 40 && is.test(c))).length > 1 &&
+  !labels.some((c) => TRACKED.test(c));
+
+/** Whether a table is a record of versions: its labels say so, and most rows have a day and a version or a change in words. */
+export function isRecord(labels: readonly string[], rows: readonly (readonly string[])[]): boolean {
+  if (!recordLabels(labels)) return false;
+  const [version, change] = [VERSION, CHANGED].map((is) => labels.findIndex((c) => c.length < 40 && is.test(c)));
+  const filled = rows.filter((r) => r.some((c) => c.trim() !== ""));
+  const most = (is: (r: readonly string[]) => boolean): boolean => filled.filter(is).length * 2 > filled.length;
+  const told = (r: readonly string[]): boolean =>
+    version === undefined || version === -1
+      ? ((r[change ?? -1] ?? "").match(/\p{L}{2,}/gu) ?? []).length > 1
+      : VERSIONS.test(r[version] ?? "");
+  return most((r) => datesIn(r.join(" | ")).length > 0) && most(told);
+}
 
 function tableRecords(places: readonly Place[]): VersionRecord[] {
   const by = new Map<string, Place[]>();
@@ -94,8 +113,7 @@ function tableRecords(places: readonly Place[]): VersionRecord[] {
   return [...by.values()].flatMap(([header, ...rows]): VersionRecord[] => {
     const cells = header?.cells ?? [];
     const filled = rows.filter((r) => (r.cells ?? []).some((c) => c.trim() !== ""));
-    const dated = filled.filter((r) => dayOf(r) !== null);
-    if (header === undefined || !heads(cells) || dated.length * 2 <= filled.length) return [];
+    if (header === undefined || !isRecord(cells, filled.map((r) => r.cells ?? []))) return [];
     const r = recordOf([header, ...rows], filled, cells.findIndex((c) => VERSION.test(c)));
     return r === null ? [] : [r];
   });

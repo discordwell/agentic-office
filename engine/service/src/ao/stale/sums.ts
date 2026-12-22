@@ -1,11 +1,12 @@
 // A table's total that was the sum of the rows above it and no longer is, once a save changed one side and not the
 // other: certain, since the file itself added up before. A total is a row whose label says so; what it adds are the
 // figures of its column right above it, as many as gave it before, less rows the save took out and with those it put in.
-import { digitsLike, figuresIn } from "./figures.ts";
+import { digitsLike, figuresIn, thousandsIn } from "./figures.ts";
 import type { Place } from "./places.ts";
 
 export interface Unsummed {
   readonly place: Place;
+  readonly column: number;
   /** The figure the total shows, and what its rows add up to now in the same form. */
   readonly shows: string;
   readonly adds: string;
@@ -13,7 +14,7 @@ export interface Unsummed {
 }
 
 const TOTAL =
-  /(?<!\p{L})(?:sub-?total|total|totals|totale|totaal|totalt|in all|overall|altogether|sum|summe|summa|suma|somme|som|gesamt\p{L}*|insgesamt|zwischensumme|samlet|samtals|i alt|razem|łącznie|ogółem|netto|brutto|net|gross)(?!\p{L})/iu;
+  /(?<!\p{L})(?:sub-?total|total|totals|totale|totaal|totalt|in all|overall|altogether|sum|summe|summa|suma|somme|som|gesamt\p{L}*|insgesamt|zwischensumme|samlet|samtals|i alt|razem|łącznie|ogółem|(?:amount|balance|total) due|(?:left )?to pay|payable|zu zahlen|zahlbetrag|à payer|a pagar|da pagare|te betalen|att betala|at betale|å betale|do zapłaty|netto|brutto|net|gross)(?!\p{L})/iu;
 const labelIn = (r: Place): string => (r.cells ?? []).find((c) => /\p{L}/u.test(c)) ?? "";
 
 /** The one figure a cell shows, as a number; null for a cell with none, with several or with words beside it. */
@@ -50,7 +51,7 @@ function sumsIn(rows: readonly Place[]): Sum[] {
     if (!TOTAL.test(labelIn(total))) return [];
     return (total.cells ?? []).flatMap((cell, column): Sum[] => {
       const shown = amount(cell);
-      if (shown === null) return [];
+      if (shown === null || total.formulas?.has(column) === true) return [];
       let [sum, count] = [0, 0];
       let best: number | null = null;
       for (let k = r - 1; k >= 0; k--) {
@@ -68,9 +69,13 @@ function sumsIn(rows: readonly Place[]): Sum[] {
   });
 }
 
+/** Where one cell of a row is. */
+export const atCell = (p: Place, column: number): string => p.ats?.[column] ?? p.at;
+
 /** Each total of a table that gave its sum before and does not now, by its place now. */
 export function unsummedIn(before: readonly Place[], after: readonly Place[]): Unsummed[] {
   const now = rowsOf(after);
+  const by = thousandsIn(before);
   return [...rowsOf(before)].flatMap(([table, was]) => {
     const is = now.get(table);
     if (is === undefined || is.map((r) => r.text).join("\n") === was.map((r) => r.text).join("\n")) return [];
@@ -93,7 +98,7 @@ export function unsummedIn(before: readonly Place[], after: readonly Place[]): U
       const sum = rows.reduce((t, r) => t + (amount(r.cells?.[s.column]) ?? 0), 0);
       return cents(sum) === cents(shown)
         ? []
-        : [{ place, shows: cell.trim(), adds: digitsLike(String(cents(Math.abs(sum)) / 100), cell.trim()), rows: [head, last] }];
+        : [{ place, column: s.column, shows: cell.trim(), adds: digitsLike(String(cents(Math.abs(sum)) / 100), cell.trim(), by()), rows: [head, last] }];
     });
   });
 }

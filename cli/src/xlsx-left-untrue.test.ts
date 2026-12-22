@@ -45,7 +45,30 @@ async function left(file: string, part: string, from: string, to: string): Promi
   writeFileSync(path, text.replace(from, to));
   const saved = await runAo(["save", file], {});
   expect(saved.text).toContain("Saved Yard.xlsx");
-  return saved.text.split("\n").filter((l) => l.includes(" still stands in "));
+  return saved.text.split("\n").filter((l) => /still stands in|was the sum of|makes |the record of versions/u.test(l));
+}
+
+const DAY = { numFmt: "d mmm yyyy" };
+/** Sheet "Boats": hours of three skiffs at a price, each typed amount their product, under a typed sum; and a log of changes. */
+function boats(log: readonly (readonly [string, number, string])[] = []): string {
+  const s = new XSheet("Boats");
+  s.line(1, 1, [{ v: "Skiff" }, { v: "Hours" }, { v: "Price" }, { v: "Amount" }]);
+  [
+    ["Wherry", 12, 140],
+    ["Lugger", 8, 150],
+    ["Punt", 20, 95],
+  ].forEach(([name = "", h = 0, price = 0], k) =>
+    s.line(k + 2, 1, [{ v: name }, { v: h }, { v: price, s: MONEY }, { v: Number(h) * Number(price), s: MONEY }]),
+  );
+  s.line(5, 1, [{ v: "Total" }, { v: 40 }, null, { v: 4780, s: MONEY }]);
+  const sheets = [s];
+  if (log.length > 0) {
+    const l = new XSheet("Changes");
+    l.line(1, 1, [{ v: "Version" }, { v: "Date" }, { v: "What changed" }]);
+    log.forEach(([version, day, what], k) => l.line(k + 2, 1, [{ v: version }, { v: day, s: DAY }, { v: what }]));
+    sheets.push(l);
+  }
+  return written("Yard.xlsx", writeXlsx({ title: "Yard", sheets, names: [], date1904: false }));
 }
 
 describe("words that quote a workbook's figure", () => {
@@ -62,5 +85,46 @@ describe("words that quote a workbook's figure", () => {
     expect(await left(file, "sheets/Words.md", "A1: The yard", "insert 1 row after 0\nA1: Clay\nA2: The yard")).toEqual([]);
     const same = yard(["White clay took $6,150."]);
     expect((await left(same, "sheets/Clay.md", "$6,150", "$6,160")).filter((l) => l.startsWith('"$6,150"'))).toEqual([]);
+  });
+
+  it("are not named in the cells a merge covers, nor once for each cell of the row they stand in", async () => {
+    const s = new XSheet("Skiffs");
+    s.line(1, 1, [{ v: "Deck" }, { v: "Skiff" }, { v: "Hours" }]);
+    ["Wherry", "Lugger", "Punt"].forEach((v, k) => s.line(k + 2, 1, [{ v: "Fore" }, { v }, { v: k + 2 }]));
+    s.merges.push("A2:A4");
+    const file = written("Yard.xlsx", writeXlsx({ title: "Yard", sheets: [s], names: [], date1904: false }));
+    expect(await left(file, "sheets/Skiffs.md", "| Fore |", "| Bow |")).toEqual([]);
+  });
+});
+
+describe("a figure someone worked out and typed", () => {
+  it("is named where its row and its column no longer give it, with what they make now", async () => {
+    expect(await left(boats(), "sheets/Boats.md", "| 12 | $140 |", "| 14 | $140 |")).toEqual([
+      '"$1,680" in Boats!D2 ("Wherry | 14 | $140 | $1,680") was 12 times $140, and 14 times $140 makes $1,960. Write "$1,960" there, or put right what it is worked out from.',
+      '"40" in Boats!B5 ("Total | 40 | $4,780") was the sum of the rows from Boats!B2 to Boats!B4 and no longer is: they add up to 42. Write "42" there, or put right the row that is wrong.',
+    ]);
+  });
+
+  it("is not named where a save wrote all three, or a formula gives it", async () => {
+    const all = await left(boats(), "sheets/Boats.md", "| 20 | $95 | $1,900", "| 20 | $90 | $1,800");
+    expect(all.filter((l) => l.includes("times"))).toEqual([]);
+  });
+});
+
+describe("a sheet that logs a workbook's changes", () => {
+  const LOG = [
+    ["1.0", 43832, "First list"],
+    ["1.1", 43892, "Punt put in"],
+  ] as const;
+
+  it("is named by its newest row where a figure changed and it has none for that", async () => {
+    const lines = await left(boats(LOG), "sheets/Boats.md", "| 12 | $140 | $1,680", "| 10 | $168 | $1,680");
+    expect(lines.at(-1)).toBe(
+      'Changes!A3:C3 ("1.1 | 2 Mar 2020 | Punt put in"): the record of versions ends there, with no row for this work. Write one under it with the version, the date and what changed, or say in your reply that it has none.',
+    );
+  });
+
+  it("is not named where a cell that was empty got its first figure", async () => {
+    expect(await left(boats(LOG), "sheets/Boats.md", "| Total | 40 |  |", "| Total | 40 | $119.50 |")).toEqual([]);
   });
 });

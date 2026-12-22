@@ -108,6 +108,6 @@ export function wordUntrue(p: Paths, now: Files, said: string): (found: string) 
       unseenIn(new Uint8Array(readFileSync(p.file))).filter(
         (x) => unseen.includes(x.text) && !shown.includes(`"${x.text}"`),
       );
-    return untrueIn(wordPlaces(new Map(Object.entries(files))), after, left, today());
+    return untrueIn({ before: wordPlaces(new Map(Object.entries(files))), after }, left, today());
   };
 }

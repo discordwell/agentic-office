@@ -44,7 +44,7 @@ function referencesIn(text: string): Reference[] {
 
 /** A place's number: the one Word counts, or one typed before a heading's or a paragraph's words. */
 const numberOf = (p: Place): string | null =>
-  p.cells !== undefined || p.kind === "running" || p.kind === "unseen"
+  p.kind === "row" || p.kind === "running" || p.kind === "unseen"
     ? null
     : (p.mark ?? /^(\d+(?:\.\d+)*)(?:[.)]\s|(?<=\.\d+)\s|\s(?=\p{Lu}))/u.exec(p.text)?.[1] ?? null);
 

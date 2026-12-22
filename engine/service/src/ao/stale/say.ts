@@ -7,7 +7,8 @@ import { miscountedIn, type Miscounted } from "./counts.ts";
 import type { Place } from "./places.ts";
 import { astrayIn, type Astray } from "./pointers.ts";
 import { standingIn, type Left, type Standing } from "./standing.ts";
-import { unsummedIn, type Unsummed } from "./sums.ts";
+import { unmadeIn, type Unmade } from "./products.ts";
+import { atCell, unsummedIn, type Unsummed } from "./sums.ts";
 
 export interface Untrue {
   /** Stays while the fault does. */
@@ -44,8 +45,11 @@ export function snippet(text: string, at: number, length: number): string {
   return `${from > 0 ? "…" : ""}${cut.trim()}${to < line.length ? "…" : ""}`;
 }
 
-const where = (l: Pick<Left, "place" | "at" | "text">): string =>
-  `${l.place.at} ("${snippet(l.place.text, l.at, l.text.length)}")`;
+function where({ place, at, text }: Pick<Left, "place" | "at" | "text">, column: number | null = null): string {
+  // One cell of a row alone is told with what its row starts with.
+  const lead = place.label === undefined || place.label === "" ? "" : `${place.label} | `;
+  return `${column === null ? place.at : atCell(place, column)} ("${snippet(lead + place.text, lead.length + at, text.length)}")`;
+}
 const listed = (xs: readonly string[]): string =>
   xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs.at(-1) ?? ""}`;
 
@@ -110,12 +114,19 @@ function standingUntrue(group: readonly Standing[]): Untrue {
 
 const capital = (s: string): string => s.slice(0, 1).toUpperCase() + s.slice(1);
 
-function sumUntrue({ place, shows, adds, rows: [first, last] }: Unsummed): Untrue {
-  const at = where({ place, at: place.text.lastIndexOf(shows), text: shows });
-  const was = `was the sum of the rows from ${first.at} to ${last.at} and no longer is: they add up to ${adds}`;
+function sumUntrue({ place, column, shows, adds, rows: [first, last] }: Unsummed): Untrue {
+  const at = where({ place, at: place.text.lastIndexOf(shows), text: shows }, column);
+  const was = `was the sum of the rows from ${atCell(first, column)} to ${atCell(last, column)} and no longer is: they add up to ${adds}`;
   const fix = `Write "${adds}" there, or put right the row that is wrong`;
   const line = `"${shows}" in ${at} ${was}. ${fix}.`;
   return { key: `sum ${place.id} ${shows}`, at, seen: `"${shows}" ${was}`, fix, rank: 1, line };
+}
+
+function madeUntrue({ place, at: from, column, shows, was, now, makes }: Unmade): Untrue {
+  const at = where({ place, at: from, text: shows }, column);
+  const seen = was === now ? `was ${was}, which makes ${makes}` : `was ${was}, and ${now} makes ${makes}`;
+  const fix = `Write "${makes}" there, or put right what it is worked out from`;
+  return { key: `made ${place.id} ${column ?? from}`, at, seen: `"${shows}" ${seen}`, fix, rank: 1, line: `"${shows}" in ${at} ${seen}. ${fix}.` };
 }
 
 const NAMED = 60;
@@ -172,17 +183,27 @@ function behindUntrue({ place, kind, version, down }: Behind): Untrue {
   return { key: `behind ${place.id} ${version ?? ""}`, at, seen, fix, rank: 2, line: `${at}: ${seen}. ${fix}.` };
 }
 
-/** What the changes from `before` to `after`, the file's places then and now, left untrue in it. `today`: YYYY-MM-DD. */
+/** The places of a file before the work and after it. */
+export interface Both {
+  readonly before: readonly Place[];
+  readonly after: readonly Place[];
+}
+
+/**
+ * What the changes from `before` to `after` left untrue in a file. `today`: YYYY-MM-DD; `rows`: its tables' whole rows,
+ * where the places give a table's cells one by one.
+ */
 export function untrueIn(
-  before: readonly Place[],
-  after: readonly Place[],
+  { before, after, rows = { before, after } }: Both & { readonly rows?: Both },
   unseen: () => readonly Place[],
   today: string,
 ): Untrue[] {
   const changes = changesOf(before, after);
   const behind = behindIn(before, after, changes, today);
   return [
-    ...unsummedIn(before, after).map(sumUntrue),
+    ...unmadeIn(before, after).map(madeUntrue),
+    ...(rows.before === before ? [] : unmadeIn(rows.before, rows.after).map(madeUntrue)),
+    ...unsummedIn(rows.before, rows.after).map(sumUntrue),
     ...together(standingIn(before, after, changes, unseen)).map(standingUntrue),
     ...astrayUntrue(astrayIn(before, after)),
     ...miscountedIn(before, after).map(miscountedUntrue),

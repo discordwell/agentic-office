@@ -138,7 +138,7 @@ export function miscountedIn(before: readonly Place[], after: readonly Place[]):
     if (now === undefined || run.ids.length < 2 || now.ids.length < 2 || now.ids.length === run.ids.length) return [];
     return after.flatMap((p): Miscounted[] => {
       const was = had.get(p.id);
-      if (was === undefined || p.cells !== undefined || ids.has(p.id)) return [];
+      if (was === undefined || p.kind === "row" || ids.has(p.id)) return [];
       const old = countsIn(was).map((c) => `${c.n} ${c.of.join(" ")}`);
       return countsIn(p).flatMap((c): Miscounted[] => {
         const same = old.includes(`${c.n} ${c.of.join(" ")}`);

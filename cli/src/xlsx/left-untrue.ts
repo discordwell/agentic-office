@@ -32,7 +32,6 @@ export function bookUntrue(
   return leftUntrue(p, { version, found: () => version }, env, (found) => {
     const bytes = found === version ? null : keptBytes(p, found as VersionId);
     const opened = bytes === null ? was : modelOf(bytes);
-    const { before, after } = bookPlaces(bookOf(typeof opened === "string" ? was : opened), bookOf(now));
-    return untrueIn(before, after, () => [], today());
+    return untrueIn(bookPlaces(bookOf(typeof opened === "string" ? was : opened), bookOf(now)), () => [], today());
   });
 }
