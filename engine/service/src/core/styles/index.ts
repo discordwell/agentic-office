@@ -66,6 +66,8 @@ export {
   EMPTY_SHEET,
   headingLevel,
   nextStyle,
+  normalLeftOut,
+  paragraphStyleId,
   paragraphStyleName,
   readNumPr,
   readStyles,

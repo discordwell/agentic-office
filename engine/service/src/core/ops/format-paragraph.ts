@@ -6,19 +6,18 @@
 import type { ParaSetEffect, RefusalReason } from "@agentic-office/contracts";
 import type { SetParagraph } from "@agentic-office/types";
 import type { Inherited, ParaSet } from "../revisions/write/para.ts";
-import type { RunFace } from "../styles/style-run.ts";
 import {
   borderOf,
   cellParaProps,
-  effectiveProps,
   holds,
   mergePara,
+  normalLeftOut,
   ownLeft,
+  paragraphStyleId,
   paragraphStyleName,
   styleParaProps,
   styleStops,
   type ParaProps,
-  type RunProps,
   type StyleSheet,
 } from "../styles/index.ts";
 import {
@@ -33,6 +32,7 @@ import {
 } from "../wml/index.ts";
 import { slotsInUse } from "../constructs/marked.ts";
 import { viewOf } from "../projection/view.ts";
+import { countOf, FACE, faceWithoutStyle, ownFace, styleFace, styleNotDefined } from "./style-face.ts";
 import { styleLanguage } from "./style-language.ts";
 import { paraFacts } from "./format-facts.ts";
 import { formatPlan, type FormatPlan } from "./format-plan.ts";
@@ -173,101 +173,6 @@ const colorWithoutBorder = (index: number): RefusalReason => ({
   ],
 });
 
-/** The paragraphs of style `id` among `blocks`, in cells too; one with no style has the default style. */
-function count(blocks: readonly WBlock[], id: string, sheet: StyleSheet): number {
-  let n = 0;
-  for (const b of blocks)
-    if (b.k === "p") n += (b.styleId ?? sheet.defaultParagraph) === id ? 1 : 0;
-    else if (b.k === "sdt") n += count(b.blocks, id, sheet);
-    else for (const r of b.rows) for (const c of r.cells) n += count(c.blocks, id, sheet);
-  return n;
-}
-
-/** A face is a style's: a paragraph's own font is run formatting, which a run format sets. */
-const faceWithoutStyle = (index: number, field: string): RefusalReason => ({
-  code: "invalid_input",
-  issues: [
-    {
-      path: `ops[${index}].${field}`,
-      problem: `${field} without toStyle`,
-      expected: "toStyle: true, so the paragraph's style takes the face",
-      didYouMean: null,
-    },
-  ],
-});
-
-/** The face fields an op names: font, size, colour, bold, italic, and the style's own languages. */
-const FACE = ["font", "size", "color", "bold", "italic", "language"] as const;
-
-/** "Calibri 11 pt": a face as a note says it, with the colour, bold and italic the op names. */
-function faceText(p: RunProps, op: SetParagraph): string {
-  const color =
-    p.color === undefined || p.color === "auto" || p.color === "000000" ? "black" : p.color;
-  return [
-    ...(op.font === undefined && op.size === undefined
-      ? []
-      : [p.font ?? "", p.sz === undefined ? "" : `${Number(p.sz) / 2} pt`]),
-    op.color === undefined ? "" : `colour ${color}`,
-    op.bold === undefined ? "" : p.b === true ? "bold" : "not bold",
-    op.italic === undefined ? "" : p.i === true ? "italic" : "not italic",
-  ]
-    .filter((x) => x !== "")
-    .join(" ");
-}
-
-/**
- * The face the op gives style `id`, when it differs from the face the style has: the run properties to write, in the
- * file's half-points, and the note's words before and after; null when the op names no face or the style has it.
- */
-function styleFace(
-  sheet: StyleSheet,
-  id: string,
-  op: SetParagraph,
-): {
-  readonly run: RunFace;
-  readonly said: { readonly before: string; readonly after: string };
-} | null {
-  if (FACE.every((f) => f === "language" || op[f] === undefined)) return null;
-  const now = effectiveProps(sheet, id, null, {});
-  const half = op.size === undefined ? undefined : String(Math.round(op.size * 2));
-  const next: RunProps = {
-    ...now,
-    ...(op.font === undefined ? {} : { font: op.font }),
-    ...(half === undefined ? {} : { sz: half }),
-    ...(op.color === undefined ? {} : { color: op.color }),
-    ...(op.bold === undefined ? {} : { b: op.bold }),
-    ...(op.italic === undefined ? {} : { i: op.italic }),
-  };
-  const before = faceText(now, op);
-  const after = faceText(next, op);
-  if (before === after) return null;
-  const run: RunFace = {
-    ...(op.font === undefined ? {} : { font: op.font }),
-    ...(half === undefined ? {} : { size: half }),
-    ...(op.color === undefined ? {} : { color: op.color }),
-    ...(op.bold === undefined ? {} : { bold: op.bold }),
-    ...(op.italic === undefined ? {} : { italic: op.italic }),
-  };
-  return { run, said: { before, after } };
-}
-
-/** The paragraphs of style `id` whose runs set their own font or size, which a new face of the style leaves as is. */
-function ownFace(blocks: readonly WBlock[], id: string, sheet: StyleSheet): number {
-  let n = 0;
-  for (const b of blocks)
-    if (b.k === "p") {
-      const own = b.pieces.some(
-        (x) =>
-          x.k === "text" &&
-          x.text.trim() !== "" &&
-          (x.direct.font !== undefined || x.direct.sz !== undefined),
-      );
-      n += (b.styleId ?? sheet.defaultParagraph) === id && own ? 1 : 0;
-    } else if (b.k === "sdt") n += ownFace(b.blocks, id, sheet);
-    else for (const r of b.rows) for (const c of r.cells) n += ownFace(c.blocks, id, sheet);
-  return n;
-}
-
 const already = (index: number): RefusalReason => ({
   code: "no_change",
   index,
@@ -302,7 +207,7 @@ export function resolveParagraph(
 ): Found<FormatPlan> {
   const sheet = c.wdoc.sheet;
   const set = paraSet(op);
-  const style = p.styleId ?? sheet.defaultParagraph;
+  const style = paragraphStyleId(sheet, p.styleId);
   const styled = styleParaProps(sheet, style);
   const declared = (toStyle: boolean): ParaSetEffect => ({
     ...set,
@@ -330,21 +235,9 @@ export function resolveParagraph(
       }),
     };
   }
-  if (style === null || sheet.byId.get(style)?.type !== "paragraph")
-    return {
-      ok: false,
-      reason: {
-        code: "invalid_input",
-        issues: [
-          {
-            path: `ops[${index}].toStyle`,
-            problem: "the block has no paragraph style the document defines",
-            expected: "a block whose style the styles part defines",
-            didYouMean: null,
-          },
-        ],
-      },
-    };
+  const made = normalLeftOut(sheet, style);
+  if (made === null && sheet.byId.get(style)?.type !== "paragraph")
+    return { ok: false, reason: styleNotDefined(sheet, style, index) };
   const face = styleFace(sheet, style, op);
   const language =
     op.language === undefined
@@ -362,7 +255,7 @@ export function resolveParagraph(
   const body = c.wdoc.stories.find((s) => s.scope === "body")?.blocks ?? [];
   const margins = c.wdoc.stories
     .filter((s) => s.scope.startsWith("hdr") || s.scope.startsWith("ftr"))
-    .reduce((k, s) => k + count(s.blocks, style, sheet), 0);
+    .reduce((k, s) => k + countOf(s.blocks, style, sheet), 0);
   return {
     ok: true,
     value: formatPlan(op, index, t, n, p, {
@@ -373,7 +266,7 @@ export function resolveParagraph(
           style: paragraphStyleName(sheet, style),
           before: paraFacts(styled),
           after: paraFacts(applied(styled, set)),
-          paragraphs: count(body, style, sheet),
+          paragraphs: countOf(body, style, sheet),
           ...(margins === 0 ? {} : { margins }),
           ...(said.length === 0
             ? {}
@@ -387,6 +280,7 @@ export function resolveParagraph(
         },
       ],
       defines: [
+        ...(made === null ? [] : [{ k: "style" as const, id: style, xml: made }]),
         {
           k: "restyle",
           id: style,

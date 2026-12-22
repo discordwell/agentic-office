@@ -37,6 +37,7 @@ export interface StyleSheet {
   readonly defaults: RunProps;
   /** w:pPrDefault's paragraph properties. */
   readonly paraDefaults: ParaProps;
+  /** The style marked as the default; where none is, the one named Normal, which Word and LibreOffice then take. */
   readonly defaultParagraph: string | null;
   readonly defaultTable: string | null;
   readonly latent: LatentStyles;
@@ -104,6 +105,9 @@ function readStyle(n: Named, s: number): StyleDef | null {
   };
 }
 
+const NORMAL = "Normal";
+const isNormal = (name: string): boolean => name.toLowerCase() === NORMAL.toLowerCase();
+
 /** The styles part, with the theme's fonts and settings' theme font languages the sheet resolves fonts with. */
 export function readStyles(
   n: Named | null,
@@ -136,6 +140,8 @@ export function readStyles(
       if (s.type === "table") defaultTable ??= s.id;
     }
   }
+  defaultParagraph ??=
+    [...byId.values()].find((s) => s.type === "paragraph" && isNormal(s.name ?? s.id))?.id ?? null;
   return { byId, defaults, paraDefaults, defaultParagraph, defaultTable, latent, theme, fontLang };
 }
 
@@ -263,6 +269,19 @@ export function displayName(sheet: StyleSheet, id: string | null, fallback: stri
 /** The name of the paragraph style a paragraph has: its own, or the default paragraph style. */
 export function paragraphStyleName(sheet: StyleSheet, id: string | null): string {
   return displayName(sheet, id ?? sheet.defaultParagraph, "Normal");
+}
+
+/** The id of the paragraph style a paragraph has: its own, else the default one, else the Normal the file leaves out. */
+export const paragraphStyleId = (sheet: StyleSheet, id: string | null): string =>
+  id ?? sheet.defaultParagraph ?? NORMAL;
+
+/**
+ * The w:style of the Normal a styles part leaves out, as other programs write files; null where the part has a default
+ * paragraph style, or `id` is another style. Its look is the document's defaults, which its lines have without it.
+ */
+export function normalLeftOut(sheet: StyleSheet, id: string): string | null {
+  if (id !== NORMAL || sheet.defaultParagraph !== null || sheet.byId.has(id)) return null;
+  return `<w:style w:type="paragraph" w:default="1" w:styleId="${NORMAL}"><w:name w:val="${NORMAL}"/><w:qFormat/></w:style>`;
 }
 
 /** The name of a table's style: its own, or the default table style. */

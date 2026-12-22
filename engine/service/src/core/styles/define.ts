@@ -16,7 +16,7 @@ import {
 } from "../opc/index.ts";
 import { withParagraph, type Inherited, type ParaSet } from "../revisions/write/para.ts";
 import { wAt } from "../revisions/write/xml.ts";
-import { attr, child, children, type Named } from "../wml/names.ts";
+import { attr, child, children, nameElements, type Named } from "../wml/names.ts";
 import { namedPart, related } from "../wml/stories.ts";
 import {
   elementRange,
@@ -24,6 +24,7 @@ import {
   prefixOf,
   spliceXml,
   tagName,
+  tokenizeXml,
   type XmlSplice,
 } from "../xml/index.ts";
 import { languageSplices, type LanguageChange, type Unmark } from "./language.ts";
@@ -293,6 +294,16 @@ function stylesEdit(
   return { ok: true, edit: { part, text: spliceXml(n.t.source, splices) } };
 }
 
+/** A style this batch adds, written with the w prefix, with the change the batch makes to it; null if it is not XML. */
+function changed(style: string, change: Parameters<typeof restyleSplices>[2]): string | null {
+  const read = tokenizeXml(`<w:styles xmlns:w="${W_NS}">${style}</w:styles>`);
+  if (!read.ok) return null;
+  const n = nameElements(read.tokens);
+  const el = child(n, n.t.root, "w:style");
+  const text = spliceXml(n.t.source, restyleSplices(n, el, change));
+  return text.slice(text.indexOf(">") + 1, text.lastIndexOf("</"));
+}
+
 /** The part edits that write every definition the batch's formats added, each once. */
 export function definitionEdits(doc: OpenDocument, defs: readonly Definition[]): DefinitionEdits {
   const styles = new Map<string, string>();
@@ -314,6 +325,14 @@ export function definitionEdits(doc: OpenDocument, defs: readonly Definition[]):
       });
     } else if (d.k === "levels") levels.push(d);
     else lists.set(d.numId, d);
+  for (const [id, style] of styles) {
+    const change = restyles.get(id);
+    if (change === undefined) continue;
+    const made = changed(style, change);
+    if (made === null) return { ok: false, id: `the new style ${id} is not XML` };
+    styles.set(id, made);
+    restyles.delete(id);
+  }
   const edits: PartText[] = [];
   const fresh: FreshPart[] = [];
   for (const made of [
