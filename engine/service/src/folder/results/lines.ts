@@ -43,6 +43,7 @@ import { cellLines } from "./cell-words.ts";
 import { commentWords, isCommentOp } from "./comment-words.ts";
 import { excerpts, withNoteMarks, type Excerpt } from "./excerpts.ts";
 import { faceSaid, shortWords } from "./face-words.ts";
+import { filledLooks } from "./filled.ts";
 import { ownLook } from "./new-look.ts";
 
 /** Headers and footers a section took as its own, in a receipt's words, which send the agent to their lines. */
@@ -254,6 +255,15 @@ export function decidedLines(
   });
 }
 
+/** The look a format op gives its words: "made bold, Arial, 9 pt". */
+function madeWords(op: DocOp): string {
+  if (op.op !== "format_runs") return "";
+  const set = (["bold", "italic", "underline", "strike"] as const).flatMap((m) =>
+    op[m] === undefined ? [] : [`${op[m] ? "" : "not "}${m}`],
+  );
+  return `made ${[...set, ...(op.script === undefined ? [] : [op.script]), ...faceSaid(op)].join(", ")}`;
+}
+
 function wordsOf(op: Worded): string {
   if (isCommentOp(op)) return commentWords(op);
   switch (op.op) {
@@ -270,14 +280,9 @@ function wordsOf(op: Worded): string {
     case "format_runs": {
       if (op.clear === true && op.expect === undefined)
         return "hand-set fonts, sizes and colours cleared";
-      const set = (["bold", "italic", "underline", "strike"] as const).flatMap((m) =>
-        op[m] === undefined ? [] : [`${op[m] ? "" : "not "}${m}`],
-      );
-      const face = faceSaid(op);
-      const words = [...set, ...(op.script === undefined ? [] : [op.script]), ...face];
       // A face set on a line's words names them in part: a whole line's words would fill the receipt.
-      const what = face.length === 0 ? op.expect : shortWords(op.expect);
-      return `${what === undefined ? "the line" : `"${what}"`} made ${words.join(", ")}`;
+      const what = faceSaid(op).length === 0 ? op.expect : shortWords(op.expect);
+      return `${what === undefined ? "the line" : `"${what}"`} ${madeWords(op)}`;
     }
     case "set_link":
       return op.target === null
@@ -511,8 +516,33 @@ function deletedText(base: FolderBase, a: AnchorId): string {
   return b.kind === "opaque" ? `the ${b.description}` : "";
 }
 
+/**
+ * The receipt's lines of the changes `done`, in order. The look of the words typed into an empty cell stands on the
+ * line that says them (filled.ts).
+ */
+export function changesLines(
+  f: LineFacts,
+  changes: readonly FolderChange[],
+  done: (k: number) => boolean = () => true,
+): ChangeLine[] {
+  const looks = filledLooks(f.base, changes, done);
+  const made = (cell: AnchorId): string =>
+    [...looks]
+      .filter(([, a]) => a === cell)
+      .flatMap(([k]) => {
+        const c = changes[k];
+        return c?.c === "format" ? c.ops.map((op) => `${madeWords(op)}${asCells(f.base, op)}`) : [];
+      })
+      .join(", ");
+  return changes.flatMap((c, k) => {
+    if (!done(k) || looks.has(k)) return [];
+    const look = c.c === "text" ? made(c.anchor) : "";
+    return changeLines(f, c, k).map((l) => (l.k === "text" && look !== "" ? { ...l, made: look } : l));
+  });
+}
+
 /** The receipt's lines of one change. */
-export function changeLines(f: LineFacts, c: FolderChange, k: number): ChangeLine[] {
+function changeLines(f: LineFacts, c: FolderChange, k: number): ChangeLine[] {
   switch (c.c) {
     case "text":
       return [textLine(f, c, k)];

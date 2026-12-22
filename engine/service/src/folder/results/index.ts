@@ -25,7 +25,7 @@ import { remarked } from "../docx/note-marks.ts";
 import { lineOf } from "../docx/plan/lines.ts";
 import { unshownOf, wholeSpans } from "./after.ts";
 import { heldPast } from "./held-past.ts";
-import { changeLines, decidedLines, refitLines, type LineFacts } from "./lines.ts";
+import { changesLines, decidedLines, refitLines, type LineFacts } from "./lines.ts";
 import { unchangedOf } from "./unchanged.ts";
 
 export { atomName, keptOf } from "./lines.ts";
@@ -311,7 +311,7 @@ function appliedReport(f: SaveFacts, r: Extract<SaveResult, { outcome: "applied"
     ...w.form,
     author: w.author,
     kinds: w.kinds,
-    lines: [...f.changes.flatMap((c, k) => changeLines(w.facts, c, k)), ...refit],
+    lines: [...changesLines(w.facts, f.changes), ...refit],
     marks: r.notes.flatMap((n) => (n.note === "marks_given" ? [n] : [])),
     notes: r.notes,
     looks: looksOf(r.receipts, f.base),
@@ -410,10 +410,7 @@ function partialReport(f: SaveFacts, r: Extract<SaveResult, { outcome: "partial"
     ...w.form,
     author: w.author,
     kinds: w.kinds,
-    lines: [
-      ...f.changes.flatMap((c, k) => (done.has(k) ? changeLines(w.facts, c, k) : [])),
-      ...refit,
-    ],
+    lines: [...changesLines(w.facts, f.changes, (k) => done.has(k)), ...refit],
     notes: r.notes,
     looks: looksOf(r.receipts, f.base),
     rewritten: w.rewritten,

@@ -277,7 +277,7 @@ function changeText(c: Shown): string {
       ...(off === null ? [] : [`moved ${quoted(off.words)} to ${newLines(off)}`]),
     ].join(", ");
     const gone = c.objects.length === 0 ? "" : ` (deleted ${c.objects.join(", ")})`;
-    return `${lineRef(c.at)}${under}: ${spans}${gone}`;
+    return `${lineRef(c.at)}${under}: ${spans}${c.made === undefined ? "" : ` ${c.made}`}${gone}`;
   }
   if (c.k === "deleted") {
     const gone = c.objects.length === 0 ? "" : `, and with it ${c.objects.join(", ")}`;

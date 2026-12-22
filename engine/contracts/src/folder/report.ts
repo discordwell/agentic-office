@@ -30,6 +30,8 @@ export type ChangeLine =
       readonly kept: readonly string[];
       /** The objects the change deleted, as a receipt names them: "⟦picture⟧". */
       readonly objects: readonly string[];
+      /** The look the words typed into an empty cell got: "made Arial, 9 pt, as the cells around it". */
+      readonly made?: string;
     }
   | {
       readonly k: "deleted";
