@@ -10,6 +10,7 @@ import type { SheetEdit } from "../xlsx/edits.ts";
 import { blankFindings } from "./book-blanks.ts";
 import { editsOf } from "./book-edits.ts";
 import { colsNow, rowsNow, type RowMap } from "./book-rows.ts";
+import { settingsLeft } from "./book-settings.ts";
 import { shiftedIn, stuckFormulas, type Sheets } from "./book-shifted.ts";
 import { bookHolding, sheetsNow, type BookRead } from "./book-things.ts";
 import { cellFindings, staleFindings, valueless, type Worked } from "./book-values.ts";
@@ -102,6 +103,7 @@ export function bookChange(was: BookRead, now: BookRead, joined = false): BookCh
     findings: [
       ...opensFindings(was, now),
       ...shiftedIn(x, reader(was.model)),
+      ...settingsLeft(x),
       ...gone(was, now, still, joined),
       ...chartFindings(was.doc, now.doc),
       ...cellFindings(x, now.model),
