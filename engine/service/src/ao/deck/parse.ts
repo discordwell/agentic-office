@@ -15,6 +15,7 @@ import { boxLines, draftPara, noteLines, type DraftPara } from "./marks.ts";
 import { underBlocks, type Line } from "./new-lines.ts";
 import { allPieces } from "./tree.ts";
 import type {
+  CellNode,
   FlagNode,
   HeadNode,
   ItemNode,
@@ -92,6 +93,10 @@ function flag(draft: Draft, l: Line, d: number): void {
   draft.flags.push({ text: l.s, line: l.n, paragraph: under });
 }
 
+/** Whether a line under the first row of a table typed new is the rule Markdown has there, `| --- | :-: |`, and no row. */
+const isHeadRule = (rows: readonly RowNode[], cells: readonly CellNode[]): boolean =>
+  rows.length === 1 && (rows[0]?.cells ?? []).every((c) => c.anchor === null) && cells.length > 0 && cells.every((c) => /^ *(?::?-{3,}:?|:-+:?|-+:) *$/u.test(c.text));
+
 /** One child line of a piece at depth d; returns how many lines it took (a member takes its own children). */
 function child(draft: Draft, lines: readonly Line[], k: number, d: number, known: Known): number {
   const l = lines[k];
@@ -113,7 +118,8 @@ function child(draft: Draft, lines: readonly Line[], k: number, d: number, known
     return 1;
   }
   if (l.s.startsWith("|")) {
-    draft.rows.push({ cells: unescapeCells(l.s), line: l.n });
+    const cells = unescapeCells(l.s);
+    if (!isHeadRule(draft.rows, cells)) draft.rows.push({ cells, line: l.n });
     return 1;
   }
   if (draft.chart !== null && l.depth === d + 1 && chartLine(draft.chart, l)) return 1;
