@@ -182,7 +182,7 @@ describe("a sheet copied by its line in book.md", () => {
     expect(june).toContain("A1: June hires");
     expect(june).toContain("5 | 2026-06-02 | Punt | 8 | 12.00 | → 9.60 | → 86.40");
     expect(june).toContain("6 | 2026-04-02 | Skiff | 9 |");
-    expect(read(now, "sheets/Year.md")).toContain("4 | May | =May!F9 → 75.6");
+    expect(read(now, "sheets/Year.md")).toContain("4 | May | =May!F9 → $76");
     expect(read(now, "sheets/April.md")).toContain("A1: April hires");
   });
 
