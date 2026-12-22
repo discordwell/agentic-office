@@ -72,7 +72,14 @@ function numbersByPara(state: DocState): Map<number, readonly string[]> {
   return out;
 }
 
-/** By bookmark name, what the bookmark stands for: the body paragraph that holds its start, or the next one. */
+/** Whether a pending deletion takes paragraph `p`'s mark. */
+const markDeleted = (n: Named, p: number): boolean =>
+  child(n, child(n, child(n, p, "w:pPr"), "w:rPr"), "w:del") >= 0;
+
+/**
+ * By bookmark name, what the bookmark stands for: the body paragraph that holds its start, or the next one; none for
+ * one struck with its words and its paragraph.
+ */
 function targets(state: DocState): ReadonlyMap<string, Target> {
   const n = viewOf(state.doc).wdoc.stories.find((s) => s.scope === "body")?.named;
   const out = new Map<string, Target>();
@@ -89,6 +96,7 @@ function targets(state: DocState): ReadonlyMap<string, Target> {
     const para = paraAt(n, i);
     const at = moved.get(para) ?? para;
     const end = ends.get(attr(n, i, "w", "id") ?? "") ?? -1;
+    if (markDeleted(n, para) && end > i && textBetween(n, i, end) === "") continue;
     const whole = at === para && end > i && paraAt(n, end) === para;
     out.set(name, {
       numbers: numbers.get(at) ?? [],

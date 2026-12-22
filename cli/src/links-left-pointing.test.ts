@@ -56,6 +56,15 @@ describe.each([
     expect(told).toEqual([expect.stringContaining("its ⟦field REF⟧ points at what this save took out")]);
   });
 
+  it("does not say that a number changed where a field shows the words it took out", async () => {
+    const file = wordFile("Tides.docx", [TIDE, para(run("As said: "), field("REF tide \\h", "High water is at noon."))].join(""));
+    await runAo(["open", file], {});
+    editBody(file, ([, ...rest]) => rest);
+    const out = await runAo(["save", file, ...flags], {});
+    expect(out.text).toContain("its ⟦field REF⟧ points at what this save took out");
+    expect(out.text).not.toContain("numbers changed");
+  });
+
   it("names two links on a line together", async () => {
     const p = para(run("See "), link("tide", "the tide"), run(" and "), link("ebb", "the ebb"), run("."));
     expect(await left([p], flags, without("High water", "Low water"))).toEqual([
