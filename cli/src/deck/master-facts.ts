@@ -4,7 +4,7 @@
 import type { AnchorId, Box } from "@agentic-office/types";
 import { masterPieces, plainText, type MasterPiece } from "@agentic-office/service/core/pieces";
 import type { DeckModel, MasterModel, PieceModel, SlideModel } from "@agentic-office/service/core/pml";
-import type { InchBox } from "@agentic-office/service/ao/deck";
+import type { FolderDeck, InchBox } from "@agentic-office/service/ao/deck";
 import { inches, offered, type Offered } from "./master-room.ts";
 import { drawsMaster, seenOf, type Seen, type SeenCtx } from "./master-seen.ts";
 
@@ -141,5 +141,17 @@ export function masterFacts(deck: DeckModel, c: SeenCtx): MasterFacts {
     idle: deck.masters.filter((m) => !used.has(m.part)).map((m) => m.label),
     labels: deck.masters.map((m) => m.label),
     free: offered(deck, deck.masters, c.fits, EXAMPLE),
+  };
+}
+
+/** The projection with the slides and layouts that draw none of the pieces their master has marked so. */
+export function withHidden(x: FolderDeck, f: MasterFacts): FolderDeck {
+  const hidden = f.used.flatMap((b) => (b.pieces.length + f.shared.length === 0 ? [] : b.hidden));
+  if (hidden.length === 0) return x;
+  const slides = new Set(hidden.flatMap((h) => h.slides));
+  return {
+    ...x,
+    slides: x.slides.map((s) => (slides.has(s.number) ? { ...s, hidesMaster: true } : s)),
+    hiding: hidden.flatMap((h) => h.layout ?? []),
   };
 }

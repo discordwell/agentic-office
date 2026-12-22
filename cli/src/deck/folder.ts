@@ -24,7 +24,7 @@ import { isScratch } from "../working.ts";
 import { footFacts, type FootFacts } from "./foot-told.ts";
 import { deckGuide } from "./guide.ts";
 import type { MastersBase } from "./diff-master.ts";
-import type { MasterFacts } from "./master-facts.ts";
+import { withHidden, type MasterFacts } from "./master-facts.ts";
 import { MASTER_MD, masterText } from "./master-text.ts";
 import type { OversAtOpen } from "./onto-nothing.ts";
 import type { UsualBack } from "./usual-colours.ts";
@@ -196,7 +196,8 @@ const mastersBase = (f: MasterFacts): MastersBase => ({
   ),
 });
 
-export function layoutOf(version: string, x: FolderDeck, laid: LaidWith): Layout {
+export function layoutOf(version: string, deck: FolderDeck, laid: LaidWith): Layout {
+  const x = withHidden(deck, laid.masters);
   const of = x.slides.length;
   const w: Walked = { pieces: [], names: [], bullets: [] };
   for (const s of x.slides) {

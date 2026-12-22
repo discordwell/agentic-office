@@ -49,12 +49,19 @@ export interface FolderSlide extends SlideView {
   readonly pieces: readonly FolderPiece[];
   readonly slideFlags?: readonly string[];
   readonly places?: readonly PlaceClass[];
+  /** It draws none of the pieces its master has. */
+  readonly hidesMaster?: boolean;
 }
 
 /** The projection as the folder lays it out. */
 export interface FolderDeck extends DeckProjection {
   readonly slides: readonly FolderSlide[];
+  /** The layouts whose slides draw none of the pieces their master has, by name. */
+  readonly hiding?: readonly string[];
 }
+
+/** What a slide's first line and theme.md's line of a layout say where the master's pieces are hidden. */
+export const HIDES_MASTER = "hides the master's pieces";
 
 export const inch = (e: number): string => (e / 914_400).toFixed(2);
 const pad = (depth: number): string => "  ".repeat(depth);
@@ -295,13 +302,14 @@ export function piecesByAnchor(
   return out;
 }
 
-export function slideHeadLine(s: SlideView): string {
+export function slideHeadLine(s: FolderSlide): string {
   return [
     `# {${s.anchor}} slide ${s.number}`,
     `layout "${s.layout}"`,
     ...(s.section === null ? [] : [`section "${s.section}"`]),
     ...(s.hidden ? ["hidden"] : []),
     ...(s.transition === null ? [] : [`transition ${s.transition}`]),
+    ...(s.hidesMaster === true ? [HIDES_MASTER] : []),
   ].join(" · ");
 }
 

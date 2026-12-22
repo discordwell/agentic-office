@@ -4,7 +4,7 @@
 // layout with its placeholders.
 import type { DeckHeader, DeckProjection } from "@agentic-office/contracts";
 import { footLines } from "./foot.ts";
-import { flagCount, oneLine, slidePath, type FolderDeck } from "./render.ts";
+import { flagCount, HIDES_MASTER, oneLine, slidePath, type FolderDeck } from "./render.ts";
 import { widthsSaid } from "./runs.ts";
 
 const plural = (n: number, one: string): string => `${n} ${one}${n === 1 ? "" : "s"}`;
@@ -66,7 +66,7 @@ const face = (f: DeckHeader["themes"][number]["heading"]): string =>
     ? f.name
     : `${f.name} (drawn here with ${f.drawnWith}, ${widthsSaid(f.status, f.drawnWith)})`;
 
-export function themeText(x: DeckProjection): string {
+export function themeText(x: FolderDeck): string {
   const h = x.header;
   const lines: string[] = [
     "# The deck's look (a save writes a change to a theme's colours line; the rest is read only)",
@@ -93,7 +93,7 @@ export function themeText(x: DeckProjection): string {
     "Layouts, each with the placeholders a slide's lines name (a new slide or a changed layout names one):",
     ...h.layouts.map(
       (l) =>
-        `- "${l.name}": ${l.placeholders.length === 0 ? "no placeholders" : l.placeholders.join(", ")} · ${l.slides === 0 ? "no slide uses it" : `${plural(l.slides, "slide")}`}${l.use === undefined ? "" : ` · ${l.use}`}`,
+        `- "${l.name}": ${l.placeholders.length === 0 ? "no placeholders" : l.placeholders.join(", ")} · ${l.slides === 0 ? "no slide uses it" : `${plural(l.slides, "slide")}`}${l.use === undefined ? "" : ` · ${l.use}`}${x.hiding?.includes(l.name) === true ? ` · ${HIDES_MASTER}` : ""}`,
     ),
   );
   if (h.otherLayouts > 0) lines.push(`- and ${plural(h.otherLayouts, "other layout")}`);
