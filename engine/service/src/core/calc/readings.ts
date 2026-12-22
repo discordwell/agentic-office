@@ -84,8 +84,10 @@ function packageOf(
   const nth = new Map<string, number>();
   const where = new Map<string, string>();
   for (const p of d.probes) {
-    const k = nth.get(keyOf(p.cell.at)) ?? 0;
-    nth.set(keyOf(p.cell.at), k + 1);
+    // Cells at one address of several sheets take a probe's sheet each, as a second probe of one cell does.
+    const address = `${p.cell.at.row},${p.cell.at.col}`;
+    const k = nth.get(address) ?? 0;
+    nth.set(address, k + 1);
     let name = `ao probe ${k + 1}`;
     while (taken.has(name.toLowerCase())) name = `${name}'`;
     const sheet = (probes[k] ??= { name, key: (top + k + 1) as SheetKey, cells: [] });
