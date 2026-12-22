@@ -31,7 +31,7 @@ import { markupIn } from "./text.ts";
 import { PARAGRAPH_BREAK } from "./diff.ts";
 import { copiesOf, type FieldCopy } from "./field-copy.ts";
 import { rewrittenIn } from "./rewritten.ts";
-import { tabLook, typedNumber, usualLook, type UsualLook } from "./usual.ts";
+import { ownLevel, tabLook, typedNumber, usualLook, type UsualLook } from "./usual.ts";
 import { anchorAtPath, notText, placeBefore, type Place } from "./place.ts";
 import { heldBreak, type HeldBreak } from "./held-break.ts";
 import { breaksAt } from "./section.ts";
@@ -192,12 +192,14 @@ function likeOf(
   if (b.source.para.numPr !== null || (block.copy === true && like !== undefined))
     return found({ like: b.source.para, anchor, style: shown });
   const own = b.source.para.styleId ?? sheet.defaultParagraph;
+  const look = usual(own);
+  const level = like === undefined ? "" : ownLevel(c.wdoc, spot.part, b.source.para);
   return found({
     like: null,
     anchor,
     style: shown,
     next: own === sheet.defaultParagraph ? null : own,
-    look: usual(own),
+    look: { ...look, pPr: `${look.pPr}${level}` },
   });
 }
 

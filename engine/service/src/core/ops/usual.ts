@@ -151,6 +151,15 @@ function usual(
   return (above ?? [...tied].sort((a, b) => a.at - b.at)[0])?.els ?? [];
 }
 
+/** The outline level a heading states on its own paragraph, which no style gives a copy, as markup; "" for none. */
+export function ownLevel(wdoc: WDoc, part: PartName, para: WPara): string {
+  const n = wdoc.stories.find((s) => s.part === part)?.named;
+  if (n === undefined || para.outlineLvl === null) return "";
+  return picked(n, child(n, para.at, "w:pPr"), ["w:outlineLvl"])
+    .map((el) => source(n, el))
+    .join("");
+}
+
 const pt = (twips: string): string => `${Math.round(Number(twips) / 2) / 10} pt`;
 const ALIGN: Readonly<Record<string, string>> = {
   center: "centered",
