@@ -133,8 +133,14 @@ function acrossOf(
   return out;
 }
 
-/** The rows of each page down: rows at their heights, title rows again atop every later page. */
-function downOf(sheet: SheetModel, bottom: number, room: number, scale: number): Span[] {
+/** The rows printed, first to last. */
+type Rows = readonly [number, number];
+
+/**
+ * The rows of each page down: rows at their heights, title rows again atop every later page, and atop the first where
+ * a print area starts below them.
+ */
+function downOf(sheet: SheetModel, [top, bottom]: Rows, room: number, scale: number): Span[] {
   const height = (r: number): number => {
     const row = sheet.rows.get(r);
     return row?.hidden === true ? 0 : ((row?.size ?? ROW_PT) * ROW_SHARE * scale) / 100;
@@ -142,9 +148,9 @@ function downOf(sheet: SheetModel, bottom: number, room: number, scale: number):
   const t = sheet.print.titleRows;
   let titles = 0;
   if (t !== null) for (let r = t.first; r <= t.last; r++) titles += height(r);
-  const pages: Span[] = [{ first: 1, last: 1 }];
-  let used = 0;
-  for (let r = 1; r <= bottom; r++) {
+  const pages: Span[] = [{ first: top, last: top }];
+  let used = t !== null && t.last < top ? titles : 0;
+  for (let r = top; r <= bottom; r++) {
     const h = height(r);
     const page = pages.at(-1) ?? { first: r, last: r };
     if (used + h > room + 0.01 && r > page.first) {
@@ -172,9 +178,9 @@ function largest(most: number, fits: (scale: number) => boolean): number {
  * The most a sheet's rows let it print at: its own scale, or for one fitted to pages 100% or the percent at which its
  * rows keep to the pages down it is fitted to.
  */
-function mostOf(sheet: SheetModel, bottom: number, room: number): number {
+function mostOf(sheet: SheetModel, rows: Rows, room: number): number {
   const { tall } = sheet.print.page;
-  if (tall !== null) return largest(100, (scale) => downOf(sheet, bottom, room, scale).length <= tall);
+  if (tall !== null) return largest(100, (scale) => downOf(sheet, rows, room, scale).length <= tall);
   return fitsPages(sheet.print) ? 100 : (sheet.paper.scale ?? 100);
 }
 
@@ -200,7 +206,7 @@ export function pagesAcross(
   const room = pageOf(sheet);
   const ext = extentOf(model, sheet);
   const span = [Math.min(left, ext.left), Math.max(right, ext.right)] as const;
-  const { across } = widthOf(sheet, span, room.w, mostOf(sheet, ext.bottom, room.h));
+  const { across } = widthOf(sheet, span, room.w, mostOf(sheet, [ext.top, ext.bottom], room.h));
   const at = (col: number): number => across.findIndex((p) => col >= p.first && col <= p.last) + 1;
   const out: number[] = [];
   for (let p = at(left); p <= at(right); p++) out.push(p);
@@ -232,7 +238,8 @@ function widthOf(
 export function printEstimate(model: WorkbookModel, sheet: SheetModel): PrintEstimate {
   const room = pageOf(sheet);
   const ext = extentOf(model, sheet);
-  const most = mostOf(sheet, ext.bottom, room.h);
+  const rows: Rows = [ext.top, ext.bottom];
+  const most = mostOf(sheet, rows, room.h);
   const wide = widthOf(sheet, [ext.left, ext.right], room.w, most);
   const across = wide.across;
   const bare = widthOf(sheet, [ext.left, ext.bare], room.w, most);
@@ -241,19 +248,19 @@ export function printEstimate(model: WorkbookModel, sheet: SheetModel): PrintEst
     const w = widthOf(sheet, [ext.left, x.to], room.w, most);
     return w.scale !== bare.scale || w.across.length !== bare.across.length;
   };
-  const macDown = downOf(sheet, ext.bottom, room.h, wide.scale);
+  const macDown = downOf(sheet, rows, room.h, wide.scale);
   const narrow = sheet.print.fitWidth
     ? widthOf(sheet, [ext.left, ext.right], room.w, most, NARROW_DIGIT_PX).scale
     : wide.scale;
-  const narrowDown = downOf(sheet, ext.bottom, room.h, narrow);
+  const narrowDown = downOf(sheet, rows, room.h, narrow);
   const taller = narrowDown.length > macDown.length;
   const [scale, rowsDown] = taller ? [narrow, narrowDown] : [wide.scale, macDown];
   const down = rowsDown.length;
   const last = rowsDown.at(-1);
   const lastRows = last === undefined ? 0 : last.last - last.first + 1;
   const shown = lastShown(model, sheet, ext.bottom);
-  const shownDown = downOf(sheet, Math.max(1, shown), room.h, scale).length;
-  const blank = down > shownDown ? { first: shown + 1, page: shownDown + 1 } : null;
+  const shownDown = downOf(sheet, [ext.top, Math.max(ext.top, shown)], room.h, scale).length;
+  const blank = down > shownDown ? { first: Math.max(ext.top, shown + 1), page: shownDown + 1 } : null;
   const pageAcross = (col: number): number =>
     across.findIndex((p) => col >= p.first && col <= p.last) + 1;
   const pageDown = (row: number): number =>
@@ -269,14 +276,14 @@ export function printEstimate(model: WorkbookModel, sheet: SheetModel): PrintEst
             title: c.title,
             at: c.at,
             pages: run(pageAcross(c.at.left), pageAcross(c.at.right)),
-            down: run(pageDown(c.at.top), pageDown(c.at.bottom)),
+            down: run(pageDown(Math.max(c.at.top, ext.top)), pageDown(c.at.bottom)),
           },
         ],
   );
   const free = widthOf(sheet, [ext.left, ext.right], room.w, 100).scale;
   const heldDown =
     sheet.print.page.tall !== null && free > wide.scale
-      ? { scale: free, down: downOf(sheet, ext.bottom, room.h, free).length }
+      ? { scale: free, down: downOf(sheet, rows, room.h, free).length }
       : null;
   return {
     paper: room.paper,

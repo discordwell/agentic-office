@@ -1,16 +1,19 @@
 // The pages a sheet prints that hold no value: each page across and down of its print estimate (estimate.ts) on which
-// no shown cell holds text, a number or a date, no long text runs on over empty cells and no chart lies, so it prints only fills, borders, a table's empty
-// rows, formulas that show nothing, or the rows and columns repeated from the first page. Pages are numbered as Excel
+// no shown cell holds text, a number or a date, no long text runs on over empty cells, no chart lies and no cell of its
+// grid is coloured (shaded.ts), so it prints only fills, borders, a table's empty rows, formulas that show nothing, or
+// the rows and columns repeated from the first page. Pages are numbered as Excel
 // numbers them by default, down then across. A run of pages down that is empty on every page across is a band of rows
 // with no value, from the value above it to the value below it or the sheet's last printed row; columns likewise.
-// LibreOffice, and ao look with it, leaves out of print a page on which no cell holds a value or a formula and no chart
-// lies: its fills, borders and formats, and the rows and columns repeated on it, are not what it prints a page for.
+// LibreOffice leaves out of print a page on which no cell holds a value, a formula or a border and no chart lies: its
+// fills and formats, and the rows and columns repeated on it, are not what it prints a page for. The copy it is handed
+// (print/sheet-shaded.ts) makes it print the ones whose grid is coloured.
 import type { CellAt } from "@agentic-office/types";
 import type { SheetModel, WorkbookModel } from "../sml/index.ts";
 import { shownText } from "../regions/shown.ts";
 import { printEstimate } from "./estimate.ts";
 import { runsTo } from "./extent.ts";
 import { holds } from "./measure.ts";
+import { shadedOn } from "./shaded.ts";
 
 export interface Band {
   readonly first: number;
@@ -22,8 +25,10 @@ export interface EmptyPages {
   readonly total: number;
   /** The pages that hold no value, by number. */
   readonly empty: readonly number[];
-  /** The pages of `empty` that LibreOffice leaves out: no cell of them holds a value or a formula. */
+  /** The pages of `empty` that LibreOffice leaves out: no cell of them holds a value, a formula or a border. */
   readonly undrawn: readonly number[];
+  /** Coloured cells of each page that shows a colour of the sheet's grid and nothing LibreOffice prints a page for. */
+  readonly shaded: readonly CellAt[];
   /** Rows with no value that make whole pages down empty, by number. */
   readonly rows: readonly Band[];
   /** Columns with no value that make whole pages across empty, by number. */
@@ -34,15 +39,16 @@ export interface EmptyPages {
 
 /**
  * The bands of `spans` (pages down or across) that hold no value on any page of the other direction, each widened to
- * the values on either side of it: from the line after the last value before it to the line before the next, or `end`.
+ * the values on either side of it: from the line after the last value before it to the line before the next, or to the
+ * first or last line printed.
  */
 function bands(
   spans: readonly Band[],
   blank: (k: number) => boolean,
   valued: ReadonlySet<number>,
-  end: number,
 ): Band[] {
   const out: Band[] = [];
+  const [start, end] = [spans[0]?.first ?? 1, spans.at(-1)?.last ?? 1];
   const lines = [...valued].sort((a, b) => a - b);
   for (let k = 0; k < spans.length; k++) {
     if (!blank(k)) continue;
@@ -52,7 +58,7 @@ function bands(
     const before = lines.filter((l) => l < from).at(-1);
     const after = lines.find((l) => l > to);
     out.push({
-      first: before === undefined ? 1 : before + 1,
+      first: before === undefined ? start : before + 1,
       last: after === undefined ? end : after - 1,
     });
     k = z;
@@ -93,12 +99,12 @@ export function emptyPages(model: WorkbookModel, sheet: SheetModel): EmptyPages 
       }
   };
   for (const r of sheet.cells.rowNumbers()) {
-    if (r > e.bottom || sheet.rows.get(r)?.hidden === true) continue;
+    if (indexOf(down, r) < 0 || sheet.rows.get(r)?.hidden === true) continue;
     for (const c of sheet.cells.row(r)) {
       const col = c.at.col;
       if (sheet.cols.get(col)?.hidden === true || indexOf(across, col) < 0) continue;
       const page = indexOf(across, col) * down.length + indexOf(down, r) + 1;
-      if (holds(c)) drawn.add(page);
+      if (holds(c) || model.styles.classOf(c.xf)?.border === true) drawn.add(page);
       const shows =
         (c.input.kind === "formula" && c.cached === null) ||
         shownText(c, model).shown.trim() !== "";
@@ -117,6 +123,19 @@ export function emptyPages(model: WorkbookModel, sheet: SheetModel): EmptyPages 
     for (let r = ch.at.top; r <= Math.min(ch.at.bottom, e.bottom); r++) rows.add(r);
     for (let c = ch.at.left; c <= Math.min(ch.at.right, right); c++) cols.add(c);
   }
+  const shaded: CellAt[] = [];
+  const coloured = shadedOn(model, sheet);
+  across.forEach((a, k) => {
+    down.forEach((d, j) => {
+      const page = k * down.length + j + 1;
+      const marks = held.has(page) ? [] : coloured(a, d);
+      if (marks.length === 0) return;
+      held.add(page);
+      for (let r = d.first; r <= d.last; r++) rows.add(r);
+      for (let c = a.first; c <= a.last; c++) cols.add(c);
+      if (!drawn.has(page)) shaded.push(...marks);
+    });
+  });
   const total = across.length * down.length;
   const empty = Array.from({ length: total }, (_, i) => i + 1).filter((n) => !held.has(n));
   const blank = (pages: (k: number) => number[]) => (k: number) =>
@@ -127,8 +146,9 @@ export function emptyPages(model: WorkbookModel, sheet: SheetModel): EmptyPages 
     total,
     empty,
     undrawn: empty.filter((n) => !drawn.has(n)),
-    rows: bands(down, blank(downPages), rows, e.bottom),
-    cols: bands(across, blank(acrossPages), cols, right),
+    shaded,
+    rows: bands(down, blank(downPages), rows),
+    cols: bands(across, blank(acrossPages), cols),
     spill: across.length > e.bare.wide ? e.spill : null,
   };
 }

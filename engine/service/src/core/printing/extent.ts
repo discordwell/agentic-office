@@ -38,6 +38,8 @@ export interface Extent {
   readonly right: number;
   /** The last column printed if no text ran past its cell. */
   readonly bare: number;
+  /** The first row printed: 1, or a print area's top. */
+  readonly top: number;
   readonly bottom: number;
   /** The text that runs furthest past the last value, the last column without it, and the others that run past that. */
   readonly spill: (Run & { readonly within: number; readonly others: readonly Run[] }) | null;
@@ -48,8 +50,8 @@ function printArea(model: WorkbookModel, sheet: SheetModel): Extent | null {
   const name = model.names.find((n) => n.builtin === "print_area" && n.scope === sheet.key);
   const ref = name?.refs.length === 1 ? name.refs[0] : undefined;
   if (ref === undefined || (ref.kind !== "range" && ref.kind !== "cell")) return null;
-  const { left, right, bottom } = ref.range;
-  return { left, right, bare: right, bottom, spill: null };
+  const { left, right, top, bottom } = ref.range;
+  return { left, right, bare: right, top, bottom, spill: null };
 }
 
 /** The last column and row printed: cells, merges and charts, and text as far as it runs; a print area wins. */
@@ -82,6 +84,7 @@ export function extentOf(model: WorkbookModel, sheet: SheetModel): Extent {
     left: 1,
     right: far,
     bare: right,
+    top: 1,
     bottom,
     spill:
       spill !== null && spill.to > valued && spill.to === far

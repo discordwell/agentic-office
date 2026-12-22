@@ -15,7 +15,7 @@ import { aoLook, seedOf, type LookView } from "../look.ts";
 import { pathsOf } from "@agentic-office/host/state";
 import type { Said } from "../verbs.ts";
 import { modelOf } from "./layout.ts";
-import { printedNote } from "./printed.ts";
+import { printedNote, rangeNote } from "./printed.ts";
 import { ZOOM_TAKES, zoomOf } from "../zoom.ts";
 
 export interface XlsxLookAsk {
@@ -45,11 +45,11 @@ export function pagesOf(text: string): number[] | null {
  * Each printing sheet's estimate, "sheet "Items" prints about 2 pages wide and 5 tall at about 62% on Letter", then
  * the notes on its pages that hold no value or that it prints more than twenty (printed.ts).
  */
-function estimates(model: WorkbookModel, only: SheetModel | null): string[] {
+function estimates(model: WorkbookModel, only: SheetModel | null, whole: boolean): string[] {
   const sheets = printing(model).filter((s) => only === null || s === only);
   return [
     ...sheets.map((s) => `sheet ${JSON.stringify(s.name)} ${printsText(model, s)}`),
-    ...sheets.flatMap((s) => printedNote(model, s) ?? []),
+    ...sheets.flatMap((s) => printedNote(model, s, whole) ?? []),
     ...sheets.flatMap((s) => unstoredNote(s) ?? []),
   ];
 }
@@ -165,6 +165,14 @@ function copyOf(
   return savePackage(edited.doc);
 }
 
+/** What the copy that prints one range alone says of the pages it leaves out (printed.ts). */
+function rangeNotes(copy: Uint8Array | null, sheet: SheetModel | null, range: string | null): string[] {
+  const read = range === null || copy === null ? null : modelOf(copy);
+  if (range === null || read === null || typeof read === "string") return [];
+  const its = read.model.sheets.find((s) => s.name === sheet?.name);
+  return its === undefined ? [] : [rangeNote(read.model, its, range) ?? []].flat();
+}
+
 export async function xlsxLook(
   file: string,
   out: string | null,
@@ -198,12 +206,13 @@ export async function xlsxLook(
       : [
           `The book prints more than ${FIRST_PAGES} pages, and a look that names no sheet and no pages draws those this session's saves changed: --pages 1-${FIRST_PAGES} draws the book from its first page.`,
         ];
+  const copy = copyOf(doc, model, only, range === null ? null : printArea(range));
   const view: LookView = {
-    bytes: copyOf(doc, model, only, range === null ? null : printArea(range)),
+    bytes: copy,
     pages,
     zoom,
     of: alone === null ? "" : ` (${alone} alone${changed.length === 0 ? "" : ", which this session's saves changed"})`,
-    after: [...estimates(model, sheet), ...why],
+    after: [...estimates(model, sheet, range === null), ...rangeNotes(copy, sheet, range), ...why],
   };
   return aoLook(file, out, env, view, limit);
 }
