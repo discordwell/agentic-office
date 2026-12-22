@@ -86,7 +86,14 @@ function writeReplace(w: Writer, wdoc: WDoc, plan: ReplacePlan, all: readonly Pl
   });
   if (w.written.has(plan.target.anchor)) return;
   w.written.add(plan.target.anchor);
-  const part = partOf(w, wdoc, plan.target.story.story.part);
+  const name = plan.target.story.story.part;
+  const part = partOf(w, wdoc, name);
+  const move = movedName(w, name, plan.para.at);
+  if (move !== undefined) {
+    const el = wAt(part.n.t, plan.para.at);
+    part.splices.push(...movedAway(part.n, plan.para.at, move, el, w.ids, w.ctx.stamp, true));
+    return;
+  }
   const copies = new Map(same.flatMap((p) => [...(p.copies ?? [])]));
   const edit = {
     n: part.n,

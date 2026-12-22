@@ -68,13 +68,17 @@ export function carriedComments(bound: BoundDoc): Set<string> {
   return out;
 }
 
+const MOVED_AWAY: ReadonlySet<string> = new Set(["w:moveFrom"]);
+
 /**
  * The comments a check of blocks' lists may find elsewhere after a turn: those listed for a paragraph deleted whole,
- * and those of the blocks in `deleted`, which a tracked deletion lists under the block it merges into.
+ * those of the blocks in `left`, deleted or emptied, which a tracked deletion lists under the block it merges into and
+ * a move takes to its new place, and those on words a pending move took, which its Accept takes there.
  */
-export function movable(bound: BoundDoc, deleted: ReadonlySet<AnchorId>): Set<string> {
+export function movable(bound: BoundDoc, left: ReadonlySet<AnchorId>): Set<string> {
   const out = carriedComments(bound);
-  for (const [id, on] of listedUnder(bound)) if (deleted.has(on)) out.add(id);
+  for (const [id, on] of listedUnder(bound)) if (left.has(on)) out.add(id);
+  for (const id of struckMarks(bound.view.wdoc, MOVED_AWAY)) out.add(id);
   return out;
 }
 

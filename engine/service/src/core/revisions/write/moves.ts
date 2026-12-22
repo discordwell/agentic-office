@@ -68,7 +68,10 @@ export function afterMoved(n: Named, el: number): number {
   return elementRange(n.t, beside[last] ?? el).to;
 }
 
-/** The splices that mark what paragraph `p` holds moved away under `name`; its mark is the caller's (markFor). */
+/**
+ * The splices that mark what paragraph `p` holds moved away under `name`; its mark is the caller's (markFor), and with
+ * `stays`, where the paragraph is left empty, no part of the move.
+ */
 export function movedAway(
   n: Named,
   p: number,
@@ -76,6 +79,7 @@ export function movedAway(
   w: W,
   ids: RevisionIds,
   stamp: TurnStamp,
+  stays = false,
 ): XmlSplice[] {
   const t = n.t;
   const id = ids.unrecorded();
@@ -93,12 +97,12 @@ export function movedAway(
       if (!beside(k - 1)) out.push({ from, to: from, text: openRevision(w, "moveFrom", ids, stamp) });
       if (!beside(k + 1)) out.push({ from: to, to, text: closeRevision(w, "moveFrom") });
     });
-  // The range ends after the paragraph, before anything the batch puts there.
-  out.push({
-    from: t.start[close] ?? 0,
-    to: t.start[close + 1] ?? t.source.length,
-    text: `${tokenText(t, close)}${moveRange(w, "From", "End", id, name, stamp)}`,
-  });
+  const end = moveRange(w, "From", "End", id, name, stamp);
+  const from = t.start[close] ?? 0;
+  // The range ends after a paragraph that goes, before anything the batch puts there.
+  if (stays) out.push({ from, to: from, text: end });
+  else
+    out.push({ from, to: t.start[close + 1] ?? t.source.length, text: `${tokenText(t, close)}${end}` });
   return out;
 }
 

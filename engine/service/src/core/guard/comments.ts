@@ -20,13 +20,13 @@ import {
  * takenComments, ops/review.ts). A comment whose mark no pending change held stays placed, so one a decision loses is
  * caught.
  */
-function loosed(bound: BoundDoc, deleted: ReadonlySet<AnchorId>): Set<string> {
-  const out = movable(bound, deleted);
+function loosed(bound: BoundDoc, left: ReadonlySet<AnchorId>): Set<string> {
+  const out = movable(bound, left);
   const taken = new Set<number>();
   for (const s of bound.stories)
     s.story.blocks.forEach((b, i) => {
       const anchor = s.anchors[i];
-      if (b.source.k === "p" && b.scope === "cmt" && anchor !== undefined && deleted.has(anchor))
+      if (b.source.k === "p" && b.scope === "cmt" && anchor !== undefined && left.has(anchor))
         taken.add(b.source.para.at);
     });
   const struck = struckMarks(bound.view.wdoc, PENDING);
@@ -77,7 +77,8 @@ export function commentDiffs(
   effect: OpEffect,
   deleted: ReadonlySet<AnchorId>,
 ): EffectDiff[] {
-  const loose = loosed(before, deleted);
+  const emptied = effect.changed.flatMap((c) => (c.after === "" ? [c.anchor] : []));
+  const loose = loosed(before, new Set([...deleted, ...emptied]));
   const want = expected(before, after, effect, loose);
   const declared = new Set(effect.comments.map((c) => c.on));
   const got = listedSets(after, (id) => !loose.has(id));
