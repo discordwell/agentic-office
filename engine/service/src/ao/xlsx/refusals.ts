@@ -11,12 +11,20 @@ const shown = (c: { readonly formula: string | null; readonly shown: string }): 
 const READ_AGAIN =
   "read the cell in the folder, laid out anew from the file, and write the line again";
 
-/** What to write where a formula of ranges is one Excel works out only as an array formula. */
+/** What to write where a formula of ranges is one Excel works out only as an array formula, or over several cells. */
 const ARRAY_FORMS: Readonly<Record<string, string>> = {
   implicit_intersection:
     "reads a range where one value is taken, and ao writes no array formula: SUMPRODUCT takes ranges whole, or work the rows out in a column of their own",
   if_over_a_range:
     'has IF take a range cell by cell inside SUMPRODUCT, which Excel does only in an array formula, and ao writes none: multiply by the condition in its place, as =SUMPRODUCT((A2:A9="x")*B2:B9)',
+  lookup_gives_several_cells:
+    "has XLOOKUP give several cells, and ao writes no formula that spills: give it one column to return from, one formula a cell, or write INDEX in its place, as =INDEX(B2:D9,MATCH(F2,A2:A9,0),2) for the second column, with MATCH(G2,B1:D1,0) for that 2 where G2 holds the column's header",
+  lookup_of_several_values:
+    "looks up several values at once, and ao writes no formula that spills: look up one a cell, as =INDEX(B$2:B$9,MATCH(F2,A$2:A$9,0)) or =XLOOKUP(F2,A$2:A$9,B$2:B$9), down the rows",
+  lookup_in_a_worked_out_list:
+    'has XLOOKUP or XMATCH search or give from a list that is no range of cells, as one the formula works out, which Excel does in an array formula alone: INDEX takes such a list, as =INDEX(C2:C9,MATCH(1,INDEX((A2:A9="x")*(B2:B9="y"),0),0))',
+  lookup_ranges_differ:
+    "has XLOOKUP or XMATCH search more than one column, or give from a range not as long as the one it searches, for which Excel shows #VALUE!: search one column and give from one of the same rows, as =XLOOKUP(F2,A2:A9,C2:C9)",
 };
 
 const WORDS: { readonly [K in RefusalReason["code"]]?: (r: Of<K>) => string } = {

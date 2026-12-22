@@ -1,7 +1,8 @@
 // A formula an operation writes: it must parse, call only functions Excel has, and name only names and sheets the
-// workbook has. A new dynamic-array function is refused, and a range where an argument or the formula's top takes
-// one value is refused, because a formula written with no cm is a legacy one that Excel would intersect to one row.
-// Lower-case function names and unquoted sheet names with spaces are repaired.
+// workbook has. A new dynamic-array function is refused but a lookup of one value (lookup-shape.ts), and a range where
+// an argument or the formula's top takes one value is refused, because a formula written with no cm is a legacy one that
+// Excel would intersect to one row. Function names in lower case or with the file's prefix, and unquoted sheet names
+// with spaces, are repaired.
 import {
   argKind,
   FUNCTION_CATALOG,
@@ -19,6 +20,7 @@ import {
   type Tokens,
 } from "../formula/index.ts";
 import type { SheetModel, WorkbookModel } from "../sml/index.ts";
+import { lookupsOf } from "./lookup-shape.ts";
 import { conditionOverRange, reckonedRange } from "./reckoned-range.ts";
 import { tableReferences } from "./table-refs.ts";
 
@@ -44,15 +46,15 @@ function quoteSheets(body: string, model: WorkbookModel): string {
   return out;
 }
 
-/** Lower-case function names a catalog entry has, in upper case. */
-function upperFunctions(t: Tokens): string {
+/** Function names a catalog entry has, in upper case and with no prefix, which storedFormula adds as the file has it. */
+function plainFunctions(t: Tokens): string {
   let out = "";
   let at = 0;
   for (const k of t.list) {
     if (k.kind !== "func") continue;
-    const known = FUNCTION_CATALOG.functions.has(functionName(k.name));
-    if (!known || k.name === k.name.toUpperCase()) continue;
-    out += t.text.slice(at, k.start) + k.name.toUpperCase();
+    const name = functionName(k.name);
+    if (!FUNCTION_CATALOG.functions.has(name) || k.name === name) continue;
+    out += t.text.slice(at, k.start) + name;
     at = k.end;
   }
   return out + t.text.slice(at);
@@ -170,8 +172,11 @@ function placeOf(
  */
 const ARRAY_CONTEXT: ReadonlySet<string> = new Set(["SUMPRODUCT", "MMULT", "MDETERM", "MINVERSE"]);
 
-/** A range or an array result where one value is taken: at the top, or in an argument of the value class. */
-function intersected(t: Tokens, model: WorkbookModel): Token | null {
+/**
+ * A range or an array result where one value is taken: at the top, or in an argument of the value class. The calls
+ * `one` names give one value, though their function may give an array.
+ */
+function intersected(t: Tokens, model: WorkbookModel, one: ReadonlySet<Token>): Token | null {
   const calls = callsOf(t.list);
   const takesOne = (i: number): boolean => {
     const arrayed = calls.some((c) => {
@@ -190,7 +195,9 @@ function intersected(t: Tokens, model: WorkbookModel): Token | null {
   };
   for (const [i, k] of t.list.entries()) {
     const array =
-      k.kind === "func" && FUNCTION_CATALOG.functions.get(functionName(k.name))?.result === "array";
+      k.kind === "func" &&
+      !one.has(k) &&
+      FUNCTION_CATALOG.functions.get(functionName(k.name))?.result === "array";
     if ((multiCell(k, model) || array) && takesOne(i)) return k;
   }
   return null;
@@ -221,15 +228,19 @@ export function checkFormula(
         problem: first.why,
       },
     };
-  const upper = upperFunctions(first.tokens);
+  const upper = plainFunctions(first.tokens);
   if (upper !== quoted)
     notes.push({ note: "function_case", field: address, from: quoted, to: upper });
   const t = tokenizeFormula(upper);
   if (!t.ok) throw new RangeError("a formula that tokenized stops tokenizing in upper case");
   const refused = refusedToken(t.tokens, model, host, address);
   if (refused !== null) return { ok: false, reason: refused };
+  const lookups = lookupsOf(t.tokens, model, at);
   const dynamic = t.tokens.list.find(
-    (k) => k.kind === "func" && FUNCTION_CATALOG.arrayCapable.has(functionName(k.name)),
+    (k) =>
+      k.kind === "func" &&
+      !lookups.calls.has(k) &&
+      FUNCTION_CATALOG.arrayCapable.has(functionName(k.name)),
   );
   if (dynamic !== undefined)
     return {
@@ -241,7 +252,8 @@ export function checkFormula(
     ok: false,
     reason: { code: "formula_invalid", at: address, formula: `=${upper}`, position: k.start + 1, problem },
   });
-  const one = intersected(t.tokens, model) ?? reckonedRange(t.tokens, many);
+  if (lookups.refused !== null) return invalid(lookups.refused.at, lookups.refused.problem);
+  const one = intersected(t.tokens, model, lookups.calls) ?? reckonedRange(t.tokens, many);
   if (one !== null) return invalid(one, "implicit_intersection");
   const condition = conditionOverRange(t.tokens, many);
   if (condition !== null) return invalid(condition, "if_over_a_range");

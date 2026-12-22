@@ -1,8 +1,8 @@
 // retryFor's workbook cases: the one corrected call a refusal has, made from the call as sent with only the named
 // repair. A sheet, function, name, column header or label with exactly one candidate at edit distance 1 after
 // folding; a malformed address with one reading; a miscounted row whose expect is in exactly one other cell of the
-// column; a stale cell whose expect still holds; a fill with the cells it would overwrite listed; a write into a
-// merge at its top-left; and the two XLOOKUP and XMATCH shapes as their legacy formulas.
+// column; a stale cell whose expect still holds; a fill with the cells it would overwrite listed; and a write into a
+// merge at its top-left.
 import { parseA1 } from "@agentic-office/types";
 import type { CorrectedCall, ToolName } from "@agentic-office/tools";
 import type { RefusalReason } from "../refusal.ts";
@@ -92,60 +92,6 @@ function inFormulas(input: Input, from: string, to: string): Input {
         ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, k === "expect" ? x : walk(x)]))
         : swap(v);
   return walk(input) as Input;
-}
-
-/** The arguments of the first call of `name` in a formula, split at depth 0. */
-function argsOf(
-  formula: string,
-  name: string,
-): { start: number; end: number; args: string[] } | null {
-  const at = formula.toUpperCase().indexOf(`${name}(`);
-  if (at < 0) return null;
-  const args: string[] = [];
-  let depth = 0;
-  let from = at + name.length + 1;
-  for (let i = from; i < formula.length; i++) {
-    const ch = formula[i];
-    if (ch === "(") depth++;
-    else if (ch === ")" && depth > 0) depth--;
-    else if (ch === ")" || (ch === "," && depth === 0)) {
-      args.push(formula.slice(from, i).trim());
-      from = i + 1;
-      if (ch === ")") return { start: at, end: i + 1, args };
-    }
-  }
-  return null;
-}
-
-/** XLOOKUP of three arguments as INDEX and MATCH; XMATCH of two as MATCH. */
-function legacy(formula: string): string | null {
-  const x = argsOf(formula, "XLOOKUP");
-  if (x !== null && x.args.length === 3) {
-    const [v, lookup, ret] = x.args;
-    return `${formula.slice(0, x.start)}INDEX(${ret},MATCH(${v},${lookup},0))${formula.slice(x.end)}`;
-  }
-  const m = argsOf(formula, "XMATCH");
-  if (m !== null && m.args.length === 2)
-    return `${formula.slice(0, m.start)}MATCH(${m.args[0]},${m.args[1]},0)${formula.slice(m.end)}`;
-  return null;
-}
-
-function legacyCall(input: Input): Input | null {
-  let changed = false;
-  const walk = (v: unknown): unknown => {
-    if (typeof v === "string" && v.startsWith("=")) {
-      const l = legacy(v);
-      if (l !== null) changed = true;
-      return l ?? v;
-    }
-    return Array.isArray(v)
-      ? v.map(walk)
-      : isRecord(v)
-        ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, k === "expect" ? x : walk(x)]))
-        : v;
-  };
-  const out = walk(input) as Input;
-  return changed ? out : null;
 }
 
 function holdsNow(
@@ -260,8 +206,6 @@ const FIXERS: { readonly [K in Code]?: Fixer<K> } = {
       ...x,
       [LISTS[tool]?.at ?? "at"]: bare(reason.topLeft),
     })),
-  unsupported_in_v1: (reason, _tool, input) =>
-    reason.capability === "dynamic_array_write" ? legacyCall(input) : null,
 };
 
 export function sheetCorrected(reason: RefusalReason, tool: ToolName, input: Input): Input | null {
