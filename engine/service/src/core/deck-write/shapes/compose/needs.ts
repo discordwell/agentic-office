@@ -190,11 +190,10 @@ function pending(
         });
   const text = Math.min(...frames.map((f) => cell - f.left - f.right));
   const stats = pieces.flatMap((q) => (q.slots.stat === null ? [] : [q.slots.stat.text]));
-  const statPt = Math.min(
-    pt(BASE.stat, k),
-    STAT_CAP,
-    oneLineSize(face, stats, text, true, STAT_CAP),
-  );
+  const most = Math.min(pt(BASE.stat, k), STAT_CAP);
+  // A figure of several words takes a second line before it is smaller than a heading, so long as each word stays whole.
+  const least = oneLineSize(face, stats.flatMap((t) => t.split(/\s+/u)), text, true, Math.min(most, pt(BASE.heading, k)));
+  const statPt = Math.max(least, oneLineSize(face, stats, text, true, most));
   const looks = base.map((l) => ({ ...l, statPt: banner?.pt ?? statPt }));
   const box: Box = {
     x: 0 as Emu,
