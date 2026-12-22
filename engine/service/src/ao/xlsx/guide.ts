@@ -50,7 +50,7 @@ const FILES: readonly GuideLine[] = [
 
 const VALUES: readonly GuideLine[] = [
   fact(
-    "Type a value as in Excel: 1,500, $1,500.00, 7.5%, (1,200), 2026-01-05; a leading ' keeps text as text, end spaces too. In a cell a line break is \\n, a no-break space ⍽, a bar in a row line \\|.",
+    "Type a value as in Excel: 1,500, $1,500.00, 7.5%, (1,200), 2026-01-05, 7:30 PM; a leading ' keeps text as text, end spaces too. In a cell a line break is \\n, a no-break space ⍽, a bar in a row line \\|.",
   ),
   fact(
     "Write addresses and references as the folder shows the cells, below inserted rows too; an inserted row or column by its new number or letter, right under its insert line: `insert 1 row after 5`, the new row 6's lines, then the old row 6's, still row 6.",

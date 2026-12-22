@@ -7,7 +7,7 @@ import { keyOf } from "../../calc/cells.ts";
 import { valueOf } from "../../regions/grid.ts";
 import type { CellModel, WorkbookModel } from "../../sml/index.ts";
 import { sheetOf } from "../context.ts";
-import { finer, formOf, sameFamily, type Form } from "./form.ts";
+import { finer, formOf, holds, sameFamily, type Form } from "./form.ts";
 import { resultShape, type Book } from "./reads.ts";
 import { CUT, either, MIXED, NONE, PLAIN, shapeOf, type Shape } from "./shape.ts";
 
@@ -32,12 +32,6 @@ class TooDeep extends Error {
 const cellAt = (model: WorkbookModel, at: CellAt): CellModel | undefined =>
   sheetOf(model, at.sheet)?.cells.get(at.row, at.col);
 const codeOf = (model: WorkbookModel, c: CellModel): string => model.styles.xf(c.xf)?.code ?? "General";
-
-/** The form holds the whole value: 21.5 in 0.0, not in 0. */
-function holds(form: Form, n: number): boolean {
-  const scale = 10 ** form.decimals;
-  return Math.abs(Math.round(n * scale) / scale - n) <= 1e-9 * Math.max(1, Math.abs(n));
-}
 
 class Shapes {
   readonly #book: Book;
@@ -84,7 +78,8 @@ class Shapes {
     const s = resultShape(this.#book, at, c.formula);
     this.#open.pop();
     const v = valueOf(c);
-    const lost = s.is === "form" && s.exact && v?.kind === "number" && !holds(s.form, v.n);
+    const exact = s.is === "form" && (s.exact || s.form.kind === "fraction");
+    const lost = exact && v?.kind === "number" && !holds(s.form, v.n);
     const shape = lost ? CUT : s;
     this.#cells.set(key, shape);
     return shape;
@@ -160,7 +155,8 @@ function negativeTime(model: WorkbookModel, at: CellAt, form: Form): boolean {
 
 /**
  * The formats one formula takes in the cells it was written to, alike in all whose numbers are of one form: £45.00
- * above £12.50, the row still empty too. Where one of them would lose decimals, none of its kind takes any.
+ * above £12.50, the row still empty too. Where one of them would lose decimals or a part of its fraction, none of its
+ * kind takes any.
  */
 function ofGroup(model: WorkbookModel, group: readonly CellAt[], shapes: Shapes): Taken[] {
   const forms: { at: CellAt; form: Form }[] = [];
@@ -172,7 +168,7 @@ function ofGroup(model: WorkbookModel, group: readonly CellAt[], shapes: Shapes)
     else if (s.is === "none") blank.push(at);
     else if (s.is === "plain" && s.cut === true) lost = true;
   }
-  const kept = lost ? forms.filter((f) => f.form.kind !== "number") : forms;
+  const kept = lost ? forms.filter((f) => f.form.kind !== "number" && f.form.kind !== "fraction") : forms;
   const families: Form[] = [];
   for (const { form } of kept) {
     const k = families.findIndex((f) => sameFamily(f, form));

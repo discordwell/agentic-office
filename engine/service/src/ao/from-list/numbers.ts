@@ -2,6 +2,7 @@
 // and where none tells it 1,250 stays the words it is. Each value then reads as it would typed into a cell
 // (xlsx/text.ts), and shows the digits the list writes.
 import { typedPlain } from "../xlsx/text.ts";
+import { clockTyped, fractionTyped } from "../xlsx/typed-forms.ts";
 import { numberMeant } from "../xlsx/typed-number.ts";
 import type { DecimalMark } from "./settings.ts";
 
@@ -39,10 +40,16 @@ const swapped = (s: string): string => s.replace(/[.,]/gu, (c) => (c === "." ? "
 /** A code such as 12E4, which typing takes for a number with a power of ten; 1.5E3 and 1E-5 are numbers. */
 const POWER_CODE = /^\d+e\d+$/iu;
 
+/**
+ * What typing reads as a number and a list keeps as words: 1 1/2, which stands beside 1/2 in a column of sizes, and
+ * hours past a day, 25:17, which may be a match's points.
+ */
+const keptWords = (v: string): boolean => fractionTyped(v) !== null || (clockTyped(v)?.n ?? 0) >= 1;
+
 /** The number a value writes, or null for words; `mark` null leaves what reads two ways as words. */
 export function numberOf(value: string, mark: DecimalMark | null): ListNumber | null {
   const v = value.trim();
-  if (!/\d/u.test(v) || POWER_CODE.test(v) || (mark === null && isTwoWays(v))) return null;
+  if (!/\d/u.test(v) || POWER_CODE.test(v) || keptWords(v) || (mark === null && isTwoWays(v))) return null;
   const spaced = SPACED.test(v) ? numberMeant(mark === "comma" ? v.replace(/\.(\d+)$/u, ",$1") : v) : null;
   const point = spaced ?? (mark === "comma" ? swapped(v) : v);
   const t = typedPlain(point);

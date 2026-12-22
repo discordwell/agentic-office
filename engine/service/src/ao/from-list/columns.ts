@@ -1,6 +1,7 @@
 // A list's column read into cells: numbers, days and times as such where they are plainly that, and all else as the
 // words the list writes. A code is no number: 0073 loses its zeros as one, and a long run of digits its last ones.
 import { typedPlain } from "../xlsx/text.ts";
+import { clockTyped } from "../xlsx/typed-forms.ts";
 import { numberMeant } from "../xlsx/typed-number.ts";
 import { dayOf, type Day, type DayOrder } from "./dates.ts";
 import { evened, isTwoWays, markOf, numberOf, type ListNumber } from "./numbers.ts";
@@ -59,17 +60,17 @@ function codeOf(values: readonly string[]): Extract<ColumnNote, { readonly kind:
   return null;
 }
 
-const CLOCK = /^\d{1,2}:\d{2}(?::\d{2})?$/u;
+const CLOCK = /^(?:\d{1,2}:\d{2}(?::\d{2})?(?: [AP]M)?|\d{1,2} [AP]M)$/iu;
 const ISO_SHAPE = /^\d{4}-\d\d-\d\d(?:$|[T ]\d)/u;
 const ZONED = /^\d{4}-\d\d-\d\d[T ]\d\d:\d\d(?::\d\d(?:\.\d+)?)?(?:Z|[+-]\d\d:?\d\d)$/u;
 const TRUTH = /^(?:true|false)$/iu;
 /** A number another program wrote with its last digits already gone. */
 const CUT_SHORT = /^\d(?:[.,]\d+)?E\+(?:1[1-9]|[2-9]\d)$/iu;
 
-/** A time of day, or null for a value that is none. */
+/** A time of day, or null for a value that is none, 25:17 too. */
 function timeOf(v: string): ListNumber | null {
-  const t = CLOCK.test(v) ? typedPlain(v) : null;
-  return t?.kind === "value" && typeof t.value === "object" && t.value !== null && "number" in t.value ? { n: t.value.number, format: t.value.format } : null;
+  const t = CLOCK.test(v) ? clockTyped(v) : null;
+  return t !== null && t.n < 1 ? t : null;
 }
 
 /** A day in the one form every reader takes one way: 2026-05-04, with a time or none. */

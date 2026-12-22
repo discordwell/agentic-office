@@ -1,7 +1,7 @@
 // A cell's text in a workbook's folder, and typed text read back as a value. A number shows as Excel shows it under
-// its format, a date or a time as 2026-01-05, 2026-01-05 09:30 or 09:30 (the form a save takes back), a formula as
-// `=… → value`. Text that would read back as something else gets a leading ', as Excel's typing has it. A line break
-// is \n; in a row line, a bar inside a value is \|.
+// its format, a date or a time as 2026-01-05, 2026-01-05 09:30 or 09:30 (the form a save takes back), a length of time
+// under [h]:mm as 26:15, a formula as `=… → value`. Text that would read back as something else gets a leading ', as
+// Excel's typing has it. A line break is \n; in a row line, a bar inside a value is \|.
 import type { CellValue } from "@agentic-office/contracts";
 import { typedLook } from "@agentic-office/contracts/marks";
 import { parseA1, type ValueInput } from "@agentic-office/types";
@@ -14,6 +14,7 @@ import {
 } from "../../core/sml/index.ts";
 import { moneyOf } from "./money.ts";
 import { shownWords } from "./spaces.ts";
+import { clockTyped, fractionText, fractionTyped, hoursText, timeOfDay } from "./typed-forms.ts";
 import { plainNumber } from "./typed-number.ts";
 
 export const ARROW = " → ";
@@ -48,19 +49,13 @@ export function isoOf(n: number, date1904: boolean, timeOnly: boolean): string {
 export function valueText(v: CellValue, code: string, date1904: boolean): string {
   if (v.kind === "number") {
     const kind = formatKind(code);
-    if (kind === "date" || kind === "time") return isoOf(v.n, date1904, kind === "time");
+    if (kind === "date" || kind === "time")
+      return hoursText(v.n, code) ?? isoOf(v.n, date1904, kind === "time");
     const r = renderNumber(v, code, date1904);
     return "shown" in r ? r.shown.trim() || rawText(v.n) : rawText(v.n);
   }
   if (v.kind === "text") return v.s;
   return v.kind === "bool" ? (v.b ? "TRUE" : "FALSE") : v.e;
-}
-
-/** A formula's result: a length of time of a day or more as its hours count on, 26:15, not as a day of 1900. */
-function resultText(v: CellValue, code: string, date1904: boolean): string {
-  const long = v.kind === "number" && v.n >= 1 && formatKind(code) === "time" && /\[h+\]/iu.test(code);
-  const r = long ? renderNumber(v, code, date1904) : null;
-  return r !== null && "shown" in r ? r.shown.trim() : valueText(v, code, date1904);
 }
 
 /** A number at Excel's own precision, 15 significant digits. */
@@ -82,10 +77,14 @@ function whole(x: number, grouped: boolean): string {
  * it reads, so a rounded display would be written back as a rounded number.
  */
 export function typedNumberText(n: number, code: string, date1904: boolean): string {
+  const fraction = fractionText(n, code);
+  if (fraction !== null) return fraction;
   const shown = valueText({ kind: "number", n }, code, date1904);
   const kind = formatKind(code);
+  // Hours past those typing reads, 1151527:00 for a day of 2031 under [h]:mm, show as that day.
+  if (kind === "date" || kind === "time") return clockTyped(shown) === null ? isoOf(n, date1904, kind === "time") : shown;
   const run = DIGIT_RUN.exec(shown);
-  if (kind === "date" || kind === "time" || run === null) return shown;
+  if (run === null) return shown;
   const x = excel(Math.abs(n) * (shown.trimEnd().endsWith("%") ? 100 : 1));
   if (excel(Number(run[0].replaceAll(",", ""))) === x) return shown;
   const dressed = `${shown.slice(0, run.index)}${whole(x, run[0].includes(","))}${shown.slice(run.index + run[0].length)}`;
@@ -124,6 +123,7 @@ export function roundedOf(model: WorkbookModel, sheetName: string): (at: string)
     if (c?.input.kind !== "number") return null;
     const code = model.styles.xf(c.xf)?.code ?? "General";
     const shown = valueText(c.input, code, model.date1904);
+    if (fractionText(c.input.n, code) !== null) return null;
     return typedNumberText(c.input.n, code, model.date1904) === shown ? null : shown;
   };
 }
@@ -199,7 +199,7 @@ export function cellText(c: CellModel, model: WorkbookModel): string {
   const code = model.styles.xf(c.xf)?.code ?? "General";
   const i = c.input;
   if (i.kind === "formula") {
-    const shown = c.cached === null ? "" : resultText(c.cached, code, model.date1904);
+    const shown = c.cached === null ? "" : valueText(c.cached, code, model.date1904);
     return `${escaped(i.text)}${ARROW}${escaped(shownWords(c, model, shown))}`;
   }
   if (i.kind === "empty") return "";
@@ -215,7 +215,7 @@ export function cellText(c: CellModel, model: WorkbookModel): string {
 export function shownText(c: CellModel, model: WorkbookModel): string {
   if (c.input.kind !== "formula") return cellText(c, model);
   const code = model.styles.xf(c.xf)?.code ?? "General";
-  return c.cached === null ? "" : escaped(shownWords(c, model, resultText(c.cached, code, model.date1904)));
+  return c.cached === null ? "" : escaped(shownWords(c, model, valueText(c.cached, code, model.date1904)));
 }
 
 export type Typed =
@@ -223,8 +223,7 @@ export type Typed =
   | { readonly kind: "text"; readonly value: string }
   | { readonly kind: "problem"; readonly why: string; readonly lines?: readonly string[] };
 
-const ISO = /^(\d{4}-\d{2}-\d{2})(?:[ T](\d{1,2}:\d{2}(?::\d{2})?))?$/u;
-const CLOCK = /^(\d{1,2}):(\d{2})(?::(\d{2}))?$/u;
+const ISO = /^(\d{4}-\d{2}-\d{2})(?:[ T](\d{1,2}:\d{2}(?::\d{2})?(?: [ap]m?)?|\d{1,2} [ap]m))?$/iu;
 
 /** The first day a workbook holds: Excel keeps an earlier one, typed, as its words. */
 const FIRST_DAY = "1900-01-01";
@@ -234,7 +233,7 @@ export const beforeDays = (s: string): boolean => {
   return day !== undefined && day < FIRST_DAY;
 };
 
-/** Text with no ' read as Excel's typing reads it: a number, money, a date, a time, a truth value, else text. */
+/** Text with no ' read as Excel's typing reads it: a number, 1 1/2, money, a date, a time, a truth value, else text. */
 function typedValue(s: string): Typed {
   const t = s.trim();
   if (/^(true|false)$/iu.test(t)) return { kind: "value", value: t.toUpperCase() === "TRUE" };
@@ -244,16 +243,10 @@ function typedValue(s: string): Typed {
     const [day = t, time] = [iso[1], iso[2]];
     return {
       kind: "value",
-      value: { date: time === undefined ? day : `${day}T${time.padStart(5, "0")}` },
+      value: { date: time === undefined ? day : `${day}T${timeOfDay(time)}` },
     };
   }
-  const clock = CLOCK.exec(t);
-  if (clock !== null) {
-    const [h, m, sec] = [Number(clock[1]), Number(clock[2]), Number(clock[3] ?? 0)];
-    if (h < 24 && m < 60 && sec < 60)
-      return { kind: "value", value: (h * 3600 + m * 60 + sec) / 86_400 };
-  }
-  const n = moneyOf(t) ?? plainNumber(t);
+  const n = (clockTyped(t) ?? fractionTyped(t))?.n ?? moneyOf(t) ?? plainNumber(t);
   return n === null ? { kind: "text", value: s } : { kind: "value", value: n };
 }
 
@@ -297,16 +290,15 @@ export function typedPlain(s: string): Typed {
 
 /**
  * The number format a number typed in a form keeps, which a cell with no number format takes, as Excel gives one:
- * 12.5% is 0.0%, 07:30 is h:mm and 18:15:20 is h:mm:ss (ECMA-376's built-in formats 20 and 21), and brackets and
- * thousands take the built-in format of their form (groupedForm). Null for a bare number; money has its own (money.ts).
+ * 12.5% is 0.0%, a time and a fraction take their form's (typed-forms.ts), and brackets and thousands the built-in format
+ * of theirs (groupedForm). Null for a bare number; money has its own (money.ts).
  */
 function formOf(s: string): string | null {
   if (s.endsWith("%")) {
     const decimals = decimalsOf(s);
     return decimals === 0 ? "0%" : `0.${"0".repeat(decimals)}%`;
   }
-  const clock = CLOCK.exec(s);
-  return clock === null ? groupedForm(s) : clock[3] === undefined ? "h:mm" : "h:mm:ss";
+  return (clockTyped(s) ?? fractionTyped(s))?.format ?? groupedForm(s);
 }
 
 const NO_FORMATS: ReadonlyMap<number, string> = new Map();

@@ -1,12 +1,13 @@
 // What the receipt says of a typed number the saved cell does not show as it was typed: a sign the cell's own number
-// format leaves out or shows another for, £20 in a column of dollars, and text that may mean a number, 1 200 or
-// €1.200, which is stored as text and which a sum leaves out. And of a day before the first one a workbook
-// holds, which is stored as the words typed, as Excel stores it.
+// format leaves out or shows another for, £20 in a column of dollars or 25:30 in one of h:mm, and text that may mean a
+// number or a time, 1 200, €1.200 or 7:30PM, which is stored as text and which a sum leaves out. And of a day before the
+// first one a workbook holds, which is stored as the words typed, as Excel stores it.
 import { columnLetters } from "@agentic-office/types";
-import type { SheetModel, WorkbookModel } from "../../core/sml/index.ts";
+import { renderNumber, type SheetModel, type WorkbookModel } from "../../core/sml/index.ts";
 import type { SheetEdit } from "./edits.ts";
 import { moneyMeant } from "./money.ts";
 import { beforeDays, shownText, valueText } from "./text.ts";
+import { fractionText, hoursText, timeMeant } from "./typed-forms.ts";
 import { numberMeant } from "./typed-number.ts";
 import { writtenCells, type WrittenCell } from "./written-cells.ts";
 
@@ -28,11 +29,13 @@ function signsKept(after: WorkbookModel, s: SheetModel, cells: readonly WrittenC
     const c = s.cells.get(w.row, w.col);
     if (v === null || typeof v !== "object" || !("number" in v) || c?.input.kind !== "number") continue;
     const code = after.styles.xf(c.xf)?.code ?? "General";
-    const [was, now] = [
-      valueText({ kind: "number", n: v.number }, v.format, after.date1904),
-      shownText(c, after),
-    ];
-    if (mark(was) === mark(now)) continue;
+    const number = { kind: "number", n: v.number } as const;
+    const was = fractionText(v.number, v.format) ?? valueText(number, v.format, after.date1904);
+    // 25:30 under h:mm shows 1:30, which the folder has as a time of the day after the first.
+    const over = hoursText(v.number, v.format) !== null && hoursText(v.number, code) === null;
+    const drawn = over ? renderNumber(number, code, after.date1904) : null;
+    const now = drawn !== null && "shown" in drawn ? drawn.shown.trim() : shownText(c, after);
+    if (mark(was) === mark(now) && !over) continue;
     const key = `${v.format}\n${code}`;
     const at = place(s, w);
     const line = (all: string): string =>
@@ -44,12 +47,14 @@ function signsKept(after: WorkbookModel, s: SheetModel, cells: readonly WrittenC
   return [...by.values()].map((x) => x.line(`${x.at.slice(0, NAMED).join(", ")}${rest(x.at.length)}`));
 }
 
-/** The cells whose typed text may mean a number, each with how that number is written. */
+/** The cells whose typed text may mean a number or a time, each with how that is written. */
 function numbersAsText(s: SheetModel, cells: readonly WrittenCell[]): string[] {
   const all = cells.flatMap((w) => {
     if (typeof w.value !== "string" || s.cells.get(w.row, w.col)?.input.kind !== "text") return [];
-    const meant = numberMeant(w.value.trim()) ?? moneyMeant(w.value.trim());
-    return meant === null ? [] : [`${place(s, w)} ${w.value.trim()} (as a number: ${meant})`];
+    const text = w.value.trim();
+    const [number, time] = [numberMeant(text) ?? moneyMeant(text), timeMeant(text)];
+    if (number === null && time === null) return [];
+    return [`${place(s, w)} ${text} (${number === null ? `as a time: ${time}` : `as a number: ${number}`})`];
   });
   return all.length === 0
     ? []
