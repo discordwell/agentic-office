@@ -78,6 +78,9 @@ const NEAR = 1.35;
 /** Paper this much larger is no paper anyone prints on: a picture's points taken for a page's. */
 const VAST = 2.2;
 
+/** "A4 portrait", of the papers that go by a letter and a number. */
+const METRIC = /^[AB]\d/u;
+
 const close = (a: PageModel, b: PageModel): boolean => {
   const [x, y] = [sidesOf(a), sidesOf(b)];
   return Math.abs(x[0] - y[0]) <= SAME * y[0] && Math.abs(x[1] - y[1]) <= SAME * y[1];
@@ -109,8 +112,8 @@ function otherPaper(at: PdfLook, before: (p: PageModel) => PageModel | undefined
   const odd = pages.filter((p) => {
     const old = before(p);
     if (close(p, main) || !mistaken(p, main) || (old !== undefined && close(p, old))) return false;
-    // With no old file to go by, only two papers that are both on sale are taken for a slip.
-    return at.was !== null || !/pt$/u.test(p.size + main.size);
+    // With no old file to go by, only a paper of the other country's is taken for a slip: Legal among Letter is a bundle's.
+    return at.was !== null || (!/pt$/u.test(p.size + main.size) && METRIC.test(p.size) !== METRIC.test(main.size));
   });
   return [...Map.groupBy(odd, (p) => p.size).values()].map((ps): Finding => {
     const on = placesOf(ps.map((p) => pages.indexOf(p) + 1));

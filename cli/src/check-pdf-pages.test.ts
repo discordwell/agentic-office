@@ -59,6 +59,7 @@ describe("ao check on the pages of a PDF", () => {
     expect(await findings(pages(4, { 4: { paper: "595 842" } }))).toEqual([said]);
     expect(await findings(pages(4, { 4: { paper: "595 842" } }), pages(4, { 4: { paper: "595 842" } }))).toEqual([]);
     expect(await findings(pages(4, { 4: { paper: "792 612" } }), pages(3))).toEqual([]);
+    expect(await findings(pages(4, { 4: { paper: "612 1008" } }))).toEqual([]);
     expect(await findings(pages(3, { 1: { paper: "595 842" }, 2: { paper: "595 842" }, 3: { paper: "595 842" } }), pages(3))).toEqual([]);
     expect(await findings(pages(4, { 4: { paper: "3024 4032" } }), pages(3))).toEqual([
       "- page 4: it is 42 × 56 in, where the other pages are Letter portrait. Set it on the paper of the others, with the words still inside the margins.",
