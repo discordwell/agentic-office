@@ -29,6 +29,16 @@ function underNew(agent: readonly string[], n: number): boolean {
   return head !== undefined && !/^(?:notes )?\{/u.test(head);
 }
 
+/** The block a line at `depth` stands in under line `k`: its head, `k` or the nearest line above further out, and its end. */
+export function blockAt(out: readonly string[], k: number, depth: number): readonly [number, number] {
+  const of = (i: number): number => (out[i] ?? "").search(/\S|$/u);
+  let head = k;
+  while (head > 0 && of(head) >= depth) head--;
+  let end = head + 1;
+  while (end < out.length && of(end) > of(head)) end++;
+  return [head, end];
+}
+
 /**
  * Agent's line n, `l`, put back among the lines of its piece, out's from `k` up to `end`: where it went; null for a
  * line that sets nothing, one of a new piece, or a thing no fresh line of the piece sets.

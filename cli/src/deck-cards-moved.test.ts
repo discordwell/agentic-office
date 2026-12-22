@@ -113,6 +113,10 @@ describe("a card typed before the first of its row", () => {
     expect(s.exit, s.text).toBe(1);
     expect(s.text).toMatch(/no card stands above this one: write it under the lines of \{\w+\}, save, then move its lines before that card's and save again/u);
     const path = slidePath(file, 2);
+    expect(readFileSync(path, "utf8")).toMatch(/^\{\w+\} group .*\n(?: {2}alt: .*\n)? {2}- heading: Sieve\n {4}text: Fine mesh\n {2}\{\w+\} rounded rectangle .*\n {4}\{\w+\} \*\*Sow\*\*/mu);
+    const again = await ao("save", file);
+    expect(again.exit, again.text).toBe(1);
+    expect(cards(file)).toEqual(atPlaces("Sow", "Weed", "Lift"));
     writeFileSync(path, readFileSync(path, "utf8").replace(typed, ""));
     expect((await arranged(file, ([sow = "", ...rest]) => [sow + typed, ...rest])).exit).toBe(0);
     const moved = await arranged(file, ([sow = "", sieve = "", ...rest]) => [sieve, sow, ...rest]);

@@ -10,7 +10,7 @@ import type { Said } from "../verbs.ts";
 import { workingLine } from "../working.ts";
 import type { At, Change } from "./change.ts";
 import { knownOf, type DeckBase, type Layout } from "./folder.ts";
-import { keyedBack } from "./kept-key.ts";
+import { blockAt, keyedBack } from "./kept-key.ts";
 import { keptPieceLine } from "./kept-line.ts";
 import { isMasterRemove } from "./diff-master.ts";
 import { withMasterLines } from "./held-master.ts";
@@ -212,14 +212,16 @@ function withPiece(
   return k < n - 1 || anchorsOf(agent[k] ?? "").length > 0;
 }
 
-/** The block a line at `depth` stands in under line `k`: its head, `k` or the nearest line above further out, and its end. */
-function blockAt(out: readonly string[], k: number, depth: number): readonly [number, number] {
+/** Where a line at `depth` put back under line `k` goes: after its block, or above the line of it that holds `below`. */
+function endUnder(out: readonly string[], k: number, depth: number, below: readonly string[]): number {
   const of = (i: number): number => (out[i] ?? "").search(/\S|$/u);
-  let head = k;
-  while (head > 0 && of(head) >= depth) head--;
-  let end = head + 1;
-  while (end < out.length && of(end) > of(head)) end++;
-  return [head, end];
+  // A line out from the one above it (a new piece's after a table's row) goes after that line's whole block.
+  const floor = Math.min(of(k), depth);
+  let end = k + 1;
+  while (end < out.length && of(end) > floor) end++;
+  // One typed above the block's first line with an anchor, a card before a row's first, stays above that line.
+  const first = depth > of(k) ? out.findIndex((y, i) => i > k && i < end && shares(below, y)) : -1;
+  return first < 0 ? end : first;
 }
 
 /**
@@ -264,10 +266,8 @@ function placeKept(
     .map(anchorsOf)
     .find((xs) => xs.length > 0 && out.some((y) => shares(xs, y)));
   const k = above === undefined ? 0 : out.findIndex((y) => shares(above, y));
-  // A line out from the one above it (a new piece's after a table's row) goes after that line's whole block.
-  const floor = Math.min(depth(out[k] ?? ""), depth(l));
-  let end = k + 1;
-  while (above !== undefined && end < out.length && depth(out[end] ?? "") > floor) end++;
+  const below = agent.slice(n).map(anchorsOf).find((xs) => xs.length > 0 && out.some((y) => shares(xs, y)));
+  const end = above === undefined ? k + 1 : endUnder(out, k, depth(l), below ?? []);
   const keyed = above === undefined ? null : keyedBack(out, blockAt(out, k, depth(l)), agent, n, l);
   if (keyed !== null) return keyed;
   if (after >= 0) {
