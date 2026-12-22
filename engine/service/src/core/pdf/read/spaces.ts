@@ -33,7 +33,9 @@ export function spaced(a: PlacedChar, b: PlacedChar, all: readonly EngineChar[])
   if (a.initial !== undefined) return a.initial.word;
   if (runsLeft(a.c.ch) || runsLeft(b.c.ch)) {
     const next = step <= -1 && step >= -3;
-    if (blankBetween(a, b, all) || (next && all.slice(b.i + 1, a.i).some((c) => isSpace(c.ch)))) return true;
+    // A blank the content draws between the two in its order can stand elsewhere: one before a word set to its left.
+    const generated = next && all.slice(b.i + 1, a.i).some((c) => isSpace(c.ch) && isGenerated(c));
+    if (generated || blankBetween(a, b, all)) return true;
     return b.from - a.to > (next ? 0.8 : SPACE_GAP_EM) * Math.max(a.c.size, b.c.size);
   }
   // PDFium ends a line where a script leaves the baseline or the words go back to it: no space.

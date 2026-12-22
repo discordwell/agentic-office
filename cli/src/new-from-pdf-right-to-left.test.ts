@@ -64,6 +64,17 @@ it("a page of Hebrew is read from the right, its paragraphs, numbers, brackets a
   expect([a?.bidi, b?.bidi]).not.toContain(false);
 }, MS);
 
+it("a full stop drawn in one piece with the blank before its word stands right at the word", async () => {
+  const lines = ["השער", "הסירה", "המזח"].map((first, k) => {
+    const [down, end, word] = [90 + 30 * k, 540 - widthInAny(`${first} `), widthInAny("נסגר היום")];
+    // As LibreOffice writes a line whose font has no Hebrew: the stop, a step over the words, the blank, then the words.
+    const both = `BT /U 11 Tf ${end - word - widthInAny(".")} ${792 - down} Td [<002e> ${(-word * 1000) / 11} <0020>] TJ ET`;
+    return [both, fromRight(540, down, [first]), fromRight(end, down, ["נסגר היום"])];
+  });
+  const { xml } = await made([lines.flat()]);
+  expect(paragraphs(xml).map((p) => p.text)).toEqual(["השער נסגר היום.", "הסירה נסגר היום.", "המזח נסגר היום."]);
+});
+
 it("a Hebrew word in an English line, and an Arabic paragraph on an English page, are each read in their own way", async () => {
   const before = "The word for peace is ";
   const { xml, styles } = await made([
