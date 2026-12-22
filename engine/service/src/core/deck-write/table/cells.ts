@@ -18,11 +18,18 @@ import { fillXml } from "../shapes/xml.ts";
 import type { DeckWork } from "../work.ts";
 import type { CellLook } from "./look.ts";
 
-/** Each column whose body cells all hold figures, empty cells aside, and at least one does. */
+/** A year in a table's first column names its row. */
+const YEAR = /^(1[89]|2[01])\d\d$/u;
+
+/**
+ * Each column whose body cells all hold figures, empty cells aside, and at least one does; not a first column of
+ * years, which name the rows as words do.
+ */
 export function numberColumns(rows: readonly (readonly string[])[], header: boolean): boolean[] {
   const body = rows.slice(header ? 1 : 0);
   return (rows[0] ?? []).map((_, c) => {
     const texts = body.map((r) => (r[c] ?? "").trim()).filter((x) => x !== "");
+    if (c === 0 && (rows[0] ?? []).length > 1 && texts.every((t) => YEAR.test(t))) return false;
     return texts.length > 0 && texts.every(isNumber);
   });
 }

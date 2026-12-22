@@ -9,11 +9,11 @@ import type { PieceModel, SlideModel, TableCell } from "../../pml/index.ts";
 import { A, kid } from "../../pml/xml.ts";
 import { elementRange } from "../../xml/access.ts";
 import type { XmlTokens } from "../../xml/tokenize.ts";
-import { readEl, type El } from "../el.ts";
+import { attrOf, PPR_ATTRS, readEl, withAttr, type El } from "../el.ts";
 import { onRuns, readPara, type Para } from "../para.ts";
 import { relType } from "../parts.ts";
 import type { DeckWork } from "../work.ts";
-import { isNumber } from "../../pieces/columns.ts";
+import { numberColumns } from "./cells.ts";
 import { THEME_STYLE_ID } from "./style.ts";
 
 /** One cell's look to copy: its first paragraph, its look on its runs, its body's properties and its own a:tcPr, as written. */
@@ -98,18 +98,25 @@ const plain = (c: TableCell): string =>
     .join("")
     .trim();
 
-/** Whether the deck's table aligns its figures right: its first column of figures' first cell, else its first cell. */
-function figuresRight(body: readonly { readonly cells: readonly TableCell[] }[]): boolean {
-  const width = body[0]?.cells.length ?? 0;
-  const figures = [...Array(width).keys()].find((c) => {
-    const texts = body
-      .map((r) => (r.cells[c] === undefined ? "" : plain(r.cells[c])))
-      .filter((t) => t !== "");
-    return texts.length > 0 && texts.every(isNumber);
-  });
-  const cell = body[0]?.cells[figures ?? 0];
-  return cell?.text.paragraphs[0]?.props.align === "r";
+type Body = readonly { readonly cells: readonly TableCell[] }[];
+
+/** The first column of figures (`true`), or the first that holds words (`false`); undefined for none. */
+function columnOf(body: Body, figures: boolean): number | undefined {
+  const texts = body.map((r) => r.cells.map(plain));
+  const right = numberColumns(texts, false);
+  const c = right.findIndex((n, k) => n === figures && texts.some((r) => (r[k] ?? "") !== ""));
+  return c < 0 ? undefined : c;
 }
+
+/** Whether the deck's table aligns its figures right: its first column of figures' first cell, else its first cell. */
+const figuresRight = (body: Body): boolean =>
+  body[0]?.cells[columnOf(body, true) ?? 0]?.text.paragraphs[0]?.props.align === "r";
+
+/** A column of figures' look taken by one of words: not aligned right. */
+const wordsLook = (l: CellLook): CellLook =>
+  l.para?.pPr == null || attrOf(l.para.pPr, "algn") !== "r"
+    ? l
+    : { ...l, para: { ...l.para, pPr: withAttr(l.para.pPr, "algn", null, PPR_ATTRS) } };
 
 const FLAGS = ["firstRow", "firstCol", "lastRow", "lastCol", "bandRow", "bandCol"] as const;
 
@@ -146,9 +153,12 @@ export function tableLook(w: DeckWork, slide: SlideModel, header: boolean): Tabl
     const rows = found.piece.table.rows;
     const first = found.piece.table.flags.firstRow ? rows[0] : undefined;
     const body = rows.slice(found.piece.table.flags.firstRow ? 1 : 0, 3);
+    // A column of words gives each cell its look: one of figures is aligned right, which a new column of words is not.
+    const words = columnOf(rows.slice(found.piece.table.flags.firstRow ? 1 : 0), false);
     const look = (r: (typeof rows)[number] | undefined): CellLook | null => {
-      const c = r?.cells[0];
-      return c === undefined || !same ? null : cellLookAt(src, c);
+      const c = r?.cells[words ?? 0];
+      if (c === undefined || !same) return null;
+      return words === undefined ? wordsLook(cellLookAt(src, c)) : cellLookAt(src, c);
     };
     return {
       styleId: found.piece.table.style ?? "",

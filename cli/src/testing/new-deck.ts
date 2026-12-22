@@ -2,7 +2,9 @@
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { DEFAULT_LIMITS, openPackage, partXml } from "@agentic-office/service/core";
-import type { PartName } from "@agentic-office/types";
+import { layoutBody, packMetrics } from "@agentic-office/service/core/fit";
+import { readDeck } from "@agentic-office/service/core/pml";
+import type { Box, PartName } from "@agentic-office/types";
 import { ao } from "./deck-folder.ts";
 import { written } from "./files.ts";
 
@@ -43,4 +45,23 @@ export function layoutNamed(file: string, name: string): string {
     if (xml.includes(`<p:cSld name="${name}">`)) return xml;
   }
   throw new Error(`no layout is named ${name}`);
+}
+
+/** How many lines each cell of slide n's table draws its words on, row by row. */
+export function cellLines(file: string, n: number): number[][] {
+  const opened = openPackage(new Uint8Array(readFileSync(file)), DEFAULT_LIMITS, ["presentation"]);
+  const read = opened.ok ? readDeck(opened.doc) : null;
+  if (read?.ok !== true) throw new Error("the deck does not read");
+  const slide = read.model.slides[n - 1];
+  const at = slide?.pieces.findIndex((p) => p.table !== null) ?? -1;
+  const table = slide?.pieces[at]?.table;
+  if (slide === undefined || table == null) throw new Error(`slide ${n} has no table`);
+  return table.rows.map((row, r) =>
+    row.cells.map((cell, c) => {
+      const box = { x: 0, y: 0, w: table.cols[c] ?? 0, h: 0 } as Box;
+      const where = { piece: [at], cell: [r, c] } as const;
+      const { lines } = layoutBody(cell.text, box, read.model, slide, where, packMetrics());
+      return lines.reduce((a, b) => a + b, 0);
+    }),
+  );
 }
