@@ -292,7 +292,7 @@ async function settled(
     takes: takesDefaultOf(ctx.printDefault, tabs),
   });
   if ("reason" in laid) return refused(laid.reason, laid.index);
-  const cached = refreshCaches(laid.book, [...shown, ...changedCells(tabs)], formedIn(draft, laid.book, changes, formed));
+  const cached = refreshCaches(laid.book, [...shown, ...changedCells(tabs)], formedIn(draft, laid.book, changes, formed), ph.chartParts);
   if (typeof cached === "string")
     return refused({ code: "core_fault", guard: "post_write_check", id: cached }, null);
   const next: SheetDraft = { ...cached.book, model: numberedAs(cached.book.model, ph.classes) };

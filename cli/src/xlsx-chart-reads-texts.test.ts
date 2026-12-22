@@ -5,6 +5,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { XSheet, type XCell } from "@agentic-office/bench/generator/xlsx";
+import { DEFAULT_LIMITS, openPackage, partXml } from "@agentic-office/service/core";
 import { runAo } from "./cli.ts";
 import { bookFile } from "./testing/books.ts";
 import { copied, removeCopies } from "./testing/files.ts";
@@ -92,6 +93,20 @@ describe("a chart that reads words among its figures", () => {
     expect(readFileSync(charts, "utf8")).toContain("series Log!C2:C9 named Log!C1");
     expect(text.split("\n").filter((l) => l.includes("⚑"))).toEqual([]);
     expect((await runAo(["check", file], NO_RENDERER)).text).not.toMatch(/as 0|#N\/A/u);
+  });
+
+  it("has a chart that ao writes over #N/A join its empty cells, so that its line falls to 0 in LibreOffice neither", async () => {
+    const na: XCell = { f: "NA()", v: { error: "#N/A" } };
+    const drew = async (...at: readonly (readonly [number, XCell])[]): Promise<string | undefined> => {
+      const file = log(words(...at));
+      await drawn(file, LINE);
+      const opened = openPackage(new Uint8Array(readFileSync(file)), DEFAULT_LIMITS, ["spreadsheet"]);
+      const chart = opened.ok ? partXml(opened.doc, "/xl/charts/chart1.xml") : undefined;
+      return chart?.ok === true ? /dispBlanksAs val="(\w+)"/u.exec(chart.xml.text)?.[1] : undefined;
+    };
+    expect(await drew([3, na])).toBe("span");
+    expect(await drew([3, na], [5, {}])).toBe("gap");
+    expect(await drew([3, {}])).toBe("gap");
   });
 
   it("is named where a change put words in the cells of a chart that stood, and not for cells left empty", async () => {

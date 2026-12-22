@@ -4,6 +4,7 @@
 import type { CellAt, PartName } from "@agentic-office/types";
 import { cacheSplices, type Formed } from "../charts/caches.ts";
 import { refCells } from "../charts/data.ts";
+import { joinedGaps } from "../charts/joined-gaps.ts";
 import { readChart } from "../charts/read.ts";
 import { partXml, replaceParts, type PartEdit } from "../opc/index.ts";
 import { readWorkbook, type ChartModel, type WorkbookModel } from "../sml/index.ts";
@@ -28,27 +29,32 @@ function reads(model: WorkbookModel, chart: ChartModel, changed: Formed): boolea
 
 /**
  * The draft with those charts' caches written again; the draft itself when none differs. A string says why not.
- * `formed`: whether a cell took a number format in the batch.
+ * `formed`: whether a cell took a number format in the batch. `own`: the charts the batch made or changed, whose line is
+ * to run across #N/A (core/charts/joined-gaps.ts).
  */
 export function refreshCaches(
   draft: SheetDraft,
   changed: readonly CellAt[],
   formed: Formed = () => false,
+  own: readonly PartName[] = [],
 ): CachesDone | string {
   const keys = new Set(changed.map(keyOf));
   const other: Formed = (sheet, row, col) => keys.has(keyOf({ sheet, row, col })) || formed(sheet, row, col);
-  return storedAnew(draft, (chart) => reads(draft.model, chart, other), formed);
+  return storedAnew(draft, (chart) => reads(draft.model, chart, other), formed, own);
 }
 
-/** The draft with the caches of every chart that `takes` brought back to its cells; a string says why not. */
-export function storedAnew(draft: SheetDraft, takes: (chart: ChartModel) => boolean, formed: Formed = () => false): CachesDone | string {
+/** The draft with the caches of every chart that `takes` brought back to its cells, and `own` as above; a string says why not. */
+export function storedAnew(draft: SheetDraft, takes: (chart: ChartModel) => boolean, formed: Formed = () => false, own: readonly PartName[] = []): CachesDone | string {
   const edits: PartEdit[] = [];
   for (const sheet of draft.model.sheets)
     for (const chart of sheet.charts) {
-      if (!takes(chart)) continue;
+      const [stale, mine] = [takes(chart), own.includes(chart.part)];
+      if (!stale && !mine) continue;
       const x = partXml(draft.doc, chart.part);
       if (x === undefined || !x.ok) continue;
-      const splices = cacheSplices(x.xml.tokens, readChart(x.xml.tokens), draft.model, formed);
+      const { tokens } = x.xml;
+      const now = readChart(tokens);
+      const splices = [...(stale ? cacheSplices(tokens, now, draft.model, formed) : []), ...(mine ? joinedGaps(tokens, now, draft.model) : [])];
       if (splices.length > 0)
         edits.push({ part: chart.part, text: spliceXml(x.xml.text, splices) });
     }
