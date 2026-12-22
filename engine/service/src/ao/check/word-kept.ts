@@ -54,6 +54,9 @@ function answered({ pieces }: Raw, words: string): boolean {
   return ends.has(now.length);
 }
 
+/** A paragraph's words before anybody's insertion: what differs in those alone is a change of what was recorded. */
+const before = ({ pieces }: Raw): string => dense(pieces.flatMap((p) => (p.put ? [] : [p.text])).join(""));
+
 /**
  * Words changed without a record: what differs from the old text once every change the new file records, and the old
  * one did not, is refused.
@@ -66,7 +69,7 @@ export function unrecorded(was: WordRead, now: WordRead): Finding[] {
   if (!tracks && !recorded && old.size === 0) return [];
   const { to, cut: gone, fresh } = paired(refused(was, old), refused(now, old), (p) => p.text);
   const changed = [
-    ...[...to].filter(([a, b]) => a.text !== b.text && !answered(a, b.text)).map(([, b]) => b),
+    ...[...to].filter(([a, b]) => a.text !== b.text && !answered(a, b.text) && before(a) !== before(b)).map(([, b]) => b),
     ...fresh,
     ...[...gone].filter((p) => !answered(p, "")),
   ];

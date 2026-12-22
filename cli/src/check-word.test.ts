@@ -208,6 +208,13 @@ describe("ao check on a Word file against the file as it was", () => {
     ]);
   });
 
+  it("takes an insertion made again with other words for no change without a record, where another line's insertion holds those words", async () => {
+    const by = 'w:author="Agent" w:date="2026-03-02T00:00:00Z"';
+    const fee = (day: string, now: string): string => p(`<w:del w:id="21" ${by}><w:r><w:delText>${day}</w:delText></w:r></w:del>`, `<w:ins w:id="22" ${by}>${run(now)}</w:ins>`);
+    const old = wordFile("Lettings.docx", fee("15.20", "15.90") + fee("15.40", "16.10") + CLOSING);
+    expect(await findings(wordFile("Lettings.docx", fee("15.20", "16.10") + fee("15.40", "16.30") + CLOSING), old)).toEqual([]);
+  });
+
   it("takes a change for recorded where refusing it gives the old text back, a definition moved and changed in a word too", async () => {
     let id = 40;
     const by = 'w:author="Agent" w:date="2026-05-04T10:00:00Z"';

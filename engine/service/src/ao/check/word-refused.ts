@@ -48,7 +48,7 @@ export const records = (r: WordRead, old: Pending): boolean => [...changes(bodyO
 export interface Raw {
   readonly text: string;
   /** Its text in pieces, those that stand in a change the old file held already apart: accepted or refused, one stays or goes. */
-  readonly pieces: readonly { readonly text: string; readonly pending: boolean }[];
+  readonly pieces: readonly { readonly text: string; readonly pending: boolean; /** In an insertion. */ readonly put: boolean }[];
 }
 
 /** The paragraphs with every change refused that `old` does not hold: what they put in is out, what they took out is in. */
@@ -56,7 +56,7 @@ export function refused(r: WordRead, old: Pending): Raw[] {
   const putIn = (rev: Revision, text: string): boolean => (rev.kind === "ins" || rev.kind === "moveTo") && isNew(old, rev, text);
   const out: Raw[] = [];
   const paragraphs = (blocks: readonly WBlock[]): void => {
-    let open: { text: string; pending: boolean }[] = [];
+    let open: Raw["pieces"][number][] = [];
     const close = (): void => {
       const text = open.map((p) => p.text).join("").replace(/\s+/gu, " ").trim();
       if (text !== "") out.push({ text, pieces: open });
@@ -69,7 +69,7 @@ export function refused(r: WordRead, old: Pending): Raw[] {
       } else if (!isEntry(paragraphStyleName(r.view.wdoc.sheet, b.styleId))) {
         for (const { text, revs } of texts(b.pieces)) {
           if (revs.some((rev) => putIn(rev, text))) continue;
-          open.push({ text, pending: revs.some((rev) => !isNew(old, rev, text)) });
+          open.push({ text, pending: revs.some((rev) => !isNew(old, rev, text)), put: revs.some((rev) => rev.kind === "ins" || rev.kind === "moveTo") });
         }
         // A mark put in goes with the change, and its words with the next paragraph's.
         if (b.mark === null || !putIn(b.mark, "\n")) close();
