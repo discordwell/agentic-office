@@ -237,6 +237,10 @@ export function placeFacts(
   return [...boxSize(at, p, problems, p.label), ...newFont(at, line, p, problems, p.label), ...newParas(at, line, p.facts, problems, p.label), ...(set === null ? [] : coloured(at, line, set, p.label)), ...box];
 }
 
+/** The facts of a text box's line that a new one's does not take: its inset, its autofit and others the folder shows. */
+export const untakenFacts = (facts: readonly string[]): string[] =>
+  facts.filter((f) => !isMeasured(f) && !/^(?:text \d|link \S)/u.test(f) && !namesColours(f) && !isOutline(f) && !isPara(f) && !isFont(f));
+
 /**
  * A new text box's facts, each set once the box is made: `text N pt`, `font X`, its colours (boxColours), its outline and its
  * link. Null where a fact is none a save writes, or names no colour: the line is not written, and `problems` names the
@@ -262,7 +266,7 @@ export function boxFacts(
     });
     return null;
   }
-  const other = p.facts.filter((f) => !isMeasured(f) && !/^(?:text \d|link \S)/u.test(f) && !namesColours(f) && !isOutline(f) && !isPara(f) && !isFont(f));
+  const other = untakenFacts(p.facts);
   if (other.length > 0) {
     problems.push(untaken(where, other, "text box"));
     return null;

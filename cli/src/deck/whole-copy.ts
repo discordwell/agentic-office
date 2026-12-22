@@ -9,7 +9,7 @@ import { change, type Change, type Problem } from "./change.ts";
 import type { SlideBase } from "./folder.ts";
 import { copiesWhole, nameOf, SIZED_TABLE } from "./kinds.ts";
 import { blockOf, likeness, sameLines } from "./like-lines.ts";
-import { pieceKey } from "./new-piece.ts";
+import { pieceKey, untakenFacts } from "./new-piece.ts";
 import { boxText } from "./refits.ts";
 import { cellsKey, type CopiedPieces } from "./repeats.ts";
 import { copiedFor } from "./shape-copy.ts";
@@ -58,10 +58,15 @@ export function sourcesOf(
 /** Less alike than this, by the looks of their pieces, lines with no anchors are not a copy's of the deck's piece. */
 const ALIKE = 0.5;
 
+/** The facts of a text box's line that a new one's does not take, so that a copy's line has them from the box it is of. */
+const boxFactsShown = (p: PieceNode): string[] => (nameOf(p) === "text box" ? untakenFacts(p.facts) : []);
+
 /** The piece lines with no anchors are a copy of: the most alike, of those the one that shares the most lines. */
 function alike(c: Pick<WholeCtx, "sources">, p: PieceNode, block: readonly string[]): Source | undefined {
+  const facts = boxFactsShown(p);
   const near = c.sources
     .filter((s) => s.block.length > 0 && nameOf(s.piece).replace(/ ".*"$/u, "") === nameOf(p).replace(/ ".*"$/u, ""))
+    .filter((s) => facts.every((f) => s.piece.facts.includes(f)))
     .map((s) => ({ s, like: likeness(block, s.block) }))
     .filter((x) => x.like >= ALIKE);
   const most = Math.max(...near.map((x) => x.like));
@@ -72,12 +77,18 @@ function alike(c: Pick<WholeCtx, "sources">, p: PieceNode, block: readonly strin
 /** Several sizes or colours in one fact, `text 14–18 pt` or `words 000000, accent2 on FFFFFF`, which no new box's line sets. */
 const SEVERAL = /^(?:text|words) \S+?(?:–|, )/u;
 
-/** Whether a line with no anchor is one no other form of a new piece reads: as the folder writes a piece it holds. */
-function asShown(c: Pick<WholeCtx, "layouts">, now: SlideDoc, p: PieceNode): boolean {
+/** Whether a line names what only the folder's do: several looks in one fact, or a text box's facts no new one takes. */
+function onlyShown(now: SlideDoc, p: PieceNode): boolean {
+  if (boxFactsShown(p).length > 0) return true;
   const several = p.kind === "table" ? [] : p.facts.filter((f) => SEVERAL.test(f));
   // A shape's line under the one it was copied from is a new shape in that one's look (shape-copy.ts).
   const own = nameOf(p) === "text box" ? undefined : copiedFor(now, p);
-  if (several.some((f) => own?.facts.includes(f) !== true)) return true;
+  return several.some((f) => own?.facts.includes(f) !== true);
+}
+
+/** Whether a line with no anchor is one no other form of a new piece reads: as the folder writes a piece it holds. */
+function asShown(c: Pick<WholeCtx, "layouts">, now: SlideDoc, p: PieceNode): boolean {
+  if (onlyShown(now, p)) return true;
   if (/^group "/u.test(p.label) || SIZED_TABLE.test(p.label)) return true;
   if (/^picture "/u.test(p.label)) return p.text === null;
   const named = Object.values(c.layouts).some((ps) => ps.includes(nameOf(p)));
@@ -141,7 +152,8 @@ export function wholeCopies(c: WholeCtx, now: SlideDoc): { readonly now: SlideDo
 /**
  * A new slide's lines without those of other slides' pieces it is to hold copies of, each a problem said only where the
  * slide is not added: once it is, its lines stand on it, and the save's next pass makes the copies there. `stands`: the
- * file each piece's own line is on now; a text box's line is a new text box's (new-slide.ts).
+ * file each piece's own line is on now; a text box's line is a new text box's (new-slide.ts), but one only the folder
+ * writes so.
  */
 export function copiesLater(
   c: Omit<WholeCtx, "slide" | "names" | "pieces">,
@@ -154,7 +166,7 @@ export function copiesLater(
     const taken = p.kind === "table" || nameOf(p) === "text box" || own.has(nameOf(p));
     const from =
       p.anchor === null
-        ? asShown(c, doc, p) && !(taken && p.kind !== null)
+        ? asShown(c, doc, p) && ((nameOf(p) === "text box" && onlyShown(doc, p)) || !(taken && p.kind !== null))
           ? alike(c, p, blockOf(c.lines.slice(p.line - 1, p.last)))
           : undefined
         : taken

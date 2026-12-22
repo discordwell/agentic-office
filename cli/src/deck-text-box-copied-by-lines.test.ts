@@ -1,6 +1,7 @@
-// A text box or shape whose words are of several sizes and colours, its lines typed again without their anchors, on its
-// own slide or another: the line names a list of colours and a range of sizes, as no new box's line does, so the save
-// copies the box they stand on, each run in its look, then writes the words that changed.
+// A text box or shape whose words are of several sizes and colours, or whose line shows its inset or that it does not
+// fit itself to its words, its lines typed again without their anchors, on its own slide, another or a new one: the line
+// names what no new box's does, so the save copies the box they stand on, each run in its look, then writes the words
+// that changed. A fact no text box of the deck has is refused as before.
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -18,21 +19,22 @@ const box = (id: number, geom: string, y: number, fill: string): string =>
   `<p:sp><p:nvSpPr><p:cNvPr id="${id}" name="Box ${id}"/><p:cNvSpPr${geom === "rect" ? ' txBox="1"' : ""}/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="${EMU}" y="${y * EMU}"/><a:ext cx="${5 * EMU}" cy="${1.2 * EMU}"/></a:xfrm><a:prstGeom prst="${geom}"><a:avLst/></a:prstGeom>${fill}</p:spPr><p:txBody><a:bodyPr wrap="square"/><a:lstStyle/><a:p>${run("Moss", 'sz="1800" b="1"', "7A1F2B")}${run(" and fern", 'sz="1800"', "404040")}</a:p><a:p><a:pPr algn="ctr"/>${run("by the wall", 'sz="1400"', "404040")}</a:p></p:txBody></p:sp>`;
 const PALE = '<a:solidFill><a:srgbClr val="E8EEF2"/></a:solidFill>';
 
-/** A deck of three slides, the second with a text box and a shape of two sizes and two colours each. */
-async function mosses(name: string): Promise<string> {
+const BOTH = `${box(91, "rect", 1.8, "<a:noFill/>")}${box(92, "roundRect", 3.2, PALE)}`;
+
+/** A deck of three slides, the second with `pieces`: a text box and a shape of two sizes and two colours each. */
+async function mosses(name: string, pieces = BOTH): Promise<string> {
   const made = written(`new ${name}`, new Uint8Array());
   rmSync(made);
   expect((await ao("new", made)).exit).toBe(0);
   for (const [f, title] of [["01a.md", "Mosses"], ["01b.md", "Ferns"]] as const)
     writeFileSync(join(`${made}.ao`, "slides", f), `# slide · layout "Title Only"\ntitle: ${title}\n`);
   expect((await ao("save", made, "--close")).exit).toBe(0);
-  const both = `${box(91, "rect", 1.8, "<a:noFill/>")}${box(92, "roundRect", 3.2, PALE)}`;
   const file = written(
     name,
     partsRewritten(
       new Uint8Array(readFileSync(made)),
       (d) => (d.slides[1] === undefined ? [] : [d.slides[1].part]),
-      (xml) => xml.replace("</p:spTree>", `${both}</p:spTree>`),
+      (xml) => xml.replace("</p:spTree>", `${pieces}</p:spTree>`),
     ),
   );
   expect((await ao("open", file)).exit).toBe(0);
@@ -73,5 +75,43 @@ describe("a box of several looks typed again without its anchors", () => {
     expect(s.exit, s.text).toBe(0);
     expect(boxesOf(file, n).at(-1)).toEqual(own.map((r) => r.replace("wall", "gate")));
     expect((await ao("save", file)).text).toMatch(/^Nothing to save/u);
+  });
+});
+
+/** A text box with no inset at its sides that keeps its size, in the plain look of its deck. */
+const INSET = `<p:sp><p:nvSpPr><p:cNvPr id="93" name="Box 93"/><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="${EMU}" y="${2 * EMU}"/><a:ext cx="${5 * EMU}" cy="${EMU}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:noFill/></p:spPr><p:txBody><a:bodyPr wrap="square" lIns="0" rIns="0"><a:noAutofit/></a:bodyPr><a:lstStyle/><a:p>${run("Moss by the wall", 'sz="1800"', "404040")}</a:p></p:txBody></p:sp>`;
+
+describe("a text box whose line shows a fact no new one takes, typed again without its anchors", () => {
+  const typedAt = (file: string): string =>
+    (readFileSync(slidePath(file, 2), "utf8").split("\n").find((l) => / text box · /u.test(l)) ?? "")
+      .replace(/^\{\w+\} /u, "")
+      .replace(/ y [\d.]+/u, " y 5.40")
+      .replace("wall", "gate");
+
+  it.each([
+    ["its own slide", 2, null],
+    ["another slide", 3, null],
+    ["a new slide", 4, "03z.md"],
+  ] as const)("is a copy of it on %s", async (_, n, fresh) => {
+    const file = await mosses("Moss.pptx", INSET);
+    const line = typedAt(file);
+    expect(line).toMatch(/ · autofit off · .*inset l 0\.00/u);
+    const path = fresh === null ? slidePath(file, n) : join(`${file}.ao`, "slides", fresh);
+    writeFileSync(path, `${fresh === null ? readFileSync(path, "utf8").trimEnd() : '# slide · layout "Title Only"\ntitle: Lichens'}\n${line}\n`);
+    const s = await ao("save", file);
+    expect(s.exit, s.text).toBe(0);
+    const made = /<p:sp>(?:(?!<\/p:sp>).)*Moss by the gate(?:(?!<\/p:sp>).)*<\/p:sp>/su.exec(deckPart(file, `/ppt/slides/slide${n}.xml`))?.[0] ?? "";
+    expect(made).toContain('<a:bodyPr wrap="square" lIns="0" rIns="0"><a:noAutofit/></a:bodyPr>');
+    expect(made).toContain(`y="${Math.round(5.4 * EMU)}"`);
+    expect((await ao("save", file)).text).toMatch(/^Nothing to save/u);
+  });
+
+  it("is refused by the fact where no box of the deck has it", async () => {
+    const file = await mosses("Moss.pptx", INSET);
+    const path = slidePath(file, 3);
+    writeFileSync(path, `${readFileSync(path, "utf8").trimEnd()}\n${typedAt(file).replace("inset l 0.00", "inset l 0.40")}\n`);
+    const s = await ao("save", file);
+    expect(s.exit).toBe(1);
+    expect(s.text).toMatch(/not written: "autofit off" and "inset l 0\.40 [^"]*" are no facts a new text box takes/u);
   });
 });
