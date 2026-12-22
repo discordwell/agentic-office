@@ -9,10 +9,31 @@ import type { TabAt } from "./types.ts";
 
 const sizeOf = (l: TextLine): number => l.spans[0]?.size ?? 10;
 
-/** The right edge of the text a line starts in: the farthest any line starting there reaches, `among` those over and under it. */
-export function columnEdge(among: readonly TextLine[], line: TextLine): number {
-  const near = among.filter((l) => Math.abs(l.rect.x0 - line.rect.x0) <= 6);
-  return Math.max(line.rect.x1, ...near.map((l) => l.rect.x1));
+/** An address, a sign-off or a verse is no longer than this, in lines (inferred). */
+const FEW = 8;
+
+/**
+ * Whether lines are few, each under the one before and started as a name or a figure is, and none as long as half
+ * their column, which ends at `right`: ended by hand, not wrapped, though no other line starts where they do and shows
+ * how far one goes.
+ */
+const short = (lines: readonly TextLine[], right: number): boolean =>
+  lines.length <= FEW &&
+  lines.every(
+    (l, k) =>
+      l.base - (lines[k - 1]?.base ?? -Infinity) > 0.5 * sizeOf(l) &&
+      /^[^\p{L}]*(?:\p{Lu}|\d)/u.test(l.text.trim()) &&
+      l.rect.x1 - l.rect.x0 < (right - l.rect.x0) / 2,
+  );
+
+/**
+ * The right edge of the text `line` starts in: the farthest any line starting there reaches, `among` those over and
+ * under it; the farthest any of them reaches where the lines it stands with, `own`, are short.
+ */
+export function columnEdge(among: readonly TextLine[], line: TextLine, own: readonly TextLine[]): number {
+  const right = Math.max(line.rect.x1, ...among.map((l) => l.rect.x1));
+  if (short(own, right)) return right;
+  return Math.max(line.rect.x1, ...among.filter((l) => Math.abs(l.rect.x0 - line.rect.x0) <= 6).map((l) => l.rect.x1));
 }
 
 /** Whether `line` ends with room left for `next`'s first word and a space. */
@@ -137,7 +158,7 @@ export function tabbed(rows: readonly (readonly Cell[])[]): { rows: string[][]; 
 /** Whether a unit's last line had room for the first word of the unit after it: it was not cut there. */
 export function endsBefore(a: Unit, b: Unit): boolean {
   const [end, next] = [a.lines.at(-1), b.lines[0]];
-  return end !== undefined && next !== undefined && roomFor(end, next, columnEdge(a.among, end));
+  return end !== undefined && next !== undefined && roomFor(end, next, columnEdge(a.among, end, [...a.lines, next]));
 }
 
 /** Whether `b` starts where the reading turned from `a`: a later page, the next column, or above `a`'s end and to its right. */

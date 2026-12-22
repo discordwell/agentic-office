@@ -202,7 +202,7 @@ export function shapeUnits(read: readonly Unit[], model: PdfModel): Shaped {
       return;
     }
     const first = u.lines[0];
-    const edge = first === undefined ? Infinity : columnEdge(u.among, first);
+    const edge = first === undefined ? Infinity : columnEdge(u.among, first, u.lines);
     const pieces = linesApart(u.lines, edge).map(
       (p): Paragraph => ({
         k: "paragraph",
