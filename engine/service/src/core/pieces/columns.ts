@@ -34,11 +34,13 @@ function cellWidths(
   c: number,
   cell: TableCell,
   fonts: FontMetricsSource,
+  of: ((pt: number) => number) | null,
 ): Widths {
   const at = { piece: d.path, cell: [r, c] as const };
   const s = bodySettings(d.deck, d.slide, at, cell.text);
   const pad = s.insets.l + s.insets.r;
-  const m: Measurer = { fonts, scale: 100, faces: new Map() };
+  const own = { fonts, scale: 100, faces: new Map() };
+  const m: Measurer = of === null ? own : { ...own, size: of };
   let natural = 0;
   let least = 0;
   let approximate = false;
@@ -87,8 +89,15 @@ function took(cols: Columns, c: number, x: Widths, cell: TableCell | null): void
   if (text !== "") cols.texts[c]?.push(text);
 }
 
-/** Each column's natural, least and body widths over its unmerged cells, and its figures. */
-export function columnWidths(d: Drawn, fonts: FontMetricsSource): Measured {
+/**
+ * Each column's natural, least and body widths over its unmerged cells, and its figures; with `of`, of the same words
+ * at the size it gives for each one's own.
+ */
+export function columnWidths(
+  d: Drawn,
+  fonts: FontMetricsSource,
+  of: ((pt: number) => number) | null = null,
+): Measured {
   const table = pieceAt(d.slide.pieces, d.path)?.table;
   const n = table?.cols.length ?? 0;
   const zeros = (): number[] => Array.from({ length: n }, () => 0);
@@ -103,7 +112,7 @@ export function columnWidths(d: Drawn, fonts: FontMetricsSource): Measured {
   for (const [r, row] of (table?.rows ?? []).entries())
     for (const [c, cell] of row.cells.entries()) {
       if (cell.gridSpan > 1 || cell.hMerge || cell.vMerge || c >= n) continue;
-      const x = cellWidths(d, r, c, cell, fonts);
+      const x = cellWidths(d, r, c, cell, fonts, of);
       approximate ||= x.approximate;
       took(cols, c, x, r < head ? null : cell);
     }

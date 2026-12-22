@@ -6,10 +6,10 @@
 // not. The placeholder it fills goes, and the table takes its p:ph, as PowerPoint writes a table inserted into a
 // content placeholder. A composed op's table part is measured and written by the same two steps, with its marks and
 // its rows stretched to its part.
-import type { RefusalReason } from "@agentic-office/contracts";
+import { LEAST_PT, type RefusalReason } from "@agentic-office/contracts";
 import type { Emu, NewTable, OpId, TableOp } from "@agentic-office/types";
 import { prefixFor } from "../../deck-refs/run-rels.ts";
-import { masterOf } from "../../pml/index.ts";
+import { masterOf, pieceAt } from "../../pml/index.ts";
 import { A, P } from "../../pml/xml.ts";
 import { deletePiece } from "../delete.ts";
 import { inkOn, type Paint } from "../shapes/paint.ts";
@@ -21,7 +21,8 @@ import { cellXml, numberColumns, type CellMark } from "./cells.ts";
 import { followsNew } from "./follow.ts";
 import { frameXml, type FrameSpec } from "./frame.ts";
 import { tableLook, type TableLook } from "./look.ts";
-import { columnWidths } from "../../pieces/columns.ts";
+import { columnWidths, type Drawn } from "../../pieces/columns.ts";
+import { cellSize } from "../../pieces/text-sizes.ts";
 import { drawnWith, fitWidths, rowHeights } from "./measure.ts";
 import { inRoom } from "./room.ts";
 import { footerTop, sharedRows } from "./rows.ts";
@@ -142,6 +143,8 @@ function cellsOf(
   return { xml, text, badged };
 }
 
+const sum = (xs: readonly number[]): number => xs.reduce((s, x) => s + x, 0);
+
 const fault = (id: string): RefusalReason => ({
   code: "core_fault",
   guard: "post_write_check",
@@ -169,6 +172,8 @@ export interface Measured {
   readonly heights: readonly Emu[];
   readonly approximate: boolean;
   readonly narrow: boolean;
+  /** The size its text is set at for its words to fit its columns (wordsWhole); null where it keeps its own. */
+  readonly smaller: number | null;
   readonly prefixes: { readonly p: string; readonly a: string };
 }
 
@@ -199,6 +204,20 @@ function frameAt(
     alt,
   };
   return frameXml(m.prefixes.p, m.prefixes.a, spec);
+}
+
+/**
+ * The size at which ao's own columns break no word of a table whose line names neither widths nor a size: the largest
+ * one under all its cells' that its longest words fit side by side at; null where they fit as they are, or at no size a
+ * room reads.
+ */
+function wordsWhole(w: DeckWork, op: NewTable, d: Drawn, least: number, total: number): number | null {
+  if (op.widths !== null || op.sizePt !== null || least <= total) return null;
+  const rows = pieceAt(d.slide.pieces, d.path)?.table?.rows ?? [];
+  const own = rows.flatMap((row, r) => row.cells.flatMap((cell, c) => cellSize(d, r, c, cell) ?? []));
+  for (let pt = Math.ceil(Math.min(...own)) - 1; own.length > 0 && pt >= LEAST_PT; pt--)
+    if (sum(columnWidths(d, w.ctx.fonts, () => pt).least) <= total) return pt;
+  return null;
 }
 
 /** The table drawn into a copy of the draft at `target`'s width and measured: its columns to their text, its rows. */
@@ -233,15 +252,20 @@ export function measureTable(
   if (typeof drawn === "string") return fault(drawn);
   const measured = columnWidths(drawn, w.ctx.fonts);
   const box = target.box.w;
+  const least = sum(measured.least);
+  const smaller = wordsWhole(w, op, drawn, least, box);
+  if (smaller !== null) {
+    const m = measureTable(w, target, { ...op, sizePt: smaller }, marks, index);
+    return "code" in m ? m : { ...m, smaller };
+  }
   const sized = marks === null ? fitWidths(measured, box) : compared(measured.natural, box);
   const widths = op.widths ?? sized;
   // Rows as tall as the deck's table's where the table fits its place so; else each as tall as its text needs.
   const kept = rowHeights(drawn, widths, look.rowH ?? 0, w.ctx.fonts);
   const heights =
-    look.rowH !== null && kept.reduce((s, h) => s + h, 0) > target.box.h
+    look.rowH !== null && sum(kept) > target.box.h
       ? rowHeights(drawn, widths, 0, w.ctx.fonts)
       : kept;
-  const least = measured.least.reduce((s, x) => s + x, 0);
   return {
     look,
     cells,
@@ -249,6 +273,7 @@ export function measureTable(
     heights,
     approximate: measured.approximate,
     narrow: op.widths === null && least > target.box.w,
+    smaller: null,
     prefixes,
   };
 }
@@ -303,6 +328,7 @@ export function writeTable(
       y: target.box.y,
       approximate: m.approximate,
       narrow: m.narrow,
+      smaller: m.smaller,
       right: numberColumns(op.rows, op.header).map((n) => n && m.look.figuresRight),
       header: op.header,
       cells: told,
@@ -322,7 +348,7 @@ export function planAddTable(w: DeckWork, op: Add, index: number, id: OpId): Ref
   if ("code" in placed) return placed;
   const height = (at: Placed): number | null => {
     const m = measureTable(w, at, op, null, index);
-    return "code" in m ? null : m.heights.reduce((a, h) => a + h, 0);
+    return "code" in m ? null : sum(m.heights);
   };
   const target =
     op.box === null
@@ -332,7 +358,7 @@ export function planAddTable(w: DeckWork, op: Add, index: number, id: OpId): Ref
   const m = measureTable(w, target, op, null, index);
   if ("code" in m) return m;
   // In a place other pieces narrowed, a taller table would be drawn over them.
-  const need = m.heights.reduce((a, h) => a + h, 0);
+  const need = sum(m.heights);
   if (target.narrowed && need > target.box.h)
     return crowdedBy(target.box, index, "the table", need);
   if (op.box !== null) {

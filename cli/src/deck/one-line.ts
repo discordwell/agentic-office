@@ -52,6 +52,24 @@ function roomBeside(p: PieceModel, slide: readonly PieceModel[]): number {
 }
 
 /**
+ * Whether a piece grows no wider: one in a group or turned is placed in another frame than the slide's, and a save
+ * sizes none a connector is joined to.
+ */
+const heldFast = (p: PieceModel, path: readonly number[], slide: readonly PieceModel[]): boolean =>
+  path.length > 1 || p.rotation !== 0 || joined(slide, p.fileId);
+
+/** How far, in EMU, `p` may grow to its right, clear of the edge of a slide `cx` wide and the piece beside it; null for one held. */
+export const roomRight = (
+  p: PieceModel,
+  path: readonly number[],
+  slide: readonly PieceModel[],
+  cx: number,
+): number | null =>
+  heldFast(p, path, slide)
+    ? null
+    : Math.min(cx - NEAR - (p.box.x + p.box.w), roomBeside(p, slide));
+
+/**
  * The width, in EMU, of a box now `now` wide whose `lines` at a width give one line, for piece `p` (the box's own
  * piece, or the table it is a cell of) on a slide of pieces `slide`, `cx` wide: the box's width grows by as much as the piece does.
  */
@@ -63,9 +81,7 @@ export function oneLineWidth(
   now: number,
   lines: (w: number) => number,
 ): OneLine {
-  // A piece in a group or turned is placed in another frame than the slide's, and a save sizes no piece a connector
-  // is joined to.
-  if (path.length > 1 || p.rotation !== 0 || joined(slide, p.fileId) || lines(ANY) > 1) return null;
+  if (heldFast(p, path, slide) || lines(ANY) > 1) return null;
   const edge = now + cx - NEAR - (p.box.x + p.box.w);
   const beside = now + roomBeside(p, slide);
   const most = Math.min(edge, beside);

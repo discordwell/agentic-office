@@ -2,7 +2,14 @@
 // a save gives the piece a new size: words of one size take it, and words of several keep the larger ones larger, so a
 // heading stays one over the lines under it.
 import { LEAST_PT } from "@agentic-office/contracts";
-import { effectiveRun, type DeckModel, type PieceModel, type SlideModel, type TextAt } from "../pml/index.ts";
+import {
+  effectiveRun,
+  type DeckModel,
+  type PieceModel,
+  type SlideModel,
+  type TableCell,
+  type TextAt,
+} from "../pml/index.ts";
 
 type Body = NonNullable<PieceModel["text"]>;
 
@@ -92,4 +99,31 @@ export function smallerSizes(runs: readonly SizedRun[], own: number): SmallerSiz
     const of = pt < upTo && upTo < largest ? sizesTogether(runs, { pt, upTo }) : null;
     return of === null ? [] : [{ pt, upTo, of }];
   });
+}
+
+/** The largest size a table cell's text is drawn at, its end marks' where it has no words; null where none reads. */
+export function cellSize(
+  d: { readonly deck: DeckModel; readonly slide: SlideModel; readonly path: readonly number[] },
+  r: number,
+  c: number,
+  cell: TableCell,
+): number | null {
+  const at = { piece: d.path, cell: [r, c] as const };
+  const sizes = cell.text.paragraphs.flatMap((para, i) =>
+    Array.from({ length: para.runs.length + 1 }, (_, j) => effectiveRun(d.deck, d.slide, at, i, j).sizePt),
+  );
+  return sizes.length === 0 ? null : Math.max(...sizes);
+}
+
+/** The sizes a table's cells can take that are smaller than they are drawn at. */
+export function smallerInTable(
+  d: { readonly deck: DeckModel; readonly slide: SlideModel; readonly path: readonly number[] },
+  table: NonNullable<PieceModel["table"]>,
+): SmallerSize[] {
+  const cells = table.rows.flatMap((row, r) => row.cells.map((cell, c) => [r, c, cell] as const));
+  const runs = cells.flatMap(([r, c, cell]) =>
+    cell.hMerge || cell.vMerge ? [] : sizedRuns(d.deck, d.slide, { piece: d.path, cell: [r, c] }, cell.text),
+  );
+  const own = cells.flatMap(([r, c, cell]) => cellSize(d, r, c, cell) ?? []);
+  return smallerSizes(runs, Math.max(0, ...own));
 }

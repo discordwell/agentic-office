@@ -10,6 +10,8 @@ import { THEME_STYLE_ID } from "../../pieces/own-tables.ts";
 const IN = 914_400;
 const inches = (e: number): string => (e / IN).toFixed(2);
 const sum = (xs: readonly number[]): number => xs.reduce((s, x) => s + x, 0);
+/** The words of a new table's line that say why its text is smaller than its deck's, which a save's receipt repeats. */
+export const WHOLE_WORDS = "as a larger size breaks a word inside its column";
 const plural = (n: number, one: string): string => `${n} ${one}${n === 1 ? "" : "s"}`;
 
 export interface TableTold {
@@ -30,6 +32,8 @@ export interface TableTold {
   readonly approximate: boolean;
   /** The columns too narrow for their longest word, which breaks. */
   readonly narrow: boolean;
+  /** The size ao set a new table's text at for its longest words to fit their columns, where its line named none. */
+  readonly smaller?: number | null;
   readonly right: readonly boolean[];
   readonly header: boolean;
   readonly cells: readonly (readonly { readonly text: string; readonly anchor: AnchorId }[])[];
@@ -61,6 +65,7 @@ export function tableLines(w: DeckWork, t: TableTold): string[] {
     `table {${t.anchor}} on slide ${t.slide} ${t.what}: ${plural(rows, "row")} × ${plural(cols, "column")}${t.header ? " with a header row" : ""}, ${t.styleId === "" ? "no table style" : `table style "${styleName(w, t.styleId)}"`}`,
     `x ${inches(t.x)} y ${inches(t.y)} w ${inches(sum(t.widths))} h ${inches(sum(t.heights))}`,
     `columns ${t.widths.map(inches).join(", ")} in`,
+    ...(t.smaller == null ? [] : [`text ${t.smaller} pt, ${WHOLE_WORDS}`]),
     ...(right.length === 0
       ? []
       : [

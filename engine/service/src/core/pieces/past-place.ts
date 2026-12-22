@@ -7,16 +7,14 @@ import { wholeEmu, type Box, type Emu } from "@agentic-office/types";
 import { layoutBody } from "../fit/layout.ts";
 import { inheritedBox } from "../pml/match.ts";
 import {
-  effectiveRun,
   layoutOf,
   masterOf,
   matchPlaceholder,
   type DeckModel,
   type PieceModel,
   type SlideModel,
-  type TableCell,
 } from "../pml/index.ts";
-import { sizedRuns, smallerSizes } from "./text-sizes.ts";
+import { smallerInTable } from "./text-sizes.ts";
 
 /** A foot within this of its place's is its place's, as rounding leaves it: 0.05 in. */
 const SLACK = 45_720;
@@ -32,15 +30,6 @@ function placeFoot(deck: DeckModel, slide: SlideModel, p: PieceModel) {
       : (inheritedBox(matchPlaceholder(layoutOf(deck, slide), masterOf(deck, slide), ph))?.box ?? null);
   const own = box === null ? deck.size.cy : Math.min(box.y + box.h, deck.size.cy);
   return { foot: own, slide: box === null };
-}
-
-/** The largest size a cell's text is drawn at, its end marks' where it has no words; null where none reads. */
-function sizeOf(deck: DeckModel, slide: SlideModel, path: readonly number[], r: number, c: number, cell: TableCell) {
-  const at = { piece: path, cell: [r, c] as const };
-  const sizes = cell.text.paragraphs.flatMap((para, i) =>
-    Array.from({ length: para.runs.length + 1 }, (_, j) => effectiveRun(deck, slide, at, i, j).sizePt),
-  );
-  return sizes.length === 0 ? null : Math.max(...sizes);
 }
 
 /** Each row's height: as drawn, or with its cells' text at the sizes `of` gives and the rows as tall as that text. */
@@ -84,15 +73,7 @@ export function pastPlace(
   const by = drawn.y + drawn.h - place.foot;
   if (by <= SLACK) return null;
   const room = place.foot - drawn.y;
-  const sizes = table.rows.flatMap((row, r) =>
-    row.cells.flatMap((cell, c) => sizeOf(deck, slide, path, r, c, cell) ?? []),
-  );
-  const runs = table.rows.flatMap((row, r) =>
-    row.cells.flatMap((c, k) =>
-      c.hMerge || c.vMerge ? [] : sizedRuns(deck, slide, { piece: path, cell: [r, k] }, c.text),
-    ),
-  );
-  const size = smallerSizes(runs, Math.max(0, ...sizes)).find(
+  const size = smallerInTable({ deck, slide, path }, table).find(
     ({ of }) => room > 0 && sum(rowsAt(deck, slide, path, table, fonts, of)) <= room,
   );
   const heights = rowsAt(deck, slide, path, table, fonts, null);

@@ -3,8 +3,8 @@
 // size and bold come from the chain a read draws it with, the table style's bands included. The columns fill the
 // width: first each its natural width, the columns of figures at one width, the widest of theirs, all grown by one
 // share, up to the point where a last column of words takes the rest (MOST_SHARE); else the narrowest at their natural
-// width, each other at its least and the rest shared by what wrapping costs it (wrapped), else each its least width
-// scaled down, which breaks words.
+// width, each other at its least, a little over its longest word, and the rest shared by what wrapping costs it
+// (wrapped), else each its least width scaled down, which breaks words.
 import type { FontMetricsSource } from "@agentic-office/contracts";
 import type { Emu } from "@agentic-office/types";
 import { layoutBody } from "../../fit/index.ts";
@@ -53,6 +53,18 @@ export function drawnWith(
 
 const sum = (xs: readonly number[]): number => xs.reduce((s, x) => s + x, 0);
 
+/**
+ * What a column has over its longest word, and one kept to one line over its widest line, so that another program's
+ * measure of it keeps it too.
+ */
+const SPARE = 45_720;
+
+/** Each column's least width with SPARE over it, or with an even share of what they leave of `total` where that is less. */
+function wordRoom(least: readonly number[], total: number): number[] {
+  const spare = Math.max(0, Math.min(SPARE, (total - sum(least)) / Math.max(1, least.length)));
+  return least.map((x) => x + spare);
+}
+
 /** Widths in EMU that add up to `total` exactly. */
 function rounded(xs: readonly number[], total: number): Emu[] {
   const out = xs.map((x) => Math.max(1, Math.floor(x)));
@@ -61,9 +73,6 @@ function rounded(xs: readonly number[], total: number): Emu[] {
   return out as Emu[];
 }
 
-/** What a column kept to one line has over its widest line, so that another program's measure of it keeps it too. */
-const SPARE = 45_720;
-
 /**
  * Widths across a `total` too narrow for every column's words on one line. The narrowest columns keep their natural
  * width, so a name or a price stays whole, as long as each of the others can have as much; each of those has its
@@ -71,7 +80,8 @@ const SPARE = 45_720;
  */
 function wrapped(m: Measured, total: number): number[] {
   const out = m.natural.map((x) => x + SPARE);
-  const least = (c: number): number => m.least[c] ?? 0;
+  const floors = wordRoom(m.least, total);
+  const least = (c: number): number => floors[c] ?? 0;
   let wide = out.map((_, c) => c).sort((a, b) => (out[a] ?? 0) - (out[b] ?? 0));
   let left = total;
   while (wide.length > 1) {
@@ -81,7 +91,7 @@ function wrapped(m: Measured, total: number): number[] {
     left -= x;
     wide = rest;
   }
-  const wrap = (c: number): number => (m.natural[c] ?? 0) - least(c);
+  const wrap = (c: number): number => Math.max(0, (m.natural[c] ?? 0) - least(c));
   const spare = left - sum(wide.map(least));
   const share = sum(wide.map(wrap));
   for (const c of wide) out[c] = least(c) + (share <= 0 ? spare / wide.length : (wrap(c) * spare) / share);

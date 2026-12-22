@@ -19,10 +19,12 @@ import type {
 import { cellText, oneLine, plainOf, widthsFact } from "@agentic-office/service/ao/deck";
 import type { PieceView } from "@agentic-office/contracts";
 import type { Emu } from "@agentic-office/types";
+import { brokenCells } from "./broken-cells.ts";
 import type { SlideFit } from "./drawn.ts";
 import { oneLineWidth, stayOr } from "./one-line.ts";
 import { linesOf, unitSplit } from "./unit-split.ts";
 import type { OversAtOpen } from "./onto-nothing.ts";
+import { widened, wroteCell } from "./wrote-cell.ts";
 
 const IN = 914_400;
 const TITLES: ReadonlySet<string> = new Set(["title", "ctrTitle"]);
@@ -178,7 +180,7 @@ function withWords(text: TextBody, i: number, words: string): TextBody {
 const typedBreaks = (paras: readonly ParagraphModel[]): number =>
   paras.length - 1 + paras.reduce((n, x) => n + x.runs.filter((run) => run.kind === "break").length, 0);
 
-interface LineCtx {
+export interface LineCtx {
   readonly deck: DeckModel;
   readonly slide: SlideModel;
   readonly path: readonly number[];
@@ -240,23 +242,11 @@ function longerLines(
 const linesIn = (counts: readonly (readonly unknown[])[]): number =>
   counts.reduce((n, c) => n + c.length, 0);
 
-const WIDTHS = / · widths ([\d.]+(?:, [\d.]+)*) in\b/u;
-
-/** How much wider, in EMU, each of the table's columns was before the save, by its line then; 0 where unknown. */
-function widened(p: PieceModel, line: string | undefined): (k: number) => number {
-  const cols = p.table?.cols ?? [];
-  const was = (WIDTHS.exec(line ?? "")?.[1] ?? "").split(", ").map((w) => Number(w) * IN);
-  return (k) => {
-    const d = was.length === cols.length ? (was[k] ?? 0) - (cols[k] ?? 0) : 0;
-    // The line gives a width to the hundredth of an inch.
-    return Math.abs(d) < IN / 100 || !Number.isFinite(d) ? 0 : d;
-  };
-}
-
 /**
  * The ⚑ lines of a table's cells that wrap past the lines typed in them where every other cell of the column takes one, and
  * whose words or column the save changed while the cell's words before the save, at its column's width then, took
- * one; `cells` are the table's cell fits.
+ * one, after the ⚑ of a word its columns break (broken-cells.ts), whose cells are not named twice; `cells` are the
+ * table's cell fits.
  */
 function longerCells(
   c: LineCtx,
@@ -268,6 +258,8 @@ function longerCells(
     cells.flatMap((b) => (b.cell === undefined ? [] : [[b.cell.join(), b] as const])),
   );
   const wider = widened(p, before.lines.get(c.view.anchor)?.[0]);
+  const wrote = wroteCell(c, p, before);
+  const broken = brokenCells(c, p, cells, wrote);
   /** Whether the cell's words before the save took more than one line in its column then. */
   const wrapped = (anchor: string, r: number, k: number): boolean => {
     const old = before.cells.get(anchor);
@@ -296,7 +288,7 @@ function longerCells(
       widthsFact(cols.map((x, j) => (j === k ? x + w - fit.box.w : x) / IN)),
     );
   };
-  const out: string[] = [];
+  const out: string[] = [...broken.flags];
   const rows = c.view.table ?? [];
   for (let k = 0; k < (rows[0]?.length ?? 0); k++) {
     const column = rows.flatMap((row, r) => {
@@ -310,7 +302,8 @@ function longerCells(
     for (const x of column)
       if (
         x.n > 1 + Math.max(0, x.typed) &&
-        (before.cells.get(x.anchor) !== cellText(x.text) || wider(k) !== 0) &&
+        wrote(x.r, k) &&
+        !broken.cells.has(`${x.r},${k}`) &&
         column.every((y) => y === x || y.n <= 1) &&
         !wrapped(x.anchor, x.r, k)
       ) {
