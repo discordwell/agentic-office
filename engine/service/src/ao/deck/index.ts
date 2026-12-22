@@ -3,6 +3,7 @@ export { arrowOf, isArrowLine, type ArrowEnd, type ArrowName, type ArrowSide } f
 export { widthsFact } from "@agentic-office/contracts/deck-view";
 export { cellFacts, cellFill, colorIn } from "./cells.ts";
 export { backgroundIn, type Background } from "./background.ts";
+export { anchoredAsked, anchoredFacts, anchoredMeant, isAnchored } from "./anchored.ts";
 export { isOutline, outlineAsked, outlineFact } from "./outline.ts";
 export { isLines, linesAsked, linesFact, linesText, type LinesAsked } from "./cell-lines.ts";
 export { asksWords, placesAsked, type SeriesAsks } from "../chart-series-asks.ts";

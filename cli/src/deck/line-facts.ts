@@ -4,7 +4,7 @@
 // of its cell or row, and of any other kind the one the folder did not show; two it did not show stay two, which are
 // refused by name (facts.ts). The words after a line's colon stay.
 import { isAddress } from "@agentic-office/contracts/marks";
-import { isLines, outlineAsked, wordsAt } from "@agentic-office/service/ao/deck";
+import { anchoredMeant, isLines, outlineAsked, wordsAt } from "@agentic-office/service/ao/deck";
 import { colourOf, fillNamed, INK, namesInk, WORDS_ON } from "./diff-colours.ts";
 import { isFact, sameKind } from "./facts.ts";
 import { PARA_LOOKS } from "./para-looks.ts";
@@ -64,9 +64,14 @@ export function forCells(line: string): string {
   return `${cells.reduce<string[]>((all, x) => withEach(all, [x], []), []).join(" · ")}${at < 0 ? "" : line.slice(at)}`;
 }
 
-/** A link written with a colon after its name, `· link: https://…`, without it. */
-function linkUncoloned(line: string): string {
+/** Where the words stand written with a colon, `· vertical-align: middle`, which else starts the line's words. */
+const STANDS_COLON = / · (?:vertical[ -]align(?:ment)?|v-?align|anchor)(?=: (?:top|middle|cent(?:er|re)|bottom)(?: · |:|$))/iu;
+
+/** A fact written with a colon after its name, a link's, `· link: https://…`, or the place of the words, without it. */
+function factUncoloned(line: string): string {
   const at = wordsAt(line);
+  const stands = STANDS_COLON.exec(line);
+  if (stands !== null && stands.index + stands[0].length === at) return `${line.slice(0, at)}${line.slice(at + 1)}`;
   const named = at >= 0 && line.slice(0, at).endsWith(" · link") && isAddress(/^\S*/u.exec(line.slice(at + 2))?.[0] ?? "");
   return named ? `${line.slice(0, at)}${line.slice(at + 1)}` : line;
 }
@@ -80,6 +85,8 @@ function inForm(fact: string, shown: readonly string[]): string {
   const s = /^(?:words|fill|outline|border) /u.test(fact) ? fact.replace(/ #(?=[0-9A-Fa-f]{6}\b)/gu, " ").replace(/^border /u, "outline ") : fact;
   if (s === "outline none" || s === "no border") return "no outline";
   if (s === "fill none") return "no fill";
+  const stands = anchoredMeant(s);
+  if (stands !== null) return stands;
   const line = /^outline (\S+)$/u.exec(s)?.[1];
   const drawn = shown.map(outlineAsked).find((o) => o !== null && o !== "none");
   if (isColour(line)) return `outline ${typeof drawn === "object" && drawn !== null ? drawn.pt : 1} pt ${line}`;
@@ -90,7 +97,7 @@ function inForm(fact: string, shown: readonly string[]): string {
 
 /** A piece's line with its facts so; `shown` is the line as the folder showed it, `table` whether it is a table's. */
 export function tidied(line: string, shown: string, table: boolean): string {
-  const s = table ? uncoloned(line) : linkUncoloned(line);
+  const s = table ? uncoloned(line) : factUncoloned(line);
   const at = wordsAt(s);
   const head = (at < 0 ? s : s.slice(0, at)).split(" · ");
   const was = clausesOf(wordsAt(shown) < 0 ? shown : shown.slice(0, wordsAt(shown)));

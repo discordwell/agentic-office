@@ -331,7 +331,9 @@ export function anchorLook(
   if (typeof filled !== "boolean") return filled;
   const lined = asked.value.outline !== undefined && isShape(u);
   if (lined) w.piece(u.slide, u.piece).outline = asked.value.outline;
-  return wrote || filled || lined ? null : { code: "no_change", index, why: "already_formatted" };
+  const stood = asked.value.anchored !== undefined && isShape(u) && u.piece.text !== null;
+  if (stood) w.piece(u.slide, u.piece).anchored = asked.value.anchored;
+  return wrote || filled || lined || stood ? null : { code: "no_change", index, why: "already_formatted" };
 }
 
 const isShape = (u: Unit): u is Extract<Unit, { kind: "piece" | "member" }> =>

@@ -18,6 +18,7 @@ import {
   type PieceModel,
 } from "@agentic-office/service/core/pml";
 import {
+  anchoredFacts,
   cellFacts,
   chartLookOf,
   chartTable,
@@ -203,6 +204,7 @@ interface LineCtx {
   readonly runs: ReadonlyMap<PieceModel, readonly string[]>;
   readonly sizes: ReadonlyMap<PieceModel, string>;
   readonly paras: ReadonlyMap<PieceModel, readonly string[]>;
+  readonly anchored: ReadonlyMap<PieceModel, string>;
 }
 
 /** The facts the folder adds to one piece's line. */
@@ -214,10 +216,12 @@ function lineFacts(c: LineCtx, v: PieceView, m: PieceModel, ctx: ColorContext | 
   const words = c.colors.get(m);
   const color = words === undefined ? null : shownBeside(c.usual, words);
   const size = c.sizes.get(m);
+  const anchored = c.anchored.get(m);
   return [
     ...lang,
     ...(size === undefined ? [] : [size]),
     ...(c.paras.get(m) ?? []),
+    ...(anchored === undefined ? [] : [anchored]),
     ...insetFact(m),
     ...(c.runs.get(m) ?? []),
     ...(color === null ? [] : [color]),
@@ -305,6 +309,7 @@ export function withDepartures(
     runs: new Map(x.slides.flatMap((_, i) => [...runFacts(deck.model, i)])),
     sizes: new Map(x.slides.flatMap((_, i) => [...sizeFacts(deck.model, i)])),
     paras: paras.own,
+    anchored: new Map(deck.model.slides.flatMap((s) => [...anchoredFacts(deck.model, s)])),
   };
   const arrows = new Map(deck.model.slides.flatMap((s) => [...arrowsShown(s, anchorOf)]));
   const evens = titleEvens(deck.model, fits);

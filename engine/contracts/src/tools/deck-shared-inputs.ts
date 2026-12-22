@@ -3,6 +3,7 @@
 // object at the root.
 import { z } from "zod";
 import type { Schema } from "@agentic-office/tools";
+import { BOX_FRAMES, type BoxFrame } from "@agentic-office/types";
 import { HexColorSchema, ParagraphBorderSchema, ScriptSchema, ShadeSchema } from "../ops.ts";
 import { NewBulletSchema, opt } from "../schemas.ts";
 import type { Length } from "./deck-inputs.ts";
@@ -40,8 +41,8 @@ export interface DeckInserted {
     readonly like?: string;
     /** The size in points its words are set to next: it takes the look of the deck's words nearest that size. */
     readonly wordsPt?: number;
-    /** It is given a fill or an outline next: it keeps its height, and its words stand in from its edge. */
-    readonly framed?: boolean;
+    /** What it is given next, for which it keeps its height. */
+    readonly framed?: BoxFrame;
   };
 }
 export interface DeckInsertInput extends DeckInserted {
@@ -114,7 +115,7 @@ const boxSchema = z.strictObject({
   h: opt(length),
   like: opt(z.string()),
   wordsPt: opt(z.number().positive()),
-  framed: opt(z.boolean()),
+  framed: opt(z.enum(BOX_FRAMES)),
 });
 const inserted = {
   where: z.enum(["before", "after", "start", "end", "all"]),

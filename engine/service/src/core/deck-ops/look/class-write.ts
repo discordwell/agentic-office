@@ -274,6 +274,8 @@ export function classLook(
     return invalid(`ops[${index}].set.fill`, "a fill on a text class", "a shape class or a piece");
   if (asked.value.outline !== undefined)
     return invalid(`ops[${index}].set.outline`, "an outline on a text class", "a shape class or a piece");
+  if (asked.value.anchored !== undefined)
+    return invalid(`ops[${index}].set.anchored`, "a text class's place in a box", "a shape class or a piece");
   const entries = [...Object.entries(asked.value.set.run), ...Object.entries(asked.value.set.para)];
   for (const [key, value] of entries) {
     const prop = PROP[key as PropKey] ?? null;

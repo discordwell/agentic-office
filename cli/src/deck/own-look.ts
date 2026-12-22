@@ -4,7 +4,7 @@
 import type { PieceNode } from "@agentic-office/service/ao/deck";
 import type { At, Change, Problem } from "./change.ts";
 import { colourChanges, namesColours } from "./diff-colours.ts";
-import { outlineChanges } from "./diff-outline.ts";
+import { boxLooks } from "./diff-outline.ts";
 import { isMeasured, isWrittenOn } from "./facts.ts";
 import { boxSize, nameToken, newFont, newLink, newParas, pieceToken, type NewPieceAt } from "./new-piece.ts";
 import type { Worded } from "./piece-font.ts";
@@ -38,7 +38,7 @@ export function ownLook(
     ...(set.some(namesColours)
       ? colourChanges(at, target, { base: above, now, usual, back: undefined, behind: [], filled: undefined }, found)
       : []),
-    ...outlineChanges(at, target, above, now, found),
+    ...boxLooks(at, target, above, now, found),
   ];
   problems.push(...found);
   return found.length > 0 ? null : out.map((x) => ({ ...x, after: p.key }));

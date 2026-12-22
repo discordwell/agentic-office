@@ -12,6 +12,7 @@ import { readEl, withAttr, withKid, writeEl, newEl, type El } from "../../deck-w
 import { linkIn } from "../../deck-write/links.ts";
 import { prefixFor } from "../../deck-refs/run-rels.ts";
 import { autofitSplice } from "../../deck-write/autofit.ts";
+import { setAttribute } from "../../deck-refs/xml-edits.ts";
 import { lineWith } from "./line-look.ts";
 import { paintXml } from "./sets.ts";
 import type { Outline } from "./look-props.ts";
@@ -262,6 +263,10 @@ export function pieceSplices(t: XmlTokens, e: PieceEdit): XmlSplice[] {
   if (glue !== null) out.push(glue);
   const fit = e.scale === undefined ? null : autofitSplice(t, el, e.scale);
   if (fit !== null) out.push(fit);
+  const body = e.anchored === undefined ? undefined : kid(t, el, "txBody", P);
+  const bodyPr = body === undefined ? undefined : kid(t, body, "bodyPr", A);
+  const stood = bodyPr === undefined ? null : setAttribute(t, bodyPr, "anchor", e.anchored ?? "t");
+  if (stood !== null) out.push(stood);
   const fill = e.blip === undefined ? undefined : kid(t, el, "blipFill", P);
   if (e.blip !== undefined && fill !== undefined) {
     const xml = blipFillXml(t, fill, e.blip, pfx);

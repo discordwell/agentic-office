@@ -237,8 +237,8 @@ interface Shape {
   readonly box: { readonly x: Emu; readonly y: Emu; readonly w: Emu; readonly h: Emu };
   /** Its words start at its very edge. */
   readonly flush: boolean;
-  /** Its fill or outline shows the box, which keeps its height whatever its words need. */
-  readonly framed: boolean;
+  /** It keeps its height whatever its words need. */
+  readonly kept: boolean;
 }
 
 /** Whether a box at `x` starts where the slide's title does, whose words stand on its very edge: its own do too. */
@@ -252,7 +252,7 @@ function shapeXml(s: Shape, like: Like | null, paras: readonly Para[]): string {
   const { p, a, box } = s;
   const sides = s.flush ? ' lIns="0" rIns="0"' : "";
   const bodyPr =
-    like?.bodyPr ?? `<${a}:bodyPr wrap="square"${sides} rtlCol="0">${s.framed ? "" : `<${a}:spAutoFit/>`}</${a}:bodyPr>`;
+    like?.bodyPr ?? `<${a}:bodyPr wrap="square"${sides} rtlCol="0">${s.kept ? "" : `<${a}:spAutoFit/>`}</${a}:bodyPr>`;
   const lstStyle = like?.lstStyle ?? `<${a}:lstStyle/>`;
   return (
     `<${p}:sp><${p}:nvSpPr><${p}:cNvPr id="${s.id}" name="TextBox ${s.id - 1}"/><${p}:cNvSpPr txBox="1"/><${p}:nvPr/></${p}:nvSpPr>` +
@@ -319,7 +319,7 @@ export function planTextBox(
   const asked = paragraphsOf(w, op, index, c.slide, a, lookOf(w, c.slide, c.like, a, box));
   if (!Array.isArray(asked)) return asked;
   // A fill of its own is what its words stand on.
-  const paras = c.like === null && box.framed !== true ? asked.map((x) => ({ ...x, items: x.items.map(lit(w, c.slide.slide, `${a}:`)) })) : asked;
+  const paras = c.like === null && box.framed !== "filled" ? asked.map((x) => ({ ...x, items: x.items.map(lit(w, c.slide.slide, `${a}:`)) })) : asked;
   const shape: Shape = {
     id: w.shapeIds.next(c.slide.slide.part, t),
     p,
@@ -330,8 +330,8 @@ export function planTextBox(
       w: box.w ?? c.like?.w ?? (0 as Emu),
       h: box.h ?? c.like?.h ?? (0 as Emu),
     },
-    flush: box.framed !== true && flushWithTitle(w, c.slide.slide, box.x),
-    framed: box.framed === true,
+    flush: (box.framed === undefined || box.framed === "tall") && flushWithTitle(w, c.slide.slide, box.x),
+    kept: box.framed !== undefined,
   };
   const anchor = w.mint(id);
   const paragraphs = paras.length > 1 ? paras.map(() => w.mint(id)) : [];

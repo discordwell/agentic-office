@@ -38,7 +38,11 @@ export interface Asked {
   readonly set: LookSet;
   readonly fill?: Paint | "none";
   readonly outline?: Outline | "none";
+  readonly anchored?: Anchored;
 }
+/** Where a shape's words stand in its height, as a:bodyPr's anchor has it. */
+export type Anchored = "t" | "ctr" | "b";
+const ANCHORED = { top: "t", middle: "ctr", bottom: "b" } as const;
 /** A shape's line: its width in EMU and its colour. */
 export interface Outline {
   readonly width: number;
@@ -137,7 +141,7 @@ export function askedLook(w: LookWork, props: LookProps, at: Where): Resolved<As
     outline = { width: Math.round(pt * EMU_PER_PT), paint: c.value };
   }
   const set: LookSet = { run, para };
-  return { ok: true, value: { set, ...(fill === undefined ? {} : { fill }), ...(outline === undefined ? {} : { outline }) } };
+  return { ok: true, value: { set, ...(fill === undefined ? {} : { fill }), ...(outline === undefined ? {} : { outline }), ...(props.anchored === undefined ? {} : { anchored: ANCHORED[props.anchored] }) } };
 }
 
 /** `set`: the change of the op's set that writes a colour offered in place of the one sent. */

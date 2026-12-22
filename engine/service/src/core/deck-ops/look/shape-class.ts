@@ -41,6 +41,7 @@ export function shapeClassLook(
         w.piece(s, p).fill = asked.value.fill;
       if (asked.value.outline !== undefined && p.geometry !== null && p.kind !== "group")
         w.piece(s, p).outline = asked.value.outline;
+      if (asked.value.anchored !== undefined && p.text !== null) w.piece(s, p).anchored = asked.value.anchored;
       const loc = pieceBody(w.d.bound, s, at.slideIndex, path, p);
       if (loc !== null)
         for (const [k, para] of loc.body.paragraphs.entries()) {

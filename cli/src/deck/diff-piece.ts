@@ -24,7 +24,7 @@ import { rowAdds } from "./diff-row.ts";
 import { tableChanges, type CellBase } from "./diff-table.ts";
 import { tableBox, tableHeight, tableWidths } from "./diff-table-box.ts";
 import { cropChanges, cropGiven } from "./diff-crop.ts";
-import { outlineChanges } from "./diff-outline.ts";
+import { boxLooks } from "./diff-outline.ts";
 import { tableLines } from "./diff-table-lines.ts";
 import { withEmphasis } from "./emphasis.ts";
 import type { CodedColumn } from "./states.ts";
@@ -203,7 +203,7 @@ function factChanges(
     ...fontChanges(c, a, at, base, now, problems),
     ...paraChanges(c, a, at, base, now, problems),
     ...colourChanges(at, target, { base, now, usual: c.usual, back: c.usualBacks[a], behind: behindAt(c, base.label), filled: c.filled?.has(a) }, problems),
-    ...outlineChanges(at, target, base, now, problems),
+    ...boxLooks(at, target, base, now, problems),
     ...cropChanges(at, target, base, now, problems, imageAsked(c, base, now) !== null),
     ...tableLines(target, at, base, now, problems),
     ...cellColourChanges(at, target, { base, now, moves: movesOf(a, c.cells, c.cellsNow) }, problems),

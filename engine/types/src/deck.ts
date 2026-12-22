@@ -141,6 +141,9 @@ export interface NewParagraph {
   /** With where "all": the cell's paragraph of this number, from 1, stays here as it is, `text` its words. */
   readonly keep?: number;
 }
+/** What a new text box is given next: a fill, an outline alone, or its words' place in its height. */
+export const BOX_FRAMES = ["filled", "outlined", "tall"] as const;
+export type BoxFrame = (typeof BOX_FRAMES)[number];
 export interface InsertParagraphs {
   readonly op: "insert_paragraphs";
   /** A paragraph, a box, notes, or a slide when `box` is given. */
@@ -157,8 +160,11 @@ export interface InsertParagraphs {
     readonly like: AnchorId | null;
     /** The size in points its words are set to after it is made, whose words in the deck it then looks like. */
     readonly wordsPt: number | null;
-    /** It is given a fill or an outline next: it keeps its height, and its words stand in from its edge. */
-    readonly framed?: boolean;
+    /**
+     * It keeps its height, for what it is given next: a fill or an outline, from whose edge its words stand in, or its
+     * words' place in that height.
+     */
+    readonly framed?: BoxFrame;
   };
 }
 /** Paragraphs, bullet groups or pieces. */
@@ -358,6 +364,8 @@ export interface LookProps {
   readonly fill?: string | null;
   /** The line round a shape, or a line's own, its dashes and arrowheads kept; null: none. */
   readonly outline?: { readonly pt: number; readonly color: string } | null;
+  /** Where a shape's words stand in its height. */
+  readonly anchored?: "top" | "middle" | "bottom";
   readonly align?: "left" | "center" | "right" | "justify" | null;
   /** Its paragraphs' lines, as a multiple of single spacing. */
   readonly lineSpacing?: number | null;

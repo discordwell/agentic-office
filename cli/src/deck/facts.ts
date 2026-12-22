@@ -58,6 +58,7 @@ const FACTS: readonly FactKind[] = [
   { kind: "fill", is: /^(?:fill \S+|no fill)$/u, on: ["words"], form: "fill …", instead: "" },
   { kind: "outline", is: /^(?:outline \S|no outline$)/u, on: ["words", "picture", "connector"], form: "outline … pt …", instead: "" },
   { kind: "crop", is: CROP, on: ["picture"], form: "crop left …% top …% right …% bottom …%", instead: "" },
+  { kind: "place in its box", is: /^anchored (?:top|middle|bottom)$/u, on: ["words"], form: "anchored middle", instead: "", table: "whose cells keep their words where they stand: take it off the line" },
   { kind: "link", is: /^link \S/u, on: ["words", "picture"], form: "link https://…", instead: "" },
   { kind: "alignment", is: PARA_LOOKS.align.is, ...PARAS },
   { kind: "line spacing", is: PARA_LOOKS.lineSpacing.is, ...PARAS },
@@ -111,7 +112,7 @@ export const kindOf = (fact: string): string | null => {
 };
 
 const WRITES =
-  "a save writes `text N pt`, `font X`, `centered`, `line 1.2`, `6 pt after`, `words X`, `fill X`, `outline 2 pt X` and `link https://…` on a piece's line, and a table's `widths`, `lines 1 pt RRGGBB`, `cell fills`, `cell text` and header mark. Take it off the line";
+  "a save writes `text N pt`, `font X`, `centered`, `anchored middle`, `line 1.2`, `6 pt after`, `words X`, `fill X`, `outline 2 pt X` and `link https://…` on a piece's line, and a table's `widths`, `lines 1 pt RRGGBB`, `cell fills`, `cell text` and header mark. Take it off the line";
 
 const holderOf = (p: PieceNode): Holder => {
   const has = (re: RegExp): boolean => p.label.split(" · ").some((x) => re.test(x));

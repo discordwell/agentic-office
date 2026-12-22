@@ -21,6 +21,7 @@ const SHOWN: readonly RegExp[] = [
   new RegExp(`^(?:(?:Latin|East Asian|complex script) )?fonts? ${FACE}(?:, ${FACE})*$`, "u"),
   new RegExp(`^letter spacing -?${N}(?:, -?${N})* pt$`, "u"),
   /^autofit off$/u,
+  /^anchored (?:top|middle|bottom)$/u,
 ];
 
 const isColours = (s: string): boolean => {

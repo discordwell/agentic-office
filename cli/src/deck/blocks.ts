@@ -14,7 +14,7 @@ import { drawingChange } from "./new-drawing.ts";
 import { untaken } from "./untaken.ts";
 import { pictureChange } from "./new-picture.ts";
 import { linesOf, newBullets } from "./new-bullets.ts";
-import { boxFacts, centredDown, isFramed, pieceKey } from "./new-piece.ts";
+import { boxFacts, centredDown, frameOf, pieceKey } from "./new-piece.ts";
 import { newShape } from "./new-shape.ts";
 import { tableColours, tableFacts } from "./new-table.ts";
 import type { ShapeLooks } from "./shape-looks.ts";
@@ -266,6 +266,7 @@ export function blockChanges(c: BlockCtx, p: PieceNode, problems: Problem[]): Ch
       ...(x.bullet === BULLET ? { bullet: BULLET } : {}),
     }));
     const pt = sizeOf(p);
+    const framed = frameOf(p.facts, [c.behind]);
     const add = change(
       at,
       `a text box added${centredSaid(p.box)}: ${q(lines.map((x) => x.said).join(" / "))}`,
@@ -274,7 +275,7 @@ export function blockChanges(c: BlockCtx, p: PieceNode, problems: Problem[]): Ch
         anchor: c.slide,
         where: "end",
         blocks,
-        box: { ...box, ...(pt === undefined ? {} : { wordsPt: pt }), ...(isFramed(p.facts, [c.behind]) ? { framed: true } : {}) },
+        box: { ...box, ...(pt === undefined ? {} : { wordsPt: pt }), ...(framed === null ? {} : { framed }) },
       },
       [c.slide],
       c.slide,

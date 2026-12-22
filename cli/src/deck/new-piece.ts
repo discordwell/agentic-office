@@ -1,11 +1,12 @@
 // A new piece's facts its add takes none of, written in the save that makes it: each a follow-up op that names the
 // piece by tokens, which the save puts to the piece's anchor and name once its add has made it (send.ts). The add
 // carries the key its piece is known by, `makes`; each follow-up names that key as the change it goes after.
-import { isOutline, outlineAsked, type InchBox, type PieceNode } from "@agentic-office/service/ao/deck";
+import { isAnchored, isOutline, outlineAsked, type InchBox, type PieceNode } from "@agentic-office/service/ao/deck";
 import { change, q, type Change, type Problem } from "./change.ts";
 import { noSize, TEXT_SIZE } from "./text-size.ts";
 import { colourOf, fillIn, fillNamed, INK, namesColours, namesInk, noColour, TWO_WORDS, WORDS_ON } from "./diff-colours.ts";
-import { outlineChanges } from "./diff-outline.ts";
+import { boxLooks } from "./diff-outline.ts";
+import type { BoxFrame } from "@agentic-office/types";
 import { FONT_KINDS, isMeasured, newFactWhy } from "./facts.ts";
 import { noColon } from "./last-words.ts";
 import { untaken } from "./untaken.ts";
@@ -157,11 +158,12 @@ export function coloursAsked(facts: readonly string[], behind: Behind): { readon
   return out;
 }
 
-/** Whether a new text box's facts give it a fill or an outline, which shows its box. */
-export function isFramed(facts: readonly string[], behind: Behind): boolean {
+/** What a new text box's facts give it for which it keeps its height; null for nothing. */
+export function frameOf(facts: readonly string[], behind: Behind): BoxFrame | null {
   const set = coloursAsked(facts, behind);
-  if (typeof set !== "string" && (set.fill ?? "none") !== "none") return true;
-  return facts.some((f) => typeof (outlineAsked(f) ?? "none") !== "string");
+  if (typeof set !== "string" && (set.fill ?? "none") !== "none") return "filled";
+  if (facts.some((f) => typeof (outlineAsked(f) ?? "none") !== "string")) return "outlined";
+  return facts.some((f) => isAnchored(f) && f !== "anchored top") ? "tall" : null;
 }
 
 /** The same for the words of a text box or a placeholder; null where a part names no colour, named in `problems`. */
@@ -210,7 +212,7 @@ function boxedAt(at: NewPieceAt, line: Change["at"], b: InchBox, of: string): Ch
 }
 
 /** The kinds of fact a new line of words takes (facts.ts). */
-const NEW_WORDS = ["size", ...FONT_KINDS, "words", "alignment", "line spacing", "space before", "space after"];
+const NEW_WORDS = ["size", ...FONT_KINDS, "words", "alignment", "line spacing", "space before", "space after", "place in its box"];
 
 /**
  * What a placeholder's new line gives it beside its words, set once a new slide's add has written them: its size, its
@@ -234,7 +236,9 @@ export function placeFacts(
   const box = p.box === null ? [] : boxedAt(at, line, p.box, p.label);
   if (empty || whys.includes(TWO_WORDS)) return box;
   const set = boxColours(worded, behind, line, problems);
-  return [...boxSize(at, p, problems, p.label), ...newFont(at, line, p, problems, p.label), ...newParas(at, line, p.facts, problems, p.label), ...(set === null ? [] : coloured(at, line, set, p.label)), ...box];
+  const target = { anchor: pieceToken(at.key), expect: nameToken(at.key), slide: at.slide };
+  const stands = boxLooks(line, target, { ...p, facts: [] }, { ...p, facts: p.facts.filter(isAnchored) }, problems).map((x) => ({ ...x, after: at.key }));
+  return [...stands, ...boxSize(at, p, problems, p.label), ...newFont(at, line, p, problems, p.label), ...newParas(at, line, p.facts, problems, p.label), ...(set === null ? [] : coloured(at, line, set, p.label)), ...box];
 }
 
 /** Words on a fill the folder names and no save makes: `words 404040 on its own gradient`, or its own picture. */
@@ -242,7 +246,7 @@ const OWN_FILL = / on its own [a-z]/u;
 
 /** The facts of a text box's line that a new one's does not take: its inset, its autofit and others the folder shows. */
 export const untakenFacts = (facts: readonly string[]): string[] =>
-  facts.filter((f) => OWN_FILL.test(f) || (!isMeasured(f) && !/^(?:text \d|link \S)/u.test(f) && !namesColours(f) && !isOutline(f) && !isPara(f) && !isFont(f)));
+  facts.filter((f) => OWN_FILL.test(f) || (!isMeasured(f) && !/^(?:text \d|link \S)/u.test(f) && !namesColours(f) && !isOutline(f) && !isAnchored(f) && !isPara(f) && !isFont(f)));
 
 /**
  * A new text box's facts, each set once the box is made: `text N pt`, `font X`, its colours (boxColours), its outline and its
@@ -285,7 +289,7 @@ export function boxFacts(
   const set = ink === null ? asked : { color: ink, ...asked };
   const found: Problem[] = [];
   const target = { anchor: pieceToken(at.key), expect: nameToken(at.key), slide: at.slide };
-  const outline = outlineChanges(where, target, { ...p, facts: [] }, p, found).map((x) => ({ ...x, after: at.key }));
+  const outline = boxLooks(where, target, { ...p, facts: [] }, p, found).map((x) => ({ ...x, after: at.key }));
   problems.push(...found);
   if (found.length > 0) return null;
   return [...boxSize(at, p, problems), ...newFont(at, where, p, problems), ...newParas(at, where, p.facts, problems), ...coloured(at, where, set, "its"), ...outline, ...newLink(at, where, p)];

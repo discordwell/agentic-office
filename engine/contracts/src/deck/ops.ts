@@ -3,6 +3,7 @@
 import { z } from "zod";
 import { CallIdSchema, type Schema } from "@agentic-office/tools";
 import {
+  BOX_FRAMES,
   DECK_NUMBERS,
   type CallId,
   type DeckOp,
@@ -101,6 +102,7 @@ const lookProps = z.strictObject({
   color: opt(color),
   fill: opt(z.nullable(color)),
   outline: opt(z.nullable(z.strictObject({ pt: z.number().positive(), color }))),
+  anchored: opt(z.enum(["top", "middle", "bottom"])),
   align: opt(z.nullable(z.enum(["left", "center", "right", "justify"]))),
   lineSpacing: opt(z.nullable(z.number().positive())),
   spaceBefore: opt(z.nullable(z.number().min(0))),
@@ -132,7 +134,7 @@ const TextOpSchemas = [
         h: z.nullable(EmuSchema),
         like: z.nullable(AnchorIdSchema),
         wordsPt: z.nullable(z.number().positive()),
-        framed: opt(z.boolean()),
+        framed: opt(z.enum(BOX_FRAMES)),
       }),
     ),
   }),
