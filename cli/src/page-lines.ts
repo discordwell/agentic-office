@@ -42,12 +42,22 @@ export const shape = (s: string): string =>
  */
 const SAME_PLACE = 0.01;
 
+/** A header or footer says one thing once or twice a page: words that stand oftener on one are the body's rows. */
+const TWICE = 2;
+
 /**
  * Whether each line of each page is the body's: not one that repeats on at least half the pages, two at least, at the
- * same place on each where the drawing gives its place.
+ * same place on each where the drawing gives its place, unless some page has it, its numbers aside, more than TWICE. A
+ * line of numbers alone may still be a page number, however many of the body's there are.
  */
 export function bodyFlags(pages: readonly PageText[]): boolean[][] {
   const at = new Map<string, { page: number; foot: number | undefined }[]>();
+  const rows = new Set<string>();
+  for (const p of pages) {
+    const counts = new Map<string, number>();
+    for (const s of p.lines.map(shape)) counts.set(s, (counts.get(s) ?? 0) + 1);
+    for (const [s, n] of counts) if (n > TWICE && /\p{L}/u.test(s)) rows.add(s);
+  }
   pages.forEach((p, page) =>
     p.lines.forEach((l, k) => {
       const s = shape(l);
@@ -58,6 +68,7 @@ export function bodyFlags(pages: readonly PageText[]): boolean[][] {
   );
   const often = Math.max(2, Math.ceil(pages.length / 2));
   const repeats = (s: string, foot: number | undefined): boolean => {
+    if (rows.has(s)) return false;
     const near = (at.get(s) ?? []).filter(
       (x) => foot === undefined || x.foot === undefined || Math.abs(x.foot - foot) <= SAME_PLACE,
     );
@@ -388,7 +399,10 @@ export function changedPages(
   return texts.map((t, i) => before !== null && before[i] !== t);
 }
 
-/** A page's opening and closing line are found by this many words of theirs at most. */
+/**
+ * A page's opening and closing line are found by all their words, as lines of one pattern begin or end alike, else by
+ * this many of them.
+ */
 const PROBE = 5;
 
 /**
@@ -418,6 +432,9 @@ function closingLine(
   const wordsOf = (some: readonly string[]): string[] =>
     norm(some.join(" ")).split(" ").slice(-PROBE);
   const own = wordsOf(ls.slice(-1));
+  const whole = norm(ls.at(-1) ?? "").split(" ");
+  const held = whole.length > PROBE ? lineWith(lines, whole, from) : -1;
+  if (held >= 0) return held;
   const tail = wordsOf(ls.slice(-PROBE));
   for (let k = tail.length; k > own.length; k--) {
     const at = lineWith(lines, tail.slice(-k), from);
@@ -439,7 +456,9 @@ export function pageSpans(
 ): (PageSpan | null)[] {
   let from = 0;
   return body.map((ls) => {
-    const first = lineWith(lines, norm(ls[0] ?? "").split(" ").slice(0, PROBE), from);
+    const words = norm(ls[0] ?? "").split(" ");
+    const whole = lineWith(lines, words, from);
+    const first = whole >= 0 ? whole : lineWith(lines, words.slice(0, PROBE), from);
     if (first < 0) return null;
     const last = closingLine(lines, ls, first);
     from = last < 0 ? first : last;

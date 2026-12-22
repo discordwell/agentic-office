@@ -39,6 +39,28 @@ describe("ao look's pages", () => {
     ]);
   });
 
+  it("lines of one pattern that fill each page are its words, and each page names its own first and last", () => {
+    const entry = (n: number): string =>
+      `Entry ${n}: hive ${n} was opened and the frames were put back in their box.`;
+    const page = (n: number, entries: readonly number[]) => ({
+      page: n,
+      lines: ["Hive log", ...entries.map(entry), `Page ${n}`],
+      feet: [0.05, ...entries.map((_, k) => 0.1 + k * 0.02), 0.95],
+    });
+    const body = bodyLinesOf([page(1, [1, 2, 3, 4]), page(2, [5, 6, 7, 8]), page(3, [9, 10])]);
+    expect(body[1]).toEqual([5, 6, 7, 8].map(entry));
+    expect(body[2]).toEqual([9, 10].map(entry));
+    const folder = join(dirname(written("seed.txt", new Uint8Array())), "Hive log.docx.ao");
+    mkdirSync(folder, { recursive: true });
+    const lines = Array.from({ length: 10 }, (_, k) => `{aaaaa${k}} ${entry(k + 1)}`);
+    writeFileSync(join(folder, "body.md"), lines.join("\n"));
+    expect(pageAnchors(body, folderLines(folder))).toEqual([
+      "{aaaaa0} to {aaaaa3}",
+      "{aaaaa4} to {aaaaa7}",
+      "{aaaaa8} to {aaaaa9}",
+    ]);
+  });
+
   it("a page names the anchors of the folder lines it opens and closes with, and a changed page is said", () => {
     const folder = join(dirname(written("seed.txt", new Uint8Array())), "Bylaws.docx.ao");
     mkdirSync(join(folder, ".state"), { recursive: true });
