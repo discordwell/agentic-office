@@ -38,6 +38,7 @@ import { offStopNotes } from "./footer-stops.ts";
 import { lookWide } from "./wide-tables.ts";
 import type { Said } from "./verbs.ts";
 import { LATE, limitOf, spans, undrawn, type Limit } from "./limit.ts";
+import { LIBRE, ownDrew } from "./page-drawer.ts";
 import { longSidePx, sizesSaid } from "./zoom.ts";
 import { sheetLook, wordLook } from "@agentic-office/service/print";
 
@@ -215,6 +216,7 @@ export async function aoLook(
       };
     if (!drawn.ok)
       return { exit: 2, text: `ao look: ${drawn.refusal.code}: ${drawn.refusal.detail}` };
+    if (own !== null) ownDrew(p, env);
     const { pageCount } = drawn.value;
     const dir = out ?? `${p.file}.pages`;
     mkdirSync(dir, { recursive: true });
@@ -248,7 +250,7 @@ export async function aoLook(
     const steps = word ? bodyStepsOf(drawn.value.pages) : [];
     const typed =
       word && view.bytes === null
-        ? await pushedFeet(p, seed?.bytes ?? null, drawn.value.pages, env, limit)
+        ? await pushedFeet(p, seed?.bytes ?? null, { pages: drawn.value.pages, by: LIBRE }, env, limit)
         : [];
     const named = typed.map((t) => t.page);
     const { anchors, breaks } = word

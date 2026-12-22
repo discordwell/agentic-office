@@ -539,7 +539,7 @@ async function saved(
   // Laid out beside the receipt and the folder, as the converter is a program of its own; a table of contents is
   // brought to the headings first.
   if (after !== before && !showsContents(t.base))
-    void laidPages(p.name, new Uint8Array(readFileSync(p.file)), env, limit);
+    void laidPages(p, new Uint8Array(readFileSync(p.file)), env, limit);
   const splits =
     after === before ? [] : await pageChangeSplits(p, was, t.base, lineOfAnchor(p), env, limit);
   const bytes = after === before ? null : new Uint8Array(readFileSync(p.file));

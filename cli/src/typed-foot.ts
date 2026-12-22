@@ -6,8 +6,9 @@ import { readFileSync } from "node:fs";
 import { plural } from "@agentic-office/contracts/view";
 import { wordGiven } from "@agentic-office/service/ao";
 import type { Paths } from "@agentic-office/host/state";
-import { laidPages } from "./laid-pages.ts";
+import { laidPages, type LaidPages } from "./laid-pages.ts";
 import type { Limit } from "./limit.ts";
+import { LIBRE } from "./page-drawer.ts";
 import { linesDown } from "./lines-down.ts";
 import {
   bodyCountsOf,
@@ -183,23 +184,23 @@ export function footLines(notes: readonly FootNote[], before = "", after = ": it
 }
 
 /**
- * Each page of the file on disk, drawn as `pages`, that this session's lines left with a typed page number or footer
+ * Each page of the file on disk, laid out as `laid`, that this session's lines left with a typed page number or footer
  * line and at most a few lines over it. None before the session's first save, or where the file as the session first
  * read it (`seed`) cannot be laid out to say what its pages held.
  */
 export async function pushedFeet(
   p: Paths,
   seed: Uint8Array | null,
-  pages: readonly PageText[],
+  laid: LaidPages,
   env: NodeJS.ProcessEnv,
   limit: Limit,
 ): Promise<FootNote[]> {
   const lines = folderLines(p.folder);
-  const found = shortFeet(pages, lines);
+  const found = shortFeet(laid.pages, lines);
   const now = new Uint8Array(readFileSync(p.file));
   if (found.length === 0 || seed === null || Buffer.from(seed).equals(now)) return [];
-  const was = await laidPages(p.name, seed, env, limit);
-  if (was === null) return [];
+  const was = await laidPages(p, seed, env, limit, laid.by === LIBRE);
+  if (was?.by !== laid.by) return [];
   const had = new Set(wordGiven(seed, null).map(norm));
   const fresh = wordGiven(now, null)
     .map(norm)
@@ -208,7 +209,7 @@ export async function pushedFeet(
   const isMine = (words: string): boolean =>
     words !== "" && !had.has(words) && fresh.some((w) => w.includes(words));
   return found
-    .filter((x) => heldMore(was, x) ?? x.alone)
+    .filter((x) => heldMore(was.pages, x) ?? x.alone)
     .map((x) => noteOf(x, lines, isMine));
 }
 
@@ -221,8 +222,9 @@ export async function savedFeet(
   seed: Uint8Array | null,
   env: NodeJS.ProcessEnv,
   limit: Limit,
-): Promise<FootNote[]> {
-  if (seed === null || typedFeet(folderLines(p.folder)).length === 0) return [];
-  const pages = await laidPages(p.name, new Uint8Array(readFileSync(p.file)), env, limit);
-  return pages === null ? [] : await pushedFeet(p, seed, pages, env, limit);
+): Promise<{ readonly by: string; readonly notes: readonly FootNote[] }> {
+  const none = { by: LIBRE, notes: [] };
+  if (seed === null || typedFeet(folderLines(p.folder)).length === 0) return none;
+  const laid = await laidPages(p, new Uint8Array(readFileSync(p.file)), env, limit);
+  return laid === null ? none : { by: laid.by, notes: await pushedFeet(p, seed, laid, env, limit) };
 }

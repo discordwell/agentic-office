@@ -12,7 +12,8 @@ import { inFolderOrder } from "@agentic-office/service/folder";
 import type { VersionId } from "@agentic-office/types";
 import { z } from "zod";
 import { marginLines, marginLinesIn } from "./drawn-words.ts";
-import { LAID_BY, laidPages } from "./laid-pages.ts";
+import { laidBy, laidPages, type LaidPages } from "./laid-pages.ts";
+import { LIBRE } from "./page-drawer.ts";
 import { shortLastPage } from "./last-page.ts";
 import type { Limit } from "./limit.ts";
 import { linesDown } from "./lines-down.ts";
@@ -32,7 +33,7 @@ const OpenedSchema = z.strictObject({
   body: z.array(z.string()),
   styles: z.string(),
   margins: z.array(z.string()),
-  laid: z.nullable(z.strictObject({ pages: z.number().int(), keys: z.array(z.string()) })),
+  laid: z.nullable(z.strictObject({ by: z.string(), pages: z.number().int(), keys: z.array(z.string()) })),
   /** Whether a save has said that the file, of one page as opened, has two. */
   grown: z.boolean(),
 });
@@ -63,20 +64,23 @@ function openedOf(p: Paths, { before, after, base }: Saved): Opened {
 
 const wordy = (lines: readonly BodyLine[]): boolean => lines.some((l) => l.draws.words.length > 0);
 
-/** What the file had as it was opened, laid out at the first call that asks; null where it cannot be. */
+/** What the file had as it was opened, as `by` lays it out, at the first call that asks; null where it does not. */
 async function hadAtOpen(
   p: Paths,
   opened: Opened,
+  by: string,
   env: NodeJS.ProcessEnv,
   limit: Limit,
 ): Promise<Opened["laid"]> {
-  if (opened.laid !== null) return opened.laid;
+  if (opened.laid?.by === by) return opened.laid;
   const lines = bodyLinesIn(opened.body, opened.styles);
   const bytes = wordy(lines) ? keptBytes(p, opened.version) : null;
   if (bytes === null && wordy(lines)) return null;
-  const pages = bytes === null ? [] : await laidPages(p.name, bytes, env, limit);
-  if (pages === null) return null;
+  const drawn: LaidPages | null = bytes === null ? { pages: [], by } : await laidPages(p, bytes, env, limit);
+  if (drawn?.by !== by) return null;
+  const { pages } = drawn;
   const laid = {
+    by,
     pages: pages.length,
     keys: saveNotes({ pages, lines, placing: placed(pages, lines, opened.margins) }).map((n) => n.key),
   };
@@ -104,23 +108,30 @@ function spillNote(laid: Laid): PageNote | null {
 /** Its key: said once, for the file may well need its second page. */
 const GROWN = "second page";
 
+interface News {
+  readonly notes: readonly PageNote[];
+  readonly count: string;
+  readonly by: string;
+}
+
 /** What is new on the pages since the file was opened; null where the pages, or those it had then, are not known. */
 async function newOn(
   p: Paths,
   save: Saved,
   env: NodeJS.ProcessEnv,
   limit: Limit,
-): Promise<{ readonly notes: PageNote[]; readonly count: string } | null> {
+): Promise<News | null> {
   const opened = openedOf(p, save);
   const lines = folderLines(p.folder);
   if (!wordy(lines)) return null;
-  const pages = await laidPages(p.name, new Uint8Array(readFileSync(p.file)), env, limit);
-  if (pages === null) return null;
+  const drawn = await laidPages(p, new Uint8Array(readFileSync(p.file)), env, limit);
+  if (drawn === null) return null;
+  const { pages, by } = drawn;
   const laid = { pages, lines, placing: placed(pages, lines, marginLines(p.folder)) };
   const all = saveNotes(laid);
   const spill = all.some((n) => n.page === 2) ? null : spillNote(laid);
-  if (all.length === 0 && spill === null) return { notes: [], count: "" };
-  const had = await hadAtOpen(p, opened, env, limit);
+  if (all.length === 0 && spill === null) return { notes: [], count: "", by };
+  const had = await hadAtOpen(p, opened, by, env, limit);
   if (had === null) return null;
   const grown = had.pages === 1 && pages.length === 2 && !opened.grown;
   if (grown) writeJson(pathOf(p), { ...opened, laid: had, grown });
@@ -129,6 +140,7 @@ async function newOn(
   return {
     notes: notes.filter((n) => !had.keys.includes(n.key)),
     count: counted ? ` (${had.pages} then, ${pages.length} now)` : "",
+    by,
   };
 }
 
@@ -168,13 +180,13 @@ function kindLines([first, ...rest]: readonly PageNote[]): string[] {
   ];
 }
 
-function newsLines({ notes, count }: { readonly notes: readonly PageNote[]; readonly count: string }): string[] {
+function newsLines({ notes, count, by }: News): string[] {
   const kinds = byKind(notes);
   const more = kinds.slice(KINDS).flat().length;
   return notes.length === 0
     ? []
     : [
-        `New on its pages since ao open${count}, ${LAID_BY} (Word can end a page a line or two elsewhere):`,
+        `New on its pages since ao open${count}, ${laidBy(by)}${by === LIBRE ? " (Word can end a page a line or two elsewhere)" : ""}:`,
         ...kinds.slice(0, KINDS).flatMap(kindLines),
         ...(more > 0 ? [`- and ${more} more, which ao look names`] : []),
       ];
@@ -209,11 +221,11 @@ export async function pagesSaid(
   return {
     lines: [
       ...short,
-      ...footLines(feet, `${LAID_BY.replace(/^a/u, "A")}, `, ""),
-      ...newsLines({ notes: said, count: news?.count ?? "" }),
+      ...footLines(feet.notes, `As ${feet.by} lays the pages out, `, ""),
+      ...(news === null ? [] : newsLines({ ...news, notes: said })),
     ],
     faults: [
-      ...feet.map((f) => ({
+      ...feet.notes.map((f) => ({
         key: `foot ${f.page}`,
         at: `page ${f.page}`,
         seen: `it ${f.seen}`,

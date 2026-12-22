@@ -68,13 +68,16 @@ function countFields(base: ReadonlyMap<string, string>, folder: string): Field[]
   );
 }
 
-/** A file's page count as ao look's converter lays it out; null with no converter or a failed layout. */
-const pageCount = async (
-  name: string,
+/** A file's page count and the program that laid it out (page-drawer.ts); null with none or a failed layout. */
+async function pageCount(
+  p: Paths,
   bytes: Uint8Array,
   env: NodeJS.ProcessEnv,
   limit: Limit,
-): Promise<number | null> => (await laidPages(name, bytes, env, limit))?.length ?? null;
+): Promise<{ readonly count: number; readonly by: string } | null> {
+  const laid = await laidPages(p, bytes, env, limit);
+  return laid === null ? null : { count: laid.pages.length, by: laid.by };
+}
 
 /**
  * What the receipt adds where a count the file came with was not its page count before the save either, by the same
@@ -148,10 +151,11 @@ export async function pageCountPass(
 ): Promise<{ readonly laid: Laid | null; readonly line: string | null }> {
   const fields = countFields(base, p.folder);
   if (fields.length === 0) return { laid: null, line: null };
-  const count = await pageCount(p.name, new Uint8Array(readFileSync(p.file)), env, limit);
-  if (count === null) return { laid: null, line: null };
+  const counted = await pageCount(p, new Uint8Array(readFileSync(p.file)), env, limit);
+  if (counted === null) return { laid: null, line: null };
+  const { count, by } = counted;
   const off = fields.filter((f) => f.token !== `⟦field NUMPAGES: "${count}"⟧`);
-  const said = `⟦field NUMPAGES⟧ holds ${count}, the pages of the file as LibreOffice lays it out; Word counts them again as it opens the file.`;
+  const said = `⟦field NUMPAGES⟧ holds ${count}, the pages of the file as ${by} lays it out; Word counts them again as it opens the file.`;
   if (off.length === 0) return { laid: null, line: fields.some((f) => f.typed) ? said : null };
   const laid = new Uint8Array(readFileSync(p.file));
   const own = await countTurn(
@@ -169,10 +173,10 @@ export async function pageCountPass(
     true,
   );
   const since = own ?? plain;
-  laysOutAs(new Uint8Array(readFileSync(p.file)), laid, env);
+  laysOutAs(new Uint8Array(readFileSync(p.file)), laid, env, by);
   if (since === null) return { laid: null, line: null };
   const was = off.every((f) => f.typed)
     ? null
-    : await pageCount(p.name, before.bytes, env, limit);
-  return { laid: await lay(since), line: `${said}${staleText(off, was, count)}` };
+    : await pageCount(p, before.bytes, env, limit);
+  return { laid: await lay(since), line: `${said}${staleText(off, was?.by === by ? was.count : null, count)}` };
 }

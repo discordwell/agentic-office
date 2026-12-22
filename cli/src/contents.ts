@@ -13,6 +13,7 @@ import { readHost, readUndos, writeUndos, type Paths } from "@agentic-office/hos
 import { laidOut, laysOutAs } from "./laid-pages.ts";
 import type { laidOutAgain } from "./layout.ts";
 import type { Limit } from "./limit.ts";
+import { LIBRE } from "./page-drawer.ts";
 import { bodyLinesOf, folderLines, pageSpans, withoutEntries } from "./page-lines.ts";
 import { inFolderOrder } from "@agentic-office/service/folder";
 
@@ -64,13 +65,13 @@ async function contentsTurn(
 
 /** What a layout gave: each folder line's page, or why there is none. */
 type Drawn =
-  | { readonly k: "pages"; readonly pages: Map<AnchorId, number> }
+  | { readonly k: "pages"; readonly pages: Map<AnchorId, number>; readonly by: string }
   | { readonly k: "none" }
   | { readonly k: "failed"; readonly why: string };
 
-/** Each folder line's page in the file on disk as the converter lays it out, counted from 1. */
+/** Each folder line's page in the file on disk as a save's program lays it out (page-drawer.ts), counted from 1. */
 async function linePages(p: Paths, env: NodeJS.ProcessEnv, limit: Limit): Promise<Drawn> {
-  const drawn = await laidOut(p.name, new Uint8Array(readFileSync(p.file)), env, limit);
+  const drawn = await laidOut(p, new Uint8Array(readFileSync(p.file)), env, limit);
   if (!drawn.ok) return drawn.why === null ? { k: "none" } : { k: "failed", why: drawn.why };
   const pages = drawn.pages.map(({ page, lines }) => ({ page, lines }));
   const lines = folderLines(p.folder);
@@ -84,12 +85,12 @@ async function linePages(p: Paths, env: NodeJS.ProcessEnv, limit: Limit): Promis
       if (anchor !== undefined && !out.has(anchor)) out.set(anchor, pages[k]?.page ?? 0);
     }
   });
-  return { k: "pages", pages: out };
+  return { k: "pages", pages: out, by: drawn.by };
 }
 
 /** What became of the page numbers of the tables of contents after a save: laid out, written or not, or why not. */
 type PagesOutcome =
-  | { readonly k: "checked"; readonly wrote: boolean; readonly unchecked: Unchecked | null }
+  | { readonly k: "checked"; readonly wrote: boolean; readonly unchecked: Unchecked | null; readonly by: string }
   | { readonly k: "none" }
   | { readonly k: "failed"; readonly why: string }
   | { readonly k: "refused" };
@@ -124,14 +125,14 @@ export async function contentsPass(
     try {
       const was = new Uint8Array(readFileSync(p.file));
       const paged = await contentsTurn(p, drawn.pages, before);
-      laysOutAs(new Uint8Array(readFileSync(p.file)), was, env);
+      laysOutAs(new Uint8Array(readFileSync(p.file)), was, env, drawn.by);
       const wrote = paged.outcome === "updated";
       since = paged.base;
       // An update that changed no number says nothing of the entries no layout checks: the first one did.
       pages =
         paged.outcome === "refused"
           ? { k: "refused" }
-          : { k: "checked", wrote, unchecked: wrote ? paged.unchecked : toc.unchecked };
+          : { k: "checked", wrote, unchecked: wrote ? paged.unchecked : toc.unchecked, by: drawn.by };
     } catch (error) {
       pages = { k: "failed", why: error instanceof Error ? error.message : String(error) };
     }
@@ -162,12 +163,13 @@ function contentsLine(entries: boolean, pages: PagesOutcome): string | null {
     pages.k === "checked" && pages.unchecked !== null
       ? `, but ${pagesUncheckedText(pages.unchecked)}`
       : "";
+  const by = pages.k === "checked" ? pages.by : LIBRE;
   if (entries)
     return why === null
-      ? `The table of contents was updated to the headings, with their pages as LibreOffice lays them out${but}.`
+      ? `The table of contents was updated to the headings, with their pages as ${by} lays them out${but}.`
       : `The table of contents was updated to the headings; its page numbers were not checked, as ${why}.`;
   if (pages.k === "none" || (pages.k === "checked" && !pages.wrote)) return null;
   return why === null
-    ? `The table of contents' page numbers were brought to the pages as LibreOffice lays them out${but}.`
+    ? `The table of contents' page numbers were brought to the pages as ${by} lays them out${but}.`
     : `The table of contents' page numbers were not checked, as ${why}.`;
 }
