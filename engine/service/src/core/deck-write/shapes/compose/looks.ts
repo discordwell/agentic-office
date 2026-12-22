@@ -102,11 +102,9 @@ export function toneOf(w: DeckWork, slide: SlideModel, tone: PieceTone): Tone {
   const onFill = textOn(w, slide, fill);
   const dark = onFill !== "none" && onFill.ref === "bg1";
   const line: Paint | null = tone === "plain" && !night ? { ref: "tx1", mod: "faint" } : "none";
-  const marker: Paint = !dark
-    ? { ref: "accent1" }
-    : tone === "accent"
-      ? { ref: "bg1" }
-      : { ref: "accent2" };
+  // An accent card is accent1 on a light slide, where a chip or a circle in accent1 would not show.
+  const light = tone === "accent" && (dark || !night);
+  const marker: Paint = light ? { ref: "bg1" } : dark ? { ref: "accent2" } : { ref: "accent1" };
   const ink: Paint = tone === "accent" && dark ? { ref: "accent1" } : textOn(w, slide, marker);
   // An accent card's heading and figure take its text colour, on a light accent as on a dark one: tx2 or accent1 on
   // an accent fill can fall under 2 to 1.

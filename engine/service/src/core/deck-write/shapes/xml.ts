@@ -5,7 +5,7 @@
 // spaced capitals and a lighter theme colour.
 import type { Box } from "@agentic-office/types";
 import { escapeAttribute, escapeText } from "../../xml/escape.ts";
-import type { Paint } from "./paint.ts";
+import { LIGHTER, type Paint } from "./paint.ts";
 
 /** The slide's prefixes with their colons, and the language its text is in. */
 export interface Px {
@@ -43,12 +43,9 @@ const xfrm = (a: string, b: Box, child: boolean): string =>
   (child ? `<${a}chOff x="${b.x}" y="${b.y}"/><${a}chExt cx="${b.w}" cy="${b.h}"/>` : "") +
   `</${a}xfrm>`;
 
-/** lumMod and lumOff of a lighter colour: muted text at two thirds, a faint hairline at a fifth. */
-const MODS = { muted: [65_000, 35_000], faint: [20_000, 80_000] } as const;
-
 export function fillXml(a: string, p: Paint): string {
   if (p === "none") return `<${a}noFill/>`;
-  const m = p.mod === undefined ? null : MODS[p.mod];
+  const m = p.mod === undefined ? null : LIGHTER[p.mod];
   const mods = m === null ? "" : `<${a}lumMod val="${m[0]}"/><${a}lumOff val="${m[1]}"/>`;
   return mods === ""
     ? `<${a}solidFill><${a}schemeClr val="${p.ref}"/></${a}solidFill>`

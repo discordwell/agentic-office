@@ -166,7 +166,7 @@ function cards(pen: Pen, s: Sized, pieces: readonly Piece[], y: number, h: numbe
   );
 }
 
-/** The look with its figure and heading in the tone's inks only where they read on the card at their sizes (inkOn). */
+/** The look with its figure, heading and labels in the tone's inks only where they read on the card at their sizes (inkOn). */
 function readable(pen: Pen, look: Look): Look {
   const [w, slide] = [pen.c.w, pen.c.at.slide.slide];
   const heading = pt(BASE.heading, look.k);
@@ -174,6 +174,7 @@ function readable(pen: Pen, look: Look): Look {
     ...look.tone,
     strong: inkOn(w, slide, look.tone.strong, look.fill, heading, true),
     stat: inkOn(w, slide, look.tone.stat, look.fill, look.statPt, true),
+    muted: inkOn(w, slide, look.tone.muted, look.fill, pt(BASE.label, look.k), false),
   };
   return { ...look, tone };
 }

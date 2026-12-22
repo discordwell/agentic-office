@@ -10,7 +10,7 @@ import { pathsOf, readHost } from "@agentic-office/host/state";
 import { DEFAULT_LIMITS, openPackage, packageParts, partXml } from "@agentic-office/service/core";
 import { openDeckTurn } from "./deck/engine.ts";
 import { aoPorts } from "./ports.ts";
-import { ao } from "./testing/deck-folder.ts";
+import { ao, slidePath } from "./testing/deck-folder.ts";
 import { withoutTableStyles } from "./testing/decks.ts";
 import { removeCopies, written } from "./testing/files.ts";
 
@@ -151,6 +151,30 @@ describe("an accent the composer gives a dark card's figure", () => {
   ])("keeps its colour only where it reads on the card: %s", async (_name, colours, ink) => {
     const file = await deckWith(colours, [FUND]);
     expect(inksOf(file, "41%")).toEqual([ink]);
+  });
+});
+
+// An accent card is filled accent1 and sets its label in a muted text colour, 1.9 to 1 on this teal; its chip and its
+// circle were accent1 too, so neither was seen on it.
+describe("an accent card on a light first colour", () => {
+  it("draws its label in the ink that reads on it and its chip and circle in a colour that shows", async () => {
+    const file = await deckWith({ accent1: "22AC9F" }, [
+      [
+        '# slide · layout "Title Only"',
+        "title: Which kite to buy",
+        "pieces · row",
+        "- label: Sled\n  number: 1\n  heading: sold most\n  text: flown in any wind\n  chip: from 18\n  tone: accent",
+        "- label: Dart\n  heading: sold least\n  text: flown in a strong wind",
+        "",
+      ].join("\n"),
+    ]);
+    expect({ accent: inksOf(file, "Sled"), plain: inksOf(file, "Dart") }).toEqual({ accent: ["tx1"], plain: ["tx1"] });
+    const muted = partsText(file, /^\/ppt\/slides\/slide\d+\.xml$/u).split("<a:t>Sled</a:t>")[0]?.split("<a:rPr").at(-1) ?? "";
+    expect(muted).not.toContain("<a:lum");
+    const text = readFileSync(slidePath(file, 2), "utf8").split("\n");
+    // Each stands right behind its words: the filled shape's line is the one before.
+    const behind = (words: string): string => text[text.findIndex((l) => l.endsWith(words)) - 1] ?? "";
+    expect([behind("**from 18**"), behind("**1**")].map((l) => / · fill (\w+)/u.exec(l)?.[1])).toEqual(["bg1", "bg1"]);
   });
 });
 

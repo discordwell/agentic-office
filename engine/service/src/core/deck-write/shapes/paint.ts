@@ -14,7 +14,10 @@ import {
 import type { DeckWork } from "../work.ts";
 
 /** A theme colour, drawn as it is or, for a composed piece's quiet text and hairlines, lighter. */
-export type Paint = { readonly ref: string; readonly mod?: "muted" | "faint" } | "none";
+export type Paint = { readonly ref: string; readonly mod?: keyof typeof LIGHTER } | "none";
+
+/** lumMod and lumOff of a lighter colour: muted text at two thirds, a faint hairline at a fifth. */
+export const LIGHTER = { muted: [65_000, 35_000], faint: [20_000, 80_000] } as const;
 
 const SLOTS: readonly ThemeSlot[] = [
   "dk1",
@@ -95,9 +98,12 @@ const mapOf = (w: DeckWork, slide: SlideModel): ColorMap | null =>
 /** The colour a paint draws on the slide, through its colour map. */
 function rgbOf(w: DeckWork, slide: SlideModel, p: Paint): string | null {
   if (p === "none") return null;
-  const map = mapOf(w, slide);
+  const [colors, map] = [theme(w, slide), mapOf(w, slide)];
   const slot = (MAPPED.has(p.ref) ? map?.[p.ref as "tx1"] : p.ref) as ThemeSlot | undefined;
-  return slot === undefined ? null : (theme(w, slide)?.[slot] ?? null);
+  const rgb = slot === undefined ? null : (colors?.[slot] ?? null);
+  if (rgb === null || colors === null || map === null || p.mod === undefined) return rgb;
+  const [mod, off] = LIGHTER[p.mod];
+  return drawColor({ rgb, mods: [`lumMod=${mod}`, `lumOff=${off}`] }, { theme: colors, map }).rgb;
 }
 
 const BG = /<(?:\w+:)?bg>[\s\S]*?<\/(?:\w+:)?bg>/u;
