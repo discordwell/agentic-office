@@ -16,6 +16,8 @@ export interface ChartTextSize {
   readonly part: ChartTextPart;
   /** Hundredths of a point, as the chart draws it. */
   readonly sz: number;
+  /** Whether it is the text's own, or the one the chart states for all its texts; null where neither states one. */
+  readonly from: "own" | "chart" | null;
   /** The elements whose text takes the part's size: c:title, an axis, c:dLbls, c:legend. */
   readonly els: readonly number[];
 }
@@ -133,7 +135,7 @@ export function chartTextSizes(t: XmlTokens, read: ChartRead): ChartTextSize[] {
   const base = space === undefined ? null : bodySz(t, space, false);
   return partsOf(t, read).map(({ part, els }) => {
     const own = els.map((e) => ownSz(t, e)).find((s) => s !== null) ?? null;
-    return { part, sz: own ?? inheritedSz(part, base), els };
+    return { part, sz: own ?? inheritedSz(part, base), from: own !== null ? "own" : base !== null ? "chart" : null, els };
   });
 }
 

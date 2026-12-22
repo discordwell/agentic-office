@@ -1,6 +1,6 @@
 // ao check on the charts of a deck that something else than ao wrote: one with no value stored, one whose figures are not
-// those of its own data sheet, one whose legend lies over the plot, and values printed over each other on the bars; and
-// silence of what no reader sees, and of what stood so in the deck as it was.
+// those of its own data sheet, one whose legend lies over the plot, values printed over each other on the bars, and an axis title
+// too large; and silence of what no reader sees, and of what stood so in the deck as it was.
 import { copyFileSync, readFileSync, writeFileSync } from "node:fs";
 import { afterEach, describe, expect, it } from "vitest";
 import { withChartXml } from "./testing/chart-xml.ts";
@@ -11,11 +11,11 @@ import { copied, removeCopies, written } from "./testing/files.ts";
 afterEach(removeCopies);
 
 /** A deck whose one chart, "Nets mended", draws a harbour's quays over two seasons. */
-async function nets(kind = "column", quays = ["Slip", "Mole", "Dock"], rows: Readonly<Record<string, readonly number[]>> = { Spring: quays.map((_, i) => 41 + 3 * i), Autumn: quays.map((_, i) => 40 + 3 * i) }): Promise<string> {
+async function nets(kind = "column", quays = ["Slip", "Mole", "Dock"], rows: Readonly<Record<string, readonly number[]>> = { Spring: quays.map((_, i) => 41 + 3 * i), Autumn: quays.map((_, i) => 40 + 3 * i) }, size = "w 7.00 h 4.60"): Promise<string> {
   const file = written("Nets.pptx", footerDeck());
   await ao("open", file);
   const series = Object.entries(rows).map(([name, values]) => `  series "${name}": ${values.join(" · ")}\n`);
-  pieceAdded(file, 1, `chart ${kind} · x 1.00 y 1.60 w 7.00 h 4.60\n  title: Nets mended\n  categories: ${quays.join(" · ")}\n${series.join("")}`);
+  pieceAdded(file, 1, `chart ${kind} · x 1.00 y 1.60 ${size}\n  title: Nets mended\n  categories: ${quays.join(" · ")}\n${series.join("")}`);
   const saved = await ao("save", file);
   expect(saved.exit, saved.text).toBe(0);
   return file;
@@ -135,6 +135,24 @@ describe("ao check of a deck's chart", () => {
     expect(await said(scripted(old, bare), old)).toEqual([
       `${CHART}its labels show the series' name, the category and the legend's key beside each value, as LibreOffice draws what a file leaves unsaid. Set \`showSerName\`, \`showCatName\`, \`showLegendKey\` and \`showPercent\` to False in its data labels.`,
     ]);
+  });
+
+  it("names an axis title given no size, so that it draws at the chart's own, where that is far too large for the chart", async () => {
+    // As a script leaves it that sizes the labels alone: the chart says 18 pt for its texts, the axes' labels 10 pt.
+    const titled = (words: string, props = "", all = 1800) => (x: string): string => {
+      const title = `<c:title><c:tx><c:rich><a:bodyPr/><a:p><a:r><a:rPr lang="en-GB"${props}/><a:t>${words}</a:t></a:r></a:p></c:rich></c:tx><c:overlay val="0"/></c:title>`;
+      const whole = x.lastIndexOf("<c:txPr>");
+      return (x.slice(0, whole) + x.slice(whole).replace(/ sz="\d+"/u, ` sz="${all}"`)).replace(/<c:axPos val="b"\/>/u, (at) => at + title);
+    };
+    const small = await nets("column", undefined, { Spring: [41, 44, 47] }, "w 3.40 h 2.40");
+    const large = await nets();
+    expect(await said(scripted(small, titled("Quay and slip")), small)).toEqual([
+      `${CHART}the axis title "Quay and slip" states no size and is drawn at 18 pt, far larger than the chart's other words. Give it the size of the axis's own labels.`,
+    ]);
+    expect(await said(scripted(small, titled("Quay and slip", ' sz="1000"')), small)).toEqual([]);
+    expect(await said(scripted(small, titled("Quay and slip", "", 1000)), small)).toEqual([]);
+    expect(await said(scripted(large, titled("Quay and slip")), large)).toEqual([]);
+    expect(await said(scripted(large, titled("Quays from the north end of the harbour to the south, each with the nets its own crews mended")), large)).toEqual([expect.stringContaining("is drawn at 18 pt, longer than the chart is wide. ")]);
   });
 
   it("names a figure past the end its scale was given, and what a stack comes to past it", async () => {

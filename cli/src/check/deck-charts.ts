@@ -1,12 +1,14 @@
 // The charts of a deck as a person sees them: one that draws nothing, as no value is stored in it; one whose figures are
 // others than those of its own data sheet, which PowerPoint draws as soon as somebody opens it; one whose legend lies over
-// the plot; and values that print over each other on its bars. Of a deck as it was, only what the change brought.
+// the plot; values that print over each other on its bars; and an axis title too large, as no size was given it. Of a deck
+// as it was, only what the change brought.
 import { cut, type DeckRead, type Finding } from "@agentic-office/service/ao/check";
 import { chartSource, EMU_PT, openEmbedded, readChart, unsaidIn, type ChartRead } from "@agentic-office/service/core/charts";
 import { partXml } from "@agentic-office/service/core/opc";
 import type { PieceModel } from "@agentic-office/service/core/pml";
 import type { XmlTokens } from "@agentic-office/service/core/xml";
 import type { PartName } from "@agentic-office/types";
+import { titlesTooLarge } from "./chart-axis-titles.ts";
 import { cutOff } from "./chart-ends.ts";
 import { brought, type ChartFault } from "./chart-faults.ts";
 import { labelsOver } from "./chart-labels.ts";
@@ -42,13 +44,15 @@ function faultsOf(deck: DeckRead, p: PieceModel, slide: string, alone: boolean):
     const read = x?.ok === true ? readChart(x.xml.tokens) : null;
     if (x?.ok !== true || read === null || read.ex || read.plots.length === 0) return [];
     const t = x.xml.tokens;
+    const frame = { w: p.box.w / EMU_PT, h: p.box.h / EMU_PT };
     const none = nothing(read);
     const unsaid = unsaidIn(t, read);
     const drawn = [
       unlikeSheet(deck, part, t, read),
       legendOver(unsaid, "python-pptx: `legend.include_in_layout = False`"),
       labelsUnsaid(unsaid, deck.doc),
-      labelsOver(t, read, { w: p.box.w / EMU_PT, h: p.box.h / EMU_PT }),
+      labelsOver(t, read, frame),
+      titlesTooLarge(t, read, frame),
       ...cutOff(t, read),
     ];
     const said = none !== null ? [none] : drawn;
