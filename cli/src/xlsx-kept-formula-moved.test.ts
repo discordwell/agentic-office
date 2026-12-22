@@ -139,7 +139,7 @@ describe("a line a save keeps after its inserts and deletes", () => {
     expect((await runAo(["save", file], NO_RENDERER)).exit).toBe(0);
     edit(file, (t) => t.replace("1 | Name | Qty |", "1 | Name |  |").replace("| Wick | 10 |", "| Wick | 12 |"));
     const text = (await runAo(["save", file], NO_RENDERER)).text;
-    expect(text).toMatch(/B1 Qty → \(empty\): not written, since Sheet1!B1 belongs to Bins \(table header\)/u);
+    expect(text).toMatch(/B1 Qty → \(empty\): not written, since Sheet1!B1 heads a column of table Bins, which always has a name/u);
     expect(saved(file, ["B1", "B2"])).toEqual(["Qty", "12"]);
     expect(readFileSync(sheetPath(file), "utf8")).toContain("\n1 | Name |  | Figure\n");
   });
