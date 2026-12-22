@@ -202,6 +202,14 @@ const isNew = (s: Sides, a: string | null): boolean => a !== null && !s.old.has(
 const wordsOf = (p: PieceNode): string => p.text ?? p.paras[0]?.text ?? "";
 const nameOf = (p: PieceNode): string => p.label.split(" · ")[0] ?? "";
 
+/** Every word of the line in one look, bold or italic, as the words it was copied from or made like give it. */
+export const inLook = (mine: string, now: string): boolean =>
+  !mine.includes("*") && /^(\*{1,3})[^*]+\1$/u.test(now) && spacing(now.replaceAll("*", "")) === spacing(mine);
+
+/** The words of a line at `at`: as typed, or, new in the file, all in the bold or italic of the words it was made like. */
+const lineWords = (s: Sides, mine: string, now: string, at: string | null): Found =>
+  isNew(s, at) && inLook(mine, now) ? HELD : words(mine, now, s.unmarked, at);
+
 /** A piece line: an anchored piece's box and words; a new piece among the pieces the file holds new. */
 function pieceHeld(s: Sides, p: PieceNode): Found {
   const disk = allPieces(s.disk.pieces);
@@ -214,7 +222,7 @@ function pieceHeld(s: Sides, p: PieceNode): Found {
     // A picture's line names its image file, a form's its form: the file shows neither as words.
     const said = p.kind === "picture" || form ? "" : (p.text ?? "");
     const hit =
-      said === "" || fresh.some((x) => words(unbulleted(said, wordsOf(x)), wordsOf(x), s.unmarked, x.anchor).holds);
+      said === "" || fresh.some((x) => lineWords(s, unbulleted(said, wordsOf(x)), wordsOf(x), x.anchor).holds);
     return is(fresh.length > 0 && hit, null);
   }
   const d = disk.find((x) => x.anchor === p.anchor);
@@ -239,12 +247,8 @@ function pieceHeld(s: Sides, p: PieceNode): Found {
   // A picture's line names its image file, and a new piece's line may name its form (`content: chart column`): no words of it.
   const form = /^picture\b/u.test(p.label) || (isNew(s, p.anchor) && formLine(p) !== null);
   if (p.text === null || p.text === "" || form) return HELD;
-  return words(unbulleted(p.text, wordsOf(d)), wordsOf(d), s.unmarked, d.anchor);
+  return lineWords(s, unbulleted(p.text, wordsOf(d)), wordsOf(d), d.anchor);
 }
-
-/** Every word of the line in one look, bold or italic, as the paragraph it was copied from gives it. */
-export const inLook = (mine: string, now: string): boolean =>
-  !mine.includes("*") && /^(\*{1,3})[^*]+\1$/u.test(now) && spacing(now.replaceAll("*", "")) === spacing(mine);
 
 /** A piece's paragraphs that hold words. */
 const textsOf = (x: PieceNode): string[] =>
@@ -267,14 +271,14 @@ function paraHeld(s: Sides, box: string | null, x: Para): Found {
     const fresh = all.filter((y) => isNew(s, y.anchor) && (box === null || y.box === box));
     // A number typed before the words is the line's number where its place draws one, its words elsewhere.
     for (const said of new Set([x.text, unnumbered(x)])) {
-      const hit = fresh.map((y) => words(said, y.text, s.unmarked, y.anchor)).find((f) => f.holds);
+      const hit = fresh.map((y) => lineWords(s, said, y.text, y.anchor)).find((f) => f.holds);
       if (hit !== undefined) return hit;
     }
     return not(null);
   }
   const d = all.find((y) => y.anchor === x.anchor);
   if (d === undefined) return not(null);
-  const said = words(unbulleted(x.text, d.text), d.text, s.unmarked, d.anchor);
+  const said = lineWords(s, unbulleted(x.text, d.text), d.text, d.anchor);
   if (!said.holds) return said;
   if (d.level !== x.level) return not(`level ${d.level}`);
   return d.box === box ? said : not(`{${x.anchor}} under {${d.box ?? ""}}`);

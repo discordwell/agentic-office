@@ -48,6 +48,13 @@ export interface ClassInfo extends DeckClass {
   readonly memberSlides: readonly number[];
 }
 
+/**
+ * What a deck drawn by hand sets on some of its text boxes and not on others, its titles, figures and labels bold and
+ * its sentences plain: a habit only where every box has it, or it would be said of words that have none and given to
+ * new ones.
+ */
+const EMPHASIS: ReadonlySet<LookProp> = new Set(["bold", "italic"]);
+
 const DECLARING: ReadonlySet<TextRole> = new Set([
   "title",
   "cover.title",
@@ -153,6 +160,10 @@ function habitOf(
   return won === null ? null : { key: won.key, look: lookOf(won.member) };
 }
 
+/** Whether the members' votes for the property differ. */
+const mixed = (d: Draft, prop: LookProp, looks: ReadonlyMap<Member, Look>): boolean =>
+  new Set(d.members.flatMap((m) => valueKey(prop, looks.get(m) ?? {}) ?? [])).size > 1;
+
 /**
  * The theme font a face is. Where heading and body are one face, a title's is the heading font and any other text's
  * the body font, as the master's text styles set them.
@@ -218,7 +229,8 @@ function finish(
   const value: Record<string, unknown> = {};
   const source: Partial<Record<keyof ClassLook, "declared" | "habit">> = {};
   for (const prop of LOOK_PROPS) {
-    const habit = small ? null : habitOf(d, prop, looks);
+    const most = small ? null : habitOf(d, prop, looks);
+    const habit = d.role === "text" && EMPHASIS.has(prop) && mixed(d, prop, looks) ? null : most;
     const dv = declared === null ? null : valueKey(prop, declared);
     if (habit !== null && habit.key !== dv) {
       value[prop] = habit.look[prop];
