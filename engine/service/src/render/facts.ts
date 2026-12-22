@@ -6,6 +6,7 @@ import type { LayoutNote, PageLegend } from "@agentic-office/contracts/render";
 import type { Rect } from "@agentic-office/types";
 import { isGenerated, linesOf, placedChars } from "../core/pdf/read/lines.ts";
 import { displaySize, type PageNode } from "../core/pdf/read/pages.ts";
+import { asDrawn, drawnApart } from "./drawn-apart.ts";
 import { normal } from "./pages.ts";
 
 /** Points, display space: origin top left, y down. */
@@ -14,7 +15,7 @@ export interface DrawnLine {
   readonly rect: Rect;
   /** The baseline. */
   readonly base: number;
-  /** PDFium's index of its first character: the order the converter wrote the text in. */
+  /** Its place among the page's lines, in the order the converter wrote them. */
   readonly order: number;
   /** Its most common font size as drawn, in points. */
   readonly size: number;
@@ -70,20 +71,25 @@ export async function drawnPage(
   const objects = await engine.objects(index);
   const placed = placedChars(chars, { w, h, rotate: node.rotate });
   const lines = linesOf(chars, placed, new Map())
+    .flatMap((l) => {
+      const texts = drawnApart(l.chars);
+      return texts.length === 1 ? [l] : texts.flatMap((t) => linesOf(chars, t, new Map()));
+    })
     .filter((l) => !l.invisible && l.text.trim() !== "")
-    .map((l) => ({
+    .map((l) => ({ l, first: l.chars.toSorted(asDrawn)[0] }))
+    .sort((a, b) => (a.first === undefined || b.first === undefined ? 0 : asDrawn(a.first, b.first)))
+    .map(({ l }, order) => ({
       text: l.text.trim(),
       rect: l.rect,
       base: l.base,
-      order: Math.min(...l.chars.map((p) => p.i)),
+      order,
       size: l.size,
       xs: Float32Array.from(
         l.chars.flatMap((p) =>
           Array.from({ length: normal(p.c.ch).length }, () => [p.c.rect.x0, p.c.rect.x1]).flat(),
         ),
       ),
-    }))
-    .sort((a, b) => a.order - b.order);
+    }));
   const cut = chars
     .filter((c) => !isGenerated(c) && !isSpace(c.ch) && c.mode !== 3)
     .filter((c) => c.rect.x0 < -EDGE || c.rect.x1 > w + EDGE)

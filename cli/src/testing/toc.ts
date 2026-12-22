@@ -90,31 +90,40 @@ export function writtenEntries(file: string): string[] {
 const esc = (s: string): string => s.replace(/[\\()]/gu, (c) => `\\${c}`);
 
 /** A PDF whose pages draw these lines of text, one under the other; a tab parts words side by side at one height. */
-export function textPdf(pages: readonly (readonly string[])[]): Uint8Array {
+export const textPdf = (pages: readonly (readonly string[])[]): Uint8Array =>
+  contentPdf(
+    pages.map((lines) =>
+      lines
+        .flatMap((l, k) =>
+          l
+            .split("\t")
+            .map((w, j) => `BT /F1 12 Tf ${72 + 240 * j} ${770 - 20 * k} Td (${esc(w)}) Tj ET`),
+        )
+        .join("\n"),
+    ),
+  );
+
+/** A PDF of pages of these contents, which set Helvetica as F1, on pages of `media`, their width and height in points. */
+export function contentPdf(pages: readonly string[], media = "595 842"): Uint8Array {
   const kids = pages.map((_, i) => `${4 + 2 * i} 0 R`).join(" ");
   return pdfBytes([
     "<< /Type /Catalog /Pages 2 0 R >>",
     `<< /Type /Pages /Kids [${kids}] /Count ${pages.length} >>`,
     "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>",
-    ...pages.flatMap((lines, i) => [
-      `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R >> >> /Contents ${5 + 2 * i} 0 R >>`,
-      stream(
-        "",
-        lines
-          .flatMap((l, k) =>
-            l
-              .split("\t")
-              .map((w, j) => `BT /F1 12 Tf ${72 + 240 * j} ${770 - 20 * k} Td (${esc(w)}) Tj ET`),
-          )
-          .join("\n"),
-      ),
+    ...pages.flatMap((content, i) => [
+      `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${media}] /Resources << /Font << /F1 3 0 R >> >> /Contents ${5 + 2 * i} 0 R >>`,
+      stream("", content),
     ]),
   ]);
 }
 
 /** ao's environment with a stand-in soffice that converts any file to pages of these lines. */
-export function drawing(pages: readonly (readonly string[])[]): Record<string, string> {
-  const pdf = written("pages.pdf", textPdf(pages));
+export const drawing = (pages: readonly (readonly string[])[]): Record<string, string> =>
+  drawingPdf(textPdf(pages));
+
+/** ao's environment with a stand-in soffice that converts any file to this PDF. */
+export function drawingPdf(bytes: Uint8Array): Record<string, string> {
+  const pdf = written("pages.pdf", bytes);
   const soffice = join(dirname(pdf), "soffice");
   writeFileSync(
     soffice,
