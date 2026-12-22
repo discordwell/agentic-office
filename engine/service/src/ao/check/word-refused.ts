@@ -1,7 +1,8 @@
 // The text of a Word file with the changes it records refused, those left out that the old file held already: what it
 // was before them. A change that nobody recorded is what still differs from the old file's text then.
+import type { OpenDocument } from "@agentic-office/contracts";
 import { paragraphStyleName, type Piece, type Revision, type WBlock } from "../../core/index.ts";
-import { isEntry, type WordRead } from "./word-read.ts";
+import { isEntry, wordRead, type WordRead } from "./word-read.ts";
 
 /** Who changed what kind of thing when: tools give a change's own number anew. */
 const signOf = (r: Revision): string => `${r.kind} ${r.author} ${r.date}`;
@@ -43,6 +44,10 @@ export function pendingIn(r: WordRead): Pending {
 const isNew = (old: Pending, rev: Revision, text: string): boolean => old.get(signOf(rev))?.includes(text) !== true;
 /** Whether a file records a change of its text that `old` does not hold. */
 export const records = (r: WordRead, old: Pending): boolean => [...changes(bodyOf(r))].some(([rev, text]) => isNew(old, rev, text));
+
+/** Whether a file records a change of its text that the old one, null where none is known, does not. */
+export const recordsAnew = (old: OpenDocument | null, now: OpenDocument): boolean =>
+  records(wordRead(now), old === null ? new Map() : pendingIn(wordRead(old)));
 
 /** A paragraph as it stood before the changes refused. */
 export interface Raw {

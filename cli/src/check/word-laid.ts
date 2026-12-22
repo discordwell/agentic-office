@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { copyFolder } from "@agentic-office/host/copy-folder";
 import { newHost, openTurn } from "@agentic-office/host/session";
 import { pathsOf, type Paths } from "@agentic-office/host/state";
-import { newFaults, pagedContents, wordStops, type Finding } from "@agentic-office/service/ao/check";
+import { newFaults, pagedContents, recordsAnew, wordStops, type Finding } from "@agentic-office/service/ao/check";
 import { DEFAULT_LIMITS, docxStarter, openPackage } from "@agentic-office/service/core";
 import { marginLines } from "../drawn-words.ts";
 import { isFull } from "../full-page.ts";
@@ -77,6 +77,12 @@ async function notOpened(dir: string, old: Uint8Array | null, bytes: Uint8Array,
   ];
 }
 
+/** Whether the file records new changes: its pages are drawn with what they take out and put in, one after the other, and end elsewhere once they are answered. */
+function redlined(old: Uint8Array | null, bytes: Uint8Array): boolean {
+  const [was, now] = [old, bytes].map((b) => (b === null ? null : openPackage(b, DEFAULT_LIMITS)));
+  return now?.ok === true && recordsAnew(was?.ok === true ? was.doc : null, now.doc);
+}
+
 /** What the pages show now and did not show then; null where they were not drawn within the limit. */
 export async function wordPages(old: Uint8Array | null, bytes: Uint8Array, env: NodeJS.ProcessEnv, limit: Limit): Promise<Finding[] | null> {
   const dir = copyFolder("ao-check-");
@@ -84,6 +90,7 @@ export async function wordPages(old: Uint8Array | null, bytes: Uint8Array, env: 
     const now = await drawnIn(join(dir, "now"), bytes, env, limit);
     if (now === "refused") return await notOpened(dir, old, bytes, env, limit);
     if (now === null || now === "none") return now === null ? null : [];
+    if (redlined(old, bytes)) return [];
     const { laid } = now;
     const notes = notesOf(laid);
     const spill = spillNote(laid);

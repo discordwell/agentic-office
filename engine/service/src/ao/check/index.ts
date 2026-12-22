@@ -26,6 +26,7 @@ export { answerOf, fieldName, lettersOf, linksOf, pageName, pagesNow, type PdfRe
 export { wordAlone, wordChange, wordUntrue, wordUntrueAlone } from "./word.ts";
 export { wordRead, type WordRead } from "./word-read.ts";
 export { wordStops } from "./word-opens.ts";
+export { recordsAnew } from "./word-refused.ts";
 export { headingText, pagedContents, type PagedContents, type PagedEntry } from "./word-contents.ts";
 export { isTold } from "./told.ts";
 export { untrueFindings, cut, listed, some, type Finding } from "./things.ts";
