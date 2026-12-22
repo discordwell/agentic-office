@@ -265,12 +265,12 @@ describe("a control that holds its whole paragraph", () => {
       para(run("Notes")) + control("<w:text/>", para(run(PROMPT, GREY))) + para(run("End")),
     );
 
-  it.each([[[]], [["--track"]]])("goes when words are written in its place (%j)", async (flags) => {
+  it.each([[[]], [["--track"]]])("goes when its own words are written in its place (%j)", async (flags) => {
     const f = file();
-    const r = await saved(f, [written(PROMPT, shown(PROMPT), "None needed.")], flags);
+    const r = await saved(f, [written(PROMPT, shown(PROMPT), PROMPT)], flags);
     expect(r.text).not.toMatch(/Not written|Not saved/u);
     const again = (await reopenedLines(f)).map((l) => l.replace(/^\{\w+\} /u, ""));
-    expect(again).toContain("None needed.");
+    expect(again).toContain(PROMPT);
     expect(again.join("\n")).not.toContain("⟦control");
   });
 

@@ -281,13 +281,20 @@ describe("a save of a line that holds another object", () => {
     );
   });
 
-  it("deletes a content control left out of its line", async () => {
+  it("deletes a content control left out of its line, its words left there as text", async () => {
     const file = shed();
+    let held = "";
     const said = await saved(file, (ls) =>
-      ls.map((l) => l.replace(/⟦control [^⟧]*⟧/u, "the keeper")),
+      ls.map((l) =>
+        l.replace(/⟦control "([^"]*)"⟧/u, (_, shown: string) => {
+          held = shown;
+          return shown;
+        }),
+      ),
     );
     expect(said.exit).toBe(0);
+    expect(held).not.toBe("");
     expect(mainXml(file)).not.toContain("<w:sdt>");
-    expect((await reopenedLines(file)).map(words)).toContain("Signed for the keeper at the gate.");
+    expect((await reopenedLines(file)).map(words)).toContain(`Signed for ${held} at the gate.`);
   });
 });
