@@ -185,7 +185,11 @@ function changedStyles(was: WordRead, now: WordRead, same: readonly Side[]): Fin
 /** Headings and list items whose words still stand, as plain text. */
 function plainNow(pairs: ParaPairs): Finding[] {
   const all = [...pairs.to];
-  const headings = all.filter(([a, b]) => a.heading !== null && b.heading === null && a.words === b.words).map(([, b]) => b);
+  // A heading typed over again as a contents list's line stands where it stood.
+  const heads = (ps: Iterable<TextPara>, words: string): number => [...ps].filter((p) => p.heading !== null && p.words === words).length;
+  const now = [...pairs.to.values(), ...pairs.fresh];
+  const lost = (words: string): boolean => heads(now, words) < heads([...pairs.to.keys(), ...pairs.cut], words);
+  const headings = all.filter(([a, b]) => a.heading !== null && b.heading === null && a.words === b.words && lost(a.words)).map(([, b]) => b);
   const items = all.filter(([a, b]) => a.heading === null && a.label !== null && b.label === null && a.words === b.words).map(([, b]) => b);
   const said = (ps: readonly TextPara[], one: string, many: string, fix: string): Finding[] =>
     ps.length === 0
