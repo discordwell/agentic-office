@@ -62,14 +62,14 @@ describe("what a formula's text says about the engine", () => {
     ).toEqual(["date_before_1900_03_01", "none", "date_before_1900_03_01", "none", "none"]);
   });
 
-  test("a 3D reference, CELL, INFO and an escaped structured column are risky", () => {
+  test("a 3D reference, CELL and INFO are risky, and a table that is not there is lacked", () => {
     expect(
       factsOf(["SUM(S:T!A1)", 'CELL("row",A1)', 'INFO("osversion")', "SUM(Tbl[['#Rate]])"]),
     ).toEqual([
       "three_d_reference",
       "environment_function",
       "environment_function",
-      "structured_reference_escape",
+      "the workbook has no table Tbl yet",
     ]);
   });
 
