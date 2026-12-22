@@ -72,7 +72,7 @@ const JUDGMENT: readonly GuideLine[] = [
     "When the workbook will be read, printed or sent: fit its columns, freeze its header row, give dates and money their formats, and set each sheet you fill to print one page across with its key columns, an old set-up too.",
   ),
   advice(
-    "A figure worked out from the workbook's cells goes in as a formula, each rate, limit or date it uses in one labelled cell it points at; a value typed over a formula is marked where it sits.",
+    "A figure worked out from the workbook's cells goes in as a formula, each rate, limit or date it uses in one labelled cell it points at; a value typed over a formula is marked where it sits; a percent change is measured from the old value.",
   ),
   advice(
     "Leave the user's source data and others' notes as they are; new inputs and working go where asked, or beside them.",
@@ -81,9 +81,6 @@ const JUDGMENT: readonly GuideLine[] = [
   // asked for goes out with the file under the name of whoever sends it.
   advice(
     "A choice the request left open and a doubt about the data go in your reply, what a reader must see to trust a figure as text on the sheet, never in a number cell; a note on a cell only if asked or in a file for review.",
-  ),
-  advice(
-    "Asked why a figure changed, break the data down by its other columns; a percent change is measured from the old value.",
   ),
 ];
 
