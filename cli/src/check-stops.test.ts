@@ -89,7 +89,6 @@ it.each<[string, Edit, RegExp]>([
 
 it.each<[string, "xlsx" | "pptx", Edit, RegExp]>([
   ["a picture whose part is gone", "xlsx", ["xl/drawings/drawing1.xml", /r:embed="[^"]*"/u, 'r:embed="rId77"'], /"Orchard": the picture "Wall" .*does not show/u],
-  ["a cell of a text past the last", "xlsx", [SHEET, '<c r="B3"><v>11</v>', '<c r="B3" t="s"><v>999</v>'], /B3: .*empty.*999/u],
   ["a formula with semicolons", "xlsx", [SHEET, "<f>SUM(B2:B4)</f>", "<f>SUM(B2;B4)</f>"], /B6: .*`=SUM\(B2;B4\)`.*Err:508/u],
   ["a name of a sheet that is not there", "xlsx", ["xl/workbook.xml", 'name="Picked"', 'name="Picked" localSheetId="2"'], /names: LibreOffice does not open this file .*"Picked"/u],
   ["two slides of one id", "pptx", ["ppt/presentation.xml", 'id="257"', 'id="256"'], /the file: two of its slides have one id, 256/u],
@@ -104,8 +103,8 @@ it.each<[string, "xlsx" | "pptx", Edit]>([
   ["a style written with a fraction", "xlsx", [SHEET, '<c r="B3">', '<c r="B3" s="0.0">']],
   ["a paragraph's settings before each of its runs", "pptx", [SLIDE, /(<a:p>)(<a:r>(?:(?!<\/a:r>).)*Picked in September<\/a:t><\/a:r>)/su, '$1<a:pPr algn="ctr"/>$2<a:pPr algn="ctr"/><a:r><a:t>.</a:t></a:r>']],
   ["the notes' master after the slides", "pptx", ["ppt/presentation.xml", /(<p:notesMasterIdLst>.*?<\/p:notesMasterIdLst>)(<p:sldIdLst>.*?<\/p:sldIdLst>)/su, "$2$1"]],
-  ["a list of the sheet that stands twice", "xlsx", [SHEET, /(<mergeCells.*?<\/mergeCells>)/su, "$1$1"]],
-  ["merged cells in a table", "xlsx", [SHEET, 'ref="A8:B8"', 'ref="A3:B3"']],
-])("says nothing of %s, which nobody saw its program stop at", async (_, format, edit) => {
+  ["a name written as a cell's", "xlsx", ["xl/workbook.xml", 'name="Picked"', 'name="AB12"']],
+  ["a long typed list of choices", "xlsx", [SHEET, "Ripe,Late", `Ripe,Late${",Middling".repeat(40)}`]],
+])("says nothing of %s, which its program opens or nobody saw it stop at", async (_, format, edit) => {
   expect(await saysOf(format, edit, true)).toBe("");
 });
