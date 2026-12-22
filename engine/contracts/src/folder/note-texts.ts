@@ -95,7 +95,7 @@ export const OTHER_NOTES: {
   renumbered: "this save changed the number of this item, and of any that follow it in its list",
   look_taken: "the new line took look words its line did not write, from the lines beside it",
   left_pointing:
-    "this save left the line pointing at nothing: a field whose bookmark went, or a break before an empty page",
+    "this save left the line pointing at nothing: a field or link whose bookmark went, or a break before an empty page",
 };
 
 type OtherNote = keyof typeof OTHER_NOTES;

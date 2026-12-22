@@ -34,6 +34,10 @@ const PRINTS: { readonly [K in LeftPointing["what"]]: (n: LeftPointing, by: stri
     seen: `${fieldsOn(n)} at a note ${by} took out, and Word prints an error there`,
     fix: INSTEAD,
   }),
+  link: (n, by) => ({
+    seen: `its ${n.count === 1 ? "link" : "links"} to ${(n.to ?? []).join(" and ")} ${n.count === 1 ? "leads" : "lead"} nowhere, as ${by} took out what ${n.to?.length === 1 ? "it names" : "they name"}`,
+    fix: "write the #name of another place in the ( ), or the words alone",
+  }),
   section: () => ({
     seen: "its section break leaves a section with nothing in it, which Word prints as a blank page",
     fix: "delete its line",

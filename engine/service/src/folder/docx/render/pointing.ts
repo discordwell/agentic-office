@@ -1,5 +1,5 @@
-// The lines of a rendering that point at nothing: a field whose bookmark the file lacks, the entries of a table of
-// contents a save does not keep among them, and a break before a page or a section with nothing in it. A save names
+// The lines of a rendering that point at nothing: a field or a link whose bookmark the file lacks, the entries of a table
+// of contents a save does not keep among them, and a break before a page or a section with nothing in it. A save names
 // those its base did not have (session/pointing.ts): Word draws such a table of contents as lines of "Error! Bookmark
 // not defined.", and such a break as a blank page.
 import type { ProjectedBlock } from "@agentic-office/contracts";
@@ -10,6 +10,7 @@ import {
   child,
   fieldName,
   keptContents,
+  linkCodeTarget,
   textContent,
   TOKEN,
   wVal,
@@ -19,6 +20,8 @@ import {
 } from "../../../core/index.ts";
 
 const REFS: ReadonlySet<string> = new Set(["REF", "PAGEREF", "NOTEREF"]);
+/** The place Word itself has at the head of every file, which no bookmark marks. */
+const TOP = "_top";
 
 /** The paragraph that holds token i, or -1. */
 function paraOf(n: Named, i: number): number {
@@ -64,10 +67,26 @@ interface Open {
   readonly names: string[];
 }
 
-/** Each field of the story by the token that begins it, with its instruction and, for a table of contents, targets. */
+/** Whether element `el` holds words that no pending deletion takes. */
+function holdsWords(n: Named, el: number): boolean {
+  for (let i = el; i < (n.t.pair[el] ?? el); i++) if (n.name[i] === "w:t") return true;
+  return false;
+}
+
+/**
+ * Each field of the story by the token that begins it, with its instruction and, for a table of contents, targets; and
+ * each link to a place in the file, as the HYPERLINK field that says the same.
+ */
 function fieldsOf(n: Named): Open[] {
   const out: Open[] = [];
   const stack: Open[] = [];
+  const link = (i: number): void => {
+    const to = attr(n, i, "w", "anchor") ?? "";
+    const outer = stack[0];
+    if (outer !== undefined && fieldName(outer.instr) === "TOC") outer.names.push(to);
+    else if (to !== "" && attr(n, i, "r", "id") === undefined && holdsWords(n, i))
+      out.push({ instr: `HYPERLINK \\l "${to}"`, result: true, at: i, names: [] });
+  };
   const closed = (f: Open): void => {
     const outer = stack[0];
     if (outer !== undefined && fieldName(outer.instr) === "TOC") {
@@ -90,12 +109,12 @@ function fieldsOf(n: Named): Open[] {
       top.instr += textContent(n.t, i);
     else if (name === "w:fldSimple")
       closed({ instr: attr(n, i, "w", "instr") ?? "", result: true, at: i, names: [] });
-    else if (name === "w:hyperlink") stack[0]?.names.push(attr(n, i, "w", "anchor") ?? "");
+    else if (name === "w:hyperlink") link(i);
   }
   return out;
 }
 
-/** The fields of the body whose bookmarks the file lacks, each on the line of the block that holds it. */
+/** The fields and links of the body whose bookmarks the file lacks, each on the line of the block that holds it. */
 function fieldFaults(
   wdoc: WDoc,
   n: Named,
@@ -108,7 +127,7 @@ function fieldFaults(
   // took out leaves no entry pointing at nothing there.
   const kept = keptContents(wdoc, n);
   const by = new Map<string, Pointing>();
-  const add = (k: number, what: PointingKind, count: number, of: number): void => {
+  const add = (k: number, what: PointingKind, count: number, of: number, to?: string): void => {
     const anchor = blocks[k]?.anchor;
     if (anchor === undefined || count === 0) return;
     const was = by.get(`${anchor}|${what}`);
@@ -117,6 +136,7 @@ function fieldFaults(
       what,
       count: count + (was?.count ?? 0),
       of: of + (was?.of ?? 0),
+      ...(to === undefined ? {} : { to: [...new Set([...(was?.to ?? []), to])] }),
     });
   };
   for (const f of fieldsOf(n)) {
@@ -129,6 +149,10 @@ function fieldFaults(
     } else if (REFS.has(kind)) {
       const name = f.instr.trim().split(/\s+/u)[1] ?? "";
       if (name !== "" && !live.has(name)) add(k, kind as PointingKind, 1, 1);
+    } else {
+      const to = linkCodeTarget(f.instr);
+      if (to?.startsWith("#") === true && to !== `#${TOP}` && !live.has(to.slice(1)))
+        add(k, "link", 1, 1, to);
     }
   }
   return [...by.values()];

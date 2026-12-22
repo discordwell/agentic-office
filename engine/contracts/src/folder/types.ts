@@ -633,6 +633,7 @@ export const FolderNoteSchema: Schema<FolderNote> = z.union([
     what: z.enum(POINTING_KINDS),
     count: z.number().int().min(1),
     of: z.number().int().min(1),
+    to: z.exactOptional(z.array(z.string())),
   }),
   z.strictObject({ note: z.literal("style_line_back"), at: LineAtSchema, style: z.string() }),
   z.strictObject({ note: z.literal("link_left"), at: LineAtSchema, said: z.string() }),

@@ -28,7 +28,7 @@ export { fieldName, FieldReader } from "./fields.ts";
 export type { FormField } from "./form-field.ts";
 export { holderOf } from "./held.ts";
 export { outermost } from "./objects.ts";
-export { linkCodes, retargetedCode } from "./link-field.ts";
+export { linkCodes, linkCodeTarget, retargetedCode } from "./link-field.ts";
 export { attr, child, children, nameElements, otherForm, relTypeIs, wVal, type Named } from "./names.ts";
 export { namedPart, related } from "./stories.ts";
 export { hasFormFields, protectionOf, withProtection, type Protection } from "./protection.ts";

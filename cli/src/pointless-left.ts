@@ -1,5 +1,5 @@
-// The fields of a Word file that saves left pointing at nothing (service/ao pointless.ts), as faults of the file: each
-// stands while its line holds the field. The save that took out what it points at names it; no later save finds it
+// The fields and links of a Word file that saves left pointing at nothing (service/ao pointless.ts), as faults of the
+// file: each stands while its line holds the field or link. The save that took out what it points at names it; no later save finds it
 // new, so the record keeps it with its line's anchor. A break before an empty page is left to what is said of pages.
 import { leftPointingIn, pointless } from "@agentic-office/service/ao";
 import type { FolderNote, LineAt } from "@agentic-office/contracts/folder";
@@ -22,7 +22,7 @@ export function pointlessLeft(
   const fresh = leftPointingIn(notes).flatMap((n): StillFault[] => {
     if (n.what === "section" || n.what === "page") return [];
     const { seen, fix } = pointless(n, "a save");
-    const watch = { kind: KIND, sheet: "", cells: [n.anchor], found: FIELDS[n.what] };
+    const watch = { kind: KIND, sheet: "", cells: [n.anchor], found: n.what === "link" ? `](${n.to?.[0] ?? "#"}` : FIELDS[n.what] };
     const line = `: ${pointless(n, "this save").seen}: `;
     return [{ key: `${KIND} ${n.what} ${n.anchor}`, at: "", seen, fix: upper(fix), rank: 1, named: true, line, watch }];
   });
