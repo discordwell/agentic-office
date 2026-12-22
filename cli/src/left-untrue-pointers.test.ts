@@ -87,6 +87,14 @@ describe("a number that counts a list or a table", () => {
     ]);
   });
 
+  it("is not named where its sentence counts two things, nor in the heading of what it counts", async () => {
+    const rules = ["Ring the bell.", "Lock the gate.", "Dry the lamps."].map(rule).join("");
+    const more = inserted("Lock the gate", "- Oil the hinge.");
+    expect(await left(wordFile("Yard rules.docx", para("These three rules and three habits keep the yard.") + rules), more)).toEqual([]);
+    expect(await left(wordFile("Yard rules.docx", head("Three bells, three lamps, and one locked gate") + rules), more)).toEqual([]);
+    expect(await left(wordFile("Yard rules.docx", head("Three habits of a keeper") + rules), more)).toEqual([]);
+  });
+
   it("is not named where it counts another thing or nothing changed", async () => {
     const file = wordFile(
       "Yard sites.docx",

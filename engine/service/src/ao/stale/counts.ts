@@ -25,6 +25,8 @@ const COUNTED = new RegExp(
   `(?<![\\p{L}\\p{N}.,/-])(?<n>${WORDS}|1?\\d|20)(?<of>(?:[ \\u00a0]\\p{L}[\\p{L}’'-]*){1,3})`,
   "giu",
 );
+/** The same with the word right after it alone, so that no count hides the next one: "three bells and three lamps". */
+const NUMBER = new RegExp(`(?<![\\p{L}\\p{N}.,/-])(?<n>${WORDS}|1?\\d|20)(?=[ \\u00a0](?<of>\\p{L}[\\p{L}’'-]*))`, "giu");
 /** What a count of all of them stands behind: nothing, "the", "these", "all", "following" and their like. */
 const ALL =
   /(?:^|[.!?:;]\s+|(?<!\p{L})(?:the|these|those|all|our|following|has|have|are|die|diese[rn]?|alle[rn]?|den|folgende[nr]?|unsere|les|ces|nos|los|las|estos|estas|nuestr[oa]s|os|as|estes|estas|nossos|i|gli|le|questi|queste|de|deze|alle|onze|de|dessa|våra|disse|vores|våre|te|wszystkie)(?: (?:following|folgenden|suivant(?:e)?s|siguientes|seguintes|seguenti|volgende|följande|følgende))?\s+)$/iu;
@@ -54,7 +56,8 @@ interface Run {
   readonly ids: readonly string[];
   /** The place right above it. */
   readonly lead: Place | null;
-  /** What names what it holds: its heading's words and its first label. */
+  /** The heading over it, and what names what it holds: that heading's words and its first label. */
+  readonly head: Place | null;
   readonly of: ReadonlySet<string>;
 }
 
@@ -66,11 +69,11 @@ const kindsIn = (text: string): string[] => (text.match(/\p{L}{3,}/gu) ?? []).fi
 /** The lists and the tables of the places, each with what it holds. */
 function runsIn(places: readonly Place[]): Run[] {
   const out: Run[] = [];
-  let head = "";
+  let head: Place | null = null;
   for (let i = 0; i < places.length; i++) {
     const p = places[i];
     if (p === undefined) continue;
-    if (p.kind === "head") head = p.text;
+    if (p.kind === "head") head = p;
     const lead = places[i - 1] ?? null;
     const same = (q: Place | undefined): boolean =>
       q !== undefined && (p.cells !== undefined ? q.table === p.table && q.cells !== undefined : q.item !== undefined && q.cells === undefined && q.list === p.list);
@@ -86,7 +89,8 @@ function runsIn(places: readonly Place[]): Run[] {
     out.push({
       ids: held.map((r) => r.id),
       lead: lead?.cells === undefined ? lead : null,
-      of: new Set([...kindsIn(head), ...kindsIn(first?.cells?.[0] ?? "")]),
+      head,
+      of: new Set([...kindsIn(head?.text ?? ""), ...kindsIn(first?.cells?.[0] ?? "")]),
     });
     i = end;
   }
@@ -124,11 +128,21 @@ function countsIn(p: Place): Count[] {
   });
 }
 
-/** Whether the count speaks of the run: it names what the run holds, or it leads to it, "in four steps:". */
+/** How many things a sentence counts in the way of `n`, in figures or in its language: "to" is two in Danish alone. */
+function countedIn(sentence: string, n: string): number {
+  const like = (word: string): boolean => (/^\d/u.test(n) ? /^\d/u.test(word) : NUMBERS.some((l) => l.includes(n.toLowerCase()) && l.includes(word.toLowerCase())));
+  return [...sentence.matchAll(NUMBER)].filter((m) => like(m.groups?.["n"] ?? "") && !UNITS.test(m.groups?.["of"] ?? "") && !SMALL_WORDS.has((m.groups?.["of"] ?? "").toLowerCase())).length;
+}
+
+/** Whether the count speaks of the run: it names what the run holds, or it leads to it, "in four steps:". A sentence that
+ *  counts two things, "three bells, three lamps", says of neither how many lines tell them, and a heading's own
+ *  words do not say what stands under it. */
 const speaksOf = (c: Count, p: Place, run: Run): boolean => {
+  const sentence = sentenceAt(p.text, c.at);
+  if (countedIn(sentence, c.n) > 1 || p.id === run.head?.id) return false;
   const leads = p.id === run.lead?.id;
   if (c.of.some((w) => run.of.has(kind(w)))) return c.all || leads;
-  return leads && run.ids.length > 2 && LEADS.test(sentenceAt(p.text, c.at));
+  return leads && run.ids.length > 2 && LEADS.test(sentence);
 };
 
 /** Each number in words that counted a list or a table before the save and does not now. */
