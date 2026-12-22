@@ -19,7 +19,7 @@ import { otherLines } from "./other-lines.ts";
 import { ownLines, takenOutAt } from "./own-lines.ts";
 import { problem, readOnly } from "./problems.ts";
 import { propertiesOutcome } from "./properties.ts";
-import { changeOf, faceChange, langSlip } from "./style-change.ts";
+import { againstUnsized, changeOf, faceChange, langSlip } from "./style-change.ts";
 import { linesFor, lookKey, lookOnly, sameLine, sameWords, TWO_LOOKS } from "./style-lines.ts";
 import { waitsIn, type Waits } from "./style-waits.ts";
 
@@ -42,10 +42,13 @@ export interface Spacing {
   /** "keep lines together": the paragraph's lines stay on one page. */
   readonly lines?: boolean;
 }
-/** A style's face as its line says it: "Georgia 14 bold", the font left out when the style names none. */
-interface Face {
+/**
+ * A style's face as its line says it: "Georgia 14 bold", the font left out when the style names none; its size null
+ * where the file gives the style none (style-change.ts againstUnsized).
+ */
+export interface Face {
   readonly font: string | null;
-  readonly size: number;
+  readonly size: number | null;
   readonly marks: readonly string[];
 }
 export interface Row {
@@ -80,12 +83,12 @@ export const LIST_ITEM: RegExp = /^(list|numbered)( ⟨.*⟩)?$/u;
 function faceOf(item: string): Face | null {
   const m = FACE.exec(item);
   if (m === null) return null;
-  const marks = (m[3] ?? "").trim();
-  return {
-    font: m[1] ?? null,
-    size: Number(m[2]),
-    marks: marks === "" ? [] : marks.replace("struck through", "struck_through").split(" "),
-  };
+  return { font: m[1] ?? null, size: Number(m[2]), marks: marksIn(m[3] ?? "") };
+}
+/** The mark words a face ends in, " bold italic", each a mark. */
+export function marksIn(words: string): readonly string[] {
+  const marks = words.trim();
+  return marks === "" ? [] : marks.replace("struck through", "struck_through").split(" ");
 }
 const COUNT = /^\d+ lines?$/u;
 
@@ -228,12 +231,13 @@ function heldOf(
  * or another line of its style already spaces it alike. `first`: that line.
  */
 function rowOutcome(
-  row: Row,
-  now: Row,
+  shown: Row,
+  typed: Row,
   held: AnchorId | null | undefined,
   first: Row | undefined,
   waits: Waits,
 ): FormatChange | FolderProblem | null {
+  const [row, now] = againstUnsized(shown, typed);
   const at = { file: STYLES_FILE, line: now.line };
   const slip = langSlip(row, now);
   if (slip !== null) return problem(readOnly(slip), at, now.text, row.text);

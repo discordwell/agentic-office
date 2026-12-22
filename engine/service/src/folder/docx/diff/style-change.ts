@@ -3,7 +3,7 @@
 import { langForm, unreadLangWord } from "@agentic-office/contracts/marks";
 import { LANGUAGE_TAGS, type AnchorId, type SetParagraph } from "@agentic-office/types";
 import { languageSlot, type LanguageSlot } from "../../../core/styles/slots.ts";
-import type { Row } from "./styles.ts";
+import { LIST_ITEM, marksIn, type Row } from "./styles.ts";
 
 type Op = { -readonly [K in keyof SetParagraph]: SetParagraph[K] };
 
@@ -14,7 +14,7 @@ export function faceChange(was: Row, now: Row, op: Partial<Op> = {}): boolean {
   const b = now.face;
   if (a === null || b === null) return (a === null) === (b === null);
   if (b.font !== a.font && b.font !== null) op.font = b.font;
-  if (b.size !== a.size) op.size = b.size;
+  if (b.size !== a.size && b.size !== null) op.size = b.size;
   for (const [mark, field] of [
     ["bold", "bold"],
     ["italic", "italic"],
@@ -23,6 +23,35 @@ export function faceChange(was: Row, now: Row, op: Partial<Op> = {}): boolean {
   const other = (f: NonNullable<Row["face"]>): string =>
     f.marks.filter((m) => m !== "bold" && m !== "italic").join(" ");
   return other(a) === other(b) && (b.font !== null || a.font === null);
+}
+
+const UNSIZED =
+  /^(.*?)((?:(?:^| )(?:bold|italic|underlined|struck through|superscript|subscript))*)$/u;
+
+/** Row `r` of a line with no size, its font and marks read from the words that stand in the face's place. */
+function unsized(r: Row): Row {
+  const words = r.rest.split(" · ");
+  const at = words.findIndex((w) => !LIST_ITEM.test(w));
+  const [, font = "", marks = ""] = UNSIZED.exec(words[at] ?? "") ?? [];
+  return {
+    ...r,
+    face: { font: font === "" ? null : font, size: null, marks: marksIn(marks) },
+    rest: words.filter((_, k) => k !== at).join(" · "),
+  };
+}
+
+/**
+ * The two rows of a style as rowOutcome compares them. A file that gives a style no size, as other programs write it,
+ * shows its font and marks alone, "Arial bold", or no face: a face typed there is read against that one, and "Georgia"
+ * typed for "Arial" is the new font.
+ */
+export function againstUnsized(shown: Row, typed: Row): readonly [Row, Row] {
+  if (shown.face !== null || (typed.face === null && typed.rest === shown.rest)) return [shown, typed];
+  const was = unsized(shown);
+  if (typed.face !== null) return [was, typed];
+  const now = unsized(typed);
+  // A word typed alone where the line shows no font may be any word: it is refused with the form a face takes.
+  return was.face?.font === null && now.face?.font !== null ? [shown, typed] : [was, now];
 }
 
 /** The set_paragraph that takes a style from `was` to `now`, its fields only those that changed. */

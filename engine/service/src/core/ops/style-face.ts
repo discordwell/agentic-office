@@ -60,10 +60,14 @@ export const FACE = ["font", "size", "color", "bold", "italic", "language"] as c
 function faceText(p: RunProps, op: SetParagraph): string {
   const color =
     p.color === undefined || p.color === "auto" || p.color === "000000" ? "black" : p.color;
+  const sized = p.sz === undefined ? "" : `${Number(p.sz) / 2} pt`;
+  const more = op.color !== undefined || op.bold !== undefined || op.italic !== undefined;
+  const face =
+    p.font === undefined && sized === ""
+      ? [`no font or size${more ? "," : ""}`]
+      : [p.font ?? "", sized];
   return [
-    ...(op.font === undefined && op.size === undefined
-      ? []
-      : [p.font ?? "", p.sz === undefined ? "" : `${Number(p.sz) / 2} pt`]),
+    ...(op.font === undefined && op.size === undefined ? [] : face),
     op.color === undefined ? "" : `colour ${color}`,
     op.bold === undefined ? "" : p.b === true ? "bold" : "not bold",
     op.italic === undefined ? "" : p.i === true ? "italic" : "not italic",
