@@ -80,7 +80,7 @@ describe("new rows whose cells hold list items", () => {
     });
 
     it(`numbered items going on down a column are one list, numbered 1 to 3${how}`, async () => {
-      const { file, out } = await savedNew(["| 1. Dig |", "| 2. Sow |", "| 3. Water |"], track);
+      const { file, out } = await savedNew(["| - 1. Dig |", "| - 2. Sow |", "| - 3. Water |"], track);
       expect(out.text).not.toMatch(/Not saved|is no list item/u);
       expect(out.exit).toBe(0);
       const lists = ["Dig", "Sow", "Water"].map((w) => listOf(file, w));
@@ -105,7 +105,10 @@ describe("new rows whose cells hold list items", () => {
   });
 
   it("numbered items that start again in each cell are a list per cell", async () => {
-    const rows = ["| 1. Dig ¶ 2. Sow | 1. Cavar ¶ 2. Sembrar |", "| 1. Water | 1. Regar |"];
+    const rows = [
+      "| 1. Dig ¶ 2. Sow | 1. Cavar ¶ 2. Sembrar |",
+      "| - 1. Water | - 1. Regar |",
+    ];
     const { file, out } = await savedNew(rows, false);
     expect(out.exit).toBe(0);
     const lists = ["Dig", "Sow", "Cavar", "Sembrar", "Water", "Regar"].map((w) => listOf(file, w));
