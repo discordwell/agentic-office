@@ -1,6 +1,6 @@
 // What master.md and a save's receipt say of a small picture on the masters that stands where words do: a ⚑ where it
-// runs past the slide's edge or a title's or a body's words run into it, a plain note where it only stands in a place whose words do not reach it now,
-// each with the place that is free for it.
+// runs past the slide's edge or a title's or a body's words run into it, a plain note where it only stands in a place
+// whose words do not reach it now, each with the place that is free for it.
 import { q } from "./change.ts";
 import type { OwnPiece } from "./master-facts.ts";
 import type { Offered } from "./master-room.ts";
@@ -15,10 +15,10 @@ const list = (xs: readonly string[]): string =>
 const freeSaid = (o: Offered): string =>
   `${o.ofPlaces ? "clear on every slide" : "clear of what the slides hold now"} at \`${boxSaid(o.box)}\` (${o.corner})`;
 
-const NO_CORNER = "no corner of the slides is clear for it, nor for a smaller one";
+const NO_CORNER = "ao finds no corner with room for it on every slide, nor for a smaller one that still reads";
 const offer = (o: Offered | null): string => (o === null ? NO_CORNER : `it is ${freeSaid(o)}`);
 
-const NO_PLACE = "no corner is clear of the layouts' places";
+const NO_PLACE = "ao finds no corner with room for it clear of the layouts' places";
 
 /** `the words of {a1b2c3} on slide 4`, or of how many pieces on which slides. */
 function whose(ws: readonly Words[]): string {

@@ -1,6 +1,7 @@
 // The place nearest a slide's corner that a small picture can take clear of what the slides draw and of their layouts'
-// own places: at the top right, else the bottom right, else the left corners, as large as it was asked, else smaller to
-// half its size and no less than a fifth of an inch. At the foot it stands on the line of the footer and the number, beside them.
+// own places: at the top right, else the bottom right, else the left corners, in line with the slides' content, else
+// nearer the slide's edges; as large as it was asked, else smaller to half its size and no less than a quarter of an inch.
+// At the foot it stands on the line of the footer and the number, beside them.
 import type { InchBox } from "@agentic-office/service/ao/deck";
 
 export interface Room {
@@ -20,12 +21,14 @@ export interface Free {
   readonly corner: "top right" | "bottom right" | "top left" | "bottom left";
 }
 
-/** Kept between the picture and what stands beside it, and to the slide's top and bottom edges. */
+/** Kept between the picture and what stands beside it. */
 const GAP = 0.08;
+/** Kept to the slide's top and bottom, in line with its content; and to every edge of it, where that leaves no room. */
 const EDGE = 0.15;
+const OUTER = 0.1;
 const SIZES = [1, 0.9, 0.8, 0.7, 0.6, 0.5];
 /** No side of a picture made smaller is under this: a logo there says nothing. */
-const LEAST = 0.2;
+const LEAST = 0.25;
 /** How far from its corner's edge a picture still stands in that corner, as a share of the slide's width. */
 const REACH = 0.4;
 
@@ -49,16 +52,24 @@ function along(r: Room, y: number, w: number, h: number, right: boolean): number
   return sorted.find((x) => x >= 0 && x + w <= r.w && clear({ x, y, w, h }, row)) ?? null;
 }
 
+/** The first corner clear for a picture of the size, `edge` from the slide's top and bottom. */
+function cornerFor(w: number, h: number, r: Room, edge: number): Free | null {
+  const low = Math.min(r.h - edge - h, r.foot === null ? Infinity : r.foot - h / 2);
+  for (const corner of ["top right", "bottom right", "top left", "bottom left"] as const) {
+    const y = corner.startsWith("top") ? edge : low;
+    const x = along(r, y, w, h, corner.endsWith("right"));
+    if (x !== null) return { box: { x, y, w, h }, corner };
+  }
+  return null;
+}
+
 export function freePlace(size: { readonly w: number; readonly h: number }, r: Room): Free | null {
   for (const share of SIZES) {
     const [w, h] = [size.w * share, size.h * share];
     if (share < 1 && Math.min(w, h) < LEAST) break;
-    const low = Math.min(r.h - EDGE - h, r.foot === null ? Infinity : r.foot - h / 2);
-    for (const corner of ["top right", "bottom right", "top left", "bottom left"] as const) {
-      const y = corner.startsWith("top") ? EDGE : low;
-      const x = along(r, y, w, h, corner.endsWith("right"));
-      if (x !== null) return { box: { x, y, w, h }, corner };
-    }
+    const place =
+      cornerFor(w, h, r, EDGE) ?? cornerFor(w, h, { ...r, left: OUTER, right: r.w - OUTER }, OUTER);
+    if (place !== null) return place;
   }
   return null;
 }

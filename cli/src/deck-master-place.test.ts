@@ -4,6 +4,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { afterAll, expect, test } from "vitest";
 import type { Box } from "@agentic-office/types";
+import { freePlace } from "./deck/free-place.ts";
 import { ao, edit } from "./testing/deck-folder.ts";
 import { removeCopies } from "./testing/files.ts";
 import { deckOf, pointSlide, savedDeck } from "./testing/foot.ts";
@@ -104,4 +105,27 @@ test("a picture past the slide's edge is a ⚑ with a clear place, not a logo ev
     /- master\.md line \d+ \{\w+\} picture ".*?": ⚑ it runs 0\.37 in past the slide's right edge: it is clear on every slide at `x/u,
   );
   expect(said).toMatch(/Faults new since ao open .*\n- master\.md line \d+ .*0\.37 in past/u);
+});
+
+// A slide whose title fills the head but for its last inch, and whose body and foot fill the rest.
+const FULL = { w: 10, h: 5.63, left: 0.5, right: 9.5, foot: null };
+const taken = [
+  { x: 0.3, y: 0.25, w: 9.4, h: 0.9 },
+  { x: 0.02, y: 1.2, w: 9.96, h: 4.4 },
+  { x: 0.02, y: 0.02, w: 8.9, h: 0.23 },
+];
+
+test("where no corner in line with the content has room, the place is nearer the slide's edge", () => {
+  const bar = { x: 0.3, y: 0.55, w: 9.4, h: 0.6 };
+  const place = freePlace({ w: 0.8, h: 0.35 }, { ...FULL, taken: [bar, ...taken.slice(1)] });
+  expect(place?.corner).toBe("top right");
+  expect(place?.box.x).toBeCloseTo(9.1);
+  expect(place?.box.y).toBeCloseTo(0.1);
+  expect(place?.box.w).toBeCloseTo(0.8);
+});
+
+test("no place is offered that only a logo too small to read has room in", () => {
+  expect(freePlace({ w: 0.8, h: 0.35 }, { ...FULL, taken })).toBeNull();
+  const strip = taken.map((b) => (b.h === 0.9 ? { ...b, y: 0.4, h: 0.75 } : b));
+  expect(freePlace({ w: 0.8, h: 0.35 }, { ...FULL, taken: strip })).toBeNull();
 });
