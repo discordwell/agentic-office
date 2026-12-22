@@ -12,7 +12,7 @@ import { newParagraph } from "../../deck-write/newpara.ts";
 import { newEl, withAttr, RPR_ATTRS, PPR_ATTRS } from "../../deck-write/el.ts";
 import { emptyPara, levelOf, paraText, readPara, writePara, type Para } from "../../deck-write/para.ts";
 import { slideLang } from "../../deck-write/shapes/add.ts";
-import { rewordedItems } from "../../deck-write/reworded.ts";
+import { inMainLook, rewordedItems } from "../../deck-write/reworded.ts";
 import { prefixFor } from "../../deck-refs/run-rels.ts";
 import { markupIn } from "../../ops/text.ts";
 import { bodyRun, type PieceModel } from "../../pml/index.ts";
@@ -111,8 +111,8 @@ function bodySplice(w: LookWork, t: XmlTokens, c: Copy, texts: readonly NewText[
 }
 
 /**
- * The copied body's paragraphs replaced by the new ones, each in the look of the one in its place, else of its last,
- * the words it keeps in their own.
+ * The copied body's paragraphs replaced by the new ones, each in the look most of the one in its place has, else of
+ * its last, the words it keeps in their own.
  */
 function textSplice(w: LookWork, t: XmlTokens, c: Copy): XmlSplice[] {
   const paras = c.of.u.piece.text?.paragraphs ?? [];
@@ -124,7 +124,7 @@ function textSplice(w: LookWork, t: XmlTokens, c: Copy): XmlSplice[] {
   const made = c.text.map((x, j) => {
     const k = Math.min(j, paras.length - 1);
     const like = readPara(t, (paras[k] ?? first).src.token);
-    const src = { kind: "like", para: like } as const;
+    const src = { kind: "like", para: inMainLook(like) } as const;
     const plain = newParagraph(w.d, like.pfx, x.text, x.marks, levelOf(like), src);
     const items = rewordedItems(like, x.text, x.marks);
     const para = ledTo(w, c, items === null ? plain : { ...plain, items }, x);

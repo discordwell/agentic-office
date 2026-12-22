@@ -1,7 +1,7 @@
 // A copied paragraph given other words. Where its runs have several looks and it keeps some of its words, each kept
 // word stays in the look of its own run and each other takes the look of the words it stands for, as when words are
-// changed in place (words.ts); a paragraph of one look, or one that keeps no word, takes its first run's for all of
-// them (newpara.ts `like`). No link goes along, and marked text shows exactly its marks.
+// changed in place (words.ts); a paragraph of one look, or one that keeps no word, takes for all of them the look most
+// of its letters have (inMainLook). No link goes along, and marked text shows exactly its marks.
 import type { Mark } from "@agentic-office/contracts";
 import type { MarkSpan } from "@agentic-office/types";
 import { isCounted, wordDiff, type Kept } from "../ops/diff.ts";
@@ -49,6 +49,14 @@ function stretches(p: Para, text: string): Stretch[] | null {
     return r.text === "" ? [] : [{ from, to: from + r.text.length, rPr: lookAt(p, baseOf(p, at, r).base) }];
   });
   return [...kept.flatMap((k) => keptIn(p, at, k)), ...other].sort((x, y) => x.from - y.from);
+}
+
+/** A paragraph holding one run of it alone, of the look most of its letters have: a number set bold before its words is no look of theirs. */
+export function inMainLook(like: Para): Para {
+  const runs = like.items.flatMap((x, k) => (x.kind === "run" ? [{ x, look: lookOf(lookAt(like, k)) }] : []));
+  const letters = (look: string): number => runs.reduce((n, r) => (r.look === look ? n + r.x.text.trim().length : n), 0);
+  const [main] = runs.toSorted((a, b) => letters(b.look) - letters(a.look));
+  return main === undefined ? like : { ...like, items: [main.x] };
 }
 
 /** `like`'s runs written as `text`, or null where every word of it takes one look. */

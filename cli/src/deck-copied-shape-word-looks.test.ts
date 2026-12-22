@@ -1,6 +1,6 @@
 // A new line that copies a shape and changes some of its words: every word it keeps has the look it has in the copied
 // shape, its face, size and colour, and a changed one the look of the word it stands for, as when a word is changed on
-// its line in place. Words that are all new take the look the copied words begin with, and a link stays behind.
+// its line in place. Words that are all new take the look most of the copied words' letters have, and a link stays behind.
 import { readFileSync, writeFileSync } from "node:fs";
 import { box, writePptx, type GPiece, type GRun } from "@agentic-office/bench/generator/pptx";
 import { afterEach, expect, it } from "vitest";
@@ -92,9 +92,9 @@ it.each([
   ]);
 });
 
-it("gives words that are all new the look the copied words begin with", async () => {
+it("gives words that are all new the look most of the copied words have, not a lead-in's", async () => {
   const file = await copiedCard(LEAD, (l) => l.replace(/: .*$/u, ": Trug"));
-  expect(runsOf(file, "Trug")).toEqual(["Trug 2800 B03A2E"]);
+  expect(runsOf(file, "Trug")).toEqual(["Trug 1400 5F6A6A Georgia"]);
 });
 
 it("keeps a lead-in's bold on the copy's own lead-in", async () => {
