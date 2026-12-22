@@ -118,3 +118,9 @@ describe("off-slide", () => {
     ).toEqual([]);
   });
 });
+
+test("a slide number takes the room of the number, whatever words a program stored in its field", () => {
+  const field = (stored: string): string => `<a:p><a:fld id="{02DFE686-1B44-4F52-AF25-41F70B597F4C}" type="slidenum"><a:rPr lang="en-CA" sz="1800"/><a:t>${stored}</a:t></a:fld></a:p>`;
+  const lines = (stored: string) => fit(box({ id: 2, at: [emu(1), emu(2), emu(0.6), emu(0.4)], paras: field(stored) })).bodies[0]?.layout.counts;
+  expect(lines("&lt;number&gt;")).toEqual(lines("1"));
+});

@@ -3,7 +3,7 @@
 // measured wider than its face says which way it errs.
 import type { FaceAnswer, FontMetricsSource, FontRef, FontShown } from "@agentic-office/contracts";
 import { effectiveRun, faceOf, masterOf, type TextAt } from "../pml/index.ts";
-import type { DeckModel, ParagraphModel, ParaProps, SlideModel } from "../pml/index.ts";
+import type { DeckModel, ParagraphModel, RunModel, ParaProps, SlideModel } from "../pml/index.ts";
 import { SINGLE_LINE_EM } from "./calibration.ts";
 import { letterEm, parted, setsNarrower } from "./east-asian.ts";
 import { fallbackMetrics, measuredWider } from "./fonts.ts";
@@ -143,6 +143,15 @@ function narrower(deck: DeckModel, slide: SlideModel, own: FontRef | undefined, 
   return setsNarrower(faceOf(own ?? { theme: "theme" in latin ? latin.theme : "minor", script: "ea" }, theme));
 }
 
+/**
+ * What a run's text shows: of a slide number's field the number itself, as a program may store any words in it that no
+ * viewer shows, LibreOffice "<number>".
+ */
+function shownText(deck: DeckModel, slide: SlideModel, r: Extract<RunModel, { readonly text: string }>): string {
+  const n = r.kind === "field" && r.type === "slidenum" ? deck.slides.indexOf(slide) + 1 : 0;
+  return n === 0 ? r.text : String(n);
+}
+
 /** The characters of paragraph `index` of the body at `at`. */
 export function measureParagraph(
   m: Measurer,
@@ -162,7 +171,8 @@ export function measureParagraph(
   for (const [j, r] of p.runs.entries()) {
     if (r.kind === "math") return notComputed(m, deck, slide, at, p, index, "an equation");
     const run = effectiveRun(deck, slide, at, index, j);
-    const eastern = r.kind !== "break" && isEastern(r.text);
+    const text = r.kind === "break" ? "" : shownText(deck, slide, r);
+    const eastern = isEastern(text);
     const f = runFace(m, run, eastern);
     first ??= f;
     approximate ||= f.approximate;
@@ -173,11 +183,11 @@ export function measureParagraph(
       continue;
     }
     // A character the face has no advance for takes the fallback's, which may be narrower.
-    const missing = glyphsOf(f, r.text, r.props.spacing ?? 0, glyphs, said);
+    const missing = glyphsOf(f, text, r.props.spacing ?? 0, glyphs, said);
     approximate ||= missing;
     unsure ||= missing;
     plain ||= !eastern;
-    if (!eastern && !Array.from(r.text).some((c) => letterEm(c) !== null)) continue;
+    if (!eastern && !Array.from(text).some((c) => letterEm(c) !== null)) continue;
     tall = true;
     approximate ||= narrower(deck, slide, r.props.ea, run.fontRef);
   }
