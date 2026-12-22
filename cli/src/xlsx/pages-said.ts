@@ -2,6 +2,7 @@
 // one fix that makes a sheet that prints more than one page across read on paper.
 import { FAINT, printPagesText, type PrintPages } from "@agentic-office/contracts";
 import {
+  headerRows,
   pastFirstPage,
   printEstimate,
   printPagesOf,
@@ -11,7 +12,7 @@ import {
   type PrintEstimate,
 } from "@agentic-office/service/core/printing";
 import type { SheetModel, WorkbookModel } from "@agentic-office/service/core/sml";
-import { nowNamed, printsSmall, smallPrint, withoutCause } from "@agentic-office/service/ao/xlsx";
+import { nowNamed, printsSmall, repeatWords, smallPrint, withoutCause } from "@agentic-office/service/ao/xlsx";
 import { columnLetters, formatA1 } from "@agentic-office/types";
 import type { ReceiptInput } from "./receipt.ts";
 
@@ -95,6 +96,18 @@ function readableLine(after: WorkbookModel, s: SheetModel, now: PrintPages, made
   return `${s.name} prints its rows across ${now.wide} pages${also}, and only the first shows ${key}; ${set(fix)}`;
 }
 
+/**
+ * That a sheet the file had shows the header it freezes on the first of its pages alone, with the words that repeat it,
+ * offered, as its set-up is the person's. null where it prints one page down, repeats rows, or freezes none.
+ */
+function headerOnce(after: WorkbookModel, s: SheetModel, now: PrintPages): string | null {
+  if (now.tall < 2 || s.print.titleRows !== null || s.frozen === null || s.frozen.rows === 0) return null;
+  const rows = headerRows(after, s);
+  if (rows === null) return null;
+  const which = rows.first === rows.last ? `row ${rows.first}` : `rows ${rows.first} to ${rows.last}`;
+  return `${s.name} shows its header, ${which}, on the first of its ${now.tall} pages alone; if the person wants it on each, \` · ${repeatWords(rows.first, rows.last)}\` on its line in book.md does that`;
+}
+
 /** Points of scale a sheet loses in one save before that is said, once it prints under FAINT. */
 const SHRUNK = 5;
 
@@ -135,12 +148,15 @@ export function pagesChanged(
     const then = shrunk
       ? `${was.wide} wide and ${was.tall} tall at about ${was.scale}%`
       : `${was.wide} wide and ${was.tall} tall`;
+    const asks = told || now.tall !== was.tall || b?.frozen === null;
+    const once = asks ? headerOnce(x.after, s, now) : null;
     return [
       ...(told || !changed
         ? []
         : [
             `${s.name} ${printPagesText(small === "flag" ? withoutCause(now) : now)}; before this save, ${then}`,
           ]),
+      ...(once === null ? [] : [once]),
       ...flag,
       ...(readable === null ? [] : [readable]),
     ];

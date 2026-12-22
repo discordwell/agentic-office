@@ -1,11 +1,21 @@
 // The print set-up a careful person leaves on a sheet the tools fill from nothing: one page wide, landscape when
 // its columns are wider than a portrait page's printable width, and its header row repeated atop every page when
-// it runs to more than one page down. A sheet that held cells or a set-up of its own keeps it.
+// it runs to more than one page down, which a set-up asked for that names no rows takes too. A sheet that held cells or
+// a set-up of its own keeps it.
 import type { PrintSetup, SheetKey } from "@agentic-office/types";
 import { regionsOf } from "../regions/index.ts";
-import { NO_PRINT, type SheetModel, type WorkbookModel } from "../sml/index.ts";
+import { NO_PRINT, type PrintFacts, type SheetModel, type WorkbookModel } from "../sml/index.ts";
 import { printEstimate } from "./estimate.ts";
 import { newPaper } from "./new-paper.ts";
+
+/** The rows a sheet repeats atop its pages: the header it freezes, or all it freezes where none reads as one; else its first. */
+export function headerRows(model: WorkbookModel, sheet: SheetModel): PrintFacts["titleRows"] {
+  const heads = regionsOf(sheet, model).flatMap((r) => (r.headerRow === null ? [] : [r.headerRow]));
+  const frozen = sheet.frozen?.rows ?? 0;
+  const row = frozen === 0 ? heads[0] : heads.find((h) => h <= frozen);
+  if (row !== undefined) return { first: row, last: row };
+  return frozen === 0 ? null : { first: 1, last: frozen };
+}
 
 /** `fresh` tells the sheets the turn fills from nothing (new-paper.ts). */
 export function defaultPrint(
@@ -26,15 +36,11 @@ export function defaultPrint(
     ...flat,
     print: { ...flat.print, fitWidth: true, landscape },
   });
-  const header =
-    fitted.down > 1
-      ? (regionsOf(sheet, model).find((r) => r.headerRow !== null)?.headerRow ?? null)
-      : null;
   return {
     sheet: sheet.key,
     fitWidth: true,
     landscape,
-    titleRows: header === null ? null : { first: header, last: header },
+    titleRows: fitted.down > 1 ? headerRows(model, sheet) : null,
     page: { paper: size },
   };
 }

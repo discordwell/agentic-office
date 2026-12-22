@@ -14,7 +14,7 @@ import {
   type SheetKey,
 } from "@agentic-office/types";
 import { replaceParts, type PartEdit } from "../../core/opc/index.ts";
-import { defaultPrint, laysPages, printPagesOf } from "../../core/printing/index.ts";
+import { defaultPrint, headerRows, laysPages, printEstimate, printPagesOf } from "../../core/printing/index.ts";
 import { lineThrough } from "../../core/refs/plan.ts";
 import type { HolderChange } from "../../core/refs/types.ts";
 import { panesText } from "../../core/regions/views.ts";
@@ -30,7 +30,12 @@ import {
 import { applyTables, type TablesDone } from "../../core/sheet-ops/tables.ts";
 import { layoutEdit } from "../../core/sheet-write/layout.ts";
 import { printFact, printWritten } from "./phase-print.ts";
-import { readWorkbook, type PrintFacts } from "../../core/sml/index.ts";
+import {
+  readWorkbook,
+  type PrintFacts,
+  type SheetModel,
+  type WorkbookModel,
+} from "../../core/sml/index.ts";
 
 export interface LayoutOut {
   readonly book: SheetDraft;
@@ -150,6 +155,7 @@ function factsOf(
         ...printFact(p.print.from, p.print.to),
         set: defaults.has(p.sheet) ? "default" : "asked",
         ...(p.print.paperChosen === undefined ? {} : { paperChosen: true }),
+        ...(p.print.rowsChosen === undefined ? {} : { rowsChosen: true }),
         pages: printPagesOf(after.model, sheet),
       });
     return out;
@@ -222,9 +228,38 @@ function written(
   return { after: printed.after, parts: [...edits.map((e) => e.part), ...printed.parts] };
 }
 
+type PrintPlan = NonNullable<SheetLayoutPlan["print"]>;
+
+/** The default print set-up of a sheet the batch filled from nothing; `planned`: what the batch asked of it, if anything. */
+function defaultPlan(
+  model: WorkbookModel,
+  sheet: SheetModel,
+  planned: PrintPlan | undefined,
+  fresh: (sheet: SheetKey) => boolean,
+): PrintPlan {
+  const d = defaultPrint(model, sheet, fresh);
+  const to: PrintFacts = {
+    titleRows: d.titleRows ?? null,
+    titleCols: d.titleCols ?? null,
+    fitWidth: d.fitWidth ?? true,
+    landscape: d.landscape ?? false,
+    page: { ...sheet.print.page, ...d.page },
+  };
+  const chosen = sheet.print.page.paper === null || planned?.paperChosen === true;
+  return { from: sheet.print, to, ...(chosen ? { paperChosen: true } : {}) };
+}
+
+/** The set-up the batch asked of a sheet it filled from nothing, with the header repeated where it prints past one page. */
+function headerPlan(model: WorkbookModel, sheet: SheetModel, planned: PrintPlan | undefined): PrintPlan {
+  const was = planned ?? { from: sheet.print, to: sheet.print };
+  const rows = printEstimate(model, sheet).down > 1 ? headerRows(model, sheet) : null;
+  return rows === null ? was : { ...was, to: { ...sheet.print, titleRows: rows }, rowsChosen: true };
+}
+
 /**
- * The default print set-up of each sheet the batch wrote that takes one: computed on the widths the batch left,
- * written, and planned beside the batch's own plan for the sheet.
+ * The print set-up the tools choose for each sheet the batch filled from nothing: the default, or, where the batch asked
+ * for a set-up that names no repeated rows, its header's; computed on the widths the batch left, written, and planned
+ * beside the batch's own plan for the sheet.
  */
 function defaulted(
   book: SheetDraft,
@@ -239,27 +274,20 @@ function defaulted(
       defaults: Set<SheetKey>;
     }
   | Failed {
-  const asked = new Set(
-    ask.ops.flatMap(({ op }) => (op.print !== undefined && laysPages(op.print) ? [op.print.sheet] : [])),
-  );
+  const prints = ask.ops.flatMap(({ op }) => (op.print === undefined ? [] : [op.print]));
+  const asked = new Set(prints.filter(laysPages).map((p) => p.sheet));
+  const rowsNamed = new Set(prints.filter((p) => p.titleRows !== undefined).map((p) => p.sheet));
   const defaults = new Set<SheetKey>();
   const extra: SheetLayoutPlan[] = [];
   for (const key of new Set(ask.shown.map((c) => c.sheet))) {
     const sheet = book.model.sheets.find((s) => s.key === key);
-    if (sheet === undefined || asked.has(key) || !takes(key)) continue;
-    const d = defaultPrint(book.model, sheet, fresh);
-    const to: PrintFacts = {
-      titleRows: d.titleRows ?? null,
-      titleCols: d.titleCols ?? null,
-      fitWidth: d.fitWidth ?? true,
-      landscape: d.landscape ?? false,
-      page: { ...sheet.print.page, ...d.page },
-    };
-    if (samePrint(sheet.print, to)) continue;
-    defaults.add(key);
-    const chosen =
-      sheet.print.page.paper === null || plans.some((p) => p.sheet === key && p.print?.paperChosen === true);
-    const print = { from: sheet.print, to, ...(chosen ? { paperChosen: true as const } : {}) };
+    if (sheet === undefined || rowsNamed.has(key) || !takes(key)) continue;
+    const planned = plans.find((p) => p.sheet === key)?.print;
+    const print = asked.has(key)
+      ? headerPlan(book.model, sheet, planned)
+      : defaultPlan(book.model, sheet, planned, fresh);
+    if (samePrint(sheet.print, print.to)) continue;
+    if (!asked.has(key)) defaults.add(key);
     extra.push({ sheet: key, widths: [], print });
   }
   const merged: SheetLayoutPlan[] = [

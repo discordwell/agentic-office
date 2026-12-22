@@ -66,6 +66,9 @@ export type SheetLayoutFact =
       readonly off?: readonly string[];
       /** Set where the sheet was filled from nothing and no one named its paper: the paper it has, or none, is ours. */
       readonly paperChosen?: true;
+      /** Set where the set-up asked for names no rows and the tools chose `rows`, the header of a sheet they filled from
+       * nothing that prints more than one page down. */
+      readonly rowsChosen?: true;
     };
 /** A cell note the batch wrote: its cell, "B4", and its text now, null when deleted. */
 export interface SheetNoteFact {
@@ -150,6 +153,7 @@ export const SheetLayoutFactSchema: Schema<SheetLayoutFact> = z.discriminatedUni
     pages: PrintPagesSchema,
     off: opt(z.array(text)),
     paperChosen: opt(z.literal(true)),
+    rowsChosen: opt(z.literal(true)),
   }),
 ]);
 export const ChartKindSchema: Schema<ChartKind> = z.enum([

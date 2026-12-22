@@ -42,6 +42,10 @@ export const sheetLineOf = (sheet: SheetModel, n: number): SheetLine => ({
   page: sheet.print.page,
 });
 
+/** Rows a sheet repeats atop its pages, in the words of its line. */
+export const repeatWords = (first: number, last: number): string =>
+  `prints ${first === last ? `row ${first}` : `rows ${first} to ${last}`} atop each page`;
+
 /** The words after a sheet's name: how it shows and prints. */
 export function wordsOf(s: Omit<SheetLine, "n" | "name">): string[] {
   const t = s.titleRows;
@@ -57,11 +61,7 @@ export function wordsOf(s: Omit<SheetLine, "n" | "name">): string[] {
   return [
     ...(s.hidden ? ["hidden"] : []),
     ...(s.frozen === null ? [] : [`frozen at ${s.frozen}`]),
-    ...(t === null
-      ? []
-      : [
-          `prints ${t.first === t.last ? `row ${t.first}` : `rows ${t.first} to ${t.last}`} atop each page`,
-        ]),
+    ...(t === null ? [] : [repeatWords(t.first, t.last)]),
     ...(c === null
       ? []
       : [`prints ${a === z ? `column ${a}` : `columns ${a} to ${z}`} at the left of each page`]),

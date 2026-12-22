@@ -6,6 +6,7 @@ import { printPagesText, type SheetApplied } from "@agentic-office/contracts";
 import type { Area } from "@agentic-office/types";
 import { drawsRows, pageSaid, paperTold, printPagesOf } from "../../core/printing/index.ts";
 import type { SheetModel, WorkbookModel } from "../../core/sml/index.ts";
+import { repeatWords } from "./book.ts";
 import { printsSmall, withoutCause } from "./small-print.ts";
 
 export type Print = Extract<SheetApplied["layout"][number], { fact: "print" }>;
@@ -47,6 +48,12 @@ function blankLine(band: Rows, sheet: SheetModel | undefined, name: string, look
   return `${cut}${drawn}`;
 }
 
+/** The rows a sheet repeats atop its pages, in the words of its line in book.md; none for none. */
+function repeated(sheet: SheetModel | undefined): string[] {
+  const rows = sheet?.print.titleRows ?? null;
+  return rows === null ? [] : [repeatWords(rows.first, rows.last)];
+}
+
 /**
  * How a sheet prints after the save set it up: pages across and down, the scale, and what sets the width when the
  * print is small, but where that is said in a flag of its own (small-print.ts); for a new sheet's
@@ -61,13 +68,16 @@ export function printLine(f: Print, after: WorkbookModel, looks: Looked): string
   const small = sheet !== undefined && printsSmall(after, sheet) === "flag";
   const off = f.off === undefined ? "" : `; no longer set: ${f.off.map((w) => `\`${w}\``).join(", ")}`;
   const how = `${f.sheet} ${printPagesText(small ? withoutCause(pages) : pages)}${blank}${off}`;
-  if (f.set !== "default") return how;
+  if (f.set !== "default") {
+    const header = f.rowsChosen === true ? repeated(sheet) : [];
+    return `${how}${header.map((w) => `. This save also set \`${w}\`, its header: take those words off its line in book.md to print it once`).join("")}`;
+  }
   const paper = sheet === undefined ? undefined : pageSaid(sheet.print.page).get("paper");
   const set = [
     ...(paper === undefined ? [] : [paper]),
     f.fitWidth ? "one page wide" : "as wide as its columns",
     ...(f.landscape ? ["landscape"] : []),
-    ...(f.rows === null ? [] : [`prints row ${f.rows} atop each page`]),
+    ...repeated(sheet),
   ];
   return `${how}. This save set it up as for every new sheet, ${set.join(" · ")}: change that set-up on the sheet's line in book.md`;
 }

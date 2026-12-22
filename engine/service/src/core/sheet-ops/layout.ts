@@ -58,8 +58,16 @@ export interface SheetLayoutPlan {
   readonly heights?: readonly RowChange[];
   /** Set when an op froze or unfroze the sheet's panes and they differ from before; null is not frozen. */
   readonly frozen?: { readonly from: Panes | null; readonly to: Panes | null };
-  /** Set when an op changed how the sheet prints. paperChosen: a sheet filled from nothing for which no one named a paper. */
-  readonly print?: { readonly from: PrintFacts; readonly to: PrintFacts; readonly paperChosen?: true };
+  /**
+   * Set when an op changed how the sheet prints. paperChosen: a sheet filled from nothing for which no one named a paper;
+   * rowsChosen: the header such a sheet repeats, where its set-up names no rows.
+   */
+  readonly print?: {
+    readonly from: PrintFacts;
+    readonly to: PrintFacts;
+    readonly paperChosen?: true;
+    readonly rowsChosen?: true;
+  };
 }
 export interface LayoutAsk {
   /** Each width target, at its place after the batch's line ops. */
