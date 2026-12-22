@@ -14,10 +14,10 @@ const SIZE = 0.1;
 /** Boxes alike from which another is told to be unlike them; slides that hold the same box. */
 const ALIKE = 3;
 
-type Rect = PieceModel["box"];
+type Frame = PieceModel["box"];
 const near = (a: number, b: number, by: number): boolean => Math.abs(a - b) <= by;
-const sized = (a: Rect, b: Rect): boolean => near(a.w, b.w, SIZE * Math.max(a.w, b.w)) && near(a.h, b.h, SIZE * Math.max(a.h, b.h));
-const inRow = (a: Rect, b: Rect): boolean => (near(a.y, b.y, LINE) && near(a.h, b.h, LINE)) || (near(a.x, b.x, LINE) && near(a.w, b.w, LINE));
+const sized = (a: Frame, b: Frame): boolean => near(a.w, b.w, SIZE * Math.max(a.w, b.w)) && near(a.h, b.h, SIZE * Math.max(a.h, b.h));
+const inRow = (a: Frame, b: Frame): boolean => (near(a.y, b.y, LINE) && near(a.h, b.h, LINE)) || (near(a.x, b.x, LINE) && near(a.w, b.w, LINE));
 
 const isBox = (p: PieceModel): boolean => (p.kind === "shape" || p.kind === "text") && p.placeholder === null && !p.hidden && p.boxFrom === "slide" && p.connector === null && !isArrow(p);
 const isArrow = (p: PieceModel): boolean => p.connector !== null || /arrow|chevron/iu.test(p.geometry ?? "");
@@ -36,7 +36,7 @@ function joined(s: SlideModel, boxes: readonly PieceModel[]): Set<PieceModel> {
   for (const a of every(s.pieces).filter(isArrow)) {
     const ids = [a.connector?.start, a.connector?.end];
     const { x, y, w, h } = a.box;
-    const touches = (b: Rect): boolean => x <= b.x + b.w + REACH && x + w >= b.x - REACH && y <= b.y + b.h + REACH && y + h >= b.y - REACH;
+    const touches = (b: Frame): boolean => x <= b.x + b.w + REACH && x + w >= b.x - REACH && y <= b.y + b.h + REACH && y + h >= b.y - REACH;
     for (const b of boxes) if (ids.includes(b.fileId) || touches(b.box)) out.add(b);
   }
   return out;
@@ -104,7 +104,7 @@ function unlikeOthers(at: string, now: SlideModel, others: readonly SlideModel[]
 
 /** The share of a box that lies on a picture for its words to be read on it. */
 const ON = 0.7;
-const over = (p: Rect, on: Rect): number => {
+const over = (p: Frame, on: Frame): number => {
   const [w, h] = [Math.min(p.x + p.w, on.x + on.w) - Math.max(p.x, on.x), Math.min(p.y + p.h, on.y + on.h) - Math.max(p.y, on.y)];
   return w <= 0 || h <= 0 || p.w * p.h === 0 ? 0 : (w * h) / (p.w * p.h);
 };
