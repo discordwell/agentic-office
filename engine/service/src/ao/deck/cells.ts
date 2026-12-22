@@ -26,7 +26,7 @@ function drawn(c: Color | null | undefined, ctx: ColorContext | null): string | 
 }
 
 /** A cell's own fill as a colour, from its a:tcPr, its borders' fills left out; "none", or null when it has none. */
-function fillOf(cellXml: string): Color | "none" | null {
+export function cellFill(cellXml: string): Color | "none" | null {
   const pr = (
     /<(?:\w+:)?tcPr\b[^>]*(?:\/>|>([\s\S]*?)<\/(?:\w+:)?tcPr>)/u.exec(cellXml)?.[1] ?? ""
   ).replace(/<(?:\w+:)?ln\w*\b[\s\S]*?<\/(?:\w+:)?ln\w*>/gu, "");
@@ -124,7 +124,7 @@ export function cellFacts(
   if (v.table === null || t.rows.length !== v.table.length) return [widths];
   const fills = t.rows.map((r) =>
     r.cells.map((c) => {
-      const f = fillOf(xml(c.src.part).slice(c.src.from, c.src.to));
+      const f = cellFill(xml(c.src.part).slice(c.src.from, c.src.to));
       return f === "none" || f === null ? f : drawn(f, ctx);
     }),
   );

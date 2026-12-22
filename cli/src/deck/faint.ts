@@ -2,18 +2,25 @@
 // bold and over, and under 4.5 to 1 for smaller ones (WCAG 2). deck.md names the deck's in one line, by the kind of
 // piece and its colours, as they are the deck's own look; a piece has a ⚑ only where it sets its colours itself, and in
 // colours pieces of its kind did not have at ao open, so it is a save's. Words over a picture or a gradient are judged
-// on none, nor are a table's, whose cells' colours are not read here.
+// on none. A table's are judged where a cell has a fill of its own (faint-cells.ts).
 import type { PieceView } from "@agentic-office/contracts";
 import type { FolderDeck, FolderPiece } from "@agentic-office/service/ao/deck";
 import { contrast } from "@agentic-office/service/core/checks";
-import { effectiveRun, type ColorContext, type DeckModel, type PieceModel } from "@agentic-office/service/core/pml";
+import {
+  effectiveRun,
+  type ColorContext,
+  type DeckModel,
+  type PieceModel,
+  type TextAt,
+  type TextBody,
+} from "@agentic-office/service/core/pml";
 import { shownOf, showing, type Ground } from "./behind.ts";
 import type { SlideSaid } from "./bands.ts";
 import type { SlideFit } from "./drawn.ts";
 import type { DeckBase, Layout } from "./folder.ts";
 import { slidesSaid } from "./say-inches.ts";
 
-const LEAST = { large: 3, small: 4.5 } as const;
+export const LEAST = { large: 3, small: 4.5 } as const;
 type Size = keyof typeof LEAST;
 
 interface Ink {
@@ -33,17 +40,27 @@ export interface Faint {
   readonly size: Size;
   /** The piece's ⚑, were its colours a save's; null where they are its layout's or no theme colour reads better. */
   readonly flag: string | null;
+  /** The cells of a table it is, in place of a flag, which names all of the table's at once. */
+  readonly cells?: FaintCells;
 }
 
-/** The colours a piece's words and fields are drawn in, each with whether every word in it is large. */
-function inksOf(deck: DeckModel, sf: SlideFit, path: readonly number[], p: PieceModel): Ink[] {
+/** Cells of a table by their entry on its line, `row 2` or `{anchor}`, and the theme colour that reads on their fill. */
+export interface FaintCells {
+  readonly entry: string;
+  /** Each as an entry of its own, `{anchor}`. */
+  readonly each: readonly string[];
+  readonly slot: string;
+}
+
+/** The colours a body's words and fields are drawn in, each with whether every word in it is large. */
+export function inksOf(deck: DeckModel, sf: SlideFit, at: TextAt, body: TextBody | null): Ink[] {
   const out = new Map<string, Ink>();
-  p.text?.paragraphs.forEach((para, n) =>
+  body?.paragraphs.forEach((para, n) =>
     para.runs.forEach((r, j) => {
       const chars = r.kind === "field" ? 1 : r.kind === "text" ? r.text.trim().length : 0;
       if (chars === 0) return;
       try {
-        const run = effectiveRun(deck, sf.slide, { piece: path }, n, j);
+        const run = effectiveRun(deck, sf.slide, at, n, j);
         const { rgb } = run.color;
         const had = out.get(rgb);
         const large = run.sizePt >= (run.bold ? 14 : 18) && had?.size !== "small";
@@ -76,7 +93,7 @@ export function faintOn(
     const [v, ground] = [viewOf(p), grounds.get(p)];
     const rgb = ground?.on.from === null ? ground.on.rgb : null;
     if (v === undefined || ground === undefined || rgb === null) return [];
-    const inks = inksOf(deck, sf, path, p);
+    const inks = inksOf(deck, sf, { piece: path }, p.text);
     const ink = inks.find((x) => contrast(x.rgb, rgb) < LEAST[x.size]);
     if (ink === undefined) return [];
     const [ratio, best] = [contrast(ink.rgb, rgb), showing(rgb, colors)];
@@ -134,13 +151,27 @@ export function faintByTheme(base: DeckBase, disk: Layout): SlideSaid[] {
   return [{ anchor: "theme.md", line: `- theme.md line ${line + 1}: ${said}` }];
 }
 
+const CELL_TEXT = "cell text ";
+
+/** The ⚑ of a table's cells whose words are hard to read on their fill, with the entries that mend them beside its own. */
+function cellsFlag(p: FolderPiece, fs: readonly Faint[]): string {
+  const made = fs.flatMap((f) => (f.cells === undefined ? [] : [{ ...f, cells: f.cells }]));
+  const gone = new Set(made.flatMap((f) => [f.cells.entry, ...f.cells.each]));
+  const had = p.facts.find((f) => f.startsWith(CELL_TEXT))?.slice(CELL_TEXT.length).split(", ") ?? [];
+  const entries = [...had.filter((e) => !gone.has(/^(?:row \d+|\S+)/u.exec(e)?.[0] ?? "")), ...made.map((f) => `${f.cells.entry} ${f.cells.slot}`)];
+  const each = made.map((f) => `${f.cells.entry} (${f.look.replace(/^table cells /u, "")}, ${f.ratio.toFixed(1)} to 1)`);
+  return `⚑ the words of ${each.join(", ")} are hard to read on their fill, where 3 to 1 is the least for words of 18 pt, or 14 pt bold, and over, and 4.5 to 1 for smaller ones: write \`${CELL_TEXT}${entries.join(", ")}\` in its line`;
+}
+
 /** The deck with the ⚑ of each piece whose faint words a save coloured: in a look its kind did not have at ao open. */
 export function withFaint(x: FolderDeck, fs: readonly Faint[], atOpen: ReadonlySet<string> | null): FolderDeck {
   if (atOpen === null) return x;
-  const flags = new Map(fs.flatMap((f) => (f.flag === null || atOpen.has(keyOf(f)) ? [] : [[f.anchor, f.flag] as const])));
+  const made = fs.filter((f) => (f.flag !== null || f.cells !== undefined) && !atOpen.has(keyOf(f)));
+  const flags = new Map(made.map((f) => [f.anchor, f.flag] as const));
   if (flags.size === 0) return x;
   const marked = (p: FolderPiece): FolderPiece => {
-    const flag = p.unseen ?? flags.get(p.anchor);
+    const own = flags.get(p.anchor);
+    const flag = p.unseen ?? (own === null ? cellsFlag(p, made.filter((f) => f.anchor === p.anchor)) : own);
     return { ...p, children: p.children.map(marked), ...(flag === undefined ? {} : { unseen: flag }) };
   };
   return { ...x, slides: x.slides.map((s) => ({ ...s, pieces: s.pieces.map(marked) })) };

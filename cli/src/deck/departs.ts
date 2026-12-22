@@ -32,6 +32,7 @@ import { asAtOpen, hairOver, hairRoom, ontoNothing, overNow, pastFact, type Over
 import { emptyBands } from "./bands.ts";
 import { colorFacts, groundsOf, nameOf, type BehindCtx, type WordsOn } from "./behind.ts";
 import { drawnFacts, inkSeen, slideFit } from "./drawn.ts";
+import { faintCells } from "./faint-cells.ts";
 import { faintLine, faintOn, type Faint } from "./faint.ts";
 import { loneOf, type Before } from "./lone-words.ts";
 import type { LaidWith } from "./folder.ts";
@@ -265,9 +266,11 @@ export function withDepartures(
     const theme = colorsOf(deck.model, i);
     if (sf === null || theme === null) return { colors: [], faint: [] };
     const grounds = groundsOf(behind, sf, theme);
+    const at = [deck.model, x.slides[i]?.number ?? i + 1, sf, theme] as const;
+    const viewOf = (m: PieceModel): PieceView | undefined => views.get(m);
     return {
       colors: [...colorFacts(behind, sf, theme, grounds)],
-      faint: faintOn(deck.model, x.slides[i]?.number ?? i + 1, sf, theme, grounds, (m) => views.get(m)),
+      faint: [...faintOn(...at, grounds, viewOf), ...faintCells(...at, xml, viewOf)],
     };
   });
   const colors = new Map(inked.flatMap((s) => s.colors));
