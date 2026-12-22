@@ -31,12 +31,21 @@ export const cropGiven = (base: PieceNode, now: PieceNode): boolean => {
   return is !== undefined && is !== cropOn(base);
 };
 
+/** How a new image is drawn in its picture's box, as the line's own crop asks; null where the line gives no other crop. */
+export function cropOfNew(base: PieceNode, now: PieceNode): Record<string, unknown> | null {
+  const asked = cropGiven(base, now) ? cropAsked(cropOn(now) ?? "") : null;
+  if (asked === null) return null;
+  return typeof asked === "string" ? { fit: asked === "none" ? "fit" : asked } : { crop: sent(asked) };
+}
+
+/** The change of a crop on a picture's line; none beside a new image, which takes it (`anew`). */
 export function cropChanges(
   at: At,
   t: { readonly anchor: string; readonly expect: string; readonly slide: string },
   base: PieceNode,
   now: PieceNode,
   problems: Problem[],
+  anew: boolean,
 ): Change[] {
   const is = cropOn(now);
   if (is === undefined || !cropGiven(base, now)) return [];
@@ -45,6 +54,7 @@ export function cropChanges(
     problems.push({ at, why: badCrop(is) });
     return [];
   }
+  if (anew) return [];
   const target = { anchor: t.anchor, expect: t.expect };
   const made = (what: string, set: Record<string, unknown>): Change[] => [
     change(at, `{${t.anchor}} ${what}`, "deck.picture", { ...target, ...set }, [t.anchor], t.slide),

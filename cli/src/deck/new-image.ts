@@ -5,10 +5,12 @@
 // or an icon, is fitted whole.
 import { plainOf, type PieceNode, type SlideSize } from "@agentic-office/service/ao/deck";
 import { change, q, type At, type Change } from "./change.ts";
+import { cropOfNew } from "./diff-crop.ts";
 import type { Source } from "./whole-copy.ts";
 
-/** The share of the slide under which a picture is a logo or an icon. */
+/** The share of the slide under which a picture is a logo or an icon; under the second, one whose image is a photo's file. */
 const SMALL = 0.04;
+const SMALL_PHOTO = 0.015;
 const FILE = /\.(?:png|jpe?g|gif|bmp|tiff?|webp|heic|svg|emf|wmf)$/iu;
 /** A name PowerPoint or another program gave, which says nothing of the picture. */
 const GIVEN = /^(?:Picture|Image|Grafik|Bild) \d+$/u;
@@ -50,8 +52,8 @@ export function imageAsked(c: ImageCtx, base: PieceNode, now: PieceNode): ImageA
   return FILE.test(name) ? { image: name } : null;
 }
 
-const small = (p: PieceNode, size: SlideSize | null): boolean =>
-  p.box !== null && size !== null && p.box.w * p.box.h < SMALL * size.w * size.h;
+const small = (p: PieceNode, size: SlideSize | null, file: string): boolean =>
+  p.box !== null && size !== null && p.box.w * p.box.h < (/\.jpe?g$/iu.test(file) ? SMALL_PHOTO : SMALL) * size.w * size.h;
 
 /** The name the picture has with its new image: the one its line gives it anew, else the file's where the old one said a file's or nothing. */
 function renamed(base: PieceNode, now: PieceNode, file: string): string | null {
@@ -88,7 +90,7 @@ export function newImage(
     {
       ...{ anchor, expect, ...image },
       ...(name === null ? {} : { name }),
-      ...{ fit: small(base, size) ? "fit" : "fill", alt: is === was && was !== "" ? "keep" : plainOf(is) },
+      ...{ fit: small(base, size, "of" in asked ? (pictureNamed(asked.of.piece) ?? "") : asked.image) ? "fit" : "fill", ...cropOfNew(base, now), alt: is === was && was !== "" ? "keep" : plainOf(is) },
     },
     [anchor],
     slide,

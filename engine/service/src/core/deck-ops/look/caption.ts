@@ -123,7 +123,7 @@ function centre(w: LookWork, anchor: AnchorId, id: OpId): boolean {
 
 /**
  * Each caption of the picture `u` moved and sized with it, declared and told as moved with the picture. `targets`
- * are the anchors the op places itself; a caption another op of the batch has claimed is left to that op.
+ * are the anchors the op places itself; a caption another op of the batch places is left to that op.
  */
 export function captionsFollow(
   w: LookWork,
@@ -136,7 +136,7 @@ export function captionsFollow(
   u.slide.pieces.forEach((p, k) => {
     const anchor = anchorAt(w, u.slide, [k]);
     const own = ownOf(p, []);
-    if (k === u.path[0] || anchor === null || op.targets.has(anchor) || own === null) return;
+    if (k === u.path[0] || anchor === null || op.targets.has(anchor) || w.placed.has(anchor) || own === null) return;
     if (!isCaption(p)) return;
     const to = captionBox(w, u, k, was, now);
     if (to === null || sameBox(to, p.box)) return;

@@ -17,17 +17,38 @@ export const groupsAbove = (
     ...groupsAbove(p.members, [p.anchor ?? "", ...held]),
   ]);
 
+/** Inches: boxes this near only touch. */
+const HAIR = 0.02;
+
 const isPicture = (p: PieceNode): boolean => /\bpicture\b/u.test(p.label);
 
 const keepsShape = (p: PieceNode): boolean =>
   isPicture(p) && !p.flags.some((f) => /\bstretched\b/u.test(f.text));
 
+const meets = (a: InchBox, b: InchBox): boolean =>
+  a.x < b.x + b.w - HAIR && b.x < a.x + a.w - HAIR && a.y < b.y + b.h - HAIR && b.y < a.y + a.h - HAIR;
+
+/**
+ * Whether a picture whose one new side brought the other with it would run off the slide, or over a piece that it is
+ * clear of in the box its line has. A text box is left aside: a caption goes with its picture.
+ */
+function runsOver(c: Pick<PieceCtx, "size" | "standing">, piece: PieceNode, b: InchBox, n: InchBox): boolean {
+  const by = sameInch(b.w, n.w) ? n.h / b.h : n.w / b.w;
+  const kept: InchBox = { ...n, w: b.w * by, h: b.h * by };
+  const off = (x: InchBox): boolean => c.size !== null && (x.x + x.w > c.size.w + HAIR || x.y + x.h > c.size.h + HAIR);
+  if (off(kept) && !off(n)) return true;
+  return c.standing.some(
+    (p) => p.anchor !== piece.anchor && p.box !== null && !/^text box\b/u.test(p.label) && meets(p.box, kept) && !meets(p.box, n) && !meets(p.box, b),
+  );
+}
+
 /**
  * A box's change as deck.place calls: a move, a size, and a centring on the slide, each axis as the line writes it. A
- * picture's one new side brings the other with it, but where the box is `typed` for its image, as with a new crop.
+ * picture's one new side brings the other with it, but where the box is `typed` for its image, as with a new crop, or
+ * where that would lay it over another piece.
  */
 export function boxMove(
-  c: Pick<PieceCtx, "names" | "members" | "slide">,
+  c: Pick<PieceCtx, "names" | "members" | "slide" | "size" | "standing">,
   at: At,
   piece: PieceNode,
   b: InchBox,
@@ -51,7 +72,7 @@ export function boxMove(
   });
   const out: Change[] = [];
   if (mx || my || wide || tall) {
-    const shaped = wide !== tall && !typed && keepsShape(piece);
+    const shaped = wide !== tall && !typed && keepsShape(piece) && (c.members.has(a) || !runsOver(c, piece, b, n));
     const size =
       wide || tall
         ? { size: { ...(wide ? { w: n.w } : {}), ...(tall ? { h: n.h } : {}), keepAspect: shaped } }

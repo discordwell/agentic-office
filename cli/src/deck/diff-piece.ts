@@ -43,6 +43,8 @@ export interface PieceCtx extends ImageCtx {
   readonly names: ReadonlyMap<string, string>;
   readonly paras: ReadonlyMap<string, ParaBase>;
   readonly gone: ReadonlySet<string>;
+  /** The slide's pieces as its file has them now. */
+  readonly standing: readonly PieceNode[];
   readonly size: SlideSize | null;
   /** The pieces that are members of a group, each with the groups that hold it, the nearest first. */
   readonly members: ReadonlyMap<string, readonly string[]>;
@@ -200,7 +202,7 @@ function factChanges(
     ...paraChanges(c, a, at, base, now, problems),
     ...colourChanges(at, target, { base, now, usual: c.usual, back: c.usualBacks[a], behind: behindAt(c, base.label), filled: c.filled?.has(a) }, problems),
     ...outlineChanges(at, target, base, now, problems),
-    ...cropChanges(at, target, base, now, problems),
+    ...cropChanges(at, target, base, now, problems, imageAsked(c, base, now) !== null),
     ...tableLines(target, at, base, now, problems),
     ...cellColourChanges(at, target, { base, now, moves: movesOf(a, c.cells, c.cellsNow) }, problems),
   ];

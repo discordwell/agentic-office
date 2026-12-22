@@ -174,6 +174,8 @@ export class LookWork {
   readonly media: NewMedia[] = [];
   readonly restacks: Map<string, Restack> = new Map();
   readonly added: AddedPiece[] = [];
+  /** The pieces the batch places itself, which follow no other: a caption with a place of its own. */
+  readonly placed: Set<AnchorId> = new Set();
   /** Splices no other edit reaches: the file's properties, its runs' language (file.ts), a cell's a:tcPr. */
   readonly parts: Map<PartName, XmlSplice[]> = new Map();
   readonly moved: Moved[] = [];

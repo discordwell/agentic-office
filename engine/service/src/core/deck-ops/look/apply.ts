@@ -262,6 +262,7 @@ function applyAt(
     );
   const w = new LookWork(draft, ctx);
   w.share = share;
+  for (const op of ops) if (op.op === "place") for (const t of op.targets) w.placed.add(t.anchor);
   const order: Indexed[] = ops
     .map((op, index) => ({ op, index }))
     .sort((a, b) => PHASE[a.op.op] - PHASE[b.op.op] || a.index - b.index);
