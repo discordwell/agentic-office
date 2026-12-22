@@ -3,7 +3,7 @@
 // run marked in another language keeps the speller in it whatever the default says. A slot counts where the
 // document's text holds its script, as for the default the folder shows: Latin always, East Asian and complex script
 // where some text is in them. The runs are those a change of language rewrites (write-properties.ts): of text blocks
-// and block controls, in every story but the comments and those the document locks.
+// and block controls and the text boxes in them, in every story but the comments and those the document locks.
 import type { OpenDocument, Remarked } from "@agentic-office/contracts";
 import { ownStamp, type TurnStamp } from "@agentic-office/types";
 import type { DocView, StoryView } from "../projection/model.ts";
@@ -22,7 +22,7 @@ import {
   type LanguageSlot,
   type Unmark,
 } from "../styles/language.ts";
-import { attr, child, type Named } from "../wml/names.ts";
+import { attr, child, otherForm, type Named } from "../wml/names.ts";
 import { namedPart } from "../wml/stories.ts";
 import { TOKEN } from "../xml/index.ts";
 
@@ -59,13 +59,15 @@ export interface LangRun {
   readonly n: Named;
   readonly run: number;
   readonly lang: number;
+  /** In the second form a file holds a text box in, which says the words of its first again. */
+  readonly twin: boolean;
 }
 
-/** The w:p that holds element `el`, or -1. */
-function paragraphOf(n: Named, el: number): number {
-  let p = n.t.parent[el] ?? -1;
-  while (p >= 0 && n.name[p] !== "w:p") p = n.t.parent[p] ?? -1;
-  return p;
+/** The block of `blocks` whose paragraph is `el` or holds it, in a text box of its own too. */
+function blockAt(n: Named, el: number, blocks: ReadonlyMap<number, number>): number | undefined {
+  for (let p = el; p >= 0; p = n.t.parent[p] ?? -1)
+    if (n.name[p] === "w:p" && blocks.has(p)) return blocks.get(p);
+  return undefined;
 }
 
 /** Each paragraph of the story whose runs a change of language rewrites, by its token, with its block's index. */
@@ -86,12 +88,14 @@ function langsOf(view: DocView, name: string, rPrOf: (n: Named, el: number) => n
     const n = view.wdoc.stories.find((x) => x.part === story.part)?.named;
     if (n === undefined) return;
     const blocks = blocksOf(story);
+    let twins = -1;
     for (let el = 0; el < n.t.count; el++) {
+      if (otherForm(n, el)) twins = Math.max(twins, n.t.pair[el] ?? el);
       if (n.name[el] !== name || n.t.kind[el] !== TOKEN.start) continue;
       const rPr = rPrOf(n, el);
       const lang = rPr < 0 ? -1 : child(n, rPr, "w:lang");
-      const block = lang < 0 ? undefined : blocks.get(name === "w:p" ? el : paragraphOf(n, el));
-      if (block !== undefined) out.push({ story: k, block, n, run: el, lang });
+      const block = lang < 0 ? undefined : blockAt(n, el, blocks);
+      if (block !== undefined) out.push({ story: k, block, n, run: el, lang, twin: el < twins });
     }
   });
   return out;
@@ -219,13 +223,13 @@ export function markOutcome(
       if (carries(styles, s.lang)) remarked.styles++;
     }
   const view = viewOf(doc);
-  for (const r of langRuns(view)) {
+  for (const r of langRuns(view).filter((x) => !x.twin)) {
     const kept = underAnother(r.n, r.lang, stamp);
     count(r.n, r.lang, "runs", kept);
     if (!kept && carries(r.n, r.lang)) remarked.runs++;
   }
   for (const m of langMarks(view))
-    if (!underAnother(m.n, m.lang, stamp) && carries(m.n, m.lang)) remarked.marks++;
+    if (!m.twin && !underAnother(m.n, m.lang, stamp) && carries(m.n, m.lang)) remarked.marks++;
   return { off: off.list, left: left.list, remarked };
 }
 
