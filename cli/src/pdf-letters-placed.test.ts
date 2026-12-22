@@ -1,7 +1,7 @@
 // A PDF whose letters are each placed on their own, as a browser prints a page: the words of a page of short lines, of
-// a heading whose letters are set apart and of a line under a slanting word are read whole, in the page's text, in a
-// Word file made from it and in the words a note quotes; and words with a narrow gap and no blank drawn between them stay
-// words of their own. The pages are drawn by hand on Letter paper, 612 pt by 792.
+// a heading whose letters are set apart and of a line under a slanting word are read whole, in the page's text and in a
+// Word file made from it; and words with a narrow gap and no blank drawn between them stay words of their own. The pages
+// are drawn by hand on Letter paper, 612 pt by 792.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, expect, it } from "vitest";

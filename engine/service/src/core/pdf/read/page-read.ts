@@ -7,7 +7,8 @@ import type { ObjectDoc } from "../objects/index.ts";
 import { fontNamed, fontRefs } from "./fonts.ts";
 import { coveredChars, darkBoxes, hasScan, pageTextFacts, unseen } from "./hidden.ts";
 import type { LayerWords, ShownDoc } from "./layers-off.ts";
-import { linesOf, placedChars, type EngineChar, type LineInfo } from "./lines.ts";
+import { linesDrawnApart } from "./drawn-apart.ts";
+import { placedChars, type EngineChar, type LineInfo } from "./lines.ts";
 import type { Drawn, PageAnswer, PageImage, PageStamp } from "./model.ts";
 import { contentStreams, displaySize, type PageNode } from "./pages.ts";
 import { answersOf } from "../answer/read.ts";
@@ -139,7 +140,9 @@ export async function readPage(
     (c.artifact && stamps.some((s) => holds(s.rect, c.rect))) ||
     answers.some((a) => holds(a.ink, c.rect) && a.drawn.includes(c.ch));
   const placed = all.filter((p) => !ours(p.c));
-  const lines = linesOf(chars, placed, fonts);
+  const covered = coveredChars({ page: index + 1, chars, objects, w, h });
+  // Words typed anew over a box that hides the old ones stand at the old ones' height: each is a line of its own.
+  const lines = linesDrawnApart(chars, placed, fonts, (l) => l.chars.some((p) => covered.has(p.i)));
   const images = imagesOf(objects, w, h);
   const scan = hasScan(objects, w, h);
   return {
@@ -156,7 +159,7 @@ export async function readPage(
     stored: placed.length === 0 ? storedOf(doc, node) : null,
     hidden: pageTextFacts({ page: index + 1, chars, objects, w, h }),
     offLayers: inEngine ? ((await engine.offLayers?.(index)) ?? []) : [],
-    covered: coveredChars({ page: index + 1, chars, objects, w, h }),
+    covered,
     boxes: darkBoxes({ page: index + 1, chars, objects, w, h }),
     rules: objects
       .filter(

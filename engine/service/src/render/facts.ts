@@ -4,9 +4,9 @@
 import type { EngineDoc } from "@agentic-office/contracts";
 import type { LayoutNote, PageLegend } from "@agentic-office/contracts/render";
 import type { Rect } from "@agentic-office/types";
-import { isGenerated, linesOf, placedChars } from "../core/pdf/read/lines.ts";
+import { asDrawn, linesDrawnApart } from "../core/pdf/read/drawn-apart.ts";
+import { isGenerated, placedChars } from "../core/pdf/read/lines.ts";
 import { displaySize, type PageNode } from "../core/pdf/read/pages.ts";
-import { asDrawn, drawnApart } from "./drawn-apart.ts";
 import { normal } from "./pages.ts";
 
 /** Points, display space: origin top left, y down. */
@@ -70,11 +70,7 @@ export async function drawnPage(
   const chars = await engine.chars(index);
   const objects = await engine.objects(index);
   const placed = placedChars(chars, { w, h, rotate: node.rotate });
-  const lines = linesOf(chars, placed, new Map())
-    .flatMap((l) => {
-      const texts = drawnApart(l.chars);
-      return texts.length === 1 ? [l] : texts.flatMap((t) => linesOf(chars, t, new Map()));
-    })
+  const lines = linesDrawnApart(chars, placed, new Map())
     .filter((l) => !l.invisible && l.text.trim() !== "")
     .map((l) => ({ l, first: l.chars.toSorted(asDrawn)[0] }))
     .sort((a, b) => (a.first === undefined || b.first === undefined ? 0 : asDrawn(a.first, b.first)))

@@ -1,8 +1,9 @@
 // Two texts drawn over each other at nearly one height, as a caption over the last line of a large headline: the
 // reader groups characters by baseline and orders them along it, so their letters come as one mixed line, where
-// neither text is found and the small one's part is as tall as the large one's. The converter writes one text after
-// the other, which tells them apart.
-import type { PlacedChar } from "../core/pdf/read/lines.ts";
+// neither text is found and the small one's part is as tall as the large one's. The file draws one text after the
+// other, which tells them apart.
+import type { ObjRef } from "@agentic-office/types";
+import { linesOf, type EngineChar, type LineInfo, type PlacedChar } from "./lines.ts";
 
 /**
  * The order two characters are drawn in: by the object that draws each, then within it. PDFium's own index follows the
@@ -29,7 +30,7 @@ const extent = (run: readonly PlacedChar[]): Stretch => ({
  * A line's characters by the text they were drawn in: one group for a line whose stretches, each drawn letter by
  * letter from the one before, stand side by side; a stretch drawn over one already there starts a group.
  */
-export function drawnApart(line: readonly PlacedChar[]): readonly (readonly PlacedChar[])[] {
+function drawnApart(line: readonly PlacedChar[]): readonly (readonly PlacedChar[])[] {
   const stretches: PlacedChar[][] = [];
   for (const p of [...line].sort(asDrawn)) {
     const run = stretches.at(-1);
@@ -45,4 +46,17 @@ export function drawnApart(line: readonly PlacedChar[]): readonly (readonly Plac
     else text.push(s);
   }
   return texts.map((t) => t.flat());
+}
+
+/** A page's lines, as linesOf reads them, with each of the lines `mixed` picks parted into the texts drawn over one another in it. */
+export function linesDrawnApart(
+  chars: readonly EngineChar[],
+  placed: readonly PlacedChar[],
+  fonts: ReadonlyMap<ObjRef, string>,
+  mixed: (line: LineInfo) => boolean = () => true,
+): LineInfo[] {
+  return linesOf(chars, placed, fonts).flatMap((l) => {
+    const texts = mixed(l) ? drawnApart(l.chars) : [];
+    return texts.length <= 1 ? [l] : texts.flatMap((t) => linesOf(chars, t, fonts));
+  });
 }

@@ -25,6 +25,10 @@ export interface RawUnit extends Pick<Unit, "page" | "lines" | "tag"> {
   readonly apart: ReadonlyMap<TextLine, Apart>;
 }
 
+/** Whether a box drawn over it hides all of a line, which a reader of the page does not see. */
+const hidden = (line: TextLine): boolean =>
+  [...line.text].length > 0 && line.covered.reduce((text, c) => text + line.text.slice(c.from, c.to), "").replace(/\s/gu, "") === line.text.replace(/\s/gu, "");
+
 /** A page's units in reading order, without the lines of its running heads and feet; a scanned page has none. */
 export function pageUnits(page: PageModel, n: number, running: ReadonlySet<TextLine>): RawUnit[] {
   const linesOf = (of: readonly number[]): TextLine[] =>
@@ -36,8 +40,9 @@ export function pageUnits(page: PageModel, n: number, running: ReadonlySet<TextL
   const texts = page.blocks.filter((b) => b.kind !== "table" && b.kind !== "heading").flatMap((b) => linesOf(b.lines));
   const { of: apart, used } = apartOf(page, texts);
   return page.blocks.flatMap((b): RawUnit[] => {
-    const lines = linesOf(b.lines).filter((l) => !used.has(l));
     const k = b.kind === "heading" || b.kind === "table" ? b.kind : "text";
+    // A hidden cell of a table keeps its place, empty.
+    const lines = linesOf(b.lines).filter((l) => !used.has(l) && (k === "table" || !hidden(l)));
     return lines.length === 0 ? [] : [{ k, kind: b.kind, page: n, lines, tag: b.tag, apart }];
   });
 }
