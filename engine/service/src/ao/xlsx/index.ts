@@ -109,6 +109,7 @@ export { besideText, leftsOf, listsBeside, type Unwritten } from "./lists-beside
 export { whyNot } from "./refusals.ts";
 export { fromFormatFile, fromSheetFile, lookAsText, type Elsewhere } from "./elsewhere.ts";
 export { withRows } from "./row-numbers.ts";
+export { withRowsPutIn } from "./rows-renumbered.ts";
 export { withCells } from "./side-by-side.ts";
 export { EACH } from "./rule-groups.ts";
 export { namesHandedOn, type SheetFiles } from "./sheet-names.ts";

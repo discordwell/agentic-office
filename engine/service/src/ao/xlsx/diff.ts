@@ -47,6 +47,7 @@ import {
   numberFromAbove,
   rangeFromAbove,
 } from "./row-below.ts";
+import { overOwn } from "./rows-renumbered.ts";
 import { partsMisfit } from "./side-by-side.ts";
 import { splitMerges } from "./split-merges.ts";
 import { removed } from "./removed.ts";
@@ -284,6 +285,7 @@ export function sheetEdits(
   let lastRow: number | null = null;
   let run: NewRow[] = [];
   let held: [Note, number][] = [];
+  const over = overOwn(parsed, base);
   const flush = (): void => {
     const after = lastRow ?? 0;
     const fit = run.filter((p) => !tooWide(c, p, after));
@@ -309,6 +311,13 @@ export function sheetEdits(
     if (p.kind !== "note") flush();
     const [name, fills] = [keyOf(p), nl.fills.get(p.line)];
     const key = name === null || fills === undefined ? name : newKey(fills, name);
+    // Under an insert line it is the new row's.
+    const own = fills === undefined ? over.get(p) : undefined;
+    if (own !== undefined) {
+      const why = `${name}'s own line is line ${own}, and this one is not written over it: a new row goes in as \`+ | …\`, under the line of the row above it`;
+      c.problems.push({ file: path, line: p.line, text: line, why, second: true });
+      continue;
+    }
     if (key !== null && c.seen.has(key)) {
       const why = `a second line for ${name}: only the first is read`;
       c.problems.push({ file: path, line: p.line, text: line, why, second: true });
