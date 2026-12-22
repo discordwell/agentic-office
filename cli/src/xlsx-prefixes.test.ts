@@ -150,7 +150,7 @@ describe("a note whose drawing declares its prefixes on each element", () => {
 
   it("goes with its line", async () => {
     const file = apart(await saved(store(), FIRST));
-    await saved(file, { "sheets/Store.md": (text) => text.replace(/^ {2}note on B3 .*\n/mu, "") });
+    await saved(file, { "sheets/Store.md": (text) => text.replace(/^ {2}note on B3.*\n/mu, "") });
     expect(rowsOf(file)).toEqual([]);
   });
 });
