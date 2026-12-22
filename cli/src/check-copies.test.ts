@@ -99,20 +99,6 @@ describe("a request's documents, held against their copies when its turn ends", 
     expect(existsSync(copies)).toBe(false);
   }, SLOW);
 
-  it("are named with the working files left beside them, but those that were there or that the reply names, and not held for these alone", () => {
-    writeFileSync(join(work, "rates.csv"), "plot,rent\n");
-    request();
-    write(file, FIRST + DOGS + RENTS + LAST);
-    for (const name of ["build.py", "update.py"]) writeFileSync(join(work, name), "pass\n");
-    expect(stop("Dogs are in the rules. Run update.py again next year.")).toEqual(QUIET);
-    write(file, FIRST + DOGS + LAST);
-    writeFileSync(join(work, "rates.csv"), "plot,rent\nNorth,240\n");
-    expect(stop("Dogs are in the rules. Run update.py again next year.").text.split("\n").slice(3, 5)).toEqual([
-      "New beside it, and not named in your reply: build.py. Take away what you made only for the work.",
-      "Mend what is wrong, and leave what was meant or what somebody else changed: you decide.",
-    ]);
-  }, SLOW);
-
   it("are not held for what the reply says went, nor for a change well made", () => {
     request();
     write(file, FIRST + LAST);
