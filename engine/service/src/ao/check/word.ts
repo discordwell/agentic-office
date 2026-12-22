@@ -6,6 +6,7 @@ import { apartFindings } from "./word-cells-apart.ts";
 import { chartFindings } from "./charts-drawn.ts";
 import { fontFindings } from "./word-fonts.ts";
 import { lookFindings } from "./word-looks.ts";
+import { rebuiltFindings } from "./word-rebuilt.ts";
 import { openFindings, packageFaults } from "./opens.ts";
 import { wordReadPlaces } from "./word-places.ts";
 import { pairedParas, wordRead } from "./word-read.ts";
@@ -29,13 +30,16 @@ export function wordChange(old: OpenDocument, doc: OpenDocument, joined = false)
   const [was, now] = [wordRead(old), wordRead(doc)];
   const pairs = pairedParas(was, now);
   const holds = wordHolding(now, { was, pairs });
+  // One of several documents gives the joined one its look.
+  const rebuilt = joined ? [] : rebuiltFindings(was, now, pairs);
   return [
     ...openFindings("Word", packageFaults(old), packageFaults(doc)),
     ...goneSaid(goneFrom(withoutFilled(wordHolding(was, null), holds), holds), joined),
     ...chartFindings(old, doc),
     ...referenceFindings(was, now),
     ...fontFindings(was, now),
-    ...lookFindings(was, now, pairs),
+    ...rebuilt,
+    ...lookFindings(was, now, pairs, rebuilt.length > 0),
     ...apartFindings(was, now, pairs),
     ...unrecorded(was, now),
     ...mostGone(was, now, pairs),

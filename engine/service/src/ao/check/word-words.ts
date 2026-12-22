@@ -76,6 +76,12 @@ export function wordsOf(p: TextPara): Word[] {
   return out;
 }
 
+/** The language its first words are marked as, without its country; "" for none. */
+export function langIn(p: TextPara): string {
+  const [first] = textsIn(p.para.pieces);
+  return (first?.props.lang ?? "").split("-")[0]?.toLowerCase() ?? "";
+}
+
 /** The words both lists hold in one order, as pairs of places: a longest common run of words. */
 export function keptWords(a: readonly Pick<Word, "text">[], b: readonly Pick<Word, "text">[]): [number, number][] {
   const w = b.length + 1;

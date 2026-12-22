@@ -213,8 +213,10 @@ function plainNow(pairs: ParaPairs): Finding[] {
   ];
 }
 
-export function lookFindings(was: WordRead, now: WordRead, pairs: ParaPairs): Finding[] {
+/** `whole`: that the file's look as a whole is another is said already. */
+export function lookFindings(was: WordRead, now: WordRead, pairs: ParaPairs, whole = false): Finding[] {
   const all = sides(pairs);
   const same = all.filter((s) => s.from.words === s.to.words && s.from.para.styleId === s.to.para.styleId);
-  return [...plainNow(pairs), ...lostMarks(all), ...strangeWords(all), ...strangeParas(was, pairs), ...changedStyles(was, now, same), ...passedOver(same)];
+  const own = [...plainNow(pairs), ...lostMarks(all)];
+  return whole ? own : [...own, ...strangeWords(all), ...strangeParas(was, pairs), ...changedStyles(was, now, same), ...passedOver(same)];
 }

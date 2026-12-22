@@ -1,0 +1,95 @@
+// The look a Word file lost as a whole, in one line: the paper, the typeface, the tables' lines and what else a script
+// that writes a file again from an empty document leaves as its library has it. Pages that are Letter now, and tables that
+// all lost their lines or their shading, are said whoever made them so; the rest, which people also ask for, only beside
+// one of these or where the file was made anew.
+import { ISO_PAPERS, isPaper, type SectionSetup } from "../../core/index.ts";
+import { madeAnew } from "./made-anew.ts";
+import { listed, type Finding } from "./things.ts";
+import { dressOf, turnsOf, type Dress, type Turns } from "./word-dress.ts";
+import { faceName, faceTurned, isStock, wholeLook } from "./whole-look.ts";
+import type { ParaPairs, WordRead } from "./word-read.ts";
+
+/** The colours that the heading styles of libraries and Word have. */
+const STOCK_COLOURS = new Set(["", "365F91", "4F81BD", "2F5496", "1F3763", "2E74B5", "1F4D78", "0F4761"]);
+const PAPERS = [...ISO_PAPERS, ["Letter", 12240, 15840], ["Legal", 12240, 20160]] as const;
+/** The paper a library starts a file on. */
+const STARTS = "Letter";
+/** In twentieths of a point: 3 mm. */
+const SEEN = 170;
+const INDENT = 200;
+const SPACING = 0.14;
+/** Half of the shorter text stands in both, or the new file is another document. */
+const SAME = 0.5;
+
+type Page = Pick<SectionSetup, "width" | "height" | "margins">;
+const sides = ({ width, height }: Page): [number, number] => [Math.min(width, height), Math.max(width, height)];
+const metric = (p: Page): boolean => ISO_PAPERS.some(([, s, l]) => isPaper(...sides(p), s, l));
+const cm = (twips: number): string => String(Math.round(twips / 56.7) / 10);
+const inches = (twips: number): string => String(Math.round(twips / 14.4) / 100);
+
+function paperName(p: Page): string {
+  const [short, long] = sides(p);
+  return PAPERS.find(([, s, l]) => isPaper(short, long, s, l))?.[0] ?? `${cm(short)} × ${cm(long)} cm`;
+}
+function paper(a: Page | null, b: Page | null): string[] {
+  if (a === null || b === null) return [];
+  const moved = sides(a).some((side, k) => Math.abs(side - (sides(b)[k] ?? 0)) >= SEEN);
+  return moved ? [`${paperName(b)} pages (${paperName(a)} before)`] : [];
+}
+const MARGINS = ["top", "right", "bottom", "left"] as const;
+function margins(a: Page | null, b: Page | null): string[] {
+  if (a === null || b === null || MARGINS.every((s) => Math.abs(a.margins[s] - b.margins[s]) < SEEN)) return [];
+  const [write, unit] = metric(a) || metric(b) ? [cm, "cm"] : [inches, "in"];
+  const [was, now] = [a, b].map((p) => MARGINS.map((s) => write(p.margins[s])));
+  const said = (all: readonly string[] = []): string => (new Set(all).size === 1 ? (all[0] ?? "") : all.join("/"));
+  return [`margins of ${said(now)} ${unit} from the top round (${said(was)} before)`];
+}
+
+const inColour = (c: string): string => (c === "" ? "black" : `#${c}`);
+function lie(turn: Turns["lie"]): string[] {
+  if (turn === null) return [];
+  const [a, b] = turn;
+  return [
+    ...(a.align === "both" && ["left", "start"].includes(b.align) ? ["text ragged at the right (justified before)"] : []),
+    ...(a.first >= INDENT && b.first === 0 ? ["paragraphs with no first-line indent (each had one)"] : []),
+    ...(a.line > 0 && b.line > 0 && Math.abs(a.line - b.line) >= SPACING ? [`line spacing ${b.line.toFixed(2)} (${a.line.toFixed(2)} before)`] : []),
+  ];
+}
+function headings(turn: Turns["headings"]): string[] {
+  if (turn === null || !STOCK_COLOURS.has(turn[1].colour)) return [];
+  const [a, b] = turn;
+  const said = (l: typeof a): string => [...(isStock(b.font, a.font) ? [faceName(l.font)] : []), ...(a.colour === b.colour ? [] : [inColour(l.colour)])].join(", ");
+  return said(b) === "" ? [] : [`headings in ${said(b)} (${said(a)} before)`];
+}
+function language(a: string, b: string): string[] {
+  if (a === "" || b === "" || a === b) return [];
+  const names = new Intl.DisplayNames("en", { type: "language" });
+  return [`words marked as ${names.of(b) ?? b} (${names.of(a) ?? a} before)`];
+}
+
+/** Whether most of the old file's tables had it, and none of the new one's has. */
+const lost = (a: Dress["tables"], b: Dress["tables"], what: "lined" | "shaded" | "bold"): boolean =>
+  a[what] > 0 && a[what] * 2 >= a.all && b.all * 2 >= a.all && b[what] === 0;
+function tables(a: Dress["tables"], b: Dress["tables"]): string[] {
+  const bare = [...(lost(a, b, "lined") ? ["lines"] : []), ...(lost(a, b, "shaded") ? ["shading"] : []), ...(lost(a, b, "bold") ? ["bold first row"] : [])];
+  const which = b.all === 1 ? "its table" : `any of its ${b.all} tables`;
+  return [
+    ...(bare.length === 0 ? [] : [`no ${listed(bare).replace(" and ", " or ")} in ${which} (there before)`]),
+    ...(a.repeating > 0 && b.long > 0 && b.repeating === 0 ? ["no first row that stands again on a long table's next page (there before)"] : []),
+    ...(a.right * 2 > a.figures && b.right === 0 && b.figures * 2 > a.figures ? ["figures at the left of their cells (at the right before)"] : []),
+  ];
+}
+
+/** `pairs`: which of the old file's paragraphs the new one's are. */
+export function rebuiltFindings(was: WordRead, now: WordRead, pairs: ParaPairs): Finding[] {
+  const least = Math.min(...[was, now].map((r) => r.paras.filter((p) => p.words !== "").length));
+  const [a, b] = [dressOf(was), dressOf(now)];
+  if (a === null || b === null || pairs.to.size < least * SAME) return [];
+  const sheet = paper(a.page, b.page);
+  const letter = sheet.length > 0 && b.page !== null && paperName(b.page) === STARTS;
+  const bare = lost(a.tables, b.tables, "lined") || lost(a.tables, b.tables, "shaded");
+  if (!letter && !bare && !madeAnew(was.doc, now.doc)) return [];
+  const turns = turnsOf(was, now, pairs);
+  const all = [...sheet, ...margins(a.page, b.page), ...faceTurned(turns.text), ...lie(turns.lie), ...headings(turns.headings), ...tables(a.tables, b.tables), ...language(a.language, b.language)];
+  return wholeLook("the file", all);
+}
