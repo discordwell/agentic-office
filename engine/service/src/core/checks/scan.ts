@@ -4,9 +4,9 @@
 import type { CheckStatement, OpenDocument } from "@agentic-office/contracts";
 import type { PartName } from "@agentic-office/types";
 import { REVISION_ELEMENTS } from "../revisions/registry/index.ts";
-import { packageParts, relationshipsOf } from "../opc/index.ts";
+import { packageParts, relationshipsOf, type PackagePart } from "../opc/index.ts";
 import { attr, nameElements, type Named } from "../wml/index.ts";
-import { attributesOf, TOKEN } from "../xml/index.ts";
+import { attributesOf, tagName, TOKEN } from "../xml/index.ts";
 
 export interface Scan {
   /** Each id kind's ids, with how often each occurs. */
@@ -15,7 +15,7 @@ export interface Scan {
   readonly broken: ReadonlySet<string>;
   /** "marker|id" for each marker opened and never closed. */
   readonly unclosed: ReadonlySet<string>;
-  /** Parts with an element or attribute prefix that no xmlns binds. */
+  /** Parts with an element or attribute prefix that no xmlns binds, or an element of Office's own part in no namespace. */
   readonly unbound: ReadonlySet<PartName>;
   /** "para|ID" and "durable|ID" for each w14:paraId and w16cid:durableId at or above Word's limit. */
   readonly outOfRange: ReadonlySet<string>;
@@ -40,8 +40,12 @@ function count(ids: Map<string, Map<string, number>>, kind: string, id: string):
   m.set(id, (m.get(id) ?? 0) + 1);
 }
 
-function hasUnbound(n: Named, i: number): boolean {
-  if (n.name[i]?.startsWith("?:") === true) return true;
+/** A part of the type any XML has, as an item of customXml: whose data it is, it needs no namespace. */
+const ANY_XML = /^(?:application|text)\/xml$/iu;
+
+/** `any`: an element without a prefix may stand in no namespace. */
+function hasUnbound(n: Named, i: number, any: boolean): boolean {
+  if (n.name[i]?.startsWith("?:") === true && !(any && !tagName(n.t, i).includes(":"))) return true;
   const scope = n.scope[i];
   return attributesOf(n.t, i).some((a) => {
     const colon = a.name.indexOf(":");
@@ -105,14 +109,15 @@ function references(
   }
 }
 
-function scanPart(doc: OpenDocument, part: PartName, n: Named, into: MutableScan): void {
+function scanPart(doc: OpenDocument, { name: part, contentType }: PackagePart, n: Named, into: MutableScan): void {
   const rels = new Set(relationshipsOf(doc, part).map((r) => r.id));
   const m: Markers = { open: new Map(), fields: 0 };
+  const any = ANY_XML.test(contentType ?? "");
   for (let i = 0; i < n.t.count; i++) {
     const kind = n.t.kind[i];
     if (kind !== TOKEN.start && kind !== TOKEN.empty) continue;
     const name = n.name[i] ?? "";
-    if (hasUnbound(n, i)) into.unbound.add(part);
+    if (hasUnbound(n, i, any)) into.unbound.add(part);
     element(n, i, name, into);
     references(n, i, part, rels, into);
     marker(n, i, name, m);
@@ -141,7 +146,7 @@ export function scan(doc: OpenDocument): Scan {
   };
   for (const part of packageParts(doc)) {
     if (part.xml === null || part.name.endsWith(".rels")) continue;
-    scanPart(doc, part.name, nameElements(part.xml.tokens), out);
+    scanPart(doc, part, nameElements(part.xml.tokens), out);
   }
   cache.set(doc, out);
   return out;
