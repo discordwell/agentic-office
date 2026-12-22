@@ -10,6 +10,7 @@ import type { WorkbookModel } from "../../core/sml/index.ts";
 import { bordersOf, isBorder } from "./borders.ts";
 import type { From, Problem, SheetEdit } from "./edits.ts";
 import { heightEdits } from "./height-line.ts";
+import { likesNow } from "./like-now.ts";
 import { linesOf, over, type Read } from "./look-lines.ts";
 import { AS_WRITTEN, madeProp, propOf, type Props } from "./look-props.ts";
 import { PLAIN, type LookLine, type LooksLayout } from "./looks.ts";
@@ -311,5 +312,5 @@ export function looksEdits(
         clears.push({ kind: "look", sheet: l.sheet, target: { range, ...props }, from });
     }
   }
-  return { edits: [...clears, ...edits], problems };
+  return { edits: likesNow([...clears, ...edits]), problems };
 }
