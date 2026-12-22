@@ -17,6 +17,7 @@ import {
   put,
   routed,
   seenBox,
+  shownOn,
   sideOf,
   sitesOf,
   wayOf,
@@ -134,7 +135,7 @@ function routeOf(from: Wish, to: Wish, c: Chosen, groups: readonly Xfrm[], line?
 function choose(x: Plan, from: Wish, to: Wish, run: ConnectOp["run"]): Chosen | RefusalReason {
   const stood = x.all.map((p) => p.now);
   const words = new Set(wordsBeside(stood, x.others).keys());
-  const pieces = inTheWay(stood, [from.on, to.on]);
+  const pieces = inTheWay(shownOn(stood), [from.on, to.on]);
   const boxOf = (s: Stood) => seenBox(s.xfrm, s.groups);
   const c = chosen(from, to, run, {
     pieces: pieces.filter((s) => !words.has(s)).map(boxOf),

@@ -348,14 +348,14 @@ export function withDepartures(
     const arrow = m === undefined ? undefined : arrows.get(m);
     return {
       ...v,
-      ...(arrow === undefined ? {} : { label: arrow.label }),
+      ...(arrow?.label == null ? {} : { label: arrow.label }),
       // Its fit is what the folder prints as the overflow's ⚑ (render.ts): a quiet one prints none, its line how far.
       ...(quiet(v) ? { fit: null } : {}),
       flags: v.flags.filter((f) => (!quiet(v) || !OVERFLOWS.has(f.flag)) && seen(v, f)),
       facts: [
         ...(past === null ? [] : [past]),
         // A connector's turn is part of how it goes from end to end.
-        ...withStyle(v.facts, styles.get(v)).filter((f) => arrow === undefined || !/^turned /u.test(f)),
+        ...withStyle(v.facts, styles.get(v)).filter((f) => arrow?.label == null || !/^turned /u.test(f)),
         ...(facts.get(v) ?? []),
       ],
       children: v.children.map(grown),

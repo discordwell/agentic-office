@@ -25,7 +25,7 @@ export interface Chosen {
 const MAIN: readonly Side[] = ["top", "right", "bottom", "left"];
 const INCH = 914_400;
 /** What a way costs beside its length in inches. */
-const COST = { turn: 0.6, piece: 20, words: 5, along: 3, against: 1.5, shared: 0.3, decision: 8, slant: 2, likeOthers: -1.5 };
+const COST = { turn: 0.6, piece: 20, words: 5, along: 3, over: 1, against: 1.5, shared: 0.3, decision: 8, slant: 2, likeOthers: -1.5 };
 
 const sitesFor = ({ on, side }: Wish): Site[] => {
   const asked = side === null ? null : siteAtSide(on, side);
@@ -52,7 +52,7 @@ const isAcross = ([a, b]: readonly [Point, Point]): boolean => Math.abs(b[1] - a
 const isUpright = ([a, b]: readonly [Point, Point]): boolean => Math.abs(b[0] - a[0]) < 1;
 
 /** Whether two paths run along one another for more than a tenth of an inch. */
-function runsAlong(p: readonly Point[], q: readonly Point[]): boolean {
+export function runsAlong(p: readonly Point[], q: readonly Point[]): boolean {
   const near = 0.04 * INCH;
   const over = (a: number, b: number, c: number, d: number): number =>
     Math.min(Math.max(a, b), Math.max(c, d)) - Math.max(Math.min(a, b), Math.min(c, d));
@@ -62,6 +62,15 @@ function runsAlong(p: readonly Point[], q: readonly Point[]): boolean {
       if (isAcross(r) && isAcross(s)) return Math.abs(a[1] - c[1]) < near && over(a[0], b[0], c[0], d[0]) > 0.1 * INCH;
       return isUpright(r) && isUpright(s) && Math.abs(a[0] - c[0]) < near && over(a[1], b[1], c[1], d[1]) > 0.1 * INCH;
     }),
+  );
+}
+
+/** Whether two paths cross, their ends and turns apart. */
+function runsOver(p: readonly Point[], q: readonly Point[]): boolean {
+  const side = ([a, b]: readonly [Point, Point], c: Point): number =>
+    Math.sign((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]));
+  return runsOf(p).some((r) =>
+    runsOf(q).some((s) => side(r, s[0]) * side(r, s[1]) < 0 && side(s, r[0]) * side(s, r[1]) < 0),
   );
 }
 
@@ -146,6 +155,7 @@ export function chosen(from: Wish, to: Wish, kind: Kind | null, a: Around): Chos
         COST.piece * a.pieces.filter((b) => crosses(path, b)).length +
         COST.words * a.words.filter((b) => crosses(path, b)).length +
         COST.along * a.others.filter((o) => runsAlong(path, o.path)).length +
+        COST.over * a.others.filter((o) => runsOver(path, o.path)).length +
         shareCost(tie(from.on, start), true, a.others) +
         shareCost(tie(to.on, end), false, a.others) +
         (drawnAs === "straight" ? COST.slant * (slant(start, end.at) + slant(end, start.at)) : 0) +

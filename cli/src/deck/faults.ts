@@ -10,6 +10,7 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
 import { readJson, writeJson, type Paths } from "@agentic-office/host/state";
+import { arrowFaults, leftLoose, throughOnce, withJoins } from "./arrow-faults.ts";
 import { allowanceFrom, fitsOf, PIECE, placesOf } from "./fit-facts.ts";
 import { slideSizeIn, type DeckBase } from "./folder.ts";
 import { MASTER_MD } from "./master-text.ts";
@@ -182,6 +183,7 @@ function ownOf(text: string): Found[] {
 /** Every fault a slide file shows. */
 const faultsIn = (text: string): Found[] => [
   ...ownOf(text),
+  ...arrowFaults(text),
   ...[...overlapsIn(text), ...lineMoreIn(text)].map((f) => ({ ...f, size: reachOf(f.text) })),
 ];
 
@@ -207,6 +209,9 @@ const OpenedSchema = z.strictObject({
   /** The looks many of its pieces had, by their keys (uneven.ts). */
   habits: z.optional(z.array(z.string())),
   faint: z.optional(z.array(z.string())),
+  /** What each connector joins and which words stand beside one, as last shown whole (arrow-faults.ts). */
+  joins: z.optional(z.array(z.tuple([z.string(), z.string()]))),
+  beside: z.optional(z.array(z.tuple([z.string(), z.string()]))),
 });
 const openedPath = (p: Paths): string => join(p.state, "deck-opened.json");
 
@@ -229,12 +234,14 @@ export function keepOpened(
   own: OwnAtOpen = { signs: new Map(), habits: new Set(), faint: null },
 ): void {
   const ran = (quiet: boolean) => [...overs].flatMap(([a, o]) => (o.quiet === quiet ? [[a, o.by] as const] : []));
+  const texts = b.slides.map((s) => b.files[s.file] ?? "");
   if (existsSync(openedPath(p))) {
     const kept = readJson(openedPath(p), OpenedSchema);
     const had = new Map(kept?.quiet ?? []);
     const more = ran(true).filter(([a, by]) => by > (had.get(a) ?? -1));
-    if (kept === null || more.length === 0) return;
-    writeJson(openedPath(p), { ...kept, quiet: [...new Map([...had, ...more])] });
+    const joins = withJoins(kept, texts);
+    if (kept === null || (more.length === 0 && joins === null)) return;
+    writeJson(openedPath(p), { ...kept, ...joins, quiet: [...new Map([...had, ...more])] });
     return;
   }
   const flags = largestByKey(
@@ -260,6 +267,7 @@ export function keepOpened(
     signs: [...own.signs],
     habits: [...own.habits],
     ...(own.faint === null ? {} : { faint: [...own.faint] }),
+    ...withJoins(null, texts),
   };
   writeJson(openedPath(p), record);
 }
@@ -349,13 +357,15 @@ function standingIn(p: Paths, now: DeckBase): Standing[] {
   return flagFiles(now).flatMap((s) => {
     const text = now.files[s.file] ?? "";
     const allow = allowanceFrom(fits, places, text);
-    return faultsIn(text).flatMap((f) => {
+    const loose = leftLoose(text, opened).map((f) => ({ ...f, anchor: s.anchor, file: s.file, mark: "" }));
+    const own = faultsIn(text).flatMap((f) => {
       const [anchor = "", kind] = f.key.split(">");
-      const own = (kind === "overflows" || kind === "may overflow") && overflowAtOpen(fits, anchor, text);
-      const was = had.has(f.key) ? (had.get(f.key) ?? null) : own ? f.size : undefined;
+      const kept = (kind === "overflows" || kind === "may overflow") && overflowAtOpen(fits, anchor, text);
+      const was = had.has(f.key) ? (had.get(f.key) ?? null) : kept ? f.size : undefined;
       const mark = was === undefined ? "" : worse(was, f.size, allow(f.key, f.text));
       return mark === null ? [] : [{ ...f, text: withTaller(f.text, anchor, text, height), anchor: s.anchor, file: s.file, mark }];
     });
+    return throughOnce([...own, ...loose]);
   });
 }
 

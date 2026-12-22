@@ -1,44 +1,31 @@
-// The connectors holder: a connector's a:stCxn and a:endCxn name the ids of the pieces it joins. A piece deleted
-// while a connector that stays is attached to it refuses with connected_piece, which lists the connectors so the
-// call can delete them too; none is ever rerouted.
-import type { AnchorId } from "@agentic-office/types";
+// The connectors holder: a connector's a:stCxn and a:endCxn name the ids of the pieces it joins. A piece deleted while a
+// connector that stays is glued to it takes that end's glue with it, as PowerPoint does: the connector stays where it
+// is drawn, its end joined to nothing. Which of two pieces with one id an end is glued to is told by where it is drawn.
+import { joinedOn, stoodOf, type Tie } from "../connect/index.ts";
 import type { PieceModel } from "../pml/index.ts";
-import {
-  inSlide,
-  NOTHING,
-  type DeckReferenceHolder,
-  type HolderContext,
-  type HolderResult,
-  type SlideChange,
-} from "./holders.ts";
+import { A, kid, P } from "../pml/xml.ts";
+import { inSlide, NOTHING, type DeckReferenceHolder, type HolderContext, type HolderResult, type SlideChange } from "./holders.ts";
 
-function connectors(pieces: readonly PieceModel[]): PieceModel[] {
-  return pieces.flatMap((p) => [...(p.kind === "connector" ? [p] : []), ...connectors(p.children)]);
-}
+const withMembers = (p: PieceModel): PieceModel[] => [p, ...p.children.flatMap(withMembers)];
 
-function rewrite(ctx: HolderContext, change: SlideChange): HolderResult {
-  if (change.deleted.length === 0) return NOTHING;
-  const gone = new Set(change.deleted.flatMap((d) => d.ids));
-  for (const d of change.deleted) {
-    const attached = connectors(change.slide.pieces).filter(
-      (c) =>
-        !gone.has(c.fileId) &&
-        (d.ids.includes(c.connector?.start ?? -1) || d.ids.includes(c.connector?.end ?? -1)),
-    );
-    if (attached.length > 0)
-      return {
-        ok: false,
-        reason: {
-          code: "connected_piece",
-          anchor: d.anchor,
-          connectors: attached.flatMap((c): AnchorId[] => {
-            const a = ctx.anchorOfId(c.fileId);
-            return a === null ? [] : [a];
-          }),
-        },
-      };
-  }
-  return NOTHING;
+function rewrite(_: HolderContext, { deleted, slide, t }: SlideChange): HolderResult {
+  if (deleted.length === 0) return NOTHING;
+  const gone = new Set(deleted.flatMap((d) => withMembers(d.piece)));
+  const glueIn = (c: PieceModel, local: "stCxn" | "endCxn"): number[] => {
+    const nv = kid(t, c.src.token, "nvCxnSpPr", P);
+    const props = nv === undefined ? undefined : kid(t, nv, "cNvCxnSpPr", P);
+    const glue = props === undefined ? undefined : kid(t, props, local, A);
+    return glue === undefined ? [] : [glue];
+  };
+  const loose = (tie: Tie | null): boolean => tie !== null && gone.has(tie.on.piece);
+  const edits = joinedOn(stoodOf(slide.pieces))
+    .filter(({ c }) => !gone.has(c.piece))
+    .flatMap(({ c, start, end }) => [
+      ...(loose(start) ? glueIn(c.piece, "stCxn") : []),
+      ...(loose(end) ? glueIn(c.piece, "endCxn") : []),
+    ])
+    .map((remove) => ({ remove }));
+  return { ok: true, edits, removed: [], said: [] };
 }
 
 export const CONNECTORS: DeckReferenceHolder = inSlide("connectors", ["piece_deleted"], rewrite);

@@ -36,25 +36,36 @@ export function crosses(path: readonly Point[], { l, t, r, b }: Rect): boolean {
 
 const holds = (a: Rect, b: Rect): boolean => a.l <= b.l + IN && a.t <= b.t + IN && a.r >= b.r - IN && a.b >= b.b - IN;
 
+const wordless = (p: PieceModel): boolean => p.text?.paragraphs.every((x) => x.runs.length === 0) ?? true;
+
 /** Whether a piece shows, so that a line through it is seen to run through it. */
 const shows = (p: PieceModel): boolean =>
   !p.hidden &&
   p.kind !== "connector" &&
   p.kind !== "group" &&
-  !(p.placeholder !== null && (p.text?.paragraphs.every((x) => x.runs.length === 0) ?? true)) &&
-  !(p.kind === "shape" && p.fill === "none" && p.text === null);
+  !(p.placeholder !== null && wordless(p)) &&
+  !((p.kind === "shape" || p.kind === "text") && p.fill === "none" && wordless(p));
+
+/** A slide's pieces that show, each with its box, and those of them that lie behind others, as a lane does. */
+export interface Shown {
+  readonly boxes: ReadonlyMap<Stood, Rect>;
+  readonly behind: ReadonlySet<Stood>;
+}
+
+export function shownOn(all: readonly Stood[]): Shown {
+  const boxes = new Map(all.filter((s) => shows(s.piece)).map((s) => [s, seenBox(s.xfrm, s.groups)] as const));
+  const behind = [...boxes].filter(([s, b]) =>
+    [...boxes].some(([o, c]) => o !== s && !s.groups.includes(o.xfrm) && !same(b, c) && holds(b, c)),
+  );
+  return { boxes, behind: new Set(behind.map(([s]) => s)) };
+}
 
 /** The pieces a connector between two of them should not run through, less the lanes and panels that hold either. */
-export function inTheWay(all: readonly Stood[], ends: readonly Stood[]): Stood[] {
+export function inTheWay({ boxes, behind }: Shown, ends: readonly Stood[]): Stood[] {
   const own = ends.map((e) => seenBox(e.xfrm, e.groups));
-  return all.filter((s) => {
-    if (!shows(s.piece)) return false;
-    const b = seenBox(s.xfrm, s.groups);
-    if (ends.includes(s)) return true;
-    // A piece that holds an end, or one that holds other pieces of the slide, lies behind them.
-    if (own.some((o) => holds(b, o))) return false;
-    return !all.some((o) => o !== s && !s.groups.includes(o.xfrm) && shows(o.piece) && !same(b, seenBox(o.xfrm, o.groups)) && holds(b, seenBox(o.xfrm, o.groups)));
-  });
+  return [...boxes].flatMap(([s, b]) =>
+    ends.includes(s) || (!behind.has(s) && !own.some((o) => holds(b, o))) ? [s] : [],
+  );
 }
 
 const same = (a: Rect, b: Rect): boolean => holds(a, b) && holds(b, a);

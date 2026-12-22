@@ -40,6 +40,8 @@ const OWN_LINES = "each piece of a group has a line of its own under it: write i
 const FACTS: readonly FactKind[] = [
   // Where ink lies, before the colours: `words over …` and `words drawn at …` name no colour.
   { kind: "ink", is: /^(?:words (?:drawn|over|under|run|\d+\.\d+ in above) |drawn |with a line more, |line breaks unsure here)/u, ...MEASURED },
+  { kind: "runs through", is: /^runs through \{/u, ...MEASURED },
+  { kind: "beside", is: /^beside \{[a-z0-9]+\}$/u, ...MEASURED },
   { kind: "fit", is: /^(?:fits\b|(?:may need|needs) \d)/u, ...MEASURED },
   { kind: "even lines", is: /^a ↵ before "/u, ...MEASURED },
   { kind: "under its place's size", is: /^\d+(?:\.\d+)? pt under its placeholder's /u, ...MEASURED },

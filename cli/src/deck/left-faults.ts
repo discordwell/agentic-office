@@ -120,9 +120,32 @@ function overTold(f: Standing, lines: readonly string[], foot: number | null): T
 /** Words under a piece drawn in front of them (under.ts): "…; <how to clear it>". */
 const UNDER = /^(words under .*?); (.*)$/u;
 
+/** Words with each anchor in them written as the words of its piece, which a person sees. */
+const named = (text: string, lines: readonly string[]): string =>
+  text.replace(/\{([a-z0-9]+)\}/gu, (all, a: string) => {
+    const words = wordsOf(lines, a);
+    return words === "" ? all : `"${cut(words)}"`;
+  });
+
+/** A connector's fault, or that of the words beside one (arrow-faults.ts), and how bad it is. */
+const ARROWS: readonly (readonly [RegExp, number])[] = [
+  [/^ends in nothing$/u, 1],
+  [/^(?:through |off its arrow$)/u, 2],
+  [/^(?:aslant|out of line by a hair)$/u, 3],
+];
+
+function arrowTold(f: Standing, lines: readonly string[]): Told | null {
+  const rank = ARROWS.find(([is]) => is.test(kindOf(f)))?.[1];
+  if (rank === undefined) return null;
+  const seen = rank === 1 ? "it ends in nothing, as the piece it joined is gone" : named(f.text.slice(0, f.text.indexOf(": ")), lines);
+  return { seen, fix: afterColon(f.text), rank };
+}
+
 function toldOf(f: Standing, lines: readonly string[], foot: number | null): Told | null {
   const text = plain(f);
   const size = f.size ?? 0;
+  const arrow = arrowTold(f, lines);
+  if (arrow !== null) return arrow;
   switch (kindOf(f)) {
     case "overflows": {
       if (size < SEEN) return null;
@@ -185,7 +208,7 @@ export function deckLeft(standing: readonly Standing[], now: DeckBase): StillFau
     return [
       {
         key: f.key,
-        at: `${place}, ${nameOf(f)}${words === "" ? "" : ` "${cut(words)}"`}`,
+        at: `${place}, ${named(nameOf(f), lines)}${words === "" ? "" : ` "${cut(words)}"`}`,
         seen: told.seen,
         fix: `In ${f.file} ${LINES_NAMED.test(told.fix) ? "" : `line ${line} `}${told.fix.replace(LINE_END, " at its end")}`,
         rank: told.rank,
