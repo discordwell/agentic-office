@@ -1,5 +1,5 @@
 // PDFs drawn by hand for ao's tests, as a small program that writes its own page content does: each page's words set at
-// their places in PostScript's base fonts, F Helvetica, B its bold face and S the sign font Symbol, or in U, a font of
+// their places in PostScript's base fonts, F Helvetica, B its bold face, I its slanted one and S the sign font Symbol, or in U, a font of
 // any character, each half as wide as it is high, a space three tenths of it, a stop a quarter; with rules, boxes and pictures drawn as given, and no tags, marks or
 // bookmarks.
 import { pdfBytes, stream } from "./pdf-bytes.ts";
@@ -65,7 +65,7 @@ const base = (name: string, encoding: string): string =>
 /** A PDF of `pages`, each its content's operators, on Letter paper or `box`. */
 export function drawnPdf(pages: readonly (readonly string[])[], box: readonly [number, number] = [612, 792]): Uint8Array {
   const n = pages.length;
-  const fonts = `<< /F ${3 + 2 * n} 0 R /B ${4 + 2 * n} 0 R /S ${5 + 2 * n} 0 R /U ${6 + 2 * n} 0 R >>`;
+  const fonts = `<< /F ${3 + 2 * n} 0 R /B ${4 + 2 * n} 0 R /S ${5 + 2 * n} 0 R /U ${6 + 2 * n} 0 R /I ${10 + 2 * n} 0 R >>`;
   return pdfBytes([
     "<< /Type /Catalog /Pages 2 0 R >>",
     `<< /Type /Pages /Kids [${pages.map((_, k) => `${3 + k} 0 R`).join(" ")}] /Count ${n} >>`,
@@ -88,5 +88,6 @@ export function drawnPdf(pages: readonly (readonly string[])[], box: readonly [n
 4 beginbfrange <0000> <00FF> <0000> <0500> <05FF> <0500> <0600> <06FF> <0600> <2000> <20FF> <2000> endbfrange
 endcmap end end`,
     ),
+    base("Helvetica-Oblique", " /Encoding /WinAnsiEncoding"),
   ]);
 }

@@ -1,14 +1,12 @@
-// The units of a PDF's pages (read.ts) as the blocks of a Word file. A heading's level is its tag's where the file is
-// tagged (H1 to H6, deeper than 3 as 3), else its bookmark's depth, else its face's place among the headings' faces;
-// a first heading larger than every other, with no bookmark, is the title. An item's list and level are lists.ts's. A
-// paragraph or an item a page's or a column's end cuts goes on into the next
-// page's or column's first; a text unit's lines ended short by hand part into paragraphs of their own (breaks.ts).
+// The units of a PDF's pages (read.ts) as the blocks of a Word file. The title and the headings' levels are
+// headings.ts's, an item's list and level lists.ts's. A paragraph or an item a page's or a column's end cuts goes on into
+// the next page's or column's first; a text unit's lines ended short by hand part into paragraphs of their own (breaks.ts).
 import type { InlineToken } from "@agentic-office/contracts";
-import type { OutlineItem } from "@agentic-office/contracts";
 import type { PdfModel, TextLine, TextSpan } from "../../core/pdf/read/index.ts";
 import { displaySize } from "../../core/pdf/read/pages.ts";
 import { cellsOf, columnEdge, endsBefore, linesApart, tabbed, turned, type Cell } from "./breaks.ts";
 import { goneOn, gridOf, repeatsHead, type Grid } from "./grid.ts";
+import { headed } from "./headings.ts";
 import type { Unit } from "./read.ts";
 import { listsOf } from "./lists.ts";
 import { seamOf } from "./seams.ts";
@@ -40,75 +38,6 @@ export interface Shaped {
   readonly lists: readonly WordList[];
   /** The head rows a table repeats on its later pages, their words and pages: Word repeats the first. */
   readonly repeated: readonly { readonly page: number; readonly text: string }[];
-}
-
-const norm = (s: string): string => s.toLowerCase().replace(/\s+/gu, " ").trim();
-
-/** Each bookmark's title by its depth from 1. */
-function bookmarkDepths(items: readonly OutlineItem[], depth = 1, out = new Map<string, number>()) {
-  for (const i of items) {
-    if (!out.has(norm(i.title))) out.set(norm(i.title), depth);
-    bookmarkDepths(i.children, depth + 1, out);
-  }
-  return out;
-}
-
-const capped = (n: number): HeadingLevel => (n <= 1 ? 1 : n === 2 ? 2 : 3);
-const faceKey = (f: Face | null): string => (f === null ? "" : `${f.size}|${f.bold}`);
-
-/** What a heading unit is: the title, the line under it that heads nothing, or a heading of a level. */
-type Rank = HeadingLevel | "title" | "subtitle";
-
-/** Each heading unit's level, or "title" or "subtitle"; by tag, bookmark, then face. */
-function headingLevels(
-  units: readonly Unit[],
-  model: PdfModel,
-  face: (s: TextSpan) => Face,
-): Map<Unit, Rank> {
-  const depths = bookmarkDepths(model.outline);
-  const heads = units.filter((u) => u.k === "heading");
-  const faceOf = (u: Unit): Face | null => mainFace(u.lines, face);
-  const out = new Map<Unit, Rank>();
-  for (const u of heads) {
-    const tag = /^H([1-6])$/u.exec(u.tag ?? "")?.[1];
-    const depth = depths.get(norm(u.lines.map((l) => l.text).join(" ")));
-    if (u.tag === "Title") out.set(u, "title");
-    else if (tag !== undefined) out.set(u, capped(Number(tag)));
-    else if (depth !== undefined) out.set(u, capped(depth));
-  }
-  const first = units[0];
-  const sizeOf = (u: Unit): number => faceOf(u)?.size ?? 0;
-  if (first?.k === "heading" && first.page === 1 && !out.has(first)) {
-    const others = heads.filter((u) => u !== first).map(sizeOf);
-    if (others.every((s) => s < sizeOf(first))) out.set(first, "title");
-  }
-  // The line under the title is its subtitle where the heading after it is set larger: a heading heads no larger one.
-  const [, under, after] = units;
-  if (
-    out.get(first as Unit) === "title" &&
-    under?.k === "heading" &&
-    after?.k === "heading" &&
-    !out.has(under) &&
-    sizeOf(under) < sizeOf(after)
-  )
-    out.set(under, "subtitle");
-  // The rest by face, largest first: a face a leveled heading has keeps that level, and each other face goes one
-  // level under the face before it, so a heading set larger than a tagged one is never placed below it.
-  const known = new Map<string, HeadingLevel>();
-  for (const [u, l] of out)
-    if (typeof l === "number" && !known.has(faceKey(faceOf(u)))) known.set(faceKey(faceOf(u)), l);
-  const left = heads.filter((u) => !out.has(u));
-  const faces = [...new Set([...known.keys(), ...left.map((u) => faceKey(faceOf(u)))])].sort(
-    (a, b) => Number(b.split("|")[0]) - Number(a.split("|")[0]) || (b > a ? 1 : -1),
-  );
-  const byFace = new Map<string, HeadingLevel>();
-  let at = 0;
-  for (const k of faces) {
-    at = known.get(k) ?? at + 1;
-    byFace.set(k, capped(at));
-  }
-  for (const u of left) out.set(u, byFace.get(faceKey(faceOf(u))) ?? 1);
-  return out;
 }
 
 /** A table unit's rows: its lines grouped by baseline, each row's cells left to right. */
@@ -173,16 +102,16 @@ function goesOn(a: WordBlock | undefined, b: WordBlock): boolean {
 /** Whether one text stops within a sentence and the next goes on in lower case. */
 const within = (a: readonly InlineToken[], b: readonly InlineToken[]): boolean => !ENDS.test(plainText(a)) && /^\p{Ll}/u.test(plainText(b));
 
-export function shapeUnits(units: readonly Unit[], model: PdfModel): Shaped {
+export function shapeUnits(read: readonly Unit[], model: PdfModel): Shaped {
   const face = faceReader(model);
-  const bodyUnits = units.filter((u) => u.k === "text" || u.k === "item");
+  const bodyUnits = read.filter((u) => u.k === "text" || u.k === "item");
   // The words of a file that is tables alone are its body text.
-  const text = bodyUnits.length > 0 ? bodyUnits : units.filter((u) => u.k === "table");
+  const text = bodyUnits.length > 0 ? bodyUnits : read.filter((u) => u.k === "table");
   const body = mainFace(
     text.flatMap((u) => u.lines),
     face,
   );
-  const levels = headingLevels(units, model, face);
+  const { units, levels } = headed(read, model, face, body?.size ?? 10);
   const { lists, of: items } = listsOf(units);
   const spacing = spacingOf(units, body);
   const gapBetween = median(units.flatMap((u, k) => (u.k === "item" && units[k - 1]?.k === "item" ? (spacing.gaps.get(u) ?? []) : [])));
