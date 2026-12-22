@@ -2,8 +2,9 @@
 // between its pieces. Ink is the fit's own measure of a piece (PieceExtent.ink): the area its lines cover, or the whole
 // box of a picture, chart, table, or shape with a fill or an outline, a line's included. The content area is the
 // layout's content placeholders, else the area under its title down to its footers; a cover, a section slide and a
-// layout with neither have none. A save names them on the slides it added or whose pieces it added, removed, moved,
-// sized or filled.
+// layout with neither have none; nor has a slide whose content stands near the middle of its area, as placed there. A
+// save names them on the slides it added or whose pieces it added, removed, moved, sized or filled, each with the form
+// that would fill it (fill-form.ts).
 import type { Box, Emu } from "@agentic-office/types";
 import { union, type PieceExtent } from "@agentic-office/service/core/fit";
 import {
@@ -15,10 +16,11 @@ import {
   type PlaceholderModel,
   type SlideModel,
 } from "@agentic-office/service/core/pml";
-import type { PieceNode } from "@agentic-office/service/ao/deck";
+import { parseSlide, type PieceNode } from "@agentic-office/service/ao/deck";
 import { sameBox } from "./change.ts";
 import type { SlideFit } from "./drawn.ts";
-import type { DeckBase, Layout } from "./folder.ts";
+import { fillForm } from "./fill-form.ts";
+import { knownOf, type DeckBase, type Layout } from "./folder.ts";
 import { byAnchor } from "./refits.ts";
 
 const CONTENT: ReadonlySet<string> = new Set([
@@ -110,7 +112,7 @@ export function emptyBands(deck: DeckModel, sf: SlideFit): string | null {
   const [top, bottom] = [area.y, area.y + area.h];
   if (spans.length === 0)
     return `no ink in its content area (y ${inch(top)} to ${inch(bottom)} in, ${inch(area.h)} in high)`;
-  const gaps: (readonly [string, number, number])[] = [];
+  const gaps: Gap[] = [];
   let at: number = top;
   for (const [y0, y1] of spans) {
     if (y0 > at) gaps.push([at === top ? "above" : "between", at, y0]);
@@ -118,12 +120,25 @@ export function emptyBands(deck: DeckModel, sf: SlideFit): string | null {
   }
   if (bottom > at) gaps.push(["below", at, bottom]);
   const named = gaps.filter(([, from, to]) => 3 * (to - from) >= area.h);
-  if (named.length === 0) return null;
+  if (named.length === 0 || inMiddle(gaps, named)) return null;
   const said = named.map(
     ([where, from, to]) =>
       `${inch(to - from)} in with no ink ${where} its pieces (y ${inch(from)} to ${inch(to)} in)`,
   );
   return `${said.join("; ")}, of its content area's ${inch(area.h)} in height`;
+}
+
+type Gap = readonly [where: string, from: number, to: number];
+
+/** Of the room over and under content that stands near the middle of its area, the less is at least this share of the more. */
+const NEAR_MIDDLE = 0.6;
+
+/** Whether the content stands near the middle of its area, as placed there, and not at its top or foot. */
+function inMiddle(gaps: readonly Gap[], named: readonly Gap[]): boolean {
+  const room = (where: string): number =>
+    gaps.filter(([at]) => at === where).reduce((n, [, from, to]) => n + to - from, 0);
+  const [over, under] = [room("above"), room("below")];
+  return named.every(([at]) => at !== "between") && Math.min(over, under) >= NEAR_MIDDLE * Math.max(over, under);
 }
 
 const holds = (p: PieceNode): boolean =>
@@ -150,13 +165,20 @@ export interface SlideSaid {
   readonly line: string;
 }
 
+/** What fills the slide in this file, after its bands; nothing where its words name no form. */
+function filledBy(disk: Layout, file: string): string {
+  const doc = parseSlide(disk.files.get(file)?.text ?? "", knownOf(disk.base), disk.base.layouts);
+  const form = fillForm(doc.pieces);
+  return form === null ? "" : `. ${form}`;
+}
+
 /** The receipt's lines: each band on a slide the save changed that it added or whose pieces it reshaped. */
 export function bandLines(base: DeckBase, disk: Layout, touched: ReadonlySet<string>): SlideSaid[] {
   return disk.base.slides.flatMap((s) => {
     const band = disk.bands.get(s.anchor);
     if (band === undefined || !touched.has(s.anchor)) return [];
     return reshaped(base, disk, s.anchor, s.file)
-      ? [{ anchor: s.anchor, line: `- ${s.file}: ${band}` }]
+      ? [{ anchor: s.anchor, line: `- ${s.file}: ${band}${filledBy(disk, s.file)}` }]
       : [];
   });
 }

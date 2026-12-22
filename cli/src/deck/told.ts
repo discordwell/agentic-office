@@ -88,6 +88,7 @@ export function told(
     sent,
     problems: diff.problems,
     stays: diff.stays,
+    empty: bands.map((b) => b.line),
     flags: once.flags,
     slides: layout.base.slides.length,
     touched: x.touched.size,
@@ -169,10 +170,6 @@ export function told(
     ),
     ...section("The charts' data:", books),
     ...section("Refit by the save, though no line moved or sized them:", refits),
-    ...section(
-      "Bands of a content area with no ink, a third of its height or more, on the slides it added or whose pieces it added, removed, moved, sized or filled (a ⚑ on the same space is named here alone). Empty space reads unfinished: fill each, or say in the reply why it stays:",
-      bands.map((b) => b.line),
-    ),
     ...section(
       "Titles whose second line is one word, each right as it stands (offered, not asked):",
       x.failed.length > 0 ? [] : titleOffers(base, layout, x.touched),

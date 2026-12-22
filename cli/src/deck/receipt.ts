@@ -101,6 +101,8 @@ export interface ReceiptOf {
   readonly problems: readonly Problem[];
   /** Lines that leave out their colours and ask no others (diff-colours.ts), each with the colours. */
   readonly stays: readonly Problem[];
+  /** The slides that stand empty for a third of their height or more (bands.ts), a line each. */
+  readonly empty: readonly string[];
   readonly flags: readonly SlideSaid[];
   readonly slides: number;
   readonly touched: number;
@@ -175,6 +177,10 @@ function copiesHold(x: ReceiptOf): string[] {
   });
 }
 
+/** What a slide with much of it empty is to a person who sees it; its ⚑ on the same space is named in this list alone. */
+const EMPTY =
+  "Slides this save added or rearranged that stand empty for a third or more of their space, which looks unfinished: fill each, or say in the reply why it stays:";
+
 export function deckReceipt(x: ReceiptOf): string {
   const { sent } = x;
   // Two refusals that say the same of one line, as a cell's fill and its text colour may, are one entry.
@@ -244,6 +250,7 @@ export function deckReceipt(x: ReceiptOf): string {
           "Written, with the file's own spacing (⍽ a no-break space):",
           ...x.respelled.map((r) => `- ${where(r.at)}: ${JSON.stringify(r.now)}`),
         ]),
+    ...(x.empty.length === 0 ? [] : [EMPTY, ...x.empty]),
     ...(x.flags.length === 0
       ? []
       : ["New ⚑ on the slides this save changed:", ...x.flags.map((f) => f.line)]),
