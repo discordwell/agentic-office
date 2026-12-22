@@ -8,9 +8,10 @@
 import type { RefusalReason } from "@agentic-office/contracts";
 import type { Box, OpId, PartName, PictureOp } from "@agentic-office/types";
 import { relationshipsOf } from "../../opc/index.ts";
-import type { Crop, PieceModel } from "../../pml/index.ts";
+import type { PieceModel } from "../../pml/index.ts";
 import { prefixFor } from "../../deck-refs/run-rels.ts";
 import { linkProblem, PartLinks } from "../../deck-write/links.ts";
+import { fillCrop } from "../../deck-write/picture-file.ts";
 import { relType } from "../../deck-write/parts.ts";
 import { wrongUnit } from "../../deck-write/target.ts";
 import { forward, groupsOf, ownOf, placedAt, sizedTo, type Placed } from "./frame.ts";
@@ -25,19 +26,6 @@ import type { LookWork, PieceEdit } from "./work.ts";
 import { pieceLinkXml } from "./write-pieces.ts";
 
 type Target = PictureOp["targets"][number];
-
-/** The crop that fills a frame of this aspect with an image of that one, in thousandths of a percent. */
-export function fillCrop(frame: { w: number; h: number }, image: { w: number; h: number }): Crop {
-  const fa = frame.w / frame.h;
-  const ia = image.w / image.h;
-  if (Math.abs(fa - ia) < 1e-9) return { l: 0, t: 0, r: 0, b: 0 };
-  if (ia > fa) {
-    const side = Math.round(((1 - fa / ia) / 2) * 100_000);
-    return { l: side, t: 0, r: side, b: 0 };
-  }
-  const side = Math.round(((1 - ia / fa) / 2) * 100_000);
-  return { l: 0, t: side, r: 0, b: side };
-}
 
 interface Fitted {
   readonly own: Placed["own"];

@@ -36,6 +36,8 @@ import { chartLookUnheld, formatUnheld, isChartLook } from "./held-look.ts";
 import { givenFacts, offOf } from "./own-looks.ts";
 import { asWritten } from "./placeholders.ts";
 import { idleMarks, type Idle, type Unprinted } from "./unprinted.ts";
+import { altOf } from "./new-picture.ts";
+import { isPicturePlace } from "./place-picture.ts";
 import { formLine } from "./placeholder-form.ts";
 import { ALL_WORDS } from "./diff-props.ts";
 import { lookIsHeld } from "./starter-look.ts";
@@ -227,7 +229,9 @@ function pieceHeld(s: Sides, p: PieceNode): Found {
     return is(fresh.length > 0 && hit, null);
   }
   const d = disk.find((x) => x.anchor === p.anchor);
-  if (d === undefined) return not(null);
+  // An image put in an empty picture place is a piece of its own, known by what it shows.
+  if (d === undefined)
+    return is(isPicturePlace(nameOf(p)) && disk.some((x) => isNew(s, x.anchor) && x.alt !== null && x.alt.text === altOf(p)), null);
   if (isConnector(d.label)) {
     const now = arrowUnheld(p, d, disk.filter((x) => isNew(s, x.anchor)));
     return now === undefined ? HELD : not(now);

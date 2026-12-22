@@ -9,6 +9,7 @@ import { prefixFor } from "../deck-refs/run-rels.ts";
 import { nextPartName } from "../opc/edits.ts";
 import { packageParts, partBytes } from "../opc/index.ts";
 import { isSvg, pixelSize } from "../pml/image-size.ts";
+import type { Crop } from "../pml/index.ts";
 import { A, P, R } from "../pml/xml.ts";
 import { escapeAttribute } from "../xml/escape.ts";
 import type { XmlTokens } from "../xml/tokenize.ts";
@@ -92,6 +93,19 @@ export function fitted(box: Box, px: { readonly w: number; readonly h: number })
   };
 }
 
+/** The crop that fills a frame of this aspect with an image of that one, in thousandths of a percent. */
+export function fillCrop(frame: { w: number; h: number }, image: { w: number; h: number }): Crop {
+  const fa = frame.w / frame.h;
+  const ia = image.w / image.h;
+  if (Math.abs(fa - ia) < 1e-9) return { l: 0, t: 0, r: 0, b: 0 };
+  if (ia > fa) {
+    const side = Math.round(((1 - fa / ia) / 2) * 100_000);
+    return { l: side, t: 0, r: side, b: 0 };
+  }
+  const side = Math.round(((1 - ia / fa) / 2) * 100_000);
+  return { l: 0, t: side, r: 0, b: side };
+}
+
 /** The prefixes a part names a picture's elements by, or null where it declares none for one of them. */
 export function picturePrefixes(t: XmlTokens): { p: string; a: string; r: string } | null {
   const [p, a, r] = [prefixFor(t, P), prefixFor(t, A), prefixFor(t, R)];
@@ -109,6 +123,8 @@ export interface PictureXml {
   readonly ph: { readonly type: string; readonly idx: number } | null;
   /** On a master, where PowerPoint marks what a person drew beside the placeholders (CT_ApplicationNonVisualDrawingProps). */
   readonly userDrawn?: true;
+  /** Filling a picture placeholder, as PowerPoint does: the crop to its box, and the placeholder's own p:spPr. */
+  readonly filling?: { readonly crop: Crop; readonly spPr: string };
 }
 
 export const pictureName = (id: number): string => `Picture ${id - 1}`;
@@ -120,11 +136,16 @@ export function pictureXml(
   const { box, ph } = x;
   const phXml =
     ph === null ? "" : `<${p}:ph${ph.type === "obj" ? "" : ` type="${ph.type}"`} idx="${ph.idx}"/>`;
+  const c = x.filling?.crop;
+  const cut = c === undefined ? "" : (["l", "t", "r", "b"] as const).map((side) => (c[side] === 0 ? "" : ` ${side}="${c[side]}"`)).join("");
+  const spPr =
+    x.filling?.spPr ??
+    `<${p}:spPr><${a}:xfrm><${a}:off x="${box.x}" y="${box.y}"/><${a}:ext cx="${box.w}" cy="${box.h}"/></${a}:xfrm>` +
+      `<${a}:prstGeom prst="rect"><${a}:avLst/></${a}:prstGeom></${p}:spPr>`;
   return (
     `<${p}:pic><${p}:nvPicPr><${p}:cNvPr id="${x.id}" name="${pictureName(x.id)}" descr="${escapeAttribute(x.alt)}"/>` +
     `<${p}:cNvPicPr><${a}:picLocks noChangeAspect="1"/></${p}:cNvPicPr><${p}:nvPr${x.userDrawn === true ? ' userDrawn="1"' : ""}>${phXml}</${p}:nvPr></${p}:nvPicPr>` +
-    `<${p}:blipFill><${a}:blip ${r}:embed="${x.rel}"/><${a}:stretch><${a}:fillRect/></${a}:stretch></${p}:blipFill>` +
-    `<${p}:spPr><${a}:xfrm><${a}:off x="${box.x}" y="${box.y}"/><${a}:ext cx="${box.w}" cy="${box.h}"/></${a}:xfrm>` +
-    `<${a}:prstGeom prst="rect"><${a}:avLst/></${a}:prstGeom></${p}:spPr></${p}:pic>`
+    `<${p}:blipFill><${a}:blip ${r}:embed="${x.rel}"/>${cut === "" ? "" : `<${a}:srcRect${cut}/>`}<${a}:stretch><${a}:fillRect/></${a}:stretch></${p}:blipFill>` +
+    `${spPr}</${p}:pic>`
   );
 }

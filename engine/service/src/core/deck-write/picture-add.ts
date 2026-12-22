@@ -1,12 +1,14 @@
-// add_picture: a file of the session on a slide at its own aspect, fitted inside and centred in the empty picture
-// or content placeholder it takes the place of (its p:ph kept, as PowerPoint fills one), or in the box sent, or the
-// master's content area. The image itself, its media part and its p:pic are picture-file.ts's.
+// add_picture: a file of the session on a slide at its own aspect: over the whole of the empty picture placeholder it
+// takes the place of, cropped to it and in its shape and border, as PowerPoint fills one; fitted inside and centred in
+// an empty content placeholder, whose p:ph it keeps too, in the box sent, or in the master's content area. The image
+// itself, its media part and its p:pic are picture-file.ts's.
 import type { RefusalReason } from "@agentic-office/contracts";
 import type { AddPicture, OpId } from "@agentic-office/types";
 import { placeOf } from "./content-area.ts";
 import { deletePiece } from "./delete.ts";
 import { relType } from "./parts.ts";
 import {
+  fillCrop,
   fitted,
   imageFile,
   mediaFor,
@@ -14,6 +16,8 @@ import {
   picturePrefixes,
   pictureXml,
 } from "./picture-file.ts";
+import type { PieceModel } from "../pml/index.ts";
+import type { XmlTokens } from "../xml/tokenize.ts";
 import { wrongUnit } from "./target.ts";
 import { unitAt } from "./units.ts";
 import type { DeckWork } from "./work.ts";
@@ -25,6 +29,12 @@ const fault = (id: string): RefusalReason => ({
   guard: "post_write_check",
   id,
 });
+
+/** The placeholder's own box, shape and border as its slide writes them, which are its layout's where it writes none. */
+function ownFrame(t: XmlTokens, held: PieceModel, p: string): string {
+  const own = t.source.slice(held.src.from, held.src.to);
+  return new RegExp(`<${p}:spPr\\b[^>]*?(?:/>|>[\\s\\S]*?</${p}:spPr>)`, "u").exec(own)?.[0] ?? `<${p}:spPr/>`;
+}
 
 export function planAddPicture(
   w: DeckWork,
@@ -61,14 +71,17 @@ export function planAddPicture(
   }
   const media = mediaFor(w.state.doc, w.plan, w.ctx.usedParts, img);
   const rel = w.plan.relate(part, relType("image"), { part: media });
-  const box = fitted(at.box, img.px);
+  const held = at.ph ? (at.placeholder?.piece ?? null) : null;
+  const ph = held?.placeholder ?? null;
+  const spPr = held !== null && ph?.type === "pic" && op.box === null ? ownFrame(t, held, prefixes.p) : null;
+  const box = spPr === null || held === null ? fitted(at.box, img.px) : held.box;
   const shapeId = w.shapeIds.next(part, t);
-  const ph = at.ph ? (at.placeholder?.piece.placeholder ?? null) : null;
-  const xml = pictureXml(prefixes, { id: shapeId, alt: op.alt, rel, box, ph });
+  const filling = spPr === null ? {} : { filling: { crop: fillCrop(box, img.px), spPr } };
+  const xml = pictureXml(prefixes, { id: shapeId, alt: op.alt, rel, box, ph, ...filling });
   const anchor = w.mint(id);
   w.pieces.push({ op: id, slide: at.slide.slide, xml, anchor, paragraphs: [], id: shapeId });
   const slide = w.slideNumber(at.slide.slide);
-  const what = `picture "${img.name}", ${img.px.w} × ${img.px.h} px at its own aspect ${at.where}`;
+  const what = `picture "${img.name}", ${img.px.w} × ${img.px.h} px at its own aspect ${spPr === null ? at.where : "over the picture placeholder, cropped to it"}`;
   w.facts.made.push({
     op: id,
     anchor,

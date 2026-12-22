@@ -34,13 +34,19 @@ function colourFact(doc: OpenDocument, p: PieceModel): string[] {
   return inks === null ? [] : [printWords(inks)];
 }
 
+/** Whether a picture's frame shows less than its image, and how much where that is under half of a side. */
+function cropFact(p: PieceModel): string[] {
+  const c = p.picture?.crop;
+  if (c === undefined || (c.l === 0 && c.t === 0 && c.r === 0 && c.b === 0)) return [];
+  const [wide, high] = [100_000 - c.l - c.r, 100_000 - c.t - c.b].map((x) => Math.round(x / 1_000)) as [number, number];
+  const little = [...(wide < 50 ? [`${wide}% of its width`] : []), ...(high < 50 ? [`${high}% of its height`] : [])];
+  return [`cropped to the frame${little.length === 0 ? "" : `, which shows ${little.join(" and ")}`}`];
+}
+
 function frameFacts(p: PieceModel, body: BodyProps): string[] {
-  const crop = p.picture?.crop;
-  const cropped =
-    crop !== undefined && (crop.l !== 0 || crop.t !== 0 || crop.r !== 0 || crop.b !== 0);
   const text = p.text !== null;
   return [
-    ...(cropped ? ["cropped to the frame"] : []),
+    ...cropFact(p),
     ...(p.table !== null && !p.table.flags.firstRow ? ["no header row marked"] : []),
     ...(p.picture?.linked === true ? ["linked, not embedded"] : []),
     ...(autofitFact(p.text?.bodyPr.autofit) ?? []),

@@ -17,6 +17,7 @@ import { kindNamed, namesShape } from "./new-shape.ts";
 import { comesSaid, foreignSaid, leftOutSaid, wordsSaid, type Unanchored } from "./new-slide-said.ts";
 import { isPlace, noPlace, notNew } from "./no-place.ts";
 import { tableColours, tableFacts } from "./new-table.ts";
+import { isPicturePlace, pictureOnNew, takesNoWords } from "./place-picture.ts";
 import { formLine, wordsAlone } from "./placeholder-form.ts";
 import { inLineOrder } from "./stacking.ts";
 import { anchorsUnder } from "./waits.ts";
@@ -118,6 +119,8 @@ interface Lines {
   readonly charted: PieceNode[];
   /** What gives the cells of the placeholders' tables their colours once the slide is there. */
   readonly coloured: Filled[];
+  /** The images in the picture places, each put there once the slide is. */
+  readonly pictured: Filled[];
   readonly pieces: PieceNode[];
   readonly others: PieceNode[];
   readonly unanchored: Unanchored[];
@@ -135,7 +138,7 @@ function linesOf(
 ): Lines {
   const { layouts } = base;
   const places = layouts[layout] ?? [];
-  const out: Lines = { fill: {}, worded: [], charted: [], coloured: [], pieces: [], others: [], unanchored: [], comes: [], foot: [] };
+  const out: Lines = { fill: {}, worded: [], charted: [], coloured: [], pictured: [], pieces: [], others: [], unanchored: [], comes: [], foot: [] };
   const foreign = new Set(doc.foreign);
   for (const s of doc.strays)
     problems.push({
@@ -171,6 +174,11 @@ function linesOf(
         anchor: piece.anchor ?? "",
         placed: p.kind === "placeholder" && piece.box !== null,
       });
+    if (p.box === null && places.includes(p.label) && isPicturePlace(p.label) && !isBlank(p, places)) {
+      out.pictured.push(pictureOnNew(file, newToken(file), p, problems));
+      run = false;
+      continue;
+    }
     if (p.kind !== "placeholder") {
       if (run && p.kind === "pieces") out.pieces.push(p);
       else out.others.push(p);
@@ -189,6 +197,11 @@ function linesOf(
       continue;
     }
     if (isBlank(p, places)) continue;
+    const wordless = takesNoWords(p);
+    if (wordless !== null) {
+      problems.push({ at: { file, line: p.line, lines: blockLines([p]) }, why: wordless });
+      continue;
+    }
     const f = fillOf(p, file, problems);
     if (f !== null && "pieces" in f) {
       out.pieces.push(f.pieces);
@@ -277,7 +290,7 @@ export function newSlide(
   }
   const token = newToken(file);
   problems.push(...unknownParts(file, doc.head?.others ?? [], { layout, all: base.hiding }).map((x) => ({ ...x, at: { file, line: null } })));
-  const { fill, worded, charted, coloured, pieces, others, unanchored, comes, foot } = linesOf(file, doc, layout, base, problems);
+  const { fill, worded, charted, coloured, pictured, pieces, others, unanchored, comes, foot } = linesOf(file, doc, layout, base, problems);
   const notes = (doc.notes?.paras ?? []).map((x) => x.text).join("\n");
   const title = typeof fill.title === "string" ? fill.title : null;
   const leave = leftOut(doc, places);
@@ -287,6 +300,7 @@ export function newSlide(
     ...worded.map((p) => factsOf({ file, slide: token }, base, p, fill[p.label], problems)),
     ...charted.map((p) => lookOf(file, token, p, problems)),
     ...coloured,
+    ...pictured,
   ];
   const fills = filled.flatMap((x) => x.fills);
   const added = change(

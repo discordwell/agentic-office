@@ -11,6 +11,11 @@ import { clausesOf } from "./stray.ts";
 const altOn = (p: PieceNode): string | null =>
   clausesOf(p).map((x) => /^alt(?: text)?:? "(.*)"$/u.exec(x)?.[1]).find((x) => x !== undefined) ?? null;
 
+/** What a new picture's lines say it shows. */
+export const altOf = (p: PieceNode): string => p.alt?.text ?? altOn(p) ?? "";
+
+export const NO_ALT = "a new picture says what it shows, for people who cannot see it: write `alt: ` and a description on the line under it, two spaces in, as `  alt: The orchard in May, seen from the gate`";
+
 /** A new picture from an image file: `picture · x … y … w … h …: <file>`, with its `alt:` under it. */
 export function pictureChange(
   c: BlockCtx,
@@ -35,12 +40,9 @@ export function pictureChange(
     });
     return [];
   }
-  const alt = plainOf(p.alt?.text ?? altOn(p) ?? "").trim();
+  const alt = plainOf(altOf(p)).trim();
   if (alt === "") {
-    problems.push({
-      at,
-      why: `a new picture says what it shows, for people who cannot see it: write \`alt: \` and a description on the line under it, two spaces in, as \`  alt: The orchard in May, seen from the gate\``,
-    });
+    problems.push({ at, why: NO_ALT });
     return [];
   }
   const add = change(
