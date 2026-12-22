@@ -113,10 +113,9 @@ function usageFor(doc: ObjectDoc, t: readonly Transform[]): SignatureModel["usag
   };
 }
 
-/** /M as stored, else the CMS signing time, else a timestamp's genTime. */
+/** /M where it names a day, else the CMS signing time, else a timestamp's genTime. */
 function whenOf(m: string | null, cms: ReturnType<typeof checkDigest>["cms"]): string | null {
-  if (m !== null) return pdfDate(m);
-  return cms?.signingTime ?? cms?.timestamp?.genTime ?? null;
+  return (m === null ? null : pdfDate(m)) ?? cms?.signingTime ?? cms?.timestamp?.genTime ?? null;
 }
 
 function signatureOf(doc: ObjectDoc, s: SigSource): SignatureModel {

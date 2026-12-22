@@ -5,6 +5,7 @@ import { refOf, type ObjectDoc, type PdfValue } from "../objects/index.ts";
 import { annotsOf as entriesOf } from "../pages/page.ts";
 import { pageTree, type PdfModel } from "../read/index.ts";
 import { boxOf } from "../read/pages.ts";
+import { signedAs } from "../read/signed.ts";
 import { at, nameAt, resolve, textAt } from "../read/values.ts";
 
 /** A copy of the file, or the file itself, as the bring takes it. */
@@ -54,11 +55,6 @@ export const NOTES: ReadonlySet<string> = new Set([
   "Redact",
 ]);
 
-/** An exporter that keeps a comment's date writes it into /T after the name: `Name, 09/10/26, `. */
-const DATED = /,\s*\d{1,4}[./-]\d{1,2}[./-]\d{1,4}[\s,]*$/u;
-const authorOf = (t: string): string =>
-  t.replace(/\s*[\n\r]+\s*/gu, " ").replace(DATED, "").trim();
-
 /** Every annotation of every page, in its page's order. */
 export function annotsIn({ doc, model }: BringFile): Annot[] {
   const on = new Map(model.notes.map((n) => [n.ref, n.on?.quoted ?? ""]));
@@ -77,7 +73,7 @@ export function annotsIn({ doc, model }: BringFile): Annot[] {
           page,
           subtype,
           nm: textAt(doc, v, "NM"),
-          author: authorOf(textAt(doc, v, "T") ?? ""),
+          author: signedAs(textAt(doc, v, "T") ?? "").name,
           text: textAt(doc, v, "Contents") ?? "",
           box: boxOf(doc, at(doc, v, "Rect")) ?? [0, 0, 0, 0],
           on: ref === null ? "" : (on.get(ref) ?? ""),

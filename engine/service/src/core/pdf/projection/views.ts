@@ -63,7 +63,7 @@ export function noteLineOf(
     page: model.pages.findIndex((p) => p.key === n.page) + 1,
     kind: n.kind,
     author: n.author,
-    date: n.modified === null ? null : n.modified.slice(0, 10),
+    date: n.modified?.replace(/^(\d{4}-\d{2}-\d{2})T.*$/u, "$1") ?? null,
     on: n.on?.quoted ?? null,
     place: known !== null || page === undefined ? null : placeOf(page, n.rect),
     field:

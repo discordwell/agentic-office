@@ -131,14 +131,23 @@ export function textString(b: Uint8Array): string {
 export const nameText = (name: string): string =>
   textString(Uint8Array.from(name, (c) => c.charCodeAt(0) & 0xff));
 
-/** A PDF date, "D:YYYYMMDDHHmmSSOHH'mm'", as ISO 8601; the stored text when it does not parse. */
-export function pdfDate(text: string): string {
-  const m =
-    /^(?:D:)?(\d{4})(\d{2})?(\d{2})?(\d{2})?(\d{2})?(\d{2})?([Zz+-])?(\d{2})?'?(\d{2})?'?/u.exec(
-      text.trim(),
-    );
-  if (m === null) return text;
-  const [, y, mo = "01", d = "01", h = "00", mi = "00", s = "00", sign, oh = "00", om = "00"] = m;
+const DATE =
+  /^(?:D:)?(\d{4})(?:[-/.]?(\d{2}))?(?:[-/.]?(\d{2}))?(?:[T ]?(\d{2}))?(?::?(\d{2}))?(?::?(\d{2})(?:\.\d+)?)?([Zz+-])?(\d{2})?[':]?(\d{2})?'?/u;
+const upTo = (n: string | undefined, most: number): n is string => n !== undefined && Number(n) >= 1 && Number(n) <= most;
+
+/**
+ * A PDF date, "D:YYYYMMDDHHmmSSOHH'mm'", as ISO 8601, no finer than it is given: a program may leave out the time, the
+ * day or the month, or write zeros for them. Other words as stored, without the blanks and commas a program put round a
+ * part it did not have; null where nothing names a day.
+ */
+export function pdfDate(text: string): string | null {
+  const words = text.trim();
+  const [, y = "", mo, d, h, mi = "00", s = "00", sign, oh = "00", om = "00"] = DATE.exec(words) ?? [];
+  if (y === "") return /[1-9]/u.test(words) ? words.replace(/^[\s,]+|[\s,]+$/gu, "") : null;
+  if (y === "0000") return null;
+  if (!upTo(mo, 12)) return y;
+  if (!upTo(d, 31)) return `${y}-${mo}`;
+  if (h === undefined) return `${y}-${mo}-${d}`;
   const zone = sign === undefined ? "" : sign === "Z" || sign === "z" ? "Z" : `${sign}${oh}:${om}`;
   return `${y}-${mo}-${d}T${h}:${mi}:${s}${zone}`;
 }

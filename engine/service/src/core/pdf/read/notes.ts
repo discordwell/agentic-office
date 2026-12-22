@@ -9,6 +9,7 @@ import { inkOfColour, inkOfDa } from "../notes/inks.ts";
 import type { EngineChar } from "./lines.ts";
 import type { PdfAnchors } from "./model.ts";
 import { boxOf, toDisplay, uprightDisplay, type PageNode } from "./pages.ts";
+import { signedAs } from "./signed.ts";
 import { arrayAt, at, nameAt, numAt, numbers, pdfDate, textAt } from "./values.ts";
 import { isGenerated } from "./spaces.ts";
 
@@ -73,15 +74,6 @@ function inkOf(doc: ObjectDoc, a: PdfValue, subtype: string): NoteInk | null {
   if (kind !== null) return inkOfColour(kind, numbers(doc, at(doc, a, "C")) ?? []);
   if (subtype !== "FreeText") return null;
   return inkOfDa(textAt(doc, a, "DA") ?? "");
-}
-
-/**
- * The name a note is signed with, /T, on one line, as its line of the folder shows it; null for a note with none, or with
- * one of no characters but spaces.
- */
-function signedBy(doc: ObjectDoc, a: PdfValue): string | null {
-  const name = (textAt(doc, a, "T") ?? "").replace(/\s*[\n\r]+\s*/gu, " ");
-  return name.trim() === "" ? null : name;
 }
 
 /** The quads of a markup annotation, each as a display rectangle. */
@@ -215,6 +207,7 @@ export function readNotes(input: NoteInput, annots: readonly AnnotRef[]): NoteMo
     const quoted = textUnder(input.chars[a.page] ?? [], under);
     const irt = refOf(dictOf(doc.get(a.ref))?.get("IRT"));
     const m = textAt(doc, v, "M");
+    const by = signedAs(textAt(doc, v, "T") ?? "");
     const nm = textAt(doc, v, "NM");
     return [
       {
@@ -222,9 +215,9 @@ export function readNotes(input: NoteInput, annots: readonly AnnotRef[]): NoteMo
         ref: a.ref,
         page: page.key,
         kind: KINDS[a.subtype] ?? "other",
-        author: signedBy(doc, v),
+        author: by.name === "" ? null : by.name,
         text: textAt(doc, v, "Contents"),
-        modified: m === null ? null : pdfDate(m),
+        modified: (m === null ? null : pdfDate(m)) ?? by.day,
         rect,
         on: quoted === "" ? null : { quads: under, quoted },
         replyTo: irt === null ? null : anchorOf(irt),
