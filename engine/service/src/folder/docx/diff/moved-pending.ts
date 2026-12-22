@@ -6,6 +6,7 @@
 import type { PendingChange } from "@agentic-office/contracts";
 import { tokensMatchText } from "@agentic-office/contracts/marks";
 import { KIND_WORDS, pendingLine } from "@agentic-office/contracts/view";
+import { authorless } from "./attach-lines.ts";
 import type { BaseEntry, BaseView } from "./base.ts";
 import { lineText } from "./line.ts";
 import { goesWhole } from "./moved-line.ts";
@@ -26,7 +27,9 @@ function decisionOf(seq: Seq, b: BaseEntry, p: PendingChange): "accept" | "rejec
     const f = a.owner === b.anchor ? readAttach(a.raw) : null;
     if (f?.k !== "pending" || f.verb === "pending") continue;
     const same = p.yours ? f.yours : f.author === p.author;
-    if (same && f.kind === KIND_WORDS[p.kind] && f.text === p.text) return f.verb;
+    // A changed look's line ends in what it changes, which the fact leaves out: the whole line is compared.
+    const words = f.text === p.text || authorless(a.raw) === authorless(pendingLine(p).replace(/^↳ /u, ""));
+    if (same && f.kind === KIND_WORDS[p.kind] && words) return f.verb;
   }
   return null;
 }
@@ -73,6 +76,26 @@ function undecided(ps: readonly PendingChange[]): Unmoved {
     or: `${write}, and the line moves as it reads`,
     instead,
   };
+}
+
+/**
+ * Why the save cannot move row `b` of a table, which a new row like it and its own row's deletion rebuild: a reject
+ * under it changes the old row's words or look, which the new row has as the line shows them. null when none does.
+ */
+export function heldByReject(view: BaseView, seq: Seq, b: BaseEntry): Unmoved | null {
+  for (const id of b.cells?.flat() ?? []) {
+    const block = view.base.blocks.get(id)?.block;
+    const p = (block !== undefined && "text" in block ? block.pending : []).find(
+      (x) => decisionOf(seq, b, x) === "reject",
+    );
+    if (p !== undefined)
+      return {
+        why: `the reject under it changes the row at its old place (${KIND_WORDS[p.kind]}${p.text === "" ? "" : ` "${p.text}"`})`,
+        or: "and move it in a save after this one, which moves it as the reject leaves it",
+        instead: null,
+      };
+  }
+  return null;
 }
 
 /** Why the save cannot move the line of block `b` for a change pending in it, or null when it can. */

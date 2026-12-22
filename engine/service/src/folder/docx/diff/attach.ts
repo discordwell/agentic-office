@@ -17,7 +17,7 @@ import type { Collect } from "./collect.ts";
 import { lineText } from "./line.ts";
 import { addComment, cannotBuild, holdsIt, newComment, RESTORED, type Asked } from "./new-comment.ts";
 import { problem, type Refusal } from "./problems.ts";
-import { rejectTouch } from "./reject-edit.ts";
+import { holderOf as heldIn, rejectTouch } from "./reject-edit.ts";
 import { rejectedKeys } from "./rejected-words.ts";
 import type { Entry, Seq } from "./seq.ts";
 
@@ -210,6 +210,7 @@ const REPLACED_ROW: Refusal = {
  * the rejected words, the line is refused with the line to write.
  */
 function rejectBesideEdit(
+  view: BaseView,
   asked: Asked,
   owner: Entry | undefined,
   sw: ReadonlySet<DocOp["op"]>,
@@ -220,15 +221,11 @@ function rejectBesideEdit(
   if (owner?.base === undefined || owner.base === null || !out.has(out.key(owner.line.at)))
     return false;
   const key = op.select.by === "keys" ? op.select.keys[0] : undefined;
-  const block = owner.base.block;
-  const p = "text" in block ? block.pending.find((x) => x.key === key) : undefined;
-  const touch = p === undefined ? null : rejectTouch(owner.base.line, owner.line, p);
-  if (touch === null) return false;
   const line = owner.line;
-  const instead =
-    touch.text === null || line.kind !== "block"
-      ? lineText(owner.base.line)
-      : lineText({ ...line, text: touch.text });
+  const held = heldIn(view, owner, key, out.cellParts.get(`${line.at.file}:${line.at.line}`));
+  const touch = held === null ? null : rejectTouch(held.was, held.now, held.pending);
+  if (held === null || touch === null) return false;
+  const instead = lineText(touch.text === null ? owner.base.line : held.put(touch.text));
   out.problems.push(problem(touch.refusal, line.at, lineText(line), instead));
   return true;
 }
@@ -295,7 +292,7 @@ export function diffAttach(
     if (untouched(n.raw, b.raw) || refused(seq, n)) continue;
     const asked = turned(view, n, b, nth);
     if (asked.k === "op") ops.push(asked.op);
-    if (!rejectBesideEdit(asked, owners.get(b.owner ?? ""), sw, out)) emit(asked, n, b, sw, out);
+    if (!rejectBesideEdit(view, asked, owners.get(b.owner ?? ""), sw, out)) emit(asked, n, b, sw, out);
   }
   const rejected = rejectedKeys(ops);
   for (const n of left) {

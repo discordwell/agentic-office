@@ -6,7 +6,7 @@ import type { Anchored, BaseEntry, BaseView } from "./base.ts";
 import { FACTS } from "./block.ts";
 import { lineText } from "./line.ts";
 import { goesWhole } from "./moved-line.ts";
-import { heldByPending, type Unmoved } from "./moved-pending.ts";
+import { heldByPending, heldByReject, type Unmoved } from "./moved-pending.ts";
 import { problem } from "./problems.ts";
 import { isNested } from "./nested.ts";
 import type { Entry, Seq, Sink } from "./seq.ts";
@@ -123,7 +123,7 @@ function rowStays(seq: Seq, k: number, b: BaseEntry): boolean {
 
 /** Why the save cannot move the line at k off the spine, or null when a delete and an insert rebuild its block. */
 function unmoved(view: BaseView, seq: Seq, k: number, e: Entry, b: BaseEntry): Unmoved | null {
-  if (rowStays(seq, k, b)) return null;
+  if (rowStays(seq, k, b)) return heldByReject(view, seq, b);
   const why = rebuildable(view, e);
   if (why === null) return heldByPending(view, seq, e, b);
   const instead = asNewLine(e.line, view.links === true);

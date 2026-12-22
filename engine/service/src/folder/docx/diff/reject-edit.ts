@@ -6,8 +6,11 @@
 import type { InlineToken, PendingChange } from "@agentic-office/contracts";
 import { tokensMatchText } from "@agentic-office/contracts/marks";
 import { isCounted, tokenize, wordDiff } from "../../../core/ops/diff.ts";
-import type { Anchored } from "./base.ts";
+import type { RevisionKey } from "@agentic-office/types";
+import type { Anchored, BaseView } from "./base.ts";
+import type { Parts } from "./cells.ts";
 import type { Refusal } from "./problems.ts";
+import type { Entry } from "./seq.ts";
 import { align, textOf, tokensOfUnits, unitsOf, type Unit } from "./units.ts";
 
 /** What keeps a reject from following an edit of its line, with the line's words to write instead. */
@@ -27,6 +30,18 @@ const LEAVE = "or keep your edit and leave the change pending";
 const OTHER = said(
   `A reject of this kind changes this line in ways a save does not read, so it cannot also edit it: put the line back as it was to reject, ${LEAVE}.`,
 );
+
+/**
+ * The changes whose reject leaves the line's own words: a look's, decided before the line's edit is written
+ * (plan/decided.ts), and a paragraph break's, which parts or joins the line whole.
+ */
+const KEEPS_WORDS: ReadonlySet<PendingChange["kind"]> = new Set([
+  "format",
+  "paragraph_format",
+  "numbering",
+  "para_mark_insertion",
+  "para_mark_deletion",
+]);
 
 const count = (text: string, words: string): number =>
   words === "" ? 0 : text.split(words).length - 1;
@@ -124,15 +139,61 @@ export function insertionFate(
   return regions.some(over) ? "touched" : "kept";
 }
 
+type Tokens = readonly InlineToken[];
+
+/** The paragraph of a line that holds a pending change: its words before and now, and the line with others in their place. */
+export interface Holder {
+  readonly pending: PendingChange;
+  readonly was: Tokens;
+  readonly now: Tokens;
+  readonly put: (text: Tokens) => Anchored;
+}
+
 /**
- * Why a save cannot write an edit of a line and a reject of its pending change `p` in turn, or null when it can: the
+ * The paragraph of the line `e` that holds change `key`: the line's own, or, of a row, the cell paragraph `parts`
+ * pairs with it. null where the line no longer has it, or the change is none of a paragraph's.
+ */
+export function holderOf(
+  view: BaseView,
+  e: Entry,
+  key: RevisionKey | undefined,
+  parts: Parts | undefined,
+): Holder | null {
+  const base = e.base;
+  const line = e.line;
+  const pendingOf = (b: { readonly pending?: readonly PendingChange[] } | undefined): PendingChange | undefined =>
+    b?.pending?.find((x) => x.key === key);
+  if (base?.line.kind === "block" && line.kind === "block") {
+    const pending = pendingOf("text" in base.block ? base.block : undefined);
+    const put = (text: Tokens): Anchored => ({ ...line, text });
+    return pending === undefined ? null : { pending, was: base.line.text, now: line.text, put };
+  }
+  if (base?.line.kind !== "row" || line.kind !== "row") return null;
+  for (const [k, ids] of (base.cells ?? []).entries())
+    for (const [i, id] of ids.entries()) {
+      const block = view.base.blocks.get(id)?.block;
+      const pending = pendingOf(block !== undefined && "text" in block ? block : undefined);
+      if (pending === undefined) continue;
+      const j = parts?.[k]?.findIndex((x) => x !== null && "anchor" in x && x.anchor === id) ?? i;
+      const [was, now] = [base.line.cells[k]?.[i], line.cells[k]?.[j]];
+      if (was === undefined || now === undefined) return null;
+      const put = (text: Tokens): Anchored => ({
+        ...line,
+        cells: line.cells.map((c, x) => (x === k ? c.map((t, y) => (y === j ? text : t)) : c)),
+      });
+      return { pending, was, now, put };
+    }
+  return null;
+}
+
+/**
+ * Why a save cannot write an edit of a paragraph and a reject of its pending change `p` in turn, or null when it can: the
  * edit leaves the rejected words as the line showed them, or takes every word of theirs out, when the reject goes
  * first and the edit is written on what it leaves (plan/decided.ts).
  */
-export function rejectTouch(base: Anchored, now: Anchored, p: PendingChange): RejectTouch | null {
-  if (base.kind !== "block" || now.kind !== "block") return { refusal: OTHER, text: null };
-  const b = tokensMatchText(base.text);
-  const n = tokensMatchText(now.text);
+export function rejectTouch(was: Tokens, now: Tokens, p: PendingChange): RejectTouch | null {
+  const b = tokensMatchText(was);
+  const n = tokensMatchText(now);
   if (b === n) return null;
   if (p.kind === "insertion" && insertionFate(b, n, p, true) === "taken") return null;
   if (p.kind === "deletion") {
@@ -140,10 +201,12 @@ export function rejectTouch(base: Anchored, now: Anchored, p: PendingChange): Re
     const refusal = said(
       `The reject puts "${short(p.text)}" back in this line itself, so a save would write those words twice: leave them out of your line and edit the rest, ${LEAVE}.`,
     );
-    return { refusal, text: wordsOut(now.text, p.text) };
+    return { refusal, text: wordsOut(now, p.text) };
   }
+  if (KEEPS_WORDS.has(p.kind)) return null;
   const from = b.indexOf(p.text);
-  if (p.kind !== "insertion" || from < 0 || p.text === "") return { refusal: OTHER, text: null };
+  const puts = p.kind === "insertion" || p.kind === "move";
+  if (!puts || from < 0 || p.text === "") return { refusal: OTHER, text: null };
   // Its words at its place; where that is not known, every place they stand.
   const placed = placeOf(b, p);
   const starts: number[] = placed === null ? [] : [placed];
@@ -151,7 +214,7 @@ export function rejectTouch(base: Anchored, now: Anchored, p: PendingChange): Re
   // A change over base characters x..y, or an insertion at x = y, reaches the rejected words s..e.
   const touches = (x: number, y: number): boolean =>
     starts.some((s) => (y > x ? y > s && x < s + p.text.length : x > s && x < s + p.text.length));
-  const r = restored(unitsOf(base.text), unitsOf(now.text), touches);
+  const r = restored(unitsOf(was), unitsOf(now), touches);
   if (!r.touched) return null;
   const refusal = said(
     `The reject takes "${short(p.text)}" out of this line itself, and your edit changes those words: leave them as the line showed them and edit the rest, ${LEAVE}.`,

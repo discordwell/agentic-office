@@ -23,10 +23,12 @@ export interface Decided {
   readonly lines: ReadonlySet<string>;
 }
 
-/** The block of the base each change the folder lists stands under, by the change's key. */
-function listing(base: FolderBase): Map<RevisionKey, ProjectedBlock> {
-  const out = new Map<RevisionKey, ProjectedBlock>();
-  for (const { block } of base.blocks.values()) for (const p of ownChanges(block)) out.set(p.key, block);
+/** Each change the folder lists, with the block of the base it stands under, by the change's key. */
+function listing(base: FolderBase): Map<RevisionKey, { block: ProjectedBlock; look: boolean }> {
+  const out = new Map<RevisionKey, { block: ProjectedBlock; look: boolean }>();
+  for (const { block } of base.blocks.values())
+    for (const p of ownChanges(block))
+      out.set(p.key, { block, look: p.kind !== "insertion" && p.kind !== "deletion" });
   return out;
 }
 
@@ -38,33 +40,43 @@ export function decidedOf(
 ): Decided {
   const texts = new Map<string, DecidedText>();
   const lines = new Set<string>();
-  const edited = new Set<string>();
+  // The text the batches so far leave on a line, and the lines whose look alone a decision so far takes back.
+  const now = new Map<string, string>();
+  const looks = new Set<string>();
   const under = listing(base);
   for (const r of receipts) {
     const review = r.asked.some((a) => a.kind === "review_revisions");
     for (const d of r.decisions) {
-      const block = d.choice === "reject" ? under.get(d.key) : undefined;
-      if (block === undefined) continue;
+      const change = d.choice === "reject" ? under.get(d.key) : undefined;
+      if (change === undefined) continue;
+      const { block, look } = change;
       const line = lineOf(block.anchor);
+      if (look) looks.add(line);
       if (line !== block.anchor || !("text" in block)) lines.add(line);
-      else if (!texts.has(line)) texts.set(line, { before: block.text, after: block.text });
+      else if (!texts.has(line)) {
+        const text = now.get(line) ?? block.text;
+        texts.set(line, { before: text, after: text });
+      }
     }
     for (const u of r.changed) {
       const line = lineOf(u.anchor);
-      if (!review) {
-        const goes = u.change === "deleted" && line === u.anchor;
-        if (u.change !== "comment" && !goes && (texts.has(line) || lines.has(line))) edited.add(line);
-      } else if (u.change === "text" && line === u.anchor)
-        texts.set(line, { before: texts.get(line)?.before ?? u.before, after: u.after });
-      else if (u.change === "text" || u.change === "inserted" || u.change === "deleted")
+      const own = u.change === "text" && line === u.anchor ? u : null;
+      if (own !== null) now.set(line, own.after);
+      if (review && own !== null)
+        texts.set(line, { before: texts.get(line)?.before ?? own.before, after: own.after });
+      else if (review && (u.change === "text" || u.change === "inserted" || u.change === "deleted"))
         lines.add(line);
+      else if (!review && u.change !== "comment" && !(u.change === "deleted" && line === u.anchor)) {
+        // Written after the decision, the line reads as the agent wrote it, but for the look a decision takes back.
+        const text = now.get(line);
+        if (!looks.has(line)) {
+          texts.delete(line);
+          lines.delete(line);
+        } else if (text !== undefined) texts.set(line, { before: text, after: text });
+      }
     }
   }
   for (const l of lines) texts.delete(l);
-  for (const l of edited) {
-    texts.delete(l);
-    lines.delete(l);
-  }
   return { texts, lines };
 }
 

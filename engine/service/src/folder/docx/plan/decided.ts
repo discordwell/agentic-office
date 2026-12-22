@@ -25,7 +25,13 @@ interface Decision {
   readonly choice: "accept" | "reject";
 }
 
-/** The pending insertion a change's one review decides, with its block. */
+/** The changes of a look, which leave the text as it is. */
+const LOOKS: ReadonlySet<PendingChange["kind"]> = new Set(["format", "paragraph_format", "numbering"]);
+
+/**
+ * The pending insertion, change of a look, or accepted move or deletion that a change's one review decides, with its
+ * block. A rejected move or deletion puts words back that the save's text does not know, so it follows the text.
+ */
 function decisionOf(base: FolderBase, c: FolderChange): Decision | null {
   const op: DocOp | undefined = c.c === "format" && c.ops.length === 1 ? c.ops[0] : undefined;
   if (op?.op !== "review_revisions" || op.select.by !== "keys") return null;
@@ -33,7 +39,11 @@ function decisionOf(base: FolderBase, c: FolderChange): Decision | null {
   for (const [anchor, { block }] of base.blocks) {
     const pending = "text" in block ? block.pending.find((p) => p.key === key) : undefined;
     if (pending !== undefined)
-      return pending.kind === "insertion" ? { anchor, pending, choice: op.choice } : null;
+      return pending.kind === "insertion" ||
+        LOOKS.has(pending.kind) ||
+        (op.choice === "accept" && (pending.kind === "move" || pending.kind === "deletion"))
+        ? { anchor, pending, choice: op.choice }
+        : null;
   }
   return null;
 }
@@ -57,17 +67,35 @@ function takes(base: FolderBase, gone: AnchorId, anchor: AnchorId): boolean {
 const moves = (changes: readonly FolderChange[], anchor: AnchorId): boolean =>
   changes.some((c) => c.c === "inserted" && c.blocks.some((b) => b.moved === true && b.like === anchor));
 
+/** Whether the save moves the row that holds block `anchor`: a new row like it goes in, and its own row goes. */
+const rowMoves = (base: FolderBase, changes: readonly FolderChange[], anchor: AnchorId): boolean =>
+  changes.some((c) => c.c === "rows" && c.like !== undefined && takes(base, c.like, anchor));
+
+/** Whether the save also changes block `anchor` itself, its words or its look, or moves or deletes it. */
+const edits = (base: FolderBase, changes: readonly FolderChange[], anchor: AnchorId): boolean =>
+  moves(changes, anchor) ||
+  changes.some(
+    (c) =>
+      (c.c === "text" && c.anchor === anchor) ||
+      (c.c === "deleted" && c.anchors.some((a) => takes(base, a, anchor))) ||
+      (c.c === "format" && c.anchor === anchor && c.ops.some((op) => "anchor" in op && !COMMENTS.has(op.op))),
+  );
+const COMMENTS: ReadonlySet<DocOp["op"]> = new Set(["add_comment", "reply_comment", "resolve_comment"]);
+
 /**
- * Whether the save's change of the decision's block, if any, takes the insertion's words out or touches them. One of
- * the save's own goes first only where its line moves: a text's change of its words is written in them.
+ * Whether the save's change of the decision's block, if any, takes the insertion's words out or touches them, or, of
+ * one of the save's own, moves its line. A decision of a look goes before any change of its block, whose new words
+ * would split it into changes of their own, and an accepted deletion only before its row moves.
  */
 function goesFirst(base: FolderBase, changes: readonly FolderChange[], d: Decision): boolean {
-  if (d.pending.yours) return moves(changes, d.anchor);
+  if (LOOKS.has(d.pending.kind)) return edits(base, changes, d.anchor);
+  if (d.pending.yours && moves(changes, d.anchor)) return true;
   const edit = changes.find(
     (x) =>
       (x.c === "text" && x.anchor === d.anchor) ||
       (x.c === "deleted" && x.anchors.some((a) => takes(base, a, d.anchor))),
   );
+  if (d.pending.kind === "deletion") return rowMoves(base, changes, d.anchor);
   if (edit?.c === "deleted") return true;
   if (edit?.c !== "text") return false;
   const fate = insertionFate(edit.before, edit.after, d.pending, edit.exact);
@@ -121,7 +149,8 @@ export function decidedFirst(changes: readonly FolderChange[], base: FolderBase)
     const d = decisionOf(base, c);
     if (d === null || !goesFirst(base, changes, d)) return;
     first.add(k);
-    if (d.choice === "reject") gone.set(d.anchor, [...(gone.get(d.anchor) ?? []), d.pending]);
+    if (d.choice === "reject" && d.pending.kind === "insertion")
+      gone.set(d.anchor, [...(gone.get(d.anchor) ?? []), d.pending]);
   });
   if (gone.size === 0) return { first, changes, base };
   const left = (anchor: AnchorId, text: string): string => without(text, gone.get(anchor) ?? []);

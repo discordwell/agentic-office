@@ -239,8 +239,8 @@ function differs(
 }
 
 /**
- * A line a decision changed: its marks, kind and tag are the decision's, so only the text is compared; an object's
- * line, whose words the folder does not show, has none to compare.
+ * A line a decision changed, written as the decision found it or as it leaves it: its marks, kind and tag are the
+ * decision's, so only the text is compared; an object's line, whose words the folder does not show, has none.
  */
 function decidedDiffers(
   wrote: Shown,
@@ -251,7 +251,7 @@ function decidedDiffers(
   if (wrote.kind !== now.kind)
     return `a ${now.kind} line where the folder has a ${wrote.kind} line`;
   if (wrote.kind !== "block" || now.kind !== "block") return null;
-  if (plain(wrote.text, notes.wrote) !== compared(text.before, notes.wrote))
+  if (![text.before, text.after].some((t) => compared(t, notes.wrote) === plain(wrote.text, notes.wrote)))
     return "the text before the decision";
   return plain(now.text, notes.now) === compared(text.after, notes.now)
     ? null
