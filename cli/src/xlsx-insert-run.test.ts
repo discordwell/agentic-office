@@ -1,6 +1,6 @@
 // The lines right under an `insert` line fill the row it adds until a line names a cell a line before it in that run
 // named: a row's line there, changed, that names the new row's cells again is the folder's own line for the row the
-// insert moves, so the save ends, writes the new row, and names that line not written with what to write instead.
+// insert moves, so the save ends, writes the new row, and writes that line's change in the row where the insert left it.
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -40,7 +40,7 @@ function cellsOf(file: string): Record<string, string> {
 }
 
 describe("a changed row line right under an insert's own lines that names the new row's cells", () => {
-  it("ends the run: the save ends, writes the new row, and names the line not written", async () => {
+  it("ends the run: the save ends, writes the new row, and writes the line in the row the insert moves", async () => {
     const file = bookFile("Chaff.xlsx", [chaff()]);
     await runAo(["open", file], ENV);
     const sheet = join(`${file}.ao`, "sheets/Chaff.md");
@@ -52,9 +52,8 @@ describe("a changed row line right under an insert's own lines that names the ne
     const edited = [teff, ...under, changed].join("\n");
     writeFileSync(sheet, text.replace(`\n${teff}\n${emmer}\n`, `\n${edited}\n`));
     const saved = await savedByCommand(file);
-    const why = "row 3 is both the row `insert 1 row after 2` adds";
-    expect(saved.text).toContain(`line 8: ${changed}: ${why}`);
-    expect(saved.exit).toBe(1);
+    expect(saved.text).not.toContain("Not written");
+    expect(saved.exit).toBe(0);
     const cells = cellsOf(file);
     const at = (...xs: string[]): (string | undefined)[] => xs.map((x) => cells[x]);
     const got = {
@@ -65,7 +64,7 @@ describe("a changed row line right under an insert's own lines that names the ne
     expect(got).toEqual({
       teff: ["Teff", "10", "=B2*2 → 20"],
       durum: ["Durum", "7"],
-      on: ["Emmer", "20", "=B4+5 → 25", "=B5-1 → 29"],
+      on: ["Emmer", "20", "=B4+6 → 26", "=B5-1 → 29"],
     });
   }, SAVE_MS);
 });

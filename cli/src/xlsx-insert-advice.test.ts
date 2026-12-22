@@ -147,21 +147,20 @@ async function refused(edit: (lines: string[]) => string[]): Promise<{ file: str
   return { file, text: saved.text };
 }
 
-describe("a line of a row's own formula, refused as naming the row the same save inserts", () => {
-  it("as the row's line right under the new row's: each line it says to write stores what it means", async () => {
-    const { file, text } = await refused((lines) =>
-      lines.map((l) => (l.startsWith("3 | Emmer") ? "3 | Emmer | 20 | =B3+6" : l)),
+describe("a row's line with its own formula changed, right under the lines of the row the same save inserts", () => {
+  it("is that row's: its formula is written where the insert moves the row, over the cells it names", async () => {
+    const file = bookFile("Chaff.xlsx", [chaff()]);
+    await runAo(["open", file], NO_RENDERER);
+    const added = under("2 | Teff", "insert 1 row after 2", "A3: Durum", "B3: 7");
+    edited(file, (lines) =>
+      added(lines).map((l) => (l.startsWith("3 | Emmer") ? "3 | Emmer | 20 | =B3+6" : l)),
     );
-    const [mine, theirs] = [...(await eachFollowed(file, text)).values()];
-    expect({
-      mine: cells(mine ?? "", "A3", "C3", "A4", "C4"),
-      theirs: cells(theirs ?? "", "A3", "A4", "C4", "C5"),
-    }).toEqual({
-      mine: ["Emmer", "=B3+6 → 26", "Emmer", "=B4+5 → 25"],
-      theirs: ["Durum", "Emmer", "=B4+6 → 26", "=B5-1 → 29"],
-    });
+    expect((await runAo(["save", file], NO_RENDERER)).exit).toBe(0);
+    expect(cells(file, "A3", "B3", "A4", "C4", "C5")).toEqual(["Durum", "7", "Emmer", "=B4+6 → 26", "=B5-1 → 29"]);
   });
+});
 
+describe("a line of a row's own formula, refused as naming the row the same save inserts", () => {
   it("as a cell line: each line it says to write stores what it means", async () => {
     const { file, text } = await refused((lines) => [...lines, "C3: =B3+6"]);
     const [mine, theirs] = [...(await eachFollowed(file, text)).values()];
