@@ -4,7 +4,7 @@
 import type { EngineDoc, PdfHiddenFact, PdfTextKind } from "@agentic-office/contracts";
 import type { ObjRef, Rect } from "@agentic-office/types";
 import type { ObjectDoc } from "../objects/index.ts";
-import { fontRefs } from "./fonts.ts";
+import { fontNamed, fontRefs } from "./fonts.ts";
 import { coveredChars, darkBoxes, hasScan, pageTextFacts, unseen } from "./hidden.ts";
 import { linesOf, placedChars, type EngineChar, type LineInfo } from "./lines.ts";
 import type { Drawn, PageAnswer, PageImage, PageStamp } from "./model.ts";
@@ -125,12 +125,17 @@ export async function readPage(
   // indexes stay PDFium's.
   const streams = contentStreams(doc, node);
   const sections = sectionsOf(doc, streams, node.resources);
-  const stamps = stampsOf(node, streams, sections);
+  const all = placedChars(chars, { w, h, rotate: node.rotate });
+  const stamps = stampsOf(node, streams, sections).map((s): PageStamp => {
+    const first = all.find((p) => p.c.artifact && holds(s.rect, p.c.rect));
+    const font = first === undefined ? null : fontNamed(fonts, first.c.font);
+    return { ...s, drawn: { font, bold: first?.bold ?? false, color: first?.c.color ?? "#000000" } };
+  });
   const answers = answersOf(node, streams, sections);
   const ours = (c: EngineChar): boolean =>
     (c.artifact && stamps.some((s) => holds(s.rect, c.rect))) ||
     answers.some((a) => holds(a.ink, c.rect) && a.drawn.includes(c.ch));
-  const placed = placedChars(chars, { w, h, rotate: node.rotate }).filter((p) => !ours(p.c));
+  const placed = all.filter((p) => !ours(p.c));
   const lines = linesOf(chars, placed, fonts);
   const images = imagesOf(objects, w, h);
   const scan = hasScan(objects, w, h);

@@ -101,9 +101,12 @@ function paragraphSet(p: string, cell: boolean, most: boolean): string {
   return /<w:jc w:val="center"\/>/u.test(p) ? withBidi(runs, "<w:bidi/>", true) : runs;
 }
 
-/** A story part's paragraphs, tables and sections. */
-export function storySet(xml: string, most: boolean): string {
-  let depth = 0;
+/**
+ * A story part's paragraphs, tables and sections. `stops`: a header's or a footer's, whose lines keep the direction
+ * their tab stops are measured in, as a table's cells keep their column's side.
+ */
+export function storySet(xml: string, most: boolean, stops = false): string {
+  let depth = stops ? 1 : 0;
   const out = xml.replace(/<w:tbl>|<\/w:tbl>|<w:p(?: [^>]*)?>[\s\S]*?<\/w:p>/gu, (part) => {
     if (part === "<w:tbl>") depth++;
     else if (part === "</w:tbl>") depth--;

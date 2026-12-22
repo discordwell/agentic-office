@@ -18,8 +18,8 @@ export interface NumberForm {
 
 /** Words for a page in the languages a Word or PDF writer puts beside its number. */
 const PAGE_WORD =
-  "pages?|pg\\.?|pp?\\.|seite|s\\.|bladzijde|blz\\.?|página|pagina|pág\\.?|pag\\.?|side|sida|sid\\.|sivu|strona|str\\.?|strana|oldal|stran|lk|sayfa|страница|стр\\.?|σελίδα";
-const OF = "\\s*(?:/|\\bof\\b|\\bvon\\b|\\bvan\\b|\\bde\\b|\\bdi\\b|\\bsur\\b|\\bav\\b|\\baf\\b|\\bz\\b|\\bиз\\b)\\s*";
+  "pages?|pg\\.?|pp?\\.|seite|s\\.|bladzijde|blz\\.?|página|pagina|pág\\.?|pag\\.?|side|sida|sid\\.|sivu|strona|str\\.?|strana|oldal|stran|lk|sayfa|страница|стр\\.?|σελίδα|עמוד|עמ['׳]|صفحة|الصفحة|ص\\.?";
+const OF = "\\s*(?:/|(?<!\\p{L})(?:of|von|van|de|di|sur|av|af|z|из|מתוך|من)(?!\\p{L}))\\s*";
 const WORDED = new RegExp(`^(.*?(?<![\\p{L}\\p{N}])(?:${PAGE_WORD})\\s*)(\\d{1,4}|[ivxlc]{1,7})(?![\\p{L}\\p{N}])(.*)$`, "iu");
 const BARE = /^([-–—(|[•·\s]*)(\d{1,4}|[ivxlc]{1,7}|[IVXLC]{1,7})([-–—)|\]•·\s]*)$/u;
 const COUNTED = new RegExp(`^([-–—(|[\\s]*)(\\d{1,4})(${OF}\\d{1,4}[-–—)|\\]\\s]*)$`, "iu");

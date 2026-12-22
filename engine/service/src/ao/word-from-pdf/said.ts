@@ -1,5 +1,6 @@
 // The receipt of a Word file made from a PDF, in a reader's words: what it holds, then, each only when true, what it
 // does not carry as the PDF has it, by page, so nothing is missing without a word.
+import type { HeadsSaid } from "./carried.ts";
 import { setupWords } from "./folder.ts";
 import type { Section } from "./sections.ts";
 import type { FontSwap, FormSaid, NotCarried, UnseenText, WordBlock } from "./types.ts";
@@ -76,7 +77,25 @@ function besideSaid(notes: readonly number[], attachments: readonly string[]): s
 const aboutPages = (pages: readonly number[], one: string, many: string): string[] =>
   pages.length === 0 ? [] : [`${pagesFirst(pages)} ${pages.length === 1 ? one : many}`];
 
-/** The running heads and feet and the page numbers left out of the body. */
+/** What the Word file's headers and footers hold of the PDF's running heads and feet. */
+function headsSaid(h: HeadsSaid | null): string[] {
+  if (h === null) return [];
+  const numbers = h.numbers.length === 0 ? [] : [`page numbers, fields Word counts (${h.numbers.map((n) => `"${n}"`).join(", ")})`];
+  const what = listed([...h.words.map((w) => `"${w}"`), ...numbers]);
+  const sides = [
+    h.own > 1 ? `${h.own} sections have their own` : "",
+    h.even ? "even pages have their own" : "",
+    h.first === null ? "" : `the first page has ${h.first === "none" ? "none" : "its own"}`,
+  ].filter((x) => x !== "");
+  const typed = h.typed.length === 0 ? [] : [`The count ${listed(h.typed.map((t) => `"${t}"`))} beside the page number is typed: it is not the number of pages the PDF has.`];
+  return [
+    `The running heads and feet are the Word file's header and footer, once each: ${what}${sides.length === 0 ? "" : `; ${listed(sides)}`}.`,
+    ...aboutPages(h.added, "lacks some of them in the PDF, and the Word file has them there too.", "lack some of them in the PDF, and the Word file has them there too."),
+    ...typed,
+  ];
+}
+
+/** The running heads and feet and the page numbers left out of the body and in no header or footer. */
 function runningSaid(not: NotCarried): string[] {
   if (not.running.length === 0 && not.numbered.length === 0) return [];
   const heads = not.running.map((r) => `"${r}"`).join(", ");
@@ -136,6 +155,7 @@ export function saidOf(
   blocks: readonly WordBlock[],
   sections: readonly [Section, ...Section[]],
   body: string | null,
+  heads: HeadsSaid | null,
   not: NotCarried,
 ): string[] {
   const count = (k: WordBlock["k"]): number => blocks.filter((b) => b.k === k).length;
@@ -165,6 +185,7 @@ export function saidOf(
       "are set in columns: read down each column and laid as one.",
     ),
     ...formSaid(not.form),
+    ...headsSaid(heads),
     ...runningSaid(not),
     ...aslantSaid(not.aslant),
     ...unseenSaid(not.unseen),

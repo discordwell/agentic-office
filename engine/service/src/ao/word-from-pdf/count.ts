@@ -20,6 +20,8 @@ export interface Count {
   readonly printed: readonly OnPage[];
   /** Words the receipt names as left out, or that Word repeats for itself, on their page, each time they stand there. */
   readonly named: readonly OnPage[];
+  /** Words of the pages' heads and feet a header or a footer holds once, and as what: "Page # of #", "#" a field. */
+  readonly heads: readonly (OnPage & { readonly shape: string })[];
   /** The bullets the PDF prints before the file's list items, which Word draws in a sign of its own. */
   readonly bullets: readonly string[];
 }
@@ -91,17 +93,21 @@ function partWords(xml: string): string[] {
   );
 }
 
-const STORY = /(?:^|\/)(?:document|header\d*|footer\d*|footnotes|endnotes)\.xml$/u;
+const STORY = /(?:^|\/)(?:document|footnotes|endnotes)\.xml$/u;
+const HEAD = /(?:^|\/)(?:header|footer)\d*\.xml$/u;
+const FIELD = /<w:fldChar w:fldCharType="begin"\/>[\s\S]*?<w:fldChar w:fldCharType="end"\/>/gu;
 
-/** The words of a Word file: its body's, its headers' and footers', its notes'. */
-function fileWords(bytes: Uint8Array): string[] {
+/** The words of a Word file: its body's and its notes'; and each header's and footer's, a field "#". */
+function fileWords(bytes: Uint8Array): { readonly body: string[]; readonly heads: string[] } {
   const opened = openPackage(bytes, DEFAULT_LIMITS);
-  if (!opened.ok) return [];
-  const names = packageParts(opened.doc).flatMap((p) => (STORY.test(p.name) ? [p.name] : []));
-  return names.flatMap((n) => {
-    const read = partXml(opened.doc, n);
-    return read?.ok === true ? partWords(read.xml.text) : [];
-  });
+  if (!opened.ok) return { body: [], heads: [] };
+  const texts = (of: RegExp): string[] =>
+    packageParts(opened.doc).flatMap((p) => {
+      const read = of.test(p.name) ? partXml(opened.doc, p.name) : undefined;
+      return read?.ok === true ? [read.xml.text] : [];
+    });
+  const heads = texts(HEAD).map((xml) => partWords(xml.replace(FIELD, "</w:r><w:r><w:t>#</w:t>")).join(" "));
+  return { body: texts(STORY).flatMap(partWords), heads };
 }
 
 /** `words` without one of each of `taken`, a word that stands there twice taken twice. */
@@ -137,16 +143,18 @@ function lostPlaces(printed: readonly OnPage[], file: readonly string[], lost: r
  * `numbers`: the numbers and letters Word writes before the file's list items, as the file numbers them.
  */
 export function lostWords(count: Count, file: Uint8Array, numbers: readonly string[]): OnPage[] {
+  const inFile = fileWords(file);
+  const headed = count.heads.filter((h) => inFile.heads.some((text) => text.includes(wordsIn(h.shape).join(" "))));
   const printed = count.printed.flatMap((p) => wordsIn(p.text).map((text) => ({ page: p.page, text })));
   const named = new Map<number, string[]>();
-  for (const n of count.named) named.set(n.page, [...(named.get(n.page) ?? []), ...wordsIn(n.text)]);
+  for (const n of [...count.named, ...headed]) named.set(n.page, [...(named.get(n.page) ?? []), ...wordsIn(n.text)]);
   const pages = [...new Set(printed.map((p) => p.page))];
   const asked = pages.flatMap((page) => {
     const words = printed.filter((p) => p.page === page).map((p) => p.text);
     return without(words, named.get(page) ?? []).map((text) => ({ page, text }));
   });
   const words = asked.map((p) => p.text);
-  const held = [...fileWords(file), ...[...count.bullets, ...numbers].flatMap(wordsIn)];
+  const held = [...inFile.body, ...[...count.bullets, ...numbers].flatMap(wordsIn)];
   // One word on the page may be two in the file, or two one: a word a line's end cuts, a figure and its raised mark.
   let spare = without(held, words).join("");
   const lost = without(words, held)

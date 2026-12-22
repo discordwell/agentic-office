@@ -182,6 +182,8 @@ export interface PageStamp {
   readonly rect: Rect;
   readonly base: number;
   readonly font: { readonly name: string; readonly entry: PdfValue };
+  /** Its first character's font dictionary (null when its name matches none of the page's), weight and fill, "#rrggbb". */
+  readonly drawn: { readonly font: ObjRef | null; readonly bold: boolean; readonly color: string };
   readonly in: { readonly stream: ObjRef; readonly from: number; readonly to: number } | null;
 }
 /**

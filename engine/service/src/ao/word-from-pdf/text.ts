@@ -20,8 +20,11 @@ export function familyOf(baseFont: string): string {
     .trim();
 }
 
+/** What a face is read from: a span, or the first letter of a line the PDF marks as its page's furniture. */
+export type Drawn = Pick<TextSpan, "font" | "size" | "bold" | "color">;
+
 /** Each span's face, its font named by family. */
-export function faceReader(model: PdfModel): (s: TextSpan) => Face {
+export function faceReader(model: PdfModel): (s: Drawn) => Face {
   const names = new Map([...model.fonts].map(([ref, f]) => [ref, f.baseFont]));
   return (s) => {
     const base = s.font === null ? "" : (names.get(s.font) ?? "");

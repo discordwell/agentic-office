@@ -14,15 +14,18 @@ import { readPdf, type PdfModel } from "../../core/pdf/read/index.ts";
 import { upright } from "./aslant.ts";
 import type { Finish } from "./finish.ts";
 import { itemized } from "./items.ts";
+import { carriedIn, type Carried } from "./carried.ts";
 import { printedWords, type Count, type OnPage } from "./count.ts";
 import { inReadingOrder } from "./direction.ts";
 import { withValues } from "./fields.ts";
+import { headsOf } from "./head-lines.ts";
 import { pageUnits, type Unit } from "./read.ts";
-import { runningOf, type Running } from "./running.ts";
+import { runningOf } from "./running.ts";
 import { saidOf } from "./said.ts";
 import { shapeUnits } from "./shape.ts";
 import { swapsOf, wordFont, type WidthsOf } from "./looks.ts";
 import { sectioned, type Section } from "./sections.ts";
+import { strandsOf } from "./strands.ts";
 import { withoutRepeatedHeads, withRowsOver } from "./table-ends.ts";
 import { familyOf } from "./text.ts";
 import type { NotCarried, PageSetup, StyleLook, UnseenText, WordBlock, WordList } from "./types.ts";
@@ -80,17 +83,6 @@ function columnPages(units: readonly Unit[]): number[] {
   });
 }
 
-/** The running heads and feet the body leaves out, each once by its words, and the pages that print their number. */
-function leftOut(running: Running): Pick<NotCarried, "running" | "numbered" | "numberedAs"> {
-  const numbers = running.parts.filter((p) => p.counts !== null).flatMap((p) => p.pieces);
-  const words = running.parts.filter((p) => p.counts === null).flatMap((p) => p.pieces.map((x) => x.text));
-  return {
-    running: [...new Set(words)],
-    numbered: [...new Set(numbers.map((p) => p.page))].sort((a, b) => a - b),
-    numberedAs: numbers.find((p) => /\p{L}/u.test(p.text))?.text ?? null,
-  };
-}
-
 /** Why a PDF none of whose pages has words makes no Word file: a scan's words need OCR, which ao does not do. */
 function noWords(source: string, pages: number, scans: number): string {
   const ocr = "reading a scan's words needs OCR, which ao does not do";
@@ -134,7 +126,9 @@ export function wordFromPdf(
   const pages = model.pages.length;
   if (units.length === 0) return { ok: false, why: noWords(names.source, pages, scans.length) };
   const shaped = shapeUnits(units, model);
-  const { blocks, sections } = sectioned(model, units, shaped.blocks, mirrored);
+  const strands = strandsOf(running, model);
+  const { blocks, sections } = sectioned(model, units, shaped.blocks, strands, mirrored);
+  const carried = carriedIn(running, strands, sections, pages);
   const setup = sections.at(-1)?.setup ?? sections[0].setup;
   const looks = new Map<string, StyleLook>();
   if (shaped.body !== null)
@@ -150,7 +144,7 @@ export function wordFromPdf(
     scans,
     tables: shaped.tables,
     columns: columnPages(units),
-    ...leftOut(running),
+    ...carried.left,
     form,
     aslant,
     blank: model.pages.flatMap((p, k) => (p.blank ? [k + 1] : [])),
@@ -158,20 +152,22 @@ export function wordFromPdf(
     pictures: model.pages.flatMap((p, k) =>
       p.text !== "scanned" && p.text !== "ocr_layer" && p.images.length > 0 ? [k + 1] : [],
     ),
-    fonts: swapsOf([shaped.body, shaped.title, shaped.subtitle, ...shaped.headings.values()], widthsOf),
+    fonts: swapsOf([shaped.body, shaped.title, shaped.subtitle, ...shaped.headings.values(), ...strands.map((s) => s.face)], widthsOf),
     unseen: model.hidden.filter((h): h is UnseenText => "page" in h),
     notes: model.notes.map((n) => model.pages.findIndex((p) => p.key === n.page) + 1),
     attachments: model.attachments.map((a) => a.name),
   };
   const body =
     shaped.body === null ? null : [wordFont(shaped.body.font).to, `${shaped.body.size} pt`].filter((w) => w !== "").join(" ");
-  const said = saidOf({ ...names, pages }, blocks, sections, body, not);
+  const said = saidOf({ ...names, pages }, blocks, sections, body, carried.heads, not);
   const count: Count = {
     printed: [...words, ...(form?.words ?? [])],
-    named: [...namedIn(running, not, said), ...repeated, ...shaped.repeated],
+    named: [...namedIn(carried, said), ...repeated, ...shaped.repeated],
+    heads: carried.held,
     bullets: blocks.flatMap((b) => (b.k === "item" && b.bullet ? [b.label] : [])),
   };
-  return { ok: true, blocks, setup, looks, said, count, finish: { lists: listsPlaced(shaped.lists, blocks, sections), mirrored } };
+  const finish = { lists: listsPlaced(shaped.lists, blocks, sections), heads: headsOf(sections, pages), mirrored };
+  return { ok: true, blocks, setup, looks, said, count, finish };
 }
 
 /** The lists with where the text of their first item's page starts. */
@@ -184,11 +180,9 @@ function listsPlaced(lists: readonly WordList[], blocks: readonly WordBlock[], s
 }
 
 /** The running heads and feet the receipt names, each as it stands on each of its pages. */
-function namedIn(running: Running, not: NotCarried, said: readonly string[]): OnPage[] {
+function namedIn({ out }: Carried, said: readonly string[]): OnPage[] {
   const text = said.join("\n");
-  return running.parts.flatMap((part) =>
-    part.pieces.filter((p) => (part.counts === null ? text.includes(`"${p.text}"`) : not.numbered.includes(p.page))),
-  );
+  return out.flatMap(({ piece, counts }) => (counts || text.includes(`"${piece.text}"`) ? [piece] : []));
 }
 
 /** A PDF's bytes read and made a Word file's text form; a PDF that will not open says why, as ao open does. */

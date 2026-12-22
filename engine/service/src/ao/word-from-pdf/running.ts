@@ -7,7 +7,7 @@
 import type { PageModel, PdfModel, TextLine } from "../../core/pdf/read/index.ts";
 import { displaySize } from "../../core/pdf/read/pages.ts";
 import { numberForm, type NumberForm } from "./page-number.ts";
-import { charXs } from "./text.ts";
+import { charXs, type Drawn } from "./text.ts";
 
 /** "edge": down a side of the page, set a quarter turn from its text, as a form's number is. */
 export type Side = "head" | "foot" | "edge";
@@ -26,6 +26,8 @@ export interface Piece {
   /** The page's line it is of; null for one of a line the file marks as furniture, which the page's lines leave out. */
   readonly line: TextLine | null;
   readonly number: NumberForm | null;
+  /** What it is drawn in. */
+  readonly drawn: Drawn;
 }
 
 /** The pieces that are one running head or foot: the same words, or one form of page number, on each of its pages. */
@@ -48,6 +50,8 @@ const ZONE = 0.15;
 const LEVEL = 3;
 /** Pieces of a line this share of the page's width apart or more are no label and its value (inferred). */
 const FAR = 0.2;
+/** Lines this many times their type size apart or less may be one text's (inferred). */
+const CLOSE = 3.5;
 /** Type this much larger than the body's is a heading's. */
 const LARGE = 1.15;
 
@@ -69,19 +73,24 @@ export function partsOf(line: TextLine): { text: string; x0: number; x1: number 
   return out;
 }
 
+/** What the words of a line are drawn in at `x`. */
+const drawnAt = (line: TextLine, x: number): Drawn =>
+  line.spans.findLast((s) => s.rect.x0 <= x + 0.5) ?? line.spans[0] ?? { font: null, size: 10, bold: false, color: "#000000" };
+
 /** The pieces at a page's head and foot: its lines' there, a table's left out, and those of its marked furniture. */
 function piecesOf(page: PageModel, n: number, tables: ReadonlySet<string>): Piece[] {
   const { w, h } = displaySize(page);
   const inTable = new Set(page.blocks.flatMap((b) => (b.kind === "table" ? b.lines : [])));
   const piece = (
     p: { text: string; x0: number; x1: number },
-    at: { side: Side; base: number; size: number; line: TextLine | null },
+    at: { side: Side; base: number; line: TextLine | null; drawn: Drawn },
   ): Piece => ({
     ...p,
     text: plain(p.text),
     page: n,
     side: at.side,
-    size: at.size,
+    size: at.drawn.size,
+    drawn: at.drawn,
     off: at.side === "foot" ? h - at.base : at.base,
     line: at.line,
     number: numberForm(plain(p.text)),
@@ -89,18 +98,17 @@ function piecesOf(page: PageModel, n: number, tables: ReadonlySet<string>): Piec
   const lines = page.lines.flatMap((line, i): Piece[] => {
     if (line.dir === 90 || line.dir === 270) {
       const outer = line.rect.x1 <= ZONE * w || line.rect.x0 >= (1 - ZONE) * w;
-      const at = { side: "edge" as const, base: line.base, size: line.spans[0]?.size ?? 10, line };
+      const at = { side: "edge" as const, base: line.base, drawn: drawnAt(line, line.rect.x0), line };
       return outer && line.covered.length === 0 ? [piece({ text: line.text, x0: line.rect.x0, x1: line.rect.x1 }, at)] : [];
     }
     const side = line.rect.bottom <= ZONE * h ? "head" : line.rect.top >= (1 - ZONE) * h ? "foot" : null;
     if (side === null || line.dir !== 0 || inTable.has(i) || line.covered.length > 0) return [];
     if (tables.has(plain(line.text))) return [];
-    const size = line.spans[0]?.size ?? 10;
-    return partsOf(line).map((p) => piece(p, { side, base: line.base, size, line }));
+    return partsOf(line).map((p) => piece(p, { side, base: line.base, drawn: drawnAt(line, p.x0), line }));
   });
   const marked = page.stamps.flatMap((s) => {
     const side: Side = (s.rect.top + s.rect.bottom) / 2 < h / 2 ? "head" : "foot";
-    return s.parts.map((p) => piece(p, { side, base: s.base, size: s.size, line: null }));
+    return s.parts.map((p) => piece(p, { side, base: s.base, drawn: { ...s.drawn, size: s.size }, line: null }));
   });
   return [...lines, ...marked].filter((p) => p.text !== "");
 }
@@ -156,15 +164,13 @@ interface Seen {
   readonly alone: (p: Piece) => boolean;
 }
 
-/** Whether a section's page numbers go on, "2-1", "2-2", "3-1": each one more than the last, or 1. */
-const goesOn = (group: readonly Piece[]): boolean =>
-  group.length >= 2 &&
-  [...group]
-    .sort((a, b) => a.page - b.page)
-    .every((p, k, all) => {
-      const [now, before] = [p.number, all[k - 1]?.number];
-      return k === 0 || now?.value === 1 || (now?.before === before?.before && now?.value === (before?.value ?? 0) + 1);
-    });
+/** Whether page numbers go on, "2-1", "2-2", "3-1": each one more than the last, or 1, and one more half the time. */
+function goesOn(group: readonly Piece[]): boolean {
+  const all = [...group].sort((a, b) => a.page - b.page).map((p) => p.number);
+  const more = all.filter((n, k) => k > 0 && n?.before === all[k - 1]?.before && n?.value === (all[k - 1]?.value ?? 0) + 1);
+  const again = all.filter((n, k) => k > 0 && n?.value === 1);
+  return group.length >= 2 && more.length + again.length === group.length - 1 && more.length >= again.length;
+}
 
 /**
  * The pieces of a group of one form that count the pages: a word for a page and nothing else beside the number says so;
@@ -179,10 +185,21 @@ function counting(group: readonly Piece[], s: Seen): readonly Piece[] {
   const beside = `${n.before.replace(/\p{L}+\.?\s*$/u, "")}${n.total?.after ?? n.after}`;
   if (n.worded && !/\p{L}/u.test(beside)) return group;
   if (!n.worded && (group.some((p) => (p.number?.value ?? 0) >= 1900) || first.size >= LARGE * s.body)) return [];
+  if (!n.worded && goesOn(group) && covers(new Set(group.map((p) => p.page)), s.pages)) return group;
   const { from } = ahead(group);
   const stepping = group.filter((p) => (p.number?.value ?? 0) - p.page === from);
   if (stepping.length >= 2) return covers(new Set(stepping.map((p) => p.page)), s.pages) ? stepping : [];
   return !n.worded && !n.roman && group.length === 1 && from === 0 && s.alone(first) ? group : [];
+}
+
+/** The numbers of a few pages, as a book's first in roman, that go on page by page where others' `counted` stand. */
+function besideCount(group: readonly Piece[], counted: readonly Piece[]): readonly Piece[] {
+  const [first] = group;
+  const { from, pages } = ahead(group);
+  const span = Math.max(...group.map((p) => p.page)) - Math.min(...group.map((p) => p.page)) + 1;
+  if (first === undefined || first.number?.roman !== true || pages !== group.length || span !== pages || pages < 2) return [];
+  const same = counted.some((p) => p.side === first.side && Math.abs(p.off - first.off) <= LEVEL && Math.abs(p.size - first.size) <= 0.5);
+  return same && first.page + from >= 1 ? group : [];
 }
 
 /** On how many of its pages a piece of the body stands beyond a group's, nearer the page's edge, or names it as a label's value. */
@@ -198,6 +215,60 @@ function blocked(group: readonly Piece[], staying: (p: Piece) => boolean, page: 
       return level && gap < FAR * width;
     });
   }).length;
+}
+
+/** Whether a line is drawn as a piece's words are. */
+function likeIt(p: Piece, l: TextLine): boolean {
+  const d = drawnAt(l, l.rect.x0);
+  return d.font === p.drawn.font && d.bold === p.drawn.bold && d.color === p.drawn.color && Math.abs(d.size - p.size) <= 0.5;
+}
+
+/**
+ * Whether a group's words are the body's though the pages repeat them: on most of its pages the line next to them,
+ * towards the middle of the page, is drawn as they are, close by, and is one and the same too. The pages are copies of
+ * one another there, as the letters of a mailing are.
+ */
+function goesOnAlike(group: readonly Piece[], model: PdfModel, running: ReadonlySet<TextLine>): boolean {
+  const next = group.flatMap((p) => {
+    if (p.side === "edge") return [];
+    const page = model.pages[p.page - 1];
+    const h = page === undefined ? 0 : displaySize(page).h;
+    const off = (l: TextLine): number => (p.side === "foot" ? h - l.base : l.base);
+    const inner = (page?.lines ?? []).filter((l) => l.dir === 0 && l !== p.line && !running.has(l) && off(l) > p.off + 0.5 * p.size);
+    const [near] = inner.sort((a, b) => off(a) - off(b) || a.rect.x0 - b.rect.x0);
+    return near === undefined || off(near) - p.off > CLOSE * p.size || !likeIt(p, near) ? [] : [plain(near.text)];
+  });
+  const most = Math.max(0, ...next.map((k) => next.filter((o) => o === k).length));
+  return most >= 2 && 2 * most > group.length;
+}
+
+/** Whether two pieces stand at one place, by where they start, end or have their middle, and are drawn alike. */
+function samePlace(a: Piece, b: Piece): boolean {
+  if (a.side !== b.side || Math.abs(a.off - b.off) > LEVEL || Math.abs(a.size - b.size) > 0.5) return false;
+  if (a.drawn.font !== b.drawn.font || a.drawn.color !== b.drawn.color || a.drawn.bold !== b.drawn.bold) return false;
+  return [a.x0 - b.x0, a.x1 - b.x1, (a.x0 + a.x1 - b.x0 - b.x1) / 2].some((d) => Math.abs(d) <= 1.5);
+}
+
+/**
+ * The words that stand on a few pages as a chapter's name does at their head: where another part's running words
+ * stand on other pages, or where two names or more each stand on two pages or more and together make a run; once is
+ * enough where a line of the file says the same.
+ */
+function namesOf(rest: readonly Piece[], same: ReadonlySet<readonly Piece[]>, model: PdfModel, all: number): Piece[][] {
+  const said = new Map<string, number>();
+  for (const l of model.pages.flatMap((p) => p.lines)) said.set(plain(l.text), (said.get(plain(l.text)) ?? 0) + 1);
+  const names = groupsOf(rest.filter((p) => p.side !== "edge" && p.number === null && p.line !== null), (p) => p.text);
+  const beside = (g: readonly Piece[], h: readonly Piece[]): boolean => {
+    const pages = new Set(g.map((p) => p.page));
+    return h !== g && h.every((p) => !pages.has(p.page)) && h.some((p) => samePlace(p, g[0] as Piece));
+  };
+  const twice = names.filter((g) => g.length >= 2);
+  const run = twice.filter((g) => {
+    const others = twice.filter((h) => beside(g, h));
+    return others.length > 0 && covers(new Set([g, ...others].flat().map((p) => p.page)), all);
+  });
+  const sure = [...[...same].filter((g) => g[0]?.side !== "edge"), ...run];
+  return names.filter((g) => run.includes(g) || (sure.some((h) => beside(g, h)) && (g.length >= 2 || (said.get(g[0]?.text ?? "") ?? 0) >= 2)));
 }
 
 /** A page's pieces, and its width. */
@@ -243,13 +314,21 @@ export function runningOf(model: PdfModel): Running {
   const same = new Set(groupsOf(pieces, (p) => p.text).filter(wide));
   const alike = new Set([...same].flat());
   const rest = pieces.filter((p) => !alike.has(p));
-  const counts = groupsOf(rest.filter((p) => p.number !== null), formOf).map((g) => counting(g, seen));
+  const forms = groupsOf(rest.filter((p) => p.number !== null), formOf);
+  const sure = forms.map((g) => counting(g, seen));
+  const counts = sure.map((g, k) => (g.length > 0 ? g : besideCount(forms[k] ?? [], sure.flat())));
+  for (const g of namesOf(rest, same, model, seen.pages)) {
+    same.add(g);
+    for (const p of g) alike.add(p);
+  }
   const running = new Set([...alike, ...counts.flat(), ...pieces.filter((p) => p.line === null)]);
   // A head with a line of the body above it on half its pages is the body's too, and what stood under it then may be.
   for (let more = true; more;) {
     more = false;
     for (const g of same) {
-      if (g.some((p) => p.line === null) || 2 * blocked(g, (o) => !running.has(o), at) < g.length) continue;
+      const lines = new Set([...running].flatMap((p) => (p.line === null ? [] : [p.line])));
+      const own = 2 * blocked(g, (o) => !running.has(o), at) >= g.length || goesOnAlike(g, model, lines);
+      if (g.some((p) => p.line === null) || !own) continue;
       for (const p of g) running.delete(p);
       same.delete(g);
       more = true;

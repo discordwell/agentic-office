@@ -70,8 +70,9 @@ function roomy<A extends string, B extends string>(
 ): Record<A | B, number> {
   const room = across - a - b >= 144;
   return {
-    [an]: rounded(room ? a : Math.min(a, 72), metric),
-    [bn]: rounded(room ? b : Math.min(b, 72), metric),
+    // Words may run off the page's edge.
+    [an]: Math.max(0, rounded(room ? a : Math.min(a, 72), metric)),
+    [bn]: Math.max(0, rounded(room ? b : Math.min(b, 72), metric)),
   } as Record<A | B, number>;
 }
 

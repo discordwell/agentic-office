@@ -69,7 +69,7 @@ function shownOf(page: PageNode, run: Run): Shown | null {
 }
 
 /** A section's one line of text, its box, baseline, size and first font; null when it is not one line of text alone. */
-function lineOf(page: PageNode, s: Section): Omit<PageStamp, "at" | "in"> | null {
+function lineOf(page: PageNode, s: Section): Omit<PageStamp, "at" | "in" | "drawn"> | null {
   if (s.painted || s.runs.length === 0) return null;
   const runs = s.runs.map((r) => shownOf(page, r));
   if (runs.some((r) => r === null)) return null;
@@ -110,7 +110,7 @@ export function stampsOf(
   page: PageNode,
   streams: readonly ObjRef[],
   sections: readonly Section[],
-): PageStamp[] {
+): Omit<PageStamp, "drawn">[] {
   const { w, h } = displaySize(page);
   return sections.flatMap((s) => {
     const line = s.tag === "pagination" ? lineOf(page, s) : null;
