@@ -117,15 +117,16 @@ export interface DeckSlidesInput {
   }[];
   readonly note?: string;
 }
+/** A font, size, color or align of null takes the target's own off, so its layout's shows again. */
 export interface DeckLookInput {
-  readonly font?: string;
-  readonly size?: number;
+  readonly font?: string | null;
+  readonly size?: number | null;
   readonly bold?: boolean;
   readonly italic?: boolean;
   readonly underline?: boolean;
-  readonly color?: string;
+  readonly color?: string | null;
   readonly fill?: string | null;
-  readonly align?: string;
+  readonly align?: string | null;
   readonly bullet?: string;
 }
 /** A theme slot or "heading" or "body", to its value: `theme` the new one, `expect` the one now. */
@@ -313,14 +314,14 @@ const themeKeys = z.strictObject({
   body: opt(z.string()),
 });
 const look = z.strictObject({
-  font: opt(z.string()),
-  size: opt(z.number()),
+  font: opt(z.nullable(z.string())),
+  size: opt(z.nullable(z.number())),
   bold: opt(z.boolean()),
   italic: opt(z.boolean()),
   underline: opt(z.boolean()),
-  color: opt(z.string()),
+  color: opt(z.nullable(z.string())),
   fill: opt(z.nullable(z.string())),
-  align: opt(z.enum(["left", "center", "right", "justify"])),
+  align: opt(z.nullable(z.enum(["left", "center", "right", "justify"]))),
   bullet: opt(z.string()),
 });
 const fileKeys = z.strictObject({

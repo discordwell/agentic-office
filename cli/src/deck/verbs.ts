@@ -102,7 +102,7 @@ async function laidOut(
   const x = await wholeProjection(t);
   await t.close(keep);
   const d = withDepartures(x, new Uint8Array(readFileSync(p.file)), was, flagged);
-  return { ...layoutOf(version, d.x, d), overs: d.overs };
+  return { ...layoutOf(version, d.x, d), overs: d.overs, sizes: d.sizes };
 }
 
 async function laidOutNow(p: Paths, host: HostRecord, env: NodeJS.ProcessEnv, base: DeckBase | null): Promise<Layout> {

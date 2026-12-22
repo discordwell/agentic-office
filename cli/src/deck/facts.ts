@@ -43,7 +43,7 @@ const FACTS: readonly FactKind[] = [
   { kind: "table style", is: /^(?:table style |no table style$)/u, instead: "a save keeps a table's style: give its cells their look with `cell fills row 1 accent1` and `cell text row 1 FFFFFF`" },
   { kind: "merged cells", is: /^merged cells /u, instead: "a save merges no cells and parts none" },
   { kind: "inset", is: /^inset [lrtb\d]/u, instead: "a save does not change a box's inset. For more room write a larger w on its line, a smaller `text N pt`, or fewer words" },
-  { kind: "font", is: /^fonts? /u, instead: "a save gives a piece's words no typeface of their own: the deck's two are on theme.md's `fonts:` line, which changes them everywhere" },
+  { kind: "font", is: /^fonts? /u, instead: "a save gives a piece's words no typeface of their own, and takes theirs off where the fact is deleted: the deck's two are on theme.md's `fonts:` line, which changes them everywhere" },
   { kind: "letter spacing", is: /^letter spacing /u, instead: "a save does not change the space between letters" },
   { kind: "line spacing cut", is: /^line spacing cut /u, instead: "it goes with the shrink a `⚑ shrunk to` line names" },
   { kind: "autofit", is: /^(?:autofit off$|shrinks text to fit)/u, instead: "a save does not change how a box fits its text: write a `text N pt` or an h that holds the words" },

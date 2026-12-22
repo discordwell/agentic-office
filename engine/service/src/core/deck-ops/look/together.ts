@@ -32,7 +32,7 @@ export function sizedSets(
   index: number,
 ): Resolved<(at: At) => Sized> {
   const pt = op.set.sizePt;
-  if (op.upTo === undefined || pt === undefined) return { ok: true, value: () => plain(set) };
+  if (op.upTo === undefined || pt == null) return { ok: true, value: () => plain(set) };
   const { deck } = w.state;
   const words = ps.flatMap(({ loc, p }) => sizedRunsAt(deck, loc.slide, loc.at, loc.body, p));
   const becomes = sizesTogether(words, { pt, upTo: op.upTo });

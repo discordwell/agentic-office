@@ -160,6 +160,8 @@ export interface Layout {
   readonly masters: MasterFacts;
   /** How far past its box the words of each piece that overflows run, by its anchor (departs.ts). */
   readonly overs?: OversAtOpen;
+  /** The sizes the words of a piece that sets none have from its layout, by its anchor (own-looks.ts). */
+  readonly sizes?: ReadonlyMap<string, readonly number[]>;
 }
 
 function chartsOf(ps: readonly PieceView[], out: Map<string, string>): Map<string, string> {

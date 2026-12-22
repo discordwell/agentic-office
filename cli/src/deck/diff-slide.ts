@@ -27,7 +27,6 @@ export interface SlideCtx extends PieceCtx {
   /** Each base piece's slide, by anchor. */
   readonly homes: Homes;
   readonly title: string | null;
-  readonly layouts: Readonly<Record<string, readonly string[]>>;
   /** The slide number, date and footer placeholders each layout places; null where the base does not say. */
   readonly footers: Readonly<Record<string, readonly string[]>> | null;
   /** The base's slides' files that hold a piece of each kind, by its name (placeholders.ts `kindsHeld`). */

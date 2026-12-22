@@ -59,8 +59,11 @@ function inkAsked(ink: string, on: string): Asked {
 export const coloursGone = (base: PieceNode, now: PieceNode): boolean =>
   factOf(now, WORDS_ON) === null && factOf(base, WORDS_ON) !== null;
 
+/** A piece's own size or typeface, which may go from its line with its colours (own-looks.ts). */
+const SIZE_OR_FONT = /^(?:text \d|fonts? )/u;
+
 /**
- * The line lost its `words X on Y` alone: its box, its other facts and the words on it are as ao wrote them. A line
+ * The line lost its `words X on Y`: its box, its other facts and the words on it are as ao wrote them. A line
  * typed again leaves out what ao shows of its fit too, or has other words, in place of the lines under it even.
  */
 const onlyColoursGone = (base: PieceNode, now: PieceNode): boolean =>
@@ -68,7 +71,9 @@ const onlyColoursGone = (base: PieceNode, now: PieceNode): boolean =>
   (base.box === null || now.box === null ? base.box === now.box : sameBox(base.box, now.box)) &&
   now.text === base.text &&
   !now.paras.some((x) => x.line === now.line) &&
-  base.facts.filter((f) => !WORDS_ON.test(f)).join(" · ") === now.facts.join(" · ");
+  base.facts
+    .filter((f) => !WORDS_ON.test(f) && (!SIZE_OR_FONT.test(f) || now.facts.includes(f)))
+    .join(" · ") === now.facts.join(" · ");
 
 /**
  * What a text piece's changed `words X on Y` asks: the first word after `on` is the fill, the rest what was read.

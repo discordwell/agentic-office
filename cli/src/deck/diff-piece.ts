@@ -22,6 +22,7 @@ import { tableChanges, type CellBase } from "./diff-table.ts";
 import { tableBox, tableHeight, tableWidths } from "./diff-table-box.ts";
 import { withEmphasis } from "./emphasis.ts";
 import type { CodedColumn } from "./states.ts";
+import { lookOff } from "./own-looks.ts";
 import { isEmpty } from "./placeholder-form.ts";
 import { putBacks } from "./put-back.ts";
 import type { CopiedCells } from "./repeats.ts";
@@ -53,6 +54,8 @@ export interface PieceCtx {
   readonly behind: string | null;
   /** Every ⚑ line the folder showed, by its words (line-says.ts). */
   readonly flags: ReadonlySet<string>;
+  /** Each layout's placeholders, by its name. */
+  readonly layouts: Readonly<Record<string, readonly string[]>>;
 }
 
 /** A table line's fact when its first row is not marked as the header row. */
@@ -151,7 +154,8 @@ function ownWords(
 }
 
 /**
- * A piece line's facts from its departures (departs.ts): a new `text N pt` sets the piece's text size, a table's
+ * A piece line's facts from its departures (departs.ts): a new `text N pt` sets the piece's text size, a size or font
+ * taken off the line goes from the piece (own-looks.ts), a table's
  * `cell fills` and `cell text` its cells' colours (diff-cells.ts), and a new `words X on Y` or `fill X` its own
  * colours (diff-colours.ts). A fact no save writes there never comes here (facts.ts). A table's `widths` and w go
  * after its columns change (pieceChanges, diff-table-box.ts).
@@ -167,6 +171,7 @@ function factChanges(
   const target = { anchor: a, expect: c.names.get(a) ?? "", slide: c.slide };
   return [
     ...sizeChange(c, a, at, base, now, problems),
+    ...(base.rows.length > 0 || base.chart !== null ? [] : lookOff(c, a, at, base, now, "font")),
     ...colourChanges(at, target, { base, now, usual: c.usual, back: c.usualBacks[a] }, problems),
     ...cellColourChanges(at, target, { base, now, moves: movesOf(a, c.cells, c.cellsNow) }, problems),
   ];

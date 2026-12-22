@@ -12,11 +12,10 @@ import { deckDepartures, type DepartureAt } from "../../pieces/departures.ts";
 import { placeClasses } from "../../pieces/places.ts";
 import { smallShrink } from "../../pieces/shrink.ts";
 import { pieceAt, type PieceModel } from "../../pml/index.ts";
-import { A, kid } from "../../pml/xml.ts";
 import { wrongUnit } from "../../deck-write/target.ts";
 import { unitAt } from "../../deck-write/units.ts";
 import { memberLoc } from "./class-write.ts";
-import { states, type PropKey } from "./class-sites.ts";
+import { listDropped, type PropKey } from "./class-sites.ts";
 import { paragraphUnit, writeParagraph } from "./paragraphs.ts";
 import type { LookSet, Paint } from "./sets.ts";
 import type { LookWork } from "./work.ts";
@@ -145,10 +144,7 @@ function fixLook(
     const value = declared ? null : classValue(klass.look, prop);
     if (value === undefined) continue;
     writeParagraph(w, loc, m.paragraph, set(key, value), id);
-    const list = loc.body.lstStyle;
-    const lst = kid(w.d.plan.tokens(loc.part), loc.body.src.token, "lstStyle", A);
-    if (declared && lst !== undefined && states(list, m.level, key))
-      w.level(loc.part, { list: lst }, m.level, set(key, null));
+    if (declared) listDropped(w, loc, m.level, key, set(key, null));
   }
   return null;
 }

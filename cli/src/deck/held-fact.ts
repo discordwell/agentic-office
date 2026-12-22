@@ -23,7 +23,7 @@ const exactly = (fact: string): FactSet => ({ key: fact.split(" ")[0] ?? "", sho
 /** The fact a deck.style size or a deck.table size or widths op sets, as the piece's line shows it. */
 export function factSet(c: Change): FactSet | undefined {
   const { set, widths, size, upTo } = c.op;
-  if (c.tool === "deck.style" && typeof set === "object" && set !== null && "size" in set) {
+  if (c.tool === "deck.style" && typeof set === "object" && set !== null && "size" in set && set.size !== null) {
     const pt = Number(set.size);
     return upTo === "in proportion" ? among(pt) : exactly(sizeText(pt, Number(upTo ?? pt)));
   }

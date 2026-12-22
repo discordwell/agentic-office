@@ -1,0 +1,95 @@
+// A text size or typeface set on a piece itself, and the one its layout gives it. One taken off the piece's line goes,
+// and the layout's holds again; a size typed that is the layout's own is not written on the piece, so its line states
+// none. The receipt names the layout's size in both. A free text box has no layout to give it a size, and a table's
+// sizes are its cells', so a size taken off either stays, which the line not written says (diff-size.ts).
+import type { DeckModel } from "@agentic-office/service/core/pml";
+import { effectiveRun } from "@agentic-office/service/core/pml";
+import type { PieceNode } from "@agentic-office/service/ao/deck";
+import { COMES } from "./comes.ts";
+import { change, sameBox, type At, type Change } from "./change.ts";
+import type { PieceCtx } from "./diff-piece.ts";
+import type { SlideFit } from "./drawn.ts";
+import { isMeasured } from "./facts.ts";
+import type { Layout } from "./folder.ts";
+import { putsBack } from "./put-back.ts";
+
+/** What a line states of a piece's own that a save takes off with it: the key of the op's `set`, and how it is shown. */
+export type Own = "size" | "font";
+const OWN: Readonly<Record<Own, RegExp>> = { size: /^text \d/u, font: /^fonts? /u };
+
+const factOf = (p: PieceNode, own: Own): string | undefined => p.facts.find((f) => OWN[own].test(f));
+
+/** The sizes of each piece's words where its runs set none, by its anchor: those its layout gives it. */
+export function sizesGiven(
+  deck: DeckModel,
+  fits: readonly (SlideFit | null)[],
+  anchorOf: (p: SlideFit["all"][number][0]) => string | null,
+): Map<string, readonly number[]> {
+  const out = new Map<string, readonly number[]>();
+  for (const sf of fits)
+    for (const [p, path] of sf?.all ?? []) {
+      const a = anchorOf(p);
+      const runs = (p.text?.paragraphs ?? []).flatMap((x, i) => x.runs.map((r, j) => ({ r, i, j })));
+      if (a === null || sf === null || runs.some(({ r }) => r.kind !== "math" && r.props.size !== undefined)) continue;
+      const sizes = new Set(runs.map(({ i, j }) => effectiveRun(deck, sf.slide, { piece: path }, i, j).sizePt));
+      if (sizes.size > 0) out.set(a, [...sizes].sort((x, y) => x - y));
+    }
+  return out;
+}
+
+/** Whether the piece is a placeholder, whose layout gives it its looks. */
+export const isPlaced = (c: Pick<PieceCtx, "layouts">, p: PieceNode): boolean => {
+  const name = p.label.split(" · ")[0] ?? "";
+  return COMES.has(name) || Object.values(c.layouts).some((places) => places.includes(name));
+};
+
+/**
+ * Whether a line lost one of its facts by a hand that took it off: the line is else as ao wrote it, or still has what
+ * ao works out of it. One typed again, with other words and none of those, leaves out what it was not told of.
+ */
+export function tookOff(base: PieceNode, now: PieceNode, own: Own): boolean {
+  if (factOf(base, own) === undefined || factOf(now, own) !== undefined || putsBack(base, now)) return false;
+  const boxed = base.box === null || now.box === null ? base.box === now.box : sameBox(base.box, now.box);
+  const measured = base.facts.filter(isMeasured);
+  return (boxed && now.text === base.text) || measured.some((f) => now.facts.includes(f));
+}
+
+/** A piece's own size or typeface taken off its line: its runs' and its list style's go, and its layout's holds. */
+export function lookOff(c: PieceCtx, a: string, at: At, base: PieceNode, now: PieceNode, own: Own): Change[] {
+  if (!tookOff(base, now, own)) return [];
+  const op = {
+    set: { [own]: null },
+    targets: [{ anchor: a, expect: c.names.get(a) ?? "" }],
+    departure: true,
+  };
+  // A face as its line names it, without what draws it here.
+  const said = (factOf(base, own) ?? "").replace(/ \(drawn here with [^)]*\)/gu, "");
+  return [change(at, `{${a}} ${said} taken off`, "deck.style", op, [a], c.slide)];
+}
+
+const setOf = (c: Change): Record<string, unknown> =>
+  c.tool === "deck.style" && typeof c.op.set === "object" && c.op.set !== null ? (c.op.set as Record<string, unknown>) : {};
+
+/** The fact a change takes off its piece's line, by its form; undefined where it takes none. */
+export const offOf = (c: Change): RegExp | undefined => {
+  const own = (Object.keys(OWN) as Own[]).find((k) => setOf(c)[k] === null);
+  return own === undefined ? undefined : OWN[own];
+};
+
+/** The one size a piece's layout gives its words, where the piece sets none of its own; null else. */
+export const givenSize = (disk: Pick<Layout, "sizes">, anchor: string | undefined): number | null => {
+  const sizes = disk.sizes?.get(anchor ?? "") ?? [];
+  return sizes.length === 1 ? (sizes[0] ?? null) : null;
+};
+
+/** Written changes of a size or typeface, each told with what its layout gives the piece now that it states none. */
+export function ownTold(written: readonly Change[], disk: Pick<Layout, "sizes">): readonly Change[] {
+  return written.map((c) => {
+    const [set, given] = [setOf(c), givenSize(disk, c.anchors[0])];
+    if (set.font === null) return { ...c, what: `${c.what}: the font the deck gives it holds now` };
+    if (set.size === null)
+      return { ...c, what: `${c.what}: its layout's ${given === null ? "sizes hold" : `${given} pt holds`} now` };
+    if (given === null || set.size !== given) return c;
+    return { ...c, what: `${c.what}, the size its layout gives it, so its line states none` };
+  });
+}

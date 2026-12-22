@@ -12,6 +12,8 @@ import {
 import { masterMatch } from "../../pml/match.ts";
 import type { Member } from "../../pieces/members.ts";
 import { A, kid, P } from "../../pml/xml.ts";
+import type { BodyLoc } from "../../deck-write/units.ts";
+import type { LookSet } from "./sets.ts";
 import type { LevelAt, LookWork } from "./work.ts";
 
 /** A property as a list level states it: the run keys of RunSet and the paragraph keys of ParaSet. */
@@ -44,6 +46,17 @@ export function states(list: ListStyle | null, level: number, prop: PropKey): bo
   return [list?.get(level), list?.get(0)].some(
     (p) => p !== undefined && STATED[prop](p) !== undefined,
   );
+}
+
+/**
+ * A value the body's own list style states at the level, dropped as the paragraph's own is, or the chain would stop
+ * there; false where it states none. `set` holds the value as null.
+ */
+export function listDropped(w: LookWork, loc: BodyLoc, level: number, prop: PropKey, set: LookSet): boolean {
+  const list = kid(w.d.plan.tokens(loc.part), loc.body.src.token, "lstStyle", A);
+  if (list === undefined || !states(loc.body.lstStyle, level, prop)) return false;
+  w.level(loc.part, { list }, level, set);
+  return true;
 }
 
 function phSite(w: LookWork, ph: PlaceholderModel, kind: Site["kind"]): Site | null {

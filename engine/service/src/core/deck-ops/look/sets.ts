@@ -59,6 +59,16 @@ export function paintXml(pfx: string, c: Paint): string {
   return `<${pfx}solidFill>${inner}</${pfx}solidFill>`;
 }
 
+const FACES = ["ea", "cs", "sym"] as const;
+
+/** The faces a run gives other scripts that are its a:latin's. */
+function alikeFaces(rPr: El): string[] {
+  const face = (local: string): string | undefined =>
+    /\btypeface="([^"]*)"/u.exec(rPr.kids.find((x) => x.local === local)?.xml ?? "")?.[1];
+  const own = face("latin");
+  return own === undefined ? [] : FACES.filter((s) => face(s) === own);
+}
+
 const flag = (v: boolean): string => (v ? "1" : "0");
 
 /** A run's properties, or a list level's a:defRPr, with the set's run values stated or dropped. */
@@ -77,10 +87,11 @@ export function setRun(rPr: El, s: RunSet, pfx: string): El {
       s.color === null ? null : { local: "solidFill", xml: paintXml(pfx, s.color) },
       RPR_KIDS,
     );
+  // A face taken off goes from every script the run gives it, as an editor writes one face for all.
   if (s.latin !== undefined)
     out = withKid(
       out,
-      ["latin"],
+      s.latin === null ? ["latin", ...alikeFaces(out)] : ["latin"],
       A,
       s.latin === null
         ? null

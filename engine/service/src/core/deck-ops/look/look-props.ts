@@ -1,7 +1,7 @@
 // A set_look's properties in the file's terms: a face, a size, bold, italic, underline, a colour, an alignment and a
 // bullet as one LookSet, the colour and face resolved to theme references (resolve.ts), and a fill for a shape. A
 // class compares the set by its own values: a colour by its reference, a face by its theme reference or its name, so
-// a set equal to a class's look departs from nothing.
+// a set equal to a class's look departs from nothing. A value of null takes the unit's own off.
 import type { ClassLook, RefusalReason } from "@agentic-office/contracts";
 import type { AnchorId, ColorRef, LookProps } from "@agentic-office/types";
 import { numberingOf } from "../../deck-write/numbering.ts";
@@ -51,7 +51,8 @@ export interface Where {
 export function askedLook(w: LookWork, props: LookProps, at: Where): Resolved<Asked> {
   const run: { -readonly [K in keyof RunSet]: RunSet[K] } = {};
   const para: { -readonly [K in keyof ParaSet]: ParaSet[K] } = {};
-  if (props.font !== undefined) {
+  if (props.font === null) run.latin = null;
+  else if (props.font !== undefined) {
     const f = resolveFont(w, {
       sent: props.font,
       field: `${at.field}.font`,
@@ -63,16 +64,17 @@ export function askedLook(w: LookWork, props: LookProps, at: Where): Resolved<As
     if (!f.ok) return f;
     run.latin = f.value;
   }
-  if (props.sizePt !== undefined) run.sz = Math.round(props.sizePt * 100);
+  if (props.sizePt !== undefined) run.sz = props.sizePt === null ? null : Math.round(props.sizePt * 100);
   if (props.bold !== undefined) run.b = props.bold;
   if (props.italic !== undefined) run.i = props.italic;
   if (props.underline !== undefined) run.u = props.underline;
-  if (props.color !== undefined) {
+  if (props.color === null) run.color = null;
+  else if (props.color !== undefined) {
     const c = paint(w, props.color, "color", at);
     if (!c.ok) return c;
     run.color = c.value;
   }
-  if (props.align !== undefined) para.algn = ALIGN[props.align] ?? props.align;
+  if (props.align !== undefined) para.algn = props.align === null ? null : (ALIGN[props.align] ?? props.align);
   if (props.bullet !== undefined) para.bullet = props.bullet;
   let fill: Paint | "none" | undefined;
   if (props.fill !== undefined) {

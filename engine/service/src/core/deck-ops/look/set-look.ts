@@ -2,7 +2,8 @@
 // goes on a shape or a cell (cell-fill.ts). A look that would make a paragraph differ from its class is refused with
 // would_depart, whose two calls are the class-wide change and the same call with departure: true; with departure it
 // applies. A value equal to a declared class value is written by dropping the paragraph's own, so it follows the class;
-// an op sent asSaid drops a colour its body draws the same way.
+// an op sent asSaid drops a colour its body draws the same way. A value of null drops the unit's own, and its body list
+// style's, whatever it is.
 import type { ClassLook, RefusalReason } from "@agentic-office/contracts";
 import type { AnchorId, LookProps, OpId, StyleOp } from "@agentic-office/types";
 import type { ClassInfo } from "../../pieces/classes.ts";
@@ -14,7 +15,7 @@ import { holdsRun, mismatch, pieceExpectOk, pieceLabels } from "../../deck-write
 import { wrongUnit } from "../../deck-write/target.ts";
 import { pieceBody, unitAt, type BodyLoc, type Unit } from "../../deck-write/units.ts";
 import { writeCellFill } from "./cell-fill.ts";
-import { states, type PropKey } from "./class-sites.ts";
+import { listDropped, states, type PropKey } from "./class-sites.ts";
 import { askedLook, departsFrom, setValues, type Asked } from "./look-props.ts";
 import { paragraphUnit, writeParagraph } from "./paragraphs.ts";
 import { drawnOn } from "./resolve.ts";
@@ -202,6 +203,18 @@ function bodyDrawn(w: LookWork, set: LookSet, loc: BodyLoc, p: number): LookSet 
   return body === drawnOn(w, loc.slide, c) ? { ...set, run: { ...set.run, color: null } } : set;
 }
 
+/** The values an op takes off, dropped from the body's own list style too; false where that states none of them. */
+function takenOff(w: LookWork, loc: BodyLoc, p: number, asked: LookSet): boolean {
+  const level = loc.body.paragraphs[p]?.level ?? 1;
+  return Object.keys(KEYS)
+    .map((prop) => {
+      const set = pick(asked, prop as keyof ClassLook);
+      const [key, value] = Object.entries({ ...set.run, ...set.para })[0] ?? [];
+      return value === null && listDropped(w, loc, level, key as PropKey, set);
+    })
+    .includes(true);
+}
+
 /** The one property of a set, as a set. */
 export function pick(set: LookSet, prop: keyof ClassLook): LookSet {
   const k = KEYS[prop];
@@ -288,6 +301,7 @@ export function anchorLook(
     const classed = forParagraph(own, cls, loc, p);
     const set = op.asSaid ? bodyDrawn(w, classed, loc, p) : classed;
     if (writeParagraph(w, loc, p, set, id, runs)) wrote = true;
+    if (takenOff(w, loc, p, own)) wrote = true;
     const look = setValues(op.asSaid ? set : own);
     if (Object.keys(look).length > 0) w.wants.push({ op: id, anchor: unit.anchor, look });
   }

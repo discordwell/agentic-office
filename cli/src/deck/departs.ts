@@ -40,6 +40,7 @@ import { langsOf, languagesLine } from "./languages.ts";
 import { masterFacts, NO_MASTERS } from "./master-facts.ts";
 import { sizeFacts } from "./text-size.ts";
 import { NO_TITLE, titleless } from "./titleless.ts";
+import { sizesGiven } from "./own-looks.ts";
 import { usualBack, usualLine, usualOf, type UsualBack } from "./usual-colours.ts";
 
 /** The ⚑ kinds of words past their box. */
@@ -157,6 +158,8 @@ export interface Departed extends LaidWith {
   readonly x: FolderDeck;
   /** How far past its box the words of each piece that overflows run, by its anchor: ao open keeps it. */
   readonly overs: OversAtOpen;
+  /** The sizes its layout gives a piece's words, by its anchor (own-looks.ts). */
+  readonly sizes: ReadonlyMap<string, readonly number[]>;
 }
 
 /** The projection alone, of a file whose model does not read. */
@@ -165,6 +168,7 @@ const bare = (x: DeckProjection): Departed => ({
   deckLines: [],
   bands: new Map(),
   overs: new Map(),
+  sizes: new Map(),
   usualBacks: new Map(),
   masters: NO_MASTERS,
 });
@@ -328,11 +332,7 @@ export function withDepartures(
       ...(backs.size === 0 ? {} : { backs }),
     };
   };
-  const deckLines = [
-    languagesLine(deck.model, xml),
-    ...facesLine(deck.model),
-    ...(most === null ? [] : [usualLine(most)]),
-  ];
+  const deckLines = [languagesLine(deck.model, xml), ...facesLine(deck.model), ...(most === null ? [] : [usualLine(most)])];
   const bands = new Map(
     fits.flatMap((sf, i) => {
       const [band, anchor] = [sf === null ? null : emptyBands(deck.model, sf), x.slides[i]?.anchor];
@@ -348,7 +348,8 @@ export function withDepartures(
     places: x.header.places,
   }));
   const overs = new Map(over.map((v) => [v.anchor, overNow(v, still.has(v))] as const));
-  return { x: { ...x, slides }, deckLines, bands, overs, usualBacks, masters: masterFacts(deck.model, { fits, anchorOf, doc: opened.doc }) };
+  const masters = masterFacts(deck.model, { fits, anchorOf, doc: opened.doc });
+  return { x: { ...x, slides }, deckLines, bands, overs, sizes: sizesGiven(deck.model, fits, anchorOf), usualBacks, masters };
 }
 
 /** An image part, a PNG or a JPEG, read once a deck for its mean colours: a master's picture is behind every slide. */

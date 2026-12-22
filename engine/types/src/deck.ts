@@ -242,16 +242,17 @@ export interface AddPicture {
   readonly box: Box | null;
 }
 /** Colours are a ColorRef, written as sent, or six hex digits. */
+/** A font, size, colour or alignment of null takes the unit's own off, so its layout's shows again. */
 export interface LookProps {
   /** "+heading", "+body", or a face the deck uses. */
-  readonly font?: string;
-  readonly sizePt?: number;
+  readonly font?: string | null;
+  readonly sizePt?: number | null;
   readonly bold?: boolean;
   readonly italic?: boolean;
   readonly underline?: boolean;
-  readonly color?: string;
+  readonly color?: string | null;
   readonly fill?: string | null;
-  readonly align?: "left" | "center" | "right" | "justify";
+  readonly align?: "left" | "center" | "right" | "justify" | null;
   /** A bullet character, "none", or the number the paragraph's list starts with: "1.", "1)", "a." or "a)". */
   readonly bullet?: string;
 }
