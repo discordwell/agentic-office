@@ -7,9 +7,9 @@ export interface OldFile {
   /** What a person calls it: "a Word 97 to 2003 file". */
   readonly what: string;
   /** The ending of the file ao makes from it. */
-  readonly to: ".docx" | ".xlsx";
+  readonly to: ".docx" | ".xlsx" | ".pptx";
   /** The program that opens it, which saves a copy without its password. */
-  readonly program: "Word" | "Excel" | "LibreOffice" | "Word or LibreOffice";
+  readonly program: "Word" | "Excel" | "PowerPoint" | "LibreOffice" | "Word or LibreOffice";
 }
 
 const OLD: Readonly<Record<string, OldFile>> = {
@@ -18,8 +18,10 @@ const OLD: Readonly<Record<string, OldFile>> = {
   ".odt": { what: "an OpenDocument text", to: ".docx", program: "LibreOffice" },
   ".xls": { what: "an Excel 97 to 2003 workbook", to: ".xlsx", program: "Excel" },
   ".ods": { what: "an OpenDocument spreadsheet", to: ".xlsx", program: "LibreOffice" },
+  ".ppt": { what: "a PowerPoint 97 to 2003 deck", to: ".pptx", program: "PowerPoint" },
+  ".odp": { what: "an OpenDocument presentation", to: ".pptx", program: "LibreOffice" },
 };
-export const MADE: Readonly<Record<OldFile["to"], string>> = { ".docx": "a Word file", ".xlsx": "a workbook" };
+export const MADE: Readonly<Record<OldFile["to"], string>> = { ".docx": "a Word file", ".xlsx": "a workbook", ".pptx": "a deck" };
 
 /** What an old file is by its name's ending, or null for any other. */
 export function oldFile(path: string): OldFile | null {

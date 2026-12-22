@@ -5,6 +5,7 @@ import type { AddressInfo } from "node:net";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { gunzipSync } from "node:zlib";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it } from "vitest";
 import { sofficeOf } from "@agentic-office/host/soffice";
 import { runAo } from "./cli.ts";
@@ -53,6 +54,16 @@ it.each(["tides.xls", "tides.ods"])("makes a workbook of %s that holds all of it
     "Counted in both files and the same: 3 sheets, 39 cells, 9 formulas with what they show, 1 note, 1 picture, 1 chart, 3 words in text boxes and shapes, 1 name.",
   );
   // One formula is today's date, which LibreOffice works out anew: no fault.
+  expect(said.exit).toBe(0);
+});
+
+it.each(["mooring.ppt", "mooring.odp"])("makes a deck of %s that holds all of it", async (name) => {
+  const bytes = name.endsWith(".ppt") ? new Uint8Array(gunzipSync(old(`${name}.gz`))) : old(name);
+  const source = written(name, bytes);
+  const said = await runAo(["new", join(dirname(source), "made.pptx"), "--from", source], env);
+  expect(said.text).toContain(
+    "Counted in both files and the same: 3 slides (1 hidden), 28 words on them, 9 words of notes, 1 table, 1 picture, 1 comment.",
+  );
   expect(said.exit).toBe(0);
 });
 

@@ -4,11 +4,16 @@ import type { OpenDocument } from "@agentic-office/contracts";
 import { DEFAULT_LIMITS, openPackage, partXml, type PackageKind } from "../../core/opc/index.ts";
 import { bookCompared } from "./book-said.ts";
 import type { BookStands } from "./book-types.ts";
+import { deckCompared } from "./deck-said.ts";
+import type { DeckStands } from "./deck-types.ts";
 import { docStands } from "./doc.ts";
 import { docxStands } from "./docx.ts";
 import type { OldForm } from "./form.ts";
+import { odpStands } from "./odp.ts";
 import { odsStands } from "./ods.ts";
 import { odtStands } from "./odt.ts";
+import { pptStands } from "./ppt.ts";
+import { pptxStands } from "./pptx.ts";
 import { rtfStands } from "./rtf.ts";
 import { docCompared, type Compared } from "./said.ts";
 import type { DocStands, OldRead } from "./types.ts";
@@ -58,12 +63,15 @@ function held<T>(
 
 const document = (read: (bytes: Uint8Array) => OldRead<DocStands>) => held("wordprocessing", read, docxStands, docCompared);
 const workbook = (read: (bytes: Uint8Array) => OldRead<BookStands>) => held("spreadsheet", read, xlsxStands, bookCompared);
+const deck = (read: (bytes: Uint8Array) => OldRead<DeckStands>) => held("presentation", read, pptxStands, deckCompared);
 const READERS: Partial<Record<OldForm, (bytes: Uint8Array) => OldHeld>> = {
   doc: document(docStands),
   odt: document(odtStands),
   rtf: document(rtfStands),
   xls: workbook(xlsStands),
   ods: workbook(odsStands),
+  ppt: deck(pptStands),
+  odp: deck(odpStands),
 };
 
 /** Reads an old file by its form; a file whose own bytes make a reader stop is unread, not a fault of the call. */

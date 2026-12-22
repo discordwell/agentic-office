@@ -5,7 +5,7 @@
 // folder of their own. The receipt starts with the page count, then says where each run of pages came from, what
 // was drawn and by what, and what came with the pages or could not.
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { basename, extname } from "node:path";
+import { basename } from "node:path";
 import type { PrintSettings } from "@agentic-office/types";
 import type { Brought } from "@agentic-office/service/ao/pdf";
 import { pastLimit, pdfFrom } from "@agentic-office/service/core/pdf/pages";
@@ -20,9 +20,6 @@ import { drawnFrom, drawnLines, drawnWhat, paperOf } from "./drawn-receipt.ts";
 import { countLine, madeLines } from "./pages-receipt.ts";
 import { pdfOpen } from "./verbs.ts";
 
-const LEGACY: Readonly<Record<string, string>> = {
-  ".ppt": "a PowerPoint 97 deck",
-};
 const PROGRAM = { deck: "PowerPoint", workbook: "Excel", word: "Word" } as const;
 
 const isPdfBytes = (bytes: Uint8Array): boolean =>
@@ -52,9 +49,6 @@ function sourceOf(arg: string): Source | string {
   const old = oldFile(path);
   if (old !== null)
     return `ao: ${name} is ${old.what}, which ao does not draw as pages: nothing was made. Make ${MADE[old.to]} from it first, ${makeLine(path, old)}, and give that file.`;
-  const legacy = LEGACY[extname(path).toLowerCase()];
-  if (legacy !== undefined)
-    return `ao: ${name} is ${legacy}, which ao does not draw: nothing was made. Save it as .docx, .xlsx or .pptx, or as a PDF, and give that file.`;
   const bytes = new Uint8Array(readFileSync(path));
   const kind = printKind(name);
   if (kind !== null) {

@@ -14,4 +14,8 @@ to "docx:MS Word 2007 XML" winch.doc
 to "xls:MS Excel 97" tides.fods
 to ods tides.fods
 to xlsx tides.xls
+to "ppt:MS PowerPoint 97" mooring.fodp
+to odp mooring.fodp
+to pptx mooring.ppt
+gzip -9 -n -f mooring.ppt
 rm -r "$dir"

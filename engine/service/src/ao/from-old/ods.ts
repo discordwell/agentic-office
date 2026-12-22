@@ -2,7 +2,7 @@
 // pictures, charts, text boxes and names. Cells and rows alike are written once with how often they stand there.
 import type { CellValue, ErrorValue } from "@agentic-office/contracts";
 import { isOwnName, place, type BookCell, type BookSheet, type BookStands } from "./book-types.ts";
-import { odfParts } from "./odf.ts";
+import { isElsewhere, odfParts, UNSHOWN } from "./odf.ts";
 import type { OldRead } from "./types.ts";
 import { walkXml } from "./walk.ts";
 import { wordsIn } from "./words.ts";
@@ -12,7 +12,7 @@ type Attr = (name: string) => string | undefined;
 const DAY_MS = 86_400_000;
 const ERROR = /^#(?:NULL!|DIV\/0!|VALUE!|REF!|NAME\?|NUM!|N\/A)$/u;
 const isError = (s: string): s is ErrorValue => ERROR.test(s);
-const PASSED = new Set(["dc:creator", "dc:date", "meta:creator-initials", "loext:sender-initials", "office:binary-data", "svg:title", "svg:desc", "office:forms", "table:tracked-changes"]);
+const PASSED = new Set([...UNSHOWN, "table:tracked-changes"]);
 /** A drawing's kinds that hold words of their own. */
 const SHAPE = /^draw:(?:text-box|custom-shape|rect|ellipse|line|polygon|path)$/u;
 
@@ -90,7 +90,7 @@ class OdsReader {
     if (PASSED.has(name)) return false;
     const times = (of: string): number => Number(attr(`table:number-${of}-repeated`) ?? 1);
     if (name === "table:table") this.#table(attr);
-    else if (name === "table:table-source") [this.#sheet] = [null, this.sheets.pop()];
+    else if (name === "table:table-source") this.#isCopy();
     else if (name === "table:table-row") [this.#row, this.#rowTimes, this.#col, this.#held] = [this.#row + this.#rowTimes, times("rows"), 0, []];
     else if (name === "table:table-cell" || name === "table:covered-table-cell")
       this.#cell = { attr, times: times("columns"), lines: [], note: null };
@@ -106,6 +106,12 @@ class OdsReader {
   #name(attr: Attr): void {
     const [name, use] = [attr("table:name") ?? "", attr("table:range-usable-as") ?? ""];
     if (!isOwnName(name) && !use.split(" ").includes("hidden")) this.names.push(name.toLowerCase());
+  }
+
+  /** The sheet begun last is a copy the file keeps of another file's. */
+  #isCopy(): void {
+    this.sheets.pop();
+    this.#sheet = null;
   }
 
   #table(attr: Attr): void {
@@ -125,7 +131,7 @@ class OdsReader {
     }
     if (name === "draw:image" && ++this.#framed === 1) {
       this.pictures++;
-      if (/^[a-z][a-z0-9+.-]+:/iu.test(attr("xlink:href") ?? "")) this.linked++;
+      if (isElsewhere(attr("xlink:href"))) this.linked++;
     }
     return true;
   }

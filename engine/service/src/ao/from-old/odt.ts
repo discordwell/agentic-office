@@ -3,23 +3,16 @@
 // insertion's between two marks.
 import { DocTally } from "./doc-tally.ts";
 import { Fields } from "./fields.ts";
-import { odfParts } from "./odf.ts";
+import { isElsewhere, odfParts, UNSHOWN } from "./odf.ts";
 import type { DocStands, OldRead, Story } from "./types.ts";
 import { walkXml } from "./walk.ts";
 
-/** Holds no words a reader sees in the text: a note's own number, a comment's author, a form, a picture's title. */
+/** Holds no words a reader sees in the text: a note's own number, a change's author, a number drawn anew. */
 const PASSED = new Set([
+  ...UNSHOWN,
   "text:note-citation",
-  "dc:creator",
-  "dc:date",
-  "meta:creator-initials",
-  "loext:sender-initials",
-  "office:forms",
   "office:scripts",
-  "office:binary-data",
   "office:change-info",
-  "svg:title",
-  "svg:desc",
   "text:sequence-decls",
   "text:page-number",
   "text:page-count",
@@ -76,7 +69,7 @@ function storiesInto(tally: DocTally, xml: string, headers: boolean): boolean {
       // A frame may hold one picture in two forms, the second for a program that cannot draw the first.
       if (name === "draw:image" && stories.length > 0 && ++framed === 1) {
         tally.things.pictures++;
-        if (/^[a-z][a-z0-9+.-]+:/iu.test(attr("xlink:href") ?? "")) tally.linked++;
+        if (isElsewhere(attr("xlink:href"))) tally.linked++;
       }
       if (name === "text:changed-region") region = attr("text:id") ?? attr("xml:id") ?? "";
       if (name === "text:insertion") inserts.add(region);

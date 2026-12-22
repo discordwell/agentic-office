@@ -1,4 +1,4 @@
-// ao new <file.docx> --from <old.doc>, <file.xlsx> --from <old.xls>: a file of today's form made from one of an older or a neighbouring form by
+// ao new <file.docx> --from <old.doc>, <file.xlsx> --from <old.xls>, <file.pptx> --from <old.ppt>: a file of today's form made from one of an older or a neighbouring form by
 // LibreOffice, in a profile of its own that runs no macro and reaches no server. LibreOffice's word that it converted
 // the file is no proof, so ao counts what stands in both by readers of its own and names what the new file lacks. The
 // old file is read, never written.
@@ -8,6 +8,7 @@ import { formOf, oldHeld, writtenBy, type Compared, type OldHeld } from "@agenti
 import { DEFAULT_LIMITS, openPackage, packageKind } from "@agentic-office/service/core";
 import { ooxmlConverter, ooxmlWhenFree } from "@agentic-office/service/render";
 import { aoHost } from "@agentic-office/host/host";
+import { deckOpen } from "./deck/verbs.ts";
 import { limitOf, type Limit } from "./limit.ts";
 import { MADE, makeLine, oldFile, type OldFile } from "./old-forms.ts";
 import { aoOpen, type Asked, type Said } from "./verbs.ts";
@@ -21,6 +22,11 @@ const MAKES = {
     format: "xlsx",
     kind: "spreadsheet",
     open: (file: string, asked: Asked, env: NodeJS.ProcessEnv) => xlsxOpen(file, asked.author, false, env),
+  },
+  ".pptx": {
+    format: "pptx",
+    kind: "presentation",
+    open: (file: string, asked: Asked, env: NodeJS.ProcessEnv) => deckOpen(file, asked.author, false, env),
   },
 } as const;
 

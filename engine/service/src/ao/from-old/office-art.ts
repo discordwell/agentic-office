@@ -29,17 +29,21 @@ export function* everyRecord(view: DataView, at: number, end: number): Generator
   }
 }
 
-const PROPERTIES = 0xf00b;
+/** The records that hold a shape's properties: its own, and two that go on where the first has no room for them. */
+const PROPERTIES = new Set([0xf00b, 0xf121, 0xf122]);
 /** pib: the number of the picture a shape shows; its value's top bits say how it is kept. */
 const PICTURE = 0x0104;
 
-/** Whether a shape's property record names a picture. */
-export function showsPicture(view: DataView, r: ArtRecord): boolean {
-  if (r.type !== PROPERTIES) return false;
+/** The value a shape's property record gives a property, or null for a record that does not set it. */
+export function propertyOf(view: DataView, r: ArtRecord, property: number): number | null {
+  if (!PROPERTIES.has(r.type)) return null;
   for (let k = 0; k < r.instance && r.at + 6 * k + 6 <= r.end; k++)
-    if ((view.getUint16(r.at + 6 * k, true) & 0x3fff) === PICTURE) return view.getUint32(r.at + 6 * k + 2, true) !== 0;
-  return false;
+    if ((view.getUint16(r.at + 6 * k, true) & 0x3fff) === property) return view.getUint32(r.at + 6 * k + 2, true);
+  return null;
 }
+
+/** Whether a shape's property record names a picture. */
+export const showsPicture = (view: DataView, r: ArtRecord): boolean => (propertyOf(view, r, PICTURE) ?? 0) !== 0;
 
 /** How many shapes in the records from `at` to `end` are pictures. */
 export function picturesIn(view: DataView, at: number, end: number): number {

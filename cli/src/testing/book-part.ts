@@ -1,4 +1,4 @@
-// A workbook with one part's text changed, for what the workbook writer has no field for. Test code only.
+// A workbook or a deck with one part's text changed, for what the workbook writer has no field for. Test code only.
 import {
   DEFAULT_LIMITS,
   openPackage,
@@ -10,7 +10,7 @@ import {
 
 /** The file with the first `from` of the part named `name` ("xl/styles.xml") written as `to`. */
 export function withPart(bytes: Uint8Array, name: string, from: string, to: string): Uint8Array {
-  const opened = openPackage(bytes, DEFAULT_LIMITS, ["spreadsheet"]);
+  const opened = openPackage(bytes, DEFAULT_LIMITS, ["spreadsheet", "presentation"]);
   if (!opened.ok) throw new Error(opened.refusal.detail);
   const part = packageParts(opened.doc).find((p) => p.name === `/${name}`)?.name;
   const read = part === undefined ? undefined : partXml(opened.doc, part);
