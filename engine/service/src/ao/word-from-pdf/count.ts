@@ -82,11 +82,9 @@ const plain = (s: string): string =>
     .replace(/[\u201c\u201d\u201e\u2033]/gu, '"');
 
 /** What a word is known by: a bracket's side, the order of letters that run left and a stop's side of a number among them are a PDF's maker's own. */
-const key = (w: string): string => {
-  const sideless = w.replace(/[()[\]{}<>]/gu, "|");
-  if ([...w].some(runsLeft)) return [...sideless].sort().join("");
-  return sideless.replace(/^([.,:;!?|]+)(\P{L}*)$/u, "$2$1");
-};
+const key = (w: string): string => ([...w].some(runsLeft) ? [...sideless(w)].sort().join("") : stopLast(sideless(w)));
+const sideless = (w: string): string => w.replace(/[()[\]{}<>]/gu, "|");
+const stopLast = (w: string): string => w.replace(/^([.,:;!?|]+)(\P{L}*)$/u, "$2$1");
 
 const wordsIn = (s: string): string[] => plain(s).split(/\s+/u).filter((w) => w !== "");
 
@@ -212,12 +210,12 @@ export function lostWords(count: Count, file: Uint8Array, numbers: readonly stri
   const parted = partedIn(missing, inFile.body);
   // One word on the page may be two in the file, or two one: a word a line's end cuts, its hyphen there or not, a figure
   // and its raised mark.
-  let spare = without(held, words).join("");
+  let spare = sideless(without(held, words).join(""));
   const lost = missing
     .sort((a, b) => b.length - a.length)
     .filter((w) => {
       if (parted.has(w)) return true;
-      const as = [w, w.replace(/(\p{L})-$/u, "$1")].find((x) => spare.includes(x));
+      const as = [w, w.replace(/(\p{L})-$/u, "$1"), stopLast(w)].map(sideless).find((x) => spare.includes(x));
       if (as !== undefined) spare = spare.replace(as, () => "\u0000");
       return as === undefined;
     });

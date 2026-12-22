@@ -9,6 +9,8 @@ export interface Drawn {
   readonly ch: string;
   readonly x0: number;
   readonly x1: number;
+  /** How far it stands over the line, as a note's number does; absent: on it. */
+  readonly rise?: number;
 }
 
 const LETTER = /\p{L}/u;
@@ -59,13 +61,15 @@ function clustersOf<T extends Drawn>(glyphs: readonly T[]): Cluster<T>[] {
 function numberEnd(cs: readonly Cluster<Drawn>[], k: number, arabic: boolean): number {
   const ch = (i: number): string => cs[i]?.glyphs[0]?.ch ?? "";
   let end = k + 1;
+  const level = (i: number): number => cs[i]?.glyphs[0]?.rise ?? 0;
   for (;;) {
+    if (cs[end]?.kind !== "digit" ? cs[end + 1]?.kind === "digit" && level(end + 1) !== level(k) : level(end) !== level(k)) break;
     const inner = IN_NUMBER.test(ch(end)) && !(arabic && !/[.,:/]/u.test(ch(end)));
     if (cs[end]?.kind === "digit") end += 1;
     else if (inner && cs[end + 1]?.kind === "digit") end += 2;
     else break;
   }
-  while (!arabic && BY_NUMBER.test(ch(end))) end += 1;
+  while (!arabic && level(end) === level(k) && BY_NUMBER.test(ch(end))) end += 1;
   return end;
 }
 
@@ -98,7 +102,7 @@ const OPENS = "([{<\u00ab";
 const CLOSES = ")]}>\u00bb";
 
 /**
- * Brackets among letters that run left, each as it opens or closes: a PDF names the shape it draws, or the bracket it
+ * Brackets among or beside letters that run left, each as it opens or closes: a PDF names the shape it draws, or the bracket it
  * stands for. One after a space or first is an opening one, one before a space, a stop or last a closing one, and
  * between two letters it closes what is open.
  */
@@ -131,16 +135,18 @@ export function inOrder<T extends Drawn>(glyphs: readonly T[], left: boolean): T
     }
     return bracketsTurned(out);
   }
-  const out: T[] = [];
+  const out: { g: T; own: boolean }[] = [];
   for (let k = 0; k < cs.length; ) {
     let end = k + 1;
     if (cs[k]?.kind === "left")
       for (let j = end; j < cs.length && cs[j]?.kind !== "right"; j++) if (cs[j]?.kind === "left") end = j + 1;
     const run = cs.slice(k, end).flatMap((c) => (c.kind === "left" ? unturned(c.glyphs) : [...c.glyphs]));
-    out.push(...(cs[k]?.kind === "left" ? inOrder(run, true) : run));
+    const beside = [cs[k - 1], cs[end]].some((c) => c?.kind === "left");
+    if (cs[k]?.kind === "left") out.push(...inOrder(run, true).map((g) => ({ g, own: false })));
+    else out.push(...run.map((g) => ({ g, own: beside })));
     k = end;
   }
-  return out;
+  return bracketsTurned(out);
 }
 
 /** A cluster's glyphs as they came, to be read again. */

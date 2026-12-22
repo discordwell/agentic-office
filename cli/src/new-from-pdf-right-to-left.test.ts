@@ -75,6 +75,20 @@ it("a full stop drawn in one piece with the blank before its word stands right a
   expect(paragraphs(xml).map((p) => p.text)).toEqual(["השער נסגר היום.", "הסירה נסגר היום.", "המזח נסגר היום."]);
 });
 
+it("a colon drawn apart, a note's number after a time and a Hebrew word in brackets in an English line are read as printed", async () => {
+  const w = widthInAny;
+  // As LibreOffice writes two words in one piece, from the left, with a step over what another font draws between them.
+  const drawn = (word: string): string => `<${[...word].reverse().map((c) => c.charCodeAt(0).toString(16).padStart(4, "0")).join("")}>`;
+  const signed = `BT /U 11 Tf ${540 - w("חתימה: דנה")} ${792 - 90} Td [${drawn("דנה")} -550 ${drawn("חתימה")}] TJ ET`;
+  const { xml } = await made([
+    [inAny(540 - w("חתימה:"), 90, ":"), signed],
+    [fromRight(540, 90, ["נסגר בשעה ", "18:00", "."]), inAny(540 - w("נסגר בשעה 18:00.") - w("1", 7), 86, "1", 7)],
+    [inAny(72, 90, "The gate ("), fromRight(72 + w("The gate (שער"), 90, ["שער"]), inAny(72 + w("The gate (שער"), 90, ") closes at six.")],
+  ]);
+  const said = paragraphs(xml).map((p) => p.text).join(" ");
+  for (const text of ["חתימה: דנה", "נסגר בשעה 18:00.\u200f1", "The gate (שער) closes at six."]) expect(said).toContain(text);
+});
+
 it("a Hebrew word in an English line, and an Arabic paragraph on an English page, are each read in their own way", async () => {
   const before = "The word for peace is ";
   const { xml, styles } = await made([

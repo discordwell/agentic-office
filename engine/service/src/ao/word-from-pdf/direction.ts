@@ -27,7 +27,7 @@ function glyphsOf(line: TextLine): Glyph[] {
   const put = (ch: string, k: number, span: TextSpan | null, x0: number, x1: number): void => {
     const hidden = line.covered.some((c) => k >= c.from && k < c.to);
     // A letter's form for its place in a word, as some fonts name it, is the letter; one sign may stand for two.
-    for (const c of /[\ufb1d-\ufdff\ufe70-\ufefc]/u.test(ch) ? ch.normalize("NFKC") : [ch]) out.push({ ch: c, span, hidden, x0, x1 });
+    for (const c of /[\ufb1d-\ufdff\ufe70-\ufefc]/u.test(ch) ? ch.normalize("NFKC") : [ch]) out.push({ ch: c, span, hidden, x0, x1, rise: span?.rise ?? 0 });
   };
   let i = 0;
   let x = line.rect.x0;

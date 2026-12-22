@@ -72,12 +72,16 @@ const withBidi = (p: string, bidi: string, mark: boolean): string =>
     return rPr === null ? placed(inner, set, /<w:(?:sectPr|pPrChange)\b/u) : inner.replace(rPr[0], () => set);
   });
 
+/** A note's raised number after a figure and its stop, which with them would be read as one number from the left. */
+const RAISED = /(\d[.,:]<\/w:t><\/w:r><w:r><w:rPr>(?:(?!<\/w:rPr>).)*<w:vertAlign w:val="superscript"\/>(?:(?!<\/w:rPr>).)*<\/w:rPr><w:t(?: [^>]*)?>)(?=\d)/gsu;
+
 /** One paragraph, in a table's cell or not, of a file mostly of words that run left (`most`) or not. */
 function paragraphSet(p: string, cell: boolean, most: boolean): string {
   const text = textOf(p);
   const whole = leftward(text, most) && /\S/u.test(text);
   const own = letterCounts(text);
-  const runs = own.left > 0 || most ? runsSet(p, whole, most ? '<w:rtl w:val="0"/>' : "") : p;
+  const set = own.left > 0 || most ? runsSet(p, whole, most ? '<w:rtl w:val="0"/>' : "") : p;
+  const runs = whole ? set.replace(RAISED, "$1\u200f") : set;
   if (most) return whole || cell || own.right === 0 ? withBidi(runs, "", whole) : withBidi(runs, '<w:bidi w:val="0"/>', false);
   if (!whole) return runs;
   if (!cell) return withBidi(runs, "<w:bidi/>", true);

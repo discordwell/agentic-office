@@ -11,13 +11,15 @@ export const isSpace = (ch: string): boolean => /^\s*$/u.test(ch);
 export const isGenerated = (c: EngineChar): boolean => c.obj === -1 && c.mode === -1;
 
 /**
- * Whether the content draws a blank between two neighbours, one of them a letter that runs to the left: PDFium's order
- * goes from the right letter to the left one there, and round a number, so the blank is next to either.
+ * Whether the content draws a blank between two neighbours, one of them a letter that runs to the left or beside one:
+ * PDFium's order goes from the right letter to the left one there, and round a number or a bracket, so the blank is
+ * next to either. One with no width marks the step between two words, where a colon drawn apart can stand too.
  */
 function blankBetween(a: PlacedChar, b: PlacedChar, all: readonly EngineChar[]): boolean {
+  const narrow = b.from - a.to < 0.2 * Math.max(a.c.size, b.c.size);
   return [a.i - 1, a.i + 1, b.i - 1, b.i + 1].some((k) => {
     const c = all[k];
-    if (c === undefined || c.ch !== " " || isGenerated(c)) return false;
+    if (c === undefined || c.ch !== " " || isGenerated(c) || (narrow && c.rect.x1 <= c.rect.x0)) return false;
     const mid = (c.rect.x0 + c.rect.x1) / 2;
     return a.dir === 0 && mid > a.to - 1 && mid < b.from + 1;
   });
@@ -38,6 +40,8 @@ export function spaced(a: PlacedChar, b: PlacedChar, all: readonly EngineChar[])
     if (generated || blankBetween(a, b, all)) return true;
     return b.from - a.to > (next ? 0.8 : SPACE_GAP_EM) * Math.max(a.c.size, b.c.size);
   }
+  if (all.slice(Math.max(0, Math.min(a.i, b.i) - 2), Math.max(a.i, b.i) + 3).some((c) => runsLeft(c.ch)) && blankBetween(a, b, all))
+    return true;
   // PDFium ends a line where a script leaves the baseline or the words go back to it: no space.
   const script = scriptOf(a, b) || scriptOf(b, a);
   if (step >= 1 && step <= 3 && !(script && all.slice(a.i + 1, b.i).every((c) => /^[\r\n]$/u.test(c.ch)))) {
