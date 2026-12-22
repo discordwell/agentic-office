@@ -17,7 +17,7 @@ import type {
 import type { AnchorId, CallId, DocOp, DraftRev, FileId } from "@agentic-office/types";
 import { hasPending, lineOf, mintedOf, resolved, type FolderPlan } from "../docx/plan/index.ts";
 import { markupIn } from "../../core/ops/text.ts";
-import { STYLES_FILE } from "../docx/diff/index.ts";
+import { pastLimit, STYLES_FILE } from "../docx/diff/index.ts";
 import { END_LINE } from "../docx/parse/line.ts";
 import { coreProblem } from "./problems.ts";
 import { styleAsText } from "./unknown-style.ts";
@@ -175,12 +175,18 @@ function styledAt(
   return row === undefined ? undefined : { ...row, line: row.line - 1 };
 }
 
+/** The line of the new block an operation names, "@3.1" for the second of its change's. */
+function lineOfNew(change: Extract<FolderChange, { c: "inserted" }>, op?: DocOp): LineAt | undefined {
+  const k = /^@\d+\.(\d+)$/u.exec(op === undefined ? "" : (targets(op)[0] ?? ""))?.[1];
+  return k === undefined ? undefined : change.at[Number(k)];
+}
+
 /**
  * The line a refusal names: of new lines that go in together, the one whose text holds the markup refused or whose
- * [ ] names the style refused; of lines deleted together, the one whose block the core refused; of a table's cells,
- * the row line of the cell refused.
+ * [ ] names the style refused, or that `op`, the operation refused, is of; of lines deleted together, the one whose
+ * block the core refused; of a table's cells, the row line of the cell refused.
  */
-function refusedLine(change: FolderChange, reason: RefusalReason): LineAt {
+function refusedLine(change: FolderChange, reason: RefusalReason, op?: DocOp): LineAt {
   const cell = cellIndex(change, reason);
   const row = cell === null || change.c !== "format" ? undefined : change.cellsAt?.[cell];
   if (row !== undefined) return row;
@@ -196,15 +202,15 @@ function refusedLine(change: FolderChange, reason: RefusalReason): LineAt {
               (b) => b.text !== undefined && markupIn(b.text, 0, "", true, "") !== null,
             )
           ]
-        : styledAt(change, reason);
+        : (styledAt(change, reason) ?? lineOfNew(change, op));
     if (at !== undefined) return at;
   }
   return lineOf(change);
 }
 
-function problemOf(f: Lines, reason: RefusalReason, c: number): FolderProblem {
+function problemOf(f: Lines, reason: RefusalReason, c: number, refused?: DocOp): FolderProblem {
   const change = f.changes[c];
-  const at = change === undefined ? null : refusedLine(change, reason);
+  const at = change === undefined ? null : refusedLine(change, reason, refused);
   // A deleted line's place is the base's: the agent's file holds another line there, or none.
   const wrote =
     at === null || change?.c === "deleted"
@@ -309,6 +315,12 @@ const takenBefore = (reason: RefusalReason, results: readonly (Applied | Refused
       (r.decisions ?? []).some((d) => [d.key, ...d.with].some((key) => key === reason.key)),
   );
 
+/** A measure past what an operation takes, as the refusal of its input (diff/measure.ts). */
+const measureReason = (past: NonNullable<ReturnType<typeof pastLimit>>): RefusalReason => ({
+  code: "invalid_input",
+  issues: [{ path: "", problem: past.said, expected: past.takes, didYouMean: null }],
+});
+
 /**
  * Every core refusal of the plan, each as a problem on its change's line, and the changes they refuse or take out;
  * `done`: each operation already in effect, by its change.
@@ -322,11 +334,24 @@ export async function trialOf(
   readonly out: ReadonlySet<number>;
   readonly done: readonly { readonly change: number; readonly op: DocOp }[];
 }> {
-  let left = plan;
   const problems: FolderProblem[] = [];
   const refused = new Set<number>();
   const out = new Set<number>();
   const done: { readonly change: number; readonly op: DocOp }[] = [];
+  const refuse = (c: number, reason: RefusalReason, op?: DocOp): void => {
+    refused.add(c);
+    problems.push(problemOf(f, reason, c, op));
+    for (const x of f.together?.(c) ?? [c]) out.add(x);
+  };
+  const without = (p: Planned): Planned => ({
+    ...p,
+    placed: p.placed.filter((x) => !out.has(x.change) && !refused.has(x.change)),
+  });
+  for (const x of plan.placed) {
+    const past = refused.has(x.change) ? null : pastLimit(x.op);
+    if (past !== null) refuse(x.change, measureReason(past), x.op);
+  }
+  let left = without(plan);
   for (let n = 0; n < TRIES;) {
     const batches = batchesOf(left);
     if (batches.length === 0) break;
@@ -351,12 +376,8 @@ export async function trialOf(
     const hit = new Set(
       js.length === 0 ? placed.map((x) => x.change) : js.map((j) => placed[j]?.change ?? -1),
     );
-    for (const c of hit) {
-      refused.add(c);
-      problems.push(problemOf(f, r.reason, c));
-      for (const x of f.together?.(c) ?? [c]) out.add(x);
-    }
-    left = { ...left, placed: left.placed.filter((x) => !out.has(x.change) && !hit.has(x.change)) };
+    for (const c of hit) refuse(c, r.reason);
+    left = without(left);
   }
   return { problems, refused, out, done };
 }
