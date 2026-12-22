@@ -7,7 +7,7 @@ export {
   printEstimate,
   type PrintEstimate,
 } from "./estimate.ts";
-export { printArea } from "./extent.ts";
+export { printArea, runsTo } from "./extent.ts";
 export { columnPoints, textPoints } from "./measure.ts";
 export { pageChanges, pageRead, pageSaid, pagesRead } from "./page-words.ts";
 export { printPagesOf } from "./pages.ts";

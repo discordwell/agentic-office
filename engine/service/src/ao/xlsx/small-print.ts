@@ -1,7 +1,8 @@
 // A sheet one page wide that prints too small to read, in a receipt's words: what sets its width, and the lines that
 // make it print larger, with the scale the sheet comes to once they are written. Where one text cut into lines down its
 // column does it, the sheet's print line has said so (core/printing splitText), and the flag leads there. Else, in this
-// order, as far as each is needed: a chart that widens the page goes under the cells (chart-room.ts, which also keeps
+// order, as far as each is needed: a list with something beside it past an empty column prints alone (list-alone.ts), and
+// what prints both is said after it; a chart that widens the page goes under the cells (chart-room.ts, which also keeps
 // each other step from cutting a chart), or nearer where that is far down (chart-near.ts); text that runs past the last column wraps in its own, made as wide as the page has
 // room for; the widest columns are capped at one width, their longer texts wrapped; the page is turned; and where that is
 // still faint, as in a sheet of many columns, it prints several pages across with its first columns on each. Where the
@@ -14,6 +15,7 @@ import { shownText } from "../../core/regions/shown.ts";
 import type { CellModel, SheetModel, WorkbookModel } from "../../core/sml/index.ts";
 import { repeatWords } from "./book.ts";
 import { drawnSince, nearer, chartsPlaced } from "./chart-near.ts";
+import { listAlone, withoutSaid } from "./list-alone.ts";
 import { chartsPast, chartsWhole, chartWords } from "./chart-room.ts";
 import { lookOf } from "./looks.ts";
 
@@ -313,7 +315,9 @@ export function smallPrint(model: WorkbookModel, s: SheetModel, was: number | nu
   const points = Math.max(1, Math.round((size * e.scale) / 100));
   const small = `⚑ ${s.name} prints too small to read: at about ${e.scale}% of its size${before}, its ${size} point text at about ${points}`;
   if (e.heldDown !== null) return `${small}. As it is, ${tallWayOut(model, s, e, drawn)}`;
-  return e.spill !== null && printsSmall(model, s) === "split"
-    ? `${small}; ${a1(e.spill.at)}'s text written in lines, as said above, makes it readable`
-    : `${small}. As it is, ${widthCause(model, s, e)}; ${wayOut(model, s, e, drawn)}`;
+  if (e.spill !== null && printsSmall(model, s) === "split")
+    return `${small}; ${a1(e.spill.at)}'s text written in lines, as said above, makes it readable`;
+  const alone = listAlone(model, s);
+  const list = alone === null ? "" : `with ${bookLine(s, alone.sheet).join("")}, it prints at about ${alone.scale}%${withoutSaid(alone)}; or, to print all of it, `;
+  return `${small}. As it is, ${widthCause(model, s, e)}; ${list}${wayOut(model, s, e, drawn)}`;
 }

@@ -91,6 +91,7 @@ export {
 } from "./set-in.ts";
 export { drawnSince, chartsPlaced } from "./chart-near.ts";
 export { chartsWhole, chartWords } from "./chart-room.ts";
+export { listAlone, withoutSaid } from "./list-alone.ts";
 export { filledLines, pagesEmpty } from "./print-line.ts";
 export { bookLine, printsSmall, smallPrint, withoutCause } from "./small-print.ts";
 export { headedLefts, headedRows, headingArea, headingLine, parseSheet, rowCells, type Headed, type Parsed } from "./parse.ts";

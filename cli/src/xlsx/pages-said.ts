@@ -13,7 +13,7 @@ import {
   type PrintEstimate,
 } from "@agentic-office/service/core/printing";
 import type { SheetModel, WorkbookModel } from "@agentic-office/service/core/sml";
-import { bookLine, chartsWhole, chartWords, drawnSince, nowNamed, otherHeading, pagesEmpty, chartsPlaced, printsSmall, repeatWords, smallPrint, withoutCause } from "@agentic-office/service/ao/xlsx";
+import { bookLine, chartsWhole, chartWords, drawnSince, listAlone, nowNamed, otherHeading, pagesEmpty, chartsPlaced, printsSmall, repeatWords, smallPrint, withoutCause, withoutSaid } from "@agentic-office/service/ao/xlsx";
 import { columnLetters, formatA1 } from "@agentic-office/types";
 import type { ReceiptInput } from "./receipt.ts";
 
@@ -71,7 +71,7 @@ function oneWideMoved(after: WorkbookModel, s: SheetModel, began: WorkbookModel 
  * the left of the pages after the first, by what lies past its first page: to set without asking on a sheet the save
  * `made`; on a sheet the file had, whose set-up is the person's, the form to write if the person wants it. Rows of cells: one
  * page wide at the scale that comes to, turned when that scale is faint; where that scale is small type, its key
- * columns repeated on each page, said to cut a text that runs past them, as a title in A1 does. Only charts: a
+ * columns repeated on each page, after its list alone where that reads without what stands beside it, said to cut a text that runs past them, as a title in A1 does. Only charts: a
  * repeated column does not help them, so one page wide, or a move onto the first page where that is faint. Where text
  * that runs past the last value sets the width, wrapping it comes first and the fix is for the sheet so wrapped. null
  * where it prints one page across, repeats columns, or nothing that shows lies past.
@@ -113,7 +113,9 @@ function readableLine({ after, began }: Pick<ReceiptInput, "after" | "began">, s
   const repeat = `\` · prints ${key} at the left of each page\` repeats ${key} on each page${cuts}`;
   const moved = scale < READABLE ? oneWideMoved(after, s, began?.() ?? null) : null;
   const split = { ...s, print: { ...s.print, titleCols: { first: 1, last: keyCount(s) } } };
-  const fix = scale >= READABLE ? oneWide : (moved ?? `${repeat}${chartsKept(s, chartsWhole(after, split))}`);
+  const list = scale >= READABLE || runs !== null ? null : listAlone(after, s);
+  const alone = list === null ? "" : `${bookLine(s, list.sheet).join("")} prints it one page across at about ${list.scale}%${withoutSaid(list)}; or, to print all of it, `;
+  const fix = scale >= READABLE ? oneWide : `${alone}${moved ?? `${repeat}${chartsKept(s, chartsWhole(after, split))}`}`;
   const also = charts.length === 0 ? "" : `, with ${listed(charts)}`;
   return `${s.name} prints its rows across ${now.wide} pages${also}, and only the first shows ${key}; ${set(fix)}`;
 }
