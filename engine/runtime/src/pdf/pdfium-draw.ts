@@ -1,8 +1,9 @@
 // Page images from PDFium inside its worker: the deck renderer's pages in a pixel box with the fonts they draw
-// with, and EngineDoc.render's page or crop at a long side in pixels, each an RGB PNG.
+// with, and EngineDoc.render's page or crop at a long side in pixels, each an RGB PNG. The worker runs in Node, whose
+// own zlib packs a page's pixels several times faster than one in JavaScript.
+import { crc32, deflateSync } from "node:zlib";
 import type { WrappedPdfiumModule } from "@embedpdf/pdfium";
 import type { Rect } from "@agentic-office/types";
-import { zlibSync } from "fflate";
 import type { DrawJob, DrawReply } from "./pdfium-jobs.ts";
 import { withPage, type OpenDoc } from "./pdfium-read.ts";
 
@@ -10,18 +11,6 @@ import { withPage, type OpenDoc } from "./pdfium-read.ts";
 const FPDF_ANNOT = 0x01;
 /** FPDF_PAGEOBJ_TEXT. */
 const TEXT_OBJECT = 1;
-
-const CRC_TABLE = Array.from({ length: 256 }, (_, n) => {
-  let c = n;
-  for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
-  return c >>> 0;
-});
-
-function crc32(bytes: Uint8Array): number {
-  let c = 0xffffffff;
-  for (const b of bytes) c = (CRC_TABLE[(c ^ b) & 0xff] ?? 0) ^ (c >>> 8);
-  return (c ^ 0xffffffff) >>> 0;
-}
 
 function chunk(type: string, data: Uint8Array): Uint8Array {
   const out = new Uint8Array(12 + data.length);
@@ -33,8 +22,8 @@ function chunk(type: string, data: Uint8Array): Uint8Array {
   return out;
 }
 
-/** How hard the PNG's pixels are packed: a third of the time of the usual 6 for a file about an eighth larger. */
-const LEVEL = 3;
+/** How hard the PNG's pixels are packed: the least that packs a page of text or a form about as small as the usual 6. */
+const LEVEL = 4;
 
 /** An 8-bit RGB PNG of BGRx pixels with the given row stride. */
 export function encodePng(
@@ -62,7 +51,7 @@ export function encodePng(
   const parts = [
     new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
     chunk("IHDR", header),
-    chunk("IDAT", zlibSync(raw, { level: LEVEL })),
+    chunk("IDAT", deflateSync(raw, { level: LEVEL })),
     chunk("IEND", new Uint8Array(0)),
   ];
   const png = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
