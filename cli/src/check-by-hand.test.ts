@@ -48,7 +48,7 @@ it("names a slide that was put in, and slides put back in their old order", asyn
     writeFileSync(at, smallDeck("Yard", slides));
     return at;
   };
-  const who = { layout: "Title Only" as const, pieces: [titleOf("Who to call"), boxOf("Names", 2, "Aske Fennimore, at the office")] };
+  const who = { layout: "Title Only" as const, pieces: [titleOf("Who to call"), boxOf("Names", 2, "Aske Wrenby, at the office")] };
   const [was, now] = [deck(sheds, costs, dates), deck(dates, sheds, costs, who)];
   expect(await changed(was, now)).toEqual(['slide 4 "Who to call" is new', "the file: a slide was moved"]);
   expect(await lost(was, now, deck(sheds, costs, dates))).toEqual([`slide 4 "Who to call": ${GONE}: all of it is not there`, `the file: ${GONE}: the slides stand in the old order again, and not in theirs`]);
