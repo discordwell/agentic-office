@@ -289,8 +289,8 @@ function notesOf(block: readonly Line[], known: Known): SlideDoc["notes"] {
   return { anchor, paras };
 }
 
-/** A line of a slide's date, footer or number with no box, which no layout's list of placeholders names. */
-const FOOT = /^(?:date|footer|slide number) *(?::|$)/u;
+/** A line of a slide's date, footer or number with no box, facts on it or none, which no layout's list of placeholders names. */
+const FOOT = /^(?:date|footer|slide number)(?: *(?::|$)| · (?:text \d|words \S+ on ))/u;
 
 /**
  * Whether a line at the left edge starts a block of a new slide: a piece, a new piece, notes, or a placeholder, its

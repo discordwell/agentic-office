@@ -70,6 +70,13 @@ export function boxSize(at: NewPieceAt, p: PieceNode, problems: Problem[], of = 
   ];
 }
 
+/** The add that makes a placeholder from its line, then the line's `text N pt`, set once the add has made it. */
+export function withSize(add: Change, p: PieceNode, problems: Problem[]): Change[] {
+  const key = pieceKey(add.at.file, p.line);
+  const size = boxSize({ file: add.at.file, line: p.line, slide: add.slide ?? "", key }, p, problems, p.label);
+  return size.length === 0 ? [add] : [{ ...add, makes: key }, ...size];
+}
+
 /**
  * A new text box's `words X on Y`: its words' colour, and a fill of its own where Y is a colour other than what deck.md
  * says is behind a text piece with no fill (`behind`; null where its text pieces are filled, so Y is always a fill); a
@@ -102,6 +109,10 @@ function boxColours(
   }
   return set;
 }
+
+/** Why a size on the line of a placeholder with no words is not written. */
+export const nothingToSize = (label: string, size: string): string =>
+  `${q(size)} has no words to size: write the words with it, as \`${label} · ${size}: words\``;
 
 /**
  * A new text box's facts, each set once the box is made: `text N pt` and `words X on Y` (boxColours). Null where a fact

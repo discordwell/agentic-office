@@ -9,7 +9,7 @@ import { bulletAsked } from "./diff-paras.ts";
 import { copyRoute } from "./kinds.ts";
 import { chartFill, chartLook, chartUnsent } from "./new-chart.ts";
 import { misplaced } from "./misplaced.ts";
-import { boxSize, pieceKey } from "./new-piece.ts";
+import { boxSize, nothingToSize, pieceKey, withSize } from "./new-piece.ts";
 import { anchorsUnder } from "./waits.ts";
 
 /** What stands for a new slide's anchor in a follow-up op until its add has run. */
@@ -265,10 +265,7 @@ function sizeOf(
   const key = pieceKey(file, p.line);
   const own: Problem[] = [];
   const changes = fill === "" ? [] : boxSize({ file, line: p.line, slide, key }, p, own, p.label);
-  const why =
-    fill === ""
-      ? `${q(size)} has no words to size: write the words with it, as \`${p.label} · ${size}: words\``
-      : own[0]?.why;
+  const why = fill === "" ? nothingToSize(p.label, size) : own[0]?.why;
   if (why !== undefined) problems.push({ at: { file, line: null }, why: `the ${p.label} placeholder's ${why}` });
   return { fills: changes.length === 0 ? [] : [{ name: p.label, key }], changes };
 }
@@ -351,7 +348,7 @@ export function newSlide(
   return {
     add,
     follow: [
-      ...foot.map((p) => footMade({ file, slide: token, title, footer: base.footer }, p, file)),
+      ...foot.flatMap((p) => withSize(footMade({ file, slide: token, title, footer: base.footer }, p, file), p, problems)),
       ...filled.flatMap((x) => x.changes),
       ...shapes,
       ...newBlocks(ctx, others, problems),

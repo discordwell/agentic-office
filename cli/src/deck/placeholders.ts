@@ -14,6 +14,7 @@ import { change, q, type Change, type Problem } from "./change.ts";
 import { COMES, FIELD, FOOT, footMade, NUMBER_WORDS, otherFooter, standsWhy, type FootCtx } from "./comes.ts";
 import { TEXT_SIZE } from "./departs.ts";
 import { copyRoute } from "./kinds.ts";
+import { withSize } from "./new-piece.ts";
 import { fillOf, type FillPara } from "./new-slide.ts";
 
 /** The slide, its title the base's, and the words deck.md's `footer:` gives every footer, as this save leaves it. */
@@ -207,13 +208,13 @@ export function placeholderMade(
   p: PieceNode,
   going: ReadonlySet<string>,
   problems: Problem[],
-): Change | string | null {
+): Change[] | string {
   const why = refusal(c, base, p.label, p.text ?? "");
   if (why !== null) return why;
-  if (FOOT.has(p.label)) return footMade(c, p);
+  if (FOOT.has(p.label)) return withSize(footMade(c, p), p, problems);
   const words = wordsOf(c, p, false, problems);
-  if (words === null || words.length === 0) return null;
-  return change(
+  if (words === null || words.length === 0) return [];
+  const add = change(
     { file: c.file, line: p.line, lines: blockLines([p]) },
     `${p.label}: ${q(textOf(words[0] ?? ""))}, a new ${p.label} of the layout, in its place and look`,
     "deck.slides",
@@ -221,6 +222,7 @@ export function placeholderMade(
     [c.slide],
     c.slide,
   );
+  return withSize(add, p, problems);
 }
 
 /**

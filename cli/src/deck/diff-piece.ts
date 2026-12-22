@@ -4,24 +4,26 @@ import {
   plainOf,
   wordEdit,
   type InchBox,
+  type ParaNode,
   type PieceNode,
   type SlideSize,
 } from "@agentic-office/service/ao/deck";
 import { boxMove } from "./box-move.ts";
-import { beforeAfter, change, q, sameInch, type At, type Change, type Problem } from "./change.ts";
+import { afterWords, beforeAfter, change, q, sameInch, type At, type Change, type Problem } from "./change.ts";
 import { chartParas } from "./chart-strays.ts";
-import { noSize, TEXT_SIZE } from "./departs.ts";
 import { unwrittenFacts } from "./unwritten-facts.ts";
 import { charts } from "./chart-piece.ts";
+import { sizeChange } from "./diff-size.ts";
 import { cellColourChanges, movesOf } from "./diff-cells.ts";
 import { colourChanges, coloursGone, coloursStay } from "./diff-colours.ts";
-import { boxChanges, type ParaBase } from "./diff-paras.ts";
+import { boxChanges, bulletAsked, type ParaBase } from "./diff-paras.ts";
 import { rowAdds } from "./diff-row.ts";
 import { tableChanges, type CellBase } from "./diff-table.ts";
 import { tableBox, tableHeight, tableWidths } from "./diff-table-box.ts";
 import { withEmphasis } from "./emphasis.ts";
 import type { CodedColumn } from "./states.ts";
-import { putBacks, putsBack } from "./put-back.ts";
+import { isEmpty } from "./placeholder-form.ts";
+import { putBacks } from "./put-back.ts";
 import type { CopiedCells } from "./repeats.ts";
 import type { UsualBack } from "./usual-colours.ts";
 
@@ -81,13 +83,17 @@ function linesUnder(base: PieceNode, now: PieceNode): PieceNode {
   return { ...now, text: first.text, paras: rest };
 }
 
-/** `held`: the paragraphs deleted under the piece that the save does not delete, since its words are refused. */
+/**
+ * `lead`: the new line whose words the piece's line takes; `held`: the paragraphs deleted under the piece that the save
+ * does not delete, since its words are refused.
+ */
 function ownWords(
   c: PieceCtx,
   a: string,
   at: At,
   base: PieceNode,
   now: PieceNode,
+  lead: ParaNode | undefined,
   held: readonly string[],
   problems: Problem[],
 ): Change[] {
@@ -125,7 +131,7 @@ function ownWords(
         at,
         `{${a}}: ${q(now.text)}`,
         "doc.insert",
-        { anchor: a, where: "start", blocks: [{ text: now.text }] },
+        { anchor: a, where: "start", blocks: [{ text: now.text, ...(lead === undefined ? {} : bulletAsked(lead, c.paras)) }] },
         [a],
         c.slide,
       ),
@@ -162,65 +168,6 @@ function factChanges(
     ...sizeChange(c, a, at, base, now, problems),
     ...colourChanges(at, target, { base, now, usual: c.usual, back: c.usualBacks[a] }, problems),
     ...cellColourChanges(at, target, { base, now, moves: movesOf(a, c.cells, c.cellsNow) }, problems),
-  ];
-}
-
-/** A piece line's new `text N pt`: its text's size. */
-function sizeChange(
-  c: PieceCtx,
-  a: string,
-  at: At,
-  base: PieceNode,
-  now: PieceNode,
-  problems: Problem[],
-): Change[] {
-  const size = (p: PieceNode): string | undefined => p.facts.find((f) => /^text \d/u.test(f));
-  const [was, is] = [size(base), size(now)];
-  // A size deleted alone takes none away: the text keeps it, which the line not written says.
-  if (is === undefined && was !== undefined && base.chart === null && !putsBack(base, now))
-    problems.push({
-      at,
-      why: `{${a}} stays ${was}: a deleted size sets none; write \`text N pt\` on its line with the size it should have`,
-    });
-  if (is === undefined || is === was) return [];
-  if (base.chart !== null) {
-    problems.push({
-      at,
-      why: `{${a}} is a chart: each of its texts has its size on its \`text size:\` line, as \`legend 18 pt\``,
-    });
-    return [];
-  }
-  const pt = TEXT_SIZE.exec(is)?.[1];
-  if (pt === undefined) {
-    problems.push({ at, why: noSize(is, "text 24 pt") });
-    return [];
-  }
-  const said = `{${a}} text set to ${pt} pt`;
-  // A table's text is its cells': deck.table sets each and sizes the rows to it.
-  if (base.rows.length > 0)
-    return [
-      change(
-        at,
-        said,
-        "deck.table",
-        { table: a, expect: c.names.get(a) ?? "", size: Number(pt) },
-        [a],
-        c.slide,
-      ),
-    ];
-  return [
-    change(
-      at,
-      said,
-      "deck.style",
-      {
-        set: { size: Number(pt) },
-        targets: [{ anchor: a, expect: c.names.get(a) ?? "" }],
-        departure: true,
-      },
-      [a],
-      c.slide,
-    ),
   ];
 }
 
@@ -289,7 +236,9 @@ export function pieceChanges(
 ): Change[] {
   const a = base.anchor ?? "";
   const at = { file: c.file, line: written.line };
-  const now = linesUnder(base, oneLine(c, base, written));
+  const lines = oneLine(c, base, written);
+  const now = linesUnder(base, lines);
+  const lead = now === lines ? undefined : lines.paras[0];
   // Words refused while lines under the piece are deleted: neither is written, so the piece stays as the file holds it.
   const refused = now.text !== null && base.text === null && base.paras.length > 0;
   const held = refused
@@ -309,7 +258,7 @@ export function pieceChanges(
   const from = problems.length;
   const table = { anchor: a, expect: c.names.get(a) ?? "", slide: c.slide };
   const changes = [
-    ...ownWords(c, a, at, base, now, held, problems),
+    ...ownWords(c, a, at, base, now, lead, held, problems),
     ...(base.box !== null && now.box !== null
       ? boxMove(c, at, base, base.box, tableBox(base, now.box))
       : []),
@@ -332,5 +281,5 @@ export function pieceChanges(
   ];
   if (changes.length === 0 && problems.length === from && coloursGone(base, now))
     problems.push(coloursStay(at, a, base));
-  return changes;
+  return isEmpty(base) && !isEmpty(now) ? afterWords(changes) : changes;
 }

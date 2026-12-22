@@ -33,6 +33,8 @@ export interface Change {
   readonly makes?: string;
   /** A new slide's add: the placeholders its lines give facts of their own, each by its name, with the key the facts name. */
   readonly fills?: readonly { readonly name: string; readonly key: string }[];
+  /** The look of a placeholder that the save finds empty and writes words into, which is set once they are in. */
+  readonly ofNewWords?: true;
   /** Written as a step of another change (a section set again whose slides stay): the receipt does not list it. */
   readonly quiet?: boolean;
   /**
@@ -91,14 +93,24 @@ export const OPS_KEY: Readonly<Record<DeckTool, string | null>> = {
   "deck.chart": "ops",
 };
 
-/** A step of a save's order: a tool's changes, but a new text box, doc.insert's add, and a table's height are their own. */
-export type Step = DeckTool | "new text box" | "table height";
+/**
+ * A step of a save's order: a tool's changes, but a new text box, doc.insert's add, the look of words the save writes
+ * into an empty placeholder, and a table's height are their own.
+ */
+export type Step = DeckTool | "new text box" | "look of new words" | "table height";
 
 /** A change of the height a table's rows share. */
 export const isHeight = (c: Change): boolean => c.tool === "deck.table" && "height" in c.op;
 
-export const stepOf = (c: Change): Step =>
-  c.tool === "doc.insert" && c.makes !== undefined ? "new text box" : isHeight(c) ? "table height" : c.tool;
+export function stepOf(c: Change): Step {
+  if (c.ofNewWords === true) return "look of new words";
+  if (c.tool === "doc.insert" && c.makes !== undefined) return "new text box";
+  return isHeight(c) ? "table height" : c.tool;
+}
+
+/** Changes of a placeholder the save writes its first words into: its look goes after them. */
+export const afterWords = (changes: readonly Change[]): Change[] =>
+  changes.map((c) => (c.tool === "deck.style" ? { ...c, ofNewWords: true } : c));
 
 /**
  * The order a save sends its changes in: kept words' marks, then words, and slides and their new pieces last. Words
@@ -114,6 +126,7 @@ export const TOOL_ORDER: readonly Step[] = [
   "doc.delete",
   "deck.bullets",
   "doc.insert",
+  "look of new words",
   "deck.table",
   "table height",
   "new text box",

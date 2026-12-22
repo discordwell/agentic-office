@@ -2,10 +2,11 @@
 // whole folder (doc.delete), new blocks (blocks.ts), the order of its pieces' lines (the slide's reading order,
 // deck.place order), its notes, and a new layout with where its placeholders go.
 import { allPieces, type PieceNode, type SlideDoc, type Stray } from "@agentic-office/service/ao/deck";
-import { change, q, unanchored, type Change, type Problem } from "./change.ts";
+import { afterWords, change, q, unanchored, type Change, type Problem } from "./change.ts";
 import { blockLines, newBlocks } from "./blocks.ts";
 import { boxChanges, bulletAsked, keptInOrder, type ParaBase } from "./diff-paras.ts";
 import { pieceChanges, type PieceCtx } from "./diff-piece.ts";
+import { sizeChange } from "./diff-size.ts";
 import { COMES, FOOT, relaidWhy, standsWhy } from "./comes.ts";
 import { misplaced } from "./misplaced.ts";
 import { boxesMade, holdsWhy, placeholderMade, shapeWhy } from "./placeholders.ts";
@@ -189,10 +190,7 @@ function placeholderFill(
 ): Change[] {
   const at = { file: c.file, line: p.line, lines: blockLines([p]) };
   const slot = emptySlot(base, p.label);
-  const texts = [
-    ...(p.text === null || p.text === "" ? [] : [p.text]),
-    ...p.paras.map((x) => x.text),
-  ];
+  const texts = [p.text ?? "", ...p.paras.map((x) => x.text)].filter((x, i) => i > 0 || x !== "");
   const to = now.head?.layout ?? base.head?.layout ?? null;
   const relaid = to !== base.head?.layout;
   // The slide's own one, whose line is deleted while a line holds its words, stays until that line is written.
@@ -209,8 +207,9 @@ function placeholderFill(
   if (built !== null) return built;
   if (slot?.anchor == null && (texts.length > 0 || FOOT.has(p.label)) && !relaid) {
     const made = placeholderMade(c, base, now, p, going, problems);
-    if (typeof made === "string") problems.push({ at, why: made });
-    return made === null || typeof made === "string" ? [] : [made];
+    if (typeof made !== "string") return made;
+    problems.push({ at, why: made });
+    return [];
   }
   // A slide's own number, date or footer stays under a layout that places one (placeholders.ts comesBack) and goes
   // with a layout the new one places none of.
@@ -254,6 +253,7 @@ function placeholderFill(
       [slot.anchor],
       c.slide,
     ),
+    ...afterWords(sizeChange(c, slot.anchor, at, slot, p, problems)),
   ];
 }
 
