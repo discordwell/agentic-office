@@ -80,6 +80,23 @@ describe.each([
   });
 });
 
+it("a look typed for a style on no line keeps what the line does not say of it", async () => {
+  const file = await lofts();
+  const was = styleXml(file, "Heading3");
+  editStyles(file, typed("[Heading 3]  Georgia 12 bold", "[Quote]  Georgia 12 italic", "[Subtitle]  centered"));
+  const out = await runAo(["save", file], {});
+  expect(out.exit, out.text).toBe(0);
+  const spacing = /<w:spacing [^>]*\/>/u;
+  expect(styleXml(file, "Heading3")).toContain(spacing.exec(was)?.[0]);
+  expect(styleXml(file, "Heading3")).toContain("<w:keepNext/>");
+  // Word's own Quote, defined by this save: its colour and the space before and after it are Word's.
+  expect(styleXml(file, "Quote")).toContain('<w:color w:val="404040"');
+  expect(styleXml(file, "Quote")).toMatch(/w:before="200"/u);
+  expect(styleXml(file, "Subtitle")).toContain('<w:jc w:val="center"/>');
+  expect(styleXml(file, "Subtitle")).toContain('<w:color w:val="595959"/><w:sz w:val="28"/>');
+  expect(out.text).not.toMatch(/space (?:before|after) [\d.]+ pt →|colour \w+ → /u);
+});
+
 it("a line for a style neither the file nor Word has says that a save makes none", async () => {
   const file = await lofts();
   editStyles(file, typed("[Tide note]  Georgia 9 italic"));

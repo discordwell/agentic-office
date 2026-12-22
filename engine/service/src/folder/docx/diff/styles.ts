@@ -23,7 +23,7 @@ import { propertiesOutcome } from "./properties.ts";
 import { bothOf, FACE, faceOf, scriptFace, type Face } from "./style-face.ts";
 import { againstUnsized, changeOf, faceChange, langSlip } from "./style-change.ts";
 import { linesFor, lookKey, lookOnly, sameLine, sameWords, TWO_LOOKS } from "./style-lines.ts";
-import { NO_PARAGRAPH, noSuchStyle, otherMargin } from "./style-waits.ts";
+import { NO_PARAGRAPH, noSuchStyle, otherMargin, overUnseen } from "./style-waits.ts";
 
 export const STYLES_FILE = "styles.md";
 
@@ -50,6 +50,8 @@ export interface Row {
   readonly key: string;
   readonly style: string;
   readonly spacing: Spacing;
+  /** The words of `spacing` the line has, without the defaults of those it leaves out. */
+  readonly said: Written;
   readonly face: Face | null;
   /** The fonts it names for one script's letters each; {} where one serves all. */
   readonly fonts: ScriptFaces;
@@ -76,6 +78,18 @@ const INK = /^colour ([0-9A-Fa-f]{6})$/u;
 export const LIST_ITEM: RegExp = /^(list|numbered)( ⟨.*⟩)?$/u;
 
 const COUNT = /^\d+ lines?$/u;
+
+/** What a line says of a style's paragraphs by leaving a word out. */
+const PLAIN: Spacing = {
+  before: 0,
+  after: 0,
+  line: 1,
+  keep: false,
+  align: "left",
+  border: "none",
+  color: "AUTO",
+  shade: "none",
+};
 
 const KIND_OF: Readonly<Record<string, ParagraphBorder>> = Object.fromEntries(
   Object.entries(BORDER_WORDS).map(([kind, words]) => [words, kind as ParagraphBorder]),
@@ -145,18 +159,9 @@ export function rowsOf(text: string): Row[] {
     const items = itemsOf(m[2] ?? "").filter((i) => !COUNT.test(i));
     const tagged = key.startsWith("[");
     const style = tagged ? key.slice(1, -1) : (items.shift() ?? "");
-    const spacing = {
-      before: 0,
-      after: 0,
-      line: 1,
-      keep: false,
-      align: "left" as Spacing["align"],
-      border: "none" as ParagraphBorder,
-      color: "AUTO",
-      shade: "none",
-    };
+    const said: Written = {};
     const langs = items.filter(isLangWord).map((i) => i.slice("lang ".length));
-    const words = items.filter((i) => !isLangWord(i) && !spacingWord(i, spacing));
+    const words = items.filter((i) => !isLangWord(i) && !spacingWord(i, said));
     const scripts = words.flatMap((i) => scriptFace(i) ?? []);
     const left = words.filter((i) => scriptFace(i) === null);
     const ink = left.find((i) => INK.test(i));
@@ -169,7 +174,7 @@ export function rowsOf(text: string): Row[] {
     const fonts: ScriptFaces = Object.fromEntries(scripts.map((f) => [f.script, f.font]));
     const rest = left.filter((i, j) => i !== ink && (own === null || (j !== at && j !== mate))).join(" · ");
     const color = ink === undefined ? null : (INK.exec(ink)?.[1] ?? "").toUpperCase();
-    return [{ key, style, spacing, face, fonts, ink: color, langs, rest, line: k + 1, text: raw }];
+    return [{ key, style, spacing: { ...PLAIN, ...said }, said, face, fonts, ink: color, langs, rest, line: k + 1, text: raw }];
   });
 }
 
@@ -292,7 +297,7 @@ function through(res: FormatChange, given: Given, style: string, out: Added): vo
 /**
  * A line typed for a style no line shows: read against the row the style would have (render/styles.ts unseenRows),
  * it changes the style through the paragraph this save first gives it, or by its name, as for an item of a list or
- * where no line takes it.
+ * where no line takes it. What it leaves out stays as the style has it.
  */
 function unseenOutcome(base: FolderBase, r: Row, given: Given | undefined, out: Added): void {
   const unseen = rowsOf(base.unseenRows?.get(r.style) ?? "")[0];
@@ -303,7 +308,7 @@ function unseenOutcome(base: FolderBase, r: Row, given: Given | undefined, out: 
     out.problems.push(problem(readOnly(said), at, r.text, null));
     return;
   }
-  const res = rowOutcome({ ...unseen, line: r.line }, r, on.anchor, undefined);
+  const res = rowOutcome({ ...unseen, line: r.line }, overUnseen(unseen, r), on.anchor, undefined);
   if (res === null) return;
   if (!("c" in res)) {
     out.problems.push(res);
