@@ -78,7 +78,7 @@ export async function checkApart(args: readonly string[], { file, against }: { r
 
 /** This program as a command, once it runs as one: null in a process that only calls ao's functions. */
 let program: readonly string[] | null = null;
-export const runsAs = (command: readonly string[]): void => {
+export const runsAs = (command: readonly string[] | null): void => {
   program = command;
 };
 
