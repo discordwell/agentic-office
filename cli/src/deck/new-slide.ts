@@ -13,7 +13,7 @@ import { unknownParts } from "./line-says.ts";
 import { misplaced } from "./misplaced.ts";
 import { pieceKey, placeFacts, withSize } from "./new-piece.ts";
 import { tableColours, tableFacts } from "./new-table.ts";
-import { wordsAlone } from "./placeholder-form.ts";
+import { formLine, wordsAlone } from "./placeholder-form.ts";
 import { anchorsUnder } from "./waits.ts";
 
 /** What stands for a new slide's anchor in a follow-up op until its add has run. */
@@ -59,9 +59,9 @@ export function fillOf(
     problems.push({ at, why });
     return null;
   }
-  if (/^pieces\b/u.test(text)) return { pieces: { ...p, kind: "pieces", label: text, facts: [] } };
+  if (/^pieces\b/u.test(text)) return { pieces: { ...p, kind: "pieces", label: text, text: null, facts: [] } };
   if (/^chart\b/u.test(text)) {
-    const f = chartFill(text, p.chart);
+    const f = chartFill({ ...p, label: text, text: null });
     if ("why" in f) {
       problems.push({ at, why: f.why });
       return null;
@@ -70,7 +70,7 @@ export function fillOf(
     return { fill: { ...f.fill, ...alt } };
   }
   if (p.rows.length > 0) {
-    const facts = tableFacts(at, p, problems);
+    const facts = tableFacts(at, formLine(p) ?? p, problems);
     if (facts === null) return null;
     return { fill: { table: p.rows.map((r) => r.cells.map((c) => c.text)), ...facts, ...alt } };
   }
@@ -296,7 +296,8 @@ const NOTHING: Filled = { fills: [], changes: [] };
 function coloursOf(file: string, p: PieceNode, problems: Problem[]): Filled | null {
   const key = pieceKey(file, p.line);
   const at = { file, line: p.line, lines: blockLines([p]) };
-  const changes = tableColours({ file, line: p.line, slide: newToken(file), key }, at, p, problems, p.label);
+  const place = { file, line: p.line, slide: newToken(file), key };
+  const changes = tableColours(place, at, formLine(p) ?? p, problems, p.label);
   if (changes === null) return null;
   return changes.length === 0 ? NOTHING : { fills: [{ name: p.label, key }], changes };
 }

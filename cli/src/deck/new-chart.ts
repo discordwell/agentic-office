@@ -2,7 +2,8 @@
 // stacking and alt text, then, once the add has made it, its text sizes, its series' colours, its value axis and its
 // legend as the chart's look op (new-piece.ts), whether it is a piece of its own line or a new slide's placeholder. What no save
 // writes of a new chart is named with why.
-import { formatsOf, plainOf, type ChartNode, type PieceNode } from "@agentic-office/service/ao/deck";
+import { formatsOf, plainOf, STACK_LINES, type ChartNode, type PieceNode } from "@agentic-office/service/ao/deck";
+import type { ChartStack } from "@agentic-office/types";
 import { formatKind } from "@agentic-office/service/core/sml";
 import type { BlockCtx } from "./blocks.ts";
 import { centredSaid } from "./centred.ts";
@@ -10,9 +11,44 @@ import { change, q, type At, type Change, type Problem } from "./change.ts";
 import { chartParas } from "./chart-strays.ts";
 import { valueOf } from "./diff-chart.ts";
 import { chartLookChanges } from "./diff-chart-look.ts";
+import { isMeasured } from "./facts.ts";
 import { nameToken, pieceKey, pieceToken, type NewPieceAt } from "./new-piece.ts";
+import { clausesOf, strayWords } from "./stray.ts";
+import { TEXT_SIZE } from "./text-size.ts";
 
 const KINDS = ["bar", "column", "line", "pie"] as const;
+
+/** What a new chart's line says: its name, the clauses after it and the words after its colon. */
+type ChartLine = Pick<PieceNode, "label" | "facts" | "text">;
+
+/** A line's name with no quoted title, which a line copied from a chart that stands holds. */
+const untitled = (p: ChartLine): ChartLine => ({ ...p, label: p.label.replace(/"[^"]*"/gu, "") });
+
+/** What a chart's own line may say of its series beside its kind, `chart stacked column` or `· 100% stacked`. */
+const STACKS: readonly string[] = ["clustered", ...Object.values(STACK_LINES)];
+
+/** How a new chart's series stack by its own line, as its `stacked` line under it says it; null where it does not say. */
+function stackOn(p: ChartLine): ChartStack | null {
+  const said = /(100% )?\bstacked\b/u.exec([untitled(p).label, ...p.facts].join(" · "));
+  if (said === null) return null;
+  return said[1] === undefined ? "stacked" : "percent";
+}
+
+/** Why a new chart's line is not taken: a clause that is no kind, stacking or box, or words after its colon. */
+function chartStray(p: ChartLine): string | null {
+  const words = strayWords(p, "chart");
+  if (words !== null) return words;
+  const other = clausesOf(untitled(p)).find(
+    (x) => !isMeasured(x) && ![...KINDS, ...STACKS].includes(x),
+  );
+  if (other === undefined) return null;
+  const pt = TEXT_SIZE.exec(other)?.[1];
+  const goes =
+    pt === undefined
+      ? "it takes its kind, as `chart column`, and its box, and all else goes on lines under it, its title as `title: Words`"
+      : `its texts' sizes go on a line under it, \`text size: ${pt} pt\``;
+  return `${q(other)} is no fact a new chart's line takes: ${goes}`;
+}
 
 /**
  * A new chart's kind, title, categories, series, number format and stacking from its lines, or why they cannot be
@@ -20,14 +56,17 @@ const KINDS = ["bar", "column", "line", "pie"] as const;
  * hundredth.
  */
 export function chartFill(
-  label: string,
-  c: ChartNode | null,
+  p: ChartLine & Pick<PieceNode, "chart">,
 ): { readonly fill: Record<string, unknown> } | { readonly why: string } {
-  const kind = KINDS.find((k) => new RegExp(`\\b${k}\\b`, "u").test(label));
+  const c = p.chart;
+  const name = untitled(p).label;
+  const kind = KINDS.find((k) => new RegExp(`\\b${k}\\b`, "u").test(name));
   if (kind === undefined)
     return {
       why: "a new chart names its kind: `chart column`, `chart bar`, `chart line` or `chart pie`",
     };
+  const stray = chartStray(p);
+  if (stray !== null) return { why: stray };
   if (c?.categories == null || c.series.length === 0)
     return { why: 'a new chart needs a `categories:` line and at least one `series "Name":` line' };
   const format = c.numberFormat === null ? null : formatsOf(c.numberFormat.text);
@@ -43,6 +82,7 @@ export function chartFill(
     if (bad >= 0) return { why: `${q(s.values[bad] ?? "")} in series "${s.name}" is not a number` };
     series.push({ name: plainOf(s.name), values: values.map((v) => v ?? null) });
   }
+  const stack = c.stack?.stack ?? stackOn(p);
   return {
     fill: {
       chart: kind,
@@ -50,7 +90,7 @@ export function chartFill(
       categories: c.categories.list.map(plainOf),
       series,
       ...(format === null ? {} : { numberFormat: format.own }),
-      ...(c.stack === null ? {} : { stack: c.stack.stack }),
+      ...(stack === null ? {} : { stack }),
     },
   };
 }
@@ -92,7 +132,7 @@ export function newChart(
   box: Record<string, number> | null,
   problems: Problem[],
 ): Change[] {
-  const f = chartFill(p.label, p.chart);
+  const f = chartFill(p);
   if ("why" in f) {
     problems.push({ at, why: f.why });
     return [];

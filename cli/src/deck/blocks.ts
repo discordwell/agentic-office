@@ -7,9 +7,11 @@ import { acrossSaid, centredSaid } from "./centred.ts";
 import { change, q, type Change, type Problem } from "./change.ts";
 import { BULLET, typedBullet } from "./diff-paras.ts";
 import { TEXT_SIZE } from "./text-size.ts";
+import { isMeasured, kindOf } from "./facts.ts";
 import { newChart } from "./new-chart.ts";
 import { boxFacts, centredDown, newLink, pieceKey } from "./new-piece.ts";
 import { tableColours, tableFacts } from "./new-table.ts";
+import { clausesOf, strayWords } from "./stray.ts";
 import { FIELD_WHY, typesNumber } from "./typed-field.ts";
 
 /** Where the blocks go: a slide's anchor, or a new slide's file whose anchor the slide's add gives. */
@@ -91,13 +93,17 @@ function shapeOf(it: ItemNode): Shape {
   return { wire: out };
 }
 
-/** A pieces block's options: `pieces · timeline · join arrow · grid 3 · share 2 · title Words`. */
-function partOf(p: PieceNode): Record<string, unknown> {
-  const opts = [...p.label.split(" · ").slice(1), ...p.facts]
-    .map((x) => x.trim())
-    .filter((x) => x !== "");
+const PIECES_TAKE =
+  "it takes `row`, `column`, `grid 3` or `timeline`, `join arrow`, `share 2`, `beside` and `title Words`, a heading over them; a piece's own words go on its `- ` item under the line";
+
+type Part = { readonly part: Record<string, unknown> } | { readonly why: string };
+
+/** A pieces block's options, `pieces · timeline · join arrow · grid 3 · share 2 · title Words`, or why its line has another. */
+function partOf(p: PieceNode): Part {
+  const words = strayWords(p, "pieces");
+  if (words !== null) return { why: words };
   const part: Record<string, unknown> = {};
-  for (const o of opts) {
+  for (const o of clausesOf(p)) {
     const grid = /^grid(?: (\d+))?$/u.exec(o);
     if (grid !== null) {
       part.arrange = "grid";
@@ -105,10 +111,12 @@ function partOf(p: PieceNode): Record<string, unknown> {
     } else if (o === "row" || o === "column" || o === "timeline") part.arrange = o;
     else if (o === "join arrow") part.join = "arrow";
     else if (o.startsWith("join ")) part.join = o.slice(5).split(/\s+/u);
-    else if (o.startsWith("share ")) part.share = Number(o.slice(6));
+    else if (/^share \d+(?:\.\d+)?$/u.test(o)) part.share = Number(o.slice(6));
     else if (o.startsWith("title ")) part.title = plainOf(o.slice(6));
+    else if (o !== "beside" && !isMeasured(o))
+      return { why: `${q(o)} is no fact a new pieces line takes: ${PIECES_TAKE}` };
   }
-  return part;
+  return { part };
 }
 
 /** Why a pieces block with no item under its line is not written. */
@@ -165,9 +173,14 @@ function shapesOp(
   const lines = blockLines(blocks);
   for (const b of blocks) {
     const beside = isBeside(b);
-    const why = b.items.length === 0 ? NO_ITEMS : beside && rows.length === 0 ? BESIDE_NOTHING : "";
-    if (why !== "") {
-      problems.push({ at: { file: c.file, line: b.line, lines }, why });
+    const own: Part =
+      b.items.length === 0
+        ? { why: NO_ITEMS }
+        : beside && rows.length === 0
+          ? { why: BESIDE_NOTHING }
+          : partOf(b);
+    if ("why" in own) {
+      problems.push({ at: { file: c.file, line: b.line, lines }, why: own.why });
       return null;
     }
     const shapes: Record<string, unknown>[] = [];
@@ -178,7 +191,7 @@ function shapesOp(
       }
       shapes.push(s.wire);
     }
-    const part = { ...partOf(b), shapes };
+    const part = { ...own.part, shapes };
     const last = rows.at(-1);
     if (beside && last !== undefined) last.parts.push(part);
     else rows.push({ parts: [part] });
@@ -189,7 +202,7 @@ function shapesOp(
   const where = acrossSaid(blocks[0]?.box ?? null);
   return change(
     { file: c.file, line: blocks[0]?.line ?? null, lines },
-    `${count} pieces composed${where === "" ? " on the slide" : where}`,
+    `${count} ${count === 1 ? "piece" : "pieces"} composed${where === "" ? " on the slide" : where}`,
     "deck.shapes",
     { add: c.slide, rows, ...(at === null ? {} : { at }) },
     [c.slide],
@@ -316,6 +329,14 @@ function pictureChange(
     problems.push({
       at,
       why: "a new picture gives its box and the image file beside the deck: `picture · x 1.00 y 2.00 w 3.00 h 2.00: photo.png`, then `alt:` under it",
+    });
+    return [];
+  }
+  const other = p.facts.find((f) => !isMeasured(f) && kindOf(f) !== "link");
+  if (other !== undefined) {
+    problems.push({
+      at,
+      why: `${q(other)} is no fact a new picture's line takes: it takes its box, \`link https://…\` and, after a colon, the image file beside the deck`,
     });
     return [];
   }

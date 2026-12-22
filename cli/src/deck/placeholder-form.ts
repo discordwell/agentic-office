@@ -23,9 +23,9 @@ export const isEmpty = (p: PieceNode): boolean =>
 export function formLine(p: PieceNode): PieceNode | null {
   const text = p.text ?? "";
   if (/^pieces(?: · |$)/u.test(text) || (/^pieces\b/u.test(text) && p.items.length > 0))
-    return { ...p, kind: "pieces", label: text, facts: [] };
+    return { ...p, kind: "pieces", label: text, text: null, facts: [] };
   if (/^chart (?:bar|column|line|pie)\b/u.test(text) || (/^chart\b/u.test(text) && p.chart !== null))
-    return { ...p, kind: "chart", label: text };
+    return { ...p, kind: "chart", label: text, text: null };
   const table = /^table(?: · (.+))?$/u.exec(text);
   if (table === null) return null;
   const facts = [...p.facts, ...(table[1]?.split(" · ") ?? [])];

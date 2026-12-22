@@ -47,7 +47,7 @@ export function heldBack(
     if (old === undefined || by === undefined) return true;
     problems.push({
       at: { file, line: by.line },
-      why: `{${old.anchor ?? ""}} ${old.label}, deleted, is not deleted either, since the ${by.label.split(" · ")[0] ?? ""} written in its place is not written: it is back`,
+      why: `{${old.anchor ?? ""}} ${old.label}, deleted, is not deleted either, since the ${by.label.split(" · ")[0] ?? ""} written in its place ${by.kind === "pieces" ? "are" : "is"} not written: it is back`,
       stays: `{${old.anchor ?? ""}} ${old.label}`,
     });
     return false;

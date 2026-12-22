@@ -2,7 +2,7 @@
 // what to write in the folder where known, and a connector's join named from the line that moved the piece.
 import type { Refused, RefusalReason } from "@agentic-office/contracts";
 import { renderRefusal } from "@agentic-office/contracts/results";
-import type { Change } from "./change.ts";
+import { q, type Change } from "./change.ts";
 import type { DeckTool, DeckTurn } from "./engine.ts";
 
 /** What the folder writes instead, where the engine's reason names a tool's call. */
@@ -39,6 +39,8 @@ const TOOL_WORDS = /\b(?:deck|doc|sheet|pdf)_[a-z]+\b|\bSend match text only\b/u
  * write in the folder, where known.
  */
 export function reasonOf(t: DeckTurn, tool: DeckTool | "deck.read", r: Refused): string {
+  if (r.reason.code === "alt_text_needed")
+    return `{${r.reason.anchor}} keeps its alt text, ${q(r.reason.oldAlt)}: a save changes one and takes none away, as it is all a viewer who cannot see the piece has of it. Write what it shows on its \`alt:\` line`;
   const lines = renderRefusal(r, tool, 4_000, t.render).split("\n").slice(1);
   const kept: string[] = [];
   for (const l of lines) {

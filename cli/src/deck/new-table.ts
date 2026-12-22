@@ -7,6 +7,7 @@ import { WIDTHS } from "./departs.ts";
 import { colourSent, entriesOf, KINDS, wordsOf } from "./diff-cells.ts";
 import { isMeasured, kindOf } from "./facts.ts";
 import { cellToken, type NewPieceAt } from "./new-piece.ts";
+import { strayWords } from "./stray.ts";
 import { noSize, TEXT_SIZE } from "./text-size.ts";
 
 /** The kinds of fact (facts.ts) a new table is given. */
@@ -24,13 +25,16 @@ export interface TableFacts {
 
 /**
  * A new table's `widths … in`, `text N pt` and `no header row marked` as deck.table's add takes them, {} with none;
- * null for widths that are not one a column, a fact that is no size or one a new table does not take, named.
+ * null for widths that are not one a column, a fact that is no size or one a new table does not take, or words after its
+ * colon, named.
  */
 export function tableFacts(at: At, p: PieceNode, problems: Problem[]): TableFacts | null {
   const refuse = (why: string): null => {
     problems.push({ at, why });
     return null;
   };
+  const words = strayWords(p, "table");
+  if (words !== null) return refuse(words);
   const columns = p.rows[0]?.cells.length ?? 0;
   const said = p.facts.find((f) => f.startsWith("widths "));
   const widths = said === undefined ? undefined : WIDTHS.exec(said)?.[1]?.split(", ").map(Number);
