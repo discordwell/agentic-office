@@ -150,8 +150,8 @@ export const DECK_LINES: { readonly [K in DeckRefusal["code"]]: (r: Of<K>) => Li
   ],
   last_slide: (r) => [keep(`last_slide: {${r.slide}} is the deck's last slide.`)],
   image_unreadable: (r) => [
-    keep(`image_unreadable: "${r.image}" cannot be placed (${r.why.replace("_", " ")}).`),
-    ...list("the session's files", quoted(r.files)),
+    keep(`image_unreadable: ${IMAGE_WHY[r.why](`"${r.image}"`)}.`),
+    ...(r.why === "not_found" ? list("The nearest names there are", quoted(r.files)) : []),
   ],
   alt_text_needed: (r) => [
     keep(`alt_text_needed: {${r.anchor}} has alt text "${r.oldAlt}". Send \`alt\`, or "keep".`),
@@ -163,6 +163,15 @@ export const DECK_LINES: { readonly [K in DeckRefusal["code"]]: (r: Of<K>) => Li
     keep(`chart_not_editable: {${r.anchor}}: ${r.detail}.`),
     keep(CHART_KEPT[r.why]),
   ],
+};
+
+/** Why an image is not placed, and what to do. */
+const IMAGE_WHY: { readonly [K in Of<"image_unreadable">["why"]]: (image: string) => string } = {
+  not_found: (image) => `there is no file ${image}`,
+  format: (image) => `${image} does not read as a PNG, JPEG or GIF, the images a slide takes: make one of it and name that`,
+  svg: (image) => `${image} is an SVG, which a slide takes no picture from: make a PNG of it and name that`,
+  too_large: (image) => `${image} is over 25 MB: make a smaller image of it and name that`,
+  linked: (image) => `the picture ${image} is a link to a file outside the deck, so no image takes its place: delete it and add a new one`,
 };
 
 /** What to send instead, by why a chart's data was kept. */

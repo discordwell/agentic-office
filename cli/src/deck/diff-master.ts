@@ -58,7 +58,7 @@ function added(c: Ctx, s: MasterSection, p: PieceNode): Change[] {
   const image = (p.text ?? "").trim();
   if (p.box === null || image === "")
     return no(
-      `a new picture gives its box and the image file beside the deck: \`${exampleIn(c.base)}\`, then \`alt:\` under it`,
+      `a new picture gives its box and the image file, by its path from the deck's folder: \`${exampleIn(c.base)}\`, then \`alt:\` under it`,
     );
   const op = {
     image,

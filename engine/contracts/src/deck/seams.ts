@@ -66,6 +66,8 @@ export interface SessionAttachment {
 /** The session's other files, each resolved through the session's door to a FileId: what deck.picture's `image` takes. */
 export interface SessionAttachments {
   list(): readonly SessionAttachment[];
-  /** The head version's bytes; null: no file of that name in the session. */
-  read(name: string): Promise<{ readonly file: FileId; readonly bytes: Uint8Array } | null>;
+  /** The file `name` names, by a name of the list or by a path; where there is none, the nearest names there are. */
+  find(name: string): SessionAttachment | { readonly nearest: readonly string[] };
+  /** A found file's name and its head version's bytes; null: no such file. */
+  read(file: FileId): Promise<{ readonly name: string; readonly bytes: Uint8Array } | null>;
 }

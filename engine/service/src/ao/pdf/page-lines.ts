@@ -14,12 +14,12 @@ import type { PageEntry } from "./pages.ts";
 
 /**
  * What the save found of a file a line names: its page count (a drawn file's, as drawn), or why its pages cannot
- * come in, `refused` with what drawing it found.
+ * come in, `refused` with what drawing it found, `nearest` with the names nearest to one that no file has.
  */
 export type SourceRead =
   | { readonly count: number }
   | { readonly refused: string }
-  | "missing"
+  | { readonly nearest: readonly string[] }
   | "encrypted"
   | "unreadable";
 
@@ -67,12 +67,16 @@ const TURN_FORMS = "`· turn right`, `· turn left` or `· turn over`";
 const FORMS =
   'a page line as page-order.md gave it, its {anchor} first, or a line `all of "other.pdf"`, `pages 2-5 of "other.pdf"` or `page 3 of "other.pdf"`';
 
+/** Why nothing comes in from a file that is not there, with the names nearest to its. */
+function missingWhy(name: string, nearest: readonly string[]): string {
+  const what = printKind(name) === null ? "PDF" : "file";
+  const names = nearest.length === 0 ? "" : `. The nearest names there are: ${nearest.map((n) => `"${n}"`).join(", ")}`;
+  const where = /[\\/]/u.test(name) ? "" : " in this file's folder";
+  return `there is no ${what} "${name}"${where}: nothing was brought in from it. Write its name, or its path from this file's folder${names}`;
+}
+
 const SOURCE_WHY: Readonly<Record<Extract<SourceRead, string>, (name: string) => string>> =
   {
-    missing: (name) =>
-      printKind(name) === null
-        ? `there is no PDF "${name}" in this file's folder: nothing was brought in from it. Put the PDF beside this file, or write its name as the folder lists it`
-        : `there is no file "${name}" in this file's folder: nothing was brought in from it. Put it beside this file, or write its name as the folder lists it`,
     encrypted: (name) =>
       `"${name}" is encrypted, and ao does not read or change an encrypted PDF's pages: nothing was brought in from it. Give a copy of it saved without its password`,
     unreadable: (name) => `"${name}" does not read as a PDF: nothing was brought in from it`,
@@ -199,6 +203,8 @@ export function pageOrderDiff(
     const pages =
       typeof read === "string"
         ? SOURCE_WHY[read](name)
+        : "nearest" in read
+          ? missingWhy(name, read.nearest)
         : "refused" in read
           ? read.refused
           : pagesIn(bring.pages, read.count, `"${name}"`);

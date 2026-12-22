@@ -193,9 +193,8 @@ async function imagesOf(
             : [];
     for (const image of files) {
       if (image === null || out.has(image)) continue;
-      const name = attachments.list().find((f) => f.file === image)?.name;
-      const read = name === undefined ? null : await attachments.read(name);
-      if (name !== undefined && read !== null) out.set(image, { name, bytes: read.bytes });
+      const read = await attachments.read(image);
+      if (read !== null) out.set(image, read);
     }
   }
   return out;

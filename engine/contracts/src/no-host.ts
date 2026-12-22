@@ -18,6 +18,7 @@ export const NO_RENDERER: SlideRenderer = {
 /** A session with no other files. */
 export const NO_ATTACHMENTS: SessionAttachments = {
   list: () => [],
+  find: () => ({ nearest: [] }),
   read: () => Promise.resolve(null),
 };
 

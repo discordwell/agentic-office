@@ -62,7 +62,7 @@ const FORMS: readonly GuideLine[] = [
     '- `chart column` (or bar, line, pie), then `title: …`, `categories: A · B`, `series "Name": 10 · 20`, `alt: …`',
   ),
   fact(
-    "- `picture · x 1.00 y 2.00 w 3.00 h 2.00: photo.png` (beside the deck), then `alt:`",
+    "- `picture · x 1.00 y 2.00 w 3.00 h 2.00: photo.png` (or its path), then `alt:`",
   ),
   fact(
     '- `drawing "Name" · x 1.00 y 2.00 w 6.00 h 3.00`, then SVG in points, `<circle cx="36" cy="36" r="30" fill="accent1"/>`, and `alt:`: what words speak of, as native shapes: a count\'s things, some marked, a place, a cycle, how a thing is built',

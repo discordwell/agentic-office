@@ -38,7 +38,7 @@ async function oneCall(
   const p = pathsOf(file);
   const host = readHost(p);
   if (host === null) throw new Error("the deck is not open");
-  const ports = aoPorts({ PATH: "" }, dirname(file));
+  const ports = aoPorts({ PATH: "" }, [dirname(file)]);
   const t = openDeckTurn(p, host, ports);
   try {
     const read = await t.s.read({}, t.call(), t.render);

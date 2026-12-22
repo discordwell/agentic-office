@@ -164,16 +164,15 @@ function oneOf<T extends string>(value: string, allowed: readonly T[], path: str
   return hit;
 }
 
-/** A file of the session by the name the deck header lists, as its FileId. */
+/** A file of the session, by the name the deck header lists or by a path, as its FileId. */
 function imageOf(k: ParseKit, name: string): FileId {
-  const files = k.attachments.list();
-  const hit = files.find((f) => f.name === name || f.name.toLowerCase() === name.toLowerCase());
-  if (hit !== undefined) return hit.file;
+  const hit = k.attachments.find(name);
+  if ("file" in hit) return hit.file;
   const reason: RefusalReason = {
     code: "image_unreadable",
     image: name,
     why: "not_found",
-    files: files.map((f) => f.name),
+    files: hit.nearest,
   };
   throw new Refusal(reason);
 }

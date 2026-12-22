@@ -153,7 +153,7 @@ export type DeckRefusal =
       readonly code: "image_unreadable";
       readonly image: string;
       readonly why: "not_found" | "format" | "too_large" | "svg" | "linked";
-      /** The session's files. */
+      /** Of a file that is not found the nearest names there are; else the session's files. */
       readonly files: readonly string[];
     }
   | { readonly code: "alt_text_needed"; readonly anchor: AnchorId; readonly oldAlt: string }

@@ -1,5 +1,5 @@
 // New pieces written as lines with no anchor: a text box (doc.insert with a box), a table (deck.table add), a chart
-// (deck.chart add), a picture from an image file beside the deck (deck.picture add), a drawing (new-drawing.ts) and a
+// (deck.chart add), a picture from an image file (deck.picture add), a drawing (new-drawing.ts) and a
 // block of composed pieces (deck.shapes), on a slide that exists or on a new slide once it is added. Each maps to the typed tool's own wire
 // form.
 import { plainOf, type ItemNode, type PieceNode } from "@agentic-office/service/ao/deck";
@@ -336,7 +336,7 @@ export function blockChanges(c: BlockCtx, p: PieceNode, problems: Problem[]): Ch
   return [];
 }
 
-/** A new picture from an image file beside the deck: `picture · x … y … w … h …: <file>`, with its `alt:` under it. */
+/** A new picture from an image file: `picture · x … y … w … h …: <file>`, with its `alt:` under it. */
 function pictureChange(
   c: BlockCtx,
   p: PieceNode,
@@ -348,7 +348,7 @@ function pictureChange(
   if (box === null || image === "") {
     problems.push({
       at,
-      why: "a new picture gives its box and the image file beside the deck: `picture · x 1.00 y 2.00 w 3.00 h 2.00: photo.png`, then `alt:` under it",
+      why: "a new picture gives its box and the image file, by its path from the deck's folder: `picture · x 1.00 y 2.00 w 3.00 h 2.00: photo.png`, then `alt:` under it",
     });
     return [];
   }
@@ -356,7 +356,7 @@ function pictureChange(
   if (other !== undefined) {
     problems.push({
       at,
-      why: `${q(other)} is no fact a new picture's line takes: it takes its box, \`link https://…\` and, after a colon, the image file beside the deck`,
+      why: `${q(other)} is no fact a new picture's line takes: it takes its box, \`link https://…\` and, after a colon, the image file by its path from the deck's folder`,
     });
     return [];
   }

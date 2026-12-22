@@ -8,7 +8,7 @@ import type { Box, Emu, FileId, PartName } from "@agentic-office/types";
 import { prefixFor } from "../deck-refs/run-rels.ts";
 import { nextPartName } from "../opc/edits.ts";
 import { packageParts, partBytes } from "../opc/index.ts";
-import { pixelSize } from "../pml/image-size.ts";
+import { isSvg, pixelSize } from "../pml/image-size.ts";
 import { A, P, R } from "../pml/xml.ts";
 import { escapeAttribute } from "../xml/escape.ts";
 import type { XmlTokens } from "../xml/tokenize.ts";
@@ -48,6 +48,7 @@ export function imageFile(
   });
   if (got === undefined) return refuse("not_found");
   if (got.bytes.length > MAX_BYTES) return refuse("too_large");
+  if (isSvg(got.bytes)) return refuse("svg");
   const format = formatOf(got.bytes);
   const px = pixelSize(got.bytes);
   if (format === null || px === null || px.w === 0 || px.h === 0) return refuse("format");

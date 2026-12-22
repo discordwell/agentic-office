@@ -30,3 +30,9 @@ export function pixelSize(b: Uint8Array): { readonly w: number; readonly h: numb
     return { w: v.getUint16(6, true), h: v.getUint16(8, true) };
   return null;
 }
+
+/** Whether the bytes are an SVG file's. */
+export function isSvg(b: Uint8Array): boolean {
+  const head = new TextDecoder().decode(b.subarray(0, 512)).trimStart().toLowerCase();
+  return head.startsWith("<svg") || (head.startsWith("<?xml") && head.includes("<svg"));
+}

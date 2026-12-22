@@ -5,9 +5,9 @@
 // did not write kept as the agent wrote it; it refuses when the file changed since the layout. With --close it draws
 // no pages, and the folder goes once every line is written.
 import { existsSync, rmSync } from "node:fs";
-import { dirname } from "node:path";
 import { fieldsDiff, notesDiff, type Brought, type Ink } from "@agentic-office/service/ao/pdf";
 import { limitOf, undrawn, type Limit } from "../limit.ts";
+import { foldersOf } from "../named-file.ts";
 import { aoPorts } from "../ports.ts";
 import { DiskVersionDoor } from "@agentic-office/host/door";
 import { aoHost } from "@agentic-office/host/host";
@@ -220,7 +220,7 @@ async function saved(
   const transport = aoHost().converter(env, limit);
   const converter = transport === null ? null : cachedConverter(libreOffice(transport));
   const h = withAuthor(host, author);
-  const ports = aoPorts(env, dirname(p.file), limit, converter);
+  const ports = aoPorts(env, foldersOf(p), limit, converter);
   const words = wordsAsked(p, base);
   const undos = readUndos(p);
   try {

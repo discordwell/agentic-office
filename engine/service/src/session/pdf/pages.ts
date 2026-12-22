@@ -61,7 +61,6 @@ export function parsePages(
 ): Parsed<PdfCall, "pdf"> {
   const input = raw as unknown as PdfPagesInput;
   const pages = view.state.model.pages;
-  const files = attached.list();
   const listed: ListedPage[] = [];
   const seen = new Map<number, number>();
   for (const [i, item] of input.pages.entries()) {
@@ -92,11 +91,11 @@ export function parsePages(
       listed.push({ own: key, turn });
       continue;
     }
-    const file = files.find((f) => f.name === item.file)?.file;
-    if (file === undefined)
+    const found = attached.find(item.file);
+    if (!("file" in found))
       return {
         ok: false,
-        reason: { code: "document_not_found", doc: item.file, candidates: files.map((f) => f.name) },
+        reason: { code: "document_not_found", doc: item.file, candidates: found.nearest },
       };
     const kind = printKind(item.file);
     if ((item.drawn?.kind ?? null) !== kind)
@@ -110,7 +109,7 @@ export function parsePages(
           kind === null ? "no drawn" : `drawn: { kind: "${kind}", ... }`,
         ),
       };
-    listed.push({ file, page: item.page, turn, ...(item.drawn === undefined ? {} : { drawn: item.drawn }) });
+    listed.push({ file: found.file, page: item.page, turn, ...(item.drawn === undefined ? {} : { drawn: item.drawn }) });
   }
   const base = input.base as DraftRev;
   const note = input.note === undefined ? {} : { note: input.note };
@@ -181,13 +180,12 @@ async function attachedOf(
   paper: HandoutPaper | null,
 ): Promise<Joined | Applied> {
   const out = new Map<FileId, PagesSource>();
-  const names = new Map(sources.files.list().map((a) => [a.file, a.name]));
   for (const [i, l] of listed.entries()) {
     if (!("file" in l) || out.has(drawnId(l))) continue;
-    const name = names.get(l.file) ?? "";
-    const read = await sources.files.read(name);
+    const read = await sources.files.read(l.file);
     if (read === null)
-      return refused({ code: "document_not_found", doc: name, candidates: [...names.values()] }, i);
+      return refused({ code: "document_not_found", doc: l.file, candidates: [] }, i);
+    const { name } = read;
     const pdf = await pdfOf(name, read.bytes, l, i, sources, paper);
     if (!(pdf instanceof Uint8Array)) return refused(pdf, i);
     const opened = await openObjects(pdf);

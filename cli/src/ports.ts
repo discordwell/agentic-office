@@ -33,6 +33,7 @@ import { aoHost } from "@agentic-office/host/host";
 import type { Paths } from "@agentic-office/host/state";
 import { libreOffice } from "./drawer.ts";
 import { limitedHost, type Limit } from "./limit.ts";
+import { fileNamed, nameFrom, nearest } from "./named-file.ts";
 
 export type TypedFormat = "xlsx" | "pptx" | "pdf";
 type Engines = Pick<
@@ -49,37 +50,38 @@ export interface Ports {
 
 const IMAGE = /\.(?:png|jpe?g|gif|bmp|tiff?|svg|emf|wmf)$/iu;
 /** A page list brings in a PDF's pages, or a Word file's, workbook's, deck's or picture's drawn as pages. */
-const bringsPages = (name: string): boolean => /\.pdf$/iu.test(name) || printKind(name) !== null;
+export const bringsPages = (name: string): boolean => /\.pdf$/iu.test(name) || printKind(name) !== null;
 
 /**
- * The files in `dir` of a kind, by name: the image files a deck's picture can be made from, or the files a page list
- * can bring pages in from.
+ * The files of a kind a line can name (named-file.ts): the image files a deck's picture can be made from, or the files
+ * a page list can bring pages in from. Those in the first of `places`, the document's own folder, are its list.
  */
-function filesIn(dir: string, kind: "image" | "pdf"): SessionAttachments {
-  const names = (): string[] => readdirSync(dir).filter((n) => (kind === "pdf" ? bringsPages(n) : IMAGE.test(n)));
-  const fileOf = (name: string): FileId => `${kind}:${name}` as FileId;
+function filesFrom(places: readonly string[], kind: "image" | "pdf"): SessionAttachments {
+  const own = places[0] ?? "";
+  const fits = (n: string): boolean => (kind === "pdf" ? bringsPages(n) : IMAGE.test(n));
+  const fileAt = (path: string): FileId => `${kind}:${path}` as FileId;
   return {
-    list: () => names().map((name) => ({ name, file: fileOf(name) })),
-    read: (name) => {
-      const hit = names().find((n) => n === name);
-      return Promise.resolve(
-        hit === undefined
-          ? null
-          : { file: fileOf(hit), bytes: new Uint8Array(readFileSync(join(dir, hit))) },
-      );
+    list: () => readdirSync(own).filter(fits).map((name) => ({ name, file: fileAt(join(own, name)) })),
+    find: (name) => {
+      const path = fileNamed(places, name);
+      return path === null ? { nearest: nearest(places, name, fits) } : { name: nameFrom(places, path), file: fileAt(path) };
+    },
+    read: (file) => {
+      const path = file.slice(kind.length + 1);
+      return Promise.resolve({ name: nameFrom(places, path), bytes: new Uint8Array(readFileSync(path)) });
     },
   };
 }
 
 /**
- * `beside`: the folder whose image files a deck's new pictures are made from, and whose files a PDF's page list brings
- * pages in from; null for none. `limit`: the call's, by
+ * `places`: the folders from which a line names the image files a deck's new pictures are made from, and the files a
+ * PDF's page list brings pages in from; null for none. `limit`: the call's, by
  * which every conversion ends, and every engine call of work raced against it: none works on after the call's
  * answer. `given`: a converter the caller made and shares, else one is made from the host's; `p`: the file it draws.
  */
 export function aoPorts(
   env: NodeJS.ProcessEnv,
-  beside: string | null = null,
+  places: readonly string[] | null = null,
   limit: Limit | null = null,
   given?: OfficeConverter | null,
   p: Paths | null = null,
@@ -121,12 +123,12 @@ export function aoPorts(
           ...base,
           pdfium: drawer(),
           pdfjs: (pdfjs ??= pdfjsReader(bounded(pdfjsHost()))),
-          attachments: beside === null ? NO_ATTACHMENTS : filesIn(beside, "pdf"),
+          attachments: places === null ? NO_ATTACHMENTS : filesFrom(places, "pdf"),
         };
       const fonts = packMetrics();
       const host = (slides ??= bounded(pdfiumHost()));
       const renderer = converter === null ? NO_RENDERER : slideRenderer({ converter, fonts, host });
-      const attachments = beside === null ? NO_ATTACHMENTS : filesIn(beside, "image");
+      const attachments = places === null ? NO_ATTACHMENTS : filesFrom(places, "image");
       return { ...base, fonts, renderer, attachments };
     },
     async close() {

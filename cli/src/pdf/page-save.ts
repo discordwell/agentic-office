@@ -2,8 +2,7 @@
 // file, and the list sent as one pdf.pages, in a turn of its own after the turn that writes the fields and notes, as
 // a page list writes the file whole. Its receipt starts with the page count, then says where each run of pages came
 // from, what was taken out with ao's finding, what was turned, what went with the pages and what did not.
-import { existsSync, readFileSync } from "node:fs";
-import { basename, dirname, join } from "node:path";
+import { readFileSync } from "node:fs";
 import type { PdfApplied, PdfEngine, RefusalReason } from "@agentic-office/contracts";
 import type { OfficeConverter } from "@agentic-office/contracts/render";
 import {
@@ -22,7 +21,8 @@ import { drawPicture, drawSource, paperOfPdf, printWords, type Drawn } from "@ag
 import type { HostRecord, Paths } from "@agentic-office/host/state";
 import { textIn } from "../laid.ts";
 import { spans, type Limit } from "../limit.ts";
-import type { Ports } from "../ports.ts";
+import { fileNamed, nearest, foldersOf } from "../named-file.ts";
+import { bringsPages, type Ports } from "../ports.ts";
 import { openPdfTurn, type PdfTurn } from "./engine.ts";
 import type { PdfBase } from "./folder.ts";
 import { drawnFrom, drawnLines } from "./drawn-receipt.ts";
@@ -52,8 +52,8 @@ async function sourceRead(
   drawn: Map<string, { readonly name: string; readonly drawn: Drawn }>,
 ): Promise<SourceRead> {
   const { name, print } = named;
-  const path = join(dirname(p.file), name);
-  if (basename(name) !== name || !existsSync(path)) return "missing";
+  const path = fileNamed(foldersOf(p), name);
+  if (path === null) return { nearest: nearest(foldersOf(p), name, bringsPages) };
   const bytes = new Uint8Array(readFileSync(path));
   if (print === null) return pageCountOf(bytes);
   if (print.kind === "picture") {
@@ -91,7 +91,7 @@ export async function pageOrderNow(p: Paths, base: PdfBase, drawer: Drawer): Pro
   const drawn = new Map<string, { readonly name: string; readonly drawn: Drawn }>();
   for (const named of namedFiles(now))
     reads.set(namedKey(named), await sourceRead(p, named, drawer, drawn));
-  const order = pageOrderDiff(now, laid, base.pages, (named) => reads.get(namedKey(named)) ?? "missing");
+  const order = pageOrderDiff(now, laid, base.pages, (named) => reads.get(namedKey(named)) ?? { nearest: [] });
   return { ...order, drawn };
 }
 

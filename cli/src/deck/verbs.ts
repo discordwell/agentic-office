@@ -6,9 +6,10 @@
 // it, with each line it did not write kept as the agent wrote it, then draws the slides it changed until the call's
 // limit; it refuses when the file changed since the layout. What a copied slide or shape still asks, a next pass writes.
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import type { VersionId } from "@agentic-office/files";
 import { DiskVersionDoor } from "@agentic-office/host/door";
+import { foldersOf } from "../named-file.ts";
 import { aoPorts, type Ports } from "../ports.ts";
 import { newHost } from "@agentic-office/host/session";
 import { limitOf, type Limit } from "../limit.ts";
@@ -235,8 +236,7 @@ async function saved(
   const { mine, noted, refused, whole, copied: cells, pieces } = asRead(base, folderNow(p), only, cut);
   const diff = folderDiff(base, mine, refused, cells, only !== null, pieces);
   const holds = heldBy(diff.problems);
-  // A new picture is made from an image file beside the deck.
-  const ports = aoPorts(env, dirname(p.file), limit, undefined, p);
+  const ports = aoPorts(env, foldersOf(p), limit, undefined, p);
   try {
     const t = openDeckTurn(p, withAuthor(host, author), ports);
     const before = t.door.onDisk().version;

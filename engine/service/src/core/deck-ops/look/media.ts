@@ -6,7 +6,7 @@ import { digest } from "@agentic-office/crypto/keyless";
 import type { FileId, PartName } from "@agentic-office/types";
 import { packageParts, partBytes } from "../../opc/index.ts";
 import { nextPartName } from "../../opc/edits.ts";
-import { pixelSize } from "../../pml/image-size.ts";
+import { isSvg, pixelSize } from "../../pml/image-size.ts";
 import type { LookWork, NewMedia } from "./work.ts";
 
 /** The cap on an image's size (inferred). */
@@ -25,11 +25,6 @@ function formatOf(b: Uint8Array): { ext: string; type: string } | null {
   if (b[0] === 0xff && b[1] === 0xd8) return { ext: "jpeg", type: "image/jpeg" };
   if (b[0] === 0x47 && b[1] === 0x49 && b[2] === 0x46) return { ext: "gif", type: "image/gif" };
   return null;
-}
-
-function isSvg(b: Uint8Array): boolean {
-  const head = new TextDecoder().decode(b.subarray(0, 512)).trimStart().toLowerCase();
-  return head.startsWith("<svg") || (head.startsWith("<?xml") && head.includes("<svg"));
 }
 
 const sha = (b: Uint8Array): string => digest("sha256", b).slice("sha256:".length);
