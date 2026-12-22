@@ -70,14 +70,15 @@ describe("a deck save's receipt agrees with the file", () => {
     });
   });
 
-  it("names a cell's words that would make its paragraphs fewer, with the count it keeps", async () => {
+  it("writes a cell's words that make its paragraphs fewer", async () => {
     const file = written("Deck.pptx", cellParasOn(generatedDeck("briefing.6"), 4));
     await ao("open", file);
     edit(file, 4, /^ {2}\| \{[a-z0-9]+\} Transit ¶ Transit /u, (l) =>
       l.replace("Transit ¶ Transit", "Transit only"),
     );
     const save = await ao("save", file);
-    expect(notWritten(save.text).some((l) => l.includes("holds 2 paragraphs"))).toBe(true);
+    expect(notWritten(save.text)).toEqual([]);
+    expect(await reread(file, 4)).toMatch(/^ {2}\| \{[a-z0-9]+\} Transit only \|/mu);
   });
 
   it("says written a label's words where a look the same save made gives every word its bold", async () => {
