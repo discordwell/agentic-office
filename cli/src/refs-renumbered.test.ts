@@ -113,6 +113,19 @@ describe("a save that changes numbers", () => {
     expect(refsOf(file)).toEqual(["4", "4.1(b)", "2 below", "4", "(b)", "2 above"]);
   });
 
+  it("says of a line it changed too that its words changed, not that its reference went", async () => {
+    const file = hutRules();
+    const text = await saved(file, (lines) => {
+      const at = lines.findIndex((l) => l.endsWith("Fires"));
+      const heading = (lines[at] ?? "").replace(/^\{\w+\} /u, "").replace("Fires", "Boots");
+      const now = lines.map((l) => l.replace("A lost key is paid for", "A key lost is paid for"));
+      return now.toSpliced(at, 0, heading);
+    });
+    expect(refsOf(file)[3]).toBe("5");
+    expect(text).toContain("A key lost");
+    expect(text).not.toContain("deleted ⟦");
+  });
+
   for (const [how, words, args] of [
     ["", "Keys", []],
     [", its words changed", "On keys", []],

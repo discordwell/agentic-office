@@ -136,11 +136,14 @@ const byAuthor = (authors: readonly string[], one: string, many: string): string
 const atomsIn = (text: string): string[] => [...text.matchAll(/⟦[^⟦⟧]*⟧/gu)].map((m) => m[0]);
 const isNote = (atom: string): boolean => /^⟦(?:fn|en) /u.test(atom);
 
+/** An atom as one is told from another: a field by its code's name, since a save writes what it shows anew. */
+const sameAs = (atom: string): string => (atom.startsWith("⟦field ") ? atomName(atom) : atom);
+
 /** The objects a text lost, as a receipt names them: each atom `after` holds fewer times than `before`. */
 function objectsDeleted(before: string, after: string): string[] {
-  const left = atomsIn(after);
+  const left = atomsIn(after).map(sameAs);
   return atomsIn(before).flatMap((a) => {
-    const k = left.indexOf(a);
+    const k = left.indexOf(sameAs(a));
     if (k < 0) return [atomName(a)];
     left.splice(k, 1);
     return [];
