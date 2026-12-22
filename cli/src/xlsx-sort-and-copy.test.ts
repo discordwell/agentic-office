@@ -1,5 +1,5 @@
-// Two things the folder has no line for: rows sorted by the order of their lines, and a sheet copied by a word on
-// its line in book.md. Each is refused with the lines that do it, and those lines, written so, are saved.
+// Rows sorted by the order of their lines, which the folder has no line for, are refused with the lines that do it, and
+// those lines, written so, are saved. A sheet is copied by a word on its line in book.md, or by its file copied.
 import { copyFileSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { XSheet } from "@agentic-office/bench/generator/xlsx";
@@ -54,18 +54,13 @@ it("says how to sort rows whose lines were moved, and rows sorted so are saved",
   ]);
 });
 
-it("says how to copy a sheet asked for by a word on its line, and one copied so is saved", async () => {
+it("copies a sheet by the word on its line, and by its file copied for a new line", async () => {
   const { file, sheet } = await opened();
   const book = join(`${file}.ao`, "book.md");
-  const was = readFileSync(book, "utf8");
-  writeFileSync(book, `${was.trimEnd()}\n2. Scullery · copy of Larder\n`);
-  const refused = await runAo(["save", file], NO_RENDERER);
-  expect(refused.exit).toBe(1);
-  expect(refused.text).toContain("write the line as `Scullery` alone, copy sheets/Larder.md to sheets/Scullery.md");
-  writeFileSync(book, `${was.trimEnd()}\nScullery\n`);
-  const copy = join(`${file}.ao`, "sheets/Scullery.md");
-  copyFileSync(sheet, copy);
+  copyFileSync(sheet, join(`${file}.ao`, "sheets/Pantry.md"));
+  writeFileSync(book, `${readFileSync(book, "utf8").trimEnd()}\n2. Scullery · copy of Larder\nPantry\n`);
   const saved = await runAo(["save", file], NO_RENDERER);
   expect(saved.exit, saved.text).toBe(0);
-  expect(rowsOf(copy)).toEqual(rowsOf(sheet));
+  for (const made of ["Scullery", "Pantry"])
+    expect(rowsOf(join(`${file}.ao`, "sheets", `${made}.md`))).toEqual(rowsOf(sheet));
 });
