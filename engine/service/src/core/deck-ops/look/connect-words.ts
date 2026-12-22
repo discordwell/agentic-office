@@ -157,9 +157,11 @@ function made(x: Words, words: NewText): RefusalReason | null {
   const [a, p] = [`${prefixFor(t, A) ?? "a"}:`, `${prefixFor(t, P) ?? "p"}:`];
   const run = runIn(x);
   const pt = Math.min(run?.sizePt ?? 12, MOST_PT);
-  const near = lookNear(w.d, slide, pt);
-  const face = near.look.face?.name ?? run?.face ?? "";
-  const width = wide(x, face, pt, near.look.bold === true, words.text) + 2 * SIDE;
+  // Regular, unless the line's own marks say otherwise: a bold note of their size elsewhere on the slide says nothing of them.
+  const { look: { bold: _b, italic: _i, ...look }, color } = lookNear(w.d, slide, pt);
+  const near = { look, color };
+  const face = look.face?.name ?? run?.face ?? "";
+  const width = wide(x, face, pt, false, words.text) + 2 * SIDE;
   const at = clear(x, spots(x.path, width, pt * 12_700 * SINGLE_LINE_EM + 2 * TOP));
   if (at === undefined) return null;
   const placed = placedIn(x, at);

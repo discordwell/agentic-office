@@ -237,7 +237,8 @@ function pieceHeld(s: Sides, p: PieceNode): Found {
   if (d === undefined)
     return is(isPicturePlace(nameOf(p)) && disk.some((x) => isNew(s, x.anchor) && x.alt !== null && x.alt.text === altOf(p)), null);
   if (isConnector(d.label)) {
-    const now = arrowUnheld(p, d, disk.filter((x) => isNew(s, x.anchor)));
+    const beside = (said: string, x: PieceNode): boolean => lineWords(s, said, wordsOf(x), x.anchor).holds;
+    const now = arrowUnheld(p, d, disk.filter((x) => isNew(s, x.anchor)), beside);
     return now === undefined ? HELD : not(now);
   }
   const box = d.box;
