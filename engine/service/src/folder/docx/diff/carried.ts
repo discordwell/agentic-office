@@ -15,6 +15,9 @@ const SURE = 4;
 /** A refused line as typed: the anchor it starts with, its [ ], and its words. */
 const REFUSED = /^(?:\{(\w+)\}\s*)?(?:\[[^\]]*\]\s*)?(.*)$/su;
 
+/** An anchor in a refused line. */
+const NAMED = /\{([0-9a-z]{6})\}/gu;
+
 /** A line of the save, or a block whose line it took out: the words it lost and gained. */
 interface Line {
   readonly on: { readonly at: LineAt } | { readonly gone: AnchorId };
@@ -167,7 +170,14 @@ export function tieCarried(
   }
   // A refused line that names a paragraph no line holds any more is that one, however few its words.
   const held = heldBy(seqs);
-  for (const { line, refused } of seqs.flatMap((s) => s.entries))
-    if (refused && line.anchor !== "new" && !held.has(line.anchor))
-      out.follows.push([line.anchor, line.at]);
+  const refused = [
+    ...seqs.flatMap((s) => s.entries.flatMap((e) => (e.refused ? [e.line] : []))),
+    ...parsed.flatMap(({ at, wrote }) =>
+      at === null
+        ? []
+        : [...(wrote ?? "").matchAll(NAMED)].map((m) => ({ at, anchor: m[1] as AnchorId })),
+    ),
+  ];
+  for (const { at, anchor } of refused)
+    if (anchor !== "new" && !held.has(anchor)) out.follows.push([anchor, at]);
 }

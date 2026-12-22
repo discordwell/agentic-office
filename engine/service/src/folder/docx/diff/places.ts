@@ -128,10 +128,14 @@ export class Places {
     return taken;
   }
 
-  /** A block moved into a cell saves with the row line it went to, or not at all. */
+  /**
+   * A block moved into a cell saves with the row line it went to, or not at all; so does one a refused line names,
+   * unless that line stops the whole save.
+   */
   follow(anchor: AnchorId, at: LineAt): void {
     const from = this.ofAnchor.get(anchor);
-    if (from !== undefined) this.union(from, this.line(at));
+    const to = this.line(at);
+    if (from !== undefined && to !== WHOLE) this.union(from, to);
   }
 
   /** These lines save together or not at all. */

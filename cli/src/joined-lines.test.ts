@@ -36,4 +36,33 @@ describe("a line that ran into the next", () => {
       "Storm cleanup.",
     ]);
   });
+
+  const cell = (...texts: string[]): string =>
+    `<w:tc><w:tcPr><w:tcW w:w="4500" w:type="dxa"/></w:tcPr>${texts.map(para).join("")}</w:tc>`;
+  const table = `<w:tbl><w:tblPr><w:tblW w:w="0" w:type="auto"/></w:tblPr><w:tblGrid><w:gridCol w:w="4500"/><w:gridCol w:w="4500"/></w:tblGrid><w:tr>${cell("Attic", "Mind the step.")}${cell("Brass")}</w:tr></w:tbl>`;
+
+  it("holds a cell's paragraph too, whose anchor stands after a marker, and says how to write the line", async () => {
+    const file = wordFile("Hall.docx", `${para("Tree work by quote.")}${table}${para("Lock up.")}`);
+    await runAo(["open", file], {});
+    let part = "";
+    editBody(file, (ls) =>
+      ls.flatMap((l) => {
+        part = / ¶ (\{\w+\} Mind the step\.)/u.exec(l)?.[1] ?? part;
+        return l.includes("Lock up.")
+          ? [`- ${part}`, l.replace("Lock up.", "Lock the doors.")]
+          : [l.replace(` ¶ ${part}`, "")];
+      }),
+    );
+    const saved = await runAo(["save", file], {});
+    expect(saved.exit).toBe(1);
+    expect(paragraphs(file)).toEqual([
+      "Tree work by quote.",
+      "Attic",
+      "Mind the step.",
+      "Brass",
+      "Lock the doors.",
+    ]);
+    expect(saved.text).toMatch(/\{\w{6}\} stands after this line's -, and an anchor starts its line\./u);
+    expect(saved.text).toMatch(/write instead: \{\w{6}\} - Mind the step\./u);
+  });
 });

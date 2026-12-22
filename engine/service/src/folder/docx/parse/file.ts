@@ -44,6 +44,12 @@ export function anchorsIn(text: string): Set<AnchorId> {
   return new Set([...text.matchAll(/^\{([0-9a-z]{6})\}/gmu)].map((m) => m[1] as AnchorId));
 }
 
+/** The anchors of a file's cell paragraphs, each after its row's "|" or "¶". */
+const cellAnchorsIn = (text: string): AnchorId[] =>
+  [...text.matchAll(/^\s*\{[0-9a-z]{6}\} .*\|.*$/gmu)].flatMap(([row]) =>
+    [...row.matchAll(/(?<=[|¶] )\{([0-9a-z]{6})\}(?= )/gu)].map((m) => m[1] as AnchorId),
+  );
+
 /**
  * Another anchor of the file inside a line's words, where one line ran into the next (and the save wrote the second's
  * anchor and tags as words); null for none. A row line's cell paragraph may start with a line's anchor: that line is
@@ -54,7 +60,8 @@ function anchorInside(
   own: AnchorId | "new",
   issued: ReadonlySet<AnchorId>,
 ): AnchorId | null {
-  const inside = content.replace(ROW_LEAD, "").startsWith("| ")
+  // The row of a table in a cell is set in under its row (render/lines.ts).
+  const inside = content.trimStart().replace(ROW_LEAD, "").startsWith("| ")
     ? /(?<!\\|like |\| |¶ )\{([0-9a-z]{6})\}(?= )/gu
     : /(?<!\\|like )\{([0-9a-z]{6})\}(?= )/gu;
   for (const m of content.matchAll(inside))
@@ -63,10 +70,21 @@ function anchorInside(
 }
 
 const twoLines = (said: string): Slip => ({ code: "line_unparsed", said, instead: null });
-const insideSlip = (anchor: AnchorId): Slip =>
-  twoLines(
+/** What a line has before its words: its marker, its label and its [ ]. */
+const LEAD = /^\s*(?:(?:-|#{1,6}|⟨[^⟩]*⟩|\[[^\]]*\])\s+)+$/u;
+/** An anchor inside a line's words: after the line's own marker or [ ] it is the line's, written in the wrong place. */
+function insideSlip(anchor: AnchorId, raw: string): Slip {
+  const [lead = "", ...rest] = raw.split(`{${anchor}} `);
+  if (LEAD.test(lead))
+    return {
+      code: "line_unparsed",
+      said: `{${anchor}} stands after this line's ${lead.trim()}, and an anchor starts its line.`,
+      instead: `{${anchor}} ${lead.trimStart()}${rest.join(`{${anchor}} `)}`,
+    };
+  return twoLines(
     `{${anchor}} stands inside this line's words, so two lines ran into one: put {${anchor}} and the words after it on a line of their own.`,
   );
+}
 
 function problem(slip: Slip, at: LineAt, wrote: string): FolderProblem {
   return {
@@ -95,6 +113,8 @@ class Reader {
   private pending: Pending | null = null;
   private owner: AnchorId | null = null;
   private ruled: Omit<RuledTables, "text"> = { columns: new Map(), under: new Set() };
+  /** The file's anchors, its cell paragraphs' too. */
+  private everyAnchor: ReadonlySet<AnchorId> = new Set();
   private readonly path: string;
   private readonly read: (content: string, anchored: boolean) => ReturnType<typeof readContent>;
 
@@ -111,6 +131,7 @@ class Reader {
     const issued = anchorsIn(was);
     const { text, ...ruled } = ruledTables(typed);
     this.ruled = ruled;
+    this.everyAnchor = new Set([...issued, ...cellAnchorsIn(was)]);
     const runOns = new RunOns(was, text);
     const physical = text.split("\n");
     if (physical.at(-1) === "") physical.pop();
@@ -121,9 +142,10 @@ class Reader {
 
   private line(raw: string, at: LineAt, issued: ReadonlySet<AnchorId>, runOns: RunOns): void {
     const { form, slip: read, braces } = lineForm(raw, issued);
-    const inside = form?.k === "line" ? anchorInside(form.content, form.anchor, issued) : null;
+    const inside =
+      form?.k === "line" ? anchorInside(form.content, form.anchor, this.everyAnchor) : null;
     const ranOn = runOns.find(raw);
-    const two = inside !== null ? insideSlip(inside) : ranOn === null ? null : twoLines(ranOn.said);
+    const two = inside !== null ? insideSlip(inside, raw) : ranOn === null ? null : twoLines(ranOn.said);
     const slip = read ?? two;
     if (braces) this.notes.push({ note: "anchor_braces", at });
     if (slip !== null || form === null) {
