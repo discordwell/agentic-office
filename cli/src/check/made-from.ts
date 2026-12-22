@@ -34,7 +34,7 @@ const IN_BOOK = /<(?:\w+:)?(?:t|f)(?:\s[^>]*)?>([^<]+)<|<(?:\w+:)?c (?![^>]*\bt=
 const IN_TEXT = /<(?:\w+:)?t(?:\s[^>]*)?>([^<]*)</gu;
 
 function inPackage(bytes: Uint8Array, book: boolean): string[] {
-  const read = openPackage(bytes, DEFAULT_LIMITS);
+  const read = openPackage(bytes, DEFAULT_LIMITS, ["wordprocessing", "spreadsheet", "presentation"]);
   if (!read.ok) return [];
   const texts = packageParts(read.doc).flatMap((p) => {
     const xml = TEXTS.test(p.name) ? partXml(read.doc, p.name) : undefined;
