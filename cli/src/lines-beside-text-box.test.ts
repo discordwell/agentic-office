@@ -72,7 +72,7 @@ describe.each(SAVES)("saved $how", ({ flags, how }) => {
     const { lines } = await saved(COVER, "text box", ["", "⟦table⟧", "| Boat | Fare |", "| Gannet | 4 |"]);
     expect(lines[1]).toBe(BOX_LINE);
     expect(lines[2]).toContain("⟦table");
-    expect(lines[3]).toMatch(/Boat .*Fare/u);
+    expect(lines[3]).toMatch(/\*\*Boat\*\* .*\*\*Fare\*\*/u);
     expect(lines[4]).toMatch(/Gannet .*4/u);
     expect(lines).toContain("Bring a warm coat.");
   });
