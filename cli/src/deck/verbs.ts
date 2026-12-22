@@ -43,6 +43,7 @@ import {
   folderNow,
   readBase,
   unsavedOf,
+  writeGuide,
   writeLayout,
   type DeckBase,
   type Layout,
@@ -123,8 +124,9 @@ export async function deckOpen(
   }
   const edits = unsavedOf(p, base);
   if (base.version === layout.base.version) {
-    // The same version lays out the same files: with edits in the folder, it stays as the agent left it.
+    // The same version lays out the same files: with edits in the folder, all but its guide stays as the agent left it.
     if (edits.length === 0) writeLayout(p, layout);
+    else writeGuide(p, layout);
     const state =
       edits.length === 0
         ? `${p.name} has not changed since the folder was laid out.`

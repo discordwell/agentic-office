@@ -3,6 +3,7 @@
 // was opened from again to know each line's key. README.md, book.md, names.md, format.md, charts.md and one file a
 // sheet under sheets/.
 import type { OpenDocument } from "@agentic-office/contracts";
+import type { GuideForm } from "@agentic-office/contracts/folder";
 import { DEFAULT_LIMITS, openPackage } from "@agentic-office/service/core";
 import {
   bookText,
@@ -55,6 +56,7 @@ export function modelOf(
 export function layoutOf(
   name: string,
   opened: { readonly doc: OpenDocument; readonly model: WorkbookModel },
+  guide?: GuideForm,
 ): WorkbookLayout {
   const { model } = opened;
   const book = model.sheets.map((s, k) => sheetLineOf(s, k + 1));
@@ -63,9 +65,9 @@ export function layoutOf(
     model.sheets.map((s) => [sheetPath(s.name), sheetLayout(model, s, drawings)] as const),
   );
   const looks = looksLayout(model);
-  const charts = chartsLayout(model);
+  const charts = chartsLayout(model, guide);
   const files = new Map<string, LaidFile>([
-    ["README.md", { text: `${xlsxGuide(name, model)}\n`, editable: false }],
+    ["README.md", { text: `${xlsxGuide(name, model, guide)}\n`, editable: false }],
     ["book.md", { text: bookText(name, book), editable: true }],
     ["names.md", { text: namesText(model), editable: false }],
     ["format.md", { text: looks.text, editable: true }],

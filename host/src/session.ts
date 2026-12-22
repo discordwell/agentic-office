@@ -227,6 +227,7 @@ export async function openTurn(
     {
       ...SWITCHES,
       ...(by ? { trackedBy: by } : {}),
+      ...(host.guide === undefined ? {} : { guide: host.guide }),
       ...(aoHost().citations() === null ? {} : { cites: true as const }),
     },
     () => layout,

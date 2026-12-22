@@ -8,6 +8,7 @@ import {
   fact,
   FILE_IS_DATA,
   guideText,
+  type GuideForm,
   type GuideLine,
 } from "@agentic-office/contracts/folder";
 import { slidePath } from "@agentic-office/service/ao/deck";
@@ -109,10 +110,11 @@ const CLOSING: readonly GuideLine[] = [
     advice(
       "A new, rebuilt or rewritten slide says what each thing it names is and carries the figures the decision turns on, in the deck's form for that content: a figure to stress as the `stat:` of one `tone: dark` card, its target that card's `chip:`, `beside` the points that explain it; figures to compare as a chart, dates as a timeline, a choice as cards; words that could be a table or cards are not left as bullets, and a new deck does not repeat one form on every slide. What the room must weigh to decide stays on the slides, not only in the notes: a deck from a document carries its argument there (for options, each one's case for and against, as marks or short lines), its notes written to be said, each leading into the next slide, not the source's sentences. Each card, step or row that names an idea takes an `icon:`, in a new deck or one with icons. Mark what to notice in the deck's second colour, `tone: accent`: the recommended choice, with a `badge:`, and a step that decides. ",
     ),
-    fact("deck.md's `footer:` and `slide numbers:` put them on every slide;"),
+    fact("deck.md's `footer:` and `slide numbers:` put them on every slide"),
     advice(
-      " a new deck takes a footer. Body text keeps its placeholder's size: fewer words fit it (a table keeps its own). A new line matches its siblings' length, its detail in the notes; shortened, it keeps figures and dates whole, a date its year. A cut or a merge keeps the evidence (a chart or a table stays one; a merged slide's notes are those of every slide merged, whole) and first the slide the deck calls the one to remember (the summary, the ask); detail folds into a table it has before a slide of argument goes. Notes, captions and labels say what their slide now shows. A question for the user goes in the reply, never in speaker notes. Asked to keep the rest as it stands, leave even what follows from it, offering it in the reply; a reply on checked figures lists each change: where, old, new and source. A reply on removed private content says the saved file holds none of it, as the receipt checks. A chart's categories and labels are the source's own words; a chart's withheld figure is emptied and the chart kept (an empty one says so on its slide; a black box is for words and pictures). A card's figure keeps its unit, `stat: 71%`, and an updated figure the deck's form for its measure.",
+      "; a new deck takes a footer. Body text keeps its placeholder's size: fewer words fit it (a table keeps its own). A new line matches its siblings' length, its detail in the notes; shortened, it keeps figures and dates whole, a date its year. A cut or a merge keeps the evidence (a chart or a table stays one; a merged slide's notes are those of every slide merged, whole) and first the slide the deck calls the one to remember (the summary, the ask); detail folds into a table it has before a slide of argument goes. Notes, captions and labels say what their slide now shows. A question for the user goes in the reply, never in speaker notes. Asked to keep the rest as it stands, leave even what follows from it, offering it in the reply; a reply on checked figures lists each change: where, old, new and source. A reply on removed private content says the saved file holds none of it, as the receipt checks. A chart's categories and labels are the source's own words; a chart's withheld figure is emptied and the chart kept (an empty one says so on its slide; a black box is for words and pictures). A card's figure keeps its unit, `stat: 71%`, and an updated figure the deck's form for its measure",
     ),
+    fact("."),
   ),
 ];
 
@@ -136,7 +138,7 @@ function drawings(
   );
 }
 
-export function deckGuide(x: DeckProjection): string {
+export function deckGuide(x: DeckProjection, form?: GuideForm): string {
   const h = x.header;
   const [verbs = BLANK, near = BLANK, ...rest] = CLOSING;
   const sections = h.sections.length === 0 ? "no sections" : plural(h.sections.length, "section");
@@ -145,7 +147,7 @@ export function deckGuide(x: DeckProjection): string {
     first === undefined
       ? { anchor: "k2x9qa", file: "slides/01-k2x9qa.md" }
       : { anchor: first.anchor, file: slidePath(first, x.slides.length) };
-  return guideText([
+  const lines = [
     fact(`# ${h.doc} as a folder`),
     BLANK,
     fact(
@@ -158,5 +160,6 @@ export function deckGuide(x: DeckProjection): string {
     drawings(h.doc, example),
     near,
     ...rest,
-  ]).join("\n");
+  ];
+  return guideText(lines, form).join("\n");
 }

@@ -2,7 +2,7 @@
 // that follows; a rule added to it is paid for by cutting others. The file here holds every kind the guide speaks of
 // in a memo of four parts: a table with filled cells, two footnotes, a footer with its own look, the file's title and
 // author, and a table of contents out of date, whose sentence is the longer. Its own lines (its name, its headings and
-// their lines, what it holds) are as long as such a memo's.
+// their lines, what it holds) are as long as such a memo's. Its short form, the facts alone, has a cap of its own.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, expect, it } from "vitest";
@@ -13,8 +13,9 @@ import { wordFileWithParts } from "./testing/word.ts";
 
 afterEach(removeCopies);
 
-/** The guide's cap, in characters. */
+/** The guide's cap, in characters, and its short form's. */
 const CAP = 4732;
+const SHORT_CAP = 3200;
 
 const run = (text: string, props = ""): string =>
   `<w:r>${props === "" ? "" : `<w:rPr>${props}</w:rPr>`}<w:t xml:space="preserve">${text}</w:t></w:r>`;
@@ -78,4 +79,8 @@ it("the Word guide of a document that holds all it speaks of stays at or under i
   ])
     expect(guide).toContain(said);
   expect(guide.length).toBeLessThanOrEqual(CAP);
+  expect((await runAo(["open", file, "--guide", "short"], {})).exit).toBe(0);
+  const short = readFileSync(join(`${file}.ao`, "README.md"), "utf8");
+  expect(short).toContain("⟨merged above⟩");
+  expect(short.length).toBeLessThanOrEqual(SHORT_CAP);
 });

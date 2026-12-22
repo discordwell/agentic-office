@@ -5,6 +5,7 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { PieceView } from "@agentic-office/contracts";
+import type { GuideForm } from "@agentic-office/contracts/folder";
 import {
   deckText,
   NUMBERS_KEY,
@@ -201,6 +202,8 @@ export interface LaidWith {
   readonly masters: MasterFacts;
   readonly quiet: DeckBase["quiet"];
   readonly advised: Advised;
+  /** The form README.md is asked for in. */
+  readonly guide?: GuideForm;
 }
 
 /** deck.md with `lines` after its properties' block, whose last line is the slide numbers'. */
@@ -229,7 +232,7 @@ export function layoutOf(version: string, deck: FolderDeck, laid: LaidWith): Lay
   }
   const { pieces, names, bullets } = w;
   const files = new Map<string, { text: string; editable: boolean }>([
-    ["README.md", { text: `${deckGuide(x)}\n`, editable: false }],
+    ["README.md", { text: `${deckGuide(x, laid.guide)}\n`, editable: false }],
     ["deck.md", { text: deckWith(deckText(x), laid.deckLines), editable: true }],
     ["theme.md", { text: themeText(x), editable: true }],
     [MASTER_MD, { text: masterText(laid.masters, sizeOf(x.header.size)), editable: true }],
@@ -313,6 +316,10 @@ export function writeLayout(
   for (const [path, text] of keep) if (!layout.files.has(path)) put(p.folder, path, text, true);
   writeJson(basePath(p), { schema: 1, ...layout.base });
 }
+
+/** README.md alone, for a folder that holds edits: an open can ask for another form of it. */
+export const writeGuide = (p: Paths, layout: Layout): void =>
+  put(p.folder, "README.md", layout.files.get("README.md")?.text ?? "", false);
 
 /** The folder's editable files as they are now, by path. */
 export function folderNow(p: Paths): Map<string, string> {

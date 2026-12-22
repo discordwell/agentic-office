@@ -101,7 +101,7 @@ async function laidOut(
     const ink = await pageInk(t, x, limit);
     const drawn = await drawnBy(t, p, x.facts.pageCount, limit);
     const brought = from.version === null || from.version === version ? from.pages : [];
-    return { layout: layoutOf(p.name, version, x, { ink, from: brought }), drawn };
+    return { layout: layoutOf(p.name, version, x, { ink, from: brought }, host.guide), drawn };
   } finally {
     await ports.close();
   }
@@ -290,7 +290,7 @@ async function saved(
         : await drawnBy(last, p, x.facts.pageCount, limit);
     const pagesOut = paged?.sent.applied == null ? null : order;
     const from = pagesOut === null ? broughtOf(base) : broughtAfter(pagesOut, base.pages ?? []);
-    const layout = layoutOf(p.name, after, x, { ink, from });
+    const layout = layoutOf(p.name, after, x, { ink, from }, h.guide);
     const kept = keptLines({ fieldsNow, notesNow, layout, problems: told, fills, notes, stamps });
     // A page list not written stays as the agent wrote it, to fix.
     const orderNow = folderText(p, base, "page-order.md");

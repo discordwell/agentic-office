@@ -4,6 +4,7 @@
 // the agent changed and an open after a person's change knows what to carry over.
 import { join } from "node:path";
 import type { PdfProjection } from "@agentic-office/contracts";
+import type { GuideForm } from "@agentic-office/contracts/folder";
 import { marked } from "@agentic-office/contracts/pdf-view";
 import {
   fieldsFile,
@@ -148,12 +149,13 @@ export function layoutOf(
   version: string,
   x: PdfProjection,
   facts: PageFacts,
+  guide?: GuideForm,
 ): Layout {
   const fields = fieldsFile(name, x);
-  const notes = notesFile(name, x);
+  const notes = notesFile(name, x, guide);
   const order = pageOrderFile(x, version, facts.ink, facts.from);
   const files = new Map<string, { text: string; editable: boolean }>([
-    ["README.md", { text: `${pdfGuide(x)}\n`, editable: false }],
+    ["README.md", { text: `${pdfGuide(x, guide)}\n`, editable: false }],
     ["fields.md", { text: fields.text, editable: true }],
     ["notes.md", { text: notes.text, editable: true }],
     ["page-order.md", { text: order.text, editable: true }],

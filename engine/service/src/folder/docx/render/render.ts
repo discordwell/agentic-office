@@ -143,6 +143,7 @@ export function renderFolder(
     pages: src.pages !== undefined,
     closing: sw.closing,
     voice: sw.voice,
+    ...(sw.guide === undefined ? {} : { guide: sw.guide }),
     trackedBy: sw.trackedBy,
     changes: [...pendingOf([...blocks.values()].map((b) => b.block)), ...src.end],
     counted: src.changes,

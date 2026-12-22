@@ -34,7 +34,7 @@ export function laidOutNow(
   const version = new DiskVersionDoor(p, host.file, null).onDisk().version;
   const opened = modelOf(new Uint8Array(readFileSync(p.file)));
   if (typeof opened === "string") return opened;
-  return { version, layout: layoutOf(p.name, opened) };
+  return { version, layout: layoutOf(p.name, opened, host.guide) };
 }
 
 /** The layout written, but each file `keep` holds, which gets that text; then the base. */

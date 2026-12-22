@@ -2,6 +2,7 @@
 // and doc_save's text all read this one value.
 import type { DocOp } from "@agentic-office/types";
 import type { ClosingMode } from "../built.ts";
+import type { GuideForm } from "./guide.ts";
 import type { FolderShape } from "./types.ts";
 
 export interface FolderSwitches {
@@ -33,4 +34,6 @@ export interface FolderSwitches {
    * Absent: a marker is the line's own text.
    */
   readonly cites?: true;
+  /** The form README.md is asked for in (guide.ts). Absent: all its lines. */
+  readonly guide?: GuideForm;
 }

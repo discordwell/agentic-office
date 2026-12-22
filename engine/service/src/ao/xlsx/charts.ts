@@ -4,7 +4,13 @@
 // its own kind, kept as it is. A legend, the category labels' place, each point's value and the alternative text are
 // parts in Excel's words: sheet.chart's wire has none of them for a chart it changes, so a save lays them on the parsed
 // op (diff-charts.ts, edits.ts).
-import { advice, fact, guideText, type GuideLine } from "@agentic-office/contracts/folder";
+import {
+  advice,
+  fact,
+  guideText,
+  type GuideForm,
+  type GuideLine,
+} from "@agentic-office/contracts/folder";
 import {
   formatA1,
   type ChartFirstAt,
@@ -152,8 +158,8 @@ function partsOf(c: ChartModel): ChartParts | null {
   };
 }
 
-export function chartsLayout(model: WorkbookModel): ChartsLayout {
-  const lines: string[] = guideText(CHARTS_HEAD);
+export function chartsLayout(model: WorkbookModel, form?: GuideForm): ChartsLayout {
+  const lines: string[] = guideText(CHARTS_HEAD, form);
   const entries: ChartLine[] = [];
   for (const sheet of model.sheets) {
     if (sheet.charts.length === 0) continue;

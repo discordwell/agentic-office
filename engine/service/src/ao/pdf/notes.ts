@@ -6,7 +6,14 @@
 // its note finds; a note of ours shows its ink after its kind, where a line changes it. `reply on` answers a note in
 // its thread. A `stamp` line, after the notes, is text printed on pages as part of them (stamps.ts).
 import type { NoteLine, PdfProjection } from "@agentic-office/contracts";
-import { advice, both, fact, guideText, type GuideLine } from "@agentic-office/contracts/folder";
+import {
+  advice,
+  both,
+  fact,
+  guideText,
+  type GuideForm,
+  type GuideLine,
+} from "@agentic-office/contracts/folder";
 import type { NoteInk } from "@agentic-office/types";
 import { stampEntries, type StampEntry } from "./stamps.ts";
 
@@ -206,6 +213,7 @@ export const NOTE_FORMS: readonly GuideLine[] = [
 export function notesFile(
   name: string,
   x: PdfProjection,
+  form?: GuideForm,
 ): { text: string; entries: NoteEntry[]; stamps: StampEntry[] } {
   const places = new Set(x.pages.flatMap((p) => (p.places ?? []).map((q) => q.anchor)));
   const entries = x.notes
@@ -214,7 +222,7 @@ export function notesFile(
   const stamps = stampEntries(x);
   const none = entries.length + stamps.length === 0;
   const head = `# The notes and marks of ${name}, one a line${none ? ": none yet" : ""}.`;
-  const lines = [head, ...guideText(NOTE_FORMS), ...entries.map(noteLine), ...stamps.map((s) => s.line)];
+  const lines = [head, ...guideText(NOTE_FORMS, form), ...entries.map(noteLine), ...stamps.map((s) => s.line)];
   return { text: `${lines.join("\n")}\n`, entries, stamps };
 }
 

@@ -7,6 +7,7 @@ import {
   fact,
   FILE_IS_DATA,
   guideText,
+  type GuideForm,
   type GuideLine,
 } from "@agentic-office/contracts/folder";
 import type { WorkbookModel } from "../../core/sml/index.ts";
@@ -85,8 +86,8 @@ const SAVE: readonly GuideLine[] = [
   both(fact('`ao save "<file>"` writes every changed line. '), FILE_IS_DATA),
 ];
 
-export function xlsxGuide(name: string, model: WorkbookModel): string {
-  return guideText([
+export function xlsxGuide(name: string, model: WorkbookModel, form?: GuideForm): string {
+  const lines = [
     fact(`# ${name} as a folder`),
     BLANK,
     fact(factLine(name, model)),
@@ -98,5 +99,6 @@ export function xlsxGuide(name: string, model: WorkbookModel): string {
     ...JUDGMENT,
     BLANK,
     ...SAVE,
-  ]).join("\n");
+  ];
+  return guideText(lines, form).join("\n");
 }

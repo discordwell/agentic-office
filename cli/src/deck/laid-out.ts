@@ -28,7 +28,13 @@ export async function laidOut(
   const before = readBase(p)?.advised ?? {};
   const d = withDepartures(followed(x, before), new Uint8Array(readFileSync(p.file)), was, flagged);
   const s = settled(saidFollowed(d.x, before), d.signs, ownAtOpen(p));
-  const laid = { ...d, deckLines: [...d.deckLines, ...s.lines], quiet: s.quiet, advised: advisedIn(s.x, before) };
+  const laid = {
+    ...d,
+    deckLines: [...d.deckLines, ...s.lines],
+    quiet: s.quiet,
+    advised: advisedIn(s.x, before),
+    ...(host.guide === undefined ? {} : { guide: host.guide }),
+  };
   return { ...layoutOf(version, s.x, laid), overs: d.overs, sizes: d.sizes, own: { signs: d.signs, habits: s.habits } };
 }
 

@@ -13,6 +13,7 @@ import {
   both,
   fact,
   guideText,
+  type GuideForm,
   type GuideLine,
 } from "@agentic-office/contracts/folder";
 import { pendingLine, plural, type AuthorChanges } from "@agentic-office/contracts/view";
@@ -94,6 +95,8 @@ export interface ReadmeFacts {
   readonly contents?: readonly ContentsShown[];
   /** A save copies a field of the body that a line types (render/source.ts copies). */
   readonly copies?: boolean;
+  /** The form README.md is asked for in (FolderSwitches.guide). */
+  readonly guide?: GuideForm;
 }
 
 /** How a body line cites a source where a host writes citations: the marker and what a save does. */
@@ -497,7 +500,7 @@ export function renderReadme(facts: ReadmeFacts): string {
     // The built closing says it too.
     ...(ao ? AO_SAVE : [advice(facts.closing === "built" ? CLOSING : REPLY)]),
   ];
-  return guideText(lines)
+  return guideText(lines, facts.guide)
     .map((l) => `${l}\n`)
     .join("");
 }

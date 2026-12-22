@@ -1,7 +1,15 @@
 // The guide of a PDF's folder, README.md: what the file is and allows, the four files' line forms, and the save. ao
 // open prints it whole, so a model reads it once; it holds the forms and no advice that only a longer task needs.
 import type { PdfHiddenFact, PdfProjection } from "@agentic-office/contracts";
-import { advice, BLANK, both, fact, FILE_IS_DATA, guideText } from "@agentic-office/contracts/folder";
+import {
+  advice,
+  BLANK,
+  both,
+  fact,
+  FILE_IS_DATA,
+  guideText,
+  type GuideForm,
+} from "@agentic-office/contracts/folder";
 
 const plural = (n: number, one: string): string => `${n} ${one}${n === 1 ? "" : "s"}`;
 const LOOSE: ReadonlySet<string> = new Set(["shape", "ink", "stamp"]);
@@ -88,12 +96,12 @@ const PLACES = both(
   ),
 );
 
-export function pdfGuide(x: PdfProjection): string {
+export function pdfGuide(x: PdfProjection, form?: GuideForm): string {
   const flat = x.facts.form === null || x.facts.form.fields === 0;
   const places = x.pages.some((p) => (p.places ?? []).length > 0);
   const fields = !flat ? FORM : places ? PLACES : NO_FORM;
   const outlined = flat && !places ? "" : ", each field outlined with its anchor and value";
-  return guideText([
+  const lines = [
     fact(`# ${x.facts.doc} as a folder`),
     BLANK,
     ...factLines(x).map(fact),
@@ -117,5 +125,6 @@ export function pdfGuide(x: PdfProjection): string {
     advice(
       "Your reply is about the document, not the folder or the save. Ask only when no reasonable reading of the request can be acted on. Otherwise act on the most reasonable reading, and say in the reply what you assumed.",
     ),
-  ]).join("\n");
+  ];
+  return guideText(lines, form).join("\n");
 }
