@@ -36,6 +36,8 @@ const SURE = /^[•◦▪▫‣⁃●○■□►▸➢➤✓✔❖\uF000-\uF0FF
 const DASH = /^[·∙\-–—*]$/u;
 /** Word's second and third bullets in fonts of their own: a letter unless drawn apart or in another font. */
 const APART = /^[o§]$/u;
+/** The "o" of a list typed in the text's own font: a letter unless the lines round it are a list's (items.ts). */
+export const LETTER = "o";
 const NUMBER = /^(\(?)(\d{1,3}|[ivxlc]{1,6}|[IVXLC]{1,6}|[a-zA-Z])([.)])$/u;
 /** Sign fonts' codes by the sign each draws (Symbol, Wingdings). */
 const SIGNS: Readonly<Record<string, string>> = {
@@ -69,11 +71,11 @@ function valuesOf(text: string): Value[] {
   ];
 }
 
-/** A marker's words as a marker, or null: "•", "–", "3.", "(b)"; "o" only where it is drawn `apart` from its line. */
+/** A marker's words as a marker, or null: "•", "–", "3.", "(b)", "o"; "§" only where it is drawn `apart` from its line. */
 function markOf(text: string, apart: boolean): { mark: Marker["mark"]; sure: boolean } | null {
   if (SURE.test(text) || (apart && APART.test(text)))
     return { mark: { k: "bullet", sign: SIGNS[text] ?? (text >= "\uf000" && text <= "\uf0ff" ? "•" : text) }, sure: true };
-  if (DASH.test(text)) return { mark: { k: "bullet", sign: SIGNS[text] ?? text }, sure: false };
+  if (DASH.test(text) || text === LETTER) return { mark: { k: "bullet", sign: SIGNS[text] ?? text }, sure: false };
   const m = NUMBER.exec(text);
   const values = m === null ? [] : valuesOf(m[2] ?? "");
   if (m === null || values.length === 0 || (m[1] === "(" && m[3] === ".")) return null;

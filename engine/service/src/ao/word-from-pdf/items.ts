@@ -1,11 +1,12 @@
 // A PDF's text units cut into list items and paragraphs. A line starts an item where its marker (markers.ts) is no
 // word of it: a sign only lists use, a structure tag that says so, the number before it or after it in one form at the
 // same place, words that hang under the item's own, or a gap as wide as a tab after it. A number, a letter or a dash
-// with none of these is words, as "14. Mai", "(c) 2031" and "A. Hobb" are. A paragraph set where an item's words stand
+// with none of these is words, as "14. Mai", "(c) 2031" and "A. Hobb" are; an "o" is a word of some languages besides,
+// so its line was started by hand too, the one before ended short. A paragraph set where an item's words stand
 // is the item's own second one, and one that goes on at the next page's top is the rest of the item.
 import type { TextLine } from "../../core/pdf/read/index.ts";
 import { roomFor } from "./breaks.ts";
-import { markerOf, type Marker, type Value } from "./markers.ts";
+import { LETTER, markerOf, type Marker, type Value } from "./markers.ts";
 import type { RawUnit, Unit } from "./read.ts";
 
 /** Two places are one within this many points. */
@@ -41,8 +42,8 @@ function hangs(c: Candidate): boolean {
   return next !== undefined && Math.abs(next.rect.x0 - c.marker.at) <= 1.5 && c.marker.at - c.marker.x0 > 4;
 }
 
-/** The candidates whose markers are no words. */
-function markersOf(all: readonly Candidate[]): Map<TextLine, Marker> {
+/** The candidates whose markers are no words, of units on `pages`. */
+function markersOf(all: readonly Candidate[], pages: ReadonlyMap<number, readonly TextLine[]>): Map<TextLine, Marker> {
   const out = new Map<TextLine, Marker>();
   const number = all.filter((c) => c.marker.mark.k === "number");
   const counted = new Set<Candidate>();
@@ -63,7 +64,11 @@ function markersOf(all: readonly Candidate[]): Map<TextLine, Marker> {
     );
     const word = marker.mark.k === "number" ? MONTH.test(words) && marker.mark.after === "." : false;
     const proved = marker.mark.k === "number" ? counted.has(c) : twin;
-    if (marker.sure || (!word && (proved || (starts && (said || hangs(c) || wide))))) out.set(line, marker);
+    if (marker.text === LETTER && !marker.sure) {
+      const before = unit.lines[j - 1];
+      const began = before === undefined || roomFor(before, line, edgeOf(before, pages.get(unit.page) ?? []));
+      if ((began || hangs(c)) && (twin || said || hangs(c) || wide)) out.set(line, marker);
+    } else if (marker.sure || (!word && (proved || (starts && (said || hangs(c) || wide))))) out.set(line, marker);
   });
   return out;
 }
@@ -102,9 +107,9 @@ export function itemized(raw: readonly RawUnit[]): Unit[] {
           return marker === null ? [] : [{ unit, j, line, marker }];
         }),
   );
-  const markers = markersOf(all);
   const pages = new Map<number, TextLine[]>();
   for (const u of raw) pages.set(u.page, [...(pages.get(u.page) ?? []), ...u.lines]);
+  const markers = markersOf(all, pages);
   const out: Unit[] = [];
   let item: Marker | null = null;
   for (const u of raw) {

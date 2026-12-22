@@ -5,26 +5,11 @@ import { readFileSync } from "node:fs";
 import { DEFAULT_LIMITS, mainDocumentPart, openPackage, partXml } from "@agentic-office/service/core";
 import { afterAll, expect, it } from "vitest";
 import { runAo } from "./cli.ts";
-import { drawnPdf, inAny, widthInAny } from "./testing/drawn-pdf.ts";
+import { drawnPdf, inAny, justified, widthInAny } from "./testing/drawn-pdf.ts";
 import { removeCopies, written } from "./testing/files.ts";
 
 afterAll(removeCopies);
 const MS = 120_000;
-const WIDE = 260;
-
-/** A paragraph's lines from `down` points under the page's top, each but the last spread to one width. */
-const paragraph = (down: number, lines: readonly string[]): string[] =>
-  lines.flatMap((line, k) => {
-    const parts = line.split(" ");
-    const letters = parts.reduce((w, p) => w + widthInAny(p), 0);
-    const gap = k === lines.length - 1 ? 3.3 : (WIDE - letters) / (parts.length - 1);
-    let x = 72;
-    return parts.map((p) => {
-      const at = x;
-      x += widthInAny(p) + gap;
-      return inAny(at, down + 14 * k, p);
-    });
-  });
 
 /** The Word file's paragraphs, a hyphen that shows only at a line's end as "|". */
 function paragraphs(docx: string): string[] {
@@ -42,7 +27,7 @@ it("makes a word parted at a line's end whole, and keeps the hyphen that is the 
     "quay.pdf",
     drawnPdf([
       [
-        ...paragraph(90, [
+        ...justified(90, [
           "From the first of March the office will pro-",
           "vide a berth for each boat, and in the long-",
           "term plan the north quay is kept for lar-",
@@ -52,12 +37,12 @@ it("makes a word parted at a line's end whole, and keeps the hyphen that is the 
           "12 metres, and the gate there stays well-",
           "lit all night for those who come in late.",
         ]),
-        ...paragraph(230, [
+        ...justified(230, [
           "We provide water as well at each berth. The",
           "long-term fee is paid by the month, and a lit",
           "lamp marks the end of the quay.",
         ]),
-        ...paragraph(300, [
+        ...justified(300, [
           "The books of the first year show the day-",
           "to-day work of the office, and those of 2002\u2013",
           "2004 are still with the printer.",
@@ -81,7 +66,7 @@ it("counts no half of a word as lost where another word of the page starts as it
   const pdf = written(
     "charts.pdf",
     drawnPdf([
-      paragraph(90, [
+      justified(90, [
         "The old charts give the depth in feet, and to con-",
         "vert them the office has a table. The conver-",
         "sion is right to the inch.",
@@ -105,8 +90,8 @@ it("joins the halves of a word though a wide gap in its line stands before the f
       [
         inAny(72, 90, first),
         inAny(72 + widthInAny(first) + 20, 90, "They are kept at the har-"),
-        ...paragraph(104, ["bour office, where they may be read on any day of the week but Sunday."]),
-        ...paragraph(132, ["The office opens at nine and shuts at four, and at noon on Saturday."]),
+        ...justified(104, ["bour office, where they may be read on any day of the week but Sunday."]),
+        ...justified(132, ["The office opens at nine and shuts at four, and at noon on Saturday."]),
       ],
     ]),
   );

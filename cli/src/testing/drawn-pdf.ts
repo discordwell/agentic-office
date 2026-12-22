@@ -37,6 +37,20 @@ export function fromRight(right: number, down: number, pieces: readonly string[]
 export const inAny = (x: number, down: number, text: string, size = 11, high = 792): string =>
   `BT /U ${size} Tf ${x} ${high - down} Td <${hex(text)}> Tj ET`;
 
+/** A paragraph's lines from the left margin, the first `down` points from the top, each but the last spread to one width. */
+export const justified = (down: number, lines: readonly string[], wide = 260): string[] =>
+  lines.flatMap((line, k) => {
+    const parts = line.split(" ");
+    const letters = parts.reduce((w, p) => w + widthInAny(p), 0);
+    const gap = k === lines.length - 1 ? widthInAny(" ") : (wide - letters) / (parts.length - 1);
+    let x = 72;
+    return parts.map((p) => {
+      const at = x;
+      x += widthInAny(p) + gap;
+      return inAny(at, down + 14 * k, p);
+    });
+  });
+
 /** A line from one point to another, each from the page's top left corner. */
 export const rule = (x0: number, y0: number, x1: number, y1: number, grey = 0, high = 792): string =>
   `q 0.5 w ${grey} G ${x0} ${high - y0} m ${x1} ${high - y1} l S Q`;
