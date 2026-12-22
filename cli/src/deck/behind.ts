@@ -19,6 +19,7 @@ import {
   layoutOf,
   masterOf,
   matchPlaceholder,
+  writtenColor,
   type ColorContext,
   type DeckModel,
   type ParagraphModel,
@@ -259,8 +260,8 @@ interface Inks {
 }
 
 /**
- * The colours a text piece's words are drawn in: a theme colour a run sets for itself by its name, as a save writes
- * `words lt1 on …`, else as drawn `on` what is behind them.
+ * The colours a text piece's words are drawn in: a theme colour a run or the piece's own list style sets by its name,
+ * as a save writes `words lt1 on …`, else as drawn `on` what is behind them.
  */
 function wordColors(deck: DeckModel, s: SlideModel, path: readonly number[], p: PieceModel, on: Paint): Inks {
   let own = false;
@@ -274,7 +275,7 @@ function wordColors(deck: DeckModel, s: SlideModel, path: readonly number[], p: 
         const rgb = inkOver(color.rgb, r.props.color, on.rgb);
         own ||= from.color === "run" || from.color === "shape";
         body ??= bodyRun(deck, s, { piece: path }, n).color.rgb;
-        const said = nameOf(r.props.color) ?? rgb;
+        const said = nameOf(from.color === "shape" ? writtenColor(deck, s, { piece: path }, n, j) : r.props.color) ?? rgb;
         const had = counts.get(said);
         counts.set(said, { ink: had?.ink ?? { said, rgb }, n: (had?.n ?? 0) + r.text.length });
       } catch {

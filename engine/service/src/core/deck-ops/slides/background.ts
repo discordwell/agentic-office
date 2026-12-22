@@ -1,7 +1,8 @@
 // set_background: the slide's own p:bg, the first element of its p:cSld (ECMA-376 Part 1, 19.3.1.1): a p:bgPr of one
 // colour, or of a picture that covers the slide, stretched past two of its edges alike by a fill rectangle larger than
 // the slide (20.1.8.30), as PowerPoint sets such a picture: some viewers read no crop of a background's image. Or that
-// element taken off, so that the slide's layout shows its own again.
+// element taken off, so that the slide's layout shows its own again. The words of its places that state no colour take
+// one that reads on it (ground-ink.ts).
 import type { RefusalReason } from "@agentic-office/contracts";
 import type { OpId, PartName, SlideGround, SlideOp } from "@agentic-office/types";
 import { relType, type PartPlan } from "../../deck-write/parts.ts";
@@ -14,6 +15,7 @@ import { pixelSize } from "../../pml/image-size.ts";
 import { kid, P } from "../../pml/xml.ts";
 import { elementRange } from "../../xml/access.ts";
 import { fault, type SlideChain } from "./chain.ts";
+import { inkPlaces } from "./ground-ink.ts";
 import { invalid, slideAt } from "./resolve.ts";
 
 type Op = Extract<SlideOp, { op: "set_background" }>;
@@ -88,5 +90,8 @@ export function setBackground(chain: SlideChain, op: Op, index: number, id: OpId
   const s = chain.step(plan);
   if (!s.ok) return s.reason;
   chain.name({ op: id, anchor: op.slide, kind: "slide", box: null });
+  const inked = inkPlaces(chain, op.slide, id, op.ground === null);
+  if ("code" in inked) return inked;
+  chain.said.push(...inked);
   return null;
 }

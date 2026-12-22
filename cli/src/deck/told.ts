@@ -14,6 +14,7 @@ import { wrongDayLine } from "../wrong-weekday.ts";
 import { alikeLines } from "./alike.ts";
 import { firstLookLines } from "./starter-look.ts";
 import { figuresTold } from "./box-move.ts";
+import { groundsTold } from "./ground-told.ts";
 import { ownTold } from "./own-looks.ts";
 import { sidesAsked } from "./side-asked.ts";
 import { bandLines, spaceOnce, type InkBefore } from "./bands.ts";
@@ -103,7 +104,7 @@ export function told(
     readonly last: (line: string) => boolean;
   },
 ): Said & { readonly lower: ReadonlySet<string>; readonly flagged: boolean } {
-  const own = languagesTold(p.file, ownTold(figuresTold(x.sent.written, base, layout), layout));
+  const own = languagesTold(p.file, ownTold(figuresTold(groundsTold(x.sent), base, layout), layout));
   const settled = new Set([...x.touched].filter((a) => !x.filling.has(a)));
   const bands = x.failed.length > 0 ? { said: [], asFull: new Set<string>(), stood: new Set<string>() } : bandLines(base, layout, settled, x.ink);
   const onPieces = newFlags(

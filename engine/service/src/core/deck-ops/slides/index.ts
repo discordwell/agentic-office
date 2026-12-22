@@ -3,3 +3,4 @@
 // docProps/app.xml.
 export { applySlideOps } from "./apply.ts";
 export type { SlideOpsOutcome } from "./finish.ts";
+export { groundSays } from "./ground-ink.ts";

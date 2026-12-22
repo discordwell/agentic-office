@@ -282,6 +282,12 @@ export function levelSize(deck: DeckModel, slide: SlideModel, at: TextAt, level:
   return t === null ? null : runFrom([...bodyLevels(t.body, level), ...t.tail], t).sizePt;
 }
 
+/** What text at `level` of the body at `at` takes from past the body's own list style, its layout's in a placeholder. */
+export function givenRun(deck: DeckModel, slide: SlideModel, at: TextAt, level: number): EffectiveRun | null {
+  const t = tailOf(deck, slide, at, level);
+  return t === null ? null : runFrom(t.tail, t);
+}
+
 /** declaredRun's paragraph facts: alignment, indents, spacing and bullet with slide and shape overrides removed. */
 export function declaredPara(
   deck: DeckModel,

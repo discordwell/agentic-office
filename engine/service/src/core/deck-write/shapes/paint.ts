@@ -42,13 +42,16 @@ export const SLOTS: readonly ThemeSlot[] = [
 const MAPPED: ReadonlySet<string> = new Set(["tx1", "bg1", "tx2", "bg2"]);
 const HEX = /^#?[0-9a-fA-F]{6}$/u;
 
+/** What the colours a slide draws are read from: the deck, and its parts as a plan holds them. */
+export type OnDeck = Pick<DeckWork, "state" | "plan">;
+
 /** How far apart two colours are, six hex digits each: the sum of the squares of their channels' differences. */
 export function distance(a: string, b: string): number {
   const c = (h: string, k: number): number => Number.parseInt(h.slice(k, k + 2), 16);
   return [0, 2, 4].reduce((s, k) => s + (c(a, k) - c(b, k)) ** 2, 0);
 }
 
-export function theme(w: DeckWork, slide: SlideModel): Readonly<Record<ThemeSlot, string>> | null {
+export function theme(w: OnDeck, slide: SlideModel): Readonly<Record<ThemeSlot, string>> | null {
   return masterOf(w.state.deck, slide)?.theme.colors ?? null;
 }
 
@@ -96,14 +99,14 @@ export function paintOf(
 }
 
 /** The slide's colour map: its own, else its layout's, else its master's. */
-const mapOf = (w: DeckWork, slide: SlideModel): ColorMap | null =>
+const mapOf = (w: OnDeck, slide: SlideModel): ColorMap | null =>
   slide.clrMapOvr ??
   layoutOf(w.state.deck, slide)?.clrMapOvr ??
   masterOf(w.state.deck, slide)?.clrMap ??
   null;
 
 /** The colour a paint draws on the slide, through its colour map. */
-export function rgbOf(w: DeckWork, slide: SlideModel, p: Drawn): string | null {
+export function rgbOf(w: OnDeck, slide: SlideModel, p: Drawn): string | null {
   if (p === "none") return null;
   if ("rgb" in p) return p.rgb;
   const [colors, map] = [theme(w, slide), mapOf(w, slide)];
@@ -118,7 +121,7 @@ const BG = /<(?:\w+:)?bg>[\s\S]*?<\/(?:\w+:)?bg>/u;
 const BG_COLOR = /<(?:\w+:)?(schemeClr|srgbClr) val="(\w+)"/u;
 
 /** The colour the slide's background draws: its own p:bg, else its layout's, else its master's; null for none. */
-export function backgroundOf(w: DeckWork, slide: SlideModel): string | null {
+export function backgroundOf(w: OnDeck, slide: SlideModel): string | null {
   const parts = [
     slide.part,
     layoutOf(w.state.deck, slide)?.part,
@@ -140,7 +143,7 @@ const isLight = (rgb: string): boolean => {
 };
 
 /** The slide is drawn on a dark background, as a starter's closing slide is. */
-export function onDark(w: DeckWork, slide: SlideModel): boolean {
+export function onDark(w: OnDeck, slide: SlideModel): boolean {
   const rgb = backgroundOf(w, slide);
   return rgb !== null && !isLight(rgb);
 }
@@ -149,11 +152,11 @@ export function onDark(w: DeckWork, slide: SlideModel): boolean {
  * Text that reads on the fill, or on the slide's background where the fill is none: of the slide's text and
  * background colours (tx1, bg1, through its colour map), the one with the higher contrast on it.
  */
-export const textOn = (w: DeckWork, slide: SlideModel, fill: Drawn): Paint =>
+export const textOn = (w: OnDeck, slide: SlideModel, fill: Drawn): Paint =>
   textOver(w, slide, fill === "none" ? backgroundOf(w, slide) : rgbOf(w, slide, fill));
 
 /** The same on a colour drawn, six hex digits; the slide's text colour where it is not known. */
-export function textOver(w: DeckWork, slide: SlideModel, rgb: string | null): { readonly ref: string } {
+export function textOver(w: OnDeck, slide: SlideModel, rgb: string | null): { readonly ref: string } {
   const text = rgbOf(w, slide, { ref: "tx1" });
   const back = rgbOf(w, slide, { ref: "bg1" });
   if (rgb === null || text === null || back === null) return { ref: "tx1" };
@@ -161,7 +164,7 @@ export function textOver(w: DeckWork, slide: SlideModel, rgb: string | null): { 
 }
 
 /** The colour a value the file writes draws on the slide; null where the slide's theme does not say. */
-export function drawnRgb(w: DeckWork, slide: SlideModel, c: ColorValue): string | null {
+export function drawnRgb(w: OnDeck, slide: SlideModel, c: ColorValue): string | null {
   const [colors, map] = [theme(w, slide), mapOf(w, slide)];
   return colors === null || map === null ? null : drawColor(c, { theme: colors, map }).rgb;
 }
@@ -200,7 +203,7 @@ export function faintOn(w: DeckWork, slide: SlideModel, xml: string, pt: number)
 }
 
 /** WCAG 2's least contrast for text: 3 to 1 at 18 pt and over, or 14 pt and over in bold; 4.5 to 1 under that. */
-const leastFor = (pt: number, bold: boolean): number => (pt >= 18 || (bold && pt >= 14) ? 3 : 4.5);
+export const leastFor = (pt: number, bold: boolean): number => (pt >= 18 || (bold && pt >= 14) ? 3 : 4.5);
 
 /**
  * An ink given to words for emphasis, such as an accent, kept where it reads on the fill under them at their size,

@@ -14,6 +14,7 @@ export {
   effectivePara,
   effectiveRun,
   faceOf,
+  givenRun,
   levelPara,
   levelSize,
   pieceAt,

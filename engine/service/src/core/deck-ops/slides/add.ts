@@ -37,6 +37,7 @@ import type { XmlTokens } from "../../xml/tokenize.ts";
 import { fault, type SlideChain } from "./chain.ts";
 import { creationIdFor } from "./duplicate.ts";
 import { placeFrom } from "./footers.ts";
+import { inkPlaces } from "./ground-ink.ts";
 import { FOOTERS, newSlideRels, newSlideXml, SLIDE_TYPE, type FootWords } from "./new-slide.ts";
 import { landedAt, landingAfter, type Landing } from "./place.ts";
 import { insertSlideEntry, newSlideId } from "./pres.ts";
@@ -309,5 +310,8 @@ export function addSlide(chain: SlideChain, op: Add, id: OpId): RefusalReason | 
   chain.fitAll(key);
   landedAt(chain, anchor, l, true);
   chain.row(id, anchor, "added");
+  // Carried from a slide with a background of its own, they may be in the colour that reads there.
+  const plain = from.length === 0 ? [] : inkPlaces(chain, anchor, id, true);
+  if ("code" in plain) return plain;
   return filled(chain, foot.op, slide, { anchor, make: section.make }, id);
 }

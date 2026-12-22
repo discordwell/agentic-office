@@ -15,7 +15,7 @@ export interface Recolour {
 }
 
 /** The colour the layout's place of the type gives its words, or its master's where it states none; "" for neither. */
-function placeColour(plan: PartPlan, master: MasterModel, layout: LayoutModel, type: string): string {
+export function placeColour(plan: PartPlan, master: MasterModel, layout: LayoutModel, type: string): string {
   const ph = layout.placeholders.find((p) => p.type === type);
   if (ph === undefined) return "";
   const own = firstLevel(plan.tokens(layout.part), ph).fill;
