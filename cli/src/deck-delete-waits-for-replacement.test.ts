@@ -53,11 +53,6 @@ describe("a deletion whose replacement is not written", () => {
       "text box · x 0.60 y 2.00 w 5.80 h 2.00: Fulmar shifts",
       "  Dunlin flies at dawn",
     ]);
-    // A layout with empty left and right places: a new text box there is refused, its words go in those places.
-    edited(file, (ls) =>
-      ls.map((l) => l.replace(/ layout "[^"]+"/u, ` layout "${layoutWith(file, "title, left, right · ")}"`)),
-    );
-    expect((await ao("save", file)).exit).toBe(0);
     edited(file, (ls) => {
       // The box's line and every line under it deleted.
       const box = ls.findIndex((l) => / text box · /u.test(l));
@@ -66,7 +61,8 @@ describe("a deletion whose replacement is not written", () => {
       const notes = rest.findIndex((l) => l.startsWith("notes"));
       return [
         ...rest.slice(0, notes),
-        "text box · x 6.90 y 5.00 w 5.80 h 1.40: Fulmar shifts",
+        // Refused: a slide's words carry no such tag.
+        "text box · x 6.90 y 5.00 w 5.80 h 1.40: Fulmar <big>shifts</big>",
         "  Dunlin flies at dawn",
         ...rest.slice(notes),
       ];
