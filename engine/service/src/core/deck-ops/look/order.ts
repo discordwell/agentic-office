@@ -1,6 +1,7 @@
-// A restack: the targets moved to the front or back of their parent, or one place forward or back, within the slide's
-// shape tree or their group; a piece's place in p:spTree is its z-order, back to front. Each parent's new order is
-// kept across the batch's ops, and the anchors follow at the end: a piece keeps its anchor wherever it lands.
+// A restack: the targets moved to the front or back of their parent, one place forward or back, or to the front in the
+// order the op lists them, within the slide's shape tree or their group; a piece's place in p:spTree is its z-order,
+// back to front. Each parent's new order is kept across the batch's ops, and the anchors follow at the end: a piece
+// keeps its anchor wherever it lands.
 import type { RefusalReason } from "@agentic-office/contracts";
 import type { AnchorId, OpId, PlaceOp } from "@agentic-office/types";
 import { pieceAt, type SlideModel } from "../../pml/index.ts";
@@ -12,8 +13,10 @@ import type { LookWork, Restack } from "./work.ts";
 
 type Order = NonNullable<PlaceOp["order"]>;
 
+/** The new order of a parent's pieces. `targets` holds them as the op lists them, the order "listed" puts them in. */
 function reordered(order: readonly number[], targets: ReadonlySet<number>, how: Order): number[] {
   const out = [...order];
+  if (how === "listed") return [...out.filter((k) => !targets.has(k)), ...targets];
   if (how === "front")
     return [...out.filter((k) => !targets.has(k)), ...out.filter((k) => targets.has(k))];
   if (how === "back")

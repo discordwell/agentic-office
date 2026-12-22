@@ -13,6 +13,7 @@ import { pieceNames, resolvedText, slideNames } from "./made-names.ts";
 import { joinedWhy, reasonOf } from "./reasons.ts";
 import { lookWhy } from "./typed-look.ts";
 import { rounds } from "./rounds.ts";
+import { restackOf } from "./stacking.ts";
 import { inTurn, placedAfter } from "./stands-after.ts";
 import { andCarried, waited, type Holds } from "./waits.ts";
 
@@ -41,6 +42,8 @@ export interface MadePiece {
    * slide's number, or by number where the add names none (a deletion before it renumbers the slide).
    */
   readonly slide: string;
+  /** Every piece at the slide's top level its add made, in order: one, but for a block of pieces in no group. */
+  readonly pieces: readonly string[];
 }
 
 /** Every string a reason holds, at any depth. */
@@ -164,6 +167,7 @@ async function call(
           line: add.at.line,
           anchor: piece.anchor,
           slide: add.slide === null ? String(piece.slide) : `{${add.slide}}`,
+          pieces: out.made.flatMap((m) => (m.kind === "piece" ? [m.anchor] : [])),
         });
       return;
     }
@@ -286,6 +290,7 @@ function waitedOn(st: State, changes: readonly Change[], holds: Holds): Change[]
   return out.sent;
 }
 
+/** The save's changes, and then the pieces of each slide it adds pieces to drawn in the order of its lines. */
 export async function sendAll(
   t: DeckTurn,
   changes: readonly Change[],
@@ -293,6 +298,23 @@ export async function sendAll(
   draft: number,
   holds: Holds,
 ): Promise<Sent> {
+  const st = await sendChanges(t, changes.filter((c) => c.stack === undefined), deleted, draft, holds);
+  for (const c of changes) {
+    const slide = c.after === null ? c.slide : st.made.get(c.after);
+    if (c.stack === undefined || slide == null) continue;
+    const restack = await restackOf(t, c, slide, st.pieces);
+    if (restack !== null) await call(t, st, restack.tool, [restack]);
+  }
+  return st;
+}
+
+async function sendChanges(
+  t: DeckTurn,
+  changes: readonly Change[],
+  deleted: ReadonlySet<string>,
+  draft: number,
+  holds: Holds,
+): Promise<State> {
   const st: State = {
     draft,
     written: [],
@@ -342,7 +364,8 @@ export async function sendAll(
     const slide = st.made.get(c.at.file);
     return slide === undefined ? [] : (c.fills ?? []).map((f) => ({ ...f, slide: `{${slide}}` }));
   });
-  const made = await pieceNames(t, st.pieces, fills);
+  const named = new Set(facts.map((c) => c.after));
+  const made = await pieceNames(t, new Map([...st.pieces].filter(([key]) => named.has(key))), fills);
   const names = new Map([...slideNames(st.made), ...made.names]);
   const gone = (c: Change): string => {
     const unknown = made.unknown.get(c.after ?? "");

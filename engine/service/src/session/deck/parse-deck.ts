@@ -156,7 +156,7 @@ export function placeOps(k: ParseKit, input: DeckPlaceInput): DeckOp[] {
 }
 
 const EDGES = ["left", "center", "right", "top", "middle", "bottom"] as const;
-const ORDERS = ["front", "back", "forward", "backward"] as const;
+const ORDERS = ["front", "back", "forward", "backward", "listed"] as const;
 function oneOf<T extends string>(value: string, allowed: readonly T[], path: string): T {
   const hit = allowed.find((a) => a === value);
   if (hit === undefined) throw issue(path, `"${value}" is not one of them`, allowed.join(", "));

@@ -201,7 +201,7 @@ export interface PlaceOp {
     readonly to: "selection" | "slide";
   };
   readonly distribute?: "horizontal" | "vertical";
-  readonly order?: "front" | "back" | "forward" | "backward";
+  readonly order?: "front" | "back" | "forward" | "backward" | "listed";
   /**
    * Alone: the targets are a row of one size at equal steps; a copy of its last piece follows it per text, and the
    * row and every piece inside its span is scaled along its line so the row keeps its span. A text of several

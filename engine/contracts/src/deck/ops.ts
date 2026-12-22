@@ -263,7 +263,7 @@ const LookOpSchemas = [
       }),
     ),
     distribute: opt(z.enum(["horizontal", "vertical"])),
-    order: opt(z.enum(["front", "back", "forward", "backward"])),
+    order: opt(z.enum(["front", "back", "forward", "backward", "listed"])),
     row: opt(
       z.strictObject({
         add: z.array(z.union([z.string(), z.array(z.string()).min(1)])).min(1),

@@ -158,7 +158,7 @@ export function shapesOps(
   }
   return runs.flatMap((run) => {
     const [add, first] = [shapesOp(c, run, problems), run[0]];
-    if (add === null || first?.box == null) return add ?? [];
+    if (add === null || first === undefined) return [];
     return [{ ...add, makes: pieceKey(c.file, first.line) }, ...downToMiddle(c, first, add.at)];
   });
 }
@@ -278,8 +278,6 @@ export function blockChanges(c: BlockCtx, p: PieceNode, problems: Problem[]): Ch
     const key = pieceKey(c.file, p.line);
     const colours = tableColours({ ...c, line: p.line, key }, at, p, problems);
     if (colours === null) return [];
-    // A table given a box is made alone, so the receipt can say the height it took; one whose cells take colours, too.
-    const makes = box === null && colours.length === 0 ? {} : { makes: key };
     return [
       {
         ...change(
@@ -298,7 +296,7 @@ export function blockChanges(c: BlockCtx, p: PieceNode, problems: Problem[]): Ch
           c.slide,
           c.after,
         ),
-        ...makes,
+        makes: key,
       },
       ...colours,
       ...downToMiddle(c, p, at),
@@ -361,7 +359,7 @@ function pictureChange(
   );
   const key = pieceKey(c.file, p.line);
   const link = newLink({ ...c, line: p.line, key }, at, p);
-  return link.length === 0 ? [add] : [{ ...add, makes: key }, ...link];
+  return [{ ...add, makes: key }, ...link];
 }
 
 /** The new blocks of a slide, in order: runs of pieces blocks as one deck.shapes op each. */

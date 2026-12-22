@@ -241,7 +241,7 @@ function placeSchema<T>(t: Schema<T>) {
     align: opt(z.enum(["left", "center", "right", "top", "middle", "bottom"])),
     to: opt(z.enum(["selection", "slide"])),
     distribute: opt(z.enum(["horizontal", "vertical"])),
-    order: opt(z.enum(["front", "back", "forward", "backward"])),
+    order: opt(z.enum(["front", "back", "forward", "backward", "listed"])),
     row: opt(z.strictObject({ add: z.array(words), fit: opt(z.boolean()) })),
     copy: opt(
       z.strictObject({

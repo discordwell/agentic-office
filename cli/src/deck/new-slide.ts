@@ -14,6 +14,7 @@ import { misplaced } from "./misplaced.ts";
 import { pieceKey, placeFacts, withFacts } from "./new-piece.ts";
 import { tableColours, tableFacts } from "./new-table.ts";
 import { formLine, wordsAlone } from "./placeholder-form.ts";
+import { inLineOrder } from "./stacking.ts";
 import { anchorsUnder } from "./waits.ts";
 
 /** What stands for a new slide's anchor in a follow-up op until its add has run. */
@@ -386,6 +387,7 @@ export function newSlide(
       ...filled.flatMap((x) => x.changes),
       ...shapes,
       ...newBlocks(ctx, others, problems),
+      ...inLineOrder(ctx, doc.pieces),
       ...hide,
     ],
     title: title ?? "untitled",

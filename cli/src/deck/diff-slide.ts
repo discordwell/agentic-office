@@ -14,6 +14,7 @@ import { nameOf } from "./kinds.ts";
 import { labelWhys, layoutNow } from "./line-says.ts";
 import { shapeCopy } from "./shape-copy.ts";
 import { heldBack, waitingForNew } from "./replaces.ts";
+import { inLineOrder } from "./stacking.ts";
 import { FIELD_WHY, typesNumber, wordsKept } from "./typed-field.ts";
 import { anchorsUnder } from "./waits.ts";
 import { elsewhere, type Homes } from "./elsewhere.ts";
@@ -350,6 +351,7 @@ export function slideChanges(
     ...copies,
     ...blocks,
     ...readingOrder(c, base, now),
+    ...inLineOrder({ file: c.file, slide: c.slide, after: null }, now.pieces),
     ...relayout(c, base, now, problems),
   ];
   return waitingForNew(c.file, base, now, changes, problems, from);

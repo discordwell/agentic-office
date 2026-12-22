@@ -3,6 +3,7 @@
 // one op a call (doc.insert, deck.place) sends each change as its own call.
 import type { InchBox } from "@agentic-office/service/ao/deck";
 import type { DeckTool } from "./engine.ts";
+import type { Stack } from "./stacking.ts";
 import type { StandsAfter } from "./stands-after.ts";
 
 export interface At {
@@ -39,6 +40,8 @@ export interface Change {
    * other changes, and what its lines change is written by the save's next pass (whole-lines.ts).
    */
   readonly whole?: string;
+  /** The slide's lines, in whose order its pieces are drawn once this save's are made (stacking.ts); the op is made then. */
+  readonly stack?: Stack;
   /** A new slide's add: the placeholders its lines give facts of their own, each by its name, with the key the facts name. */
   readonly fills?: readonly { readonly name: string; readonly key: string }[];
   /** The look of a placeholder that the save finds empty and writes words into, which is set once they are in. */
