@@ -1,19 +1,21 @@
 // New lines among a group's members: a group holds no paragraphs, so each run of lines with no anchor after a member
 // adds that many pieces to the row the member ends, through the engine's row add (deck.place `row`): each new piece a
 // copy of the row's last a step on, the row keeping its span, and what is drawn against it in the group rescaled with
-// it. The row is the members of the member's size along its line. A line with a box of its own is a copy of the member
-// above it at that box, nothing else moved (deck.place `copy`), in that member's look but for the size and colours the
-// line gives, set once the copy is made. A line that gives no words after its `: `, or a fact no save writes, is
-// refused before anything is written.
+// it, and the row's words made smaller together where the narrower pieces no longer hold them. The row is the members of
+// the member's size along its line. A line with a box of its own is a copy of the member above it at that box, nothing
+// else moved (deck.place `copy`), in that member's look but for the size and colours the line gives, set once the copy
+// is made; the group's box grows to hold it. Lines deeper under a new line are its paragraphs (group-cards.ts), each in
+// the look of the copied piece's in its place. A line that gives its piece no words, or a fact no save writes, is
+// refused with the lines under it before anything is written.
 import {
   noBoxWhy,
-  pieceHeadOf,
   type InchBox,
   type PieceHead,
   type PieceNode,
   type SlideSize,
 } from "@agentic-office/service/ao/deck";
 import { change, q, sameInch, type At, type Change, type Problem } from "./change.ts";
+import { cardsOf, type Card } from "./group-cards.ts";
 import { colourChanges } from "./diff-colours.ts";
 import { FACT, noColon } from "./last-words.ts";
 import { kindOf as factKind } from "./kept-line.ts";
@@ -45,15 +47,6 @@ function rowOf(members: readonly PieceNode[], m: PieceNode): PieceNode[] {
 }
 
 /**
- * A new line's words: after its `: ` when it is written as a piece line, none for a piece line with a box and no
- * words (a copy of a rule or a marker), else the whole line.
- */
-export function wordsOf(text: string): string {
-  const head = pieceHeadOf(text);
-  return head.text ?? (head.box === null ? text : "");
-}
-
-/**
  * A new line's own box: one no member's line holds as the folder now shows it. A copy of a member's line whole joins
  * its row; a line moved with the rest of the save's boxes is judged on the boxes the save writes.
  */
@@ -79,13 +72,22 @@ const holdsWords = (m: PieceNode): boolean =>
  * Why a new line written as a piece's gives its piece no words: they stand after its last ` · `, with no colon, or
  * nowhere, where the member it copies holds some. Null for a line of words alone, and for a copy of a wordless member.
  */
-function wordless(head: PieceHead, above: PieceNode | undefined): string | null {
+function wordless({ head, texts }: Card, above: PieceNode | undefined): string | null {
   if (head.badBox !== null) return noBoxWhy(head.badBox);
   if (above === undefined || (head.box === null && kindOf(head.label) !== kindOf(above.label)))
     return null;
   const said = noColon(head);
-  if (said !== null || head.box === null || (head.text ?? "") !== "" || !holdsWords(above)) return said;
-  return `a new member is a copy of {${above.anchor ?? ""}}, the ${kindOf(above.label)} above it, which holds words, and this line gives none: write them after a colon, as \`… · ${boxText(head.box)}: words\``;
+  if (said !== null || head.box === null || texts.length > 0 || !holdsWords(above)) return said;
+  return `a new member is a copy of {${above.anchor ?? ""}}, the ${kindOf(above.label)} above it, which holds words, and this line gives none: write them after a colon, as \`… · ${boxText(head.box)}: words\`, or on the lines under it, one paragraph a line`;
+}
+
+/** Why a line under a new member's is no paragraph of it, or null. */
+function notUnder(x: Card): string | null {
+  if (x.taken !== null)
+    return `{${x.taken}} is a paragraph of the deck, and a new member's paragraphs are new: write its words with no anchor`;
+  return x.deep
+    ? "a new member's paragraphs stand on the lines under its line, each two spaces further in than it: a line under it stands deeper"
+    : null;
 }
 
 /**
@@ -132,6 +134,10 @@ const within = (b: InchBox, g: InchBox): boolean =>
   b.x + b.w <= g.x + g.w + 0.005 &&
   b.y + b.h <= g.y + g.h + 0.005;
 
+/** A card's words as an op takes them: a paragraph, or a list of them. */
+const sent = (texts: readonly string[]): string | readonly string[] =>
+  texts.length > 1 ? texts : (texts[0] ?? "");
+
 /**
  * A new line with its own box among a group's members: a copy of the member above it at that box, holding the line's
  * words, with nothing else moved (deck.place `copy`).
@@ -140,40 +146,36 @@ function boxedCopy(
   c: RowCtx,
   group: PieceNode,
   above: PieceNode | undefined,
-  x: { readonly head: PieceHead; readonly line: number },
+  x: Card,
   box: InchBox,
   problems: Problem[],
 ): Change[] {
   const a = group.anchor ?? "";
-  const at = { file: c.file, line: x.line };
-  const { head } = x;
+  const at = { file: c.file, line: x.line, lines: x.lines };
   const from = above?.anchor ?? null;
-  if (above === undefined || from === null || kindOf(head.label) !== kindOf(above.label)) {
+  if (above === undefined || from === null || kindOf(x.head.label) !== kindOf(above.label)) {
     problems.push({
       at,
       why: `a new member at its own box is a copy of the member line above it${from === null ? "" : `, {${from}} ${kindOf(above?.label ?? "")}`}: write it under a member of its kind`,
     });
     return [];
   }
-  const g = group.box;
-  if (g !== null && !within(box, g)) {
-    problems.push({
-      at,
-      why: `a new member stays inside {${a}}'s box, x ${g.x.toFixed(2)} y ${g.y.toFixed(2)} w ${g.w.toFixed(2)} h ${g.h.toFixed(2)}: to put a piece at this box, write its line at the slide's top level`,
-    });
-    return [];
-  }
-  const look = ownLook(c, at, group, above, head, problems);
+  const look = ownLook(c, at, group, above, x.head, problems);
   if (look === null) return [];
-  const words = head.text ?? "";
+  const grow = group.box !== null && !within(box, group.box);
+  const words = x.texts.length === 0 ? "" : `: ${q(x.texts.join(" / "))}`;
   const copy = change(
     at,
-    `{${a}} takes a copy of {${from}} at ${boxText(box)}${words === "" ? "" : `: ${q(words)}`}; nothing else moved`,
+    `{${a}} takes a copy of {${from}} at ${boxText(box)}${words}; nothing else moved${grow ? ", and the group's box grew to hold it" : ""}`,
     "deck.place",
     {
       targets: [{ anchor: from, expect: c.names.get(from) ?? "" }],
       member: true,
-      copy: { x: box.x, y: box.y, w: box.w, h: box.h, ...(words === "" ? {} : { text: words }) },
+      copy: {
+        ...{ x: box.x, y: box.y, w: box.w, h: box.h },
+        ...(x.texts.length === 0 ? {} : { text: sent(x.texts) }),
+        ...(grow ? { grow } : {}),
+      },
     },
     [a, from],
     c.slide,
@@ -183,35 +185,26 @@ function boxedCopy(
 
 export function rowAdds(c: RowCtx, base: PieceNode, now: PieceNode, problems: Problem[]): Change[] {
   const a = base.anchor ?? "";
-  const runs = new Map<string, { readonly line: number; readonly texts: string[] }>();
+  const runs = new Map<string, Card[]>();
   const copies: Change[] = [];
-  for (const x of now.paras.filter((p) => p.anchor !== null))
+  const cards = cardsOf(now, c.size);
+  const under = new Set(cards.flatMap((x) => x.lines));
+  for (const x of now.paras.filter((p) => p.anchor !== null && !under.has(p.line)))
     problems.push({
       at: { file: c.file, line: x.line },
       why: `{${x.anchor ?? ""}} is no member of this group: leave the member's own anchor, or write a new line with none`,
     });
-  // The last new line with a box of its own, which a deeper line right under it is typed as a paragraph of.
-  let boxed: { readonly line: number; readonly level: number } | null = null;
-  for (const x of now.paras.filter((p) => p.anchor === null)) {
-    if (boxed !== null && x.line === boxed.line + 1 && x.level > boxed.level) {
-      problems.push({
-        at: { file: c.file, line: x.line },
-        why: `a new member takes one paragraph, and this line stands under the new member on line ${boxed.line}: write its words on that line, after a \`↵\` for a line break, or, for a piece of its own, this line as far in as that one`,
-      });
-      continue;
-    }
-    boxed = null;
+  for (const x of cards) {
+    const at = { file: c.file, line: x.line, lines: x.lines };
     const above = now.members.filter((m) => m.anchor !== null && m.line < x.line).at(-1);
-    const head = pieceHeadOf(x.text, c.size ?? undefined);
-    const why = wordless(head, above);
+    const why = notUnder(x) ?? wordless(x, above);
     if (why !== null) {
-      problems.push({ at: { file: c.file, line: x.line }, why });
+      problems.push({ at, why });
       continue;
     }
-    const own = ownBox(head, now.members);
+    const own = ownBox(x.head, now.members);
     if (own !== null) {
-      boxed = x;
-      copies.push(...boxedCopy(c, now, above, { head, line: x.line }, own, problems));
+      copies.push(...boxedCopy(c, now, above, x, own, problems));
       continue;
     }
     const was = base.members.find((m) => m.anchor === above?.anchor);
@@ -219,27 +212,26 @@ export function rowAdds(c: RowCtx, base: PieceNode, now: PieceNode, problems: Pr
     // The row takes the piece at its end, so only a line after its last member asks for that.
     if (row.length === 0 || row.at(-1) !== was) {
       problems.push({
-        at: { file: c.file, line: x.line },
+        at,
         why: `a group's new line with no box of its own adds a piece to a row of its members of one size at equal steps, after the last of them; {${above?.anchor ?? a}} ends no such row: give the line its box`,
       });
       continue;
     }
     const key = row.map((m) => m.anchor ?? "").join(",");
-    const run = runs.get(key) ?? { line: x.line, texts: [] };
-    run.texts.push(wordsOf(x.text));
-    runs.set(key, run);
+    runs.set(key, [...(runs.get(key) ?? []), x]);
   }
   const adds = [...runs].map(([key, run]) => {
     const row = key.split(",");
-    const words = run.texts.every((t) => t === "") ? "" : `: ${q(run.texts.join(" / "))}`;
+    const said = run.map((x) => x.texts.join(" / ")).filter((t) => t !== "");
+    const words = said.length === 0 ? "" : `: ${said.map(q).join(", ")}`;
     return change(
-      { file: c.file, line: run.line },
-      `{${a}}'s row of ${row.length} pieces takes ${run.texts.length === 1 ? "a piece" : `${run.texts.length} pieces`}${words}; the row keeps its span`,
+      { file: c.file, line: run[0]?.line ?? null, lines: run.flatMap((x) => x.lines) },
+      `{${a}}'s row of ${row.length} pieces takes ${run.length === 1 ? "a piece" : `${run.length} pieces`}${words}; the row keeps its span`,
       "deck.place",
       {
         targets: row.map((m) => ({ anchor: m, expect: c.names.get(m) ?? "" })),
         member: true,
-        row: { add: run.texts },
+        row: { add: run.map((x) => sent(x.texts)), fit: true },
       },
       [a, ...row],
       c.slide,

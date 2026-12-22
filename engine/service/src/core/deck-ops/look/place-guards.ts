@@ -5,7 +5,7 @@
 import type { RefusalReason } from "@agentic-office/contracts";
 import type { AnchorId, Box, Emu } from "@agentic-office/types";
 import { inches } from "@agentic-office/types";
-import { pieceAt, type PieceModel, type SlideModel } from "../../pml/index.ts";
+import { pieceAt, type PieceModel, type SlideModel, type Xfrm } from "../../pml/index.ts";
 import { forward, inside, type Placed } from "./frame.ts";
 import type { Item } from "./place.ts";
 import { anchorAt, boxText } from "./targets.ts";
@@ -66,10 +66,15 @@ function outsideGroup(w: LookWork, items: readonly Item[]): RefusalReason | null
   return null;
 }
 
-/** A copy's guards (place-copy.ts): on the slide, and inside the group of the piece it copies. */
-export function copyGuards(w: LookWork, of: Item, placed: Placed): RefusalReason | null {
+/** A copy's guards (place-copy.ts): on the slide, and inside the group of the piece it copies, unless that `grown`. */
+export function copyGuards(
+  w: LookWork,
+  of: Item,
+  placed: Placed,
+  grown: Xfrm | null,
+): RefusalReason | null {
   const item: Item = { ...of, placed, resized: true };
-  return offSlide(w, [item]) ?? outsideGroup(w, [item]);
+  return offSlide(w, [item]) ?? (grown === null ? outsideGroup(w, [item]) : null);
 }
 
 interface Walked {

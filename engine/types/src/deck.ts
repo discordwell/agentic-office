@@ -193,14 +193,21 @@ export interface PlaceOp {
   readonly order?: "front" | "back" | "forward" | "backward";
   /**
    * Alone: the targets are a row of one size at equal steps; a copy of its last piece follows it per text, and the
-   * row and every piece inside its span is scaled along its line so the row keeps its span.
+   * row and every piece inside its span is scaled along its line so the row keeps its span. A text of several
+   * paragraphs is a list of them. `fit`: where the row's words no longer fit, all of them are made smaller together
+   * until they do, or the op is refused.
    */
-  readonly row?: { readonly add: readonly string[] };
+  readonly row?: { readonly add: readonly (string | readonly string[])[]; readonly fit?: boolean };
   /**
    * Alone, one target: its copy at this box on the slide, in its group, holding `text` (null: its own), drawn right in
-   * front of the piece `over` beside it (absent: of the target).
+   * front of the piece `over` beside it (absent: of the target). A text of several paragraphs is a list of them.
+   * `grow`: the group's box grows to hold a copy past it, its members where they are.
    */
-  readonly copy?: Box & { readonly text: string | null; readonly over?: AnchorId };
+  readonly copy?: Box & {
+    readonly text: string | readonly string[] | null;
+    readonly over?: AnchorId;
+    readonly grow?: boolean;
+  };
 }
 /** image null: alt text only. */
 export interface PictureOp {

@@ -1,5 +1,5 @@
 // A copy a row op adds (place-row.ts): the copied piece's element with a new p:cNvPr id, its own a:off and a:ext, and,
-// for the row's own copies, one paragraph of the new text in the look of the copied piece's first paragraph; a copy of
+// for the row's own copies, the new text's paragraphs, each in the look of the copied piece's in its place; a copy of
 // a shape that holds no text gets a text body of it, centred, as PowerPoint writes a shape typed into. A copy
 // whose name was its text takes the new text as its name. It is made and declared at its box, written after the
 // copied piece, and its anchor follows the copied piece's, or the copy before it.
@@ -12,13 +12,14 @@ import { emptyPara, levelOf, paraText, readPara, writePara } from "../../deck-wr
 import { slideLang } from "../../deck-write/shapes/add.ts";
 import { prefixFor } from "../../deck-refs/run-rels.ts";
 import { markupIn } from "../../ops/text.ts";
-import type { PieceModel } from "../../pml/index.ts";
+import { bodyRun, type PieceModel } from "../../pml/index.ts";
 import { A, kid, P } from "../../pml/xml.ts";
 import { elementRange } from "../../xml/access.ts";
 import { spliceXml, type XmlSplice } from "../../xml/patch.ts";
 import type { XmlTokens } from "../../xml/tokenize.ts";
 import { forward, type Placed } from "./frame.ts";
 import type { Item } from "./place.ts";
+import { atShare } from "./row-fit.ts";
 import type { LookWork } from "./work.ts";
 import { pieceSplices } from "./write-pieces.ts";
 
@@ -29,8 +30,8 @@ export interface NewText {
 
 export interface Copy {
   readonly of: Item;
-  /** The row's new text; null for a copy of a piece drawn against the row, which keeps its own. */
-  readonly text: NewText | null;
+  /** The new paragraphs; null for a copy of a piece drawn against the row, which keeps its own. */
+  readonly text: readonly NewText[] | null;
   placed: Placed;
 }
 
@@ -45,16 +46,23 @@ export function uncopiable(p: PieceModel): string | null {
   return null;
 }
 
-/** Each text of `add` as written text, or the refusal its markup earns. */
-export function newTexts(add: readonly string[], index: number): NewText[] | RefusalReason {
-  const out: NewText[] = [];
-  for (const [j, text] of add.entries()) {
-    const path = `ops[${index}].row.add[${j}]`;
-    const markup = markupIn(text, index, path, true, "");
-    if (markup !== null) return markup;
-    const nw = written(text, path, null);
-    if (!nw.ok) return nw.reason;
-    out.push({ text: nw.value.text, marks: nw.value.marks });
+/** Each text of `add`, one paragraph or several, as written text, or the refusal its markup earns. */
+export function newTexts(
+  add: readonly (string | readonly string[])[],
+  index: number,
+): NewText[][] | RefusalReason {
+  const out: NewText[][] = [];
+  for (const [j, texts] of add.entries()) {
+    const paras: NewText[] = [];
+    for (const text of typeof texts === "string" ? [texts] : texts) {
+      const path = `ops[${index}].row.add[${j}]`;
+      const markup = markupIn(text, index, path, true, "");
+      if (markup !== null) return markup;
+      const nw = written(text, path, null);
+      if (!nw.ok) return nw.reason;
+      paras.push({ text: nw.value.text, marks: nw.value.marks });
+    }
+    out.push(paras);
   }
   return out;
 }
@@ -68,7 +76,7 @@ export const takesText = (p: PieceModel): boolean =>
  * p:sp's order), in the form PowerPoint writes a shape typed into (shapes/xml.ts): centred both ways, in the look its
  * style and the master give text in a shape, the slide's language marked.
  */
-function bodySplice(w: LookWork, t: XmlTokens, c: Copy, text: NewText): XmlSplice[] {
+function bodySplice(w: LookWork, t: XmlTokens, c: Copy, texts: readonly NewText[]): XmlSplice[] {
   const el = c.of.u.piece.src.token;
   const after = kid(t, el, "style", P) ?? kid(t, el, "spPr", P);
   const [p, a] = [prefixFor(t, P), prefixFor(t, A)];
@@ -80,26 +88,33 @@ function bodySplice(w: LookWork, t: XmlTokens, c: Copy, text: NewText): XmlSplic
     RPR_ATTRS,
   );
   const like = emptyPara(`${a}:`, withAttr(newEl(`${a}:pPr`), "algn", "ctr", PPR_ATTRS), end);
-  const para = newParagraph(w.d, `${a}:`, text.text, text.marks, 1, { kind: "like", para: like });
+  const paras = texts.map((x) =>
+    writePara(newParagraph(w.d, `${a}:`, x.text, x.marks, 1, { kind: "like", para: like })),
+  );
   const at = elementRange(t, after).to;
   const body =
     `<${p}:txBody><${a}:bodyPr wrap="square" rtlCol="0" anchor="ctr"><${a}:noAutofit/></${a}:bodyPr>` +
-    `<${a}:lstStyle/>${writePara(para)}</${p}:txBody>`;
+    `<${a}:lstStyle/>${paras.join("")}</${p}:txBody>`;
   return [{ from: at, to: at, text: body }];
 }
 
-/** The copied body's paragraphs replaced by one of the new text, in the look of its first. */
+/** The copied body's paragraphs replaced by the new ones, each in the look of the one in its place, else of its last. */
 function textSplice(w: LookWork, t: XmlTokens, c: Copy): XmlSplice[] {
   const paras = c.of.u.piece.text?.paragraphs ?? [];
   const first = paras[0];
   const last = paras.at(-1);
   if (c.text === null) return [];
   if (first === undefined || last === undefined) return bodySplice(w, t, c, c.text);
-  const like = readPara(t, first.src.token);
-  const src = { kind: "like", para: like } as const;
-  const para = newParagraph(w.d, like.pfx, c.text.text, c.text.marks, levelOf(like), src);
+  const { slide, path } = c.of.u;
+  const made = c.text.map((x, j) => {
+    const k = Math.min(j, paras.length - 1);
+    const like = readPara(t, (paras[k] ?? first).src.token);
+    const src = { kind: "like", para: like } as const;
+    const para = newParagraph(w.d, like.pfx, x.text, x.marks, levelOf(like), src);
+    return writePara(atShare(para, bodyRun(w.state.deck, slide, { piece: path }, k).sizePt, w.share));
+  });
   const from = elementRange(t, first.src.token).from;
-  return [{ from, to: elementRange(t, last.src.token).to, text: writePara(para) }];
+  return [{ from, to: elementRange(t, last.src.token).to, text: made.join("") }];
 }
 
 function copyXml(w: LookWork, t: XmlTokens, c: Copy, id: number): string {
@@ -107,13 +122,14 @@ function copyXml(w: LookWork, t: XmlTokens, c: Copy, id: number): string {
   const own = c.placed.own;
   const first = piece.text?.paragraphs[0];
   const was = first === undefined ? null : paraText(readPara(t, first.src.token));
-  const renamed = c.text !== null && was !== null && piece.name === was;
+  const named = c.text?.[0]?.text;
+  const renamed = named !== undefined && was !== null && piece.name === was;
   const edit = {
     slide,
     piece,
     xfrm: { x: own.x, y: own.y, cx: own.cx, cy: own.cy },
     id,
-    ...(renamed && c.text !== null ? { name: c.text.text } : {}),
+    ...(renamed ? { name: named } : {}),
   };
   const r = elementRange(t, piece.src.token);
   const inner = [...pieceSplices(t, edit), ...textSplice(w, t, c)].map((s) => ({
@@ -139,11 +155,11 @@ export function addCopy(
   const anchor = w.d.mint(op);
   const xml = copyXml(w, t, c, w.d.shapeIds.next(slide.part, t));
   const box = forward(c.placed);
-  const text = c.text === null ? null : c.text.text;
+  const text = c.text === null ? null : c.text.map((x) => x.text).join(" / ");
   w.added.push({ op, slide, after: under.piece, xml, anchor, kind, to: under.anchor });
   const label = text ?? piece.name;
   w.d.facts.made.push({ op, anchor, kind, slide: w.slideNumber(slide), label, from });
-  w.d.declare({ op, anchor, kind, text, box });
+  w.d.declare({ op, anchor, kind, text: c.text?.length === 1 ? text : null, box });
   const what = text === null ? `copy of {${from}}` : `copy of {${from}} holding "${text}"`;
   w.facts.pieces.push({ op, anchor, before: null, after: box, what });
   w.changed(slide, anchor);

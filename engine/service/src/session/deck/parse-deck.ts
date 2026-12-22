@@ -133,7 +133,7 @@ export function placeOps(k: ParseKit, input: DeckPlaceInput): DeckOp[] {
         : { align: { edge: oneOf(input.align, EDGES, "align"), to: input.to ?? "selection" } }),
       ...(input.distribute === undefined ? {} : { distribute: input.distribute }),
       ...(input.order === undefined ? {} : { order: oneOf(input.order, ORDERS, "order") }),
-      ...(input.row === undefined ? {} : { row: { add: input.row.add } }),
+      ...(input.row === undefined ? {} : { row: input.row }),
       ...(c === undefined
         ? {}
         : {
@@ -144,6 +144,7 @@ export function placeOps(k: ParseKit, input: DeckPlaceInput): DeckOp[] {
               h: lengthAt(k, c.h, "copy.h"),
               text: c.text ?? null,
               ...(c.over === undefined ? {} : { over: anchorOf(k, c.over) }),
+              ...(c.grow === true ? { grow: true } : {}),
             },
           }),
     },

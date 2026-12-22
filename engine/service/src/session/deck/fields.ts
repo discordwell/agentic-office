@@ -32,8 +32,8 @@ export const DECK_FIELDS: FieldTable = {
     "targets[]": ["anchor", "expect"],
     move: ["dx", "dy", "x", "y"],
     size: ["w", "h", "keepAspect"],
-    row: ["add"],
-    copy: ["x", "y", "w", "h", "text", "over"],
+    row: ["add", "fit"],
+    copy: ["x", "y", "w", "h", "text", "over", "grow"],
   },
   "deck.slides": {
     "": WRITE,

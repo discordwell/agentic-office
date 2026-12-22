@@ -39,6 +39,7 @@ import { planMatch } from "./match.ts";
 import { restackEdits } from "./order.ts";
 import { planPicture } from "./picture.ts";
 import { planPlace } from "./place.ts";
+import { fitted } from "./row-fit.ts";
 import { anchorLook } from "./set-look.ts";
 import { planTheme } from "./theme.ts";
 import { LookWork, type LookContext } from "./work.ts";
@@ -203,10 +204,26 @@ function anchorsAfter(
   }
 }
 
+/** The batch applied; a row whose words are to fit it (`fit`) at the largest size at which they do (row-fit.ts). */
 export function applyDeckLook(
   draft: DeckState,
   ops: readonly DeckLookOp[],
   ctx: LookContext,
+): DeckLookOutcome {
+  const at = (share: number): DeckLookOutcome => applyAt(draft, ops, ctx, share);
+  const index = ops.findIndex((op) => op.op === "place" && op.row?.fit === true);
+  const op = ops[index];
+  if (op?.op !== "place") return at(1);
+  const r = fitted(draft, { op, index }, ctx.fonts, at);
+  return "ok" in r ? r : refused(r, index);
+}
+
+/** The batch with a row's words at `share` of their size. */
+function applyAt(
+  draft: DeckState,
+  ops: readonly DeckLookOp[],
+  ctx: LookContext,
+  share: number,
 ): DeckLookOutcome {
   if (ops.length === 0) return refused({ code: "no_change", index: 0, why: "empty_batch" }, null);
   if (ops.length > MAX_OPS)
@@ -215,6 +232,7 @@ export function applyDeckLook(
       null,
     );
   const w = new LookWork(draft, ctx);
+  w.share = share;
   const order = ops
     .map((op, index) => ({ op, index }))
     .sort((a, b) => PHASE[a.op.op] - PHASE[b.op.op] || a.index - b.index);

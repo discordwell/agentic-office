@@ -52,13 +52,18 @@ function xfrmEl(
   t: XmlTokens,
   el: number | undefined,
   qname: string,
-  v: { x: number; y: number; cx: number; cy: number },
+  v: Exclude<PieceEdit["xfrm"], "remove" | undefined>,
   pfx: string,
 ): El {
   const base = el === undefined ? newEl(qname) : readEl(t, el);
   const off = { local: "off", xml: `<${pfx}off x="${v.x}" y="${v.y}"/>` };
   const ext = { local: "ext", xml: `<${pfx}ext cx="${v.cx}" cy="${v.cy}"/>` };
-  return withKid(withKid(base, ["off"], A, off, XFRM_KIDS), ["ext"], A, ext, XFRM_KIDS);
+  const placed = withKid(withKid(base, ["off"], A, off, XFRM_KIDS), ["ext"], A, ext, XFRM_KIDS);
+  const c = v.child;
+  if (c == null) return placed;
+  const chOff = { local: "chOff", xml: `<${pfx}chOff x="${c.x}" y="${c.y}"/>` };
+  const chExt = { local: "chExt", xml: `<${pfx}chExt cx="${c.cx}" cy="${c.cy}"/>` };
+  return withKid(withKid(placed, ["chOff"], A, chOff, XFRM_KIDS), ["chExt"], A, chExt, XFRM_KIDS);
 }
 
 /** p:spPr or p:grpSpPr with the edit's place and fill. */

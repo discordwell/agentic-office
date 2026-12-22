@@ -3,7 +3,8 @@
 // between the pieces, gains as many copies of its last. The row then keeps its span: along its line a point p goes to
 // L + (p - L) * s and a length l to l * s, with L the row's start and s = span / (span + k * step), for the row, the
 // copies and every piece of the row's parent that lies inside the span. A picture, a table and a piece turned off a
-// right angle keep their size and move by their centre. Pieces outside the span stay.
+// right angle keep their size and move by their centre. Pieces outside the span stay. With `fit` the row's words are
+// made smaller together where the narrower pieces no longer hold them (row-fit.ts).
 import type { RefusalReason } from "@agentic-office/contracts";
 import type { AnchorId, Box, Emu, OpId, PlaceOp } from "@agentic-office/types";
 import { inches } from "@agentic-office/types";
@@ -24,6 +25,7 @@ import type { Item } from "./place.ts";
 import { placeGuards } from "./place-guards.ts";
 import { declarePlaced } from "./place-write.ts";
 import { addCopy, newTexts, uncopiable, type Copy, type NewText } from "./row-copy.ts";
+import { shareRow } from "./row-fit.ts";
 import { anchorAt } from "./targets.ts";
 import type { LookWork } from "./work.ts";
 
@@ -161,7 +163,7 @@ function gridsOf(others: readonly Item[], row: Row): Grid[] {
 }
 
 /** Copies of `src`, a step apart after it, one per text, at the size and line of `src`. */
-function copiesOf(row: Row, src: Item, texts: readonly (NewText | null)[]): Copy[] {
+function copiesOf(row: Row, src: Item, texts: readonly Copy["text"][]): Copy[] {
   const b = forward(src.placed);
   return texts.map((text, j) => {
     const at = lead(row.axis, b) + (j + 1) * row.step;
@@ -207,14 +209,14 @@ function told(row: Row, k: number, others: number, grids: readonly Grid[]): stri
   return `a row of ${n} now ${n + k}: ${k} after {${row.last.u.anchor}}${more.join("")}; it keeps ${span}, and ${others} other pieces inside it were scaled with it`;
 }
 
-function alone(op: PlaceOp, add: readonly string[], index: number): RefusalReason | null {
+function alone(op: PlaceOp, add: NonNullable<PlaceOp["row"]>["add"], index: number): RefusalReason | null {
   if ([op.move, op.size, op.align, op.distribute, op.order].some((a) => a !== undefined))
     return invalid(index, "row", "row with move, size, align, distribute or order", "row alone");
   return add.length === 0 ? invalid(index, "row.add", "empty", "one text or more") : null;
 }
 
 /** Why the row's last piece cannot take the texts, or null. */
-function uncopied(row: Row, texts: readonly NewText[], index: number): RefusalReason | null {
+function uncopied(row: Row, texts: readonly (readonly NewText[])[], index: number): RefusalReason | null {
   const { anchor, piece } = row.last.u;
   const why = uncopiable(piece);
   if (why !== null)
@@ -224,14 +226,14 @@ function uncopied(row: Row, texts: readonly NewText[], index: number): RefusalRe
       `{${anchor}} is ${why}`,
       "a row of shapes, text boxes, pictures or lines",
     );
-  if ((piece.text?.paragraphs.length ?? 0) > 0 || texts.every((t) => t.text === "")) return null;
+  if ((piece.text?.paragraphs.length ?? 0) > 0 || texts.every((t) => t.every((p) => p.text === ""))) return null;
   return invalid(index, "row.add", `{${anchor}} holds no text`, "a row of pieces that hold text");
 }
 
 export function planRow(
   w: LookWork,
   op: PlaceOp,
-  add: readonly string[],
+  add: NonNullable<PlaceOp["row"]>["add"],
   targets: readonly Item[],
   index: number,
   id: OpId,
@@ -266,11 +268,13 @@ export function planRow(
   const guard = placeGuards(w, items, moved);
   if (guard !== null) return guard;
   for (const i of moved) declarePlaced(w, i, id);
+  shareRow(w, row.items, id);
   let prev: { of: Item; anchor: AnchorId } | null = null;
   for (const c of copies) {
     const anchor: AnchorId = prev !== null && prev.of === c.of ? prev.anchor : c.of.u.anchor;
     prev = { of: c.of, anchor: addCopy(w, c, id, { piece: c.of.u.piece, anchor }) };
   }
-  w.facts.said.push(told(row, texts.length, others.length, grids));
+  const smaller = w.share < 1 ? `, their words at ${Math.round(w.share * 100)}% of their size` : "";
+  w.facts.said.push(`${told(row, texts.length, others.length, grids)}${smaller}`);
   return null;
 }

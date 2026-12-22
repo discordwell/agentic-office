@@ -127,7 +127,14 @@ export function writeParagraph(
   const start = indented === pPr ? slot.para : { ...slot.para, pPr: indented };
   const next = withSet(start, set) ?? (start === slot.para ? null : start);
   if (next === null) return false;
-  body.write(slot, next, id);
+  putParagraph(w, loc, p, next, id);
+  return true;
+}
+
+/** Writes paragraph p of the body as `next` for op `id`, declared with the lines that print it. */
+export function putParagraph(w: LookWork, loc: BodyLoc, p: number, next: Para, id: OpId): void {
+  const body = w.d.body(loc);
+  body.write(body.at(p), next, id);
   const u = paragraphUnit(w, loc, p);
   w.d.declare({ op: id, anchor: u.anchor, kind: u.kind, text: null, box: null });
   // A body of one paragraph prints its words and their marks on its holder's line too (deck-write lines.ts).
@@ -141,5 +148,4 @@ export function writeParagraph(
     );
     w.changed(loc.slide, top);
   }
-  return true;
 }

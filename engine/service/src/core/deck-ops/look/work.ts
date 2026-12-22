@@ -19,7 +19,7 @@ import type { DeckAnchorEdits } from "../../anchors/deck-inherit.ts";
 import type { XmlSplice } from "../../xml/patch.ts";
 import type { Member } from "../../pieces/members.ts";
 import type { DeckState } from "../../pieces/state.ts";
-import type { Crop, PieceModel, SlideModel } from "../../pml/index.ts";
+import type { Crop, PieceModel, SlideModel, Xfrm } from "../../pml/index.ts";
 import { DeckWork, type DeckWriteContext } from "../../deck-write/work.ts";
 import type { Scope } from "./match.ts";
 import { EMPTY_SET, merged, type LookSet, type Paint } from "./sets.ts";
@@ -38,8 +38,19 @@ export interface LookContext extends DeckWriteContext {
 export interface PieceEdit {
   readonly slide: SlideModel;
   readonly piece: PieceModel;
-  /** The piece's own a:off and a:ext, in its parent's space; "remove": it takes its layout's place again. */
-  xfrm?: { readonly x: Emu; readonly y: Emu; readonly cx: Emu; readonly cy: Emu } | "remove";
+  /**
+   * The piece's own a:off and a:ext, in its parent's space, and a group's child space where it changes; "remove": it
+   * takes its layout's place again.
+   */
+  xfrm?:
+    | {
+        readonly x: Emu;
+        readonly y: Emu;
+        readonly cx: Emu;
+        readonly cy: Emu;
+        readonly child?: Xfrm["child"];
+      }
+    | "remove";
   fill?: Paint | "none";
   alt?: string;
   /** p:cNvPr title; "" takes it out. */
@@ -147,6 +158,8 @@ export class LookWork {
   readonly wants: Want[] = [];
   /** The pieces whose fit the result reports, by slide. */
   readonly fit: Map<SlideKey, Set<AnchorId>> = new Map();
+  /** The share of their size a row's words are written at, so that they fit it (row-fit.ts); 1: as they are. */
+  share = 1;
   /** Class writes: their reach and the members that keep a departure are read off the written draft. */
   readonly classWrites: { op: OpId; id: ClassId; set: LookSet; members: readonly Member[] }[] = [];
   /** Pictures written: the image's SHA-256, null for alt text only, and the alt text, checked on the written draft. */

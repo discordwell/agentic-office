@@ -7,7 +7,7 @@
 import { allPieces, parseSlide, type Known, type ParaNode, type PieceNode } from "@agentic-office/service/ao/deck";
 import { BULLET } from "./diff-paras.ts";
 import { knownOf, type DeckBase, type Layout } from "./folder.ts";
-import { sameWords } from "./held.ts";
+import { inLook, sameWords } from "./held.ts";
 import type { Sent } from "./send.ts";
 
 export interface CopyLines {
@@ -52,7 +52,7 @@ export function copyLines(
   const known = knownOf(base);
   const made = [...sent.pieces.values()].map((m) => m.anchor);
   const mine = { ...known, pieces: new Set([...known.pieces, ...made]) };
-  const same = sameWords(base, layout);
+  const equal = sameWords(base, layout);
   const pieceIn = (text: string, k: Known, a: string): PieceNode | undefined =>
     allPieces(parseSlide(text, k, base.layouts).pieces).find((p) => p.anchor === a);
   for (const c of sent.written) {
@@ -64,6 +64,8 @@ export function copyLines(
     const asks = want === undefined ? [] : askedOf(want, wrote.split("\n"));
     // A copy of another count of paragraphs is not held (held.ts); one paragraph is on the piece's own line.
     if (has === undefined || has.paras.length !== asks.length) continue;
+    // A new member's words typed plain stay in the look of the member it copies, as every piece of its row has it.
+    const same = (x: string, y: string): boolean => equal(x, y) || (c.op.member === true && inLook(x, y));
     const refused = sent.refused.filter((r) => r.change.after === c.makes).map((r) => r.change.copied?.paragraph);
     const lines = (texts.get(file) ?? files.get(file) ?? fresh).split("\n");
     has.paras.forEach((d, i) => {

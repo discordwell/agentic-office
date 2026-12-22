@@ -25,7 +25,7 @@ import {
 import { isDeletion, isHeight, sameInch, type Change } from "./change.ts";
 import { themesOf } from "./diff-theme.ts";
 import { knownOf, type DeckBase, type Layout } from "./folder.ts";
-import { wordsOf as lineWords } from "./diff-row.ts";
+import { cardsOf } from "./group-cards.ts";
 import { chartLookUnheld, formatUnheld, isChartLook } from "./held-look.ts";
 import { asWritten } from "./placeholders.ts";
 import { formLine } from "./placeholder-form.ts";
@@ -214,15 +214,22 @@ function pieceHeld(s: Sides, p: PieceNode): Found {
   return p.text === null || p.text === "" || form ? HELD : words(p.text, wordsOf(d), s.unmarked);
 }
 
+/** Every word of the line in one look, bold or italic, as the paragraph it was copied from gives it. */
+export const inLook = (mine: string, now: string): boolean =>
+  !mine.includes("*") && /^(\*{1,3})[^*]+\1$/u.test(now) && spacing(now.replaceAll("*", "")) === spacing(mine);
+
+/** A piece's paragraphs that hold words. */
+const textsOf = (x: PieceNode): string[] =>
+  [x.text ?? "", ...x.paras.map((y) => y.text)].filter((t) => t !== "");
+
 /** A copied piece's one paragraph, or how many it has: the words of several are read line by line (copy-lines.ts). */
 function copyHeld(s: Sides, p: PieceNode): Found {
-  const textsOf = (x: PieceNode): string[] =>
-    [x.text ?? "", ...x.paras.map((y) => y.text)].filter((t) => t !== "");
   const d = allPieces(s.disk.pieces).find((x) => x.anchor === p.anchor);
   const [mine, now] = [textsOf(p), d === undefined ? [] : textsOf(d)];
   if (d === undefined) return not(null);
   if (mine.length !== now.length) return not(now.join(" / "));
-  return mine.length === 1 ? words(mine[0] ?? "", now[0], s.unmarked) : HELD;
+  if (mine.length !== 1 || inLook(mine[0] ?? "", now[0] ?? "")) return HELD;
+  return words(mine[0] ?? "", now[0], s.unmarked);
 }
 
 /** A paragraph line: an anchored one's words, level and box; a new one among the paragraphs the file holds new. */
@@ -247,13 +254,22 @@ function paraHeld(s: Sides, box: string | null, x: Para): Found {
   return d.box === box ? said : not(`{${x.anchor}} under {${d.box ?? ""}}`);
 }
 
-/** A new line among a group's members: a member the file holds new in that group, with the line's words. */
-function memberHeld(s: Sides, group: PieceNode, line: string): Found {
-  const said = lineWords(line);
+/** A new line among a group's members, with the lines under it: a member the file holds new there, with their words. */
+function memberHeld(s: Sides, group: PieceNode, line: number): Found {
+  const card = cardsOf(group, null).find((x) => x.lines.includes(line));
   const d = allPieces(s.disk.pieces).find((x) => x.anchor === group.anchor);
   const fresh = (d?.members ?? []).filter((m) => isNew(s, m.anchor));
   return is(
-    fresh.some((m) => words(said, wordsOf(m), s.unmarked).holds),
+    fresh.some((m) => {
+      const now = textsOf(m);
+      return (
+        now.length === (card?.texts.length ?? 0) &&
+        now.every((t, i) => {
+          const mine = card?.texts[i] ?? "";
+          return words(mine, t, s.unmarked).holds || inLook(mine, t);
+        })
+      );
+    }),
     null,
   );
 }
@@ -351,7 +367,7 @@ function lineHeld(s: Sides, n: number): Found {
   for (const p of allPieces(s.mine.pieces)) {
     if (p.line === n) return pieceHeld(s, p);
     const para = p.paras.find((x) => x.line === n);
-    if (para !== undefined && p.members.length > 0) return memberHeld(s, p, para.text);
+    if (para !== undefined && p.members.length > 0) return memberHeld(s, p, n);
     if (para !== undefined) return paraHeld(s, p.anchor, { ...para, box: p.anchor });
     const row = p.rows.find((r) => r.line === n);
     if (row !== undefined) return rowHeld(s, p, row);
@@ -483,7 +499,7 @@ function heldOne(
   };
   const look = isChartLook(c) ? chartLookUnheld(sides.disk, c) : null;
   if (isChartLook(c)) return is(look === null, look);
-  const copy = "copy" in c.op ? sides.mine.pieces.find((p) => p.line === c.at.line) : undefined;
+  const copy = "copy" in c.op ? allPieces(sides.mine.pieces).find((p) => p.line === c.at.line) : undefined;
   if (copy !== undefined) return copyHeld(sides, copy);
   const format = formatUnheld(sides.disk, c);
   return format === null ? lineHeld(sides, c.at.line) : not(format);

@@ -237,15 +237,21 @@ const LookOpSchemas = [
     ),
     distribute: opt(z.enum(["horizontal", "vertical"])),
     order: opt(z.enum(["front", "back", "forward", "backward"])),
-    row: opt(z.strictObject({ add: z.array(z.string()).min(1) })),
+    row: opt(
+      z.strictObject({
+        add: z.array(z.union([z.string(), z.array(z.string()).min(1)])).min(1),
+        fit: opt(z.boolean()),
+      }),
+    ),
     copy: opt(
       z.strictObject({
         x: EmuSchema,
         y: EmuSchema,
         w: EmuSchema,
         h: EmuSchema,
-        text: z.nullable(z.string()),
+        text: z.nullable(z.union([z.string(), z.array(z.string()).min(1)])),
         over: opt(AnchorIdSchema),
+        grow: opt(z.boolean()),
       }),
     ),
   }),

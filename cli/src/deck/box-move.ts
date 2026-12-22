@@ -4,7 +4,7 @@
 import type { InchBox, PieceNode } from "@agentic-office/service/ao/deck";
 import { change, sameInch, type At, type Change } from "./change.ts";
 import type { PieceCtx } from "./diff-piece.ts";
-import type { Layout } from "./folder.ts";
+import type { DeckBase, Layout } from "./folder.ts";
 import { byAnchor } from "./refits.ts";
 
 const isPicture = (p: PieceNode): boolean => /\bpicture\b/u.test(p.label);
@@ -84,15 +84,42 @@ export function boxMove(
   return out;
 }
 
-/** Written changes, each picture's side that followed the one its line changed told as the file holds it. */
-export function sidesTold(written: readonly Change[], disk: Layout): readonly Change[] {
+/** A slide's pieces in a layout, by anchor. */
+function piecesOf(base: DeckBase, slide: string | null, text: (file: string) => string): Map<string, PieceNode> {
+  const file = base.slides.find((s) => s.anchor === slide)?.file ?? "";
+  return byAnchor(text(file), base);
+}
+
+/** The side of a picture that followed the one its line changed, as the file holds it. */
+function sideTold(c: Change, size: Record<string, unknown>, now: ReadonlyMap<string, PieceNode>): string {
+  const box = now.get(c.anchors[0] ?? "")?.box;
+  if (box == null) return "";
+  const side = size.w === undefined ? `w ${box.w.toFixed(2)}` : `h ${box.h.toFixed(2)}`;
+  return ` and ${side} with it, as the picture keeps its shape`;
+}
+
+const sizeOf = (p: PieceNode | undefined): string | undefined =>
+  p?.facts.find((f) => /^text \d.* pt$/u.test(f))?.replace(/^text /u, "");
+
+/** The size of a row's words before and after, where a new piece made them smaller together. */
+function rowTold(c: Change, was: ReadonlyMap<string, PieceNode>, now: ReadonlyMap<string, PieceNode>): string {
+  const sized = c.anchors.flatMap((a) => {
+    const [b, n] = [sizeOf(was.get(a)), sizeOf(now.get(a))];
+    return n === undefined || b === n ? [] : [b === undefined ? n : `${b} now ${n}`];
+  });
+  const said = [...new Set(sized)];
+  return said.length === 0 ? "" : `, and all its words are smaller, so that they fit: ${said.join(", ")}`;
+}
+
+/** Written changes told with the figures the save chose, as the file holds them: a picture's side, a row's words. */
+export function figuresTold(written: readonly Change[], base: DeckBase, disk: Layout): readonly Change[] {
   return written.map((c) => {
-    const size = c.tool === "deck.place" ? (c.op.size as Record<string, unknown> | undefined) : undefined;
-    if (size?.keepAspect !== true) return c;
-    const file = disk.base.slides.find((s) => s.anchor === c.slide)?.file ?? "";
-    const now = byAnchor(disk.files.get(file)?.text ?? "", disk.base).get(c.anchors[0] ?? "")?.box;
-    if (now == null) return c;
-    const side = size.w === undefined ? `w ${now.w.toFixed(2)}` : `h ${now.h.toFixed(2)}`;
-    return { ...c, what: `${c.what} and ${side} with it, as the picture keeps its shape` };
+    if (c.tool !== "deck.place") return c;
+    const now = piecesOf(disk.base, c.slide, (f) => disk.files.get(f)?.text ?? "");
+    const size = c.op.size as Record<string, unknown> | undefined;
+    if (size?.keepAspect === true) return { ...c, what: `${c.what}${sideTold(c, size, now)}` };
+    if (!("row" in c.op)) return c;
+    const was = piecesOf(base, c.slide, (f) => base.files[f] ?? "");
+    return { ...c, what: `${c.what}${rowTold(c, was, now)}` };
   });
 }

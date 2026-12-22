@@ -52,18 +52,20 @@ export interface DeckPlaceInput {
   readonly to?: "selection" | "slide";
   readonly distribute?: "horizontal" | "vertical";
   readonly order?: string;
-  readonly row?: { readonly add: readonly string[] };
+  /** A text of several paragraphs is a list of them; `fit`: the row's words made smaller together until all fit. */
+  readonly row?: { readonly add: readonly (string | readonly string[])[]; readonly fit?: boolean };
   /**
    * Alone, with one target: a copy of it at this box, in its group, holding `text`, else its own words, drawn right in
-   * front of the piece `over` names, else of the target.
+   * front of the piece `over` names, else of the target. `grow`: its group's box grows to hold it.
    */
   readonly copy?: {
     readonly x: Length;
     readonly y: Length;
     readonly w: Length;
     readonly h: Length;
-    readonly text?: string;
+    readonly text?: string | readonly string[];
     readonly over?: string;
+    readonly grow?: boolean;
   };
   readonly note?: string;
 }
@@ -240,6 +242,8 @@ export const DeckBulletsInputSchema: Schema<DeckBulletsInput> = z.strictObject({
   ),
   note,
 });
+/** A piece's words: one paragraph, or a list of them. */
+const words = z.union([z.string(), z.array(z.string())]);
 function placeSchema<T>(t: Schema<T>) {
   return z.strictObject({
     doc,
@@ -252,15 +256,16 @@ function placeSchema<T>(t: Schema<T>) {
     to: opt(z.enum(["selection", "slide"])),
     distribute: opt(z.enum(["horizontal", "vertical"])),
     order: opt(z.enum(["front", "back", "forward", "backward"])),
-    row: opt(z.strictObject({ add: z.array(z.string()) })),
+    row: opt(z.strictObject({ add: z.array(words), fit: opt(z.boolean()) })),
     copy: opt(
       z.strictObject({
         x: length,
         y: length,
         w: length,
         h: length,
-        text: opt(z.string()),
+        text: opt(words),
         over: opt(z.string()),
+        grow: opt(z.boolean()),
       }),
     ),
     note,

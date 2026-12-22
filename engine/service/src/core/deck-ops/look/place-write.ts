@@ -35,17 +35,24 @@ function what(i: Item, after: Box): string {
 export const across = (area: Box): string =>
   ` (x ${(area.x / 914_400).toFixed(2)} to ${((area.x + area.w) / 914_400).toFixed(2)} in)`;
 
-export function declarePlaced(w: LookWork, i: Item, id: OpId): void {
+/** `child`: a group's new child space, where its box grew round members that stay (place-copy.ts). */
+export function declarePlaced(
+  w: LookWork,
+  i: Item,
+  id: OpId,
+  child: Xfrm["child"] = i.u.piece.xfrm?.child ?? null,
+): void {
   const { u, placed } = i;
   const own = placed.own;
   const after = forward(placed);
-  w.piece(u.slide, u.piece).xfrm = { x: own.x, y: own.y, cx: own.cx, cy: own.cy };
+  const grown = child === (u.piece.xfrm?.child ?? null) ? {} : { child };
+  w.piece(u.slide, u.piece).xfrm = { x: own.x, y: own.y, cx: own.cx, cy: own.cy, ...grown };
   w.d.declare({ op: id, anchor: u.anchor, kind: u.kind, text: null, box: after });
   w.facts.pieces.push({ op: id, anchor: u.anchor, before: i.box0, after, what: what(i, after) });
   w.changed(u.slide, u.anchor);
   const x = u.piece.xfrm;
   if (x === null || u.piece.children.length === 0) return;
-  const chain = [{ ...x, x: own.x, y: own.y, cx: own.cx, cy: own.cy }, ...placed.groups];
+  const chain = [{ ...x, x: own.x, y: own.y, cx: own.cx, cy: own.cy, child }, ...placed.groups];
   for (const m of memberBoxes(u.piece, u.path, chain)) {
     const anchor = anchorAt(w, u.slide, m.path);
     if (anchor === null) continue;
@@ -86,7 +93,7 @@ export function placeWire(w: LookWork, op: PlaceOp): Record<string, unknown> & {
     ...(op.align === undefined ? {} : { align: op.align.edge, to: op.align.to }),
     ...(op.distribute === undefined ? {} : { distribute: op.distribute }),
     ...(op.order === undefined ? {} : { order: op.order }),
-    ...(op.row === undefined ? {} : { row: { add: op.row.add } }),
+    ...(op.row === undefined ? {} : { row: op.row }),
     ...(op.copy === undefined
       ? {}
       : {
@@ -97,6 +104,7 @@ export function placeWire(w: LookWork, op: PlaceOp): Record<string, unknown> & {
             h: len(op.copy.h),
             ...(op.copy.text === null ? {} : { text: op.copy.text }),
             ...(op.copy.over === undefined ? {} : { over: op.copy.over }),
+            ...(op.copy.grow === true ? { grow: true } : {}),
           },
         }),
   };
