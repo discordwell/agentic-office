@@ -46,7 +46,7 @@ describe("another author's pending change turned into a comment", () => {
     expect(marks(between(file, "The pond holds", "litres of water"))).toEqual([]);
     expect(undated(file)).toContain('Agent: Wenna Polglaze suggested: replace "4,000" with "4,500"');
     expect(undated(file)).toContain(
-      'Agent: Caspian Threlfall suggested: replace "about 4,000" with "nearly 5,000"',
+      'Agent: Caspian Threlfall suggested: replace "about 4,000" with "nearly 5,000". This clashes with Wenna Polglaze\'s change of the same words.',
     );
     expect(lineOf(file, "The pond holds")).toMatch(
       /The pond holds about 4,000 litres of water\.$/u,

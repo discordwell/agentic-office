@@ -31,7 +31,7 @@ describe("ao bring, where two reviewers change the same words", () => {
       'ins Wenna Polglaze 2026-12-01T09:00:00Z "4,500"',
     ]);
     expect(undated(file)).toEqual([
-      'Agent: Caspian Threlfall suggested: replace "about 4,000" with "nearly 5,000"',
+      'Agent: Caspian Threlfall suggested: replace "about 4,000" with "nearly 5,000". This clashes with Wenna Polglaze\'s change of the same words.',
     ]);
     // The comment sits on the words both change: from "about" through Wenna's insertion.
     expect(pond).toMatch(
@@ -43,7 +43,7 @@ describe("ao bring, where two reviewers change the same words", () => {
     expect(bodyLines(file)).toEqual(
       expect.arrayContaining([
         expect.stringMatching(
-          /^\s*↳ comment #\d+ by Agent on "[^"]*".*: Caspian Threlfall suggested: replace "about 4,000" with "nearly 5,000"$/u,
+          /^\s*↳ comment #\d+ by Agent on "[^"]*".*: Caspian Threlfall suggested: replace "about 4,000" with "nearly 5,000"\. This clashes with Wenna Polglaze's change of the same words\.$/u,
         ),
       ]),
     );
@@ -59,7 +59,7 @@ describe("ao bring, where two reviewers change the same words", () => {
       'ins Wenna Polglaze 2026-12-01T09:00:00Z "4,500"',
     ]);
     const caspians = [
-      'Agent: Caspian Threlfall suggested: replace "about 4,000" with "nearly 5,000"',
+      'Agent: Caspian Threlfall suggested: replace "about 4,000" with "nearly 5,000". This clashes with Wenna Polglaze\'s change of the same words.',
     ];
     expect(undated(file)).toEqual(caspians);
     // The same copy again: the file holds that comment already.
@@ -71,7 +71,7 @@ describe("ao bring, where two reviewers change the same words", () => {
     const file = pondRules("Pond rules.docx");
     const said = await runAo(["bring", file, caspian(), elowen()], {});
     expect(said.exit, said.text).toBe(0);
-    expect(undated(file)).toEqual(['Agent: Elowen Carnsew suggested: delete "twice"']);
+    expect(undated(file)).toEqual(['Agent: Elowen Carnsew suggested: delete "twice". This clashes with Caspian Threlfall\'s change of the same words.']);
     expect(marks(between(file, "Members feed", "a week in summer"))).toEqual([
       'del Caspian Threlfall 2026-12-02T10:30:00Z "twice"',
       'ins Caspian Threlfall 2026-12-02T10:30:00Z "three times"',

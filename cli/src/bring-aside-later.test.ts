@@ -17,7 +17,7 @@ describe("a set-aside change taken later", () => {
     expect((await runAo(["bring", file, wenna(), caspian()], {})).exit).toBe(0);
     expect(bodyLines(file)).toContainEqual(
       expect.stringMatching(
-        /^ {2}↳ comment #1 by Agent on "about 4,500".*: Caspian Threlfall suggested: replace "about 4,000" with "nearly 5,000"$/u,
+        /^ {2}↳ comment #1 by Agent on "about 4,500".*: Caspian Threlfall suggested: replace "about 4,000" with "nearly 5,000"\. This clashes with Wenna Polglaze's change of the same words\.$/u,
       ),
     );
     turn(file, (l) => l.includes("Caspian Threlfall suggested"), "comment", "pending");

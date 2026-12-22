@@ -35,11 +35,11 @@ describe("a change set aside in a comment", () => {
     const brought = await runAo(["bring", file, wenna(), caspian()], {});
     expect(brought.exit, brought.text).toBe(0);
     expect(comments(file)).toEqual([
-      `Agent ${SAVED}: Caspian Threlfall suggested: replace "about 4,000" with "nearly 5,000"`,
+      `Agent ${SAVED}: Caspian Threlfall suggested: replace "about 4,000" with "nearly 5,000". This clashes with Wenna Polglaze's change of the same words.`,
     ]);
     expect(bodyLines(file)).toContainEqual(
       expect.stringMatching(
-        /^ {2}↳ comment #1 by Agent on "about 4,500".*: Caspian Threlfall suggested: replace "about 4,000" with "nearly 5,000"$/u,
+        /^ {2}↳ comment #1 by Agent on "about 4,500".*: Caspian Threlfall suggested: replace "about 4,000" with "nearly 5,000"\. This clashes with Wenna Polglaze's change of the same words\.$/u,
       ),
     );
     turn(file, ours("Agent"), "comment", "pending");
@@ -58,13 +58,13 @@ describe("a change set aside in a comment", () => {
     expect((await runAo(["open", file, "--author", "Pedrek Angove"], {})).exit).toBe(0);
     expect((await runAo(["bring", file, wenna(), caspian()], {})).exit).toBe(0);
     expect(comments(file)).toEqual([
-      `Pedrek Angove ${SAVED}: Caspian Threlfall suggested: replace "about 4,000" with "nearly 5,000"`,
+      `Pedrek Angove ${SAVED}: Caspian Threlfall suggested: replace "about 4,000" with "nearly 5,000". This clashes with Wenna Polglaze's change of the same words.`,
     ]);
     const other = pondRules("Pond rules 2.docx");
     const named = await runAo(["bring", other, wenna(), caspian(), "--author", "Loveday Sleeman"], {});
     expect(named.exit, named.text).toBe(0);
     expect(comments(other)).toEqual([
-      `Loveday Sleeman ${SAVED}: Caspian Threlfall suggested: replace "about 4,000" with "nearly 5,000"`,
+      `Loveday Sleeman ${SAVED}: Caspian Threlfall suggested: replace "about 4,000" with "nearly 5,000". This clashes with Wenna Polglaze's change of the same words.`,
     ]);
   });
 

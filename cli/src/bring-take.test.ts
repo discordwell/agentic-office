@@ -20,7 +20,7 @@ import { mainXml } from "./testing/word.ts";
 
 afterEach(removeCopies);
 
-const CASPIANS = 'Agent: Caspian Threlfall suggested: replace "about 4,000" with "nearly 5,000"';
+const CASPIANS = 'Agent: Caspian Threlfall suggested: replace "about 4,000" with "nearly 5,000". This clashes with Wenna Polglaze\'s change of the same words.';
 const his = (l: string): boolean => /↳ comment #\d+ by Agent .*: Caspian Threlfall suggested: /u.test(l);
 
 describe("the left-out side of a clash chosen later, in one edit", () => {

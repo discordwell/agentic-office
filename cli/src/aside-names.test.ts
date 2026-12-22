@@ -104,7 +104,8 @@ describe("the side of a clash that ao bring set aside, its reviewer's name holdi
     const theirsCopy = wordFile("Dues (theirs).docx", [other, SLIP].join(""));
     expect((await runAo(["bring", file, mine, theirsCopy], {})).exit).toBe(0);
     const line = asideLine(file, aside);
-    expect(line.endsWith(`: ${aside} suggested: replace "340 for" with "365 from"`), line).toBe(true);
+    const clash = `This clashes with ${kept}'s change of the same words.`;
+    expect(line.endsWith(`: ${aside} suggested: replace "340 for" with "365 from". ${clash}`), line).toBe(true);
     turn(file, (l) => l === line, "comment", "pending");
     await saved(file, []);
     expect(authored(file)).toEqual([`del ${aside} ${later} "340 for"`, `ins ${aside} ${later} "365 from"`]);
