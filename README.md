@@ -99,8 +99,9 @@ office-check@agentic-office` in place of `office`. It runs the check once by its
 document. To know the files as they were, it copies the documents of the folder Claude works in, and those your request
 names by their path, into `ao`'s own folder on your machine at each request, readable by you alone: at most 100, none
 over 50 MB and 10 over 5 MB. The copies go when the session ends, or after a crash at the next request in a session
-with this form; `AO_COPIES=no` turns them off. Its hooks download nothing: where `ao` is not there yet, Claude is asked
-to run `ao check`, and that command fetches it.
+with this form; `AO_COPIES=no` turns them off. The pages `ao look` drew beside a document that is not open go as the
+turn ends, unless Claude's reply names them. Its hooks download nothing: where `ao` is not there yet, Claude is asked to
+run `ao check`, and that command fetches it.
 
 ### In Claude Desktop
 
