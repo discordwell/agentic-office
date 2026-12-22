@@ -38,7 +38,8 @@ import type { XmlTokens } from "../xml/tokenize.ts";
 
 type DataOp = Extract<DeckChartOp, { op: "chart_data" }>;
 type Table = {
-  readonly categories: readonly number[] | readonly string[];
+  /** null: those the chart has, which the op does not give. */
+  readonly categories: readonly number[] | readonly string[] | null;
   readonly series: readonly (DeckChartSeriesIn & { readonly from: number | null })[];
 };
 
@@ -72,8 +73,8 @@ const nameOf = (r: ChartRead, i: number): string => r.series[i]?.name?.text ?? `
 const pointText = (v: string | number | null): string =>
   v === null ? "" : typeof v === "number" ? generalText(v) : v;
 
-/** How many points the table draws: one for each category, or in a chart that states none, those of its longest series. */
-const countOf = (t: Table): number => t.series.reduce((n, s) => Math.max(n, s.values.length), t.categories.length);
+/** How many points the table draws: one for each category given, else those of its longest series. */
+const countOf = (t: Table): number => t.series.reduce((n, s) => Math.max(n, s.values.length), t.categories?.length ?? 0);
 
 /** The table with an empty point for each that a series has fewer than the longest. */
 function levelled(t: Table): Table {
@@ -125,15 +126,22 @@ function inPlaces(op: DataOp, read: ChartRead, categories: Table["categories"], 
       );
 }
 
+/** Where each category of `cats` stood in `was`, -1 for a new one: those of one text, as two years' Q1, each in turn. */
+function placesIn(was: readonly string[], cats: readonly string[]): number[] {
+  const left = new Map<string, number[]>();
+  for (const [j, c] of was.entries()) left.set(c, [...(left.get(c) ?? []), j]);
+  return cats.map((c) => left.get(c)?.shift() ?? -1);
+}
+
 /**
- * The chart's table after the op, or the refusal: in the op's order, else kept series in theirs, then new ones. A chart
- * that states no categories draws its points as 1, 2, 3, so each series keeps the points it has or is given.
+ * The chart's table after the op, or the refusal: in the op's order, else kept series in theirs, then new ones. Where
+ * the op gives no categories each series the op leaves keeps its points, whatever the chart states of its categories.
  */
 function tableAfter(op: DataOp, read: ChartRead, index: number): Table | RefusalReason {
   const had = read.series[0]?.categories;
   const was = (had?.points ?? []).map(pointText);
-  const cats = op.categories ?? was;
-  const bare = was.length === 0 && cats.length === 0;
+  const drawn = read.series.reduce((n, s) => Math.max(n, s.values.points.length), was.length);
+  const places = op.categories === undefined ? Array.from({ length: drawn }, (_, j) => j) : placesIn(was, op.categories);
   const at = `ops[${index}]`;
   const names = read.series.map((_, i) => nameOf(read, i));
   const unknown = op.remove.filter((n) => !names.includes(n));
@@ -145,13 +153,13 @@ function tableAfter(op: DataOp, read: ChartRead, index: number): Table | Refusal
     );
   const sent = new Map(op.series.map((s) => [s.name, s]));
   for (const s of op.series)
-    if (!bare && s.values.length !== cats.length)
+    if (s.values.length !== places.length && (was.length > 0 || op.categories !== undefined))
       return invalid(
         `${at}.series`,
-        `"${s.name}" has ${s.values.length} values for ${cats.length} categories`,
-        `one value per category, in order: ${cats.join(", ")}`,
+        `"${s.name}" has ${s.values.length} values for ${places.length} categories`,
+        `one value per category, in order: ${(op.categories ?? was).join(", ")}`,
       );
-  const points = categoryPoints(had, cats, read.date1904);
+  const points = op.categories === undefined ? null : categoryPoints(had, op.categories, read.date1904);
   if (op.inPlace === true) return inPlaces(op, read, points, at);
   const series: Table["series"][number][] = [];
   for (const [i, name] of names.entries()) {
@@ -162,19 +170,15 @@ function tableAfter(op: DataOp, read: ChartRead, index: number): Table | Refusal
       continue;
     }
     const old = read.series[i]?.values.points ?? [];
-    const values: (number | null)[] = bare ? old.map((v) => (typeof v === "number" ? v : null)) : [];
-    for (const c of cats) {
-      const j = was.indexOf(c);
-      if (j < 0)
-        return invalid(
-          `${at}.series`,
-          `"${name}" has no value for the new category "${c}"`,
-          `"${name}" in series with one value per category`,
-        );
-      const v = old[j] ?? null;
-      values.push(typeof v === "number" ? v : null);
-    }
-    series.push({ name, values, from: i });
+    const fresh = places.indexOf(-1);
+    if (fresh >= 0)
+      return invalid(
+        `${at}.series`,
+        `"${name}" has no value for the new category "${op.categories?.[fresh] ?? ""}"`,
+        `"${name}" in series with one value per category`,
+      );
+    const held = places.map((j) => old[j] ?? null);
+    series.push({ name, values: held.map((v) => (typeof v === "number" ? v : null)), from: i });
   }
   for (const s of op.series) if (!names.includes(s.name)) series.push({ ...s, from: null });
   const table = levelled({ categories: points, series });

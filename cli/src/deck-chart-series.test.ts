@@ -144,6 +144,24 @@ describe("series taken out, put in and renamed", () => {
       expect(chartXmlOf(file)).not.toContain("<c:cat>");
       expect(rows(file).map((r) => r.replace(/^(?:May|June|July) /u, "").split(" ").length)).toEqual([1, 2, 3, 4].map(() => now.length));
     });
+
+    const LEVELS =
+      '<c:cat><c:multiLvlStrRef><c:f>Sheet1!$A$2:$A$4</c:f><c:multiLvlStrCache><c:ptCount val="3"/><c:lvl><c:pt idx="0"><c:v>May</c:v></c:pt><c:pt idx="1"><c:v>June</c:v></c:pt><c:pt idx="2"><c:v>July</c:v></c:pt></c:lvl><c:lvl><c:pt idx="0"><c:v>Wet</c:v></c:pt><c:pt idx="2"><c:v>Dry</c:v></c:pt></c:lvl></c:multiLvlStrCache></c:multiLvlStrRef></c:cat>';
+
+    it.each<[string, (xml: string) => string]>([
+      ["two are of one text", (xml) => xml.replaceAll("<c:v>June</c:v>", "<c:v>May</c:v>")],
+      ["the first series states one too few", (xml) => xml.replace(/<c:ptCount val="3"\/>((?:(?!<\/c:cat>).)*)<c:pt idx="2"><c:v>July<\/c:v><\/c:pt>/su, '<c:ptCount val="2"/>$1')],
+      ["they stand on two levels", (xml) => xml.replace(/<c:cat>.*?<\/c:cat>/gsu, LEVELS)],
+    ])("leave each other series its own values, and the categories as they are, where %s", async (_, odd) => {
+      const file = written("Bog odd.pptx", withChartXml(new Uint8Array(readFileSync(await charted())), odd));
+      const cats = (): string[] => [...chartXmlOf(file).matchAll(/<c:cat>.*?<\/c:cat>/gsu)].map((m) => m[0]);
+      const [, silt, marl] = cats();
+      await ao("open", file);
+      await saved(file, ([, s = "", m = ""]) => [m.replace("3 · 1 · 8", "3 · 2 · 8"), s, '  series "Loam": 5 · 5 · 5']);
+      expect(sers(file)).toEqual([MARLS.replace("3 1 8", "3 2 8"), SILTS, LOAMS]);
+      expect(cats().slice(0, 2)).toEqual([marl, silt]);
+      expect(rows(file)).toEqual(["Marl Silt Loam", "May 3 2 5", "June 2 5 5", "July 8 6 5"]);
+    });
   });
 });
 
