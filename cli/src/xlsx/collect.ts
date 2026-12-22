@@ -17,6 +17,7 @@ import {
   roundedOf,
   sheetEdits,
   stateLooks,
+  tablesWidened,
   usedOf,
   waitingEdits,
   type Collected,
@@ -186,7 +187,7 @@ export function collectEdits(
   const late = lateLooks(plusFormulas(layout.model, aboveYields(kept), problems, notes), layout.model);
   const states = stateLooks(layout.model, layout.sheets.values(), kept);
   return {
-    edits: lateViews(lateRules(countLooks([...late, ...states.looks], layout.model), layout.model), layout.model),
+    edits: lateViews(lateRules(countLooks([...late, ...states.looks, ...tablesWidened(layout.model, kept)], layout.model), layout.model), layout.model),
     states: states.given,
     problems,
     notes,

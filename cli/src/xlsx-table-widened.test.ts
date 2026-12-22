@@ -1,5 +1,6 @@
-// A table of the workbook given a larger range on its line of format.md: the new columns have their headings' names in
-// the table, and its filter buttons run on over them.
+// A table of the workbook made wider: by its line of format.md given a larger range, or by a column typed right beside
+// it, heading and cells, which Excel's own table takes in too. The new column has its heading's name in the table, so a
+// formula can name it, and the filter buttons run on over it.
 import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -43,12 +44,62 @@ const tables = (file: string): string[] =>
   model(file).sheets.flatMap((s) =>
     s.tables.map((t) => `${t.name} ${t.range.bottom}x${t.range.right}: ${t.columns.map((c) => c.name).join(", ")}`),
   );
+const shown = (file: string, row: number, col: number): unknown => model(file).sheets[0]?.cells.get(row, col)?.cached;
 function tablePart(file: string): string {
   const o = openPackage(new Uint8Array(readFileSync(file)), DEFAULT_LIMITS, ["spreadsheet"]);
   if (!o.ok) throw new Error("the saved file does not open");
   const x = partXml(o.doc, "/xl/tables/table1.xml" as PartName);
   return x?.ok === true ? x.xml.text : "";
 }
+
+describe("a column typed right beside a table", () => {
+  it("is a column of the table, by the name of its heading, under its filter buttons", async () => {
+    const file = await spools();
+    type(file, "D1: Weight", "D2: 12", "D3: 15", "D4: 9");
+    const saved = await save(file);
+    expect(saved.exit, saved.text).toBe(0);
+    expect(tables(file)).toEqual(["Spools 4x4: Skein, Reels, Twist, Weight"]);
+    expect(tablePart(file)).toContain('<autoFilter ref="A1:D4"');
+    expect(tablePart(file)).toMatch(/<tableColumns count="4">.*<tableColumn id="4" name="Weight"\/><\/tableColumns>/u);
+    expect(saved.text).toContain("Spools");
+    expect(readFileSync(at(file, "format.md"), "utf8")).toMatch(/^A1:D4: table Spools$/mu);
+  });
+
+  it("may be a formula by the table's names, and its cells may name one another", async () => {
+    const file = await spools();
+    type(file, "D1: Turns", "D2:D4: =[@Reels]*[@Twist]", "E1: Doubled", "E2:E4: =[@Turns]*2");
+    const saved = await save(file);
+    expect(saved.exit, saved.text).toBe(0);
+    expect(tables(file)).toEqual(["Spools 4x5: Skein, Reels, Twist, Turns, Doubled"]);
+    expect([2, 3, 4].map((r) => JSON.stringify(shown(file, r, 5)))).toEqual(
+      [8, 28, 12].map((v) => expect.stringContaining(String(v))),
+    );
+    expect(tablePart(file)).toContain("<calculatedColumnFormula>");
+  });
+
+  it("may be headed by a year, which is text in a table's heading", async () => {
+    const file = await spools();
+    type(file, "D1: 2027", "D2: 12", "D3: 15", "D4: 9");
+    const saved = await save(file);
+    expect(saved.exit, saved.text).toBe(0);
+    expect(tables(file)).toEqual(["Spools 4x4: Skein, Reels, Twist, 2027"]);
+    expect(shown(file, 1, 4)).toEqual({ kind: "text", s: "2027" });
+  });
+
+  it("stays out of it with a column between, with no heading, or under a heading the table has", async () => {
+    for (const lines of [
+      ["E1: Weight", "E2: 12"],
+      ["D2: 12", "D3: 15"],
+      ["D1: reels", "D2: 12"],
+    ]) {
+      const file = await spools();
+      type(file, ...lines);
+      const saved = await save(file);
+      expect(saved.exit, saved.text).toBe(0);
+      expect(tables(file)).toEqual(["Spools 4x3: Skein, Reels, Twist"]);
+    }
+  });
+});
 
 describe("a table's line of format.md given a larger range", () => {
   const widen = (file: string, line: string): void => {
