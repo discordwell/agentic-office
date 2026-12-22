@@ -240,7 +240,8 @@ function retireGroups(c: Settle, map: AnchorMap<DeckAnchorEntry>): Set<string> {
 }
 
 /** A required paragraph with no anchor gets one, placed after the paragraph before it or first in its holder. */
-function mintParagraph(c: Settle, n: DeckNode): void {
+function mintParagraph(c: Settle, n: Pick<DeckNode, "path">): void {
+  if (c.at.has(nodeKey(c.slide.key, "paragraph", n.path))) return;
   const p = n.path.at(-1) ?? 0;
   const up = n.path.slice(0, -1);
   const kind =
@@ -265,13 +266,17 @@ function mintParagraph(c: Settle, n: DeckNode): void {
   c.at.set(nodeKey(c.slide.key, "paragraph", n.path), anchor);
 }
 
-/** A group a body now needs an anchor for, that no anchor names, gets one on its first paragraph. */
+/**
+ * A group a body now needs an anchor for, that no anchor names, gets one on its first paragraph. A group's node stands
+ * before its paragraphs', so in a body just made, a copied card's, that paragraph gets its own first.
+ */
 function mintGroup(c: Settle, n: DeckNode, claimed: ReadonlySet<string>): void {
   const piece = n.path.slice(0, -1);
   const unit = bodyUnits(c.next, c.slide, piece).find(
     (u) => u.group !== null && u.group.first === n.path.at(-1),
   );
   if (unit === undefined || claimed.has(`${piece.join(".")}|${unit.first}`)) return;
+  mintParagraph(c, n);
   const host = c.at.get(nodeKey(c.slide.key, "paragraph", n.path));
   if (host !== undefined)
     c.made.push({ op: c.op, anchor: c.w.mint(c.op), kind: "bullet_group", to: { group: host } });
@@ -302,8 +307,7 @@ export function settleGroups(
     const claimed = retireGroups(c, map);
     for (const n of c.nodes) {
       if (!n.required) continue;
-      if (n.kind === "paragraph" && !at.has(nodeKey(slide.key, "paragraph", n.path)))
-        mintParagraph(c, n);
+      if (n.kind === "paragraph") mintParagraph(c, n);
       else if (n.kind === "bullet_group") mintGroup(c, n, claimed);
     }
   }
