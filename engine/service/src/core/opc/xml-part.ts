@@ -4,6 +4,7 @@ import type { PackageRefusal } from "@agentic-office/contracts";
 import type { PartName } from "@agentic-office/types";
 import { decodeXmlBytes, type XmlEncoding } from "../xml/codec.ts";
 import { workMeter, type WorkMeter } from "../xml/meter.ts";
+import { hasOfficeNames, underOfficeNames } from "../xml/office-names.ts";
 import { prologDoctype } from "../xml/prolog.ts";
 import { tokenizeXml, type XmlTokens } from "../xml/tokenize.ts";
 import { bareWord, withWordPrefix } from "./word-prefix.ts";
@@ -31,6 +32,7 @@ export class LazyXml implements XmlPart {
   readonly text: string;
   readonly encoding: XmlEncoding;
   #read: XmlRead | null = null;
+  #office: LazyXml | null = null;
 
   constructor(name: PartName, text: string, encoding: XmlEncoding) {
     this.name = name;
@@ -55,6 +57,19 @@ export class LazyXml implements XmlPart {
         refusal: { reason: t.fault.reason, detail: `${this.name}: ${t.fault.detail}` },
       };
     return this.#read;
+  }
+
+  /** The part under Office's prefixes (office-names.ts): itself where it has them, or is not well formed. */
+  inOfficeNames(meter: WorkMeter): LazyXml {
+    if (this.#office !== null) return this.#office;
+    const read = hasOfficeNames(this.text) ? null : this.tokenize(meter);
+    if (read?.ok === true) {
+      this.#office = new LazyXml(this.name, underOfficeNames(read.xml.tokens), this.encoding);
+      this.#office.#office = this.#office;
+      return this.#office;
+    }
+    this.#office = this;
+    return this;
   }
 
   /** A part that is not well formed throws here: code that may meet one calls partXml. */

@@ -216,16 +216,23 @@ function readRelationships(
   return relationships;
 }
 
+/** A deck's slots, each XML part read under Office's prefixes whatever program wrote it; its own bytes stay beside. */
+const inOfficeNames = (slots: readonly Slot[], meter: WorkMeter): readonly Slot[] =>
+  slots.map((s) => {
+    const xml = s.part.xml?.inOfficeNames(meter) ?? null;
+    return xml === s.part.xml ? s : { ...s, part: { ...s.part, xml } };
+  });
+
 export function assemble(
-  slots: readonly Slot[],
+  given: readonly Slot[],
   types: ContentTypes,
   container: Container,
   accept: readonly PackageKind[],
   meter: WorkMeter,
 ): PackageResult {
   const index = new Map<string, number>();
-  for (const [k, s] of slots.entries()) if (!isFolder(s)) index.set(partKey(s.part.name), k);
-  const relationships = readRelationships(slots, meter);
+  for (const [k, s] of given.entries()) if (!isFolder(s)) index.set(partKey(s.part.name), k);
+  const relationships = readRelationships(given, meter);
   if ("reason" in relationships) return { ok: false, refusal: relationships };
   const own = relationships.get("");
   if (own === undefined) return refuse("missing_part", "the package has no /_rels/.rels");
@@ -238,7 +245,7 @@ export function assemble(
       `the main document is outside the package: ${office.target}`,
     );
   const at = index.get(partKey(office.part));
-  const main = at === undefined ? undefined : slots[at];
+  const main = at === undefined ? undefined : given[at];
   if (main === undefined)
     return refuse("missing_part", `the main document ${office.part} is not in the package`);
   const type = main.part.contentType?.toLowerCase() ?? "none";
@@ -255,6 +262,7 @@ export function assemble(
     return refuse("strict_presentation", `the deck ${main.part.name} is Strict`);
   const read = tokenized(main, meter);
   if (!read.ok) return read;
+  const slots = kind === "presentation" ? inOfficeNames(given, meter) : given;
   if (TOKENIZED_AT_OPEN.has(kind))
     for (const s of slots) {
       const r = s.part.xml === null ? null : s.part.xml.tokenize(meter);

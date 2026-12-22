@@ -7,12 +7,14 @@ import {
   DEFAULT_LIMITS,
   openPackage,
   packageParts,
+  partBytes,
   replaceParts,
   resolvePrefix,
   savePackage,
   tagName,
   TOKEN,
   tokenizeXml,
+  type PackageKind,
   type PartEdit,
   type XmlTokens,
 } from "@agentic-office/service/core";
@@ -47,10 +49,15 @@ const OFFICE = new Map([
   [`${MS}/word/2010/wordprocessingDrawing`, "wp14"],
   ["urn:schemas-microsoft-com:vml", "v"],
   ["urn:schemas-microsoft-com:office:office", "o"],
+  [`${O}/drawingml/2006/chart`, "c"],
+  [`${O}/presentationml/2006/main`, "p"],
 ]);
 
 /** Attributes whose value is a list of prefixes, which a reader resolves as it does an element's (ECMA-376 Part 3). */
 const LISTS = /^(?:Ignorable|MustUnderstand|ProcessContent|PreserveElements|PreserveAttributes|Requires)$/u;
+
+/** A value that is a name itself, as xsi:type="dcterms:W3CDTF", whose prefix goes with its namespace too. */
+const TYPE = "http://www.w3.org/2001/XMLSchema-instance";
 
 const split = (q: string): readonly [string, string] => {
   const at = q.indexOf(":");
@@ -93,7 +100,9 @@ function named(t: XmlTokens, prefixOf: (uri: string) => string, naming: Naming):
                 return `${mapped(t, i, q, here)}${rest === "" ? "" : `:${rest}`}`;
               })
               .join(" ")
-          : a.raw;
+          : local === "type" && resolvePrefix(t, i, prefix) === TYPE && a.raw.includes(":")
+            ? `${mapped(t, i, split(a.raw)[0], here)}:${split(a.raw)[1]}`
+            : a.raw;
         return ` ${name}="${value.replaceAll('"', "&quot;")}"`;
       });
     for (const [p, uri] of here) used.set(p, uri);
@@ -145,8 +154,8 @@ export function officePrefixes(xml: string): string {
 }
 
 /** The file on disk with every part's namespaces named `naming`'s way, its relationships and content types too. */
-export function renamePrefixes(file: string, naming: Naming): void {
-  const opened = openPackage(new Uint8Array(readFileSync(file)), DEFAULT_LIMITS);
+export function renamePrefixes(file: string, naming: Naming, kind: PackageKind = "wordprocessing"): void {
+  const opened = openPackage(new Uint8Array(readFileSync(file)), DEFAULT_LIMITS, [kind]);
   if (!opened.ok) throw new Error(opened.refusal.detail);
   const edits: PartEdit[] = [];
   for (const part of packageParts(opened.doc)) {
@@ -163,6 +172,20 @@ export function renamePrefixes(file: string, naming: Naming): void {
   const r = replaceParts(opened.doc, edits);
   if (!r.ok) throw new Error(r.refusal.detail);
   writeFileSync(file, savePackage(r.doc));
+}
+
+/** Each XML part of the file by its name, as its bytes stand or in Office's prefixes. */
+export function partsOf(file: string, kind: PackageKind, as: "written" | "office"): Record<string, string> {
+  const opened = openPackage(new Uint8Array(readFileSync(file)), DEFAULT_LIMITS, [kind]);
+  if (!opened.ok) throw new Error(opened.refusal.detail);
+  return Object.fromEntries(
+    packageParts(opened.doc).flatMap(({ name, xml }) => {
+      const read = xml === null ? undefined : partBytes(opened.doc, name);
+      if (read?.ok !== true) return [];
+      const text = new TextDecoder().decode(read.bytes);
+      return [[name, as === "office" ? officePrefixes(text) : text]];
+    }),
+  );
 }
 
 /** Each prefix a part's mc:Ignorable or mc:Choice names that nothing round it declares, as `part prefix`. */

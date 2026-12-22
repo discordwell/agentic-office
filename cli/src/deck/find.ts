@@ -106,11 +106,11 @@ const slideText = (xml: string): string[] => [
 ];
 
 /** The properties deck.md shows, which the folder's own lines find. */
-const SHOWN_PROPS = /^(?:[\w.-]+:)?(?:title|creator|language)$/u;
+const SHOWN_PROPS = /^(?:title|creator|language)$/u;
 
 function propertyHits(part: PackagePart, forms: readonly string[], folder: boolean): string[] {
-  const props = (part.xml?.text ?? "").matchAll(/<([\w:]+)(?:\s[^>]*)?>([^<]+)<\/\1>/gu);
-  return [...props].flatMap(([, name, value]) =>
+  const props = (part.xml?.text ?? "").matchAll(/<((?:[\w.-]+:)?([\w.-]+))(?:\s[^>]*)?>([^<]+)<\/\1>/gu);
+  return [...props].flatMap(([, , name, value]) =>
     (folder && SHOWN_PROPS.test(name ?? "")) || !hits(decoded(value ?? ""), forms)
       ? []
       : [
