@@ -29,6 +29,7 @@ import {
   nowNamed,
   saidAgain,
   offListLines,
+  ownLetters,
   touchingSaid,
   typedSaid,
   leftOutLine,
@@ -274,6 +275,7 @@ function sections(x: ReceiptInput, facts: Facts, none: string | null, values: st
         ...sameLines(x.sent.same, manySheets(x)),
         ...frozenTall(edits, x.after),
         ...x.sent.said,
+        ...ownLetters({ before: x.before, after: x.after, edits, named: nowNamed(x.before, x.after) }),
         ...signedByAo(edits, x.after, nowNamed(x.before, x.after)),
         ...bracketsSaid(x.before, edits),
         ...noFormatSaid(x.before, x.after),
@@ -366,6 +368,6 @@ export function xlsxReceipt(x: ReceiptInput): string {
   // The looks one format.md line sends in parts, a cell's look copied and words set over it, are one change.
   const n = new Set(written.map((e) => (e.kind === "look" ? e.from : e))).size;
   const head = `Saved ${x.name}: ${n} ${n === 1 ? "change" : "changes"} written${refused.length === 0 ? "" : `, ${refused.length} not`}.${was}`;
-  const lines = writtenLines(written, x.after, many, named, x.problems);
+  const lines = writtenLines(written, x, many, named, x.problems);
   return [head, ...(none === null ? [] : [none]), ...lines, ...(stored === null ? [] : [stored]), ...rest].join("\n");
 }

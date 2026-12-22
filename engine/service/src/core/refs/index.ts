@@ -20,5 +20,7 @@ export {
   type TabChange,
 } from "./holders.ts";
 export { lineLabel } from "./guards.ts";
+export { ownRefs } from "./column-formula.ts";
+export { columnBlock } from "./new-column.ts";
 export { mapForward, mapRangeForward } from "./map.ts";
 export { shiftSpan, type Change, type Grow } from "./span.ts";

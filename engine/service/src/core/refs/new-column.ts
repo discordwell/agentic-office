@@ -12,11 +12,11 @@ import { joined } from "./widen.ts";
 /** Whether a new column is one of an Excel table's own, whose header cell its column list names (fill.ts headed). */
 export const inTable = (r: Region, ins: InsertLines): boolean => r.source === "excel_table" && joined(r, ins);
 
-/** The block a new column that joins none stands right beside. */
-export function besideOf(model: WorkbookModel, sheet: SheetModel, ins: InsertLines): Region | null {
-  if (ins.axis !== "cols") return null;
+/** The block a new column's header and formula go on: the one it joins, else the one it stands right beside. */
+export function columnBlock(model: WorkbookModel, sheet: SheetModel, ins: InsertLines): Region | null {
+  const blocks = regionsOf(sheet, model);
   const next = (r: Region): boolean => ins.before === r.range.left || ins.before === r.range.right + 1;
-  return regionsOf(sheet, model).find((r) => r.source !== "form" && next(r)) ?? null;
+  return blocks.find((r) => joined(r, ins)) ?? blocks.find((r) => r.source !== "form" && next(r)) ?? null;
 }
 
 /** What of a new column's header, formula and number format the sheet cannot take; `r` is the block they go on. */

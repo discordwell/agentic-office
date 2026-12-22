@@ -1,6 +1,7 @@
 // A workbook save's receipt lines for the lines it wrote, each in the folder's words and grouped by its file and line,
 // and for the lines it did not write, each with its whole reason.
 import {
+  columnPut,
   EACH,
   linesMoved,
   lookPlace,
@@ -181,13 +182,13 @@ const lines = (n: number, axis: "rows" | "cols"): string =>
   `${n} ${axis === "rows" ? "row" : "column"}${n === 1 ? "" : "s"}`;
 
 /**
- * Written edits grouped by file and line, so a row line's cells read as one, in the saved book `after`, whose name of
- * each sheet `named` gives; `many`, of a workbook of two sheets or more. A look line's words that `problems` name were
- * not written.
+ * Written edits grouped by file and line, so a row line's cells read as one, from the book `before` the save to the
+ * saved one, `after`, whose name of each sheet `named` gives; `many`, of a workbook of two sheets or more. A look
+ * line's words that `problems` name were not written.
  */
 export function writtenLines(
   edits: readonly SheetEdit[],
-  after: WorkbookModel,
+  { before, after }: { readonly before: WorkbookModel; readonly after: WorkbookModel },
   many: boolean,
   named: (sheet: string) => string,
   problems: readonly Problem[] = [],
@@ -199,7 +200,8 @@ export function writtenLines(
   );
   const blocks = blocksOnce(after);
   const carried = carriedOnce(edits, after, named);
-  const place = (e: SheetEdit): string => fillPlace(e, edits, after, blocks, named, carried(e) !== null);
+  const place = (e: SheetEdit): string =>
+    fillPlace(e, edits, after, blocks, named, carried(e) !== null) + columnPut({ before, after, edits, named }, e);
   const told = toldOnce(edits, after, named, { carried, reading: place, words: { content, short: shortText } });
   const say = (at: string, words: string): Map<string, string[]> => byLine.set(at, [...(byLine.get(at) ?? []), words]);
   const gone = (e: SheetEdit): boolean => e.kind === "rule" && e.from.after === "";
