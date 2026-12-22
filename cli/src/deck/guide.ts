@@ -90,6 +90,8 @@ const FORMS: readonly GuideLine[] = [
 const JOINED = fact(
   "An arrow goes where the pieces it joins go: move those. `everything below y 5.00 moves down 1.30`, a line of its own in a slide's file, makes room for a row or a lane (`right of x 8.00 moves right 1.90`: for a step).",
 );
+const IMAGE = fact("- A picture's own line ended with `: photo.png` puts that image in its place.");
+const holdsPicture = (ps: readonly PieceView[]): boolean => ps.some((p) => /^picture\b/u.test(p.label) || holdsPicture(p.children));
 const holdsJoined = (ps: readonly PieceView[]): boolean =>
   ps.some((p) => joinedBy(p.label).length > 0 || holdsJoined(p.children));
 
@@ -171,6 +173,7 @@ export function deckGuide(x: DeckProjection, form?: GuideForm): string {
     BLANK,
     ...FORMS,
     ...(x.slides.some((s) => holdsJoined(s.pieces)) ? [JOINED] : []),
+    ...(x.slides.some((s) => holdsPicture(s.pieces)) ? [IMAGE] : []),
     BLANK,
     verbs,
     drawings(h.doc, example),

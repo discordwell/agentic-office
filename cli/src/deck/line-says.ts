@@ -34,7 +34,7 @@ function labelWhy(base: PieceNode, now: PieceNode, to: LayoutNow): string | null
   const own = was.find((x) => /^(?:picture|group) "/u.test(x));
   if (own !== undefined && /^(?:picture|group)\b/u.test(is))
     return own.startsWith("picture")
-      ? `{${a}} is ${own}, a name in the file that no viewer sees: for what a screen reader says write its \`alt:\` line, and for another image delete this line and write a new \`picture · x … y … w … h …: photo.png\``
+      ? `{${a}} is ${own}, a name in the file that no viewer sees: for what a screen reader says write its \`alt:\` line, and for another image in its place end this line with \`: photo.png\`, a file beside the deck`
       : `{${a}} is ${own}, a name in the file that no viewer sees, and a save does not change it: write it back`;
   const [places, first] = [to.layouts[to.layout], was[0] ?? ""];
   // A layout theme.md does not list is named on the first line.

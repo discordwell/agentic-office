@@ -10,6 +10,7 @@ import {
 } from "@agentic-office/service/ao/deck";
 import { boxMove } from "./box-move.ts";
 import { afterWords, change, q, sameInch, type At, type Change, type Problem } from "./change.ts";
+import { imageAsked, newImage } from "./new-image.ts";
 import { chartParas } from "./chart-strays.ts";
 import { factsAsked, nothingAsked, sameKind } from "./facts.ts";
 import { charts } from "./chart-piece.ts";
@@ -120,6 +121,8 @@ function ownWords(
     return [];
   }
   if (now.text === null || (was === now.text && lead?.bulleted !== true)) return [];
+  const image = imageAsked(base, now);
+  if (image !== null) return [newImage(at, { anchor: a, expect: c.names.get(a) ?? "", slide: c.slide, size: c.size }, image, base, now)];
   // A piece whose words are on lines under it, or that holds none, takes no words after its line's `: `.
   if (was === null) {
     const back =
@@ -221,7 +224,8 @@ function looks(
   // A deleted `alt:` line empties the alt text, as an emptied one does.
   const nowAlt = now.alt?.text ?? (base.alt === null ? null : "");
   const target = { anchor: a, expect: c.names.get(a) ?? "" };
-  if (nowAlt !== null && nowAlt !== (base.alt?.text ?? ""))
+  // The alt text of a new image goes with it.
+  if (nowAlt !== null && nowAlt !== (base.alt?.text ?? "") && imageAsked(base, now) === null)
     out.push(
       change(
         { file: c.file, line: now.alt?.line ?? at.line },
