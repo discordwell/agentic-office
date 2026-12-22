@@ -66,7 +66,7 @@ export function unrecorded(was: WordRead, now: WordRead): Finding[] {
   const tracks = tracksRevisions(settings);
   const old = pendingIn(was);
   const recorded = records(now, old);
-  if (!tracks && !recorded && old.size === 0) return [];
+  if (!tracks && pendingIn(now).size === 0) return [];
   const { to, cut: gone, fresh } = paired(refused(was, old), refused(now, old), (p) => p.text);
   const changed = [
     ...[...to].filter(([a, b]) => a.text !== b.text && !answered(a, b.text) && before(a) !== before(b)).map(([, b]) => b),

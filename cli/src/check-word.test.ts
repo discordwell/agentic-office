@@ -222,6 +222,8 @@ describe("ao check on a Word file against the file as it was", () => {
     ]);
     const tracked = p(run("The gate is locked at "), ins(12, "Agent", "ten or "), run("dusk and opened at dawn."));
     expect(await findings(wordFile("Lettings.docx", reviewed + tracked), old)).toEqual([]);
+    const taken = para("Rent rises with prices each spring.") + para("The gate is locked at ten and opened at dawn.");
+    expect(await findings(wordFile("Lettings.docx", taken), old)).toEqual(['- the text: the tracked change "with prices" by Proofreader is gone.']);
   });
 
   it("says nothing of a tracked change that went with its whole section, and names one lost with a paragraph of a section that stands", async () => {
