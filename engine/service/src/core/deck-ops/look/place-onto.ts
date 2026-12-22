@@ -19,7 +19,7 @@ import { A, attr, descendants, P } from "../../pml/xml.ts";
 import { attributesOf, elementRange } from "../../xml/access.ts";
 import { spliceXml, type XmlSplice } from "../../xml/patch.ts";
 import type { XmlTokens } from "../../xml/tokenize.ts";
-import { forward, placedAt, sizedTo, type Placed } from "./frame.ts";
+import { copiedTo, forward, turnedOff90, type Placed } from "./frame.ts";
 import type { Item } from "./place.ts";
 import { offSlide } from "./place-guards.ts";
 import type { LookWork } from "./work.ts";
@@ -144,9 +144,12 @@ export function planOnto(
   const at = placeOn(w, copy, index);
   if ("code" in at) return at;
   const { slide, over } = at;
-  const top: Placed = { own: { ...src.placed.own }, groups: [] };
-  const sized: Placed = { own: sizedTo(top, copy.w, copy.h), groups: [] };
-  const placed: Placed = { own: placedAt(sized, copy.x, copy.y), groups: [] };
+  // Its own turn goes with it, a turn of its groups does not.
+  if (turnedOff90({ own: { ...src.placed.own, rot: 0 }, groups: src.placed.groups }))
+    return invalid(index, "targets", `{${from}} is in a group turned by other than a right angle`, "the whole group, or a piece of one that stands straight");
+  const own = copiedTo({ own: src.placed.own, groups: [] }, copy);
+  if (own === null) return { code: "unsupported_in_v1", capability: "rotated_resize", anchor: from };
+  const placed: Placed = { own, groups: [] };
   const off = offSlide(w, [{ ...src, placed, resized: true }]);
   if (off !== null) return off;
   const anchor = w.d.mint(id);

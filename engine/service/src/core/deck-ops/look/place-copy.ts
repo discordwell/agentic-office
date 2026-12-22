@@ -9,7 +9,7 @@ import type { AnchorId, Box, Emu, OpId, PlaceOp } from "@agentic-office/types";
 import { inches } from "@agentic-office/types";
 import { unitAt } from "../../deck-write/units.ts";
 import type { Xfrm } from "../../pml/index.ts";
-import { forward, placedAt, sizedTo, type Placed } from "./frame.ts";
+import { copiedTo, forward, type Placed } from "./frame.ts";
 import type { Item } from "./place.ts";
 import { planOnto } from "./place-onto.ts";
 import { copyGuards } from "./place-guards.ts";
@@ -132,8 +132,9 @@ export function planCopy(
   if ("code" in over) return over;
   const group = copy.grow === true ? grownGroup(src, copy) : null;
   const groups = group === null ? src.placed.groups : [group];
-  const sized: Placed = { own: sizedTo({ ...src.placed, groups }, copy.w, copy.h), groups };
-  const placed: Placed = { own: placedAt(sized, copy.x, copy.y), groups };
+  const own = copiedTo({ ...src.placed, groups }, copy);
+  if (own === null) return { code: "unsupported_in_v1", capability: "rotated_resize", anchor: src.u.anchor };
+  const placed: Placed = { own, groups };
   const guard = copyGuards(w, src, placed, group);
   if (guard !== null) return guard;
   if (group !== null) {

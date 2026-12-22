@@ -128,6 +128,18 @@ export function sizedTo(p: Placed, w: number, h: number): Own {
 /** Half the hundredth of an inch a read prints a box to: a box placed at an edge as printed is at that edge. */
 const PRINTED = 4_572;
 
+/**
+ * The own values that put a copy of the piece at the box `at` on the slide. The box of a piece turned by other than a
+ * multiple of 90 degrees is the one around its turned corners, so its copy keeps the piece's own size: null where
+ * `at` is of another size than that box as printed.
+ */
+export function copiedTo(p: Placed, at: { readonly x: number; readonly y: number; readonly w: number; readonly h: number }): Own | null {
+  if (!turnedOff90(p)) return placedAt({ own: sizedTo(p, at.w, at.h), groups: p.groups }, at.x, at.y);
+  const box = forward(p);
+  const same = Math.abs(box.w - at.w) <= PRINTED + 1 && Math.abs(box.h - at.h) <= PRINTED + 1;
+  return same ? placedAt(p, at.x, at.y) : null;
+}
+
 export const inside = (inner: Box, outer: Box): boolean =>
   inner.x >= outer.x - PRINTED &&
   inner.y >= outer.y - PRINTED &&
