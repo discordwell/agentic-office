@@ -90,6 +90,20 @@ it("counts the printed lines changed alike, and shows the first few", { timeout:
   expect(text).toMatch(/^ {2}pages\/: 28 more lines changed like these, on pages 1-2, each as pages\/ now shows it$/mu);
 });
 
+it("counts the new lines printed alike, and shows the first few", { timeout: 300_000 }, async () => {
+  const file = berths();
+  expect((await ao("open", file)).exit).toBe(0);
+  for (const name of ["01.md", "02.md"]) {
+    const page = join(`${file}.ao`, "pages", name);
+    const fresh = range(17).map((k) => `\n{${10 + 4 * k}% down, 60% across} Paid for ${k + 1} nights\n`);
+    writeFileSync(page, `${readFileSync(page, "utf8").trimEnd()}\n${fresh.join("")}`);
+  }
+  const { text, exit } = await ao("save", file);
+  expect(exit).toBe(0);
+  expect(text.match(/^ {2}pages\/01\.md line \d+: "Paid for \d+ nights" is printed /gmu)).toHaveLength(12);
+  expect(text).toMatch(/^ {2}pages\/: 22 more lines put in like these, on pages 1-2, each as pages\/ now shows it$/mu);
+});
+
 it("counts the many words changed in one line", { timeout: 300_000 }, async () => {
   const rows = range(20).map((k) => `0 g BT /F1 10 Tf 72 ${740 - 12 * k} Td (Berth ${k + 1} is let to nobody) Tj ET`);
   const file = written("one paragraph.pdf", letterPage(rows));
