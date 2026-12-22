@@ -59,7 +59,7 @@ describe("ao check on a deck against the deck as it was", () => {
   it("asks for lower rows where a table runs past the slide with rows taller than its words", async () => {
     const deck = (n: number): Uint8Array =>
       smallDeck("Hives", [slide("Honey", [{ kind: "table", name: "Jars", box: box(1, 2, 8, 0.8 * n), rows: Array.from({ length: n }, (_, k) => [`Hive ${k + 1}`, "9 jars"]) }])]);
-    expect(await findings(deck(8), deck(5))).toEqual([expect.stringMatching(/^- slide 1, table 8 × 2 .* Make its rows lower, [\d.]+ in together and not 6\.40 in: its words need [\d.]+ in\.$/u)]);
+    expect(await findings(deck(8), deck(5))).toEqual([expect.stringMatching(/^- slide 1, table 8 × 2 .* Make its rows lower, by 0\.90 in together: the words leave [\d.]+ in of them free\.$/u)]);
   });
 
   it("names words that run over other words now, with the place in inches, and not those that did before", async () => {
