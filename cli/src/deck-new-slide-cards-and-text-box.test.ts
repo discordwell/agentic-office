@@ -1,6 +1,6 @@
 // A new slide whose content is cards, figures or steps and that has a text box of its own, a source line under them, is
 // written whole in one save, in either line order: the cards take the empty content placeholder's place, so the text
-// box is no longer refused for it. One beside a placeholder that stays empty still is.
+// box is no longer refused for it. Text boxes alone are written too, on a slide made without that placeholder.
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, expect, it } from "vitest";
@@ -35,7 +35,9 @@ for (const [order, lines] of [
     expect(slide).not.toContain("empty placeholder");
   });
 
-it("refuses the text box beside a content placeholder that nothing takes", async () => {
-  const { refused } = await saved([BOX]);
-  expect(refused).toEqual([expect.stringContaining("has an empty content placeholder")]);
+it("writes the text box where nothing takes the content placeholder, and leaves that out", async () => {
+  const { refused, slide } = await saved([BOX]);
+  expect(refused).toEqual([]);
+  expect(slide).toMatch(/text box · x 0\.60 y 6\.30 [^\n]*: Counted at the gate in October\.$/mu);
+  expect(slide).not.toMatch(/^\{\w+\} content\b/mu);
 });
