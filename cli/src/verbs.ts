@@ -58,6 +58,7 @@ import { folderLines } from "./page-lines.ts";
 import { offStopNotes } from "./footer-stops.ts";
 import { savedWide } from "./wide-tables.ts";
 import { pageCountPass } from "./page-count.ts";
+import { putBack } from "./put-back.ts";
 import { givenTexts, unstamped } from "./dates-given.ts";
 import { addedLines, unsourcedDates, unsourcedSection } from "./dates-said.ts";
 import { AO_AUTHOR, asking, newHost, openTurn, unsaved, type Turn } from "@agentic-office/host/session";
@@ -529,8 +530,10 @@ async function saved(
   if (report === undefined) throw new Error(`the save of ${p.name} gave no report`);
   if (after !== before && report.outcome !== "refused") keepTables(p, report.kept ?? [], after);
   // The file's own checks run as the turn closes: changes they refuse are not written, though the save made them.
-  if (closed.documents.some((d) => d.applied === "failed_checks"))
+  if (closed.documents.some((d) => d.applied === "failed_checks")) {
+    putBack(p, t, now);
     return said(1, notWrittenAtClose(p.name), ...readAgain(guide));
+  }
   const unchecked = closed.unconfirmed ?? [];
   const splits =
     after === before ? [] : await pageChangeSplits(p, was, t.base, lineOfAnchor(p), env, limit);
