@@ -1,9 +1,9 @@
 // A new paragraph's look: nothing explicit where the chain gives its class, and the habit's explicit values where the
 // class value is a habit. `like` copies the named paragraph's explicit look exactly, departures included, and never a
-// link. In a free text box or table cell, whose class declares nothing a person sees, a new paragraph takes what the
-// paragraph beside it at that level states for itself (what Enter at the end of its text gives), in a placeholder's body
-// what all its paragraphs at that level state alike, and the habit fills only what that leaves to the chain; under another
-// line it is no larger than that one (line-size.ts). With classes off a new paragraph copies its neighbour exactly.
+// link. In a free text box or table cell a new paragraph takes what the worded paragraph beside it states for itself and
+// no more (what Enter at the end of its text gives), in a placeholder's body what all its paragraphs at that level state
+// alike, and the habit fills only what that leaves to the chain; under another line it is no larger than that one
+// (line-size.ts). With classes off a new paragraph copies its neighbour exactly.
 // Marked text shows its marks, and those every line there has and prints none of: a title with one word in italics
 // is bold where the deck's titles are.
 import type { ClassLook, Mark } from "@agentic-office/contracts";
@@ -11,6 +11,7 @@ import type { MarkSpan } from "@agentic-office/types";
 import { levelSize } from "../pml/index.ts";
 import { A } from "../pml/xml.ts";
 import type { Agreed } from "./agreed-look.ts";
+import { worded } from "./beside-look.ts";
 import { classFor, habits, stateColor, stateRun, statePara, type ClassWhere } from "./class-look.ts";
 import { unsaid } from "./class-unsaid.ts";
 import {
@@ -113,10 +114,26 @@ function noLarger(rPr: El, w: DeckWork, src: Extract<LookSource, { kind: "class"
   return size === null || size <= src.most ? rPr : withAttr(rPr, "sz", String(Math.round(src.most * 100)), RPR_ATTRS);
 }
 
+/** The marks a run shows: its own bold or italic, or else that of the chain. */
+function marksOf(rPr: El | null, chain: { readonly bold?: boolean; readonly italic?: boolean }): Mark[] {
+  const shows = (attr: string, by: boolean | undefined): boolean => (states(rPr, attr) ? on(rPr, attr) : by === true);
+  return [...(shows("b", chain.bold) ? (["b"] as const) : []), ...(shows("i", chain.italic) ? (["i"] as const) : [])];
+}
+
+/** Under or over a worded line of a free box: what that line states for itself, its setting too where it is of its level. */
+function fromBeside(w: DeckWork, src: Extract<LookSource, { kind: "class" }>, near: Para, pfx: string, level: number): Base {
+  const own = ownLook(near, pfx);
+  const cls = classFor(w, src.where, level);
+  const { align, bullet } = habits(cls);
+  const set: ClassLook = { ...(align === undefined ? {} : { align }), ...(bullet === undefined ? {} : { bullet }) };
+  const pPr = levelOf(near) === level ? own.pPr : statePara(newEl(`${pfx}pPr`), set, pfx);
+  const chain = Object.fromEntries((["bold", "italic"] as const).map((p) => [p, cls?.source[p] !== "habit" && cls?.look[p] === true]));
+  return { pPr, rPr: own.rPr === null ? null : noLarger(own.rPr, w, src, level), have: marksOf(own.rPr, chain) };
+}
+
 /**
- * A class's look: its habits stated; the look the line beside it at that level states for itself in a free box, or all
- * lines of the level state alike in a placeholder's body, comes first (a departure from the class too), so a new line
- * looks like its neighbours, and the habits fill the rest.
+ * A class's look: its habits stated; the look all lines of the level state alike in a placeholder's body comes first (a
+ * departure from the class too), so a new line looks like its neighbours, and the habits fill the rest.
  */
 function fromClass(
   w: DeckWork,
@@ -124,25 +141,17 @@ function fromClass(
   pfx: string,
   level: number,
 ): Base {
+  if (src.free && worded(src.neighbour)) return fromBeside(w, src, src.neighbour, pfx, level);
   const cls = classFor(w, src.where, level);
   const same = src.neighbour !== null && levelOf(src.neighbour) === level;
-  const own =
-    src.free && same
-      ? ownLook(src.neighbour, pfx)
-      : src.agreed;
+  const own = src.free && same ? ownLook(src.neighbour, pfx) : src.agreed;
   const look = own === null ? habits(cls) : unstated(habits(cls), own);
   const lang = langOf(src.neighbour);
   const from = own?.rPr ?? newEl(`${pfx}rPr`);
   const said = lang === undefined || states(from, "lang") ? from : withAttr(from, "lang", lang, RPR_ATTRS);
   const rPr = noLarger(unsaid(w.state.deck, stateRun(said, look, pfx), cls, src.where, pfx), w, src, level);
   const pPr = statePara(own?.pPr ?? newEl(`${pfx}pPr`), look, pfx);
-  // The marks the run shows: its own bold or italic (the neighbour's, in a free box), else its class's.
-  const shows = (attr: string, by: boolean | undefined): boolean =>
-    states(rPr, attr) ? on(rPr, attr) : by === true;
-  const have: Mark[] = [];
-  if (shows("b", cls?.look.bold)) have.push("b");
-  if (shows("i", cls?.look.italic)) have.push("i");
-  return { pPr, rPr: rPr.attrs.length === 0 && rPr.kids.length === 0 ? null : rPr, have };
+  return { pPr, rPr: rPr.attrs.length === 0 && rPr.kids.length === 0 ? null : rPr, have: marksOf(rPr, cls?.look ?? {}) };
 }
 
 /** A new text box's look as lookNear found it. */

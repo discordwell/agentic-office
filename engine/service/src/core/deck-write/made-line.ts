@@ -6,6 +6,7 @@ import { markupIn } from "../ops/text.ts";
 import { effectivePara } from "../pml/index.ts";
 import { carryRelationships } from "../deck-refs/run-rels.ts";
 import { agreedOf } from "./agreed-look.ts";
+import { isFree } from "./beside-look.ts";
 import type { Slot } from "./body.ts";
 import { bulletIndents, bulletOn, numberedFrom } from "./bullet-off.ts";
 import { classFor, whereOf } from "./class-look.ts";
@@ -104,7 +105,7 @@ export function madeSlot(
     });
     words = cutStart(words, strip[0].length);
   }
-  const free = loc.cell !== null || (loc.piece !== null && loc.piece.placeholder === null);
+  const free = isFree(loc);
   let src: LookSource = w.ctx.classes && !sides.cell
     ? {
         kind: "class",

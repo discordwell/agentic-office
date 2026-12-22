@@ -1,6 +1,6 @@
 // move_bullets: bullets moved before or after a bullet, or to the end of another box, on this slide or another. They
 // keep their words, order, levels and anchors and take their sub-bullets unless they go alone; moved to another box they drop the explicit
-// look their old class gave them and take the habits of the class they join; moved to another slide, each relationship
+// look their old class gave them and take that of the line beside them in a free box, or else the habits of the class they join; moved to another slide, each relationship
 // they name is re-created there. A box anchor means all its bullets. A move lands where its target stood in the draft
 // before the batch, and an empty placeholder it fills gives up its empty line.
 import type { RefusalReason } from "@agentic-office/contracts";
@@ -8,6 +8,7 @@ import type { AnchorId, BulletsOp, OpId } from "@agentic-office/types";
 import { carryRelationships } from "../deck-refs/run-rels.ts";
 import type { PieceModel } from "../pml/index.ts";
 import { plainText } from "../pieces/text.ts";
+import { lineBeside, takeBeside } from "./beside-look.ts";
 import { classFor, classOfParagraph, dropClassValues, habits, takeHabits } from "./class-look.ts";
 import { claimBody } from "./claims.ts";
 import type { Slot } from "./body.ts";
@@ -46,6 +47,10 @@ const textOf = (loc: BodyLoc, p: number): string => {
   const para = loc.body.paragraphs[p];
   return para === undefined ? "" : plainText(para);
 };
+
+/** The paragraph of its body a move lands beside. */
+const paragraphAt = ({ loc, where }: Dest): number =>
+  where === "end" ? loc.body.paragraphs.length - 1 : "before" in where ? where.before : where.after;
 
 /** Before or after a bullet, or a bullet group's first or last. */
 function beside(u: Unit, where: "before" | "after"): Resolved<Dest> {
@@ -150,7 +155,7 @@ function sourceOf(w: DeckWork, item: Move["items"][number], alone: boolean): Res
 
 /**
  * A moved paragraph as it lands: across bodies it states its look on its runs, drops its old class's values and takes
- * the new class's habits, and its relationships are carried across slides.
+ * the look of the line beside it in a free box, or else the new class's habits, and its relationships are carried across slides.
  */
 function landed(w: DeckWork, src: Source, p: number, dest: Dest, id: OpId): Slot {
   const from = w.body(src.loc).at(p);
@@ -160,7 +165,8 @@ function landed(w: DeckWork, src: Source, p: number, dest: Dest, id: OpId): Slot
     const old = classOfParagraph(w, src.loc, p);
     para = onRuns(para);
     if (old !== null) para = dropClassValues(para, old.look);
-    para = takeHabits(para, habits(classFor(w, dest.loc, levelOf(para))));
+    const near = lineBeside(w, dest.loc, paragraphAt(dest));
+    para = near === null ? takeHabits(para, habits(classFor(w, dest.loc, levelOf(para)))) : takeBeside(para, near);
   }
   const xml = para === from.para && from.raw !== null ? from.raw : writePara(para);
   const carried = carryRelationships(
