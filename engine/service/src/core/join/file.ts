@@ -10,8 +10,8 @@ export interface JoinFile {
   readonly doc: OpenDocument;
 }
 
-/** The kinds of part whose elements one part of the joined file holds for every file. */
-export const LISTED = ["footnotes", "endnotes", "comments", "commentsExtended", "commentsIds", "commentsExtensible", "people"] as const;
+/** The kinds of part whose elements one part of the joined file holds for every file; people and fonts once each. */
+export const LISTED = ["footnotes", "endnotes", "comments", "commentsExtended", "commentsIds", "commentsExtensible", "people", "fontTable"] as const;
 export type Listed = (typeof LISTED)[number];
 
 export interface FileRead {

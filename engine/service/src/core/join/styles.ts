@@ -169,7 +169,9 @@ export class FileStyles {
 
   /** The joined file's style that looks as this one does, if any. */
   private match(kind: Kind, id: string | null, under: Under): Known | undefined {
+    const byDefault = this.joined.byName && id === (this.sheet.ofKind.get(kind) ?? null);
     const name = this.nameOf(kind, id).toLowerCase();
+    if (byDefault) return this.joined.known.find((k) => k.kind === kind && k.id === this.defaultId(kind));
     const same = this.joined.known.filter((k) => k.kind === kind && k.name === name);
     if (this.joined.byName && same.length > 0) return same[0];
     const num = this.sheet.numPr(id);
@@ -237,6 +239,7 @@ export class FileStyles {
     };
     this.joined.known.push(known);
     this.brought.add(known);
+    if (own !== null) this.joined.brought.push(shown);
     this.made.push({ own, known, name: named.name, base: base?.id ?? root, renamed });
     return known;
   }

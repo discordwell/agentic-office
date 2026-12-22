@@ -46,5 +46,6 @@ export { ownPending } from "./own-pending.ts";
 export { aoReceipt, NONE_NEEDED, provenBut, uncheckedLines } from "./receipt.ts";
 export { signedSaid } from "./signed.ts";
 export { fileTracks, holdsRevisions, protectedSaid, reviewCount, trackingSaid, type ReviewCount } from "./track.ts";
+export { shownEditing } from "../folder/docx/render/protection.ts";
 export { wordsOutside, wordsShown, type Held } from "./unseen.ts";
 export { LEFT_OVER } from "./words.ts";

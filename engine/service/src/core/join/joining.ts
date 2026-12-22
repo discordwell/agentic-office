@@ -52,6 +52,8 @@ export class Joining {
   readonly evens: boolean;
   /** A file before the last has endnotes, which stand at its own end. */
   readonly endnotes: boolean;
+  /** Every file takes the look the first has, its styles by their names and its theme: it is none of those joined. */
+  readonly oneLook: boolean;
   /** Its settings place a table by the words of its first cell (edge.ts). */
   readonly wordsAtIndent: boolean;
   /** The body's elements in order; `last`: the properties of its last section, which end it. */
@@ -66,10 +68,12 @@ export class Joining {
   readonly counted: Set<string> = new Set();
   private readonly themed: Named | null;
   private readonly shared = new Map<Listed, Shared>();
-  private readonly people = new Set<string>();
+  /** The people and the fonts the joined file holds, each by its name. */
+  private readonly once = { people: new Set<string>(), fontTable: new Set<string>() };
 
-  constructor(files: readonly FileRead[], first: FileRead) {
+  constructor(files: readonly FileRead[], first: FileRead, oneLook: boolean) {
     this.first = first;
+    this.oneLook = oneLook;
     this.fill = new Filling(first.doc);
     this.root = new Root(first.n);
     this.stylesRoot = first.styles === null ? null : new Root(first.styles);
@@ -81,20 +85,23 @@ export class Joining {
     this.theme = themeOf(this.themed, first.settings);
     this.listIds.hold(first.numbering);
     const own = new Rethemed(themeOf(first.theme, first.settings), this.theme);
-    this.styles = new JoinedStyles(first.styles, own, new FileLists(first.numbering, own, first.wdoc.sheet, null), false);
-    const people = first.listed.get("people")?.n;
-    if (people !== undefined) for (const c of children(people, people.t.root)) this.newPerson(people, c);
+    this.styles = new JoinedStyles(first.styles, own, new FileLists(first.numbering, own, first.wdoc.sheet, null), oneLook);
+    for (const kind of ["people", "fontTable"] as const) {
+      const n = first.listed.get(kind)?.n;
+      if (n !== undefined) for (const c of children(n, n.t.root)) this.isNew(kind, n, c);
+    }
   }
 
-  /** Whether an element of a people part names someone the joined file does not hold yet; it does from here on. */
-  newPerson(n: Named, c: number): boolean {
-    const author = attr(n, c, "w15", "author") ?? "";
-    if (this.people.has(author)) return false;
-    this.people.add(author);
+  /** Whether an element of a people part or a font table names one the joined file does not hold yet; it does from here on. */
+  isNew(kind: "people" | "fontTable", n: Named, c: number): boolean {
+    const name = (kind === "people" ? attr(n, c, "w15", "author") : attr(n, c, "w", "name")) ?? "";
+    const held = this.once[kind];
+    if (held.has(name)) return false;
+    held.add(name);
     return true;
   }
 
-  /** The part that holds every file's notes, comments or people: the first file's, or one made like `from`. */
+  /** The part that holds every file's notes, comments, people or fonts: the first file's, or one made like `from`. */
   listed(kind: Listed, from: { readonly part: PartName; readonly n: Named }, types: { readonly rel: string; readonly content: string | null }): Shared {
     const own = this.first.listed.get(kind);
     const to = this.shared.get(kind) ?? (own === undefined ? this.madeLike(from, types) : new Shared(own.part, own.n));

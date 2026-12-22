@@ -31,6 +31,7 @@ import {
   referencesOf,
   relTypeIs,
   sectionProps,
+  withProtection,
   type Named,
 } from "../wml/index.ts";
 import {
@@ -42,6 +43,7 @@ import {
   spliceXml,
   tagName,
   textContent,
+  tokenizeXml,
   tokenText,
   type XmlTokens,
 } from "../xml/index.ts";
@@ -56,11 +58,11 @@ const sourceOf = (t: XmlTokens, el: number): string => {
  * footer it shows is named in it, also one it takes from a section before (Same as Previous), and a tracked change of
  * its set-up is gone, which names who made it and when, as are the marks of the sessions that wrote it.
  */
-function onlySection(n: Named, body: number): string {
+function onlySection(n: Named, body: number, bare: boolean): string {
   const sect = childElements(n.t, body).at(-1) ?? -1;
   if (n.name[sect] !== "w:sectPr") return "";
   const shown = new Map<string, string>();
-  for (const el of sectionProps(n).flatMap((s) => (s > sect ? [] : referencesOf(n, s))))
+  for (const el of bare ? [] : sectionProps(n).flatMap((s) => (s > sect ? [] : referencesOf(n, s))))
     shown.set(`${n.name[el] ?? ""} ${attr(n, el, "w", "type") ?? "default"}`, sourceOf(n.t, el));
   const own = childElements(n.t, sect).filter(
     (el) => n.name[el] !== "w:sectPrChange" && !referencesOf(n, sect).includes(el),
@@ -72,14 +74,14 @@ function onlySection(n: Named, body: number): string {
   return `${tag}${held}</${tagName(n.t, sect)}>`;
 }
 
-/** The main part with one empty paragraph and its last section's properties in its body. */
-function emptiedBody(n: Named): string | null {
+/** The main part with one empty paragraph and its last section's properties in its body, those of no header with `bare`. */
+function emptiedBody(n: Named, bare: boolean): string | null {
   const body = child(n, n.t.root, "w:body");
   if (body < 0) return null;
   const name = tagName(n.t, body);
   const { from, to } = elementRange(n.t, body);
   const open = tokenText(n.t, body).replace(/\s*\/?>$/u, ">");
-  const text = `${open}<${prefixOf(name) === "" ? "" : `${prefixOf(name)}:`}p/>${onlySection(n, body)}</${name}>`;
+  const text = `${open}<${prefixOf(name) === "" ? "" : `${prefixOf(name)}:`}p/>${onlySection(n, body, bare)}</${name}>`;
   return spliceXml(n.t.source, [{ from, to, text }]);
 }
 
@@ -139,13 +141,19 @@ function editOf(
   t: XmlTokens,
   main: string,
   shown: ReadonlySet<string>,
+  bare: boolean,
 ): string | null {
   const local = name.toLowerCase();
   const text = t.source;
-  if (local === main.toLowerCase()) return emptiedBody(nameElements(t));
+  if (local === main.toLowerCase()) return emptiedBody(nameElements(t), bare);
   if (local.endsWith("/footnotes.xml")) return separatorsOnly(text, "footnote");
   if (local.endsWith("/endnotes.xml")) return separatorsOnly(text, "endnote");
-  if (local.endsWith("/settings.xml")) return text.replace(SETTINGS_GONE, "");
+  if (local.endsWith("/settings.xml")) {
+    const kept = text.replace(SETTINGS_GONE, "");
+    // What a person may do in the old file's words is no look of other files' words.
+    const read = bare ? tokenizeXml(kept) : null;
+    return read?.ok === true ? withProtection(nameElements(read.tokens), null) : kept;
+  }
   return PROPERTIES.test(namespaceOf(t, t.root)) ? propertiesGone(t, shown) : null;
 }
 
@@ -156,18 +164,18 @@ export interface MadeLike {
   readonly table: string | null;
 }
 
-/** What a file made like this one starts from, or why this one cannot give it. */
-export function docxLike(bytes: Uint8Array): MadeLike | string {
+/** What a file made like this one starts from, or why it cannot give it. `bare`: for words with headers and footers of their own, so with none of its own, nor its protection. */
+export function docxLike(bytes: Uint8Array, bare = false): MadeLike | string {
   const opened = openPackage(bytes, DEFAULT_LIMITS);
   if (!opened.ok) return opened.refusal.detail;
   const doc = opened.doc;
   const main = mainDocumentPart(doc);
-  const shown = shownProperties(doc, main);
+  const shown = bare ? new Set<string>() : shownProperties(doc, main);
   const edits: PartEdit[] = [];
   for (const part of packageParts(doc)) {
     const read = part.xml === null ? undefined : partXml(doc, part.name);
     if (read === undefined || !read.ok) continue;
-    const next = editOf(part.name, read.xml.tokens, main, shown);
+    const next = editOf(part.name, read.xml.tokens, main, shown, bare);
     if (next === null && part.name === main) return "its body could not be read";
     if (next !== null && next !== read.xml.text) edits.push({ part: part.name, text: next });
   }

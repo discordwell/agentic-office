@@ -49,7 +49,7 @@ export class Incoming {
     this.f = f;
     this.leads = leads;
     this.renamed = j.ids.take(f.held);
-    this.theme = new Rethemed(themeOf(f.theme, f.settings), j.theme);
+    this.theme = new Rethemed(j.oneLook ? j.theme : themeOf(f.theme, f.settings), j.theme);
     this.lists = new FileLists(f.numbering, this.theme, f.wdoc.sheet, j.listIds);
     this.styles = new FileStyles(j.styles, f.styles, this.theme, this.lists, f.label);
     const words = wordsAtIndent(f.settings);
@@ -209,10 +209,10 @@ export class Incoming {
     }
   }
 
-  /** The file's notes, comments or people after those of the files before it. */
+  /** The file's notes, comments, people or fonts after those of the files before it. */
   private bringPart(kind: Listed, part: PartName, n: Named): void {
     const { f, j } = this;
-    const own = children(n, n.t.root).filter((c) => !separates(n, c) && (kind !== "people" || j.newPerson(n, c)));
+    const own = children(n, n.t.root).filter((c) => !separates(n, c) && (!(kind === "people" || kind === "fontTable") || j.isNew(kind, n, c)));
     if (own.length === 0) return;
     const rel = f.rels.find((r) => r.part === part)?.type ?? "";
     const to = j.listed(kind, { part, n }, { rel, content: packagePart(f.doc, part)?.contentType ?? null });

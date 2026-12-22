@@ -28,6 +28,8 @@ export class JoinedStyles {
   readonly sheet: Sheet;
   readonly known: Known[] = [];
   readonly added: string[] = [];
+  /** The names of the styles other files brought, as their files have them. */
+  readonly brought: string[] = [];
   private readonly ids = new Set<string>();
   private readonly names = new Set<string>();
 

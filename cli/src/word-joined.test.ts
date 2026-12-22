@@ -12,9 +12,11 @@ afterEach(removeCopies);
 
 const ENV = { PATH: "" };
 /** The files joined into whole.docx beside the first; what ao said. */
-async function joined(...from: readonly string[]): Promise<{ readonly file: string; readonly text: string }> {
+const joined = (...from: readonly string[]): Promise<{ readonly file: string; readonly text: string }> => joinedLike(null, ...from);
+/** The same, in the look of `like`. */
+async function joinedLike(like: string | null, ...from: readonly string[]): Promise<{ readonly file: string; readonly text: string }> {
   const file = join(dirname(from[0] ?? ""), "whole.docx");
-  const out = await runAo(["new", file, "--from", ...from], ENV);
+  const out = await runAo(["new", file, "--from", ...from, ...(like === null ? [] : ["--like", like])], ENV);
   expect(out.exit, out.text).toBe(0);
   return { file, text: out.text };
 }
@@ -226,5 +228,64 @@ describe("a joined file whose first page has a header or footer of its own", () 
     const first = /<w:footerReference w:type="first" r:id="(\w+)"\/>/u.exec(last)?.[1] ?? "none";
     const target = new RegExp(`Id="${first}"[^>]*Target="([^"]+)"|Target="([^"]+)"[^>]*Id="${first}"`, "u").exec(mainXml(file, "/word/_rels/document.xml.rels"));
     expect(mainXml(file, `/word/${target?.[1] ?? target?.[2] ?? "none"}`)).not.toContain("<w:t");
+  });
+});
+
+describe("Word files joined in the look of another", () => {
+  const face = (font: string, half: number): string => `<w:rFonts w:ascii="${font}" w:hAnsi="${font}"/><w:sz w:val="${half}"/>`;
+  const custom = (name: string, look: string): string =>
+    `<w:style w:type="paragraph" w:customStyle="1" w:styleId="${name}"><w:name w:val="${name}"/><w:basedOn w:val="Normal"/><w:rPr>${look}</w:rPr></w:style>`;
+  /** A file whose text is in one face, with styles of its own. */
+  const inFace = (name: string, body: string, font: string, half: number, ...styles: readonly string[]): string => {
+    const file = wordFile(name, body);
+    withStyles(file, styles.join(""));
+    editStyles(file, (xml) => xml.replace(/<w:docDefaults>.*?<\/w:docDefaults>/u, `<w:docDefaults><w:rPrDefault><w:rPr>${face(font, half)}</w:rPr></w:rPrDefault></w:docDefaults>`));
+    return file;
+  };
+
+  it("have its styles by their names, and the receipt names those it lacks, which keep their look", async () => {
+    const house = inFace("house.docx", para("Our letters open with a greeting."), "Georgia", 24, custom("Note", face("Georgia", 20)));
+    const wall = inFace("wall.docx", para("Three joints have opened.") + styled("Note", "Read at low tide."), "Verdana", 18, custom("Note", face("Verdana", 30)));
+    const costs = inFace("costs.docx", para("Two firms sent a price.") + styled("Price", "£4,100"), "Arial", 22, custom("Price", face("Courier New", 26)));
+    const { file, text } = await joinedLike(house, wall, costs);
+    expect(lines(file).filter((l) => !l.includes("⟦"))).toEqual(["Three joints have opened.", "[Note] Read at low tide.", "Two firms sent a price.", "[Price] £4,100"]);
+    const styles = mainXml(file, "/word/styles.xml");
+    expect(styles).not.toMatch(/Verdana|w:val="(?:Normal|Note|Defaults) \(/u);
+    expect(styles).toMatch(/<w:docDefaults>.*Georgia.*<\/w:docDefaults>/su);
+    expect(/<w:name w:val="Price"\/>.*?w:ascii="([^"]+)"/u.exec(styles)?.[1]).toBe("Courier New");
+    expect(text).toContain("in the look of house.docx");
+    expect(text).toContain('- a style house.docx has none of, as in its own file: "Price"');
+  });
+
+  it("hold none of its words, headers or footers, and each keep their own pages", async () => {
+    const head = (words: string) => [{ id: "rId71", file: "header1.xml", kind: "header" as const, blocks: para(words) }];
+    const ref = '<w:headerReference w:type="default" r:id="rId71"/>';
+    const house = wordFileWithParts("house.docx", para("Our letters open with a greeting.") + section(ref), head("House of Brackenlow"));
+    const wall = wordFileWithParts("wall.docx", para("Three joints have opened.") + section(ref, 'w:w="16838" w:h="11906" w:orient="landscape"'), head("The wall"));
+    const costs = wordFile("costs.docx", para("Two firms sent a price."));
+    const { file } = await joinedLike(house, wall, costs);
+    expect(lines(file).join("\n")).toContain("A4 landscape");
+    expect(folder(file, "header-footer.md")).toContain("The wall");
+    expect(`${folder(file, "body.md")}${folder(file, "header-footer.md")}`).not.toMatch(/House of Brackenlow|greeting/u);
+  });
+
+  it("take no protection from it, which was of its own words", async () => {
+    const house = wordFile("house.docx", para("Name of the boat"));
+    await runAo(["open", house], ENV);
+    const last = join(`${house}.ao`, "styles.md");
+    writeFileSync(last, readFileSync(last, "utf8").replace(/(File properties: .*)/u, '$1 · restrict editing "read only"'));
+    expect((await runAo(["save", house], ENV)).text).toContain("now protected in Word");
+    const { file } = await joinedLike(house, wordFile("wall.docx", para("Three joints have opened.")), wordFile("costs.docx", para("Two firms sent a price.")));
+    expect(mainXml(file, "/word/settings.xml")).not.toContain("documentProtection");
+  });
+
+  it("are not made where that one cannot be read, and the refusal names every file in the way", async () => {
+    const wall = wordFile("wall.docx", para("Three joints have opened."));
+    const costs = wordFile("costs.docx", para("Two firms sent a price."));
+    const whole = join(dirname(wall), "whole.docx");
+    const out = await runAo(["new", whole, "--from", wall, costs, "--like", join(dirname(wall), "house.docx")], ENV);
+    expect(out.exit).toBe(2);
+    expect(out.text).toContain("no file");
+    expect(existsSync(whole)).toBe(false);
   });
 });

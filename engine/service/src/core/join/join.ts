@@ -1,33 +1,63 @@
 // Several Word files as one, each after the other with its own look (ao new <file.docx> --from <a.docx> <b.docx>). The
 // first file's package takes the others': each file is a section or more of its own, on new pages, with its page set-up,
 // headers, footers and page numbers; what a file may name once, a style, a list, a note, a bookmark, an id, is renamed
-// where another file has the name (ids.ts, styles.ts, lists.ts); a field shows what it showed (fields.ts).
+// where another file has the name (ids.ts, styles.ts, lists.ts); a field shows what it showed (fields.ts). Given a file
+// whose look they take (--like), its package takes them all, and a style it names is its own for every file.
 import { savePackage } from "../opc/index.ts";
 import { readFile, type FileRead, type JoinFile } from "./file.ts";
 import { Incoming } from "./incoming.ts";
 import { Joining } from "./joining.ts";
+import { cannotJoin, plainPackage, staysOf, type Behind } from "./stays.ts";
 
 export type { JoinFile } from "./file.ts";
+export type { Behind } from "./stays.ts";
 
 export type JoinOutcome =
-  /** `sections`: how many each file has in the joined one. */
-  | { readonly ok: true; readonly bytes: Uint8Array; readonly sections: readonly number[] }
-  /** `file`: the one that cannot be joined, null where the joined file itself could not be made. */
-  | { readonly ok: false; readonly file: string | null; readonly detail: string };
+  /**
+   * `sections`: how many each file has in the joined one; `styles`: the names of those the files brought; `behind`: what
+   * of a file the joined one does not have, by its place among them.
+   */
+  | {
+      readonly ok: true;
+      readonly bytes: Uint8Array;
+      readonly sections: readonly number[];
+      readonly styles: readonly string[];
+      readonly behind: readonly { readonly file: number; readonly what: Behind }[];
+    }
+  /** Each file that stands in the way and why, as words after its name; no name where the joined file could not be made. */
+  | { readonly ok: false; readonly why: readonly { readonly file: string | null; readonly detail: string }[] };
 
-/** The files joined in their order, or the first that cannot be and why. */
-export function joinDocuments(files: readonly JoinFile[]): JoinOutcome {
-  const reads: FileRead[] = [];
-  for (const file of files) {
-    const read = readFile(file);
-    if (typeof read === "string") return { ok: false, file: file.name, detail: read };
-    reads.push(read);
-  }
+type Read = { readonly name: string; readonly read: FileRead | string };
+
+function readsOf(files: readonly JoinFile[], like: JoinFile | null): Read[] {
+  const of = ({ name, doc }: JoinFile, leads: boolean): Read => {
+    const why = cannotJoin(doc, leads);
+    const plain = why === null && leads ? plainPackage(doc) : null;
+    if (why !== null || plain?.ok === false) return { name, read: why ?? (plain?.ok === false ? `cannot be joined: ${plain.refusal.detail}` : "") };
+    const read = readFile({ name, doc: plain?.ok === true ? plain.doc : doc });
+    return { name, read: typeof read === "string" ? `cannot be joined: ${read}` : read };
+  };
+  return [...(like === null ? [] : [of(like, true)]), ...files.map((f, k) => of(f, like === null && k === 0))];
+}
+
+/** The files joined in their order, in the look of the emptied file `like` where one is given, or each that cannot be and why. */
+export function joinDocuments(files: readonly JoinFile[], like: JoinFile | null = null): JoinOutcome {
+  const all = readsOf(files, like);
+  const why = all.flatMap(({ name, read }) => (typeof read === "string" ? [{ file: name, detail: read }] : []));
+  if (why.length > 0) return { ok: false, why };
+  const reads = all.flatMap(({ read }) => (typeof read === "string" ? [] : [read]));
   const [first] = reads;
-  if (first === undefined) return { ok: false, file: null, detail: "no file was given" };
-  const j = new Joining(reads, first);
-  const sections = reads.map((f, k) => new Incoming(j, f, k === 0).bring(k < reads.length - 1));
+  if (first === undefined) return { ok: false, why: [{ file: null, detail: "no file was given" }] };
+  const j = new Joining(reads, first, like !== null);
+  const come = like === null ? reads : reads.slice(1);
+  const sections = come.map((f, k) => new Incoming(j, f, f === first).bring(k < come.length - 1));
   j.finish();
   const made = j.fill.finish();
-  return made.ok ? { ok: true, bytes: savePackage(made.doc), sections } : { ok: false, file: null, detail: made.refusal.detail };
+  if (!made.ok) return { ok: false, why: [{ file: null, detail: made.refusal.detail }] };
+  // What a file has of itself alone is asked of the file as it was given, before its package was made a plain one.
+  const behind = files.flatMap(({ doc }, file) => {
+    const f = come[file];
+    return f === undefined ? [] : staysOf({ ...f, doc }, f === first).map((what) => ({ file, what }));
+  });
+  return { ok: true, bytes: savePackage(made.doc), sections, styles: j.styles.brought, behind };
 }
