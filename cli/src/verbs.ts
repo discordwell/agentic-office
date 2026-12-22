@@ -74,6 +74,7 @@ import { withReadAsBefore } from "./read-as-before.ts";
 import { takenFile, takesIn, type Turned } from "./take.ts";
 import { turnedAgain, turnedBeside, withHeld } from "./turned-beside.ts";
 import { savedFeet } from "./typed-foot.ts";
+import { typedRules } from "./typed-rules.ts";
 import { versionWritten } from "./versions.ts";
 import { drawnOut } from "./scratch-drawn.ts";
 import { filesIn, isScratch, scratchEnd, scratchOut, withScratchNote, workingLine } from "./working.ts";
@@ -553,6 +554,7 @@ async function saved(
     ...drawnLines(closed.documents[0]?.card.drawn, lineOfAnchor(p)),
     ...wide,
     ...splits,
+    ...(result.outcome === "refused" ? [] : typedRules(t.base, now)),
     ...(result.outcome === "refused" ? [] : handHeadings(t.base, now)),
     ...(result.outcome === "refused" ? [] : staleEquations(t.base, now)),
     ...(result.outcome === "refused" ? [] : asideTyped(t.base, now, asides, linesNow(texts))),
