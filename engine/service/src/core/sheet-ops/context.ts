@@ -24,6 +24,7 @@ import type { CellModel, ColumnProfile, Region, SheetModel, WorkbookModel } from
 import type { CellContent } from "../sheet-write/index.ts";
 import type { StyleWriter } from "../sheet-write/index.ts";
 import type { RuleGrowth } from "./fill-rules.ts";
+import type { TablesComing } from "./own-table.ts";
 
 export interface PlanContext {
   readonly doc: OpenDocument;
@@ -40,8 +41,8 @@ export interface PlanContext {
   readonly xfBefore?: (at: CellAt) => XfIndex | undefined;
   /** A whole save's: the cells earlier ops of the batch write on the sheet, which a look on whole lines reaches. */
   readonly writtenBefore?: (sheet: SheetKey) => readonly CellAt[];
-  /** The names, folded, of the tables the batch makes, which its formulas may read (tables.ts). */
-  readonly tablesComing?: ReadonlySet<string>;
+  /** The tables the batch makes, which its formulas may read (tables.ts). */
+  readonly tablesComing?: TablesComing;
   /** The looks earlier ops of the batch give whole rows and columns. */
   readonly linesBefore?: () => readonly LineWrite[];
 }

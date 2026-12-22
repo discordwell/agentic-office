@@ -17,6 +17,7 @@ import { addTable } from "../sheet-write/tables.ts";
 import { readWorkbook, type SheetModel, type TableModel, type WorkbookModel } from "../sml/index.ts";
 import { attr } from "../sml/xml.ts";
 import { writableSheet } from "./context.ts";
+import type { TablesComing } from "./own-table.ts";
 import type { SheetDraft } from "./types.ts";
 
 type Declared = NonNullable<SheetEffect["tables"]>[number];
@@ -114,15 +115,22 @@ function freeName(names: ReadonlySet<string>): string {
   for (let n = 1; ; n++) if (!names.has(`table${n}`)) return `Table${n}`;
 }
 
-/** The names, folded, the tables `asked` for take, in the order sent: the one given, or the first free one. */
-export function tablesComing(model: WorkbookModel, asked: readonly TableIn[]): ReadonlySet<string> {
+/**
+ * The tables `asked` for by the name each takes, folded, in the order sent: the one given, or the first free one; with
+ * the range each is made on.
+ */
+export function tablesComing(
+  model: WorkbookModel,
+  asked: readonly { readonly table: TableIn; readonly range: RangeAt }[],
+): TablesComing {
   const names = namesTaken(model);
-  const coming = asked.map((t) => {
-    const name = (t.name ?? freeName(names)).toLowerCase();
-    names.add(name);
-    return name;
-  });
-  return new Set(coming);
+  const coming = new Map<string, { readonly name: string; readonly range: RangeAt }>();
+  for (const { table, range } of asked) {
+    const name = table.name ?? freeName(names);
+    names.add(name.toLowerCase());
+    coming.set(name.toLowerCase(), { name, range });
+  }
+  return coming;
 }
 
 /** The table `r` makes: its name, style and header names; or why it cannot be one. */

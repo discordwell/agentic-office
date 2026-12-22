@@ -93,3 +93,11 @@ export function readStructured(body: string): StructuredReading | null {
   if (special !== undefined) return { item: special, column: null, toColumn: null, escaped: false };
   return { item: "data", column: unescape(inner), toColumn: null, escaped: inner.includes("'") };
 }
+
+/** Brackets that start with "@", as only Excel's screen shows them, in the file's words: [@Rate], [[#This Row],[Rate]]. */
+export function longBody(body: string): string {
+  if (!body.startsWith("[@")) return body;
+  const rest = body.slice(2, -1).trim();
+  if (rest === "") return "[#This Row]";
+  return `[[#This Row],${rest.startsWith("[") ? rest : `[${rest}]`}]`;
+}

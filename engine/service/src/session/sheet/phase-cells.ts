@@ -202,7 +202,9 @@ export function cellPhase(
     tablesComing: tablesComing(
       draft.model,
       ops.flatMap(({ op }) =>
-        op.op === "format" ? op.targets.flatMap((t) => t.table ?? []) : [],
+        op.op === "format"
+          ? op.targets.flatMap(({ table, range }) => (table === undefined ? [] : [{ table, range }]))
+          : [],
       ),
     ),
   };

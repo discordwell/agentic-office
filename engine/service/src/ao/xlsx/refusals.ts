@@ -27,6 +27,14 @@ const ARRAY_FORMS: Readonly<Record<string, string>> = {
     "has XLOOKUP or XMATCH search more than one column, or give from a range not as long as the one it searches, for which Excel shows #VALUE!: search one column and give from one of the same rows, as =XLOOKUP(F2,A2:A9,C2:C9)",
 };
 
+/** What Excel does not read of a table's columns, by the form it is. */
+const TABLE_FORMS: Readonly<Record<string, string>> = {
+  column_of_no_table:
+    "names a column with no table before it, which Excel reads in a table's own cells alone: write the table's name first, as Prices[Rate]",
+  row_the_table_has_not:
+    "reads this row of a table in a row the table has no data in, where Excel shows #VALUE!: write it in the table's rows or beside them, or name the cell it is to read",
+};
+
 /** What Excel's limits on a formula are, by the one it is past. */
 const LIMITS: Readonly<Record<string, string>> = {
   too_many_characters: "is longer than the 8,192 characters Excel takes in a formula",
@@ -44,8 +52,8 @@ const WORDS: { readonly [K in RefusalReason["code"]]?: (r: Of<K>) => string } = 
   formula_invalid: (r) =>
     r.problem === "another_sheet"
       ? `${r.formula} reads another sheet, which a colour rule written here cannot: bring the value into a cell of this sheet, =${r.formula.replace(/^=/u, "")} beside the rows, and test that cell`
-      : ARRAY_FORMS[r.problem] !== undefined
-        ? `${r.formula} ${ARRAY_FORMS[r.problem]}`
+      : (ARRAY_FORMS[r.problem] ?? TABLE_FORMS[r.problem]) !== undefined
+        ? `${r.formula} ${ARRAY_FORMS[r.problem] ?? TABLE_FORMS[r.problem]}`
         : LIMITS[r.problem] !== undefined
           ? `${start(r.formula)} ${LIMITS[r.problem]}: work parts of it out in cells of their own and read those`
         : `${r.formula} is no formula Excel reads (${r.problem.replaceAll("_", " ")} at character ${r.position})`,

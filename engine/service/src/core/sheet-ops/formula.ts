@@ -22,6 +22,7 @@ import {
 import type { SheetModel, WorkbookModel } from "../sml/index.ts";
 import { pastLimit } from "./formula-limits.ts";
 import { lookupsOf } from "./lookup-shape.ts";
+import { nameless, offItsRows, withOwnTable, type TablesComing } from "./own-table.ts";
 import { conditionOverRange, reckonedRange } from "./reckoned-range.ts";
 import { tableReferences } from "./table-refs.ts";
 
@@ -72,7 +73,7 @@ function worksheetNames(model: WorkbookModel): string[] {
 const tablesOf = (model: WorkbookModel): string[] =>
   model.sheets.flatMap((s) => s.tables.map((t) => t.name));
 
-const NONE: ReadonlySet<string> = new Set();
+const NONE: TablesComing = new Map();
 
 /**
  * The name a reference reads that the workbook does not have: a table's, which `coming`, the tables the same batch
@@ -84,7 +85,7 @@ function lackedBy(
   model: WorkbookModel,
   scope: SheetModel | undefined,
   binds: boolean,
-  coming: ReadonlySet<string>,
+  coming: TablesComing,
 ): string | null {
   const t = k.target;
   const name = t.kind === "structured" ? t.table : t.kind === "name" && !binds ? t.name : "";
@@ -104,7 +105,7 @@ function refusedToken(
   model: WorkbookModel,
   host: SheetModel,
   at: string,
-  coming: ReadonlySet<string>,
+  coming: TablesComing,
 ): RefusalReason | null {
   const binds = t.list.some((k) => k.kind === "func" && BINDERS.has(functionName(k.name)));
   for (const k of t.list) {
@@ -122,6 +123,10 @@ function refusedToken(
         position: k.start,
         problem: "another workbook's reference",
       };
+    if (nameless(k)) {
+      const problem = "column_of_no_table";
+      return { code: "formula_invalid", at, formula: `=${t.text}`, position: k.start + 1, problem };
+    }
     const first = k.prefix?.first ?? null;
     for (const name of [first, k.prefix?.last ?? null])
       if (name !== null && sheetOf(model, name) === undefined)
@@ -249,15 +254,16 @@ export function checkTest(
 }
 
 /**
- * The formula as it will be stored, with its repairs; or the refusal. `text` starts with "="; `coming` holds the names,
- * folded, of the tables the same batch makes.
+ * The formula as it will be stored, with its repairs; or the refusal. `text` starts with "="; `coming` holds the tables
+ * the same batch makes. `last`: the last row it is filled down to.
  */
 export function checkFormula(
   text: string,
   at: CellAt,
   model: WorkbookModel,
   address: string,
-  coming: ReadonlySet<string> = NONE,
+  coming: TablesComing = NONE,
+  last: number = at.row,
 ): CheckedFormula {
   const host = model.sheets.find((s) => s.key === at.sheet);
   if (host === undefined) throw new RangeError(`no sheet ${String(at.sheet)}`);
@@ -280,13 +286,15 @@ export function checkFormula(
   const upper = plainFunctions(first.tokens);
   if (upper !== quoted)
     notes.push({ note: "function_case", field: address, from: quoted, to: upper });
-  const t = tokenizeFormula(upper);
+  const cased = tokenizeFormula(upper);
+  const t = cased.ok ? tokenizeFormula(withOwnTable(cased.tokens, model, at, coming)) : cased;
   if (!t.ok) throw new RangeError("a formula that tokenized stops tokenizing in upper case");
+  const formula = `=${t.tokens.text}`;
   const past = pastLimit(t.tokens);
   if (past !== null)
     return {
       ok: false,
-      reason: { code: "formula_invalid", at: address, formula: `=${upper}`, position: past.at + 1, problem: past.problem },
+      reason: { code: "formula_invalid", at: address, formula, position: past.at + 1, problem: past.problem },
     };
   const refused = refusedToken(t.tokens, model, host, address, coming);
   if (refused !== null) return { ok: false, reason: refused };
@@ -305,13 +313,15 @@ export function checkFormula(
   const many = (k: Token): boolean => multiCell(k, model);
   const invalid = (k: Token, problem: string): CheckedFormula => ({
     ok: false,
-    reason: { code: "formula_invalid", at: address, formula: `=${upper}`, position: k.start + 1, problem },
+    reason: { code: "formula_invalid", at: address, formula, position: k.start + 1, problem },
   });
+  const off = offItsRows(t.tokens, model, [at.row, last], coming);
+  if (off !== null) return invalid(off, "row_the_table_has_not");
   if (lookups.refused !== null) return invalid(lookups.refused.at, lookups.refused.problem);
   const one = intersected(t.tokens, model, lookups.calls) ?? reckonedRange(t.tokens, many);
   if (one !== null) return invalid(one, "implicit_intersection");
   const condition = conditionOverRange(t.tokens, many);
   if (condition !== null) return invalid(condition, "if_over_a_range");
   notes.push(...tableReferences(t.tokens, model, host, address));
-  return { ok: true, stored: storedFormula(upper), notes };
+  return { ok: true, stored: storedFormula(t.tokens.text), notes };
 }
