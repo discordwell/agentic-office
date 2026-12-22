@@ -1,7 +1,7 @@
 // A composed timeline: a numbered marker per step on a line, each step's date under its marker at the largest size,
-// down to the deck's floor for a card's words (pieces/house.ts), at which every date stays on one line, and what
-// happens under the date, every step's text from one top (and bands of white sat above and below). A date the floor
-// does not fit on one line wraps as its box wraps it, in as few lines as fit, and is never broken by hand: each date
+// down to the deck's floor for a card's words (pieces/house.ts), at which every date stays on one line, or, where that
+// is too small to read across a room, at which each fits two, and what happens under the date, every step's text from
+// one top (and bands of white sat above and below). A date that does not fit on one line wraps as its box wraps it, in as few lines as fit, and is never broken by hand: each date
 // takes the room of the tallest as space after it (line-up.ts rooms), so the dates sit at the top of one row and the
 // words under them start level. Where a step's words leave one short word alone on their last line, every step's take
 // up to a point less, or a box a little wider, if that leaves fewer so. A step is a piece: its heading, label or first word is the date, its other words
@@ -58,6 +58,24 @@ function stepWords(p: Piece): { readonly date: ShapeWords; readonly rest: readon
 }
 
 const column = (at: PartAt, n: number): number => at.w / n;
+
+/** The size in points at which a step's words are read across a room: a date takes a second line before it goes lower. */
+const ROOM = 18;
+
+/** A date's words on two lines, parted where the longer is shortest; as it is where it is one word. */
+function halves(date: string): string[] {
+  const words = date.trim().split(/\s+/u);
+  const cuts = words.slice(1).map((_, i) => [words.slice(0, i + 1).join(" "), words.slice(i + 1).join(" ")]);
+  const longer = (c: readonly string[]): number => Math.max(...c.map((x) => x.length));
+  return cuts.reduce((best, c) => (longer(c) < longer(best) ? c : best), [date]);
+}
+
+/** The largest size every date stays on one line at, or on two where one is too small for a room; `floor` at least. */
+function dateSize(face: string, dates: readonly string[], width: number, most: number, floor: number): number {
+  const one = oneLineSize(face, dates, width, true, most);
+  const two = one >= ROOM ? one : Math.min(ROOM, oneLineSize(face, dates.flatMap(halves), width, true, most));
+  return Math.max(floor, one, two);
+}
 
 /** What every step's text is set at: its date's size and its other words', in points, and the space between boxes. */
 interface StepType {
@@ -172,16 +190,8 @@ export function stepsNeeds(
   const n = pieces.length;
   const width = column(at, n) - GAP;
   const floor = floorAt(kit.w, k);
-  const datePt = Math.max(
-    floor,
-    oneLineSize(
-      face,
-      pieces.map((p) => stepWords(p).date.text),
-      width,
-      true,
-      pt(BASE.step, k),
-    ),
-  );
+  const dates = pieces.map((p) => stepWords(p).date.text);
+  const datePt = dateSize(face, dates, width, pt(BASE.step, k), floor);
   const textPt = Math.min(Math.max(pt(BASE.text - 1, k), Math.min(floor, pt(BASE.text, k))), datePt);
   const laid = laidSteps(kit, pieces, k, column(at, n), { datePt, textPt, floor });
   if (typeof laid === "string") return laid;

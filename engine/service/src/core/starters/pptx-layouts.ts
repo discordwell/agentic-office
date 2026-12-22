@@ -182,8 +182,8 @@ export function layoutsOf(t: DeckThemeSpec, footer: string | null): StarterLayou
     content(t, footer, "Content and Takeaway", "objOverTx", [
       contentPh(3, 1, box(0.6, CONTENT_Y, FULL, 3.85)),
       {
-        ...takeaway(box(0.6, 5.7, FULL, 0.85), {
-          size: 2000,
+        ...takeaway(box(0.6, 5.65, FULL, 0.95), {
+          size: 2400,
           slot: "tx2",
           font: "+mn",
           bold: true,

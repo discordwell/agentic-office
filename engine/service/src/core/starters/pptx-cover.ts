@@ -154,9 +154,9 @@ export function coverLayout(t: DeckThemeSpec, section: boolean): StarterLayout {
   // 40 pt: a title of about seven words keeps to two lines beside the cover's graphic.
   const size = 4000;
   const title = plain({ size, slot: c.titleSlot, font: "+mj", bold: t.bold });
-  const sub = plain({ size: 2000, slot: c.subSlot, font: "+mn", mark: c.subSlot });
+  const sub = plain({ size: 2400, slot: c.subSlot, font: "+mn", mark: c.subSlot });
   const kicker = plain({
-    size: 1400,
+    size: 1600,
     slot: c.kickerSlot,
     font: "+mn",
     bold: true,
