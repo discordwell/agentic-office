@@ -15,6 +15,7 @@ export interface Seams {
 /** What a run may hold and be joined: its text and the signs a line of text shows, a page's or column's break not. */
 const TEXT = new Set(["w:t", "w:tab", "w:br", "w:cr", "w:noBreakHyphen", "w:softHyphen"]);
 const RSID = /\s+[\w-]+:rsid\w*="[^"]*"/gu;
+const NAMES = /\s+xmlns(?::[\w.-]+)?="[^"]*"/gu;
 
 /** The paragraphs that hold the changes at `els`, by their order in the part, each with its seams. */
 export function seamsOf(n: Named, els: readonly number[]): Map<number, Seams> {
@@ -50,12 +51,19 @@ export function seamsOf(n: Named, els: readonly number[]): Map<number, Seams> {
 const runsIn = (n: Named, el: number): number =>
   children(n, el).filter((c) => n.name[c] === "w:r").length;
 
-/** A run's look as its source states it: its start tag, less its editing sessions' marks, and its properties. */
+/**
+ * A run's look as its source states it: its start tag, less its editing sessions' marks and the namespaces it
+ * declares, and its properties.
+ */
 function lookOf(n: Named, run: number): string {
   const rPr = child(n, run, "w:rPr");
   const props = rPr < 0 ? null : elementRange(n.t, rPr);
-  return `${tokenText(n.t, run).replace(RSID, "")}${props === null ? "" : n.t.source.slice(props.from, props.to)}`;
+  return `${tokenText(n.t, run).replace(RSID, "").replace(NAMES, "")}${props === null ? "" : n.t.source.slice(props.from, props.to)}`;
 }
+
+/** Whether every prefix has at `a` the namespace it has at `b`, so what stands in the one may stand in the other. */
+const namesAlike = (n: Named, a: number, b: number): boolean =>
+  [...(n.scope[b] ?? [])].every(([prefix, ns]) => n.scope[a]?.get(prefix) === ns);
 
 /** A run's text and signs, in order; null for a run that holds anything else. */
 function textsOf(n: Named, run: number): readonly number[] | null {
@@ -78,7 +86,8 @@ export function joinedRuns(n: Named, p: number, seams: Seams): XmlSplice[] {
     const [had, has] = [a === undefined ? null : textsOf(n, a), textsOf(n, b)];
     const [last, first] = [had?.at(-1) ?? -1, has?.[0] ?? -1];
     const beside = a !== undefined && elementRange(t, a).to === (t.start[b] ?? 0);
-    if (!seams.at.has(k) || !beside || last < 0 || first < 0 || lookOf(n, a) !== lookOf(n, b)) {
+    const alike = beside && lookOf(n, a) === lookOf(n, b) && namesAlike(n, a, b);
+    if (!seams.at.has(k) || !alike || last < 0 || first < 0) {
       open = -1;
       return;
     }

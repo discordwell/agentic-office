@@ -12,6 +12,7 @@ import {
   registryEdits,
   relationshipsOf,
   replaceParts,
+  rootChild,
   type NewRelationship,
   type PackageResult,
   type PartEdit,
@@ -199,7 +200,7 @@ export class Filling {
     const { edits } = registryEdits(this.doc, groups);
     const types = packagePart(this.doc, CONTENT_TYPES_PART)?.xml?.tokens ?? null;
     const overrides = this.fresh
-      .map((f) => `<Override PartName="${escapeAttribute(f.part)}" ContentType="${escapeAttribute(f.type)}"/>`)
+      .map((f) => rootChild(types, "Override", `PartName="${escapeAttribute(f.part)}" ContentType="${escapeAttribute(f.type)}"`))
       .join("");
     const typed = types === null || overrides === "" ? [] : [{ part: CONTENT_TYPES_PART, text: spliceXml(types.source, [appendToRoot(types, overrides)]) }];
     return replaceParts(this.doc, [...this.edits.values(), ...edits, ...typed]);

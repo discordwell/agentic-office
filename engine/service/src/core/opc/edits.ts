@@ -2,7 +2,15 @@
 // type; a relationship part gains relationships with ids it does not use yet. Comments, notes, custom XML parts and
 // link targets all write through these four functions.
 import type { PartName } from "@agentic-office/types";
-import { escapeAttribute, spliceXml, TOKEN, tokenText, type XmlSplice } from "../xml/index.ts";
+import {
+  escapeAttribute,
+  prefixOf,
+  spliceXml,
+  tagName,
+  TOKEN,
+  tokenText,
+  type XmlSplice,
+} from "../xml/index.ts";
 import type { XmlTokens } from "../xml/tokenize.ts";
 import type { OpenDocument } from "@agentic-office/contracts";
 import { CONTENT_TYPES_PART } from "./content-types.ts";
@@ -42,6 +50,16 @@ export interface Registry {
 
 export const XML_DECLARATION = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\r\n';
 const q = (value: string): string => `"${escapeAttribute(value, '"')}"`;
+
+/**
+ * An empty element to stand in the root, of the root's namespace, under the prefix the part itself gives it: a library
+ * may write <ns0:Relationships>, where a bare <Relationship> would be of no namespace and no reader would find it.
+ * `t` is null for a part made new, whose root this module writes with no prefix.
+ */
+export function rootChild(t: XmlTokens | null, local: string, attributes: string): string {
+  const prefix = t === null ? "" : prefixOf(tagName(t, t.root));
+  return `<${prefix === "" ? "" : `${prefix}:`}${local} ${attributes}/>`;
+}
 
 /** New children placed last in the part's root. */
 export function appendToRoot(t: XmlTokens, xml: string): XmlSplice {
@@ -117,6 +135,7 @@ export function relationshipsEdit(
   added: readonly NewRelationship[],
 ): { readonly edit: PartText; readonly ids: readonly string[] } {
   const relsName = relationshipsPartOf(source);
+  const tokens = packagePart(doc, relsName)?.xml?.tokens ?? null;
   const used = new Set(relationshipsOf(doc, source).map((r) => r.id));
   const ids: string[] = [];
   for (const a of added) if (a.id !== undefined) used.add(a.id);
@@ -131,10 +150,9 @@ export function relationshipsEdit(
         "url" in a
           ? `Target=${q(a.url)} TargetMode="External"`
           : `Target=${q(source === null ? a.part.slice(1) : relativeTarget(source, a.part))}`;
-      return `<Relationship Id="${id}" Type="${a.type}" ${target}/>`;
+      return rootChild(tokens, "Relationship", `Id="${id}" Type="${a.type}" ${target}`);
     })
     .join("");
-  const tokens = packagePart(doc, relsName)?.xml?.tokens ?? null;
   const text =
     tokens === null
       ? `${XML_DECLARATION}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${rels}</Relationships>`
@@ -198,13 +216,13 @@ export function registryEdits(
     edits.push(rels.edit);
     ids.set(source, rels.ids.slice(fresh.length));
   }
+  const types = packagePart(doc, CONTENT_TYPES_PART)?.xml?.tokens ?? null;
   const overrides = [...bySource.values()]
     .flatMap((g) => g.fresh)
     .flatMap((f) =>
-      f.type === null ? [] : [`<Override PartName=${q(f.name)} ContentType="${f.type}"/>`],
+      f.type === null ? [] : [rootChild(types, "Override", `PartName=${q(f.name)} ContentType="${f.type}"`)],
     )
     .join("");
-  const types = packagePart(doc, CONTENT_TYPES_PART)?.xml?.tokens ?? null;
   if (types !== null && overrides !== "")
     edits.push({
       part: CONTENT_TYPES_PART,

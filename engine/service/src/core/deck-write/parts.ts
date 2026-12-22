@@ -17,7 +17,7 @@ import {
   withoutParts,
   type PartEdit,
 } from "../opc/index.ts";
-import { appendToRoot, relativeTarget, XML_DECLARATION } from "../opc/edits.ts";
+import { appendToRoot, relativeTarget, rootChild, XML_DECLARATION } from "../opc/edits.ts";
 import { escapeAttribute } from "../xml/escape.ts";
 import { attribute, childElements, elementRange, localName, tagName } from "../xml/access.ts";
 import { spliceXml, type XmlSplice } from "../xml/patch.ts";
@@ -158,19 +158,20 @@ export class PartPlan {
     const add = this.adds.get(key)?.rels ?? [];
     const drop = this.drops.get(key)?.ids ?? new Set<string>();
     if (add.length === 0 && drop.size === 0) return null;
+    const read = partXml(this.doc, relationshipsPartOf(source));
+    const had = read?.ok === true ? read.xml.tokens : null;
     const xml = add
       .map((a) => {
         const target =
           "url" in a.target
             ? `Target=${q(a.target.url)} TargetMode="External"`
             : `Target=${q(source === null ? a.target.part.slice(1) : relativeTarget(source, a.target.part))}`;
-        return `<Relationship Id="${a.id}" Type="${a.type}" ${target}/>`;
+        return rootChild(had, "Relationship", `Id="${a.id}" Type="${a.type}" ${target}`);
       })
       .join("");
-    const read = partXml(this.doc, relationshipsPartOf(source));
-    if (read === undefined || !read.ok)
+    if (had === null)
       return `${XML_DECLARATION}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${xml}</Relationships>`;
-    const t = read.xml.tokens;
+    const t = had;
     const cuts: XmlSplice[] = childElements(t, t.root).flatMap((i) => {
       const id = localName(tagName(t, i)) === "Relationship" ? attribute(t, i, "Id") : undefined;
       if (id === undefined || !drop.has(id)) return [];
@@ -211,7 +212,9 @@ export class PartPlan {
     });
     const overrides = [...this.fresh, ...this.copies]
       .filter(([, f]) => f.contentType !== null)
-      .map(([name, f]) => `<Override PartName=${q(name)} ContentType="${f.contentType ?? ""}"/>`)
+      .map(([name, f]) =>
+        rootChild(t, "Override", `PartName=${q(name)} ContentType="${f.contentType ?? ""}"`),
+      )
       .join("");
     if (cuts.length === 0 && overrides === "") return null;
     const add = overrides === "" ? [] : [appendToRoot(t, overrides)];

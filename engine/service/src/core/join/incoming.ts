@@ -78,7 +78,7 @@ export class Incoming {
     this.bringListed();
     if (this.leads) this.recountHeaders();
     this.place(blocks, end, src, more && !holds ? last : null);
-    if (!more) j.last = last;
+    if (!more) j.last = this.leads ? last : withAttributes(last, j.root.admit(n));
     for (const c of this.counts) j.counted.add(c);
     if (!this.leads) this.finish();
     return Math.max(1, sectionProps(n).length);

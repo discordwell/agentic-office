@@ -14,7 +14,7 @@ import {
   partXml,
   replaceParts,
 } from "../../opc/index.ts";
-import { appendToRoot } from "../../opc/edits.ts";
+import { appendToRoot, rootChild } from "../../opc/edits.ts";
 import { isEl, MC } from "../../pml/xml.ts";
 import { attribute, childElements, localName, tagName, elementRange } from "../../xml/access.ts";
 import { spliceXml, type XmlSplice } from "../../xml/patch.ts";
@@ -146,7 +146,7 @@ function typesWith(
   const add = [
     ...new Map(media.filter((m) => !has.has(m.ext)).map((m) => [m.ext, m.contentType])).entries(),
   ]
-    .map(([ext, type]) => `<Default Extension="${ext}" ContentType="${type}"/>`)
+    .map(([ext, type]) => rootChild(t, "Default", `Extension="${ext}" ContentType="${type}"`))
     .join("");
   if (add === "") return null;
   const first = kids.find((i) => localName(tagName(t, i)) === "Override");

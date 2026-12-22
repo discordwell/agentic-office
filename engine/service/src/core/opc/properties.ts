@@ -15,6 +15,7 @@ import {
   tagName,
   textContent,
   tokenizeXml,
+  tokenText,
   type XmlSplice,
   type XmlTokens,
 } from "../xml/index.ts";
@@ -141,8 +142,9 @@ export function propertySplice(t: XmlTokens, name: FileProperty, value: string):
   const ns = PROPERTY_AT[name].ns ?? namespaceOf(t, t.root);
   const el = elementOf(t, name);
   if (el !== undefined) {
-    const q = tagName(t, el);
-    return { ...elementRange(t, el), text: `<${q}>${escapeText(value)}</${q}>` };
+    // Its own start tag stays: a library may declare the element's prefix there and nowhere else.
+    const open = tokenText(t, el).replace(/\s*\/?>$/u, ">");
+    return { ...elementRange(t, el), text: `${open}${escapeText(value)}</${tagName(t, el)}>` };
   }
   const declared = attributesOf(t, t.root).find(
     (a) => a.name.startsWith("xmlns:") && decodeAttribute(a.raw) === ns,

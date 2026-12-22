@@ -8,6 +8,7 @@ export {
   relationshipsEdit,
   relativeTarget,
   RelationshipIds,
+  rootChild,
   XML_DECLARATION,
   type FreshPart,
   type NewRelationship,
