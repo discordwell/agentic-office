@@ -158,7 +158,7 @@ describe("a piece's lines written on another slide's file", () => {
     expect(await reread(file, 2)).toMatch(/text box · .*: Spout check due/u);
   });
 
-  it("copies another slide's chart and picture, and says what to do with its number", async () => {
+  it("moves another slide's chart and picture, adds no second number, and deletes the slide", async () => {
     const file = await deck();
     const slides = join(`${file}.ao`, "slides");
     writeFileSync(join(`${file}.ao`, "..", "dot.png"), DOT);
@@ -182,8 +182,8 @@ describe("a piece's lines written on another slide's file", () => {
     const s = await ao("save", file);
     expect(s.text).toMatch(/: a chart added at x 0\.60 y 1\.85 w 6\.00 h 3\.00, a copy of \{[a-z0-9]+\} of slide 4$/mu);
     expect(s.text).toMatch(/: a picture added at x 7\.00 y 1\.85 w 2\.00 h 2\.00, a copy of \{[a-z0-9]+\} of slide 4$/mu);
-    expect(s.text).toMatch(/ is a slide number of slide 4 .* Delete these lines: a slide's slide number comes with its layout$/mu);
-    expect(slideCount(file)).toBe(4);
+    expect(s.text).toMatch(/: the slide shows its own slide number, \{\w+\}: this line adds no second one$/mu);
+    expect(slideCount(file)).toBe(3);
   });
 
   it("moves a picture to a new slide", async () => {
