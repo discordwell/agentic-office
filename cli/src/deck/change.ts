@@ -3,6 +3,7 @@
 // one op a call (doc.insert) sends each change as its own call, and deck.place its plain moves and sizes in one.
 import type { InchBox } from "@agentic-office/service/ao/deck";
 import type { DeckTool } from "./engine.ts";
+import type { Untaken } from "./untaken.ts";
 import type { Stack } from "./stacking.ts";
 import type { StandsAfter } from "./stands-after.ts";
 
@@ -88,6 +89,8 @@ export interface Problem {
   readonly alone?: true;
   /** No fault once its new slide is added: a copy of another slide's piece, which the save's next pass makes there. */
   readonly later?: true;
+  /** The words of a new line that no such line takes: said with their likes, over the list of what one may be. */
+  readonly untaken?: Untaken;
 }
 
 /** Lines the save read otherwise than typed, which the receipt says. */

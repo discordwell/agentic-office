@@ -10,6 +10,7 @@ import { colourOf, WORDS_ON } from "./diff-colours.ts";
 import { isMeasured, isWrittenOn, sameKind } from "./facts.ts";
 import { noColon } from "./last-words.ts";
 import { aNamed, nameOf } from "./kinds.ts";
+import { untaken } from "./untaken.ts";
 import { pieceKey } from "./new-piece.ts";
 import { ownLook } from "./own-look.ts";
 import type { ShapeLooks } from "./shape-looks.ts";
@@ -78,10 +79,10 @@ export function newShape(c: ShapeAt, at: At & { readonly line: number }, p: Piec
   const bare = p.paras.length === 0 ? noColon(p) : null;
   if (bare !== null) return no(bare);
   const other = p.facts.filter((f) => !isMeasured(f) && !isWrittenOn(f, p));
-  if (other.length > 0)
-    return no(
-      `${other.map(q).join(", ")} is no fact a new ${name} takes: it takes \`text N pt\`, \`centered\`, \`line 1.2\`, \`6 pt after\`, \`words RRGGBB on RRGGBB\` (its words' colour and its fill), \`fill RRGGBB\`, \`outline 1 pt RRGGBB\` and \`link https://…\`; drop the rest`,
-    );
+  if (other.length > 0) {
+    problems.push(untaken(at, other, name));
+    return [];
+  }
   const texts = textsOf(p);
   const key = pieceKey(c.file, p.line);
   const place = { ...c, line: p.line, key };

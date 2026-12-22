@@ -5,6 +5,7 @@ import { PUT_BACK } from "@agentic-office/service/ao/deck";
 import type { SlideSaid } from "./bands.ts";
 import { isDeletion, q, type At, type Noted, type Problem } from "./change.ts";
 import { movedAlike } from "./moved-alike.ts";
+import { newLines, untakenOnce } from "./untaken.ts";
 import { refusedAlike, type Refused } from "./refused-alike.ts";
 import type { Sent } from "./send.ts";
 import type { Idle } from "./unprinted.ts";
@@ -194,6 +195,7 @@ export function deckReceipt(x: ReceiptOf): string {
   // A copy that is not made is named once, with all its words: its paragraphs' steps say nothing more.
   const unmade = new Set(sent.refused.map((r) => r.change.makes));
   const back = x.problems.filter((p) => p.back === true).map((p) => `- ${where(p.at)}: not written: ${p.why}`);
+  const problems = untakenOnce(x.problems.filter((p) => p.back !== true));
   const no: Refused[] = [
     ...sent.refused
       .filter((r) => r.change.copied === undefined || !unmade.has(r.change.after ?? undefined))
@@ -203,7 +205,7 @@ export function deckReceipt(x: ReceiptOf): string {
         so: r.change.copied === undefined ? "" : `, so ${r.change.copied.holds}`,
         why: r.why,
       })),
-    ...x.problems.filter((p) => p.back !== true).map((p) => ({ at: p.at, what: null, so: "", why: p.why })),
+    ...problems.map((p) => ({ at: p.at, what: null, so: "", why: p.why })),
   ];
   const refused = refusedAlike(no, where);
   const count = new Set(no.map((r) => JSON.stringify([where(r.at), r.what, r.why]))).size;
@@ -253,6 +255,7 @@ export function deckReceipt(x: ReceiptOf): string {
       : [
           "Not written, to fix and save again (a line you wrote stays as you wrote it; a line you deleted is back):",
           ...refused,
+          ...(problems.some((p) => p.untaken !== undefined) ? newLines() : []),
         ]),
     ...(back.length === 0
       ? []

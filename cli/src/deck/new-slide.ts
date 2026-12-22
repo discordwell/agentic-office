@@ -7,13 +7,14 @@ import { blockLines, newBlocks, shapesOps } from "./blocks.ts";
 import { COMES, comesAsked, footMade, shownWith, type Placing, type Shown } from "./comes.ts";
 import { BULLET, bulletAsked, typedBullet } from "./diff-paras.ts";
 import { kindOf } from "./facts.ts";
-import { copiesWhole, copyRoute } from "./kinds.ts";
 import { chartFill, chartLook, chartUnsent } from "./new-chart.ts";
 import { unknownParts } from "./line-says.ts";
 import { misplaced } from "./misplaced.ts";
+import { untaken } from "./untaken.ts";
 import { behindAt, pieceKey, placeFacts, withFacts, type Grounded } from "./new-piece.ts";
 import { kindNamed, namesShape } from "./new-shape.ts";
 import { comesSaid, foreignSaid, leftOutSaid, wordsSaid, type Unanchored } from "./new-slide-said.ts";
+import { isPlace, noPlace, notNew } from "./no-place.ts";
 import { tableColours, tableFacts } from "./new-table.ts";
 import { formLine, wordsAlone } from "./placeholder-form.ts";
 import { inLineOrder } from "./stacking.ts";
@@ -104,46 +105,6 @@ function asNew(p: PieceNode, places: readonly string[], foreign: boolean): Piece
   return kind === null || kind === "placeholder" ? null : { ...p, anchor: null, kind };
 }
 
-type Layouts = Readonly<Record<string, readonly string[]>>;
-
-/**
- * Why a placeholder's line is not the new slide's: its layout has no such placeholder. What a slide of the layout
- * holds, and the layouts that have the placeholder.
- */
-function noPlace(name: string, layout: string, layouts: Layouts, held: readonly string[] = []): string {
-  const places = layouts[layout] ?? [];
-  const holds = places.length === 0 ? "" : `its ${places.join(", ")} and `;
-  const others = Object.keys(layouts).filter((l) => layouts[l]?.includes(name) === true);
-  const or =
-    others.length === 0
-      ? ""
-      : `, or give the head a layout that has it: ${others.map((l) => `"${l}"`).join(", ")}`;
-  const none = `the layout "${layout}" has no ${q(name)} placeholder`;
-  // A shape the deck draws and no layout places: the copy of a slide that holds one gives the deck's own.
-  if (others.length === 0 && held.length > 0)
-    return `${none}, and a save adds no ${name} by a new line: ${copyRoute(name, held)}. For words in a box of their own, write a new \`text box\` line with no anchor`;
-  return `${none}: a slide of it holds ${holds}the new pieces you add. Write the words as a new \`text box\`, \`table\`, \`chart\` or \`picture\` line with no anchor${or}`;
-}
-
-/** Whether `name` is a placeholder of a layout of the deck. */
-const isPlace = (name: string, layouts: Layouts): boolean =>
-  Object.values(layouts).some((places) => places.includes(name));
-
-/** Why a piece line of a new slide is not read as new. */
-function notNew(p: PieceNode, foreign: boolean, layout: string, base: Placing): string {
-  const { layouts } = base;
-  const name = p.label.split(" · ")[0] ?? "";
-  const anchor = `{${p.anchor ?? ""}}`;
-  if (isPlace(name, layouts))
-    return `${anchor} is ${foreign ? "no anchor of this deck" : "a piece of another slide"}, and ${noPlace(name, layout, layouts)}`;
-  // Its own lines gone from there, or it would be copied (whole-copy.ts).
-  if (!foreign && copiesWhole(p, new Set(Object.values(layouts).flat())))
-    return `${anchor} is a piece of another slide, and a save moves none: its own lines are back there, so save again as it stands, and these lines, with their anchors or without, are written as a copy of it here`;
-  return foreign
-    ? `${anchor} is no anchor of this deck, and ${q(name)} is no piece a new slide takes: write it as a placeholder's line, \`title: words\`, or a new \`table\`, \`chart\`, \`picture\` or \`text box\` line, with no anchor`
-    : `${anchor} is a piece of another slide: a new slide takes its placeholders' words and new pieces, not a copy of a chart or of another slide's placeholder`;
-}
-
 /**
  * A new slide's lines: its placeholders' fill, the pieces blocks that go with its content, its other new pieces, and
  * the number, date and footer it gets that its lines ask.
@@ -221,10 +182,9 @@ function linesOf(
       continue;
     }
     if (!places.includes(p.label)) {
-      problems.push({
-        at: { file, line: p.line, lines: blockLines([p]) },
-        why: noPlace(p.label, layout, layouts, base.held?.get(p.label)),
-      });
+      const at = { file, line: p.line, lines: blockLines([p]) };
+      const named = p.box === null || isPlace(p.label, layouts);
+      problems.push(named ? { at, why: noPlace(p.label, layout, layouts, base.held?.get(p.label)) } : untaken(at, [p.label]));
       continue;
     }
     if (isBlank(p, places)) continue;

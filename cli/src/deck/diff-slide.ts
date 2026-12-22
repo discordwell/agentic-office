@@ -10,7 +10,7 @@ import { COMES, FOOT, relaidWhy, standsWhy } from "./comes.ts";
 import { misplaced } from "./misplaced.ts";
 import { arrowAsked } from "./arrow-asked.ts";
 import { isConnector } from "./arrows.ts";
-import { boxesMade, holdsWhy, placeholderMade, shapeWhy } from "./placeholders.ts";
+import { boxesMade, holdsWhy, notTaken, placeholderMade, shapeWhy } from "./placeholders.ts";
 import { formFill, isEmpty } from "./placeholder-form.ts";
 import { nameOf } from "./kinds.ts";
 import { shiftsRefused } from "./shifts.ts";
@@ -341,7 +341,7 @@ export function slideChanges(
     if (copy !== null) copies.unshift(...copy);
     else if (kindComes(taken, folder, p)) problems.push({ at, why: comesWhy(nameOf(p)), later: true });
     else if (namesShape(p, c.layouts)) shapes.push({ ...p, kind: "shape" });
-    else problems.push({ at, why });
+    else problems.push(notTaken(at, p, c.held, why));
     return false;
   });
   const fresh = [...now.pieces.filter((p) => p.anchor === null && p.kind !== "placeholder"), ...shapes];

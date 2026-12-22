@@ -7,11 +7,13 @@ import { acrossSaid, centredSaid } from "./centred.ts";
 import { change, q, type Change, type Problem } from "./change.ts";
 import { BULLET, typedBullet } from "./diff-paras.ts";
 import { TEXT_SIZE } from "./text-size.ts";
-import { isMeasured, kindOf } from "./facts.ts";
+import { isMeasured } from "./facts.ts";
 import { newArrow } from "./new-arrow.ts";
 import { newChart } from "./new-chart.ts";
 import { drawingChange } from "./new-drawing.ts";
-import { boxFacts, centredDown, newLink, pieceKey } from "./new-piece.ts";
+import { untaken } from "./untaken.ts";
+import { pictureChange } from "./new-picture.ts";
+import { boxFacts, centredDown, pieceKey } from "./new-piece.ts";
 import { newShape } from "./new-shape.ts";
 import { tableColours, tableFacts } from "./new-table.ts";
 import type { ShapeLooks } from "./shape-looks.ts";
@@ -320,63 +322,13 @@ export function blockChanges(c: BlockCtx, p: PieceNode, problems: Problem[]): Ch
   if (p.kind === "shape") return newShape(c, at, p, problems);
   if (p.kind === "arrow") return newArrow(c, p, at, problems);
   if (p.kind === "chart") return newChart(c, at, p, box, problems);
-  if (p.kind === "picture") return pictureChange(c, p, box, problems);
+  if (p.kind === "picture") return pictureChange(c, at, p, box, problems);
   if (p.kind === "drawing") return drawingChange(c, at, p, problems);
-  problems.push({
-    at,
-    why: p.label.startsWith("- ")
-      ? "a piece's `- ` item goes right under its pieces block's line: write `pieces · row`, and on the next line `- heading: Words`"
-      : /^\|.*\|$/u.test(p.label)
-        ? `${q(p.label)} is a table's row with no table above it: a row goes under its table's line, two spaces in, and a new table starts with a \`table\` line`
-        : `${q(p.label)} is no form a slide takes here: a new piece is a text box, a table, a chart, a picture, a drawing or pieces (the guide's forms)`,
-  });
+  const item = "a piece's `- ` item goes right under its pieces block's line: write `pieces · row`, and on the next line `- heading: Words`";
+  const row = `${q(p.label)} is a table's row with no table above it: a row goes under its table's line, two spaces in, and a new table starts with a \`table\` line`;
+  const under = p.label.startsWith("- ") ? item : /^\|.*\|$/u.test(p.label) ? row : null;
+  problems.push(under === null ? untaken(at, [p.label]) : { at, why: under });
   return [];
-}
-
-/** A new picture from an image file: `picture · x … y … w … h …: <file>`, with its `alt:` under it. */
-function pictureChange(
-  c: BlockCtx,
-  p: PieceNode,
-  box: Record<string, number> | null,
-  problems: Problem[],
-): Change[] {
-  const at = { file: c.file, line: p.line, lines: blockLines([p]) };
-  const image = (p.text ?? "").trim();
-  if (box === null || image === "") {
-    problems.push({
-      at,
-      why: "a new picture gives its box and the image file, by its path from the deck's folder: `picture · x 1.00 y 2.00 w 3.00 h 2.00: photo.png`, then `alt:` under it",
-    });
-    return [];
-  }
-  const other = p.facts.find((f) => !isMeasured(f) && kindOf(f) !== "link");
-  if (other !== undefined) {
-    problems.push({
-      at,
-      why: `${q(other)} is no fact a new picture's line takes: it takes its box, \`link https://…\` and, after a colon, the image file by its path from the deck's folder`,
-    });
-    return [];
-  }
-  const alt = plainOf(p.alt?.text ?? "").trim();
-  if (alt === "") {
-    problems.push({
-      at,
-      why: `a new picture says what it shows, for people who cannot see it: write \`alt: \` and a description on the line under it, two spaces in, as \`  alt: The orchard in May, seen from the gate\``,
-    });
-    return [];
-  }
-  const add = change(
-    at,
-    `a picture added from ${image}${centredSaid(p.box)}`,
-    "deck.picture",
-    { slide: c.slide, image, alt, at: box },
-    [c.slide],
-    c.slide,
-    c.after,
-  );
-  const key = pieceKey(c.file, p.line);
-  const link = newLink({ ...c, line: p.line, key }, at, p);
-  return [{ ...add, makes: key }, ...link];
 }
 
 /** The new blocks of a slide, in order: runs of pieces blocks as one deck.shapes op each. */

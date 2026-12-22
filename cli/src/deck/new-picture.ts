@@ -1,0 +1,53 @@
+// A new picture on a slide, from an image file its line names by its name or its path (named-file.ts).
+import { plainOf, type PieceNode } from "@agentic-office/service/ao/deck";
+import type { BlockCtx } from "./blocks.ts";
+import { centredSaid } from "./centred.ts";
+import { change, q, type At, type Change, type Problem } from "./change.ts";
+import { isMeasured, kindOf } from "./facts.ts";
+import { newLink, pieceKey } from "./new-piece.ts";
+
+/** A new picture from an image file: `picture · x … y … w … h …: <file>`, with its `alt:` under it. */
+export function pictureChange(
+  c: BlockCtx,
+  at: At & { readonly lines: readonly number[] },
+  p: PieceNode,
+  box: Record<string, number> | null,
+  problems: Problem[],
+): Change[] {
+  const image = (p.text ?? "").trim();
+  if (box === null || image === "") {
+    problems.push({
+      at,
+      why: "a new picture gives its box and the image file, by its path from the deck's folder: `picture · x 1.00 y 2.00 w 3.00 h 2.00: photo.png`, then `alt:` under it",
+    });
+    return [];
+  }
+  const other = p.facts.find((f) => !isMeasured(f) && kindOf(f) !== "link");
+  if (other !== undefined) {
+    problems.push({
+      at,
+      why: `${q(other)} is no fact a new picture's line takes: it takes its box, \`link https://…\` and, after a colon, the image file by its path from the deck's folder`,
+    });
+    return [];
+  }
+  const alt = plainOf(p.alt?.text ?? "").trim();
+  if (alt === "") {
+    problems.push({
+      at,
+      why: `a new picture says what it shows, for people who cannot see it: write \`alt: \` and a description on the line under it, two spaces in, as \`  alt: The orchard in May, seen from the gate\``,
+    });
+    return [];
+  }
+  const add = change(
+    at,
+    `a picture added from ${image}${centredSaid(p.box)}`,
+    "deck.picture",
+    { slide: c.slide, image, alt, at: box },
+    [c.slide],
+    c.slide,
+    c.after,
+  );
+  const key = pieceKey(c.file, p.line);
+  const link = newLink({ ...c, line: p.line, key }, at, p);
+  return [{ ...add, makes: key }, ...link];
+}

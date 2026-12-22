@@ -7,6 +7,7 @@ import { noSize, TEXT_SIZE } from "./text-size.ts";
 import { colourOf, fillIn, TWO_WORDS, WORDS_ON } from "./diff-colours.ts";
 import { isMeasured, newFactWhy } from "./facts.ts";
 import { noColon } from "./last-words.ts";
+import { untaken } from "./untaken.ts";
 import { asksPara, PARA_KEYS, PARA_LOOKS } from "./para-looks.ts";
 import { linkChanges, linkIn } from "./piece-link.ts";
 import { fontSet, fontTyped, isFont } from "./piece-font.ts";
@@ -251,12 +252,9 @@ export function boxFacts(
     });
     return null;
   }
-  const other = p.facts.find((f) => !isMeasured(f) && !/^(?:text \d|link \S)/u.test(f) && !WORDS_ON.test(f) && !isPara(f) && !isFont(f));
-  if (other !== undefined) {
-    problems.push({
-      at: where,
-      why: `${q(other)} is no fact a new text box takes: it takes \`text N pt\`, \`font X\`, \`centered\`, \`line 1.2\`, \`6 pt after\`, \`words RRGGBB on RRGGBB\` (its words' colour and its fill) and \`link https://…\`; drop the rest`,
-    });
+  const other = p.facts.filter((f) => !isMeasured(f) && !/^(?:text \d|link \S)/u.test(f) && !WORDS_ON.test(f) && !isPara(f) && !isFont(f));
+  if (other.length > 0) {
+    problems.push(untaken(where, other, "text box"));
     return null;
   }
   if (p.facts.filter((f) => WORDS_ON.test(f)).length > 1) {

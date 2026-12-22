@@ -11,11 +11,12 @@ import { isConnector } from "./arrows.ts";
 import { dropOf, markedText, parseInline } from "@agentic-office/contracts/marks";
 import { allPieces, plainOf, type PieceNode, type SlideDoc } from "@agentic-office/service/ao/deck";
 import { blockLines } from "./blocks.ts";
-import { change, q, type Change, type Problem } from "./change.ts";
+import { change, q, type At, type Change, type Problem } from "./change.ts";
 import { COMES, FIELD, FOOT, footMade, NUMBER_WORDS, otherFooter, standsWhy, type FootCtx } from "./comes.ts";
 import { TEXT_SIZE } from "./text-size.ts";
 import { aNamed, copyRoute } from "./kinds.ts";
 import { behindAt, withFacts, type Grounded } from "./new-piece.ts";
+import { untaken } from "./untaken.ts";
 import { fillOf, type FillPara } from "./new-slide.ts";
 
 /** The slide, its title the base's, and the words deck.md's `footer:` gives every footer, as this save leaves it. */
@@ -43,6 +44,13 @@ function deckRoutes(name: string, held: readonly string[], slide: SlideDoc): str
     .join("");
 }
 
+const JOINS = /\bconnector\b|^(?:arrow|line)$/u;
+const joins = (name: string): boolean => JOINS.test(name) || isConnector(name);
+
+/** The problem of a new line that `shapeWhy` refuses, `held` the slides' files with each kind: with a box, and of a name the deck has nowhere, it is of no form at all. */
+export const notTaken = (at: At, p: PieceNode, held: ReadonlyMap<string, readonly string[]>, why: string): Problem =>
+  p.box !== null && !held.has(nameOf(p)) && !joins(nameOf(p)) ? untaken(at, [nameOf(p)], null, why) : { at, why };
+
 /**
  * Why a new line whose word before its box names no placeholder of any layout (`rounded rectangle · …`, `connector ·
  * …`) adds nothing, with the routes the guide gives to the deck's own shapes where a slide holds one, and the form
@@ -59,7 +67,7 @@ export function shapeWhy(
   if (COMES.has(name) || Object.values(layouts).some((ps) => ps.includes(name))) return null;
   const forms = "a new piece is a text box, a shape by its name, as rectangle or diamond, a table, a chart, a picture or pieces";
   const routes = deckRoutes(name, held, slide);
-  if (/\bconnector\b|^(?:arrow|line)$/u.test(name) || isConnector(name))
+  if (joins(name))
     return "a save adds no connector by a new line that gives its box: write `arrow from {…} to {…}` in its place, with the anchors of the two pieces it joins (`line from` for one with no head), and it is drawn between them";
   const b = p.box;
   const at = (v: number): string => v.toFixed(2);
