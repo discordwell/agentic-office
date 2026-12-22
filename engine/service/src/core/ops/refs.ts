@@ -1,7 +1,7 @@
-// Cross-references kept in step with the numbers. After a write, a REF field that shows a numbered paragraph's
-// number, as it read before the write, shows its new one, written as a tracked replacement of its result (Word tracks
-// a field update too). The fields whose result needs a layout or a rebuild, a table of contents and page numbers, are
-// counted, not refreshed.
+// Cross-references kept in step with the numbers. After a write, a REF field that shows a numbered paragraph's number
+// or a bookmark's words, as they read before the write, shows the new ones (ref-shown.ts), written as a tracked
+// replacement of its result (Word tracks a field update too), in every story. The fields whose result needs a layout
+// or a rebuild, a table of contents and page numbers, are counted, not refreshed.
 import type { DocState, OpEffect, ReceiptNote } from "@agentic-office/contracts";
 import type { AnchorId, OpId, PartName, RevisionKey, TurnStamp } from "@agentic-office/types";
 import { bindAnchors } from "../anchors/bind.ts";
@@ -12,8 +12,19 @@ import { removes } from "../revisions/read/shape.ts";
 import { deletedRun } from "../revisions/write/blocks.ts";
 import { idFloor, RevisionIds } from "../revisions/write/index.ts";
 import { closeRevision, newRun, openRevision, wAt } from "../revisions/write/xml.ts";
-import { attr, child, fieldName, type Named, type Piece, type WPara } from "../wml/index.ts";
+import { revisionsOf } from "../revisions/registry/index.ts";
+import {
+  attr,
+  child,
+  fieldName,
+  type Named,
+  type Piece,
+  type WBlock,
+  type WPara,
+} from "../wml/index.ts";
 import { elementRange, spliceXml, TOKEN, type XmlSplice } from "../xml/index.ts";
+import { textBetween } from "../contents/fields.ts";
+import { shownNow, type Target } from "./ref-shown.ts";
 
 type Field = Extract<Piece, { k: "field" }>;
 
@@ -25,29 +36,66 @@ function paraAt(n: Named, i: number): number {
   return p;
 }
 
-/** Each numbered body paragraph's computed label, by its element. */
-function labelsByPara(blocks: readonly ViewBlock[]): Map<number, string> {
-  const out = new Map<number, string>();
-  for (const b of blocks) {
-    const label = b.body.k === "text" ? (b.body.list?.label ?? "") : "";
-    if (b.source.k === "p" && label !== "") out.set(b.source.para.at, label);
+/** Where a paragraph that a pending move took away stands now, by its element: its half in its new place. */
+function movedTo(state: DocState): Map<number, number> {
+  const out = new Map<number, number>();
+  const body = viewOf(state.doc).wdoc.stories.find((s) => s.scope === "body");
+  for (const e of revisionsOf(state.doc).entries) {
+    if (e.kind !== "move" || e.part !== body?.part) continue;
+    const side = (name: string): number[] =>
+      [...new Set(e.elements.flatMap((f) => (f.name === name ? [f.para] : [])))].sort((x, y) => x - y);
+    const to = side("w:moveTo");
+    const from = side("w:moveFrom");
+    if (from.length === to.length) from.forEach((p, k) => out.set(p, to[k] ?? p));
   }
   return out;
 }
 
-/** By bookmark name, the computed label of the body paragraph that holds its start, or the next one's. */
-function labels(state: DocState): ReadonlyMap<string, string> {
+/** Each numbered body paragraph's number after those of the levels above it, by its element. */
+function numbersByPara(state: DocState): Map<number, readonly string[]> {
   const view = viewOf(state.doc);
-  const story = view.stories.find((s) => s.scope === "body");
-  const n = view.wdoc.stories.find((s) => s.scope === "body")?.named;
-  const out = new Map<string, string>();
-  if (story === undefined || n === undefined) return out;
-  const byPara = labelsByPara(story.blocks);
+  const out = new Map<number, readonly string[]>();
+  const lists = new Map<string, (string | undefined)[]>();
+  for (const b of view.stories.find((s) => s.scope === "body")?.blocks ?? []) {
+    const list = b.body.k === "text" ? b.body.list : null;
+    if (list === null || b.source.k !== "p" || (list.label ?? "") === "") continue;
+    const num = view.wdoc.numbering.nums.get(list.listId);
+    const key = num?.abstract ?? `${list.listId}`;
+    const above = (lists.get(key) ?? []).slice(0, list.level);
+    above[list.level] = list.label ?? "";
+    lists.set(key, above);
+    out.set(
+      b.source.para.at,
+      [...above].filter((x) => x !== undefined),
+    );
+  }
+  return out;
+}
+
+/** By bookmark name, what the bookmark stands for: the body paragraph that holds its start, or the next one. */
+function targets(state: DocState): ReadonlyMap<string, Target> {
+  const n = viewOf(state.doc).wdoc.stories.find((s) => s.scope === "body")?.named;
+  const out = new Map<string, Target>();
+  if (n === undefined) return out;
+  const numbers = numbersByPara(state);
+  const moved = movedTo(state);
+  const ends = new Map<string, number>();
+  for (let i = 0; i < n.t.count; i++)
+    if (n.name[i] === "w:bookmarkEnd") ends.set(attr(n, i, "w", "id") ?? "", i);
   for (let i = 0; i < n.t.count; i++) {
     if (n.name[i] !== "w:bookmarkStart") continue;
     const name = attr(n, i, "w", "name");
-    const label = byPara.get(paraAt(n, i));
-    if (name !== undefined && label !== undefined && !out.has(name)) out.set(name, label);
+    if (name === undefined || out.has(name)) continue;
+    const para = paraAt(n, i);
+    const at = moved.get(para) ?? para;
+    const end = ends.get(attr(n, i, "w", "id") ?? "") ?? -1;
+    const whole = at === para && end > i && paraAt(n, end) === para;
+    out.set(name, {
+      numbers: numbers.get(at) ?? [],
+      words: whole ? textBetween(n, i, end) : null,
+      at,
+      moved: at !== para,
+    });
   }
   return out;
 }
@@ -66,24 +114,6 @@ const shown = (pieces: readonly Piece[]): string =>
     )
     .join("");
 
-/** What a REF field to a paragraph's number becomes, or null when it shows anything else or is still right. */
-function refreshed(
-  f: Field,
-  was: ReadonlyMap<string, string>,
-  now: ReadonlyMap<string, string>,
-): string | null {
-  const words = f.instr.trim().split(/\s+/u);
-  if (fieldName(f.instr) !== "REF" || !words.some((w) => /^\\[rnw]$/iu.test(w))) return null;
-  const name = words[1] ?? "";
-  const before = was.get(name);
-  const after = now.get(name);
-  if (before === undefined || after === undefined || before === after) return null;
-  const result = shown(f.result).trim();
-  const bare = (s: string): string => s.replace(/[.)]+$/u, "");
-  if (result === before) return after;
-  return result === bare(before) ? bare(after) : null;
-}
-
 /** The runs of a field's result: those that hold text after its separator and before its end. */
 function resultRuns(n: Named, f: Field): number[] {
   if (f.end < 0) return [];
@@ -96,12 +126,11 @@ function resultRuns(n: Named, f: Field): number[] {
   return out;
 }
 
-export interface RefsDone {
-  /** The paragraphs whose REF fields now show new numbers. */
-  readonly paras: readonly WPara[];
-  readonly splices: readonly XmlSplice[];
-  readonly part: PartName | null;
-  /** The fields a write cannot refresh: a table of contents, page numbers. */
+interface RefsDone {
+  /** What the view blocks whose REF fields now show new numbers were read from. */
+  readonly sources: ReadonlySet<ViewBlock["source"]>;
+  readonly splices: ReadonlyMap<PartName, readonly XmlSplice[]>;
+  /** The fields a write cannot refresh: a table of contents, page numbers, a reference in a form not known. */
   readonly left: readonly string[];
 }
 
@@ -136,18 +165,23 @@ export function withRefs(
   const ids = new RevisionIds(idFloor(draft.doc, floor));
   const r = refreshRefs(base, draft, ids, stamp);
   const notes: ReceiptNote[] = r.left.length === 0 ? [] : [{ note: "fields_left", fields: r.left }];
-  if (r.part === null || r.splices.length === 0) return { ...w, state: draft, notes };
-  const source =
-    viewOf(draft.doc).wdoc.stories.find((s) => s.part === r.part)?.named.t.source ?? "";
-  const sorted = [...r.splices].sort((a, b) => a.from - b.from);
-  const done = replaceParts(draft.doc, [{ part: r.part, text: spliceXml(source, sorted) }]);
+  if (r.splices.size === 0) return { ...w, state: draft, notes };
+  const source = (part: PartName): string =>
+    viewOf(draft.doc).wdoc.stories.find((s) => s.part === part)?.named.t.source ?? "";
+  const done = replaceParts(
+    draft.doc,
+    [...r.splices].map(([part, splices]) => ({
+      part,
+      text: spliceXml(source(part), [...splices].sort((a, b) => a.from - b.from)),
+    })),
+  );
   if (!done.ok) return null;
   const state: DocState = { doc: done.doc, anchors: draft.anchors };
   const bound = bindAnchors(viewOf(draft.doc), draft.anchors);
   const anchors = bound.stories.flatMap((s) =>
     s.story.blocks.flatMap((b, i) => {
       const a = s.anchors[i];
-      return b.source.k === "p" && r.paras.includes(b.source.para) && a !== undefined ? [a] : [];
+      return r.sources.has(b.source) && a !== undefined ? [a] : [];
     }),
   );
   const was = textsOf(base);
@@ -173,51 +207,81 @@ export function withRefs(
     ...w.effect,
     changed,
     revisions: [...w.effect.revisions, ...keys],
-    parts: w.effect.parts.includes(r.part) ? w.effect.parts : [...w.effect.parts, r.part],
+    parts: [...new Set([...w.effect.parts, ...r.splices.keys()])],
   };
   return { effect, perOp, state, notes };
 }
 
-/** The body's REF fields that show a number the write changed, each written as its new number. */
-export function refreshRefs(
+/** The paragraphs of a view block: its own, or those of the control it stands for. */
+function parasIn(source: ViewBlock["source"]): readonly WPara[] {
+  if (source.k === "p") return [source.para];
+  const inside = (blocks: readonly WBlock[]): WPara[] =>
+    blocks.flatMap((b) => (b.k === "p" ? [b] : b.k === "sdt" ? inside(b.blocks) : []));
+  return source.k === "sdt" ? inside(source.sdt.blocks) : [];
+}
+
+/** A field's result taken out and `text` put in, in the look of the result's first run. */
+function resultSplices(
+  n: Named,
+  f: Field,
+  text: string,
+  ids: RevisionIds,
+  stamp: TurnStamp,
+): XmlSplice[] {
+  const runs = resultRuns(n, f);
+  const last = runs.at(-1);
+  if (last === undefined) return [];
+  const w = wAt(n.t, last);
+  const rPr = child(n, runs[0] ?? last, "w:rPr");
+  const range = rPr < 0 ? null : elementRange(n.t, rPr);
+  const props = range === null ? "" : n.t.source.slice(range.from, range.to);
+  const ins = `${openRevision(w, "ins", ids, stamp)}${newRun(w, props, text)}${closeRevision(w, "ins")}`;
+  return runs.map((r) => ({
+    ...elementRange(n.t, r),
+    text: `${deletedRun(n, r, ids, stamp)}${r === last ? ins : ""}`,
+  }));
+}
+
+/** The REF fields of every story that show what the write changed, each written as Word would show it now. */
+function refreshRefs(
   base: DocState,
   draft: DocState,
   ids: RevisionIds,
   stamp: TurnStamp,
 ): RefsDone {
-  const was = labels(base);
-  const now = labels(draft);
+  const was = targets(base);
+  const now = targets(draft);
+  const own = (t: Target | undefined): string | undefined => t?.numbers.at(-1);
+  const renumbered = [...was].some(
+    ([name, t]) => own(t) !== undefined && own(now.get(name)) !== own(t),
+  );
   const view = viewOf(draft.doc);
-  const story = view.wdoc.stories.find((s) => s.scope === "body");
-  const changed = [...was].some(([name, label]) => now.get(name) !== label);
-  if (story === undefined || !changed) return { paras: [], splices: [], part: null, left: [] };
-  const n = story.named;
-  const paras: WPara[] = [];
-  const splices: XmlSplice[] = [];
+  const movedHere = new Set(movedTo(draft).values());
+  const sources = new Set<ViewBlock["source"]>();
+  const splices = new Map<PartName, XmlSplice[]>();
   const left = new Set<string>();
-  const visit = (p: WPara): void => {
-    for (const f of fieldsIn(p.pieces)) {
-      const kind = fieldName(f.instr);
-      if (kind === "TOC" || kind === "PAGEREF")
-        left.add(kind === "TOC" ? "the table of contents" : "page numbers");
-      const text = refreshed(f, was, now);
-      const runs = text === null ? [] : resultRuns(n, f);
-      const last = runs.at(-1);
-      if (text === null || last === undefined) continue;
-      const w = wAt(n.t, last);
-      const rPr = child(n, runs[0] ?? last, "w:rPr");
-      const props =
-        rPr < 0 ? "" : n.t.source.slice(elementRange(n.t, rPr).from, elementRange(n.t, rPr).to);
-      const ins = `${openRevision(w, "ins", ids, stamp)}${newRun(w, props, text)}${closeRevision(w, "ins")}`;
-      for (const r of runs)
-        splices.push({
-          ...elementRange(n.t, r),
-          text: `${deletedRun(n, r, ids, stamp)}${r === last ? ins : ""}`,
-        });
-      if (!paras.includes(p)) paras.push(p);
-    }
-  };
-  for (const b of view.stories.find((s) => s.scope === "body")?.blocks ?? [])
-    if (b.source.k === "p") visit(b.source.para);
-  return { paras, splices, part: story.part, left: [...left] };
+  view.stories.forEach((story, k) => {
+    const n = view.wdoc.stories[k]?.named;
+    if (n === undefined) return;
+    for (const { source } of story.blocks)
+      for (const p of parasIn(source))
+        for (const f of fieldsIn(p.pieces)) {
+          const kind = fieldName(f.instr);
+          const body = story.scope === "body" && source.k === "p";
+          if (renumbered && body && (kind === "TOC" || kind === "PAGEREF"))
+            left.add(kind === "TOC" ? "the table of contents" : "page numbers");
+          const name = f.instr.trim().split(/\s+/u)[1] ?? "";
+          const [a, b] = [was.get(name), now.get(name)];
+          if (kind !== "REF" || a === undefined || b === undefined) continue;
+          const place = { at: p.at, moved: movedHere.has(p.at) };
+          const next = shownNow(f.instr, shown(f.result), a, b, place);
+          if (next === "left") left.add(`the reference "${shown(f.result).trim()}"`);
+          if (next === null || next === "left") continue;
+          const made = resultSplices(n, f, next.text, ids, stamp);
+          if (made.length === 0) continue;
+          splices.set(story.part, [...(splices.get(story.part) ?? []), ...made]);
+          sources.add(source);
+        }
+  });
+  return { sources, splices, left: [...left] };
 }

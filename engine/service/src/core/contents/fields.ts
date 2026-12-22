@@ -92,7 +92,7 @@ function deleted(n: Named, i: number): boolean {
 }
 
 /** The text a paragraph shows between tokens `from` and `to`: its w:t, a w:tab as ⇥. */
-function textBetween(n: Named, from: number, to: number): string {
+export function textBetween(n: Named, from: number, to: number): string {
   let out = "";
   for (let i = from; i < to; i++) {
     if (n.t.kind[i] !== TOKEN.start && n.t.kind[i] !== TOKEN.empty) continue;
