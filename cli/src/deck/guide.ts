@@ -127,7 +127,7 @@ const closing = (made: boolean): readonly GuideLine[] => [
     advice(", but words reversing a state the new state's colour or plain text"),
     fact("; a new table or chart the deck's."),
     advice(
-      " In a deck with slides, new content draws only the deck's kinds of shape, and a new diagram copies the deck's own: copy that slide's file and change its words. Words the request requires on a slide (a warning, a disclaimer) go in its own text or a box the layout places, not a floating box. A new part or slide carries all its siblings carry (a divider, a number, an agenda or contents row); a value it lacks is proposed from theirs and said.",
+      " In a deck with slides, new content draws only the deck's kinds of shape, and a new diagram copies the deck's own: copy that slide's file and change its words. A new part or slide carries all its siblings carry (a divider, a number, an agenda or contents row); a value it lacks is proposed from theirs and said.",
     ),
   ),
   both(
@@ -139,7 +139,7 @@ const closing = (made: boolean): readonly GuideLine[] => [
     fact("deck.md's `footer:` and `slide numbers:` put them on every slide"),
     advice(
       (made ? ". " : "; a new deck takes a footer. ") +
-        "Body text keeps its placeholder's size: fewer words fit it (a table keeps its own). A new line matches its siblings' length, its detail in the notes. A cut or a merge keeps the evidence: a chart or a table stays one, a merged slide's notes are those of every slide merged, whole. A question for the user goes in the reply, never in speaker notes. A chart's categories and labels are the source's own words; a chart's withheld figure is emptied and the chart kept (an empty one says so on its slide; a black box is for words and pictures). A card's figure keeps its unit, `stat: 71%`, and an updated figure the deck's form for its measure",
+        "Body text keeps its placeholder's size: fewer words fit it (a table keeps its own). A new line matches its siblings' length, its detail in the notes. A cut or a merge keeps the evidence: a chart or a table stays one, a merged slide's notes are those of every slide merged, whole. A question for the user goes in the reply, never in speaker notes. A chart's categories and labels are the source's own words; a chart's withheld figure is emptied and the chart kept (an empty one says so on its slide; a black box is for words and pictures). A card's figure keeps its unit, `stat: 71%`",
     ),
     fact("."),
   ),
