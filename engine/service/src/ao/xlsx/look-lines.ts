@@ -11,6 +11,7 @@ import type { ManyLine } from "./many-rules.ts";
 import { mergeWord, mergeWordEdits } from "./merge-line.ts";
 import { isMany } from "./rule-groups.ts";
 import { readRule, type RuleLine } from "./rules.ts";
+import { runParted } from "./run-words.ts";
 import { kindOf } from "./shown.ts";
 import { noneOf, without } from "./taken-off.ts";
 
@@ -67,9 +68,31 @@ function otherWords(at: { readonly sheet: string; readonly line: number }, range
   });
 }
 
+/** Look words typed with no ` · ` between them, and the words they were read as. */
+interface Run {
+  readonly line: number;
+  readonly typed: string;
+  readonly read: readonly string[];
+}
+function runRead(word: string, line: number, runs: Run[]): readonly string[] {
+  const read = runParted(word);
+  if (read === null) return [word];
+  runs.push({ line, typed: word, read });
+  return read;
+}
+/** What the save says of them, once. */
+function runsSaid(runs: readonly Run[]): string[] {
+  const [first] = runs;
+  if (first === undefined) return [];
+  const lines = [...new Set(runs.map((r) => r.line))];
+  const more = lines.length === 1 ? "" : `, and so ${lines.length === 2 ? "is line" : "are lines"} ${lines.slice(1, 6).join(", ")}${lines.length > 6 ? ` and ${lines.length - 6} more` : ""}`;
+  return [`${PATH} line ${first.line}: \`${first.typed}\` is read as \`${first.read.join(" · ")}\`${more}: a look's words are parted by \` · \``];
+}
+
 /** The file's look lines, one read a range: a second line for a range is read into the first. */
-export function linesOf(text: string, into: Pick<Collected, "edits" | "problems">, rules: RuleLine[], many: ManyLine[]): Read[] {
+export function linesOf(text: string, into: Pick<Collected, "edits" | "problems"> & { readonly notes: string[] }, rules: RuleLine[], many: ManyLine[]): Read[] {
   const { problems } = into;
+  const runs: Run[] = [];
   const out: Read[] = [];
   const byKey = new Map<string, number>();
   let sheet: string | null = null;
@@ -105,7 +128,8 @@ export function linesOf(text: string, into: Pick<Collected, "edits" | "problems"
     const ofLines = m[1] === "widths" || m[1] === "heights";
     const range = ofLines ? (m[1] ?? "") : (m[1] ?? "").toUpperCase();
     const said = (m[2] ?? "").split(" · ").map((w) => w.trim()).filter((w) => w !== "");
-    const typed = ofLines ? said : otherWords({ sheet, line: k + 1 }, range, said, into).flatMap(wordsTyped);
+    const parted = ofLines ? said : said.flatMap((w) => runRead(w, k + 1, runs));
+    const typed = ofLines ? said : otherWords({ sheet, line: k + 1 }, range, parted, into).flatMap(wordsTyped);
     if (typed.length === 0 && said.length > 0) continue;
     const words = typed.filter((w) => noneOf(w) === null);
     const none = typed.filter((w) => noneOf(w) !== null);
@@ -124,5 +148,6 @@ export function linesOf(text: string, into: Pick<Collected, "edits" | "problems"
       out.push({ sheet, line: k + 1, lines: [k + 1], range, words, none, text: t });
     }
   }
+  into.notes.push(...runsSaid(runs));
   return out;
 }

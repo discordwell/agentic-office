@@ -37,6 +37,10 @@ export function borderWords(sides: BorderFacts, any: boolean): string[] {
 /** Whether a word is of a border: `border`, `top border`, `bottom border`, with a weight, a colour or neither. */
 export const isBorder = (word: string): boolean => /^(?:(?:top|bottom) )?border(?: |$)/u.test(word);
 
+const WHOLE = new RegExp(`^(?:(?:top|bottom) )?border(?: (?:${BORDER_WEIGHTS.join("|")}))?(?: [0-9A-F]{6})?$`, "u");
+/** Whether a word says a border format.md writes, and nothing beside it. */
+export const isWholeBorder = (word: string): boolean => WHOLE.test(word);
+
 /** The kind of a border's word: the sides it draws; null for another word. */
 export const borderKind = (word: string): string | null =>
   /^(?:(?:top|bottom) )?border(?= |$)/u.exec(word)?.[0] ?? null;
@@ -70,7 +74,7 @@ const SIDES: { readonly [kind: string]: readonly BorderSide[] } = {
 /** The line a border's word asks for, on each side it names; null for a word with a part no line takes. */
 function lineOf(word: string): { readonly sides: readonly BorderSide[]; readonly line: Line } | null {
   const kind = borderKind(word);
-  if (kind === null || borderTyped(word)[0] !== word) return null;
+  if (kind === null || !isWholeBorder(word)) return null;
   const parts = word.slice(kind.length).trim().split(" ");
   const color = parts.find((p) => HEX.test(p)) ?? null;
   return { sides: SIDES[kind] ?? [], line: { weight: parts.find(isWeight) ?? "thin", color } };

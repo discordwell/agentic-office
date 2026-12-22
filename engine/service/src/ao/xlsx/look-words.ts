@@ -97,6 +97,14 @@ const looseTyped = (word: string): string[] | null => {
   return oneTyped(word) ?? (face === null ? read(LOOSE, word) : faced(face));
 };
 
+/** Whether a word is one of a look and of nothing else, as the folder writes it or typed another way; a border's aside. */
+export const isPlainLook = (word: string): boolean =>
+  oneTyped(word) !== null || (SHOWN.test(word) && !/^no |\bborders?\b/iu.test(word));
+/** Whether a word of format.md is one of a look, those that may as well be what cells say with them. */
+export const isLook = (word: string): boolean => isPlainLook(word) || looseTyped(word) !== null;
+/** Whether the words are a face Office has, with or without a size. */
+export const isOfficeFace = (words: string): boolean => OFFICE.test(words);
+
 /** The words a typed one says where a look may be meant or not; the word itself where it is none ao knows. */
 export const plainlyTyped = (word: string): string[] => oneTyped(word) ?? borderTyped(word);
 
@@ -104,6 +112,7 @@ export const plainlyTyped = (word: string): string[] => oneTyped(word) ?? border
 export function wordsTyped(word: string): string[] {
   const one = looseTyped(word);
   if (one !== null) return one;
+  if (isPlainLook(word)) return [word.replace(/^[a-z ]+/iu, (w) => (/^(?:color|fill) /iu.test(w) ? w.slice(0, w.indexOf(" ")).toLowerCase() + w.slice(w.indexOf(" ")) : w.toLowerCase()))];
   const parts = word.split(/\s*[,;+&]\s+|\s+and\s+/iu);
   const all = parts.map((p) => looseTyped(p) ?? (SHOWN.test(p) ? borderTyped(p) : null));
   return parts.length > 1 && all.every((p) => p !== null) ? all.flat() : borderTyped(word);

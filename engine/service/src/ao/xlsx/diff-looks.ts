@@ -212,14 +212,15 @@ export function looksEdits(
   base: LooksLayout,
   text: string,
   model: WorkbookModel,
-): { readonly edits: SheetEdit[]; readonly problems: Problem[] } {
+): { readonly edits: SheetEdit[]; readonly problems: Problem[]; readonly notes: readonly string[] } {
   const problems: Problem[] = [];
   const edits: SheetEdit[] = [];
+  const notes: string[] = [];
   const seen = new Set<string>();
   const rules: RuleLine[] = [];
   const shown = shownLooks(model);
   const many: ManyLine[] = [];
-  const reads = linesOf(text, { edits, problems }, rules, many);
+  const reads = linesOf(text, { edits, problems, notes }, rules, many);
   const names = new Set(model.names.map((n) => n.name.toLowerCase()));
   const now = [...rules, ...rulesOf(base.many, many, problems)].toSorted((a, b) => a.line - b.line);
   ruleEdits(base.rules, now, names, edits, problems);
@@ -312,5 +313,5 @@ export function looksEdits(
         clears.push({ kind: "look", sheet: l.sheet, target: { range, ...props }, from });
     }
   }
-  return { edits: likesNow([...clears, ...edits]), problems };
+  return { edits: likesNow([...clears, ...edits]), problems, notes };
 }
