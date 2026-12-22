@@ -135,6 +135,33 @@ export function inStoryOrder(
   return { wrote: w, expected: e };
 }
 
+/**
+ * The agent's lines and their anchors with each floating object's line right under its paragraph's (`standsOn`), as
+ * the rendering has it: a new line typed between the two is written after the paragraph, which holds the object.
+ */
+export function withObjects(
+  read: { readonly wrote: readonly Shown[]; readonly expected: readonly (string | undefined)[] },
+  standsOn: ReadonlyMap<string, string> = new Map(),
+): { readonly wrote: Shown[]; readonly expected: (string | undefined)[] } {
+  const shown = new Set(read.expected);
+  const holder = (a: string | undefined): string | undefined => {
+    const on = a === undefined ? undefined : standsOn.get(a);
+    return shown.has(on) ? on : undefined;
+  };
+  const under = new Map<string, number[]>();
+  read.expected.forEach((a, i) => {
+    const on = holder(a);
+    if (on !== undefined) under.set(on, [...(under.get(on) ?? []), i]);
+  });
+  const order = read.expected.flatMap((a, i) =>
+    holder(a) === undefined ? [i, ...(under.get(a ?? "") ?? [])] : [],
+  );
+  return {
+    wrote: order.map((i) => read.wrote[i] as Shown),
+    expected: order.map((i) => read.expected[i]),
+  };
+}
+
 /** The faces a line's own spans write, [words]{Calibri 8 pt · colour 7F7F7F}. */
 const spanFaces = (tokens: readonly InlineToken[]): RunLook[] =>
   tokens.flatMap((t) =>

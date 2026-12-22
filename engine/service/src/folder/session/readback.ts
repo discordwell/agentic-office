@@ -44,6 +44,7 @@ import {
   turnedFree,
   unplaced,
   untagged,
+  withObjects,
   type TypedLabels,
 } from "./read-lines.ts";
 
@@ -331,10 +332,9 @@ export function readsAsFolder(
   const wasBy = new Map(
     (before === null ? [] : linesOf(before)).map((l) => [l.anchor, l] as const),
   );
-  const { wrote, expected } = inStoryOrder(
-    typed,
-    anchorsFor(typed, new Set(lines.map((l) => l.anchor)), [...minted]),
-    lines,
+  const { wrote, expected } = withObjects(
+    inStoryOrder(typed, anchorsFor(typed, new Set(lines.map((l) => l.anchor)), [...minted]), lines),
+    rendered.standsOn,
   );
   // A note new with this save is compared by its kind, as the agent's [^N] for it names no note of the base.
   const notes = {

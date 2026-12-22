@@ -135,6 +135,8 @@ export interface FolderSource {
   readonly bookmarks?: readonly string[];
   /** The paragraphs that hold an end of a bookmark. */
   readonly bookmarked?: ReadonlySet<AnchorId>;
+  /** The paragraph each floating object stands in, by the object's anchor, where it shows words. */
+  readonly standsOn?: ReadonlyMap<AnchorId, AnchorId>;
   /** The page count the file keeps (core opc/properties.ts storedPages); absent where it keeps none. */
   readonly pageCount?: number;
   /**
@@ -204,6 +206,7 @@ export function folderSource(
   const rowKeeps = new Set<AnchorId>();
   const captions: AnchorId[] = [];
   const bookmarked = new Set<AnchorId>();
+  const standsOn = new Map<AnchorId, AnchorId>();
   const faces = new Map<AnchorId, RunLook>();
   const markFaces = new Map<AnchorId, MarkFace>();
   const inlines = new Map<AnchorId, readonly InlineToken[]>();
@@ -247,8 +250,15 @@ export function folderSource(
       });
       sections = sectionLines(named, marks, view.stories);
     }
+    // An object comes after its paragraph, whose path its own goes on from.
+    const paragraphs = new Map(
+      p.blocks.flatMap((b, i) => (shown[i]?.source.k === "p" ? [[shown[i].path.join(), b.anchor]] : [])),
+    );
     p.blocks.forEach((b, i) => {
       const source = shown[i]?.source;
+      const holder =
+        source?.k === "object" ? paragraphs.get(shown[i]?.path.slice(0, -1).join() ?? "") : undefined;
+      if (holder !== undefined) standsOn.set(b.anchor, holder);
       if (b.kind === "table" && source?.k === "tbl" && named !== undefined) {
         const pr = child(named, child(named, source.table.at, "w:tblPr"), "w:tblBorders");
         const own = readBorders(named, pr);
@@ -360,6 +370,7 @@ export function folderSource(
     ...(pageCount === null ? {} : { pageCount }),
     ...(bookmarks.length === 0 ? {} : { bookmarks }),
     ...(bookmarked.size === 0 ? {} : { bookmarked }),
+    ...(standsOn.size === 0 ? {} : { standsOn }),
   };
 }
 

@@ -249,8 +249,9 @@ export function widthsOf(wdoc: WDoc, t: TableTarget): number[] {
 }
 
 /**
- * The element a new table at `t` goes beside, and the paragraph it needs: beside a paragraph (newTablePlace), or beside
- * a table, which it would touch, with an empty paragraph between unless the batch puts one there.
+ * The element a new table at `t` goes beside, and the paragraph it needs: beside a paragraph (newTablePlace), a text
+ * box's or a picture's too, or beside a table, which it would touch, with an empty paragraph between unless the batch
+ * puts one there.
  */
 function tableSpot(
   c: Context,
@@ -261,7 +262,8 @@ function tableSpot(
   const s = t.block.source;
   if (s.k === "tbl")
     return found({ element: s.table.at, gap: where === "after" ? "lead" : "trail" });
-  if (s.k !== "p" || t.block.body.k !== "text")
+  const beside = s.k === "object" || (s.k === "p" && t.block.body.k === "text");
+  if (!beside)
     return refuse(
       issue(`ops[${index}].anchor`, `{${t.anchor}} is a ${t.block.kind}`, "a paragraph anchor"),
     );
@@ -365,7 +367,8 @@ export function resolveTableInsert(
   if (kind === "cell") return resolveColumns(c, op, index, id, t);
   if (t.block.source.k === "p" || t.block.source.k === "tbl")
     return resolveTable(c, op, index, id, t);
-  const own = paragraphOf(t);
+  // A text box or a picture on a paragraph of its own, which has no anchor, stands for it.
+  const own = paragraphOf(t) ?? (t.block.source.k === "object" ? t : null);
   if (own !== null) return resolveTable(c, op, index, id, own);
   return refuse(
     issue(

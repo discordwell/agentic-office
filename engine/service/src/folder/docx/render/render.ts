@@ -206,6 +206,7 @@ export function renderFolder(
     ...(src.pageCount === undefined ? {} : { pageCount: src.pageCount }),
     ...(src.bookmarks === undefined ? {} : { bookmarks: src.bookmarks }),
     ...(src.bookmarked === undefined ? {} : { bookmarked: src.bookmarked }),
+    ...(src.standsOn === undefined ? {} : { standsOn: src.standsOn }),
   };
   const pointing = src.pointing === undefined ? {} : { pointing: src.pointing };
   const spans = src.spans === undefined || src.spans.length === 0 ? {} : { spans: src.spans };

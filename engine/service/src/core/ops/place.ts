@@ -19,11 +19,12 @@ export interface Place {
 
 /**
  * Where a new block placed before `t` goes: after the block before it in its container, first in its cell when it
- * starts one, or at the body's start. After a paragraph that shows only a floating picture, the picture's unit
- * stands for it.
+ * starts one, or at the body's start. A paragraph that shows only a floating picture has no anchor: the picture's
+ * unit stands for it, whether the new block goes before it or after it.
  */
 export function placeBefore(t: Target): Found<Place> {
-  const path = t.block.path;
+  const held = t.block.source.k === "object" || t.block.source.k === "sect";
+  const path = held ? t.block.path.slice(0, -1) : t.block.path;
   const j = path.at(-1) ?? 0;
   if (j === 0 && path.length > 1) {
     const cell = anchorAtPath(t, path.slice(0, -1));

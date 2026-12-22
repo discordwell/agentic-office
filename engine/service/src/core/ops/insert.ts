@@ -78,7 +78,7 @@ export interface InsertPlan {
   readonly section?: { readonly sect: number; readonly mark: AnchorId | null };
 }
 
-/** A unit or section mark stands for its paragraph, which must show text for a block to be placed beside it. */
+/** A unit or section mark stands for the paragraph that holds it, by that paragraph's anchor where it shows text. */
 function positionOf(t: Target): Found<{ readonly at: Target; readonly element: number }> {
   const s = t.block.source;
   if (s.k === "row")
@@ -93,20 +93,10 @@ function positionOf(t: Target): Found<{ readonly at: Target; readonly element: n
   if (s.k === "sdt") return found({ at: t, element: s.sdt.at });
   if (s.k === "p") return found({ at: t, element: s.para.at });
   const anchor = anchorAtPath(t, t.block.path.slice(0, -1));
-  // A section break on a paragraph of its own, as a save writes one: the paragraph is the place.
-  if (anchor === null && s.k === "sect") return found({ at: t, element: s.para.at });
+  // On a paragraph of its own, as a cover's text box or a section break a save writes: the paragraph is the place.
   const i = anchor === null ? -1 : t.story.anchors.indexOf(anchor);
   const block = t.story.story.blocks[i];
-  if (anchor === null || block === undefined)
-    return refuse(
-      s.k === "sect"
-        ? { code: "protected_part", anchor: t.anchor, part: "section_properties" }
-        : {
-            code: "opaque_target",
-            anchor: t.anchor,
-            construct: t.block.body.k === "opaque" ? t.block.body.construct : "drawing.floating",
-          },
-    );
+  if (anchor === null || block === undefined) return found({ at: t, element: s.para.at });
   return found({ at: { anchor, story: t.story, index: i, block }, element: s.para.at });
 }
 
