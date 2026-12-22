@@ -4,7 +4,7 @@
 // next, as before a heading kept with its text. The pages are drawn by hand on Letter paper, 612 pt by 792.
 import { afterAll, expect, it } from "vitest";
 import { runAo } from "./cli.ts";
-import { drawnPdf, words } from "./testing/drawn-pdf.ts";
+import { drawnPdf, inAny, widthInAny, words } from "./testing/drawn-pdf.ts";
 import { removeCopies, written } from "./testing/files.ts";
 import { mainXml } from "./testing/word.ts";
 
@@ -63,4 +63,13 @@ it("a page that ended early, before a heading kept with its text, does not widen
   // The first page's text starts 72 pt down and ends 218 pt over its foot.
   expect(m.bottom).toBeGreaterThanOrEqual(66);
   expect(m.bottom).toBeLessThanOrEqual(76);
+}, MS);
+
+it("a line that runs past the others, off the page's edge even, leaves the right margin where justified lines end", async () => {
+  const line = "each of the seams is looked at one by one and then the boat goes down on a calm day again";
+  const justified = Array.from({ length: 9 }, (_, k) => inAny(72, 80 + 14 * k, line, 10.75));
+  const long = inAny(72, 230, "https://example.org/".concat("boats/and/oars/".repeat(7)), 10.75);
+  const end = 72 + widthInAny(line, 10.75);
+  const m = await margins([[...justified, long, ...text(260, "It is all paid.")]]);
+  expect(Math.abs(m.right - (612 - end))).toBeLessThanOrEqual(2);
 }, MS);

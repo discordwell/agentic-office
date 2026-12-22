@@ -89,6 +89,22 @@ function wrapsAt(edge: number, far: number, units: readonly Unit[]): boolean {
   return full.length >= 3 && full.length >= 0.9 * pairs.length && full.some(([line, next]) => roomFor(line, next, far));
 }
 
+/**
+ * Where justified lines end that a few others run past, as a long line of code or an address does, off the page's edge
+ * even: five lines or more, a fifth of the body's, end within a point of each other, `least` across the page or further.
+ * Null where none run past, or for text set ragged.
+ */
+function edgeRunPast(units: readonly Unit[], least: number): number | null {
+  const ends = units
+    .flatMap((u) => (u.k === "text" || u.k === "item" ? u.lines.map((l) => l.rect.x1) : []))
+    .sort((a, b) => b - a);
+  const at = ends.findIndex((end, past) => {
+    const there = ends.filter((x) => Math.abs(x - end) <= 1).length;
+    return end >= least && there >= 5 && there * 5 >= ends.length && past < there;
+  });
+  return at > 0 ? (ends[at] ?? null) : null;
+}
+
 /** Whether a paragraph goes on from a page to the next: the page was full, whatever room is left under it. */
 function runsOver(units: readonly Unit[], page: number): boolean {
   const k = units.findLastIndex((u) => u.page === page);
@@ -136,8 +152,9 @@ export function setupOf(model: PdfModel, units: readonly Unit[]): PageSetup {
   // No glyph stands in the bottom margin: the gap under the lowest is as much as the margin can be.
   const low = Math.max(0, h - Math.max(...all.map((l) => l.rect.bottom)));
   const left = Math.min(...all.map((l) => l.rect.x0));
-  const edge = Math.max(...all.map((l) => l.rect.x1));
-  const right = sideOf(w - edge, left, 6, wrapsAt(edge, w - left, same));
+  const justified = edgeRunPast(same, left + w / 2);
+  const edge = justified ?? Math.max(...all.map((l) => l.rect.x1));
+  const right = sideOf(w - edge, left, 6, justified !== null || wrapsAt(edge, w - left, same));
   const bottom = Math.min(low, bottomOf(same, h, top, 1.5 * Math.max(...same.map(sizeOf))));
   const margins: Margins = {
     ...roomy(top, bottom, h, "top", "bottom", metric),
