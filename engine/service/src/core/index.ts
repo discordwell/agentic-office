@@ -28,7 +28,7 @@ export {
 export { contentsHeld } from "./contents/held.ts";
 export { docxStarter } from "./starters/docx.ts";
 export { dateNames, type DateNames } from "./constructs/date.ts";
-export { LANGUAGES, languageOfProse, languageOfWords, leansTo, SMALL_WORDS } from "./starters/language.ts";
+export { LANGUAGES, languageOfProse, languageOfWords, leansTo, SMALL_WORDS, smallWordHits } from "./starters/language.ts";
 export { otherScript, paperOfLanguage } from "./starters/paper.ts";
 export { pptxStarter } from "./starters/pptx.ts";
 export { docxLike } from "./starters/like.ts";

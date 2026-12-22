@@ -10,6 +10,7 @@ import { answerFindings } from "./word-answers.ts";
 import { countingFindings } from "./word-counting.ts";
 import { errorTextFindings } from "./word-error-text.ts";
 import { wordPages } from "./word-laid.ts";
+import { languageFindings } from "./word-language.ts";
 import { markFindings } from "./word-marks.ts";
 import { markupFindings } from "./word-markup.ts";
 import { pictureFindings } from "./word-pictures.ts";
@@ -30,6 +31,7 @@ const FINDERS: readonly Finder<WordLook>[] = [
   markupFindings,
   pictureFindings,
   typedPageFindings,
+  languageFindings,
 ];
 
 /** The parts of a Word file's check. `old`: the file as it was, null where none is known. */

@@ -28,6 +28,9 @@ const hitsIn = (words: readonly string[]): (readonly [string, number])[] =>
   );
 const wordsOf = (text: string): readonly string[] => text.toLowerCase().match(/\p{L}+/gu) ?? [];
 
+/** How many small words of each language here a text holds, the most first. */
+export const smallWordHits = (text: string): readonly (readonly [string, number])[] => hitsIn(wordsOf(text));
+
 /**
  * The language a text's words are plainly of, as a tag with no region; null where they are few, or as near to
  * another's: at least `least` small words, one word in 7, and a half more than the next language has.
