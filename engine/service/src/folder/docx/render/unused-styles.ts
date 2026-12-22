@@ -3,7 +3,14 @@
 // styles.xml for its table styles.
 import type { ProjectedBlock } from "@agentic-office/contracts";
 import type { StyleGap } from "@agentic-office/contracts/folder";
-import { displayName, styleParaProps, type StyleSheet } from "../../../core/index.ts";
+import {
+  displayName,
+  freshStyles,
+  styleParaProps,
+  type LanguageSlot,
+  type StyleSheet,
+} from "../../../core/index.ts";
+import { lookOf, styleLook, type StyleLook } from "./style-look.ts";
 
 /** At most this many are named; the rest are counted. */
 const NAMED = 24;
@@ -22,6 +29,25 @@ export function unusedParagraphs(
     const unused = s.type === "paragraph" && id !== sheet.defaultParagraph;
     return unused && !used.has(name.toLowerCase()) ? [[id, name] as const] : [];
   });
+}
+
+/**
+ * The look of each paragraph style no line shows, by its name: those no line uses, read into `looks` too, and the
+ * built-in ones the file does not define, as the save that first gives a line one adds it. A row typed for one is
+ * read against that look (diff/styles.ts).
+ */
+export function unseenLooks(
+  sheet: StyleSheet,
+  blocks: readonly ProjectedBlock[],
+  looks: Map<string, StyleLook>,
+  slots: readonly LanguageSlot[],
+): ReadonlyMap<string, StyleLook> {
+  return new Map([
+    ...freshStyles(sheet).map((s) => [s.name, lookOf(s.sheet, s.id)] as const),
+    ...unusedParagraphs(sheet, blocks).map(
+      ([id, name]) => [name, styleLook(looks, sheet, name, id, slots)] as const,
+    ),
+  ]);
 }
 
 /** "[Quote]" for a paragraph style, "table Grid Table 4" for a table style, in the file's order; none when all are used. */

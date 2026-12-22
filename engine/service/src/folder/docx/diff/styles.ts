@@ -21,6 +21,7 @@ import { problem, readOnly } from "./problems.ts";
 import { propertiesOutcome } from "./properties.ts";
 import { changeOf, faceChange, langSlip } from "./style-change.ts";
 import { linesFor, lookKey, sameLine, TWO_LOOKS } from "./style-lines.ts";
+import { waitsIn, type Waits } from "./style-waits.ts";
 
 export const STYLES_FILE = "styles.md";
 
@@ -176,8 +177,6 @@ export const styleSpacing = (base: FolderBase, style: string): Spacing | null =>
 
 const SAID =
   "styles.md changes a style's look only: its font, size, bold and italic as <font> N bold, colour RRGGBB, lang xx-XX, N pt before, N pt after, line N, keep with next, keep lines together, centered, right-aligned or justified, boxed, top rule, bottom rule or left bar (with in RRGGBB), shaded RRGGBB on its line. Keep the rest as it was.";
-const KEPT_BY_NONE = (style: string): string =>
-  `No paragraph the file had keeps the style ${style} through this save, and a new line takes a style's look only once saved, so this line waits for the save after the one that writes the body.`;
 const TWO_LINES = (style: string, line: number): string =>
   `styles.md line ${line} spaces ${style} too, otherwise: a style's lines take one spacing, so write it the same on both.`;
 
@@ -235,6 +234,7 @@ function rowOutcome(
   now: Row | undefined,
   held: AnchorId | null | undefined,
   first: Row | undefined,
+  waits: Waits,
 ): FormatChange | FolderProblem | null {
   const at = { file: STYLES_FILE, line: now?.line ?? row.line };
   const slip = now === undefined ? null : langSlip(row, now);
@@ -248,7 +248,7 @@ function rowOutcome(
     return problem(readOnly(SAID), at, now?.text ?? null, row.text);
   const op = changeOf(row, now, held ?? ("" as AnchorId));
   if (op === null) return null;
-  if (held === null) return problem(readOnly(KEPT_BY_NONE(row.style)), at, now.text, null);
+  if (held === null) return problem(readOnly(waits(row.style)), at, now.text, null);
   if (first === undefined) return { c: "format", anchor: op.anchor, at, ops: [op] };
   return lookKey(first) === lookKey(now)
     ? null
@@ -256,6 +256,7 @@ function rowOutcome(
 }
 
 interface Added {
+  readonly waits: Waits;
   readonly problems: FolderProblem[];
   readonly changes: FormatChange[];
   readonly formats: Into[];
@@ -276,17 +277,17 @@ function through(res: FormatChange, given: Given, style: string, out: Added): vo
 
 /**
  * A line typed for a style no line shows: read against the row the style would have (render/styles.ts unseenRows),
- * it changes the style through the paragraph this save first gives it; with none, or a style the file does not
- * define yet, it waits.
+ * it changes the style through the paragraph this save first gives it; with none, it says what it waits for
+ * (style-waits.ts).
  */
 function unseenOutcome(base: FolderBase, r: Row, given: Given | undefined, out: Added): void {
   const unseen = rowsOf(`\n${base.unseenRows?.get(r.style) ?? ""}`)[0];
   const at = { file: STYLES_FILE, line: r.line };
   if (unseen === undefined || given === undefined) {
-    out.problems.push(problem(readOnly(KEPT_BY_NONE(r.style)), at, r.text, null));
+    out.problems.push(problem(readOnly(out.waits(r.style)), at, r.text, null));
     return;
   }
-  const res = rowOutcome({ ...unseen, line: r.line }, r, given.anchor, undefined);
+  const res = rowOutcome({ ...unseen, line: r.line }, r, given.anchor, undefined, out.waits);
   if (res === null) return;
   if (!("c" in res)) out.problems.push(res);
   else through(res, given, r.style, out);
@@ -325,19 +326,22 @@ function addedRows(
  * this save's body changes delete, restyle or list, which cannot name their style's spacing: the op would land on the
  * style they take, or on no block. A style shows on one line per marker, as Normal on "no marker" and on "-": one op
  * spaces it, through a body line, else a cell's paragraph, as a style only cells use has its line (render/styles.ts).
- * `given`: the paragraph this save first gives each style, which spaces a style no kept paragraph has.
+ * `given`: the paragraph this save first gives each style, which spaces a style no kept paragraph has; `taken`: every
+ * style it gives one, an item of a list or a cell too, whose look waits for the next save.
  */
 export function diffStyles(
   base: FolderBase,
   text: string | undefined,
   touched: ReadonlySet<string> = new Set(),
   given: ReadonlyMap<string, Given> = new Map(),
+  taken: ReadonlySet<string> = new Set(),
 ): StylesDiff {
   const was = base.files.find((f) => f.path === STYLES_FILE)?.text;
   if (was === undefined || text === undefined || text === was) return { changes: [], problems: [] };
   const nowRows = rowsOf(text);
   const spaced = new Map<string, Row>();
-  const out: Added = { problems: [], changes: [], formats: [], rides: [] };
+  const waits = waitsIn(base, taken);
+  const out: Added = { waits, problems: [], changes: [], formats: [], rides: [] };
   const texts = [...base.blocks.values()]
     .flatMap(({ block }) =>
       "text" in block && (block.scope === "body" || inMargin(block)) ? [block] : [],
@@ -357,7 +361,7 @@ export function diffStyles(
     const held = heldOf(texts, row.style, touched);
     const via = held === null ? given.get(row.style) : undefined;
     const anchor = held === null ? (via?.anchor ?? null) : held?.anchor;
-    const res = rowOutcome(row, now, anchor, spaced.get(row.style));
+    const res = rowOutcome(row, now, anchor, spaced.get(row.style), out.waits);
     if (res === null) continue;
     if (!("c" in res)) {
       out.problems.push(res);

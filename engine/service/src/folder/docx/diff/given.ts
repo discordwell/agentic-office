@@ -22,14 +22,17 @@ function givenBy(base: FolderBase, c: FolderChange): (Given & { readonly style: 
     return [{ style: op.style, anchor: op.anchor, at, ...insert }];
   });
   if (c.c !== "inserted") return out;
+  // A header or footer the save makes takes the file's style of that name (core/ops/section-made.ts).
+  const made = c.into === undefined ? undefined : c.into.story.which === "header" ? "Header" : "Footer";
   const styled = new Set(
     ops.flatMap((op) => (op.op === "set_style" || op.op === "set_list" ? [op.anchor] : [])),
   );
   c.blocks.forEach((b, j) => {
     const like = b.like === undefined ? undefined : base.blocks.get(b.like)?.block;
     const anchor = `@${j}` as AnchorId;
-    if (b.text !== undefined && like !== undefined && "style" in like && !styled.has(anchor))
-      out.push({ style: like.style, anchor, at, ...insert });
+    const style = made ?? (like !== undefined && "style" in like ? like.style : undefined);
+    if (b.text !== undefined && style !== undefined && !styled.has(anchor))
+      out.push({ style, anchor, at, ...insert });
   });
   return out;
 }
@@ -50,6 +53,25 @@ function givenStyles(
   for (const { g } of [...all.filter((x) => !x.late), ...all.filter((x) => x.late)])
     if (!out.has(g.style)) out.set(g.style, g);
   return out;
+}
+
+/**
+ * Every style a change of the body may give a paragraph, a table's cell among them: an item of a list takes one of
+ * Word's three list styles, whichever the file has (core/ops/item-style.ts).
+ */
+function takenStyles(changes: readonly FolderChange[]): Set<string> {
+  return new Set(
+    changes.flatMap((c) => {
+      const ops = c.c === "format" ? c.ops : "formats" in c ? (c.formats ?? []) : [];
+      return ops.flatMap((op) =>
+        op.op === "set_style"
+          ? [op.style]
+          : op.op === "set_list" && op.remove !== true
+            ? [op.kind === "number" ? "List Number" : "List Bullet", "List Paragraph"]
+            : [],
+      );
+    }),
+  );
 }
 
 /** The blocks the body's changes delete, restyle or put in a list or out of one. */
@@ -98,9 +120,10 @@ export function readStyles(
 ): Looks {
   const body = out.listed();
   const touched = restyled(body);
+  const taken = takenStyles(body);
   const read = (held: ReadonlySet<string>): StylesDiff => {
     const late = (c: FolderChange): boolean => held.has(places.ofChange(c));
-    const d = diffStyles(base, styles, touched, givenStyles(base, body, late));
+    const d = diffStyles(base, styles, touched, givenStyles(base, body, late), taken);
     for (const r of d.rides ?? []) places.ride(r.at, r.on);
     return d;
   };

@@ -170,6 +170,7 @@ export function renderFolder(
     tableBorders: src.tableBorders,
     ...(sw.voice === undefined ? {} : { voice: sw.voice }),
     ...(src.unused === undefined ? {} : { unused: src.unused }),
+    ...(src.unseen === undefined ? {} : { unseen: src.unseen }),
     faced,
     ...props,
   };

@@ -57,7 +57,7 @@ import { shownLanguages, shownMarks, type Properties } from "./properties.ts";
 import { metricPage, sectionLines, type SectionLines } from "./sections.ts";
 import { lookOf, styleFace, styleLook, type StyleLook } from "./style-look.ts";
 import { sharedSpaces, tableLookWords } from "./table-look.ts";
-import { styleGaps, unusedParagraphs, unusedStyles } from "./unused-styles.ts";
+import { styleGaps, unseenLooks, unusedStyles } from "./unused-styles.ts";
 
 export interface FolderSource {
   readonly header: ProjectionHeader;
@@ -116,6 +116,8 @@ export interface FolderSource {
   readonly equations?: ReadonlyMap<AnchorId, readonly (readonly EquationPart[] | null)[]>;
   /** The paragraph and table styles the file defines that no line uses, where faces show (unused-styles.ts). */
   readonly unused?: readonly string[];
+  /** The look of each paragraph style no line shows, where faces show (unused-styles.ts). */
+  readonly unseen?: ReadonlyMap<string, StyleLook>;
   /** The date pickers a fill takes, with the format each shows its date in. */
   readonly dates?: readonly DateForm[];
   /** Each section's page setup, where faces show (sections.ts). */
@@ -277,10 +279,6 @@ export function folderSource(
   if (header === undefined) throw new Error("a folder needs the body's projection");
   const every = everyChange(shownStories, view.wdoc, header.editAuthor);
   const blocks = stories.flatMap((p) => p.blocks);
-  // A style no line uses has its look read too: a row typed for it changes the style from that (diff/styles.ts).
-  if (withFaces)
-    for (const [id, name] of unusedParagraphs(sheet, [...blocks, ...cells.values()]))
-      styleLook(looks, sheet, name, id, slots);
   const language = shownLanguages(doc);
   const marked = language === undefined ? undefined : shownMarks(doc);
   const pageCount = storedPages(doc);
@@ -320,6 +318,7 @@ export function folderSource(
           spans,
           copies,
           unused: unusedStyles(sheet, [...blocks, ...cells.values()]),
+          unseen: unseenLooks(sheet, [...blocks, ...cells.values()], looks, slots),
           contents: contentsShown(doc),
         }
       : {}),

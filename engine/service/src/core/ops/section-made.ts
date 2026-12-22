@@ -9,6 +9,7 @@ import { mintForOp } from "../anchors/mint.ts";
 import { markupAt } from "../constructs/xml.ts";
 import { nextPartName, relationshipsOf, XML_DECLARATION } from "../opc/index.ts";
 import type { Definition } from "../styles/define.ts";
+import type { StyleSheet } from "../styles/index.ts";
 import { partsAt, setupOf, type Named } from "../wml/index.ts";
 import type { HdrFtr } from "./section-own.ts";
 import type { Context } from "./targets.ts";
@@ -29,6 +30,14 @@ const ML = "application/vnd.openxmlformats-officedocument.wordprocessingml";
 const whichOf = (s: NewStory): HdrFtr => (s.which === "header" ? "hdr" : "ftr");
 const kindOf = (s: NewStory): MadeStory["kind"] => (s.pages === "first" ? "first" : "default");
 
+/** Word's own Header or Footer style, as a file that defines none is given it, for text `across` twentieths wide. */
+export function marginStyleXml(sheet: StyleSheet, id: "Header" | "Footer", across: number): string {
+  const normal = sheet.defaultParagraph;
+  const base = normal === null ? "" : `<w:basedOn w:val="${normal}"/>`;
+  const tabs = `<w:tabs><w:tab w:val="center" w:pos="${Math.round(across / 2)}"/><w:tab w:val="right" w:pos="${across}"/></w:tabs>`;
+  return `<w:style w:type="paragraph" w:styleId="${id}"><w:name w:val="${id.toLowerCase()}"/>${base}<w:uiPriority w:val="99"/><w:unhideWhenUsed/><w:pPr>${tabs}<w:spacing w:after="0" w:line="240" w:lineRule="auto"/></w:pPr></w:style>`;
+}
+
 /**
  * The id of the file's Header or Footer style, by Word's built-in name, or one `defines` adds as Word defines it: on
  * the default paragraph style, no space after, single lines, centre and right tab stops at the middle and the right
@@ -40,16 +49,8 @@ function styleOf(c: Context, which: HdrFtr, across: number, defines: Definition[
     if (s.type === "paragraph" && (s.name?.toLowerCase() === name || id.toLowerCase() === name))
       return id;
   const id = which === "hdr" ? "Header" : "Footer";
-  if (!defines.some((d) => d.k === "style" && d.id === id)) {
-    const normal = c.wdoc.sheet.defaultParagraph;
-    const base = normal === null ? "" : `<w:basedOn w:val="${normal}"/>`;
-    const tabs = `<w:tabs><w:tab w:val="center" w:pos="${Math.round(across / 2)}"/><w:tab w:val="right" w:pos="${across}"/></w:tabs>`;
-    defines.push({
-      k: "style",
-      id,
-      xml: `<w:style w:type="paragraph" w:styleId="${id}"><w:name w:val="${name}"/>${base}<w:uiPriority w:val="99"/><w:unhideWhenUsed/><w:pPr>${tabs}<w:spacing w:after="0" w:line="240" w:lineRule="auto"/></w:pPr></w:style>`,
-    });
-  }
+  if (!defines.some((d) => d.k === "style" && d.id === id))
+    defines.push({ k: "style", id, xml: marginStyleXml(c.wdoc.sheet, id, across) });
   return id;
 }
 

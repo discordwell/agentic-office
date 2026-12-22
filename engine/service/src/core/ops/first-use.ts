@@ -51,17 +51,20 @@ function alignOf(p: ParaProps): "left" | "center" | "right" | "justify" {
   return p.align === "both" || p.align === "distribute" ? "justify" : "left";
 }
 
+/** The sheet with the style `id` defined as `xml` writes it. */
+export function withStyle(sheet: StyleSheet, id: string, xml: string): StyleSheet {
+  const parsed = tokenizeXml(`<w:styles xmlns:w="${W}">${xml}</w:styles>`);
+  if (!parsed.ok) return sheet;
+  const def = readStyles(nameElements(parsed.tokens)).byId.get(id);
+  return def === undefined ? sheet : { ...sheet, byId: new Map([...sheet.byId, [id, def]]) };
+}
+
 /** The sheet with built-in style `s` defined as the write will add it, in `hand`'s look when given. */
-export function withBuiltin(
+export const withBuiltin = (
   sheet: StyleSheet,
   s: BuiltinStyle,
   hand: HandLook | null = null,
-): StyleSheet {
-  const parsed = tokenizeXml(`<w:styles xmlns:w="${W}">${builtinXml(sheet, s, hand)}</w:styles>`);
-  if (!parsed.ok) return sheet;
-  const def = readStyles(nameElements(parsed.tokens)).byId.get(s.id);
-  return def === undefined ? sheet : { ...sheet, byId: new Map([...sheet.byId, [s.id, def]]) };
-}
+): StyleSheet => withStyle(sheet, s.id, builtinXml(sheet, s, hand));
 
 const colourOf = (p: RunProps): string | null =>
   p.color === undefined || p.color === "auto" || p.color === "000000" ? null : p.color;

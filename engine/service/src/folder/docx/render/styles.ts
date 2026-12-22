@@ -26,6 +26,8 @@ export interface StylesFacts {
   readonly properties?: Properties;
   /** The styles the file defines that no line uses (unused-styles.ts). */
   readonly unused?: readonly string[];
+  /** The look of each paragraph style no line shows (unused-styles.ts). */
+  readonly unseen?: ReadonlyMap<string, StyleLook>;
 }
 
 /** "Set by hand" names at most this many lines, then how many more. */
@@ -109,14 +111,15 @@ function tagRows(lines: readonly TextBlock[], facts: StylesFacts): string[] {
  * against it (diff/styles.ts), as against a shown row.
  */
 export function unseenRows(facts: StylesFacts): ReadonlyMap<string, string> {
-  const out = new Map<string, string>();
-  for (const name of facts.unused ?? []) {
-    const style = /^\[(.+)\]$/u.exec(name)?.[1];
-    const look = style === undefined ? undefined : facts.looks.get(style);
-    if (style === undefined || look === undefined) continue;
-    out.set(style, `${pad(`[${style}]`)}${lookWords(look, facts.voice === "ao").join(" · ")}`);
-  }
-  return out;
+  return new Map(
+    [...(facts.unseen ?? [])].map(
+      ([style, look]) =>
+        [
+          style,
+          `${pad(`[${style}]`)}${lookWords(look, facts.voice === "ao").join(" · ")}`,
+        ] as const,
+    ),
+  );
 }
 
 /** A header's or footer's paragraph: its style is the file's as a body line's is, and a save spaces it so. */
