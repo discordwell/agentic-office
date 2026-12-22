@@ -1,6 +1,6 @@
 // The hooks of the plugin's second form: each document of the folder a request works in is copied before the work, and
 // the turn does not end, once, before what ao check finds in those that changed is said. The hooks are the plugin's own,
-// with ao run from source through a stand-in launcher.
+// with the built ao through a stand-in launcher.
 import { spawnSync } from "node:child_process";
 import { chmodSync, copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, truncateSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -18,7 +18,7 @@ import { wordFile } from "./testing/word.ts";
 import { builtAo } from "./testing/built.ts";
 
 const HOOKS = join(import.meta.dirname, "../../plugin-check/hooks");
-/** Each stop starts ao from source twice. */
+/** Each stop starts ao twice. */
 const SLOW = 240_000;
 let root = "";
 let work = "";
@@ -35,7 +35,7 @@ const HEAD = para("Plots to let");
 /** A Word file with this body written at `path`, as a script would. */
 const write = (path: string, body: string, head: string = HEAD): void => copyFileSync(wordFile("Lettings.docx", body, head), path);
 
-const envOf = (): NodeJS.ProcessEnv => ({ PATH: process.env["PATH"] ?? "", HOME: join(root, "home"), TMPDIR: join(root, "t"), AO_DATA: join(root, "data"), AO_LIMIT_S: "110" });
+const envOf = (): NodeJS.ProcessEnv => ({ PATH: process.env["PATH"] ?? "", HOME: join(root, "home"), TMPDIR: join(root, "t"), AO_DATA: join(root, "data"), AO_LIMIT_S: "110", NODE_COMPILE_CACHE: process.env["NODE_COMPILE_CACHE"] ?? "" });
 interface Ran {
   readonly exit: number | null;
   readonly text: string;
@@ -52,7 +52,7 @@ const MAYBE_OTHERS = "Some of this may be somebody else's change: leave that as 
 const TABLE_GONE = `- the text: the table "Plot Rent North 240" after "The orchard is let by the season to one grower,…" is gone.`;
 const HEAD_GONE = `- the file: the header "Plots to let" is gone.`;
 
-/** The launcher of the plugin: ao from source, or none kept yet. */
+/** The launcher of the plugin: the built ao, or none kept yet. */
 function launcher(kept: boolean): void {
   const at = join(root, "plugin/skills/office/scripts/ao");
   writeFileSync(at, kept ? `#!/bin/sh\nexec "${process.execPath}" "${builtAo()}" "$@"\n` : "#!/bin/sh\nexit 3\n");
