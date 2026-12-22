@@ -288,10 +288,33 @@ const formatted = new WeakMap<
   WeakMap<OpenDocument, { base: AnchorMap; draft: AnchorMap; out: AnchorId[] | null }>
 >();
 
+/** Each table of a draft, by its anchor, with how many of its story's other blocks of `kept` stand above it. */
+function tablePlaces(state: DocState, kept: ReadonlySet<AnchorId>): Map<AnchorId, number> {
+  const out = new Map<AnchorId, number>();
+  for (const s of bindAnchors(viewOf(state.doc), state.anchors).stories) {
+    let above = 0;
+    s.story.blocks.forEach((b, i) => {
+      const anchor = s.anchors[i];
+      if (anchor === undefined || b.path.length !== 1) return;
+      if (b.kind === "table") out.set(anchor, above);
+      else if (kept.has(anchor)) above++;
+    });
+  }
+  return out;
+}
+
+/** The tables a write moved whole (ops/table-move.ts): of every block that keeps its anchor, only they change place. */
+function movedTables(base: DocState, draft: DocState): AnchorId[] {
+  const now = new Set(draft.anchors.entries.map((e) => e.anchor));
+  const kept = new Set(base.anchors.entries.flatMap((e) => (now.has(e.anchor) ? [e.anchor] : [])));
+  const was = tablePlaces(base, kept);
+  return [...tablePlaces(draft, kept)].flatMap(([a, n]) => (was.has(a) && was.get(a) !== n ? [a] : []));
+}
+
 /**
- * The blocks outside the comments whose formatting alone differs between two drafts, by the compare engine, each
- * by its anchor in `draft`. null when the compare refuses one of them. `engine`: blocks whose only write is the
- * engine's own keep (SetParagraph.rule), which are no change of the agent's.
+ * The blocks outside the comments whose formatting alone differs between two drafts, by the compare engine, and the
+ * tables moved whole, each by its anchor in `draft`. null when the compare refuses one of them. `engine`: blocks whose
+ * only write is the engine's own keep (SetParagraph.rule), which are no change of the agent's.
  */
 export function formattedBlocks(
   base: DocState,
@@ -314,8 +337,9 @@ function comparedFormat(base: DocState, draft: DocState): AnchorId[] | null {
         const anchor = c.after?.anchor ?? null;
         return c.kind === "formatted" && c.scope !== "cmt" && anchor !== null ? [anchor] : [];
       });
-  byDraft.set(draft.doc, { base: base.anchors, draft: draft.anchors, out });
-  return out;
+  const all = out === null ? null : [...new Set([...out, ...movedTables(base, draft)])];
+  byDraft.set(draft.doc, { base: base.anchors, draft: draft.anchors, out: all });
+  return all;
 }
 
 /** A block whose kind alone changed with its style: its text reads as it did. */

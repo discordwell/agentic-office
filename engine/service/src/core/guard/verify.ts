@@ -142,7 +142,9 @@ function expectations(
   // A made story is one empty paragraph.
   for (const m of effect.made ?? []) out.set(m.anchor, { k: "inserted", text: key("") });
   for (const c of effect.changed) out.set(c.anchor, { k: "changed", text: key(c.after) });
-  for (const i of effect.inserted) out.set(i.anchor, { k: "inserted", text: key(i.text) });
+  // A block moved whole reads as it did where it stood.
+  for (const i of effect.inserted)
+    if (i.moved !== true) out.set(i.anchor, { k: "inserted", text: key(i.text) });
   const deleted = new Set(effect.deleted.map((d) => d.anchor));
   for (const a of [...deleted, ...under(before, deleted)]) out.set(a, { k: "deleted" });
   for (const f of effect.formatted) {

@@ -24,7 +24,7 @@ import {
   tagOf,
   withoutWords,
 } from "../docx/diff/index.ts";
-import { HEADER_FOOTER_FILE } from "../docx/parse/file.ts";
+import { HEADER_FOOTER_FILE, NOTES_FILE } from "../docx/parse/file.ts";
 import { SECTION_LINE } from "../docx/parse/line.ts";
 import { TABLE_LOOK } from "../docx/parse/table-words.ts";
 import { clauseNumber } from "../../core/styles/typed-numbers.ts";
@@ -116,24 +116,27 @@ export function anchorsFor(
 
 /**
  * The agent's lines and their anchors with header-footer.md's in the order the rendering lays its stories out, headers
- * first: a header or footer the save made goes where its part falls among the stories, wherever its line was typed.
+ * first: a header or footer the save made goes where its part falls among the stories, wherever its line was typed. So
+ * do notes.md's: a note stands there as its mark stands among the document's, wherever a table that moved took it.
  */
 export function inStoryOrder(
   wrote: readonly Shown[],
   expected: readonly (string | undefined)[],
   drawn: readonly Shown[],
 ): { readonly wrote: Shown[]; readonly expected: (string | undefined)[] } {
-  const slots = wrote.flatMap((l, i) => (l.at.file === HEADER_FOOTER_FILE ? [i] : []));
   const at = new Map<string, number>(drawn.map((l, k) => [l.anchor, k]));
   const place = (i: number): number => at.get(expected[i] ?? "") ?? Number.MAX_SAFE_INTEGER;
-  const sorted = [...slots].sort((a, b) => place(a) - place(b) || a - b);
   const w = [...wrote];
   const e = [...expected];
-  slots.forEach((slot, j) => {
-    const from = sorted[j] ?? slot;
-    w[slot] = wrote[from] as Shown;
-    e[slot] = expected[from];
-  });
+  for (const file of [HEADER_FOOTER_FILE, NOTES_FILE]) {
+    const slots = wrote.flatMap((l, i) => (l.at.file === file ? [i] : []));
+    const sorted = [...slots].sort((a, b) => place(a) - place(b) || a - b);
+    slots.forEach((slot, j) => {
+      const from = sorted[j] ?? slot;
+      w[slot] = wrote[from] as Shown;
+      e[slot] = expected[from];
+    });
+  }
   return { wrote: w, expected: e };
 }
 

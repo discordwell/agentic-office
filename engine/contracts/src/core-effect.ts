@@ -68,6 +68,8 @@ export interface OpEffect {
     readonly firstIn?: AnchorId;
     /** A new note's block: with afterAnchor null, it goes last in this story. */
     readonly into?: "fn" | "en";
+    /** The block is the file's own, moved here with every block under it, each keeping its anchor. */
+    readonly moved?: true;
   }[];
   readonly deleted: readonly {
     readonly op: OpId;

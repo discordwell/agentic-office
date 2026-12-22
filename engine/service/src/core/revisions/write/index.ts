@@ -50,4 +50,6 @@ export {
   type RowOptions,
   type RunItem,
 } from "./tables.ts";
+export { heldByRuns } from "./own-runs.ts";
+export { tableCopy } from "./table-copy.ts";
 export { tableInsertion, type CellFinish, type TableLook } from "./table-insertion.ts";

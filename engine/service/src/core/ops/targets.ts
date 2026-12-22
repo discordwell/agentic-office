@@ -49,7 +49,10 @@ export interface Context {
   readonly ownTable?: string;
   /** ApplyContext.words: a typed tool's call, whose refusals name tools and fields. */
   readonly words?: "tools";
-  /** Changes are tracked, so one inside the author's own pending move is recorded there (closedMove). */
+  /**
+   * Changes are tracked, so one inside the author's own pending move is recorded there (closedMove), and a table moved
+   * whole is copied (table-move.ts).
+   */
   readonly tracked?: boolean;
   /** The batch's operations, which a heading style's first look reads together (first-look.ts). */
   readonly batch?: readonly DocOp[];

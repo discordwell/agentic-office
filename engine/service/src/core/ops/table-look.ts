@@ -289,7 +289,7 @@ function sameFill(fills: readonly (string | null | undefined)[]): string | null 
  * table, the paragraph is split as Insert Table splits it, and a paragraph holding its mark follows the table.
  * "lead": before a paragraph that follows a table, an empty inserted paragraph goes before the new table. "trail":
  * before a table, an empty inserted paragraph goes after the new table; so it does after a paragraph whose own mark is
- * pending as inserted, since a split leaves that mark's paragraph behind once the insertion is rejected.
+ * pending as inserted or moved there, since a split leaves that mark's paragraph behind once that is rejected.
  */
 export type TableGap = "none" | "split" | "lead" | "trail";
 
@@ -315,7 +315,8 @@ export function newTablePlace(
   const at = siblings.indexOf(p);
   const beside = siblings[where === "after" ? at + 1 : at - 1];
   const table = beside !== undefined && n.name[beside] === "w:tbl";
-  const added = t.block.source.k === "p" && t.block.source.para.mark?.kind === "ins";
+  const mark = t.block.source.k === "p" ? t.block.source.para.mark?.kind : undefined;
+  const added = mark === "ins" || mark === "moveTo";
   if (where === "after" && table && added) return found("trail");
   if (where === "after") return found(beside === undefined || table ? "split" : "none");
   return found(table ? "lead" : "none");

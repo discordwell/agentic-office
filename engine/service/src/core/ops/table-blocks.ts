@@ -10,8 +10,13 @@ const issue = (path: string, problem: string, expected: string): RefusalReason =
   issues: [{ path, problem, expected, didYouMean: null }],
 });
 
+/** True when the block is a table of the file, moved whole (NewBlock.moved without words). */
+export const isMovedTable = (b: NewBlock): boolean =>
+  b.moved === true && b.text === undefined && b.cells === undefined && b.rows === undefined;
+
 /** True when the block is a row, a column or a table rather than a paragraph. */
-export const isTableBlock = (b: NewBlock): boolean => b.cells !== undefined || b.rows !== undefined;
+export const isTableBlock = (b: NewBlock): boolean =>
+  b.cells !== undefined || b.rows !== undefined || isMovedTable(b);
 
 /**
  * Each block has exactly one of text, cells and rows, of the kind its anchor takes: `cells` at a row or cell anchor,
@@ -24,6 +29,7 @@ export function blocksProblem(
   literal?: boolean,
 ): RefusalReason | null {
   const cells = kind === "row" || kind === "cell";
+  if (!cells && op.blocks.length === 1 && op.blocks.every(isMovedTable)) return null;
   const want = cells ? "cells" : op.blocks.some((b) => b.rows !== undefined) ? "rows" : "text";
   for (const [k, b] of op.blocks.entries()) {
     const path = `ops[${index}].blocks[${k}]`;

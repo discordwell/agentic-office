@@ -33,7 +33,7 @@ const source = (n: Named, el: number): string => {
 };
 
 /** A cell's properties with its revision marks left out, as markup. */
-function cellProps(n: Named, tc: number): string {
+export function cellProps(n: Named, tc: number): string {
   const tcPr = children(n, tc).find((c) => n.name[c] === "w:tcPr");
   if (tcPr === undefined) return "";
   return children(n, tcPr)
@@ -201,11 +201,11 @@ export function heightXml(w: { readonly el: (local: string) => string }, h: RowH
 }
 
 /** The row properties a new row copies, its marks left out and its header flag and height as asked. */
-function rowProps(
+export function rowProps(
   n: Named,
   tr: number,
-  header: boolean | undefined,
-  height: RowHeight | null | undefined,
+  header?: boolean,
+  height?: RowHeight | null,
 ): string {
   const trPr = children(n, tr).find((c) => n.name[c] === "w:trPr");
   const kept =

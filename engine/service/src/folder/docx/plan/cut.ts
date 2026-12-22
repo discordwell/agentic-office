@@ -41,7 +41,8 @@ export type Cut =
   | "comment"
   | "review"
   | "restored"
-  | "own";
+  | "own"
+  | "moves";
 
 /**
  * The batches' order. A new list's start, a line's cleared formatting and a style's spacing go in a batch of their own,
@@ -71,7 +72,8 @@ export type Cut =
  * a cell paragraph's own words are a format of the same paragraph and go over it: before the text, so a row or column
  * the save adds copies a cell that has it and one the save deletes is still there to take it; where changes are
  * tracked, after it, since a paragraph added at a cell's end takes over the last one's properties, a tracked change of
- * them not (diff/looks.ts).
+ * them not (diff/looks.ts). A table moved whole goes last, with every edit of it, and of the lines it goes beside, made
+ * where it stood: tracked, its copy reads as they leave it.
  */
 export const CUTS: readonly Cut[] = [
   "revert",
@@ -99,6 +101,7 @@ export const CUTS: readonly Cut[] = [
   "review",
   "restored",
   "own",
+  "moves",
 ];
 
 const CUT_OF: { readonly [K in DocOp["op"]]: Cut } = {

@@ -333,9 +333,16 @@ function appliedReport(f: SaveFacts, r: Extract<SaveResult, { outcome: "applied"
   };
 }
 
+/** The lines a table moved whole left: its own and its rows'. */
+const leftBy = (f: SaveFacts, table: AnchorId): AnchorId[] =>
+  [...f.base.blocks].flatMap(([a, { block: b }]) =>
+    a === table || (b.kind === "row" && b.table === table) ? [a] : [],
+  );
+
 /**
  * The changes not saved with a refused line, by their lines, with the styles.md lines that wait with them; a
- * deletion by its anchors. The refused line of an insert holds back the lines it goes in with.
+ * deletion by its anchors, and a table's move by both. The refused line of an insert holds back the lines it goes in
+ * with.
  */
 function heldOf(f: SaveFacts, outcomes: readonly ChangeOutcome[]): Held[] {
   return outcomes.flatMap((o): Held[] => {
@@ -344,7 +351,8 @@ function heldOf(f: SaveFacts, outcomes: readonly ChangeOutcome[]): Held[] {
     if (o.state === "refused" && c.c !== "inserted") return [];
     if (c.c === "deleted") return [{ deleted: c.anchors }];
     const own = c.c === "inserted" ? c.at : [lineOf(c)];
-    return [{ lines: "rows" in c ? [...own, ...(c.rows ?? [])] : own }];
+    const lines = { lines: "rows" in c ? [...own, ...(c.rows ?? [])] : own };
+    return c.c === "moved" ? [lines, { deleted: leftBy(f, c.anchor) }] : [lines];
   });
 }
 

@@ -34,6 +34,7 @@ import { movedLine, movedWhole, unfactedAs } from "./moved-line.ts";
 import { problem, spacer, tableShape, type Refusal } from "./problems.ts";
 import { replacements, replaceTable, type Beside } from "./replace.ts";
 import { diffTable } from "./rows.ts";
+import { moveTable } from "./table-moved.ts";
 import { diffNested, isNested, nestedLines, tableRuns, type RunAt } from "./nested.ts";
 import { keepOf, rowsKeep } from "./table-keep.ts";
 import { newTable, tableFields } from "./new-cells.ts";
@@ -235,10 +236,11 @@ class SeqWalk {
       // A table moved whole keeps its own keep, which its line shows; a new or reshaped one is kept (table-keep.ts).
       const last = r.rows.at(-1);
       const moved = this.seq.entries[r.first]?.relocated !== undefined;
-      const end = last === undefined ? to : this.seq.entries.indexOf(last) + 1;
+      let end = last === undefined ? to : this.seq.entries.indexOf(last) + 1;
+      while (end < to && isNested(this.seq.entries[end] as Entry)) end++;
       const keep = moved ? {} : keepOf(this.seq.entries, end, r.rows.length);
       const head = this.seq.entries[r.first];
-      const apart = r.table === null || beside !== undefined ? this.apart(r.first, end) : {};
+      const apart = r.table === null || moved || beside !== undefined ? this.apart(r.first, end) : {};
       if (beside !== undefined) {
         const own = head?.base?.block.kind === "table" ? head : undefined;
         const fields = { ...keep, ...apart };
@@ -251,6 +253,7 @@ class SeqWalk {
         const changed = this.out.since(before);
         const kept = rowsKeep(this.view, this.seq.group, r, head, changed, this.seq.attach);
         if (kept !== null) this.out.keeps.push(kept);
+        if (moved) moveTable(this.view, this.seq, this.parts.separators, r, end, apart, this.out);
         continue;
       }
       const line = newTableLine(head, r.rows, this.out);

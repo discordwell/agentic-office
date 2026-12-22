@@ -222,6 +222,8 @@ function placeInserted(
       continue;
     }
     const kind = ins.kind ?? "paragraph";
+    const own = ins.moved === true ? takenOut(find, ins.anchor) : null;
+    if (own !== null) lastAt.delete(`after|${ins.anchor}`);
     const at = ins.firstIn === undefined ? `after|${ins.afterAnchor ?? ""}` : `in|${ins.firstIn}`;
     const prior = lastAt.get(at);
     const run =
@@ -234,9 +236,9 @@ function placeInserted(
       lastAt.set(place, ins.anchor);
       ends.set(ins.anchor, place);
     }
-    if (prior !== undefined) insertAfter(trees, find, prior, ins.anchor, kind);
-    else if (ins.firstIn !== undefined) insertFirstIn(find, ins.firstIn, ins.anchor, kind);
-    else insertAfter(trees, find, ins.afterAnchor, ins.anchor, kind);
+    if (prior !== undefined) insertAfter(trees, find, prior, ins.anchor, kind, own);
+    else if (ins.firstIn !== undefined) insertFirstIn(find, ins.firstIn, ins.anchor, kind, own);
+    else insertAfter(trees, find, ins.afterAnchor, ins.anchor, kind, own);
   }
 }
 
@@ -252,21 +254,37 @@ function takeBreak(
     throw new AnchorMapMismatch(`the section break {${mark}} goes to {${to}}: one is not in the map`);
   held.children.splice(held.children.indexOf(hit.node), 1);
   if (alone) {
-    insertAfter(trees, find, to, mark, "section_mark");
+    insertAfter(trees, find, to, mark, "section_mark", null);
     return;
   }
   onto.node.children.push(hit.node);
   onto.tree.parent.set(hit.node, onto.node);
 }
 
-/** A new block first in block `into`. */
-function insertFirstIn(find: Find, into: AnchorId, anchor: AnchorId, kind: BlockKind): void {
+/** A block moved whole, taken with all under it out of the place it stood at. */
+function takenOut(find: Find, anchor: AnchorId): Node {
+  const hit = find(anchor);
+  const up = hit?.tree.parent.get(hit.node);
+  if (hit === null || up === undefined)
+    throw new AnchorMapMismatch(`moved {${anchor}} is no block the map holds`);
+  up.children.splice(up.children.indexOf(hit.node), 1);
+  return hit.node;
+}
+
+/** A new block first in block `into`, or `own`, one moved there. */
+function insertFirstIn(
+  find: Find,
+  into: AnchorId,
+  anchor: AnchorId,
+  kind: BlockKind,
+  own: Node | null,
+): void {
   const hit = find(into);
   if (hit === null || hit.node.entry === null)
     throw new AnchorMapMismatch(
       `inserted {${anchor}} goes into {${into}}, which the map does not hold`,
     );
-  const fresh: Node = {
+  const fresh: Node = own ?? {
     entry: { anchor, scope: hit.node.entry.scope, path: [], kind },
     children: [],
   };
@@ -301,12 +319,13 @@ function insertAfter(
   after: AnchorId | null,
   anchor: AnchorId,
   kind: BlockKind,
+  own: Node | null,
 ): void {
   const placed = (scope: StoryScope): AnchorEntry => ({ anchor, scope, path: [], kind });
   if (after === null) {
     const body = trees.get("body");
     if (body === undefined) return;
-    const fresh = freshNode(body, placed("body"));
+    const fresh = own ?? freshNode(body, placed("body"));
     body.root.children.unshift(fresh);
     body.parent.set(fresh, body.root);
     return;
@@ -329,7 +348,7 @@ function insertAfter(
   }
   if (up === undefined) return;
   const scope = hit.node.entry.scope;
-  const fresh = freshNode(hit.tree, placed(scope));
+  const fresh = own ?? freshNode(hit.tree, placed(scope));
   up.children.splice(up.children.indexOf(node) + 1, 0, fresh);
   hit.tree.parent.set(fresh, up);
 }

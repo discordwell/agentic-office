@@ -44,13 +44,24 @@ export function drawnAsCopies(
     .map((l) => l.anchor);
 }
 
-/** The tables the save deleted, a replaced one's line the agent kept: its new table is drawn instead. */
-export const replacedTables = (read: ReadDoc): AnchorId[] =>
-  read.changes.flatMap((c) =>
-    c.c === "deleted"
-      ? c.anchors.filter((a) => read.doc.base.blocks.get(a)?.block.kind === "table")
-      : [],
+/** Table `t` of the base and the tables in its cells. */
+function withInner(base: FolderBase, t: AnchorId): AnchorId[] {
+  const rows = [...base.blocks.values()].flatMap(({ block: b }) =>
+    b.kind === "row" && b.table === t ? [b] : [],
   );
+  const inner = rows
+    .flatMap((r) => r.cells.flat())
+    .filter((a) => base.blocks.get(a)?.block.kind === "table");
+  return [t, ...inner.flatMap((a) => withInner(base, a))];
+}
+
+/** The tables the save deleted, a replaced or copied one's line the agent kept: its new table is drawn instead. */
+export const replacedTables = (read: ReadDoc): AnchorId[] =>
+  read.changes.flatMap((c) => {
+    if (c.c === "moved") return c.copied === true ? withInner(read.doc.base, c.anchor) : [];
+    const gone = c.c === "deleted" ? c.anchors : [];
+    return gone.filter((a) => read.doc.base.blocks.get(a)?.block.kind === "table");
+  });
 
 /**
  * The body's empty last paragraph, and the empty one between two tables, that the agent deleted and the save kept

@@ -69,3 +69,27 @@ it("keeps a held move of a table in the file it went to only, and the next save 
   expect(saved.exit, saved.text).toBe(0);
   expect(saved.text).not.toContain("stands on");
 });
+
+it("holds a table moved under a new line that is refused, and the next save writes both", async () => {
+  const file = wordFile("Tide log.docx", body);
+  expect((await runAo(["open", file], {})).exit).toBe(0);
+  const files = bodyFiles(file);
+  const [first, last] = [join(`${file}.ao`, files[0] ?? ""), join(`${file}.ao`, files.at(-1) ?? "")];
+  const lines = readFileSync(last, "utf8").split("\n");
+  const cut = lines.splice(lines.findIndex((l) => l.includes("⟦table")), 3);
+  const anchor = cut[0]?.slice(0, 8) ?? "";
+  writeFileSync(last, lines.join("\n"));
+  const rest = readFileSync(first, "utf8").replace("Entry 100 of the log", "Entry 100 of the first log");
+  writeFileSync(first, `[No Such] Ask at the slip.\n${cut.join("\n")}\n${rest}`);
+  const held = await runAo(["save", file], {});
+  expect(held.text).toContain('no paragraph style "No Such"');
+  expect(held.text).toContain('"the log" → "the first log"');
+  expect(held.text).toMatch(/they go in with a line named above: \S+ line 2$/mu);
+  expect(held.text).toContain(`the 3 lines of ${files.at(-1)} you took out, left out of your files`);
+  expect(holding(file, anchor)).toEqual([files[0]]);
+  writeFileSync(first, readFileSync(first, "utf8").replace("[No Such] ", ""));
+  const saved = await runAo(["save", file], {});
+  expect(saved.exit, saved.text).toBe(0);
+  expect(saved.text).toContain("line 2: moved the table here from line 83");
+  expect(holding(file, anchor)).toEqual([bodyFiles(file)[0]]);
+});

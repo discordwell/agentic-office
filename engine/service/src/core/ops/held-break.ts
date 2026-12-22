@@ -50,8 +50,9 @@ export const showsAlone = (
   b: { readonly text: string; readonly section?: unknown } | undefined,
 ): boolean => b === undefined || b.section !== undefined || b.text === "";
 
-type Placed = Extract<Plan, { readonly k: "insert" | "table" }>;
-const isPlaced = (p: Plan): p is Placed => p.k === "insert" || p.k === "table";
+type Placed = Extract<Plan, { readonly k: "insert" | "table" | "tablemove" }>;
+const isPlaced = (p: Plan): p is Placed =>
+  p.k === "insert" || p.k === "table" || p.k === "tablemove";
 
 /** Whether two inserts go to one place: beside one block, and on one side of the break it holds. */
 export const samePlace = (p: Placed, q: Plan): q is Placed =>
@@ -66,7 +67,7 @@ export const lastTakes = (plans: readonly Plan[]): Plan[] =>
     if (!isPlaced(p) || p.holds === undefined) return p;
     const { holds, ...rest } = p;
     if (plans.slice(k + 1).some((q) => samePlace(p, q))) return rest;
-    return p.k === "table" ? { ...p, gap: "split" as const } : p;
+    return p.k === "insert" ? p : { ...p, gap: "split" as const };
   });
 
 /** The break's section properties, as the batch has them by now, taken out of the paragraph `at` that holds them. */

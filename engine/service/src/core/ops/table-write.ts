@@ -6,6 +6,7 @@
 import type { AnchorId, BlockKind, MarkSpan, OpId } from "@agentic-office/types";
 import { mintForOp } from "../anchors/mint.ts";
 import {
+  afterMoved,
   cellInsertion,
   endsContainer,
   newParagraphs,
@@ -28,7 +29,8 @@ import { formatFor, runsOf } from "./marked.ts";
 import type { GridRow } from "./table-grid.ts";
 import { cellProps, gridMarkup } from "./table-props.ts";
 import type { TableFormatPlan } from "./table-format.ts";
-import type { ColumnsPlan, RowsPlan, TableInsertPlan, TablePlan } from "./table-insert.ts";
+import type { ColumnsPlan, RowsPlan, TablePlan } from "./table-insert.ts";
+import type { TableMovePlan } from "./table-move.ts";
 import { cellLooks, rowCellLook, wordsIn, wordsLike } from "./table-cells.ts";
 import { newWidth, resized, sized, type Placed, type Sized } from "./table-widths.ts";
 import { smallest, withBreak } from "./held-break.ts";
@@ -245,6 +247,52 @@ function writeColumns(w: Writer, n: Named, splices: XmlSplice[], plan: ColumnsPl
 const endsBody = (n: Named, p: number): boolean =>
   n.name[n.t.parent[p] ?? -1] === "w:body" && endsContainer(n, p);
 
+/**
+ * A table's markup put at its spot, with the paragraphs it asks for beside it and the section break it stands before
+ * (table-spot.ts). `mint`: the operation's anchors; `table`: declares the table, at the place given, and hands back its
+ * anchor. `tight`: rows each of an exact height, as a sheet of labels has, under which there can be no room for even the
+ * smallest line.
+ */
+export function placeTable(
+  w: Writer,
+  n: Named,
+  splices: XmlSplice[],
+  plan: TablePlan | TableMovePlan,
+  xml: string,
+  tight: boolean,
+  mint: () => AnchorId,
+  table: (place: Place) => AnchorId,
+): void {
+  const { element: at, holds } = plan;
+  const asked = (side: "before" | "after"): boolean => plan.apart === side || plan.apart === "both";
+  const empty = (): string => newParagraphs(n, at, [null], [""], w.ids, w.ctx.stamp);
+  const lead = plan.gap === "lead" || asked("before") ? empty() : "";
+  const last = endsBody(n, at) ? smallest(wAt(n.t, at), tight) : at;
+  const split =
+    plan.gap === "split" && holds === undefined
+      ? newParagraphs(n, at, [last], [""], w.ids, w.ctx.stamp, at)
+      : plan.gap === "trail" || asked("after")
+        ? empty()
+        : "";
+  if (plan.gap === "split") markFor(w, plan.part, at, "ins", plan.op);
+  let place = plan.place;
+  if (lead !== "") {
+    const gap = mint();
+    declare(w, plan.op, gap, "paragraph", place);
+    place = { after: gap, into: null };
+  }
+  const anchor = table(place);
+  const after = split === "" ? anchor : mint();
+  if (split !== "") declare(w, plan.op, after, "paragraph", { after: anchor, into: null });
+  const blocks = `${lead}${xml}${split}`;
+  const text =
+    holds === undefined
+      ? blocks
+      : withBreak(w, { n, splices }, { ...plan, holds }, [blocks], after, true);
+  const to = plan.where === "before" ? (n.t.start[at] ?? 0) : afterMoved(n, at);
+  splices.push({ from: to, to, text });
+}
+
 /** A new table, with the paragraph its gap asks for (table-look.ts newTablePlace) beside it. */
 function writeTable(w: Writer, n: Named, splices: XmlSplice[], plan: TablePlan): void {
   const mint = minter(w, plan.op);
@@ -264,42 +312,17 @@ function writeTable(w: Writer, n: Named, splices: XmlSplice[], plan: TablePlan):
     plan.fills ?? [],
     plan.copies,
   );
-  const at = plan.element;
-  const asked = (side: "before" | "after"): boolean => plan.apart === side || plan.apart === "both";
-  const empty = (): string => newParagraphs(n, at, [null], [""], w.ids, w.ctx.stamp);
-  const lead = plan.gap === "lead" || asked("before") ? empty() : "";
-  // Under rows each of an exact height, as a sheet of labels has, there can be no room for even the smallest line.
   const tight = plan.look.heights?.every((h) => h?.rule === "exact") === true;
-  const last = endsBody(n, at) ? smallest(wAt(n.t, at), tight) : at;
-  const { holds } = plan;
-  const split =
-    plan.gap === "split" && holds === undefined
-      ? newParagraphs(n, at, [last], [""], w.ids, w.ctx.stamp, at)
-      : plan.gap === "trail" || asked("after")
-        ? empty()
-        : "";
-  if (plan.gap === "split") markFor(w, plan.part, at, "ins", plan.op);
-  let place = plan.place;
-  if (lead !== "") {
-    const gap = mint();
-    declare(w, plan.op, gap, "paragraph", place);
-    place = { after: gap, into: null };
-  }
-  const table = mint();
-  declare(w, plan.op, table, "table", place);
-  for (const texts of plan.rows) {
-    const row = mint();
-    declare(w, plan.op, row, "row", { after: null, into: table });
-    declareCells(w, plan.op, mint, row, texts);
-  }
-  const after = split === "" ? table : mint();
-  if (split !== "") declare(w, plan.op, after, "paragraph", { after: table, into: null });
-  const blocks = `${lead}${s.text}${split}`;
-  const text =
-    holds === undefined
-      ? blocks
-      : withBreak(w, { n, splices }, { ...plan, holds }, [blocks], after, true);
-  splices.push({ ...s, text });
+  placeTable(w, n, splices, plan, s.text, tight, mint, (place) => {
+    const table = mint();
+    declare(w, plan.op, table, "table", place);
+    for (const texts of plan.rows) {
+      const row = mint();
+      declare(w, plan.op, row, "row", { after: null, into: table });
+      declareCells(w, plan.op, mint, row, texts);
+    }
+    return table;
+  });
 }
 
 /**
@@ -330,7 +353,11 @@ export function writeTableFormat(w: Writer, wdoc: WDoc, plan: TableFormatPlan): 
 }
 
 /** A row, column or table insertion: its splices in its part, and what it declares. */
-export function writeTableInsert(w: Writer, wdoc: WDoc, plan: TableInsertPlan): void {
+export function writeTableInsert(
+  w: Writer,
+  wdoc: WDoc,
+  plan: RowsPlan | ColumnsPlan | TablePlan,
+): void {
   if (plan.k === "rows") {
     writeRows(w, wdoc, plan);
     return;

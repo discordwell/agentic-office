@@ -96,19 +96,22 @@ function changedAnchors(base: DocState, draft: DocState): AnchorId[] | null {
           .map((x) => x.anchor);
   }
   // A block the compare reads as leaving one place and reaching another with its anchor and text the same only moved
-  // in its alignment: a table moved whole past it, which the receipts name, and no operation moves a block.
-  const left = new Map(
-    out.list.changes.flatMap((c) => {
-      const a = c.before?.anchor ?? null;
-      return c.kind === "deleted" && a !== null ? [[a, c.before?.text] as const] : [];
-    }),
-  );
+  // in its alignment: a table moved whole past it, which the receipts name, or a line moved that reads much as it does.
+  // No operation moves any other block.
+  const pairs = out.list.changes.filter((c) => c.before?.anchor !== c.after?.anchor);
+  const left = new Map(pairs.flatMap((c) => (c.before?.anchor ? [[c.before.anchor, c.before.text]] : [])));
   const moved = new Set(
-    out.list.changes.flatMap((c) => {
+    pairs.flatMap((c) => {
       const a = c.after?.anchor ?? null;
-      return c.kind === "inserted" && a !== null && left.get(a) === c.after?.text ? [a] : [];
+      return a !== null && left.get(a) === c.after?.text ? [a] : [];
     }),
   );
+  // So does a table, whose rows and cells no change lists; its paragraphs are compared above.
+  const tables = out.list.unwritable.filter((u) => u.kind === "table_structure");
+  const gone = new Set(tables.flatMap((u) => (u.after === null ? [u.before] : [])));
+  for (const u of tables)
+    if (u.before === null && u.after !== null && gone.has(u.after) && !left.has(u.after))
+      moved.add(u.after);
   const anchors = [
     ...out.list.changes
       .filter((c) => c.scope !== "cmt")

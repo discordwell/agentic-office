@@ -1,5 +1,5 @@
 // The lines of a sequence in file order, each with the base block its anchor names, and the anchor checks.
-import type { FolderLine, FolderNote, FolderProblem } from "@agentic-office/contracts/folder";
+import type { FolderLine, FolderNote, FolderProblem, LineAt } from "@agentic-office/contracts/folder";
 import {
   nearestIssued,
   type AnchorId,
@@ -45,7 +45,7 @@ export interface Entry {
   away?: boolean;
   /** The look words read off the line (looks.ts). */
   look?: LineLook;
-  /** A line of a table moved whole: the unmoved paragraph its new table goes beside (replace.ts). */
+  /** A line of a table moved whole: the unmoved paragraph it goes beside (table-moved.ts), or its new table (replace.ts). */
   relocated?: { readonly after: AnchorId | null; readonly before: AnchorId | null };
   /** A header-footer.md line of a header or footer its section draws none of, which the save makes (made.ts). */
   made?: NewPlace;
@@ -103,6 +103,8 @@ export interface Seq {
 export interface Sink {
   readonly problems: FolderProblem[];
   readonly notes: FolderNote[];
+  /** Lines saved together or not at all. */
+  readonly joined: (readonly LineAt[])[];
 }
 
 /**

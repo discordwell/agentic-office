@@ -316,7 +316,7 @@ export function planBatch(c: Context, ops: readonly Numbered[], ctx: ApplyContex
   const both = mixed(ops);
   if (both !== null) return { ok: false, reason: both, index: null };
   const resolved: Plan[] = [];
-  const batch = { ...c, batch: ops.map((n) => n.op) };
+  const batch = { ...c, batch: ops.map((n) => n.op), tracked: ctx.mode === "tracked" };
   for (const [index, n] of ops.entries()) {
     const issues = opIssues(n.op, index);
     if (issues.length > 0) return { ok: false, reason: { code: "invalid_input", issues }, index };

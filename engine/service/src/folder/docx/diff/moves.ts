@@ -11,6 +11,7 @@ import { problem } from "./problems.ts";
 import { isNested } from "./nested.ts";
 import type { Entry, Seq, Sink } from "./seq.ts";
 import { spineOf } from "./spine.ts";
+import { movedTables } from "./table-moved.ts";
 
 /**
  * Why an insert cannot rebuild this block where the agent moved its line, or null when it can: a paragraph, list item
@@ -99,62 +100,6 @@ const asNewLine = (line: Anchored, links: boolean): string | null =>
     ? lineText({ ...line, anchor: "new", meta: line.meta.filter((m) => !FACTS.has(m)) })
     : null;
 
-const tableOf = (e: Entry | undefined): AnchorId | null => {
-  const b = e?.base?.block;
-  return b === undefined ? null : b.kind === "table" ? b.anchor : b.kind === "row" ? b.table : null;
-};
-
-/**
- * The unmoved line at k, or with `walk` the nearest one above k, when it is a paragraph of the body, which a moved
- * table's new table can go after or before: lines moved between it and the table go after it too, in their order.
- */
-function still(seq: Seq, spine: ReadonlySet<number>, k: number, walk: boolean): AnchorId | null {
-  for (let j = k; j >= 0 && j < seq.entries.length; j--) {
-    if (!spine.has(j)) {
-      if (walk) continue;
-      return null;
-    }
-    const b = seq.entries[j]?.base;
-    return b !== null && b !== undefined && "text" in b.block && b.block.inCell === null
-      ? b.anchor
-      : null;
-  }
-  return null;
-}
-
-/**
- * Each table whose lines moved whole: its line first, then its rows and new rows only, all off the spine, with an
- * unmoved paragraph before or after them, past moved lines, beside which its new table goes.
- */
-function movedTables(
-  seq: Seq,
-  spine: ReadonlySet<number>,
-): Map<AnchorId, NonNullable<Entry["relocated"]>> {
-  const out = new Map<AnchorId, NonNullable<Entry["relocated"]>>();
-  // A table in a cell moves only with its row (nested.ts): never as a table of its own.
-  const off = seq.entries.flatMap((e, k) =>
-    spine.has(k) || e.refused || isNested(e) ? [] : [tableOf(e)],
-  );
-  for (const t of new Set(off)) {
-    if (t === null) continue;
-    const ks = seq.entries.flatMap((e, k) => (tableOf(e) === t ? [k] : []));
-    const first = ks[0] ?? -1;
-    let end = ks.at(-1) ?? -1;
-    while (seq.entries[end + 1]?.line.kind === "row" && seq.entries[end + 1]?.base === null) end++;
-    const whole =
-      seq.entries[first]?.base?.block.kind === "table" &&
-      ks.every((k) => !spine.has(k) && seq.entries[k]?.refused === false) &&
-      seq.entries
-        .slice(first, end + 1)
-        .every((e) => tableOf(e) === t || (e.base === null && e.line.kind === "row"));
-    const after = still(seq, spine, first - 1, true);
-    const before = still(seq, spine, end + 1, false);
-    if (whole && (after !== null || before !== null))
-      out.set(t, after !== null ? { after, before: null } : { after: null, before });
-  }
-  return out;
-}
-
 /**
  * A row line moved among its own table's lines, which a new row like it at its place and the old row deleted rebuild
  * (diff/row-new.ts): the nearest line above it that keeps its block is its table's or one of its rows.
@@ -213,11 +158,20 @@ export function checkSpine(view: BaseView, seq: Seq, out: Sink): void {
     return holds || rebuildable(view, e) !== null;
   };
   const spine = new Set(spineOf(pairs, fixed).map(([, k]) => k));
-  const tables = movedTables(seq, spine);
+  const tables = movedTables(view, seq, spine);
   seq.entries.forEach((e, k) => {
     if (e.base === null || e.refused || spine.has(k)) return;
-    const t = tableOf(e);
-    const moved = t === null ? undefined : tables.get(t);
+    const moved = tables.get(e);
+    if (moved !== undefined && "why" in moved) {
+      e.refused = true;
+      e.away = true;
+      if (moved.lines[0] !== e) return;
+      out.joined.push(moved.lines.map((x) => x.line.at));
+      const back = backAfter(view, seq, e, e.base, spine);
+      const said = `{${e.base.anchor}} was moved: it is now after ${after(seq, k)}. With changes tracked a save puts a copy of the table here and deletes it there, and ${moved.why}: put its lines back ${back}, or save the move in a save without --track.`;
+      out.problems.push(problem({ code: "moved", capability: "move", said }, e.line.at, lineText(e.line), null));
+      return;
+    }
     if (moved !== undefined) {
       e.relocated = moved;
       return;

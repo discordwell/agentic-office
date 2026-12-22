@@ -722,6 +722,14 @@ function changeLines(f: LineFacts, c: FolderChange, k: number): ChangeLine[] {
       });
     }
     case "moved":
-      return [];
+      return [
+        {
+          k: "op",
+          at: c.at,
+          anchor: c.anchor,
+          words: `moved the table here from line ${c.from.line}${c.copied === true ? ", an insertion here and a deletion there" : ""}`,
+          landed: null,
+        },
+      ];
   }
 }

@@ -44,17 +44,25 @@ const closing = (n: Named, el: number): string => tokenText(n.t, n.t.pair[el] ??
 const MOVING = new Set(["REF", "PAGEREF", "NOTEREF", "DOCPROPERTY", "MERGEFIELD", "DATE"]);
 const movesWithWords = (instr: string): boolean => MOVING.has(fieldName(instr));
 
-/** Whether a piece is words a run holds, or none of the paragraph's: a comment's end, or what a change takes out. */
-function held(p: Piece): boolean {
-  if (p.k === "link") return p.children.every(held);
+/**
+ * Whether a piece is words a run holds, or none of the paragraph's: a comment's end, or what a change takes out. Words
+ * no line shows are `hidden`'s to take.
+ */
+function held(p: Piece, hidden: boolean): boolean {
+  const all = (xs: readonly Piece[]): boolean => xs.every((x) => held(x, hidden));
+  if (p.k === "link") return all(p.children);
   if (p.k === "mark" || ("revs" in p && removes(p.revs))) return true;
   if (p.k === "field")
-    return p.box === undefined && p.end >= 0 && movesWithWords(p.instr) && p.result.every(held);
-  return (p.k === "text" || p.k === "tab" || p.k === "break") && p.props.vanish !== true;
+    return p.box === undefined && p.end >= 0 && movesWithWords(p.instr) && all(p.result);
+  return (p.k === "text" || p.k === "tab" || p.k === "break") && (hidden || p.props.vanish !== true);
 }
 
-/** Whether a paragraph's shown words are all text, tabs, line breaks and such fields, which its runs alone hold. */
-export const heldByRuns = (para: WPara): boolean => para.pieces.every(held);
+/**
+ * Whether a paragraph's shown words are all text, tabs, line breaks and such fields, which its runs alone hold.
+ * `hidden`: words set hidden count as such too.
+ */
+export const heldByRuns = (para: WPara, hidden = false): boolean =>
+  para.pieces.every((p) => held(p, hidden));
 
 /** A run without its pending look change; "" for one that holds no words. */
 function ownRun(n: Named, run: number): string {

@@ -170,7 +170,8 @@ export interface NewBlock {
   readonly copy?: true;
   /**
    * With `copy`: the paragraph `like` names, moved here, `text` its words as they are. Its own runs hold them, so each
-   * word keeps its look, one no line shows too.
+   * word keeps its look, one no line shows too. Alone with `like`: the table `like` names goes here whole. Direct, it is
+   * the file's own table; tracked, a copy of it, and the batch deletes the table where it stood.
    */
   readonly moved?: true;
   /**

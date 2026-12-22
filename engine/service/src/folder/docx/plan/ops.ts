@@ -260,9 +260,21 @@ export function opsOf(
       return rowsOps(base, c, kept, index);
     case "format":
       return [...c.ops];
-    case "moved":
-      // The diff writes a move as a deletion and an insertion; move_blocks waits until both arms can send it.
-      return [];
+    case "moved": {
+      const anchor = c.after ?? c.before;
+      if (anchor === null) return [];
+      const apart = c.apart === undefined ? {} : { apart: c.apart };
+      const gone = { anchor: c.anchor, expect: expectOf(base, c.anchor) };
+      return [
+        {
+          op: "insert_blocks",
+          where: c.after === null ? "before" : "after",
+          anchor,
+          blocks: [{ like: c.anchor, moved: true, ...apart }],
+        },
+        ...(c.copied === true ? [{ op: "delete_blocks" as const, targets: [gone] }] : []),
+      ];
+    }
   }
 }
 

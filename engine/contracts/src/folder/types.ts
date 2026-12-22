@@ -283,11 +283,18 @@ export type FolderChange =
       readonly beside?: { readonly base: number; readonly where: "before" | "after" };
     }
   | {
+      /** A table moved whole with its lines: `at` its own line. */
       readonly c: "moved";
       readonly anchor: AnchorId;
       readonly at: LineAt;
-      readonly wasAfter: AnchorId | null;
-      readonly nowAfter: AnchorId | null;
+      readonly from: LineAt;
+      readonly after: AnchorId | null;
+      readonly before: AnchorId | null;
+      /** A new line this save writes that it goes beside, in place of `after` and `before`. */
+      readonly beside?: { readonly at: LineAt; readonly where: "before" | "after" };
+      readonly apart?: NonNullable<NewBlock["apart"]>;
+      /** Its changes stay tracked: a copy goes in, and the table is deleted where it stood. */
+      readonly copied?: true;
     }
   | {
       readonly c: "format";

@@ -25,12 +25,17 @@ const removed = (n: Named, el: number): XmlSplice => ({ ...elementRange(n.t, el)
  * table goes the body still ends with a paragraph, as Word's body does (ECMA-376 Part 1, 17.2.2); none elsewhere. Its
  * mark is an insertion, so the tracked draft shows it new and the direct draft, accepting it, plain.
  */
-function lastParagraph(w: Writer, n: Named, t: TableTarget, op: OpId): XmlSplice[] {
-  const tbl = t.grid.w.at;
-  if (n.name[n.t.parent[tbl] ?? -1] !== "w:body" || t.grid.anchor === null) return [];
+export function lastParagraph(
+  w: Writer,
+  n: Named,
+  tbl: number,
+  anchor: AnchorId,
+  op: OpId,
+): XmlSplice[] {
+  if (n.name[n.t.parent[tbl] ?? -1] !== "w:body") return [];
   const after = children(n, n.t.parent[tbl] ?? -1).filter((c) => c > tbl);
   if (after.some((c) => n.name[c] !== "w:sectPr")) return [];
-  w.effect.inserted.push({ op, anchor: minter(w, op)(), afterAnchor: t.grid.anchor, text: "" });
+  w.effect.inserted.push({ op, anchor: minter(w, op)(), afterAnchor: anchor, text: "" });
   const at = elementRange(n.t, tbl).to;
   const x = wAt(n.t, tbl);
   const ins = markRevision(x, "ins", w.ids, w.ctx.stamp);
@@ -93,7 +98,8 @@ function writeRowDrop(
 ): void {
   const own = ownBy(w.ctx.stamp);
   const mine = (r: GridRow): boolean => r.w.mark?.kind === "ins" && own(r.w.mark);
-  if (d.whole) splices.push(...lastParagraph(w, n, d.t, op));
+  const table = d.t.grid.anchor;
+  if (d.whole) splices.push(...lastParagraph(w, n, d.t.grid.w.at, table, op));
   // A table this turn inserted, every row of it going, goes whole: a table holds at least one row.
   if (d.whole && d.t.grid.rows.every(mine)) splices.push(removed(n, d.t.grid.w.at));
   else

@@ -34,7 +34,7 @@ export interface FolderPlan {
 function writesTo(c: FolderChange, keep: TableKeep): boolean {
   if ("table" in c) return c.table === keep.table;
   if (c.c === "deleted") return c.anchors.some((a) => keep.blocks.has(a));
-  return c.c !== "inserted" && keep.blocks.has(c.anchor);
+  return c.c !== "inserted" && c.c !== "moved" && keep.blocks.has(c.anchor);
 }
 
 /** Each keep by the change it goes with: its new row's, else the first that writes to its table. */
@@ -59,6 +59,21 @@ function rowTables(c: FolderChange, base: FolderBase): AnchorId[] {
     const b = base.blocks.get(a)?.block;
     return b?.kind === "row" ? [b.table] : [];
   });
+}
+
+/** A table moved beside a line this save writes, with the pending anchor of that line's block for its place. */
+function placedBeside(c: FolderChange, changes: readonly FolderChange[]): FolderChange {
+  if (c.c !== "moved" || c.beside === undefined) return c;
+  const { at: { file, line }, where } = c.beside;
+  for (const [k, x] of changes.entries()) {
+    const at = x.c === "inserted" ? x.at.findIndex((l) => l.file === file && l.line === line) : -1;
+    if (x.c !== "inserted" || at < 0) continue;
+    // A new table's lines are its rows', one block.
+    const j = x.blocks.length === 1 ? 0 : at;
+    const anchor = `@${k}.${j}` as AnchorId;
+    return where === "after" ? { ...c, after: anchor, before: null } : { ...c, before: anchor };
+  }
+  return c;
 }
 
 /** Each table's column edits: how many, and the places of the columns deleted. */
@@ -107,7 +122,7 @@ export function planFolder(
   const spaced = new Map<number, Cut>();
   changes.forEach((c, k) => {
     const keep = keptAt.get(k);
-    const one = decided.changes[k] ?? c;
+    const one = placedBeside(decided.changes[k] ?? c, changes);
     const own = opsOf(decided.base, one, saved, revertable, k, keep?.row === c, columns.gone);
     const rows = rowTables(c, base).some((t) => columns.count.has(t));
     // A line put back reverts what the turn wrote to it: no keep goes with that.
@@ -121,6 +136,7 @@ export function planFolder(
       if (c.c === "column" && ((columns.count.get(c.table) ?? 0) > 1 || both.has(c.table)))
         alone.add(ops.length);
       if (rows && cutOf(op) === "text") spaced.set(ops.length, "rows");
+      if (c.c === "moved") spaced.set(ops.length, "moves");
       const cells = c.c === "format" && op.op === "set_paragraph" && op.rule !== true && c.cells;
       if (cells) spaced.set(ops.length, cells === "first" ? "spaced" : "spacedLast");
       if (c.c === "format" && c.first === true) spaced.set(ops.length, "make");

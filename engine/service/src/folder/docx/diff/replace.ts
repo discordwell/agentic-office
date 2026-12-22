@@ -43,7 +43,7 @@ function carried(look: Entry["look"]): {
   };
 }
 
-/** Each table this save replaces, with where its new table goes: one moved whole (moves.ts), or one reshaped in place. */
+/** Each table this save replaces, its rows of another shape, with where its new table goes: its place, or its lines'. */
 export function replacements(
   view: BaseView,
   seq: Seq,
@@ -53,11 +53,11 @@ export function replacements(
     runs.flatMap((r) => {
       const moved = seq.entries[r.first]?.relocated;
       const beside =
-        moved ??
-        (r.table !== null && reshaped(view, seq.group, r)
-          ? besideOf(view, seq.group, r.table)
-          : null);
-      return r.table === null || beside === null ? [] : [[r.table, beside] as const];
+        r.table !== null && reshaped(view, seq.group, r)
+          ? (moved ?? besideOf(view, seq.group, r.table))
+          : null;
+      const nowhere = beside === null || (beside.after === null && beside.before === null);
+      return r.table === null || nowhere ? [] : [[r.table, beside] as const];
     }),
   );
 }

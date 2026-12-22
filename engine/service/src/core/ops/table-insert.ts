@@ -10,10 +10,11 @@ import { columnProblem, columnTexts } from "./table-column.ts";
 import { shownRows, tableTarget, type GridRow, type TableTarget } from "./table-grid.ts";
 import { pendingIn, shapesIn, spanOf } from "./table-guard.ts";
 import type { Definition } from "../styles/define.ts";
-import { heldBreak, type HeldBreak } from "./held-break.ts";
-import { lookOf, newTablePlace, type TableGap } from "./table-look.ts";
+import { lookOf } from "./table-look.ts";
 import { lined } from "./table-lined.ts";
-import { tableBlockProblem } from "./table-blocks.ts";
+import { isMovedTable, tableBlockProblem } from "./table-blocks.ts";
+import { resolveTableMove, type TableMovePlan } from "./table-move.ts";
+import { tableSpot, type TableSpot } from "./table-spot.ts";
 import { fitsOnPage } from "./table-keep.ts";
 import { textAt } from "./table-page.ts";
 import { rowShapes, spread, type PlannedRow } from "./table-rows.ts";
@@ -51,28 +52,21 @@ export interface ColumnsPlan extends Base {
   readonly grid: readonly number[];
 }
 /** A new table beside a paragraph. */
-export interface TablePlan extends Base {
+export interface TablePlan extends Base, TableSpot {
   readonly k: "table";
   readonly target: Target;
-  readonly element: number;
   readonly rows: readonly (readonly string[])[];
   /** Each cell's marked spans, row by row. */
   readonly marks?: readonly (readonly MarkSpan[])[];
   /** Each cell's fill, row by row, as NewBlock.fills. */
   readonly fills?: readonly (string | null)[];
   readonly look: TableLook;
-  readonly place: Place;
-  readonly gap: TableGap;
-  /** The section break its place's paragraph holds, which goes to a paragraph after the table (held-break.ts). */
-  readonly holds?: HeldBreak;
-  /** The empty paragraphs the insert asked for beside it (NewBlock.apart), as well as `gap`'s. */
-  readonly apart?: NonNullable<NewBlock["apart"]>;
   /** What the receipt says of the new table's look. */
   readonly notes: readonly ReceiptNote[];
   /** A built-in table style it names, added untracked. */
   readonly defines?: readonly Definition[];
 }
-export type TableInsertPlan = RowsPlan | ColumnsPlan | TablePlan;
+export type TableInsertPlan = RowsPlan | ColumnsPlan | TablePlan | TableMovePlan;
 
 const issue = (path: string, problem: string, expected: string): RefusalReason => ({
   code: "invalid_input",
@@ -263,29 +257,6 @@ export function widthsOf(wdoc: WDoc, t: TableTarget): number[] {
   return n === undefined ? [] : gridWidths(n, t.grid.w.at);
 }
 
-/**
- * The element a new table at `t` goes beside, and the paragraph it needs: beside a paragraph (newTablePlace), a text
- * box's or a picture's too, or beside a table, which it would touch, with an empty paragraph between unless the batch
- * puts one there.
- */
-function tableSpot(
-  c: Context,
-  t: Target,
-  where: "before" | "after",
-  index: number,
-): Found<{ readonly element: number; readonly gap: TableGap }> {
-  const s = t.block.source;
-  if (s.k === "tbl")
-    return found({ element: s.table.at, gap: where === "after" ? "lead" : "trail" });
-  const beside = s.k === "object" || (s.k === "p" && t.block.body.k === "text");
-  if (!beside)
-    return refuse(
-      issue(`ops[${index}].anchor`, `{${t.anchor}} is a ${t.block.kind}`, "a paragraph anchor"),
-    );
-  const gap = newTablePlace(c, t, s.para.at, where);
-  return gap.ok ? found({ element: s.para.at, gap: gap.value }) : gap;
-}
-
 function resolveTable(
   c: Context,
   op: InsertBlocks,
@@ -302,9 +273,8 @@ function resolveTable(
         "one block of `rows`: a new table",
       ),
     );
-  const spot = tableSpot(c, t, op.where, index);
+  const spot = tableSpot(c, t, op, index);
   if (!spot.ok) return spot;
-  const { element, gap } = spot.value;
   const width = b.rows[0]?.length ?? 0;
   const problem = tableBlockProblem(b, index, width);
   if (problem !== null) return refuse(problem);
@@ -312,10 +282,6 @@ function resolveTable(
   const asked = lookOf(into, t, op.where, b.like, b.rows, `ops[${index}].blocks[0].like`, b);
   if (!asked.ok) return asked;
   const look = lined(into, t, asked.value, b);
-  const place =
-    op.where === "after" ? found<Place>({ after: t.anchor, into: null }) : placeBefore(t);
-  if (!place.ok) return place;
-  const holds = heldBreak(c, t, op, index);
   const copied = copiesIn(c, t, op.blocks, `ops[${index}].blocks`);
   if (!copied.ok) return copied;
   // Each row's height as its line gives it, else that of the table it is made like.
@@ -334,7 +300,7 @@ function resolveTable(
     where: op.where,
     part: t.story.story.part,
     target: t,
-    element,
+    ...spot.value,
     rows: b.rows,
     ...(b.cellMarks === undefined ? {} : { marks: b.cellMarks }),
     ...(b.fills === undefined ? {} : { fills: b.fills }),
@@ -349,10 +315,6 @@ function resolveTable(
       ...(b.cellSpaceAfter === undefined ? {} : { cellAfter: Math.round(b.cellSpaceAfter * 20) }),
       ...heights,
     },
-    place: place.value,
-    gap,
-    ...(holds === undefined ? {} : { holds }),
-    ...(b.apart === undefined ? {} : { apart: b.apart }),
     notes: [...(look.added ?? []), look.note],
     ...(look.defines === undefined ? {} : { defines: look.defines }),
   });
@@ -382,11 +344,11 @@ export function resolveTableInsert(
   const kind = t.block.kind;
   if (kind === "row") return resolveRows(c, op, index, id, t);
   if (kind === "cell") return resolveColumns(c, op, index, id, t);
-  if (t.block.source.k === "p" || t.block.source.k === "tbl")
-    return resolveTable(c, op, index, id, t);
+  const resolve = op.blocks.some(isMovedTable) ? resolveTableMove : resolveTable;
+  if (t.block.source.k === "p" || t.block.source.k === "tbl") return resolve(c, op, index, id, t);
   // A text box or a picture on a paragraph of its own, which has no anchor, stands for it.
   const own = paragraphOf(t) ?? (t.block.source.k === "object" ? t : null);
-  if (own !== null) return resolveTable(c, op, index, id, own);
+  if (own !== null) return resolve(c, op, index, id, own);
   return refuse(
     issue(
       `ops[${index}].anchor`,

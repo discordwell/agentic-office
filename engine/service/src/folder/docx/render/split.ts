@@ -1,6 +1,7 @@
 // How a long body is split: body.md when it fits, else one file per top-level section, short ones sharing a file
 // while it fits, a long one cut at its next headings and then between units; a table is never cut.
 import type { AnchorId } from "@agentic-office/types";
+import { increasing } from "../../../core/compare/align.ts";
 import type { Unit } from "./body.ts";
 
 export interface BodyFile {
@@ -94,20 +95,23 @@ export interface Layout {
 
 /**
  * The body in the turn's files, since names are fixed for the turn and the fence lists the files the turn opened with:
- * a block stays in its file, a new one joins the block before it, and a file whose blocks are gone stays empty.
+ * a block stays in its file, a new one joins the block before it, and a file whose blocks are gone stays empty. So does
+ * a table moved whole from one file to another join the block before it: the files' order without it is the turn's.
  */
 function splitAs(units: readonly Unit[], layout: Layout): BodyFile[] {
   const index = new Map(layout.paths.map((p, i) => [p, i] as const));
   const files = layout.paths.map((path) => ({ path, units: [] as Unit[] }));
+  const known = units.flatMap((u, k): [number, number][] => {
+    const was = u.placed.map((p) => index.get(layout.fileOf.get(p.anchor) ?? ""));
+    const i = was.find((x) => x !== undefined);
+    return i === undefined ? [] : [[k, i * units.length + k]];
+  });
+  const fileAt = new Map(increasing(known).map(([k, j]) => [k, (j - k) / units.length]));
   let at = 0;
-  for (const u of units) {
-    const known = u.placed.flatMap((p) => {
-      const i = index.get(layout.fileOf.get(p.anchor) ?? "");
-      return i === undefined ? [] : [i];
-    });
-    at = Math.max(at, known[0] ?? at);
+  units.forEach((u, k) => {
+    at = fileAt.get(k) ?? at;
     files[at]?.units.push(u);
-  }
+  });
   return files;
 }
 
