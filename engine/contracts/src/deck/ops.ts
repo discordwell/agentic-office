@@ -242,6 +242,7 @@ const PictureAddSchema = z.strictObject({
   alt: z.string().min(1),
   box: z.nullable(BoxShape),
   crop: opt(z.union([z.literal("fill"), ImageCropSchema])),
+  into: opt(z.string().min(1)),
 });
 const DrawingAddSchema = z.strictObject({
   op: z.literal("add_drawing"),

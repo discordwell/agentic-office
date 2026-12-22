@@ -1,4 +1,5 @@
-// A new picture on a slide, from an image file its line names by its name or its path (named-file.ts).
+// A new picture on a slide, from an image file its line names by its name or its path (named-file.ts): in the box its
+// line gives, or in the place it names, `picture: pier.jpg` or `right: picture pier.jpg` (core/deck-write/picture-add.ts).
 import { plainOf, type PieceNode } from "@agentic-office/service/ao/deck";
 import type { BlockCtx } from "./blocks.ts";
 import { centredSaid } from "./centred.ts";
@@ -18,7 +19,7 @@ export const altOf = (p: PieceNode): string => p.alt?.text ?? altOn(p) ?? "";
 
 export const NO_ALT = "a new picture says what it shows, for people who cannot see it: write `alt: ` and a description on the line under it, two spaces in, as `  alt: The orchard in May, seen from the gate`";
 
-/** A new picture from an image file: `picture · x … y … w … h …: <file>`, with its `alt:` under it. */
+/** A new picture from an image file: `picture: <file>`, its box after its name or none, with its `alt:` under it. */
 export function pictureChange(
   c: BlockCtx,
   at: At & { readonly lines: readonly number[] },
@@ -28,10 +29,10 @@ export function pictureChange(
 ): Change[] {
   const image = (p.text ?? "").trim() || (fileInName(p) ?? "");
   const name = newName(p);
-  if (box === null || image === "") {
+  if (image === "") {
     problems.push({
       at,
-      why: "a new picture gives its box and the image file, by its path from the deck's folder: `picture · x 1.00 y 2.00 w 3.00 h 2.00: photo.png`, then `alt:` under it",
+      why: "a new picture gives the image file, by its path from the deck's folder: `picture: photo.png` in the slide's own place for one, or `picture · x 1.00 y 2.00 w 3.00 h 2.00: photo.png` in a box, then `alt:` under it",
     });
     return [];
   }
@@ -53,11 +54,14 @@ export function pictureChange(
     problems.push({ at, why: NO_ALT });
     return [];
   }
+  // A line with no box says which place it goes in; `picture` alone, the slide's first that takes one.
+  const place = p.label.split(" · ")[0] ?? "";
+  const into = box !== null || place === "picture" ? {} : { into: place };
   const add = change(
     at,
     `a picture added from ${image}${centredSaid(p.box)}`,
     "deck.picture",
-    { slide: c.slide, image, ...(name === null ? {} : { name }), alt, at: box, ...cut },
+    { slide: c.slide, image, ...(name === null ? {} : { name }), alt, ...(box === null ? {} : { at: box }), ...into, ...cut },
     [c.slide],
     c.slide,
     c.after,

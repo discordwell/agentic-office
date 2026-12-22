@@ -69,6 +69,8 @@ export interface DeckPictureInput {
     readonly at?: PictureBox;
     /** "fill": what overhangs the box `at`, which the picture then fills. */
     readonly crop?: PictureCrop | "fill";
+    /** The empty placeholder it goes in, by its name on the slide. */
+    readonly into?: string;
   }[];
   /** What the slide masters draw under every slide (DeckMasterOp). */
   readonly masters?: readonly DeckMasterOp[];
@@ -121,6 +123,7 @@ const pictureAdd = opt(
       alt: z.string(),
       at: opt(box),
       crop: opt(z.union([z.literal("fill"), crop])),
+      into: opt(z.string().min(1)),
     }),
   ),
 );

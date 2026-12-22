@@ -6,6 +6,7 @@
 import type { PieceNode, SlideDoc } from "@agentic-office/service/ao/deck";
 import { blockLines, newBlocks, type BlockCtx } from "./blocks.ts";
 import type { Change, Problem } from "./change.ts";
+import { isPicturePlace } from "./place-picture.ts";
 
 const nameOf = (p: PieceNode): string => p.label.split(" · ")[0] ?? "";
 
@@ -22,6 +23,9 @@ export const isEmpty = (p: PieceNode): boolean =>
   p.rows.length === 0 &&
   p.chart === null;
 
+/** The files a picture is made from. */
+const IMAGE = /\.(?:png|jpe?g|gif)$/iu;
+
 /** The new piece a placeholder's line names by its words, read as that piece's own line; null for words. */
 export function formLine(p: PieceNode): PieceNode | null {
   const text = p.text ?? "";
@@ -30,6 +34,9 @@ export function formLine(p: PieceNode): PieceNode | null {
   if (/^chart (?:bar|column|line|pie)\b/u.test(text) || (/^chart\b/u.test(text) && p.chart !== null))
     return { ...p, kind: "chart", label: text, text: null };
   if (/^drawing\b/u.test(text) && p.drawn.length > 0) return { ...p, kind: "drawing", label: text, text: null, facts: [] };
+  // A picture keeps the name of its place, which its add names.
+  const picture = /^picture(?: ·|:)? +(\S.*)$/u.exec(text);
+  if (picture !== null && (IMAGE.test(picture[1] ?? "") || /^picture\b/u.test(nameOf(p)))) return { ...p, kind: "picture", label: nameOf(p), text: picture[1] ?? "" };
   const table = /^table(?: · (.+))?$/u.exec(text);
   if (table === null) return null;
   const facts = [...p.facts, ...(table[1]?.split(" · ") ?? [])];
@@ -69,13 +76,39 @@ export function formsOwn(whole: SlideDoc, now: SlideDoc): SlideDoc {
   return { ...now, pieces: now.pieces.map(own) };
 }
 
+/**
+ * The slide with each line that puts a picture in one of its places read as that place's own: `picture: pier.jpg` with
+ * no anchor, and `{a1b2c3} right: picture pier.jpg` on the line of an empty place for any content, beside that place's
+ * own line. The places are the slide's empty ones, or those of the layout its head line now names.
+ */
+export function picturesPlaced(whole: SlideDoc, now: SlideDoc, layouts: Readonly<Record<string, readonly string[]>>): SlideDoc {
+  const empty = new Map(whole.pieces.flatMap((p) => (p.anchor !== null && isEmpty(p) ? [[p.anchor, p] as const] : [])));
+  const to = now.head?.layout ?? null;
+  const places = to === null || to === whole.head?.layout ? [...empty.values()].map(nameOf) : (layouts[to] ?? []);
+  const placed = (p: PieceNode): PieceNode => ({ ...p, anchor: null, kind: "placeholder", label: nameOf(p), text: `picture ${(p.text ?? "").trim()}` });
+  const pieces = now.pieces.flatMap((p) => {
+    const was = empty.get(p.anchor ?? "");
+    const text = (p.text ?? "").trim();
+    if (was !== undefined && text !== "")
+      return !isPicturePlace(nameOf(was)) && formLine(p)?.kind === "picture" ? [was, { ...p, anchor: null, kind: "placeholder" as const, label: nameOf(p) }] : [p];
+    return [p.anchor === null && p.kind === "picture" && p.box === null && text !== "" && places.includes(nameOf(p)) ? placed(p) : p];
+  });
+  return { ...now, pieces };
+}
+
 /** The form's piece built in `slot`, the slide's empty placeholder its line names: its add, then what follows it. */
 function formIn(c: BlockCtx, form: PieceNode, slot: PieceNode, problems: Problem[]): Change[] {
   const [into, label] = [slot.anchor ?? "", nameOf(slot)];
   const [add, ...rest] = newBlocks(c, [form], problems);
   if (add === undefined) return [];
-  // A chart names the placeholder it goes in; a table or pieces, its anchor in place of the slide's.
-  const op = add.tool === "deck.chart" ? { ...add.op, into: label } : { ...add.op, add: into };
+  // A chart names the placeholder it goes in; a picture, a table or pieces, its anchor in place of the slide's.
+  const { into: _, ...bare } = add.op;
+  const op =
+    add.tool === "deck.chart"
+      ? { ...add.op, into: label }
+      : add.tool === "deck.picture"
+        ? { ...bare, slide: into }
+        : { ...add.op, add: into };
   const what = `${add.what.replace(/ on the slide$/u, "")} in the ${label} placeholder {${into}}`;
   return [{ ...add, what, op, anchors: [...add.anchors, into] }, ...rest];
 }

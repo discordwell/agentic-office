@@ -335,6 +335,8 @@ export interface AddPicture {
   readonly box: Box | null;
   /** What of it is cut off; "fill": what overhangs its box, which it then fills. */
   readonly crop?: ImageCrop | "fill";
+  /** The empty placeholder it goes in, by its name on the slide, as `right`. */
+  readonly into?: string;
 }
 /** A drawing typed as SVG, as native shapes in one group, in a placeholder's place, a box or the free part of a slide. */
 export interface AddDrawing {

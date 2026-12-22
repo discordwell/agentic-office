@@ -265,6 +265,7 @@ export function pictureOps(k: ParseKit, input: DeckPictureInput): DeckOp[] {
       alt: a.alt,
       box: a.at === undefined ? null : boxAt(k, a.at, `add[${i}].at`),
       ...(a.crop === undefined ? {} : { crop: a.crop === "fill" ? "fill" : cropAt(a.crop, `add[${i}].crop`) }),
+      ...(a.into === undefined ? {} : { into: a.into }),
     };
   });
   return [...replaced, ...added, ...masters.map((m, i) => masterOp(k, m, i))];

@@ -67,7 +67,7 @@ export function fillOf(
     return null;
   }
   if (/^pieces\b/u.test(text)) return { pieces: { ...p, kind: "pieces", label: text, text: null, facts: [] } };
-  if (form?.kind === "drawing") return { block: form };
+  if (form?.kind === "drawing" || form?.kind === "picture") return { block: form };
   if (/^chart\b/u.test(text)) {
     const f = chartFill({ ...p, label: text, text: null });
     if ("why" in f) {
