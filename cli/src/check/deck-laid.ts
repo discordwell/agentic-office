@@ -11,9 +11,13 @@ import type { DeckBase, Layout } from "../deck/folder.ts";
 import { faultLines } from "../deck/last-lines.ts";
 import { laidOut } from "../deck/laid-out.ts";
 import { deckLeft } from "../deck/left-faults.ts";
+import { pairOf } from "../deck/overlaps.ts";
 import { keptAnew } from "../deck/opened-again.ts";
 import { aoPorts } from "../ports.ts";
 import type { StillFault } from "../still-faults.ts";
+import { meantIn } from "./deck-meant.ts";
+import { toldOnce } from "./deck-once.ts";
+import { slidesOf, type Slide } from "./drawn-slide.ts";
 
 export interface DeckLaid {
   /** The deck as it was; null where none is known. */
@@ -42,17 +46,45 @@ function reachOf(f: StillFault): number | null {
 const quotedIn = (t: string): string[] => [...t.matchAll(/"([^"]+)"/gu)].map((m) => m[1] ?? "");
 const wordsOf = (f: StillFault): string[] => [...quotedIn(f.at), ...quotedIn(f.seen)];
 
-/** Whether a fault on the same words reached as far in the deck as it was: a program that saves a deck again writes sizes of its own. */
-const stood = (f: StillFault, had: readonly StillFault[]): boolean => {
+/** Places nearer than this, 0.1 in, are one: a program that saves a deck again writes sizes of its own. */
+const NEAR = 91_440;
+
+/** Where the two pieces stand that a fault is between; null for a fault of one piece alone. */
+function spotOf(f: StillFault, s: Slide | null): readonly number[] | null {
+  const pieces = (pairOf(f.key)?.of ?? "").split(" ").flatMap((a) => s?.fit.all.find(([, path]) => path === s.at.get(a))?.[2]?.box ?? []);
+  return pieces.length < 2 ? null : pieces.flatMap((b) => [b.x, b.y, b.w, b.h]).toSorted((a, b) => a - b);
+}
+
+/** A fault with the place of its pieces. */
+interface Spotted {
+  readonly fault: StillFault;
+  readonly spot: readonly number[] | null;
+}
+const spotted = (faults: readonly StillFault[], slideAt: (n: number) => Slide | null): Spotted[] =>
+  faults.map((fault) => ({ fault, spot: spotOf(fault, slideAt(Number(/^slide (\d+)/u.exec(fault.at)?.[1] ?? 0))) }));
+
+/** Whether a fault on the same words, or between two pieces in the same places, reached as far in the deck as it was. */
+const stood = ({ fault: f, spot }: Spotted, had: readonly Spotted[]): boolean => {
   const [words, reach] = [new Set(wordsOf(f)), reachOf(f)];
-  return had.some((o) => wordsOf(o).some((w) => words.has(w)) && (reach === null || (reachOf(o) ?? reach) + SEEN > reach));
+  const same = (o: Spotted): boolean => wordsOf(o.fault).some((w) => words.has(w)) || (spot !== null && o.spot !== null && spot.every((v, i) => Math.abs(v - (o.spot?.[i] ?? 0)) < NEAR));
+  return had.some((o) => same(o) && (reach === null || (reachOf(o.fault) ?? reach) + SEEN > reach));
 };
 const shows = (f: StillFault): boolean => !BY_ANCHOR.test(f.key) && (reachOf(f) ?? SEEN) >= SEEN;
 
 const NOTHING = { slides: [], files: {}, quiet: {} } as const;
 
-/** The faults of a laid-out deck that `before` had not, as a save hands them over. */
-const leftIn = (p: Paths, before: DeckBase, now: DeckBase): StillFault[] => deckLeft(faultLines(standingIn(p, before, now)), now);
+/** A laid-out deck's slides as they are drawn, by anchor and by number; none of a file whose model does not read. */
+function drawnSlides({ base, drawn }: Layout): { readonly by: (anchor: string) => Slide | null; readonly at: (n: number) => Slide | null } {
+  const by = drawn === undefined ? () => null : slidesOf(drawn, base.slides.map((s) => s.anchor));
+  return { by, at: (n) => by(base.slides.find((s) => s.number === n)?.anchor ?? "") };
+}
+
+/** The faults of a laid-out deck that `before` had not, as a save hands them over, less what its slides were meant to show. */
+function leftIn(p: Paths, before: DeckBase, { base, drawn }: Layout, slideAt: (anchor: string) => Slide | null): StillFault[] {
+  const standing = standingIn(p, before, base);
+  const meant = drawn === undefined ? null : meantIn(drawn, slideAt);
+  return deckLeft(faultLines(standing.filter((f) => meant?.(f) !== true)), base).filter(shows);
+}
 
 export async function deckLaid(old: Uint8Array | null, bytes: Uint8Array, env: NodeJS.ProcessEnv): Promise<DeckLaid> {
   const dir = mkdtempSync(join(tmpdir(), "ao-check-"));
@@ -66,12 +98,16 @@ export async function deckLaid(old: Uint8Array | null, bytes: Uint8Array, env: N
     };
     const was = old === null ? null : await laid(old);
     if (was !== null) keepOpened(p, was.base, was.overs, was.own);
-    const { base: now } = await laid(bytes);
+    const shown = await laid(bytes);
+    const now = shown.base;
     if (was !== null) keptAnew(p, was.base, now);
-    const left = leftIn(p, was?.base ?? { ...now, ...NOTHING }, now).filter(shows);
-    if (was === null || left.length === 0) return { was: was?.base ?? null, now, faults: left };
-    const had = leftIn(pathsOf(join(dir, "alone.pptx")), { ...was.base, ...NOTHING }, was.base);
-    return { was: was.base, now, faults: left.filter((f) => !stood(f, had)) };
+    const slides = drawnSlides(shown);
+    const left = leftIn(p, was?.base ?? { ...now, ...NOTHING }, shown, slides.by);
+    const before = was === null || left.length === 0 ? null : drawnSlides(was);
+    const had = was === null || before === null ? [] : spotted(leftIn(pathsOf(join(dir, "alone.pptx")), { ...was.base, ...NOTHING }, was, before.by), before.at);
+    const anew = spotted(left, slides.at).filter((f) => !stood(f, had)).map((f) => f.fault);
+    const faults = shown.drawn === undefined ? anew : toldOnce(shown.drawn, slides.at, anew);
+    return { was: was?.base ?? null, now, faults };
   } finally {
     await ports.close();
     rmSync(dir, { recursive: true, force: true });

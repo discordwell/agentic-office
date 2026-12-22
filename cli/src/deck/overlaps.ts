@@ -150,7 +150,7 @@ export const LINE_MORE = "with a line more, ";
 /** Whether a fault is sure: none that hangs on the widths of a face that is not here. */
 export const isSure = (text: string): boolean => !/^(?:⚑ may overflow|with a line more, )/u.test(text);
 
-interface Pair {
+export interface Pair {
   /** The two pieces, the same whichever of them the fault is on. */
   readonly of: string;
   /** The one in front, where the fault says; null where their words alone meet. */
@@ -158,7 +158,7 @@ interface Pair {
   readonly sure: boolean;
 }
 /** The two pieces a fault is between, from its key; null for one of a piece alone. */
-function pairOf(key: string): Pair | null {
+export function pairOf(key: string): Pair | null {
   const [own = "", at = ""] = key.split(">");
   const over = /^([a-z0-9]{6})$/u.exec(at)?.[1];
   const other = over ?? /\{([a-z0-9]{6})\}/u.exec(at)?.[1];

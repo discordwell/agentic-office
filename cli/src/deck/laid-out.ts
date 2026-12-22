@@ -42,6 +42,7 @@ export async function laidOut(
     overs: d.overs,
     sizes: d.sizes,
     paras: d.paras,
+    ...(d.drawn === undefined ? {} : { drawn: d.drawn }),
     own: { signs: d.signs, habits: s.habits, faint: new Set(faintLooks(d.faint)) },
   };
 }

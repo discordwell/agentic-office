@@ -11,10 +11,11 @@ import { lostLooks } from "./deck-lost-looks.ts";
 import { deckHolding, every, slideName, slidesNow, slideWords, type DeckRead } from "./deck-things.ts";
 import { goneFrom, goneSaid, type Finding, type Thing } from "./things.ts";
 
-/** PowerPoint opens a slide whose shapes share an id, and many a deck comes with some. */
+/** What PowerPoint opens without a word, and many a deck comes with: shapes that share an id, notes that do not lead back to their slide. */
+const OPENS: ReadonlySet<string> = new Set(["deck.shape_id_duplicate", "deck.notes_link_broken"]);
 const faults = (base: DeckRead, r: DeckRead): string[] => [
   ...packageFaults(r.doc),
-  ...deckPackageStatements(base, r).filter((x) => x.kind !== "deck.shape_id_duplicate").map(deckStatementText),
+  ...deckPackageStatements(base, r).filter((x) => !OPENS.has(x.kind)).map(deckStatementText),
 ];
 
 /** The arrows of a slide that end at a piece it has not. */

@@ -121,13 +121,13 @@ const BELOW = /[gjpqy\u00e7\u015f\u0163Q,;()[\]{}|/\\_$]/u;
 const MARKED_CAPITAL = /\p{Lu}\p{M}/u;
 
 /** The part of a line its letters fill. */
-function inkOf(line: Box, words: string): Box {
+export function inkOf(line: Box, words: string): Box {
   const top = MARKED_CAPITAL.test(words.normalize("NFD")) ? 0 : INK.top * line.h;
   const foot = (BELOW.test(words) ? INK.tail : INK.foot) * line.h;
   return { ...line, y: Math.round(line.y + top) as Emu, h: Math.round(foot - top) as Emu };
 }
 
-const wordsIn = (p: PieceModel): string =>
+export const wordsIn = (p: PieceModel): string =>
   (p.text?.paragraphs ?? []).flatMap((x) => x.runs.map((r) => (r.kind === "text" || r.kind === "field" ? r.text : ""))).join("");
 
 /** Whether a shape's outline holds all of an area: an oval's corners cut, any other's its box. */

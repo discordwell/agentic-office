@@ -37,7 +37,7 @@ import { asAtOpen, hairOver, hairRoom, lettersInside, ontoNothing, overNow, past
 import { filledOf } from "./bands.ts";
 import { coloursSuited } from "./colour-suits.ts";
 import { colorFacts, groundsOf, nameOf, type BehindCtx, type WordsOn } from "./behind.ts";
-import { drawnFacts, inkSeen, slideFit } from "./drawn.ts";
+import { drawnFacts, inkSeen, slideFit, type DrawnDeck } from "./drawn.ts";
 import { faintCells } from "./faint-cells.ts";
 import { faintMarks } from "./faint-marks.ts";
 import { faintOn, type Faint } from "./faint.ts";
@@ -171,6 +171,8 @@ export interface Departed extends Omit<LaidWith, "quiet" | "advised"> {
   readonly signs: Signs;
   /** The words that are hard to read by their colour (faint.ts). */
   readonly faint: readonly Faint[];
+  /** The slides as they are drawn; none of a file whose model does not read. */
+  readonly drawn?: DrawnDeck;
 }
 
 /** The projection alone, of a file whose model does not read. */
@@ -420,5 +422,6 @@ export function withDepartures(
     masters,
     signs,
     faint,
+    drawn: { deck: deck.model, doc: opened.doc, fits, ink, anchorOf },
   };
 }

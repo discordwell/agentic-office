@@ -33,6 +33,7 @@ import { footFacts, type FootFacts } from "./foot-told.ts";
 import { deckGuide } from "./guide.ts";
 import type { Advised } from "./advised.ts";
 import type { Filled } from "./bands.ts";
+import type { DrawnDeck } from "./drawn.ts";
 import type { MastersBase } from "./diff-master.ts";
 import { withFacts, type MasterFacts } from "./master-facts.ts";
 import { MASTER_MD, masterText } from "./master-text.ts";
@@ -265,6 +266,8 @@ export interface Layout {
   readonly paras?: ReadonlyMap<string, readonly string[]>;
   /** What is the deck's own, for ao open to keep (untouched.ts). */
   readonly own?: OwnAtOpen;
+  /** The slides as they are drawn (drawn.ts). */
+  readonly drawn?: DrawnDeck;
 }
 
 function chartsOf(ps: readonly PieceView[], out: Map<string, string>): Map<string, string> {

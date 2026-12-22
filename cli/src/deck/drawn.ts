@@ -2,7 +2,7 @@
 // their bullets, which its inset and its anchor move off its box, else a picture's, chart's or table's box. A piece
 // drawn within a quarter inch of a slide's edge, or past it, says so on its line in inches, so a margin can be kept
 // without measuring a drawing.
-import type { PieceView } from "@agentic-office/contracts";
+import type { OpenDocument, PieceView } from "@agentic-office/contracts";
 import type { Box, Emu } from "@agentic-office/types";
 import { fitSlide, packMetrics, union, type PieceExtent } from "@agentic-office/service/core/fit";
 import type { DeckModel, PieceModel, SlideModel } from "@agentic-office/service/core/pml";
@@ -161,6 +161,15 @@ export interface SlideFit {
   readonly slide: SlideModel;
   readonly fit: ReturnType<typeof fitSlide>;
   readonly all: readonly Placed[];
+}
+
+/** Each slide of a deck fitted, with the anchor its folder names a piece by. */
+export interface DrawnDeck {
+  readonly deck: DeckModel;
+  readonly doc: OpenDocument;
+  readonly fits: readonly (SlideFit | null)[];
+  readonly ink: (part: string) => Columns | null;
+  readonly anchorOf: (p: PieceModel) => string | null;
 }
 
 /** Slide i fitted once, for every fact its pieces' lines take. */
