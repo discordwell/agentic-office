@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { runAo } from "./cli.ts";
 import { removeCopies } from "./testing/files.ts";
 import { drawingInTurn, PAGE_BREAK, para, textPdf, toc, withTocStyles } from "./testing/toc.ts";
-import { editStyles, wordFile } from "./testing/word.ts";
+import { editMain, editStyles, wordFile } from "./testing/word.ts";
 
 afterEach(removeCopies);
 
@@ -120,6 +120,24 @@ describe("ao check on a Word file's pages", () => {
     ]);
     expect(await findings(file(sums), old, whole, [["Tilbud."]])).toEqual([]);
     expect(await findings(file(sums), file(`${sums} `), cut, cut)).toEqual([]);
+  });
+
+  it("names a last page in two columns with all its text in the first, and none with text in both", async () => {
+    const terms = Array.from({ length: 54 }, (_, k) => `Term ${k + 1} of the orchard is kept.`);
+    const body = terms.map((l) => para(l)).join("");
+    const file = (count: number): string => {
+      const name = lettings(body);
+      editMain(name, (xml) => xml.replace("</w:sectPr>", `<w:cols w:num="${count}" w:space="720"/></w:sectPr>`));
+      return name;
+    };
+    const first = terms.slice(0, 14).map((l, k) => `${l}\t${terms[k + 14]}`);
+    const said = "- page 2, the last, as LibreOffice ends the pages: its text stands in the first column alone, and the rest of the page beside it is empty. End the text with a continuous section break, over which Word makes the columns equally long.";
+    const alone = [first, terms.slice(28)];
+    const even = [first, terms.slice(28, 41).map((l, k) => `${l}\t${terms[k + 41]}`)];
+    const old = lettings(para("Terms."));
+    expect(await findings(file(2), old, alone, [["Terms."]])).toEqual([said]);
+    expect(await findings(file(2), old, even, [["Terms."]])).toEqual([]);
+    expect(await findings(file(1), old, alone, [["Terms."]])).toEqual([]);
   });
 
   it("names a table's row a page's end cuts in two, with a mend that leaves no header row alone", async () => {

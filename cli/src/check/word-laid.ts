@@ -19,6 +19,7 @@ import type { Laid, PageNote } from "../page-note.ts";
 import { isFew, saveNotes } from "../page-notes.ts";
 import { spillNote } from "../page-news.ts";
 import { pushedFeet } from "../typed-foot.ts";
+import { emptyColumn } from "./word-columns.ts";
 import { cutNumbers, cutSaid } from "./word-cut-numbers.ts";
 import { listedAstray, listedSaid } from "./word-listed.ts";
 import { emptyPages, pageSaid, pagesSaid, sameNote } from "./word-said.ts";
@@ -47,7 +48,7 @@ async function drawnIn(dir: string, bytes: Uint8Array, env: NodeJS.ProcessEnv, l
 /** A last page of a few lines that a heading starts is a part of its own, and none that ran over. */
 const startsPart = (n: PageNote, { lines, placing }: Laid): boolean => isFew(n) && lines[placing.ends[n.page - 2]?.next ?? -1]?.heading !== undefined;
 
-const notesOf = (laid: Laid): PageNote[] => [...emptyPages(laid), ...saveNotes(laid).filter((n) => !isFull(n) && !startsPart(n, laid))];
+const notesOf = (laid: Laid): PageNote[] => [...emptyPages(laid), ...emptyColumn(laid), ...saveNotes(laid).filter((n) => !isFull(n) && !startsPart(n, laid))];
 
 /** What the pages show now and did not show then; null where they were not drawn within the limit. */
 export async function wordPages(old: Uint8Array | null, bytes: Uint8Array, env: NodeJS.ProcessEnv, limit: Limit): Promise<Finding[] | null> {

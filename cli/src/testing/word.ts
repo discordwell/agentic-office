@@ -310,6 +310,9 @@ export function editStyles(file: string, edit: (xml: string) => string, name = "
   writeFileSync(file, savePackage(r.doc));
 }
 
+/** The same for its text. */
+export const editMain = (file: string, edit: (xml: string) => string): void => editStyles(file, edit, "/word/document.xml");
+
 /** The Word file on disk with these w:style elements added to its styles part. */
 export const withStyles = (file: string, styles: string): void =>
   editStyles(file, (xml) => xml.replace("</w:styles>", `${styles}</w:styles>`));
