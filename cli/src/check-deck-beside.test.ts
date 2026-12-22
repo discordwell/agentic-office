@@ -2,7 +2,7 @@
 // other corners in a row of like ones, one of a new slide drawn otherwise than the deck's other slides draw it, one
 // filled on a picture whose words had no box, and words that lost their look.
 import { afterEach, expect, it } from "vitest";
-import { box, type GPiece, type GRun, type GSlide } from "@agentic-office/bench/generator/pptx";
+import { box, type GColor, type GPiece, type GRun, type GSlide } from "@agentic-office/bench/generator/pptx";
 import { runAo } from "./cli.ts";
 import { removeCopies, written } from "./testing/files.ts";
 import { joined, step } from "./testing/flow-chart.ts";
@@ -46,6 +46,19 @@ it("names the boxes of a new slide drawn otherwise than the same ones of the oth
     `- slide 4 "Selling it": the boxes "Clay" and "Kiln" have square corners, where the other slides' are round. Copy them from one of those slides.`,
   ]);
   expect(await findings([...old, slide("Selling it", ...parts("roundRect"))], old)).toEqual([]);
+});
+
+it("names new slides whose boxes are drawn otherwise alike in one line, with their outline and where their words begin", async () => {
+  const tab = (words: string, x: number, geom: string, look: { line?: GColor; align: "l" | "ctr" }): GPiece => {
+    const { align, ...drawn } = look;
+    return { kind: "shape", name: words, geom, box: box(x, 0.2, 1.6, 0.4), fill: { rgb: "FFFFFF" }, ...drawn, body: { paras: [{ runs: [{ text: words, size: 12 }], align }] } };
+  };
+  const tabs = (geom: string, look: { line?: GColor; align: "l" | "ctr" }): GPiece[] => [tab("Clay", 1, geom, look), tab("Kiln", 3, geom, look)];
+  const old = ["Digging it", "Drying it", "Firing it"].map((t) => slide(t, ...tabs("roundRect", { line: { rgb: "7F7F7F" }, align: "ctr" })));
+  const fresh = ["Selling it", "Sending it"].map((t) => slide(t, ...tabs("rect", { align: "l" })));
+  expect(await findings([...old, ...fresh], old)).toEqual([
+    `- slides 4 and 5: the boxes "Clay" and "Kiln" have square corners, no outline and words at the left, where the other slides' are round, with an outline and words in the middle. Copy them from one of those slides.`,
+  ]);
 });
 
 it("names words that lost their look when they were written anew, and says nothing of a deck restyled", async () => {

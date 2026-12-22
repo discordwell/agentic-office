@@ -1,9 +1,9 @@
 // A box put on a slide that is unlike those it stands among: one that no arrow joins where arrows join all the others,
 // one in a row of like boxes with other corners, no fill or no frame, one of a new slide drawn otherwise than the box
 // with the same words in the same place of the deck's other slides, and one filled on a picture whose words had none.
-import type { DeckModel, PieceModel, SlideModel } from "../../core/pml/index.ts";
+import { effectivePara, type DeckModel, type PieceModel, type SlideModel } from "../../core/pml/index.ts";
 import { every, pieceWords, slideName } from "./deck-things.ts";
-import { cut, some, type Finding } from "./things.ts";
+import { cut, listed, some, type Finding } from "./things.ts";
 
 const INCH = 914_400;
 /** How far an arrow's end stands from a box it leads to, at most, where the file does not say what it joins. */
@@ -63,13 +63,19 @@ function unjoined(at: string, was: SlideModel, now: SlideModel): Finding[] {
   }];
 }
 
+/** What a box has otherwise than those it is held against, and what is said of them. */
+interface Unlike {
+  readonly own: string;
+  readonly theirs: string;
+}
+
 /** How a box is drawn otherwise than `others`, which are all alike in it; null where it is as they are. */
-function unlike(p: PieceModel, others: readonly PieceModel[]): string | null {
+function unlike(p: PieceModel, others: readonly PieceModel[]): Unlike | null {
   const all = (is: (o: PieceModel) => boolean): boolean => others.every(is);
   const [form] = others.map((o) => o.geometry);
-  if (all((o) => o.geometry === form) && p.geometry !== form && /round/iu.test(form ?? "") !== /round/iu.test(p.geometry ?? "")) return /round/iu.test(form ?? "") ? "has square corners, where theirs are round" : "has round corners, where theirs are square";
-  if (all(filled) && !filled(p)) return "has no fill, where they have one";
-  return all((o) => o.outline) && !p.outline && all((o) => !filled(o)) ? "has no frame, where they have one" : null;
+  if (all((o) => o.geometry === form) && p.geometry !== form && /round/iu.test(form ?? "") !== /round/iu.test(p.geometry ?? "")) return /round/iu.test(form ?? "") ? { own: "square corners", theirs: "are round" } : { own: "round corners", theirs: "are square" };
+  if (all(filled) && !filled(p)) return { own: "no fill", theirs: "have one" };
+  return all((o) => o.outline) && !p.outline && all((o) => !filled(o)) ? { own: "no frame", theirs: "have one" } : null;
 }
 
 /** A new box in a row or a column of like boxes that it is drawn unlike. */
@@ -82,24 +88,68 @@ const unlikeRow = (at: string, was: SlideModel, now: SlideModel): Finding[] => {
     const how = row.length >= ALIKE ? unlike(p, row) : null;
     if (how === null) return [];
     const words = pieceWords(p);
-    return [{ key: `unlike ${at} ${words}`, at, seen: `the new box "${cut(words, 32)}" ${how}: ${named(row)}`, fix: "Make it from a copy of one of them", rank: 2 }];
+    return [{ key: `unlike ${at} ${words}`, at, seen: `the new box "${cut(words, 32)}" has ${how.own}, where ${how.theirs.startsWith("are") ? "theirs" : "they"} ${how.theirs}: ${named(row)}`, fix: "Make it from a copy of one of them", rank: 2 }];
   });
 };
 
-/** The boxes of a new slide drawn otherwise than those with the same words in the same place of the deck's others. */
-function unlikeOthers(at: string, now: SlideModel, others: readonly SlideModel[]): Finding[] {
-  const same = (p: PieceModel): PieceModel[] =>
-    others.flatMap((s) => boxesOn(s).filter((o) => pieceWords(o) === pieceWords(p) && near(o.box.x, p.box.x, INCH / 2) && near(o.box.y, p.box.y, INCH / 2)).slice(0, 1));
+/** A box and the slide it stands on. */
+interface Placed {
+  readonly s: SlideModel;
+  readonly p: PieceModel;
+}
+
+const SIDES = { l: "at the left", just: "at the left", dist: "at the left", ctr: "in the middle", r: "at the right" } as const;
+
+/** Where the words of a box begin, by its first paragraph; null where they run from the right. */
+function sideOf(deck: DeckModel, { s, p }: Placed): string | null {
+  const pathTo = (ps: readonly PieceModel[]): number[] | null => {
+    for (const [i, q] of ps.entries()) {
+      const under = q === p ? [] : pathTo(q.children);
+      if (under !== null) return [i, ...under];
+    }
+    return null;
+  };
+  const { align, rtl } = effectivePara(deck, s, { piece: pathTo(s.pieces) ?? [] }, 0);
+  return rtl ? null : SIDES[align];
+}
+
+/** What else a box that is drawn otherwise has unlike the others: its outline, which most of them have as the one a slide is at is filled, and where its words begin. */
+function besides(deck: DeckModel, box: Placed, others: readonly Placed[], how: Unlike): Unlike[] {
+  const [own, theirs] = [sideOf(deck, box), new Set(others.map((o) => sideOf(deck, o)))];
+  const [side] = theirs;
+  return [
+    ...(how.own !== "no frame" && !box.p.outline && others.filter((o) => o.p.outline).length * 2 > others.length ? [{ own: "no outline", theirs: "an outline" }] : []),
+    ...(own !== null && side != null && theirs.size === 1 && side !== own ? [{ own: `words ${own}`, theirs: `words ${side}` }] : []),
+  ];
+}
+
+/** The boxes of a slide drawn otherwise than those with the same words in the same place of `others`, and how. */
+function oddOn(deck: DeckModel, now: SlideModel, others: readonly SlideModel[]): { readonly boxes: string; readonly one: boolean; readonly how: string } | null {
+  const same = (p: PieceModel): Placed[] =>
+    others.flatMap((s) => boxesOn(s).filter((o) => pieceWords(o) === pieceWords(p) && near(o.box.x, p.box.x, INCH / 2) && near(o.box.y, p.box.y, INCH / 2)).slice(0, 1).map((o) => ({ s, p: o })));
   const odd = boxesOn(now).flatMap((p) => {
     const as = same(p);
-    const how = as.length >= ALIKE ? unlike(p, as) : null;
-    return how === null ? [] : [{ p, how }];
+    const how = as.length >= ALIKE ? unlike(p, as.map((o) => o.p)) : null;
+    return how === null ? [] : [{ p, how, more: besides(deck, { s: now, p }, as, how) }];
   });
   const [first] = odd;
-  if (first === undefined) return [];
-  const how = first.how.replace("where they have", "where the other slides' has").replace("theirs are", "the other slides' are");
-  const seen = odd.length === 1 ? `the box ${named([first.p])} ${how}` : `the boxes ${named(odd.map((o) => o.p))} ${how.replace("has", "have")}`;
-  return [{ key: `unlike others ${at}`, at, seen, fix: "Copy them from one of those slides", rank: 2 }];
+  if (first === undefined) return null;
+  const more = first.more.filter((m) => odd.every((o) => o.more.some((x) => x.own === m.own && x.theirs === m.theirs)));
+  const theirs = `${first.how.theirs}${more.length === 0 ? "" : `, with ${listed(more.map((m) => m.theirs))}`}`;
+  return { boxes: named(odd.map((o) => o.p)), one: odd.length === 1, how: `${listed([first.how.own, ...more.map((m) => m.own)])}, where the other slides' ${theirs}` };
+}
+
+/** The new slides whose boxes are drawn otherwise than the same ones of the deck's others; slides alike in it are one line. */
+function unlikeOthers(deck: DeckModel, fresh: readonly SlideModel[], others: readonly SlideModel[]): Finding[] {
+  const odd = fresh.flatMap((s) => {
+    const x = oddOn(deck, s, others);
+    return x === null ? [] : [{ s, seen: `the ${x.one ? "box" : "boxes"} ${x.boxes} ${x.one ? "has" : "have"} ${x.how}` }];
+  });
+  return [...Map.groupBy(odd, (o) => o.seen)].map(([seen, on]) => {
+    const [first] = on;
+    const at = on.length === 1 && first !== undefined ? slideName(deck, first.s) : `slides ${some(on.map((o) => String(deck.slides.indexOf(o.s) + 1)))}`;
+    return { key: `unlike others ${at}`, at, seen, fix: "Copy them from one of those slides", rank: 2 };
+  });
 }
 
 /** The share of a box that lies on a picture for its words to be read on it. */
@@ -131,9 +181,11 @@ function boxed(at: string, was: SlideModel, now: SlideModel): Finding[] {
 }
 
 /** `before`: the old deck's slide each of the new one's is; undefined for a new slide. */
-export const besideFindings = (now: DeckModel, before: (s: SlideModel) => SlideModel | undefined): Finding[] =>
-  now.slides.flatMap((s) => {
+export function besideFindings(now: DeckModel, before: (s: SlideModel) => SlideModel | undefined): Finding[] {
+  const onOld = now.slides.flatMap((s) => {
     const [at, was] = [slideName(now, s), before(s)];
-    if (was !== undefined) return [...unjoined(at, was, s), ...unlikeRow(at, was, s), ...boxed(at, was, s)];
-    return unlikeOthers(at, s, now.slides.filter((o) => before(o) !== undefined));
+    return was === undefined ? [] : [...unjoined(at, was, s), ...unlikeRow(at, was, s), ...boxed(at, was, s)];
   });
+  const [old, fresh] = [true, false].map((is) => now.slides.filter((s) => (before(s) !== undefined) === is));
+  return [...onOld, ...unlikeOthers(now, fresh ?? [], old ?? [])];
+}
