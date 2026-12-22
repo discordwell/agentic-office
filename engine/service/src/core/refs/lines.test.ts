@@ -171,11 +171,11 @@ describe("rules, merges and the sheet's other ranges", () => {
     expect(text).toContain('sqref="C:C"');
   });
 
-  test("a frozen pane's top-left cell and the selection move with their rows", async () => {
+  test("the first cell under a frozen pane stays right under it, and the selection moves with its rows", async () => {
     const head =
       '<sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" state="frozen"/><selection activeCell="B4" sqref="B4"/></sheetView></sheetViews>';
     const b = await applied(items({ head }), [insertRows(2)]);
-    expect(partText(b, ITEMS)).toContain('topLeftCell="A3"');
+    expect(partText(b, ITEMS)).toContain('ySplit="1" topLeftCell="A2"');
     expect(partText(b, ITEMS)).toContain('activeCell="B5" sqref="B5"');
   });
 });
