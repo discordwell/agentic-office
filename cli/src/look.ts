@@ -17,6 +17,7 @@ import {
   type ConvertTransport,
   type DrawAsk,
 } from "@agentic-office/service/render";
+import { emptyCharts } from "./check/book-charts.ts";
 import { drawerOf, drawnAfterAll, type Drawer } from "./drawer.ts";
 import { DiskVersionDoor } from "@agentic-office/host/door";
 import { COPY_NAME } from "@agentic-office/host/programs";
@@ -323,6 +324,7 @@ export async function aoLook(
       these,
       ...pages,
       ...(looked?.notes ?? []),
+      ...(sheets ? emptyCharts(bytes) : []),
       ...some,
       ...cut,
       ...view.after,

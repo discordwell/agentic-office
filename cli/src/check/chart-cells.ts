@@ -7,6 +7,9 @@ import type { WorkbookModel } from "@agentic-office/service/core/sml";
 import type { XmlTokens } from "@agentic-office/service/core/xml";
 import type { ChartFault } from "./chart-faults.ts";
 
+export const DRAWS_NOTHING = "draws nothing";
+export const SERIES_NOTHING = "series nothing";
+
 type Said = Pick<ChartFault, "what" | "seen" | "fix" | "rank">;
 
 const plain = (ref: string): string => ref.replace(/\$/gu, "");
@@ -47,10 +50,10 @@ export function drawsNothing(t: XmlTokens, read: ChartRead, book: WorkbookModel)
   });
   const [first] = none;
   if (first === undefined) return null;
-  if (none.length === series.length) return { what: "draws nothing", seen: `it draws nothing: ${first.why.seen}`, fix: first.why.fix, rank: 1 };
+  if (none.length === series.length) return { what: DRAWS_NOTHING, seen: `it draws nothing: ${first.why.seen}`, fix: first.why.fix, rank: 1 };
   // One series with no figures yet among others is a month to come; one that reads words or cells that are gone is not.
   const wrong = none.filter((s) => s.held === "gone" || s.held.words.length > 0);
   const [bad] = wrong;
   if (bad === undefined) return null;
-  return { what: "series nothing", seen: `${listed(wrong.map((s) => s.name))} ${wrong.length === 1 ? "draws" : "draw"} nothing: ${bad.why.seen}`, fix: bad.why.fix, rank: 1 };
+  return { what: SERIES_NOTHING, seen: `${listed(wrong.map((s) => s.name))} ${wrong.length === 1 ? "draws" : "draw"} nothing: ${bad.why.seen}`, fix: bad.why.fix, rank: 1 };
 }

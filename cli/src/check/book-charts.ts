@@ -9,8 +9,9 @@ import { coveredBy, drawnOver, type Drawn, type Span } from "@agentic-office/ser
 import type { CellModel, ChartModel, SheetModel, WorkbookModel } from "@agentic-office/service/core/sml";
 import type { XmlTokens } from "@agentic-office/service/core/xml";
 import { formatA1, parseA1, type Area } from "@agentic-office/types";
+import { modelOf } from "../xlsx/layout.ts";
 import { brought, type ChartFault } from "./chart-faults.ts";
-import { drawsNothing } from "./chart-cells.ts";
+import { DRAWS_NOTHING, drawsNothing, SERIES_NOTHING } from "./chart-cells.ts";
 import { labelsOver } from "./chart-labels.ts";
 import { unlikeCells } from "./chart-stored.ts";
 import { legendOver, takenAsOn, unsaidSaid } from "./chart-unsaid.ts";
@@ -102,6 +103,13 @@ function faultsOn(doc: OpenDocument, model: WorkbookModel, sheet: SheetModel): C
 }
 
 const faultsIn = ({ doc, model }: BookRead): ChartFault[] => model.sheets.flatMap((s) => (s.state === "visible" ? faultsOn(doc, model, s) : []));
+
+/** The charts a drawing of a workbook shows empty, or short of a series, a line each with the reason. */
+export function emptyCharts(bytes: Uint8Array): string[] {
+  const now = modelOf(bytes);
+  const all = typeof now === "string" ? [] : faultsIn(now);
+  return all.filter((f) => f.what === DRAWS_NOTHING || f.what === SERIES_NOTHING).map((f) => `${f.at}: ${f.seen}. ${f.fix}.`);
+}
 
 /** What is wrong with the charts of a workbook, less what stood in it as it was; `was`: null where that is not known. */
 export const bookCharts = ({ was, now }: Pick<BookLook, "was" | "now">): Finding[] => brought(was === null ? [] : faultsIn(was), faultsIn(now));
