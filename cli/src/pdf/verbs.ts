@@ -54,6 +54,7 @@ import { pdfReceipt } from "./receipt.ts";
 import { triedAdvice } from "./printed-marks.ts";
 import { sendFills, sendNotes, sendStamps } from "./send.ts";
 import { wroteAt } from "./sent-lines.ts";
+import { wrongDayLine } from "../wrong-weekday.ts";
 
 const said = (exit: Said["exit"], ...lines: string[]): Said => ({ exit, text: lines.join("\n") });
 const withAuthor = (h: HostRecord, author: string | null): HostRecord => ({
@@ -321,6 +322,7 @@ async function saved(
       ...pageLines,
       ...(asks + problems.length === 0 && pageLines.length > 0 ? [] : [receipt.text]),
       ...unsourcedSection(dates),
+      ...wrongDayLine(wroteAt(facts), Object.values(base.files)),
       ...drawn,
       ...keptSaid([...kept.texts.keys()]),
       ...(receipt.left.length === 0 ? [] : ["", ...receipt.left]),

@@ -39,9 +39,10 @@ import {
 } from "@agentic-office/service/ao/xlsx";
 import { columnLetters, parseA1, type XfIndex } from "@agentic-office/types";
 import { UNSOURCED } from "../dates-said.ts";
+import { wrongDayLine } from "../wrong-weekday.ts";
 import { chartsCut } from "./charts-cut.ts";
 import { chartsOver } from "./charts-over.ts";
-import { unsourcedLines } from "./dates.ts";
+import { bookTexts, unsourcedLines, writtenWords } from "./dates.ts";
 import { frozenTall } from "./frozen-tall.ts";
 import { sheetPath } from "./layout.ts";
 import type { Folders } from "./lines-now.ts";
@@ -288,6 +289,7 @@ export function xlsxReceipt(x: ReceiptInput): string {
     ...section("Results to check:", resultsToCheck(x, written, named)),
     ...section("Left empty in a row this save wrote:", unfilledLines(x.after, written)),
     ...section(UNSOURCED, unsourcedLines(written, x.before, x.after)),
+    ...wrongDayLine(writtenWords(written, nowNamed(x.before, x.after)), bookTexts(x.before)),
     ...section(
       "Drawn over what the sheet shows, each a fault to clear:",
       chartsOver(x.sent, x.before, x.after),

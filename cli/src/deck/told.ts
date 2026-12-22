@@ -8,6 +8,7 @@ import { versionAt } from "@agentic-office/host/door";
 import { readUndos, type Paths } from "@agentic-office/host/state";
 import { unsourcedDates, unsourcedSection } from "../dates-said.ts";
 import type { Said } from "../verbs.ts";
+import { wrongDayLine } from "../wrong-weekday.ts";
 import { figuresTold } from "./box-move.ts";
 import { ownTold } from "./own-looks.ts";
 import { bandLines, spaceOnce } from "./bands.ts";
@@ -121,6 +122,9 @@ export function told(
   const over = x.failed.length > 0 ? [] : overlapLines(base, layout, x.touched);
   const more = x.failed.length > 0 ? [] : lineMoreLines(base, layout, x.touched);
   const near = drawnNow(layout, sent.written);
+  const slideTexts = layout.base.slides
+    .filter((s) => x.touched.has(s.anchor))
+    .map((s) => ({ at: s.file, text: layout.files.get(s.file)?.text ?? "" }));
   const drawnOtherwise = [
     ...section(
       "The deck's footer and slide numbers:",
@@ -143,13 +147,9 @@ export function told(
     ...unsourcedSection(
       x.failed.length > 0
         ? []
-        : unsourcedDates(
-            layout.base.slides
-              .filter((s) => x.touched.has(s.anchor))
-              .map((s) => ({ at: s.file, text: layout.files.get(s.file)?.text ?? "" })),
-            Object.values(base.files),
-          ),
+        : unsourcedDates(slideTexts, Object.values(base.files)),
     ),
+    ...(x.failed.length > 0 ? [] : wrongDayLine(slideTexts, Object.values(base.files))),
     ...section(
       FINER,
       x.failed.length > 0

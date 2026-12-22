@@ -35,6 +35,8 @@ const SMALL: Readonly<Record<string, string>> = {
   nb: "og at det en et i på er av for med som til den ikke om har fra de skal",
   pl: "w i z na do się nie jest o od po za przez dla oraz ze to są",
 };
+/** The languages a text's words are told by, as tags with no region. */
+export const LANGUAGES: readonly string[] = Object.keys(SMALL);
 const SETS = Object.entries(SMALL).map(([tag, words]) => [tag, new Set(words.split(" "))] as const);
 
 /**

@@ -8,7 +8,8 @@ interface Day {
   readonly m: number;
   readonly d: number;
 }
-interface Names {
+/** A language's names of the months and the days of the week, as a date writes them; the week from Sunday. */
+export interface DateNames {
   readonly months: readonly string[];
   readonly short: readonly string[];
   readonly days: readonly string[];
@@ -30,7 +31,7 @@ const MONTHS = [
   "December",
 ];
 const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
-const ENGLISH: Names = {
+const ENGLISH: DateNames = {
   months: MONTHS,
   short: MONTHS.map((m) => m.slice(0, 3)),
   days: DAYS,
@@ -38,7 +39,7 @@ const ENGLISH: Names = {
 };
 
 /** One name of each month or weekday in the language, as a date writes it ("января", not "январь"). */
-function intlNames(lid: string): Names {
+function intlNames(lid: string): DateNames {
   const part = (opts: Intl.DateTimeFormatOptions, at: number, type: string): string =>
     new Intl.DateTimeFormat(lid, { ...opts, timeZone: "UTC" })
       .formatToParts(at)
@@ -58,7 +59,7 @@ function intlNames(lid: string): Names {
   };
 }
 
-function namesOf(lid: string | null): Names {
+export function dateNames(lid: string | null): DateNames {
   if (lid === null || /^en(?:-|$)/iu.test(lid)) return ENGLISH;
   try {
     return intlNames(lid);
@@ -85,7 +86,7 @@ const numberOrName = (
 ): string =>
   n === 1 ? String(value) : n === 2 ? pad(value) : ((n === 3 ? names[0] : names[1])[k] ?? "");
 
-function shownPiece(p: string, day: Day, names: Names): string {
+function shownPiece(p: string, day: Day, names: DateNames): string {
   if (p.startsWith("'")) return p.slice(1, -1);
   if (/^am\/pm$/iu.test(p)) return p.startsWith("A") ? "AM" : "am";
   const n = p.length;
@@ -98,7 +99,7 @@ function shownPiece(p: string, day: Day, names: Names): string {
 }
 
 /** A date as the control shows it: its pieces, a picked date's time being midnight. */
-function shownAs(day: Day, format: string, names: Names): string {
+function shownAs(day: Day, format: string, names: DateNames): string {
   return piecesOf(format)
     .map((p) => shownPiece(p, day, names))
     .join("");
@@ -109,7 +110,7 @@ const yearOf = (digits: string): number | null =>
   digits.length === 4 ? Number(digits) : digits.length <= 2 ? 2000 + Number(digits) : null;
 
 /** The month a word names, by its whole name or its first three letters or more; 0 for none. */
-function monthNamed(word: string, names: Names): number {
+function monthNamed(word: string, names: DateNames): number {
   const w = word.toLowerCase();
   const all = [names.months, names.short, ENGLISH.months];
   for (const list of all) {
@@ -123,19 +124,19 @@ function monthNamed(word: string, names: Names): number {
   return 0;
 }
 
-const isDayName = (word: string, names: Names): boolean =>
+const isDayName = (word: string, names: DateNames): boolean =>
   [...names.days, ...names.shortDays, ...ENGLISH.days].some((d) =>
     d.toLowerCase().startsWith(word.toLowerCase()),
   ) && word.length >= 3;
 
 /** A word a date may hold beside its numbers: an ordinal's ending, "of", a weekday, am or pm. */
-const spare = (word: string, before: string, names: Names): boolean =>
+const spare = (word: string, before: string, names: DateNames): boolean =>
   (/^(st|nd|rd|th)$/iu.test(word) && /^\d+$/u.test(before)) ||
   /^(of|am|pm)$/iu.test(word) ||
   isDayName(word, names);
 
 /** The numbers and the named month a date's words hold; null when a word is no part of a date. */
-function wordsOf(text: string, names: Names): { month: number; numbers: string[] } | null {
+function wordsOf(text: string, names: DateNames): { month: number; numbers: string[] } | null {
   const parts = text.match(/\p{L}+|\d+/gu) ?? [];
   let month = 0;
   const numbers: string[] = [];
@@ -162,7 +163,7 @@ function fieldsOf(format: string): Field[] {
 }
 
 /** The day, month and year words name, read in the format's order where only numbers give them; null for none. */
-function readDay(text: string, format: string, names: Names): Day | null {
+function readDay(text: string, format: string, names: DateNames): Day | null {
   const words = wordsOf(text, names);
   if (words === null) return null;
   const { month, numbers } = words;
@@ -193,7 +194,7 @@ export function dateOf(
   text: string,
   control: DateControl & { readonly format: string },
 ): { readonly full: string; readonly shown: string } | null {
-  const names = namesOf(control.lid);
+  const names = dateNames(control.lid);
   const day = readDay(text, control.format, names);
   if (day === null) return null;
   return {
