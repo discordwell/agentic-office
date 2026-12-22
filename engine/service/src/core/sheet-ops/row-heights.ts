@@ -22,7 +22,7 @@ export interface RowChange {
   readonly by?: "set" | "fit";
 }
 /** Excel's tallest row, in points. */
-const MAX_HEIGHT = 409;
+export const MAX_HEIGHT = 409;
 
 /**
  * Lines of wrapped text that a row ao sizes gets one line more for: Excel and LibreOffice break and space lines each in
@@ -34,7 +34,7 @@ const MERGED = 0.98;
 
 /** The width a cell's text wraps in, less its indent: its merge's columns when it anchors a merge, else its own, each
  * at the width the batch gives it. */
-function wrapWidth(
+export function wrapWidth(
   sheet: SheetModel,
   c: CellModel,
   indent: number,
@@ -78,7 +78,7 @@ interface HeightNeed {
 }
 
 /** One line's height: the sheet's own row height, which Excel measured, where the cell is in the workbook's font. */
-function linePoints(model: WorkbookModel, sheet: SheetModel, font: { readonly name: string; readonly size: number }): number {
+export function linePoints(model: WorkbookModel, sheet: SheetModel, font: { readonly name: string; readonly size: number }): number {
   const base = model.styles.classOf(0 as XfIndex)?.font;
   const own = base?.name === font.name && base.size === font.size ? (sheet.defaultHeight ?? 0) : 0;
   // A default height far over a line's is one the sheet's rows were given, not the font's.

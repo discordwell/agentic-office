@@ -267,6 +267,15 @@ export function mostLines(model: WorkbookModel, xf: XfIndex, text: string, width
   return Math.max(counted, brokenLines(text, width, own));
 }
 
+/** Room a line that all but fits is given, so that a text counted at the fewest lines is one no program breaks into fewer. */
+const TIGHT = 1.06;
+
+/** The fewest lines a program that draws the cell's text wrapped in `width` may show it in. */
+export function leastLines(model: WorkbookModel, xf: XfIndex, text: string, width: number): number {
+  const counted = wrappedLines(text, width * TIGHT, fontScale(model, xf));
+  return Math.min(counted, brokenLines(text, width * TIGHT, (s) => textNeed(model, xf, s).need - PADDING));
+}
+
 /** A cell's font against the sheet's default font, bold counted as wider. */
 export function fontScale(model: WorkbookModel, xf: XfIndex): number {
   const cls = model.styles.classOf(xf);

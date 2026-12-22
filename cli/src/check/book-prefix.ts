@@ -2,14 +2,12 @@
 // (_xlfn.XLOOKUP), and Excel, which adds that itself where a person types the name, shows #NAME? for the bare one.
 import { FUNCTION_CATALOG } from "@agentic-office/contracts";
 import type { Finding } from "@agentic-office/service/ao/check";
-import { areasOf } from "@agentic-office/service/ao/xlsx";
 import { storedFormula, unprefixedIn } from "@agentic-office/service/core/formula";
 import type { CellModel, SheetModel, WorkbookModel } from "@agentic-office/service/core/sml";
-import { formatA1 } from "@agentic-office/types";
+import { cellsOn, listed } from "./book-places.ts";
 import type { BookLook } from "./parts.ts";
 
-/** Places named on a sheet, and the longest formula given whole. */
-const PLACES = 3;
+/** The longest formula given whole. */
 const LONG = 120;
 
 interface Bare {
@@ -43,15 +41,6 @@ function fills({ cell, stored }: Bare): boolean {
   return cell.formula?.storage === "plain" && !ONE.has(name) && FUNCTION_CATALOG.functions.get(name)?.result === "array";
 }
 
-const listed = (xs: readonly string[]): string => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs.at(-1) ?? ""}`);
-
-/** `sheet "Costs", C3 to C9 and D4`. */
-function placesOn(sheet: string, cells: readonly CellModel[]): string {
-  const areas = areasOf(cells.map((c) => c.at)).map((a) => formatA1(a, null).replace(":", " to "));
-  const more = areas.length - PLACES;
-  return `sheet "${sheet}", ${more > 0 ? `${areas.slice(0, PLACES).join(", ")} and ${more} more` : listed(areas)}`;
-}
-
 /** One finding for the workbook, as one program wrote them all: where they stand, and the first as the file has to hold it. */
 export function unprefixed({ was, now }: BookLook): Finding[] {
   const keyOf = (b: Bare): string => `${b.sheet.name}\n${b.cell.formula?.relative ?? ""}`;
@@ -60,7 +49,7 @@ export function unprefixed({ was, now }: BookLook): Finding[] {
   const [first] = bare;
   if (first === undefined) return [];
   const names = [...new Set(bare.flatMap((b) => b.names))];
-  const at = [...Map.groupBy(bare, (b) => b.sheet.name)].map(([sheet, on]) => placesOn(sheet, on.map((b) => b.cell)));
+  const at = [...Map.groupBy(bare, (b) => b.sheet.name)].map(([sheet, on]) => cellsOn(sheet, on.map((b) => b.cell.at)));
   const whole = storedFormula(first.stored);
   const held = whole.length <= LONG ? `=${whole}` : listed(first.names.map((n) => `${storedFormula(`${n}()`).slice(0, -1)}`));
   const [stand, them] = names.length === 1 ? ["stands", "it"] : ["stand", "them"];
