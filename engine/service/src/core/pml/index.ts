@@ -2,6 +2,7 @@
 // resolver, the kept-unit scanner and hidden facts.
 export type * from "./model.ts";
 export { blended, coverOf, drawColor, type ColorContext } from "./color.ts";
+export { coreProps, type CoreProps } from "./core-props.ts";
 export {
   bodyRun,
   declaredPara,

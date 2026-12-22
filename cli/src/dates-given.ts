@@ -50,11 +50,21 @@ function besideGiven(file: string, self: string | null): string[] {
   }
 }
 
-/** What the other files of the command's session give, for a save of `file`, absolute. */
-export function besideTexts(file: string, env: NodeJS.ProcessEnv, self: string | null = null): string[] {
-  const id = sessionId(env["CLAUDE_CODE_SESSION_ID"]);
-  return id === null ? [] : sessionFiles(id, env).flatMap((f) => (f === file ? [] : besideGiven(f, self)));
+/** A file of the session with the texts it gives. */
+export interface Beside {
+  readonly file: string;
+  readonly texts: readonly string[];
 }
+
+/** The other files of the command's session, for a save of `file`, absolute, each with what it gives. */
+export function besideFiles(file: string, env: NodeJS.ProcessEnv, self: string | null = null): Beside[] {
+  const id = sessionId(env["CLAUDE_CODE_SESSION_ID"]);
+  return id === null ? [] : sessionFiles(id, env).flatMap((f) => (f === file ? [] : [{ file: f, texts: besideGiven(f, self) }]));
+}
+
+/** What those files give, together. */
+export const besideTexts = (file: string, env: NodeJS.ProcessEnv, self: string | null = null): string[] =>
+  besideFiles(file, env, self).flatMap((f) => f.texts);
 
 /** Of the dates a save wrote that its file gives nowhere, those no other file of the session gives: read only for some. */
 export const notBeside = (found: readonly Placed[], file: string, env: NodeJS.ProcessEnv): readonly Placed[] =>

@@ -52,6 +52,7 @@ import {
 import { deckOpened, keptFiles } from "./lines.ts";
 import { keepOpened, namedLast, oversAtOpen, standingIn, stillOpen } from "./faults.ts";
 import { deckLeft } from "./left-faults.ts";
+import { leftOfOld } from "./left-of-old.ts";
 import { laidOut, laidOutNow } from "./laid-out.ts";
 import { keptAnew } from "./opened-again.ts";
 import { lostIn } from "./lost.ts";
@@ -192,9 +193,10 @@ export async function deckSave(
     last = next;
   }
   // The faults come last, after the drawings, from the file as the last pass left it.
-  if (last.left !== null) keepFaults(pathsOf(file), last.left, env);
+  const old = last.left === null ? null : leftOfOld(pathsOf(file), env);
+  if (last.left !== null) keepFaults(pathsOf(file), [...last.left, ...(old?.faults ?? [])], env);
   const stays = close ? [] : beside(pathsOf(file));
-  const ended = withScratchNote(file, { ...s, text: [s.text, ...stays, ...last.open].join("\n") });
+  const ended = withScratchNote(file, { ...s, text: [s.text, ...stays, ...(old?.lines ?? []), ...last.open].join("\n") });
   return close ? closedAfter(file, ended, env) : ended;
 }
 
