@@ -62,7 +62,7 @@ function piecePlaces(p: PieceNode, first: boolean, at: (line: number) => string)
     ),
     ...chartPlaces(p, id, at),
     ...[p.alt, p.altTitle].flatMap((a, k): Place[] =>
-      a === null || a.text === "" ? [] : [{ id: `${id} alt ${k}`, at: at(a.line), text: plain(a.text), kind: "unseen" }],
+      a === null || a.text === "" ? [] : [{ id: `${id} alt ${k}`, at: `${p.chart === null ? "an alt text" : "a chart's alt text"} (${at(a.line)})`, text: plain(a.text), kind: "unseen" }],
     ),
   ];
 }
