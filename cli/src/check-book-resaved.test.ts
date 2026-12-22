@@ -74,6 +74,7 @@ it("names cells in the serif LibreOffice gives a font of no name, unless they ha
   expect(await findings(styled(put), styled('<name val="Calibri"/>'))).toEqual([
     '- sheet "Moorings", A1 to B1: show in Cambria, a serif, where the workbook is in Calibri: LibreOffice saves it so where a script set a font and named no typeface. Set Calibri on them, and name it in each font you set (openpyxl: Font(name="Calibri", bold=True)).',
   ]);
+  expect(await findings(styled(""), styled('<name val="Calibri"/>'))).toEqual([expect.stringContaining('sheet "Moorings", A1 to B1: have a font with no typeface named, and LibreOffice shows them in a serif where the workbook is in Calibri.')]);
   expect(await findings(styled(put), styled(put))).toEqual([]);
   expect(await findings(styled(chosen), styled('<name val="Calibri"/>'))).toEqual([]);
 });
