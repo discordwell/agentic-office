@@ -113,18 +113,10 @@ const LAYOUTS: Readonly<Record<string, readonly Row[]>> = {
   ],
 };
 
-const rows = Object.entries(LAYOUTS).flatMap(([layout, placed]) => {
-  const names = placeholderNames(placed.map(([type, idx, at]): Placed => ({ type, idx, box: at })));
-  return placed.map(([type, idx, , name], k) => ({ layout, type, idx, name, got: names[k] }));
-});
-
 describe("placeholder names", () => {
-  test("hold at least 60 placeholders", () => {
-    expect(rows.length).toBeGreaterThanOrEqual(60);
-  });
-
-  test.each(rows)("$layout: $type, idx $idx, is named $name", ({ name, got }) => {
-    expect(got).toBe(name);
+  test.each(Object.entries(LAYOUTS))("of the layout %s", (_, placed) => {
+    const names = placeholderNames(placed.map(([type, idx, at]): Placed => ({ type, idx, box: at })));
+    expect(names).toEqual(placed.map(([, , , name]) => name));
   });
 
   const named = (placed: readonly Placed[]): readonly string[] => placeholderNames(placed);

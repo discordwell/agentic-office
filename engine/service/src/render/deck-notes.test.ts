@@ -1,6 +1,6 @@
 // Where the drawing and core/fit's measure disagree: a box measured to fit whose text is drawn past it is noted; one
-// measured to overflow whose whole text is drawn inside it is not, as the page shows no fault. The drawn lines are
-// laid out by hand here.
+// measured to overflow whose whole text is drawn inside it is not, as the page shows no fault. Words a slide draws in two
+// places are measured for a piece where its own box draws them. The drawn lines are laid out by hand here.
 import { describe, expect, test } from "vitest";
 import type { DeckPiece } from "./deck-types.ts";
 import { deckNotes } from "./deck-notes.ts";
@@ -17,13 +17,13 @@ const spread = (text: string, x0: number, x1: number): number[] => {
   ]).flat();
 };
 
-const line = (text: string, top: number, order: number): DrawnLine => ({
+const line = (text: string, top: number, order: number, x0 = 72, x1 = 300): DrawnLine => ({
   text,
-  rect: { x0: 72, top, x1: 300, bottom: top + 14 },
+  rect: { x0, top, x1, bottom: top + 14 },
   base: top + 11,
   order,
   size: 14,
-  xs: Float32Array.from(spread(text, 72, 300)),
+  xs: Float32Array.from(spread(text, x0, x1)),
 });
 
 function slideWith(
@@ -97,4 +97,29 @@ describe("two pieces whose words the converter draws on one line", () => {
     const placed = place([[joined]], [left, right]);
     expect(deckNotes([{ page, slide, lines: [joined], placed }])).toEqual([]);
   });
+});
+
+test("measures a key's words where its box draws them, not in a table cell above holding the same words", () => {
+  // The table's cells, drawn first, its last column holding the key's words; then the key, drawn in its box.
+  const lines = [
+    line("Span State", 120, 0, 420, 700),
+    line("14 Done", 140, 1, 420, 700),
+    line("22 Late", 160, 2, 420, 700),
+    line("Done", 440, 3, 72, 104),
+    line("Late", 440, 4, 260, 290),
+  ];
+  const key = (anchor: string, text: string, x0: number): DeckPiece => ({
+    anchor,
+    text,
+    box: { x0, top: 434, x1: x0 + 158, bottom: 466 },
+    fit: "fits",
+    grows: false,
+    footer: false,
+  });
+  const pieces = [key("k0001", "Done", 58), key("k0002", "Late", 245)];
+  // A slide no taller than its pieces need, so its lower part is not empty.
+  const page: DrawnPage = { page: 1, w: 960, h: 480, lines, objects: [], cut: [] };
+  const slide = { anchor: "s0001", number: 1, hidden: false, pieces, anchors: ["k0001", "k0002"] };
+  const notes = deckNotes([{ page, slide, lines, placed: place([lines], pieces) }]);
+  expect(notes.filter((n) => n.kind === "text_outside_box")).toEqual([]);
 });
