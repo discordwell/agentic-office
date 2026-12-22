@@ -3,6 +3,7 @@
 export { appeared } from "./appeared.ts";
 export { batchesOf } from "./batches.ts";
 export { blockOf, blocksOf, type Block } from "./blocks.ts";
+export { goneBeside } from "./gone-beside.ts";
 export { bookText, namesText, repeatWords, sheetLineOf, usedOf, type SheetLine } from "./book.ts";
 export { addressesOf, CELLS, chunks, item, readsSheet, saysMore, withMore, type Call, type Item } from "./calls.ts";
 export { anchored, mapped, origin, placed, valuesChanged } from "./changed.ts";

@@ -17,6 +17,7 @@ import {
   cutWritten,
   factsAfter,
   faintLines,
+  goneBeside,
   hashLine,
   standInSaid,
   hashRows,
@@ -313,7 +314,7 @@ export function xlsxReceipt(x: ReceiptInput): string {
   const stored = none === null ? storedLine(x, written, facts, values !== null) : null;
   const rest = [
     ...section("Sheets copied:", [...facts.copied, ...(x.copies ?? [])]),
-    ...section("Moved with the rows and columns:", facts.moved),
+    ...section("Moved with the rows and columns:", [...facts.moved, ...goneBeside(x.before, x.after, written, named)]),
     ...section("Rows sorted, once every other line was written:", x.sorted ?? []),
     ...(refused.length === 0
       ? []

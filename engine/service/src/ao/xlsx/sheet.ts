@@ -8,6 +8,7 @@ import type { CellModel, SheetModel, WorkbookModel } from "../../core/sml/index.
 import { blocksOf, filled, looseLooks, type Block } from "./blocks.ts";
 import { formLines } from "./column-forms.ts";
 import { factLines } from "./facts.ts";
+import { listsSaid } from "./side-lists.ts";
 import { ARROW, cellText, escaped } from "./text.ts";
 
 export type SheetEntry =
@@ -117,6 +118,7 @@ function blockLines(
     `## ${span}: a row a line, its cells in columns ${columnLetters(b.left)} to ${columnLetters(b.right)}${facts.map((f) => ` · ${f}`).join("")}`,
     null,
   );
+  for (const line of listsSaid(b.lists, b.bottom)) put(o, line, null);
   const lined = new Set(b.formulas.flatMap((f) => range(f.first, f.last).map((row) => cellKey(row, f.col))));
   const formulaLines = (): void => {
     for (const { col, first, last } of b.formulas) {

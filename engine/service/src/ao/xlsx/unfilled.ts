@@ -9,6 +9,7 @@ import type { Region, SheetModel, WorkbookModel } from "../../core/sml/index.ts"
 import { columnLetters, formatA1, parseA1 } from "@agentic-office/types";
 import { anchored, placed } from "./changed.ts";
 import type { SheetEdit } from "./edits.ts";
+import { tablesIn } from "./side-lists.ts";
 
 /** The rows of one sheet the save wrote, as the save leaves the sheet. `edits` are that sheet's. */
 function rowsWritten(edits: readonly SheetEdit[]): Set<number> {
@@ -35,34 +36,6 @@ function rowsWritten(edits: readonly SheetEdit[]): Set<number> {
 
 const listed = (xs: readonly string[]): string =>
   xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs.at(-1) ?? ""}`;
-
-/**
- * The columns of each table in a region: past a column with nothing in any row, one that begins with a column of texts,
- * its own rows' names, is a table beside the first, while figures there are more of the same rows'.
- */
-function tablesIn(s: SheetModel, r: Region): number[][] {
-  const { top, left, bottom, right } = r.range;
-  const rows = Array.from({ length: bottom - top + 1 }, (_, k) => top + k);
-  const runs: number[][] = [];
-  for (let col = left; col <= right; col++) {
-    if (!rows.some((row) => isFilled(s.cells.get(row, col)))) runs.push([]);
-    else (runs.at(-1) ?? runs[runs.push([]) - 1])?.push(col);
-  }
-  const named = (col: number): boolean => {
-    const cells = rows.slice(r.data.first - top, r.data.last - top + 1).map((row) => s.cells.get(row, col));
-    const own = cells.filter(isFilled);
-    return own.length > 0 && own.every((c) => c?.input.kind === "text");
-  };
-  const tables: number[][] = [];
-  for (const run of runs) {
-    const [first] = run;
-    const last = tables.at(-1);
-    if (first === undefined) continue;
-    if (last === undefined || (run.length > 1 && named(first))) tables.push([...run]);
-    else last.push(...run);
-  }
-  return tables;
-}
 
 /** The lines of the table in columns `cols` of the region. */
 function tableLines(s: SheetModel, r: Region, cols: readonly number[], written: ReadonlySet<number>): string[] {
@@ -107,7 +80,7 @@ export function unfilledLines(after: WorkbookModel, edits: readonly SheetEdit[])
     const rows = rowsWritten(edits.filter((e) => "sheet" in e && e.sheet === s.name));
     if (rows.size === 0) return [];
     return regionsOf(s, after).flatMap((r) =>
-      r.source === "form" ? [] : tablesIn(s, r).flatMap((cols) => tableLines(s, r, cols, rows)),
+      r.source === "form" ? [] : tablesIn(s, { ...r.range, data: r.data }).flatMap((cols) => tableLines(s, r, cols, rows)),
     );
   });
 }

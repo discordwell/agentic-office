@@ -9,6 +9,7 @@ import { regionsOf } from "../../core/regions/index.ts";
 import { startXf } from "../../core/sheet-ops/index.ts";
 import type { CellModel, SheetModel, WorkbookModel } from "../../core/sml/index.ts";
 import { endOf } from "./carried-on.ts";
+import { sideLists, type SideList } from "./side-lists.ts";
 
 /** Two or more data rows in a row of a block whose cells in one column hold one formula: a range line's area. */
 export interface ColumnRun {
@@ -52,6 +53,8 @@ export interface Block {
    * row too, whose number format is its column's.
    */
   readonly numbers: ReadonlyMap<number, string>;
+  /** The lists that share its rows side by side, from the left; none where it is one list (side-lists.ts). */
+  readonly lists: readonly SideList[];
 }
 
 /** At least this many data rows make a region a block: fewer read as well a cell a line. */
@@ -193,6 +196,7 @@ export function blocksOf(sheet: SheetModel, model: WorkbookModel): Block[] {
         formulas,
         below: belowOf(sheet, span, left, right),
         numbers: numbersOf(sheet, model, span, [left, right]),
+        lists: sideLists(sheet, model, { top: span.top, bottom: span.bottom, left, right, data: span.data }),
       },
     ];
   });

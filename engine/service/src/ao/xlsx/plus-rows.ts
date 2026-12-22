@@ -2,11 +2,12 @@
 // what its line types. One line on its own is written whole or waits whole; of a run, a cell no save writes waits alone
 // and its row goes in without it, as the run's formulas count the run's rows.
 import { columnLetters, type ValueInput } from "@agentic-office/types";
-import { blockOf } from "./blocks.ts";
+import { blockOf, type Block } from "./blocks.ts";
 import { problem, type Ctx } from "./diff-ctx.ts";
 import type { PlusRun, SheetEdit, TypedCell } from "./edits.ts";
 import type { Parsed } from "./parse.ts";
-import { cellKey, type SheetLayout } from "./sheet.ts";
+import { cellKey, rowKey, type SheetLayout } from "./sheet.ts";
+import { besideIt, gapIn } from "./side-lists.ts";
 import { typed } from "./text.ts";
 
 export type NewRow = Extract<Parsed, { kind: "new_row" }>;
@@ -33,7 +34,9 @@ export function onNewRows(c: Ctx, run: readonly NewRow[], after: number | null, 
     c.problems.push({ file: c.path, line: first.line, text: "+ |", why, ...(also.length === 0 ? {} : { also }) });
     return false;
   }
-  const left = blockOf(c.base.blocks, after)?.left ?? 1;
+  const block = blockOf(c.base.blocks, after);
+  const left = block?.left ?? 1;
+  if (block !== undefined && leavesGap(c, run, after, block)) return false;
   const lines = run.map((p) => `+ | ${p.cells.join(" | ")}`).join("\n");
   const plus: PlusRun = {
     count: all.length,
@@ -78,6 +81,31 @@ export function onNewRows(c: Ctx, run: readonly NewRow[], after: number | null, 
     from: { file: c.path, lines: run.map((p) => p.line), before: "", after: lines },
   });
   c.edits.push(...over);
+  return true;
+}
+
+/**
+ * Whether the run's rows would stand under rows that hold only the list beside their own, a gap in theirs: each is
+ * refused with the row's line that takes its cells, or, past those rows, to go in once they are filled.
+ */
+function leavesGap(c: Ctx, run: readonly NewRow[], after: number, b: Block): boolean {
+  const cols = run.flatMap((p) => p.cells.flatMap((t, k) => (t === "" ? [] : [b.left + k])));
+  const own = cols.length === 0 ? undefined : gapIn(b.lists, after, cols);
+  if (own === undefined) return false;
+  const [from, to] = [columnLetters(own.left), columnLetters(own.right)];
+  const rows = own.last + 1 === after ? `row ${after} holds` : `rows ${own.last + 1} to ${after} hold`;
+  const why = `${rows} only the list in ${besideIt(b.lists, own)}, and the table in ${from} to ${to} ends on row ${own.last}, so the new row would leave a gap in it`;
+  for (const [n, p] of run.entries()) {
+    const row = own.last + 1 + n;
+    const held = c.base.entries.get(rowKey(row));
+    const cells = held?.kind === "row" ? held.cells : [];
+    const line = Array.from({ length: Math.max(cells.length, p.cells.length) }, (_, k) => p.cells[k] || cells[k] || "");
+    const how =
+      row <= after
+        ? `write its cells on row ${row}'s line, \`${row} | ${line.join(" | ")}\``
+        : `fill row ${after}'s line first, and put this row under it by the next save`;
+    problem(c, p, `+ | ${p.cells.join(" | ")}`, `${why}: ${how}`);
+  }
   return true;
 }
 
