@@ -18,7 +18,7 @@ import { dateNow } from "@agentic-office/host/sidecar";
 import { pathsOf, readHost } from "@agentic-office/host/state";
 import { filesUnder } from "@agentic-office/host/store";
 import { pdfBring } from "./pdf/bring.ts";
-import { aoOpen, type Said } from "./verbs.ts";
+import { aoOpen, openedAfter, type Said } from "./verbs.ts";
 import { versionWritten } from "./versions.ts";
 
 const said = (exit: Said["exit"], ...lines: string[]): Said => ({ exit, text: lines.join("\n") });
@@ -103,11 +103,8 @@ export async function aoBring(
       `Nothing was written: the bring's own check found that ${r.why}.`,
     );
   if (r.doc === null) return said(0, bringReceipt(p.name, r.report, "nothing"));
+  const before = filesUnder(p.folder);
   const failed = await written(file, savePackage(r.doc));
   if (failed !== null) return failed;
-  const open = await aoOpen(file);
-  if (open.exit !== 0) return open;
-  const lines = open.text.split("\n");
-  const at = lines.findIndex((l) => l.startsWith(`${p.folder}/ holds the document`));
-  return said(0, bringReceipt(p.name, r.report, "written"), "", ...lines.slice(Math.max(at, 0)));
+  return openedAfter(file, bringReceipt(p.name, r.report, "written"), before);
 }

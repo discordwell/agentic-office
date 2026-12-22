@@ -1,20 +1,41 @@
 // The folder brought to a fresh layout of the file. A save's rewrite, and a sync's levelling, can differ from a
 // fresh layout of the same version (a body file split anew, a new line's look tag), and the next command's base is
-// the fresh one. After a save the body is split as an open of the saved file splits it; an open after the file
-// changed on disk keeps the turn's files and merges the agent's edits onto them. A file that holds edits no save
+// the fresh one. After a save, an undo or a change of the file on disk the body is split as a first open of the file
+// splits it, and the agent's edits no save took are merged onto that. A file that holds edits no save
 // took keeps them: a save's refused lines stay as written, the lines ao writes after the save (a table of contents)
 // come in around them, and the body keeps the turn's files where a split anew would move a block into or out of
 // their files.
 import { rmSync } from "node:fs";
 import { join } from "node:path";
-import { mergeLines, type Lost } from "@agentic-office/service/ao";
+import { mergeFiles, mergeLines, type LostIn } from "@agentic-office/service/ao";
 import { inFolderOrder } from "@agentic-office/service/folder";
 import { openTurn } from "@agentic-office/host/session";
 import { readHost, writeAtomic, type Paths } from "@agentic-office/host/state";
 
-/** One file's edits not kept, with the file they were in. */
-export interface LostIn extends Lost {
-  readonly file: string;
+const isBody = (path: string): boolean => path === "body.md" || path.startsWith("body/");
+
+/** At most this many of the body's files are listed by name. */
+const LISTED = 8;
+const listed = (paths: readonly string[]): string =>
+  paths.length <= LISTED
+    ? paths.join(", ")
+    : `${paths[0] ?? ""} to ${paths.at(-1) ?? ""} (${paths.length} files)`;
+
+/**
+ * The line that names the files `gone` from the folder; where the body's are among them, with why and the files, of
+ * those in the folder `now`, that hold its text: an edit written for body.md fails once the text is in body/.
+ */
+export function goneLine(gone: readonly string[], now: readonly string[]): string[] {
+  if (gone.length === 0) return [];
+  const said = `No longer in the folder: ${[...gone].sort(inFolderOrder).join(", ")}.`;
+  if (!gone.some(isBody)) return [said];
+  const body = now.filter(isBody).sort(inFolderOrder);
+  const why = gone.includes("body.md")
+    ? "The text no longer fits one file, and is in"
+    : body.length === 1
+      ? "The text fits one file, and is in"
+      : "The text is now in";
+  return [`${said} ${why} ${listed(body)}.`];
 }
 
 /**
@@ -43,16 +64,15 @@ function keptMerged(
 
 /**
  * Every file of the folder written as a fresh layout of the file on disk, but those in `keep`; a file of the layout
- * `before` that the fresh one has not is removed, a kept one too, since no save reads it any more. `saved`: after a
- * save, whose refused lines `keep` holds, the body is split anew. `since`: the layout the kept files were laid out
- * from, when ao has written the file since (keptMerged). The paths written, in order; the kept files removed; the
+ * `before` that the fresh one has not is removed, a kept one too, since no save reads it any more. The body is split
+ * anew, but where that would move a line `keep`, the files with a save's refused lines, holds. `since`: the layout
+ * the kept files were laid out from, when ao has written the file since (keptMerged). The paths written, in order; the kept files removed; the
  * fresh layout by path; the agent's edits a kept file could not keep.
  */
 export async function laidOutAgain(
   p: Paths,
   keep: ReadonlySet<string>,
   before: ReadonlySet<string>,
-  saved = false,
   since?: ReadonlyMap<string, string>,
 ): Promise<{
   readonly written: string[];
@@ -63,7 +83,7 @@ export async function laidOutAgain(
 }> {
   const host = readHost(p);
   if (host === null) throw new Error(`${p.host} is gone after a save`);
-  const t = await openTurn(p, host, saved ? keep : undefined);
+  const t = await openTurn(p, host, keep);
   const now = new Map((await t.store.read(t.file)).map((f) => [f.path, f.text] as const));
   const changed = new Map(
     [...t.base].filter(([path, text]) => !keep.has(path) && now.get(path) !== text),
@@ -84,8 +104,9 @@ export async function laidOutAgain(
 }
 
 /**
- * The agent's edits, `base` to `agent` by path, laid onto the folder's `fresh` layout and written; the edits whose
- * lines the file also changed, each named.
+ * The agent's edits, `base` to `agent` by path, laid onto the folder's `fresh` layout and written: the files that hold
+ * them, and the edits whose lines the file also changed, each named. The body's files are merged as one text, since
+ * the fresh layout can cut it at other lines.
  */
 export function mergeEdits(
   p: Paths,
@@ -95,17 +116,33 @@ export function mergeEdits(
     readonly agent: ReadonlyMap<string, string>;
     readonly fresh: ReadonlyMap<string, string>;
   },
-): LostIn[] {
-  return edits.flatMap((file) => {
+): { readonly held: readonly string[]; readonly lost: readonly LostIn[] } {
+  const held: string[] = [];
+  const lost: LostIn[] = [];
+  const put = (file: string, text: string): void => {
+    writeAtomic(join(p.folder, file), text);
+    held.push(file);
+  };
+  if (edits.some(isBody)) {
+    const body = (files: ReadonlyMap<string, string>): Map<string, string> =>
+      new Map([...files].filter(([path]) => isBody(path)).sort(([a], [b]) => inFolderOrder(a, b)));
+    const base = body(texts.base);
+    const mine = new Map([...base.keys()].map((path) => [path, texts.agent.get(path) ?? ""]));
+    const m = mergeFiles(base, mine, body(texts.fresh));
+    for (const [file, text] of m.texts) put(file, text);
+    lost.push(...m.lost);
+  }
+  for (const file of edits.filter((e) => !isBody(e))) {
     const fresh = texts.fresh.get(file);
-    if (fresh === undefined)
-      return [
-        { file, line: 1, yours: "every edit in this file", now: "no such file in its layout now" },
-      ];
+    if (fresh === undefined) {
+      lost.push({ file, line: 1, yours: "every edit in this file", now: "no such file in its layout now" });
+      continue;
+    }
     const m = mergeLines(texts.base.get(file) ?? "", texts.agent.get(file) ?? "", fresh);
-    writeAtomic(join(p.folder, file), m.text);
-    return m.lost.map((x) => ({ ...x, file }));
-  });
+    put(file, m.text);
+    lost.push(...m.lost.map((x) => ({ ...x, file })));
+  }
+  return { held, lost };
 }
 
 const QUOTE = 72;

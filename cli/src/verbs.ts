@@ -37,7 +37,7 @@ import { aoHost } from "@agentic-office/host/host";
 import { contentsPass, showsContents } from "./contents.ts";
 import { shortLastPage } from "./last-page.ts";
 import { heldIn } from "./held-files.ts";
-import { laidOutAgain, lostLines, mergeEdits } from "./layout.ts";
+import { goneLine, laidOutAgain, lostLines, mergeEdits } from "./layout.ts";
 import { limitOf, type Limit } from "./limit.ts";
 import { paperOfSave, paperSaid } from "./new-paper.ts";
 import { pageChangeSplits } from "./page-change.ts";
@@ -155,18 +155,15 @@ function cleared(p: Paths, host: HostRecord | null): void {
   else for (const path of filesUnder(p.folder)) rmSync(join(p.folder, path));
 }
 
-/** `fresh`: the folder's files written again, edits no save took dropped; `anew`: its body laid out anew too. */
-export async function aoOpen(
-  file: string,
-  asked: Asked = NOT_ASKED,
-  fresh = false,
-  anew: boolean = fresh,
-): Promise<Said> {
+/** `fresh`: the folder laid out anew, edits no save took dropped. */
+export async function aoOpen(file: string, asked: Asked = NOT_ASKED, fresh = false): Promise<Said> {
   const p = pathsOf(file);
   const why = cannotOpen(p);
   if (why !== null) return said(2, why);
-  if (fresh) cleared(p, readHost(p));
-  if (anew) forgetLayout(p);
+  if (fresh) {
+    cleared(p, readHost(p));
+    forgetLayout(p);
+  }
   const host = readHost(p);
   if (host === null && folderThere(p))
     return said(
@@ -219,11 +216,12 @@ async function broughtUp(p: Paths, t: Turn, edits: readonly string[]): Promise<s
   t.door.release();
   await t.folder.sync();
   await t.close();
-  const { fresh } = await laidOutAgain(p, new Set(), new Set(t.base.keys()));
-  const lost = mergeEdits(p, edits, { base: t.base, agent, fresh });
-  const kept = edits.length === 0 ? "" : `, with your unsaved edits in ${edits.join(", ")}`;
+  const { fresh, gone } = await laidOutAgain(p, new Set(), new Set(t.base.keys()));
+  const { held, lost } = mergeEdits(p, edits, { base: t.base, agent, fresh });
+  const kept = held.length === 0 ? "" : `, with your unsaved edits in ${held.join(", ")}`;
   return [
     `${p.name} changed on disk since the folder was laid out: the folder now holds the file as it is${kept}.`,
+    ...goneLine(gone, [...fresh.keys()]),
     ...tracked,
     ...lostLines(lost),
   ];
@@ -402,11 +400,26 @@ async function tookSaved(file: string, t: Turn, asks: Turned, author: string): P
   if (failed !== null) return failed;
   // The turned lines are done once the file holds their changes: the folder goes back to its base, then is laid out.
   t.store.rewrite(t.base);
+  return openedAfter(file, takeReceipt(p.name, took.taken, took.left), [...t.base.keys()]);
+}
+
+/**
+ * The answer of a command that wrote the file beside the core's save: its receipt, the files of the folder `before`
+ * that the file's new layout lacks, and the folder as an open hands it over.
+ */
+export async function openedAfter(
+  file: string,
+  receipt: string,
+  before: readonly string[],
+): Promise<Said> {
+  const p = pathsOf(file);
   const open = await aoOpen(file);
   if (open.exit !== 0) return open;
+  const now = filesUnder(p.folder);
+  const gone = before.filter((path) => !now.includes(path));
   const lines = open.text.split("\n");
   const at = lines.findIndex((l) => l.startsWith(`${p.folder}/ holds the document`));
-  return said(0, takeReceipt(p.name, took.taken, took.left), "", ...lines.slice(Math.max(at, 0)));
+  return said(0, receipt, ...goneLine(gone, now), "", ...lines.slice(Math.max(at, 0)));
 }
 
 export async function aoSave(
@@ -532,7 +545,7 @@ async function saved(
   const held =
     result.outcome === "partial" ? heldIn(result.problems, report, lineIn(t.base)) : new Set<string>();
   const lay = (since?: ReadonlyMap<string, string>) =>
-    laidOutAgain(p, held, new Set(t.base.keys()), true, since);
+    laidOutAgain(p, held, new Set(t.base.keys()), since);
   const { laid, line } =
     after === before || !showsContents(t.base)
       ? { laid: await lay(), line: null }
@@ -567,7 +580,7 @@ async function saved(
     ...lostLines(lost),
     ...ending,
     ...readAgain([...new Set([...guide, ...written])]),
-    ...(gone.length === 0 ? [] : [`No longer in the folder: ${gone.join(", ")}.`]),
+    ...goneLine(gone, filesUnder(p.folder)),
     ...(dropped.length === 0
       ? []
       : [

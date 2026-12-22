@@ -5,8 +5,23 @@
 const ANCHOR = /^\{[0-9a-z]{6}\} /u;
 const bare = (line: string): string => line.replace(ANCHOR, "");
 
-/** The pairs of equal lines of a and b, in order: a longest common subsequence. */
+/** The pairs of equal lines of a and b, in order: a longest common subsequence, the lines both share at each end first. */
 function common(a: readonly string[], b: readonly string[]): (readonly [number, number])[] {
+  let head = 0;
+  while (head < a.length && head < b.length && a[head] === b[head]) head++;
+  let tail = 0;
+  const most = Math.min(a.length, b.length) - head;
+  while (tail < most && a.at(-1 - tail) === b.at(-1 - tail)) tail++;
+  const [i, j] = [a.length - tail, b.length - tail];
+  return [
+    ...Array.from({ length: head }, (_, k) => [k, k] as const),
+    ...between(a.slice(head, i), b.slice(head, j)).map(([x, y]) => [x + head, y + head] as const),
+    ...Array.from({ length: tail }, (_, k) => [i + k, j + k] as const),
+  ];
+}
+
+/** The pairs of equal lines of a and b, neither sharing its first or last line with the other. */
+function between(a: readonly string[], b: readonly string[]): (readonly [number, number])[] {
   const rows = Array.from({ length: a.length + 1 }, () => new Uint32Array(b.length + 1));
   const at = (i: number, j: number): number => rows[i]?.[j] ?? 0;
   for (let i = a.length - 1; i >= 0; i--)
@@ -107,4 +122,45 @@ export function mergeLines(
   }
   for (const k of kept.sort((x, y) => y.start - x.start)) out.splice(k.start, k.count, ...k.lines);
   return { text: out.join("\n"), lost };
+}
+
+/** Before each file's lines, where several are merged as one text: a sign no line of a folder holds, and the path. */
+const FILE = "\u0000";
+
+/** An edit not kept, with the file and line of the fresh layout it belongs at. */
+export interface LostIn extends Lost {
+  readonly file: string;
+}
+
+/**
+ * Edits to files that hold one text between them, as the body's do, laid onto a fresh layout that can cut the text at
+ * other lines: the files as laid out and as the agent left them, each set in the text's order, are merged as one.
+ * The fresh files the edits are in, by path, and the edits not kept.
+ */
+export function mergeFiles(
+  base: ReadonlyMap<string, string>,
+  agent: ReadonlyMap<string, string>,
+  fresh: ReadonlyMap<string, string>,
+): { readonly texts: ReadonlyMap<string, string>; readonly lost: readonly LostIn[] } {
+  const ended = (t: string): string => (t === "" || t.endsWith("\n") ? t : `${t}\n`);
+  const one = (files: ReadonlyMap<string, string>): string => [...files.values()].map(ended).join("");
+  const laid = [...fresh].map(([path, t]) => `${FILE}${path}\n${ended(t)}`).join("");
+  const m = mergeLines(one(base), one(agent), laid);
+  const files = new Map<string, string[]>([...fresh.keys()].map((path) => [path, []]));
+  let path = [...fresh.keys()][0] ?? "";
+  // A line put in before the first file's first is above that file's mark, and is the first file's.
+  for (const line of m.text.replace(/\n$/u, "").split("\n"))
+    if (line.startsWith(FILE)) path = line.slice(FILE.length);
+    else files.get(path)?.push(line);
+  const texts = new Map(
+    [...files]
+      .map(([p, lines]) => [p, lines.map((l) => `${l}\n`).join("")] as const)
+      .filter(([p, t]) => t !== ended(fresh.get(p) ?? "")),
+  );
+  const marks = laid.split("\n").flatMap((l, k) => (l.startsWith(FILE) ? [[l.slice(1), k + 1] as const] : []));
+  const lost = m.lost.map((x) => {
+    const [file, at] = marks.findLast(([, k]) => k < x.line) ?? marks[0] ?? ["", 0];
+    return { ...x, file, line: Math.max(1, x.line - at) };
+  });
+  return { texts, lost };
 }

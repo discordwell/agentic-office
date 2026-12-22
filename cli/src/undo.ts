@@ -5,6 +5,8 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { asking, openTurn } from "@agentic-office/host/session";
 import { forgetKept, pathsOf, readHost, readUndos, writeUndos } from "@agentic-office/host/state";
+import { filesUnder } from "@agentic-office/host/store";
+import { goneLine } from "./layout.ts";
 import { aoOpen, numbered, type Said } from "./verbs.ts";
 
 /** What an undo would take back, said before it does, while the folder holds edits no save took. */
@@ -42,14 +44,17 @@ export async function aoUndo(file: string): Promise<Said> {
   await t.door.putBack(back);
   writeUndos(p, undos.slice(0, -1));
   forgetKept(p, last.after);
-  // The body keeps the files the agent works in, so the agent need not list the folder again after an undo.
-  const open = await aoOpen(file, { track: false, author: null }, true, false);
+  const before = filesUnder(p.folder);
+  const open = await aoOpen(file, { track: false, author: null }, true);
   if (open.exit !== 0) return open;
+  const now = filesUnder(p.folder);
+  const gone = before.filter((path) => !now.includes(path));
   const body = join(p.folder, "body.md");
   return {
     exit: 0,
     text: [
       `Undone: ${p.name} is back as it was before the last save, and the folder is laid out again from it.`,
+      ...goneLine(gone, now),
       ...(existsSync(body) ? ["", "body.md:", numbered(readFileSync(body, "utf8"))] : []),
     ].join("\n"),
   };
