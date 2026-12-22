@@ -177,6 +177,15 @@ describe("ao check on a Word file against the file as it was", () => {
     expect(await findings(wordFile("Lettings.docx", reviewed + tracked), old)).toEqual([]);
   });
 
+  it("says nothing of a tracked change that went with its whole section, and names one lost with a paragraph of a section that stands", async () => {
+    const ins = (id: number, text: string): string => p(`<w:ins w:id="${id}" w:author="Proofreader" w:date="2026-03-02T09:00:00Z">${run(text)}</w:ins>`);
+    const boats = marked("_Ref811", "Storing a boat") + ["A rack costs 90 a year.", "A boat lies bottom up in its rack.", "Oars lie beneath it.", "Whoever takes one out writes the hour on the slate.", "It is wiped on coming home."].map((t) => para(t)).join("");
+    const [late, keys] = [ins(12, "A late payer loses the rack."), marked("_Ref812", "Keys") + para("Each grower holds one key.") + CLOSING];
+    const old = wordFile("Rules.docx", OPENING + boats + late + keys);
+    expect(await findings(wordFile("Rules.docx", OPENING + keys), old)).toEqual([]);
+    expect(await findings(wordFile("Rules.docx", OPENING + boats + keys), old)).toEqual(['- the text: the tracked change "A late payer loses the rack." by Proofreader is gone.']);
+  });
+
   it("takes a pending change turned down or taken for no change without a record", async () => {
     const ins = (id: number, text: string): string => `<w:ins w:id="${id}" w:author="Proofreader" w:date="2026-03-02T09:00:00Z">${run(text)}</w:ins>`;
     const old = wordFile("Lettings.docx", p(run("Rent rises each spring"), ins(11, " with prices"), run(".")) + CLOSING);

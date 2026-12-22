@@ -172,11 +172,15 @@ function commentsIn(read: WordRead, body: Story): Thing[] {
   });
 }
 
-const changesIn = (read: WordRead): Thing[] =>
-  revisionsOf(read.doc).entries.map((e): Thing => ({
-    ...{ kind: "tracked change", home: TEXT, same: `${e.kind} ${e.author} ${e.text}`, words: e.text },
-    ...{ place: e.author === "" ? "" : `by ${e.author}`, beside: [] },
-  }));
+/** Tracked changes, each beside the heading over it: one goes with its whole section, and by no other cut. */
+const changesIn = (read: WordRead, body: Story | undefined): Thing[] =>
+  revisionsOf(read.doc).entries.map((e): Thing => {
+    const heading = e.part === body?.part ? headingOver(read, e.elements[0]?.el ?? 0) : undefined;
+    return {
+      ...{ kind: "tracked change", home: TEXT, same: `${e.kind} ${e.author} ${e.text}`, words: e.text },
+      ...{ place: e.author === "" ? "" : `by ${e.author}`, beside: heading === undefined ? [] : [sectionMark(heading)] },
+    };
+  });
 
 /** Headers and footers that a page shows, by their words; one with no words is told by what it holds. */
 function marginsIn(read: WordRead): Thing[] {
@@ -219,7 +223,7 @@ export function wordHolding(read: WordRead, old: { readonly was: WordRead; reado
     things: [
       ...stories.flatMap((s) => storyThings(read, s)),
       ...(body === undefined ? [] : [...notesIn(read, body), ...commentsIn(read, body)]),
-      ...changesIn(read),
+      ...changesIn(read, body),
       ...marginsIn(read),
       ...settingsIn(read),
     ],
