@@ -6,17 +6,26 @@ import type { InsertLines } from "@agentic-office/types";
 import { regionsOf } from "../regions/index.ts";
 import { formatProblem } from "../sheet-ops/format.ts";
 import type { Region, SheetModel, WorkbookModel } from "../sml/index.ts";
+import { timesNamed } from "./column-formula.ts";
 import { invalid } from "./guards.ts";
 import { joined } from "./widen.ts";
 
 /** Whether a new column is one of an Excel table's own, whose header cell its column list names (fill.ts headed). */
 export const inTable = (r: Region, ins: InsertLines): boolean => r.source === "excel_table" && joined(r, ins);
 
-/** The block a new column's header and formula go on: the one it joins, else the one it stands right beside. */
-export function columnBlock(model: WorkbookModel, sheet: SheetModel, ins: InsertLines): Region | null {
-  const blocks = regionsOf(sheet, model);
-  const next = (r: Region): boolean => ins.before === r.range.left || ins.before === r.range.right + 1;
-  return blocks.find((r) => joined(r, ins)) ?? blocks.find((r) => r.source !== "form" && next(r)) ?? null;
+/**
+ * The blocks a new column joins, else those it stands right beside, the one its header and formula go on first: of
+ * tables one under the other, the one whose first data row the formula names, else the first of them.
+ */
+export function columnBlocks(model: WorkbookModel, sheet: SheetModel, ins: InsertLines): readonly Region[] {
+  const all = regionsOf(sheet, model);
+  const joins = all.filter((r) => joined(r, ins));
+  const beside = (r: Region): boolean => ins.before === r.range.left || ins.before === r.range.right + 1;
+  const near = joins.length > 0 ? joins : all.filter((r) => r.source !== "form" && beside(r));
+  const { formula } = ins;
+  if (near.length < 2 || formula === undefined) return near;
+  const named = new Map(near.map((r) => [r, timesNamed(formula, sheet.name, r.data.first)]));
+  return near.toSorted((a, b) => (named.get(b) ?? 0) - (named.get(a) ?? 0));
 }
 
 /** What of a new column's header, formula and number format the sheet cannot take; `r` is the block they go on. */

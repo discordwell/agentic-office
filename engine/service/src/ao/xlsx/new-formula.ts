@@ -63,7 +63,7 @@ const placeIn =
 export type Place = ReturnType<typeof placeIn>;
 
 /** The numbers along `axis` a reference names: none for whole columns read along rows, or whole rows along columns. */
-function numbersOf(t: Ref, axis: Axis): number[] {
+export function numbersOf(t: Ref, axis: Axis): number[] {
   const g = t.target;
   const rows = axis === "rows";
   if (g.kind === "cell") return [rows ? g.a.row.n : g.a.col.n];
@@ -104,7 +104,7 @@ function moveTarget(g: Target, to: Place): Target | null {
 }
 
 /** Whether a reference of a formula on `sheet` names that sheet's cells, with its name or without. */
-const ownSheet = (t: Ref, sheet: string): boolean =>
+export const ownSheet = (t: Ref, sheet: string): boolean =>
   t.prefix === null ||
   (t.prefix.book === null && t.prefix.last === null && t.prefix.first?.toLowerCase() === sheet.toLowerCase());
 

@@ -49,7 +49,7 @@ export { offListLines } from "./lists.ts";
 export { xlsxGuide } from "./guide.ts";
 export { sheetPath } from "./sheet-path.ts";
 export { writtenAgain } from "./inserted.ts";
-export { columnPut, ownLetters } from "./new-column.ts";
+export { columnPut, newColumns } from "./new-column.ts";
 export { newLineFormula, type NewCell, type Place } from "./new-formula.ts";
 export { nothingRead } from "./nothing-read.ts";
 export { nowNamed } from "./now-named.ts";

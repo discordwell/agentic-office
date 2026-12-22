@@ -17,7 +17,7 @@ import { shiftStored, siteOf, type FormulaShift } from "./formulas.ts";
 import { deleteExpectProblem, insertProblem, lineSheet, splitProblem } from "./guards.ts";
 import { rewriteAll, type Rewritten } from "./holders.ts";
 import { looksLine } from "./looks-line.ts";
-import { columnBlock, partsProblem } from "./new-column.ts";
+import { columnBlocks, partsProblem } from "./new-column.ts";
 import type { Again } from "./one-formula.ts";
 import { cellThrough, lineThrough, type Planned } from "./plan.ts";
 import { readersOf } from "./readers.ts";
@@ -79,7 +79,7 @@ function one(
   const landing =
     p.insert === null || "code" in on ? null : landingOf(model, on, p.insert, ctx.classes);
   const plain = p.insert === null || "code" in on || !ctx.classes;
-  const block = plain || p.insert.axis === "rows" ? (landing?.region ?? null) : columnBlock(model, on, p.insert);
+  const block = plain || p.insert.axis === "rows" ? (landing?.region ?? null) : (columnBlocks(model, on, p.insert)[0] ?? null);
   const c: HolderChange = { ...p.change, grow: landing?.grow ?? null };
   // A whole save's deletes name the lines of the version it began from, and its own writes may have changed their labels.
   const problem =
@@ -99,7 +99,8 @@ function one(
     if (!("refused" in probe))
       notes.push(...notWidenedNotes(s.book.model, probe.widened, ctx.draft));
   }
-  const facts = landing === null ? [] : [`in region ${landing.region.id}`];
+  const region = landing === null ? null : block;
+  const facts = region === null ? [] : [`in region ${region.id}`];
   const after = s.book.model.sheets.find((x) => x.key === c.sheet);
   const rows = p.insert !== null && c.axis === "row" && after !== undefined;
   return {
@@ -112,7 +113,7 @@ function one(
       edits: s.edits,
       landing,
       block,
-      fact: structureFact(sheet, c, s.rewritten, landing?.region ?? null, facts),
+      fact: structureFact(sheet, c, s.rewritten, region, facts),
       around: rows ? aroundOf(after, c.at, c.delta, gone) : new Map(),
       belowGone: rows && gone !== null,
     },

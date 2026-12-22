@@ -94,6 +94,13 @@ function withOwn(
   });
 }
 
+/** How many of the rows a formula names on its own sheet, `sheet` by name, are row `row`, those with a `$` aside. */
+export function timesNamed(formula: string, sheet: string, row: number): number {
+  const t = tokenizeFormula(formula.replace(/^=/u, ""));
+  const refs = t.ok ? t.tokens.list.filter((k): k is RefToken => k.kind === "ref" && here(k, sheet)) : [];
+  return refs.flatMap(rowsOf).filter((c) => !c.abs && c.n === row).length;
+}
+
 /**
  * The row of the block whose formula the others are filled from: the first the batch keeps with every row its formula
  * names as far from it as the line has them, a row put in or deleted between them making that distance another; else
