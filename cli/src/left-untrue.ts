@@ -16,6 +16,7 @@ import {
 } from "@agentic-office/service/ao";
 import { DEFAULT_LIMITS, openPackage } from "@agentic-office/service/core";
 import { sessionId } from "./sessions.ts";
+import type { StillFault } from "./still-faults.ts";
 
 type Files = ReadonlyMap<string, string>;
 
@@ -48,8 +49,15 @@ export interface Found {
   readonly unseen: readonly string[];
 }
 
+export interface LeftUntrue {
+  /** The receipt's, on what no receipt said before. */
+  readonly lines: readonly string[];
+  /** All that stands, for the record of the file's faults. */
+  readonly faults: readonly StillFault[];
+}
+
 /**
- * The receipt's lines on what the work so far left untrue, none said before. `before`: the file as it was before this
+ * What the work so far left untrue. `before`: the file as it was before this
  * save, and its version then; `find`: what the changes since the file it is given left untrue.
  */
 export function leftUntrue(
@@ -57,22 +65,24 @@ export function leftUntrue(
   before: { readonly version: string; readonly found: () => Found },
   env: NodeJS.ProcessEnv,
   find: (found: Found) => Untrue[],
-): string[] {
+): LeftUntrue {
   const session = sessionId(env["CLAUDE_CODE_SESSION_ID"]);
   const kept = goingOn(p, before.version, session);
   const found: Found =
     kept === null ? before.found() : { files: new Map(Object.entries(kept.found)), unseen: kept.unseen };
   const all = find(found);
-  const told = new Set(kept?.told ?? []);
-  const lines = untrueLines(all.filter((u) => !told.has(u.key)));
+  const saidBefore = new Set(kept?.told ?? []);
+  const lines = untrueLines(all.filter((u) => !saidBefore.has(u.key)));
+  const told = new Set(all.filter((u) => saidBefore.has(u.key) || lines.includes(u.line)).map((u) => u.key));
   writeJson(recordIn(p), {
     version: versionAt(p.file),
     session,
     found: Object.fromEntries(found.files),
     unseen: found.unseen,
-    told: all.filter((u) => told.has(u.key) || lines.includes(u.line)).map((u) => u.key),
+    told: [...told],
   });
-  return lines;
+  const faults = all.map(({ line: _, ...u }) => ({ ...u, key: `untrue ${u.key}`, named: told.has(u.key) }));
+  return { lines, faults };
 }
 
 const unseenIn = (bytes: Uint8Array): Place[] => {

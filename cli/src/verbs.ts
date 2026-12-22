@@ -49,6 +49,7 @@ import { goneLine, laidOutAgain, lostLines, mergeEdits } from "./layout.ts";
 import { noteLeft } from "./left.ts";
 import { leftUntrue, wordFound, wordUntrue } from "./left-untrue.ts";
 import { overEmptyLine } from "./first-line.ts";
+import { keepFaults } from "./still-faults.ts";
 import { limitOf, type Limit } from "./limit.ts";
 import { languageOfSave, languageSaid } from "./new-language.ts";
 import { paperOfSave, paperSaid } from "./new-paper.ts";
@@ -606,6 +607,16 @@ async function saved(
         ];
   const turned = turnedAgain(p.folder, beside.held);
   if (after !== before) noteLeft(p);
+  const untrue =
+    after === before
+      ? null
+      : leftUntrue(
+          p,
+          { version: before, found: () => wordFound(t.base, was) },
+          env,
+          wordUntrue(p, textsNow(p), receipt),
+        );
+  if (untrue !== null) keepFaults(p, untrue.faults, env);
   const ok =
     turned.length === 0 &&
     unchecked.length === 0 &&
@@ -629,14 +640,7 @@ async function saved(
     ...(counted.line === null ? [] : [counted.line]),
     ...lostLines(lost),
     ...ending,
-    ...(after === before
-      ? []
-      : leftUntrue(
-          p,
-          { version: before, found: () => wordFound(t.base, was) },
-          env,
-          wordUntrue(p, textsNow(p), receipt),
-        )),
+    ...(untrue?.lines ?? []),
     ...readAgain([...new Set([...guide, ...written])]),
     ...goneLine(gone, filesUnder(p.folder)),
     ...(dropped.length === 0

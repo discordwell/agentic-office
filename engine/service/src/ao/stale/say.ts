@@ -14,6 +14,8 @@ export interface Untrue {
   readonly seen: string;
   /** What puts it right, a sentence without its stop. */
   readonly fix: string;
+  /** The worst first: 1 where the page reads wrong, 3 where only a property or a picture's alt text does. */
+  readonly rank: 1 | 3;
   /** All three as the receipt says them. */
   readonly line: string;
 }
@@ -32,7 +34,7 @@ export function snippet(text: string, at: number, length: number): string {
   const from = whole || at <= ROOM ? 0 : Math.min(line.indexOf(" ", at - ROOM) + 1, at);
   const end = at + length + ROOM;
   const to = whole || end >= line.length ? line.length : Math.max(line.lastIndexOf(" ", end), at + length);
-  const cut = line.slice(from, to).replace(/(?: \|)+(?= \|)|^(?: ?\| )+|(?: \| ?)+$/gu, "");
+  const cut = line.slice(from, to).replace(/\s*(?:\|\s*)+/gu, " | ").replace(/^ \| | \| $/gu, "");
   return `${from > 0 ? "…" : ""}${cut.trim()}${to < line.length ? "…" : ""}`;
 }
 
@@ -52,7 +54,8 @@ function standingUntrue(s: Standing): Untrue {
     ...all.slice(0, PLACES).map(where),
     ...(more > 0 ? [`${plural(more, "more place")}, which ao find names`] : []),
   ]);
-  const made = `changed to "${s.now}" in ${s.changed.length === 1 ? (s.changed[0]?.at ?? "") : `${s.changed.length} places`}`;
+  const [one, ...others] = s.changed;
+  const changed = others.length === 0 ? (one?.at ?? "") : `${s.changed.length} places`;
   const forms = listed([...new Set(lines.map((l) => `"${l.now}"`))]);
   // A table's figure that a sentence no longer quotes is as likely the right one.
   const quoted = s.kind === "figure" && lines.every((l) => l.place.kind === "row") && s.changed.every((p) => p.kind !== "row");
@@ -64,9 +67,10 @@ function standingUntrue(s: Standing): Untrue {
   return {
     key: `standing ${s.was} ${all.map((l) => l.place.id).join(" ")}`,
     at,
-    seen: `"${s.was}" still stands there, ${made}`,
+    seen: `${all.length === 1 ? "it still says" : "they still say"} "${s.was}", where ${changed} now ${others.length === 0 ? "says" : "say"} "${s.now}"`,
     fix: capital(fix),
-    line: `"${s.was}", ${made}, still stands in ${at}. ${capital(fix)}.`,
+    rank: s.left.every((l) => l.place.kind === "unseen") ? 3 : 1,
+    line: `"${s.was}", changed to "${s.now}" in ${changed}, still stands in ${at}. ${capital(fix)}.`,
   };
 }
 
@@ -76,7 +80,8 @@ function sumUntrue({ place, shows, adds, rows: [first, last] }: Unsummed): Untru
   const at = where({ place, at: place.text.lastIndexOf(shows), text: shows });
   const was = `was the sum of the rows from ${first.at} to ${last.at} and no longer is: they add up to ${adds}`;
   const fix = `Write "${adds}" there, or put right the row that is wrong`;
-  return { key: `sum ${place.id} ${shows}`, at, seen: `"${shows}" ${was}`, fix, line: `"${shows}" in ${at} ${was}. ${fix}.` };
+  const line = `"${shows}" in ${at} ${was}. ${fix}.`;
+  return { key: `sum ${place.id} ${shows}`, at, seen: `"${shows}" ${was}`, fix, rank: 1, line };
 }
 
 /** What the changes from `before` to `after`, the file's places then and now, left untrue in it. */

@@ -2,6 +2,9 @@
 // name it changed and a picture's alt text still says, the figure of a table a sentence still quotes, the total its
 // rows no longer add up to. Each is named with its words and what to write; where the save left nothing, or where the
 // same value may speak of another thing, the receipt says nothing.
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { runAo } from "./cli.ts";
 import { editBody, removeCopies } from "./testing/files.ts";
@@ -147,7 +150,7 @@ describe("a value a save changed in some places and left in others", () => {
   it("names a total that its rows gave before the save and no longer give", async () => {
     const file = wordFile(
       "Yard costs.docx",
-      table("Item | Cost", "Clay | £310.50", "Lime | £120.00", "Carriage | £45.00", "Total | £475.50"),
+      table("Item | Loads | Cost", "Clay | 3 | £310.50", "Lime | 1 | £120.00", "Carriage | | £45.00", "Total | | £475.50"),
     );
     expect(await left(file, put("£120.00", "£150.00"))).toEqual([
       '"£475.50" in body.md line 6 ("Total | £475.50") was the sum of the rows from body.md line 3 to body.md line 5 and no longer is: they add up to £505.50. Write "£505.50" there, or put right the row that is wrong.',
@@ -181,6 +184,31 @@ describe("the saves of one piece of work", () => {
     ]);
     // It is left on purpose: a receipt that said so does not say it again.
     expect(await next(file, put("a spade", "two spades"))).toEqual([]);
+  });
+
+  it("hand over what still stands once more before the turn ends, and nothing once it is put right", async () => {
+    const data = mkdtempSync(join(tmpdir(), "ao-left-"));
+    const env = { PATH: "", CLAUDE_CODE_SESSION_ID: "peat", AO_DATA: data };
+    const pending = async (): Promise<string[]> =>
+      (await runAo(["pending", "--session", "peat"], env)).text.split("\n").filter((l) => l.startsWith("- body.md"));
+    try {
+      const file = plan();
+      await runAo(["open", file], env);
+      editBody(file, put("14 May 2032", "28 May 2032", "takes"));
+      editBody(file, put("14 May 2032", "28 May 2032", "close"));
+      editBody(file, put("14 May 2032", "28 May 2032", "Lock"));
+      await runAo(["save", file], env);
+      expect(await pending()).toEqual([
+        '- body.md line 3 ("A sample brought after 14 May 2032 goes back."): it still says "14 May 2032", where 3 places now say "28 May 2032". Write "28 May 2032" there, unless it means another date.',
+      ]);
+      expect(await pending()).toEqual([]);
+      editBody(file, put("a spade", "two spades"));
+      editBody(file, put("14 May 2032", "28 May 2032", "brought"));
+      await runAo(["save", file], env);
+      expect(await pending()).toEqual([]);
+    } finally {
+      rmSync(data, { recursive: true, force: true });
+    }
   });
 
   it("start anew after an undo", async () => {
