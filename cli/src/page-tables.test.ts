@@ -1,7 +1,6 @@
-// A page's size or margins changed in a save: each table of the section no wider than its old text keeps its share of
-// the new text's width, so a table that filled an A4 page's text fills a Letter page's, one in a content control too;
-// a table set wider than the text, as one put on a landscape page to fit, and one Word sizes to its words keep their
-// widths. The receipt counts and names each table it widened, and only those.
+// A page's size or margins changed in a save: a table that filled an A4 page's text fills a Letter page's, one in a
+// content control too; one narrower than the text, one set wider than it, as one put on a landscape page to fit, and
+// one Word sizes to its words keep their widths. The receipt counts and names each table it widened, and only those.
 import { afterEach, expect, it } from "vitest";
 import { runAo } from "./cli.ts";
 import { bodyLines, editBody, removeCopies } from "./testing/files.ts";
@@ -75,7 +74,7 @@ const toLetter = (lines: string[]): string[] =>
   lines.map((l) => (l.includes("⟦end of the document⟧") ? l.replace("A4", "Letter") : l));
 
 it.each([[[]], [["--track"]]])(
-  "an A4 page made Letter keeps each table's share of the text's width (%j)",
+  "an A4 page made Letter widens the table that filled its text, and no other (%j)",
   async (flags) => {
     const file = wordFile("Guide.docx", BODY);
     await runAo(["open", file], {});
@@ -83,11 +82,9 @@ it.each([[[]], [["--track"]]])(
     const saved = await runAo(["save", file, ...flags], {});
     expect(saved.exit).toBe(0);
     const [full, half, wide] = tablesOf(file);
-    // The full table fills the Letter text; the half one keeps its half; each row of cells is as wide as its grid.
+    // The full table fills the Letter text; the half one is as it was; each row of cells is as wide as its grid.
     expect(sum(full?.grid ?? [])).toBe(LETTER_TEXT);
-    expect(Math.abs(sum(half?.grid ?? []) / LETTER_TEXT - sum(HALF) / A4_TEXT)).toBeLessThan(
-      1 / LETTER_TEXT,
-    );
+    expect(half?.grid).toEqual(HALF);
     for (const t of [full, half]) {
       expect(t?.tblW).toBe(sum(t?.grid ?? []));
       for (const r of t?.rows ?? []) expect(sum(r)).toBe(sum(t?.grid ?? []));
@@ -113,12 +110,11 @@ it.each([[[]], [["--track"]]])(
     editBody(file, toLetter);
     const saved = await runAo(["save", file, ...flags], {});
     expect(saved.exit).toBe(0);
-    // The page's setup, and the two tables no wider than the A4 text; the wider one is as it was.
-    expect(saved.text).toContain("Saved Guide.docx: 3 changes,");
+    // The page's setup, and the table that filled the A4 text; the narrower and the wider one are as they were.
+    expect(saved.text).toContain("Saved Guide.docx: 2 changes,");
     const [full, half, wide] = tables;
-    for (const at of [full, half])
-      expect(saved.text).toMatch(new RegExp(`body\\.md line ${at}: the table widened`, "u"));
-    expect(saved.text).not.toContain(`body.md line ${wide}:`);
+    expect(saved.text).toMatch(new RegExp(`body\\.md line ${full}: the table widened`, "u"));
+    for (const at of [half, wide]) expect(saved.text).not.toContain(`body.md line ${at}:`);
     // Each row's cells changed with its table, so no line says every other block is as it was.
     expect(saved.text).not.toContain("every other block");
   },
@@ -135,7 +131,7 @@ it("a page change that widens no table says nothing of tables, and every other b
   expect(saved.text).toContain("every other block");
 });
 
-it("the tables a content control holds keep their share of the text's width as the others do", async () => {
+it("a table a content control holds fills the new text as the others do", async () => {
   const control = `<w:sdt><w:sdtPr><w:id w:val="4242"/></w:sdtPr><w:sdtContent>${table(FULL)}${table(HALF)}</w:sdtContent></w:sdt>`;
   const file = wordFile("Guide.docx", [para("The kit"), control, para("End")].join(""));
   await runAo(["open", file], {});
@@ -146,14 +142,12 @@ it("the tables a content control holds keep their share of the text's width as t
   const [full, half] = tablesOf(file);
   expect(sum(full?.grid ?? [])).toBe(LETTER_TEXT);
   for (const r of full?.rows ?? []) expect(sum(r)).toBe(LETTER_TEXT);
-  expect(Math.abs(sum(half?.grid ?? []) / LETTER_TEXT - sum(HALF) / A4_TEXT)).toBeLessThan(
-    1 / LETTER_TEXT,
-  );
-  // Each at the control's line, which stands for what it holds.
-  expect(saved.text).toContain("Saved Guide.docx: 3 changes,");
+  expect(half?.grid).toEqual(HALF);
+  // At the control's line, which stands for what it holds.
+  expect(saved.text).toContain("Saved Guide.docx: 2 changes,");
   expect(
     saved.text.match(new RegExp(`body\\.md line ${at}: its table widened`, "gu")),
-  ).toHaveLength(2);
+  ).toHaveLength(1);
 });
 
 /** The w:tbl element whose cells hold `word`. */
