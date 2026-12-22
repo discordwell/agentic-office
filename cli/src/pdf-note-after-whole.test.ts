@@ -33,7 +33,7 @@ it("says of a note saved after a file was written whole that the bytes before it
   await runAo(["open", file], {});
   const fields = join(`${file}.ao`, "fields.md");
   writeFileSync(fields, readFileSync(fields, "utf8").replace("Tool lent: Dibber", `Tool lent: ${LONG}`));
-  expect(await save()).toContain("written whole");
+  expect(await save()).toContain("with the file written whole");
   const whole = text(file);
 
   appendFileSync(join(`${file}.ao`, "notes.md"), 'on page 1 "store lends": Seen at the counter.\n');

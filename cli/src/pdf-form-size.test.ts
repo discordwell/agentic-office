@@ -116,17 +116,24 @@ const countForm = (): Uint8Array =>
 const LONG =
   "forty crates of early pears, twelve of late ones, nine of the small sour kind and three more that no one could put a name to";
 
+/** What a save that replaced a value says, true only where no revision of the file holds the earlier one. */
+const WHOLE =
+  "with the file written whole from what it holds now, so no earlier value or note text that this save or an earlier one replaced or removed stays in it";
+
 it("draws a short value at the form's size again after a long one, written whole, was drawn smaller", async () => {
   const file = written("Count.pdf", countForm());
   await runAo(["open", file], {});
   fill(file, { Count: LONG });
   const long = await runAo(["save", file], {});
-  expect(long.text).toMatch(/written whole/u);
+  expect(long.text).toContain(WHOLE);
+  expect(readFileSync(file, "latin1")).not.toContain("half a crate");
   expect(daSize(file, 6)).toBeLessThan(10.5);
 
   fill(file, { Count: "six crates" });
   const short = await runAo(["save", file, "--close"], {});
   expect({ exit: short.exit, size: daSize(file, 6) }).toEqual({ exit: 0, size: 10.5 });
+  expect(short.text).toContain(WHOLE);
+  expect(readFileSync(file, "latin1")).not.toContain("forty crates");
   expect(lineOf(short.text, "Count")).toContain("text size set back to the form's 10.5 pt");
 
   // The same holds when the folder is closed between the two saves.

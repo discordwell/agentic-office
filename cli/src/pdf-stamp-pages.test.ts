@@ -124,7 +124,7 @@ it("rewrites its own two streams when a stamp changes, and leaves the page as it
   expect(readFileSync(file, "latin1")).not.toContain("/AOHelv1");
   editNotes(file, (lines) => lines.map((l) => l.replace(": KV-0201", ": KV-0202")));
   const changed = await save(file);
-  expect(changed.text).toContain("written whole");
+  expect(changed.text).toContain("with the file written whole");
   // The page's own stream between ao's "q" and the stream that draws the stamp.
   expect(contentsOf(file)).toHaveLength(3);
   expect(contentsOf(file)).toContain("4 0 R");

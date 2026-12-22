@@ -88,7 +88,7 @@ it("writes the file whole when a save changes a note after another tool's revisi
   writeFileSync(notes, readFileSync(notes, "utf8").replace("18 June 2027", "25 June 2027"));
   const said = await runAo(["save", file], {});
   expect(said.exit).toBe(0);
-  expect(said.text).toMatch(/written whole/u);
+  expect(said.text).toContain("with the file written whole");
   const now = readFileSync(file, "latin1");
   expect(now.match(/startxref/gu)?.length).toBe(1);
   expect(now).not.toContain("18 June 2027");

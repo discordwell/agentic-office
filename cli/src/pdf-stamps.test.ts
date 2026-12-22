@@ -97,7 +97,7 @@ it("takes a changed stamp's old text out of the file and prints the new one; a d
   );
   const said = await runAo(["save", file], {});
   expect(said.exit).toBe(0);
-  expect(said.text).toContain("written whole");
+  expect(said.text).toContain("with the file written whole");
   const bytes = readFileSync(file, "latin1");
   for (const gone of ["LFL-000041", "LFL-000042", "VOID"]) expect(bytes).not.toContain(gone);
   expect(stampLinesOf(file)).toEqual([

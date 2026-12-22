@@ -85,3 +85,17 @@ it("keeps a subscript and a superscript in their line", async () => {
   );
   expect(got).toEqual(["Water is H2O and energy is mc2"]);
 });
+
+it("keeps a long subscript within seven tenths of its size of the baseline in its line where the file draws it last", async () => {
+  // At 12 pt "The share is s" is 75.4 pt wide in Helvetica, and the 7 pt subscript 51.8, set 4.2 pt under the line.
+  const got = await lines(
+    "Last.pdf",
+    page([
+      "BT /F1 12 Tf 72 700 Td (The share is s) Tj ET",
+      "BT /F1 12 Tf 202.5 700 Td (of the whole) Tj ET",
+      "BT /F1 12 Tf 72 660 Td (Rain is water) Tj ET",
+      "BT /F1 7 Tf 147.4 695.8 Td (paid each month) Tj ET",
+    ]),
+  );
+  expect(got).toEqual(["The share is spaid each month of the whole", "Rain is water"]);
+});
