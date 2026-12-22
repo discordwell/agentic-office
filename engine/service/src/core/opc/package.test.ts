@@ -322,6 +322,18 @@ describe("the package layer", () => {
     },
   );
 
+  test.each([-1, 1])("an entry that inflates to another size than it declares, by %i, is refused as a malformed archive", (by) => {
+    const bytes = docx();
+    const v = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    const central = v.getUint32(bytes.length - 6, true);
+    const local = v.getUint32(central + 42, true);
+    const size = v.getUint32(central + 24, true) + by;
+    v.setUint32(central + 24, size, true);
+    v.setUint32(local + 22, size, true);
+    const r = openPackage(bytes, DEFAULT_LIMITS);
+    expect(r.ok ? "opened" : r.refusal.detail).toMatch(/^entry "[^"]+" inflates (?:past its declared|to) \d+ bytes/u);
+  });
+
   test("a part's content type comes from its own entry before its extension's default", () => {
     const doc = open(docx());
     expect(packagePart(doc, DOC_PART)?.contentType).toBe(MAIN);

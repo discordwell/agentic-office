@@ -1,6 +1,7 @@
 // An entry's bytes, inflated with a bound. Compressed data goes in small steps, so inflating stops one small step
-// past the bound: a bomb whose directory lies about its size costs at most the ratio limit times its own size.
-import { Inflate } from "fflate";
+// past the bound: a bomb whose directory lies about its size costs at most the ratio limit times its own size, or, of
+// one step, DEFLATE's own.
+import { Inflate, inflateSync } from "fflate";
 import type { OpenLimits, PackageRefusal } from "@agentic-office/contracts";
 import type { WorkMeter } from "../xml/meter.ts";
 import { crc32 } from "./crc32.ts";
@@ -14,6 +15,23 @@ export type EntryBytes =
 const DEFLATE_MAX_RATIO = 1032;
 const MAX_STEP = 16384;
 const MIN_STEP = 64;
+
+/**
+ * An entry of one step at most, inflated at once into its declared size: a package has hundreds of them, and a stream
+ * costs each a window and a buffer of many times its size. null when it is not that size or not valid, for a stream to say.
+ */
+function inflateSmall(data: Uint8Array, size: number, meter: WorkMeter): Uint8Array | null {
+  if (data.length > MAX_STEP) return null;
+  try {
+    // A byte more than declared shows an entry that goes on past it.
+    const bytes = inflateSync(data, { out: new Uint8Array(size + 1) });
+    if (bytes.length !== size) return null;
+    meter.units += data.length + size;
+    return bytes.slice();
+  } catch {
+    return null;
+  }
+}
 
 /** Inflates into size bytes and counts output past them, stopping once the count passes cap. */
 function inflateBounded(
@@ -51,8 +69,9 @@ export function entryBytes(entry: ZipEntry, limits: OpenLimits, meter: WorkMeter
     ok: false,
     refusal: { reason, detail: `entry ${shown} ${detail}` },
   });
-  let bytes = data;
-  if (entry.method === 8) {
+  const small = entry.method === 8 ? inflateSmall(data, entry.size, meter) : null;
+  let bytes = small ?? data;
+  if (entry.method === 8 && small === null) {
     const ratioCap = limits.maxRatio * Math.max(1, entry.compressedSize);
     const cap = Math.min(limits.maxPartBytes, Math.max(entry.size, ratioCap));
     const r = inflateBounded(data, entry.size, cap, meter);
