@@ -100,6 +100,10 @@ export function promptsLeft(before: readonly Place[], after: readonly Place[]): 
   });
 }
 
+/** What says openly that something is not known yet, "TBC", which an honest file may hold; "" for words nobody means to
+ *  leave, "[Name]", "XX" or filler Latin. */
+export const openIn = (s: StandIn): string => /\b(?:tbc|tbd|tba)\b/iu.exec(s.text)?.[0].toUpperCase() ?? "";
+
 /** Those `after` holds where `before` held none. */
 export function standInsIn(before: readonly Place[], after: readonly Place[]): StandIn[] {
   const now = standInsOf(after);

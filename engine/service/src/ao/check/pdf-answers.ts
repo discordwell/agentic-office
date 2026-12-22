@@ -51,12 +51,12 @@ function promptsLeft(same: ReadonlyMap<string, readonly FieldModel[]>, now: Read
     const left = still.flatMap((f) => now.get(f.fullName) ?? []).filter((f) => answerOf(f) === prompt);
     const filled = still.filter((f) => ![prompt, ""].includes(answerOf(now.get(f.fullName) ?? f))).length;
     if (still.length < PROMPT || !/\p{L}{3}/u.test(prompt) || left.length === 0 || filled < PROMPT) return [];
-    const one = left.length === 1;
+    const [one, it] = [left.length === 1, left.length === 1 ? "it" : "them"];
     return [{
       key: `answers prompt ${prompt}`,
       at: "the form",
       seen: `${one ? "a field still prints" : `${left.length} fields still print`} the form's own prompt "${cut(prompt, 32)}" (${named(left)}), where ${filled} others were filled in`,
-      fix: `Fill ${one ? "it in, or empty it" : "them in, or empty them"}`,
+      fix: `Fill ${it} in only where the request gives the answer; else empty ${it} and name ${it} in your reply. Never make one up`,
       rank: 1,
     }];
   });

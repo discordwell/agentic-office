@@ -12,7 +12,7 @@ import { outrankedIn, type Outranked } from "./ranked.ts";
 import { standingIn, type Left, type Standing } from "./standing.ts";
 import { wrongSumsIn, type Wrong } from "./printed-sums.ts";
 import { unmadeIn, type Unmade } from "./products.ts";
-import { promptsLeft, standInsIn, type PromptLeft, type StandIn } from "./stand-ins.ts";
+import { openIn, promptsLeft, standInsIn, type PromptLeft, type StandIn } from "./stand-ins.ts";
 import { atCell, unsummedIn, type Unsummed } from "./sums.ts";
 
 export interface Untrue {
@@ -225,19 +225,31 @@ function behindUntrue({ place, kind, of, version, down }: Behind): Untrue {
 const placesOnce = (all: readonly string[]): string =>
   listed([...Map.groupBy(all, (t) => t)].map(([t, same]) => (same.length === 1 ? t : `${t}, ${same.length} alike`)));
 
-/** Words that hold the place of others, all as one. */
-function standInUntrue(all: readonly StandIn[]): Untrue {
-  const texts = [...new Set(all.map((s) => `"${s.text}"`))];
-  const seen = `${listed(texts)} still ${texts.length === 1 ? "stands" : "stand"} there for the real words`;
-  const fix = "Write those, and name in your reply any that the request did not give";
-  return { key: "stand-ins", at: placesOnce(all.map((s) => where(s, s.column))), seen, fix, rank: 2, line: "" };
+const standsIn = (all: readonly StandIn[]): string => placesOnce(all.map((s) => where(s, s.column)));
+const eachQuoted = (texts: readonly string[]): string => listed(texts.map((t) => `"${t}"`));
+
+/** Words nobody means to leave, all as one. A model told only to write the real ones made them up. */
+function leftOver(all: readonly StandIn[]): Untrue {
+  const texts = [...new Set(all.map((s) => s.text))];
+  const seen = `${eachQuoted(texts)} still ${texts.length === 1 ? "stands" : "stand"} there for the real words`;
+  const fix = "Write those that the request or the file gives, make none up, and name the rest in your reply";
+  return { key: "stand-ins", at: standsIn(all), seen, fix, rank: 2, line: "" };
+}
+
+/** Words that say openly that something is not known yet, all as one: no fault of the file where the reply names them. */
+function openStill(all: readonly StandIn[]): Untrue {
+  const words = [...new Set(all.map(openIn))];
+  const seen = `${eachQuoted(words)} ${words.length === 1 ? "stands" : "stand"} there for what is not known yet`;
+  const fix = "Write it only if the request or the file gives it; else leave it as it stands and name it in your reply. Never make one up";
+  return { key: `still open ${words.join("|")}`, at: standsIn(all), seen, fix, rank: 3, line: "" };
 }
 
 /** A prompt left where others that read the same were filled in, those that read the same as one. */
 function promptUntrue(all: readonly PromptLeft[]): Untrue {
   const [text, filled] = [all[0]?.text ?? "", all[0]?.filled ?? 0];
   const seen = `"${text}" still stands there, where ${filled} others were filled in`;
-  const fix = `Fill ${all.length === 1 ? "it" : "them"} in, or name in your reply what is still open`;
+  const it = all.length === 1 ? "it" : "them";
+  const fix = `Fill ${it} in only where the request or the file gives the words; else leave ${it} and name ${it} in your reply. Never make one up`;
   return { key: `prompt ${text}`, at: placesOnce(all.map((s) => where(s))), seen, fix, rank: 2, line: "" };
 }
 
@@ -294,7 +306,7 @@ export function untrueIn(
 ): Untrue[] {
   const changes = changesOf(before, after);
   // Of a workbook the whole rows: its places are the cells that held words before.
-  const standIns = standInsIn(rows.before, rows.after);
+  const { over = [], open = [] } = Object.groupBy(standInsIn(rows.before, rows.after), (s) => (openIn(s) === "" ? "over" : "open"));
   const standing = standingIn(before, after, changes, unseen).flatMap((s): Standing[] => {
     const left = s.left.filter((l) => told?.has(l.place.at) !== true);
     return left.length === 0 ? [] : [{ ...s, left }];
@@ -314,7 +326,8 @@ export function untrueIn(
     ...outrankedIn(before, after).map(outrankedUntrue),
     ...offAgenda(before, after).map(agendaUntrue),
     ...behindIn(before, after, changes, today).map(behindUntrue),
-    ...(standIns.length === 0 ? [] : [standInUntrue(standIns)]),
+    ...(over.length === 0 ? [] : [leftOver(over)]),
+    ...(open.length === 0 ? [] : [openStill(open)]),
     ...[...Map.groupBy(promptsLeft(rows.before, rows.after), (s) => s.text).values()].map(promptUntrue),
   ];
 }

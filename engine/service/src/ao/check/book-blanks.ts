@@ -68,12 +68,12 @@ export function blankFindings(s: SheetModel, rows: RowMap): Finding[] {
   const cells = blank.flatMap(({ r, cols }) => cols.map((c) => cellKey(r, c)));
   const more = blank.length - NAMED;
   const each = blank.slice(0, NAMED).map(({ r, cols, words }) => `${listed(cols.map((c) => cellKey(r, c)))}${words === "" ? "" : ` ("${cut(words, 32)}")`}`);
-  const one = cells.length === 1;
+  const [one, it] = [cells.length === 1, cells.length === 1 ? "it" : "them"];
   return [{
     key: `blank ${s.name} ${cells.join(" ")}`,
     at: `sheet "${s.name}", ${each.join("; ")}${more > 0 ? ` and ${more} more new rows` : ""}`,
     seen: `${one ? "empty in a new row" : `empty in ${blank.length === 1 ? "a new row" : "new rows"}`}, where every row round ${blank.length === 1 ? "it" : "them"} holds something`,
-    fix: `Fill ${one ? "it" : "them"} in as the others are, or say in your reply what is still open`,
+    fix: `Fill ${it} in only where the request or the file gives the words; else leave ${it} empty and name ${it} in your reply. Never make one up`,
     rank: 2,
   }];
 }
