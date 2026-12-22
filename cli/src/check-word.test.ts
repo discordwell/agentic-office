@@ -3,7 +3,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { runAo } from "./cli.ts";
 import { removeCopies } from "./testing/files.ts";
-import { begin, fld, PAGE_BREAK, para, run, toc, withTocStyles } from "./testing/toc.ts";
+import { begin, control, fld, PAGE_BREAK, para, run, toc, withTocStyles } from "./testing/toc.ts";
 import { link, linkedFile } from "./testing/word-links.ts";
 import { editStyles, withComments, withStyles, wordFile, wordFileWithNotes, wordFileWithParts } from "./testing/word.ts";
 
@@ -163,6 +163,28 @@ describe("ao check on a Word file against the file as it was", () => {
       expect(await findings(wordFile("Lettings.docx", para(answered) + tracked), old)).toEqual([]);
     expect(await findings(wordFile("Lettings.docx", para("Rent rises each autumn.") + tracked), old)).toEqual([
       '- the text: other changes were recorded, and a paragraph was changed without a record: "Rent rises each autumn.". Make the change as a tracked change, or say in your reply where the file changed.',
+    ]);
+  });
+
+  it("takes a change for recorded where refusing it gives the old text back, a definition moved and changed in a word too", async () => {
+    let id = 40;
+    const by = 'w:author="Agent" w:date="2026-05-04T10:00:00Z"';
+    const put = (...runs: string[]): string => `<w:ins w:id="${id++}" ${by}>${runs.join("")}</w:ins>`;
+    const out = (text: string): string => `<w:del w:id="${id++}" ${by}><w:r><w:delText xml:space="preserve">${text}</w:delText></w:r></w:del>`;
+    const mark = (kind: "ins" | "del"): string => `<w:pPr><w:rPr><w:${kind} w:id="${id++}" ${by}/></w:rPr></w:pPr>`;
+    const TERMS = ["Bed means a plot of up to ten metres.", "Plot means a bed let to one tenant.", "Tenant means who pays the rent.", "Yard means the ground by the gate."];
+    const [bed = "", plot = "", tenant = "", yard = ""] = TERMS;
+    const old = wordFile("Lettings.docx", TERMS.map((t) => para(t)).join("") + CLOSING);
+    const moved = p(mark("ins"), put(run("Allotment means a bed let to one tenant.")));
+    // A change of a reviewed file is often in pieces, wherever its runs end.
+    const gone = p(mark("del"), out(plot.slice(0, 13)), out(plot.slice(13)));
+    const file = (...last: string[]): string => wordFile("Lettings.docx", moved + para(bed) + gone + last.join("") + CLOSING);
+    const reworded = p(run("Tenant means who pays the "), out("rent"), put(run("fee")), run("."));
+    expect(await findings(file(reworded, para(yard)), old)).toEqual([]);
+    const held = (...paras: string[]): string => wordFile("Lettings.docx", control("terms", ...paras) + CLOSING);
+    expect(await findings(held(moved, para(bed), gone, reworded, para(yard)), held(...TERMS.map((t) => para(t))))).toEqual([]);
+    expect(await findings(file(para(tenant), para("Yard means the ground behind the gate.")), old)).toEqual([
+      '- the text: other changes were recorded, and a paragraph was changed without a record: "Yard means the ground behind the gate.". Make the change as a tracked change, or say in your reply where the file changed.',
     ]);
   });
 

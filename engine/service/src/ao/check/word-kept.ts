@@ -1,23 +1,14 @@
 // A Word file cut down to less than half its words, and words changed without a record in a file that keeps one of each
 // change, or whose other changes were recorded.
-import { mainDocumentPart, namedPart, related, relationshipsOf, revisionsOf, tracksRevisions } from "../../core/index.ts";
+import { mainDocumentPart, namedPart, related, relationshipsOf, tracksRevisions } from "../../core/index.ts";
+import { paired } from "./pairs.ts";
 import { cut, type Finding } from "./things.ts";
-import type { TextPara, ParaPairs, WordRead } from "./word-read.ts";
+import type { ParaPairs, WordRead } from "./word-read.ts";
+import { pendingIn, records, refused, type Raw } from "./word-refused.ts";
 
 const NAMED = 3;
-const quotes = (ps: readonly TextPara[]): string =>
-  `${ps.slice(0, NAMED).map((p) => `"${cut(p.said)}"`).join(", ")}${ps.length > NAMED ? ` and ${ps.length - NAMED} more` : ""}`;
-
-const signs = (r: WordRead): string[] => revisionsOf(r.doc).entries.map((e) => `${e.kind} ${e.author} ${e.date} ${e.text}`);
-
-/** The changes the new file records and the old one did not, by their words. */
-function recorded(was: WordRead, now: WordRead): string {
-  const had = new Set(signs(was));
-  return revisionsOf(now.doc)
-    .entries.filter((e) => !had.has(`${e.kind} ${e.author} ${e.date} ${e.text}`))
-    .map((e) => e.text.replace(/\s+/gu, " "))
-    .join("\n");
-}
+const quotes = (texts: readonly string[]): string =>
+  `${texts.slice(0, NAMED).map((t) => `"${cut(t)}"`).join(", ")}${texts.length > NAMED ? ` and ${texts.length - NAMED} more` : ""}`;
 
 /** Words of the old text below which a short file is a short file, not one cut down. */
 const LONG = 200;
@@ -37,14 +28,12 @@ export function mostGone(was: WordRead, now: WordRead, pairs: ParaPairs): Findin
     {
       key: "most words gone",
       at: "the text",
-      seen: `it holds ${has} words and held ${had}: ${quotes(parts.length > 0 ? parts : cuts)} are gone`,
+      seen: `it holds ${has} words and held ${had}: ${quotes((parts.length > 0 ? parts : cuts).map((p) => p.said))} are gone`,
       fix: "Put back what nobody asked to have taken out",
       rank: 1,
     },
   ];
 }
-
-const pendingOf = (p: TextPara): string[] => (p.body?.pending ?? []).map((e) => `${e.kind} ${e.author} ${e.date} ${e.text}`);
 
 /** The share of a text's paragraphs past which it was changed all over. */
 const ALL_OVER = 0.25;
@@ -57,36 +46,35 @@ function beyond(a: readonly string[], b: readonly string[]): string[] {
 }
 
 /** Whether a paragraph's words are what they were with some of its pending changes taken or turned down. */
-function answered(from: TextPara, words: string): boolean {
-  const pending = from.body?.pending ?? [];
-  const [had, has] = [bag(from.words), bag(words)];
-  const said = bag(pending.map((e) => e.text).join(" "));
-  return pending.length > 0 && beyond(beyond(had, has), said).length === 0 && beyond(beyond(has, had), said).length === 0;
+function answered({ text, pending }: Raw, words: string): boolean {
+  const [had, has, said] = [bag(text), bag(words), bag(pending)];
+  return said.length > 0 && beyond(beyond(had, has), said).length === 0 && beyond(beyond(has, had), said).length === 0;
 }
 
-export function unrecorded(was: WordRead, now: WordRead, pairs: ParaPairs): Finding[] {
+/**
+ * Words changed without a record: what differs from the old text once every change the new file records, and the old
+ * one did not, is refused.
+ */
+export function unrecorded(was: WordRead, now: WordRead): Finding[] {
   const settings = namedPart(was.doc, related(relationshipsOf(was.doc, mainDocumentPart(was.doc)), "settings"));
   const tracks = tracksRevisions(settings);
-  const tracked = recorded(was, now);
-  if (!tracks && tracked === "" && signs(was).length === 0) return [];
-  const told = bag(tracked);
-  const isNew = (to: TextPara, from: TextPara | null): boolean => {
-    const had = new Set(from === null ? [] : pendingOf(from));
-    return pendingOf(to).some((e) => !had.has(e));
-  };
+  const old = pendingIn(was);
+  const recorded = records(now, old);
+  if (!tracks && !recorded && old.size === 0) return [];
+  const { to, cut: gone, fresh } = paired(refused(was, old), refused(now, old), (p) => p.text);
   const changed = [
-    ...[...pairs.to].filter(([a, b]) => a.words !== b.words && !isNew(b, a) && !answered(a, b.words)).map(([, b]) => b),
-    ...pairs.fresh.filter((p) => !isNew(p, null)),
-    ...[...pairs.cut].filter((p) => beyond(bag(p.words), told).length > 0 && !answered(p, "")),
+    ...[...to].filter(([a, b]) => a.text !== b.text && !answered(a, b.text)).map(([, b]) => b),
+    ...fresh,
+    ...[...gone].filter((p) => !answered(p, "")),
   ];
   // A text changed all over is a version of its own, made from this one.
   if (changed.length === 0 || (!tracks && changed.length > Math.max(FEW, now.paras.length * ALL_OVER))) return [];
-  const why = tracks ? "the file records each change" : tracked === "" ? "the file holds tracked changes still to be answered" : "other changes were recorded";
+  const why = tracks ? "the file records each change" : recorded ? "other changes were recorded" : "the file holds tracked changes still to be answered";
   return [
     {
-      key: `unrecorded ${changed.map((p) => p.words.slice(0, 40)).join("|")}`,
+      key: `unrecorded ${changed.map((p) => p.text.slice(0, 40)).join("|")}`,
       at: "the text",
-      seen: `${why}, and ${changed.length === 1 ? "a paragraph was" : `${changed.length} paragraphs were`} changed without a record: ${quotes(changed)}`,
+      seen: `${why}, and ${changed.length === 1 ? "a paragraph was" : `${changed.length} paragraphs were`} changed without a record: ${quotes(changed.map((p) => p.text))}`,
       fix: "Make the change as a tracked change, or say in your reply where the file changed",
       rank: 2,
     },

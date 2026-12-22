@@ -32,7 +32,7 @@ export function wordChange(old: OpenDocument, doc: OpenDocument): Finding[] {
     ...referenceFindings(was, now),
     ...fontFindings(was, now),
     ...lookFindings(was, now, pairs),
-    ...unrecorded(was, now, pairs),
+    ...unrecorded(was, now),
     ...mostGone(was, now, pairs),
   ];
 }

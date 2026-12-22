@@ -31,7 +31,7 @@ export interface WordRead {
 }
 
 /** Whether a style, by its name, is one of a contents list's entries. */
-const isEntry = (style: string): boolean => /^toc \d$/iu.test(style);
+export const isEntry = (style: string): boolean => /^toc \d$/iu.test(style);
 
 const FIELD = /⟦field [^⟧]*⟧/gu;
 const read = (text: string): Pick<TextPara, "words" | "said"> => ({ words: plainWords(text.replace(FIELD, "")), said: plainWords(text) });
