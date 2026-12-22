@@ -63,9 +63,14 @@ function whoseText(n: TableLook): string {
   return "has ";
 }
 
-/** "the new table after {x} has the look of table {y}: no table style and...; its cells are "Normal", Arial, 10 pt". */
+/** The style a table has, by name, one the document gives every table that names none said as that. */
+const styleText = (n: { readonly style: string; readonly byDefault?: true }): string =>
+  n.byDefault === true
+    ? `the document's default table style, "${n.style}",`
+    : `table style "${n.style}"`;
+
+/** "the new table after {x} has the look of table {y}: table style "Table Grid" and...; its cells are "Normal", Arial, 10 pt". */
 function tableLookText(n: TableLook): string {
-  const style = n.style === null ? "no table style" : `table style "${n.style}"`;
   const face = n.face === null ? "" : `, ${n.face}`;
   const like = n.like === null || n.whose !== undefined ? "" : `, as in table {${n.like}}`;
   const over =
@@ -80,7 +85,7 @@ function tableLookText(n: TableLook): string {
     n.right === undefined
       ? ""
       : `; its figures are right-aligned, in column${n.right.length === 1 ? "" : "s"} ${andList(n.right.map(String))}`;
-  return `the new table ${n.where} {${n.anchor}} ${whoseText(n)}${style} and ${n.borders}; its cells are "${n.cells}"${face}, ${n.points} pt${like}${header}${shade}${right}${over}${taken}`;
+  return `the new table ${n.where} {${n.anchor}} ${whoseText(n)}${styleText(n)} and ${n.borders}; its cells are "${n.cells}"${face}, ${n.points} pt${like}${header}${shade}${right}${over}${taken}`;
 }
 
 const fields = (p: ParaFacts): readonly (readonly [string, string])[] => [
@@ -199,7 +204,7 @@ function lookText(n: LookNote): string {
           : n.header
             ? "; its first row repeats at the top of each page"
             : "; its first row no longer repeats";
-      return `note: table {${n.anchor}} now has ${n.style === null ? "no table style" : `table style "${n.style}"`} and ${n.borders}${rows}${header}`;
+      return `note: table {${n.anchor}} now has ${styleText(n)} and ${n.borders}${rows}${header}`;
     }
     case "style_changed": {
       const changes = [

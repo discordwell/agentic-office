@@ -8,11 +8,11 @@ import { builtinNamed, builtinShown, builtinXml } from "../styles/builtins.ts";
 import type { Definition } from "../styles/define.ts";
 import {
   bordersText,
-  displayName,
   findStyle,
   readBorders,
   SIDES,
   styleBorders,
+  tableStyleName,
   type Borders,
   type StyleSheet,
 } from "../styles/index.ts";
@@ -244,7 +244,8 @@ function tableProps(
     note: {
       note: "table_styled",
       anchor: at.anchor,
-      style: shown === null ? null : displayName(sheet, shown, shown),
+      style: tableStyleName(sheet, shown),
+      ...(shown === null ? { byDefault: true as const } : {}),
       borders: bordersText({ ...styleBorders(sheet, shown), ...own }),
       ...(underOwn(c, n, table.at, tblPr) ? { pending: true as const } : {}),
     },

@@ -3,9 +3,10 @@
 // document's to follow, its header row repeats on each page and is shaded light in the document's own colour, a
 // neutral grey where it has none, and its cells have room above and below their text; a document's own table style
 // wins.
+import { rmSync } from "node:fs";
 import { afterEach, describe, expect, it } from "vitest";
 import { runAo } from "./cli.ts";
-import { editBody, inserted, removeCopies } from "./testing/files.ts";
+import { bodyLines, editBody, inserted, removeCopies, written } from "./testing/files.ts";
 import { editStyles, mainXml, withStyles, wordFile } from "./testing/word.ts";
 
 afterEach(removeCopies);
@@ -320,5 +321,18 @@ describe("a table only edited, or cut and pasted", () => {
       figures: rightIn(rows).flat().some(Boolean),
       centred: rows.map((r) => /<w:jc w:val="center"\/>/u.test(r[2] ?? "")),
     }).toEqual({ figures: false, centred: [true, true, true] });
+  });
+
+  it("is said in the style its line then shows, a new file's default as that", async () => {
+    const file = written("Quoits.docx", new Uint8Array());
+    rmSync(file);
+    await runAo(["new", file], {});
+    editBody(file, (ls) => ["Who is on when.", "| Day | Shift |", "| Friday | early |", ...ls.slice(1)]);
+    const out = await runAo(["save", file], {});
+    expect(out.text).toContain(
+      `has the document's default table style, "Table Grid", and single 0.5 pt #BFBFBF lines on every side`,
+    );
+    expect(out.text).not.toContain("no table style");
+    expect(bodyLines(file).find((l) => l.includes("⟦table"))).toMatch(/ · Table Grid⟧$/u);
   });
 });

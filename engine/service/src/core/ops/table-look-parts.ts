@@ -3,7 +3,7 @@
 import type { RefusalReason, ReceiptNote } from "@agentic-office/contracts";
 import type { AnchorId } from "@agentic-office/types";
 import type { Definition } from "../styles/define.ts";
-import { displayName, paragraphStyleName, type StyleSheet } from "../styles/index.ts";
+import { paragraphStyleName, tableStyleName, type StyleSheet } from "../styles/index.ts";
 import type { TableLook } from "../revisions/write/index.ts";
 import type { wAt } from "../revisions/write/xml.ts";
 import { child, type Named, type WTable } from "../wml/index.ts";
@@ -110,7 +110,8 @@ export function lookNote(
     note: "table_look",
     anchor: t.anchor,
     where,
-    style: style === null ? null : displayName(sheet, style, style),
+    style: tableStyleName(sheet, style),
+    ...(style === null ? { byDefault: true as const } : {}),
     borders: lines,
     cells: paragraphStyleName(sheet, fit.cell.style),
     face: fit.face,

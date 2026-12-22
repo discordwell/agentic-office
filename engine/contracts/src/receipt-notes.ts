@@ -175,7 +175,9 @@ export type ReceiptNote =
   | {
       readonly note: "table_styled";
       readonly anchor: AnchorId;
-      readonly style: string | null;
+      readonly style: string;
+      /** Its style is the document's default, which the table does not name. */
+      readonly byDefault?: true;
       readonly borders: string;
       /** The rows a format let or stopped breaking across pages. */
       readonly rows?: { readonly count: number; readonly whole: boolean };
@@ -215,7 +217,9 @@ export type ReceiptNote =
       /** The insert's anchor, and which side of it the table went. */
       readonly anchor: AnchorId;
       readonly where: "before" | "after";
-      readonly style: string | null;
+      readonly style: string;
+      /** Its style is the document's default, which the table does not name. */
+      readonly byDefault?: true;
       readonly borders: string;
       readonly cells: string;
       readonly face: string | null;
@@ -385,7 +389,8 @@ export const ReceiptNoteSchema: Schema<ReceiptNote> = z.union([
   z.strictObject({
     note: z.literal("table_styled"),
     anchor: AnchorIdSchema,
-    style: z.string().nullable(),
+    style: z.string(),
+    byDefault: opt(z.literal(true)),
     borders: z.string(),
     rows: opt(z.strictObject({ count: z.number().int().min(1), whole: z.boolean() })),
     header: opt(z.boolean()),
@@ -410,7 +415,8 @@ export const ReceiptNoteSchema: Schema<ReceiptNote> = z.union([
     note: z.literal("table_look"),
     anchor: AnchorIdSchema,
     where: z.enum(["before", "after"]),
-    style: z.string().nullable(),
+    style: z.string(),
+    byDefault: opt(z.literal(true)),
     borders: z.string(),
     cells: z.string(),
     face: z.string().nullable(),
