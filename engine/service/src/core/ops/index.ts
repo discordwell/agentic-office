@@ -10,6 +10,6 @@ export { formatFactsOf } from "./format-facts.ts";
 export { declaredMarks } from "./format-runs.ts";
 export { keptWhole } from "./table-keep.ts";
 export { CELL_ROOM, figureColumns } from "./table-finish.ts";
-export { offStops, type OffStop } from "./story-stops.ts";
+export { offStops, stopsReached, type OffStop } from "./story-stops.ts";
 export { brokenTables, type BrokenTable, type BrokenWord } from "./table-broken.ts";
 export { wideTables, type TableFit, type WideTable } from "./table-room.ts";

@@ -36,13 +36,19 @@ const ALIGN: Readonly<Record<string, OffStop["fit"][number]["align"]>> = {
 };
 const points = (twips: number): number => Math.round(twips / 2) / 10;
 
-/** The stops the line's tabs stand at, one each; null where the last is no right stop or a tab has none. */
-function stopsUsed(wdoc: WDoc, story: Story, p: WPara): readonly Stop[] | null {
+/** The stops the line's tabs stand at, one each; none where a tab has none. */
+export function stopsReached(wdoc: WDoc, story: Story, p: WPara): readonly Stop[] {
   const tabs = tabsIn(p.pieces);
   const pPr = child(story.named, p.at, "w:pPr");
   const own = stopsOver(styleStops(wdoc.sheet, p.styleId), readStops(story.named, pPr));
   const used = own.filter((s) => s.val !== "bar").slice(0, tabs);
-  return tabs > 0 && used.length === tabs && ALIGN[used.at(-1)?.val ?? ""] === "right" ? used : null;
+  return used.length === tabs ? used : [];
+}
+
+/** The stops the line's tabs stand at; null where it has no tab, or the last is no right stop. */
+function stopsUsed(wdoc: WDoc, story: Story, p: WPara): readonly Stop[] | null {
+  const used = stopsReached(wdoc, story, p);
+  return ALIGN[used.at(-1)?.val ?? ""] === "right" ? used : null;
 }
 
 /** `used` made to fit a text `text` twips wide. */
