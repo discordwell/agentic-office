@@ -62,7 +62,7 @@ over() {
   [ ! -s "$copies/rest" ] || after
   exit 0
 }
-[ -n "$open$changed" ] || over
+[ -n "$open$changed" ] || { [ -z "$active" ] && [ -d "$copies/typed" ]; } || over
 only=--check
 [ -z "$active" ] || only=--saving
 out=$(printf '%s' "$input" | AO_FETCH=no sh "${0%/*}/../skills/office/scripts/ao" pending --session "$session" $only 2> /dev/null)

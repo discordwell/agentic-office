@@ -155,7 +155,7 @@ export async function aoPending(
     lines.push(...left.lines);
   }
   if (ending !== null) {
-    const lost = await lostSince(session, reply, ending.turn.forAll, nameOf, env, start);
+    const lost = await lostSince(session, reply, ending.record, ending.turn.forAll, nameOf, env, start);
     const [meanwhile, copies] = await Promise.all([
       changedMeanwhile(session, ending.record, nameOf, env, start).catch(() => ({ said: [], later: [] })),
       copiesDue(session, reply, nameOf, env, start, ending.turn, lost.places),

@@ -41,9 +41,9 @@ interface Ran {
   readonly exit: number | null;
   readonly text: string;
 }
-function hook(name: string, event: Readonly<Record<string, unknown>>, env: NodeJS.ProcessEnv = {}): Ran {
+function hook(name: string, event: Readonly<Record<string, unknown>>, env: NodeJS.ProcessEnv = {}, args: readonly string[] = []): Ran {
   const input = JSON.stringify({ session_id: "orchard", cwd: work, ...event });
-  const r = spawnSync("sh", [join(root, "plugin/hooks", name)], { input, encoding: "utf8", env: { ...envOf(), SOFFICE: "none", ...env }, cwd: work });
+  const r = spawnSync("sh", [join(root, "plugin/hooks", name), ...args], { input, encoding: "utf8", env: { ...envOf(), SOFFICE: "none", ...env }, cwd: work });
   return { exit: r.status, text: `${r.stdout}${r.stderr}`.trim() };
 }
 const request = (prompt = "Tidy the lettings.", env: NodeJS.ProcessEnv = {}): Ran => hook("start.sh", { hook_event_name: "UserPromptSubmit", prompt }, env);
@@ -900,6 +900,51 @@ describe("what the person changes while a turn is at work", () => {
       '"Lettings.docx" was changed while you worked, by the person or a program of theirs, and "For helpers.docx", which holds what it said before, has not that:',
       expect.stringContaining("from May to August"),
     ]);
+  }, SLOW);
+
+  /** What a command of the turn did, between its two hooks. */
+  const ran = (did: () => void): void => {
+    hook("during.sh", { hook_event_name: "PreToolUse", tool_name: "Bash", tool_input: {} }, {}, ["before"]);
+    did();
+    hook("during.sh", { hook_event_name: "PostToolUse", tool_name: "Bash", tool_response: { stdout: "x".repeat(200_000) } }, {}, ["after"]);
+  };
+
+  it("holds the turn where a copy made before was put over the document, and what the person typed meanwhile is gone", () => {
+    request();
+    const [kept, dogs] = [join(root, "t/copy.docx"), FIRST + DOGS + RENTS];
+    ran(() => write(kept, dogs + LAST));
+    write(file, FIRST + RISEN + LAST);
+    at(file, 20);
+    ran(() => copyFileSync(kept, file));
+    at(file, 31);
+    const held = stopAfter();
+    expect(held.exit).toBe(2);
+    expect(held.text.split("\n").slice(0, 3)).toEqual([
+      '"Lettings.docx" against the file as the person left it while you worked:',
+      expect.stringMatching(/"North", Rent.*265/u),
+      `The file as they left it is ${join(copies, "typed/1/b", file)}.`,
+    ]);
+    // What they typed is there again.
+    request("And now?");
+    ran(() => write(file, dogs.replace("240", "265") + LAST));
+    at(file, 31);
+    expect(stopAfter()).toEqual(QUIET);
+  }, SLOW);
+
+  it("is silent of what the person typed twice meanwhile, and tells the next request where it stands", () => {
+    request();
+    ran(() => write(file, FIRST + DOGS + RENTS + LAST));
+    write(file, FIRST + DOGS + RISEN + LAST);
+    at(file, 25);
+    ran(() => write(file, FIRST + RISEN + LAST));
+    write(file, FIRST + RISEN.replace("265", "270") + LAST);
+    at(file, 20);
+    ran(() => write(file, FIRST + RISEN.replace("265", "270") + LAST + DOGS));
+    at(file, 31);
+    expect(stopAfter()).toEqual(QUIET);
+    const next = request("And now?").text.split("\n");
+    expect(next.filter((l) => l.startsWith("-"))).toEqual([expect.stringContaining("265 is now 270")]);
+    expect(next).toContain('"Lettings.docx" was changed while you worked on the last request, by the person or a program of theirs:');
   }, SLOW);
 
   it("tells the next request of it where nothing was made from the document, and is silent where a command may have written it", () => {

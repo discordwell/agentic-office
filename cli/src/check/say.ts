@@ -78,3 +78,7 @@ export function findingLines(all: readonly Finding[], most: number = SAID): stri
 
 /** What to do about formulas with no stored value once ao stored those it works out. */
 export const byExcel = (f: Finding): Finding => (f.key === "no stored values" ? { ...f, fix: EXCEL_FILLS } : f);
+
+/** Changes of a document said one by one. */
+export const LINES = 6;
+export const some = (lines: readonly string[]): string[] => [...lines.slice(0, LINES).map((l) => `- ${l}`), ...(lines.length > LINES ? [`- and ${lines.length - LINES} more`] : [])];

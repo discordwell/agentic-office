@@ -10,12 +10,11 @@ import { handChanges, notTaken, sinceThen, type Since } from "./by-hand.ts";
 import { copiesOf, linesIn } from "./copy-of.ts";
 import { kindOf } from "./kinds.ts";
 import { holdsMore, holdsNearly, isOfOld, Reader, stillAsWas } from "./made-from.ts";
+import { some } from "./say.ts";
 import { othersWrote } from "./tool-times.ts";
 
 /** What the comparisons may take of a turn's end, in seconds. */
 const TURN_S = 20;
-/** Changes of a document said one by one. */
-const LINES = 6;
 /** Documents looked at so. */
 const FILES = 4;
 
@@ -23,8 +22,6 @@ export interface Meanwhile {
   readonly said: readonly string[];
   readonly later: readonly { readonly file: string; readonly lines: readonly string[] }[];
 }
-
-const some = (lines: readonly string[]): string[] => [...lines.slice(0, LINES).map((l) => `- ${l}`), ...(lines.length > LINES ? [`- and ${lines.length - LINES} more`] : [])];
 
 /** What was changed so in the documents of session `id`, whose record lies at `record`. */
 export async function changedMeanwhile(id: string, record: string | null, nameOf: (file: string) => string, env: NodeJS.ProcessEnv, start: number): Promise<Meanwhile> {
