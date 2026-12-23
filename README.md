@@ -129,7 +129,7 @@ Each release has one executable a platform, compressed with gzip: `ao-darwin-arm
 executable needs no Node.js. On Linux on x64, for example:
 
 ```sh
-v=https://github.com/discordwell/agentic-office/releases/download/v0.1.45
+v=https://github.com/discordwell/agentic-office/releases/download/v0.1.46
 curl -fL -O "$v/ao-linux-x64.gz" -O "$v/SHA256SUMS"
 grep ' ao-linux-x64.gz$' SHA256SUMS | sha256sum -c
 gzip -d ao-linux-x64.gz
@@ -168,7 +168,7 @@ engine, the host on disk and `ao` as JavaScript with their type declarations, an
 It is not on the npm registry: install it from the release.
 
 ```sh
-pnpm add https://github.com/discordwell/agentic-office/releases/download/v0.1.45/agentic-office-0.1.45.tgz
+pnpm add https://github.com/discordwell/agentic-office/releases/download/v0.1.46/agentic-office-0.1.46.tgz
 ```
 
 Each folder of the repository with a `package.json` is a subpath, named as its package is without the scope:
