@@ -5,6 +5,7 @@ import { mainDocumentPart, relationshipsOf } from "../../core/index.ts";
 import { pairedPlaces, unseenPlaces, untrueIn, type FileNames } from "../stale/index.ts";
 import { bareTables } from "./word-bare-table.ts";
 import { apartFindings } from "./word-cells-apart.ts";
+import { chartRowsLeft } from "./chart-left-behind.ts";
 import { chartFindings } from "./charts-drawn.ts";
 import { fontFindings } from "./word-fonts.ts";
 import { leftInWord } from "./word-left-behind.ts";
@@ -71,6 +72,7 @@ export function wordChange(old: OpenDocument, doc: OpenDocument, joined = false)
     ...goneSaid(lost.filter((t) => !left.told.has(t)), joined),
     ...left.findings,
     ...chartFindings(old, doc),
+    ...(joined ? [] : chartRowsLeft(old, doc, now.paras.map((p) => p.words).join("\n"))),
     ...referenceFindings(was, now),
     ...fontFindings(was, now),
     ...rebuilt,
