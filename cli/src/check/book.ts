@@ -36,6 +36,7 @@ import { errorWords, unstyled } from "./book-resaved.ts";
 import { shortSums } from "./book-short-totals.ts";
 import { textFigures } from "./book-text-figures.ts";
 import { underTotal } from "./book-under-total.ts";
+import { wholePercents } from "./book-whole-percents.ts";
 import { givenBooks } from "./given.ts";
 import { foundBy, once, type BookLook, type Finder, type Part } from "./parts.ts";
 import { readBook } from "./read-book.ts";
@@ -71,7 +72,7 @@ const holdsFormulas = (m: WorkbookModel): boolean =>
 const plainAt = (f: Finding): Finding => ({ ...f, at: f.at.replace(/ \((?:book|charts|format|names)\.md\)/gu, "") });
 
 /** The finders in files of their own, a line each. */
-const FINDERS: readonly Finder<BookLook>[] = [notesSigned, unreadFormulas, unreadRules, unprefixed, circles, oneCells, shortSums, underTotal, endsAbove, oddFormulas, offRules, errorWords, unstyled, strayFaces, textFigures, rawDays, plainNumbers, bareRows, programWords, cutSince, lowRows, edgesOver, printed];
+const FINDERS: readonly Finder<BookLook>[] = [notesSigned, unreadFormulas, unreadRules, unprefixed, circles, oneCells, shortSums, underTotal, endsAbove, oddFormulas, offRules, errorWords, unstyled, strayFaces, textFigures, wholePercents, rawDays, plainNumbers, bareRows, programWords, cutSince, lowRows, edgesOver, printed];
 
 /** The parts of a workbook's check. `old`: the workbook as it was, null where none is known. */
 export function bookParts(old: Uint8Array | null, bytes: Uint8Array, env: NodeJS.ProcessEnv, limit: Limit, joined = false, names?: FileNames): Part[] {

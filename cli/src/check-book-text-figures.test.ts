@@ -52,4 +52,21 @@ describe("ao check on figures written as text", () => {
     const kept: readonly XCell[] = [{ v: "Field 6" }, { v: "too wet" }, { v: "0046" }, { v: "216.00", s: { numFmt: "@" } }];
     expect(await texts(book(kept), book())).toEqual([]);
   });
+
+  it("names the texts that a total of a new sheet leaves out, however few figures stand by them", async () => {
+    const costs = (as: (n: number) => XCell): string => {
+      const s = new XSheet("Costs");
+      s.line(1, 1, [{ v: "Item" }, { v: "Cost" }]);
+      s.line(2, 1, [{ v: "Twine" }, as(1200.5)]);
+      s.line(3, 1, [{ v: "Diesel" }, { v: 9100 }]);
+      s.line(4, 1, [{ v: "Total" }, { f: "SUM(B2:B3)", v: 9100 }]);
+      const first = new XSheet("Baling");
+      first.line(1, 1, [{ v: "Field" }, { v: "Bales" }]);
+      return bookFile("Baling.xlsx", [first, s]);
+    };
+    const [line, ...rest] = await texts(costs(() => ({ v: "£1,200.50" })), book());
+    expect(rest).toEqual([]);
+    expect(line).toContain('sheet "Costs", B2: a text that reads as a number, "£1,200.50": a sum leaves it out');
+    expect(await texts(costs((v) => ({ v })), book())).toEqual([]);
+  });
 });

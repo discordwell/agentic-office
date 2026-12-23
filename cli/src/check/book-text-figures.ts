@@ -6,7 +6,7 @@ import { isFilled } from "@agentic-office/service/core/regions";
 import { formatKind, type CellModel, type SheetModel, type WorkbookModel } from "@agentic-office/service/core/sml";
 import { blocksOf, codeOf, numeric, oldOf, plain, type Block } from "./book-columns.ts";
 import { cellsOn } from "./book-places.ts";
-import type { BookLook } from "./parts.ts";
+import { once, type BookLook } from "./parts.ts";
 
 /** Figures beside them that show what their column holds; of a file with no old one, more, and as many as the texts. */
 const BESIDE = 3;
@@ -101,8 +101,23 @@ function finding(sheet: SheetModel, is: Figure, all: readonly Named[]): Finding[
   }];
 }
 
-/** The figures of a workbook that stand as text among figures, or were figures in the old file. */
+/** Functions that take the figures of a range and leave out its texts. */
+const TAKES = new Set(["SUM", "SUBTOTAL", "AVERAGE", "MEDIAN", "MAX", "MIN"]);
+
+/** Whether a cell stands in a range that a total takes, which leaves it out. */
+function takenBy(model: WorkbookModel): (sheet: SheetModel, c: CellModel) => boolean {
+  const ranges = model.sheets.flatMap((on) =>
+    on.cells.rowNumbers().flatMap((r) => on.cells.row(r)).flatMap(({ formula: f }) => {
+      if (f === null || f.functions.length === 0 || !f.functions.every((name) => TAKES.has(name))) return [];
+      return f.refs.flatMap((ref) => (ref.kind === "range" ? [{ sheet: ref.sheet ?? on.key, ...ref.range }] : []));
+    }),
+  );
+  return (sheet, { at }) => ranges.some((r) => r.sheet === sheet.key && at.row >= r.top && at.row <= r.bottom && at.col >= r.left && at.col <= r.right);
+}
+
+/** The figures of a workbook that stand as text among figures or in a total's range, or were figures in the old file. */
 export function textFigures({ was, now }: BookLook): Finding[] {
+  const taken = once(() => takenBy(now.model));
   const olds = new Map(was === null ? [] : [...sheetsNow(was.model, now.model)].map(([old, sheet]) => [sheet, old] as const));
   return now.model.sheets.flatMap((sheet) => {
     const texts = textsOf(now.model, sheet);
@@ -124,7 +139,8 @@ export function textFigures({ was, now }: BookLook): Finding[] {
         };
         const among = all.filter((t) => !heads(sheet, t, rows));
         const enough = twin === null ? beside.length >= Math.max(ALONE, among.length) : beside.length >= BESIDE && !all.some(stood);
-        return all.filter((t) => wasOne(t) || (enough && among.includes(t))).map((t) => ({ ...t, was: wasOne(t), code: code(t) }));
+        const leftOut = (t: Text): boolean => t.is === "number" && among.includes(t) && !stood(t) && taken()(sheet, t.cell);
+        return all.filter((t) => wasOne(t) || (enough && among.includes(t)) || leftOut(t)).map((t) => ({ ...t, was: wasOne(t), code: code(t) }));
       }),
     );
     return [...Map.groupBy(found, (t) => t.is)].flatMap(([is, all]) => finding(sheet, is, all));
