@@ -18,30 +18,34 @@ const CALLED = /^\p{Lu}[\p{L}\p{M}'’.-]*(?:\s+(?:(?:of|the|and|de|van|von|der|
 const NOBODY = /(?<!\p{L})(?:team|office|department|dept|board|committee|vacant|various|unknown|none|total|totals)(?!\p{L})/iu;
 const MAIL = /^[^\s@]+@[^\s@]+\.\p{L}+$/u;
 
-type TextAt = (row: number, col: number) => string;
-
 const isPeople = (heading: string): boolean => heading.split(/\s+/u).length <= 4 && PEOPLE.test(heading) && !OF_THEM.test(heading);
 
-/** Whether the row's headings tell that "Name" in it is people's. */
-function namesPeople(at: TextAt, row: number, cols: readonly number[]): boolean {
-  const heads = cols.map((c) => at(row, c));
-  return heads.some((h) => OF_PEOPLE.test(h)) && !heads.some((h) => OF_GOODS.test(h));
-}
+/** Whether a row's headings tell that "Name" among them is people's. */
+const namesPeople = (heads: readonly string[]): boolean => heads.some((h) => OF_PEOPLE.test(h)) && !heads.some((h) => OF_GOODS.test(h));
 
-/** Whether a heading over the cell, with no gap between, or the label left of it says that a person stands there. */
-function overPeople(at: TextAt, row: number, col: number, colsOf: (row: number) => readonly number[]): boolean {
-  if (isPeople(at(row, col - 1).replace(/:$/u, ""))) return true;
-  for (let r = row - 1; at(r, col) !== ""; r--) if (isPeople(at(r, col)) || (NAME.test(at(r, col)) && namesPeople(at, r, colsOf(r)))) return true;
-  return false;
-}
-
+/** The names of people on a sheet, by a heading over the cell with no gap between or the label left of it, and the e-mail addresses. */
 function peopleOn(s: SheetModel): string[] {
-  const rows = new Map(s.cells.rowNumbers().map((r) => [r, new Map(s.cells.row(r).map((c) => [c.at.col, textOf(c).trim()] as const))] as const));
-  const at: TextAt = (r, c) => rows.get(r)?.get(c) ?? "";
-  const colsOf = (r: number): number[] => [...(rows.get(r)?.keys() ?? [])];
-  return [...rows].flatMap(([r, cells]) =>
-    [...cells].flatMap(([c, text]) => (MAIL.test(text) || (CALLED.test(text) && !NOBODY.test(text) && overPeople(at, r, c, colsOf)) ? [text] : [])),
-  );
+  const known = new Map<string, boolean>();
+  const isOver = (text: string): boolean => {
+    const is = known.get(text) ?? isPeople(text);
+    known.set(text, is);
+    return is;
+  };
+  const found: string[] = [];
+  /** Of each column that the row above fills, whether a heading of people stands in it with no gap since. */
+  let [above, last] = [new Map<number, boolean>(), 0];
+  for (const r of s.cells.rowNumbers()) {
+    const cells = new Map(s.cells.row(r).flatMap((c) => ((t) => (t === "" ? [] : [[c.at.col, t] as const]))(textOf(c).trim())));
+    const [over, here] = [r === last + 1 ? above : new Map<number, boolean>(), new Map<number, boolean>()];
+    for (const [c, text] of cells) {
+      const isUnder = over.get(c) === true;
+      const isName = CALLED.test(text) && !NOBODY.test(text) && (isUnder || isOver((cells.get(c - 1) ?? "").replace(/:$/u, "")));
+      if (isName || MAIL.test(text)) found.push(text);
+      here.set(c, isUnder || isOver(text) || (NAME.test(text) && namesPeople([...cells.values()])));
+    }
+    [above, last] = [here, r];
+  }
+  return found;
 }
 
 const allOn = (s: SheetModel): string[] => s.cells.rowNumbers().flatMap((r) => s.cells.row(r).map((c) => textOf(c).trim()));
