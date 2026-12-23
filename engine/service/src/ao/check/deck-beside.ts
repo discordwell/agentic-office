@@ -22,6 +22,8 @@ const inRow = (a: Frame, b: Frame): boolean => (near(a.y, b.y, LINE) && near(a.h
 
 const isBox = (p: PieceModel): boolean => (p.kind === "shape" || p.kind === "text") && p.placeholder === null && !p.hidden && p.boxFrom === "slide" && p.connector === null && !isArrow(p);
 const isArrow = (p: PieceModel): boolean => p.connector !== null || /arrow|chevron/iu.test(p.geometry ?? "");
+/** What a slide joins its boxes with: plain lines where none of them has a head, as in a chart of who leads whom. */
+const joinWord = (s: SlideModel): "arrow" | "line" => (every(s.pieces).filter(isArrow).some(({ connector: c }) => c === null || c.heads.start === true || c.heads.end === true) ? "arrow" : "line");
 const filled = (p: PieceModel): boolean => p.fill !== "none" && !(p.fill === "inherited" && (p.style?.fill ?? null) === null);
 
 /** Boxes with words, and those among them the old slide does not hold. */
@@ -56,11 +58,12 @@ function unjoined(at: string, was: SlideModel, now: SlideModel): Finding[] {
   const alone = boxes.filter(isNew(before)).filter((p) => !links.has(p) && (forms.get(p.geometry) ?? []).some((o) => sized(o.box, p.box)));
   if (alone.length === 0) return [];
   const one = alone.length === 1;
+  const word = joinWord(was);
   return [{
     key: `unjoined ${at} ${alone.map(pieceWords).join("|")}`,
     at,
-    seen: `${one ? "the new box" : "the new boxes"} ${named(alone)} ${one ? "has" : "have"} no arrow to or from ${one ? "it" : "them"}, where arrows join every other box`,
-    fix: `Draw the arrows that lead to ${one ? "it" : "them"} and on`,
+    seen: `${one ? "the new box" : "the new boxes"} ${named(alone)} ${one ? "has" : "have"} no ${word} to or from ${one ? "it" : "them"}, where ${word}s join every other box`,
+    fix: `Draw the ${word}s that lead to ${one ? "it" : "them"} and on`,
     rank: 1,
   }];
 }
