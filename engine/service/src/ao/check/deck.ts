@@ -42,7 +42,7 @@ const narrowed = ({ doc, deck }: DeckRead): Finding[] =>
       const [states, has] = [tbl === undefined ? 0 : statedWidths(t, tbl).length, p.table?.cols.length ?? 0];
       if (tbl === undefined || states >= has) return [];
       const seen = `the table "${p.name}" states ${states === 0 ? "no column widths" : `${states} column width${states === 1 ? "" : "s"} for ${has} columns`}, and LibreOffice draws it in the slide's top left corner without the other columns`;
-      return [{ key: `table widths ${p.name} ${slideWords(s)}`, at: slideName(deck, s), seen, fix: "Change the `widths` on its line in the folder: the save then states one for each column", rank: 1 as const }];
+      return [{ key: `table widths ${p.name} ${slideWords(s)}`, at: slideName(deck, s), seen, fix: `State a width for each of its ${has} columns in its <a:tblGrid>, as <a:gridCol w="914400"/> for 1 in`, rank: 1 as const }];
     });
   });
 
