@@ -86,7 +86,7 @@ it("names the text that makes a sheet print more pages across where its columns 
   };
   const long = "The punts are let from the first of May until the leaves are down, ".repeat(4);
   expect(await findings(log(long), log("Prices for the year"))).toEqual([
-    expect.stringMatching(/^- sheet "Changes", D3: the text runs on over the empty cells to column [A-Z]+, so the sheet prints several pages across, more than its columns take\. Wrap D3 in its column\.$/u),
+    expect.stringMatching(/^- sheet "Changes", D3: the text runs on over the empty cells to about column [A-Z]+, so the sheet prints several pages across, more than its columns take\. Wrap D3 in its column\.$/u),
   ]);
   expect(await findings(edited(log(long), SHEET, '<row r="3"', '<row r="3" ht="15" customHeight="1"'), log("Prices for the year"))).toEqual([
     expect.stringMatching(/more than its columns take\. Wrap D3 in its column, and take the height off row 3\.$/u),
@@ -101,7 +101,7 @@ it("names the text that makes a sheet print small where it is set to one page ac
   };
   const long = "The punts are let from the first of May until the leaves are down, ".repeat(4);
   expect(await findings(fees(long), fees("As last year"))).toEqual([
-    expect.stringMatching(/^- sheet "Fees", B6: the text runs on over the empty cells to column [A-Z]+, so the sheet, set to one page across, prints at about [2-6]\d% and not 100%\. Wrap B6 in its column/u),
+    expect.stringMatching(/^- sheet "Fees", B6: the text runs on over the empty cells to about column [A-Z]+, so the sheet, set to one page across, prints at about [2-6]\d% and not 100%\. Wrap B6 in its column/u),
   ]);
   expect(await findings(fees(`${long}as always`), fees(long))).toEqual([]);
 });
@@ -112,7 +112,7 @@ it("names a long text that alone makes a sheet print more pages across, with the
     return s;
   };
   expect(await findings(bookFile("Punts.xlsx", [notes(punts("Towpath", 13, FOUR))]), bookFile("Punts.xlsx", [punts("Towpath", 13, FOUR)]))).toEqual([
-    expect.stringMatching(/^- sheet "Towpath", A16: the text runs on over the empty cells to column [A-Z]+, so the sheet prints 3 pages across and not 1\. Merge A16 to D16, wrap the text there and make row 16 \d+ points high, or set the print area to A1:D14, which leaves it off the paper\.$/u),
+    expect.stringMatching(/^- sheet "Towpath", A16: the text runs on over the empty cells to about column [A-Z]+, so the sheet prints 3 pages across and not 1\. Merge A16 to D16, wrap the text there and make row 16 \d+ points high, or set the print area to A1:D14, which leaves it off the paper\.$/u),
   ]);
 });
 
@@ -126,7 +126,7 @@ it("says nothing of a text that runs on over the empty columns of the last page,
   };
   // To column L: past the end of page 2 in Excel for Mac, and on it in LibreOffice, whose columns are narrower.
   expect(await said("The punts are let from May until the leaves are down, ".repeat(4))).toEqual([]);
-  expect(await said("The punts are let from May until the leaves are down, ".repeat(6))).toEqual([expect.stringMatching(/A16: the text runs on over the empty cells to column [A-Z]+, so the sheet prints several pages across and not 2\./u)]);
+  expect(await said("The punts are let from May until the leaves are down, ".repeat(6))).toEqual([expect.stringMatching(/A16: the text runs on over the empty cells to about column [A-Z]+, so the sheet prints several pages across and not 2\./u)]);
 });
 
 it("offers no print area that leaves out rows under the table beside the long text", async () => {

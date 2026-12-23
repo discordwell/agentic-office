@@ -69,7 +69,7 @@ export function runFinding({ model, sheet, mac, office, windows }: Laid): Findin
   const kept = keptTo(sheet, cells);
   const under = regionsOf(sheet, model).some((r) => r.headerRow !== null) && cells.every((c) => c.row > kept);
   const off = under ? `, or set the print area to ${formatA1({ top: 1, left: 1, bottom: kept, right: last }, null)}, which leaves ${one ? "it" : "them"} off the paper` : "";
-  const runs = `${one ? "the text runs on" : "the texts run on"} over the empty cells${one ? "" : ", the longest"} to column ${columnLetters(mac.spill.to)}`;
+  const runs = `${one ? "the text runs on" : "the texts run on"} over the empty cells${one ? "" : ", the longest"} to about column ${columnLetters(mac.spill.to)}`;
   const pages = `so the sheet prints ${across({ model, mac, office })} pages across${mac.bare.wide === office.bare.wide ? ` and not ${mac.bare.wide}` : ", more than its columns take"}`;
   const small = `so the sheet, set to one page across, prints at about ${mac.scale}% and not ${mac.bare.scale}%`;
   return [{ key: `printrun ${sheet.name} ${a1(first)}`, at: cellsOn(sheet.name, cells), seen: `${runs}, ${runsSmall({ model, sheet, mac, office, windows }) ? small : pages}`, fix: `${wrap.charAt(0).toUpperCase()}${wrap.slice(1)}${off}`, rank: 2 }];
