@@ -15,7 +15,7 @@ import { pagesOf } from "./testing/pdf-pages.ts";
 import { formOf } from "./testing/pdf-form.ts";
 import { boxOf, smallDeck, titleOf } from "./testing/small-deck.ts";
 import { para } from "./testing/toc.ts";
-import { editMain, wordFile } from "./testing/word.ts";
+import { editMain, wordFile, wordFileWithNotes } from "./testing/word.ts";
 import { builtAo } from "./testing/built.ts";
 
 const HOOKS = join(import.meta.dirname, "../../plugin/hooks");
@@ -197,6 +197,23 @@ describe("a request's documents, held against their copies when its turn ends", 
     const held = stop();
     expect(held.exit).toBe(2);
     expect(held.text.split("\n").slice(0, 2)).toEqual(["Lettings to send.docx against Lettings.docx:", TABLE_GONE]);
+  }, SLOW);
+
+  it("are held for one written anew in other words that has the figures of a text and not those of its footnotes", () => {
+    const note = (id: number): string => `<w:r><w:footnoteReference w:id="${id}"/></w:r>`;
+    const plots = [["North", 240, 1150], ["South", 310, 1275], ["Mill", 185, 960], ["Brook", 410, 1640], ["Lane", 225, 1080]] as const;
+    const body = plots.map(([plot, rent, trees], n) => para(`Plot ${plot} brings £${rent} a year and bears ${trees} trees.`).replace("</w:p>", `${n < 2 ? note(n + 1) : ""}</w:p>`)).join("");
+    copyFileSync(wordFileWithNotes("Orchard memo.docx", body, ["The water comes on top, £36 a plot.", "Its fence was put up in the spring for £720."]), join(work, "Orchard memo.docx"));
+    const anew = (of: readonly (typeof plots)[number][]): string => of.map(([plot, rent, trees]) => para(`${trees} trees stand on ${plot}, let for £${rent}.`)).join("");
+    request("Make a paper for the owners of the memo.");
+    write(join(work, "Paper.docx"), anew(plots));
+    write(join(work, "Paper with the notes.docx"), anew(plots) + para("Water is £36 more, and the fence on South cost £720."));
+    write(join(work, "Two plots.docx"), anew(plots.slice(0, 2)));
+    const held = stop();
+    expect(held.exit).toBe(2);
+    expect(held.text.split("\n").filter((l) => l.startsWith("- "))).toEqual([
+      '- the text: it has the figures of the text of "Orchard memo.docx", but not £36 and £720, which stand in that file\'s notes: "The water comes on top, £36 a plot." and "Its fence was put up in the spring for £720.". Put in what those notes say, or say in your reply that they are left out.',
+    ]);
   }, SLOW);
 
   it("are held for one joined from several against each, and what one of them lost is said under its name", () => {
