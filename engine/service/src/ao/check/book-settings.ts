@@ -13,7 +13,8 @@ import { listed, type Finding } from "./things.ts";
 interface Left {
   readonly seen: string;
   readonly fix: string;
-  readonly code: string;
+  /** Null where the cells to write are not known. */
+  readonly code: string | null;
 }
 interface Span {
   readonly first: number;
@@ -90,19 +91,30 @@ function printLeft([rows, cols]: readonly [Side, Side], s: SheetModel, to: Sheet
 
 const filled = (s: SheetModel, row: number, col: number): boolean => (s.cells.get(row, col)?.input.kind ?? "empty") !== "empty";
 
-/** The last column of the list a filter stands on: past its end, those a change put right beside it in sight, with a heading in its first row and most of its rows filled. */
-function listEnds(cols: Side, s: SheetModel, had: Area, to: SheetModel, at: Area): number {
+/** How far a list goes on past a side of its filter: the last of its new columns there; `unsure`: the next one, where nothing tells whether it is of the list. */
+interface Reach {
+  readonly to: number;
+  readonly unsure: number | null;
+}
+/**
+ * The columns a change put in right beside the cells `at` of a filter that stood on `had`. One of the list has a heading
+ * in the filter's first row and most of its rows filled; an empty or a hidden one is none.
+ */
+function reachOf(cols: Side, s: SheetModel, had: Area, to: SheetModel, at: Area, step: 1 | -1): Reach {
   const old = new Map([...cols.now].map(([was, is]) => [is, was]));
   const rows = to.cells.rowNumbers().filter((r) => r > at.top && r <= at.bottom);
-  const isPut = (col: number): boolean => {
+  const isNew = (col: number): boolean => {
     const was = old.get(col) ?? null;
     // One that the filter held and that was pushed past its end has lost its button too.
-    const isNew = was === null || (was > had.right ? !holds(s, { ...had, left: was, right: was }) : a1(had) === a1(at));
-    return isNew && to.cols.get(col)?.hidden !== true && to.cells.get(at.top, col)?.input.kind === "text" && rows.length > 0 && rows.filter((r) => filled(to, r, col)).length * 2 >= rows.length;
+    return was === null || (was >= had.left && was <= had.right ? a1(had) === a1(at) : !holds(s, { ...had, left: was, right: was }));
   };
-  let end = at.right;
-  while (isPut(end + 1)) end++;
-  return end;
+  for (let col = step === 1 ? at.right : at.left; ; col += step) {
+    const next = col + step;
+    const count = rows.filter((r) => filled(to, r, next)).length;
+    const isBare = count === 0 && !filled(to, at.top, next);
+    if (next < 1 || isBare || !isNew(next) || to.cols.get(next)?.hidden === true) return { to: col, unsure: null };
+    if (to.cells.get(at.top, next)?.input.kind !== "text" || count === 0 || count * 2 < rows.length) return { to: col, unsure: next };
+  }
 }
 
 /** The filter's buttons stand on the cells they stood on, and its headings elsewhere; or its list goes on beside it. */
@@ -110,15 +122,21 @@ function filterLeft([rows, cols]: readonly [Side, Side], s: SheetModel, to: Shee
   const [had, has] = [s.autoFilter, to.autoFilter];
   if (had === null || has === null) return [];
   const [top, down, across] = [rows.now.get(had.top), spanNow(rows, { first: had.top, last: had.bottom }), spanNow(cols, { first: had.left, last: had.right })];
+  const filter = (r: Area): Pick<Left, "fix" | "code"> => ({ fix: `filter ${a1(r)}`, code: `auto_filter.ref = "${a1(r)}"` });
   if (a1(had) !== a1(has) || (top === had.top && across.first === had.left)) {
-    const beside = { first: has.right + 1, last: listEnds(cols, s, had, to, has) };
+    const beside = { first: has.right + 1, last: reachOf(cols, s, had, to, has, 1).to };
     if (beside.last < beside.first) return [];
-    const [area, one] = [a1({ ...has, right: beside.last }), beside.first === beside.last];
-    return [{ seen: `its filter still ends at column ${columnLetters(has.right)}, so ${spanSaid(cols, beside)} beside it ${one ? "has no arrow and is" : "have no arrow and are"} left out of it`, fix: `filter ${area}`, code: `auto_filter.ref = "${area}"` }];
+    const one = beside.first === beside.last;
+    return [{ seen: `its filter still ends at column ${columnLetters(has.right)}, so ${spanSaid(cols, beside)} beside it ${one ? "has no arrow and is" : "have no arrow and are"} left out of it`, ...filter({ ...has, right: beside.last }) }];
   }
   if (top === undefined) return [];
-  const area = a1({ top, bottom: Math.max(top, down.last), left: across.first, right: across.last });
-  return [{ seen: `its filter's buttons stand on ${a1({ ...had, bottom: had.top })}, and the headings they stood on are ${a1({ top, bottom: top, left: across.first, right: across.last })} now`, fix: `filter ${area}`, code: `auto_filter.ref = "${area}"` }];
+  const at: Area = { top, bottom: Math.max(top, down.last), left: across.first, right: across.last };
+  const [before, after] = [reachOf(cols, s, had, to, at, -1), reachOf(cols, s, had, to, at, 1)];
+  const added = [...(before.to < at.left ? [{ first: before.to, last: at.left - 1 }] : []), ...(after.to > at.right ? [{ first: at.right + 1, last: after.to }] : [])].map((x) => spanSaid(cols, x));
+  const seen = `its filter's buttons stand on ${a1({ ...had, bottom: had.top })}, and the headings they stood on are ${a1({ ...at, bottom: top })} now${added.length === 0 ? "" : `, beside the new ${listed(added)} of the list`}`;
+  const unsure = [before.unsure, after.unsure].flatMap((c) => (c === null ? [] : [`column ${columnLetters(c)}`]));
+  if (unsure.length === 0) return [{ seen, ...filter({ ...at, left: before.to, right: after.to }) }];
+  return [{ seen, fix: `set the filter anew over the list's headings in row ${String(top)}, with ${listed(unsure)} where that is of the list`, code: null }];
 }
 
 /** The settings each sheet still has word for word, while the cells they are for stand elsewhere. */
@@ -136,12 +154,13 @@ export function settingsLeft(x: Sheets): Finding[] {
     ];
     if (left.length === 0) return [];
     const fix = listed(left.map((l) => l.fix));
+    const code = left.flatMap((l) => l.code ?? []);
     return [
       {
         key: `settings left ${s.name}`,
         at: `sheet "${to.name}"`,
         seen: left.map((l) => l.seen).join("; "),
-        fix: `${fix.charAt(0).toUpperCase()}${fix.slice(1)} (openpyxl: ${left.map((l) => l.code).join(", ")})`,
+        fix: `${fix.charAt(0).toUpperCase()}${fix.slice(1)}${code.length === 0 ? "" : ` (openpyxl: ${code.join(", ")})`}`,
         rank: 2,
       },
     ];

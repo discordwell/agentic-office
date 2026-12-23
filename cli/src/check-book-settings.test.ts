@@ -51,12 +51,22 @@ describe("the settings of a sheet that rows or columns went into", () => {
   });
 });
 
-/** The looms with the columns given from column A on, some rows from the fourth on empty where `every` is more than 1, the fourth out of sight where `hidden`, and the filter given. */
-function filtered(filter: string, columns: readonly string[], every = 1, hidden = false): string {
+interface Column {
+  readonly head: string;
+  /** Filled in one row of so many. */
+  readonly every?: number;
+  readonly hidden?: boolean;
+}
+/** The looms with the columns given from column A on, each cell of one by its heading and its row, one with no heading empty, and the filter given. */
+function filtered(filter: string, columns: readonly (string | Column)[]): string {
   const s = new XSheet("Looms");
-  s.cols.push({ min: 1, max: 3, width: 14 }, { min: 4, max: 4, width: 14, hidden });
-  s.line(1, 1, columns.map((v) => ({ v })));
-  for (let row = 2; row <= 13; row++) columns.forEach((c, k) => (k > 2 && row % every !== 0 ? undefined : s.put(row, k + 1, k === 0 ? { v: `Loom ${row}` } : { v: row * (3 + k) + c.length })));
+  columns.forEach((c, k) => {
+    const { head, every = 1, hidden = false }: Column = typeof c === "string" ? { head: c } : c;
+    s.cols.push({ min: k + 1, max: k + 1, width: 14, hidden });
+    if (head === "") return;
+    s.put(1, k + 1, { v: head });
+    for (let row = 2; row <= 13; row++) if (row % every === 0) s.put(row, k + 1, { v: head === "Loom" ? `Loom ${row}` : row * 7 + head.charCodeAt(0) });
+  });
   s.autoFilter = filter;
   return written("Looms.xlsx", writeXlsx({ title: "Looms", sheets: [s], names: [], date1904: false }));
 }
@@ -72,10 +82,19 @@ describe("a sheet's filter, where a change put a column beside it", () => {
     expect(await lines(filtered("A1:C13", ["Loom", "Rests", "Ells", "Hours"]))).toEqual([expect.stringContaining('so column D beside it has no arrow and is left out of it. Filter A1:D13')]);
   });
 
+  it("is named with a column put in before it where that is of the list, and with no range where nothing tells", async () => {
+    const [stood, before] = ["its filter's buttons stand on A1:C1, and the headings they stood on are B1:D1 now", ["No.", ...COLS]];
+    const now = filtered("A1:C13", before);
+    expect(await lines(now)).toEqual([`- sheet "Looms": ${stood}, beside the new column A of the list. Filter A1:D13 (openpyxl: auto_filter.ref = "A1:D13").`]);
+    expect(await lines(filtered("A1:D13", before))).toEqual([]);
+    expect(await lines(filtered("A1:C13", ["", ...COLS]))).toEqual([`- sheet "Looms": ${stood}. Filter B1:D13 (openpyxl: auto_filter.ref = "B1:D13").`]);
+    expect(await lines(filtered("A1:C13", [{ head: "No.", every: 5 }, ...COLS]))).toEqual([`- sheet "Looms": ${stood}. Set the filter anew over the list's headings in row 1, with column A where that is of the list.`]);
+  });
+
   it("is not named where it takes the column in, or where the column is no part of the list, is hidden or stood there before", async () => {
     expect(await lines(filtered("A1:D13", [...COLS, "Rests"]))).toEqual([]);
-    expect(await lines(filtered("A1:C13", [...COLS, "Notes"], 5))).toEqual([]);
-    expect(await lines(filtered("A1:C13", [...COLS, "Rests"], 1, true))).toEqual([]);
+    expect(await lines(filtered("A1:C13", [...COLS, { head: "Notes", every: 5 }]))).toEqual([]);
+    expect(await lines(filtered("A1:C13", [...COLS, { head: "Rests", hidden: true }]))).toEqual([]);
     expect(await lines(filtered("A1:C13", [...COLS, "Rests"]), filtered("A1:C13", [...COLS, "Pauses"]))).toEqual([]);
   });
 });
