@@ -57,7 +57,7 @@ describe("a typed reference", () => {
   });
 
   it("to an item of another paper, named before it or by its day, is not named", async () => {
-    const file = clauses("The deed asks this too (Minutes of the yard board, 9 March 2026, item 3).", "Under the Lease, clause 3 binds the heirs. See the papers of 9.3.2026, item 3.");
+    const file = clauses("The deed asks this too (Minutes of the yard board, 9 March 2026, item 3).", "Under the Lease, clause 3 binds the heirs. See the papers of 9.3.2026, item 3.", "Regulation 2021/77/EU Article 3 holds, and QRA Article 3.");
     const typed: Edit = (lines) => lines.map((l) => l.replace("3. Fences", "4. Fences"));
     expect(await left(file, typed, inserted("The keeper sees to this: Repairs.", "# 3. Lamps", "", "Dry them."))).toEqual([]);
     const own = clauses("Otherwise, clause 3 holds.");
