@@ -66,4 +66,5 @@ export { reopenPackage } from "./reopen.ts";
 export { samePart } from "./same-part.ts";
 export { replaceParts, withoutParts } from "./replace.ts";
 export { unreadPart, type UnreadPart } from "./written-parts.ts";
+export { usedParts } from "./used-parts.ts";
 export type { XmlRead } from "./xml-part.ts";
