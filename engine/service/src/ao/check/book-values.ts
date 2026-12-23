@@ -116,7 +116,7 @@ function storing(n: number | null, of: number): string {
 }
 
 /**
- * Formulas with no stored value that the old workbook's held, or where there is no old one: those with something to show.
+ * Formulas with no stored value where the old workbook's held some, or where there is no old one: those with something to show.
  * One that comes to an empty text is rightly shown empty, and one that may is no reason to speak, but counted where
  * others are. `worked`: what ao works out for those with no value; null where the engine did not finish.
  */
@@ -129,7 +129,9 @@ export function valueless(was: WorkbookModel | null, now: WorkbookModel, worked:
   };
   const isKnown = (c: CellModel, s: SheetModel): boolean => comes.has(key(s.name, c.at)) && !isEmpty(c, s);
   const isShown = (c: CellModel, s: SheetModel): boolean => isKnown(c, s) || (!mayBeEmpty(c) && !isEmpty(c, s));
-  if (unvalued(now, isShown).count <= (was === null ? 0 : unvalued(was, isShown).count)) return [];
+  const [stood, bare] = was === null ? [0, null] : [unvalued(was, isShown).count, unvalued(was)];
+  // Where the old file held no value at all, more formulas without one are no news.
+  if (unvalued(now, isShown).count <= stood || (bare !== null && bare.count > 0 && bare.count === bare.of)) return [];
   // Where none holds one, all are counted, and so all are named: those that come to an empty text too.
   const [every, meant] = [unvalued(now), unvalued(now, (c, s) => !isEmpty(c, s))];
   const all = every.count === every.of;

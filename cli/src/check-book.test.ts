@@ -173,6 +173,13 @@ describe("ao check on a workbook against the workbook as it was", () => {
     expect(await findings(now, book(pots()))).toEqual([expect.stringMatching(/^- the workbook, Glazes!D2:D5 and Glazes!E2:E4: none of the 7 formulas holds a stored value: /u)]);
   });
 
+  it("says nothing of more formulas with no stored value where the old workbook held none at all", async () => {
+    const bare = (more: number): string =>
+      book(pots({ takings: (row) => ({ f: `B${row}*C${row}` }), more: (s) => (s.put(5, 4, { f: "SUM(D2:D4)" }), Array.from({ length: more }, (_, k) => s.put(6 + k, 4, { f: `D5*${k + 2}` }))) }));
+    expect(await findings(bare(2), bare(0))).toEqual([]);
+    expect(await findings(bare(2), book(pots()))).toEqual([expect.stringContaining("none of the 6 formulas holds a stored value")]);
+  });
+
   it("says nothing of a formula with no stored value that comes to an empty text", async () => {
     const noted = (most: number): string => book(pots({ more: (s) => [2, 3, 4].forEach((row) => s.put(row, 5, { f: `IF(B${row}>${most},"Fire more","")` })) }));
     expect(await findings(noted(100), book(pots()))).toEqual([]);
