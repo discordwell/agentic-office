@@ -54,6 +54,13 @@ describe("ao check on text boxes and fields a script sets on a PDF's page", () =
     expect(await findings(page(field(400), "/Tx BMC BT /F 10 Tf 2 6 Td (90 pounds) Tj ET EMC", true))).toEqual([]);
   });
 
+  it("names the signs of new notes that cover what the page prints, and none in the margin or in a file whose own notes stand so", async () => {
+    const sign = (x: number, text = "Is this the winter fee?"): Uint8Array => page(`<< /Type /Annot /Sub#74ype /Text /P 3 0 R /Re#63t [${x} 655 ${x + 18} 673] /F 28 /Contents (${text}) >>`);
+    expect(await findings(sign(86))).toEqual(['- page 1: the sign of a new note covers what the page prints there: "fee". Move it into the margin beside the line it speaks of.']);
+    expect(await findings(sign(40))).toEqual([]);
+    expect(await findings(sign(86), sign(86, "Who sets this?"))).toEqual([]);
+  });
+
   it("says nothing of a label set on a line that was blacked out before", async () => {
     const barred = (...note: [string, string] | []): Uint8Array => page(note[0], note[1], false, "q 0 g 70 656 300 18 re f Q");
     const label = box(656, true).replace("[70 656 300 676]", "[100 656 160 676]");
