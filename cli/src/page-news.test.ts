@@ -317,4 +317,16 @@ describe("the page faults a save leaves", () => {
     );
     expect({ first: first.exit, second: second.exit }).toEqual({ first: 1, second: 0 });
   });
+
+  it("say that the pages are drawn with the tracked changes accepted, where the file holds some", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "ao-page-news-"));
+    made.push(dir);
+    const env = { CLAUDE_CODE_SESSION_ID: "mill", AO_DATA: join(dir, "data") };
+    const file = report();
+    await runAo(["open", file, "--track"], env);
+    editBody(file, inserted(TIDES[1] ?? "", NEW));
+    const saved = await runAo(["save", file], { ...env, ...drawn(ONE_LEFT, SOUND).env });
+    expect(saved.text).toContain("New on its pages since ao open, as LibreOffice lays the pages out with its tracked changes accepted (Word can end a page a line or two elsewhere):\n- page 1: its last line is the heading");
+    expect((await runAo(["pending", "--session", "mill"], { PATH: "", ...env })).text).toContain("- page 1, with its tracked changes accepted: its last line is the heading");
+  });
 });

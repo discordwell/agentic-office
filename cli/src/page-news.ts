@@ -9,6 +9,7 @@ import { plural } from "@agentic-office/contracts/view";
 import { keptBytes, versionAt } from "@agentic-office/host/door";
 import { aoHost } from "@agentic-office/host/host";
 import { readHost, readJson, writeJson, type Paths } from "@agentic-office/host/state";
+import { holdsRevisions } from "@agentic-office/service/ao";
 import { inFolderOrder } from "@agentic-office/service/folder";
 import type { VersionId } from "@agentic-office/types";
 import { z } from "zod";
@@ -202,7 +203,10 @@ interface News {
   readonly off: readonly string[];
   /** Whether it left the file's equations blank. */
   readonly blank: boolean;
+  /** Whether the file holds tracked changes, which its pages are laid out without: a program that shows them ends its pages elsewhere. */
+  readonly accepted: boolean;
 }
+const ACCEPTED = "with its tracked changes accepted";
 
 /** What is new on the pages since the file was opened, null where that is not known; and where the pages end. */
 async function newOn(
@@ -214,15 +218,17 @@ async function newOn(
   const opened = openedOf(p, save);
   const lines = folderLines(p.folder);
   if (!wordy(lines)) return { news: null, ends: null };
-  const drawn = await laidPages(p, new Uint8Array(readFileSync(p.file)), env, limit);
+  const bytes = new Uint8Array(readFileSync(p.file));
+  const drawn = await laidPages(p, bytes, env, limit);
   if (drawn === null) return { news: null, ends: null };
+  const accepted = holdsRevisions(bytes);
   const { pages, by, off } = drawn;
   const laid = { pages, lines, placing: placed(pages, lines, marginLines(p.folder)) };
   const all = saveNotes(laid);
   const blank = by === LIBRE && leavesBlank(lines, env);
   const ends = { by, marks: foundIn(p, laid, drawn, all, env).marks };
   const spill = all.some((n) => n.page === 2) ? null : spillNote(laid);
-  if (all.length === 0 && spill === null) return { news: { notes: [], count: "", by, off, blank }, ends };
+  if (all.length === 0 && spill === null) return { news: { notes: [], count: "", by, off, blank, accepted }, ends };
   const had = await hadAtOpen(p, opened, by, env, limit);
   if (had === null) return { news: null, ends };
   const grown = had.pages === 1 && pages.length === 2 && !opened.grown;
@@ -239,6 +245,7 @@ async function newOn(
     by,
     off,
     blank,
+    accepted,
   };
   return { news, ends };
 }
@@ -292,13 +299,13 @@ function elsewhere({ by, off, blank }: News): string {
 }
 
 function newsLines(news: News): string[] {
-  const { notes, count, by } = news;
+  const { notes, count, by, accepted } = news;
   const kinds = byKind(notes);
   const more = kinds.slice(KINDS).flat().length;
   return notes.length === 0
     ? []
     : [
-        `New on its pages since ao open${count}, ${laidBy(by)}${elsewhere(news)}:`,
+        `New on its pages since ao open${count}, ${laidBy(by)}${accepted ? ` ${ACCEPTED}` : ""}${elsewhere(news)}:`,
         ...kinds.slice(0, KINDS).flatMap(kindLines),
         ...(more > 0 ? [`- and ${more} more, which ao look names`] : []),
       ];
@@ -354,7 +361,7 @@ export async function pagesSaid(
       ...notes.flatMap((n) => {
         const { key, at, seen, fix } = n;
         const rank = key.startsWith("signing") ? 2 : 3;
-        return key === GROWN || isFull(n) ? [] : [{ key, at, seen, fix, rank, named: !counted.has(n), line: first.has(n) ? noteLine(n) : pageOf(n) }];
+        return key === GROWN || isFull(n) ? [] : [{ key, at: news?.accepted === true ? `${at}, ${ACCEPTED}` : at, seen, fix, rank, named: !counted.has(n), line: first.has(n) ? noteLine(n) : pageOf(n) }];
       }),
     ],
   };
