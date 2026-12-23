@@ -113,6 +113,19 @@ it("names a long text that alone makes a sheet print more pages across, with the
   ]);
 });
 
+it("says nothing of a text that runs on over the empty columns of the last page, where one program holds them on it", async () => {
+  const widths = [20, 15, 12, 18, 12, 12, 12, 13, 14, 12, 14];
+  const said = async (note: string): Promise<string[]> => {
+    const table = punts("Towpath", 13, widths);
+    const before = bookFile("Punts.xlsx", [table]);
+    table.put(16, 1, { v: note });
+    return findings(bookFile("Punts.xlsx", [table]), before);
+  };
+  // To column L: past the end of page 2 in Excel for Mac, and on it in LibreOffice, whose columns are narrower.
+  expect(await said("The punts are let from May until the leaves are down, ".repeat(4))).toEqual([]);
+  expect(await said("The punts are let from May until the leaves are down, ".repeat(6))).toEqual([expect.stringMatching(/A16: the text runs on over the empty cells to column [A-Z]+, so the sheet prints several pages across and not 2\./u)]);
+});
+
 it("offers no print area that leaves out rows under the table beside the long text", async () => {
   const long = { v: `${"The punts are let from the first of May until the leaves are down, ".repeat(4)}and no longer.` };
   const filled = (s: XSheet, note: number, ...sums: readonly number[]): XSheet => {

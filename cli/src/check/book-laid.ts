@@ -37,13 +37,11 @@ export function laid({ doc, model }: BookRead, sheet: SheetModel): Laid {
   const frames: readonly ChartModel[] = [...sheet.charts, ...pictures.map((p, k) => ({ ...NO_CHART, ...p, n: PICTURES + k }))];
   const area = printArea(sheet);
   const last = Math.max(sheet.used?.right ?? 1, ...frames.map((f) => (f.at?.left ?? 0) + 30));
-  const pixels = (col: number, digit: number): number => {
-    const size = sheet.cols.get(col)?.size ?? sheet.defaultWidth;
-    return size === DEFAULT_WIDTH ? OWN_NONE : size * digit;
-  };
+  const pixels = (size: number, digit: number): number => (size === DEFAULT_WIDTH ? OWN_NONE : size * digit);
   const as = (digit: number): SheetModel => {
-    const sizes = Array.from({ length: last }, (_, k) => [k + 1, pixels(k + 1, digit) / DIGIT.mac] as const);
-    const to = digit === DIGIT.mac ? sheet : atWidths(sheet, new Map(sizes));
+    const sizes = Array.from({ length: last }, (_, k) => [k + 1, pixels(sheet.cols.get(k + 1)?.size ?? sheet.defaultWidth, digit) / DIGIT.mac] as const);
+    // A text runs on over columns past the last that holds anything, which have the sheet's own width.
+    const to = digit === DIGIT.mac ? sheet : { ...atWidths(sheet, new Map(sizes)), defaultWidth: pixels(sheet.defaultWidth, digit) / DIGIT.mac };
     // What a print area leaves out does not print.
     const printed = (at: Area | null): boolean => area === null || (at !== null && at.left >= area.left && at.right <= area.right && at.top >= area.top && at.bottom <= area.bottom);
     return { ...to, charts: frames.map((f) => ({ ...f, at: frameArea(to, f) })).filter((f) => printed(f.at)) };
