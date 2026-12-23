@@ -10,7 +10,8 @@ import { chartFindings } from "./charts-drawn.ts";
 import { besideFindings } from "./deck-beside.ts";
 import { deckFonts } from "./deck-fonts.ts";
 import { droppedInMerging, editedOn, goneOf } from "./deck-lines.ts";
-import { lostLooks } from "./deck-lost-looks.ts";
+import { inBoth, lostLooks } from "./deck-lost-looks.ts";
+import { lostStress } from "./deck-lost-stress.ts";
 import { rebuiltFindings } from "./deck-rebuilt.ts";
 import { bodyWords, deckHolding, every, slideName, slideWords, type DeckRead } from "./deck-things.ts";
 import { leadsNowhere, type Homes } from "./leads-nowhere.ts";
@@ -134,7 +135,8 @@ export function deckChange(was: DeckRead, now: DeckRead, joined = false): Findin
     return ts.filter((t) => !meant(t)).flatMap((t) => left(t, edited, at)).map((t) => ({ ...t, home: standsNow(t.home, s, at) }));
   });
   const dropped = droppedInMerging(was.deck, now.deck, pairs);
-  return [...opensIn(was, now), ...goneSaid([...gone, ...dropped], joined), ...(joined ? [] : rebuiltFindings(was, now, pairs)), ...chartFindings(was.doc, now.doc), ...looseEnds(now, (s) => before.get(s)), ...ungluedFindings(was.deck, now.deck, (s) => before.get(s)), ...besideFindings(now.deck, (s) => before.get(s)), ...lostLooks(was.deck, now.deck, (s) => before.get(s)), ...deckFonts(was, now)];
+  const texts = inBoth(now.deck, (s) => before.get(s));
+  return [...opensIn(was, now), ...goneSaid([...gone, ...dropped], joined), ...(joined ? [] : rebuiltFindings(was, now, pairs)), ...chartFindings(was.doc, now.doc), ...looseEnds(now, (s) => before.get(s)), ...ungluedFindings(was.deck, now.deck, (s) => before.get(s)), ...besideFindings(now.deck, (s) => before.get(s)), ...lostLooks(was.deck, now.deck, texts), ...lostStress(was.deck, now.deck, texts), ...deckFonts(was, now)];
 }
 
 export const deckAlone = (now: DeckRead): Finding[] => [...opensIn(null, now), ...looseEnds(now, () => undefined), ...ungluedFindings(null, now.deck, () => undefined), ...deckFonts(null, now)];

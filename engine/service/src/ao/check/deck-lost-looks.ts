@@ -14,7 +14,7 @@ const MOVED = 914_400;
 /** Sizes less than this apart look alike. */
 const SAME_PT = 0.5;
 
-interface Held {
+export interface Held {
   readonly key: string;
   readonly box: PieceModel["box"];
   readonly at: TextAt;
@@ -64,22 +64,41 @@ interface Lost {
   readonly now: string;
 }
 
-/** `before`: the old deck's slide each of the new one's is; undefined for a new slide. */
-export function lostLooks(old: DeckModel, now: DeckModel, before: (s: SlideModel) => SlideModel | undefined): Finding[] {
-  let restyled = 0;
-  const lost = now.slides.flatMap((s): Lost[] => {
-    const was = before(s);
-    if (was === undefined) return [];
-    const had = Map.groupBy(heldIn(was.pieces), (h) => h.key);
-    return heldIn(s.pieces).flatMap((h): Lost[] => {
+/** A text of a slide, as it was and as it is. */
+export interface Both {
+  readonly slide: SlideModel;
+  readonly from: SlideModel;
+  readonly was: Held;
+  readonly now: Held;
+}
+
+/** The texts of two decks that stand in the same piece or cell. `before`: the old deck's slide each of the new one's is; undefined for a new slide. */
+export const inBoth = (now: DeckModel, before: (s: SlideModel) => SlideModel | undefined): Both[] =>
+  now.slides.flatMap((slide) => {
+    const from = before(slide);
+    if (from === undefined) return [];
+    const had = Map.groupBy(heldIn(from.pieces), (h) => h.key);
+    return heldIn(slide.pieces).flatMap((h): Both[] => {
       const [o, another] = had.get(h.key) ?? [];
-      if (o === undefined || another !== undefined || Math.hypot(o.box.x - h.box.x, o.box.y - h.box.y) > MOVED) return [];
-      const [a, b] = [lookOf(old, was, o), lookOf(now, s, h)];
-      if (a === null || b === null || !a.own || b.own || (Math.abs(a.sizePt - b.sizePt) < SAME_PT && a.rest === b.rest)) return [];
-      if (o.words !== h.words) return [{ at: slideName(now, s), words: h.words, was: a.said, now: b.said }];
-      restyled += 1;
-      return [];
+      return o === undefined || another !== undefined || Math.hypot(o.box.x - h.box.x, o.box.y - h.box.y) > MOVED ? [] : [{ slide, from, was: o, now: h }];
     });
+  });
+
+/** How a text's first words showed and show, where they had a look of their own and have none now. */
+export function ownLookLost(old: DeckModel, now: DeckModel, { slide, from, was, now: h }: Both): { readonly was: string; readonly now: string } | null {
+  const [a, b] = [lookOf(old, from, was), lookOf(now, slide, h)];
+  if (a === null || b === null || !a.own || b.own || (Math.abs(a.sizePt - b.sizePt) < SAME_PT && a.rest === b.rest)) return null;
+  return { was: a.said, now: b.said };
+}
+
+export function lostLooks(old: DeckModel, now: DeckModel, texts: readonly Both[]): Finding[] {
+  let restyled = 0;
+  const lost = texts.flatMap((t): Lost[] => {
+    const looks = ownLookLost(old, now, t);
+    if (looks === null) return [];
+    if (t.was.words !== t.now.words) return [{ at: slideName(now, t.slide), words: t.now.words, ...looks }];
+    restyled += 1;
+    return [];
   });
   if (restyled >= RESTYLED) return [];
   return [...Map.groupBy(lost, (l) => `${l.at}|${l.was}|${l.now}`).values()].flatMap((ls): Finding[] => {
