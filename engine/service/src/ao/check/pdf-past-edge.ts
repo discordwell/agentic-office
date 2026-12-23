@@ -1,7 +1,7 @@
 // Words past a page's edges, which no reader of the page sees and the file holds all the same: those a page of the old
 // file showed and none shows now, as after a page was cut down to a part of it, and those the change set there.
 import type { PageModel, PastEdge, PdfModel } from "../../core/pdf/read/index.ts";
-import { pageName, type PdfRead } from "./pdf-things.ts";
+import { pageName, shownOf, type PdfRead } from "./pdf-things.ts";
 import { cut, some, type Finding } from "./things.ts";
 
 const plain = (t: string): string => t.replace(/[^\p{L}\p{N}]+/gu, "");
@@ -9,7 +9,7 @@ const plain = (t: string): string => t.replace(/[^\p{L}\p{N}]+/gu, "");
 const FEW = 6;
 
 /** What the pages of a file show, each run together so that a line broken elsewhere is found. */
-const shownBy = (m: PdfModel): string[] => m.pages.map((p) => plain(p.lines.filter((l) => !l.invisible && l.covered.length === 0).map((l) => l.text).join("")));
+const shownBy = (m: PdfModel): string[] => m.pages.map((p) => plain(p.lines.map(shownOf).join("")));
 const quoted = (lines: readonly PastEdge[]): string => some(lines.map((l) => `"${cut(l.text)}"`));
 const enough = (lines: readonly PastEdge[]): boolean => plain(lines.map((l) => l.text).join("")).length >= FEW;
 

@@ -100,7 +100,7 @@ async function ours(doc: ObjectDoc, i: number, before: ObjectDoc): Promise<boole
 }
 
 /** Every object the trailer's /Root and /Info reach: what the file still uses. */
-function reachable(doc: ObjectDoc): Set<ObjRef> {
+export function reachable(doc: ObjectDoc): Set<ObjRef> {
   const seen = new Set<ObjRef>();
   const stack: PdfValue[] = [doc.trailer];
   for (let v = stack.pop(); v !== undefined; v = stack.pop()) {

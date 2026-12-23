@@ -17,6 +17,9 @@ export interface PdfRead {
 
 export const wordsOn = (p: PageModel): string => p.lines.map((l) => l.text).join(" ").replace(/\s+/gu, " ").trim();
 
+/** What a reader sees of a line: none of a line in no ink, and not the words under a box or a picture. */
+export const shownOf = (l: TextLine): string => (l.invisible ? "" : l.covered.toSorted((a, b) => b.from - a.from).reduce((t, c) => `${t.slice(0, c.from)} ${t.slice(c.to)}`, l.text));
+
 /** Which page of the new file each of the old one is. */
 export const pagesNow = (was: PdfModel, now: PdfModel): Pairs<PageModel> => paired(was.pages, now.pages, wordsOn);
 
