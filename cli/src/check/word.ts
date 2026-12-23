@@ -9,6 +9,7 @@ import type { Limit } from "../limit.ts";
 import { unopenedWord } from "./say.ts";
 import { wordsSigned } from "./signed-words.ts";
 import { answerFindings } from "./word-answers.ts";
+import { calledClean } from "./word-called-clean.ts";
 import { columnTopFindings } from "./word-column-tops.ts";
 import { countingFindings } from "./word-counting.ts";
 import { errorTextFindings } from "./word-error-text.ts";
@@ -60,5 +61,5 @@ export function wordParts(old: Uint8Array | null, bytes: Uint8Array, env: NodeJS
   const before = was?.ok === true ? was.doc : null;
   const others: Part = () => foundBy(FINDERS, { was: before, now: now.doc, bytes: { was: old, now: bytes }, env, limit });
   if (before === null) return [() => wordAlone(now.doc), others, () => wordUntrueAlone(now.doc, today(), names), pages];
-  return [() => wordChange(before, now.doc, joined), others, () => wordUntrue(before, now.doc, today(), names), pages];
+  return [() => [...calledClean(bytes, names), ...wordChange(before, now.doc, joined)], others, () => wordUntrue(before, now.doc, today(), names), pages];
 }
