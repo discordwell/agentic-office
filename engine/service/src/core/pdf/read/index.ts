@@ -17,6 +17,7 @@ export type {
   PageBoxes,
   PageImage,
   PageModel,
+  PastEdge,
   PagePlace,
   PageAnswer,
   PageStamp,

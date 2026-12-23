@@ -127,6 +127,11 @@ export interface UnseenWords {
   readonly fact: "white_text" | "invisible_text" | "text_outside_crop";
   readonly text: string;
 }
+/** A line of words a page holds past what it shows; `whole`: no part of it shows. */
+export interface PastEdge {
+  readonly text: string;
+  readonly whole: boolean;
+}
 export interface PageModel {
   readonly anchor: AnchorId;
   readonly key: PageKey;
@@ -144,6 +149,7 @@ export interface PageModel {
   /** Nothing drawn inside the crop box but white fills. */
   readonly blank: boolean;
   readonly unseen: readonly UnseenWords[];
+  readonly pastEdge: readonly PastEdge[];
   /** What its drawing takes in the file, for a page with no words; null for one with words. */
   readonly stored: Stored | null;
   readonly lines: readonly TextLine[];

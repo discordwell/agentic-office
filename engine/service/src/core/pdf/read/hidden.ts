@@ -6,8 +6,8 @@ import type { EngineDoc, PdfHiddenFact } from "@agentic-office/contracts";
 import type { Rect } from "@agentic-office/types";
 import { quoted } from "./layers-off.ts";
 import { outsideCrop, type EngineChar, type PlacedChar } from "./lines.ts";
-import type { UnseenWords } from "./model.ts";
-import { isGenerated } from "./spaces.ts";
+import type { PastEdge, UnseenWords } from "./model.ts";
+import { isGenerated, isSpace } from "./spaces.ts";
 import { COVERING, coverOf, coveredBy, isWhite } from "./text-kind.ts";
 
 type PageObject = Awaited<ReturnType<EngineDoc["objects"]>>[number];
@@ -248,3 +248,21 @@ export const unseenWords = (chars: readonly EngineChar[], facts: readonly Unseen
     const text = quoted(chars, (c) => own.has(c));
     return fact === "covered_text" || !WORDS.test(text) ? [] : [{ fact, text }];
   });
+
+/** The words past a page's edges, line for line as the file writes them. */
+export function pastEdge(chars: readonly EngineChar[], w: number, h: number): PastEdge[] {
+  const lines: { text: string; past: boolean; shows: boolean }[] = [];
+  let line = { text: "", past: false, shows: false };
+  const end = (): void => {
+    lines.push(line);
+    line = { text: "", past: false, shows: false };
+  };
+  for (const c of chars) {
+    if (/[\r\n]/u.test(c.ch)) end();
+    else if (isGenerated(c) || isSpace(c.ch)) line.text += " ";
+    else if (outsideCrop(c.rect, w, h)) line = { text: line.text + c.ch, past: true, shows: line.shows };
+    else line.shows = true;
+  }
+  end();
+  return lines.flatMap((l) => (l.past && WORDS.test(l.text) ? [{ text: l.text.replace(/\s+/gu, " ").trim(), whole: !l.shows }] : []));
+}

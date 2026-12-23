@@ -222,6 +222,7 @@ export async function readPdf(
     text: r.text,
     blank: r.blank,
     unseen: r.unseen,
+    pastEdge: r.pastEdge,
     stored: r.stored,
     ...textOf(r, named[i] ?? [], anchors, labelMap(form, i)),
     images: r.images,
