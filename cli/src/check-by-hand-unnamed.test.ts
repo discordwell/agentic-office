@@ -4,7 +4,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { afterEach, expect, it } from "vitest";
 import { XSheet } from "@agentic-office/bench/generator/xlsx";
 import { DEFAULT_LIMITS, openPackage, packageParts, partXml, replaceParts, savePackage } from "@agentic-office/service/core";
-import { handChanges, isOtherwise } from "./check/by-hand.ts";
+import { handChanges, handLost, isOtherwise } from "./check/by-hand.ts";
 import { limitOf } from "./limit.ts";
 import { bookFile } from "./testing/books.ts";
 import { removeCopies, written } from "./testing/files.ts";
@@ -95,4 +95,19 @@ it("tells a shape drawn on a PDF's page from a save that writes the same page ot
   expect(await otherwise(was, plan(`q ${words} Q`, "/CropBox [0 0 612 792] /Rotate 0"))).toBe(false);
   expect(await otherwise(was, plan(`${words} 0.9 0.2 0.1 rg 72 600 120 40 re f`))).toBe(true);
   expect(await otherwise(was, plan(words, "/CropBox [40 40 572 752]"))).toBe(true);
+});
+
+const lost = async (was: string, by: string, now: string): Promise<string[] | undefined> => (await handLost(was, by, now, process.env, limitOf(process.env)))?.map((f) => `${f.at}: ${f.seen}`);
+const BACK = "the file: the person changed it after your last turn in something ao cannot name, and that stands again as it was before";
+
+it("names what has no line where a later version has it as it was before, whichever program wrote that, and not where it stands", async () => {
+  const [was, by] = [deck(""), deck('<p:transition advTm="5000"/>')];
+  const later = (file: string): string => through(file, (xml, part) => (part.endsWith("slide1.xml") ? xml.replace("Sheds", "Sheds and stores") : xml));
+  expect(await handChanges(was, by, process.env, limitOf(process.env))).toEqual([]);
+  expect(await lost(was, by, later(was))).toEqual([BACK]);
+  expect(await lost(was, by, savedAgain(was))).toEqual([BACK]);
+  expect(await lost(was, by, later(by))).toEqual([]);
+  expect(await lost(was, by, savedAgain(by))).toEqual([]);
+  expect(await lost(was, savedAgain(was), was)).toEqual([]);
+  expect(await lost(book(1), book(2), book(1))).toEqual([BACK]);
 });

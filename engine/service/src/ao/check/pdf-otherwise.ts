@@ -51,3 +51,9 @@ export function pdfOtherwise(was: PdfRead, now: PdfRead): boolean {
   const [a, b] = [shownIn(was), shownIn(now)];
   return a.length !== b.length || a.some((shown, k) => !alike(shown, b[k] ?? []));
 }
+
+/** Whether a page, the form or the list of contents that `b` has otherwise than `a`, the version before, stands in `c`, the one after, as `a` has it. */
+export function pdfSetBack(a: PdfRead, b: PdfRead, c: PdfRead): boolean {
+  const [was, by, now] = [a, b, c].map(shownIn) as [Shown[][], Shown[][], Shown[][]];
+  return was.length === by.length && was.length === now.length && was.some((shown, k) => !alike(shown, by[k] ?? []) && alike(shown, now[k] ?? []));
+}

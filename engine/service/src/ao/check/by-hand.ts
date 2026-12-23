@@ -476,9 +476,16 @@ function saidOf(sort: string, at: string, texts: readonly string[], places: read
   return {
     ...{ key: `${BY_HAND}${sort}`, at, rank: 1, places },
     seen: `the person changed this after your last turn, and the file has it no more: ${texts.slice(0, NAMED).join("; ")}${more > 0 ? `; and ${more} more` : ""}`,
-    fix: "Put it back, unless this request asked to change it",
+    fix: PUT_BACK,
   };
 }
+const PUT_BACK = "Put it back, unless this request asked to change it";
+/** A loss of something that has no line. */
+export const UNNAMED_LOST: Finding = {
+  ...{ key: `${BY_HAND}unnamed`, at: "the file", rank: 1, places: [] },
+  seen: "the person changed it after your last turn in something ao cannot name, and that stands again as it was before",
+  fix: PUT_BACK,
+};
 
 /** What a person changed by hand from `a` to `b` that `c` has not, a finding a part, and one a kind for its things that are no line. */
 export function lostByHand<R>(kind: Lines<R>, a: R, b: R, c: R): Finding[] {

@@ -1,6 +1,7 @@
 // What somebody changed in a document between two versions of it, and what of that a third has not, for the hooks that
 // keep a document as a turn left it and as the next request found it.
-import { bookLines, changedByHand, deckLines, lostByHand, otherwise, pdfLines, pdfOtherwise, pdfRead, putInSince, wordLines, wordRead, type Finding, type Lines } from "@agentic-office/service/ao/check";
+import { bookLines, changedByHand, deckLines, lostByHand, otherwise, pdfLines, pdfOtherwise, pdfRead, pdfSetBack, putInSince, setBackIn, UNNAMED_LOST, wordLines, wordRead, type Finding, type Lines, type PdfRead } from "@agentic-office/service/ao/check";
+import type { OpenDocument } from "@agentic-office/contracts";
 import { DEFAULT_LIMITS, openPackage } from "@agentic-office/service/core";
 import type { Limit } from "../limit.ts";
 import { aoPorts } from "../ports.ts";
@@ -46,25 +47,40 @@ async function readAll<T>(files: readonly string[], env: NodeJS.ProcessEnv, limi
 export const handChanges = (a: string, b: string, env: NodeJS.ProcessEnv, limit: Limit): Promise<string[] | null> =>
   readAll([a, b], env, limit, (kind, [was, now]) => (was === undefined || now === undefined ? [] : changedByHand(kind, was, now)));
 
-/** Whether `b` is otherwise than `a`, the same document before, in more than what a program's save changes: asked where handChanges sees nothing. */
-export async function isOtherwise(a: string, b: string, env: NodeJS.ProcessEnv, limit: Limit): Promise<boolean> {
-  if (kindOf(a) === "pdf") {
+/** What `pdf` or `office` says of versions of a document, whichever they are; false where one cannot be read. */
+async function askWhole(files: readonly string[], env: NodeJS.ProcessEnv, limit: Limit, pdf: (reads: readonly PdfRead[]) => boolean, office: (docs: readonly OpenDocument[]) => boolean): Promise<boolean> {
+  if (kindOf(files[0] ?? "") === "pdf") {
     const ports = aoPorts(env, null, limit);
     try {
-      const engine = ports.of("pdf").pdfium;
-      const [was, now] = [await pdfRead(bytesOf(a), engine), await pdfRead(bytesOf(b), engine)];
-      return typeof was !== "string" && typeof now !== "string" && pdfOtherwise(was, now);
+      const reads: (PdfRead | string)[] = [];
+      for (const file of files) reads.push(await pdfRead(bytesOf(file), ports.of("pdf").pdfium));
+      const read = reads.filter((r): r is PdfRead => typeof r !== "string");
+      return read.length === files.length && pdf(read);
     } finally {
       await ports.close();
     }
   }
-  const [x, y] = [a, b].map((file) => openPackage(bytesOf(file), DEFAULT_LIMITS, ["wordprocessing", "spreadsheet", "presentation"]));
-  return x?.ok === true && y?.ok === true && otherwise(x.doc, y.doc) !== null;
+  const docs = files.flatMap((file) => {
+    const opened = openPackage(bytesOf(file), DEFAULT_LIMITS, ["wordprocessing", "spreadsheet", "presentation"]);
+    return opened.ok ? [opened.doc] : [];
+  });
+  return docs.length === files.length && office(docs);
 }
+/** Whether `b` is otherwise than `a`, the same document before, in more than what a program's save changes: asked where handChanges sees nothing. */
+export const isOtherwise = (a: string, b: string, env: NodeJS.ProcessEnv, limit: Limit): Promise<boolean> =>
+  askWhole([a, b], env, limit, ([was, now]) => was !== undefined && now !== undefined && pdfOtherwise(was, now), ([was, now]) => was !== undefined && now !== undefined && otherwise(was, now));
 
-/** What was changed from `a` to `b` that `c`, the same document after, has not; null where one of them cannot be read. */
-export const handLost = (a: string, b: string, c: string, env: NodeJS.ProcessEnv, limit: Limit): Promise<Finding[] | null> =>
-  readAll([a, b, c], env, limit, (kind, [was, now, last]) => (was === undefined || now === undefined || last === undefined ? [] : lostByHand(kind, was, now, last)));
+/** What was changed from `a` to `b` that `c`, the same document after, has not, and where nothing of that has a line, whether it has not; null where one of them cannot be read. */
+export async function handLost(a: string, b: string, c: string, env: NodeJS.ProcessEnv, limit: Limit): Promise<Finding[] | null> {
+  const lost = await readAll([a, b, c], env, limit, (kind, [was, now, last]) => (was === undefined || now === undefined || last === undefined ? [] : lostByHand(kind, was, now, last)));
+  if (lost === null || lost.length > 0 || (await handChanges(a, b, env, limit))?.length !== 0) return lost;
+  const back = await askWhole(
+    [a, b, c], env, limit,
+    ([was, now, last]) => was !== undefined && now !== undefined && last !== undefined && pdfSetBack(was, now, last),
+    ([was, now, last]) => was !== undefined && now !== undefined && last !== undefined && setBackIn(was, now, last),
+  );
+  return back ? [UNNAMED_LOST] : [];
+}
 
 /** What a check against `was` found, less that things are gone which `older`, the same document before, did not hold; null where one cannot be read. */
 export const lessPutIn = (found: readonly Finding[], older: string, was: string, env: NodeJS.ProcessEnv, limit: Limit): Promise<readonly Finding[] | null> =>

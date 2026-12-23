@@ -129,22 +129,41 @@ function handedOn(doc: OpenDocument, parts: readonly PartName[]): ReadonlyMap<st
 const isLibre = (doc: OpenDocument): boolean => packageParts(doc).some((p) => p.name === "/docProps/app.xml" && (p.xml?.text.includes("LibreOffice") ?? false));
 const byNumber = (a: string, b: string): number => Number(a) - Number(b) || (a < b ? -1 : a > b ? 1 : 0);
 
-/** Where two versions of a package differ beyond a save: a part, or a kind of part and what it says; null for nothing. */
-export function otherwise(a: OpenDocument, b: OpenDocument): string | null {
+/** That one of two versions has a part the other has not. */
+const PARTS = "parts";
+/** Whether what the parts of two versions hand on under one key is the same, as far as it can be told. */
+function handsOn(key: string, was: ReadonlyMap<string, readonly string[]>, now: ReadonlyMap<string, readonly string[]>): boolean {
+  const [x, y] = [was, now].map((m) => (m.get(key) ?? []).toSorted(byNumber)) as [string[], string[]];
+  return x.length === y.length ? x.every((v, k) => near(key.replace(/^.* /u, ""), v, y[k] ?? "")) : !key.startsWith("counted");
+}
+
+/** Where two versions of a package differ beyond a save, one after the other: a part, or a kind of part and what it says. */
+function* placesApart(a: OpenDocument, b: OpenDocument): Generator<{ readonly part: PartName } | { readonly key: string }> {
   const [olds, news] = [shownParts(a), shownParts(b)];
   const old = new Set<string>(olds.map(partKey));
   const both = news.filter((n) => old.has(partKey(n)));
   const apart = both.filter((n) => !samePart(a, b, n));
   if (apart.length * 2 <= both.length && !isLibre(b)) {
-    if (olds.length !== news.length || both.length !== news.length) return "parts";
-    return apart.find((n) => isApart(a, b, n)) ?? null;
+    if (olds.length !== news.length || both.length !== news.length) yield { key: PARTS };
+    for (const part of apart) if (isApart(a, b, part)) yield { part };
+    return;
   }
   const [was, now] = [handedOn(a, olds), handedOn(b, news)];
-  for (const key of new Set([...was.keys(), ...now.keys()])) {
-    const [x, y] = [was, now].map((m) => (m.get(key) ?? []).toSorted(byNumber)) as [string[], string[]];
-    if (x.length === y.length ? x.some((v, k) => !near(key.replace(/^.* /u, ""), v, y[k] ?? "")) : key.startsWith("counted")) return key;
-  }
-  return null;
+  for (const key of new Set([...was.keys(), ...now.keys()])) if (!handsOn(key, was, now)) yield { key };
+}
+
+/** Whether two versions of a package differ beyond a save. */
+export const otherwise = (a: OpenDocument, b: OpenDocument): boolean => placesApart(a, b).next().done !== true;
+
+/** Whether something in which `b` differs from `a`, the version before, stands in `c`, the one after, as `a` has it. */
+export function setBackIn(a: OpenDocument, b: OpenDocument, c: OpenDocument): boolean {
+  const [had, has] = [a, c].map(shownParts) as [PartName[], PartName[]];
+  const names = new Set<string>(has.map(partKey));
+  const [was, now] = [handedOn(a, had), handedOn(c, has)];
+  return placesApart(a, b).some((x) => {
+    if ("part" in x) return names.has(partKey(x.part)) && (samePart(a, c, x.part) || !isApart(a, c, x.part));
+    return x.key === PARTS ? had.length === has.length && had.every((n) => names.has(partKey(n))) : was.get(x.key)?.length === now.get(x.key)?.length && handsOn(x.key, was, now);
+  });
 }
 
 /** Whether a part that both files hold says something else in the second; a file inside it, whether that one does. */
@@ -155,7 +174,7 @@ function isApart(a: OpenDocument, b: OpenDocument, part: PartName): boolean {
       const inner = bytes?.ok === true ? openPackage(bytes.bytes, DEFAULT_LIMITS, KINDS) : null;
       return inner?.ok === true ? inner.doc : null;
     });
-    return x == null || y == null || otherwise(x, y) !== null;
+    return x == null || y == null || otherwise(x, y);
   }
   // A picture is told by what shows it.
   if (/\/media\//u.test(part)) return false;

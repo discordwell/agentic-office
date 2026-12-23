@@ -66,7 +66,7 @@ function standing({ doc, deck }: DeckRead): Finding[] {
     ...bare.map(({ s, seen, fix }) => ({ key: `no layout ${slideWords(s)}`, at: slideName(deck, s), seen: `${seen}, and LibreOffice draws it without the words of its title and its text`, fix, rank: 1 as const })),
     ...deck.sections.flatMap((x) => {
       const gone = x.slides.filter((id) => !ids.includes(id));
-      return gone.length === 0 ? [] : [{ key: `section ${x.name} ${gone.join(" ")}`, at: `the section "${x.name}"`, seen: `it lists ${gone.length === 1 ? `a slide that is` : `${gone.length} slides that are`} not in the deck, id ${some(gone.map(String))}`, fix: "Take that out of its list", rank: 2 as const }];
+      return gone.length === 0 ? [] : [{ key: `section ${x.name} ${gone.join(" ")}`, at: `the section "${x.name}"`, seen: `it lists ${gone.length === 1 ? `a slide that is` : `${gone.length} slides that are`} not in the deck, id ${some(gone.map(String))}`, fix: `Take ${gone.length === 1 ? "that" : "them"} out of its list`, rank: 2 as const }];
     }),
   ];
 }
