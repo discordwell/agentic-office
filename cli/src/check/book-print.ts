@@ -46,6 +46,8 @@ interface Parted {
   readonly cure: Cure;
 }
 
+/** Whether a text that runs on, and no column of values, makes the sheet print over one page across, in one program at least. */
+const textAlone = (l: Laid): boolean => both(l, (e) => e.bare.wide === 1) || (runsWide(l) && [l.mac, l.office].some((e) => e.bare.wide === 1));
 const parts = (l: Laid): boolean => both(l, (e) => e.across.length > 1) || both(l, (e) => cutIn(e).length > 0);
 
 /** The columns past the first page, named where all programs break it before the same one; null where only texts or charts pass it. */
@@ -94,7 +96,7 @@ const widened = (l: Laid, was: Laid): boolean => both(l, (e) => e.bare.wide > Ma
 function pageOf(l: Laid, was: Laid | null): Page | null {
   const { model, sheet } = l;
   const wider = was !== null && widened(l, was);
-  const byText = both(l, (e) => e.bare.wide === 1 && cutIn(e).length === 0);
+  const byText = textAlone(l) && both(l, (e) => cutIn(e).length === 0);
   const cure = !parts(l) || byText || (was !== null && parts(was) && !wider) || sheet.print.titleCols !== null ? null : cureOf(model, sheet);
   const [columns, cut] = [columnsPast(l), cutsOf(l)];
   const wide = both(l, (e) => e.across.length > 1);
@@ -177,7 +179,7 @@ export function printed({ was, now }: BookLook): Finding[] {
     return [{ l: laid(now, sheet), before: was === null || before === undefined || before.used === null ? null : laid(was, before) }];
   });
   const pages = each.map(({ l, before }) => pageOf(l, before));
-  const runs = each.filter(({ l, before }, k) => pages[k]?.parted == null && runsWide(l) && (before === null ? both(l, (e) => e.bare.wide === 1) : both(l, (e) => e.across.length > before.mac.across.length)));
+  const runs = each.filter(({ l, before }, k) => pages[k]?.parted == null && runsWide(l) && (before === null ? textAlone(l) : both(l, (e) => e.across.length > before.mac.across.length)));
   const beyond = each.filter((e, k) => e.before === null && pages[k]?.parted == null && !runs.includes(e));
   return [...pageFinding(pages.flatMap((p) => p ?? [])), ...runs.flatMap(({ l }) => runFinding(l)), ...beyond.flatMap(({ l }) => rowNamesFinding(l))];
 }

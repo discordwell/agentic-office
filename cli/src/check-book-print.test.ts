@@ -76,6 +76,20 @@ it("names a chart that a page's end cuts, held by its corners or by one and a si
   expect(await findings(long)).toEqual([expect.stringMatching(/its chart cut by a page's end\. Set it to one page \(openpyxl: sheet_properties\.pageSetUpPr\.fitToPage = True, page_setup\.fitToHeight = 1\)\.$/u)]);
 });
 
+it("names the text that makes a sheet print more pages across where its columns pass the page's end in one program alone, and no column on a page of its own", async () => {
+  const log = (last: string): string => {
+    const s = new XSheet("Changes");
+    [9, 14, 6, 60].forEach((width, k) => s.cols.push({ min: k + 1, max: k + 1, width }));
+    const rows = [["Version", "Day", "By", "What"], ["v1", "3 May 2031", "AL", "First list of the punts"], ["v2", "9 June 2031", "TM", last]];
+    rows.forEach((r, k) => s.line(k + 1, 1, r.map((v) => ({ v }))));
+    return bookFile("Punts.xlsx", [s]);
+  };
+  const long = "The punts are let from the first of May until the leaves are down, ".repeat(4);
+  expect(await findings(log(long), log("Prices for the year"))).toEqual([
+    expect.stringMatching(/^- sheet "Changes", D3: the text runs on over the empty cells to column [A-Z]+, so the sheet prints several pages across, more than its columns take\. Wrap D3 in its column\.$/u),
+  ]);
+});
+
 it("names a long text that alone makes a sheet print more pages across, with the text wrapped over the table", async () => {
   const notes = (s: XSheet): XSheet => {
     s.put(16, 1, { v: `${"The punts are let from the first of May until the leaves are down, ".repeat(4)}and no longer.` });
