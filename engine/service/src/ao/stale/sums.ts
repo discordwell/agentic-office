@@ -23,7 +23,7 @@ const TOTAL =
 export const labelIn = (r: Place): string => (r.cells ?? []).find((c) => /\p{L}/u.test(c)) ?? "";
 
 /** The one figure a cell shows, as a number; null for a cell with none, with several or with words beside it. */
-function amount(cell: string | undefined): number | null {
+export function amount(cell: string | undefined): number | null {
   if (cell === undefined || !/^[^\p{L}]*\d[^\p{L}]*(?:\p{L}{1,4}\.?)?$/u.test(cell.trim())) return null;
   const [f, ...more] = figuresIn(cell);
   if (f === undefined || more.length > 0 || f.unit === "%") return null;
@@ -31,7 +31,15 @@ function amount(cell: string | undefined): number | null {
   return (negative ? -1 : 1) * Number(f.n);
 }
 
-const cents = (n: number): number => Math.round(n * 100);
+/** An amount as the cell `like` writes one, with its sign: "-£20" or "(20)" for one below nought. */
+export function amountLike(n: number, like: string, by: string): string {
+  const [, open = "", bare = ""] = /^\s*([-−–(]?)(.*?)\)?\s*$/u.exec(like) ?? [];
+  const text = digitsLike(String(cents(Math.abs(n)) / 100), bare, by);
+  if (n >= 0) return text;
+  return open === "(" ? `(${text})` : `${open === "" ? "-" : open}${text}`;
+}
+
+export const cents = (n: number): number => Math.round(n * 100);
 
 /** The head of a column of shares of a whole. */
 const SHARES = /%|(?<!\p{L})(?:per ?cent|percentage|prosent|procent|prozent|share|andel|anteil|part|aandeel|quota|udział)(?!\p{L})/iu;
@@ -46,13 +54,13 @@ function roundedShares(head: string, shown: number, sum: number, cells: readonly
   return Math.abs(sum - shown) <= cells.length * 0.5 * 10 ** -digits + 1e-9;
 }
 
-interface Sum {
+export interface Sum {
   readonly total: Place;
   readonly column: number;
   readonly ids: readonly string[];
 }
 
-const rowsOf = (places: readonly Place[]): Map<string, Place[]> => {
+export const rowsOf = (places: readonly Place[]): Map<string, Place[]> => {
   const by = new Map<string, Place[]>();
   for (const p of places)
     if (p.cells !== undefined && p.table !== undefined) {
@@ -64,11 +72,11 @@ const rowsOf = (places: readonly Place[]): Map<string, Place[]> => {
 };
 
 /** Digits of a sum in one column or in two that no figures come to by chance, and the rows that a sum in one alone adds. */
-const LONG = 5;
+export const LONG = 5;
 const MANY = 3;
 /** Rows of a table past which it is a list, where figures enough come to some other by chance. */
-const LIST = 300;
-const digitsIn = (n: number): number => String(Math.abs(cents(n))).replace(/0+$/u, "").length;
+export const LIST = 300;
+export const digitsIn = (n: number): number => String(Math.abs(cents(n))).replace(/0+$/u, "").length;
 
 interface Column {
   readonly shown: number;
@@ -108,7 +116,7 @@ function provenIn(rows: readonly Place[], figures: readonly (readonly (number | 
 }
 
 /** Each total of the table's rows that is the sum of the figures right above it: of the most rows that give it, two at least. */
-function sumsIn(rows: readonly Place[]): Sum[] {
+export function sumsIn(rows: readonly Place[]): Sum[] {
   const figures = figuresOf(rows);
   return rows.flatMap((total, r): Sum[] => {
     if (!TOTAL.test(labelIn(total))) return provenIn(rows, figures, r);
@@ -168,7 +176,7 @@ export function unsummedIn(before: readonly Place[], after: readonly Place[]): U
       return [
         {
           ...{ place, column: s.column, shows: cell.trim(), rows: [head, last] },
-          adds: digitsLike(String(cents(Math.abs(sum)) / 100), cell.trim(), by()),
+          adds: amountLike(sum, cell, by()),
           isPart: is.slice(0, top).some((r) => amount(r.cells?.[s.column]) !== null),
           figures: isNew ? [cell, ...anew] : [],
         },

@@ -240,6 +240,27 @@ describe("ao check on a Word file against the file as it was", () => {
     expect((await findings(small("6"), small("5"))).join()).not.toContain("was the sum");
   });
 
+  it("tells of a row that was one row above it less another, once a change was not carried into it", async () => {
+    const book = (paid: string, left: readonly string[], ...more: readonly string[][]): string =>
+      wordFile("Fair.docx", table(["", "2031", "2030"], ["Taken in", "£2,152.40", "£2,203.90"], ["Paid out", paid, "£1,931.40"], ...more, ["Left over", ...left]));
+    const old = book("£2,049.40", ["£103.00", "£272.50"]);
+    const said = (shown: string, was: string): string =>
+      `- a table's row ("Left over | ${shown} | £272.50"): "${shown}" ${was}. Put right the one that is wrong, or, if these figures were given so, leave them and name this in your reply.`;
+    expect(await findings(book("£2,349.40", ["£103.00", "£272.50"]), old)).toEqual([
+      said("£103.00", 'was "Taken in" less "Paid out" and no longer is: £2,152.40 less £2,349.40 makes -£197.00'),
+    ]);
+    expect(await findings(book("£2,349.40", ["-£197.00", "£272.50"]), old)).toEqual([]);
+    // A row put in between is a part of what is left over.
+    expect(await findings(book("£2,049.40", ["£63.00", "£272.50"], ["Loan paid off", "£40.00", "£0.00"]), old)).toEqual([]);
+    const halls = (north: string): string => wordFile("Fair.docx", table(["", "2031"], ["North hall", north], ["South hall", "12,041"], ["Seats", "30,654"]));
+    expect(await findings(halls("18,163"), halls("18,613"))).toEqual([
+      '- a table\'s row ("Seats | 30,654"): "30,654" was "North hall" and "South hall" together and no longer is: 18,163 and 12,041 make 30,204. Put right the one that is wrong, or, if these figures were given so, leave them and name this in your reply.',
+    ]);
+    // Small figures come to one another by chance.
+    const stalls = (books: string): string => wordFile("Fair.docx", table(["Stall", "Tables"], ["Cakes", "30"], ["Books", books], ["Plants", "12"]));
+    expect(await findings(stalls("16"), stalls("18"))).toEqual([]);
+  });
+
   it("tells of a long figure that stood in two places and was changed in one", async () => {
     const book = (over: string, words: string): string => wordFile("Fair.docx", para(`We ended the year ${words} up on the year before.`) + table(["", "2031"], ["Taken in", "9,152.40"], ["Up on the year before", over]));
     const [line, ...rest] = await findings(book("£1,575.50", "£2,575.50"), book("£2,575.50", "£2,575.50"));

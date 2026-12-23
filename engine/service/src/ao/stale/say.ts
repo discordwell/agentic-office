@@ -6,6 +6,7 @@ import { behindIn, type Behind } from "./behind.ts";
 import { changesOf } from "./changed.ts";
 import { miscountedIn, type Miscounted } from "./counts.ts";
 import { undrawnIn, type Undrawn } from "./drawn.ts";
+import { unleftIn, type Unleft } from "./less.ts";
 import { misnamedIn, type FileNames, type Misnamed } from "./named.ts";
 import type { Place } from "./places.ts";
 import { astrayIn, type Astray } from "./pointers.ts";
@@ -148,6 +149,13 @@ function sumUntrue({ place, column, shows, adds, rows: [first, last], isPart, fi
   const rows = from === to ? "the rows above it" : `the rows from ${from} to ${to}`;
   const was = `was the sum of ${rows} and no longer is: they add up to ${adds}`;
   return { key: `sum ${place.id} ${shows}`, at, seen: `"${shows}" ${was}`, fix: GIVEN, rank: 1, line: `"${shows}" in ${at} ${was}. ${GIVEN}.`, figures };
+}
+
+function leftUntrue({ place, column, shows, of: [x, y], by, makes, rows, figures }: Unleft): Untrue {
+  const at = where({ place, at: place.text.lastIndexOf(shows), text: shows }, column);
+  const [a, b] = rows.map((r) => `"${labelIn(r).trim()}"`);
+  const was = by === "less" ? `was ${a} less ${b} and no longer is: ${x} less ${y} makes ${makes}` : `was ${a} and ${b} together and no longer is: ${x} and ${y} make ${makes}`;
+  return { key: `sum of two ${place.id} ${shows}`, at, seen: `"${shows}" ${was}`, fix: GIVEN, rank: 1, line: `"${shows}" in ${at} ${was}. ${GIVEN}.`, figures };
 }
 
 function madeUntrue({ place, at: from, column, shows, was, now, makes }: Unmade): Untrue {
@@ -346,6 +354,7 @@ export function untrueIn(
     ...unmadeIn(before, after).map(madeUntrue),
     ...(rows.before === before ? [] : unmadeIn(rows.before, rows.after).map(madeUntrue)),
     ...unsummedIn(rows.before, rows.after).map(sumUntrue),
+    ...unleftIn(rows.before, rows.after).map(leftUntrue),
     ...undrawnIn(before, after).map(undrawnUntrue),
     ...together(standing).map(standingUntrue),
     ...astrayUntrue([
