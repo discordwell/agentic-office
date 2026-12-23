@@ -3,11 +3,11 @@
 // belongs, a number that its own rows no longer make, and what the work took out of the person's own changes
 // (since-turn.ts). What else is found of a document waits, and stands beside the next request where the document is
 // still as the turn left it (plugin/hooks/since.sh). A small model mends most of what it is told there: it is held by
-// every line, and so is a session whose record names no model.
+// every line, and so is a session whose record names no model; but by none that says only which name a new note carries.
 import { closeSync, existsSync, fstatSync, mkdirSync, openSync, readdirSync, readSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
-import type { Finding } from "@agentic-office/service/ao/check";
+import { isUnsigned, type Finding } from "@agentic-office/service/ao/check";
 import type { StillFault } from "../still-faults.ts";
 import { copiesOf } from "./copy-of.ts";
 import { findingLines, findingOf } from "./say.ts";
@@ -41,7 +41,7 @@ export class TurnEnd {
 
   /** Whether it is held for what is found in `file`, which waits where it is not. `missed`: whether a part of the check came to no end. */
   isHeldFor(file: string, found: readonly (Finding | StillFault)[], missed = false): boolean {
-    if (this.forAll ? found.length > 0 || missed : found.some(isSure)) return true;
+    if (this.forAll ? found.some((f) => !isUnsigned(f)) || missed : found.some(isSure)) return true;
     if (found.length > 0) this.#waiting.push({ file, found: found.map((f) => ("named" in f ? findingOf(f) : f)) });
     return false;
   }

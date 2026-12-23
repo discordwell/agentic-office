@@ -1,19 +1,70 @@
-// Words put under another's name: a comment or a note that still names who wrote it and says something else than they
-// wrote.
-import { cut, pageName, reworded, signedKey, wordRead, type Finding, type Signed } from "@agentic-office/service/ao/check";
+// Whose name a comment or a note carries: one that still names who wrote it and says something else than they wrote, new
+// ones under a name that nobody chose, as a library puts it there, and a person's that a program took the name off.
+import { cut, listed, pageName, reworded, signedKey, unnamed, unsigned, unsignedKey, wordRead, type Finding, type Signed } from "@agentic-office/service/ao/check";
 import { formatA1 } from "@agentic-office/types";
 import type { BookLook, PdfLook, WordLook } from "./parts.ts";
 
 const plain = (t: string): string => t.replace(/\s+/gu, " ").trim();
 
-const found = (was: readonly Signed[], now: readonly Signed[], what: string): Finding[] =>
-  reworded(was, now).map(({ from, to }) => ({
-    key: signedKey(from.words),
-    at: to.at,
-    seen: `the ${what} there is signed ${to.author} and no longer says what they wrote, "${cut(from.words, 80)}"`,
-    fix: `Leave their words as they were and put yours in a ${what} of your own, unless the request asks to reword theirs`,
-    rank: 1,
-  }));
+/** How a format speaks of its notes: `nobody`: names that are nobody's in it beside those of libraries; ao's own there
+ *  are none of them: "Author" in a Word file, no name in a workbook. `sign`: what writes a name. */
+interface Kind {
+  readonly what: string;
+  readonly nobody: readonly string[];
+  readonly sign: (name: string) => string;
+}
+const WORD: Kind = { what: "comment", nobody: [""], sign: (n) => `python-docx: comment.author = "${n}", comment.initials = "…"` };
+/** What PyMuPDF starts the /NM of each note it makes with; it names no author of its own accord. */
+const PYMUPDF = "fitz-";
+const PDF: Kind = { what: "note", nobody: ["", "author"], sign: (n) => `PyMuPDF: annot.set_info(title="${n}"), annot.update()` };
+
+const OFFICE = "Unknown Author";
+/** A name set before LibreOffice saves the workbook is gone after it, and openpyxl writes formulas without their values. */
+const inBook = (hasFormulas: boolean): Kind => ({
+  what: "note",
+  nobody: ["author"],
+  sign: (n) => `openpyxl: cell.comment.author = "${n}", after the last save by LibreOffice, which takes every note's name off${hasFormulas ? "; then ao check on the file with --values, as openpyxl keeps no formula's value" : ""}`,
+});
+
+const first = (of: readonly Signed[]): string => `${of[0]?.at ?? ""}${of.length > 1 ? ` and ${of.length - 1} more` : ""}`;
+
+function found(was: readonly Signed[], now: readonly Signed[], { what, nobody, sign }: Kind): Finding[] {
+  const lost = unnamed(was, now);
+  const names = [...new Set(lost.map((l) => l.from.author))];
+  const one = lost.length === 1;
+  return [
+    ...reworded(was, now).map(
+      ({ from, to }): Finding => ({
+        key: signedKey(from.words),
+        at: to.at,
+        seen: `the ${what} there is signed ${to.author} and no longer says what they wrote, "${cut(from.words, 80)}"`,
+        fix: `Leave their words as they were and put yours in a ${what} of your own, unless the request asks to reword theirs`,
+        rank: 1,
+      }),
+    ),
+    ...(lost.length === 0
+      ? []
+      : [
+          {
+            key: `names off ${names.join(", ")}`,
+            at: first(lost.map((l) => l.to)),
+            seen: `${one ? `a ${what} that ${names[0] ?? ""} wrote no longer says so` : `${lost.length} ${what}s no longer say who wrote them, ${listed(names)}`}${lost.some((l) => l.to.author === OFFICE) ? `: ${one ? "it is" : "they are"} signed "${OFFICE}" now` : ""}`,
+            fix: `Put ${one ? "the name" : "each name"} back (${sign(names[0] ?? "")}), unless the request asks to take names out`,
+            rank: 2,
+          } as const,
+        ]),
+    ...[...unsigned(was, now, nobody)].map(([author, of]): Finding => {
+      const several = of.length > 1;
+      return {
+        key: unsignedKey(author),
+        at: first(of),
+        seen: `${of.length} new ${what}${several ? "s" : ""} ${author === "" ? `carr${several ? "y" : "ies"} no name, so nobody can tell whose ${several ? "they are" : "it is"}` : `${several ? "are" : "is"} signed "${author}", a name that a program fills in`}`,
+        fix: `Sign ${several ? "them" : "it"} with your own name, or the one the request asks for${lost.length > 0 ? ", in the same way" : ` (${sign("…")})`}`,
+        rank: 3,
+      };
+    }),
+  ];
+}
 
 export function wordsSigned({ was, now }: WordLook): Finding[] {
   if (was === null) return [];
@@ -22,7 +73,7 @@ export function wordsSigned({ was, now }: WordLook): Finding[] {
       const words = plain(c.blocks.map((b) => b.pieces.map((p) => (p.k === "text" ? p.text : " ")).join("")).join(" "));
       return { author: plain(c.author), words, at: `the comment "${cut(words, 40)}"` };
     });
-  return found(of(was), of(now), "comment");
+  return found(of(was), of(now), WORD);
 }
 
 export function notesSigned({ was, now }: BookLook): Finding[] {
@@ -31,7 +82,8 @@ export function notesSigned({ was, now }: BookLook): Finding[] {
     model.sheets.flatMap((s) =>
       s.notes.map((n) => ({ author: plain(n.author), words: plain(n.text), at: `sheet "${s.name}", ${formatA1({ top: n.at.row, bottom: n.at.row, left: n.at.col, right: n.at.col }, null)}` })),
     );
-  return found(of(was), of(now), "note");
+  const hasFormulas = now.model.sheets.some((s) => s.cells.rowNumbers().some((r) => s.cells.row(r).some((c) => c.formula !== null)));
+  return found(of(was), of(now), inBook(hasFormulas));
 }
 
 export function pagesSigned({ was, now }: PdfLook): Finding[] {
@@ -39,7 +91,7 @@ export function pagesSigned({ was, now }: PdfLook): Finding[] {
   const of = ({ model }: PdfLook["now"]): Signed[] =>
     model.notes.flatMap((n) => {
       const page = model.pages.find((p) => p.key === n.page);
-      return page === undefined ? [] : [{ author: plain(n.author ?? ""), words: plain(n.text ?? ""), at: pageName(model, page) }];
+      return page === undefined ? [] : [{ author: plain(n.author ?? ""), words: plain(n.text ?? ""), at: pageName(model, page), isBare: n.kind === "free_text" || !(n.nm ?? "").startsWith(PYMUPDF) }];
     });
-  return found(of(was), of(now), "note");
+  return found(of(was), of(now), PDF);
 }

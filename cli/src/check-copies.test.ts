@@ -459,6 +459,29 @@ describe("a turn whose session names its model", () => {
     write(file, FIRST + DOGS + LAST, "");
     expect(stopOf(LARGE).text).toMatch(/^"Lettings\.docx" against the file as the person left it:\n- .*"North \| 240" is not there/u);
   }, SLOW);
+
+  it("ends for a small one too where a new note only carries no person's name, and says so beside the next request", () => {
+    const book = join(work, "Kilns.xlsx");
+    const save = (...notes: readonly (readonly [author: string, text: string])[]): void => {
+      const s = new XSheet("Kiln log");
+      s.line(1, 1, [{ v: "Kiln" }, { v: "Loads" }]);
+      for (const [k, name] of ["North", "East"].entries()) s.line(k + 2, 1, [{ v: name }, { v: 12 + 5 * k }]);
+      for (const [k, [author, text]] of notes.entries()) s.notes.push({ ref: `B${k + 2}`, author, text });
+      copyFileSync(bookFile("Kilns.xlsx", [s]), book);
+    };
+    save();
+    request();
+    save(["openpyxl", "Counted by the wood"]);
+    expect(stopOf("claude-haiku-9")).toEqual(QUIET);
+    expect(request("Now the east kiln.").text.split("\n")).toEqual([
+      'ao check on "Kilns.xlsx", as your last turn left it:',
+      expect.stringMatching(/^- sheet "Kiln log", B2: 1 new note is signed "openpyxl", a name that a program fills in\. Sign it with your own name, /u),
+      "Mend what is wrong as you work on this request, and tell the person of it. Leave what was meant.",
+    ]);
+    save(["Till", "Counted by the wood"], ["Till", "Counted by the ash"]);
+    expect(stopOf("claude-haiku-9")).toEqual(QUIET);
+    expect(request("Thanks.")).toEqual(QUIET);
+  }, SLOW);
 });
 
 describe("the copies a request's hook keeps", () => {

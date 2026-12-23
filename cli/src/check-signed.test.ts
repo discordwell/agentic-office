@@ -1,8 +1,10 @@
 // ao check on comments and notes of more than one person: one that still names who wrote it and holds other words than
-// theirs, one that stands right on another's, one put in twice at its place, and those brought into a PDF without the date
-// they had.
+// theirs, one that stands right on another's, one put in twice at its place, those brought into a PDF without the date
+// they had, new ones under a name that is nobody's, and a person's whose name a program took off.
 import { afterEach, expect, it } from "vitest";
+import { XSheet } from "@agentic-office/bench/generator/xlsx";
 import { runAo } from "./cli.ts";
+import { bookFile } from "./testing/books.ts";
 import { removeCopies, written } from "./testing/files.ts";
 import { pdfBytes, stream } from "./testing/pdf-bytes.ts";
 import { para } from "./testing/toc.ts";
@@ -74,4 +76,41 @@ it("names a note set right on another's and one brought over without its date", 
     '- the file: the note "The ferry runs then too." of Piers Torrand has no date, where the notes it had all have one. Set /M to when each was written: for one out of another file, its date there.',
   ]);
   expect(await findings(plan(hers, his(640, "20310505090000Z")), plan(hers))).toEqual([]);
+});
+
+it("names new notes that carry no name where a library left it out, but not ao's own, nor one of a program nobody can tell, and not where the file's older ones have none either", async () => {
+  const bare = (words: string, top: number, name = "fitz-A0"): string => note("", words, top, "20310504090000Z").replace(" /T ()", ` /NM (${name})`);
+  const said = (n: string): string =>
+    `- page 1: ${n} so nobody can tell whose it is. Sign it with your own name, or the one the request asks for (PyMuPDF: annot.set_info(title="…"), annot.update()).`;
+  expect(await findings(plan(bare("Which week?", 700)), plan())).toEqual([said("1 new note carries no name,")]);
+  expect(await findings(plan(bare("Which week?", 700, "ao-note-1"), bare("Which month?", 600, "k-1"), note("Claude", "Which day?", 500, "20310504090000Z")), plan())).toEqual([]);
+  expect(await findings(plan(bare("Which week?", 700), bare("Which day?", 500)), plan(bare("Which week?", 700)))).toEqual([]);
+  expect(await findings(letter("", THEIRS), wordFile("Lock gates.docx", para("The gate at Fennock Lock was hung in May.") + para("It is painted each spring.")))).toEqual([
+    `- the comment "The gate was hung late, in May. Take th…": 1 new comment carries no name, so nobody can tell whose it is. Sign it with your own name, or the one the request asks for (python-docx: comment.author = "…", comment.initials = "…").`,
+  ]);
+});
+
+/** A workbook of three locks with notes in column B, from row 2 on. */
+function locks(...notes: readonly (readonly [author: string, text: string])[]): string {
+  const s = new XSheet("Locks");
+  s.line(1, 1, [{ v: "Lock" }, { v: "Gates" }]);
+  for (const [k, name] of ["Fennock", "Marl", "Upper Dray"].entries()) s.line(k + 2, 1, [{ v: name }, { v: 2 + k }]);
+  for (const [k, [author, text]] of notes.entries()) s.notes.push({ ref: `B${k + 2}`, author, text });
+  return bookFile("Locks.xlsx", [s]);
+}
+
+it("names a workbook's notes whose names a save took off, with who wrote them, and new ones under the name it puts there", async () => {
+  const [hers, his, own] = ["Counted from the towpath.", "One was mended in June.", "Not in the list of 2030."];
+  const old = locks(["Odalys Marrack", hers], ["Piers Torrand", his]);
+  const sign = (name: string): string => `openpyxl: cell.comment.author = "${name}", after the last save by LibreOffice, which takes every note's name off`;
+  expect(await findings(locks(["Unknown Author", hers], ["Unknown Author", his], ["Unknown Author", own]), old)).toEqual([
+    `- sheet "Locks", B2 and 1 more: 2 notes no longer say who wrote them, Odalys Marrack and Piers Torrand: they are signed "Unknown Author" now. Put each name back (${sign("Odalys Marrack")}), unless the request asks to take names out.`,
+    '- sheet "Locks", B4: 1 new note is signed "Unknown Author", a name that a program fills in. Sign it with your own name, or the one the request asks for, in the same way.',
+  ]);
+  expect(await findings(locks(["Odalys Marrack", hers], ["Piers Torrand", his], ["openpyxl", own]), old)).toEqual([
+    `- sheet "Locks", B4: 1 new note is signed "openpyxl", a name that a program fills in. Sign it with your own name, or the one the request asks for (${sign("…")}).`,
+  ]);
+  // One signed as who wrote it, one of ao's own, which names nobody, and one under the name the older ones have too.
+  for (const author of ["Claude", "", "Odalys Marrack"]) expect(await findings(locks(["Odalys Marrack", hers], ["Piers Torrand", his], [author, own]), old), author).toEqual([]);
+  expect(await findings(locks(["Unknown Author", hers], ["Unknown Author", own]), locks(["Unknown Author", hers]))).toEqual([]);
 });
