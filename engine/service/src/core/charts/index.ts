@@ -7,6 +7,7 @@ export {
   cellPoint,
   chartSource,
   openEmbedded,
+  pointShown,
   refCells,
   type CacheDifference,
   type ChartSource,

@@ -127,6 +127,12 @@ describe("ao check of a workbook's chart whose stored figures are old", () => {
     expect(await said(jars({ sold: [{ v: 14 }, { v: 12 }, { v: 21 }], edits: [unstored] }), jars())).toEqual([]);
   });
 
+  it("names the point by what its cell shows, where the chart stores a date as a bare number", async () => {
+    const more = (s: XSheet): void => void s.line(3, 1, [{ v: 46_113, s: { numFmt: "mmm yyyy" } }, { v: 12 }]);
+    const bare: Edit = (b) => withChartXml(b, (x) => x.replace("<c:v>Quince</c:v>", "<c:v>46113</c:v>"));
+    expect(await said(jars({ more, edits: [bare] }), jars())).toEqual([OLD.replace("Quince", "Apr 2026")]);
+  });
+
   it("stores them with --values, whether or not a formula is stored too", async () => {
     const [now, old] = [jars({ sold: [{ v: 14 }, { v: 12 }, { v: 21 }] }), jars()];
     const { text } = await runAo(["check", now, "--against", old, "--values"], { PATH: "" });

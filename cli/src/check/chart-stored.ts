@@ -3,7 +3,7 @@
 // PowerPoint draws as soon as somebody opens it. Left out is what no person sees or nobody can tell: a rounding, a hidden
 // row, a formula with no value, a name or a point the part never stored.
 import { cut } from "@agentic-office/service/ao/check";
-import { cacheDifferences, leavesHidden, refCells, type CacheDifference, type ChartRead, type RefCells } from "@agentic-office/service/core/charts";
+import { cacheDifferences, leavesHidden, pointShown, refCells, type CacheDifference, type ChartRead, type RefCells } from "@agentic-office/service/core/charts";
 import type { CellModel, WorkbookModel } from "@agentic-office/service/core/sml";
 import type { XmlTokens } from "@agentic-office/service/core/xml";
 import { formatA1 } from "@agentic-office/types";
@@ -58,7 +58,8 @@ export function unlikeCells(t: XmlTokens, read: ChartRead, book: WorkbookModel):
     if ((hides && someHidden(cells)) || (cell?.input.kind === "formula" && cell.cached === null)) return [];
     if (d.what === "value" ? alike(d.shown, d.holds) : typeof d.shown !== "string" || typeof d.holds !== "string" || d.shown === "") return [];
     const s = read.series[d.series];
-    const category = d.what !== "value" || d.point === null ? null : (s?.categories.points[d.point] ?? null);
+    // A script stores a date there as its bare number, so the cell's own words go before what is stored.
+    const category = d.what !== "value" || d.point === null || s === undefined ? null : (pointShown(book, s.categories, d.point)?.trim() || (s.categories.points[d.point] ?? null));
     const at = formatA1({ top: row, bottom: row, left: col, right: col }, null);
     return [{ what: d.what, shown: `${quoted(d.shown)}${typeof category === "string" ? ` for ${quoted(category)}` : ""}`, holds: quoted(d.holds), at }];
   });

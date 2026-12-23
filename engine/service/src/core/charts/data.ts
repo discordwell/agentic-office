@@ -150,12 +150,22 @@ function shownAs(
   shown: string | number | null,
 ): boolean {
   if (typeof holds !== "number" || typeof shown !== "string" || cell === undefined) return false;
-  const r = renderNumber(
-    { kind: "number", n: holds },
-    book.styles.xf(cell.xf)?.code ?? "General",
-    book.date1904,
-  );
-  return "shown" in r && r.shown === shown;
+  return textShown(book, cell) === shown;
+}
+
+/** What a cell shows: its words, or its number under its format; null for an empty one or one whose format draws nothing known. */
+function textShown(book: WorkbookModel, cell: CellModel | undefined): string | null {
+  const holds = cellPoint(cell);
+  if (typeof holds !== "number" || cell === undefined) return typeof holds === "string" ? holds : null;
+  const r = renderNumber({ kind: "number", n: holds }, book.styles.xf(cell.xf)?.code ?? "General", book.date1904);
+  return "shown" in r ? r.shown : null;
+}
+
+/** What the cell of a chart's `i`th point shows, for a point that is read from cells. */
+export function pointShown(book: WorkbookModel, p: ChartPoints, i: number): string | null {
+  const r = p.ref === null || p.literal || p.kind === "multi" ? null : refCells(book, p.ref);
+  const at = r?.cells[i];
+  return r === null || at === undefined ? null : textShown(book, r.sheet.cells.get(at.row, at.col));
 }
 
 /** Each place the chart's caches differ from the cells they were read from. */
