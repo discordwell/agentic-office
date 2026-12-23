@@ -14,7 +14,7 @@ import { standingIn, type Left, type Standing } from "./standing.ts";
 import { wrongSumsIn, type Wrong } from "./printed-sums.ts";
 import { unmadeIn, type Unmade } from "./products.ts";
 import { openIn, promptsLeft, standInsIn, toFillIn, type PromptLeft, type StandIn } from "./stand-ins.ts";
-import { atCell, unsummedIn, type Unsummed } from "./sums.ts";
+import { atCell, labelIn, unsummedIn, type Unsummed } from "./sums.ts";
 
 export interface Untrue {
   /** Stays while the fault does. */
@@ -133,11 +133,12 @@ const GIVEN = "Put right the one that is wrong, or, if these figures were given 
 
 const capital = (s: string): string => s.slice(0, 1).toUpperCase() + s.slice(1);
 
-function sumUntrue({ place, column, shows, adds, rows: [first, last], figures }: Unsummed): Untrue {
+function sumUntrue({ place, column, shows, adds, rows: [first, last], isPart, figures }: Unsummed): Untrue {
   const at = where({ place, at: place.text.lastIndexOf(shows), text: shows }, column);
   const [top, end] = [atCell(first, column), atCell(last, column)];
-  // Rows no reader can tell apart by their place are those right above the total.
-  const rows = top === end ? "the rows above it" : `the rows from ${top} to ${end}`;
+  // Rows no reader can tell apart by their place are named by what they are called, where they are not all above the total.
+  const [from, to] = isPart && top === end ? [labelIn(first), labelIn(last)].map((l) => `"${l.trim()}"`) : [top, end];
+  const rows = from === to ? "the rows above it" : `the rows from ${from} to ${to}`;
   const was = `was the sum of ${rows} and no longer is: they add up to ${adds}`;
   return { key: `sum ${place.id} ${shows}`, at, seen: `"${shows}" ${was}`, fix: GIVEN, rank: 1, line: `"${shows}" in ${at} ${was}. ${GIVEN}.`, figures };
 }

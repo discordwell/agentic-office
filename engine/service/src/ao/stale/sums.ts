@@ -1,6 +1,7 @@
 // A table's total that was the sum of the rows above it and no longer is, once a save changed one side and not the
-// other: certain, since the file itself added up before. A total is a row whose label says so; what it adds are the
-// figures of its column right above it, as many as gave it before, less rows the save took out and with those it put in.
+// other: certain, since the file itself added up before. A total is a row whose label says so, or one that its figures
+// prove to be one, as "Money out" under what was spent; what it adds are the figures of its column right above it, as
+// many as gave it before, less rows the save took out and with those it put in.
 import { digitsLike, figuresIn, thousandsIn } from "./figures.ts";
 import type { Place } from "./places.ts";
 
@@ -11,13 +12,15 @@ export interface Unsummed {
   readonly shows: string;
   readonly adds: string;
   readonly rows: readonly [first: Place, last: Place];
+  /** Whether rows of figures stand over the first of them, which it does not add. */
+  readonly isPart: boolean;
   /** The total and each figure above it that is another now, as they are shown; none where no figure is. */
   readonly figures: readonly string[];
 }
 
 const TOTAL =
   /(?<!\p{L})(?:sub-?total|total|totals|totale|totaal|totalt|in all|overall|altogether|sum|summe|summa|suma|somme|som|gesamt\p{L}*|insgesamt|zwischensumme|samlet|samtals|i alt|razem|łącznie|ogółem|(?:amount|balance|total) due|(?:left )?to pay|payable|zu zahlen|zahlbetrag|à payer|a pagar|da pagare|te betalen|att betala|at betale|å betale|do zapłaty|netto|brutto|net|gross)(?!\p{L})/iu;
-const labelIn = (r: Place): string => (r.cells ?? []).find((c) => /\p{L}/u.test(c)) ?? "";
+export const labelIn = (r: Place): string => (r.cells ?? []).find((c) => /\p{L}/u.test(c)) ?? "";
 
 /** The one figure a cell shows, as a number; null for a cell with none, with several or with words beside it. */
 function amount(cell: string | undefined): number | null {
@@ -60,10 +63,55 @@ const rowsOf = (places: readonly Place[]): Map<string, Place[]> => {
   return by;
 };
 
+/** Digits of a sum in one column or in two that no figures come to by chance, and the rows that a sum in one alone adds. */
+const LONG = 5;
+const MANY = 3;
+/** Rows of a table past which it is a list, where figures enough come to some other by chance. */
+const LIST = 300;
+const digitsIn = (n: number): number => String(Math.abs(cents(n))).replace(/0+$/u, "").length;
+
+interface Column {
+  readonly shown: number;
+  readonly sum: number;
+  readonly count: number;
+}
+/** Whether these columns of one row prove that it adds the rows above: two of other figures, or one of many rows. */
+function isProof(even: readonly Column[]): boolean {
+  const own = [...new Map(even.map((of) => [of.shown, of])).values()];
+  return own.reduce((n, of) => n + digitsIn(of.shown), 0) >= LONG && (own.length > 1 || own.some((of) => of.count >= MANY));
+}
+
+/** The figures of a table's rows, each read once: null for words, 0 for an empty cell. */
+const figuresOf = (rows: readonly Place[]): (number | null)[][] =>
+  rows.length > LIST ? [] : rows.map((r) => (r.cells ?? []).map((c) => (c.trim() === "" ? 0 : amount(c))));
+
+/** The columns of a row with no total's label that are the sums of the same rows right above it, by the figures alone. */
+function provenIn(rows: readonly Place[], figures: readonly (readonly (number | null)[])[], r: number): Sum[] {
+  const total = rows[r];
+  if (total === undefined) return [];
+  const open = new Map(
+    (figures[r] ?? []).flatMap((shown, column): [number, Column][] =>
+      shown === null || shown === 0 || total.formulas?.has(column) === true ? [] : [[column, { shown, sum: 0, count: 0 }]],
+    ),
+  );
+  for (let k = r - 1; k >= 0 && open.size > 0; k--) {
+    for (const [column, of] of open) {
+      const n = figures[k]?.[column] ?? 0;
+      if (figures[k]?.[column] === null) open.delete(column);
+      else if (n !== 0) open.set(column, { ...of, sum: of.sum + n, count: of.count + 1 });
+    }
+    const even = [...open].filter(([, of]) => of.count > 1 && cents(of.sum) === cents(of.shown));
+    if (isProof(even.map(([, of]) => of)))
+      return even.map(([column]) => ({ total, column, ids: rows.slice(k, r).map((x) => x.id) }));
+  }
+  return [];
+}
+
 /** Each total of the table's rows that is the sum of the figures right above it: of the most rows that give it, two at least. */
 function sumsIn(rows: readonly Place[]): Sum[] {
+  const figures = figuresOf(rows);
   return rows.flatMap((total, r): Sum[] => {
-    if (!TOTAL.test(labelIn(total))) return [];
+    if (!TOTAL.test(labelIn(total))) return provenIn(rows, figures, r);
     return (total.cells ?? []).flatMap((cell, column): Sum[] => {
       const shown = amount(cell);
       if (shown === null || total.formulas?.has(column) === true) return [];
@@ -121,6 +169,7 @@ export function unsummedIn(before: readonly Place[], after: readonly Place[]): U
         {
           ...{ place, column: s.column, shows: cell.trim(), rows: [head, last] },
           adds: digitsLike(String(cents(Math.abs(sum)) / 100), cell.trim(), by()),
+          isPart: is.slice(0, top).some((r) => amount(r.cells?.[s.column]) !== null),
           figures: isNew ? [cell, ...anew] : [],
         },
       ];

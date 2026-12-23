@@ -225,6 +225,21 @@ describe("ao check on a Word file against the file as it was", () => {
     );
   });
 
+  it("tells of a sum that no label calls one, once its own rows no longer make it", async () => {
+    const rows = [["", "2031", "2030"], ["Entry fees", "1,410.00", "1,655.00"], ["Raffle", "742.40", "548.90"], ["Taken in", "2,152.40", "2,203.90"], ["Hall hire", "1,740.00", "1,320.00"], ["Prizes", "684.20", "611.40"], ["Printing", "75.20", "0.00"]];
+    const book = (spent: readonly string[], hall = "1,740.00"): string => wordFile("Fair.docx", table(...rows.map((r) => (r[0] === "Hall hire" ? [r[0], hall, "1,320.00"] : r)), ["Spent", ...spent]));
+    const old = book(["2,499.40", "1,931.40"]);
+    const said = (row: string, shown: string, makes: string): string =>
+      `- a table's row ("${row}"): "${shown}" was the sum of the rows from "Hall hire" to "Printing" and no longer is: they add up to ${makes}. Put right the one that is wrong, or, if these figures were given so, leave them and name this in your reply.`;
+    expect(await findings(book(["1,499.40", "1,931.40"]), old)).toContain(said("Spent | 1,499.40 | 1,931.40", "1,499.40", "2,499.40"));
+    expect(await findings(book(["2,499.40", "1,931.40"], "1,840.00"), old)).toContain(said("Spent | 2,499.40 | 1,931.40", "2,499.40", "2,599.40"));
+    // Two rows that come to a figure in one column alone may do so by chance, as small figures do in two.
+    const pair = (n: string): string => wordFile("Fair.docx", table(["Stall", "Paces"], ["Cakes", "12"], ["Books", "18"], ["Plants", n]));
+    expect((await findings(pair("40"), pair("30"))).join()).not.toContain("was the sum");
+    const small = (n: string): string => wordFile("Fair.docx", table(["Stall", "Tables", "Chairs"], ["Cakes", "2", "4"], ["Books", "3", "5"], ["Plants", n, "9"]));
+    expect((await findings(small("6"), small("5"))).join()).not.toContain("was the sum");
+  });
+
   it("names a sum and a stand-in for a name in a file no earlier one is known of", async () => {
     const { text } = await ao("check", wordFile("Orchard.docx", OPENING + para("A 10% margin on the £400 total is £38.") + para("Signed: [Name]") + CLOSING));
     expect(text).toContain('10% margin on the £400 total makes £40, not £38. Put right the one that is wrong, or, if these figures were given so, leave them');
