@@ -58,7 +58,10 @@ function fieldThing(f: Field): Found | null {
 function linksIn(n: Named, s: Story): Found[] {
   return outermost(n, n.t.root, "w:hyperlink").flatMap((at): Found[] => {
     const to = s.rels.get(attr(n, at, "r", "id") ?? "");
-    return to === undefined ? [] : [{ at, kind: "link", same: to, words: spaced(textContent(n.t, at)) }];
+    const words = spaced(textContent(n.t, at));
+    // One round nothing is what an editor leaves of a link: there is nothing to press.
+    const bare = words === "" && ["w:drawing", "w:pict", "w:object"].every((name) => outermost(n, at, name).length === 0);
+    return to === undefined || bare ? [] : [{ at, kind: "link", same: to, words }];
   });
 }
 
