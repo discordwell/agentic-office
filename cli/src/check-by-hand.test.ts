@@ -162,3 +162,35 @@ it("knows a workbook's picture by its bytes, whatever the drawing's writer calls
   expect(await changed(was, anew)).toEqual([]);
   expect(await changed(anew, book("yellow ochre"))).toEqual(['the picture "A swatch" at B3 on sheet "Swatches" is another picture now']);
 });
+
+it("names what a person had set otherwise and the last version has as it was before, and nothing that stands or went on from it", async () => {
+  const book = (note = "Ask Mara for the ash", loads = 12): string => {
+    const [s, t] = [new XSheet("Kilns"), new XSheet("Glazes")];
+    for (const [i, row] of [["Kiln", "Loads"], ["North", loads], ["East", 17], ["West", 21]].entries()) s.line(i + 1, 1, row.map((v) => ({ v })));
+    s.notes.push({ ref: "B2", author: "Till", text: note });
+    t.line(1, 1, [{ v: "Celadon" }]);
+    return bookFile("Kilns.xlsx", [s, t]);
+  };
+  const [workbook, first] = ["xl/workbook.xml", "xl/worksheets/sheet1.xml"];
+  const hidden = (file: string): string => edited(edited(edited(file, workbook, 'name="Glazes"', 'name="Glazes" state="hidden"'), first, '<row r="3"', '<row r="3" hidden="1"'), first, '<row r="4"', '<row r="4" hidden="1"');
+  const [was, now] = [book(), hidden(book("The ash is here"))];
+  expect(await lost(was, now, book("Ask Mara for the ash", 14))).toEqual([
+    `sheet "Kilns": ${GONE}: rows 3, 4 are shown again; the note "The ash is here" at B2 is "Ask Mara for the ash" again`,
+    `sheet "Glazes": ${GONE}: it is shown again`,
+  ]);
+  expect(await lost(was, now, hidden(book("The ash is here", 14)))).toEqual([]);
+  expect(await lost(was, now, hidden(book("The ash is here, in the shed", 14)))).toEqual([]);
+  const paper = (...notes: string[]): string => saved("Tides.pdf", notedPdf([{ lines: ["Tides at the quay"], notes: notes.map((text) => sticky({ y: 604, by: "Aske Wrenby", text })) }]));
+  const asked = paper("Is this summer time?");
+  expect(await lost(asked, paper(), asked)).toEqual([`page 1: ${GONE}: the note "Is this summer time?", which they took out, stands there again`]);
+  expect(await lost(asked, paper(), paper("Is this winter time?"))).toEqual([]);
+  const called = edited(was, workbook, 'name="Glazes"', 'name="Glazes 2027"');
+  expect(await lost(was, called, was)).toEqual([`sheet "Glazes 2027": ${GONE}: it is called "Glazes" again`]);
+  const mark: GPiece = { kind: "picture", name: "Mark", alt: "The mark", box: box(1, 3, 4, 2), media: 0 };
+  const deck = (disc: string): string => saved("Yard.pptx", smallDeck("Yard", [{ layout: "Title Only", pieces: [titleOf("Sheds"), mark] }, { layout: "Title Only", pieces: [titleOf("Dates")] }], [{ w: 80, h: 40, bands: ["FFFFFF", "C55A11"], disc }]));
+  const shown = deck("70AD47");
+  expect(await lost(deck("14304A"), edited(shown, "ppt/slides/slide2.xml", "<p:sld ", '<p:sld show="0" '), deck("14304A"))).toEqual([
+    `slide 2 "Dates": ${GONE}: it is shown again`,
+    `slide 1 "Sheds": ${GONE}: the picture "The mark" is the old picture again`,
+  ]);
+});

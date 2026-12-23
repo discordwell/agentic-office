@@ -23,6 +23,14 @@ export function putInAndLost<R>(kind: Lines<R>, a: R, b: R, c: R): Thing[] {
   return lost.filter((t) => alone.has(idOf(t)) || !among.has(idOf(t)));
 }
 
+/** The things of `a` that `b`, the document after, has not, and that `c`, the one after that, has again. */
+export function takenOutAndBack<R>(kind: Lines<R>, a: R, b: R, c: R): Thing[] {
+  const out = kind.gone(a, b);
+  if (out.length === 0) return [];
+  const back = idsOf(kind.gone(c, b));
+  return out.filter((t) => back.has(idOf(t)));
+}
+
 const flat = (text: string): string => text.replace(/\s+(?:\|\s+)?/gu, " ").trim();
 /** A thing by what it is, whatever its slide or sheet is called by now. */
 const thingPlace = (t: Pick<Thing, "kind" | "same">): string => `the ${t.kind} ${t.same}`;

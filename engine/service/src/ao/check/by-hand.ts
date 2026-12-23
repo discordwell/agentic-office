@@ -4,8 +4,8 @@ import { increasing } from "../../core/compare/align.ts";
 import { excerpts } from "../../folder/results/excerpts.ts";
 import { columnName, placeOf, type Cell, type Line, type LinePairs, type Lines, type Looks, type Part, type Placed } from "./lines.ts";
 import { paired } from "./pairs.ts";
-import { isPutIn, placesOfLines, placesOfThing, putInAndLost } from "./put-in-lost.ts";
-import { setOtherwise } from "./set-otherwise.ts";
+import { isPutIn, placesOfLines, placesOfThing, putInAndLost, takenOutAndBack } from "./put-in-lost.ts";
+import { setBack, setOtherwise, setSaid } from "./set-otherwise.ts";
 import { cut, isNote, keyOf, listed, thingSaid, thingsSaid, type Finding, type Thing, type ThingKind } from "./things.ts";
 
 /** What of a part or a line a change is of, as it was and as it became by hand; null for what was not there. */
@@ -20,9 +20,7 @@ type Change =
   | { readonly k: "look"; readonly part: Part; readonly of: Line | Placed; readonly col: number | null; readonly at: string; readonly look: string; readonly words: string; readonly which: readonly number[]; readonly gone: boolean }
   /** A piece or a column that stands elsewhere or has another size. */
   | { readonly k: "placed"; readonly part: Part; readonly was: Placed; readonly now: Placed; readonly how: string }
-  | { readonly k: "thing"; readonly thing: Thing; readonly gone: boolean }
-  /** Something set otherwise, in the words that tell of it. */
-  | { readonly k: "set"; readonly said: string };
+  | { readonly k: "thing"; readonly thing: Thing; readonly gone: boolean };
 
 const QUOTE = 90;
 const quoted = (t: string): string => `"${cut(t, QUOTE)}"`;
@@ -189,7 +187,8 @@ function inPart(part: Part, was: Part, pairs: LinePairs, shifted: boolean): Chan
   return [...now, ...put, ...gone, ...order, ...placed, ...was.lines.filter((o) => !pairs.to.has(o)).map((o): Change => ({ k: "line", part, was: o, now: null, after: null }))];
 }
 
-function changesOf<R>(kind: Lines<R>, a: R, b: R): Change[] {
+/** `shifted`: whether rows or columns stand elsewhere, which other cells' formulas follow. */
+function changesOf<R>(kind: Lines<R>, a: R, b: R): { readonly all: Change[]; readonly shifted: boolean } {
   const [olds, news] = [kind.parts(a), kind.parts(b)];
   const same = kind.same(a, b);
   const old = new Map(olds.flatMap((p) => (same.has(p.of) ? [[same.get(p.of), p] as const] : [])));
@@ -206,8 +205,7 @@ function changesOf<R>(kind: Lines<R>, a: R, b: R): Change[] {
   // A chart put in or taken out is a thing of its slide, its sheet or the text.
   const stood = olds.flatMap((p) => news.filter((n) => n.of === same.get(p.of) && n.chart !== true));
   const places = orderOf("the file", kind.part, stood, news);
-  const set = setOtherwise(kind, a, b, shifted).map((t): Change => ({ k: "set", said: t }));
-  return [...words, ...gone, ...places, ...things(b, a, false), ...things(a, b, true), ...set];
+  return { all: [...words, ...gone, ...places, ...things(b, a, false), ...things(a, b, true)], shifted };
 }
 
 /** What a row is about: its first cell with words that is not the one told of. */
@@ -296,13 +294,14 @@ function said(c: Change): string {
       return `${c.part.name}: ${c.now.said} ${c.how === "elsewhere" ? "was moved" : c.how === "turned" ? `is turned by ${c.now.turned ?? 0} degrees now` : `is ${c.how} now`}`;
     case "thing":
       return `${thingSaid(c.thing)} is ${c.gone ? "gone" : "new"}`;
-    case "set":
-      return c.said;
   }
 }
 
 /** What `b` says and holds otherwise than `a`, a line each; none where a reader sees no difference. */
-export const changedByHand = <R>(kind: Lines<R>, a: R, b: R): string[] => [...new Set(together(changesOf(kind, a, b)).map(said))];
+export function changedByHand<R>(kind: Lines<R>, a: R, b: R): string[] {
+  const { all, shifted } = changesOf(kind, a, b);
+  return [...new Set([...together(all).map(said), ...setSaid(setOtherwise(kind, a, b, shifted))])];
+}
 
 const WORD = /\p{L}+|\p{N}+(?:[.,:/]\p{N}+)*/gu;
 const tokens = (t: string): string[] => t.toLowerCase().match(WORD) ?? [];
@@ -372,31 +371,31 @@ class Last<R> {
   }
 }
 
+const BACK = "which they took out, stands there again";
 const NONE_OF_IT = "all of it is not there";
 const shareIn = (lines: readonly Line[], holds: (text: string) => boolean): number => (lines.length === 0 ? 1 : lines.filter((l) => holds(l.text)).length / lines.length);
 
 /** What the last version has in place of a change by hand; none where that stands. `often`: how often `b` has a line. */
 function lost<R>(c: Change, last: Last<R>, often: (text: string) => number): string[] {
-  const back = "which they took out, stands there again";
   switch (c.k) {
     case "part": {
       if (c.now === null) {
         const stands = c.was !== null && c.was.lines.length > 0 && shareIn(c.was.lines, (t) => last.often(t) > often(t)) > HALF;
-        return stands ? [`${c.was?.name ?? ""}, ${back}`] : [];
+        return stands ? [`${c.was?.name ?? ""}, ${BACK}`] : [];
       }
       const part = c.now;
       if (last.part(part) === undefined || shareIn(part.lines, (t) => last.holds(t)) < HALF) return [NONE_OF_IT];
       return part.lines.flatMap((now) => lost({ k: "line", part, was: null, now, after: null }, last, often));
     }
     case "line": {
-      if (c.now === null) return c.was !== null && last.often(c.was.text) > often(c.was.text) ? [`${quoted(c.was.said)}, ${back}`] : [];
+      if (c.now === null) return c.was !== null && last.often(c.was.text) > often(c.was.text) ? [`${quoted(c.was.said)}, ${BACK}`] : [];
       if (last.holds(c.now.text)) return [];
       const [is, isSame] = [last.pairs(c.part)?.to.get(c.now), last.pairs(c.part)?.isSame];
       if (is !== undefined && isSame?.(c.now) === true) return [];
       if (is !== undefined && keeps(is.text, c.was?.text ?? "", c.now.text)) return [];
       if (c.was === null || !last.holds(c.was.text)) return [`${quoted(c.now.said)} is not there`];
       const [was, now] = apart(c.was.text, c.now.text);
-      return now === "" ? [`${quoted(was)}, ${back}`] : [`${quoted(now)} is ${was === "" ? "not there" : `${quoted(was)} again`}`];
+      return now === "" ? [`${quoted(was)}, ${BACK}`] : [`${quoted(now)} is ${was === "" ? "not there" : `${quoted(was)} again`}`];
     }
     case "column": {
       const pairs = last.pairs(c.part);
@@ -421,7 +420,7 @@ function lost<R>(c: Change, last: Last<R>, often: (text: string) => number): str
       const cell = to === undefined ? undefined : row.cells?.get(to);
       const is = cell === undefined || cell.key === "" ? null : cell;
       if (is?.key === c.now?.key || (is !== null && is.shown === c.now?.shown) || sameShape(is, c.now)) return [];
-      if (c.now === null) return is?.key === c.was?.key ? [`${name}: ${is === null ? "" : shows(is)}, ${back}`] : [];
+      if (c.now === null) return is?.key === c.was?.key ? [`${name}: ${is === null ? "" : shows(is)}, ${BACK}`] : [];
       if (is === null) return [`${name}: ${shows(c.now)} is not there`];
       // Words of a cell that go on from those a person typed.
       if (is.formula === null && c.now.formula === null && /\p{L}/u.test(c.now.shown) && keeps(is.shown, c.was?.shown ?? "", c.now.shown)) return [];
@@ -447,7 +446,6 @@ function lost<R>(c: Change, last: Last<R>, often: (text: string) => number): str
     }
     // Things are looked for by themselves (put-in-lost.ts).
     case "thing":
-    case "set":
       return [];
   }
 }
@@ -488,11 +486,16 @@ export function lostByHand<R>(kind: Lines<R>, a: R, b: R, c: R): Finding[] {
   const counts = new Map<string, number>();
   for (const l of kind.parts(b).flatMap((p) => p.lines)) counts.set(l.text, (counts.get(l.text) ?? 0) + 1);
   const often = (t: string): number => counts.get(t) ?? 0;
-  const left = together(changesOf(kind, a, b).filter((c) => !isLook(c) || lost(c, last, often).length > 0));
-  const all = left.flatMap((change) => {
-    const at = change.k === "part" ? (change.now ?? change.was)?.name ?? "" : change.k === "thing" ? change.thing.home : change.k === "set" ? "" : change.k === "order" ? change.at : change.part.name;
+  const made = changesOf(kind, a, b);
+  const left = together(made.all.filter((c) => !isLook(c) || lost(c, last, often).length > 0));
+  const lines = left.flatMap((change) => {
+    const at = change.k === "part" ? (change.now ?? change.was)?.name ?? "" : change.k === "thing" ? change.thing.home : change.k === "order" ? change.at : change.part.name;
     return (isLook(change) ? [lookLost(change)] : lost(change, last, often)).map((seen) => ({ at, seen, places: placesOf(change) }));
   });
+  const set = setOtherwise(kind, a, b, made.shifted);
+  const all = [...lines, ...(set.length === 0 ? [] : setBack(set, setOtherwise(kind, b, c, false)))];
+  // What came back with its slide or its sheet is said with that.
+  const again = takenOutAndBack(kind, a, b, c).filter((t) => TOLD.has(t.kind) && !lines.some((l) => l.seen === `${t.home}, ${BACK}`));
   const whole = new Set(all.flatMap((x) => (x.seen === NONE_OF_IT ? [x.at] : [])));
   const things = putInAndLost(kind, a, b, c);
   // A note whose words stand in the text now is not lost, nor is one said to be that stood on a part named whole.
@@ -504,6 +507,7 @@ export function lostByHand<R>(kind: Lines<R>, a: R, b: R, c: R): Finding[] {
       return saidOf(`${at} ${texts.join("|")}`, at, texts, [...each.flatMap((x) => x.places), ...(k === 0 ? also : [])]);
     }),
     // By kind, as a reply may say of one that it went.
+    ...[...Map.groupBy(again, (t) => `${t.kind} ${t.home}`).values()].map((ts) => saidOf(`back ${keyOf(ts)}`, ts[0]?.home ?? "", ts.map((t) => `${thingsSaid(t.kind, [t])}, ${BACK}`), ts.flatMap(placesOfThing))),
     ...[...Map.groupBy(alone, (t) => `${t.kind} ${t.home}`).values()].map((ts) => saidOf(keyOf(ts), ts[0]?.home ?? "", ts.map((t) => `${thingsSaid(t.kind, [t])} is not there`), ts.flatMap(placesOfThing))),
   ];
 }
