@@ -15,13 +15,13 @@ const NO_RENDERER = { PATH: "" };
 const LABEL =
   "levy on carts crossing the north bridge, counted from the day the notice is served (section 7.2)";
 
-/** Sheet "Levies": column A 14 wide, B to D 10 each, E 12, and a header row. */
+/** Sheet "Levies": column A 14 wide, B to D 10 each, E 6, and a header row. */
 function levies(): XSheet {
   const s = new XSheet("Levies");
   s.cols.push({ min: 1, max: 1, width: 14 }, { min: 2, max: 4, width: 10 });
-  s.cols.push({ min: 5, max: 5, width: 12 });
+  s.cols.push({ min: 5, max: 5, width: 6 });
   s.line(1, 1, [{ v: "Pontage" }]);
-  s.line(1, 5, [{ v: "Cartage" }]);
+  s.line(1, 5, [{ v: "Carts" }]);
   return s;
 }
 

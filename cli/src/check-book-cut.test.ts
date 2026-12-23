@@ -20,12 +20,14 @@ interface Paling {
   /** What the change puts beside the last heading. */
   readonly beside?: string;
   readonly above?: boolean;
+  /** The width of the column beside the headings. */
+  readonly last?: number;
 }
 /** Sheet "Palings": three hurdles with their dowels, the second heading wider than its column. */
-function palings({ width = 12, heading = "Dowels to drive in this year", beside, above = false }: Paling = {}): string {
+function palings({ width = 12, heading = "Dowels to drive in this year", beside, above = false, last = 14 }: Paling = {}): string {
   const s = new XSheet("Palings");
   const top = above ? 3 : 1;
-  s.cols.push({ min: 1, max: 1, width: 16 }, { min: 2, max: 2, width }, { min: 3, max: 3, width: 14 });
+  s.cols.push({ min: 1, max: 1, width: 16 }, { min: 2, max: 2, width }, { min: 3, max: 3, width: last });
   if (above) s.put(1, 1, { v: "Hurdles" });
   s.line(top, 1, [{ v: "Hurdle" }, { v: heading }]);
   if (beside !== undefined) s.put(top, 3, { v: beside });
@@ -42,7 +44,7 @@ it("names a heading cut off since the cell beside it was filled, with the width 
 
 it("asks for a wrap where one line of the text would make the column wider than a page", async () => {
   const heading = "Dowels to drive in this year, those of the lower hurdles first, since the river takes them each spring before the sheep are out";
-  expect(await findings(palings({ heading, beside: "Crossbars" }), palings({ heading }))).toEqual([
+  expect(await findings(palings({ heading, beside: "Bars", last: 6 }), palings({ heading, last: 6 }))).toEqual([
     expect.stringMatching(/the change\. Width 60 holds it wrapped, where one line takes 1\d\d(?:\.\d+)? \(it is 12\): set that width on B and wrap it\.$/u),
   ]);
 });
