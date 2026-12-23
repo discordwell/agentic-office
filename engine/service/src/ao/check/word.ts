@@ -7,6 +7,7 @@ import { bareTables } from "./word-bare-table.ts";
 import { apartFindings } from "./word-cells-apart.ts";
 import { chartFindings } from "./charts-drawn.ts";
 import { fontFindings } from "./word-fonts.ts";
+import { leftInWord } from "./word-left-behind.ts";
 import { lookFindings } from "./word-looks.ts";
 import { anotherOne, rebuiltFindings } from "./word-rebuilt.ts";
 import { leadsNowhere, type Homes } from "./leads-nowhere.ts";
@@ -16,7 +17,7 @@ import { pairedParas, wordRead } from "./word-read.ts";
 import { referenceFindings } from "./word-refs.ts";
 import { withoutFilled, wordHolding } from "./word-things.ts";
 import { mostGone, unrecorded } from "./word-kept.ts";
-import { untrueFindings, goneFrom, goneSaid, type Finding } from "./things.ts";
+import { untrueFindings, goneFrom, goneSaid, type Finding, type Thing } from "./things.ts";
 
 const HOMES: readonly (readonly [RegExp, string])[] = [
   [/\/header$/u, "a page header"],
@@ -59,13 +60,16 @@ export function wordUntrue(old: OpenDocument, doc: OpenDocument, today: string, 
 export function wordChange(old: OpenDocument, doc: OpenDocument, joined = false): Finding[] {
   const [was, now] = [wordRead(old), wordRead(doc)];
   const pairs = pairedParas(was, now);
-  const holds = wordHolding(now, { was, pairs });
+  const [held, holds] = [wordHolding(was, null), wordHolding(now, { was, pairs })];
+  const lost = goneFrom(withoutFilled(held, holds), holds);
+  const left = joined ? { findings: [], told: new Set<Thing>() } : leftInWord(was, now, held, holds, lost);
   // One of several documents gives the joined one its look.
   const rebuilt = joined ? [] : rebuiltFindings(was, now, pairs);
   const looks = anotherOne(was, now, pairs) ? [] : lookFindings(was, now, pairs, rebuilt.length > 0);
   return [
     ...stops(old, doc),
-    ...goneSaid(goneFrom(withoutFilled(wordHolding(was, null), holds), holds), joined),
+    ...goneSaid(lost.filter((t) => !left.told.has(t)), joined),
+    ...left.findings,
     ...chartFindings(old, doc),
     ...referenceFindings(was, now),
     ...fontFindings(was, now),

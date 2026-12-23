@@ -1,0 +1,40 @@
+// What a script takes out of a Word file's text, a picture, a comment, a footnote, may stay in the file, where nobody
+// sees it and anybody can read it. ao check names it, unless it stood there unused before.
+import { afterEach, expect, it } from "vitest";
+import { runAo } from "./cli.ts";
+import { copied, removeCopies } from "./testing/files.ts";
+import { pictureWord } from "./testing/printed-pictures.ts";
+import { editStyles, withComments, wordFile } from "./testing/word.ts";
+
+afterEach(removeCopies);
+
+/** The start of a PNG of 800 by 600 pixels, which tells its size. */
+const PNG = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52, 0, 0, 3, 32, 0, 0, 2, 88, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+const pier = (): string => pictureWord("Pier.docx", "The pier at dusk.", [{ name: "pier.png", bytes: PNG }], [200, 150]);
+const inText = (file: string, edit: (xml: string) => string): void => editStyles(file, edit, "/word/document.xml");
+async function said(now: string, old: string): Promise<string[]> {
+  const { text } = await runAo(["check", now, "--against", old], { PATH: "" });
+  return text.split("\n").filter((l) => l.startsWith("- "));
+}
+
+it("ao check names a picture and a comment taken out of the text and not out of the file, with what takes them out", async () => {
+  const old = pier();
+  const now = copied(old, "now.docx");
+  inText(now, (xml) => xml.replace(/<w:drawing>[\s\S]*<\/w:drawing>/u, ""));
+  expect(await said(now, old)).toEqual([expect.stringMatching(/^- the file: the picture "A swatch".* still in the file.*`doc\.part\.drop_rel\("\w+"\)`, then save\)\.$/u)]);
+
+  const on = '<w:commentRangeStart w:id="7"/><w:r><w:t>Rent is due in March.</w:t></w:r><w:commentRangeEnd w:id="7"/><w:r><w:commentReference w:id="7"/></w:r>';
+  const noted = wordFile("Rent.docx", `<w:p>${on}</w:p>`);
+  withComments(noted, '<w:comment w:id="7" w:author="Ines Tolvard" w:date="2026-11-20T09:00:00Z"><w:p><w:r><w:t>He pays late.</w:t></w:r></w:p></w:comment>');
+  const plain = copied(noted, "plain.docx");
+  inText(plain, (xml) => xml.replaceAll(/<w:commentRange\w+ w:id="7"\/>|<w:r><w:commentReference w:id="7"\/><\/w:r>/gu, ""));
+  expect(await said(plain, noted)).toEqual([expect.stringMatching(/^- the file: the comment "He pays late\.".* still in the file.*doc\.comments\.get\(7\)/u)]);
+});
+
+it("ao check says nothing of a picture that stood in the file unused before", async () => {
+  const old = pier();
+  inText(old, (xml) => xml.replace(/<w:drawing>[\s\S]*<\/w:drawing>/u, ""));
+  const now = copied(old, "now.docx");
+  inText(now, (xml) => xml.replace("dusk", "dawn"));
+  expect((await said(now, old)).filter((l) => l.includes("still in the file"))).toEqual([]);
+});
