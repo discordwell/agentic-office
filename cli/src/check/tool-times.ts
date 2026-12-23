@@ -29,8 +29,9 @@ interface Ran {
   readonly file: string | null;
 }
 
-/** Whether no tool of the session with its record at `path` ran as something was written to a file at a time, in ms; false where the record does not tell. */
-export function othersWrote(path: string): (file: string, ms: number) => boolean {
+/** Whether no tool of the session with its record at `path` ran as something was written to a file at a time, in ms; false
+ *  where the record does not tell. `moment`: how far from one it must be. */
+export function othersWrote(path: string, moment: number = MOMENT): (file: string, ms: number) => boolean {
   const ran = new Map<string, Ran>();
   try {
     for (const line of tailOf(path).split("\n")) {
@@ -52,5 +53,5 @@ export function othersWrote(path: string): (file: string, ms: number) => boolean
   } catch {
     return () => false;
   }
-  return (file, ms) => ran.size > 0 && ![...ran.values()].some((r) => ms >= r.from - MOMENT && ms <= r.to + MOMENT && (r.file === null || basename(r.file) === basename(file)));
+  return (file, ms) => ran.size > 0 && ![...ran.values()].some((r) => ms >= r.from - moment && ms <= r.to + moment && (r.file === null || basename(r.file) === basename(file)));
 }

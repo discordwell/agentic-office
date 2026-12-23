@@ -98,7 +98,8 @@ export async function lostSince(id: string, reply: string, record: string | null
   const limit = limitOf({ [LIMIT_VAR]: String(TURN_S) }, start);
   const changed = new Set(linesIn(join(dir, "changed")));
   const kept = keptIn(dir);
-  const isTheirs = record !== null && kept.some((k) => k.isTyped) ? othersWrote(record) : () => false;
+  // The hook saw that it was written after one tool and before the next: only one that runs on may have done it.
+  const isTheirs = record !== null && kept.some((k) => k.isTyped) ? othersWrote(record, 0) : () => false;
   const handed = kept.map((k) => handedIn(join(dir, k.at)).filter(({ file, by }) => !k.isTyped || isTheirs(file, statSync(by).mtimeMs)));
   const lines = kept.map(async ({ at, head, isTyped, isOfNow, later }, k): Promise<string[]> => {
     const told = join(dir, at, "said.json");

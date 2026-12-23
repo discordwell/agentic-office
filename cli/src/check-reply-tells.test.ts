@@ -16,7 +16,9 @@ it("knows tracked changes, comments and notes that a reply says the file has non
   const changes = "gone tracked change the text a|tracked change the text b";
   expect(told(changes, "I kept the committee's line. The copy has no tracked changes.")).toBe(true);
   expect(told(changes, "The clean copy comes without the suggestions.")).toBe(true);
+  expect(told(changes, "It has the changes of both accepted and no tracked changes or comments left.")).toBe(true);
   expect(told(changes, "No tracked changes were touched.")).toBe(false);
+  expect(told(changes, "No tracked changes were left out.")).toBe(false);
   expect(told("gone comment the text a|picture the text b", "The copy has no comments.")).toBe(false);
   expect(told("gone page page 3", "The file has no page numbers.")).toBe(false);
 });

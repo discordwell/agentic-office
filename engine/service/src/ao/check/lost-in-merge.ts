@@ -31,6 +31,17 @@ const LIKE = 0.3;
 const MOST = 0.5;
 /** A draft's own lines in the joined document from which on it was joined in and not only like it. */
 const JOINED = 2;
+/** The share of what a document has otherwise than the text all started from that stands in a draft, and how much that is
+ *  at least, from which on it is nothing but their work joined, however little of one draft it took. */
+const THEIRS = 0.7;
+const MUCH = 4;
+/** Which of the drafts a document was joined from, by how much of what each changed alone stands in it (`there` of `all`)
+ *  and how much of what the document says each alone says (`only`); `theirs` of its `own` changes are some draft's too. */
+export function joinedFrom<D>(drafts: readonly { readonly draft: D; readonly there: number; readonly all: number; readonly only: number }[], { own, theirs }: { readonly own: number; readonly theirs: number }): D[] {
+  const isOnlyTheirs = theirs >= MUCH && theirs >= own * THEIRS;
+  const from = drafts.filter(({ there, all, only }) => (isOnlyTheirs && only >= JOINED) || (there >= JOINED && there >= all * MOST));
+  return from.length < 2 ? [] : from.map((f) => f.draft);
+}
 /** Words of a text put in or taken out, below which it is told of nowhere. */
 const WORDS = 3;
 
@@ -153,13 +164,14 @@ export function lostInMerge(joined: Draft, drafts: readonly Draft[]): LostChange
   /** The passages that `d` alone took out: who changed a line of one, or put one in, wants it to stay. */
   const out = (d: Read): Line[][] =>
     passages((changes.get(d) ?? []).flatMap((c) => (c.now === null ? [c.was] : []))).filter((ls) => ls.every((l) => !textOf(d).includes(` ${l.key} `)) && others.every((o) => o === d || isWhole(ls, base, o)));
-  const isIn = (d: Read): boolean => {
+  const inIt = (d: Read): { readonly draft: Read; readonly there: number; readonly all: number } => {
     const own = [...[...d.times.keys()].filter((k) => reads.every((o) => o === d || !o.times.has(k))).map((k) => now.times.has(k)), ...out(d).flat().map((l) => !now.times.has(l.key))];
-    const there = own.filter((is) => is).length;
-    return there >= JOINED && there >= own.length * MOST;
+    return { draft: d, there: own.filter((is) => is).length, all: own.length };
   };
-  const from = others.filter(isIn);
-  if (from.length < 2 || isIn(base)) return [];
+  const added = [...now.times.keys()].filter((k) => !base.times.has(k));
+  const from = joinedFrom(others.map((d) => { const has = inIt(d); return { ...has, only: has.there }; }), { own: added.length, theirs: added.filter((k) => others.some((o) => o.times.has(k))).length });
+  const { there, all: olds } = inIt(base);
+  if (from.length === 0 || (there >= JOINED && there >= olds * MOST)) return [];
 
   const text = textOf(now);
   const place = new Map(now.lines.map((l) => [l.key, l.n] as const));

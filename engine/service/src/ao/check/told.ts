@@ -23,8 +23,9 @@ const nameOf = (kind: ThingKind): string => `(?:${kind.replace(/^speaker /u, "")
 const named = (kind: ThingKind): RegExp => new RegExp(`\\b${nameOf(kind)}`, "iu");
 /** Kinds that a reply speaks of as had or not; "has no page numbers" says nothing of a page. */
 const HAD: ReadonlySet<ThingKind> = new Set(["tracked change", "comment", "note", "speaker notes", "footnote", "endnote", "picture", "drop-down", "link", "macros"]);
-/** "The copy has no comments", "without the drop-downs". */
-const hasNone = (kind: ThingKind): RegExp => new RegExp(`\\b(?:(?:has|have|holds?|contains?|with) no|without(?: any| the)?) (?:\\w+ )?${nameOf(kind)}`, "iu");
+/** "The copy has no comments", "without the drop-downs", "accepted, and no tracked changes or comments left". */
+const hasNone = (kind: ThingKind): RegExp =>
+  new RegExp(`\\b(?:(?:has|have|holds?|contains?|with) no|without(?: any| the)?) (?:\\w+ )?${nameOf(kind)}|\\bno (?:\\w+ )?${nameOf(kind)}[^.;:]{0,30} (?:left(?! out)|remain(?:s|ing)?)\\b`, "iu");
 
 /** Whether `reply` says of each of these kinds that `did` was done with it, in a sentence that denies nothing. */
 function saysOf(kinds: readonly ThingKind[], did: RegExp, reply: string): boolean {

@@ -802,10 +802,10 @@ describe("what the person changes while a turn is at work", () => {
   const second = (name: string): string => join(work, name);
   const RISEN = RENTS.replace("240", "265");
   /** Sets the time a file was written, `s` seconds ago. */
-  const at = (path: string, s: number): void => utimesSync(path, Date.now() / 1000 - s, Date.now() / 1000 - s);
+  const at = (path: string, s: number, now = Date.now()): void => utimesSync(path, now / 1000 - s, now / 1000 - s);
   /** The turn's end, with a command that ran from 40 to 30 seconds ago. */
-  const stopAfter = (command: object = { command: "python3 build.py" }): Ran => {
-    const time = (s: number): string => new Date(Date.now() - s * 1000).toISOString();
+  const stopAfter = (command: object = { command: "python3 build.py" }, now = Date.now()): Ran => {
+    const time = (s: number): string => new Date(now - s * 1000).toISOString();
     const record = join(root, "record.jsonl");
     const lines = [
       { type: "assistant", timestamp: time(40), message: { model: "claude-orchard-9", content: [{ type: "tool_use", id: "one", name: "Bash", input: command }] } },
@@ -914,10 +914,11 @@ describe("what the person changes while a turn is at work", () => {
     const [kept, dogs] = [join(root, "t/copy.docx"), FIRST + DOGS + RENTS];
     ran(() => write(kept, dogs + LAST));
     write(file, FIRST + RISEN + LAST);
-    at(file, 20);
+    const now = Date.now();
+    at(file, 29.9, now);
     ran(() => copyFileSync(kept, file));
     at(file, 31);
-    const held = stopAfter();
+    const held = stopAfter(undefined, now);
     expect(held.exit).toBe(2);
     expect(held.text.split("\n").slice(0, 3)).toEqual([
       '"Lettings.docx" against the file as the person left it while you worked:',

@@ -211,6 +211,20 @@ describe("a workbook that two copies of one were joined into", () => {
     expect(told({ Costs: costs({ ...ADA, ...CEM }) }, undefined, notes({ Costs: costs(CEM) }))).toEqual(['the file: "Costs Cem.xlsx" alone puts in the sheet "Rates", and it is not here']);
   });
 
+  it("is told of what one changed where little of either is in it, and nothing but theirs", () => {
+    const steps = (of: Readonly<Record<string, string>>): readonly Row[] => DATES.map((row) => [row[0] ?? "", of[String(row[0])] ?? row[1] ?? null, row[2] ?? null]);
+    const ada = { Costs: costs({ ...ADA, "Signs Amount": 66000, "Counts Amount": 17000 }), Dates: steps({ "Signs up": "2 April" }) };
+    const joined = { Costs: costs({ "Cameras Amount": 214000, "Bollards Amount": 19000, "Signs Amount": 71500, "Counts Note": "three years" }) };
+    expect(told(joined, ada)).toEqual([
+      'sheet "Costs", D3 ("Cameras", Note): "Costs Ada.xlsx" alone puts in "with the masts", and the cell is empty here',
+      'sheet "Costs", C6 ("Counts", Amount): "Costs Ada.xlsx" changes 18500 to 17000, which nobody else touched, and the old one stands here',
+      'sheet "Dates", B2 ("Signs up", Date): "Costs Ada.xlsx" changes "12 March" to "2 April", which nobody else touched, and the old one stands here',
+      'sheet "Costs", C5 ("Leaflets", Amount): "Costs Cem.xlsx" changes 12000 to 9500, which nobody else touched, and the old one stands here',
+    ]);
+    // Figures of its own beside some of theirs: no file that they were joined into.
+    expect(told({ Costs: costs({ "Cameras Amount": 214000, "Bollards Amount": 19000, "Signs Amount": 71500, "Counts Note": "three years", "Planters Amount": 40000, "Leaflets Amount": 800, "Signs Note": "new quote", "Planters Note": "in tubs" }) }, ada)).toEqual([]);
+  });
+
   it("is none where one copy alone is in it, or the first workbook is not there", () => {
     expect(told({ Costs: costs({ ...ADA, "Leaflets Amount": 9500 }) })).toEqual([]);
     expect(dropped({ Costs: costs({ ...ADA, ...CEM, "Leaflets Amount": 12000 }) }, { Ada: { Costs: costs(ADA) }, Cem: { Costs: costs(CEM) } }, book, "xlsx")).toEqual([]);

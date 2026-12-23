@@ -3,7 +3,7 @@
 import type { BookRead } from "./book-things.ts";
 import { cellName, labelOf, sameShape, shiftedIn, shows, withMoved } from "./by-hand.ts";
 import { bookLines, columnName, type Cell, type Line, type Part } from "./lines.ts";
-import { startedFrom, timesOf } from "./lost-in-merge.ts";
+import { joinedFrom, startedFrom, timesOf } from "./lost-in-merge.ts";
 import { cut } from "./things.ts";
 
 /** A copy by its name. */
@@ -46,8 +46,7 @@ interface Copy {
   readonly shifted: boolean;
 }
 
-/** A copy's changes in the joined workbook from which on it was joined in, and the share of them. */
-const JOINED = 2;
+/** The share of a row that it still holds where it is the same. */
 const MOST = 0.5;
 /** Cells of a row up to which one that was changed may be most of it. */
 const FEW = 2;
@@ -203,7 +202,9 @@ function lack(joined: Copy, c: Change, isFromCopy: (words: string) => boolean): 
       const seat = joined.seats.get(c.part);
       const [line, col] = [seat?.to.get(c.line), seat?.column(c.col)];
       if (seat === undefined || line === undefined || col === undefined) return null;
-      if ((joined.shifted && sameShape(c.was, c.now)) || (c.now !== null && isWorded(c.now.shown) && c.now.formula === null && joined.shown.has(c.now.shown))) return null;
+      // Words that stand elsewhere may have been put there; but a word that the column had already, as "done", says it of each row.
+      const isUsual = c.part.lines.some((l) => l.cells?.get(c.col)?.shown === c.now?.shown);
+      if ((joined.shifted && sameShape(c.was, c.now)) || (c.now !== null && isWorded(c.now.shown) && c.now.formula === null && !isUsual && joined.shown.has(c.now.shown))) return null;
       const at = `${seat.part.name}, ${cellName(line, col, `${columnName(col)}${line.row ?? ""}`)}`;
       const words = [nameOf(c.line), (c.now ?? c.was)?.shown ?? ""].filter((w) => w !== "").join("|");
       if (c.now === null) return { at, does: `alone takes out ${c.was === null ? "" : shows(c.was)}`, here: "it stands here", words };
@@ -216,16 +217,19 @@ function lack(joined: Copy, c: Change, isFromCopy: (words: string) => boolean): 
  *  the one that they all started from is not among them. */
 export function lostInBooks(joined: BookDraft, drafts: readonly BookDraft[]): LostInBook[] {
   const is = laid(joined);
-  const from = startedFrom(is.times, drafts.map(laid));
-  if (from === null) return [];
-  const [now, copies] = [copyOf(from.first, is), from.others.map((d) => copyOf(from.first, d))];
+  const started = startedFrom(is.times, drafts.map(laid));
+  if (started === null) return [];
+  const { first, others } = started;
+  const [now, copies] = [copyOf(first, is), others.map((d) => copyOf(first, d))];
   const own = (copy: Copy): Change[] => [...copy.changes.values()].filter((c) => copies.every((o) => o === copy || leaves(o, c)));
-  const joinedIn = copies.map((copy) => ({ copy, all: own(copy) })).filter(({ all }) => {
-    const there = all.filter((c) => has(now, c)).length;
-    return there >= JOINED && there >= all.length * MOST;
+  // What is reckoned follows the rows that others put in.
+  const changes = [...now.changes.values()].filter((c) => c.k !== "cell" || (c.now ?? c.was)?.formula === null).map((c) => copies.filter((copy) => has(copy, c)));
+  const each = copies.map((copy) => {
+    const all = own(copy);
+    return { draft: { copy, all }, there: all.filter((c) => has(now, c)).length, all: all.length, only: changes.filter((by) => by.length === 1 && by[0] === copy).length };
   });
-  if (joinedIn.length < 2) return [];
-  return joinedIn.flatMap(({ copy, all }) => all.flatMap((c) => {
+  const from = joinedFrom(each, { own: changes.length, theirs: changes.filter((by) => by.length > 0).length });
+  return from.flatMap(({ copy, all }) => all.flatMap((c) => {
     const lacks = lack(now, c, (words) => copies.some((o) => o.shown.has(words)));
     return lacks === null ? [] : [{ by: copy.name, ...lacks }];
   }));
