@@ -1,7 +1,7 @@
 // A deck as it is now against the deck as it was: what the engine's check finds in the two files, what its slides show
 // that they did not (deck-laid.ts), and what the change left untrue in words.
-import { pairedPlaces, untrueIn, wrongWritten, type FileNames } from "@agentic-office/service/ao";
-import { untrueFindings, cut, deckAlone, deckChange, unreadXml, type DeckRead, type Finding } from "@agentic-office/service/ao/check";
+import { pairedPlaces, shareAWord, untrueIn, wrongWritten, type FileNames } from "@agentic-office/service/ao";
+import { untrueFindings, cut, deckAlone, deckChange, slidesNow, slideWords, unreadXml, type DeckRead, type Finding } from "@agentic-office/service/ao/check";
 import { isAnother } from "../deck/another-deck.ts";
 import { deckSaid } from "../deck/deck-said.ts";
 import { DeckUnreadable } from "../deck/engine.ts";
@@ -35,10 +35,19 @@ import { unread } from "./say.ts";
 /** Slides as a person counts them, for the folder's files that a text names by their lines. */
 const bySlide = (text: string): string => text.replace(/slides\/0*(\d+)-\w+\.md(?: lines? \d+)?/gu, "slide $1").replace(/deck\.md(?: lines? \d+)?/gu, "the deck");
 
-const leftUntrue = ({ was, now }: DeckLaid, names: FileNames | undefined): Finding[] => {
+/** The number each slide had, with the one it has now, of those that say something still of what they said. */
+const numbersNow = (was: DeckRead, now: DeckRead): ReadonlyMap<number, number> =>
+  new Map(
+    [...slidesNow(was, now).to].flatMap(([a, b]) => {
+      const [old, is] = [slideWords(a), slideWords(b)];
+      return old === is || shareAWord(old, is) ? [[was.deck.slides.indexOf(a) + 1, now.deck.slides.indexOf(b) + 1] as const] : [];
+    }),
+  );
+
+const leftUntrue = ({ was, now }: DeckLaid, slides: ReadonlyMap<number, number> | undefined, names: FileNames | undefined): Finding[] => {
   const before = was === null ? [] : deckPlacesOf(was);
   // A deck with no old one: its sums. The words that stand in it for others are the look of standIns.
-  const untrue = was === null ? wrongWritten(before, deckPlacesOf(now)) : untrueIn({ before, after: pairedPlaces(before, deckPlacesOf(now)), names }, () => [], today());
+  const untrue = was === null ? wrongWritten(before, deckPlacesOf(now)) : untrueIn({ before, after: pairedPlaces(before, deckPlacesOf(now), slides), names }, () => [], today());
   return untrueFindings(untrue).map((f) => ({ ...f, at: bySlide(f.at), seen: bySlide(f.seen), fix: bySlide(f.fix) }));
 };
 
@@ -121,7 +130,7 @@ export function deckParts(old: Uint8Array | null, bytes: Uint8Array, env: NodeJS
     },
     async () => {
       const shown = await laid();
-      return shown instanceof DeckUnreadable ? [] : leftUntrue(shown, names).filter(notOf(chartAlts({ was, now })));
+      return shown instanceof DeckUnreadable ? [] : leftUntrue(shown, was === null ? undefined : numbersNow(was, now), names).filter(notOf(chartAlts({ was, now })));
     },
   ];
 }

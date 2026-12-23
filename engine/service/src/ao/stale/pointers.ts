@@ -13,6 +13,7 @@ import {
   PARTS,
   typedNumber,
 } from "../../folder/docx/diff/pointer-words.ts";
+import { leadsStill, partsBy, type Parts } from "./leads-still.ts";
 import type { Place } from "./places.ts";
 
 const SLIDES = "slides?|folien?|diapositiv(?:es?|as?)|lysbilder?|slajd(?:y|u|zie)?";
@@ -119,9 +120,25 @@ export interface Astray {
 const wordsOf = (p: Place | null | undefined): string =>
   p?.caption === undefined ? (p?.text ?? "") : p.text.slice(p.caption.label.length).replace(/^[\s:.)–—-]+/u, "") || p.caption.label;
 
+/** Whether a reference whose number named `target` leads its reader right by that number still. */
+function leadsBy(before: readonly Place[], after: readonly Place[]): (citing: Place, r: Reference, n: string, target: Place) => boolean {
+  const found = new Map<string, Record<"was" | "now", Parts>>();
+  const partsFor = (of: Reference["of"]): Record<"was" | "now", Parts> => {
+    const key = typeof of === "object" ? of.caption : ` ${of}`;
+    const known = found.get(key) ?? { was: partsBy(before, numberAs(of)), now: partsBy(after, numberAs(of)) };
+    found.set(key, known);
+    return known;
+  };
+  return (citing, { of, at, text }, n, target) => {
+    const { was, now } = partsFor(of);
+    const [old, here] = [was.get(target.id), now.get(targetOf(n, of, after)?.id ?? "")];
+    return old !== undefined && here !== undefined && leadsStill({ citing, at, text }, { was: old, here, there: now.get(target.id), parts: now });
+  };
+}
+
 /**
  * Each typed reference whose number named another place before the save, `before` and `after` the file's places; none of
- * a place in `known`.
+ * a place in `known`, and none that leads right still.
  */
 export function astrayIn(
   before: readonly Place[],
@@ -135,6 +152,7 @@ export function astrayIn(
   if (!moved && !gone) return [];
   const had = new Map(before.map((p) => [p.id, p]));
   const labels = labelsOf(before);
+  const leads = leadsBy(before, after);
   return after.flatMap((p): Astray[] => {
     const was = had.get(p.id);
     if (was === undefined || known.has(p.id)) return [];
@@ -142,7 +160,12 @@ export function astrayIn(
     // A reference the save wrote anew is the writer's; the same words in the same order are as they were.
     if (olds.map((r) => r.text).join("|") !== refs.map((r) => r.text).join("|")) return [];
     return refs.flatMap((r): Astray[] => {
-      const targets = r.numbers.map((n) => ({ n, target: targetOf(n, r.of, before) }));
+      const targets = r.numbers.flatMap((n) => {
+        const target = targetOf(n, r.of, before);
+        const to = target === null ? undefined : now.get(target.id);
+        const stands = target === null || (to !== undefined && [n, null].includes(numberAs(r.of)(to)));
+        return stands || !leads(p, r, n, target) ? [{ n, target }] : [];
+      });
       const lost = targets.find((t) => t.target !== null && !now.has(t.target.id))?.target;
       if (lost !== undefined && lost !== null)
         return [{ place: p, at: r.at, text: r.text, now: null, named: wordsOf(lost) }];

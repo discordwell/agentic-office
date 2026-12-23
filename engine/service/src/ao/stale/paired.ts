@@ -104,9 +104,20 @@ function elsewhere(a: readonly Place[], b: readonly Place[]): Pair[] {
     });
 }
 
+/** The pairs of the slides' own places, by the slides' numbers. */
+function slidesOf(before: readonly Place[], after: readonly Place[], slides: ReadonlyMap<number, number>): Pair[] {
+  const at = new Map(after.flatMap((p, k) => (p.slide === undefined ? [] : [[p.slide, k] as const])));
+  return before.flatMap((p, k): Pair[] => {
+    const to = p.slide === undefined ? undefined : at.get(slides.get(p.slide) ?? 0);
+    return to === undefined ? [] : [[k, to]];
+  });
+}
+
 /** Each pair of `before` and `after`, by their indexes. */
-function pairsOf(before: readonly Place[], after: readonly Place[]): Pair[] {
-  const known = once(before, after);
+function pairsOf(before: readonly Place[], after: readonly Place[], slides: ReadonlyMap<number, number>): Pair[] {
+  const given = slidesOf(before, after, slides);
+  const [olds, news] = [new Set(given.map(([was]) => was)), new Set(given.map(([, now]) => now))];
+  const known = [...given, ...once(before, after).filter(([was, now]) => !olds.has(was) && !news.has(now))].toSorted((a, b) => a[0] - b[0]);
   const [had, has] = [new Set(known.map(([was]) => was)), new Set(known.map(([, now]) => now))];
   const found: Pair[] = [...known];
   /** Pairs those of the two runs that have none, as `by` pairs them. */
@@ -131,9 +142,12 @@ function pairsOf(before: readonly Place[], after: readonly Place[]): Pair[] {
   return found;
 }
 
-/** `after` with the names `before` has for the same places, tables and lists. */
-export function pairedPlaces(before: readonly Place[], after: readonly Place[]): Place[] {
-  const was = new Map(pairsOf(before, after).map(([p, q]) => [q, before[p]]));
+/**
+ * `after` with the names `before` has for the same places, tables and lists. `slides`: the number a slide
+ * had with the one it has now, for those known by more than their titles.
+ */
+export function pairedPlaces(before: readonly Place[], after: readonly Place[], slides: ReadonlyMap<number, number> = new Map()): Place[] {
+  const was = new Map(pairsOf(before, after, slides).map(([p, q]) => [q, before[p]]));
   const names = (of: "table" | "list"): Map<string, string> => {
     const out = new Map<string, string>();
     for (const [k, p] of was) {

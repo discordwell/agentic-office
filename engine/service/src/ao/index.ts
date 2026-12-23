@@ -25,6 +25,7 @@ export {
   bookPlaces,
   deckPlaces,
   figuresIn,
+  shareAWord,
   telling,
   leftIn,
   MOST_LEFT,

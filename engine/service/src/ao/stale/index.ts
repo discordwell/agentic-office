@@ -1,6 +1,7 @@
 export { bookPlaces, type Book } from "./book-places.ts";
 export { deckPlaces, type SlideFile } from "./deck-places.ts";
 export { figuresIn, telling } from "./figures.ts";
+export { shareAWord } from "./leads-still.ts";
 export { soughtUntrue, strayLine } from "./looked-up.ts";
 export type { FileNames } from "./named.ts";
 export type { NewName } from "./rules.ts";
