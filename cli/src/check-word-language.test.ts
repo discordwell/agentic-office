@@ -72,3 +72,25 @@ it("names British spellings in a file that says American English, and none besid
   expect(await findings(file([...words, "The color of the door stays."], tag("en-US")))).toEqual([]);
   expect(await findings(file(["We met at the Rumour on Enrolment Row, where Rumours was played.", "One kerb was mended."], tag("en-US")))).toEqual([]);
 });
+
+it("names a passage in another language that is marked as the file's own, and none that is marked right, unproofed, short or old", async () => {
+  const SPANISH = [
+    "Las puertas del taller se abren a las ocho y se cierran a las seis de la tarde.",
+    "Los vecinos pueden traer la ropa que no usan, y la mesa del fondo es para los libros.",
+    "El café es gratis para todos los que ayudan con las cajas y con la limpieza del salón.",
+  ];
+  const marked = (rPr: string): string[] => SPANISH.map((l) => para(l).replace("<w:r>", `<w:r><w:rPr>${rPr}</w:rPr>`));
+  const both = (spanish: readonly string[]): string => {
+    const name = wordFile("Open day.docx", [...ENGLISH, ...ENGLISH].map((l) => para(l)).join("") + spanish.join(""));
+    editStyles(name, (xml) => xml.replace(/<w:lang [^>]*\/>/gu, "").replace(/<w:rPrDefault>\s*<w:rPr>/u, `$&${tag("en-US")}`));
+    return name;
+  };
+  const said = (as: string): string =>
+    `- the text: the Spanish in it, as "Las puertas del taller se abren a las…" and "Los vecinos pueden traer la ropa que no…", is marked as English (en-US), so Word marks its words as misspelt. Set w:lang to the tag of that language, as ${as}, on the runs of the Spanish text, or in a style of its own.`;
+  const now = both(marked(""));
+  expect(await findings(now)).toEqual([said("es-ES")]);
+  expect(await findings(now, copied(now, "was.docx"))).toEqual([]);
+  // The tag that the file gives its Spanish elsewhere.
+  expect(await findings(both([...marked(""), para("Gracias.").replace("<w:r>", `<w:r><w:rPr>${tag("es-MX")}</w:rPr>`)]))).toEqual([said("es-MX")]);
+  for (const right of [marked(tag("es-US")), marked("<w:noProof/>"), marked("").slice(1)]) expect(await findings(both(right))).toEqual([]);
+});

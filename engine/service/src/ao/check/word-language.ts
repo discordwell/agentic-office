@@ -3,7 +3,7 @@
 import type { OpenDocument } from "@agentic-office/contracts";
 import type { PartName } from "@agentic-office/types";
 import { countried } from "@agentic-office/contracts/marks";
-import { attr, mainDocumentPart, namedPart, related, relationshipsOf, smallWordHits } from "../../core/index.ts";
+import { attr, languageOfProse, mainDocumentPart, namedPart, related, relationshipsOf, smallWordHits, type Named } from "../../core/index.ts";
 import { langOf } from "../../core/styles/index.ts";
 import { wordRead } from "./word-read.ts";
 import { isElement } from "../../core/xml/index.ts";
@@ -17,6 +17,15 @@ export interface WrongLanguage {
   readonly spoken: string;
   /** Words of its text that Word marks for their spelling alone, British ones in a text said to be American; none where all its words are another language's. */
   readonly spelt: readonly string[];
+}
+
+/** Paragraphs of a file in one language that the file marks as another's. */
+export interface WrongPassages {
+  readonly stated: string;
+  /** The tag the file gives that language elsewhere, or the usual one. */
+  readonly spoken: string;
+  /** The paragraphs, in their order. */
+  readonly texts: readonly string[];
 }
 
 const baseOf = (tag: string): string => tag.toLowerCase().split("-")[0] ?? "";
@@ -50,28 +59,29 @@ function told(text: string, tag: string): string {
   return da > nb ? "da" : nn > nb ? "nn" : "nb";
 }
 
-/** Whether an element of this name is on in a part, inside an element `within` where one is named. */
-function isOn(doc: OpenDocument, part: PartName | null, name: string, within?: string): boolean {
+/** The elements of this name that are on in a part. */
+function on(doc: OpenDocument, part: PartName | null, name: string): { readonly n: Named; readonly i: number }[] {
   const n = namedPart(doc, part);
-  if (n === null) return false;
-  return n.name.some((x, i) => x === name && isElement(n.t, i) && !OFF.has(attr(n, i, "w", "val") ?? "") && (within === undefined || over(n, i, within) >= 0));
+  return n === null ? [] : n.name.flatMap((x, i) => (x === name && isElement(n.t, i) && !OFF.has(attr(n, i, "w", "val") ?? "") ? [{ n, i }] : []));
 }
 const OFF = new Set(["0", "false", "off"]);
 
 /** Whether Word is told to mark no misspelt words in this file. */
 function unmarked(doc: OpenDocument): boolean {
   const parts = relationshipsOf(doc, mainDocumentPart(doc));
-  return isOn(doc, related(parts, "settings"), "w:hideSpellingErrors") || isOn(doc, related(parts, "styles"), "w:noProof", "w:rPrDefault");
+  return on(doc, related(parts, "settings"), "w:hideSpellingErrors").length > 0 || on(doc, related(parts, "styles"), "w:noProof").some(({ n, i }) => over(n, i, "w:rPrDefault") >= 0);
 }
+
+/** Whether two languages, as tags with no region, are one or too near each other to be told apart in a few words. */
+const alike = (a: string, b: string): boolean => a === b || (NORDIC.has(a) && NORDIC.has(b));
 
 /** The language `text` is plainly in though it is stated to be in `stated`; null for none. */
 function spokenIn(text: string, stated: string): string | null {
-  const like = (a: string, b: string): boolean => a === b || (NORDIC.has(a) && NORDIC.has(b));
   const hits = smallWordHits(text);
   const [first] = hits;
-  const own = hits.find(([tag]) => like(tag, stated));
-  if (first === undefined || own === undefined || like(first[0], stated)) return null;
-  const next = hits.find(([tag]) => !like(tag, first[0]))?.[1] ?? 0;
+  const own = hits.find(([tag]) => alike(tag, stated));
+  if (first === undefined || own === undefined || alike(first[0], stated)) return null;
+  const next = hits.find(([tag]) => !alike(tag, first[0]))?.[1] ?? 0;
   const words = text.match(/\p{L}+/gu)?.length ?? 0;
   const plain = first[1] >= LEAST && first[1] * 7 >= words && first[1] * 2 >= next * 3 && first[1] >= own[1] * TIMES;
   return plain ? told(text, first[0]) : null;
@@ -98,4 +108,35 @@ export function wrongLanguage(doc: OpenDocument): WrongLanguage | null {
   const spelt = spoken === null && most.tag.toLowerCase() === "en-us" ? britishIn(most.text) : [];
   if ((spoken === null && spelt.length === 0) || unmarked(doc)) return null;
   return { stated: most.tag, spoken: spoken === null ? "en-GB" : countried(spoken), spelt };
+}
+
+/** Paragraphs that make a passage: fewer are a quotation, a title or an address. */
+const PASSAGE = 3;
+
+/** The paragraphs that are plainly in another language than their runs say, of a file whose language is another's: a translation beside its original. */
+export function wrongPassages(doc: OpenDocument): WrongPassages[] {
+  const tags = new Set<string>();
+  const unproofed = new Set(on(doc, mainDocumentPart(doc), "w:noProof").map(({ n, i }) => over(n, i, "w:p")));
+  const by = new Map<string, { readonly stated: string; readonly spoken: string; readonly texts: string[] }>();
+  for (const p of wordRead(doc).paras) {
+    const parts = new Map<string, string>();
+    for (const { text, props } of textsIn(p.para.pieces)) {
+      const tag = langOf(props, "val") ?? "";
+      parts.set(tag, `${parts.get(tag) ?? ""}${text}`);
+    }
+    for (const [stated, text] of parts) {
+      tags.add(stated);
+      const spoken = stated === "" ? null : languageOfProse(text);
+      if (spoken === null || alike(spoken, baseOf(stated)) || unproofed.has(p.para.at)) continue;
+      const key = `${stated} ${NORDIC.has(spoken) ? "nordic" : spoken}`;
+      const all = by.get(key) ?? { stated, spoken, texts: [] };
+      all.texts.push(text.trim());
+      by.set(key, all);
+    }
+  }
+  const plain = [...by.values()].flatMap(({ stated, texts }): WrongPassages[] => {
+    const spoken = texts.length < PASSAGE ? null : spokenIn(texts.join(" "), baseOf(stated));
+    return spoken === null ? [] : [{ stated, spoken: [...tags].find((t) => baseOf(t) === spoken) ?? countried(spoken), texts }];
+  });
+  return plain.length === 0 || unmarked(doc) ? [] : plain;
 }
