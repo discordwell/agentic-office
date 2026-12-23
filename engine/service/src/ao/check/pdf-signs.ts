@@ -53,6 +53,16 @@ export function ticksLostAnew(doc: ObjectDoc): "encoded" | "absent" | null {
   return dictOf(resources)?.get("Font")?.t === "ref" ? "absent" : null;
 }
 
+/**
+ * The fonts a form lists in an object of its own, by name; null for a form with no such list. Drawing a field anew,
+ * Poppler finds the font of its words there or leaves them out; to a list written in /DR itself it adds one of its own
+ * (24.02 again).
+ */
+export function fontsListed(doc: ObjectDoc): ReadonlySet<string> | null {
+  const resources = at(doc, at(doc, catalogOf(doc), "AcroForm"), "DR");
+  return dictOf(resources)?.get("Font")?.t === "ref" ? new Set(dictOf(at(doc, resources, "Font"))?.keys() ?? []) : null;
+}
+
 /** Those a page's own print sets, for each page by its place in the file. */
 export const signsLostInPrint = (doc: ObjectDoc): Set<string>[] =>
   pageTree(doc).map((page) => (setsSigns(doc, page.resources) ? lostIn(doc, contentStreams(doc, page).map((s) => doc.decoded(s)), page.resources) : new Set()));

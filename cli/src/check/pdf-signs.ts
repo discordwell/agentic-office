@@ -1,7 +1,8 @@
-// Ticks and signs of a PDF that viewers built on Poppler, Evince and Okular among them, leave out, since the file
-// encodes their font as one of letters: PyMuPDF writes each tick it sets in a form's box so.
+// Ticks, signs and answers of a PDF that viewers built on Poppler, Evince and Okular among them, leave out, since the
+// file encodes their font as one of letters, as PyMuPDF writes each tick it sets in a form's box, or since the form does
+// not list it: PyMuPDF has a drop-down it fills name Helvetica as /Helv, whatever font it had.
 import type { FieldModel } from "@agentic-office/contracts";
-import { cut, fieldName, pageName, signsLostInPrint, signsLostOn, some, ticksLostAnew, type Finding, type PdfRead } from "@agentic-office/service/ao/check";
+import { answerOf, cut, fieldName, fontsListed, pageName, signsLostInPrint, signsLostOn, some, ticksLostAnew, type Finding, type PdfRead } from "@agentic-office/service/ao/check";
 import type { PdfLook } from "./parts.ts";
 
 /** Where a sign is lost: a field by its name, or a page's own print. */
@@ -45,8 +46,44 @@ function lostAnew(was: PdfRead | null, now: PdfRead): Finding[] {
   ];
 }
 
+/** An answer whose words such a viewer leaves out as it draws the form anew, and the font it asks for. */
+interface Unfonted {
+  readonly field: FieldModel;
+  readonly answer: string;
+  readonly font: string;
+}
+
+function unfonted({ doc, model }: PdfRead): Unfonted[] {
+  const listed = model.form?.needAppearances === true ? fontsListed(doc) : null;
+  if (listed === null) return [];
+  return (model.form?.fields ?? []).flatMap((field): Unfonted[] => {
+    const font = field.widgets.find((w) => w.visible === "yes")?.look.fontName ?? "";
+    const answer = field.kind === "checkbox" || field.kind === "radio" ? "" : answerOf(field);
+    return answer === "" || font === "" || listed.has(font) ? [] : [{ field, answer, font }];
+  });
+}
+
+/** The answers of a form that asks for its fields to be drawn anew, where those viewers find no font for their words in it. */
+function wordsLostAnew(was: PdfRead | null, now: PdfRead): Finding[] {
+  const keyOf = ({ field, answer }: Unfonted): string => `${field.fullName} ${answer}`;
+  const had = new Set(was === null ? [] : unfonted(was).map(keyOf));
+  const lost = unfonted(now).filter((u) => !had.has(keyOf(u)));
+  if (lost.length === 0) return [];
+  const one = lost.length === 1;
+  const fonts = some([...new Set(lost.map((u) => `/${u.font}`))]);
+  return [
+    {
+      key: `answers lost anew ${lost.map(keyOf).join("|")}`,
+      at: "the form",
+      seen: `${one ? "the answer" : `${lost.length} answers,`} in ${some([...new Set(lost.map(({ field }) => `"${cut(fieldName(field), 32)}"`))])}${one ? " does" : ", do"} not show in viewers built on Poppler, such as Evince and Okular: they draw this form anew (/NeedAppearances), and ${fonts}, which ${one ? "its" : "their"} /DA ${one ? "names" : "name"}, is not among its fonts`,
+      fix: `Put that font among the form's fonts (/AcroForm /DR /Font) under that name, or name in /DA the one that stood there`,
+      rank: 2,
+    },
+  ];
+}
+
 export function lostSigns({ was, now }: PdfLook): Finding[] {
-  return [...lostAnew(was, now), ...lostDrawn(was, now)];
+  return [...lostAnew(was, now), ...wordsLostAnew(was, now), ...lostDrawn(was, now)];
 }
 
 function lostDrawn(was: PdfRead | null, now: PdfRead): Finding[] {

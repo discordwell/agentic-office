@@ -77,3 +77,31 @@ it("names the ticks of a form drawn anew that has no font for them in a list of 
   for (const [more, apart] of [["", false], [" /ZaDb 6 0 R", true], [" /ZaDb 6 0 R", false]] as const) expect(await findings(form(more, apart), form("", true, false))).toEqual([]);
   expect(await findings(form("", true), form("", true))).toEqual([]);
 });
+
+/** A form that is drawn anew, with a drop-down whose words are set in the font `of`, and a list of fonts in an object of its own or within /DR. */
+function tide(chosen: string, of: string, { apart = true, redrawn = true, more = "" }: { readonly apart?: boolean; readonly redrawn?: boolean; readonly more?: string } = {}): string {
+  const own = `<< /F 5 0 R${more} >>`;
+  const look = "/Type /XObject /Sub#74ype /Form /BBox [0 0 90 14] /Resources << /Font << /F 5 0 R /Helv 5 0 R >> >>";
+  return written(
+    "Tide.pdf",
+    pdfBytes([
+      `<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [6 0 R]${redrawn ? " /NeedAppearances true" : ""} /DR << /Font ${apart ? "8 0 R" : own} >> >> >>`,
+      "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+      "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F 5 0 R >> >> /Annots [6 0 R] >>",
+      stream("", words(72, 100, "Tide")),
+      "<< /Type /Font /Sub#74ype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>",
+      `<< /Sub#74ype /Widget /P 3 0 R /FT /Ch /Ff 131072 /Opt [(Ebb) (Flood)] /T (tide) /TU (Tide) /V (${chosen}) /DA (/${of} 10 Tf 0 g) /Re#63t [160 686 250 700] /F 4 /AP << /N 7 0 R >> >>`,
+      stream(look, chosen === "" ? "" : `BT /${of} 10 Tf 2 3 Td (${chosen}) Tj ET`),
+      own,
+    ]),
+  );
+}
+
+it("names the answers of a form drawn anew whose font is not in the form's own list", async () => {
+  const blank = tide("", "F");
+  const lost = `- the form: the answer in "Tide" does not show in viewers built on Poppler, such as Evince and Okular: they draw this form anew (/NeedAppearances), and /Helv, which its /DA names, is not among its fonts. Put that font among the form's fonts (/AcroForm /DR /Font) under that name, or name in /DA the one that stood there.`;
+  expect(await findings(tide("Flood", "Helv"), blank)).toEqual([lost]);
+  // In the form's own font, with that font listed, in a list Poppler adds to, in a form not drawn anew, or as it stood.
+  for (const now of [tide("Flood", "F"), tide("Flood", "Helv", { more: " /Helv 5 0 R" }), tide("Flood", "Helv", { apart: false }), tide("Flood", "Helv", { redrawn: false })]) expect(await findings(now, blank)).toEqual([]);
+  expect(await findings(tide("Flood", "Helv"), tide("Flood", "Helv"))).toEqual([]);
+});
