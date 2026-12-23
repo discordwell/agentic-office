@@ -56,10 +56,17 @@ export async function changedSince(id: string, nameOf: (file: string) => string,
 
 const SaidSchema = z.record(z.string(), z.strictObject({ version: z.string(), said: z.array(z.string()) }));
 
+/** What is said of that as a turn ends, and of each document the lines, as the person left them, that it is said of. */
+export interface Lost {
+  readonly said: readonly string[];
+  readonly lines: ReadonlyMap<string, ReadonlySet<string>>;
+}
+
 /** What the person changed in a document before this request or the one before it, and the work since took out again. */
-export async function lostSince(id: string, reply: string, nameOf: (file: string) => string, env: NodeJS.ProcessEnv, start: number): Promise<string[]> {
+export async function lostSince(id: string, reply: string, nameOf: (file: string) => string, env: NodeJS.ProcessEnv, start: number): Promise<Lost> {
   const dir = copiesOf(id, env);
-  if (dir === null) return [];
+  const of = new Map<string, Set<string>>();
+  if (dir === null) return { said: [], lines: of };
   const limit = limitOf({ [LIMIT_VAR]: String(TURN_S) }, start);
   const changed = new Set(linesIn(join(dir, "changed")));
   const lines = ["hand", "hand.old"].map(async (d): Promise<string[]> => {
@@ -72,6 +79,7 @@ export async function lostSince(id: string, reply: string, nameOf: (file: string
         const said = had[file]?.said ?? [];
         const lost = (await inTime(() => handLost(left, by, file, env, limit), limit)) ?? [];
         had[file] = { version: versionAt(file), said: [...new Set([...said, ...lost.map((f) => f.key)])] };
+        of.set(file, new Set([...(of.get(file) ?? []), ...lost.flatMap((f) => f.lines ?? [])]));
         const fresh = lost.filter((f) => !said.includes(f.key) && !isTold(f, reply));
         return fresh.length === 0 ? [] : [`"${nameOf(file)}" against the file as the person left it:`, ...findingLines(fresh), `The file as they left it is ${by}.`];
       });
@@ -79,5 +87,5 @@ export async function lostSince(id: string, reply: string, nameOf: (file: string
     if (looked.length > 0) writeJson(record, had);
     return out;
   });
-  return (await Promise.all(lines)).flat();
+  return { said: (await Promise.all(lines)).flat(), lines: of };
 }

@@ -446,13 +446,14 @@ export function lostByHand<R>(kind: Lines<R>, a: R, b: R, c: R): Finding[] {
   const left = together(changesOf(kind, a, b).filter((c) => !isLook(c) || lost(c, last, often).length > 0));
   const all = left.flatMap((change) => {
     const at = change.k === "part" ? (change.now ?? change.was)?.name ?? "" : change.k === "thing" ? change.thing.home : change.k === "order" ? change.at : change.part.name;
-    return (isLook(change) ? [lookLost(change)] : lost(change, last, often)).map((seen) => ({ at, seen }));
+    const line = change.k === "cell" ? change.row.text : change.k === "line" ? (change.now?.text ?? "") : "";
+    return (isLook(change) ? [lookLost(change)] : lost(change, last, often)).map((seen) => ({ at, seen, line }));
   });
   return [...Map.groupBy(all, (x) => x.at)].map(([at, each]): Finding => {
     const texts = [...new Set(each.map((x) => x.seen))];
     const more = texts.length - NAMED;
     return {
-      ...{ key: `by hand ${at} ${texts.join("|")}`, at, rank: 1 },
+      ...{ key: `by hand ${at} ${texts.join("|")}`, at, rank: 1, lines: each.map((x) => x.line) },
       seen: `the person changed this after your last turn, and the file has it no more: ${texts.slice(0, NAMED).join("; ")}${more > 0 ? `; and ${more} more` : ""}`,
       fix: "Put it back, unless this request asked to change it",
     };

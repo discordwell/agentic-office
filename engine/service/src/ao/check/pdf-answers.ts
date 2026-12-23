@@ -5,9 +5,10 @@ import type { FieldModel } from "@agentic-office/contracts";
 import { refOf, type ObjectDoc } from "../../core/pdf/objects/index.ts";
 import { PAINTS, opsOf } from "../../core/pdf/form/widgets.ts";
 import { at } from "../../core/pdf/read/index.ts";
+import { answerLine } from "./lines.ts";
 import { lostBoxes } from "./pdf-answers-left.ts";
 import { answerOf, fieldName, type PdfRead } from "./pdf-things.ts";
-import { cut, some, type Finding } from "./things.ts";
+import { cut, some, type Emptied, type Finding } from "./things.ts";
 
 /** Fields with one and the same answer from which it is the form's own prompt, "Type here", which an empty one takes away. */
 const PROMPT = 3;
@@ -66,6 +67,24 @@ function promptsLeft(same: ReadonlyMap<string, readonly FieldModel[]>, now: Read
 const named = (fs: readonly FieldModel[]): string => some(fs.map((f) => `"${cut(fieldName(f), 32)}"`));
 const keyOf = (fs: readonly FieldModel[]): string => fs.map((f) => f.fullName).join("|");
 
+const emptiedIn = (f: FieldModel): Emptied => ({ field: f.fullName, name: fieldName(f), held: answerOf(f), line: answerLine(f) });
+/** The finding for the answers that a change took out of a form; none where it took none. */
+function emptiedSaid(emptied: readonly Emptied[]): Finding[] {
+  if (emptied.length === 0) return [];
+  const [is, it, was] = emptied.length === 1 ? ["is", "it", "it was"] : ["are", "them", "they were"];
+  return [{
+    key: `answers emptied ${emptied.map((e) => e.field).join("|")}`,
+    at: "the form",
+    seen: `${some(emptied.map((e) => `"${cut(e.name, 32)}"`))} ${is} empty, where the file held ${some(emptied.map((e) => `"${cut(e.held, 32)}"`))}`,
+    fix: `Say in your reply that ${was} emptied, or fill ${it} in where the request gives the answer`,
+    rank: 1,
+    emptied,
+  }];
+}
+/** What was found, less the answers whose loss is named already by the lines of the form, `told`, that they stood in. */
+export const lessTold = (found: readonly Finding[], told: ReadonlySet<string>): Finding[] =>
+  found.flatMap((f) => (f.emptied === undefined ? [f] : emptiedSaid(f.emptied.filter((e) => !told.has(e.line)))));
+
 export function answers(was: PdfRead | null, now: PdfRead): Finding[] {
   const had = new Map((was?.model.form?.fields ?? []).map((f) => [f.fullName, f] as const));
   // A field whose page or box was taken out answers nobody any more; what it still holds is named by itself.
@@ -81,21 +100,12 @@ export function answers(was: PdfRead | null, now: PdfRead): Finding[] {
     const old = had.get(f.fullName);
     return showsElse(now.doc, f) !== null && (was === null || old === undefined || answerOf(old) !== answerOf(f) || showsElse(was.doc, old) === null);
   });
-  const [it, was1] = emptied.length === 1 ? ["it", "it was"] : ["them", "they were"];
   const [first] = unshown;
   const shows = first === undefined ? "" : (showsElse(now.doc, first) ?? "");
   const what = shows === "" ? "nothing" : `"${cut(shows, 32)}"`;
   return [
     ...promptsLeft(same, new Map(fields.map((f) => [f.fullName, f]))),
-    ...(emptied.length === 0
-      ? []
-      : [{
-          key: `answers emptied ${keyOf(emptied)}`,
-          at: "the form",
-          seen: `${named(emptied)} ${emptied.length === 1 ? "is" : "are"} empty, where the file held ${some(emptied.map((f) => `"${cut(answerOf(had.get(f.fullName) ?? f), 32)}"`))}`,
-          fix: `Say in your reply that ${was1} emptied, or fill ${it} in where the request gives the answer`,
-          rank: 1 as const,
-        }]),
+    ...emptiedSaid(emptied.map((f) => emptiedIn(had.get(f.fullName) ?? f))),
     ...(first === undefined
       ? []
       : [{

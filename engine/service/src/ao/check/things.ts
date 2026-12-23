@@ -181,6 +181,18 @@ export interface Finding {
   readonly rank: 0 | 1 | 2 | 3;
   /** The figures of a total that does not work out: no fault where all of them were given so. */
   readonly figures?: readonly string[];
+  /** The answers of a form that it says are gone. */
+  readonly emptied?: readonly Emptied[];
+  /** The lines, as lines.ts reads them, of which it says that what a person wrote there is gone. */
+  readonly lines?: readonly string[];
+}
+
+/** An answer that a form held and holds no more: the field's own name in the file, what a person calls it, and its line as lines.ts reads it. */
+export interface Emptied {
+  readonly field: string;
+  readonly name: string;
+  readonly held: string;
+  readonly line: string;
 }
 
 /**

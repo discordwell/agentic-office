@@ -310,6 +310,26 @@ describe("what the person changes after a turn's end", () => {
     expect(stop().text).toMatch(/the table "Plot Rent North 265" .* is gone/u);
   }, SLOW);
 
+  it("is named once where the work then empties what they filled in of a form, and beside it only what they had not", () => {
+    const form = join(work, "Signup.pdf");
+    const fill = (...answers: readonly [phone: string, course: string, teacher: string]): void =>
+      writeFileSync(form, formOf(["Phone", "Course", "Teacher"].map((name, k) => ({ name, value: answers[k] ?? "", drawn: answers[k] ?? "" }))));
+    fill("", "", "");
+    request();
+    fill("555 010", "", "");
+    expect(stop()).toEqual(QUIET);
+    fill("555 010", "Bowls and mugs", "Ines Falk");
+    expect(request("Now the date.").text).toContain('"Course": "Bowls and mugs" is new');
+    fill("", "", "");
+    const said = stop().text.split("\n").filter((l) => l.startsWith("- "));
+    expect(said).toEqual([
+      expect.stringContaining('"Course": "Bowls and mugs" is not there; "Teacher": "Ines Falk" is not there. Put it back'),
+      expect.stringContaining('"Phone" is empty, where the file held "555 010". Say in your reply that it was emptied'),
+    ]);
+    fill("555 010", "", "");
+    expect(stop()).toEqual(QUIET);
+  }, SLOW);
+
   it("is not said of the work's own changes, of a turn that was broken off, nor where the file is as it was", () => {
     request();
     write(file, FIRST + DOGS + RENTS + LAST);

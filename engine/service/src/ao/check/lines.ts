@@ -269,6 +269,8 @@ export const wordLines: Lines<WordRead> = {
 const FORM = "the form";
 /** What a field asks for as its maker wrote it, where that is short, rather than the words that stand nearest to it. */
 const asks = (f: FieldModel): string => tidy(f.tooltip !== null && f.tooltip.length <= 60 ? f.tooltip : fieldName(f));
+/** The words of a field's line of the form: what it asks for, and its answer. */
+export const answerLine = (f: FieldModel): string => `${asks(f)} | ${answerOf(f)}`;
 export const pdfLines: Lines<PdfRead> = {
   part: "page",
   parts: ({ model }) => [
@@ -277,7 +279,7 @@ export const pdfLines: Lines<PdfRead> = {
       ...{ of: FORM, name: FORM, placed: [] },
       lines: (model.form?.fields ?? []).map((f): Line => {
         const [name, answer] = [asks(f), answerOf(f)];
-        return { text: `${name} | ${answer}`, said: `${name}: ${answer}`, cells: new Map([[0, written(name)], ...(answer === "" ? [] : [[1, written(answer)] as const])]), heads: NO_HEADS, row: null, noted: false, looks: [] };
+        return { text: answerLine(f), said: `${name}: ${answer}`, cells: new Map([[0, written(name)], ...(answer === "" ? [] : [[1, written(answer)] as const])]), heads: NO_HEADS, row: null, noted: false, looks: [] };
       }),
     },
   ],

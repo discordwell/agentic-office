@@ -8,7 +8,7 @@ import { extname, join } from "node:path";
 import { z } from "zod";
 import { versionAt } from "@agentic-office/host/door";
 import { pathsOf, readJson, writeJson } from "@agentic-office/host/state";
-import { isTold, listed, type Finding } from "@agentic-office/service/ao/check";
+import { isTold, lessTold, listed, type Finding } from "@agentic-office/service/ao/check";
 import { asClosed } from "../kept-undo.ts";
 import { limitOf, LIMIT_VAR, type Limit } from "../limit.ts";
 import { firstParts, type Parts } from "./apart.ts";
@@ -20,6 +20,7 @@ import { leftBeside } from "./left-beside.ts";
 import { Reader } from "./made-from.ts";
 import { PARTS, type Done } from "./parts.ts";
 import { findingLines } from "./say.ts";
+import type { Lost } from "./since-turn.ts";
 import { TurnEnd } from "./turn-end.ts";
 
 /** What the check may take of a turn's end, in seconds: a document, where AO_LIMIT_S sets nothing, and all of them, inside
@@ -97,8 +98,8 @@ function notLooked(name: string, { missed, olds }: Looked): string[] {
 }
 
 /** The documents of session `id`'s request that nobody has looked at as they are now, with what `end` is held for of each.
- *  `start`: performance.now() when the turn's end began. */
-export async function copiesDue(id: string, reply: string, nameOf: (file: string) => string, env: NodeJS.ProcessEnv, start: number, end: TurnEnd = new TurnEnd()): Promise<string[]> {
+ *  `start`: performance.now() when the turn's end began. `told`: the lines of each document whose loss is said already. */
+export async function copiesDue(id: string, reply: string, nameOf: (file: string) => string, env: NodeJS.ProcessEnv, start: number, end: TurnEnd = new TurnEnd(), told: Lost["lines"] = new Map()): Promise<string[]> {
   const dir = copiesOf(id, env);
   if (dir === null) return [];
   const [record, left] = [join(dir, "said.json"), new Set(linesIn(join(dir, "left")))];
@@ -112,7 +113,8 @@ export async function copiesDue(id: string, reply: string, nameOf: (file: string
     const looked = files.slice(i, i + TOGETHER).map(async (file): Promise<string[]> => {
       // A check that fails says so once, and is not tried again on the same bytes.
       const looked = await lookedAt(file, dir, kept, nameOf, reader, { ...env, CLAUDE_CODE_SESSION_ID: id }, turn).catch((): Looked => ({ found: [], missed: namesOf(file), olds: [] }));
-      const { found, missed, olds } = looked;
+      const { missed, olds } = looked;
+      const found = lessTold(looked.found, told.get(file) ?? new Set());
       const said = had[file]?.said ?? [];
       const fresh = found.filter((f) => !said.includes(f.key) && !isTold(f, reply));
       had[file] = { version: versionAt(file), said: [...new Set([...said, ...found.map((f) => f.key)])] };
