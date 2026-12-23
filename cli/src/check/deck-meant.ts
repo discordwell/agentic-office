@@ -64,6 +64,29 @@ function seen(front: Piece, back: Piece, ink: DrawnDeck["ink"]): boolean | null 
   return (card !== null && crosses(over, card)) || (frame !== null && crosses(under, frame));
 }
 
+/** As many alike, each at one place of a card of its own, are set so on purpose: a number on the corner of each. */
+const ALIKE = 3;
+const near = (a: number, b: number): boolean => Math.abs(a - b) <= EDGE;
+const isLike = (a: Piece, b: Piece): boolean => a.model.kind === b.model.kind && a.model.geometry === b.model.geometry;
+/** How far a piece stands from each corner of a card. */
+const cornersOf = ({ extent: { box: a } }: Piece, { extent: { box: b } }: Piece): (readonly [number, number])[] =>
+  [0, 1].flatMap((right) => [0, 1].map((foot) => [a.x - b.x - right * b.w, a.y - b.y - foot * b.h] as const));
+
+/** Whether a piece stands on the edge of a card, over none of its words, as others like it do on the edges of theirs. */
+function isPattern(front: Piece, back: Piece, all: readonly Piece[]): boolean {
+  if (letters(back).some((l) => meet(l, front.extent.box))) return false;
+  const own = cornersOf(front, back);
+  const alike = all.filter((p) => isLike(p, front) && near(p.extent.box.w, front.extent.box.w) && near(p.extent.box.h, front.extent.box.h));
+  const cards = all.filter((p) => isLike(p, back) && !alike.includes(p));
+  return own.some(([x, y], corner) => {
+    const on = cards.filter((c) => alike.some((p) => {
+      const [dx, dy] = cornersOf(p, c)[corner] ?? [Infinity, Infinity];
+      return near(dx, x) && near(dy, y);
+    }));
+    return on.length >= ALIKE;
+  });
+}
+
 const FRONT = /^(?:⚑ )?in front of .*?\{([a-z0-9]+)\}/u;
 const UNDER = /^(?:⚑ )?words under \{([a-z0-9]+)\}/u;
 const BAND = /past the foot of the band they are drawn on, \{([a-z0-9]+)\}/u;
@@ -76,7 +99,8 @@ const MEETS = /^(?:⚑ )?(?:in front of|words under|words over) |past the foot o
 function pairMeant(d: DrawnDeck, s: Slide, front: string, back: string): boolean {
   const [f, b] = [s.at.get(front), s.at.get(back)];
   if (f === undefined || b === undefined) return false;
-  return leaves(s.fit, f).every((x) => leaves(s.fit, b).every((y) => seen(x, y, d.ink) === false));
+  const all = leaves(s.fit, []);
+  return leaves(s.fit, f).every((x) => leaves(s.fit, b).every((y) => seen(x, y, d.ink) === false || isPattern(x, y, all)));
 }
 
 /** What a layout's shape fills of its box, as a wedge does in a corner; null where that is all of it, or not known. */

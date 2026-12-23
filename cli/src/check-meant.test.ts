@@ -49,6 +49,17 @@ describe("ao check on pieces that stand on one another", () => {
     expect(await on(3.3)).toEqual([expect.stringMatching(/^- slide 1, text box "Six, eight and ten": it runs over the rectangle "Morning"/u)]);
   });
 
+  it("leaves three discs alike, each at one corner of its own card, and names two, and three that hide the cards' words", async () => {
+    const discs = (n: number, x: number, y: number): Promise<string[]> =>
+      findings(deck([1, 5, 9].flatMap((left, k): GPiece[] => [
+        { ...card(`Card ${k + 1}`, 3, 2, "Six, eight and ten in the morning"), box: box(left, 3, 3, 2) },
+        ...(k < n ? [{ ...{ kind: "shape" as const, name: `Disc ${k + 1}`, geom: "ellipse" as const, fill: { rgb: "C55A11" }, box: box(left + x, 3 + y, 0.5, 0.5) }, body: { paras: [{ runs: [{ text: String(k + 1), size: 14, color: LIGHT }], align: "ctr" as const }], anchor: "ctr" as const } }] : []),
+      ])));
+    expect(await discs(3, 2.75, 1.75)).toEqual([]);
+    expect(await discs(2, 2.75, 1.75)).toEqual([expect.stringMatching(/^- slide 1, .*"1": it runs over the rectangle "Six, eight and ten in the morning"/u)]);
+    expect(await discs(3, 0.5, 0)).toEqual([expect.stringMatching(/^- slide 1, .*"1": it hides words of the rectangle "Six, eight and ten in the morning"/u)]);
+  });
+
   it("leaves cards that take one another's place by clicks, and names them where they are all seen at once", async () => {
     const cards = [card("First", 2, 1.5, "Before the bridge opened"), card("Then", 2, 1.5, "While it was mended")];
     expect(await findings(deck(cards, [{ piece: "First", by: "piece" }, { piece: "Then", by: "piece" }]))).toEqual([]);
