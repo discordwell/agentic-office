@@ -44,7 +44,7 @@ export async function changedSince(id: string, nameOf: (file: string) => string,
     const lines = k < FILES ? await inTime(() => handChanges(left, by, env, limit), limit) : null;
     const head = `"${nameOf(file)}" was changed after your last turn, by the person or a program of theirs`;
     if (lines === null) return [`${head}.`];
-    if (lines.length === 0) return isOtherwise(left, by) ? [`${head}, in something ao cannot name: look at it again before you go by it.`] : [];
+    if (lines.length === 0) return (await inTime(() => isOtherwise(left, by, env, limit), limit)) === true ? [`${head}, in something ao cannot name: look at it again before you go by it.`] : [];
     const list = lines.map((l) => `- ${l}`);
     if (list.length <= LINES) return [`${head}:`, ...list];
     const all = join(dir, "hand", `${k + 1}.txt`);

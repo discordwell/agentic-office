@@ -1,6 +1,6 @@
 // What somebody changed in a document between two versions of it, and what of that a third has not, for the hooks that
 // keep a document as a turn left it and as the next request found it.
-import { bookLines, changedByHand, deckLines, lostByHand, otherwise, pdfLines, pdfRead, putInSince, wordLines, wordRead, type Finding, type Lines } from "@agentic-office/service/ao/check";
+import { bookLines, changedByHand, deckLines, lostByHand, otherwise, pdfLines, pdfOtherwise, pdfRead, putInSince, wordLines, wordRead, type Finding, type Lines } from "@agentic-office/service/ao/check";
 import { DEFAULT_LIMITS, openPackage } from "@agentic-office/service/core";
 import type { Limit } from "../limit.ts";
 import { aoPorts } from "../ports.ts";
@@ -47,7 +47,17 @@ export const handChanges = (a: string, b: string, env: NodeJS.ProcessEnv, limit:
   readAll([a, b], env, limit, (kind, [was, now]) => (was === undefined || now === undefined ? [] : changedByHand(kind, was, now)));
 
 /** Whether `b` is otherwise than `a`, the same document before, in more than what a program's save changes: asked where handChanges sees nothing. */
-export function isOtherwise(a: string, b: string): boolean {
+export async function isOtherwise(a: string, b: string, env: NodeJS.ProcessEnv, limit: Limit): Promise<boolean> {
+  if (kindOf(a) === "pdf") {
+    const ports = aoPorts(env, null, limit);
+    try {
+      const engine = ports.of("pdf").pdfium;
+      const [was, now] = [await pdfRead(bytesOf(a), engine), await pdfRead(bytesOf(b), engine)];
+      return typeof was !== "string" && typeof now !== "string" && pdfOtherwise(was, now);
+    } finally {
+      await ports.close();
+    }
+  }
   const [x, y] = [a, b].map((file) => openPackage(bytesOf(file), DEFAULT_LIMITS, ["wordprocessing", "spreadsheet", "presentation"]));
   return x?.ok === true && y?.ok === true && otherwise(x.doc, y.doc) !== null;
 }

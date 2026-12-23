@@ -2,6 +2,7 @@
 export { errorTexts, type ErrorText } from "./error-texts.ts";
 export { changedByHand, isByHand, lostByHand } from "./by-hand.ts";
 export { otherwise } from "./otherwise.ts";
+export { pdfOtherwise } from "./pdf-otherwise.ts";
 export { putInSince } from "./own-made.ts";
 export { bookLines, deckLines, pdfLines, wordLines, type Lines } from "./lines.ts";
 export { bookAlone, bookChange, bookWorked, stuckCells, type BookChange } from "./book.ts";

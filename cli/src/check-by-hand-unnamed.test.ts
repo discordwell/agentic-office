@@ -8,11 +8,14 @@ import { handChanges, isOtherwise } from "./check/by-hand.ts";
 import { limitOf } from "./limit.ts";
 import { bookFile } from "./testing/books.ts";
 import { removeCopies, written } from "./testing/files.ts";
+import { pdfBytes, stream } from "./testing/pdf-bytes.ts";
 import { boxOf, smallDeck, titleOf } from "./testing/small-deck.ts";
 import { para } from "./testing/toc.ts";
 import { wordFile } from "./testing/word.ts";
 
 afterEach(removeCopies);
+
+const otherwise = (was: string, now: string): Promise<boolean> => isOtherwise(was, now, process.env, limitOf(process.env));
 
 /** The file at `path` in a folder of its own, each part's text passed through `edit`. */
 function through(path: string, edit: (xml: string, part: string) => string): string {
@@ -48,12 +51,12 @@ it.each<[what: string, files: () => [was: string, now: string]]>([
   ["a page's margin", () => [letter(1440), letter(2880)]],
   ["a slide that goes on by itself", () => [deck(""), deck('<p:transition advTm="5000"/>')]],
   ["the rows that stay in sight", () => [book(1), book(2)]],
-])("tells %s from a save, whichever program wrote it", (_, files) => {
+])("tells %s from a save, whichever program wrote it", async (_, files) => {
   const [was, now] = files();
-  expect(isOtherwise(was, now)).toBe(true);
-  expect(isOtherwise(was, savedAgain(now))).toBe(true);
-  expect(isOtherwise(was, savedAgain(was))).toBe(false);
-  expect(isOtherwise(savedAgain(was), was)).toBe(false);
+  expect(await otherwise(was, now)).toBe(true);
+  expect(await otherwise(was, savedAgain(now))).toBe(true);
+  expect(await otherwise(was, savedAgain(was))).toBe(false);
+  expect(await otherwise(savedAgain(was), was)).toBe(false);
 });
 
 it("says nothing of what another program only writes otherwise: a link's own blue, FALSE() for FALSE, a fill that the shape's style gives", async () => {
@@ -73,4 +76,23 @@ it("says nothing of what another program only writes otherwise: a link's own blu
   const pairs = [[linked("0563C1", "FALSE"), linked("0000FF", "FALSE()")], [sign(""), sign('<a:solidFill><a:srgbClr val="1F6F8B"/></a:solidFill>')]] as const;
   for (const [was, now] of pairs) expect(await handChanges(was, now, process.env, limitOf(process.env))).toEqual([]);
   expect(await handChanges(sign(""), sign('<a:solidFill><a:srgbClr val="B8432F"/></a:solidFill>'), process.env, limitOf(process.env))).toEqual(['slide 1 "Sheds": "Mind the crane" is filled #B8432F now']);
+});
+
+it("tells a shape drawn on a PDF's page from a save that writes the same page otherwise", async () => {
+  const plan = (body: string, look = ""): string =>
+    written(
+      "Towpath.pdf",
+      pdfBytes([
+        "<< /Type /Catalog /Pages 2 0 R >>",
+        "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+        `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] ${look} /Contents 4 0 R /Resources << /Font << /F 5 0 R >> >> >>`,
+        stream("", body),
+        "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+      ]),
+    );
+  const words = "BT /F 11 Tf 72 700 Td (The towpath is closed in March.) Tj ET";
+  const was = plan(words);
+  expect(await otherwise(was, plan(`q ${words} Q`, "/CropBox [0 0 612 792] /Rotate 0"))).toBe(false);
+  expect(await otherwise(was, plan(`${words} 0.9 0.2 0.1 rg 72 600 120 40 re f`))).toBe(true);
+  expect(await otherwise(was, plan(words, "/CropBox [40 40 572 752]"))).toBe(true);
 });
