@@ -4,10 +4,11 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { afterEach, expect, it } from "vitest";
 import { XSheet } from "@agentic-office/bench/generator/xlsx";
 import { DEFAULT_LIMITS, openPackage, packageParts, partXml, replaceParts, savePackage } from "@agentic-office/service/core";
-import { isOtherwise } from "./check/by-hand.ts";
+import { handChanges, isOtherwise } from "./check/by-hand.ts";
+import { limitOf } from "./limit.ts";
 import { bookFile } from "./testing/books.ts";
 import { removeCopies, written } from "./testing/files.ts";
-import { smallDeck, titleOf } from "./testing/small-deck.ts";
+import { boxOf, smallDeck, titleOf } from "./testing/small-deck.ts";
 import { para } from "./testing/toc.ts";
 import { wordFile } from "./testing/word.ts";
 
@@ -53,4 +54,23 @@ it.each<[what: string, files: () => [was: string, now: string]]>([
   expect(isOtherwise(was, savedAgain(now))).toBe(true);
   expect(isOtherwise(was, savedAgain(was))).toBe(false);
   expect(isOtherwise(savedAgain(was), was)).toBe(false);
+});
+
+it("says nothing of what another program only writes otherwise: a link's own blue, FALSE() for FALSE, a fill that the shape's style gives", async () => {
+  const linked = (color: string, no: string): string => {
+    const s = new XSheet("Berths");
+    s.line(1, 1, [{ v: "Berth" }, { v: "Boat" }]);
+    s.line(2, 1, [{ v: "A1", s: { font: { color } } }, { f: `VLOOKUP("A1",A1:B1,2,${no})`, v: "Tern" }]);
+    return through(bookFile("Berths.xlsx", [s]), (xml, part) => (part.endsWith("sheet1.xml") ? xml.replace("</sheetData>", '</sheetData><hyperlinks><hyperlink ref="A2" location="Berths!B2"/></hyperlinks>') : xml));
+  };
+  const sign = (own: string): string =>
+    through(written("Yard.pptx", smallDeck("Yard", [{ layout: "Title Only", pieces: [titleOf("Sheds"), boxOf("Sign", 3, "Mind the crane")] }])), (xml, part) => {
+      if (!part.endsWith("slide1.xml")) return xml;
+      const [open = "", sheds = ""] = xml.split(/(?=<p:sp>(?:(?!<p:sp>).)*name="Sign")/su);
+      const styled = '<p:style><a:lnRef idx="0"><a:srgbClr val="1F6F8B"/></a:lnRef><a:fillRef idx="1"><a:srgbClr val="1F6F8B"/></a:fillRef><a:effectRef idx="0"><a:srgbClr val="1F6F8B"/></a:effectRef><a:fontRef idx="minor"/></p:style>';
+      return `${open}${sheds.replace(/<a:noFill\/>/u, "").replace("</a:prstGeom>", `</a:prstGeom>${own}`).replace("<p:txBody>", `${styled}<p:txBody>`)}`;
+    });
+  const pairs = [[linked("0563C1", "FALSE"), linked("0000FF", "FALSE()")], [sign(""), sign('<a:solidFill><a:srgbClr val="1F6F8B"/></a:solidFill>')]] as const;
+  for (const [was, now] of pairs) expect(await handChanges(was, now, process.env, limitOf(process.env))).toEqual([]);
+  expect(await handChanges(sign(""), sign('<a:solidFill><a:srgbClr val="B8432F"/></a:solidFill>'), process.env, limitOf(process.env))).toEqual(['slide 1 "Sheds": "Mind the crane" is filled #B8432F now']);
 });

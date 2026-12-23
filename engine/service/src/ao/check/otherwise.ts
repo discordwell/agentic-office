@@ -92,8 +92,8 @@ const HANDED_ON: readonly HandedOn[] = [
   { part: /^workbook$/u, counted: /^(?:sheet@(?:name|state)|definedName@name)$/u, valued: /^$/u },
   {
     part: /^sheet$/u,
-    counted: /^(?:row@hidden|mergeCell@ref|pane@(?:[xy]Split|state)|cfRule@type|formula1?|dataValidation@(?:type|sqref)|pageSetup@orientation|col@hidden|tabColor@rgb)$/u,
-    valued: /^(?:autoFilter@ref|pageMargins@(?:top|bottom|left|right))$/u,
+    counted: /^(?:row@hidden|mergeCell@ref|pane@(?:[xy]Split|state)|pageSetup@orientation|col@hidden|tabColor@rgb)$/u,
+    valued: /^(?:cfRule@type|formula1?|dataValidation@(?:type|sqref)|autoFilter@ref|pageMargins@(?:top|bottom|left|right))$/u,
   },
   { part: /^comments$/u, counted: /^(?:comment|comment@ref|comment@author|t)$/u, valued: /^$/u },
 ];

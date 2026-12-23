@@ -112,11 +112,12 @@ const ROWS = 20_000;
 /** A column's width of one letter, in points. */
 const LETTER = 5.25;
 
-function cellLooks(c: CellModel, { model }: BookRead, shown: string): Looks {
+function cellLooks(c: CellModel, { model }: BookRead, shown: string, linked: boolean): Looks {
   const is = model.styles.classOf(c.xf);
   if (is === undefined) return [];
   const { font, fill } = is;
-  const ink = font.color === null || font.color === "000000" ? [] : [`in #${font.color}`];
+  // Each program gives the words of a link a blue of its own.
+  const ink = linked || font.color === null || font.color === "000000" ? [] : [`in #${font.color}`];
   return [{ text: "", marks: [...(font.bold ? ["bold"] : []), ...(font.italic ? ["italic"] : []), ...ink, ...(fill === null || fill === "FFFFFF" ? [] : [`filled #${fill}`]), ...(c.input.kind === "number" ? [`shown as ${shown}`] : [])] }];
 }
 const columnsOn = (s: SheetModel): Placed[] => {
@@ -130,14 +131,15 @@ const columnsOn = (s: SheetModel): Placed[] => {
 function sheetLines(s: SheetModel, read: BookRead): Line[] {
   const { model } = read;
   const heads = new Map<number, string>();
+  const linked = ({ at: { row, col } }: CellModel): boolean => s.hyperlinks.some(({ at: h }) => h.top <= row && row <= h.bottom && h.left <= col && col <= h.right);
   return s.cells.rowNumbers().slice(0, ROWS).flatMap((r): Line[] => {
     const cells = s.cells.row(r).flatMap((c) => {
       const held = heldBy(c);
       if (held === null) return [];
-      const formula = c.formula === null ? null : `=${c.formula.stored.replace(/_xlfn\.|_xlws\./gu, "")}`;
+      const formula = c.formula === null ? null : `=${c.formula.stored.replace(/_xlfn\.|_xlws\./gu, "").replace(/\b(TRUE|FALSE)\(\)/giu, "$1")}`;
       const key = formula !== null ? formula.replace(/\s/gu, "") : typeof held === "number" ? String(Number(held.toPrecision(12))) : typeof held === "object" && "text" in held ? tidy(held.text) : String(held);
       const shown = tidy(shownText(c, model).shown) || (formula ?? key);
-      return key === "" ? [] : [[c.at.col, { key, shown, formula, at: formatA1({ top: r, bottom: r, left: c.at.col, right: c.at.col }, null), looks: cellLooks(c, read, shown) }] as const];
+      return key === "" ? [] : [[c.at.col, { key, shown, formula, at: formatA1({ top: r, bottom: r, left: c.at.col, right: c.at.col }, null), looks: cellLooks(c, read, shown, linked(c)) }] as const];
     });
     if (cells.length === 0) return [];
     const [typed, said] = [cells.filter(([, c]) => c.formula === null), cells].map((cs) => cs.map(([, c]) => c.shown).join(" | "));
@@ -198,7 +200,8 @@ function piecesOn(deck: DeckModel, slide: SlideModel): Placed[] {
     // A box of words and a table are as high as a program sets their words.
     const sized = p.table === null && words === "";
     const colours = colorsOf(deck, slide);
-    const fill = { text: "", marks: typeof p.fill === "string" || colours === null ? [] : [`filled #${drawColor(p.fill, colours).rgb}`] };
+    const painted = p.fill === "inherited" ? (p.style?.fill ?? null) : p.fill;
+    const fill = { text: "", marks: painted === null || typeof painted === "string" || colours === null ? [] : [`filled #${drawColor(painted, colours).rgb}`] };
     return [{ ...{ id: `${p.name} ${n}`, words, said: words === "" ? `"${p.name}"` : `"${cut(words, 40)}"` }, looks: [...(p.text === null ? [] : runLooks(deck, slide, p.text, { piece: [k] })), fill], box: sized ? [x / EMU, y / EMU, w / EMU, h / EMU] : [x / EMU, y / EMU, 1, 1] }];
   });
 }
