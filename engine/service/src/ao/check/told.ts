@@ -45,6 +45,7 @@ const TOLD: readonly (readonly [string, (rest: string, reply: string) => boolean
   ["by hand gone ", saysDone],
   ["notes left ", (_, reply) => saysOf(["speaker notes"], new RegExp(`${WENT.source}|\\bleft (?:behind|out)\\b`, "iu"), reply)],
   ["not joined in ", (words, reply) => reply.toLowerCase().includes(words.toLowerCase())],
+  ["typed totals ", (_, reply) => /\b(?:typed|fixed|static|plain|hard-?coded) (?:\w+ ){0,2}(?:numbers?|values?|figures?|totals?)\b/iu.test(reply)],
   ["still open ", saysOpen],
   ["prompt ", (words, reply) => reply.includes(words)],
   ["answers prompt ", (words, reply) => reply.includes(words)],
