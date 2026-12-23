@@ -33,6 +33,7 @@ import { slidesOf } from "./drawn-slide.ts";
 import { bytesOf } from "./kinds.ts";
 import { foundBy, once, type DeckLook, type Finder, type Part } from "./parts.ts";
 import { unread } from "./say.ts";
+import { smallStartsInDeck } from "./small-starts.ts";
 
 /** Slides as a person counts them, for the folder's files that a text names by their lines. */
 const bySlide = (text: string): string => text.replace(/slides\/0*(\d+)-\w+\.md(?: lines? \d+)?/gu, "slide $1").replace(/deck\.md(?: lines? \d+)?/gu, "the deck");
@@ -82,7 +83,7 @@ function ownNow(old: Uint8Array, bytes: Uint8Array, found: readonly Finding[]): 
 }
 
 /** The finders in files of their own, a line each. */
-const FINDERS: readonly Finder<DeckLook>[] = [...SHOWN, narrowLayouts, scaledTwice, flatPlaces, twoMarks, hanging, deckCharts, chartAlts, chartTold, chartNames, wordsLost, nextTold, slidesLeft, deckMarkup, stretchedPictures];
+const FINDERS: readonly Finder<DeckLook>[] = [...SHOWN, narrowLayouts, scaledTwice, flatPlaces, twoMarks, hanging, deckCharts, chartAlts, chartTold, chartNames, wordsLost, nextTold, slidesLeft, deckMarkup, stretchedPictures, smallStartsInDeck];
 
 /** The faults a laid-out deck shows, less the places that it leaves empty as the deck it was, or one that was given, does. */
 function shownFaults(shown: DeckLaid, was: DeckRead | null, env: NodeJS.ProcessEnv): Finding[] {

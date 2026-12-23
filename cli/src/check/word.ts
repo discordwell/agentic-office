@@ -25,6 +25,7 @@ import { oldStopFindings } from "./word-old-stops.ts";
 import { pictureFindings } from "./word-pictures.ts";
 import { plainContentsFindings } from "./word-plain-contents.ts";
 import { softHyphenFindings } from "./word-soft-hyphens.ts";
+import { smallStartsInWord } from "./small-starts.ts";
 import { struckCommentFindings } from "./word-struck-comments.ts";
 import { tableFindings } from "./word-tables.ts";
 import { typedPageFindings } from "./word-typed-page.ts";
@@ -51,6 +52,7 @@ const FINDERS: readonly Finder<WordLook>[] = [
   softHyphenFindings,
   struckCommentFindings,
   oldStopFindings,
+  smallStartsInWord,
   wordsSigned,
 ];
 

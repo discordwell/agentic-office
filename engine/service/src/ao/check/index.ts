@@ -53,3 +53,4 @@ export { numberSizes } from "./word-number-size.ts";
 export { evenGrids, type EvenGrid } from "./word-grid.ts";
 export { hiddenComments } from "./word-struck-comments.ts";
 export { oldStops, type OldStop } from "./word-old-stops.ts";
+export { deckProse, smallStarts, wordProse, type SmallStart } from "./small-starts.ts";
