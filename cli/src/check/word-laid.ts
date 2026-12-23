@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { copyFolder } from "@agentic-office/host/copy-folder";
 import { newHost, openTurn } from "@agentic-office/host/session";
 import { pathsOf, type Paths } from "@agentic-office/host/state";
-import { newFaults, pagedContents, recordsAnew, wordStops, type Finding } from "@agentic-office/service/ao/check";
+import { newFaults, ownPages, pagedContents, recordsAnew, wordStops, type Finding } from "@agentic-office/service/ao/check";
 import { DEFAULT_LIMITS, docxStarter, openPackage } from "@agentic-office/service/core";
 import { marginLines } from "../drawn-words.ts";
 import { isFull } from "../full-page.ts";
@@ -24,6 +24,7 @@ import { emptyColumn } from "./word-columns.ts";
 import { cutLabels, cutNumbers, cutSaid, cutSigns } from "./word-cut-numbers.ts";
 import { cutWords, cutWordsSaid, wordsNamed } from "./word-cut-words.ts";
 import { listedAstray, listedSaid } from "./word-listed.ts";
+import { asWordEnds } from "./word-own-ends.ts";
 import { emptyPages, newNotes, pageSaid, pagesSaid, ruledEnd } from "./word-said.ts";
 
 interface Drawn {
@@ -87,6 +88,15 @@ function redlined(old: Uint8Array | null, bytes: Uint8Array): boolean {
   return now?.ok === true && recordsAnew(was?.ok === true ? was.doc : null, now.doc);
 }
 
+/** A page of a few lines is one thing, however many of them it is. */
+const onePerPage = (notes: readonly PageNote[]): PageNote[] => notes.filter((n, k) => notes.findIndex((x) => x.page === n.page) === k);
+
+/** The words Word's own pages of the file start with, as it last laid it out. */
+function startsIn(bytes: Uint8Array): string[] {
+  const r = openPackage(bytes, DEFAULT_LIMITS);
+  return r.ok ? ownPages(r.doc) : [];
+}
+
 /** What the pages show now and did not show then; null where they were not drawn within the limit. */
 export async function wordPages(old: Uint8Array | null, bytes: Uint8Array, env: NodeJS.ProcessEnv, limit: Limit): Promise<Finding[] | null> {
   const dir = copyFolder("ao-check-");
@@ -97,6 +107,8 @@ export async function wordPages(old: Uint8Array | null, bytes: Uint8Array, env: 
     if (redlined(old, bytes)) return [];
     const { laid } = now;
     const notes = notesOf(laid);
+    const starts = old === null ? startsIn(bytes) : [];
+    if (starts.length > 0) return pagesSaid(onePerPage(asWordEnds(notes, laid, starts)), laid);
     const spill = spillNote(laid);
     const feet = old === null ? [] : await pushedFeet(now.p, old, now.by, env, limit);
     const paged = (b: Uint8Array, l: Laid): ReturnType<typeof listedAstray> => {
@@ -114,11 +126,9 @@ export async function wordPages(old: Uint8Array | null, bytes: Uint8Array, env: 
     const grown = spill !== null && !parted && was !== "none" && was.laid.pages.length === 1 ? [spill] : [];
     const made = [...notes, ...grown];
     const fresh = (was === "none" ? made : newNotes(made, laid, notesOf(was.laid), was.laid)).filter((n) => !feet.some((f) => f.page === n.page));
-    // A page of a few lines is one thing, however many of them it is.
-    const each = fresh.filter((n, k) => fresh.findIndex((x) => x.page === n.page) === k);
     const listed = listedSaid(astray, old === null || was === "none" ? null : paged(old, was.laid));
     const before = was === "none" ? null : was.laid;
-    return [...listed, ...cutSaid(laid, before), ...cutWordsSaid(laid, before, wordsNamed(laid.lines, wideIn(bytes))), ...pushed, ...pagesSaid(each, laid)];
+    return [...listed, ...cutSaid(laid, before), ...cutWordsSaid(laid, before, wordsNamed(laid.lines, wideIn(bytes))), ...pushed, ...pagesSaid(onePerPage(fresh), laid)];
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

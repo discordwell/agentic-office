@@ -44,6 +44,7 @@ export { markupIn } from "./word-markup.ts";
 export { oddPictures, type OddPicture } from "./word-pictures.ts";
 export { wrongLanguage } from "./word-language.ts";
 export { typedPage } from "./word-typed-page.ts";
+export { ownPages } from "./word-own-pages.ts";
 export { softHyphenated } from "./word-soft-hyphens.ts";
 export { columnTops } from "./word-column-tops.ts";
 export { numberSizes } from "./word-number-size.ts";

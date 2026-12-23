@@ -50,6 +50,18 @@ describe("ao check on a Word file's pages", () => {
     expect(await findings(now, lettings(para("Terms.")), [listed.map(([, h, n]) => `${h} ${n}`), ...heads.map((h) => [h, "Terms of it."])])).toEqual([]);
   });
 
+  it("names a page that holds a few lines in a file Word laid out only where Word starts the page there too, with no older file", async () => {
+    const [mark, text] = ["<w:lastRenderedPageBreak/>", "Each gate is painted in May."];
+    const gates = (onto: string): string =>
+      lettings(para("The gates are ours.") + para(text).replace("<w:t ", `${onto}<w:t `) + para("The paint is green.").replace("<w:t ", `${onto === "" ? mark : ""}<w:t `));
+    const alone = async (file: string): Promise<string[]> => {
+      const { text: said } = await runAo(["check", file], drawingInTurn([textPdf([["The gates are ours."], [text, "The paint is green."]])]));
+      return said.split("\n").filter((l) => l.startsWith("- "));
+    };
+    expect(await alone(gates(mark))).toEqual([expect.stringContaining('page 2, the last, as LibreOffice ends the pages: it holds only 2 lines, from "Each gate is painted in May."')]);
+    expect(await alone(gates(""))).toEqual([]);
+  });
+
   it("names a word that a column cuts in two on the drawn page, and not two words of the file under each other", async () => {
     const cell = (text: string): string => `<w:tc><w:tcPr><w:tcW w:w="900" w:type="dxa"/></w:tcPr>${para(text)}</w:tc>`;
     const rota = (...names: string[]): string =>
