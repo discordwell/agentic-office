@@ -47,3 +47,10 @@ it("says nothing where the numbers and pages were carried on, or did not agree b
   const astray = OLD.map((h, k): [string, number] => [h.replace(/^\d/u, String(k + 4)), k + 9]);
   expect(await said(guide(astray, NEW), guide(astray, OLD))).toEqual([]);
 });
+
+it("says nothing of a step of a list that is read as a heading only since the lines under it moved", async () => {
+  const lines = [0, 1, 2, 3].map((n) => words(72, 90 + 14 * n, "The gate is shut at dusk, and the last one out hangs the key on its hook."));
+  const step = (gap: number): string[] => [words(90, 300, "3. Count the lamps in the store, and write the number", "B 10"), words(90, 300 + gap, "beside the day, so that a lamp that is lent is missed.")];
+  const steps = (gap: number): Uint8Array => drawnPdf(OLD.map((h, k) => [words(72, 60, h, "B 10"), ...lines, ...(k === 1 ? step(gap) : [])]));
+  expect(await said(steps(40), steps(14))).toEqual([]);
+});

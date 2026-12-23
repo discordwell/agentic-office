@@ -2,7 +2,7 @@
 // list written anew: an entry with another number than its heading, one that gives a page its heading is not on, one
 // whose link opens another page or that lost its link, and two sections of one number. Nothing is said of what
 // disagreed before, or of a file whose numbers start again.
-import { cut, facesApart, sectionsOf, some, type Entry, type Finding, type Heading, type Numbers, type Sections } from "@agentic-office/service/ao/check";
+import { cut, facesApart, pagesNow, sectionsOf, some, type Entry, type Finding, type Heading, type Numbers, type PdfRead, type Sections } from "@agentic-office/service/ao/check";
 import type { PdfLook } from "./parts.ts";
 
 /** The share of the old file's entries that must agree with its pages for the two to be read as one thing. */
@@ -54,8 +54,34 @@ function unlinked(was: Sections, now: Sections): Entry[] {
   return olds.length >= RUN && olds.every((e) => e.opens !== null) && 2 * bare.length < all.length ? bare : [];
 }
 
+/** Whether a page prints the words of a heading, its number before them where `numbered`. */
+type Prints = (page: number, h: Heading, numbered: boolean) => boolean;
+const letters = (t: string): string => t.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
+function printsOf({ model }: PdfRead): Prints {
+  const pages = model.pages.map((p) => letters(p.lines.map((l) => l.text).join("")));
+  return (page, h, numbered) => pages[page]?.includes(letters(numbered ? h.text : h.key)) === true;
+}
+
+/**
+ * The entries now, but one that names a line read as a heading only since, whose words stood on that page before, while
+ * they still stand on the page the entry was right about and leads to: which of the two is the heading is the reading's change.
+ */
+function steady(was: PdfRead, now: PdfRead, old: Sections, own: Sections): Sections {
+  const pairs = [...pagesNow(was.model, now.model).to].map(([a, b]) => [was.model.pages.indexOf(a), now.model.pages.indexOf(b)] as const);
+  const [to, from] = [new Map(pairs), new Map(pairs.map(([a, b]) => [b, a] as const))];
+  const [had, has] = [printsOf(was), printsOf(now)];
+  const before = new Map(old.entries.map((e) => [idOf(e), e] as const));
+  const entries = own.entries.map((e): Entry => {
+    const one = before.get(idOf(e));
+    const [home, stood] = [to.get(one?.of?.page ?? one?.opens ?? -1), from.get(e.of?.page ?? -1)];
+    if (one === undefined || e.of === null || home === undefined || stood === undefined || home === e.of.page || (e.opens !== home && (e.says === null || own.numbers.of(home) !== e.says))) return e;
+    return had(stood, e.of, false) && has(home, e.of, false) ? { ...e, of: one.of === null ? null : { ...one.of, page: home } } : e;
+  });
+  return { ...own, entries };
+}
+
 /** Two sections side by side, headed in one face, that have one number, in a file that counted its sections on. */
-function twice(was: Sections, now: Sections): [Heading, Heading][] {
+function twice(was: Sections, now: Sections, stood: (h: Heading) => boolean): [Heading, Heading][] {
   const at = (s: Sections, d: number): Heading[] => s.headings.filter((h) => h.number !== "" && h.number.split(".").length === d);
   return [1, 2, 3].flatMap((d) => {
     const old = at(was, d).map((h) => h.number);
@@ -63,7 +89,7 @@ function twice(was: Sections, now: Sections): [Heading, Heading][] {
     if (old.length < RUN || new Set(old).size < old.length || !counts) return [];
     return at(now, d).flatMap((h, k, all): [Heading, Heading][] => {
       const before = all[k - 1];
-      return before !== undefined && before.number === h.number && before.key !== h.key && !facesApart(before.font, h.font) ? [[before, h]] : [];
+      return before !== undefined && before.number === h.number && before.key !== h.key && !facesApart(before.font, h.font) && !(stood(before) && stood(h)) ? [[before, h]] : [];
     });
   });
 }
@@ -120,7 +146,9 @@ function byList(es: readonly Entry[]): [number | null, Entry[]][] {
 
 export function contentsApart({ was, now }: PdfLook): Finding[] {
   if (was === null) return [];
-  const [old, own] = [sectionsOf(was), sectionsOf(now)];
+  const old = sectionsOf(was);
+  const own = steady(was, now, old, sectionsOf(now));
+  const had = printsOf(was);
   const before: Read = { sections: old, numbers: old.numbers };
   const after: Read = { sections: own, numbers: own.numbers.printed ? own.numbers : old.numbers };
   const LINK: Fault = {
@@ -130,7 +158,8 @@ export function contentsApart({ was, now }: PdfLook): Finding[] {
       return to !== null && to !== e.opens;
     },
   };
-  const pairs = twice(old, own);
+  // Two that both stood there before are one heading and a step of a list, read as two only since.
+  const pairs = twice(old, own, (h) => was.model.pages.some((_, k) => had(k, h, true)));
   const numbers = newFaults(before, after, NUMBER);
   const said = new Set(numbers.map((e) => e.of));
   return [
