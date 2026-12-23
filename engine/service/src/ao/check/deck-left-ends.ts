@@ -1,6 +1,6 @@
 // Lines joined to a shape that a script has moved, and that still end where it stood. PowerPoint draws a line as the
-// file stores it until somebody moves one of its shapes; LibreOffice leads it to the shape as it opens the file, so its
-// pages show nothing of this.
+// file stores it, joined or not; LibreOffice leads it to the shape as it opens the file, so its pages show nothing of
+// this.
 import { joinedOn, seenBox, siteOf, sitesOf, stoodOf, type Joined, type Point, type Stood, type Tie } from "../../core/connect/index.ts";
 import type { DeckModel, SlideModel } from "../../core/pml/index.ts";
 import { pieceWords, slideName } from "./deck-things.ts";
@@ -64,7 +64,7 @@ export function leftEnds(now: DeckModel, before: (s: SlideModel) => SlideModel |
     return [{
       key: `left ends ${slideName(now, s)}`,
       at: slideName(now, s),
-      seen: `${lines === 1 ? "the line" : `${lines} lines`} joined to ${some(names)} ${lines === 1 ? "does" : "do"} not reach ${names.length === 1 ? "it" : "them"}, by ${far.toFixed(1)} in${fresh.length === 1 ? "" : " at most"}: PowerPoint draws a line where the file stores it until somebody moves its shape. LibreOffice leads it to the shape, so its pages do not show this`,
+      seen: `${lines === 1 ? "the line" : `${lines} lines`} joined to ${some(names)} ${lines === 1 ? "does" : "do"} not reach ${names.length === 1 ? "it" : "them"}, by ${far.toFixed(1)} in${fresh.length === 1 ? "" : " at most"}: PowerPoint draws a line where the file stores it. LibreOffice leads it to the shape, so its pages do not show this`,
       fix: `Lead ${lines === 1 ? "it" : "each"} to where its shape stands now (${how})`,
       rank: 1 as const,
     }];

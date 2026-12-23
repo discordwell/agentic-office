@@ -32,7 +32,7 @@ const chart = (wring: number, led: number, more: readonly GPiece[] = [], drawn: 
 
 it("names the line that still ends where its shape stood", async () => {
   expect(await findings([chart(4, 2)], [chart(2, 2)])).toEqual([
-    '- slide 1 "From vat to line": the line joined to "Wring" does not reach it, by 2.0 in: PowerPoint draws a line where the file stores it until somebody moves its shape. LibreOffice leads it to the shape, so its pages do not show this. Lead it to where its shape stands now (python-pptx: call begin_connect(shape, side) or end_connect(shape, side) on it again, which moves that end; side 0 is the top, 1 the left, 2 the bottom, 3 the right).',
+    '- slide 1 "From vat to line": the line joined to "Wring" does not reach it, by 2.0 in: PowerPoint draws a line where the file stores it. LibreOffice leads it to the shape, so its pages do not show this. Lead it to where its shape stands now (python-pptx: call begin_connect(shape, side) or end_connect(shape, side) on it again, which moves that end; side 0 is the top, 1 the left, 2 the bottom, 3 the right).',
   ]);
 });
 
