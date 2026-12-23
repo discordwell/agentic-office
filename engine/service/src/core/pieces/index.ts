@@ -27,7 +27,7 @@ export { bodyWays } from "./body-ways.ts";
 export { cellSize, smallerInTable, sizedRuns } from "./text-sizes.ts";
 export { columnWidths, type Measured } from "./columns.ts";
 export * from "./thresholds.ts";
-export { footersOn, showsPlace } from "./footers-on.ts";
+export { footersOn, isTitleLayout, showsPlace } from "./footers-on.ts";
 export { loneColours, type LoneColour } from "./lone-colours.ts";
 export { masterPieces, type MasterPiece } from "./master-pieces.ts";
 export { drawnPictures, type DrawnPicture, type PicturePlace } from "./drawn-pictures.ts";

@@ -25,6 +25,7 @@ export {
 } from "./fixture.ts";
 export { findDeck, PPTX_MATRIX, PPTX_SAMPLES, type MatrixDeck } from "./matrix.ts";
 export { briefing, type BriefingOptions } from "./families/briefing.ts";
+export { LAYOUTS } from "./masters.ts";
 export { writePptx } from "./write.ts";
 export { pngOf } from "./media.ts";
 export { readFeatures } from "./read-features.ts";
