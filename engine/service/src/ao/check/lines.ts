@@ -10,6 +10,7 @@ import type { CellModel, SheetModel } from "../../core/sml/index.ts";
 import { heldBy } from "./book-edits.ts";
 import { colsNow, rowsNow } from "./book-rows.ts";
 import { bookHolding, sheetsNow, type BookRead } from "./book-things.ts";
+import { withBookCharts, withDeckCharts, withWordCharts } from "./chart-parts.ts";
 import { bodyLines, bodyWords, deckHolding, every, FOOT, slideName, type DeckRead } from "./deck-things.ts";
 import { paired } from "./pairs.ts";
 import { answerOf, fieldName, pageName, pagesNow, pdfHolding, type PdfRead } from "./pdf-things.ts";
@@ -62,11 +63,15 @@ export interface Part {
   readonly name: string;
   readonly lines: readonly Line[];
   readonly placed: readonly Placed[];
+  /** A chart, by its data: a row a category, a column a series, which has a line of its own beside. */
+  readonly chart?: true;
 }
 export interface LinePairs {
   readonly to: ReadonlyMap<Line, Line>;
   /** The column each column is now; undefined for one that is gone. */
   readonly column: (n: number) => number | undefined;
+  /** Whether a line says what it said in other words. */
+  readonly isSame?: (was: Line) => boolean;
 }
 /** How a kind of file is read this way. */
 export interface Lines<R> {
@@ -143,7 +148,7 @@ function sheetLines(s: SheetModel, read: BookRead): Line[] {
   });
 }
 
-export const bookLines: Lines<BookRead> = {
+export const bookLines: Lines<BookRead> = withBookCharts({
   part: "sheet",
   parts: (read) => read.model.sheets.filter((s) => s.kind === "worksheet").map((s) => ({ of: s, name: `sheet "${s.name}"`, lines: sheetLines(s, read), placed: columnsOn(s) })),
   same: (was, now) => sheetsNow(was.model, now.model),
@@ -165,7 +170,7 @@ export const bookLines: Lines<BookRead> = {
     const named = new Map([...still].map(([s, to]) => [to, s.name] as const));
     return goneFrom(bookHolding(was), bookHolding(now, (s) => named.get(s) ?? s.name), how);
   },
-};
+});
 export const columnName = (n: number): string => columnLetters(n);
 
 const pieceLines = (p: PieceModel): Line[] =>
@@ -202,7 +207,7 @@ const slideLines = (s: SlideModel): Line[] => [
   ...lines(bodyLines(s.notes?.body ?? null)).map((l) => ({ ...l, noted: true })),
 ];
 
-export const deckLines: Lines<DeckRead> = {
+export const deckLines: Lines<DeckRead> = withDeckCharts({
   part: "slide",
   parts: ({ deck }) => deck.slides.map((s) => ({ of: s, name: slideName(deck, s), lines: slideLines(s), placed: piecesOn(deck, s) })),
   same: (was, now) => slidesNow(was, now).to,
@@ -215,7 +220,7 @@ export const deckLines: Lines<DeckRead> = {
       how,
     );
   },
-};
+});
 
 const FIELD = /⟦field [^⟧]*⟧/gu;
 const wordsAt = (b: ViewBlock | undefined): string => (b?.body.k === "text" ? plainWords(b.body.text.replace(FIELD, "")) : "");
@@ -248,7 +253,7 @@ function textLines(read: WordRead): Line[] {
   return [...texts, ...[...tables.values()].flatMap(rows)];
 }
 
-export const wordLines: Lines<WordRead> = {
+export const wordLines: Lines<WordRead> = withWordCharts({
   part: "text",
   parts: (read) => [
     { of: "the text", name: "the text", lines: textLines(read), placed: [] },
@@ -264,7 +269,7 @@ export const wordLines: Lines<WordRead> = {
     const holds = wordHolding(now, { was, pairs: pairedParas(was, now) });
     return goneFrom(withoutFilled(wordHolding(was, null), holds), holds, how);
   },
-};
+});
 
 const FORM = "the form";
 /** What a field asks for as its maker wrote it, where that is short, rather than the words that stand nearest to it. */

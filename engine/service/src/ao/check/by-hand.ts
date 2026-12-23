@@ -139,16 +139,17 @@ const alone = (ls: readonly Line[]): ReadonlyMap<string, Line> =>
   new Map([...Map.groupBy(ls, (l) => l.text)].flatMap(([t, [l, ...more]]) => (l === undefined || more.length > 0 ? [] : [[t, l] as const])));
 
 /** The pairs with each line that stands elsewhere now word for word as itself: a list somebody sorted. */
-function withMoved(part: Part, was: Part, { to, column }: LinePairs): LinePairs {
+function withMoved(part: Part, was: Part, pairs: LinePairs): LinePairs {
+  const { to } = pairs;
   const [olds, news] = [alone(was.lines), alone(part.lines)];
   const moved = new Map([...olds].flatMap(([t, o]) => (news.has(t) && to.get(o) !== news.get(t) ? [[o, news.get(t) ?? o] as const] : [])));
   const taken = new Set(moved.values());
-  if (moved.size === 0) return { column, to };
+  if (moved.size === 0) return pairs;
   const kept = new Map([...[...to].filter(([o, n]) => !taken.has(n) && !moved.has(o)), ...moved]);
   const known = new Set(kept.values());
   // Those that stood beside them are known by their words among what is left.
   const rest = paired(was.lines.filter((l) => !kept.has(l)), part.lines.filter((l) => !known.has(l)), (l) => l.text);
-  return { column, to: new Map([...kept, ...rest.to]) };
+  return { ...pairs, to: new Map([...kept, ...rest.to]) };
 }
 
 /** Whether a line that stays stands elsewhere than it did, or a column does. */
@@ -164,15 +165,18 @@ function inPart(part: Part, was: Part, pairs: LinePairs, shifted: boolean): Chan
   const gone = sheet ? columnsOf(was, [...back.values()], (c) => pairs.column(c) !== undefined, true) : [];
   const put = sheet ? columnsOf(part, [...back.keys()], (c) => stand.has(c), false) : [];
   const [left, news] = [gone, put].map((cs) => new Set(cs.flatMap((c) => (c.k === "column" ? [c.col] : []))));
+  const isChart = part.chart === true;
+  // A chart's series is told of in its own line.
+  if (isChart) for (const c of part.lines.flatMap((l) => [...(l.cells?.keys() ?? [])])) if (!stand.has(c)) news?.add(c);
   const now = part.lines.flatMap((n, k): Change[] => {
     const o = back.get(n);
-    if (o === undefined) return [{ k: "line", part, was: null, now: n, after: part.lines[k - 1] ?? null }];
-    if (o.text === n.text && n.row === null) return looksApart(part, n, null, "", o.looks, n.looks);
+    if (o === undefined) return [{ k: "line", part, was: null, now: n, after: isChart ? null : (part.lines[k - 1] ?? null) }];
+    if ((o.text === n.text && n.row === null) || pairs.isSame?.(o) === true) return looksApart(part, n, null, "", o.looks, n.looks);
     // Rows of as many cells are told cell by cell.
-    if (o.cells !== null && n.cells !== null && (n.row !== null || o.cells.size === n.cells.size || isForm(o) || isForm(n))) return inRow(part, o, n, pairs, shifted, left ?? new Set(), news ?? new Set());
+    if (o.cells !== null && n.cells !== null && (n.row !== null || isChart || o.cells.size === n.cells.size || isForm(o) || isForm(n))) return inRow(part, o, n, pairs, shifted, left ?? new Set(), news ?? new Set());
     return [{ k: "line", part, was: o, now: n, after: null }];
   });
-  const order = [true, false].flatMap((isRow) => {
+  const order = (isChart ? [true] : [true, false]).flatMap((isRow) => {
     const [olds, news] = [was, part].map((p) => [...alone(p.lines.filter((l) => (l.cells !== null) === isRow)).keys()]);
     return orderOf(part.name, isRow ? "row" : "line", olds ?? [], news ?? []);
   });
@@ -190,12 +194,13 @@ function changesOf<R>(kind: Lines<R>, a: R, b: R): Change[] {
     return { now, stood: was === undefined ? null : { was, pairs: withMoved(now, was, kind.pairs(was, now)) } };
   });
   const shifted = both.some(({ stood }) => stood !== null && shiftedIn(stood.pairs));
-  const words = both.flatMap(({ now, stood }): Change[] => (stood === null ? [{ k: "part", was: null, now }] : inPart(now, stood.was, stood.pairs, shifted)));
-  const gone = olds.filter((p) => !same.has(p.of)).map((p): Change => ({ k: "part", was: p, now: null }));
-  const told = [...olds, ...news].flatMap((p) => p.lines.map((l) => l.text)).join(" ");
+  const words = both.flatMap(({ now, stood }): Change[] => (stood === null ? (now.chart === true ? [] : [{ k: "part", was: null, now }]) : inPart(now, stood.was, stood.pairs, shifted)));
+  const gone = olds.filter((p) => !same.has(p.of) && p.chart !== true).map((p): Change => ({ k: "part", was: p, now: null }));
+  const told = [...olds, ...news].filter((p) => p.chart !== true).flatMap((p) => p.lines.map((l) => l.text)).join(" ");
   const things = (from: R, to: R, isGone: boolean): Change[] =>
     kind.gone(from, to).filter((t) => TOLD.has(t.kind) && (t.words === "" || !told.includes(t.words.replace(/\s+/gu, " ").trim()) || t.kind === "comment" || t.kind === "note")).map((thing) => ({ k: "thing", thing, gone: isGone }));
-  const stood = olds.flatMap((p) => news.filter((n) => n.of === same.get(p.of)));
+  // A chart put in or taken out is a thing of its slide, its sheet or the text.
+  const stood = olds.flatMap((p) => news.filter((n) => n.of === same.get(p.of) && n.chart !== true));
   const places = orderOf("the file", kind.part, stood, news);
   return [...words, ...gone, ...places, ...things(b, a, false), ...things(a, b, true)];
 }
@@ -379,7 +384,8 @@ function lost<R>(c: Change, last: Last<R>, often: (text: string) => number): str
     case "line": {
       if (c.now === null) return c.was !== null && last.often(c.was.text) > often(c.was.text) ? [`${quoted(c.was.said)}, ${back}`] : [];
       if (last.holds(c.now.text)) return [];
-      const is = last.pairs(c.part)?.to.get(c.now);
+      const [is, isSame] = [last.pairs(c.part)?.to.get(c.now), last.pairs(c.part)?.isSame];
+      if (is !== undefined && isSame?.(c.now) === true) return [];
       if (is !== undefined && keeps(is.text, c.was?.text ?? "", c.now.text)) return [];
       if (c.was === null || !last.holds(c.was.text)) return [`${quoted(c.now.said)} is not there`];
       const [was, now] = apart(c.was.text, c.now.text);
