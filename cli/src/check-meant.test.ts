@@ -101,7 +101,7 @@ describe("ao check on pieces that stand on one another", () => {
     };
     expect(await findings(deck([...quays, long]))).toEqual([
       expect.stringMatching(
-        /^- slide 1, the text box "The first crossing leaves at six[^"]*": it runs into 4 other pieces: the text box "North quay", the text box "South quay" and 2 more\. Move it where nothing stands, or give it fewer words\.$/u,
+        /^- slide 1, the text box "The first crossing leaves at six[^"]*": it runs into 4 other pieces: the text box "North quay", the text box "South quay" and 2 more\. Move it where nothing stands, or set its text smaller\.$/u,
       ),
     ]);
   });
@@ -113,7 +113,7 @@ describe("ao check on pieces that stand on one another", () => {
       findings(smallDeck("Ferry", [{ layout: "Title Only", pieces: [titleOf("Crossings"), line(y), ...crew] }], [{ w: 40, h: 40, bands: ["7FA3B5"] }]));
     expect(await on(2.29)).toEqual([]);
     expect(await on(2.6)).toEqual([
-      expect.stringMatching(/^- slide 1, the text box "The crew [^"]*": it runs into 6 other pieces: .* and 4 more\. Move it where nothing stands, or give it fewer words\.$/u),
+      expect.stringMatching(/^- slide 1, the text box "The crew [^"]*": it runs into 6 other pieces: .* and 4 more\. Move it where nothing stands, or set its text smaller\.$/u),
     ]);
   });
 
