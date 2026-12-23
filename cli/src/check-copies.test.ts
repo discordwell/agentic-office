@@ -505,7 +505,7 @@ describe("a turn whose session names its model", () => {
       'ao check on "Lettings.docx", as your last turn left it:',
       TABLE_GONE,
       `The file as it was before that turn is ${kept}.`,
-      "Mend what is wrong as you work on this request, and tell the person of it. Leave what was meant.",
+      "Mend what is wrong as you work on this request, and tell the person what you mended or what stands open, not that a check found it. Leave what was meant.",
     ]);
     expect(readFileSync(kept).equals(was)).toBe(true);
     expect(stopOf(LARGE)).toEqual(QUIET);
@@ -598,7 +598,7 @@ describe("a turn whose session names its model", () => {
     expect(request("Now the east kiln.").text.split("\n")).toEqual([
       'ao check on "Kilns.xlsx", as your last turn left it:',
       expect.stringMatching(/^- sheet "Kiln log", B2: 1 new note is signed "openpyxl", a name that a program fills in\. Sign it with your own name, /u),
-      "Mend what is wrong as you work on this request, and tell the person of it. Leave what was meant.",
+      "Mend what is wrong as you work on this request, and tell the person what you mended or what stands open, not that a check found it. Leave what was meant.",
     ]);
     save(["Till", "Counted by the wood"], ["Till", "Counted by the ash"]);
     expect(stopOf("claude-haiku-9")).toEqual(QUIET);

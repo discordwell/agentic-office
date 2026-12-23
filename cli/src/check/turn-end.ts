@@ -65,7 +65,7 @@ export class TurnEnd {
         `ao check on "${nameOf(file)}", as your last turn left it:`,
         ...findingLines(found, WAIT),
         ...(gone ? [`The file as it was before that turn is ${join(dir, "hand/was", file)}.`] : []),
-        "Mend what is wrong as you work on this request, and tell the person of it. Leave what was meant.",
+        "Mend what is wrong as you work on this request, and tell the person what you mended or what stands open, not that a check found it. Leave what was meant.",
       ];
       const at = join(to, String(had + k));
       writeFileSync(at, `${[file, ...lines].join("\n")}\n`);
