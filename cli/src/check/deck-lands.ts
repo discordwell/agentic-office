@@ -12,6 +12,21 @@ const meet = (a: Box, b: Box): boolean => {
   return i !== null && i.w > TOUCH && i.h > TOUCH;
 };
 
+/**
+ * Whether the words of a text box that draws nothing else run past it and stay clear of all: a viewer sees no box, so
+ * nothing is wrong there. A piece that holds the whole box, as a lane does, holds the words as well.
+ */
+export function runsUnseen(d: DrawnDeck, s: Slide, own: string): boolean {
+  const path = s.at.get(own);
+  const [p, , extent] = s.fit.all.find(([, at]) => at === path) ?? [];
+  const words = extent?.text;
+  if (p === undefined || extent === undefined || words == null || p.kind !== "text" || p.placeholder !== null || extent.opaque || (extent.ink !== null && extent.ink !== extent.extent)) return false;
+  const { cx, cy } = d.deck.size;
+  const holds = (a: Box, b: Box): boolean => b.x >= a.x && b.y >= a.y && b.x + b.w <= a.x + a.w && b.y + b.h <= a.y + a.h;
+  const others = leaves(s.fit, []).filter((o) => o.model !== p && o.model.kind !== "connector" && !isBackground(o.extent, { cx, cy }));
+  return holds({ x: 0 as Emu, y: 0 as Emu, w: cx, h: cy }, words) && others.every(({ extent: { extent: o } }) => o === null || !meet(words, o) || holds(o, words));
+}
+
 /** Whether a piece moved by so much stands on none it is clear of now, and on the slide. */
 export function landsClear(d: DrawnDeck, s: Slide, own: string, by: { readonly x: number; readonly y: number }): boolean {
   const path = s.at.get(own);

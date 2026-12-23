@@ -9,12 +9,32 @@ export type Named = (anchor: string) => string;
 
 const SIDES: Readonly<Record<string, string>> = { x: "left edge", y: "top", h: "height", w: "width" };
 
+/** The size that holds the words, and what else would: "write `text 16 pt` for `text 18 pt` on the `{a} content ·` line, or …, to keep …". */
+const SIZE = /^(?:write `text (\S+) pt` for `text (\S+) pt` on the `[^`]*` line|add `· text (\S+) pt` at its end)(?:, or (.*),)? (to keep .*)$/iu;
+function sizeSaid([, to, was, own, or, keep]: readonly string[]): string {
+  const size = own === undefined ? `set its text at ${to} pt, not ${was} pt` : `set its text at ${own} pt`;
+  return or === undefined ? `${upper(size)}, ${keep}` : `${upper(or)}, or ${size}, ${keep}`;
+}
+
+/** The taller box, or row of them, that holds the words at their size (taller.ts), and what else would. */
+function tallerSaid([, to, was, on = "", tops = "", or = "", rest = ""]: readonly string[]): string {
+  const beside = (on.match(/\d+/gu) ?? []).length - 1;
+  const [, top = "0", from = "0"] = /`y (\S+)` for `y (\S+)`/u.exec(tops) ?? [];
+  const down = Number(top) - Number(from);
+  const row = beside === 0 ? "" : `, and that of the ${beside === 1 ? "box" : `${beside} boxes`} beside it,`;
+  const lower = down < 0.005 ? "" : `, and move all that stands lower on the slide, but a footer, down ${down.toFixed(2)} in`;
+  const size = SIZE.exec(rest);
+  const said = size === null ? rest : sizeSaid(size);
+  return `Set its height${row} at ${to} in, not ${was} in${lower}, which keeps its words at their size; ${or} ${said.charAt(0).toLowerCase()}${said.slice(1)}`;
+}
+
 /** Each form of a fix of left-faults.ts with what it asks for, in words that hold without the folder: smaller words last. */
 const FORMS: readonly (readonly [RegExp, (m: readonly string[], named: Named) => string])[] = [
   [/^write `([xy]) (\S+)` for `[xy] (\S+)`(?: and `h (\S+)` for `h (\S+)`)?/iu, ([, side = "", to, was, h, wasH]) =>
     `Set its ${SIDES[side] ?? side} at ${to} in, not ${was} in${h === undefined ? "" : `, and its height at ${h} in, not ${wasH} in`}`],
-  [/^write `text (\S+) pt` for `text (\S+) pt` on the `[^`]*` line, or (.*), (to keep .*)$/iu, ([, to, was, or = "", keep]) => `${upper(or)}, or set its text at ${to} pt, not ${was} pt, ${keep}`],
-  [/^add `· text (\S+) pt` at its end, or (.*), (to keep .*)$/iu, ([, to, or = "", keep]) => `${upper(or)}, or set its text at ${to} pt, ${keep}`],
+  [SIZE, sizeSaid],
+  [/^write `h (\S+)` for `h (\S+)` on lines? ([\d, and]+?)(?:, and (`y .+?))?, which keeps its words and their size; (or|else, as no text size down to \d+ pt fits,) (.*)$/iu, tallerSaid],
+  [/^delete its (?:(\d+) )?empty last lines? (to keep .*)$/iu, ([, n, keep]) => `Take out its ${n === undefined ? "empty last paragraph" : `${n} empty last paragraphs`} ${keep}`],
   [/^a smaller size keeps them on it, (as .*)$/iu, ([, as]) => `Set its text smaller, or move part of its words to another slide, ${as}`],
   [/^set its words smaller there, (as .*)$/iu, ([, as]) => `Set those words smaller, or move part of them to another slide, ${as}`],
   [/^it is (clear .*?) at `x (\S+) y (\S+) w (\S+) h (\S+)` \((.*)\)$/iu, ([, clear, x, y, w, h, corner]) => `Move it on the slide master to the ${corner}, with its left edge at ${x} in and its top at ${y} in, ${w} in wide and ${h} in high, where it is ${clear}`],
@@ -29,7 +49,7 @@ const FORMS: readonly (readonly [RegExp, (m: readonly string[], named: Named) =>
 ];
 
 /** A place in a file of the folder, whose names are in letters, figures and hyphens. */
-const IN_FOLDER = /^In (?:deck|names|master|slides\/\S+)\.md (?:lines? [\d, and]+ )?/u;
+const IN_FOLDER = /^In (?:deck|names|master|slides\/\S+)\.md (?:lines? \d+(?:(?:, | and )\d+)* )?/u;
 
 /** What any other fix comes to where its words name the folder's lines still. */
 const ELSE = "Give its words more room, or a smaller size";

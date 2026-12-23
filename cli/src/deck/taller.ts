@@ -50,6 +50,8 @@ function tallerRow(lines: readonly string[], at: number, needs: number, height: 
   const below = all.filter((p) => !FOOT.test(p.name) && p.top >= own.foot - SAME);
   const gap = Math.min(...below.map((p) => p.top)) - own.foot;
   const shift = below.length === 0 ? 0 : Math.max(0, more - Math.max(0, gap - GAP));
+  // A piece beside the row that reaches further down, as a lane of a chart or an arrow, would stay while what stands on it moves.
+  if (shift > 0 && all.some((p) => !row.includes(p) && p.top < own.foot - SAME && p.foot > own.foot + SAME)) return null;
   const foots = all.filter((p) => FOOT.test(p.name)).map((p) => p.top);
   const last = Math.max(own.top + h, ...below.map((p) => p.foot + shift));
   if (last > Math.min(height - CLEAR, ...foots)) return null;

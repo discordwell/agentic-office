@@ -1,0 +1,49 @@
+// ao check on words of a deck that run past their box: the size or the paragraphs that keep them inside, or the height
+// that a row of boxes takes and how far what stands under it moves. Each, done as said, leaves nothing to say. Words past
+// a box that nobody sees, clear of all else, are no fault.
+import { afterEach, expect, it } from "vitest";
+import { box, type GPiece } from "@agentic-office/bench/generator/pptx";
+import { runAo } from "./cli.ts";
+import { removeCopies, written } from "./testing/files.ts";
+import { boxOf, smallDeck, titleOf } from "./testing/small-deck.ts";
+
+afterEach(removeCopies);
+
+async function findings(pieces: readonly GPiece[]): Promise<string[]> {
+  const deck = smallDeck("Orchard", [{ layout: "Title Only", pieces: [titleOf("Work before the frost"), ...pieces] }]);
+  const { text } = await runAo(["check", written("Orchard.pptx", deck)], { PATH: "" });
+  return text.split("\n").filter((l) => l.startsWith("- "));
+}
+
+const INK = { rgb: "14304A" };
+const WHITE = { rgb: "FFFFFF" };
+const JOBS = ["Prune the pears", "Lime the lower beds, mend the fence by the brook and carry the ladders in before the first hard frost of the year", "Store the apples"];
+/** Three cards in a row, `h` high, with their texts at `size`, and a line of words under each at `y`. */
+const cards = (h: number, y: number, size = 18): GPiece[] =>
+  JOBS.flatMap((text, k): GPiece[] => [
+    { kind: "shape", name: `Job ${k + 1}`, geom: "rect", fill: INK, box: box(0.8 + 4 * k, 2, 3.6, h), body: { paras: [{ runs: [{ text, size: k === 1 ? size : 18, color: WHITE }] }] } },
+    { ...boxOf(`When ${k + 1}`, y, "In November", { size: 14, color: INK }), box: box(0.8 + 4 * k, y, 3.6, 0.5) },
+  ]);
+
+it("names the height that a row of boxes takes for the words of one, with how far the pieces under it move, or the size", async () => {
+  const [said = "", ...rest] = await findings(cards(1, 3.2));
+  expect(rest).toEqual([]);
+  const m = /its words run [\d.]+ in past their box\. Set its height, and that of the 2 boxes beside it, at ([\d.]+) in, not 1\.00 in, and move all that stands lower on the slide, but a footer, down ([\d.]+) in, which keeps its words at their size; or set its text at (\d+) pt, not 18 pt, to keep its words inside\.$/u.exec(said);
+  const [h = 0, down = 0, pt = 0] = (m ?? []).slice(1).map(Number);
+  expect({ said, taller: h > 1, lower: down > 0, smaller: pt < 18 && pt > 0 }).toEqual({ said: expect.stringContaining("Set its height"), taller: true, lower: true, smaller: true });
+  expect(await findings(cards(h, 3.2 + down))).toEqual([]);
+  expect(await findings(cards(1, 3.2, pt))).toEqual([]);
+});
+
+it("asks for no taller row where a piece beside it reaches further down, which would stay while the others move", async () => {
+  const lane: GPiece = { kind: "shape", name: "Lane", geom: "rect", fill: { rgb: "E7E6E6" }, box: box(12.6, 1.9, 0.5, 3) };
+  expect(await findings([...cards(1, 3.2), lane])).toEqual([expect.stringMatching(/in past their box\. Set its text at \d+ pt, not 18 pt, to keep its words inside\.$/u)]);
+});
+
+it("leaves words on a panel that run past a text box nobody sees and stay clear of all, and names them where they meet a piece", async () => {
+  const note = { ...boxOf("Note", 2, "Ask at the gate for the key to the upper shed, and leave it there at night", { size: 18, color: INK }), box: box(1, 2, 3, 0.5) };
+  const panel: GPiece = { kind: "shape", name: "Panel", geom: "rect", fill: { rgb: "F3F1EC" }, box: box(0.8, 1.8, 6, 3) };
+  const under: GPiece = { kind: "shape", name: "Plan", geom: "rect", fill: { rgb: "E7E6E6" }, box: box(1, 2.6, 3, 1) };
+  expect(await findings([panel, note])).toEqual([]);
+  expect(await findings([panel, under, note])).toEqual([expect.stringMatching(/^- slide 1, text box "Ask at the gate[^"]*": its words run [\d.]+ in past their box\./u)]);
+});

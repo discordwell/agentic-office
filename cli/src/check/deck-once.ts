@@ -5,7 +5,7 @@ import { pairOf } from "../deck/overlaps.ts";
 import type { StillFault } from "../still-faults.ts";
 import { aboveInk } from "./deck-above-ink.ts";
 import { apart, ELSEWHERE } from "./deck-apart.ts";
-import { landsClear } from "./deck-lands.ts";
+import { landsClear, runsUnseen } from "./deck-lands.ts";
 import { leaves, type Slide } from "./drawn-slide.ts";
 
 /** Pieces that one other meets, from which on they are one fault of that one. */
@@ -13,6 +13,9 @@ const MANY = 3;
 const EMU = 914_400;
 
 const MOVE = /write `([xy]) (-?[\d.]+)` for `[xy] (-?[\d.]+)`/u;
+
+/** Words past their own box, as left-faults.ts says it. */
+const OVERFLOWS = /^its words run [\d.]+ in past their box$/u;
 
 const ownOf = (f: StillFault): string => f.key.split(">")[0] ?? "";
 
@@ -56,6 +59,7 @@ function onePerPiece(s: Slide | null, fs: readonly StillFault[]): StillFault[] {
 export function toldOnce(d: DrawnDeck, slideAt: (n: number) => Slide | null, faults: readonly StillFault[]): StillFault[] {
   return [...Map.groupBy(faults, placeOf)].flatMap(([place, fs]) => {
     const s = slideAt(Number(/^slide (\d+)/u.exec(place)?.[1] ?? 0));
-    return onePerPiece(s, fs).map((f) => aboveInk(d, s, apart(d, s, withMove(d, s, f))));
+    const seen = fs.filter((f) => s === null || !OVERFLOWS.test(f.seen) || !runsUnseen(d, s, ownOf(f)));
+    return onePerPiece(s, seen).map((f) => aboveInk(d, s, apart(d, s, withMove(d, s, f))));
   });
 }
