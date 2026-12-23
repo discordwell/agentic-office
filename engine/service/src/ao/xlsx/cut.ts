@@ -158,15 +158,31 @@ export const ONE_LINE = 90;
 /** The width of a column for such a text. */
 const WRAPPED = 60;
 
+/** The most lines a text is offered to be wrapped in beside the width that shows it on one. */
+const LINES = 3;
+
+/**
+ * ", or wrap it", and the height stored for its row taken off, which openpyxl writes as one set by hand, under which the
+ * lines hide; "" where a text takes many lines that way.
+ */
+export function orWrapped(cut: readonly CutColumn[]): string {
+  if (cut.some((c) => c.need > LINES * widthNow(c.sheet, c.col))) return "";
+  const rows = cut.flatMap((c) => c.rows.map((r) => ({ r, high: c.sheet.rows.get(r)?.size != null })));
+  const high = new Set(rows.flatMap((x) => (x.high ? [x.r] : [])));
+  const off = high.size === 0 ? "" : ` and take the height off ${high.size === 1 ? `row ${[...high].join("")}` : "their rows"}`;
+  return `, or wrap ${rows.length === 1 ? "it" : "them"}${off}`;
+}
+
 /** What shows a column's cut texts whole: its width, or a wrap where one line would take too wide a column or too small a print. */
-function wider({ sheet, col, rows, need, costs }: CutColumn, set: SetWidth): string {
+function wider(c: CutColumn, set: SetWidth): string {
+  const { sheet, col, rows, need, costs } = c;
   const letters = columnLetters(col);
   const them = rows.length === 1 ? "it" : "them";
   const width = widthFor(need, WIDEST_COLUMN);
   const now = widthNow(sheet, col);
   if (width < need) return `no column width a save sets shows ${them} whole: wrap ${them}`;
   if (costs !== null) return `wrap ${them}, as width ${width}, which shows ${them} whole on one line (it is ${now}), prints the sheet at about ${costs.then}%, not ${costs.now}%`;
-  if (width <= ONE_LINE) return `width ${width} shows ${them} whole (it is ${now}): ${set(letters, width)}, or wrap ${them}`;
+  if (width <= ONE_LINE) return `width ${width} shows ${them} whole (it is ${now}): ${set(letters, width)}${orWrapped([c])}`;
   if (now >= WRAPPED) return `wrap ${them}, as one line takes width ${width} (it is ${now})`;
   return `width ${WRAPPED} holds ${them} wrapped, where one line takes ${width} (it is ${now}): ${set(letters, WRAPPED)} and wrap ${them}`;
 }

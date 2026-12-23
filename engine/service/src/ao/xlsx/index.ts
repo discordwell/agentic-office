@@ -24,6 +24,7 @@ export {
   hashRows,
   hashSaid,
   ONE_LINE,
+  orWrapped,
   onWidthsLine,
   standInSaid,
   type CutColumn,
