@@ -1,5 +1,5 @@
-// ao check on a numbered list whose newest entry a change wrote the next one over, in a workbook and in a Word file's
-// table: the entry that is gone is named, and nothing where the new one was put in beside it or its number set right.
+// ao check on a list whose last entry a change wrote the next one over, in a workbook and in a Word file's table: the
+// entry that is gone is named, and nothing where the new one was put in beside it or a cell of it set right.
 import { afterEach, describe, expect, it } from "vitest";
 import { XSheet } from "@agentic-office/bench/generator/xlsx";
 import { runAo } from "./cli.ts";
@@ -10,7 +10,7 @@ import { wordFile } from "./testing/word.ts";
 
 afterEach(removeCopies);
 
-type Entry = readonly [number: string, date: string, by: string, change: string];
+type Entry = readonly [string, string, string, string];
 const HEAD: Entry = ["Issue", "Date", "By", "Change"];
 const FIRST: readonly Entry[] = [
   ["0.8", "4 May", "RT", "First draft for the plot holders"],
@@ -38,11 +38,11 @@ const said = (at: string, where: "above" | "below"): string =>
 describe.each([
   ["a workbook", asBook, 'sheet "Issues", row 4', 'sheet "Issues", row 2'],
   ["a Word file", asTable, 'the table "Issue Date By Change"', 'the table "Issue Date By Change"'],
-])("ao check on a numbered list of %s", (_, made, last, first) => {
+])("ao check on a list of %s", (_, made, last, first) => {
   const lines = async (now: readonly Entry[], was: readonly Entry[]): Promise<string[]> =>
     (await runAo(["check", made(now), "--against", made(was)], { PATH: "" })).text.split("\n").filter((l) => l.startsWith("- "));
 
-  it("names the newest entry that the next one was written over, at the list's foot or at its head", async () => {
+  it("names the newest entry of a numbered one that the next was written over, at the list's foot or at its head", async () => {
     expect(await lines([draft, turns, NEXT], FIRST)).toEqual([said(last, "above")]);
     expect(await lines([NEXT, turns, draft], FIRST.toReversed())).toEqual([said(first, "below")]);
   });
@@ -51,5 +51,16 @@ describe.each([
     expect(await lines([...FIRST, NEXT], FIRST)).toEqual([]);
     expect(await lines([draft, turns, ["1.1", ...agreed.slice(1)] as unknown as Entry], FIRST)).toEqual([]);
     expect(await lines([draft, turns, ["1.4", NEXT[1], NEXT[2], NEXT[3]]], FIRST)).toEqual([]);
+  });
+
+  it("names the last row of one with no numbers where two new ones or more begin in its place", async () => {
+    const paid: readonly Entry[] = [["4 May", "Ash", "Seed", "12.50"], ["11 May", "Birch", "Twine", "30.00"], ["2 June", "Cole", "Netting", "18.00"]];
+    const [ash, birch, cole] = paid as readonly [Entry, Entry, Entry];
+    const more: readonly Entry[] = [["9 June", "Dunn", "Water butt", "21.00"], ["11 June", "Esk", "Gloves", "7.00"]];
+    expect(await lines([ash, birch, ...more], paid)).toEqual([
+      `- ${last}: the last row of the list as it was (2 June, Cole, Netting, 18.00) is gone: the new rows begin in its place. Put it back above them, unless the request asked for it to go.`,
+    ]);
+    // Put in under it; one row in place of another; a cell of it set right, and rows under it; the list in another order.
+    for (const now of [[...paid, ...more], [ash, birch, more[0] ?? HEAD], [ash, birch, ["2 June", "Cole", "Netting", "19.00"], ...more], [cole, ash, birch, ...more]] satisfies (readonly Entry[])[]) expect(await lines(now, paid)).toEqual([]);
   });
 });

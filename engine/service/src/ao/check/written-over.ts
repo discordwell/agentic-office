@@ -1,6 +1,6 @@
-// The last entry of a numbered list that a change wrote the next one over, as a script does that counts a sheet's rows by
-// one too few: v8 and then v10, and nowhere what v9 said. For the lists of a workbook and the tables of a Word file,
-// whichever end of them the newest entry stands at.
+// The last entry of a list that a change wrote the next one over, as a script does that counts a sheet's rows by one too
+// few: v8 and then v10, and nowhere what v9 said. For the lists of a workbook and the tables of a Word file: a numbered
+// one whichever end of it the newest entry stands at, another one where two new rows or more begin in the last one's place.
 import type { WTable } from "../../core/index.ts";
 import { isFilled, regionsOf, shownText } from "../../core/regions/index.ts";
 import type { SheetModel, WorkbookModel } from "../../core/sml/index.ts";
@@ -55,6 +55,35 @@ function over(old: readonly Entry[], now: readonly Entry[]): number | null {
   return column ?? null;
 }
 
+/** A cell that waits for its words: "[name]", "TBC", "...". */
+const WAITS = /^(?:\[.*\]|<.*>|tb[acd]|n\/a|[-–—_.… ]+)$/iu;
+/** So many filled cells tell a row of a list with no numbers from every other. */
+const FILLED = 3;
+const cellsIn = (e: Entry): number => e.filter((text) => text !== "").length;
+/** The share of a row's filled cells that another row has in the same places. */
+const shareOf = (row: Entry, other: Entry): number => row.filter((text, k) => text !== "" && text === other[k]).length / Math.max(1, cellsIn(row));
+
+/**
+ * Whether the last row of a list with no numbers is written over: the two before it stand as they stood, and new rows
+ * follow them, two or more, of which none has more of it than a list's rows have in common. `news`: every row of the
+ * list as it is now; `at`: that of the one before the last.
+ */
+function overAtFoot([gone, next, third]: readonly Entry[], news: readonly Entry[], at: number): boolean {
+  if (gone === undefined || next === undefined || third === undefined || cellsIn(gone) < FILLED || gone.some((text) => WAITS.test(text))) return false;
+  const put = [news[at + 1], news[at + 2]];
+  const isRow = (e: Entry | undefined): boolean => e !== undefined && cellsIn(e) * 2 > cellsIn(gone) && !/^(?:sub)?total\b/iu.test(e.find((text) => text !== "") ?? "");
+  const like = shareOf(next, third);
+  return news[at]?.join("|") === next.join("|") && news[at - 1]?.join("|") === third.join("|") && put.every(isRow) && news.every((e) => shareOf(gone, e) <= Math.max(like, 1 / FILLED));
+}
+
+const foot = (at: string, gone: Entry): Finding => ({
+  key: `written over ${at} ${gone.join("|")}`,
+  at,
+  seen: `the last row of the list as it was (${cut(gone.filter((text) => text !== "").join(", "), 90)}) is gone: the new rows begin in its place`,
+  fix: "Put it back above them, unless the request asked for it to go",
+  rank: 1,
+});
+
 const said = (entry: Entry, column: number): string => cut(entry.filter((text, k) => k !== column && text !== "").join(", "), 90);
 
 function finding(at: string, gone: Entry, put: Entry, column: number, isLast: boolean): Finding {
@@ -85,7 +114,13 @@ function overOn(was: WorkbookModel, old: SheetModel, now: WorkbookModel, sheet: 
       const [olds, news] = [rows.map((row) => entry(old, was, row)), [next + step, next, next - step].map((row) => entry(sheet, now, row))];
       const column = over(olds, news);
       const [gone, put] = [olds[0], news[0]];
-      if (column === null || gone === undefined || put === undefined) return [];
+      if (gone === undefined || put === undefined) return [];
+      if (column === null) {
+        const to = rowsNow(old, sheet).now.get(last);
+        const stands = to !== undefined && shareOf(gone, entry(sheet, now, to)) * 2 > 1;
+        const lines = step < 0 || stands ? [] : sheet.cells.rowNumbers().map((row) => ({ row, cells: entry(sheet, now, row) }));
+        return overAtFoot(olds, lines.map((l) => l.cells), lines.findIndex((l) => l.row === next)) ? [foot(`sheet "${sheet.name}", row ${String(next + 1)}`, gone)] : [];
+      }
       const stands = sheet.cells.rowNumbers().some((row) => { const c = sheet.cells.get(row, r.range.left + column); return c !== undefined && isFilled(c) && shownText(c, now).shown.trim() === gone[column]; });
       return stands ? [] : [finding(`sheet "${sheet.name}", row ${String(next + step)}`, gone, put, column, step > 0)];
     });
@@ -116,6 +151,7 @@ export function overInWord(was: WordRead, now: WordRead): Finding[] {
         const at = rows.findIndex((e) => e.join("|") === next.join("|"));
         const column = at < 1 ? null : over(olds, rows.slice(at - 1));
         const put = rows[at - 1];
+        if (isLast && overAtFoot(olds, table, table.length - 1 - at)) return [foot(`the table "${cut(table[0]?.join(" ") ?? "", 40)}"`, gone)];
         if (column !== null && put !== undefined && !rows.some((e) => e[column] === gone[column])) return [finding(`the table "${cut(table[0]?.join(" ") ?? "", 40)}"`, gone, put, column, isLast)];
       }
       return [];
