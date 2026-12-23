@@ -1,5 +1,5 @@
 // A paragraph's words, each with the look it shows in, so that two versions of a paragraph can be laid side by side.
-import type { FontRef, Piece, RunProps } from "../../core/index.ts";
+import { fieldName, type FontRef, type Piece, type RunProps } from "../../core/index.ts";
 import type { TextPara } from "./word-read.ts";
 
 export interface Look {
@@ -46,7 +46,9 @@ const unlinked = ({ u: _u, color: _c, ...rest }: RunProps): RunProps => rest;
 /** Each text of the pieces that the accepted file keeps, with its run's properties. */
 export function* textsIn(pieces: readonly Piece[]): Generator<{ readonly text: string; readonly props: RunProps }> {
   for (const p of pieces) {
-    if (p.k === "link") for (const x of textsIn(p.children)) yield { text: x.text, props: unlinked(x.props) };
+    // A link's field that the reader keeps as a field is one too.
+    const linked = p.k === "link" ? p.children : p.k === "field" && fieldName(p.instr) === "HYPERLINK" ? p.result : null;
+    if (linked !== null) for (const x of textsIn(linked)) yield { text: x.text, props: unlinked(x.props) };
     // A prompt that asks for a value is no word of the text, and its grey no look of one.
     else if (p.k === "control") yield* p.props.placeholder ? [] : textsIn(p.children);
     else if (p.k === "field") yield* textsIn(p.result);
