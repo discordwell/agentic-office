@@ -108,6 +108,20 @@ describe("ao check on a workbook against the workbook as it was", () => {
     ]);
   });
 
+  it("asks for one width of a column whose heading and figures are both cut, the one that shows both", async () => {
+    const sheet = (head: string, takings: number): string => {
+      const s = new XSheet("Kiln");
+      s.cols.push({ min: 1, max: 3, width: 6 });
+      s.line(1, 1, [{ v: "Day" }, { v: head }, { v: "Left" }]);
+      s.line(2, 1, [{ v: 1 }, { v: takings, s: { numFmt: "#,##0.00" } }, { v: 3 }]);
+      return book(s);
+    };
+    const said = await findings(sheet("Takings of all the pots", 12345678.5), sheet("Pots", 3));
+    const widths = said.flatMap((l) => / Width ([\d.]+) shows .*set that width on B/u.exec(l)?.[1] ?? []);
+    expect({ said, widths: new Set(widths).size, lines: widths.length }).toEqual({ said: [expect.stringContaining("B2: shows ###"), expect.stringContaining("B1: shows its text cut off")], widths: 1, lines: 2 });
+    expect(Number(widths[0])).toBeGreaterThan(15);
+  });
+
   it("names headings in white whose dark fill is gone, and not words the sheet wrote in white before", async () => {
     const white = (c: XCell): XCell => ({ ...c, s: "white" });
     const headed = (row: number, dress: (c: XCell) => XCell): string => {

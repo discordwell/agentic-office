@@ -79,9 +79,21 @@ function inStore(model: WorkbookModel, { watch }: StillFault): boolean {
 const headsOf = (model: WorkbookModel, sheet: SheetModel): ReadonlySet<number> =>
   new Set([sheet.cells.rowNumbers()[0] ?? 1, ...regionsOf(sheet, model).flatMap((r) => r.headerRow ?? [])]);
 
+/** Two faults of one column, its figures and its heading, with the width that shows both: whoever sets the one after the other would cut again what the first had shown. */
+function oneWidth(faults: readonly StillFault[]): StillFault[] {
+  const asked = faults.map((f) => ({ f, is: WIDTH.exec(f.fix) }));
+  const columnOf = ({ f, is }: (typeof asked)[number]): string => `${f.watch?.sheet ?? ""} ${is?.[2] ?? ""}`;
+  const columns = Map.groupBy(asked.filter((a) => a.is !== null), columnOf);
+  return asked.map((a) => {
+    const widths = (columns.get(columnOf(a)) ?? []).map(({ is }) => is?.[1] ?? "");
+    const widest = widths.toSorted((x, y) => Number(y) - Number(x))[0];
+    return a.is === null || widest === undefined ? a.f : { ...a.f, fix: a.f.fix.replace(/^Width \S+/u, `Width ${widest}`) };
+  });
+}
+
 /** The faults with the narrow columns of each sheet as one, in the place of the first. */
 export function columnsOnce(model: WorkbookModel, all: readonly StillFault[]): StillFault[] {
-  const faults = all.filter((f) => !inStore(model, f));
+  const faults = oneWidth(all.filter((f) => !inStore(model, f)));
   const kindOf = (f: StillFault): string => {
     const kind = f.watch?.kind ?? "";
     const how = WIDTH.test(f.fix) ? "" : WRAP.test(f.fix) ? "wrap " : null;
