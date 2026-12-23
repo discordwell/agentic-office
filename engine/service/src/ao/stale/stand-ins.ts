@@ -91,10 +91,13 @@ export interface PromptLeft extends StandIn {
 /** The prompts still there where at least as many of the same words were filled in. */
 export function promptsLeft(before: readonly Place[], after: readonly Place[]): PromptLeft[] {
   const [had, now] = [before, after].map((places) => Map.groupBy(promptsOf(places), (s) => s.text));
+  // A line that read so before is another one with the same words round it, and nobody filled it in.
+  const old = new Set(before.map((p) => p.text));
+  const written = after.filter((p) => !old.has(p.text));
   return [...(now ?? [])].flatMap(([text, left]) => {
     const filled = (had?.get(text) ?? []).filter(({ place }) => {
       const round = roundIt(place.text);
-      return round !== "" && after.some((p) => p.text.includes(round) && !p.text.includes(text));
+      return round !== "" && written.some((p) => p.text.includes(round) && !p.text.includes(text));
     }).length;
     return filled >= FILLED && filled >= left.length ? left.map((s) => ({ ...s, filled })) : [];
   });
