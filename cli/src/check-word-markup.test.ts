@@ -40,7 +40,7 @@ it("names a program's codes, the values it wrote out for itself, and its word fo
 });
 
 it("says nothing of a writer's own marks, a path, or a text about them", async () => {
-  expect(await findings(file("Depth 2.4 m** at low tide", "** Read at noon.", "#1 berth is free", "The file is in D:\\boats\\new\\notes.", "Fees [see part 3] (in euro)"))).toEqual([]);
+  expect(await findings(file("Depth 2.4 m** at low tide", "** Read at noon.", "#1 berth is free", "The file is in D:\\boats\\new\\notes.", "Fees [see part 3] (in euro)", "Its __main__ stays as it is."))).toEqual([]);
   expect(await findings(wordFile("Berths.docx", cells("Allergies", "None")))).toEqual([]);
   expect(await findings(file("In Markdown, **words** are bold.", "## makes a heading."))).toEqual([]);
 });
