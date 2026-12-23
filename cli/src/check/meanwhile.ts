@@ -8,7 +8,7 @@ import { handChanges, notTaken } from "./by-hand.ts";
 import { copiesOf, linesIn } from "./copy-of.ts";
 import { kindOf } from "./kinds.ts";
 import { holdsNearly, isOfOld, Reader } from "./made-from.ts";
-import { wroteNone } from "./tool-times.ts";
+import { othersWrote } from "./tool-times.ts";
 
 /** What the comparisons may take of a turn's end, in seconds. */
 const TURN_S = 20;
@@ -30,7 +30,10 @@ export async function changedMeanwhile(id: string, record: string | null, nameOf
   if (dir === null || record === null) return { said, later };
   const was = (file: string): string => join(dir, "was", file);
   const changed = linesIn(join(dir, "changed")).filter((f) => existsSync(f) && kindOf(f) !== null);
-  const theirs = changed.filter((f) => existsSync(was(f)) && wroteNone(record, f, statSync(f).mtimeMs)).slice(0, FILES);
+  const known = changed.filter((f) => existsSync(was(f)));
+  if (known.length === 0) return { said, later };
+  const isTheirs = othersWrote(record);
+  const theirs = known.filter((f) => isTheirs(f, statSync(f).mtimeMs)).slice(0, FILES);
   if (theirs.length === 0) return { said, later };
   const [limit, reader] = [limitOf({ [LIMIT_VAR]: String(TURN_S) }, start), new Reader(env)];
   /** What `other` has not of the changes from `old` to `now`, which `all` tells; none where it was not made from `old`. */
