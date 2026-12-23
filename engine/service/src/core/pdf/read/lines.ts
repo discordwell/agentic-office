@@ -58,7 +58,11 @@ function dirOf(angle: number, rotate: number): Dir {
 
 /** Letters turned further than this from a quarter, in degrees, stand aslant. */
 const SLANT = 3;
-const isAslant = ({ angle }: EngineChar): boolean => angle >= 0 && Math.abs(angle - Math.round(angle / 90) * 90) > SLANT;
+/** Turned further than this, as a mark across the page is and no word of a scan laid down askew, they are of no line that runs straight. */
+const CROSS = 10;
+const slant = ({ angle }: EngineChar): number => (angle < 0 ? 0 : Math.abs(angle - Math.round(angle / 90) * 90));
+const isAslant = (c: EngineChar): boolean => slant(c) > SLANT;
+const crosses = ({ c }: PlacedChar): boolean => slant(c) > CROSS;
 
 export function outsideCrop(r: Rect, w: number, h: number): boolean {
   return r.x1 <= 0 || r.x0 >= w || r.bottom <= 0 || r.top >= h;
@@ -103,7 +107,7 @@ export function placedChars(
 }
 
 /**
- * Characters of one direction and visibility sharing a baseline, within a third of an em, or within six tenths where
+ * Characters of one direction, slant and visibility sharing a baseline, within a third of an em, or within six tenths where
  * the higher one is set much smaller, as a superscript or a footnote's mark is; each group then ordered along its
  * line, so a superscript on its own baseline still falls between its neighbours. A much smaller character under the
  * line is of it only while its top is above the line's baseline, as a subscript's is, so within seven tenths of its
@@ -114,6 +118,7 @@ function baselineGroups(chars: readonly PlacedChar[]): PlacedChar[][] {
     (a, b) =>
       a.dir - b.dir ||
       Number(a.invisible) - Number(b.invisible) ||
+      Number(crosses(a)) - Number(crosses(b)) ||
       a.base - b.base ||
       a.from - b.from,
   );
@@ -131,7 +136,7 @@ function baselineGroups(chars: readonly PlacedChar[]): PlacedChar[][] {
     const tol = Math.max(1, small >= 0.8 * big ? 0.33 * big : under ? 0.7 * small : 0.6 * big);
     if (
       head !== undefined &&
-      (head.dir !== p.dir || head.invisible !== p.invisible || Math.abs(p.base - mean) > tol)
+      (head.dir !== p.dir || head.invisible !== p.invisible || crosses(head) !== crosses(p) || Math.abs(p.base - mean) > tol)
     ) {
       groups.push(group);
       group = [];
@@ -167,7 +172,7 @@ function neighbours(
   return groups.filter((g) => {
     const h = g[0];
     return (
-      g !== group && h !== undefined && h.dir === head.dir && Math.abs(h.base - head.base) <= reach
+      g !== group && h !== undefined && h.dir === head.dir && crosses(h) === crosses(head) && Math.abs(h.base - head.base) <= reach
     );
   });
 }
@@ -334,7 +339,7 @@ export function linesOf(
   fonts: ReadonlyMap<ObjRef, string>,
 ): LineInfo[] {
   const groups = withScripts(baselineGroups(withInitials(placed, chars)));
-  const gutters = guttersOf(groups);
+  const gutters = guttersOf(groups.filter((g) => g[0] !== undefined && !crosses(g[0])));
   return groups.flatMap((group) =>
     splitAtGaps(group, chars, neighbours(group, groups), gutters).map((run): LineInfo => {
       const spans = spansOf(run, chars, fonts);
