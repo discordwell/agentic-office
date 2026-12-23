@@ -1,5 +1,6 @@
 // The answers a PDF's fields cut off at the end, and what each one's box has room for: several lines of the same
-// letters where it is high enough, which reads better than one line in tiny ones; smaller letters where it is not.
+// letters where it is high enough, which reads better than one line in tiny ones; smaller letters where it is not; and
+// a wider box where the letters would be too small to read.
 // Then those whose box has no room for all their lines, and those whose stored look leaves a part of them out.
 import { cut, cutAnswers, fieldName, some, type CutAnswer, type Finding } from "@agentic-office/service/ao/check";
 import type { PdfLook } from "./parts.ts";
@@ -14,20 +15,25 @@ const CLEAR = 4;
 /** How much longer words run where they are broken into lines, as no line is filled to its end. */
 const BROKEN = 1.1;
 
-type Room = "lines" | "smaller lines" | "one line";
+/** Letters under this many points are read by nobody. */
+const READ = 5;
+
+type Room = "lines" | "smaller lines" | "one line" | "none";
 
 /** What the box of a cut answer has room for. */
 function roomOf({ box, runs }: Put): Room {
   const size = Math.max(...runs.map((r) => r.size));
   const lines = Math.floor((box.bottom - box.top - CLEAR) / (LEADING * size));
-  const needed = Math.ceil((BROKEN * runs.reduce((sum, r) => sum + r.wide, 0)) / (box.x1 - box.x0 - CLEAR));
-  if (lines < 2) return "one line";
+  const wide = runs.reduce((sum, r) => sum + r.wide, 0);
+  const needed = Math.ceil((BROKEN * wide) / (box.x1 - box.x0 - CLEAR));
+  if (lines < 2) return size * (box.x1 - box.x0 - CLEAR) < READ * wide ? "none" : "one line";
   return needed <= lines ? "lines" : "smaller lines";
 }
 
 const MENDS: Readonly<Record<Room, readonly [one: string, several: string]>> = {
   lines: ["run on several lines in letters of this size, as its box is high enough", "run on several lines in letters of this size, as their boxes are high enough"],
   "smaller lines": ["run on several lines, in letters small enough for them", "run on several lines, in letters small enough for them"],
+  none: [`have a wider box (/Rect), as far as the room printed for it goes: in this one only letters under ${READ} points show it whole`, `have wider boxes (/Rect), as far as the room printed for them goes: in these only letters under ${READ} points show them whole`],
   "one line": ["stand in smaller letters, as its box is one line high", "stand in smaller letters, as their boxes are one line high"],
 };
 const MULTILINE = "a field runs on several lines once its multiline flag is set, 4096 in /Ff";
@@ -39,10 +45,10 @@ function mended(cuts: readonly Put[]): string {
     if (names.length === 0) return [];
     return [`${cuts.length === 1 ? "it" : some(names)} ${MENDS[room][names.length === 1 ? 0 : 1]}`];
   };
-  const high = cuts.filter((c) => roomOf(c) !== "one line");
+  const high = cuts.filter((c) => roomOf(c).endsWith("lines"));
   const flag = high.some((c) => c.field?.flags.multiline !== true) ? ` (${MULTILINE})` : high.length > 0 ? ` (${LOOK})` : "";
   const lines = [...of("lines"), ...of("smaller lines")].join("; ");
-  return `Let ${[...(lines === "" ? [] : [`${lines}${flag}`]), ...of("one line")].join("; ")}`;
+  return `Let ${[...(lines === "" ? [] : [`${lines}${flag}`]), ...of("one line"), ...of("none")].join("; ")}`;
 }
 
 /** The answers whose end their field cuts off, in one line. */

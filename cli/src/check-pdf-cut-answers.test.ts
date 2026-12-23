@@ -15,9 +15,10 @@ interface Field {
   readonly high: number;
   readonly answer: string;
   readonly several?: boolean;
+  readonly wide?: number;
 }
 
-/** A form of these fields, 150 points wide, each with its answer drawn on one line in letters of 10 points. */
+/** A form of these fields, 150 points wide or as each says, each with its answer drawn on one line in letters of 10 points. */
 function form(...fields: readonly Field[]): string {
   const at = (i: number): string => `${6 + 2 * i} 0 R`;
   const all = fields.map((_, i) => at(i)).join(" ");
@@ -29,11 +30,11 @@ function form(...fields: readonly Field[]): string {
       `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F 5 0 R >> >> /Annots [${all}] >>`,
       stream("", words(72, 60, "Berth form")),
       "<< /Type /Font /Sub#74ype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>",
-      ...fields.flatMap(({ name, high, answer, several = false }, i) => {
+      ...fields.flatMap(({ name, high, answer, several = false, wide = 150 }, i) => {
         const y = 600 - 100 * i;
         return [
-          `<< /Type /Annot /Sub#74ype /Widget /P 3 0 R /FT /Tx /T (${name}) /TU (${name}) /V (${answer}) /Ff ${several ? 4096 : 0} /DA (/F 10 Tf 0 g) /Re#63t [200 ${y} 350 ${y + high}] /F 4 /AP << /N ${7 + 2 * i} 0 R >> >>`,
-          stream(`/Type /XObject /Sub#74ype /Form /BBox [0 0 150 ${high}] /Resources << /Font << /F 5 0 R >> >>`, `/Tx BMC BT /F 10 Tf 2 ${high - 12} Td (${answer}) Tj ET EMC`),
+          `<< /Type /Annot /Sub#74ype /Widget /P 3 0 R /FT /Tx /T (${name}) /TU (${name}) /V (${answer}) /Ff ${several ? 4096 : 0} /DA (/F 10 Tf 0 g) /Re#63t [200 ${y} ${200 + wide} ${y + high}] /F 4 /AP << /N ${7 + 2 * i} 0 R >> >>`,
+          stream(`/Type /XObject /Sub#74ype /Form /BBox [0 0 ${wide} ${high}] /Resources << /Font << /F 5 0 R >> >>`, `/Tx BMC BT /F 10 Tf 2 ${high - 12} Td (${answer}) Tj ET EMC`),
         ];
       }),
     ]),
@@ -66,4 +67,12 @@ it("tells the boxes of several cut answers apart, and says nothing of one that s
   expect(said).toContain('2 answers are cut off at the end of their fields ("Remarks" and "Skipper")');
   expect(said).toContain('Let "Remarks" run on several lines in letters of this size, as its box is high enough (a field runs on several lines once its multiline flag is set, 4096 in /Ff); "Skipper" stand in smaller letters, as its box is one line high.');
   expect(await findings(form({ name: "Boat", high: 16, answer: "Tern" }))).toEqual([]);
+});
+
+it("asks for a wider box where only letters that nobody reads would show the answer whole", async () => {
+  expect(await findings(form({ name: "Day of the visit", high: 16, wide: 22, answer: "04/08/2026" }))).toEqual([
+    '- the form: the end of "04/08/2026" is cut off in its field "Day of the visit". Let it have a wider box (/Rect), as far as the room printed for it goes: in this one only letters under 5 points show it whole.',
+  ]);
+  const [both] = await findings(form({ name: "Day of the visit", high: 16, wide: 22, answer: "04/08/2026" }, { name: "Next visit", high: 16, wide: 22, answer: "11/08/2026" }));
+  expect(both).toContain('Let "Day of the visit" and "Next visit" have wider boxes (/Rect), as far as the room printed for them goes: in these only letters under 5 points show them whole.');
 });
