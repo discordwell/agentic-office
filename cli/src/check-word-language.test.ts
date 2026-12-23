@@ -3,7 +3,7 @@
 import { afterEach, expect, it } from "vitest";
 import { runAo } from "./cli.ts";
 import { copied, removeCopies } from "./testing/files.ts";
-import { para } from "./testing/toc.ts";
+import { para, run } from "./testing/toc.ts";
 import { editStyles, wordFile } from "./testing/word.ts";
 
 afterEach(removeCopies);
@@ -41,6 +41,13 @@ it("names the language the words are in and where to set it, with the old file a
   expect(await findings(now)).toEqual([said("Norwegian Bokmål", "nb-NO")]);
   expect(await findings(now, copied(now, "was.docx"))).toEqual([]);
   expect(await findings(file(DANISH, tag("en-US")))).toEqual([said("Danish", "da-DK")]);
+});
+
+it("reads a word that stands in several runs as one", async () => {
+  const letters = (t: string): string => `<w:p>${[...t].map((c) => run(c)).join("")}</w:p>`;
+  const name = wordFile("Minutes.docx", [...ENGLISH, ...ENGLISH].map(letters).join(""));
+  editStyles(name, (xml) => xml.replace(/<w:lang [^>]*\/>/gu, "").replace(/<w:rPrDefault>\s*<w:rPr>/u, `$&${tag("en-GB")}`));
+  expect(await findings(name)).toEqual([]);
 });
 
 it("says nothing where the words are in the language stated or one next to it, are few, or none is stated or checked", async () => {

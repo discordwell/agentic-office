@@ -67,11 +67,17 @@ function spokenIn(text: string, stated: string): string | null {
 /** The language most of a file's words are in, where the file says that they are in another; null where it is not plain. */
 export function wrongLanguage(doc: OpenDocument): WrongLanguage | null {
   const by = new Map<string, string[]>();
-  for (const p of wordRead(doc).paras)
+  for (const p of wordRead(doc).paras) {
+    // Runs of one language beside each other are one text: a word may stand in several.
+    let last: string | null = null;
     for (const { text, props } of textsIn(p.para.pieces)) {
       const tag = langOf(props, "val") ?? "";
-      by.set(tag, [...(by.get(tag) ?? []), text]);
+      const all = by.get(tag) ?? [];
+      all.push(tag === last ? `${all.pop() ?? ""}${text}` : text);
+      by.set(tag, all);
+      last = tag;
     }
+  }
   const texts = [...by].map(([tag, all]) => ({ tag, text: all.join(" ") }));
   const most = texts.find((t) => t.text.length * 2 > texts.reduce((n, x) => n + x.text.length, 0));
   if (most === undefined || most.tag === "") return null;
