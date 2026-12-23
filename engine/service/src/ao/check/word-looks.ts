@@ -223,6 +223,13 @@ const isSetFiner = (from: Look, to: Look, same: readonly Side[]): boolean =>
   from.font === to.font && Math.abs(from.size - to.size) <= STEP &&
   !same.some(({ from: p, was: [a], now: [b] }) => p.heading === null && a !== undefined && b !== undefined && typeOf(a.look) === typeOf(from) && typeOf(b.look) === typeOf(from));
 
+/** The sizes in points between which the print of a table is read with no trouble, and is no heading. */
+const [FINE, COARSE] = [7, 14];
+/** Whether a style that tables alone are set in was made smaller or larger as a whole and nothing else, as one asks for whose table is to fit. */
+const isTablePrint = (from: Look, to: Look, those: readonly Side[]): boolean =>
+  from.font === to.font && to.size >= FINE && to.size <= COARSE &&
+  those.every(({ from: p, to: q, now: [w] }) => p.cell && q.cell && (w === undefined || typeOf(w.look) === typeOf(to)));
+
 /**
  * The styles that show otherwise now, with the paragraphs nobody wrote anew that show it. Where most styles in use
  * changed alike, or text was made larger and nothing else, it was to change; and where all of a
@@ -238,7 +245,7 @@ function changedStyles(was: WordRead, now: WordRead, same: readonly Side[], pair
     const [before, after] = [styleLook(a, id), styleLook(b, id)];
     const [from, to] = [typeOf(before), typeOf(after)];
     const n = ss.filter((s) => first(s.was) !== first(s.now)).length;
-    return from === to || n === 0 || isSetFiner(before, after, same) ? [] : [{ said: `"${paragraphStyleName(a, id)}" (${from} before, ${to} now)`, n }];
+    return from === to || n === 0 || isSetFiner(before, after, same) || isTablePrint(before, after, ss) ? [] : [{ said: `"${paragraphStyleName(a, id)}" (${from} before, ${to} now)`, n }];
   });
   if (looks.length === 0) return [];
   const n = looks.reduce((sum, x) => sum + x.n, 0);

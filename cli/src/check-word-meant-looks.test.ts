@@ -66,3 +66,20 @@ it("says nothing of headings, or of the text beside them, made larger where noth
   expect(await findings(larger(OLD, "Terms"), rules(OLD))).toEqual([]);
   expect(await findings(larger(OLD + terms("Dogs stay on the lead."), "Part"), rules(OLD))).toEqual([expect.stringContaining('the style "Part" (Cambria 17 before, Cambria 20 now): 2 paragraphs nobody wrote anew look otherwise than before')]);
 });
+
+it("says nothing of a style of tables alone made smaller or larger throughout, and names it where some of a table stayed as it was or its typeface changed", async () => {
+  const cells = (rows: readonly (readonly string[])[], stays = 0): string =>
+    `<w:tbl><w:tblPr><w:tblW w:w="0" w:type="auto"/></w:tblPr><w:tblGrid><w:gridCol w:w="3000"/><w:gridCol w:w="3000"/></w:tblGrid>${rows
+      .map((row, k) => `<w:tr>${row.map((c) => `<w:tc><w:tcPr><w:tcW w:w="3000" w:type="dxa"/></w:tcPr>${k < stays ? sized(c, 9.5, "Cells") : para(c, "Cells")}</w:tc>`).join("")}</w:tr>`)
+      .join("")}</w:tbl>`;
+  const rents = [["Plot", "Rent"], ["North", "240"], ["South", "310"]];
+  const file = (size: number, face = "Calibri", stays = 0, more: readonly string[][] = []): string => {
+    const at = rules(OLD + cells([...rents, ...more], stays));
+    withStyles(at, style("Cells", face, size));
+    return at;
+  };
+  const weir = [["Weir", "185"]];
+  for (const size of [8, 11.5]) expect(await findings(file(size, "Calibri", 0, weir), file(9.5))).toEqual([]);
+  expect(await findings(file(8, "Calibri", 1, weir), file(9.5))).toEqual([expect.stringContaining('the style "Cells" (Calibri 9.5 before, Calibri 8 now): 4 paragraphs')]);
+  expect(await findings(file(8, "Georgia", 0, weir), file(9.5))).toEqual([expect.stringContaining('the style "Cells" (Calibri 9.5 before, Georgia 8 now): 6 paragraphs')]);
+});
