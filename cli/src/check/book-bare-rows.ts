@@ -10,14 +10,14 @@ import { listed } from "./book-places.ts";
 import { putRows, rowsSaid, type PutRows } from "./book-put-rows.ts";
 import type { BookLook } from "./parts.ts";
 
-interface Pair {
+export interface Pair {
   readonly cell: CellModel;
-  /** The cells of its column in the list's last rows. */
+  /** The cells it should look like: of a new row's, those of its column in the list's last rows. */
   readonly above: readonly CellModel[];
 }
 
 /** What all of `cells` have alike; null where they differ. */
-function shared<T extends string | boolean | number | null>(cells: readonly CellModel[], of: (c: CellModel) => T): T | null {
+export function shared<T extends string | boolean | number | null>(cells: readonly CellModel[], of: (c: CellModel) => T): T | null {
   const all = new Set(cells.map(of));
   const [one = null] = all;
   return all.size === 1 ? one : null;
@@ -44,8 +44,8 @@ function unformatted(model: WorkbookModel, pairs: readonly Pair[]): string | nul
   return null;
 }
 
-/** What most cells of the new rows lack and all of the rows above have. */
-function lacks(model: WorkbookModel, pairs: readonly Pair[]): string[] {
+/** What most of the new cells lack and all of those above, or beside them, have. */
+export function lacks(model: WorkbookModel, pairs: readonly Pair[]): string[] {
   const xf = (c: CellModel) => model.styles.classOf(c.xf);
   const most = (is: (p: Pair) => boolean): boolean => pairs.filter(is).length * 2 > pairs.length;
   const face = (c: CellModel): string => `${xf(c)?.font.name ?? ""} ${xf(c)?.font.size ?? ""}`.trim();

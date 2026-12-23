@@ -12,6 +12,7 @@ import { WORKBOOK } from "../xlsx/where.ts";
 import { aoPorts } from "../ports.ts";
 import { today } from "../left-untrue.ts";
 import type { Limit } from "../limit.ts";
+import { bareCols } from "./book-bare-cols.ts";
 import { bareRows } from "./book-bare-rows.ts";
 import { bookCharts } from "./book-charts.ts";
 import { chartTexts } from "./book-chart-texts.ts";
@@ -72,7 +73,7 @@ const holdsFormulas = (m: WorkbookModel): boolean =>
 const plainAt = (f: Finding): Finding => ({ ...f, at: f.at.replace(/ \((?:book|charts|format|names)\.md\)/gu, "") });
 
 /** The finders in files of their own, a line each. */
-const FINDERS: readonly Finder<BookLook>[] = [notesSigned, unreadFormulas, unreadRules, unprefixed, circles, oneCells, shortSums, underTotal, endsAbove, oddFormulas, offRules, errorWords, unstyled, strayFaces, textFigures, wholePercents, rawDays, plainNumbers, bareRows, programWords, cutSince, lowRows, edgesOver, printed];
+const FINDERS: readonly Finder<BookLook>[] = [notesSigned, unreadFormulas, unreadRules, unprefixed, circles, oneCells, shortSums, underTotal, endsAbove, oddFormulas, offRules, errorWords, unstyled, strayFaces, textFigures, wholePercents, rawDays, plainNumbers, bareRows, bareCols, programWords, cutSince, lowRows, edgesOver, printed];
 
 /** The parts of a workbook's check. `old`: the workbook as it was, null where none is known. */
 export function bookParts(old: Uint8Array | null, bytes: Uint8Array, env: NodeJS.ProcessEnv, limit: Limit, joined = false, names?: FileNames): Part[] {
