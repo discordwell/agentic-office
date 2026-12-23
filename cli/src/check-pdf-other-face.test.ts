@@ -33,3 +33,15 @@ it("says nothing of a slanted face whose record a program wrote without the mark
   const { text } = await runAo(["check", now, "--against", old], {});
   expect(text.split("\n").filter((l) => l.includes("does not look like"))).toEqual([]);
 });
+
+it.each([
+  ["larger alone", "Mooring licence", "B 24", []],
+  ["larger and in other words", "Mooring licences", "B 24", [/page 1: "Mooring licences" does not look like .*: 24 pt, not 20 pt\. /u]],
+  ["larger and no longer bold", "Mooring licence", "F 24", [/page 1: "Mooring licence" does not look like .*: 24 pt, not 20 pt; not bold\. /u]],
+])("takes a heading that is set anew %s for a change of its size only where it says the same", async (_, head, font, lines) => {
+  const rest = page(words(154, 104, "27 September")).slice(1);
+  const old = written("Licence.pdf", drawnPdf([[words(72, 60, "Mooring licence", "B 20"), ...rest]]));
+  const now = written("Licence, large.pdf", drawnPdf([[words(72, 62, head, font), ...rest]]));
+  const { text } = await runAo(["check", now, "--against", old], {});
+  expect(text.split("\n").filter((l) => l.includes("does not look like"))).toEqual(lines.map((l) => expect.stringMatching(l)));
+});

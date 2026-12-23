@@ -27,6 +27,8 @@ export interface PutIn {
   readonly now: WordLook;
   /** Whether other words of the old line still stand where they did. */
   readonly amid: boolean;
+  /** Whether they are the whole of the words they replaced, said again. */
+  readonly again: boolean;
 }
 
 /** Whether two fonts are of two faces, and neither the other's twin in width and drawing. */
@@ -127,7 +129,7 @@ function putInOn(page: PageModel, before: readonly Word[], after: readonly Word[
   const [stood, stands] = [standing(before, after), standing(after, before)];
   if (stood.size < STANDS * before.length) return [];
   const [gone, kept] = [before.filter((w) => !stood.has(w)), after.filter((w) => stands.has(w))];
-  const out: (PutIn & { readonly x1: number })[] = [];
+  const out: (Omit<PutIn, "again"> & { readonly x1: number })[] = [];
   for (const n of after) {
     if (stands.has(n) || !/[\p{L}\p{N}]/u.test(n.text) || after.some((o) => o !== n && level(o, n) && over(o, n) > OVER)) continue;
     const was = lookThere(n, gone, kept);
@@ -138,7 +140,8 @@ function putInOn(page: PageModel, before: readonly Word[], after: readonly Word[
       out[out.length - 1] = { ...last, text: `${last.text} ${n.text}`, x1: n.x1 };
     else out.push({ page, text: n.text, was, now: n.look, amid, x1: n.x1 });
   }
-  return out;
+  const lineAt = ({ base }: WordLook): string => gone.filter((o) => Math.abs(o.look.base - base) < ACROSS).map((o) => o.text).join(" ");
+  return out.map((p) => ({ ...p, again: p.text === lineAt(p.was) }));
 }
 
 /** The words `now` prints in the place of others `was` printed, where the fonts of both can be told. */

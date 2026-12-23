@@ -1,6 +1,7 @@
 // Words put on a PDF's page in the place of others that do not look like them, as a script leaves them that takes a
 // word out and writes the new one in the first font at hand: another face, size, weight or colour amid a line that is
-// all of one look, or off its baseline. Another face alone is named only where the machine holds the right one.
+// all of one look, or off its baseline. Another face alone is named only where the machine holds the right one, and a
+// line that says its own words again in another size alone is not named: it was set anew for its size.
 import { cut, facesApart, familiesOf, listed, pageName, putIn, some, type Finding, type PdfRead, type PutIn, type WordLook } from "@agentic-office/service/ao/check";
 import { machineFonts, type DiskFonts } from "../pdf/machine-fonts.ts";
 import type { PdfLook } from "./parts.ts";
@@ -39,6 +40,10 @@ function differences({ was, now, amid }: PutIn, file: string | null): string[] {
   ];
 }
 
+/** Whether a whole line was only made larger or smaller. */
+const isResized = ({ was, now, amid, again }: PutIn): boolean =>
+  again && !amid && whole(was.font) === whole(now.font) && was.bold === now.bold && was.italic === now.italic && was.colour === now.colour;
+
 const lookSaid = (w: WordLook, file: string | null): string =>
   `${said(w.font)}${w.bold ? " bold" : ""}${w.italic ? " italic" : ""} ${points(w.size)}${file === null ? "" : ` (${file})`}${black(w.colour) ? "" : `, ${w.colour}`}`;
 
@@ -72,7 +77,7 @@ function oneOf(odd: readonly Odd[], model: PdfRead["model"]): Finding {
 }
 
 export function otherFace({ was, now, env }: PdfLook): Finding[] {
-  const put = was === null ? [] : putIn(was, now);
+  const put = was === null ? [] : putIn(was, now).filter((p) => !isResized(p));
   if (put.length === 0) return [];
   const fonts = machineFonts(null, env);
   const odd = put.flatMap((p) => {
