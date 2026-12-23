@@ -271,7 +271,7 @@ export const SLIDE_LINKS: SlideHolder = {
       const units = new Map(l.els.flatMap((e) => (e.unit === null || !isLink(e.kind) ? [] : [[e.unit.anchor, e.unit] as const])));
       for (const [anchor, unit] of units) {
         changed.push(anchor);
-        const where = unit.notes ? `in slide ${unit.slide}'s notes` : `on slide ${unit.slide}`;
+        const where = unit.notes ? `in slide ${d.before(unit.slide)}'s notes` : `on slide ${d.before(unit.slide)}`;
         removed.push(`the link ${where} to slide ${d.number}`);
       }
     }

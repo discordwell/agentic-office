@@ -65,6 +65,8 @@ export class SlideChain {
   readonly newParts: PartName[] = [];
   /** The slide order the ops meant, by anchor. */
   order: AnchorId[];
+  /** The same as it was, by which a person knows the slides. */
+  readonly #first: readonly AnchorId[];
   /** The slides added after each `after`, so a second add after one slide lands after the first. */
   readonly landed: Map<string, AnchorId> = new Map();
 
@@ -73,6 +75,14 @@ export class SlideChain {
     this.start = draft;
     this.ctx = ctx;
     this.order = orderOf(draft);
+    this.#first = this.order;
+  }
+
+  /** The number that the slide with this number in the draft had before; its own for a new one. */
+  before(number: number): number {
+    const anchor = orderOf(this.state)[number - 1];
+    const at = anchor === undefined ? -1 : this.#first.indexOf(anchor);
+    return at === -1 ? number : at + 1;
   }
 
   bound(): BoundDeck {

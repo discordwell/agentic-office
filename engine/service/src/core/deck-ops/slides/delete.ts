@@ -74,7 +74,7 @@ function dropZooms(chain: SlideChain, d: SlideDeleted, id: OpId): RefusalReason 
   if (r !== null) return r;
   for (const z of zooms)
     chain.removedWith.push(
-      `the zoom "${z.name}" on slide ${z.slide}, which showed slide ${d.number}`,
+      `the zoom "${z.name}" on slide ${d.before(z.slide)}, which showed slide ${d.number}`,
     );
   return null;
 }
@@ -89,7 +89,8 @@ export function deleteSlide(chain: SlideChain, op: Delete, id: OpId): RefusalRea
       bound: chain.bound(),
       slide: first.value.slide,
       anchor: op.slide,
-      number: first.value.index + 1,
+      number: chain.before(first.value.index + 1),
+      before: (n) => chain.before(n),
       links: op.links,
     },
     id,
@@ -99,7 +100,7 @@ export function deleteSlide(chain: SlideChain, op: Delete, id: OpId): RefusalRea
   const at = slideAt(bound, op.slide, null);
   if (!at.ok) return at.reason;
   const { slide } = at.value;
-  const number = at.value.index + 1;
+  const number = chain.before(at.value.index + 1);
   const deck = chain.state.deck;
   const d: SlideDeleted = {
     state: chain.state,
@@ -107,6 +108,7 @@ export function deleteSlide(chain: SlideChain, op: Delete, id: OpId): RefusalRea
     slide,
     anchor: op.slide,
     number,
+    before: (n) => chain.before(n),
     links: op.links,
   };
   const a = answers(chain, d);

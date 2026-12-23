@@ -21,8 +21,10 @@ export interface SlideDeleted {
   readonly bound: BoundDeck;
   readonly slide: SlideModel;
   readonly anchor: AnchorId;
-  /** Its number in the draft, from 1. */
+  /** Its number before any slide was added, moved or deleted, from 1. */
   readonly number: number;
+  /** The same for the slide with this number in the draft. */
+  readonly before: (number: number) => number;
   /** "remove": the person asked that links to the slide go with it. */
   readonly links: "refuse" | "remove";
 }
