@@ -12,7 +12,7 @@ import { seedOf } from "../look.ts";
 import { sessionId } from "../sessions.ts";
 import type { Said } from "../verbs.ts";
 import { bookParts } from "./book.ts";
-import { copiesFor } from "./copy-of.ts";
+import { asTurnLeft, copiesFor } from "./copy-of.ts";
 import { deckParts } from "./deck.ts";
 import { lessGiven } from "./given.ts";
 import { againstSource, together, type Old } from "./joined.ts";
@@ -79,6 +79,8 @@ async function* checkedAgainst(kind: FileKind, olds: readonly Old[], { file, byt
 interface Against {
   readonly said: string;
   readonly own: boolean;
+  /** It is the file as the session's last turn left it. */
+  readonly left?: boolean;
 }
 
 /** A check's answer from the parts that came to an end. `stored`: what is said first, such as what --values stored. `why`: why parts of it did not come to an end, where that is not the time. */
@@ -91,6 +93,7 @@ export function answerOf(name: string, against: Against | null, kind: FileKind, 
   const file = `${name}${against === null ? "" : ` against ${against.said}`}`;
   if (found.length > 0) return said(1, ...stored, `${file}, the worst first:`, ...findingLines(found), ...(against === null || against.own ? [] : [MAYBE_OTHERS]), ...late);
   if (missed.length > 0) return said(1, ...stored, `${file}: nothing to mend found in what was checked.`, ...late);
+  if (against?.left === true) return said(0, ...stored, `${file}: nothing to mend found in what changed since your last answer. What was open then is not named again.`);
   return said(0, ...stored, `${file}: nothing to mend found.`);
 }
 
@@ -135,5 +138,5 @@ export async function aoCheck(file: string, { against, values }: CheckAsk, env: 
     done.push(d);
     told(d);
   }
-  return answerOf(p.name, olds.length === 0 ? null : { said: listed(olds.map((o) => o.said)), own: olds.every((o) => o.own === true) }, kind, done, stored, limit.seconds, noAnswerIn(limit) ?? (done.some((d) => stops(d.found)) ? "the file does not open as it should" : null));
+  return answerOf(p.name, olds.length === 0 ? null : { said: listed(olds.map((o) => o.said)), own: olds.every((o) => o.own === true), left: olds.some((o) => asTurnLeft(p, o.bytes, env)) }, kind, done, stored, limit.seconds, noAnswerIn(limit) ?? (done.some((d) => stops(d.found)) ? "the file does not open as it should" : null));
 }

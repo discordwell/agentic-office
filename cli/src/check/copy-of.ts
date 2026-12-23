@@ -30,6 +30,15 @@ export function copyBytes({ file }: Paths, env: NodeJS.ProcessEnv): Uint8Array |
   return at === undefined ? null : new Uint8Array(readFileSync(at));
 }
 
+/** Whether `old` is the file as this request found it and an earlier turn of the session had changed it: what was wrong in it then, a check against it does not name. */
+export function asTurnLeft(p: Paths, old: Uint8Array, env: NodeJS.ProcessEnv): boolean {
+  const dir = ownCopies(env);
+  if (dir === null) return false;
+  const worked = linesIn(join(dir, "worked"));
+  const came = [p.file, resolve(p.file)].some((f) => worked.includes(f)) ? copyBytes(p, env) : null;
+  return came !== null && Buffer.from(came).equals(old);
+}
+
 /** Every copy in the session's folder, by the path of the document it is of; none where the request found no document. */
 export function keptIn(dir: string): Map<string, string> {
   const was = join(dir, "was");

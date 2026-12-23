@@ -92,6 +92,8 @@ own=
 did=
 if [ -e "$copies/looked" ]; then
   did=$(cd "$copies/end" 2> /dev/null && find . -type f | cut -c 2-)
+  # Every document a turn of this session changed: ao check says of one that it looked at what changed since.
+  [ -z "$did" ] || printf '%s\n' "$did" >> "$copies/worked"
   documents -cnewer "$copies/at" | while IFS= read -r file; do [ ! -e "$copies/was$file" ] || rm -f "$copies/was$file"; done
   rm -rf "$copies/looked" "$copies/at" "$copies/end"
 fi

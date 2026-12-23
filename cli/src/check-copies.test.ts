@@ -99,6 +99,28 @@ describe("a request's documents, held against their copies when its turn ends", 
     expect(existsSync(copies)).toBe(false);
   }, SLOW);
 
+  it("are said to be right only in what changed since, where they are held against what the last turn left", async () => {
+    const env = { ...envOf(), CLAUDE_CODE_SESSION_ID: "orchard" };
+    request();
+    write(file, FIRST + LAST);
+    expect(stop().text).toContain(TABLE_GONE);
+    stop("The table is out, as you asked.", true);
+    request("And say that dogs stay on the lead.");
+    const mine = join(root, "t", "before.docx");
+    copyFileSync(file, mine);
+    write(file, FIRST + DOGS + LAST);
+    const said = ": nothing to mend found in what changed since your last answer. What was open then is not named again.";
+    expect(await runAo(["check", file, "--against", mine], env)).toEqual({ exit: 0, text: `Lettings.docx against before.docx${said}` });
+    expect(await runAo(["check", file], env)).toEqual({ exit: 0, text: `Lettings.docx against the file as it was when this request came${said}` });
+    // A document that no turn of the session has changed yet is held against what the person gave.
+    write(join(work, "Notice.docx"), FIRST + LAST);
+    request("Now the notice.");
+    const given = join(root, "t", "given.docx");
+    copyFileSync(join(work, "Notice.docx"), given);
+    write(join(work, "Notice.docx"), FIRST + DOGS + LAST);
+    expect((await runAo(["check", join(work, "Notice.docx"), "--against", given], env)).text).toMatch(/: nothing to mend found\.$/u);
+  }, SLOW);
+
   it("are named with the scripts and test pictures the work left in the folder, once and by themselves too, but not those that stood there, that the reply names or that were asked for", () => {
     request();
     write(file, FIRST + DOGS + RENTS + LAST);
