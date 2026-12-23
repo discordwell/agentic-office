@@ -9,6 +9,7 @@ import type { SheetEdit } from "../xlsx/edits.ts";
 import { blankFindings } from "./book-blanks.ts";
 import { editsOf } from "./book-edits.ts";
 import { colsNow, rowsNow, type RowMap } from "./book-rows.ts";
+import { leftInBook } from "./book-left-behind.ts";
 import { missedIn } from "./book-misses.ts";
 import { refused, refusedIn } from "./book-refused.ts";
 import { refusedLists } from "./book-refused-lists.ts";
@@ -130,6 +131,7 @@ export function bookChange(was: BookRead, now: BookRead, joined = false): BookCh
       ...gone(was, now, still, joined),
       // One of several documents gives the joined one its look.
       ...(joined ? [] : rebuiltFindings(was, now, x)),
+      ...(joined ? [] : leftInBook(was, now)),
       ...chartFindings(was.doc, now.doc),
       ...cellFindings(x, now.model),
       ...[...still].flatMap(([s, to]) => (s.kind === "worksheet" ? blankFindings(to, rows(s)) : [])),
