@@ -88,6 +88,9 @@ it("names the text that makes a sheet print more pages across where its columns 
   expect(await findings(log(long), log("Prices for the year"))).toEqual([
     expect.stringMatching(/^- sheet "Changes", D3: the text runs on over the empty cells to column [A-Z]+, so the sheet prints several pages across, more than its columns take\. Wrap D3 in its column\.$/u),
   ]);
+  expect(await findings(edited(log(long), SHEET, '<row r="3"', '<row r="3" ht="15" customHeight="1"'), log("Prices for the year"))).toEqual([
+    expect.stringMatching(/more than its columns take\. Wrap D3 in its column, and take the height off row 3\.$/u),
+  ]);
 });
 
 it("names the text that makes a sheet print small where it is set to one page across, and no text that a sheet of such a size had before", async () => {

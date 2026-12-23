@@ -40,7 +40,12 @@ export const running = (e: PrintEstimate): readonly CellAt[] =>
 /** "merge A22 to E22, wrap the text there and make row 22 60 points high": the texts of `cells` held within column `last`. */
 export function wrapWithin(model: WorkbookModel, sheet: SheetModel, cells: readonly CellAt[], last: number): string {
   const over = cells.filter((c) => c.col < last);
-  if (over.length === 0) return `wrap ${listed(cells.slice(0, NAMED).map(a1))} in ${cells.length === 1 ? "its" : "their"} column`;
+  if (over.length === 0) {
+    // A height stored for a row holds it at one line, under which the others hide.
+    const set = [...new Set(cells.filter((c) => sheet.rows.get(c.row)?.size != null).map((c) => c.row))];
+    const off = set.length === 0 ? "" : `, and take the height off ${set.length === 1 ? `row ${set[0] ?? ""}` : "their rows"}`;
+    return `wrap ${listed(cells.slice(0, NAMED).map(a1))} in ${cells.length === 1 ? "its" : "their"} column${off}`;
+  }
   const heights = over.flatMap((at) => heightOver(model, sheet, at, last));
   const high = heights.length === 0 ? "" : ` and make ${listed(heights.slice(0, NAMED))} points high${heights.length > NAMED ? ", and the others by their lines" : ""}`;
   const each = over.slice(0, NAMED).map((c) => `${a1(c)} to ${a1({ row: c.row, col: last })}`);
