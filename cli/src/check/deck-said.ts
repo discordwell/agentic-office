@@ -40,6 +40,7 @@ const FORMS: readonly (readonly [RegExp, (m: readonly string[], named: Named) =>
   [/^it is (clear .*?) at `x (\S+) y (\S+) w (\S+) h (\S+)` \((.*)\)$/iu, ([, clear, x, y, w, h, corner]) => `Move it on the slide master to the ${corner}, with its left edge at ${x} in and its top at ${y} in, ${w} in wide and ${h} in high, where it is ${clear}`],
   [/^set its columns to `widths (.+?) in` on the `[^`]*` line (.*)$/iu, ([, widths, rest]) => `Set its column widths to ${widths} in ${rest}`],
   [/^write its line as `[^`]*elbow`, which goes round$/iu, () => "Lead it round the words, as an elbow connector"],
+  [/^clear it: .*\bmoving (\{\w+\}|another piece) (\w+) ([\d.]+) in clears it$/iu, ([, piece = "", side, by]) => `Move ${piece} ${side} ${by} in, clear of its words`],
   [/^move its line above \{(\w+)\}'s, which draws it behind$/iu, ([, a = ""], named) => `Send it behind ${named(a)}`],
   [/^delete `[^`]*` from its line$/iu, () => "Take the size set on it off, so it takes its placeholder's"],
   [/^write `([wh]) (\S+)` for `[wh] (\S+)`, which keeps it whole/iu, ([, side = "", to, was]) => `Set its ${SIDES[side] ?? side} at ${to} in, not ${was} in, which keeps the word whole, or its text smaller`],

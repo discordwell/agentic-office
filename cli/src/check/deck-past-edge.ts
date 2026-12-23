@@ -3,11 +3,11 @@
 // nowhere on the slide, which no smaller text brings back, called so.
 import type { Box, Emu } from "@agentic-office/types";
 import { layoutBody, packMetrics, union } from "@agentic-office/service/core/fit";
-import { bodyWays, sizedRuns } from "@agentic-office/service/core/pieces";
 import type { TextBody } from "@agentic-office/service/core/pml";
 import type { DrawnDeck } from "../deck/drawn.ts";
 import type { StillFault } from "../still-faults.ts";
 import { landsClear, roomFor } from "./deck-lands.ts";
+import { sizeWay } from "./deck-size-ways.ts";
 import type { Slide } from "./drawn-slide.ts";
 
 const PAST = /^its words run [\d.]+ in past the slide's (left|top|right|bottom) edge$/u;
@@ -66,10 +66,8 @@ function narrowed(d: DrawnDeck, s: Slide, { path, text, stated, box, reach }: Ow
 
 /** The size at which the words stay in their box, and so on the slide. */
 function smaller(d: DrawnDeck, s: Slide, { path, text, box }: Own, role: string | null): string | null {
-  const { pt, upTo } = bodyWays(d.deck, s.fit.slide, path, text, box, packMetrics(), role);
-  const now = sizedRuns(d.deck, s.fit.slide, { piece: path }, text).map((r) => r.pt);
-  const range = (least: number, most: number): string => `${least === most ? least : `${least}–${most}`} pt`;
-  return pt === null ? null : `set its text at ${range(pt, upTo ?? pt)}, not ${range(Math.min(...now), Math.max(...now))}, to keep its words on the slide`;
+  const size = sizeWay(d, s, { path, text, box, role });
+  return size === null ? null : `${size}, to keep its words on the slide`;
 }
 
 /** A fault of words past the slide's edge, with what brings them back in place of "move or narrow". */

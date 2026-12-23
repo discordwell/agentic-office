@@ -137,7 +137,7 @@ function overTold(f: Standing, lines: readonly string[], foot: number | null): T
 }
 
 /** Words under a piece drawn in front of them (under.ts): "…; <how to clear it>". */
-const UNDER = /^(words under .*?); (.*)$/u;
+const UNDER = /^words under (.+?), drawn in front of them at .*? w ([\d.]+) h ([\d.]+); (.*)$/u;
 
 /** Words with each anchor in them written as the words of its piece, which a person sees. */
 const named = (text: string, lines: readonly string[]): string =>
@@ -212,16 +212,19 @@ function toldOf(f: Standing, lines: readonly string[], slide: { readonly w: numb
     default: {
       if (text.startsWith("in front of ")) return frontTold(f, lines, foot);
       if (size < HAIR) return null;
-      const [, under = "", clear = ""] = UNDER.exec(text) ?? [];
-      return under === "" ? overTold(f, lines, foot) : { seen: `its ${under}`, fix: `clear it: ${clear}`, rank: 1 };
+      const [, front, w = "", h = "", clear = ""] = UNDER.exec(text) ?? [];
+      return front === undefined ? overTold(f, lines, foot) : { seen: `${front} is drawn in front of its words and covers ${w} × ${h} in of them`, fix: `clear it: ${clear}`, rank: 1 };
     }
   }
 }
 const afterSemi = (text: string): string => text.slice(text.indexOf("; ") + 2);
 
-/** Whether another fault of the slide is the cause of this one: words that overflow, a table past its place. */
+/** The kinds of fault that words too long for their place are, each with the least of it that shows. */
+const LONG: ReadonlyMap<string, number> = new Map([["overflows", SEEN], ["past its band", HAIR]]);
+
+/** Whether another fault of the slide is the cause of this one: words too long for their place, a table past its own. */
 function comesOf(f: Standing, over: ReadonlySet<string>): boolean {
-  if (["overflows", "past its place"].includes(kindOf(f))) return false;
+  if (kindOf(f) === "past its place" || LONG.has(kindOf(f))) return false;
   const other = FRONT.exec(f.text)?.[2];
   return over.has(pieceOf(f)) || (other !== undefined && over.has(other));
 }
@@ -232,7 +235,7 @@ export function deckLeft(last: readonly FaultLine[], now: DeckBase): StillFault[
   const lineOf = new Map(last.flatMap((l) => l.of.map((f) => [f, l.text] as const)));
   const over = new Set(
     standing
-      .filter((f) => kindOf(f) === "past its place" || (kindOf(f) === "overflows" && (f.size ?? 0) >= SEEN))
+      .filter((f) => kindOf(f) === "past its place" || (f.size ?? 0) >= (LONG.get(kindOf(f)) ?? Infinity))
       .map(pieceOf),
   );
   const size = slideSizeIn(now.files["deck.md"]);

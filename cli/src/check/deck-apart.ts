@@ -12,6 +12,12 @@ import { leaves, type Piece, type Slide } from "./drawn-slide.ts";
 /** What a fault says where no move is known to part the two. */
 export const ELSEWHERE = "move one of the two clear of the other, or make it smaller";
 
+/** How a fault of words under a piece in front of them says what clears it, in the folder's words. */
+const COVERED = /\bclear it: .* draws it behind them, and /u;
+
+/** How a fault of a piece in front of words sends it behind them (left-faults.ts). */
+const BEHIND = /'s, which draws it behind$/u;
+
 const EMU = 914_400;
 /** The gap left between the two, 0.03 in. */
 const GAP = 27_432;
@@ -24,6 +30,7 @@ const SAME = 0.8;
 
 const inch = (emu: number): string => (emu / EMU).toFixed(2);
 const area = (b: Box): number => b.w * b.h;
+const holds = (a: Box, b: Box): boolean => a.x <= b.x && a.y <= b.y && a.x + a.w >= b.x + b.w && a.y + a.h >= b.y + b.h;
 
 interface Side {
   readonly anchor: string;
@@ -104,9 +111,11 @@ export function apart(d: DrawnDeck, s: Slide | null, f: StillFault): StillFault 
   const [a, b] = [sideOf(s, own), sideOf(s, other)];
   if (a === null || b === null) return f;
   if (isTwice(a, b)) return { ...f, fix: "it stands there twice: take one of the two out, or give it a place of its own" };
-  if (!f.fix.endsWith(ELSEWHERE)) return f;
-  const [mine, its] = [stays(a), stays(b)].map((x) => !x);
-  const fix =
-    (mine ? moved(d, s, a, b, true) : null) ?? (its ? moved(d, s, b, a, false) : null) ?? shrunk(a, b, true) ?? shrunk(b, a, false);
+  // A figure drawn behind words that it stands under a part of would run through them still.
+  if (BEHIND.test(f.fix)) return { ...f, fix: (holds(a.seen, b.seen) || stays(a) ? null : moved(d, s, a, b, true)) ?? f.fix };
+  const covers = COVERED.test(f.fix);
+  if (!covers && !f.fix.endsWith(ELSEWHERE)) return f;
+  const [mine, its] = [stays(a) ? null : moved(d, s, a, b, true), stays(b) ? null : moved(d, s, b, a, false)];
+  const fix = (covers ? (its ?? mine) : (mine ?? its)) ?? shrunk(a, b, true) ?? shrunk(b, a, false) ?? (covers ? `send {${other}} behind its words` : null);
   return fix === null ? f : { ...f, fix };
 }
