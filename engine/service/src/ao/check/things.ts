@@ -185,6 +185,8 @@ export interface Finding {
   readonly emptied?: readonly Emptied[];
   /** The places where it says that something is no more, by placeOf in lines.ts. */
   readonly places?: readonly string[];
+  /** The things that it says are gone. */
+  readonly gone?: readonly Thing[];
 }
 
 /** An answer that a form held and holds no more: the field's own name in the file, what a person calls it, and its place by placeOf in lines.ts. */
@@ -274,13 +276,26 @@ const seated = (a: Thing, b: Thing): boolean => {
 const changedIn = (was: Holding, now: Holding) => (a: Thing): boolean =>
   now.things.some((b) => seated(a, b) && (b.seat?.placeholder === TITLE || !was.things.some((o) => o.home === b.home && o.kind === b.kind && o.same === b.same)));
 
-/** The things of the old file with no like one in the new, but those cut with what stood round them; `cutToo`: those as well. */
-export function goneFrom(was: Holding, now: Holding, cutToo = false): Thing[] {
-  const kinds = Map.groupBy(was.things, roleOf);
+/** How closely one file's things are looked for in another. */
+export interface How {
+  /** Whether those cut with what stood round them are gone as well. */
+  readonly cutToo?: boolean;
+  /** Whether a note is another only by its words, wherever and as whichever kind it stands, and not by its place. */
+  readonly notesByWords?: boolean;
+}
+export const isNote = (t: Thing): boolean => t.kind === "note" || t.kind === "comment";
+const flatWords = (t: Thing): string => t.words.replace(/\s+/gu, " ").trim();
+
+/** The things of the old file with no like one in the new, but those cut with what stood round them. */
+export function goneFrom(was: Holding, now: Holding, { cutToo = false, notesByWords = false }: How = {}): Thing[] {
+  const byWords = (t: Thing): boolean => notesByWords && isNote(t) && flatWords(t) !== "";
+  const roles = (t: Thing): ThingKind => (byWords(t) ? "note" : roleOf(t));
+  const inPlace = (pairs: (a: Thing, b: Thing) => boolean) => (a: Thing, b: Thing): boolean => !byWords(a) && pairs(a, b);
+  const kinds = Map.groupBy(was.things, roles);
   const out: Thing[] = [];
   const stays = (t: Thing): boolean => cutToo || t.beside.every((b) => now.stands(b, t.home));
   for (const [kind, things] of kinds) {
-    const left = new Set([...now.things, ...(now.also ?? [])].filter((t) => roleOf(t) === kind));
+    const left = new Set([...now.things, ...(now.also ?? [])].filter((t) => roles(t) === kind));
     // Of things alike, one cut with what stood round it takes no place from one whose surroundings stand.
     const same = [
       (a: Thing, b: Thing) => a.kind === b.kind && a.same === b.same && a.home === b.home,
@@ -289,14 +304,16 @@ export function goneFrom(was: Holding, now: Holding, cutToo = false): Thing[] {
     out.push(
       ...[
         (a: Thing, b: Thing) => a.home === b.home && alike(a, b),
-        seated,
+        inPlace(seated),
         alike,
+        // Words that a program put others before, as over a comment it made a plain note.
+        (a: Thing, b: Thing) => byWords(a) && flatWords(b).includes(flatWords(a)),
         // Another of its kind that nothing in the old file is: it stands in this one's place.
-        (a: Thing, b: Thing) => a.home === b.home,
+        inPlace((a, b) => a.home === b.home),
       ].reduce((rest, pairs) => unpaired(rest, left, pairs), same.filter(stays)),
     );
   }
-  const gone = out.filter((t) => !changedIn(was, now)(t));
+  const gone = out.filter((t) => byWords(t) || !changedIn(was, now)(t));
   const drawn = Map.groupBy(gone.filter(isDrawn), (t) => t.home);
   return gone.filter((t) => !isDrawn(t) || (drawn.get(t.home)?.length ?? 0) >= DRAWING);
 }
@@ -323,7 +340,7 @@ export const thingSaid = (t: Thing): string => phrase(t.kind, [t], true);
 export const thingsSaid = (kind: ThingKind, things: readonly Thing[]): string => phrase(kind, things, false);
 
 const GONE = "gone ";
-const keyOf = (things: readonly Pick<Thing, "kind" | "home" | "same">[]): string => `${GONE}${things.map((t) => `${t.kind} ${t.home} ${t.same}`).toSorted().join("|")}`;
+export const keyOf = (things: readonly Pick<Thing, "kind" | "home" | "same">[]): string => `${GONE}${things.map((t) => `${t.kind} ${t.home} ${t.same}`).toSorted().join("|")}`;
 /** What a finding says is gone, in the pieces its key names them by, which a thing's own words may cut further; none where it says something else. */
 const goneIn = ({ key }: Pick<Finding, "key">): readonly string[] => (key.startsWith(GONE) ? key.slice(GONE.length).split("|") : []);
 export const saysGone = (f: Finding): boolean => goneIn(f).length > 0;
@@ -350,12 +367,12 @@ export function goneSaid(lost: readonly Thing[], joined = false): Finding[] {
       const phrases = [...Map.groupBy(things, (t) => t.kind)].map(([kind, ts]) => phrase(kind, ts, false));
       const n = things.length + (things[0] !== undefined && KINDS[things[0].kind].several ? 1 : 0);
       return {
-        ...{ key: keyOf(things), at: home, rank: rankOf(things), fix: "" },
+        ...{ key: keyOf(things), at: home, rank: rankOf(things), fix: "", gone: things },
         seen: `${listed(phrases)} ${n === 1 ? "is" : "are"} gone`,
       };
     }),
     ...wide.map(([kind, things]): Finding => ({
-      ...{ key: keyOf(things), rank: rankOf(things), fix: "" },
+      ...{ key: keyOf(things), rank: rankOf(things), fix: "", gone: things },
       at: `${new Set(things.map((t) => t.home)).size} places`,
       seen: `${phrase(kind, things, true)} are gone`,
     })),

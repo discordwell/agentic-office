@@ -79,8 +79,9 @@ export async function lostSince(id: string, reply: string, nameOf: (file: string
         const said = had[file]?.said ?? [];
         const lost = (await inTime(() => handLost(left, by, file, env, limit), limit)) ?? [];
         had[file] = { version: versionAt(file), said: [...new Set([...said, ...lost.map((f) => f.key)])] };
-        of.set(file, new Set([...(of.get(file) ?? []), ...lost.flatMap((f) => f.places ?? [])]));
-        const fresh = lost.filter((f) => !said.includes(f.key) && !isTold(f, reply));
+        const untold = lost.filter((f) => !isTold(f, reply));
+        of.set(file, new Set([...(of.get(file) ?? []), ...untold.flatMap((f) => f.places ?? [])]));
+        const fresh = untold.filter((f) => !said.includes(f.key));
         return fresh.length === 0 ? [] : [`"${nameOf(file)}" against the file as the person left it:`, ...findingLines(fresh), `The file as they left it is ${by}.`];
       });
     const out = (await Promise.all(looked)).flat();

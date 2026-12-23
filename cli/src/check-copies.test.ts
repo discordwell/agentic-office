@@ -355,6 +355,33 @@ describe("what the person changes after a turn's end", () => {
     expect(lines()).toEqual([expect.stringContaining("6 typed numbers stand where formulas like `=B2/C2` were")]);
   }, SLOW);
 
+  it("is named once for each sheet whose note the work then lost, but not where the reply says that they went", () => {
+    const book = join(work, "Kilns.xlsx");
+    const save = (...notes: readonly string[]): void => {
+      const sheets = ["Kilns", "Glazes"].map((name, k) => {
+        const s = new XSheet(name);
+        for (const [i, row] of [["What", "Loads"], ["North", 12], ["East", 17]].entries()) s.line(i + 1, 1, row.map((v) => ({ v })));
+        if (notes[k] !== undefined) s.notes.push({ ref: "B2", author: "Till", text: notes[k] });
+        return s;
+      });
+      copyFileSync(bookFile("Kilns.xlsx", sheets), book);
+    };
+    const [damp, ash] = ["The north kiln was damp until March", "Ask Mara for the ash"];
+    const turn = (reply: string): Ran => {
+      save(damp, ash);
+      request("Go on.");
+      save();
+      return stop(reply);
+    };
+    save();
+    request();
+    expect(stop()).toEqual(QUIET);
+    const line = (sheet: string, note: string): string =>
+      `- sheet "${sheet}": the person changed this after your last turn, and the file has it no more: the note "${note}" at B2 is not there. Put it back, unless this request asked to change it.`;
+    expect(turn("Done.").text.split("\n").filter((l) => l.startsWith("- "))).toEqual([line("Kilns", damp), line("Glazes", ash)]);
+    expect(turn("I took both of your notes out, as you asked.")).toEqual(QUIET);
+  }, SLOW);
+
   it("is not said of the work's own changes, of a turn that was broken off, nor where the file is as it was", () => {
     request();
     write(file, FIRST + DOGS + RENTS + LAST);

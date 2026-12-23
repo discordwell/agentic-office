@@ -1,6 +1,6 @@
 // The words of ao check: each finding with its place, what a person sees and what to write, the worst first.
 import type { PackageRefusal } from "@agentic-office/contracts";
-import type { Finding } from "@agentic-office/service/ao/check";
+import { isByHand, type Finding } from "@agentic-office/service/ao/check";
 import type { StillFault } from "../still-faults.ts";
 
 export const upper = (t: string): string => t.charAt(0).toUpperCase() + t.slice(1);
@@ -45,8 +45,9 @@ const PLACES = 6;
 const LISTED = /(?:"[^"]*"|`[^`]*`)(?:(?:, | and )(?:"[^"]*"|`[^`]*`))*(?: and \d+ more)?/gu;
 /** The words that say whether one thing or several are spoken of. */
 const ONE_OR_MANY = /\b(?:lies?|is|are|its?|them|their)\b/gu;
-/** What makes findings alike: what is seen and what to do, whatever the words and how many, the cells and the sizes. */
-const alike = (f: Finding): string => `${f.rank} ${f.seen} ${f.fix}`.replace(LISTED, "").replace(ONE_OR_MANY, "").replace(/\b[A-Z]{1,3}\d*\b|[\d.]+/gu, "");
+/** What makes findings alike: what is seen and what to do, whatever the words and how many, the cells and the sizes. What a
+ *  person changed by hand is like nothing else: the words are what is to be put back. */
+const alike = (f: Finding): string => isByHand(f) ? f.key : `${f.rank} ${f.seen} ${f.fix}`.replace(LISTED, "").replace(ONE_OR_MANY, "").replace(/\b[A-Z]{1,3}\d*\b|[\d.]+/gu, "");
 /** Where a finding stands, less the piece it is on: `slide 3`. */
 const placeOf = (f: Finding): string => /^(?:slide|page) \d+/u.exec(f.at)?.[0] ?? f.at;
 

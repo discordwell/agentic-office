@@ -3,17 +3,25 @@ import { writeFileSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it } from "vitest";
+import { box, type GPiece } from "@agentic-office/bench/generator/pptx";
 import { XSheet } from "@agentic-office/bench/generator/xlsx";
 import { handChanges, handLost } from "./check/by-hand.ts";
 import { limitOf } from "./limit.ts";
 import { bookFile } from "./testing/books.ts";
+import { notedPdf, sticky } from "./testing/noted-pdf.ts";
 import { boxOf, contentOf, smallDeck, titleOf } from "./testing/small-deck.ts";
 import { para } from "./testing/toc.ts";
-import { wordFile } from "./testing/word.ts";
+import { withComments, wordFile } from "./testing/word.ts";
 
 const env = process.env;
 const changed = (a: string, b: string): Promise<string[] | null> => handChanges(a, b, env, limitOf(env));
 const lost = async (a: string, b: string, c: string): Promise<string[] | undefined> => (await handLost(a, b, c, env, limitOf(env)))?.map((f) => `${f.at}: ${f.seen}`);
+/** A file of these bytes in a folder of its own. */
+const saved = (name: string, bytes: Uint8Array): string => {
+  const at = join(mkdtempSync(join(tmpdir(), "ao-by-hand-")), name);
+  writeFileSync(at, bytes);
+  return at;
+};
 const GONE = "the person changed this after your last turn, and the file has it no more";
 
 it("names a price, a remark and a sentence that a script wrote over, and none that it kept", async () => {
@@ -61,11 +69,7 @@ it("names a paragraph taken out of a letter that has come back", async () => {
 it("names a slide that was put in, and slides put back in their old order", async () => {
   const slide = (title: string, words: string) => ({ layout: "Title and Content" as const, pieces: [titleOf(title), contentOf([words])] });
   const [sheds, costs, dates] = [slide("Sheds", "Three sheds and one crane"), slide("What it costs", "240 euros for a winter"), slide("Dates", "Out of the water by 3 October")];
-  const deck = (...slides: Parameters<typeof smallDeck>[1]): string => {
-    const at = join(mkdtempSync(join(tmpdir(), "ao-by-hand-")), "Yard.pptx");
-    writeFileSync(at, smallDeck("Yard", slides));
-    return at;
-  };
+  const deck = (...slides: Parameters<typeof smallDeck>[1]): string => saved("Yard.pptx", smallDeck("Yard", slides));
   const who = { layout: "Title Only" as const, pieces: [titleOf("Who to call"), boxOf("Names", 2, "Aske Wrenby, at the office")] };
   const [was, now] = [deck(sheds, costs, dates), deck(dates, sheds, costs, who)];
   expect(await changed(was, now)).toEqual(['slide 4 "Who to call" is new', "the file: a slide was moved"]);
@@ -79,4 +83,37 @@ it("names words set in bold and cells filled by hand, that a file made anew has 
   expect(await changed(was, now)).toEqual(['the text: in "The fee is 240 euros" "240 euros" is bold now']);
   expect(await lost(was, now, letter(plain ?? "", "The shed opens at nine."))).toEqual([`the text: ${GONE}: in "The fee is 240 euros" "240 euros" is not bold any more`]);
   expect(await lost(was, now, letter(bold ?? "", "The shed opens at nine."))).toEqual([]);
+});
+
+it("names a comment that was put in and is lost, but not one that stands elsewhere, whose words the text says now, or that was there before", async () => {
+  const [open, fee, ask] = ["The boats go up on 3 October.", "The fee is 240 euros.", "Ask the crane driver whether he is free that week."];
+  const letter = (on: string | null, ...more: string[]): string => {
+    const mark = (t: string): string => (t === on ? `<w:p><w:commentRangeStart w:id="0"/><w:r><w:t>${t}</w:t></w:r><w:commentRangeEnd w:id="0"/><w:r><w:commentReference w:id="0"/></w:r></w:p>` : para(t));
+    const file = wordFile("Letter.docx", [open, fee, ...more].map(mark).join(""));
+    if (on !== null) withComments(file, `<w:comment w:id="0" w:author="Aske Wrenby" w:initials="AW">${para(ask)}</w:comment>`);
+    return file;
+  };
+  const [was, now] = [letter(null), letter(open)];
+  expect(await lost(was, now, letter(null, "Call the harbour office."))).toEqual([`the text: ${GONE}: the comment "Ask the crane driver whether he is free that we…" in "${open}" is not there`]);
+  for (const last of [letter(fee), letter(null, ask)]) expect(await lost(was, now, last)).toEqual([]);
+  expect(await lost(now, now, was)).toEqual([]);
+});
+
+it("names pictures and charts put on slides, and a note on a PDF's page, that are lost, each place by itself", async () => {
+  const crane: GPiece = { kind: "picture", name: "Crane", alt: "The crane", box: box(1, 3, 4, 2), media: 0 };
+  const boats: GPiece = { kind: "chart", name: "Boats", alt: "Boats by month", box: box(1, 3, 6, 3), chart: 0 };
+  const deck = (...more: readonly (readonly GPiece[])[]): string =>
+    saved("Yard.pptx", smallDeck(
+      "Yard",
+      ["Sheds", "Costs", "Dates"].map((title, k) => ({ layout: "Title Only" as const, pieces: [titleOf(title), boxOf("Says", 1.6, `What there is to say of ${title.toLowerCase()}`), ...(more[k] ?? [])] })),
+      [{ w: 80, h: 40, bands: ["FFFFFF", "C55A11"], disc: "14304A" }],
+      [{ title: "", categories: ["May", "June"], series: [{ name: "Boats", values: [12, 47] }] }],
+    ));
+  const now = deck([crane], [boats]);
+  expect(await lost(deck(), now, deck())).toEqual([`slide 1 "Sheds": ${GONE}: the picture "The crane" is not there`, `slide 2 "Costs": ${GONE}: the chart "Boats by month" is not there`]);
+  expect(await lost(deck(), now, deck([], [boats], [crane]))).toEqual([]);
+  const paper = (...notes: string[]): string =>
+    saved("Tides.pdf", notedPdf([{ lines: ["Tides at the quay"], notes: notes.map((text) => sticky({ y: 604, by: "Aske Wrenby", text })) }]));
+  expect(await lost(paper(), paper("Is this summer time?"), paper())).toEqual([`page 1: ${GONE}: the note "Is this summer time?" is not there`]);
+  expect(await lost(paper(), paper("Is this summer time?"), paper("Is this summer time? Yes, it is."))).toEqual([]);
 });

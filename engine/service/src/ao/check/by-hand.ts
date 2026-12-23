@@ -4,7 +4,8 @@ import { increasing } from "../../core/compare/align.ts";
 import { excerpts } from "../../folder/results/excerpts.ts";
 import { columnName, placeOf, type Cell, type Line, type LinePairs, type Lines, type Looks, type Part, type Placed } from "./lines.ts";
 import { paired } from "./pairs.ts";
-import { cut, listed, thingSaid, type Finding, type Thing, type ThingKind } from "./things.ts";
+import { isPutIn, placesOfLines, placesOfThing, putInAndLost } from "./put-in-lost.ts";
+import { cut, isNote, keyOf, listed, thingSaid, thingsSaid, type Finding, type Thing, type ThingKind } from "./things.ts";
 
 /** What of a part or a line a change is of, as it was and as it became by hand; null for what was not there. */
 type Change =
@@ -359,6 +360,7 @@ class Last<R> {
   }
 }
 
+const NONE_OF_IT = "all of it is not there";
 const shareIn = (lines: readonly Line[], holds: (text: string) => boolean): number => (lines.length === 0 ? 1 : lines.filter((l) => holds(l.text)).length / lines.length);
 
 /** What the last version has in place of a change by hand; none where that stands. `often`: how often `b` has a line. */
@@ -371,7 +373,7 @@ function lost<R>(c: Change, last: Last<R>, often: (text: string) => number): str
         return stands ? [`${c.was?.name ?? ""}, ${back}`] : [];
       }
       const part = c.now;
-      if (last.part(part) === undefined || shareIn(part.lines, (t) => last.holds(t)) < HALF) return ["all of it is not there"];
+      if (last.part(part) === undefined || shareIn(part.lines, (t) => last.holds(t)) < HALF) return [NONE_OF_IT];
       return part.lines.flatMap((now) => lost({ k: "line", part, was: null, now, after: null }, last, often));
     }
     case "line": {
@@ -430,6 +432,7 @@ function lost<R>(c: Change, last: Last<R>, often: (text: string) => number): str
       const still = c.which.filter((i) => shown(has[i]?.marks ?? [], c.look)).length > c.which.length * HALF;
       return still !== c.gone ? [] : [lookLost(c)];
     }
+    // Things are looked for by themselves (put-in-lost.ts).
     case "thing":
       return [];
   }
@@ -449,10 +452,23 @@ function placesOf(c: Change): string[] {
   return [...(c.k === "cell" ? [c.row.text] : []), ...cells.map((x) => placeOf(c.part.name, x.at))];
 }
 
+/** What the key of a finding of this file starts with. */
+const BY_HAND = "by hand ";
+export const isByHand = ({ key }: Pick<Finding, "key">): boolean => key.startsWith(BY_HAND);
 /** Losses one line names of a part; the rest are counted. */
 const NAMED = 5;
 
-/** What a person changed by hand from `a` to `b` that `c` has not, a finding a part. */
+/** Losses of one part in one finding, under a key of `sort`. */
+function saidOf(sort: string, at: string, texts: readonly string[], places: readonly string[]): Finding {
+  const more = texts.length - NAMED;
+  return {
+    ...{ key: `${BY_HAND}${sort}`, at, rank: 1, places },
+    seen: `the person changed this after your last turn, and the file has it no more: ${texts.slice(0, NAMED).join("; ")}${more > 0 ? `; and ${more} more` : ""}`,
+    fix: "Put it back, unless this request asked to change it",
+  };
+}
+
+/** What a person changed by hand from `a` to `b` that `c` has not, a finding a part, and one a kind for its things that are no line. */
 export function lostByHand<R>(kind: Lines<R>, a: R, b: R, c: R): Finding[] {
   const last = new Last(kind, b, c);
   const counts = new Map<string, number>();
@@ -463,13 +479,17 @@ export function lostByHand<R>(kind: Lines<R>, a: R, b: R, c: R): Finding[] {
     const at = change.k === "part" ? (change.now ?? change.was)?.name ?? "" : change.k === "thing" ? change.thing.home : change.k === "order" ? change.at : change.part.name;
     return (isLook(change) ? [lookLost(change)] : lost(change, last, often)).map((seen) => ({ at, seen, places: placesOf(change) }));
   });
-  return [...Map.groupBy(all, (x) => x.at)].map(([at, each]): Finding => {
-    const texts = [...new Set(each.map((x) => x.seen))];
-    const more = texts.length - NAMED;
-    return {
-      ...{ key: `by hand ${at} ${texts.join("|")}`, at, rank: 1, places: each.flatMap((x) => x.places) },
-      seen: `the person changed this after your last turn, and the file has it no more: ${texts.slice(0, NAMED).join("; ")}${more > 0 ? `; and ${more} more` : ""}`,
-      fix: "Put it back, unless this request asked to change it",
-    };
-  });
+  const whole = new Set(all.flatMap((x) => (x.seen === NONE_OF_IT ? [x.at] : [])));
+  const things = putInAndLost(kind, a, b, c);
+  // A note whose words stand in the text now is not lost, nor is one said to be that stood on a part named whole.
+  const alone = things.filter((t) => isPutIn(t) && !whole.has(t.home) && !(isNote(t) && t.words !== "" && last.holds(t.words.replace(/\s+/gu, " ").trim())));
+  const also = placesOfLines(things, all, whole);
+  return [
+    ...[...Map.groupBy(all, (x) => x.at)].map(([at, each], k) => {
+      const texts = [...new Set(each.map((x) => x.seen))];
+      return saidOf(`${at} ${texts.join("|")}`, at, texts, [...each.flatMap((x) => x.places), ...(k === 0 ? also : [])]);
+    }),
+    // By kind, as a reply may say of one that it went.
+    ...[...Map.groupBy(alone, (t) => `${t.kind} ${t.home}`).values()].map((ts) => saidOf(keyOf(ts), ts[0]?.home ?? "", ts.map((t) => `${thingsSaid(t.kind, [t])} is not there`), ts.flatMap(placesOfThing))),
+  ];
 }

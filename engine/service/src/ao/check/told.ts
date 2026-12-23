@@ -13,15 +13,24 @@ function kindsOf(things: string): ThingKind[] {
   return things.split("|").flatMap((t) => kinds.find((k) => t.startsWith(`${k} `)) ?? []);
 }
 
+/** What else a person calls a kind. */
+const ALSO: Readonly<Partial<Record<ThingKind, string>>> = { picture: "|image|photo|logo", chart: "|graph", note: "|comment", comment: "|note" };
 /** A kind as a reply would write it: `speaker notes` and `footnote` as "notes" and "note" too, one or several. */
 const named = (kind: ThingKind): RegExp =>
-  new RegExp(`\\b${kind.replace(/^speaker /u, "").replace(/^(?:foot|end)(?=note)/u, "(?:foot|end)?").replace(/s$/u, "")}(?:e?s)?\\b`, "iu");
+  new RegExp(`\\b(?:${kind.replace(/^speaker /u, "").replace(/^(?:foot|end)(?=note)/u, "(?:foot|end)?").replace(/s$/u, "")}${ALSO[kind] ?? ""})(?:e?s)?\\b`, "iu");
 
-/** Whether `reply` says of each of these things that it was taken out, in a sentence that denies nothing. */
-function saysGone(things: string, reply: string): boolean {
-  const kinds = [...new Set(kindsOf(things))];
-  const says = sentences(reply).filter((s) => WENT.test(s) && !NOT.test(s.replace(/no longer/giu, "")));
+/** Whether `reply` says of each of these kinds that `did` was done with it, in a sentence that denies nothing. */
+function saysOf(kinds: readonly ThingKind[], did: RegExp, reply: string): boolean {
+  const says = sentences(reply).filter((s) => did.test(s) && !NOT.test(s.replace(/no longer/giu, "")));
   return kinds.length > 0 && kinds.every((k) => says.some((s) => named(k).test(s)));
+}
+const saysGone = (things: string, reply: string): boolean => saysOf(kindsOf(things), WENT, reply);
+
+const WORKED_IN = /\b(?:work(?:ed|s|ing)? (?:\w+ ){0,3}in(?:to)?|incorporat(?:ed?|es|ing)|address(?:ed|es|ing)?|resolv(?:ed?|es|ing)|dealt with|act(?:ed|ing)? on)\b/iu;
+/** Of what a person put in since: a comment may have been there to be worked in, and is not wanted back then. */
+function saysDone(things: string, reply: string): boolean {
+  const kinds = kindsOf(things);
+  return saysGone(things, reply) || (kinds.every((k) => k === "comment" || k === "note") && saysOf(kinds, WORKED_IN, reply));
 }
 
 const LONG: Readonly<Record<string, string>> = { TBC: "to be confirmed", TBD: "to be (?:decided|defined|determined)", TBA: "to be (?:agreed|announced|advised)" };
@@ -33,6 +42,7 @@ const EMPTY = /\b(?:empty|blank|unfilled|still open|left open)\b/iu;
 /** By what a finding's key starts with, whether the reply says of the rest what the finding says. */
 const TOLD: readonly (readonly [string, (rest: string, reply: string) => boolean])[] = [
   ["gone ", saysGone],
+  ["by hand gone ", saysDone],
   ["still open ", saysOpen],
   ["prompt ", (words, reply) => reply.includes(words)],
   ["answers prompt ", (words, reply) => reply.includes(words)],

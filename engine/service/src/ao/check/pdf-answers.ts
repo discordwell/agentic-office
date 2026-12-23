@@ -69,7 +69,7 @@ const keyOf = (fs: readonly FieldModel[]): string => fs.map((f) => f.fullName).j
 
 const emptiedIn = (f: FieldModel): Emptied => ({ field: f.fullName, name: fieldName(f), held: answerOf(f), place: answerLine(f) });
 /** The finding for the answers that a change took out of a form; none where it took none. */
-function emptiedSaid(emptied: readonly Emptied[]): Finding[] {
+export function emptiedSaid(emptied: readonly Emptied[]): Finding[] {
   if (emptied.length === 0) return [];
   const [is, it, was] = emptied.length === 1 ? ["is", "it", "it was"] : ["are", "them", "they were"];
   return [{
@@ -81,9 +81,6 @@ function emptiedSaid(emptied: readonly Emptied[]): Finding[] {
     emptied,
   }];
 }
-/** What was found, less the answers whose loss is named already, and less what is all of places `told` of already. */
-export const lessTold = (found: readonly Finding[], told: ReadonlySet<string>): Finding[] =>
-  found.flatMap((f) => (f.emptied !== undefined ? emptiedSaid(f.emptied.filter((e) => !told.has(e.place))) : f.places?.every((p) => told.has(p)) === true ? [] : [f]));
 
 export function answers(was: PdfRead | null, now: PdfRead): Finding[] {
   const had = new Map((was?.model.form?.fields ?? []).map((f) => [f.fullName, f] as const));
