@@ -539,6 +539,31 @@ describe("a turn whose session names its model", () => {
     expect(runsStill()).toBe(false);
   }, SLOW);
 
+  it("ends for either one where words the person typed since are in other ones, which the next request is told once", () => {
+    const [typed, anew] = [para("Please shut the lower gate before the sheep come down."), para("The lower gate is to be closed before the sheep arrive.")];
+    for (const model of [LARGE, "claude-haiku-9"]) {
+      request();
+      write(file, FIRST + DOGS + RENTS + LAST);
+      expect(stopOf(model)).toEqual(QUIET);
+      write(file, FIRST + DOGS + typed + RENTS + LAST);
+      const theirs = readFileSync(file);
+      expect(request("Set the first line in bold.").text).toContain("is new");
+      write(file, FIRST + DOGS + anew + RENTS + LAST);
+      expect(stopOf(model)).toEqual(QUIET);
+      const [head, line, at, ...more] = request("Thanks. And the hedges?").text.split("\n");
+      expect([head, line, more]).toEqual([
+        '"Lettings.docx": words that the person had typed there by hand, your last turn put in other ones:',
+        '- the text: "Please shut the lower gate before the sheep come down." is now "The lower gate is to be closed before the sheep arrive.". Put their words back, unless they asked for other ones.',
+        [],
+      ]);
+      expect(readFileSync(/^The file with their words is (.*)\.$/u.exec(at ?? "")?.[1] ?? "").equals(theirs)).toBe(true);
+      write(file, FIRST + DOGS + DOGS + anew + RENTS + LAST);
+      expect(stopOf(model)).toEqual(QUIET);
+      expect(request("Good.")).toEqual(QUIET);
+      write(file, FIRST + RENTS + LAST);
+    }
+  }, SLOW);
+
   it("is not waited for where the person broke it off after it was held", () => {
     slowAfter();
     const rents = join(work, "Rents.docx");

@@ -1,6 +1,6 @@
 // A file as it is now against the file as it was, whoever changed it: what a person would mind.
 export { errorTexts, type ErrorText } from "./error-texts.ts";
-export { changedByHand, isByHand, lostByHand, UNNAMED_LOST } from "./by-hand.ts";
+export { changedByHand, isAnew, isByHand, lostByHand, UNNAMED_LOST } from "./by-hand.ts";
 export { otherwise, setBackIn } from "./otherwise.ts";
 export { pdfOtherwise, pdfSetBack } from "./pdf-otherwise.ts";
 export { putInSince } from "./own-made.ts";

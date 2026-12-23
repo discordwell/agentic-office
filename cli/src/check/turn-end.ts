@@ -24,11 +24,8 @@ export const isSure = (f: Found): boolean => (f.rank === 0 && f.key !== "not rea
 /** Lines of a document that wait for the next request; past this many the rest are counted. */
 const WAIT = 3;
 
-/** What was found of a document and does not hold its turn. */
-interface Waiting {
-  readonly file: string;
-  readonly found: readonly Finding[];
-}
+/** What is said of a document at the next request: what was found of it and does not hold its turn, or these lines. */
+type Waiting = { readonly file: string } & ({ readonly found: readonly Finding[] } | { readonly lines: readonly string[] });
 
 /** A turn that would end, by the model that gave its last answer, null where nothing names one; or one that is over. */
 export class TurnEnd {
@@ -50,6 +47,11 @@ export class TurnEnd {
     return false;
   }
 
+  /** Has these lines of `file` wait for the next request. */
+  wait(file: string, lines: readonly string[]): void {
+    this.#waiting.push({ file, lines });
+  }
+
   /** Leaves what waits beside the copies of session `id`, for its next request: a file a document, its path first. */
   leave(id: string, nameOf: (file: string) => string, env: NodeJS.ProcessEnv): void {
     const dir = copiesOf(id, env);
@@ -59,16 +61,18 @@ export class TurnEnd {
     const had = readdirSync(to).length;
     // Found after the turn, it is of the document as the turn left it, and no news of one that was written since.
     const ended = this.isOver ? statSync(join(dir, "ended"), { throwIfNoEntry: false })?.mtime : undefined;
-    for (const [k, { file, found }] of this.#waiting.entries()) {
+    const linesOf = (file: string, found: readonly Finding[]): string[] => {
       const gone = found.some((f) => f.key.startsWith("gone ")) && existsSync(join(dir, "was", file));
-      const lines = [
+      return [
         `ao check on "${nameOf(file)}", as your last turn left it:`,
         ...findingLines(found, WAIT),
         ...(gone ? [`The file as it was before that turn is ${join(dir, "hand/was", file)}.`] : []),
         "Mend what is wrong as you work on this request, and tell the person what you mended or what stands open, not that a check found it. Leave what was meant.",
       ];
+    };
+    for (const [k, one] of this.#waiting.entries()) {
       const at = join(to, String(had + k));
-      writeFileSync(at, `${[file, ...lines].join("\n")}\n`);
+      writeFileSync(at, `${[one.file, ...("found" in one ? linesOf(one.file, one.found) : one.lines)].join("\n")}\n`);
       if (ended !== undefined) utimesSync(at, ended, ended);
     }
   }
