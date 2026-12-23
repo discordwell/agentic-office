@@ -28,6 +28,8 @@ export interface PrintEstimate {
   readonly heldDown: { readonly scale: number; readonly down: number } | null;
   /** The columns of each page across, first to last. */
   readonly across: readonly { readonly first: number; readonly last: number }[];
+  /** The same where columns print narrower (Excel for Windows, LibreOffice); absent where the pages end at the same ones. */
+  readonly narrowAcross?: PrintEstimate["across"];
   /** Pages down, at the rows' heights; about, as a wrapped row's height is Excel's to set. */
   readonly down: number;
   /**
@@ -243,7 +245,7 @@ function widthOf(
     : wide === null
       ? most
       : largest(most, (x) => acrossOf(sheet, [left, right], room, x, digit).length <= wide);
-  return { scale, across: acrossOf(sheet, [left, right], room, scale) };
+  return { scale, across: acrossOf(sheet, [left, right], room, scale, digit) };
 }
 
 export function printEstimate(model: WorkbookModel, sheet: SheetModel): PrintEstimate {
@@ -260,9 +262,10 @@ export function printEstimate(model: WorkbookModel, sheet: SheetModel): PrintEst
     return w.scale !== bare.scale || w.across.length !== bare.across.length;
   };
   const macDown = downOf(sheet, rows, room.h, wide.scale);
-  const narrow = sheet.print.fitWidth
-    ? widthOf(sheet, [ext.left, ext.right], room.w, most, NARROW_DIGIT_PX).scale
-    : wide.scale;
+  const narrower = widthOf(sheet, [ext.left, ext.right], room.w, most, NARROW_DIGIT_PX);
+  const narrow = sheet.print.fitWidth ? narrower.scale : wide.scale;
+  // How far text runs past its cell is measured in the wider columns alone.
+  const others = spills || across.every((p, k) => p.last === narrower.across[k]?.last) ? null : narrower.across;
   const narrowDown = downOf(sheet, rows, room.h, narrow);
   const taller = narrowDown.length > macDown.length;
   const [scale, rowsDown] = taller ? [narrow, narrowDown] : [wide.scale, macDown];
@@ -303,6 +306,7 @@ export function printEstimate(model: WorkbookModel, sheet: SheetModel): PrintEst
     scale,
     heldDown,
     across,
+    ...(others === null ? {} : { narrowAcross: others }),
     down,
     ...(taller ? { mac: { scale: wide.scale, down: macDown.length } } : {}),
     rowsDown,

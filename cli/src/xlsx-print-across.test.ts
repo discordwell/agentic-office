@@ -94,6 +94,20 @@ describe("a sheet the save wrote that prints more than one page across", () => {
   });
 });
 
+it("a save names the columns of each page as Excel for Windows prints them too, where its narrower columns end a page at another", async () => {
+  // 85 characters of width: 510 of the 511.2 points of a page, and 446 at Excel for Windows' seven pixels a digit.
+  const s = new XSheet("Costs");
+  for (const [k, width] of [12, 40, 14, 11, 8, 6, 28].entries()) s.cols.push({ min: k + 1, max: k + 1, width });
+  s.line(1, 1, ["Day", "What", "Who", "Paid", "Net", "Tax", "Remark"].map((v) => ({ v })));
+  for (let r = 2; r <= 9; r++) s.line(r, 1, [10, 20, 30, 40, 50, 60, 70].map((v) => ({ v })));
+  const file = written("Costs.xlsx", writeXlsx({ title: "Costs", sheets: [s], names: [], date1904: false }));
+  expect((await runAo(["open", file], NO_RENDERER)).exit).toBe(0);
+  const lines = at(file, "book.md");
+  writeFileSync(lines, readFileSync(lines, "utf8").replace(/^1\. Costs(.*)$/mu, "1. Costs$1 · prints column A at the left of each page"));
+  const { text } = await runAo(["save", file], NO_RENDERER);
+  expect(text).toMatch(/columns A:E \| F:G; column A repeats at the left of each page; in Excel for Windows columns A:F \| G/u);
+});
+
 describe("a sheet whose print titles are a column and a row, as Excel writes them", () => {
   it("shows both in book.md, and keeps the column when only the row is taken off", async () => {
     const file = bookFile([

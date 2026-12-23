@@ -20,6 +20,8 @@ export interface PrintPages {
   readonly mac?: { readonly tall: number; readonly scale: number };
   /** The columns of each page across, "A:D". */
   readonly columns: readonly string[];
+  /** Those of Excel for Windows, whose columns print narrower, where its pages end at others. */
+  readonly windows?: readonly string[];
   /** At a scale below FAINT, the columns that take half the width: "E and F are 56 and 108 wide", "B is 190 wide". */
   readonly widest: string | null;
   /** Text that runs past the last value and sets the width: "A23's text runs to column V". */
@@ -63,6 +65,7 @@ export const PrintPagesSchema: Schema<PrintPages> = z.strictObject({
     z.strictObject({ tall: z.number().int().min(1), scale: z.number().int().min(10).max(400) }),
   ),
   columns: z.array(z.string()),
+  windows: opt(z.array(z.string())),
   widest: z.nullable(z.string()),
   spill: z.nullable(z.string()),
   split: opt(z.string()),
@@ -95,6 +98,9 @@ export function printPagesText(p: PrintPages): string {
   return [
     `prints about ${wide} wide and ${p.tall} tall at about ${p.scale}% on ${p.paper}${mac}${cols}`,
     ...leftText(p),
+    ...(p.windows === undefined
+      ? []
+      : [`in Excel for Windows ${p.windows.length === 1 ? "all on 1 page across" : `columns ${p.windows.join(" | ")}`}`]),
     ...(p.widest === null
       ? []
       : [`${p.widest.includes(" and ") ? "columns" : "column"} ${p.widest}`]),
