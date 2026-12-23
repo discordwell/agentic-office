@@ -12,23 +12,29 @@ interface Kind {
   readonly what: string;
   readonly nobody: readonly string[];
   readonly sign: (name: string) => string;
+  /** Where several of them stand, in one text. */
+  readonly where: (of: readonly Signed[]) => string;
 }
-const WORD: Kind = { what: "comment", nobody: [""], sign: (n) => `python-docx: comment.author = "${n}", comment.initials = "…"` };
+const first = (of: readonly Signed[]): string => `${of[0]?.at ?? ""}${of.length > 1 ? ` and ${of.length - 1} more` : ""}`;
+/** Each sheet with its own, as "and 3 more" after one sheet's cell reads as if all stood on that sheet. */
+const onSheets = (of: readonly Signed[]): string =>
+  [...Map.groupBy(of, ({ at }) => at.slice(0, at.lastIndexOf(", "))).values()].map(first).join("; ");
+
+const WORD: Kind = { what: "comment", nobody: [""], where: first, sign: (n) => `python-docx: comment.author = "${n}", comment.initials = "…"` };
 /** What PyMuPDF starts the /NM of each note it makes with; it names no author of its own accord. */
 const PYMUPDF = "fitz-";
-const PDF: Kind = { what: "note", nobody: ["", "author"], sign: (n) => `PyMuPDF: annot.set_info(title="${n}"), annot.update()` };
+const PDF: Kind = { what: "note", nobody: ["", "author"], where: first, sign: (n) => `PyMuPDF: annot.set_info(title="${n}"), annot.update()` };
 
 const OFFICE = "Unknown Author";
 /** A name set before LibreOffice saves the workbook is gone after it, and openpyxl writes formulas without their values. */
 const inBook = (hasFormulas: boolean): Kind => ({
   what: "note",
   nobody: ["author"],
+  where: onSheets,
   sign: (n) => `openpyxl: cell.comment.author = "${n}", after the last save by LibreOffice, which takes every note's name off${hasFormulas ? "; then ao check on the file with --values, as openpyxl keeps no formula's value" : ""}`,
 });
 
-const first = (of: readonly Signed[]): string => `${of[0]?.at ?? ""}${of.length > 1 ? ` and ${of.length - 1} more` : ""}`;
-
-function found(was: readonly Signed[], now: readonly Signed[], { what, nobody, sign }: Kind): Finding[] {
+function found(was: readonly Signed[], now: readonly Signed[], { what, nobody, sign, where }: Kind): Finding[] {
   const lost = unnamed(was, now);
   const names = [...new Set(lost.map((l) => l.from.author))];
   const one = lost.length === 1;
@@ -47,7 +53,7 @@ function found(was: readonly Signed[], now: readonly Signed[], { what, nobody, s
       : [
           {
             key: `names off ${names.join(", ")}`,
-            at: first(lost.map((l) => l.to)),
+            at: where(lost.map((l) => l.to)),
             seen: `${one ? `a ${what} that ${names[0] ?? ""} wrote no longer says so` : `${lost.length} ${what}s no longer say who wrote them, ${listed(names)}`}${lost.some((l) => l.to.author === OFFICE) ? `: ${one ? "it is" : "they are"} signed "${OFFICE}" now` : ""}`,
             fix: `Put ${one ? "the name" : "each name"} back (${sign(names[0] ?? "")}), unless the request asks to take names out`,
             rank: 2,
@@ -57,7 +63,7 @@ function found(was: readonly Signed[], now: readonly Signed[], { what, nobody, s
       const several = of.length > 1;
       return {
         key: unsignedKey(author),
-        at: first(of),
+        at: where(of),
         seen: `${of.length} new ${what}${several ? "s" : ""} ${author === "" ? `carr${several ? "y" : "ies"} no name, so nobody can tell whose ${several ? "they are" : "it is"}` : `${several ? "are" : "is"} signed "${author}", a name that a program fills in`}`,
         fix: `Sign ${several ? "them" : "it"} with your own name, or the one the request asks for${lost.length > 0 ? ", in the same way" : ` (${sign("…")})`}`,
         rank: 3,

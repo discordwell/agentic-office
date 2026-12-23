@@ -123,3 +123,21 @@ it("names a workbook's notes whose names a save took off, with who wrote them, a
   for (const author of ["Claude", "", "Odalys Marrack"]) expect(await findings(locks(["Odalys Marrack", hers], ["Piers Torrand", his], [author, own]), old), author).toEqual([]);
   expect(await findings(locks(["Unknown Author", hers], ["Unknown Author", own]), locks(["Unknown Author", hers]))).toEqual([]);
 });
+
+it("names each sheet whose notes lost their names, with its own first cell", async () => {
+  const book = (author: string): string => {
+    const sheets = ["Upper reach", "Lower reach"].map((name, n) => {
+      const s = new XSheet(name);
+      s.line(1, 1, [{ v: "Lock" }, { v: "Gates" }]);
+      for (let k = 2; k <= 3 - n; k++) {
+        s.line(k, 1, [{ v: `Lock ${k}` }, { v: 2 + k }]);
+        s.notes.push({ ref: `B${k}`, author, text: `Counted from the towpath, ${name} ${k}.` });
+      }
+      return s;
+    });
+    return bookFile("Reaches.xlsx", sheets);
+  };
+  expect(await findings(book("Unknown Author"), book("Odalys Marrack"))).toEqual([
+    expect.stringMatching(/^- sheet "Upper reach", B2 and 1 more; sheet "Lower reach", B2: 3 notes no longer say who wrote them, Odalys Marrack: they are signed "Unknown Author" now\. /u),
+  ]);
+});
