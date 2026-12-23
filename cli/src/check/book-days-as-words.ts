@@ -6,8 +6,8 @@ import { blocksOf, codeOf } from "./book-columns.ts";
 import { cellsOn } from "./book-places.ts";
 import type { BookLook } from "./parts.ts";
 
-/** Days in a column from which on it is a list of them, and different ones among them. */
-const [LIST, DIFFERENT] = [5, 3];
+/** Days in a column from which on somebody sorts them out by a filter, as nobody does with a dozen; and different ones among them. */
+const [LIST, DIFFERENT] = [20, 3];
 
 /** The ways a day of a sheet can come out as text: as the sheet shows it, and as Python prints it. */
 function daysOf(model: WorkbookModel, sheet: SheetModel): Set<string> {
