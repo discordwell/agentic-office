@@ -3,6 +3,7 @@
 import type { OpenDocument } from "@agentic-office/contracts";
 import { mainDocumentPart, relationshipsOf } from "../../core/index.ts";
 import { pairedPlaces, unseenPlaces, untrueIn, type FileNames } from "../stale/index.ts";
+import { bareTables } from "./word-bare-table.ts";
 import { apartFindings } from "./word-cells-apart.ts";
 import { chartFindings } from "./charts-drawn.ts";
 import { fontFindings } from "./word-fonts.ts";
@@ -71,6 +72,7 @@ export function wordChange(old: OpenDocument, doc: OpenDocument, joined = false)
     ...rebuilt,
     ...looks,
     ...apartFindings(was, now, pairs),
+    ...(joined ? [] : bareTables(was, now)),
     ...unrecorded(was, now),
     ...mostGone(was, now, pairs),
   ];

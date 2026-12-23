@@ -120,14 +120,22 @@ function styleRules(read: WordRead): { readonly lines: (id: string | null) => bo
 
 const parasIn = (c: WCell): WPara[] => c.blocks.flatMap((b) => (b.k === "p" ? [b] : []));
 
+/** What tells a table from bare rows: lines, by itself, by its cells or by its style, and shading. */
+export function linesOf(read: WordRead, n: Named): { readonly lined: (t: WTable) => boolean; readonly shaded: (t: WTable) => boolean } {
+  const style = styleRules(read);
+  return {
+    lined: (t) => {
+      const own = child(n, child(n, t.at, "w:tblPr"), "w:tblBorders");
+      return drawsInside(n, t) || (own < 0 ? style.lines(t.styleId) : draws({ ...styleBorders(read.view.wdoc.sheet, t.styleId), ...readBorders(n, own) }));
+    },
+    shaded: (t) => style.fills(t.styleId) || outermost(n, t.at, "w:shd").some((x) => fills(n, x)),
+  };
+}
+
 function tablesIn(read: WordRead, n: Named, blocks: readonly WBlock[]): Tables {
   const sheet = read.view.wdoc.sheet;
-  const style = styleRules(read);
+  const { lined, shaded } = linesOf(read, n);
   const all = tablesOf(blocks).filter((t) => t.rows.length > 1 && t.rows.some((r) => r.cells.length > 1));
-  const lined = (t: WTable): boolean => {
-    const own = child(n, child(n, t.at, "w:tblPr"), "w:tblBorders");
-    return drawsInside(n, t) || (own < 0 ? style.lines(t.styleId) : draws({ ...styleBorders(sheet, t.styleId), ...readBorders(n, own) }));
-  };
   const bold = (t: WTable): boolean => {
     const paras = (t.rows[0]?.cells ?? []).flatMap(parasIn).flatMap((p) => read.at.get(p.at) ?? []);
     const head = paras.flatMap(wordsOf);
@@ -140,7 +148,7 @@ function tablesIn(read: WordRead, n: Named, blocks: readonly WBlock[]): Tables {
     all: all.length,
     grids: all.map((t) => outermost(n, child(n, t.at, "w:tblGrid"), "w:gridCol").map((c) => attr(n, c, "w", "w") ?? "").join(" ")),
     lined: all.filter(lined).length,
-    shaded: all.filter((t) => style.fills(t.styleId) || outermost(n, t.at, "w:shd").some((x) => fills(n, x))).length,
+    shaded: all.filter(shaded).length,
     bold: all.filter(bold).length,
     ...{ long: long.length, repeating: long.filter((t) => t.rows[0]?.header === true).length },
     ...{ figures: figures.length, right: figures.filter((p) => ["right", "end"].includes(align(p))).length },

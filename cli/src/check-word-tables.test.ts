@@ -1,10 +1,11 @@
 // ao check on a Word file with a table whose columns are set wrong: a word its column breaks, a table that runs off the
-// page or out of its column, each by its first row's words with widths that mend it, and nothing where the words fit, Word sets the widths
-// itself, or the old file's table was as it is.
+// page or out of its column, each by its first row's words with widths that mend it, and a new one with no lines among
+// tables that have them; and nothing where the words fit, Word sets the widths itself, or the old file's table was as
+// it is.
 import { afterEach, expect, it } from "vitest";
 import { runAo } from "./cli.ts";
 import { copied, removeCopies } from "./testing/files.ts";
-import { editMain, wordFile } from "./testing/word.ts";
+import { editMain, wordFile, withStyles } from "./testing/word.ts";
 
 afterEach(removeCopies);
 
@@ -72,4 +73,21 @@ it("names a table wider than its column once the text round it runs in two", asy
   ]);
   expect(await findings(now, copied(now, "was.docx"))).toEqual([]);
   expect(await findings(inColumns(hives([55, 90, 60])), hives([55, 90, 60]))).toEqual([]);
+});
+
+it("names a new table with no lines where the file's all have them, and no block to sign", async () => {
+  const lines = `<w:tblBorders>${["top", "left", "bottom", "right", "insideH", "insideV"].map((s) => `<w:${s} w:val="single" w:sz="4" w:space="0" w:color="auto"/>`).join("")}</w:tblBorders>`;
+  const [plain, none] = ['<w:tblStyle w:val="Plain"/>', lines.replaceAll("single", "none")];
+  const table = (rows: readonly (readonly string[])[], look = plain): string =>
+    `<w:tbl><w:tblPr>${look === plain ? plain : ""}<w:tblW w:w="0" w:type="auto"/>${look === plain ? "" : look}</w:tblPr><w:tblGrid><w:gridCol w:w="2000"/><w:gridCol w:w="2000"/></w:tblGrid>${rows.map((r) => `<w:tr>${r.map((c) => `<w:tc>${para(c)}</w:tc>`).join("")}</w:tr>`).join("")}</w:tbl>${para("As counted by the lane.")}`;
+  const had = table([["Hive", "Honey"], ["Upper", "12"], ["Lower", "9"]], lines) + table([["Tool", "Kept in"], ["Smoker", "the shed"], ["Veil", "the porch"]], lines);
+  const [swarms, sign] = [[["Month", "Swarms"], ["May", "3"], ["June", "1"]], [["For the keeper", "For the farm"], ["Signed ______", "Signed ______"], ["Date:", "Date:"]]];
+  const said = (more: string): Promise<string[]> => {
+    const [now, was] = [wordFile("Hives.docx", had + more), wordFile("Hives, as it was.docx", had)];
+    for (const f of [now, was]) withStyles(f, '<w:style w:type="table" w:styleId="Plain"><w:name w:val="Plain"/></w:style>');
+    return findings(now, was);
+  };
+  expect(await said(table(swarms))).toEqual(['- the table "Month | Swarms": it has no lines, where the file\'s 2 other tables have them. Give it the lines that they have.']);
+  for (const look of [lines, none]) expect(await said(table(swarms, look))).toEqual([]);
+  expect(await said(table(sign))).toEqual([]);
 });
