@@ -13,9 +13,9 @@ const EUROS = { ...LINED, numFmt: "#,##0.00" } as const;
 const FIELDS = ["Upper", "Lower", "Mill", "Chapel", "Weir"];
 
 /** Sheet "Hay": a field a row from row 2 with its bales, their price and what they came to, a total, and in column E what `more` gives a row, from the heading on. */
-function book(more: (row: number) => XCell | null = () => null): string {
+function book(more: (row: number) => XCell | null = () => null, hidden = false): string {
   const s = new XSheet("Hay");
-  s.cols.push({ min: 1, max: 5, width: 16 });
+  s.cols.push({ min: 1, max: 4, width: 16 }, { min: 5, max: 5, width: 16, hidden });
   const line = (row: number, cells: (XCell | null)[]): void => {
     const last = more(row);
     s.line(row, 1, last === null ? cells : [...cells, last]);
@@ -51,6 +51,7 @@ it("says nothing of a column of formulas without the fill that only the cells ty
   expect(await said(typed(true), typed(false))).toEqual([]);
 });
 
-it("says nothing of a note that stands beside the list", async () => {
+it("says nothing of a note that stands beside the list, nor of a column out of sight", async () => {
+  expect(await said(book((r) => fee(r, undefined), true), book())).toEqual([]);
   expect(await said(book((r) => (r === 1 ? { v: "Notes" } : r === 3 ? { v: "Wet" } : null)), book())).toEqual([]);
 });

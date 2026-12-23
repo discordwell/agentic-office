@@ -37,7 +37,7 @@ function putOn(was: WorkbookModel, old: SheetModel, sheet: SheetModel): PutCols[
     const own = Array.from({ length: r.range.right - r.range.left + 1 }, (_, k) => cols.get(r.range.left + k)).flatMap((x) => x ?? []);
     if (heading === undefined || own.length < HEADINGS || data.length < BESIDE) return [];
     const holds = (row: number, col: number): boolean => { const c = sheet.cells.get(row, col); return c !== undefined && isFilled(c); };
-    const isNew = (col: number): boolean => !stood.has(col) && sheet.cells.get(heading, col)?.input.kind === "text" && data.filter((row) => holds(row, col)).length * 2 >= data.length;
+    const isNew = (col: number): boolean => !stood.has(col) && sheet.cols.get(col)?.hidden !== true && sheet.cells.get(heading, col)?.input.kind === "text" && data.filter((row) => holds(row, col)).length * 2 >= data.length;
     return own.flatMap((col): PutCols[] => {
       let last = col;
       while (isNew(last + 1)) last++;
