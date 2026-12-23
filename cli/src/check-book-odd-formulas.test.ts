@@ -45,3 +45,44 @@ it.each<[string, () => string]>([
 ])("says nothing of %s", async (_, made) => {
   expect(await said(made())).toEqual([]);
 });
+
+/** The list with rows 8 and 9 put under six, their last cell as given; with `more`, below them. */
+const longer = (put: (row: number) => XCell, more: (s: XSheet) => void = () => undefined): string => {
+  const s = new XSheet("Trays");
+  s.line(1, 1, [{ v: "Trays" }, { v: "Plants a tray" }, { v: "Plants" }]);
+  for (let r = 2; r < 10; r++) s.line(r, 1, [{ v: r }, { v: 40 }, r < 8 ? reads(r) : put(r)]);
+  more(s);
+  return bookFile("Trays.xlsx", [s]);
+};
+const six = (): string => {
+  const s = new XSheet("Trays");
+  s.line(1, 1, [{ v: "Trays" }, { v: "Plants a tray" }, { v: "Plants" }]);
+  for (let r = 2; r < 8; r++) s.line(r, 1, [{ v: r }, { v: 40 }, reads(r)]);
+  return bookFile("Trays.xlsx", [s]);
+};
+
+it.each<[string, (row: number) => XCell, string]>([
+  ["read the row above", (r) => reads(r - 1), "C8 to C9: their formulas read the row above their own, C8 `=A7*B7`, where the 6 others like them in the column read their own. Make C8 `=A8*B8`"],
+  ["read a cell of the row above", (r) => ({ v: 1, f: `A${r}*B${r - 1}` }), "C8 to C9: their formulas read other cells, C8 `=A8*B7`, than the 6 others like them in the column. Make C8 `=A8*B8`"],
+  ["hold typed numbers", (r) => ({ v: r * 40 }), "C8 to C9: typed numbers stand among 6 formulas like `=A8*B8`"],
+])("names rows put under a short list that %s", async (_, put, words) => {
+  const lines = await said(longer(put), six());
+  expect(lines).toHaveLength(1);
+  expect(lines[0]).toContain(words);
+});
+
+it("says nothing of rows put under a list that do as it does, nor of a line of its own below them", async () => {
+  const below = (s: XSheet): void => void s.line(11, 1, [{ v: "Last sown" }, null, { v: 280, f: "A7*B7" }]);
+  expect(await said(longer(reads, below), six())).toEqual([]);
+});
+
+it("says nothing of numbers typed before that stand further down, as formulas put above them do not reckon them", async () => {
+  const typed = (rows: readonly XCell[]): string => {
+    const s = new XSheet("Trays");
+    s.line(1, 1, [{ v: "Trays" }, { v: "Plants a tray" }, { v: "Plants" }]);
+    rows.forEach((c, k) => s.line(k + 2, 1, [{ v: k + 2 }, { v: 40 }, c]));
+    return bookFile("Trays.xlsx", [s]);
+  };
+  const own = [310, 330, 350, 370, 390].map((v): XCell => ({ v }));
+  expect(await said(typed([...[2, 3, 4, 5, 6].map(reads), ...own]), typed(own))).toEqual([]);
+});

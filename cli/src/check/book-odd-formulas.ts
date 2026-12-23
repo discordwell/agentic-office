@@ -14,6 +14,8 @@ import type { BookLook } from "./parts.ts";
 
 /** Formulas alike in the column that make one that differs sure. */
 const LIKE = 10;
+/** Those that do for the formula of a row put to them that has its own figures and reads another row's. */
+const FEW = 4;
 
 /** Each reference of a relative form whose row no $ holds, "R[-1]C[-2]" of "=R[-1]C[-2]*R2C5": its row's distance, and its column. */
 const REF = /(?<![\p{L}\p{N}_.\]])R(?:\[(-?\d+)\])?(C(?:\[-?\d+\]|\d+)?)(?![\p{L}\p{N}_.(])/gu;
@@ -35,11 +37,20 @@ interface Formula {
 const formulaOf = (c: CellModel | undefined): Formula | null =>
   c === undefined || c.formula === null || !c.formula.parsed || c.formula.spill !== null || c.formula.dataTable !== null ? null : { cell: c, stored: c.formula.stored, form: c.formula.relative };
 
+/** What a cell holds, wherever it stands: its formula's relative form, or its typed value. */
+const holds = (c: CellModel | undefined): string | null => (c === undefined || !isFilled(c) ? null : (formulaOf(c)?.form ?? JSON.stringify(c.input)));
+
 /** How many rows a form stands off `right`, which reads its own row; null where it is not that form moved. */
 function offBy(form: string, right: string): number | null {
   const [is, own] = [rowsOf(form), rowsOf(right)];
   const by = (is[0] ?? 0) - (own[0] ?? 0);
   return by !== 0 && is.length === own.length && own.includes(0) && moved(right, by) === form ? by : null;
+}
+
+/** Whether a form is `right`, which reads its own row alone, with some of its cells in other rows. */
+function partlyOff(form: string, right: string): boolean {
+  const by = rowsOf(form);
+  return by.includes(0) && by.some((n) => n !== 0) && form.replace(REF, (_, _row, col: string) => `R${col}`) === right;
 }
 
 type Kind = "row" | "cells" | "typed";
@@ -55,7 +66,7 @@ interface Odd {
 
 /** Whether a cell is marked as one of its own: a note in its row, or a colour that none of its column's others has. */
 function isMarked(model: WorkbookModel, sheet: SheetModel, c: CellModel, others: readonly Formula[]): boolean {
-  const colours = (x: CellModel): string => `${String(model.styles.classOf(x.xf)?.fill)} ${String(model.styles.classOf(x.xf)?.font.color)}`;
+  const colours = (x: CellModel): string => `${String(model.styles.classOf(x.xf)?.fill)} ${model.styles.classOf(x.xf)?.font.color ?? "000000"}`;
   return sheet.notes.some((n) => n.at.row === c.at.row) || !others.some((o) => colours(o.cell) === colours(c));
 }
 
@@ -77,11 +88,25 @@ function oddOn(model: WorkbookModel, sheet: SheetModel, old: SheetModel | undefi
   const cells = sheet.cells.rowNumbers().flatMap((r) => sheet.cells.row(r).filter(isFilled));
   const odd = [...Map.groupBy(cells, (c) => `${c.at.col} ${block(c.at.row)[0]}`).values()].flatMap((column): Odd[] => {
     const all = column.flatMap((c) => formulaOf(c) ?? []);
-    const [most = []] = [...Map.groupBy(all, (f) => f.form).values()].toSorted((a, b) => b.length - a.length);
+    const hadThere = (c: CellModel): Formula | null => formulaOf(was?.(c) ?? old?.cells.get(c.at.row, c.at.col));
+    const kept = new Set(all.filter((f) => hadThere(f.cell)?.form === f.form).map((f) => f.form));
+    const [most = []] = [...Map.groupBy(all, (f) => f.form)].toSorted(([x, a], [y, b]) => Number(kept.has(y)) - Number(kept.has(x)) || b.length - a.length).map(([, fs]) => fs);
     const [like] = most;
     if (like === undefined) return [];
     const [first, last] = [like.cell.at.row, most.at(-1)?.cell.at.row ?? 0];
     const right = new Set(most.map((f) => f.cell.at.row));
+    const sure = most.length >= FEW && rowsOf(like.form).length > 0 && rowsOf(like.form).every((n) => n === 0);
+    /** What the column held before: a row that was put elsewhere brings what it had with it. */
+    const inOld = new Set(old?.cells.rowNumbers().flatMap((r) => holds(old.cells.get(r, hadThere(like.cell)?.cell.at.col ?? like.cell.at.col)) ?? []));
+    /** How the cell of a row put to these reckons with another row than its own, or does not reckon; null where it does as they do. */
+    const putOff = (cell: CellModel, now: Formula | null): Pick<Odd, "kind" | "by"> | null => {
+      const before = was?.(cell);
+      const had = formulaOf(before);
+      if (!sure || (had !== null && had.form !== like.form) || inOld.has(holds(cell) ?? "") || isMarked(model, sheet, cell, most) || !feeds(model, sheet, like, cell.at.row)) return null;
+      if (now === null) return kept.has(like.form) && before === undefined && cell.input.kind === "number" ? { kind: "typed", by: 0 } : null;
+      const by = offBy(now.form, like.form);
+      return by !== null ? { kind: "row", by } : partlyOff(now.form, like.form) ? { kind: "cells", by: 0 } : null;
+    };
     return column.flatMap((cell): Odd[] => {
       const { row } = cell.at;
       const [now, before] = [formulaOf(cell), was?.(cell) ?? old?.cells.get(row, cell.at.col)];
@@ -93,6 +118,8 @@ function oddOn(model: WorkbookModel, sheet: SheetModel, old: SheetModel | undefi
         const stood = by === null || !moved ? undefined : old?.cells.get(row + by, before?.at.col ?? 0)?.formula?.stored;
         if (by !== null && stood !== now.stored) return [{ cell, kind: "row", by, like: had, count: null }];
       }
+      const put = putOff(cell, now);
+      if (put !== null) return [{ cell, like, count: most.length, ...put }];
       if (right.has(row) || most.length < LIKE || row < first || row > last || rowsOf(like.form).length === 0) return [];
       const same = before !== undefined && (now === null ? JSON.stringify(before.input) === JSON.stringify(cell.input) : had?.stored === now.stored);
       if (same || isMarked(model, sheet, cell, most)) return [];
