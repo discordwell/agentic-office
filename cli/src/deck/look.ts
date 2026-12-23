@@ -49,6 +49,8 @@ interface Slides {
   readonly anchors: readonly string[];
   readonly shows: readonly Shows[];
   readonly tells: (note: LayoutNote, slide: string) => boolean;
+  /** The words of the note on how many slides the deck has. */
+  readonly counted: (text: string) => string;
 }
 
 /** A note on an empty lower part of one of the slides something else names for it. */
@@ -91,7 +93,7 @@ async function drawCall(
   for (const n of o.notes) {
     const slide = o.legend.find((l) => l.page === n.page)?.slide?.number ?? n.page ?? 0;
     if (n.page !== null && !at.tells(n, at.anchors[slide - 1] ?? "")) continue;
-    const line = `- ${n.page === null || n.text.startsWith("slide ") ? "" : `slide ${n.page}: `}${n.text}${n.turn === "new" ? " (new with this save)" : ""}`;
+    const line = `- ${n.page === null || n.text.startsWith("slide ") ? "" : `slide ${n.page}: `}${n.kind === "page_count" ? at.counted(n.text) : n.text}${n.turn === "new" ? " (new with this save)" : ""}`;
     if (!d.notes.includes(line)) d.notes.push(line);
   }
   return null;
@@ -244,7 +246,8 @@ export async function drawSlides(
   const bytes = new Uint8Array(readFileSync(file));
   const shows = slidesShow(bytes).map((s) => showsOf(s));
   const tells = (n: LayoutNote, slide: string): boolean => n.turn !== "before" && !lowerOf(n, lower, slide);
-  const deck = { numbers, anchors: lines.map((l) => l.anchor), shows, tells };
+  const counted = (text: string): string => text.replace("before this turn", "before this save");
+  const deck = { numbers, anchors: lines.map((l) => l.anchor), shows, tells, counted };
   const { failed, late, before } = await drawPages(t, dir, deck, hidden, d, limit);
   d.notes.push(...guessedSaid(pathsOf(file), bytes, env, numbers).map((l) => `- ${l}`));
   // A slide the limit left undrawn is named, so no look is needed to learn which were left out.
@@ -332,7 +335,9 @@ async function everySlide(
     const same = seed === null || Buffer.from(seed).equals(bytes) ? new Set<number>() : slidesAsOpened(seed, bytes);
     const tells = (n: LayoutNote, slide: string): boolean =>
       !same.has(anchors.indexOf(slide)) && !lowerOf(n, lower, slide);
-    const deck = { numbers, anchors, shows, tells };
+    // This turn only looks: that it left the count as it was says nothing of the turns before.
+    const counted = (text: string): string => text.replace(", as before this turn", "");
+    const deck = { numbers, anchors, shows, tells, counted };
     const { failed, late, before } = await drawPages(t, dir, deck, hidden, d, limit);
     d.notes.push(...emptied.map((e) => `- ${emptiedNote(e, e.index + 1)}`));
     d.notes.push(...crowded.flatMap((c) => (same.has(c.index) ? [] : [`- ${crowdedNote(c)}`])));

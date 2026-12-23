@@ -56,6 +56,16 @@ describe("drawn", () => {
     }, 60_000);
   });
 
+  it("a look counts the slides, and only a save says how many there were before it", async () => {
+    const file = written("Deck.pptx", generatedDeck("briefing.12"));
+    await aoDrawing(12, "open", file);
+    rmSync(slidePath(file, 2));
+    edit(file, 3, TITLE, revised);
+    const counted = (text: string): string[] => text.split("\n").filter((l) => /^- \d+ slides\b/u.test(l));
+    expect(counted((await aoDrawing(11, "save", file)).text)).toEqual([expect.stringMatching(/ before this save$/u)]);
+    expect(counted((await aoDrawing(11, "look", file)).text)).toEqual(["- 11 slides"]);
+  }, 60_000);
+
   describe("a call replaces only the drawings of the slides it draws", () => {
     it("keeps a save's drawings of other slides through a look at one slide", async () => {
       const file = written("Deck.pptx", generatedDeck("briefing.12"));
