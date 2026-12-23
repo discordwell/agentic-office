@@ -14,6 +14,7 @@ import { limitOf, LIMIT_VAR, type Limit } from "../limit.ts";
 import { firstParts, type Parts } from "./apart.ts";
 import { AS_IT_CAME, copiesIn, copiesOf, keptIn, linesIn } from "./copy-of.ts";
 import { earlierMarkup } from "./earlier-markup.ts";
+import { broughtSlides } from "./brought-slides.ts";
 import { againstSource } from "./joined.ts";
 import { isSmall, kindOf } from "./kinds.ts";
 import { keepFound, lessOwn } from "./own-made.ts";
@@ -102,7 +103,7 @@ async function lookedAt(file: string, dir: string, kept: ReadonlyMap<string, str
   const ofOne = first === undefined || from.length > 1 ? null : first;
   // A new file made from a document is held against that document, and what the session itself had put in there is no loss either.
   const found = ofOne === null ? all : await lessOwn(ofOne.was === file ? all : againstSource(all), { dir, file: ofOne.was, was: ofOne.path }, env, limit);
-  return { found: [...found, ...(await earlierMarkup(file, from, kept, nameOf, reader))], missed: missed.map((k) => namesOf(file)[k] ?? ""), olds };
+  return { found: [...found, ...(await earlierMarkup(file, from, kept, nameOf, reader)), ...broughtSlides(file, from, kept, nameOf)], missed: missed.map((k) => namesOf(file)[k] ?? ""), olds };
 }
 
 /** The line for what was not looked at: a turn never ends on it without a word. */

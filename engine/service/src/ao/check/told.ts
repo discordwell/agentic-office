@@ -43,6 +43,7 @@ const EMPTY = /\b(?:empty|blank|unfilled|still open|left open)\b/iu;
 const TOLD: readonly (readonly [string, (rest: string, reply: string) => boolean])[] = [
   ["gone ", saysGone],
   ["by hand gone ", saysDone],
+  ["notes left ", (_, reply) => saysOf(["speaker notes"], new RegExp(`${WENT.source}|\\bleft (?:behind|out)\\b`, "iu"), reply)],
   ["still open ", saysOpen],
   ["prompt ", (words, reply) => reply.includes(words)],
   ["answers prompt ", (words, reply) => reply.includes(words)],

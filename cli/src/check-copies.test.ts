@@ -686,6 +686,47 @@ describe("a second markup of a draft", () => {
   }, SLOW);
 });
 
+describe("slides of another deck that lay there, put into one", () => {
+  const [deck, other] = [(): string => join(work, "Orchard.pptx"), (): string => join(work, "Beehives.pptx")];
+  const slide = (title: string, line: string, note = ""): Parameters<typeof smallDeck>[1][number] => ({
+    ...{ layout: "Title Only", pieces: [titleOf(title), boxOf("Said", 3, line)] },
+    ...(note === "" ? {} : { notes: [note] }),
+  });
+  const own = (note: string) => [
+    slide("Trees we planted this winter", "Forty apples and nine pears stand in the north plot", note),
+    slide("Who picks in September", "Six pickers come by the early ferry each morning"),
+    slide("What the crop brought in", "Four crates out of five went to the market at the bridge"),
+  ];
+  const hives = [
+    slide("The keeper of the hives", "Write to the keeper by the end of each month"),
+    slide("Where the hives stand", "Eleven hives stand along the south hedge, out of the wind", "Walk them along the hedge first, and keep the dogs away."),
+    slide("What the hives gave", "Ninety jars of honey came out of the summer", "The wet June cost us thirty jars."),
+    slide("How to reach us", "The gate by the mill is open until dusk"),
+  ];
+  const put = (note: string, ...brought: ReturnType<typeof slide>[]): Ran => {
+    rmSync(join(work, "Orchard with hives.pptx"), { force: true });
+    writeFileSync(deck(), smallDeck("Orchard", own(note)));
+    writeFileSync(other(), smallDeck("Beehives", hives));
+    request("Put the two slides on the hives into our deck.");
+    writeFileSync(join(work, "Orchard with hives.pptx"), smallDeck("Orchard", [...own(note), ...brought]));
+    return stop();
+  };
+  const [stand, gave] = [slide("Where the hives stand", "Eleven hives stand along the south hedge, out of the wind"), slide("What the hives gave", "Ninety jars of honey came out of the summer")];
+
+  it("are told of with the speaker notes that did not come along", () => {
+    const held = put("Name the two who gave us trees.", stand, gave);
+    expect(held.exit).toBe(2);
+    expect(held.text).toContain(
+      `- the slides from "Beehives.pptx": 2 slides' speaker notes ("Walk them along the hedge first, and keep the d…" on slide 4 "Where the hives stand", "The wet June cost us thirty jars." on slide 5 "What the hives gave") stand nowhere in this deck. Put each into the notes of its slide, or say in your reply that they were left out.`,
+    );
+  }, SLOW);
+
+  it("are told of with nothing where the notes came along, or the deck has none of its own", () => {
+    expect(put("Name the two who gave us trees.", { ...stand, notes: hives[1]?.notes ?? [] }, { ...gave, notes: ["The wet June cost us thirty jars."] }).text).not.toContain("speaker notes");
+    expect(put("", stand, gave).text).not.toContain("speaker notes");
+  }, SLOW);
+});
+
 describe("what the person changes while a turn is at work", () => {
   const second = (name: string): string => join(work, name);
   const RISEN = RENTS.replace("240", "265");
