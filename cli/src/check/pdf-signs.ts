@@ -1,6 +1,7 @@
 // Ticks and signs of a PDF that viewers built on Poppler, Evince and Okular among them, leave out, since the file
 // encodes their font as one of letters: PyMuPDF writes each tick it sets in a form's box so.
-import { cut, fieldName, pageName, signsLostInPrint, signsLostOn, some, type Finding, type PdfRead } from "@agentic-office/service/ao/check";
+import type { FieldModel } from "@agentic-office/contracts";
+import { cut, fieldName, pageName, signsLostInPrint, signsLostOn, some, ticksLostAnew, type Finding, type PdfRead } from "@agentic-office/service/ao/check";
 import type { PdfLook } from "./parts.ts";
 
 /** Where a sign is lost: a field by its name, or a page's own print. */
@@ -11,7 +12,7 @@ interface Lost {
 }
 
 function lostIn({ doc, model }: PdfRead): Lost {
-  // Of a form that asks for it, those viewers draw each field anew, its tick too.
+  // Of a form that asks for it, those viewers draw each field anew, its tick too (lostAnew).
   const fields = model.form === null || model.form.needAppearances ? [] : model.form.fields;
   const on = fields.map((f) => ({ f, fonts: f.widgets.filter((w) => w.visible === "yes").flatMap((w) => [...signsLostOn(doc, w.ref)]) })).filter(({ fonts }) => fonts.length > 0);
   const notes = model.notes.filter((n) => !n.hidden).map((n) => ({ page: n.page, fonts: signsLostOn(doc, n.ref) }));
@@ -20,7 +21,35 @@ function lostIn({ doc, model }: PdfRead): Lost {
   return { fields: new Map(on.map(({ f }) => [f.fullName, fieldName(f)])), pages: at.map(({ p }) => pageName(model, p)), fonts: new Set([...on, ...at].flatMap(({ fonts }) => fonts)) };
 }
 
+const isTicked = (f: FieldModel): boolean => f.kind === "checkbox" && f.value.v === "state" && f.value.on && f.widgets.some((w) => w.visible === "yes");
+
+/** The ticks of a form that asks for its fields to be drawn anew, where those viewers find no font for them in it. */
+function lostAnew(was: PdfRead | null, now: PdfRead): Finding[] {
+  const why = now.model.form?.needAppearances === true ? ticksLostAnew(now.doc) : null;
+  if (why === null) return [];
+  const had = new Set((was?.model.form?.fields ?? []).filter(isTicked).map((f) => f.fullName));
+  const ticks = (now.model.form?.fields ?? []).filter((f) => isTicked(f) && !had.has(f.fullName));
+  if (ticks.length === 0) return [];
+  const [seen, fix] =
+    why === "absent"
+      ? ["has no font for a tick, /ZaDb, among its fonts", "Put ZapfDingbats among the form's fonts (/AcroForm /DR /Font) as /ZaDb, with no /Encoding"]
+      : ["gives its font for ticks, /ZaDb, the encoding of a font of letters", "Take /Encoding out of /ZaDb among the form's fonts (/AcroForm /DR /Font)"];
+  return [
+    {
+      key: `ticks lost anew ${ticks.map((f) => f.fullName).join("|")}`,
+      at: "the form",
+      seen: `${ticks.length === 1 ? "the tick" : `${ticks.length} ticks,`} in ${some([...new Set(ticks.map((f) => `"${cut(fieldName(f), 32)}"`))])}${ticks.length === 1 ? " does" : ", do"} not show in viewers built on Poppler, such as Evince and Okular: they draw this form anew (/NeedAppearances), and it ${seen}`,
+      fix,
+      rank: 2,
+    },
+  ];
+}
+
 export function lostSigns({ was, now }: PdfLook): Finding[] {
+  return [...lostAnew(was, now), ...lostDrawn(was, now)];
+}
+
+function lostDrawn(was: PdfRead | null, now: PdfRead): Finding[] {
   const { fields, pages, fonts } = lostIn(now);
   if (fonts.size === 0) return [];
   const old = was === null ? null : lostIn(was);

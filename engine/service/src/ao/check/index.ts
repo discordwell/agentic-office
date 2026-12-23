@@ -23,7 +23,7 @@ export { paintsGround } from "./pdf-boxed.ts";
 export { drawsGround, hasLook, wordsDrawn, type DrawnWords } from "./pdf-looks.ts";
 export { facesApart, familiesOf, putIn, type PutIn, type WordLook } from "./pdf-put-in.ts";
 export { secondLayer, type SecondLayer } from "./pdf-second-layer.ts";
-export { signsLostInPrint, signsLostOn } from "./pdf-signs.ts";
+export { signsLostInPrint, signsLostOn, ticksLostAnew } from "./pdf-signs.ts";
 export { lessTold } from "./put-in-lost.ts";
 export { cutAnswers, type CutAnswer } from "./pdf-cut.ts";
 export { holesIn, type Hole } from "./pdf-holes.ts";

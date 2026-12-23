@@ -4,7 +4,7 @@
 import type { ObjRef } from "@agentic-office/types";
 import { walkContent, type Show } from "../../core/pdf/content/walk.ts";
 import { dictOf, nameOf, pdfRef, type ObjectDoc, type PdfValue } from "../../core/pdf/objects/index.ts";
-import { at, pageTree } from "../../core/pdf/read/index.ts";
+import { at, catalogOf, pageTree } from "../../core/pdf/read/index.ts";
 import { contentStreams, formXObjects } from "../../core/pdf/read/pages.ts";
 import { lookOf } from "./pdf-looks.ts";
 
@@ -39,6 +39,18 @@ function lostIn(doc: ObjectDoc, data: readonly unknown[], resources: PdfValue | 
 export function signsLostOn(doc: ObjectDoc, annot: ObjRef): Set<string> {
   const look = lookOf(doc, annot);
   return look === null ? new Set() : lostIn(doc, [look.data], look.resources);
+}
+
+/**
+ * Why Poppler leaves out each tick of a form that asks for its fields to be drawn anew; null where it draws them. It
+ * sets them in the font the form's own list names ZaDb: "encoded" as letters, or "absent" from a list that is an object
+ * of its own (one written in /DR itself it adds the font to; measured on Poppler 24.02).
+ */
+export function ticksLostAnew(doc: ObjectDoc): "encoded" | "absent" | null {
+  const resources = at(doc, at(doc, catalogOf(doc), "AcroForm"), "DR");
+  const font = dictOf(at(doc, resources, "Font"))?.get("ZaDb") ?? null;
+  if (font !== null) return signFont(doc, font) === null ? null : "encoded";
+  return dictOf(resources)?.get("Font")?.t === "ref" ? "absent" : null;
 }
 
 /** Those a page's own print sets, for each page by its place in the file. */
