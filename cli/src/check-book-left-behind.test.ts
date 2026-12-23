@@ -1,6 +1,7 @@
 // A name taken out of every cell of a workbook may stay in its stores: the pivot table's copy of its rows, the copy of
 // another workbook's cells beside a link, the list of strings, a drop-down that repeats the column of names. ao check
-// names each with what takes it out, and says nothing of a list whose words are choices.
+// names each with what takes it out, where it is a person's or stood on a sheet that went as a whole, and says nothing
+// of goods that left a list, nor of a list whose words are choices.
 import { afterEach, expect, it } from "vitest";
 import { bookBytes, row, sheetData, type BookSpec } from "../../engine/service/src/core/sml/fixtures/book.fixture.ts";
 import { runAo } from "./cli.ts";
@@ -12,15 +13,16 @@ const SML = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
 const CT = "application/vnd.openxmlformats-officedocument.spreadsheetml";
 const ALL = ["Maud Quillfern", "Owen Trask", "Petra Sandoe"];
 const REST = ALL.slice(1);
-const column = (words: readonly string[]): string =>
-  sheetData(...words.map((w, i) => row(i + 1, [[`A${i + 1}`, `<is><t>${w}</t></is>`, 't="inlineStr"']])));
+/** Cells one under the other in column A, the first a heading. */
+const column = (heading: string, words: readonly string[]): string =>
+  sheetData(...[heading, ...words].map((w, i) => row(i + 1, [[`A${i + 1}`, `<is><t>${w}</t></is>`, 't="inlineStr"']])));
 const listOf = (words: readonly string[]): string =>
   `<dataValidations count="1"><dataValidation type="list" sqref="B2:B9"><formula1>"${words.join(",")}"</formula1></dataValidation></dataValidations>`;
 
 /** A workbook whose sheet "Staff" holds `names`, with a pivot table on "Days" whose store holds everybody. */
 const pivoted = (names: readonly string[]): BookSpec => ({
   sheets: [
-    { name: "Staff", body: column(names) },
+    { name: "Staff", body: column("Employee", names) },
     { name: "Days", body: sheetData(), rels: [{ id: "rIdP", type: "pivotTable", target: "../pivotTables/pivotTable1.xml" }] },
   ],
   bookRels: [{ id: "rIdCache", type: "pivotCacheDefinition", target: "pivotCache/pivotCacheDefinition1.xml" }],
@@ -38,7 +40,7 @@ const pivoted = (names: readonly string[]): BookSpec => ({
 });
 /** A workbook of names in "Staff" and a drop-down of `offered` on "Shifts". */
 const listed = (names: readonly string[], offered: readonly string[]): BookSpec => ({
-  sheets: [{ name: "Staff", body: column(names) }, { name: "Shifts", body: `${sheetData()}${listOf(offered)}` }],
+  sheets: [{ name: "Staff", body: column("Employee", names) }, { name: "Shifts", body: `${sheetData()}${listOf(offered)}` }],
 });
 
 async function left(now: BookSpec, was: BookSpec): Promise<string[]> {
