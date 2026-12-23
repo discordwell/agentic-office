@@ -30,7 +30,7 @@ interface Narrowed {
 /** The same of the layouts alone: a place that took its own from the master, made narrower or wider with it and once more by itself. */
 function layoutsTwice(was: DeckRead, now: DeckRead, by: number): Finding[] {
   const near = (a: number, b: number): boolean => Math.abs(a - by * b) <= NEAR * now.deck.size.cx;
-  const twice = putPlaces(was.deck, now.deck).filter(({ box, master }) => master !== null && box.w > 0 && near(box.w, master.w) && near(box.x, master.x) && !(Math.abs(box.w - master.w) <= NEAR * now.deck.size.cx));
+  const twice = putPlaces(was.deck, now.deck).filter(({ box, master }) => master !== null && box.w > 0 && box.h > 0 && near(box.w, master.w) && near(box.x, master.x) && !(Math.abs(box.w - master.w) <= NEAR * now.deck.size.cx));
   if (twice.length < SLIDES) return [];
   const on = new Set(twice.map((p) => p.on)).size;
   const title = twice.some(({ place }) => /title/iu.test(place.type));
