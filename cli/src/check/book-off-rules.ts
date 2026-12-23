@@ -1,0 +1,58 @@
+// Values that a change wrote into cells whose drop-down list or input rule does not take them, and a new rule that does
+// not take what stands there: Excel refuses such a value where a person types it, and says nothing of one in a file.
+import { sheetsNow, type Finding } from "@agentic-office/service/ao/check";
+import { isFilled, ruleText, takes, validationAt } from "@agentic-office/service/core/regions";
+import type { CellModel, SheetModel, Validation, WorkbookModel } from "@agentic-office/service/core/sml";
+import { oldOf } from "./book-columns.ts";
+import { cellsOn, listed } from "./book-places.ts";
+import type { BookLook } from "./parts.ts";
+
+/** The values named; past these they are counted. */
+const NAMED = 3;
+
+const valueSaid = ({ input }: CellModel): string => (input.kind === "text" ? `"${input.s}"` : input.kind === "number" ? String(input.n) : "");
+
+interface Off {
+  readonly cell: CellModel;
+  readonly rule: Validation;
+}
+
+function offOn(was: WorkbookModel, now: WorkbookModel, old: SheetModel, sheet: SheetModel): Off[] {
+  if (sheet.validations.length === 0) return [];
+  const from = oldOf(old, sheet);
+  return sheet.cells.rowNumbers().flatMap((r) =>
+    sheet.cells.row(r).flatMap((cell): Off[] => {
+      const { input } = cell;
+      if (!isFilled(cell) || cell.formula !== null || (input.kind !== "text" && input.kind !== "number")) return [];
+      const rule = validationAt(sheet, r, cell.at.col);
+      if (rule === null || takes(now, sheet, rule, input) !== false) return [];
+      const before = from(cell);
+      const then = before === undefined ? null : validationAt(old, before.at.row, before.at.col);
+      const stood = then !== null && ruleText(was, old, then) === ruleText(now, sheet, rule) && JSON.stringify(before?.input) === JSON.stringify(input);
+      return stood ? [] : [{ cell, rule }];
+    }),
+  );
+}
+
+function finding(now: WorkbookModel, sheet: SheetModel, off: readonly Off[]): Finding[] {
+  const [first] = off;
+  if (first === undefined) return [];
+  const [values, one] = [[...new Set(off.map((o) => valueSaid(o.cell)))], off.length === 1];
+  const named = values.length > NAMED ? `${values.slice(0, NAMED).join(", ")} and ${values.length - NAMED} more` : listed(values);
+  const list = first.rule.type === "list";
+  const [own, rule] = [one ? "its" : "their", ruleText(now, sheet, first.rule).replace(/^list: /u, "").replace(/^list from (.*?): (.*)$/u, "$2, from $1")];
+  return [
+    {
+      ...{ key: `off its rule ${sheet.name} ${rule}`, at: cellsOn(sheet.name, off.map((o) => o.cell.at)), rank: 2 },
+      seen: `${one ? "it holds" : "they hold"} ${named}, which ${own} ${list ? "drop-down list does not offer" : "input rule does not take"} (${rule})`,
+      fix: list ? "Write one that it offers, or add it to the list where it belongs there" : "Write a value that the rule takes, or widen the rule where the request asks for it",
+    },
+  ];
+}
+
+export function offRules({ was, now }: BookLook): Finding[] {
+  if (was === null) return [];
+  return [...sheetsNow(was.model, now.model)].flatMap(([old, sheet]) =>
+    [...Map.groupBy(offOn(was.model, now.model, old, sheet), (o) => ruleText(now.model, sheet, o.rule)).values()].flatMap((off) => finding(now.model, sheet, off)),
+  );
+}

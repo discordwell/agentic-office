@@ -19,10 +19,12 @@ interface Made {
   /** How many rows the total stands after. */
   readonly total?: number;
   readonly more?: (s: XSheet) => void;
+  /** What the name "Prices" stands for. */
+  readonly prices?: string;
 }
 
 /** Sheet "Honey": a hive a row from row 2, with its jars, what one costs and what they came to. */
-function book({ rows = 5, bare = rows, total, more }: Made = {}): string {
+function book({ rows = 5, bare = rows, total, more, prices }: Made = {}): string {
   const s = new XSheet("Honey");
   s.cols.push({ min: 1, max: 5, width: 16 });
   s.line(1, 1, ["Hive", "Jars", "Price", "Came to"].map((v) => ({ v })));
@@ -38,7 +40,7 @@ function book({ rows = 5, bare = rows, total, more }: Made = {}): string {
     if (total === k + 1) s.line(++row, 1, [{ v: "Total" }, null, null, { f: `SUM(D2:D${row - 1})`, v: 1 }]);
   }
   more?.(s);
-  return bookFile("Honey.xlsx", [s]);
+  return bookFile("Honey.xlsx", [s], prices === undefined ? [] : [{ name: "Prices", formula: prices }]);
 }
 
 async function said(now: string, old: string): Promise<string[]> {
@@ -66,6 +68,15 @@ it("names the chart and the input rule that end above a list's new row, with the
     '- sheet "Honey", row 7: new in the list, and chart 1 "Jars" and the input rule of C2:C6 still end right above it. Have chart 1 "Jars" read Honey!B2:B7 and Honey!A2:A7 and set the input rule on C2:C7.',
   ]);
   expect(await said(book({ rows: 6, more: set(7) }), old)).toEqual([]);
+});
+
+it("names a name that stands for the list down to its old last row, and no rule that has the new rows in a range of its own", async () => {
+  const rule = (sqref: string) => (s: XSheet): void => void s.validations.push({ sqref, type: "decimal", formula1: "0", formula2: "100" });
+  const old = book({ more: rule("C2:C6"), prices: "Honey!$C$2:$C$6" });
+  expect(await said(book({ rows: 7, more: rule("C2:C6 C7:C8"), prices: "Honey!$C$2:$C$6" }), old)).toEqual([
+    '- sheet "Honey", rows 7 to 8: new in the list, and the name "Prices" (C2:C6) still ends right above them. Have the name "Prices" stand for Honey!$C$2:$C$8.',
+  ]);
+  expect(await said(book({ rows: 7, more: rule("C2:C8"), prices: "Honey!$C$2:$C$8" }), old)).toEqual([]);
 });
 
 it("names rows of a list put under its total, and no note or second list there", async () => {

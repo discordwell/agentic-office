@@ -65,7 +65,7 @@ function entries(model: WorkbookModel, host: SheetModel, v: Validation): Entry[]
   }) ?? null;
 }
 
-/** The cells a list's range or name reads, those that show nothing left out; null when it does not read. */
+/** The cells a list's range or name reads, those that show nothing left out; null when it does not read, or one holds a formula with no value. */
 function cellsRead(model: WorkbookModel, host: SheetModel, v: Validation): CellModel[] | null {
   const r = listRange(model, host, v.formula1);
   const sheet = r?.sheet == null ? host : model.sheets.find((s) => s.key === r.sheet);
@@ -74,6 +74,7 @@ function cellsRead(model: WorkbookModel, host: SheetModel, v: Validation): CellM
   for (let row = r.range.top; row <= r.range.bottom; row++)
     for (let col = r.range.left; col <= r.range.right; col++) {
       const c = sheet.cells.get(row, col);
+      if (c?.formula != null && c.cached === null) return null;
       if (c !== undefined && shownText(c, model).shown !== "") out.push(c);
     }
   return out;

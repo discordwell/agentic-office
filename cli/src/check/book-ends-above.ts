@@ -1,10 +1,10 @@
 // What was set for every row of a list and ends right above the rows a change put under it: its table, a drop-down list,
-// a colour rule, a chart. Excel takes such rows in where a person types them; a library that writes the file does not,
+// a colour rule, a chart, a name. Excel takes such rows in where a person types them; a library that writes the file does not,
 // so the new rows are in no chart and no filter, and nothing on the sheet says so. Rows that a total leaves out are said
 // by themselves (left-faults.ts), as are the cells that print.
 import type { Finding } from "@agentic-office/service/ao/check";
 import type { SheetModel, WorkbookModel } from "@agentic-office/service/core/sml";
-import { formatA1, parseA1, type Area } from "@agentic-office/types";
+import { formatA1, parseA1, quoteSheet, type Area } from "@agentic-office/types";
 import { listed } from "./book-places.ts";
 import { putRows, rowsSaid, type PutRows } from "./book-put-rows.ts";
 import type { BookLook } from "./parts.ts";
@@ -42,19 +42,30 @@ function chartsEnding(model: WorkbookModel, rows: PutRows): Ends[] {
   );
 }
 
+/** The names that stand for rows of the list down to its old last one, which every formula and drop-down list reads by them. */
+function namesEnding(model: WorkbookModel, rows: PutRows): Ends[] {
+  return model.names.flatMap(({ name, builtin, refs: [ref, ...more] }): Ends[] => {
+    if (builtin !== null || ref?.kind !== "range" || ref.sheet !== rows.sheet.key || more.length > 0 || !endsAt(ref.range, rows)) return [];
+    const to = `${quoteSheet(rows.sheet.name)}!${a1({ ...ref.range, bottom: rows.last }).replace(/([A-Z]+)(\d+)/gu, "$$$1$$$2")}`;
+    return [{ what: `the name "${name}" (${a1(ref.range)})`, fix: `have the name "${name}" stand for ${to}` }];
+  });
+}
+
 function endingAbove(model: WorkbookModel, rows: PutRows): Ends[] {
-  const { sheet, last } = rows;
+  const { sheet, first, last } = rows;
   const down = (r: Area): string => a1({ ...r, bottom: last });
-  const over = (what: string, at: readonly Area[], call: string): Ends[] =>
-    at.filter((r) => endsAt(r, rows)).map((r) => ({ what: `${what} of ${a1(r)}`, fix: `set ${what} on ${down(r)}${call}` }));
+  /** `all`: every range of such a rule, one of which may hold the new rows by itself. */
+  const over = (what: string, at: readonly Area[], all: readonly Area[]): Ends[] =>
+    at.filter((r) => endsAt(r, rows) && !all.some((o) => o.top <= first && o.bottom >= last && o.left <= r.left && o.right >= r.right)).map((r) => ({ what: `${what} of ${a1(r)}`, fix: `set ${what} on ${down(r)}` }));
   return [
     ...sheet.tables.filter((t) => !t.totals && t.query === null && endsAt(t.range, rows)).map((t) => ({
       what: `the table "${t.name}" (${a1(t.range)})`,
       fix: `make the table ${down(t.range)} (openpyxl: t = sheet.tables["${t.name}"]; t.ref = t.autoFilter.ref = "${down(t.range)}")`,
     })),
     ...chartsEnding(model, rows),
-    ...sheet.validations.flatMap((v) => over(v.type === "list" ? "the drop-down list" : "the input rule", v.at, "")),
-    ...sheet.conditional.flatMap((c) => over("the colour rule", c.at, "")),
+    ...sheet.validations.flatMap((v) => over(v.type === "list" ? "the drop-down list" : "the input rule", v.at, sheet.validations.flatMap((o) => o.at))),
+    ...sheet.conditional.flatMap((c) => over("the colour rule", c.at, sheet.conditional.filter((o) => o.summary === c.summary).flatMap((o) => o.at))),
+    ...namesEnding(model, rows),
   ];
 }
 

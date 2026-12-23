@@ -1,0 +1,57 @@
+// ao check on values that the drop-down list or the input rule of their cell does not take.
+import { afterEach, expect, it } from "vitest";
+import { XSheet, type XCell } from "@agentic-office/bench/generator/xlsx";
+import { runAo } from "./cli.ts";
+import { bookFile } from "./testing/books.ts";
+import { removeCopies } from "./testing/files.ts";
+
+afterEach(removeCopies);
+
+const STATES = ["Dry", "Wet", "Dry", "Bogged", "Wet"];
+interface Made {
+  readonly states?: readonly string[];
+  readonly days?: number;
+  /** The choices of column B: typed ones, or the cells that hold them, on a sheet of their own. */
+  readonly list?: string;
+  readonly choices?: readonly XCell[];
+}
+
+/** Sheet "Paths": a path a row from row 2, with its state, which has a drop-down list, and the days it is closed, 0 to 7. */
+function book({ states = STATES, days = 2, list = '"Dry,Wet,Bogged"', choices = [] }: Made = {}): string {
+  const s = new XSheet("Paths");
+  s.cols.push({ min: 1, max: 3, width: 16 });
+  s.line(1, 1, [{ v: "Path" }, { v: "State" }, { v: "Days closed" }]);
+  states.forEach((v, k) => s.line(k + 2, 1, [{ v: `Path ${String.fromCharCode(65 + k)}` }, { v }, { v: k === 0 ? days : 1 }]));
+  if (list !== "") s.validations.push({ sqref: "B2:B6", type: "list", formula1: list });
+  s.validations.push({ sqref: "C2:C6", type: "whole", formula1: "0", formula2: "7" });
+  const own = new XSheet("States");
+  choices.forEach((c, k) => own.line(k + 1, 1, [c]));
+  return bookFile("Paths.xlsx", choices.length === 0 ? [s] : [s, own]);
+}
+async function said(now: string, old: string): Promise<string[]> {
+  const { text } = await runAo(["check", now, "--against", old], { PATH: "" });
+  return text.split("\n").filter((l) => l.startsWith("- "));
+}
+
+it("names a value that a drop-down list does not offer, and one that an input rule does not take", async () => {
+  const states = ["Dry", "Flooded", "Dry", "Bogged", "wet"];
+  expect(await said(book({ states, days: 9 }), book())).toEqual([
+    '- sheet "Paths", C2: it holds 9, which its input rule does not take (whole number between 0 and 7). Write a value that the rule takes, or widen the rule where the request asks for it.',
+    '- sheet "Paths", B3: it holds "Flooded", which its drop-down list does not offer (Dry, Wet, Bogged). Write one that it offers, or add it to the list where it belongs there.',
+  ]);
+  expect(await said(book({ states, days: 9 }), book({ states, days: 9 }))).toEqual([]);
+});
+
+it("names what stands in the cells that a new list is put on and that it leaves out", async () => {
+  expect(await said(book({ list: '"Dry,Wet"' }), book({ list: "" }))).toEqual([
+    '- sheet "Paths", B5: it holds "Bogged", which its drop-down list does not offer (Dry, Wet). Write one that it offers, or add it to the list where it belongs there.',
+  ]);
+});
+
+it("reads the choices from their cells, and says nothing where one of them is a formula whose value the file does not hold", async () => {
+  const from = (last: XCell): Made => ({ states: ["Dry", "Flooded", "Dry", "Bogged", "Wet"], list: "States!$A$1:$A$3", choices: [{ v: "Dry" }, { v: "Bogged" }, last] });
+  const old = (last: XCell): string => book({ ...from(last), states: STATES });
+  expect((await said(book(from({ v: "Wet" })), old({ v: "Wet" }))).join("\n")).toContain('B3: it holds "Flooded", which its drop-down list does not offer (Dry, Bogged, Wet, from States!$A$1:$A$3)');
+  const unworked: XCell = { f: 'PROPER("flooded")' };
+  expect((await said(book(from(unworked)), old(unworked))).filter((l) => l.includes("drop-down"))).toEqual([]);
+});

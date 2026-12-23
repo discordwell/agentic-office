@@ -1,12 +1,12 @@
 // Small workbooks of a fault's shape for ao's tests, written by the workbook generator, each into a folder of its own:
 // a block whose formula column stops short of its last rows, numbers shown with fewer digits than they hold, text
 // that a count of characters takes for cut off, and formulas that take an engine seconds.
-import { writeXlsx, XSheet } from "@agentic-office/bench/generator/xlsx";
+import { writeXlsx, XSheet, type XBook } from "@agentic-office/bench/generator/xlsx";
 import { written } from "./files.ts";
 
-/** The sheets as `name`, written into a folder of their own. */
-export const bookFile = (name: string, sheets: readonly XSheet[]): string =>
-  written(name, writeXlsx({ title: name, sheets, names: [], date1904: false }));
+/** The sheets as `name`, with the names they define, written into a folder of their own. */
+export const bookFile = (name: string, sheets: readonly XSheet[], names: XBook["names"] = []): string =>
+  written(name, writeXlsx({ title: name, sheets, names, date1904: false }));
 
 /**
  * Sheet "Items": a bold, filled header row, then `rows` rows of units and price; Value = units × price, with its
