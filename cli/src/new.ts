@@ -4,7 +4,8 @@
 // look of its tables stay with the session, for the new file's own.
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { basename } from "node:path";
-import { docxLike, docxStarter, xlsxStarter } from "@agentic-office/service/core";
+import { titleOf } from "@agentic-office/service/ao/check";
+import { DEFAULT_LIMITS, docxLike, docxStarter, openPackage, xlsxStarter } from "@agentic-office/service/core";
 import {
   keepNewFoot,
   keepNewLanguage,
@@ -42,6 +43,13 @@ function cannotMake(file: string, like: string | null): string | null {
   return `ao: --like takes a Word file (.docx), and ${like} is not one`;
 }
 
+/** What is said of a model that begins with its title: a file made in its look has the style, and nothing shows that a line of it stood there. */
+function titleSaid(like: string): string[] {
+  const opened = openPackage(new Uint8Array(readFileSync(like)), DEFAULT_LIMITS);
+  const title = opened.ok ? titleOf(opened.doc) : null;
+  return title === null ? [] : [`${basename(like)} begins with its title, "${title}", in the style Title: begin this file's body.md with its own, \`[Title] Words\`.`];
+}
+
 export async function aoNew(file: string, like: string | null, asked: Asked): Promise<Said> {
   const why = cannotMake(file, like);
   if (why !== null) return { exit: 2, text: why };
@@ -69,5 +77,5 @@ export async function aoNew(file: string, like: string | null, asked: Asked): Pr
     keepNewLanguage(pathsOf(file), like === null);
     keepNewFoot(pathsOf(file), like === null);
   }
-  return above([`Made ${basename(file)}, ${what}.`], opened);
+  return above([`Made ${basename(file)}, ${what}.`, ...(like === null ? [] : titleSaid(like))], opened);
 }

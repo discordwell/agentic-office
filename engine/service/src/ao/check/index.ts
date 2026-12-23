@@ -52,6 +52,7 @@ export { plainNotes } from "./word-note-looks.ts";
 export { plainContents } from "./word-plain-contents.ts";
 export { aboutMarkup, markupOf, type Markup, type MarkupKind } from "./markup-in.ts";
 export { markupIn } from "./word-markup.ts";
+export { titleOf, untitled } from "./word-title.ts";
 export { oddPictures, type OddPicture } from "./word-pictures.ts";
 export { wrongLanguage } from "./word-language.ts";
 export { typedPage } from "./word-typed-page.ts";

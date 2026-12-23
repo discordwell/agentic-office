@@ -2,7 +2,7 @@
 // pages show drawn.
 import { DEFAULT_LIMITS, openPackage } from "@agentic-office/service/core";
 import type { FileNames } from "@agentic-office/service/ao";
-import { wordAlone, wordChange, wordUntrue, wordUntrueAlone } from "@agentic-office/service/ao/check";
+import { untitled, wordAlone, wordChange, wordUntrue, wordUntrueAlone } from "@agentic-office/service/ao/check";
 import { today } from "../left-untrue.ts";
 import { foundBy, type Finder, type Part, type WordLook } from "./parts.ts";
 import type { Limit } from "../limit.ts";
@@ -56,6 +56,7 @@ const FINDERS: readonly Finder<WordLook>[] = [
   oldStopFindings,
   smallStartsInWord,
   wordsSigned,
+  ({ was, now }) => (was === null ? [] : untitled(was, now)),
 ];
 
 /** The parts of a Word file's check. `old`: the file as it was, null where none is known. */
