@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import { XSheet } from "@agentic-office/bench/generator/xlsx";
-import { madeFrom, Reader } from "./check/made-from.ts";
+import { isOfOld, madeFrom, Reader } from "./check/made-from.ts";
 import { runAo } from "./cli.ts";
 import { bookFile } from "./testing/books.ts";
 import { removeCopies } from "./testing/files.ts";
@@ -77,6 +77,18 @@ function pdf(texts: readonly string[], titles: readonly string[]): Uint8Array {
 
 const REPORT = ["The ditches of the north plot were cleared in March and drain well since the rains.", "Two gates want new posts before the autumn, and the porch of the mill wants a lamp."];
 const LETTER = ["Dear grower, the rent for the season falls due on the first of June and may be paid in two parts.", ""];
+
+it("knows a PDF of a letter as it was from one of the letter as it is", async () => {
+  const [ditches = "", gates = ""] = REPORT;
+  const newer = gates.replace("Two gates want", "Three gates want");
+  copyFileSync(wordFile("Report.docx", para(ditches) + para(gates)), at("Was.docx"));
+  copyFileSync(wordFile("Report.docx", para(ditches) + para(newer)), at("Report.docx"));
+  writeFileSync(at("Old.pdf"), pdf([ditches, gates], []));
+  writeFileSync(at("New.pdf"), pdf([ditches, newer], []));
+  const reader = new Reader(envOf());
+  expect(await Promise.all(["Old.pdf", "New.pdf"].map((name) => isOfOld(at(name), at("Was.docx"), at("Report.docx"), reader)))).toEqual([true, false]);
+  await reader.close();
+});
 
 it("names the bookmarks a PDF lost in a pack of several, under its name, but those of a page left out, and no fault that stood in another", async () => {
   writeFileSync(at("Letter.pdf"), pdf(LETTER, []));

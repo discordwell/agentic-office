@@ -7,7 +7,7 @@ import { limitOf, LIMIT_VAR } from "../limit.ts";
 import { handChanges, notTaken } from "./by-hand.ts";
 import { copiesOf, linesIn } from "./copy-of.ts";
 import { kindOf } from "./kinds.ts";
-import { holdsNearly, Reader } from "./made-from.ts";
+import { holdsNearly, isOfOld, Reader } from "./made-from.ts";
 import { wroteNone } from "./tool-times.ts";
 
 /** What the comparisons may take of a turn's end, in seconds. */
@@ -33,15 +33,20 @@ export async function changedMeanwhile(id: string, record: string | null, nameOf
   const theirs = changed.filter((f) => existsSync(was(f)) && wroteNone(record, f, statSync(f).mtimeMs)).slice(0, FILES);
   if (theirs.length === 0) return { said, later };
   const [limit, reader] = [limitOf({ [LIMIT_VAR]: String(TURN_S) }, start), new Reader(env)];
+  /** What `other` has not of the changes from `old` to `now`, which `all` tells; none where it was not made from `old`. */
+  const lacks = async (other: string, old: string, now: string, all: readonly string[]): Promise<readonly string[]> => {
+    if (kindOf(other) === "pdf" && (kindOf(now) === "docx" || kindOf(now) === "pptx")) return (await isOfOld(other, old, now, reader)) ? all : [];
+    // A copy of the file as it was is kept on purpose.
+    if (kindOf(other) !== kindOf(now) || !(await holdsNearly(other, old, reader)) || (await handChanges(old, other, env, limit))?.length === 0) return [];
+    return (await notTaken(old, now, other, env, limit)) ?? [];
+  };
   try {
     for (const file of theirs) {
       const lines = (await handChanges(was(file), file, env, limit)) ?? [];
       if (lines.length === 0) continue;
       const made: string[] = [];
-      for (const other of changed.filter((f) => !theirs.includes(f) && kindOf(f) === kindOf(file)).slice(0, FILES)) {
-        // A copy of the file as it was is kept on purpose.
-        if (!(await holdsNearly(other, was(file), reader)) || (await handChanges(was(file), other, env, limit))?.length === 0) continue;
-        const missing = (await notTaken(was(file), file, other, env, limit)) ?? [];
+      for (const other of changed.filter((f) => !theirs.includes(f)).slice(0, FILES)) {
+        const missing = await lacks(other, was(file), file, lines);
         if (missing.length === 0) continue;
         made.push(
           `"${nameOf(file)}" was changed while you worked, by the person or a program of theirs, and "${nameOf(other)}", which holds what it said before, has not that:`,

@@ -134,6 +134,14 @@ const NEARLY = 0.8;
 /** Whether `file` holds nearly all that `old` does. */
 export const holdsNearly = async (file: string, old: string, reader: Reader): Promise<boolean> => sharedIn((await reader.held(old)).words, (await reader.held(file)).words).share >= NEARLY;
 
+/** Whether a PDF is of a Word file or a deck as it was, `old`, and not as it is, `now`: it says what stood there, and nothing of what stands there instead. */
+export async function isOfOld(pdf: string, old: string, now: string, reader: Reader): Promise<boolean> {
+  const [is, before, after] = [(await reader.held(pdf)).words, (await reader.held(old)).words, (await reader.held(now)).words];
+  const [taken, brought] = [without(before, after), without(after, before)];
+  const had = (some: Held): number => [...some].reduce((sum, [t, n]) => sum + (is.has(t) ? n : 0), 0);
+  return sharedIn(before, is).share >= MOST && sizeOf(brought) > 0 && had(brought) === 0 && had(taken) >= sizeOf(taken) * MOST;
+}
+
 /** Whether `file` holds so much that `old`, the same document as it was, did not that another may have been put into it. */
 export async function holdsMore(file: string, old: string, reader: Reader): Promise<boolean> {
   const more = without((await reader.held(file)).words, (await reader.held(old)).words);
