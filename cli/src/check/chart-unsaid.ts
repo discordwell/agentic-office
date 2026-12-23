@@ -27,13 +27,19 @@ type Said = Pick<ChartFault, "what" | "seen" | "fix" | "rank">;
 export const legendOver = (u: Unsaid, how: string): Said | null =>
   u.legendOn ? { what: "legend over", seen: "its legend is drawn over the plot", fix: `Take \`c:overlay\` off its legend, which then stands beside the plot (${how})`, rank: 2 } : null;
 
+/** The titles of its axes, each axis as openpyxl calls it: "the title of its y_axis". */
+function titlesOf(axes: Unsaid["axisTitles"]): string[] {
+  if (axes.length === 0) return [];
+  return [axes.includes("more") ? "its axes' titles" : `the ${axes.length === 1 ? "title" : "titles"} of its ${axes.map((a) => `${a}_axis`).toSorted().join(" and its ")}`];
+}
+
 /** What a person sees in Excel of the settings openpyxl left unsaid, and what puts it right; null where none is. */
 export function unsaidSaid(u: Unsaid): Said | null {
-  const over = [...(u.title ? ["title"] : []), ...(u.axisTitles ? ["axes' titles"] : []), ...(u.legend ? ["legend"] : [])];
+  const over = [...(u.title ? ["its title"] : []), ...(u.legend ? ["its legend"] : []), ...titlesOf(u.axisTitles)];
   if (u.axes + over.length === 0) return null;
   const axes = u.axes === u.of ? "no axes, so nobody can read its scale or what each mark stands for" : "one of its axes missing";
-  const lays = over.length === 0 ? "" : `${u.axes === 0 ? "Excel lays" : ", and lays"} its ${listed(over)} over the plot`;
-  const set = [...(u.axes === 0 ? [] : ["`delete = False` on its x_axis and its y_axis"]), ...(over.length === 0 ? [] : [`\`overlay = False\` on its ${listed(over)}`])];
+  const lays = over.length === 0 ? "" : `${u.axes === 0 ? "Excel lays" : ", and lays"} ${listed(over)} over the plot`;
+  const set = [...(u.axes === 0 ? [] : ["`delete = False` on its x_axis and its y_axis"]), ...(over.length === 0 ? [] : [`\`overlay = False\` on ${listed(over)}`])];
   return { what: "unsaid", seen: `${u.axes === 0 ? "" : `Excel draws it with ${axes}`}${lays}`, fix: `Set ${set.join(" and ")}, which the file leaves unsaid`, rank: 1 };
 }
 

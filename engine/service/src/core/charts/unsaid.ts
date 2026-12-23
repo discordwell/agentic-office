@@ -6,13 +6,16 @@ import type { XmlTokens } from "../xml/tokenize.ts";
 import type { ChartRead } from "./model.ts";
 import { CHART } from "./read.ts";
 
+/** The axis its points stand along, the one that measures them, or one of a chart that has more than the two. */
+export type AxisPlace = "x" | "y" | "more";
+
 export interface Unsaid {
   /** Its axes with no c:delete, and how many it has. */
   readonly axes: number;
   readonly of: number;
-  /** Its own title, the titles of axes that are drawn, and its legend, each with no c:overlay. */
+  /** Its own title, the titles of its axes, but for one said to be off, and its legend, each with no c:overlay. */
   readonly title: boolean;
-  readonly axisTitles: boolean;
+  readonly axisTitles: readonly AxisPlace[];
   readonly legend: boolean;
   /** Its legend is said to lie over the plot, and nobody set a place for it or for the plot. */
   readonly legendOn: boolean;
@@ -57,11 +60,12 @@ export function unsaidIn(t: XmlTokens, read: ChartRead): Unsaid {
     return layout !== undefined && descendants(t, layout, "manualLayout", CHART).length > 0;
   });
   const gone = read.axes.filter((a) => kid(t, a.el, "delete", CHART) === undefined);
+  const along = read.axes.find((a) => a.kind !== "value") ?? read.axes[0];
   return {
     axes: gone.length,
     of: read.axes.length,
     title: none(chart, "title", "overlay"),
-    axisTitles: read.axes.some((a) => !a.deleted && !gone.includes(a) && none(a.el, "title", "overlay")),
+    axisTitles: read.axes.filter((a) => (!a.deleted || gone.includes(a)) && none(a.el, "title", "overlay")).map((a) => (read.axes.length > 2 ? "more" : a === along ? "x" : "y")),
     legend: none(chart, "legend", "overlay"),
     labels: labelsUnsaid(t, read),
     legendOn: !placed && overlay !== undefined && bool(attr(t, overlay, "val"), true),
