@@ -140,6 +140,16 @@ describe("written as said", () => {
         claimed: same,
       });
     });
+
+    it("counts a slide the save added once, not again under the name of its new file", async () => {
+      const file = written("Deck.pptx", generatedDeck("briefing.6"));
+      await ao("open", file);
+      const before = slideXml(file);
+      for (const name of ["03a.md", "03b.md"]) writeFileSync(join(`${file}.ao`, "slides", name), readFileSync(slidePath(file, 3), "utf8"));
+      const save = await ao("save", file);
+      const after = slideXml(file);
+      expect({ exit: save.exit, added: after.size - before.size, same: [...before].every(([part, xml]) => after.get(part) === xml), claimed: /Proven unchanged: the other (\d+) slides?/u.exec(save.text)?.[1] }).toEqual({ exit: 0, added: 2, same: true, claimed: String(before.size) });
+    });
   });
 });
 

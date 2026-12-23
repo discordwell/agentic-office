@@ -136,7 +136,8 @@ export function told(
     empty: bands.said.map((b) => b.line),
     flags: once.flags.filter((f) => !x.last(f.line)),
     slides: layout.base.slides.length,
-    touched: x.touched.size,
+    // By the slides the file has now: an added one is touched under its new file's name as well.
+    touched: layout.base.slides.filter((s) => x.touched.has(s.anchor)).length,
     failed: x.failed,
     unconfirmed: x.unconfirmed,
     respelled: x.respelled.map((r) => ({ at: r.change.at, now: r.now })),
