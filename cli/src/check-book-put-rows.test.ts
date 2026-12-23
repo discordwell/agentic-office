@@ -1,0 +1,80 @@
+// ao check on rows that a change put under a list of a workbook: in another look than the list's rows, left out of the
+// list's chart or input rule, or under its total. Each, put right as the line says, leaves nothing to say.
+import { afterEach, expect, it } from "vitest";
+import { XSheet, type XCell } from "@agentic-office/bench/generator/xlsx";
+import { runAo } from "./cli.ts";
+import { bookFile } from "./testing/books.ts";
+import { removeCopies } from "./testing/files.ts";
+
+afterEach(removeCopies);
+
+const EUROS = { numFmt: "#,##0.00", border: "thin" } as const;
+const WORDS = { border: "thin" } as const;
+const HIVES = ["Orchard", "Mill", "Chapel", "Weir", "Quarry"];
+
+interface Made {
+  readonly rows?: number;
+  /** The first row, from 0, whose cells have no look. */
+  readonly bare?: number;
+  /** How many rows the total stands after. */
+  readonly total?: number;
+  readonly more?: (s: XSheet) => void;
+}
+
+/** Sheet "Honey": a hive a row from row 2, with its jars, what one costs and what they came to. */
+function book({ rows = 5, bare = rows, total, more }: Made = {}): string {
+  const s = new XSheet("Honey");
+  s.cols.push({ min: 1, max: 5, width: 16 });
+  s.line(1, 1, ["Hive", "Jars", "Price", "Came to"].map((v) => ({ v })));
+  let row = 2;
+  for (let k = 0; k < rows; k++, row++) {
+    const cells: XCell[] = [
+      { v: HIVES[k] ?? `Meadow ${k}`, s: WORDS },
+      { v: 1200 + 40 * k, s: EUROS },
+      { v: 6.5 + k, s: EUROS },
+      { f: `B${row}*C${row}`, v: (1200 + 40 * k) * (6.5 + k), s: EUROS },
+    ];
+    s.line(row, 1, k < bare ? cells : cells.map(({ s: _, ...c }) => c));
+    if (total === k + 1) s.line(++row, 1, [{ v: "Total" }, null, null, { f: `SUM(D2:D${row - 1})`, v: 1 }]);
+  }
+  more?.(s);
+  return bookFile("Honey.xlsx", [s]);
+}
+
+async function said(now: string, old: string): Promise<string[]> {
+  const { text } = await runAo(["check", now, "--against", old], { PATH: "" });
+  return text.split("\n").filter((l) => l.startsWith("- "));
+}
+
+it("names once the new rows of a list without the look of its others, with what a figure shows and would show", async () => {
+  expect(await said(book({ rows: 7, bare: 5 }), book())).toEqual([
+    '- sheet "Honey", rows 7 to 8: new in the list and not in the look of its other rows: their cells have no lines round them; B7 shows "1400" and would show "1,400.00" in the format of its column. Give their cells the look of those of row 6, column by column (openpyxl: new._style = copy(old._style)).',
+  ]);
+  expect(await said(book({ rows: 7 }), book())).toEqual([]);
+});
+
+it("names the chart and the input rule that end above a list's new row, with their new ranges", async () => {
+  const set = (to: number) => (s: XSheet): void => {
+    s.chart = {
+      ...{ title: "Jars", from: [6, 0], to: [12, 14], cache: [{ cat: HIVES, val: HIVES.map(() => 1) }] },
+      series: [{ name: "Honey!$B$1", cat: `Honey!$A$2:$A$${to}`, val: `Honey!$B$2:$B$${to}` }],
+    };
+    s.validations.push({ sqref: `C2:C${to}`, type: "decimal", formula1: "0", formula2: "100" });
+  };
+  const old = book({ more: set(6) });
+  expect(await said(book({ rows: 6, more: set(6) }), old)).toEqual([
+    '- sheet "Honey", row 7: new in the list, and chart 1 "Jars" and the input rule of C2:C6 still end right above it. Have chart 1 "Jars" read Honey!B2:B7 and Honey!A2:A7 and set the input rule on C2:C7.',
+  ]);
+  expect(await said(book({ rows: 6, more: set(7) }), old)).toEqual([]);
+});
+
+it("names rows of a list put under its total, and no note or second list there", async () => {
+  const old = book({ total: 5 });
+  expect(await said(book({ rows: 7, total: 5 }), old)).toEqual([
+    `- sheet "Honey", rows 8 to 9: rows like the list's own under its total in row 7, which does not count them. Put them above the total and have it count them, or say in your reply why they stand under it.`,
+  ]);
+  const second = (s: XSheet): void => s.line(10, 1, [{ v: "Total of the meadows" }, null, null, { f: "SUM(D8:D9)", v: 1 }]);
+  expect(await said(book({ rows: 7, total: 5, more: second }), old)).toEqual([]);
+  const note = (s: XSheet): void => s.line(8, 1, [{ v: "Of it sold at the gate" }, null, null, { v: 900, s: EUROS }]);
+  expect(await said(book({ total: 5, more: note }), old)).toEqual([]);
+});

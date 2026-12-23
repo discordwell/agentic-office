@@ -5,6 +5,7 @@ import { sheetsNow, type Finding } from "@agentic-office/service/ao/check";
 import { figureIn } from "@agentic-office/service/ao/xlsx";
 import { formatKind, renderNumber, type CellModel, type CellValue, type SheetModel, type WorkbookModel } from "@agentic-office/service/core/sml";
 import { columnLetters, columnNumber } from "@agentic-office/types";
+import { inBareRows } from "./book-bare-rows.ts";
 import { blocksOf, codeOf, numeric, oldOf, plain, workedValues, type Block } from "./book-columns.ts";
 import { cellsOn, listed } from "./book-places.ts";
 import type { BookLook } from "./parts.ts";
@@ -147,6 +148,7 @@ export async function rawDays(look: BookLook): Promise<Finding[]> {
   const { was, now } = look;
   const none: Values = new Map();
   const values = unknown(now.model) ? await workedValues(look) : none;
+  const bare = inBareRows(look);
   const olds = new Map(was === null ? [] : [...sheetsNow(was.model, now.model)].map(([old, sheet]) => [sheet, old] as const));
   return now.model.sheets.flatMap((sheet) => {
     const raws = sheet.cells.rowNumbers().flatMap((r) =>
@@ -164,6 +166,7 @@ export async function rawDays(look: BookLook): Promise<Finding[]> {
       return c !== undefined && was !== null && isDate(was.model, c) && c.cached?.kind === "number";
     };
     const isNew = ({ cell }: Raw): boolean => {
+      if (cell.input.kind !== "text" && bare(sheet, cell.at.row)) return false;
       const c = twin?.(cell);
       if (c === undefined || was === null) return true;
       const unformatted = isDate(was.model, c) && c.cached !== null && cell.cached !== null && JSON.stringify(c.input) === JSON.stringify(cell.input);
