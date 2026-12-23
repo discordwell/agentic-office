@@ -90,8 +90,10 @@ function lostHeading(model: WorkbookModel, sheet: SheetModel): number | null {
   return layings.every((down) => down.some((p, k) => k > 0 && p.first > rows.first && p.first <= bottom)) ? rows.first : null;
 }
 
-/** Whether a sheet prints more pages across than it did, for its values, in every program. */
-const widened = (l: Laid, was: Laid): boolean => both(l, (e) => e.bare.wide > Math.max(was.mac.bare.wide, was.office.bare.wide) && e.across.length > Math.max(was.mac.across.length, was.office.across.length));
+/** Whether a sheet prints more pages across in every program than it did in any. */
+const moreAcross = (l: Laid, was: Laid): boolean => both(l, (e) => e.across.length > Math.max(was.mac.across.length, was.office.across.length));
+/** Whether it does for its values. */
+const widened = (l: Laid, was: Laid): boolean => moreAcross(l, was) && both(l, (e) => e.bare.wide > Math.max(was.mac.bare.wide, was.office.bare.wide));
 
 function pageOf(l: Laid, was: Laid | null): Page | null {
   const { model, sheet } = l;
@@ -180,7 +182,7 @@ export function printed({ was, now }: BookLook): Finding[] {
   });
   const pages = each.map(({ l, before }) => pageOf(l, before));
   const small = ({ l, before }: (typeof each)[number]): boolean => runsSmall(l) && (before === null || both(before, (e) => e.scale >= SMALL));
-  const more = ({ l, before }: (typeof each)[number]): boolean => runsWide(l) && (before === null ? textAlone(l) : both(l, (e) => e.across.length > before.mac.across.length));
+  const more = ({ l, before }: (typeof each)[number]): boolean => runsWide(l) && (before === null ? textAlone(l) : moreAcross(l, before));
   const runs = each.filter((x, k) => pages[k]?.parted == null && (small(x) || more(x)));
   const beyond = each.filter((e, k) => e.before === null && pages[k]?.parted == null && !runs.includes(e));
   return [...pageFinding(pages.flatMap((p) => p ?? [])), ...runs.flatMap(({ l }) => runFinding(l)), ...beyond.flatMap(({ l }) => rowNamesFinding(l))];

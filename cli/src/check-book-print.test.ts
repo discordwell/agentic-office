@@ -180,6 +180,19 @@ it("names a sheet that printed on two pages across and now takes three, with its
   expect(line).toContain('Set it to one page wide, landscape, row 1 repeated on each page (openpyxl: sheet_properties.pageSetUpPr.fitToPage = True, page_setup.fitToHeight = 0, page_setup.orientation = "landscape", print_title_rows = "1:1").');
 });
 
+it("says no more pages across where another text took as many before in one of the programs", async () => {
+  const page = (width: number, late: string | null): string => {
+    const s = punts("Towpath", 13, [16, 60, width]);
+    s.put(5, 3, { v: "The punt at the lock is let again once the new thwart is in and dry, not before the end of the month, as Tom has the glue and is away until then" });
+    if (late !== null) s.put(7, 3, { v: late });
+    return bookFile("Punts.xlsx", [s]);
+  };
+  const late = "The punts are let from the first of May until the leaves are down, ".repeat(3);
+  // In a column 111 wide LibreOffice, whose columns are narrower, runs the first text onto a page of its own already; in one 124 wide it fits everywhere.
+  expect(await findings(page(111, late), page(111, null))).toEqual([]);
+  expect(await findings(page(124, late), page(124, null))).toEqual([expect.stringMatching(/^- sheet "Towpath", C7: the text runs on over the empty cells to about column [A-Z]+, so the sheet prints 3 pages across and not 2\./u)]);
+});
+
 it("leaves alone a sheet that printed as many pages across before for a long text, though its values now take them", async () => {
   const old = [16, 14, 40, 16, 12, 10];
   const book = (widths: readonly number[]): string => {
