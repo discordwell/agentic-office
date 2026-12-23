@@ -108,6 +108,19 @@ describe("ao check on a workbook against the workbook as it was", () => {
     ]);
   });
 
+  it("asks for no wrap in the old width of a column whose figures take a wider one, whatever pages that prints", async () => {
+    const sheet = (head: string, takings: number): string => {
+      const s = new XSheet("Kiln");
+      s.cols.push({ min: 1, max: 1, width: 76 }, { min: 2, max: 2, width: 6 });
+      s.line(1, 1, [{ v: "Day" }, { v: head }, { v: "Left" }]);
+      s.line(2, 1, [{ v: 1 }, { v: takings, s: { numFmt: "#,##0.00" } }, { v: 3 }]);
+      return book(s);
+    };
+    const was = sheet("Pots", 3);
+    expect(await findings(sheet("All takings", 12345678.5), was)).toEqual([expect.stringMatching(/B2: shows ###.* Width 14 shows it .*set that width on B/u), expect.stringMatching(/B1: shows its text cut off by the next cell\. Width 14 shows it whole \(it is 6\): set that width on B, or wrap it/u)]);
+    expect(await findings(sheet("Takings of the pots", 12345678.5), was)).toEqual([expect.stringMatching(/B2: shows ###.* Width 14 shows it .*set that width on B/u), expect.stringMatching(/B1: .* Set width 14 on B, as its figures take it, and wrap it.*: one line would take width \d+\./u)]);
+  });
+
   it("asks for one width of a column whose heading and figures are both cut, the one that shows both", async () => {
     const sheet = (head: string, takings: number): string => {
       const s = new XSheet("Kiln");

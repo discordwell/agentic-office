@@ -299,7 +299,8 @@ function guidanceUntrue(all: readonly StandIn[]): Untrue {
     at: all.length === 1 ? all.map((s) => where(s)).join("") : `${listed([...ats.slice(0, PLACES), ...(more > 0 ? [`${more} more`] : [])])}${ats.length === all.length ? "" : `, ${all.length} times`}`,
     seen: `the template's own words to whoever fills it in still stand there: "${text.replace(/[.!]$/u, "")}"`,
     fix: "Take them out, with the rest of that guidance",
-    ...{ rank: 1, line: "" },
+    rank: 1,
+    line: "",
   };
 }
 

@@ -22,6 +22,9 @@ const NAMED = 3;
 
 const WIDTH = /^Width (\S+) shows .*?: set that width on (\w+)/u;
 const WRAP = /^Leave column \w+ at width \S+ and wrap .*?: one line would take width (\S+), which (prints|can print) the sheet (on \d+ pages across, not \d+)(?:, with (.*))?$/u;
+/** What a line on one column asks: a width for it, which shows its texts or holds them wrapped, or a wrap in the width it has. */
+const ASKED = /^Width (\S+) (?:shows|holds) .*?: set that width on (\w+)/u;
+const LEFT = /^Leave column (\w+) at width (\S+) and (wrap (it|them).*?): one line would take width (\S+), which /u;
 const HEIGHT_OFF = "take the height off";
 const SEEN: Readonly<Record<string, string>> = { cut: "show their text cut off by the next cell", hashes: "show ###, not their values" };
 
@@ -79,15 +82,25 @@ function inStore(model: WorkbookModel, { watch }: StillFault): boolean {
 const headsOf = (model: WorkbookModel, sheet: SheetModel): ReadonlySet<number> =>
   new Set([sheet.cells.rowNumbers()[0] ?? 1, ...regionsOf(sheet, model).flatMap((r) => r.headerRow ?? [])]);
 
-/** Two faults of one column, its figures and its heading, with the width that shows both: whoever sets the one after the other would cut again what the first had shown. */
+/**
+ * Two faults of one column, its figures and its heading, with the width that shows both: whoever sets the one after the
+ * other would cut again what the first had shown. Figures take their width whatever the page, as nothing wraps them, so
+ * a heading beside them is not to be wrapped in the old one.
+ */
 function oneWidth(faults: readonly StillFault[]): StillFault[] {
-  const asked = faults.map((f) => ({ f, is: WIDTH.exec(f.fix) }));
-  const columnOf = ({ f, is }: (typeof asked)[number]): string => `${f.watch?.sheet ?? ""} ${is?.[2] ?? ""}`;
-  const columns = Map.groupBy(asked.filter((a) => a.is !== null), columnOf);
-  return asked.map((a) => {
-    const widths = (columns.get(columnOf(a)) ?? []).map(({ is }) => is?.[1] ?? "");
-    const widest = widths.toSorted((x, y) => Number(y) - Number(x))[0];
-    return a.is === null || widest === undefined ? a.f : { ...a.f, fix: a.f.fix.replace(/^Width \S+/u, `Width ${widest}`) };
+  const columnOf = (f: StillFault, column: string): string => `${f.watch?.sheet ?? ""} ${column}`;
+  const widest = new Map<string, number>();
+  for (const f of faults) {
+    const [, width, column = ""] = ASKED.exec(f.fix) ?? [];
+    if (width !== undefined) widest.set(columnOf(f, column), Math.max(Number(width), widest.get(columnOf(f, column)) ?? 0));
+  }
+  return faults.map((f) => {
+    const [, asked] = ASKED.exec(f.fix)?.slice(1) ?? [];
+    const [, column = "", now, wrap = "", them = "", line = ""] = LEFT.exec(f.fix) ?? [];
+    const width = widest.get(columnOf(f, asked ?? column));
+    if (width === undefined) return f;
+    if (asked !== undefined) return { ...f, fix: f.fix.replace(/^Width \S+/u, `Width ${width}`) };
+    return { ...f, fix: width >= Number(line) ? `Width ${width} shows ${them} whole (it is ${now}): set that width on ${column}, or ${wrap}` : `Set width ${width} on ${column}, as its figures take it, and ${wrap}: one line would take width ${line}` };
   });
 }
 
