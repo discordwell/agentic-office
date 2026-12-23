@@ -87,3 +87,10 @@ it("are not other brackets, words the file held such before, or the many of a fo
   const form = ["Dear [Name],", "Of [your address], [phone number]", "From [start date] to [end date].", "Signed [signature]"];
   expect((await letter(form)).faults).toEqual([]);
 });
+
+it("are a bracket that says its words are still to be added, but none that says a day is not settled or quotes a law", async () => {
+  const [note, others] = ["[Opening hours to be added before printing.]", ["Open from [day to be confirmed].", "Read “the owner [to be taken as the keeper]”."]];
+  const [was, now] = [[], [...others, note]].map((typed) => wordFile("Hut key.docx", [END, ...typed].map(para).join("")));
+  const line = `- the text ("${note}"): "${note}" still stands there ${SEEN}`;
+  for (const against of [[], ["--against", was]]) expect((await ao("check", now ?? "", ...against.flat().map(String))).text.split("\n").filter((l) => l.startsWith("- "))).toEqual([line]);
+});

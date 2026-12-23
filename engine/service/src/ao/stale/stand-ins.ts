@@ -38,12 +38,16 @@ function asks(inside: string): boolean {
 }
 
 const BRACKET = /(?<![\p{L}\p{N}\]/])\[([^[\]\n]{2,40})\](?!\()/gu;
+/** What a bracket says is still to be written there: "[Phone numbers to be added before printing.]". A day to be confirmed is not known yet, which an honest file says. */
+const OWED =
+  /(?<![\p{L}\p{N}\]/])\[(?:[^[\]\n]{0,80}\s)?(?:to be (?:added|inserted|filled in)|à (?:compléter|insérer|ajouter)|einzufügen|zu ergänzen|(?:fylles|settes) inn|por completar|da (?:completare|inserire)|in te vullen)(?:[\s,.][^[\]\n]{0,60})?\](?!\()/giu;
 /** Alone, or as a figure or a day still open: "XX kr", "NOK XXX", "XX.XX.2027". */
 const BARE =
   /\b(?:TBC|TBD|TBA)\b|\b[Ll]orem ipsum\b|\bXX(?:[./-]X{2,4})+\b|\bXX[./-]XX(?=[./-]\d)|\bX{2,}(?=\s?(?:kr|kroner|NOK|SEK|DKK|EUR|USD|GBP|[€$£%])(?!\p{L}))|(?<=(?:\b(?:kr|NOK|SEK|DKK|EUR|USD|GBP)|[€$£])\s?)X{2,}\b/gu;
 
 const found = (text: string): RegExpExecArray[] => [
   ...[...text.matchAll(BRACKET)].filter((m) => asks(m[1] ?? "")),
+  ...[...text.matchAll(OWED)].filter((m) => !asks(m[0].slice(1, -1))),
   // What a bracket holds is found with it.
   ...text.replace(BRACKET, (m) => " ".repeat(m.length)).matchAll(BARE),
 ];
