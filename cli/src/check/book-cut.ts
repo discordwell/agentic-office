@@ -3,7 +3,7 @@
 // faults of what it wrote (left-faults.ts). A line a sheet, with the width that shows each column's.
 import { WIDEST_COLUMN } from "@agentic-office/contracts";
 import { sheetsNow, type Finding } from "@agentic-office/service/ao/check";
-import { cutAmong, cutSaid, writtenCells, type CutColumn } from "@agentic-office/service/ao/xlsx";
+import { cutAmong, cutSaid, ONE_LINE, writtenCells, type CutColumn } from "@agentic-office/service/ao/xlsx";
 import { cellNeed, cutOf, cutOff, narrowColumns, PADDING, widthFor } from "@agentic-office/service/core/regions";
 import type { CellModel, SheetModel, WorkbookModel } from "@agentic-office/service/core/sml";
 import { columnLetters, parseA1 } from "@agentic-office/types";
@@ -45,7 +45,7 @@ function said(sheet: SheetModel, cut: readonly CutColumn[]): Finding[] {
     const seen = cells.length === 1 ? "its text is cut off by the next cell, where it showed whole before the change" : "their texts are cut off by the next cells, where they showed whole before the change";
     return { key: `cutsince ${sheet.name} ${first === undefined ? "" : textOf(sheet.cells.get(first.row, first.col))}`, at: cellsOn(sheet.name, cells), seen, fix, rank: 1 };
   };
-  const plain = cut.filter((c) => c.beside === null && c.costs === null && widthFor(c.need, WIDEST_COLUMN) >= c.need);
+  const plain = cut.filter((c) => c.beside === null && c.costs === null && widthFor(c.need, WIDEST_COLUMN) >= c.need && widthFor(c.need, WIDEST_COLUMN) <= ONE_LINE);
   const widths = plain.map((c, k) => `${k === 0 ? "column " : ""}${columnLetters(c.col)} to ${widthFor(c.need, WIDEST_COLUMN)} (it is ${Math.round(widthOf(sheet, c.col) * 100) / 100})`);
   const alone = plain.length === 1 && plain[0]?.rows.length === 1;
   return [

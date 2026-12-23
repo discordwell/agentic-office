@@ -153,18 +153,27 @@ function besideText({ sheet, col, rows }: CutColumn, { table, side, chars, lines
   return `${they} ${side} the table ${area}, whose column ${columnLetters(col)} stays ${widthNow(sheet, col)} wide: ${cut}on a row that holds nothing else${lines === 1 ? "" : ","} ${it} whole`;
 }
 
+/** The widest a column is made for a text on one line, about what a page upright holds: a longer one is wrapped. */
+export const ONE_LINE = 90;
+/** The width of a column for such a text. */
+const WRAPPED = 60;
+
+/** What shows a column's cut texts whole: its width, or a wrap where one line would take too wide a column or too small a print. */
+function wider({ sheet, col, rows, need, costs }: CutColumn, set: SetWidth): string {
+  const letters = columnLetters(col);
+  const them = rows.length === 1 ? "it" : "them";
+  const width = widthFor(need, WIDEST_COLUMN);
+  const now = widthNow(sheet, col);
+  if (width < need) return `no column width a save sets shows ${them} whole: wrap ${them}`;
+  if (costs !== null) return `wrap ${them}, as width ${width}, which shows ${them} whole on one line (it is ${now}), prints the sheet at about ${costs.then}%, not ${costs.now}%`;
+  if (width <= ONE_LINE) return `width ${width} shows ${them} whole (it is ${now}): ${set(letters, width)}, or wrap ${them}`;
+  if (now >= WRAPPED) return `wrap ${them}, as one line takes width ${width} (it is ${now})`;
+  return `width ${WRAPPED} holds ${them} wrapped, where one line takes ${width} (it is ${now}): ${set(letters, WRAPPED)} and wrap ${them}`;
+}
+
 export function cutSaid(c: CutColumn, set: SetWidth): NotWhole {
   const letters = columnLetters(c.col);
-  const them = c.rows.length === 1 ? "it" : "them";
-  const width = widthFor(c.need, WIDEST_COLUMN);
-  const now = widthNow(c.sheet, c.col);
-  const wider =
-    width >= c.need
-      ? c.costs === null
-        ? `width ${width} shows ${them} whole (it is ${now}): ${set(letters, width)}, or wrap ${them}`
-        : `wrap ${them}, as width ${width}, which shows ${them} whole on one line (it is ${now}), prints the sheet at about ${c.costs.then}%, not ${c.costs.now}%`
-      : `no column width a save sets shows ${them} whole: wrap ${them}`;
-  const how = c.beside === null ? wider : besideText(c, c.beside);
+  const how = c.beside === null ? wider(c, set) : besideText(c, c.beside);
   const further = c.further.slice(0, NAMED).map((r) => `${letters}${r}`);
   const by =
     c.further.length === 0

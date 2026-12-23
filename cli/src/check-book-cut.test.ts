@@ -40,6 +40,13 @@ it("names a heading cut off since the cell beside it was filled, with the width 
   expect(await findings(palings({ beside: "Crossbars", width }), palings())).toEqual([]);
 });
 
+it("asks for a wrap where one line of the text would make the column wider than a page", async () => {
+  const heading = "Dowels to drive in this year, those of the lower hurdles first, since the river takes them each spring before the sheep are out";
+  expect(await findings(palings({ heading, beside: "Crossbars" }), palings({ heading }))).toEqual([
+    expect.stringMatching(/the change\. Width 60 holds it wrapped, where one line takes 1\d\d(?:\.\d+)? \(it is 12\): set that width on B and wrap it\.$/u),
+  ]);
+});
+
 it("names it where rows were put in above it, and where its column was made narrower", async () => {
   expect(await findings(palings({ beside: "Crossbars", above: true }), palings())).toEqual([expect.stringContaining('sheet "Palings", B3: its text is cut off')]);
   expect(await findings(palings({ beside: "Crossbars" }), palings({ beside: "Crossbars", width: 30 }))).toEqual([expect.stringContaining('sheet "Palings", B1: its text is cut off')]);

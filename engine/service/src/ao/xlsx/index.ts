@@ -23,6 +23,7 @@ export {
   hashLine,
   hashRows,
   hashSaid,
+  ONE_LINE,
   onWidthsLine,
   standInSaid,
   type CutColumn,
