@@ -10,7 +10,7 @@ export type Named = (anchor: string) => string;
 const SIDES: Readonly<Record<string, string>> = { x: "left edge", y: "top", h: "height", w: "width" };
 
 /** The size that holds the words, and what else would: "write `text 16 pt` for `text 18 pt` on the `{a} content ·` line, or …, to keep …". */
-const SIZE = /^(?:write `text (\S+) pt` for `text (\S+) pt` on the `[^`]*` line|add `· text (\S+) pt` at its end)(?:, or (.*),)? (to keep .*)$/iu;
+const SIZE = /^(?:write `text (\S+) pt` for `text (\S+) pt` on the `[^`]*` line|add `· text (\S+) pt` (?:at its end|to the `[^`]*` line, before the `: ` of its words))(?:, or (.*),)? (to keep .*)$/iu;
 function sizeSaid([, to, was, own, or, keep]: readonly string[]): string {
   const size = own === undefined ? `set its text at ${to} pt, not ${was} pt` : `set its text at ${own} pt`;
   return or === undefined ? `${upper(size)}, ${keep}` : `${upper(or)}, or ${size}, ${keep}`;

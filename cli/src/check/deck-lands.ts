@@ -27,17 +27,19 @@ export function runsUnseen(d: DrawnDeck, s: Slide, own: string): boolean {
   return holds({ x: 0 as Emu, y: 0 as Emu, w: cx, h: cy }, words) && others.every(({ extent: { extent: o } }) => o === null || !meet(words, o) || holds(o, words));
 }
 
+/** Whether what a piece draws, or a part of it, stands on the slide in another box and meets none of the others there that it is clear of now. */
+export function roomFor(d: DrawnDeck, s: Slide, path: readonly number[]): (from: Box, to: Box) => boolean {
+  const { cx, cy } = d.deck.size;
+  const ours = leaves(s.fit, path);
+  const others = leaves(s.fit, []).filter((o) => !ours.some((q) => q.model === o.model) && !isBackground(o.extent, { cx, cy }));
+  return (from, to) =>
+    to.x >= 0 && to.y >= 0 && to.x + to.w <= cx && to.y + to.h <= cy && others.every(({ extent: o }) => o.extent === null || !meet(to, o.extent) || meet(from, o.extent));
+}
+
 /** Whether a piece moved by so much stands on none it is clear of now, and on the slide. */
 export function landsClear(d: DrawnDeck, s: Slide, own: string, by: { readonly x: number; readonly y: number }): boolean {
   const path = s.at.get(own);
   if (path === undefined) return true;
-  const { cx, cy } = d.deck.size;
-  const ours = leaves(s.fit, path);
-  const others = leaves(s.fit, []).filter((o) => !ours.some((q) => q.model === o.model) && !isBackground(o.extent, { cx, cy }));
-  return ours.every(({ extent: { extent } }) => {
-    if (extent === null) return true;
-    const to: Box = { ...extent, x: (extent.x + by.x) as Emu, y: (extent.y + by.y) as Emu };
-    const on = to.x >= 0 && to.y >= 0 && to.x + to.w <= cx && to.y + to.h <= cy;
-    return on && others.every(({ extent: o }) => o.extent === null || !meet(to, o.extent) || meet(extent, o.extent));
-  });
+  const has = roomFor(d, s, path);
+  return leaves(s.fit, path).every(({ extent: { extent } }) => extent === null || has(extent, { ...extent, x: (extent.x + by.x) as Emu, y: (extent.y + by.y) as Emu }));
 }

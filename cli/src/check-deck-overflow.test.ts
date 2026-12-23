@@ -2,15 +2,15 @@
 // that a row of boxes takes and how far what stands under it moves. Each, done as said, leaves nothing to say. Words past
 // a box that nobody sees, clear of all else, are no fault.
 import { afterEach, expect, it } from "vitest";
-import { box, type GPiece } from "@agentic-office/bench/generator/pptx";
+import { box, type GPiece, type GRun } from "@agentic-office/bench/generator/pptx";
 import { runAo } from "./cli.ts";
 import { removeCopies, written } from "./testing/files.ts";
 import { boxOf, smallDeck, titleOf } from "./testing/small-deck.ts";
 
 afterEach(removeCopies);
 
-async function findings(pieces: readonly GPiece[]): Promise<string[]> {
-  const deck = smallDeck("Orchard", [{ layout: "Title Only", pieces: [titleOf("Work before the frost"), ...pieces] }]);
+async function findings(pieces: readonly GPiece[], title = titleOf("Work before the frost")): Promise<string[]> {
+  const deck = smallDeck("Orchard", [{ layout: "Title Only", pieces: [title, ...pieces] }]);
   const { text } = await runAo(["check", written("Orchard.pptx", deck)], { PATH: "" });
   return text.split("\n").filter((l) => l.startsWith("- "));
 }
@@ -46,4 +46,17 @@ it("leaves words on a panel that run past a text box nobody sees and stay clear 
   const under: GPiece = { kind: "shape", name: "Plan", geom: "rect", fill: { rgb: "E7E6E6" }, box: box(1, 2.6, 3, 1) };
   expect(await findings([panel, note])).toEqual([]);
   expect(await findings([panel, under, note])).toEqual([expect.stringMatching(/^- slide 1, text box "Ask at the gate[^"]*": its words run [\d.]+ in past their box\./u)]);
+});
+
+it("names the size for words in a box that states none", async () => {
+  const card = (look: Omit<GRun, "text">): GPiece[] => [
+    { kind: "shape", name: "Job", geom: "rect", fill: INK, box: box(1, 2, 3.6, 0.9), body: { paras: [{ runs: [{ text: JOBS[1] ?? "", color: WHITE, ...look }] }] } },
+    { kind: "shape", name: "Lane", geom: "rect", fill: { rgb: "E7E6E6" }, box: box(0.7, 1.8, 0.2, 5) },
+    { ...boxOf("When", 3, "In November", { size: 14, color: INK }), box: box(1, 3, 3.6, 0.5) },
+  ];
+  const [said = "", ...rest] = await findings(card({}));
+  expect(rest).toEqual([]);
+  const pt = Number(/its words run [\d.]+ in past their box\. Set its text at (\d+) pt, to keep its words inside\.$/u.exec(said)?.[1] ?? 0);
+  expect({ said, pt: pt > 0 }).toEqual({ said: expect.stringContaining("Set its text at"), pt: true });
+  expect(await findings(card({ size: pt }))).toEqual([]);
 });
