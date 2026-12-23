@@ -39,7 +39,7 @@ const LONG = ["B3", "Roof battens, sawn, for the barn", "North", "5 Mar", "7 Mar
 
 it("asks for texts wrapped where the width for one line would push the last columns onto another page", async () => {
   expect(await findings(loads({ more: [LONG] }), loads())).toEqual([
-    expect.stringMatching(/^- sheet "Loads", B6: shows its text cut off by the next cell\. Wrap it, as width \d+, which shows it whole on one line \(it is 16\), (?:can print|prints) the sheet on 2 pages across, not 1\.$/u),
+    expect.stringMatching(/^- sheet "Loads", B6: shows its text cut off by the next cell\. Leave column B at width 16 and wrap it: one line would take width \d+, which (?:can print|prints) the sheet on 2 pages across, not 1\.$/u),
   ]);
 });
 
@@ -47,7 +47,7 @@ it("reckons the widths of a sheet's columns together, and says so in one line", 
   const widths = [8, 14, 12, 11, 11, 11, 11];
   const both = ["B3", "Roof tiles, grey slate", "North-west", "5 March, before noon", "7 Mar", 6, 80];
   expect(await findings(loads({ widths, more: [both] }), loads({ widths }))).toEqual([
-    expect.stringMatching(/^- sheet "Loads", B6, D6: show their text cut off by the next cell\. Wrap them, as the widths that show them on one line, B \d+ and D \d+, (?:can print|print) the sheet on 2 pages across, not 1\.$/u),
+    expect.stringMatching(/^- sheet "Loads", B6, D6: show their text cut off by the next cell\. Leave the columns as wide as they are and wrap them: one line would take B \d+ and D \d+, which (?:can print|print) the sheet on 2 pages across, not 1\.$/u),
   ]);
 });
 

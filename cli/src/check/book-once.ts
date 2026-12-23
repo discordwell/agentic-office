@@ -8,7 +8,6 @@ import { parseA1 } from "@agentic-office/types";
 import type { StillFault } from "../still-faults.ts";
 import { WORKBOOK } from "../xlsx/where.ts";
 import { listed } from "./book-places.ts";
-import { upper } from "./say.ts";
 
 /** Columns from which on they are one fault of their sheet. */
 const MANY = 3;
@@ -22,7 +21,7 @@ const STORE = 1000;
 const NAMED = 3;
 
 const WIDTH = /^Width (\S+) shows .*?: set that width on (\w+)/u;
-const WRAP = /^Wrap .*?, as width (\S+), which shows .*? (prints|can print) the sheet (on \d+ pages across, not \d+)(?:, with (.*))?$/u;
+const WRAP = /^Leave column \w+ at width \S+ and wrap .*?: one line would take width (\S+), which (prints|can print) the sheet (on \d+ pages across, not \d+)(?:, with (.*))?$/u;
 const HEIGHT_OFF = "take the height off";
 const SEEN: Readonly<Record<string, string>> = { cut: "show their text cut off by the next cell", hashes: "show ###, not their values" };
 
@@ -43,7 +42,7 @@ function wraps(fs: readonly StillFault[]): string {
   const widths = [...new Set([...own, ...(more ?? "").split(/, | and /u).filter((w) => w !== "")])];
   const rest = widths.length - WIDTHS;
   const named = rest > 0 ? `${widths.slice(0, WIDTHS).join(", ")} and ${rest} more` : listed(widths);
-  return `${upper(wrapThem(fs))}, as the widths that show them on one line, ${named}, ${prints === "prints" ? "print" : prints} the sheet ${how}`;
+  return `Leave the columns as wide as they are and ${wrapThem(fs)}: one line would take ${named}, which ${prints === "prints" ? "print" : prints} the sheet ${how}`;
 }
 
 function gathered(fs: readonly StillFault[], seen: string): StillFault[] {

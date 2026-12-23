@@ -249,7 +249,8 @@ function wider(c: CutColumn, ways: Ways): string {
   if (width < need) return `no column width a save sets shows ${them} whole: ${wrap}`;
   const holds = (at: number, page: string): string => `width ${at} holds ${them} wrapped, where one line takes ${width} (it is ${now}): ${ways.width(letters, at)}${page === "" ? " and" : `${page}, and`} ${wrap}`;
   if (room !== null) return holds(room, "");
-  if (costs?.held === true) return `${wrap}, as width ${width}, which shows ${them} whole on one line (it is ${now}), ${costs.prints} the sheet ${costs.how}${costs.beside}`;
+  // The width to keep comes first: a line that began with the wider one was followed in both.
+  if (costs?.held === true) return `leave column ${letters} at width ${now} and ${wrap}: one line would take width ${width}, which ${costs.prints} the sheet ${costs.how}${costs.beside}`;
   const page = costs === null ? "" : andOneWide(costs, ways);
   if (width <= ONE_LINE) return `width ${width} shows ${them} whole (it is ${now}): ${ways.width(letters, width)}${page}${orWrapped([c])}`;
   if (now >= WRAPPED) return `${wrap}, as one line takes width ${width} (it is ${now})`;

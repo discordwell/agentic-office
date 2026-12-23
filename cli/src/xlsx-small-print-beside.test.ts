@@ -101,7 +101,7 @@ describe("a text cut off on a sheet one page wide", () => {
 
   it("is to be wrapped where the wider column would print in small type, and then prints whole and as large", async () => {
     const { file, text } = await fair(long("At the far end of the north row, past the well and the smithy, by the old gate to the common"), "A 20 · B 30 · C 30 · D 70 · E:F 12");
-    const wrap = /: D3, which this save wrote, shows its text cut off by the next cell; wrap it, as width \d+, which shows it whole on one line \(it is 70\), prints the sheet at about (\d+)%, not (\d+)%$/u;
+    const wrap = /: D3, which this save wrote, shows its text cut off by the next cell; leave column D at width 70 and wrap it: one line would take width \d+, which prints the sheet at about (\d+)%, not (\d+)%$/u;
     expect(cut(text)).toMatch(wrap);
     const [, then, now] = wrap.exec(cut(text)) ?? [];
     expect(Number(now)).toBe(scaleOf(file));
