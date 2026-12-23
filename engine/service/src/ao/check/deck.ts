@@ -120,11 +120,17 @@ export function deckChange(was: DeckRead, now: DeckRead, joined = false): Findin
   const all = goneFrom({ things: here.things.filter(kept), stands: here.stands }, deckHolding(now, (s) => names.get(s) ?? ""));
   const slides = new Map(was.deck.slides.map((s) => [slideName(was.deck, s), s] as const));
   const left = goneOf(was.deck, now.deck);
+  // A slide that stands is named as the reader of the new deck finds it, with its old number where that is another.
+  const standsNow = (home: string, s: SlideModel | undefined, at: SlideModel | undefined): string => {
+    if (s === undefined || at === undefined) return home;
+    const [old, is] = [was.deck.slides.indexOf(s), now.deck.slides.indexOf(at)];
+    return `${slideName(now.deck, at)}${old === is ? "" : `, slide ${old + 1} before`}`;
+  };
   const gone = [...Map.groupBy(all, (t) => t.home)].flatMap(([home, ts]) => {
     const s = slides.get(home);
     const at = s === undefined ? undefined : pairs.to.get(s);
     const [meant, edited] = [put(ts, s, at), editedOn(s, at)];
-    return ts.filter((t) => !meant(t)).flatMap((t) => left(t, edited, at));
+    return ts.filter((t) => !meant(t)).flatMap((t) => left(t, edited, at)).map((t) => ({ ...t, home: standsNow(t.home, s, at) }));
   });
   const dropped = droppedInMerging(was.deck, now.deck, pairs);
   return [...opensIn(was, now), ...goneSaid([...gone, ...dropped], joined), ...(joined ? [] : rebuiltFindings(was, now, pairs)), ...chartFindings(was.doc, now.doc), ...looseEnds(now, (s) => before.get(s)), ...besideFindings(now.deck, (s) => before.get(s)), ...lostLooks(was.deck, now.deck, (s) => before.get(s)), ...deckFonts(was, now)];

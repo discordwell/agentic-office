@@ -25,7 +25,7 @@ const was = withIds([FARES, PIERS, slide("3. Costs", COSTS, table(COSTED)), CREW
 describe("ao check of a deck whose slides moved", () => {
   it("names what a slide lost that stands elsewhere now with another number and other words", async () => {
     const now = withIds([FARES, PIERS, CREW, slide("6. Costs", "Paint takes most of what the winter costs")], [256, 257, 259, 258]);
-    expect(await checkLines(now, was)).toEqual([expect.stringMatching(/^- slide 3 "3\. Costs": the table "Item Cost Paint 1,240 Rope 310" is gone/u)]);
+    expect(await checkLines(now, was)).toEqual([expect.stringMatching(/^- slide 4 "6\. Costs", slide 3 before: the table "Item Cost Paint 1,240 Rope 310" is gone/u)]);
   });
 
   it("says nothing of a slide that was taken out where another was brought in at its place", async () => {
