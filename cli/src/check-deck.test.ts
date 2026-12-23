@@ -50,6 +50,14 @@ describe("ao check on a deck against the deck as it was", () => {
     expect(await findings(deck("Next: your first hive.", "Ask who keeps the ladder.", ""), old)).toEqual(['- slide 1 "Honey": the speaker notes "Next is fire and smoke." are gone.']);
   });
 
+  it("takes notes that led into the next slide for meant to go where another slide follows now, and not where the same one does", async () => {
+    const deck = (...of: readonly (readonly [title: string, notes?: string])[]): Uint8Array =>
+      smallDeck("Hives", of.map(([title, notes]) => slide(title, [boxOf(title, 2, `${title} by the lane`)], notes)));
+    const old = deck(["Honey", "Next is fire and smoke."], ["Fire and smoke", "Next: your first hive."], ["Your first hive"]);
+    expect(await findings(deck(["Fire and smoke", "Next we move on to the honey."], ["Honey", "Next: your first hive."], ["Your first hive"]), old)).toEqual([]);
+    expect(await findings(deck(["Honey", "Next: your first hive."], ["Fire and smoke"], ["Your first hive"]), old)).toContainEqual('- slide 1 "Honey": the speaker notes "Next is fire and smoke." are gone.');
+  });
+
   it("takes words that stand in another piece of the slide now, and dots, for moved on purpose", async () => {
     const dot = (name: string, y: number): GPiece => ({ kind: "shape", name, geom: "ellipse", box: box(1, y, 0.3, 0.3) });
     const old = smallDeck("Hives", [slide("Honey", [boxOf("Ready", 3, "Ready for sale"), dot("One", 4), dot("Two", 5), dot("Three", 6)])]);

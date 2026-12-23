@@ -9,7 +9,7 @@ import { A, descendants } from "../../core/pml/xml.ts";
 import { chartFindings } from "./charts-drawn.ts";
 import { besideFindings } from "./deck-beside.ts";
 import { deckFonts } from "./deck-fonts.ts";
-import { droppedInMerging, editedOn, goneOf } from "./deck-lines.ts";
+import { droppedInMerging, editedOn, goneOf, ledOn } from "./deck-lines.ts";
 import { inBoth, lostLooks } from "./deck-lost-looks.ts";
 import { lostStress } from "./deck-lost-stress.ts";
 import { rebuiltFindings } from "./deck-rebuilt.ts";
@@ -124,7 +124,7 @@ export function deckChange(was: DeckRead, now: DeckRead, joined = false): Findin
   const kept = (t: Thing): boolean => (t.kind === "section" ? now.deck.sections.length === 0 : !cutHomes.has(t.home));
   const all = goneFrom({ things: here.things.filter(kept), stands: here.stands }, deckHolding(now, (s) => names.get(s) ?? ""));
   const slides = new Map(was.deck.slides.map((s) => [slideName(was.deck, s), s] as const));
-  const left = goneOf(was.deck, now.deck);
+  const [left, led] = [goneOf(was.deck, now.deck), ledOn(was.deck, now.deck, pairs.to)];
   // A slide that stands is named as the reader of the new deck finds it, with its old number where that is another.
   const standsNow = (home: string, s: SlideModel | undefined, at: SlideModel | undefined): string => {
     if (s === undefined || at === undefined) return home;
@@ -135,7 +135,7 @@ export function deckChange(was: DeckRead, now: DeckRead, joined = false): Findin
     const s = slides.get(home);
     const at = s === undefined ? undefined : pairs.to.get(s);
     const [meant, edited] = [put(ts, s, at), editedOn(s, at)];
-    return ts.filter((t) => !meant(t)).flatMap((t) => left(t, edited, at)).map((t) => ({ ...t, home: standsNow(t.home, s, at) }));
+    return ts.filter((t) => !meant(t) && !led(t, s)).flatMap((t) => left(t, edited, at)).map((t) => ({ ...t, home: standsNow(t.home, s, at) }));
   });
   const dropped = droppedInMerging(was.deck, now.deck, pairs);
   const texts = inBoth(now.deck, (s) => before.get(s));

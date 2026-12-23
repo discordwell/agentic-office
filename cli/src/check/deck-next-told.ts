@@ -1,11 +1,10 @@
 // A slide whose notes or words lead into the slide after it, "Next we move on to the cranes", once the slides stand in
 // another order and something else follows. Only where the old deck held to it: those words named the slide that came
 // next there, by its title or by its section's name, and no other better. A new slide put between is not told.
-import { bodyLines, every, slidesNow, type DeckRead, type Finding } from "@agentic-office/service/ao/check";
+import { bodyLines, every, leadsIn, namesOf, slidesNow, type DeckRead, type Finding } from "@agentic-office/service/ao/check";
 import { titleText } from "@agentic-office/service/core";
 import type { SlideModel } from "@agentic-office/service/core/pml";
 import { sectionsOf } from "./deck-sections.ts";
-import { leadsIn, namesOf } from "./next-words.ts";
 import type { DeckLook } from "./parts.ts";
 import { quoted, slidesOf, type Spot } from "./said-once.ts";
 

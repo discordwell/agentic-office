@@ -4,6 +4,7 @@
 import { titleText } from "../../core/deck-refs/app-props.ts";
 import type { DeckModel, PieceModel, SlideModel } from "../../core/pml/index.ts";
 import { bodyLines, bodyWords, every, slideLines, slideName } from "./deck-things.ts";
+import { leadsIn, namesOf } from "./next-words.ts";
 import type { Pairs } from "./pairs.ts";
 import type { Thing } from "./things.ts";
 
@@ -65,6 +66,24 @@ function missedIn(now: DeckModel): (line: string) => boolean {
 
 const OF_NOTES = "of the speaker notes";
 const IN: Readonly<Partial<Record<Thing["kind"], string>>> = { "speaker notes": OF_NOTES, table: "of the table" };
+
+/** How much of a title a sentence names, from which on it leads into that slide. */
+const LEADS = 0.5;
+/**
+ * Whether notes did no more than lead into the slide that came next, "Next is fire and smoke", where another comes next
+ * now: they had to go.
+ */
+export function ledOn(was: DeckModel, now: DeckModel, to: ReadonlyMap<SlideModel, SlideModel>): (t: Thing, s: SlideModel | undefined) => boolean {
+  const after = (d: DeckModel, s: SlideModel | undefined): SlideModel | undefined => (s === undefined ? undefined : d.slides.slice(d.slides.indexOf(s) + 1).find((x) => !x.hidden));
+  return (t, s) => {
+    const next = after(was, s);
+    if (t.kind !== "speaker notes" || s === undefined || next === undefined) return false;
+    const stands = to.get(next);
+    if (stands !== undefined && after(now, to.get(s)) === stands) return false;
+    const lines = t.lines ?? [];
+    return lines.length > 0 && lines.every((l) => leadsIn([l]).join(" ") === l.trim() && namesOf(l, titleText(next) ?? "") >= LEADS);
+  };
+}
 
 /** How often a line of these words stands in the deck. */
 function countOf(deck: DeckModel): (line: string) => number {
