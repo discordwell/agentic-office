@@ -6,6 +6,7 @@ import {
   mainDocumentPart,
   namedPart,
   outermost,
+  packageParts,
   protectionOf,
   related,
   relationshipsOf,
@@ -23,7 +24,7 @@ import type { TextPara, ParaPairs, WordRead } from "./word-read.ts";
 import { bookmarks } from "./word-refs.ts";
 import { cut, type Holding, type Thing, type ThingKind } from "./things.ts";
 
-type Found = Pick<Thing, "kind" | "same" | "words"> & { readonly at: number };
+type Found = Pick<Thing, "kind" | "same" | "words" | "says"> & { readonly at: number };
 
 const TEXT = "the text";
 const spaced = (t: string): string => t.replace(/\s+/gu, " ").trim();
@@ -86,7 +87,8 @@ function controlsIn(read: WordRead, n: Named): Found[] {
     };
     if (/table of contents|cover page|bibliographies/iu.test(inside("w:docPartGallery"))) return [];
     const name = inside("w:alias") || inside("w:tag");
-    return [{ at, kind: "form field", same: name, words: name || cut(spaced(textContent(n.t, at))) }];
+    const said = spaced(textContent(n.t, at));
+    return [{ at, kind: "form field", same: name, words: name || cut(said), ...(name === "" ? {} : { says: said }) }];
   });
 }
 
@@ -179,12 +181,13 @@ function notesIn(read: WordRead, body: Story): Thing[] {
 
 function commentsIn(read: WordRead, body: Story): Thing[] {
   const n = body.named;
+  const threaded = packageParts(read.doc).some((p) => /\/commentsExtended/iu.test(p.name));
   return outermost(n, n.t.root, "w:commentReference").flatMap((at): Thing[] => {
     const c = read.view.wdoc.comments.get(attr(n, at, "w", "id") ?? "");
     if (c === undefined) return [];
     const words = c.blocks.map((b) => b.pieces.map((p) => (p.k === "text" ? p.text : " ")).join("")).join(" ").trim();
     const where = placeOf(read, n, { at, kind: "comment", same: "", words: "" });
-    return [{ kind: "comment", home: TEXT, same: `${c.author} ${words}`, words, ...where }];
+    return [{ kind: "comment", home: TEXT, same: `${c.author} ${words}`, words, ...where, ...(threaded ? { resolved: c.resolved } : {}) }];
   });
 }
 

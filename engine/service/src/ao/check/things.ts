@@ -157,6 +157,12 @@ export interface Thing {
   readonly seat?: Seat;
   /** What stands round it, as Holding.stands knows it: where one of them is gone too, a person cut the part it stood in. */
   readonly beside: readonly string[];
+  /** What it is set to, for one with words beside that: what a drop-down offers, what a name stands for. */
+  readonly says?: string;
+  /** Of a comment, what was answered to it, where the file keeps that apart from it. */
+  readonly answers?: readonly string[];
+  /** Of a comment, whether it is resolved, where the file keeps that. */
+  readonly resolved?: boolean;
   /** One of several alike is enough for all: a rule split over two ranges is still there. */
   readonly any?: boolean;
 }

@@ -2,8 +2,9 @@
 // thing that hangs on cells names the words of its row or column, so that one deleted with its row is not missed.
 import type { OpenDocument } from "@agentic-office/contracts";
 import { formatA1, type Area } from "@agentic-office/types";
+import { packagePart } from "../../core/index.ts";
 import { marksOf, marksText } from "../../core/sheet-write/index.ts";
-import type { CellModel, Hyperlink, SheetModel, WorkbookModel } from "../../core/sml/index.ts";
+import type { CellModel, Hyperlink, Note, SheetModel, Validation, WorkbookModel } from "../../core/sml/index.ts";
 import { drawnThings } from "./book-drawn.ts";
 import type { Holding, Thing, ThingKind } from "./things.ts";
 
@@ -65,14 +66,24 @@ const marks = (doc: OpenDocument, s: SheetModel): { readonly kind: "header" | "f
   return xml === null ? [] : [{ kind: /Header>[^<]/u.test(xml) ? "header" : "footer", words: marksText(xml) }];
 };
 
+/** What a list offers, or an input rule as it is set: "whole between 0 and 500". A second formula means something between two alone. */
+function ruleSaid(v: Validation): string {
+  if (v.type === "list") return v.listValues?.join(", ") ?? `the cells ${v.formula1.replace(/[$']/gu, "")}`;
+  const how = v.type === "custom" ? "" : (v.operator ?? "between");
+  return [v.type, how, v.formula1, /between/iu.test(how) && v.formula2 !== null ? `and ${v.formula2}` : ""].filter((t) => t !== "").join(" ");
+}
+/** Whether the thread that a comment begins is resolved. */
+const isDone = (doc: OpenDocument, n: Note): boolean =>
+  [...(packagePart(doc, n.part)?.xml?.text ?? "").matchAll(/<(?:\w+:)?threadedComment\b[^>]*>/gu)].some(([open]) => open.includes(` ref="${one(n.at.row, n.at.col)}"`) && /\sdone="(?:1|true)"/u.test(open));
+
 function sheetThings({ doc, model }: BookRead, s: SheetModel, home: string): Thing[] {
   const thing = (kind: ThingKind, same: string, words: string, place: string, beside: readonly string[] = [], edges?: readonly number[]): Thing => ({
     ...{ kind, home, same, words, place, beside },
     ...(edges === undefined ? {} : { seat: { edges } }),
   });
-  const rule = (kind: ThingKind, same: string, at: readonly Area[], words = ""): Thing => ({
+  const rule = (kind: ThingKind, same: string, at: readonly Area[], says: string, words = ""): Thing => ({
     ...thing(kind, same, words, area(at), header(s, at)),
-    any: true,
+    ...{ any: true, says },
   });
   return [
     ...s.charts.map((c) =>
@@ -86,17 +97,17 @@ function sheetThings({ doc, model }: BookRead, s: SheetModel, home: string): Thi
       ),
     ),
     ...s.notes.map((n) =>
-      thing(n.threaded ? "comment" : "note", `${n.text}`, n.text, `at ${one(n.at.row, n.at.col)}`, about(s, n.at.row, n.at.col), [n.at.col, n.at.row]),
+      ({ ...thing(n.threaded ? "comment" : "note", `${n.text}`, n.text, `at ${one(n.at.row, n.at.col)}`, about(s, n.at.row, n.at.col), [n.at.col, n.at.row]), ...(n.threaded ? { resolved: isDone(doc, n) } : {}) }),
     ),
     ...s.hyperlinks.map((l) =>
       thing("link", linkTo(l), textOf(s.cells.get(l.at.top, l.at.left)) || linkTo(l), `at ${a1(l.at)}`, about(s, l.at.top, l.at.left), [l.at.left, l.at.top]),
     ),
     ...s.tables.map((t) => thing("list table", t.name.toLowerCase(), t.name, `on ${a1(t.range)}`, t.columns.slice(0, 1).map((c) => c.name))),
     ...s.validations.map((v) =>
-      rule(v.type === "list" ? "drop-down" : "input rule", `${v.type} ${plain(v.formula1)} ${plain(v.formula2)}`, v.at),
+      rule(v.type === "list" ? "drop-down" : "input rule", `${v.type} ${plain(v.formula1)} ${plain(v.formula2)}`, v.at, ruleSaid(v)),
     ),
     ...s.conditional.flatMap((c) =>
-      c.rules.map((r) => rule("colour rule", `${r.type} ${r.formulas.map(plain).join(" ")}`, c.at, c.summary)),
+      c.rules.map((r) => rule("colour rule", `${r.type} ${r.formulas.map(plain).join(" ")}`, c.at, c.summary, c.summary)),
     ),
     ...s.ext.filter((e) => e.known === "sparklines").map(() => thing("sparklines", "", "", "")),
     ...(s.frozen === null ? [] : [thing("panes", "", "", "")]),
@@ -140,7 +151,7 @@ export function bookHolding({ doc, model }: BookRead, nameOf: (s: SheetModel) =>
   const names = model.names.flatMap((n): Thing[] =>
     n.builtin !== null || n.hidden || /#REF!/u.test(n.formula)
       ? []
-      : [{ kind: "name", home: "the workbook", same: n.name.toLowerCase(), words: n.name, place: "", beside: [] }],
+      : [{ kind: "name", home: "the workbook", same: n.name.toLowerCase(), words: n.name, place: "", beside: [], says: n.formula.replace(/[$']/gu, "") }],
   );
   return {
     things: [

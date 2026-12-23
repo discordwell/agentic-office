@@ -39,7 +39,7 @@ export function slideName(deck: DeckModel, s: SlideModel): string {
   return `slide ${deck.slides.indexOf(s) + 1}${title === null ? "" : ` "${cut(title)}"`}`;
 }
 
-type Found = Pick<Thing, "kind" | "same" | "words" | "lines" | "seat">;
+type Found = Pick<Thing, "kind" | "same" | "words" | "lines" | "seat" | "answers" | "resolved">;
 const NUMBER = /^\d{1,3}(?: ?(?:\/|of) ?\d{1,3})?$/u;
 const TITLES = /^(?:title|ctrTitle)$/u;
 /** What stands at a slide's foot, by its placeholder's type. */
@@ -86,15 +86,20 @@ function linksIn(doc: OpenDocument, s: SlideModel, p: PieceModel): Found[] {
   );
 }
 
+/** A comment's answers, which a deck keeps in it, before its own words. */
+const REPLIES = /<(?:\w+:)?replyLst\b[\s\S]*?<\/(?:\w+:)?replyLst>/u;
+const REPLY = /<(?:\w+:)?reply\b[\s\S]*?<\/(?:\w+:)?reply>/gu;
 const COMMENT = /<(?:\w+:)?(?:text|t)>([^<]*)</gu;
 /** The comments on a slide, of either form a deck keeps them in, each with its words. */
 function commentsOn(doc: OpenDocument, s: SlideModel): Found[] {
   return relationshipsOf(doc, s.part).flatMap((r): Found[] => {
     const xml = /\/comments?$/iu.test(r.type) && r.part !== null ? packagePart(doc, r.part)?.xml?.text : undefined;
     const each = xml?.match(/<(?:\w+:)?cm\b[\s\S]*?<\/(?:\w+:)?cm>/gu) ?? [];
+    const wordsOf = (c: string): string => spaced([...c.matchAll(COMMENT)].map((m) => decodeText(m[1] ?? "")).join(""));
     return each.map((c) => {
-      const words = spaced([...c.matchAll(COMMENT)].map((m) => decodeText(m[1] ?? "")).join(""));
-      return { kind: "comment", same: words, words };
+      const words = wordsOf(c.replace(REPLIES, ""));
+      const answers = [...c.matchAll(REPLY)].map(([reply]) => wordsOf(reply));
+      return { kind: "comment", same: words, words, answers, resolved: /^<[^>]*\sstatus="(?:resolved|closed)"/u.test(c) };
     });
   });
 }

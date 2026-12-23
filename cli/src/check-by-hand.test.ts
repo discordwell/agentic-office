@@ -1,5 +1,5 @@
 // What somebody changed in a document between two versions of it, and what of that a third has not.
-import { writeFileSync, mkdtempSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it } from "vitest";
@@ -7,6 +7,7 @@ import { box, type GPiece } from "@agentic-office/bench/generator/pptx";
 import { XSheet } from "@agentic-office/bench/generator/xlsx";
 import { handChanges, handLost } from "./check/by-hand.ts";
 import { limitOf } from "./limit.ts";
+import { withPart } from "./testing/book-part.ts";
 import { bookFile } from "./testing/books.ts";
 import { notedPdf, sticky } from "./testing/noted-pdf.ts";
 import { boxOf, contentOf, smallDeck, titleOf } from "./testing/small-deck.ts";
@@ -116,4 +117,38 @@ it("names pictures and charts put on slides, and a note on a PDF's page, that ar
     saved("Tides.pdf", notedPdf([{ lines: ["Tides at the quay"], notes: notes.map((text) => sticky({ y: 604, by: "Aske Wrenby", text })) }]));
   expect(await lost(paper(), paper("Is this summer time?"), paper())).toEqual([`page 1: ${GONE}: the note "Is this summer time?" is not there`]);
   expect(await lost(paper(), paper("Is this summer time?"), paper("Is this summer time? Yes, it is."))).toEqual([]);
+});
+
+/** A copy of the file with `was` written as `now` in one of its parts. */
+const edited = (file: string, part: string, was: string, now: string): string => saved(file.slice(file.lastIndexOf("/") + 1), withPart(readFileSync(file), part, was, now));
+
+it("names what is set otherwise in a workbook: a sheet or a row hidden, a sheet called otherwise, a note worded anew", async () => {
+  const book = (note = "Ask Mara for the ash"): string => {
+    const [s, t] = [new XSheet("Kilns"), new XSheet("Glazes")];
+    for (const [i, row] of [["Kiln", "Loads"], ["North", 12], ["East", 17]].entries()) s.line(i + 1, 1, row.map((v) => ({ v })));
+    s.line(4, 1, [{ v: "Both" }, { f: "SUM(B2:B3)", v: 29 }]);
+    s.notes.push({ ref: "B2", author: "Till", text: note });
+    t.line(1, 1, [{ v: "Celadon" }]);
+    return bookFile("Kilns.xlsx", [s, t]);
+  };
+  const was = book();
+  const [workbook, first] = ["xl/workbook.xml", "xl/worksheets/sheet1.xml"];
+  expect(await changed(was, edited(was, workbook, 'name="Glazes"', 'name="Glazes" state="hidden"'))).toEqual(['sheet "Glazes" is hidden now']);
+  expect(await changed(was, edited(was, workbook, 'name="Glazes"', 'name="Glazes 2027"'))).toEqual(['sheet "Glazes" is called "Glazes 2027" now']);
+  expect(await changed(edited(was, first, '<row r="3"', '<row r="3" hidden="1"'), was)).toEqual(['sheet "Kilns": row 3 is shown now']);
+  expect(await changed(was, book("The ash is here"))).toEqual(['the note "Ask Mara for the ash" at B2 on sheet "Kilns" is now "The ash is here"']);
+});
+
+it("names what is set otherwise in a deck, a letter and a PDF: a slide hidden, another picture, a link that leads elsewhere, a note worded anew or answered", async () => {
+  const mark: GPiece = { kind: "picture", name: "Mark", alt: "The mark", box: box(1, 3, 4, 2), media: 0 };
+  const deck = (disc: string): string => saved("Yard.pptx", smallDeck("Yard", [{ layout: "Title Only", pieces: [titleOf("Sheds"), mark] }, { layout: "Title Only", pieces: [titleOf("Dates")] }], [{ w: 80, h: 40, bands: ["FFFFFF", "C55A11"], disc }]));
+  const was = deck("14304A");
+  expect(await changed(was, deck("70AD47"))).toEqual(['the picture "The mark" on slide 1 "Sheds" is another picture now']);
+  expect(await changed(was, edited(was, "ppt/slides/slide2.xml", "<p:sld ", '<p:sld show="0" '))).toEqual(['slide 2 "Dates" is hidden now']);
+  const letter = (to: string): string => wordFile("Letter.docx", `<w:p><w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> HYPERLINK "${to}" </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t>The tide table</w:t></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r></w:p>`);
+  expect(await changed(letter("https://example.org/2026"), letter("https://example.org/2027"))).toEqual(['the link "The tide table" in "The tide table" on the text leads to https://example.org/2027 now']);
+  const paper = (...notes: string[]): string => saved("Tides.pdf", notedPdf([{ lines: ["Tides at the quay"], notes }]));
+  const asked = sticky({ y: 604, by: "Aske Wrenby", text: "Is this summer time?" });
+  expect(await changed(paper(asked), paper(sticky({ y: 604, by: "Aske Wrenby", text: "Add an hour." })))).toEqual(['the note "Is this summer time?" on page 1 is now "Add an hour."']);
+  expect(await changed(paper(asked), paper(asked, sticky({ y: 604, by: "Till", text: "Yes, it is.", more: "/IRT {a0}" })))).toEqual(['the note "Is this summer time?" on page 1 is answered: "Yes, it is."']);
 });

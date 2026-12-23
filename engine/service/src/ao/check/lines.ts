@@ -3,19 +3,20 @@
 import type { FieldModel } from "@agentic-office/contracts";
 import { columnLetters, formatA1 } from "@agentic-office/types";
 import { words as plainWords } from "../../core/contents/parted.ts";
-import type { ViewBlock } from "../../core/index.ts";
+import { sectionProps, setupOf, type ViewBlock } from "../../core/index.ts";
 import { drawColor, effectiveRun, layoutOf, masterOf, type ColorContext, type DeckModel, type PieceModel, type SlideModel, type TextAt, type TextBody } from "../../core/pml/index.ts";
 import { shownText } from "../../core/regions/index.ts";
-import type { CellModel, SheetModel } from "../../core/sml/index.ts";
+import { renderNumber, type CellModel, type SheetModel, type WorkbookModel } from "../../core/sml/index.ts";
 import { heldBy } from "./book-edits.ts";
 import { colsNow, rowsNow } from "./book-rows.ts";
 import { bookHolding, sheetsNow, type BookRead } from "./book-things.ts";
 import { withBookCharts, withDeckCharts, withWordCharts } from "./chart-parts.ts";
 import { bodyLines, bodyWords, deckHolding, every, FOOT, slideName, type DeckRead } from "./deck-things.ts";
 import { paired } from "./pairs.ts";
+import type { PageModel } from "../../core/pdf/read/index.ts";
 import { answerOf, fieldName, pageName, pagesNow, pdfHolding, type PdfRead } from "./pdf-things.ts";
 import { slidesNow } from "./slide-pairs.ts";
-import { cut, goneFrom, type How, type Thing } from "./things.ts";
+import { cut, goneFrom, type Holding, type How, type Thing } from "./things.ts";
 import { pairedParas, type WordRead } from "./word-read.ts";
 import { withoutFilled, wordHolding } from "./word-things.ts";
 import { wordsOf, type Look } from "./word-words.ts";
@@ -56,6 +57,8 @@ export interface Placed {
   readonly looks: Looks;
   /** Left, top, width and height in points. */
   readonly box: readonly [number, number, number, number];
+  /** By how many degrees it is turned. */
+  readonly turned?: number;
 }
 export interface Part {
   /** What it is in its own file: a sheet, a slide, a page, the name of a text. */
@@ -65,6 +68,8 @@ export interface Part {
   readonly placed: readonly Placed[];
   /** A chart, by its data: a row a category, a column a series, which has a line of its own beside. */
   readonly chart?: true;
+  /** By how many degrees a page is turned, which puts its lines in another order. */
+  readonly turned?: number;
 }
 export interface LinePairs {
   readonly to: ReadonlyMap<Line, Line>;
@@ -72,6 +77,18 @@ export interface LinePairs {
   readonly column: (n: number) => number | undefined;
   /** Whether a line says what it said in other words. */
   readonly isSame?: (was: Line) => boolean;
+}
+/** What a part, or a row of it, is set to. */
+export interface State {
+  /** The part, as Part.of. */
+  readonly of: unknown;
+  readonly at: string;
+  /** What is set, by which it is known in both files. */
+  readonly key: string;
+  /** What it is set to, as it follows the name: "is hidden now". */
+  readonly is: string;
+  /** The number of the row, for one of a row. */
+  readonly each?: string;
 }
 /** How a kind of file is read this way. */
 export interface Lines<R> {
@@ -83,6 +100,9 @@ export interface Lines<R> {
   readonly pairs: (was: Part, now: Part) => LinePairs;
   /** What the new file has no more that is no line: pictures, charts, comments. */
   readonly gone: (was: R, now: R, how?: How) => readonly Thing[];
+  /** All that is no line in the two files, on the homes that the old one names. */
+  readonly held: (was: R, now: R) => readonly [Holding, Holding];
+  readonly states: (read: R) => readonly State[];
 }
 
 const tidy = (t: string): string => t.normalize("NFC").replace(/\s+/gu, " ").trim();
@@ -112,13 +132,20 @@ const ROWS = 20_000;
 /** A column's width of one letter, in points. */
 const LETTER = 5.25;
 
+const LIKE = 1234.5;
+
 function cellLooks(c: CellModel, { model }: BookRead, shown: string, linked: boolean): Looks {
   const is = model.styles.classOf(c.xf);
   if (is === undefined) return [];
   const { font, fill } = is;
   // Each program gives the words of a link a blue of its own.
   const ink = linked || font.color === null || font.color === "000000" ? [] : [`in #${font.color}`];
-  return [{ text: "", marks: [...(font.bold ? ["bold"] : []), ...(font.italic ? ["italic"] : []), ...ink, ...(fill === null || fill === "FFFFFF" ? [] : [`filled #${fill}`]), ...(c.input.kind === "number" ? [`shown as ${shown}`] : [])] }];
+  return [{ text: "", marks: [...(font.bold ? ["bold"] : []), ...(font.italic ? ["italic"] : []), ...ink, ...(fill === null || fill === "FFFFFF" ? [] : [`filled #${fill}`]), ...(c.input.kind === "number" ? [`shown as ${shown}`] : c.formula === null ? [] : likeOf(c, model))] }];
+}
+/** How a formula's cell shows a number, whatever its own is by now. */
+function likeOf(c: CellModel, model: WorkbookModel): string[] {
+  const shown = renderNumber({ kind: "number", n: LIKE }, model.styles.xf(c.xf)?.code ?? "General", model.date1904);
+  return "shown" in shown ? [`shown like ${shown.shown.trim()}`] : [];
 }
 const columnsOn = (s: SheetModel): Placed[] => {
   const last = Math.min(s.used?.right ?? 0, 60);
@@ -150,6 +177,10 @@ function sheetLines(s: SheetModel, read: BookRead): Line[] {
   });
 }
 
+const hiddenSaid = (hidden: boolean): string => (hidden ? "is hidden now" : "is shown now");
+/** What a sheet's row says, by which it is known wherever it stands. */
+const rowWords = (s: SheetModel, r: number): string => s.cells.row(r).map((c) => String(heldBy(c) ?? "")).join("|").replace(/^\|+$/u, "");
+
 export const bookLines: Lines<BookRead> = withBookCharts({
   part: "sheet",
   parts: (read) => read.model.sheets.filter((s) => s.kind === "worksheet").map((s) => ({ of: s, name: `sheet "${s.name}"`, lines: sheetLines(s, read), placed: columnsOn(s) })),
@@ -167,11 +198,17 @@ export const bookLines: Lines<BookRead> = withBookCharts({
     const stand = new Set(now.lines.flatMap((l) => [...(l.cells?.keys() ?? [])]));
     return { to: new Map(to), column: (n) => cols.now.get(n) ?? (!cols.moved && stand.has(n) ? n : undefined) };
   },
-  gone: (was, now, how) => {
+  gone: (was, now, how) => goneFrom(...bookLines.held(was, now), how),
+  held: (was, now) => {
     const still = sheetsNow(was.model, now.model);
     const named = new Map([...still].map(([s, to]) => [to, s.name] as const));
-    return goneFrom(bookHolding(was), bookHolding(now, (s) => named.get(s) ?? s.name), how);
+    return [bookHolding(was), bookHolding(now, (s) => named.get(s) ?? s.name)];
   },
+  states: ({ model }) => model.sheets.filter((s) => s.kind === "worksheet").flatMap((s): State[] => {
+    const on = { of: s, at: `sheet "${s.name}"` };
+    const rows = [...Map.groupBy(s.cells.rowNumbers().slice(0, ROWS), (r) => rowWords(s, r))].flatMap(([words, [r, ...more]]) => (words === "" || r === undefined || more.length > 0 ? [] : [{ ...on, key: `row ${words}`, is: hiddenSaid(s.rows.get(r)?.hidden === true), each: String(r) }]));
+    return [{ ...on, key: "name", is: `is called "${s.name}" now` }, { ...on, key: "hidden", is: hiddenSaid(s.state !== "visible") }, ...rows];
+  }),
 });
 export const columnName = (n: number): string => columnLetters(n);
 
@@ -202,7 +239,7 @@ function piecesOn(deck: DeckModel, slide: SlideModel): Placed[] {
     const colours = colorsOf(deck, slide);
     const painted = p.fill === "inherited" ? (p.style?.fill ?? null) : p.fill;
     const fill = { text: "", marks: painted === null || typeof painted === "string" || colours === null ? [] : [`filled #${drawColor(painted, colours).rgb}`] };
-    return [{ ...{ id: `${p.name} ${n}`, words, said: words === "" ? `"${p.name}"` : `"${cut(words, 40)}"` }, looks: [...(p.text === null ? [] : runLooks(deck, slide, p.text, { piece: [k] })), fill], box: sized ? [x / EMU, y / EMU, w / EMU, h / EMU] : [x / EMU, y / EMU, 1, 1] }];
+    return [{ ...{ id: `${p.name} ${n}`, words, said: words === "" ? `"${p.name}"` : `"${cut(words, 40)}"` }, looks: [...(p.text === null ? [] : runLooks(deck, slide, p.text, { piece: [k] })), fill], box: sized ? [x / EMU, y / EMU, w / EMU, h / EMU] : [x / EMU, y / EMU, 1, 1], turned: Math.round(p.rotation) % 360 }];
   });
 }
 const slideLines = (s: SlideModel): Line[] => [
@@ -215,14 +252,12 @@ export const deckLines: Lines<DeckRead> = withDeckCharts({
   parts: ({ deck }) => deck.slides.map((s) => ({ of: s, name: slideName(deck, s), lines: slideLines(s), placed: piecesOn(deck, s) })),
   same: (was, now) => slidesNow(was, now).to,
   pairs: byWords,
-  gone: (was, now, how) => {
+  gone: (was, now, how) => goneFrom(...deckLines.held(was, now), how),
+  held: (was, now) => {
     const back = new Map([...slidesNow(was, now).to].map(([o, n]) => [n, o] as const));
-    return goneFrom(
-      deckHolding(was, (s) => slideName(was.deck, s)),
-      deckHolding(now, (s) => slideName(back.has(s) ? was.deck : now.deck, back.get(s) ?? s)),
-      how,
-    );
+    return [deckHolding(was, (s) => slideName(was.deck, s)), deckHolding(now, (s) => slideName(back.has(s) ? was.deck : now.deck, back.get(s) ?? s))];
   },
+  states: ({ deck }) => deck.slides.map((s) => ({ of: s, at: slideName(deck, s), key: "hidden", is: hiddenSaid(s.hidden) })),
 });
 
 const FIELD = /⟦field [^⟧]*⟧/gu;
@@ -256,6 +291,19 @@ function textLines(read: WordRead): Line[] {
   return [...texts, ...[...tables.values()].flatMap(rows)];
 }
 
+const INCH = 1440;
+const inches = (twips: number): string => String(Number((twips / INCH).toFixed(1)));
+/** The paper and the margins of a file whose sections share them. */
+function pageStates({ view }: WordRead): State[] {
+  const body = view.wdoc.stories.find((s) => s.scope === "body")?.named;
+  const setups = body === undefined ? [] : sectionProps(body).map((at) => setupOf(body, at));
+  const one = (key: string, all: readonly string[]): State[] => (new Set(all).size === 1 ? [{ of: "the text", at: "the page", key, is: all[0] ?? "" }] : []);
+  return [
+    ...one("paper", setups.map((s) => `is ${inches(s.width)} by ${inches(s.height)} in now`)),
+    ...one("margins", setups.map(({ margins: m }) => `has margins of ${inches(m.left)} in at the left and ${inches(m.right)} in at the right now`)),
+  ];
+}
+
 export const wordLines: Lines<WordRead> = withWordCharts({
   part: "text",
   parts: (read) => [
@@ -269,9 +317,11 @@ export const wordLines: Lines<WordRead> = withWordCharts({
   same: () => new Map(["the text", ...BESIDE.map(([, name]) => name)].map((n) => [n, n])),
   pairs: byWords,
   gone: (was, now, how) => {
-    const holds = wordHolding(now, { was, pairs: pairedParas(was, now) });
-    return goneFrom(withoutFilled(wordHolding(was, null), holds), holds, how);
+    const [had, has] = wordLines.held(was, now);
+    return goneFrom(withoutFilled(had, has), has, how);
   },
+  held: (was, now) => [wordHolding(was, null), wordHolding(now, { was, pairs: pairedParas(was, now) })],
+  states: pageStates,
 });
 
 const FORM = "the form";
@@ -281,10 +331,16 @@ const asks = (f: FieldModel): string => tidy(f.tooltip !== null && f.tooltip.len
 export const placeOf = (part: string, at: string): string => `${part} ${at}`;
 /** The words of a field's line of the form, its place in the same way: what it asks for, and its answer. */
 export const answerLine = (f: FieldModel): string => `${asks(f)} | ${answerOf(f)}`;
+/** How most of a page's lines lie as it is shown: a program that saves it may write the same page turned the other way about. */
+function lieOf(p: PageModel): number {
+  const by = [...Map.groupBy(p.lines, (l) => l.dir)].toSorted((a, b) => b[1].length - a[1].length);
+  return by[0]?.[0] ?? 0;
+}
+const LIES: Readonly<Record<number, string>> = { 0: "stands upright now", 90: "is turned on its side now", 180: "stands upside down now", 270: "is turned on its side now" };
 export const pdfLines: Lines<PdfRead> = {
   part: "page",
   parts: ({ model }) => [
-    ...model.pages.map((p) => ({ of: p, name: pageName(model, p), lines: lines(p.lines.map((l) => l.text)), placed: [] })),
+    ...model.pages.map((p) => ({ of: p, name: pageName(model, p), lines: lines(p.lines.map((l) => l.text)), placed: [], turned: lieOf(p) })),
     {
       ...{ of: FORM, name: FORM, placed: [] },
       lines: (model.form?.fields ?? []).map((f): Line => {
@@ -295,12 +351,10 @@ export const pdfLines: Lines<PdfRead> = {
   ],
   same: (was, now) => new Map<unknown, unknown>([...pagesNow(was.model, now.model).to, [FORM, FORM]]),
   pairs: byWords,
-  gone: (was, now, how) => {
+  gone: (was, now, how) => goneFrom(...pdfLines.held(was, now), how),
+  held: (was, now) => {
     const back = new Map([...pagesNow(was.model, now.model).to].map(([o, n]) => [n, o] as const));
-    return goneFrom(
-      pdfHolding(was, (p) => pageName(was.model, p)),
-      pdfHolding(now, (p) => (back.has(p) ? pageName(was.model, back.get(p) ?? p) : pageName(now.model, p))),
-      how,
-    );
+    return [pdfHolding(was, (p) => pageName(was.model, p)), pdfHolding(now, (p) => (back.has(p) ? pageName(was.model, back.get(p) ?? p) : pageName(now.model, p)))];
   },
+  states: ({ model }) => model.pages.flatMap((p) => (p.lines.length === 0 ? [] : [{ of: p, at: pageName(model, p), key: "turned", is: LIES[lieOf(p)] ?? "" }])),
 };

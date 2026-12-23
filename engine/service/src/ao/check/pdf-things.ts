@@ -154,7 +154,8 @@ export function pdfHolding(read: PdfRead, home: (p: PageModel) => string): Holdi
       ...fields.map((f) => thing("form field", "the form", f.fullName, fieldName(f), pagesOf(f))),
       ...model.notes.filter((n) => !n.hidden && n.replyTo === null).map((n) => {
         const on = homeOf.get(n.page) ?? "the file";
-        return thing("note", on, n.text ?? n.on?.quoted ?? "", n.text ?? n.on?.quoted ?? "", [on]);
+        const answers = model.notes.filter((a) => a.replyTo === n.anchor && !a.group).map((a) => a.text ?? "");
+        return { ...thing("note", on, n.text ?? n.on?.quoted ?? "", n.text ?? n.on?.quoted ?? "", [on]), answers };
       }),
       // A link or a bookmark goes with the page it opens.
       ...linksOf(read).map(({ on, to, words }) => thing("link", home(on), to === null ? words : `to ${home(to)}`, words, [home(on), ...(to === null ? [] : [home(to)])])),
