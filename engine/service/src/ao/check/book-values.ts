@@ -35,11 +35,15 @@ function pairs(x: Sheets, s: SheetModel, to: SheetModel): Pair[] {
   );
 }
 
+const isTyped = (c: CellModel | undefined): boolean => c?.formula === null && c.input.kind === "number";
+
+/** Months that moved on by one: the formula of the last stands where it stood, and the cell before it, typed as those before the last are, was typed too. */
+const movedOn = (was: SheetModel, s: SheetModel, { old, now }: Pair): boolean =>
+  isTyped(was.cells.get(now.at.row, now.at.col)) && s.cells.get(old.at.row, old.at.col)?.formula?.stored === old.formula?.stored;
+
 /** Formulas that hold typed numbers now. */
 function typedOver(was: SheetModel, s: SheetModel, all: readonly Pair[]): Finding[] {
-  const typed = all.filter(
-    ({ old, now }) => old.formula !== null && old.role === "own" && now.formula === null && now.input.kind === "number",
-  );
+  const typed = all.filter((p) => p.old.formula !== null && p.old.role === "own" && isTyped(p.now) && !movedOn(was, s, p));
   const [first] = typed;
   if (first === undefined) return [];
   const n = typed.length;
