@@ -31,19 +31,19 @@ const LETTER_TEXT: TextArea = { width: 9360, height: 12960 };
 /** Word's space between two columns where the section names none. */
 const COLUMN_SPACE = 720;
 
-/** The width of one of a page's columns of text; the narrowest where section `sect` sets them apart. */
-function columnOf(n: Named, sect: number, page: Pick<Page, "width" | "margins" | "columns">): number {
+/** The widths of a page's columns of text, and the widest space between two; those of section `sect` where it sets them apart. */
+export function columnsOf(n: Named, sect: number, page: Pick<Page, "width" | "margins" | "columns">): { readonly widths: readonly number[]; readonly space: number } {
   const across = page.width - page.margins.left - page.margins.right;
-  if (page.columns < 2) return across;
+  if (page.columns < 2) return { widths: [across], space: 0 };
   const cols = child(n, sect, "w:cols");
-  const own = children(n, cols)
-    .filter((c) => n.name[c] === "w:col")
-    .map((c) => intAttr(n, c, "w", "w") ?? 0);
+  const each = children(n, cols).filter((c) => n.name[c] === "w:col");
+  const own = each.map((c) => intAttr(n, c, "w", "w") ?? 0);
   const even = !["0", "false", "off"].includes(attr(n, cols, "w", "equalWidth") ?? "1");
-  if (!even && own.length === page.columns && own.every((w) => w > 0)) return Math.min(...own);
+  if (!even && own.length === page.columns && own.every((w) => w > 0)) return { widths: own, space: Math.max(...each.map((c) => intAttr(n, c, "w", "space") ?? 0)) };
   const space = intAttr(n, cols, "w", "space") ?? COLUMN_SPACE;
-  return (across - (page.columns - 1) * space) / page.columns;
+  return { widths: Array.from({ length: page.columns }, () => (across - (page.columns - 1) * space) / page.columns), space };
 }
+const columnOf = (...of: Parameters<typeof columnsOf>): number => Math.min(...columnsOf(...of).widths);
 
 /** The place among the body's blocks where an op puts its own: beside the body's child `element`, by its index. */
 type Spot = readonly [number, number];

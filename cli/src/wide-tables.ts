@@ -55,7 +55,8 @@ const TURN = "landscape in place of portrait on its section's line";
 
 /** What to write so the table fits: its columns fitted, or its section's page turned, as its longest words allow. */
 function wayOf(t: WideTable): string {
-  const { fit, turned } = t;
+  const { fit, turned, columns } = t;
+  if (columns) return `${fit.whole ? `${setTo(fit)} fits it, or ` : ""}a section of its own in one column gives it room`;
   const holds = turned !== null && t.width <= turned.room;
   if (fit.whole)
     return `${setTo(fit)} fits it${holds ? `, or ${TURN} gives it ${pt(turned.room)}` : ""}`;
@@ -66,6 +67,7 @@ function wayOf(t: WideTable): string {
 
 /** What a reader sees of a wide table, after the words that name it. */
 export function wideSeen(t: WideTable): string {
+  if (t.columns) return `is ${pt(t.width)} wide where the text's columns are ${pt(t.fit.room)}, so it runs ${pt(t.past)} past the one it stands in`;
   const runs =
     t.lost === 0
       ? `it runs ${pt(t.past)} past the right margin`

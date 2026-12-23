@@ -1,5 +1,5 @@
 // ao check on a Word file with a table whose columns are set wrong: a word its column breaks, a table that runs off the
-// page, each by its first row's words with widths that mend it; and nothing where the words fit, Word sets the widths
+// page or out of its column, each by its first row's words with widths that mend it, and nothing where the words fit, Word sets the widths
 // itself, or the old file's table was as it is.
 import { afterEach, expect, it } from "vitest";
 import { runAo } from "./cli.ts";
@@ -57,4 +57,19 @@ it("names a table whose columns are all as wide as one another while its cells a
   expect(await findings(hives([155, 150, 145], "", [150, 150, 150]))).toEqual([]);
   // A grid that is not even may be what Word worked out for these cells.
   expect(await findings(hives([200, 160, 90], "", [180, 150, 120]))).toEqual([]);
+});
+
+/** `file` with its text in two columns. */
+function inColumns(file: string): string {
+  editMain(file, (xml) => xml.replace(/<w:cols [^>]*\/>/u, "").replace("</w:sectPr>", '<w:cols w:num="2" w:space="720"/></w:sectPr>'));
+  return file;
+}
+
+it("names a table wider than its column once the text round it runs in two", async () => {
+  const now = inColumns(hives([150, 150, 150]));
+  expect(await findings(now, hives([150, 150, 150]))).toEqual([
+    `${TABLE}: it is 450 pt wide where the text's columns are 208 pt, so it runs 242 pt past the one it stands in. Set its columns to 69, 69, 69 pt, which fits the column, or give it a section of its own in one column.`,
+  ]);
+  expect(await findings(now, copied(now, "was.docx"))).toEqual([]);
+  expect(await findings(inColumns(hives([55, 90, 60])), hives([55, 90, 60]))).toEqual([]);
 });

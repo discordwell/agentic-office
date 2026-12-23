@@ -1,14 +1,15 @@
-// Which of the body's tables are wider than their page's text, by the widths the file holds: how far each runs past the
-// right margin, how many of its columns fall off the page, and widths that fit it, in the room the page has and in the
-// room the page turned to landscape has, no column narrower than its longest word where the words allow. A table a
-// little past the margin is as its author set it: Word's own tables stand out by their cells' padding. One Word sizes
-// itself, one set as a share of the page and one that floats are left out.
+// Which of the body's tables are wider than their page's text, or than its columns where it runs in several, by the
+// widths the file holds: how far each runs past the right margin, how many of its columns fall off the page, and widths
+// that fit it, in the room the page has and in the room the page turned to landscape has, no column narrower than its
+// longest word where the words allow. A table a little past the margin is as its author set it: Word's own tables stand
+// out by their cells' padding. Those that Word sizes itself, that take a share of the page or that float are left out.
 import { attr, child, rowWidth, setupOf, gridWidths } from "../wml/index.ts";
 import type { Named, WDoc, WTable } from "../wml/index.ts";
 import { intAttr } from "../wml/names.ts";
 import { bodyChild, sectionFrom } from "./section.ts";
 import { indentOf, wordSized } from "./section-tables.ts";
 import { cellLookOf, fitted, overBy, wordFloors } from "./table-fit.ts";
+import { columnsOf } from "./table-page.ts";
 
 /** A table past the right margin by no more than this, a quarter inch in twentieths of a point, is set so. */
 const ON_PURPOSE = 360;
@@ -26,12 +27,14 @@ export interface WideTable {
   /** Its place among the body's tables, from 0. */
   readonly at: number;
   readonly width: number;
-  /** How far its right edge runs past the right margin. */
+  /** How far its right edge runs past the right margin, or past the column it stands in. */
   readonly past: number;
+  /** Whether the text round it runs in several columns, `fit.room` the widest of them. */
+  readonly columns: boolean;
   /** How many of its last columns end past the page's edge. */
   readonly lost: number;
   readonly fit: TableFit;
-  /** The same on its section's page turned to landscape; null where it lies so already. */
+  /** The same on its section's page turned to landscape; null where it lies so already, and in columns. */
   readonly turned: TableFit | null;
 }
 
@@ -93,12 +96,15 @@ export function wideTables(wdoc: WDoc): WideTable[] {
     const floats = child(n, child(n, t.at, "w:tblPr"), "w:tblpPr") >= 0;
     if (sect < 0 || grid.length === 0 || floats || wordSized(n, t)) return [];
     if (t.rows.every((r) => r.mark?.kind === "del")) return [];
-    const { width: page, height, margins } = setupOf(n, sect);
-    const text = page - margins.left - margins.right;
+    const setup = setupOf(n, sect);
+    const { width: page, height, margins } = setup;
+    // Which of several columns it stands in only a laid out page tells: the widest is the one sure to be too narrow.
+    const { widths, space } = columnsOf(n, sect, setup);
+    const text = Math.max(...widths);
     const width = widthOf(n, t, grid);
     const start = startOf(n, t, width, text);
     const past = start + width - text;
-    if (past <= ON_PURPOSE) return [];
+    if (past <= Math.max(ON_PURPOSE, space)) return [];
     let edge = margins.left + start;
     const share = width / grid.reduce((a, b) => a + b, 0);
     const lost = grid.filter((w) => (edge += w * share) > page + EDGE).length;
@@ -109,7 +115,8 @@ export function wideTables(wdoc: WDoc): WideTable[] {
       widths: fitted(grid, floors, room).map((w) => Math.floor(w / 20)),
       whole: overBy(floors, room) === 0,
     });
-    const turned = page >= height ? null : fit(height - margins.top - margins.bottom);
-    return [{ at, width: width / 20, past: past / 20, lost, fit: fit(text), turned }];
+    const columns = widths.length > 1;
+    const turned = columns || page >= height ? null : fit(height - margins.top - margins.bottom);
+    return [{ at, width: width / 20, past: past / 20, columns, lost, fit: fit(text), turned }];
   });
 }

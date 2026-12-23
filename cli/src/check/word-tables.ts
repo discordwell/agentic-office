@@ -15,7 +15,8 @@ function brokenFix(t: BrokenTable): string {
   return `Its longest words need ${pt(t.needs)} side by side and the page's text is ${pt(t.text)}: turn its page to landscape, or set its words smaller`;
 }
 
-function wideFix({ fit, turned, width }: WideTable): string {
+function wideFix({ fit, turned, width, columns }: WideTable): string {
+  if (columns) return `${fit.whole ? `${set(fit.widths)}, which fits the column, or give` : "Give"} it a section of its own in one column`;
   if (fit.whole) return `${set(fit.widths)}, which fits the page`;
   const smaller = "and its words smaller, to fit the page";
   if (turned === null) return `${set(fit.widths)}, ${smaller}`;
