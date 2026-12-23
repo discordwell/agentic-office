@@ -11,7 +11,7 @@ import { isOfOld, madeFrom, Reader } from "./check/made-from.ts";
 import { runAo } from "./cli.ts";
 import { bookFile } from "./testing/books.ts";
 import { removeCopies } from "./testing/files.ts";
-import { pdfBytes, stream } from "./testing/pdf-bytes.ts";
+import { pagesOf as pdf } from "./testing/pdf-pages.ts";
 import { boxOf, contentOf, smallDeck, titleOf } from "./testing/small-deck.ts";
 import { para } from "./testing/toc.ts";
 import { editStyles, withComments, wordFile } from "./testing/word.ts";
@@ -60,20 +60,6 @@ it("leaves the places of a new deck empty that a deck given with it leaves so to
   writeFileSync(at("Boats.pptx"), deck("Boats to let"));
   expect(await checked("Boats.pptx")).toEqual(["Boats.pptx: nothing to mend found."]);
 });
-
-/** A PDF of a page a text, an empty one for "", with a bookmark to each page that `titles` names. */
-function pdf(texts: readonly string[], titles: readonly string[]): Uint8Array {
-  const page = (i: number): number => 5 + 2 * i;
-  const mark = (i: number): number => 5 + 2 * texts.length + i;
-  return pdfBytes([
-    `<< /Type /Catalog /Pages 2 0 R${titles.length > 0 ? " /Outlines 4 0 R" : ""} >>`,
-    `<< /Type /Pages /Count ${texts.length} /Kids [${texts.map((_, i) => `${page(i)} 0 R`).join(" ")}] /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> >>`,
-    "<< /Type /Font /Sub#74ype /Type1 /BaseFont /Helvetica >>",
-    titles.length === 0 ? "null" : `<< /Type /Outlines /First ${mark(0)} 0 R /Last ${mark(titles.length - 1)} 0 R /Count ${titles.length} >>`,
-    ...texts.flatMap((t, i) => [`<< /Type /Page /Parent 2 0 R /Contents ${page(i) + 1} 0 R >>`, stream("", t === "" ? "" : `BT /F1 11 Tf 72 700 Td (${t}) Tj ET`)]),
-    ...titles.map((t, i) => `<< /Title (${t}) /Parent 4 0 R /De#73t [${page(i)} 0 R /Fit]${i > 0 ? ` /Pr#65v ${mark(i - 1)} 0 R` : ""}${i < titles.length - 1 ? ` /Next ${mark(i + 1)} 0 R` : ""} >>`),
-  ]);
-}
 
 const REPORT = ["The ditches of the north plot were cleared in March and drain well since the rains.", "Two gates want new posts before the autumn, and the porch of the mill wants a lamp."];
 const LETTER = ["Dear grower, the rent for the season falls due on the first of June and may be paid in two parts.", ""];

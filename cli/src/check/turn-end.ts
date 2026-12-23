@@ -70,7 +70,8 @@ export class TurnEnd {
         "Mend what is wrong as you work on this request, and tell the person what you mended or what stands open, not that a check found it. Leave what was meant.",
       ];
     };
-    for (const [k, one] of this.#waiting.entries()) {
+    // What somebody else changed before what a check found.
+    for (const [k, one] of this.#waiting.toSorted((a, b) => Number("found" in a) - Number("found" in b)).entries()) {
       const at = join(to, String(had + k));
       writeFileSync(at, `${[one.file, ...("found" in one ? linesOf(one.file, one.found) : one.lines)].join("\n")}\n`);
       if (ended !== undefined) utimesSync(at, ended, ended);

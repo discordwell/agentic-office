@@ -1,6 +1,6 @@
 // What somebody changed in a document between two versions of it, and what of that a third has not, for the hooks that
 // keep a document as a turn left it and as the next request found it.
-import { bookLines, changedByHand, changedElsewhere, deckLines, lostByHand, otherwise, pdfLines, pdfOtherwise, pdfRead, pdfSetBack, putInSince, setBackIn, UNNAMED_LOST, wordLines, wordRead, type Finding, type Lines, type PdfRead } from "@agentic-office/service/ao/check";
+import { bookLines, changedByHand, changedElsewhere, deckLines, lostByHand, otherwise, pdfLines, pdfOtherwise, pdfRead, pdfSetBack, putInSince, rewordedIn, setBackIn, UNNAMED_LOST, wholeText, wordLines, wordRead, type Finding, type Lines, type Reworded, type PdfRead } from "@agentic-office/service/ao/check";
 import type { OpenDocument } from "@agentic-office/contracts";
 import { DEFAULT_LIMITS, openPackage } from "@agentic-office/service/core";
 import type { Limit } from "../limit.ts";
@@ -8,6 +8,7 @@ import { aoPorts } from "../ports.ts";
 import { modelOf } from "../xlsx/layout.ts";
 import { readOf } from "./deck-shown.ts";
 import { bytesOf, kindOf } from "./kinds.ts";
+import type { FileKind } from "./parts.ts";
 
 /** The versions of a document read alike, and what is asked of them; null where one of them cannot be read. */
 async function readAll<T>(files: readonly string[], env: NodeJS.ProcessEnv, limit: Limit, ask: <R>(kind: Lines<R>, reads: readonly R[]) => T): Promise<T | null> {
@@ -46,6 +47,23 @@ async function readAll<T>(files: readonly string[], env: NodeJS.ProcessEnv, limi
 /** What `b` says and holds otherwise than `a`, the same document before, a line each; none where a reader sees no difference, null where one cannot be read. */
 export const handChanges = (a: string, b: string, env: NodeJS.ProcessEnv, limit: Limit): Promise<string[] | null> =>
   readAll([a, b], env, limit, (kind, [was, now]) => (was === undefined || now === undefined ? [] : changedByHand(kind, was, now)));
+
+/** A document before and after a change: all that it says in both, the lines and rows that read otherwise, and what handChanges says. */
+export interface Since {
+  readonly kind: FileKind | null;
+  readonly was: string;
+  readonly now: string;
+  readonly reworded: readonly Reworded[];
+  readonly lines: readonly string[];
+}
+/** That of `b` against `a`, the same document before; null where one cannot be read. */
+export const sinceThen = (a: string, b: string, env: NodeJS.ProcessEnv, limit: Limit): Promise<Since | null> =>
+  readAll([a, b], env, limit, (kind, [was, now]) =>
+    was === undefined || now === undefined ? null : { kind: kindOf(a), was: wholeText(kind, was), now: wholeText(kind, now), reworded: rewordedIn(kind, was, now), lines: changedByHand(kind, was, now) });
+
+/** All that a document says, a line or a row each; nothing where it cannot be read. */
+export const readingOf = async (file: string, env: NodeJS.ProcessEnv, limit: Limit): Promise<string> =>
+  (await readAll([file], env, limit, (kind, [read]) => (read === undefined ? "" : wholeText(kind, read)))) ?? "";
 
 /** What was changed from `a` to `b` that `c`, a document made from `a`, has not, a line each; null where one cannot be read. */
 export const notTaken = (a: string, b: string, c: string, env: NodeJS.ProcessEnv, limit: Limit): Promise<string[] | null> =>

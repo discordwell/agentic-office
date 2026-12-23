@@ -11,6 +11,7 @@ import { runAo } from "./cli.ts";
 import { WHOLE } from "./pending.ts";
 import { bookFile } from "./testing/books.ts";
 import { editBody, removeCopies } from "./testing/files.ts";
+import { pagesOf } from "./testing/pdf-pages.ts";
 import { formOf } from "./testing/pdf-form.ts";
 import { boxOf, smallDeck, titleOf } from "./testing/small-deck.ts";
 import { para } from "./testing/toc.ts";
@@ -830,6 +831,75 @@ describe("what the person changes while a turn is at work", () => {
       "Put it in there too, or say in your reply that it is not in it.",
     ]);
     expect(held.text).not.toContain("as it was).docx");
+  }, SLOW);
+
+  it("holds the turn where a print made by a command lacks what somebody wrote into the document while that ran", () => {
+    const [grower, gate, dogs] = ["The orchard is let by the season to one grower, who keeps the ditches clear and the hedges cut.", "The gate is locked at dusk, and the key hangs in the porch of the mill.", "The rent falls due on the first of June and may be paid in two parts."];
+    const late = gate.replace("porch of the mill", "porch of the old mill house");
+    write(file, para(grower) + para(gate) + para(dogs));
+    request();
+    write(file, para(grower.replace("ditches", "drains")) + para(late) + para(dogs));
+    at(file, 33);
+    const print = second("Lettings.pdf");
+    const printed = (texts: readonly string[]): void => {
+      writeFileSync(print, pagesOf(texts));
+      at(print, 32);
+    };
+    printed([grower.replace("ditches", "drains"), gate, dogs]);
+    const held = stopAfter({ command: "soffice --headless --convert-to pdf Lettings.docx" });
+    expect(held.exit).toBe(2);
+    expect(held.text.split("\n").slice(0, 3)).toEqual([
+      '"Lettings.pdf" lacks what "Lettings.docx" says now, and holds what it said before:',
+      expect.stringMatching(/^- the text: in "The gate is locked at dusk, and the key…" .* is now "mill house"$/u),
+      'Make it anew from "Lettings.docx" as it is now, or say in your reply that it is not in it.',
+    ]);
+    expect(held.text).not.toContain("drains");
+    request("Print it again.");
+    printed([grower.replace("ditches", "drains"), late, dogs]);
+    expect(stopAfter()).toEqual(QUIET);
+  }, SLOW);
+
+  it("holds it where a print of a workbook lacks a figure typed meanwhile, and is silent of a column too narrow for the new words", () => {
+    const [book, print] = [second("Rents.xlsx"), second("Rents.pdf")];
+    const rows = [["North orchard", "Ibb and Thrupwick", "1,250"], ["Mill field", "Osgar Vennick", "980"], ["Pond strip", "Isolde Brannoth", "415"], ["Long shed", "Hesper Quennock", "2,300"], ["Mill field", "Osgar Vennick", "980"]];
+    const wrote = (of: readonly (readonly string[])[], when: number): void => {
+      const s = new XSheet("Rents");
+      for (const [k, r] of [["Plot", "Tenant", "Rent"], ...of].entries()) s.line(k + 1, 1, r.map((v) => ({ v })));
+      copyFileSync(bookFile("Rents.xlsx", [s]), book);
+      at(book, when);
+    };
+    const printed = (of: readonly (readonly string[])[]): void => {
+      writeFileSync(print, pagesOf([["Plot Tenant Rent", ...of.map((r) => r.join(" "))].join(" ")]));
+      at(print, 32);
+    };
+    const typed = (row: number, col: number, words: string): string[][] => rows.map((r, i) => r.map((c, j) => (i === row && j === col ? words : c)));
+    wrote(rows, 1);
+    request("Print the rents.");
+    wrote(typed(2, 2, "1,045"), 33);
+    printed(rows);
+    const held = stopAfter({ command: "soffice --headless --convert-to pdf Rents.xlsx" });
+    expect(held.exit).toBe(2);
+    expect(held.text.split("\n").slice(0, 2)).toEqual(['"Rents.pdf" lacks what "Rents.xlsx" says now, and holds what it said before:', expect.stringContaining("1,045")]);
+    request("Print them again.");
+    wrote(typed(1, 0, "Heronsgate meadow"), 33);
+    printed(typed(1, 0, "Heronsgate mead"));
+    expect(stopAfter({ command: "soffice --headless --convert-to pdf Rents.xlsx" })).toEqual(QUIET);
+  }, SLOW);
+
+  it("holds it where a shorter version was written in the words that the document had before", () => {
+    const [grower, gate, rent] = [FIRST, LAST, para("The rent falls due on the first of June and may be paid in two parts.")];
+    write(file, grower + gate + rent);
+    request();
+    write(file, grower + LAST.replace("at dusk", "at dusk from May to August") + rent);
+    at(file, 41.5);
+    write(second("For helpers.docx"), para("For helpers: what to know at the gate, by the pond and in the long shed, on any day.") + gate + para("Ladders are kept in the long shed and are lent for a day to whoever signs for one."));
+    at(second("For helpers.docx"), 32);
+    const held = stopAfter();
+    expect(held.exit).toBe(2);
+    expect(held.text.split("\n").slice(0, 2)).toEqual([
+      '"Lettings.docx" was changed while you worked, by the person or a program of theirs, and "For helpers.docx", which holds what it said before, has not that:',
+      expect.stringContaining("from May to August"),
+    ]);
   }, SLOW);
 
   it("tells the next request of it where nothing was made from the document, and is silent where a command may have written it", () => {

@@ -304,6 +304,26 @@ export function changedByHand<R>(kind: Lines<R>, a: R, b: R): string[] {
   return [...new Set([...together(all).map(said), ...setSaid(setOtherwise(kind, a, b, shifted))])];
 }
 
+const rowOf = (cells: ReadonlyMap<number, Cell | null>): string => [...cells].toSorted(([i], [j]) => i - j).flatMap(([, c]) => c?.shown ?? []).join(" ");
+/** All that a document says, a line or a row each, but in a slide's notes, which no print shows. */
+export const wholeText = <R>(kind: Lines<R>, read: R): string => kind.parts(read).flatMap((p) => p.lines.flatMap((l) => (l.noted ? [] : [l.cells === null ? l.said : rowOf(l.cells)]))).join("\n");
+
+/** A line, or a row, that `b` has otherwise than `a`, but in a slide's notes: as it read, null for a new one, as it reads, null for one that is gone, and how changedByHand says it. */
+export interface Reworded {
+  readonly was: string | null;
+  readonly now: string | null;
+  readonly said: string;
+}
+export function rewordedIn<R>(kind: Lines<R>, a: R, b: R): Reworded[] {
+  return changesOf(kind, a, b).all.flatMap((c): Reworded[] => {
+    if (c.k === "line") return (c.now ?? c.was)?.noted === true ? [] : [{ was: c.was?.said ?? null, now: c.now?.said ?? null, said: said(c) }];
+    if (c.k !== "cell") return [];
+    // The whole row, as a figure alone stands in many places.
+    const row = (held: Cell | null): string => rowOf(new Map([...(c.row.cells ?? []), [c.col, held] as const]));
+    return [{ was: row(c.was), now: row(c.now), said: said(c) }];
+  });
+}
+
 /** The last version, by what is looked for in it. */
 class Last<R> {
   readonly #kind: Lines<R>;

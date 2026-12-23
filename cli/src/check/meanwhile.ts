@@ -1,13 +1,15 @@
-// Documents that the person, or a program of theirs, wrote while a turn was at work. The turn may have read them before:
-// what it then made of one in a file of its own lacks what they changed, and is named as the turn ends; else the next
-// request is told of the change, as of one made between two turns (since-turn.ts).
+// Documents that changed while a turn was at work. The turn may have read them before: what it made of one in a file of
+// its own lacks the change then, and is named as the turn ends, whoever made it: a turn that prints a document is one
+// command from end to end, and nobody can tell who wrote to that meanwhile. A change that no command of the session can
+// have made, and that nothing made from the document lacks, is told to the next request, as one made between two turns
+// is (since-turn.ts).
 import { existsSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { limitOf, LIMIT_VAR } from "../limit.ts";
-import { handChanges, notTaken } from "./by-hand.ts";
+import { handChanges, notTaken, sinceThen, type Since } from "./by-hand.ts";
 import { copiesOf, linesIn } from "./copy-of.ts";
 import { kindOf } from "./kinds.ts";
-import { holdsNearly, isOfOld, Reader } from "./made-from.ts";
+import { holdsMore, holdsNearly, isOfOld, Reader, stillAsWas } from "./made-from.ts";
 import { othersWrote } from "./tool-times.ts";
 
 /** What the comparisons may take of a turn's end, in seconds. */
@@ -34,31 +36,40 @@ export async function changedMeanwhile(id: string, record: string | null, nameOf
   if (known.length === 0) return { said, later };
   const isTheirs = othersWrote(record);
   const theirs = known.filter((f) => isTheirs(f, statSync(f).mtimeMs)).slice(0, FILES);
-  if (theirs.length === 0) return { said, later };
+  // What this turn made: a new file, or a print, which nobody changes by hand.
+  const made = changed.filter((f) => !theirs.includes(f) && (kindOf(f) === "pdf" || !existsSync(was(f))));
+  const sources = [...theirs, ...(made.length === 0 ? [] : known.filter((f) => !theirs.includes(f) && kindOf(f) !== "pdf"))].slice(0, FILES);
+  if (sources.length === 0) return { said, later };
   const [limit, reader] = [limitOf({ [LIMIT_VAR]: String(TURN_S) }, start), new Reader(env)];
-  /** What `other` has not of the changes from `old` to `now`, which `all` tells; none where it was not made from `old`. */
-  const lacks = async (other: string, old: string, now: string, all: readonly string[]): Promise<readonly string[]> => {
-    if (kindOf(other) === "pdf" && (kindOf(now) === "docx" || kindOf(now) === "pptx")) return (await isOfOld(other, old, now, reader)) ? all : [];
-    // A copy of the file as it was is kept on purpose.
-    if (kindOf(other) !== kindOf(now) || !(await holdsNearly(other, old, reader)) || (await handChanges(old, other, env, limit))?.length === 0) return [];
-    return (await notTaken(old, now, other, env, limit)) ?? [];
+  /** What `other` has not of the changes in `file`; none where it was not made from it as it was. */
+  const lacks = async (other: string, file: string, since: Since): Promise<readonly string[]> => {
+    const [old, isPrint] = [was(file), kindOf(other) === "pdf"];
+    if (isPrint && since.kind !== "workbook" && (await isOfOld(other, old, file, reader))) return since.lines;
+    if (!isPrint && kindOf(other) !== kindOf(file)) return [];
+    const [isOthers, isNear] = [theirs.includes(file), !isPrint && (await holdsNearly(other, old, reader))];
+    // A copy of the file as it was is kept on purpose, one of a version before that too.
+    if (isNear && ((await handChanges(old, other, env, limit))?.length === 0 || (!isOthers && !(await holdsMore(other, old, reader))))) return [];
+    const missing = isOthers && isNear ? await notTaken(old, file, other, env, limit) : null;
+    return missing ?? (await stillAsWas(other, since, reader)).map((c) => c.said);
   };
   try {
-    for (const file of theirs) {
-      const lines = (await handChanges(was(file), file, env, limit)) ?? [];
-      if (lines.length === 0) continue;
-      const made: string[] = [];
-      for (const other of changed.filter((f) => !theirs.includes(f)).slice(0, FILES)) {
-        const missing = await lacks(other, was(file), file, lines);
+    for (const file of sources) {
+      const since = await sinceThen(was(file), file, env, limit);
+      if (since === null || since.lines.length === 0) continue;
+      const [isOthers, name, lacking] = [theirs.includes(file), nameOf(file), new Array<string>()];
+      for (const other of (isOthers ? changed.filter((f) => !theirs.includes(f)) : made).slice(0, FILES)) {
+        const missing = await lacks(other, file, since);
         if (missing.length === 0) continue;
-        made.push(
-          `"${nameOf(file)}" was changed while you worked, by the person or a program of theirs, and "${nameOf(other)}", which holds what it said before, has not that:`,
+        lacking.push(
+          isOthers
+            ? `"${name}" was changed while you worked, by the person or a program of theirs, and "${nameOf(other)}", which holds what it said before, has not that:`
+            : `"${nameOf(other)}" lacks what "${name}" says now, and holds what it said before:`,
           ...some(missing),
-          "Put it in there too, or say in your reply that it is not in it.",
+          isOthers || kindOf(other) !== "pdf" ? "Put it in there too, or say in your reply that it is not in it." : `Make it anew from "${name}" as it is now, or say in your reply that it is not in it.`,
         );
       }
-      said.push(...made);
-      if (made.length === 0) later.push({ file, lines: [`"${nameOf(file)}" was changed while you worked on the last request, by the person or a program of theirs. Against the file as that request found it:`, ...some(lines)] });
+      said.push(...lacking);
+      if (isOthers && lacking.length === 0) later.push({ file, lines: [`"${name}" was changed while you worked on the last request, by the person or a program of theirs. Against the file as that request found it:`, ...some(since.lines)] });
     }
   } finally {
     await reader.close();

@@ -5,10 +5,11 @@
 // by where the pieces of its slides stand. A Word file that records changes was made from the one it holds without them,
 // and not from one that has them made, as a draft of the other side's may.
 import { statSync } from "node:fs";
-import { pdfLetters } from "@agentic-office/service/ao/check";
+import { pdfLetters, type Reworded } from "@agentic-office/service/ao/check";
 import { DEFAULT_LIMITS, openPackage, packageParts, partXml } from "@agentic-office/service/core";
 import { limitOf } from "../limit.ts";
 import { aoPorts, type Ports } from "../ports.ts";
+import { readingOf, type Since } from "./by-hand.ts";
 import { keepsSheetOf } from "./kept-sheet.ts";
 import { bytesOf, kindOf } from "./kinds.ts";
 import type { FileKind } from "./parts.ts";
@@ -38,6 +39,8 @@ const PART_MUCH = 40;
 const WHOLE = 0.8;
 /** A document that holds less than this is known again by nothing. */
 const ENOUGH = 8;
+/** Three words in a row that a new line has at least, for it to be missed. */
+const NEW_LINE = 2;
 /** The share of an old deck's places, and how many it has at least, that a deck made from it in other words still has. */
 const PLACED = 0.7;
 const PLACES = 10;
@@ -98,6 +101,11 @@ export class Reader {
     return read;
   }
 
+  /** All that a document says, as a reader sees it. */
+  reads(file: string): Promise<string> {
+    return readingOf(file, this.#env, limitOf(this.#env));
+  }
+
   /** The same while there is time; null for one that was not read by then. */
   heldInTime(file: string): Promise<Content | null> {
     return this.#read.has(file) || performance.now() < this.#until ? this.held(file) : Promise.resolve(null);
@@ -146,6 +154,35 @@ export async function isOfOld(pdf: string, old: string, now: string, reader: Rea
   const [taken, brought] = [without(before, after), without(after, before)];
   const had = (some: Held): number => [...some].reduce((sum, [t, n]) => sum + (is.has(t) ? n : 0), 0);
   return sharedIn(before, is).share >= MOST && sizeOf(brought) > 0 && had(brought) === 0 && had(taken) >= sizeOf(taken) * MOST;
+}
+
+/** Which of the lines that a document has otherwise `since` stand in `file` as they read before, and not as they read now:
+ *  in a print of the document, whose words a page may part; or word for word in another file, which may be a short one. */
+export async function stillAsWas(file: string, { kind, was: old, now, reworded }: Since, reader: Reader): Promise<readonly Reworded[]> {
+  const isPrint = kindOf(file) === "pdf";
+  const [is, before, after] = [isPrint ? (await reader.held(file)).words : counted(inThrees(await reader.reads(file))), counted(inThrees(old)), counted(inThrees(now))];
+  if (isPrint && sharedIn(before, is).share < MOST) return [];
+  const least = isPrint ? MOST : 1;
+  // Letters set as capitals are capitals in a print.
+  const small = (threes: Iterable<string>): ReadonlySet<string> => new Set([...threes].map((t) => t.toLowerCase()));
+  const [has, had, holds] = [small(is.keys()), small(before.keys()), small(after.keys())];
+  const heldOf = (threes: readonly string[]): number => threes.filter((t) => has.has(t)).length;
+  // Whether one stands there in words that the document says nowhere now.
+  let isKnown = false;
+  const asWas = reworded.filter(({ was, now: reads }) => {
+    const [olds, news] = [small(inThrees(was ?? "")), small(inThrees(reads ?? ""))];
+    // What the document says elsewhere too tells nothing of this line.
+    const [taken, brought] = [[...olds].filter((t) => !news.has(t) && !holds.has(t)), [...news].filter((t) => !olds.has(t) && !had.has(t))];
+    if (heldOf(brought) > 0 || taken.length + brought.length === 0) return false;
+    if (was === null) return isPrint && brought.length >= NEW_LINE;
+    const stood = taken.length > 0 ? taken : [...olds];
+    const stands = stood.length > 0 && heldOf(stood) >= stood.length * least;
+    isKnown ||= stands && taken.length > 0;
+    return stands;
+  });
+  // A sheet's print cuts off what a cell has no room for, and leaves out what is hidden: that new words are not in it
+  // tells nothing by itself.
+  return kind === "workbook" && !isKnown ? [] : asWas;
 }
 
 /** Whether `file` holds so much that `old`, the same document as it was, did not that another may have been put into it. */
