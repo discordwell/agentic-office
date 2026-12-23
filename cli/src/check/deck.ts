@@ -10,6 +10,7 @@ import { today } from "../left-untrue.ts";
 import type { Limit } from "../limit.ts";
 import type { StillFault } from "../still-faults.ts";
 import { givenLike } from "./copy-of.ts";
+import { chartAlts } from "./deck-chart-alts.ts";
 import { deckCharts } from "./deck-charts.ts";
 import { leftToFill } from "./deck-empty-places.ts";
 import { hanging } from "./deck-hanging.ts";
@@ -38,6 +39,12 @@ const leftUntrue = ({ was, now }: DeckLaid, names: FileNames | undefined): Findi
   return untrueFindings(untrue).map((f) => ({ ...f, at: bySlide(f.at), seen: bySlide(f.seen), fix: bySlide(f.fix) }));
 };
 
+/** Whether a finding is on no chart's alt text of which one of `told` names every value it no longer draws. */
+const notOf = (told: readonly Finding[]) => ({ at }: Finding): boolean => {
+  const slide = /^a chart's alt text \((slide \d+)\)/u.exec(at)?.[1];
+  return slide === undefined || !told.some((t) => t.at.startsWith(`${slide},`));
+};
+
 /** Each piece by its anchor as a person would point to it: its kind, and its words where it has any. */
 function namedIn({ files }: DeckLaid["now"]): Named {
   const lines = Object.values(files).flatMap((text) => text.split("\n"));
@@ -61,7 +68,7 @@ function ownNow(old: Uint8Array, bytes: Uint8Array, found: readonly Finding[]): 
 }
 
 /** The finders in files of their own, a line each. */
-const FINDERS: readonly Finder<DeckLook>[] = [...SHOWN, narrowLayouts, scaledTwice, flatPlaces, twoMarks, hanging, deckCharts, wordsLost, nextTold];
+const FINDERS: readonly Finder<DeckLook>[] = [...SHOWN, narrowLayouts, scaledTwice, flatPlaces, twoMarks, hanging, deckCharts, chartAlts, wordsLost, nextTold];
 
 /** The faults a laid-out deck shows, less the places that it leaves empty as the deck it was, or one that was given, does. */
 function shownFaults(shown: DeckLaid, was: DeckRead | null, env: NodeJS.ProcessEnv): Finding[] {
@@ -111,7 +118,7 @@ export function deckParts(old: Uint8Array | null, bytes: Uint8Array, env: NodeJS
     },
     async () => {
       const shown = await laid();
-      return shown instanceof DeckUnreadable ? [] : leftUntrue(shown, names);
+      return shown instanceof DeckUnreadable ? [] : leftUntrue(shown, names).filter(notOf(chartAlts({ was, now })));
     },
   ];
 }

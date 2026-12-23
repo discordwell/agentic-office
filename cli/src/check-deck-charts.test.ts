@@ -3,7 +3,7 @@
 // too large; and silence of what no reader sees, and of what stood so in the deck as it was.
 import { copyFileSync, readFileSync, writeFileSync } from "node:fs";
 import { afterEach, describe, expect, it } from "vitest";
-import { withChartXml } from "./testing/chart-xml.ts";
+import { withChartXml, withPart } from "./testing/chart-xml.ts";
 import { ao, pieceAdded } from "./testing/deck-folder.ts";
 import { footerDeck } from "./testing/decks.ts";
 import { copied, removeCopies, written } from "./testing/files.ts";
@@ -62,6 +62,24 @@ describe("ao check of a deck's chart", () => {
     const changed = scripted(old, (x) => x.replace("<c:v>44</c:v>", "<c:v>58</c:v>"));
     expect(await said(changed, old)).toEqual([`${CHART}it draws 58 for "Mole" where its own data sheet holds 44 (B3), and changes as soon as somebody opens its data. ${BOTH}`]);
     expect(await said(scripted(old, (x) => x.replace("<c:v>44</c:v>", "<c:v>44.00001</c:v>")), old)).toEqual([]);
+  });
+
+  it("names the alt text of a chart that still gives the values it drew before, and not one written for those it draws", async () => {
+    const old = await nets();
+    const alt = "Nets mended: Slip 41, Mole 44 and Dock 47 in spring, on 3 quays";
+    const told = (file: string, words: string): string => {
+      const frame = (x: string): string => x.replace(/(<p:nvGraphicFramePr>\s*<p:cNvPr)([^>]*?)(\/?>)/u, (_, open: string, attrs: string, end: string) => `${open}${attrs.replace(/ descr="[^"]*"/u, "")} descr="${words}"${end}`);
+      writeFileSync(file, withPart(new Uint8Array(readFileSync(file)), "ppt/slides/slide1.xml", frame));
+      return file;
+    };
+    const was = told(copied(old, "Was.pptx"), alt);
+    const next = (words: string): string => told(scripted(old, (x) => x.replace("<c:v>41</c:v>", "<c:v>52</c:v>").replace("<c:v>47</c:v>", "<c:v>58</c:v>")), words);
+    const alts = async (now: string): Promise<string[]> => (await said(now, was)).filter((l) => l.includes("alt text"));
+    expect(await alts(next(alt))).toEqual([
+      `${CHART}its alt text still gives "41" and "47", which the chart drew before and draws no longer. Say in the alt text what the chart draws now: it is all that somebody who hears the slide is told of it.`,
+    ]);
+    expect(await alts(next("Nets mended: Slip 52, Mole 44 and Dock 58 in spring, on 3 quays"))).toEqual([]);
+    expect(await alts(copied(was, "Same.pptx"))).toEqual([]);
   });
 
   it("names a legend said to lie over the plot, and not one with a place or one of which nothing is said", async () => {
