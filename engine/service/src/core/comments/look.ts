@@ -3,7 +3,7 @@
 // built-in when the styles part lacks it; and its author's initials, which Word labels the comment with.
 import type { OpenDocument } from "@agentic-office/contracts";
 import type { ToolActor } from "@agentic-office/types";
-import { mainDocumentPart, relationshipsOf } from "../opc/index.ts";
+import { mainDocumentPart, partXml, relationshipsOf } from "../opc/index.ts";
 import { builtinStyle, builtinXml } from "../styles/builtins.ts";
 import type { Definition } from "../styles/define.ts";
 import type { StyleSheet } from "../styles/index.ts";
@@ -15,12 +15,17 @@ export interface CommentLook {
   readonly ref: string | null;
 }
 
-/** The id of the style of `type` named `name`, the document's own or the built-in to add; null with no styles part. */
+/**
+ * The id of the style of `type` named `name`, the document's own or the built-in to add; null with no styles part.
+ * `written`: the comments the file has. Where they name the built-in's id and the file defines no such style, as
+ * python-docx writes them, a new comment names it too: a definition would give theirs another look.
+ */
 function styleFor(
   sheet: StyleSheet,
   name: string,
   type: "paragraph" | "character",
   defs: Definition[],
+  written: string,
 ): string | null {
   const own = [...sheet.byId.values()].find(
     (s) => s.type === type && s.name?.toLowerCase() === name,
@@ -28,6 +33,7 @@ function styleFor(
   if (own !== undefined) return own.id;
   const built = builtinStyle(sheet, name, type);
   if (built === null) return null;
+  if (written.includes(`"${built.id}"`)) return built.id;
   defs.push({ k: "style", id: built.id, xml: builtinXml(sheet, built) });
   return built.id;
 }
@@ -37,11 +43,13 @@ export function commentLook(
   doc: OpenDocument,
   sheet: StyleSheet,
 ): { readonly look: CommentLook; readonly defs: readonly Definition[] } {
-  if (related(relationshipsOf(doc, mainDocumentPart(doc)), "styles") === null)
-    return { look: { text: null, ref: null }, defs: [] };
+  const parts = relationshipsOf(doc, mainDocumentPart(doc));
+  if (related(parts, "styles") === null) return { look: { text: null, ref: null }, defs: [] };
+  const comments = partXml(doc, related(parts, "comments") ?? "");
+  const written = comments?.ok === true ? comments.xml.text : "";
   const defs: Definition[] = [];
-  const text = styleFor(sheet, "annotation text", "paragraph", defs);
-  const ref = styleFor(sheet, "annotation reference", "character", defs);
+  const text = styleFor(sheet, "annotation text", "paragraph", defs, written);
+  const ref = styleFor(sheet, "annotation reference", "character", defs, written);
   return { look: { text, ref }, defs };
 }
 
