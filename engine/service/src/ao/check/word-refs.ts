@@ -80,7 +80,8 @@ function nowhere(now: WordRead, a: Reading | null, b: Reading): Finding[] {
   ];
   const lost = (x: Reading) => targets(x).filter((t) => t.name !== "" && t.name !== "_top" && !x.marks.has(t.name));
   const had = new Set(a === null ? [] : lost(a).map((t) => t.name));
-  const gone = lost(b).filter((t) => !had.has(t.name));
+  // A contents list's entries are none of the text's paragraphs, and what they list is said of the list (word-contents.ts).
+  const gone = lost(b).filter((t) => !had.has(t.name) && (!t.link || paraOf(now, b.n, t.at) !== ""));
   return [false, true].flatMap((link): Finding[] => {
     const all = gone.filter((t) => t.link === link);
     if (all.length === 0) return [];
