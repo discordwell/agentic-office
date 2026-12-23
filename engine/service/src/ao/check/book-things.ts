@@ -16,7 +16,8 @@ const a1 = (r: Area): string => formatA1(r, null);
 const one = (row: number, col: number): string => a1({ top: row, bottom: row, left: col, right: col });
 const area = (at: readonly Area[]): string => (at.length === 0 ? "" : `on ${at.slice(0, 2).map(a1).join(", ")}${at.length > 2 ? " …" : ""}`);
 
-const textOf = (c: CellModel | undefined): string =>
+/** The words a cell shows, typed or worked out. */
+export const textOf = (c: CellModel | undefined): string =>
   c === undefined ? "" : c.input.kind === "text" ? c.input.s : c.cached?.kind === "text" ? c.cached.s : "";
 
 /** The first words of a cell's row, and the nearest above it in its column: what the cell is about. */

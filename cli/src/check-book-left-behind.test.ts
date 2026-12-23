@@ -62,3 +62,22 @@ it("names a person deleted from a column that a typed-out drop-down repeats, and
   const states = ["Open", "Waiting", "Closed"];
   expect(await left(listed(["Open", "Open", "Closed"], states), listed(["Open", "Open", "Waiting"], states))).toEqual([]);
 });
+
+/** A workbook whose cells name their words by the number in its list of strings, on "List" and, with `inner`, on "Inner". */
+function numbered(strings: readonly string[], list: readonly number[], inner?: readonly number[]): BookSpec {
+  const body = (at: readonly number[]): string => sheetData(...at.map((n, i) => row(i + 1, [[`A${i + 1}`, `<v>${n}</v>`, 't="s"']])));
+  return { strings, sheets: [{ name: "List", body: body(list) }, ...(inner === undefined ? [] : [{ name: "Inner", body: body(inner) }])] };
+}
+async function inStrings(now: BookSpec, was: BookSpec): Promise<string[]> {
+  const { text } = await runAo(["check", written("Now.xlsx", bookBytes(now)), "--against", written("Was.xlsx", bookBytes(was))], { PATH: "" });
+  return text.split("\n").filter((l) => l.includes("still in its list of strings")).map((l) => l.replace(/ (?:is|are) in no cell now.*$/u, ""));
+}
+
+it("says nothing of goods taken off a price list, and names a client and all that a sheet held which is gone", async () => {
+  const goods = ["Item", "Butter, 250 g", "Pickled plums, jar", "Quince Jelly", "Pear Syrup"];
+  expect(await inStrings(numbered(goods, [0, 1, 4]), numbered(goods, [0, 1, 2, 3, 4]))).toEqual([]);
+  const clients = ["Client", "Sandoe & Trask Ltd", "Quillfern Sails", "Trask Brothers"];
+  expect(await inStrings(numbered(clients, [0, 2, 3]), numbered(clients, [0, 1, 2, 3]))).toEqual(['- the file: "Sandoe & Trask Ltd"']);
+  const budget = ["Line", "Rooms", "Travel", "Reserve for the roof", "Overrun of last year"];
+  expect(await inStrings(numbered(budget, [0, 1, 2]), numbered(budget, [0, 1, 2], [3, 4]))).toEqual(['- the file: "Reserve for the roof" and "Overrun of last year"']);
+});

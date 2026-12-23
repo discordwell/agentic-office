@@ -1,8 +1,9 @@
 // Names a change took out of every cell of a workbook and left in its stores: a pivot table's own copy of its rows, the
 // copy of another workbook's cells kept beside a link, the list of the file's strings, and a drop-down's typed-out list
 // of a column's names. Excel shows none of the first three, and anybody who gets the file can read them. Certain, since
-// a cell of the old file showed the name and no cell of the new one does. Figures, dates and words with figures in them
-// are not looked for: a value that another took the place of is in each store until Excel refreshes it.
+// a cell of the old file showed the name and no cell of the new one does. Said of people and of a sheet that went as a
+// whole (book-private.ts): nobody minds that a product that left the list is still in a store. Figures, dates and words
+// with figures in them are not looked for: a value that another took the place of is there until Excel refreshes it.
 import type { OpenDocument } from "@agentic-office/contracts";
 import { formatA1, type PartName } from "@agentic-office/types";
 import { packageParts, partXml } from "../../core/index.ts";
@@ -10,14 +11,15 @@ import { attrAt } from "../../core/refs/sheet-xml.ts";
 import { descendantsNamed } from "../../core/refs/parts/xml.ts";
 import type { CellModel, SheetModel, WorkbookModel } from "../../core/sml/index.ts";
 import { textContent } from "../../core/xml/index.ts";
-import type { BookRead } from "./book-things.ts";
+import { privateWords } from "./book-private.ts";
+import { textOf, type BookRead } from "./book-things.ts";
 import { propertiesRenamed } from "./properties-renamed.ts";
 import { cut, some, type Finding } from "./things.ts";
 
 const NAME = /\p{L}{3}/u;
 const isName = (t: string): boolean => NAME.test(t) && !/\d/u.test(t);
 
-const textOf = (c: CellModel): string => (c.input.kind === "text" ? c.input.s : c.cached?.kind === "text" ? c.cached.s : "").trim();
+const wordsOf = (c: CellModel): string => textOf(c).trim();
 
 /** Whether a pivot table draws the cell. */
 function drawnBy(model: WorkbookModel): (s: SheetModel, c: { readonly row: number; readonly col: number }) => boolean {
@@ -29,7 +31,7 @@ function drawnBy(model: WorkbookModel): (s: SheetModel, c: { readonly row: numbe
 function wordsIn(model: WorkbookModel): Set<string> {
   const out = new Set<string>();
   const drawn = drawnBy(model);
-  for (const s of model.sheets) for (const r of s.cells.rowNumbers()) for (const c of s.cells.row(r)) if (textOf(c) !== "" && !drawn(s, c.at)) out.add(textOf(c));
+  for (const s of model.sheets) for (const r of s.cells.rowNumbers()) for (const c of s.cells.row(r)) if (wordsOf(c) !== "" && !drawn(s, c.at)) out.add(wordsOf(c));
   return out;
 }
 
@@ -42,9 +44,9 @@ interface Gone {
 
 function goneFrom(was: WorkbookModel, now: WorkbookModel): Gone {
   const [had, has] = [wordsIn(was), wordsIn(now)];
-  const all = [...has].join("\n").toLowerCase();
+  const [all, minded] = [[...has].join("\n").toLowerCase(), privateWords(was, now)];
   return {
-    of: (held) => [...new Set([...held].map((t) => t.trim()))].filter((t) => isName(t) && had.has(t) && !has.has(t) && !all.includes(t.toLowerCase())),
+    of: (held) => [...new Set([...held].map((t) => t.trim()))].filter((t) => isName(t) && had.has(t) && minded.has(t) && !has.has(t) && !all.includes(t.toLowerCase())),
     fresh: [...has].filter((t) => isName(t) && !had.has(t)).length,
   };
 }
@@ -68,7 +70,7 @@ function pivotLeft(now: BookRead, gone: Gone): Finding[] {
   if (names.length === 0) return [];
   const [pivots, drawn] = [now.model.kept.filter((k) => k.kind === "pivot_table"), drawnBy(now.model)];
   const sheets = now.model.sheets.filter((s) => pivots.some((k) => k.sheet === s.key));
-  const shows = sheets.some((s) => s.cells.rowNumbers().some((r) => s.cells.row(r).some((c) => names.includes(textOf(c)) && drawn(s, c.at))));
+  const shows = sheets.some((s) => s.cells.rowNumbers().some((r) => s.cells.row(r).some((c) => names.includes(wordsOf(c)) && drawn(s, c.at))));
   const at = pivots.length === 1 && sheets[0] !== undefined ? `the pivot table on sheet "${sheets[0].name}"` : "the pivot tables";
   const it = pivots.length === 1 ? "it still" : "they still";
   return [
@@ -126,8 +128,8 @@ function stringsLeft(now: BookRead, gone: Gone): Finding[] {
 function columnOf(model: WorkbookModel, words: readonly string[]): boolean {
   const list = new Set(words);
   return model.sheets.some((s) => {
-    const cols = Map.groupBy(s.cells.rowNumbers().flatMap((r) => s.cells.row(r).filter((c) => list.has(textOf(c)))), (c) => c.at.col);
-    return [...cols.values()].some((cells) => cells.length === list.size && new Set(cells.map(textOf)).size === list.size);
+    const cols = Map.groupBy(s.cells.rowNumbers().flatMap((r) => s.cells.row(r).filter((c) => list.has(wordsOf(c)))), (c) => c.at.col);
+    return [...cols.values()].some((cells) => cells.length === list.size && new Set(cells.map(wordsOf)).size === list.size);
   });
 }
 
