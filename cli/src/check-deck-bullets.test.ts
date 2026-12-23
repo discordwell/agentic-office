@@ -16,7 +16,7 @@ const FARES = ["1. Adults pay four pounds", "2. Children ride free", "3. Bikes g
 describe("ao check on a mark typed behind the one a box draws", () => {
   it("names the numbers once, with how many lines have them", async () => {
     const line =
-      '- slide 1: 3 lines have two marks before the words, the bullet the box draws and a number typed behind it: "• 1. Adults pay four pounds". Take the typed numbers out and let the list number its lines, or take its bullets off.';
+      '- slide 1: 3 lines have two marks before the words, the bullet the box draws and a number typed behind it: "• 1. Adults pay four pounds". Take the typed numbers out and let the list number its lines (<a:buAutoNum type="arabicPeriod"/>, with marL="342900" indent="-342900" to hold the numbers), or take its bullets off (<a:buNone/>).';
     expect(await checkLines(list(...FARES))).toEqual([line]);
     expect(await checkLines(list(...FARES), list("Adults pay four pounds"))).toEqual([line]);
     expect(await checkLines(list(...FARES, "Pay on board"), list(...FARES))).toEqual([]);
