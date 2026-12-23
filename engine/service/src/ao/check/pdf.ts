@@ -118,20 +118,24 @@ const SCANS: ReadonlySet<PageModel["text"]> = new Set(["scanned", "none"]);
 /** Pages past which a blank one in a file nobody knows the old one of is a book's, whose chapters open on the right. */
 const SHORT = 12;
 
+/** Whether a page draws more than it did, pictures or shapes: what stood on it before is not its words. */
+const drawnSince = (old: PageModel, p: PageModel): boolean =>
+  p.images.length > old.images.length || p.images.some((i) => !old.images.some((o) => o.covers >= i.covers * 0.9)) || p.fills.length + p.strokes.length > old.fills.length + old.strokes.length;
+
 /** A page that shows nothing now, or whose words are a picture of words. `known`: the file as it was is. */
 function emptied(now: PdfModel, p: PageModel, old: PageModel | undefined, known: boolean): Finding[] {
   const at = pageName(now, p);
   if (p.blank && old?.blank !== true && (known || now.pages.length <= SHORT)) return [{ key: `blank ${at}`, at, seen: "it is empty", fix: "Take the page out, or say in your reply why it is empty", rank: 2 }];
-  if (old !== undefined && wordsOn(old) !== "" && !SCANS.has(old.text) && SCANS.has(p.text) && !p.blank)
+  if (old !== undefined && wordsOn(old) !== "" && !SCANS.has(old.text) && SCANS.has(p.text) && !p.blank && drawnSince(old, p))
     return [{ key: `picture ${at}`, at, seen: "its words are a picture now, which nobody can search, copy or have read out", fix: "Write the page's words as text, not as a drawing of them", rank: 1 }];
   return [];
 }
 
-/** Signatures that held and are broken by what was written after them. */
+/** Signatures that held and are broken by what was written after them; the key that lets a form be saved in Adobe Reader is nobody's. */
 const broken = (was: PdfModel | null, now: PdfModel): Finding[] =>
   now.signatures.flatMap((s): Finding[] => {
     const held = was?.signatures.find((o) => o.field === s.field);
-    if (s.digest !== "broken" || (was !== null && held?.digest === "broken")) return [];
+    if (s.kind === "usage_rights" || s.digest !== "broken" || (was !== null && held?.digest === "broken")) return [];
     return [{ key: `signature ${s.field ?? ""}`, at: "the file", seen: `the signature${s.signer === null ? "" : ` of ${s.signer}`} no longer holds, as the file was written again under it`, fix: "Add to the signed file without writing it anew, or have it signed again", rank: 1 }];
   });
 
