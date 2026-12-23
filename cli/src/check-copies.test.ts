@@ -136,6 +136,9 @@ describe("a request's documents, held against their copies when its turn ends", 
     request();
     write(file, FIRST + DOGS + LAST);
     expect(stop()).toEqual(QUIET);
+    request();
+    write(file, FIRST + DOGS + LAST, "");
+    expect(stop("I took the old header out.")).toEqual(QUIET);
   }, SLOW);
 
   it("are not held for words that say openly what is not known, where the reply names them, and are never asked for made-up ones", async () => {
