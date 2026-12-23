@@ -47,11 +47,15 @@ async function drawnIn(dir: string, bytes: Uint8Array, env: NodeJS.ProcessEnv, l
   return { p, by, laid: { pages, lines, placing: placed(pages, lines, marginLines(p.folder)) } };
 }
 
+/** More words than this are a clause that a heading's style numbers, and no heading. */
+const HEADING = 14;
+const isClause = (n: PageNote, { lines }: Laid): boolean => n.key.startsWith("heading ") && (lines.find((l) => n.key.endsWith(`{${l.anchor}}`))?.draws.words.length ?? 0) > HEADING;
+
 /** A last page of a few lines that a heading starts is a part of its own, and none that ran over. */
 const startsPart = (n: PageNote, { lines, placing }: Laid): boolean => isFew(n) && lines[placing.ends[n.page - 2]?.next ?? -1]?.heading !== undefined;
 
 const notesOf = (laid: Laid): PageNote[] => {
-  const kept = saveNotes(laid).filter((n) => !isFull(n) && !startsPart(n, laid));
+  const kept = saveNotes(laid).filter((n) => !isFull(n) && !startsPart(n, laid) && !isClause(n, laid));
   // A table named at the foot of the page before takes its empty rows along: they are not to be taken out.
   const ruled = ruledEnd(laid).filter((r) => !kept.some((n) => n.page === r.page - 1));
   return [...emptyPages(laid), ...ruled, ...emptyColumn(laid), ...kept];
