@@ -6,7 +6,7 @@ export { calcOf, formatOf, type CalcRead } from "./actions.ts";
 export { matchLabel, shapeLabel, wordsOf } from "./label-text.ts";
 export { findLabel } from "./labels.ts";
 export { readForm } from "./read.ts";
-export { opsOf, PAINTS, parseDa } from "./widgets.ts";
+export { blankOnStates, onStatesOf, opsOf, PAINTS, parseDa } from "./widgets.ts";
 export type { XfaBindingRead, XfaTemplateField } from "./xfa/bind.ts";
 export { NO_TEMPLATE_FIELD, readXfa, type XfaField, type XfaRead } from "./xfa/layer.ts";
 export { xfaSources, type XfaPacket, type XfaSources } from "./xfa/packets.ts";

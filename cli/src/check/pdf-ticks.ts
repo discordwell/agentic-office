@@ -4,7 +4,7 @@
 // /NeedAppearances is drawn anew by some viewers, which then ask a group's answer for the name of the ticked button.
 import type { FieldModel, WidgetModel } from "@agentic-office/contracts";
 import { cut, fieldName, some, type Finding, type PdfRead } from "@agentic-office/service/ao/check";
-import { PAINTS, opsOf } from "@agentic-office/service/core/pdf/form";
+import { blankOnStates, onStatesOf, opsOf, PAINTS } from "@agentic-office/service/core/pdf/form";
 import { dictOf, refOf, type ObjectDoc } from "@agentic-office/service/core/pdf/objects";
 import { at, textString } from "@agentic-office/service/core/pdf/read";
 import type { PdfLook } from "./parts.ts";
@@ -46,6 +46,15 @@ function unlike({ doc, model }: PdfRead): Unlike[] {
   });
 }
 const wordsOf = (f: FieldModel, state: string): string => f.choices.find((c) => c.export.replace(/^\//u, "") === state)?.shown ?? state;
+/** A name as a script writes it: its bytes are UTF-8 where a form names its states by signs, as "☒". */
+const written = (name: string): string => {
+  const bytes = Uint8Array.from(name, (c) => c.charCodeAt(0));
+  try {
+    return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+  } catch {
+    return name;
+  }
+};
 const quoted = (t: string): string => `"${cut(t, 32)}"`;
 const keyOf = ({ field, shows }: Unlike): string => `${field.fullName} ${shows.join(" ")}`;
 
@@ -62,7 +71,7 @@ function noTick(bare: readonly Unlike[]): Finding[] {
       fix:
         names.length === 0
           ? `Give ${one ? "the box" : "each box"} a drawing of its tick (/AP), and set its state (/AS) to that drawing's name`
-          : `Set the value (/V) and the box's state (/AS) both to the name of the box's own drawing of a tick, here ${names.slice(0, 3).join(", ")}`,
+          : `Set the value (/V) and the box's state (/AS) both to the name of the box's own drawing of a tick, here ${names.slice(0, 3).map(written).join(", ")}`,
       rank: 1,
     },
   ];
@@ -89,13 +98,48 @@ function lostRedrawn({ doc, model }: PdfRead): Lost[] {
 function redrawn(lost: readonly Lost[]): Finding[] {
   if (lost.length === 0) return [];
   const one = lost.length === 1;
-  const names = [...new Set(lost.map((l) => `/${l.state}`))].slice(0, 2).join(" or ");
+  const names = [...new Set(lost.map((l) => `/${written(l.state)}`))].slice(0, 2).join(" or ");
   return [
     {
       key: `ticks redrawn ${lost.map((l) => `${l.field.fullName} ${l.state}`).join("|")}`,
       at: "the form",
       seen: `${one ? "the answer to" : `${lost.length} answers,`} ${some(lost.map((l) => quoted(fieldName(l.field))))}${one ? " shows" : ", show"} no dot in some viewers, those built on Poppler among them`,
       fix: `Set the value (/V) of ${one ? "the group" : "each group"} to the name of its ticked button, here ${names}, as a PDF name and not as a text string`,
+      rank: 1,
+    },
+  ];
+}
+
+/** A tick held under the name that the form as it was gives its empty box, beside another for the ticked one. */
+interface UnderEmpty {
+  readonly field: FieldModel;
+  readonly state: string;
+  readonly own: string;
+}
+
+/** The ticks that show in a drawing a script made anew: a form whose boxes have no Off but two names, for empty and for ticked, had the first of them taken for its tick. */
+function heldEmpty(was: PdfRead, now: PdfRead): UnderEmpty[] {
+  const had = new Map((was.model.form?.fields ?? []).map((f) => [f.fullName, f] as const));
+  return (now.model.form?.fields ?? []).flatMap((field): UnderEmpty[] => {
+    const [box, old] = [field.widgets[0], had.get(field.fullName)];
+    if (field.kind !== "checkbox" || field.widgets.length > 1 || box?.visible !== "yes") return [];
+    const [state, ref] = [shownBy(now.doc, box), old?.widgets[0]?.ref];
+    if (state === null || ref === undefined || (old !== undefined && heldBy(was.doc, old) === state) || !blankOnStates(was.doc, ref).includes(state)) return [];
+    const [own] = onStatesOf(was.doc, ref);
+    return own === undefined ? [] : [{ field, state, own }];
+  });
+}
+
+function emptySaid(all: readonly UnderEmpty[]): Finding[] {
+  const [first] = all;
+  if (first === undefined) return [];
+  const one = all.length === 1;
+  return [
+    {
+      key: `ticks under empty ${all.map((m) => m.field.fullName).join("|")}`,
+      at: "the form",
+      seen: `${some(all.map(({ field }) => quoted(fieldName(field))))} ${one ? "is" : "are"} ticked under the name /${written(first.state)}, which the form as it was gives its empty box, so where the answers are taken out of the file ${one ? "it reads" : "they read"} as not ticked`,
+      fix: `Tick ${one ? "it" : "them"} under /${written(first.own)}, the form's own name for a ticked box: value (/V), state (/AS) and the drawing of that name (/AP /N) as it was`,
       rank: 1,
     },
   ];
@@ -115,5 +159,5 @@ export function undrawnTicks({ was, now }: PdfLook): Finding[] {
   const lost = new Set((was === null ? [] : lostRedrawn(was)).map((l) => `${l.field.fullName} ${l.state}`));
   const other = new Set(found.map((u) => u.field.fullName));
   const gone = lostRedrawn(now).filter((l) => !other.has(l.field.fullName) && !lost.has(`${l.field.fullName} ${l.state}`));
-  return [...redrawn(gone), ...noTick(found.filter((u) => u.shows.length === 0)), ...found.filter((u) => u.shows.length > 0).map(otherTick)];
+  return [...emptySaid(was === null ? [] : heldEmpty(was, now)), ...redrawn(gone), ...noTick(found.filter((u) => u.shows.length === 0)), ...found.filter((u) => u.shows.length > 0).map(otherTick)];
 }

@@ -25,14 +25,14 @@ const BOX = "/Type /XObject /Sub#74ype /Form /BBox [0 0 12 12]";
 const LOOKS = [stream(BOX, "0 0 12 12 re S 2 2 m 10 10 l 2 10 m 10 2 l S"), stream(BOX, "0 0 12 12 re S")];
 
 /** A form of two tick boxes, each with what is written of its value and its state. */
-function ticks(tea: string, ferry: string, looks = "/AP << /N << /1 6 0 R /Off 7 0 R >> >>"): Uint8Array {
+function ticks(tea: string, ferry: string, looks = "/AP << /N << /1 6 0 R /Off 7 0 R >> >>", blank?: string): Uint8Array {
   const box = (name: string, y: number, set: string): string =>
     `<< /Type /Annot /Sub#74ype /Widget /P 3 0 R /FT /Btn /T (${name.toLowerCase()}) /F 4 /Re#63t [72 ${y - 2} 84 ${y + 10}] ${looks} ${set} >>`;
   return pdfBytes([
     "<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [8 0 R 9 0 R] >> >>",
     "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
     ...page(`${line(700, "Tea at the yard")}\n${line(670, "Ferry back")}`, "8 0 R 9 0 R"),
-    ...LOOKS,
+    ...(blank === undefined ? LOOKS : [LOOKS[0] ?? "", stream(BOX, blank)]),
     box("Tea", 700, tea),
     box("Ferry", 670, ferry),
   ]);
@@ -104,4 +104,16 @@ describe("ao check on the ticks of a PDF's form", () => {
       `- the form: "Day" holds a tick, and its box shows none in many viewers. Set the value (/V) and the box's state (/AS) both to the name of the box's own drawing of a tick, here /sat, /sun.`,
     ]);
   });
+});
+
+it("names a tick under the name that the form gives its empty box, as a script takes the first of a box's two names", async () => {
+  const [empty, marked] = [["7 0 R", "6 0 R"], ["6 0 R", "6 0 R"]];
+  const looks = ([no = "", yes = ""]: readonly string[]): string => `/AP << /N << /#E2#98#90 ${no} /#E2#98#92 ${yes} >> >>`;
+  const as = (state: string): string => `/V /${state} /AS /${state}`;
+  const bare = (tea: string, ferry: string, of: readonly string[]): Uint8Array => ticks(tea, ferry, looks(of), "0 0 m");
+  const old = bare(OFF, OFF, empty);
+  expect(await findings(bare(as("#E2#98#90"), OFF, marked), old)).toEqual([
+    `- the form: "Tea at the yard" is ticked under the name /☐, which the form as it was gives its empty box, so where the answers are taken out of the file it reads as not ticked. Tick it under /☒, the form's own name for a ticked box: value (/V), state (/AS) and the drawing of that name (/AP /N) as it was.`,
+  ]);
+  expect(await findings(bare(as("#E2#98#92"), OFF, empty), old)).toEqual([]);
 });
