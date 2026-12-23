@@ -24,7 +24,7 @@ function anchored(doc: OpenDocument, part: PartName, xml: string, home: string):
   // A chart is the model's to tell, a control's shape its control's.
   if (/<c:chart\b|<cx:chart\b/u.test(xml) || /macro="[^"]+"[^>]*>\s*<(?:\w+:)?nvSpPr>\s*<(?:\w+:)?cNvPr[^>]*hidden="1"/u.test(xml)) return null;
   if (/<(?:\w+:)?pic\b/u.test(xml)) {
-    const media = mediaSign(doc, partAt(doc, part, attr(xml, "r:embed")));
+    const media = mediaSign(doc, partAt(doc, part, attr(xml, "\\w+:embed")));
     return { ...thing, kind: "picture", same: media || attr(xml, "name"), words: attr(xml, "descr") };
   }
   const words = [...xml.matchAll(WORDS)].map((m) => decodeAttribute(m[1] ?? "")).join("").trim();

@@ -10,6 +10,7 @@ import { limitOf } from "./limit.ts";
 import { withPart } from "./testing/book-part.ts";
 import { bookFile } from "./testing/books.ts";
 import { notedPdf, sticky } from "./testing/noted-pdf.ts";
+import { pictureBook } from "./testing/printed-pictures.ts";
 import { boxOf, contentOf, smallDeck, titleOf } from "./testing/small-deck.ts";
 import { para } from "./testing/toc.ts";
 import { withComments, wordFile } from "./testing/word.ts";
@@ -151,4 +152,13 @@ it("names what is set otherwise in a deck, a letter and a PDF: a slide hidden, a
   const asked = sticky({ y: 604, by: "Aske Wrenby", text: "Is this summer time?" });
   expect(await changed(paper(asked), paper(sticky({ y: 604, by: "Aske Wrenby", text: "Add an hour." })))).toEqual(['the note "Is this summer time?" on page 1 is now "Add an hour."']);
   expect(await changed(paper(asked), paper(asked, sticky({ y: 604, by: "Till", text: "Yes, it is.", more: "/IRT {a0}" })))).toEqual(['the note "Is this summer time?" on page 1 is answered: "Yes, it is."']);
+});
+
+it("knows a workbook's picture by its bytes, whatever the drawing's writer calls its namespaces", async () => {
+  const book = (bytes: string): string => pictureBook("Swatches.xlsx", "Swatches", [{ name: "swatch.png", bytes: Buffer.from(bytes) }]);
+  const was = book("red ochre");
+  const drawing = "xl/drawings/drawing1.xml";
+  const anew = edited(edited(was, drawing, "xmlns:r=", `xmlns:rel="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:r=`), drawing, "r:embed=", "rel:embed=");
+  expect(await changed(was, anew)).toEqual([]);
+  expect(await changed(anew, book("yellow ochre"))).toEqual(['the picture "A swatch" at B3 on sheet "Swatches" is another picture now']);
 });

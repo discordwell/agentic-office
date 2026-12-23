@@ -21,6 +21,8 @@ const SAYS: Readonly<Partial<Record<ThingKind, (now: Thing) => string>>> = {
 
 /** Those that their own words name, whatever they are set to. */
 const NAMED: ReadonlySet<ThingKind> = new Set(["link", "name", "form field"]);
+/** Whether what it says is known: a picture whose bytes were not read goes by its name, which tells nothing of it. */
+const known = (t: Thing): boolean => (t.kind === "picture" ? /^\d+:\d+$/u.test(t.same) : t.kind !== "form field" || t.says !== undefined);
 /** What it says, less the slash that one program puts after an address and another leaves out. */
 const valueOf = (t: Thing): string => `${t.kind} ${(t.says ?? t.same).replace(/\/$/u, "")}`;
 /** By what a thing is known whatever it says: where it stands, and the words of one that has a value beside them. */
@@ -31,7 +33,7 @@ const unmoved = (t: string): string => t.replace(REFERENCE, "@");
 
 /** The things that stay and say something else now, a line each. One that stands elsewhere as it was is only moved. */
 function changedThings(was: Holding, now: Holding, shifted: boolean): string[] {
-  const [olds, news] = [was, now].map((h) => h.things.filter((t) => SAYS[t.kind] !== undefined && !(t.kind === "form field" && t.says === undefined)));
+  const [olds, news] = [was, now].map((h) => h.things.filter((t) => SAYS[t.kind] !== undefined && known(t)));
   if (olds === undefined || news === undefined) return [];
   const [had, has] = [olds, news].map((ts) => new Set(ts.map(valueOf)));
   const [left, put] = [Map.groupBy(olds.filter((t) => has?.has(valueOf(t)) !== true), placeOf), Map.groupBy(news.filter((t) => had?.has(valueOf(t)) !== true), placeOf)];
