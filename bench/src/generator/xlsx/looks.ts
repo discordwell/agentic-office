@@ -101,9 +101,9 @@ export class Looks {
       border === 0 ? "" : ' applyBorder="1"',
     ].join("");
     const align =
-      s.align === undefined && s.wrap !== true
+      s.align === undefined && s.vertical === undefined && s.wrap !== true
         ? ""
-        : `<alignment${s.align === undefined ? "" : ` horizontal="${s.align}"`}${s.wrap === true ? ' wrapText="1"' : ""}/>`;
+        : `<alignment${s.align === undefined ? "" : ` horizontal="${s.align}"`}${s.vertical === undefined ? "" : ` vertical="${s.vertical}"`}${s.wrap === true ? ' wrapText="1"' : ""}/>`;
     const head = `<xf numFmtId="${numFmt}" fontId="${font}" fillId="${fill}" borderId="${border}" xfId="0"${applies}`;
     return this.#xfs.of(align === "" ? `${head}/>` : `${head} applyAlignment="1">${align}</xf>`);
   }

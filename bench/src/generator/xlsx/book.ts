@@ -45,6 +45,8 @@ export interface XStyle {
   readonly border?: "thin" | "top" | "bottom";
   readonly align?: "left" | "center" | "right";
   readonly wrap?: boolean;
+  /** Where the text stands in a row higher than it; the foot where nothing is said. */
+  readonly vertical?: "top" | "center";
 }
 /** A conditional format's look beyond alert, good and bold: a fill and a font colour, RGB hex. */
 export interface XDxf {

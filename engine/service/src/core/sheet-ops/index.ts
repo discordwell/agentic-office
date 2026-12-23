@@ -15,6 +15,7 @@ export { coveredBy, type Covered } from "./chart-room.ts";
 export { storedAnew } from "./chart-caches.ts";
 export { drawnOver, type Drawn, type Span } from "./chart-reach.ts";
 export { lowTexts, type LowText } from "./low-rows.ts";
+export { splitRows, type SplitRow } from "./split-rows.ts";
 export { rangesOf } from "./tabs/copy.ts";
 export { figuresOf } from "./tabs/figures.ts";
 export { compareTexts } from "../calc/text-order.ts";
