@@ -6,6 +6,7 @@ import { today } from "../left-untrue.ts";
 import type { Limit } from "../limit.ts";
 import { aoPorts } from "../ports.ts";
 import { foundBy, once, type Finder, type Part, type PdfLook } from "./parts.ts";
+import { answeredBeside } from "./pdf-beside-fields.ts";
 import { contentsApart } from "./pdf-contents.ts";
 import { unshownParts } from "./pdf-cut-answers.ts";
 import { holesLeft } from "./pdf-holes.ts";
@@ -45,6 +46,7 @@ const unread = (why: string): Finding => ({
 /** The finders in files of their own, a line each. */
 const FINDERS: readonly Finder<PdfLook>[] = [
   undrawnTicks,
+  answeredBeside,
   pagesAskew,
   setOverPage,
   lostSigns,

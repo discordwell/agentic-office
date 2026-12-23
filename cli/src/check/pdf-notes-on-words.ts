@@ -16,8 +16,13 @@ const PART = 0.5;
 const signOf = ({ rect: r }: Note): Rect => ({ ...r, x1: r.x0 + SIGN, bottom: r.top + SIGN });
 const isSign = (n: Note): boolean => n.kind === "note" && !n.hidden && n.replyTo === null;
 
+export interface Word {
+  readonly text: string;
+  readonly rect: Note["rect"];
+}
+
 /** The words of a page's upright lines, each with its place. */
-function wordsOf(page: Page): { readonly text: string; readonly rect: Rect }[] {
+export function wordsOf(page: Page): Word[] {
   return page.lines
     .filter((l) => l.dir === 0 && !l.invisible && l.aslant !== true)
     .flatMap((l) => l.spans.flatMap((s) =>
