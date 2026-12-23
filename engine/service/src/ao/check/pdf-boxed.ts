@@ -22,17 +22,24 @@ export function paintsGround({ doc }: PdfRead, n: NoteModel): boolean {
 
 const keyOf = (n: NoteModel): string => `${n.kind} ${Math.round(n.rect.x0)} ${Math.round(n.rect.top)} ${Math.round(n.rect.x1)} ${Math.round(n.rect.bottom)}`;
 
-/** The words on each page that a note not there before hides. */
+/**
+ * The words on each page that a note not there before hides. Where most of the new boxes stand clear of all words, the
+ * others are notes laid badly and no corrections of what is under them.
+ */
 export function boxedFindings(was: PdfRead | null, now: PdfRead): Finding[] {
   const had = new Set((was?.model.notes ?? []).map(keyOf));
   const boxes = now.model.notes.filter((n) => !had.has(keyOf(n)) && paintsGround(now, n));
+  const hides = (p: PageModel, n: NoteModel): string[] => (n.page === p.key ? p.lines.map((l) => under(l, n.rect, true)).filter((t) => t.length > 1) : []);
+  const clear = boxes.filter((n) => now.model.pages.every((p) => hides(p, n).length === 0)).length;
+  const notes = clear > boxes.length - clear;
   return now.model.pages.flatMap((p: PageModel): Finding[] => {
-    const on = boxes.filter((n) => n.page === p.key);
-    const words = p.lines.flatMap((l) => on.map((n) => under(l, n.rect, true))).filter((t) => t.length > 1);
+    const words = boxes.flatMap((n) => hides(p, n));
     if (words.length === 0) return [];
     const at = pageName(now.model, p);
     const [lies, them] = words.length === 1 ? ["lies", "it"] : ["lie", "them"];
-    return [{ key: `under a note ${at}`, at, seen: `${some(words.map((t) => `"${cut(t, 32)}"`))} ${lies} under a filled box set on the page as a note: anyone can move it, or copy ${them} out`, fix: "Take the words themselves out of the page, and write the new ones in their place", rank: 1 }];
+    const seen = `${some(words.map((t) => `"${cut(t, 32)}"`))} ${lies} under a filled box set on the page as a note`;
+    if (notes) return [{ key: `under a note ${at}`, at, seen: `${seen}, which hides ${them}`, fix: `Move the box clear of ${them}, as the other new ones are`, rank: 1 }];
+    return [{ key: `under a note ${at}`, at, seen: `${seen}: anyone can move it, or copy ${them} out`, fix: "Take the words themselves out of the page, and write the new ones in their place", rank: 1 }];
   });
 }
 

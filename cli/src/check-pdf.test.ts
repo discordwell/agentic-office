@@ -95,6 +95,21 @@ describe("ao check on a PDF against the PDF as it was", () => {
     expect(await findings(noted(box("/Sub#74ype /Square /C [1 0 0]")), noted(""))).toEqual([]);
   });
 
+  it("has a note moved that hides words where the other new notes stand clear of all words", async () => {
+    const noted = (boxes: readonly string[]): Uint8Array =>
+      pdfBytes([
+        "<< /Type /Catalog /Pages 2 0 R >>",
+        "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+        `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F 5 0 R >> >> /Annots [${boxes.map((_, i) => `${6 + i} 0 R`).join(" ")}] >>`,
+        stream("", `${DAY}\n${FEE}`),
+        "<< /Type /Font /Sub#74ype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>",
+        ...boxes.map((at) => `<< /Type /An#6eot /Sub#74ype /Square /Re#63t [${at}] /F 4 /C [1 1 0.6] /IC [1 1 0.6] >>`),
+      ]);
+    expect(await findings(noted(["70 655 300 675", "320 655 420 675", "70 500 300 520"]), noted([]))).toEqual([
+      '- page 1: "The fee is 85 pounds a season." lies under a filled box set on the page as a note, which hides it. Move the box clear of it, as the other new ones are.',
+    ]);
+  });
+
   it("leaves words turned on their side or aslant, whose letters stand over one another in no reader's eyes", async () => {
     const tag = [turned(300, 300, 90, "Twelve pounds a dozen"), turned(150, 400, 30, "Fresh from the north quay"), words(170, 380, "Every morning")];
     expect(await findings(drawnPdf([[DAY, FEE, ...tag]]), LETTER)).toEqual([]);
