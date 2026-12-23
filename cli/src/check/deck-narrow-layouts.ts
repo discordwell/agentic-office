@@ -84,7 +84,7 @@ function narrowIn(deck: DeckModel): Finding[] {
       key: "layouts narrower than the slides",
       at: "the slide layouts",
       seen: `${seen}, as they are drawn for a slide ${was} in wide and the slides are ${is} in wide`,
-      fix: `Multiply the left edge and the width of each place on the slide master and its layouts by ${(deck.size.cx / width).toFixed(3)}${FORMS.some((f) => near(width, f * deck.size.cy)) ? `, or make the slides ${was} in wide` : ""}`,
+      fix: `Multiply by ${(deck.size.cx / width).toFixed(3)} the left edge and the width of each place that the slide master and its layouts set themselves (a:xfrm), as the others follow the master${FORMS.some((f) => near(width, f * deck.size.cy)) ? `, or make the slides ${was} in wide` : ""}`,
       rank: 1,
     },
   ];
