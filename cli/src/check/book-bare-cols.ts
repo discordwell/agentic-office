@@ -26,18 +26,23 @@ interface PutCols {
   readonly foot: number;
 }
 
-function putOn(was: WorkbookModel, old: SheetModel, sheet: SheetModel): PutCols[] {
+function putOn(was: WorkbookModel, old: SheetModel, now: WorkbookModel, sheet: SheetModel): PutCols[] {
   if (sheet.kind !== "worksheet") return [];
   const rows = rowsNow(old, sheet);
   const cols = colsNow(old, sheet, rows).now;
-  const stood = new Set(cols.values());
+  const from = new Map([...cols].map(([o, n]) => [n, o] as const));
   return regionsOf(old, was).flatMap((r): PutCols[] => {
     const heading = r.source === "form" || r.headerRow === null ? undefined : rows.now.get(r.headerRow);
-    const data = Array.from({ length: r.data.last - r.data.first + 1 }, (_, k) => rows.now.get(r.data.first + k)).flatMap((x) => x ?? []);
+    const stand = Array.from({ length: r.data.last - r.data.first + 1 }, (_, k) => rows.now.get(r.data.first + k)).flatMap((x) => x ?? []);
+    // A list that was to be filled in has its rows now.
+    const filled = stand.length < BESIDE && heading !== undefined ? regionsOf(sheet, now).find((n) => n.headerRow === heading)?.data : undefined;
+    const data = filled === undefined ? stand : Array.from({ length: filled.last - filled.first + 1 }, (_, k) => filled.first + k);
     const own = Array.from({ length: r.range.right - r.range.left + 1 }, (_, k) => cols.get(r.range.left + k)).flatMap((x) => x ?? []);
     if (heading === undefined || own.length < HEADINGS || data.length < BESIDE) return [];
     const holds = (row: number, col: number): boolean => { const c = sheet.cells.get(row, col); return c !== undefined && isFilled(c); };
-    const isNew = (col: number): boolean => !stood.has(col) && sheet.cols.get(col)?.hidden !== true && sheet.cells.get(heading, col)?.input.kind === "text" && data.filter((row) => holds(row, col)).length * 2 >= data.length;
+    /** Whether the list had something in this column: another one below it may have. */
+    const stood = (col: number | undefined): boolean => col !== undefined && Array.from({ length: r.range.bottom - r.range.top + 1 }, (_, k) => old.cells.get(r.range.top + k, col)).some((c) => c !== undefined && isFilled(c));
+    const isNew = (col: number): boolean => !stood(from.get(col)) && sheet.cols.get(col)?.hidden !== true && sheet.cells.get(heading, col)?.input.kind === "text" && data.filter((row) => holds(row, col)).length * 2 >= data.length;
     return own.flatMap((col): PutCols[] => {
       let last = col;
       while (isNew(last + 1)) last++;
@@ -93,5 +98,5 @@ function finding(model: WorkbookModel, put: PutCols): Finding[] {
 
 export function bareCols({ was, now }: BookLook): Finding[] {
   if (was === null) return [];
-  return [...sheetsNow(was.model, now.model)].flatMap(([old, sheet]) => putOn(was.model, old, sheet).flatMap((p) => finding(now.model, p)));
+  return [...sheetsNow(was.model, now.model)].flatMap(([old, sheet]) => putOn(was.model, old, now.model, sheet).flatMap((p) => finding(now.model, p)));
 }

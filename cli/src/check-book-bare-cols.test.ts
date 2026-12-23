@@ -55,3 +55,16 @@ it("says nothing of a note that stands beside the list, nor of a column out of s
   expect(await said(book((r) => fee(r, undefined), true), book())).toEqual([]);
   expect(await said(book((r) => (r === 1 ? { v: "Notes" } : r === 3 ? { v: "Wet" } : null)), book())).toEqual([]);
 });
+
+it("names it too beside a list that had only its first column to be filled in, over another that uses the same column", async () => {
+  const orders = (isDone: boolean): string => {
+    const s = new XSheet("Orders");
+    const heads = ["Mill", "Loads", "Came to", "Least"].map((v) => ({ v, s: HEAD }));
+    s.line(1, 1, isDone ? [...heads, { v: "Day" }] : heads);
+    ["Weir", "Chapel", "Upper"].forEach((v, k) => s.line(k + 2, 1, isDone ? [{ v }, { v: 4 + k }, { v: 210 }, { v: 150 }, { v: "Tuesday" }] : [{ v }]));
+    s.line(8, 1, ["Mill", "Field", "Load", "Bales", "Weight"].map((v) => ({ v, s: HEAD })));
+    if (isDone) s.line(9, 1, [{ v: "Weir" }, { v: "Lower" }, { v: 1 }, { v: 40 }, { v: 600 }]);
+    return bookFile("Hay.xlsx", [s]);
+  };
+  expect(await said(orders(true), orders(false))).toEqual([expect.stringContaining('sheet "Orders", column E: new beside the list and not in the look of its other columns: its heading has no fill and is not bold.')]);
+});
