@@ -36,8 +36,12 @@ import { foundBy, once, type DeckLook, type Finder, type Part } from "./parts.ts
 import { unread } from "./say.ts";
 import { smallStartsInDeck } from "./small-starts.ts";
 
-/** Slides as a person counts them, for the folder's files that a text names by their lines. */
-const bySlide = (text: string): string => text.replace(/slides\/0*(\d+)-\w+\.md(?: lines? \d+)?/gu, "slide $1").replace(/deck\.md(?: lines? \d+)?/gu, "the deck");
+/** Slides as a person counts them, for the folder's files that a text names by their lines; rows of one slide, which only their lines told apart, by their place. */
+const bySlide = (text: string): string =>
+  text
+    .replace(/slides\/0*(\d+)-\w+\.md(?: lines? \d+)?/gu, "slide $1")
+    .replace(/deck\.md(?: lines? \d+)?/gu, "the deck")
+    .replace(/the rows from (slide \d+) to \1(?!\d)/gu, "the rows above it");
 
 /** The number each slide had, with the one it has now, of those that say something still of what they said. */
 const numbersNow = (was: DeckRead, now: DeckRead): ReadonlyMap<number, number> =>
