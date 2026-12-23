@@ -27,6 +27,14 @@ function signs(s: SheetModel): Map<number, string> {
   return out;
 }
 
+/** A row's sign without the number it starts with, "5.10" or "12", which a row put in above it changes; null where it starts with none, or no word is left. */
+function unnumbered(sign: string): string | null {
+  const rest = sign.replace(/^\d+:\d{1,3}(?:\.\d{1,3})*\.?\p{L}?\|/u, "");
+  return rest !== sign && /\p{L}{3}/u.test(rest) ? rest : null;
+}
+const withoutNumbers = (rows: ReadonlyMap<number, string>): Map<number, string> =>
+  new Map([...rows].flatMap(([r, sign]) => { const rest = unnumbered(sign); return rest === null ? [] : [[r, rest] as const]; }));
+
 /** The rows of a sheet whose words no other of its rows has, by them. */
 function alone(rows: ReadonlyMap<number, string>): Map<string, number | null> {
   const by = new Map<string, number | null>();
@@ -62,11 +70,19 @@ export function rowsNow(was: SheetModel, now: SheetModel): RowMap {
 function matchedRows(was: SheetModel, now: SheetModel): RowMap {
   const [old, own] = [signs(was), signs(now)];
   const [oldAlone, ownAlone] = [alone(old), alone(own)];
+  const [oldRest, ownRest] = [withoutNumbers(old), withoutNumbers(own)];
+  const [oldRestAlone, ownRestAlone] = [alone(oldRest), alone(ownRest)];
+  /** The one row that holds all this one held, or all but the number that it starts with. */
+  const like = (r: number, sign: string): number | null | undefined => {
+    if (oldAlone.get(sign) === r && ownAlone.has(sign)) return ownAlone.get(sign);
+    const rest = oldRest.get(r);
+    return rest !== undefined && oldRestAlone.get(rest) === r ? ownRestAlone.get(rest) : undefined;
+  };
   const out = new Map<number, number>();
   let last = 0;
   // Pairs that keep their order: a sorted sheet's rows are others, not moved ones.
   for (const [r, sign] of old) {
-    const to = stays(was, now, r) ? r : oldAlone.get(sign) === r ? ownAlone.get(sign) : undefined;
+    const to = stays(was, now, r) ? r : like(r, sign);
     if (to !== undefined && to !== null && to > last) {
       out.set(r, to);
       last = to;

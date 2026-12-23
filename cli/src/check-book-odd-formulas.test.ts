@@ -86,3 +86,23 @@ it("says nothing of numbers typed before that stand further down, as formulas pu
   const own = [310, 330, 350, 370, 390].map((v): XCell => ({ v }));
   expect(await said(typed([...[2, 3, 4, 5, 6].map(reads), ...own]), typed(own))).toEqual([]);
 });
+
+it("says nothing of a number typed in a new row where the list had typed ones among its formulas before", async () => {
+  const mixed = (rows: number): string => {
+    const s = new XSheet("Trays");
+    s.line(1, 1, [{ v: "Trays" }, { v: "Plants a tray" }, { v: "Plants" }]);
+    for (let r = 2; r < rows + 2; r++) s.line(r, 1, [{ v: r }, { v: 40 }, r === 4 || r > 9 ? { v: r * 40 + 5 } : reads(r)]);
+    return bookFile("Trays.xlsx", [s]);
+  };
+  expect(await said(mixed(9), mixed(8))).toEqual([]);
+});
+
+it("says nothing of a number typed in a row put in between, whose number the row that reckons there had before", async () => {
+  const steps = (names: readonly string[]): string => {
+    const s = new XSheet("Trays");
+    s.line(1, 1, [{ v: "No." }, { v: "Bed" }, { v: "Plants" }, { v: "Trays" }]);
+    names.forEach((name, k) => s.line(k + 2, 1, [{ v: `2.${k + 1}` }, { v: name }, name === "Leek" ? { v: 75 } : { v: 80, f: `D${k + 2}*40` }, { v: name === "Leek" ? "as they come" : 2 }]));
+    return bookFile("Trays.xlsx", [s]);
+  };
+  expect(await said(steps(["Kale", "Chard", "Leek", "Endive", "Sorrel"]), steps(["Kale", "Chard", "Endive", "Sorrel"]))).toEqual([]);
+});

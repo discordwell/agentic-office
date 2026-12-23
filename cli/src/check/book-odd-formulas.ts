@@ -98,12 +98,14 @@ function oddOn(model: WorkbookModel, sheet: SheetModel, old: SheetModel | undefi
     const sure = most.length >= FEW && rowsOf(like.form).length > 0 && rowsOf(like.form).every((n) => n === 0);
     /** What the column held before: a row that was put elsewhere brings what it had with it. */
     const inOld = new Set(old?.cells.rowNumbers().flatMap((r) => holds(old.cells.get(r, hadThere(like.cell)?.cell.at.col ?? like.cell.at.col)) ?? []));
+    /** Whether the column has typed numbers among its formulas that nobody put in now: which rows reckon is a person's choice there. */
+    const typedBefore = column.some((c) => c.at.row > first && c.at.row < last && formulaOf(c) === null && c.input.kind === "number" && was?.(c) !== undefined);
     /** How the cell of a row put to these reckons with another row than its own, or does not reckon; null where it does as they do. */
     const putOff = (cell: CellModel, now: Formula | null): Pick<Odd, "kind" | "by"> | null => {
       const before = was?.(cell);
       const had = formulaOf(before);
       if (!sure || (had !== null && had.form !== like.form) || inOld.has(holds(cell) ?? "") || isMarked(model, sheet, cell, most) || !feeds(model, sheet, like, cell.at.row)) return null;
-      if (now === null) return kept.has(like.form) && before === undefined && cell.input.kind === "number" ? { kind: "typed", by: 0 } : null;
+      if (now === null) return kept.has(like.form) && before === undefined && cell.input.kind === "number" && !typedBefore ? { kind: "typed", by: 0 } : null;
       const by = offBy(now.form, like.form);
       return by !== null ? { kind: "row", by } : partlyOff(now.form, like.form) ? { kind: "cells", by: 0 } : null;
     };
