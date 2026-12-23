@@ -1,6 +1,6 @@
 // ao check on a Word file a script wrote with Markdown's marks, a program's codes or its word for no value left in the
 // words; and nothing for a writer's own stars and brackets, a path, code set as code, a text about such marks, or what
-// the old file showed.
+// the old file showed. A mark of ao's own text of the file that stands as words is named too.
 import { afterEach, expect, it } from "vitest";
 import { runAo } from "./cli.ts";
 import { copied, removeCopies } from "./testing/files.ts";
@@ -43,4 +43,15 @@ it("says nothing of a writer's own marks, a path, or a text about them", async (
   expect(await findings(file("Depth 2.4 m** at low tide", "** Read at noon.", "#1 berth is free", "The file is in D:\\boats\\new\\notes.", "Fees [see part 3] (in euro)", "Its __main__ stays as it is."))).toEqual([]);
   expect(await findings(wordFile("Berths.docx", cells("Allergies", "None")))).toEqual([]);
   expect(await findings(file("In Markdown, **words** are bold.", "## makes a heading."))).toEqual([]);
+});
+
+it("names a mark of ao's own that stands as words, and four stars left of bold words", async () => {
+  const was = file("The boats moor by the stern.");
+  expect(await findings(file("[Title] The orchard in May", "Signed, Ines Ode****", "The boats moor by the stern."), was)).toEqual([
+    '- the text: marks of ao\'s for a line\'s style or look stand in the words: "[Title] The orchard in May". Give the line that style or look, and take the mark out.',
+    '- the text: marks for bold words that are gone stand in the words: "Ode****". Take them out.',
+  ]);
+  // A form's own brackets, a house's stars and a word with letters hidden.
+  expect(await findings(file("[Title] First name", "[Surname] As in the passport", "We stay at the Hotel Alba****", "Well, d****", "The boats moor by the stern."), was)).toEqual([]);
+  expect(await findings(file("[Title] The orchard in June"), file("[Title] The orchard in May"))).toEqual([]);
 });

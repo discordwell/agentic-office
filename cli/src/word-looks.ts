@@ -17,7 +17,7 @@ const CELL = /((?:^|\} |^ +| )\| )\[([^\]^][^\]]*)\](?= )/gu;
 const ROW = /^ *(?:\{[0-9a-z]{6}\} )?\| /u;
 
 /** The names the document's styles go by, in small letters: those styles.md lists and every word of a [ ] laid out. */
-function styleNames(base: ReadonlyMap<string, string>): ReadonlySet<string> {
+export function styleNames(base: ReadonlyMap<string, string>): ReadonlySet<string> {
   const names = [...base].flatMap(([path, text]) => [
     ...[...text.matchAll(/\[([^\]\n]+)\]/gu)].flatMap(([, words = ""]) => words.split(" · ")),
     ...(path === "styles.md" ? [...text.matchAll(/^\S.*? {2,}([^·\n]+?) · /gmu)].map(([, name = ""]) => name) : []),

@@ -1,8 +1,8 @@
 // What a script's source leaves in a text: Markdown's marks, "**Bring a rope**" or "## Fees", the codes of a program,
 // "Pier A\nPier B" or "Larch &amp; Lowe", the way a program writes a value out for itself, "['Larch', 'Lowe']" or
 // "datetime.date(2026, 1, 5)", and its word for no value, "nan", in a cell. "None" and "**" beside a figure are a
-// writer's own.
-export type MarkupKind = "markdown" | "codes" | "values" | "empty";
+// writer's own. So does the mark ao's own text of a Word file starts a line with, "[Title] The year" (word-markup.ts).
+export type MarkupKind = "markdown" | "codes" | "values" | "empty" | "emptied" | "style";
 export interface Markup {
   readonly kind: MarkupKind;
   /** The words that show it. */
@@ -18,6 +18,10 @@ const MARKDOWN = [
   /^```.*/gu,
   /(?<!!)\[[^\]]{1,80}\]\(https?:\/\/[^)\s]+\)/gu,
 ];
+/** What is left behind a word where bold words were taken out from between their marks. */
+const EMPTIED = /\S*\p{L}{3}[.,;:!?)]?\*{4}(?![*\p{L}\p{N}])/gu;
+/** Four stars are a house's own, and three or five beside them make them a count. */
+const STARRED = /hotel|\bstars?\b|\bsterne?\b|\blodge\b|\bresort\b|(?<!\*)\*{3}(?:\*\*)?(?!\*)/iu;
 const CODES = [
   /[^\s\\]*[\p{L}\p{N}.,;)]\\n(?=[\p{Lu}\p{N}•*-])[^\s\\]*/gu,
   /\S*&(?:amp|lt|gt|nbsp|quot|apos|ndash|mdash|#\d{2,5}|#x[0-9a-f]{2,5});\S*/giu,
@@ -51,6 +55,7 @@ export function markupOf(text: string, cell: boolean): Markup[] {
   const of = (kind: MarkupKind, words: readonly string[]): Markup[] => words.map((w) => ({ kind, words: w }));
   return [
     ...of("markdown", shown(text, MARKDOWN)),
+    ...of("emptied", STARRED.test(text) ? [] : shown(text, [EMPTIED])),
     ...of("codes", PATH.test(text) ? [] : shown(text, CODES)),
     ...of("values", shown(text, VALUES)),
     ...of("empty", cell && NO_VALUE.test(text) ? [text] : []),

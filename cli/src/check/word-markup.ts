@@ -10,6 +10,8 @@ export const MENDS: Readonly<Record<MarkupKind, string>> = {
   codes: 'Write what each stands for, a new line for \\n, "&" for &amp;',
   values: "Write what a reader would, the items of a list without its brackets and quotes, a day as a date",
   empty: "Write the value there, or leave the cell empty",
+  emptied: "Take them out",
+  style: "Give the line that style or look, and take the mark out",
 };
 /** What stands in the words where one is left. */
 export const LEFT: Readonly<Record<MarkupKind, string>> = {
@@ -17,6 +19,8 @@ export const LEFT: Readonly<Record<MarkupKind, string>> = {
   codes: "a program's codes",
   values: "values as a program writes them",
   empty: "a program's word for no value",
+  emptied: "marks for bold words that are gone",
+  style: "marks of ao's for a line's style or look",
 };
 const seenIn = (kind: MarkupKind, named: string, n: number): string =>
   kind === "empty" ? `${n === 1 ? "a cell shows" : `${n} cells show`} ${named}, ${LEFT[kind]}` : `${LEFT[kind]} stand in the words: ${named}`;
@@ -28,8 +32,11 @@ export function namedMarkup(all: readonly Markup[]): string {
 }
 
 export function markupFindings(at: WordLook): Finding[] {
-  const had = new Set(at.was === null ? [] : markupIn(at.was).map((m) => m.words));
-  const now = markupIn(at.now).filter((m) => !had.has(m.words));
+  const was = at.was === null ? [] : markupIn(at.was);
+  const had = new Set(was.map((m) => m.words));
+  // A template's own line of such a mark goes on with other words.
+  const isOwn = (m: Markup): boolean => had.has(m.words) || (m.kind === "style" && was.some((x) => x.kind === "style"));
+  const now = markupIn(at.now).filter((m) => !isOwn(m));
   return [...Map.groupBy(now, (m) => m.kind)].map(([kind, all]) => ({
     key: `markup ${kind}`,
     at: "the text",
