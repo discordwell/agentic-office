@@ -19,6 +19,7 @@ import { tableFoot } from "./deck-low-rows.ts";
 import { narrowLayouts } from "./deck-narrow-layouts.ts";
 import { nextTold } from "./deck-next-told.ts";
 import { deckSaid as faultSaid, type Named } from "./deck-said.ts";
+import { flatPlaces } from "./deck-flat-places.ts";
 import { scaledTwice } from "./deck-scaled-twice.ts";
 import { readOf, SHOWN } from "./deck-shown.ts";
 import { twoMarks } from "./deck-two-marks.ts";
@@ -60,7 +61,7 @@ function ownNow(old: Uint8Array, bytes: Uint8Array, found: readonly Finding[]): 
 }
 
 /** The finders in files of their own, a line each. */
-const FINDERS: readonly Finder<DeckLook>[] = [...SHOWN, narrowLayouts, scaledTwice, twoMarks, hanging, deckCharts, wordsLost, nextTold];
+const FINDERS: readonly Finder<DeckLook>[] = [...SHOWN, narrowLayouts, scaledTwice, flatPlaces, twoMarks, hanging, deckCharts, wordsLost, nextTold];
 
 /** The faults a laid-out deck shows, less the places that it leaves empty as the deck it was, or one that was given, does. */
 function shownFaults(shown: DeckLaid, was: DeckRead | null, env: NodeJS.ProcessEnv): Finding[] {
