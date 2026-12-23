@@ -1,0 +1,47 @@
+// ao check names, once a slide, the arrows that a slide drawn anew leads from shape to shape and joins to neither,
+// where the deck joins its arrows: they look right until somebody moves a shape. Nothing of a deck whose arrows were
+// never joined, nor of a line that ends beside the shapes.
+import { afterEach, expect, it } from "vitest";
+import { type GPiece, type GSlide } from "@agentic-office/bench/generator/pptx";
+import { runAo } from "./cli.ts";
+import { removeCopies, written } from "./testing/files.ts";
+import { joined, step } from "./testing/flow-chart.ts";
+import { smallDeck, titleOf } from "./testing/small-deck.ts";
+
+afterEach(removeCopies);
+
+/** What ao check says of arrows in `now`, against `old` where there is one. */
+async function findings(now: readonly GSlide[], old?: readonly GSlide[]): Promise<string[]> {
+  const deck = (name: string, slides: readonly GSlide[]): string => written(name, smallDeck("Dye works", slides));
+  const against = old === undefined ? [] : ["--against", deck("Dye works, as it was.pptx", old)];
+  const { text } = await runAo(["check", deck("Dye works.pptx", now), ...against], { PATH: "" });
+  return text.split("\n").filter((l) => l.startsWith("- ") && l.includes("joined to"));
+}
+
+const STEPS = [step("Steep", 1, 3), step("Rinse", 4, 3), step("Wring", 7, 3), step("Hang", 10, 3)];
+/** The steps with an arrow between each two: joined to them, or drawn from side to side alone, `off` in below them. */
+const chart = (glued: boolean, { count = 4, off = 0 } = {}): GSlide => ({
+  layout: "Title Only",
+  pieces: [
+    titleOf("From vat to line"),
+    ...STEPS.slice(0, count),
+    ...["Steep", "Rinse", "Wring"].slice(0, count - 1).map((from, k): GPiece => joined(glued ? from : undefined, glued ? ["Rinse", "Wring", "Hang"][k] : undefined, [2.6 + 3 * k, 3.4 + off, 1.4, 0])),
+  ],
+});
+const plain: GSlide = { layout: "Title Only", pieces: [titleOf("What the vats hold")] };
+
+it("names the arrows of a slide drawn anew that are joined to no shape, where the old ones were", async () => {
+  const [said, ...rest] = await findings([chart(false)], [chart(true, { count: 3 })]);
+  expect(rest).toEqual([]);
+  expect(said).toMatch(/^- slide 1 "From vat to line": 3 (?:arrows|lines) from one shape to another are joined to neither, where those of the deck as it was were joined to theirs: once somebody moves a shape, they stay behind\. Join each to the two shapes it stands at \(python-pptx: begin_connect\(shape, side\)/u);
+  expect(await findings([chart(true)], [chart(true, { count: 3 })])).toEqual([]);
+});
+
+it("names them on one slide where the deck's other slides join theirs, with no old deck known", async () => {
+  expect(await findings([chart(true), plain, chart(false, { count: 2 })])).toEqual([expect.stringMatching(/^- slide 3 .*: (?:an arrow|a line) from one shape to another is joined to neither, where the deck's other /u)]);
+});
+
+it("says nothing where the old deck's arrows were not joined either, or where a line ends beside the shapes", async () => {
+  expect(await findings([chart(false)], [chart(false, { count: 3 })])).toEqual([]);
+  expect(await findings([chart(false, { off: 0.2 })], [chart(true, { count: 3 })])).toEqual([]);
+});
