@@ -116,14 +116,16 @@ export function paraOf(n: Named, i: number): number {
   return p;
 }
 
-/** The text a paragraph shows between tokens `from` and `to`: its w:t, a w:tab as ⇥. */
+/** What a run's elements other than its text show. */
+const SHOWN: Readonly<Record<string, string>> = { "w:tab": "⇥", "w:noBreakHyphen": "\u2011", "w:softHyphen": "\u00AD" };
+
+/** The text a paragraph shows between tokens `from` and `to`: its w:t, a w:tab as ⇥, a hyphen of its own mark. */
 export function textBetween(n: Named, from: number, to: number): string {
   let out = "";
   for (let i = from; i < to; i++) {
     if (n.t.kind[i] !== TOKEN.start && n.t.kind[i] !== TOKEN.empty) continue;
     if (n.name[i] === "w:t" && !deleted(n, i)) out += textContent(n.t, i);
-    else if (n.name[i] === "w:tab" && n.name[n.t.parent[i] ?? -1] === "w:r" && !deleted(n, i))
-      out += "⇥";
+    else if (n.name[n.t.parent[i] ?? -1] === "w:r" && !deleted(n, i)) out += SHOWN[n.name[i] ?? ""] ?? "";
   }
   return out;
 }
