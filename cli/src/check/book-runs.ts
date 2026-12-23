@@ -19,10 +19,11 @@ const a1 = ({ row, col }: Pick<CellAt, "row" | "col">): string => formatA1({ top
 /** Whether a text alone makes the sheet print more pages across than its values take. */
 export const runsWide = (l: Laid): boolean => both(l, (e) => e.spill !== null && e.across.length > e.bare.wide);
 
-/** The percent under which a print is hard to read. */
-export const READS = 70;
+/** The percent under which a print is hard to read, and how many times larger the sheet would print without the text that shrinks it. */
+export const SMALL = 60;
+const LARGER = 1.4;
 /** Whether a text alone shrinks a sheet that is set to print one page wide to a size that is hard to read. */
-export const runsSmall = (l: Laid): boolean => both(l, (e) => e.spill !== null && e.across.length === 1 && e.scale < READS && e.bare.scale >= READS);
+export const runsSmall = (l: Laid): boolean => both(l, (e) => e.spill !== null && e.across.length === 1 && e.scale < SMALL && e.bare.scale >= e.scale * LARGER);
 
 /** "row 22 45": the height in points that shows a text wrapped over the columns from its own to `last`. */
 function heightOver(model: WorkbookModel, sheet: SheetModel, at: CellAt, last: number): string[] {

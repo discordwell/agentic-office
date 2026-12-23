@@ -9,7 +9,10 @@ import type { CellModel, SheetModel, WorkbookModel } from "@agentic-office/servi
 import { columnLetters, formatA1, type Area, type CellAt } from "@agentic-office/types";
 import { isPicture } from "./book-laid.ts";
 import { listed } from "./book-places.ts";
-import { READS, running, wrapWithin } from "./book-runs.ts";
+import { running, wrapWithin } from "./book-runs.ts";
+
+/** The percent a print is brought to before a smaller one is taken. */
+const READS = 70;
 
 /** How a sheet is to print, and what is changed on it first. */
 export interface Cure {

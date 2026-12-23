@@ -17,7 +17,7 @@ import { cureOf, cutIn, type Cure } from "./book-cure.ts";
 import { across, both, facesKnown, isPicture, laid, type Laid } from "./book-laid.ts";
 import { listed } from "./book-places.ts";
 import { rowNamesFinding } from "./book-row-names.ts";
-import { READS, runFinding, runsSmall, runsWide } from "./book-runs.ts";
+import { runFinding, runsSmall, runsWide, SMALL } from "./book-runs.ts";
 import type { BookLook } from "./parts.ts";
 
 const ROWS = 1000;
@@ -179,7 +179,7 @@ export function printed({ was, now }: BookLook): Finding[] {
     return [{ l: laid(now, sheet), before: was === null || before === undefined || before.used === null ? null : laid(was, before) }];
   });
   const pages = each.map(({ l, before }) => pageOf(l, before));
-  const small = ({ l, before }: (typeof each)[number]): boolean => runsSmall(l) && (before === null || both(before, (e) => e.scale >= READS));
+  const small = ({ l, before }: (typeof each)[number]): boolean => runsSmall(l) && (before === null || both(before, (e) => e.scale >= SMALL));
   const more = ({ l, before }: (typeof each)[number]): boolean => runsWide(l) && (before === null ? textAlone(l) : both(l, (e) => e.across.length > before.mac.across.length));
   const runs = each.filter((x, k) => pages[k]?.parted == null && (small(x) || more(x)));
   const beyond = each.filter((e, k) => e.before === null && pages[k]?.parted == null && !runs.includes(e));
