@@ -29,7 +29,7 @@ export { wordRead, type WordRead } from "./word-read.ts";
 export { reworded, type Signed } from "./signed.ts";
 export { wordStops } from "./word-opens.ts";
 export { recordsAnew } from "./word-refused.ts";
-export { headingText, pagedContents, type PagedContents, type PagedEntry } from "./word-contents.ts";
+export { pagedContents, type PagedContents, type PagedEntry } from "./word-contents.ts";
 export { isTold } from "./told.ts";
 export { untrueFindings, cut, listed, some, type Finding } from "./things.ts";
 export { unseenWords, type Unseen } from "./word-unseen.ts";

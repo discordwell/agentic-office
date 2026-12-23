@@ -43,6 +43,13 @@ describe("ao check on a Word file's pages", () => {
     expect(await findings(file(guessed), file(guessed), drawn(guessed))).toEqual([]);
   });
 
+  it("tells headings of the same words in a contents list apart by their numbers", async () => {
+    const heads = ["1 Water", "2 Gates", "2.1 Water"];
+    const listed = heads.map((h, k) => [1, h, String(k + 2)] as const);
+    const now = withTocStyles(lettings(toc(listed) + heads.map((h) => PAGE_BREAK + para(h, "Heading1") + para("Terms of it.")).join("")));
+    expect(await findings(now, lettings(para("Terms.")), [listed.map(([, h, n]) => `${h} ${n}`), ...heads.map((h) => [h, "Terms of it."])])).toEqual([]);
+  });
+
   it("names a word that a column cuts in two on the drawn page, and not two words of the file under each other", async () => {
     const cell = (text: string): string => `<w:tc><w:tcPr><w:tcW w:w="900" w:type="dxa"/></w:tcPr>${para(text)}</w:tc>`;
     const rota = (...names: string[]): string =>

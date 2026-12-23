@@ -173,7 +173,6 @@ export function contentsFindings(was: WordRead | null, now: WordRead): Finding[]
 /** An entry with the words of its heading as they compare, and the page it gives. */
 export interface PagedEntry {
   readonly words: string;
-  readonly text: string;
   readonly page: number;
 }
 /** A file's lists of contents whose pages a layout can weigh, and whether its page numbers start anew somewhere. */
@@ -184,6 +183,6 @@ export interface PagedContents {
 }
 export function pagedContents(doc: OpenDocument): PagedContents {
   const r = wordRead(doc);
-  const paged = ({ words, page }: Entry): PagedEntry => ({ words, page, text: headingText(words) });
+  const paged = ({ words, page }: Entry): PagedEntry => ({ words, page });
   return { restarts: restarts(r), lists: listsOf(r).map((l) => (wrongPages(r, l) === null ? l.filter((e) => e.strange !== true).map(paged) : [])) };
 }
