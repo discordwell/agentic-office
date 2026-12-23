@@ -45,7 +45,8 @@ function oddOn({ was, now }: BookLook): { readonly sheet: SheetModel; readonly o
     const twin = old === undefined ? null : oldOf(old, sheet);
     const isNew = (c: CellModel): boolean => {
       const stood = twin?.(c);
-      return stood === undefined || was === null || !isProgram(codeOf(was.model, stood));
+      // A text that a change made a day of is named by itself (book-number-form.ts).
+      return stood === undefined || was === null || (stood.input.kind !== "text" && !isProgram(codeOf(was.model, stood)));
     };
     const block = blocksOf(sheet);
     const odd = [...Map.groupBy(days, (c) => `${c.at.col} ${block(c.at.row)[0]}`).values()].flatMap((all) => oddIn(now.model, all, isNew));
