@@ -40,7 +40,8 @@ interface Sized {
 const bodiesOf = (p: PieceModel): { readonly body: TextBody; readonly cell?: readonly [number, number] }[] =>
   p.table !== null ? p.table.rows.flatMap((r, i) => r.cells.map((c, j) => ({ body: c.text, cell: [i, j] as const }))) : p.text === null ? [] : [{ body: p.text }];
 
-function sizeOf(deck: DeckModel, s: SlideModel, path: readonly number[], p: PieceModel): number | null {
+/** The size most of the letters of a piece have, in points, before any shrink; null for a piece without words. */
+export function sizeOf(deck: DeckModel, s: SlideModel, path: readonly number[], p: PieceModel): number | null {
   const letters = new Map<number, number>();
   for (const { body, cell } of bodiesOf(p))
     body.paragraphs.forEach((para, n) =>
