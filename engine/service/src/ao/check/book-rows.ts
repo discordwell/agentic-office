@@ -49,11 +49,61 @@ export interface RowMap {
   readonly moved: boolean;
 }
 
-/** Whether a row still stands on its own number, with all it held and maybe more: a form's line that was filled in. */
-function stays(was: SheetModel, now: SheetModel, r: number): boolean {
+/** Whether a row stands on the number `to`, its own unless given, with all it held and maybe more: a form's line that was filled in. */
+function stays(was: SheetModel, now: SheetModel, r: number, to = r): boolean {
   const cells = was.cells.row(r).filter((c) => signOf(c) !== "");
-  const is = (c: CellModel): CellModel | undefined => now.cells.get(r, c.at.col);
+  const is = (c: CellModel): CellModel | undefined => now.cells.get(to, c.at.col);
   return cells.some((c) => signOf(c) !== "=") && cells.every((c) => signOf(is(c) ?? c) === signOf(c) && is(c) !== undefined);
+}
+
+/** A cell's words or value stand in no more rows than this, for the row to be looked for by them. */
+const FEW = 20;
+
+/** The rows without a like one that stand elsewhere between those with one, with more than they held: each with the one row that holds it all. */
+function movedAndGrown(was: SheetModel, now: SheetModel, old: readonly number[], like: ReadonlyMap<number, number>): [number, number][] {
+  const columns = new Map<number, Map<string, number[]>>();
+  const rowsWith = (c: CellModel): readonly number[] => {
+    let by = columns.get(c.at.col);
+    if (by === undefined) {
+      by = new Map();
+      for (const r of now.cells.rowNumbers()) {
+        const cell = now.cells.get(r, c.at.col);
+        if (cell === undefined) continue;
+        const rows = by.get(signOf(cell));
+        if (rows === undefined) by.set(signOf(cell), [r]);
+        else if (rows.length <= FEW) rows.push(r);
+      }
+      columns.set(c.at.col, by);
+    }
+    return by.get(signOf(c)) ?? [];
+  };
+  /** The rows that may hold all this one did: those with a cell of its own that few rows have. */
+  const rowsLike = (r: number): readonly number[] => {
+    for (const c of was.cells.row(r)) {
+      if (signOf(c) === "" || signOf(c) === "=") continue;
+      const rows = rowsWith(c);
+      if (rows.length <= FEW) return rows.filter((n) => stays(was, now, r, n));
+    }
+    return [];
+  };
+  const below = new Map<number, number>();
+  let next = Infinity;
+  for (const r of old.toReversed()) {
+    below.set(r, next);
+    next = like.get(r) ?? next;
+  }
+  const out: [number, number][] = [];
+  let above = 0;
+  for (const r of old) {
+    const to = like.get(r);
+    if (to === undefined) {
+      const [one, ...others] = rowsLike(r).filter((n) => n > above && n < (below.get(r) ?? Infinity));
+      if (one === undefined || others.length > 0) continue;
+      out.push([r, one]);
+      above = one;
+    } else above = to;
+  }
+  return out;
 }
 
 // Kept by the two sheets, which never change once read: several checks of one workbook ask for the same two.
@@ -88,6 +138,7 @@ function matchedRows(was: SheetModel, now: SheetModel): RowMap {
       last = to;
     }
   }
+  for (const [r, to] of movedAndGrown(was, now, [...old.keys()], out)) out.set(r, to);
   const taken = new Set(out.values());
   let down = 0;
   for (const r of old.keys()) {

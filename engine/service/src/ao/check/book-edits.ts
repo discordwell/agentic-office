@@ -30,6 +30,9 @@ interface Gap {
   readonly after: number;
   readonly old: readonly number[];
   readonly now: readonly number[];
+  /** How much further down the row above stands now, and the last row that the gap now has. */
+  readonly down: number;
+  readonly last: number;
   /** Rows more there now than there were. */
   readonly more: number;
 }
@@ -41,7 +44,7 @@ function gaps(rows: RowMap, filled: ReadonlySet<number>): Gap[] {
     const more = to - to0 - (r - r0);
     if (more === 0) return [];
     const between = (from: number, end: number): number[] => Array.from({ length: Math.max(0, end - from - 1) }, (_, i) => from + i + 1);
-    return [{ after: r0, old: between(r0, r), now: between(to0, to).filter((n) => filled.has(n)), more }];
+    return [{ after: r0, old: between(r0, r), now: between(to0, to).filter((n) => filled.has(n)), down: to0 - r0, last: to - 1, more }];
   });
 }
 
@@ -75,6 +78,7 @@ export function editsOf(was: SheetModel | null, now: SheetModel, rows: RowMap, c
   const colWas = new Map([...cols.now].map(([c, to]) => [to, c] as const));
   const filled = new Set(now.cells.rowNumbers().filter((r) => now.cells.row(r).some((c) => heldBy(c) !== null)));
   const moves: SheetEdit[] = columnMoves(sheet, cols);
+  const before = new Map([...rows.now].map(([r, to]) => [to, r] as const));
   const put = new Set<number>();
   for (const g of gaps(rows, filled)) {
     if (g.more < 0) {
@@ -82,15 +86,17 @@ export function editsOf(was: SheetModel | null, now: SheetModel, rows: RowMap, c
       moves.push({ kind: "delete", sheet, axis: "rows", first, last: first - g.more - 1, from: NOWHERE });
       continue;
     }
-    const mine = g.now.slice(-g.more);
+    // The last that hold something are the rows put in, where they stand; the blank ones around them were there.
+    const first = Math.min(g.now.slice(-g.more)[0] ?? g.last, g.last - g.more + 1);
+    const mine = Array.from({ length: g.more }, (_, k) => first + k);
     mine.forEach((n) => put.add(n));
+    for (const n of g.now) if (n >= first + g.more) before.set(n, n - g.down - g.more);
     const values = mine.map((n) =>
       Object.fromEntries(now.cells.row(n).flatMap((c) => (heldBy(c) === null ? [] : [[columnLetters(c.at.col), heldBy(c)]]))),
     );
     const blank = { header: null, formula: null, numberFormat: null, from: NOWHERE };
-    moves.push({ kind: "insert", sheet, axis: "rows", after: g.old.at(-1) ?? g.after, count: g.more, values, ...blank });
+    moves.push({ kind: "insert", sheet, axis: "rows", after: first - 1 - g.down, count: g.more, values, ...blank });
   }
-  const before = new Map([...rows.now].map(([r, to]) => [to, r] as const));
   let shift = 0;
   const sets: SheetEdit[] = [];
   for (const n of now.cells.rowNumbers()) {

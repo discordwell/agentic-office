@@ -103,3 +103,24 @@ it("says of a long store's texts only a heading that is cut, of a short list eac
   expect(await findings(store(1200, "Remark of the hurdle maker"))).toEqual([expect.stringMatching(/"Palings", B1.*text cut off/u)]);
   expect(await findings(store(40))).toEqual([expect.stringMatching(/"Palings", B30.*text cut off/u)]);
 });
+
+/** Sheet "Palings": three hurdles and, under them, the lines given, each with its row; then a note two rows further down. */
+function putUnder(lines: readonly (readonly [row: number, name: string])[], note: number): string {
+  const s = new XSheet("Palings");
+  s.cols.push({ min: 1, max: 1, width: 16 }, { min: 2, max: 2, width: 12 });
+  s.line(1, 1, [{ v: "Hurdle" }, { v: "Dowels" }]);
+  for (const [k, name] of ["Wattle", "Hornbeam", "Dogwood"].entries()) s.line(k + 2, 1, [{ v: name }, { v: 12 + k }]);
+  for (const [row, name] of lines) s.line(row, 1, [{ v: name }, { v: row }]);
+  s.put(note, 1, { v: "Counted in March." });
+  return bookFile("Palings.xlsx", [s]);
+}
+
+it("names a label cut off in a row put in under a list, with the blank rows below it moved down", async () => {
+  const old = putUnder([], 6);
+  const cut = "Hazel, from the lower wood and the hedge";
+  const said = (row: number): RegExp => new RegExp(`^- sheet "Palings", A${row}: shows its text cut off by the next cell\\.`, "u");
+  expect(await findings(putUnder([[5, cut]], 7), old)).toEqual([expect.stringMatching(said(5))]);
+  expect(await findings(putUnder([[5, "Hazel"], [6, cut]], 8), old)).toEqual([expect.stringMatching(said(6))]);
+  expect(await findings(putUnder([[5, cut], [7, "Osier"]], 8), old)).toEqual([expect.stringMatching(said(5))]);
+  expect(await findings(putUnder([[5, "Osier"], [7, cut]], 8), old)).toEqual([expect.stringMatching(said(7))]);
+});
