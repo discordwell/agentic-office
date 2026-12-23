@@ -68,7 +68,7 @@ describe("ao check on a Word file against the file as it was", () => {
     const old = wordFileWithNotes("Lettings.docx", p(run("Rent is due at midwinter"), note, run(" each year.")), ["The day is 29 September."]);
     const now = wordFileWithNotes("Lettings.docx", para("Rent is due at midsummer each year."), ["The day is 29 September."]);
     expect(await findings(now, old)).toEqual([
-      '- the text: the footnote "The day is 29 September." in "Rent is due at midwinter each year." is gone.',
+      expect.stringMatching(/^- the file: the footnote "The day is 29 September\." in "Rent is due at midwinter each year\." is on no page now, and still in the file.* Put it back where it stood, or take it out/u),
     ]);
   });
 
