@@ -52,7 +52,7 @@ function columnsOf(part: Part, on: readonly Line[], known: (col: number) => bool
 
 /** A formula less which cells it reads, which move with the rows and columns that they stand in. */
 const shapeOf = (formula: string): string => formula.replace(/\$?\b[A-Z]{1,3}\$?\d{1,7}\b/gu, "@");
-const sameShape = (a: Cell | null | undefined, b: Cell | null | undefined): boolean => a?.formula != null && b?.formula != null && shapeOf(a.formula) === shapeOf(b.formula);
+export const sameShape = (a: Cell | null | undefined, b: Cell | null | undefined): boolean => a?.formula != null && b?.formula != null && shapeOf(a.formula) === shapeOf(b.formula);
 
 /** `shifted`: whether rows or columns of the file stand elsewhere, so that a formula that reads other cells may be as it was. */
 const HEX = /#([0-9A-F]{6})/iu;
@@ -142,7 +142,7 @@ const alone = (ls: readonly Line[]): ReadonlyMap<string, Line> =>
   new Map([...Map.groupBy(ls, (l) => l.text)].flatMap(([t, [l, ...more]]) => (l === undefined || more.length > 0 ? [] : [[t, l] as const])));
 
 /** The pairs with each line that stands elsewhere now word for word as itself: a list somebody sorted. */
-function withMoved(part: Part, was: Part, pairs: LinePairs): LinePairs {
+export function withMoved(part: Part, was: Part, pairs: LinePairs): LinePairs {
   const { to } = pairs;
   const [olds, news] = [alone(was.lines), alone(part.lines)];
   const moved = new Map([...olds].flatMap(([t, o]) => (news.has(t) && to.get(o) !== news.get(t) ? [[o, news.get(t) ?? o] as const] : [])));
@@ -156,7 +156,7 @@ function withMoved(part: Part, was: Part, pairs: LinePairs): LinePairs {
 }
 
 /** Whether a line that stays stands elsewhere than it did, or a column does. */
-function shiftedIn({ to, column }: LinePairs): boolean {
+export function shiftedIn({ to, column }: LinePairs): boolean {
   return [...to].some(([o, n]) => o.row !== n.row || [...(o.cells?.keys() ?? [])].some((c) => column(c) !== c));
 }
 
@@ -210,20 +210,20 @@ function changesOf<R>(kind: Lines<R>, a: R, b: R): { readonly all: Change[]; rea
 }
 
 /** What a row is about: its first cell with words that is not the one told of. */
-function labelOf(row: Line, col: number): string {
+export function labelOf(row: Line, col: number): string {
   for (const [k, c] of row.cells ?? []) if (k !== col && c.formula === null && /\p{L}/u.test(c.shown)) return c.shown;
   return "";
 }
 const isForm = (row: Line): boolean => row.row === null && row.heads.size === 0 && row.cells !== null && row.cells.size <= 2;
 /** "Amount of "Terrace"", 'C7 ("Terrace", Amount)'. */
-function cellName(row: Line, col: number, at: string): string {
+export function cellName(row: Line, col: number, at: string): string {
   const [label, head] = [labelOf(row, col), row.heads.get(col) ?? ""];
   if (isForm(row)) return quoted(label);
   const about = [...(label === "" ? [] : [quoted(label)]), ...(head === "" || head === label ? [] : [cut(head, 40)])].join(", ");
   if (at !== "") return about === "" ? at : `${at} (${about})`;
   return about === "" ? "a cell of a table" : `row ${about}`;
 }
-const shows = (c: Cell): string => {
+export const shows = (c: Cell): string => {
   if (c.formula === null) return /\p{L}/u.test(c.shown) ? quoted(c.shown) : cut(c.shown, QUOTE);
   return c.formula === c.shown ? cut(c.formula, QUOTE) : `${cut(c.shown, QUOTE)} (${cut(c.formula, QUOTE)})`;
 };

@@ -1,10 +1,12 @@
 // What the drafts of several people hold and the file they were joined into lacks: a change that one of them made alone.
+import { XSheet } from "@agentic-office/bench/generator/xlsx";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { droppedChanges } from "./check/dropped-changes.ts";
 import { bytesOf } from "./check/kinds.ts";
+import { bookFile } from "./testing/books.ts";
 import { removeCopies } from "./testing/files.ts";
 import { boxOf, smallDeck, titleOf } from "./testing/small-deck.ts";
 import { para } from "./testing/toc.ts";
@@ -47,6 +49,8 @@ const [mays, junes] = [drafted(RULES, MAY), drafted(RULES, JUNE)];
 const both = { ...MAY, ...JUNE };
 
 /** What is said of the file with the texts `joined`, where the files `given` lay there. */
+function dropped(joined: Texts, given: Readonly<Record<string, Texts>>): string[];
+function dropped<T>(joined: T, given: Readonly<Record<string, T>>, of: (texts: T) => Uint8Array, ext: string): string[];
 function dropped(joined: Texts, given: Readonly<Record<string, Texts>>, of: (texts: Texts) => Uint8Array = word, ext = "docx"): string[] {
   const put = (name: string, texts: Texts): string => {
     const at = join(root, `${name}.${ext}`);
@@ -74,8 +78,37 @@ describe("a file that two drafts of one text were joined into", () => {
   it("is told of a text that one of them put in, by what it follows", () => {
     const more = { ...DRAFTS, "Rules June": drafted(RULES, JUNE, { 5: "Boats are tied to the north post." }) };
     expect(dropped(drafted(RULES, both), more)).toEqual([
-      'the text: "Rules June.docx" puts in "Boats are tied to the north post." after "Fires are lit only in the ring by the pond.", and it is not here. Take the change over, or say in your reply why it is left out.',
+      'the text: "Rules June.docx" alone puts in "Boats are tied to the north post." after "Fires are lit only in the ring by the pond.", and it is not here. Take the change over, or say in your reply why it is left out.',
     ]);
+  });
+
+  it("is told of what one of them took out, a passage at a time", () => {
+    const out = { ...DRAFTS, "Rules June": junes.filter((_, i) => i !== 3 && i !== 4) };
+    const has = drafted(mays, JUNE);
+    expect(dropped(drafted(has, { 4: RULES[4] ?? "" }), { ...out, "Rules May": drafted(mays, { 4: RULES[4] ?? "" }) })).toEqual([
+      'the text: "Rules June.docx" alone takes out "The gate is locked at dusk, and the key hangs i…" and 1 more line beside it, and they stand here. Take the change over, or say in your reply why it is left out.',
+    ]);
+    expect(dropped(has.filter((_, i) => i !== 3 && i !== 4), out)).toEqual([]);
+  });
+
+  it("is told of nothing where another draft changed a part of the passage, or put a line into it", () => {
+    const [mine, out] = [drafted(mays, JUNE), { ...DRAFTS, "Rules June": junes.filter((_, i) => i !== 3 && i !== 4) }];
+    expect(dropped(mine, out)).toEqual([]);
+    const put = { ...out, "Rules May": drafted(mays, { 4: RULES[4] ?? "" }, { 3: "A second key lies at the inn." }) };
+    expect(dropped(drafted(put["Rules May"], { 1: JUNE[1], 9: JUNE[8] }), put)).toEqual([]);
+  });
+
+  it("needs no first text beside two drafts that record what they changed", () => {
+    const by = 'w:author="Ada Wrenfold" w:date="2027-02-01T09:00:00Z"';
+    const recorded = (instead: Readonly<Record<number, string>>): Uint8Array =>
+      bytesOf(wordFile("Rules.docx", RULES.map((t, i) => {
+        const now = instead[i];
+        return now === undefined ? para(t) : `<w:p><w:del w:id="${900 + i}" ${by}><w:r><w:delText xml:space="preserve">${t}</w:delText></w:r></w:del><w:ins w:id="${950 + i}" ${by}><w:r><w:t xml:space="preserve">${now}</w:t></w:r></w:ins></w:p>`;
+      }).join("")));
+    const given = { "Rules May": recorded(MAY), "Rules June": recorded(JUNE) };
+    const joined = (texts: Texts): Uint8Array => word(texts);
+    expect(dropped(joined(drafted(RULES, { ...both, 4: RULES[4] ?? "" })), given, (b) => b, "docx")).toEqual([expect.stringContaining('"Rules May.docx" changes "Dogs stay on the lead." to "Dogs stay on the lead, also in the lane."')]);
+    expect(dropped(joined(drafted(RULES, both)), given, (b) => b, "docx")).toEqual([]);
   });
 
   it("quotes long texts from where they part", () => {
@@ -108,5 +141,78 @@ describe("no such file", () => {
   it("is one that lay there joined already, and has a change taken out at a later request", () => {
     const joined = drafted(RULES, both);
     expect(dropped(drafted(joined, { 4: RULES[4] ?? "" }), { ...DRAFTS, Joined: joined })).toEqual([]);
+  });
+});
+
+type Row = readonly (string | number | null)[];
+interface Book {
+  readonly Costs: readonly Row[];
+  readonly Dates?: readonly Row[];
+  readonly Rates?: readonly Row[];
+}
+const COSTS: readonly Row[] = [
+  ["Item", "Supplier", "Amount", "Note"],
+  ["Signs", "Harbell", 64000, "quote of May"],
+  ["Cameras", "Opteron", 198000, null],
+  ["Planters", "Greenyard", 31500, null],
+  ["Leaflets", "In house", 12000, null],
+  ["Counts", "Tarn Data", 18500, "two years"],
+  ["Bollards", "Harbell", 22000, null],
+];
+const DATES: readonly Row[] = [["Step", "Date", "Who"], ["Signs up", "12 March", "Ada"], ["Cameras live", "2 April", "Ben"]];
+/** The costs with these cells, each by its row and column, a total under them, and rows taken out or put in. */
+function costs(cells: Readonly<Record<string, string | number | null>>, { without = [], more = [] }: { readonly without?: readonly string[]; readonly more?: readonly Row[] } = {}): readonly Row[] {
+  const rows = COSTS.map((row, r) => row.map((v, c) => (`${String(row[0])} ${COSTS[0]?.[c] ?? ""}` in cells && r > 0 ? (cells[`${String(row[0])} ${COSTS[0]?.[c] ?? ""}`] ?? null) : v)));
+  const [head, first, ...others] = rows.filter((row) => !without.includes(String(row[0])));
+  return [head ?? [], first ?? [], ...more, ...others];
+}
+function book({ Costs, Dates = DATES, ...more }: Book): Uint8Array {
+  const sheets = Object.entries<readonly Row[]>({ Costs, Dates, ...more }).map(([name, rows]) => {
+    const s = new XSheet(name);
+    rows.forEach((row, r) => { row.forEach((v, c) => { if (v !== null) s.put(r + 1, c + 1, { v }); }); });
+    if (name === "Costs") s.put(rows.length + 2, 3, { f: `SUM(C2:C${rows.length})`, v: 0 });
+    return s;
+  });
+  return bytesOf(bookFile("Costs.xlsx", sheets));
+}
+const ADA = { "Cameras Amount": 214000, "Cameras Note": "with the masts", "Bollards Amount": 19000 };
+const CEM = { "Signs Amount": 71500, "Leaflets Amount": 9500, "Counts Note": "three years" };
+
+describe("a workbook that two copies of one were joined into", () => {
+  const given = (ada: Book, cem: Book): Readonly<Record<string, Book>> => ({ Costs: { Costs: COSTS }, "Costs Ada": ada, "Costs Cem": cem });
+  const told = (joined: Book, ada: Book = { Costs: costs(ADA) }, cem: Book = { Costs: costs(CEM) }): string[] => dropped(joined, given(ada, cem), book, "xlsx").map((l) => l.replace(". Take the change over, or say in your reply why it is left out.", ""));
+
+  it("is told of a cell that one of them changed or filled in alone, by its place there", () => {
+    expect(told({ Costs: costs({ ...ADA, ...CEM, "Leaflets Amount": 12000, "Cameras Note": null }) })).toEqual([
+      'sheet "Costs", D3 ("Cameras", Note): "Costs Ada.xlsx" alone puts in "with the masts", and the cell is empty here',
+      'sheet "Costs", C5 ("Leaflets", Amount): "Costs Cem.xlsx" changes 12000 to 9500, which nobody else touched, and the old one stands here',
+    ]);
+    expect(told({ Costs: costs({ ...ADA, ...CEM }) })).toEqual([]);
+  });
+
+  it("knows a row by its name where others were put in or taken out above it", () => {
+    const [ada, cem] = [{ Costs: costs(ADA, { without: ["Planters"] }) }, { Costs: costs(CEM, { more: [["Lamps", "Lumenar", 8000, null]] }) }];
+    const both = { without: ["Planters"], more: [["Lamps", "Lumenar", 8000, null]] };
+    expect(told({ Costs: costs({ ...ADA, ...CEM }, both) }, ada, cem)).toEqual([]);
+    expect(told({ Costs: costs({ ...ADA, ...CEM, "Leaflets Amount": 12000 }, both) }, ada, cem)).toEqual([expect.stringContaining('C5 ("Leaflets", Amount): "Costs Cem.xlsx" changes 12000 to 9500')]);
+    expect(told({ Costs: costs({ ...ADA, ...CEM }) }, ada, cem)).toEqual([
+      'sheet "Costs": "Costs Ada.xlsx" alone takes out the row "Planters | Greenyard | 31500", and it stands here',
+      'sheet "Costs": "Costs Cem.xlsx" alone puts in the row "Lamps | Lumenar | 8000", and it is not here',
+    ]);
+  });
+
+  it("is told of nothing that both changed, or that one took out where the other changed it", () => {
+    const [ada, cem] = [{ Costs: costs({ ...ADA, "Signs Amount": 66000 }, { without: ["Counts"] }) }, { Costs: costs(CEM) }];
+    expect(told({ Costs: costs({ ...ADA, ...CEM, "Signs Amount": 64000 }) }, ada, cem)).toEqual([]);
+  });
+
+  it("is told of a sheet that one of them put in", () => {
+    const notes = (b: Book): Book => ({ ...b, Rates: [["Rate", "Per hour"], ["Fitter", 41], ["Driver", 33]] });
+    expect(told({ Costs: costs({ ...ADA, ...CEM }) }, undefined, notes({ Costs: costs(CEM) }))).toEqual(['the file: "Costs Cem.xlsx" alone puts in the sheet "Rates", and it is not here']);
+  });
+
+  it("is none where one copy alone is in it, or the first workbook is not there", () => {
+    expect(told({ Costs: costs({ ...ADA, "Leaflets Amount": 9500 }) })).toEqual([]);
+    expect(dropped({ Costs: costs({ ...ADA, ...CEM, "Leaflets Amount": 12000 }) }, { Ada: { Costs: costs(ADA) }, Cem: { Costs: costs(CEM) } }, book, "xlsx")).toEqual([]);
   });
 });

@@ -14,17 +14,27 @@ function kindsOf(things: string): ThingKind[] {
 }
 
 /** What else a person calls a kind. */
-const ALSO: Readonly<Partial<Record<ThingKind, string>>> = { picture: "|image|photo|logo", chart: "|graph", note: "|comment", comment: "|note" };
+const ALSO: Readonly<Partial<Record<ThingKind, string>>> = {
+  ...{ sheet: "|tab|worksheet", picture: "|image|photo|logo", chart: "|graph", diagram: "|smartart", note: "|comment", comment: "|note" },
+  ...{ "tracked change": "|suggestion|revision", "drop-down": "|dropdown", "colour rule": "|conditional format(?:ting)?" },
+};
 /** A kind as a reply would write it: `speaker notes` and `footnote` as "notes" and "note" too, one or several. */
-const named = (kind: ThingKind): RegExp =>
-  new RegExp(`\\b(?:${kind.replace(/^speaker /u, "").replace(/^(?:foot|end)(?=note)/u, "(?:foot|end)?").replace(/s$/u, "")}${ALSO[kind] ?? ""})(?:e?s)?\\b`, "iu");
+const nameOf = (kind: ThingKind): string => `(?:${kind.replace(/^speaker /u, "").replace(/^(?:foot|end)(?=note)/u, "(?:foot|end)?").replace(/s$/u, "")}${ALSO[kind] ?? ""})(?:e?s)?\\b`;
+const named = (kind: ThingKind): RegExp => new RegExp(`\\b${nameOf(kind)}`, "iu");
+/** Kinds that a reply speaks of as had or not; "has no page numbers" says nothing of a page. */
+const HAD: ReadonlySet<ThingKind> = new Set(["tracked change", "comment", "note", "speaker notes", "footnote", "endnote", "picture", "drop-down", "link", "macros"]);
+/** "The copy has no comments", "without the drop-downs". */
+const hasNone = (kind: ThingKind): RegExp => new RegExp(`\\b(?:(?:has|have|holds?|contains?|with) no|without(?: any| the)?) (?:\\w+ )?${nameOf(kind)}`, "iu");
 
 /** Whether `reply` says of each of these kinds that `did` was done with it, in a sentence that denies nothing. */
 function saysOf(kinds: readonly ThingKind[], did: RegExp, reply: string): boolean {
   const says = sentences(reply).filter((s) => did.test(s) && !NOT.test(s.replace(/no longer/giu, "")));
   return kinds.length > 0 && kinds.every((k) => says.some((s) => named(k).test(s)));
 }
-const saysGone = (things: string, reply: string): boolean => saysOf(kindsOf(things), WENT, reply);
+const saysGone = (things: string, reply: string): boolean => {
+  const kinds = kindsOf(things);
+  return kinds.length > 0 && kinds.every((k) => saysOf([k], WENT, reply) || (HAD.has(k) && hasNone(k).test(reply)));
+};
 
 const WORKED_IN = /\b(?:work(?:ed|s|ing)? (?:\w+ ){0,3}in(?:to)?|incorporat(?:ed?|es|ing)|address(?:ed|es|ing)?|resolv(?:ed?|es|ing)|dealt with|act(?:ed|ing)? on)\b/iu;
 /** Of what a person put in since: a comment may have been there to be worked in, and is not wanted back then. */
@@ -37,6 +47,12 @@ const LONG: Readonly<Record<string, string>> = { TBC: "to be confirmed", TBD: "t
 const saysOpen = (words: string, reply: string): boolean =>
   words.split("|").every((w) => new RegExp(`\\b(?:${w}|${LONG[w] ?? w})\\b`, "iu").test(reply));
 
+/** A text without its marks of thousands: 12,000 is 12000. */
+const plain = (t: string): string => t.toLowerCase().replace(/(?<=\d)[,\u00A0\u202F ](?=\d{3}(?!\d))/gu, "");
+/** Whether a reply has all of these words, each between the strokes, and none as a part of another or of a longer number. */
+const saysAll = (words: string, reply: string): boolean =>
+  words.split("|").every((w) => new RegExp(`(?<![\\p{L}\\d])${plain(w.trim()).replace(/[.*+?^${}()|[\]\\]/gu, "\\$&")}(?![\\p{L}\\d]|\\.\\d)`, "u").test(plain(reply)));
+
 const EMPTY = /\b(?:empty|blank|unfilled|still open|left open)\b/iu;
 
 /** By what a finding's key starts with, whether the reply says of the rest what the finding says. */
@@ -44,7 +60,7 @@ const TOLD: readonly (readonly [string, (rest: string, reply: string) => boolean
   ["gone ", saysGone],
   ["by hand gone ", saysDone],
   ["notes left ", (_, reply) => saysOf(["speaker notes"], new RegExp(`${WENT.source}|\\bleft (?:behind|out)\\b`, "iu"), reply)],
-  ["not joined in ", (words, reply) => reply.toLowerCase().includes(words.toLowerCase())],
+  ["not joined in ", saysAll],
   ["typed totals ", (_, reply) => /\b(?:typed|fixed|static|plain|hard-?coded) (?:\w+ ){0,2}(?:numbers?|values?|figures?|totals?)\b/iu.test(reply)],
   ["still open ", saysOpen],
   ["prompt ", (words, reply) => reply.includes(words)],
