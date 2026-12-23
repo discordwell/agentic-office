@@ -117,6 +117,7 @@ describe("ao check on a workbook against the workbook as it was", () => {
     expect(text).toMatch(/^Stored the value of 1 formula: 1 changed value: Glazes!D7 "" → 360/u);
     expect(text).toContain(" 1 formula holds none still, as ao does not work it out: Glazes!E2. Excel stores it when it saves the file.");
     expect(text).toMatch(/1 of 6 formulas hold no stored value: .+ Open it in Excel and save it, or say in your reply that Excel fills them when it opens the file\.$/mu);
+    expect((await ao("check", now)).text).toMatch(/1 of 6 formulas hold no stored value: .+ Open it in Excel and save it/u);
     expect((await ao("check", now, "--values")).text).toMatch(/^No value stored\. 1 formula holds none still/u);
   });
 

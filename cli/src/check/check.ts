@@ -20,7 +20,7 @@ import { keepsSheetOf } from "./kept-sheet.ts";
 import { bytesOf, kindOf } from "./kinds.ts";
 import { PARTS, type Done, type FileKind, type Part } from "./parts.ts";
 import { pdfParts } from "./pdf.ts";
-import { findingLines, LATER, MAYBE_OTHERS } from "./say.ts";
+import { byExcel, findingLines, LATER, MAYBE_OTHERS } from "./say.ts";
 import { valuesStored } from "./values.ts";
 import { wordParts } from "./word.ts";
 
@@ -95,10 +95,6 @@ export function answerOf(name: string, against: Against | null, kind: FileKind, 
 }
 
 const OPENED = "the file as ao open found it";
-
-/** What to do about formulas with no value once --values has stored those ao works out. */
-const byExcel = (f: Finding): Finding =>
-  f.key === "no stored values" ? { ...f, fix: "Open it in Excel and save it, or say in your reply that Excel fills them when it opens the file" } : f;
 
 /** The file as it was where no command names it: the last one that no save of this session wrote, as its folder
  *  keeps it, or a copy, which for a new file is that of the document it was made from, or of each it was joined from. */

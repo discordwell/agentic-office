@@ -74,3 +74,7 @@ export function findingLines(all: readonly Finding[], most: number = SAID): stri
   const more = lines.length - most;
   return [...lines.slice(0, most), ...(more > 0 ? [`- and ${more} more, less in the way`] : [])];
 }
+
+/** What to do about formulas with no stored value where ao works none of them out. */
+export const byExcel = (f: Finding): Finding =>
+  f.key === "no stored values" ? { ...f, fix: "Open it in Excel and save it, or say in your reply that Excel fills them when it opens the file" } : f;
