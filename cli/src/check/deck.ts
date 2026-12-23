@@ -11,6 +11,8 @@ import type { Limit } from "../limit.ts";
 import type { StillFault } from "../still-faults.ts";
 import { givenLike } from "./copy-of.ts";
 import { chartAlts } from "./deck-chart-alts.ts";
+import { chartNames } from "./deck-chart-names.ts";
+import { chartTold } from "./deck-chart-told.ts";
 import { deckCharts } from "./deck-charts.ts";
 import { leftToFill } from "./deck-empty-places.ts";
 import { hanging } from "./deck-hanging.ts";
@@ -69,7 +71,7 @@ function ownNow(old: Uint8Array, bytes: Uint8Array, found: readonly Finding[]): 
 }
 
 /** The finders in files of their own, a line each. */
-const FINDERS: readonly Finder<DeckLook>[] = [...SHOWN, narrowLayouts, scaledTwice, flatPlaces, twoMarks, hanging, deckCharts, chartAlts, wordsLost, nextTold, slidesLeft];
+const FINDERS: readonly Finder<DeckLook>[] = [...SHOWN, narrowLayouts, scaledTwice, flatPlaces, twoMarks, hanging, deckCharts, chartAlts, chartTold, chartNames, wordsLost, nextTold, slidesLeft];
 
 /** The faults a laid-out deck shows, less the places that it leaves empty as the deck it was, or one that was given, does. */
 function shownFaults(shown: DeckLaid, was: DeckRead | null, env: NodeJS.ProcessEnv): Finding[] {
