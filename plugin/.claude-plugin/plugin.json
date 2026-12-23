@@ -1,6 +1,6 @@
 {
   "name": "office",
-  "version": "0.1.32",
+  "version": "0.1.47",
   "description": "Word files, workbooks, decks and PDFs, written any way: shows each as its reader sees it, names what a change lost or broke, once by itself before the work ends, and lays one out as a folder of plain text for many exact edits, tracked changes and forms.",
   "author": { "name": "discordwell" },
   "homepage": "https://github.com/discordwell/agentic-office",
