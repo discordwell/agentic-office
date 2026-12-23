@@ -14,7 +14,7 @@ import { outrankedIn, type Outranked } from "./ranked.ts";
 import { standingIn, type Left, type Standing } from "./standing.ts";
 import { wrongSumsIn, type Wrong } from "./printed-sums.ts";
 import { unmadeIn, type Unmade } from "./products.ts";
-import { openIn, promptsLeft, standInsIn, toFillIn, type PromptLeft, type StandIn } from "./stand-ins.ts";
+import { guidanceLeft, openIn, promptsLeft, standInsIn, toFillIn, type PromptLeft, type StandIn } from "./stand-ins.ts";
 import { atCell, labelIn, unsummedIn, type Unsummed } from "./sums.ts";
 
 export interface Untrue {
@@ -289,6 +289,20 @@ function promptUntrue(all: readonly PromptLeft[]): Untrue {
   return { key: `prompt ${text}`, at: placesOnce(all.map((s) => where(s))), seen, fix, rank: 2, line: "" };
 }
 
+/** A template's word to whoever fills it in, at every place that still has it. */
+function guidanceUntrue(all: readonly StandIn[]): Untrue {
+  const text = all[0]?.text ?? "";
+  const ats = [...new Set(all.map((s) => s.place.at))];
+  const more = ats.length - PLACES;
+  return {
+    key: `guidance ${text}`,
+    at: all.length === 1 ? all.map((s) => where(s)).join("") : `${listed([...ats.slice(0, PLACES), ...(more > 0 ? [`${more} more`] : [])])}${ats.length === all.length ? "" : `, ${all.length} times`}`,
+    seen: `the template's own words to whoever fills it in still stand there: "${text.replace(/[.!]$/u, "")}"`,
+    fix: "Take them out, with the rest of that guidance",
+    ...{ rank: 1, line: "" },
+  };
+}
+
 const wrongOf = ({ sum, shows, makes }: Wrong): string => `${sum} makes ${makes}, not ${shows}`;
 
 function wrongUntrue(place: Place, w: Wrong): Untrue {
@@ -369,6 +383,7 @@ export function untrueIn(
     ...(over.length === 0 ? [] : [leftOver(over)]),
     ...(open.length === 0 ? [] : [openStill(open)]),
     ...[...Map.groupBy(promptsLeft(rows.before, rows.after), (s) => s.text).values()].map(promptUntrue),
+    ...(names !== undefined && toFillIn(names.now) ? [] : [...Map.groupBy(guidanceLeft(before, after), (s) => s.text).values()].map(guidanceUntrue)),
   ];
 }
 

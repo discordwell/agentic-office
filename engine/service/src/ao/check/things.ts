@@ -3,6 +3,7 @@
 // changed, moved or put in another's place is not gone, and neither is one that went with all that stood round it: a
 // person cut that part.
 import { bagOf, similarity } from "../../core/compare/align.ts";
+import { isGuidance } from "../stale/index.ts";
 
 export type ThingKind =
   | "sheet"
@@ -365,10 +366,11 @@ const rankOf = (things: readonly Thing[]): 1 | 2 | 3 =>
 
 /**
  * What is gone, a finding a home with all it lost; a kind gone from more than HOMES homes is one finding of its own.
- * `joined`: the old file is one of several that the new one was joined from.
+ * `joined`: the old file is one of several that the new one was joined from. A template's note that asks to be deleted is
+ * gone as it should be; a comment that asks so speaks of the text.
  */
 export function goneSaid(lost: readonly Thing[], joined = false): Finding[] {
-  const gone = joined ? lost.filter((t) => JOINED.has(t.kind)) : lost;
+  const gone = lost.filter((t) => (!joined || JOINED.has(t.kind)) && (t.kind === "comment" || !isGuidance(t.words)));
   const kinds = [...Map.groupBy(gone, (t) => t.kind)];
   const wide = kinds.filter(([, things]) => new Set(things.map((t) => t.home)).size > HOMES);
   const wideKinds = new Set(wide.map(([kind]) => kind));

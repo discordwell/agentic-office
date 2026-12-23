@@ -111,6 +111,33 @@ export function promptsLeft(before: readonly Place[], after: readonly Place[]): 
   });
 }
 
+/** What a template says of itself to whoever fills it in: "Delete this note before the review", "Diesen Hinweis vor dem Versand löschen". */
+const ITSELF = new RegExp(
+  [
+    String.raw`(?<!\p{L})(?:delete|remove)\s+(?:this|these)\s+(?:\p{L}+\s+)?(?:notes?|text|lines?|paragraphs?|sentences?|slides?|pages?|box|sections?|guidance|instructions?|tables?|rows?|comments?|tips?|blocks?|sheet|tab|examples?|words)`,
+    String.raw`(?<!\p{L})(?:slett|slet|fjern|ta bort|radera)\s+(?:denne|dette|disse|den här|detta)`,
+    String.raw`(?<!\p{L})diese[nrs]?\s+\p{L}+\s+(?:[^.\n]{0,40}\s)?(?:löschen|entfernen)`,
+    String.raw`(?<!\p{L})(?:supprime[rz]|efface[rz])\s+(?:ce|cet|cette|ces)`,
+    String.raw`(?<!\p{L})(?:eliminar|elimine|borrar|borre|suprimir)\s+(?:este|esta|estos|estas)`,
+  ].map((r) => `(?:${r})(?!\\p{L})`).join("|"),
+  "iu",
+);
+/** Whether words ask to be taken out once a template is filled in. */
+export const isGuidance = (text: string): boolean => ITSELF.test(text);
+/** Of its prompts so many are left at most, one in so many, where a template is filled in and not still in work. */
+const OPEN = 4;
+
+/** The sentences that tell whoever fills a template in to take them out, still there once that is done. */
+export function guidanceLeft(before: readonly Place[], after: readonly Place[]): StandIn[] {
+  const [had, left] = [before, after].map((places) => promptsOf(places).length);
+  if (had === undefined || left === undefined || had - left < FILLED || left * OPEN > had) return [];
+  const old = new Set(before.flatMap((p) => sentencesOf(p.text)));
+  return after.flatMap((place) =>
+    place.kind === "unseen" || place.computed === true ? [] : sentencesOf(place.text).filter((s) => isGuidance(s) && old.has(s)).map((text) => ({ place, at: place.text.indexOf(text), text, column: null })),
+  );
+}
+const sentencesOf = (text: string): string[] => text.split(/(?<=[.!?])\s+|\n+|\s\|\s/u).map((s) => s.trim()).filter((s) => s !== "");
+
 /** What says openly that something is not known yet, "TBC", which an honest file may hold; "" for words nobody means to
  *  leave, "[Name]", "XX" or filler Latin. */
 export const openIn = (s: Pick<StandIn, "text">): string => /\b(?:tbc|tbd|tba)\b/iu.exec(s.text)?.[0].toUpperCase() ?? "";
