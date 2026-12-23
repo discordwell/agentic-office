@@ -27,7 +27,7 @@ function headings(lines: readonly BodyLine[]): Set<number> {
     return l.draws.bold === true && next !== undefined && next.draws.bold !== true ? [i] : [];
   });
   return new Set([
-    ...lines.flatMap((l, i) => (l.heading !== undefined ? [i] : [])),
+    ...lines.flatMap((l, i) => (l.heading !== undefined && l.draws.words.length > 0 ? [i] : [])),
     ...(hand.length >= BY_HAND ? hand : []),
   ]);
 }

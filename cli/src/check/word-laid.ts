@@ -50,7 +50,9 @@ async function drawnIn(dir: string, bytes: Uint8Array, env: NodeJS.ProcessEnv, l
 
 /** More words than this are a clause that a heading's style numbers, and no heading. */
 const HEADING = 14;
-const isClause = (n: PageNote, { lines }: Laid): boolean => n.key.startsWith("heading ") && (lines.find((l) => n.key.endsWith(`{${l.anchor}}`))?.draws.words.length ?? 0) > HEADING;
+/** Whether a note is of a heading, or of headings one under the other, one of which is such a clause. */
+const isClause = (n: PageNote, { lines }: Laid): boolean =>
+  n.key.startsWith("heading ") && [...n.seen.matchAll(/\{([0-9a-z]{6})\}/gu)].some(([, a]) => lines.some((l) => l.anchor === a && l.heading !== undefined && l.draws.words.length > HEADING));
 
 /** A last page of a few lines that a heading starts is a part of its own, and none that ran over. */
 const startsPart = (n: PageNote, { lines, placing }: Laid): boolean => isFew(n) && lines[placing.ends[n.page - 2]?.next ?? -1]?.heading !== undefined;
