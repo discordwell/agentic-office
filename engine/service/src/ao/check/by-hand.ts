@@ -386,9 +386,16 @@ function lost<R>(c: Change, last: Last<R>, often: (text: string) => number): str
     case "column": {
       const pairs = last.pairs(c.part);
       if (c.gone || pairs === null) return [];
-      const to = pairs.column(c.col);
-      const stand = [...pairs.to].flatMap(([b, n]) => (b.cells?.has(c.col) === true ? [to !== undefined && n.cells?.get(to)?.key === b.cells.get(c.col)?.key] : []));
-      return stand.length > 0 && stand.filter((x) => x).length >= stand.length * HALF ? [] : [`their column ${columnName(c.col)}${c.head === "" ? "" : ` (${quoted(c.head)})`} is not there`];
+      const to = pairs.column(c.col) ?? -1;
+      const cells = [...pairs.to].flatMap(([row, n]) => {
+        const [now, is] = [row.cells?.get(c.col), n.cells?.get(to)];
+        return now === undefined ? [] : [{ row, now, stands: is !== undefined && (is.key === now.key || is.shown === now.shown) }];
+      });
+      const stand = cells.filter((x) => x.stands);
+      if (cells.length > 0 && stand.length >= cells.length * HALF) return [];
+      // Under its own heading it stands with other cells: each of them is told.
+      if (c.head !== "" && stand.some((x) => x.now.shown === c.head)) return cells.flatMap(({ row, now }) => lost({ k: "cell", part: c.part, row, col: c.col, was: null, now }, last, often));
+      return [`their column ${columnName(c.col)}${c.head === "" ? "" : ` (${quoted(c.head)})`} is not there`];
     }
     case "cell": {
       const pairs = last.pairs(c.part);

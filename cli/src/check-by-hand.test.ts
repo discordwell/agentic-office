@@ -31,6 +31,24 @@ it("names a price, a remark and a sentence that a script wrote over, and none th
   expect(await lost(was, now, quote(149.5, 4, "Without scaffolding.", "Valid until May."))).toEqual([]);
 });
 
+it("names the cells of a column that stands with other figures, and the column only where it is not there", async () => {
+  const rents = (due: ((row: number) => string | number) | null): string => {
+    const s = new XSheet("Rents");
+    s.line(1, 1, ["Plot", "Rent", "Months", ...(due === null ? [] : ["Due"])].map((v) => ({ v })));
+    [["North", 240, 6], ["South", 310, 12], ["East", 275, 9]].forEach(([plot = "", rent = 0, months = 0], i) => {
+      const is = due?.(i + 2);
+      s.line(i + 2, 1, [{ v: plot }, { v: rent }, { v: months }, ...(is === undefined ? [] : [typeof is === "string" ? { f: is, v: Number(rent) * Number(months) } : { v: is }])]);
+    });
+    return bookFile("Rents.xlsx", [s]);
+  };
+  const [was, now] = [rents(null), rents((r) => `B${r}*C${r}`)];
+  expect(await changed(was, now)).toEqual(['sheet "Rents": the column D ("Due") is new']);
+  expect(await lost(was, now, rents((r) => 100 * r))).toEqual([
+    `sheet "Rents": ${GONE}: D2 ("North", Due): 1440 (=B2*C2) is 200 now; D3 ("South", Due): 3720 (=B3*C3) is 300 now; D4 ("East", Due): 2475 (=B4*C4) is 400 now`,
+  ]);
+  expect(await lost(was, now, was)).toEqual([`sheet "Rents": ${GONE}: their column D ("Due") is not there`]);
+});
+
 it("names a paragraph taken out of a letter that has come back", async () => {
   const letter = (...lines: string[]): string => wordFile("Letter.docx", lines.map((t) => para(t)).join(""));
   const [open, fee, call] = ["The boats go up on 3 October, before the first storms come.", "The fee for the winter is 240 euros, payable by the end of September.", "Call the harbour office."];
