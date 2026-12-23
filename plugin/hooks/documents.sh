@@ -3,10 +3,11 @@
 # it was; left, the paths of those not copied; at, whose time is the request's; looked, once a turn's end looked at what
 # changed since; stood, what the folders held then, a path a line; asked, the hook's inputs since, which hold what the
 # person wrote; busy, while copies are made; end/<path>, each document the last turn changed, as it left it; there, the
-# documents there were then, a path a line; ended, whose time is that turn's end, gone while a turn runs; hand and
-# hand.old, what the person changed after a turn's end (since.sh), for this turn and the one before; later, what ao
-# check found as a turn ended and did not hold it for (turn-end.ts), a file a document; drawn, the documents whose pages
-# ao look drew beside them (copy-of.ts); pid, Claude's process.
+# documents there were then, a path a line; ended, whose time is that turn's end, gone while a turn runs; found/<path>,
+# each as the session found it, and made, the paths of those it made from nothing (own-made.ts); hand and hand.old, what
+# the person changed after a turn's end (since.sh), for this turn and the one before; later, what ao check found as a
+# turn ended and did not hold it for (turn-end.ts), a file a document; drawn, the documents whose pages ao look drew
+# beside them (copy-of.ts); pid, Claude's process.
 input=$(cat)
 # A text of the input by its key: `value` holds it, "" for none.
 field() {

@@ -325,6 +325,53 @@ describe("what the person changes after a turn's end", () => {
   }, SLOW);
 });
 
+describe("what the work itself made at an earlier request", () => {
+  const TOLLS = RENTS.replace("Rent", "Toll").replace("240", "3");
+
+  it("is not said to be gone when a later one takes it out, but is where the person put it there, two requests before or earlier", () => {
+    const turn = (body: string, prompt = "Go on."): Ran => {
+      expect(request(prompt).text).not.toContain("start.sh");
+      write(file, body);
+      return stop();
+    };
+    const all = FIRST + RENTS + LAST;
+    expect(turn(all + TOLLS, "Put the tolls in.")).toEqual(QUIET);
+    expect(turn(all + TOLLS + DOGS)).toEqual(QUIET);
+    expect(turn(all + DOGS, "Take the tolls out again.")).toEqual(QUIET);
+    expect(turn(FIRST + LAST + DOGS).text.split("\n").slice(1, 2)).toEqual([TABLE_GONE]);
+    write(file, FIRST + LAST + DOGS + TOLLS);
+    const [hedges, ditches] = [para("Hedges are cut in May."), para("Ditches are cleared in June.")];
+    expect(turn(FIRST + LAST + DOGS + TOLLS + hedges)).toEqual(QUIET);
+    expect(turn(FIRST + LAST + DOGS + TOLLS + hedges + ditches)).toEqual(QUIET);
+    expect(turn(FIRST + LAST + DOGS + hedges + ditches).text).toMatch(/the table "Plot Toll North 3".* is gone/u);
+  }, SLOW);
+
+  it("is not said to be gone with the sheet it is on, nor from a sheet that stays", () => {
+    const book = join(work, "Kilns.xlsx");
+    const save = (...sheets: readonly (readonly [name: string, note?: string])[]): void => {
+      const made = sheets.map(([name, note]) => {
+        const s = new XSheet(name);
+        s.line(1, 1, [{ v: "Kiln" }, { v: "Loads" }]);
+        s.line(2, 1, [{ v: name }, { v: 12 }]);
+        if (note !== undefined) s.notes.push({ ref: "B2", author: "Till", text: note });
+        return s;
+      });
+      copyFileSync(bookFile("Kilns.xlsx", made), book);
+    };
+    const turn = (...sheets: readonly (readonly [name: string, note?: string])[]): Ran => {
+      expect(request("Go on.").text).not.toContain("start.sh");
+      save(...sheets);
+      return stop();
+    };
+    save(["North"]);
+    expect(turn(["North", "Counted twice"], ["Half loads", "A trial"])).toEqual(QUIET);
+    expect(turn(["North", "Counted twice"], ["Half loads"])).toEqual(QUIET);
+    expect(turn(["North"])).toEqual(QUIET);
+    save(["North"], ["Damp"]);
+    expect(turn(["North"]).text).toContain('sheet "Damp": the person changed this');
+  }, SLOW);
+});
+
 describe("a turn whose session names its model", () => {
   /** The end of a turn whose session's record says that `model` answered. */
   const stopOf = (model: string, reply = "Done.", active = false): Ran => {

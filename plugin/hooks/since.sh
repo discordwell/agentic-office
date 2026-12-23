@@ -2,8 +2,14 @@
 # kept for this turn and the next one, as the turn left it in hand/a and as the person left it in hand/b. A document of
 # which something waits, in later/, is kept as it was before that turn in hand/was.
 since=
+# What the person made of the document $1 is kept no longer to look after by itself: it stands for what the session found
+# (cli/src/check/own-made.ts).
+theirs() {
+  mkdir -p "$copies/found${1%/*}" && mv -f "$copies/hand.old/b$1" "$copies/found$1"
+}
 if [ -e "$copies/ended" ]; then
   since=yes
+  if [ -d "$copies/hand.old/b" ]; then (cd "$copies/hand.old/b" && find . -type f | cut -c 2-) | while IFS= read -r file; do theirs "$file"; done; fi
   rm -rf "$copies/hand.old"
   [ ! -d "$copies/hand" ] || mv "$copies/hand" "$copies/hand.old"
   mkdir "$copies/hand"
@@ -23,7 +29,7 @@ if [ -e "$copies/ended" ]; then
     mkdir -p "$copies/hand/a${file%/*}" "$copies/hand/b${file%/*}"
     ln "$was" "$copies/hand/a$file" 2> /dev/null || cp $clone "$was" "$copies/hand/a$file" 2> /dev/null || continue
     cp $clone "$file" "$copies/hand/b$file" 2> /dev/null || continue
-    rm -f "$copies/hand.old/b$file"
+    [ ! -e "$copies/hand.old/b$file" ] || theirs "$file"
     printf '%s\n' "$file"
   done > "$copies/hand/changed"
   # One of many that no copy was kept of is named where it was written since.

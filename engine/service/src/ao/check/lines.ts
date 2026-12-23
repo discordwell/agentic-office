@@ -76,8 +76,8 @@ export interface Lines<R> {
   /** The part of the new file each of the old one's is. */
   readonly same: (was: R, now: R) => ReadonlyMap<unknown, unknown>;
   readonly pairs: (was: Part, now: Part) => LinePairs;
-  /** What the new file has no more that is no line: pictures, charts, comments. */
-  readonly gone: (was: R, now: R) => readonly Thing[];
+  /** What the new file has no more that is no line: pictures, charts, comments; `cutToo`: those cut with what stood round them as well. */
+  readonly gone: (was: R, now: R, cutToo?: boolean) => readonly Thing[];
 }
 
 const tidy = (t: string): string => t.normalize("NFC").replace(/\s+/gu, " ").trim();
@@ -160,10 +160,10 @@ export const bookLines: Lines<BookRead> = {
     const stand = new Set(now.lines.flatMap((l) => [...(l.cells?.keys() ?? [])]));
     return { to: new Map(to), column: (n) => cols.now.get(n) ?? (!cols.moved && stand.has(n) ? n : undefined) };
   },
-  gone: (was, now) => {
+  gone: (was, now, cutToo) => {
     const still = sheetsNow(was.model, now.model);
     const named = new Map([...still].map(([s, to]) => [to, s.name] as const));
-    return goneFrom(bookHolding(was), bookHolding(now, (s) => named.get(s) ?? s.name));
+    return goneFrom(bookHolding(was), bookHolding(now, (s) => named.get(s) ?? s.name), cutToo);
   },
 };
 export const columnName = (n: number): string => columnLetters(n);
@@ -207,11 +207,12 @@ export const deckLines: Lines<DeckRead> = {
   parts: ({ deck }) => deck.slides.map((s) => ({ of: s, name: slideName(deck, s), lines: slideLines(s), placed: piecesOn(deck, s) })),
   same: (was, now) => slidesNow(was, now).to,
   pairs: byWords,
-  gone: (was, now) => {
+  gone: (was, now, cutToo) => {
     const back = new Map([...slidesNow(was, now).to].map(([o, n]) => [n, o] as const));
     return goneFrom(
       deckHolding(was, (s) => slideName(was.deck, s)),
       deckHolding(now, (s) => slideName(back.has(s) ? was.deck : now.deck, back.get(s) ?? s)),
+      cutToo,
     );
   },
 };
@@ -259,9 +260,9 @@ export const wordLines: Lines<WordRead> = {
   ],
   same: () => new Map(["the text", ...BESIDE.map(([, name]) => name)].map((n) => [n, n])),
   pairs: byWords,
-  gone: (was, now) => {
+  gone: (was, now, cutToo) => {
     const holds = wordHolding(now, { was, pairs: pairedParas(was, now) });
-    return goneFrom(withoutFilled(wordHolding(was, null), holds), holds);
+    return goneFrom(withoutFilled(wordHolding(was, null), holds), holds, cutToo);
   },
 };
 
@@ -282,11 +283,12 @@ export const pdfLines: Lines<PdfRead> = {
   ],
   same: (was, now) => new Map<unknown, unknown>([...pagesNow(was.model, now.model).to, [FORM, FORM]]),
   pairs: byWords,
-  gone: (was, now) => {
+  gone: (was, now, cutToo) => {
     const back = new Map([...pagesNow(was.model, now.model).to].map(([o, n]) => [n, o] as const));
     return goneFrom(
       pdfHolding(was, (p) => pageName(was.model, p)),
       pdfHolding(now, (p) => (back.has(p) ? pageName(was.model, back.get(p) ?? p) : pageName(now.model, p))),
+      cutToo,
     );
   },
 };

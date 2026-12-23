@@ -15,6 +15,7 @@ import { firstParts, type Parts } from "./apart.ts";
 import { AS_IT_CAME, copiesIn, copiesOf, keptIn, linesIn } from "./copy-of.ts";
 import { againstSource } from "./joined.ts";
 import { kindOf } from "./kinds.ts";
+import { keepFound, lessOwn } from "./own-made.ts";
 import { leftBeside } from "./left-beside.ts";
 import { Reader } from "./made-from.ts";
 import { PARTS, type Done } from "./parts.ts";
@@ -66,9 +67,10 @@ function unusual({ done, missed }: Parts, like: readonly Parts[]): Parts {
   return { done: weighed, missed: [...missed, ...done.filter(isOpen).map((d) => d.part)] };
 }
 
-/** `env`: with the session's id, by which ao check finds the copies of a joined document's own. */
-async function lookedAt(file: string, kept: ReadonlyMap<string, string>, nameOf: (file: string) => string, reader: Reader, env: NodeJS.ProcessEnv, turn: Limit): Promise<Looked> {
+/** `dir`: the session's folder of copies, `kept` in it; `env`: with the session's id, by which ao check finds the copies of a joined document's own. */
+async function lookedAt(file: string, dir: string, kept: ReadonlyMap<string, string>, nameOf: (file: string) => string, reader: Reader, env: NodeJS.ProcessEnv, turn: Limit): Promise<Looked> {
   const from = await copiesIn(kept, file, reader);
+  keepFound(dir, file, from);
   const limit = oneOf(turn, env);
   const partsOf = (now: string, old: string | null): Promise<Parts> => firstParts(now, old, Infinity, env, limit);
   const olds = from.map(({ path, was }) => {
@@ -80,8 +82,10 @@ async function lookedAt(file: string, kept: ReadonlyMap<string, string>, nameOf:
   // What the documents of its kind that were there say of themselves is how this person's documents are.
   const like = first === undefined && foundIn(own.done).length > 0 ? [...kept].filter(([was]) => kindOf(was) === kindOf(file)).slice(0, USUAL) : [];
   const { done, missed } = unusual(own, await Promise.all(like.map(([, at]) => partsOf(at, null))));
-  const found = foundIn(done);
-  return { found: from.length === 1 && first?.was !== file ? againstSource(found) : found, missed: missed.map((k) => namesOf(file)[k] ?? ""), olds };
+  const all = foundIn(done);
+  const ofOne = first === undefined || from.length > 1 ? null : first;
+  const found = ofOne === null ? all : ofOne.was === file ? await lessOwn(all, { dir, file, was: ofOne.path }, env, limit) : againstSource(all);
+  return { found, missed: missed.map((k) => namesOf(file)[k] ?? ""), olds };
 }
 
 /** The line for what was not looked at: a turn never ends on it without a word. */
@@ -106,7 +110,7 @@ export async function copiesDue(id: string, reply: string, nameOf: (file: string
   for (let i = 0; i < files.length; i += TOGETHER) {
     const looked = files.slice(i, i + TOGETHER).map(async (file): Promise<string[]> => {
       // A check that fails says so once, and is not tried again on the same bytes.
-      const looked = await lookedAt(file, kept, nameOf, reader, { ...env, CLAUDE_CODE_SESSION_ID: id }, turn).catch((): Looked => ({ found: [], missed: namesOf(file), olds: [] }));
+      const looked = await lookedAt(file, dir, kept, nameOf, reader, { ...env, CLAUDE_CODE_SESSION_ID: id }, turn).catch((): Looked => ({ found: [], missed: namesOf(file), olds: [] }));
       const { found, missed, olds } = looked;
       const said = had[file]?.said ?? [];
       const fresh = found.filter((f) => !said.includes(f.key) && !isTold(f, reply));

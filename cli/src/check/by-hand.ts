@@ -1,6 +1,6 @@
 // What somebody changed in a document between two versions of it, and what of that a third has not, for the hooks that
 // keep a document as a turn left it and as the next request found it.
-import { bookLines, changedByHand, deckLines, lostByHand, pdfLines, pdfRead, wordLines, wordRead, type Finding, type Lines } from "@agentic-office/service/ao/check";
+import { bookLines, changedByHand, deckLines, lostByHand, pdfLines, pdfRead, putInSince, wordLines, wordRead, type Finding, type Lines } from "@agentic-office/service/ao/check";
 import { DEFAULT_LIMITS, openPackage } from "@agentic-office/service/core";
 import type { Limit } from "../limit.ts";
 import { aoPorts } from "../ports.ts";
@@ -49,3 +49,11 @@ export const handChanges = (a: string, b: string, env: NodeJS.ProcessEnv, limit:
 /** What was changed from `a` to `b` that `c`, the same document after, has not; null where one of them cannot be read. */
 export const handLost = (a: string, b: string, c: string, env: NodeJS.ProcessEnv, limit: Limit): Promise<Finding[] | null> =>
   readAll([a, b, c], env, limit, (kind, [was, now, last]) => (was === undefined || now === undefined || last === undefined ? [] : lostByHand(kind, was, now, last)));
+
+/** What a check against `was` found, less that things are gone which `older`, the same document before, did not hold; null where one cannot be read. */
+export const lessPutIn = (found: readonly Finding[], older: string, was: string, env: NodeJS.ProcessEnv, limit: Limit): Promise<readonly Finding[] | null> =>
+  readAll([older, was], env, limit, (kind, [first, last]) => {
+    if (first === undefined || last === undefined) return found;
+    const isOwn = putInSince(kind, first, last);
+    return found.filter((f) => !isOwn(f));
+  });
