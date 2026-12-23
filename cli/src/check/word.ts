@@ -15,6 +15,7 @@ import { errorTextFindings } from "./word-error-text.ts";
 import { wordPages } from "./word-laid.ts";
 import { gridFindings } from "./word-grid.ts";
 import { languageFindings } from "./word-language.ts";
+import { lostDois } from "./word-lost-dois.ts";
 import { markFindings } from "./word-marks.ts";
 import { markupFindings } from "./word-markup.ts";
 import { noteLookFindings } from "./word-note-looks.ts";
@@ -41,6 +42,7 @@ const FINDERS: readonly Finder<WordLook>[] = [
   typedPageFindings,
   numberSizeFindings,
   noteLookFindings,
+  lostDois,
   columnTopFindings,
   languageFindings,
   softHyphenFindings,

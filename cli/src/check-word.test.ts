@@ -78,6 +78,17 @@ describe("ao check on a Word file against the file as it was", () => {
     expect(await findings(now, old)).toEqual([]);
   });
 
+  it("names a reference that lost its DOI, set in another style, where the others kept theirs", async () => {
+    const works = ["Torrand P. Reed beds and river locks. Lock Quarterly", "Marrack O. Wattle hurdles through hard winters. Hedge Review", "Fennock A. Toll houses beside chalk streams. Lock Quarterly", "Brinsop S. Osiers planted under old alders. Hedge Review"];
+    const doi = (k: number): string => `10.5555/lock.${k}`;
+    const old = wordFile("Reeds.docx", OPENING + works.map((w, k) => para(`[${k + 1}] ${w}, 2019. doi:${doi(k)}`)).join(""));
+    const anew = (without: number | null): string => wordFile("Reeds, anew.docx", OPENING + works.map((w, k) => para(`${w.replace(". ", ". (2019). ")}.${k === without ? "" : ` https://doi.org/${doi(k)}`}`)).join(""));
+    expect(await findings(anew(1), old)).toEqual([
+      '- the references: one has lost the DOI it had, where the others kept theirs: "Marrack O. (2019). Wattle hurdles throu…" its 10.5555/lock.1. Put it back at the entry\'s end, in the form the others have.',
+    ]);
+    expect(await findings(anew(null), old)).toEqual([]);
+  });
+
   it("names a link and a comment that are gone, each with its words and where it stood", async () => {
     const pays = (inner: string): string => p(run("Pay through "), inner, run(" by the first of the month."));
     const old = linkedFile("Lettings.docx", pays(link("rId71", "the estate's page")) + p(run("Dogs stay on the lead."), '<w:r><w:commentReference w:id="3"/></w:r>'), { rId71: "https://plots.example/pay" });
