@@ -922,7 +922,7 @@ describe("what the person changes while a turn is at work", () => {
     expect(held.exit).toBe(2);
     expect(held.text.split("\n").slice(0, 3)).toEqual([
       '"Lettings.docx" against the file as the person left it while you worked:',
-      expect.stringMatching(/"North", Rent.*265/u),
+      expect.stringMatching(/the person changed this while you worked, and the file has it no more: .*"North", Rent.*265/u),
       `The file as they left it is ${join(copies, "typed/1/b", file)}.`,
     ]);
     // What they typed is there again.

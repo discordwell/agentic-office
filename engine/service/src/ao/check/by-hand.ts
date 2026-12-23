@@ -506,7 +506,8 @@ const NAMED = 5;
 
 const someOf = (texts: readonly string[]): string => `${texts.slice(0, NAMED).join("; ")}${texts.length > NAMED ? `; and ${texts.length - NAMED} more` : ""}`;
 
-const NO_MORE = "the person changed this after your last turn, and the file has it no more: ";
+const AFTER = "after your last turn";
+const NO_MORE = `the person changed this ${AFTER}, and the file has it no more: `;
 /** Losses of one part in one finding, under a key of `sort`. */
 function saidOf(sort: string, at: string, texts: readonly string[], places: readonly string[]): Finding {
   return {
@@ -519,9 +520,12 @@ const PUT_BACK = "Put it back, unless this request asked to change it";
 /** A loss of something that has no line. */
 export const UNNAMED_LOST: Finding = {
   ...{ key: `${BY_HAND}unnamed`, at: "the file", rank: 1, places: [] },
-  seen: "the person changed it after your last turn in something ao cannot name, and that stands again as it was before",
+  seen: `the person changed it ${AFTER} in something ao cannot name, and that stands again as it was before`,
   fix: PUT_BACK,
 };
+
+/** Such a finding of a change that was made at another time than after the last turn. */
+export const madeAt = (when: string, f: Finding): Finding => ({ ...f, seen: f.seen.replace(AFTER, when) });
 
 /** What a finding's key starts with where the person's words were only put in other ones, as they may have asked. */
 const ANEW = `${BY_HAND}anew `;

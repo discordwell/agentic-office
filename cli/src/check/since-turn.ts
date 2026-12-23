@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { z } from "zod";
 import { versionAt } from "@agentic-office/host/door";
 import { readJson, writeJson } from "@agentic-office/host/state";
-import { asOver, isAnew, isOther, isTold, type Finding } from "@agentic-office/service/ao/check";
+import { asOver, isAnew, isOther, isTold, madeAt, type Finding } from "@agentic-office/service/ao/check";
 import { beforeLimit, LATE, limitOf, LIMIT_VAR, type Limit } from "../limit.ts";
 import { handChanges, handLost, isOtherwise } from "./by-hand.ts";
 import { copiesOf, linesIn } from "./copy-of.ts";
@@ -67,22 +67,20 @@ export interface Lost {
 /** A folder of such documents, by its name in the session's: what the person did before it follows it here. */
 interface Kept {
   readonly at: string;
-  readonly head: string;
-  /** Whether the change was made while a turn was at work. */
-  readonly isTyped: boolean;
+  /** Where the change was made while a turn was at work, which one that was. */
+  readonly typed: string | null;
   /** Whether that is the turn that ends now, or it was made right before that. */
   readonly isOfNow: boolean;
   /** Where the person's file is by the next request; null where it is gone then. */
   readonly later: string | null;
 }
 function keptIn(dir: string): Kept[] {
-  const typed = (folder: string): string[] => (existsSync(join(dir, folder)) ? readdirSync(join(dir, folder)) : []).toSorted((a, b) => Number(b) - Number(a));
-  const left = "as the person left it";
+  const each = (folder: string): string[] => (existsSync(join(dir, folder)) ? readdirSync(join(dir, folder)) : []).toSorted((a, b) => Number(b) - Number(a));
   return [
-    ...typed("typed").map((n) => ({ at: `typed/${n}`, head: `${left} while you worked`, isTyped: true, isOfNow: true, later: `typed.old/${n}/b` })),
-    { at: "hand", head: left, isTyped: false, isOfNow: true, later: "hand.old/b" },
-    ...typed("typed.old").map((n) => ({ at: `typed.old/${n}`, head: `${left} while you worked on the last request`, isTyped: true, isOfNow: false, later: null })),
-    { at: "hand.old", head: left, isTyped: false, isOfNow: false, later: "found" },
+    ...each("typed").map((n) => ({ at: `typed/${n}`, typed: "while you worked", isOfNow: true, later: `typed.old/${n}/b` })),
+    { at: "hand", typed: null, isOfNow: true, later: "hand.old/b" },
+    ...each("typed.old").map((n) => ({ at: `typed.old/${n}`, typed: "while you worked on the last request", isOfNow: false, later: null })),
+    { at: "hand.old", typed: null, isOfNow: false, later: "found" },
   ];
 }
 
@@ -99,21 +97,21 @@ export async function lostSince(id: string, reply: string, record: string | null
   const changed = new Set(linesIn(join(dir, "changed")));
   const kept = keptIn(dir);
   // The hook saw that it was written after one tool and before the next: only one that runs on may have done it.
-  const isTheirs = record !== null && kept.some((k) => k.isTyped) ? othersWrote(record, 0) : () => false;
-  const handed = kept.map((k) => handedIn(join(dir, k.at)).filter(({ file, by }) => !k.isTyped || isTheirs(file, statSync(by).mtimeMs)));
-  const lines = kept.map(async ({ at, head, isTyped, isOfNow, later }, k): Promise<string[]> => {
+  const isTheirs = record !== null && kept.some((k) => k.typed !== null) ? othersWrote(record, 0) : () => false;
+  const handed = kept.map((k) => handedIn(join(dir, k.at)).filter(({ file, by }) => k.typed === null || isTheirs(file, statSync(by).mtimeMs)));
+  const lines = kept.map(async ({ at, typed, isOfNow, later }, k): Promise<string[]> => {
     const told = join(dir, at, "said.json");
     const had = readJson(told, SaidSchema) ?? {};
     const looked = (handed[k] ?? [])
       // The work may have set a document back to what it was at the request.
-      .filter(({ file }) => (changed.has(file) || (isTyped && isOfNow)) && existsSync(file) && had[file]?.version !== versionAt(file))
+      .filter(({ file }) => (changed.has(file) || (typed !== null && isOfNow)) && existsSync(file) && had[file]?.version !== versionAt(file))
       .slice(0, FILES)
       .map(async ({ file, left, by }): Promise<string[]> => {
         const said = had[file]?.said ?? [];
         const lostIn = async (last: string): Promise<Finding[]> => (await inTime(() => handLost(left, by, last, env, limit), limit)) ?? [];
         let lost = await lostIn(file);
         // One that stands there, with work written after it, is news to the next request (that of the last hand: meanwhile.ts).
-        if (isTyped && isOfNow && lost.length === 0 && !isTheirs(file, statSync(file).mtimeMs)) {
+        if (typed !== null && isOfNow && lost.length === 0 && !isTheirs(file, statSync(file).mtimeMs)) {
           const lines = (await inTime(() => handChanges(left, by, env, limit), limit)) ?? [];
           if (lines.length > 0) waiting.push({ file, lines: [`"${nameOf(file)}" was changed while you worked on the last request, by the person or a program of theirs:`, ...some(lines)] });
         }
@@ -138,7 +136,8 @@ export async function lostSince(id: string, reply: string, record: string | null
               ...(later === null ? [] : [`The file as they left it is ${join(dir, later, file)}.`]),
             ],
           });
-        return fresh.length === 0 ? [] : [`"${nameOf(file)}" against the file ${head}:`, ...findingLines(fresh), `The file as they left it is ${by}.`];
+        const [head, named] = typed === null ? ["", fresh] : [` ${typed}`, fresh.map((f) => madeAt(typed, f))];
+        return fresh.length === 0 ? [] : [`"${nameOf(file)}" against the file as the person left it${head}:`, ...findingLines(named), `The file as they left it is ${by}.`];
       });
     const out = (await Promise.all(looked)).flat();
     if (looked.length > 0) writeJson(told, had);
