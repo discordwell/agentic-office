@@ -1,5 +1,6 @@
 // How the sheets of a workbook print that are new, or that a change made print otherwise: columns pushed onto a page of
-// their own, a chart or a picture cut by a page's end, and a table over several pages with its heading on the first
+// their own, a chart or a picture cut by a page's end, one column of notes wider than its paper, whose lines lose their
+// ends (book-past-edge.ts), and a table over several pages with its heading on the first
 // alone. One line a workbook, with the page set-up that mends them in Excel's words and in openpyxl's; a text that alone
 // makes a sheet wide is said apart (book-runs.ts). Left alone:
 // - a sheet that printed so before, whose set-up is the person's, but for one that now takes more pages across;
@@ -16,6 +17,7 @@ import { columnLetters, formatA1 } from "@agentic-office/types";
 import { cureOf, cutIn, type Cure } from "./book-cure.ts";
 import { across, both, facesKnown, isPicture, laid, type Laid } from "./book-laid.ts";
 import { listed } from "./book-places.ts";
+import { pastEdge } from "./book-past-edge.ts";
 import { rowNamesFinding } from "./book-row-names.ts";
 import { runFinding, runsSmall, runsWide, SMALL } from "./book-runs.ts";
 import type { BookLook } from "./parts.ts";
@@ -43,6 +45,8 @@ interface Parted {
   readonly fits: boolean;
   /** What a page's end cuts, "chart", "2 pictures". */
   readonly cut: readonly string[];
+  /** The one column it prints, "A", where that is wider than its paper; null otherwise. */
+  readonly edge: string | null;
   readonly cure: Cure;
 }
 
@@ -99,10 +103,12 @@ function pageOf(l: Laid, was: Laid | null): Page | null {
   const { model, sheet } = l;
   const wider = was !== null && widened(l, was);
   const byText = textAlone(l) && both(l, (e) => cutIn(e).length === 0);
-  const cure = !parts(l) || byText || (was !== null && parts(was) && !wider) || sheet.print.titleCols !== null ? null : cureOf(model, sheet);
+  const edge = pastEdge(l);
+  const before = was !== null && (parts(was) || pastEdge(was) !== null);
+  const cure = (edge === null && (!parts(l) || byText)) || (before && !wider) || sheet.print.titleCols !== null ? null : cureOf(model, sheet);
   const [columns, cut] = [columnsPast(l), cutsOf(l)];
   const wide = both(l, (e) => e.across.length > 1);
-  const parted = cure === null || (columns === null && cut.length === 0) ? null : { pages: wide ? pagesOf(l, wider && was !== null && parts(was) ? was : null) : null, columns, fits: l.windows.across.length === 1, cut, cure };
+  const parted = cure === null || (columns === null && cut.length === 0 && edge === null) ? null : { pages: wide ? pagesOf(l, wider && was !== null && parts(was) ? was : null) : null, columns, fits: l.windows.across.length === 1, cut, edge, cure };
   const lost = parted === null && was !== null && lostHeading(was.model, was.sheet) !== null;
   const heading = lost ? null : lostHeading(model, parted?.cure.sheet ?? sheet);
   return parted === null && heading === null ? null : { name: sheet.name, parted, heading };
@@ -142,7 +148,8 @@ function setUp(pages: readonly Page[]): string {
 }
 
 /** What the pages of one sheet part: "it prints 2 pages across, with column G on a page of its own and its chart cut by a page's end". */
-function oneSeen({ pages, columns, fits, cut }: Parted): string {
+function oneSeen({ pages, columns, fits, cut, edge }: Parted): string {
+  if (edge !== null) return `its column ${edge} is wider than its paper, whose edge cuts the ends off its lines in print`;
   const what = [...(columns === null ? [] : [`${columns}${fits ? " (Excel for Windows just fits it)" : ""}`]), ...cut.map((c) => `${/^\d/u.test(c) ? "" : "its "}${c} cut by a page's end`)];
   return `it prints ${pages === null ? "" : `${pages}, `}with ${listed(what)}`;
 }
@@ -151,10 +158,12 @@ function oneSeen({ pages, columns, fits, cut }: Parted): string {
 function allSeen(pages: readonly Page[]): string[] {
   const wide = pages.filter((p) => p.parted !== null && p.parted.columns !== null);
   const fits = wide.filter((p) => p.parted?.fits === true);
+  const edges = pages.flatMap((p) => (p.parted?.edge == null ? [] : [`column ${p.parted.edge} of "${p.name}"`]));
   const cut = pages.flatMap((p) => (p.parted?.cut ?? []).map((c) => `${/^\d/u.test(c) ? "" : "the "}${c} of "${p.name}"`));
   return [
     ...(wide.length === 0 ? [] : [`${wide.length === pages.length ? "each prints" : `${named(wide)} ${wide.length === 1 ? "prints" : "print"}`} several pages across, with columns on pages of their own${fits.length === 0 ? "" : ` (Excel for Windows just fits ${named(fits)})`}`]),
     ...(cut.length === 0 ? [] : [`a page's end cuts ${listed(cut)}`]),
+    ...(edges.length === 0 ? [] : [`${listed(edges)} ${edges.length === 1 ? "is wider than its" : "are wider than their"} paper, whose edge cuts the ends off the lines in print`]),
   ];
 }
 

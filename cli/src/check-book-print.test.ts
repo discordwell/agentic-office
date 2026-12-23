@@ -243,3 +243,23 @@ it("says to repeat the names of the rows of a new sheet that no page holds at a 
   const names = '<definedNames><definedName name="_xlnm.Print_Titles" localSheetId="0">Outings!$A:$A</definedName></definedNames>';
   expect(await findings(edited(wide(), "xl/workbook.xml", "</sheets>", `</sheets>${names}`))).toEqual([]);
 });
+
+it("names a sheet of notes whose one column is wider than its paper, and none that fits it, is set to a page, or was so before", async () => {
+  const line = "Counts are the trips begun in each week, by the day the punt left the stage, and trips given up for rain are left out of every figure on the other sheets.";
+  const notes = (width: number, text = line): XSheet => {
+    const s = new XSheet("Read me");
+    s.cols.push({ min: 1, max: 1, width });
+    [`Trips by week`, text, text].forEach((v, k) => s.line(k + 1, 1, [{ v, s: { wrap: true } }]));
+    return s;
+  };
+  const said =
+    '- sheet "Read me": its column A is wider than its paper, whose edge cuts the ends off its lines in print. Set it to one page, landscape (openpyxl: sheet_properties.pageSetUpPr.fitToPage = True, page_setup.orientation = "landscape").';
+  expect(await findings(byScript(notes(140)))).toEqual([said]);
+  expect(await findings(byScript(notes(90)))).toEqual([]);
+  expect(await findings(byScript(notes(140, "Trips are counted by week.")))).toEqual([]);
+  expect(await findings(edited(byScript(notes(140)), SHEET, ...FIT))).toEqual([]);
+  expect(await findings(byScript(notes(140, `${line} Tows are not trips.`)), byScript(notes(140)))).toEqual([]);
+  expect(await findings(byScript(notes(140), punts("Outings", 12, SEVEN)))).toEqual([
+    expect.stringMatching(/^- sheets "Read me" and "Outings": "Outings" prints several pages across, with columns on pages of their own; column A of "Read me" is wider than its paper, whose edge cuts the ends off the lines in print\. Set "Read me" to one page, landscape; "Outings" to one page \(/u),
+  ]);
+});
