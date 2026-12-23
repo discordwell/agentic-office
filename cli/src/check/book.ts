@@ -19,8 +19,10 @@ import { chartTexts } from "./book-chart-texts.ts";
 import { circles } from "./book-circles.ts";
 import { cutAsBefore, cutSince } from "./book-cut.ts";
 import { copiedSheets } from "./book-copied-sheet.ts";
+import { oddDates, ofOddDates } from "./book-date-form.ts";
 import { daysAsWords } from "./book-days-as-words.ts";
 import { endsAbove } from "./book-ends-above.ts";
+import { groupedSheets } from "./book-grouped.ts";
 import { lostSentences } from "./book-lost-sentence.ts";
 import { lowRows } from "./book-low.ts";
 import { oddFormulas } from "./book-odd-formulas.ts";
@@ -82,7 +84,7 @@ const holdsFormulas = (m: WorkbookModel): boolean =>
 const plainAt = (f: Finding): Finding => ({ ...f, at: f.at.replace(/ \((?:book|charts|format|names)\.md\)/gu, "") });
 
 /** The finders in files of their own, a line each. */
-const FINDERS: readonly Finder<BookLook>[] = [notesSigned, lostSentences, unreadFormulas, unreadRules, unprefixed, circles, oneCells, shortSums, underTotal, typedTotals, endsAbove, shortRules, oddFormulas, offRules, errorWords, unstyled, strayFaces, textFigures, daysAsWords, copiedSheets, wholePercents, rawDays, plainNumbers, bareRows, bareCols, programWords, cutSince, strips, lowRows, splitLabels, edgesOver, printed, smallHeads, ({ was, now }) => labelGone("workbook", was?.doc ?? null, now.doc)];
+const FINDERS: readonly Finder<BookLook>[] = [notesSigned, groupedSheets, lostSentences, unreadFormulas, unreadRules, unprefixed, circles, oneCells, shortSums, underTotal, typedTotals, endsAbove, shortRules, oddFormulas, offRules, errorWords, unstyled, strayFaces, textFigures, daysAsWords, copiedSheets, wholePercents, rawDays, oddDates, plainNumbers, bareRows, bareCols, programWords, cutSince, strips, lowRows, splitLabels, edgesOver, printed, smallHeads, ({ was, now }) => labelGone("workbook", was?.doc ?? null, now.doc)];
 
 /** The parts of a workbook's check. `old`: the workbook as it was, null where none is known. */
 export function bookParts(old: Uint8Array | null, bytes: Uint8Array, env: NodeJS.ProcessEnv, limit: Limit, joined = false, names?: FileNames): Part[] {
@@ -100,7 +102,8 @@ export function bookParts(old: Uint8Array | null, bytes: Uint8Array, env: NodeJS
     async () => {
       const made: Made = { edits: change().edits, errors: errorsNow(was?.model ?? null, now.model), charts: [], texts: [] };
       const before = was?.model ?? { ...now.model, sheets: [] };
-      const left = bookLeft({ before, after: now.model, made, states: [] }, [], WORKBOOK).filter((f) => !cutAsBefore(look, f));
+      const wrongForm = ofOddDates(look);
+      const left = bookLeft({ before, after: now.model, made, states: [] }, [], WORKBOOK).filter((f) => !cutAsBefore(look, f) && !wrongForm(f));
       return [...columnsOnce(now.model, left).map(findingOf), ...(await foundBy([chartTexts, bookCharts], look))];
     },
     async () => {
