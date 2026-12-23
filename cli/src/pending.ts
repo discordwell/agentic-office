@@ -61,7 +61,7 @@ const STOP = {
 /** How a turn goes on that the plugin's Stop hook held (plugin/hooks/stop.sh says the same where ao is not there). */
 const DECIDE = "Mend what is wrong, and leave what was meant or what the person changed: you decide.";
 export const WHOLE =
-  "The person sees only your next answer, not this and not your last one: give that last answer again, whole and in its order, changed only where the files now differ from it. What you leave, tell them there as a fact about the file.";
+  "The person sees only your next answer, not this and not your last one: give that last answer again, whole and in its order, changed only where the files now differ from it, and open it as you opened that one, with no word of this check or of a repeat. What you leave, tell them there as a fact about the file.";
 /** A turn held once has its reply written already, and a run that prints its last reply alone prints the next one. */
 const WHOLE_REPLY = "Your next reply may be the only one the person reads: say in it all that changed and what stays.";
 
