@@ -158,14 +158,31 @@ function filledIn(p: TextPara, is: string, was: WordRead, now: WordRead): boolea
   return those.length > 0 && those.every((o) => o.words === "") && typeOf(styleLook(now.view.wdoc.sheet, id)) === is;
 }
 
+/** Whether a paragraph shows as another one of its own style does, as a heading beside headings: not where that style is the text's. */
+function asItsStyle(p: TextPara, is: string, stood: readonly TextPara[], sheet: StyleSheet): boolean {
+  const id = p.para.styleId;
+  if (id === null || id === sheet.defaultParagraph) return false;
+  const those = stood.filter((o) => o.para.styleId === id);
+  return those.some((o) => typeface(wordsOf(o)) === is) || (those.length > 0 && typeOf(styleLook(sheet, id)) === is);
+}
+
+/** The tables with new words alone, all in one typeface and size: a new table made to look so. */
+function ownTables(now: WordRead, pairs: ParaPairs): ReadonlySet<number> {
+  const fresh = new Set(pairs.fresh);
+  const tables = Map.groupBy(now.paras.filter((p) => p.words !== ""), (p) => p.body?.cell?.table ?? null);
+  return new Set([...tables].flatMap(([table, ps]) => (table !== null && ps.every((p) => fresh.has(p)) && new Set(ps.flatMap(wordsOf).map((w) => typeOf(w.look))).size === 1 ? [table] : [])));
+}
+
 /** New paragraphs in a typeface or size that no other one of their kind shows, now or before. */
 function strangeParas(was: WordRead, now: WordRead, pairs: ParaPairs): Finding[] {
-  const cover = coverEnds(now, pairs);
-  const seen = Map.groupBy([...was.paras.filter((p) => p.words !== ""), ...pairs.to.values()], role);
+  const [cover, tables] = [coverEnds(now, pairs), ownTables(now, pairs)];
+  const stood = [...was.paras.filter((p) => p.words !== ""), ...pairs.to.values()];
+  const seen = Map.groupBy(stood, role);
   const known = new Map([...seen].map(([r, ps]) => [r, new Set(ps.flatMap((p) => wordsOf(p).map((w) => typeOf(w.look))))] as const));
   const odd = pairs.fresh.filter((p) => p.index >= cover).flatMap((p) => {
     const types = known.get(role(p));
     const is = typeface(wordsOf(p));
+    if (tables.has(p.body?.cell?.table ?? -1) || asItsStyle(p, is, stood, now.view.wdoc.sheet)) return [];
     if (wordsOf(p).every((w) => w.look.size <= SMALL) || setApart(p, (seen.get(role(p)) ?? []).flatMap(wordsOf))) return [];
     return types === undefined || is === "" || isSign(p.words) || types.has(is) || filledIn(p, is, was, now) ? [] : [{ words: p.words, said: p.said, is, p }];
   });
@@ -195,9 +212,21 @@ function onlyLarger(same: readonly Side[], pairs: ParaPairs): boolean {
   return larger.length === worded && [...pairs.fresh, ...pairs.cut].every((p) => p.words === "");
 }
 
+/** The most, in points, that text grows or shrinks by to fit its pages, as nobody sees who has not both files. */
+const STEP = 1;
+
+/**
+ * Whether a style's text is set a little larger or smaller and nothing else, all of it: none of the text that showed in
+ * the typeface and size of `from` stayed behind.
+ */
+const isSetFiner = (from: Look, to: Look, same: readonly Side[]): boolean =>
+  from.font === to.font && Math.abs(from.size - to.size) <= STEP &&
+  !same.some(({ from: p, was: [a], now: [b] }) => p.heading === null && a !== undefined && b !== undefined && typeOf(a.look) === typeOf(from) && typeOf(b.look) === typeOf(from));
+
 /**
  * The styles that show otherwise now, with the paragraphs nobody wrote anew that show it. Where most styles in use
- * changed alike, or all of the text was made larger and nothing else, the whole text was to change.
+ * changed alike, or all of the text was made larger and nothing else, the whole text was to change; and where all of a
+ * style's text is a little smaller, as many words were to fit.
  */
 function changedStyles(was: WordRead, now: WordRead, same: readonly Side[], pairs: ParaPairs): Finding[] {
   if (restyled(same).length > 0 || onlyLarger(same, pairs)) return [];
@@ -206,9 +235,10 @@ function changedStyles(was: WordRead, now: WordRead, same: readonly Side[], pair
   const [body, own] = [styleLook(a, null), styleLook(b, null)];
   if (own.font === body.font && own.size > body.size && own.size >= LARGE) return [];
   const looks = [...Map.groupBy(same, (s) => s.from.para.styleId)].flatMap(([id, ss]) => {
-    const [from, to] = [typeOf(styleLook(a, id)), typeOf(styleLook(b, id))];
+    const [before, after] = [styleLook(a, id), styleLook(b, id)];
+    const [from, to] = [typeOf(before), typeOf(after)];
     const n = ss.filter((s) => first(s.was) !== first(s.now)).length;
-    return from === to || n === 0 ? [] : [{ said: `"${paragraphStyleName(a, id)}" (${from} before, ${to} now)`, n }];
+    return from === to || n === 0 || isSetFiner(before, after, same) ? [] : [{ said: `"${paragraphStyleName(a, id)}" (${from} before, ${to} now)`, n }];
   });
   if (looks.length === 0) return [];
   const n = looks.reduce((sum, x) => sum + x.n, 0);
