@@ -1,9 +1,8 @@
 // The sections of a PDF as its pages head them, and as its lists name them: a contents page's entries, each with the
 // page it gives and the one its link opens, and the bookmarks. A list is one where its entries' words head other pages.
-import type { OutlineItem } from "@agentic-office/contracts";
 import { displaySize, type PageModel, type PdfModel, type TextLine } from "../../core/pdf/read/index.ts";
 import { facesOf, type Faces } from "./pdf-put-in.ts";
-import { linksOf, type PdfRead } from "./pdf-things.ts";
+import { linksOf, marksOf, type PdfRead } from "./pdf-things.ts";
 
 /** Words that start with a section's number, or not. */
 interface Titled {
@@ -145,10 +144,9 @@ function named(read: PdfRead): Named[] {
   });
 }
 
-function marks(model: PdfModel): Named[] {
-  const flat = (items: readonly OutlineItem[]): OutlineItem[] => items.flatMap((i) => [i, ...flat(i.children)]);
-  const at = new Map(model.pages.map((p, k) => [p.key, k] as const));
-  return flat(model.outline).map((i) => ({ ...titled(i.title.replace(/\s+/gu, " ").trim()), on: null, says: null, opens: "page" in i.target ? (at.get(i.target.page) ?? null) : null }));
+function marks(read: PdfRead): Named[] {
+  const at = new Map(read.model.pages.map((p, k) => [p.key, k] as const));
+  return marksOf(read).map(({ title, page }) => ({ ...titled(title.replace(/\s+/gu, " ")), on: null, says: null, opens: page === null ? null : (at.get(page) ?? null) }));
 }
 
 export function sectionsOf(read: PdfRead): Sections {
@@ -163,7 +161,7 @@ export function sectionsOf(read: PdfRead): Sections {
     const same = all.filter((h) => h.number === e.number);
     return same.length === 1 ? (same[0] ?? null) : null;
   };
-  const all = [...named(read), ...marks(model)].map((e): Entry => ({ ...e, of: of(e) }));
+  const all = [...named(read), ...marks(read)].map((e): Entry => ({ ...e, of: of(e) }));
   const lists = Map.groupBy(all, (e) => e.on);
   const entries = all.filter((e) => {
     const list = lists.get(e.on) ?? [];

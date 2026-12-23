@@ -4,6 +4,7 @@ import { afterEach, expect, it } from "vitest";
 import { runAo } from "./cli.ts";
 import { drawnPdf, words } from "./testing/drawn-pdf.ts";
 import { removeCopies, written } from "./testing/files.ts";
+import { appended } from "./testing/pdf-bytes.ts";
 
 afterEach(removeCopies);
 
@@ -53,4 +54,19 @@ it("says nothing of a step of a list that is read as a heading only since the li
   const step = (gap: number): string[] => [words(90, 300, "3. Count the lamps in the store, and write the number", "B 10"), words(90, 300 + gap, "beside the day, so that a lamp that is lent is missed.")];
   const steps = (gap: number): Uint8Array => drawnPdf(OLD.map((h, k) => [words(72, 60, h, "B 10"), ...lines, ...(k === 1 ? step(gap) : [])]));
   expect(await said(steps(40), steps(14))).toEqual([]);
+});
+
+/** `pdf` with a bookmark for each of its pages, each of which it opens by a name the file gives the page. */
+const bookmarked = (pdf: Uint8Array, titles: readonly string[]): Uint8Array =>
+  appended(pdf, [
+    [1, `<< /Type /Catalog /Pages 2 0 R /Outlines 90 0 R /D#65sts << ${titles.map((_, k) => `/part${k} [${3 + k} 0 R /Fit]`).join(" ")} >> >>`],
+    [90, `<< /Type /Outlines /First 91 0 R /Last ${90 + titles.length} 0 R /Count ${titles.length} >>`],
+    ...titles.map((t, k): [number, string] => [91 + k, `<< /Title (${t}) /Parent 90 0 R /D#65st /part${k} ${k === titles.length - 1 ? "" : `/Next ${92 + k} 0 R`} >>`]),
+  ]);
+
+it("says nothing of bookmarks that went with their pages, and names one gone whose page stands", async () => {
+  const pages = OLD.map((h) => [words(72, 60, h, "B 16"), words(72, 90, `All that is said of ${h.slice(3).toLowerCase()} stands here.`)]);
+  const was = bookmarked(drawnPdf(pages), OLD);
+  expect(await said(bookmarked(drawnPdf(pages.slice(0, 2)), OLD.slice(0, 2)), was)).toEqual([]);
+  expect(await said(bookmarked(drawnPdf(pages), OLD.slice(0, 3)), was)).toEqual(['- the file: the bookmark "4. The keys" is gone.']);
 });

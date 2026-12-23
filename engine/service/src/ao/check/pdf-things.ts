@@ -4,7 +4,7 @@
 import type { FieldModel, OutlineItem } from "@agentic-office/contracts";
 import type { PageKey, Rect } from "@agentic-office/types";
 import { arrayOf, dictOf, numOf, type ObjectDoc, type PdfValue } from "../../core/pdf/objects/index.ts";
-import { destOf, destPage } from "../../core/pdf/pages/outline.ts";
+import { destOf, destPage, explicitDest } from "../../core/pdf/pages/outline.ts";
 import { annotsOf } from "../../core/pdf/pages/page.ts";
 import { at, boxOf, pageTree, resolve, textString, toDisplay, type PageModel, type PdfModel, type TextLine } from "../../core/pdf/read/index.ts";
 import { paired, type Pairs } from "./pairs.ts";
@@ -97,9 +97,27 @@ export function under(l: TextLine, rect: Rect, seen = false): string {
     .trim();
 }
 
-/** Each bookmark's words, and the page it opens; null where it opens none of the file's by its place. */
-const titles = (items: readonly OutlineItem[]): { readonly title: string; readonly page: PageKey | null }[] =>
-  items.flatMap((i) => [{ title: i.title.trim(), page: "page" in i.target ? i.target.page : null }, ...titles(i.children)]);
+interface Mark {
+  readonly title: string;
+  /** The page it opens, by its place or by a name the file gives a place; null where it opens none of the file's. */
+  readonly page: PageKey | null;
+  /** That page, or the one the bookmark over it opens where it opens none itself. */
+  readonly part: PageKey | null;
+}
+export function marksOf({ doc, model }: PdfRead): Mark[] {
+  const keys = new Map(model.pages.map((p) => [p.ref, p.key] as const));
+  const opens = ({ target }: OutlineItem): PageKey | null => {
+    if ("page" in target) return target.page;
+    const page = "named" in target ? destPage(explicitDest(doc, { t: "name", v: target.named })) : null;
+    return page === null ? null : (keys.get(page) ?? null);
+  };
+  const flat = (items: readonly OutlineItem[], over: PageKey | null): Mark[] =>
+    items.flatMap((i) => {
+      const page = opens(i);
+      return [{ title: i.title.trim(), page, part: page ?? over }, ...flat(i.children, page ?? over)];
+    });
+  return flat(model.outline, null);
+}
 
 /** `home`: what the old file calls the page, for the new file's holding. */
 export function pdfHolding(read: PdfRead, home: (p: PageModel) => string): Holding {
@@ -119,7 +137,7 @@ export function pdfHolding(read: PdfRead, home: (p: PageModel) => string): Holdi
       // A link or a bookmark goes with the page it opens.
       ...linksOf(read).map(({ on, to, words }) => thing("link", home(on), to === null ? words : `to ${home(to)}`, words, [home(on), ...(to === null ? [] : [home(to)])])),
       ...model.pages.flatMap((p) => p.images.map((i) => thing("picture", home(p), `${i.px.w} × ${i.px.h}`, "", [home(p)]))),
-      ...titles(model.outline).map((t) => thing("bookmark", "the file", t.title, t.title, t.page === null || !homeOf.has(t.page) ? [] : [homeOf.get(t.page) ?? ""])),
+      ...marksOf(read).map((t) => thing("bookmark", "the file", t.title, t.title, t.part === null || !homeOf.has(t.part) ? [] : [homeOf.get(t.part) ?? ""])),
       ...model.attachments.map((a) => thing("attachment", "the file", a.name, a.name)),
       ...model.signatures.filter((s) => s.kind !== "usage_rights").map((s) => thing("signature", "the file", s.field ?? "", s.signer ?? "")),
     ],
