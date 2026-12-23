@@ -68,6 +68,15 @@ it("names a new note that stands on the words and on a sign beside them too", as
   expect(await findings(plan(marked("Odalys Marrack", "See the note beside it."), note("Odalys Marrack", words, 700, "20310504090000Z")), plan())).toEqual([]);
 });
 
+it("counts a new note once that stands on two marks and a sign", async () => {
+  const words = "Which week is that?";
+  const signed = (...tops: readonly number[]): string[] => tops.map((top) => marked("Odalys Marrack", words).replace("72 696 240", `72 ${top - 6} 240`));
+  const now = plan(...signed(702, 690), note("Odalys Marrack", words, 700, "20310504090000Z"));
+  expect(await findings(now, plan())).toEqual([
+    `- page 1: the new note "${words}" is there 3 times, on a highlight and a sign with the same words, so a list of comments shows it 3 times. Keep the words on one of them.`,
+  ]);
+});
+
 it("names a note set right on another's and one brought over without its date", async () => {
   const hers = note("Odalys Marrack", "Which week?", 700, "20310504090000Z");
   const his = (top: number, date: string): string => note("Piers Torrand", "The ferry runs then too.", top, date);
