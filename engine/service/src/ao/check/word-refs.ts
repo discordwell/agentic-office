@@ -73,24 +73,29 @@ function references(was: WordRead, now: WordRead, a: Reading, b: Reading): Findi
 
 /** References and links to a place of the document that is not there, but those the old file held, and those that print an error already (error-texts.ts). */
 function nowhere(now: WordRead, a: Reading | null, b: Reading): Finding[] {
-  const targets = (x: Reading): { name: string; at: number }[] => [
-    ...x.refs.filter((f) => errorOf(f, true) === null).map((f) => ({ name: bookmarkOf(f) ?? "", at: f.at })),
-    ...outermost(x.n, x.n.t.root, "w:hyperlink").map((at) => ({ name: attr(x.n, at, "w", "anchor") ?? "", at })),
+  const targets = (x: Reading): { name: string; at: number; link: boolean }[] => [
+    ...x.refs.filter((f) => errorOf(f, true) === null).map((f) => ({ name: bookmarkOf(f) ?? "", at: f.at, link: false })),
+    // One with a relationship of its own leads out of the document, to a place in another.
+    ...outermost(x.n, x.n.t.root, "w:hyperlink").flatMap((at) => (attr(x.n, at, "r", "id") === undefined ? [{ name: attr(x.n, at, "w", "anchor") ?? "", at, link: true }] : [])),
   ];
   const lost = (x: Reading) => targets(x).filter((t) => t.name !== "" && t.name !== "_top" && !x.marks.has(t.name));
   const had = new Set(a === null ? [] : lost(a).map((t) => t.name));
-  const all = lost(b).filter((t) => !had.has(t.name));
-  if (all.length === 0) return [];
-  const where = [...new Set(all.map((t) => `"${cut(paraOf(now, b.n, t.at), 40)}"`))];
-  return [
-    {
-      key: `reference to nothing ${[...new Set(all.map((t) => t.name))].join("|")}`,
-      at: "the text",
-      seen: `${all.length === 1 ? "a reference leads" : `${all.length} references lead`} to a place that is gone, in ${where.slice(0, NAMED).join(", ")}${more(where.length)}: Word writes an error there when it updates its fields`,
-      fix: "Lead the reference to where those words are now, or take it out",
-      rank: 1,
-    },
-  ];
+  const gone = lost(b).filter((t) => !had.has(t.name));
+  return [false, true].flatMap((link): Finding[] => {
+    const all = gone.filter((t) => t.link === link);
+    if (all.length === 0) return [];
+    const where = [...new Set(all.map((t) => `"${cut(paraOf(now, b.n, t.at), 40)}"`))];
+    const what = link ? "link" : "reference";
+    return [
+      {
+        key: `reference to nothing ${[...new Set(all.map((t) => t.name))].join("|")}`,
+        at: "the text",
+        seen: `${all.length === 1 ? `a ${what} leads` : `${all.length} ${what}s lead`} to a place that is gone, in ${where.slice(0, NAMED).join(", ")}${more(where.length)}${link ? "" : ": Word writes an error there when it updates its fields"}`,
+        fix: `Lead the ${what} to where those words are now, or take it ${link ? "off its words" : "out"}`,
+        rank: 1,
+      },
+    ];
+  });
 }
 
 /** Captions that number themselves and count 1, 2, 3 no more, where they did. */

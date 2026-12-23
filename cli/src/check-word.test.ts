@@ -151,6 +151,13 @@ describe("ao check on a Word file against the file as it was", () => {
     expect(await findings(wordFile("Lettings.docx", see + para("Fences", "Heading1") + CLOSING), old)).toEqual([
       '- the text: a reference leads to a place that is gone, in "Repairs are set out under Fences below.": Word writes an error there when it updates its fields. Lead the reference to where those words are now, or take it out.',
     ]);
+    // A link with an address of its own leads into another document.
+    const link = (of: string): string => p(run("Repairs are set out under "), `<w:hyperlink ${of}>${run("Fences")}</w:hyperlink>`);
+    const linked = async (of: string): Promise<string[]> => await findings(wordFile("Lettings.docx", link(of) + CLOSING), wordFile("Lettings.docx", OPENING + CLOSING));
+    expect(await linked('w:anchor="_Ref501"')).toEqual([
+      '- the text: a link leads to a place that is gone, in "Repairs are set out under Fences". Lead the link to where those words are now, or take it off its words.',
+    ]);
+    expect(await linked('r:id="rId1" w:anchor="fences"')).toEqual([]);
   });
 
   it("names the bold a paragraph written anew lost, and one that is bold from end to end", async () => {
