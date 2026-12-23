@@ -10,6 +10,7 @@ import { blankFindings } from "./book-blanks.ts";
 import { editsOf } from "./book-edits.ts";
 import { colsNow, rowsNow, type RowMap } from "./book-rows.ts";
 import { leftInBook } from "./book-left-behind.ts";
+import { lostSheets } from "./book-lost-sheets.ts";
 import { missedIn } from "./book-misses.ts";
 import { refused, refusedIn } from "./book-refused.ts";
 import { refusedLists } from "./book-refused-lists.ts";
@@ -126,6 +127,7 @@ export function bookChange(was: BookRead, now: BookRead, joined = false): BookCh
   return {
     findings: [
       ...opensFindings(was, now),
+      ...lostSheets(was.model, now.model, still),
       ...shiftedIn(x, reader(was.model)),
       ...settingsLeft(x),
       ...gone(was, now, still, joined),
@@ -145,7 +147,7 @@ export function bookChange(was: BookRead, now: BookRead, joined = false): BookCh
 
 /** A workbook with no old one to go by: what is wrong in itself, as though all of it had just been written. */
 export const bookAlone = (now: BookRead): BookChange => ({
-  findings: opensFindings(null, now),
+  findings: [...opensFindings(null, now), ...lostSheets(null, now.model, new Map())],
   edits: now.model.sheets.flatMap((s) => (s.kind === "worksheet" ? editsOf(null, s, NO_ROWS) : [])),
 });
 

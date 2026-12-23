@@ -7,6 +7,7 @@ import type { CellModel, SheetModel, WorkbookModel } from "../../core/sml/index.
 import { areasOf } from "../xlsx/areas.ts";
 import { isGap } from "../xlsx/gaps.ts";
 import { unvalued } from "../xlsx/unvalued.ts";
+import { readsLost } from "./book-lost-sheets.ts";
 import { cellNow, sameRow, type Sheets } from "./book-shifted.ts";
 import { cut, listed, type Finding } from "./things.ts";
 
@@ -144,11 +145,11 @@ function erredBefore(was: WorkbookModel | null): (sheet: string, c: CellModel) =
 
 /** The cells that show an error, but those that showed one before. `was`: null where no old workbook is known. */
 export function newErrors(was: WorkbookModel | null, now: WorkbookModel): { readonly sheet: SheetModel; readonly cell: CellModel; readonly error: string }[] {
-  const before = erredBefore(was);
+  const [before, lost] = [erredBefore(was), readsLost(now)];
   return now.sheets.flatMap((sheet) =>
     sheet.cells.rowNumbers().flatMap((r) =>
       sheet.cells.row(r).flatMap((cell) =>
-        cell.cached?.kind === "error" && !isGap(cell, cell.cached.e) && !before(sheet.name, cell) ? [{ sheet, cell, error: cell.cached.e }] : [],
+        cell.cached?.kind === "error" && !isGap(cell, cell.cached.e) && !before(sheet.name, cell) && !lost(cell) ? [{ sheet, cell, error: cell.cached.e }] : [],
       ),
     ),
   );
@@ -160,7 +161,7 @@ const isCrumb = ({ was, now }: Worked): boolean => was?.kind === "number" && now
 
 /** Formulas whose stored value is not what they come to since what they read changed, and those that come to an error now. */
 export function staleFindings(was: WorkbookModel | null, now: WorkbookModel, worked: readonly Worked[]): Finding[] {
-  const before = erredBefore(was);
+  const [before, lost] = [erredBefore(was), readsLost(now)];
   const nameOf = (w: Worked): string => now.sheets.find((s) => s.key === w.at.sheet)?.name ?? "";
   const stood = (w: Worked): boolean => {
     const c = cellOf(w);
@@ -168,7 +169,9 @@ export function staleFindings(was: WorkbookModel | null, now: WorkbookModel, wor
   };
   const cellOf = (w: Worked): CellModel | undefined => now.sheets.find((s) => s.key === w.at.sheet)?.cells.get(w.at.row, w.at.col);
   const place = (w: Worked): string => `${nameOf(w)}!${one(w.at)}`;
-  const errors = worked.filter((w) => w.now.kind === "error" && w.was?.kind !== "error" && !isGap(cellOf(w), w.now.e) && !stood(w));
+  const cause = worked.some((w) => lost(cellOf(w)));
+  const ofIt = (w: Worked): boolean => cause && w.now.kind === "error" && w.now.e === "#REF!" && cellOf(w)?.formula?.stored.includes("#REF!") !== true;
+  const errors = worked.filter((w) => w.now.kind === "error" && w.was?.kind !== "error" && !isGap(cellOf(w), w.now.e) && !stood(w) && !ofIt(w));
   const stale = worked.filter((w) => w.was !== null && w.now.kind !== "error" && !isCrumb(w));
   const [bad] = errors;
   const [old] = stale;
