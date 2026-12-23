@@ -22,7 +22,7 @@ const NO_MERGES = /<(?:\w+:)?mergeCells\b[^>]*(?:\/>|>\s*<\/)/u;
 const NO_COLS = /<(?:\w+:)?cols\s*(?:\/>|>\s*<\/)/u;
 const VIEW = /<(?:\w+:)?sheetView\b[^>]*[^/]>.*?<\/(?:\w+:)?sheetView>/gsu;
 const SELECTION = /<(?:\w+:)?selection\b[^>]*?\spane="(?!topLeft")([^"]*)"/u;
-const VALIDATION = /<dataValidation\b[^>]*>/gu;
+const VALIDATION = /<(?:\w+:)?dataValidation\b[^>]*>/gu;
 /** The most characters of the message a validation shows beside its cell. */
 const MESSAGE = 255;
 

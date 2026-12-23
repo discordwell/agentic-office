@@ -83,6 +83,16 @@ it("names cells in the serif LibreOffice gives a font of no name, unless they ha
   expect(await findings(styled(chosen), styled('<name val="Calibri"/>'))).toEqual([]);
 });
 
+it("says nothing of a font of no name that the old file has too, written with a prefix on every element", async () => {
+  const s = new XSheet("Moorings");
+  s.line(1, 1, [{ v: "Punt", s: { font: { bold: true } } }, { v: "Fee" }]);
+  const nameless = (xml: string): string => xml.replaceAll(/<font><b\/><sz val="11"\/>.*?<\/font>/gu, "<font><b/></font>");
+  const prefixed = (xml: string): string => nameless(xml).replaceAll(/<(\/?)([a-zA-Z])/gu, "<$1x:$2").replace("xmlns=", "xmlns:x=");
+  const [now, old] = [nameless, prefixed].map((edit) => written("Moorings.xlsx", editedPart(new Uint8Array(readFileSync(bookFile("Moorings.xlsx", [s]))), "xl/styles.xml", edit))) as [string, string];
+  expect(await findings(now, old)).toEqual([]);
+  expect(await findings(now, bookFile("Moorings.xlsx", [s]))).toEqual([expect.stringContaining('sheet "Moorings", A1: have a font with no typeface named')]);
+});
+
 /** Sheet "Punts" with a comment on A1 as Excel stores one people answer, twice; `kept` is what a program left of the two. */
 function answered(kept: "both" | "note" | "none"): string {
   const MAIN = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";

@@ -20,7 +20,8 @@ type Read = BookLook["now"];
 /** The cell formats, by their index, whose typeface nobody chose. */
 function formatsPut({ doc }: Read): ReadonlyMap<number, Face> {
   const x = partXml(doc, "/xl/styles.xml");
-  const text = x?.ok === true ? x.xml.text : "";
+  // Some programs write each element with a prefix, <x:font>.
+  const text = x?.ok === true ? x.xml.text.replace(/(<\/?)\w+:/gu, "$1") : "";
   const part = (name: string): string => new RegExp(`<${name}[\\s>][\\s\\S]*?</${name}>`, "u").exec(text)?.[0] ?? "";
   const fonts = (part("fonts").match(/<font\s*\/>|<font[\s>][\s\S]*?<\/font>/gu) ?? []).map(faceOf);
   if (fonts.every((f) => f === null)) return new Map();
