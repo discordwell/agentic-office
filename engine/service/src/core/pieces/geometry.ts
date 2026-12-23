@@ -112,7 +112,7 @@ const sameSize = (a: { readonly w: number; readonly h: number }, b: { readonly w
   Math.abs(a.w - b.w) <= 2 && Math.abs(a.h - b.h) <= 2;
 
 /** A picture drawn at another aspect than the part of its image it shows. */
-function stretched(slide: SlideModel, path: readonly number[], p: PieceModel): DeckFlag[] {
+export function stretched(slide: SlideModel, path: readonly number[], p: PieceModel): Extract<DeckFlag, { readonly flag: "stretched" }>[] {
   const px = p.picture?.pixels;
   if (p.kind !== "picture" || px == null || p.box.w <= 0 || p.box.h <= 0) return [];
   const c = p.picture?.crop ?? { l: 0, t: 0, r: 0, b: 0 };
