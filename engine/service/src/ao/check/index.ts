@@ -49,3 +49,4 @@ export { softHyphenated } from "./word-soft-hyphens.ts";
 export { columnTops } from "./word-column-tops.ts";
 export { numberSizes } from "./word-number-size.ts";
 export { evenGrids, type EvenGrid } from "./word-grid.ts";
+export { hiddenComments } from "./word-struck-comments.ts";

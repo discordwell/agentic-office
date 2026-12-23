@@ -102,9 +102,11 @@ export interface StruckRange {
   readonly kept: string | null;
   /** Its reference is in no deletion: Accept leaves it on the kept words. */
   readonly stays: boolean;
+  /** Words of it are a move's source: Accept takes the comment to where the words went (threads.ts movable). */
+  readonly moved: boolean;
 }
 
-type Kind = "kept" | "gone" | "added";
+type Kind = "kept" | "gone" | "moved" | "added";
 interface Seg {
   readonly kind: Kind;
   readonly text: string;
@@ -114,13 +116,15 @@ interface Seg {
 function kindOf(n: Named, i: number): Kind {
   for (let p = n.t.parent[i] ?? -1; p >= 0 && n.name[p] !== "w:p"; p = n.t.parent[p] ?? -1) {
     const name = n.name[p];
-    if (name === "w:del" || name === "w:moveFrom") return "gone";
+    if (name === "w:del") return "gone";
+    if (name === "w:moveFrom") return "moved";
     if (name === "w:ins" || name === "w:moveTo") return "added";
   }
   return "kept";
 }
 
 const worded = (s: Seg): boolean => /\S/u.test(s.text);
+const isStruck = (s: Seg): boolean => s.kind === "gone" || s.kind === "moved";
 const joined = (segs: readonly Seg[]): string => segs.map((s) => s.text).join("");
 /** Words on one line: a paragraph's break between them read as a space. */
 const flat = (text: string): string => text.trim().replace(/\s+/gu, " ");
@@ -136,7 +140,7 @@ function keptSide(text: string, apart: string): string | null {
 
 /** A range's segments as a StruckRange but for `stays`; null for a range of any other kind. */
 function struckOf(segs: readonly Seg[]): Omit<StruckRange, "stays"> | null {
-  const gone = segs.flatMap((s, k) => (s.kind === "gone" && worded(s) ? [k] : []));
+  const gone = segs.flatMap((s, k) => (isStruck(s) && worded(s) ? [k] : []));
   const first = gone[0];
   const last = gone.at(-1);
   if (first === undefined || last === undefined) return null;
@@ -144,24 +148,25 @@ function struckOf(segs: readonly Seg[]): Omit<StruckRange, "stays"> | null {
   const mid = segs.slice(first, last + 1);
   if (mid.some((s) => s.kind === "kept" && worded(s))) return null;
   const quote = flat(joined(mid));
+  const moved = mid.some((s) => s.kind === "moved" && worded(s));
   const lead = joined(segs.slice(0, first));
   const tail = joined(segs.slice(last + 1));
-  if (lead.trim() === "" && tail.trim() === "") return { quote, kept: null };
+  if (lead.trim() === "" && tail.trim() === "") return { quote, kept: null, moved };
   if (lead.trim() !== "" && tail.trim() !== "") return null;
   const kept =
     lead.trim() === ""
       ? keptSide(tail, tail.slice(0, tail.search(/\S/u)))
       : keptSide(lead, lead.slice(lead.trimEnd().length));
-  return kept === null ? null : { quote, kept };
+  return kept === null ? null : { quote, kept, moved };
 }
 
-const ranges = new WeakMap<WDoc, ReadonlyMap<string, StruckRange>>();
+const segments = new WeakMap<WDoc, ReadonlyMap<string, readonly Seg[]>>();
 
-/** Each comment of the file whose range holds deleted words and no inserted ones, by its w:id (StruckRange). */
-export function struckRanges(wdoc: WDoc): ReadonlyMap<string, StruckRange> {
-  const known = ranges.get(wdoc);
+/** What each comment's range holds, by its w:id: its texts in document order, kept, deleted or inserted. */
+function rangeSegs(wdoc: WDoc): ReadonlyMap<string, readonly Seg[]> {
+  const known = segments.get(wdoc);
   if (known !== undefined) return known;
-  const found = new Map<string, Omit<StruckRange, "stays">>();
+  const out = new Map<string, readonly Seg[]>();
   for (const { named: n } of wdoc.stories) {
     const open = new Map<string, Seg[]>();
     for (let i = 0; i < n.t.count; i++) {
@@ -172,8 +177,7 @@ export function struckRanges(wdoc: WDoc): ReadonlyMap<string, StruckRange> {
         if (name === "w:commentRangeStart" && segs === undefined) open.set(id, []);
         if (name === "w:commentRangeEnd" && segs !== undefined) {
           open.delete(id);
-          const s = struckOf(segs);
-          if (s !== null) found.set(id, s);
+          out.set(id, segs);
         }
         continue;
       }
@@ -190,12 +194,30 @@ export function struckRanges(wdoc: WDoc): ReadonlyMap<string, StruckRange> {
       if (seg !== null) for (const segs of open.values()) segs.push(seg);
     }
   }
+  segments.set(wdoc, out);
+  return out;
+}
+
+const ranges = new WeakMap<WDoc, ReadonlyMap<string, StruckRange>>();
+
+/** Each comment of the file whose range holds deleted words and no inserted ones, by its w:id (StruckRange). */
+export function struckRanges(wdoc: WDoc): ReadonlyMap<string, StruckRange> {
+  const known = ranges.get(wdoc);
+  if (known !== undefined) return known;
   const stay = staysOnAccept(wdoc);
-  const out = new Map(
-    [...found].map(([id, s]): [string, StruckRange] => [id, { ...s, stays: stay.has(id) }]),
-  );
+  const out = new Map<string, StruckRange>();
+  for (const [id, segs] of rangeSegs(wdoc)) {
+    const s = struckOf(segs);
+    if (s !== null) out.set(id, { ...s, stays: stay.has(id) });
+  }
   ranges.set(wdoc, out);
   return out;
+}
+
+/** The comments, by w:id, whose range holds deleted words and living ones: a write may have widened it (widen.ts). */
+export function rangesPastStruck(wdoc: WDoc): string[] {
+  const holds = (segs: readonly Seg[], gone: boolean): boolean => segs.some((s) => worded(s) && isStruck(s) === gone);
+  return [...rangeSegs(wdoc)].flatMap(([id, segs]) => (holds(segs, true) && holds(segs, false) ? [id] : []));
 }
 
 const GONE = new Set(["w:del", "w:moveFrom"]);

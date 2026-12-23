@@ -22,6 +22,7 @@ import { viewOf } from "../projection/view.ts";
 import { byAnchor, keyedStories, noteKeys, shownStories, type Shown } from "./blocks.ts";
 import { constructStatements } from "./constructs.ts";
 import { commentFacts, struckMarks, type CommentFact } from "../comments/threads.ts";
+import { rangesPastStruck } from "../comments/visible.ts";
 import { commentStatements, rootIn } from "./comments.ts";
 import { lessKeep } from "./kept.ts";
 import { storyPrints, type Print } from "./structure.ts";
@@ -347,6 +348,7 @@ export function checkHonesty(
           text.stories,
           new Set([
             ...freshComments(base, draft),
+            ...rangesPastStruck(readDocument(draft.doc)),
             ...ownBookmarks(draft, ctx),
             ...newReferences(base, draft),
           ]),

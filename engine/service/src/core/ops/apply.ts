@@ -17,6 +17,7 @@ import { AnchorMapMismatch, bindAnchors, type BoundDoc } from "../anchors/bind.t
 import { inheritAnchors, type StoryParts } from "../anchors/inherit.ts";
 import { takenThreads } from "../comments/threads.ts";
 import { staysOnAccept } from "../comments/visible.ts";
+import { rangesShown } from "../comments/widen.ts";
 import { packagePart, packageParts, replaceParts, withoutLostLinks } from "../opc/index.ts";
 import { deletedNotes, noteAt } from "../projection/flatten.ts";
 import type { DocView, ViewBlock } from "../projection/model.ts";
@@ -265,10 +266,13 @@ function reviewed(
 
 /** `out` with the addresses of the links the batch took away or gave another gone from the file (opc/link-rels.ts). */
 function tidied(base: DocState, out: NumberedOutcome): NumberedOutcome {
-  if (!out.outcome.ok) return out;
+  return out.outcome.ok ? withPart(out, withoutLostLinks(base.doc, out.outcome.next.doc)) : out;
+}
+
+/** `out` with the document another pass made of it, and the parts that pass changed. */
+function withPart(out: NumberedOutcome, r: { readonly doc: OpenDocument; readonly parts: readonly PartName[] }): NumberedOutcome {
+  if (!out.outcome.ok || r.parts.length === 0) return out;
   const { next, effect } = out.outcome;
-  const r = withoutLostLinks(base.doc, next.doc);
-  if (r.parts.length === 0) return out;
   const parts = [...effect.parts, ...r.parts.filter((p) => !effect.parts.includes(p))];
   const outcome = { ...out.outcome, next: { ...next, doc: r.doc }, effect: { ...effect, parts } };
   return { ...out, outcome };
@@ -290,8 +294,10 @@ export function applyNumbered(
 
 /** The batch applied to `base` as it stands; foreign-kept.ts's refusal last. */
 function applied(base: DocState, ops: readonly Numbered[], ctx: ApplyContext): NumberedOutcome {
-  const out = tidied(base, reviewed(base, ops, ctx) ?? written(base, ops, ctx));
-  if (!out.outcome.ok || ops.some((o) => o.op.op === "review_revisions")) return out;
+  const done = tidied(base, reviewed(base, ops, ctx) ?? written(base, ops, ctx));
+  if (!done.outcome.ok || ops.some((o) => o.op.op === "review_revisions")) return done;
+  const out = withPart(done, rangesShown(base.doc, done.outcome.next.doc));
+  if (!out.outcome.ok) return out;
   const theirs = foreignTaken(base, out.outcome.next, ctx.stamp, out.outcome.effect, ops);
   return theirs === null ? out : refused(theirs.reason, theirs.index);
 }

@@ -23,6 +23,7 @@ import { numberSizeFindings } from "./word-number-size.ts";
 import { pictureFindings } from "./word-pictures.ts";
 import { plainContentsFindings } from "./word-plain-contents.ts";
 import { softHyphenFindings } from "./word-soft-hyphens.ts";
+import { struckCommentFindings } from "./word-struck-comments.ts";
 import { tableFindings } from "./word-tables.ts";
 import { typedPageFindings } from "./word-typed-page.ts";
 import { unseenFindings } from "./word-unseen.ts";
@@ -46,6 +47,7 @@ const FINDERS: readonly Finder<WordLook>[] = [
   columnTopFindings,
   languageFindings,
   softHyphenFindings,
+  struckCommentFindings,
   wordsSigned,
 ];
 
