@@ -21,9 +21,16 @@ const POINTS = 91_440;
 /** Words turned by a camera of their own are drawn elsewhere than their box says. */
 export const TILTED: RegExp = /<a:camera\b[^>]*>\s*<a:rot\b/u;
 
+/** The gap left between a line that is moved and the words it goes over or under, 0.04 in, and how far it is sent at the most. */
+const GAP = 36_576;
+const FURTHEST = 457_200;
+const EMU = 914_400;
+
 interface Crossed extends Spot {
   readonly words: string;
   readonly arrow: boolean;
+  /** The shortest way for the line that takes it through no words; null where there is none so near, or it goes aslant. */
+  readonly way: string | null;
 }
 
 const within = (b: Box, [x, y]: Point, by = 0): boolean => x >= b.x - by && x <= b.x + b.w + by && y >= b.y - by && y <= b.y + b.h + by;
@@ -51,6 +58,25 @@ function through(all: readonly Placed[], line: Joined, at: number): Placed[] {
   });
 }
 
+/** The shortest way for a line that goes straight across or down, joined to nothing, over or under all the words along it. */
+function wayOff(all: readonly Placed[], line: Joined, slide: { readonly cx: number; readonly cy: number }): string | null {
+  const [a, b, ...bends] = line.path;
+  if (a === undefined || b === undefined || bends.length > 0 || line.start !== null || line.end !== null || all.find(([p]) => p === line.c.piece)?.[1].length !== 1) return null;
+  const across = a[1] === b[1];
+  if (!across && a[0] !== b[0]) return null;
+  const [along, off] = across ? [0, 1] : [1, 0];
+  const [from, to, at] = [Math.min(a[along] ?? 0, b[along] ?? 0), Math.max(a[along] ?? 0, b[along] ?? 0), a[off] ?? 0];
+  const spans = all
+    .flatMap(([p, , e]) => (p.kind === "group" ? [] : (e?.words ?? [])))
+    .map((w) => (across ? { s: w.x, e: w.x + w.w, lo: w.y, hi: w.y + w.h } : { s: w.y, e: w.y + w.h, lo: w.x, hi: w.x + w.w }))
+    .filter((w) => w.s < to && w.e > from);
+  const free = (x: number): boolean => x > 0 && x < (across ? slide.cy : slide.cx) && Math.abs(x - at) <= FURTHEST && spans.every((w) => x <= w.lo - GAP + 1 || x >= w.hi + GAP - 1);
+  const [best] = spans.flatMap((w) => [w.lo - GAP, w.hi + GAP]).filter(free).toSorted((x, y) => Math.abs(x - at) - Math.abs(y - at));
+  if (best === undefined) return null;
+  const side = across ? (best < at ? "up" : "down") : best < at ? "left" : "right";
+  return `${side} ${(Math.abs(best - at) / EMU).toFixed(2)} in, to ${(best / EMU).toFixed(2)} in from the slide's ${across ? "top" : "left edge"}, where it runs through no words`;
+}
+
 function crossedIn({ doc, deck }: DeckRead): Crossed[] {
   return deck.slides.flatMap((s, i): Crossed[] => {
     if (s.hidden || !s.pieces.some((p) => p.kind === "connector" || p.children.length > 0)) return [];
@@ -62,7 +88,8 @@ function crossedIn({ doc, deck }: DeckRead): Crossed[] {
       const { piece } = line.c;
       if (piece.hidden || /<a:ln\b[^>]*>\s*<a:noFill\b/u.test(xml.slice(piece.src.from, piece.src.to))) return [];
       const heads = piece.connector?.heads;
-      return through(all, line, all.findIndex(([p]) => p === piece)).filter(([p]) => !TILTED.test(xml.slice(p.src.from, p.src.to))).map(([p]) => ({ slide: i + 1, key: `crossed ${bodyWords(p.text)}`, words: bodyWords(p.text), arrow: heads?.start === true || heads?.end === true }));
+      const way = wayOff(all, line, deck.size);
+      return through(all, line, all.findIndex(([p]) => p === piece)).filter(([p]) => !TILTED.test(xml.slice(p.src.from, p.src.to))).map(([p]) => ({ slide: i + 1, key: `crossed ${bodyWords(p.text)}`, words: bodyWords(p.text), arrow: heads?.start === true || heads?.end === true, way }));
     });
   });
 }
@@ -75,11 +102,12 @@ export function wordsCrossed({ was, now }: DeckLook): Finding[] {
   if (first === undefined) return [];
   const what = anew.every((x) => x.arrow) ? "arrow" : "line";
   const words = [...new Set(anew.map((x) => quoted(x.words)))];
+  const ways = new Set(anew.map((x) => x.way));
   return [
     {
       ...{ key: first.key, at: slidesOf(anew), rank: 1 },
       seen: words.length === 1 ? `${what === "arrow" ? "an" : "a"} ${what} runs through the words ${words[0] ?? ""}` : `${what}s run through the words ${some(words)}`,
-      fix: `Move the ${what}${words.length === 1 ? "" : "s"} or the words`,
+      fix: ways.size === 1 && first.way !== null ? `Move the ${what} ${first.way}` : `Move the ${what}${words.length === 1 ? "" : "s"} or the words`,
     },
   ];
 }

@@ -21,6 +21,15 @@ describe("ao check on a line through words", () => {
     expect(await checkLines(deck(WORDS, line(3, 2.4, 0, 1.6)), deck(WORDS, line(0.6, 2.4, 6, 1.6)))).toEqual([]);
   });
 
+  it("names how far one that goes straight across is moved to run through no words, and it is silent there", async () => {
+    const under = boxOf("Prices", 3.45, "Prices hold until the last day of May", { size: 20 });
+    const [said = "", ...rest] = await checkLines(deck(WORDS, under, line(0.6, 3.25, 8, 0)));
+    expect(rest).toEqual([]);
+    expect(said).toMatch(/ Move the arrow (?:up|down) 0\.\d\d in, to [\d.]+ in from the slide's top, where it runs through no words\.$/u);
+    const y = Number(/, to ([\d.]+) in/u.exec(said)?.[1]);
+    expect(await checkLines(deck(WORDS, under, line(0.6, y, 8, 0)))).toEqual([]);
+  });
+
   it("says nothing of a line under the words, beside them, that ends at them, or that a card hides", async () => {
     expect(await checkLines(deck(WORDS, line(1, 3.55, 7, 0)))).toEqual([]);
     expect(await checkLines(deck(WORDS, line(7.6, 2.4, 0, 1.6)))).toEqual([]);
