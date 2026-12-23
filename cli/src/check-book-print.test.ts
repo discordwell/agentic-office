@@ -153,6 +153,17 @@ it("names a heading for later pages where the list alone goes on there, a footno
   expect(await findings(list(second))).toEqual([]);
 });
 
+it("takes no row of a long list of names and values for its heading, where one value or two in a row are in words", async () => {
+  const list = (...inWords: readonly number[]): string => {
+    const s = new XSheet("Rates");
+    s.cols.push({ min: 1, max: 2, width: 24 });
+    for (let r = 1; r <= 90; r++) s.line(r, 1, [{ v: `Punt ${r}` }, { v: inWords.includes(r) ? "by arrangement" : r * 3 }]);
+    return byScript(s);
+  };
+  expect(await findings(list(11))).toEqual([]);
+  expect(await findings(list(31, 32))).toEqual([]);
+});
+
 it("says to repeat the names of the rows of a new sheet that no page holds at a size that reads, and nothing once they are", async () => {
   const wide = (): string => byScript(punts("Outings", 12, [24, ...Array.from({ length: 24 }, () => 14)]));
   expect(await findings(wide())).toEqual([

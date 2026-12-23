@@ -3,6 +3,8 @@
 // crosses no page needs none; one that fits a page starts on a page of its own where the print area gives its range
 // apart from the rows above it.
 import { formatA1 } from "@agentic-office/types";
+import { isHeading } from "../regions/grid.ts";
+import { apart, gridOf, typingKind } from "../regions/grid-rows.ts";
 import { regionsOf } from "../regions/index.ts";
 import { shownText } from "../regions/shown.ts";
 import type { PrintFacts, Region, SheetModel, WorkbookModel } from "../sml/index.ts";
@@ -17,8 +19,24 @@ interface Table extends Band {
   readonly right: number;
 }
 
+/**
+ * Whether a row read as a heading goes on a list: over it, with none between that looks otherwise or fills other
+ * columns, stands a row with a number, as in a list of names and values of which one value is in words.
+ */
+function goesOn(model: WorkbookModel, sheet: SheetModel, row: number): boolean {
+  const grid = gridOf(sheet, model.styles);
+  const line = (r: number): string => grid.filled(r).map((c) => `${c.at.col} ${apart(grid.styles, c)}`).join(" | ");
+  for (let r = row - 1; r > 0 && line(r) === line(row); r--)
+    if (grid.filled(r).some((c) => typingKind(c, grid.styles) === "number" && !isHeading(c, grid.styles))) return true;
+  return false;
+}
+
+/** The sheet's regions, each with its heading's row but where that goes on a list. */
+const headedOf = (model: WorkbookModel, sheet: SheetModel): Region[] =>
+  regionsOf(sheet, model).map((r) => (r.headerRow !== null && goesOn(model, sheet, r.headerRow) ? { ...r, headerRow: null } : r));
+
 const tablesOf = (model: WorkbookModel, sheet: SheetModel): Table[] =>
-  regionsOf(sheet, model)
+  headedOf(model, sheet)
     .flatMap(({ headerRow, range }: Region) =>
       headerRow === null ? [] : [{ first: headerRow, last: range.bottom, left: range.left, right: range.right }],
     )
@@ -46,7 +64,7 @@ function saysOwn(model: WorkbookModel, sheet: SheetModel, titles: Band, t: Table
 
 /** The header the sheet freezes, or all the rows it freezes where none reads as one; else its first. */
 export function headerRows(model: WorkbookModel, sheet: SheetModel): PrintFacts["titleRows"] {
-  const heads = regionsOf(sheet, model).flatMap((r) => (r.headerRow === null ? [] : [r.headerRow]));
+  const heads = headedOf(model, sheet).flatMap((r) => (r.headerRow === null ? [] : [r.headerRow]));
   const frozen = sheet.frozen?.rows ?? 0;
   const row = frozen === 0 ? heads[0] : heads.find((h) => h <= frozen);
   if (row !== undefined) return { first: row, last: row };
