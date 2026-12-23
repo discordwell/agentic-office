@@ -33,6 +33,8 @@ export interface Untrue {
   readonly always?: boolean;
   /** Of a total that is no sum any more, the figures the work wrote, with the total: no fault where they were given so. */
   readonly figures?: readonly string[];
+  /** Of a long figure that the file had in both places: what to do where nothing says which of the two is right. */
+  readonly agree?: string;
 }
 
 /** Lines a receipt says; the rest are counted. */
@@ -95,6 +97,10 @@ const nowSaid = (group: readonly Standing[]): string =>
 const quoted = (s: Standing): boolean =>
   s.kind === "figure" && s.left.every((l) => l.place.kind === "row") && s.changed.every((p) => p.kind !== "row");
 
+/** Digits past which no two places have one figure by chance. */
+const LONG = 4;
+const isLong = (s: Standing): boolean => s.present === true && s.quoted !== true && s.row === undefined && s.was.replace(/\D/gu, "").replace(/^0+/u, "").length >= LONG;
+
 function standingUntrue(group: readonly Standing[]): Untrue {
   const left = group.flatMap((s) => s.left);
   const places = group[0]?.left ?? [];
@@ -122,6 +128,7 @@ function standingUntrue(group: readonly Standing[]): Untrue {
     fix,
     rank: all.every((l) => l.place.kind === "unseen") ? 3 : 1,
     line: `${group.map(madeOf).join(", and ")}, still ${one ? "stands" : "stand"} in ${at}. ${fix}.`,
+    ...(group.every(isLong) ? { agree: `Make them agree, unless ${one ? "it means another figure" : "they mean other things"}` } : {}),
   };
 }
 

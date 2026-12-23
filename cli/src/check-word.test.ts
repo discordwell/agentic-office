@@ -240,6 +240,18 @@ describe("ao check on a Word file against the file as it was", () => {
     expect((await findings(small("6"), small("5"))).join()).not.toContain("was the sum");
   });
 
+  it("tells of a long figure that stood in two places and was changed in one", async () => {
+    const book = (over: string, words: string): string => wordFile("Fair.docx", para(`We ended the year ${words} up on the year before.`) + table(["", "2031"], ["Taken in", "9,152.40"], ["Up on the year before", over]));
+    const [line, ...rest] = await findings(book("£1,575.50", "£2,575.50"), book("£2,575.50", "£2,575.50"));
+    expect(rest).toEqual([]);
+    expect(line).toBe('- the text ("We ended the year £2,575.50 up on the year before."): it still says "£2,575.50", where a table\'s row now says "£1,575.50". Make them agree, unless it means another figure.');
+    expect(await findings(book("£1,575.50", "£1,575.50"), book("£2,575.50", "£2,575.50"))).toEqual([]);
+    // One of a plan or of a day stays, and of three digits two places may have the same by chance.
+    const plan = (over: string): string => wordFile("Fair.docx", para("The plan was to end the year £2,575.50 up on the year before.") + table(["", "2031"], ["Taken in", "9,152.40"], ["Up on the year before", over]));
+    expect(await findings(plan("£1,575.50"), plan("£2,575.50"))).toEqual([]);
+    expect(await findings(book("£180", "£212"), book("£212", "£212"))).toEqual([]);
+  });
+
   it("names a sum and a stand-in for a name in a file no earlier one is known of", async () => {
     const { text } = await ao("check", wordFile("Orchard.docx", OPENING + para("A 10% margin on the £400 total is £38.") + para("Signed: [Name]") + CLOSING));
     expect(text).toContain('10% margin on the £400 total makes £40, not £38. Put right the one that is wrong, or, if these figures were given so, leave them');

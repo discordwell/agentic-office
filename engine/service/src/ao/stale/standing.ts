@@ -31,6 +31,8 @@ export interface Standing {
   readonly row?: Place;
   /** Only formulas gave the old value, none does now, and the words name no day it was of: they quote what is gone. */
   readonly quoted?: true;
+  /** A figure whose words left name no plan and no day it was of: they give it as it is now. */
+  readonly present?: true;
 }
 
 /** Words that tell of what was so before: the old value is right there. */
@@ -279,7 +281,8 @@ export function standingIn(
       return sameThing(c, p, at, rivals) ? [{ place: p, ...at }] : [];
     });
     if (left.length === 0 || left.length > c.pairs.length * MOST) return [];
-    const quoted = c.was.k === "figure" && rivals.length === 0 && c.pairs.every((x) => x.before.computed === true) && left.every((l) => quotesCell(l.place, l.at));
+    const present = c.was.k === "figure" && left.every((l) => quotesCell(l.place, l.at));
+    const quoted = present && rivals.length === 0 && c.pairs.every((x) => x.before.computed === true);
     return [
       {
         was: c.was.text,
@@ -289,6 +292,7 @@ export function standingIn(
         left,
         ...(c.row === undefined ? {} : { row: c.row }),
         ...(quoted ? { quoted } : {}),
+        ...(present ? { present } : {}),
       },
     ];
   });
