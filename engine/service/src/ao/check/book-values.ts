@@ -109,12 +109,14 @@ export function valueless(was: WorkbookModel | null, now: WorkbookModel, worked:
   };
   const [had, has] = [was === null ? 0 : unvalued(was, isShown).count, unvalued(now, isShown)];
   if (has.count <= had) return [];
-  const all = unvalued(now).count === has.of;
+  // Where none holds one, all are counted, and so all are named: those that come to an empty text too.
+  const every = unvalued(now);
+  const all = every.count === every.of;
   const how = all ? (has.of === 1 ? "the workbook's one formula holds" : `none of the ${has.of} formulas holds`) : `${has.count} of ${has.of} formulas hold`;
   return [
     {
       key: "no stored values",
-      at: `the workbook, ${some(has.areas)}`,
+      at: `the workbook, ${some((all ? every : has).areas)}`,
       seen: `${how} ${all && has.of > 1 ? "a stored value" : "no stored value"}: a preview, a phone or a program that does not calculate shows ${has.count === 1 ? "it" : "them"} empty, until Excel has saved the file`,
       fix: "Run ao check on it with --values, which works them out and stores them",
       rank: 3,
