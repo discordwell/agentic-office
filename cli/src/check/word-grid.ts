@@ -12,8 +12,9 @@ function named(doc: OpenDocument): { readonly name: string; readonly cells: read
 }
 
 export function gridFindings({ was, now }: WordLook): Finding[] {
-  const had = new Set(was === null ? [] : named(was).map((t) => t.name));
-  const tables = named(now).filter((t) => !had.has(t.name));
+  // A form's table that was filled in has other words in its first row, and the widths it came with.
+  const had = new Set(was === null ? [] : named(was).flatMap((t) => [t.name, t.cells.join()]));
+  const tables = named(now).filter((t) => !had.has(t.name) && !had.has(t.cells.join()));
   const [first, ...more] = tables;
   if (first === undefined) return [];
   const one = more.length === 0;

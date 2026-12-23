@@ -55,6 +55,10 @@ it("names a table whose columns are all as wide as one another while its cells a
   expect(await findings(now)).toEqual([said]);
   expect(await findings(now, hives([200, 160, 90]))).toEqual([said]);
   expect(await findings(now, copied(now, "was.docx"))).toEqual([]);
+  // The same table before its first row was filled in.
+  const blank = copied(now, "was.docx");
+  editMain(blank, (xml) => xml.replace("September", ""));
+  expect(await findings(now, blank)).toEqual([]);
   expect(await findings(hives([155, 150, 145], "", [150, 150, 150]))).toEqual([]);
   // A grid that is not even may be what Word worked out for these cells.
   expect(await findings(hives([200, 160, 90], "", [180, 150, 120]))).toEqual([]);
