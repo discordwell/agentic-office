@@ -18,6 +18,8 @@ export interface PutRows {
   readonly last: number;
   /** The rows of the list by them that were there before, the nearest first. */
   readonly like: readonly number[];
+  /** All of them. */
+  readonly list: readonly number[];
   /** The columns of the list. */
   readonly cols: readonly [left: number, right: number];
   /** Among the list's rows, right under its last one, or under its total. */
@@ -59,7 +61,7 @@ function putOn(was: WorkbookModel, old: SheetModel, sheet: SheetModel): PutRows[
     const under = (row: number, like: readonly number[], where: PutRows["where"]): PutRows[] => {
       let last = row;
       while (!stood.has(last + 1) && isLike(sheet, last + 1, like, cols, where === "under total" ? UNDER_TOTAL : COLUMNS)) last++;
-      return last === row ? [] : [{ sheet, first: row + 1, last, like, cols, where }];
+      return last === row ? [] : [{ sheet, first: row + 1, last, like, list: own, cols, where }];
     };
     const total = r.totalRow === null ? undefined : now.get(r.totalRow);
     return [

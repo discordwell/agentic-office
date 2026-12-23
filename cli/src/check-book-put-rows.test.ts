@@ -89,3 +89,16 @@ it("names rows of a list put under its total, and no note or second list there",
   const note = (s: XSheet): void => s.line(8, 1, [{ v: "Of it sold at the gate" }, null, null, { v: 900, s: EUROS }]);
   expect(await said(book({ total: 5, more: note }), old)).toEqual([]);
 });
+
+it("says nothing of a row under the total of a whole of which the list shows the largest parts, and names one under the list's own typed sum", async () => {
+  const largest = (all: readonly [number, number], more = false): string => {
+    const s = new XSheet("Honey");
+    const rows = [["Hill", 410, 455], ["Mill", 380, 372], ["Quay", 255, 290], ["Weir", 190, 203], ["Total", ...all], ...(more ? [["Yards by the river", 445, 493]] : [])];
+    s.cols.push({ min: 1, max: 1, width: 24 });
+    [["Yard", "2030", "2031"], ...rows].forEach((r, k) => s.line(k + 1, 1, r.map((v) => ({ v }))));
+    return bookFile("Honey.xlsx", [s]);
+  };
+  const [whole, own] = [[2100, 2244], [1235, 1320]] as const;
+  expect(await said(largest(whole, true), largest(whole))).toEqual([]);
+  expect(await said(largest(own, true), largest(own))).toEqual([expect.stringMatching(/^- sheet "Honey", row 7: a row like the list's own under its total in row 6, which does not count it\./u)]);
+});
