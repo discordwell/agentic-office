@@ -1,7 +1,7 @@
 // The rows a change put into a list of a workbook, right under it, or under the list's total: for the finders that ask whether
 // such rows look and count as the list's own do. A row is taken for one of the list where most of its cells hold what
 // the list's last rows hold in the same columns, so that a total, a note or a heading under a list is none.
-import { rowsNow, sheetsNow } from "@agentic-office/service/ao/check";
+import { isTotal, rowsNow, sheetsNow } from "@agentic-office/service/ao/check";
 import { isFilled, regionsOf } from "@agentic-office/service/core/regions";
 import type { CellModel, SheetModel, WorkbookModel } from "@agentic-office/service/core/sml";
 import type { BookLook } from "./parts.ts";
@@ -11,7 +11,6 @@ const LIKE = 3;
 /** Columns that hold the same, of which one at least holds figures; more under a total, where notes and rests stand too. */
 const COLUMNS = 2;
 const UNDER_TOTAL = 3;
-const TOTAL = /^(?:grand\s+|sub-?\s?)?totals?\b|^sum\b|^average\b/iu;
 
 export interface PutRows {
   readonly sheet: SheetModel;
@@ -31,16 +30,6 @@ const holds = (c: CellModel | undefined): Holds => {
   if (c.formula !== null) return c.cached === null || c.cached.kind === "number" ? "figure" : "words";
   return c.input.kind === "number" ? "figure" : "words";
 };
-
-/** Whether a formula takes cells over its own in one range, as a total does. */
-const addsUp = (c: CellModel): boolean =>
-  c.formula?.refs.some((r) => r.kind === "range" && r.sheet === null && r.range.top < r.range.bottom && r.range.bottom < c.at.row && r.range.left <= c.at.col && r.range.right >= c.at.col) === true;
-
-function isTotal(sheet: SheetModel, row: number): boolean {
-  const cells = sheet.cells.row(row).filter(isFilled);
-  const [first] = cells;
-  return cells.some(addsUp) || (first?.input.kind === "text" && TOTAL.test(first.input.s.trim()));
-}
 
 function isLike(sheet: SheetModel, row: number, like: readonly number[], [left, right]: PutRows["cols"], least: number): boolean {
   let [same, figures, other] = [0, 0, 0];

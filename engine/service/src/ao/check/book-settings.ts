@@ -5,6 +5,7 @@
 // belongs now.
 import { columnLetters, formatA1, parseA1, type Area } from "@agentic-office/types";
 import type { SheetModel } from "../../core/sml/index.ts";
+import { listEnd } from "./book-list-rows.ts";
 import type { RowMap } from "./book-rows.ts";
 import type { Sheets } from "./book-shifted.ts";
 import { listed, type Finding } from "./things.ts";
@@ -122,12 +123,19 @@ function filterLeft([rows, cols]: readonly [Side, Side], s: SheetModel, to: Shee
   const [had, has] = [s.autoFilter, to.autoFilter];
   if (had === null || has === null) return [];
   const [top, down, across] = [rows.now.get(had.top), spanNow(rows, { first: had.top, last: had.bottom }), spanNow(cols, { first: had.left, last: had.right })];
-  const filter = (r: Area): Pick<Left, "fix" | "code"> => ({ fix: `filter ${a1(r)}`, code: `auto_filter.ref = "${a1(r)}"` });
+  /** The filter over the list from its headings down; `unsure`: what nothing tells to be of it. */
+  const filter = (r: Area, end: number | null, unsure: readonly string[], besides = ""): Pick<Left, "fix" | "code"> => {
+    const [is, isKnown] = [a1({ ...r, bottom: end ?? r.bottom }), end !== null && unsure.length === 0];
+    if (isKnown) return { fix: `filter ${is}`, code: `auto_filter.ref = "${is}"` };
+    const parts = [besides, unsure.length === 0 ? "" : `, with ${listed(unsure)} where that is of the list`, end === null ? ", down to the list's last row" : ""];
+    return { fix: `set the filter anew over the list's headings in row ${String(r.top)}${parts.join("")}`, code: null };
+  };
   if (a1(had) !== a1(has) || (top === had.top && across.first === had.left)) {
     const beside = { first: has.right + 1, last: reachOf(cols, s, had, to, has, 1).to };
     if (beside.last < beside.first) return [];
     const one = beside.first === beside.last;
-    return [{ seen: `its filter still ends at column ${columnLetters(has.right)}, so ${spanSaid(cols, beside)} beside it ${one ? "has no arrow and is" : "have no arrow and are"} left out of it`, ...filter({ ...has, right: beside.last }) }];
+    const end = listEnd(rows.now, s, had, to, has, a1(had) !== a1(has));
+    return [{ seen: `its filter still ends at column ${columnLetters(has.right)}, so ${spanSaid(cols, beside)} beside it ${one ? "has no arrow and is" : "have no arrow and are"} left out of it`, ...filter({ ...has, right: beside.last }, end, [], `, with ${spanSaid(cols, beside)}`) }];
   }
   if (top === undefined) return [];
   const at: Area = { top, bottom: Math.max(top, down.last), left: across.first, right: across.last };
@@ -135,8 +143,7 @@ function filterLeft([rows, cols]: readonly [Side, Side], s: SheetModel, to: Shee
   const added = [...(before.to < at.left ? [{ first: before.to, last: at.left - 1 }] : []), ...(after.to > at.right ? [{ first: at.right + 1, last: after.to }] : [])].map((x) => spanSaid(cols, x));
   const seen = `its filter's buttons stand on ${a1({ ...had, bottom: had.top })}, and the headings they stood on are ${a1({ ...at, bottom: top })} now${added.length === 0 ? "" : `, beside the new ${listed(added)} of the list`}`;
   const unsure = [before.unsure, after.unsure].flatMap((c) => (c === null ? [] : [`column ${columnLetters(c)}`]));
-  if (unsure.length === 0) return [{ seen, ...filter({ ...at, left: before.to, right: after.to }) }];
-  return [{ seen, fix: `set the filter anew over the list's headings in row ${String(top)}, with ${listed(unsure)} where that is of the list`, code: null }];
+  return [{ seen, ...filter({ ...at, left: before.to, right: after.to }, listEnd(rows.now, s, had, to, at, false), unsure) }];
 }
 
 /** The settings each sheet still has word for word, while the cells they are for stand elsewhere. */

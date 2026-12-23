@@ -57,8 +57,9 @@ interface Column {
   readonly every?: number;
   readonly hidden?: boolean;
 }
-/** The looms with the columns given from column A on, each cell of one by its heading and its row, one with no heading empty, and the filter given. */
-function filtered(filter: string, columns: readonly (string | Column)[]): string {
+type Under = readonly (string | number)[];
+/** The looms in rows 2 to 13 with the columns given from column A on, each cell of one by its heading and its row, one with no heading empty; the rows given under them, and the filter. */
+function filtered(filter: string, columns: readonly (string | Column)[], under: readonly Under[] = []): string {
   const s = new XSheet("Looms");
   columns.forEach((c, k) => {
     const { head, every = 1, hidden = false }: Column = typeof c === "string" ? { head: c } : c;
@@ -67,6 +68,7 @@ function filtered(filter: string, columns: readonly (string | Column)[]): string
     s.put(1, k + 1, { v: head });
     for (let row = 2; row <= 13; row++) if (row % every === 0) s.put(row, k + 1, { v: head === "Loom" ? `Loom ${row}` : row * 7 + head.charCodeAt(0) });
   });
+  under.forEach((cells, k) => s.line(14 + k, 1, cells.map((v) => ({ v }))));
   s.autoFilter = filter;
   return written("Looms.xlsx", writeXlsx({ title: "Looms", sheets: [s], names: [], date1904: false }));
 }
@@ -89,6 +91,19 @@ describe("a sheet's filter, where a change put a column beside it", () => {
     expect(await lines(filtered("A1:D13", before))).toEqual([]);
     expect(await lines(filtered("A1:C13", ["", ...COLS]))).toEqual([`- sheet "Looms": ${stood}. Filter B1:D13 (openpyxl: auto_filter.ref = "B1:D13").`]);
     expect(await lines(filtered("A1:C13", [{ head: "No.", every: 5 }, ...COLS]))).toEqual([`- sheet "Looms": ${stood}. Set the filter anew over the list's headings in row 1, with column A where that is of the list.`]);
+  });
+
+  it("is named with the rows that go on under it as far as those of the list go, and with no last row where nothing tells", async () => {
+    const [now, more, total] = [[...COLS, "Rests"], [["Loom 14", 40, 41, 42], ["Loom 15", 43, 44, 45]], ["Total", 900]] as const;
+    const named = async (...under: readonly Under[]): Promise<string[]> => (await lines(filtered("A1:C13", now, under))).map((l) => l.split(" left out of it. ")[1] ?? l);
+    expect(await named(...more)).toEqual(['Filter A1:D15 (openpyxl: auto_filter.ref = "A1:D15").']);
+    expect(await named(...more, total)).toEqual(['Filter A1:D15 (openpyxl: auto_filter.ref = "A1:D15").']);
+    expect(await named(total, ...more)).toEqual(['Filter A1:D13 (openpyxl: auto_filter.ref = "A1:D13").']);
+    expect(await named(["Counted in the spring"])).toEqual(["Set the filter anew over the list's headings in row 1, with column D, down to the list's last row."]);
+    expect(await lines(filtered("A1:C13", ["No.", ...COLS], [[14, "Loom 14", 40, 41]]))).toEqual([expect.stringContaining("beside the new column A of the list. Filter A1:D14 ")]);
+    // Two looms taken out under the last one pull the total into the filter's cells.
+    expect(await lines(filtered("A1:C15", now, [total]), filtered("A1:C15", COLS, [...more, total]))).toEqual([expect.stringContaining("Filter A1:D13 ")]);
+    expect(await lines(filtered("A1:C13", COLS, more.map((r) => r.slice(0, 3))))).toEqual([]);
   });
 
   it("is not named where it takes the column in, or where the column is no part of the list, is hidden or stood there before", async () => {
