@@ -46,7 +46,12 @@ function fieldThing(f: Field): Found | null {
   if (DATES.has(f.name)) return found("date field", f.name, f.shows);
   if (f.name === "SEQ") return found("caption number", f.instr.split(" ")[1] ?? "", f.shows);
   if (MERGE.has(f.name)) return found("merge field", f.instr.split(" ")[1] ?? "", f.shows);
-  if (f.name === "HYPERLINK") return found("link", /"([^"]*)"/u.exec(f.instr)?.[1] ?? "", f.shows);
+  if (f.name === "HYPERLINK") {
+    // One to a place of the document, \l and its bookmark, is none of these, as no w:hyperlink with an anchor alone is.
+    const [, quoted, bare] = /^\S+ (?:"([^"]*)"|([^\s"\\]+))/u.exec(f.instr) ?? [];
+    const to = quoted ?? bare;
+    return to === undefined ? null : found("link", to, f.shows);
+  }
   return found("field", f.instr, `${f.name}${f.shows === "" ? "" : ` ${f.shows}`}`);
 }
 
