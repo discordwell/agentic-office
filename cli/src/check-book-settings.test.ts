@@ -1,5 +1,6 @@
 // ao check on a sheet whose own settings a script left on the old rows and columns when it put some in: frozen panes,
-// rows repeated on each page and the print area, which openpyxl's insert_rows moves none of.
+// rows repeated on each page and the print area, which openpyxl's insert_rows moves none of; and a filter that leaves out a
+// column put beside it.
 import { afterEach, describe, expect, it } from "vitest";
 import { writeXlsx, XSheet } from "@agentic-office/bench/generator/xlsx";
 import { runAo } from "./cli.ts";
@@ -47,5 +48,34 @@ describe("the settings of a sheet that rows or columns went into", () => {
 
   it("are not named where they went with their cells", async () => {
     expect(await said(looms({ frozen: 3, repeated: "$3:$3", printed: "$A$1:$C$11" }, 2))).toBe("");
+  });
+});
+
+/** The looms with the columns given from column A on, some rows from the fourth on empty where `every` is more than 1, the fourth out of sight where `hidden`, and the filter given. */
+function filtered(filter: string, columns: readonly string[], every = 1, hidden = false): string {
+  const s = new XSheet("Looms");
+  s.cols.push({ min: 1, max: 3, width: 14 }, { min: 4, max: 4, width: 14, hidden });
+  s.line(1, 1, columns.map((v) => ({ v })));
+  for (let row = 2; row <= 13; row++) columns.forEach((c, k) => (k > 2 && row % every !== 0 ? undefined : s.put(row, k + 1, k === 0 ? { v: `Loom ${row}` } : { v: row * (3 + k) + c.length })));
+  s.autoFilter = filter;
+  return written("Looms.xlsx", writeXlsx({ title: "Looms", sheets: [s], names: [], date1904: false }));
+}
+
+describe("a sheet's filter, where a change put a column beside it", () => {
+  const COLS = ["Loom", "Ells", "Hours"];
+  const lines = async (now: string, was = filtered("A1:C13", COLS)): Promise<string[]> => (await runAo(["check", now, "--against", was], { PATH: "" })).text.split("\n").filter((l) => l.includes("filter"));
+
+  it("is named with the range that takes the new column in", async () => {
+    expect(await lines(filtered("A1:C13", [...COLS, "Rests"]))).toEqual([
+      '- sheet "Looms": its filter still ends at column C, so column D beside it has no arrow and is left out of it. Filter A1:D13 (openpyxl: auto_filter.ref = "A1:D13").',
+    ]);
+    expect(await lines(filtered("A1:C13", ["Loom", "Rests", "Ells", "Hours"]))).toEqual([expect.stringContaining('so column D beside it has no arrow and is left out of it. Filter A1:D13')]);
+  });
+
+  it("is not named where it takes the column in, or where the column is no part of the list, is hidden or stood there before", async () => {
+    expect(await lines(filtered("A1:D13", [...COLS, "Rests"]))).toEqual([]);
+    expect(await lines(filtered("A1:C13", [...COLS, "Notes"], 5))).toEqual([]);
+    expect(await lines(filtered("A1:C13", [...COLS, "Rests"], 1, true))).toEqual([]);
+    expect(await lines(filtered("A1:C13", [...COLS, "Rests"]), filtered("A1:C13", [...COLS, "Pauses"]))).toEqual([]);
   });
 });

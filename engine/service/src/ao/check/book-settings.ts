@@ -88,12 +88,35 @@ function printLeft([rows, cols]: readonly [Side, Side], s: SheetModel, to: Sheet
   return [{ seen: `its print area is still ${a1(had)}, so ${listed(out)} ${out.length === 1 && !out.join("").includes(" to ") ? "does" : "do"} not print`, fix: `print ${area}`, code: `print_area = "${area}"` }];
 }
 
-/** The filter's buttons stand on the cells they stood on, and its headings elsewhere. */
+const filled = (s: SheetModel, row: number, col: number): boolean => (s.cells.get(row, col)?.input.kind ?? "empty") !== "empty";
+
+/** The last column of the list a filter stands on: past its end, those a change put right beside it in sight, with a heading in its first row and most of its rows filled. */
+function listEnds(cols: Side, s: SheetModel, had: Area, to: SheetModel, at: Area): number {
+  const old = new Map([...cols.now].map(([was, is]) => [is, was]));
+  const rows = to.cells.rowNumbers().filter((r) => r > at.top && r <= at.bottom);
+  const isPut = (col: number): boolean => {
+    const was = old.get(col) ?? null;
+    // One that the filter held and that was pushed past its end has lost its button too.
+    const isNew = was === null || (was > had.right ? !holds(s, { ...had, left: was, right: was }) : a1(had) === a1(at));
+    return isNew && to.cols.get(col)?.hidden !== true && to.cells.get(at.top, col)?.input.kind === "text" && rows.length > 0 && rows.filter((r) => filled(to, r, col)).length * 2 >= rows.length;
+  };
+  let end = at.right;
+  while (isPut(end + 1)) end++;
+  return end;
+}
+
+/** The filter's buttons stand on the cells they stood on, and its headings elsewhere; or its list goes on beside it. */
 function filterLeft([rows, cols]: readonly [Side, Side], s: SheetModel, to: SheetModel): Left[] {
   const [had, has] = [s.autoFilter, to.autoFilter];
-  if (had === null || has === null || a1(had) !== a1(has)) return [];
+  if (had === null || has === null) return [];
   const [top, down, across] = [rows.now.get(had.top), spanNow(rows, { first: had.top, last: had.bottom }), spanNow(cols, { first: had.left, last: had.right })];
-  if (top === undefined || (top === had.top && across.first === had.left)) return [];
+  if (a1(had) !== a1(has) || (top === had.top && across.first === had.left)) {
+    const beside = { first: has.right + 1, last: listEnds(cols, s, had, to, has) };
+    if (beside.last < beside.first) return [];
+    const [area, one] = [a1({ ...has, right: beside.last }), beside.first === beside.last];
+    return [{ seen: `its filter still ends at column ${columnLetters(has.right)}, so ${spanSaid(cols, beside)} beside it ${one ? "has no arrow and is" : "have no arrow and are"} left out of it`, fix: `filter ${area}`, code: `auto_filter.ref = "${area}"` }];
+  }
+  if (top === undefined) return [];
   const area = a1({ top, bottom: Math.max(top, down.last), left: across.first, right: across.last });
   return [{ seen: `its filter's buttons stand on ${a1({ ...had, bottom: had.top })}, and the headings they stood on are ${a1({ top, bottom: top, left: across.first, right: across.last })} now`, fix: `filter ${area}`, code: `auto_filter.ref = "${area}"` }];
 }
