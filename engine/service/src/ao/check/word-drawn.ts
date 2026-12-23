@@ -4,6 +4,7 @@ import type { OpenDocument } from "@agentic-office/contracts";
 import type { PartName } from "@agentic-office/types";
 import { attr, namedPart, outermost, type Named } from "../../core/index.ts";
 import { readChart } from "../../core/charts/index.ts";
+import { formOf, mathParts } from "../../core/wml/math.ts";
 import { textContent, TOKEN } from "../../core/xml/index.ts";
 import { mediaSign, partAt } from "./media.ts";
 import type { Thing } from "./things.ts";
@@ -58,8 +59,8 @@ export function drawnIn(doc: OpenDocument, part: PartName, n: Named): Drawn[] {
     ...[...of("w:drawing"), ...of("w:pict")].map((at) => drawing(doc, part, n, at)),
     ...of("w:object").map((at): Drawn => ({ at, kind: "object", same: "", words: "" })),
     ...of("m:oMath").map((at): Drawn => {
-      const words = spaced(textContent(n.t, at));
-      return { at, kind: "equation", same: words, words };
+      const [same, parts] = [spaced(textContent(n.t, at)), mathParts(n, at)];
+      return { at, kind: "equation", same, words: parts === null ? same : spaced(formOf(parts)) };
     }),
   ];
 }
