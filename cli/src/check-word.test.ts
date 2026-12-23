@@ -325,6 +325,16 @@ describe("ao check on a Word file against the file as it was", () => {
     expect(await findings(wordFile("Lettings.docx", title + OPENING + CLOSING), old)).toEqual([expect.stringContaining("a new paragraph shows in Georgia 34")]);
   });
 
+  it("says nothing of a line that shows as its style does, which stood empty before, and names it in a look of its own", async () => {
+    const styled = (line: string): string => {
+      const file = wordFile("Lettings.docx", `<w:p><w:pPr><w:pStyle w:val="Strapline"/></w:pPr>${line}</w:p>${OPENING}${CLOSING}`);
+      editStyles(file, (xml) => xml.replace("</w:styles>", '<w:style w:type="paragraph" w:styleId="Strapline"><w:name w:val="Strapline"/><w:rPr><w:sz w:val="28"/></w:rPr></w:style></w:styles>'));
+      return file;
+    };
+    expect(await findings(styled(run("For the orchard committee")), styled(""))).toEqual([]);
+    expect(await findings(styled(look("For the orchard committee", '<w:sz w:val="68"/>')), styled(""))).toEqual([expect.stringContaining("a new paragraph shows in Calibri 34")]);
+  });
+
   it("names a style changed under paragraphs nobody wrote anew, but not where larger letters in the whole text are all that changed", async () => {
     const styled = (size: number, more = ""): string => {
       const file = wordFile("Lettings.docx", para("The orchard is let by the season to one grower.", "Terms") + para("The gate is locked at dusk.", "Terms") + more);

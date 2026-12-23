@@ -146,6 +146,18 @@ function setApart(p: TextPara, text: readonly Word[]): boolean {
   return wordsOf(p).every((w) => has(w.look, "colour") && w.look.colour !== colour && w.look.font === font);
 }
 
+const styleLook = (sheet: StyleSheet, id: string | null): Look => {
+  const style = id ?? sheet.defaultParagraph;
+  return lookOf(effectiveProps(sheet, style, null, styledProps(sheet, style, null)));
+};
+
+/** Whether a paragraph shows as its style does, one that stood on empty lines alone before: a subtitle left open and filled in now. */
+function filledIn(p: TextPara, is: string, was: WordRead, now: WordRead): boolean {
+  const id = p.para.styleId;
+  const those = id === null ? [] : was.paras.filter((o) => o.para.styleId === id);
+  return those.length > 0 && those.every((o) => o.words === "") && typeOf(styleLook(now.view.wdoc.sheet, id)) === is;
+}
+
 /** New paragraphs in a typeface or size that no other one of their kind shows, now or before. */
 function strangeParas(was: WordRead, now: WordRead, pairs: ParaPairs): Finding[] {
   const cover = coverEnds(now, pairs);
@@ -155,7 +167,7 @@ function strangeParas(was: WordRead, now: WordRead, pairs: ParaPairs): Finding[]
     const types = known.get(role(p));
     const is = typeface(wordsOf(p));
     if (wordsOf(p).every((w) => w.look.size <= SMALL) || setApart(p, (seen.get(role(p)) ?? []).flatMap(wordsOf))) return [];
-    return types === undefined || is === "" || isSign(p.words) || types.has(is) ? [] : [{ words: p.words, said: p.said, is, p }];
+    return types === undefined || is === "" || isSign(p.words) || types.has(is) || filledIn(p, is, was, now) ? [] : [{ words: p.words, said: p.said, is, p }];
   });
   return [...Map.groupBy(odd, (o) => `${o.is} ${role(o.p)}`).values()].flatMap((os): Finding[] => {
     const [o] = os;
@@ -172,11 +184,6 @@ function strangeParas(was: WordRead, now: WordRead, pairs: ParaPairs): Finding[]
     ];
   });
 }
-
-const styleLook = (sheet: StyleSheet, id: string | null): Look => {
-  const style = id ?? sheet.defaultParagraph;
-  return lookOf(effectiveProps(sheet, style, null, styledProps(sheet, style, null)));
-};
 
 /** Text of this size, in points, is large print, which nobody sets by the way. */
 const LARGE = 14;
