@@ -41,7 +41,7 @@ import { wholePercents } from "./book-whole-percents.ts";
 import { givenBooks } from "./given.ts";
 import { foundBy, once, type BookLook, type Finder, type Part } from "./parts.ts";
 import { readBook } from "./read-book.ts";
-import { byExcel, findingOf, unread } from "./say.ts";
+import { findingOf, unread } from "./say.ts";
 import { notesSigned } from "./signed-words.ts";
 
 /** The share of the call's time left that each evaluation of a workbook may take. */
@@ -99,11 +99,8 @@ export function bookParts(old: Uint8Array | null, bytes: Uint8Array, env: NodeJS
       if (!holdsFormulas(now.model) || (change().edits.length === 0 && !lost)) return [];
       const { notRun, written } = await worked();
       const cellOf = ({ at }: (typeof written)[number]): CellModel | undefined => now.model.sheets.find((s) => s.key === at.sheet)?.cells.get(at.row, at.col);
-      const found = bookWorked(was, now, written.filter((w) => !takesOneCell(cellOf(w))));
-      if (notRun !== null) return found.length > 0 ? found : null;
-      // --values would store no more than empty texts: it was run, or ao works none of the others out.
-      const isNone = written.every(({ was: held, now: comes }) => held !== null || (comes.kind === "text" && comes.s.trim() === ""));
-      return isNone ? found.map(byExcel) : found;
+      const found = bookWorked(was, now, written.filter((w) => !takesOneCell(cellOf(w))), notRun === null);
+      return notRun !== null && found.length === 0 ? null : found;
     },
     () => (was === null ? [] : untrueFindings(untrueIn({ ...bookPlaces(bookOf(was), bookOf(now)), names }, () => [], today())).map(plainAt)),
   ];

@@ -1,6 +1,6 @@
 // The words of ao check: each finding with its place, what a person sees and what to write, the worst first.
 import type { PackageRefusal } from "@agentic-office/contracts";
-import { isByHand, type Finding } from "@agentic-office/service/ao/check";
+import { EXCEL_FILLS, isByHand, type Finding } from "@agentic-office/service/ao/check";
 import type { StillFault } from "../still-faults.ts";
 
 export const upper = (t: string): string => t.charAt(0).toUpperCase() + t.slice(1);
@@ -76,6 +76,5 @@ export function findingLines(all: readonly Finding[], most: number = SAID): stri
   return [...lines.slice(0, most), ...(more > 0 ? [`- and ${more} more, less in the way`] : [])];
 }
 
-/** What to do about formulas with no stored value where ao works none of them out. */
-export const byExcel = (f: Finding): Finding =>
-  f.key === "no stored values" ? { ...f, fix: "Open it in Excel and save it, or say in your reply that Excel fills them when it opens the file" } : f;
+/** What to do about formulas with no stored value once ao stored those it works out. */
+export const byExcel = (f: Finding): Finding => (f.key === "no stored values" ? { ...f, fix: EXCEL_FILLS } : f);

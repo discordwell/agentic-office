@@ -98,29 +98,41 @@ export interface Worked {
 /** Whether a formula may well give an empty text, as `=IF(A2="","",B2*C2)` does. */
 const mayBeEmpty = (c: CellModel): boolean => c.formula?.stored.includes('""') === true;
 
+/** What to do about formulas with no stored value that ao works out none of. */
+export const EXCEL_FILLS = "Open it in Excel and save it, or say in your reply that Excel fills them when it opens the file";
+/** What to do about them: ao stores those it works out, `n` of all `of`; null where the engine did not finish, and may the next time. */
+function storing(n: number | null, of: number): string {
+  if (n === null || n === of) return "Run ao check on it with --values, which works them out and stores them";
+  if (n * 2 < of) return EXCEL_FILLS;
+  return `Run ao check on it with --values, which works out ${n} of them and stores ${n === 1 ? "it" : "them"}; Excel fills the rest when it opens the file`;
+}
+
 /**
  * Formulas with no stored value that the old workbook's held, or where there is no old one: those with something to show.
- * One that comes to an empty text is rightly shown empty. `worked`: what ao works out for those with no value.
+ * One that comes to an empty text is rightly shown empty, and one that may is no reason to speak, but counted where
+ * others are. `worked`: what ao works out for those with no value; null where the engine did not finish.
  */
-export function valueless(was: WorkbookModel | null, now: WorkbookModel, worked: readonly Worked[]): Finding[] {
+export function valueless(was: WorkbookModel | null, now: WorkbookModel, worked: readonly Worked[] | null): Finding[] {
   const key = (sheet: string | undefined, at: CellAt): string => `${sheet} ${at.row},${at.col}`;
-  const comes = new Map(worked.map((w) => [key(now.sheets.find((s) => s.key === w.at.sheet)?.name, w.at), w.now] as const));
-  const isShown = (c: CellModel, s: SheetModel): boolean => {
+  const comes = new Map((worked ?? []).map((w) => [key(now.sheets.find((s) => s.key === w.at.sheet)?.name, w.at), w.now] as const));
+  const isEmpty = (c: CellModel, s: SheetModel): boolean => {
     const v = comes.get(key(s.name, c.at));
-    return v === undefined ? !mayBeEmpty(c) : v.kind !== "text" || v.s.trim() !== "";
+    return v?.kind === "text" && v.s.trim() === "";
   };
-  const [had, has] = [was === null ? 0 : unvalued(was, isShown).count, unvalued(now, isShown)];
-  if (has.count <= had) return [];
+  const isKnown = (c: CellModel, s: SheetModel): boolean => comes.has(key(s.name, c.at)) && !isEmpty(c, s);
+  const isShown = (c: CellModel, s: SheetModel): boolean => isKnown(c, s) || (!mayBeEmpty(c) && !isEmpty(c, s));
+  if (unvalued(now, isShown).count <= (was === null ? 0 : unvalued(was, isShown).count)) return [];
   // Where none holds one, all are counted, and so all are named: those that come to an empty text too.
-  const every = unvalued(now);
+  const [every, meant] = [unvalued(now), unvalued(now, (c, s) => !isEmpty(c, s))];
   const all = every.count === every.of;
-  const how = all ? (has.of === 1 ? "the workbook's one formula holds" : `none of the ${has.of} formulas holds`) : `${has.count} of ${has.of} formulas hold`;
+  const { count, of, areas } = all ? every : meant;
+  const how = !all ? `${count} of ${of} formulas hold no stored value${count < every.count ? ` where ${count === 1 ? "it comes" : "they come"} to something` : ""}` : of === 1 ? "the workbook's one formula holds no stored value" : `none of the ${of} formulas holds a stored value`;
   return [
     {
       key: "no stored values",
-      at: `the workbook, ${some((all ? every : has).areas)}`,
-      seen: `${how} ${all && has.of > 1 ? "a stored value" : "no stored value"}: a preview, a phone or a program that does not calculate shows ${has.count === 1 ? "it" : "them"} empty, until Excel has saved the file`,
-      fix: "Run ao check on it with --values, which works them out and stores them",
+      at: `the workbook, ${some(areas)}`,
+      seen: `${how}: a preview, a phone or a program that does not calculate shows ${count === 1 ? "it" : "them"} empty, until Excel has saved the file`,
+      fix: storing(worked === null ? null : unvalued(now, all ? (c, s) => comes.has(key(s.name, c.at)) : isKnown).count, count),
       rank: 3,
     },
   ];

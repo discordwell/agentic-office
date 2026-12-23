@@ -155,6 +155,15 @@ describe("ao check on a workbook against the workbook as it was", () => {
     expect(await findings(noted(25), book(pots()))).toEqual([expect.stringMatching(/^- the workbook, Glazes!E4: 1 of 7 formulas hold no stored value/u)]);
   });
 
+  it("counts every formula that holds no value where ao cannot tell which come to nothing, and says to store only what it works out", async () => {
+    const due = (row: number): XCell => ({ f: `IF(A${row}="","",TODAY()+B${row})` });
+    const now = (last: XCell): string => book(pots({ takings: due, more: (s) => (s.put(5, 4, last), s.put(6, 4, { f: "SUM(B2:B4)", v: 90 })) }));
+    const [line] = await findings(now({ f: "MAX(D2:D4)" }), book(pots()));
+    expect(line).toMatch(/^- the workbook, Glazes!D2:D5: 4 of 5 formulas hold no stored value: .+ Open it in Excel and save it, or say in your reply that Excel fills them when it opens the file\.$/u);
+    const some = book(pots({ takings: (row) => (row === 4 ? { f: `TODAY()+B${row}` } : { f: `B${row}*C${row}` }), more: (s) => s.put(6, 4, { f: "SUM(B2:B4)", v: 90 }) }));
+    expect((await findings(some, book(pots())))[0]).toMatch(/ 3 of 5 formulas hold no stored value: .+ Run ao check on it with --values, which works out 2 of them and stores them; Excel fills the rest when it opens the file\.$/u);
+  });
+
   it("names a stored value from before a figure it reads changed, and not what is left of a sum that comes to nothing", async () => {
     const even = (s: XSheet): void => (s.put(2, 5, { v: 100000.1 }), s.put(3, 5, { v: 200000.2 }), s.put(4, 5, { v: 300000.3 }), s.put(8, 5, { f: "E2+E3-E4", v: 100000.1 + 200000.2 - 300000.3 }));
     const dearer = book(pots({ more: (s) => (s.put(2, 3, { v: 9 }), even(s)) }));
