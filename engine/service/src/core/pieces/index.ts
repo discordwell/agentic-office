@@ -23,6 +23,7 @@ export { pickSlides, slidesText, type DeckReadRefusal } from "./select.ts";
 export { shapeClasses, type ShapeClass } from "./shapes.ts";
 export type { DeckState, DeckViewContext } from "./state.ts";
 export { fieldAtom, plainText } from "./text.ts";
+export { bodyWays } from "./body-ways.ts";
 export { cellSize, smallerInTable, sizedRuns } from "./text-sizes.ts";
 export { columnWidths, type Measured } from "./columns.ts";
 export * from "./thresholds.ts";

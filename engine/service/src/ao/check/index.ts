@@ -10,7 +10,7 @@ export { editsOf } from "./book-edits.ts";
 export { colsNow, rowsNow } from "./book-rows.ts";
 export { newErrors } from "./book-values.ts";
 export { deckAlone, deckChange } from "./deck.ts";
-export { bodyLines, bodyWords, every, slideName, type DeckRead } from "./deck-things.ts";
+export { bodyLines, bodyWords, every, pieceWords, slideName, type DeckRead } from "./deck-things.ts";
 export { slidesNow, TITLE_NUMBER } from "./slide-pairs.ts";
 export { pdfAlone, pdfChange, pdfLetters, pdfRead } from "./pdf.ts";
 export { paintsGround } from "./pdf-boxed.ts";

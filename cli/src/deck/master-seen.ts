@@ -79,10 +79,17 @@ interface OnSlide {
   readonly fit: SlideFit;
 }
 
-/** A picture of more of the slide than this is a band or a background, over which words stand by design. */
+/**
+ * A picture of more of the slide than this is a band or a background, over which words stand by design; so is one that
+ * reaches from side to side of it, or from top to bottom, however thin.
+ */
 const SMALL = 0.125;
+const ACROSS = 0.9;
 const isSmall = (deck: DeckModel, p: PieceModel): boolean =>
-  p.kind === "picture" && p.box.w * p.box.h <= SMALL * deck.size.cx * deck.size.cy;
+  p.kind === "picture" &&
+  p.box.w * p.box.h <= SMALL * deck.size.cx * deck.size.cy &&
+  p.box.w < ACROSS * deck.size.cx &&
+  p.box.h < ACROSS * deck.size.cy;
 
 function pastEdge(deck: DeckModel, b: InchBox): Seen["past"] {
   const [w, h] = [deck.size.cx / EMU, deck.size.cy / EMU];

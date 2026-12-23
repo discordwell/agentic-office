@@ -15,8 +15,9 @@ const FORMS: readonly (readonly [RegExp, (m: readonly string[], named: Named) =>
     `Set its ${SIDES[side] ?? side} at ${to} in, not ${was} in${h === undefined ? "" : `, and its height at ${h} in, not ${wasH} in`}`],
   [/^write `text (\S+) pt` for `text (\S+) pt` on the `[^`]*` line, or (.*), (to keep .*)$/iu, ([, to, was, or = "", keep]) => `${upper(or)}, or set its text at ${to} pt, not ${was} pt, ${keep}`],
   [/^add `· text (\S+) pt` at its end, or (.*), (to keep .*)$/iu, ([, to, or = "", keep]) => `${upper(or)}, or set its text at ${to} pt, ${keep}`],
-  [/^a smaller size keeps them on it, (as .*)$/iu, ([, as]) => `Give it fewer words, or a smaller size, ${as}`],
-  [/^set its words smaller there, (as .*)$/iu, ([, as]) => `Give it fewer words there, or a smaller size, ${as}`],
+  [/^a smaller size keeps them on it, (as .*)$/iu, ([, as]) => `Set its text smaller, or move part of its words to another slide, ${as}`],
+  [/^set its words smaller there, (as .*)$/iu, ([, as]) => `Set those words smaller, or move part of them to another slide, ${as}`],
+  [/^it is (clear .*?) at `x (\S+) y (\S+) w (\S+) h (\S+)` \((.*)\)$/iu, ([, clear, x, y, w, h, corner]) => `Move it on the slide master to the ${corner}, with its left edge at ${x} in and its top at ${y} in, ${w} in wide and ${h} in high, where it is ${clear}`],
   [/^set its columns to `widths (.+?) in` on the `[^`]*` line (.*)$/iu, ([, widths, rest]) => `Set its column widths to ${widths} in ${rest}`],
   [/^write its line as `[^`]*elbow`, which goes round$/iu, () => "Lead it round the words, as an elbow connector"],
   [/^move its line above \{(\w+)\}'s, which draws it behind$/iu, ([, a = ""], named) => `Send it behind ${named(a)}`],
@@ -28,7 +29,7 @@ const FORMS: readonly (readonly [RegExp, (m: readonly string[], named: Named) =>
 ];
 
 /** A place in a file of the folder, whose names are in letters, figures and hyphens. */
-const IN_FOLDER = /^In (?:deck|names|slides\/\S+)\.md (?:lines? [\d, and]+ )?/u;
+const IN_FOLDER = /^In (?:deck|names|master|slides\/\S+)\.md (?:lines? [\d, and]+ )?/u;
 
 /** What any other fix comes to where its words name the folder's lines still. */
 const ELSE = "Give its words more room, or a smaller size";
