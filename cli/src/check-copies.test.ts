@@ -652,6 +652,40 @@ describe("a turn whose session names its model", () => {
   }, SLOW);
 });
 
+describe("a second markup of a draft", () => {
+  const [BY, AWAY] = ['w:author="Owner" w:date="2027-03-02T09:00:00Z"', "The grower shall not, for two years from the end of the season, let any other orchard within ten miles of the mill."];
+  const struck = (id: number, text: string): string => `<w:p><w:pPr><w:rPr><w:del w:id="${id + 20}" ${BY}/></w:rPr></w:pPr><w:del w:id="${id}" ${BY}><w:r><w:delText xml:space="preserve">${text}</w:delText></w:r></w:del></w:p>`;
+  const HEDGES = "The grower cuts every hedge of the orchard twice in each season, at a time that the owner sets.";
+  const LADDERS = "The owner keeps the ladders and lends them out on market days alone.";
+  const draft = FIRST + para(HEDGES) + para(LADDERS) + para(AWAY) + LAST;
+  const marked = (...parts: readonly string[]): string => FIRST + struck(1, HEDGES) + struck(2, LADDERS) + parts.join("") + LAST;
+  const second = (): Ran => {
+    write(file, draft);
+    write(join(work, "Lettings, our markup.docx"), marked(struck(3, AWAY)));
+    return request("Offer them one year there instead.");
+  };
+  const NEW = `<w:p><w:ins w:id="9" ${BY}><w:r><w:t>One year, and five miles.</w:t></w:r></w:ins></w:p>`;
+
+  it("is told of a paragraph that the first one struck and that stands in it as text again", () => {
+    expect(second()).toEqual(QUIET);
+    write(join(work, "Lettings, our markup 2.docx"), marked(para(AWAY), NEW));
+    const held = stop();
+    expect(held.exit).toBe(2);
+    expect(held.text.split("\n").slice(0, 2)).toEqual([
+      "Lettings, our markup 2.docx against Lettings.docx:",
+      '- the text: "The grower shall not, for two years from…" stands here as text, and "Lettings, our markup.docx" strikes it. Strike it here too, unless the request takes that back.',
+    ]);
+  }, SLOW);
+
+  it("is told nothing where it strikes what the first one struck, or most of that is gone from it", () => {
+    second();
+    write(join(work, "Lettings, our markup 2.docx"), marked(struck(3, AWAY), NEW));
+    expect(stop()).toEqual(QUIET);
+    write(join(work, "Lettings, our markup 3.docx"), FIRST + para(HEDGES) + para(LADDERS) + para(AWAY) + NEW + LAST);
+    expect(stop()).toEqual(QUIET);
+  }, SLOW);
+});
+
 describe("what the person changes while a turn is at work", () => {
   const second = (name: string): string => join(work, name);
   const RISEN = RENTS.replace("240", "265");

@@ -134,6 +134,12 @@ const NEARLY = 0.8;
 /** Whether `file` holds nearly all that `old` does. */
 export const holdsNearly = async (file: string, old: string, reader: Reader): Promise<boolean> => sharedIn((await reader.held(old)).words, (await reader.held(file)).words).share >= NEARLY;
 
+/** Whether two Word files record changes of one text. */
+export async function sameDraft(a: string, b: string, reader: Reader): Promise<boolean> {
+  const [one, other] = [(await reader.held(a)).recorded, (await reader.held(b)).recorded];
+  return one !== null && other !== null && sharedIn(one.before, other.before).share >= NEARLY && sharedIn(other.before, one.before).share >= NEARLY;
+}
+
 /** Whether a PDF is of a Word file or a deck as it was, `old`, and not as it is, `now`: it says what stood there, and nothing of what stands there instead. */
 export async function isOfOld(pdf: string, old: string, now: string, reader: Reader): Promise<boolean> {
   const [is, before, after] = [(await reader.held(pdf)).words, (await reader.held(old)).words, (await reader.held(now)).words];

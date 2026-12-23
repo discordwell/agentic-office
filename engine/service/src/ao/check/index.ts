@@ -35,6 +35,7 @@ export { wordRead, type WordRead } from "./word-read.ts";
 export { isUnsigned, reworded, signedIn, signedKey, unnamed, unsigned, unsignedKey, type Signed } from "./signed.ts";
 export { wordStops } from "./word-opens.ts";
 export { recordsAnew } from "./word-refused.ts";
+export { struckBack } from "./word-struck-back.ts";
 export { pagedContents, type PagedContents, type PagedEntry } from "./word-contents.ts";
 export { isTold } from "./told.ts";
 export { untrueFindings, cut, listed, saysGone, some, type Finding } from "./things.ts";

@@ -8,7 +8,7 @@ import { isEntry, wordRead, type WordRead } from "./word-read.ts";
 const signOf = (r: Revision): string => `${r.kind} ${r.author} ${r.date}`;
 
 /** A text of a paragraph with the pending changes it stands in. A field's words are its program's, no change of anybody's. */
-function* texts(pieces: readonly Piece[], round: readonly Revision[] = []): Generator<{ readonly text: string; readonly revs: readonly Revision[] }> {
+export function* texts(pieces: readonly Piece[], round: readonly Revision[] = []): Generator<{ readonly text: string; readonly revs: readonly Revision[] }> {
   for (const p of pieces) {
     if (p.k === "link") yield* texts(p.children, round);
     else if (p.k === "control") yield* p.props.placeholder ? [] : texts(p.children, [...round, ...p.revs]);
@@ -17,7 +17,7 @@ function* texts(pieces: readonly Piece[], round: readonly Revision[] = []): Gene
   }
 }
 
-const bodyOf = (r: WordRead): readonly WBlock[] => r.view.wdoc.stories.find((s) => s.scope === "body")?.blocks ?? [];
+export const bodyOf = (r: WordRead): readonly WBlock[] => r.view.wdoc.stories.find((s) => s.scope === "body")?.blocks ?? [];
 
 /** Each pending change with the words it holds, piece by piece: "\n" for a paragraph's mark, "" for a table's row. */
 function* changes(blocks: readonly WBlock[]): Generator<readonly [Revision, string]> {
