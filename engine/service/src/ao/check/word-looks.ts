@@ -1,7 +1,7 @@
 // Looks a change to a Word file lost or brought in without a word: a paragraph written anew whose bold words are bold
 // no more, or are all bold; new words in another typeface or size than those beside them; a style changed under
 // paragraphs nobody touched; a heading or a list item that is plain text now.
-import { effectiveProps, paragraphStyleName, styledProps, type StyleSheet } from "../../core/index.ts";
+import { effectiveProps, headingLevel, paragraphStyleName, styledProps, type StyleSheet } from "../../core/index.ts";
 import { cut, listed, type Finding } from "./things.ts";
 import { breaks, type TextPara, type ParaPairs, type WordRead } from "./word-read.ts";
 import { passedOver, restyled, styledAnew } from "./word-whole.ts";
@@ -253,14 +253,15 @@ function changedStyles(was: WordRead, now: WordRead, same: readonly Side[], pair
   ];
 }
 
-/** Headings and list items whose words still stand, as plain text. */
-function plainNow(pairs: ParaPairs): Finding[] {
+/** Headings and list items whose words still stand, as plain text. One that went into a table's cell has its style still. */
+function plainNow(now: WordRead, pairs: ParaPairs): Finding[] {
+  const isHeading = ({ heading, para }: TextPara): boolean => heading !== null || headingLevel(now.view.wdoc.sheet, para.styleId, para.outlineLvl) !== null;
   const all = [...pairs.to];
   // A heading typed over again as a contents list's line stands where it stood.
   const heads = (ps: Iterable<TextPara>, words: string): number => [...ps].filter((p) => p.heading !== null && p.words === words).length;
-  const now = [...pairs.to.values(), ...pairs.fresh];
-  const lost = (words: string): boolean => heads(now, words) < heads([...pairs.to.keys(), ...pairs.cut], words);
-  const headings = all.filter(([a, b]) => a.heading !== null && b.heading === null && a.words === b.words && lost(a.words)).map(([, b]) => b);
+  const paras = [...pairs.to.values(), ...pairs.fresh];
+  const lost = (words: string): boolean => heads(paras, words) < heads([...pairs.to.keys(), ...pairs.cut], words);
+  const headings = all.filter(([a, b]) => a.heading !== null && !isHeading(b) && a.words === b.words && lost(a.words)).map(([, b]) => b);
   const items = all.filter(([a, b]) => a.heading === null && a.label !== null && b.label === null && a.words === b.words).map(([, b]) => b);
   const said = (ps: readonly TextPara[], one: string, many: string, fix: string): Finding[] =>
     ps.length === 0
@@ -284,7 +285,7 @@ function plainNow(pairs: ParaPairs): Finding[] {
 export function lookFindings(was: WordRead, now: WordRead, pairs: ParaPairs, whole = false): Finding[] {
   const all = sides(pairs);
   const same = all.filter((s) => s.from.words === s.to.words && s.from.para.styleId === s.to.para.styleId);
-  const own = [...plainNow(pairs), ...lostMarks(all)];
+  const own = [...plainNow(now, pairs), ...lostMarks(all)];
   if (whole) return own;
   const typefaces = styledAnew(was, now, pairs) ? [] : [...strangeParas(was, now, pairs), ...changedStyles(was, now, same, pairs)];
   return [...own, ...strangeWords(all), ...typefaces, ...passedOver(same)];

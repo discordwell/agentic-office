@@ -45,6 +45,26 @@ describe("ao check on a file written again from an empty document", () => {
     expect(await findings(plain, old)).toEqual([expect.stringContaining("no lines in its table (there before)")]);
   });
 
+  it("says nothing of headings that are plain and a table that lost its lines where both went into the cells of a table, beside their translation", async () => {
+    const cell = (inside: string): string => `<w:tc><w:tcPr><w:tcW w:w="4680" w:type="dxa"/></w:tcPr>${inside}</w:tc>`;
+    const table = (grid: number, borders: string, rows: readonly string[]): string =>
+      `<w:tbl><w:tblPr><w:tblW w:w="${2 * grid}" w:type="dxa"/><w:tblBorders>${borders}</w:tblBorders></w:tblPr><w:tblGrid><w:gridCol w:w="${grid}"/><w:gridCol w:w="${grid}"/></w:tblGrid>${rows.map((r) => `<w:tr>${r}</w:tr>`).join("")}</w:tbl>`;
+    const lined = '<w:top w:val="single" w:sz="4"/><w:insideH w:val="single" w:sz="4"/>';
+    const rents = (...rows: [string, string][]): string => table(2000, lined, rows.map((r) => r.map((c) => cell(para(c))).join("")));
+    const file = (body: string): string => {
+      const at = wordFile("Lettings.docx", body, undefined, "Lettings");
+      withStyles(at, '<w:style w:type="paragraph" w:styleId="Heading1"><w:name w:val="heading 1"/><w:pPr><w:outlineLvl w:val="0"/></w:pPr></w:style>');
+      return at;
+    };
+    const english = [para("How the orchard is let", "Heading1"), para("The orchard is let by the season to one grower."), rents(["Plot", "Rent"], ["North", "£240 a year"])];
+    const german = [para("Wie der Obstgarten verpachtet wird", "Heading1"), para("Der Obstgarten wird je Saison an einen Betrieb verpachtet."), rents(["Feld", "Pacht"], ["Nord", "240 £ im Jahr"])];
+    const none = ["top", "left", "bottom", "right", "insideH", "insideV"].map((side) => `<w:${side} w:val="nil"/>`).join("");
+    const beside = (of: readonly string[]): string => table(4680, none, of.map((e, k) => [e, german[k] ?? ""].map((c) => cell(`${c}${c.startsWith("<w:tbl>") ? para("") : ""}`)).join("")));
+    expect(await findings(file(beside(english)), file(english.join("")))).toEqual([]);
+    const plain = english.map((e) => e.replace('<w:pStyle w:val="Heading1"/>', ""));
+    expect(await findings(file(beside(plain)), file(english.join("")))).toEqual([expect.stringContaining('a heading is plain text now: "How the orchard is let"')]);
+  });
+
   it("says nothing of the look of a letter written out of a file of notes, which quotes a line of them", async () => {
     const file = (made: string, face: string, ...lines: string[]): string => {
       const at = wordFile("Orchard.docx", lines.map((l) => para(l, "Terms")).join(""), undefined, "Orchard");

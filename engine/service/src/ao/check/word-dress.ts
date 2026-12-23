@@ -132,10 +132,13 @@ export function linesOf(read: WordRead, n: Named): { readonly lined: (t: WTable)
   };
 }
 
+/** Every table, with those that stand in another's cells, as where two languages stand side by side. */
+const everyTable = (blocks: readonly WBlock[]): WTable[] => tablesOf(blocks).flatMap((t) => [t, ...t.rows.flatMap((r) => r.cells.flatMap((c) => everyTable(c.blocks)))]);
+
 function tablesIn(read: WordRead, n: Named, blocks: readonly WBlock[]): Tables {
   const sheet = read.view.wdoc.sheet;
   const { lined, shaded } = linesOf(read, n);
-  const all = tablesOf(blocks).filter((t) => t.rows.length > 1 && t.rows.some((r) => r.cells.length > 1));
+  const all = everyTable(blocks).filter((t) => t.rows.length > 1 && t.rows.some((r) => r.cells.length > 1));
   const bold = (t: WTable): boolean => {
     const paras = (t.rows[0]?.cells ?? []).flatMap(parasIn).flatMap((p) => read.at.get(p.at) ?? []);
     const head = paras.flatMap(wordsOf);
