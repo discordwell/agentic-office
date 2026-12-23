@@ -205,11 +205,11 @@ function strangeParas(was: WordRead, now: WordRead, pairs: ParaPairs): Finding[]
 /** Text of this size, in points, is large print, which nobody sets by the way. */
 const LARGE = 14;
 
-/** Whether larger letters are all that is new, in all of the text and with every word as it was. */
+/** Whether larger letters are all that is new, in all of the text or in its headings alone, and with every word as it was. */
 function onlyLarger(same: readonly Side[], pairs: ParaPairs): boolean {
   const worded = [...pairs.to].filter(([a]) => a.words !== "").length;
-  const larger = same.filter(({ was: [a], now: [b] }) => a !== undefined && b !== undefined && a.look.font === b.look.font && a.look.size < b.look.size);
-  return larger.length === worded && [...pairs.fresh, ...pairs.cut].every((p) => p.words === "");
+  const alike = same.filter(({ was: [a], now: [b] }) => a !== undefined && b !== undefined && a.look.font === b.look.font && (a.look.size < b.look.size || typeOf(a.look) === typeOf(b.look)));
+  return alike.length === worded && [...pairs.fresh, ...pairs.cut].every((p) => p.words === "");
 }
 
 /** The most, in points, that text grows or shrinks by to fit its pages, as nobody sees who has not both files. */
@@ -225,7 +225,7 @@ const isSetFiner = (from: Look, to: Look, same: readonly Side[]): boolean =>
 
 /**
  * The styles that show otherwise now, with the paragraphs nobody wrote anew that show it. Where most styles in use
- * changed alike, or all of the text was made larger and nothing else, the whole text was to change; and where all of a
+ * changed alike, or text was made larger and nothing else, it was to change; and where all of a
  * style's text is a little smaller, as many words were to fit.
  */
 function changedStyles(was: WordRead, now: WordRead, same: readonly Side[], pairs: ParaPairs): Finding[] {

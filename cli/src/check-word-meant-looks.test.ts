@@ -1,11 +1,11 @@
 // ao check on looks that somebody chose: a new heading that shows as the others of its style do, a new table all in one
-// size, and a text set half a point smaller to keep its pages. The same looks beside others that do not fit them are
+// size, a text set half a point smaller to keep its pages, and headings made larger and nothing else. The same looks beside others that do not fit them are
 // still named.
 import { afterEach, expect, it } from "vitest";
 import { runAo } from "./cli.ts";
 import { removeCopies } from "./testing/files.ts";
 import { para } from "./testing/toc.ts";
-import { withStyles, wordFile } from "./testing/word.ts";
+import { editStyles, withStyles, wordFile } from "./testing/word.ts";
 
 afterEach(removeCopies);
 
@@ -54,4 +54,15 @@ it("says nothing of a text set half a point smaller throughout, and names the st
   expect(await findings(rules(OLD + terms("Dogs stay on the lead."), 10.5), rules(OLD))).toEqual([]);
   const beside = OLD + para("Ladders are kept in the barn, under the loft.", "Aside");
   expect(await findings(rules(beside, 10.5), rules(beside))).toEqual([expect.stringContaining('the style "Terms" (Calibri 11 before, Calibri 10.5 now): 2 paragraphs nobody wrote anew look otherwise than before')]);
+});
+
+it("says nothing of headings, or of the text beside them, made larger where nothing else changed, and names the style where words did", async () => {
+  const larger = (body: string, id: string): string => {
+    const file = rules(body);
+    editStyles(file, (xml) => xml.replace(new RegExp(`(w:styleId="${id}".*?<w:sz w:val=")(\\d+)`, "u"), (_, head: string, size: string) => `${head}${Number(size) + 6}`));
+    return file;
+  };
+  expect(await findings(larger(OLD, "Part"), rules(OLD))).toEqual([]);
+  expect(await findings(larger(OLD, "Terms"), rules(OLD))).toEqual([]);
+  expect(await findings(larger(OLD + terms("Dogs stay on the lead."), "Part"), rules(OLD))).toEqual([expect.stringContaining('the style "Part" (Cambria 17 before, Cambria 20 now): 2 paragraphs nobody wrote anew look otherwise than before')]);
 });
