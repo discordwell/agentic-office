@@ -31,4 +31,9 @@ describe("ao check of a deck whose slides moved", () => {
   it("says nothing of a slide that was taken out where another was brought in at its place", async () => {
     expect(await checkLines(withIds([FARES, PIERS, slide("3. Structure", "Timber frames on a concrete base"), CREW], [256, 257, 300, 259]), was)).toEqual([]);
   });
+
+  it("takes a title that was only a number for the title it is, and says nothing of a page number where it got words", async () => {
+    const titled = (title: string): Uint8Array => withIds([FARES, slide(title, "North has four berths and south has nine"), CREW], [256, 257, 259]);
+    expect(await checkLines(titled("What the piers hold"), titled("2"))).toEqual([]);
+  });
 });

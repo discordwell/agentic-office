@@ -41,6 +41,7 @@ export function slideName(deck: DeckModel, s: SlideModel): string {
 
 type Found = Pick<Thing, "kind" | "same" | "words" | "lines" | "seat">;
 const NUMBER = /^\d{1,3}(?: ?(?:\/|of) ?\d{1,3})?$/u;
+const TITLES = /^(?:title|ctrTitle)$/u;
 /** What stands at a slide's foot, by its placeholder's type. */
 export const FOOT: Readonly<Record<string, ThingKind>> = { sldNum: "page number", ftr: "footer", dt: "date field" };
 const KINDS: Readonly<Partial<Record<PieceModel["kind"], ThingKind>>> = {
@@ -61,14 +62,14 @@ function pieceThing(doc: OpenDocument, p: PieceModel): Found | null {
   if (kind !== undefined) return { kind, same: p.kept?.summary ?? p.geometry ?? "", words: p.kind === "chart" ? (p.alt ?? p.name) : words };
   // A number typed at a slide's foot does what the deck's own slide number does.
   const counts = p.text?.paragraphs.some((x) => x.runs.some((r) => r.kind === "field" && r.type === "slidenum")) === true;
-  if (NUMBER.test(words) || (counts && words === "")) return { kind: "page number", same: "", words: "" };
+  if ((NUMBER.test(words) && !TITLES.test(p.placeholder?.type ?? "")) || (counts && words === "")) return { kind: "page number", same: "", words: "" };
   if (words !== "") return { kind: "text box", same: words, words, lines: bodyLines(p.text) };
   return p.kind === "shape" && p.placeholder === null ? { kind: "shape", same: p.geometry ?? "", words: "" } : null;
 }
 
 const INCH = 914_400;
 const seatOf = ({ placeholder: p, box: { x, y, w, h } }: PieceModel): Seat => ({
-  placeholder: p === null ? undefined : /^(?:title|ctrTitle)$/u.test(p.type) ? TITLE : `${p.type} ${p.idx}`,
+  placeholder: p === null ? undefined : TITLES.test(p.type) ? TITLE : `${p.type} ${p.idx}`,
   edges: [x, y, w, h].map((n) => n / INCH),
 });
 
