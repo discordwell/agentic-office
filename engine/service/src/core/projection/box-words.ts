@@ -143,7 +143,7 @@ export function boxForms(
   piece: ObjectPiece,
 ): readonly (readonly BoxPart[])[] {
   const read = boxParts(piece.inner);
-  const reader = blockReader(n, wdoc.sheet, rels, new FieldReader());
+  const reader = blockReader(n, wdoc.sheet, rels, new FieldReader(n));
   const beside = formsBeside(n, piece.el).map((form) =>
     boxParts(outermost(n, form, "w:txbxContent").flatMap((c) => readBlocks(reader, c))),
   );

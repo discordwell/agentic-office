@@ -24,7 +24,7 @@ export type {
 export { allPieces, noteKeyed } from "./notes.ts";
 export { ASIDE_NS, asidesWithout, wordsDigest } from "./comments.ts";
 export { blockReader, readBlocks } from "./blocks.ts";
-export { fieldName, FieldReader } from "./fields.ts";
+export { fieldName, FieldReader, unendedFields } from "./fields.ts";
 export type { FormField } from "./form-field.ts";
 export { holderOf } from "./held.ts";
 export { outermost } from "./objects.ts";

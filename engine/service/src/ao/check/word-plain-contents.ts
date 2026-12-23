@@ -4,7 +4,7 @@
 import type { OpenDocument } from "@agentic-office/contracts";
 import type { Piece } from "../../core/index.ts";
 import { headingText, spread } from "./word-contents.ts";
-import { fieldsIn } from "./word-fields.ts";
+import { fieldsIn, unendedIn } from "./word-fields.ts";
 import { wordRead, type TextPara, type WordRead } from "./word-read.ts";
 
 const TITLE =
@@ -28,7 +28,7 @@ function linesUnder(r: WordRead, at: number): TextPara[] {
 export function plainContents(doc: OpenDocument): number | null {
   const r = wordRead(doc);
   const { stories } = r.view.wdoc;
-  const fields = stories.flatMap((s) => fieldsIn(s.named).map((f) => ({ name: f.name, scope: s.scope })));
+  const fields = stories.flatMap((s) => [...fieldsIn(s.named), ...unendedIn(s.named)].map((f) => ({ name: f.name, scope: s.scope })));
   if (fields.some((f) => f.name === "TOC") || !fields.some((f) => f.name === "PAGE" && /^(?:hdr|ftr)/u.test(f.scope))) return null;
   const title = r.paras.findIndex((p) => TITLE.test(p.said));
   const lines = title < 0 ? [] : linesUnder(r, title);

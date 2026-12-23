@@ -18,7 +18,7 @@ import {
   type Story,
 } from "../../core/index.ts";
 import { textContent } from "../../core/xml/index.ts";
-import { bookmarkOf, fieldsIn, type Field } from "./word-fields.ts";
+import { bookmarkOf, fieldsIn, unendedIn, type Field } from "./word-fields.ts";
 import { drawnIn } from "./word-drawn.ts";
 import type { TextPara, ParaPairs, WordRead } from "./word-read.ts";
 import { bookmarks } from "./word-refs.ts";
@@ -149,7 +149,7 @@ function storyThings(read: WordRead, s: Story): Thing[] {
   };
   const found: Found[] = [
     ...drawnIn(read.doc, s.part, n),
-    ...fieldsIn(n).flatMap((f) => fieldThing(f) ?? []),
+    ...[...fieldsIn(n), ...unendedIn(n)].flatMap((f) => fieldThing(f) ?? []),
     ...linksIn(n, s),
     ...(body ? [...tablesIn(read, n), ...controlsIn(read, n), ...sectionsIn(n)] : []),
   ];

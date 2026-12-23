@@ -1,6 +1,6 @@
 // The fields of a story, each with its code and the words it shows, read from the markup, so that one the reader makes
 // a link or keeps whole is among them.
-import { attr, fieldName, type Named } from "../../core/index.ts";
+import { attr, fieldName, unendedFields, type Named } from "../../core/index.ts";
 import { textContent, TOKEN } from "../../core/xml/index.ts";
 
 export interface Field {
@@ -60,6 +60,14 @@ export function fieldsIn(n: Named): Field[] {
   }
   return out.toSorted((a, b) => a.at - b.at);
 }
+
+/** The fields that begin and never end, each with its code. */
+export const unendedIn = (n: Named): Field[] =>
+  unendedFields(n).map((at) => {
+    const f: Open = { at, within: "", instr: "", shows: "", result: false };
+    for (let i = at + 1; i < n.t.count && n.name[i] !== "w:fldChar"; i++) if (n.name[i] === "w:instrText" && n.t.kind[i] === TOKEN.start) f.instr += textContent(n.t, i);
+    return closed(f);
+  });
 
 /** The bookmark a field's code names, or null. */
 export const bookmarkOf = (f: Field): string | null => {

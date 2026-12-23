@@ -1,8 +1,12 @@
 // Complex fields (ECMA-376 17.16.18): a begin marker, the instruction, a separate marker, the last result, and an
 // end marker, each in its own run, possibly across paragraphs. Only the outermost field becomes one piece; a field
 // nested in its result is part of that result, and one nested in its code is { its code } there, as Word shows codes.
+// One that has not ended where its story does is no field, by the same clause, and what stands after it is read as if its
+// markers were not there.
+import { TOKEN } from "../xml/index.ts";
 import type { FormData } from "./form-field.ts";
 import type { Piece, Revision } from "./model.ts";
+import { attr, type Named } from "./names.ts";
 
 interface OpenField {
   /** The code read so far, then one entry for each field nested in it that is still open, the innermost last. */
@@ -26,10 +30,34 @@ const append = (f: OpenField, text: string): void => {
   f.codes.push(`${f.codes.pop() ?? ""}${text}`);
 };
 
+/** The begin markers whose field never ends, by their tokens. */
+export function unendedFields(n: Named): readonly number[] {
+  const open: number[] = [];
+  for (let i = 0; i < n.t.count; i++) {
+    if (n.name[i] !== "w:fldChar" || (n.t.kind[i] !== TOKEN.start && n.t.kind[i] !== TOKEN.empty)) continue;
+    const type = attr(n, i, "w", "fldCharType");
+    if (type === "begin") open.push(i);
+    else if (type === "end") open.pop();
+  }
+  return open;
+}
+
 export class FieldReader {
   private open: OpenField | null = null;
+  private readonly n: Named;
+  private unended: ReadonlySet<number> | null = null;
   /** The run of the outermost field's separate marker, of the open field or the one that ended last; -1 for none. */
   separate = -1;
+
+  constructor(n: Named) {
+    this.n = n;
+  }
+
+  /** Whether the field that the begin marker at this token opens ever ends. */
+  ends(begin: number): boolean {
+    this.unended ??= new Set(unendedFields(this.n));
+    return !this.unended.has(begin);
+  }
 
   /** True while a field is open: its pieces go to sink(), not to the paragraph. */
   get active(): boolean {

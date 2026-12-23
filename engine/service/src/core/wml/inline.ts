@@ -351,6 +351,7 @@ export class InlineReader {
     const fields = this.ctx.fields;
     const type = attr(this.ctx.n, c, "w", "fldCharType");
     if (type === "begin") {
+      if (!fields.ends(c)) return;
       const outermost = !fields.active;
       fields.marker("begin", s.run, [...this.revs], formData(this.ctx.n, c));
       if (outermost) {

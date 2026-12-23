@@ -19,6 +19,7 @@ import { propertiesLeft } from "./properties-left-behind.ts";
 import { propertiesRenamed } from "./properties-renamed.ts";
 import { referenceFindings } from "./word-refs.ts";
 import { withoutFilled, wordHolding } from "./word-things.ts";
+import { unendedFindings } from "./word-unended.ts";
 import { mostGone, unrecorded } from "./word-kept.ts";
 import { untrueFindings, goneFrom, goneSaid, type Finding, type Thing } from "./things.ts";
 
@@ -71,6 +72,7 @@ export function wordChange(old: OpenDocument, doc: OpenDocument, joined = false)
   const looks = anotherOne(was, now, pairs) ? [] : lookFindings(was, now, pairs, rebuilt.length > 0);
   return [
     ...stops(old, doc),
+    ...unendedFindings(was, now),
     ...goneSaid(lost.filter((t) => !left.told.has(t)), joined),
     ...left.findings,
     ...chartFindings(old, doc),
@@ -91,5 +93,5 @@ export function wordChange(old: OpenDocument, doc: OpenDocument, joined = false)
 /** A Word file with no old one to go by. */
 export function wordAlone(doc: OpenDocument): Finding[] {
   const now = wordRead(doc);
-  return [...stops(null, doc), ...referenceFindings(null, now), ...fontFindings(null, now)];
+  return [...stops(null, doc), ...unendedFindings(null, now), ...referenceFindings(null, now), ...fontFindings(null, now)];
 }

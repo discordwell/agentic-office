@@ -237,7 +237,7 @@ function ownTable(c: Context): Model | null {
   const read = tokenizeXml(c.ownTable);
   if (!read.ok) return null;
   const n = nameElements(read.tokens);
-  const reader = blockReader(n, c.wdoc.sheet, new Map(), new FieldReader());
+  const reader = blockReader(n, c.wdoc.sheet, new Map(), new FieldReader(n));
   const table = readBlocks(reader, child(n, n.t.root, "w:body")).find((b) => b.k === "tbl");
   return table === undefined ? null : { n, table, whose: "file" };
 }

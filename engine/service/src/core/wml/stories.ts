@@ -39,7 +39,7 @@ function reader(doc: OpenDocument, part: PartName, n: Named, sheet: WDoc["sheet"
     const inks = file === null ? null : printedPart(doc, file);
     return inks === null ? null : printWords(inks);
   };
-  return blockReader(n, sheet, targets(rels), new FieldReader(), colours);
+  return blockReader(n, sheet, targets(rels), new FieldReader(n), colours);
 }
 
 function story(
