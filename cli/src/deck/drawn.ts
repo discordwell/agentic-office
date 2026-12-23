@@ -125,6 +125,9 @@ export type Placed = [PieceModel, number[], PieceExtent | undefined];
 /** Words of a piece drawn on this band, by its anchor: they run past its foot, and what keeps them on it. */
 const PAST_BAND = /^words run \d+\.\d\d in past the foot of the band they are drawn on, \{([a-z0-9]+)\}/u;
 
+/** Words this little past a side of their band are still on it to a viewer, as less than this makes no overlap. */
+const BESIDE = 45_720;
+
 /**
  * The fact of piece i's words whose top lies on a wordless filled shape behind them that spans them, their band, and
  * that run past its foot: moving them clears the band, so what keeps them on it is named instead; a taller band only
@@ -136,7 +139,7 @@ function bandFact(all: readonly Placed[], i: number, anchorOf: (p: PieceModel) =
   for (const [m, , e] of all.slice(0, i).reverse()) {
     if (e === undefined || m.kind !== "shape" || !e.opaque || !e.backdrop || e.text !== null || e.content) continue;
     const b = e.box;
-    if (words.y < b.y || words.y >= b.y + b.h || words.x < b.x || words.x + words.w > b.x + b.w) continue;
+    if (words.y < b.y || words.y >= b.y + b.h || b.x - words.x > BESIDE || words.x + words.w - (b.x + b.w) > BESIDE) continue;
     const past = words.y + words.h - (b.y + b.h);
     const name = anchorOf(m);
     if (past < 9_144 || name === null) return [];

@@ -61,3 +61,11 @@ it("moves a shape off words that it covers a part of, and sends behind them only
   expect(await findings(...slide(top))).toEqual([]);
   expect((await findings(...slide(3, box(1.3, 2.9, 5.4, 0.8)))).join("\n")).toMatch(/Send it behind the text box "Oil the shears and hang the baskets up"\.$/u);
 });
+
+it("takes a panel for the band of words that end a hair past its side", async () => {
+  const slide = (past: number): GPiece[] => {
+    const right: GPiece = { kind: "shape", name: "Words", textBox: true, box: box(2, 2.2, 5, 0.6), body: { autofit: "grow", paras: LONG.split(", ").map((text) => ({ align: "r", runs: [{ text, size: 16 }] })) } };
+    return [filled("Panel", box(1.8, 2, 5.1 - past, 1.6), "DDE6EE"), right];
+  };
+  for (const past of [0, 0.02]) expect((await findings(...slide(past))).join("\n")).toMatch(/^- .*: its words run [\d.]+ in past the foot of the band they are drawn on, the rectangle\./u);
+});
