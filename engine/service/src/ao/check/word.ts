@@ -22,6 +22,7 @@ import { withoutFilled, wordHolding } from "./word-things.ts";
 import { unendedFindings } from "./word-unended.ts";
 import { mostGone, unrecorded } from "./word-kept.ts";
 import { untrueFindings, goneFrom, goneSaid, type Finding, type Thing } from "./things.ts";
+import { overInWord } from "./written-over.ts";
 
 const HOMES: readonly (readonly [RegExp, string])[] = [
   [/\/header$/u, "a page header"],
@@ -89,6 +90,7 @@ export function wordChange(old: OpenDocument, doc: OpenDocument, joined = false,
     ...looks,
     ...apartFindings(was, now, pairs),
     ...(joined ? [] : bareTables(was, now)),
+    ...(joined ? [] : overInWord(was, now)),
     ...unrecorded(was, now),
     ...(blank ? [] : mostGone(was, now, pairs)),
   ];

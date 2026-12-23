@@ -23,6 +23,7 @@ import { cellFindings, staleFindings, valueless, type Worked } from "./book-valu
 import { chartFindings } from "./charts-drawn.ts";
 import { leadsNowhere, type Homes } from "./leads-nowhere.ts";
 import { goneFrom, goneSaid, isNote, thingsSaid, type Finding, type Thing } from "./things.ts";
+import { overInBook } from "./written-over.ts";
 
 const oneSpaced = (t: string): string => t.replace(/\s+/gu, " ").trim();
 
@@ -152,6 +153,7 @@ export function bookChange(was: BookRead, now: BookRead, joined = false): BookCh
       // One of several documents gives the joined one its look.
       ...(joined ? [] : rebuiltFindings(was, now, x)),
       ...(joined ? [] : leftInBook(was, now)),
+      ...(joined ? [] : overInBook(was.model, now.model)),
       ...chartFindings(was.doc, now.doc),
       ...cellFindings(x, now.model),
       ...[...still].flatMap(([s, to]) => (s.kind === "worksheet" ? blankFindings(to, rows(s), sortIn(now.model)) : [])),
