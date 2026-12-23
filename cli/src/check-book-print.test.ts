@@ -90,6 +90,19 @@ it("names the text that makes a sheet print more pages across where its columns 
   ]);
 });
 
+it("names the text that makes a sheet print small where it is set to one page across, and no text that a sheet of such a size had before", async () => {
+  const fees = (last: string): string => {
+    const s = punts("Fees", 4, [12, 40]);
+    s.put(6, 2, { v: last });
+    return edited(edited(bookFile("Punts.xlsx", [s]), SHEET, ...FIT), SHEET, FOOT, `${FOOT}<pageSetup fitToHeight="0"/>`);
+  };
+  const long = "The punts are let from the first of May until the leaves are down, ".repeat(4);
+  expect(await findings(fees(long), fees("As last year"))).toEqual([
+    expect.stringMatching(/^- sheet "Fees", B6: the text runs on over the empty cells to column [A-Z]+, so the sheet, set to one page across, prints at about [2-6]\d% and not 100%\. Wrap B6 in its column/u),
+  ]);
+  expect(await findings(fees(`${long}as always`), fees(long))).toEqual([]);
+});
+
 it("names a long text that alone makes a sheet print more pages across, with the text wrapped over the table", async () => {
   const notes = (s: XSheet): XSheet => {
     s.put(16, 1, { v: `${"The punts are let from the first of May until the leaves are down, ".repeat(4)}and no longer.` });

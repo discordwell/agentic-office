@@ -1,6 +1,6 @@
 // A long text that runs on over the empty cells beside it past the last column of values, so that the sheet prints more
-// pages across than its table takes: the cell, how many pages, and the text wrapped over the table's width, or left off
-// the paper where it stands under the table.
+// pages across than its table takes, or shrinks where it is set to print on one: the cell, how many pages or how small,
+// and the text wrapped over the table's width, or left off the paper where it stands under the table.
 import type { Finding } from "@agentic-office/service/ao/check";
 import { linesWithin, type PrintEstimate } from "@agentic-office/service/core/printing";
 import { isFilled, lineHeight, regionsOf } from "@agentic-office/service/core/regions";
@@ -18,6 +18,11 @@ const a1 = ({ row, col }: Pick<CellAt, "row" | "col">): string => formatA1({ top
 
 /** Whether a text alone makes the sheet print more pages across than its values take. */
 export const runsWide = (l: Laid): boolean => both(l, (e) => e.spill !== null && e.across.length > e.bare.wide);
+
+/** The percent under which a print is hard to read. */
+export const READS = 70;
+/** Whether a text alone shrinks a sheet that is set to print one page wide to a size that is hard to read. */
+export const runsSmall = (l: Laid): boolean => both(l, (e) => e.spill !== null && e.across.length === 1 && e.scale < READS && e.bare.scale >= READS);
 
 /** "row 22 45": the height in points that shows a text wrapped over the columns from its own to `last`. */
 function heightOver(model: WorkbookModel, sheet: SheetModel, at: CellAt, last: number): string[] {
@@ -49,7 +54,7 @@ function keptTo(sheet: SheetModel, runs: readonly CellAt[]): number {
   return Math.max(0, ...rows, ...sheet.charts.map((c) => c.at?.bottom ?? 0));
 }
 
-export function runFinding({ model, sheet, mac, office }: Laid): Finding[] {
+export function runFinding({ model, sheet, mac, office, windows }: Laid): Finding[] {
   const cells = running(mac);
   const [first] = cells;
   if (first === undefined || mac.spill === null) return [];
@@ -59,5 +64,7 @@ export function runFinding({ model, sheet, mac, office }: Laid): Finding[] {
   const under = regionsOf(sheet, model).some((r) => r.headerRow !== null) && cells.every((c) => c.row > kept);
   const off = under ? `, or set the print area to ${formatA1({ top: 1, left: 1, bottom: kept, right: last }, null)}, which leaves ${one ? "it" : "them"} off the paper` : "";
   const runs = `${one ? "the text runs on" : "the texts run on"} over the empty cells${one ? "" : ", the longest"} to column ${columnLetters(mac.spill.to)}`;
-  return [{ key: `printrun ${sheet.name} ${a1(first)}`, at: cellsOn(sheet.name, cells), seen: `${runs}, so the sheet prints ${across({ model, mac, office })} pages across${mac.bare.wide === office.bare.wide ? ` and not ${mac.bare.wide}` : ", more than its columns take"}`, fix: `${wrap.charAt(0).toUpperCase()}${wrap.slice(1)}${off}`, rank: 2 }];
+  const pages = `so the sheet prints ${across({ model, mac, office })} pages across${mac.bare.wide === office.bare.wide ? ` and not ${mac.bare.wide}` : ", more than its columns take"}`;
+  const small = `so the sheet, set to one page across, prints at about ${mac.scale}% and not ${mac.bare.scale}%`;
+  return [{ key: `printrun ${sheet.name} ${a1(first)}`, at: cellsOn(sheet.name, cells), seen: `${runs}, ${runsSmall({ model, sheet, mac, office, windows }) ? small : pages}`, fix: `${wrap.charAt(0).toUpperCase()}${wrap.slice(1)}${off}`, rank: 2 }];
 }
