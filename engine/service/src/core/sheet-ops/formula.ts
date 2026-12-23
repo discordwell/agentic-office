@@ -235,6 +235,36 @@ function argumentsWrong(t: Tokens, at: string, formula: string): RefusalReason |
   return { code: "formula_invalid", at, formula, position: n.start + 1, problem: "argument_count", count: n.count };
 }
 
+/** Functions Excel works out though its pages list none of them: a file that calls one is no file with an error. */
+const UNLISTED: ReadonlySet<string> = new Set(
+  "COPILOT DATESTRING FIELDVALUE ISTHAIDIGIT NUMBERSTRING PY ROUNDBAHTDOWN ROUNDBAHTUP SQL.REQUEST THAIDAYOFWEEK THAIDIGIT THAIMONTHOFYEAR THAINUMSOUND THAINUMSTRING THAIYEAR USDOLLAR".split(" "),
+);
+
+/**
+ * What keeps the text a file holds from being a formula: a sign with no place, arguments too few or too many, a sheet's
+ * name with a space and no quotes. Or each function, name and sheet in it that neither Excel nor the workbook has. Empty
+ * for a formula with none of these, whatever ao itself would make of it, and for one stored with its equals sign, which
+ * Excel reads.
+ */
+export function unreadBy(held: string, host: SheetModel, model: WorkbookModel): RefusalReason[] {
+  const stored = held.replace(/^=/u, "");
+  const [at, formula] = ["", `=${stored}`];
+  const bad = (position: number, problem: string): RefusalReason[] => [{ code: "formula_invalid", at, formula, position, problem }];
+  const read = readAs(stored);
+  if (!read.ok) return bad(read.at + 1, read.why);
+  const { list } = read.tokens;
+  const isAway = (k: Token): boolean => k.kind === "ref" && k.prefix !== null && k.prefix.book === null && k.prefix.first !== null && sheetOf(model, k.prefix.first) === undefined;
+  const stray = list.find(isAway);
+  if (stray !== undefined && quoteSheets(stored, model) !== stored) return bad(stray.start + 1, "a sheet's name with a space and no quotes");
+  const wrong = argumentsWrong(read.tokens, at, formula);
+  if (wrong !== null) return [wrong];
+  const own = new Set(model.names.map((n) => n.name.toUpperCase()));
+  const known = (k: Token): boolean =>
+    k.kind === "func" ? own.has(functionName(k.name)) || UNLISTED.has(functionName(k.name)) || k.name.startsWith("_") : k.kind === "ref" && k.prefix !== null && k.prefix.book !== null;
+  const binds = list.filter((k) => k.kind === "func" && BINDERS.has(functionName(k.name)));
+  return list.flatMap((k) => (known(k) ? [] : (refusedToken({ ...read.tokens, list: [...binds, k] }, model, host, at, NONE, () => null) ?? [])));
+}
+
 /**
  * The formula as it will be stored, with its repairs; or the refusal. `text` starts with "="; `coming` holds the tables
  * the same batch makes. `last`: the last row it is filled down to.

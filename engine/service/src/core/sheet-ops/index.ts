@@ -7,6 +7,7 @@ export { circlesIn } from "./circular.ts";
 export { listAsOne, type ListAsOne } from "./list-as-one.ts";
 export { columnXf, startXf } from "./classes.ts";
 export { departuresAt } from "./departures.ts";
+export { unreadBy } from "./formula.ts";
 export { dateSerial, numberFromText } from "./values.ts";
 export type { SheetTabOp } from "./sheets.ts";
 export type { CellOp, SheetCellOp, SheetDraft, SheetOpsContext } from "./types.ts";

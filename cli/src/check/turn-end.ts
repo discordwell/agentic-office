@@ -14,7 +14,7 @@ import { findingLines, findingOf } from "./say.ts";
 
 /** Values that are errors, and numbers that no longer follow from what they are made of, by the keys of their findings. */
 const WRONG =
-  /^(?:error|not found|comes to an error|errortext|errorwords|prefix|semicolons|stale values|left out|table total|shorttotal|undertotal|circle|shifted formulas|(?:untrue )?(?:sum|count|drawn))(?: |$)/u;
+  /^(?:error|not found|comes to an error|errortext|errorwords|prefix|unread formula|unknown name|semicolons|stale values|left out|table total|shorttotal|undertotal|circle|shifted formulas|(?:untrue )?(?:sum|count|drawn))(?: |$)/u;
 
 type Found = Pick<Finding, "key"> & { readonly rank: number };
 /** Whether nobody can have meant it. A file that ao alone cannot read may open where it is meant to. */
