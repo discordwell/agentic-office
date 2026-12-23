@@ -78,6 +78,12 @@ describe("ao check on a workbook against the workbook as it was", () => {
     const old = book(log, rates);
     expect((await findings(book(table(6), rates), old)).filter((l) => l.includes("gone"))).toEqual([]);
     expect(await findings(book(table(3), rates), old)).toContainEqual('- the workbook: the sheet "Kiln log" is gone.');
+    // What people wrote beside the rows is named where neither a note nor a cell of the new workbook holds it.
+    for (const [ref, text] of [["B2", "Two of them cracked"], ["B4", "The porch pays in May"], ["B5", "Glazed twice"]] as const) log.notes.push({ ref, author: "Potter", text });
+    const kept = table(6);
+    kept.notes.push({ ref: "B4", author: "Potter", text: "The porch pays in May" });
+    kept.put(6, 5, { v: "Glazed twice" });
+    expect((await findings(book(kept, rates), book(log, rates))).filter((l) => l.includes("gone"))).toEqual(['- sheet "Kiln log" as it was: the note "Two of them cracked" at B2 is gone.']);
   });
 
   it("names formulas that are typed numbers now", async () => {

@@ -18,22 +18,31 @@ import { settingsLeft } from "./book-settings.ts";
 import { shiftedIn, stuckFormulas, type Sheets } from "./book-shifted.ts";
 import { rebuiltFindings } from "./book-rebuilt.ts";
 import { recastIn } from "./book-recast.ts";
-import { bookHolding, sheetsNow, type BookRead } from "./book-things.ts";
+import { bookHolding, sheetsNow, textOf, type BookRead } from "./book-things.ts";
 import { cellFindings, staleFindings, valueless, type Worked } from "./book-values.ts";
 import { chartFindings } from "./charts-drawn.ts";
 import { leadsNowhere, type Homes } from "./leads-nowhere.ts";
-import { goneFrom, goneSaid, thingsSaid, type Finding, type Thing } from "./things.ts";
-
-/** The sheets of the old workbook that are none of the new one's and were made into none that is new there, each one line for all it held. */
-function sheetsGone(was: WorkbookModel, now: WorkbookModel, still: ReadonlyMap<SheetModel, SheetModel>): Thing[] {
-  const stayed = new Set(still.values());
-  const fresh = now.sheets.filter((x) => !stayed.has(x));
-  return was.sheets
-    .filter((s) => !still.has(s) && s.used !== null && !fresh.some((x) => recastIn(s, x)))
-    .map((s): Thing => ({ kind: "sheet", home: "the workbook", same: s.name, words: s.name, place: "", beside: [] }));
-}
+import { goneFrom, goneSaid, isNote, thingsSaid, type Finding, type Thing } from "./things.ts";
 
 const oneSpaced = (t: string): string => t.replace(/\s+/gu, " ").trim();
+
+/**
+ * The sheets of the old workbook that are none of the new one's, each one line for all it held; and of one made into a
+ * sheet that is new there, the notes and comments whose words stand nowhere now, in a cell or a note.
+ */
+function sheetsGone(was: BookRead, now: BookRead, still: ReadonlyMap<SheetModel, SheetModel>): Thing[] {
+  const stayed = new Set(still.values());
+  const fresh = now.model.sheets.filter((x) => !stayed.has(x));
+  const away = was.model.sheets.filter((s) => !still.has(s) && s.used !== null);
+  const recast = away.filter((s) => fresh.some((x) => recastIn(s, x)));
+  const homes = new Map(recast.filter((s) => s.notes.length > 0).map((s) => [`sheet "${s.name}"`, `sheet "${s.name}" as it was`]));
+  const lost = homes.size === 0 ? [] : goneFrom(bookHolding(was), bookHolding(now), { cutToo: true, notesByWords: true }).filter((t) => isNote(t) && homes.has(t.home));
+  const cells = lost.length === 0 ? [] : now.model.sheets.flatMap((s) => s.cells.rowNumbers().flatMap((r) => s.cells.row(r).map((c) => oneSpaced(textOf(c)))));
+  return [
+    ...away.filter((s) => !recast.includes(s)).map((s): Thing => ({ kind: "sheet", home: "the workbook", same: s.name, words: s.name, place: "", beside: [] })),
+    ...lost.filter((t) => !cells.some((c) => c.includes(oneSpaced(t.words)))).map((t) => ({ ...t, home: homes.get(t.home) ?? t.home })),
+  ];
+}
 
 /**
  * The comments that a library kept as notes only: Excel stores a comment people answer a second time, as a note for
@@ -62,7 +71,7 @@ function gone(was: BookRead, now: BookRead, still: ReadonlyMap<SheetModel, Sheet
   const lost = goneFrom(bookHolding(was), bookHolding(now, (s) => oldName.get(s) ?? s.name));
   const made = new Set(madeNotes(lost, now, still));
   const left = lost.filter((t) => !made.has(t) && (homes.has(t.home) || !t.home.startsWith('sheet "')));
-  return [...goneSaid([...sheetsGone(was.model, now.model, still), ...left], joined), ...notesSaid([...made])];
+  return [...goneSaid([...sheetsGone(was, now, still), ...left], joined), ...notesSaid([...made])];
 }
 
 /** A chart's reference, "Costs!$B$5:$B$9", as the old workbook's sheet and area; null for one that names no cells of it. */
