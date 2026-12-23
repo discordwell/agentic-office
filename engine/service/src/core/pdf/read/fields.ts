@@ -11,7 +11,8 @@ interface Inherited {
   readonly flags: number;
 }
 
-const isWidget = (dict: PdfDict): boolean => {
+/** Whether an annotation is a box of a form's field. */
+export const isWidget = (dict: PdfDict): boolean => {
   const s = dict.get("Subtype");
   return s?.t === "name" && s.v === "Widget";
 };

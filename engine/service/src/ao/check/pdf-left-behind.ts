@@ -6,6 +6,7 @@ import { reachable } from "../../core/pdf/notes/history.ts";
 import { arrayOf, refOf, refParts, type ObjectDoc } from "../../core/pdf/objects/index.ts";
 import { pageTree, resolve, type PageModel, type TextLine } from "../../core/pdf/read/index.ts";
 import type { Pairs } from "./pairs.ts";
+import { answersLeft } from "./pdf-answers-left.ts";
 import { shownOf, type PdfRead } from "./pdf-things.ts";
 import { cut, some, type Finding } from "./things.ts";
 
@@ -54,9 +55,18 @@ function takenOut(line: TextLine, now: PageModel | undefined): string {
   return left.join(" ");
 }
 
-export function leftBehind(was: PdfRead, now: PdfRead, pairs: Pairs<PageModel>): Finding[] {
-  if (now.doc.encryption !== null || was.doc.encryption !== null) return [];
-  const shown = new Map(now.model.pages.map((p) => [p, plain(p.lines.map(shownOf).join(""))]));
+/** What each page of the new file shows, its letters and figures alone. */
+type Shown = ReadonlyMap<PageModel, string>;
+
+interface Left {
+  readonly words: readonly string[];
+  /** The calls that empty what a form's fields, a bookmark or the tags still lead to, which every program that writes what is in use keeps. */
+  readonly calls: readonly string[];
+}
+const each = (objects: readonly number[], one: (x: string) => string): string => (objects.length === 1 ? `\`${one(String(objects[0]))}\`` : `\`for x in (${objects.join(", ")}): ${one("x")}\``);
+
+/** What stood on the pages, and stands on none now, whose drawing the file still holds. */
+function drawingsLeft(was: PdfRead, now: PdfRead, pairs: Pairs<PageModel>, shown: Shown): Left {
   const gone = was.model.pages.map((p) => {
     // Nearly every line stands on its own page still: the other pages are asked for the rest alone.
     const own = pairs.to.get(p);
@@ -64,7 +74,7 @@ export function leftBehind(was: PdfRead, now: PdfRead, pairs: Pairs<PageModel>):
     const stands = (words: string): boolean => first.includes(words) || shown.values().some((t) => t.includes(words));
     return p.lines.filter((l) => !stands(plain(shownOf(l)))).map((l) => takenOut(l, own)).filter((t) => t !== "");
   });
-  if (gone.every((lines) => plain(lines.join("")).length < FEW)) return [];
+  if (gone.every((lines) => plain(lines.join("")).length < FEW)) return { words: [], calls: [] };
   const [olds, news] = [pagesOf(was.doc), pagesOf(now.doc)];
   const held = holderOf(now.doc.bytes);
   const [key, used] = [(d: Uint8Array): string => Buffer.from(d).toString("latin1"), new Set<string>()];
@@ -74,20 +84,33 @@ export function leftBehind(was: PdfRead, now: PdfRead, pairs: Pairs<PageModel>):
     const unused = page.filter((d) => !used.has(key(d)));
     return lines.length > 0 && unused.length > 0 && page.every(held) ? [{ lines, unused }] : [];
   });
-  const words = left.flatMap(({ lines }) => lines);
-  if (plain(words.join("")).length < FEW) return [];
-  // What a form's fields, a bookmark or the tags still lead to is kept by every program that writes what is in use.
   const old = new Set(left.flatMap(({ unused }) => unused.map(key)));
   const led = [...reachable(now.doc)].flatMap((ref) => (now.doc.get(ref)?.t === "stream" && old.has(key(now.doc.raw(ref))) ? [refParts(ref).num] : [])).toSorted((a, b) => a - b);
-  const empty = led.length === 1 ? `\`doc.update_stream(${led[0] ?? 0}, b"")\`` : `\`for x in (${led.join(", ")}): doc.update_stream(x, b"")\``;
+  return { words: left.flatMap(({ lines }) => lines), calls: led.length === 0 ? [] : [each(led, (x) => `doc.update_stream(${x}, b"")`)] };
+}
+
+/** What fields without a box on any page still answer; `P` leads to the page they stood on. */
+function formLeft(was: PdfRead, now: PdfRead, shown: Shown): Left {
+  const left = answersLeft(was, now).filter(({ words }) => plain(words) !== "" && !shown.values().some((t) => t.includes(plain(words))));
+  const objects = left.flatMap((l) => l.objects).toSorted((a, b) => a - b);
+  return { words: left.map((l) => l.words), calls: left.length === 0 ? [] : [each(objects, (x) => `[doc.xref_set_key(${x}, k, "null") for k in ("V", "RV", "AP", "P")]`)] };
+}
+
+export function leftBehind(was: PdfRead, now: PdfRead, pairs: Pairs<PageModel>): Finding[] {
+  if (now.doc.encryption !== null || was.doc.encryption !== null) return [];
+  const shown = new Map(now.model.pages.map((p) => [p, plain(p.lines.map(shownOf).join(""))]));
+  const [form, drawn] = [formLeft(was, now, shown), drawingsLeft(was, now, pairs, shown)];
+  const words = [...form.words, ...drawn.words];
+  if (plain(words.join("")).length < FEW) return [];
+  const calls = [...drawn.calls, ...form.calls];
   const [is, it] = words.length === 1 ? ["is", "it"] : ["are", "them"];
   return [
     {
       key: "left behind",
       at: "the file",
       seen: `${some(words.map((w) => `"${cut(w)}"`))} ${is} on no page now, and still in the file: no viewer shows ${it}, but anybody who gets the file can read ${it} with a simple program`,
-      fix: led.length > 0
-        ? `Its form, its bookmarks or its tags still lead there, so every save keeps ${it}: empty what drew ${it} first (PyMuPDF: ${empty}, then \`doc.save(name, garbage=3)\`)`
+      fix: calls.length > 0
+        ? `Its form, its bookmarks or its tags still lead there, so every save keeps ${it}: empty what ${form.words.length > 0 ? "holds" : "drew"} ${it} first (PyMuPDF: ${calls.join(", ")}, then \`doc.save(name, garbage=3)\`)`
         : "Save it without what its pages no longer use (PyMuPDF: `doc.save(name, garbage=3)`, never `saveIncr`; pypdf: `w = PdfWriter(clone_from=name)`, `w.compress_identical_objects()`, `w.write(name)`; or `qpdf old.pdf new.pdf`)",
       rank: 2,
     },

@@ -5,6 +5,7 @@ import type { FieldModel } from "@agentic-office/contracts";
 import { refOf, type ObjectDoc } from "../../core/pdf/objects/index.ts";
 import { PAINTS, opsOf } from "../../core/pdf/form/widgets.ts";
 import { at } from "../../core/pdf/read/index.ts";
+import { lostBoxes } from "./pdf-answers-left.ts";
 import { answerOf, fieldName, type PdfRead } from "./pdf-things.ts";
 import { cut, some, type Finding } from "./things.ts";
 
@@ -67,7 +68,9 @@ const keyOf = (fs: readonly FieldModel[]): string => fs.map((f) => f.fullName).j
 
 export function answers(was: PdfRead | null, now: PdfRead): Finding[] {
   const had = new Map((was?.model.form?.fields ?? []).map((f) => [f.fullName, f] as const));
-  const fields = now.model.form?.fields ?? [];
+  // A field whose page or box was taken out answers nobody any more; what it still holds is named by itself.
+  const off = new Set(was === null ? [] : lostBoxes(was, now).map((l) => l.field));
+  const fields = (now.model.form?.fields ?? []).filter((f) => !off.has(f));
   const same = Map.groupBy([...had.values()], answerOf);
   const answered = (f: FieldModel | undefined): boolean => f !== undefined && answerOf(f) !== "" && (same.get(answerOf(f))?.length ?? 0) < PROMPT;
   const emptied = fields.filter((f) => answerOf(f) === "" && f.kind !== "checkbox" && f.kind !== "radio" && answered(had.get(f.fullName)));

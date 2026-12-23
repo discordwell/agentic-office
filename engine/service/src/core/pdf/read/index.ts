@@ -4,7 +4,7 @@
 export { cellsOf, segmentsOf, SLACK, type Seg } from "./cells.ts";
 export { tableCells } from "./table-cells.ts";
 export { columnSets, columnsOf, type ColumnItem, type Columns, type ColumnSet } from "./columns.ts";
-export { terminalFields } from "./fields.ts";
+export { isWidget, terminalFields } from "./fields.ts";
 export { formOwnOf } from "./form-own.ts";
 export { fontFact, fsTypeOf } from "./fonts.ts";
 export { xfaPackets } from "./kept.ts";
