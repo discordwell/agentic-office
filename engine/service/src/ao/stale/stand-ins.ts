@@ -74,6 +74,8 @@ const standInsOf = (places: readonly Place[]): StandIn[] =>
 
 /** A prompt of the file's own, for a person to fill in: "[dd/mm/yyyy]", "[to confirm]", "(Photo ?)". */
 const PROMPT = /(?<![\p{L}\p{N}\]/])\[[^[\]\n]{2,40}\](?!\()|\([^()\n]{0,30}\?\)/gu;
+export const promptsIn = (text: string): string[] => text.match(PROMPT) ?? [];
+
 /** Alike prompts filled in from which one left is an oversight, or still open. */
 const FILLED = 2;
 
@@ -99,10 +101,12 @@ export function promptsLeft(before: readonly Place[], after: readonly Place[]): 
   const old = new Set(before.map((p) => p.text));
   const written = after.filter((p) => !old.has(p.text));
   return [...(now ?? [])].flatMap(([text, left]) => {
-    const filled = (had?.get(text) ?? []).filter(({ place }) => {
+    // A paragraph may hold several, some of them filled in now.
+    const filled = [...Map.groupBy(had?.get(text) ?? [], (s) => s.place)].reduce((sum, [place, all]) => {
       const round = roundIt(place.text);
-      return round !== "" && written.some((p) => p.text.includes(round) && !p.text.includes(text));
-    }).length;
+      const is = round === "" ? undefined : written.filter((p) => p.text.includes(round)).map((p) => p.text.split(text).length - 1);
+      return sum + (is === undefined || is.length === 0 ? 0 : Math.max(0, all.length - Math.min(...is)));
+    }, 0);
     return filled >= FILLED && filled >= left.length ? left.map((s) => ({ ...s, filled })) : [];
   });
 }

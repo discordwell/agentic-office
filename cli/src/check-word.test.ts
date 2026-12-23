@@ -402,6 +402,9 @@ describe("ao check on a Word file against the file as it was", () => {
     expect(await findings(dated("04/05/2027", "18/05/2027"), dated())).toEqual([
       '- the text ("Keys back: [dd/mm/yyyy]"): "[dd/mm/yyyy]" still stands there, where 2 others were filled in. Fill it in only where the request or the file gives the words; else leave it and name it in your reply. Never make one up.',
     ]);
+    // Two in one line, of which one is filled in: that one counts too.
+    const both = (first: string): string => wordFile("Lettings.docx", para("Let from: [dd/mm/yyyy]").replace("[dd/mm/yyyy]", first === "" ? "[dd/mm/yyyy]" : "04/05/2027") + para("Rent due: [dd/mm/yyyy]").replace("[dd/mm/yyyy]", first === "" ? "[dd/mm/yyyy]" : "18/05/2027") + para(`The keys are lent on ${first === "" ? "[dd/mm/yyyy]" : first} and come back to the office on [dd/mm/yyyy]`) + CLOSING);
+    expect(await findings(both("20/05/2027"), both(""))).toEqual([expect.stringContaining('"[dd/mm/yyyy]" still stands there, where 3 others were filled in.')]);
     expect(await findings(dated("04/05/2027"), dated())).toEqual([]);
     expect(await findings(wordFile("Lettings.docx", para("Keys back: [dd/mm/yyyy]") + CLOSING), dated())).toEqual([]);
   });
