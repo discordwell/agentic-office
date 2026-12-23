@@ -1,6 +1,6 @@
 // Words put under another's name: a comment or a note that still names who wrote it and says something else than they
 // wrote.
-import { cut, pageName, reworded, wordRead, type Finding, type Signed } from "@agentic-office/service/ao/check";
+import { cut, pageName, reworded, signedKey, wordRead, type Finding, type Signed } from "@agentic-office/service/ao/check";
 import { formatA1 } from "@agentic-office/types";
 import type { BookLook, PdfLook, WordLook } from "./parts.ts";
 
@@ -8,7 +8,7 @@ const plain = (t: string): string => t.replace(/\s+/gu, " ").trim();
 
 const found = (was: readonly Signed[], now: readonly Signed[], what: string): Finding[] =>
   reworded(was, now).map(({ from, to }) => ({
-    key: `signed ${to.at} ${to.words}`,
+    key: signedKey(from.words),
     at: to.at,
     seen: `the ${what} there is signed ${to.author} and no longer says what they wrote, "${cut(from.words, 80)}"`,
     fix: `Leave their words as they were and put yours in a ${what} of your own, unless the request asks to reword theirs`,

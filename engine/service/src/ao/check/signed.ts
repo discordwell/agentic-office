@@ -1,6 +1,7 @@
 // Comments and notes that still name who wrote them and say something else than they wrote. One that goes on after their
 // words, or has a word or two of them mended, is left alone, and so are a program's.
 import { bagOf, similarity } from "../../core/compare/align.ts";
+import type { Finding } from "./things.ts";
 
 /** A comment or a note with the name of who wrote it. */
 export interface Signed {
@@ -27,3 +28,8 @@ export function reworded(was: readonly Signed[], now: readonly Signed[]): { read
     return from === undefined || like(from, to) >= THEIRS ? [] : [{ from, to }];
   });
 }
+
+const SIGNED = "signed ";
+/** The key of a finding that these words no longer stand under the name of who wrote them; and the words such a finding is of, null for another. */
+export const signedKey = (words: string): string => `${SIGNED}${words}`;
+export const signedIn = ({ key }: Pick<Finding, "key">): string | null => (key.startsWith(SIGNED) ? key.slice(SIGNED.length) : null);

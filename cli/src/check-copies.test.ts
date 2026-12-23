@@ -370,6 +370,33 @@ describe("what the work itself made at an earlier request", () => {
     save(["North"], ["Damp"]);
     expect(turn(["North"]).text).toContain('sheet "Damp": the person changed this');
   }, SLOW);
+
+  it("may be worded anew or left out of a new version, a note of its own as well as one in a file it made, but not what the person wrote", () => {
+    const [book, made] = [join(work, "Kilns.xlsx"), join(work, "Glazes.xlsx")];
+    const save = (to: string, ...notes: readonly string[]): void => {
+      const isKilns = to !== made;
+      const s = new XSheet(isKilns ? "Kilns" : "Glazes");
+      s.line(1, 1, isKilns ? [{ v: "Kiln" }, { v: "Loads" }] : [{ v: "Glaze" }, { v: "Buckets left" }]);
+      for (const [k, name] of (isKilns ? ["North", "East", "South"] : ["Celadon", "Tenmoku", "Shino"]).entries()) s.line(k + 2, 1, [{ v: name }, { v: 12 + 5 * k }]);
+      for (const [k, text] of notes.entries()) if (text !== "") s.notes.push({ ref: `B${k + 2}`, author: "Till", text });
+      copyFileSync(bookFile("Kilns.xlsx", [s]), to);
+    };
+    const turn = (to: string, ...notes: readonly string[]): Ran => {
+      expect(request("Go on.").text).not.toContain("start.sh");
+      save(to, ...notes);
+      return stop();
+    };
+    const [damp, own, anew] = ["The north kiln was damp until March", "Counted twice, once by the wood and once by the ash", "Counted by the wood alone, as the ash was wet"];
+    save(book, damp);
+    expect(turn(book, damp, own)).toEqual(QUIET);
+    expect(turn(book, damp, anew)).toEqual(QUIET);
+    expect(turn(made, own)).toEqual(QUIET);
+    expect(turn(made, anew)).toEqual(QUIET);
+    expect(turn(join(work, "Kilns, to hang up.xlsx"), damp)).toEqual(QUIET);
+    expect(turn(join(work, "Kilns, for Mara.xlsx"), damp, "The wood was counted, and the ash left alone")).toEqual(QUIET);
+    expect(turn(join(work, "Kilns, short.xlsx"), "", anew).text).toContain('"The north kiln was damp until March"');
+    expect(turn(book, "The north kiln dries slowly, says Mara", anew).text).toContain('is signed Till and no longer says what they wrote, "The north kiln was damp until March"');
+  }, SLOW);
 });
 
 describe("a turn whose session names its model", () => {

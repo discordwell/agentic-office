@@ -84,7 +84,8 @@ async function lookedAt(file: string, dir: string, kept: ReadonlyMap<string, str
   const { done, missed } = unusual(own, await Promise.all(like.map(([, at]) => partsOf(at, null))));
   const all = foundIn(done);
   const ofOne = first === undefined || from.length > 1 ? null : first;
-  const found = ofOne === null ? all : ofOne.was === file ? await lessOwn(all, { dir, file, was: ofOne.path }, env, limit) : againstSource(all);
+  // A new file made from a document is held against that document, and what the session itself had put in there is no loss either.
+  const found = ofOne === null ? all : await lessOwn(ofOne.was === file ? all : againstSource(all), { dir, file: ofOne.was, was: ofOne.path }, env, limit);
   return { found, missed: missed.map((k) => namesOf(file)[k] ?? ""), olds };
 }
 

@@ -27,7 +27,7 @@ export { sectionsOf, titled, type Entry, type Heading, type Numbers, type Sectio
 export { answerOf, fieldName, lettersOf, linksOf, pageName, pagesNow, type PdfRead } from "./pdf-things.ts";
 export { wordAlone, wordChange, wordUntrue, wordUntrueAlone } from "./word.ts";
 export { wordRead, type WordRead } from "./word-read.ts";
-export { reworded, type Signed } from "./signed.ts";
+export { reworded, signedIn, signedKey, type Signed } from "./signed.ts";
 export { wordStops } from "./word-opens.ts";
 export { recordsAnew } from "./word-refused.ts";
 export { pagedContents, type PagedContents, type PagedEntry } from "./word-contents.ts";
