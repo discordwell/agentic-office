@@ -99,12 +99,14 @@ const MOVED = 0.6;
 const wordsOf = (t: string): string[] => t.toLowerCase().match(/[\p{L}\p{N}]{3,}/gu) ?? [];
 const charts = (s: SlideModel): number => every(s.pieces).filter((p) => p.kind === "chart").length;
 
-/** What went on purpose: words that stand in another piece of the slide, dots with no arrow among them, a table drawn as a chart. */
+/** What went on purpose: words that stand in another piece of the slide, dots with no arrow among them, a table drawn as a chart, the hiding of a slide written anew. */
 function put(gone: readonly Thing[], was: SlideModel | undefined, now: SlideModel | undefined): (t: Thing) => boolean {
   const on = new Set(now === undefined ? [] : wordsOf(slideWords(now)));
   const arrows = gone.some((t) => t.kind === "shape" && /arrow|connector/iu.test(t.same));
   const drawn = was !== undefined && now !== undefined && charts(now) > charts(was);
+  const anew = was !== undefined && now !== undefined && slideWords(was) !== slideWords(now);
   return (t) => {
+    if (t.kind === "hiding") return anew;
     const words = wordsOf(t.words);
     if (t.kind === "text box") return words.length > 0 && words.filter((w) => on.has(w)).length >= words.length * MOVED;
     return t.kind === "shape" ? !arrows : t.kind === "table" && drawn;
