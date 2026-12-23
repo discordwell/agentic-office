@@ -7,7 +7,7 @@ import { fileProperties, packageParts, type FileProperty } from "../../core/inde
 import { cut, listed, type Finding } from "./things.ts";
 
 /** Two words or more, each with a capital: "Owen Trask", "Maud Quillfern". */
-const NAME = /\p{Lu}[\p{L}\p{M}'’-]*(?:\s+\p{Lu}[\p{L}\p{M}'’-]*)+/gu;
+export const NAME: RegExp = /\p{Lu}[\p{L}\p{M}'’-]*(?:\s+\p{Lu}[\p{L}\p{M}'’-]*)+/gu;
 const CAPITAL = /(?<![\p{L}\p{N}])\p{Lu}[\p{L}\p{M}'’-]+/gu;
 
 /** What each property is called to a person, and in python-docx; none for the company, which it has no call for. */
@@ -21,10 +21,10 @@ const PROPERTIES: readonly { p: FileProperty; said: string; call?: string }[] = 
   { p: "description", said: "comments", call: "comments" },
 ];
 
-const words = (line: string): string[] => [...new Set(line.toLowerCase().match(/[\p{L}\p{N}]+/gu))];
+export const wordsOf = (line: string): string[] => [...new Set(line.toLowerCase().match(/[\p{L}\p{N}]+/gu))];
 
 /** All a file says outside its properties, its attributes too. */
-function saysAll(doc: OpenDocument): string {
+export function saysAll(doc: OpenDocument): string {
   return packageParts(doc)
     .flatMap((p) => (p.xml == null || p.name.startsWith("/docProps/") ? [] : [p.xml.text, p.xml.text.replace(/<[^>]*>/gu, "")]))
     .join("\n")
@@ -33,10 +33,10 @@ function saysAll(doc: OpenDocument): string {
 
 /** Whether a sentence stands in the new file with the name cut out of it, and no other name in its place. */
 function cutOut(line: string, name: string, fresh: readonly string[]): boolean {
-  const [own, had] = [words(line.replaceAll(name, " ")), new Set(line.match(CAPITAL)?.map((w) => w.toLowerCase()))];
+  const [own, had] = [wordsOf(line.replaceAll(name, " ")), new Set(line.match(CAPITAL)?.map((w) => w.toLowerCase()))];
   if (own.length < 4) return false;
   const stands = fresh.filter((l) => {
-    const now = new Set(words(l));
+    const now = new Set(wordsOf(l));
     return own.filter((w) => now.has(w)).length >= own.length * 0.7;
   });
   return stands.length > 0 && stands.every((l) => (l.match(CAPITAL) ?? []).every((w) => had.has(w.toLowerCase()) || own.includes(w.toLowerCase()) || l.trimStart().startsWith(w)));
