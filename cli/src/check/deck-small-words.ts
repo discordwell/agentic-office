@@ -9,7 +9,7 @@ import { slideFit, type Placed } from "../deck/drawn.ts";
 import type { DeckLook } from "./parts.ts";
 import { quoted } from "./said-once.ts";
 
-/** Words this size or larger are read from any seat. */
+/** Words this size or larger are read from any seat; a table in them is small only beside tables that all have one size. */
 const LARGE = 14;
 /** The size is well under the others' where it is at most this share of theirs. */
 const SHARE = 0.8;
@@ -177,14 +177,18 @@ function roomier({ doc, deck }: DeckRead, x: Sized, usual: number): { readonly f
 export function smallWords({ was, now }: DeckLook): Finding[] {
   // A text small from the start, as a slide of small print, is meant; one that a change made small beside the rest is not.
   const all = now.deck.slides.flatMap((s, i) => (s.hidden ? [] : sizedOn(now.deck, s, i))).filter((x) => x.kind === "table" || was !== null);
-  if (!all.some((x) => x.size < LARGE)) return [];
-  const old = stood(was, now);
-  return all.flatMap((x): Finding[] => {
+  const small = all.flatMap((x) => {
     const others = all.filter((o) => o.kind === x.kind && o.slide !== x.slide);
     const sizes = others.map((o) => o.size);
     const usual = middle(sizes);
-    const small = x.size < LARGE && x.size <= usual * SHARE && Math.min(...sizes) > x.size && new Set(others.map((o) => o.slide)).size >= OTHERS;
-    const room = small && !old(x) ? roomier(now, x, usual) : null;
+    const alike = x.kind === "table" && was !== null && new Set(sizes).size === 1;
+    const under = (x.size < LARGE || alike) && x.size <= usual * SHARE && Math.min(...sizes) > x.size;
+    return under && new Set(others.map((o) => o.slide)).size >= OTHERS ? [{ x, sizes, usual }] : [];
+  });
+  if (small.length === 0) return [];
+  const old = stood(was, now);
+  return small.flatMap(({ x, sizes, usual }): Finding[] => {
+    const room = old(x) ? null : roomier(now, x, usual);
     if (room === null) return [];
     return [
       {

@@ -28,6 +28,15 @@ describe("ao check on small words beside empty room", () => {
     expect(await checkLines(small, deck(18, table("Piers table", ...PIERS)))).toEqual([expect.stringContaining(LINE)]);
   });
 
+  it("names a table of 14 pt that a change put beside tables that all have 18 pt, and not where theirs differ", async () => {
+    const was = smallDeck("Ferry", [FARES, BOATS]);
+    const now = deck(14, table("Piers table", ...PIERS));
+    expect(await checkLines(now, was)).toEqual([expect.stringMatching(/^- slide 3: the table "Pier \| Berths \| Lit" is in 14 pt, where the deck's other tables have 18 pt, and .* Set its words at 18 pt, which fits there\.$/u)]);
+    expect(await checkLines(now)).toEqual([]);
+    const differ = (d: Uint8Array): Uint8Array => partsRewritten(d, (x) => x.slides.slice(0, 1).map((s) => s.part), (x) => x.replace(/<a:rPr lang="en-US" dirty="0"\/>(?=<a:t>(?:Adult|Child|4\.00|free|Ticket|Price)<)/gu, '<a:rPr lang="en-US" sz="2000" dirty="0"/>'));
+    expect(await checkLines(differ(now), differ(was))).toEqual([]);
+  });
+
   it("says where a note under it goes", async () => {
     const note = boxOf("Note", 3.7, "Counted in May", { size: 12 });
     expect(await checkLines(deck(11, table("Piers table", ...PIERS), note))).toEqual([expect.stringMatching(/Set its words at 18 pt and move what stands under it down to y 3\.\d\d in, which fits there\.$/u)]);
