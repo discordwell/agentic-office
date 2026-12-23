@@ -15,12 +15,12 @@ import { pastEdges } from "./pdf-past-edge.ts";
 import { pageName, pagesNow, pdfHolding, wordsOn, type PdfRead } from "./pdf-things.ts";
 import { cut, goneFrom, goneSaid, some, type Finding } from "./things.ts";
 
-/** The file read for the check, or why it does not open. */
-export async function pdfRead(bytes: Uint8Array, engine: PdfEngine): Promise<PdfRead | string> {
+/** The file read for the check, or why it does not open. `beside`: the other file of the check, read before, whose pages that draw the same are not read again. */
+export async function pdfRead(bytes: Uint8Array, engine: PdfEngine, beside: PdfRead | null = null): Promise<PdfRead | string> {
   const { opened, unlocked } = await openPdfToRead(bytes, engine);
   if (!opened.ok) return "detail" in opened.refusal ? opened.refusal.detail : "it is encrypted, with a password or in a way ao does not read";
   try {
-    const model = await readPdf(opened, { anchors: namedPdfAnchors(), form: readForm, earlier: null });
+    const model = await readPdf(opened, { anchors: namedPdfAnchors(), form: readForm, beside: beside?.doc ?? null });
     return { doc: opened.doc, model: unlocked ? { ...model, signatures: [] } : model };
   } finally {
     opened.engine.close();

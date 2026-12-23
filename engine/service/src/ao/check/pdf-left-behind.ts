@@ -56,10 +56,14 @@ function takenOut(line: TextLine, now: PageModel | undefined): string {
 
 export function leftBehind(was: PdfRead, now: PdfRead, pairs: Pairs<PageModel>): Finding[] {
   if (now.doc.encryption !== null || was.doc.encryption !== null) return [];
-  const shown = now.model.pages.map((p) => plain(p.lines.map(shownOf).join("")));
-  const gone = was.model.pages.map((p) =>
-    p.lines.filter((l) => !shown.some((t) => t.includes(plain(shownOf(l))))).map((l) => takenOut(l, pairs.to.get(p))).filter((t) => t !== ""),
-  );
+  const shown = new Map(now.model.pages.map((p) => [p, plain(p.lines.map(shownOf).join(""))]));
+  const gone = was.model.pages.map((p) => {
+    // Nearly every line stands on its own page still: the other pages are asked for the rest alone.
+    const own = pairs.to.get(p);
+    const first = own === undefined ? "" : (shown.get(own) ?? "");
+    const stands = (words: string): boolean => first.includes(words) || shown.values().some((t) => t.includes(words));
+    return p.lines.filter((l) => !stands(plain(shownOf(l)))).map((l) => takenOut(l, own)).filter((t) => t !== "");
+  });
   if (gone.every((lines) => plain(lines.join("")).length < FEW)) return [];
   const [olds, news] = [pagesOf(was.doc), pagesOf(now.doc)];
   const held = holderOf(now.doc.bytes);

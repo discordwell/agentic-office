@@ -71,7 +71,8 @@ export function pdfParts(old: Uint8Array | null, bytes: Uint8Array, env: NodeJS.
     const ports = aoPorts(env, null, limit);
     try {
       const engine = ports.of("pdf").pdfium;
-      const [now, was] = [await pdfRead(bytes, engine), old === null ? null : await pdfRead(old, engine)];
+      const now = await pdfRead(bytes, engine);
+      const was = old === null ? null : await pdfRead(old, engine, typeof now === "string" ? null : now);
       return { now, was: typeof was === "string" ? null : was };
     } finally {
       await ports.close();

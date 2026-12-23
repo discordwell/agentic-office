@@ -40,6 +40,7 @@ import {
 import { nameRepeats } from "./repeats.ts";
 import { answeredPlaces, placedAnswers } from "../answer/read.ts";
 import { earlierRead, keepReads } from "./reuse.ts";
+import { lentRead } from "./lent.ts";
 import { revisionsOf } from "./revisions.ts";
 import { readScripts } from "./scripts.ts";
 import { readStructTree } from "./tagged.ts";
@@ -50,6 +51,8 @@ export interface PdfReadParts {
   readonly form: PdfFormReader;
   /** The file this one was written from, whose page reads the pages it left alone take over (reuse.ts). */
   readonly earlier?: ObjectDoc | null;
+  /** Another file read before, whose pages that draw the same lend their reads (lent.ts). */
+  readonly beside?: ObjectDoc | null;
 }
 
 /** Each page's lines in its blocks' order, and its blocks with anchors and the fields their lines label. */
@@ -190,7 +193,8 @@ export async function readPdf(
   const signatures = readSignatures(doc, fields);
   const tree = readStructTree(doc);
   const reads: PageRead[] = [];
-  const earlier = nodes.map(earlierRead(doc, parts.earlier ?? null));
+  const [own, lent] = [earlierRead(doc, parts.earlier ?? null), lentRead(doc, parts.beside ?? null)];
+  const earlier = nodes.map((node, i) => own(node, i) ?? (i < engine.pageCount ? lent(node, i) : null));
   engine.ahead?.(earlier.flatMap((r, i) => (r === null && i < engine.pageCount ? [i] : [])));
   for (const [i, node] of nodes.entries())
     reads.push(earlier[i] ?? (await readPage(doc, engine, node, i)));

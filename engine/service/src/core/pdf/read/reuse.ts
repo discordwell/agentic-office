@@ -15,6 +15,7 @@ const kept = new WeakMap<ObjectDoc, readonly PageRead[]>();
 export function keepReads(doc: ObjectDoc, reads: readonly PageRead[]): void {
   kept.set(doc, reads);
 }
+export const keptReads = (doc: ObjectDoc): readonly PageRead[] | undefined => kept.get(doc);
 
 /** How many revisions two files share from their start: the same bytes through the end of each. */
 function sharedRevisions(a: ObjectDoc, b: ObjectDoc): number {
