@@ -4,7 +4,7 @@
 // LibreOffice takes a data label's unsaid settings as on in every file but Office 2007's.
 import type { OpenDocument } from "@agentic-office/contracts";
 import { listed } from "@agentic-office/service/ao/check";
-import type { LabelPart, Unsaid } from "@agentic-office/service/core/charts";
+import type { Frame, LabelPart, Unsaid } from "@agentic-office/service/core/charts";
 import { partXml } from "@agentic-office/service/core/opc";
 import type { PartName } from "@agentic-office/types";
 import type { ChartFault } from "./chart-faults.ts";
@@ -33,14 +33,20 @@ function titlesOf(axes: Unsaid["axisTitles"]): string[] {
   return [axes.includes("more") ? "its axes' titles" : `the ${axes.length === 1 ? "title" : "titles"} of its ${axes.map((a) => `${a}_axis`).toSorted().join(" and its ")}`];
 }
 
-/** What a person sees in Excel of the settings openpyxl left unsaid, and what puts it right; null where none is. */
-export function unsaidSaid(u: Unsaid): Said | null {
+/** The size openpyxl gives a chart that is put on a sheet, once more too: 15 by 7.5 cm, in points. */
+const [WIDE, HIGH] = [425.2, 212.6];
+const sizedBy = ({ w, h }: Frame): boolean => Math.abs(w - WIDE) < 3 && Math.abs(h - HIGH) < 3;
+
+/** What a person sees in Excel of the settings openpyxl left unsaid, and what puts it right; null where none is.
+ *  `frame`: the chart's own size, which it loses where a script sets them by putting the chart on its sheet again. */
+export function unsaidSaid(u: Unsaid, frame: Frame | null): Said | null {
   const over = [...(u.title ? ["its title"] : []), ...(u.legend ? ["its legend"] : []), ...titlesOf(u.axisTitles)];
   if (u.axes + over.length === 0) return null;
   const axes = u.axes === u.of ? "no axes, so nobody can read its scale or what each mark stands for" : "one of its axes missing";
   const lays = over.length === 0 ? "" : `${u.axes === 0 ? "Excel lays" : ", and lays"} ${listed(over)} over the plot`;
   const set = [...(u.axes === 0 ? [] : ["`delete = False` on its x_axis and its y_axis"]), ...(over.length === 0 ? [] : [`\`overlay = False\` on ${listed(over)}`])];
-  return { what: "unsaid", seen: `${u.axes === 0 ? "" : `Excel draws it with ${axes}`}${lays}`, fix: `Set ${set.join(" and ")}, which the file leaves unsaid`, rank: 1 };
+  const stay = frame === null || sizedBy(frame) ? "" : ". In the saved file set them on the chart in `ws._charts` and leave it there: `add_chart` once more makes it 15 by 7.5 cm";
+  return { what: "unsaid", seen: `${u.axes === 0 ? "" : `Excel draws it with ${axes}`}${lays}`, fix: `Set ${set.join(" and ")}, which the file leaves unsaid${stay}`, rank: 1 };
 }
 
 const BESIDE: Readonly<Record<LabelPart, string>> = { showSerName: "the series' name", showCatName: "the category", showLegendKey: "the legend's key", showPercent: "its share" };

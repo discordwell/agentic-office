@@ -103,11 +103,17 @@ describe("ao check of a workbook's chart drawn over something", () => {
 
 describe("ao check of a workbook's chart that leaves its axes unsaid", () => {
   const SEEN = "Excel draws it with no axes, so nobody can read its scale or what each mark stands for, and lays its title over the plot.";
+  const SET = "Set `delete = False` on its x_axis and its y_axis and `overlay = False` on its title, which the file leaves unsaid";
 
   it("says how Excel draws it where the file is openpyxl's", async () => {
     expect(await said(jars({ edits: [unsaid, program("Microsoft Excel Compatible / Openpyxl 3.1.5", "3.1")] }))).toEqual([
-      `${CHART}${SEEN} Set \`delete = False\` on its x_axis and its y_axis and \`overlay = False\` on its title, which the file leaves unsaid.`,
+      `${CHART}${SEEN} ${SET}. In the saved file set them on the chart in \`ws._charts\` and leave it there: \`add_chart\` once more makes it 15 by 7.5 cm.`,
     ]);
+  });
+
+  it("does not speak of the size where the chart has the one openpyxl gives", async () => {
+    const own = [sized(425.2, 212.6), unsaid, program("compatible / openpyxl 3.1.5", "3.1")];
+    expect(await said(jars({ at: [[0, 5], [5, 9]], edits: own }))).toEqual([`${CHART}${SEEN} ${SET}.`]);
   });
 
   it("is silent of another program's file, of one that says no program, and where the axes are said", async () => {

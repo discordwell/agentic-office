@@ -90,15 +90,16 @@ function faultsOn(doc: OpenDocument, model: WorkbookModel, sheet: SheetModel): C
   return sheet.charts.flatMap((c) => {
     const x = partOf(doc, model, c);
     const d = drawn.find((o) => o.chart === c);
+    const frame = d === undefined ? null : { w: d.x.to - d.x.from, h: d.y.to - d.y.from };
     const none = x === null ? null : drawsNothing(x.t, x.read, model);
     const said: (Said | null)[] = [
       none,
       x === null || none !== null ? null : readsHeading(x.read, model),
       d === undefined ? null : lyingOver(sheet, d, drawn),
       x === null ? null : legendOver(unsaidIn(x.t, x.read), "openpyxl: `legend.overlay = False`"),
-      x === null || !on ? null : unsaidSaid(unsaidIn(x.t, x.read)),
+      x === null || !on ? null : unsaidSaid(unsaidIn(x.t, x.read), frame),
       x === null ? null : labelsUnsaid(unsaidIn(x.t, x.read), doc),
-      x === null || d === undefined ? null : labelsOver(x.t, x.drawn, { w: d.x.to - d.x.from, h: d.y.to - d.y.from }),
+      x === null || frame === null ? null : labelsOver(x.t, x.drawn, frame),
       x === null || none !== null ? null : storedOld(x.t, x.read, model),
       ...(x === null ? [] : cutOff(x.t, x.drawn)),
     ];
