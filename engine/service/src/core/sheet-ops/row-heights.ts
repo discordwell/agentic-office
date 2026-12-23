@@ -92,8 +92,18 @@ export function heightNeed(
   c: CellModel,
   widths: ReadonlyMap<SheetKey, ReadonlyMap<number, ColumnChange>>,
 ): HeightNeed | null {
+  return model.styles.classOf(c.xf)?.align.wrap === true ? wrappedNeed(model, sheet, c, widths) : null;
+}
+
+/** The same of a cell as it would be wrapped. */
+export function wrappedNeed(
+  model: WorkbookModel,
+  sheet: SheetModel,
+  c: CellModel,
+  widths: Parameters<typeof heightNeed>[3],
+): HeightNeed | null {
   const cls = model.styles.classOf(c.xf);
-  if (cls?.align.wrap !== true || sheet.rows.get(c.at.row)?.hidden === true) return null;
+  if (cls === undefined || sheet.rows.get(c.at.row)?.hidden === true) return null;
   const text = pendingText(c) ?? shownText(c, model).shown;
   if (text.trim() === "") return null;
   const width = wrapWidth(sheet, c, cls.align.indent, widths.get(sheet.key));

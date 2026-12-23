@@ -6,13 +6,15 @@
 import { WIDEST_COLUMN } from "@agentic-office/contracts";
 import { columnLetters, columnNumber, formatA1, type Area } from "@agentic-office/types";
 import { nearFace } from "../../core/fit/near.ts";
-import { columnPoints, NARROW_DIGIT_PX, printEstimate, textPoints } from "../../core/printing/index.ts";
+import { columnPoints, NARROW_DIGIT_PX, textPoints } from "../../core/printing/index.ts";
 import { INDENT_STEP, isFilled, standInOf, valueOf, type StandIn } from "../../core/regions/index.ts";
 import { shownText } from "../../core/regions/shown.ts";
+import { wrappedNeed } from "../../core/sheet-ops/row-heights.ts";
 import type { CellModel, SheetModel, WorkbookModel } from "../../core/sml/index.ts";
 import { atWidths, widthOf } from "./at-widths.ts";
-import { onWidthsLine, READS, type NotWhole, type SetWidth } from "./cut.ts";
+import { IN_FOLDER, runWords, type ColumnRun, type NotWhole, type Ways } from "./cut.ts";
 import type { SheetEdit } from "./edits.ts";
+import { widthCost } from "./width-cost.ts";
 
 /** Points a character of a column's width prints at where columns print narrowest. */
 const CHAR_PT = NARROW_DIGIT_PX * 0.75;
@@ -78,17 +80,15 @@ function grown(s: SheetModel, cols: readonly number[], need: number): ReadonlyMa
   return [...out.values()].some((w) => w > WIDEST_COLUMN) ? null : out;
 }
 
-/** Widths as a widths line has them, "A:C 10" or "A 6 · B 46", the last one's number apart. */
-function widthWords(sizes: ReadonlyMap<number, number>): { readonly letters: string; readonly width: number } {
+/** Widths as runs of columns that have one. */
+function runsOf(sizes: ReadonlyMap<number, number>): ColumnRun[] {
   const runs: { first: number; last: number; width: number }[] = [];
   for (const [col, width] of sizes) {
     const up = runs.at(-1);
     if (up?.width === width && up.last + 1 === col) up.last = col;
     else runs.push({ first: col, last: col, width });
   }
-  const words = runs.map((r) => ({ ...r, letters: r.first === r.last ? columnLetters(r.first) : `${columnLetters(r.first)}:${columnLetters(r.last)}` }));
-  const [last, before] = [words.at(-1), words.slice(0, -1)];
-  return { letters: [...before.map((r) => `${r.letters} ${r.width}`), last?.letters ?? ""].join(" · "), width: last?.width ?? 0 };
+  return runs;
 }
 
 /** The range that takes in the empty columns right after a merge until its text shows whole; null where they are not free. */
@@ -105,38 +105,45 @@ function wider({ sheet, area, need }: MergeCut): Area | null {
   return null;
 }
 
-/** What the widths cost the print of a sheet fitted to its page across, where it is small type then: ", as …". */
+/** What the widths cost the sheet's print: ", as …"; "" for nothing. */
 function costSaid(model: WorkbookModel, s: SheetModel, sizes: ReadonlyMap<number, number>): string {
-  if (!s.print.fitWidth) return "";
-  const [now, then] = [printEstimate(model, s).scale, printEstimate(model, atWidths(s, sizes)).scale];
-  const { letters, width } = widthWords(sizes);
-  return then < now && then < READS ? `, as ${letters} ${width} prints the sheet at about ${then}%, not ${now}%` : "";
+  const costs = widthCost(model, s, sizes);
+  return costs === null ? "" : `, as ${runWords(runsOf(sizes))} ${costs.prints} the sheet ${costs.how}`;
+}
+
+/** "wrap it", and the height that shows its lines, which Excel gives no row for merged cells. */
+function wrapSaid(model: WorkbookModel, { sheet, cell, area }: MergeCut, ways: Ways): string {
+  const usual = sheet.defaultHeight ?? 15;
+  const rows = Array.from({ length: area.bottom - area.top + 1 }, (_, k) => sheet.rows.get(area.top + k)?.size ?? usual);
+  const above = rows.slice(0, -1).reduce((n, h) => n + h, 0);
+  const to = Math.ceil((wrappedNeed(model, sheet, cell, new Map())?.given ?? 0) - above);
+  return ways.fitsMerged || to <= (rows.at(-1) ?? 0) ? "wrap it" : `wrap it and make row ${area.bottom} ${to} points high`;
 }
 
 const round = (n: number): number => Math.round(n * 10) / 10;
 
 /** A merge's value that is not seen whole: the cell, what is seen of it, and what shows it. */
-export function mergeSaid(model: WorkbookModel, x: MergeCut, set: SetWidth): NotWhole {
+export function mergeSaid(model: WorkbookModel, x: MergeCut, ways: Ways): NotWhole {
   const { sheet, cell, area, hashes, need, width } = x;
   const cols = `${columnLetters(area.left)}:${columnLetters(area.right)}`;
   const sizes = grown(sheet, colsOf(sheet, area), need);
   const cost = sizes === null ? "" : costSaid(model, sheet, sizes);
-  const { letters, width: size } = widthWords(sizes ?? new Map());
-  const wide = sizes === null ? [] : [set(letters, size)];
+  const wide = sizes === null ? [] : [ways.widths(runsOf(sizes))];
+  const wrap = wrapSaid(model, x, ways);
   const over = wider(x);
   const past = over === null ? [] : [area.right + 1 === over.right ? columnLetters(over.right) : `${columnLetters(area.right + 1)}:${columnLetters(over.right)}`];
   const more = past.map((c) => `merge it over ${c} too, \`merge ${formatA1(over ?? area, null)}\``);
   const spoils = need + MARGIN > width * SPOILS || cost !== "";
-  const ways = hashes ? [...wide, ...more, "give it a shorter number format"] : spoils ? [`wrap it${cost}`, ...more] : [...wide, "wrap it", ...more];
+  const how = hashes ? [...wide, ...more, "give it a shorter number format"] : spoils ? [`${wrap}${cost}`, ...more] : [...wide, wrap, ...more];
   return {
     cells: a1(cell),
     seen: `shows ${hashes ? "###, not its value" : "its text cut off"}: it is about ${round(need)} wide, and ${cols}, over which it is merged, ${round(width)} together`,
-    how: ways.join(", or "),
+    how: how.join(", or "),
   };
 }
 
 export function mergeLine(model: WorkbookModel, x: MergeCut): string {
-  const { cells, seen, how } = mergeSaid(model, x, onWidthsLine);
+  const { cells, seen, how } = mergeSaid(model, x, IN_FOLDER);
   return `${x.sheet.name} ${cells} ${seen}: ${how}`;
 }
 
@@ -156,7 +163,7 @@ export function mergeNote(model: WorkbookModel, s: SheetModel): string | null {
   const cuts = mergeCuts(model, s);
   if (cuts.length === 0) return null;
   const named = cuts.slice(0, NAMED).map((x) => {
-    const { cells, seen, how } = mergeSaid(model, x, onWidthsLine);
+    const { cells, seen, how } = mergeSaid(model, x, IN_FOLDER);
     return `${cells} ${seen}: ${how}`;
   });
   return `sheet ${JSON.stringify(s.name)}: ${named.join("; ")}${cuts.length > NAMED ? `; and ${cuts.length - NAMED} more merged cells` : ""}`;
@@ -196,13 +203,12 @@ export function mergeWidths(
   }
   if (cells.length === 0) return { edits: [], said: [] };
   const sorted = new Map([...wide].toSorted(([a], [b]) => a - b));
-  const { letters, width } = widthWords(sorted);
   const from = { file: "format.md", lines: [], before: "", after: "" };
   return {
     edits: [...sorted].map(([col, w]) => ({
       ...{ kind: "look", sheet: s.name, from: { ...from, after: `${columnLetters(col)} ${w}` } },
       target: { range: `${columnLetters(col)}1:${columnLetters(col)}1`, width: w },
     })),
-    said: [`${s.name} columns ${letters} ${width} wide, so that ${cells.slice(0, NAMED).join(", ")}, merged over them, ${cells.length === 1 ? "shows" : "show"} whole`],
+    said: [`${s.name} columns ${runWords(runsOf(sorted))} wide, so that ${cells.slice(0, NAMED).join(", ")}, merged over them, ${cells.length === 1 ? "shows" : "show"} whole`],
   };
 }

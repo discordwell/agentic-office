@@ -23,13 +23,14 @@ export {
   hashLine,
   hashRows,
   hashSaid,
+  IN_FOLDER,
   ONE_LINE,
   orWrapped,
-  onWidthsLine,
   standInSaid,
   type CutColumn,
   type NotWhole,
-  type SetWidth,
+  type ColumnRun,
+  type Ways,
 } from "./cut.ts";
 export { bookCopied, copiesAsked, copyCall, isCopy, type CopyEdit } from "./copy-lines.ts";
 export { linesOf, withBookWords, type Held } from "./book-lines.ts";

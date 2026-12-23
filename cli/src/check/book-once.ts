@@ -1,29 +1,59 @@
 // Columns of one sheet that are too narrow, said once: a row of headings that a script wrote is cut off in every column
-// alike, and one line that names each column with the width it needs is what puts them right. Of a long store to look
-// things up in, only its headings: some of its texts are longer than their column as a matter of course.
+// alike, and one line that names each column with the width it needs is what puts them right; or, where those widths
+// together push columns onto a page more, one that asks for the texts wrapped. Of a long store to look things up in, only
+// its headings: some of its texts are longer than their column as a matter of course.
 import { regionsOf } from "@agentic-office/service/core/regions";
 import type { SheetModel, WorkbookModel } from "@agentic-office/service/core/sml";
 import { parseA1 } from "@agentic-office/types";
 import type { StillFault } from "../still-faults.ts";
+import { WORKBOOK } from "../xlsx/where.ts";
+import { listed } from "./book-places.ts";
+import { upper } from "./say.ts";
 
 /** Columns from which on they are one fault of their sheet. */
 const MANY = 3;
 /** Columns whose widths are named; past this many they are counted. */
 const COLUMNS = 26;
+/** Widths named that are not asked for. */
+const WIDTHS = 6;
 /** Rows from which on a sheet is such a store. */
 const STORE = 1000;
 /** Cells named. */
 const NAMED = 3;
 
 const WIDTH = /^Width (\S+) shows .*?: set that width on (\w+)/u;
+const WRAP = /^Wrap .*?, as width (\S+), which shows .*? (prints|can print) the sheet (on \d+ pages across, not \d+)(?:, with (.*))?$/u;
+const HEIGHT_OFF = "take the height off";
 const SEEN: Readonly<Record<string, string>> = { cut: "show their text cut off by the next cell", hashes: "show ###, not their values" };
+
+/** The set-up that widths need with them, where one of the lines asks for it. */
+function oneWide(fs: readonly StillFault[]): string {
+  const asks = `, and ${WORKBOOK.oneWide}`;
+  const fix = fs.map((f) => f.fix).find((x) => x.includes(asks)) ?? "";
+  return fix === "" ? "" : fix.slice(fix.indexOf(asks)).replace(/, or wrap .*$/u, "");
+}
+const wrapThem = (fs: readonly StillFault[]): string => `wrap them${fs.some((f) => f.fix.includes(HEIGHT_OFF)) ? ` and ${HEIGHT_OFF} their rows` : ""}`;
+
+/** The columns of a sheet whose texts are to be wrapped, as their widths together make it print more pages across. */
+function wraps(fs: readonly StillFault[]): string {
+  const said = fs.map((f) => ({ at: /^[A-Z]+/u.exec(f.watch?.cells[0] ?? "")?.[0] ?? "", is: WRAP.exec(f.fix) }));
+  const joint = said.find((x) => x.is?.[4] !== undefined) ?? said[0];
+  const [, , prints = "", how = "", more] = joint?.is ?? [];
+  const own = said.map((x) => `${x.at} ${x.is?.[1] ?? ""}`);
+  const widths = [...new Set([...own, ...(more ?? "").split(/, | and /u).filter((w) => w !== "")])];
+  const rest = widths.length - WIDTHS;
+  const named = rest > 0 ? `${widths.slice(0, WIDTHS).join(", ")} and ${rest} more` : listed(widths);
+  return `${upper(wrapThem(fs))}, as the widths that show them on one line, ${named}, ${prints === "prints" ? "print" : prints} the sheet ${how}`;
+}
 
 function gathered(fs: readonly StillFault[], seen: string): StillFault[] {
   const [first] = fs;
-  if (first === undefined || fs.length < MANY) return [...fs];
+  const wrap = first !== undefined && WRAP.test(first.fix);
+  if (first === undefined || fs.length < (wrap ? 2 : MANY)) return [...fs];
   const cells = fs.flatMap((f) => f.watch?.cells ?? []);
   const widths = fs.map((f) => WIDTH.exec(f.fix) ?? []).map(([, width = "", column = ""], i) => `${i === 0 ? "column " : ""}${column} to ${width}`);
   const more = widths.length - COLUMNS;
+  const orWrap = fs.every((f) => f.fix.includes(", or wrap ")) ? `, or ${wrapThem(fs)}` : "";
   const sheet = /^sheet "[^"]*"/u.exec(first.at)?.[0] ?? first.at;
   return [
     {
@@ -31,7 +61,7 @@ function gathered(fs: readonly StillFault[], seen: string): StillFault[] {
       key: `${first.key} and ${fs.length - 1} more`,
       at: `${sheet}, ${cells.slice(0, NAMED).join(", ")}${cells.length > NAMED ? ` and ${cells.length - NAMED} more` : ""}`,
       seen,
-      fix: `Set the width of ${widths.slice(0, COLUMNS).join(", ")}${more > 0 ? ` and so on for ${more} more` : ""}${first.watch?.kind === "cut" ? ", or wrap them" : ""}`,
+      fix: wrap ? wraps(fs) : `Set the width of ${widths.slice(0, COLUMNS).join(", ")}${more > 0 ? ` and so on for ${more} more` : ""}${oneWide(fs)}${orWrap}`,
     },
   ];
 }
@@ -55,7 +85,8 @@ export function columnsOnce(model: WorkbookModel, all: readonly StillFault[]): S
   const faults = all.filter((f) => !inStore(model, f));
   const kindOf = (f: StillFault): string => {
     const kind = f.watch?.kind ?? "";
-    return SEEN[kind] !== undefined && WIDTH.test(f.fix) ? `${kind} ${f.watch?.sheet ?? ""}` : f.key;
+    const how = WIDTH.test(f.fix) ? "" : WRAP.test(f.fix) ? "wrap " : null;
+    return SEEN[kind] !== undefined && how !== null ? `${how}${kind} ${f.watch?.sheet ?? ""}` : f.key;
   };
   return [...Map.groupBy(faults, kindOf).values()].flatMap((fs) => {
     const seen = SEEN[fs[0]?.watch?.kind ?? ""];

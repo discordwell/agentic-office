@@ -75,8 +75,8 @@ interface Found extends Watch {
   /** The receipt's line on it, where this save made it. */
   readonly line?: string | undefined;
 }
-/** A fault as it stands in the file now, from where it was found; null once it is gone. */
-type Look = (model: WorkbookModel, sheet: SheetModel, w: Found, where: Where) => Omit<StillFault, "key" | "named" | "line" | "watch"> & { readonly cells: readonly string[] } | null;
+/** A fault as it stands in the file now, from where it was found, with the others found; null once it is gone. */
+type Look = (model: WorkbookModel, sheet: SheetModel, w: Found, where: Where, all: readonly Found[]) => Omit<StillFault, "key" | "named" | "line" | "watch"> & { readonly cells: readonly string[] } | null;
 
 const widthOf = (sheet: SheetModel, col: number): number => sheet.cols.get(col)?.size ?? sheet.defaultWidth;
 /** Whether what needs `need` is wider than a width whatever the face, where `by` stands in for its own. */
@@ -122,22 +122,23 @@ const LOOKS: Readonly<Record<string, Look>> = {
       .filter((c) => now.has(c.at.row) && surely(standInOf(model, c.xf), cellNeed(model, sheet, c)?.need ?? 0, widthOf(sheet, col)))
       .map((c) => c.at.row);
     if (rows.length === 0) return null;
-    const { cells: named, seen, how } = hashSaid(model, sheet, col, rows, where.width);
+    const { cells: named, seen, how } = hashSaid(model, sheet, col, rows, where);
     return { at: `sheet "${sheet.name}", ${named}`, seen, fix: upper(how), rank: 1, cells: rows.map((row) => a1({ row, col })) };
   },
-  cut: (model, sheet, w, where) => {
-    const [cut] = cutAmong(model, sheet, cellsOf(sheet, w.cells).map((c) => c.at)).filter((c) =>
+  cut: (model, sheet, w, where, all) => {
+    const told = all.flatMap((o) => (o.kind === "cut" && o.sheet === w.sheet ? cellsOf(sheet, o.cells).map((c) => c.at) : []));
+    const [cut] = cutAmong(model, sheet, cellsOf(sheet, w.cells).map((c) => c.at), told).filter((c) =>
       surely(c.standIn, c.need, widthOf(sheet, c.col)),
     );
     if (cut === undefined) return null;
-    const { cells: named, seen, how } = cutSaid(cut, where.width);
+    const { cells: named, seen, how } = cutSaid(cut, where);
     const ats = cut.rows.map((row) => a1({ row, col: cut.col }));
     return { at: `sheet "${sheet.name}", ${named}`, seen, fix: upper(how), rank: 1, cells: ats };
   },
   merged: (model, sheet, w, where) => {
     const x = mergeCuts(model, sheet).find((c) => a1(c.cell.at) === w.cells[0] && surely(c.standIn, c.need, c.width));
     if (x === undefined) return null;
-    const { cells: named, seen, how } = mergeSaid(model, x, where.width);
+    const { cells: named, seen, how } = mergeSaid(model, x, where);
     return { at: `sheet "${sheet.name}", ${named}`, seen, fix: upper(how), rank: 1, cells: w.cells };
   },
   "left out": (_, sheet, w) =>
@@ -311,9 +312,10 @@ function hashed(before: WorkbookModel, after: WorkbookModel): Hashed[] {
 export function bookLeft(x: LeftIn, stood: readonly StillFault[], where: Where = FOLDER): StillFault[] {
   const out = new Map<string, StillFault>();
   const old = stood.flatMap((f): Found[] => (f.watch === undefined ? [] : [{ ...f.watch, said: f }]));
-  for (const w of [...found(x), ...old]) {
+  const all = [...found(x), ...old];
+  for (const w of all) {
     const sheet = x.after.sheets.find((s) => String(s.key) === w.sheet);
-    const look = sheet === undefined ? null : (LOOKS[w.kind]?.(x.after, sheet, w, where) ?? null);
+    const look = sheet === undefined ? null : (LOOKS[w.kind]?.(x.after, sheet, w, where, all) ?? null);
     if (look === null) continue;
     const { cells, at, seen, fix, rank } = look;
     const key = `${w.kind} ${w.sheet} ${cells[0] ?? ""}`;

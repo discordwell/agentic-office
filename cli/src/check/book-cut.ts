@@ -50,7 +50,7 @@ function said(sheet: SheetModel, cut: readonly CutColumn[]): Finding[] {
   return [
     ...(plain.length === 0 ? [] : [finding(plain, `Set the width of ${listed(widths)}${orWrapped(plain)}`)]),
     ...cut.filter((c) => !plain.includes(c)).map((c) => {
-      const { how } = cutSaid(c, WORKBOOK.width);
+      const { how } = cutSaid(c, WORKBOOK);
       return finding([c], `${how.charAt(0).toUpperCase()}${how.slice(1)}`);
     }),
   ];
