@@ -61,12 +61,16 @@ function lineOf(fs: readonly Finding[]): string {
   return rest.length === 0 ? line : `${line} ${rest.length} more like it${where}.`;
 }
 
-/** A workbook's values that only a preview or a phone goes by: after all that a person sees in Excel. */
-const isPreviews = (f: Finding): boolean => f.key === "no stored values";
+/**
+ * What a workbook shows in a preview or on a phone alone, after all that a person sees in Excel: its values, then the
+ * cells whose font names no typeface, which Excel shows in the workbook's own.
+ */
+const PREVIEWS = ["no stored values", "faces in a preview"];
+const previews = (f: Finding): number => PREVIEWS.indexOf(f.key);
 
 /** A line a finding, the worst first, those alike in one; at most `most` lines, the rest counted. */
 export function findingLines(all: readonly Finding[], most: number = SAID): string[] {
-  const lines = [...Map.groupBy(all.toSorted((a, b) => a.rank - b.rank || Number(isPreviews(a)) - Number(isPreviews(b))), alike).values()].map(lineOf);
+  const lines = [...Map.groupBy(all.toSorted((a, b) => a.rank - b.rank || previews(a) - previews(b)), alike).values()].map(lineOf);
   const more = lines.length - most;
   return [...lines.slice(0, most), ...(more > 0 ? [`- and ${more} more, less in the way`] : [])];
 }

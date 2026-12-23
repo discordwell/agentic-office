@@ -75,10 +75,10 @@ export function strayFaces({ was, now }: BookLook): Finding[] {
   const more = others === 0 ? "" : ` and ${others} cells on ${rest.length === 1 ? `sheet "${rest[0]?.sheet.name ?? ""}"` : `${rest.length} more sheets`}`;
   const where = `where ${wants === most ? "the workbook" : "the rest of the sheet"} is in ${wants}`;
   return [{
-    key: "stray faces",
+    key: face === "put" ? "stray faces" : "faces in a preview",
     at: `${cellsOn(first.sheet.name, first.cells.map((c) => c.at))}${more}`,
     seen: face === "put" ? `show in ${FACE}, a serif, ${where}: LibreOffice saves it so where a script set a font and named no typeface` : `have a font with no typeface named, and LibreOffice shows them in a serif ${where}`,
     fix: `Set ${wants} on them and leave the rest of each font as it is (openpyxl: f = copy(cell.font); f.name = "${wants}"; cell.font = f), and name it in each font you set`,
-    rank: 2,
+    rank: face === "put" ? 2 : 3,
   }];
 }

@@ -62,10 +62,11 @@ it("says nothing of such words that stood there before, or of a list of them", a
 });
 
 it("names cells in the serif LibreOffice gives a font of no name, unless they had it before", async () => {
-  const styled = (font: string): string => {
+  const styled = (font: string, total: readonly { readonly f: string }[] = []): string => {
     const s = new XSheet("Moorings");
     s.line(1, 1, [{ v: "Punt", s: { font: { bold: true } } }, { v: "Fee", s: { font: { bold: true } } }]);
     for (const [k, name] of ["Quince", "Damson", "Bullace"].entries()) s.line(k + 2, 1, [{ v: name }, { v: 12 + k }]);
+    if (total.length > 0) s.line(5, 2, total);
     const file = bookFile("Moorings.xlsx", [s]);
     writeFileSync(file, editedPart(new Uint8Array(readFileSync(file)), "xl/styles.xml", (xml) => xml.replaceAll(/<font><b\/><sz val="11"\/>.*?<\/font>/gu, `<font><b/><sz val="11"/>${font}</font>`)));
     return file;
@@ -76,6 +77,8 @@ it("names cells in the serif LibreOffice gives a font of no name, unless they ha
     '- sheet "Moorings", A1 to B1: show in Cambria, a serif, where the workbook is in Calibri: LibreOffice saves it so where a script set a font and named no typeface. Set Calibri on them and leave the rest of each font as it is (openpyxl: f = copy(cell.font); f.name = "Calibri"; cell.font = f), and name it in each font you set.',
   ]);
   expect(await findings(styled(""), styled('<name val="Calibri"/>'))).toEqual([expect.stringContaining('sheet "Moorings", A1 to B1: have a font with no typeface named, and LibreOffice shows them in a serif where the workbook is in Calibri.')]);
+  // Excel shows the workbook's own typeface in those, so they come after all else.
+  expect(await findings(styled("", [{ f: "SUM(B2:B4)" }]), styled('<name val="Calibri"/>'))).toEqual([expect.stringContaining("B5"), expect.stringContaining("no typeface named")]);
   expect(await findings(styled(put), styled(put))).toEqual([]);
   expect(await findings(styled(chosen), styled('<name val="Calibri"/>'))).toEqual([]);
 });
