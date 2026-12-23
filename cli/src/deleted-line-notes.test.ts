@@ -48,7 +48,8 @@ it.each([
   expect(bodyLines(file).filter((l) => /^\s*↳ /u.test(l))).toHaveLength(added.length);
   const said = await deleted(file, "Glaze the pots first.", track);
   expect(said).not.toContain(PUT_BACK);
-  expect(said).toMatch(track ? /is now on deleted words only/u : /went with the words it sat on/u);
+  if (track) expect(bodyLines(file).join("\n")).toContain('its range takes in "Stack" so that Word shows it');
+  else expect(said).toMatch(/went with the words it sat on/u);
 });
 
 it.each([

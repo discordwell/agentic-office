@@ -1,9 +1,9 @@
-// A tracked save that leaves an existing comment's range on deleted words only names it in the receipt on a line of its
-// own: Word does not show it until the change is decided, and a reply takes in the kept words beside them. None for a
-// comment whose range still takes in a kept word.
+// A tracked save that strikes every word of an existing comment's range lets the range take in the kept word beside
+// them, so that Word shows it. Where no word is left for it, the receipt names the comment on a line of its own: Word
+// does not show it until the change is decided.
 import { afterEach, describe, expect, it } from "vitest";
 import { runAo } from "./cli.ts";
-import { editBody, removeCopies } from "./testing/files.ts";
+import { bodyLines, editBody, removeCopies } from "./testing/files.ts";
 import { withComments, wordFile } from "./testing/word.ts";
 
 afterEach(removeCopies);
@@ -15,12 +15,12 @@ const RULE =
 const NEW_RULE =
   "No animals of any kind may be brought into the building without the written consent of the landlord";
 
-/** The receipt of a tracked save of the rule with a comment on `on`, the line's `from` replaced by `to`. */
-async function saved(on: string, from: string, to: string): Promise<string> {
+/** The receipt of a tracked save of the rule with a comment on `on`, the line's `from` replaced by `to`, and the folder's comment line. */
+async function saved(on: string, from: string, to: string, end = "."): Promise<{ text: string; comment: string }> {
   const [head, tail] = [RULE.slice(0, RULE.indexOf(on)), RULE.slice(RULE.indexOf(on) + on.length)];
   const file = wordFile(
     "Rules.docx",
-    `<w:p>${t(head)}<w:commentRangeStart w:id="7"/>${t(on)}<w:commentRangeEnd w:id="7"/><w:r><w:commentReference w:id="7"/></w:r>${t(`${tail}.`)}</w:p>`,
+    `<w:p>${t(head)}<w:commentRangeStart w:id="7"/>${t(on)}<w:commentRangeEnd w:id="7"/><w:r><w:commentReference w:id="7"/></w:r>${t(`${tail}${end}`)}</w:p>`,
   );
   withComments(
     file,
@@ -30,22 +30,27 @@ async function saved(on: string, from: string, to: string): Promise<string> {
   editBody(file, (lines) => lines.map((l) => (/^\s*↳ /u.test(l) ? l : l.replace(from, to))));
   const out = await runAo(["save", file], {});
   expect(out.exit, out.text).toBe(0);
-  return out.text;
+  return { text: out.text, comment: bodyLines(file).find((l) => l.includes("↳ comment #1")) ?? "" };
 }
 
-const named = (text: string): number =>
-  text
+const named = (saved: { text: string }): number =>
+  saved.text
     .split("\n")
     .filter((l) => /^- note: body\.md line \d+: comment #1 by /u.test(l))
-    .filter((l) => l.includes("until the change is decided") && l.includes("reply #1")).length;
+    .filter((l) => l.includes("until the change is decided")).length;
 
-describe("an existing comment a tracked save leaves on deleted words only", () => {
-  it("is named once where a rewrite strikes every word of its range", async () => {
-    expect(named(await saved("The tenant may keep one small dog", RULE, NEW_RULE))).toBe(1);
+describe("an existing comment whose words a tracked save strikes", () => {
+  it.each([
+    ["a rewrite strikes every word of its range", "The tenant may keep one small dog", RULE, NEW_RULE, 'on "No"'],
+    ["a deletion strikes every word of its range", "one small dog", "one small dog ", "", 'its range takes in "keep" so that Word shows it'],
+  ])("takes in the word beside them where %s, and the receipt says nothing of it", async (_, on, from, to, said) => {
+    const out = await saved(on, from, to);
+    expect(out.comment).toContain(said);
+    expect(named(out)).toBe(0);
   });
 
-  it("is named once where a deletion strikes every word of its range", async () => {
-    expect(named(await saved("one small dog", "one small dog ", ""))).toBe(1);
+  it("is named once where no word is left in the document", async () => {
+    expect(named(await saved(RULE, RULE, "", ""))).toBe(1);
   });
 
   it("is not named where its range still takes in a kept word", async () => {
