@@ -189,6 +189,8 @@ export interface Finding {
   readonly figures?: readonly string[];
   /** The numbers it says are typed where a formula belongs: no fault where the request gave all of them. */
   readonly typed?: readonly number[];
+  /** The paper that a file has now, where another paper is all it tells: no fault where the request named it. */
+  readonly paper?: string;
   /** The answers of a form that it says are gone. */
   readonly emptied?: readonly Emptied[];
   /** The places where it says that something is no more, by placeOf in lines.ts. */

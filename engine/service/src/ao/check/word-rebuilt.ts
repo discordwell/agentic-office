@@ -103,5 +103,6 @@ export function rebuiltFindings(was: WordRead, now: WordRead, pairs: ParaPairs):
   if (!letter && !bare && !madeAnew(was.doc, now.doc)) return [];
   const turns = turnsOf(was, now, pairs);
   const all = [...sheet, ...margins(a.page, b.page), ...faceTurned(turns.text), ...lie(turns.lie), ...headings(turns.headings), ...tables(a.tables, b.tables), ...language(a.language, b.language)];
-  return wholeLook("the file", all);
+  const [name] = b.page !== null && sheet.length > 0 && all.length === 1 ? [paperName(b.page)] : [];
+  return wholeLook("the file", all).map((f) => (name === undefined ? f : { ...f, paper: name }));
 }

@@ -384,6 +384,18 @@ describe("what the person changes after a turn's end", () => {
     expect(stop()).toEqual(QUIET);
   }, SLOW);
 
+  it("says nothing of another paper that the request named", () => {
+    const abroad = join(work, "Lettings abroad.docx");
+    const onLetter = (at: string): void => editMain(at, (xml) => xml.replace('w:w="11906" w:h="16838"', 'w:w="12240" w:h="15840"'));
+    for (const at of [file, abroad]) write(at, para("Dear Mr Fell, the orchard is let by the season to one grower.") + LAST);
+    request("Our grower is in Vermont now: set the one for abroad on Letter paper instead of A4.");
+    onLetter(abroad);
+    expect(stop()).toEqual(QUIET);
+    request("Tidy the other letter so that it stays on one A4 page.");
+    onLetter(file);
+    expect(stop().text).toContain("its look as a whole is another now: Letter pages (A4 before)");
+  }, SLOW);
+
   it("says nothing of a typed number in a formula's place that the request gave", () => {
     const book = join(work, "Kilns.xlsx");
     const save = (...read: readonly (number | null)[]): void => {

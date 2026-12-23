@@ -71,8 +71,19 @@ const allIn = (figures: readonly string[], numbers: readonly number[]): boolean 
     return n !== undefined && numbers.some((x) => Number(x.toFixed(n.split(".")[1]?.length ?? 0)) === Number(n));
   });
 
-/** Whether a finding speaks of typed numbers alone that the request gave, 12% as 12 or as 0.12: whoever gave them wants them there. */
-export function isGivenIn(asked: string, { typed = [] }: Finding): boolean {
+/** Whether a request names a paper. A letter is also written on any: "Letter" is a paper beside a word for one, or with its capital beside another size. */
+function namesPaper(asked: string, paper: string): boolean {
+  const name = paper.toLowerCase();
+  if (/^a\d$/u.test(name)) return new RegExp(`\\b${name}\\b`, "iu").test(asked);
+  return [
+    new RegExp(`\\bUS[- ]${name}\\b|\\b${name}[- ]?(?:paper|sized?|format)\\b`, "iu"),
+    new RegExp(`\\b(?:[Pp]aper|[Ss]ize|[Ff]ormat|A\\d)\\b[^.]{0,20}\\b${paper}\\b|\\b${paper}\\b[^.]{0,20}\\bA\\d\\b`, "u"),
+  ].some((r) => r.test(asked));
+}
+
+/** Whether a finding tells only what the request gave: typed numbers, 12% as 12 or as 0.12, or another paper. */
+export function isGivenIn(asked: string, { typed = [], paper }: Finding): boolean {
+  if (paper !== undefined) return namesPaper(asked, paper);
   const numbers = typed.length === 0 ? [] : numbersIn(asked);
   return typed.length > 0 && typed.every((n) => numbers.some((x) => [x, x / 100].some((v) => Math.abs(v - Math.abs(n)) < 1e-9)));
 }
