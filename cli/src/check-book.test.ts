@@ -265,6 +265,23 @@ describe("ao check on a workbook against the workbook as it was", () => {
     expect(await findings(list(...rows.slice(0, 3), ["Fired in the new kiln:", null, null, null], ...rows.slice(3)), old)).toEqual([]);
   });
 
+  it("takes a label with its one value over or under a list for no row of it, and names the cells of a new row that is one", async () => {
+    const list = (over: readonly XCell[] | null, ...under: readonly XCell[][]): string => {
+      const s = new XSheet("Kiln");
+      s.cols.push({ min: 1, max: 4, width: 16 });
+      if (over !== null) s.line(1, 1, over);
+      const rows: XCell[][] = [["Glaze", "Sold", "Price", "Shelf"], ["Celadon", 10, 6, "A"], ["Tenmoku", 20, 6, "A"], ["Shino", 30, 7, "B"], ["Raku", 14, 9, "B"], ["Slip", 8, 5, "C"]].map((row) => row.map((v) => ({ v })));
+      for (const [k, row] of [...rows, ...under].entries()) s.line(k + 2, 1, row);
+      return book(s);
+    };
+    const [today, ash, lime] = [[{ v: "Today" }, { v: 46379, s: { numFmt: "d mmm yyyy" } }], [{ v: "Ash" }, { v: 12 }], [{ v: "Lime" }, { v: 9 }]];
+    const old = list(null);
+    expect(await findings(list(today), old)).toEqual([]);
+    expect(await findings(list(null, today), old)).toEqual([]);
+    expect(await findings(list(null, ash, lime), old)).toEqual([expect.stringContaining('C8 and D8 ("Ash"); C9 and D9 ("Lime"): empty in new rows')]);
+    expect(await findings(list(null, [...ash, {}, { v: "C" }]), old)).toEqual([expect.stringContaining('C8 ("Ash"): empty in a new row')]);
+  });
+
   it("leaves cells empty that a new row has no use for: a credit's debit, a total's code, one whose note says what is open", async () => {
     const till = (...rows: XCell[][]): string => {
       const s = new XSheet("Till");

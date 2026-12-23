@@ -1,7 +1,7 @@
 // A workbook as it is now against the workbook as it was: what is gone from it, what reads or shows something else than
 // a person would expect, and, with none to go by, what is wrong in itself.
 import { parseA1, type Area } from "@agentic-office/types";
-import type { CellModel, SheetModel, WorkbookModel } from "../../core/sml/index.ts";
+import { formatKind, type CellModel, type SheetModel, type WorkbookModel } from "../../core/sml/index.ts";
 import { mainDocumentPart } from "../../core/index.ts";
 import { sheetPackageStatements } from "../../core/checks/sheet-package.ts";
 import { mends } from "../../core/sheet-write/mend.ts";
@@ -119,6 +119,12 @@ function placesNow(was: BookRead, now: BookRead): Sheets {
 /** The formulas that stayed as they were while the cells they read moved. */
 export const stuckCells = (was: BookRead, now: BookRead): ReadonlySet<CellModel> => stuckFormulas(placesNow(was, now));
 
+/** Whether a cell shows words, a figure or a day. */
+const sortIn = ({ styles }: WorkbookModel) => (c: CellModel): "text" | "number" | "date" => {
+  if ((c.formula === null ? c.input : c.cached)?.kind !== "number") return "text";
+  return formatKind(styles.xf(c.xf)?.code ?? "General") === "date" ? "date" : "number";
+};
+
 /** `was`: the workbook as it was; `joined`: one of several that `now` was joined from. */
 export function bookChange(was: BookRead, now: BookRead, joined = false): BookChange {
   const x = placesNow(was, now);
@@ -136,7 +142,7 @@ export function bookChange(was: BookRead, now: BookRead, joined = false): BookCh
       ...(joined ? [] : leftInBook(was, now)),
       ...chartFindings(was.doc, now.doc),
       ...cellFindings(x, now.model),
-      ...[...still].flatMap(([s, to]) => (s.kind === "worksheet" ? blankFindings(to, rows(s)) : [])),
+      ...[...still].flatMap(([s, to]) => (s.kind === "worksheet" ? blankFindings(to, rows(s), sortIn(now.model)) : [])),
     ],
     edits: [
       ...[...still].flatMap(([s, to]) => (s.kind === "worksheet" ? editsOf(s, to, rows(s), cols(s)) : [])),
