@@ -23,11 +23,16 @@ function moved<T>(cut: readonly T[], fresh: readonly T[], words: (x: T) => strin
   });
 }
 
-export function paired<T>(a: readonly T[], b: readonly T[], words: (x: T) => string): Pairs<T> {
+/** Of old ones and new ones that nothing has told yet, those that are one, changed, wherever they stand. */
+export type Alike<T> = (olds: readonly T[], news: readonly T[]) => readonly (readonly [T, T])[];
+
+export function paired<T>(a: readonly T[], b: readonly T[], words: (x: T) => string, alike: Alike<T> = () => []): Pairs<T> {
   const pairs = align(itemsOf(a.map(words)), itemsOf(b.map(words)), false);
   const to = new Map([...pairs].map(([i, j]) => [a[i] as T, b[j] as T] as const));
   const known = new Set(pairs.values());
   for (const [o, n] of moved(a.filter((x) => !to.has(x)), b.filter((_, j) => !known.has(j)), words)) to.set(o, n);
+  const told = new Set(to.values());
+  for (const [o, n] of alike(a.filter((x) => !to.has(x)), b.filter((x) => !told.has(x)))) to.set(o, n);
   const taken = new Set(to.values());
   const cut = new Set<T>();
   const fresh: T[] = [];

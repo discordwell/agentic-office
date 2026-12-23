@@ -3,11 +3,12 @@
 // the file would miss them.
 import type { FieldModel, OutlineItem } from "@agentic-office/contracts";
 import type { PageKey, Rect } from "@agentic-office/types";
+import { bagOf, similarity } from "../../core/compare/align.ts";
 import { arrayOf, dictOf, numOf, type ObjectDoc, type PdfValue } from "../../core/pdf/objects/index.ts";
 import { destOf, destPage, explicitDest } from "../../core/pdf/pages/outline.ts";
 import { annotsOf } from "../../core/pdf/pages/page.ts";
 import { at, boxOf, pageTree, resolve, textString, toDisplay, type PageModel, type PdfModel, type TextLine } from "../../core/pdf/read/index.ts";
-import { paired, type Pairs } from "./pairs.ts";
+import { paired, type Alike, type Pairs } from "./pairs.ts";
 import { type Holding, type Thing, type ThingKind } from "./things.ts";
 
 export interface PdfRead {
@@ -20,8 +21,26 @@ export const wordsOn = (p: PageModel): string => p.lines.map((l) => l.text).join
 /** What a reader sees of a line: none of a line in no ink, and not the words under a box or a picture. */
 export const shownOf = (l: TextLine): string => (l.invisible ? "" : l.covered.toSorted((a, b) => b.from - a.from).reduce((t, c) => `${t.slice(0, c.from)} ${t.slice(c.to)}`, l.text));
 
+/** The share of words in common from which on a page in another place is an old one, changed a little. */
+const LIKE = 0.8;
+
+/** Such pages, where no other page of either file comes near: of a run of forms or bills each is much like the next. */
+function movedChanged(was: PdfModel, now: PdfModel): Alike<PageModel> {
+  return (olds, news) => {
+    if (olds.length === 0 || news.length === 0) return [];
+    const bags = new Map([...was.pages, ...now.pages].map((p) => [p, bagOf(wordsOn(p))] as const));
+    const apart = (o: PageModel, n: PageModel): number => 1 - similarity(bags.get(o) ?? bagOf(""), bags.get(n) ?? bagOf(""));
+    return olds.flatMap((o) => news.flatMap((n): [PageModel, PageModel][] => {
+      const by = apart(o, n);
+      if (by > 1 - LIKE) return [];
+      const alone = was.pages.every((x) => x === o || apart(x, n) > 2 * by) && now.pages.every((x) => x === n || apart(o, x) > 2 * by);
+      return alone ? [[o, n]] : [];
+    }));
+  };
+}
+
 /** Which page of the new file each of the old one is. */
-export const pagesNow = (was: PdfModel, now: PdfModel): Pairs<PageModel> => paired(was.pages, now.pages, wordsOn);
+export const pagesNow = (was: PdfModel, now: PdfModel): Pairs<PageModel> => paired(was.pages, now.pages, wordsOn, movedChanged(was, now));
 
 export const pageName = (m: PdfModel, p: PageModel): string => `page ${m.pages.indexOf(p) + 1}`;
 
