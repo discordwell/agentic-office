@@ -736,6 +736,26 @@ describe("a second markup of a draft", () => {
   }, SLOW);
 });
 
+describe("a file joined from the drafts of two people", () => {
+  const RULES = ["The orchard is let by the season to one grower.", "The grower keeps the ditches clear.", "Bees may stand along the south hedge.", "The gate is locked at dusk.", "Dogs stay on the lead.", "Fires are lit in the ring by the pond.", "The rent is due on the first of June.", "Ladders are lent for a day."];
+  const [MAY, JUNE] = [["", "", "Bees may stand along the north hedge.", "", "Dogs stay on the lead in the lane.", "Fires are lit nowhere."], ["The orchard is let by the year to one grower.", "", "", "", "", "", "", "Ladders are lent for a week."]];
+  const draft = (...changes: readonly string[][]): string => RULES.map((t, i) => para(changes.map((c) => c[i] ?? "").find((c) => c !== "") ?? t)).join("");
+
+  it("is held for a change that one of them made alone and that it lacks, unless the reply tells of it", () => {
+    write(file, draft());
+    write(join(work, "Lettings May.docx"), draft(MAY));
+    write(join(work, "Lettings June.docx"), draft(JUNE));
+    request("Join the two drafts.");
+    write(join(work, "Lettings joined.docx"), draft(MAY.with(4, ""), JUNE));
+    const held = stop();
+    expect(held.exit).toBe(2);
+    expect(held.text).toContain('- the text: "Lettings May.docx" changes "Dogs stay on the lead." to "Dogs stay on the lead in the lane.", which nobody else touched, and the old words stand here. Take the change over, or say in your reply why it is left out.');
+    request("Join them once more.");
+    write(join(work, "Lettings joined.docx"), draft(MAY.with(4, ""), JUNE, ["", "", "", "The gate is locked at nine."]));
+    expect(stop('I left out "Dogs stay on the lead in the lane.", as the lane is not ours.').text).not.toContain("nobody else touched");
+  }, SLOW);
+});
+
 describe("slides of another deck that lay there, put into one", () => {
   const [deck, other] = [(): string => join(work, "Orchard.pptx"), (): string => join(work, "Beehives.pptx")];
   const slide = (title: string, line: string, note = ""): Parameters<typeof smallDeck>[1][number] => ({
