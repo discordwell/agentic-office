@@ -72,6 +72,19 @@ describe("ao check on a Word file against the file as it was", () => {
     ]);
   });
 
+  it("names a footnote whose words were worked over and whose mark is gone, apart from a tracked change that was taken", async () => {
+    const mark = (id: number): string => `<w:r><w:footnoteReference w:id="${id}"/></w:r>`;
+    const change = '<w:ins w:id="40" w:author="Ines Tolvard" w:date="2026-11-20T09:00:00Z"><w:r><w:t xml:space="preserve"> The barn stays shut.</w:t></w:r></w:ins>';
+    const notes = (who: string): string[] => [`Letter of ${who}, 4 May 2026, held by the agent.`, "The day is 29 September."];
+    const old = wordFileWithNotes("Lettings.docx", p(run("Ines Tolvard keeps the orchard."), mark(1)) + p(run("Rent is due at midwinter."), mark(2), change), notes("Ines Tolvard"));
+    const left = "Rent is due at midwinter.";
+    const now = (...at: string[]): string => wordFileWithNotes("Lettings.docx", p(run("The grower keeps the orchard."), ...at) + p(run(left), mark(2), run(" The barn stays shut.")), notes("the grower"));
+    expect((await findings(now(), old)).filter((l) => l.includes("Letter of"))).toEqual([
+      expect.stringMatching(/^- the file: the footnote "Letter of the grower, 4 May 2026, held by the a…" in "Ines Tolvard keeps the orchard\." is on no page now, and still in the file.* Put it back where it stood, or take it out/u),
+    ]);
+    expect((await findings(now(mark(1)), old)).filter((l) => l.includes("Letter of"))).toEqual([]);
+  });
+
   it("names new footnotes in the text's own size where the file has a style for them", async () => {
     const small = '<w:style w:type="paragraph" w:styleId="NoteWords"><w:name w:val="footnote text"/><w:rPr><w:sz w:val="16"/></w:rPr></w:style>';
     const body = p(run("Rent is due at midwinter"), '<w:r><w:footnoteReference w:id="1"/></w:r>');

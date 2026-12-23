@@ -9,7 +9,7 @@ import { attr, mainDocumentPart, namedPart, outermost, packageParts, partKey, re
 import { readChart } from "../../core/charts/index.ts";
 import { textContent } from "../../core/xml/index.ts";
 import { mediaSign } from "./media.ts";
-import { cut, listed, some, thingsSaid, type Finding, type Holding, type Thing } from "./things.ts";
+import { alike, cut, listed, some, thingsSaid, type Finding, type Holding, type Thing } from "./things.ts";
 import type { WordRead } from "./word-read.ts";
 
 const spaced = (t: string): string => t.replace(/\s+/gu, " ").trim();
@@ -132,6 +132,8 @@ interface Note {
   readonly id: string;
   readonly words: string;
   readonly shown: boolean;
+  /** Its words in the old file, where they are others now. */
+  readonly before?: string;
 }
 
 /** The ids that a mark of this name in any part of the text gives. */
@@ -159,11 +161,15 @@ function notesOf(read: WordRead, kind: "footnote" | "endnote"): Note[] {
   });
 }
 
-/** The notes no mark leads to, that the old file showed and the new one shows nowhere. */
+/** The notes no mark leads to, that the old file showed and the new one shows nowhere, be their words the same or worked over. */
 function notesLeft(was: readonly Note[], now: readonly Note[]): Note[] {
-  const words = (notes: readonly Note[]): Set<string> => new Set(notes.flatMap((n) => (n.shown ? [n.words] : [])));
-  const [had, has] = [words(was), words(now)];
-  return now.filter((n) => !n.shown && n.words !== "" && had.has(n.words) && !has.has(n.words));
+  const [had, has] = [was.filter((n) => n.shown), now.filter((n) => n.shown)];
+  return now.flatMap((n): Note[] => {
+    if (n.shown || n.words === "" || has.some((h) => h.words === n.words)) return [];
+    if (had.some((h) => h.words === n.words)) return [n];
+    const old = had.find((h) => h.id === n.id && alike(h, n));
+    return old === undefined || has.some((h) => alike(h, old) || alike(h, n)) ? [] : [{ ...n, before: old.words }];
+  });
 }
 
 type Kind = "comment" | "footnote" | "endnote";
@@ -172,7 +178,7 @@ type Kind = "comment" | "footnote" | "endnote";
 function notesSaid(kind: Kind, left: readonly Note[], lost: readonly Thing[], take: (left: readonly Note[]) => string): Told[] {
   if (left.length === 0) return [];
   const one = left.length === 1;
-  const thingOf = (n: Note): Thing | undefined => lost.find((t) => t.kind === kind && spaced(t.words) === n.words);
+  const thingOf = (n: Note): Thing | undefined => lost.find((t) => t.kind === kind && spaced(t.words) === (n.before ?? n.words));
   const named = left.map((n) => [quoted(n.words), thingOf(n)?.place ?? ""].join(" ").trim());
   const missed = left.flatMap((n) => thingOf(n) ?? []);
   const what = one ? `the ${kind} ${named[0] ?? ""}` : `${left.length} ${kind}s (${some(named)})`;

@@ -251,7 +251,8 @@ const JOINED: ReadonlySet<ThingKind> = new Set([
 const DRAWING = 3;
 const isDrawn = (t: Thing): boolean => t.kind === "shape";
 
-const alike = (a: Thing, b: Thing): boolean =>
+/** Whether one of two texts may well be the other worked over. */
+export const alike = (a: Pick<Thing, "words">, b: Pick<Thing, "words">): boolean =>
   a.words !== "" && b.words !== "" && similarity(bagOf(a.words), bagOf(b.words)) >= LIKE;
 
 /** A new header takes the place of a footer that went, and a footer of a header. */
