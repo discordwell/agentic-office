@@ -55,6 +55,14 @@ describe("ao check on a Word file against the file as it was", () => {
     ]);
   });
 
+  it("names a chart that is gone from between two paragraphs", async () => {
+    const chart = '<w:r><w:drawing><wp:inline><wp:extent cx="3600000" cy="1800000"/><wp:docPr id="4" name="Chart 4" descr="Rent by plot"/><a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/chart"><c:chart xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" r:id="rId90"/></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>';
+    const old = wordFile("Lettings.docx", OPENING + p(chart) + CLOSING);
+    expect(await findings(wordFile("Lettings.docx", OPENING + CLOSING), old)).toEqual([
+      '- the text: the chart "Rent by plot" after "The orchard is let by the season to one grower." is gone.',
+    ]);
+  });
+
   it("names a footnote lost from a paragraph that was written anew", async () => {
     const note = '<w:r><w:footnoteReference w:id="1"/></w:r>';
     const old = wordFileWithNotes("Lettings.docx", p(run("Rent is due at midwinter"), note, run(" each year.")), ["The day is 29 September."]);

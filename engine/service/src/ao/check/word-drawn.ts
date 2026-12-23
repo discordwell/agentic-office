@@ -11,8 +11,8 @@ import type { Thing } from "./things.ts";
 export type Drawn = Pick<Thing, "kind" | "same" | "words"> & { readonly at: number };
 
 const spaced = (t: string): string => t.replace(/\s+/gu, " ").trim();
-const CHART = /\}chart$/u;
-const DIAGRAM = /\}relIds$/u;
+const CHART = /\}:chart$/u;
+const DIAGRAM = /\}:relIds$/u;
 
 /** The first element inside `el` that `is` says, or -1. */
 function inside(n: Named, el: number, is: (name: string) => boolean): number {
