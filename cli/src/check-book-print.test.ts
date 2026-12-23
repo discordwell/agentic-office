@@ -86,6 +86,21 @@ it("names a long text that alone makes a sheet print more pages across, with the
   ]);
 });
 
+it("offers no print area that leaves out rows under the table beside the long text", async () => {
+  const long = { v: `${"The punts are let from the first of May until the leaves are down, ".repeat(4)}and no longer.` };
+  const filled = (s: XSheet, note: number, ...sums: readonly number[]): XSheet => {
+    sums.forEach((r, k) => s.line(r, 1, [{ v: `Punts let in week ${k + 1}` }, { v: 40 + k }]));
+    s.put(note, 1, long);
+    return s;
+  };
+  const said = async (note: number, ...sums: readonly number[]): Promise<string> =>
+    (await findings(bookFile("Punts.xlsx", [filled(punts("Towpath", 13, FOUR), note, ...sums)]), bookFile("Punts.xlsx", [punts("Towpath", 13, FOUR)]))).join("\n");
+  expect(await said(24, 18, 20, 21)).toContain("or set the print area to A1:D21, which leaves it off the paper");
+  const between = await said(17, 20, 22);
+  expect(between).toContain("Merge A17 to D17");
+  expect(between).not.toContain("print area");
+});
+
 it("leaves alone a sheet that printed so before, a store of rows, and a workbook someone saved", async () => {
   const old = bookFile("Punts.xlsx", [punts("Outings", 12, SEVEN)]);
   expect(await findings(bookFile("Punts.xlsx", [punts("Outings", 13, SEVEN)]), old)).toEqual([]);

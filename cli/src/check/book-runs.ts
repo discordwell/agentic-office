@@ -3,7 +3,7 @@
 // the paper where it stands under the table.
 import type { Finding } from "@agentic-office/service/ao/check";
 import { linesWithin, type PrintEstimate } from "@agentic-office/service/core/printing";
-import { lineHeight, regionsOf } from "@agentic-office/service/core/regions";
+import { isFilled, lineHeight, regionsOf } from "@agentic-office/service/core/regions";
 import type { SheetModel, WorkbookModel } from "@agentic-office/service/core/sml";
 import { columnLetters, formatA1, type CellAt } from "@agentic-office/types";
 import { cellsOn, listed } from "./book-places.ts";
@@ -42,15 +42,22 @@ export function wrapWithin(model: WorkbookModel, sheet: SheetModel, cells: reado
   return `merge ${listed(each)}${more}, wrap the text there${high}`;
 }
 
+/** The last row that holds anything but the texts that run on: a value, another text, a chart or a picture. */
+function keptTo(sheet: SheetModel, runs: readonly CellAt[]): number {
+  const own = new Set(runs.map(a1));
+  const rows = sheet.cells.rowNumbers().filter((r) => sheet.cells.row(r).some((c) => isFilled(c) && !own.has(a1(c.at))));
+  return Math.max(0, ...rows, ...sheet.charts.map((c) => c.at?.bottom ?? 0));
+}
+
 export function runFinding({ model, sheet, mac, office }: Laid): Finding[] {
   const cells = running(mac);
   const [first] = cells;
   if (first === undefined || mac.spill === null) return [];
   const [one, last] = [cells.length === 1, mac.bare.last];
   const wrap = wrapWithin(model, sheet, cells, last);
-  const table = Math.max(0, ...regionsOf(sheet, model).flatMap((r) => (r.headerRow === null ? [] : [r.range.bottom])));
-  const under = table > 0 && cells.every((c) => c.row > table);
-  const off = under ? `, or set the print area to ${formatA1({ top: 1, left: 1, bottom: table, right: last }, null)}, which leaves ${one ? "it" : "them"} off the paper` : "";
+  const kept = keptTo(sheet, cells);
+  const under = regionsOf(sheet, model).some((r) => r.headerRow !== null) && cells.every((c) => c.row > kept);
+  const off = under ? `, or set the print area to ${formatA1({ top: 1, left: 1, bottom: kept, right: last }, null)}, which leaves ${one ? "it" : "them"} off the paper` : "";
   const runs = `${one ? "the text runs on" : "the texts run on"} over the empty cells${one ? "" : ", the longest"} to column ${columnLetters(mac.spill.to)}`;
   return [{ key: `printrun ${sheet.name} ${a1(first)}`, at: cellsOn(sheet.name, cells), seen: `${runs}, so the sheet prints ${across({ model, mac, office })} pages across and not ${mac.bare.wide}`, fix: `${wrap.charAt(0).toUpperCase()}${wrap.slice(1)}${off}`, rank: 2 }];
 }
