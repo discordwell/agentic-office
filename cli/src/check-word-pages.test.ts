@@ -202,7 +202,7 @@ describe("ao check on a Word file's pages", () => {
     const before = [["Tools."], ["Saws."]];
     const old = lettings(para("Tools.") + para("Saws."));
     const split = [[...terms, head, ladder], [head, saw, rake]];
-    const said = '- page 1, as LibreOffice ends the pages: the table "Tool Where it hangs" starts near its foot and splits, its last 2 rows on page 2, which holds nothing else. Set "keep with next" (w:keepNext) on the paragraphs of its rows, but not the last row\'s.';
+    const said = '- page 1, as LibreOffice ends the pages: the table "Tool Where it hangs" starts near its foot and splits, its last 2 rows on page 2, which holds nothing else. Set "keep with next" (w:keepNext) on the paragraphs of its rows, but not the last row\'s, and on the heading and the lines right over it that lead to it, so that they go along.';
     expect(await findings(lettings(`${text}${grid}<w:p/>`), old, split, before)).toEqual([said]);
     const more = "Each tool goes back at dusk.";
     expect(await findings(lettings(text + grid + para(more)), old, [split[0] ?? [], [head, saw, rake, more]], before)).toEqual([]);

@@ -43,7 +43,7 @@ const kindOf = (n: PageNote): string => n.key.replace(/ (?:before )?\{.*$/u, "")
 const FIXES: readonly (readonly [RegExp, string])[] = [
   // Rows kept whole can go over the page and leave the table's first one at its foot.
   [/^row/u, "Keep each row of the table on one page (w:cantSplit), and its first row with the one under it (w:keepNext in its paragraphs)"],
-  [/^table split/u, 'Set "keep with next" (w:keepNext) on the paragraphs of its rows, but not the last row\'s'],
+  [/^table split/u, 'Set "keep with next" (w:keepNext) on the paragraphs of its rows, but not the last row\'s, and on the heading and the lines right over it that lead to it, so that they go along'],
   [/^no header row/u, "Repeat its first row at the top of each page (w:tblHeader)"],
   [/^table start/u, "Repeat its first row at the top of each page (w:tblHeader), and keep it with the row under it (w:keepNext)"],
   [/^last row/u, 'Set "keep with next" (w:keepNext) on the paragraphs of the row before it, so that two go over, or make room for it on the page before'],

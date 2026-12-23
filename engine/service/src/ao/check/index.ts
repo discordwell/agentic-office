@@ -55,7 +55,7 @@ export { markupIn } from "./word-markup.ts";
 export { titleOf, untitled } from "./word-title.ts";
 export { oddPictures, type OddPicture } from "./word-pictures.ts";
 export { wrongLanguage, wrongPassages } from "./word-language.ts";
-export { typedPage } from "./word-typed-page.ts";
+export { doubledPage, typedPage } from "./word-typed-page.ts";
 export { ownPages } from "./word-own-pages.ts";
 export { softHyphenated } from "./word-soft-hyphens.ts";
 export { columnTops } from "./word-column-tops.ts";
