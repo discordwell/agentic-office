@@ -8,7 +8,7 @@ import { versionAt } from "@agentic-office/host/door";
 import { readJson, writeJson } from "@agentic-office/host/state";
 import { isTold } from "@agentic-office/service/ao/check";
 import { beforeLimit, LATE, limitOf, LIMIT_VAR, type Limit } from "../limit.ts";
-import { handChanges, handLost } from "./by-hand.ts";
+import { handChanges, handLost, isOtherwise } from "./by-hand.ts";
 import { copiesOf, linesIn } from "./copy-of.ts";
 import { findingLines } from "./say.ts";
 
@@ -44,7 +44,7 @@ export async function changedSince(id: string, nameOf: (file: string) => string,
     const lines = k < FILES ? await inTime(() => handChanges(left, by, env, limit), limit) : null;
     const head = `"${nameOf(file)}" was changed after your last turn, by the person or a program of theirs`;
     if (lines === null) return [`${head}.`];
-    if (lines.length === 0) return [];
+    if (lines.length === 0) return isOtherwise(left, by) ? [`${head}, in something ao cannot name: look at it again before you go by it.`] : [];
     const list = lines.map((l) => `- ${l}`);
     if (list.length <= LINES) return [`${head}:`, ...list];
     const all = join(dir, "hand", `${k + 1}.txt`);

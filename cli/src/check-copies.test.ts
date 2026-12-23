@@ -14,7 +14,7 @@ import { editBody, removeCopies } from "./testing/files.ts";
 import { formOf } from "./testing/pdf-form.ts";
 import { boxOf, smallDeck, titleOf } from "./testing/small-deck.ts";
 import { para } from "./testing/toc.ts";
-import { wordFile } from "./testing/word.ts";
+import { editMain, wordFile } from "./testing/word.ts";
 import { builtAo } from "./testing/built.ts";
 
 const HOOKS = join(import.meta.dirname, "../../plugin/hooks");
@@ -293,6 +293,17 @@ describe("what the person changes after a turn's end", () => {
     expect(readFileSync(kept).equals(theirs)).toBe(true);
     expect(stop("Hedges are in.", true)).toEqual(QUIET);
     expect(request("Good.")).toEqual(QUIET);
+  }, SLOW);
+
+  it("is said to be there where no line tells what it is, and a file only saved again is not", () => {
+    request();
+    write(file, FIRST + DOGS + RENTS + LAST);
+    expect(stop("Dogs are in.")).toEqual(QUIET);
+    editMain(file, (xml) => xml.replace("<w:p>", '<w:p w:rsidR="00A1B2C3">'));
+    expect(request("Now the hedges.")).toEqual(QUIET);
+    expect(stop("They stand.")).toEqual(QUIET);
+    editMain(file, (xml) => xml.replace("<w:p ", '<w:p w:rsidRPr="00A1B2C4" ').replace(/(<w:p [^>]*>)/u, '$1<w:pPr><w:spacing w:line="480" w:lineRule="auto"/></w:pPr>'));
+    expect(request("And the gate.").text).toBe('"Lettings.docx" was changed after your last turn, by the person or a program of theirs, in something ao cannot name: look at it again before you go by it.');
   }, SLOW);
 
   it("is found, as is what the work changed, among hundreds that another program only touched and that were written before", () => {

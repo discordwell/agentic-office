@@ -1,6 +1,6 @@
 // What somebody changed in a document between two versions of it, and what of that a third has not, for the hooks that
 // keep a document as a turn left it and as the next request found it.
-import { bookLines, changedByHand, deckLines, lostByHand, pdfLines, pdfRead, putInSince, wordLines, wordRead, type Finding, type Lines } from "@agentic-office/service/ao/check";
+import { bookLines, changedByHand, deckLines, lostByHand, otherwise, pdfLines, pdfRead, putInSince, wordLines, wordRead, type Finding, type Lines } from "@agentic-office/service/ao/check";
 import { DEFAULT_LIMITS, openPackage } from "@agentic-office/service/core";
 import type { Limit } from "../limit.ts";
 import { aoPorts } from "../ports.ts";
@@ -45,6 +45,12 @@ async function readAll<T>(files: readonly string[], env: NodeJS.ProcessEnv, limi
 /** What `b` says and holds otherwise than `a`, the same document before, a line each; none where a reader sees no difference, null where one cannot be read. */
 export const handChanges = (a: string, b: string, env: NodeJS.ProcessEnv, limit: Limit): Promise<string[] | null> =>
   readAll([a, b], env, limit, (kind, [was, now]) => (was === undefined || now === undefined ? [] : changedByHand(kind, was, now)));
+
+/** Whether `b` is otherwise than `a`, the same document before, in more than what a program's save changes: asked where handChanges sees nothing. */
+export function isOtherwise(a: string, b: string): boolean {
+  const [x, y] = [a, b].map((file) => openPackage(bytesOf(file), DEFAULT_LIMITS, ["wordprocessing", "spreadsheet", "presentation"]));
+  return x?.ok === true && y?.ok === true && otherwise(x.doc, y.doc) !== null;
+}
 
 /** What was changed from `a` to `b` that `c`, the same document after, has not; null where one of them cannot be read. */
 export const handLost = (a: string, b: string, c: string, env: NodeJS.ProcessEnv, limit: Limit): Promise<Finding[] | null> =>
