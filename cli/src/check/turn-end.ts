@@ -1,0 +1,104 @@
+// What the end of a turn is held for. A turn that is held costs the person a second answer, so a model that seldom mends
+// what it is told there is held by sure faults alone: a file that its program does not open, an error where a value
+// belongs, a number that its own rows no longer make, and what the work took out of the person's own changes
+// (since-turn.ts). What else is found of a document waits, and stands beside the next request where the document is
+// still as the turn left it (plugin/hooks/since.sh). A small model mends most of what it is told there: it is held by
+// every line, and so is a session whose record names no model.
+import { closeSync, existsSync, fstatSync, mkdirSync, openSync, readdirSync, readSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { z } from "zod";
+import type { Finding } from "@agentic-office/service/ao/check";
+import type { StillFault } from "../still-faults.ts";
+import { copiesOf } from "./copy-of.ts";
+import { findingLines, findingOf } from "./say.ts";
+
+/** Values that are errors, and numbers that no longer follow from what they are made of, by the keys of their findings. */
+const WRONG =
+  /^(?:error|not found|comes to an error|errortext|errorwords|prefix|semicolons|stale values|left out|table total|shorttotal|undertotal|circle|shifted formulas|(?:untrue )?(?:sum|count|drawn))(?: |$)/u;
+
+type Found = Pick<Finding, "key"> & { readonly rank: number };
+/** Whether nobody can have meant it. A file that ao alone cannot read may open where it is meant to. */
+const isSure = (f: Found): boolean => (f.rank === 0 && f.key !== "not read") || WRONG.test(f.key);
+
+/** Lines of a document that wait for the next request; past this many the rest are counted. */
+const WAIT = 3;
+
+/** What was found of a document and does not hold its turn. */
+interface Waiting {
+  readonly file: string;
+  readonly found: readonly Finding[];
+}
+
+/** A turn that would end, by the model that gave its last answer, null where nothing names one. */
+export class TurnEnd {
+  /** Whether it is held for all that is due. */
+  readonly forAll: boolean;
+  readonly #waiting: Waiting[] = [];
+
+  constructor(model: string | null = null) {
+    this.forAll = model === null || /haiku/iu.test(model);
+  }
+
+  /** Whether it is held for what is found in `file`, which waits where it is not. `missed`: whether a part of the check came to no end. */
+  isHeldFor(file: string, found: readonly (Finding | StillFault)[], missed = false): boolean {
+    if (this.forAll ? found.length > 0 || missed : found.some(isSure)) return true;
+    if (found.length > 0) this.#waiting.push({ file, found: found.map((f) => ("named" in f ? findingOf(f) : f)) });
+    return false;
+  }
+
+  /** Leaves what waits beside the copies of session `id`, for its next request: a file a document, its path first. */
+  leave(id: string, nameOf: (file: string) => string, env: NodeJS.ProcessEnv): void {
+    const dir = copiesOf(id, env);
+    if (dir === null || this.#waiting.length === 0) return;
+    const to = join(dir, "later");
+    mkdirSync(to, { recursive: true });
+    const had = readdirSync(to).length;
+    for (const [k, { file, found }] of this.#waiting.entries()) {
+      const gone = found.some((f) => f.key.startsWith("gone ")) && existsSync(join(dir, "was", file));
+      const lines = [
+        `ao check on "${nameOf(file)}", as your last turn left it:`,
+        ...findingLines(found, WAIT),
+        ...(gone ? [`The file as it was before that turn is ${join(dir, "hand/was", file)}.`] : []),
+        "Mend what is wrong as you work on this request, and tell the person of it. Leave what was meant.",
+      ];
+      writeFileSync(join(to, String(had + k)), `${[file, ...lines].join("\n")}\n`);
+    }
+  }
+}
+
+/** As much of a session's record as its last answers are looked for in, from its end. */
+const TAIL = 8 * 1024 * 1024;
+const AnswerSchema = z.object({ type: z.literal("assistant"), isSidechain: z.literal(false).optional(), message: z.object({ model: z.string().regex(/^[^<]/u) }) });
+
+function tailOf(path: string): string {
+  const fd = openSync(path, "r");
+  try {
+    const { size } = fstatSync(fd);
+    const tail = Buffer.alloc(Math.min(size, TAIL));
+    return tail.toString("utf8", 0, readSync(fd, tail, 0, tail.length, size - tail.length));
+  } finally {
+    closeSync(fd);
+  }
+}
+
+/** The model that gave the last answer of the session whose record lies at `path`; null where nothing names one. */
+export function modelIn(path: string): string | null {
+  try {
+    for (const line of tailOf(path).split("\n").reverse()) {
+      if (!line.includes('"assistant"')) continue;
+      const read = AnswerSchema.safeParse(asJson(line));
+      if (read.success) return read.data.message.model;
+    }
+  } catch {
+    // No record to read.
+  }
+  return null;
+}
+
+function asJson(line: string): unknown {
+  try {
+    return JSON.parse(line);
+  } catch {
+    return null;
+  }
+}

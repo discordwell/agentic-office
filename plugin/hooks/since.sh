@@ -1,5 +1,6 @@
 # Read by start.sh: what is not any more as the last turn left it, when that came to its end (stop.sh). Such a document is
-# kept for this turn and the next one, as the turn left it in hand/a and as the person left it in hand/b.
+# kept for this turn and the next one, as the turn left it in hand/a and as the person left it in hand/b. A document of
+# which something waits, in later/, is kept as it was before that turn in hand/was.
 since=
 if [ -e "$copies/ended" ]; then
   since=yes
@@ -29,7 +30,16 @@ if [ -e "$copies/ended" ]; then
   documents -newer "$copies/ended" | sort -u | while IFS= read -r file; do
     if [ ! -e "$copies/end$file" ] && [ ! -e "$copies/was$file" ] && ! names "$new" "$file"; then printf '%s\n' "$file"; fi
   done > "$copies/hand/written"
-  rm -f "$copies/ended" "$copies/there"
+  # What ao check found as that turn ended and did not hold it for, of a document that nobody wrote since.
+  for one in "$copies"/later/*; do
+    IFS= read -r file 2> /dev/null < "$one" || continue
+    if [ ! -f "$file" ] || [ -n "$(find "$file" -newer "$one")" ] || names "$(cat "$copies/hand/changed")" "$file"; then continue; fi
+    sed 1d "$one"
+    [ -f "$copies/was$file" ] || continue
+    mkdir -p "$copies/hand/was${file%/*}"
+    ln "$copies/was$file" "$copies/hand/was$file" 2> /dev/null || cp $clone "$copies/was$file" "$copies/hand/was$file" 2> /dev/null
+  done > "$copies/hand/later"
+  rm -rf "$copies/ended" "$copies/there" "$copies/later"
 fi
 
 # Prints of each document of the list $1 that it $2, the first of many by name.
@@ -62,4 +72,5 @@ told() {
   each written "$changed"
   each gone 'is gone since your last turn.'
   each new 'is new since your last turn.'
+  cat "$copies/hand/later"
 }

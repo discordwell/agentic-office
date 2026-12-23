@@ -3,10 +3,11 @@
 # document as it was. So before Claude works on a request, each Word file, workbook, deck and PDF of the folder it works
 # in, or that the request names by its path, is copied into ao's own folder, readable by the person alone, and stop.sh
 # has ao look at those that changed. What the person changed after the last turn came to its end is printed, which
-# Claude Code puts beside the request. The copies of a session that ended or crashed go at the next request of any other;
-# where its last turn came to its end they stay three days, those of ten such sessions, as it may be taken up again. None
-# is over 50 MB, no more than 100 are kept a session, those written last, 10 of them over 5 MB, and AO_COPIES=no keeps none. The hook
-# downloads nothing and holds nothing back.
+# Claude Code puts beside the request, and what ao check found then that did not hold that turn. The copies of a session
+# that ended or crashed go at the next request of any other; where its last turn came to its end they stay three days,
+# those of ten such sessions, as it may be taken up again. None is over 50 MB, no more than 100 are kept a session,
+# those written last, 10 of them over 5 MB, and AO_COPIES=no keeps none. The hook downloads nothing and holds nothing
+# back.
 . "${0%/*}/documents.sh"
 umask 077
 field hook_event_name

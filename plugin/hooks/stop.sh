@@ -1,9 +1,10 @@
 #!/bin/sh
-# Claude Code's Stop hook. A turn does not end while an ao command saves a document this session opened, nor, once, while
-# such a document's folder holds edits no save took, or while ao check finds something in a document that the request
-# changed or made, held against the copy start.sh keeps of it (stop_hook_active then lets the next stop go). Exit 2
-# gives ao's words to Claude, which mends what is wrong or leaves what was meant. The hook downloads nothing: where ao
-# is not there yet, or ends with no answer, Claude is asked to run the check itself, once.
+# Claude Code's Stop hook. A turn does not end while an ao command saves a document this session opened, nor, once,
+# while such a document's folder holds edits no save took, or while ao check finds something in a document that the
+# request changed or made, held against the copy start.sh keeps of it (stop_hook_active then lets the next stop go; what
+# does not hold a turn waits for the next request, cli/src/check/turn-end.ts). Exit 2 gives ao's words to Claude, which
+# mends what is wrong or leaves what was meant. The hook downloads nothing: where ao is not there yet, or ends with no
+# answer, Claude is asked to run the check itself, once.
 . "${0%/*}/documents.sh"
 active=
 case $input in *'"stop_hook_active":true'* | *'"stop_hook_active": true'*) active=yes ;; esac

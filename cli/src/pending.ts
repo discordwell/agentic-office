@@ -11,6 +11,7 @@ import { pathsOf, readHost, type Paths } from "@agentic-office/host/state";
 import { z } from "zod";
 import { copiesDue, leftDue } from "./check/copies.ts";
 import { changedSince, lostSince } from "./check/since-turn.ts";
+import { modelIn, TurnEnd } from "./check/turn-end.ts";
 import { readBase as deckBase, unsavedOf as deckEdits } from "./deck/folder.ts";
 import { writingNow } from "./ended.ts";
 import { handedOver, letGo } from "./hand-over.ts";
@@ -61,13 +62,19 @@ export const WHOLE =
 /** A turn held once has its reply written already, and a run that prints its last reply alone prints the next one. */
 const WHOLE_REPLY = "Your next reply may be the only one the person reads: say in it all that changed and what stays.";
 
-const TurnSchema = z.object({ last_assistant_message: z.string().optional() });
+const TurnSchema = z.object({ last_assistant_message: z.string().optional(), transcript_path: z.string().optional() });
+/** The reply the turn would end on, "" where nothing says it, and the turn itself. */
+interface Ending {
+  readonly reply: string;
+  readonly turn: TurnEnd;
+}
 /** How long the hook's input is waited for: a command run by hand may have nobody on its standard input. */
 const INPUT_MS = 500;
 
-/** The reply the turn would end on, from the hook's input; "" where nothing says it. */
-async function replyIn(): Promise<string> {
-  if (process.stdin.isTTY) return "";
+/** The end of the turn that the hook's input tells of. */
+async function endingIn(): Promise<Ending> {
+  const unsaid = { reply: "", turn: new TurnEnd() };
+  if (process.stdin.isTTY) return unsaid;
   const got: Buffer[] = [];
   const read = (b: Buffer): void => void got.push(b);
   await new Promise<void>((resolve) => {
@@ -79,9 +86,10 @@ async function replyIn(): Promise<string> {
   });
   process.stdin.off("data", read).pause();
   try {
-    return TurnSchema.parse(JSON.parse(Buffer.concat(got).toString("utf8"))).last_assistant_message ?? "";
+    const { last_assistant_message: reply = "", transcript_path: record } = TurnSchema.parse(JSON.parse(Buffer.concat(got).toString("utf8")));
+    return { reply, turn: new TurnEnd(record === undefined ? null : modelIn(record)) };
   } catch {
-    return "";
+    return unsaid;
   }
 }
 
@@ -107,7 +115,8 @@ export async function aoPending(
     };
   if (asked === "changed") return { exit: 0, text: await changedSince(session, nameOf, env, start) };
   const lines: string[] = [];
-  const reply = asked === "check" ? await replyIn() : "";
+  const ending = asked === "check" ? await endingIn() : null;
+  const reply = ending?.reply ?? "";
   const at = { env, limit: drawLimit(env) };
   let due = false;
   for (const file of sessionFiles(session, env)) {
@@ -132,13 +141,16 @@ export async function aoPending(
       lines.push(
         `${name}.ao/ holds edits no save took (${edits.slice(0, SHOWN).join(", ")}${more}): save them with ao save "${name}" and read its receipt before you end the turn, or say in your reply why they stay unsaved.`,
       );
-    const left = await handedOver(p, name, session, { ...STOP, edited: edits.length > 0, reply }, at);
+    const left = await handedOver(p, name, session, { ...STOP, edited: edits.length > 0, reply, ...(ending === null ? {} : { turn: ending.turn }) }, at);
     due ||= left.lines.length > 0;
     lines.push(...left.lines);
   }
-  const changed = asked === "check" ? [...(await lostSince(session, reply, nameOf, env, start)), ...(await copiesDue(session, reply, nameOf, env, start))] : [];
-  if (changed.length > 0) lines.push(...changed, DECIDE);
-  if (asked === "check") lines.push(...leftDue(session, reply, env, lines.length > 0));
+  if (ending !== null) {
+    const changed = [...(await lostSince(session, reply, nameOf, env, start)), ...(await copiesDue(session, reply, nameOf, env, start, ending.turn))];
+    if (changed.length > 0) lines.push(...changed, DECIDE);
+    if (lines.length > 0 || ending.turn.forAll) lines.push(...leftDue(session, reply, env, lines.length > 0));
+    ending.turn.leave(session, nameOf, env);
+  }
   if (asked === "check" && lines.length > 0) lines.push(WHOLE);
   else if (due) lines.push(WHOLE_REPLY);
   return lines.length === 0

@@ -325,6 +325,68 @@ describe("what the person changes after a turn's end", () => {
   }, SLOW);
 });
 
+describe("a turn whose session names its model", () => {
+  /** The end of a turn whose session's record says that `model` answered. */
+  const stopOf = (model: string, reply = "Done.", active = false): Ran => {
+    const record = join(root, "record.jsonl");
+    const lines = [{ type: "assistant", message: { model } }, { type: "assistant", message: { model: "<synthetic>" } }, { type: "user", message: { content: '"model":"claude-haiku-9" and the "assistant"' } }];
+    writeFileSync(record, lines.map((l) => `${JSON.stringify(l)}\n`).join(""));
+    return hook("stop.sh", { hook_event_name: "Stop", stop_hook_active: active, last_assistant_message: reply, transcript_path: record });
+  };
+  const LARGE = "claude-orchard-9";
+
+  it("ends for a larger one where what is found may be meant, and says that beside the next request where the document is as the turn left it", () => {
+    const was = readFileSync(file);
+    request();
+    write(file, FIRST + LAST);
+    writeFileSync(join(work, "build.py"), "pass\n");
+    expect(stopOf(LARGE)).toEqual(QUIET);
+    const told = request("Now the hedges.");
+    const kept = join(copies, "hand/was", file);
+    expect(told.exit).toBe(0);
+    expect(told.text.split("\n")).toEqual([
+      'ao check on "Lettings.docx", as your last turn left it:',
+      TABLE_GONE,
+      `The file as it was before that turn is ${kept}.`,
+      "Mend what is wrong as you work on this request, and tell the person of it. Leave what was meant.",
+    ]);
+    expect(readFileSync(kept).equals(was)).toBe(true);
+    expect(stopOf(LARGE)).toEqual(QUIET);
+    expect(request("Thanks.")).toEqual(QUIET);
+    write(file, FIRST + LAST, "");
+    expect(stopOf(LARGE)).toEqual(QUIET);
+    write(file, FIRST + DOGS + LAST, "");
+    expect(request("Good.").text).not.toMatch(/ao check on|is gone/u);
+  }, SLOW);
+
+  it("is held for a small one, and for any where a value is an error or a change of the person's went", () => {
+    const book = join(work, "Kilns.xlsx");
+    const write2 = (error: boolean): void => {
+      const s = new XSheet("Kiln log");
+      s.line(1, 1, [{ v: "Kiln" }, { v: "Loads" }, { v: "Days" }, { v: "A day" }]);
+      s.line(2, 1, [{ v: "North" }, { v: 12 }, error ? null : { v: 3 }, { f: "B2/C2", v: error ? { error: "#DIV/0!" } : 4 }]);
+      copyFileSync(bookFile("Kilns.xlsx", [s]), book);
+    };
+    write2(false);
+    request();
+    write(file, FIRST + LAST);
+    expect(stopOf("claude-haiku-9").text.split("\n").slice(1, 2)).toEqual([TABLE_GONE]);
+    expect(stopOf("claude-haiku-9", "Done.", true)).toEqual(QUIET);
+    request("And the kilns.");
+    write2(true);
+    write(file, FIRST + LAST, "");
+    const held = stopOf(LARGE);
+    expect(held.exit).toBe(2);
+    expect(held.text).toContain("D2: shows #DIV/0! in place of a value");
+    expect(held.text).not.toContain(HEAD_GONE);
+    expect(stopOf(LARGE, "Done.", true)).toEqual(QUIET);
+    write(file, FIRST + RENTS + LAST, "");
+    expect(request("Look at the table I put back.").text).toContain("was changed after your last turn");
+    write(file, FIRST + DOGS + LAST, "");
+    expect(stopOf(LARGE).text).toMatch(/^"Lettings\.docx" against the file as the person left it:\n- .*"North \| 240" is not there/u);
+  }, SLOW);
+});
+
 describe("the copies a request's hook keeps", () => {
   const kept = (path: string): boolean => existsSync(join(copies, "was", path));
 

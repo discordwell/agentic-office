@@ -19,6 +19,7 @@ import { leftBeside } from "./left-beside.ts";
 import { Reader } from "./made-from.ts";
 import { PARTS, type Done } from "./parts.ts";
 import { findingLines } from "./say.ts";
+import { TurnEnd } from "./turn-end.ts";
 
 /** What the check may take of a turn's end, in seconds: a document, where AO_LIMIT_S sets nothing, and all of them, inside
  *  the 120 that plugin/hooks/hooks.json gives the hook; and the documents looked at. */
@@ -90,9 +91,9 @@ function notLooked(name: string, { missed, olds }: Looked): string[] {
   return missed.length === 0 ? [] : [`The check did not come to its end. Not looked at: ${missed.join("; ")}. Run it yourself: ao check "${name}"${against}`];
 }
 
-/** The documents of session `id`'s request that nobody has looked at as they are now, with what is due of each. `start`:
- *  performance.now() when the turn's end began. */
-export async function copiesDue(id: string, reply: string, nameOf: (file: string) => string, env: NodeJS.ProcessEnv, start: number): Promise<string[]> {
+/** The documents of session `id`'s request that nobody has looked at as they are now, with what `end` is held for of each.
+ *  `start`: performance.now() when the turn's end began. */
+export async function copiesDue(id: string, reply: string, nameOf: (file: string) => string, env: NodeJS.ProcessEnv, start: number, end: TurnEnd = new TurnEnd()): Promise<string[]> {
   const dir = copiesOf(id, env);
   if (dir === null) return [];
   const [record, left] = [join(dir, "said.json"), new Set(linesIn(join(dir, "left")))];
@@ -110,7 +111,7 @@ export async function copiesDue(id: string, reply: string, nameOf: (file: string
       const said = had[file]?.said ?? [];
       const fresh = found.filter((f) => !said.includes(f.key) && !isTold(f, reply));
       had[file] = { version: versionAt(file), said: [...new Set([...said, ...found.map((f) => f.key)])] };
-      if (fresh.length + missed.length === 0) return [];
+      if (!end.isHeldFor(file, fresh, missed.length > 0)) return [];
       const isGone = fresh.some((f) => f.key.startsWith("gone "));
       return [
         olds.length === 0 ? `${nameOf(file)}:` : `${nameOf(file)} against ${listed(olds.map((o) => o.said))}:`,

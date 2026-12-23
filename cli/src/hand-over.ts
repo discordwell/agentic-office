@@ -8,6 +8,7 @@ import type { Paths } from "@agentic-office/host/state";
 import { isTold } from "@agentic-office/service/ao/check";
 import { checkDue, noteChecked, NOTHING, type Due } from "./check/due.ts";
 import { findingLines, LATER } from "./check/say.ts";
+import type { TurnEnd } from "./check/turn-end.ts";
 import { sessionId } from "./sessions.ts";
 import { faultsDue, type StillFault } from "./still-faults.ts";
 import type { Limit } from "./limit.ts";
@@ -58,6 +59,8 @@ interface Say {
   readonly edited?: boolean;
   /** The reply the turn would end on: what it tells the person already is not said. */
   readonly reply?: string;
+  /** The turn that would end: what does not hold it is not said here. */
+  readonly turn?: TurnEnd;
 }
 
 /** The faults due of one file, as lines; none where none is. */
@@ -84,14 +87,14 @@ function foundText(name: string, { found, old, later }: Due, also: boolean): str
 }
 
 /** What is due of one file but its pages, as lines, and how the work goes on; none where nothing is. */
-async function dueText(p: Paths, name: string, session: string | null, { first, end, receipt = "", edited = false, reply = "" }: Say, at: At): Promise<string[]> {
+async function dueText(p: Paths, name: string, session: string | null, { first, end, receipt = "", edited = false, reply = "", turn }: Say, at: At): Promise<string[]> {
   const faults = faultsDue(p, session).filter((f) => !isTold(f, reply));
   // Edits no save took make another file of it, which its save's hand-over looks at. A check that fails says nothing.
   const check = edited ? NOTHING : await checkDue(p, session, at.env, at.limit).catch(() => NOTHING);
   const known = new Set(faults.map((f) => f.key));
   const due = { ...check, found: check.found.filter((f) => !known.has(f.key) && !isTold(f, reply)) };
   const all = faults.length + due.found.length;
-  if (all === 0) return [];
+  if (all === 0 || turn?.isHeldFor(p.file, [...faults, ...due.found]) === false) return [];
   const above = faults.some((f) => headingIn(receipt, f) !== null);
   const [start = "", ...rest] = [...faultsText(name, faults, receipt), ...foundText(name, due, faults.length > 0)];
   const last = `Mend ${all === 1 ? "it" : "them"} and save, or ${end(all === 1)}.`;
@@ -121,7 +124,7 @@ export async function handedOver(
   // A look that fails says nothing of the work: it goes on as where nothing can draw.
   const [faults, pages] = await Promise.all([
     dueText(p, name, session, say, at),
-    say.edited === true ? null : unseenPages(p, session, at.env, at.limit).catch(() => null),
+    say.edited === true || say.turn?.forAll === false ? null : unseenPages(p, session, at.env, at.limit).catch(() => null),
   ]);
   if (pages === null) return { lines: faults, drawn: null };
   const { unit, text, drawn } = pages;
