@@ -60,7 +60,7 @@ function narrowed(d: DrawnDeck, s: Slide, { path, text, stated, box, reach }: Ow
   if (w < NARROWEST * EMU || reach.w > box.w + 1) return null;
   const laid = layoutBody(text, { ...box, w: w as Emu }, d.deck, s.fit.slide, { piece: path }, packMetrics());
   const h = laid.needs <= stated.h ? stated.h : Math.ceil((laid.needs / EMU) * 20 + 0.5) * (EMU / 20);
-  if (laid.status === "not_computed" || !roomFor(d, s, path)(box, { ...box, w: w as Emu, h: h as Emu })) return null;
+  if (laid.status === "not_computed" || !roomFor(d.deck.size, s.fit, path)(box, { ...box, w: w as Emu, h: h as Emu })) return null;
   return `set its width at ${inch(w)} in, not ${inch(stated.w)} in${h === stated.h ? "" : `, and its height at ${inch(h)} in, not ${inch(stated.h)} in`}`;
 }
 

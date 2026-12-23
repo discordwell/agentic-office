@@ -28,10 +28,9 @@ export function runsUnseen(d: DrawnDeck, s: Slide, own: string): boolean {
 }
 
 /** Whether what a piece draws, or a part of it, stands on the slide in another box and meets none of the others there that it is clear of now. */
-export function roomFor(d: DrawnDeck, s: Slide, path: readonly number[]): (from: Box, to: Box) => boolean {
-  const { cx, cy } = d.deck.size;
-  const ours = leaves(s.fit, path);
-  const others = leaves(s.fit, []).filter((o) => !ours.some((q) => q.model === o.model) && !isBackground(o.extent, { cx, cy }));
+export function roomFor({ cx, cy }: DrawnDeck["deck"]["size"], fit: Slide["fit"], path: readonly number[]): (from: Box, to: Box) => boolean {
+  const ours = leaves(fit, path);
+  const others = leaves(fit, []).filter((o) => !ours.some((q) => q.model === o.model) && !isBackground(o.extent, { cx, cy }));
   return (from, to) =>
     to.x >= 0 && to.y >= 0 && to.x + to.w <= cx && to.y + to.h <= cy && others.every(({ extent: o }) => o.extent === null || !meet(to, o.extent) || meet(from, o.extent));
 }
@@ -40,6 +39,6 @@ export function roomFor(d: DrawnDeck, s: Slide, path: readonly number[]): (from:
 export function landsClear(d: DrawnDeck, s: Slide, own: string, by: { readonly x: number; readonly y: number }): boolean {
   const path = s.at.get(own);
   if (path === undefined) return true;
-  const has = roomFor(d, s, path);
+  const has = roomFor(d.deck.size, s.fit, path);
   return leaves(s.fit, path).every(({ extent: { extent } }) => extent === null || has(extent, { ...extent, x: (extent.x + by.x) as Emu, y: (extent.y + by.y) as Emu }));
 }

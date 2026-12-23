@@ -25,6 +25,21 @@ describe("ao check on words wider than their shape", () => {
     expect(await checkLines(out, out)).toEqual([]);
   });
 
+  it("offers no wrap where the shape is too low for it and no width that a piece beside it takes, and is silent after either way it names", async () => {
+    const low = (w: number, h: number, wrap?: "none"): GPiece => ({ ...card(LONG, w, { fill: FILL, ...(wrap === undefined ? {} : { wrap }) }), box: box(1, 2.5, w, h) }) as GPiece;
+    const next: GPiece = { ...{ kind: "shape", name: "Next", geom: "rect", box: box(3.8, 2.5, 2, 0.45), fill: { rgb: "1F4E79" } }, body: { paras: [] } };
+    const numberIn = (said: string | undefined, is: RegExp): number => {
+      expect(said).toMatch(is);
+      return Number(is.exec(said ?? "")?.[1]);
+    };
+    const [free] = await checkLines(deck(low(2.5, 0.45, "none")));
+    const w = numberIn(free, /stand in\. Make it (\d\.\d) in wide, or let them wrap in it and make it \d\.\d\d in high\.$/u);
+    expect(await checkLines(deck(low(w, 0.45, "none")))).toEqual([]);
+    const [beside] = await checkLines(deck(low(2.5, 0.45, "none"), next));
+    const h = numberIn(beside, /stand in\. Let them wrap in it and make it (\d\.\d\d) in high\.$/u);
+    expect(await checkLines(deck(low(2.5, h), next))).toEqual([]);
+  });
+
   it("says nothing of words that keep to it, or of a box that nobody sees", async () => {
     expect(await checkLines(deck(card(LONG, 6, { fill: FILL, wrap: "none" })))).toEqual([]);
     expect(await checkLines(deck(card(LONG, 2.5, { wrap: "none" })))).toEqual([]);
