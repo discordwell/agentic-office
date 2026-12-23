@@ -62,3 +62,13 @@ it("says nothing where the words are in the language stated or one next to it, a
   ] as const)
     expect(await findings(file(lines, lang))).toEqual([]);
 });
+
+it("names British spellings in a file that says American English, and none beside American ones, in names or too few", async () => {
+  const words = ["The kerb was mended with two metres of stone, and the neighbours were told.", "The colour of the gate is to be chosen in May."];
+  const said = '- the text: the file says that its words are American English (en-US), so Word marks the British spellings in it as misspelt, 4 of them, as "kerb", "metres" and "neighbours". Set w:lang to the tag of their language, as en-GB, in the document\'s defaults (w:rPrDefault of the styles) and wherever a style or a run names en-US.';
+  expect(await findings(file(words, tag("en-US")))).toEqual([said]);
+  expect(await findings(file(words, tag("en-US")), file(words, tag("en-US")))).toEqual([]);
+  expect(await findings(file(words, tag("en-GB")))).toEqual([]);
+  expect(await findings(file([...words, "The color of the door stays."], tag("en-US")))).toEqual([]);
+  expect(await findings(file(["We met at the Rumour on Enrolment Row, where Rumours was played.", "One kerb was mended."], tag("en-US")))).toEqual([]);
+});
