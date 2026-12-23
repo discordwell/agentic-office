@@ -13,6 +13,7 @@ import { calledClean } from "./word-called-clean.ts";
 import { columnTopFindings } from "./word-column-tops.ts";
 import { countingFindings } from "./word-counting.ts";
 import { errorTextFindings } from "./word-error-text.ts";
+import { flatEquationFindings } from "./word-flat-equations.ts";
 import { wordPages } from "./word-laid.ts";
 import { gridFindings } from "./word-grid.ts";
 import { languageFindings } from "./word-language.ts";
@@ -47,6 +48,7 @@ const FINDERS: readonly Finder<WordLook>[] = [
   numberSizeFindings,
   noteLookFindings,
   lostDois,
+  flatEquationFindings,
   columnTopFindings,
   languageFindings,
   softHyphenFindings,
