@@ -170,6 +170,16 @@ describe("a record of versions that does not know of the work", () => {
     expect(await left(rules([...RECORD, `3.2 | ${today} | Two to a lamp`], "Yard rules"), newRule)).toEqual([]);
   });
 
+  it.each(["Draft 2 for review. Owner: Ysolt Fenn. To take effect on 1 January 2031.", "Version 3.1, in force from 2 March 2020", "Fassung 2, gültig ab 2. März 2020"])("is not a version's line with the day it takes effect: %s", async (line) => {
+    const file = wordFile("Yard rules.docx", [para(line), para("Nobody lifts a lamp alone after dark."), para("Ring the bell twice.")].join(""));
+    expect(await left(file, newRule)).toEqual([]);
+  });
+
+  it("is a version's line with its own day, also where the day it takes effect stands behind that", async () => {
+    const file = wordFile("Yard rules.docx", [para("Version 3.1, 2 March 2020, in force from 1 May 2020"), para("Nobody lifts a lamp alone after dark."), para("Ring the bell twice.")].join(""));
+    expect(await left(file, newRule)).toEqual([expect.stringContaining('body.md line 1 ("Version 3.1, 2 March 2020')]);
+  });
+
   it("is not named for a day that dates no change of the text", async () => {
     const file = wordFile(
       "Yard letter.docx",

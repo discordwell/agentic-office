@@ -24,6 +24,9 @@ export interface Behind {
 
 const UPDATED =
   /(?:(?:last|zuletzt|dernière|última|ultimo|ultima|laatst|senast|sidst|sist|ostatnia) (?:updat|revis|review|modif|chang|amend|edit|aktuali|geänd|überarb|bearb|geprüft|mise à jour|révis|relect|actuali|atuali|aggiorn|bijgew|gewijz|herzien|uppdat|ändr|revid|opdat|ændr|oppdat|endr|zmian)\p{L}*|(?<!\p{L})(?:updated|revised|aktualisiert|actualizado|aggiornato|bijgewerkt|uppdaterad|opdateret|oppdatert|stand)):?(?: (?:on|am|le|el|il|op|den))? *(?=\p{N}|\p{L}+ \p{N})/iu;
+/** What stands before the day from which a text holds, which is no day of its last change. */
+const HOLDS_FROM =
+  /(?:effect|in force|valid|(?<!\p{L})appl(?:y|ies)(?!\p{L})|gültig|(?<!\p{L})gilt(?!\p{L})|in kraft|en vigueur|valable|en vigor|vigente|in vigore|válid|geldig|van kracht|giltig|gäller|gælder|gjelder|obowiązuj)[^.;|]*$/iu;
 const BLANK = /_{3,}|\.{5,}|…{2,}|☐|\[[^\]]*\]/u;
 const DAY_MS = 86_400_000;
 
@@ -146,9 +149,9 @@ interface Stamp {
 function stampsIn(places: readonly Place[]): Stamp[] {
   const partOf = partsOf(places);
   const found = places.flatMap((place) => {
-    const [day] = datesIn(place.text);
-    if (day === undefined || place.lineless === true || place.text.length > 160) return [];
     const updated = UPDATED.test(place.text.replace(/ \| /gu, " "));
+    const day = datesIn(place.text).find((d) => updated || !HOLDS_FROM.test(place.text.slice(0, d.at)));
+    if (day === undefined || place.lineless === true || place.text.length > 160) return [];
     if (!updated && versionIn(place) === null) return [];
     return [{ place, day, words: place.text.replace(day.text, "").replace(/\P{L}+/gu, " ").toLowerCase() }];
   });

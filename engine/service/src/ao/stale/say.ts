@@ -216,7 +216,7 @@ function outrankedUntrue({ place, at: from, part, most, value, now, over }: Outr
 }
 
 /** A stamp of a review, which a change of the words alone is not. */
-const REVIEW = /review|geprüft|relect|revisad|gecontroleerd|granskad/iu;
+const REVIEW = /last review|reviewed|geprüft|relect|revisad|gecontroleerd|granskad/iu;
 
 /** A record of versions, or a stamp of the last change, that does not know of the work. */
 function behindUntrue({ place, kind, of, version, down }: Behind): Untrue {
