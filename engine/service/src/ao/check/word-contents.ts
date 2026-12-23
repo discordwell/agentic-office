@@ -95,7 +95,7 @@ function filled({ shows, wants }: ContentsListed): Entry[] {
 }
 
 /** An entry typed as text: its words, a tab or a row of dots, and a number. */
-const TYPED = /^(.+?)(?:\s*(?:⇥|[.…·]{3,}))+\s*(\d{1,4})$/u;
+const TYPED = /^(.+?)\s*(?:⇥|[.…·]{3})[⇥.…·\s]*(\d{1,4})$/u;
 
 /** The lists typed as plain text, by lines one after another that each name a heading and a page. */
 function typedLists(r: WordRead): Entry[][] {

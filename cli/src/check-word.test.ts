@@ -142,6 +142,11 @@ describe("ao check on a Word file against the file as it was", () => {
     }
   });
 
+  it("reads a line of dots to write on, which is no entry of a contents list, at once", async () => {
+    const signed = wordFile("Lettings.docx", OPENING + para(`Signed ${".".repeat(200)}`) + CLOSING);
+    expect(await findings(signed, wordFile("Lettings.docx", OPENING + CLOSING))).toEqual([]);
+  });
+
   it("names a reference that shows its heading's old words, and one whose heading's bookmark is gone", async () => {
     const see = p(run("Repairs are set out under "), field(" REF _Ref501 \\h ", "Fences"), run(" below."));
     const old = wordFile("Lettings.docx", see + marked("_Ref501", "Fences") + CLOSING);
