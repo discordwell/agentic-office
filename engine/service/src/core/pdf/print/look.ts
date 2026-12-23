@@ -36,7 +36,7 @@ export function styleBy(doc: ObjectDoc, font: DrawFont, bold: boolean): Style {
   const name = font.baseFont.replace(/^[A-Z]{6}\+/u, "");
   return {
     bold,
-    italic: (flags & ITALIC_FLAG) !== 0 || /ital|obliq/iu.test(name),
+    italic: (flags & ITALIC_FLAG) !== 0 || /ital|obliq/iu.test(name) || /[a-z-]It$/u.test(name),
     serif: !SANS.test(name) && ((flags & SERIF_FLAG) !== 0 || SERIF.test(name) || TEX.test(name)),
     fixed: (flags & FIXED_FLAG) !== 0 || /courier|mono|consol|nimbusmon/iu.test(name) || TEX_FIXED.test(name),
   };

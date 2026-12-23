@@ -2,7 +2,7 @@
 // size, weight or height than the line it stands in, and says nothing of one that looks as the old one did.
 import { afterEach, expect, it } from "vitest";
 import { runAo } from "./cli.ts";
-import { drawnPdf, words } from "./testing/drawn-pdf.ts";
+import { drawnPdf, inAny, words } from "./testing/drawn-pdf.ts";
 import { removeCopies, written } from "./testing/files.ts";
 
 afterEach(removeCopies);
@@ -24,4 +24,12 @@ it.each([
   const now = written("Licence, new day.pdf", drawnPdf([page(due)]));
   const { text } = await runAo(["check", now, "--against", old], {});
   expect(text.split("\n").filter((l) => l.includes("does not look like"))).toEqual(lines.map((l) => expect.stringMatching(l)));
+});
+
+it("says nothing of a slanted face whose record a program wrote without the mark that it slants", async () => {
+  const slanted = (x: number, flags: string): Uint8Array =>
+    new Uint8Array(Buffer.from(Buffer.from(drawnPdf([page(inAny(x, 104, "27 May", 10))])).toString("latin1").replaceAll("/Quoit", "/Qu-It").replace("/Flags 32", `/Flags ${flags}`), "latin1"));
+  const [old, now] = [written("Licence.pdf", slanted(165, "96")), written("Licence, written again.pdf", slanted(167, "32"))];
+  const { text } = await runAo(["check", now, "--against", old], {});
+  expect(text.split("\n").filter((l) => l.includes("does not look like"))).toEqual([]);
 });
