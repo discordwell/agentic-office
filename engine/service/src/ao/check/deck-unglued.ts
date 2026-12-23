@@ -25,7 +25,8 @@ interface Lines {
 const [TOP, LEFT, BOTTOM, RIGHT] = [3, 2, 1, 0];
 const SIDES = [TOP, LEFT, BOTTOM, RIGHT];
 const wayOut = ({ at, out }: Site): number => (Math.round(Math.atan2(out[1] - at[1], out[0] - at[0]) / (Math.PI / 2)) + 4) % 4;
-const foursided = (s: Stood): boolean => {
+/** One site a side, counted from the top to the left, as python-pptx counts them. */
+export const foursided = (s: Stood): boolean => {
   const ways = sitesOf(s).map(wayOut);
   return ways.length === SIDES.length && SIDES.every((way, k) => ways[k] === way);
 };

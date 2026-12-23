@@ -31,14 +31,15 @@ const isNew = (was: readonly PieceModel[]): ((p: PieceModel) => boolean) => {
   return (p) => !words.has(pieceWords(p)) && !was.some((o) => o.fileId === p.fileId && sized(o.box, p.box) && near(o.box.x, p.box.x, LINE) && near(o.box.y, p.box.y, LINE));
 };
 
-/** The boxes an arrow leads to or from: those the file says it joins, else those its ends stand at. */
+/** The boxes an arrow leads to or from: those the file says it joins, else those its ends stand at. One joined at both ends touches no other: its box may be left from where its shapes stood. */
 function joined(s: SlideModel, boxes: readonly PieceModel[]): Set<PieceModel> {
   const out = new Set<PieceModel>();
   for (const a of every(s.pieces).filter(isArrow)) {
     const ids = [a.connector?.start, a.connector?.end];
     const { x, y, w, h } = a.box;
     const touches = (b: Frame): boolean => x <= b.x + b.w + REACH && x + w >= b.x - REACH && y <= b.y + b.h + REACH && y + h >= b.y - REACH;
-    for (const b of boxes) if (ids.includes(b.fileId) || touches(b.box)) out.add(b);
+    const loose = ids.some((id) => id == null);
+    for (const b of boxes) if (ids.includes(b.fileId) || (loose && touches(b.box))) out.add(b);
   }
   return out;
 }
