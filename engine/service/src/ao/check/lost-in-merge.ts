@@ -48,6 +48,8 @@ const WORDS = 3;
 interface Line {
   readonly key: string;
   readonly said: string;
+  /** What the first cell of a table's row says; "" for another line, and for a row that only has a number there. */
+  readonly head: string;
   readonly part: Part;
   /** Its number among the lines of its draft. */
   readonly n: number;
@@ -69,8 +71,13 @@ export function timesOf(keys: readonly string[]): Times {
   return times;
 }
 
+function headOf({ cells }: Part["lines"][number]): string {
+  const head = keyOf(cells?.get(0)?.shown ?? "");
+  return /\p{L}/u.test(head) ? head : "";
+}
+
 function readOf({ name, parts }: Draft): Read {
-  const lines = parts.flatMap((part) => part.lines.map((l) => ({ key: keyOf(l.text), said: l.said, part }))).filter((l) => l.key !== "").map((l, n) => ({ ...l, n }));
+  const lines = parts.flatMap((part) => part.lines.map((l) => ({ key: keyOf(l.text), said: l.said, head: headOf(l), part }))).filter((l) => l.key !== "").map((l, n) => ({ ...l, n }));
   return { name, lines, times: timesOf(lines.map((l) => l.key)) };
 }
 
@@ -94,10 +101,11 @@ export function startedFrom<D extends { readonly times: Times }>(joined: Times, 
 }
 
 const wordsIn = (l: Line): string[] => l.key.split(" ");
-/** The share of the words of two lines that stand in both. */
+/** The share of the words of two lines that stand in both; two rows of one name are alike whatever else they say. */
 function alike(a: Line, b: Line): number {
   const [x, y] = [wordsIn(a), wordsIn(b)];
-  return (2 * x.filter((w) => y.includes(w)).length) / (x.length + y.length);
+  const words = (2 * x.filter((w) => y.includes(w)).length) / (x.length + y.length);
+  return a.head !== "" && a.head === b.head ? MOST + words * MOST : words;
 }
 
 /** A line that a draft has in the place of one of the text it was made from; `was`: null for one that it puts in, `now`: null for one that it takes out. */
@@ -124,7 +132,13 @@ function changed(base: Read, draft: Read): Change[] {
   const both = increasing(base.lines.flatMap((l) => (base.times.get(l.key) === 1 && draft.times.get(l.key) === 1 ? [[l.n, at.get(l.key) ?? 0] as const] : [])));
   return [...both, [base.lines.length, draft.lines.length] as const].flatMap(([i, j], k) => {
     const [i0, j0] = both[k - 1] ?? [-1, -1];
-    return changesOf(base.lines.slice(i0 + 1, i).filter((l) => !draft.times.has(l.key)), draft.lines.slice(j0 + 1, j).filter((l) => !base.times.has(l.key)));
+    const [stood, stands] = [base.lines.slice(i0 + 1, i), draft.lines.slice(j0 + 1, j)];
+    // A line that stands elsewhere too, as a total on two slides, is another one here where it stands less often now.
+    const less = (l: Line, a: Times, b: Times): boolean => (a.get(l.key) ?? 0) < (b.get(l.key) ?? 0);
+    return changesOf(
+      stood.filter((l) => less(l, draft.times, base.times) && !stands.some((x) => x.key === l.key)),
+      stands.filter((l) => less(l, base.times, draft.times) && !stood.some((x) => x.key === l.key)),
+    );
   });
 }
 
@@ -159,7 +173,11 @@ export function lostInMerge(joined: Draft, drafts: readonly Draft[]): LostChange
   if (started === null) return [];
   const { first: base, others } = started;
   const reads = [base, ...others];
-  const isLeft = (d: Read, l: Line): boolean => base.times.get(l.key) === 1 && reads.every((o) => o === d || o.times.has(l.key));
+  /** Whether nobody but `d` changed the line, in any of the places where it stands. */
+  const isLeft = (d: Read, l: Line): boolean => {
+    const times = base.times.get(l.key);
+    return reads.every((o) => o === d || (times === 1 ? o.times.has(l.key) : o.times.get(l.key) === times));
+  };
   const changes = new Map(others.map((d) => [d, changed(base, d)] as const));
   /** The passages that `d` alone took out: who changed a line of one, or put one in, wants it to stay. */
   const out = (d: Read): Line[][] =>
@@ -189,7 +207,8 @@ export function lostInMerge(joined: Draft, drafts: readonly Draft[]): LostChange
     const lost = all.flatMap(({ was, now: is }): LostChange[] => {
       if (is === null || !isLost(is)) return [];
       if (was !== null) {
-        const old = here(was);
+        // Of a line that stands in more places the one is meant that follows what it follows in the draft.
+        const old = here(was) ?? (now.times.get(was.key) === base.times.get(was.key) ? here(d.lines[is.n - 1]) : undefined);
         return old === undefined || !isLeft(d, was) ? [] : [{ by: d.name, on: old.part, was: was.said, now: is.said, after: "", more: 0 }];
       }
       // Of texts put in one after another the first is told of. A line that no draft has may say in other words what they did.

@@ -10,7 +10,8 @@ import { bytesOf, kindOf } from "./kinds.ts";
 /** So many drafts are read; and a file of two drafts needs these and the one they started from, but for Word files, which may hold that themselves. */
 const DRAFTS = 8;
 const LEAST = 3;
-/** Changes of one draft named one by one; past this many the rest are counted. */
+/** Changes of one draft that are all named one by one; of more than these the first are, and the rest are counted. */
+const ALL_NAMED = 6;
 const NAMED = 3;
 
 const inDeck = (path: string): Draft["parts"] => {
@@ -87,8 +88,8 @@ export function droppedChanges(file: string, kept: ReadonlyMap<string, string>, 
   if (kind === null || drafts.length < (kind === "docx" ? 2 : LEAST) || drafts.length > DRAFTS) return [];
   const lost = IN[kind]?.(file, drafts, nameOf) ?? [];
   return [...Map.groupBy(lost, (l) => l.by)].flatMap(([by, all]) => {
-    const more = all.length - NAMED;
+    const more = all.length <= ALL_NAMED ? 0 : all.length - NAMED;
     const rest: Finding = { key: `not joined in either ${by}`, at: "the file", seen: `${more} more ${more === 1 ? "change" : "changes"} of "${by}" that nobody else touched ${more === 1 ? "is" : "are"} not here`, fix: "Go through that draft against the one they started from", rank: 1 };
-    return [...all.slice(0, NAMED).map((l) => l.finding), ...(more > 0 ? [rest] : [])];
+    return [...all.slice(0, all.length - more).map((l) => l.finding), ...(more > 0 ? [rest] : [])];
   });
 }

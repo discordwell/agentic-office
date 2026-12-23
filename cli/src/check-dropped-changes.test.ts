@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { droppedChanges } from "./check/dropped-changes.ts";
 import { bytesOf } from "./check/kinds.ts";
 import { bookFile } from "./testing/books.ts";
+import { table } from "./testing/clauses.ts";
 import { removeCopies } from "./testing/files.ts";
 import { boxOf, smallDeck, titleOf } from "./testing/small-deck.ts";
 import { para } from "./testing/toc.ts";
@@ -119,6 +120,29 @@ describe("a file that two drafts of one text were joined into", () => {
   it("is told of nothing where it holds all, or lacks only what both changed", () => {
     expect(dropped(drafted(RULES, both), DRAFTS)).toEqual([]);
     expect(dropped(drafted(RULES, { ...both, 6: "The rent is due in June." }), DRAFTS)).toEqual([]);
+  });
+
+  it("is told of a line that stands twice where one of them changed it in one place, and of nothing where both did", () => {
+    const twice = [...RULES, RULES[6] ?? ""];
+    const [tenth, last] = ["The rent is due on the tenth of June.", "The rent is due on the last of June."];
+    const [may, june] = [{ 2: MAY[2], 4: MAY[4], 7: MAY[7] }, { 1: JUNE[1], 8: JUNE[8] }];
+    const given = { Rules: twice, "Rules May": drafted(twice, { ...may, 10: tenth }), "Rules June": drafted(twice, { ...june, 10: last }) };
+    expect(dropped(drafted(twice, { ...may, ...june, 10: last }), given)).toEqual([]);
+    expect(dropped(drafted(twice, { ...may, ...june }), { ...given, "Rules June": drafted(twice, june) }, deck, "pptx")).toEqual([
+      expect.stringMatching(/^slide 6 "Rules, part 6": "Rules May.pptx" changes "The rent is due on the first of June." to "The rent is due on the tenth of June.", which nobody else touched, and the old words stand here/u),
+    ]);
+  });
+
+  it("knows a row of a table by its first cell, where a row was put in below it too", () => {
+    const file = (total: string, below: readonly Texts[] = [], rules: Texts = RULES) => (): Uint8Array =>
+      bytesOf(wordFile("Rules.docx", [...rules.map((t) => para(t)), table(...[["Item", "Cost"], ["Gate posts", "£64"], ["Total", total], ...below].map((r) => r.map((c) => para(c))))].join("")));
+    const say = (joined: () => Uint8Array, may: () => Uint8Array, june: () => Uint8Array): string[] => dropped(joined, { Rules: file("£420,000"), "Rules May": may, "Rules June": june }, (make) => make(), "docx");
+    const [may, june] = [file("£427,500", [["Paid so far", "£90,000"]], mays), file("£448,000", [], junes)];
+    const all = drafted(RULES, both);
+    expect(say(file("£448,000", [["Paid so far", "£90,000"]], all), may, june)).toEqual([]);
+    expect(say(file("£420,000", [["Paid so far", "£90,000"]], all), may, file("£420,000", [], junes))).toEqual([
+      expect.stringMatching(/"Rules May.docx" changes "Total \| £420,000" to "Total \| £427,500", which nobody else touched, and the old words stand here/u),
+    ]);
   });
 
   it("is told of nothing that a third draft changed too, though little of that one is in it", () => {
