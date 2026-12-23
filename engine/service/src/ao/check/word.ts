@@ -15,6 +15,7 @@ import { leadsNowhere, type Homes } from "./leads-nowhere.ts";
 import { wordStops } from "./word-opens.ts";
 import { wordReadPlaces } from "./word-places.ts";
 import { pairedParas, wordRead } from "./word-read.ts";
+import { propertiesLeft } from "./properties-left-behind.ts";
 import { referenceFindings } from "./word-refs.ts";
 import { withoutFilled, wordHolding } from "./word-things.ts";
 import { mostGone, unrecorded } from "./word-kept.ts";
@@ -73,6 +74,7 @@ export function wordChange(old: OpenDocument, doc: OpenDocument, joined = false)
     ...left.findings,
     ...chartFindings(old, doc),
     ...(joined ? [] : chartRowsLeft(old, doc, now.paras.map((p) => p.words).join("\n"))),
+    ...(joined ? [] : propertiesLeft(doc, was.paras.map((p) => p.words), now.paras.map((p) => p.words))),
     ...referenceFindings(was, now),
     ...fontFindings(was, now),
     ...rebuilt,

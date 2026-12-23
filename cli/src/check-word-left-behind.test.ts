@@ -38,3 +38,13 @@ it("ao check says nothing of a picture that stood in the file unused before", as
   inText(now, (xml) => xml.replace("dusk", "dawn"));
   expect((await said(now, old)).filter((l) => l.includes("still in the file"))).toEqual([]);
 });
+
+it("ao check names a person cut out of a sentence whom the file's properties still name, and not one whose paragraph went", async () => {
+  const para = (text: string): string => `<w:p><w:r><w:t>${text}</w:t></w:r></w:p>`;
+  const old = wordFile("Statement.docx", para("Lamps on the slip") + para("On 3 March Petra Sandoe left the slip without a lamp."), undefined, "Statement of Petra Sandoe", { author: "Petra Sandoe" });
+  const now = copied(old, "now.docx");
+  inText(now, (xml) => xml.replace("Petra Sandoe", "the foreman"));
+  expect(await said(now, old)).toEqual([expect.stringMatching(/^- the file: its properties still name "Petra Sandoe" \(author and title\).*core_properties\.author = ""` and `doc\.core_properties\.title = "Lamps on the slip"`/u)]);
+  inText(now, (xml) => xml.replace(para("On 3 March the foreman left the slip without a lamp."), para("Ask at the office for a lamp.")));
+  expect((await said(now, old)).filter((l) => l.includes("properties"))).toEqual([]);
+});
