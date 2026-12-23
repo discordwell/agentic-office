@@ -83,6 +83,16 @@ it("names cells in the serif LibreOffice gives a font of no name, unless they ha
   expect(await findings(styled(chosen), styled('<name val="Calibri"/>'))).toEqual([]);
 });
 
+it("counts the cells it does not name one by one, not the runs they stand in", async () => {
+  const s = new XSheet("Moorings");
+  const bold = { font: { bold: true } };
+  for (const [k, name] of ["Quince", "Damson", "Bullace", "Medlar", "Sloe", "Whitebeam"].entries())
+    s.line(2 * k + 1, 1, [{ v: name, s: bold }, { v: "north bank", s: bold }, { v: 12 + k }, { v: 40 - k }, { v: 7 }]);
+  const file = bookFile("Moorings.xlsx", [s]);
+  const now = written("Moorings.xlsx", editedPart(new Uint8Array(readFileSync(file)), "xl/styles.xml", (xml) => xml.replaceAll(/<font><b\/><sz val="11"\/>.*?<\/font>/gu, "<font><b/></font>")));
+  expect(await findings(now, file)).toEqual([expect.stringContaining('sheet "Moorings", A1 to B1, A3 to B3, A5 to B5 and 6 more: have a font with no typeface named')]);
+});
+
 it("says nothing of a font of no name that the old file has too, written with a prefix on every element", async () => {
   const s = new XSheet("Moorings");
   s.line(1, 1, [{ v: "Punt", s: { font: { bold: true } } }, { v: "Fee" }]);
