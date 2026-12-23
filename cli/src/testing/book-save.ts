@@ -7,6 +7,7 @@ import { XSheet } from "@agentic-office/bench/generator/xlsx";
 import { modelOf } from "../xlsx/layout.ts";
 import { answerIn } from "./command.ts";
 import { builtAo } from "./built.ts";
+import { endsWith } from "./ends-with.ts";
 
 const MAIN = builtAo();
 const ROWS = 3000;
@@ -36,6 +37,12 @@ export function stopServers(): void {
   shells.clear();
 }
 process.once("exit", stopServers);
+
+/** Stops a process a test started, as Ctrl-Z does. */
+export function stop(pid: number): void {
+  endsWith(process.pid, pid);
+  process.kill(pid, "SIGSTOP");
+}
 
 /** `ao mcp` in a process of its own with `env`, spoken to on its standard input and output. */
 export async function server(env: Record<string, string>): Promise<Call> {

@@ -18,6 +18,7 @@ import {
   runningShell,
   server,
   shell,
+  stop,
   stopServers,
 } from "./testing/book-save.ts";
 import { bookFile } from "./testing/books.ts";
@@ -118,7 +119,7 @@ describe("a later save writes its own edits while a command that waited on an ea
         if (!starts) await leftGoing(file);
         const stopped = await waits(file);
         await until(() => waitedOn(file) && runs(file));
-        process.kill(stopped.pid, "SIGSTOP");
+        stop(stopped.pid);
         await until(() => existsSync(join(recordOf(file), "answer.json")));
 
         note(file, 2, "sifted");
@@ -154,7 +155,7 @@ it(
     const worker = await leftGoing(file);
     const stopped = runningShell(["look", file], ENV);
     await until(() => waitedOn(file));
-    process.kill(stopped.pid, "SIGSTOP");
+    stop(stopped.pid);
     process.kill(worker, "SIGKILL");
     const next = await shell(["save", file], ENV);
     expect(next.text).toMatch(/^The save of Strata\.xlsx was ended before it wrote anything/mu);

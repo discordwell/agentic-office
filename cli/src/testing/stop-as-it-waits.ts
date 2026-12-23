@@ -2,7 +2,9 @@
 // it has first opened a FIFO named `waiting` to read, as a person's Ctrl-Z may meet it anywhere in its work.
 import fs from "node:fs";
 import { syncBuiltinESMExports } from "node:module";
+import { endsWith } from "./ends-with.ts";
 
+endsWith(process.ppid, process.pid);
 const open = fs.openSync;
 let stopped = false;
 Object.assign(fs, {
