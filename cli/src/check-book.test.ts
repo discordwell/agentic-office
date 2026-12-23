@@ -62,6 +62,24 @@ describe("ao check on a workbook against the workbook as it was", () => {
     ]);
   });
 
+  it("takes a sheet whose rows stand in a new one, in another form, for no loss, and names one of which half the rows stand nowhere", async () => {
+    const rates = ((s) => (s.line(1, 1, [{ v: "Month" }, { v: "Clay a bag" }]), s.line(2, 1, [{ v: "March" }, { v: 14.5 }]), s))(new XSheet("Clay"));
+    const firings = ["Bowls for the inn", "Jugs for the fair", "Tiles for the porch", "Cups for the school", "Plates for the mill", "Vases for the hall"].map((what, k) => ({ what, day: k + 2, cost: 31.5 + 7 * k }));
+    const log = new XSheet("Kiln log");
+    log.line(1, 1, [{ v: "MARCH" }]);
+    for (const [k, f] of firings.entries()) log.line(k + 2, 1, [{ v: `${String(f.day)} March` }, { v: f.what }, { v: f.cost }, { v: "RT" }]);
+    log.line(8, 1, [{ v: "March total" }, { v: 294 }]);
+    const table = (rows: number): XSheet => {
+      const s = new XSheet("Firings");
+      s.line(1, 1, ["Who", "What", "Cost", "Day"].map((v) => ({ v })));
+      for (const [k, f] of firings.slice(0, rows).entries()) s.line(k + 2, 1, [{ v: "RT" }, { v: f.what }, { v: f.cost }, { v: 46100 + f.day, s: "date" }]);
+      return s;
+    };
+    const old = book(log, rates);
+    expect((await findings(book(table(6), rates), old)).filter((l) => l.includes("gone"))).toEqual([]);
+    expect(await findings(book(table(3), rates), old)).toContainEqual('- the workbook: the sheet "Kiln log" is gone.');
+  });
+
   it("names formulas that are typed numbers now", async () => {
     const [line, ...rest] = await findings(book(pots({ takings: (_, v) => ({ v }) })), book(pots()));
     expect(rest).toEqual([]);

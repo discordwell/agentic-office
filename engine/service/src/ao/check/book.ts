@@ -17,16 +17,19 @@ import { refusedLists } from "./book-refused-lists.ts";
 import { settingsLeft } from "./book-settings.ts";
 import { shiftedIn, stuckFormulas, type Sheets } from "./book-shifted.ts";
 import { rebuiltFindings } from "./book-rebuilt.ts";
+import { recastIn } from "./book-recast.ts";
 import { bookHolding, sheetsNow, type BookRead } from "./book-things.ts";
 import { cellFindings, staleFindings, valueless, type Worked } from "./book-values.ts";
 import { chartFindings } from "./charts-drawn.ts";
 import { leadsNowhere, type Homes } from "./leads-nowhere.ts";
 import { goneFrom, goneSaid, thingsSaid, type Finding, type Thing } from "./things.ts";
 
-/** The sheets of the old workbook that are none of the new one's, each one line for all it held. */
-function sheetsGone(was: WorkbookModel, still: ReadonlyMap<SheetModel, SheetModel>): Thing[] {
+/** The sheets of the old workbook that are none of the new one's and were made into none that is new there, each one line for all it held. */
+function sheetsGone(was: WorkbookModel, now: WorkbookModel, still: ReadonlyMap<SheetModel, SheetModel>): Thing[] {
+  const stayed = new Set(still.values());
+  const fresh = now.sheets.filter((x) => !stayed.has(x));
   return was.sheets
-    .filter((s) => !still.has(s) && s.used !== null)
+    .filter((s) => !still.has(s) && s.used !== null && !fresh.some((x) => recastIn(s, x)))
     .map((s): Thing => ({ kind: "sheet", home: "the workbook", same: s.name, words: s.name, place: "", beside: [] }));
 }
 
@@ -59,7 +62,7 @@ function gone(was: BookRead, now: BookRead, still: ReadonlyMap<SheetModel, Sheet
   const lost = goneFrom(bookHolding(was), bookHolding(now, (s) => oldName.get(s) ?? s.name));
   const made = new Set(madeNotes(lost, now, still));
   const left = lost.filter((t) => !made.has(t) && (homes.has(t.home) || !t.home.startsWith('sheet "')));
-  return [...goneSaid([...sheetsGone(was.model, still), ...left], joined), ...notesSaid([...made])];
+  return [...goneSaid([...sheetsGone(was.model, now.model, still), ...left], joined), ...notesSaid([...made])];
 }
 
 /** A chart's reference, "Costs!$B$5:$B$9", as the old workbook's sheet and area; null for one that names no cells of it. */
