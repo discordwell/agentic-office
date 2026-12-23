@@ -48,5 +48,5 @@ export {
 } from "./pages.ts";
 export { readPdf, type PdfReadParts } from "./read.ts";
 export { OURS, textUnder } from "./notes.ts";
-export { at, catalogOf, nameText, resolve, textString } from "./values.ts";
+export { at, catalogOf, nameText, nameTree, resolve, textString } from "./values.ts";
 export { readStructTree } from "./tagged.ts";

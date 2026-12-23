@@ -2,11 +2,13 @@
 // then saves what it has in hand leaves the page's old drawing in the file, used by no page: no viewer shows it, and a
 // simple program reads it. Certain, since the old page's own bytes stand in the new file. Words that others took the
 // place of are not named, a mark that says something was taken out excepted.
+import type { ObjRef } from "@agentic-office/types";
 import { reachable } from "../../core/pdf/notes/history.ts";
 import { arrayOf, refOf, refParts, type ObjectDoc } from "../../core/pdf/objects/index.ts";
 import { pageTree, resolve, type PageModel, type TextLine } from "../../core/pdf/read/index.ts";
 import type { Pairs } from "./pairs.ts";
 import { answersLeft } from "./pdf-answers-left.ts";
+import { filesLeft, ledTo, notesLeft } from "./pdf-notes-left.ts";
 import { shownOf, type PdfRead } from "./pdf-things.ts";
 import { cut, some, type Finding } from "./things.ts";
 
@@ -96,23 +98,41 @@ function formLeft(was: PdfRead, now: PdfRead, shown: Shown): Left {
   return { words: left.map((l) => l.words), calls: left.length === 0 ? [] : [each(objects, (x) => `[doc.xref_set_key(${x}, k, "null") for k in ("V", "RV", "AP", "P")]`)] };
 }
 
-export function leftBehind(was: PdfRead, now: PdfRead, pairs: Pairs<PageModel>): Finding[] {
-  if (now.doc.encryption !== null || was.doc.encryption !== null) return [];
+/** What stood on the pages, or was attached, and still stands in the file. `told`: the words of the notes and the names of the attached files among it. */
+export interface LeftBehind {
+  readonly findings: readonly Finding[];
+  readonly told: ReadonlySet<string>;
+}
+
+export function leftBehind(was: PdfRead, now: PdfRead, pairs: Pairs<PageModel>): LeftBehind {
+  if (now.doc.encryption !== null || was.doc.encryption !== null) return { findings: [], told: new Set() };
   const shown = new Map(now.model.pages.map((p) => [p, plain(p.lines.map(shownOf).join(""))]));
   const [form, drawn] = [formLeft(was, now, shown), drawingsLeft(was, now, pairs, shown)];
-  const words = [...form.words, ...drawn.words];
-  if (plain(words.join("")).length < FEW) return [];
-  const calls = [...drawn.calls, ...form.calls];
-  const [is, it] = words.length === 1 ? ["is", "it"] : ["are", "them"];
-  return [
-    {
-      key: "left behind",
-      at: "the file",
-      seen: `${some(words.map((w) => `"${cut(w)}"`))} ${is} on no page now, and still in the file: no viewer shows ${it}, but anybody who gets the file can read ${it} with a simple program`,
-      fix: calls.length > 0
-        ? `Its form, its bookmarks or its tags still lead there, so every save keeps ${it}: empty what ${form.words.length > 0 ? "holds" : "drew"} ${it} first (PyMuPDF: ${calls.join(", ")}, then \`doc.save(name, garbage=3)\`)`
-        : "Save it without what its pages no longer use (PyMuPDF: `doc.save(name, garbage=3)`, never `saveIncr`; pypdf: `w = PdfWriter(clone_from=name)`, `w.compress_identical_objects()`, `w.write(name)`; or `qpdf old.pdf new.pdf`)",
-      rank: 2,
-    },
+  const [files, notes] = [filesLeft(was, now), notesLeft(was, now)];
+  const words = [...form.words, ...notes.map((n) => n.words), ...drawn.words];
+  if (files.length === 0 && plain(words.join("")).length < FEW) return { findings: [], told: new Set() };
+  const used = files.length + notes.length === 0 ? new Set<ObjRef>() : reachable(now.doc);
+  const [ledFiles, ledNotes] = [ledTo(files, used), ledTo(notes, used)];
+  const calls = [
+    ...drawn.calls,
+    ...form.calls,
+    ...(ledFiles.length === 0 ? [] : [each(ledFiles, (x) => `doc.update_stream(${x}, b"")`)]),
+    ...(ledNotes.length === 0 ? [] : [each(ledNotes, (x) => `[doc.xref_set_key(${x}, k, "null") for k in ("Contents", "RC", "AP")]`)]),
   ];
+  const [is, it] = words.length + files.length === 1 ? ["is", "it"] : ["are", "them"];
+  const what = some([...files.map((f) => `the attached file "${cut(f.words)}"`), ...notes.map((n) => `the note "${cut(n.words)}"`), ...[...form.words, ...drawn.words].map((w) => `"${cut(w)}"`)]);
+  return {
+    told: new Set([...files, ...notes].map((k) => k.words)),
+    findings: [
+      {
+        key: "left behind",
+        at: "the file",
+        seen: `${what} ${is} ${words.length === 0 ? "attached to it no more" : "on no page now"}, and still in the file: no viewer shows ${it}, but anybody who gets the file can read ${it} with a simple program`,
+        fix: calls.length > 0
+          ? `Its form, its bookmarks or its tags still lead there, so every save keeps ${it}: empty what ${form.words.length + files.length + notes.length > 0 ? "holds" : "drew"} ${it} first (PyMuPDF: ${calls.join(", ")}, then \`doc.save(name, garbage=3)\`)`
+          : "Save it without what its pages no longer use (PyMuPDF: `doc.save(name, garbage=3)`, never `saveIncr`; pypdf: `w = PdfWriter(clone_from=name)`, `w.compress_identical_objects()`, `w.write(name)`; or `qpdf old.pdf new.pdf`)",
+        rank: 2,
+      },
+    ],
+  };
 }
