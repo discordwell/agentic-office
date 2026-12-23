@@ -155,9 +155,9 @@ export async function aoPending(
     lines.push(...left.lines);
   }
   if (ending !== null) {
-    const lost = await lostSince(session, reply, nameOf, env, start);
+    const lost = await lostSince(session, reply, ending.turn.forAll, nameOf, env, start);
     const meanwhile = await changedMeanwhile(session, ending.record, nameOf, env, start).catch(() => ({ said: [], later: [] }));
-    for (const { file, lines: told } of [...lost.anew, ...meanwhile.later]) ending.turn.wait(file, told);
+    for (const { file, lines: told } of [...lost.changed, ...meanwhile.later]) ending.turn.wait(file, told);
     const changed = [...lost.said, ...meanwhile.said, ...(await copiesDue(session, reply, nameOf, env, start, ending.turn, lost.places))];
     if (changed.length > 0) lines.push(...changed, DECIDE);
     if (lines.length > 0 || ending.turn.forAll) lines.push(...leftDue(session, reply, env, lines.length > 0));

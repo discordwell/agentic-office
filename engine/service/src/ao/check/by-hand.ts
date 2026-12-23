@@ -354,6 +354,22 @@ const BACK = "which they took out, stands there again";
 const NONE_OF_IT = "all of it is not there";
 const shareIn = (lines: readonly Line[], holds: (text: string) => boolean): number => (lines.length === 0 ? 1 : lines.filter((l) => holds(l.text)).length / lines.length);
 
+type CellChange = Extract<Change, { k: "cell" }>;
+/** A column put in by hand in the last version, with its cells where that has them: under its own heading it may stand with others. */
+function columnIn<R>(c: Extract<Change, { k: "column" }>, last: Last<R>): { readonly how: "stands" | "changed" | "gone"; readonly cells: readonly CellChange[] } {
+  const pairs = last.pairs(c.part);
+  if (c.gone || pairs === null) return { how: "stands", cells: [] };
+  const to = pairs.column(c.col) ?? -1;
+  const cells = [...pairs.to].flatMap(([row, n]) => {
+    const [now, is] = [row.cells?.get(c.col), n.cells?.get(to)];
+    return now === undefined ? [] : [{ cell: { k: "cell" as const, part: c.part, row, col: c.col, was: null, now }, stands: is !== undefined && (is.key === now.key || is.shown === now.shown) }];
+  });
+  const stand = cells.filter((x) => x.stands);
+  if (cells.length > 0 && stand.length >= cells.length * HALF) return { how: "stands", cells: [] };
+  const isHeaded = c.head !== "" && stand.some((x) => x.cell.now.shown === c.head);
+  return { how: isHeaded ? "changed" : "gone", cells: cells.map((x) => x.cell) };
+}
+
 /** What the last version has in place of a change by hand; none where that stands. `often`: how often `b` has a line. */
 function lost<R>(c: Change, last: Last<R>, often: (text: string) => number): string[] {
   switch (c.k) {
@@ -371,23 +387,16 @@ function lost<R>(c: Change, last: Last<R>, often: (text: string) => number): str
       if (last.holds(c.now.text)) return [];
       const [is, isSame] = [last.pairs(c.part)?.to.get(c.now), last.pairs(c.part)?.isSame];
       if (is !== undefined && isSame?.(c.now) === true) return [];
-      if (is !== undefined && fateOf(is.text, c.was?.text ?? "", c.now.text) !== "lost") return [];
-      if (c.was === null || !last.holds(c.was.text)) return [`${quoted(c.now.said)} is not there`];
+      const [fate, isBack] = [is === undefined ? "lost" : fateOf(is.text, c.was?.text ?? "", c.now.text), c.was !== null && last.holds(c.was.text)];
+      if (fate === "stands" || (fate !== "lost" && !isBack)) return [];
+      if (c.was === null || !isBack) return [`${quoted(c.now.said)} is not there`];
       const [was, now] = apart(c.was.text, c.now.text);
       return now === "" ? [`${quoted(was)}, ${BACK}`] : [`${quoted(now)} is ${was === "" ? "not there" : `${quoted(was)} again`}`];
     }
     case "column": {
-      const pairs = last.pairs(c.part);
-      if (c.gone || pairs === null) return [];
-      const to = pairs.column(c.col) ?? -1;
-      const cells = [...pairs.to].flatMap(([row, n]) => {
-        const [now, is] = [row.cells?.get(c.col), n.cells?.get(to)];
-        return now === undefined ? [] : [{ row, now, stands: is !== undefined && (is.key === now.key || is.shown === now.shown) }];
-      });
-      const stand = cells.filter((x) => x.stands);
-      if (cells.length > 0 && stand.length >= cells.length * HALF) return [];
-      // Under its own heading it stands with other cells: each of them is told.
-      if (c.head !== "" && stand.some((x) => x.now.shown === c.head)) return cells.flatMap(({ row, now }) => lost({ k: "cell", part: c.part, row, col: c.col, was: null, now }, last, often));
+      const { how, cells } = columnIn(c, last);
+      if (how === "stands") return [];
+      if (how === "changed") return cells.flatMap((x) => lost(x, last, often));
       return [`their column ${columnName(c.col)}${c.head === "" ? "" : ` (${quoted(c.head)})`} is not there`];
     }
     case "cell": {
@@ -401,9 +410,7 @@ function lost<R>(c: Change, last: Last<R>, often: (text: string) => number): str
       if (is?.key === c.now?.key || (is !== null && is.shown === c.now?.shown) || sameShape(is, c.now)) return [];
       if (c.now === null) return is?.key === c.was?.key ? [`${name}: ${is === null ? "" : shows(is)}, ${BACK}`] : [];
       if (is === null) return [`${name}: ${shows(c.now)} is not there`];
-      // Words of a cell that go on from those a person typed.
-      if (isWords(is) && isWords(c.now) && fateOf(is.shown, c.was?.shown ?? "", c.now.shown) !== "lost") return [];
-      return [`${name}: ${shows(c.now)} is ${shows(is)}${is.key === c.was?.key ? " again" : " now"}`];
+      return is.key === c.was?.key ? [`${name}: ${shows(c.now)} is ${shows(is)} again`] : [];
     }
     case "order": {
       const [was, now] = [c.was, c.now].map((all) => astray(all.map((t) => last.place(t)).filter((p) => p >= 0)));
@@ -432,22 +439,29 @@ const isWords = (c: Cell): boolean => c.formula === null && /\p{L}/u.test(c.show
 
 /** As much of a sentence as is wanted to put it back. */
 const SENTENCE = 160;
-/** What the last version says in other words of those a person typed. */
-function anew<R>(c: Change, last: Last<R>): string[] {
+/** What the last version has in place of what a person typed, that is not what was there before: other words, or another figure. */
+function changedOn<R>(c: Change, last: Last<R>): { readonly how: "anew" | "figure"; readonly seen: string }[] {
   if (c.k === "part" && c.now !== null) {
     const part = c.now;
-    return part.lines.flatMap((now) => anew({ k: "line", part, was: null, now, after: null }, last));
+    return part.lines.flatMap((now) => changedOn({ k: "line", part, was: null, now, after: null }, last));
+  }
+  if (c.k === "column") {
+    const { how, cells } = columnIn(c, last);
+    return how === "changed" ? cells.flatMap((x) => changedOn(x, last)) : [];
   }
   if ((c.k !== "line" && c.k !== "cell") || c.now === null) return [];
   const pairs = last.pairs(c.part);
   if (c.k === "line") {
     const is = pairs?.to.get(c.now);
-    if (is === undefined || last.holds(c.now.text) || pairs?.isSame?.(c.now) === true) return [];
-    return fateOf(is.text, c.was?.text ?? "", c.now.text) === "anew" ? [`"${cut(c.now.said, SENTENCE)}" is now "${cut(is.said, SENTENCE)}"`] : [];
+    if (is === undefined || last.holds(c.now.text) || pairs?.isSame?.(c.now) === true || (c.was !== null && last.holds(c.was.text))) return [];
+    const how = fateOf(is.text, c.was?.text ?? "", c.now.text);
+    return how === "anew" || how === "figure" ? [{ how, seen: `"${cut(c.now.said, SENTENCE)}" is now "${cut(is.said, SENTENCE)}"` }] : [];
   }
   const is = pairs?.to.get(c.row)?.cells?.get(pairs.column(c.col) ?? -1);
-  if (is === undefined || is.key === c.now.key || is.shown === c.now.shown || !isWords(is) || !isWords(c.now)) return [];
-  return fateOf(is.shown, c.was?.shown ?? "", c.now.shown) === "anew" ? [`${cellName(c.row, c.col, c.now.at)}: ${shows(c.now)} is now ${shows(is)}`] : [];
+  if (is === undefined || is.key === "" || is.key === c.now.key || is.key === c.was?.key || is.shown === c.now.shown || sameShape(is, c.now)) return [];
+  const how = isWords(is) && isWords(c.now) ? fateOf(is.shown, c.was?.shown ?? "", c.now.shown) : "figure";
+  const name = cellName(c.row, c.col, c.now.at);
+  return how === "stands" ? [] : [how === "anew" ? { how, seen: `${name}: ${shows(c.now)} is now ${shows(is)}` } : { how: "figure", seen: `${name}: ${shows(c.now)} is ${shows(is)} now` }];
 }
 /** The words a change took and brought, or both lines whole where they are short. */
 function apart(was: string, now: string): readonly [string, string] {
@@ -472,11 +486,12 @@ const NAMED = 5;
 
 const someOf = (texts: readonly string[]): string => `${texts.slice(0, NAMED).join("; ")}${texts.length > NAMED ? `; and ${texts.length - NAMED} more` : ""}`;
 
+const NO_MORE = "the person changed this after your last turn, and the file has it no more: ";
 /** Losses of one part in one finding, under a key of `sort`. */
 function saidOf(sort: string, at: string, texts: readonly string[], places: readonly string[]): Finding {
   return {
     ...{ key: `${BY_HAND}${sort}`, at, rank: 1, places },
-    seen: `the person changed this after your last turn, and the file has it no more: ${someOf(texts)}`,
+    seen: `${NO_MORE}${someOf(texts)}`,
     fix: PUT_BACK,
   };
 }
@@ -491,6 +506,11 @@ export const UNNAMED_LOST: Finding = {
 /** What a finding's key starts with where the person's words were only put in other ones, as they may have asked. */
 const ANEW = `${BY_HAND}anew `;
 export const isAnew = ({ key }: Pick<Finding, "key">): boolean => key.startsWith(ANEW);
+/** And where something else stands that is not what was there before: the request may have asked for it. */
+const FIGURE = "figure ";
+export const isOther = ({ key }: Pick<Finding, "key">): boolean => key.startsWith(`${BY_HAND}${FIGURE}`);
+/** Such a finding as it is said of a turn that is over. */
+export const asOver = (f: Finding): Finding => (isOther(f) ? { ...f, seen: f.seen.replace(NO_MORE, ""), fix: "Put theirs back, unless they asked to change it" } : f);
 
 /** What a person changed by hand from `a` to `b` that `c` has not, a finding a part, and one a kind for its things that are no line; and what it says in other words. */
 export function lostByHand<R>(kind: Lines<R>, a: R, b: R, c: R): Finding[] {
@@ -513,12 +533,12 @@ export function lostByHand<R>(kind: Lines<R>, a: R, b: R, c: R): Finding[] {
   // A note whose words stand in the text now is not lost, nor is one said to be that stood on a part named whole.
   const alone = things.filter((t) => isPutIn(t) && !whole.has(t.home) && !(isNote(t) && t.words !== "" && last.holds(t.words.replace(/\s+/gu, " ").trim())));
   const also = placesOfLines(things, all, whole);
-  const reworded = Map.groupBy(made.all.flatMap((c) => anew(c, last).map((seen) => ({ at: c.k === "part" ? (c.now?.name ?? "") : "part" in c ? c.part.name : "", seen, places: placesOf(c) }))), (x) => x.at);
+  const changed = made.all.flatMap((c) => changedOn(c, last).map((x) => ({ ...x, at: c.k === "part" ? (c.now?.name ?? "") : "part" in c ? c.part.name : "", places: placesOf(c) })));
+  const each = (how: "anew" | "figure"): [string, string[], string[]][] =>
+    [...Map.groupBy(changed.filter((x) => x.how === how), (x) => x.at)].map(([at, xs]) => [at, [...new Set(xs.map((x) => x.seen))], xs.flatMap((x) => x.places)]);
   return [
-    ...[...reworded].map(([at, each]): Finding => {
-      const texts = [...new Set(each.map((x) => x.seen))];
-      return { ...{ key: `${ANEW}${at} ${texts.join("|")}`, at, rank: 1, places: each.flatMap((x) => x.places) }, seen: someOf(texts), fix: "Put their words back, unless they asked for other ones" };
-    }),
+    ...each("anew").map(([at, texts, places]): Finding => ({ ...{ key: `${ANEW}${at} ${texts.join("|")}`, at, rank: 1, places }, seen: someOf(texts), fix: "Put their words back, unless they asked for other ones" })),
+    ...each("figure").map(([at, texts, places]) => saidOf(`${FIGURE}${at} ${texts.join("|")}`, at, texts, places)),
     ...[...Map.groupBy(all, (x) => x.at)].map(([at, each], k) => {
       const texts = [...new Set(each.map((x) => x.seen))];
       return saidOf(`${at} ${texts.join("|")}`, at, texts, [...each.flatMap((x) => x.places), ...(k === 0 ? also : [])]);

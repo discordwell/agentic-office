@@ -25,20 +25,28 @@ const stems = (words: readonly string[]): string[] => words.filter((t) => t.leng
 /** Letters of a word that counts by itself. */
 const WHOLE = 3;
 
+/** "stands", "anew" in other words, with another "figure" in its place, or "lost". */
+export type Fate = "stands" | "anew" | "figure" | "lost";
+
 /**
- * What a text has of a change by hand from `was` to `now`: "stands" where it has each figure and nearly all the words
- * that this brought, "anew" where it says it in other words, and "lost" where a figure is not there or nothing says it.
+ * What a text has of a change by hand from `was` to `now`: it "stands" where the text has each figure and nearly all the
+ * words that this brought; the text says it "anew" in other words, or with another "figure" that is not the one there
+ * was; and it is "lost" where what it took out is back, or nothing says it.
  */
-export function fateOf(text: string, was: string, now: string): "stands" | "anew" | "lost" {
+export function fateOf(text: string, was: string, now: string): Fate {
   const [has, a, b] = [tokens(text), tokens(was), tokens(now)];
   const [brought, taken] = [less(b, a), less(a, b)];
   const missing = less(brought, has);
-  const back = taken.length - less(taken, less(has, less(b, brought))).length;
-  if (missing.some(isFigure)) return "lost";
+  const own = less(has, less(b, brought));
+  const back = taken.length - less(taken, own).length;
   if (brought.length === 0) return back <= taken.length * HALF ? "stands" : "lost";
+  const isFigureGone = missing.some(isFigure);
   const words = missing.filter((t) => t.length >= WHOLE).length;
-  if (missing.length <= brought.length * HALF) return words < SOME || words <= brought.length * QUARTER ? "stands" : "anew";
-  const [theirs, there] = [stems(brought), stems(less(has, a))];
+  if (!isFigureGone && missing.length <= brought.length * HALF) return words < SOME || words <= brought.length * QUARTER ? "stands" : "anew";
+  // Of a sentence in which only a figure was changed, the words around it tell that it is the same.
+  const isSame = isFigureGone ? less(taken.filter(isFigure), own).length === taken.filter(isFigure).length && less(own, brought).some(isFigure) : true;
+  const [theirs, there] = isFigureGone ? [stems(b), stems(has)] : [stems(brought), stems(less(has, a))];
   const kept = theirs.length - less(theirs, there).length;
-  return kept > 0 && kept >= Math.min(theirs.length, there.length) * THIRD ? "anew" : "lost";
+  if (!isSame || kept === 0 || kept < Math.min(theirs.length, there.length) * THIRD) return "lost";
+  return isFigureGone ? "figure" : "anew";
 }

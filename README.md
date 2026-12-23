@@ -91,15 +91,16 @@ ends that changed a document, tell Claude at a request what you changed since it
 took out of that. A turn goes on for a sure fault: a file its program does not open, an error where a value belongs, a
 number its own rows no longer make, a change of yours taken out, or one you made while the turn was at work that is
 missing from a second file it made. What else the check finds stands beside your next request, and so do words of yours
-that the work put in other ones. It is looked for once the turn is over, so you do not wait for it, by a process that
-ends with the session at the latest. A small model's turn waits for all of it, and goes on for that too, but not for
-words put in other ones. For all this the hooks copy documents at each request and each turn's end into `ao`'s own folder
-on your machine, readable by you alone: those in the folder Claude works in or named by path in your request, at most 100
-a time (named, changed by the last turn or written last), 10 over 5 MB, none over 50 MB. Once a session ended, its copies stay until three days after its last turn, for the last
-ten sessions. Older ones, and those of a turn broken off, go at the latest when another session gets a request or ends.
-`AO_COPIES=no` makes none. The pages `ao look` drew beside a document that is not open go as the turn ends, unless
-Claude's reply names them. A turn also does not end while an `ao` save runs on a document the session opened, saved or
-undid, nor, once, while such a document's folder holds edits no save took.
+that the work put in other ones and figures it set to a third one, as you may have asked for that. It is looked for once
+the turn is over, so you do not wait for it, by a process that ends with the session at the latest. A small model's turn
+waits for all of it, and goes on for that too, but not for words put in other ones. For all this the hooks copy
+documents at each request and each turn's end into `ao`'s own folder on your machine, readable by you alone: those in
+the folder Claude works in or named by path in your request, at most 100 a time (named, changed by the last turn or
+written last), 10 over 5 MB, none over 50 MB. Once a session ended, its copies stay until three days after its last
+turn, for the last ten sessions. Older ones, and those of a turn broken off, go at the latest when another session gets
+a request or ends. `AO_COPIES=no` makes none. The pages `ao look` drew beside a document that is not open go as the turn
+ends, unless Claude's reply names them. A turn also does not end while an `ao` save runs on a document the session
+opened, saved or undid, nor, once, while such a document's folder holds edits no save took.
 
 The hooks download nothing: where `ao` is not there yet, Claude is asked to run `ao check`, and that command fetches
 it. The first time it runs, the plugin's launcher (`plugin/skills/office/scripts/ao`) downloads the executable for the

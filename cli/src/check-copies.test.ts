@@ -552,15 +552,36 @@ describe("a turn whose session names its model", () => {
       expect(stopOf(model)).toEqual(QUIET);
       const [head, line, at, ...more] = request("Thanks. And the hedges?").text.split("\n");
       expect([head, line, more]).toEqual([
-        '"Lettings.docx": words that the person had typed there by hand, your last turn put in other ones:',
+        '"Lettings.docx": of what the person had typed there by hand, your last turn changed this:',
         '- the text: "Please shut the lower gate before the sheep come down." is now "The lower gate is to be closed before the sheep arrive.". Put their words back, unless they asked for other ones.',
         [],
       ]);
-      expect(readFileSync(/^The file with their words is (.*)\.$/u.exec(at ?? "")?.[1] ?? "").equals(theirs)).toBe(true);
+      expect(readFileSync(/^The file as they left it is (.*)\.$/u.exec(at ?? "")?.[1] ?? "").equals(theirs)).toBe(true);
       write(file, FIRST + DOGS + DOGS + anew + RENTS + LAST);
       expect(stopOf(model)).toEqual(QUIET);
       expect(request("Good.")).toEqual(QUIET);
       write(file, FIRST + RENTS + LAST);
+    }
+  }, SLOW);
+
+  it("ends for a larger one, and is held for a small one, where another figure stands than the person's and than the one before", () => {
+    const at = (rent: number): string => FIRST + RENTS.replace("240", String(rent)) + LAST;
+    for (const [model, by, theirs, asked] of [[LARGE, 250, 265, 270], ["claude-haiku-9", 280, 295, 300]] as const) {
+      request();
+      write(file, at(by) + DOGS);
+      expect(stopOf(model)).toEqual(QUIET);
+      write(file, at(theirs) + DOGS);
+      request("Dogs are not wanted. And the rent goes to another figure.");
+      write(file, at(asked));
+      const held = stopOf(model);
+      if (model === LARGE) {
+        expect(held).toEqual(QUIET);
+        expect(request("Thanks.").text.split("\n").slice(0, 2)).toEqual([
+          '"Lettings.docx": of what the person had typed there by hand, your last turn changed this:',
+          expect.stringMatching(/^- .*"North", Rent: 265 is 270 now\. Put theirs back, unless they asked to change it\.$/u),
+        ]);
+        expect(stopOf(model)).toEqual(QUIET);
+      } else expect(held.text).toMatch(/^"Lettings\.docx" against the file as the person left it:\n- .*"North", Rent: 295 is 300 now\. Put it back, unless this request asked to change it\./u);
     }
   }, SLOW);
 
