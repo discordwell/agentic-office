@@ -47,7 +47,8 @@ function peopleOn(s: SheetModel): string[] {
 const allOn = (s: SheetModel): string[] => s.cells.rowNumbers().flatMap((r) => s.cells.row(r).map((c) => textOf(c).trim()));
 
 /** The words of the old workbook that somebody may mind: people's, and those of a sheet that the new one has not. */
-export function privateWords(was: WorkbookModel, now: WorkbookModel): Set<string> {
+export function privateWords(was: WorkbookModel, now: WorkbookModel): { readonly people: ReadonlySet<string>; readonly sheets: ReadonlySet<string> } {
   const stays = sheetsNow(was, now);
-  return new Set(was.sheets.flatMap((s) => (stays.has(s) ? peopleOn(s) : allOn(s))));
+  const [stay, gone] = [was.sheets.filter((s) => stays.has(s)), was.sheets.filter((s) => !stays.has(s))];
+  return { people: new Set(stay.flatMap(peopleOn)), sheets: new Set(gone.flatMap(allOn)) };
 }

@@ -81,3 +81,16 @@ it("says nothing of goods taken off a price list, and names a client and all tha
   const budget = ["Line", "Rooms", "Travel", "Reserve for the roof", "Overrun of last year"];
   expect(await inStrings(numbered(budget, [0, 1, 2]), numbered(budget, [0, 1, 2], [3, 4]))).toEqual(['- the file: "Reserve for the roof" and "Overrun of last year"']);
 });
+
+it("names all that a sheet held which is gone, words with figures too, however few they are, and each by its number", async () => {
+  const staff = ["Post", "Family worker (24,300 a year)", "Tutor, 7 months", "020 7946 0018", ...Array.from({ length: 30 }, (_, k) => `Post ${k + 1} of the north yard`)];
+  const strings = ["Line", "Rooms", "Travel", ...staff];
+  const told = async (now: BookSpec, was: BookSpec): Promise<string> => {
+    const { text } = await runAo(["check", written("Now.xlsx", bookBytes(now)), "--against", written("Was.xlsx", bookBytes(was))], { PATH: "" });
+    return text.split("\n").find((l) => l.includes("still in its list of strings")) ?? "";
+  };
+  const was = numbered(strings, [0, 1, 2], staff.map((_, k) => k + 3));
+  expect(await told(numbered(strings, [0, 1, 2]), was)).toMatch(/^- the file: "Post", "Family worker \(24,300 a year\)", "Tutor, 7 months" and 31 more are in no cell now.* number 3 to 36 counted from 0,/u);
+  const few = [...strings.slice(0, 5), "Paper", "Ink", "Glue", "Post box"];
+  expect(await told({ ...numbered(few, [0, 1, 2, 5, 6, 7, 8]) }, was)).toMatch(/^- the file: "Family worker \(24,300 a year\)" is in no cell now.* number 4 counted from 0,/u);
+});

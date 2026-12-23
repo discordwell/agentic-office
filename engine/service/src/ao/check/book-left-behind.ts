@@ -3,7 +3,8 @@
 // of a column's names. Excel shows none of the first three, and anybody who gets the file can read them. Certain, since
 // a cell of the old file showed the name and no cell of the new one does. Said of people and of a sheet that went as a
 // whole (book-private.ts): nobody minds that a product that left the list is still in a store. Figures, dates and words
-// with figures in them are not looked for: a value that another took the place of is there until Excel refreshes it.
+// with figures in them are looked for only where their sheet went: a value that another took the place of is there until
+// Excel refreshes it.
 import type { OpenDocument } from "@agentic-office/contracts";
 import { formatA1, type PartName } from "@agentic-office/types";
 import { packageParts, partXml } from "../../core/index.ts";
@@ -17,6 +18,8 @@ import { propertiesRenamed } from "./properties-renamed.ts";
 import { cut, some, type Finding } from "./things.ts";
 
 const NAME = /\p{L}{3}/u;
+/** Shorter than this a word tells nothing. */
+const SHORT = 3;
 const isName = (t: string): boolean => NAME.test(t) && !/\d/u.test(t);
 
 const wordsOf = (c: CellModel): string => textOf(c).trim();
@@ -40,13 +43,17 @@ interface Gone {
   readonly of: (held: Iterable<string>) => string[];
   /** How many names the new cells hold that the old ones did not. */
   readonly fresh: number;
+  /** Whether a word stood on a sheet that went as a whole. */
+  readonly withSheet: (t: string) => boolean;
 }
 
 function goneFrom(was: WorkbookModel, now: WorkbookModel): Gone {
   const [had, has] = [wordsIn(was), wordsIn(now)];
-  const [all, minded] = [[...has].join("\n").toLowerCase(), privateWords(was, now)];
+  const [all, { people, sheets }] = [[...has].join("\n").toLowerCase(), privateWords(was, now)];
+  const minded = (t: string): boolean => (isName(t) && people.has(t)) || (t.length >= SHORT && sheets.has(t));
   return {
-    of: (held) => [...new Set([...held].map((t) => t.trim()))].filter((t) => isName(t) && had.has(t) && minded.has(t) && !has.has(t) && !all.includes(t.toLowerCase())),
+    withSheet: (t) => sheets.has(t),
+    of: (held) => [...new Set([...held].map((t) => t.trim()))].filter((t) => minded(t) && had.has(t) && !has.has(t) && !all.includes(t.toLowerCase())),
     fresh: [...has].filter((t) => isName(t) && !had.has(t)).length,
   };
 }
@@ -106,19 +113,30 @@ function linksLeft(now: BookRead, gone: Gone): Finding[] {
       ];
 }
 
+/** Numbers in their order, those one after another by their ends: "4, 7 to 12". */
+function runsOf(numbers: readonly number[]): string {
+  const runs: [number, number][] = [];
+  for (const n of numbers) {
+    const last = runs.at(-1);
+    if (last !== undefined && last[1] === n - 1) last[1] = n;
+    else runs.push([n, n]);
+  }
+  return runs.map(([a, b]) => (a === b ? `${a}` : `${a} to ${b}`)).join(", ");
+}
+
 function stringsLeft(now: BookRead, gone: Gone): Finding[] {
   const [part] = partsNamed(now.doc, /\/sharedStrings\.xml$/iu);
   const held = part === undefined ? [] : valuesIn(now.doc, part, "si", true);
   const names = gone.of(held);
   // Another label took the place of each: a month's, in a workbook carried forward.
-  if (names.length <= gone.fresh) return [];
+  if (names.length <= gone.fresh && !names.some(gone.withSheet)) return [];
   const places = held.flatMap((t, k) => (names.includes(t.trim()) ? [k] : []));
   return [
     {
       key: "left behind strings",
       at: "the file",
       seen: `${quoted(names)} ${names.length === 1 ? "is" : "are"} in no cell now, and still in its list of strings, ${part?.slice(1) ?? ""}: Excel does not show ${them(names)}, but anybody who gets the file can read ${them(names)}`,
-      fix: `Empty ${places.length === 1 ? "the <si>" : "each <si>"} that holds ${them(names)}, number ${places.slice(0, 12).join(", ")}${places.length > 12 ? " …" : ""} counted from 0, and leave the element itself, as the cells find their words by that number`,
+      fix: `Empty ${places.length === 1 ? "the <si>" : "each <si>"} that holds ${them(names)}, number ${runsOf(places)} counted from 0, and leave the element itself, as the cells find their words by that number`,
       rank: 2,
     },
   ];
