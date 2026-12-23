@@ -1,5 +1,6 @@
 // ao check on a form whose boxes do not show their answers whole: more lines than the box has room for at the field's
 // size, and a look that was drawn from a part of the value, as in a field of one cell a letter.
+import { readFileSync } from "node:fs";
 import { afterEach, expect, it } from "vitest";
 import { runAo } from "./cli.ts";
 import { words } from "./testing/drawn-pdf.ts";
@@ -26,6 +27,12 @@ function form(name: string, answer: string, flags: string, high: number, look: s
   );
 }
 const inLines = (high: number): string => form("Faults", TURNS.join("\\n"), "/Ff 4096", high, TURNS.map((t, k) => `BT /F 10 Tf 2 ${high - 12 - 12 * k} Td (${t}) Tj ET`).join("\n"));
+/** The same turns in letters of six points, the field's size too. */
+function inSmall(high: number): string {
+  const file = form("Faults", TURNS.join("\\n"), "/Ff 4096", high, TURNS.map((t, k) => `BT /F 6 Tf 2 ${high - 7.2 * (k + 1)} Td (${t}) Tj ET`).join("\n"));
+  // As many bytes as before, as the file counts them.
+  return written("Report.pdf", Buffer.from(readFileSync(file, "latin1").replace("/DA (/F 10 Tf", "/DA (/F 06 Tf"), "latin1"));
+}
 const cells = (drawn: string, wide = 20): string => form("Account number", "4021977338", "/Ff 16777216 /MaxLen 10", 18, [...drawn].map((c, k) => `BT /F 10 Tf ${7 + wide * k} 5 Td (${c}) Tj ET`).join("\n"));
 
 const findings = async (file: string): Promise<string[]> => (await runAo(["check", file], { PATH: "" })).text.split("\n").filter((l) => l.startsWith("- "));
@@ -35,6 +42,13 @@ it("names an answer of more lines than its box has room for, with the size at wh
     '- the form: the box of "Faults" has no room for all of its answer: it stops at "…of the quay are loose". Let the box take all the room printed for it, or set its letters at 7 pt in /DA, and draw the look (/AP) anew at that size.',
   ]);
   expect(await findings(inLines(64))).toEqual([]);
+});
+
+it("gives no size for letters where only ones too small to read stand in the box", async () => {
+  for (const high of [30, 31, 32, 33])
+    expect(await findings(inSmall(high)), `${high}`).toEqual([
+      expect.stringMatching(/^- the form: the box of "Faults" has no room .* Let the box take all the room printed for it, or carry the answer on on a page of its own and say so in the box\.$/u),
+    ]);
 });
 
 it("names an answer whose look begins left of its box, if the box has room for it", async () => {

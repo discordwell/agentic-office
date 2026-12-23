@@ -80,7 +80,7 @@ function inPreview(doc: ObjectDoc, f: FieldModel, w: WidgetModel, answer: string
   const { box } = frame(w);
   const size = pdfkitSize(w.look.size);
   const at = (s: number): { readonly shown: string; readonly cut: string } => pdfkitShows(font, box, answer, s, true);
-  let fits: number | null = size - 1;
+  let fits: number | null = size > LEAST ? size - 1 : null;
   while (fits !== null && letters(at(fits).cut) !== "") fits = fits > LEAST ? fits - 1 : null;
   return { ...at(size), fits };
 }
