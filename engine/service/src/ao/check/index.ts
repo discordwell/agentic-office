@@ -25,7 +25,7 @@ export { facesApart, familiesOf, putIn, type PutIn, type WordLook } from "./pdf-
 export { secondLayer, type SecondLayer } from "./pdf-second-layer.ts";
 export { signsLostInPrint, signsLostOn, ticksLostAnew } from "./pdf-signs.ts";
 export { lessTold } from "./put-in-lost.ts";
-export { cutAnswers, type CutAnswer } from "./pdf-cut.ts";
+export { cutAnswers, LEAST_READ, type CutAnswer } from "./pdf-cut.ts";
 export { holesIn, type Hole } from "./pdf-holes.ts";
 export { linesThrough, type Crossed } from "./pdf-lines-through.ts";
 export { newPages, type HeadSet, type Margin, type NewPage, type PageSet } from "./pdf-page-set.ts";

@@ -1,5 +1,6 @@
 // ao check on a filled form whose field cuts an answer off at its end: named with what its box has room for, several
-// lines of the same letters where it is high enough, and smaller letters where it holds one line.
+// lines of the same letters where it is high enough, smaller letters where it holds one line, and more room or a page of
+// its own where only letters too small to read would show it.
 import { afterEach, expect, it } from "vitest";
 import { runAo } from "./cli.ts";
 import { words } from "./testing/drawn-pdf.ts";
@@ -9,6 +10,8 @@ import { pdfBytes, stream } from "./testing/pdf-bytes.ts";
 afterEach(removeCopies);
 
 const LONG = "Moor at the north quay after four and ask for the harbour hand";
+/** Shows whole on one line of 150 points in letters of 7. */
+const SHORTER = "Moor at the north quay after four and ask";
 
 interface Field {
   readonly name: string;
@@ -56,13 +59,19 @@ it("lets a cut answer run on several lines at its size where the box is high eno
 });
 
 it("asks for smaller letters only where the box is one line high, or holds too few lines", async () => {
-  expect(await findings(form({ name: "Remarks", high: 16, answer: LONG }))).toEqual([`${CUT} "Remarks". Let it stand in smaller letters, as its box is one line high.`]);
+  expect(await findings(form({ name: "Remarks", high: 16, answer: SHORTER }))).toEqual([`${CUT} "Remarks". Let it stand in smaller letters, as its box is one line high.`]);
   const [few] = await findings(form({ name: "Remarks", high: 30, answer: `${LONG} or for the warden` }));
   expect(few).toContain("Let it run on several lines, in letters small enough for them (");
 });
 
+it("asks for the printed room or a page of its own where a text would show whole in letters under six points only", async () => {
+  const page = "Let it have all the room printed for it, or carry it on on a page of its own and say so in the box: in this box only letters under 6 points show it whole.";
+  expect(await findings(form({ name: "Remarks", high: 16, answer: LONG }))).toEqual([`${CUT} "Remarks". ${page}`]);
+  expect(await findings(form({ name: "Remarks", high: 30, answer: [LONG, LONG, LONG, LONG].join(" and ") }))).toEqual([`${CUT} "Remarks". ${page}`]);
+});
+
 it("tells the boxes of several cut answers apart, and says nothing of one that shows whole", async () => {
-  const [said, ...more] = await findings(form({ name: "Remarks", high: 52, answer: LONG }, { name: "Skipper", high: 16, answer: LONG }, { name: "Boat", high: 16, answer: "Tern" }));
+  const [said, ...more] = await findings(form({ name: "Remarks", high: 52, answer: LONG }, { name: "Skipper", high: 16, answer: SHORTER }, { name: "Boat", high: 16, answer: "Tern" }));
   expect(more).toEqual([]);
   expect(said).toContain('2 answers are cut off at the end of their fields ("Remarks" and "Skipper")');
   expect(said).toContain('Let "Remarks" run on several lines in letters of this size, as its box is high enough (a field runs on several lines once its multiline flag is set, 4096 in /Ff); "Skipper" stand in smaller letters, as its box is one line high.');
@@ -71,8 +80,8 @@ it("tells the boxes of several cut answers apart, and says nothing of one that s
 
 it("asks for a wider box where only letters that nobody reads would show the answer whole", async () => {
   expect(await findings(form({ name: "Day of the visit", high: 16, wide: 22, answer: "04/08/2026" }))).toEqual([
-    '- the form: the end of "04/08/2026" is cut off in its field "Day of the visit". Let it have a wider box (/Rect), as far as the room printed for it goes: in this one only letters under 5 points show it whole.',
+    '- the form: the end of "04/08/2026" is cut off in its field "Day of the visit". Let it have a wider box (/Re\u0063t), as far as the room printed for it goes: in this one only letters under 6 points show it whole.',
   ]);
   const [both] = await findings(form({ name: "Day of the visit", high: 16, wide: 22, answer: "04/08/2026" }, { name: "Next visit", high: 16, wide: 22, answer: "11/08/2026" }));
-  expect(both).toContain('Let "Day of the visit" and "Next visit" have wider boxes (/Rect), as far as the room printed for them goes: in these only letters under 5 points show them whole.');
+  expect(both).toContain('Let "Day of the visit" and "Next visit" have wider boxes (/Re\u0063t), as far as the room printed for them goes: in these only letters under 6 points show them whole.');
 });

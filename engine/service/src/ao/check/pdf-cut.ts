@@ -26,7 +26,7 @@ export interface CutAnswer {
 const SEEN = 0.6;
 const CAPITAL = 0.7;
 /** The least size an answer reads at. */
-const LEAST = 6;
+export const LEAST_READ = 6;
 /** Fewer letters than this lost at an edge may be the measure's own slip. */
 const LOST = 2;
 
@@ -80,8 +80,8 @@ function inPreview(doc: ObjectDoc, f: FieldModel, w: WidgetModel, answer: string
   const { box } = frame(w);
   const size = pdfkitSize(w.look.size);
   const at = (s: number): { readonly shown: string; readonly cut: string } => pdfkitShows(font, box, answer, s, true);
-  let fits: number | null = size > LEAST ? size - 1 : null;
-  while (fits !== null && letters(at(fits).cut) !== "") fits = fits > LEAST ? fits - 1 : null;
+  let fits: number | null = size > LEAST_READ ? size - 1 : null;
+  while (fits !== null && letters(at(fits).cut) !== "") fits = fits > LEAST_READ ? fits - 1 : null;
   return { ...at(size), fits };
 }
 
