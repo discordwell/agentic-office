@@ -94,17 +94,21 @@ function lostRedrawn({ doc, model }: PdfRead): Lost[] {
   });
 }
 
+/** So many names of buttons are all named; of more, two stand for the others. */
+const NAMES = 4;
+
 /** The groups whose answer some viewers leave out, in one line. */
 function redrawn(lost: readonly Lost[]): Finding[] {
   if (lost.length === 0) return [];
   const one = lost.length === 1;
-  const names = [...new Set(lost.map((l) => `/${written(l.state)}`))].slice(0, 2).join(" or ");
+  const names = [...new Set(lost.map((l) => `/${written(l.state)}`))];
+  const here = names.length > NAMES ? `as ${names.slice(0, 2).join(" or ")}` : `here ${names.join(" or ")}`;
   return [
     {
       key: `ticks redrawn ${lost.map((l) => `${l.field.fullName} ${l.state}`).join("|")}`,
       at: "the form",
       seen: `${one ? "the answer to" : `${lost.length} answers,`} ${some(lost.map((l) => quoted(fieldName(l.field))))}${one ? " shows" : ", show"} no dot in some viewers, those built on Poppler among them`,
-      fix: `Set the value (/V) of ${one ? "the group" : "each group"} to the name of its ticked button, here ${names}, as a PDF name and not as a text string`,
+      fix: `Set the value (/V) of ${one ? "the group" : "each group"} to the name of its ticked button, ${here}, as a PDF name and not as a text string`,
       rank: 1,
     },
   ];

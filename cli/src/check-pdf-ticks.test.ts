@@ -99,6 +99,24 @@ describe("ao check on the ticks of a PDF's form", () => {
     expect(await findings(empty)).toEqual([]);
   });
 
+  it("names every button that such groups have ticked, or says that the names are examples", async () => {
+    const asked = (names: readonly string[]): Uint8Array => {
+      const at = (k: number): number => 8 + 2 * k;
+      return pdfBytes([
+        `<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [${names.map((_, k) => `${at(k)} 0 R`).join(" ")}] /NeedAppearances true >> >>`,
+        "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+        ...page(line(700, "Which days suit you"), names.map((_, k) => `${at(k) + 1} 0 R`).join(" ")),
+        ...LOOKS,
+        ...names.flatMap((name, k) => [
+          `<< /FT /Btn /Ff 49152 /T (week${k}) /TU (Week ${k + 1}) /V (${name}) /Kids [${at(k) + 1} 0 R] >>`,
+          `<< /Sub#74ype /Widget /P 3 0 R /Parent ${at(k)} 0 R /F 4 /Re#63t [72 ${698 - 30 * k} 84 ${710 - 30 * k}] /AP << /N << /${name} 6 0 R /Off 7 0 R >> >> /AS /${name} >>`,
+        ]),
+      ]);
+    };
+    expect(await findings(asked(["sat", "sun", "none"]))).toEqual([expect.stringContaining("the name of its ticked button, here /sat or /sun or /none, as a PDF name")]);
+    expect(await findings(asked(["sat", "sun", "mon", "tue", "none"]))).toEqual([expect.stringContaining("the name of its ticked button, as /sat or /sun, as a PDF name")]);
+  });
+
   it("names a group whose answer is none of its buttons", async () => {
     expect(await findings(days("/V /mon", "Off", "Off"), days("/V /Off", "Off", "Off"))).toEqual([
       `- the form: "Day" holds a tick, and its box shows none in many viewers. Set the value (/V) and the box's state (/AS) both to the name of the box's own drawing of a tick, here /sat, /sun.`,
