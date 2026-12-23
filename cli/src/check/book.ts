@@ -24,6 +24,7 @@ import { columnsOnce } from "./book-once.ts";
 import { oneCells, takesOneCell } from "./book-one-cell.ts";
 import { unprefixed } from "./book-prefix.ts";
 import { unreadFormulas } from "./book-unread.ts";
+import { unreadRules } from "./book-unread-rules.ts";
 import { plainNumbers } from "./book-number-form.ts";
 import { printed } from "./book-print.ts";
 import { programWords } from "./book-program-words.ts";
@@ -69,7 +70,7 @@ const holdsFormulas = (m: WorkbookModel): boolean =>
 const plainAt = (f: Finding): Finding => ({ ...f, at: f.at.replace(/ \((?:book|charts|format|names)\.md\)/gu, "") });
 
 /** The finders in files of their own, a line each. */
-const FINDERS: readonly Finder<BookLook>[] = [notesSigned, unreadFormulas, unprefixed, circles, oneCells, shortSums, underTotal, endsAbove, oddFormulas, errorWords, unstyled, strayFaces, textFigures, rawDays, plainNumbers, bareRows, programWords, cutSince, lowRows, edgesOver, printed];
+const FINDERS: readonly Finder<BookLook>[] = [notesSigned, unreadFormulas, unreadRules, unprefixed, circles, oneCells, shortSums, underTotal, endsAbove, oddFormulas, errorWords, unstyled, strayFaces, textFigures, rawDays, plainNumbers, bareRows, programWords, cutSince, lowRows, edgesOver, printed];
 
 /** The parts of a workbook's check. `old`: the workbook as it was, null where none is known. */
 export function bookParts(old: Uint8Array | null, bytes: Uint8Array, env: NodeJS.ProcessEnv, limit: Limit, joined = false, names?: FileNames): Part[] {
