@@ -13,7 +13,7 @@ import { outrankedIn, type Outranked } from "./ranked.ts";
 import { standingIn, type Left, type Standing } from "./standing.ts";
 import { wrongSumsIn, type Wrong } from "./printed-sums.ts";
 import { unmadeIn, type Unmade } from "./products.ts";
-import { openIn, promptsLeft, standInsIn, type PromptLeft, type StandIn } from "./stand-ins.ts";
+import { openIn, promptsLeft, standInsIn, toFillIn, type PromptLeft, type StandIn } from "./stand-ins.ts";
 import { atCell, unsummedIn, type Unsummed } from "./sums.ts";
 
 export interface Untrue {
@@ -327,7 +327,8 @@ export function untrueIn(
   const changes = changesOf(before, after);
   const misnamed = names === undefined ? null : misnamedIn(before, after, names);
   // Of a workbook the whole rows: its places are the cells that held words before.
-  const { over = [], open = [] } = Object.groupBy(standInsIn(rows.before, rows.after), (s) => (openIn(s) === "" ? "over" : "open"));
+  const standIns = names !== undefined && toFillIn(names.now) ? [] : standInsIn(rows.before, rows.after);
+  const { over = [], open = [] } = Object.groupBy(standIns, (s) => (openIn(s) === "" ? "over" : "open"));
   const standing = standingIn(before, after, changes, unseen).flatMap((s): Standing[] => {
     const left = s.left.filter((l) => told?.has(l.place.at) !== true);
     return left.length === 0 ? [] : [{ ...s, left }];

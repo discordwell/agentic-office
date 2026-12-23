@@ -208,6 +208,10 @@ describe("ao check on a Word file against the file as it was", () => {
     const { text } = await ao("check", wordFile("Orchard.docx", OPENING + para("A 10% margin on the £400 total is £38.") + para("Signed: [Name]") + CLOSING));
     expect(text).toContain('10% margin on the £400 total makes £40, not £38. Put right the one that is wrong, or, if these figures were given so, leave them');
     expect(text).toContain('the text ("Signed: [Name]"): "[Name]" still stands there for the real words.');
+    // One to fill in, by its name, is to hold such words.
+    const blank = wordFile("Orchard - blank template.docx", OPENING + para("Signed: [Name]") + CLOSING);
+    expect((await ao("check", blank)).text).not.toContain("real words");
+    expect(await findings(blank, wordFile("Orchard.docx", OPENING + para("Signed: Isbet Rowe") + CLOSING))).not.toContainEqual(expect.stringContaining("real words"));
   });
 
   it("says nothing of a box to tick, which stands in the face that has the sign", async () => {

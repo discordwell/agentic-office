@@ -71,7 +71,7 @@ async function* checkedJoined(kind: FileKind, olds: readonly Old[], bytes: Uint8
 async function* checkedAgainst(kind: FileKind, olds: readonly Old[], { file, bytes }: { readonly file: string; readonly bytes: Uint8Array }, env: NodeJS.ProcessEnv, limit: Limit): AsyncGenerator<Done> {
   const [old] = olds;
   if (olds.length > 1) return yield* checkedJoined(kind, olds, bytes, env, limit);
-  const names = old === undefined ? undefined : { was: old.name, now: basename(file) };
+  const names = { was: old?.name ?? "", now: basename(file) };
   for await (const { part, found } of checked(kind, old?.bytes ?? null, bytes, env, limit, names)) yield { part, found: old?.source === true && found !== null ? againstSource(found) : found };
 }
 

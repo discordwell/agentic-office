@@ -114,6 +114,10 @@ export const openIn = (s: Pick<StandIn, "text">): string => /\b(?:tbc|tbd|tba)\b
 /** What one text holds that nobody means to leave. */
 export const leftIn = (text: string): string[] => found(text).flatMap((m) => (openIn({ text: m[0] }) === "" ? [m[0]] : []));
 
+/** Whether a file is one to fill in by its name, as "Risk review - blank template.docx" is: words that ask for others are what it is for. */
+export const toFillIn = (name: string): boolean =>
+  /(?<!\p{L})(?:templates?|blank|\p{L}*vorlage|muster|mod[eè]le|modelo|plantilla|modello|sjabloon|skabelon|szablon)(?!\p{L})/iu.test(name);
+
 /** Those `after` holds where `before` held none. */
 export function standInsIn(before: readonly Place[], after: readonly Place[]): StandIn[] {
   const now = standInsOf(after);
