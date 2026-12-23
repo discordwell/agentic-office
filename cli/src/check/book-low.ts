@@ -7,6 +7,7 @@ import { lowTexts, type LowText } from "@agentic-office/service/core/sheet-ops";
 import type { SheetModel, WorkbookModel } from "@agentic-office/service/core/sml";
 import { formatA1 } from "@agentic-office/types";
 import { cellsOn, listed } from "./book-places.ts";
+import { stripsOf } from "./book-strips.ts";
 import type { BookLook } from "./parts.ts";
 
 /** Heights named; past this many the rest are counted. */
@@ -42,7 +43,9 @@ export function lowRows({ was, now }: BookLook): Finding[] {
   return now.model.sheets.flatMap((sheet): Finding[] => {
     if (sheet.state !== "visible") return [];
     const had = hidden(was?.model ?? null, old.get(sheet));
-    const low = lowTexts(now.model, sheet).filter((l) => l.shown < (had.get(shownText(l.cell, now.model).shown) ?? Infinity));
+    // A row is made no higher for a text that is to be wider (book-strips.ts).
+    const narrow = new Set(stripsOf(now.model, sheet).map((s) => s.cell));
+    const low = lowTexts(now.model, sheet).filter((l) => !narrow.has(l.cell) && l.shown < (had.get(shownText(l.cell, now.model).shown) ?? Infinity));
     return [...Map.groupBy(low, (l) => l.unfitted).values()].flatMap((alike): Finding[] => {
       const [first] = alike;
       if (first === undefined) return [];
