@@ -14,26 +14,40 @@ import { limitOf, LIMIT_VAR, type Limit } from "../limit.ts";
 import { firstParts, type Parts } from "./apart.ts";
 import { AS_IT_CAME, copiesIn, copiesOf, keptIn, linesIn } from "./copy-of.ts";
 import { againstSource } from "./joined.ts";
-import { kindOf } from "./kinds.ts";
+import { isSmall, kindOf } from "./kinds.ts";
 import { keepFound, lessOwn } from "./own-made.ts";
 import { leftBeside } from "./left-beside.ts";
 import { Reader } from "./made-from.ts";
-import { PARTS, type Done } from "./parts.ts";
+import { PARTS, UNDRAWN, type Done } from "./parts.ts";
 import { findingLines } from "./say.ts";
 import type { Lost } from "./since-turn.ts";
-import { TurnEnd } from "./turn-end.ts";
+import { isSure, TurnEnd } from "./turn-end.ts";
 
 /** What the check may take of a turn's end, in seconds: a document, where AO_LIMIT_S sets nothing, and all of them, inside
  *  the 120 that plugin/hooks/hooks.json gives the hook; and the documents looked at. */
 const CHECK_S = 45;
 const TURN_S = 100;
 const FILES = 8;
+/** What a turn that sure faults alone hold waits for them, in seconds. */
+const SURE_S = 10;
 /** Documents looked at together: each is a process of its own. */
 const TOGETHER = 4;
 /** Documents that were there, whose own state a new one of their kind is weighed by. */
 const USUAL = 3;
 
 const SaidSchema = z.record(z.string(), z.strictObject({ version: z.string(), said: z.array(z.string()) }));
+
+/** What a turn's end leaves to be looked at once the turn is over (after-turn.ts), in the file `rest`. */
+export interface Rest {
+  /** The reply the turn ended on: what it tells the person is not said again. */
+  readonly reply: string;
+  /** Each document, with the places in it whose loss the turn was told of. */
+  readonly files: readonly { readonly file: string; readonly told: readonly string[] }[];
+}
+export const RestSchema: z.ZodType<Rest> = z.strictObject({
+  reply: z.string(),
+  files: z.array(z.strictObject({ file: z.string(), told: z.array(z.string()) })),
+});
 
 /** Whether a PDF is the print of an office file beside it, which is the one looked at. */
 const isPrint = (file: string): boolean =>
@@ -51,9 +65,9 @@ interface Looked {
 }
 const namesOf = (file: string): readonly string[] => PARTS[kindOf(file) ?? "docx"];
 
-/** The time a check that begins now has of the turn's end. */
-function oneOf(turn: Limit, env: NodeJS.ProcessEnv): Limit {
-  const { seconds } = limitOf({ [LIMIT_VAR]: env[LIMIT_VAR] ?? String(CHECK_S) });
+/** The time a check that begins now has of the turn's end, `most` seconds where AO_LIMIT_S sets nothing. */
+function oneOf(turn: Limit, env: NodeJS.ProcessEnv, most: number = CHECK_S): Limit {
+  const { seconds } = limitOf({ [LIMIT_VAR]: env[LIMIT_VAR] ?? String(most) });
   return limitOf({ [LIMIT_VAR]: String(Math.max(0.001, Math.min(seconds, turn.left() / 1000))) });
 }
 
@@ -97,25 +111,47 @@ function notLooked(name: string, { missed, olds }: Looked): string[] {
   return missed.length === 0 ? [] : [`The check did not come to its end. Not looked at: ${missed.join("; ")}. Run it yourself: ao check "${name}"${against}`];
 }
 
+/** What a first look at a document, with no page drawn, shows: a fault that holds any turn; nothing, in all that there is
+ *  to look at; or that there is more to look at. */
+async function firstLook(file: string, dir: string, kept: ReadonlyMap<string, string>, reader: Reader, env: NodeJS.ProcessEnv, turn: Limit): Promise<"wrong" | "right" | "open"> {
+  const from = await copiesIn(kept, file, reader);
+  keepFound(dir, file, from);
+  const isHere = [file, ...from.map((o) => o.path)].every(isSmall);
+  const { done } = await firstParts(file, from.length > 1 ? null : (from[0]?.path ?? null), UNDRAWN[kindOf(file) ?? "docx"], env, oneOf(turn, env, SURE_S), isHere);
+  const found = foundIn(done);
+  if (found.some(isSure)) return "wrong";
+  return found.length === 0 && done.length === namesOf(file).length && done.every((d) => d.found !== null) ? "right" : "open";
+}
+
 /** The documents of session `id`'s request that nobody has looked at as they are now, with what `end` is held for of each.
- *  `start`: performance.now() when the turn's end began. `told`: the places of each document whose loss is said already. */
+ *  `start`: performance.now() when the turn's end began. `told`: the places of each document whose loss is said already.
+ *  Where sure faults alone hold the turn, a document without one is left on a list, `rest`, for when it is over; of a turn
+ *  that is over, those of the list are looked at, which `told` names. */
 export async function copiesDue(id: string, reply: string, nameOf: (file: string) => string, env: NodeJS.ProcessEnv, start: number, end: TurnEnd = new TurnEnd(), told: Lost["places"] = new Map()): Promise<string[]> {
   const dir = copiesOf(id, env);
   if (dir === null) return [];
   const [record, left] = [join(dir, "said.json"), new Set(linesIn(join(dir, "left")))];
   const had = readJson(record, SaidSchema) ?? {};
   const files = linesIn(join(dir, "changed"))
-    .filter((f) => existsSync(f) && kindOf(f) !== null && !left.has(f) && had[f]?.version !== versionAt(f) && isOthers(f))
+    .filter((f) => (!end.isOver || told.has(f)) && existsSync(f) && kindOf(f) !== null && !left.has(f) && had[f]?.version !== versionAt(f) && isOthers(f))
     .slice(0, FILES);
   if (files.length === 0) return [];
   const [kept, reader, out, turn] = [keptIn(dir), new Reader(env), new Array<string>(), limitOf({ [LIMIT_VAR]: String(TURN_S) }, start)];
+  const rest: string[] = [];
+  const own = { ...env, CLAUDE_CODE_SESSION_ID: id };
   for (let i = 0; i < files.length; i += TOGETHER) {
     const looked = files.slice(i, i + TOGETHER).map(async (file): Promise<string[]> => {
+      const said = had[file]?.said ?? [];
+      const first = end.forAll || end.isOver ? "wrong" : await firstLook(file, dir, kept, reader, own, turn).catch(() => "open");
+      if (first !== "wrong") {
+        if (first === "right") had[file] = { version: versionAt(file), said };
+        else rest.push(file);
+        return [];
+      }
       // A check that fails says so once, and is not tried again on the same bytes.
-      const looked = await lookedAt(file, dir, kept, nameOf, reader, { ...env, CLAUDE_CODE_SESSION_ID: id }, turn).catch((): Looked => ({ found: [], missed: namesOf(file), olds: [] }));
+      const looked = await lookedAt(file, dir, kept, nameOf, reader, own, turn).catch((): Looked => ({ found: [], missed: namesOf(file), olds: [] }));
       const { missed, olds } = looked;
       const found = lessTold(looked.found, told.get(file) ?? new Set());
-      const said = had[file]?.said ?? [];
       const fresh = found.filter((f) => !said.includes(f.key) && !isTold(f, reply));
       had[file] = { version: versionAt(file), said: [...new Set([...said, ...found.map((f) => f.key)])] };
       if (!end.isHeldFor(file, fresh, missed.length > 0)) return [];
@@ -131,6 +167,7 @@ export async function copiesDue(id: string, reply: string, nameOf: (file: string
   }
   await reader.close();
   writeJson(record, had);
+  if (rest.length > 0) writeJson(join(dir, "rest"), { reply, files: rest.map((file) => ({ file, told: [...(told.get(file) ?? [])] })) } satisfies Rest);
   return out;
 }
 

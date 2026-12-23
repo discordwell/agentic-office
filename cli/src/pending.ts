@@ -4,11 +4,13 @@
 // pages of one it made that nobody looked at. The plugin's Stop hook (plugin/hooks/stop.sh) asks it, with the
 // session's id, before a turn ends. Another session's documents, and documents only ao run by hand touched, hold
 // nothing. The hook asks with --check, its own input on
-// standard input: then what ao check finds in the documents the request changed without ao is named too, once.
+// standard input: then what ao check finds in the documents the request changed without ao is named too, once. With
+// --rest it looks, for the same hook, at what a turn left to be looked at once it was over (check/after-turn.ts).
 import { existsSync } from "node:fs";
 import { isAbsolute, relative } from "node:path";
 import { pathsOf, readHost, type Paths } from "@agentic-office/host/state";
 import { z } from "zod";
+import { lookAfter } from "./check/after-turn.ts";
 import { copiesDue, leftDue } from "./check/copies.ts";
 import { changedSince, lostSince } from "./check/since-turn.ts";
 import { modelIn, TurnEnd } from "./check/turn-end.ts";
@@ -93,9 +95,9 @@ async function endingIn(): Promise<Ending> {
   }
 }
 
-/** What a session's documents are asked for: the saves that run alone, all that is due, that and ao check's findings, or
- *  what the person changed in them after the last turn. */
-export type Asked = "saving" | "due" | "check" | "changed";
+/** What a session's documents are asked for: the saves that run alone, all that is due, that and ao check's findings,
+ *  what the last turn left to be looked at after it, or what the person changed in them since. */
+export type Asked = "saving" | "due" | "check" | "rest" | "changed";
 
 /**
  * `session`: the Claude Code session asked about, null for none. "saving": name only the saves that run, as a stop does
@@ -114,6 +116,10 @@ export async function aoPending(
       text: "Nothing pending: ao pending names the documents of a Claude Code session (--session, else CLAUDE_CODE_SESSION_ID), and this command has none.",
     };
   if (asked === "changed") return { exit: 0, text: await changedSince(session, nameOf, env, start) };
+  if (asked === "rest") {
+    await lookAfter(session, nameOf, env, start);
+    return { exit: 0, text: "" };
+  }
   const lines: string[] = [];
   const ending = asked === "check" ? await endingIn() : null;
   const reply = ending?.reply ?? "";

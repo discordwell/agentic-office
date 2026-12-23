@@ -30,7 +30,10 @@ for d in "${AO_DATA:-}" "${cache:+$cache/agentic-office}" "${TMPDIR:-/tmp}/agent
       if names "$older" "$one/ended" || [ -z "$(find "$one/ended" -mmin -4320 2> /dev/null)" ]; then rm -rf "$one"; fi
     elif [ "$event" = SessionEnd ]; then
       undrawn "$one"
-      if [ -e "$one/ended" ]; then rm -f "$one/said.json" "$one/asked"; else rm -rf "$one"; fi
+      if [ -e "$one/ended" ]; then
+        rm -f "$one/said.json" "$one/asked"
+        [ ! -e "$one/rest" ] || mv -f "$one/rest" "$one/cut"
+      else rm -rf "$one"; fi
     else copies=$one; fi
   done
 done
@@ -47,6 +50,13 @@ if [ -z "$copies" ] || ! runs "$copies"; then
   done
   [ -n "$copies" ] || exit 0
 fi
+# What ao still looks at of the last turn is waited for, about as long as the turn's end would have taken with it. What the
+# session's end cut off begins again, and of a turn that was broken off nothing is looked at.
+[ -e "$copies/ended" ] || rm -f "$copies/rest" "$copies/cut"
+if [ -e "$copies/cut" ] && mv -f "$copies/cut" "$copies/rest"; then after; fi
+n=0
+while [ -e "$copies/rest" ] && [ "$n" -lt 80 ]; do sleep 0.1; n=$((n + 1)); done
+rm -f "$copies/rest"
 # Copies a hook that was cut off left are not whole.
 [ ! -e "$copies/busy" ] || rm -rf "$copies/was" "$copies/at" "$copies/left" "$copies/end" "$copies/ended"
 echo > "$copies/busy"

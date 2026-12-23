@@ -475,6 +475,45 @@ describe("a turn whose session names its model", () => {
     expect(request("Good.").text).not.toMatch(/ao check on|is gone/u);
   }, SLOW);
 
+  /** Whether a process of this test's own ao still runs, once it had a moment to end. */
+  const runsStill = (): boolean => spawnSync("sh", ["-c", 'n=0; while ps -A -o args= | grep -F -- "$1" | grep -qv grep; do n=$((n + 1)); [ "$n" -lt 50 ] || exit 1; sleep 0.1; done', "sh", root]).status !== 0;
+  /** The plugin's launcher, slow with what is looked for after a turn. */
+  const slowAfter = (): void => {
+    const at = join(root, "plugin/skills/office/scripts/ao");
+    writeFileSync(at, `#!/bin/sh\ncase $* in *--rest) echo >> "${root}/after"; sleep 2 ;; esac\nexec "${process.execPath}" "${builtAo()}" "$@"\n`);
+  };
+
+  it("ends for a larger one before all is looked for; the session's end cuts that off and leaves no process, and the session taken up again is told", () => {
+    slowAfter();
+    request();
+    write(file, FIRST + LAST);
+    expect(stopOf(LARGE)).toEqual(QUIET);
+    expect([existsSync(join(copies, "rest")), existsSync(join(copies, "later"))]).toEqual([true, false]);
+    expect(hook("start.sh", { hook_event_name: "SessionEnd", reason: "other" })).toEqual(QUIET);
+    expect(runsStill()).toBe(false);
+    expect([existsSync(join(copies, "rest")), existsSync(join(copies, "later"))]).toEqual([false, false]);
+    expect(request("Now the hedges.").text.split("\n").slice(0, 2)).toEqual(['ao check on "Lettings.docx", as your last turn left it:', TABLE_GONE]);
+    expect(stopOf(LARGE)).toEqual(QUIET);
+    expect(readFileSync(join(root, "after"), "utf8")).toBe("\n\n");
+    expect(runsStill()).toBe(false);
+  }, SLOW);
+
+  it("is not waited for where the person broke it off after it was held", () => {
+    slowAfter();
+    const rents = join(work, "Rents.docx");
+    const sum = (total: string): string => `<w:tbl><w:tblPr><w:tblW w:w="0" w:type="auto"/></w:tblPr><w:tblGrid><w:gridCol w:w="3000"/><w:gridCol w:w="3000"/></w:tblGrid>${cells("Plot", "Rent")}${cells("North", "240")}${cells("East", "310")}${cells("Total", total)}</w:tbl>`;
+    write(rents, FIRST + sum("550"));
+    request();
+    write(file, FIRST + LAST);
+    write(rents, FIRST + sum("590"));
+    expect(stopOf(LARGE).exit).toBe(2);
+    expect(existsSync(join(copies, "rest"))).toBe(true);
+    const start = performance.now();
+    expect(request("Leave that. Now the hedges.")).toEqual(QUIET);
+    expect(performance.now() - start).toBeLessThan(4000);
+    expect(existsSync(join(root, "after"))).toBe(false);
+  }, SLOW);
+
   it("is held for a small one, and for any where a value is an error or a change of the person's went", () => {
     const book = join(work, "Kilns.xlsx");
     const write2 = (error: boolean): void => {

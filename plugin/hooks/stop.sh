@@ -2,9 +2,10 @@
 # Claude Code's Stop hook. A turn does not end while an ao command saves a document this session opened, nor, once,
 # while such a document's folder holds edits no save took, or while ao check finds something in a document that the
 # request changed or made, held against the copy start.sh keeps of it (stop_hook_active then lets the next stop go; what
-# does not hold a turn waits for the next request, cli/src/check/turn-end.ts). Exit 2 gives ao's words to Claude, which
-# mends what is wrong or leaves what was meant. The hook downloads nothing: where ao is not there yet, or ends with no
-# answer, Claude is asked to run the check itself, once.
+# does not hold a turn waits for the next request, cli/src/check/turn-end.ts; where a sure fault alone would hold it, the
+# rest is looked for once the turn is over). Exit 2 gives ao's words to Claude, which mends what is wrong or leaves what
+# was meant. The hook downloads nothing: where ao is not there yet, or ends with no answer, Claude is asked to run the
+# check itself, once.
 . "${0%/*}/documents.sh"
 active=
 case $input in *'"stop_hook_active":true'* | *'"stop_hook_active": true'*) active=yes ;; esac
@@ -22,6 +23,8 @@ for d in "${AO_DATA:-}" "${CLAUDE_PLUGIN_DATA:-}" "${cache:+$cache/agentic-offic
 done
 changed=
 if [ -n "$copies" ] && [ -z "$active" ]; then
+  # A turn may begin without a request while ao looks at the one before.
+  rm -f "$copies/rest"
   # Of a document no copy was made of, only the time it was written tells whether it changed.
   left=$(cat "$copies/left" 2> /dev/null)
   written=${left:+$(documents -newer "$copies/at")}
@@ -56,6 +59,7 @@ over() {
   done
   documents | sort -u > "$copies/there"
   mv -f "$copies/ending" "$copies/ended"
+  [ ! -s "$copies/rest" ] || after
   exit 0
 }
 [ -n "$open$changed" ] || over

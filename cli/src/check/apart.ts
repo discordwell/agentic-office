@@ -88,14 +88,15 @@ export interface Parts {
   readonly missed: readonly number[];
 }
 
-/** The first `most` parts of the check of `file` against `old`, null for what ao check finds by itself, those it comes to by `limit`. */
-export async function firstParts(file: string, old: string | null, most: number, env: NodeJS.ProcessEnv, limit: Limit): Promise<Parts> {
+/** The first `most` parts of the check of `file` against `old`, null for what ao check finds by itself, those it comes to by `limit`.
+ *  `isHere`: in this process, which no limit ends within a part. */
+export async function firstParts(file: string, old: string | null, most: number, env: NodeJS.ProcessEnv, limit: Limit, isHere = false): Promise<Parts> {
   const kind = kindOf(file);
   if (kind === null) return { done: [], missed: [] };
   const first = [...PARTS[kind].keys()].slice(0, most);
   /** A part that came to no end in a check that did needs a program that is not there, or does not answer: that is no news. */
   const partsOf = (done: readonly Done[], wasEnded: boolean): Parts => ({ done, missed: wasEnded ? first.filter((k) => !done.some((d) => d.part === k && d.found !== null)) : [] });
-  if (program !== null) {
+  if (program !== null && !isHere) {
     const { said, done } = await ranApart(["check", file, ...(old === null ? [] : ["--against", old])], env, limit, program, most);
     return partsOf(done.slice(0, most), said === null);
   }

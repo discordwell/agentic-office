@@ -1,5 +1,6 @@
 // The kinds of file ao check takes, by their names, and their bytes.
 import { readFileSync } from "node:fs";
+import { xmlSize } from "@agentic-office/service/core";
 import type { FileKind } from "./parts.ts";
 
 export const bytesOf = (path: string): Uint8Array => new Uint8Array(readFileSync(path));
@@ -7,3 +8,14 @@ export const bytesOf = (path: string): Uint8Array => new Uint8Array(readFileSync
 /** What a file is by its name; null for one no check takes. */
 export const kindOf = (path: string): FileKind | null =>
   /\.xls[xm]$/iu.test(path) ? "workbook" : ((/\.(docx|pptx|pdf)$/iu.exec(path)?.[1]?.toLowerCase() as FileKind | undefined) ?? null);
+
+/** The most bytes of a small file, of an office file's XML and of a PDF's own: ao looks at two of them in some 0.5 s. */
+const SMALL: Readonly<Record<FileKind, number>> = { docx: 2_000_000, pptx: 1_000_000, workbook: 300_000, pdf: 150_000 };
+
+/** Whether ao looks at this file sooner than another process of its own would start. One that is no archive is no work either. */
+export function isSmall(path: string): boolean {
+  const kind = kindOf(path);
+  if (kind === null) return false;
+  const bytes = bytesOf(path);
+  return (kind === "pdf" ? bytes.length : (xmlSize(bytes) ?? 0)) <= SMALL[kind];
+}

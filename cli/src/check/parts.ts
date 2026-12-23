@@ -19,6 +19,9 @@ export const PARTS: Readonly<Record<FileKind, readonly string[]>> = {
   pdf: ["what is gone, the answers and the pages", "what else shows wrong", "answers the change left as they were"],
 };
 
+/** How many of them, the first, are found without a page drawn. */
+export const UNDRAWN: Readonly<Record<FileKind, number>> = { workbook: 5, docx: 3, pptx: 4, pdf: 3 };
+
 /** What one part finds; null where it did not come to an end. */
 export type Part = () => Promise<readonly Finding[] | null> | readonly Finding[] | null;
 

@@ -2,9 +2,10 @@
 // what it is told there is held by sure faults alone: a file that its program does not open, an error where a value
 // belongs, a number that its own rows no longer make, and what the work took out of the person's own changes
 // (since-turn.ts). What else is found of a document waits, and stands beside the next request where the document is
-// still as the turn left it (plugin/hooks/since.sh). A small model mends most of what it is told there: it is held by
-// every line, and so is a session whose record names no model; but by none that says only which name a new note carries.
-import { closeSync, existsSync, fstatSync, mkdirSync, openSync, readdirSync, readSync, writeFileSync } from "node:fs";
+// still as the turn left it (plugin/hooks/since.sh). It is looked for once the turn is over (after-turn.ts), and nobody
+// waits for it. A small model mends most of what it is told there: it is held by every line, and so is a session whose
+// record names no model; but by none that says only which name a new note carries.
+import { closeSync, existsSync, fstatSync, mkdirSync, openSync, readdirSync, readSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
 import { isUnsigned, type Finding } from "@agentic-office/service/ao/check";
@@ -18,7 +19,7 @@ const WRONG =
 
 type Found = Pick<Finding, "key"> & { readonly rank: number };
 /** Whether nobody can have meant it. A file that ao alone cannot read may open where it is meant to. */
-const isSure = (f: Found): boolean => (f.rank === 0 && f.key !== "not read") || WRONG.test(f.key);
+export const isSure = (f: Found): boolean => (f.rank === 0 && f.key !== "not read") || WRONG.test(f.key);
 
 /** Lines of a document that wait for the next request; past this many the rest are counted. */
 const WAIT = 3;
@@ -29,19 +30,22 @@ interface Waiting {
   readonly found: readonly Finding[];
 }
 
-/** A turn that would end, by the model that gave its last answer, null where nothing names one. */
+/** A turn that would end, by the model that gave its last answer, null where nothing names one; or one that is over. */
 export class TurnEnd {
   /** Whether it is held for all that is due. */
   readonly forAll: boolean;
+  /** Whether it came to its end: then nothing holds it, and what is found waits. */
+  readonly isOver: boolean;
   readonly #waiting: Waiting[] = [];
 
-  constructor(model: string | null = null) {
-    this.forAll = model === null || /haiku/iu.test(model);
+  constructor(model: string | null = null, isOver = false) {
+    this.forAll = !isOver && (model === null || /haiku/iu.test(model));
+    this.isOver = isOver;
   }
 
   /** Whether it is held for what is found in `file`, which waits where it is not. `missed`: whether a part of the check came to no end. */
   isHeldFor(file: string, found: readonly (Finding | StillFault)[], missed = false): boolean {
-    if (this.forAll ? found.some((f) => !isUnsigned(f)) || missed : found.some(isSure)) return true;
+    if (this.forAll ? found.some((f) => !isUnsigned(f)) || missed : !this.isOver && found.some(isSure)) return true;
     if (found.length > 0) this.#waiting.push({ file, found: found.map((f) => ("named" in f ? findingOf(f) : f)) });
     return false;
   }
@@ -53,6 +57,8 @@ export class TurnEnd {
     const to = join(dir, "later");
     mkdirSync(to, { recursive: true });
     const had = readdirSync(to).length;
+    // Found after the turn, it is of the document as the turn left it, and no news of one that was written since.
+    const ended = this.isOver ? statSync(join(dir, "ended"), { throwIfNoEntry: false })?.mtime : undefined;
     for (const [k, { file, found }] of this.#waiting.entries()) {
       const gone = found.some((f) => f.key.startsWith("gone ")) && existsSync(join(dir, "was", file));
       const lines = [
@@ -61,7 +67,9 @@ export class TurnEnd {
         ...(gone ? [`The file as it was before that turn is ${join(dir, "hand/was", file)}.`] : []),
         "Mend what is wrong as you work on this request, and tell the person of it. Leave what was meant.",
       ];
-      writeFileSync(join(to, String(had + k)), `${[file, ...lines].join("\n")}\n`);
+      const at = join(to, String(had + k));
+      writeFileSync(at, `${[file, ...lines].join("\n")}\n`);
+      if (ended !== undefined) utimesSync(at, ended, ended);
     }
   }
 }
