@@ -19,7 +19,7 @@ function anchored(doc: OpenDocument, part: PartName, xml: string, home: string):
   const at = FROM.exec(xml);
   const cell = at === null ? null : { row: Number(at[2]) + 1, col: Number(at[1]) + 1 };
   const place = cell === null ? "" : `at ${formatA1({ top: cell.row, bottom: cell.row, left: cell.col, right: cell.col }, null)}`;
-  const thing = { home, place, beside: [] };
+  const thing = { home, place, beside: [], ...(cell === null ? {} : { seat: { edges: [cell.col, cell.row] } }) };
   if (/<(?:\w+:)?slicer\b/u.test(xml)) return { ...thing, kind: "slicer", same: attr(xml, "name"), words: attr(xml, "name") };
   // A chart is the model's to tell, a control's shape its control's.
   if (/<c:chart\b|<cx:chart\b/u.test(xml) || /macro="[^"]+"[^>]*>\s*<(?:\w+:)?nvSpPr>\s*<(?:\w+:)?cNvPr[^>]*hidden="1"/u.test(xml)) return null;

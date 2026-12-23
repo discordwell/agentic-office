@@ -65,8 +65,9 @@ const marks = (doc: OpenDocument, s: SheetModel): { readonly kind: "header" | "f
 };
 
 function sheetThings({ doc, model }: BookRead, s: SheetModel, home: string): Thing[] {
-  const thing = (kind: ThingKind, same: string, words: string, place: string, beside: readonly string[] = []): Thing => ({
+  const thing = (kind: ThingKind, same: string, words: string, place: string, beside: readonly string[] = [], edges?: readonly number[]): Thing => ({
     ...{ kind, home, same, words, place, beside },
+    ...(edges === undefined ? {} : { seat: { edges } }),
   });
   const rule = (kind: ThingKind, same: string, at: readonly Area[], words = ""): Thing => ({
     ...thing(kind, same, words, area(at), header(s, at)),
@@ -79,13 +80,15 @@ function sheetThings({ doc, model }: BookRead, s: SheetModel, home: string): Thi
         `${c.title ?? ""} ${c.series.map((x) => plain(x.values)).join(" ")}`,
         c.title ?? c.series.map((x) => x.name ?? "").join(" "),
         c.at === null ? "" : `at ${a1(c.at)}`,
+        [],
+        c.at === null ? undefined : [c.at.left, c.at.top],
       ),
     ),
     ...s.notes.map((n) =>
-      thing(n.threaded ? "comment" : "note", `${n.text}`, n.text, `at ${one(n.at.row, n.at.col)}`, about(s, n.at.row, n.at.col)),
+      thing(n.threaded ? "comment" : "note", `${n.text}`, n.text, `at ${one(n.at.row, n.at.col)}`, about(s, n.at.row, n.at.col), [n.at.col, n.at.row]),
     ),
     ...s.hyperlinks.map((l) =>
-      thing("link", linkTo(l), textOf(s.cells.get(l.at.top, l.at.left)) || linkTo(l), `at ${a1(l.at)}`, about(s, l.at.top, l.at.left)),
+      thing("link", linkTo(l), textOf(s.cells.get(l.at.top, l.at.left)) || linkTo(l), `at ${a1(l.at)}`, about(s, l.at.top, l.at.left), [l.at.left, l.at.top]),
     ),
     ...s.tables.map((t) => thing("list table", t.name.toLowerCase(), t.name, `on ${a1(t.range)}`, t.columns.slice(0, 1).map((c) => c.name))),
     ...s.validations.map((v) =>
@@ -153,7 +156,7 @@ export function bookHolding({ doc, model }: BookRead, nameOf: (s: SheetModel) =>
   };
 }
 
-/** Which sheet of the new workbook each of the old one is: by its name, else by the file's own number for it where its words are much the same. */
+/** Which sheet of the new workbook each of the old one is: by its name, else by its words where they stood, else by its words where rows or columns were put in. */
 export function sheetsNow(was: WorkbookModel, now: WorkbookModel): ReadonlyMap<SheetModel, SheetModel> {
   const out = new Map<SheetModel, SheetModel>();
   const free = new Set(now.sheets);
@@ -168,10 +171,23 @@ export function sheetsNow(was: WorkbookModel, now: WorkbookModel): ReadonlyMap<S
   };
   pair((s, x) => s.name === x.name);
   pair((s, x) => alikeSheets(s, x));
+  pair(sameWords);
   return out;
 }
 
 const HALF = 0.5;
+/** The share of a sheet's words that stand anywhere in one of another name, from which on it is that sheet, and the fewest. */
+const MOST = 0.75;
+const WORDS = 4;
+const wordsHeld = (s: SheetModel): Set<string> => new Set(s.cells.rowNumbers().slice(0, 200).flatMap((r) => s.cells.row(r).map((c) => norm(textOf(c)))).filter((t) => t !== ""));
+
+/** Whether most of the words of each of two sheets stand in the other, wherever. */
+function sameWords(a: SheetModel, b: SheetModel): boolean {
+  const [x, y] = [wordsHeld(a), wordsHeld(b)];
+  const both = [...x].filter((t) => y.has(t)).length;
+  return x.size >= WORDS && both >= x.size * MOST && both >= y.size * HALF;
+}
+
 /** Whether half the typed words of one sheet stand in the other, in the same cells. */
 function alikeSheets(a: SheetModel, b: SheetModel): boolean {
   let [all, same] = [0, 0];

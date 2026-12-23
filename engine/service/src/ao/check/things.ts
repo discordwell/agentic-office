@@ -134,6 +134,14 @@ export const KINDS: Readonly<Record<ThingKind, Kind>> = {
   section: kind("the section", "sections", 3),
 };
 
+/** Where a thing stands on its home, whatever it says: its placeholder there, and its edges, in inches of a slide or cells of a sheet. */
+export interface Seat {
+  readonly placeholder?: string | undefined;
+  readonly edges: readonly number[];
+}
+/** The placeholder every slide has one of. */
+export const TITLE = "title";
+
 export interface Thing {
   readonly kind: ThingKind;
   /** What it stands on, as the old file names it: `sheet "Costs"`, "slide 4", "the text". */
@@ -146,6 +154,7 @@ export interface Thing {
   readonly lines?: readonly string[];
   /** Where on its home, with its preposition: `at H2`, `after "The boiler …"`; "" where the home says it. */
   readonly place: string;
+  readonly seat?: Seat;
   /** What stands round it, as Holding.stands knows it: where one of them is gone too, a person cut the part it stood in. */
   readonly beside: readonly string[];
   /** One of several alike is enough for all: a rule split over two ranges is still there. */
@@ -236,6 +245,22 @@ const alike = (a: Thing, b: Thing): boolean =>
 /** A new header takes the place of a footer that went, and a footer of a header. */
 const roleOf = (t: Thing): ThingKind => (t.kind === "footer" ? "header" : t.kind);
 
+/** Edges no further apart than this are one. */
+const LITTLE = 0.1;
+/** Whether two things of a kind stand in one place of one home. */
+const seated = (a: Thing, b: Thing): boolean => {
+  if (a.seat === undefined || b.seat === undefined || a.home !== b.home || a.kind !== b.kind) return false;
+  const { placeholder, edges } = b.seat;
+  return (placeholder !== undefined && placeholder === a.seat.placeholder) || a.seat.edges.every((e, i) => Math.abs(e - (edges[i] ?? Infinity)) <= LITTLE);
+};
+
+/**
+ * Whether a thing was changed into the one that stands in its place now, which no other old thing of its home was. A
+ * slide's title is changed whatever it says: words it took from a box leave no title gone.
+ */
+const changedIn = (was: Holding, now: Holding) => (a: Thing): boolean =>
+  now.things.some((b) => seated(a, b) && (b.seat?.placeholder === TITLE || !was.things.some((o) => o.home === b.home && o.kind === b.kind && o.same === b.same)));
+
 /** The things of the old file with no like one in the new, but those cut with what stood round them. */
 export function goneFrom(was: Holding, now: Holding): Thing[] {
   const kinds = Map.groupBy(was.things, roleOf);
@@ -251,14 +276,16 @@ export function goneFrom(was: Holding, now: Holding): Thing[] {
     out.push(
       ...[
         (a: Thing, b: Thing) => a.home === b.home && alike(a, b),
+        seated,
         alike,
         // Another of its kind that nothing in the old file is: it stands in this one's place.
         (a: Thing, b: Thing) => a.home === b.home,
       ].reduce((rest, pairs) => unpaired(rest, left, pairs), same.filter(stays)),
     );
   }
-  const drawn = Map.groupBy(out.filter(isDrawn), (t) => t.home);
-  return out.filter((t) => !isDrawn(t) || (drawn.get(t.home)?.length ?? 0) >= DRAWING);
+  const gone = out.filter((t) => !changedIn(was, now)(t));
+  const drawn = Map.groupBy(gone.filter(isDrawn), (t) => t.home);
+  return gone.filter((t) => !isDrawn(t) || (drawn.get(t.home)?.length ?? 0) >= DRAWING);
 }
 
 /** "the chart "Spend" at H2", "14 comments ("Check this" at B4, … and 11 more)". */

@@ -7,7 +7,7 @@ import { linkTarget, plainText } from "../../core/pieces/text.ts";
 import type { DeckModel, PieceModel, SlideModel, TextBody } from "../../core/pml/index.ts";
 import { decodeText } from "../../core/xml/index.ts";
 import { mediaSign } from "./media.ts";
-import { cut, type Holding, type Thing, type ThingKind } from "./things.ts";
+import { cut, TITLE, type Holding, type Seat, type Thing, type ThingKind } from "./things.ts";
 
 export interface DeckRead {
   readonly doc: OpenDocument;
@@ -39,7 +39,7 @@ export function slideName(deck: DeckModel, s: SlideModel): string {
   return `slide ${deck.slides.indexOf(s) + 1}${title === null ? "" : ` "${cut(title)}"`}`;
 }
 
-type Found = Pick<Thing, "kind" | "same" | "words" | "lines">;
+type Found = Pick<Thing, "kind" | "same" | "words" | "lines" | "seat">;
 const NUMBER = /^\d{1,3}(?: ?(?:\/|of) ?\d{1,3})?$/u;
 /** What stands at a slide's foot, by its placeholder's type. */
 export const FOOT: Readonly<Record<string, ThingKind>> = { sldNum: "page number", ftr: "footer", dt: "date field" };
@@ -65,6 +65,12 @@ function pieceThing(doc: OpenDocument, p: PieceModel): Found | null {
   if (words !== "") return { kind: "text box", same: words, words, lines: bodyLines(p.text) };
   return p.kind === "shape" && p.placeholder === null ? { kind: "shape", same: p.geometry ?? "", words: "" } : null;
 }
+
+const INCH = 914_400;
+const seatOf = ({ placeholder: p, box: { x, y, w, h } }: PieceModel): Seat => ({
+  placeholder: p === null ? undefined : /^(?:title|ctrTitle)$/u.test(p.type) ? TITLE : `${p.type} ${p.idx}`,
+  edges: [x, y, w, h].map((n) => n / INCH),
+});
 
 function linksIn(doc: OpenDocument, s: SlideModel, p: PieceModel): Found[] {
   const bodies = [p.text, ...(p.table?.rows ?? []).flatMap((r) => r.cells.map((c) => c.text))];
@@ -97,7 +103,10 @@ function onSlide({ doc }: DeckRead, s: SlideModel): Found[] {
   const notes = bodyWords(s.notes?.body ?? null);
   const plain = (kind: ThingKind): Found => ({ kind, same: "", words: "" });
   return [
-    ...pieces.flatMap((p) => pieceThing(doc, p) ?? []),
+    ...pieces.flatMap((p) => {
+      const found = pieceThing(doc, p);
+      return found === null ? [] : [{ ...found, seat: seatOf(p) }];
+    }),
     ...pieces.flatMap((p) => linksIn(doc, s, p)),
     ...commentsOn(doc, s),
     ...(notes === "" ? [] : [{ kind: "speaker notes" as const, same: notes, words: notes, lines: bodyLines(s.notes?.body ?? null) }]),
