@@ -71,6 +71,12 @@ const allIn = (figures: readonly string[], numbers: readonly number[]): boolean 
     return n !== undefined && numbers.some((x) => Number(x.toFixed(n.split(".")[1]?.length ?? 0)) === Number(n));
   });
 
+/** Whether a finding speaks of typed numbers alone that the request gave, 12% as 12 or as 0.12: whoever gave them wants them there. */
+export function isGivenIn(asked: string, { typed = [] }: Finding): boolean {
+  const numbers = typed.length === 0 ? [] : numbersIn(asked);
+  return typed.length > 0 && typed.every((n) => numbers.some((x) => [x, x / 100].some((v) => Math.abs(v - Math.abs(n)) < 1e-9)));
+}
+
 /** How long the files that were given are read for the totals of one part, in ms. */
 const READING_MS = 4000;
 

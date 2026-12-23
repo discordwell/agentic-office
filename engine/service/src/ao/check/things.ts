@@ -187,6 +187,8 @@ export interface Finding {
   readonly rank: 0 | 1 | 2 | 3;
   /** The figures of a total that does not work out: no fault where all of them were given so. */
   readonly figures?: readonly string[];
+  /** The numbers it says are typed where a formula belongs: no fault where the request gave all of them. */
+  readonly typed?: readonly number[];
   /** The answers of a form that it says are gone. */
   readonly emptied?: readonly Emptied[];
   /** The places where it says that something is no more, by placeOf in lines.ts. */

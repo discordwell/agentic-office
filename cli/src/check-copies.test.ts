@@ -366,6 +366,34 @@ describe("what the person changes after a turn's end", () => {
     expect(stop()).toEqual(QUIET);
   }, SLOW);
 
+  it("says nothing of a typed number in a formula's place that the request gave", () => {
+    const book = join(work, "Kilns.xlsx");
+    const save = (...read: readonly (number | null)[]): void => {
+      const s = new XSheet("Meters");
+      s.cols.push({ min: 1, max: 4, width: 16 });
+      s.line(1, 1, [{ v: "Kiln" }, { v: "June" }, { v: "July" }, { v: "Used" }]);
+      for (const [k, was] of [2360, 2380, 2399].entries()) {
+        const at = read[k] ?? null;
+        const now = at === null ? { f: `B${k + 2}+12`, v: was + 12 } : { v: at };
+        s.line(k + 2, 1, [{ v: `Kiln ${k + 1}` }, { v: was }, now, { f: `C${k + 2}-B${k + 2}`, v: now.v - was }]);
+      }
+      copyFileSync(bookFile("Kilns.xlsx", [s]), book);
+    };
+    save(null, null, null);
+    request("Kiln 3 stood at 2,423 at the end of July: put that in for the estimate.");
+    save(null, null, 2423);
+    expect(stop()).toEqual(QUIET);
+    request("Now the reading of kiln 2.");
+    save(null, 2400, 2423);
+    expect(stop().text).toContain("a typed number stands where the formula `=B3+12` was");
+    // Left so, it is not said again; the same done to another cell at a later request is.
+    save(null, 2401, 2423);
+    expect(stop()).toEqual(QUIET);
+    request("And of kiln 1.");
+    save(2370, 2401, 2423);
+    expect(stop().text).toContain("a typed number stands where the formula `=B2+12` was");
+  }, SLOW);
+
   it("is named once where the work then writes figures over formulas they put in, but not with those over formulas that stood there", () => {
     const book = join(work, "Kilns.xlsx");
     const save = (day: (row: number) => string | number, ash: string | number | null): void => {

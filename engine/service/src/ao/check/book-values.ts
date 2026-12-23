@@ -37,6 +37,9 @@ function pairs(x: Sheets, s: SheetModel, to: SheetModel): Pair[] {
 
 const isTyped = (c: CellModel | undefined): boolean => c?.formula === null && c.input.kind === "number";
 
+/** The numbers typed in cells. */
+const numbersOf = (cells: readonly CellModel[]): number[] => cells.flatMap((c) => (c.input.kind === "number" ? [c.input.n] : []));
+
 /** Months that moved on by one: the formula of the last stands where it stood, and the cell before it, typed as those before the last are, was typed too. */
 const movedOn = (was: SheetModel, s: SheetModel, { old, now }: Pair): boolean =>
   isTyped(was.cells.get(now.at.row, now.at.col)) && s.cells.get(old.at.row, old.at.col)?.formula?.stored === old.formula?.stored;
@@ -54,6 +57,7 @@ function typedOver(was: SheetModel, s: SheetModel, all: readonly Pair[]): Findin
       seen: `${n === 1 ? "a typed number stands" : `${n} typed numbers stand`} where ${n === 1 ? "the formula" : "formulas like"} \`=${first.old.formula?.stored ?? ""}\` ${n === 1 ? "was" : "were"}: ${n === 1 ? "it stays" : "they stay"} as ${n === 1 ? "it is" : "they are"} when the figures behind ${n === 1 ? "it" : "them"} change`,
       fix: `Have ${n === 1 ? "a formula reckon it" : "formulas reckon them"}, or say in your reply why ${n === 1 ? "it is a number" : "they are numbers"} now`,
       rank: 1,
+      typed: numbersOf(typed.map((p) => p.now)),
       places: typed.map((p) => placeOf(`sheet "${was.name}"`, one(p.old.at))),
     },
   ];

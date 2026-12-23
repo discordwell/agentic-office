@@ -165,6 +165,7 @@ function finding(sheet: SheetModel, odd: readonly Odd[]): Finding[] {
     seen: seen[kind],
     fix: kind === "typed" ? `Have ${one ? "a formula reckon it" : "formulas reckon them"}, ${one ? "" : `${a1(cell)} `}${right}, or say in your reply why ${one ? "it is a number" : "they are numbers"}` : `Make ${one ? "it" : a1(cell)} ${right}${one ? "" : " and the others likewise"}, or say in your reply why ${one ? "it reads" : "they read"} those`,
     rank: 1,
+    ...(kind === "typed" ? { typed: odd.flatMap((o) => (o.cell.input.kind === "number" ? [o.cell.input.n] : [])) } : {}),
   }];
 }
 

@@ -3,7 +3,7 @@
 // when the turn ends: what ao check finds in one is said once. One the work made is held against the document it was
 // made from, or each it was joined from, where that is plain, else read by itself. One that stands as ao left it was
 // looked at by ao's own hand-over.
-import { existsSync } from "node:fs";
+import { existsSync, statSync } from "node:fs";
 import { extname, join } from "node:path";
 import { z } from "zod";
 import { versionAt } from "@agentic-office/host/door";
@@ -16,9 +16,10 @@ import { AS_IT_CAME, copiesIn, copiesOf, keptIn, linesIn } from "./copy-of.ts";
 import { earlierMarkup } from "./earlier-markup.ts";
 import { broughtSlides } from "./brought-slides.ts";
 import { againstSource } from "./joined.ts";
+import { isGivenIn } from "./given.ts";
 import { isSmall, kindOf } from "./kinds.ts";
 import { keepFound, lessOwn } from "./own-made.ts";
-import { leftBeside } from "./left-beside.ts";
+import { askedIn, leftBeside } from "./left-beside.ts";
 import { Reader } from "./made-from.ts";
 import { PARTS, UNDRAWN, type Done } from "./parts.ts";
 import { findingLines } from "./say.ts";
@@ -37,7 +38,9 @@ const TOGETHER = 4;
 /** Documents that were there, whose own state a new one of their kind is weighed by. */
 const USUAL = 3;
 
-const SaidSchema = z.record(z.string(), z.strictObject({ version: z.string(), said: z.array(z.string()) }));
+/** What was said of a document: at the request `at`, by the finding's key; and in the session, by its words. */
+const SaidSchema = z.record(z.string(), z.strictObject({ version: z.string(), at: z.number(), said: z.array(z.string()), lines: z.array(z.string()) }));
+const wordsOf = (f: Finding): string => `${f.at}: ${f.seen}`;
 
 /** What a turn's end leaves to be looked at once the turn is over (after-turn.ts), in the file `rest`. */
 export interface Rest {
@@ -134,28 +137,32 @@ export async function copiesDue(id: string, reply: string, nameOf: (file: string
   if (dir === null) return [];
   const [record, left] = [join(dir, "said.json"), new Set(linesIn(join(dir, "left")))];
   const had = readJson(record, SaidSchema) ?? {};
+  // A later request does the same again elsewhere under the same key; what stands since an earlier one has the same words.
+  const at = statSync(join(dir, "at"), { throwIfNoEntry: false })?.mtimeMs ?? 0;
   const files = linesIn(join(dir, "changed"))
     .filter((f) => (!end.isOver || told.has(f)) && existsSync(f) && kindOf(f) !== null && !left.has(f) && had[f]?.version !== versionAt(f) && isOthers(f))
     .slice(0, FILES);
   if (files.length === 0) return [];
   const [kept, reader, out, turn] = [keptIn(dir), new Reader(env), new Array<string>(), limitOf({ [LIMIT_VAR]: String(TURN_S) }, start)];
   const rest: string[] = [];
+  const asked = askedIn(dir);
   const own = { ...env, CLAUDE_CODE_SESSION_ID: id };
   for (let i = 0; i < files.length; i += TOGETHER) {
     const looked = files.slice(i, i + TOGETHER).map(async (file): Promise<string[]> => {
-      const said = had[file]?.said ?? [];
+      const said = had[file]?.at === at ? had[file].said : [];
+      const lines = had[file]?.lines ?? [];
       const first = end.forAll || end.isOver ? "wrong" : await firstLook(file, dir, kept, reader, own, turn).catch(() => "open");
       if (first !== "wrong") {
-        if (first === "right") had[file] = { version: versionAt(file), said };
+        if (first === "right") had[file] = { version: versionAt(file), at, said, lines };
         else rest.push(file);
         return [];
       }
       // A check that fails says so once, and is not tried again on the same bytes.
       const looked = await lookedAt(file, dir, kept, nameOf, reader, own, turn).catch((): Looked => ({ found: [], missed: namesOf(file), olds: [] }));
       const { missed, olds } = looked;
-      const found = lessTold(looked.found, told.get(file) ?? new Set());
-      const fresh = found.filter((f) => !said.includes(f.key) && !isTold(f, reply));
-      had[file] = { version: versionAt(file), said: [...new Set([...said, ...found.map((f) => f.key)])] };
+      const found = lessTold(looked.found, told.get(file) ?? new Set()).filter((f) => !isGivenIn(asked, f));
+      const fresh = found.filter((f) => !said.includes(f.key) && !lines.includes(wordsOf(f)) && !isTold(f, reply));
+      had[file] = { version: versionAt(file), at, said: [...new Set([...said, ...found.map((f) => f.key)])], lines: [...new Set([...lines, ...found.map(wordsOf)])] };
       if (!end.isHeldFor(file, fresh, missed.length > 0)) return [];
       const isGone = fresh.some((f) => f.key.startsWith("gone "));
       return [

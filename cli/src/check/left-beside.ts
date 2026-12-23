@@ -20,9 +20,9 @@ const SCRIPTS_ASKED = /\b(?:scripts?|skripte?|code|programs?|programm\w*|macros?
 const PICTURES_ASKED = /\b(?:pictures?|images?|photos?|screenshots?|previews?|thumbnails?|logos?|icons?|illustrations?|png|jpe?g|svg|gif|bild\w*|foto\w*|im[aá]gen\w*|imagini?|afbeelding\w*)\b/iu;
 
 const RequestSchema = z.object({ prompt: z.string() });
-/** What the person wrote since the request came, from the hook's inputs, one a line. */
-function askedIn(path: string): string {
-  return linesIn(path).flatMap((l) => {
+/** What the person wrote since the request came, from the hook's inputs that the folder of copies keeps, one a line. */
+export function askedIn(dir: string): string {
+  return linesIn(join(dir, "asked")).flatMap((l) => {
     try {
       return [RequestSchema.parse(JSON.parse(l)).prompt];
     } catch {
@@ -80,7 +80,7 @@ export function leftBeside(documents: readonly string[], copies: string, reply: 
   const isNew = (path: string): boolean => !stood.has(path) && (statSync(path, { throwIfNoEntry: false })?.birthtimeMs ?? 0) > from;
   const own = aosOwn();
   const folders = [...documents.map((d) => dirname(d)), ...linesIn(join(copies, "in")).filter((d) => existsSync(d) && statSync(d).isDirectory())];
-  const asked = askedIn(join(copies, "asked"));
+  const asked = askedIn(copies);
   const found = [...new Set(folders)].filter((d) => !own(d)).map((d) => newIn(d, documents, isNew, asked, reply));
   const [working, other] = [found.flatMap((f) => f.working), held ? found.flatMap((f) => f.other) : []];
   const names = [...working, ...other];
