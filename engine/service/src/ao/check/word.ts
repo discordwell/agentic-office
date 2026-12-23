@@ -2,7 +2,7 @@
 // more, looks lost, and, with none to go by, what is wrong in itself.
 import type { OpenDocument } from "@agentic-office/contracts";
 import { mainDocumentPart, relationshipsOf } from "../../core/index.ts";
-import { pairedPlaces, unseenPlaces, untrueIn, type FileNames } from "../stale/index.ts";
+import { pairedPlaces, toFillIn, unseenPlaces, untrueIn, type FileNames } from "../stale/index.ts";
 import { bareTables } from "./word-bare-table.ts";
 import { apartFindings } from "./word-cells-apart.ts";
 import { chartRowsLeft } from "./chart-left-behind.ts";
@@ -60,8 +60,11 @@ export function wordUntrue(old: OpenDocument, doc: OpenDocument, today: string, 
   return untrueFindings(untrueIn({ before, after, names }, unseen, today));
 }
 
+/** What a blank made from a finished file is meant to be without. */
+const OF_THE_REVIEW: ReadonlySet<Thing["kind"]> = new Set(["tracked change", "comment"]);
+
 /** `joined`: `old` is one of several that `doc` was joined from. */
-export function wordChange(old: OpenDocument, doc: OpenDocument, joined = false): Finding[] {
+export function wordChange(old: OpenDocument, doc: OpenDocument, joined = false, names?: FileNames): Finding[] {
   const [was, now] = [wordRead(old), wordRead(doc)];
   const pairs = pairedParas(was, now);
   const [held, holds] = [wordHolding(was, null), wordHolding(now, { was, pairs })];
@@ -69,11 +72,12 @@ export function wordChange(old: OpenDocument, doc: OpenDocument, joined = false)
   const left = joined ? { findings: [], told: new Set<Thing>() } : leftInWord(was, now, held, holds, lost);
   // One of several documents gives the joined one its look.
   const rebuilt = joined ? [] : rebuiltFindings(was, now, pairs);
+  const blank = names !== undefined && toFillIn(names.now) && !toFillIn(names.was);
   const looks = anotherOne(was, now, pairs) ? [] : lookFindings(was, now, pairs, rebuilt.length > 0);
   return [
     ...stops(old, doc),
     ...unendedFindings(was, now),
-    ...goneSaid(lost.filter((t) => !left.told.has(t)), joined),
+    ...goneSaid(lost.filter((t) => !left.told.has(t) && !(blank && OF_THE_REVIEW.has(t.kind))), joined),
     ...left.findings,
     ...chartFindings(old, doc),
     ...(joined ? [] : chartRowsLeft(old, doc, now.paras.map((p) => p.words).join("\n"))),
@@ -86,7 +90,7 @@ export function wordChange(old: OpenDocument, doc: OpenDocument, joined = false)
     ...apartFindings(was, now, pairs),
     ...(joined ? [] : bareTables(was, now)),
     ...unrecorded(was, now),
-    ...mostGone(was, now, pairs),
+    ...(blank ? [] : mostGone(was, now, pairs)),
   ];
 }
 

@@ -323,6 +323,22 @@ describe("ao check on a Word file against the file as it was", () => {
     expect(await findings(wordFile("Rules.docx", OPENING + boats + keys), old)).toEqual(['- the text: the tracked change "A late payer loses the rack." by Proofreader is gone.']);
   });
 
+  it("lets a blank made from a finished file go without its answers, their tracked changes and its comments", async () => {
+    const ins = `<w:ins w:id="11" w:author="Proofreader" w:date="2026-03-02T09:00:00Z">${run("by the north gate")}</w:ins>`;
+    const asked = (n: number): string => para(`${n}. Say how plot ${n} is reached, who holds its key and when it was last looked over.`);
+    const answer = (n: number): string => para(`Plot ${n} is reached by the long lane past the pump, the tenant holds the key with a second one in the shed, and it was last looked over in the week before the picking began.`);
+    const form = (answers: (n: number) => string): string => [1, 2, 3, 4, 5, 6].map((n) => asked(n) + answers(n)).join("");
+    const closed = "Send it back by the end of the month.";
+    const old = wordFile("Plot review 2026.docx", form(answer) + p(run("Visitors come in "), ins, run(".")) + p(run(closed), '<w:r><w:commentReference w:id="3"/></w:r>'));
+    withComments(old, `<w:comment w:id="3" w:author="Proofreader" w:date="2026-03-02T09:00:00Z" w:initials="R">${para("Ask the tenant again.")}</w:comment>`);
+    const cleared = form(() => para("")) + para(closed);
+    for (const name of ["Plot review - blank template.docx", "Plot review template.docx"]) expect(await findings(wordFile(name, cleared), old)).toEqual([]);
+    expect(await findings(wordFile("Plot review 2027.docx", cleared), old)).toEqual([
+      '- the text: the comment "Ask the tenant again." in "Send it back by the end of the month." and the tracked change "by the north gate" by Proofreader are gone.',
+      expect.stringMatching(/^- the text: it holds 117 words and held 340: /u),
+    ]);
+  });
+
   it("takes a pending change turned down or taken for no change without a record", async () => {
     const ins = (id: number, text: string): string => `<w:ins w:id="${id}" w:author="Proofreader" w:date="2026-03-02T09:00:00Z">${run(text)}</w:ins>`;
     const old = wordFile("Lettings.docx", p(run("Rent rises each spring"), ins(11, " with prices"), run(".")) + CLOSING);

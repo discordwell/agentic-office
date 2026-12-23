@@ -70,5 +70,5 @@ export function wordParts(old: Uint8Array | null, bytes: Uint8Array, env: NodeJS
   const before = was?.ok === true ? was.doc : null;
   const others: Part = () => foundBy(FINDERS, { was: before, now: now.doc, bytes: { was: old, now: bytes }, env, limit });
   if (before === null) return [() => wordAlone(now.doc), others, () => wordUntrueAlone(now.doc, today(), names), pages];
-  return [() => [...calledClean(bytes, names), ...wordChange(before, now.doc, joined)], others, () => wordUntrue(before, now.doc, today(), names), pages];
+  return [() => [...calledClean(bytes, names), ...wordChange(before, now.doc, joined, names)], others, () => wordUntrue(before, now.doc, today(), names), pages];
 }
