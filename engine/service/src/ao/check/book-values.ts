@@ -9,6 +9,7 @@ import { isGap } from "../xlsx/gaps.ts";
 import { unvalued } from "../xlsx/unvalued.ts";
 import { readsLost } from "./book-lost-sheets.ts";
 import { cellNow, sameRow, type Sheets } from "./book-shifted.ts";
+import { placeOf } from "./lines.ts";
 import { cut, listed, type Finding } from "./things.ts";
 
 const NAMED = 3;
@@ -35,7 +36,7 @@ function pairs(x: Sheets, s: SheetModel, to: SheetModel): Pair[] {
 }
 
 /** Formulas that hold typed numbers now. */
-function typedOver(s: SheetModel, all: readonly Pair[]): Finding[] {
+function typedOver(was: SheetModel, s: SheetModel, all: readonly Pair[]): Finding[] {
   const typed = all.filter(
     ({ old, now }) => old.formula !== null && old.role === "own" && now.formula === null && now.input.kind === "number",
   );
@@ -49,6 +50,7 @@ function typedOver(s: SheetModel, all: readonly Pair[]): Finding[] {
       seen: `${n === 1 ? "a typed number stands" : `${n} typed numbers stand`} where ${n === 1 ? "the formula" : "formulas like"} \`=${first.old.formula?.stored ?? ""}\` ${n === 1 ? "was" : "were"}: ${n === 1 ? "it stays" : "they stay"} as ${n === 1 ? "it is" : "they are"} when the figures behind ${n === 1 ? "it" : "them"} change`,
       fix: `Have ${n === 1 ? "a formula reckon it" : "formulas reckon them"}, or say in your reply why ${n === 1 ? "it is a number" : "they are numbers"} now`,
       rank: 1,
+      places: typed.map((p) => placeOf(`sheet "${was.name}"`, one(p.old.at))),
     },
   ];
 }
@@ -83,7 +85,7 @@ export function cellFindings(x: Sheets, now: WorkbookModel): Finding[] {
   return [...x.now].flatMap(([s, to]) => {
     if (s.kind !== "worksheet" || to.kind !== "worksheet") return [];
     const all = pairs(x, s, to);
-    return [...typedOver(to, all), ...unformatted(x, now, s, to, all)];
+    return [...typedOver(s, to, all), ...unformatted(x, now, s, to, all)];
   });
 }
 

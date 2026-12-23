@@ -147,7 +147,7 @@ export async function aoPending(
   }
   if (ending !== null) {
     const lost = await lostSince(session, reply, nameOf, env, start);
-    const changed = [...lost.said, ...(await copiesDue(session, reply, nameOf, env, start, ending.turn, lost.lines))];
+    const changed = [...lost.said, ...(await copiesDue(session, reply, nameOf, env, start, ending.turn, lost.places))];
     if (changed.length > 0) lines.push(...changed, DECIDE);
     if (lines.length > 0 || ending.turn.forAll) lines.push(...leftDue(session, reply, env, lines.length > 0));
     ending.turn.leave(session, nameOf, env);

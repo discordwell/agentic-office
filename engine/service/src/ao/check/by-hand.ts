@@ -2,7 +2,7 @@
 // made after, has not: where that says again what the first said, or not what the second brought.
 import { increasing } from "../../core/compare/align.ts";
 import { excerpts } from "../../folder/results/excerpts.ts";
-import { columnName, type Cell, type Line, type LinePairs, type Lines, type Looks, type Part, type Placed } from "./lines.ts";
+import { columnName, placeOf, type Cell, type Line, type LinePairs, type Lines, type Looks, type Part, type Placed } from "./lines.ts";
 import { paired } from "./pairs.ts";
 import { cut, listed, thingSaid, type Finding, type Thing, type ThingKind } from "./things.ts";
 
@@ -441,6 +441,14 @@ function apart(was: string, now: string): readonly [string, string] {
   return [each.map((e) => e.was), each.map((e) => e.now)].map((ts) => ts.filter((t) => t !== "").join(" … ")) as [string, string];
 }
 
+/** The places a change is of, as a check that finds the same names them too. */
+function placesOf(c: Change): string[] {
+  if (c.k === "line") return c.now === null ? [] : [c.now.text];
+  if (c.k !== "cell" && c.k !== "column") return [];
+  const cells = c.k === "column" ? c.cells : c.now === null ? [] : [c.now];
+  return [...(c.k === "cell" ? [c.row.text] : []), ...cells.map((x) => placeOf(c.part.name, x.at))];
+}
+
 /** Losses one line names of a part; the rest are counted. */
 const NAMED = 5;
 
@@ -453,14 +461,13 @@ export function lostByHand<R>(kind: Lines<R>, a: R, b: R, c: R): Finding[] {
   const left = together(changesOf(kind, a, b).filter((c) => !isLook(c) || lost(c, last, often).length > 0));
   const all = left.flatMap((change) => {
     const at = change.k === "part" ? (change.now ?? change.was)?.name ?? "" : change.k === "thing" ? change.thing.home : change.k === "order" ? change.at : change.part.name;
-    const line = change.k === "cell" ? change.row.text : change.k === "line" ? (change.now?.text ?? "") : "";
-    return (isLook(change) ? [lookLost(change)] : lost(change, last, often)).map((seen) => ({ at, seen, line }));
+    return (isLook(change) ? [lookLost(change)] : lost(change, last, often)).map((seen) => ({ at, seen, places: placesOf(change) }));
   });
   return [...Map.groupBy(all, (x) => x.at)].map(([at, each]): Finding => {
     const texts = [...new Set(each.map((x) => x.seen))];
     const more = texts.length - NAMED;
     return {
-      ...{ key: `by hand ${at} ${texts.join("|")}`, at, rank: 1, lines: each.map((x) => x.line) },
+      ...{ key: `by hand ${at} ${texts.join("|")}`, at, rank: 1, places: each.flatMap((x) => x.places) },
       seen: `the person changed this after your last turn, and the file has it no more: ${texts.slice(0, NAMED).join("; ")}${more > 0 ? `; and ${more} more` : ""}`,
       fix: "Put it back, unless this request asked to change it",
     };

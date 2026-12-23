@@ -330,6 +330,28 @@ describe("what the person changes after a turn's end", () => {
     expect(stop()).toEqual(QUIET);
   }, SLOW);
 
+  it("is named once where the work then writes figures over formulas they put in, but not with those over formulas that stood there", () => {
+    const book = join(work, "Kilns.xlsx");
+    const save = (day: (row: number) => string | number, ash: string | number | null): void => {
+      const s = new XSheet("Kilns");
+      const cell = (x: string | number, v: number) => (typeof x === "string" ? { f: x, v } : { v: x });
+      s.line(1, 1, ["Kiln", "Loads", "Days", "A day", ...(ash === null ? [] : ["Ash"])].map((v) => ({ v })));
+      for (const [k, name] of ["North", "East", "South"].entries()) s.line(k + 2, 1, [{ v: name }, { v: 12 }, { v: 3 }, cell(day(k + 2), 4), ...(ash === null ? [] : [cell(typeof ash === "string" ? `${ash}${k + 2}*2` : ash, 24)])]);
+      copyFileSync(bookFile("Kilns.xlsx", [s]), book);
+    };
+    const reckoned = (row: number): string => `B${row}/C${row}`;
+    const lines = (): string[] => stop().text.split("\n").filter((l) => l.startsWith("- "));
+    save(reckoned, null);
+    request();
+    expect(stop()).toEqual(QUIET);
+    save(reckoned, "B");
+    expect(request("Now the ash.").text).toContain('the column E ("Ash") is new');
+    save(reckoned, 30);
+    expect(lines()).toEqual([expect.stringMatching(/the file has it no more: E2 \("North", Ash\): 24 \(=B2\*2\) is 30 now; E3 /u)]);
+    save(() => 5, 30);
+    expect(lines()).toEqual([expect.stringContaining("6 typed numbers stand where formulas like `=B2/C2` were")]);
+  }, SLOW);
+
   it("is not said of the work's own changes, of a turn that was broken off, nor where the file is as it was", () => {
     request();
     write(file, FIRST + DOGS + RENTS + LAST);

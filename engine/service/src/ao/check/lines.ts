@@ -269,7 +269,9 @@ export const wordLines: Lines<WordRead> = {
 const FORM = "the form";
 /** What a field asks for as its maker wrote it, where that is short, rather than the words that stand nearest to it. */
 const asks = (f: FieldModel): string => tidy(f.tooltip !== null && f.tooltip.length <= 60 ? f.tooltip : fieldName(f));
-/** The words of a field's line of the form: what it asks for, and its answer. */
+/** A cell of a part, by the names they have in one version of the file: by it two findings know that they speak of the same. */
+export const placeOf = (part: string, at: string): string => `${part} ${at}`;
+/** The words of a field's line of the form, its place in the same way: what it asks for, and its answer. */
 export const answerLine = (f: FieldModel): string => `${asks(f)} | ${answerOf(f)}`;
 export const pdfLines: Lines<PdfRead> = {
   part: "page",

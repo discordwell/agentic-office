@@ -98,8 +98,8 @@ function notLooked(name: string, { missed, olds }: Looked): string[] {
 }
 
 /** The documents of session `id`'s request that nobody has looked at as they are now, with what `end` is held for of each.
- *  `start`: performance.now() when the turn's end began. `told`: the lines of each document whose loss is said already. */
-export async function copiesDue(id: string, reply: string, nameOf: (file: string) => string, env: NodeJS.ProcessEnv, start: number, end: TurnEnd = new TurnEnd(), told: Lost["lines"] = new Map()): Promise<string[]> {
+ *  `start`: performance.now() when the turn's end began. `told`: the places of each document whose loss is said already. */
+export async function copiesDue(id: string, reply: string, nameOf: (file: string) => string, env: NodeJS.ProcessEnv, start: number, end: TurnEnd = new TurnEnd(), told: Lost["places"] = new Map()): Promise<string[]> {
   const dir = copiesOf(id, env);
   if (dir === null) return [];
   const [record, left] = [join(dir, "said.json"), new Set(linesIn(join(dir, "left")))];

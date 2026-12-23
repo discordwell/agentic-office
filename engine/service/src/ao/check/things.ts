@@ -183,16 +183,16 @@ export interface Finding {
   readonly figures?: readonly string[];
   /** The answers of a form that it says are gone. */
   readonly emptied?: readonly Emptied[];
-  /** The lines, as lines.ts reads them, of which it says that what a person wrote there is gone. */
-  readonly lines?: readonly string[];
+  /** The places where it says that something is no more, by placeOf in lines.ts. */
+  readonly places?: readonly string[];
 }
 
-/** An answer that a form held and holds no more: the field's own name in the file, what a person calls it, and its line as lines.ts reads it. */
+/** An answer that a form held and holds no more: the field's own name in the file, what a person calls it, and its place by placeOf in lines.ts. */
 export interface Emptied {
   readonly field: string;
   readonly name: string;
   readonly held: string;
-  readonly line: string;
+  readonly place: string;
 }
 
 /**
