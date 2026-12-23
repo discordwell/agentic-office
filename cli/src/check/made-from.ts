@@ -129,6 +129,11 @@ const apart = (a: string, b: string): number => Math.abs(Math.log(statSync(a).si
 
 const without = (now: Held, old: Held): Held => new Map([...now].map(([t, n]) => [t, Math.max(0, n - (old.get(t) ?? 0))]));
 
+/** The share of `old` that must stand in a file that is the same document, worked on. */
+const NEARLY = 0.8;
+/** Whether `file` holds nearly all that `old` does. */
+export const holdsNearly = async (file: string, old: string, reader: Reader): Promise<boolean> => sharedIn((await reader.held(old)).words, (await reader.held(file)).words).share >= NEARLY;
+
 /** Whether `file` holds so much that `old`, the same document as it was, did not that another may have been put into it. */
 export async function holdsMore(file: string, old: string, reader: Reader): Promise<boolean> {
   const more = without((await reader.held(file)).words, (await reader.held(old)).words);

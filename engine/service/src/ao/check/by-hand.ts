@@ -528,3 +528,12 @@ export function lostByHand<R>(kind: Lines<R>, a: R, b: R, c: R): Finding[] {
     ...[...Map.groupBy(alone, (t) => `${t.kind} ${t.home}`).values()].map((ts) => saidOf(keyOf(ts), ts[0]?.home ?? "", ts.map((t) => `${thingsSaid(t.kind, [t])} is not there`), ts.flatMap(placesOfThing))),
   ];
 }
+
+/** What was changed from `a` to `b` and is not in `c`, another document made from `a`: a line each, as changedByHand says it. */
+export function changedElsewhere<R>(kind: Lines<R>, a: R, b: R, c: R): string[] {
+  const last = new Last(kind, b, c);
+  const often = Map.groupBy(kind.parts(b).flatMap((p) => p.lines), (l) => l.text);
+  const missing = changesOf(kind, a, b).all.filter((x) => lost(x, last, (t) => often.get(t)?.length ?? 0).length > 0);
+  const things = putInAndLost(kind, a, b, c).filter(isPutIn);
+  return [...new Set([...together(missing).map(said), ...things.map((t) => `${thingSaid(t)} is new`)])];
+}

@@ -631,6 +631,64 @@ describe("a turn whose session names its model", () => {
   }, SLOW);
 });
 
+describe("what the person changes while a turn is at work", () => {
+  const second = (name: string): string => join(work, name);
+  const RISEN = RENTS.replace("240", "265");
+  /** Sets the time a file was written, `s` seconds ago. */
+  const at = (path: string, s: number): void => utimesSync(path, Date.now() / 1000 - s, Date.now() / 1000 - s);
+  /** The turn's end, with a command that ran from 40 to 30 seconds ago. */
+  const stopAfter = (command: object = { command: "python3 build.py" }): Ran => {
+    const time = (s: number): string => new Date(Date.now() - s * 1000).toISOString();
+    const record = join(root, "record.jsonl");
+    const lines = [
+      { type: "assistant", timestamp: time(40), message: { model: "claude-orchard-9", content: [{ type: "tool_use", id: "one", name: "Bash", input: command }] } },
+      { type: "user", timestamp: time(30), message: { content: [{ type: "tool_result", tool_use_id: "one", content: "" }] } },
+    ];
+    writeFileSync(record, lines.map((l) => `${JSON.stringify(l)}\n`).join(""));
+    return hook("stop.sh", { hook_event_name: "Stop", stop_hook_active: false, last_assistant_message: "Done.", transcript_path: record });
+  };
+
+  it("holds the turn where a second file of its own was made from the document as it was, and lacks that", () => {
+    request();
+    write(second("Lettings for June.docx"), FIRST + DOGS + RENTS + LAST);
+    at(second("Lettings for June.docx"), 32);
+    write(second("Lettings (as it was).docx"), FIRST + RENTS + LAST);
+    at(second("Lettings (as it was).docx"), 38);
+    write(file, FIRST + RISEN + LAST);
+    at(file, 10);
+    const held = stopAfter();
+    expect(held.exit).toBe(2);
+    expect(held.text.split("\n").slice(0, 3)).toEqual([
+      '"Lettings.docx" was changed while you worked, by the person or a program of theirs, and "Lettings for June.docx", which holds what it said before, has not that:',
+      expect.stringMatching(/^- .*"North", Rent: 240 is now 265$/u),
+      "Put it in there too, or say in your reply that it is not in it.",
+    ]);
+    expect(held.text).not.toContain("as it was).docx");
+  }, SLOW);
+
+  it("tells the next request of it where nothing was made from the document, and is silent where a command may have written it", () => {
+    request();
+    write(file, FIRST + RISEN + LAST);
+    at(file, 10);
+    write(second("Lettings for June.docx"), FIRST + DOGS + RISEN + LAST);
+    at(second("Lettings for June.docx"), 32);
+    expect(stopAfter()).toEqual(QUIET);
+    expect(request("And the gate.").text.split("\n")).toEqual([
+      '"Lettings.docx" was changed while you worked on the last request, by the person or a program of theirs. Against the file as that request found it:',
+      expect.stringMatching(/^- .*"North", Rent: 240 is now 265$/u),
+    ]);
+    const rents = (n: number): string => FIRST + RENTS.replace("240", String(n)) + LAST;
+    for (const [k, [seconds, command]] of ([[35, {}], [10, { command: "python3 watch.py &" }], [10, { command: "python3 watch.py", run_in_background: true }]] as const).entries()) {
+      write(file, rents(300 + k));
+      at(file, seconds);
+      write(second("Lettings for June.docx"), rents(k === 0 ? 265 : 299 + k) + DOGS);
+      at(second("Lettings for June.docx"), 32);
+      expect(stopAfter({ command: "python3 build.py", ...command })).toEqual(QUIET);
+      expect(request("And the gate.")).toEqual(QUIET);
+    }
+  }, SLOW);
+});
+
 describe("the copies a request's hook keeps", () => {
   const kept = (path: string): boolean => existsSync(join(copies, "was", path));
 

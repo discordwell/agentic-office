@@ -1,6 +1,6 @@
 // What somebody changed in a document between two versions of it, and what of that a third has not, for the hooks that
 // keep a document as a turn left it and as the next request found it.
-import { bookLines, changedByHand, deckLines, lostByHand, otherwise, pdfLines, pdfOtherwise, pdfRead, pdfSetBack, putInSince, setBackIn, UNNAMED_LOST, wordLines, wordRead, type Finding, type Lines, type PdfRead } from "@agentic-office/service/ao/check";
+import { bookLines, changedByHand, changedElsewhere, deckLines, lostByHand, otherwise, pdfLines, pdfOtherwise, pdfRead, pdfSetBack, putInSince, setBackIn, UNNAMED_LOST, wordLines, wordRead, type Finding, type Lines, type PdfRead } from "@agentic-office/service/ao/check";
 import type { OpenDocument } from "@agentic-office/contracts";
 import { DEFAULT_LIMITS, openPackage } from "@agentic-office/service/core";
 import type { Limit } from "../limit.ts";
@@ -46,6 +46,10 @@ async function readAll<T>(files: readonly string[], env: NodeJS.ProcessEnv, limi
 /** What `b` says and holds otherwise than `a`, the same document before, a line each; none where a reader sees no difference, null where one cannot be read. */
 export const handChanges = (a: string, b: string, env: NodeJS.ProcessEnv, limit: Limit): Promise<string[] | null> =>
   readAll([a, b], env, limit, (kind, [was, now]) => (was === undefined || now === undefined ? [] : changedByHand(kind, was, now)));
+
+/** What was changed from `a` to `b` that `c`, a document made from `a`, has not, a line each; null where one cannot be read. */
+export const notTaken = (a: string, b: string, c: string, env: NodeJS.ProcessEnv, limit: Limit): Promise<string[] | null> =>
+  readAll([a, b, c], env, limit, (kind, [was, now, other]) => (was === undefined || now === undefined || other === undefined ? [] : changedElsewhere(kind, was, now, other)));
 
 /** What `pdf` or `office` says of versions of a document, whichever they are; false where one cannot be read. */
 async function askWhole(files: readonly string[], env: NodeJS.ProcessEnv, limit: Limit, pdf: (reads: readonly PdfRead[]) => boolean, office: (docs: readonly OpenDocument[]) => boolean): Promise<boolean> {

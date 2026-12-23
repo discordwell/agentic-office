@@ -82,7 +82,7 @@ export class TurnEnd {
 const TAIL = 8 * 1024 * 1024;
 const AnswerSchema = z.object({ type: z.literal("assistant"), isSidechain: z.literal(false).optional(), message: z.object({ model: z.string().regex(/^[^<]/u) }) });
 
-function tailOf(path: string): string {
+export function tailOf(path: string): string {
   const fd = openSync(path, "r");
   try {
     const { size } = fstatSync(fd);
@@ -107,7 +107,7 @@ export function modelIn(path: string): string | null {
   return null;
 }
 
-function asJson(line: string): unknown {
+export function asJson(line: string): unknown {
   try {
     return JSON.parse(line);
   } catch {

@@ -12,6 +12,7 @@ import { pathsOf, readHost, type Paths } from "@agentic-office/host/state";
 import { z } from "zod";
 import { lookAfter } from "./check/after-turn.ts";
 import { copiesDue, leftDue } from "./check/copies.ts";
+import { changedMeanwhile } from "./check/meanwhile.ts";
 import { changedSince, lostSince } from "./check/since-turn.ts";
 import { modelIn, TurnEnd } from "./check/turn-end.ts";
 import { readBase as deckBase, unsavedOf as deckEdits } from "./deck/folder.ts";
@@ -69,13 +70,15 @@ const TurnSchema = z.object({ last_assistant_message: z.string().optional(), tra
 interface Ending {
   readonly reply: string;
   readonly turn: TurnEnd;
+  /** Where the session's record lies; null where nothing says it. */
+  readonly record: string | null;
 }
 /** How long the hook's input is waited for: a command run by hand may have nobody on its standard input. */
 const INPUT_MS = 500;
 
 /** The end of the turn that the hook's input tells of. */
 async function endingIn(): Promise<Ending> {
-  const unsaid = { reply: "", turn: new TurnEnd() };
+  const unsaid = { reply: "", turn: new TurnEnd(), record: null };
   if (process.stdin.isTTY) return unsaid;
   const got: Buffer[] = [];
   const read = (b: Buffer): void => void got.push(b);
@@ -89,7 +92,7 @@ async function endingIn(): Promise<Ending> {
   process.stdin.off("data", read).pause();
   try {
     const { last_assistant_message: reply = "", transcript_path: record } = TurnSchema.parse(JSON.parse(Buffer.concat(got).toString("utf8")));
-    return { reply, turn: new TurnEnd(record === undefined ? null : modelIn(record)) };
+    return { reply, turn: new TurnEnd(record === undefined ? null : modelIn(record)), record: record ?? null };
   } catch {
     return unsaid;
   }
@@ -153,8 +156,9 @@ export async function aoPending(
   }
   if (ending !== null) {
     const lost = await lostSince(session, reply, nameOf, env, start);
-    for (const { file, lines: told } of lost.anew) ending.turn.wait(file, told);
-    const changed = [...lost.said, ...(await copiesDue(session, reply, nameOf, env, start, ending.turn, lost.places))];
+    const meanwhile = await changedMeanwhile(session, ending.record, nameOf, env, start).catch(() => ({ said: [], later: [] }));
+    for (const { file, lines: told } of [...lost.anew, ...meanwhile.later]) ending.turn.wait(file, told);
+    const changed = [...lost.said, ...meanwhile.said, ...(await copiesDue(session, reply, nameOf, env, start, ending.turn, lost.places))];
     if (changed.length > 0) lines.push(...changed, DECIDE);
     if (lines.length > 0 || ending.turn.forAll) lines.push(...leftDue(session, reply, env, lines.length > 0));
     ending.turn.leave(session, nameOf, env);

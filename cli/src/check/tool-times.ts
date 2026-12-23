@@ -1,0 +1,56 @@
+// When the commands and tools of a session ran, by its record: what was written to a document at another time, somebody
+// else wrote.
+import { basename } from "node:path";
+import { z } from "zod";
+import { asJson, tailOf } from "./turn-end.ts";
+
+/** Tools that write no document. */
+const READS: ReadonlySet<string> = new Set(["Read", "Grep", "Glob", "LS", "WebFetch", "WebSearch", "TodoWrite", "AskUserQuestion", "ToolSearch", "Skill"]);
+/** Tools whose work may go on after they answer. */
+const GO_ON: ReadonlySet<string> = new Set(["Agent", "Task", "Workflow", "Monitor"]);
+/** A command that leaves a process behind: "&" and no "&&", "2>&1" or "&>". */
+const LEFT_RUNNING = /(?<![&>])&(?![&>\d])|\b(?:nohup|setsid|disown)\b/u;
+/** A document is written a moment before a tool's answer is, or its time is rounded, in ms. */
+const MOMENT = 1000;
+
+const LineSchema = z.object({
+  type: z.enum(["assistant", "user"]),
+  timestamp: z.string(),
+  message: z.object({ content: z.array(z.looseObject({ type: z.string() })) }),
+});
+const UseSchema = z.object({ type: z.literal("tool_use"), id: z.string(), name: z.string(), input: z.looseObject({ command: z.string().optional(), file_path: z.string().optional(), run_in_background: z.boolean().optional() }) });
+const ResultSchema = z.object({ type: z.literal("tool_result"), tool_use_id: z.string() });
+
+interface Ran {
+  readonly name: string;
+  readonly from: number;
+  to: number;
+  /** The one document it writes; null where nobody can tell. */
+  readonly file: string | null;
+}
+
+/** Whether no tool of the session with its record at `path` ran as something was written to `file` at `ms`; false where the record does not tell. */
+export function wroteNone(path: string, file: string, ms: number): boolean {
+  const ran = new Map<string, Ran>();
+  try {
+    for (const line of tailOf(path).split("\n")) {
+      if (!line.includes('"tool_')) continue;
+      const read = LineSchema.safeParse(asJson(line));
+      if (!read.success) continue;
+      const at = Date.parse(read.data.timestamp);
+      for (const part of read.data.message.content) {
+        const [use, result] = [UseSchema.safeParse(part), ResultSchema.safeParse(part)];
+        if (use.success && !READS.has(use.data.name)) {
+          const { name, input } = use.data;
+          ran.set(use.data.id, { name, from: at, to: Infinity, file: name === "Bash" ? null : (input.file_path ?? null) });
+          if (input.run_in_background === true || LEFT_RUNNING.test(input.command ?? "") || GO_ON.has(name)) ran.set(`${use.data.id} on`, { name, from: at, to: Infinity, file: null });
+        }
+        const had = result.success ? ran.get(result.data.tool_use_id) : undefined;
+        if (had !== undefined) had.to = at;
+      }
+    }
+  } catch {
+    return false;
+  }
+  return ran.size > 0 && ![...ran.values()].some((r) => ms >= r.from - MOMENT && ms <= r.to + MOMENT && (r.file === null || basename(r.file) === basename(file)));
+}
