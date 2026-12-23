@@ -37,6 +37,7 @@ import { rawDays } from "./book-raw-days.ts";
 import { edgesOver } from "./book-edge-texts.ts";
 import { strayFaces } from "./book-faces.ts";
 import { errorWords, unstyled } from "./book-resaved.ts";
+import { shortRules } from "./book-short-rules.ts";
 import { shortSums } from "./book-short-totals.ts";
 import { textFigures } from "./book-text-figures.ts";
 import { underTotal } from "./book-under-total.ts";
@@ -76,7 +77,7 @@ const holdsFormulas = (m: WorkbookModel): boolean =>
 const plainAt = (f: Finding): Finding => ({ ...f, at: f.at.replace(/ \((?:book|charts|format|names)\.md\)/gu, "") });
 
 /** The finders in files of their own, a line each. */
-const FINDERS: readonly Finder<BookLook>[] = [notesSigned, lostSentences, unreadFormulas, unreadRules, unprefixed, circles, oneCells, shortSums, underTotal, endsAbove, oddFormulas, offRules, errorWords, unstyled, strayFaces, textFigures, daysAsWords, copiedSheets, wholePercents, rawDays, plainNumbers, bareRows, bareCols, programWords, cutSince, lowRows, edgesOver, printed];
+const FINDERS: readonly Finder<BookLook>[] = [notesSigned, lostSentences, unreadFormulas, unreadRules, unprefixed, circles, oneCells, shortSums, underTotal, endsAbove, shortRules, oddFormulas, offRules, errorWords, unstyled, strayFaces, textFigures, daysAsWords, copiedSheets, wholePercents, rawDays, plainNumbers, bareRows, bareCols, programWords, cutSince, lowRows, edgesOver, printed];
 
 /** The parts of a workbook's check. `old`: the workbook as it was, null where none is known. */
 export function bookParts(old: Uint8Array | null, bytes: Uint8Array, env: NodeJS.ProcessEnv, limit: Limit, joined = false, names?: FileNames): Part[] {
