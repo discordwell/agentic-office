@@ -7,7 +7,7 @@ import { childElements, localName, tagName } from "../xml/access.ts";
 import type { XmlTokens } from "../xml/tokenize.ts";
 import { adjustsOf, ownFormsOf } from "./adjusts.ts";
 import { fillIn, firstColor } from "./color.ts";
-import type { Crop, PieceModel, TextBody, Xfrm } from "./model.ts";
+import type { Crop, KeptPiece, PieceModel, TextBody, Xfrm } from "./model.ts";
 import { readTable } from "./table.ts";
 import { linkOf, textBody } from "./text.ts";
 import { boxOf, readXfrm, slideBox } from "./transform.ts";
@@ -49,7 +49,7 @@ export interface PieceReader {
   readonly keep: (
     kind: PieceKind,
     parts: readonly PartName[],
-  ) => { readonly parts: readonly PartName[]; readonly summary: string } | null;
+  ) => KeptPiece | null;
 }
 
 const PIECES: ReadonlySet<string> = new Set([

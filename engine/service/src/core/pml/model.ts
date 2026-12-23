@@ -257,6 +257,14 @@ export interface TableStyleModel {
   readonly back: Fill;
 }
 
+/** What a chart, SmartArt, OLE object, ink or media piece shows: the parts it reaches, and "chart, clustered column, 2 series × 4 categories". */
+export interface KeptPiece {
+  readonly parts: readonly PartName[];
+  readonly summary: string;
+  /** A chart whose own ground is set to no fill: what is behind shows wherever it draws nothing. */
+  readonly unfilled: boolean;
+}
+
 export interface PieceModel {
   /** p:cNvPr id. An editor's save renumbers it and some inputs repeat one, so it is never an address. */
   readonly fileId: number;
@@ -335,8 +343,7 @@ export interface PieceModel {
     /** The preset dash its own a:ln gives. */
     readonly dash: string | null;
   } | null;
-  /** "chart, clustered column, 2 series × 4 categories". */
-  readonly kept: { readonly parts: readonly PartName[]; readonly summary: string } | null;
+  readonly kept: KeptPiece | null;
   /** Inside mc:AlternateContent: read only. */
   readonly alternate: boolean;
   readonly src: Span;

@@ -59,6 +59,12 @@ function exSummary(t: XmlTokens): string {
   return ["chart", layout ?? "chart", `${series.length} series`].join(", ");
 }
 
+/** Whether a chart's ground is set to no fill; one that says nothing of it has what its style gives. */
+export function isUnfilled(t: XmlTokens): boolean {
+  const own = kid(t, t.root, "spPr", CHART);
+  return own !== undefined && kid(t, own, "noFill", A) !== undefined;
+}
+
 /** The summary of a chart part, or of a chartex part. */
 export function chartSummary(t: XmlTokens): string {
   if (isEl(t, t.root, "chartSpace", CHART_EX)) return exSummary(t);

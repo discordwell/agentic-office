@@ -20,7 +20,7 @@ import { lastSegment } from "../sml/kept-kinds.ts";
 import { elementRange, textContent } from "../xml/access.ts";
 import { workMeter, type WorkMeter } from "../xml/meter.ts";
 import type { XmlTokens } from "../xml/tokenize.ts";
-import { chartSummary } from "./chart.ts";
+import { chartSummary, isUnfilled } from "./chart.ts";
 import { hiddenFacts } from "./hidden.ts";
 import { pixelSize } from "./image-size.ts";
 import { keptParts } from "./kept.ts";
@@ -104,8 +104,8 @@ function context(doc: OpenDocument, meter: WorkMeter): ReadContext {
             all.push(r.part);
           }
       const x = kind === "chart" ? partXml(doc, parts[0] as PartName) : undefined;
-      const summary = x?.ok === true ? chartSummary(x.xml.tokens) : (SUMMARIES[kind] ?? kind);
-      return { parts: all, summary };
+      if (x?.ok !== true) return { parts: all, summary: SUMMARIES[kind] ?? kind, unfilled: false };
+      return { parts: all, summary: chartSummary(x.xml.tokens), unfilled: isUnfilled(x.xml.tokens) };
     },
   };
 }

@@ -57,7 +57,7 @@ export function hasText(body: TextBody | null): boolean {
 }
 
 function opaque(p: PieceModel): boolean {
-  if (KEPT.has(p.kind)) return true;
+  if (KEPT.has(p.kind)) return p.kept?.unfilled !== true;
   if (p.fill === "none") return false;
   return p.fill !== "inherited" || (p.style?.fill ?? null) !== null;
 }
@@ -138,13 +138,23 @@ function tableText(w: Walk, path: readonly number[], p: PieceModel, frame: Frame
   return { box, text: union(texts), words: [], local: null, lines: null };
 }
 
+/** The share of its box a chart leaves bare along each side: its title, axes and slices stand inside of that. */
+const BARE = 0.05;
+const within = (b: Box, share: number): Box => ({
+  x: wholeEmu(b.x + b.w * share),
+  y: wholeEmu(b.y + b.h * share),
+  w: wholeEmu(b.w * (1 - 2 * share)),
+  h: wholeEmu(b.h * (1 - 2 * share)),
+});
+
 /**
- * What a piece draws where that is not its whole extent: the outline its geometry fills, or the sides of a turned box,
- * with the lines of its words, which can run past it. `local`: its box in its own space, after autofit.
+ * What a piece draws where that is not its whole extent: the outline its geometry fills, the sides of a turned box, or a
+ * chart with no ground of its own but for its bare margin; with the lines of its words, which can run past it. `local`: its box in its own space, after autofit.
  */
 function drawnBy(p: PieceModel, frame: Frame, local: Box, lines: Box | null, solid: boolean): Drawn | null {
   const sides = (b: Box): Drawn => [[cornersOf(b).map((at) => apply(frame.toSlide, at))]];
   const words = lines === null ? [] : sides(lines);
+  if (p.kept?.unfilled === true) return sides(within(local, BARE));
   if (!solid) return frame.turned ? words : null;
   const filled = filledOf(p, local, frame.toSlide) ?? (frame.turned ? sides(local) : null);
   return filled === null ? null : [...filled, ...words];

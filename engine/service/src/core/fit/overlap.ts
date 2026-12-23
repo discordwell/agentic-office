@@ -21,7 +21,7 @@ export interface PieceExtent {
   readonly box: Box;
   /** What overlap compares: the text's area, or the whole box; null for nothing to compare. */
   readonly extent: Box | null;
-  /** What it draws where that is less than its extent, as a wedge or a turned box; null where it draws all of it. */
+  /** What it draws where that is less than its extent, as a wedge, a turned box or a chart with no ground of its own; null where it draws all of it. */
   readonly drawn: () => Drawn | null;
   /** What a viewer sees of it: its extent, or its whole box when it draws an outline; null for nothing. */
   readonly ink: Box | null;
@@ -31,7 +31,7 @@ export interface PieceExtent {
   readonly words: readonly Box[];
   /** A picture, chart, table or kept unit. */
   readonly content: boolean;
-  /** A fill, a picture, a table or a kept unit. */
+  /** A fill, a picture, a table or a kept unit, but no chart that has no ground of its own. */
   readonly opaque: boolean;
   /** A picture or a shape, which can be a background. */
   readonly backdrop: boolean;

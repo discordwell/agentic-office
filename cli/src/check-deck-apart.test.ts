@@ -53,6 +53,21 @@ it("names the size that keeps words off a band of the master, and the paragraphs
   expect(await findings(on(24, LOADS.slice(0, -Number(paras))))).toEqual([]);
 });
 
+it("reckons that size without the line spacing that the shrinking takes off, where the shrinking is to go", async () => {
+  const spaced = '<a:lnSpc><a:spcPct val="150000"/></a:lnSpc>';
+  const on = (size: number, fit: string): Uint8Array =>
+    partsRewritten(
+      masterBandOn(page([boxOf("Note", 4.6, "By the load", { size: 14, color: INK }), text("Loads", 5.2, 2, LOADS, size)])),
+      () => ["/ppt/slides/slide1.xml" as PartName],
+      (xml) => xml.replace(/(name="Loads"[\s\S]*?<a:bodyPr\b[^>]*?)(?:\/>|>[\s\S]*?<\/a:bodyPr>)/u, `$1>${fit}</a:bodyPr>`).replace(/(name="Loads"[\s\S]*)/u, (own) => own.replace(/<a:pPr\b[^>]*?(?:\/>|>)|<a:p>(?!<a:pPr)/gu, (m) => (m === "<a:p>" ? `<a:p><a:pPr>${spaced}</a:pPr>` : m))),
+    );
+  const [said = "", ...rest] = await findings(on(24, '<a:normAutofit fontScale="90000" lnSpcReduction="20000"/>'));
+  expect(rest).toEqual([]);
+  const [, pt = "24"] = /set its text at (\d+) pt, not 24 pt, with its shrinking on overflow taken off, to keep its words off the master's shape\.$/u.exec(said) ?? [];
+  expect({ said, pt: Number(pt) < 24 }).toEqual({ said: expect.stringContaining("with its shrinking on overflow taken off"), pt: true });
+  expect(await findings(on(Number(pt), "<a:noAutofit/>"))).toEqual([]);
+});
+
 it("sends no words of a poster, one slide as wide as a wall, to another slide", async () => {
   const poster = partsRewritten(
     masterBandOn(page([boxOf("Note", 4.6, "By the load", { size: 14, color: INK }), text("Loads", 5.2, 2, LOADS, 24)])),
