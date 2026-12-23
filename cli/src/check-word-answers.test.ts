@@ -29,7 +29,8 @@ it("names a field left with its prompt where the others were filled in, with the
   const now = form(["Tern", "B04", "Marta Lind", null, "Vik"]);
   const said = `- the form: a field still prints the form's own prompt "${ENTER}" ("Phone:"), where 4 others were filled in. Fill it in, or name in your reply what is still open.`;
   expect(await findings(now, form(EMPTY))).toEqual([said]);
-  expect(await findings(now)).toEqual([said]);
+  // With no form to go by, nobody knows who wrote the words of the others.
+  expect(await findings(now)).toEqual([said.replace("were filled in", "hold other words")]);
   expect(await findings(now, copied(now, "was.docx"))).toEqual([]);
 });
 

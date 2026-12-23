@@ -38,7 +38,7 @@ export function answerFindings(at: WordLook): Finding[] {
     return {
       key: `answers prompt ${prompt}`,
       at: "the form",
-      seen: `${one ? "a field still prints" : `${left.length} fields still print`} the form's own prompt "${cut(prompt, 48)}"${beside}, where ${since.filled} others were filled in`,
+      seen: `${one ? "a field still prints" : `${left.length} fields still print`} the form's own prompt "${cut(prompt, 48)}"${beside}, where ${since.filled} others ${at.was === null ? "hold other words" : "were filled in"}`,
       fix: `Fill ${one ? "it" : "them"} in, or name in your reply what is still open`,
       rank: 2 as const,
     };
