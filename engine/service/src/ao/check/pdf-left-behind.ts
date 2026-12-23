@@ -3,7 +3,7 @@
 // simple program reads it. Certain, since the old page's own bytes stand in the new file. Words that others took the
 // place of are not named, a mark that says something was taken out excepted.
 import { reachable } from "../../core/pdf/notes/history.ts";
-import { arrayOf, refOf, type ObjectDoc } from "../../core/pdf/objects/index.ts";
+import { arrayOf, refOf, refParts, type ObjectDoc } from "../../core/pdf/objects/index.ts";
 import { pageTree, resolve, type PageModel, type TextLine } from "../../core/pdf/read/index.ts";
 import type { Pairs } from "./pairs.ts";
 import { shownOf, type PdfRead } from "./pdf-things.ts";
@@ -77,17 +77,18 @@ export function leftBehind(was: PdfRead, now: PdfRead, pairs: Pairs<PageModel>):
   const words = left.flatMap(({ lines }) => lines);
   if (plain(words.join("")).length < FEW) return [];
   // What a form's fields, a bookmark or the tags still lead to is kept by every program that writes what is in use.
-  const leads = new Set([...reachable(now.doc)].flatMap((ref) => (now.doc.get(ref)?.t === "stream" ? [key(now.doc.raw(ref))] : [])));
-  const led = left.some(({ unused }) => unused.some((d) => leads.has(key(d))));
+  const old = new Set(left.flatMap(({ unused }) => unused.map(key)));
+  const led = [...reachable(now.doc)].flatMap((ref) => (now.doc.get(ref)?.t === "stream" && old.has(key(now.doc.raw(ref))) ? [refParts(ref).num] : [])).toSorted((a, b) => a - b);
+  const empty = led.length === 1 ? `\`doc.update_stream(${led[0] ?? 0}, b"")\`` : `\`for x in (${led.join(", ")}): doc.update_stream(x, b"")\``;
   const [is, it] = words.length === 1 ? ["is", "it"] : ["are", "them"];
   return [
     {
       key: "left behind",
       at: "the file",
       seen: `${some(words.map((w) => `"${cut(w)}"`))} ${is} on no page now, and still in the file: no viewer shows ${it}, but anybody who gets the file can read ${it} with a simple program`,
-      fix: led
-        ? "Its form, its bookmarks or its tags still lead there, so copy its pages into a new file (PyMuPDF: `new = pymupdf.open()`, `new.insert_pdf(doc)`, `new.set_toc(doc.get_toc())`, `new.save(name, garbage=3)`)"
-        : "Save it without what its pages no longer use (PyMuPDF: `doc.save(name, garbage=3)`, never `saveIncr`; pypdf: `w = PdfWriter()`, `w.append(old_name)`, `w.write(name)`; or `qpdf old.pdf new.pdf`)",
+      fix: led.length > 0
+        ? `Its form, its bookmarks or its tags still lead there, so every save keeps ${it}: empty what drew ${it} first (PyMuPDF: ${empty}, then \`doc.save(name, garbage=3)\`)`
+        : "Save it without what its pages no longer use (PyMuPDF: `doc.save(name, garbage=3)`, never `saveIncr`; pypdf: `w = PdfWriter(clone_from=name)`, `w.compress_identical_objects()`, `w.write(name)`; or `qpdf old.pdf new.pdf`)",
       rank: 2,
     },
   ];
