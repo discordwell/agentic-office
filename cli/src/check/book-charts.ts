@@ -1,6 +1,6 @@
 // The charts of a workbook as a person sees them: one that draws nothing, or a series that does; one whose axes, title and
-// legend Excel draws otherwise than meant; one drawn over filled cells, a note or another chart. Of a file as it was,
-// only what the change brought (chart-faults.ts).
+// legend Excel draws otherwise than meant; one drawn over filled cells, a text that runs on, a note or another chart. Of a
+// file as it was, only what the change brought (chart-faults.ts).
 import type { OpenDocument } from "@agentic-office/contracts";
 import { cut, listed, type BookRead, type Finding } from "@agentic-office/service/ao/check";
 import { leavesHidden, readChart, unsaidIn, type ChartRead } from "@agentic-office/service/core/charts";
@@ -15,6 +15,7 @@ import { DRAWS_NOTHING, drawsNothing, SERIES_NOTHING } from "./chart-cells.ts";
 import { asCells } from "./chart-as-cells.ts";
 import { cutOff } from "./chart-ends.ts";
 import { readsHeading } from "./chart-heading.ts";
+import { textsUnder } from "./chart-over-text.ts";
 import { labelsOver } from "./chart-labels.ts";
 import { unlikeCells } from "./chart-stored.ts";
 import { labelsUnsaid, legendOver, takenAsOn, unsaidSaid } from "./chart-unsaid.ts";
@@ -96,6 +97,7 @@ function faultsOn(doc: OpenDocument, model: WorkbookModel, sheet: SheetModel): C
       none,
       x === null || none !== null ? null : readsHeading(x.read, model),
       d === undefined ? null : lyingOver(sheet, d, drawn),
+      d === undefined ? null : textsUnder(model, sheet, d),
       x === null ? null : legendOver(unsaidIn(x.t, x.read), "openpyxl: `legend.overlay = False`"),
       x === null || !on ? null : unsaidSaid(unsaidIn(x.t, x.read), frame),
       x === null ? null : labelsUnsaid(unsaidIn(x.t, x.read), doc),

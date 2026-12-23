@@ -93,6 +93,20 @@ describe("ao check of a workbook's chart drawn over something", () => {
     expect(await said(jars({ ...under, more: rows }), jars(under))).toEqual([`${CHART}it is drawn over 4 filled cells in A7:B8. Move it clear of them: at D7 nothing stands.`]);
   });
 
+  it("names a text that runs on under it, and none that ends before it, is wrapped or did so before", async () => {
+    const LONG = "The jars that were given away on Sunday are not counted in these figures.";
+    const note = (v: string, row = 6, wrap = false) => (s: XSheet): void => s.put(row, 1, { v, ...(wrap ? { s: { wrap: true } } : {}) });
+    const under = (cells: string, them: string): string => `${CHART}the ${cells} on under it. Wrap ${them} in the cells left of the chart, merged and with the row high enough, or move the chart clear of ${them}.`;
+    const now = jars({ more: note(LONG) });
+    expect(await said(now)).toEqual([under('text in A6 ("The jars that were given away on Sunday are not…") runs', "it")]);
+    expect(await said(now, jars())).toHaveLength(1);
+    expect(await said(jars({ more: (s) => [6, 8].forEach((row) => note(LONG, row)(s)) }))).toEqual([under("texts in A6 and A8 run", "them")]);
+    expect(await said(jars({ more: note("The jars that were given away are not counted.") }))).toEqual([]);
+    expect(await said(jars({ more: note(LONG, 17) }))).toEqual([]);
+    expect(await said(jars({ more: note(LONG, 6, true) }))).toEqual([]);
+    expect(await said(jars({ more: (s) => [note(LONG), note("Counted on Sunday", 20)].forEach((put) => put(s)) }), now)).toEqual([]);
+  });
+
   it("names a text box it hides, and not one that lies on it", async () => {
     const box = '<xdr:twoCellAnchor><xdr:from><xdr:col>5</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>2</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from><xdr:to><xdr:col>8</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>5</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:to><xdr:sp macro="" textlink=""><xdr:nvSpPr><xdr:cNvPr id="9" name="Note"/><xdr:cNvSpPr txBox="1"/></xdr:nvSpPr><xdr:spPr><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></xdr:spPr><xdr:txBody><a:bodyPr/><a:p><a:r><a:t>Sold at the gate</a:t></a:r></a:p></xdr:txBody></xdr:sp><xdr:clientData/></xdr:twoCellAnchor>';
     const put = (first: boolean): Edit => (b) => withPart(b, "/xl/drawings/drawing1.xml", (x) => (first ? x.replace(/<xdr:twoCellAnchor/u, `${box}<xdr:twoCellAnchor`) : x.replace("</xdr:wsDr>", `${box}</xdr:wsDr>`)));
