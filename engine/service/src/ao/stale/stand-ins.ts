@@ -149,6 +149,11 @@ export const leftIn = (text: string): string[] => found(text).flatMap((m) => (op
 export const toFillIn = (name: string): boolean =>
   /(?<!\p{L})(?:templates?|blank|\p{L}*vorlage|muster|mod[eè]le|modelo|plantilla|modello|sjabloon|skabelon|szablon)(?!\p{L})/iu.test(name);
 
+/** "Lease - clean.docx", "clean_lease v2.docx", "Lease (clean copy).docx"; not "Cleaning.docx". */
+const CLEAN = /(?<![\p{L}\p{N}])clean(?![\p{L}\p{N}])/iu;
+/** Whether a file made from another is by its name the clean copy of it, with no change and no comment of the review; the old name with the word in it may be of clean air. */
+export const isCleanCopy = (names: { readonly was: string; readonly now: string }): boolean => names.was !== "" && CLEAN.test(names.now) && !CLEAN.test(names.was);
+
 /** Those `after` holds where `before` held none. */
 export function standInsIn(before: readonly Place[], after: readonly Place[]): StandIn[] {
   const now = standInsOf(after);

@@ -2,7 +2,7 @@
 // more, looks lost, and, with none to go by, what is wrong in itself.
 import type { OpenDocument } from "@agentic-office/contracts";
 import { mainDocumentPart, relationshipsOf } from "../../core/index.ts";
-import { pairedPlaces, toFillIn, unseenPlaces, untrueIn, type FileNames } from "../stale/index.ts";
+import { isCleanCopy, pairedPlaces, toFillIn, unseenPlaces, untrueIn, type FileNames } from "../stale/index.ts";
 import { bareTables } from "./word-bare-table.ts";
 import { apartFindings } from "./word-cells-apart.ts";
 import { chartRowsLeft } from "./chart-left-behind.ts";
@@ -61,7 +61,7 @@ export function wordUntrue(old: OpenDocument, doc: OpenDocument, today: string, 
   return untrueFindings(untrueIn({ before, after, names }, unseen, today));
 }
 
-/** What a blank made from a finished file is meant to be without. */
+/** What a blank made from a finished file, or a clean copy of one in review, is meant to be without. */
 const OF_THE_REVIEW: ReadonlySet<Thing["kind"]> = new Set(["tracked change", "comment"]);
 
 /** `joined`: `old` is one of several that `doc` was joined from. */
@@ -74,11 +74,12 @@ export function wordChange(old: OpenDocument, doc: OpenDocument, joined = false,
   // One of several documents gives the joined one its look.
   const rebuilt = joined ? [] : rebuiltFindings(was, now, pairs);
   const blank = names !== undefined && toFillIn(names.now) && !toFillIn(names.was);
+  const reviewed = blank || (names !== undefined && isCleanCopy(names));
   const looks = anotherOne(was, now, pairs) ? [] : lookFindings(was, now, pairs, rebuilt.length > 0);
   return [
     ...stops(old, doc),
     ...unendedFindings(was, now),
-    ...goneSaid(lost.filter((t) => !left.told.has(t) && !(blank && OF_THE_REVIEW.has(t.kind))), joined),
+    ...goneSaid(lost.filter((t) => !left.told.has(t) && !(reviewed && OF_THE_REVIEW.has(t.kind))), joined),
     ...left.findings,
     ...chartFindings(old, doc),
     ...(joined ? [] : chartRowsLeft(old, doc, now.paras.map((p) => p.words).join("\n"))),

@@ -25,6 +25,7 @@ export {
   bookPlaces,
   deckPlaces,
   figuresIn,
+  isCleanCopy,
   shareAWord,
   telling,
   leftIn,
