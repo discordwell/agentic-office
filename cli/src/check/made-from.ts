@@ -2,7 +2,8 @@
 // part of, most of its own standing there; and, where it was joined from several, each other one that the rest of it
 // holds nearly whole. A text is known by each three words in a row, since two letters share most of their single words;
 // a workbook by its texts, its numbers and its formulas; and a deck whose words are all others, as a translation's are,
-// by where the pieces of its slides stand.
+// by where the pieces of its slides stand. A Word file that records changes was made from the one it holds without them,
+// and not from one that has them made, as a draft of the other side's may.
 import { statSync } from "node:fs";
 import { pdfLetters } from "@agentic-office/service/ao/check";
 import { DEFAULT_LIMITS, openPackage, packageParts, partXml } from "@agentic-office/service/core";
@@ -18,6 +19,13 @@ type Held = ReadonlyMap<string, number>;
 interface Content {
   readonly words: Held;
   readonly places: Held;
+  /** Of a Word file that records changes. */
+  readonly recorded: Recorded | null;
+}
+/** The words of a file that records changes, with none of them made, and with what they take out and put in both. */
+interface Recorded {
+  readonly before: Held;
+  readonly both: Held;
 }
 
 /** The share of the old document's content that a document made from it still holds. */
@@ -50,17 +58,23 @@ const TEXTS = /^\/?(?:word\/document|ppt\/slides\/slide\d+|xl\/sharedStrings|xl\
 /** A cell's own number or formula, and a shared or an inline text. */
 const IN_BOOK = /<(?:\w+:)?(?:t|f)(?:\s[^>]*)?>([^<]+)<|<(?:\w+:)?c (?![^>]*\bt="s")[^>]*><(?:\w+:)?v>([^<]+)</gu;
 const IN_TEXT = /<(?:\w+:)?t(?:\s[^>]*)?>([^<]*)</gu;
+/** The same with the words that a recorded change takes out, and what one puts in. */
+const IN_BOTH = /<w:(?:t|delText)(?:\s[^>]*)?>([^<]*)</gu;
+const PUT_IN = /<w:(ins|moveTo)\s[^>]*[^/]>.*?<\/w:\1>/gsu;
+const RECORDS = /<w:(?:ins|del|moveFrom|moveTo)\s/u;
 const PLACE = /<a:off [^>]*>\s*<a:ext [^>]*>/gu;
 
 function inPackage(bytes: Uint8Array, kind: FileKind): Content {
   const read = openPackage(bytes, DEFAULT_LIMITS, ["wordprocessing", "spreadsheet", "presentation"]);
-  if (!read.ok) return { words: new Map(), places: new Map() };
+  if (!read.ok) return { words: new Map(), places: new Map(), recorded: null };
   const texts = packageParts(read.doc).flatMap((p) => {
     const xml = TEXTS.test(p.name) ? partXml(read.doc, p.name) : undefined;
     return xml?.ok === true ? [xml.xml.text] : [];
   });
-  const words = kind === "workbook" ? texts.flatMap((x) => [...x.matchAll(IN_BOOK)].map((m) => m[1] ?? m[2] ?? "")) : inThrees(texts.flatMap((x) => [...x.matchAll(IN_TEXT)].map((m) => m[1] ?? "")).join("\n"));
-  return { words: counted(words), places: counted(kind === "pptx" ? texts.flatMap((x) => x.match(PLACE) ?? []) : []) };
+  const threes = (xmls: readonly string[], of: RegExp): Held => counted(inThrees(xmls.flatMap((x) => [...x.matchAll(of)].map((m) => m[1] ?? "")).join("\n")));
+  const words = kind === "workbook" ? counted(texts.flatMap((x) => [...x.matchAll(IN_BOOK)].map((m) => m[1] ?? m[2] ?? ""))) : threes(texts, IN_TEXT);
+  const recorded = kind === "docx" && texts.some((x) => RECORDS.test(x)) ? { before: threes(texts.map((x) => x.replace(PUT_IN, "")), IN_BOTH), both: threes(texts, IN_BOTH) } : null;
+  return { words, places: counted(kind === "pptx" ? texts.flatMap((x) => x.match(PLACE) ?? []) : []), recorded };
 }
 
 /** How long a reader takes on documents that a new one may have been made from, in ms: a folder may hold a hundred, and a person waits. */
@@ -97,7 +111,7 @@ export class Reader {
     const kind = kindOf(file);
     if (kind !== "pdf") return inPackage(bytesOf(file), kind ?? "docx");
     this.#ports ??= aoPorts(this.#env, null, limitOf(this.#env));
-    return { words: counted(inThrees(await pdfLetters(bytesOf(file), this.#ports.of("pdf").pdfium))), places: new Map() };
+    return { words: counted(inThrees(await pdfLetters(bytesOf(file), this.#ports.of("pdf").pdfium))), places: new Map(), recorded: null };
   }
 }
 
@@ -124,13 +138,17 @@ export async function holdsMore(file: string, old: string, reader: Reader): Prom
 interface Known extends Content {
   readonly old: string;
 }
+type Shared = ReturnType<typeof sharedIn>;
 /** That of `olds` which most of stands in what `now` holds, where that is enough. */
-const mostIn = (now: Held, olds: readonly Known[], of: keyof Content, isEnough: (o: ReturnType<typeof sharedIn>) => boolean): Known | undefined =>
-  olds.map((o) => ({ o, ...sharedIn(o[of], now) })).filter(isEnough).toSorted((a, b) => b.much - a.much)[0]?.o;
+const mostIn = (now: Held, olds: readonly Known[], of: "words" | "places", isEnough: (o: Shared) => boolean, share = (o: Known): Shared => sharedIn(o[of], now)): Known | undefined =>
+  olds.map((o) => ({ o, ...share(o) })).filter(isEnough).toSorted((a, b) => b.much - a.much)[0]?.o;
+
+/** How much of `old` a file that records changes holds: before they are made, or with the changes that `old` records already. */
+const recordedIn = (old: Known, { before, both }: Recorded): Shared => (old.recorded === null ? sharedIn(old.words, before) : sharedIn(old.recorded.both, both));
 
 /** Those whose words `now` holds. `least`: how much of one is enough for a document that is a part of it. */
-function byWords(now: Held, olds: readonly Known[], least: number): string[] {
-  const first = mostIn(now, olds, "words", (o) => o.share >= MOST || o.much >= least);
+function byWords({ words: now, recorded }: Content, olds: readonly Known[], least: number): string[] {
+  const first = mostIn(now, olds, "words", (o) => o.share >= MOST || o.much >= least, recorded === null ? undefined : (o) => recordedIn(o, recorded));
   const from: string[] = [];
   for (let [next, held, left] = [first, now, olds]; next !== undefined; next = mostIn(held, left, "words", (o) => o.share >= WHOLE)) {
     const { old, words } = next;
@@ -145,13 +163,14 @@ function byWords(now: Held, olds: readonly Known[], least: number): string[] {
  *  the papers in it, where they stand beside it. Those of a size like its own are read first, and none past the reader's time. */
 export async function madeFrom(file: string, olds: readonly string[], reader: Reader): Promise<readonly string[]> {
   if (olds.length === 0) return [];
-  const { words, places } = await reader.held(file);
+  const content = await reader.held(file);
+  const { words, places } = content;
   const known: Known[] = [];
   for (const old of olds.toSorted((a, b) => apart(a, file) - apart(b, file))) {
     const held = await reader.heldInTime(old);
     if (held !== null) known.push({ old, ...held });
   }
-  const from = byWords(words, known, kindOf(file) === "workbook" ? Infinity : Math.max(PART_MUCH, PART * sizeOf(words)));
+  const from = byWords(content, known, kindOf(file) === "workbook" ? Infinity : Math.max(PART_MUCH, PART * sizeOf(words)));
   const placed = from.length > 0 ? undefined : mostIn(places, known.filter((o) => sizeOf(o.places) >= PLACES), "places", (o) => o.share >= PLACED);
   if (placed !== undefined) return [placed.old];
   return kindOf(file) === "workbook" ? from.filter((old) => keepsSheetOf(bytesOf(old), bytesOf(file))) : from;

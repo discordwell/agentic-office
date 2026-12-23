@@ -263,3 +263,20 @@ it("holds a new deck in another language, with the old one's names, against the 
   writeFileSync(at("Year, translated.pptx"), deck((t) => t.replace(/(?<!\p{L})\p{Ll}+/gu, (w) => [...w].toReversed().join("")), false));
   expect((await checked("Year, translated.pptx")).slice(0, 2)).toEqual(["Year, translated.pptx against Year.pptx, the worst first:", expect.stringContaining("6 slides' speaker notes")]);
 });
+
+it("holds a marked-up copy against the file it leaves with no change made, and not against the other side's draft that its changes come to", async () => {
+  const LET = ["The orchard is let by the season to one grower.", "The gate is locked at dusk and the key hangs in the porch.", "The grower pays on the first day of each month."];
+  const DRAFT = ["The orchard is let by the year to one grower.", "The gate is locked at dusk and the key hangs in the porch.", "The grower pays on the last day of each month, and one month before."];
+  const by = 'w:author="Ines Falk" w:date="2031-03-02T09:00:00Z"';
+  const run = (t: string, tag = "t"): string => `<w:r><w:${tag} xml:space="preserve">${t}</w:${tag}></w:r>`;
+  const marked = [
+    `<w:p>${run("The orchard is let by the ")}<w:del w:id="1" ${by}>${run("season", "delText")}</w:del><w:ins w:id="2" ${by}>${run("year")}</w:ins>${run(" to one grower.")}</w:p>`,
+    para(LET[1] ?? ""),
+    `<w:p>${run("The grower pays on the ")}<w:del w:id="3" ${by}>${run("first", "delText")}</w:del><w:ins w:id="4" ${by}>${run("last")}</w:ins>${run(" day of each month")}<w:ins w:id="5" ${by}>${run(", and one month before")}</w:ins>${run(".")}</w:p>`,
+  ];
+  copyFileSync(wordFile("Lease.docx", LET.map((l) => para(l)).join("")), at("Lease.docx"));
+  copyFileSync(wordFile("Draft.docx", DRAFT.map((l) => para(l)).join("")), at("Draft.docx"));
+  request();
+  copyFileSync(wordFile("Markup.docx", marked.join("")), at("Markup of the draft.docx"));
+  expect((await checked("Markup of the draft.docx"))[0]).toMatch(/^Markup of the draft\.docx against Lease\.docx[:,]/u);
+});
