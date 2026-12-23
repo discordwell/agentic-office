@@ -803,14 +803,18 @@ describe("what the person changes while a turn is at work", () => {
   const RISEN = RENTS.replace("240", "265");
   /** Sets the time a file was written, `s` seconds ago. */
   const at = (path: string, s: number, now = Date.now()): void => utimesSync(path, now / 1000 - s, now / 1000 - s);
-  /** The turn's end, with a command that ran from 40 to 30 seconds ago. */
-  const stopAfter = (command: object = { command: "python3 build.py" }, now = Date.now()): Ran => {
-    const time = (s: number): string => new Date(now - s * 1000).toISOString();
-    const record = join(root, "record.jsonl");
-    const lines = [
-      { type: "assistant", timestamp: time(40), message: { model: "claude-orchard-9", content: [{ type: "tool_use", id: "one", name: "Bash", input: command }] } },
-      { type: "user", timestamp: time(30), message: { content: [{ type: "tool_result", tool_use_id: "one", content: "" }] } },
+  /** A session's record of a command that ran for ten seconds, from `s` seconds ago. */
+  const aCommand = (id: string, s: number, input: object, now = Date.now()): object[] => {
+    const time = (ago: number): string => new Date(now - ago * 1000).toISOString();
+    return [
+      { type: "assistant", timestamp: time(s), message: { model: "claude-orchard-9", content: [{ type: "tool_use", id, name: "Bash", input }] } },
+      { type: "user", timestamp: time(s - 10), message: { content: [{ type: "tool_result", tool_use_id: id, content: "" }] } },
     ];
+  };
+  /** The turn's end, with a command that ran from 40 to 30 seconds ago. */
+  const stopAfter = (command: object = { command: "python3 build.py" }, now = Date.now(), before: readonly object[] = []): Ran => {
+    const record = join(root, "record.jsonl");
+    const lines = [...before, ...aCommand("one", 40, command, now)];
     writeFileSync(record, lines.map((l) => `${JSON.stringify(l)}\n`).join(""));
     return hook("stop.sh", { hook_event_name: "Stop", stop_hook_active: false, last_assistant_message: "Done.", transcript_path: record });
   };
@@ -930,6 +934,22 @@ describe("what the person changes while a turn is at work", () => {
     ran(() => write(file, dogs.replace("240", "265") + LAST));
     at(file, 31);
     expect(stopAfter()).toEqual(QUIET);
+  }, SLOW);
+
+  it("is silent of what a command wrote at the start of a turn with a long record", () => {
+    request();
+    write(file, FIRST + RISEN + LAST);
+    at(file, 95);
+    write(second("Lettings for June.docx"), FIRST + DOGS + RENTS + LAST);
+    at(second("Lettings for June.docx"), 35);
+    const seen = { type: "user", message: { content: [{ type: "text", text: "A picture. ".repeat(1_000_000) }] } };
+    expect(stopAfter(undefined, undefined, [seen]).text).toContain("was changed while you worked");
+    request("And now?");
+    write(file, FIRST + RENTS + LAST);
+    at(file, 95);
+    write(second("Lettings for July.docx"), FIRST + DOGS + RISEN + LAST);
+    at(second("Lettings for July.docx"), 35);
+    expect(stopAfter(undefined, undefined, [...aCommand("first", 100, { command: "python3 build.py" }), seen])).toEqual(QUIET);
   }, SLOW);
 
   it("is silent of what the person typed twice meanwhile, and tells the next request where it stands", () => {

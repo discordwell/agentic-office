@@ -1,5 +1,6 @@
 // When the commands and tools of a session ran, by its record: what was written to a document at another time, somebody
 // else wrote.
+import { statSync } from "node:fs";
 import { basename } from "node:path";
 import { z } from "zod";
 import { asJson, tailOf } from "./turn-end.ts";
@@ -10,6 +11,8 @@ const READS: ReadonlySet<string> = new Set(["Read", "Grep", "Glob", "LS", "WebFe
 const GO_ON: ReadonlySet<string> = new Set(["Agent", "Task", "Workflow", "Monitor"]);
 /** A command that leaves a process behind: "&" and no "&&", "2>&1" or "&>". */
 const LEFT_RUNNING = /(?<![&>])&(?![&>\d])|\b(?:nohup|setsid|disown)\b/u;
+/** The longest record that is read whole, in bytes: of a longer one nobody can tell what ran at its start. */
+const WHOLE = 128 * 1024 * 1024;
 /** A document is written a moment before a tool's answer is, or its time is rounded, in ms. */
 const MOMENT = 1000;
 
@@ -34,7 +37,8 @@ interface Ran {
 export function othersWrote(path: string, moment: number = MOMENT): (file: string, ms: number) => boolean {
   const ran = new Map<string, Ran>();
   try {
-    for (const line of tailOf(path).split("\n")) {
+    if (statSync(path).size > WHOLE) return () => false;
+    for (const line of tailOf(path, WHOLE).split("\n")) {
       if (!line.includes('"tool_')) continue;
       const read = LineSchema.safeParse(asJson(line));
       if (!read.success) continue;

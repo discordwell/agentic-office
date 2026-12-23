@@ -83,11 +83,12 @@ export class TurnEnd {
 const TAIL = 8 * 1024 * 1024;
 const AnswerSchema = z.object({ type: z.literal("assistant"), isSidechain: z.literal(false).optional(), message: z.object({ model: z.string().regex(/^[^<]/u) }) });
 
-export function tailOf(path: string): string {
+/** The end of a session's record, no more than `most` bytes of it. */
+export function tailOf(path: string, most: number = TAIL): string {
   const fd = openSync(path, "r");
   try {
     const { size } = fstatSync(fd);
-    const tail = Buffer.alloc(Math.min(size, TAIL));
+    const tail = Buffer.alloc(Math.min(size, most));
     return tail.toString("utf8", 0, readSync(fd, tail, 0, tail.length, size - tail.length));
   } finally {
     closeSync(fd);
