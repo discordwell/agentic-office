@@ -2,6 +2,7 @@
 // and leaves the list of the sections as it was. Silent where a section's slides do not stand together.
 import { listed, type Finding } from "@agentic-office/service/ao/check";
 import type { DeckModel } from "@agentic-office/service/core/pml";
+import { SECTIONS } from "./deck-sections.ts";
 import type { DeckLook } from "./parts.ts";
 import { quoted, slidesOf, type Spot } from "./said-once.ts";
 
@@ -28,5 +29,5 @@ export function sectionsAstray({ was, now }: DeckLook): Finding[] {
   if (out.length === 0 || (was !== null && astray(was.deck).length > 0)) return [];
   const names = listed(out.map((x) => quoted(x.name)));
   const places = listed(out.map((x) => slidesOf(x.slides)));
-  return [{ key: "sections astray", at: `the sections ${names}`, seen: `the deck lists them in this order, and their slides stand in another: ${places}`, fix: "List them in the order of their slides", rank: 3 }];
+  return [{ key: "sections astray", at: `the sections ${names}`, seen: `the list of sections that PowerPoint shows beside the slides has them in this order, and their slides stand in another: ${places}`, fix: `Put them in the order of their slides in that list, ${SECTIONS}`, rank: 3 }];
 }

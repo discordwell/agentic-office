@@ -38,14 +38,14 @@ describe("ao check on slides outside the deck's sections", () => {
     const divider = (title: string): GSlide => ({ layout: "Section Header", pieces: [titleOf(title)] });
     const old = [divider("1. Boats"), FARES, PIERS, divider("2. People"), CREW, WINTER];
     const now = [...old.slice(0, 3), divider("2. Repairs"), REPAIRS, DOCK, divider("3. People"), CREW, WINTER];
-    const line = `- slides 4-6: they stand ${NONE}. Give them a section of their own, "Repairs", between "Now" and "Next", as the other chapters have that start with such a slide.`;
+    const line = `- slides 4-6: they stand ${NONE}. Give them a section of their own, "Repairs", between "Now" and "Next" in the list of sections, <p14:sectionLst> in ppt/presentation.xml, as the deck's other chapters have.`;
     expect(await checkLines(sorted(now, [1, 2, 3], [7, 8, 9]), sorted(old, [1, 2, 3], [4, 5, 6]))).toEqual([line]);
-    const inside = `- slides 4-6: they are a chapter with a divider slide of its own and stand in the section "Now". Give them a section of their own, "Repairs", between "Now" and "Next", as the other chapters have that start with such a slide.`;
+    const inside = `- slides 4-6: they are a chapter with a divider slide of its own and stand in the section "Now". Give them a section of their own, "Repairs", between "Now" and "Next" in the list of sections, <p14:sectionLst> in ppt/presentation.xml, as the deck's other chapters have.`;
     expect(await checkLines(sorted(now, [1, 2, 3, 4, 5, 6], [7, 8, 9]), sorted(old, [1, 2, 3], [4, 5, 6]))).toEqual([inside]);
   });
 
   it("names sections that the deck lists in another order than their slides", async () => {
-    const line = `- the sections "Now" and "Next": the deck lists them in this order, and their slides stand in another: slides 3-5 and slides 1 and 2. List them in the order of their slides.`;
+    const line = `- the sections "Now" and "Next": the list of sections that PowerPoint shows beside the slides has them in this order, and their slides stand in another: slides 3-5 and slides 1 and 2. Put them in the order of their slides in that list, <p14:sectionLst> in ppt/presentation.xml.`;
     const moved = sorted([WINTER, REPAIRS, FARES, PIERS, CREW], [3, 4, 5], [1, 2]);
     expect(await checkLines(moved, deck())).toEqual([line]);
     expect(await checkLines(moved, moved)).toEqual([]);

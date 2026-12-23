@@ -36,11 +36,14 @@ export function chapterOf(deck: DeckModel, s: SlideModel): string {
   return deck.sections.some((x) => TITLE_NUMBER.test(x.name)) ? title : title.replace(TITLE_NUMBER, "");
 }
 
+/** Where a deck lists its sections, each with its slides. */
+export const SECTIONS = "<p14:sectionLst> in ppt/presentation.xml";
+
 /** What to do with the slides of a chapter in no section of its own. `them`: how they are called; `of`: each slide's section. */
 export function ownSection(them: string, name: string, slides: readonly Spot[], of: readonly (string | null)[]): string {
   const before = of.slice(0, (slides[0]?.slide ?? 1) - 1).findLast((x) => x !== null) ?? null;
   const after = of.slice(slides.at(-1)?.slide ?? 0).find((x) => x !== null && x !== before) ?? null;
   const [a, b] = [quoted(before ?? ""), quoted(after ?? "")];
   const place = before !== null && after !== null ? `between ${a} and ${b}` : before === null ? `before ${b}` : `after ${a}`;
-  return `give ${them} a section of their own, ${quoted(name)}, ${place}, as the other chapters have that start with such a slide`;
+  return `give ${them} a section of their own, ${quoted(name)}, ${place} in the list of sections, ${SECTIONS}, as the deck's other chapters have`;
 }
