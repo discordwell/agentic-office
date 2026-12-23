@@ -109,6 +109,9 @@ describe("ao check on a Word file against the file as it was", () => {
     ]);
     expect(await findings(file(["Rent", "Fences", "Water"], "Rent", "Fences", "Water"), old)).toEqual([]);
     expect(await findings(file(["Rent"], "Rent", "Water", "Fences"), file(["Rent"], "Rent", "Fences"))).toEqual([]);
+    // The heading the list stands under is its title.
+    const titled = withTocStyles(wordFile("Lettings.docx", para("Contents", "Heading1") + body(["Rent"], "Rent")));
+    expect(await findings(titled, wordFile("Lettings.docx", para("Rent", "Heading1") + para("Terms of the rent.")))).toEqual([]);
   });
 
   it("reads a contents list's numbers without the stop that closes a heading's, and names the entry missing and those one too low", async () => {

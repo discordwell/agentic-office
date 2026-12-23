@@ -163,9 +163,15 @@ export interface ContentsListed {
 export function contentsListed(doc: OpenDocument, before: readonly ContentsHeld[]): ContentsListed[] {
   const held = [...before, ...contentsHeld(doc).filter((h) => before.every((b) => b.instr !== h.instr))];
   const listed = (e: ListedEntry): ListedEntry => ({ level: e.level, words: words(e.words), page: e.page });
-  return contentsOf(doc, held).flatMap(({ f, entries }) =>
-    f.unsupported === null ? [{ shows: f.entries.map(listed), wants: entries.map(listed), captions: f.switches.captions }] : [],
-  );
+  const blocks = viewOf(doc).stories.find((s) => s.scope === "body")?.blocks ?? [];
+  return contentsOf(doc, held).flatMap(({ f, entries }) => {
+    if (f.unsupported !== null) return [];
+    const shows = f.entries.map(listed);
+    // The heading the table stands under is its title, which it does not list unless it did.
+    const title = candidates(f, blocks).findLast((c) => c.para.at < (f.paras[0]?.at ?? 0))?.para.at;
+    const wants = entries.filter((e) => e.heading !== title || shows.some((x) => x.words === words(e.words))).map(listed);
+    return [{ shows, wants, captions: f.switches.captions }];
+  });
 }
 
 /** What the tables of contents a save keeps collect: headings, captions, or each in a table of its own. */
