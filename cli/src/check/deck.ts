@@ -98,14 +98,20 @@ function shownFaults(shown: DeckLaid, was: DeckRead | null, env: NodeJS.ProcessE
   });
   const isMeant = leftToFill(shown, [() => was, ...given]);
   const { drawn: { now }, now: { slides } } = shown;
+  const isPoster = now !== null && slides.length === 1 && (now.deck.size.cy > now.deck.size.cx || now.deck.size.cx > HALL);
   const slideAt = now === null ? () => null : slidesOf(now, slides.map((s) => s.anchor));
   const slideOf = (f: StillFault) => slideAt(slides.find((s) => s.number === Number(/^slide (\d+)/u.exec(f.at)?.[1] ?? 0))?.anchor ?? "");
   return shown.faults.filter((f) => !isMeant(f)).flatMap((f) => {
     const said = faultSaid(f, namedIn(shown.now));
     const fix = tableFoot(f, slideOf(f), said.fix);
-    return fix === null ? [] : [{ ...said, fix }];
+    return fix === null ? [] : [{ ...said, fix: isPoster ? onOneSlide(fix) : fix }];
   });
 }
+
+const TO_ANOTHER = /(m)ove (?:its last (?:\d+ )?paragraphs?|part of (?:its words|them)) to another slide/iu;
+/** A single slide on its end, or wider than this, 20 in, is a poster, which has no other slide to move words to. */
+const HALL = 18_288_000;
+const onOneSlide = (fix: string): string => fix.replace(TO_ANOTHER, (_, m: string) => `${m}ake room for them by moving what stands beside or under them`);
 
 /** The parts of a deck's check. `old`: the deck as it was, null where none is known. */
 export function deckParts(old: Uint8Array | null, bytes: Uint8Array, env: NodeJS.ProcessEnv, limit: Limit, joined = false, names?: FileNames): Part[] {

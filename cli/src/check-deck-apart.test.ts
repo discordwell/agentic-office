@@ -1,11 +1,12 @@
 // What ao check asks for where a slide is full: a figure under words is given the size and place in which the two
 // stand clear, and words over the master's band the size, or the paragraphs to move, that keep them off it. Each, done
 // as said, leaves nothing to say. A piece that stands twice in one place is said to.
+import type { PartName } from "@agentic-office/types";
 import { afterEach, expect, it } from "vitest";
 import { box, type GPiece } from "@agentic-office/bench/generator/pptx";
 import { runAo } from "./cli.ts";
 import { masterPictureOn } from "./testing/deck-ink.ts";
-import { masterBandOn } from "./testing/decks.ts";
+import { masterBandOn, partsRewritten } from "./testing/decks.ts";
 import { removeCopies, written } from "./testing/files.ts";
 import { boxOf, smallDeck, titleOf } from "./testing/small-deck.ts";
 import { bandPng } from "./testing/png.ts";
@@ -50,6 +51,17 @@ it("names the size that keeps words off a band of the master, and the paragraphs
   expect({ said, pt: Number(pt) < 24 }).toEqual({ said: expect.stringContaining("to another slide, or set its text at"), pt: true });
   expect(await findings(on(Number(pt)))).toEqual([]);
   expect(await findings(on(24, LOADS.slice(0, -Number(paras))))).toEqual([]);
+});
+
+it("sends no words of a poster, one slide as wide as a wall, to another slide", async () => {
+  const poster = partsRewritten(
+    masterBandOn(page([boxOf("Note", 4.6, "By the load", { size: 14, color: INK }), text("Loads", 5.2, 2, LOADS, 24)])),
+    () => ["/ppt/presentation.xml" as PartName],
+    (xml) => xml.replace(/<p:sldSz [^>]*>/u, '<p:sldSz cx="21945600" cy="6858000"/>'),
+  );
+  const said = (await findings(poster)).join("\n");
+  expect(said).toContain("Make room for them by moving what stands beside or under them, or set its text at");
+  expect(said).not.toContain("another slide");
 });
 
 it("says that a piece stands twice in one place", async () => {
