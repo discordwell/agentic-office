@@ -49,3 +49,13 @@ it("ao check names one on a slide", async () => {
   };
   expect(await said(deck(" The ferry pays for the paint. the club pays for the wood."), deck(""))).toEqual([expect.stringContaining('The ferry pays for the paint. the club pays for the wood.". Write "The" there')]);
 });
+
+it("ao check names a paragraph that began with a figure and begins with a small word now, and none in a list that begins small", async () => {
+  const list = (...lines: readonly string[]): string => word("Lent.docx", ...LEASE, ...lines);
+  const was = list("6 boats with their oars", "Two ladders", "A crane");
+  expect(await said(list("six boats with their oars", "Two ladders", "A crane"), was)).toEqual([
+    '- the text: a paragraph starts with a small letter, where the others have a capital: "six boats with their oars". Write "Six" there.',
+  ]);
+  expect(await said(list("Six boats with their oars", "Two ladders", "A crane"), was)).toEqual([]);
+  expect(await said(list("six boats with their oars", "two ladders", "a crane"), list("6 boats with their oars", "two ladders", "a crane"))).toEqual([]);
+});

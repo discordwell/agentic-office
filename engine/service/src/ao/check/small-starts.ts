@@ -1,5 +1,5 @@
 // A sentence that a change starts with a small letter, "... in the first year. we may ...", in a text that starts its
-// others with a capital.
+// others with a capital; and a paragraph that began with a figure, "6 boats", and begins with a small word now, "six boats".
 import type { OpenDocument } from "@agentic-office/contracts";
 import { languageOfWords, smallWordHits } from "../../core/index.ts";
 import { plainText } from "../../core/pieces/text.ts";
@@ -44,10 +44,30 @@ export interface SmallStart {
   readonly start: string;
   /** The words round it. */
   readonly said: string;
+  /** Of a paragraph's first word. */
+  readonly first: boolean;
+}
+
+const FIGURE = /^\s*\d+ (\S.*)$/su;
+const SMALL_WORD = /^\s*(\p{Ll}[\p{L}-]*) (\S.*)$/su;
+/** The paragraphs of `now` that begin with a small word where they began with a figure, in a text whose others begin with a capital. */
+function spelledOut(was: readonly string[], now: readonly string[]): SmallStart[] {
+  const had = new Set(was);
+  const figures = new Set(was.flatMap((t) => FIGURE.exec(t)?.[1]?.trim() ?? []));
+  const small = now.filter((t) => /^\s*\p{Ll}/u.test(t));
+  if (now.filter((t) => /^\s*\p{Lu}/u.test(t)).length < Math.max(LEAST, small.length * TIMES)) return [];
+  return small.flatMap((t) => {
+    const [, start = "", rest = ""] = SMALL_WORD.exec(t) ?? [];
+    return start === "" || had.has(t) || !figures.has(rest.trim()) ? [] : [{ start, said: t.trim().length > ROUND ? `${t.trim().slice(0, t.trim().lastIndexOf(" ", ROUND))}…` : t.trim(), first: true }];
+  });
 }
 
 /** The sentences of `now` that start small where `was` has none of the kind; each a paragraph, an object in it as one sign. */
 export function smallStarts(was: readonly string[], now: readonly string[]): SmallStart[] {
+  return [...spelledOut(was, now), ...insideStarts(was, now)];
+}
+
+function insideStarts(was: readonly string[], now: readonly string[]): SmallStart[] {
   const tag = languageOfWords(now.join(" "));
   if (tag === null) return [];
   const ends = now.flatMap((text) => [...text.matchAll(NEXT)].map((m) => ({ text, last: m[1] ?? "", start: m[2] ?? "", at: m.index })));
@@ -61,6 +81,6 @@ export function smallStarts(was: readonly string[], now: readonly string[]): Sma
       const from = at <= ROUND ? 0 : text.indexOf(" ", at - ROUND) + 1;
       const end = at + last.length + 2 + ROUND;
       const to = end >= text.length ? text.length : text.lastIndexOf(" ", end);
-      return { start, said: `${from > 0 ? "…" : ""}${text.slice(from, to).trim()}${to < text.length ? "…" : ""}` };
+      return { start, said: `${from > 0 ? "…" : ""}${text.slice(from, to).trim()}${to < text.length ? "…" : ""}`, first: false };
     });
 }

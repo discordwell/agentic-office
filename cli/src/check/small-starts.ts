@@ -7,12 +7,14 @@ function said(was: readonly string[], now: readonly string[]): Finding[] {
   const [first] = all;
   if (first === undefined) return [];
   const one = all.length === 1;
+  const capital = `${first.start.charAt(0).toUpperCase()}${first.start.slice(1)}`;
+  const [name, names] = all.every((s) => s.first) ? ["a paragraph starts", "paragraphs start"] : ["a sentence starts", "sentences start"];
   return [
     {
       key: `small starts ${all.map((s) => s.said).join("|")}`,
       at: "the text",
-      seen: `${one ? "a sentence starts" : `${all.length} sentences start`} with a small letter, where the others have a capital: ${some(all.map((s) => `"${s.said}"`))}`,
-      fix: one ? `Write "${first.start.charAt(0).toUpperCase()}${first.start.slice(1)}" there, or join the two sentences` : "Start each with a capital, or join it to the one before",
+      seen: `${one ? name : `${all.length} ${names}`} with a small letter, where the others have a capital: ${some(all.map((s) => `"${s.said}"`))}`,
+      fix: one ? `Write "${capital}" there${first.first ? "" : ", or join the two sentences"}` : `Start each with a capital${all.every((s) => s.first) ? "" : ", or join it to the one before"}`,
       rank: 2,
     },
   ];
