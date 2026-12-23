@@ -37,6 +37,15 @@ it("names an answer of more lines than its box has room for, with the size at wh
   expect(await findings(inLines(64))).toEqual([]);
 });
 
+it("names an answer whose look begins left of its box, if the box has room for it", async () => {
+  // As a library draws it that sets the figures of a field of cells in the middle by the width of one cell.
+  const from = (x: number): string => form("Account number", "4021977338", "/Ff 16777216 /MaxLen 10", 18, `BT /F 10 Tf ${x} 5 Td (4021977338) Tj ET`);
+  expect(await findings(from(-17.8))).toEqual([
+    '- the form: the look (/AP) of "Account number" begins left of the box, which cuts the first letters off: it shows "1977338", where its answer is "4021977338". Draw it anew within the box, one letter to a cell where the field has cells.',
+  ]);
+  expect(await findings(from(2))).toEqual([]);
+});
+
 it("names a field of cells whose look leaves out figures of its value, or draws them all at one spot", async () => {
   expect(await findings(cells("7338"))).toEqual([
     '- the form: the look (/AP) of "Account number" shows "7338", where its answer is "4021977338". Draw its look anew from the whole answer, one letter to a cell where the field has cells.',

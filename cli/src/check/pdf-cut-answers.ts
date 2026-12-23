@@ -86,6 +86,23 @@ function part(cuts: readonly CutAnswer[]): Finding[] {
   ];
 }
 
+/** The answers whose look begins left of the box, as a script draws it that sets a field of cells in the middle by the width of one cell. */
+function late(cuts: readonly CutAnswer[]): Finding[] {
+  const [first] = cuts;
+  if (first === undefined) return [];
+  const one = cuts.length === 1;
+  const names = [...Map.groupBy(cuts, boxed)].map(([name, of]) => (of.length === 1 ? name : `${name} (${of.length} fields)`));
+  return [
+    {
+      key: `answers cut at the start ${cuts.map((c) => `${c.field.fullName} ${c.answer}`).join("|")}`,
+      at: "the form",
+      seen: `the ${one ? "look" : "looks"} (/AP) of ${some(names)} ${one ? "begins" : "begin"} left of the box, which cuts the first letters off: ${one ? "it shows" : `that of ${boxed(first)} shows`} ${quoted(first.shows)}, where its answer is ${quoted(first.answer)}`,
+      fix: `Draw ${one ? "it" : "them"} anew within the box${cuts.some((c) => c.field.flags.comb) ? ", one letter to a cell where the field has cells" : ""}`,
+      rank: 1,
+    },
+  ];
+}
+
 /** The answers whose letters their look draws at one spot, as a script does that knows no cells. */
 function piled(cuts: readonly CutAnswer[]): Finding[] {
   const [first] = cuts;
@@ -128,5 +145,5 @@ export function unshownParts({ was, now }: PdfLook): Finding[] {
   const had = new Set(was === null ? [] : cutAnswers(was).map(id));
   const cuts = cutAnswers(now).filter((c) => !had.has(id(c)));
   const of = (how: CutAnswer["how"]): CutAnswer[] => cuts.filter((c) => c.how === how);
-  return [...part(of("part")), ...piled(of("piled")), ...lines(of("lines"), ""), ...lines(of("Preview"), "Preview")];
+  return [...part(of("part")), ...late(of("start")), ...piled(of("piled")), ...lines(of("lines"), ""), ...lines(of("Preview"), "Preview")];
 }
