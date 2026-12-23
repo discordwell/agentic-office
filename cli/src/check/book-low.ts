@@ -5,6 +5,7 @@ import { sheetsNow, type Finding } from "@agentic-office/service/ao/check";
 import { shownText } from "@agentic-office/service/core/regions";
 import { lowTexts, type LowText } from "@agentic-office/service/core/sheet-ops";
 import type { SheetModel, WorkbookModel } from "@agentic-office/service/core/sml";
+import { formatA1 } from "@agentic-office/types";
 import { cellsOn, listed } from "./book-places.ts";
 import type { BookLook } from "./parts.ts";
 
@@ -17,8 +18,10 @@ function hidden(was: WorkbookModel | null, sheet: SheetModel | undefined): Reado
   return new Map(lowTexts(was, sheet).map((l) => [shownText(l.cell, was).shown, l.shown]));
 }
 
-const seenOf = (l: LowText, one: boolean): string => {
-  if (l.unfitted) return `Excel shows ${l.shown} of the ${l.lines} lines of its text${one ? "" : ", and too little of the others'"}, as it fits no row to merged cells`;
+const seenOf = (l: LowText, count: number): string => {
+  const one = count === 1;
+  const text = one ? "its text" : `the text in ${formatA1({ top: l.cell.at.row, bottom: l.cell.at.row, left: l.cell.at.col, right: l.cell.at.col }, null)}, and not all of those in the ${count === 2 ? "other" : "others"}`;
+  if (l.unfitted) return `Excel shows ${l.shown} of the ${l.lines} lines of ${text}, as it fits no row to merged cells`;
   const row = one ? "its row is" : "their rows are";
   const how = l.lines === 1 ? "is cut through" : l.shown === 0 ? `is cut through in its first of ${l.lines} lines` : `shows ${l.shown} of its ${l.lines} lines`;
   return `${row} too low for the text, which ${how}${one ? "" : " in the first"}`;
@@ -48,7 +51,7 @@ export function lowRows({ was, now }: BookLook): Finding[] {
         {
           key: `lowrow ${sheet.name} ${shownText(first.cell, now.model).shown}`,
           at: cellsOn(sheet.name, alike.map((l) => l.cell.at)),
-          seen: seenOf(first, alike.length === 1),
+          seen: seenOf(first, alike.length),
           fix: `Make ${heights(alike)}${fits}`,
           rank: 1,
         },

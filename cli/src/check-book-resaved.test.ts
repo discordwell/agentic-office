@@ -61,6 +61,20 @@ it("says nothing of such words that stood there before, or of a list of them", a
   expect(await findings(punts({ fees: ["Err:502", "3", "4"] }), punts({ fees: ["Err:502", "3", "4"] }))).toEqual([]);
 });
 
+it("says that the sheet is in the typeface where another sheet of the workbook is in one of its own", async () => {
+  const styled = (...sheets: readonly XSheet[]): string => {
+    const file = bookFile("Moorings.xlsx", [...sheets]);
+    writeFileSync(file, editedPart(new Uint8Array(readFileSync(file)), "xl/styles.xml", (xml) => xml.replaceAll(/<font><b\/><sz val="11"\/>.*?<\/font>/gu, '<font><b/><sz val="11"/></font>')));
+    return file;
+  };
+  const fees = new XSheet("Fees");
+  for (const [k, name] of ["Quince", "Damson"].entries()) fees.line(k + 1, 1, [{ v: name, s: { font: { name: "Arial" } } }]);
+  const list = new XSheet("List");
+  list.line(1, 1, [{ v: "Punt", s: { font: { bold: true } } }]);
+  for (const [k, name] of ["Quince", "Damson", "Bullace"].entries()) list.line(k + 2, 1, [{ v: name }]);
+  expect(await findings(styled(fees, list))).toEqual([expect.stringContaining('sheet "List", A1: have a font with no typeface named, and LibreOffice shows them in a serif where the rest of the sheet is in Calibri. Set Calibri on them')]);
+});
+
 it("names cells in the serif LibreOffice gives a font of no name, unless they had it before", async () => {
   const styled = (font: string, total: readonly { readonly f: string }[] = []): string => {
     const s = new XSheet("Moorings");

@@ -59,6 +59,18 @@ it("names a long text merged over columns, whose row Excel leaves at one line", 
   expect(await findings(chores({ 8: 30 }, note))).toEqual([]);
 });
 
+it("says of two such texts how much shows of the first, and that the other is cut too", async () => {
+  const notes = (s: XSheet): void => {
+    for (const row of [8, 10]) {
+      s.put(row, 1, { v: LONG, s: { wrap: true } });
+      s.merges.push(`A${row}:B${row}`);
+    }
+  };
+  expect(await findings(chores({}, notes), chores({}))).toEqual([
+    '- sheet "Chores", A8 and A10: Excel shows 1 of the 2 lines of the text in A8, and not all of those in the other, as it fits no row to merged cells. Make rows 8 and 10 30 points high.',
+  ]);
+});
+
 it("says nothing of rows that show their text, that fit themselves, or that were as low before", async () => {
   expect(await findings(chores({ 2: 45, 3: 15, 4: 60, 6: 33 }))).toEqual([]);
   expect(await findings(chores({}))).toEqual([]);

@@ -43,11 +43,12 @@ interface Stray {
 
 const mostOf = (faces: ReadonlyMap<string, number>): string => [...faces].filter(([name]) => name !== "").toSorted((a, b) => b[1] - a[1])[0]?.[0] ?? "";
 
-/** The cells in it on each sheet a person sees, and the typeface most cells of the workbook have. */
-function putIn(read: Read): { readonly on: readonly Stray[]; readonly most: string; readonly face: Face } {
+/** The cells in it on each sheet a person sees, and the typeface most cells of the workbook have, and most of each sheet. */
+function putIn(read: Read): { readonly on: readonly Stray[]; readonly most: string; readonly sheets: ReadonlySet<string>; readonly face: Face } {
   const put = formatsPut(read);
-  if (put.size === 0) return { on: [], most: "", face: "put" };
+  if (put.size === 0) return { on: [], most: "", sheets: new Set(), face: "put" };
   const all = new Map<string, number>();
+  const sheets = new Set<string>();
   const on = read.model.sheets.flatMap((sheet): Stray[] => {
     const [cells, own] = [filled(sheet), new Map<string, number>()];
     for (const c of cells) {
@@ -55,10 +56,11 @@ function putIn(read: Read): { readonly on: readonly Stray[]; readonly most: stri
       all.set(name, (all.get(name) ?? 0) + 1);
       if (!put.has(c.xf)) own.set(name, (own.get(name) ?? 0) + 1);
     }
+    if (own.size > 0) sheets.add(mostOf(own));
     const those = cells.filter((c) => put.has(c.xf));
     return those.length === 0 || sheet.state !== "visible" ? [] : [{ sheet, cells: those, beside: mostOf(own) }];
   });
-  return { on, face: on.some(({ cells }) => cells.some((c) => put.get(c.xf) === "put")) ? "put" : "open", most: mostOf(all) };
+  return { on, face: on.some(({ cells }) => cells.some((c) => put.get(c.xf) === "put")) ? "put" : "open", most: mostOf(all), sheets };
 }
 
 /**
@@ -66,7 +68,7 @@ function putIn(read: Read): { readonly on: readonly Stray[]; readonly most: stri
  * the cells beside them have, and of the other sheets those where it is the same.
  */
 export function strayFaces({ was, now }: BookLook): Finding[] {
-  const { on, most, face } = putIn(now);
+  const { on, most, sheets, face } = putIn(now);
   const [first] = on;
   if (first === undefined || most === FACE || most === "" || (was !== null && putIn(was).on.length > 0)) return [];
   const own = ({ beside }: Stray): string => (beside === "" ? most : beside);
@@ -74,7 +76,9 @@ export function strayFaces({ was, now }: BookLook): Finding[] {
   const rest = on.slice(1).filter((s) => own(s) === wants);
   const others = rest.reduce((n, { cells }) => n + cells.length, 0);
   const more = others === 0 ? "" : ` and ${others} cells on ${rest.length === 1 ? `sheet "${rest[0]?.sheet.name ?? ""}"` : `${rest.length} more sheets`}`;
-  const where = `where ${wants === most ? "the workbook" : "the rest of the sheet"} is in ${wants}`;
+  // A long new sheet outweighs the others: the workbook is in a typeface only where each of its sheets is.
+  const whole = first.beside === "" || (wants === most && [...sheets].every((name) => name === wants || name === ""));
+  const where = `where ${whole ? "the workbook" : "the rest of the sheet"} is in ${wants}`;
   return [{
     key: face === "put" ? "stray faces" : "faces in a preview",
     at: `${cellsOn(first.sheet.name, first.cells.map((c) => c.at))}${more}`,
