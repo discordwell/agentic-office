@@ -208,11 +208,16 @@ function strangeParas(was: WordRead, now: WordRead, pairs: ParaPairs): Finding[]
 /** Text of this size, in points, is large print, which nobody sets by the way. */
 const LARGE = 14;
 
-/** Whether larger letters are all that is new, in all of the text or in its headings alone, and with every word as it was. */
-function onlyLarger(same: readonly Side[], pairs: ParaPairs): boolean {
+/**
+ * Whether the letters are all that is new, with every word as it was: larger ones, in all of the text or in its headings
+ * alone, or one typeface from end to end, each in the size it had.
+ */
+function onlyLetters(same: readonly Side[], pairs: ParaPairs): boolean {
   const worded = [...pairs.to].filter(([a]) => a.words !== "").length;
-  const alike = same.filter(({ was: [a], now: [b] }) => a !== undefined && b !== undefined && a.look.font === b.look.font && (a.look.size < b.look.size || typeOf(a.look) === typeOf(b.look)));
-  return alike.length === worded && [...pairs.fresh, ...pairs.cut].every((p) => p.words === "");
+  if (same.length !== worded || [...pairs.fresh, ...pairs.cut].some((p) => p.words !== "")) return false;
+  const larger = same.every(({ was: [a], now: [b] }) => a !== undefined && b !== undefined && a.look.font === b.look.font && (a.look.size < b.look.size || typeOf(a.look) === typeOf(b.look)));
+  const faces = new Set(same.flatMap((s) => s.now.map((w) => w.look.font)));
+  return larger || (faces.size === 1 && same.every(({ was: [a], now: [b] }) => a?.look.size === b?.look.size));
 }
 
 /** The most, in points, that text grows or shrinks by to fit its pages, as nobody sees who has not both files. */
@@ -235,11 +240,11 @@ const isTablePrint = (from: Look, to: Look, those: readonly Side[]): boolean =>
 
 /**
  * The styles that show otherwise now, with the paragraphs nobody wrote anew that show it. Where most styles in use
- * changed alike, or text was made larger and nothing else, it was to change; and where all of a
+ * changed alike, or text was made larger or put in one typeface and nothing else, it was to change; and where all of a
  * style's text is a little smaller, as many words were to fit.
  */
 function changedStyles(was: WordRead, now: WordRead, same: readonly Side[], pairs: ParaPairs): Finding[] {
-  if (restyled(same).length > 0 || onlyLarger(same, pairs)) return [];
+  if (restyled(same).length > 0 || onlyLetters(same, pairs)) return [];
   const [a, b] = [was.view.wdoc.sheet, now.view.wdoc.sheet];
   const first = (words: readonly Word[]): string => (words[0] === undefined ? "" : typeOf(words[0].look));
   const [body, own] = [styleLook(a, null), styleLook(b, null)];
