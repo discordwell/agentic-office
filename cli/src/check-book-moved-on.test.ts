@@ -32,6 +32,14 @@ it("says nothing of the month before the last, typed as those before it, where t
   expect(await said(stall(["February", "March", "April", "May", "June"], [...typed(44, 52, 38, 61), TAKEN]))).toEqual([]);
 });
 
+it("says nothing of it where a new month after it takes over its formula, and names it where that one has another or stood there before", async () => {
+  const six = ["January", "February", "March", "April", "May", "June"];
+  expect(await said(stall(six, [...typed(31, 44, 52, 38, 58), TAKEN]))).toEqual([]);
+  expect(await said(stall(six, [...typed(31, 44, 52, 38, 58), { f: "C10*2" }]))).toEqual([expect.stringContaining('sheet "Stall", F3: a typed number stands where the formula `=C10+C11` was')]);
+  const { text } = await runAo(["check", stall(six, [...typed(31, 44, 52), { f: "C10" }, { v: 58 }, TAKEN]), "--against", stall(six, [...typed(31, 44, 52), { f: "C10" }, TAKEN, TAKEN])], { PATH: "" });
+  expect(text).toContain('sheet "Stall", F3: a typed number stands where the formula `=C10+C11` was');
+});
+
 it("names the last month's formula typed over, moved on or not", async () => {
   expect(await said(stall(["January", "February", "March", "April", "May"], typed(31, 44, 52, 38, 58)))).toEqual([expect.stringContaining('sheet "Stall", F3: a typed number stands where the formula `=C10+C11` was')]);
   expect(await said(stall(["February", "March", "April", "May", "June"], typed(44, 52, 38, 61, 58)))).toEqual([expect.stringContaining("a typed number stands where the formula `=C10+C11` was")]);

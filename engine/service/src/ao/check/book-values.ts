@@ -2,7 +2,7 @@
 // is not what they come to; a formula that is a typed number now; a number whose format went, a date that shows as 46510.
 import { formatA1, type CellAt } from "@agentic-office/types";
 import type { CellValue } from "@agentic-office/contracts";
-import { shownText } from "../../core/regions/index.ts";
+import { isFilled, shownText } from "../../core/regions/index.ts";
 import type { CellModel, SheetModel, WorkbookModel } from "../../core/sml/index.ts";
 import { areasOf } from "../xlsx/areas.ts";
 import { isGap } from "../xlsx/gaps.ts";
@@ -44,9 +44,15 @@ const numbersOf = (cells: readonly CellModel[]): number[] => cells.flatMap((c) =
 const movedOn = (was: SheetModel, s: SheetModel, { old, now }: Pair): boolean =>
   isTyped(was.cells.get(now.at.row, now.at.col)) && s.cells.get(old.at.row, old.at.col)?.formula?.stored === old.formula?.stored;
 
+/** A month put after the last, which takes over its formula: the last one is typed now, as the one before it was. */
+function handedOn(was: SheetModel, s: SheetModel, { old, now }: Pair): boolean {
+  const [before, next] = [was.cells.get(old.at.row, old.at.col - 1), s.cells.get(now.at.row, now.at.col + 1)];
+  return isTyped(before) && next?.formula?.stored === old.formula?.stored && !isFilled(was.cells.get(old.at.row, old.at.col + 1));
+}
+
 /** Formulas that hold typed numbers now. */
 function typedOver(was: SheetModel, s: SheetModel, all: readonly Pair[]): Finding[] {
-  const typed = all.filter((p) => p.old.formula !== null && p.old.role === "own" && isTyped(p.now) && !movedOn(was, s, p));
+  const typed = all.filter((p) => p.old.formula !== null && p.old.role === "own" && isTyped(p.now) && !movedOn(was, s, p) && !handedOn(was, s, p));
   const [first] = typed;
   if (first === undefined) return [];
   const n = typed.length;
