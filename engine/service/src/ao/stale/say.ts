@@ -171,6 +171,9 @@ const opening = (text: string): string => {
   return line.length <= NAMED ? line : `${line.slice(0, line.lastIndexOf(" ", NAMED))}…`;
 };
 
+/** A reference with the first words of what it names, which a slide of pictures has none of. */
+const names = ({ text, named }: Astray): string => (opening(named) === "" ? `what "${text}" names` : `"${text}" names "${opening(named)}", which`);
+
 /** Typed references to what stands under another number now, said as one, and each to what is gone. */
 function astrayUntrue(all: readonly Astray[]): Untrue[] {
   const moved = all.filter((a) => a.now !== null);
@@ -181,8 +184,8 @@ function astrayUntrue(all: readonly Astray[]): Untrue[] {
   ]);
   const writes = moved.slice(0, MOVED).map((a) => `"${a.now ?? ""}"`);
   const [seen, fix] =
-    moved.length === 1
-      ? [`"${first?.text ?? ""}" names "${opening(first?.named ?? "")}", which has another number now`, `Write ${writes.join("")} there`]
+    moved.length === 1 && first !== undefined
+      ? [`${names(first)} has another number now`, `Write ${writes.join("")} there`]
       : ["the numbers they name stand for other items now", `Write ${listed(writes)} there, in that order`];
   const line = moved.length === 1 ? `${at}: ${seen}. ${fix}.` : `Typed references in ${at}: ${seen}. ${fix}.`;
   const key = `moved ${moved.map((a) => `${a.place.id} ${a.at}`).join(" ")}`;
@@ -190,9 +193,9 @@ function astrayUntrue(all: readonly Astray[]): Untrue[] {
     ...(first === undefined ? [] : [{ key, at, seen, fix, rank: 1, line } as const]),
     ...all.flatMap((a): Untrue[] => {
       if (a.now !== null) return [];
-      const [here, names] = [where(a), `"${a.text}" names "${opening(a.named)}", which this work took out`];
+      const [here, said] = [where(a), `${names(a)} this work took out`];
       const mend = "Name what holds now, or take the words out";
-      return [{ key: `gone ${a.place.id} ${a.at}`, at: here, seen: names, fix: mend, rank: 1, line: `${here}: ${names}. ${mend}.` }];
+      return [{ key: `gone ${a.place.id} ${a.at}`, at: here, seen: said, fix: mend, rank: 1, line: `${here}: ${said}. ${mend}.` }];
     }),
   ];
 }

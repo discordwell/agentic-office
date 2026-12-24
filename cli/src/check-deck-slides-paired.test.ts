@@ -5,7 +5,7 @@ import { box, type GPiece, type GSlide } from "@agentic-office/bench/generator/p
 import { editedPart } from "./testing/book-part.ts";
 import { checkLines } from "./testing/check-lines.ts";
 import { removeCopies } from "./testing/files.ts";
-import { contentOf, smallDeck, titleOf } from "./testing/small-deck.ts";
+import { boxOf, contentOf, smallDeck, titleOf } from "./testing/small-deck.ts";
 
 afterEach(removeCopies);
 
@@ -35,5 +35,19 @@ describe("ao check of a deck whose slides moved", () => {
   it("takes a title that was only a number for the title it is, and says nothing of a page number where it got words", async () => {
     const titled = (title: string): Uint8Array => withIds([FARES, slide(title, "North has four berths and south has nine"), CREW], [256, 257, 259]);
     expect(await checkLines(titled("What the piers hold"), titled("2"))).toEqual([]);
+  });
+
+  it("knows the slides of a deck of pictures by these, says nothing of one that was taken out, and names one by its number alone", async () => {
+    const media = ["7FA3B5", "B57F8A", "8AB57F"].map((c) => ({ w: 60, h: 40, bands: [c] }));
+    const shown = (n: number): GSlide => ({ layout: "Blank", pieces: [{ kind: "picture", name: `Pier ${n + 1}`, alt: "", box: box(1, 1, 8, 5), media: n }] });
+    const words: GSlide = { layout: "Blank", pieces: [boxOf("Thanks", 3, "Thank you for coming down to the piers")] };
+    const album = (slides: readonly GSlide[], ids: readonly number[]): Uint8Array =>
+      editedPart(smallDeck("Piers", slides, media), "ppt/presentation.xml", (xml) => ids.reduce((x, id, i) => x.replace(`<p:sldId id="${256 + i}"`, `<p:sldId id="new${id}"`), xml).replaceAll('id="new', 'id="'));
+    const all = album([shown(0), shown(1), shown(2), words], [256, 257, 258, 259]);
+    expect(await checkLines(album([shown(0), shown(1), words], [256, 257, 259]), all)).toEqual([]);
+    const told: GSlide = { layout: "Blank", pieces: [boxOf("Thanks", 3, "The north pier is on slide 2 of these")] };
+    expect(await checkLines(album([shown(0), shown(2), shown(1), told], [256, 258, 257, 259]), album([shown(0), shown(1), shown(2), told], [256, 257, 258, 259]))).toEqual([
+      '- slide 4 ("The north pier is on slide 2 of these"): what "slide 2" names has another number now. Write "slide 3" there.',
+    ]);
   });
 });

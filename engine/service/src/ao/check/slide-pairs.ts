@@ -51,10 +51,13 @@ function heldBy({ doc, deck }: DeckRead): Held[] {
 const once = (all: readonly Held[], of: (h: Held) => string): Map<string, Held> =>
   new Map([...Map.groupBy(all, of)].flatMap(([key, [first, ...more]]) => (key === "" || first === undefined || more.length > 0 ? [] : [[key, first] as const])));
 
-/** Whether the new file kept the ids of the old one's slides, by those whose words stand once in each. */
+/** What a slide is known by: its words, or the pictures of one that has none. */
+const knownBy = (h: Held): string => (h.text === "" ? [...h.drawn].toSorted().join(" ") : h.text);
+
+/** Whether the new file kept the ids of the old one's slides, by those whose words or pictures stand once in each. */
 function idsKept(olds: readonly Held[], news: readonly Held[]): boolean {
-  const is = once(news, (h) => h.text);
-  const same = [...once(olds, (h) => h.text)].flatMap(([text, o]) => (is.has(text) ? [o.slide.key === is.get(text)?.slide.key] : []));
+  const is = once(news, knownBy);
+  const same = [...once(olds, knownBy)].flatMap(([text, o]) => (is.has(text) ? [o.slide.key === is.get(text)?.slide.key] : []));
   return same.length >= KNOWN && same.filter((x) => x).length >= same.length * KEPT;
 }
 
