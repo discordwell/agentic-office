@@ -6,7 +6,9 @@ import { relativeForm } from "../../core/formula/index.ts";
 import { packagePart } from "../../core/index.ts";
 import { marksOf, marksText } from "../../core/sheet-write/index.ts";
 import type { CellModel, Hyperlink, Note, SheetModel, Validation, WorkbookModel } from "../../core/sml/index.ts";
+import { areasOf } from "../xlsx/areas.ts";
 import { drawnThings } from "./book-drawn.ts";
+import { boxFormats, cellPictures, connections, pastCells } from "./book-parts.ts";
 import type { Holding, Thing, ThingKind } from "./things.ts";
 
 export interface BookRead {
@@ -51,12 +53,19 @@ const seenFrom = (f: string | null, [first]: readonly Area[]): string =>
 
 /** Rows from its top down in which a sheet has the heads of its columns. */
 const HEADS = 60;
-/** The first words of each column that a rule stands on, "" for one with none. */
+const headsKnown = new WeakMap<SheetModel, ReadonlyMap<number, string>>();
+/** The first words in each column of a sheet. */
+function headsOf(s: SheetModel): ReadonlyMap<number, string> {
+  const known = headsKnown.get(s);
+  if (known !== undefined) return known;
+  const heads = new Map<number, string>();
+  for (const r of s.cells.rowNumbers().slice(0, HEADS)) for (const c of s.cells.row(r)) if ((heads.get(c.at.col) ?? "") === "") heads.set(c.at.col, textOf(c));
+  headsKnown.set(s, heads);
+  return heads;
+}
+/** Those of the columns that a rule stands on; "" where it stands on none that has any. */
 function columnsOf(s: SheetModel, at: readonly Area[]): string[] {
-  const rows = s.cells.rowNumbers().slice(0, HEADS);
-  const [last] = s.cells.rowNumbers().slice(0, HEADS).flatMap((r) => s.cells.row(r).at(-1)?.at.col ?? []).toSorted((a, b) => b - a);
-  const cols = new Set(at.flatMap((a) => Array.from({ length: Math.max(0, Math.min(a.right, last ?? 0) - a.left + 1) }, (_, k) => a.left + k)));
-  const heads = [...cols].map((c) => rows.map((r) => textOf(s.cells.get(r, c))).find((t) => t !== "") ?? "");
+  const heads = [...headsOf(s)].filter(([col, head]) => head !== "" && at.some((a) => a.left <= col && col <= a.right)).map(([, head]) => head);
   return heads.length === 0 ? [""] : heads;
 }
 
@@ -136,6 +145,29 @@ function sheetThings({ doc, model }: BookRead, s: SheetModel, home: string): Thi
   ];
 }
 
+/** What stands in parts of the file that not every program knows. */
+function partThings({ doc, model }: BookRead, homeOf: (s: SheetModel) => string): Thing[] {
+  const [images, boxes] = [cellPictures(doc), boxFormats(doc)];
+  return [
+    ...model.sheets.flatMap((s) => {
+      const thing = (kind: ThingKind, same: string, words: string, place: string, beside: readonly string[] = []): Thing => ({ kind, home: homeOf(s), same, words, place, beside });
+      const { pictures, open } = pastCells(doc, s);
+      const cells = images.size + boxes.size === 0 ? [] : s.cells.rowNumbers().flatMap((r) => [...s.cells.row(r)]);
+      const boxed = cells.filter((c) => boxes.has(c.xf));
+      return [
+        ...pictures.map((p) => thing("picture", p.same, "", p.place)),
+        ...open.map((o) => thing("open range", o.name, o.name, `on ${o.at}`)),
+        ...cells.flatMap((c) => {
+          const sign = c.vm === null ? undefined : images.get(c.vm);
+          return sign === undefined ? [] : [thing("picture", sign, "", `in ${one(c.at.row, c.at.col)}`, about(s, c.at.row, c.at.col))];
+        }),
+        ...(boxed.length === 0 ? [] : [thing("check boxes", "", "", area(areasOf(boxed.map((c) => c.at))))]),
+      ];
+    }),
+    ...connections(doc).map((name): Thing => ({ kind: "connection", home: "the workbook", same: name, words: name, place: "", beside: [] })),
+  ];
+}
+
 /** The kinds of a sheet's kept parts told as things, by the part's own kind. */
 const KEPT: Readonly<Record<string, ThingKind>> = {
   pivot_table: "pivot table",
@@ -174,6 +206,7 @@ export function bookHolding({ doc, model }: BookRead, nameOf: (s: SheetModel) =>
     things: [
       ...model.sheets.flatMap((s) => sheetThings({ doc, model }, s, homeOf(s))),
       ...drawnThings(doc, model, homeOf),
+      ...partThings({ doc, model }, homeOf),
       ...kept.filter((t) => t.kind !== "macros"),
       ...macros,
       ...names,

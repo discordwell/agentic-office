@@ -39,6 +39,9 @@ export type ThingKind =
   | "page border"
   | "line numbers"
   | "sparklines"
+  | "check boxes"
+  | "open range"
+  | "connection"
   | "video"
   | "reference"
   | "page number"
@@ -108,6 +111,9 @@ export const KINDS: Readonly<Record<ThingKind, Kind>> = {
   "page border": kind("the border round its pages", "page borders", 1),
   "line numbers": kind("the numbers beside its lines", "line numbers", 1, true),
   sparklines: kind("the sparklines", "sets of sparklines", 1, true),
+  "check boxes": kind("the check boxes", "sets of check boxes", 1, true),
+  "open range": kind("the range open to typing under its protection", "ranges open to typing under its protection", 2),
+  connection: kind("the connection to its data", "connections to their data", 1),
   video: kind("the video or sound", "videos or sounds", 1),
   reference: kind("the live reference", "live references", 2),
   "page number": kind("the page number", "page numbers", 2),
