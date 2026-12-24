@@ -10,7 +10,7 @@ import { chartFindings } from "./charts-drawn.ts";
 import { fontFindings } from "./word-fonts.ts";
 import { leftInWord } from "./word-left-behind.ts";
 import { lookFindings } from "./word-looks.ts";
-import { anotherOne, rebuiltFindings } from "./word-rebuilt.ts";
+import { anotherOne, rebuiltFindings, sameFile } from "./word-rebuilt.ts";
 import { leadsNowhere, type Homes } from "./leads-nowhere.ts";
 import { wordStops } from "./word-opens.ts";
 import { wordReadPlaces } from "./word-places.ts";
@@ -78,10 +78,13 @@ export function wordChange(old: OpenDocument, doc: OpenDocument, joined = false,
   const blank = names !== undefined && toFillIn(names.now) && !toFillIn(names.was);
   const reviewed = blank || (names !== undefined && isCleanCopy(names));
   const looks = anotherOne(was, now, pairs) ? [] : lookFindings(was, now, pairs, rebuilt.length > 0);
+  // A press release made from a speech has no "Speech, page 1" at its foot.
+  const isOther = !sameFile(was, now, pairs);
+  const isLoss = (t: Thing): boolean => !left.told.has(t) && !(reviewed && OF_THE_REVIEW.has(t.kind)) && !(isOther && (t.kind === "header" || t.kind === "footer"));
   return [
     ...stops(old, doc),
     ...unendedFindings(was, now),
-    ...goneSaid(lost.filter((t) => !left.told.has(t) && !(reviewed && OF_THE_REVIEW.has(t.kind))), joined),
+    ...goneSaid(lost.filter(isLoss), joined),
     ...left.findings,
     ...chartFindings(old, doc),
     ...(joined ? [] : chartRowsLeft(old, doc, now.paras.map((p) => p.words).join("\n"))),

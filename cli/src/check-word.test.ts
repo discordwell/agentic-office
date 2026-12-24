@@ -219,6 +219,14 @@ describe("ao check on a Word file against the file as it was", () => {
     expect(await findings(wordFile("Lettings.docx", OPENING + CLOSING + para("Ladders are kept in the barn.")), old)).toEqual([]);
   });
 
+  it("names a header that went from a file with new words in its text, but of another file written from it none", async () => {
+    const [rent, dogs] = [para("The rent falls due on the first of June."), para("Dogs stay on the lead.")];
+    const old = wordFile("Lettings.docx", OPENING + rent + CLOSING, para("Orchard Lettings, 4 Pear Lane"));
+    expect(await findings(wordFile("Lettings.docx", OPENING + rent + dogs + CLOSING), old)).toEqual(['- the file: the header "Orchard Lettings, 4 Pear Lane" is gone.']);
+    const notice = ["Fruit picking begins on the ninth of August.", "Bring a basket and stout shoes.", "Children pick with a grown-up.", "Scales stand by the barn door."].map((t) => para(t)).join("");
+    expect((await findings(wordFile("Notice.docx", notice), old)).filter((l) => l.includes("header"))).toEqual([]);
+  });
+
   it("says nothing of a small line over an address, nor of the header its words came from", async () => {
     const old = wordFile("Lettings.docx", OPENING + CLOSING, para("Orchard Lettings, 4 Pear Lane"));
     const small = p(look("Orchard Lettings, 4 Pear Lane", '<w:sz w:val="14"/>'));

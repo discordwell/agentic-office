@@ -225,9 +225,10 @@ const newMargins = (was: WordRead, now: WordRead): Thing[] =>
     const scope = kind === "header" ? "hdr" : "ftr";
     return Array.from({ length: Math.max(0, wordless(now, scope) - wordless(was, scope)) }, (): Thing => ({ kind, home: "the file", same: "", words: "", place: "", beside: [] }));
   });
-/** Words new in the text stand in for a header or a footer of the same words: a letter's sender moved over its address. */
+/** Words new in the text stand in for a header or a footer of the same words, a letter's sender moved over its address,
+ *  and for no other: they are at home in the text, and take the place of none. */
 const asMargin = ({ words }: TextPara): Thing[] =>
-  (["header", "footer"] as const).map((kind) => ({ kind, home: "the file", same: words, words, place: "", beside: [] }));
+  (["header", "footer"] as const).map((kind) => ({ kind, home: TEXT, same: words, words, place: "", beside: [] }));
 const textOf = (n: Named, p: number): string => outermost(n, p, "w:t").map((t) => textContent(n.t, t)).join("");
 
 function settingsIn(read: WordRead, body: Story | undefined): Thing[] {

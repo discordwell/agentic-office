@@ -8,7 +8,7 @@ import { madeAnew } from "./made-anew.ts";
 import { listed, type Finding } from "./things.ts";
 import { dressOf, turnsOf, type Dress, type Turns } from "./word-dress.ts";
 import { faceName, faceTurned, isStock, wholeLook } from "./whole-look.ts";
-import type { ParaPairs, WordRead } from "./word-read.ts";
+import type { ParaPairs, TextPara, WordRead } from "./word-read.ts";
 
 /** The colours that the heading styles of libraries and Word have. */
 const STOCK_COLOURS = new Set(["", "365F91", "4F81BD", "2F5496", "1F3763", "2E74B5", "1F4D78", "0F4761"]);
@@ -83,11 +83,23 @@ function tables(a: Dress["tables"], b: Dress["tables"]): string[] {
   ];
 }
 
+/** The paragraphs that both files have in about the same words, and those of the shorter and of the longer one, of `which`. */
+function shared(was: WordRead, now: WordRead, pairs: ParaPairs, which: (p: TextPara) => boolean = () => true): { readonly kept: number; readonly few: number; readonly many: number } {
+  const [a, b] = [was, now].map((r) => r.paras.filter((p) => p.words !== "" && which(p)).length);
+  const kept = [...pairs.to].filter(([x, y]) => which(x) && which(y) && similarity(bagOf(x.words), bagOf(y.words)) >= SAME).length;
+  return { kept, few: Math.min(a ?? 0, b ?? 0), many: Math.max(a ?? 0, b ?? 0) };
+}
 /** Whether the new file holds the old one's text, in its own words or, paragraph for paragraph, in others. */
 function sameText(was: WordRead, now: WordRead, pairs: ParaPairs): boolean {
-  const [a, b] = [was, now].map((r) => r.paras.filter((p) => p.words !== "").length);
-  const kept = [...pairs.to].filter(([x, y]) => similarity(bagOf(x.words), bagOf(y.words)) >= SAME).length;
-  return kept >= Math.min(a ?? 0, b ?? 0) * SAME || pairs.to.size >= Math.max(a ?? 0, b ?? 0) * EACH;
+  const { kept, few, many } = shared(was, now, pairs);
+  return kept >= few * SAME || pairs.to.size >= many * EACH;
+}
+/** Whether it is the old one worked over, and no extract of it, translation or longer text that took it in, by the text
+ *  outside its tables where it has any there. */
+export function sameFile(was: WordRead, now: WordRead, pairs: ParaPairs): boolean {
+  const outside = shared(was, now, pairs, (p) => !p.cell);
+  const { kept, many } = outside.few > 0 ? outside : shared(was, now, pairs);
+  return kept * 2 >= many;
 }
 
 /** Whether the new file is another document, written beside the old one with a look of its own. */
