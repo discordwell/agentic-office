@@ -51,9 +51,14 @@ const readable = async (find: Part): Promise<readonly Finding[] | null> => {
 export async function* checked(kind: FileKind, old: Uint8Array | null, bytes: Uint8Array, env: NodeJS.ProcessEnv, limit: Limit, names?: FileNames): AsyncGenerator<Done> {
   let stopped = false;
   for (const [part, find] of PARTS_OF[kind](old, bytes, env, limit, false, names).entries()) {
-    const found = limit.left() <= 0 ? null : await (stopped ? readable(find) : find());
-    stopped ||= stops(found);
-    yield { part, found: found === null ? null : await lessGiven(found, old === null ? [] : [old], env, limit) };
+    try {
+      const found = limit.left() <= 0 ? null : await (stopped ? readable(find) : find());
+      stopped ||= stops(found);
+      yield { part, found: found === null ? null : await lessGiven(found, old === null ? [] : [old], env, limit) };
+    } catch (error) {
+      console.error(`ao check: ${PARTS[kind][part] ?? ""}: ${String(error)}`);
+      yield { part, found: null, failed: true };
+    }
   }
 }
 
@@ -72,7 +77,7 @@ async function* checkedAgainst(kind: FileKind, olds: readonly Old[], { file, byt
   const [old] = olds;
   if (olds.length > 1) return yield* checkedJoined(kind, olds, bytes, env, limit);
   const names = { was: old?.name ?? "", now: basename(file) };
-  for await (const { part, found } of checked(kind, old?.bytes ?? null, bytes, env, limit, names)) yield { part, found: old?.source === true && found !== null ? againstSource(found) : found };
+  for await (const d of checked(kind, old?.bytes ?? null, bytes, env, limit, names)) yield { ...d, found: old?.source === true && d.found !== null ? againstSource(d.found) : d.found };
 }
 
 /** What the file as it was is called, and whether all that differs from it is this work's own. */
@@ -87,12 +92,15 @@ interface Against {
 export function answerOf(name: string, against: Against | null, kind: FileKind, done: readonly Done[], stored: readonly string[], seconds: number, why: string | null = null): Said {
   const found = done.flatMap((d) => d.found ?? []);
   const ended = new Set(done.flatMap((d) => (d.found === null ? [] : [d.part])));
-  const missed = PARTS[kind].filter((_, i) => !ended.has(i));
+  const failed = new Set(done.flatMap((d) => (d.failed === true ? [d.part] : [])));
+  const [broken, slow] = [true, false].map((x) => PARTS[kind].filter((_, i) => !ended.has(i) && failed.has(i) === x)) as [string[], string[]];
+  const notChecked = (parts: readonly string[], cause: string, longer: string): string[] =>
+    parts.length === 0 ? [] : [`Not checked${cause}: ${parts.join("; ")}. Look at ${parts.length === 1 ? "that" : "those"} yourself${longer}.`];
   const [cause, longer] = why === null ? [` within ao's ${seconds} s`, `, or give the check longer: AO_LIMIT_S=${seconds * 5} before the command`] : [`, as ${why}`, ""];
-  const late = missed.length === 0 ? [] : [`Not checked${cause}: ${missed.join("; ")}. Look at ${missed.length === 1 ? "that" : "those"} yourself${longer}.`];
+  const late = [...notChecked(broken, ", as ao failed at it", ""), ...notChecked(slow, cause, longer)];
   const file = `${name}${against === null ? "" : ` against ${against.said}`}`;
   if (found.length > 0) return said(1, ...stored, `${file}, the worst first:`, ...findingLines(found), ...(against === null || against.own ? [] : [MAYBE_OTHERS]), ...late);
-  if (missed.length > 0) return said(1, ...stored, `${file}: nothing to mend found in what was checked.`, ...late);
+  if (late.length > 0) return said(1, ...stored, `${file}: nothing to mend found in what was checked.`, ...late);
   if (against?.left === true) return said(0, ...stored, `${file}: nothing to mend found in what changed since your last answer. What was open then is not named again.`);
   return said(0, ...stored, `${file}: nothing to mend found.`);
 }
@@ -133,8 +141,8 @@ export async function aoCheck(file: string, { against, values }: CheckAsk, env: 
   const alone = itself && olds.length === 0 ? [`${p.name} is that very file, not the file as it was: nothing says what the change took from it. Name a copy from before the change, if there is one.`] : [];
   const stored = [...alone, ...apart, ...(values ? [await valuesStored(p, olds.length === 1 ? (olds[0]?.bytes ?? null) : null, env, limit)] : [])];
   const done: Done[] = [];
-  for await (const { part, found } of checkedAgainst(kind, olds, { file: p.file, bytes: values ? bytesOf(p.file) : bytes }, env, limit)) {
-    const d: Done = { part, found: values && found !== null ? found.map(byExcel) : found };
+  for await (const each of checkedAgainst(kind, olds, { file: p.file, bytes: values ? bytesOf(p.file) : bytes }, env, limit)) {
+    const d: Done = { ...each, found: values && each.found !== null ? each.found.map(byExcel) : each.found };
     done.push(d);
     told(d);
   }

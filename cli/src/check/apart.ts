@@ -72,8 +72,9 @@ const nameIn = (path: string): string => path.split(/[\\/]/u).at(-1) ?? path;
 export async function checkApart(args: readonly string[], { file, against }: { readonly file: string; readonly against: string | null }, env: NodeJS.ProcessEnv, limit: Limit, command: readonly string[]): Promise<Said> {
   const { said, done } = await ranApart(args, env, limit, command, Infinity);
   if (said !== null) return said;
+  const why = limit.left() > MARGIN_MS ? "the check broke off" : null;
   const kind = kindOf(file);
-  return kind === null ? { exit: 2, text: `ao check: the check of ${file} was ended before it came to anything` } : answerOf(nameIn(file), against === null ? null : { said: nameIn(against), own: false }, kind, done, [], limit.seconds);
+  return kind === null ? { exit: 2, text: `ao check: the check of ${file} was ended before it came to anything` } : answerOf(nameIn(file), against === null ? null : { said: nameIn(against), own: false }, kind, done, [], limit.seconds, why);
 }
 
 /** This program as a command, once it runs as one: null in a process that only calls ao's functions. */
@@ -95,7 +96,10 @@ export async function firstParts(file: string, old: string | null, most: number,
   if (kind === null) return { done: [], missed: [] };
   const first = [...PARTS[kind].keys()].slice(0, most);
   /** A part that came to no end in a check that did needs a program that is not there, or does not answer: that is no news. */
-  const partsOf = (done: readonly Done[], wasEnded: boolean): Parts => ({ done, missed: wasEnded ? first.filter((k) => !done.some((d) => d.part === k && d.found !== null)) : [] });
+  const partsOf = (done: readonly Done[], wasEnded: boolean): Parts => ({
+    done,
+    missed: first.filter((k) => (wasEnded ? !done.some((d) => d.part === k && d.found !== null) : done.some((d) => d.part === k && d.failed === true))),
+  });
   if (program !== null && !isHere) {
     const { said, done } = await ranApart(["check", file, ...(old === null ? [] : ["--against", old])], env, limit, program, most);
     return partsOf(done.slice(0, most), said === null);

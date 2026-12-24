@@ -219,7 +219,7 @@ function textOp(w: Walk, op: string, ops: readonly Token[]): void {
 function draw(w: Walk, name: string, where: Placed, depth: number): void {
   const entry = dictOf(at(w.doc, w.resources, "XObject"))?.get(name) ?? null;
   if (nameOf(at(w.doc, entry, "Subtype")) !== "Form") return w.to.paint();
-  const data = entry?.t === "ref" ? w.doc.decoded(entry.v) : null;
+  const data = entry?.t === "ref" && w.doc.get(entry.v)?.t === "stream" ? w.doc.decoded(entry.v) : null;
   if (entry?.t !== "ref" || !(data instanceof Uint8Array) || depth >= DEEP || !w.to.enters()) return;
   const outer = { ...w };
   const own = at(w.doc, entry, "Resources");

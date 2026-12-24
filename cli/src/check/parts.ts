@@ -29,6 +29,8 @@ export type Part = () => Promise<readonly Finding[] | null> | readonly Finding[]
 export interface Done {
   readonly part: number;
   readonly found: readonly Finding[] | null;
+  /** ao itself failed at it. */
+  readonly failed?: true;
 }
 
 /** The value of `make`, made once, at its first use: what several parts read. */

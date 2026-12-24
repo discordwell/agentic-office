@@ -6,9 +6,10 @@ import { copyFileSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSy
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { afterEach, beforeEach, expect, it } from "vitest";
-import { runsAs } from "./check/apart.ts";
+import { checkApart, firstParts, runsAs } from "./check/apart.ts";
 import { copiesDue } from "./check/copies.ts";
 import { runAo } from "./cli.ts";
+import { limitOf } from "./limit.ts";
 import { editBody, removeCopies } from "./testing/files.ts";
 import { para } from "./testing/toc.ts";
 import { wordFile } from "./testing/word.ts";
@@ -73,3 +74,14 @@ it("is waited for by a close where it takes six seconds", async () => {
   expect((await runAo(["save", file], envOf("60"))).exit).toBe(0);
   expect((await runAo(["close", file], envOf("60"))).text).toContain("- the text: the header is gone.");
 }, 60_000);
+
+it("says what ao failed at, and that a check broke off, and lays neither on the time", async () => {
+  const [file, note, env] = [wordFile("Rules.docx", para("The gate is locked at dusk.")), wordFile("Note.docx", para("The gate is locked at dusk.")), envOf("60")];
+  standIn(`require("node:fs").writeSync(3, '{"part":0,"found":[]}\\n{"part":1,"found":null,"failed":true}\\n{"part":2,"found":[]}\\n{"part":3,"found":[]}\\n'); if (file.endsWith("Note.docx")) answer();`);
+  const ended = await checkApart(["check", file], { file, against: null }, env, limitOf(env), [process.execPath, join(root, "stand-in.cjs")]);
+  expect(ended.text.split("\n").slice(1)).toEqual(["Not checked, as ao failed at it: what else shows wrong. Look at that yourself."]);
+  expect((await firstParts(note, null, 4, env, limitOf(env))).missed).toEqual([1]);
+  standIn("die();");
+  const broke = await checkApart(["check", file], { file, against: null }, env, limitOf(env), [process.execPath, join(root, "stand-in.cjs")]);
+  expect(broke.text).toContain("Not checked, as the check broke off: what is gone, the contents list, the references and the looks; ");
+});

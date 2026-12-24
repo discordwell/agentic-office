@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { runAo } from "./cli.ts";
 import { drawnPdf, words } from "./testing/drawn-pdf.ts";
 import { removeCopies, written } from "./testing/files.ts";
+import { textPdf } from "./testing/page-files.ts";
 
 afterEach(removeCopies);
 
@@ -24,6 +25,12 @@ describe("ao check on a PDF with no older one", () => {
     ]);
     expect(await findings([DAY, FEE, "q 1 g 70 685 300 16 re f Q", words(72, 100, "It is free from 11 May 2027.")])).toEqual([expect.stringContaining("lies under what is drawn over it, where anyone can copy it out")]);
     expect(await findings([DAY, FEE], [])).toEqual(["- page 2: it is empty. Take the page out, or say in your reply why it is empty."]);
+  });
+
+  it("reads on past a drawing that the file names and does not hold", async () => {
+    const page = { lines: ["The mooring is free from 4 May 2027."], draw: "q /Fm1 Do Q", resources: " /XObject << /Fm1 6 0 R >>" };
+    const { text } = await runAo(["check", written("Mere survey.pdf", textPdf([page], "", ["<< /Type /XObject /Sub#74ype /Form /BBox [0 0 9 9] >>"]))], { PATH: "" });
+    expect(text).toBe("Mere survey.pdf: nothing to mend found.");
   });
 
   it("says in one line that words lie under what is drawn over them, one on a page or several", async () => {
