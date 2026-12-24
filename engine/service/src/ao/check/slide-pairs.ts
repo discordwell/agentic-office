@@ -54,11 +54,15 @@ const once = (all: readonly Held[], of: (h: Held) => string): Map<string, Held> 
 /** What a slide is known by: its words, or the pictures of one that has none. */
 const knownBy = (h: Held): string => (h.text === "" ? [...h.drawn].toSorted().join(" ") : h.text);
 
-/** Whether the new file kept the ids of the old one's slides, by those whose words or pictures stand once in each. */
+/** Whether the new file kept the ids of the old one's slides, by those whose words or pictures stand in both; those that have the same as others by how many of them do. */
 function idsKept(olds: readonly Held[], news: readonly Held[]): boolean {
-  const is = once(news, knownBy);
-  const same = [...once(olds, knownBy)].flatMap(([text, o]) => (is.has(text) ? [o.slide.key === is.get(text)?.slide.key] : []));
-  return same.length >= KNOWN && same.filter((x) => x).length >= same.length * KEPT;
+  const now = Map.groupBy(news, knownBy);
+  const both = [...Map.groupBy(olds, knownBy)].flatMap(([known, was]) => {
+    const is = new Set(known === "" ? [] : now.get(known)?.map((n) => n.slide.key));
+    return is.size === 0 ? [] : [{ all: Math.min(was.length, is.size), kept: was.filter((o) => is.has(o.slide.key)).length }];
+  });
+  const [all, kept] = [both.reduce((sum, b) => sum + b.all, 0), both.reduce((sum, b) => sum + b.kept, 0)];
+  return all >= KNOWN && kept >= all * KEPT;
 }
 
 /** How much speaks for `n` being what `o` was; 0 where nothing does. */

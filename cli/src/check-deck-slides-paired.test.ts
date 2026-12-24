@@ -32,6 +32,12 @@ describe("ao check of a deck whose slides moved", () => {
     expect(await checkLines(withIds([FARES, PIERS, slide("3. Structure", "Timber frames on a concrete base"), CREW], [256, 257, 300, 259]), was)).toEqual([]);
   });
 
+  it("nor where every slide that stayed has the same words as another", async () => {
+    const [part, turn] = [slide("Your turn", "Write down what you would ask"), slide("Break", "Ten minutes and a cup of tea")];
+    const old = withIds([part, turn, part, turn, slide("3. Costs", COSTS, table(COSTED))], [256, 257, 258, 259, 260]);
+    expect(await checkLines(withIds([part, turn, part, turn, slide("3. Structure", "Timber frames on a concrete base")], [256, 257, 258, 259, 300]), old)).toEqual([]);
+  });
+
   it("takes a title that was only a number for the title it is, and says nothing of a page number where it got words", async () => {
     const titled = (title: string): Uint8Array => withIds([FARES, slide(title, "North has four berths and south has nine"), CREW], [256, 257, 259]);
     expect(await checkLines(titled("What the piers hold"), titled("2"))).toEqual([]);
