@@ -1,8 +1,8 @@
 // A record of versions that does not know of the work: the table or list of versions whose newest row is as old as it
 // was, or, where the document keeps none, its "Last updated" or its version and date, while the text it speaks of
 // changed: the whole document's, or that of the section or the quoted document it stands in. Said of changes in what the
-// text says, not of a blank filled in, a typo or a look, and not where the newest day is about today's: a person wrote
-// that row or that day for this very work.
+// text says, not of a blank filled in, a typo or a look, and not where the newest day is about today's or still to come: a
+// person wrote that row or that day for this very work.
 import { spansOf } from "../../folder/results/excerpts.ts";
 import { sameRecord, type Change } from "./changed.ts";
 import { datesIn, type DateIn } from "./dates.ts";
@@ -30,13 +30,12 @@ const HOLDS_FROM =
 const BLANK = /_{3,}|\.{5,}|…{2,}|☐|\[[^\]]*\]/u;
 const DAY_MS = 86_400_000;
 
-/** Whether the day is about `today`, or none a comparison can tell. */
+/** Whether the day is about `today` or still to come, as that of a version in hand is, or none a comparison can tell. */
 function about(day: DateIn | null, today: string): boolean {
   const d = day?.days[0];
   if (d === undefined || d.y === null) return true;
-  if (d.d === null) return today.startsWith(`${d.y}-${String(d.m).padStart(2, "0")}`);
-  const days = (Date.UTC(d.y, d.m - 1, d.d) - Date.parse(`${today}T00:00:00Z`)) / DAY_MS;
-  return days >= -1 && days <= 14;
+  if (d.d === null) return `${d.y}-${String(d.m).padStart(2, "0")}` >= today.slice(0, 7);
+  return (Date.UTC(d.y, d.m - 1, d.d) - Date.parse(`${today}T00:00:00Z`)) / DAY_MS >= -1;
 }
 
 const words = (text: string): number => (text.match(/[\p{L}\p{N}]+/gu) ?? []).length;

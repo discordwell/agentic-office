@@ -177,6 +177,13 @@ describe("a record of versions that does not know of the work", () => {
     expect(await left(rules([...RECORD, `3.2 | ${today} | Two to a lamp`], "Yard rules"), newRule)).toEqual([]);
   });
 
+  it("is not named where its newest version is still to come", async () => {
+    const coming = new Date(Date.now() + 40 * 86_400_000).toISOString();
+    expect(await left(rules([...RECORD, `3.2 | ${coming.slice(0, 10)} | For tender`], "Yard rules"), newRule)).toEqual([]);
+    const month = new Date(Date.now() + 70 * 86_400_000).toLocaleString("en-GB", { month: "long", year: "numeric", timeZone: "UTC" });
+    expect(await left(rules([...RECORD, `3.2 | ${month} | For tender`], "Yard rules"), newRule)).toEqual([]);
+  });
+
   it.each(["Draft 2 for review. Owner: Ysolt Fenn. To take effect on 1 January 2031.", "Version 3.1, in force from 2 March 2020", "Fassung 2, gültig ab 2. März 2020"])("is not a version's line with the day it takes effect: %s", async (line) => {
     const file = wordFile("Yard rules.docx", [para(line), para("Nobody lifts a lamp alone after dark."), para("Ring the bell twice.")].join(""));
     expect(await left(file, newRule)).toEqual([]);
