@@ -13,7 +13,7 @@ import { listed } from "./book-places.ts";
 import { running, wrapWithin } from "./book-runs.ts";
 
 /** The percent a print is brought to before a smaller one is taken. */
-const READS = 70;
+export const READS = 70;
 
 /** How a sheet is to print, and what is changed on it first. */
 export interface Cure {

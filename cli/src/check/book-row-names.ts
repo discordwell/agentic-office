@@ -1,13 +1,14 @@
 // A new sheet whose table is too wide for any page at a size that reads, so its later pages show figures with nothing
 // that says whose they are: the columns that name its rows repeated at the left of each page, turned where that takes
-// fewer pages.
+// fewer pages, and held to one page down where it took one before and reads so.
 import type { Finding } from "@agentic-office/service/ao/check";
-import { printEstimate } from "@agentic-office/service/core/printing";
+import { printEstimate, type PrintEstimate } from "@agentic-office/service/core/printing";
 import { isFilled } from "@agentic-office/service/core/regions";
-import type { SheetModel } from "@agentic-office/service/core/sml";
+import { fitsPages, type SheetModel } from "@agentic-office/service/core/sml";
 import { columnLetters } from "@agentic-office/types";
-import { cureOf } from "./book-cure.ts";
+import { cureOf, READS } from "./book-cure.ts";
 import { across, both, type Laid } from "./book-laid.ts";
+import { listed } from "./book-places.ts";
 
 /** Rows named at the left with figures on a later page, or nobody looks for a name there. */
 const LEAST = 3;
@@ -26,21 +27,24 @@ export function rowNamesFinding(l: Laid): Finding[] {
   const keys = Math.max(1, sheet.frozen?.cols ?? 0);
   const { all, named } = rowsPast(sheet, office.across[0]?.last ?? 1, keys);
   if (named < LEAST || named * 2 < all || cureOf(model, sheet) !== null) return [];
-  const repeated = (landscape: boolean): number =>
-    printEstimate(model, { ...sheet, print: { ...sheet.print, landscape, titleCols: { first: 1, last: keys } } }).across.length;
-  const [as, turned] = [repeated(sheet.print.landscape), repeated(true)];
+  const repeated = (landscape: boolean, page: SheetModel["print"]["page"] = sheet.print.page): PrintEstimate =>
+    printEstimate(model, { ...sheet, print: { ...sheet.print, landscape, page, titleCols: { first: 1, last: keys } } });
+  const [as, turned] = [sheet.print.landscape, true].map((landscape) => repeated(landscape).across.length) as [number, number];
   // Names that take most of a page leave each page a column or two.
   if (Math.min(as, turned) > office.across.length + 1) return [];
   const turn = turned < as;
+  const held = repeated(turn || sheet.print.landscape, { ...sheet.print.page, tall: 1 });
+  const tall = !fitsPages(sheet.print) && repeated(turn || sheet.print.landscape).down > 1 && printEstimate(model, sheet).down === 1 && held.down === 1 && held.scale >= READS;
   const last = columnLetters(keys);
   const [which, them] = keys === 1 ? ["column A", "that column"] : [`columns A to ${last}`, "those columns"];
-  const openpyxl = `print_title_cols = "A:${last}"${turn ? ', page_setup.orientation = "landscape"' : ""}`;
+  const openpyxl = [`print_title_cols = "A:${last}"`, ...(turn ? ['page_setup.orientation = "landscape"'] : []), ...(tall ? ["sheet_properties.pageSetUpPr.fitToPage = True", "page_setup.fitToWidth = 0", "page_setup.fitToHeight = 1"] : [])].join(", ");
+  const steps = [`repeat ${them} at the left of each page`, ...(turn ? ["turn it to landscape"] : []), ...(tall ? ["set it to one page tall"] : [])];
   return [
     {
       key: `printnames ${sheet.name}`,
       at: `sheet "${sheet.name}"`,
       seen: `it prints ${across(l)} pages across, and only the first shows what its rows are, ${which}`,
-      fix: `Repeat ${them} at the left of each page${turn ? " and turn it to landscape" : ""} (openpyxl: ${openpyxl})`,
+      fix: `${listed(steps).replace(/^r/u, "R")} (openpyxl: ${openpyxl})`,
       rank: 3,
     },
   ];

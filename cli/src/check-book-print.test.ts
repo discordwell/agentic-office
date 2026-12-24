@@ -269,6 +269,13 @@ it("says to repeat the names of the rows of a new sheet that no page holds at a 
   expect(await findings(edited(wide(), "xl/workbook.xml", "</sheets>", `</sheets>${names}`))).toEqual([]);
 });
 
+it("holds a table that is turned for its names to one page down, where it took one before", async () => {
+  const [line] = await findings(byScript(punts("Outings", 38, [44, ...Array.from({ length: 13 }, () => 14)])));
+  expect(line).toContain(
+    'Repeat that column at the left of each page, turn it to landscape and set it to one page tall (openpyxl: print_title_cols = "A:A", page_setup.orientation = "landscape", sheet_properties.pageSetUpPr.fitToPage = True, page_setup.fitToWidth = 0, page_setup.fitToHeight = 1).',
+  );
+});
+
 it("names a sheet of notes whose one column is wider than its paper, and none that fits it, is set to a page, or was so before", async () => {
   const line = "Counts are the trips begun in each week, by the day the punt left the stage, and trips given up for rain are left out of every figure on the other sheets.";
   const notes = (width: number, text = line): XSheet => {
