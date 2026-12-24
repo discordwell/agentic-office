@@ -1,7 +1,8 @@
 // A sheet that a script made as the copy of another, with less than that one has: openpyxl's copy_worksheet carries the
 // cells and their looks and leaves behind the panes that stay in view, the colour rules, the drop-down lists and the rows
-// that print on each page. The copy looks right at a glance, and no month in it turns red any more.
-import { sheetsNow, type Finding } from "@agentic-office/service/ao/check";
+// that print on each page. The copy looks right at a glance, and no month in it turns red any more. What the sheet it was
+// made of showed wrong already, a wide page or a text cut off, is no fault of the copy's.
+import { sheetsNow, type BookRead, type Finding } from "@agentic-office/service/ao/check";
 import { isFilled } from "@agentic-office/service/core/regions";
 import type { CellModel, SheetModel } from "@agentic-office/service/core/sml";
 import { columnLetters, formatA1, type Area } from "@agentic-office/types";
@@ -41,17 +42,52 @@ function lacks(sheet: SheetModel, of: SheetModel): { readonly what: string; read
   ];
 }
 
-export function copiedSheets({ was, now }: BookLook): Finding[] {
+interface Copied {
+  readonly sheet: SheetModel;
+  /** The sheet it was made of, as it is now, and as it was. */
+  readonly of: SheetModel;
+  readonly was: SheetModel;
+}
+
+/** The new sheets that are copies of old ones. */
+function copiesIn(was: BookRead | null, now: BookRead): Copied[] {
   if (was === null) return [];
-  const kept = [...sheetsNow(was.model, now.model).values()];
-  const put = now.model.sheets.filter((s) => s.kind === "worksheet" && !kept.includes(s));
+  const kept = [...sheetsNow(was.model, now.model)];
+  const put = now.model.sheets.filter((s) => s.kind === "worksheet" && !kept.some(([, to]) => to === s));
   if (put.length === 0) return [];
-  const from = kept.map((of) => ({ of, cells: filled(of) })).filter((k) => k.cells.length >= TEXTS);
-  const short = put.flatMap((sheet) => {
+  const from = kept.map(([old, of]) => ({ old, of, cells: filled(of) })).filter((k) => k.cells.length >= TEXTS);
+  return put.flatMap((sheet) => {
     const own = filled(sheet);
     const source = from.find((k) => isCopy(sheet, own, k.cells));
-    const less = source === undefined ? [] : lacks(sheet, source.of);
-    return source === undefined || less.length === 0 ? [] : [{ sheet, of: source.of.name, less }];
+    return source === undefined ? [] : [{ sheet, of: source.of, was: source.old }];
+  });
+}
+
+const COPIED = "copied sheet";
+const isOn = (f: Finding, name: string): boolean => f.at.includes(`"${name}"`) || f.at.includes(`${name}!`) || f.at.includes(`'${name.replaceAll("'", "''")}'!`);
+
+/** What kind of fault a finding tells of; its key goes on with the cells, which are fewer once the source's are off it. */
+const kindOf = (f: Finding): string => f.key.split(" ", 1).join("");
+
+/**
+ * What `find` says of the workbook, less what the sheets that were made as copies had from those they were made of:
+ * found again with each of these in the old workbook too, under the copy's name.
+ */
+export async function sinceCopied(was: BookRead | null, now: BookRead, find: (was: BookRead | null) => Promise<Finding[]>): Promise<Finding[]> {
+  const found = await find(was);
+  const copies = was === null ? [] : copiesIn(was, now);
+  const onCopy = (f: Finding): boolean => !f.key.startsWith(COPIED) && copies.some((c) => isOn(f, c.sheet.name));
+  if (was === null || !found.some(onCopy)) return found;
+  const sheets = [...was.model.sheets, ...copies.map((c): SheetModel => ({ ...c.was, name: c.sheet.name, key: c.sheet.key }))];
+  const again = await find({ ...was, model: { ...was.model, sheets } });
+  const kinds = new Set(found.filter(onCopy).map(kindOf));
+  return [...found.filter((f) => f.key.startsWith(COPIED)), ...again.filter((f) => !onCopy(f) || kinds.has(kindOf(f)))];
+}
+
+export function copiedSheets({ was, now }: BookLook): Finding[] {
+  const short = copiesIn(was, now).flatMap(({ sheet, of }) => {
+    const less = lacks(sheet, of);
+    return less.length === 0 ? [] : [{ sheet, of: of.name, less }];
   });
   return [...Map.groupBy(short, (s) => JSON.stringify([s.of, s.less])).values()].flatMap((all): Finding[] => {
     const [first] = all;
@@ -59,7 +95,7 @@ export function copiedSheets({ was, now }: BookLook): Finding[] {
     const one = all.length === 1;
     return [
       {
-        key: `copied sheet ${all.map((s) => s.sheet.name).join("|")}`,
+        key: `${COPIED} ${all.map((s) => s.sheet.name).join("|")}`,
         at: `${one ? "sheet" : "sheets"} ${listed(all.map((s) => `"${s.sheet.name}"`))}`,
         seen: `made as ${one ? "a copy" : "copies"} of "${first.of}", and what that one has is missing there: ${listed(first.less.map((l) => l.what))}`,
         fix: `Set ${first.less.length === 1 ? "that" : "those"} on ${one ? "the copy" : "each copy"} too (openpyxl: ${listed(first.less.map((l) => l.set))}), as copy_worksheet leaves them behind`,

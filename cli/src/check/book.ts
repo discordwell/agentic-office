@@ -18,7 +18,7 @@ import { bookCharts } from "./book-charts.ts";
 import { chartTexts } from "./book-chart-texts.ts";
 import { circles } from "./book-circles.ts";
 import { cutAsBefore, cutSince } from "./book-cut.ts";
-import { copiedSheets } from "./book-copied-sheet.ts";
+import { copiedSheets, sinceCopied } from "./book-copied-sheet.ts";
 import { oddDates, ofOddDates } from "./book-date-form.ts";
 import { daysAsWords } from "./book-days-as-words.ts";
 import { endsAbove } from "./book-ends-above.ts";
@@ -99,25 +99,32 @@ export function bookParts(old: Uint8Array | null, bytes: Uint8Array, env: NodeJS
   if (typeof now === "string") return [() => [unread("Excel", now)], () => [], () => [], () => [], () => []];
   const read = old === null ? null : readBook(old);
   const was = typeof read === "string" ? null : read;
-  const change = once(() => (was === null ? bookAlone(now) : bookChange(was, now, joined)));
+  const changeOf = (from: BookRead | null): ReturnType<typeof bookAlone> => (from === null ? bookAlone(now) : bookChange(from, now, joined));
+  const change = once(() => changeOf(was));
   const worked = once(() => workedOut(now, was, env, limit));
-  const look: BookLook = { was, now, bytes: { was: old, now: bytes }, env, limit, worked, edits: () => change().edits };
+  const lookFrom = (from: BookRead | null): BookLook => {
+    const own = from === was ? change : once(() => changeOf(from));
+    return { was: from, now, bytes: { was: old, now: bytes }, env, limit, worked, edits: () => own().edits };
+  };
   return [
     () => [...change().findings, ...faintFindings(was?.model ?? null, now.model, () => givenBooks(env))],
-    async () => runsFirst(now, await foundBy(FINDERS, look)),
-    async () => {
-      const made: Made = { edits: change().edits, errors: errorsNow(was?.model ?? null, now), charts: [], texts: [] };
-      const before = was?.model ?? { ...now.model, sheets: [] };
-      const wrongForm = ofOddDates(look);
-      const left = bookLeft({ before, after: now.model, made, states: [] }, [], WORKBOOK).filter((f) => !cutAsBefore(look, f) && !wrongForm(f));
-      return [...runsFirst(now, columnsOnce(now.model, left).map(findingOf)), ...(await foundBy([chartTexts, bookCharts], look))];
-    },
+    async () => runsFirst(now, await sinceCopied(was, now, (from) => foundBy(FINDERS, lookFrom(from)))),
+    async () =>
+      sinceCopied(was, now, async (from) => {
+        const look = lookFrom(from);
+        const made: Made = { edits: look.edits(), errors: errorsNow(from?.model ?? null, now), charts: [], texts: [] };
+        const before = from?.model ?? { ...now.model, sheets: [] };
+        const wrongForm = ofOddDates(look);
+        const left = bookLeft({ before, after: now.model, made, states: [] }, [], WORKBOOK).filter((f) => !cutAsBefore(look, f) && !wrongForm(f));
+        return [...runsFirst(now, columnsOnce(now.model, left).map(findingOf)), ...(await foundBy([chartTexts, bookCharts], look))];
+      }),
     async () => {
       const lost = unvalued(now.model).count > (was === null ? 0 : unvalued(was.model).count);
       if (!holdsFormulas(now.model) || (change().edits.length === 0 && !lost)) return [];
       const { notRun, written } = await worked();
       const cellOf = ({ at }: (typeof written)[number]): CellModel | undefined => now.model.sheets.find((s) => s.key === at.sheet)?.cells.get(at.row, at.col);
-      const found = bookWorked(was, now, written.filter((w) => !takesOneCell(cellOf(w))), notRun === null);
+      const own = written.filter((w) => !takesOneCell(cellOf(w)));
+      const found = await sinceCopied(was, now, async (from) => bookWorked(from, now, own, notRun === null));
       return notRun !== null && found.length === 0 ? null : found;
     },
     () => (was === null ? [] : untrueFindings(untrueIn({ ...bookPlaces(bookOf(was), bookOf(now)), names }, () => [], today())).map(plainAt)),
