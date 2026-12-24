@@ -41,6 +41,8 @@ interface Parted {
   readonly pages: string | null;
   /** The columns past the first page, "column G on a page of its own"; null where there are none. */
   readonly columns: string | null;
+  /** Whether one program has the columns on the first page, and only the ends of texts that run on past it. */
+  readonly orTexts: boolean;
   /** Excel for Windows prints them on the first page. */
   readonly fits: boolean;
   /** What a page's end cuts, "chart", "2 pictures". */
@@ -59,6 +61,7 @@ function columnsPast({ model, sheet, mac, office, windows }: Laid): string | nul
   if (mac.across.length === 1 || office.across.length === 1 || !pastFirstPage(model, sheet, 1).cells) return null;
   const [first, last] = [office.across[1]?.first ?? 1, Math.max(office.across[1]?.first ?? 1, office.bare.last)];
   const pages = mac.across.length === 2 ? "a page" : "pages";
+  if (office.bare.wide === 1) return office.spill === null ? null : `its last columns or the ends of its texts on ${pages} of their own`;
   if (!facesKnown(model) || ![mac, windows].every((e) => e.across[1] === undefined || e.across[1].first === first)) return `its last columns on ${pages} of their own`;
   return first === last ? `column ${columnLetters(last)} on a page of its own` : `columns ${columnLetters(first)} to ${columnLetters(last)} on ${pages} of their own`;
 }
@@ -108,7 +111,7 @@ function pageOf(l: Laid, was: Laid | null): Page | null {
   const cure = (edge === null && (!parts(l) || byText)) || (before && !wider) || sheet.print.titleCols !== null ? null : cureOf(model, sheet);
   const [columns, cut] = [columnsPast(l), cutsOf(l)];
   const wide = both(l, (e) => e.across.length > 1);
-  const parted = cure === null || (columns === null && cut.length === 0 && edge === null) ? null : { pages: wide ? pagesOf(l, wider && was !== null && parts(was) ? was : null) : null, columns, fits: l.windows.across.length === 1, cut, edge, cure };
+  const parted = cure === null || (columns === null && cut.length === 0 && edge === null) ? null : { pages: wide ? pagesOf(l, wider && was !== null && parts(was) ? was : null) : null, columns, orTexts: l.office.bare.wide === 1, fits: l.windows.across.length === 1, cut, edge, cure };
   const lost = parted === null && was !== null && lostHeading(was.model, was.sheet) !== null;
   const heading = lost ? null : lostHeading(model, parted?.cure.sheet ?? sheet);
   return parted === null && heading === null ? null : { name: sheet.name, parted, heading };
@@ -161,7 +164,7 @@ function allSeen(pages: readonly Page[]): string[] {
   const edges = pages.flatMap((p) => (p.parted?.edge == null ? [] : [`column ${p.parted.edge} of "${p.name}"`]));
   const cut = pages.flatMap((p) => (p.parted?.cut ?? []).map((c) => `${/^\d/u.test(c) ? "" : "the "}${c} of "${p.name}"`));
   return [
-    ...(wide.length === 0 ? [] : [`${wide.length === pages.length ? "each prints" : `${named(wide)} ${wide.length === 1 ? "prints" : "print"}`} several pages across, with columns on pages of their own${fits.length === 0 ? "" : ` (Excel for Windows just fits ${named(fits)})`}`]),
+    ...(wide.length === 0 ? [] : [`${wide.length === pages.length ? "each prints" : `${named(wide)} ${wide.length === 1 ? "prints" : "print"}`} several pages across, with columns${wide.some((p) => p.parted?.orTexts === true) ? " or the ends of texts" : ""} on pages of their own${fits.length === 0 ? "" : ` (Excel for Windows just fits ${named(fits)})`}`]),
     ...(cut.length === 0 ? [] : [`a page's end cuts ${listed(cut)}`]),
     ...(edges.length === 0 ? [] : [`${listed(edges)} ${edges.length === 1 ? "is wider than its" : "are wider than their"} paper, whose edge cuts the ends off the lines in print`]),
   ];

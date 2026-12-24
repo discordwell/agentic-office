@@ -93,6 +93,23 @@ it("names the text that makes a sheet print more pages across where its columns 
   ]);
 });
 
+it("says columns or the ends of texts where one program has the columns on the first page and texts past it", async () => {
+  // 90 characters: past the page in Excel for Mac, and on it in LibreOffice, where the note's end alone goes over.
+  const fees = (name: string, note: string): XSheet => {
+    const s = punts(name, 12, [18, 16, 14, 12, 18, 12]);
+    s.put(16, 1, { v: note });
+    return s;
+  };
+  const long = "The punts are let from the first of May until the leaves are down, ".repeat(2);
+  expect(await findings(byScript(fees("Fees", long)))).toEqual([
+    expect.stringMatching(/^- sheet "Fees": it prints 2 pages across, with its last columns or the ends of its texts on a page of their own/u),
+  ]);
+  expect(await findings(byScript(fees("Fees", long), punts("Outings", 12, SEVEN)))).toEqual([
+    expect.stringMatching(/^- sheets "Fees" and "Outings": each prints several pages across, with columns or the ends of texts on pages of their own/u),
+  ]);
+  expect(await findings(byScript(fees("Fees", "As last year")))).toEqual([]);
+});
+
 it("names the text that makes a sheet print small where it is set to one page across, and no text that a sheet of such a size had before", async () => {
   const fees = (last: string): string => {
     const s = punts("Fees", 4, [12, 40]);
