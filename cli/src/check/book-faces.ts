@@ -18,7 +18,7 @@ const faceOf = (font: string): Face | null => (PUT.test(font) ? "put" : /<name\s
 type Read = BookLook["now"];
 
 /** The cell formats, by their index, whose typeface nobody chose. */
-function formatsPut({ doc }: Read): ReadonlyMap<number, Face> {
+export function formatsPut({ doc }: Read): ReadonlyMap<number, Face> {
   const x = partXml(doc, "/xl/styles.xml");
   // Some programs write each element with a prefix, <x:font>.
   const text = x?.ok === true ? x.xml.text.replace(/(<\/?)\w+:/gu, "$1") : "";
