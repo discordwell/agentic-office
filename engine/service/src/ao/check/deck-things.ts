@@ -130,6 +130,9 @@ const drawnUnder = ({ deck, doc }: DeckRead): Thing[] =>
     .flatMap((p) => pieceThing(doc, p) ?? [])
     .map((t) => ({ ...t, home: "", place: "", beside: [], any: true }));
 
+/** What PowerPoint calls a section that nobody gave a name, which tells a reader nothing. */
+const UNNAMED = /^(?:Untitled|Default) Section$/u;
+
 /** `home`: what the old deck calls the slide, for the new deck's holding. */
 export function deckHolding(read: DeckRead, home: (s: SlideModel) => string): Holding {
   const { deck, doc } = read;
@@ -137,7 +140,7 @@ export function deckHolding(read: DeckRead, home: (s: SlideModel) => string): Ho
   return {
     things: [
       ...deck.slides.flatMap((s) => onSlide(read, s).map((t): Thing => ({ ...t, home: home(s), place: "", beside: [] }))),
-      ...deck.sections.map((x) => whole("section", x.name)),
+      ...deck.sections.flatMap(({ name }) => (UNNAMED.test(name) ? [] : [whole("section", name)])),
       ...(deck.macros ? [whole("macros", "")] : []),
       ...packageParts(doc).filter((p) => /^\/ppt\/embeddings\/.*signature/iu.test(p.name)).map(() => whole("signature", "")),
     ],

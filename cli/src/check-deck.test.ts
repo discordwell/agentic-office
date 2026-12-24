@@ -42,6 +42,15 @@ describe("ao check on a deck against the deck as it was", () => {
     ]);
   });
 
+  it("names a slide's animations that are gone", async () => {
+    const plain = smallDeck("Hives", [slide("Honey", [HONEY])]);
+    const effect = `<p:par><p:cTn id="2" presetID="1" presetClass="entr" presetSubtype="0" fill="hold" nodeType="clickEffect"><p:childTnLst><p:set><p:cBhvr><p:cTn id="3" dur="1" fill="hold"/><p:tgtEl><p:spTgt spid="3"/></p:tgtEl><p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst></p:cBhvr><p:to><p:strVal val="visible"/></p:to></p:set></p:childTnLst></p:cTn></p:par>`;
+    const timing = `<p:timing><p:tnLst><p:par><p:cTn id="1" dur="indefinite" restart="never" nodeType="tmRoot"><p:childTnLst>${effect}</p:childTnLst></p:cTn></p:par></p:tnLst></p:timing>`;
+    const moving = partsRewritten(plain, (d) => d.slides.map((s) => s.part), (x) => x.replace("</p:sld>", `${timing}</p:sld>`));
+    expect(await findings(plain, moving)).toEqual(['- slide 1 "Honey": the animations are gone.']);
+    expect(await findings(moving, moving)).toEqual([]);
+  });
+
   it("takes notes that lead to the next slide for written anew where slides change their order, and not notes set on the wrong slide", async () => {
     const deck = (...notes: readonly [string, string, string]): Uint8Array =>
       smallDeck("Hives", ["Honey", "Wax", "Frames"].map((title, i) => slide(title, [boxOf(title, 2 + i, `${title} from the hives by the lane`)], notes[i])));

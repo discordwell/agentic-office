@@ -136,7 +136,7 @@ export const KINDS: Readonly<Record<ThingKind, Kind>> = {
   "change tracking": kind("the setting that records each change", "settings that record each change", 2),
   widths: kind("the column widths", "sets of column widths", 2, true),
   hiding: kind("what kept it hidden", "things hidden that show now", 2),
-  animation: kind("the animation", "slides' animations", 2, true),
+  animation: kind("the animations", "slides' animations", 2, true),
   transition: kind("the transition", "slides' transitions", 3),
   section: kind("the section", "sections", 3),
 };

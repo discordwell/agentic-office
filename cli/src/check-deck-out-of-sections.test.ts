@@ -59,6 +59,12 @@ describe("ao check on slides outside the deck's sections", () => {
     expect(await checkLines(one, one)).toEqual([]);
   });
 
+  it("names the sections that are gone with their list, and none that nobody gave a name", async () => {
+    const named = (...names: readonly string[]): Uint8Array => smallDeck("Ferry", [FARES, PIERS, CREW].slice(0, 1 + names.length), [], [], names.map((name, i) => ({ name, slides: [i] })));
+    expect(await checkLines(smallDeck("Ferry", [FARES, PIERS, CREW]), named("Default Section", "Next"))).toEqual(['- the deck: the section "Next" is gone.']);
+    expect(await checkLines(smallDeck("Ferry", [FARES, PIERS]), named("Untitled Section"))).toEqual([]);
+  });
+
   it("says nothing of a deck whose sections hold them all or none, or that had some outside before", async () => {
     expect(await checkLines(deck())).toEqual([]);
     expect(await checkLines(deck(1, 2, 3, 4, 5))).toEqual([]);
