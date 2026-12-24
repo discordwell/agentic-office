@@ -6,11 +6,11 @@
 // waits for it. A small model mends most of what it is told there: it is held by every line, and so is a session whose
 // record names no model; but by none that says only which name a new note carries.
 import { closeSync, existsSync, fstatSync, mkdirSync, openSync, readdirSync, readSync, statSync, utimesSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { z } from "zod";
 import { isUnsigned, type Finding } from "@agentic-office/service/ao/check";
 import type { StillFault } from "../still-faults.ts";
-import { copiesOf } from "./copy-of.ts";
+import { copiesOf, putLink } from "./copy-of.ts";
 import { findingLines, findingOf } from "./say.ts";
 
 /** Values that are errors, and numbers that no longer follow from what they are made of, by the keys of their findings. */
@@ -59,17 +59,20 @@ export class TurnEnd {
   leave(id: string, nameOf: (file: string) => string, env: NodeJS.ProcessEnv): void {
     const dir = copiesOf(id, env);
     if (dir === null || this.#waiting.length === 0) return;
-    const to = join(dir, "later");
+    // A look after the turn goes by copies of its own, in the session's folder.
+    const to = join(this.isOver ? dirname(dir) : dir, "later");
     mkdirSync(to, { recursive: true });
     const had = readdirSync(to).length;
     // Found after the turn, it is of the document as the turn left it, and no news of one that was written since.
     const ended = this.isOver ? statSync(join(dir, "ended"), { throwIfNoEntry: false })?.mtime : undefined;
     const linesOf = (file: string, found: readonly Finding[]): string[] => {
-      const gone = found.some((f) => f.key.startsWith("gone ")) && existsSync(join(dir, "was", file));
+      const was = join(dir, "was", file);
+      const gone = found.some((f) => f.key.startsWith("gone ")) && existsSync(was);
+      if (gone) putLink(was, join(to, "was", file));
       return [
         `ao check on "${nameOf(file)}", as your last turn left it:`,
         ...findingLines(found, WAIT),
-        ...(gone ? [`The file as it was before that turn is ${join(dir, "hand/was", file)}.`] : []),
+        ...(gone ? [`The file as it was before that turn is ${join(dirname(to), "hand/was", file)}.`] : []),
         "Mend what is wrong as you work on this request, and tell the person what you mended or what stands open, not that a check found it. Leave what was meant.",
       ];
     };

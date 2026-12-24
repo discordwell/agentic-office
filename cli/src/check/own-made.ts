@@ -4,13 +4,13 @@
 // the person changed since then is theirs, whoever made it: for two turns since-turn.ts looks after it, and then their
 // version stands in found/ (plugin/hooks/since.sh). A whole sheet that the session told the person of is another matter:
 // they count on it, and one that goes with no word of theirs or of the answer is a loss.
-import { appendFileSync, copyFileSync, existsSync, linkSync, mkdirSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { appendFileSync, existsSync } from "node:fs";
+import { join } from "node:path";
 import { versionAt } from "@agentic-office/host/door";
 import { saysGone, signedIn, type Finding } from "@agentic-office/service/ao/check";
 import type { Limit } from "../limit.ts";
 import { lessPutIn } from "./by-hand.ts";
-import { linesIn, type Copy } from "./copy-of.ts";
+import { linesIn, putLink, type Copy } from "./copy-of.ts";
 import { askedIn } from "./left-beside.ts";
 
 const foundAt = (dir: string, file: string): string => join(dir, "found", file);
@@ -24,12 +24,7 @@ export function keepFound(dir: string, file: string, from: readonly Copy[]): voi
   const source = copy === undefined ? null : foundAt(dir, copy.was);
   const found = copy === undefined ? null : source !== null && existsSync(source) ? source : isMade(dir, copy.was) ? null : copy.path;
   if (found === null) return appendFileSync(join(dir, "made"), `${file}\n`);
-  mkdirSync(dirname(at), { recursive: true });
-  try {
-    linkSync(found, at);
-  } catch {
-    copyFileSync(found, at);
-  }
+  putLink(found, at);
 }
 
 /** Whether a finding is of something that was there and is not, or says something else now. */

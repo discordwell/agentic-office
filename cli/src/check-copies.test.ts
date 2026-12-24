@@ -649,6 +649,36 @@ describe("a turn whose session names its model", () => {
     expect(runsStill()).toBe(false);
   }, SLOW);
 
+  it("has the request after the next told where the look takes longer than a request waits, of the documents that nobody wrote meanwhile, and is waited for once", () => {
+    const at = join(root, "plugin/skills/office/scripts/ao");
+    const isLetGo = join(root, "go");
+    writeFileSync(at, `#!/bin/sh\ncase $* in *--rest) until [ -e "${isLetGo}" ]; do sleep 0.1; done ;; esac\nexec "${process.execPath}" "${builtAo()}" "$@"\n`);
+    const [was, notice] = [readFileSync(file), join(work, "Notice.docx")];
+    write(notice, FIRST + RENTS + LAST);
+    request();
+    for (const f of [file, notice]) write(f, FIRST + LAST);
+    expect(stopOf(LARGE)).toEqual(QUIET);
+    expect(hook("start.sh", { hook_event_name: "SessionEnd", reason: "other" })).toEqual(QUIET);
+    const waits = ["Now the hedges.", "And the gate."].map((prompt) => {
+      const start = performance.now();
+      expect(request(prompt)).toEqual(QUIET);
+      const took = performance.now() - start;
+      if (prompt.startsWith("Now")) expect(stopOf(LARGE)).toEqual(QUIET);
+      return took;
+    });
+    expect(waits[0]).toBeLessThan(7000);
+    expect(waits[1]).toBeLessThan(2400);
+    write(notice, FIRST + DOGS + LAST);
+    writeFileSync(isLetGo, "");
+    expect(spawnSync("sh", ["-c", 'n=0; while [ -e "$1" ]; do n=$((n + 1)); [ "$n" -lt 600 ] || exit 1; sleep 0.1; done', "sh", join(copies, "rest")]).status).toBe(0);
+    expect(stopOf(LARGE)).toEqual(QUIET);
+    const kept = join(copies, "hand/was", file);
+    expect(request("Thanks.").text.split("\n").slice(0, 3)).toEqual(['ao check on "Lettings.docx", as your last turn left it:', TABLE_GONE, `The file as it was before that turn is ${kept}.`]);
+    expect(readFileSync(kept).equals(was)).toBe(true);
+    expect(stopOf(LARGE)).toEqual(QUIET);
+    expect(request("Good.")).toEqual(QUIET);
+  }, SLOW);
+
   it("ends for either one where words the person typed since are in other ones, which the next request is told once", () => {
     const [typed, anew] = [para("Please shut the lower gate before the sheep come down."), para("The lower gate is to be closed before the sheep arrive.")];
     for (const model of [LARGE, "claude-haiku-9"]) {

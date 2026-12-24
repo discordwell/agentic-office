@@ -1,8 +1,8 @@
 // A document as it was when a session's request came, by the copy the plugin's hooks keep of it until the session
 // ends (plugin/hooks/start.sh, which says what stands where): what ao check holds it against, and ao look goes by,
 // where the document has no folder.
-import { appendFileSync, existsSync, readdirSync, readFileSync, statSync } from "node:fs";
-import { basename, join, resolve } from "node:path";
+import { appendFileSync, copyFileSync, existsSync, linkSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
+import { basename, dirname, join, resolve } from "node:path";
 import { pathsOf, type Paths } from "@agentic-office/host/state";
 import { aoFolders } from "../../build/assets.ts";
 import { sessionId } from "../sessions.ts";
@@ -10,9 +10,28 @@ import { kindOf } from "./kinds.ts";
 import { holdsMore, madeFrom, Reader } from "./made-from.ts";
 import type { FileKind } from "./parts.ts";
 
+/** The folder in a session's own that holds what a look after its last turn goes by, laid out as that one is: the next
+ *  request makes its copies while the look still works (plugin/hooks/stop.sh). */
+const LOOK = "look";
+const LOOK_VAR = "AO_LOOK_AFTER";
+/** What a look after a turn, and each check it starts, runs with. */
+export const afterTurn = (env: NodeJS.ProcessEnv): NodeJS.ProcessEnv => ({ ...env, [LOOK_VAR]: "yes" });
+
 /** The session's folder of copies, whole: none while they are made, or after a hook that was cut off. */
 export function copiesOf(id: string, env: NodeJS.ProcessEnv): string | null {
-  return aoFolders(env).map((d) => join(d, "copies", id)).find((d) => existsSync(join(d, "at")) && !existsSync(join(d, "busy"))) ?? null;
+  const last = env[LOOK_VAR] === undefined ? "." : LOOK;
+  return aoFolders(env).map((d) => join(d, "copies", id, last)).find((d) => existsSync(join(d, "at")) && !existsSync(join(d, "busy"))) ?? null;
+}
+
+/** Puts the copy `from` at `to` as well. No copy is ever written over, so both are one file where the disk can. */
+export function putLink(from: string, to: string): void {
+  mkdirSync(dirname(to), { recursive: true });
+  rmSync(to, { force: true });
+  try {
+    linkSync(from, to);
+  } catch {
+    copyFileSync(from, to);
+  }
 }
 
 export const linesIn = (path: string): string[] => (existsSync(path) ? readFileSync(path, "utf8").split("\n").filter((l) => l !== "") : []);

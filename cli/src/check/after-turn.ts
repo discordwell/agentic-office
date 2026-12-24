@@ -2,14 +2,15 @@
 // hold it seldom has more to say: so the turn's end looks for those, and leaves the documents it found none in on a list,
 // `rest` in the session's folder of copies. The plugin's Stop hook starts one process for it (plugin/hooks/stop.sh),
 // which holds up nobody; what it finds stands beside the next request (turn-end.ts). That request waits a while for it
-// (plugin/hooks/start.sh). The process works as long as its list is there and Claude runs: the hooks take the list away
-// where the request goes on without it, or where the session ends, and what a session's end cut off begins again with
-// the next request of the session.
+// (plugin/hooks/start.sh), and goes on without it, beside it: then the request after is told, of the documents that
+// nobody wrote meanwhile. The process works as long as its list is there and Claude runs: the hooks take the list away
+// where a later turn changed documents itself, or where the session ends, and what a session's end cut off begins again
+// with the next request of the session.
 import { existsSync, readFileSync, renameSync, rmSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { readJson } from "@agentic-office/host/state";
 import { copiesDue, RestSchema } from "./copies.ts";
-import { copiesOf } from "./copy-of.ts";
+import { afterTurn, copiesOf } from "./copy-of.ts";
 import { TurnEnd } from "./turn-end.ts";
 
 /** How often the process looks whether its list is there still. */
@@ -26,9 +27,11 @@ function isRunning(at: string): boolean {
 }
 
 /** Looks at what the last turn of session `id` left, and leaves what is found beside the session's next request. */
-export async function lookAfter(id: string, nameOf: (file: string) => string, env: NodeJS.ProcessEnv, start: number): Promise<void> {
-  const dir = copiesOf(id, env);
-  if (dir === null) return;
+export async function lookAfter(id: string, nameOf: (file: string) => string, given: NodeJS.ProcessEnv, start: number): Promise<void> {
+  const env = afterTurn(given);
+  const look = copiesOf(id, env);
+  if (look === null) return;
+  const dir = dirname(look);
   const list = join(dir, "rest");
   // What a check started ends with this process (own-copies.ts).
   const looks = setInterval(() => {

@@ -4,7 +4,7 @@
 // made from, or each it was joined from, where that is plain, else read by itself. One that stands as ao left it was
 // looked at by ao's own hand-over.
 import { existsSync, statSync } from "node:fs";
-import { extname, join } from "node:path";
+import { dirname, extname, join } from "node:path";
 import { z } from "zod";
 import { versionAt } from "@agentic-office/host/door";
 import { pathsOf, readJson, writeJson } from "@agentic-office/host/state";
@@ -137,12 +137,15 @@ async function firstLook(file: string, dir: string, kept: ReadonlyMap<string, st
 export async function copiesDue(id: string, reply: string, nameOf: (file: string) => string, env: NodeJS.ProcessEnv, start: number, end: TurnEnd = new TurnEnd(), told: Lost["places"] = new Map()): Promise<string[]> {
   const dir = copiesOf(id, env);
   if (dir === null) return [];
-  const [record, left] = [join(dir, "said.json"), new Set(linesIn(join(dir, "left")))];
+  const [record, left] = [join(end.isOver ? dirname(dir) : dir, "said.json"), new Set(linesIn(join(dir, "left")))];
   const had = readJson(record, SaidSchema) ?? {};
   // A later request does the same again elsewhere under the same key; what stands since an earlier one has the same words.
   const at = statSync(join(dir, "at"), { throwIfNoEntry: false })?.mtimeMs ?? 0;
+  const ended = statSync(join(dir, "ended"), { throwIfNoEntry: false })?.mtimeMs ?? 0;
+  /** Whether a turn that is over is looked at in `f`: it stands on the list, and nobody wrote it since. */
+  const isLeft = (f: string): boolean => told.has(f) && (statSync(f, { throwIfNoEntry: false })?.mtimeMs ?? Infinity) <= ended;
   const files = linesIn(join(dir, "changed"))
-    .filter((f) => (!end.isOver || told.has(f)) && existsSync(f) && kindOf(f) !== null && !left.has(f) && had[f]?.version !== versionAt(f) && isOthers(f))
+    .filter((f) => (!end.isOver || isLeft(f)) && existsSync(f) && kindOf(f) !== null && !left.has(f) && had[f]?.version !== versionAt(f) && isOthers(f))
     .slice(0, FILES);
   if (files.length === 0) return [];
   const [kept, reader, out, turn] = [keptIn(dir), new Reader(env), new Array<string>(), limitOf({ [LIMIT_VAR]: String(TURN_S) }, start)];
@@ -151,7 +154,7 @@ export async function copiesDue(id: string, reply: string, nameOf: (file: string
   const own = { ...env, CLAUDE_CODE_SESSION_ID: id };
   const saidOf = once(() => `${end.record === null ? "" : toldIn(end.record)}\n${reply}`);
   for (let i = 0; i < files.length; i += TOGETHER) {
-    const looked = files.slice(i, i + TOGETHER).map(async (file): Promise<string[]> => {
+    const looked = files.slice(i, i + TOGETHER).filter((f) => !end.isOver || isLeft(f)).map(async (file): Promise<string[]> => {
       const said = had[file]?.at === at ? had[file].said : [];
       const lines = had[file]?.lines ?? [];
       const first = end.forAll || end.isOver ? "wrong" : await firstLook(file, dir, kept, reader, own, turn).catch(() => "open");
@@ -162,6 +165,7 @@ export async function copiesDue(id: string, reply: string, nameOf: (file: string
       }
       // A check that fails says so once, and is not tried again on the same bytes.
       const looked = await lookedAt(file, dir, kept, nameOf, reader, own, turn, saidOf).catch((): Looked => ({ found: [], missed: namesOf(file), olds: [] }));
+      if (end.isOver && !isLeft(file)) return [];
       const { missed, olds } = looked;
       const found = lessTold(looked.found, told.get(file) ?? new Set()).filter((f) => !isGivenIn(asked, f));
       const fresh = found.filter((f) => !said.includes(f.key) && !lines.includes(wordsOf(f)) && !isTold(f, reply));

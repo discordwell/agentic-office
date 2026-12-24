@@ -43,7 +43,11 @@ if [ -z "$copies" ] || ! runs "$copies"; then
   # The process that lives as long as the session: this one's parent, or what started the shell between them.
   pid=$PPID
   while :; do case $(ps -o comm= -p "$pid" 2> /dev/null) in *sh) pid=$(ps -o ppid= -p "$pid" | tr -d ' ') ;; *) break ;; esac; done
-  [ -z "$copies" ] || echo "$pid" > "$copies/pid"
+  if [ -n "$copies" ]; then
+    # What ao looked at when the process before went, with no word of the session's end.
+    [ ! -e "$copies/rest" ] || mv -f "$copies/rest" "$copies/cut"
+    echo "$pid" > "$copies/pid"
+  fi
   for d in "${AO_DATA:-}" "${cache:+$cache/agentic-office}" "${TMPDIR:-/tmp}/agentic-office-$(id -u)"; do
     [ -z "$copies" ] && [ -n "$d" ] && mkdir -p "$d/copies/.$session" 2> /dev/null && [ -O "$d" ] || continue
     echo "$pid" > "$d/copies/.$session/pid" && mv "$d/copies/.$session" "$d/copies/$session" && copies=$d/copies/$session && break
@@ -51,12 +55,16 @@ if [ -z "$copies" ] || ! runs "$copies"; then
   [ -n "$copies" ] || exit 0
 fi
 # What ao still looks at of the last turn is waited for, about as long as the turn's end would have taken with it. What the
-# session's end cut off begins again, and of a turn that was broken off nothing is looked at.
+# session's end cut off begins again, and is waited for only as long as a small document takes. What takes longer goes on
+# beside this turn, and is waited for no more: of a document that nobody writes meanwhile, the request after is told. Of a
+# turn that was broken off nothing is looked at.
 [ -e "$copies/ended" ] || rm -f "$copies/rest" "$copies/cut"
-if [ -e "$copies/cut" ] && mv -f "$copies/cut" "$copies/rest"; then after; fi
+most=80
+if [ -e "$copies/cut" ] && mv -f "$copies/cut" "$copies/rest"; then most=25 && after; fi
+[ ! -e "$copies/look/waited" ] || most=0
 n=0
-while [ -e "$copies/rest" ] && [ "$n" -lt 80 ]; do sleep 0.1; n=$((n + 1)); done
-rm -f "$copies/rest"
+while [ -e "$copies/rest" ] && [ "$n" -lt "$most" ]; do sleep 0.1; n=$((n + 1)); done
+[ ! -e "$copies/rest" ] || echo > "$copies/look/waited"
 # Copies a hook that was cut off left are not whole.
 [ ! -e "$copies/busy" ] || rm -rf "$copies/was" "$copies/at" "$copies/left" "$copies/end" "$copies/ended" "$copies/own" "$copies/seen" "$copies/slow"
 echo > "$copies/busy"

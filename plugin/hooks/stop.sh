@@ -25,8 +25,6 @@ changed=
 if [ -n "$copies" ] && [ -z "$active" ]; then
   # What the person changed after the last command of the turn, in what that made.
   printf '%s' "$input" | sh "${0%/*}/during.sh" end
-  # A turn may begin without a request while ao looks at the one before.
-  rm -f "$copies/rest"
   # Of a document no copy was made of, only the time it was written tells whether it changed.
   left=$(cat "$copies/left" 2> /dev/null)
   written=${left:+$(documents -newer "$copies/at")}
@@ -35,6 +33,8 @@ if [ -n "$copies" ] && [ -z "$active" ]; then
     printf '%s\n' "$file"
   done | head -n 50)
   printf '%s\n' "$changed" > "$copies/changed"
+  # What ao still looks at of the turn before gives way to what this one changed.
+  [ -z "$changed" ] || rm -f "$copies/rest"
 fi
 [ -z "$copies" ] || echo > "$copies/looked"
 # The turn ends. The documents as it leaves them are kept: those it did not touch are in was/ already.
@@ -61,7 +61,16 @@ over() {
   done
   documents | sort -u > "$copies/there"
   mv -f "$copies/ending" "$copies/ended"
-  [ ! -s "$copies/rest" ] || after
+  # What this turn left to be looked at gets copies of its own, as the next request makes others.
+  if [ "$copies/rest" -nt "$copies/at" ]; then
+    rm -rf "$copies/look"
+    mkdir "$copies/look"
+    for one in was found; do
+      [ ! -d "$copies/$one" ] || cp -Rl "$copies/$one" "$copies/look/$one" 2> /dev/null || { rm -rf "$copies/look/$one"; cp -R $clone "$copies/$one" "$copies/look/$one"; }
+    done
+    for one in at ended changed left in asked made worked; do [ ! -e "$copies/$one" ] || cp -p "$copies/$one" "$copies/look/$one"; done
+    after
+  fi
   exit 0
 }
 [ -n "$open$changed" ] || { [ -z "$active" ] && [ -d "$copies/typed" ]; } || over
