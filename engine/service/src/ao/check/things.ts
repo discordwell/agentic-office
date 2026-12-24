@@ -166,6 +166,8 @@ export interface Thing {
   readonly resolved?: boolean;
   /** One of several alike is enough for all: a rule split over two ranges is still there. */
   readonly any?: boolean;
+  /** Of a rule on cells, the first words of each column it stands on: one that is alike on other columns is another. */
+  readonly columns?: readonly string[];
 }
 
 export interface Holding {
@@ -257,6 +259,13 @@ function unpaired(was: readonly Thing[], now: Set<Thing>, pairs: (a: Thing, b: T
   });
 }
 
+/** Kinds of which a sheet has several, each for itself: one that stands as it stood is not there in place of another. */
+const APART: ReadonlySet<ThingKind> = new Set(["drop-down", "input rule", "colour rule", "print setting"]);
+/** Kinds that nothing but the same stands for. */
+const ITSELF: ReadonlySet<ThingKind> = new Set(["print setting"]);
+const isSame = (a: Thing, b: Thing): boolean =>
+  a.kind === b.kind && a.same === b.same && (a.columns === undefined || b.columns === undefined || a.columns.some((c) => c === "" || b.columns?.includes(c) === true));
+
 /** What a person looks for of each of the documents that one file was joined from: the rest, as a header, a contents list or a filter, a file has once and for itself. */
 const JOINED: ReadonlySet<ThingKind> = new Set([
   ...(["sheet", "table", "chart", "picture", "text box", "shape", "diagram", "object", "equation", "pivot table", "video"] as const),
@@ -311,10 +320,8 @@ export function goneFrom(was: Holding, now: Holding, { cutToo = false, notesByWo
   for (const [kind, things] of kinds) {
     const left = new Set([...now.things, ...(now.also ?? [])].filter((t) => roles(t) === kind));
     // Of things alike, one cut with what stood round it takes no place from one whose surroundings stand.
-    const same = [
-      (a: Thing, b: Thing) => a.kind === b.kind && a.same === b.same && a.home === b.home,
-      (a: Thing, b: Thing) => a.kind === b.kind && a.same === b.same,
-    ].reduce((rest, pairs) => unpaired(rest, left, pairs), [...things.filter(stays), ...things.filter((t) => !stays(t))]);
+    const same = [(a: Thing, b: Thing) => a.home === b.home && isSame(a, b), isSame].reduce((rest, pairs) => unpaired(rest, left, pairs), [...things.filter(stays), ...things.filter((t) => !stays(t))]);
+    if (APART.has(kind)) for (const b of left) if (things.some((a) => isSame(a, b))) left.delete(b);
     out.push(
       ...[
         (a: Thing, b: Thing) => a.home === b.home && alike(a, b),
@@ -324,7 +331,7 @@ export function goneFrom(was: Holding, now: Holding, { cutToo = false, notesByWo
         (a: Thing, b: Thing) => byWords(a) && flatWords(b).includes(flatWords(a)),
         // Another of its kind that nothing in the old file is: it stands in this one's place.
         inPlace((a, b) => a.home === b.home),
-      ].reduce((rest, pairs) => unpaired(rest, left, pairs), same.filter(stays)),
+      ].reduce((rest, pairs) => (ITSELF.has(kind) ? rest : unpaired(rest, left, pairs)), same.filter(stays)),
     );
   }
   const gone = out.filter((t) => byWords(t) || !changedIn(was, now)(t));

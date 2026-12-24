@@ -2,6 +2,7 @@
 // thing that hangs on cells names the words of its row or column, so that one deleted with its row is not missed.
 import type { OpenDocument } from "@agentic-office/contracts";
 import { formatA1, type Area } from "@agentic-office/types";
+import { relativeForm } from "../../core/formula/index.ts";
 import { packagePart } from "../../core/index.ts";
 import { marksOf, marksText } from "../../core/sheet-write/index.ts";
 import type { CellModel, Hyperlink, Note, SheetModel, Validation, WorkbookModel } from "../../core/sml/index.ts";
@@ -44,6 +45,20 @@ function header(s: SheetModel, at: readonly Area[]): string[] {
 
 /** A reference with no quotes, dollars or sheet name in it, so that who wrote it does not tell. */
 const plain = (f: string | null): string => (f ?? "").replace(/[$'\s]/gu, "").toLowerCase();
+/** A rule's formula as its first cell sees it, the same on rows that moved and on each part of a range. */
+const seenFrom = (f: string | null, [first]: readonly Area[]): string =>
+  plain(first === undefined || f === null ? f : (relativeForm(f.replace(/\$/gu, ""), { row: first.top, col: first.left }) ?? f));
+
+/** Rows from its top down in which a sheet has the heads of its columns. */
+const HEADS = 60;
+/** The first words of each column that a rule stands on, "" for one with none. */
+function columnsOf(s: SheetModel, at: readonly Area[]): string[] {
+  const rows = s.cells.rowNumbers().slice(0, HEADS);
+  const [last] = s.cells.rowNumbers().slice(0, HEADS).flatMap((r) => s.cells.row(r).at(-1)?.at.col ?? []).toSorted((a, b) => b - a);
+  const cols = new Set(at.flatMap((a) => Array.from({ length: Math.max(0, Math.min(a.right, last ?? 0) - a.left + 1) }, (_, k) => a.left + k)));
+  const heads = [...cols].map((c) => rows.map((r) => textOf(s.cells.get(r, c))).find((t) => t !== "") ?? "");
+  return heads.length === 0 ? [""] : heads;
+}
 
 const linkTo = (l: Hyperlink): string => l.target.replace(/^#/u, "").replace(/\/$/u, "");
 
@@ -72,6 +87,8 @@ function ruleSaid(v: Validation): string {
   const how = v.type === "custom" ? "" : (v.operator ?? "between");
   return [v.type, how, v.formula1, /between/iu.test(how) && v.formula2 !== null ? `and ${v.formula2}` : ""].filter((t) => t !== "").join(" ");
 }
+/** What a rule asks of a value, as its summary says it. */
+const HOW = /\bvalue (not between|between|[^\s\w]+)/u;
 /** Whether the thread that a comment begins is resolved. */
 const isDone = (doc: OpenDocument, n: Note): boolean =>
   [...(packagePart(doc, n.part)?.xml?.text ?? "").matchAll(/<(?:\w+:)?threadedComment\b[^>]*>/gu)].some(([open]) => open.includes(` ref="${one(n.at.row, n.at.col)}"`) && /\sdone="(?:1|true)"/u.test(open));
@@ -83,7 +100,7 @@ function sheetThings({ doc, model }: BookRead, s: SheetModel, home: string): Thi
   });
   const rule = (kind: ThingKind, same: string, at: readonly Area[], says: string, words = ""): Thing => ({
     ...thing(kind, same, words, area(at), header(s, at)),
-    ...{ any: true, says },
+    ...{ any: true, says, columns: columnsOf(s, at) },
   });
   return [
     ...s.charts.map((c) =>
@@ -104,10 +121,10 @@ function sheetThings({ doc, model }: BookRead, s: SheetModel, home: string): Thi
     ),
     ...s.tables.map((t) => thing("list table", t.name.toLowerCase(), t.name, `on ${a1(t.range)}`, t.columns.slice(0, 1).map((c) => c.name))),
     ...s.validations.map((v) =>
-      rule(v.type === "list" ? "drop-down" : "input rule", `${v.type} ${plain(v.formula1)} ${plain(v.formula2)}`, v.at, ruleSaid(v)),
+      rule(v.type === "list" ? "drop-down" : "input rule", `${v.type} ${seenFrom(v.formula1, v.at)} ${seenFrom(v.formula2, v.at)}`, v.at, ruleSaid(v)),
     ),
     ...s.conditional.flatMap((c) =>
-      c.rules.map((r) => rule("colour rule", `${r.type} ${r.formulas.map(plain).join(" ")}`, c.at, c.summary, c.summary)),
+      c.rules.map((r) => rule("colour rule", `${r.type} ${c.rules.length === 1 ? HOW.exec(c.summary)?.[1] ?? "" : ""} ${r.formulas.map((f) => seenFrom(f, c.at)).join(" ")}`, c.at, c.summary, c.summary)),
     ),
     ...s.ext.filter((e) => e.known === "sparklines").map(() => thing("sparklines", "", "", "")),
     ...(s.frozen === null ? [] : [thing("panes", "", "", "")]),
