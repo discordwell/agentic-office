@@ -121,8 +121,8 @@ export interface Astray {
 const wordsOf = (p: Place | null | undefined): string =>
   p?.caption === undefined ? (p?.text ?? "") : p.text.slice(p.caption.label.length).replace(/^[\s:.)–—-]+/u, "") || p.caption.label;
 
-/** Whether a reference whose number named `target` leads its reader right by that number still. */
-function leadsBy(before: readonly Place[], after: readonly Place[]): (citing: Place, r: Reference, n: string, target: Place) => boolean {
+/** What tells that a reference whose number named `target` leads its reader right by that number still. */
+function leadsBy(before: readonly Place[], after: readonly Place[]): (citing: Place, r: Reference, n: string, target: Place) => ReturnType<typeof leadsStill> {
   const found = new Map<string, Record<"was" | "now", Parts>>();
   const partsFor = (of: Reference["of"]): Record<"was" | "now", Parts> => {
     const key = typeof of === "object" ? of.caption : ` ${of}`;
@@ -132,8 +132,9 @@ function leadsBy(before: readonly Place[], after: readonly Place[]): (citing: Pl
   };
   return (citing, { of, at, text }, n, target) => {
     const { was, now } = partsFor(of);
-    const [old, here] = [was.get(target.id), now.get(targetOf(n, of, after)?.id ?? "")];
-    return old !== undefined && here !== undefined && leadsStill({ citing, at, text }, { was: old, here, there: now.get(target.id), parts: now });
+    const id = targetOf(n, of, after)?.id ?? "";
+    const [old, here] = [was.get(target.id), now.get(id)];
+    return old === undefined || here === undefined ? null : leadsStill({ citing, at, text }, { was: old, here, isNew: !was.has(id), there: now.get(target.id), parts: now });
   };
 }
 
@@ -176,15 +177,20 @@ export function astrayIn(
     const [olds, refs] = [referencesIn(was, labels), referencesIn(p, labels)];
     // A reference the save wrote anew is the writer's; the same words in the same order are as they were.
     if (olds.map((r) => r.text).join("|") !== refs.map((r) => r.text).join("|")) return [];
-    return refs.flatMap((r): Astray[] => {
+    const cited = refs.flatMap((r) => {
       const range = rangeOf(r);
       if (range === r.text) return [];
-      const targets = r.numbers.flatMap((n) => {
+      const numbers = r.numbers.map((n) => {
         const target = targetOf(n, r.of, before);
         const to = target === null ? undefined : now.get(target.id);
         const stands = target === null || (to !== undefined && [n, null].includes(numberAs(r.of)(to)));
-        return stands || !leads(p, r, n, target) ? [{ n, target }] : [];
+        return { n, target, stands, right: stands ? null : leads(p, r, n, target) };
       });
+      return [{ r, range, numbers }];
+    });
+    const sure = cited.some((c) => c.numbers.some((x) => !x.stands && x.right === null));
+    return cited.flatMap(({ r, range, numbers }): Astray[] => {
+      const targets = numbers.filter((x) => x.right === null || (sure && x.right === "words"));
       const lost = targets.find((t) => t.target !== null && !now.has(t.target.id))?.target;
       if (lost !== undefined && lost !== null)
         return [{ place: p, at: r.at, text: r.text, now: null, named: wordsOf(lost) }];

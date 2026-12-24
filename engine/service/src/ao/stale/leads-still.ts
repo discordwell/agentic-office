@@ -51,18 +51,22 @@ function sameUnder(was: Part, here: Part): boolean {
 }
 
 /**
- * Whether the reference `text` at `at` of `citing` leads right still. `was`: what it named; `here`: what has its number
- * now; `there`: what it named as it stands now, undefined where it is gone. A word that most of the file's `parts` have
- * tells nothing.
+ * What tells that the reference `text` at `at` of `citing` leads right still: "the same", what it named under a new
+ * heading; or "words", as what has its number now is new and has more of the sentence's words than what it named, which
+ * another reference beside it that leads wrong for certain belies; null where nothing does. `was`: what it named;
+ * `here`: what has its number now, `isNew` where it was not there before: a neighbour that only moved up was there to
+ * be named and was not; `there`: what it named as it stands now, undefined where it is gone. A word that most of the
+ * file's `parts` have tells nothing.
  */
 export function leadsStill(
   { citing, at, text }: { readonly citing: Place; readonly at: number; readonly text: string },
-  { was, here, there, parts }: { readonly was: Part; readonly here: Part; readonly there: Part | undefined; readonly parts: Parts },
-): boolean {
-  if (there === undefined && sameUnder(was, here)) return true;
+  { was, here, isNew, there, parts }: { readonly was: Part; readonly here: Part; readonly isNew: boolean; readonly there: Part | undefined; readonly parts: Parts },
+): "the same" | "words" | null {
+  if (there === undefined && sameUnder(was, here)) return "the same";
+  if (!isNew) return null;
   const holds = holder(citing);
   const [own, most] = [new Set(wordsIn(text)), Math.max(1, parts.size / 2)];
   const cited = [...new Set(wordsIn(sentenceAt(citing.text, at)))].filter((w) => !own.has(w) && [...parts.values()].filter((p) => holds(p, w)).length <= most);
   const held = (part: Part | undefined): number => (part === undefined ? 0 : cited.filter((w) => holds(part, w)).length);
-  return held(here) > held(there);
+  return held(here) > held(there) ? "words" : null;
 }

@@ -66,6 +66,20 @@ describe("a typed reference", () => {
     ]);
   });
 
+  it("is named where the item that moved up to its number happens to have the sentence's words", async () => {
+    const file = wordFile(
+      "Yard rules.docx",
+      [
+        ...["Ring the bell.", "Lock the gate.", "Dry the lamps.", "Sweep the shed.", "Oil the hinge."].map(rule),
+        para("In winter rules 3 and 4 hold for the shed too."),
+        para("Who keeps the shed follows rule 3 first."),
+      ].join(""),
+    );
+    expect(await left(file, without("Lock the gate"))).toEqual([
+      'Typed references in body.md line 5 ("In winter rules 3 and 4 hold for the shed too.") and body.md line 6 ("Who keeps the shed follows rule 3 first."): the numbers they name stand for other items now. Write "rules 2 and 3" and "rule 2" there, in that order.',
+    ]);
+  });
+
   it("to a heading a save took out is named", async () => {
     const file = clauses("A keeper who lets this slip answers under clause 3.");
     expect(await left(file, without("Fences"))).toEqual([
