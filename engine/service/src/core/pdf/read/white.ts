@@ -1,7 +1,8 @@
 // White words on a ground the list of a page's drawing does not tell: a picture placed whole with its words and their
 // band, as a slide on a handout is, a blend of colours, or a pattern, which the list gives as white. The page is drawn
 // and its pixels are asked; where the list tells the ground, nothing is drawn. The list gives as white, too, the words a
-// pattern colours or only an outline draws: the page is drawn with and without them, and what differs is their ink.
+// pattern colours or only an outline draws: the page is drawn with and without them, and what differs is their ink. And
+// so a page that a pattern fills, by whose list it is blank.
 import type { EngineDoc } from "@agentic-office/contracts";
 import { decodePng, type Pixels } from "../projection/png.ts";
 import { centre, holds, whiteOnWhite, type PageHiddenInput } from "./hidden.ts";
@@ -32,6 +33,13 @@ function darker({ width, height, rgb }: Pixels, c: EngineChar, scale: number): n
       if (Math.min(rgb[at] ?? 255, rgb[at + 1] ?? 255, rgb[at + 2] ?? 255) < 0xf0) n++;
     }
   return n / Math.max(1, (x1 - x0) * (y1 - y0));
+}
+
+/** Whether a page whose list has nothing but white shapes shows something all the same. */
+export async function showsShapes(page: number, objects: PageHiddenInput["objects"], engine: Pick<EngineDoc, "render">): Promise<boolean> {
+  if (!objects.some((o) => o.kind === "path" && (o.fill !== null || o.stroke !== null))) return false;
+  const png = await engine.render(page, { longSidePx: LONG_SIDE, clip: null, withForms: false, bare: true }).catch(() => null);
+  return png !== null && decodePng(png).rgb.some((v) => v < 0xf0);
 }
 
 /** Those of the white characters that the page shows by ink of their own; what one object draws is told by most of its letters, a form's each by itself. */

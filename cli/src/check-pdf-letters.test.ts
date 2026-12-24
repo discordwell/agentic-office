@@ -1,5 +1,6 @@
 // ao check on letters that are drawn otherwise than one after the other, each by its own shape: the brace under a
-// formula, a joined sign of a typeface for code, a place where a long word may break, a square that is a square.
+// formula, a joined sign of a typeface for code, a place where a long word may break, a square that is a square. And on
+// a page with a blend of colours and no words, which the list of its drawing gives as white.
 import { afterEach, describe, expect, it } from "vitest";
 import { runAo } from "./cli.ts";
 import { removeCopies, written } from "./testing/files.ts";
@@ -66,5 +67,14 @@ describe("ao check on letters without a shape of their own", () => {
   it("says nothing of a place where a word may break, which has none", async () => {
     expect(await said("ab\u200bc", { empty: "\u200b" })).toEqual([]);
     expect(await said("ab\u200bc", { empty: "\u200bc" })).toEqual([expect.stringContaining("is blank in every reader")]);
+  });
+});
+
+describe("ao check on a page with no words", () => {
+  const blend = "/Pattern << /P1 << /PatternType 2 /Shading << /ShadingType 2 /ColorSpace /DeviceRGB /Coords [0 0 0 792] /Extend [true true] /Function << /FunctionType 2 /Domain [0 1] /C0 [0 0.2 0.4] /C1 [0.6 0.8 1] /N 1 >> >> >> >>";
+
+  it("says that one is empty that has white shapes alone, and nothing of one a blend of colours fills", async () => {
+    expect(await findings("/Pattern cs /P1 scn 0 0 612 792 re f", blend, [], [])).toEqual([]);
+    expect(await findings("1 g 0 0 612 792 re f", blend, [], [])).toEqual([expect.stringContaining("it is empty")]);
   });
 });

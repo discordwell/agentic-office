@@ -12,7 +12,7 @@ import { linesDrawnApart } from "./drawn-apart.ts";
 import { placedChars, type EngineChar, type LineInfo } from "./lines.ts";
 import type { Drawn, PageAnswer, PageImage, PageStamp, PastEdge, UnseenWords } from "./model.ts";
 import { contentStreams, displaySize, type PageNode } from "./pages.ts";
-import { withShown } from "./white.ts";
+import { showsShapes, withShown } from "./white.ts";
 import { answersOf } from "../answer/read.ts";
 import { stampsOf } from "../stamp/read.ts";
 import { sectionsOf } from "../stamp/walk.ts";
@@ -163,7 +163,7 @@ export async function readPage(
     seen: lines.filter((l) => !l.chars.every((p) => unseen(p, page, scan))),
     images,
     text: textKind(placed, scan),
-    blank: isBlank(placed, objects, w, h),
+    blank: isBlank(placed, objects, w, h) && !(await showsShapes(index, objects, engine)),
     stored: placed.length === 0 ? storedOf(doc, node) : null,
     hidden: pageTextFacts(page.page, facts),
     unseen: unseenWords(chars, facts),
