@@ -70,7 +70,8 @@ function shown(deck: DeckModel, width: number, placed: readonly SlideModel[]): s
   return most(titles.length) ? `on ${many(titles.length)} the title is centred ${inches((deck.size.cx - width) / 2)} in to the left of the slide's middle` : null;
 }
 
-function narrowIn(deck: DeckModel): Finding[] {
+/** `had`: how wide the slides were before the change; null of a new deck, whose maker wants it as wide as it is. */
+function narrowIn(deck: DeckModel, had: number | null): Finding[] {
   const placed = deck.slides.filter((s) => s.pieces.some(byLayout));
   const widths = new Map(placed.map((s) => [s.layout, s] as const));
   const made = [...widths.values()].map((s) => madeFor(deck, placesOf(deck, s)));
@@ -84,10 +85,10 @@ function narrowIn(deck: DeckModel): Finding[] {
       key: "layouts narrower than the slides",
       at: "the slide layouts",
       seen: `${seen}, as they are drawn for a slide ${was} in wide and the slides are ${is} in wide`,
-      fix: `Multiply by ${(deck.size.cx / width).toFixed(3)} the left edge and the width of each place that the slide master and its layouts set themselves (a:xfrm), as the others follow the master${FORMS.some((f) => near(width, f * deck.size.cy)) ? `, or make the slides ${was} in wide` : ""}`,
+      fix: `Multiply by ${(deck.size.cx / width).toFixed(3)} the left edge and the width of each place that the slide master and its layouts set themselves (a:xfrm), as the others follow the master${had !== null && near(width, had) ? `, or make the slides ${was} in wide again` : ""}`,
       rank: 1,
     },
   ];
 }
 
-export const narrowLayouts = (at: DeckLook): Finding[] => fresh(at, ({ deck }) => narrowIn(deck));
+export const narrowLayouts = (at: DeckLook): Finding[] => fresh(at, ({ deck }) => narrowIn(deck, at.was?.deck.size.cx ?? null));

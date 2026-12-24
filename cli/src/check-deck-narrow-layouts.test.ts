@@ -20,12 +20,12 @@ const wide = (bytes: Uint8Array, cx = 16_256_000): Uint8Array =>
 
 const THREE = [slide("Why it runs"), slide("Fares"), slide("Piers")];
 const LINE =
-  "- the slide layouts: on all 3 slides the title and the text stand in the left 75% and the rest is empty, as they are drawn for a slide 13.33 in wide and the slides are 17.78 in wide. Multiply by 1.333 the left edge and the width of each place that the slide master and its layouts set themselves (a:xfrm), as the others follow the master, or make the slides 13.33 in wide.";
+  "- the slide layouts: on all 3 slides the title and the text stand in the left 75% and the rest is empty, as they are drawn for a slide 13.33 in wide and the slides are 17.78 in wide. Multiply by 1.333 the left edge and the width of each place that the slide master and its layouts set themselves (a:xfrm), as the others follow the master";
 
 describe("ao check on a deck with slides wider than its layouts", () => {
   it("names it once, with the slides it shows on and what to multiply", async () => {
-    expect(await checkLines(wide(deck(...THREE)))).toEqual([LINE]);
-    expect(await checkLines(wide(deck(...THREE)), deck(...THREE))).toEqual([LINE]);
+    expect(await checkLines(wide(deck(...THREE)))).toEqual([`${LINE}.`]);
+    expect(await checkLines(wide(deck(...THREE)), deck(...THREE))).toEqual([`${LINE}, or make the slides 13.33 in wide again.`]);
   });
 
   it("says nothing where the slides are as wide as their layouts, nor of what the old deck had", async () => {
