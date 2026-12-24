@@ -154,6 +154,10 @@ const CLEAN = /(?<![\p{L}\p{N}])clean(?![\p{L}\p{N}])/iu;
 /** Whether a file made from another is by its name the clean copy of it, with no change and no comment of the review; the old name with the word in it may be of clean air. */
 export const isCleanCopy = (names: { readonly was: string; readonly now: string }): boolean => names.was !== "" && CLEAN.test(names.now) && !CLEAN.test(names.was);
 
+const DRAFT = /(?<![\p{L}\p{N}])(?:drafts?|redlined?|marked[ -]?up|mark-?up|tracked|commented|(?:for|in) review)(?![\p{L}\p{N}])/iu;
+/** Whether a file made from a draft is by its name none any more: "Lease - draft.docx" and "Lease.docx". */
+export const leavesDraft = (names: { readonly was: string; readonly now: string }): boolean => DRAFT.test(names.was) && !DRAFT.test(names.now);
+
 /** Those `after` holds where `before` held none. */
 export function standInsIn(before: readonly Place[], after: readonly Place[]): StandIn[] {
   const now = standInsOf(after);

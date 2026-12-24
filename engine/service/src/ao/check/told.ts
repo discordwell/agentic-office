@@ -9,6 +9,19 @@ const UNWANTED = /\bno longer\b|\b(?:is|are|was|were)(?: not|n['’]t) (?:needed
 
 const sentences = (reply: string): string[] => reply.split(/(?<=[.!?;])\s+|\n/u);
 
+/** A line that heads a list, "**Internal material removed**" or "I took these out:", and a line of a list. */
+const HEADS = /^(?:#+ .*|\*\*[^*]+\*\*:?|.*:\**)$/u;
+const ITEM = /^(?:[-*•]|\d+[.)]) /u;
+/** The sentences of each line of a list with what heads it: "Internal material removed: all the comments, and the page on costs." */
+function underHeads(reply: string): string[] {
+  let head = "";
+  return reply.split("\n").map((l) => l.trim()).filter((l) => l !== "").flatMap((l) => {
+    if (ITEM.test(l)) return head === "" ? [] : sentences(l).map((s) => `${head} ${s}`);
+    head = HEADS.test(l) ? l : "";
+    return [];
+  });
+}
+
 /** The kinds of the things that `gone <kind> <words>|<kind> <words>` names. */
 function kindsOf(things: string): ThingKind[] {
   const kinds = (Object.keys(KINDS) as ThingKind[]).toSorted((a, b) => b.length - a.length);
@@ -30,7 +43,7 @@ const hasNone = (kind: ThingKind): RegExp =>
   new RegExp(`\\b(?:(?:has|have|holds?|contains?|with) no|without(?: any| the)?) (?:\\w+ )?${nameOf(kind)}|\\bno (?:\\w+ )?${nameOf(kind)}[^.;:]{0,30} (?:left(?! out)|remain(?:s|ing)?)\\b`, "iu");
 
 /** The sentences of `reply` that say that `did` was done, and deny nothing. */
-const saying = (did: RegExp, reply: string): string[] => sentences(reply).filter((s) => did.test(s) && !NOT.test(s.replace(UNWANTED, "")));
+const saying = (did: RegExp, reply: string): string[] => [...sentences(reply), ...underHeads(reply)].filter((s) => did.test(s) && !NOT.test(s.replace(UNWANTED, "")));
 /** Whether `reply` says of each of these kinds that `did` was done with it. */
 function saysOf(kinds: readonly ThingKind[], did: RegExp, reply: string): boolean {
   const says = saying(did, reply);
@@ -54,9 +67,15 @@ function saysTheirWords(things: readonly Thing[], reply: string): boolean {
   return things.length > 0 && byWords.length >= things.length / 2;
 }
 
+/** "I accepted your wording edits, but not the surcharge", which leaves none of them as changes; not "they can be accepted in Word". */
+const SETTLED = /\b(?:accepted|rejected)\b/iu;
+const TO_SETTLE = /\b(?:be|not|never|yet) (?:accepted|rejected)\b|n['’]t (?:accepted|rejected)\b/iu;
+const CHANGES = /\b(?:changes?|edits?|revisions?|suggestions?|insertions?|deletions?)\b/iu;
+const saysSettled = (reply: string): boolean => sentences(reply).some((s) => SETTLED.test(s) && !TO_SETTLE.test(s) && CHANGES.test(s));
+
 const saysGone = (names: string, reply: string, things: readonly Thing[] = []): boolean => {
   const kinds = kindsOf(names);
-  return kinds.length > 0 && kinds.every((k) => saysOf([k], WENT, reply) || (HAD.has(k) && hasNone(k).test(reply)) || (WORDS_ALONE.has(k) && saysTheirWords(things.filter((t) => t.kind === k), reply)));
+  return kinds.length > 0 && kinds.every((k) => saysOf([k], WENT, reply) || (HAD.has(k) && hasNone(k).test(reply)) || (k === "tracked change" && saysSettled(reply)) || (WORDS_ALONE.has(k) && saysTheirWords(things.filter((t) => t.kind === k), reply)));
 };
 
 const WORKED_IN = /\b(?:work(?:ed|s|ing)? (?:\w+ ){0,3}in(?:to)?|incorporat(?:ed?|es|ing)|address(?:ed|es|ing)?|resolv(?:ed?|es|ing)|dealt with|act(?:ed|ing)? on)\b/iu;

@@ -26,6 +26,15 @@ it("names the tracked changes of a copy called clean, and none in a copy of anot
   expect((await said(clean, old)).filter((l) => l.includes("clean"))).toEqual([]);
 });
 
+it("says nothing of the changes a draft held once it is one no more by its name, unless it still holds some", async () => {
+  const [settled, open] = [`<w:p>${run("The rent is 850 pounds a month.")}</w:p>`, `<w:p>${run("The gate is ")}<w:ins w:id="7" ${BY}>${run("shared")}</w:ins>${run(".")}</w:p>`];
+  const draft = wordFile("Lease - draft.docx", TRACKED + open);
+  const end = `<w:p>${run("The gate is shared.")}</w:p>`;
+  expect(await said(wordFile("Lease.docx", settled + end), draft)).toEqual([]);
+  expect(await said(wordFile("Lease - draft 2.docx", settled + end), draft)).toEqual([expect.stringMatching(/tracked changes .* are gone/u)]);
+  expect(await said(wordFile("Lease.docx", settled + open), draft)).toEqual([expect.stringMatching(/tracked changes .* are gone/u)]);
+});
+
 it("says nothing of the changes and comments that a copy called clean is without, and names what else is gone", async () => {
   const table = `<w:tbl><w:tblPr><w:tblW w:w="4000" w:type="dxa"/></w:tblPr><w:tblGrid><w:gridCol w:w="4000"/></w:tblGrid><w:tr><w:tc><w:tcPr><w:tcW w:w="4000" w:type="dxa"/></w:tcPr><w:p>${run("Deposit: 1,700 pounds")}</w:p></w:tc></w:tr></w:tbl>`;
   const old = wordFile("Lease.docx", TRACKED + table + `<w:p>${run("The gate is shared.")}<w:r><w:commentReference w:id="3"/></w:r></w:p>`);

@@ -24,6 +24,23 @@ it("knows tracked changes, comments and notes that a reply says the file has non
   expect(told("gone page page 3", "The file has no page numbers.")).toBe(false);
 });
 
+it("knows changes that a reply says were accepted or rejected, and none that are still to be", () => {
+  const changes = "gone tracked change the text a|tracked change the text b";
+  expect(told(changes, "I accepted your wording edits and Mia's prices, but not the surcharge.")).toBe(true);
+  expect(told(changes, "**Changes accepted or rejected**\n- All the wording is in.")).toBe(true);
+  expect(told(changes, "My changes are tracked, so they can be accepted or rejected in Word.")).toBe(false);
+  expect(told(changes, "I have not accepted any of the changes.")).toBe(false);
+});
+
+it("knows what went by a list under a line that says so", () => {
+  const key = "gone comment the text a|comment the text b";
+  expect(told(key, "**Internal material removed**\n\n- All the comments and the margin column.\n- The page of costs.")).toBe(true);
+  expect(told(key, "I took these out:\n1. The page of costs.\n2. The three comments.")).toBe(true);
+  expect(told(key, "**What I did not remove**\n- The comments.")).toBe(false);
+  expect(told(key, "**Removed**\n- The page of costs.\n\nThe comments are for you to read.")).toBe(false);
+  expect(told(key, "**Removed**\n- The page of costs. I kept the comments.")).toBe(false);
+});
+
 it("knows a change left out of a joined file by its row and its figure, however that is written", () => {
   const key = "not joined in Lighting|12000";
   expect(told(key, "I left out Cem's £12,000 for lighting, as the lamps are ordered.")).toBe(true);
