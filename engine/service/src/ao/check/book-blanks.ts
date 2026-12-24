@@ -1,5 +1,6 @@
 // Cells left empty in a row that a change put into a list, where every row round it holds one: a price nobody typed, a
 // formula that was not copied down.
+import { shownFormula, translateFormula } from "../../core/formula/index.ts";
 import type { CellModel, SheetModel } from "../../core/sml/index.ts";
 import type { RowMap } from "./book-rows.ts";
 import { cellKey } from "../xlsx/sheet.ts";
@@ -86,8 +87,36 @@ export function blankFindings(s: SheetModel, rows: RowMap, sortOf: (c: CellModel
     const instead = (c: number): boolean => [c - 1, c + 1].some((d) => own.includes(d) && beside.filter((b) => holds(s, b, d)).length * 2 < beside.length);
     const cols = every.filter((c) => !own.includes(c) && !merged(r, c) && !noted.has(cellKey(r, c)) && !instead(c));
     // A row that shares less than half of what the others hold is a heading or a note between them.
-    return cols.length === 0 || cols.length * 2 > every.length ? [] : [{ r, cols, texts: s.cells.row(r).flatMap((c) => (c.input.kind === "text" ? [c.input.s] : [])) }];
+    return cols.length === 0 || cols.length * 2 > every.length ? [] : [{ r, cols, reckoned: new Map(cols.flatMap((c) => { const f = theirs(s, r, c, over, under); return f === null ? [] : [[c, f] as const]; })), texts: s.cells.row(r).flatMap((c) => (c.input.kind === "text" ? [c.input.s] : [])) }];
   });
+  // What the rows round it reckon is theirs to copy; the rest somebody has to know.
+  return [
+    ...emptyIn(s, blank.map((b) => ({ ...b, cols: b.cols.filter((c) => b.reckoned.get(c) !== undefined) })), blank.flatMap((b) => [...b.reckoned.values()]).toSorted((a, b) => Number(a === "") - Number(b === ""))[0]),
+    ...emptyIn(s, blank.map((b) => ({ ...b, cols: b.cols.filter((c) => b.reckoned.get(c) === undefined) }))),
+  ];
+}
+
+/** Where every row beside a new one but the list's heading has a formula, the one its own cell would have, `E4 =C4*D4`, "" where they differ; null where one of them holds something else. */
+function theirs(s: SheetModel, r: number, c: number, over: readonly number[], under: readonly number[]): string | null {
+  const [every, below] = [over.map((b) => s.cells.get(b, c)), under.map((b) => s.cells.get(b, c))];
+  const above = every.slice(0, every.findLastIndex((x) => x?.formula != null) + 1);
+  const headed = every.slice(above.length).every((x) => x?.input.kind === "text");
+  const all = [...above, ...below];
+  if (!headed || all.length === 0 || all.some((x) => x?.formula == null)) return null;
+  // Rows a script moved down without their formulas read the row above their own: those over the new one stand where they stood.
+  const [one] = [all, above].flatMap((cells) => (cells.length > 1 && new Set(cells.map((x) => x?.formula?.relative)).size === 1 ? cells.slice(0, 1) : []));
+  const own = one?.formula?.parsed === true ? translateFormula(one.formula.stored, one.at, { row: r, col: c }) : null;
+  return own === null ? "" : `${cellKey(r, c)} \`=${cut(shownFormula(own.text), 80)}\``;
+}
+
+interface Blank {
+  readonly r: number;
+  readonly cols: readonly number[];
+  readonly texts: readonly string[];
+}
+/** `formula`: one of those the rows round them have there, by which the cells are reckoned; undefined where they hold words or figures. */
+function emptyIn(s: SheetModel, every: readonly Blank[], formula?: string): Finding[] {
+  const blank = every.filter((b) => b.cols.length > 0);
   if (blank.length === 0) return [];
   const cells = blank.flatMap(({ r, cols }) => cols.map((c) => cellKey(r, c)));
   const more = blank.length - NAMED;
@@ -96,8 +125,8 @@ export function blankFindings(s: SheetModel, rows: RowMap, sortOf: (c: CellModel
   return [{
     key: `blank ${s.name} ${cells.join(" ")}`,
     at: `sheet "${s.name}", ${each.join("; ")}${more > 0 ? ` and ${more} more new rows` : ""}`,
-    seen: `${one ? "empty in a new row" : `empty in ${blank.length === 1 ? "a new row" : "new rows"}`}, where every row round ${blank.length === 1 ? "it" : "them"} holds something`,
-    fix: `Fill ${it} in only where the request or the file gives the words; else leave ${it} empty and name ${it} in your reply. Never make one up`,
+    seen: `${one ? "empty in a new row" : `empty in ${blank.length === 1 ? "a new row" : "new rows"}`}, where every row round ${blank.length === 1 ? "it" : "them"} ${formula === undefined ? "holds something" : "has a formula"}`,
+    fix: formula === undefined ? `Fill ${it} in only where the request or the file gives the words; else leave ${it} empty and name ${it} in your reply. Never make one up` : `Give ${it} the formula${one ? "" : "s"} of the rows round ${blank.length === 1 ? "it" : "them"}${formula === "" ? "" : `, ${formula}${one ? "" : " and so on"}`}`,
     rank: 2,
     rows: blank.map((b) => b.texts),
   }];

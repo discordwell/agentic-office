@@ -334,6 +334,22 @@ describe("ao check on a workbook against the workbook as it was", () => {
     expect(await findings(list(...gaps.toSorted((a, b) => Number(a[1]) - Number(b[1]))), list(...gaps))).toEqual([]);
   });
 
+  it("gives a new row the formulas its list reckons by, of the rows over it where those under it moved without theirs", async () => {
+    const list = (...rows: (readonly [string, number, number, string | null])[]): string => {
+      const s = new XSheet("Glazes");
+      s.cols.push({ min: 1, max: 4, width: 14 });
+      s.line(1, 1, ["Glaze", "Sold", "Price", "Takings"].map((v) => ({ v })));
+      for (const [k, [glaze, sold, price, f]] of rows.entries()) s.line(k + 2, 1, [{ v: glaze }, { v: sold }, { v: price }, f === null ? null : { f, v: sold * price }]);
+      return book(s);
+    };
+    const pots = [["Celadon", 10, 6], ["Tenmoku", 20, 6], ["Shino", 30, 7], ["Raku", 14, 9], ["Slip", 8, 5], ["Lime", 9, 4]] as const;
+    const old = list(...pots.map((p, k) => [...p, `B${k + 2}*C${k + 2}`] as const));
+    const put = (by: number): string => list(...pots.slice(0, 2).map((p, k) => [...p, `B${k + 2}*C${k + 2}`] as const), ["Ash", 12, 8, null], ...pots.slice(2).map((p, k) => [...p, `B${k + 4 + by}*C${k + 4 + by}`] as const));
+    const line = '- sheet "Glazes", D4 ("Ash"): empty in a new row, where every row round it has a formula. Give it the formula of the rows round it, D4 `=B4*C4`.';
+    expect(await findings(put(1), old)).toEqual([line]);
+    expect(await findings(put(0), old)).toContain(line);
+  });
+
   it("takes a label with its one value over or under a list for no row of it, and names the cells of a new row that is one", async () => {
     const list = (over: readonly XCell[] | null, ...under: readonly XCell[][]): string => {
       const s = new XSheet("Kiln");
