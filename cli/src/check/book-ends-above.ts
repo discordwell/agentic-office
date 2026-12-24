@@ -44,8 +44,8 @@ function chartsEnding(model: WorkbookModel, rows: PutRows): Ends[] {
 
 /** The names that stand for rows of the list down to its old last one, which every formula and drop-down list reads by them. */
 function namesEnding(model: WorkbookModel, rows: PutRows): Ends[] {
-  return model.names.flatMap(({ name, builtin, refs: [ref, ...more] }): Ends[] => {
-    if (builtin !== null || ref?.kind !== "range" || ref.sheet !== rows.sheet.key || more.length > 0 || !endsAt(ref.range, rows)) return [];
+  return model.names.flatMap(({ name, builtin, hidden, refs: [ref, ...more] }): Ends[] => {
+    if (builtin !== null || hidden || ref?.kind !== "range" || ref.sheet !== rows.sheet.key || more.length > 0 || !endsAt(ref.range, rows)) return [];
     const to = `${quoteSheet(rows.sheet.name)}!${a1({ ...ref.range, bottom: rows.last }).replace(/([A-Z]+)(\d+)/gu, "$$$1$$$2")}`;
     return [{ what: `the name "${name}" (${a1(ref.range)})`, fix: `have the name "${name}" stand for ${to}` }];
   });
