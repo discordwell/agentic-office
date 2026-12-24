@@ -81,6 +81,16 @@ describe("a value a save changed in some places and left in others", () => {
     ]);
   });
 
+  it("names a surname left alone in a table's cell once the sentences have another", async () => {
+    const file = wordFile(
+      "Yard watch.docx",
+      [para("Quillan keeps the key of the yard."), para("Ask Quillan for the key of the bell."), table("Task | Who", "Key of the yard | Quillan")].join(""),
+    );
+    expect(await left(file, put("Quillan", "Averill", "keeps"), put("Quillan", "Averill", "Ask"))).toEqual([
+      '"Quillan", changed to "Averill" in 2 places, still stands in body.md line 5 ("Key of the yard | Quillan"). Write "Averill" there, unless it means another name.',
+    ]);
+  });
+
   it("names the title of the file once, by the line that writes it", async () => {
     const file = wordFile(
       "Peat survey.docx",
@@ -237,6 +247,20 @@ describe("a save that leaves nothing untrue", () => {
     expect(
       await left(file, put("14 May 2032", "28 May 2032", "Fence"), put("£400.00", "£450.00", "Fence")),
     ).toEqual([]);
+  });
+
+  it("says nothing of another item's result or state, which is a word of the language and no name", async () => {
+    const votes = wordFile(
+      "Yard votes.docx",
+      [
+        para("First vote, the fence"), para("Result: Carried"), para("Second vote, the drain"), para("Result: Carried"), para("Third vote, the bell"), para("Result: Carried"),
+        table("Vote | Result", "Fence vote | Carried", "Drain vote | Carried", "Bell vote | Carried"),
+      ].join(""),
+    );
+    const third = (lines: string[]): string[] => lines.map((l, k) => (lines[k - 1]?.includes("Third vote") === true ? l.replace("Carried", "Not carried") : l));
+    expect(await left(votes, third, put("Carried", "Not carried", "Bell vote"))).toEqual([]);
+    const risks = wordFile("Yard risks.docx", table("Risk | Status", "Wet timber on the yard | Amber", "Late timber | Amber", "Bent timber | Amber", "Lost timber | Amber", "Short timber | Amber"));
+    expect(await left(risks, put("Amber", "Green", "Wet timber"), put("Amber", "Green", "Late timber"))).toEqual([]);
   });
 
   it("says nothing of a line that tells what was so before, or that gives both", async () => {

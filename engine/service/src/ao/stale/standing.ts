@@ -204,6 +204,12 @@ interface Rival {
   readonly about: ReadonlySet<string>;
 }
 
+/** Whether the word is all that a row's cell or a label's value holds. */
+const alone = (p: Place, word: string): boolean => (p.cells ?? [p.text.replace(/^[^:]*:/u, "")]).some((x) => x.trim() === word);
+/** Whether a one-word value is each row's own state, "Amber" or "Carried", and no name: it stands alone where the save changed it and where it left it. */
+const isState = (c: Change, left: readonly Left[]): boolean =>
+  c.was.k === "name" && wordsOf(c.was.text).length === 1 && c.pairs.every((p) => alone(p.before, p.was.text)) && left.some((l) => alone(l.place, l.text));
+
 /** Places left for each one changed, past which the save meant the few it changed. */
 const MOST = 3;
 
@@ -280,7 +286,7 @@ export function standingIn(
       if (BEFORE.test(sentenceAt(p.text, at.at)) || inQuotes(p.text, at.at)) return [];
       return sameThing(c, p, at, rivals) ? [{ place: p, ...at }] : [];
     });
-    if (left.length === 0 || left.length > c.pairs.length * MOST) return [];
+    if (left.length === 0 || left.length > c.pairs.length * MOST || isState(c, left)) return [];
     const present = c.was.k === "figure" && left.every((l) => quotesCell(l.place, l.at));
     const quoted = present && rivals.length === 0 && c.pairs.every((x) => x.before.computed === true);
     return [
