@@ -75,6 +75,9 @@ const saysLacking = (rows: readonly (readonly string[])[], reply: string): boole
 
 const EMPTY = /\b(?:empty|blank|unfilled|still open|left open)\b/iu;
 
+/** One number after another over all the headings of a text: "numbered 1 to 6 straight through", "the numbers run on". */
+const RUNS_ON = /\b(?:number\w*|counts?|counting)\b.*(?:\b(?:straight|right) through\b|\bthroughout\b|\bcontinu|\bconsecutive|\bruns? (?:on|across|through)\b|\bacross\b)|(?:\bcontinuous(?:ly)?|\bconsecutive(?:ly)?|\brun(?:s|ning)?(?: on)?) .*\bnumber|\b1 (?:to|through|–|-) ?\d+ (?:\w+ )?(?:across|through|over)\b/iu;
+
 /** By what a finding's key starts with, whether the reply says of the rest what the finding says. */
 const TOLD: readonly (readonly [string, (rest: string, reply: string) => boolean])[] = [
   ["gone ", saysGone],
@@ -83,6 +86,7 @@ const TOLD: readonly (readonly [string, (rest: string, reply: string) => boolean
   ["not joined in ", saysAll],
   ["typed totals ", (_, reply) => /\b(?:typed|fixed|static|plain|hard-?coded) (?:\w+ ){0,2}(?:numbers?|values?|figures?|totals?)\b/iu.test(reply)],
   ["still open ", saysOpen],
+  ["counting on ", (_, reply) => sentences(reply).some((s) => RUNS_ON.test(s) && !/\b(?:not|no|never|without)\b|n't\b/iu.test(s))],
   ["stand-ins ", saysGaps],
   ["prompt ", (words, reply) => reply.includes(words)],
   ["answers prompt ", (words, reply) => reply.includes(words)],

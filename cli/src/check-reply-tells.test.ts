@@ -30,6 +30,15 @@ it("knows a change left out of a joined file by its row and its figure, however 
   expect(told(key, "The total is £112,000 with the lighting.")).toBe(false);
 });
 
+it("knows a list that counts on under a new heading by a word on its numbers, but for one that denies it", () => {
+  const key = "counting on The yard|Safety";
+  expect(told(key, "It has six rules under three headings. They are numbered 1 to 6 straight through, so each number means only one rule.")).toBe(true);
+  expect(told(key, "The rules run 1 to 6 across the headings on purpose.")).toBe(true);
+  expect(told(key, "I kept continuous numbering, as in the lease.")).toBe(true);
+  expect(told(key, "It has six rules under three headings, each numbered.")).toBe(false);
+  expect(told(key, "The numbers do not run on: each heading starts at 1.")).toBe(false);
+});
+
 it("knows a gap in brackets by its brackets, or by three words of it or more", () => {
   const key = "stand-ins [harbour office number]|[your name]";
   expect(told(key, "The harbour office number is not in the file, and [your name] is left for you.")).toBe(true);
