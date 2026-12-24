@@ -103,7 +103,8 @@ function belongs({ at, set, beside }: NewPage, sections: Sections): boolean {
   const others = sections.headings.filter((h) => h.page !== at && h.number !== "" && !h.number.includes("."));
   const [before, after] = [others.findLast((h) => h.page < at), others.find((h) => h.page > at)];
   const counts = own !== undefined && (Number(before?.number) === Number(own.number) - 1 || [0, 1].includes(Number(after?.number) - Number(own.number)));
-  const listed = sections.entries.some((e) => e.of?.page === at);
+  // A bookmark alone tells nothing: a document put in whole brings its own.
+  const listed = sections.entries.some((e) => e.on !== null && e.on !== at && e.of?.page === at);
   const runs = set.margins.some((m) => WORD.test(m.words) && beside.some((p) => p.margins.some((o) => o.words === m.words)));
   const alike = beside.some((p) => !facesApart(p.font, set.font));
   return listed || (counts && (runs || alike)) || (runs && alike);

@@ -4,6 +4,7 @@ import { afterEach, expect, it } from "vitest";
 import { runAo } from "./cli.ts";
 import { drawnPdf, words } from "./testing/drawn-pdf.ts";
 import { removeCopies, written } from "./testing/files.ts";
+import { appended } from "./testing/pdf-bytes.ts";
 
 afterEach(removeCopies);
 
@@ -39,4 +40,16 @@ it("names a new page set with measures of its own that the contents do not list"
 it("says nothing of a page set as those beside it, nor of one of another document", async () => {
   expect(await said([...HEADS, "Fire"], page("Fire", 6, USUAL))).toEqual([]);
   expect(await said(HEADS, [words(110, 100, "To the members of the club", "B 20"), ...LINES.map((l, k) => words(110, 140 + 18 * k, l, "F 9"))])).toEqual([]);
+});
+
+it("says nothing of a page that only bookmarks list, as a document put in whole brings its own", async () => {
+  const titles = ["Letter to the members", "What we ask", "What we give"];
+  const letter = titles.flatMap((t, k) => [words(97, 90 + 150 * k, t, "B 20"), ...LINES.map((l, n) => words(97, 120 + 150 * k + 18 * n, l, "F 12"))]);
+  const now = appended(drawnPdf([contents(HEADS), ...HEADS.map((h, k) => page(h, k + 2, USUAL)), letter]), [
+    [1, "<< /Type /Catalog /Pages 2 0 R /Outlines 90 0 R >>"],
+    [90, "<< /Type /Outlines /First 91 0 R /Last 93 0 R /Count 3 >>"],
+    ...titles.map((t, k): [number, string] => [91 + k, `<< /Title (${t}) /Parent 90 0 R /D#65st [8 0 R /Fit] ${k === 2 ? "" : `/Next ${92 + k} 0 R`} >>`]),
+  ]);
+  const { text } = await runAo(["check", written("Yard guide.pdf", now), "--against", written("Yard guide, as it was.pdf", OLD)], {});
+  expect(text.split("\n").filter((l) => l.startsWith("- "))).toEqual([]);
 });

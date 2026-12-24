@@ -65,4 +65,12 @@ describe("ao check on the pages of a PDF", () => {
       "- page 4: it is 42 × 56 in, where the other pages are Letter portrait. Set it on the paper of the others, with the words still inside the margins.",
     ]);
   });
+
+  it("says nothing of the paper of a document put in whole, and names one or two pages put in on another", async () => {
+    const [a4, legal] = [{ paper: "595 842" }, { paper: "612 1008" }];
+    expect(await findings(pages(8, { 6: a4, 7: a4, 8: a4 }), pages(5))).toEqual([]);
+    expect(await findings(pages(8, { 6: a4, 7: legal, 8: a4 }), pages(5))).toEqual([]);
+    expect(await findings(pages(9, { 6: a4, 7: a4, 8: a4 }))).toEqual([]);
+    expect(await findings(pages(8, { 3: a4, 7: a4, 8: a4 }), pages(5))).toEqual([expect.stringContaining("pages 3, 7 and 8: they are A4 portrait")]);
+  });
 });

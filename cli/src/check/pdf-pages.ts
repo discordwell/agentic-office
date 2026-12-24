@@ -104,6 +104,19 @@ function placesOf(ns: readonly number[]): string {
   return `pages ${ns.slice(0, 6).join(", ").replace(/, (\d+)$/u, ns.length > 6 ? ", $1" : " and $1")}${ns.length > 6 ? ` and ${ns.length - 6} more` : ""}`;
 }
 
+/** New pages in a row from which on they are another document put in whole, which keeps its own paper. */
+const WHOLE = 3;
+/** The numbers without those that stand in a row so long. */
+function apart(ns: readonly number[]): number[] {
+  const rows: number[][] = [];
+  for (const n of ns) {
+    const row = rows.at(-1);
+    if (row?.at(-1) === n - 1) row.push(n);
+    else rows.push([n]);
+  }
+  return rows.filter((row) => row.length < WHOLE).flat();
+}
+
 /** Pages on other paper than the rest of the file, but those that were so before. */
 function otherPaper(at: PdfLook, before: (p: PageModel) => PageModel | undefined): Finding[] {
   const { pages } = at.now.model;
@@ -115,7 +128,9 @@ function otherPaper(at: PdfLook, before: (p: PageModel) => PageModel | undefined
     // With no old file to go by, only a paper of the other country's is taken for a slip: Legal among Letter is a bundle's.
     return at.was !== null || (!/pt$/u.test(p.size + main.size) && METRIC.test(p.size) !== METRIC.test(main.size));
   });
-  return [...Map.groupBy(odd, (p) => p.size).values()].map((ps): Finding => {
+  const own = new Set(apart(odd.filter((p) => before(p) === undefined).map((p) => pages.indexOf(p))));
+  const slips = odd.filter((p) => before(p) !== undefined || own.has(pages.indexOf(p)));
+  return [...Map.groupBy(slips, (p) => p.size).values()].map((ps): Finding => {
     const on = placesOf(ps.map((p) => pages.indexOf(p) + 1));
     const [are, it] = ps.length === 1 ? ["it is", "it"] : ["they are", "them"];
     return {
