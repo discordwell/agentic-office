@@ -40,7 +40,8 @@ after() {
 cache=${XDG_CACHE_HOME:-${HOME:+$HOME/.cache}}
 
 # The documents under what `in` names, a path a line, those named one by one first; $@: more tests of find's. The folders
-# of tools and of ao are passed by, and of the home folder and the disk's top only what lies in them itself.
+# of tools and of ao are passed by, as is what an unpacked document holds of other files, and of the home folder and the
+# disk's top only what lies in them itself.
 documents() {
   (
     while IFS= read -r at; do
@@ -49,7 +50,7 @@ documents() {
     while IFS= read -r at; do
       [ -d "$at" ] || continue
       case $at in / | "${HOME:-/}") deep=1 ;; *) deep=6 ;; esac
-      find "$at" -maxdepth $deep \( -name node_modules -o -name .git -o -name .venv -o -name venv -o -name .claude -o -name '*.ao' \) -prune \
+      find "$at" -maxdepth $deep \( -name node_modules -o -name .git -o -name .venv -o -name venv -o -name .claude -o -name '*.ao' -o -path '*/word/embeddings' -o -path '*/xl/embeddings' -o -path '*/ppt/embeddings' \) -prune \
         -o -type f \( -iname '*.docx' -o -iname '*.xlsx' -o -iname '*.xlsm' -o -iname '*.pptx' -o -iname '*.pdf' \) ! -name '~$*' ! -name '.*' "$@" -print
     done < "$copies/in"
   ) 2> /dev/null

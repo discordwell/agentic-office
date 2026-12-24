@@ -4,7 +4,7 @@
 import { spawnSync } from "node:child_process";
 import { chmodSync, copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, truncateSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { basename, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { XSheet } from "@agentic-office/bench/generator/xlsx";
 import { runAo } from "./cli.ts";
@@ -197,6 +197,26 @@ describe("a request's documents, held against their copies when its turn ends", 
     const held = stop();
     expect(held.exit).toBe(2);
     expect(held.text.split("\n").slice(0, 2)).toEqual(["Lettings to send.docx against Lettings.docx:", TABLE_GONE]);
+  }, SLOW);
+
+  it("are neither the parts of an unpacked one nor a step on the way that the reply passes over", () => {
+    request();
+    const before = (path: string, body: string): void => {
+      const [at, then] = [join(work, path), new Date(Date.now() - 1000)];
+      mkdirSync(dirname(at), { recursive: true });
+      write(at, body);
+      utimesSync(at, then, then);
+    };
+    before("x/word/embeddings/Microsoft_Word_Document1.docx", FIRST + LAST);
+    before("steps/draft.docx", FIRST + LAST);
+    write(file, FIRST + DOGS + RENTS + LAST);
+    expect(stop("The lettings are tidied.")).toEqual(QUIET);
+    request("Tidy them again.");
+    before("steps/short.docx", FIRST + DOGS + LAST);
+    write(file, FIRST + DOGS + RENTS + LAST + DOGS);
+    const held = stop("The lettings are tidied, with a shorter version in steps/short.docx.");
+    expect(held.exit).toBe(2);
+    expect(held.text).toMatch(/^steps\/short\.docx.*:\n.*table "Plot Rent North 240".* is gone/u);
   }, SLOW);
 
   it("are held for one written anew in other words that has the figures of a text and not those of its footnotes", () => {

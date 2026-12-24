@@ -4,7 +4,7 @@
 // made from, or each it was joined from, where that is plain, else read by itself. One that stands as ao left it was
 // looked at by ao's own hand-over.
 import { existsSync, statSync } from "node:fs";
-import { dirname, extname, join } from "node:path";
+import { basename, dirname, extname, join } from "node:path";
 import { z } from "zod";
 import { versionAt } from "@agentic-office/host/door";
 import { pathsOf, readJson, writeJson } from "@agentic-office/host/state";
@@ -61,6 +61,14 @@ const isPrint = (file: string): boolean =>
   extname(file).toLowerCase() === ".pdf" && ["docx", "xlsx", "xlsm", "pptx"].some((e) => existsSync(file.replace(/pdf$/iu, e)));
 /** Whether something else than ao wrote what stands there: ao says itself what its own saves left. */
 const isOthers = (file: string): boolean => !existsSync(`${file}.ao`) && !isPrint(file) && !asClosed(pathsOf(file));
+
+/** Whether a document is a step on the way: made in another folder than one of its kind that was written after it, and
+ *  passed over by the person's words and by the reply. `kept`: the copy of each that was there. */
+function isStep(file: string, changed: readonly string[], kept: ReadonlyMap<string, string>, asked: string, reply: string): boolean {
+  if (kept.has(file) || `${asked}\n${reply}`.includes(basename(file))) return false;
+  const { mtimeMs } = statSync(file);
+  return changed.some((to) => dirname(to) !== dirname(file) && kindOf(to) === kindOf(file) && (kept.has(to) || reply.includes(basename(to))) && statSync(to).mtimeMs > mtimeMs);
+}
 
 /** What one document is found to hold, and what it was held against, as a head names it. */
 interface Looked {
@@ -144,13 +152,14 @@ export async function copiesDue(id: string, reply: string, nameOf: (file: string
   const ended = statSync(join(dir, "ended"), { throwIfNoEntry: false })?.mtimeMs ?? 0;
   /** Whether a turn that is over is looked at in `f`: it stands on the list, and nobody wrote it since. */
   const isLeft = (f: string): boolean => told.has(f) && (statSync(f, { throwIfNoEntry: false })?.mtimeMs ?? Infinity) <= ended;
-  const files = linesIn(join(dir, "changed"))
-    .filter((f) => (!end.isOver || isLeft(f)) && existsSync(f) && kindOf(f) !== null && !left.has(f) && had[f]?.version !== versionAt(f) && isOthers(f))
+  const [kept, asked] = [keptIn(dir), askedIn(dir)];
+  const changed = linesIn(join(dir, "changed")).filter((f) => existsSync(f) && kindOf(f) !== null);
+  const files = changed
+    .filter((f) => (!end.isOver || isLeft(f)) && !left.has(f) && had[f]?.version !== versionAt(f) && isOthers(f) && !isStep(f, changed, kept, asked, reply))
     .slice(0, FILES);
   if (files.length === 0) return [];
-  const [kept, reader, out, turn] = [keptIn(dir), new Reader(env), new Array<string>(), limitOf({ [LIMIT_VAR]: String(TURN_S) }, start)];
+  const [reader, out, turn] = [new Reader(env), new Array<string>(), limitOf({ [LIMIT_VAR]: String(TURN_S) }, start)];
   const rest: string[] = [];
-  const asked = askedIn(dir);
   const own = { ...env, CLAUDE_CODE_SESSION_ID: id };
   const saidOf = once(() => `${end.record === null ? "" : toldIn(end.record)}\n${reply}`);
   for (let i = 0; i < files.length; i += TOGETHER) {
