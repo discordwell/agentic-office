@@ -13,6 +13,27 @@ function saved(bytes: Uint8Array): Uint8Array {
   return savePackage(r.doc);
 }
 
+/** The archive as a writer leaves it that cannot know an entry's size beforehand: a ZIP64 field in each local header, `empty`, holding the sizes in its header's place, or after the data in 8 bytes each. */
+function wide(archive: Uint8Array, how: "empty" | "deferred" | "after"): Uint8Array {
+  const v = new DataView(archive.buffer, archive.byteOffset, archive.byteLength);
+  const end = archive.length - 22;
+  const out: number[] = [];
+  const directory: number[] = [];
+  const little = (n: number, bytes: number): number[] => Array.from({ length: bytes }, (_, k) => (k < 4 ? (n >>> (8 * k)) & 0xff : 0));
+  for (let k = 0, p = v.getUint32(end + 16, true); k < v.getUint16(end + 10, true); k++) {
+    const [at, crc, packed, size, name] = [v.getUint32(p + 42, true), v.getUint32(p + 16, true), v.getUint32(p + 20, true), v.getUint32(p + 24, true), v.getUint16(p + 28, true)];
+    const from = at + 30 + name + v.getUint16(at + 28, true);
+    const flags = [how === "after" ? 8 : 0, 0];
+    const sizes = { empty: [...little(crc, 4), ...little(packed, 4), ...little(size, 4)], deferred: [...little(crc, 4), ...Array.from({ length: 8 }, () => 0xff)], after: little(0, 12) }[how];
+    const held = how === "deferred" ? [...little(size, 8), ...little(packed, 8)] : little(0, 16);
+    directory.push(...archive.subarray(p, p + 8), ...flags, ...archive.subarray(p + 10, p + 30), 0, 0, ...archive.subarray(p + 32, p + 42), ...little(out.length, 4), ...archive.subarray(p + 46, p + 46 + name));
+    out.push(...archive.subarray(at, at + 6), ...flags, ...archive.subarray(at + 8, at + 14), ...sizes, ...little(name, 2), 20, 0, ...archive.subarray(at + 30, at + 30 + name), 1, 0, 16, 0, ...held, ...archive.subarray(from, from + packed));
+    if (how === "after") out.push(0x50, 0x4b, 7, 8, ...little(crc, 4), ...little(packed, 8), ...little(size, 8));
+    p += 46 + name + v.getUint16(p + 30, true) + v.getUint16(p + 32, true);
+  }
+  return Uint8Array.from([...out, ...directory, ...archive.subarray(end, end + 12), ...little(directory.length, 4), ...little(out.length, 4), 0, 0]);
+}
+
 /** Each local record's bytes, in the order they lie in the archive. */
 function localsInOrder(archive: Uint8Array): string[] {
   const v = new DataView(archive.buffer, archive.byteOffset, archive.byteLength);
@@ -57,6 +78,23 @@ describe("the source's record order", () => {
     if (!e.ok) throw new Error(e.refusal.detail);
     const after = localsInOrder(savePackage(e.doc));
     expect(after.slice(0, -1)).toEqual(localsInOrder(bytes));
+  });
+});
+
+describe("room for ZIP64 sizes in an archive that needs none", () => {
+  test.each(["empty", "deferred", "after"] as const)("a workbook whose local headers have it (%s) opens and saves byte-identical", (how) => {
+    const bytes = wide(workbook(), how);
+    expect(saved(bytes)).toEqual(bytes);
+  });
+
+  test("a part written anew gives up the sizes of the old one", () => {
+    const r = openPackage(wide(workbook(), "deferred"), DEFAULT_LIMITS, ["spreadsheet"]);
+    if (!r.ok) throw new Error(r.refusal.detail);
+    const e = replaceParts(r.doc, [{ part: SHEET1, text: sheetXml(7) }]);
+    if (!e.ok) throw new Error(e.refusal.detail);
+    const [now, was] = [savePackage(e.doc), wide(workbook(), "deferred")];
+    expect(saved(now)).toEqual(now);
+    expect(localsInOrder(now).filter((x) => x.includes(",1,0,16,0,"))).toHaveLength(localsInOrder(was).length - 1);
   });
 });
 

@@ -41,7 +41,7 @@ const SIG_CENTRAL = 0x02014b50;
 const SIG_END = 0x06054b50;
 const SIG_END64_LOCATOR = 0x07064b50;
 const SIG_DESCRIPTOR = 0x08074b50;
-const ZIP64_EXTRA = 0x0001;
+export const ZIP64_EXTRA = 0x0001;
 /**
  * An entry this small is never refused for its ratio alone: a few kilobytes of one repeated character
  * legitimately deflate past any useful limit, and the size limits already bound what it can cost.
@@ -65,11 +65,13 @@ const refused = (reason: PackageRefusal["reason"], detail: string): ZipResult =>
   refusal: { reason, detail },
 });
 
-function hasExtra(view: DataView, from: number, length: number, id: number): boolean {
+/** The two sizes that a local header's ZIP64 field holds, `size` and `packed`; null where it has no such field. Numbers past 32 bits are none of a file that opens. */
+function wideSizes(view: DataView, from: number, length: number): { readonly size: number; readonly packed: number } | null {
   const end = Math.min(from + length, view.byteLength);
   for (let p = from; p + 4 <= end; p += 4 + view.getUint16(p + 2, true))
-    if (view.getUint16(p, true) === id) return true;
-  return false;
+    if (view.getUint16(p, true) === ZIP64_EXTRA && view.getUint16(p + 2, true) >= 16 && p + 20 <= end)
+      return { size: Number(view.getBigUint64(p + 4, true)), packed: Number(view.getBigUint64(p + 12, true)) };
+  return null;
 }
 
 function latin1(bytes: Uint8Array): string {
@@ -153,8 +155,7 @@ export function readZip(bytes: Uint8Array, limits: OpenLimits, meter: WorkMeter)
       csize === 0xffffffff ||
       usize === 0xffffffff ||
       u32(p + 42) === 0xffffffff ||
-      u16(p + 34) === 0xffff ||
-      hasExtra(view, p + 46 + nameLength, extraLength, ZIP64_EXTRA)
+      u16(p + 34) === 0xffff
     )
       return refused("zip64_unsupported", `entry ${JSON.stringify(name)} uses ZIP64`);
     if ((flags & 0x0041) !== 0)
@@ -213,12 +214,11 @@ export function readZip(bytes: Uint8Array, limits: OpenLimits, meter: WorkMeter)
     const descriptor = (localFlags & 0x0008) !== 0;
     if (u16(at + 8) !== c.method || descriptor !== ((c.flags & 0x0008) !== 0))
       return refused("zip_malformed", `the local header of ${shown} disagrees with the directory`);
-    if (hasExtra(view, at + 30 + nameLength, extraLength, ZIP64_EXTRA))
-      return refused("zip64_unsupported", `entry ${shown} uses ZIP64`);
-    if (
-      !descriptor &&
-      (u32(at + 14) !== c.crc || u32(at + 18) !== c.csize || u32(at + 22) !== c.usize)
-    )
+    // A writer that cannot know an entry's size beforehand keeps room for a ZIP64 one, and the directory then needs none.
+    const wide = wideSizes(view, at + 30 + nameLength, extraLength);
+    const deferred = wide !== null && u32(at + 18) === 0xffffffff && u32(at + 22) === 0xffffffff;
+    const [packed, size] = deferred ? [wide.packed, wide.size] : [u32(at + 18), u32(at + 22)];
+    if (!descriptor && (u32(at + 14) !== c.crc || packed !== c.csize || size !== c.usize))
       return refused("zip_malformed", `the local header of ${shown} disagrees with the directory`);
     const dataStart = at + 30 + nameLength + extraLength;
     const dataEnd = dataStart + c.csize;
@@ -226,13 +226,14 @@ export function readZip(bytes: Uint8Array, limits: OpenLimits, meter: WorkMeter)
     if (descriptor) {
       const signed = dataEnd + 4 <= cdOffset && u32(dataEnd) === SIG_DESCRIPTOR;
       const d = signed ? dataEnd + 4 : dataEnd;
-      recordEnd = d + 12;
-      if (
-        recordEnd > cdOffset ||
-        u32(d) !== c.crc ||
-        u32(d + 4) !== c.csize ||
-        u32(d + 8) !== c.usize
-      )
+      const sizes = (step: 4 | 8): boolean =>
+        d + 4 + 2 * step <= cdOffset &&
+        u32(d + 4) === c.csize &&
+        u32(d + 4 + step) === c.usize &&
+        (step === 4 || (u32(d + 8) === 0 && u32(d + 16) === 0));
+      const step = wide !== null && sizes(8) ? 8 : 4;
+      recordEnd = d + 4 + 2 * step;
+      if (!sizes(step) || u32(d) !== c.crc)
         return refused(
           "zip_malformed",
           `the data descriptor of ${shown} disagrees with the directory`,

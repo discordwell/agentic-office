@@ -5,7 +5,7 @@ import { deflateSync } from "fflate";
 import { encodeUtf8 } from "../xml/codec.ts";
 import type { WorkMeter } from "../xml/meter.ts";
 import { crc32 } from "./crc32.ts";
-import type { ZipEntry } from "./zip-read.ts";
+import { ZIP64_EXTRA, type ZipEntry } from "./zip-read.ts";
 
 export type WriteEntry =
   | { readonly kind: "copy"; readonly entry: ZipEntry }
@@ -39,6 +39,14 @@ function put32(bytes: Uint8Array, at: number, value: number): void {
   put16(bytes, at + 2, value >>> 16);
 }
 
+/** A local header's extra fields but its ZIP64 sizes, which are those of the data the entry held. */
+function sizeless(extra: Uint8Array): Uint8Array {
+  const kept: number[] = [];
+  let p = 0;
+  for (; p + 4 <= extra.length; p += 4 + u16(extra, p + 2)) if (u16(extra, p) !== ZIP64_EXTRA) kept.push(...extra.subarray(p, p + 4 + u16(extra, p + 2)));
+  return Uint8Array.from([...kept, ...extra.subarray(p)]);
+}
+
 function rewrite(
   w: Extract<WriteEntry, { kind: "data" }>,
   meter: WorkMeter | undefined,
@@ -56,7 +64,7 @@ function rewrite(
   const extra =
     like === null
       ? new Uint8Array(0)
-      : like.record.subarray(30 + name.length, 30 + name.length + u16(like.record, 28));
+      : sizeless(like.record.subarray(30 + name.length, 30 + name.length + u16(like.record, 28)));
   const flags = like === null ? (name.length === w.name.length ? 0 : 0x0800) : like.flags & ~0x0008;
   const local = new Uint8Array(30 + name.length + extra.length + compressed.length);
   put32(local, 0, 0x04034b50);
