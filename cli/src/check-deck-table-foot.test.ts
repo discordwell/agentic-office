@@ -1,5 +1,6 @@
 // ao check on where a table ends: by its rows and their words, not by the height its frame keeps from before a script
-// lowered them, and in the place it stands in, not the one above it whose number it carries.
+// lowered them, and in the place it stands in, not the one above it whose number it carries; and on its right by its
+// columns, not by the width a script left its frame at.
 import { afterEach, describe, expect, it } from "vitest";
 import { box, LAYOUTS, type GSlide } from "@agentic-office/bench/generator/pptx";
 import { checkLines } from "./testing/check-lines.ts";
@@ -28,5 +29,14 @@ describe("ao check on a table's foot", () => {
       smallDeck("Ferry", [{ layout, pieces: [{ kind: "shape", name: "Title 1", ph: { type: "ctrTitle", idx: 0 }, body: { paras: [{ runs: [{ text: "Fares" }] }] } }, { kind: "table", name: "Fares table", ph: { type: "obj", idx: 1 }, box: box(1.67, y, 10, 1.2), rows: FARES }] }]);
     expect(await checkLines(under(5.1))).toEqual([]);
     expect(await checkLines(under(4.3))).toEqual([expect.stringContaining("in past the foot of its place")]);
+  });
+
+  it("takes its right edge from the columns, whose widths PowerPoint draws, and not from its frame", async () => {
+    const slide: GSlide = { layout: "Title Only", pieces: [titleOf("Fares"), { kind: "table", name: "Fares table", box: box(1, 2, 6, 1.2), rows: FARES }] };
+    const made = smallDeck("Ferry", [slide]);
+    const said = (frame: number, col: number): Promise<string[]> =>
+      checkLines(partsRewritten(made, (d) => d.slides.map((s) => s.part), (xml) => xml.replace(`cx="${6 * 914_400}"`, `cx="${frame * 914_400}"`).replace(/<a:gridCol w="\d+"/gu, `<a:gridCol w="${col * 914_400}"`)));
+    expect(await said(13, 3)).toEqual([]);
+    expect(await said(6, 7)).toEqual([expect.stringMatching(/it runs 1\.67 in past the slide's right edge, which cuts it off\. Narrow its columns to [\d.]+ in together, from 14\.00 in/u)]);
   });
 });

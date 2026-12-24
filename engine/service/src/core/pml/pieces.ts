@@ -186,6 +186,18 @@ function relParts(r: PieceReader, ids: readonly (string | undefined)[]): PartNam
   });
 }
 
+/** Widths nearer than this, a hundredth of an inch, are one. */
+const ONE_WIDTH = 9_144;
+
+/**
+ * A table's place as it is drawn: PowerPoint sets it as wide as its columns are together, whatever width its frame
+ * names. A script that gives the columns alone leaves the frame at a width of its own, as wide as the slide.
+ */
+function tablePlace(xfrm: Xfrm | null, table: PieceModel["table"]): Xfrm | null {
+  const wide = (table?.cols ?? []).reduce((s, c) => s + c, 0);
+  return xfrm === null || wide === 0 || Math.abs(wide - xfrm.cx) <= ONE_WIDTH ? xfrm : { ...xfrm, cx: wide as Emu };
+}
+
 function frame(r: PieceReader, el: number): Built {
   const t = r.t;
   const data = descendants(t, el, "graphicData", A)[0];
@@ -194,7 +206,8 @@ function frame(r: PieceReader, el: number): Built {
   const base = { ...NONE, xfrm, text: null, spPr: undefined };
   if (uri === TABLE) {
     const tbl = data === undefined ? undefined : kid(t, data, "tbl", A);
-    return { ...base, kind: "table", table: tbl === undefined ? null : readTable(t, r.part, tbl, xfrm?.cx ?? 0) };
+    const table = tbl === undefined ? null : readTable(t, r.part, tbl, xfrm?.cx ?? 0);
+    return { ...base, xfrm: tablePlace(xfrm, table), kind: "table", table };
   }
   const ids = (
     local: string,
