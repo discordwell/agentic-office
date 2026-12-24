@@ -70,4 +70,18 @@ describe("ao check on small words beside empty room", () => {
     ]);
     expect(await checkLines(ferry(11))).toEqual([]);
   });
+
+  it("says nothing of a new slide's note, by its sign or by the size the deck's own notes have", async () => {
+    const words = "The ferry leaves the north pier at seven sharp on every working day, and it is back before the school bus comes down the hill";
+    const text = (title: string, say: string, size: number, ...more: GPiece[]): GSlide => slide(title, { ...boxOf("Text", 2, say, { size }), box: box(1, 2, 11, 1.2) }, ...more);
+    const was = [text("Morning", words, 20), text("Noon", words, 20)];
+    const now = (say: string, size: number, ...more: GPiece[]): Promise<string[]> => checkLines(smallDeck("Ferry", [...was, text("Night", say, size, ...more)]), smallDeck("Ferry", was));
+    expect(await now(`${words} again`, 12)).toHaveLength(1);
+    for (const sign of ["† ", "* ", "² ", "Note: ", "NB: "]) expect(await now(`${sign}${words} again`, 12)).toEqual([]);
+    const note = boxOf("Note", 5, "Times as printed on the board at the north pier", { size: 12 });
+    const noted = [...was.slice(0, 1), text("Noon", words, 20, note)];
+    const beside = (size: number): Promise<string[]> => checkLines(smallDeck("Ferry", [...noted, text("Night", `${words} again`, size)]), smallDeck("Ferry", noted));
+    expect(await beside(12)).toEqual([]);
+    expect(await beside(10)).toHaveLength(1);
+  });
 });

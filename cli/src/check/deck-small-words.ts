@@ -25,6 +25,10 @@ const FOOT = 0.9;
 /** A text that runs on, and no label or source: its words, and the share of the slide's width it takes. */
 const RUNNING = 20;
 const WIDE = 0.35;
+/** A note to something on its slide by its first sign: "† Until the end of May", "Note: two depots". */
+const NOTE_SIGN = /^\s*(?:[*†‡§¶⁰¹²³⁴-⁹]|(?:n\.?b|notes?|sources?)\s*[.:])/iu;
+/** A deck's own small print, whose size a new note takes, has this many words at least: a label has fewer. */
+const NOTES = 8;
 
 const FEET: ReadonlySet<string> = new Set(["dt", "ftr", "sldNum"]);
 
@@ -66,8 +70,18 @@ function isRunning(deck: DeckModel, all: readonly Placed[], at: number): boolean
   if (p === undefined || path === undefined || p.text === null || p.hidden || path.length > 1) return false;
   const type = p.placeholder?.type ?? "";
   if (/title/iu.test(type) || FEET.has(type) || p.text.bodyPr.autofit?.kind === "shrink" || p.box.w < deck.size.cx * WIDE) return false;
-  return bodyWords(p.text).split(" ").length >= RUNNING && !carded(all, at, p);
+  const words = bodyWords(p.text);
+  return words.split(" ").length >= RUNNING && !NOTE_SIGN.test(words) && !carded(all, at, p);
 }
+
+/** The smallest size the deck has a note in, or any text of its own that is no label, a placeholder's or a card's. */
+const smallPrint = (deck: DeckModel): number =>
+  Math.min(...deck.slides.flatMap((s, i) => {
+    const all = slideFit(deck, i)?.all ?? [];
+    return all.flatMap(([p, path], at) =>
+      p.text === null || p.hidden || p.placeholder !== null || bodyWords(p.text).split(" ").length < NOTES || carded(all, at, p) ? [] : [sizeOf(deck, s, path, p) ?? Infinity],
+    );
+  }));
 
 /** A slide's tables, and the widest of its running texts, each with its size. */
 function sizedOn(deck: DeckModel, s: SlideModel, i: number): Sized[] {
@@ -151,12 +165,13 @@ function sizeThatFits(deck: DeckModel, s: SlideModel, [p, path]: Placed, size: n
 
 const middle = (xs: readonly number[]): number => xs.toSorted((a, b) => a - b)[Math.floor(xs.length / 2)] ?? 0;
 
-/** The pieces the change left as they were, or in the size the slide had the like in before. */
+/** The pieces the change left as they were, or in the size the slide had the like in before, and texts as small as the old deck's own notes. */
 function stood(was: DeckRead | null, now: DeckRead): (x: Sized) => boolean {
   if (was === null) return () => false;
   const olds = was.deck.slides.flatMap((s, i) => sizedOn(was.deck, s, i));
   const from = new Map([...slidesNow(was, now).to].map(([o, n]) => [now.deck.slides.indexOf(n), was.deck.slides.indexOf(o)]));
-  return (x) => olds.some((o) => o.kind === x.kind && o.size <= x.size && (o.words === x.words || o.slide === from.get(x.slide)));
+  const print = smallPrint(was.deck);
+  return (x) => (x.kind === "text" && x.size >= print) || olds.some((o) => o.kind === x.kind && o.size <= x.size && (o.words === x.words || o.slide === from.get(x.slide)));
 }
 
 const range = (xs: readonly number[]): string => (Math.min(...xs) === Math.max(...xs) ? `${xs[0] ?? 0}` : `${Math.min(...xs)} to ${Math.max(...xs)}`);
