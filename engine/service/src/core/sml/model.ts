@@ -367,6 +367,8 @@ export interface Validation {
   readonly formula1: string;
   readonly formula2: string | null;
   readonly allowBlank: boolean;
+  /** Whether Excel refuses an entry that the rule does not take; without it any entry stays. */
+  readonly stops: boolean;
   readonly from: "main" | "x14";
   /** A list given as literal text, "a,b,c"; null when the list is a range. */
   readonly listValues: readonly string[] | null;

@@ -24,6 +24,7 @@ import { daysAsWords } from "./book-days-as-words.ts";
 import { endsAbove } from "./book-ends-above.ts";
 import { groupedSheets } from "./book-grouped.ts";
 import { lostSentences } from "./book-lost-sentence.ts";
+import { listsOpen } from "./book-lists-open.ts";
 import { lowRows } from "./book-low.ts";
 import { minusForms } from "./book-minus.ts";
 import { oddFormulas } from "./book-odd-formulas.ts";
@@ -86,7 +87,7 @@ const holdsFormulas = (m: WorkbookModel): boolean =>
 const plainAt = (f: Finding): Finding => ({ ...f, at: f.at.replace(/ \((?:book|charts|format|names)\.md\)/gu, "") });
 
 /** The finders in files of their own, a line each. */
-const FINDERS: readonly Finder<BookLook>[] = [notesSigned, groupedSheets, lostSentences, unreadFormulas, unreadRules, unprefixed, circles, oneCells, shortSums, underTotal, typedTotals, endsAbove, shortRules, oddFormulas, offRules, errorWords, unstyled, strayFaces, textFigures, daysAsWords, copiedSheets, wholePercents, rawDays, oddDates, minusForms, plainNumbers, bareRows, bareCols, programWords, cutSince, strips, lowRows, splitLabels, edgesOver, printed, smallHeads, ({ was, now }) => labelGone("workbook", was?.doc ?? null, now.doc)];
+const FINDERS: readonly Finder<BookLook>[] = [notesSigned, groupedSheets, lostSentences, unreadFormulas, unreadRules, unprefixed, circles, oneCells, shortSums, underTotal, typedTotals, endsAbove, shortRules, oddFormulas, offRules, listsOpen, errorWords, unstyled, strayFaces, textFigures, daysAsWords, copiedSheets, wholePercents, rawDays, oddDates, minusForms, plainNumbers, bareRows, bareCols, programWords, cutSince, strips, lowRows, splitLabels, edgesOver, printed, smallHeads, ({ was, now }) => labelGone("workbook", was?.doc ?? null, now.doc)];
 
 /** The parts of a workbook's check. `old`: the workbook as it was, null where none is known. */
 export function bookParts(old: Uint8Array | null, bytes: Uint8Array, env: NodeJS.ProcessEnv, limit: Limit, joined = false, names?: FileNames): Part[] {

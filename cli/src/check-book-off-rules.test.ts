@@ -1,9 +1,11 @@
 // ao check on values that the drop-down list or the input rule of their cell does not take.
+import { readFileSync } from "node:fs";
 import { afterEach, expect, it } from "vitest";
 import { XSheet, type XCell } from "@agentic-office/bench/generator/xlsx";
 import { runAo } from "./cli.ts";
+import { editedPart } from "./testing/book-part.ts";
 import { bookFile } from "./testing/books.ts";
-import { removeCopies } from "./testing/files.ts";
+import { removeCopies, written } from "./testing/files.ts";
 
 afterEach(removeCopies);
 
@@ -54,4 +56,16 @@ it("reads the choices from their cells, and says nothing where one of them is a 
   expect((await said(book(from({ v: "Wet" })), old({ v: "Wet" }))).join("\n")).toContain('B3: it holds "Flooded", which its drop-down list does not offer (Dry, Bogged, Wet, from States!$A$1:$A$3)');
   const unworked: XCell = { f: 'PROPER("flooded")' };
   expect((await said(book(from(unworked)), old(unworked))).filter((l) => l.includes("drop-down"))).toEqual([]);
+});
+
+it("names a list and a rule that refused a wrong entry before and take any since a script wrote them anew", async () => {
+  const stops = (on: string): string => {
+    const file = book();
+    return written("Paths.xlsx", editedPart(new Uint8Array(readFileSync(file)), "xl/worksheets/sheet1.xml", (x) => x.replace(/ show(?:Input|Error)Message="\w+"/gu, "").replace(/<dataValidation /gu, `<dataValidation ${on}`)));
+  };
+  const LINE = '- sheet "Paths", B2 to C2: their drop-down lists and input rules take any entry now, and refused a wrong one before the change. Let them stop a wrong entry again (openpyxl: `showErrorMessage = True` on each DataValidation, which it leaves off by itself).';
+  expect(await said(stops('showErrorMessage="0" '), stops('showErrorMessage="1" '))).toEqual([LINE]);
+  expect(await said(stops('showErrorMessage="1" errorStyle="warning" '), stops('showErrorMessage="1" '))).toEqual([LINE]);
+  expect(await said(stops(""), stops('showErrorMessage="0" '))).toEqual([]);
+  expect(await said(stops('showErrorMessage="1" '), stops('showErrorMessage="1" '))).toEqual([]);
 });

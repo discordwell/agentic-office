@@ -76,6 +76,7 @@ function validation(
     formula1: f1,
     formula2: f2,
     allowBlank: bool(attr(t, v, "allowBlank"), false),
+    stops: bool(attr(t, v, "showErrorMessage"), false) && (attr(t, v, "errorStyle") ?? "stop") === "stop",
     from,
     listValues: listValues(type, f1),
   };
