@@ -3,7 +3,7 @@
 // before it. Certain where one numbered place alone had that number before; a reference to another document, "section 21
 // of the Housing Act", is none of the file's.
 import {
-  AFTER_ANOTHER,
+  anotherBefore,
   ELSEWHERE,
   ITEMS,
   JOINED,
@@ -48,7 +48,7 @@ function captionsNamed({ text, kind }: Place, labels: Labels): Reference[] {
       const [before, after] = [text.slice(0, m.index), text.slice(m.index + m[0].length)];
       // A caption typed as words, or its line in a list of figures.
       const own = before.trim() === "" && !/^,? \p{Ll}/u.test(after);
-      const another = ELSEWHERE.test(after) || OF_ANOTHER.test(after) || citedIn(before, kind);
+      const another = ELSEWHERE.test(after) || OF_ANOTHER.test(after) || citedIn(before, m[0], kind);
       return own || another ? [] : [{ text: m[0], at: m.index, of: { caption: label }, numbers: numbersIn(m.groups?.["numbers"] ?? "", number) }];
     });
   });
@@ -60,15 +60,15 @@ const DATED = /\d{4}\)?, ?$/u;
 const STARTS = /(?:^|[.!?:;]\s+|\n)$/u;
 
 /** Whether what stands before a reference names another paper; in a note any name does, as a note cites. */
-function citedIn(before: string, kind: Place["kind"]): boolean {
-  const name = AFTER_ANOTHER.exec(before);
+function citedIn(before: string, reference: string, kind: Place["kind"]): boolean {
+  const name = anotherBefore(before, reference);
   return DATED.test(before) || (name !== null && (kind === "aside" || !STARTS.test(before.slice(0, name.index))));
 }
 
 function referencesIn(place: Place, labels: Labels): Reference[] {
   const { text, kind } = place;
   const items = [...text.matchAll(REFERENCE)].flatMap((m): Reference[] =>
-    ELSEWHERE.test(text.slice(m.index + m[0].length)) || citedIn(text.slice(0, m.index), kind)
+    ELSEWHERE.test(text.slice(m.index + m[0].length)) || citedIn(text.slice(0, m.index), m[0], kind)
       ? []
       : [
           {

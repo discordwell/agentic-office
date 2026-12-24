@@ -6,7 +6,7 @@ import { captionLead, refShown, wordPlaces } from "@agentic-office/contracts/mar
 import type { FolderLine } from "@agentic-office/contracts/folder";
 import type { SetRef } from "@agentic-office/types";
 import { isBody, type BaseView } from "./base.ts";
-import { AFTER_ANOTHER, ELSEWHERE, OF_ANOTHER } from "./pointer-words.ts";
+import { anotherBefore, ELSEWHERE, OF_ANOTHER } from "./pointer-words.ts";
 import { textOf, unitsOf } from "./units.ts";
 
 export interface CaptionTyped {
@@ -81,7 +81,7 @@ export function captionWords(
                 const [before, after] = [text.slice(0, at), text.slice(at + shown.length)];
                 const part = /\p{L}$/u.test(before) || /^(?:[\p{L}\d]|[-–—.:]\d)/u.test(after);
                 const label = before.trim() === "" && !/^,? \p{Ll}/u.test(after);
-                const another = ELSEWHERE.test(after) || OF_ANOTHER.test(after) || AFTER_ANOTHER.test(before);
+                const another = ELSEWHERE.test(after) || OF_ANOTHER.test(after) || anotherBefore(before, shown) !== null;
                 return part || label || another ? [] : [{ at, shown, caption: c.place }];
               }),
         ),

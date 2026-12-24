@@ -57,12 +57,12 @@ describe("a typed reference", () => {
   });
 
   it("to an item of another paper, named before it or by its day, is not named", async () => {
-    const file = clauses("The deed asks this too (Minutes of the yard board, 9 March 2026, item 3).", "Under the Lease, clause 3 binds the heirs. See the papers of 9.3.2026, item 3.", "Regulation 2021/77/EU Article 3 holds, and QRA Article 3.");
+    const file = clauses("The deed asks this too (Minutes of the yard board, 9 March 2026, item 3).", "Under the Lease, clause 3 binds the heirs. See the papers of 9.3.2026, item 3.", "Regulation 2021/77/EU Article 3 holds, and QRA Article 3.", "Slips are dealt with in the Law of Quays § 3 cmt. c, 2010.");
     const typed: Edit = (lines) => lines.map((l) => l.replace("3. Fences", "4. Fences"));
     expect(await left(file, typed, inserted("The keeper sees to this: Repairs.", "# 3. Lamps", "", "Dry them."))).toEqual([]);
-    const own = clauses("Otherwise, clause 3 holds.");
+    const own = clauses("Otherwise, clause 3 holds.", "Under § 3 the heirs pay too.");
     expect(await left(own, typed, inserted("The keeper sees to this: Repairs.", "# 3. Lamps", "", "Dry them."))).toEqual([
-      'body.md line 9 ("Otherwise, clause 3 holds."): "clause 3" names "Fences", which has another number now. Write "clause 4" there.',
+      'Typed references in body.md line 9 ("Otherwise, clause 3 holds.") and body.md line 10 ("Under § 3 the heirs pay too."): the numbers they name stand for other items now. Write "clause 4" and "§ 4" there, in that order.',
     ]);
   });
 

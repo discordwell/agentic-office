@@ -7,7 +7,7 @@ import type { FolderBase } from "@agentic-office/contracts/folder";
 import { refShown } from "@agentic-office/contracts/marks";
 import type { AnchorId } from "@agentic-office/types";
 import { wordDiff } from "../../../core/ops/diff.ts";
-import { AFTER_ANOTHER, ELSEWHERE, ITEMS, JOINED, NO_UNIT, NUMBER, OF_ANOTHER, PARTS, typedNumber } from "./pointer-words.ts";
+import { anotherBefore, ELSEWHERE, ITEMS, JOINED, NO_UNIT, NUMBER, OF_ANOTHER, PARTS, typedNumber } from "./pointer-words.ts";
 
 /** An item under its number, "3.1(b)", and none under that. */
 const ITEM = "(?:\\((?:\\p{L}{1,4}|\\d{1,2})\\))?(?!\\()";
@@ -35,7 +35,7 @@ function phrasesIn(text: string): PlainRef[] {
   const plain = text.replace(/⟦[^⟦⟧]*⟧/gu, (t) => "\uFFFC".repeat(t.length));
   return [...plain.matchAll(PHRASE)].flatMap((m): PlainRef[] => {
     const [before, after] = [plain.slice(0, m.index), plain.slice(m.index + m[0].length)];
-    if (ELSEWHERE.test(after) || OF_ANOTHER.test(after) || AFTER_ANOTHER.test(before)) return [];
+    if (ELSEWHERE.test(after) || OF_ANOTHER.test(after) || anotherBefore(before, m[0]) !== null) return [];
     const word = m.groups?.["word"] ?? "";
     const numbers = m.groups?.["numbers"] ?? "";
     const start = m.indices?.groups?.["numbers"]?.[0] ?? m.index;
