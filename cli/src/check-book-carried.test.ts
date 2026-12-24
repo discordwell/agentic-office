@@ -1,0 +1,93 @@
+// ao check of a workbook whose sheet got another name or lost a column: what stood there before and was only carried
+// along is no fault of the change.
+import { afterEach, expect, it } from "vitest";
+import { XSheet, type XCell } from "@agentic-office/bench/generator/xlsx";
+import { runAo } from "./cli.ts";
+import { bookFile } from "./testing/books.ts";
+import { removeCopies } from "./testing/files.ts";
+
+afterEach(removeCopies);
+
+const sheet = (name: string, rows: readonly (readonly XCell[])[]): XSheet => {
+  const s = new XSheet(name);
+  s.cols.push({ min: 1, max: 6, width: 14 });
+  for (const [k, row] of rows.entries()) s.line(k + 1, 1, row);
+  return s;
+};
+const without = (col: number, rows: readonly (readonly XCell[])[]): XCell[][] => rows.map((row) => row.filter((_, k) => k !== col));
+const texts = (...all: readonly string[]): XCell[] => all.map((v) => ({ v }));
+async function said(now: XSheet, old: XSheet): Promise<string[]> {
+  const { text } = await runAo(["check", bookFile("Quay.xlsx", [now]), "--against", bookFile("Quay, as it was.xlsx", [old])], { PATH: "" });
+  return text.split("\n").filter((l) => l.startsWith("- "));
+}
+
+it("says nothing of an error that stood there under the sheet's old name, or in a column that moved", async () => {
+  const none = { v: { error: "#N/A" } } as const;
+  const rows: XCell[][] = [texts("Berth", "Side", "Fee"), [{ v: "Long pier" }, { v: "north" }, { v: 40 }], [{ v: "Slip" }, { v: "south" }, none], [{ v: "Old shed" }, { v: "south" }, { v: 25 }]];
+  expect(await said(sheet("Berths 2027", rows), sheet("Berths", rows))).toEqual([]);
+  expect(await said(sheet("Berths", without(1, rows)), sheet("Berths", rows))).toEqual([]);
+  const more = [...rows, [{ v: "New quay" }, { v: "west" }, none]];
+  expect(await said(sheet("Berths 2027", more), sheet("Berths", rows))).toEqual([expect.stringMatching(/^- sheet "Berths 2027", C5: shows #N\/A in place of a value/u)]);
+});
+
+it("knows a sheet of figures alone under its new name", async () => {
+  const rows = [3, 4, 5, 6].map((r) => [1, 2, 3].map((c) => ({ v: r * 10 + c })));
+  expect(await said(sheet("2027", rows), sheet("Sheet1", rows))).toEqual([]);
+});
+
+it("takes no typed figure for a formula's where the column of the formulas was taken out", async () => {
+  const total = (f: string, v: number): XCell => ({ f, v });
+  const rows: XCell[][] = [texts("Crew", "Number", "Lowest", "Highest"), [{ v: "Boats" }, total("SUM(B3:B4)", 9), { v: 21 }, { v: 35 }], [{ v: "Ferry" }, { v: 5 }, { v: 22 }, { v: 35 }], [{ v: "Pilot" }, { v: 4 }, { v: 21 }, { v: 30 }]];
+  expect(await said(sheet("Crews", without(1, rows)), sheet("Crews", rows))).toEqual([]);
+});
+
+it("takes no row for one that stands higher up now where two tables hold the same years and a column was taken out", async () => {
+  const years = [2020, 2021, 2022, 2023, 2024, 2025];
+  const upper = years.map((v, k): XCell[] => [{ v }, { f: "ROW()*3", v: (k + 2) * 3 }, { f: "ROW()*5", v: (k + 2) * 5 }, { f: "ROW()*7", v: (k + 2) * 7 }]);
+  const lower = years.map((v, k): XCell[] => [{ v }, { f: "ROW()*2", v: (k + 10) * 2 }]);
+  const rows = [texts("Year", "Boats", "Crew", "Fuel"), ...upper, [], texts("Year", "Passengers"), ...lower];
+  const ruled = (s: XSheet): XSheet => {
+    s.conditional.push({ sqref: "B10:B15", formula: "B10>25", dxf: "alert" });
+    return s;
+  };
+  expect((await said(ruled(sheet("Years", without(1, rows))), ruled(sheet("Years", rows)))).filter((l) => l.includes("rows moved"))).toEqual([]);
+});
+
+it("knows each row where a column and a row were taken out together", async () => {
+  const fields = ["Name", "Berth", "Length", "Keel depth", "Flag", "Engine", "Crew", "Port"];
+  const rows: XCell[][] = [texts("No.", "Field", "Kind", "Must"), [{ v: 1 }, ...texts(fields[0] ?? "", "text", "yes")]];
+  for (const [k, f] of fields.slice(1, -1).entries()) rows.push([{ f: `A${k + 2}+1`, v: k + 2 }, ...texts(f, "text", k % 2 === 0 ? "no" : "yes")]);
+  rows.push([{ v: 8 }, ...texts("Port", "text", "yes")]);
+  const now = without(2, rows.filter((_, k) => k !== 3)).map((row, k) => row.map((c) => (c.f === undefined ? c : { ...c, f: `A${k}+1` })));
+  expect((await said(sheet("Fields", now), sheet("Fields", rows))).filter((l) => l.includes("typed number"))).toEqual([]);
+});
+
+it("leaves a rule and the panes of a list that was sorted where they stand, and names a row put into it in that work alone", async () => {
+  const names = ["Oak", "Ash", "Elm", "Fir", "Yew", "Box", "Bay", "Gorse"];
+  const list = (all: readonly string[], bare = ""): XSheet => {
+    const s = new XSheet("Trees");
+    s.cols.push({ min: 1, max: 3, width: 14 });
+    s.line(1, 1, texts("Tree", "Planted", "Height"));
+    for (const [k, n] of all.entries()) s.line(k + 2, 1, [{ v: n }, { v: 46000 + n.length * 100 + n.charCodeAt(0), ...(n === bare ? {} : { s: { numFmt: "d mmm yyyy" } }) }, { v: n.charCodeAt(1) }]);
+    s.conditional.push({ sqref: "C2:C4", formula: "C2>105", dxf: "alert" });
+    s.freeze = { rows: 1, cols: 0 };
+    return s;
+  };
+  expect(await said(list(names.toSorted()), list(names))).toEqual([]);
+  expect(await said(list([...names, "Lime"].toSorted(), "Lime"), list(names))).toEqual([expect.stringMatching(/^- sheet "Trees", row 8: new in the list and not in the look of its other rows: B8 shows/u)]);
+});
+
+it("takes a list for sorted only where its rows left their order, not where some are alike or one was moved", async () => {
+  const tides = (all: readonly (readonly [string, number])[]): XSheet => {
+    const s = new XSheet("Tides");
+    s.cols.push({ min: 1, max: 3, width: 14 });
+    s.line(1, 1, texts("Tide", "Hours", "Of all"));
+    for (const [k, [tide, hours]] of all.entries()) s.line(k + 2, 1, [{ v: tide }, { v: hours }, { f: `B${k + 2}/24`, v: hours / 24 }]);
+    s.conditional.push({ sqref: "B6:B9", formula: "B6>7", dxf: "alert" });
+    return s;
+  };
+  const had = [["High", 6], ["Low", 6], ["High", 6], ["Low", 6], ["Slack", 1], ["Spring", 7], ["Neap", 5], ["Storm", 9], ["Ebb", 6], ["Flood", 6], ["Low", 6]] as const;
+  const left = [expect.stringContaining('rows moved and left the colour rule "light red fill, dark red font when B6>7" on B6:B9, whose rows are 7 to 10 now')];
+  expect(await said(tides([had[0], ["Turn", 2], ...had.slice(1)]), tides(had))).toEqual(left);
+  expect(await said(tides([had[10], ...had.slice(0, 10)]), tides(had))).toEqual(left);
+});

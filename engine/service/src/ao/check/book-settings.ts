@@ -150,7 +150,9 @@ function filterLeft([rows, cols]: readonly [Side, Side], s: SheetModel, to: Shee
 export function settingsLeft(x: Sheets): Finding[] {
   return [...x.now].flatMap(([s, to]): Finding[] => {
     if (s.kind !== "worksheet" || to.kind !== "worksheet") return [];
-    const rows: Side = { word: "row", now: x.rows(s).now, name: String };
+    const { now, resorted } = x.rows(s);
+    // The rows of a list that was sorted stand in one another's places.
+    const rows: Side = { word: "row", now: resorted ? new Map([...now.keys()].map((r) => [r, r])) : now, name: String };
     const cols: Side = { word: "column", now: x.cols(s).now, name: columnLetters };
     const left = [
       ...panesLeft([rows, cols], s, to),

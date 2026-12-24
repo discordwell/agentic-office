@@ -50,12 +50,13 @@ function isLike(sheet: SheetModel, row: number, like: readonly number[], [left, 
 }
 
 function putOn(was: WorkbookModel, old: SheetModel, sheet: SheetModel): PutRows[] {
-  const { now } = rowsNow(old, sheet);
-  const stood = new Set(now.values());
+  const { now, sorted } = rowsNow(old, sheet);
+  const put = new Map([...now, ...[...sorted].map(([row, from]) => [from, row] as const)]);
+  const stood = new Set(put.values());
   if (sheet.kind !== "worksheet" || sheet.cells.rowNumbers().every((r) => stood.has(r))) return [];
   return regionsOf(old, was).flatMap((r): PutRows[] => {
     if (r.source === "form") return [];
-    const own = Array.from({ length: r.data.last - r.data.first + 1 }, (_, k) => r.data.first + k).flatMap((row) => now.get(row) ?? []);
+    const own = Array.from({ length: r.data.last - r.data.first + 1 }, (_, k) => r.data.first + k).flatMap((row) => put.get(row) ?? []).toSorted((a, b) => a - b);
     const cols = [r.range.left, r.range.right] as const;
     if (own.length < LIKE) return [];
     const under = (row: number, like: readonly number[], where: PutRows["where"]): PutRows[] => {
@@ -63,7 +64,7 @@ function putOn(was: WorkbookModel, old: SheetModel, sheet: SheetModel): PutRows[
       while (!stood.has(last + 1) && isLike(sheet, last + 1, like, cols, where === "under total" ? UNDER_TOTAL : COLUMNS)) last++;
       return last === row ? [] : [{ sheet, first: row + 1, last, like, list: own, cols, where }];
     };
-    const total = r.totalRow === null ? undefined : now.get(r.totalRow);
+    const total = r.totalRow === null ? undefined : put.get(r.totalRow);
     return [
       ...own.flatMap((row, k) => under(row, k + 1 >= LIKE ? own.slice(k + 1 - LIKE, k + 1).toReversed() : own.slice(0, LIKE), k === own.length - 1 ? "end" : "within")),
       ...(total === undefined ? [] : under(total, own.slice(-LIKE).toReversed(), "under total")),

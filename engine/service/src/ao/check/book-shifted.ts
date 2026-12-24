@@ -18,9 +18,12 @@ export interface Sheets {
   readonly rows: (s: SheetModel) => RowMap;
   readonly cols: (s: SheetModel) => LineMap;
 }
-/** The cell of the new sheet that an old one's is, by its row and column. */
-export const cellNow = (x: Sheets, s: SheetModel, to: SheetModel, row: number, col: number): CellModel | undefined =>
-  to.cells.get(row, x.cols(s).now.get(col) ?? col);
+/** The cell of the new sheet that an old one's is, by its row and column; none of a column that was taken out, where the next one stands. */
+export function cellNow(x: Sheets, s: SheetModel, to: SheetModel, row: number, col: number): CellModel | undefined {
+  const { now, moved } = x.cols(s);
+  const is = now.get(col) ?? (moved ? undefined : col);
+  return is === undefined ? undefined : to.cells.get(row, is);
+}
 
 const textOf = (c: CellModel): string => (c.input.kind === "text" ? c.input.s : "");
 /** Whether a row still has one of the words it had, or never had any: the cells of another row are not these ones changed. */
@@ -81,10 +84,12 @@ interface Stands {
 /** Where the filled cells an old range read stand now, when the same range no longer holds them alone; null when it does. */
 function movedOut(x: Sheets, on: SheetModel, r: Area, totals = true): Stands | null {
   const [rows, across] = [x.rows(on), pushed(x, on)];
-  if (!x.now.has(on) || (!rows.moved && !across)) return null;
+  // In a list that was sorted a rule or a range goes with its place, and one cell that a formula reads with its row.
+  const moved = rows.moved && (!rows.resorted || (totals && r.top === r.bottom));
+  if (!x.now.has(on) || (!moved && !across)) return null;
   const numbers = r.top === r.bottom ? [r.top] : on.cells.rowNumbers().filter((n) => n >= r.top && n <= r.bottom);
   const read = numbers.flatMap((n) => on.cells.row(n).filter((c) => c.at.col >= r.left && c.at.col <= r.right));
-  const down = !rows.moved ? null : (standsNow([...new Set(read.map((c) => c.at.row))], rows.now, [r.top, r.bottom]) ?? (totals && r.top < r.bottom ? takesTotalIn(x, on, r) : null));
+  const down = !moved ? null : (standsNow([...new Set(read.map((c) => c.at.row))], rows.now, [r.top, r.bottom]) ?? (totals && r.top < r.bottom ? takesTotalIn(x, on, r) : null));
   const filled = across ? [...new Set(read.filter(isFilled).map((c) => c.at.col))].toSorted((a, b) => a - b) : [];
   const beside = standsNow(filled, x.cols(on).now, [r.left, r.right]);
   if (down === null && beside === null) return null;
@@ -96,7 +101,8 @@ interface Stuck {
   readonly cell: CellModel;
   readonly read: Area;
   readonly stands: Stands;
-  readonly on: string | null;
+  /** The sheet it reads, where that is another, as it was called and as it is now. */
+  readonly on: { readonly was: string; readonly is: string } | null;
 }
 
 /** The cells a reference names by themselves; null for a table's or a name's, which a formula reads wherever they are. */
@@ -142,7 +148,7 @@ function stuckIn(x: Sheets, s: SheetModel, to: SheetModel, where: Where): Stuck[
         const on = read === null ? undefined : byKey.get(read.sheet ?? s.key);
         if (read === null || on === undefined) continue;
         const stands = where(on, read.area);
-        if (stands !== null) return [{ cell, read: read.area, stands, on: on === s ? null : on.name }];
+        if (stands !== null) return [{ cell, read: read.area, stands, on: on === s ? null : { was: on.name, is: x.now.get(on)?.name ?? on.name } }];
       }
       return [];
     });
@@ -186,7 +192,7 @@ function chartsStuck(x: Sheets, s: SheetModel, to: SheetModel, read: (ref: strin
       const ref = values === null ? null : read(values);
       const stands = ref === null ? null : movedOut(x, ref.on, ref.area);
       if (ref !== null && stands !== null)
-        return [`${stands.moved} moved, and the chart${c.title === null ? "" : ` "${c.title}"`} draws ${a1(ref.area, ref.on.name)}, whose figures stand in ${a1(stands.at, ref.on.name)} now`];
+        return [`${stands.moved} moved, and the chart${c.title === null ? "" : ` "${c.title}"`} draws ${a1(ref.area, ref.on.name)}, whose figures stand in ${a1(stands.at, x.now.get(ref.on)?.name ?? ref.on.name)} now`];
     }
     return [];
   });
@@ -208,7 +214,7 @@ export function shiftedIn(x: Sheets, read: (ref: string) => { readonly on: Sheet
       {
         key: `shifted formulas ${s.name}`,
         at: `${at}, ${cellsSaid(stuck)}`,
-        seen: `${stuck.length === 1 ? "its formula reads" : "their formulas read"} other cells than before: ${first.stands.moved} moved and \`=${first.cell.formula?.stored ?? ""}\` stayed as it was, while what it read in ${a1(first.read, first.on)} stands in ${a1(first.stands.at, first.on)} now`,
+        seen: `${stuck.length === 1 ? "its formula reads" : "their formulas read"} other cells than before: ${first.stands.moved} moved and \`=${first.cell.formula?.stored ?? ""}\` stayed as it was, while what it read in ${a1(first.read, first.on?.was)} stands in ${a1(first.stands.at, first.on?.is)} now`,
         fix: `Make ${stuck.length === 1 ? "it read" : "each read"} the cells it read before`,
         rank: 1,
       },

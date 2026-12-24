@@ -10,7 +10,8 @@ import { unvalued } from "../xlsx/unvalued.ts";
 import { readsLost } from "./book-lost-sheets.ts";
 import { richValues } from "./book-parts.ts";
 import { cellNow, sameRow, type Sheets } from "./book-shifted.ts";
-import type { BookRead } from "./book-things.ts";
+import { colsNow, rowsNow } from "./book-rows.ts";
+import { sheetsNow, type BookRead } from "./book-things.ts";
 import { placeOf } from "./lines.ts";
 import { cut, listed, type Finding } from "./things.ts";
 
@@ -90,8 +91,8 @@ function unformatted(x: Sheets, now: WorkbookModel, was: SheetModel, s: SheetMod
     {
       key: `unformatted ${s.name}`,
       at: `sheet "${s.name}", ${inAreas(bare.map((p) => p.now))}`,
-      seen: `${one(first.now.at)} showed "${first.a}" and shows "${first.b}" now${bare.length > 1 ? `, and so do ${bare.length - 1} more cells that lost their number format` : ", as its number format is gone"}`,
-      fix: "Give them the number format they had",
+      seen: bare.length === 1 ? `it showed "${first.a}" and shows "${first.b}" now, as its number format is gone` : `${one(first.now.at)} showed "${first.a}" and shows "${first.b}" now, and so do ${bare.length - 1} more cells that lost their number format`,
+      fix: bare.length === 1 ? "Give it the number format it had" : "Give them the number format they had",
       rank: 1,
     },
   ];
@@ -161,19 +162,35 @@ const shows = (v: CellValue, c: CellModel | undefined, m: WorkbookModel): string
   return c === undefined ? "" : shownText({ ...c, cached: v }, m).shown;
 };
 
+/** What each sheet of the workbook was. */
+const oldSheets = (was: WorkbookModel | null, now: WorkbookModel): ReadonlyMap<SheetModel, SheetModel> => new Map(was === null ? [] : [...sheetsNow(was, now)].map(([old, s]) => [s, old] as const));
+const turned = (m: ReadonlyMap<number, number>): Map<number, number> => new Map([...m].map(([from, to]) => [to, from] as const));
+
 /**
- * Whether a formula came to an error in the old workbook too, or may have: the one at its address, or one that reads the
- * same cells from where it stands, showed one, or the same formula stood there with no value stored.
+ * Whether a cell came to an error in the old workbook too, or may have: the one at its address, the one it was before
+ * rows or columns moved, or one that reads the same cells from where it stands, showed one, or the same formula stood
+ * there with no value stored.
  */
-function erredBefore(was: WorkbookModel | null): (sheet: string, c: CellModel) => boolean {
-  const old = new Map((was?.sheets ?? []).map((s) => [s.name, s] as const));
-  const erred = new Set(
-    [...old].flatMap(([name, s]) => s.cells.rowNumbers().flatMap((r) => s.cells.row(r).flatMap((c) => (c.cached?.kind === "error" && c.formula !== null ? [`${name} ${c.formula.relative}`] : [])))),
-  );
-  return (sheet, c) => {
-    const there = old.get(sheet)?.cells.get(c.at.row, c.at.col);
-    const unsaid = there?.cached === null && there.formula !== null && there.formula.stored === c.formula?.stored;
-    return there?.cached?.kind === "error" || unsaid || (c.formula !== null && erred.has(`${sheet} ${c.formula.relative}`));
+function erredBefore(was: WorkbookModel | null, now: WorkbookModel): (s: SheetModel, c: CellModel) => boolean {
+  const from = oldSheets(was, now);
+  const known = new Map<SheetModel, (c: CellModel) => boolean>();
+  const on = (s: SheetModel): ((c: CellModel) => boolean) => {
+    const old = from.get(s);
+    if (old === undefined) return () => false;
+    const erred = new Set(old.cells.rowNumbers().flatMap((r) => old.cells.row(r).flatMap((c) => (c.cached?.kind === "error" && c.formula !== null ? [c.formula.relative] : []))));
+    const lines = rowsNow(old, s);
+    const [rows, cols] = [turned(lines.now), turned(colsNow(old, s, lines).now)];
+    const stood = (there: CellModel | undefined, c: CellModel): boolean =>
+      there?.cached?.kind === "error" || (there?.cached === null && there.formula !== null && there.formula.stored === c.formula?.stored);
+    return (c) => {
+      const [row, col] = [rows.get(c.at.row), cols.get(c.at.col)];
+      return stood(old.cells.get(c.at.row, c.at.col), c) || (c.formula !== null && erred.has(c.formula.relative)) || (row !== undefined && col !== undefined && stood(old.cells.get(row, col), c));
+    };
+  };
+  return (s, c) => {
+    const is = known.get(s) ?? on(s);
+    known.set(s, is);
+    return is(c);
   };
 }
 
@@ -183,12 +200,12 @@ function erredBefore(was: WorkbookModel | null): (sheet: string, c: CellModel) =
  * programs that do not know it.
  */
 export function newErrors(was: WorkbookModel | null, { doc, model: now }: BookRead): { readonly sheet: SheetModel; readonly cell: CellModel; readonly error: string }[] {
-  const [before, lost, rich] = [erredBefore(was), readsLost(now), richValues(doc)];
+  const [before, lost, rich] = [erredBefore(was, now), readsLost(now), richValues(doc)];
   const shownElse = (c: CellModel): boolean => c.vm !== null && (rich.get(c.vm)?.kind ?? "_error") !== "_error";
   return now.sheets.flatMap((sheet) =>
     sheet.cells.rowNumbers().flatMap((r) =>
       sheet.cells.row(r).flatMap((cell) =>
-        cell.cached?.kind === "error" && !shownElse(cell) && !isGap(cell, cell.cached.e) && !before(sheet.name, cell) && !lost(cell) ? [{ sheet, cell, error: cell.cached.e }] : [],
+        cell.cached?.kind === "error" && !shownElse(cell) && !isGap(cell, cell.cached.e) && !before(sheet, cell) && !lost(cell) ? [{ sheet, cell, error: cell.cached.e }] : [],
       ),
     ),
   );
@@ -200,13 +217,14 @@ const isCrumb = ({ was, now }: Worked): boolean => was?.kind === "number" && now
 
 /** Formulas whose stored value is not what they come to since what they read changed, and those that come to an error now. */
 export function staleFindings(was: WorkbookModel | null, now: WorkbookModel, worked: readonly Worked[]): Finding[] {
-  const [before, lost] = [erredBefore(was), readsLost(now)];
-  const nameOf = (w: Worked): string => now.sheets.find((s) => s.key === w.at.sheet)?.name ?? "";
+  const [before, lost] = [erredBefore(was, now), readsLost(now)];
+  const sheetOf = (w: Worked): SheetModel | undefined => now.sheets.find((s) => s.key === w.at.sheet);
+  const nameOf = (w: Worked): string => sheetOf(w)?.name ?? "";
   const stood = (w: Worked): boolean => {
-    const c = cellOf(w);
-    return c !== undefined && before(nameOf(w), c);
+    const [s, c] = [sheetOf(w), cellOf(w)];
+    return s !== undefined && c !== undefined && before(s, c);
   };
-  const cellOf = (w: Worked): CellModel | undefined => now.sheets.find((s) => s.key === w.at.sheet)?.cells.get(w.at.row, w.at.col);
+  const cellOf = (w: Worked): CellModel | undefined => sheetOf(w)?.cells.get(w.at.row, w.at.col);
   const place = (w: Worked): string => `${nameOf(w)}!${one(w.at)}`;
   const cause = worked.some((w) => lost(cellOf(w)));
   const ofIt = (w: Worked): boolean => cause && w.now.kind === "error" && w.now.e === "#REF!" && cellOf(w)?.formula?.stored.includes("#REF!") !== true;
@@ -214,8 +232,10 @@ export function staleFindings(was: WorkbookModel | null, now: WorkbookModel, wor
   const stale = worked.filter((w) => w.was !== null && w.now.kind !== "error" && !isCrumb(w));
   const [bad] = errors;
   const [old] = stale;
+  const from = oldSheets(was, now);
   const asBefore = errors.every((w) => {
-    const [then, c] = [was?.sheets.find((s) => s.name === nameOf(w))?.cells.get(w.at.row, w.at.col)?.formula, cellOf(w)?.formula];
+    const s = sheetOf(w);
+    const [then, c] = [s === undefined ? null : from.get(s)?.cells.get(w.at.row, w.at.col)?.formula, cellOf(w)?.formula];
     return then != null && then.stored === c?.stored;
   });
   return [

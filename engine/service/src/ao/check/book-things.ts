@@ -227,7 +227,7 @@ export function bookHolding({ doc, model }: BookRead, nameOf: (s: SheetModel) =>
   };
 }
 
-/** Which sheet of the new workbook each of the old one is: by its name, else by its words where they stood, else by its words where rows or columns were put in. */
+/** Which sheet of the new workbook each of the old one is: by its name, else by its words where they stood, else by its words where rows or columns were put in, else by its figures. */
 export function sheetsNow(was: WorkbookModel, now: WorkbookModel): ReadonlyMap<SheetModel, SheetModel> {
   const out = new Map<SheetModel, SheetModel>();
   const free = new Set(now.sheets);
@@ -243,6 +243,7 @@ export function sheetsNow(was: WorkbookModel, now: WorkbookModel): ReadonlyMap<S
   pair((s, x) => s.name === x.name);
   pair((s, x) => alikeSheets(s, x));
   pair(sameWords);
+  pair((s, x) => sameFigures(s, x, 1));
   return out;
 }
 
@@ -281,12 +282,21 @@ const heldAt = (s: SheetModel, { at }: CellModel): string | null => {
 /** Figures and formulas from which a sheet is known again by those that stand where they stood, as in another language. */
 const FIGURES = 10;
 
+const cellsHeld = (s: SheetModel): CellModel[] => s.cells.rowNumbers().flatMap((r) => [...s.cells.row(r)]).filter((c) => heldIn(c) !== "");
+
+/** Whether half the figures and formulas of `s` stand in `x`, in the same cells; `few`: of a sheet that holds nothing else, as few as these do. */
+function sameFigures(s: SheetModel, x: SheetModel, few = FIGURES): boolean {
+  const cells = cellsHeld(s);
+  const figures = cells.filter((c) => textOf(c) === "" || c.formula !== null);
+  const enough = figures.length >= FIGURES || (figures.length >= few && figures.length === cells.length);
+  return enough && figures.filter((c) => heldAt(x, c) === heldIn(c)).length >= figures.length * HALF;
+}
+
 /** Whether half of what `s` holds stands in `x` too: its figures in the same cells, or, under its own name, its words in any. */
 function keptAs(s: SheetModel, x: SheetModel): boolean {
-  const cells = s.cells.rowNumbers().flatMap((r) => [...s.cells.row(r)]).filter((c) => heldIn(c) !== "");
+  const cells = cellsHeld(s);
   if (cells.length === 0) return false;
-  const figures = cells.filter((c) => textOf(c) === "" || c.formula !== null);
-  if (figures.length >= FIGURES && figures.filter((c) => heldAt(x, c) === heldIn(c)).length >= figures.length * HALF) return true;
+  if (sameFigures(s, x)) return true;
   if (s.name !== x.name) return alikeSheets(s, x);
   const words = [...new Set(cells.map((c) => norm(textOf(c))).filter((t) => t !== ""))];
   const there = new Set(x.cells.rowNumbers().flatMap((r) => x.cells.row(r).map((c) => norm(textOf(c)))));
