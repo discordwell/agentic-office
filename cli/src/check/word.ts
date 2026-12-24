@@ -18,6 +18,7 @@ import { flatEquationFindings } from "./word-flat-equations.ts";
 import { wordPages } from "./word-laid.ts";
 import { gridFindings } from "./word-grid.ts";
 import { languageFindings } from "./word-language.ts";
+import { lettersRunOn } from "./word-letters.ts";
 import { lostDois } from "./word-lost-dois.ts";
 import { markFindings } from "./word-marks.ts";
 import { markupFindings } from "./word-markup.ts";
@@ -59,7 +60,7 @@ const FINDERS: readonly Finder<WordLook>[] = [
   wordsSigned,
   ({ was, now }) => (was === null ? [] : untitled(was, now)),
   (at) => fresh(at, headAgain),
- 
+  lettersRunOn,
   ({ was, now }) => labelGone("docx", was, now),
 ];
 
