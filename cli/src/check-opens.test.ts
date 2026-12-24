@@ -56,6 +56,17 @@ it("names a deck's link that leads to no part, and not one to the next slide, wh
   expect(await linked("rId77")).toEqual([expect.stringMatching(/^- slide 1 "Crates by yard": the link on "On to the prices" leads nowhere/u)]);
 });
 
+it("says nothing of a picture that a theme offers for fills and that openpyxl left out of the file", async () => {
+  const file = written("Crates.pptx", smallDeck("Crates", [{ layout: "Title Only", pieces: [titleOf("Crates by yard")] }]));
+  const theme = "/ppt/theme/theme1.xml" as PartName;
+  const offered = '<a:blipFill xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><a:blip r:embed="rId77"/><a:stretch/></a:blipFill></a:bgFillStyleLst>';
+  const text = deckPart(file, theme).replace(/<a:(solidFill|gradFill)(?:(?!<a:\1\b).)*<\/a:\1>\s*<\/a:bgFillStyleLst>/su, offered);
+  expect(text).toContain(offered);
+  const r = replaceParts(packageOf(file), [{ part: theme, text }]);
+  if (!r.ok) throw new Error(r.refusal.detail);
+  expect(await checked(written("Offered.pptx", savePackage(r.doc)))).toEqual([]);
+});
+
 it("names a Word file's link of no address, for which Word does not open it, before a picture that is not in it", async () => {
   const RELS = 'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"';
   const picture = `<w:p><w:r><w:drawing><wp:inline xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"><wp:extent cx="914400" cy="914400"/><wp:docPr id="7" name="Slipway"/><a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:nvPicPr><pic:cNvPr id="7" name="Slipway"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="rId77" ${RELS}/></pic:blipFill><pic:spPr/></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>`;

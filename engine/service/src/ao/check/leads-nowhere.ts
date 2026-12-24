@@ -43,6 +43,12 @@ const QUOTED = 32;
 const tagOf = (t: XmlTokens, i: number): string => localName(tagName(t, i));
 const quoted = (words: string): string => (words.trim() === "" ? "" : `"${cut(words, QUOTED)}"`);
 
+/** Whether it stands in the fills that a theme offers, which show only where a shape takes one of them; openpyxl leaves a theme's pictures out. */
+function isOffered(t: XmlTokens, i: number): boolean {
+  for (let k = i; k >= 0; k = t.parent[k] ?? -1) if (tagOf(t, k) === "fmtScheme") return true;
+  return false;
+}
+
 /** The piece of a slide, a sheet or a page that holds the element; null for one in no piece, as a background. */
 function pieceOf(t: XmlTokens, i: number): number | null {
   for (let k = i; k >= 0; k = t.parent[k] ?? -1) if (FRAMES.has(tagOf(t, k))) return k;
@@ -67,7 +73,7 @@ function linked(t: XmlTokens, i: number): string {
 
 function lostAt(t: XmlTokens, i: number): Pick<Lost, "kind" | "name"> | null {
   const kind = BY_TAG.get(tagOf(t, i));
-  if (kind === undefined || tagOf(t, t.parent[i] ?? i) === "buBlip") return null;
+  if (kind === undefined || tagOf(t, t.parent[i] ?? i) === "buBlip" || (kind === "picture" && isOffered(t, i))) return null;
   if (kind === "link") return BY_ITSELF.test(attribute(t, i, "action") ?? "") ? null : { kind, name: linked(t, i) };
   return { kind, name: quoted(kind === "sheet" ? (attribute(t, i, "name") ?? "") : pieceName(t, i)) };
 }
