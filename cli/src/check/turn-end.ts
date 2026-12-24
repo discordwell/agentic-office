@@ -33,9 +33,12 @@ export class TurnEnd {
   readonly forAll: boolean;
   /** Whether it came to its end: then nothing holds it, and what is found waits. */
   readonly isOver: boolean;
+  /** Where the session's record lies; null where nothing says it. */
+  readonly record: string | null;
   readonly #waiting: Waiting[] = [];
 
-  constructor(model: string | null = null, isOver = false) {
+  constructor(model: string | null = null, isOver = false, record: string | null = null) {
+    this.record = record;
     this.forAll = !isOver && (model === null || /haiku/iu.test(model));
     this.isOver = isOver;
   }
@@ -107,6 +110,19 @@ export function modelIn(path: string): string | null {
     // No record to read.
   }
   return null;
+}
+
+const TextSchema = z.object({ type: z.literal("assistant"), message: z.object({ content: z.array(z.object({ type: z.string(), text: z.string().optional() })) }) });
+/** What the session whose record lies at `path` has told the person, one text after another; "" where nothing can be read. */
+export function toldIn(path: string): string {
+  try {
+    return tailOf(path).split("\n").flatMap((line) => {
+      const read = line.includes('"assistant"') ? TextSchema.safeParse(asJson(line)) : null;
+      return read?.success === true ? read.data.message.content.flatMap((c) => (c.type === "text" ? [c.text ?? ""] : [])) : [];
+    }).join("\n");
+  } catch {
+    return "";
+  }
 }
 
 export function asJson(line: string): unknown {

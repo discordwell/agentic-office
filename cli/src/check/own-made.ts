@@ -2,7 +2,8 @@
 // it anew: a sheet put in at one request and struck at the next, a note of its own said otherwise. So the folder of its
 // copies keeps each document as the session found it, in found/, or a line in `made` for one it made from nothing. What
 // the person changed since then is theirs, whoever made it: for two turns since-turn.ts looks after it, and then their
-// version stands in found/ (plugin/hooks/since.sh).
+// version stands in found/ (plugin/hooks/since.sh). A whole sheet that the session told the person of is another matter:
+// they count on it, and one that goes with no word of theirs or of the answer is a loss.
 import { appendFileSync, copyFileSync, existsSync, linkSync, mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { versionAt } from "@agentic-office/host/door";
@@ -10,6 +11,7 @@ import { saysGone, signedIn, type Finding } from "@agentic-office/service/ao/che
 import type { Limit } from "../limit.ts";
 import { lessPutIn } from "./by-hand.ts";
 import { linesIn, type Copy } from "./copy-of.ts";
+import { askedIn } from "./left-beside.ts";
 
 const foundAt = (dir: string, file: string): string => join(dir, "found", file);
 const isMade = (dir: string, file: string): boolean => linesIn(join(dir, "made")).includes(file);
@@ -33,8 +35,28 @@ export function keepFound(dir: string, file: string, from: readonly Copy[]): voi
 /** Whether a finding is of something that was there and is not, or says something else now. */
 const isOfWhatWas = (f: Finding): boolean => saysGone(f) || signedIn(f) !== null;
 
-/** What was found of a document against `was`, its copy, less what is gone or worded anew that the session had made. */
-export async function lessOwn(found: readonly Finding[], { dir, file, was }: { readonly dir: string; readonly file: string; readonly was: string }, env: NodeJS.ProcessEnv, limit: Limit): Promise<readonly Finding[]> {
+/** What a request says that has something taken out, put together or done anew. */
+const TAKES_OUT = /\b(?:remov|delet|drop|scrap|discard|replac|merg|combin|instead\b|without\b|undo\b|rather than\b|start (?:again|over|afresh)|get rid|one sheet|(?:tak|leav|cut|strik)\w* (?:\S+ ){0,6}out\b|(?:don['’]t|do not|no longer) (?:need|want))/iu;
+/** Whether what was told the person names a sheet: "the Summary sheet", "a new tab, Summary", "**Summary**". */
+function namesSheet(told: string, name: string): boolean {
+  const it = name.trim().replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
+  return new RegExp(`(?<![\\p{L}\\p{N}])(?:${it}["”'’*\`]{0,3} (?:work)?(?:sheet|tab)s?\\b|(?:sheet|tab)s?\\b[^.\\n]{0,20}(?<![\\p{L}\\p{N}])${it}(?![\\p{L}\\p{N}]))|(?:\\*\\*|["“\`])${it}(?:\\*\\*|["”\`])`, "iu").test(told);
+}
+/** Whether a finding is of whole sheets that the person was told of by their names, and that no request takes out: they
+ *  count on them, whoever made them. */
+const isCountedOn = ({ gone = [] }: Finding, dir: string, told: () => string): boolean =>
+  gone.length > 0 && gone.every((t) => t.kind === "sheet" && namesSheet(told(), t.same)) && !TAKES_OUT.test(askedIn(dir));
+
+/** What was found of a document against `was`, its copy, less what is gone or worded anew that the session had made.
+ *  `told`: what the session has told the person so far, with the answer it would end on. */
+export async function lessOwn(all: readonly Finding[], { dir, file, was }: { readonly dir: string; readonly file: string; readonly was: string }, told: () => string, env: NodeJS.ProcessEnv, limit: Limit): Promise<readonly Finding[]> {
+  const kept = new Set(all.filter((f) => isCountedOn(f, dir, told)));
+  const found = all.filter((f) => !kept.has(f));
+  const less = await lessMade(found, { dir, file, was }, env, limit);
+  return all.filter((f) => kept.has(f) || less.includes(f));
+}
+
+async function lessMade(found: readonly Finding[], { dir, file, was }: { readonly dir: string; readonly file: string; readonly was: string }, env: NodeJS.ProcessEnv, limit: Limit): Promise<readonly Finding[]> {
   if (!found.some(isOfWhatWas)) return found;
   const at = foundAt(dir, file);
   if (!existsSync(at)) return isMade(dir, file) ? found.filter((f) => !isOfWhatWas(f)) : found;

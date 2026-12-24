@@ -534,6 +534,36 @@ describe("what the work itself made at an earlier request", () => {
     expect(turn(["North"]).text).toContain('sheet "Damp": the person changed this');
   }, SLOW);
 
+  it("is said to be gone where it is a whole sheet that an answer named, and no request or answer takes it out", () => {
+    const [from, book, record] = [join(work, "Kilns.xlsx"), join(work, "Kilns, reckoned.xlsx"), join(root, "record.jsonl")];
+    const save = (to: string, ...names: readonly string[]): void => {
+      const made = names.map((name) => {
+        const s = new XSheet(name);
+        for (let r = 1; r < 6; r++) s.line(r, 1, [{ v: `${name.slice(0, 5)} ${r}` }, { v: name.length * 100 + r }]);
+        return s;
+      });
+      copyFileSync(bookFile("Kilns.xlsx", made), to);
+    };
+    const answers: string[] = [];
+    const turn = (prompt: string, reply: string, ...names: readonly string[]): Ran => {
+      expect(request(prompt).text).not.toContain("start.sh");
+      save(book, ...names);
+      const ended = hook("stop.sh", { hook_event_name: "Stop", stop_hook_active: false, last_assistant_message: reply, transcript_path: record });
+      answers.push(JSON.stringify({ type: "assistant", isSidechain: false, message: { model: "a-small-haiku", content: [{ type: "text", text: reply }] } }));
+      writeFileSync(record, `${answers.join("\n")}\n`);
+      return ended;
+    };
+    const gone = '- the workbook: the sheet "Loads" is gone.';
+    save(from, "Kilns");
+    writeFileSync(record, "");
+    const first = "The new **Loads** sheet has the loads of each kiln.";
+    expect(turn("Reckon the loads in a new file.", first, "Kilns", "Loads")).toEqual(QUIET);
+    expect(turn("And the firings by month.", "I've added the sheet Firings; nothing else of the file is changed.", "Kilns", "Firings").text).toContain(gone);
+    expect(turn("Put the loads back.", first, "Kilns", "Firings", "Loads")).toEqual(QUIET);
+    expect(turn("And the ash by week.", "The ash is in.", "Kilns", "Loads", "Ash").text).toContain('- the workbook: the sheet "Firings" is gone.');
+    expect(turn("Take the loads out again.", "Done.", "Kilns", "Ash")).toEqual(QUIET);
+  }, SLOW);
+
   it("may be worded anew or left out of a new version, a note of its own as well as one in a file it made, but not what the person wrote", () => {
     const [book, made] = [join(work, "Kilns.xlsx"), join(work, "Glazes.xlsx")];
     const save = (to: string, ...notes: readonly string[]): void => {

@@ -92,7 +92,7 @@ async function endingIn(): Promise<Ending> {
   process.stdin.off("data", read).pause();
   try {
     const { last_assistant_message: reply = "", transcript_path: record } = TurnSchema.parse(JSON.parse(Buffer.concat(got).toString("utf8")));
-    return { reply, turn: new TurnEnd(record === undefined ? null : modelIn(record)), record: record ?? null };
+    return { reply, turn: new TurnEnd(record === undefined ? null : modelIn(record), false, record ?? null), record: record ?? null };
   } catch {
     return unsaid;
   }

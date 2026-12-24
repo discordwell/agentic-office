@@ -23,10 +23,10 @@ import { keepFound, lessOwn } from "./own-made.ts";
 import { askedIn, leftBeside } from "./left-beside.ts";
 import { Reader } from "./made-from.ts";
 import { notesLeftOut } from "./notes-left-out.ts";
-import { PARTS, UNDRAWN, type Done } from "./parts.ts";
+import { once, PARTS, UNDRAWN, type Done } from "./parts.ts";
 import { findingLines } from "./say.ts";
 import type { Lost } from "./since-turn.ts";
-import { isSure, TurnEnd } from "./turn-end.ts";
+import { isSure, toldIn, TurnEnd } from "./turn-end.ts";
 
 /** What the check may take of a turn's end, in seconds: a document, where AO_LIMIT_S sets nothing, and all of them, inside
  *  the 120 that plugin/hooks/hooks.json gives the hook; and the documents looked at. */
@@ -90,7 +90,7 @@ function unusual({ done, missed }: Parts, like: readonly Parts[]): Parts {
 }
 
 /** `dir`: the session's folder of copies, `kept` in it; `env`: with the session's id, by which ao check finds the copies of a joined document's own. */
-async function lookedAt(file: string, dir: string, kept: ReadonlyMap<string, string>, nameOf: (file: string) => string, reader: Reader, env: NodeJS.ProcessEnv, turn: Limit): Promise<Looked> {
+async function lookedAt(file: string, dir: string, kept: ReadonlyMap<string, string>, nameOf: (file: string) => string, reader: Reader, env: NodeJS.ProcessEnv, turn: Limit, told: () => string): Promise<Looked> {
   const from = await copiesIn(kept, file, reader);
   keepFound(dir, file, from);
   const limit = oneOf(turn, env);
@@ -107,7 +107,7 @@ async function lookedAt(file: string, dir: string, kept: ReadonlyMap<string, str
   const all = foundIn(done);
   const ofOne = first === undefined || from.length > 1 ? null : first;
   // A new file made from a document is held against that document, and what the session itself had put in there is no loss either.
-  const found = ofOne === null ? all : await lessOwn(ofOne.was === file ? all : againstSource(all), { dir, file: ofOne.was, was: ofOne.path }, env, limit);
+  const found = ofOne === null ? all : await lessOwn(ofOne.was === file ? all : againstSource(all), { dir, file: ofOne.was, was: ofOne.path }, told, env, limit);
   return { found: [...found, ...(await earlierMarkup(file, from, kept, nameOf, reader)), ...broughtSlides(file, from, kept, nameOf), ...droppedChanges(file, kept, nameOf), ...(await notesLeftOut(file, from, kept, nameOf, reader))], missed: missed.map((k) => namesOf(file)[k] ?? ""), olds };
 }
 
@@ -149,6 +149,7 @@ export async function copiesDue(id: string, reply: string, nameOf: (file: string
   const rest: string[] = [];
   const asked = askedIn(dir);
   const own = { ...env, CLAUDE_CODE_SESSION_ID: id };
+  const saidOf = once(() => `${end.record === null ? "" : toldIn(end.record)}\n${reply}`);
   for (let i = 0; i < files.length; i += TOGETHER) {
     const looked = files.slice(i, i + TOGETHER).map(async (file): Promise<string[]> => {
       const said = had[file]?.at === at ? had[file].said : [];
@@ -160,7 +161,7 @@ export async function copiesDue(id: string, reply: string, nameOf: (file: string
         return [];
       }
       // A check that fails says so once, and is not tried again on the same bytes.
-      const looked = await lookedAt(file, dir, kept, nameOf, reader, own, turn).catch((): Looked => ({ found: [], missed: namesOf(file), olds: [] }));
+      const looked = await lookedAt(file, dir, kept, nameOf, reader, own, turn, saidOf).catch((): Looked => ({ found: [], missed: namesOf(file), olds: [] }));
       const { missed, olds } = looked;
       const found = lessTold(looked.found, told.get(file) ?? new Set()).filter((f) => !isGivenIn(asked, f));
       const fresh = found.filter((f) => !said.includes(f.key) && !lines.includes(wordsOf(f)) && !isTold(f, reply));
