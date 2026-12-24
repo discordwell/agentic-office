@@ -1,5 +1,5 @@
-// ao check on what a script draws on a PDF's page: lines that run through its own new words, and a sum whose minus the
-// font did not have.
+// ao check on what a script draws on a PDF's page: lines that run through its own new words, or from a new note
+// through the page's, and a sum whose minus the font did not have.
 import { afterEach, expect, it } from "vitest";
 import { runAo } from "./cli.ts";
 import { words } from "./testing/drawn-pdf.ts";
@@ -32,6 +32,18 @@ it("names new words that a new line runs through, and none that it stops at, str
   expect(await findings(NOTE, "q 1 0 0 RG 90 492 m 110 410 l S Q")).toEqual([]);
   expect(await findings("q 1 0 0 RG 90 740 m 160 650 l S Q")).toEqual([]);
   expect(await findings(LEADER, "q 1 g 60 380 300 30 re f Q", NOTE)).toEqual([]);
+});
+
+it("names the page's own words that a new note's leader runs through, and none under a line that leads from no note", async () => {
+  // The title stands from 72 across and 100 down: its baseline is 692 up the page.
+  const box = "q 1 1 0.8 rg 66 376 200 22 re f Q";
+  const leader = "q 1 0 0 RG 100 398 m 110 740 l S Q";
+  expect(await findings(box, NOTE, leader)).toEqual([
+    '- page 1: new lines run through the page\'s own words "Plan of the lower boat house". Set each note beside what it speaks of, or lead its line round the words.',
+  ]);
+  expect(await findings(box, NOTE, "q 1 0 0 RG 100 398 m 110 680 l S Q")).toEqual([]);
+  expect(await findings(box, NOTE, "q 1 0 0 RG 90 740 m 160 650 l S Q")).toEqual([]);
+  expect(await findings(box, NOTE, "q 1 0 0 RG 100 398 m 300 420 l 110 740 l S Q")).toEqual([expect.stringContaining("own words")]);
 });
 
 it("names a sum that shows a dot for its minus, and no product", async () => {

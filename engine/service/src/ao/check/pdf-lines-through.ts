@@ -1,10 +1,11 @@
-// Lines a change drew on a PDF's page straight through words it put there: the leaders of notes set apart from what
-// they speak of, one through the words of another. A line through words that stood there before may strike them out.
+// Lines a change drew on a PDF's page straight through words: the leaders of notes set apart from what they speak of, one
+// through the words of another, or through the page's own. A line through old words that leads from no note may strike them
+// out.
 import { point, walkContent } from "../../core/pdf/content/walk.ts";
 import { contentStreams } from "../../core/pdf/read/pages.ts";
 import { pageTree, toDisplayPoint, type PageModel, type PageNode, type TextLine } from "../../core/pdf/read/index.ts";
 import type { ObjectDoc } from "../../core/pdf/objects/index.ts";
-import { pagesNow, type PdfRead } from "./pdf-things.ts";
+import { pagesNow, shownOf, type PdfRead } from "./pdf-things.ts";
 
 interface Point {
   readonly x: number;
@@ -72,27 +73,50 @@ export interface Crossed {
   readonly page: PageModel;
   /** The new words a new line runs through. */
   readonly words: readonly string[];
+  /** The words that stood there before which a new note's leader runs through. */
+  readonly stood: readonly string[];
 }
 
-/** The pages of `now` with new lines through new words, each with those words. */
+/** A leader begins this near the edge of its note's box, in points. */
+const AT_EDGE = 2;
+
+type Box = NonNullable<Drawn["fill"]>;
+const inside = (p: Point, b: Box, by = 0): boolean => p.x > b.x0 - by && p.x < b.x1 + by && p.y > b.top - by && p.y < b.bottom + by;
+const middle = ({ rect: r }: TextLine): Point => ({ x: (r.x0 + r.x1) / 2, y: (r.top + r.bottom) / 2 });
+
+/** The pages of `now` with new lines through new words, or with a new note's leader through old ones, each with those words. */
 export function linesThrough(was: PdfRead, now: PdfRead): Crossed[] {
   const olds = new Map([...pagesNow(was.model, now.model).to].map(([o, n]) => [n, o] as const));
   const [before, after] = [pageTree(was.doc), pageTree(now.doc)];
   return now.model.pages.flatMap((page, i): Crossed[] => {
     const old = olds.get(page);
     const had = new Set(old?.lines.map((l) => l.text));
-    const fresh = page.lines.filter((l) => l.dir === 0 && !l.invisible && l.aslant !== true && !had.has(l.text));
+    const fresh = page.lines.filter((l) => !l.invisible && !had.has(l.text));
     const [node, first] = [after[i], old === undefined ? undefined : before[was.model.pages.indexOf(old)]];
     if (node === undefined || first === undefined || fresh.length === 0) return [];
     const drawn = drawnOn(now.doc, node);
     const theirs = new Set(drawnOn(was.doc, first).flatMap((d) => d.line.map(told)));
-    const hidden = (at: Point, k: number): boolean => drawn.slice(k + 1).some(({ fill }) => fill !== null && at.x > fill.x0 && at.x < fill.x1 && at.y > fill.top && at.y < fill.bottom);
-    const crossed = fresh.filter((l) =>
-      drawn.some(({ line }, k) => line.some((s) => {
-        const at = theirs.has(told(s)) ? null : through(s, l);
+    const news = drawn.flatMap(({ line }, k) => {
+      const of = line.filter((s) => !theirs.has(told(s)));
+      return of.length === 0 ? [] : [{ of, k }];
+    });
+    const notes = drawn.flatMap(({ fill }) => (fill !== null && fresh.some((l) => inside(middle(l), fill)) ? [fill] : []));
+    /** From the edge of a new note's box to somewhere outside it. */
+    const leads = (of: Drawn["line"]): boolean => {
+      const ends = [of[0]?.[0], of.at(-1)?.[1]].filter((p) => p !== undefined);
+      return notes.some((b) => ends.some((p) => inside(p, b, AT_EDGE)) && ends.some((p) => !inside(p, b, AT_EDGE)));
+    };
+    const hidden = (at: Point, k: number): boolean => drawn.slice(k + 1).some(({ fill }) => fill !== null && inside(at, fill));
+    const crossed = (lines: readonly TextLine[], by: typeof news): string[] => {
+      const level = lines.filter((l) => l.dir === 0 && l.aslant !== true && shownOf(l).trim() !== "");
+      const meets = (l: TextLine): boolean => by.some(({ of, k }) => of.some((s) => {
+        const at = through(s, l);
         return at !== null && !hidden(at, k);
-      })),
-    );
-    return crossed.length === 0 ? [] : [{ page, words: crossed.map((l) => l.text) }];
+      }));
+      return level.filter(meets).map((l) => l.text);
+    };
+    const words = crossed(fresh, news);
+    const stood = crossed(page.lines.filter((l) => had.has(l.text)), news.filter(({ of }) => leads(of)));
+    return words.length + stood.length === 0 ? [] : [{ page, words, stood }];
   });
 }
