@@ -12,7 +12,7 @@ const text = (title: string, ...lines: string[]): GSlide => ({ layout: "Title an
 const table = (rows: string[][]): GSlide => slide("Stores", { kind: "table", name: "Stores table", box: box(1, 2, 11, 0.4 * rows.length), rows });
 const deck = (...slides: GSlide[]): Uint8Array => smallDeck("Ferry", slides);
 const FARES = text("Fares", "Adults pay 4.00 and children go free");
-const FIX = "Write those that the request or the file gives, make none up, and name the rest in your reply.";
+const FIX = "Write those that the request or the file gives, make none up, leave the rest as they stand, and name them in your reply.";
 
 describe("ao check on words that hold the place of others", () => {
   it("names a program's prompt written as text, with an old deck and without", async () => {

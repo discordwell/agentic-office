@@ -31,7 +31,7 @@ async function letter(typed: readonly string[], had: readonly string[] = []) {
 async function handed(file: string): Promise<string[]> {
   return (await ao("close", file)).text.split("\n").filter((l) => l.startsWith("- "));
 }
-const SEEN = "for the real words. Write those that the request or the file gives, make none up, and name the rest in your reply.";
+const SEEN = "for the real words. Write those that the request or the file gives, make none up, leave the rest as they stand, and name them in your reply.";
 
 const OPEN = "for what is not known yet. Write it only if the request or the file gives it; else leave it as it stands and name it in your reply. Never make one up.";
 

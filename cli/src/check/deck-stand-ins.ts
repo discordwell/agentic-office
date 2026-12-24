@@ -80,7 +80,7 @@ export function standIns(look: DeckLook): Finding[] {
     {
       ...{ key: first.key, at: slidesOf(left), rank: 2 },
       seen: `${some(words)} still ${words.length === 1 ? "stands" : "stand"} there for the real words`,
-      fix: "Write those that the request or the file gives, make none up, and name the rest in your reply",
+      fix: "Write those that the request or the file gives, make none up, leave the rest as they stand, and name them in your reply",
     },
   ];
 }

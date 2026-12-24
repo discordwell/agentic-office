@@ -268,7 +268,7 @@ const eachQuoted = (texts: readonly string[]): string => listed(texts.map((t) =>
 function leftOver(all: readonly StandIn[]): Untrue {
   const texts = [...new Set(all.map((s) => s.text))];
   const seen = `${eachQuoted(texts)} still ${texts.length === 1 ? "stands" : "stand"} there for the real words`;
-  const fix = "Write those that the request or the file gives, make none up, and name the rest in your reply";
+  const fix = "Write those that the request or the file gives, make none up, leave the rest as they stand, and name them in your reply";
   return { key: "stand-ins", at: standsIn(all), seen, fix, rank: 2, line: "" };
 }
 
