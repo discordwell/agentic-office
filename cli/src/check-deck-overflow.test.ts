@@ -60,3 +60,16 @@ it("names the size for words in a box that states none", async () => {
   expect({ said, pt: pt > 0 }).toEqual({ said: expect.stringContaining("Set its text at"), pt: true });
   expect(await findings(card({ size: pt }))).toEqual([]);
 });
+
+it("is silent on a slide's number broken in the box where the deck as it was broke one as long, and names a longer one", async () => {
+  const deck = (n: string): string => {
+    const number = { ...boxOf("Number", 2, n, { size: 72, color: INK }), box: box(1, 2, 0.9, 2.6) };
+    return written("Orchard.pptx", smallDeck("Orchard", [{ layout: "Title Only", pieces: [titleOf("Work before the frost"), number] }]));
+  };
+  const against = async (now: string): Promise<string[]> => {
+    const { text } = await runAo(["check", deck(now), "--against", deck("38")], { PATH: "" });
+    return text.split("\n").filter((l) => l.startsWith("- "));
+  };
+  expect(await against("21")).toEqual([]);
+  expect(await against("214")).toEqual([expect.stringMatching(/^- slide 1, text box "214": its word "214" is broken over two lines\./u)]);
+});

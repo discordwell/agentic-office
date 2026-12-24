@@ -19,7 +19,8 @@ const MOVE = /write `([xy]) (-?[\d.]+)` for `[xy] (-?[\d.]+)`/u;
 /** Words past their own box, as left-faults.ts says it. */
 const OVERFLOWS = /^its words run [\d.]+ in past their box$/u;
 
-const ownOf = (f: StillFault): string => f.key.split(">")[0] ?? "";
+/** The piece that a fault is of, by its anchor. */
+export const ownOf = (f: StillFault): string => f.key.split(">")[0] ?? "";
 
 /** The fault with the move it offers, where that sets its piece clear; else with what else to do. */
 function withMove(d: DrawnDeck, s: Slide | null, f: StillFault): StillFault {

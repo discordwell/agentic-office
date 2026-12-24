@@ -17,7 +17,7 @@ import { keptAnew } from "../deck/opened-again.ts";
 import { aoPorts } from "../ports.ts";
 import type { StillFault } from "../still-faults.ts";
 import { meantIn } from "./deck-meant.ts";
-import { toldOnce } from "./deck-once.ts";
+import { ownOf, toldOnce } from "./deck-once.ts";
 import { slidesOf, type Slide } from "./drawn-slide.ts";
 
 export interface DeckLaid {
@@ -52,10 +52,14 @@ const wordsOf = (f: StillFault): string[] => [...quotedIn(f.at), ...quotedIn(f.s
 /** Places nearer than this, 0.1 in, are one: a program that saves a deck again writes sizes of its own. */
 const NEAR = 91_440;
 
-/** Where the two pieces stand that a fault is between; null for a fault of one piece alone. */
+/** The letters of a word broken over two lines; 0 for another fault. */
+const brokenIn = (f: StillFault): number => /^its word "([^"]+)" is broken over two lines$/u.exec(f.seen)?.[1]?.length ?? 0;
+
+/** Where the two pieces stand that a fault is between, or the one that breaks a word; null for another fault of one piece alone. */
 function spotOf(f: StillFault, s: Slide | null): readonly number[] | null {
-  const pieces = (pairOf(f.key)?.of ?? "").split(" ").flatMap((a) => s?.fit.all.find(([, path]) => path === s.at.get(a))?.[2]?.box ?? []);
-  return pieces.length < 2 ? null : pieces.flatMap((b) => [b.x, b.y, b.w, b.h]).toSorted((a, b) => a - b);
+  const of = brokenIn(f) > 0 ? [ownOf(f)] : (pairOf(f.key)?.of ?? "").split(" ");
+  const pieces = of.flatMap((a) => s?.fit.all.find(([, path]) => path === s.at.get(a))?.[2]?.box ?? []);
+  return pieces.length < of.length || (of.length < 2 && brokenIn(f) === 0) ? null : pieces.flatMap((b) => [b.x, b.y, b.w, b.h]).toSorted((a, b) => a - b);
 }
 
 /** A fault with the place of its pieces. */
@@ -66,10 +70,12 @@ interface Spotted {
 const spotted = (faults: readonly StillFault[], slideAt: (n: number) => Slide | null): Spotted[] =>
   faults.map((fault) => ({ fault, spot: spotOf(fault, slideAt(Number(/^slide (\d+)/u.exec(fault.at)?.[1] ?? 0))) }));
 
-/** Whether a fault on the same words, or between two pieces in the same places, reached as far in the deck as it was. */
+/** Whether a fault on the same words, or in the same places, reached as far in the deck as it was: a slide's number in a
+ *  box too narrow for its two digits is broken there whatever it counts. */
 const stood = ({ fault: f, spot }: Spotted, had: readonly Spotted[]): boolean => {
-  const [words, reach] = [new Set(wordsOf(f)), reachOf(f)];
-  const same = (o: Spotted): boolean => wordsOf(o.fault).some((w) => words.has(w)) || (spot !== null && o.spot !== null && spot.every((v, i) => Math.abs(v - (o.spot?.[i] ?? 0)) < NEAR));
+  const [words, reach, broken] = [new Set(wordsOf(f)), reachOf(f), brokenIn(f)];
+  const isThere = (o: Spotted): boolean => spot?.length === o.spot?.length && broken <= brokenIn(o.fault) && spot?.every((v, i) => Math.abs(v - (o.spot?.[i] ?? 0)) < NEAR) === true;
+  const same = (o: Spotted): boolean => wordsOf(o.fault).some((w) => words.has(w)) || isThere(o);
   return had.some((o) => same(o) && (reach === null || (reachOf(o.fault) ?? reach) + SEEN > reach));
 };
 const shows = (f: StillFault): boolean => !ELSEWHERE.test(f.key) && (reachOf(f) ?? SEEN) >= SEEN;
