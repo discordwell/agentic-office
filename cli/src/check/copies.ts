@@ -12,7 +12,7 @@ import { isTold, lessTold, listed, type Finding } from "@agentic-office/service/
 import { asClosed } from "../kept-undo.ts";
 import { limitOf, LIMIT_VAR, type Limit } from "../limit.ts";
 import { firstParts, type Parts } from "./apart.ts";
-import { AS_IT_CAME, copiesIn, copiesOf, keptIn, linesIn } from "./copy-of.ts";
+import { AS_IT_CAME, copiesIn, copiesOf, keptIn, linesIn, SaidSchema } from "./copy-of.ts";
 import { earlierMarkup } from "./earlier-markup.ts";
 import { broughtSlides } from "./brought-slides.ts";
 import { droppedChanges } from "./dropped-changes.ts";
@@ -40,8 +40,6 @@ const TOGETHER = 4;
 /** Documents that were there, whose own state a new one of their kind is weighed by. */
 const USUAL = 3;
 
-/** What was said of a document: at the request `at`, by the finding's key; and in the session, by its words. */
-const SaidSchema = z.record(z.string(), z.strictObject({ version: z.string(), at: z.number(), said: z.array(z.string()), lines: z.array(z.string()) }));
 const wordsOf = (f: Finding): string => `${f.at}: ${f.seen}`;
 
 /** What a turn's end leaves to be looked at once the turn is over (after-turn.ts), in the file `rest`. */

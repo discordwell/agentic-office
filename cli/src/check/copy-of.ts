@@ -3,7 +3,8 @@
 // where the document has no folder.
 import { appendFileSync, copyFileSync, existsSync, linkSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
-import { pathsOf, type Paths } from "@agentic-office/host/state";
+import { z } from "zod";
+import { pathsOf, readJson, type Paths } from "@agentic-office/host/state";
 import { aoFolders } from "../../build/assets.ts";
 import { sessionId } from "../sessions.ts";
 import { kindOf } from "./kinds.ts";
@@ -56,6 +57,23 @@ export function asTurnLeft(p: Paths, old: Uint8Array, env: NodeJS.ProcessEnv): b
   const worked = linesIn(join(dir, "worked"));
   const came = [p.file, resolve(p.file)].some((f) => worked.includes(f)) ? copyBytes(p, env) : null;
   return came !== null && Buffer.from(came).equals(old);
+}
+
+/** What the end of a turn said of a document (copies.ts): at the request `at`, by the finding's key; and in the session, by its words. */
+interface Told {
+  readonly version: string;
+  readonly at: number;
+  readonly said: string[];
+  readonly lines: string[];
+}
+/** The same of each document, by its path. */
+export const SaidSchema: z.ZodType<Record<string, Told>> = z.record(z.string(), z.strictObject({ version: z.string(), at: z.number(), said: z.array(z.string()), lines: z.array(z.string()) }));
+
+/** Whether the end of a turn of this session named anything in the file. */
+export function wasTold(p: Paths, env: NodeJS.ProcessEnv): boolean {
+  const dir = ownCopies(env);
+  const said = dir === null ? null : readJson(join(dir, "said.json"), SaidSchema);
+  return [p.file, resolve(p.file)].some((f) => (said?.[f]?.lines.length ?? 0) > 0);
 }
 
 /** Every copy in the session's folder, by the path of the document it is of; none where the request found no document. */

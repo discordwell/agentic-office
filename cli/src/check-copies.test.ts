@@ -120,6 +120,11 @@ describe("a request's documents, held against their copies when its turn ends", 
     copyFileSync(join(work, "Notice.docx"), given);
     write(join(work, "Notice.docx"), FIRST + DOGS + LAST);
     expect((await runAo(["check", join(work, "Notice.docx"), "--against", given], env)).text).toMatch(/: nothing to mend found\.$/u);
+    // Where that turn ended with nothing to name in the document, no word of what was open.
+    expect(stop()).toEqual(QUIET);
+    request("And say it at the end too.");
+    write(join(work, "Notice.docx"), FIRST + DOGS + LAST + DOGS);
+    expect((await runAo(["check", join(work, "Notice.docx")], env)).text).toMatch(/: nothing to mend found in what changed since your last answer\.$/u);
   }, SLOW);
 
   it("are named with the scripts and test pictures the work left in the folder, once and by themselves too, but not those that stood there, that the reply names or that were asked for", () => {
