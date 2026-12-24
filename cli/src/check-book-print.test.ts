@@ -270,10 +270,13 @@ it("says to repeat the names of the rows of a new sheet that no page holds at a 
 });
 
 it("holds a table that is turned for its names to one page down, where it took one before", async () => {
+  const held =
+    'Repeat that column at the left of each page, turn it to landscape and set it to one page tall (openpyxl: print_title_cols = "A:A", page_setup.orientation = "landscape", sheet_properties.pageSetUpPr.fitToPage = True, page_setup.fitToWidth = 0, page_setup.fitToHeight = 1).';
   const [line] = await findings(byScript(punts("Outings", 38, [44, ...Array.from({ length: 13 }, () => 14)])));
-  expect(line).toContain(
-    'Repeat that column at the left of each page, turn it to landscape and set it to one page tall (openpyxl: print_title_cols = "A:A", page_setup.orientation = "landscape", sheet_properties.pageSetUpPr.fitToPage = True, page_setup.fitToWidth = 0, page_setup.fitToHeight = 1).',
-  );
+  expect(line).toContain(held);
+  // Rows that just fill the turned page: one program or another gives them more height than that.
+  const [full] = await findings(byScript(punts("Outings", 32, [44, ...Array.from({ length: 13 }, () => 14)])));
+  expect(full).toContain(held);
 });
 
 it("names a sheet of notes whose one column is wider than its paper, and none that fits it, is set to a page, or was so before", async () => {

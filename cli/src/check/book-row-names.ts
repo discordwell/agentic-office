@@ -12,6 +12,8 @@ import { listed } from "./book-places.ts";
 
 /** Rows named at the left with figures on a later page, or nobody looks for a name there. */
 const LEAST = 3;
+/** Rows that would need more than a page if they were this much taller go on to a second one in some program, as each gives a row of wrapped text a height of its own. */
+const TALLER = 1.1;
 
 /** The rows that go on past column `first`, and how many of them the columns up to `keys` name in words. */
 function rowsPast({ cells }: SheetModel, first: number, keys: number): { readonly all: number; readonly named: number } {
@@ -27,14 +29,14 @@ export function rowNamesFinding(l: Laid): Finding[] {
   const keys = Math.max(1, sheet.frozen?.cols ?? 0);
   const { all, named } = rowsPast(sheet, office.across[0]?.last ?? 1, keys);
   if (named < LEAST || named * 2 < all || cureOf(model, sheet) !== null) return [];
-  const repeated = (landscape: boolean, page: SheetModel["print"]["page"] = sheet.print.page): PrintEstimate =>
-    printEstimate(model, { ...sheet, print: { ...sheet.print, landscape, page, titleCols: { first: 1, last: keys } } });
+  const repeated = (landscape: boolean, page: SheetModel["print"]["page"] = sheet.print.page, size = 1): PrintEstimate =>
+    printEstimate(model, { ...sheet, paper: { ...sheet.paper, scale: (sheet.paper.scale ?? 100) * size }, print: { ...sheet.print, landscape, page, titleCols: { first: 1, last: keys } } });
   const [as, turned] = [sheet.print.landscape, true].map((landscape) => repeated(landscape).across.length) as [number, number];
   // Names that take most of a page leave each page a column or two.
   if (Math.min(as, turned) > office.across.length + 1) return [];
   const turn = turned < as;
   const held = repeated(turn || sheet.print.landscape, { ...sheet.print.page, tall: 1 });
-  const tall = !fitsPages(sheet.print) && repeated(turn || sheet.print.landscape).down > 1 && printEstimate(model, sheet).down === 1 && held.down === 1 && held.scale >= READS;
+  const tall = !fitsPages(sheet.print) && repeated(turn || sheet.print.landscape, sheet.print.page, turn ? TALLER : 1).down > 1 && printEstimate(model, sheet).down === 1 && held.down === 1 && held.scale >= READS;
   const last = columnLetters(keys);
   const [which, them] = keys === 1 ? ["column A", "that column"] : [`columns A to ${last}`, "those columns"];
   const openpyxl = [`print_title_cols = "A:${last}"`, ...(turn ? ['page_setup.orientation = "landscape"'] : []), ...(tall ? ["sheet_properties.pageSetUpPr.fitToPage = True", "page_setup.fitToWidth = 0", "page_setup.fitToHeight = 1"] : [])].join(", ");
