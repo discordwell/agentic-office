@@ -7,7 +7,7 @@ import { PAINTS, opsOf } from "../../core/pdf/form/widgets.ts";
 import { at } from "../../core/pdf/read/index.ts";
 import { answerLine } from "./lines.ts";
 import { lostBoxes } from "./pdf-answers-left.ts";
-import { answerOf, fieldName, type PdfRead } from "./pdf-things.ts";
+import { answerOf, fieldBefore, fieldName, type PdfRead } from "./pdf-things.ts";
 import { cut, some, type Emptied, type Finding } from "./things.ts";
 
 /** Fields with one and the same answer from which it is the form's own prompt, "Type here", which an empty one takes away. */
@@ -83,26 +83,26 @@ export function emptiedSaid(emptied: readonly Emptied[]): Finding[] {
 }
 
 export function answers(was: PdfRead | null, now: PdfRead): Finding[] {
-  const had = new Map((was?.model.form?.fields ?? []).map((f) => [f.fullName, f] as const));
+  const before = fieldBefore(was, now);
   // A field whose page or box was taken out answers nobody any more; what it still holds is named by itself.
   const off = new Set(was === null ? [] : lostBoxes(was, now).map((l) => l.field));
   const fields = (now.model.form?.fields ?? []).filter((f) => !off.has(f));
-  const same = Map.groupBy([...had.values()], answerOf);
+  const same = Map.groupBy(was?.model.form?.fields ?? [], answerOf);
   const answered = (f: FieldModel | undefined): boolean => f !== undefined && answerOf(f) !== "" && (same.get(answerOf(f))?.length ?? 0) < PROMPT;
-  const emptied = fields.filter((f) => answerOf(f) === "" && f.kind !== "checkbox" && f.kind !== "radio" && answered(had.get(f.fullName)));
+  const emptied = fields.filter((f) => answerOf(f) === "" && f.kind !== "checkbox" && f.kind !== "radio" && answered(before(f)));
   // With no old file to go by, words that several fields hold alike are the form's own prompt, which nobody wrote there.
   const alike = Map.groupBy(was === null ? fields : [], answerOf);
   const unshown = fields.filter((f) => {
     if ((alike.get(answerOf(f))?.length ?? 0) >= PROMPT) return false;
-    const old = had.get(f.fullName);
+    const old = before(f);
     return showsElse(now.doc, f) !== null && (was === null || old === undefined || answerOf(old) !== answerOf(f) || showsElse(was.doc, old) === null);
   });
   const [first] = unshown;
   const shows = first === undefined ? "" : (showsElse(now.doc, first) ?? "");
   const what = shows === "" ? "nothing" : `"${cut(shows, 32)}"`;
   return [
-    ...promptsLeft(same, new Map(fields.map((f) => [f.fullName, f]))),
-    ...emptiedSaid(emptied.map((f) => emptiedIn(had.get(f.fullName) ?? f))),
+    ...promptsLeft(same, new Map(fields.flatMap((f) => { const old = before(f); return old === undefined ? [] : [[old.fullName, f] as const]; }))),
+    ...emptiedSaid(emptied.map((f) => emptiedIn(before(f) ?? f))),
     ...(first === undefined
       ? []
       : [{

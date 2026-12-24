@@ -4,7 +4,7 @@ import type { FieldModel, NoteModel } from "@agentic-office/contracts";
 import { arrayOf, dictOf, numOf, pdfRef } from "../../core/pdf/objects/index.ts";
 import { resolve, type PageModel, type TextLine } from "../../core/pdf/read/index.ts";
 import { drawsGround, hasLook } from "./pdf-looks.ts";
-import { fieldName, pageName, under, type PdfRead } from "./pdf-things.ts";
+import { fieldBefore, fieldName, pageName, under, type PdfRead } from "./pdf-things.ts";
 import { cut, some, type Finding } from "./things.ts";
 
 /**
@@ -68,8 +68,8 @@ export function boxedFindings(was: PdfRead | null, now: PdfRead): Finding[] {
 export function fieldsOver(was: PdfRead | null, now: PdfRead): Finding[] {
   // A form's own fields may stand on words they are meant to take the place of, a "write here"; those put in may not.
   if (was === null) return [];
-  const had = new Set((was.model.form?.fields ?? []).map((f) => f.fullName));
-  const fields = (now.model.form?.fields ?? []).filter((f) => !had.has(f.fullName) && (f.kind === "text" || f.kind === "combo" || f.kind === "list"));
+  const before = fieldBefore(was, now);
+  const fields = (now.model.form?.fields ?? []).filter((f) => before(f) === undefined && (f.kind === "text" || f.kind === "combo" || f.kind === "list"));
   return now.model.pages.flatMap((p): Finding[] => {
     const words = fields.flatMap((f: FieldModel) =>
       f.widgets

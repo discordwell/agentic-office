@@ -2,7 +2,7 @@
 // file encodes their font as one of letters, as PyMuPDF writes each tick it sets in a form's box, or since the form does
 // not list it: PyMuPDF has a drop-down it fills name Helvetica as /Helv, whatever font it had.
 import type { FieldModel } from "@agentic-office/contracts";
-import { answerOf, cut, fieldName, fontsListed, pageName, signsLostInPrint, signsLostOn, some, ticksLostAnew, type Finding, type PdfRead } from "@agentic-office/service/ao/check";
+import { answerOf, cut, fieldBefore, fieldName, fontsListed, pageName, signsLostInPrint, signsLostOn, some, ticksLostAnew, type Finding, type PdfRead } from "@agentic-office/service/ao/check";
 import type { PdfLook } from "./parts.ts";
 
 /** Where a sign is lost: a field by its name, or a page's own print. */
@@ -28,8 +28,9 @@ const isTicked = (f: FieldModel): boolean => f.kind === "checkbox" && f.value.v 
 function lostAnew(was: PdfRead | null, now: PdfRead): Finding[] {
   const why = now.model.form?.needAppearances === true ? ticksLostAnew(now.doc) : null;
   if (why === null) return [];
-  const had = new Set((was?.model.form?.fields ?? []).filter(isTicked).map((f) => f.fullName));
-  const ticks = (now.model.form?.fields ?? []).filter((f) => isTicked(f) && !had.has(f.fullName));
+  const before = fieldBefore(was, now);
+  const had = (f: FieldModel): boolean => { const old = before(f); return old !== undefined && isTicked(old); };
+  const ticks = (now.model.form?.fields ?? []).filter((f) => isTicked(f) && !had(f));
   if (ticks.length === 0) return [];
   const [seen, fix] =
     why === "absent"

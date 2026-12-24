@@ -1,7 +1,8 @@
 // Fields of a PDF's form that a change left blank and answered on the page, as a script does that prints words over a
 // form it could have filled: the page reads right, a program that reads the form finds nothing, and the box still takes
 // another answer. Words that took the place of others are the form's own wording.
-import { cut, fieldName, pageName, pagesNow, some, type Finding, type PdfRead } from "@agentic-office/service/ao/check";
+import type { FieldModel } from "@agentic-office/contracts";
+import { cut, fieldBefore, fieldName, pageName, pagesNow, some, type Finding, type PdfRead } from "@agentic-office/service/ao/check";
 import type { PdfLook } from "./parts.ts";
 import { wordsOf, type Word } from "./pdf-notes-on-words.ts";
 
@@ -54,8 +55,9 @@ function answerAt(field: Field, page: Page, put: readonly Word[]): Answered | nu
 
 export function answeredBeside({ was, now }: PdfLook): Finding[] {
   if (was === null) return [];
-  const open = new Set((was.model.form?.fields ?? []).filter((f) => blank(f) && !f.flags.readOnly).map((f) => f.fullName));
-  const fields = (now.model.form?.fields ?? []).filter((f) => blank(f) && open.has(f.fullName));
+  const before = fieldBefore(was, now);
+  const open = (f: FieldModel): boolean => { const old = before(f); return old !== undefined && blank(old) && !old.flags.readOnly; };
+  const fields = (now.model.form?.fields ?? []).filter((f) => blank(f) && open(f));
   if (fields.length === 0) return [];
   const on = [...pagesNow(was.model, now.model).to].flatMap(([a, b]) => {
     const here = fields.filter((f) => f.widgets.some((w) => w.page === b.key));

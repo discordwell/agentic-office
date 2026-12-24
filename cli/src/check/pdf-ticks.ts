@@ -3,7 +3,7 @@
 // writes the answer alone, or under a name none of the box's drawings has, leaves the page as it was. A form that sets
 // /NeedAppearances is drawn anew by some viewers, which then ask a group's answer for the name of the ticked button.
 import type { FieldModel, WidgetModel } from "@agentic-office/contracts";
-import { cut, fieldName, some, type Finding, type PdfRead } from "@agentic-office/service/ao/check";
+import { cut, fieldBefore, fieldName, some, type Finding, type PdfRead } from "@agentic-office/service/ao/check";
 import { blankOnStates, onStatesOf, opsOf, PAINTS } from "@agentic-office/service/core/pdf/form";
 import { dictOf, refOf, type ObjectDoc } from "@agentic-office/service/core/pdf/objects";
 import { at, textString } from "@agentic-office/service/core/pdf/read";
@@ -123,9 +123,9 @@ interface UnderEmpty {
 
 /** The ticks that show in a drawing a script made anew: a form whose boxes have no Off but two names, for empty and for ticked, had the first of them taken for its tick. */
 function heldEmpty(was: PdfRead, now: PdfRead): UnderEmpty[] {
-  const had = new Map((was.model.form?.fields ?? []).map((f) => [f.fullName, f] as const));
+  const before = fieldBefore(was, now);
   return (now.model.form?.fields ?? []).flatMap((field): UnderEmpty[] => {
-    const [box, old] = [field.widgets[0], had.get(field.fullName)];
+    const [box, old] = [field.widgets[0], before(field)];
     if (field.kind !== "checkbox" || field.widgets.length > 1 || box?.visible !== "yes") return [];
     const [state, ref] = [shownBy(now.doc, box), old?.widgets[0]?.ref];
     if (state === null || ref === undefined || (old !== undefined && heldBy(was.doc, old) === state) || !blankOnStates(was.doc, ref).includes(state)) return [];

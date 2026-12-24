@@ -1,7 +1,7 @@
 // Answers a program wrote into the fields of a form alone, where the form has a second layer (XFA), as many of a
 // government's have: a browser shows them, and Acrobat and Adobe Reader, which go by that layer, show the form unfilled.
 import type { FieldModel } from "@agentic-office/contracts";
-import { answerOf, cut, fieldName, secondLayer, some, type Finding, type PdfRead } from "@agentic-office/service/ao/check";
+import { answerOf, cut, fieldBefore, fieldName, secondLayer, some, type Finding, type PdfRead } from "@agentic-office/service/ao/check";
 import type { PdfLook } from "./parts.ts";
 
 /** An answer as it is compared: a button's by the name of its state. */
@@ -11,9 +11,9 @@ const valueOf = (f: FieldModel): string => (f.value.v === "state" ? (f.value.on 
 function changedAlone(was: PdfRead, now: PdfRead): FieldModel[] {
   const [layer, old] = [secondLayer(now), secondLayer(was)];
   if (layer === null || old === null) return [];
-  const had = new Map((was.model.form?.fields ?? []).map((f) => [f.fullName, f] as const));
+  const oldOf = fieldBefore(was, now);
   return (now.model.form?.fields ?? []).filter((f) => {
-    const before = had.get(f.fullName);
+    const before = oldOf(f);
     if (before === undefined || valueOf(before) === valueOf(f)) return false;
     const held = layer.held(f);
     return held !== null && held === old.held(before);

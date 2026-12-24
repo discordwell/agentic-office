@@ -54,6 +54,17 @@ export function answerOf(f: FieldModel): string {
 /** A field by the words printed beside it, else by its name. */
 export const fieldName = (f: FieldModel): string => f.label.text ?? f.tooltip ?? f.fullName;
 
+/** The old file's field that one of `now` is: by its name, else by where its boxes stand, as a program that copies the pages into a new file may name them anew. */
+export function fieldBefore(was: PdfRead | null, now: PdfRead): (f: FieldModel) => FieldModel | undefined {
+  const placeIn = ({ pages }: PdfModel) => (f: FieldModel): string =>
+    [f.kind, ...f.widgets.map(({ page, rect: r }) => [pages.findIndex((p) => p.key === page), ...[r.x0, r.top, r.x1, r.bottom].map(Math.round)].join(" "))].join("|");
+  const olds = was?.model.form?.fields ?? [];
+  const named = new Map(olds.map((f) => [f.fullName, f] as const));
+  const placed = new Map(was === null ? [] : olds.map((f) => [placeIn(was.model)(f), f] as const));
+  const place = placeIn(now.model);
+  return (f) => named.get(f.fullName) ?? (f.widgets.length === 0 ? undefined : placed.get(place(f)));
+}
+
 export interface Link {
   readonly on: PageModel;
   /** The page of the file it leads to; null for one that leads out of it. */
