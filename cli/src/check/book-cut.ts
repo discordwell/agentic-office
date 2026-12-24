@@ -33,8 +33,9 @@ function since(was: WorkbookModel, { now, edits }: BookLook, old: SheetModel, sh
   const cut = cellsOf(sheet).filter((c) => cutIn.has(c.at.col) && textOf(c) !== "" && !wrote.has(`${c.at.row}:${c.at.col}`) && cutOff(now.model, sheet, c));
   const texts = new Set(cut.map(textOf));
   const stood = Map.groupBy(cellsOf(old).filter((c) => texts.has(textOf(c))), textOf);
-  const whole = (c: CellModel): boolean => stood.get(textOf(c))?.every((o) => cutOf(was, old, o, (cellNeed(was, old, o)?.need ?? 0) * ROUNDED) === null) === true;
-  return cutAmong(now.model, sheet, cut.filter(whole).map((c) => c.at)).filter((c) => c.need >= widthOf(sheet, c.col) + SEEN && (c.standIn === null || c.need >= widthOf(sheet, c.col) * CLEAR));
+  // Told once of each text, as thousands of rows may hold the same one.
+  const whole = new Set([...stood].flatMap(([text, all]) => (all.every((o) => cutOf(was, old, o, (cellNeed(was, old, o)?.need ?? 0) * ROUNDED) === null) ? [text] : [])));
+  return cutAmong(now.model, sheet, cut.filter((c) => whole.has(textOf(c))).map((c) => c.at)).filter((c) => c.need >= widthOf(sheet, c.col) + SEEN && (c.standIn === null || c.need >= widthOf(sheet, c.col) * CLEAR));
 }
 
 /** A sheet's texts that show whole at a width of their column, in one finding; those with another way out, each apart. */
@@ -61,12 +62,22 @@ export function cutAsBefore({ was, now }: Pick<BookLook, "was" | "now">, { watch
   if (was === null || watch?.kind !== "cut") return false;
   const [old, sheet] = [...sheetsNow(was.model, now.model)].find(([, s]) => String(s.key) === watch.sheet) ?? [];
   if (old === undefined || sheet === undefined) return false;
+  const columns = new Map<number, Map<string, CellModel[]>>();
+  const known = new Map<string, boolean>();
+  const stoodCut = (col: number, text: string): boolean => {
+    const by = columns.get(col) ?? Map.groupBy(old.cells.rowNumbers().flatMap((r) => old.cells.get(r, col) ?? []), textOf);
+    columns.set(col, by);
+    return by.get(text)?.some((c) => cutOff(was.model, old, c)) === true;
+  };
   return watch.cells.every((cell) => {
     const at = parseA1(cell);
     if (!at.ok) return false;
     const { top: row, left: col } = at.range;
     const text = textOf(sheet.cells.get(row, col));
-    return cellsOf(old).some((c) => c.at.col === col && textOf(c) === text && cutOff(was.model, old, c));
+    const key = `${String(col)} ${text}`;
+    const is = known.get(key) ?? stoodCut(col, text);
+    known.set(key, is);
+    return is;
   });
 }
 
