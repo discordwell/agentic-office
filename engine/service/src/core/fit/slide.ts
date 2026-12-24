@@ -88,20 +88,27 @@ function ownText(w: Walk, path: readonly number[], p: PieceModel, frame: Frame) 
 const lowered = (anchor: string | undefined, more: number): number =>
   anchor === "b" ? more : anchor === "ctr" ? more / 2 : 0;
 
+/** How much higher than measured here PowerPoint may set a cell's words: by a sixth in the decks it saved itself. */
+const HIGHER = 1.25;
+
 /**
  * A table's cells, laid out in their columns; each row grows to its tallest cell, so the table grows with them, and a
- * cell's words stand by its anchor in the rows as they are drawn: grown, and all those it spans.
+ * cell's words stand by its anchor in the rows as they are drawn: grown, and all those it spans. PowerPoint keeps in the
+ * frame the height it drew the table with and does not read it, so a program that lowers the rows leaves an old one:
+ * the frame's height counts as far as the rows' words may reach.
  */
 function tableText(w: Walk, path: readonly number[], p: PieceModel, frame: Frame) {
   const table = p.table;
   if (table === null) return null;
   const lefts = table.cols.map((_, i) => table.cols.slice(0, i).reduce((s, c) => s + c, 0));
   const heights: number[] = [];
+  let reach = 0;
   const topOf = (r: number): number => heights.slice(0, r).reduce((s, h) => s + h, 0);
   const worded: { readonly r: number; readonly span: number; readonly at: Box; readonly anchor: string | undefined }[] = [];
   for (const [r, row] of table.rows.entries()) {
     const top = topOf(r);
     let tallest: number = row.h;
+    let highest: number = row.h;
     for (const [c, cell] of row.cells.entries()) {
       if (cell.hMerge || cell.vMerge) continue;
       const width = table.cols.slice(c, c + cell.gridSpan).reduce((s, x) => s + x, 0);
@@ -114,6 +121,7 @@ function tableText(w: Walk, path: readonly number[], p: PieceModel, frame: Frame
         autofit: f.autofit,
         box: mapBox(frame.toSlide, local),
       });
+      highest = Math.max(highest, f.layout.status === "not_computed" ? frame.h : f.layout.needs * HIGHER);
       if (cell.rowSpan === 1 && f.layout.status !== "not_computed")
         tallest = Math.max(tallest, f.layout.needs);
       const words = union(f.layout.words) ?? f.layout.covered;
@@ -123,12 +131,13 @@ function tableText(w: Walk, path: readonly number[], p: PieceModel, frame: Frame
       }
     }
     heights.push(tallest);
+    reach += highest;
   }
   const texts = worded.map(({ r, span, at, anchor }) => {
     const more = topOf(r + span) - topOf(r) - (table.rows[r]?.h ?? 0);
     return mapBox(frame.toSlide, { ...at, y: wholeEmu(at.y + lowered(anchor, more)) });
   });
-  const grownH = Math.max(topOf(heights.length), frame.h);
+  const grownH = Math.max(topOf(heights.length), Math.min(frame.h, reach));
   const box = mapBox(frame.toSlide, {
     x: 0 as Emu,
     y: 0 as Emu,

@@ -1,10 +1,10 @@
 // A table whose foot runs past its place: the foot of the placeholder it fills, as its layout or master places it, or
-// the slide's foot for a table in none; or the top of the slide's date, footer or number where it runs into one, which
-// stands where every slide has it. Its flag names what keeps it inside: other widths for its columns, each by its
-// words (fit-widths.ts), where its text fits at its own size with them and not with those it has, and then nothing
-// else; or the largest whole text size, down to LEAST_PT, at which its rows' text fits the height from its top to that
-// foot (a table's rows take their text's height when its size or widths change), with other widths where they keep it
-// STEPS points larger; and the fewest rows off its end that leave the others inside.
+// the slide's foot for a table in none, or that stands under the one it names; or the top of the slide's date, footer
+// or number where it runs into one, which stands where every slide has it. Its flag names what keeps it inside: other
+// widths for its columns, each by its words (fit-widths.ts), where its text fits at its own size with them and not with
+// those it has, and then nothing else; or the largest whole text size, down to LEAST_PT, at which its rows' text fits
+// the height from its top to that foot (a table's rows take their text's height when its size or widths change), with
+// other widths where they keep it STEPS points larger; and the fewest rows off its end that leave the others inside.
 import type { DeckFlag, FontMetricsSource } from "@agentic-office/contracts";
 import { wholeEmu, type Box, type Emu } from "@agentic-office/types";
 import { layoutBody } from "../fit/layout.ts";
@@ -33,8 +33,8 @@ function placeFoot(deck: DeckModel, slide: SlideModel, p: PieceModel) {
     ph === null
       ? null
       : (inheritedBox(matchPlaceholder(layoutOf(deck, slide), masterOf(deck, slide), ph))?.box ?? null);
-  const own = box === null ? deck.size.cy : Math.min(box.y + box.h, deck.size.cy);
-  return { foot: own, slide: box === null };
+  const fills = box !== null && p.box.y < box.y + box.h - SLACK;
+  return { foot: fills ? Math.min(box.y + box.h, deck.size.cy) : deck.size.cy, slide: !fills };
 }
 
 /** How far down from its top a top-level table may reach in its place. */
