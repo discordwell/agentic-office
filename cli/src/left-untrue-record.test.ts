@@ -157,6 +157,13 @@ describe("a record of versions that does not know of the work", () => {
     ).toEqual([]);
   });
 
+  it("is not named where its newest row waits for its day, whatever days its words speak of", async () => {
+    const waits = ["Version | Date | What changed", "3.0 | 4 June 2019 | First issue", "3.1 | 2 March 2020 | New lamps", "3.2 | | Two to a lamp from 6 May 2021"];
+    expect(await left(rules(waits, "Yard rules"), newRule)).toEqual([]);
+    const first = ["Version | Date | What changed", "3.2 | | Two to a lamp from 6 May 2021", "3.1 | 2 March 2020 | New lamps", "3.0 | 4 June 2019 | First issue"];
+    expect(await left(rules(first, "Yard rules"), newRule)).toEqual([]);
+  });
+
   it("is not named for a typo put right or a blank filled in", async () => {
     const file = wordFile(
       "Yard rules.docx",

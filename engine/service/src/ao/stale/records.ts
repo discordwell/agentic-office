@@ -19,7 +19,8 @@ export interface VersionRecord {
   readonly part: Part | null;
 }
 
-const dayOf = (p: Place): DateIn | null => datesIn(p.text)[0] ?? null;
+/** The day a row or an entry gives itself: of a table that keeps the days in a column, that column's, as a row's words can name others. */
+const dayOf = (p: Place, column: number): DateIn | null => datesIn(column === -1 ? p.text : (p.cells?.[column] ?? ""))[0] ?? null;
 const order = (d: Day | undefined): number => (d === undefined ? 0 : (d.y ?? 0) * 400 + d.m * 32 + (d.d ?? 0));
 
 /** The version a row or an entry gives itself. */
@@ -30,15 +31,18 @@ function versionOf(p: Place, column: number): string | null {
 
 type Found = Omit<VersionRecord, "part">;
 
-function recordOf(ids: readonly Place[], rows: readonly Place[], column: number, told: boolean): Found | null {
+/** `version` and `date`: the columns of a table that hold them, -1 for none. */
+function recordOf(ids: readonly Place[], rows: readonly Place[], { version, date }: { readonly version: number; readonly date: number }, told: boolean): Found | null {
   const [first, last] = [rows[0], rows.at(-1)];
   if (first === undefined || last === undefined) return null;
-  const down = order(dayOf(first)?.days[0]) > order(dayOf(last)?.days[0]);
+  // A row whose day is still to be filled in is as new as the end it stands at.
+  const days = rows.flatMap((r) => dayOf(r, date)?.days[0] ?? []);
+  const down = order(days[0]) > order(days.at(-1));
   const place = down ? first : last;
   return {
     ids: new Set(ids.map((p) => p.id)),
     rows,
-    newest: { place, version: versionOf(place, column), day: dayOf(place) },
+    newest: { place, version: versionOf(place, version), day: dayOf(place, date) },
     down,
     told,
   };
@@ -73,7 +77,10 @@ function tableRecords(places: readonly Place[]): Found[] {
     const cells = header?.cells ?? [];
     const filled = rows.filter((r) => (r.cells ?? []).some((c) => c.trim() !== ""));
     if (header === undefined || !isRecord(cells, filled.map((r) => r.cells ?? []))) return [];
-    const r = recordOf([header, ...rows], filled, cells.findIndex((c) => VERSION.test(c)), cells.some((c) => CHANGED.test(c)));
+    const dated = cells.findIndex((c) => c.length < 40 && DATED.test(c));
+    // A label can speak of a day over a column that holds none.
+    const date = filled.some((r) => dayOf(r, dated) !== null) ? dated : -1;
+    const r = recordOf([header, ...rows], filled, { version: cells.findIndex((c) => VERSION.test(c)), date }, cells.some((c) => CHANGED.test(c)));
     return r === null ? [] : [r];
   });
 }
@@ -101,7 +108,7 @@ function listRecords(places: readonly Place[]): Found[] {
   }
   return runs.flatMap((run) => {
     const versions = new Set(run.map((p) => versionOf(p, 0)));
-    const r = run.length < 2 || versions.size < run.length ? null : recordOf(run, run, 0, true);
+    const r = run.length < 2 || versions.size < run.length ? null : recordOf(run, run, { version: 0, date: -1 }, true);
     return r === null ? [] : [r];
   });
 }
