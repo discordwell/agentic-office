@@ -671,6 +671,7 @@ describe("a turn whose session names its model", () => {
     write(notice, FIRST + DOGS + LAST);
     writeFileSync(isLetGo, "");
     expect(spawnSync("sh", ["-c", 'n=0; while [ -e "$1" ]; do n=$((n + 1)); [ "$n" -lt 600 ] || exit 1; sleep 0.1; done', "sh", join(copies, "rest")]).status).toBe(0);
+    expect(existsSync(join(copies, "look"))).toBe(false);
     expect(stopOf(LARGE)).toEqual(QUIET);
     const kept = join(copies, "hand/was", file);
     expect(request("Thanks.").text.split("\n").slice(0, 3)).toEqual(['ao check on "Lettings.docx", as your last turn left it:', TABLE_GONE, `The file as it was before that turn is ${kept}.`]);

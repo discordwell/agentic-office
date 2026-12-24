@@ -64,7 +64,7 @@ if [ -e "$copies/cut" ] && mv -f "$copies/cut" "$copies/rest"; then most=25 && a
 [ ! -e "$copies/look/waited" ] || most=0
 n=0
 while [ -e "$copies/rest" ] && [ "$n" -lt "$most" ]; do sleep 0.1; n=$((n + 1)); done
-[ ! -e "$copies/rest" ] || echo > "$copies/look/waited"
+[ ! -e "$copies/rest" ] || { echo > "$copies/look/waited"; } 2> /dev/null
 # Copies a hook that was cut off left are not whole.
 [ ! -e "$copies/busy" ] || rm -rf "$copies/was" "$copies/at" "$copies/left" "$copies/end" "$copies/ended" "$copies/own" "$copies/seen" "$copies/slow"
 echo > "$copies/busy"

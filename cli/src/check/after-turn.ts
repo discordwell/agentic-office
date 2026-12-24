@@ -48,6 +48,7 @@ export async function lookAfter(id: string, nameOf: (file: string) => string, gi
     if (existsSync(list)) end.leave(id, nameOf, env);
   } finally {
     clearInterval(looks);
+    rmSync(look, { recursive: true, force: true });
     rmSync(list, { force: true });
   }
 }

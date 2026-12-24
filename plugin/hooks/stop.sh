@@ -34,7 +34,7 @@ if [ -n "$copies" ] && [ -z "$active" ]; then
   done | head -n 50)
   printf '%s\n' "$changed" > "$copies/changed"
   # What ao still looks at of the turn before gives way to what this one changed.
-  [ -z "$changed" ] || rm -f "$copies/rest"
+  [ -z "$changed" ] || rm -rf "$copies/rest" "$copies/look"
 fi
 [ -z "$copies" ] || echo > "$copies/looked"
 # The turn ends. The documents as it leaves them are kept: those it did not touch are in was/ already.
@@ -62,7 +62,7 @@ over() {
   documents | sort -u > "$copies/there"
   mv -f "$copies/ending" "$copies/ended"
   # What this turn left to be looked at gets copies of its own, as the next request makes others.
-  if [ "$copies/rest" -nt "$copies/at" ]; then
+  if [ -e "$copies/rest" ] && [ ! "$copies/at" -nt "$copies/rest" ]; then
     rm -rf "$copies/look"
     mkdir "$copies/look"
     for one in was found; do
