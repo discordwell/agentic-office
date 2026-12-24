@@ -1,9 +1,11 @@
 // What a reply says already of what a check finds: a thing a change took out on purpose is no news to a person who is
 // told that it went, nor are words left open to one who is told that they are.
-import { KINDS, type Finding, type ThingKind } from "./things.ts";
+import { KINDS, type Finding, type Thing, type ThingKind } from "./things.ts";
 
 const WENT = /\b(?:remov(?:e|ed|es|ing)|delet(?:e|ed|es|ing)|dropp?(?:ed|s|ing)?|cut|cleared|stripped|(?:took|taken|takes?|left) (?:\S+ ){0,4}out|gone|no longer)\b/iu;
-const NOT = /\b(?:not|no|never|nothing|none|kept|keeps?)\b|n't\b/iu;
+const NOT = /\b(?:not|no|never|nothing|none|kept|keeps?)\b|n['’]t\b/iu;
+/** Said of a thing that nobody wants any more, which denies nothing. */
+const UNWANTED = /\bno longer\b|\b(?:is|are|was|were)(?: not|n['’]t) (?:needed|necessary|required|wanted)\b/giu;
 
 const sentences = (reply: string): string[] => reply.split(/(?<=[.!?;])\s+|\n/u);
 
@@ -27,14 +29,34 @@ const HAD: ReadonlySet<ThingKind> = new Set(["tracked change", "comment", "note"
 const hasNone = (kind: ThingKind): RegExp =>
   new RegExp(`\\b(?:(?:has|have|holds?|contains?|with) no|without(?: any| the)?) (?:\\w+ )?${nameOf(kind)}|\\bno (?:\\w+ )?${nameOf(kind)}[^.;:]{0,30} (?:left(?! out)|remain(?:s|ing)?)\\b`, "iu");
 
-/** Whether `reply` says of each of these kinds that `did` was done with it, in a sentence that denies nothing. */
+/** The sentences of `reply` that say that `did` was done, and deny nothing. */
+const saying = (did: RegExp, reply: string): string[] => sentences(reply).filter((s) => did.test(s) && !NOT.test(s.replace(UNWANTED, "")));
+/** Whether `reply` says of each of these kinds that `did` was done with it. */
 function saysOf(kinds: readonly ThingKind[], did: RegExp, reply: string): boolean {
-  const says = sentences(reply).filter((s) => did.test(s) && !NOT.test(s.replace(/no longer/giu, "")));
+  const says = saying(did, reply);
   return kinds.length > 0 && kinds.every((k) => says.some((s) => named(k).test(s)));
 }
-const saysGone = (things: string, reply: string): boolean => {
-  const kinds = kindsOf(things);
-  return kinds.length > 0 && kinds.every((k) => saysOf([k], WENT, reply) || (HAD.has(k) && hasNone(k).test(reply)));
+
+const LITTLE: ReadonlySet<string> = new Set(["the", "and", "are", "was", "were", "for", "from", "with", "that", "this", "has", "have", "how", "what", "who", "not"]);
+const wordsOf = (text: string): string[] => text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+const tellingIn = (text: string): Set<string> => new Set(wordsOf(text).filter((w) => w.length > 2 && !LITTLE.has(w)));
+/** A sentence names a thing by three of its words, where those are a third of them, and by all of fewer. */
+const BY = 3;
+/** Kinds that are no more to a reader than their words: a sentence with the word "costs" may mean a row of a sheet Costs that is gone. */
+const WORDS_ALONE: ReadonlySet<ThingKind> = new Set(["text box", "shape"]);
+/** Whether what `reply` says went names half of these things or more by their own words: the headings of cards name the cards. */
+function saysTheirWords(things: readonly Thing[], reply: string): boolean {
+  const says = saying(WENT, reply).map(tellingIn);
+  const byWords = things.filter(({ words }) => {
+    const its = tellingIn(words);
+    return its.size > 0 && says.some((s) => its.intersection(s).size >= Math.max(Math.min(BY, its.size), its.size / BY));
+  });
+  return things.length > 0 && byWords.length >= things.length / 2;
+}
+
+const saysGone = (names: string, reply: string, things: readonly Thing[] = []): boolean => {
+  const kinds = kindsOf(names);
+  return kinds.length > 0 && kinds.every((k) => saysOf([k], WENT, reply) || (HAD.has(k) && hasNone(k).test(reply)) || (WORDS_ALONE.has(k) && saysTheirWords(things.filter((t) => t.kind === k), reply)));
 };
 
 const WORKED_IN = /\b(?:work(?:ed|s|ing)? (?:\w+ ){0,3}in(?:to)?|incorporat(?:ed?|es|ing)|address(?:ed|es|ing)?|resolv(?:ed?|es|ing)|dealt with|act(?:ed|ing)? on)\b/iu;
@@ -66,7 +88,7 @@ function saysGaps(gaps: string, reply: string): boolean {
 }
 
 /** Something that is not there or not known: "has no supplier price", "the date is missing". */
-const LACKS = /\b(?:no|not|none|without|missing|unknown|lacks?|need(?:s|ed)?)\b|n't\b/iu;
+const LACKS = /\b(?:no|not|none|without|missing|unknown|lacks?|need(?:s|ed)?)\b|n['’]t\b/iu;
 /** Whether a reply says of each row, by a name of two words or more in it, that something of it is not there. */
 const saysLacking = (rows: readonly (readonly string[])[], reply: string): boolean => {
   const said = sentences(reply.toLowerCase()).filter((s) => LACKS.test(s));
@@ -78,14 +100,30 @@ const EMPTY = /\b(?:empty|blank|unfilled|still open|left open)\b/iu;
 /** One number after another over all the headings of a text: "numbered 1 to 6 straight through", "the numbers run on". */
 const RUNS_ON = /\b(?:number\w*|counts?|counting)\b.*(?:\b(?:straight|right) through\b|\bthroughout\b|\bcontinu|\bconsecutive|\bruns? (?:on|across|through)\b|\bacross\b)|(?:\bcontinuous(?:ly)?|\bconsecutive(?:ly)?|\brun(?:s|ning)?(?: on)?) .*\bnumber|\b1 (?:to|through|–|-) ?\d+ (?:\w+ )?(?:across|through|over)\b/iu;
 
+const FILE_NAME = /\bfile ?names?\b|\bfile\b.{0,20}\b(?:named|called)\b|\brenam/iu;
+/** Whether a sentence on the file's name that is still the old one, or on another for it, gives one of these versions. */
+const saysName = (versions: string, reply: string): boolean =>
+  sentences(reply).some((s) => FILE_NAME.test(s) && /\bstill\b|\brenam(?:e|ing)\b/iu.test(s) && versions.split(" ").some((v) => /\d/u.test(v) && saysAll(v, s)));
+
+const UNTRACKED = /(?:\b(?:not|no longer|never)|n['’]t)(?: (?:shown?|shows|marked|recorded|left|made))?(?: as| in)?(?: an?)? tracked\b/iu;
+/** Words of a text that stand one after another in a reply which speaks of it. */
+const IN_A_ROW = 3;
+/** Whether a reply says that a change is no tracked one, and has words of each paragraph, the start of which a key keeps. */
+function saysUntracked(starts: string, reply: string): boolean {
+  const said = ` ${wordsOf(reply).join(" ")} `;
+  return UNTRACKED.test(reply) && starts.split("|").every((t) => wordsOf(t).some((_, i, all) => i + IN_A_ROW <= all.length && said.includes(` ${all.slice(i, i + IN_A_ROW).join(" ")} `)));
+}
+
 /** By what a finding's key starts with, whether the reply says of the rest what the finding says. */
-const TOLD: readonly (readonly [string, (rest: string, reply: string) => boolean])[] = [
+const TOLD: readonly (readonly [string, (rest: string, reply: string, gone?: readonly Thing[]) => boolean])[] = [
   ["gone ", saysGone],
   ["by hand gone ", saysDone],
   ["notes left ", (_, reply) => saysOf(["speaker notes"], new RegExp(`${WENT.source}|\\bleft (?:behind|out)\\b`, "iu"), reply)],
   ["not joined in ", saysAll],
   ["typed totals ", (_, reply) => /\b(?:typed|fixed|static|plain|hard-?coded) (?:\w+ ){0,2}(?:numbers?|values?|figures?|totals?)\b/iu.test(reply)],
   ["still open ", saysOpen],
+  ["named ", saysName],
+  ["unrecorded ", saysUntracked],
   ["counting on ", (_, reply) => sentences(reply).some((s) => RUNS_ON.test(s) && !/\b(?:not|no|never|without)\b|n't\b/iu.test(s))],
   ["stand-ins ", saysGaps],
   ["prompt ", (words, reply) => reply.includes(words)],
@@ -95,9 +133,9 @@ const TOLD: readonly (readonly [string, (rest: string, reply: string) => boolean
 ];
 
 /** Whether `reply` tells the person already what the finding or the fault with this key says. */
-export const isTold = ({ key, rows }: Pick<Finding, "key" | "rows">, reply: string): boolean =>
+export const isTold = ({ key, rows, gone }: Pick<Finding, "key" | "rows" | "gone">, reply: string): boolean =>
   (rows !== undefined && saysLacking(rows, reply)) ||
   TOLD.some(([start, says]) => {
     const said = key.replace(/^untrue /u, "");
-    return said.startsWith(start) && says(said.slice(start.length), reply);
+    return said.startsWith(start) && says(said.slice(start.length), reply, gone);
   });

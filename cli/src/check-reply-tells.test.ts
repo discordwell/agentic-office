@@ -1,9 +1,10 @@
 // What a reply has told already is not said again at the turn's end: what went, by the names people have for it, and
 // what one person's copy has and the joined file lacks.
-import { isTold } from "@agentic-office/service/ao/check";
+import { isTold, type Finding } from "@agentic-office/service/ao/check";
 import { expect, it } from "vitest";
 
 const told = (key: string, reply: string): boolean => isTold({ key }, reply);
+type Thing = NonNullable<Finding["gone"]>[number];
 
 it("knows a sheet that went by the name of a tab", () => {
   const key = "gone sheet the workbook Our rates";
@@ -28,6 +29,38 @@ it("knows a change left out of a joined file by its row and its figure, however 
   expect(told(key, "I left out Cem's £12,000 for lighting, as the lamps are ordered.")).toBe(true);
   expect(told(key, "The lighting stands at £9,500.")).toBe(false);
   expect(told(key, "The total is £112,000 with the lighting.")).toBe(false);
+});
+
+it("knows text boxes that went by their words, where a sentence on what went names half of them", () => {
+  const on = (kind: Thing["kind"], ...texts: string[]): Thing[] => texts.map((t) => ({ kind, home: 'slide 6 "Dates"', same: t, words: t, place: "", beside: [] }));
+  const toldOf = (things: readonly Thing[], reply: string): boolean => isTold({ key: `gone ${things.map((t) => `${t.kind} ${t.home} ${t.same}`).join("|")}`, gone: things }, reply);
+  const key = on("text box", "Green: done. Red: late. Grey: still to come.");
+  expect(toldOf(key, 'The "Green / Red / Grey" key isn\'t needed any more, so I removed it.')).toBe(true);
+  expect(toldOf(key, "The red diamond is gone, as the roof is done.")).toBe(false);
+  expect(toldOf(key, 'I didn’t remove the "Green / Red / Grey" key.')).toBe(false);
+  const cards = on("text box", "Hedges", "How the hedges are laid.", "Ditches", "How the ditches are dug.");
+  expect(toldOf(cards, "The overview shows the walls alone now: Hedges and Ditches are gone.")).toBe(true);
+  expect(toldOf(cards, "Hedges are gone from the overview.")).toBe(false);
+  expect(toldOf(on("sheet", "Ditches"), "Hedges and Ditches are gone from the overview.")).toBe(false);
+  expect(toldOf([...cards, ...on("picture", "The mill")], "Hedges and Ditches are gone from the overview.")).toBe(false);
+});
+
+it("knows a file's name with an old version by a sentence on the name", () => {
+  const key = "named P2 P4";
+  expect(told(key, 'The **file name still ends in "P2"**. You may want to rename it.')).toBe(true);
+  expect(told(key, "Rename it to P4 if you want.")).toBe(true);
+  expect(told("named v9 v10", "- **File name:** still v9.")).toBe(true);
+  expect(told(key, "The header reads P4 now, to match the drawing.")).toBe(false);
+  expect(told(key, "The file name still has the old client in it.")).toBe(false);
+});
+
+it("knows a paragraph changed without a record by its words, where the reply says that a change is not tracked", () => {
+  const key = "unrecorded The gate is locked at 7 pm, and the key han";
+  expect(told(key, 'The last clause now says "locked at 7 pm" as plain text, not a tracked change.')).toBe(true);
+  expect(told(key, 'I accepted the hour outright, so it no longer shows as a tracked change: the gate is "locked at 7 pm".')).toBe(true);
+  expect(told(key, 'The last clause now says "locked at 7 pm".')).toBe(false);
+  expect(told(key, "The title in the file's properties is a direct edit, not tracked.")).toBe(false);
+  expect(told(`${key}|Dogs stay on the lead at all times`, 'The gate is "locked at 7 pm" now, not a tracked change.')).toBe(false);
 });
 
 it("knows a list that counts on under a new heading by a word on its numbers, but for one that denies it", () => {
