@@ -68,7 +68,7 @@ const a1 = (c: { readonly row: number; readonly col: number }): string =>
   formatA1({ top: c.row, bottom: c.row, left: c.col, right: c.col }, null);
 
 /** The cells that show an error now and showed none, as a save's own checks read them. */
-const errorsNow = (was: WorkbookModel | null, now: WorkbookModel): Made["errors"] =>
+const errorsNow = (was: WorkbookModel | null, now: BookRead): Made["errors"] =>
   newErrors(was, now).filter(({ cell }) => !takesOneCell(cell)).map(({ sheet, cell, error }) => ({
     at: formatA1({ top: cell.at.row, bottom: cell.at.row, left: cell.at.col, right: cell.at.col }, sheet.name),
     ...{ error, cause: null, said: `${sheet.name} ${cell.formula?.relative ?? a1(cell.at)}` },
@@ -106,7 +106,7 @@ export function bookParts(old: Uint8Array | null, bytes: Uint8Array, env: NodeJS
     () => [...change().findings, ...faintFindings(was?.model ?? null, now.model, () => givenBooks(env))],
     async () => runsFirst(now, await foundBy(FINDERS, look)),
     async () => {
-      const made: Made = { edits: change().edits, errors: errorsNow(was?.model ?? null, now.model), charts: [], texts: [] };
+      const made: Made = { edits: change().edits, errors: errorsNow(was?.model ?? null, now), charts: [], texts: [] };
       const before = was?.model ?? { ...now.model, sheets: [] };
       const wrongForm = ofOddDates(look);
       const left = bookLeft({ before, after: now.model, made, states: [] }, [], WORKBOOK).filter((f) => !cutAsBefore(look, f) && !wrongForm(f));

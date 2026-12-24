@@ -62,19 +62,28 @@ export function pastCells(doc: OpenDocument, s: SheetModel): { readonly pictures
 export const connections = (doc: OpenDocument): readonly string[] =>
   [...textOf(doc, "/xl/connections.xml").matchAll(/<(?:\w+:)?connection\b[^>]*>/gu)].flatMap(([tag]) => (/^(?:1|true)$/u.test(attr(tag, "deleted")) ? [] : [attr(tag, "name")]));
 
-/** The picture that each number of a cell's `vm` stands for ([MS-XLSX] 2.3.8): by its place among the values' metadata, the
- *  rich value there, that value's structure and the relationship it names. Other rich values, as a stock's, are left out. */
-export function cellPictures(doc: OpenDocument): ReadonlyMap<number, string> {
+/** A value that a cell shows and that its own part of the file holds: the kind of its structure, and a picture's own bytes. */
+export interface RichValue {
+  readonly kind: string;
+  readonly picture?: string;
+}
+/** What each number of a cell's `vm` stands for ([MS-XLSX] 2.3.6 to 2.3.8): by its place among the values' metadata, the rich
+ *  value there, that value's structure and, for a picture placed in the cell, the relationship it names. */
+export function richValues(doc: OpenDocument): ReadonlyMap<number, RichValue> {
   const named = (end: string): PartName | null => packageParts(doc).find((p) => p.name.toLowerCase().endsWith(end))?.name ?? null;
-  const [structures, values, rels] = ["/rdrichvaluestructure.xml", "/rdrichvalue.xml", "/richvaluerel.xml"].map(named);
-  if (structures === undefined || structures === null || values === undefined || values === null || rels === undefined || rels === null) return new Map();
-  const isImage = [...textOf(doc, structures).matchAll(/<s\b[^>]*\st="([^"]*)"/gu)].map((m) => m[1] === "_localImage");
-  const images = [...textOf(doc, rels).matchAll(/<rel\b[^>]*?\s\w+:id="([^"]+)"/gu)].map((m) => mediaSign(doc, partAt(doc, rels, m[1] ?? null)));
-  const rich = [...textOf(doc, values).matchAll(/<rv\b[^>]*\ss="(\d+)"[^>]*>\s*<v>(\d+)<\/v>/gu)].map(([, s, v]) => (isImage[Number(s)] === true ? images[Number(v)] : undefined));
+  const [structures, values, rels] = ["/rdrichvaluestructure.xml", "/rdrichvalue.xml", "/richvaluerel.xml"].map((end) => named(end));
+  if (structures == null || values == null) return new Map();
+  const kinds = [...textOf(doc, structures).matchAll(/<s\b[^>]*\st="([^"]*)"/gu)].map((m) => m[1] ?? "");
+  const images = rels == null ? [] : [...textOf(doc, rels).matchAll(/<rel\b[^>]*?\s\w+:id="([^"]+)"/gu)].map((m) => mediaSign(doc, partAt(doc, rels, m[1] ?? null)));
+  const rich = [...textOf(doc, values).matchAll(/<rv\b[^>]*\ss="(\d+)"[^>]*?(?:\/>|>([\s\S]*?)<\/rv>)/gu)].map(([, s, inside = ""]): RichValue => {
+    const kind = kinds[Number(s)] ?? "";
+    const picture = kind === "_localImage" ? images[Number(/<v>(\d+)<\/v>/u.exec(inside)?.[1] ?? -1)] : undefined;
+    return { kind, ...(picture === undefined ? {} : { picture }) };
+  });
   const meta = textOf(doc, "/xl/metadata.xml");
   const future = [...(/<futureMetadata\b[^>]*name="XLRICHVALUE"[\s\S]*?<\/futureMetadata>/u.exec(meta)?.[0] ?? "").matchAll(/<\w+:rvb\b[^>]*\si="(\d+)"/gu)].map((m) => rich[Number(m[1])]);
   const of = [...(/<valueMetadata\b[\s\S]*?<\/valueMetadata>/u.exec(meta)?.[0] ?? "").matchAll(/<rc\b[^>]*\sv="(\d+)"/gu)].map((m) => future[Number(m[1])]);
-  return new Map(of.flatMap((sign, k) => (sign === undefined ? [] : [[k + 1, sign] as const])));
+  return new Map(of.flatMap((v, k) => (v === undefined ? [] : [[k + 1, v] as const])));
 }
 
 /** The formats of cells that show TRUE and FALSE as check boxes ([MS-XLSX] 2.3.17). */

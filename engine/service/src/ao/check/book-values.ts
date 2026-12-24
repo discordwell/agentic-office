@@ -8,7 +8,9 @@ import { areasOf } from "../xlsx/areas.ts";
 import { isGap } from "../xlsx/gaps.ts";
 import { unvalued } from "../xlsx/unvalued.ts";
 import { readsLost } from "./book-lost-sheets.ts";
+import { richValues } from "./book-parts.ts";
 import { cellNow, sameRow, type Sheets } from "./book-shifted.ts";
+import type { BookRead } from "./book-things.ts";
 import { placeOf } from "./lines.ts";
 import { cut, listed, type Finding } from "./things.ts";
 
@@ -175,13 +177,18 @@ function erredBefore(was: WorkbookModel | null): (sheet: string, c: CellModel) =
   };
 }
 
-/** The cells that show an error, but those that showed one before. `was`: null where no old workbook is known. */
-export function newErrors(was: WorkbookModel | null, now: WorkbookModel): { readonly sheet: SheetModel; readonly cell: CellModel; readonly error: string }[] {
-  const [before, lost] = [erredBefore(was), readsLost(now)];
+/**
+ * The cells that show an error, but those that showed one before. `was`: null where no old workbook is known. A picture
+ * placed in a cell is none, nor is another value with a part of its own, as a stock's: Excel stores #VALUE! there for the
+ * programs that do not know it.
+ */
+export function newErrors(was: WorkbookModel | null, { doc, model: now }: BookRead): { readonly sheet: SheetModel; readonly cell: CellModel; readonly error: string }[] {
+  const [before, lost, rich] = [erredBefore(was), readsLost(now), richValues(doc)];
+  const shownElse = (c: CellModel): boolean => c.vm !== null && (rich.get(c.vm)?.kind ?? "_error") !== "_error";
   return now.sheets.flatMap((sheet) =>
     sheet.cells.rowNumbers().flatMap((r) =>
       sheet.cells.row(r).flatMap((cell) =>
-        cell.cached?.kind === "error" && !isGap(cell, cell.cached.e) && !before(sheet.name, cell) && !lost(cell) ? [{ sheet, cell, error: cell.cached.e }] : [],
+        cell.cached?.kind === "error" && !shownElse(cell) && !isGap(cell, cell.cached.e) && !before(sheet.name, cell) && !lost(cell) ? [{ sheet, cell, error: cell.cached.e }] : [],
       ),
     ),
   );

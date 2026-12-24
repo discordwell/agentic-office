@@ -8,7 +8,7 @@ import { marksOf, marksText } from "../../core/sheet-write/index.ts";
 import type { CellModel, Hyperlink, Note, SheetModel, Validation, WorkbookModel } from "../../core/sml/index.ts";
 import { areasOf } from "../xlsx/areas.ts";
 import { drawnThings } from "./book-drawn.ts";
-import { boxFormats, cellPictures, connections, pastCells } from "./book-parts.ts";
+import { boxFormats, connections, pastCells, richValues } from "./book-parts.ts";
 import type { Holding, Thing, ThingKind } from "./things.ts";
 
 export interface BookRead {
@@ -156,18 +156,18 @@ function sheetThings({ doc, model }: BookRead, s: SheetModel, home: string): Thi
 
 /** What stands in parts of the file that not every program knows. */
 function partThings({ doc, model }: BookRead, homeOf: (s: SheetModel) => string): Thing[] {
-  const [images, boxes] = [cellPictures(doc), boxFormats(doc)];
+  const [rich, boxes] = [richValues(doc), boxFormats(doc)];
   return [
     ...model.sheets.flatMap((s) => {
       const thing = (kind: ThingKind, same: string, words: string, place: string, beside: readonly string[] = []): Thing => ({ kind, home: homeOf(s), same, words, place, beside });
       const { pictures, open } = pastCells(doc, s);
-      const cells = images.size + boxes.size === 0 ? [] : s.cells.rowNumbers().flatMap((r) => [...s.cells.row(r)]);
+      const cells = rich.size + boxes.size === 0 ? [] : s.cells.rowNumbers().flatMap((r) => [...s.cells.row(r)]);
       const boxed = cells.filter((c) => boxes.has(c.xf));
       return [
         ...pictures.map((p) => thing("picture", p.same, "", p.place)),
         ...open.map((o) => thing("open range", o.name, o.name, `on ${o.at}`)),
         ...cells.flatMap((c) => {
-          const sign = c.vm === null ? undefined : images.get(c.vm);
+          const sign = c.vm === null ? undefined : rich.get(c.vm)?.picture;
           return sign === undefined ? [] : [thing("picture", sign, "", `in ${one(c.at.row, c.at.col)}`, about(s, c.at.row, c.at.col))];
         }),
         ...(boxed.length === 0 ? [] : [thing("check boxes", "", "", area(areasOf(boxed.map((c) => c.at))))]),

@@ -102,20 +102,31 @@ it.each<[string, () => string, string]>([
   expect(await gone(was(), old)).toEqual([]);
 });
 
-it("names a picture placed in a cell, which shows #VALUE! without its parts, unless the row went with it", async () => {
-  const was = withParts(boats([3, 4, { v: "x" }]), {
+/** The boats with a value in D3 that a part of its own holds, of `kind`, as Excel writes a picture placed in the cell. */
+const holding = (kind: string): string =>
+  withParts(boats([3, 4, { v: "x" }]), {
     "/xl/media/image1.png": LOGO,
     "/xl/metadata.xml": `${HEAD}<metadata xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:xlrd="${RICH}"><metadataTypes count="1"><metadataType name="XLRICHVALUE" minSupportedVersion="120000"/></metadataTypes><futureMetadata name="XLRICHVALUE" count="1"><bk><extLst><ext uri="{3e2802c4-a4d2-4d8b-9148-e3be6c30e623}"><xlrd:rvb i="0"/></ext></extLst></bk></futureMetadata><valueMetadata count="1"><bk><rc t="1" v="0"/></bk></valueMetadata></metadata>`,
     "/xl/richData/rdrichvalue.xml": `${HEAD}<rvData xmlns="${RICH}" count="1"><rv s="0"><v>0</v><v>5</v></rv></rvData>`,
-    "/xl/richData/rdrichvaluestructure.xml": `${HEAD}<rvStructures xmlns="${RICH}" count="1"><s t="_localImage"><k n="_rvRel:LocalImageIdentifier" t="i"/><k n="CalcOrigin" t="i"/></s></rvStructures>`,
+    "/xl/richData/rdrichvaluestructure.xml": `${HEAD}<rvStructures xmlns="${RICH}" count="1"><s t="${kind}"><k n="_rvRel:LocalImageIdentifier" t="i"/><k n="CalcOrigin" t="i"/></s></rvStructures>`,
     "/xl/richData/richValueRel.xml": `${HEAD}<richValueRels xmlns="http://schemas.microsoft.com/office/spreadsheetml/2022/richvaluerel" ${R}><rel r:id="rId1"/></richValueRels>`,
     "/xl/richData/_rels/richValueRel.xml.rels": rels(`${OFFICE}/image`, "../media/image1.png"),
   }, {
     [BOOK_RELS]: (t) => [["rIdA", `${OFFICE}/sheetMetadata`, "metadata.xml"], ["rIdB", "http://schemas.microsoft.com/office/2022/10/relationships/richValueRel", "richData/richValueRel.xml"], ["rIdC", "http://schemas.microsoft.com/office/2017/06/relationships/rdRichValue", "richData/rdrichvalue.xml"], ["rIdD", "http://schemas.microsoft.com/office/2017/06/relationships/rdRichValueStructure", "richData/rdrichvaluestructure.xml"]].reduce((x, [id = "", type = "", target = ""]) => leads(id, type, target)(x), t),
     [SHEET]: (t) => t.replace(/<c r="D3"[\s\S]*?<\/c>/u, '<c r="D3" t="e" vm="1"><v>#VALUE!</v></c>'),
   });
+
+it("names a picture placed in a cell, which shows #VALUE! without its parts, unless the row went with it", async () => {
+  const was = holding("_localImage");
   expect(await gone(boats([3, 4, { v: "#VALUE!" }]), was)).toEqual([expect.stringContaining("the picture in D3 is gone.")]);
   expect(await gone(was, was)).toEqual([]);
+});
+
+it("calls no picture placed in a cell and no stock an error, though the file holds #VALUE! there for programs that do not know them", async () => {
+  const errors = async (file: string): Promise<string[]> => (await runAo(["check", file], { PATH: "" })).text.split("\n").filter((l) => l.includes("in place of a value"));
+  expect(await errors(holding("_localImage"))).toEqual([]);
+  expect(await errors(holding("_linkedentitycore"))).toEqual([]);
+  expect(await errors(holding("_error"))).toEqual([expect.stringContaining('sheet "Boats", D3: shows #VALUE! in place of a value')]);
 });
 
 it("names words that had a look of their own in a cell, and none where the text is another or keeps one", async () => {
