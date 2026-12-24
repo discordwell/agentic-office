@@ -49,6 +49,7 @@ import { textFigures } from "./book-text-figures.ts";
 import { typedTotals } from "./book-typed-totals.ts";
 import { underTotal } from "./book-under-total.ts";
 import { wholePercents } from "./book-whole-percents.ts";
+import { runsFirst } from "./book-width-runs.ts";
 import { givenBooks } from "./given.ts";
 import { labelGone } from "./label-gone.ts";
 import { foundBy, once, type BookLook, type Finder, type Part } from "./parts.ts";
@@ -99,13 +100,13 @@ export function bookParts(old: Uint8Array | null, bytes: Uint8Array, env: NodeJS
   const look: BookLook = { was, now, bytes: { was: old, now: bytes }, env, limit, worked, edits: () => change().edits };
   return [
     () => [...change().findings, ...faintFindings(was?.model ?? null, now.model, () => givenBooks(env))],
-    () => foundBy(FINDERS, look),
+    async () => runsFirst(now, await foundBy(FINDERS, look)),
     async () => {
       const made: Made = { edits: change().edits, errors: errorsNow(was?.model ?? null, now.model), charts: [], texts: [] };
       const before = was?.model ?? { ...now.model, sheets: [] };
       const wrongForm = ofOddDates(look);
       const left = bookLeft({ before, after: now.model, made, states: [] }, [], WORKBOOK).filter((f) => !cutAsBefore(look, f) && !wrongForm(f));
-      return [...columnsOnce(now.model, left).map(findingOf), ...(await foundBy([chartTexts, bookCharts], look))];
+      return [...runsFirst(now, columnsOnce(now.model, left).map(findingOf)), ...(await foundBy([chartTexts, bookCharts], look))];
     },
     async () => {
       const lost = unvalued(now.model).count > (was === null ? 0 : unvalued(was.model).count);

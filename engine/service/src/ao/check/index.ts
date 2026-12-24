@@ -59,6 +59,7 @@ export { wrongLanguage, wrongPassages } from "./word-language.ts";
 export { doubledPage, typedPage } from "./word-typed-page.ts";
 export { ownPages } from "./word-own-pages.ts";
 export { softHyphenated } from "./word-soft-hyphens.ts";
+export { columnRuns, runEnded, runName, widthsAgain, type ColumnRun } from "./book-column-runs.ts";
 export { columnTops } from "./word-column-tops.ts";
 export { numberSizes } from "./word-number-size.ts";
 export { evenGrids, type EvenGrid } from "./word-grid.ts";
