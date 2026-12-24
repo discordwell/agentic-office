@@ -1,6 +1,7 @@
 // Lines a change drew on a PDF's page straight through words: the leaders of notes set apart from what they speak of, one
 // through the words of another, or through the page's own. A line through old words that leads from no note may strike them
 // out.
+import type { ObjRef } from "@agentic-office/types";
 import { point, walkContent } from "../../core/pdf/content/walk.ts";
 import { contentStreams } from "../../core/pdf/read/pages.ts";
 import { pageTree, toDisplayPoint, type PageModel, type PageNode, type TextLine } from "../../core/pdf/read/index.ts";
@@ -25,6 +26,13 @@ const FILLS = /(?:^|\s)(?:f|F|f\*|B|B\*|b|b\*)\s*$/u;
 /** The lines and the filled boxes a page's content draws, in their order. */
 function drawnOn(doc: ObjectDoc, page: PageNode): Drawn[] {
   const data = contentStreams(doc, page).map((s) => doc.decoded(s));
+  // A form may draw thousands of shapes: unpacked once and not for each.
+  const forms = new Map<ObjRef, ReturnType<ObjectDoc["decoded"]>>();
+  const bytesOf = (ref: ObjRef): ReturnType<ObjectDoc["decoded"]> => {
+    const known = forms.get(ref) ?? doc.decoded(ref);
+    forms.set(ref, known);
+    return known;
+  };
   const out: Drawn[] = [];
   walkContent(doc, data, page.resources, {
     show: () => undefined,
@@ -32,7 +40,7 @@ function drawnOn(doc: ObjectDoc, page: PageNode): Drawn[] {
     paint: () => undefined,
     enters: () => true,
     path: (p) => {
-      const bytes = "stream" in p.in ? data[p.in.stream] : doc.decoded(p.in.form.ref);
+      const bytes = "stream" in p.in ? data[p.in.stream] : bytesOf(p.in.form.ref);
       if (!p.painted || !(bytes instanceof Uint8Array)) return;
       const ops = Buffer.from(bytes.subarray(p.at, p.end)).toString("latin1").trim();
       const shown = (x: number, y: number): Point => {

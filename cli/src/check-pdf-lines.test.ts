@@ -1,5 +1,6 @@
 // ao check on what a script draws on a PDF's page: lines that run through its own new words, or from a new note
 // through the page's, and a sum whose minus the font did not have.
+import { deflateSync } from "node:zlib";
 import { afterEach, expect, it } from "vitest";
 import { runAo } from "./cli.ts";
 import { words } from "./testing/drawn-pdf.ts";
@@ -8,14 +9,17 @@ import { pdfBytes, stream } from "./testing/pdf-bytes.ts";
 
 afterEach(removeCopies);
 
-const page = (...drawn: readonly string[]): Uint8Array =>
+/** The page with these drawn on it; `chart`: the object that the name /Chart draws. */
+const paged = (drawn: readonly string[], chart: readonly string[] = []): Uint8Array =>
   pdfBytes([
     "<< /Type /Catalog /Pages 2 0 R >>",
     "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
-    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F 5 0 R >> >> >>",
+    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F 5 0 R >> /XObject << /Chart 6 0 R >> >> >>",
     stream("", [words(72, 100, "Plan of the lower boat house"), ...drawn].join("\n")),
     "<< /Type /Font /Sub#74ype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>",
+    ...chart,
   ]);
+const page = (...drawn: readonly string[]): Uint8Array => paged(drawn);
 async function findings(...drawn: readonly string[]): Promise<string[]> {
   const args = ["check", written("Boat house, with notes.pdf", page(...drawn)), "--against", written("Boat house.pdf", page())];
   return (await runAo(args, { PATH: "" })).text.split("\n").filter((l) => l.startsWith("- "));
@@ -51,4 +55,13 @@ it("names a sum that shows a dot for its minus, and no product", async () => {
     '- page 1: "16 \u00b7 6 = 10" shows "\u00b7" where "\u2212" is meant: the font has no such sign. Write "-" there, or set the words in a font that has the sign, and look for other signs of yours lost so.',
   ]);
   expect(await findings(words(72, 400, "16 \u00b7 6 = 96"))).toEqual([]);
+});
+
+it("goes once over a chart of many thousand marks drawn as one packed form", async () => {
+  const marks = Array.from({ length: 20_000 }, (_, k) => `${(k % 200) * 3}.${k % 97} ${100 + Math.floor(k / 200) * 2} 1.5 1.5 re f`).join("\n");
+  const chart = [stream("/Type /XObject /Sub#74ype /Form /BBox [0 0 612 792] /Filter /FlateDecode", deflateSync(marks).toString("latin1"))];
+  const args = ["check", written("Boat house, with notes.pdf", paged(["/Chart Do", NOTE, LEADER], chart)), "--against", written("Boat house.pdf", paged(["/Chart Do"], chart))];
+  const { text } = await runAo(args, { PATH: "", AO_LIMIT_S: "45" });
+  expect(text).toContain('new lines run through the new words "Oil the hinge of the long door"');
+  expect(text).not.toContain("Not checked");
 });
