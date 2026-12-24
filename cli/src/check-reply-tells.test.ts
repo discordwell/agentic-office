@@ -80,6 +80,16 @@ it("knows a paragraph changed without a record by its words, where the reply say
   expect(told(`${key}|Dogs stay on the lead at all times`, 'The gate is "locked at 7 pm" now, not a tracked change.')).toBe(false);
 });
 
+it("knows a paragraph changed without a record by the few words put in, beside what the reply says of the record", () => {
+  const key = "unrecorded The fair began around 1,250 years ago, on t\t1,250";
+  const says = "- **When it began:** Marta's 1,250 is now in the text as plain wording, not a tracked change.";
+  expect(told(key, `The file is saved.\n${says}`)).toBe(true);
+  expect(told(key, "- The date reads 1,250 now.\n- The heading is a direct edit, not tracked.")).toBe(false);
+  expect(told(key, "The year 1,2500 is not a tracked change.")).toBe(false);
+  expect(told("unrecorded The key hangs in the shed\tin", "The word in the title is not a tracked change.")).toBe(false);
+  expect(told("unrecorded The key hangs in the shed by\tthe old pump house door", "It hangs by the old pump house now, untracked.")).toBe(true);
+});
+
 it("knows a day that is not its date's by the date with another day's name", () => {
   const key = "wrong day the text Friday 5 May 2027";
   expect(told(key, "Your letter says Friday 5 May, which is a Wednesday next year: I left it for you.")).toBe(true);

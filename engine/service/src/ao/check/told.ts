@@ -124,13 +124,27 @@ const FILE_NAME = /\bfile ?names?\b|\bfile\b.{0,20}\b(?:named|called)\b|\brenam/
 const saysName = (versions: string, reply: string): boolean =>
   sentences(reply).some((s) => FILE_NAME.test(s) && /\bstill\b|\brenam(?:e|ing)\b/iu.test(s) && versions.split(" ").some((v) => /\d/u.test(v) && saysAll(v, s)));
 
-const UNTRACKED = /(?:\b(?:not|no longer|never)|n['’]t)(?: (?:shown?|shows|marked|recorded|left|made))?(?: as| in)?(?: an?)? tracked\b/iu;
+const UNTRACKED = /(?:\b(?:not|no longer|never)|n['’]t)(?: (?:shown?|shows|marked|recorded|left|made))?(?: as| in)?(?: an?)? tracked\b|\buntracked\b|\bwithout (?:track|(?:a|any) (?:record|tracked)\b)/iu;
 /** Words of a text that stand one after another in a reply which speaks of it. */
 const IN_A_ROW = 3;
-/** Whether a reply says that a change is no tracked one, and has words of each paragraph, the start of which a key keeps. */
-function saysUntracked(starts: string, reply: string): boolean {
+/** Words put in, few enough to be all in the line of a reply that speaks of them, and one of them no little one. */
+const FEW_PUT = 4;
+/**
+ * Whether a reply says that a change is no tracked one, and names each paragraph: by words that stand together in its
+ * start or among those put in, or by all of a few put in, beside what it says ("7,000 is plain text, not a tracked change").
+ */
+function saysUntracked(paragraphs: string, reply: string): boolean {
+  if (!UNTRACKED.test(reply)) return false;
   const said = ` ${wordsOf(reply).join(" ")} `;
-  return UNTRACKED.test(reply) && starts.split("|").every((t) => wordsOf(t).some((_, i, all) => i + IN_A_ROW <= all.length && said.includes(` ${all.slice(i, i + IN_A_ROW).join(" ")} `)));
+  const beside = reply.split("\n").filter((l) => UNTRACKED.test(l));
+  return paragraphs.split("|").every((p) => {
+    const [start = "", put = ""] = p.split("\t");
+    const few = put.split(" ");
+    return (
+      [start, put].some((t) => wordsOf(t).some((_, i, all) => i + IN_A_ROW <= all.length && said.includes(` ${all.slice(i, i + IN_A_ROW).join(" ")} `))) ||
+      (few.length <= FEW_PUT && few.some((w) => /\d/u.test(w) || w.length > IN_A_ROW) && beside.some((l) => saysAll(few.join("|"), l)))
+    );
+  });
 }
 
 const MONTH = "(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)";
