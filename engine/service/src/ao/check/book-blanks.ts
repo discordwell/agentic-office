@@ -65,7 +65,7 @@ function ownBlock(every: readonly number[], own: readonly number[]): number[] {
 }
 
 export function blankFindings(s: SheetModel, rows: RowMap, sortOf: (c: CellModel) => Sort): Finding[] {
-  const old = new Set(rows.now.values());
+  const old = new Set([...rows.now.values(), ...rows.sorted.keys()]);
   const all = s.cells.rowNumbers();
   const isRow = (r: number): boolean => colsIn(s, r).length >= HELD;
   const anew = all.filter((r) => !old.has(r) && isRow(r));

@@ -4,7 +4,7 @@ import { columnLetters, formatA1, type ValueInput } from "@agentic-office/types"
 import type { CellModel, SheetModel } from "../../core/sml/index.ts";
 import { anchored } from "../xlsx/changed.ts";
 import type { From, SheetEdit } from "../xlsx/edits.ts";
-import type { RowMap } from "./book-rows.ts";
+import type { LineMap } from "./book-rows.ts";
 
 const NOWHERE: From = { file: "", lines: [], before: "", after: "" };
 
@@ -37,7 +37,7 @@ interface Gap {
   readonly more: number;
 }
 
-function gaps(rows: RowMap, filled: ReadonlySet<number>): Gap[] {
+function gaps(rows: LineMap, filled: ReadonlySet<number>): Gap[] {
   const kept: [number, number][] = [[0, 0], ...[...rows.now].toSorted(([a], [b]) => a - b)];
   return kept.slice(1).flatMap(([r, to], k): Gap[] => {
     const [r0, to0] = kept[k] ?? [0, 0];
@@ -49,7 +49,7 @@ function gaps(rows: RowMap, filled: ReadonlySet<number>): Gap[] {
 }
 
 /** The columns put in and taken out, by where those that stayed stand. */
-function columnMoves(sheet: string, cols: RowMap): SheetEdit[] {
+function columnMoves(sheet: string, cols: LineMap): SheetEdit[] {
   if (!cols.moved) return [];
   const kept: [number, number][] = [[0, 0], ...[...cols.now].toSorted(([a], [b]) => a - b)];
   return kept.slice(1).flatMap(([c, to], k): SheetEdit[] => {
@@ -73,7 +73,7 @@ function columnPut(col: number, moves: readonly SheetEdit[]): { readonly col: nu
 }
 
 /** `was`: the sheet as it was, null for a new one. Addresses are those of the old sheet, as a folder's lines give them. */
-export function editsOf(was: SheetModel | null, now: SheetModel, rows: RowMap, cols: RowMap = { now: new Map(), moved: false }): SheetEdit[] {
+export function editsOf(was: SheetModel | null, now: SheetModel, rows: LineMap, cols: LineMap = { now: new Map(), moved: false }): SheetEdit[] {
   const sheet = now.name;
   const colWas = new Map([...cols.now].map(([c, to]) => [to, c] as const));
   const filled = new Set(now.cells.rowNumbers().filter((r) => now.cells.row(r).some((c) => heldBy(c) !== null)));

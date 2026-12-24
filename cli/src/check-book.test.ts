@@ -330,6 +330,8 @@ describe("ao check on a workbook against the workbook as it was", () => {
     ]);
     expect(await findings(list(...rows.slice(0, 3), ["Ash", 12, 8, "C"], ...rows.slice(3)), old)).toEqual([]);
     expect(await findings(list(...rows.slice(0, 3), ["Fired in the new kiln:", null, null, null], ...rows.slice(3)), old)).toEqual([]);
+    const gaps = [...rows, ["Lime", 9, 4, null]];
+    expect(await findings(list(...gaps.toSorted((a, b) => Number(a[1]) - Number(b[1]))), list(...gaps))).toEqual([]);
   });
 
   it("takes a label with its one value over or under a list for no row of it, and names the cells of a new row that is one", async () => {

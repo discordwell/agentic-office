@@ -31,7 +31,7 @@ export function oldOf(old: SheetModel, sheet: SheetModel): (c: CellModel) => Cel
   const rows = rowsNow(old, sheet);
   const [byRow, byCol] = [rows.now, colsNow(old, sheet, rows).now].map((m) => new Map([...m].map(([from, to]) => [to, from] as const)));
   return (c) => {
-    const row = byRow?.get(c.at.row);
+    const row = rows.sorted.get(c.at.row) ?? byRow?.get(c.at.row);
     return row === undefined ? undefined : old.cells.get(row, byCol?.get(c.at.col) ?? c.at.col);
   };
 }

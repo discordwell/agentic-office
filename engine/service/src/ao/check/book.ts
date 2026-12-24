@@ -8,7 +8,7 @@ import { mends } from "../../core/sheet-write/mend.ts";
 import type { SheetEdit } from "../xlsx/edits.ts";
 import { blankFindings } from "./book-blanks.ts";
 import { editsOf } from "./book-edits.ts";
-import { colsNow, rowsNow, type RowMap } from "./book-rows.ts";
+import { colsNow, rowsNow, type LineMap, type RowMap } from "./book-rows.ts";
 import { leftInBook } from "./book-left-behind.ts";
 import { lostSheets } from "./book-lost-sheets.ts";
 import { missedIn } from "./book-misses.ts";
@@ -113,13 +113,13 @@ export interface BookChange {
 }
 
 /** Of a sheet with no old one. */
-const NO_ROWS: RowMap = { now: new Map(), moved: false };
+const NO_ROWS: LineMap = { now: new Map(), moved: false };
 
 /** The old workbook's sheets, rows and columns, each with where it is now. */
 function placesNow(was: BookRead, now: BookRead): Sheets {
   const still = sheetsNow(was.model, now.model);
-  const each = (find: (s: SheetModel, to: SheetModel) => RowMap): ((s: SheetModel) => RowMap) => {
-    const maps = new Map<SheetModel, RowMap>();
+  const each = <M extends LineMap>(find: (s: SheetModel, to: SheetModel) => M): ((s: SheetModel) => M) => {
+    const maps = new Map<SheetModel, M>();
     return (s) => {
       const had = maps.get(s) ?? find(s, still.get(s) ?? s);
       maps.set(s, had);

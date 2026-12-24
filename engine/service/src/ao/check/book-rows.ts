@@ -42,11 +42,15 @@ function alone(rows: ReadonlyMap<number, string>): Map<string, number | null> {
   return by;
 }
 
-export interface RowMap {
-  /** Each old row with the row it is now; one with no like row in the new sheet is left out. */
+export interface LineMap {
+  /** Each old row, or column, with the one it is now, in their order; one with no like one in the new sheet is left out. */
   readonly now: ReadonlyMap<number, number>;
-  /** Whether a row that stayed stands on another number. */
+  /** Whether one that stayed stands on another number. */
   readonly moved: boolean;
+}
+export interface RowMap extends LineMap {
+  /** Of a sorted sheet, each new row that is out of the old order, with the old row that held the same. */
+  readonly sorted: ReadonlyMap<number, number>;
 }
 
 /** Whether a row stands on the number `to`, its own unless given, with all it held and maybe more: a form's line that was filled in. */
@@ -140,13 +144,23 @@ function matchedRows(was: SheetModel, now: SheetModel): RowMap {
   }
   for (const [r, to] of movedAndGrown(was, now, [...old.keys()], out)) out.set(r, to);
   const taken = new Set(out.values());
+  const sorted = outOfOrder(old, own, out, taken);
   let down = 0;
   for (const r of old.keys()) {
     const to = out.get(r);
     if (to !== undefined) down = to - r;
     else if (own.has(r + down) && !taken.has(r + down)) out.set(r, r + down);
   }
-  return { now: out, moved: [...out].some(([r, to]) => r !== to) };
+  return { now: out, sorted, moved: [...out].some(([r, to]) => r !== to) };
+}
+
+/** The new rows not `taken` by an old one that hold what an old row without its pair held, wherever that stood. */
+function outOfOrder(old: ReadonlyMap<number, string>, own: ReadonlyMap<number, string>, paired: ReadonlyMap<number, number>, taken: ReadonlySet<number>): Map<number, number> {
+  const left = Map.groupBy([...old.keys()].filter((r) => !paired.has(r)), (r) => old.get(r) ?? "");
+  return new Map([...own].flatMap(([r, sign]) => {
+    const from = taken.has(r) ? undefined : left.get(sign)?.shift();
+    return from === undefined ? [] : [[r, from] as const];
+  }));
 }
 
 /** Rows whose cells tell the columns apart; a sheet's first ones hold its headings. */
@@ -172,7 +186,7 @@ const shared = (a: ReadonlyMap<number, string> | undefined, b: ReadonlyMap<numbe
   a === undefined || b === undefined ? 0 : [...a].filter(([r, sign]) => b.get(r) === sign).length;
 
 /** Each old column with the column it is now, in their order, so that the most cells stand under their own. */
-export function colsNow(was: SheetModel, now: SheetModel, rows: RowMap): RowMap {
+export function colsNow(was: SheetModel, now: SheetModel, rows: LineMap): LineMap {
   const old = columnSigns(was, (r) => rows.now.get(r));
   const own = columnSigns(now, (r) => r);
   const [from, to] = [[...old.keys()].toSorted((a, b) => a - b), [...own.keys()].toSorted((a, b) => a - b)];

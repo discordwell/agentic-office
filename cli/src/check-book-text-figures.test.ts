@@ -39,6 +39,19 @@ describe("ao check on figures written as text", () => {
     expect(await texts(book(NEW))).toHaveLength(2);
   });
 
+  it("says nothing of those that only went to another row with a sort", async () => {
+    const timed = (...rows: readonly (readonly [string, string | number])[]): string => {
+      const s = new XSheet("Shifts");
+      s.cols.push({ min: 1, max: 2, width: 16 });
+      s.line(1, 1, [{ v: "Name" }, { v: "Start" }]);
+      for (const [k, [name, v]] of rows.entries()) s.line(k + 2, 1, [{ v: name }, { v, s: { numFmt: "hh:mm" } }]);
+      return bookFile("Shifts.xlsx", [s]);
+    };
+    const rows = ["Yew", "Oak", "Ash", "Elm", "Fir", "Bay", "Box", "Fig"].map((name, k) => [name, name === "Ash" ? "16:00" : 0.25 + k / 48] as const);
+    expect(await texts(timed(...rows.toSorted(([a], [b]) => a.localeCompare(b))), timed(...rows))).toEqual([]);
+    expect(await texts(timed(...rows.map(([name, v]) => [name, name === "Fig" ? "17:00" : v] as const)), timed(...rows))).toEqual([expect.stringContaining('"Shifts", B9: a text that reads as a time, "17:00"')]);
+  });
+
   it("names a whole column that was numbers, and leaves codes, words and cells in the Text format", async () => {
     const all = (as: (n: number) => XCell): string => {
       const s = new XSheet("Baling");

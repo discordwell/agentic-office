@@ -5,7 +5,7 @@ import { formatA1, MAX_COLS, MAX_ROWS, type Area, type RangeAt, type SheetKey } 
 import type { FormulaRef } from "../../core/formula/index.ts";
 import { isFilled } from "../../core/regions/index.ts";
 import type { CellModel, SheetModel, WorkbookModel } from "../../core/sml/index.ts";
-import type { RowMap } from "./book-rows.ts";
+import type { LineMap, RowMap } from "./book-rows.ts";
 import { listed, type Finding } from "./things.ts";
 
 /** Cells named one by one; past this many they are counted. */
@@ -16,7 +16,7 @@ export interface Sheets {
   /** Each old sheet still there, with the sheet it is now. */
   readonly now: ReadonlyMap<SheetModel, SheetModel>;
   readonly rows: (s: SheetModel) => RowMap;
-  readonly cols: (s: SheetModel) => RowMap;
+  readonly cols: (s: SheetModel) => LineMap;
 }
 /** The cell of the new sheet that an old one's is, by its row and column. */
 export const cellNow = (x: Sheets, s: SheetModel, to: SheetModel, row: number, col: number): CellModel | undefined =>
