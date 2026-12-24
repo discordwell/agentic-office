@@ -134,3 +134,12 @@ it("takes neither a number's form in a cell nor a formula's result for a gap to 
     sheet("Spelt", [texts("What", "Spelt"), ...all.map((n, k): XCell[] => [{ v: `Hours of crew ${"abcd"[k] ?? ""}` }, { f: `"It took [about "&LEN(A${k + 2})+${n}&"]"`, v: `It took [about ${n + 15}]` }])]);
   expect(await said(spelt([5, 6, 1]), spelt([1, 1, 1]))).toEqual([]);
 });
+
+it("names the one row that a rule's cells came to", async () => {
+  const tolls = (rows: readonly string[]): XSheet => {
+    const s = sheet("Tolls", [texts("Bridge", "State"), ...rows.map((name) => texts(name, "open"))]);
+    s.conditional.push({ sqref: "B4", formula: 'B4="shut"', dxf: "alert" });
+    return s;
+  };
+  expect(await said(tolls(["Upper", "New", "Lower", "Weir"]), tolls(["Upper", "Lower", "Weir"]))).toEqual([expect.stringMatching(/rows moved and left the colour rule .* on B4, whose row is 5 now\./u)]);
+});

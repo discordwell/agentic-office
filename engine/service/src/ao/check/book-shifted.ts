@@ -179,7 +179,7 @@ function rulesStuck(x: Sheets, s: SheetModel, to: SheetModel): string[] {
     const [first] = left;
     if (first === undefined) return [];
     const [range, { at: is, moved }] = first;
-    const where = moved === "rows" ? `whose rows are ${is.top} to ${is.bottom} now` : `whose cells are ${a1(is)} now`;
+    const where = moved === "rows" ? `whose ${is.top === is.bottom ? `row is ${is.top}` : `rows are ${is.top} to ${is.bottom}`} now` : `whose cells are ${a1(is)} now`;
     return [`${moved} moved and left ${what} on ${a1(range)}, ${where}${left.length > 1 ? `, and ${left.length - 1} more` : ""}`];
   });
 }
