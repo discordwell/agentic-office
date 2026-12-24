@@ -93,6 +93,9 @@ export function pdfiumEngine(
   };
 }
 
+/** How long a page's drawings may take that tell what still shows of its letters: a reader goes on without them. */
+const SHOWN_MS = 8_000;
+
 type Asked = Exclude<PdfiumJob, { readonly kind: "draw" | "open" | "unlock" | "exports" }>;
 
 function engineDoc(
@@ -102,10 +105,10 @@ function engineDoc(
   pageCount: number,
   deadlineMs: number,
 ): EngineDoc {
-  const ask = async (job: Asked): Promise<PdfiumReply> => {
+  const ask = async (job: Asked, within: number = deadlineMs): Promise<PdfiumReply> => {
     for (let attempt = 0; ; attempt++) {
-      const r = await host.call(job, deadlineMs);
-      if (!r.ok) throw new PdfiumCallFailed(job.kind, r.why, deadlineMs);
+      const r = await host.call(job, within);
+      if (!r.ok) throw new PdfiumCallFailed(job.kind, r.why, within);
       if (r.value.kind !== "gone" || attempt > 0) return r.value;
       const reopened = await host.call({ kind: "open", id, pdf: bytes }, deadlineMs);
       if (!reopened.ok) throw new PdfiumCallFailed("open", reopened.why, deadlineMs);
@@ -145,7 +148,7 @@ function engineDoc(
         }),
         "png",
       ).png,
-    stillShown: async (page, letters) => expect(await ask({ kind: "still_shown", id, page, letters }), "shares").shares,
+    stillShown: async (page, letters) => expect(await ask({ kind: "still_shown", id, page, letters }, Math.min(SHOWN_MS, deadlineMs)), "shares").shares,
     close: () => {
       ahead.stop();
       void host.call({ kind: "close", id }, deadlineMs);

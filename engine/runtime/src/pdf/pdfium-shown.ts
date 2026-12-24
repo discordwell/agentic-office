@@ -9,6 +9,8 @@ import { pagePixels, type PagePixels } from "./pdfium-draw.ts";
 const LONG_SIDE = 800;
 /** How far a pixel's ink stands from the paper around it before it tells of a letter. */
 const INK = 0x30;
+/** A page that takes longer than this to draw once, in milliseconds, is not drawn again: nothing is told of its letters. */
+const SLOW = 1_500;
 /** The share of a letter's box left out along each side, where what stands beside it reaches in. */
 const EDGE = 0.15;
 
@@ -64,7 +66,10 @@ export function stillShown(l: WrappedPdfiumModule, page: number, letters: readon
       for (const o of handles) l.FPDFPageObj_SetIsActive(o, true);
     }
   };
-  const [whole, clear] = [without([]), without(over)];
+  const from = performance.now();
+  const whole = without([]);
+  if (performance.now() - from > SLOW) return letters.map(() => null);
+  const clear = without(over);
   const letterless = drawn.length === 0 ? null : ([without(drawn), without([...drawn, ...over])] as const);
   return letters.map((c) => {
     const at = placesIn(whole, c);

@@ -51,7 +51,8 @@ export async function lettersUnder(
     (p.objects.some((o) => o.kind !== "text" && o.index > a.by && share(a.rect, o.rect) >= OVER) || p.chars.some((d) => d.obj > a.by && share(a.rect, d.rect) >= OVER));
   const hidden = under.filter((a) => !again(a));
   const asked = hidden.filter((a) => !drawnOn(a));
-  const shares = asked.length === 0 ? [] : ((await engine.stillShown?.(p.page - 1, asked.map(({ rect, obj, over }) => ({ rect, obj, over })))) ?? []);
+  // A page too slow to draw is told by its list alone.
+  const shares = asked.length === 0 ? [] : ((await engine.stillShown?.(p.page - 1, asked.map(({ rect, obj, over }) => ({ rect, obj, over }))).catch(() => null)) ?? []);
   const shown = new Map(asked.map((a, k) => [a, shares[k] ?? null] as const));
   // A blank or a small mark has no ink of its own to tell by: it goes with most of the letters under the same box.
   const open = new Set(
