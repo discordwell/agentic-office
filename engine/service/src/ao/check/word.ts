@@ -14,9 +14,10 @@ import { anotherOne, rebuiltFindings } from "./word-rebuilt.ts";
 import { leadsNowhere, type Homes } from "./leads-nowhere.ts";
 import { wordStops } from "./word-opens.ts";
 import { wordReadPlaces } from "./word-places.ts";
-import { pairedParas, wordRead } from "./word-read.ts";
+import { linesOf, pairedParas, wordRead } from "./word-read.ts";
 import { propertiesLeft } from "./properties-left-behind.ts";
 import { propertiesRenamed } from "./properties-renamed.ts";
+import { versionBehind } from "./properties-version.ts";
 import { referenceFindings } from "./word-refs.ts";
 import { withoutFilled, wordHolding } from "./word-things.ts";
 import { unendedFindings } from "./word-unended.ts";
@@ -85,6 +86,7 @@ export function wordChange(old: OpenDocument, doc: OpenDocument, joined = false,
     ...(joined ? [] : chartRowsLeft(old, doc, now.paras.map((p) => p.words).join("\n"))),
     ...(joined ? [] : propertiesLeft(doc, was.paras.map((p) => p.words), now.paras.map((p) => p.words))),
     ...(joined ? [] : propertiesRenamed(doc, was.paras.map((p) => p.words), now.paras.map((p) => p.words), "word")),
+    ...(joined ? [] : versionBehind(doc, linesOf(was), linesOf(now), "word")),
     ...referenceFindings(was, now),
     ...fontFindings(was, now),
     ...rebuilt,

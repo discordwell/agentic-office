@@ -18,6 +18,7 @@ import { leadsNowhere, type Homes } from "./leads-nowhere.ts";
 import { leftEnds } from "./deck-left-ends.ts";
 import { ungluedFindings } from "./deck-unglued.ts";
 import { propertiesRenamed } from "./properties-renamed.ts";
+import { versionBehind } from "./properties-version.ts";
 import { slidesNow } from "./slide-pairs.ts";
 import { goneFrom, goneSaid, some, type Finding, type Thing } from "./things.ts";
 
@@ -140,7 +141,7 @@ export function deckChange(was: DeckRead, now: DeckRead, joined = false): Findin
   });
   const dropped = droppedInMerging(was.deck, now.deck, pairs);
   const texts = inBoth(now.deck, (s) => before.get(s)).filter((t) => !wasLabel(was.doc, now.doc, t));
-  return [...opensIn(was, now), ...goneSaid([...gone, ...dropped], joined), ...(joined ? [] : rebuiltFindings(was, now, pairs)), ...(joined ? [] : propertiesRenamed(now.doc, was.deck.slides.flatMap(slideLines), now.deck.slides.flatMap(slideLines), "deck")), ...chartFindings(was.doc, now.doc), ...looseEnds(now, (s) => before.get(s)), ...ungluedFindings(was.deck, now.deck, (s) => before.get(s)), ...leftEnds(now.deck, (s) => before.get(s)), ...besideFindings(now.deck, (s) => before.get(s)), ...lostLooks(was.deck, now.deck, texts), ...lostStress(was.deck, now.deck, texts), ...deckFonts(was, now)];
+  return [...opensIn(was, now), ...goneSaid([...gone, ...dropped], joined), ...(joined ? [] : rebuiltFindings(was, now, pairs)), ...(joined ? [] : [propertiesRenamed, versionBehind].flatMap((find) => find(now.doc, was.deck.slides.flatMap(slideLines), now.deck.slides.flatMap(slideLines), "deck"))), ...chartFindings(was.doc, now.doc), ...looseEnds(now, (s) => before.get(s)), ...ungluedFindings(was.deck, now.deck, (s) => before.get(s)), ...leftEnds(now.deck, (s) => before.get(s)), ...besideFindings(now.deck, (s) => before.get(s)), ...lostLooks(was.deck, now.deck, texts), ...lostStress(was.deck, now.deck, texts), ...deckFonts(was, now)];
 }
 
 export const deckAlone = (now: DeckRead): Finding[] => [...opensIn(null, now), ...looseEnds(now, () => undefined), ...ungluedFindings(null, now.deck, () => undefined), ...leftEnds(now.deck, () => undefined), ...deckFonts(null, now)];

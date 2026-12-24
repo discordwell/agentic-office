@@ -12,7 +12,15 @@ const LIBRARY = {
   deck: { of: "prs.core_properties", name: "python-pptx", description: "comments" },
   book: { of: "wb.properties", name: "openpyxl", description: "description" },
 } as const;
-const HELD = ["title", "subject", "keywords", "description"] as const satisfies readonly FileProperty[];
+type Held = Extract<FileProperty, "title" | "subject" | "keywords" | "description">;
+export const HELD: readonly Held[] = ["title", "subject", "keywords", "description"];
+export type Kind = keyof typeof LIBRARY;
+export const nameOf = (p: Held): string => (p === "description" ? "comments" : p);
+/** The line that writes a property, in the library of the file's kind: `doc.core_properties.title = "Offer"`. */
+const lineOf = (kind: Kind, p: Held, value: string): string => `\`${LIBRARY[kind].of}.${p === "description" ? LIBRARY[kind].description : p} = ${JSON.stringify(value)}\``;
+/** Those lines with the name of that library before them. */
+export const mendsOf = (kind: Kind, lines: readonly (readonly [Held, string])[]): string =>
+  `${LIBRARY[kind].name}: ${listed(lines.map(([p, value]) => lineOf(kind, p, value)))}, then save`;
 /** The end of a firm's name, which the text's short name leaves out. */
 const FIRM = /^(?:ltd|limited|llp|llc|plc|inc|corp|gmbh|ag|bv|sa)\b/iu;
 /** Another name: a few words, the first and most of the others with a capital. */
@@ -54,7 +62,7 @@ function renamed(name: string, was: readonly string[], fresh: readonly string[])
 }
 
 /** `was` and `now`: the paragraphs or cells of each file. */
-export function propertiesRenamed(doc: OpenDocument, was: readonly string[], now: readonly string[], kind: keyof typeof LIBRARY): Finding[] {
+export function propertiesRenamed(doc: OpenDocument, was: readonly string[], now: readonly string[], kind: Kind): Finding[] {
   const properties = fileProperties(doc);
   const named = HELD.flatMap((p) => nameIn(properties[p] ?? "", was).map((name) => ({ p, name })));
   if (named.length === 0) return [];
@@ -66,17 +74,16 @@ export function propertiesRenamed(doc: OpenDocument, was: readonly string[], now
   }));
   if (puts.size === 0) return [];
   const all = saysAll(doc);
-  const library = LIBRARY[kind];
   return [...puts].flatMap(([name, put]): Finding[] => {
     const held = [...new Set(named.filter((n) => n.name === name && !(properties[n.p] ?? "").includes(put)).map((n) => n.p))];
     if (held.length === 0 || all.includes(name.toLowerCase())) return [];
-    const mends = held.map((p) => `\`${library.of}.${p === "description" ? library.description : p} = ${JSON.stringify((properties[p] ?? "").replaceAll(name, put))}\``);
+    const mends = mendsOf(kind, held.map((p) => [p, (properties[p] ?? "").replaceAll(name, put)] as const));
     return [
       {
         key: `properties renamed ${name}`,
         at: "the file",
-        seen: `its ${listed(held.map((p) => (p === "description" ? "comments" : p)))} (File, Info) still ${held.length === 1 && held[0] !== "keywords" && held[0] !== "description" ? "says" : "say"} "${cut(name, 40)}", where its text now says "${cut(put, 40)}" each time`,
-        fix: `Write the new name there too (${library.name}: ${listed(mends)}, then save)`,
+        seen: `its ${listed(held.map(nameOf))} (File, Info) still ${held.length === 1 && held[0] !== "keywords" && held[0] !== "description" ? "says" : "say"} "${cut(name, 40)}", where its text now says "${cut(put, 40)}" each time`,
+        fix: `Write the new name there too (${mends})`,
         rank: 2,
       },
     ];

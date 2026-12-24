@@ -55,6 +55,12 @@ export function wordRead(doc: OpenDocument): WordRead {
   return { doc, view, paras, at: new Map(paras.map((p) => [p.para.at, p] as const)) };
 }
 
+/** The words of its text, and of its headers and footers. */
+export const linesOf = ({ paras, view }: WordRead): string[] => [
+  ...paras.map((p) => p.words),
+  ...view.stories.filter((s) => /^(?:hdr|ftr)/u.test(s.scope)).flatMap((s) => parasOf(s.blocks).map((p) => p.words)),
+];
+
 /** Whether a page ends in the paragraph, or before it. */
 export const breaks = (p: WPara): boolean => p.para.pageBreak === true || p.sect >= 0 || p.pieces.some((x) => x.k === "object" && x.construct === "break.page");
 

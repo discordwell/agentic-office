@@ -15,6 +15,7 @@ import { textContent } from "../../core/xml/index.ts";
 import { privateWords } from "./book-private.ts";
 import { textOf, type BookRead } from "./book-things.ts";
 import { propertiesRenamed } from "./properties-renamed.ts";
+import { versionBehind } from "./properties-version.ts";
 import { cut, some, type Finding } from "./things.ts";
 
 const NAME = /\p{L}{3}/u;
@@ -175,5 +176,5 @@ function listsLeft(was: BookRead, now: BookRead, gone: Gone): Finding[] {
 
 export function leftInBook(was: BookRead, now: BookRead): Finding[] {
   const gone = goneFrom(was.model, now.model);
-  return [...pivotLeft(now, gone), ...linksLeft(now, gone), ...stringsLeft(now, gone), ...listsLeft(was, now, gone), ...propertiesRenamed(now.doc, [...wordsIn(was.model)], [...wordsIn(now.model)], "book")];
+  return [...pivotLeft(now, gone), ...linksLeft(now, gone), ...stringsLeft(now, gone), ...listsLeft(was, now, gone), ...[propertiesRenamed, versionBehind].flatMap((find) => find(now.doc, [...wordsIn(was.model)], [...wordsIn(now.model)], "book"))];
 }
