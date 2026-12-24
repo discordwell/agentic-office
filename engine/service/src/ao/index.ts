@@ -51,6 +51,7 @@ export {
   type SlideFile,
   type Untrue,
 } from "./stale/index.ts";
+export { DAY_NAMES } from "./stale/dates.ts";
 export { staleBoxes } from "./stale-boxes.ts";
 export { staleHeaders } from "./stale-headers.ts";
 export { staleProperties } from "./stale-properties.ts";

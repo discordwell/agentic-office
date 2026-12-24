@@ -7,6 +7,7 @@ import type { CellModel, SheetModel, WorkbookModel } from "@agentic-office/servi
 import { columnLetters, formatA1 } from "@agentic-office/types";
 import { lacks, shared, type Pair } from "./book-bare-rows.ts";
 import { codeOf, plain } from "./book-columns.ts";
+import { nextKey, nextPeriods } from "./book-next-period.ts";
 import { listed } from "./book-places.ts";
 import type { BookLook } from "./parts.ts";
 
@@ -96,7 +97,11 @@ function finding(model: WorkbookModel, put: PutCols): Finding[] {
   ];
 }
 
-export function bareCols({ was, now }: BookLook): Finding[] {
+/** The new columns without the look of those beside them; one that is a sheet's next month is named as that alone. */
+export function bareCols(look: BookLook): Finding[] {
+  const { was, now } = look;
   if (was === null) return [];
-  return [...sheetsNow(was.model, now.model)].flatMap(([old, sheet]) => putOn(was.model, old, now.model, sheet).flatMap((p) => finding(now.model, p)));
+  const next = nextPeriods(look);
+  const isNext = ({ sheet, first }: PutCols): boolean => next.some((f) => f.key === nextKey(sheet.name, first));
+  return [...next, ...[...sheetsNow(was.model, now.model)].flatMap(([old, sheet]) => putOn(was.model, old, now.model, sheet).filter((p) => !isNext(p)).flatMap((p) => finding(now.model, p)))];
 }
