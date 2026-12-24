@@ -42,11 +42,22 @@ interface Reading {
   readonly n: Named;
   readonly refs: readonly Field[];
   readonly marks: ReadonlyMap<string, TextPara | null>;
+  /** The bookmarks that stand beside the text, as in a footnote. */
+  readonly beside: ReadonlySet<string>;
+  /** Whether Word takes other documents in as it opens the file (w:altChunk), whose bookmarks a reference may lead to. */
+  readonly takesIn: boolean;
 }
 function reading(r: WordRead): Reading | null {
   const n = bodyOf(r);
   if (n === null) return null;
-  return { n, refs: fieldsIn(n).filter((f) => REFERENCES.has(f.name) && f.within !== "TOC"), marks: bookmarks(r, n) };
+  const others = r.view.wdoc.stories.filter((s) => s.named !== n);
+  return {
+    n,
+    refs: fieldsIn(n).filter((f) => REFERENCES.has(f.name) && f.within !== "TOC"),
+    marks: bookmarks(r, n),
+    beside: new Set(others.flatMap(({ named: o }) => outermost(o, o.t.root, "w:bookmarkStart").map((at) => attr(o, at, "w", "name") ?? ""))),
+    takesIn: outermost(n, n.t.root, "w:altChunk").length > 0,
+  };
 }
 
 const bare = (t: string): string => t.trim().replace(/\.$/u, "");
@@ -78,7 +89,7 @@ function nowhere(now: WordRead, a: Reading | null, b: Reading): Finding[] {
     // One with a relationship of its own leads out of the document, to a place in another.
     ...outermost(x.n, x.n.t.root, "w:hyperlink").flatMap((at) => (attr(x.n, at, "r", "id") === undefined ? [{ name: attr(x.n, at, "w", "anchor") ?? "", at, link: true }] : [])),
   ];
-  const lost = (x: Reading) => targets(x).filter((t) => t.name !== "" && t.name !== "_top" && !x.marks.has(t.name));
+  const lost = (x: Reading) => (x.takesIn ? [] : targets(x).filter((t) => t.name !== "" && t.name !== "_top" && !x.marks.has(t.name) && !x.beside.has(t.name)));
   const had = new Set(a === null ? [] : lost(a).map((t) => t.name));
   // A contents list's entries are none of the text's paragraphs, and what they list is said of the list (word-contents.ts).
   const gone = lost(b).filter((t) => !had.has(t.name) && (!t.link || paraOf(now, b.n, t.at) !== ""));

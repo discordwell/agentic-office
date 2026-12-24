@@ -198,6 +198,15 @@ describe("ao check on a Word file against the file as it was", () => {
     expect(await linked('r:id="rId1" w:anchor="fences"')).toEqual([]);
   });
 
+  it("says nothing of a reference to a place in a header, or in a document that Word takes in as it opens the file", async () => {
+    const see = p(run("The yard stands on plot "), field(" REF Plot \\h ", "14"), run("."));
+    const old = wordFile("Lettings.docx", OPENING + CLOSING, para("Plot 14"));
+    const lost = [expect.stringContaining('a reference leads to a place that is gone, in "The yard stands on plot 14."')];
+    expect(await findings(wordFile("Lettings.docx", OPENING + see + CLOSING, para("Plot 14")), old)).toEqual(lost);
+    expect(await findings(wordFile("Lettings.docx", OPENING + see + CLOSING, p(run("Plot "), '<w:bookmarkStart w:id="7" w:name="Plot"/>', run("14"), '<w:bookmarkEnd w:id="7"/>')), old)).toEqual([]);
+    expect(await findings(wordFile("Lettings.docx", OPENING + see + CLOSING + '<w:altChunk r:id="rIdTaken"/>', para("Plot 14")), old)).not.toEqual(expect.arrayContaining(lost));
+  });
+
   it("names the bold a paragraph written anew lost, and one that is bold from end to end", async () => {
     const old = wordFile("Lettings.docx", OPENING + p(run("Notice is "), look("six weeks", "<w:b/>"), run(" on either side, given in writing.")));
     const now = (paragraph: string): string => wordFile("Lettings.docx", OPENING + paragraph);
