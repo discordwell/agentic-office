@@ -80,6 +80,10 @@ describe("ao check of a deck's chart", () => {
     ]);
     expect(await alts(next("Nets mended: Slip 52, Mole 44 and Dock 58 in spring, on 3 quays"))).toEqual([]);
     expect(await alts(copied(was, "Same.pptx"))).toEqual([]);
+    // "£41.00" is written to the penny: 41.3 is no other way to say it, as it would be of "41".
+    const priced = "Nets mended: Slip £41.00 and Mole £44.00 in spring";
+    const [cheap, dear] = [told(copied(old, "Cheap.pptx"), priced), told(scripted(old, (x) => x.replace("<c:v>41</c:v>", "<c:v>41.3</c:v>")), priced)];
+    expect((await said(dear, cheap)).filter((l) => l.includes("alt text"))).toEqual([expect.stringContaining('its alt text still gives "£41.00", which')]);
   });
 
   it("names a legend said to lie over the plot, and not one with a place or one of which nothing is said", async () => {

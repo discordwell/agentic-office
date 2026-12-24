@@ -101,6 +101,9 @@ export function figuresIn(text: string): FigureIn[] {
   });
 }
 
+/** How many decimals a figure is written with: two for "£41.00", as many as `n` has at least. */
+export const decimalsOf = ({ n, text }: FigureIn): number => Math.max(n.split(".")[1]?.length ?? 0, /[.,](\d{1,2})(?!\d)/u.exec(text)?.[1]?.length ?? 0);
+
 const digits = (n: string): number => n.replace(".", "").replace(/^0+|0+$/gu, "").length;
 /** Whether a figure is so many digits long that another thing hardly has the same by chance. */
 export const telling = (f: FigureIn): boolean =>

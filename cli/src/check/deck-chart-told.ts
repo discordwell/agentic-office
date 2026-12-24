@@ -1,7 +1,7 @@
 // A sentence on a chart's own slide that gives one of its points, "Berths made 31 in Q3", and stands as it was while the
 // chart draws another value there. Certain, short as the figure is, since the sentence names the series and the category
 // and gave that very value before; a figure of three digits or more is found wherever it stands (ao/stale/figures.ts).
-import { figuresIn, telling } from "@agentic-office/service/ao";
+import { decimalsOf, figuresIn, telling } from "@agentic-office/service/ao";
 import { cut, every, listed, type DeckRead, type Finding } from "@agentic-office/service/ao/check";
 import { readChart, type ChartRead } from "@agentic-office/service/core/charts";
 import { partXml } from "@agentic-office/service/core/opc";
@@ -43,10 +43,9 @@ const names = (sentence: string, name: string | null): boolean => name === null 
 
 type Figure = ReturnType<typeof figuresIn>[number];
 /** Whether a figure is the value, as far as it is rounded there; a share may be drawn as 0.42 and told as 42%. */
-function gives({ n, unit }: Figure, value: number): boolean {
-  const places = n.split(".")[1]?.length ?? 0;
-  const is = (v: number): boolean => Number(Math.abs(v).toFixed(places)) === Number(n);
-  return is(value) || (unit === "%" && is(value * 100));
+function gives(figure: Figure, value: number): boolean {
+  const is = (v: number): boolean => Number(Math.abs(v).toFixed(decimalsOf(figure))) === Number(figure.n);
+  return is(value) || (figure.unit === "%" && is(value * 100));
 }
 
 interface Stale {

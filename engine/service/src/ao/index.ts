@@ -24,6 +24,7 @@ export { staleEquations } from "./stale-equations.ts";
 export {
   bookPlaces,
   deckPlaces,
+  decimalsOf,
   figuresIn,
   isCleanCopy,
   shareAWord,
