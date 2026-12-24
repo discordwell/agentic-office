@@ -69,8 +69,9 @@ export function stillShown(l: WrappedPdfiumModule, page: number, letters: readon
   const from = performance.now();
   const whole = without([]);
   if (performance.now() - from > SLOW) return letters.map(() => null);
-  const clear = without(over);
-  const letterless = drawn.length === 0 ? null : ([without(drawn), without([...drawn, ...over])] as const);
+  const clear = over.length === 0 ? whole : without(over);
+  const bare = drawn.length === 0 ? null : without(drawn);
+  const letterless = bare === null ? null : ([bare, over.length === 0 ? bare : without([...drawn, ...over])] as const);
   return letters.map((c) => {
     const at = placesIn(whole, c);
     if (at.length === 0) return null;

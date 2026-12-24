@@ -1,6 +1,7 @@
 // White words on a ground the list of a page's drawing does not tell: a picture placed whole with its words and their
 // band, as a slide on a handout is, a blend of colours, or a pattern, which the list gives as white. The page is drawn
-// once and its pixels are asked; where the list tells the ground, nothing is drawn.
+// and its pixels are asked; where the list tells the ground, nothing is drawn. The list gives as white, too, the words a
+// pattern colours or only an outline draws: the page is drawn with and without them, and what differs is their ink.
 import type { EngineDoc } from "@agentic-office/contracts";
 import { decodePng, type Pixels } from "../projection/png.ts";
 import { centre, holds, whiteOnWhite, type PageHiddenInput } from "./hidden.ts";
@@ -33,11 +34,25 @@ function darker({ width, height, rgb }: Pixels, c: EngineChar, scale: number): n
   return n / Math.max(1, (x1 - x0) * (y1 - y0));
 }
 
-/** The page with its white characters that show on a ground only its drawing tells. */
-export async function withShown(p: PageHiddenInput, engine: Pick<EngineDoc, "render">): Promise<PageHiddenInput> {
-  const asked = p.chars.filter((c) => c.ch.trim() !== "" && whiteOnWhite(c, p.objects) && untold(p, c));
-  if (asked.length === 0) return p;
-  const drawn = decodePng(await engine.render(p.page - 1, { longSidePx: LONG_SIDE, clip: null, withForms: false, bare: true }));
-  const scale = LONG_SIDE / Math.max(p.w, p.h, 1);
-  return { ...p, shown: new Set(asked.filter((c) => darker(drawn, c, scale) >= GROUND)) };
+/** Those of the white characters that the page shows by ink of their own; what one object draws is told by most of its letters, a form's each by itself. */
+async function inked(p: PageHiddenInput, white: readonly EngineChar[], engine: Pick<EngineDoc, "stillShown">): Promise<Set<EngineChar>> {
+  if (white.length === 0) return new Set();
+  const shares = (await engine.stillShown?.(p.page - 1, white.map(({ rect, obj }) => ({ rect, obj, over: [] }))).catch(() => null)) ?? [];
+  const ink = new Set(white.filter((_, k) => (shares[k] ?? null) !== null));
+  const forms = new Set(p.objects.flatMap((o) => (o.kind === "form" ? [o.index] : [])));
+  const together = Map.groupBy(white, (c) => (forms.has(c.obj) ? c : c.obj));
+  return new Set([...together.values()].filter((all) => all.filter((c) => ink.has(c)).length * 2 >= all.length).flat());
+}
+
+/** The page with its white characters that show on a ground, or in a colour, only its drawing tells. */
+export async function withShown(p: PageHiddenInput, engine: Pick<EngineDoc, "render" | "stillShown">): Promise<PageHiddenInput> {
+  const white = p.chars.filter((c) => c.ch.trim() !== "" && whiteOnWhite(c, p.objects));
+  const shown = await inked(p, white, engine);
+  const asked = white.filter((c) => !shown.has(c) && untold(p, c));
+  if (asked.length > 0) {
+    const drawn = decodePng(await engine.render(p.page - 1, { longSidePx: LONG_SIDE, clip: null, withForms: false, bare: true }));
+    const scale = LONG_SIDE / Math.max(p.w, p.h, 1);
+    for (const c of asked) if (darker(drawn, c, scale) >= GROUND) shown.add(c);
+  }
+  return shown.size === 0 ? p : { ...p, shown };
 }

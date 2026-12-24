@@ -57,3 +57,22 @@ describe("ao check on words with a picture over them", () => {
     expect(await findings(stroke, [SIGNED, DATED, "q 0.2 0.4 0.6 rg 560 760 m 560 560 l 40 560 l h f Q"], "")).toEqual([]);
   });
 });
+
+describe("ao check on words whose colour the page's list gives as white", () => {
+  const LINE = words(72, 100, "Moorings open again in April", "F1 14");
+  /** A blend from blue to red across the page, as a pattern to colour with. */
+  const blend = "/Pattern << /P1 << /PatternType 2 /Shading << /ShadingType 2 /ColorSpace /DeviceRGB /Coords [72 0 300 0] /Extend [true true] /Function << /FunctionType 2 /Domain [0 1] /C0 [0 0 1] /C1 [1 0 0] /N 1 >> >> >> >>";
+  const said = async (draw: string): Promise<string[]> => {
+    const { text } = await runAo(["check", written("Season.pdf", textPdf([{ lines: ["Notice to members"], draw, resources: ` ${blend}` }]))], { PATH: "" });
+    return text.split("\n").filter((l) => l.startsWith("- "));
+  };
+
+  it("says nothing of words a pattern colours, or that are drawn in outline", async () => {
+    expect(await said(`q /Pattern cs /P1 scn ${LINE} Q`)).toEqual([]);
+    expect(await said(`q 1 g 0 0 0.6 RG 0.8 w 2 Tr ${LINE} Q`)).toEqual([]);
+  });
+
+  it("names those that are white on the page's white", async () => {
+    expect(await said(`q 1 g ${LINE} Q`)).toEqual([expect.stringContaining('"Moorings open again in April" is white on white')]);
+  });
+});
