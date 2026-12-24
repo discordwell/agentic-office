@@ -84,9 +84,12 @@ export function wordsSigned({ was, now }: WordLook): Finding[] {
 
 export function notesSigned({ was, now }: BookLook): Finding[] {
   if (was === null) return [];
+  // A comment people answer that a program kept as Excel's note for older programs is theirs still, behind Excel's own words.
+  const answered = was.model.sheets.flatMap((s) => s.notes.filter((n) => n.threaded && plain(n.text) !== "").map((n) => plain(n.text)));
+  const wordsOf = (text: string): string => (text.startsWith("[") ? (answered.find((w) => text.endsWith(` ${w}`)) ?? text) : text);
   const of = ({ model }: BookLook["now"]): Signed[] =>
     model.sheets.flatMap((s) =>
-      s.notes.map((n) => ({ author: plain(n.author), words: plain(n.text), at: `sheet "${s.name}", ${formatA1({ top: n.at.row, bottom: n.at.row, left: n.at.col, right: n.at.col }, null)}` })),
+      s.notes.map((n) => ({ author: plain(n.author), words: wordsOf(plain(n.text)), at: `sheet "${s.name}", ${formatA1({ top: n.at.row, bottom: n.at.row, left: n.at.col, right: n.at.col }, null)}` })),
     );
   const hasFormulas = now.model.sheets.some((s) => s.cells.rowNumbers().some((r) => s.cells.row(r).some((c) => c.formula !== null)));
   return found(of(was), of(now), inBook(hasFormulas));

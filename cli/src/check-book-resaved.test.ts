@@ -132,13 +132,13 @@ it("says nothing of a font of no name that the old file has too, written with a 
   expect(await findings(now, bookFile("Moorings.xlsx", [s]))).toEqual([expect.stringContaining('sheet "Moorings", A1: have a font with no typeface named')]);
 });
 
-/** Sheet "Punts" with a comment on A1 as Excel stores one people answer, twice; `kept` is what a program left of the two. */
-function answered(kept: "both" | "note" | "none"): string {
+/** Sheet "Punts" with a comment on A1 as Excel stores one people answer, twice; `kept` is what a program left of the two, `by` the name on the note, `who` the person's. */
+function answered(kept: "both" | "note" | "none", by = "tc", who?: string): string {
   const MAIN = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
   const THREADS = "http://schemas.microsoft.com/office/spreadsheetml/2018/threadedcomments";
   const note = {
     contentType: "application/vnd.openxmlformats-officedocument.spreadsheetml.comments+xml",
-    text: `<comments xmlns="${MAIN}"><authors><author>tc</author></authors><commentList><comment ref="A1" authorId="0"><text><t>[Threaded comment]\n\nYour version of Excel allows you to read this threaded comment.\n\nComment:\n    Is the tar dry on this one?</t></text></comment></commentList></comments>`,
+    text: `<comments xmlns="${MAIN}"><authors><author>${by}</author></authors><commentList><comment ref="A1" authorId="0"><text><t>[Threaded comment]\n\nYour version of Excel allows you to read this threaded comment.\n\nComment:\n    Is the tar dry on this one?</t></text></comment></commentList></comments>`,
   };
   const thread = {
     contentType: "application/vnd.ms-excel.threadedcomments+xml",
@@ -148,9 +148,12 @@ function answered(kept: "both" | "note" | "none"): string {
     { id: "rId1", type: "comments", target: "../comments1.xml" },
     { id: "rId2", type: "http://schemas.microsoft.com/office/2017/10/relationships/threadedComment", target: "../threadedComments/threadedComment1.xml" },
   ].slice(0, { both: 2, note: 1, none: 0 }[kept]);
-  const parts = { ...(kept === "none" ? {} : { "xl/comments1.xml": note }), ...(kept === "both" ? { "xl/threadedComments/threadedComment1.xml": thread } : {}) };
+  const persons = { contentType: "application/vnd.ms-excel.person+xml", text: `<personList xmlns="${THREADS}"><person displayName="${who ?? ""}" id="{1}"/></personList>` };
+  const people = who === undefined ? {} : { "xl/persons/person.xml": persons };
+  const bookRels = who === undefined ? [] : [{ id: "rId90", type: "http://schemas.microsoft.com/office/2017/10/relationships/person", target: "persons/person.xml" }];
+  const parts = { ...people, ...(kept === "none" ? {} : { "xl/comments1.xml": note }), ...(kept === "both" ? { "xl/threadedComments/threadedComment1.xml": thread } : {}) };
   const body = '<sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>Quince</t></is></c></row></sheetData>';
-  return written("Punts.xlsx", bookBytes({ sheets: [{ name: "Punts", body, rels }], parts }));
+  return written("Punts.xlsx", bookBytes({ sheets: [{ name: "Punts", body, rels }], parts, bookRels }));
 }
 
 it("says of a comment kept as Excel's note for older programs that nobody can reply to it, and only of one that left no note that it is gone", async () => {
@@ -158,4 +161,13 @@ it("says of a comment kept as Excel's note for older programs that nobody can re
     '- sheet "Punts": the comment "Is the tar dry on this one?" at A1 is a plain note now, with Excel\'s words on threaded comments before its own, and nobody can reply to it.',
   ]);
   expect(await findings(answered("none"), answered("both"))).toEqual([expect.stringContaining('the comment "Is the tar dry on this one?" at A1 is gone')]);
+});
+
+it("asks for the person's name on such a note that LibreOffice signed for nobody, and takes it for no new one", async () => {
+  const old = answered("both", "tc", "Wenna Hocking");
+  expect(await findings(answered("note", "Unknown Author", "Wenna Hocking"), old)).toEqual([
+    expect.stringContaining('the comment "Is the tar dry on this one?" at A1 is a plain note now'),
+    expect.stringMatching(/^- sheet "Punts", A1: a note that Wenna Hocking wrote no longer says so: it is signed "Unknown Author" now\. Put the name back \(openpyxl: cell\.comment\.author = "Wenna Hocking"/u),
+  ]);
+  expect(await findings(answered("note", "Unknown Author"), answered("both"))).toEqual([expect.stringContaining("is a plain note now")]);
 });
