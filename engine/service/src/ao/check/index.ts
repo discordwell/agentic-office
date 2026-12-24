@@ -54,6 +54,7 @@ export { plainContents } from "./word-plain-contents.ts";
 export { aboutMarkup, markupOf, type Markup, type MarkupKind } from "./markup-in.ts";
 export { markupIn } from "./word-markup.ts";
 export { headAgain } from "./word-head-again.ts";
+export { letterForPounds } from "./word-paper.ts";
 export { titleOf, untitled } from "./word-title.ts";
 export { oddPictures, type OddPicture } from "./word-pictures.ts";
 export { wrongLanguage, wrongPassages } from "./word-language.ts";
