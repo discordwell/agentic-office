@@ -1060,6 +1060,31 @@ describe("what the person changes while a turn is at work", () => {
     }
   }, SLOW);
 
+  it("is told in the turn itself where that is held for something else and goes on, and the next request no more", () => {
+    request();
+    ran(() => write(file, FIRST + DOGS + RENTS + LAST, ""));
+    write(file, FIRST + DOGS + RISEN + LAST, "");
+    at(file, 25);
+    ran(() => write(file, FIRST + DOGS + DOGS + RISEN + LAST, ""));
+    at(file, 31);
+    const record = join(root, "record.jsonl");
+    writeFileSync(record, aCommand("one", 40, { command: "python3 build.py" }).map((l) => `${JSON.stringify(l)}\n`).join("").replace("claude-orchard-9", "claude-haiku-9"));
+    const held = hook("stop.sh", { hook_event_name: "Stop", stop_hook_active: false, last_assistant_message: "Done.", transcript_path: record });
+    expect(held.exit).toBe(2);
+    expect(held.text).toContain(HEAD_GONE);
+    expect(held.text).not.toContain("on the last request");
+    const lines = held.text.split("\n");
+    const from = lines.indexOf('"Lettings.docx" was changed while you worked, by the person or a program of theirs:');
+    expect(lines.slice(from + 1, from + 4)).toEqual([
+      expect.stringMatching(/^- .*"North", Rent: 240 is now 265$/u),
+      "Keep that: change the file as it stands now, and write no earlier version over it.",
+      "Mend what is wrong, and leave what was meant or what the person changed: you decide.",
+    ]);
+    write(file, FIRST + DOGS + DOGS + RISEN + LAST);
+    expect(stop("Done.", true)).toEqual(QUIET);
+    expect(request("And now?")).toEqual(QUIET);
+  }, SLOW);
+
   it("is silent of what a command wrote at the start of a turn with a long record", () => {
     request();
     write(file, FIRST + RISEN + LAST);

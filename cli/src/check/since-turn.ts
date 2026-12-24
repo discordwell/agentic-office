@@ -56,11 +56,28 @@ export async function changedSince(id: string, nameOf: (file: string) => string,
 
 const SaidSchema = z.record(z.string(), z.strictObject({ version: z.string(), said: z.array(z.string()) }));
 
+/** What waits of a document for the next request. `now`: what a turn is told of it that something else has go on: it may write the file again. */
+export interface Waits {
+  readonly file: string;
+  readonly lines: readonly string[];
+  readonly now?: readonly string[];
+}
+
+/** What waits of a document that the person changed while a turn was at work, and nothing the turn made lacks. `against`: what it was held against, where that is said. */
+export const typedMeanwhile = (file: string, name: string, changes: readonly string[], against = ""): Waits => {
+  const [by, list] = ["by the person or a program of theirs", some(changes)];
+  return {
+    file,
+    lines: [`"${name}" was changed while you worked on the last request, ${by}${against}:`, ...list],
+    now: [`"${name}" was changed while you worked, ${by}:`, ...list, "Keep that: change the file as it stands now, and write no earlier version over it."],
+  };
+};
+
 /** What is said of that as a turn ends, what waits for the next request, and of each document the places in it that it is said of. */
 export interface Lost {
   readonly said: readonly string[];
   /** What is not as the person left it nor as it was before: they may have asked for that. */
-  readonly changed: readonly { readonly file: string; readonly lines: readonly string[] }[];
+  readonly changed: readonly Waits[];
   readonly places: ReadonlyMap<string, ReadonlySet<string>>;
 }
 
@@ -91,7 +108,7 @@ export async function lostSince(id: string, reply: string, record: string | null
   const dir = copiesOf(id, env);
   const of = new Map<string, Set<string>>();
   if (dir === null) return { said: [], changed: [], places: of };
-  const waiting: { file: string; lines: string[] }[] = [];
+  const waiting: Waits[] = [];
   const waits = (f: Finding): boolean => isAnew(f) || (!forAll && isOther(f));
   const limit = limitOf({ [LIMIT_VAR]: String(TURN_S) }, start);
   const changed = new Set(linesIn(join(dir, "changed")));
@@ -113,7 +130,7 @@ export async function lostSince(id: string, reply: string, record: string | null
         // One that stands there, with work written after it, is news to the next request (that of the last hand: meanwhile.ts).
         if (typed !== null && isOfNow && lost.length === 0 && !isTheirs(file, statSync(file).mtimeMs)) {
           const lines = (await inTime(() => handChanges(left, by, env, limit), limit)) ?? [];
-          if (lines.length > 0) waiting.push({ file, lines: [`"${nameOf(file)}" was changed while you worked on the last request, by the person or a program of theirs:`, ...some(lines)] });
+          if (lines.length > 0) waiting.push(typedMeanwhile(file, nameOf(file), lines));
         }
         // What they changed once more, or took out again themselves, the work did not lose.
         for (const again of handed.slice(0, k).flat().filter((h) => h.file === file)) {

@@ -160,10 +160,16 @@ export async function aoPending(
       changedMeanwhile(session, ending.record, nameOf, env, start).catch(() => ({ said: [], later: [] })),
       copiesDue(session, reply, nameOf, env, start, ending.turn, lost.places),
     ]);
-    for (const { file, lines: told } of [...lost.changed, ...meanwhile.later]) ending.turn.wait(file, told);
     const changed = [...lost.said, ...meanwhile.said, ...copies];
+    const isHeld = lines.length > 0 || changed.length > 0;
+    const left = isHeld || ending.turn.forAll ? leftDue(session, reply, env, isHeld) : [];
+    // A turn that goes on may write such a document again: it is told now of what the person changed in it.
+    for (const { file, lines: told, now } of [...lost.changed, ...meanwhile.later]) {
+      if (now !== undefined && (isHeld || left.length > 0)) changed.push(...now);
+      else ending.turn.wait(file, told);
+    }
     if (changed.length > 0) lines.push(...changed, DECIDE);
-    if (lines.length > 0 || ending.turn.forAll) lines.push(...leftDue(session, reply, env, lines.length > 0));
+    lines.push(...left);
     ending.turn.leave(session, nameOf, env);
   }
   if (asked === "check" && lines.length > 0) lines.push(WHOLE);
