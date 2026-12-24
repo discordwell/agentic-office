@@ -73,6 +73,8 @@ const linkTo = (l: Hyperlink): string => l.target.replace(/^#/u, "").replace(/\/
 
 /** Columns with a width of their own from which a sheet's widths are somebody's work. */
 const WIDE = 3;
+/** The characters by which a column's width is its own, and not the sheet's default as another program writes it. */
+const OWN = 0.1;
 
 /** How somebody set the sheet to print. */
 function printing(s: SheetModel, model: WorkbookModel): string[] {
@@ -111,6 +113,8 @@ function sheetThings({ doc, model }: BookRead, s: SheetModel, home: string): Thi
     ...thing(kind, same, words, area(at), header(s, at)),
     ...{ any: true, says, columns: columnsOf(s, at) },
   });
+  // A rule whose cells were all taken out is on no cell, and a program that leaves it out took nothing.
+  const [validations, conditional] = [s.validations.filter((v) => v.at.length > 0), s.conditional.filter((c) => c.at.length > 0)];
   return [
     ...s.charts.map((c) =>
       thing(
@@ -129,10 +133,10 @@ function sheetThings({ doc, model }: BookRead, s: SheetModel, home: string): Thi
       thing("link", linkTo(l), textOf(s.cells.get(l.at.top, l.at.left)) || linkTo(l), `at ${a1(l.at)}`, about(s, l.at.top, l.at.left), [l.at.left, l.at.top]),
     ),
     ...s.tables.map((t) => thing("list table", t.name.toLowerCase(), t.name, `on ${a1(t.range)}`, t.columns.slice(0, 1).map((c) => c.name))),
-    ...s.validations.map((v) =>
+    ...validations.map((v) =>
       rule(v.type === "list" ? "drop-down" : "input rule", `${v.type} ${seenFrom(v.formula1, v.at)} ${seenFrom(v.formula2, v.at)}`, v.at, ruleSaid(v)),
     ),
-    ...s.conditional.flatMap((c) =>
+    ...conditional.flatMap((c) =>
       c.rules.map((r) => rule("colour rule", `${r.type} ${c.rules.length === 1 ? HOW.exec(c.summary)?.[1] ?? "" : ""} ${r.formulas.map((f) => seenFrom(f, c.at)).join(" ")}`, c.at, c.summary, c.summary)),
     ),
     ...s.ext.filter((e) => e.known === "sparklines").map(() => thing("sparklines", "", "", "")),
@@ -141,7 +145,7 @@ function sheetThings({ doc, model }: BookRead, s: SheetModel, home: string): Thi
     ...(s.protected ? [thing("protection", "", "", "")] : []),
     ...printing(s, model).map((words) => ({ ...thing("print setting", words, words, ""), any: true })),
     ...marks(doc, s).map(({ kind, words }) => thing(kind, words, words, "")),
-    ...([...s.cols.values()].filter((c) => c.size !== null).length >= WIDE ? [thing("widths", "", "", "")] : []),
+    ...([...s.cols.values()].filter((c) => c.size !== null && Math.abs(c.size - s.defaultWidth) > OWN).length >= WIDE ? [thing("widths", "", "", "")] : []),
   ];
 }
 

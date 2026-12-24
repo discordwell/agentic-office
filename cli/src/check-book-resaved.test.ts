@@ -171,3 +171,17 @@ it("asks for the person's name on such a note that LibreOffice signed for nobody
   ]);
   expect(await findings(answered("note", "Unknown Author"), answered("both"))).toEqual([expect.stringContaining("is a plain note now")]);
 });
+
+it("says nothing of widths that are the sheet's own default, or of a drop-down list on no cell, once a program leaves them out", async () => {
+  const X14 = "http://schemas.microsoft.com/office/spreadsheetml/2009/9/main";
+  const sheet = (cols: string, list: string): string =>
+    written("Punts.xlsx", bookBytes({ sheets: [{ name: "Punts", body: `${cols}<sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>Quince</t></is></c></row></sheetData>${list}` }] }));
+  const wide = '<col min="1" max="1" width="27.3" customWidth="1"/>';
+  const listOn = (at: string): string =>
+    `<extLst><ext uri="{CCE6A557-97BC-4b89-ADB6-D9C93CAAB3DF}" xmlns:x14="${X14}"><x14:dataValidations count="1" xmlns:xm="http://schemas.microsoft.com/office/excel/2006/main"><x14:dataValidation type="list" allowBlank="1"><x14:formula1><xm:f>List!A1:A3</xm:f></x14:formula1><xm:sqref>${at}</xm:sqref></x14:dataValidation></x14:dataValidations></ext></extLst>`;
+  const left = sheet(`<cols>${wide}</cols>`, "");
+  expect(await findings(left, sheet(`<cols>${wide}<col min="2" max="16384" width="9.140625"/></cols>`, listOn("#REF!")))).toEqual([]);
+  expect(await findings(left, sheet(`<cols>${wide}<col min="2" max="4" width="14.7" customWidth="1"/></cols>`, listOn("B2:B9")))).toEqual([
+    '- sheet "Punts": the drop-down list on B2:B9 and the column widths are gone.',
+  ]);
+});
