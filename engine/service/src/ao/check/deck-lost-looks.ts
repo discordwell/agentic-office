@@ -49,16 +49,24 @@ interface Look {
   readonly rest: string;
   /** Whether its first words have a size, a colour, a face or bold of their own. */
   readonly own: boolean;
+  /** How many of its words' runs are bold: all of them, some or none. */
+  readonly heavy: "all" | "some" | "none";
 }
 
-function lookOf(deck: DeckModel, slide: SlideModel, { at, body }: Held): Look | null {
+function heavyIn(deck: DeckModel, slide: SlideModel, { at, body }: Held): Look["heavy"] {
+  const bold = body.paragraphs.flatMap((para, k) => para.runs.flatMap((r, n) => (r.kind !== "text" || r.text.trim() === "" ? [] : [effectiveRun(deck, slide, at, k, n).bold])));
+  return bold.every(Boolean) ? "all" : bold.some(Boolean) ? "some" : "none";
+}
+
+function lookOf(deck: DeckModel, slide: SlideModel, held: Held): Look | null {
+  const { at, body } = held;
   for (const [k, para] of body.paragraphs.entries())
     for (const [n, r] of para.runs.entries()) {
       if (r.kind !== "text" || r.text.trim() === "") continue;
       const { face, sizePt, bold, color } = effectiveRun(deck, slide, at, k, n);
       const { size, font, color: ink, bold: heavy } = r.props;
       const rest = `${face}${bold ? " bold" : ""} #${color.rgb}`;
-      return { said: `${face} ${sizePt}${bold ? " bold" : ""} in #${color.rgb}`, sizePt, rest, own: [size, font, ink, heavy].some((x) => x !== undefined) };
+      return { said: `${face} ${sizePt}${bold ? " bold" : ""} in #${color.rgb}`, sizePt, rest, own: [size, font, ink, heavy].some((x) => x !== undefined), heavy: heavyIn(deck, slide, held) };
     }
   return null;
 }
@@ -103,10 +111,15 @@ const isMarked = (doc: OpenDocument, { body }: Held): boolean =>
 export const wasLabel = (old: OpenDocument, now: OpenDocument, t: Both): boolean =>
   t.was.words !== t.now.words && (t.was.fill !== t.now.fill || (isMarked(old, t.was) && !isMarked(now, t.now)));
 
-/** How a text's first words showed and show, where they had a look of their own and have none now. */
+/** Whether new words kept the look of those before them but for their bold, which a script that sets size and colour anew leaves out. */
+const boldLost = (a: Look, b: Look): boolean => a.heavy === "all" && b.heavy === "none" && Math.abs(a.sizePt - b.sizePt) < SAME_PT && a.rest.replace(" bold", "") === b.rest;
+
+/** How a text's first words showed and show, where they had a look of their own and have none now, or lost its bold alone. */
 export function ownLookLost(old: DeckModel, now: DeckModel, { slide, from, was, now: h }: Both): { readonly was: string; readonly now: string } | null {
   const [a, b] = [lookOf(old, from, was), lookOf(now, slide, h)];
-  if (a === null || b === null || !a.own || b.own || (Math.abs(a.sizePt - b.sizePt) < SAME_PT && a.rest === b.rest)) return null;
+  if (a === null || b === null || !a.own) return null;
+  if (boldLost(a, b)) return { was: a.said, now: b.said };
+  if (b.own || (Math.abs(a.sizePt - b.sizePt) < SAME_PT && a.rest === b.rest)) return null;
   return { was: a.said, now: b.said };
 }
 

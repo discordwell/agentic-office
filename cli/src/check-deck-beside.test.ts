@@ -88,6 +88,16 @@ it("names words that lost their look when they were written anew, and says nothi
   expect(await all([restyled({}), note("Forty pots a week")], [restyled(own), note("Thirty pots a week", own)])).toEqual([]);
 });
 
+it("names new words that kept the size of those before them and lost their bold, and not a deck whose words gave it up", async () => {
+  const labels = (heavy: Omit<GRun, "text">, ...words: readonly string[]): GSlide => slide("What we fire", ...words.map((w, k) => boxOf(`Label ${k}`, 3 + k, w, { size: 16, ...heavy })));
+  const old = [labels({ bold: true }, "Clay, by the pit", "Kiln, in the yard")];
+  expect(await all([labels({}, "Our clay", "Our kiln")], old)).toEqual([
+    '- slide 1 "What we fire": "Our clay" and "Our kiln" show in Calibri 16 in #1B1F2A, where the words before them showed in Calibri 16 bold in #1B1F2A. Give them that look: write new words into the run that is there, not over the whole text.',
+  ]);
+  expect(await all([labels({ bold: true }, "Our clay", "Our kiln")], old)).toEqual([]);
+  expect(await all([labels({}, "Clay, by the pit", "Kiln, in the yard")], old)).toEqual([]);
+});
+
 it("says nothing of a label's look where the words it stood for are back, marked in a colour of its own or in a box of another fill", async () => {
   const [white, black] = [{ bold: true, color: { rgb: "FFFFFF" } } as const, { rgb: "000000" } as const];
   const note = (words: string, look: Omit<GRun, "text"> = {}, fill?: GColor): GSlide => slide("What we fire", { ...boxOf("Note", 4, words, look), ...(fill === undefined ? {} : { fill }) } as GPiece);
