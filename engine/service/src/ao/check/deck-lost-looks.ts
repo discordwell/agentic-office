@@ -1,6 +1,9 @@
 // Words of a slide written anew that lost the look the words before them had of their own: a script that sets a shape's
 // or a cell's whole text drops its runs, and the new words show in the size, colour and face of the layout. A deck
-// whose other words gave up their own looks too was restyled, and nothing is said.
+// whose other words gave up their own looks too was restyled, and nothing is said; nor where the words before were a label
+// in a look of its own, "Withheld" in white on black, that gave way to what it had covered.
+import type { OpenDocument } from "@agentic-office/contracts";
+import { partXml } from "../../core/index.ts";
 import { effectiveRun, type DeckModel, type PieceModel, type SlideModel, type TextAt, type TextBody } from "../../core/pml/index.ts";
 import { bodyWords, slideName } from "./deck-things.ts";
 import { cut, some, type Finding } from "./things.ts";
@@ -20,6 +23,8 @@ export interface Held {
   readonly at: TextAt;
   readonly words: string;
   readonly body: TextBody;
+  /** What fills the piece or the cell. */
+  readonly fill: string;
 }
 
 /** The texts of a slide's pieces and of its tables' cells, each under what names it in both decks. */
@@ -28,10 +33,11 @@ function heldIn(pieces: readonly PieceModel[], path: readonly number[] = []): He
     if (FOOT.has(p.placeholder?.type ?? "")) return [];
     const here = [...path, i];
     const size = `${p.table?.rows.length ?? 0} ${p.table?.cols.length ?? 0}`;
-    const one = (body: TextBody | null, at: TextAt, key: string): Held[] => (body === null || bodyWords(body) === "" ? [] : [{ key, box: p.box, at, words: bodyWords(body), body }]);
+    const one = (body: TextBody | null, at: TextAt, key: string, fill: PieceModel["fill"]): Held[] =>
+      body === null || bodyWords(body) === "" ? [] : [{ key, box: p.box, at, words: bodyWords(body), body, fill: JSON.stringify(fill) }];
     return [
-      ...one(p.text, { piece: here }, `${p.fileId} ${p.kind}`),
-      ...(p.table?.rows ?? []).flatMap((r, row) => r.cells.flatMap((c, col) => one(c.text, { piece: here, cell: [row, col] }, `${p.fileId} table ${size} ${row} ${col}`))),
+      ...one(p.text, { piece: here }, `${p.fileId} ${p.kind}`, p.fill),
+      ...(p.table?.rows ?? []).flatMap((r, row) => r.cells.flatMap((c, col) => one(c.text, { piece: here, cell: [row, col] }, `${p.fileId} table ${size} ${row} ${col}`, c.fill))),
       ...heldIn(p.children, here),
     ];
   });
@@ -83,6 +89,19 @@ export const inBoth = (now: DeckModel, before: (s: SlideModel) => SlideModel | u
       return o === undefined || another !== undefined || Math.hypot(o.box.x - h.box.x, o.box.y - h.box.y) > MOVED ? [] : [{ slide, from, was: o, now: h }];
     });
   });
+
+/** Whether any words of a text have a colour of their own behind them. */
+const isMarked = (doc: OpenDocument, { body }: Held): boolean =>
+  body.paragraphs.some((para) =>
+    para.runs.some((r) => {
+      const read = r.kind === "text" ? partXml(doc, r.src.part) : undefined;
+      return read?.ok === true && /<a:highlight\b/u.test(read.xml.text.slice(r.src.from, r.src.to));
+    }),
+  );
+
+/** Whether other words took the place of a label, with a colour of its own behind it or in a box or a cell of another fill, whose look is not theirs to have. */
+export const wasLabel = (old: OpenDocument, now: OpenDocument, t: Both): boolean =>
+  t.was.words !== t.now.words && (t.was.fill !== t.now.fill || (isMarked(old, t.was) && !isMarked(now, t.now)));
 
 /** How a text's first words showed and show, where they had a look of their own and have none now. */
 export function ownLookLost(old: DeckModel, now: DeckModel, { slide, from, was, now: h }: Both): { readonly was: string; readonly now: string } | null {

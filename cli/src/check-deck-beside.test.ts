@@ -4,6 +4,7 @@
 import { afterEach, expect, it } from "vitest";
 import { box, type GColor, type GPiece, type GRun, type GSlide } from "@agentic-office/bench/generator/pptx";
 import { runAo } from "./cli.ts";
+import { partsRewritten } from "./testing/decks.ts";
 import { removeCopies, written } from "./testing/files.ts";
 import { joined, step } from "./testing/flow-chart.ts";
 import { boxOf, smallDeck, titleOf } from "./testing/small-deck.ts";
@@ -85,6 +86,16 @@ it("names words that lost their look when they were written anew, and says nothi
   expect(await all([note("Forty pots a week", own)], [note("Thirty pots a week", own)])).toEqual([]);
   const restyled = (look: Omit<GRun, "text">): GSlide => slide("What we fire", boxOf("Note", 3, "Open on Mondays", look), boxOf("Hours", 5, "Shut on Fridays", look));
   expect(await all([restyled({}), note("Forty pots a week")], [restyled(own), note("Thirty pots a week", own)])).toEqual([]);
+});
+
+it("says nothing of a label's look where the words it stood for are back, marked in a colour of its own or in a box of another fill", async () => {
+  const [white, black] = [{ bold: true, color: { rgb: "FFFFFF" } } as const, { rgb: "000000" } as const];
+  const note = (words: string, look: Omit<GRun, "text"> = {}, fill?: GColor): GSlide => slide("What we fire", { ...boxOf("Note", 4, words, look), ...(fill === undefined ? {} : { fill }) } as GPiece);
+  const marked = partsRewritten(smallDeck("Kilns", [note("Withheld", white)]), (d) => d.slides.map((s) => s.part), (x) => x.replace(/(<a:srgbClr val="FFFFFF"\/><\/a:solidFill>)(?=<\/a:rPr><a:t>Withheld)/u, '$1<a:highlight><a:srgbClr val="000000"/></a:highlight>'));
+  const back = smallDeck("Kilns", [note("Forty pots a week")]);
+  expect(await said(back, marked)).toEqual([]);
+  expect(await said(back, smallDeck("Kilns", [note("Withheld", white, black)]))).toEqual([]);
+  expect(await said(back, smallDeck("Kilns", [note("Thirty pots a week", white)]))).toEqual([expect.stringContaining('"Forty pots a week" shows in')]);
 });
 
 it("names words put on a picture in a filled box where the others stand on the picture itself", async () => {
