@@ -1,7 +1,7 @@
 // A table, or a slide's running text, set much smaller than the deck sets the same elsewhere, with empty room under it
 // that would hold it larger: the size that fits is found by laying the slide out again. Only what a change wrote is
 // looked at: a table or a text that the old deck had, in that size, is its way.
-import { slidesNow, bodyWords, type DeckRead, type Finding } from "@agentic-office/service/ao/check";
+import { slidesNow, bodyWords, isNoteText, type DeckRead, type Finding } from "@agentic-office/service/ao/check";
 import { brokenWord, fitSlide, packMetrics, type SlideFit } from "@agentic-office/service/core/fit";
 import { comeByClicks, effectiveRun, type DeckModel, type PieceModel, type SlideModel, type TextBody } from "@agentic-office/service/core/pml";
 import { plainText } from "@agentic-office/service/core/pieces";
@@ -25,8 +25,6 @@ const FOOT = 0.9;
 /** A text that runs on, and no label or source: its words, and the share of the slide's width it takes. */
 const RUNNING = 20;
 const WIDE = 0.35;
-/** A note to something on its slide by its first sign: "† Until the end of May", "Note: two depots". */
-const NOTE_SIGN = /^\s*(?:[*†‡§¶⁰¹²³⁴-⁹]|(?:n\.?b|notes?|sources?)\s*[.:])/iu;
 /** A deck's own small print, whose size a new note takes, has this many words at least: a label has fewer. */
 const NOTES = 8;
 
@@ -64,14 +62,27 @@ const carded = (all: readonly Placed[], at: number, p: PieceModel): boolean =>
   (p.style?.fill ?? null) !== null ||
   all.slice(0, at).some(([q, , e]) => e?.opaque === true && q.box.x <= p.box.x && q.box.y <= p.box.y && q.box.x + q.box.w >= p.box.x + p.box.w && q.box.y + q.box.h >= p.box.y + p.box.h);
 
-/** Whether a piece is a text that runs on across the slide, and no title, label, source or card. */
+/** What a slide shows and a note under it speaks of. */
+const SHOWN: ReadonlySet<string> = new Set(["table", "chart", "picture"]);
+
+/** Whether a text is no higher than a note and stands close under a table, a chart or a picture, over half its width at least. */
+const isUnderShown = (all: readonly Placed[], at: number): boolean => {
+  const own = all[at]?.[2]?.text ?? null;
+  return (
+    own !== null &&
+    own.h <= NOTE &&
+    all.some(([q, , e]) => SHOWN.has(q.kind) && !q.hidden && own.y >= footOf(e) - GAP && own.y - footOf(e) <= NOTE && Math.min(own.x + own.w, q.box.x + q.box.w) - Math.max(own.x, q.box.x) >= own.w / 2)
+  );
+};
+
+/** Whether a piece is a text that runs on across the slide, and no title, label, source, note or card. */
 function isRunning(deck: DeckModel, all: readonly Placed[], at: number): boolean {
   const [p, path] = all[at] ?? [];
   if (p === undefined || path === undefined || p.text === null || p.hidden || path.length > 1) return false;
   const type = p.placeholder?.type ?? "";
   if (/title/iu.test(type) || FEET.has(type) || p.text.bodyPr.autofit?.kind === "shrink" || p.box.w < deck.size.cx * WIDE) return false;
   const words = bodyWords(p.text);
-  return words.split(" ").length >= RUNNING && !NOTE_SIGN.test(words) && !carded(all, at, p);
+  return words.split(" ").length >= RUNNING && !isNoteText(words) && !isUnderShown(all, at) && !carded(all, at, p);
 }
 
 /** The smallest size the deck has a note in, or any text of its own that is no label, a placeholder's or a card's. */

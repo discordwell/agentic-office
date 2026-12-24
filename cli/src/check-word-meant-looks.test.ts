@@ -83,3 +83,13 @@ it("says nothing of a style of tables alone made smaller or larger throughout, a
   expect(await findings(file(8, "Calibri", 1, weir), file(9.5))).toEqual([expect.stringContaining('the style "Cells" (Calibri 9.5 before, Calibri 8 now): 4 paragraphs')]);
   expect(await findings(file(8, "Georgia", 0, weir), file(9.5))).toEqual([expect.stringContaining('the style "Cells" (Calibri 9.5 before, Georgia 8 now): 6 paragraphs')]);
 });
+
+it("says nothing of a caption, a note or a line in italics set smaller than the text, and names a plain line so and a note in another typeface", async () => {
+  const line = (words: string, look = '<w:sz w:val="18"/>'): string => `<w:p><w:pPr><w:pStyle w:val="Terms"/></w:pPr><w:r><w:rPr>${look}</w:rPr><w:t>${words}</w:t></w:r></w:p>`;
+  for (const words of ["Table 1. Plots and rents", "Figur 2: Plots", "Note: the figures leave out the weir.", "* Let by the year.", "Source: the gatekeeper's book"])
+    expect(await findings(rules(OLD + line(words)), rules(OLD))).toEqual([]);
+  expect(await findings(rules(OLD + line("The figures leave out the weir.", '<w:i/><w:sz w:val="18"/>')), rules(OLD))).toEqual([]);
+  const named = (is: string): unknown[] => [expect.stringContaining(`a new paragraph shows in ${is}, where the document's others show in Calibri 11`)];
+  expect(await findings(rules(OLD + line("The weir is shut in winter.")), rules(OLD))).toEqual(named("Calibri 9"));
+  expect(await findings(rules(OLD + line("Note: the weir is shut.", '<w:rFonts w:ascii="Georgia" w:hAnsi="Georgia"/><w:sz w:val="18"/>')), rules(OLD))).toEqual(named("Georgia 9"));
+});

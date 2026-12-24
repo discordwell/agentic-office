@@ -2,6 +2,7 @@
 // no more, or are all bold; new words in another typeface or size than those beside them; a style changed under
 // paragraphs nobody touched; a heading or a list item that is plain text now.
 import { effectiveProps, headingLevel, paragraphStyleName, styledProps, type StyleSheet } from "../../core/index.ts";
+import { isAside } from "./asides.ts";
 import { cut, listed, type Finding } from "./things.ts";
 import { breaks, type TextPara, type ParaPairs, type WordRead } from "./word-read.ts";
 import { passedOver, restyled, styledAnew } from "./word-whole.ts";
@@ -137,13 +138,15 @@ function coverEnds(now: WordRead, pairs: ParaPairs): number {
 }
 
 /**
- * Whether a new paragraph is set apart on purpose, as a letterhead's line or a note is: in the typeface of the text and
- * all in a colour that most of the text has not.
+ * Whether a new paragraph is set apart on purpose, as a letterhead's line, a note or a caption is: in the typeface of
+ * the text and all in a colour that most of the text has not; or smaller than the text and in italics, or a note or a
+ * caption by how it begins.
  */
 function setApart(p: TextPara, text: readonly Word[]): boolean {
   const most = <K>(of: (w: Word) => K): K | undefined => [...Map.groupBy(text, of)].toSorted((a, b) => b[1].length - a[1].length)[0]?.[0];
-  const [colour, font] = [most((w) => w.look.colour), most((w) => w.look.font)];
-  return wordsOf(p).every((w) => has(w.look, "colour") && w.look.colour !== colour && w.look.font === font);
+  const [colour, font, size, italic] = [most((w) => w.look.colour), most((w) => w.look.font), most((w) => w.look.size) ?? 0, most((w) => w.look.italic)];
+  const all = (is: (l: Look) => boolean): boolean => wordsOf(p).every((w) => w.look.font === font && is(w.look));
+  return all((l) => has(l, "colour") && l.colour !== colour) || (all((l) => l.size < size) && (isAside(p.said) || (italic === false && all((l) => l.italic !== false))));
 }
 
 const styleLook = (sheet: StyleSheet, id: string | null): Look => {

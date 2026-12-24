@@ -1,4 +1,5 @@
 // A file as it is now against the file as it was, whoever changed it: what a person would mind.
+export { isNoteText } from "./asides.ts";
 export { errorTexts, type ErrorText } from "./error-texts.ts";
 export { asOver, changedByHand, changedElsewhere, isAnew, isByHand, isOther, lostByHand, madeAt, rewordedIn, UNNAMED_LOST, wholeText, type Reworded } from "./by-hand.ts";
 export { otherwise, setBackIn } from "./otherwise.ts";

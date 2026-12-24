@@ -84,4 +84,13 @@ describe("ao check on small words beside empty room", () => {
     expect(await beside(12)).toEqual([]);
     expect(await beside(10)).toHaveLength(1);
   });
+
+  it("says nothing of a small text close under a new table, and names it where it stands far from it", async () => {
+    const words = "The ferry leaves the north pier at seven sharp on every working day, and it is back before the school bus comes down the hill";
+    const at = (title: string, y: number, size: number, ...more: GPiece[]): GSlide => slide(title, { ...boxOf("Text", y, words, { size }), box: box(1, y, 11, 0.7) }, ...more);
+    const was = [at("Morning", 2, 20), at("Noon", 2, 20)];
+    const now = (y: number): Promise<string[]> => checkLines(smallDeck("Ferry", [...was, at("Night", y, 12, table("Piers table", ...PIERS))]), smallDeck("Ferry", was));
+    expect(await now(3.7)).toEqual([]);
+    expect(await now(5)).toEqual([expect.stringContaining(`the text "The ferry leaves the north pier at seven…" is in 12 pt`)]);
+  });
 });
