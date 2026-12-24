@@ -36,7 +36,7 @@ export { newPages, type HeadSet, type Margin, type NewPage, type PageSet } from 
 export { sectionsOf, titled, type Entry, type Heading, type Numbers, type Sections } from "./pdf-sections.ts";
 export { answerOf, fieldName, lettersOf, linksOf, pageName, pagesNow, type PdfRead } from "./pdf-things.ts";
 export { wordAlone, wordChange, wordUntrue, wordUntrueAlone } from "./word.ts";
-export { wordRead, type WordRead } from "./word-read.ts";
+export { breaks, wordRead, type WordRead } from "./word-read.ts";
 export { isUnsigned, reworded, signedIn, signedKey, unnamed, unsigned, unsignedKey, type Signed } from "./signed.ts";
 export { wordStops } from "./word-opens.ts";
 export { recordsAnew } from "./word-refused.ts";
@@ -53,6 +53,7 @@ export { plainNotes } from "./word-note-looks.ts";
 export { plainContents } from "./word-plain-contents.ts";
 export { aboutMarkup, markupOf, type Markup, type MarkupKind } from "./markup-in.ts";
 export { markupIn } from "./word-markup.ts";
+export { headAgain } from "./word-head-again.ts";
 export { titleOf, untitled } from "./word-title.ts";
 export { oddPictures, type OddPicture } from "./word-pictures.ts";
 export { wrongLanguage, wrongPassages } from "./word-language.ts";

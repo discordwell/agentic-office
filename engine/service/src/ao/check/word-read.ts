@@ -63,6 +63,9 @@ export const linesOf = ({ paras, view }: WordRead): string[] => [
   ...paras.map((p) => p.words),
   ...view.stories.filter((s) => /^(?:hdr|ftr)/u.test(s.scope)).flatMap((s) => parasOf(s.blocks).map((p) => p.words)),
 ];
+/** The lines of one of its headers or footers as a reader sees them, none that is empty. */
+export const storyLines = ({ view }: WordRead, scope: string): string[] =>
+  view.stories.filter((s) => s.scope === scope).flatMap((s) => parasOf(s.blocks).flatMap((p) => (p.said === "" ? [] : [p.said])));
 
 /** Whether a page ends in the paragraph, or before it. */
 export const breaks = (p: WPara): boolean => p.para.pageBreak === true || p.sect >= 0 || p.pieces.some((x) => x.k === "object" && x.construct === "break.page");
