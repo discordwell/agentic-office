@@ -105,7 +105,7 @@ export function notComputed(has: number, why: string, faces: readonly FontShown[
 
 function settingsReason(s: BodySettings): string | null {
   if (s.vert !== "horz") return "vertical text";
-  if (s.warp !== null && s.warp !== "textNoShape") return "WordArt";
+  if (s.warp !== null) return "WordArt";
   return null;
 }
 

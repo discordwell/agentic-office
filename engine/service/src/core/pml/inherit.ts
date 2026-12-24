@@ -329,6 +329,7 @@ export function effectiveBody(deck: DeckModel, slide: SlideModel, piece: PieceMo
   );
   const pick = <K extends keyof BodyProps>(k: K): BodyProps[K] | null =>
     chain.map((b) => b[k]).find((v) => v !== null) ?? null;
+  const warp = pick("warp");
   const inset = (k: keyof typeof INSETS): Emu =>
     (chain.map((b) => b.insets[k]).find((v) => v !== null) ?? INSETS[k]) as Emu;
   return {
@@ -339,6 +340,7 @@ export function effectiveBody(deck: DeckModel, slide: SlideModel, piece: PieceMo
     columns: pick("columns") ?? 1,
     columnGap: pick("columnGap") ?? (0 as Emu),
     autofit: pick("autofit") ?? { kind: "none" },
-    warp: pick("warp"),
+    // "textNoShape" says outright that a body is no WordArt, whatever its layout has, as each box does that LibreOffice wrote.
+    warp: warp === "textNoShape" ? null : warp,
   };
 }

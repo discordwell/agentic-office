@@ -1,9 +1,11 @@
 // ao check on words in the colour they stand on: a text box, a card, a title on a gradient, and a table whose look comes of its style.
+import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it } from "vitest";
 import { box, type GColor, type GPiece, type GSlide } from "@agentic-office/bench/generator/pptx";
 import { checkLines } from "./testing/check-lines.ts";
+import { ao, slidePath } from "./testing/deck-folder.ts";
 import { partsRewritten } from "./testing/decks.ts";
-import { removeCopies } from "./testing/files.ts";
+import { removeCopies, written } from "./testing/files.ts";
 import { boxOf, smallDeck, titleOf } from "./testing/small-deck.ts";
 
 afterEach(removeCopies);
@@ -33,6 +35,9 @@ describe("ao check on words in the colour they stand on", () => {
     const flat = (bytes: Uint8Array): Uint8Array => slideXml(bytes, (x) => x.replace(/<a:bodyPr([^>]*)\/>/gu, '<a:bodyPr$1><a:prstTxWarp prst="textNoShape"><a:avLst/></a:prstTxWarp></a:bodyPr>').replace(/(<a:bodyPr[^>/]*>)(?!<a:prstTxWarp)/gu, '$1<a:prstTxWarp prst="textNoShape"><a:avLst/></a:prstTxWarp>'));
     expect(await checkLines(flat(deck(words(WHITE))))).toEqual(['- slide 1: the words "Tickets are sold on board" cannot be seen, white on white. Give them a dark colour.']);
     expect(await checkLines(deck(words(WHITE)), flat(deck(words(WHITE))))).toEqual([]);
+    const file = written("Ferry.pptx", flat(deck(words())));
+    await ao("open", file);
+    expect(readFileSync(slidePath(file, 1), "utf8")).toMatch(/^\{\w+\} text box (?!.*WordArt).*: Tickets are sold on board$/mu);
   });
 
   it("names a dark card's dark words, and none of them in white", async () => {
