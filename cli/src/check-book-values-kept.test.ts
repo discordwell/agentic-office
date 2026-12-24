@@ -4,6 +4,8 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { afterEach, expect, it } from "vitest";
 import { XSheet, type XCell } from "@agentic-office/bench/generator/xlsx";
+import { bookWorked } from "@agentic-office/service/ao/check";
+import { readBook } from "./check/read-book.ts";
 import { runAo } from "./cli.ts";
 import { editedPart } from "./testing/book-part.ts";
 import { bookFile } from "./testing/books.ts";
@@ -37,6 +39,12 @@ it("stores Excel's own value of each formula where nothing it reads changed", as
   expect(said).toContain("Run ao check on it with --values, which works them out and stores them");
   expect(await ao(now, "--against", old, "--values")).toMatch(/^Stored the values of 5 formulas: .*C2 "" → 15.*C5 "" → 30/su);
   expect(await ao(now, "--against", old)).toBe(`Kegs.xlsx against Kegs.xlsx: nothing to mend found.`);
+});
+
+it("does not promise every value where there was no time to work them out", () => {
+  const [was, now] = [kegs(30, true), kegs(30, false)].map((f) => readBook(readFileSync(f)));
+  if (typeof was !== "object" || typeof now !== "object") throw new Error("two books");
+  expect(bookWorked(was, now, [], false).map((f) => f.fix)).toEqual(["Run ao check on it with --values, which stores what ao works out; Excel fills the rest when it opens the file"]);
 });
 
 it("leaves for Excel what reads the change through a formula ao does not reckon as Excel did", async () => {

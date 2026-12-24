@@ -119,9 +119,10 @@ const mayBeEmpty = (c: CellModel): boolean => c.formula?.stored.includes('""') =
 
 /** What to do about formulas with no stored value that ao works out none of. */
 export const EXCEL_FILLS = "Open it in Excel and save it, or say in your reply that Excel fills them when it opens the file";
-/** What to do about them: ao stores those it works out, `n` of all `of`; null where the engine did not finish, and may the next time. */
+/** What to do about them: ao stores those it works out, `n` of all `of`; null where the engine did not finish, and may the next time, which says nothing of how many. */
 function storing(n: number | null, of: number): string {
-  if (n === null || n === of) return "Run ao check on it with --values, which works them out and stores them";
+  if (n === null) return "Run ao check on it with --values, which stores what ao works out; Excel fills the rest when it opens the file";
+  if (n === of) return "Run ao check on it with --values, which works them out and stores them";
   if (n * 2 < of) return EXCEL_FILLS;
   return `Run ao check on it with --values, which works out ${n} of them and stores ${n === 1 ? "it" : "them"}; Excel fills the rest when it opens the file`;
 }
