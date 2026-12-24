@@ -2,16 +2,24 @@
 // file showed and none shows now, as after a page was cut down to a part of it, and those the change set there.
 import type { PageModel, PastEdge, PdfModel } from "../../core/pdf/read/index.ts";
 import { pageName, shownOf, type PdfRead } from "./pdf-things.ts";
-import { cut, some, type Finding } from "./things.ts";
+import { cut, listed, some, type Finding } from "./things.ts";
 
 const plain = (t: string): string => t.replace(/[^\p{L}\p{N}]+/gu, "");
 /** Fewer letters and figures than this past a page's edges are a page number or a mark. */
 const FEW = 6;
+/** Pages whose words are quoted. */
+const PAGES = 4;
 
 /** What the pages of a file show, each run together so that a line broken elsewhere is found. */
 const shownBy = (m: PdfModel): string[] => m.pages.map((p) => plain(p.lines.map(shownOf).join("")));
 const quoted = (lines: readonly PastEdge[]): string => some(lines.map((l) => `"${cut(l.text)}"`));
+const lie = (lines: readonly PastEdge[]): string => `${quoted(lines)} ${lines.length === 1 ? "lies" : "lie"} past the page's edge`;
 const enough = (lines: readonly PastEdge[]): boolean => plain(lines.map((l) => l.text).join("")).length >= FEW;
+
+interface Left {
+  readonly at: string;
+  readonly lines: readonly PastEdge[];
+}
 
 const sameBoxes = (a: PageModel, b: PageModel): boolean => [a.boxes.crop, a.boxes.media].every((box, k) => box.every((v, i) => Math.abs(v - ([b.boxes.crop, b.boxes.media][k]?.[i] ?? NaN)) < 1));
 
@@ -20,18 +28,32 @@ export function pastEdges({ model: was }: PdfRead, { model: now }: PdfRead, befo
   const [showed, shows] = [shownBy(was), shownBy(now)];
   const on = (pages: readonly string[], l: PastEdge): boolean => pages.some((t) => t.includes(plain(l.text)));
   const had = was.pages.map((p) => plain(p.pastEdge.map((l) => l.text).join("")));
-  return now.pages.flatMap((p): Finding[] => {
+  const left: Left[] = [];
+  const put = now.pages.flatMap((p): Finding[] => {
     const at = pageName(now, p);
     const old = before(p);
     const gone = p.pastEdge.filter((l) => plain(l.text) !== "" && on(showed, l) && !on(shows, l));
     // Printer's marks come with a page's larger boxes: only on a page of the same ones did the change set the words there.
     const set = old === undefined || !sameBoxes(old, p) ? [] : p.pastEdge.filter((l) => l.whole && !on(showed, l) && !on(had, l));
-    const one = (key: string, lines: readonly PastEdge[], sees: string, fix: string): Finding[] =>
-      enough(lines) ? [{ key: `${key} ${at}`, at, seen: `${quoted(lines)} ${lines.length === 1 ? "lies" : "lie"} past the page's edge, ${sees}`, fix, rank: 1 }] : [];
     const it = (lines: readonly PastEdge[]): string => (lines.length === 1 ? "it" : "them");
-    return [
-      ...one("still_past_edge", gone, `where anybody who gets the file can still read ${it(gone)}`, "Take the words themselves out of the page if nobody is to read them, as a smaller page only hides them; if they are to be read, give the page its size back"),
-      ...one("set_past_edge", set, `where nobody sees ${it(set)}`, `Move ${it(set)} onto the page`),
-    ];
+    if (enough(gone)) left.push({ at, lines: gone });
+    if (!enough(set)) return [];
+    return [{ key: `set_past_edge ${at}`, at, seen: `${lie(set)}, where nobody sees ${it(set)}`, fix: `Move ${it(set)} onto the page`, rank: 1 }];
   });
+  return [...stillThere(left), ...put];
+}
+
+/** The words of the old file that no page shows any more, in one finding: a list of names may stand past the edges of the last page alone. */
+function stillThere(left: readonly Left[]): Finding[] {
+  const [first] = left;
+  if (first === undefined) return [];
+  const at = left.length === 1 ? first.at : `pages ${listed(left.map((l) => l.at.replace("page ", "")))}`;
+  const more = left.length - PAGES;
+  const on = left.slice(0, PAGES).map((l) => `on ${l.at} ${quoted(l.lines)}`);
+  const seen = left.length === 1 ? lie(first.lines) : `words lie past the edges, ${on.join("; ")}${more > 0 ? `; and those on ${more} more` : ""}`;
+  return [{
+    key: `still_past_edge ${at}`, at, rank: 1,
+    seen: `${seen}, where anybody who gets the file can still read them; pdftotext and pymupdf pass over what the page clips, pypdf's \`extract_text\` gives it`,
+    fix: "Take the words themselves out if nobody is to read them (pymupdf: `add_redact_annot` over what is not to show and `apply_redactions` on the old page, before it is cut or placed), as a smaller page only hides them; if they are to be read, give the page its size back",
+  }];
 }

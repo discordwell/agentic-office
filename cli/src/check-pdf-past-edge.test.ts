@@ -13,15 +13,26 @@ const RIGHT = [words(346, 60, "Who is ill this month"), words(346, 80, "Wendrell
 const WIDE = [612, 792] as const;
 const HALF = [306, 792] as const;
 
+const READ = "pdftotext and pymupdf pass over what the page clips, pypdf's `extract_text` gives it";
+const TAKE = "Take the words themselves out if nobody is to read them (pymupdf: `add_redact_annot` over what is not to show and `apply_redactions` on the old page, before it is cut or placed), as a smaller page only hides them; if they are to be read, give the page its size back";
+
 async function said(now: Uint8Array, was: Uint8Array): Promise<string[]> {
   const [file, old] = [written("Ferry news.pdf", now), written("Ferry sheet.pdf", was)];
   const { text } = await runAo(["check", file, "--against", old], {});
-  return text.split("\n").filter((l) => l.includes("page's edge,"));
+  return text.split("\n").filter((l) => /past (?:the page's edge|the edges),/u.test(l));
 }
 
 it("names the words of the half that was cut off, which are still in the file", async () => {
   expect(await said(drawnPdf([[...LEFT, ...RIGHT]], HALF), drawnPdf([[...LEFT, ...RIGHT]], WIDE))).toEqual([
-    `- page 1: "Who is ill this month" and "Wendrell Uppark and Jocasta Pym" lie past the page's edge, where anybody who gets the file can still read them. Take the words themselves out of the page if nobody is to read them, as a smaller page only hides them; if they are to be read, give the page its size back.`,
+    `- page 1: "Who is ill this month" and "Wendrell Uppark and Jocasta Pym" lie past the page's edge, where anybody who gets the file can still read them; ${READ}. ${TAKE}.`,
+  ]);
+});
+
+it("names in one line the words that lie past the edges of several pages", async () => {
+  const next = [[words(40, 60, "Tolls")], [words(346, 60, "Births and deaths in the parish")]].flat();
+  const file = [[...LEFT, ...RIGHT], next];
+  expect(await said(drawnPdf(file, HALF), drawnPdf(file, WIDE))).toEqual([
+    `- pages 1 and 2: words lie past the edges, on page 1 "Who is ill this month" and "Wendrell Uppark and Jocasta Pym"; on page 2 "Births and deaths in the parish", where anybody who gets the file can still read them; ${READ}. ${TAKE}.`,
   ]);
 });
 
