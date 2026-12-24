@@ -13,10 +13,12 @@ const sheetNames = (m: WorkbookModel): ReadonlyMap<SheetKey, string> => new Map(
 /** What a formula's answer hangs on beside the cells: the sheets' order, the names, the tables and how the book counts. */
 function frame(m: WorkbookModel, among: ReadonlySet<string>): string {
   const names = sheetNames(m);
+  // A program that writes the workbook anew lists its names in an order of its own.
+  const listed = (rows: readonly unknown[][]): string[] => rows.map((r) => JSON.stringify(r)).sort();
   return JSON.stringify([
     m.sheets.flatMap((s) => (among.has(s.name) ? [s.name] : [])),
-    m.names.flatMap((n) => (n.builtin === null ? [[n.name, n.scope === null ? null : names.get(n.scope), n.formula]] : [])),
-    m.sheets.flatMap((s) => s.tables.map((t) => [s.name, t.name, area(t.range), t.header, t.totals, t.columns.map((c) => c.name)])),
+    listed(m.names.flatMap((n) => (n.builtin === null ? [[n.name, n.scope === null ? null : names.get(n.scope), n.formula]] : []))),
+    listed(m.sheets.flatMap((s) => s.tables.map((t) => [s.name, t.name, area(t.range), t.header, t.totals, t.columns.map((c) => c.name)]))),
     [m.date1904, m.calc.iterate, m.calc.fullPrecision],
   ]);
 }
@@ -31,6 +33,7 @@ const same = (a: CellModel | undefined, b: CellModel | undefined): boolean =>
 const holdsAs = (c: CellModel, was: CellModel | undefined): boolean => was !== undefined && was.formula?.stored === c.formula?.stored && sameResult(c, was);
 
 const cellsOf = (s: SheetModel | undefined): CellModel[] => (s === undefined ? [] : s.cells.rowNumbers().flatMap((r) => [...s.cells.row(r)]));
+const SEES_ROWS = /SUBTOTAL|AGGREGATE/iu;
 const hidesRows = (m: WorkbookModel): boolean => m.sheets.some((s) => [...s.rows.values()].some((r) => r.hidden));
 
 /** Whether a formula of `now` may hold a result that is not its own any more; `was` is the version the change was made on. */
@@ -42,7 +45,7 @@ export function mayBeStale(now: WorkbookModel, was: WorkbookModel): boolean {
   const kept = new Set(formulas.filter((c) => holdsAs(c, old.get(c.at.sheet)?.get(c.at.row, c.at.col))));
   if (now === was || kept.size === 0) return false;
   if (frame(now, new Set(sheets.keys())) !== frame(was, new Set(sheets.keys())) || !now.calc.fullPrecision) return true;
-  if ((hidesRows(now) || hidesRows(was)) && [...kept].some((c) => /SUBTOTAL|AGGREGATE/iu.test(c.formula?.stored ?? ""))) return true;
+  if ((hidesRows(now) || hidesRows(was)) && [...kept].some((c) => SEES_ROWS.test(c.formula?.stored ?? ""))) return true;
   const changed: CellAt[] = now.sheets.flatMap((s) => [
     ...cellsOf(s).filter((c) => !same(c, old.get(s.key)?.get(c.at.row, c.at.col))).map((c) => c.at),
     ...cellsOf(sheets.get(s.name)).filter((c) => s.cells.get(c.at.row, c.at.col) === undefined).map((c) => ({ ...c.at, sheet: s.key })),
@@ -50,4 +53,29 @@ export function mayBeStale(now: WorkbookModel, was: WorkbookModel): boolean {
   if (changed.length === 0) return false;
   const reached = new Set(affectedSet(now, graphOf(now), changed).map(keyOf));
   return [...kept].some((c) => reached.has(keyOf(c.at)));
+}
+
+const CLOCK = /\b(?:NOW|TODAY|RAND|RANDBETWEEN|RANDARRAY)\s*\(/iu;
+/** Whether a cell holds what it held; a formula whose stored result a program left out holds it still. */
+function holdsStill(c: CellModel | undefined, was: CellModel | undefined): boolean {
+  const [formula, before] = [c?.formula ?? null, was?.formula ?? null];
+  if (formula === null || before === null) return formula === before && JSON.stringify(c?.cached ?? null) === JSON.stringify(was?.cached ?? null);
+  return sameFormula(formula, before) && (c?.cached == null || JSON.stringify(c.cached) === JSON.stringify(was?.cached ?? null));
+}
+
+/** The formula cells (keyOf) that come to what they came to in `was`: each holds the formula it held there, and nothing it reads, at any depth, is another. What cannot be told from the cells is not among them. */
+export function untouched(now: WorkbookModel, was: WorkbookModel): ReadonlySet<string> {
+  const sheets = new Map(was.sheets.map((s) => [s.name, s] as const));
+  const formulas = [...allCells(now)].filter((c) => c.formula !== null);
+  if (formulas.length === 0 || frame(now, new Set(sheets.keys())) !== frame(was, new Set(sheets.keys())) || !now.calc.fullPrecision || !was.calc.fullPrecision) return new Set();
+  const hides = hidesRows(now) || hidesRows(was);
+  const changed: CellAt[] = now.sheets.flatMap((s) => {
+    const old = sheets.get(s.name);
+    return [
+      ...cellsOf(s).filter((c) => !holdsStill(c, old?.cells.get(c.at.row, c.at.col)) || CLOCK.test(c.formula?.stored ?? "") || (hides && SEES_ROWS.test(c.formula?.stored ?? ""))).map((c) => c.at),
+      ...cellsOf(old).filter((c) => s.cells.get(c.at.row, c.at.col) === undefined && !holdsStill(undefined, c)).map((c) => ({ ...c.at, sheet: s.key })),
+    ];
+  });
+  const reached = new Set(affectedSet(now, graphOf(now), changed).map(keyOf));
+  return new Set(formulas.map((c) => keyOf(c.at)).filter((k) => !reached.has(k)));
 }
