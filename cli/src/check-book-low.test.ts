@@ -76,3 +76,10 @@ it("says nothing of rows that show their text, that fit themselves, or that were
   expect(await findings(chores({}))).toEqual([]);
   expect(await findings(chores({ 2: 15 }, (s) => s.put(3, 3, { v: "Alcove" })), chores({ 2: 15 }))).toEqual([]);
 });
+
+it("says nothing of a height that Excel fitted to its text and openpyxl wrote again as one set by hand, till the text grows", async () => {
+  const excel = chores({ 2: 30 });
+  writeFileSync(excel, withPart(new Uint8Array(readFileSync(excel)), "xl/worksheets/sheet1.xml", 'ht="30" customHeight="1"', 'ht="30"'));
+  expect(await findings(chores({ 2: 30 }), excel)).toEqual([]);
+  expect(await findings(chores({ 2: 30 }, (s) => s.put(2, 2, { v: `${LONG} Then sweep.`, s: { wrap: true } })), excel)).toEqual([expect.stringContaining("B2: its row is too low for the text, which shows 2 of its")]);
+});
