@@ -30,25 +30,31 @@ function* stood(was: BookRead, now: BookRead, x: Sheets): Generator<Turn<StyleCl
   }
 }
 
-const LOOKS = {
-  "no filled cells": (c: StyleClass) => c.fill !== null && c.fill !== "FFFFFF",
-  "no lines round its cells": (c: StyleClass) => c.border,
-  "no bold words": (c: StyleClass) => c.font.bold,
-} as const;
+interface Look {
+  readonly shows: (c: StyleClass) => boolean;
+  /** What is said where none of the `n` cells that had it has it now, though others may, as those of a new sheet. */
+  readonly gone: (n: number) => string;
+  /** One that people also ask to have taken off. */
+  readonly often?: true;
+}
+const LOOKS: readonly Look[] = [
+  { shows: (c) => c.fill !== null && c.fill !== "FFFFFF", gone: (n) => `no fill in the ${n} cells that had one` },
+  { shows: (c) => c.border, gone: (n) => `no lines round the ${n} cells that had them` },
+  { shows: (c) => c.font.bold, gone: (n) => `nothing bold in the ${n} cells that were`, often: true },
+];
 
 export function rebuiltFindings(was: BookRead, now: BookRead, x: Sheets): Finding[] {
   const face = new Most<Turn<Face>>();
-  const [had, has] = [new Map<string, number>(), new Map<string, number>()];
-  const looks = Object.entries(LOOKS);
+  const counts = LOOKS.map((look) => ({ look, had: 0, kept: 0 }));
   for (const [a, b] of stood(was, now, x)) {
     face.add([{ font: a.font.name, size: a.font.size }, { font: b.font.name, size: b.font.size }], 1);
-    for (const [name, shows] of looks) {
-      if (shows(a)) had.set(name, (had.get(name) ?? 0) + 1);
-      if (shows(b)) has.set(name, (has.get(name) ?? 0) + 1);
+    for (const c of counts) {
+      if (c.look.shows(a)) c.had++;
+      if (c.look.shows(b)) c.kept++;
     }
   }
-  const lost = looks.flatMap(([name]) => (has.has(name) ? [] : [{ name, n: had.get(name) ?? 0 }])).filter(({ n }) => n >= FEW);
-  const bare = lost.some(({ name, n }) => name !== "no bold words" && n >= MANY);
+  const lost = counts.filter(({ had, kept }) => kept === 0 && had >= FEW);
+  const bare = lost.some(({ look, had }) => look.often !== true && had >= MANY);
   if (!bare && !madeAnew(was.doc, now.doc)) return [];
-  return wholeLook("the workbook", [...faceTurned(face.get()), ...lost.map(({ name, n }) => `${name} (${n} before)`)]);
+  return wholeLook("the workbook", [...faceTurned(face.get()), ...lost.map(({ look, had }) => look.gone(had))]);
 }

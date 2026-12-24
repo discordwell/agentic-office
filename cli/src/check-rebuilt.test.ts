@@ -81,17 +81,20 @@ describe("ao check on a file written again from an empty document", () => {
   /** The file with another day of making, as a library gives one that it writes from an empty document. */
   const anew = (bytes: Uint8Array): Uint8Array => editedPart(bytes, "docProps/core.xml", (xml) => xml.replace(/(<dcterms:created[^>]*>)[^<]*/u, "$12025-03-02T09:14:00Z"));
 
-  it("names a workbook's typeface, and the fills, lines and bold words that none of its cells has any more", async () => {
+  it("names a workbook's typeface, and the fills, lines and bold words that none of the cells has any more that had them", async () => {
+    // A new sheet may have what those cells lost.
+    const totals = new XSheet("Totals");
+    totals.line(1, 1, [{ v: "Paid in all", s: { font: { bold: true }, fill: "2F5D3A" } }]);
     const book = (dressed: boolean): Uint8Array => {
       const s = new XSheet("Rents");
       const font = dressed ? { name: "Georgia", size: 10 } : {};
       s.line(1, 1, ["Plot", "Rent", "Paid"].map((v) => ({ v, s: dressed ? { font: { ...font, bold: true }, fill: "2F5D3A" } : {} })));
       for (let r = 2; r < 9; r++) s.line(r, 1, [`Plot ${r}`, 200 + r, r].map((v) => ({ v, s: { font } })));
-      return writeXlsx({ title: "Rents", sheets: [s], names: [], date1904: false });
+      return writeXlsx({ title: "Rents", sheets: dressed ? [s] : [s, totals], names: [], date1904: false });
     };
     const [old, again] = [written("Rents.xlsx", book(true)), written("Rents.xlsx", anew(book(false)))];
     expect((await findings(again, old)).filter((l) => l.startsWith("- the workbook"))).toEqual([
-      `- the workbook: its look as a whole is another now: text in Calibri 11 (Georgia 10 before), no filled cells (3 before), no bold words (3 before). ${ASKED}`,
+      `- the workbook: its look as a whole is another now: text in Calibri 11 (Georgia 10 before), no fill in the 3 cells that had one, nothing bold in the 3 cells that were. ${ASKED}`,
     ]);
     expect((await findings(written("Rents.xlsx", book(false)), old)).join()).not.toContain("as a whole");
   });
