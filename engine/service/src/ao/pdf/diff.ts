@@ -138,7 +138,8 @@ export function fieldsDiff(
       continue;
     }
     const now = typedAfter(line.slice(e.prefix.length));
-    if (now === e.value.trim()) continue;
+    // A folder laid out by an ao that wrote a line break as " / " holds an untouched value so.
+    if (now === e.value.trim() || now === e.value.replaceAll("\\n", " / ").trim()) continue;
     if (e.why !== null) {
       problem(k, e.name, `${e.why}, so it cannot be filled: leave it as it was, and tell the user`);
       continue;

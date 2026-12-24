@@ -91,7 +91,7 @@ function fieldWords(count: number, lines: readonly FieldLine[], quoted: boolean)
   const signatures = lines.filter((f) => f.kind === "signature");
   const values = lines.flatMap((f) => {
     const e = f.kind === "signature" ? null : fieldEntry(f);
-    return e === null || e.value === "" || e.value === "unchecked" ? [] : [e.value];
+    return e === null || e.value === "" || e.value === "unchecked" ? [] : [e.value.replaceAll("\\n", " / ")];
   });
   const others = count - signatures.length;
   const many = others === 1 ? "filled" : `${values.length} filled`;

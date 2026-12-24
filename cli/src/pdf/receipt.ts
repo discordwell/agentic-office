@@ -345,7 +345,7 @@ function leftLines(f: SaveFacts, a: PdfApplied): string[] {
     ...(preview.length === 0
       ? []
       : [
-          `Left to fix in Preview, which lays a several-line value out itself from the top of its box: ${preview.join("; ")}. In fields.md write each value again starting with \\n, with \\n at each line break and not " / ", and save: Preview then starts it a line lower.`,
+          `Left to fix in Preview, which lays a several-line value out itself from the top of its box: ${preview.join("; ")}. In fields.md write each value again starting with \\n and save: Preview then starts it a line lower.`,
         ]),
     ...(before.length === 0
       ? []

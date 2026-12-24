@@ -85,8 +85,12 @@ function labelNotes(f: FieldLine): string[] {
   ];
 }
 
+/** A text's line breaks as a line of fields.md holds them and takes them back. */
+const oneLine = (text: string): string => text.replace(/\r\n?|\n/gu, "\\n");
+
 /** The shown value as the line holds it: text unquoted, nothing for empty, a box as checked or unchecked. */
 function valueOf(f: FieldLine, kind: ValueKind): string {
+  if (f.text !== undefined) return oneLine(f.text);
   const s = f.shown;
   if (kind === "box") return s === "checked" ? "checked" : "unchecked";
   if (s === "empty" || s === "none chosen") return "";
@@ -168,7 +172,7 @@ function placeEntry(p: PlaceView, page: number): FieldEntry {
     name: p.label === "" ? `a ${PLACE_KIND[p.kind](p)}` : p.label,
     page,
     prefix: `{${p.anchor}} ${p.label} [${PLACE_KIND[p.kind](p)}]:`,
-    value: value.replace(/\r\n?|\n/gu, "\\n"),
+    value: oneLine(value),
     kind,
     expect: null,
     why: null,
