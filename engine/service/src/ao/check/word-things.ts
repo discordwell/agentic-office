@@ -22,6 +22,7 @@ import { bookmarkOf, fieldsIn, unendedIn, type Field } from "./word-fields.ts";
 import { drawnIn } from "./word-drawn.ts";
 import type { TextPara, ParaPairs, WordRead } from "./word-read.ts";
 import { bookmarks } from "./word-refs.ts";
+import { cutSentences, sentenceAt } from "./word-sentences.ts";
 import { cut, type Holding, type Thing, type ThingKind } from "./things.ts";
 
 type Found = Pick<Thing, "kind" | "same" | "words" | "says"> & { readonly at: number };
@@ -128,7 +129,10 @@ function holderOf(read: WordRead, n: Named, at: number): TextPara | undefined {
 
 function betweenOf(read: WordRead, n: Named, f: Found): Pick<Thing, "place" | "beside"> {
   const own = f.kind === "table" ? undefined : holderOf(read, n, f.at);
-  if (own !== undefined && own.words !== "") return { place: `in "${cut(own.said)}"`, beside: [mark(own)] };
+  if (own !== undefined && own.words !== "") {
+    const after = f.kind === "footnote" || f.kind === "endnote" || f.kind === "comment";
+    return { place: `in "${cut(own.said)}"`, beside: [mark(own), ...sentenceAt(own, n, f.at, !after)] };
+  }
   const [from, to] = [f.at, n.t.pair[f.at] ?? f.at];
   const spoken = read.paras.filter((p) => p.words !== "");
   const before = spoken.findLast((p) => p.para.at < from);
@@ -250,11 +254,11 @@ const isMerge = (t: Thing): boolean => t.kind === "merge field";
 export const withoutFilled = (was: Holding, now: Holding): Holding =>
   !was.things.some(isMerge) || now.things.some(isMerge) ? was : { ...was, things: was.things.filter((t) => !isMerge(t) && t.kind !== "date field") };
 
-/** `old`: the old file, and which of its paragraphs stand no more, for the new file's holding; null for the old file's own. */
+/** `old`: the old file, and which of its paragraphs and sentences stand no more, for the new file's holding; null for the old file's own. */
 export function wordHolding(read: WordRead, old: { readonly was: WordRead; readonly pairs: ParaPairs } | null): Holding {
   const stories = read.view.wdoc.stories.filter(shown);
   const body = stories.find((s) => s.scope === "body");
-  const cutAt = new Set(old === null ? [] : [...[...old.pairs.cut].map(mark), ...cutSections(old.was, old.pairs)]);
+  const cutAt = new Set(old === null ? [] : [...[...old.pairs.cut].map(mark), ...cutSections(old.was, old.pairs), ...cutSentences(old.pairs)]);
   const homes = new Set(stories.map(homeOf));
   return {
     things: [
