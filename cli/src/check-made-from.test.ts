@@ -252,6 +252,20 @@ it("holds a new deck, PDF and Word file that is a small part of a longer one aga
   ]);
 });
 
+it("says nothing of a new Word file that does not record its changes from now on, where the one it was made from does", async () => {
+  const rules = (name: string, records: boolean): void => {
+    const made = wordFile(name, parts.map(([title, said]) => para(title, "Heading1") + para(said)).join(""), para("Orchard"));
+    if (records) editStyles(made, (xml) => xml.replace("<w:defaultTabStop", "<w:trackRevisions/><w:defaultTabStop"), "/word/settings.xml");
+    copyFileSync(made, at(name));
+  };
+  rules("Year.docx", true);
+  request();
+  rules("Year, clean.docx", false);
+  expect(await checked("Year, clean.docx")).toEqual(["Year, clean.docx against Year.docx: nothing to mend found."]);
+  rules("Year.docx", false);
+  expect(await checked("Year.docx")).toEqual(["Year.docx against the file as it was when this request came, the worst first:", "- the file: the setting that records each change is gone.", MAYBE_OTHERS]);
+});
+
 it("holds a new deck in another language, with the old one's names, against the one whose slides it has", async () => {
   const deck = (say: (text: string) => string, notes: boolean): Uint8Array =>
     smallDeck("Orchard", parts.map(([title, said], i) => ({ layout: "Title Only", ...(notes ? { notes: [say(`Ask who sees to ${title}.`)] } : {}), pieces: [titleOf(say(title)), boxOf("Text", 2 + i / 10, say(said)), boxOf("Month", 4 + i / 10, say(`Month ${i + 3}`))] })));

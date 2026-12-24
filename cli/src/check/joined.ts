@@ -15,10 +15,11 @@ export interface Old {
   readonly source?: true;
 }
 
-/** Findings against a document that this one was made from: a small part of it holds less, records no cut and may look otherwise, as it was meant to. */
+/** Findings against a document that this one was made from: a small part of it holds less, records no cut and may look
+ *  otherwise, as it was meant to; and whether a new document records what is changed in it from now on is its own affair. */
 export function againstSource(found: readonly Finding[]): readonly Finding[] {
   const isPart = found.some((f) => f.key === "most words gone");
-  return isPart ? found.filter((f) => !/^(?:most words gone$|unrecorded |whole look )/u.test(f.key)) : found;
+  return found.filter(({ key, gone }) => !(isPart && /^(?:most words gone$|unrecorded |whole look )/u.test(key)) && gone?.every((t) => t.kind === "change tracking") !== true);
 }
 
 const isGone = (f: Finding): boolean => f.key.startsWith("gone ");
