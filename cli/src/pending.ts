@@ -5,13 +5,15 @@
 // session's id, before a turn ends. Another session's documents, and documents only ao run by hand touched, hold
 // nothing. The hook asks with --check, its own input on
 // standard input: then what ao check finds in the documents the request changed without ao is named too, once. With
+// --again it asks for that a second time, of a turn that wrote a document after it was held: what is new there. With
 // --rest it looks, for the same hook, at what a turn left to be looked at once it was over (check/after-turn.ts).
-import { existsSync } from "node:fs";
-import { isAbsolute, relative } from "node:path";
+import { existsSync, writeFileSync } from "node:fs";
+import { isAbsolute, join, relative } from "node:path";
 import { pathsOf, readHost, type Paths } from "@agentic-office/host/state";
 import { z } from "zod";
 import { lookAfter } from "./check/after-turn.ts";
 import { copiesDue, leftDue } from "./check/copies.ts";
+import { copiesOf } from "./check/copy-of.ts";
 import { changedMeanwhile } from "./check/meanwhile.ts";
 import { changedSince, lostSince } from "./check/since-turn.ts";
 import { modelIn, TurnEnd } from "./check/turn-end.ts";
@@ -76,9 +78,9 @@ interface Ending {
 /** How long the hook's input is waited for: a command run by hand may have nobody on its standard input. */
 const INPUT_MS = 500;
 
-/** The end of the turn that the hook's input tells of. */
-async function endingIn(): Promise<Ending> {
-  const unsaid = { reply: "", turn: new TurnEnd(), record: null };
+/** The end of the turn that the hook's input tells of. `isSecond`: whether the turn was held already. */
+async function endingIn(isSecond: boolean): Promise<Ending> {
+  const unsaid = { reply: "", turn: new TurnEnd(null, false, null, isSecond), record: null };
   if (process.stdin.isTTY) return unsaid;
   const got: Buffer[] = [];
   const read = (b: Buffer): void => void got.push(b);
@@ -92,15 +94,16 @@ async function endingIn(): Promise<Ending> {
   process.stdin.off("data", read).pause();
   try {
     const { last_assistant_message: reply = "", transcript_path: record } = TurnSchema.parse(JSON.parse(Buffer.concat(got).toString("utf8")));
-    return { reply, turn: new TurnEnd(record === undefined ? null : modelIn(record), false, record ?? null), record: record ?? null };
+    return { reply, turn: new TurnEnd(record === undefined ? null : modelIn(record), false, record ?? null, isSecond), record: record ?? null };
   } catch {
     return unsaid;
   }
 }
 
 /** What a session's documents are asked for: the saves that run alone, all that is due, that and ao check's findings,
- *  what the last turn left to be looked at after it, or what the person changed in them since. */
-export type Asked = "saving" | "due" | "check" | "rest" | "changed";
+ *  the saves that run and those findings in what a turn wrote since it was held, what the last turn left to be looked at
+ *  after it, or what the person changed in them since. */
+export type Asked = "saving" | "due" | "check" | "again" | "rest" | "changed";
 
 /**
  * `session`: the Claude Code session asked about, null for none. "saving": name only the saves that run, as a stop does
@@ -124,7 +127,8 @@ export async function aoPending(
     return { exit: 0, text: "" };
   }
   const lines: string[] = [];
-  const ending = asked === "check" ? await endingIn() : null;
+  const again = asked === "again";
+  const ending = asked === "check" || again ? await endingIn(again) : null;
   const reply = ending?.reply ?? "";
   const at = { env, limit: drawLimit(env) };
   let due = false;
@@ -139,7 +143,7 @@ export async function aoPending(
       );
       continue;
     }
-    if (asked === "saving") {
+    if (asked === "saving" || again) {
       letGo(p, session);
       continue;
     }
@@ -156,13 +160,14 @@ export async function aoPending(
   }
   if (ending !== null) {
     const lost = await lostSince(session, reply, ending.record, ending.turn.forAll, nameOf, env, start);
+    if (lines.length > 0 || lost.said.length > 0) ending.turn.hold();
     const [meanwhile, copies] = await Promise.all([
-      changedMeanwhile(session, ending.record, nameOf, env, start).catch(() => ({ said: [], later: [] })),
+      again ? { said: [], later: [] } : changedMeanwhile(session, ending.record, nameOf, env, start).catch(() => ({ said: [], later: [] })),
       copiesDue(session, reply, nameOf, env, start, ending.turn, lost.places),
     ]);
     const changed = [...lost.said, ...meanwhile.said, ...copies];
     const isHeld = lines.length > 0 || changed.length > 0;
-    const left = isHeld || ending.turn.forAll ? leftDue(session, reply, env, isHeld) : [];
+    const left = !again && (isHeld || ending.turn.forAll) ? leftDue(session, reply, env, isHeld) : [];
     // A turn that goes on may write such a document again: it is told now of what the person changed in it.
     for (const { file, lines: told, now } of [...lost.changed, ...meanwhile.later]) {
       if (now !== undefined && (isHeld || left.length > 0)) changed.push(...now);
@@ -171,8 +176,11 @@ export async function aoPending(
     if (changed.length > 0) lines.push(...changed, DECIDE);
     lines.push(...left);
     ending.turn.leave(session, nameOf, env);
+    // One that is held for all that is found is looked at once more where it then writes a document (plugin/hooks/stop.sh).
+    const dir = copiesOf(session, env);
+    if (!again && ending.turn.forAll && lines.length > 0 && dir !== null) writeFileSync(join(dir, "held"), "");
   }
-  if (asked === "check" && lines.length > 0) lines.push(WHOLE);
+  if (ending !== null && lines.length > 0) lines.push(WHOLE);
   else if (due) lines.push(WHOLE_REPLY);
   return lines.length === 0
     ? {

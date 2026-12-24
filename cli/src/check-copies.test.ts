@@ -822,6 +822,42 @@ describe("a turn whose session names its model", () => {
     expect(stopOf(LARGE).text).toMatch(/^"Lettings\.docx" against the file as the person left it:\n- .*"North \| 240" is not there/u);
   }, SLOW);
 
+  it("is held once more, a small one, for what is new in what it then wrote, and what it writes after that is told beside the next request", () => {
+    const small = "claude-haiku-9";
+    request();
+    write(file, FIRST + LAST);
+    expect(stopOf(small).text.split("\n").slice(1, 2)).toEqual([TABLE_GONE]);
+    // The table is back, and the header went as that was done.
+    write(file, FIRST + RENTS + LAST, "");
+    const again = stopOf(small, "Done.", true);
+    expect(again.exit).toBe(2);
+    expect(again.text.split("\n").slice(0, 2)).toEqual(["Lettings.docx against the file as it was when this request came:", HEAD_GONE]);
+    expect(again.text).not.toContain(TABLE_GONE);
+    expect(again.text.split("\n").at(-1)).toBe(WHOLE);
+    write(file, FIRST + RENTS + para("The orchard opens on Friday 5 May 2027.") + LAST);
+    expect(stopOf(small, "Done.", true)).toEqual(QUIET);
+    expect(request("Now the hedges.").text.split("\n").slice(0, 2)).toEqual(['ao check on "Lettings.docx", as your last turn left it:', expect.stringContaining("5 May 2027 is a Wednesday")]);
+  }, SLOW);
+
+  it("is not held once more, a small one, for what it was told of and left", () => {
+    request();
+    write(file, FIRST + LAST, "");
+    const both = stopOf("claude-haiku-9");
+    expect([TABLE_GONE, HEAD_GONE].filter((l) => !both.text.includes(l))).toEqual([]);
+    write(file, FIRST + DOGS + LAST, "");
+    expect(stopOf("claude-haiku-9", "Done.", true)).toEqual(QUIET);
+    expect(request("Thanks.")).toEqual(QUIET);
+  }, SLOW);
+
+  it("ends for a larger one that was held, and has what is new in what it then wrote beside the next request", () => {
+    request();
+    write(file, FIRST + RENTS + para("The orchard opens on Friday 5 May 2027.") + LAST);
+    expect(stopOf(LARGE).text).toContain("5 May 2027 is a Wednesday");
+    write(file, FIRST + RENTS + para("The orchard opens on Wednesday 5 May 2027.") + LAST, "");
+    expect(stopOf(LARGE, "Done.", true)).toEqual(QUIET);
+    expect(request("Now the hedges.").text.split("\n").slice(0, 2)).toEqual(['ao check on "Lettings.docx", as your last turn left it:', HEAD_GONE]);
+  }, SLOW);
+
   it("is held for any where a day is not its date's, but where the reply says so", () => {
     request();
     write(file, FIRST + RENTS + para("The orchard opens on Friday 5 May 2027.") + LAST);

@@ -26,7 +26,7 @@ import { notesLeftOut } from "./notes-left-out.ts";
 import { once, PARTS, UNDRAWN, type Done } from "./parts.ts";
 import { findingLines } from "./say.ts";
 import type { Lost } from "./since-turn.ts";
-import { isSure, toldIn, TurnEnd } from "./turn-end.ts";
+import { isNews, isSure, toldIn, TurnEnd } from "./turn-end.ts";
 
 /** What the check may take of a turn's end, in seconds: a document, where AO_LIMIT_S sets nothing, and all of them, inside
  *  the 120 that plugin/hooks/hooks.json gives the hook; and the documents looked at. */
@@ -140,8 +140,9 @@ async function firstLook(file: string, dir: string, kept: ReadonlyMap<string, st
 
 /** The documents of session `id`'s request that nobody has looked at as they are now, with what `end` is held for of each.
  *  `start`: performance.now() when the turn's end began. `told`: the places of each document whose loss is said already.
- *  Where sure faults alone hold the turn, a document without one is left on a list, `rest`, for when it is over; of a turn
- *  that is over, those of the list are looked at, which `told` names. */
+ *  Where sure faults alone hold the turn, a document without one is left on a list, `rest`, for when it is over; so is
+ *  each of a turn that is held and not looked at once more, as it may write them again. Of a turn that is over, those of
+ *  the list are looked at, which `told` names. */
 export async function copiesDue(id: string, reply: string, nameOf: (file: string) => string, env: NodeJS.ProcessEnv, start: number, end: TurnEnd = new TurnEnd(), told: Lost["places"] = new Map()): Promise<string[]> {
   const dir = copiesOf(id, env);
   if (dir === null) return [];
@@ -177,9 +178,9 @@ export async function copiesDue(id: string, reply: string, nameOf: (file: string
       if (end.isOver && !isLeft(file)) return [];
       const { missed, olds } = looked;
       const found = lessTold(looked.found, told.get(file) ?? new Set()).filter((f) => !isGivenIn(asked, f));
-      const fresh = found.filter((f) => !said.includes(f.key) && !lines.includes(wordsOf(f)) && !isTold(f, reply));
+      const fresh = found.filter((f) => !said.includes(f.key) && !lines.includes(wordsOf(f)) && isNews(f, said) && !isTold(f, reply));
       had[file] = { version: versionAt(file), at, said: [...new Set([...said, ...found.map((f) => f.key)])], lines: [...new Set([...lines, ...found.map(wordsOf)])] };
-      if (!end.isHeldFor(file, fresh, missed.length > 0)) return [];
+      if (!end.isHeldFor(file, fresh, missed.length > 0 && !end.isSecond)) return [];
       const isGone = fresh.some((f) => f.key.startsWith("gone "));
       return [
         olds.length === 0 ? `${nameOf(file)}:` : `${nameOf(file)} against ${listed(olds.map((o) => o.said))}:`,
@@ -192,6 +193,7 @@ export async function copiesDue(id: string, reply: string, nameOf: (file: string
   }
   await reader.close();
   writeJson(record, had);
+  if (end.isHeld && (end.isSecond || !end.forAll)) rest.push(...files.filter((f) => !rest.includes(f)));
   if (rest.length > 0) writeJson(join(dir, "rest"), { reply, files: rest.map((file) => ({ file, told: [...(told.get(file) ?? [])] })) } satisfies Rest);
   return out;
 }

@@ -1,9 +1,9 @@
 #!/bin/sh
 # Claude Code's Stop hook. A turn does not end while an ao command saves a document this session opened, nor, once,
 # while such a document's folder holds edits no save took, or while ao check finds something in a document that the
-# request changed or made, held against the copy start.sh keeps of it (stop_hook_active then lets the next stop go; what
-# does not hold a turn waits for the next request, cli/src/check/turn-end.ts; where a sure fault alone would hold it, the
-# rest is looked for once the turn is over). Exit 2 gives ao's words to Claude, which mends what is wrong or leaves what
+# request changed or made, held against the copy start.sh keeps of it (stop_hook_active then lets the next stop go, but
+# for what a small model's work since made anew, once; what does not hold a turn waits for the next request,
+# cli/src/check/turn-end.ts; where a sure fault alone would hold it, the rest is looked for once the turn is over). Exit 2 gives ao's words to Claude, which mends what is wrong or leaves what
 # was meant. The hook downloads nothing: where ao is not there yet, or ends with no answer, Claude is asked to run the
 # check itself, once.
 . "${0%/*}/documents.sh"
@@ -51,11 +51,17 @@ when() {
   case $(uname)$2 in Darwin) at='-f %m' ;; Darwin*) at='-f %B' ;; *made) at='-c %W' ;; *) at='-c %Y' ;; esac
   stat $at "$1" 2> /dev/null || echo 0
 }
+# A turn that ao held for all it found, as it does a small model's, is looked at once more where it wrote a document since.
+again=
+if [ -n "$copies" ]; then
+  if [ -n "$active" ] && [ -e "$copies/held" ] && [ -n "$(documents -cnewer "$copies/held")" ]; then again=yes; fi
+  rm -f "$copies/held"
+fi
 changed=
-if [ -n "$copies" ] && [ -z "$active" ]; then
+if [ -n "$copies" ] && { [ -z "$active" ] || [ -n "$again" ]; }; then
   beside
   # What the person changed after the last command of the turn, in what that made.
-  printf '%s' "$input" | sh "${0%/*}/during.sh" end
+  [ -n "$again" ] || printf '%s' "$input" | sh "${0%/*}/during.sh" end
   # Of a document no copy was made of, only the time it was written tells whether it changed.
   left=$(cat "$copies/left" 2> /dev/null)
   written=${left:+$(documents -newer "$copies/at")}
@@ -107,13 +113,14 @@ over() {
 [ -n "$open$changed" ] || { [ -z "$active" ] && [ -d "$copies/typed" ]; } || over
 only=--check
 [ -z "$active" ] || only=--saving
+[ -z "$again" ] || only=--again
 out=$(printf '%s' "$input" | AO_FETCH=no sh "${0%/*}/../skills/office/scripts/ao" pending --session "$session" $only 2> /dev/null)
 case $? in
   0) over ;;
   1) ;;
   # ao is not there yet, or came to no answer.
   *)
-    [ -n "$changed" ] || over
+    [ -n "$changed" ] && [ -z "$again" ] || over
     out="Nothing has checked the documents this request changed. Run each of these:
 $(printf '%s\n' "$changed" | head -n 4 | while IFS= read -r file; do
       if [ -e "$copies/was$file" ]; then printf 'ao check "%s" --against "%s"\n' "$file" "$copies/was$file"; else printf 'ao check "%s"\n' "$file"; fi

@@ -1,18 +1,19 @@
 # Read by start.sh, during.sh and stop.sh: the hook's input, the session's folder of copies, and its documents. <ao's
 # folder>/copies/<session>/ holds: in, the folders and files looked in, a line each; was/<path>, each document as it
 # was; left, the paths of those not copied; at, whose time is the request's; looked, once a turn's end looked at what
-# changed since; stood, what the folders held then, a path a line; asked, the hook's inputs since, which hold what the
-# person wrote; busy, while copies are made; end/<path>, each document the last turn changed, as it left it; there, the
-# documents there were then, a path a line; ended, whose time is that turn's end, gone while a turn runs; rest, what of
-# that turn ao looks at once it is over (after-turn.ts), there until it did, and cut, the same where the session ended
-# before; look, what it goes by then, laid out as this folder is, and in it waited, once a request went on without it;
-# own/<path>, a document as a tool of this turn left it, one that it made too, or as it was before the next one ran
-# (during.sh), seen, whose time is when that was looked at last, slow, the seconds that the looks for new ones took,
-# and typed/<n>, laid out as hand is, what the person changed between two tools, typed.old of the turn before;
-# found/<path>, each as the session found it, and made, the paths of those it made from nothing (own-made.ts); hand and
-# hand.old, what the person changed after a turn's end (since.sh), for this turn and the one before; later, what ao
-# check found of a turn and did not hold it for (turn-end.ts), a file a document, and in its was/ those before that
-# turn; drawn, the documents whose pages ao look drew beside them (copy-of.ts); pid, Claude's process.
+# changed since; held, there while a turn that was held for all that was found goes on; stood, what the folders held
+# then, a path a line; asked, the hook's inputs since, which hold what the person wrote; busy, while copies are made;
+# end/<path>, each document the last turn changed, as it left it; there, the documents there were then, a path a line;
+# ended, whose time is that turn's end, gone while a turn runs; rest, what of that turn ao looks at once it is over
+# (after-turn.ts), there until it did, and cut, the same where the session ended before; look, what it goes by then,
+# laid out as this folder is, and in it waited, once a request went on without it; own/<path>, a document as a tool of
+# this turn left it, one that it made too, or as it was before the next one ran (during.sh), seen, whose time is when
+# that was looked at last, slow, the seconds that the looks for new ones took, and typed/<n>, laid out as hand is, what
+# the person changed between two tools, typed.old of the turn before; found/<path>, each as the session found it, and
+# made, the paths of those it made from nothing (own-made.ts); hand and hand.old, what the person changed after a turn's
+# end (since.sh), for this turn and the one before; later, what ao check found of a turn and did not hold it for
+# (turn-end.ts), a file a document, and in its was/ those before that turn; drawn, the documents whose pages ao look
+# drew beside them (copy-of.ts); pid, Claude's process.
 input=${input-$(cat)}
 # A text of the input by its key: `value` holds it, "" for none.
 field() {

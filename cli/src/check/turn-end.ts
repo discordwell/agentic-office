@@ -21,6 +21,12 @@ type Found = Pick<Finding, "key"> & { readonly rank: number };
 /** Whether nobody can have meant it. A file that ao alone cannot read may open where it is meant to. */
 export const isSure = (f: Found): boolean => (f.rank === 0 && f.key !== "not read") || WRONG.test(f.key);
 
+/** What sort of fault a finding is of, by its key: "answers lost" of "answers lost anew Rent", "overflows" of "p3>overflows". */
+const sortOf = (key: string): string => /(?<=>)[^>]*$/u.exec(key)?.[0] ?? /^\S+(?: [a-z]\S*)?/u.exec(key)?.[0] ?? key;
+/** Whether a finding is news where a document was told of before in the turn, by the keys `said`: one of another sort, a
+ *  sure fault or one more loss. What is left of a sort that was told, the turn left. */
+export const isNews = (f: Found, said: readonly string[]): boolean => isSure(f) || f.key.startsWith("gone ") || !said.some((k) => sortOf(k) === sortOf(f.key));
+
 /** Lines of a document that wait for the next request; past this many the rest are counted. */
 const WAIT = 3;
 
@@ -33,21 +39,36 @@ export class TurnEnd {
   readonly forAll: boolean;
   /** Whether it came to its end: then nothing holds it, and what is found waits. */
   readonly isOver: boolean;
+  /** Whether it was held already, and is looked at once more in what it wrote since. */
+  readonly isSecond: boolean;
   /** Where the session's record lies; null where nothing says it. */
   readonly record: string | null;
   readonly #waiting: Waiting[] = [];
+  #isHeld = false;
 
-  constructor(model: string | null = null, isOver = false, record: string | null = null) {
+  constructor(model: string | null = null, isOver = false, record: string | null = null, isSecond = false) {
     this.record = record;
+    this.isSecond = isSecond;
     this.forAll = !isOver && (model === null || /haiku/iu.test(model));
     this.isOver = isOver;
   }
 
   /** Whether it is held for what is found in `file`, which waits where it is not. `missed`: whether a part of the check came to no end. */
   isHeldFor(file: string, found: readonly (Finding | StillFault)[], missed = false): boolean {
-    if (this.forAll ? found.some((f) => !isUnsigned(f)) || missed : !this.isOver && found.some(isSure)) return true;
+    if (this.forAll ? found.some((f) => !isUnsigned(f)) || missed : !this.isOver && found.some(isSure)) {
+      this.#isHeld = true;
+      return true;
+    }
     if (found.length > 0) this.#waiting.push({ file, found: found.map((f) => ("named" in f ? findingOf(f) : f)) });
     return false;
+  }
+
+  /** Whether it goes on: then it may write its documents again. */
+  get isHeld(): boolean {
+    return this.#isHeld;
+  }
+  hold(): void {
+    this.#isHeld = true;
   }
 
   /** Has these lines of `file` wait for the next request. */
