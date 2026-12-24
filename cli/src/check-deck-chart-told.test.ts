@@ -47,3 +47,23 @@ it("names a chart that shows a program's name for a series, where the old one ha
   const text = "Both series were made in the old barn";
   expect(await said({ names, text }, { text })).toEqual([]);
 });
+
+it("names a chart's alt text that tells each part the chart drew before and not the new ones", async () => {
+  const chart = (alt: string, categories: readonly string[]): Uint8Array =>
+    smallDeck("Stables", [{ layout: "Title Only", pieces: [titleOf("Who owns the carts"), { kind: "chart", name: "Shares", box: box(1, 2.2, 7, 4), chart: 0, alt }] }], [], [
+      { title: "", categories: [...categories], series: [{ name: "Share", values: categories.map((_, k) => 10 + k) }] },
+    ]);
+  const alt = "Column chart of who owns the carts: the farms, the mill and the parish";
+  const [old, more] = [["Farms", "Mill", "Parish"], ["Farms", "Mill", "Ferry company", "Parish"]];
+  const lines = async (now: Uint8Array): Promise<string[]> =>
+    (await runAo(["check", written("Stables.pptx", now), "--against", written("Stables, as it was.pptx", chart(alt, old))], { PATH: "" })).text.split("\n").filter((l) => l.includes("alt text"));
+  expect(await lines(chart(alt, more))).toEqual([
+    '- slide 1, the chart "Shares": its alt text names what the chart drew before, and not "Ferry company", which it draws now too. Say in the alt text what the chart draws now: it is all that somebody who hears the slide is told of it.',
+  ]);
+  expect(await lines(chart(alt.replace("the mill", "the mill, the ferry company"), more))).toEqual([]);
+  expect(await lines(chart(alt, old))).toEqual([]);
+  // One that tells its subject alone holds for the new parts too.
+  const subject = "Column chart of who owns the carts";
+  const { text } = await runAo(["check", written("Stables.pptx", chart(subject, more)), "--against", written("Stables, as it was.pptx", chart(subject, old))], { PATH: "" });
+  expect(text).not.toContain("alt text");
+});

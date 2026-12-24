@@ -149,7 +149,7 @@ export function deckParts(old: Uint8Array | null, bytes: Uint8Array, env: NodeJS
     },
     async () => {
       const shown = await laid();
-      return shown instanceof DeckUnreadable ? [] : leftUntrue(shown, was === null ? undefined : numbersNow(was, now), names).filter(notOf(chartAlts({ was, now })));
+      return shown instanceof DeckUnreadable ? [] : leftUntrue(shown, was === null ? undefined : numbersNow(was, now), names).filter(notOf(chartAlts({ was, now }).filter((f) => f.seen.includes("still gives"))));
     },
   ];
 }
