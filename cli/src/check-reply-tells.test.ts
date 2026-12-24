@@ -37,3 +37,11 @@ it("knows a gap in brackets by its brackets, or by three words of it or more", (
   expect(told("stand-ins [date]", "I set the date in the heading.")).toBe(false);
   expect(told("stand-ins typed", "The title is typed.")).toBe(false);
 });
+
+it("knows an empty cell of a new row by the row's name in a sentence on what is not there", () => {
+  const blank = { key: "blank Seed list F41", rows: [["Q17", "Black salsify", "packet"]] };
+  expect(isTold(blank, "The order can't be summed yet, because black salsify has no price in the list.")).toBe(true);
+  expect(isTold(blank, "I added black salsify in row 41. No other row was touched.")).toBe(false);
+  expect(isTold({ ...blank, rows: [...blank.rows, ["Q18", "Red orache", "packet"]] }, "Black salsify has no price in the list.")).toBe(false);
+  expect(isTold({ ...blank, rows: [["Q17", "Salsify", "packet"]] }, "No packet of salsify was ordered.")).toBe(false);
+});

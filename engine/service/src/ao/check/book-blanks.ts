@@ -86,12 +86,12 @@ export function blankFindings(s: SheetModel, rows: RowMap, sortOf: (c: CellModel
     const instead = (c: number): boolean => [c - 1, c + 1].some((d) => own.includes(d) && beside.filter((b) => holds(s, b, d)).length * 2 < beside.length);
     const cols = every.filter((c) => !own.includes(c) && !merged(r, c) && !noted.has(cellKey(r, c)) && !instead(c));
     // A row that shares less than half of what the others hold is a heading or a note between them.
-    return cols.length === 0 || cols.length * 2 > every.length ? [] : [{ r, cols, words: s.cells.row(r).flatMap((c) => (c.input.kind === "text" ? [c.input.s] : []))[0] ?? "" }];
+    return cols.length === 0 || cols.length * 2 > every.length ? [] : [{ r, cols, texts: s.cells.row(r).flatMap((c) => (c.input.kind === "text" ? [c.input.s] : [])) }];
   });
   if (blank.length === 0) return [];
   const cells = blank.flatMap(({ r, cols }) => cols.map((c) => cellKey(r, c)));
   const more = blank.length - NAMED;
-  const each = blank.slice(0, NAMED).map(({ r, cols, words }) => `${listed(cols.map((c) => cellKey(r, c)))}${words === "" ? "" : ` ("${cut(words, 32)}")`}`);
+  const each = blank.slice(0, NAMED).map(({ r, cols, texts: [words = ""] }) => `${listed(cols.map((c) => cellKey(r, c)))}${words === "" ? "" : ` ("${cut(words, 32)}")`}`);
   const [one, it] = [cells.length === 1, cells.length === 1 ? "it" : "them"];
   return [{
     key: `blank ${s.name} ${cells.join(" ")}`,
@@ -99,5 +99,6 @@ export function blankFindings(s: SheetModel, rows: RowMap, sortOf: (c: CellModel
     seen: `${one ? "empty in a new row" : `empty in ${blank.length === 1 ? "a new row" : "new rows"}`}, where every row round ${blank.length === 1 ? "it" : "them"} holds something`,
     fix: `Fill ${it} in only where the request or the file gives the words; else leave ${it} empty and name ${it} in your reply. Never make one up`,
     rank: 2,
+    rows: blank.map((b) => b.texts),
   }];
 }

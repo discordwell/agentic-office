@@ -192,6 +192,8 @@ export interface Finding {
   readonly typed?: readonly number[];
   /** The paper that a file has now, where another paper is all it tells: no fault where the request named it. */
   readonly paper?: string;
+  /** The texts of each row in which it says that a cell is empty. */
+  readonly rows?: readonly (readonly string[])[];
   /** The answers of a form that it says are gone. */
   readonly emptied?: readonly Emptied[];
   /** The places where it says that something is no more, by placeOf in lines.ts. */

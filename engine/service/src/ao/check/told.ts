@@ -1,6 +1,6 @@
 // What a reply says already of what a check finds: a thing a change took out on purpose is no news to a person who is
 // told that it went, nor are words left open to one who is told that they are.
-import { KINDS, type ThingKind } from "./things.ts";
+import { KINDS, type Finding, type ThingKind } from "./things.ts";
 
 const WENT = /\b(?:remov(?:e|ed|es|ing)|delet(?:e|ed|es|ing)|dropp?(?:ed|s|ing)?|cut|cleared|stripped|(?:took|taken|takes?|left) (?:\S+ ){0,4}out|gone|no longer)\b/iu;
 const NOT = /\b(?:not|no|never|nothing|none|kept|keeps?)\b|n't\b/iu;
@@ -65,6 +65,14 @@ function saysGaps(gaps: string, reply: string): boolean {
   });
 }
 
+/** Something that is not there or not known: "has no supplier price", "the date is missing". */
+const LACKS = /\b(?:no|not|none|without|missing|unknown|lacks?|need(?:s|ed)?)\b|n't\b/iu;
+/** Whether a reply says of each row, by a name of two words or more in it, that something of it is not there. */
+const saysLacking = (rows: readonly (readonly string[])[], reply: string): boolean => {
+  const said = sentences(reply.toLowerCase()).filter((s) => LACKS.test(s));
+  return rows.length > 0 && rows.every((texts) => texts.some((t) => /\p{L}\S*\s+\S*\p{L}/u.test(t.trim()) && said.some((s) => s.includes(t.trim().toLowerCase()))));
+};
+
 const EMPTY = /\b(?:empty|blank|unfilled|still open|left open)\b/iu;
 
 /** By what a finding's key starts with, whether the reply says of the rest what the finding says. */
@@ -83,7 +91,8 @@ const TOLD: readonly (readonly [string, (rest: string, reply: string) => boolean
 ];
 
 /** Whether `reply` tells the person already what the finding or the fault with this key says. */
-export const isTold = ({ key }: { readonly key: string }, reply: string): boolean =>
+export const isTold = ({ key, rows }: Pick<Finding, "key" | "rows">, reply: string): boolean =>
+  (rows !== undefined && saysLacking(rows, reply)) ||
   TOLD.some(([start, says]) => {
     const said = key.replace(/^untrue /u, "");
     return said.startsWith(start) && says(said.slice(start.length), reply);
