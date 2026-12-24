@@ -1,11 +1,14 @@
-// The charts of a deck as a person sees them: one that draws nothing, as no value is stored in it; one whose figures are
-// others than those of its own data sheet, which PowerPoint draws as soon as somebody opens it; one whose legend lies over
-// the plot; values that print over each other on its bars; an axis title too large, as no size was given it; and names along
-// an axis printed on bars that go below zero. Of a deck as it was, only what the change brought.
-import { cut, type DeckRead, type Finding } from "@agentic-office/service/ao/check";
-import { chartSource, EMU_PT, openEmbedded, readChart, unsaidIn, type ChartRead } from "@agentic-office/service/core/charts";
+// The charts of a deck as a person sees them: one that draws nothing, as no value is stored in it, unless its figures are
+// gone from its data sheet too and words set over it say why; one whose figures are others than those of its own data
+// sheet, which PowerPoint draws as soon as somebody opens it; one whose legend lies over the plot; values that print over
+// each other on its bars; an axis title too large, as no size was given it; and names along an axis printed on bars that
+// go below zero. Of a deck as it was, only what the change brought.
+import { cut, pieceWords, type DeckRead, type Finding } from "@agentic-office/service/ao/check";
+import { cellPoint, chartSource, EMU_PT, openEmbedded, readChart, refCells, unsaidIn, type ChartRead } from "@agentic-office/service/core/charts";
+import { intersect } from "@agentic-office/service/core/fit";
 import { partXml } from "@agentic-office/service/core/opc";
 import type { PieceModel } from "@agentic-office/service/core/pml";
+import type { WorkbookModel } from "@agentic-office/service/core/sml";
 import type { XmlTokens } from "@agentic-office/service/core/xml";
 import type { PartName } from "@agentic-office/types";
 import { namesUnderBars } from "./chart-axis-names.ts";
@@ -22,34 +25,57 @@ type Said = Pick<ChartFault, "what" | "seen" | "fix" | "rank"> & { readonly reac
 const every = (ps: readonly PieceModel[]): PieceModel[] => ps.flatMap((p) => [p, ...every(p.children)]);
 const BOTH = "Write the same figures in the chart and in its data sheet (python-pptx: `chart.replace_data`)";
 
-/** No series has a value to draw. */
-const nothing = (read: ChartRead): Said | null =>
-  read.series.some((s) => s.values.points.some((v) => typeof v === "number"))
-    ? null
-    : { what: "draws nothing", seen: "it draws nothing: no value is stored in it", fix: BOTH, rank: 1 };
-
-/** Figures and words drawn that its own data sheet has not. */
-function unlikeSheet({ doc }: DeckRead, part: PartName, t: XmlTokens, read: ChartRead): Said | null {
+/** The workbook a chart has its figures from, held in the deck; null for none. */
+function sheetOf({ doc }: DeckRead, part: PartName, read: ChartRead): WorkbookModel | null {
   const source = chartSource(doc, part, read);
   const book = source.kind === "embedded" ? openEmbedded(doc, source.part) : null;
-  const all = book === null || typeof book === "string" ? [] : unlikeCells(t, read, book.model);
+  return book === null || typeof book === "string" ? null : book.model;
+}
+
+/** Whether the cells its values come from hold no figure either, as where somebody took them out of both. */
+const holdsNone = (read: ChartRead, book: WorkbookModel): boolean =>
+  read.series.every(({ values }) => {
+    const from = values.ref === null ? null : refCells(book, values.ref);
+    return from !== null && from.cells.every(({ row, col }) => typeof cellPoint(from.sheet.cells.get(row, col)) !== "number");
+  });
+
+/** No series has a value to draw. */
+const isEmpty = (read: ChartRead): boolean => !read.series.some((s) => s.values.points.some((v) => typeof v === "number"));
+/** What an empty chart is told of; null where words stand over it (`told`), which say to a reader why it is empty. */
+function nothing(read: ChartRead, book: WorkbookModel | null, told: boolean): Said | null {
+  if (book === null || !holdsNone(read, book)) return { what: "draws nothing", seen: "it draws nothing: no value is stored in it", fix: BOTH, rank: 1 };
+  const fix = "Write its figures into both (python-pptx: `chart.replace_data`), or take the chart out if they were meant to go";
+  return told ? null : { what: "draws nothing", seen: "it draws nothing: neither it nor its data sheet holds a figure", fix, rank: 1 };
+}
+
+/** The share of a chart that words set over it take. */
+const OVER = 0.25;
+/** Whether other pieces with words lie over a good part of a chart, as a mark on figures that are withheld does. */
+function wordsOver(p: PieceModel, pieces: readonly PieceModel[]): boolean {
+  const over = pieces.slice(pieces.indexOf(p) + 1).filter((o) => pieceWords(o) !== "").map((o) => intersect(o.box, p.box));
+  return over.reduce((sum, b) => sum + (b === null ? 0 : b.w * b.h), 0) >= OVER * p.box.w * p.box.h;
+}
+
+/** Figures and words drawn that its own data sheet has not. */
+function unlikeSheet(book: WorkbookModel | null, t: XmlTokens, read: ChartRead): Said | null {
+  const all = book === null ? [] : unlikeCells(t, read, book);
   const [first] = all;
   if (first === undefined) return null;
   const more = all.length === 1 ? "" : `, and ${all.length - 1} more unlike it`;
   return { what: "unlike its sheet", seen: `it draws ${first.shown} where its own data sheet holds ${first.holds} (${first.at})${more}, and changes as soon as somebody opens its data`, fix: BOTH, rank: 2, reach: all.length };
 }
 
-function faultsOf(deck: DeckRead, p: PieceModel, slide: string, alone: boolean): ChartFault[] {
+function faultsOf(deck: DeckRead, p: PieceModel, slide: string, alone: boolean, told: boolean): ChartFault[] {
   return (p.kept?.parts ?? []).flatMap((part): ChartFault[] => {
     const x = partXml(deck.doc, part);
     const read = x?.ok === true ? readChart(x.xml.tokens) : null;
     if (x?.ok !== true || read === null || read.ex || read.plots.length === 0) return [];
     const t = x.xml.tokens;
     const frame = { w: p.box.w / EMU_PT, h: p.box.h / EMU_PT };
-    const none = nothing(read);
+    const book = sheetOf(deck, part, read);
     const unsaid = unsaidIn(t, read);
     const drawn = [
-      unlikeSheet(deck, part, t, read),
+      unlikeSheet(book, t, read),
       legendOver(unsaid, "python-pptx: `legend.include_in_layout = False`"),
       labelsUnsaid(unsaid, deck.doc),
       labelsOver(t, read, frame),
@@ -57,7 +83,7 @@ function faultsOf(deck: DeckRead, p: PieceModel, slide: string, alone: boolean):
       namesUnderBars(t, read, "python-pptx: `chart.category_axis.tick_label_position = XL_TICK_LABEL_POSITION.LOW`"),
       ...cutOff(t, read),
     ];
-    const said = none !== null ? [none] : drawn;
+    const said = isEmpty(read) ? [nothing(read, book, told)] : drawn;
     const title = read.title?.text.trim() ?? "";
     const at = `${slide}, the chart${title !== "" ? ` "${cut(title)}"` : alone ? "" : ` "${cut(p.name)}"`}`;
     const signs = [`${title} ${read.series.map((s) => s.name?.text ?? "").join(" ")}`, part];
@@ -67,8 +93,9 @@ function faultsOf(deck: DeckRead, p: PieceModel, slide: string, alone: boolean):
 
 const faultsIn = (deck: DeckRead): ChartFault[] =>
   deck.deck.slides.flatMap((s, i) => {
-    const charts = every(s.pieces).filter((p) => p.kind === "chart");
-    return charts.flatMap((p) => faultsOf(deck, p, `slide ${i + 1}`, charts.length === 1));
+    const pieces = every(s.pieces);
+    const charts = pieces.filter((p) => p.kind === "chart");
+    return charts.flatMap((p) => faultsOf(deck, p, `slide ${i + 1}`, charts.length === 1, wordsOver(p, pieces)));
   });
 
 /** What is wrong with the charts of a deck, less what stood in it as it was; `was`: null where that is not known. */

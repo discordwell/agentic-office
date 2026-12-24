@@ -56,6 +56,23 @@ describe("ao check of a deck's chart", () => {
     expect(await said(empty, copied(empty, "Was.pptx"))).toEqual([]);
   });
 
+  it("says of one with no figure in its data sheet either to write them or to take it out, and nothing where words over it say why", async () => {
+    const old = await nets();
+    // Its values come from cells of its sheet that hold nothing.
+    const bare = scripted(old, (x) => x.replace(NONE, (_, ref: string) => `<c:val>${ref.replace(/\$[BC]\$/gu, "$H$")}`));
+    const both = "Write its figures into both (python-pptx: `chart.replace_data`), or take the chart out if they were meant to go.";
+    expect(await said(bare, old)).toEqual([`${CHART}it draws nothing: neither it nor its data sheet holds a figure. ${both}`]);
+    const marked = (high: number): string => {
+      const file = copied(bare, "Marked.pptx");
+      const xfrm = `<a:xfrm><a:off x="1828800" y="1828800"/><a:ext cx="4572000" cy="${Math.round(high * 914400)}"/></a:xfrm>`;
+      const mark = `<p:sp><p:nvSpPr><p:cNvPr id="90" name="Mark"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr>${xfrm}<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr><p:txBody><a:bodyPr/><a:p><a:r><a:t>Withheld until the vote</a:t></a:r></a:p></p:txBody></p:sp>`;
+      writeFileSync(file, withPart(new Uint8Array(readFileSync(file)), "ppt/slides/slide1.xml", (x) => x.replace("</p:spTree>", `${mark}</p:spTree>`)));
+      return file;
+    };
+    expect((await said(marked(2.5), old)).filter((l) => l.includes("draws nothing"))).toEqual([]);
+    expect((await said(marked(0.4), old)).filter((l) => l.includes("draws nothing"))).toHaveLength(1);
+  });
+
   it("names a figure its own data sheet has otherwise, and not one rounded", async () => {
     const old = await nets();
     expect(await said(old)).toEqual([]);
