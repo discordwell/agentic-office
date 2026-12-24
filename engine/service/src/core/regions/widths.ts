@@ -149,6 +149,14 @@ function room(
   return { width, next: stop === c.at.col + step };
 }
 
+/** Whether a text shows whole over the empty cells left of it, set at the right of its cell. */
+export function runsLeft(model: WorkbookModel, sheet: SheetModel, c: CellModel): boolean {
+  const side = room(sheet, c, -1);
+  let width = side?.width ?? 0;
+  if (side === null) for (let col = c.at.col - 1; col > 0; col--) width += columnWidth(sheet, col);
+  return (cellNeed(model, sheet, c)?.need ?? Infinity) <= columnWidth(sheet, c.at.col) + width;
+}
+
 /**
  * Text wider than its column that runs over the empty cells beside it into one holding something: right of it, left
  * when it is right aligned, either side when centred. Print cuts it off there. Null for text that shows whole, or

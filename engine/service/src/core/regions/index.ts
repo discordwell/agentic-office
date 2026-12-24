@@ -20,6 +20,7 @@ export {
   columnWidth,
   cutOf,
   cutOff,
+  runsLeft,
   INDENT_STEP,
   leastLines,
   lineHeight,
@@ -29,5 +30,6 @@ export {
   standInOf,
   widthFor,
   type NarrowColumn,
+  type Cut,
   type StandIn,
 } from "./widths.ts";

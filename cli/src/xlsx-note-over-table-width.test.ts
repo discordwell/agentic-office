@@ -58,6 +58,14 @@ describe("a long line over a table's narrow column, cut off by a cell on its row
     expect(line).toContain("it stands under the table A4:D9, whose column A stays 8 wide: on a row that holds nothing else it shows whole");
   });
 
+  it("is told to stand at the right of its cell, a label with its value in the next one and room before it", async () => {
+    const [line = ""] = await cut("C12: Total owed at the year's end", "D12: 3517.5");
+    expect(line).toBe(
+      "- Owed column C: C12, which this save wrote, shows its text cut off by the next cell; it stands under the table A4:D9, whose column C stays 12 wide: aligned right, it runs on over the empty cells before it and shows whole",
+    );
+    expect((await cut("B12: Counted", "C12: Total owed at the year's end", "D12: 3517.5"))[0]).toMatch(/the next cell; width \d+ shows it whole/u);
+  });
+
   it("shows whole once it stands so", async () => {
     expect(await cut(SHORT)).toEqual([]);
   });
