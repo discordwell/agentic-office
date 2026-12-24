@@ -107,7 +107,7 @@ export function bookParts(old: Uint8Array | null, bytes: Uint8Array, env: NodeJS
     return { was: from, now, bytes: { was: old, now: bytes }, env, limit, worked, edits: () => own().edits };
   };
   return [
-    () => [...change().findings, ...faintFindings(was?.model ?? null, now.model, () => givenBooks(env))],
+    async () => [...change().findings, ...(await sinceCopied(was, now, async (from) => faintFindings(from?.model ?? null, now.model, () => givenBooks(env))))],
     async () => runsFirst(now, await sinceCopied(was, now, (from) => foundBy(FINDERS, lookFrom(from)))),
     async () =>
       sinceCopied(was, now, async (from) => {

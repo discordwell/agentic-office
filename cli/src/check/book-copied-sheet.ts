@@ -12,6 +12,8 @@ import type { BookLook } from "./parts.ts";
 /** Texts that both hold in the same cells from which on one is the other's copy, and the share of the first's that they are. */
 const TEXTS = 8;
 const ALIKE = 0.9;
+/** Cells from which on a sheet that holds what the other does in every one of them, and no more, is its copy. */
+const EVERY = 4;
 /** Ranges named of a rule. */
 const NAMED = 2;
 
@@ -22,7 +24,9 @@ function isCopy(sheet: SheetModel, own: readonly CellModel[], of: readonly CellM
   if (own.length > of.length / ALIKE) return false;
   const there = of.map((c) => ({ c, copy: sheet.cells.get(c.at.row, c.at.col) }));
   const texts = there.filter(({ c }) => c.formula === null && c.input.kind === "text");
-  const same = texts.filter(({ c, copy }) => JSON.stringify(copy?.input) === JSON.stringify(c.input)).length;
+  const isSame = ({ c, copy }: (typeof there)[number]): boolean => JSON.stringify(copy?.input) === JSON.stringify(c.input) && copy?.formula?.stored === c.formula?.stored;
+  if (own.length === of.length && of.length >= EVERY && there.every(isSame)) return true;
+  const same = texts.filter(isSame).length;
   return same >= TEXTS && same >= ALIKE * texts.length && there.filter(({ copy }) => copy !== undefined && isFilled(copy)).length >= ALIKE * of.length;
 }
 
@@ -55,10 +59,11 @@ function copiesIn(was: BookRead | null, now: BookRead): Copied[] {
   const kept = [...sheetsNow(was.model, now.model)];
   const put = now.model.sheets.filter((s) => s.kind === "worksheet" && !kept.some(([, to]) => to === s));
   if (put.length === 0) return [];
-  const from = kept.map(([old, of]) => ({ old, of, cells: filled(of) })).filter((k) => k.cells.length >= TEXTS);
+  // A copy may have been made before the sheet itself was changed, or after.
+  const from = kept.map(([old, of]) => ({ old, of, states: [filled(of), filled(old)] }));
   return put.flatMap((sheet) => {
     const own = filled(sheet);
-    const source = from.find((k) => isCopy(sheet, own, k.cells));
+    const source = from.find((k) => k.states.some((cells) => isCopy(sheet, own, cells)));
     return source === undefined ? [] : [{ sheet, of: source.of, was: source.old }];
   });
 }
