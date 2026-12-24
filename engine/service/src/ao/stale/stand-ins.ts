@@ -75,31 +75,75 @@ const standInsOf = (places: readonly Place[]): StandIn[] =>
 /** A prompt of the file's own, for a person to fill in: "[dd/mm/yyyy]", "[to confirm]", "(Photo ?)". */
 const PROMPT = /(?<![\p{L}\p{N}\]/])\[[^[\]\n]{2,40}\](?!\()|\([^()\n]{0,30}\?\)/gu;
 export const promptsIn = (text: string): string[] => text.match(PROMPT) ?? [];
+const NAMED = String.raw`\s?\p{L}[\p{L}\p{N} _.'’/&-]{1,38}`;
+/** The same, and the gap that a contract or a program's template has: "[●]", "{{client_name}}", "<Client name>". */
+const GAP = new RegExp(String.raw`${PROMPT.source}|\[[●•■]\]|\{{1,2}${NAMED}\}{1,2}|<{1,2}${NAMED}>{1,2}`, "gu");
+
+/** What a number's format has in brackets: "[>10]", "[$-409]". */
+const FORMAT = /^\[[^\p{L}]*\d[^\p{L}]*\]$/u;
 
 /** Alike prompts filled in from which one left is an oversight, or still open. */
 const FILLED = 2;
 
+/** Whom or what a whole file is about, so that one filled in tells what the others say. */
+const ONE: ReadonlySet<string> = new Set(
+  "borrower lender client customer company tenant landlord lessee lessor seller buyer vendor purchaser supplier contractor employer employee insured insurer licensor licensee owner organisation organization charity trust school council project event leietaker utleier oppdragsgiver kunde bedrift selskap firma auftraggeber auftragnehmer mieter vermieter verkäufer käufer darlehensnehmer locataire bailleur société acheteur vendeur emprunteur cliente empresa arrendatario arrendador sociedad azienda klant huurder verhuurder opdrachtgever".split(
+    " ",
+  ),
+);
+const LITTLE = /^(?:the|your|insert|full|legal|name|names?of|of|s)$/u;
+/** Whether a prompt asks for such a one by name: "[Borrower]", "[Client's name]", "{{client_name}}"; not "[Client address]". */
+function asksOne(prompt: string): boolean {
+  const words = (prompt.toLowerCase().match(/\p{L}+/gu) ?? []).filter((w) => !LITTLE.test(w));
+  return words.length === 1 && ONE.has(words[0] ?? "");
+}
+/** Words round a prompt from which its line says something of the one it asks for, and is no label of a list. */
+const SAYS = 3;
+/** What of a line stands beside a prompt, up to the next. */
+const NEAR = 40;
+/** The words longer than a name. */
+const NAME = 80;
+
+/** What `written`, the lines that are new, have in place of a prompt of an old one; null where none is that line. */
+function putFor({ place: { text }, at, text: prompt }: StandIn, written: readonly Place[]): string | null {
+  const before = text.slice(0, at).split(GAP).at(-1)?.slice(-NEAR) ?? "";
+  const after = text.slice(at + prompt.length).split(GAP)[0]?.slice(0, NEAR) ?? "";
+  if (!/\p{L}{3}/u.test(before + after)) return null;
+  for (const p of written) {
+    const from = p.text.indexOf(before);
+    const to = after === "" ? p.text.length : p.text.indexOf(after, from + before.length);
+    const put = from < 0 || to < 0 ? "" : p.text.slice(from + before.length, to).trim();
+    if (/\p{L}{2}/u.test(put) && put.length <= NAME && !put.includes(" | ") && put.match(GAP) === null) return put;
+  }
+  return null;
+}
+
 const promptsOf = (places: readonly Place[]): StandIn[] =>
   places.flatMap((place) =>
-    place.kind === "unseen" || place.computed === true ? [] : [...place.text.matchAll(PROMPT)].map((m) => ({ place, at: m.index, text: m[0], column: null })),
+    place.kind === "unseen" || place.computed === true ? [] : [...place.text.matchAll(GAP)].filter((m) => !FORMAT.test(m[0])).map((m) => ({ place, at: m.index, text: m[0], column: null })),
   );
 /** What stands round the prompts of a place, "" for too little to know it by. */
 const roundIt = (text: string): string => {
-  const rest = text.split(PROMPT).reduce((a, b) => (b.length > a.length ? b : a), "").trim();
+  const rest = text.split(GAP).reduce((a, b) => (b.length > a.length ? b : a), "").trim();
   return /\p{L}{3}/u.test(rest) ? rest : "";
 };
+
+/** A place's words, a row's without the empty cells after them: a sheet may have more columns now. */
+const cellsOf = ({ text }: Place): string => text.replace(/[ |]+$/u, "");
 
 export interface PromptLeft extends StandIn {
   /** How many that read the same were filled in. */
   readonly filled: number;
+  /** What stands in place of each of them, where that is known for the one left too; else null. */
+  readonly as: string | null;
 }
 
-/** The prompts still there where at least as many of the same words were filled in. */
+/** The prompts still there where at least as many of the same words were filled in, or one of those that all ask for the one the file is about. */
 export function promptsLeft(before: readonly Place[], after: readonly Place[]): PromptLeft[] {
   const [had, now] = [before, after].map((places) => Map.groupBy(promptsOf(places), (s) => s.text));
   // A line that read so before is another one with the same words round it, and nobody filled it in.
-  const old = new Set(before.map((p) => p.text));
-  const written = after.filter((p) => !old.has(p.text));
+  const old = new Set(before.map(cellsOf));
+  const written = after.filter((p) => !old.has(cellsOf(p)));
   return [...(now ?? [])].flatMap(([text, left]) => {
     // A paragraph may hold several, some of them filled in now.
     const filled = [...Map.groupBy(had?.get(text) ?? [], (s) => s.place)].reduce((sum, [place, all]) => {
@@ -107,7 +151,11 @@ export function promptsLeft(before: readonly Place[], after: readonly Place[]): 
       const is = round === "" ? undefined : written.filter((p) => p.text.includes(round)).map((p) => p.text.split(text).length - 1);
       return sum + (is === undefined || is.length === 0 ? 0 : Math.max(0, all.length - Math.min(...is)));
     }, 0);
-    return filled >= FILLED && filled >= left.length ? left.map((s) => ({ ...s, filled })) : [];
+    const puts = new Set(asksOne(text) ? (had?.get(text) ?? []).flatMap((s) => putFor(s, written) ?? []) : []);
+    const [as = null] = puts.size === 1 ? puts : [];
+    if (filled >= FILLED && filled >= left.length) return left.map((s) => ({ ...s, filled, as }));
+    const says = as === null ? [] : left.filter((s) => (s.place.text.split(GAP).join(" ").match(/\p{L}+/gu) ?? []).length >= SAYS);
+    return says.map((s) => ({ ...s, filled: Math.max(1, filled), as }));
   });
 }
 

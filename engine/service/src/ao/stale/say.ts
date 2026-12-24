@@ -292,10 +292,10 @@ function openStill(all: readonly StandIn[]): Untrue {
 
 /** A prompt left where others that read the same were filled in, those that read the same as one. */
 function promptUntrue(all: readonly PromptLeft[]): Untrue {
-  const [text, filled] = [all[0]?.text ?? "", all[0]?.filled ?? 0];
-  const seen = `"${text}" still stands there, where ${filled} others were filled in`;
+  const [text, filled, as] = [all[0]?.text ?? "", all[0]?.filled ?? 0, all[0]?.as ?? null];
+  const seen = `"${text}" still stands there, where ${filled === 1 ? "another was" : `${filled} others were`} filled in${as === null ? "" : ` as "${as}"`}`;
   const it = all.length === 1 ? "it" : "them";
-  const fix = `Fill ${it} in only where the request or the file gives the words; else leave ${it} and name ${it} in your reply. Never make one up`;
+  const fix = as !== null ? "Write that there too, or name it in your reply where it is to wait" : `Fill ${it} in only where the request or the file gives the words; else leave ${it} and name ${it} in your reply. Never make one up`;
   return { key: `prompt ${text}`, at: placesOnce(all.map((s) => where(s))), seen, fix, rank: 2, line: "" };
 }
 

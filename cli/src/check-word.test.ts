@@ -493,6 +493,29 @@ describe("ao check on a Word file against the file as it was", () => {
     expect(await ao("check", now, "--against", `${old}x`)).toEqual({ exit: 2, text: `ao: no file ${old}x` });
   });
 
+  /** A paragraph of these words, signs of markup among them. */
+  const asText = (words: string): string => para(words.replaceAll("<", "&lt;").replaceAll(">", "&gt;"));
+  it("names the gap for whom the file is about that is left where another was filled in, with the name that stands there", async () => {
+    const letter = (first: string, last: string, day = "[date]"): string =>
+      wordFile("Letting.docx", [`The orchard is let to ${first} for the season.`, `Dated ${day}`, `Signed for and on behalf of ${last}`, "The gate was opened on [date]"].map(asText).join("") + CLOSING);
+    for (const gap of ["[Tenant]", "[Tenant's name]", "{{tenant_name}}", "<Tenant>"])
+      expect(await findings(letter("Till Marrow", gap), letter(gap, gap))).toEqual([
+        `- the text ("Signed for and on behalf of ${gap}"): "${gap}" still stands there, where another was filled in as "Till Marrow". Write that there too, or name it in your reply where it is to wait.`,
+      ]);
+    // Each day is one of its own, a witness another person each time, and a line written anew without it says nothing.
+    expect(await findings(letter("Till Marrow", "Till Marrow", "4 May 2027"), letter("[Tenant]", "[Tenant]"))).toEqual([]);
+    expect(await findings(letter("Till Marrow", "[Witness]"), letter("[Witness]", "[Witness]"))).toEqual([]);
+    const cut = wordFile("Letting.docx", para("The orchard is let for the season.") + CLOSING + para("Dated [date]") + para("Signed for and on behalf of [Tenant]") + para("The gate was opened on [date]"));
+    expect((await findings(cut, letter("[Tenant]", "[Tenant]"))).filter((l) => l.includes("still stands there"))).toEqual([]);
+  });
+
+  it("names a gap of another form left where others that read the same were filled in", async () => {
+    for (const gap of ["{{rent}}", "<Rent>", "<<Rent>>", "[●]"]) {
+      const rents = (...as: string[]): string => wordFile("Letting.docx", ["The north orchard costs", "The east orchard costs", "The mill yard costs"].map((what, k) => asText(`${what} ${as[k] ?? gap} a year`)).join("") + CLOSING);
+      expect(await findings(rents("£240", "£310"), rents())).toEqual([expect.stringContaining(`"${gap}" still stands there, where 2 others were filled in. Fill it in only where the request or the file gives the words`)]);
+    }
+  });
+
   it("names a prompt left where others that read the same were filled in, and none where they were cut or are most of them", async () => {
     const dated = (...days: string[]): string => wordFile("Lettings.docx", ["Let from", "Rent due", "Keys back"].map((what, k) => para(`${what}: ${days[k] ?? "[dd/mm/yyyy]"}`)).join("") + CLOSING);
     expect(await findings(dated("04/05/2027", "18/05/2027"), dated())).toEqual([
