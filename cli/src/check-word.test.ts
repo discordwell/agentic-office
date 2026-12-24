@@ -414,6 +414,12 @@ describe("ao check on a Word file against the file as it was", () => {
     expect(await findings(wordFile("Lettings.docx", title + OPENING + CLOSING), old)).toEqual([expect.stringContaining("a new paragraph shows in Georgia 34")]);
   });
 
+  it("sees the page a new cover ends with a section break in a paragraph of its own", async () => {
+    const title = p(look("Lettings of the orchard", '<w:rFonts w:ascii="Georgia" w:hAnsi="Georgia"/><w:sz w:val="68"/>'));
+    const ends = '<w:p><w:pPr><w:sectPr><w:pgSz w:w="11906" w:h="16838"/></w:sectPr></w:pPr></w:p>';
+    expect(await findings(wordFile("Lettings.docx", title + ends + OPENING + CLOSING), wordFile("Lettings.docx", OPENING + CLOSING))).toEqual([]);
+  });
+
   it("says nothing of a line that shows as its style does, which stood empty before, and names it in a look of its own", async () => {
     const styled = (line: string): string => {
       const file = wordFile("Lettings.docx", `<w:p><w:pPr><w:pStyle w:val="Strapline"/></w:pPr>${line}</w:p>${OPENING}${CLOSING}`);

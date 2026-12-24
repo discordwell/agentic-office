@@ -37,8 +37,11 @@ const FIELD = /⟦field [^⟧]*⟧/gu;
 const read = (text: string): Pick<TextPara, "words" | "said"> => ({ words: plainWords(text.replace(FIELD, "")), said: plainWords(text) });
 
 function parasOf(blocks: readonly ViewBlock[]): Omit<TextPara, "index">[] {
+  const spoken = new Set(blocks.flatMap((b) => (b.source.k === "p" ? [b.source.para] : [])));
   return blocks.flatMap((b): Omit<TextPara, "index">[] => {
     const body = b.body;
+    // A section may end in a paragraph of no words, which the view shows as the break alone.
+    if (b.source.k === "sect") return spoken.has(b.source.para) ? [] : [{ words: "", said: "", para: b.source.para, body: null, label: null, heading: null, cell: false }];
     if (body.k === "text" && b.source.k === "p")
       return isEntry(body.style)
         ? []
