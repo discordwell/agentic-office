@@ -13,11 +13,12 @@ const slide = (title: string, ...pieces: GPiece[]): GSlide => ({ layout: "Title 
 const FARES = slide("Fares", table("Fares table", ["Ticket", "Price"], ["Adult", "4.00"], ["Child", "free"]));
 const BOATS = slide("Boats", table("Boats table", ["Boat", "Seats"], ["Curlew", "40"], ["Dunlin", "60"]));
 const PIERS = [["Pier", "Berths", "Lit"], ["North", "4", "yes"], ["South", "9", "no"], ["East", "2", "no"]];
-/** The deck with the words of its last slide's table in `pt`. */
-const deck = (pt: number, ...last: GPiece[]): Uint8Array =>
-  partsRewritten(smallDeck("Ferry", [FARES, BOATS, slide("Piers", ...last)]), (d) => d.slides.slice(-1).map((s) => s.part), (x) =>
+/** The deck of these slides with the words of its last `n` slides' tables in `pt`. */
+const shrunk = (pt: number, slides: GSlide[], n: number): Uint8Array =>
+  partsRewritten(smallDeck("Ferry", slides), (d) => d.slides.slice(-n).map((s) => s.part), (x) =>
     x.replace(/<a:rPr lang="en-US" dirty="0"\/>(?=<a:t>[^<]*<\/a:t><\/a:r><a:endParaRPr[^>]*><\/a:p><\/a:txBody><a:tcPr)/gu, `<a:rPr lang="en-US" sz="${pt * 100}" dirty="0"/>`),
   );
+const deck = (pt: number, ...last: GPiece[]): Uint8Array => shrunk(pt, [FARES, BOATS, slide("Piers", ...last)], 1);
 const LINE = '- slide 3: the table "Pier | Berths | Lit" is in 11 pt, where the deck\'s other tables have 18 pt, and';
 
 describe("ao check on small words beside empty room", () => {
@@ -35,6 +36,15 @@ describe("ao check on small words beside empty room", () => {
     expect(await checkLines(now)).toEqual([]);
     const differ = (d: Uint8Array): Uint8Array => partsRewritten(d, (x) => x.slides.slice(0, 1).map((s) => s.part), (x) => x.replace(/<a:rPr lang="en-US" dirty="0"\/>(?=<a:t>(?:Adult|Child|4\.00|free|Ticket|Price)<)/gu, '<a:rPr lang="en-US" sz="2000" dirty="0"/>'));
     expect(await checkLines(differ(now), differ(was))).toEqual([]);
+  });
+
+  it("names two tables that one change made small, neither of them a measure for the other", async () => {
+    const [piers, crew] = [slide("Piers", table("Piers table", ...PIERS)), slide("Crew", table("Crew table", ["Crew", "Boat"], ["Mate", "Curlew"]))];
+    const all = [FARES, BOATS, piers, crew];
+    expect(await checkLines(shrunk(11, all, 2), smallDeck("Ferry", all))).toEqual([
+      expect.stringMatching(/^- slide 3: the table "Pier \| Berths \| Lit" is in 11 pt, where the deck's own tables have 18 pt, and .* Set its words at 18 pt, which fits there\. 1 more like it: slide 4\.$/u),
+    ]);
+    expect(await checkLines(shrunk(11, all, 2), shrunk(11, all, 2))).toEqual([]);
   });
 
   it("says where a note under it goes", async () => {

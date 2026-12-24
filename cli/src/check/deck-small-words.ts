@@ -6,7 +6,7 @@ import { brokenWord, fitSlide, packMetrics, type SlideFit } from "@agentic-offic
 import { comeByClicks, effectiveRun, type DeckModel, type PieceModel, type SlideModel, type TextBody } from "@agentic-office/service/core/pml";
 import { plainText } from "@agentic-office/service/core/pieces";
 import { slideFit, type Placed } from "../deck/drawn.ts";
-import type { DeckLook } from "./parts.ts";
+import { once, type DeckLook } from "./parts.ts";
 import { quoted } from "./said-once.ts";
 
 /** Words this size or larger are read from any seat; a table in them is small only beside tables that all have one size. */
@@ -177,23 +177,24 @@ function roomier({ doc, deck }: DeckRead, x: Sized, usual: number): { readonly f
 export function smallWords({ was, now }: DeckLook): Finding[] {
   // A text small from the start, as a slide of small print, is meant; one that a change made small beside the rest is not.
   const all = now.deck.slides.flatMap((s, i) => (s.hidden ? [] : sizedOn(now.deck, s, i))).filter((x) => x.kind === "table" || was !== null);
+  const old = once(() => stood(was, now));
   const small = all.flatMap((x) => {
-    const others = all.filter((o) => o.kind === x.kind && o.slide !== x.slide);
+    const same = all.filter((o) => o.kind === x.kind && o.slide !== x.slide);
+    // Two that one change made small are no measure for each other.
+    const others = same.some((o) => o.size <= x.size) && was !== null ? same.filter((o) => o.size > x.size || old()(o)) : same;
     const sizes = others.map((o) => o.size);
     const usual = middle(sizes);
     const alike = x.kind === "table" && was !== null && new Set(sizes).size === 1;
     const under = (x.size < LARGE || alike) && x.size <= usual * SHARE && Math.min(...sizes) > x.size;
-    return under && new Set(others.map((o) => o.slide)).size >= OTHERS ? [{ x, sizes, usual }] : [];
+    return under && new Set(others.map((o) => o.slide)).size >= OTHERS ? [{ x, sizes, usual, which: others.length < same.length ? "own" : "other" }] : [];
   });
-  if (small.length === 0) return [];
-  const old = stood(was, now);
-  return small.flatMap(({ x, sizes, usual }): Finding[] => {
-    const room = old(x) ? null : roomier(now, x, usual);
+  return small.flatMap(({ x, sizes, usual, which }): Finding[] => {
+    const room = old()(x) ? null : roomier(now, x, usual);
     if (room === null) return [];
     return [
       {
         ...{ key: `small ${x.words}`, at: `slide ${x.slide + 1}`, rank: 2 },
-        seen: `the ${x.kind} ${quoted(x.words)} is in ${x.size} pt, where the deck's other ${x.kind}s have ${range(sizes)} pt, and ${room.free} in under it ${room.free === "1.0" ? "stands" : "stand"} empty`,
+        seen: `the ${x.kind} ${quoted(x.words)} is in ${x.size} pt, where the deck's ${which} ${x.kind}s have ${range(sizes)} pt, and ${room.free} in under it ${room.free === "1.0" ? "stands" : "stand"} empty`,
         fix: room.fix,
       },
     ];
