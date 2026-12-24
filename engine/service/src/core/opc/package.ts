@@ -242,9 +242,11 @@ function readRelationships(
   return relationships;
 }
 
-/** Whether nothing in the package leads to this part, so that no program reads it: it is kept as the bytes it is. */
+/** A whole document that Word takes into this one as it opens it, of any format, though its type may name it as XML. */
+const CHUNK = /\/aFChunk$/u;
+/** Whether nothing in the package leads to this part, or only as to a whole document to take in: it is kept as the bytes it is. */
 const isStray = (relationships: ReadonlyMap<string, readonly Relationship[]>, name: PartName): boolean =>
-  relationshipsSource(name) === undefined && ![...relationships.values()].flat().some((r) => r.part !== null && partKey(r.part) === partKey(name));
+  relationshipsSource(name) === undefined && ![...relationships.values()].flat().some((r) => r.part !== null && !CHUNK.test(r.type) && partKey(r.part) === partKey(name));
 
 /** A deck's slots, each XML part read under Office's prefixes whatever program wrote it; its own bytes stay beside. */
 const inOfficeNames = (slots: readonly Slot[], meter: WorkMeter): readonly Slot[] =>

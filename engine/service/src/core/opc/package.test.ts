@@ -168,6 +168,20 @@ describe("the package layer", () => {
     expect(savePackage(doc)).toEqual(bytes);
   });
 
+  test("a whole document that Word takes in as it opens this one is kept as its bytes, though its type names it as XML", () => {
+    const chunk = docx();
+    const bytes = docx({
+      "[Content_Types].xml": types(`<Override PartName="/word/chunk1.docx" ContentType="${MAIN}"/>`),
+      "word/chunk1.docx": chunk,
+      "word/_rels/document.xml.rels": rels(`<Relationship Id="rId1" Type="${R}/styles" Target="styles.xml"/><Relationship Id="rId4" Type="${R}/aFChunk" Target="chunk1.docx"/>`),
+    });
+    const doc = open(bytes);
+    expect(packagePart(doc, "/word/chunk1.docx")?.xml).toBeNull();
+    const read = partBytes(doc, "/word/chunk1.docx");
+    expect(read?.ok === true && [...read.bytes]).toEqual([...chunk]);
+    expect(savePackage(doc)).toEqual(bytes);
+  });
+
   test("the registry finds parts by equivalent names and resolves relationships", () => {
     const doc = open(docx());
     expect(mainDocumentPart(doc)).toBe(DOC_PART);
