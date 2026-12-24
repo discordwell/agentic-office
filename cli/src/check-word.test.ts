@@ -323,6 +323,11 @@ describe("ao check on a Word file against the file as it was", () => {
     expect(await findings(blank, wordFile("Orchard.docx", OPENING + para("Signed: Isbet Rowe") + CLOSING))).not.toContainEqual(expect.stringContaining("real words"));
   });
 
+  it("names the gaps of an address with the others of a letter", async () => {
+    const letter = wordFile("Orchard.docx", ["[Address line 1]", "[Town]", "[Postcode]"].map((t) => para(t)).join("") + OPENING + CLOSING);
+    expect((await ao("check", letter)).text).toMatch(/"\[Address line 1\]", "\[Town\]" and "\[Postcode\]" still stand there for the real words\./u);
+  });
+
   it("says nothing of a box to tick, which stands in the face that has the sign", async () => {
     const box = look("☐", '<w:rFonts w:ascii="MS Gothic" w:hAnsi="MS Gothic" w:eastAsia="MS Gothic"/><w:sz w:val="28"/>');
     const old = wordFile("Lettings.docx", OPENING + CLOSING);

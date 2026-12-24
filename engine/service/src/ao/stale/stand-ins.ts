@@ -16,7 +16,7 @@ export const MOST_LEFT = 5;
 
 /** What a bracket asks for, as its last word or its first before "of": "[start date]", "[name of the tenant]". */
 const ASKED: ReadonlySet<string> = new Set(
-  "name date address amount phone number signature email e-mail company navn dato adresse beløp telefon nummer sted underskrift datum betrag anschrift ort unterschrift nom montant lieu fecha nombre importe lugar naam adres bedrag namn belopp nome importo luogo".split(
+  "name date address town city postcode street amount phone number signature email e-mail company navn dato adresse beløp telefon nummer sted underskrift datum betrag anschrift ort unterschrift nom montant lieu fecha nombre importe lugar naam adres bedrag namn belopp nome importo luogo".split(
     " ",
   ),
 );
@@ -26,11 +26,14 @@ const OF: ReadonlySet<string> = new Set(["of", "for", "til", "på", "der", "des"
 /** "[insert the rent]", "[your address]". */
 const TOLD: ReadonlySet<string> = new Set(["insert", "enter", "your", "tbc", "tbd", "tba"]);
 const WORDS = 5;
+/** A line of an address block, which holds a digit as no other gap does. */
+const LINE = /^address line \d$/iu;
 
 function asks(inside: string): boolean {
   const words = inside.trim().toLowerCase().split(/\s+/u);
   const [first = "", second = ""] = words;
   const last = words.at(-1) ?? "";
+  if (LINE.test(inside.trim())) return true;
   if (words.length > WORDS || /\d/u.test(inside)) return false;
   return (
     TOLD.has(first) || /^x{2,}$/u.test(inside) || ASKED.has(last) || COMPOUND.test(last) || (ASKED.has(first) && OF.has(second))
@@ -79,8 +82,9 @@ const NAMED = String.raw`\s?\p{L}[\p{L}\p{N} _.'’/&-]{1,38}`;
 /** The same, and the gap that a contract or a program's template has: "[●]", "{{client_name}}", "<Client name>". */
 const GAP = new RegExp(String.raw`${PROMPT.source}|\[[●•■]\]|\{{1,2}${NAMED}\}{1,2}|<{1,2}${NAMED}>{1,2}`, "gu");
 
-/** What a number's format has in brackets: "[>10]", "[$-409]". */
-const FORMAT = /^\[[^\p{L}]*\d[^\p{L}]*\]$/u;
+/** What a number's format has in brackets: "[>10]", "[$-409]", and hours past a day's, as in "[hh]:mm". */
+const FORMAT = /^\[[^\p{L}]*\d[^\p{L}]*\]|^\[(?:h+|m+|s+)\](?=:(?:mm?|ss?)\b|\.0)/iu;
+const isFormat = ({ input, index }: RegExpExecArray): boolean => FORMAT.test(input.slice(index));
 
 /** Alike prompts filled in from which one left is an oversight, or still open. */
 const FILLED = 2;
@@ -118,9 +122,15 @@ function putFor({ place: { text }, at, text: prompt }: StandIn, written: readonl
   return null;
 }
 
+/** Whether what stands at `at` of a sheet's row is a formula's result, which is no one's words. */
+function isWorkedOut({ cells = [], formulas }: Place, at: number): boolean {
+  let end = 0;
+  const column = formulas === undefined || formulas.size === 0 ? -1 : cells.findIndex((cell) => at < (end += cell.length + BETWEEN));
+  return column >= 0 && formulas?.has(column) === true;
+}
 const promptsOf = (places: readonly Place[]): StandIn[] =>
   places.flatMap((place) =>
-    place.kind === "unseen" || place.computed === true ? [] : [...place.text.matchAll(GAP)].filter((m) => !FORMAT.test(m[0])).map((m) => ({ place, at: m.index, text: m[0], column: null })),
+    place.kind === "unseen" || place.computed === true ? [] : [...place.text.matchAll(GAP)].filter((m) => !isFormat(m) && !isWorkedOut(place, m.index)).map((m) => ({ place, at: m.index, text: m[0], column: null })),
   );
 /** What stands round the prompts of a place, "" for too little to know it by. */
 const roundIt = (text: string): string => {

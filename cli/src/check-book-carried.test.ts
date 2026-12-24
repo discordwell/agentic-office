@@ -126,3 +126,11 @@ it("holds a sheet against itself where one was put in before it, and names a gap
   ]);
   expect(await saidOf([letter("Till Marrow"), fees(4)], [fees(4), letter("[Tenant]")])).toEqual([expect.stringContaining('"[Tenant]" still stands there')]);
 });
+
+it("takes neither a number's form in a cell nor a formula's result for a gap to fill in", async () => {
+  const forms = (all: readonly string[]): XSheet => sheet("Forms", [texts("What", "Form"), ...all.map((form, k) => texts(`Elapsed since start ${"abcd"[k] ?? ""}`, form))]);
+  expect(await said(forms(["h:mm:ss", "h:mm:ss", "[mm]:ss.0", "[hh]:mm"]), forms(["[mm]:ss.0", "[mm]:ss.0", "[mm]:ss.0", "[hh]:mm"]))).toEqual([]);
+  const spelt = (all: readonly number[]): XSheet =>
+    sheet("Spelt", [texts("What", "Spelt"), ...all.map((n, k): XCell[] => [{ v: `Hours of crew ${"abcd"[k] ?? ""}` }, { f: `"It took [about "&LEN(A${k + 2})+${n}&"]"`, v: `It took [about ${n + 15}]` }])]);
+  expect(await said(spelt([5, 6, 1]), spelt([1, 1, 1]))).toEqual([]);
+});
