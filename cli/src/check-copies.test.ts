@@ -995,6 +995,40 @@ describe("what the person changes while a turn is at work", () => {
     expect(stopAfter()).toEqual(QUIET);
   }, SLOW);
 
+  it("holds the turn where the work wrote a document of its own once more, and what the person had typed into it is gone", () => {
+    request("And one for the helpers, a second file.");
+    const helpers = second("For helpers.docx");
+    ran(() => write(helpers, FIRST + RENTS + LAST));
+    write(helpers, FIRST + RISEN + LAST);
+    const now = Date.now();
+    at(helpers, 29.9, now);
+    ran(() => write(helpers, FIRST + DOGS + RENTS + LAST));
+    at(helpers, 31);
+    const held = stopAfter(undefined, now);
+    expect(held.exit).toBe(2);
+    expect(held.text.split("\n").slice(0, 2)).toEqual([
+      '"For helpers.docx" against the file as the person left it while you worked:',
+      expect.stringMatching(/the person changed this while you worked, and the file has it no more: .*"North", Rent.*265/u),
+    ]);
+  }, SLOW);
+
+  it("tells the next request what the person typed into a document that the turn had made, before its last command or after it", () => {
+    for (const [name, last] of [["For helpers.docx", (): void => ran(() => {})], ["For the gate.docx", (): void => {}]] as const) {
+      request("And one more, a file of its own.");
+      const made = second(name);
+      ran(() => write(made, FIRST + RENTS + LAST));
+      write(made, FIRST + RISEN + LAST);
+      at(made, 10);
+      last();
+      expect(stopAfter()).toEqual(QUIET);
+      expect(request("Which one do I pin up?").text.split("\n")).toEqual([
+        `"${name}" was changed while you worked on the last request, by the person or a program of theirs. Against the file as you had made it:`,
+        expect.stringMatching(/^- .*"North", Rent: 240 is now 265$/u),
+      ]);
+      expect(stopAfter()).toEqual(QUIET);
+    }
+  }, SLOW);
+
   it("is silent of what a command wrote at the start of a turn with a long record", () => {
     request();
     write(file, FIRST + RISEN + LAST);

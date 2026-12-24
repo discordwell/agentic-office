@@ -58,7 +58,7 @@ n=0
 while [ -e "$copies/rest" ] && [ "$n" -lt 80 ]; do sleep 0.1; n=$((n + 1)); done
 rm -f "$copies/rest"
 # Copies a hook that was cut off left are not whole.
-[ ! -e "$copies/busy" ] || rm -rf "$copies/was" "$copies/at" "$copies/left" "$copies/end" "$copies/ended" "$copies/own" "$copies/seen"
+[ ! -e "$copies/busy" ] || rm -rf "$copies/was" "$copies/at" "$copies/left" "$copies/end" "$copies/ended" "$copies/own" "$copies/seen" "$copies/slow"
 echo > "$copies/busy"
 
 field cwd
@@ -95,7 +95,7 @@ if [ -e "$copies/looked" ]; then
   # Every document a turn of this session changed: ao check says of one that it looked at what changed since.
   [ -z "$did" ] || printf '%s\n' "$did" >> "$copies/worked"
   documents -cnewer "$copies/at" | while IFS= read -r file; do [ ! -e "$copies/was$file" ] || rm -f "$copies/was$file"; done
-  rm -rf "$copies/looked" "$copies/at" "$copies/end" "$copies/own" "$copies/seen" "$copies/typed.old"
+  rm -rf "$copies/looked" "$copies/at" "$copies/end" "$copies/own" "$copies/seen" "$copies/slow" "$copies/typed.old"
   [ ! -d "$copies/typed" ] || mv "$copies/typed" "$copies/typed.old"
 fi
 going=

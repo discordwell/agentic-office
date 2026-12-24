@@ -23,6 +23,8 @@ for d in "${AO_DATA:-}" "${CLAUDE_PLUGIN_DATA:-}" "${cache:+$cache/agentic-offic
 done
 changed=
 if [ -n "$copies" ] && [ -z "$active" ]; then
+  # What the person changed after the last command of the turn, in what that made.
+  printf '%s' "$input" | sh "${0%/*}/during.sh" end
   # A turn may begin without a request while ao looks at the one before.
   rm -f "$copies/rest"
   # Of a document no copy was made of, only the time it was written tells whether it changed.

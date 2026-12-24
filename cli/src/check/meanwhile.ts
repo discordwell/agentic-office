@@ -3,7 +3,7 @@
 // command from end to end, and nobody can tell who wrote to that meanwhile. A change that no command of the session can
 // have made, and that nothing made from the document lacks, is told to the next request, as one made between two turns
 // is (since-turn.ts).
-import { existsSync, statSync } from "node:fs";
+import { existsSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { limitOf, LIMIT_VAR } from "../limit.ts";
 import { handChanges, notTaken, sinceThen, type Since } from "./by-hand.ts";
@@ -27,14 +27,17 @@ export interface Meanwhile {
 export async function changedMeanwhile(id: string, record: string | null, nameOf: (file: string) => string, env: NodeJS.ProcessEnv, start: number): Promise<Meanwhile> {
   const [dir, said, later] = [copiesOf(id, env), new Array<string>(), new Array<Meanwhile["later"][number]>()];
   if (dir === null || record === null) return { said, later };
-  const was = (file: string): string => join(dir, "was", file);
+  const isAtRequest = (file: string): boolean => existsSync(join(dir, "was", file));
+  const typed = existsSync(join(dir, "typed")) ? readdirSync(join(dir, "typed")).toSorted((a, b) => Number(a) - Number(b)) : [];
+  /** The file before: as the request found it, or one that this turn made as it was before the person first changed it. */
+  const was = (file: string): string => [join(dir, "was", file), ...typed.map((n) => join(dir, "typed", n, "a", file))].find((f) => existsSync(f)) ?? "";
   const changed = linesIn(join(dir, "changed")).filter((f) => existsSync(f) && kindOf(f) !== null);
-  const known = changed.filter((f) => existsSync(was(f)));
+  const known = changed.filter((f) => was(f) !== "");
   if (known.length === 0) return { said, later };
   const isTheirs = othersWrote(record);
   const theirs = known.filter((f) => isTheirs(f, statSync(f).mtimeMs)).slice(0, FILES);
   // What this turn made: a new file, or a print, which nobody changes by hand.
-  const made = changed.filter((f) => !theirs.includes(f) && (kindOf(f) === "pdf" || !existsSync(was(f))));
+  const made = changed.filter((f) => !theirs.includes(f) && (kindOf(f) === "pdf" || !isAtRequest(f)));
   const sources = [...theirs, ...(made.length === 0 ? [] : known.filter((f) => !theirs.includes(f) && kindOf(f) !== "pdf"))].slice(0, FILES);
   if (sources.length === 0) return { said, later };
   const [limit, reader] = [limitOf({ [LIMIT_VAR]: String(TURN_S) }, start), new Reader(env)];
@@ -66,7 +69,7 @@ export async function changedMeanwhile(id: string, record: string | null, nameOf
         );
       }
       said.push(...lacking);
-      if (isOthers && lacking.length === 0) later.push({ file, lines: [`"${name}" was changed while you worked on the last request, by the person or a program of theirs. Against the file as that request found it:`, ...some(since.lines)] });
+      if (isOthers && lacking.length === 0) later.push({ file, lines: [`"${name}" was changed while you worked on the last request, by the person or a program of theirs. Against the file as ${isAtRequest(file) ? "that request found it" : "you had made it"}:`, ...some(since.lines)] });
     }
   } finally {
     await reader.close();

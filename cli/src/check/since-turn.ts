@@ -2,7 +2,7 @@
 // was at work and none of its tools ran. The plugin's hooks keep each as it was before and after (plugin/hooks/since.sh,
 // during.sh): what changed in it stands beside the next request, and what of it the work then lost is named as the turn
 // ends.
-import { existsSync, readdirSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
 import { versionAt } from "@agentic-office/host/door";
@@ -109,7 +109,7 @@ export async function lostSince(id: string, reply: string, record: string | null
       .map(async ({ file, left, by }): Promise<string[]> => {
         const said = had[file]?.said ?? [];
         const lostIn = async (last: string): Promise<Finding[]> => (await inTime(() => handLost(left, by, last, env, limit), limit)) ?? [];
-        let lost = await lostIn(file);
+        let lost = readFileSync(by).equals(readFileSync(file)) ? [] : await lostIn(file);
         // One that stands there, with work written after it, is news to the next request (that of the last hand: meanwhile.ts).
         if (typed !== null && isOfNow && lost.length === 0 && !isTheirs(file, statSync(file).mtimeMs)) {
           const lines = (await inTime(() => handChanges(left, by, env, limit), limit)) ?? [];
