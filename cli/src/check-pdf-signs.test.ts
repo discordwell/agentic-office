@@ -78,8 +78,15 @@ it("names the ticks of a form drawn anew that has no font for them in a list of 
   expect(await findings(form("", true), form("", true))).toEqual([]);
 });
 
+interface Tide {
+  readonly apart?: boolean;
+  readonly redrawn?: boolean;
+  readonly more?: string;
+  readonly listed?: string;
+}
+
 /** A form that is drawn anew, with a drop-down whose words are set in the font `of`, and a list of fonts in an object of its own or within /DR. */
-function tide(chosen: string, of: string, { apart = true, redrawn = true, more = "" }: { readonly apart?: boolean; readonly redrawn?: boolean; readonly more?: string } = {}): string {
+function tide(chosen: string, of: string, { apart = true, redrawn = true, more = "", listed = "(Ebb) (Flood)" }: Tide = {}): string {
   const own = `<< /F 5 0 R${more} >>`;
   const look = "/Type /XObject /Sub#74ype /Form /BBox [0 0 90 14] /Resources << /Font << /F 5 0 R /Helv 5 0 R >> >>";
   return written(
@@ -90,7 +97,7 @@ function tide(chosen: string, of: string, { apart = true, redrawn = true, more =
       "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F 5 0 R >> >> /Annots [6 0 R] >>",
       stream("", words(72, 100, "Tide")),
       "<< /Type /Font /Sub#74ype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>",
-      `<< /Sub#74ype /Widget /P 3 0 R /FT /Ch /Ff 131072 /Opt [(Ebb) (Flood)] /T (tide) /TU (Tide) /V (${chosen}) /DA (/${of} 10 Tf 0 g) /Re#63t [160 686 250 700] /F 4 /AP << /N 7 0 R >> >>`,
+      `<< /Sub#74ype /Widget /P 3 0 R /FT /Ch /Ff 131072 /Opt [${listed}] /T (tide) /TU (Tide) /V (${chosen}) /DA (/${of} 10 Tf 0 g) /Re#63t [160 686 250 700] /F 4 /AP << /N 7 0 R >> >>`,
       stream(look, chosen === "" ? "" : `BT /${of} 10 Tf 2 3 Td (${chosen}) Tj ET`),
       own,
     ]),
@@ -104,4 +111,18 @@ it("names the answers of a form drawn anew whose font is not in the form's own l
   // In the form's own font, with that font listed, in a list Poppler adds to, in a form not drawn anew, or as it stood.
   for (const now of [tide("Flood", "F"), tide("Flood", "Helv", { more: " /Helv 5 0 R" }), tide("Flood", "Helv", { apart: false }), tide("Flood", "Helv", { redrawn: false })]) expect(await findings(now, blank)).toEqual([]);
   expect(await findings(tide("Flood", "Helv"), tide("Flood", "Helv"))).toEqual([]);
+});
+
+it("names a drop-down's answer that a form drawn anew finds among no choices, as its list holds it in other bytes", async () => {
+  const utf16 = (t: string): string => `<FEFF${Buffer.from(t, "utf16le").swap16().toString("hex").toUpperCase()}>`;
+  const listed = `${utf16("Ebb")} ${utf16("Flood")}`;
+  const blank = tide("", "F", { listed });
+  const lost = `- the form: the answer in "Tide" does not show in viewers built on Poppler, such as Evince and Okular: they draw this form anew (/NeedAppearances) and find it among no choices, as /Opt holds the same words in other bytes. Set /V to the choice itself as /Opt holds it, once the fields are filled`;
+  expect(await findings(tide("Flood", "F", { listed }), blank)).toEqual([`${lost} (pypdf: field[NameObject("/V")] = next(o for o in field["/Opt"] if o == answer)).`]);
+  // A choice listed with the code it stands for is an array there, which that line of a script does not find.
+  const coded = `[${utf16("F")} ${utf16("Flood")}]`;
+  expect(await findings(tide("F", "F", { listed: coded }), tide("", "F", { listed: coded }))).toEqual([`${lost}.`]);
+  // In the list's own bytes, in a form that is not drawn anew, or as it stood.
+  for (const now of [tide("Flood", "F"), tide("Flood", "F", { listed, redrawn: false })]) expect(await findings(now, blank)).toEqual([]);
+  expect(await findings(tide("Flood", "F", { listed }), tide("Flood", "F", { listed }))).toEqual([]);
 });

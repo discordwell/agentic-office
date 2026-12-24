@@ -2,7 +2,7 @@
 // file encodes their font as one of letters, as PyMuPDF writes each tick it sets in a form's box, or since the form does
 // not list it: PyMuPDF has a drop-down it fills name Helvetica as /Helv, whatever font it had.
 import type { FieldModel } from "@agentic-office/contracts";
-import { answerOf, cut, fieldBefore, fieldName, fontsListed, pageName, signsLostInPrint, signsLostOn, some, ticksLostAnew, type Finding, type PdfRead } from "@agentic-office/service/ao/check";
+import { answerOf, choiceAnew, cut, fieldBefore, fieldName, fontsListed, pageName, signsLostInPrint, signsLostOn, some, ticksLostAnew, type Finding, type PdfRead } from "@agentic-office/service/ao/check";
 import type { PdfLook } from "./parts.ts";
 
 /** Where a sign is lost: a field by its name, or a page's own print. */
@@ -83,8 +83,33 @@ function wordsLostAnew(was: PdfRead | null, now: PdfRead): Finding[] {
   ];
 }
 
+/** The fields of a form drawn anew whose answer those viewers find among no choices, as it is written in other bytes. */
+function unlisted({ doc, model }: PdfRead): FieldModel[] {
+  if (model.form?.needAppearances !== true) return [];
+  return model.form.fields.filter(
+    (f) => (f.kind === "combo" || f.kind === "list") && !f.flags.editable && f.widgets.some((w) => w.visible === "yes") && f.value.v === "chosen" && f.value.exports.some((e) => choiceAnew(doc, f.ref, e)),
+  );
+}
+function choicesLostAnew(was: PdfRead | null, now: PdfRead): Finding[] {
+  const keyOf = (f: FieldModel): string => `${f.fullName} ${answerOf(f)}`;
+  const had = new Set(was === null ? [] : unlisted(was).map(keyOf));
+  const lost = unlisted(now).filter((f) => !had.has(keyOf(f)));
+  if (lost.length === 0) return [];
+  const one = lost.length === 1;
+  const plain = lost.every((f) => f.choices.every((o) => o.export === o.shown));
+  return [
+    {
+      key: `choices lost anew ${lost.map(keyOf).join("|")}`,
+      at: "the form",
+      seen: `${one ? "the answer" : `${lost.length} answers,`} in ${some([...new Set(lost.map((f) => `"${cut(fieldName(f), 32)}"`))])}${one ? " does" : ", do"} not show in viewers built on Poppler, such as Evince and Okular: they draw this form anew (/NeedAppearances) and find ${one ? "it" : "them"} among no choices, as /Opt holds the same words in other bytes`,
+      fix: `Set /V to the choice itself as /Opt holds it, once the fields are filled${plain ? ` (pypdf: field[NameObject("/V")] = next(o for o in field["/Opt"] if o == answer))` : ""}`,
+      rank: 2,
+    },
+  ];
+}
+
 export function lostSigns({ was, now }: PdfLook): Finding[] {
-  return [...lostAnew(was, now), ...wordsLostAnew(was, now), ...lostDrawn(was, now)];
+  return [...lostAnew(was, now), ...wordsLostAnew(was, now), ...choicesLostAnew(was, now), ...lostDrawn(was, now)];
 }
 
 function lostDrawn(was: PdfRead | null, now: PdfRead): Finding[] {

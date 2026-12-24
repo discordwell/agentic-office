@@ -3,7 +3,8 @@
 // codes draw the sign, and those built on Poppler draw nothing (measured on Poppler 24.02, PDFium and MuPDF).
 import type { ObjRef } from "@agentic-office/types";
 import { walkContent, type Show } from "../../core/pdf/content/walk.ts";
-import { dictOf, nameOf, pdfRef, type ObjectDoc, type PdfValue } from "../../core/pdf/objects/index.ts";
+import { inherited, optionBytes } from "../../core/pdf/form/fields.ts";
+import { bytesOf, dictOf, nameOf, pdfRef, type ObjectDoc, type PdfValue } from "../../core/pdf/objects/index.ts";
 import { at, catalogOf, pageTree } from "../../core/pdf/read/index.ts";
 import { contentStreams, formXObjects } from "../../core/pdf/read/pages.ts";
 import { lookOf } from "./pdf-looks.ts";
@@ -61,6 +62,16 @@ export function ticksLostAnew(doc: ObjectDoc): "encoded" | "absent" | null {
 export function fontsListed(doc: ObjectDoc): ReadonlySet<string> | null {
   const resources = at(doc, at(doc, catalogOf(doc), "AcroForm"), "DR");
   return dictOf(resources)?.get("Font")?.t === "ref" ? new Set(dictOf(at(doc, resources, "Font"))?.keys() ?? []) : null;
+}
+
+/**
+ * Whether Poppler, drawing a drop-down or a list anew, finds none of its choices chosen: it looks the answer up among
+ * them byte by byte (24.02), and pypdf writes in plain letters what LibreOffice's forms list in UTF-16.
+ */
+export function choiceAnew(doc: ObjectDoc, field: ObjRef, exported: string): boolean {
+  const listed = optionBytes(doc, field, exported);
+  const chosen = bytesOf(inherited(doc, field, "V"));
+  return listed !== null && chosen !== null && Buffer.compare(listed, chosen) !== 0;
 }
 
 /** Those a page's own print sets, for each page by its place in the file. */
