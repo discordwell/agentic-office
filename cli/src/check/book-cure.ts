@@ -5,6 +5,7 @@
 import { FAINT } from "@agentic-office/contracts";
 import { chartsWhole, columnsCapped } from "@agentic-office/service/ao/xlsx";
 import { printEstimate, type PrintEstimate } from "@agentic-office/service/core/printing";
+import { isFilled } from "@agentic-office/service/core/regions";
 import type { CellModel, SheetModel, WorkbookModel } from "@agentic-office/service/core/sml";
 import { columnLetters, formatA1, type Area, type CellAt } from "@agentic-office/types";
 import { isPicture } from "./book-laid.ts";
@@ -47,12 +48,31 @@ function moves(gone: ReturnType<typeof movedIn>): Cure["first"] {
   return (of) => (gone.length === 0 ? [] : [`move ${of === null ? "its" : "the"} ${what}${of === null ? "" : ` of ${of}`} under the cells, to ${listed(cells)}`]);
 }
 
+/** Texts named one by one. */
+const NAMED = 3;
+/** The width of a column of which the file says none, in digits. */
+const PLAIN = 8;
+/** The texts of a column wider than it is in `to` that no filled cell stops before the table's end: a heading over its columns reads best on its one line. */
+function runningFree(s: SheetModel, to: SheetModel, col: number): string[] {
+  const widths = Array.from({ length: Math.max(0, (s.used?.right ?? 0) - col + 1) }, (_, k) => to.cols.get(col + k)?.size ?? PLAIN);
+  const [own = PLAIN, whole] = [widths[0], widths.reduce((a, b) => a + b, 0)];
+  return s.cells.rowNumbers().flatMap((row) => {
+    const c = s.cells.get(row, col);
+    const long = c?.input.kind === "text" && c.formula === null ? c.input.s.length : 0;
+    if (long <= own || long > whole) return [];
+    const stopped = s.cells.row(row).some((x) => x.at.col > col && x.at.col <= col + Math.ceil(long / own) && isFilled(x));
+    return stopped ? [] : [formatA1({ top: row, bottom: row, left: col, right: col }, null)];
+  });
+}
+
 /** "make columns C and J 30 wide with the text wrapped": the columns of `s` that are narrower in `to`. */
 function narrowed(s: SheetModel, to: SheetModel): Cure["first"] {
   const cols = [...to.cols].filter(([c, p]) => p.size !== (s.cols.get(c)?.size ?? null)).toSorted(([a], [b]) => a - b);
   const sizes = [...Map.groupBy(cols, ([, p]) => p.size)].map(([size, on]) => `${listed(on.map(([c]) => columnLetters(c)))} ${size}`);
   const one = cols.length === 1;
-  return (of) => [`make column${one ? "" : "s"} ${listed(sizes)} wide${of === null ? "" : ` in ${of}`} with the text wrapped and no height set on its rows`];
+  const free = cols.flatMap(([c]) => runningFree(s, to, c));
+  const but = free.length === 0 ? " and" : `, but for ${listed(free.length > NAMED ? [...free.slice(0, NAMED), `${free.length - NAMED} more`] : free)}, which run${free.length === 1 ? "s" : ""} on over empty cells, and with`;
+  return (of) => [`make column${one ? "" : "s"} ${listed(sizes)} wide${of === null ? "" : ` in ${of}`} with the text wrapped${but} no height set on its rows`];
 }
 
 /** The sheet as it prints once the texts of `cells` take no more width than its table does. */

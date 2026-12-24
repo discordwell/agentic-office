@@ -189,6 +189,14 @@ it("says to move a chart under a table it stands beside, or to narrow the widest
   ]);
 });
 
+it("leaves a text on its line that runs on over empty cells in a column that is to be narrower", async () => {
+  const s = punts("Towpath", 12, [12, 48, 26, 22, 16, 70]);
+  s.put(15, 2, { v: "Let by the day or by the week, to members of the club and their guests" });
+  s.line(16, 2, [{ v: "Let by the day or by the week, to members of the club and their guests" }, { v: 14 }]);
+  const line = (await findings(byScript(s))).find((l) => l.includes("pages across"));
+  expect(line).toMatch(/Make columns B and F \d+ wide with the text wrapped, but for B15, which runs on over empty cells, and with no height set on its rows\./u);
+});
+
 it("names a sheet that printed on two pages across and now takes three, with its heading for each page", async () => {
   const old = [16, 14, 40, 16, 12, 10];
   const [line, ...more] = await findings(bookFile("Punts.xlsx", [punts("Outings", 160, [...old, 18, 14, 62])]), bookFile("Punts.xlsx", [punts("Outings", 160, old)]));
