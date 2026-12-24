@@ -73,3 +73,15 @@ it("is silent on a slide's number broken in the box where the deck as it was bro
   expect(await against("21")).toEqual([]);
   expect(await against("214")).toEqual([expect.stringMatching(/^- slide 1, text box "214": its word "214" is broken over two lines\./u)]);
 });
+
+it("says nothing of words that take a second line by a hair, which PowerPoint may set on one, or of words on a line, which has no box", async () => {
+  const card = (w: number): GPiece => ({
+    kind: "shape", name: "Card", geom: "rect", fill: INK, box: box(1, 2, w, 0.5),
+    body: { paras: [{ runs: [{ text: "Tariff for Tandem Tours", size: 18, font: "Arial", color: WHITE }] }] },
+  });
+  // The words take 2.63 in and the box's margins 0.20 in.
+  expect(await findings([card(2.81)])).toEqual([]);
+  expect(await findings([card(2.5)])).toEqual([expect.stringMatching(/its words run [\d.]+ in past their box/u)]);
+  const line: GPiece = { kind: "shape", name: "Rule", geom: "line", line: INK, box: box(1, 2, 5, 0), body: { paras: [{ runs: [{ text: "Low water", size: 18, color: INK }] }] } };
+  expect(await findings([line])).toEqual([]);
+});
