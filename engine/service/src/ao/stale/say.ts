@@ -178,16 +178,23 @@ const names = ({ text, named }: Astray): string => (opening(named) === "" ? `wha
 function astrayUntrue(all: readonly Astray[]): Untrue[] {
   const moved = all.filter((a) => a.now !== null);
   const [first] = moved;
+  // Places that read the same with the same to write are told once, with how many they are.
+  const alike = [...Map.groupBy(moved.slice(0, MOVED), where)].map(([words, found]) => {
+    const nows = [...Map.groupBy(found, (a) => a.place.id).values()].map((of) => of.map((a) => `"${a.now ?? ""}"`));
+    const same = new Set(nows.map((of) => of.join())).size === 1;
+    return { words: nows.length > 1 && same ? `${words}, ${nows.length} alike` : words, writes: same ? (nows[0] ?? []) : nows.flat() };
+  });
   const at = listed([
-    ...new Set(moved.slice(0, MOVED).map(where)),
+    ...alike.map((a) => a.words),
     ...(moved.length > MOVED ? [plural(moved.length - MOVED, "more place")] : []),
   ]);
-  const writes = moved.slice(0, MOVED).map((a) => `"${a.now ?? ""}"`);
+  const writes = alike.flatMap((a) => a.writes);
+  const one = writes.length === 1 && moved.length <= MOVED;
   const [seen, fix] =
-    moved.length === 1 && first !== undefined
+    one && first !== undefined
       ? [`${names(first)} has another number now`, `Write ${writes.join("")} there`]
       : ["the numbers they name stand for other items now", `Write ${listed(writes)} there, in that order`];
-  const line = moved.length === 1 ? `${at}: ${seen}. ${fix}.` : `Typed references in ${at}: ${seen}. ${fix}.`;
+  const line = one ? `${at}: ${seen}. ${fix}.` : `Typed references in ${at}: ${seen}. ${fix}.`;
   const key = `moved ${moved.map((a) => `${a.place.id} ${a.at}`).join(" ")}`;
   return [
     ...(first === undefined ? [] : [{ key, at, seen, fix, rank: 1, line } as const]),

@@ -2,6 +2,7 @@
 // them: "clause 3" where the clause is 4 now or gone, "these four rules" where there are five. Named with what to
 // write; a reference to another document, a number of other things and one the save wrote anew are none.
 import { afterEach, describe, expect, it } from "vitest";
+import { runAo } from "./cli.ts";
 import { inserted, removeCopies } from "./testing/files.ts";
 import { begin, fld } from "./testing/toc.ts";
 import { left, para, table, type Edit } from "./testing/untrue.ts";
@@ -57,7 +58,7 @@ describe("a typed reference", () => {
   });
 
   it("to an item of another paper, named before it or by its day, is not named", async () => {
-    const file = clauses("The deed asks this too (Minutes of the yard board, 9 March 2026, item 3).", "Under the Lease, clause 3 binds the heirs. See the papers of 9.3.2026, item 3.", "Regulation 2021/77/EU Article 3 holds, and QRA Article 3.", "Slips are dealt with in the Law of Quays § 3 cmt. c, 2010.");
+    const file = clauses("The deed asks this too (Minutes of the yard board, 9 March 2026, item 3).", "Under the Lease, clause 3 binds the heirs. See the papers of 9.3.2026, item 3.", "Regulation 2021/77/EU Article 3 holds, and QRA Article 3.", "Slips are dealt with in the Law of Quays § 3 cmt. c, 2010.", "Ott, On slips, Quay Studies, vol. 5, article 3, 2016. Rask, On piers, Quay Studies 41(2), article 3.");
     const typed: Edit = (lines) => lines.map((l) => l.replace("3. Fences", "4. Fences"));
     expect(await left(file, typed, inserted("The keeper sees to this: Repairs.", "# 3. Lamps", "", "Dry them."))).toEqual([]);
     const own = clauses("Otherwise, clause 3 holds.", "Under § 3 the heirs pay too.");
@@ -77,6 +78,16 @@ describe("a typed reference", () => {
     );
     expect(await left(file, without("Lock the gate"))).toEqual([
       'Typed references in body.md line 5 ("In winter rules 3 and 4 hold for the shed too.") and body.md line 6 ("Who keeps the shed follows rule 3 first."): the numbers they name stand for other items now. Write "rules 2 and 3" and "rule 2" there, in that order.',
+    ]);
+  });
+
+  it("in two paragraphs that read alike is told once by a check, with how many they are and the number to write once", async () => {
+    const yard = (...all: readonly string[]): string =>
+      wordFile("Yard.docx", [...all.map(rule), para("Whoever lets the lamps on the long pier go out answers for the harm as is said in rule 3."), para("Whoever leaves the old shed open overnight answers for the harm as is said in rule 3.")].join(""));
+    const old = yard("Ring the bell.", "Lock the gate.", "Dry the lamps.");
+    const { text } = await runAo(["check", yard("Ring the bell.", "Oil the hinge.", "Lock the gate.", "Dry the lamps."), "--against", old], { PATH: "" });
+    expect(text.split("\n").filter((l) => l.startsWith("- "))).toEqual([
+      '- the text ("…for the harm as is said in rule 3."), 2 alike: "rule 3" names "Dry the lamps.", which has another number now. Write "rule 4" there.',
     ]);
   });
 

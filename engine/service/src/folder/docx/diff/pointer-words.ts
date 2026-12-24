@@ -21,9 +21,12 @@ const AFTER_ANOTHER: RegExp =
 /** A name within its sentence, right before a paragraph's sign: "Law of Torts § 28", as a law or a book is cited. */
 const NAMED_BEFORE_SIGN = /(?<=[^.!?:;\s]\s+)\p{Lu}[\p{L}'’]*\)? ?$/u;
 
+/** A volume or a number, as a journal's article or a series' paper is cited: "vol. 5, article 13", "41(2), art. 7". */
+const IN_VOLUME = /(?:(?<!\p{L})(?:vol(?:ume)?|issue|iss|no|nr|bd|band|jg|tome?|jaargang)\.? ?\d+(?: ?\(\d+\))?|\d+ ?\(\d+\)), ?$/iu;
+
 /** What stands `before` a reference that names another paper, of which the reference is then a part; null for nothing. */
 export const anotherBefore = (before: string, reference: string): RegExpExecArray | null =>
-  AFTER_ANOTHER.exec(before) ?? (reference.startsWith("§") ? NAMED_BEFORE_SIGN.exec(before) : null);
+  AFTER_ANOTHER.exec(before) ?? IN_VOLUME.exec(before) ?? (reference.startsWith("§") ? NAMED_BEFORE_SIGN.exec(before) : null);
 
 /** The number typed before a heading's or a paragraph's own words, "6.4 Fees". */
 export const typedNumber = (text: string): string | null =>
