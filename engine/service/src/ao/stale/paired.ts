@@ -164,3 +164,11 @@ export function pairedPlaces(before: readonly Place[], after: readonly Place[], 
     ...(p.list === undefined ? {} : { list: lists.get(p.list) ?? `new ${p.list}` }),
   }));
 }
+
+/** `after` with the names `before` has for lines that went elsewhere whole, where a save draws the anchor of such a line anew. */
+export function movedPlaces(before: readonly Place[], after: readonly Place[]): readonly Place[] {
+  const [had, has] = [new Set(before.map((p) => p.id)), new Set(after.map((p) => p.id))];
+  const [gone, fresh] = [before.filter((p) => !has.has(p.id)), after.filter((p) => !had.has(p.id))];
+  const names = new Map(once(gone, fresh).map(([was, now]) => [fresh[now]?.id, gone[was]?.id]));
+  return after.map((p) => ({ ...p, id: names.get(p.id) ?? p.id }));
+}

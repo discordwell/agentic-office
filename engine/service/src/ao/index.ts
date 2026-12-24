@@ -31,6 +31,7 @@ export {
   telling,
   leftIn,
   MOST_LEFT,
+  movedPlaces,
   pairedPlaces,
   pagePlaces,
   pdfPlaces,

@@ -15,6 +15,7 @@ import {
 } from "../../folder/docx/diff/pointer-words.ts";
 import { leadsStill, partsBy, type Parts } from "./leads-still.ts";
 import type { Place } from "./places.ts";
+import { rangeNow } from "./ranges.ts";
 
 const SLIDES = "slides?|folien?|diapositiv(?:es?|as?)|lysbilder?|slajd(?:y|u|zie)?";
 const REFERENCE = new RegExp(
@@ -153,6 +154,22 @@ export function astrayIn(
   const had = new Map(before.map((p) => [p.id, p]));
   const labels = labelsOf(before);
   const leads = leadsBy(before, after);
+  const rangeOf = ({ text, of, numbers }: Reference): string | null => {
+    if (numbers.length !== 2) return null;
+    const number = numberAs(of);
+    const isNow = (n: number): number | "gone" | null => {
+      const target = targetOf(String(n), of, before);
+      if (target === null) return null;
+      const to = now.get(target.id);
+      const is = to === undefined ? "gone" : Number(number(to) ?? n);
+      return Number.isInteger(is) || is === "gone" ? is : null;
+    };
+    const isNew = (n: number): boolean => {
+      const target = targetOf(String(n), of, after);
+      return target !== null && !had.has(target.id);
+    };
+    return rangeNow(text, isNow, isNew);
+  };
   return after.flatMap((p): Astray[] => {
     const was = had.get(p.id);
     if (was === undefined || known.has(p.id)) return [];
@@ -160,6 +177,8 @@ export function astrayIn(
     // A reference the save wrote anew is the writer's; the same words in the same order are as they were.
     if (olds.map((r) => r.text).join("|") !== refs.map((r) => r.text).join("|")) return [];
     return refs.flatMap((r): Astray[] => {
+      const range = rangeOf(r);
+      if (range === r.text) return [];
       const targets = r.numbers.flatMap((n) => {
         const target = targetOf(n, r.of, before);
         const to = target === null ? undefined : now.get(target.id);
@@ -178,7 +197,7 @@ export function astrayIn(
       );
       if (next.size === 0) return [];
       const named = targets.find((t) => next.has(t.n))?.target;
-      const write = r.text.replace(typeof r.of === "object" ? (labels.get(r.of.caption) ?? PLAIN) : PLAIN, (n) => next.get(n) ?? n);
+      const write = range ?? r.text.replace(typeof r.of === "object" ? (labels.get(r.of.caption) ?? PLAIN) : PLAIN, (n) => next.get(n) ?? n);
       return [{ place: p, at: r.at, text: r.text, now: write, named: wordsOf(named) }];
     });
   });

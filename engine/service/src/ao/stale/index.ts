@@ -5,7 +5,7 @@ export { shareAWord } from "./leads-still.ts";
 export { soughtUntrue, strayLine } from "./looked-up.ts";
 export type { FileNames } from "./named.ts";
 export type { NewName } from "./rules.ts";
-export { pairedPlaces } from "./paired.ts";
+export { movedPlaces, pairedPlaces } from "./paired.ts";
 export { pagePlaces, pdfPlaces, printedPlaces, type PdfWords } from "./pdf-places.ts";
 export type { Place, PlaceKind } from "./places.ts";
 export { MOST_LEFT, isCleanCopy, isGuidance, leavesDraft, leftIn, promptsIn, toFillIn } from "./stand-ins.ts";

@@ -9,6 +9,7 @@ import { versionAt } from "@agentic-office/host/door";
 import { dateNow } from "@agentic-office/host/sidecar";
 import { readJson, writeJson, type Paths } from "@agentic-office/host/state";
 import {
+  movedPlaces,
   unseenPlaces,
   untrueIn,
   untrueLines,
@@ -146,6 +147,7 @@ export function wordUntrue(p: Paths, now: Files, said: string, last: Files): (fo
         (x) => unseen.includes(x.text) && !shown.includes(`"${x.text}"`),
       );
     const before = wordPlaces(new Map(Object.entries(files)));
-    return untrueIn({ before, after, last: wordPlaces(last) }, left, today());
+    const lately = movedPlaces(before, wordPlaces(last));
+    return untrueIn({ before, after: movedPlaces(lately, movedPlaces(before, after)), last: lately }, left, today());
   };
 }
