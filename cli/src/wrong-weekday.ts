@@ -41,6 +41,10 @@ function readingOf(tag: string): Reading {
 
 let READINGS: readonly Reading[] | null = null;
 const readings = (): readonly Reading[] => (READINGS ??= LANGUAGES.map(readingOf));
+let NAMES: RegExp | null = null;
+/** Whether a text has a day's name in any language, or the start of an English one. */
+export const namesDay = (text: string): boolean =>
+  (NAMES ??= new RegExp(`${START}(?:${quoted([...LANGUAGES.flatMap((l) => dateNames(l).days), "Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"])})`, "iu")).test(text);
 
 /** Which of the names, long or short, `name` is; -1 for none. */
 function at(long: readonly string[], short: readonly string[], name: string): number {
@@ -63,6 +67,7 @@ export function wrongDays(text: string): WrongDay[] {
   if (!/\d{4}/u.test(text)) return [];
   // A mark for bold or italic round the day alone stands between it and its date in a folder's line.
   const plain = text.replace(/\*+/gu, "");
+  if (!namesDay(plain)) return [];
   const out = new Map<string, WrongDay>();
   for (const r of readings())
     for (const g of plain.matchAll(r.re)) {

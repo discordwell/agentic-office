@@ -27,6 +27,7 @@ import { smallNotes } from "./pdf-small-notes.ts";
 import { undrawnTicks } from "./pdf-ticks.ts";
 import { pagesSigned } from "./signed-words.ts";
 import { unopened } from "./say.ts";
+import { wrongDaysInPdf } from "./wrong-days.ts";
 
 /** The answers of the form, each under the words printed beside it. */
 const answersOf = ({ model }: PdfRead): Place[] =>
@@ -65,6 +66,7 @@ const FINDERS: readonly Finder<PdfLook>[] = [
   lostMinus,
   linesCross,
   pagesSigned,
+  wrongDaysInPdf,
 ];
 
 /** The parts of a PDF's check. `old`: the PDF as it was, null where none is known. */

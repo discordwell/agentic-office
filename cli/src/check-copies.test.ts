@@ -796,6 +796,17 @@ describe("a turn whose session names its model", () => {
     expect(stopOf(LARGE).text).toMatch(/^"Lettings\.docx" against the file as the person left it:\n- .*"North \| 240" is not there/u);
   }, SLOW);
 
+  it("is held for any where a day is not its date's, but where the reply says so", () => {
+    request();
+    write(file, FIRST + RENTS + para("The orchard opens on Friday 5 May 2027.") + LAST);
+    const held = stopOf(LARGE);
+    expect(held.exit).toBe(2);
+    expect(held.text).toContain('- the text: "Friday 5 May 2027", but 5 May 2027 is a Wednesday. ');
+    request("Now the other day.");
+    write(file, FIRST + RENTS + para("The orchard opens on Friday 12 May 2027.") + LAST);
+    expect(stopOf(LARGE, "The orchard opens on 12 May now, as you wrote: that is a Wednesday, not a Friday.")).toEqual(QUIET);
+  }, SLOW);
+
   it("ends for a small one too where a new note only carries no person's name, and says so beside the next request", () => {
     const book = join(work, "Kilns.xlsx");
     const save = (...notes: readonly (readonly [author: string, text: string])[]): void => {

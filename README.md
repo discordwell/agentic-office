@@ -89,11 +89,11 @@ claude plugin install office@agentic-office
 The plugin brings a skill of 60 words, `ao` on the Bash tool's PATH, and hooks. They run the check once before a turn
 ends that changed a document, tell Claude at a request what you changed since its last turn or while that was at work,
 and name what its work then took out of that. A turn goes on for a sure fault: a file its program does not open, an
-error where a value belongs, a number its own rows no longer make, a change of yours taken out, or a PDF or a second
-file made in the turn that lacks what its document says by then. What else the check finds stands beside your next
-request, or the one after where the look takes longer than that waits, and so do words of yours that the work put in
-other ones and figures it set to a third one, as you may have asked for that. It is looked for once the turn is over,
-so you do not wait for it, by a process that ends with the session at the latest. A small model's turn waits for all of
+error where a value belongs, a number its own rows no longer make, a day that is not its date's, a change of yours
+taken out, or a PDF or a second file made in the turn that lacks what its document says by then. What else the check
+finds stands beside your next request, or the one after where the look takes longer than that waits, and so do words of
+yours that the work put in other ones and figures it set to a third one, as you may have asked for that. It is looked
+for once the turn is over, so you do not wait for it, by a process that ends with the session at the latest. A small model's turn waits for all of
 it, and goes on for that too, but not for words put in other ones. For all this the hooks copy documents at each
 request, at each turn's end and where one changed around a command into `ao`'s own folder on your machine, readable by
 you alone: those in the folder Claude works in or named by path in your request, at most 100 a time (named, changed by

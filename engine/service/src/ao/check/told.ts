@@ -114,6 +114,16 @@ function saysUntracked(starts: string, reply: string): boolean {
   return UNTRACKED.test(reply) && starts.split("|").every((t) => wordsOf(t).some((_, i, all) => i + IN_A_ROW <= all.length && said.includes(` ${all.slice(i, i + IN_A_ROW).join(" ")} `)));
 }
 
+const MONTH = "(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)";
+const DAY_AND_MONTH = new RegExp(`\\b\\d{1,2} ${MONTH}|\\b${MONTH}\\p{L}* \\d{1,2}\\b`, "u");
+const DAY_NAME = /\b(?:Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day\b/gu;
+/** Whether a reply gives each of these dates in a sentence with another day's name than the one that stands with it. */
+const saysOtherDay = (days: string, reply: string): boolean =>
+  days.split("|").every((said) => {
+    const date = DAY_AND_MONTH.exec(said)?.[0];
+    return date !== undefined && sentences(reply).some((s) => s.includes(date) && (s.match(DAY_NAME) ?? []).some((name) => !said.includes(name)));
+  });
+
 /** By what a finding's key starts with, whether the reply says of the rest what the finding says. */
 const TOLD: readonly (readonly [string, (rest: string, reply: string, gone?: readonly Thing[]) => boolean])[] = [
   ["gone ", saysGone],
@@ -124,6 +134,7 @@ const TOLD: readonly (readonly [string, (rest: string, reply: string, gone?: rea
   ["still open ", saysOpen],
   ["named ", saysName],
   ["unrecorded ", saysUntracked],
+  ["wrong day ", saysOtherDay],
   ["counting on ", (_, reply) => sentences(reply).some((s) => RUNS_ON.test(s) && !/\b(?:not|no|never|without)\b|n't\b/iu.test(s))],
   ["stand-ins ", saysGaps],
   ["prompt ", (words, reply) => reply.includes(words)],

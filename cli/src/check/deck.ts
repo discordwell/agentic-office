@@ -38,6 +38,7 @@ import { labelGone } from "./label-gone.ts";
 import { foundBy, once, type DeckLook, type Finder, type Part } from "./parts.ts";
 import { unread } from "./say.ts";
 import { smallStartsInDeck } from "./small-starts.ts";
+import { wrongDaysInDeck } from "./wrong-days.ts";
 
 /** Slides as a person counts them, for the folder's files that a text names by their lines; rows of one slide, which only their lines told apart, by their place. */
 const bySlide = (text: string): string =>
@@ -91,7 +92,7 @@ function ownNow(old: Uint8Array, bytes: Uint8Array, found: readonly Finding[]): 
 }
 
 /** The finders in files of their own, a line each. */
-const FINDERS: readonly Finder<DeckLook>[] = [...SHOWN, narrowLayouts, scaledTwice, flatPlaces, twoMarks, hanging, deckCharts, chartAlts, chartTold, chartNames, wordsLost, nextTold, slidesLeft, deckMarkup, stretchedPictures, smallStartsInDeck, newFoot, noTitles, offAnchor, ({ was, now }) => labelGone("pptx", was?.doc ?? null, now.doc)];
+const FINDERS: readonly Finder<DeckLook>[] = [...SHOWN, narrowLayouts, scaledTwice, flatPlaces, twoMarks, hanging, deckCharts, chartAlts, chartTold, chartNames, wordsLost, nextTold, slidesLeft, deckMarkup, stretchedPictures, smallStartsInDeck, wrongDaysInDeck, newFoot, noTitles, offAnchor, ({ was, now }) => labelGone("pptx", was?.doc ?? null, now.doc)];
 
 /** The faults a laid-out deck shows, less the places that it leaves empty as the deck it was, or one that was given, does. */
 function shownFaults(shown: DeckLaid, was: DeckRead | null, env: NodeJS.ProcessEnv): Finding[] {

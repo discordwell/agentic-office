@@ -1,8 +1,8 @@
 // What the end of a turn is held for. A turn that is held costs the person a second answer, so a model that seldom mends
 // what it is told there is held by sure faults alone: a file that its program does not open, an error where a value
-// belongs, a number that its own rows no longer make, and what the work took out of the person's own changes
-// (since-turn.ts). What else is found of a document waits, and stands beside the next request where the document is
-// still as the turn left it (plugin/hooks/since.sh). It is looked for once the turn is over (after-turn.ts), and nobody
+// belongs, a number that its own rows no longer make, a day that is not its date's, and what the work took out of the
+// person's own changes (since-turn.ts). What else is found of a document waits, and stands beside the next request where
+// the document is still as the turn left it (plugin/hooks/since.sh). It is looked for once the turn is over (after-turn.ts), and nobody
 // waits for it. A small model mends most of what it is told there: it is held by every line, and so is a session whose
 // record names no model; but by none that says only which name a new note carries.
 import { closeSync, existsSync, fstatSync, mkdirSync, openSync, readdirSync, readSync, statSync, utimesSync, writeFileSync } from "node:fs";
@@ -13,9 +13,9 @@ import type { StillFault } from "../still-faults.ts";
 import { copiesOf, putLink } from "./copy-of.ts";
 import { findingLines, findingOf } from "./say.ts";
 
-/** Values that are errors, and numbers that no longer follow from what they are made of, by the keys of their findings. */
+/** Values that are errors, numbers that no longer follow from what they are made of, and days that are not their dates', by the keys of their findings. */
 const WRONG =
-  /^(?:error|not found|comes to an error|errortext|errorwords|prefix|unread formula|unknown name|semicolons|stale values|left out|table total|shorttotal|undertotal|circle|shifted formulas|(?:untrue )?(?:sum|count|drawn))(?: |$)/u;
+  /^(?:error|not found|comes to an error|errortext|errorwords|prefix|unread formula|unknown name|semicolons|stale values|left out|table total|shorttotal|undertotal|circle|shifted formulas|wrong day|(?:untrue )?(?:sum|count|drawn))(?: |$)/u;
 
 type Found = Pick<Finding, "key"> & { readonly rank: number };
 /** Whether nobody can have meant it. A file that ao alone cannot read may open where it is meant to. */

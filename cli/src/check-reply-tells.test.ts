@@ -63,6 +63,13 @@ it("knows a paragraph changed without a record by its words, where the reply say
   expect(told(`${key}|Dogs stay on the lead at all times`, 'The gate is "locked at 7 pm" now, not a tracked change.')).toBe(false);
 });
 
+it("knows a day that is not its date's by the date with another day's name", () => {
+  const key = "wrong day the text Friday 5 May 2027";
+  expect(told(key, "Your letter says Friday 5 May, which is a Wednesday next year: I left it for you.")).toBe(true);
+  expect(told(key, "The supper is on Friday 5 May 2027.")).toBe(false);
+  expect(told(`${key}|Monday 7 June 2027`, "5 May is a Wednesday.")).toBe(false);
+});
+
 it("knows a list that counts on under a new heading by a word on its numbers, but for one that denies it", () => {
   const key = "counting on The yard|Safety";
   expect(told(key, "It has six rules under three headings. They are numbered 1 to 6 straight through, so each number means only one rule.")).toBe(true);
