@@ -250,3 +250,12 @@ describe("ao check on captions that stand in text boxes", () => {
     expect(await checked(wrong, "--against", wordFile("Boats.docx", boxed([1, 2, 3])))).toEqual([line]);
   });
 });
+
+describe("ao check on captions whose numbers start anew", () => {
+  it("says nothing where a caption of the series starts them, as an annex's first does", async () => {
+    const [first, on] = [" SEQ Figure \\* ARABIC \\r 1 ", " SEQ Figure \\* ARABIC "];
+    const annex = (code: string): string => figures(["The quay", "The slip"]) + para("Annex", "Heading1") + caption(4, "The bell", code, "1") + caption(5, "The tide board", on, "2");
+    expect(await checked(wordFile("Boats.docx", annex(first)))).toEqual([]);
+    expect(await checked(wordFile("Boats.docx", annex(on)))).toEqual([expect.stringContaining("the captions of each Figure: they count 1, 2, 1, 2, not 1, 2, 3 on")]);
+  });
+});

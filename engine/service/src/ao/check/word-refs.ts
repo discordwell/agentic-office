@@ -110,16 +110,12 @@ function nowhere(now: WordRead, a: Reading | null, b: Reading): Finding[] {
   });
 }
 
-/** Captions that number themselves and count 1, 2, 3 no more, where they did. */
+/** Captions that number themselves and count 1, 2, 3 no more, where they did. Those of a name that starts anew somewhere (\r, \s) or counts one unseen (\h) count otherwise. */
 function captions(was: WordRead | null, n: Named, old: Named | null): Finding[] {
   const counted = (x: Named): Map<string, string[]> => {
-    const out = new Map<string, string[]>();
-    for (const f of fieldsIn(x)) {
-      if (f.name !== "SEQ" || /\\[rsch]\b/u.test(f.instr)) continue;
-      const of = f.instr.split(" ")[1] ?? "";
-      out.set(of, [...(out.get(of) ?? []), f.shows]);
-    }
-    return out;
+    const all = Map.groupBy(fieldsIn(x).filter((f) => f.name === "SEQ"), (f) => f.instr.split(" ")[1] ?? "");
+    const plain = [...all].filter(([, of]) => !of.some((f) => /\\[rsh]/u.test(f.instr)));
+    return new Map(plain.map(([name, of]) => [name, of.filter((f) => !/\\c\b/u.test(f.instr)).map((f) => f.shows)]));
   };
   const right = (shown: readonly string[]): boolean => shown.every((x, k) => x === String(k + 1));
   const before = old === null ? new Map<string, string[]>() : counted(old);
