@@ -4,6 +4,7 @@
 // a cover, an annex, a page of another document, is not: only one that carries on the file's own lines or numbers is.
 import { cut, facesApart, newPages, sectionsOf, titled, type Finding, type HeadSet, type Margin, type NewPage, type PageSet, type Sections } from "@agentic-office/service/ao/check";
 import type { PdfLook } from "./parts.ts";
+import { rowsOf } from "./pdf-pages.ts";
 
 /** What is off, in words, and how plainly the eye sees it. */
 interface Off {
@@ -96,18 +97,21 @@ function marginsOff(set: PageSet, beside: readonly PageSet[]): Off[] {
 /** Words a page of another document, or an extra one, starts with. */
 const ANNEX = /^\W*(?:annex|appendix|attachment|schedule|enclosure|exhibit|anhang|anlage|annexe|anexo|allegato|bijlage|bilag|bilaga)\b/iu;
 
-/** Whether the page carries on the file: its heading counts on from the one before or to the one after, or a list names it, or the file's lines run on it, in the file's own letters. */
-function belongs({ at, set, beside }: NewPage, sections: Sections): boolean {
+/** Whether the page carries on the file: its heading counts on from the one before or to the one after, or a list names it, or the file's lines run on it, in the file's own letters. `row`: the new pages it stands among. */
+function belongs({ at, set, beside }: NewPage, row: readonly number[], sections: Sections, isNew: (page: number) => boolean): boolean {
   if (set.head !== null && ANNEX.test(set.head.text)) return false;
-  const own = sections.headings.find((h) => h.page === at && h.number !== "" && !h.number.includes("."));
-  const others = sections.headings.filter((h) => h.page !== at && h.number !== "" && !h.number.includes("."));
+  // Of the lists of the old pages: a document put in whole brings contents and bookmarks of its own.
+  if (sections.entries.some((e) => e.on !== null && !isNew(e.on) && e.of?.page === at)) return true;
+  const numbered = sections.headings.filter((h) => h.number !== "" && !h.number.includes("."));
+  const own = numbered.filter((h) => row.includes(h.page));
+  const [first, last] = [own[0], own.at(-1)];
+  const others = numbered.filter((h) => !isNew(h.page));
   const [before, after] = [others.findLast((h) => h.page < at), others.find((h) => h.page > at)];
-  const counts = own !== undefined && (Number(before?.number) === Number(own.number) - 1 || [0, 1].includes(Number(after?.number) - Number(own.number)));
-  // A bookmark alone tells nothing: a document put in whole brings its own.
-  const listed = sections.entries.some((e) => e.on !== null && e.on !== at && e.of?.page === at);
+  const counts = first !== undefined && (Number(before?.number) === Number(first.number) - 1 || [0, 1].includes(Number(after?.number) - Number(last?.number)));
+  if (first !== undefined && before !== undefined && !counts) return false;
   const runs = set.margins.some((m) => WORD.test(m.words) && beside.some((p) => p.margins.some((o) => o.words === m.words)));
   const alike = beside.some((p) => !facesApart(p.font, set.font));
-  return listed || (counts && (runs || alike)) || (runs && alike);
+  return [counts, runs, alike].filter(Boolean).length >= 2;
 }
 
 /** The page of the contents that lists every section that starts a page like this one, and not this one; null for none. */
@@ -129,7 +133,9 @@ export function unlikeBeside({ was, now }: PdfLook): Finding[] {
   if (put.length === 0) return [];
   const sections = sectionsOf(now);
   const words = (page: number): string => titled(now.model.pages[page]?.lines.map((l) => l.text).join(" ") ?? "").key;
-  return put.filter((p) => belongs(p, sections)).flatMap((p): Finding[] => {
+  const rows = rowsOf(put.map((p) => p.at));
+  const isNew = (page: number): boolean => put.some((p) => p.at === page);
+  return put.filter((p) => belongs(p, rows.find((r) => r.includes(p.at)) ?? [p.at], sections, isNew)).flatMap((p): Finding[] => {
     const on = unlistedOn(p, sections, words);
     const off = [...textOff(p.set, p.beside), ...headingOff(p.set, p.beside), ...marginsOff(p.set, p.beside)];
     const unlisted = on === null ? [] : [`the contents on page ${on + 1} do not list "${cut(p.set.head?.text ?? "", 40)}"`];

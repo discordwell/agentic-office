@@ -42,6 +42,17 @@ it("says nothing of a page set as those beside it, nor of one of another documen
   expect(await said(HEADS, [words(110, 100, "To the members of the club", "B 20"), ...LINES.map((l, k) => words(110, 140 + 18 * k, l, "F 9"))])).toEqual([]);
 });
 
+it("says nothing of a document put in whole whose own numbers start anew, and names new pages that count on", async () => {
+  const old = ["1. Gate", "2. Store", "3. Hoist", "4. Keys"].map((h, k) => page(h, k + 1, USUAL));
+  const lines = async (...heads: readonly string[]): Promise<string[]> => {
+    const now = drawnPdf([...old, ...heads.map((h, k) => page(h, k + 5, { x: 97, down: 80, foot: 748 }))]);
+    const { text } = await runAo(["check", written("Yard guide.pdf", now), "--against", written("Yard guide, as it was.pdf", drawnPdf(old))], {});
+    return text.split("\n").filter((l) => l.startsWith("- "));
+  };
+  expect(await lines("1. Lamps", "2. Ropes", "3. Boats")).toEqual([]);
+  expect(await lines("5. Lamps", "6. Ropes", "7. Boats")).toEqual([expect.stringMatching(/^- page 5: this new page is not set like the pages beside it: .* 2 more like it: page 6, page 7\.$/u)]);
+});
+
 it("says nothing of a page that only bookmarks list, as a document put in whole brings its own", async () => {
   const titles = ["Letter to the members", "What we ask", "What we give"];
   const letter = titles.flatMap((t, k) => [words(97, 90 + 150 * k, t, "B 20"), ...LINES.map((l, n) => words(97, 120 + 150 * k + 18 * n, l, "F 12"))]);
