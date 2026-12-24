@@ -1,6 +1,6 @@
 // The fields of a story, each with its code and the words it shows, read from the markup, so that one the reader makes
 // a link or keeps whole is among them.
-import { attr, fieldName, unendedFields, type Named } from "../../core/index.ts";
+import { attr, fieldName, otherForm, unendedFields, type Named } from "../../core/index.ts";
 import { textContent, TOKEN } from "../../core/xml/index.ts";
 
 export interface Field {
@@ -33,6 +33,7 @@ function shownIn(n: Named, at: number): string {
   return out;
 }
 
+/** The story's fields, each once: a text box that holds its words again for older programs has its fields again there. */
 export function fieldsIn(n: Named): Field[] {
   const out: Field[] = [];
   const stack: Open[] = [];
@@ -49,6 +50,10 @@ export function fieldsIn(n: Named): Field[] {
   };
   for (let i = 0; i < n.t.count; i++) {
     if (n.t.kind[i] !== TOKEN.start && n.t.kind[i] !== TOKEN.empty) continue;
+    if (otherForm(n, i)) {
+      i = n.t.pair[i] ?? i;
+      continue;
+    }
     const name = n.name[i];
     const top = stack.at(-1);
     if (name === "w:fldChar") mark(i);

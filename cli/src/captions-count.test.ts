@@ -4,6 +4,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { runAo } from "./cli.ts";
 import { bodyLines, editBody, removeCopies } from "./testing/files.ts";
+import { twoFormBoxRun } from "./testing/text-boxes.ts";
 import { begin, drawing, fld, para, run } from "./testing/toc.ts";
 import { mainXml, wordFile } from "./testing/word.ts";
 
@@ -26,6 +27,11 @@ const listOf = (of: readonly string[]): string =>
         `<w:p><w:pPr><w:pStyle w:val="TableofFigures"/></w:pPr>${k === 0 ? begin(' TOC \\h \\z \\c "Figure" ') : ""}${entry(`Figure ${k + 1}: ${words}`, "1")}${k === of.length - 1 ? fld("end") : ""}</w:p>`,
     )
     .join("");
+
+/** Captions in text boxes, as Word sets one under a picture that text runs round: each stands in the file a second time, for older programs. */
+const boxed = (shown: readonly number[]): string =>
+  shown.map((n, k) => `<w:p>${twoFormBoxRun(caption(n, BOATS[k] ?? ""), caption(n, BOATS[k] ?? ""), 60 + k)}</w:p>`).join("");
+const checked = async (...args: string[]): Promise<string[]> => (await runAo(["check", ...args], { PATH: "" })).text.split("\n").filter((l) => l.startsWith("- "));
 
 /** The lines of the folder's body, each as the page has it. */
 const lines = (file: string): string[] =>
@@ -232,5 +238,15 @@ describe("the list of figures", () => {
     expect(text.split("\n").filter((l) => l.startsWith("- "))).toEqual([
       '- the list of each figure: it lacks "The bell" and numbers "The slip" 2, not 3, "The boat house" 3, not 4. Write its entries again from the captions, each with its page.',
     ]);
+  });
+});
+
+describe("ao check on captions that stand in text boxes", () => {
+  it("counts each once, though the file holds its box twice", async () => {
+    expect(await checked(wordFile("Boats.docx", boxed([1, 2, 3])))).toEqual([]);
+    const wrong = wordFile("Boats.docx", boxed([1, 3, 2]));
+    const line = "- the captions of each Figure: they count 1, 3, 2, not 1, 2, 3 on. Write each caption's number in its place's order, and those the text refers to with them.";
+    expect(await checked(wrong)).toEqual([line]);
+    expect(await checked(wrong, "--against", wordFile("Boats.docx", boxed([1, 2, 3])))).toEqual([line]);
   });
 });

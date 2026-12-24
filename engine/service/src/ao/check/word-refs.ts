@@ -85,13 +85,13 @@ function nowhere(now: WordRead, a: Reading | null, b: Reading): Finding[] {
   return [false, true].flatMap((link): Finding[] => {
     const all = gone.filter((t) => t.link === link);
     if (all.length === 0) return [];
-    const where = [...new Set(all.map((t) => `"${cut(paraOf(now, b.n, t.at), 40)}"`))];
+    const where = [...new Set(all.map((t) => cut(paraOf(now, b.n, t.at), 40)))].filter((x) => x !== "").map((x) => `"${x}"`);
     const what = link ? "link" : "reference";
     return [
       {
         key: `reference to nothing ${[...new Set(all.map((t) => t.name))].join("|")}`,
         at: "the text",
-        seen: `${all.length === 1 ? `a ${what} leads` : `${all.length} ${what}s lead`} to a place that is gone, in ${where.slice(0, NAMED).join(", ")}${more(where.length)}${link ? "" : ": Word writes an error there when it updates its fields"}`,
+        seen: `${all.length === 1 ? `a ${what} leads` : `${all.length} ${what}s lead`} to a place that is gone${where.length === 0 ? "" : `, in ${where.slice(0, NAMED).join(", ")}${more(where.length)}`}${link ? "" : ": Word writes an error there when it updates its fields"}`,
         fix: `Lead the ${what} to where those words are now, or take it ${link ? "off its words" : "out"}`,
         rank: 1,
       },
