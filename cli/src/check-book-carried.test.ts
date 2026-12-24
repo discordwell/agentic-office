@@ -102,4 +102,5 @@ it("counts a note as gone with the column it hung on, and names one whose column
   expect(await said(sheet("Boats", without(1, rows)), noted("Boats", "B1", "B3"))).toEqual([]);
   expect(await said(sheet("Boats", rows.map((row) => row.slice(0, 2))), noted("Boats", "C1"))).toEqual([]);
   expect(await said(sheet("Boats", without(1, rows)), noted("Boats", "B1", "C1"))).toEqual(['- sheet "Boats": the note "Ask before the haul-out (C1)" at C1 is gone.']);
+  expect(await said(sheet("Boats ashore", rows), noted("Boats", "C1"))).toEqual(['- sheet "Boats ashore": the note "Ask before the haul-out (C1)" at C1 is gone.']);
 });

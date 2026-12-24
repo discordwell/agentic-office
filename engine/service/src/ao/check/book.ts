@@ -86,7 +86,10 @@ function gone(was: BookRead, now: BookRead, x: Sheets, joined: boolean): Finding
   const made = new Set(madeNotes(lost, now, still));
   const wide = new Set([...still].flatMap(([s, to]) => (asWide(s, to) ? [`sheet "${s.name}"`] : [])));
   const left = lost.filter((t) => !made.has(t) && !wentWithColumn(t, x) && !(t.kind === "widths" && wide.has(t.home)) && (homes.has(t.home) || !t.home.startsWith('sheet "')));
-  return [...goneSaid([...sheetsGone(was, now, still), ...left], joined), ...notesSaid([...made])];
+  // Told under the name the sheet has now, which is the one a reader finds.
+  const names = new Map<string, string>([...still].map(([s, to]) => [`sheet "${s.name}"`, `sheet "${to.name}"`]));
+  const named = (ts: readonly Thing[]): Thing[] => ts.map((t) => ({ ...t, home: names.get(t.home) ?? t.home }));
+  return [...goneSaid([...sheetsGone(was, now, still), ...named(left)], joined), ...notesSaid(named([...made]))];
 }
 
 /** A chart's reference, "Costs!$B$5:$B$9", as the old workbook's sheet and area; null for one that names no cells of it. */
