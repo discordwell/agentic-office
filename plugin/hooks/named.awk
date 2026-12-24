@@ -1,7 +1,8 @@
-# The documents a request names by a path of their own, a candidate a line, from the hook's input: from each place in a
-# line where a path may begin to each end of a document's name after it, since a name may hold blanks.
+# The documents that a text of the hook's input names by a path of their own, a candidate a line; `key`: the request's,
+# prompt, or the reply's, last_assistant_message. From each place in a line where a path may begin to each end of a
+# document's name after it, since a name may hold blanks.
 {
-  if (!match($0, /"prompt" *: *"/)) exit
+  if (!match($0, "\"" key "\" *: *\"")) exit
   text = substr($0, RSTART + RLENGTH)
   gsub(/\\\\/, "", text)
   gsub(/\\[nrt"]/, "\n", text)

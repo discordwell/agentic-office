@@ -84,7 +84,7 @@ come() {
 cwd=$value
 case $input in
   *[/~]*.docx* | *[/~]*.xls[xm]* | *[/~]*.pptx* | *[/~]*.pdf*)
-    named=$(printf '%s\n' "$input" | awk -f "${0%/*}/named.awk")
+    named=$(printf '%s\n' "$input" | awk -v key=prompt -f "${0%/*}/named.awk")
     while IFS= read -r name; do
       case $name in '~/'*) name=$HOME/${name#??} ;; ../*) name=$cwd/$name ;; esac
       [ ! -f "$name" ] || come "$name"

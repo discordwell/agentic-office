@@ -199,6 +199,32 @@ describe("a request's documents, held against their copies when its turn ends", 
     expect(held.text.split("\n").slice(0, 2)).toEqual(["Lettings to send.docx against Lettings.docx:", TABLE_GONE]);
   }, SLOW);
 
+  it("are held for a new document that the turn put outside the folder, where the reply names it, and are the session's from then on", () => {
+    const [out, letters] = [join(root, "out"), join(root, "home/Letters")];
+    for (const d of [out, letters]) mkdirSync(d);
+    const before = join(letters, "Older.docx");
+    write(before, FIRST + LAST);
+    request();
+    // One that stood there before the request is held against nothing: how it was, no copy tells.
+    write(before, LAST);
+    write(join(out, "Lettings 2027.docx"), FIRST + LAST);
+    expect(stop("The older letter is `~/Letters/Older.docx`, and a new one is done.")).toEqual(QUIET);
+    const beside = stop("The new one is `Lettings 2027.docx`, with no table.\n");
+    expect(beside.exit).toBe(2);
+    expect(beside.text).toContain(`${join(out, "Lettings 2027.docx")} against Lettings.docx`);
+    write(join(out, "Lettings 2027.docx"), FIRST + RENTS + LAST);
+    expect(stop("The new one is `Lettings 2027.docx`.", true)).toEqual(QUIET);
+    request("And one for the grower.");
+    write(join(letters, "Lettings, for the grower.docx"), FIRST + LAST);
+    const atHome = stop("It is at **~/Letters/Lettings, for the grower.docx**.");
+    expect(atHome.exit).toBe(2);
+    expect(atHome.text).toContain(`${join(letters, "Lettings, for the grower.docx")} against `);
+    expect(atHome.text).toContain(TABLE_GONE);
+    expect(stop("It is at **~/Letters/Lettings, for the grower.docx**.", true)).toEqual(QUIET);
+    write(join(out, "Lettings 2027.docx"), FIRST + DOGS + LAST);
+    expect(request("Thank you.").text).toContain(`"${join(out, "Lettings 2027.docx")}"`);
+  }, SLOW);
+
   it("are neither the parts of an unpacked one nor a step on the way that the reply passes over", () => {
     request();
     const before = (path: string, body: string): void => {

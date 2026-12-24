@@ -21,8 +21,39 @@ for d in "${AO_DATA:-}" "${CLAUDE_PLUGIN_DATA:-}" "${cache:+$cache/agentic-offic
   fi
   if [ -O "$d/copies/$session" ] && [ -e "$d/copies/$session/at" ] && [ ! -e "$d/copies/$session/busy" ]; then copies=$d/copies/$session; fi
 done
+# A document that this turn made outside the folders looked in, as ~/Desktop/Letter.docx, is looked at too where the
+# reply names it, and is one of the session's from then on. A name without its path is looked for beside the folder worked
+# in, as in ../out, but not where that would go through a home folder; what lies with the machine's own passing files is a
+# step on the way.
+beside() {
+  reply=${input#*\"last_assistant_message\":}
+  case $reply in "$input") return ;; *.docx* | *.xls[xm]* | *.pptx* | *.pdf*) ;; *) return ;; esac
+  IFS= read -r here < "$copies/in" || return
+  above=${here%/*}
+  passing=${TMPDIR:-/tmp}
+  since=$(when "$copies/at")
+  known=$(documents)
+  {
+    case $reply in *[/~]*.docx* | *[/~]*.xls[xm]* | *[/~]*.pptx* | *[/~]*.pdf*) printf '%s\n' "$input" | awk -v key=last_assistant_message -f "${0%/*}/named.awk" ;; esac
+    case $above in '' | /home | /Users | /tmp | "${HOME%/}") ;; *)
+      find "$above" -maxdepth 2 -type f \( -name '*.docx' -o -name '*.xlsx' -o -name '*.xlsm' -o -name '*.pptx' -o -name '*.pdf' \) -cnewer "$copies/at" ;;
+    esac
+  } 2> /dev/null | while IFS= read -r name; do
+    case $name in '~/'*) name=$HOME/${name#??} ;; ../*) name=$above/${name#???} ;; esac
+    case $reply in *"${name##*/}"*) ;; *) continue ;; esac
+    case $here in /tmp/* | "${passing%/}"/*) ;; *) case $name in /tmp/* | /private/tmp/* | "${passing%/}"/*) continue ;; esac ;; esac
+    if [ ! -f "$name" ] || names "$known" "$name"; then continue; fi
+    [ "$(when "$name" made)" -lt "$since" ] || printf '%s\n' "$name"
+  done | sort -u >> "$copies/in"
+}
+# When the file $1 was written, or with $2 when it was made, in seconds; 0 where the disk does not tell.
+when() {
+  case $(uname)$2 in Darwin) at='-f %m' ;; Darwin*) at='-f %B' ;; *made) at='-c %W' ;; *) at='-c %Y' ;; esac
+  stat $at "$1" 2> /dev/null || echo 0
+}
 changed=
 if [ -n "$copies" ] && [ -z "$active" ]; then
+  beside
   # What the person changed after the last command of the turn, in what that made.
   printf '%s' "$input" | sh "${0%/*}/during.sh" end
   # Of a document no copy was made of, only the time it was written tells whether it changed.
