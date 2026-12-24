@@ -91,3 +91,15 @@ it("takes a list for sorted only where its rows left their order, not where some
   expect(await said(tides([had[0], ["Turn", 2], ...had.slice(1)]), tides(had))).toEqual(left);
   expect(await said(tides([had[10], ...had.slice(0, 10)]), tides(had))).toEqual(left);
 });
+
+it("counts a note as gone with the column it hung on, and names one whose column stands there still", async () => {
+  const rows: XCell[][] = [texts("Boat", "Paint", "Sail"), texts("Teal", "white", "tan"), texts("Wigeon", "black", "cream"), texts("Pochard", "green", "red")];
+  const noted = (name: string, ...refs: readonly string[]): XSheet => {
+    const s = sheet(name, rows);
+    for (const ref of refs) s.notes.push({ ref, author: "Yard", text: `Ask before the haul-out (${ref})` });
+    return s;
+  };
+  expect(await said(sheet("Boats", without(1, rows)), noted("Boats", "B1", "B3"))).toEqual([]);
+  expect(await said(sheet("Boats", rows.map((row) => row.slice(0, 2))), noted("Boats", "C1"))).toEqual([]);
+  expect(await said(sheet("Boats", without(1, rows)), noted("Boats", "B1", "C1"))).toEqual(['- sheet "Boats": the note "Ask before the haul-out (C1)" at C1 is gone.']);
+});

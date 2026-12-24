@@ -3,6 +3,7 @@
 import { parseA1, type Area } from "@agentic-office/types";
 import { formatKind, type CellModel, type SheetModel, type WorkbookModel } from "../../core/sml/index.ts";
 import { mainDocumentPart } from "../../core/index.ts";
+import { isFilled } from "../../core/regions/index.ts";
 import { sheetPackageStatements } from "../../core/checks/sheet-package.ts";
 import { mends } from "../../core/sheet-write/mend.ts";
 import type { SheetEdit } from "../xlsx/edits.ts";
@@ -67,13 +68,24 @@ const notesSaid = (made: readonly Thing[]): Finding[] =>
     seen: `${thingsSaid("comment", ts)} ${ts.length === 1 ? "is a plain note" : "are plain notes"} now, with Excel's words on threaded comments before ${ts.length === 1 ? "its" : "their"} own, and nobody can reply to ${ts.length === 1 ? "it" : "them"}`,
   }));
 
-function gone(was: BookRead, now: BookRead, still: ReadonlyMap<SheetModel, SheetModel>, joined: boolean): Finding[] {
+/** Whether a note or a link hung on a cell of a column that was taken out, and went with it. */
+function wentWithColumn(t: Thing, { now, cols }: Sheets): boolean {
+  const [col] = t.seat?.edges ?? [];
+  const [s, to] = [...now].find(([old]) => t.home === `sheet "${old.name}"`) ?? [];
+  if (col === undefined || s === undefined || to === undefined || !(isNote(t) || t.kind === "link")) return false;
+  const is = cols(s).now.get(col);
+  const holds = (x: SheetModel, c: number): boolean => x.cells.rowNumbers().some((r) => isFilled(x.cells.get(r, c)));
+  return is === undefined || (holds(s, col) && !holds(to, is));
+}
+
+function gone(was: BookRead, now: BookRead, x: Sheets, joined: boolean): Finding[] {
+  const still = x.now;
   const oldName = new Map([...still].map(([a, b]) => [b, a.name] as const));
   const homes = new Set([...still.keys()].map((s) => `sheet "${s.name}"`));
   const lost = goneFrom(bookHolding(was), bookHolding(now, (s) => oldName.get(s) ?? s.name));
   const made = new Set(madeNotes(lost, now, still));
   const wide = new Set([...still].flatMap(([s, to]) => (asWide(s, to) ? [`sheet "${s.name}"`] : [])));
-  const left = lost.filter((t) => !made.has(t) && !(t.kind === "widths" && wide.has(t.home)) && (homes.has(t.home) || !t.home.startsWith('sheet "')));
+  const left = lost.filter((t) => !made.has(t) && !wentWithColumn(t, x) && !(t.kind === "widths" && wide.has(t.home)) && (homes.has(t.home) || !t.home.startsWith('sheet "')));
   return [...goneSaid([...sheetsGone(was, now, still), ...left], joined), ...notesSaid([...made])];
 }
 
@@ -151,7 +163,7 @@ export function bookChange(was: BookRead, now: BookRead, joined = false): BookCh
       ...lostSheets(was.model, now.model, still),
       ...shiftedIn(x, reader(was.model)),
       ...settingsLeft(x),
-      ...gone(was, now, still, joined),
+      ...gone(was, now, x, joined),
       // One of several documents gives the joined one its look.
       ...(joined ? [] : rebuiltFindings(was, now, x)),
       ...(joined ? [] : leftInBook(was, now)),
