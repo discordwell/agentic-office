@@ -48,3 +48,11 @@ it("names a line that a change set under the foot of its page, but no printer's 
   ]);
   expect(await said(drawnPdf([[...LEFT, line]], [620, 800]), drawnPdf([LEFT], WIDE))).toEqual([]);
 });
+
+it("names no words that lay past the edge before, once a mark drawn across the page stands beside them", async () => {
+  const half = [...LEFT, ...RIGHT];
+  expect(await said(drawnPdf([[...half, words(500, 80, "DRAFT")]], HALF), drawnPdf([half], HALF))).toEqual([]);
+  expect(await said(drawnPdf([[...half, words(500, 80, "Not agreed yet")]], HALF), drawnPdf([half], HALF))).toEqual([
+    `- page 1: "Not agreed yet" lies past the page's edge, where nobody sees it. Move it onto the page.`,
+  ]);
+});

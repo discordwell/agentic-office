@@ -28,13 +28,16 @@ export function pastEdges({ model: was }: PdfRead, { model: now }: PdfRead, befo
   const [showed, shows] = [shownBy(was), shownBy(now)];
   const on = (pages: readonly string[], l: PastEdge): boolean => pages.some((t) => t.includes(plain(l.text)));
   const had = was.pages.map((p) => plain(p.pastEdge.map((l) => l.text).join("")));
+  // Words set beside others that lay there already, as a mark drawn across the page, come with them as one line.
+  const stood = [...new Set(was.pages.flatMap((p) => p.pastEdge.map((l) => l.text)))].filter((t) => plain(t).length >= FEW).sort((a, b) => b.length - a.length);
+  const ownWords = (l: PastEdge): PastEdge => ({ ...l, text: stood.reduce((t, o) => t.replace(o, " "), l.text).trim() });
   const left: Left[] = [];
   const put = now.pages.flatMap((p): Finding[] => {
     const at = pageName(now, p);
     const old = before(p);
     const gone = p.pastEdge.filter((l) => plain(l.text) !== "" && on(showed, l) && !on(shows, l));
     // Printer's marks come with a page's larger boxes: only on a page of the same ones did the change set the words there.
-    const set = old === undefined || !sameBoxes(old, p) ? [] : p.pastEdge.filter((l) => l.whole && !on(showed, l) && !on(had, l));
+    const set = old === undefined || !sameBoxes(old, p) ? [] : p.pastEdge.filter((l) => l.whole && !on(showed, l) && !on(had, l)).map(ownWords).filter((l) => plain(l.text) !== "");
     const it = (lines: readonly PastEdge[]): string => (lines.length === 1 ? "it" : "them");
     if (enough(gone)) left.push({ at, lines: gone });
     if (!enough(set)) return [];
