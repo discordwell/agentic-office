@@ -51,6 +51,14 @@ describe("ao check on slides outside the deck's sections", () => {
     expect(await checkLines(moved, moved)).toEqual([]);
   });
 
+  it("names in one line the sections that list slides taken out of the deck, and none that listed them before", async () => {
+    const [one, both] = [sorted(ALL, [1, 2, 3, 6], [4, 5]), sorted(ALL, [1, 2, 3, 6], [4, 5, 7, 8])];
+    const fix = "out of the list of sections, <p14:sectionLst> in ppt/presentation.xml.";
+    expect(await checkLines(one, deck())).toEqual([`- the section "Now": it lists a slide that is not in the deck, id 261. Take that ${fix}`]);
+    expect(await checkLines(both, deck())).toEqual([`- the file: its sections "Now" and "Next" list 3 slides that are not in the deck, id 261, 262 and 263. Take them ${fix}`]);
+    expect(await checkLines(one, one)).toEqual([]);
+  });
+
   it("says nothing of a deck whose sections hold them all or none, or that had some outside before", async () => {
     expect(await checkLines(deck())).toEqual([]);
     expect(await checkLines(deck(1, 2, 3, 4, 5))).toEqual([]);

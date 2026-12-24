@@ -54,7 +54,7 @@ const narrowed = ({ doc, deck }: DeckRead): Finding[] =>
 
 /** What a deck lists and does not hold, by the ids of its slides, and slides drawn without their words for want of a layout. */
 function standing({ doc, deck }: DeckRead): Finding[] {
-  const [ids, stated] = [deck.slides.map((s) => s.key), statedSlideIds(doc, deck.part)];
+  const stated = statedSlideIds(doc, deck.part);
   const twice = stated.find((id, i) => stated.indexOf(id) !== i);
   const led = (part: PartName, to: string): PartName | null => relationshipsOf(doc, part).find((r) => r.type.endsWith(to))?.part ?? null;
   const bare = deck.slides.flatMap((s) => {
@@ -67,16 +67,27 @@ function standing({ doc, deck }: DeckRead): Finding[] {
     ...themeless(deck),
     ...narrowed({ doc, deck }),
     ...bare.map(({ s, seen, fix }) => ({ key: `no layout ${slideWords(s)}`, at: slideName(deck, s), seen: `${seen}, and LibreOffice draws it without the words of its title and its text`, fix, rank: 1 as const })),
-    ...deck.sections.flatMap((x) => {
-      const gone = x.slides.filter((id) => !ids.includes(id));
-      return gone.length === 0 ? [] : [{ key: `section ${x.name} ${gone.join(" ")}`, at: `the section "${x.name}"`, seen: `it lists ${gone.length === 1 ? `a slide that is` : `${gone.length} slides that are`} not in the deck, id ${some(gone.map(String))}`, fix: `Take ${gone.length === 1 ? "that" : "them"} out of its list`, rank: 2 as const }];
-    }),
   ];
+}
+
+/** The sections that list slides the deck does not hold, in one line, as slides taken out by a script leave them. */
+function sectionsBehind(was: DeckRead | null, now: DeckRead): Finding[] {
+  const gone = ({ deck }: DeckRead) => {
+    const ids = new Set(deck.slides.map((s) => s.key));
+    return deck.sections.flatMap(({ name, slides }) => slides.filter((id) => !ids.has(id)).map((id) => ({ name, id })));
+  };
+  const had = new Set(was === null ? [] : gone(was).map(({ id }) => id));
+  const left = gone(now).filter(({ id }) => !had.has(id));
+  if (left.length === 0) return [];
+  const names = [...new Set(left.map(({ name }) => `"${name}"`))];
+  const slides = `${left.length === 1 ? "a slide that is" : `${left.length} slides that are`} not in the deck, id ${some(left.map(({ id }) => String(id)))}`;
+  const [at, seen] = names.length === 1 ? [`the section ${names[0]}`, `it lists ${slides}`] : ["the file", `its sections ${some(names)} list ${slides}`];
+  return [{ key: `sections behind ${left.map(({ id }) => id).join(" ")}`, at, seen, fix: `Take ${left.length === 1 ? "that" : "them"} out of the list of sections, <p14:sectionLst> in ppt/presentation.xml`, rank: 2 }];
 }
 
 function opensIn(was: DeckRead | null, now: DeckRead): Finding[] {
   const had = new Set(was === null ? [] : standing(was).map((f) => f.key));
-  return [...standing(now).filter((f) => !had.has(f.key)), ...leadsNowhere(was === null ? null : homes(was), homes(now))];
+  return [...standing(now).filter((f) => !had.has(f.key)), ...sectionsBehind(was, now), ...leadsNowhere(was === null ? null : homes(was), homes(now))];
 }
 
 /** The arrows of a slide that end at a piece it has not. */
