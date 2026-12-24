@@ -55,15 +55,21 @@ it("names an answer whose look begins left of its box, if the box has room for i
   // As a library draws it that sets the figures of a field of cells in the middle by the width of one cell.
   const from = (x: number): string => form("Account number", "4021977338", "/Ff 16777216 /MaxLen 10", 18, `BT /F 10 Tf ${x} 5 Td (4021977338) Tj ET`);
   expect(await findings(from(-17.8))).toEqual([
-    '- the form: the look (/AP) of "Account number" begins left of the box, which cuts the first letters off: it shows "1977338", where its answer is "4021977338". Draw it anew within the box, one letter to a cell where the field has cells.',
+    '- the form: the look (/AP) of "Account number" begins left of the box, which cuts the first letters off: it shows "1977338", where its answer is "4021977338". Draw it anew within the box, one letter to a cell where the field has cells (pymupdf\'s `widget.update()` does so).',
   ]);
   expect(await findings(from(2))).toEqual([]);
 });
 
+it("says how a field of cells is drawn beside the answers that show nothing", async () => {
+  expect(await findings(form("Account number", "4021977338", "/Ff 16777216 /MaxLen 10", 18, ""))).toEqual([
+    '- the form: "Account number" holds "4021977338" and shows nothing in many viewers. Write each field\'s look (/AP) with its value, not the value alone. "Account number" takes one letter to a cell (pymupdf\'s `widget.update()` does so, and pypdf may set the letters left of the box).',
+  ]);
+});
+
 it("names a field of cells whose look leaves out figures of its value, or draws them all at one spot", async () => {
   expect(await findings(cells("7338"))).toEqual([
-    '- the form: the look (/AP) of "Account number" shows "7338", where its answer is "4021977338". Draw its look anew from the whole answer, one letter to a cell where the field has cells.',
+    '- the form: the look (/AP) of "Account number" shows "7338", where its answer is "4021977338". Draw its look anew from the whole answer, one letter to a cell where the field has cells (pymupdf\'s `widget.update()` does so).',
   ]);
-  expect(await findings(cells("4021977338", 0))).toEqual(['- the form: the look (/AP) of "Account number" draws the letters of the answer one on another. Draw it anew, one letter to a cell.']);
+  expect(await findings(cells("4021977338", 0))).toEqual(['- the form: the look (/AP) of "Account number" draws the letters of the answer one on another. Draw it anew, one letter to a cell (pymupdf\'s `widget.update()` does so).']);
   expect(await findings(cells("4021977338"))).toEqual([]);
 });

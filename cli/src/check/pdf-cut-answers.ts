@@ -2,7 +2,7 @@
 // letters where it is high enough, which reads better than one line in tiny ones; smaller letters where it is not; and
 // more room, or a page of its own, where the letters would be too small to read.
 // Then those whose box has no room for all their lines, and those whose stored look leaves a part of them out.
-import { cut, cutAnswers, fieldName, LEAST_READ, some, type CutAnswer, type Finding } from "@agentic-office/service/ao/check";
+import { CELLS_BY, cut, cutAnswers, fieldName, LEAST_READ, some, type CutAnswer, type Finding } from "@agentic-office/service/ao/check";
 import type { PdfLook } from "./parts.ts";
 import type { Put } from "./pdf-notes.ts";
 
@@ -107,7 +107,7 @@ const boxed = (c: CutAnswer): string => quoted(fieldName(c.field));
 function part(cuts: readonly CutAnswer[]): Finding[] {
   const [first] = cuts;
   if (first === undefined) return [];
-  const comb = cuts.some((c) => c.field.flags.comb) ? ", one letter to a cell where the field has cells" : "";
+  const comb = cuts.some((c) => c.field.flags.comb) ? `, one letter to a cell where the field has cells (${CELLS_BY})` : "";
   return [
     {
       key: `answers in part ${cuts.map((c) => `${c.field.fullName} ${c.answer}`).join("|")}`,
@@ -130,7 +130,7 @@ function late(cuts: readonly CutAnswer[]): Finding[] {
       key: `answers cut at the start ${cuts.map((c) => `${c.field.fullName} ${c.answer}`).join("|")}`,
       at: "the form",
       seen: `the ${one ? "look" : "looks"} (/AP) of ${some(names)} ${one ? "begins" : "begin"} left of the box, which cuts the first letters off: ${one ? "it shows" : `that of ${boxed(first)} shows`} ${quoted(first.shows)}, where its answer is ${quoted(first.answer)}`,
-      fix: `Draw ${one ? "it" : "them"} anew within the box${cuts.some((c) => c.field.flags.comb) ? ", one letter to a cell where the field has cells" : ""}`,
+      fix: `Draw ${one ? "it" : "them"} anew within the box${cuts.some((c) => c.field.flags.comb) ? `, one letter to a cell where the field has cells (${CELLS_BY})` : ""}`,
       rank: 1,
     },
   ];
@@ -146,7 +146,7 @@ function piled(cuts: readonly CutAnswer[]): Finding[] {
       key: `answers piled ${cuts.map((c) => `${c.field.fullName} ${c.answer}`).join("|")}`,
       at: "the form",
       seen: `the ${cuts.length === 1 ? "look" : "looks"} (/AP) of ${names} ${cuts.length === 1 ? "draws" : "draw"} the letters of the answer one on another`,
-      fix: `Draw ${cuts.length === 1 ? "it" : "them"} anew${cuts.some((c) => c.field.flags.comb) ? ", one letter to a cell" : ""}`,
+      fix: `Draw ${cuts.length === 1 ? "it" : "them"} anew${cuts.some((c) => c.field.flags.comb) ? `, one letter to a cell (${CELLS_BY})` : ""}`,
       rank: 1,
     },
   ];

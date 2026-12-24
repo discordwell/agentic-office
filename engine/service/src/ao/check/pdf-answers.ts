@@ -12,6 +12,8 @@ import { cut, some, type Emptied, type Finding } from "./things.ts";
 
 /** Fields with one and the same answer from which it is the form's own prompt, "Type here", which an empty one takes away. */
 const PROMPT = 3;
+/** What draws the answer of a field of cells one letter to a cell: pypdf sets one whose letters size themselves by the width of the whole answer. */
+export const CELLS_BY = "pymupdf's `widget.update()` does so";
 const TEXT: ReadonlySet<FieldModel["kind"]> = new Set(["text", "combo"]);
 
 /** A look's drawing; null for none, or for one that does not decode. */
@@ -100,6 +102,7 @@ export function answers(was: PdfRead | null, now: PdfRead): Finding[] {
   const [first] = unshown;
   const shows = first === undefined ? "" : (showsElse(now.doc, first) ?? "");
   const what = shows === "" ? "nothing" : `"${cut(shows, 32)}"`;
+  const combs = [...new Set(unshown.filter((f) => f.flags.comb).map((f) => `"${cut(fieldName(f), 32)}"`))];
   return [
     ...promptsLeft(same, new Map(fields.flatMap((f) => { const old = before(f); return old === undefined ? [] : [[old.fullName, f] as const]; }))),
     ...emptiedSaid(emptied.map((f) => emptiedIn(before(f) ?? f))),
@@ -112,7 +115,7 @@ export function answers(was: PdfRead | null, now: PdfRead): Finding[] {
             unshown.length === 1
               ? `"${cut(fieldName(first), 32)}" holds "${cut(answerOf(first), 32)}" and shows ${what} in many viewers`
               : `${unshown.length} fields (${named(unshown)}) hold an answer that many viewers do not show: "${cut(fieldName(first), 32)}" holds "${cut(answerOf(first), 32)}" and shows ${what}`,
-          fix: "Write each field's look (/AP) with its value, not the value alone",
+          fix: `Write each field's look (/AP) with its value, not the value alone${combs.length === 0 ? "" : `. ${some(combs)} ${combs.length === 1 ? "takes" : "take"} one letter to a cell (${CELLS_BY}, and pypdf may set the letters left of the box)`}`,
           rank: 1 as const,
         }]),
   ];
