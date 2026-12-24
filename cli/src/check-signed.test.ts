@@ -87,6 +87,17 @@ it("names a note set right on another's and one brought over without its date", 
   expect(await findings(plan(hers, his(640, "20310505090000Z")), plan(hers))).toEqual([]);
 });
 
+it("names a new note on the very words another of the same person marks, and none of somebody else's", async () => {
+  const first = marked("Odalys Marrack", "Which week is that?");
+  const second = marked("Odalys Marrack", "Say who paints it.");
+  expect(await findings(plan(first, second), plan())).toEqual([
+    '- page 1: the note "Say who paints it." of Odalys Marrack marks the very words that the note "Which week is that?" of Odalys Marrack marks, so a click on them opens one of the two. Put both into one note, or mark for each only the words it is about.',
+  ]);
+  expect(await findings(plan(first, second.replace("72 696 240", "72 696 140")), plan())).toEqual([]);
+  expect(await findings(plan(first, marked("Piers Torrand", "Say who paints it.")), plan(first))).toEqual([]);
+  expect(await findings(plan(first, second), plan(first, second))).toEqual([]);
+});
+
 it("names new notes that carry no name where a library left it out, but not ao's own, nor one of a program nobody can tell, and not where the file's older ones have none either", async () => {
   const bare = (words: string, top: number, name = "fitz-A0"): string => note("", words, top, "20310504090000Z").replace(" /T ()", ` /NM (${name})`);
   const said = (n: string): string =>
