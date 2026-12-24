@@ -6,6 +6,7 @@ import { mainDocumentPart, partXml, type PartEdit } from "../opc/index.ts";
 import type { CellModel, WorkbookModel } from "../sml/index.ts";
 import { childElements, elementRange, localName, spliceXml, tagName } from "../xml/index.ts";
 import { spaceAttr, valueXml } from "./cells.ts";
+import { knownForm } from "./unworked.ts";
 
 /** A cell's new value, or null to remove its <v>. */
 export interface ValueWrite {
@@ -17,7 +18,7 @@ const START = /^<((?:[\w.-]+:)?)c\b([^>]*?)(\/?)>/u;
 const T_ATTR = /\s+t\s*=\s*("[^"]*"|'[^']*')/u;
 const FLAG = /\s+fullCalcOnLoad\s*=\s*("[^"]*"|'[^']*')/u;
 
-/** The <c> element with its value replaced: <v> after <f>, as CT_Cell orders them, and t as the value's kind needs. */
+/** The <c> element with its value replaced: <v> after <f>, as CT_Cell orders them, and t as the value's kind needs; a function that a program did not know and wrote in small letters by its own name. */
 export function rewriteCell(element: string, value: CellValue | null): string {
   const m = START.exec(element);
   if (m === null) throw new RangeError(`not a cell element: ${element.slice(0, 40)}`);
@@ -28,7 +29,7 @@ export function rewriteCell(element: string, value: CellValue | null): string {
   // The old value, as <v> or as an inline string's <is>: a cell holds one or the other.
   const v = new RegExp(`<${prefix}(v|is)\\b[^>]*?(?:/>|>[\\s\\S]*?</${prefix}\\1>)`, "u");
   const f = new RegExp(`<${prefix}f\\b[^>]*?(?:/>|>[\\s\\S]*?</${prefix}f>)`, "u");
-  const rest = body.replace(v, "");
+  const rest = body.replace(v, "").replace(f, knownForm);
   if (value === null) return rest === "" ? `<${tag}${attrs}/>` : `<${tag}${attrs}>${rest}</${tag}>`;
   const x = valueXml(value);
   const space = value.kind === "text" ? spaceAttr(value.s) : "";

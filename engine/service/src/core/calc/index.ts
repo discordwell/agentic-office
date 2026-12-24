@@ -10,4 +10,5 @@ export { recalculate, type BatchInput, type BatchRecalc } from "./recalc.ts";
 export { calcFlagEdit, rewriteCell, valueEdits, type ValueWrite } from "./splice.ts";
 export { childrenOf, inner, literalValue, Places, type CallNode } from "./sources.ts";
 export { staleWorkedOut, type Book, type StaleWorked } from "./stale.ts";
+export { knownForm, unknownIn } from "./unworked.ts";
 export { checkAtOpen, membersOf, trustCounts, trustMap, type TrustCheck } from "./trust.ts";

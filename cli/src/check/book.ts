@@ -1,9 +1,9 @@
 // A workbook as it is now against the workbook as it was: what the engine's check finds in the two files, the faults a
 // save looks for in what it wrote, looked for in what changed, and what the change left untrue in words.
 import { bookPlaces, untrueIn, type FileNames } from "@agentic-office/service/ao";
-import { untrueFindings, bookAlone, bookChange, bookWorked, faintFindings, newErrors, unreadXml, type BookRead, type Finding } from "@agentic-office/service/ao/check";
+import { untrueFindings, bookAlone, bookChange, bookWorked, faintFindings, newErrors, sheetsNow, unreadXml, type BookRead, type Finding } from "@agentic-office/service/ao/check";
 import { unvalued } from "@agentic-office/service/ao/xlsx";
-import { staleWorkedOut, type StaleWorked } from "@agentic-office/service/core/calc";
+import { keyOf, staleWorkedOut, unknownIn, type StaleWorked } from "@agentic-office/service/core/calc";
 import type { CellModel, WorkbookModel } from "@agentic-office/service/core/sml";
 import { formatA1 } from "@agentic-office/types";
 import { bookLeft, type Made } from "../xlsx/left-faults.ts";
@@ -15,6 +15,7 @@ import type { Limit } from "../limit.ts";
 import { bareCols } from "./book-bare-cols.ts";
 import { bareRows } from "./book-bare-rows.ts";
 import { bookCharts } from "./book-charts.ts";
+import { errorCauses } from "./book-error-cause.ts";
 import { chartTexts } from "./book-chart-texts.ts";
 import { circles } from "./book-circles.ts";
 import { cutAsBefore, cutSince } from "./book-cut.ts";
@@ -67,24 +68,39 @@ const SHARE = 3;
 const a1 = (c: { readonly row: number; readonly col: number }): string =>
   formatA1({ top: c.row, bottom: c.row, left: c.col, right: c.col }, null);
 
-/** The cells that show an error now and showed none, as a save's own checks read them. */
-const errorsNow = (was: WorkbookModel | null, now: BookRead): Made["errors"] =>
-  newErrors(was, now).filter(({ cell }) => !takesOneCell(cell)).map(({ sheet, cell, error }) => ({
+/** The cells that show an error now and showed none, as a save's own checks read them, but those that ao works out where the program that saved the file could not. */
+async function errorsNow(was: WorkbookModel | null, now: BookRead, worked: () => Promise<StaleWorked>): Promise<Made["errors"]> {
+  const all = newErrors(was, now).filter(({ cell }) => !takesOneCell(cell));
+  if (all.length === 0) return [];
+  const comes = new Set((await worked()).written.filter((w) => w.now.kind !== "error").map((w) => keyOf(w.at)));
+  const errors = all.filter(({ cell }) => !comes.has(keyOf(cell.at)));
+  const causeOf = errorCauses(was, now.model, errors.map((e) => e.cell));
+  return errors.map(({ sheet, cell, error }) => ({
     at: formatA1({ top: cell.at.row, bottom: cell.at.row, left: cell.at.col, right: cell.at.col }, sheet.name),
-    ...{ error, cause: null, said: `${sheet.name} ${cell.formula?.relative ?? a1(cell.at)}` },
+    ...{ error, cause: error === "#N/A" ? null : causeOf(cell), said: `${sheet.name} ${cell.formula?.relative ?? a1(cell.at)}` },
   }));
+}
+
+/** The workbook as it was, each sheet under the name it has now: one that was only renamed holds the same values. */
+function underNames(was: BookRead, now: BookRead): BookRead {
+  const names = new Map([...sheetsNow(was.model, now.model)].flatMap(([old, s]) => (old.name === s.name ? [] : [[old, s.name] as const])));
+  return names.size === 0 ? was : { ...was, model: { ...was.model, sheets: was.model.sheets.map((s) => ({ ...s, name: names.get(s) ?? s.name })) } };
+}
 
 export const workedOut = async (now: BookRead, was: BookRead | null, env: NodeJS.ProcessEnv, limit: Limit): Promise<StaleWorked> => {
   const ports = aoPorts(env, null, limit);
   try {
-    return await staleWorkedOut(now, was ?? now, ports.of("xlsx").calculator, Math.floor(limit.left() / SHARE));
+    return await staleWorkedOut(now, was === null ? now : underNames(was, now), ports.of("xlsx").calculator, Math.floor(limit.left() / SHARE));
   } finally {
     await ports.close();
   }
 };
 
-const holdsFormulas = (m: WorkbookModel): boolean =>
-  m.sheets.some((s) => s.cells.rowNumbers().some((r) => s.cells.row(r).some((c) => c.formula !== null)));
+const someFormula = (m: WorkbookModel, is: (stored: string) => boolean): boolean =>
+  m.sheets.some((s) => s.cells.rowNumbers().some((r) => s.cells.row(r).some((c) => c.formula !== null && is(c.formula.stored))));
+const holdsFormulas = (m: WorkbookModel): boolean => someFormula(m, () => true);
+/** Whether a formula calls a function that the program which saved the file did not know. */
+const holdsUnknown = (m: WorkbookModel): boolean => someFormula(m, (stored) => unknownIn(stored).length > 0);
 
 /** A place without the file of the folder that writes it: `the title of Costs's chart 1 (charts.md)`. */
 const plainAt = (f: Finding): Finding => ({ ...f, at: f.at.replace(/ \((?:book|charts|format|names)\.md\)/gu, "") });
@@ -113,14 +129,14 @@ export function bookParts(old: Uint8Array | null, bytes: Uint8Array, env: NodeJS
     async () =>
       sinceCopied(was, now, async (from) => {
         const look = lookFrom(from);
-        const made: Made = { edits: look.edits(), errors: errorsNow(from?.model ?? null, now), charts: [], texts: [] };
+        const made: Made = { edits: look.edits(), errors: await errorsNow(from?.model ?? null, now, worked), charts: [], texts: [] };
         const before = from?.model ?? { ...now.model, sheets: [] };
         const wrongForm = ofOddDates(look);
         const left = bookLeft({ before, after: now.model, made, states: [] }, [], WORKBOOK).filter((f) => !cutAsBefore(look, f) && !wrongForm(f));
         return [...runsFirst(now, columnsOnce(now.model, left).map(findingOf)), ...(await foundBy([chartTexts, bookCharts], look))];
       }),
     async () => {
-      const lost = unvalued(now.model).count > (was === null ? 0 : unvalued(was.model).count);
+      const lost = unvalued(now.model).count > (was === null ? 0 : unvalued(was.model).count) || holdsUnknown(now.model) || newErrors(was?.model ?? null, now).length > 0;
       if (!holdsFormulas(now.model) || (change().edits.length === 0 && !lost)) return [];
       const { notRun, written } = await worked();
       const cellOf = ({ at }: (typeof written)[number]): CellModel | undefined => now.model.sheets.find((s) => s.key === at.sheet)?.cells.get(at.row, at.col);

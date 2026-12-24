@@ -4,7 +4,8 @@
 // the change left its stored result as the version before it held it, and the engine agreed with that result then. One
 // with no stored result gets the one it had where nothing it reads changed since, which is Excel's own, and else the
 // engine's, where that agreed with the one it had. A result the change worked out again (Excel's own) stands, and so
-// does each the engine cannot be trusted with, with every formula that reads one.
+// does each the engine cannot be trusted with, with every formula that reads one. What the program that saved the
+// workbook could not work out is no result (unworked.ts).
 import type {
   CalcOutcome,
   Calculator,
@@ -21,6 +22,7 @@ import { bookFacts, formulaFacts, type BookFacts } from "./features.ts";
 import { mayBeStale, untouched } from "./may-be-stale.ts";
 import { evaluateBook, stores, type BookEvaluation } from "./readings.ts";
 import { valueEdits } from "./splice.ts";
+import { withoutUnworked } from "./unworked.ts";
 
 export interface Book {
   readonly doc: OpenDocument;
@@ -29,8 +31,8 @@ export interface Book {
 
 export interface StaleWorked {
   readonly edits: readonly PartEdit[];
-  /** Each formula cell given a value, with the value it stored before and this one. */
-  readonly written: readonly { readonly at: CellAt; readonly was: CellValue | null; readonly now: CellValue }[];
+  /** Each formula cell given a value, with the value it stored before and this one. `unworked`: that one was none of its own, as the program that saved it could not work it out. */
+  readonly written: readonly { readonly at: CellAt; readonly was: CellValue | null; readonly now: CellValue; readonly unworked: boolean }[];
   /** Why the engine gave nothing, when it did not run to the end. */
   readonly notRun: string | null;
 }
@@ -121,32 +123,31 @@ function spread(model: WorkbookModel, outcome: Ok, stale: Stale): void {
  * against, and neither is where the cells alone show that none can be stale.
  */
 export async function staleWorkedOut(
-  now: Book,
-  was: Book,
+  held: Book,
+  before: Book,
   calculator: Calculator,
   deadlineMs: number,
 ): Promise<StaleWorked> {
   const none = (notRun: string | null): StaleWorked => ({ edits: [], written: [], notRun });
+  const now = { ...held, model: withoutUnworked(held.model, before.model) };
+  const was = held.model === before.model ? now : { ...before, model: withoutUnworked(before.model, before.model) };
   if (!mayBeStale(now.model, was.model)) return none(null);
   const { outcome } = await evaluateBook(calculator, now.doc, now.model, deadlineMs);
   if (!outcome.ok) return none(outcome.detail);
-  const held: { before: BookEvaluation | null } = { before: null };
+  const first: { worked: BookEvaluation | null } = { worked: null };
   const agreed = async (old: CellModel): Promise<boolean> => {
-    held.before ??= await evaluateBook(calculator, was.doc, was.model, deadlineMs);
-    return stores(old, held.before);
+    first.worked ??= await evaluateBook(calculator, was.doc, was.model, deadlineMs);
+    return stores(old, first.worked);
   };
   const stale = await staleOf(now, was, outcome, agreed);
-  const before = held.before?.outcome;
-  if (before?.ok === false) return none(before.detail);
+  const then = first.worked?.outcome;
+  if (then?.ok === false) return none(then.detail);
   spread(now.model, outcome, stale);
-  const writes = [...stale.values()];
+  const stored = (c: CellModel): CellValue | null => held.model.sheets.find((s) => s.key === c.at.sheet)?.cells.get(c.at.row, c.at.col)?.cached ?? null;
+  const writes = [...stale.values()].map(({ cell, value }) => ({ cell, value: asCellValue(value), had: stored(cell) })).filter((w) => !sameValue(w.value, w.had));
   return {
-    edits: valueEdits(
-      now.doc,
-      now.model,
-      writes.map((w) => ({ cell: w.cell, value: asCellValue(w.value) })),
-    ),
-    written: writes.map((w) => ({ at: w.cell.at, was: w.cell.cached, now: asCellValue(w.value) })),
+    edits: valueEdits(now.doc, now.model, writes),
+    written: writes.map((w) => ({ at: w.cell.at, was: w.had, now: w.value, unworked: w.had !== null && w.cell.cached === null })),
     notRun: null,
   };
 }

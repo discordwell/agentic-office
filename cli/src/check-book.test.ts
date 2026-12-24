@@ -300,7 +300,7 @@ describe("ao check on a workbook against the workbook as it was", () => {
     const said = await findings(book(firing(true), keepers("Bo Marsh", "Cy Hale")), book(firing(false), keepers("Ada Quill", "Bo Marsh", "Cy Hale")));
     expect(said).toEqual([
       '- sheet "Kiln log 2", B7: shows #N/A in place of a value, as the change took the row it looks up out of sheet "Keepers". No row of that name stayed for 2 in A7 ("2 | Ada Quill"): have the formula show words there, as =IFNA(…, "not on the list").',
-      '- sheet "Kiln log 2", D2: shows #DIV/0! in place of a value. Mend the formula of D2, `=B2/C2`.',
+      '- sheet "Kiln log 2", D2: shows #DIV/0! in place of a value, as \'Kiln log 2\'!C2 is empty. Fill \'Kiln log 2\'!C2, or mend the formula of D2, `=B2/C2`.',
       '- sheet "Kiln log 2", E2: shows ###, not its value. Width 10 shows it (it is 4): set that width on E.',
       '- sheet "Kiln log 2", A3: shows its text cut off by the next cell. Width 27 shows it whole (it is 11): set that width on A, or wrap it.',
       '- sheet "Kiln log 2", chart 1 "Cones": it is drawn over 8 filled cells in A1:C3, its own figures among them. Move it clear of them: at G1 nothing stands.',

@@ -39,6 +39,7 @@ import {
   type SheetEdit,
   type StateStands,
 } from "@agentic-office/service/ao/xlsx";
+import { knownForm, unknownIn } from "@agentic-office/service/core/calc";
 import { cellNeed, isFilled, narrowColumns, standInOf, type StandIn } from "@agentic-office/service/core/regions";
 import { formatA1, parseA1 } from "@agentic-office/types";
 import type { CellModel, SheetModel, WorkbookModel } from "@agentic-office/service/core/sml";
@@ -82,12 +83,16 @@ const widthOf = (sheet: SheetModel, col: number): number => sheet.cols.get(col)?
 /** Whether what needs `need` is wider than a width whatever the face, where `by` stands in for its own. */
 const surely = (by: StandIn | null, need: number, width: number): boolean => by === null || (by.known && need >= width * CLEAR);
 
-/** Why a cell shows an error, ", as Sheet1!E2 is empty", and that cell to fill; its cause's words where it is another. */
+const LONG = 40;
+const cutText = (t: string): string => (t.length > LONG ? `${t.slice(0, LONG - 1).trimEnd()}…` : t);
+
+/** Why a cell shows an error, ", as Sheet1!E2 is empty" or holds a text, and that cell to fill; its cause's words where it is another. */
 function whyError(model: WorkbookModel, cause: string): { readonly why: string; readonly fill: string } {
   const p = parseA1(cause);
   const sheet = p.ok ? model.sheets.find((s) => s.name === p.sheet) : undefined;
-  if (p.ok && sheet !== undefined && !isFilled(sheet.cells.get(p.range.top, p.range.left)))
-    return { why: `, as ${cause} is empty`, fill: `fill ${cause}, or ` };
+  const cell = sheet === undefined || !p.ok ? undefined : sheet.cells.get(p.range.top, p.range.left);
+  if (sheet !== undefined && !isFilled(cell)) return { why: `, as ${cause} is empty`, fill: `fill ${cause}, or ` };
+  if (cell?.formula === null && cell.input.kind === "text") return { why: `, as ${cause} holds "${cutText(cell.input.s)}", which is no number`, fill: `write a number in ${cause}, or ` };
   return { why: cause === "" ? "" : `: ${cause}`, fill: "" };
 }
 
@@ -102,6 +107,13 @@ const LOOKS: Readonly<Record<string, Look>> = {
     // An error typed as a value, as a script writes one that it read, has no formula to mend.
     const typed = cells.every((c) => c.formula === null && c.role === "own");
     const formula = `mend the formula of ${reckoned === undefined ? (ats[0] ?? "") : `${a1(reckoned.at)}, \`=${reckoned.formula?.stored ?? ""}\``}`;
+    const unknown = first.cached.e === "#NAME?" ? cells.flatMap((c) => (c.formula === null ? [] : unknownIn(c.formula.stored))) : [];
+    if (unknown.length > 0 && reckoned?.formula != null)
+      return {
+        ...{ at: `sheet "${sheet.name}", ${some(ats)}`, rank: 1, cells: ats },
+        seen: `${ats.length === 1 ? "shows" : "show"} #NAME? in place of a value, as the program that saved the file does not know ${some([...new Set(unknown)])}`,
+        fix: upper(`${where.sheet(sheet.name)}write \`=${knownForm(reckoned.formula.stored)}\` in ${a1(reckoned.at)} again after its last save by LibreOffice, or a formula with functions that LibreOffice knows`),
+      };
     const mend = typed ? `write in ${ats[0] ?? ""} what it is to show, or empty it` : formula;
     return {
       at: `sheet "${sheet.name}", ${some(ats)}`,

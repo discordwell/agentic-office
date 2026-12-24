@@ -110,6 +110,8 @@ export interface Worked {
   readonly at: CellAt;
   readonly was: CellValue | null;
   readonly now: CellValue;
+  /** The value it stored was none of its own: the program that saved the file could not work it out. */
+  readonly unworked?: boolean;
 }
 
 /** Whether a formula may well give an empty text, as `=IF(A2="","",B2*C2)` does. */
@@ -229,10 +231,17 @@ export function staleFindings(was: WorkbookModel | null, now: WorkbookModel, wor
   const cause = worked.some((w) => lost(cellOf(w)));
   const ofIt = (w: Worked): boolean => cause && w.now.kind === "error" && w.now.e === "#REF!" && cellOf(w)?.formula?.stored.includes("#REF!") !== true;
   const errors = worked.filter((w) => w.now.kind === "error" && w.was?.kind !== "error" && !isGap(cellOf(w), w.now.e) && !stood(w) && !ofIt(w));
-  const stale = worked.filter((w) => w.was !== null && w.now.kind !== "error" && !isCrumb(w));
+  const from = oldSheets(was, now);
+  const others = worked.filter((w) => w.was !== null && w.now.kind !== "error" && !isCrumb(w));
+  const stale = others.filter((w) => w.unworked !== true);
+  const heldBefore = (w: Worked): CellValue | null => {
+    const s = sheetOf(w);
+    return (s === undefined ? null : from.get(s)?.cells.get(w.at.row, w.at.col)?.cached) ?? null;
+  };
+  const undone = others.filter((w) => w.unworked === true && JSON.stringify(heldBefore(w)) !== JSON.stringify(w.was));
   const [bad] = errors;
   const [old] = stale;
-  const from = oldSheets(was, now);
+  const [first] = undone;
   const asBefore = errors.every((w) => {
     const s = sheetOf(w);
     const [then, c] = [s === undefined ? null : from.get(s)?.cells.get(w.at.row, w.at.col)?.formula, cellOf(w)?.formula];
@@ -251,6 +260,13 @@ export function staleFindings(was: WorkbookModel | null, now: WorkbookModel, wor
         ...{ key: "stale values", at: some(stale.map(place)), rank: 1 as const },
         seen: `${place(old)} shows "${shows(old.was, cellOf(old), now)}" and comes to "${shows(old.now, cellOf(old), now)}"${stale.length > 1 ? `; ${stale.length - 1} more hold a value from before the change too` : ", since what it reads changed"}`,
         fix: "Run ao check on it with --values, which works them out and stores them",
+      },
+    ]),
+    ...(first === undefined || first.was === null ? [] : [
+      {
+        ...{ key: "not worked out", at: some(undone.map(place)), rank: 1 as const },
+        seen: `${place(first)} shows "${shows(first.was, cellOf(first), now)}" and comes to "${shows(first.now, cellOf(first), now)}", as the program that saved the file could not work it out${undone.length > 1 ? `; ${undone.length - 1} more as well` : ""}`,
+        fix: `${undone.length === 1 ? "The formula is" : "The formulas are"} right: run ao check on the file with --values after its last save by LibreOffice, and it stores ${undone.length === 1 ? "its value" : "their values"}`,
       },
     ]),
   ];

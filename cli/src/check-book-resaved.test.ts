@@ -1,6 +1,6 @@
 // ao check on a workbook that a program saved again: a table whose style it dropped, and LibreOffice's words for an
-// error typed where a formula or a value was, and cells in a serif it put in; and nothing of a table that never had a style or whose rows the change
-// filled itself, or of a list of such words.
+// error typed where a formula or a value was, cells in a serif it put in, and errors where it could not work a formula
+// out; and nothing of a table that never had a style or whose rows the change filled itself, or of a list of such words.
 import { readFileSync, writeFileSync } from "node:fs";
 import { afterEach, expect, it } from "vitest";
 import { XSheet } from "@agentic-office/bench/generator/xlsx";
@@ -186,4 +186,56 @@ it("says nothing of widths that are the sheet's own default, or are its default 
   ]);
   const asDefault = sheet(`<sheetFormatPr defaultColWidth="14.7109375" defaultRowHeight="15"/><cols>${wide}</cols>`, "");
   expect(await findings(asDefault, sheet(`<cols>${wide}<col min="2" max="16384" width="14.7"/></cols>`, ""))).toEqual([]);
+});
+
+/** Sheet "Fares": a route's fare looked up by a function that LibreOffice 24.2 does not know, twice that, and a fare in words of a form of its own. */
+function fares({ saved = false, by = '_xlfn.XLOOKUP("Slip",A2:A4,B2:B4)' }: { readonly saved?: boolean; readonly by?: string } = {}): string {
+  const s = new XSheet("Fares");
+  s.cols.push({ min: 1, max: 4, width: 14 });
+  s.line(1, 1, ["Route", "Fare", "What", "Comes to"].map((v) => ({ v })));
+  s.line(2, 1, [{ v: "Slip" }, { v: 40 }, { v: "Slip" }, { f: by, v: 40 }]);
+  s.line(3, 1, [{ v: "Quay" }, { v: 55 }, { v: "Both ways" }, { f: "D2*2", v: 80 }]);
+  s.line(4, 1, [{ v: "Weir" }, { v: 70 }, { v: "In words" }, { f: 'TEXT(B4,"[$-809]0.0")', v: "70.0" }]);
+  const file = bookFile("Fares.xlsx", [s]);
+  const wrong = (xml: string, at: string, error: string): string => xml.replace(new RegExp(`<c r="${at}"([^>]*?)(?: t="str")?>(<f>.*?</f>)<v>[^<]*</v></c>`, "u"), `<c r="${at}"$1 t="e">$2<v>${error}</v></c>`);
+  const anew = (xml: string): string => wrong(wrong(wrong(xml, "D2", "#NAME?"), "D3", "#NAME?"), "D4", "#VALUE!").replace(/(?<=_xlfn\.)[A-Z]+/gu, (name) => name.toLowerCase());
+  if (saved) writeFileSync(file, editedPart(new Uint8Array(readFileSync(file)), "xl/worksheets/sheet1.xml", anew));
+  return file;
+}
+
+it("knows an error that the program which saved the file left where it could not work a formula out, and stores what it comes to", async () => {
+  const now = fares({ saved: true });
+  const line =
+    '- Fares!D2, Fares!D3 and Fares!D4: Fares!D2 shows "#NAME?" and comes to "40", as the program that saved the file could not work it out; 2 more as well. The formulas are right: run ao check on the file with --values after its last save by LibreOffice, and it stores their values.';
+  expect(await findings(now, fares())).toEqual([line]);
+  const { text } = await runAo(["check", now, "--against", fares(), "--values"], { PATH: "" });
+  expect(text).toContain("Stored the values of 3 formulas");
+  expect(text).toContain("nothing to mend found");
+  let sheet = "";
+  editedPart(new Uint8Array(readFileSync(now)), "xl/worksheets/sheet1.xml", (xml) => (sheet = xml));
+  expect(sheet).toMatch(/<f>_xlfn\.XLOOKUP\([^<]*<\/f><v>40<\/v>/u);
+  expect(sheet).toMatch(/<f>D2\*2<\/f><v>80<\/v>/u);
+});
+
+it("names the function that the program did not know, where ao does not work the formula out either", async () => {
+  const by = "_xlfn.STOCKHISTORY(A2,45000)";
+  expect((await findings(fares({ saved: true, by }), fares())).join("\n")).toContain(
+    '- sheet "Fares", D2, D3: show #NAME? in place of a value, as the program that saved the file does not know STOCKHISTORY. Write `=_xlfn.STOCKHISTORY(A2,45000)` in D2 again after its last save by LibreOffice, or a formula with functions that LibreOffice knows.',
+  );
+});
+
+it("names what brings an error into the formulas that read it, where a figure was typed over with a word", async () => {
+  const old = new XSheet("Tolls");
+  const now = new XSheet("Tolls");
+  for (const [s, toll] of [[old, 12], [now, "to ask"]] as const) {
+    s.cols.push({ min: 1, max: 3, width: 14 });
+    s.line(1, 1, ["Bridge", "Toll", "Both ways"].map((v) => ({ v })));
+    s.line(2, 1, [{ v: "Upper" }, { v: toll }, { f: "B2*2", v: 24 }]);
+    s.line(3, 1, [{ v: "Lower" }, { v: 15 }, { f: "C2+B3*2", v: 54 }]);
+  }
+  const file = bookFile("Tolls.xlsx", [now]);
+  writeFileSync(file, editedPart(new Uint8Array(readFileSync(file)), "xl/worksheets/sheet1.xml", (xml) => xml.replace(/<c r="(C[23])"([^>]*)>(<f>.*?<\/f>)<v>[^<]*<\/v>/gu, '<c r="$1"$2 t="e">$3<v>#VALUE!</v>')));
+  expect(await findings(file, bookFile("Tolls.xlsx", [old]))).toEqual([
+    '- sheet "Tolls", C2, C3: show #VALUE! in place of a value, as Tolls!B2 holds "to ask", which is no number. Write a number in Tolls!B2, or mend the formula of C2, `=B2*2`.',
+  ]);
 });
