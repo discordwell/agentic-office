@@ -125,7 +125,8 @@ export function chars(l: WrappedPdfiumModule, page: number): CharsAnswer {
     for (let i = 0; i < l.FPDFText_CountChars(text); i++) {
       const { rect, origin, at } = placed(l, text, i, box, map);
       const code = l.FPDFText_GetUnicode(text, i);
-      const ch = String.fromCodePoint(code);
+      // A typeface whose tables name a letter by its code in the file alone gives numbers that are no letter, told as one that has none.
+      const ch = code >= 0 && code <= 0x10ffff ? String.fromCodePoint(code) : "\0";
       const obj = l.FPDFText_GetTextObject(text, i);
       const info = obj === 0 ? undefined : objects.get(obj);
       // A blank PDFium generates names the object beside it and has a setting of its own.

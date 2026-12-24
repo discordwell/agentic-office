@@ -6,6 +6,7 @@ import { runAo } from "./cli.ts";
 import { drawnPdf, words } from "./testing/drawn-pdf.ts";
 import { removeCopies, written } from "./testing/files.ts";
 import { textPdf } from "./testing/page-files.ts";
+import { stream } from "./testing/pdf-bytes.ts";
 
 afterEach(removeCopies);
 
@@ -30,6 +31,22 @@ describe("ao check on a PDF with no older one", () => {
   it("reads on past a drawing that the file names and does not hold", async () => {
     const page = { lines: ["The mooring is free from 4 May 2027."], draw: "q /Fm1 Do Q", resources: " /XObject << /Fm1 6 0 R >>" };
     const { text } = await runAo(["check", written("Mere survey.pdf", textPdf([page], "", ["<< /Type /XObject /Sub#74ype /Form /BBox [0 0 9 9] >>"]))], { PATH: "" });
+    expect(text).toBe("Mere survey.pdf: nothing to mend found.");
+  });
+
+  it("reads a page with letters whose typeface names them by numbers that are none", async () => {
+    // Letters of one to four bytes, as UTF-8 writes them, the one drawn of four.
+    const table = (type: number, map: string): string =>
+      `/CIDInit /ProcSet findresource begin 12 dict begin begincmap /CMapName /Mere def /CMapType ${type} def\n4 begincodespacerange <00> <7F> <C080> <DFBF> <E08080> <EFBFBF> <F0808080> <F7BFBFBF> endcodespacerange\n${map}\nendcmap end end`;
+    const face = [
+      "<< /Type /Font /Sub#74ype /Type0 /BaseFont /Quoit /Encoding 7 0 R /DescendantFonts [8 0 R] /ToUnicode 9 0 R >>",
+      stream("/Type /CMap /CMapName /Mere", table(1, "1 begincidchar <F0A8A780> 34 endcidchar")),
+      "<< /Type /Font /Sub#74ype /CIDFontType2 /BaseFont /Quoit /CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> /DW 500 >>",
+      stream("", table(2, "1 beginbfchar <F0A8A780> <D862DDC0> endbfchar")),
+      stream("/Type /XObject /Sub#74ype /Form /BBox [0 0 612 792] /Resources << /Font << /U 6 0 R >> >>", "BT /U 12 Tf 72 500 Td <F0A8A780F0A8A780> Tj ET"),
+    ];
+    const page = { lines: ["The mooring is free from 4 May 2027."], draw: "/Mark Do", resources: " /XObject << /Mark 10 0 R >>" };
+    const { text } = await runAo(["check", written("Mere survey.pdf", textPdf([page], "", face))], { PATH: "" });
     expect(text).toBe("Mere survey.pdf: nothing to mend found.");
   });
 
