@@ -179,6 +179,8 @@ export function openPackage(
   const types = parseContentTypes(typesXml.xml.tokens);
   if (!types.ok) return refuse("xml_malformed", `${CONTENT_TYPES_PART}: ${types.detail}`);
   const slots: Slot[] = [];
+  /** The parts that are no XML though their type or name says so, each with why. */
+  const unread = new Map<PartName, PackageRefusal>();
   for (const [k, entry] of entries.entries()) {
     const name = partNameOf(entry.name);
     const contentType = k === typesAt || entry.folder ? null : contentTypeOf(types.types, name);
@@ -189,9 +191,11 @@ export function openPackage(
     }
     let xml: LazyXml | null = k === typesAt ? typesXml.xml : null;
     if (k !== typesAt && !entry.folder && isXmlPart(name, contentType)) {
-      const r = decodeEntry(entry, name, limits, meter, decodePart);
-      if (!r.ok) return r;
-      xml = r.xml;
+      const bytes = entryBytes(entry, limits, meter);
+      if (!bytes.ok) return bytes;
+      const r = decodePart(name, bytes.bytes, meter);
+      if (r.ok) xml = r.xml;
+      else unread.set(name, r.refusal);
     } else if (k !== typesAt) {
       const r = entryBytes(entry, limits, meter);
       if (!r.ok) return r;
@@ -199,7 +203,9 @@ export function openPackage(
     slots.push({ part: { name, contentType, xml }, entry, data: null });
   }
   const { comment, trailing } = zip.archive;
-  return assemble(slots, types.types, { comment, trailing, limits }, accept, meter);
+  const made = assemble(slots, types.types, { comment, trailing, limits }, accept, meter);
+  for (const [name, refusal] of unread) if (!made.ok || !isStray(model(made.doc).relationships, name)) return { ok: false, refusal };
+  return made;
 }
 
 function tokenized(s: Slot, meter: WorkMeter): XmlRead {
@@ -235,6 +241,10 @@ function readRelationships(
   }
   return relationships;
 }
+
+/** Whether nothing in the package leads to this part, so that no program reads it: it is kept as the bytes it is. */
+const isStray = (relationships: ReadonlyMap<string, readonly Relationship[]>, name: PartName): boolean =>
+  relationshipsSource(name) === undefined && ![...relationships.values()].flat().some((r) => r.part !== null && partKey(r.part) === partKey(name));
 
 /** A deck's slots, each XML part read under Office's prefixes whatever program wrote it; its own bytes stay beside. */
 const inOfficeNames = (slots: readonly Slot[], meter: WorkMeter): readonly Slot[] =>
@@ -282,11 +292,13 @@ export function assemble(
     return refuse("strict_presentation", `the deck ${main.part.name} is Strict`);
   const read = tokenized(main, meter);
   if (!read.ok) return read;
-  const slots = kind === "presentation" ? inOfficeNames(given, meter) : given;
+  const slots = [...(kind === "presentation" ? inOfficeNames(given, meter) : given)];
   if (TOKENIZED_AT_OPEN.has(kind))
-    for (const s of slots) {
+    for (const [k, s] of slots.entries()) {
       const r = s.part.xml === null ? null : s.part.xml.tokenize(meter);
-      if (r?.ok === false) return r;
+      if (r?.ok !== false) continue;
+      if (!isStray(relationships, s.part.name)) return r;
+      slots[k] = { ...s, part: { ...s.part, xml: null } };
     }
   const m: PackageModel = {
     ...container,

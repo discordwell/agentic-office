@@ -322,6 +322,19 @@ describe("the package layer", () => {
     },
   );
 
+  test.each([
+    ["words before its root", strToU8(`======= ./a.xml =======\n${DOC}`)],
+    ["bytes that are no text", Uint8Array.from([0, 5, 0x16, 7, 0xff, 0xfe, 0, 2])],
+    ["a document type declaration", strToU8(`<!DOCTYPE a><a/>`)],
+  ])("a part that nothing leads to and that holds %s is carried through a save as it is", (_, bytes) => {
+    const r = openPackage(docx({ "left.xml": bytes }), DEFAULT_LIMITS);
+    if (!r.ok) throw new Error(r.refusal.detail);
+    const again = openPackage(savePackage(r.doc), DEFAULT_LIMITS);
+    expect(again.ok && partBytes(again.doc, "/left.xml" as PartName)).toEqual({ ok: true, bytes });
+    expect(openPackage(docx({ "word/styles.xml": bytes }), DEFAULT_LIMITS).ok).toBe(false);
+    expect(openPackage(docx({ "word/_rels/left.xml.rels": bytes }), DEFAULT_LIMITS).ok).toBe(false);
+  });
+
   test.each([-1, 1])("an entry that inflates to another size than it declares, by %i, is refused as a malformed archive", (by) => {
     const bytes = docx();
     const v = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
