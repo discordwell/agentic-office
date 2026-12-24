@@ -15,11 +15,11 @@ export const unopened = (program: string, why: string): Finding => ({
   rank: 0,
 });
 
-/** A Word file whose text ao cannot read: XML that does not read, as with a prefix that nothing declares, Word does not open. */
+/** A Word file whose text ao cannot read: XML that does not read, as with a prefix that nothing declares, Word does not open. Of all else that ao does not read, nobody has seen what Word does. */
 export const unopenedWord = ({ reason, detail }: PackageRefusal): Finding =>
-  reason === "xml_malformed" && detail.startsWith("/word/") ? { key: "does not open", at: "the file", seen: `Word does not open this file as it is: ${detail}`, fix: "Mend its XML there", rank: 0 } : unopened("Word", detail);
+  reason === "xml_malformed" && detail.startsWith("/word/") ? { key: "does not open", at: "the file", seen: `Word does not open this file as it is: ${detail}`, fix: "Mend its XML there", rank: 0 } : unread("Word", detail);
 
-/** A workbook or a deck that ao cannot read, with why; whether its own program opens it nobody has seen. */
+/** A file that ao cannot read, with why; whether its own program opens it nobody has seen. */
 export const unread = (program: string, why: string): Finding => ({
   key: "not read",
   at: "the file",
