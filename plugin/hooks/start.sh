@@ -60,7 +60,7 @@ fi
 # turn that was broken off nothing is looked at.
 [ -e "$copies/ended" ] || rm -f "$copies/rest" "$copies/cut"
 most=80
-if [ -e "$copies/cut" ] && mv -f "$copies/cut" "$copies/rest"; then most=25 && after; fi
+if [ -e "$copies/cut" ] && mv -f "$copies/cut" "$copies/rest"; then most=30 && after; fi
 [ ! -e "$copies/look/waited" ] || most=0
 n=0
 while [ -e "$copies/rest" ] && [ "$n" -lt "$most" ]; do sleep 0.1; n=$((n + 1)); done

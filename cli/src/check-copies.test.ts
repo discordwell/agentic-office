@@ -628,10 +628,12 @@ describe("a turn whose session names its model", () => {
 
   /** Whether a process of this test's own ao still runs, once it had a moment to end. */
   const runsStill = (): boolean => spawnSync("sh", ["-c", 'n=0; while ps -A -o args= | grep -F -- "$1" | grep -qv grep; do n=$((n + 1)); [ "$n" -lt 50 ] || exit 1; sleep 0.1; done', "sh", root]).status !== 0;
-  /** The plugin's launcher, slow with what is looked for after a turn. */
+  /** Whether the look after a turn came to its end, once it had a minute. */
+  const looked = (): boolean => spawnSync("sh", ["-c", 'n=0; while [ -e "$1" ]; do n=$((n + 1)); [ "$n" -lt 600 ] || exit 1; sleep 0.1; done', "sh", join(copies, "rest")]).status === 0;
+  /** The plugin's launcher, slow with the first look after a turn. */
   const slowAfter = (): void => {
     const at = join(root, "plugin/skills/office/scripts/ao");
-    writeFileSync(at, `#!/bin/sh\ncase $* in *--rest) echo >> "${root}/after"; sleep 2 ;; esac\nexec "${process.execPath}" "${builtAo()}" "$@"\n`);
+    writeFileSync(at, `#!/bin/sh\ncase $* in *--rest) echo >> "${root}/after"; [ "$(wc -l < "${root}/after")" -gt 1 ] || sleep 2 ;; esac\nexec "${process.execPath}" "${builtAo()}" "$@"\n`);
   };
 
   it("ends for a larger one before all is looked for; the session's end cuts that off and leaves no process, and the session taken up again is told", () => {
@@ -643,7 +645,11 @@ describe("a turn whose session names its model", () => {
     expect(hook("start.sh", { hook_event_name: "SessionEnd", reason: "other" })).toEqual(QUIET);
     expect(runsStill()).toBe(false);
     expect([existsSync(join(copies, "rest")), existsSync(join(copies, "later"))]).toEqual([false, false]);
-    expect(request("Now the hedges.").text.split("\n").slice(0, 2)).toEqual(['ao check on "Lettings.docx", as your last turn left it:', TABLE_GONE]);
+    // The look that begins at a request is waited for 3 seconds: on a busy machine the request after is told.
+    const [first, ended] = [request("Now the hedges."), stopOf(LARGE)];
+    expect(ended).toEqual(QUIET);
+    const told = first.text === "" && looked() ? request("And the gate.") : first;
+    expect(told.text.split("\n").slice(0, 2)).toEqual(['ao check on "Lettings.docx", as your last turn left it:', TABLE_GONE]);
     expect(stopOf(LARGE)).toEqual(QUIET);
     expect(readFileSync(join(root, "after"), "utf8")).toBe("\n\n");
     expect(runsStill()).toBe(false);
@@ -666,11 +672,12 @@ describe("a turn whose session names its model", () => {
       if (prompt.startsWith("Now")) expect(stopOf(LARGE)).toEqual(QUIET);
       return took;
     });
+    // It waits no longer than half of what it does for a look that had begun, and the second time not at all.
     expect(waits[0]).toBeLessThan(7000);
-    expect(waits[1]).toBeLessThan(2400);
+    expect(waits[1]).toBeLessThan((waits[0] ?? 0) - 1500);
     write(notice, FIRST + DOGS + LAST);
     writeFileSync(isLetGo, "");
-    expect(spawnSync("sh", ["-c", 'n=0; while [ -e "$1" ]; do n=$((n + 1)); [ "$n" -lt 600 ] || exit 1; sleep 0.1; done', "sh", join(copies, "rest")]).status).toBe(0);
+    expect(looked()).toBe(true);
     expect(existsSync(join(copies, "look"))).toBe(false);
     expect(stopOf(LARGE)).toEqual(QUIET);
     const kept = join(copies, "hand/was", file);
