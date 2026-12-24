@@ -145,7 +145,7 @@ function sheetThings({ doc, model }: BookRead, s: SheetModel, home: string): Thi
     ...(s.protected ? [thing("protection", "", "", "")] : []),
     ...printing(s, model).map((words) => ({ ...thing("print setting", words, words, ""), any: true })),
     ...marks(doc, s).map(({ kind, words }) => thing(kind, words, words, "")),
-    ...([...s.cols.values()].filter((c) => c.size !== null && Math.abs(c.size - s.defaultWidth) > OWN).length >= WIDE ? [thing("widths", "", "", "")] : []),
+    ...([...s.cols.values()].filter((c) => !c.hidden && c.size !== null && Math.abs(c.size - s.defaultWidth) > OWN).length >= WIDE ? [thing("widths", "", "", "")] : []),
   ];
 }
 
