@@ -189,7 +189,7 @@ function cidWidths(doc: ObjectDoc, w: PdfValue | null): Map<number, number> {
       const last = numOf(next);
       const n = numOf(items[i + 2]);
       if (last !== null && n !== null)
-        for (let c = first; c <= last && c - first < 65536; c++) out.set(c, n);
+        for (let k = 0; k < 65536 && first + k <= last; k++) out.set(first + k, n);
       i += 3;
     }
   }

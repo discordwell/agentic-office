@@ -112,4 +112,14 @@ describe("a /DR font", () => {
     expect(font?.width("A".charCodeAt(0))).toBe(667);
     expect(drawFont(doc, "Nope")).toBeNull();
   });
+
+  test("of two bytes a letter reads its widths, however large the numbers of its runs", async () => {
+    const font = formObjects("Ada").map((o) => ({ ...o, body: o.body.replace(/\/Helv \d+ 0 R/u, "/Helv 20 0 R") }));
+    const composite = [
+      { num: 20, body: "<< /Type /Font /Sub#74ype /Type0 /BaseFont /Punt /Encoding /Identity-H /DescendantFonts [21 0 R] >>" },
+      { num: 21, body: "<< /Type /Font /Sub#74ype /CIDFontType2 /BaseFont /Punt /DW 500 /W [3 5 640 9007199254740992 9007199254740992 700] >>" },
+    ];
+    const read = drawFont(await open(buildPdf([...font, ...composite], "/Root 1 0 R")), "Helv");
+    expect([4, 6].map((code) => read?.width(code))).toEqual([640, 500]);
+  });
 });
