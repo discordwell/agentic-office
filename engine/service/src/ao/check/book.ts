@@ -19,7 +19,7 @@ import { settingsLeft } from "./book-settings.ts";
 import { shiftedIn, stuckFormulas, type Sheets } from "./book-shifted.ts";
 import { rebuiltFindings } from "./book-rebuilt.ts";
 import { recastIn } from "./book-recast.ts";
-import { bookHolding, sheetsNow, textOf, type BookRead } from "./book-things.ts";
+import { asWide, bookHolding, sheetsNow, textOf, type BookRead } from "./book-things.ts";
 import { cellFindings, staleFindings, valueless, type Worked } from "./book-values.ts";
 import { chartFindings } from "./charts-drawn.ts";
 import { leadsNowhere, type Homes } from "./leads-nowhere.ts";
@@ -72,7 +72,8 @@ function gone(was: BookRead, now: BookRead, still: ReadonlyMap<SheetModel, Sheet
   const homes = new Set([...still.keys()].map((s) => `sheet "${s.name}"`));
   const lost = goneFrom(bookHolding(was), bookHolding(now, (s) => oldName.get(s) ?? s.name));
   const made = new Set(madeNotes(lost, now, still));
-  const left = lost.filter((t) => !made.has(t) && (homes.has(t.home) || !t.home.startsWith('sheet "')));
+  const wide = new Set([...still].flatMap(([s, to]) => (asWide(s, to) ? [`sheet "${s.name}"`] : [])));
+  const left = lost.filter((t) => !made.has(t) && !(t.kind === "widths" && wide.has(t.home)) && (homes.has(t.home) || !t.home.startsWith('sheet "')));
   return [...goneSaid([...sheetsGone(was, now, still), ...left], joined), ...notesSaid([...made])];
 }
 

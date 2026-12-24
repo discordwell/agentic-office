@@ -75,6 +75,11 @@ const linkTo = (l: Hyperlink): string => l.target.replace(/^#/u, "").replace(/\/
 const WIDE = 3;
 /** The characters by which a column's width is its own, and not the sheet's default as another program writes it. */
 const OWN = 0.1;
+const ownWidths = (s: SheetModel): (readonly [col: number, width: number])[] =>
+  [...s.cols].flatMap(([col, c]) => (c.hidden || c.size === null || Math.abs(c.size - s.defaultWidth) <= OWN ? [] : [[col, c.size] as const]));
+/** Whether each column is as wide as it was, though the file may state it as the sheet's default now, as LibreOffice does. */
+export const asWide = (was: SheetModel, now: SheetModel): boolean =>
+  ownWidths(was).every(([col, width]) => Math.abs((now.cols.get(col)?.size ?? now.defaultWidth) - width) <= OWN);
 
 /** How somebody set the sheet to print. */
 function printing(s: SheetModel, model: WorkbookModel): string[] {
@@ -145,7 +150,7 @@ function sheetThings({ doc, model }: BookRead, s: SheetModel, home: string): Thi
     ...(s.protected ? [thing("protection", "", "", "")] : []),
     ...printing(s, model).map((words) => ({ ...thing("print setting", words, words, ""), any: true })),
     ...marks(doc, s).map(({ kind, words }) => thing(kind, words, words, "")),
-    ...([...s.cols.values()].filter((c) => !c.hidden && c.size !== null && Math.abs(c.size - s.defaultWidth) > OWN).length >= WIDE ? [thing("widths", "", "", "")] : []),
+    ...(ownWidths(s).length >= WIDE ? [thing("widths", "", "", "")] : []),
   ];
 }
 

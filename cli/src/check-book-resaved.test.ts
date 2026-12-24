@@ -172,7 +172,7 @@ it("asks for the person's name on such a note that LibreOffice signed for nobody
   expect(await findings(answered("note", "Unknown Author"), answered("both"))).toEqual([expect.stringContaining("is a plain note now")]);
 });
 
-it("says nothing of widths that are the sheet's own default or of columns hidden, or of a drop-down list on no cell, once a program leaves them out", async () => {
+it("says nothing of widths that are the sheet's own default, or are its default now, or of columns hidden, or of a drop-down list on no cell, once a program leaves them out", async () => {
   const X14 = "http://schemas.microsoft.com/office/spreadsheetml/2009/9/main";
   const sheet = (cols: string, list: string): string =>
     written("Punts.xlsx", bookBytes({ sheets: [{ name: "Punts", body: `${cols}<sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>Quince</t></is></c></row></sheetData>${list}` }] }));
@@ -184,4 +184,6 @@ it("says nothing of widths that are the sheet's own default or of columns hidden
   expect(await findings(left, sheet(`<cols>${wide}<col min="2" max="4" width="14.7" customWidth="1"/></cols>`, listOn("B2:B9")))).toEqual([
     '- sheet "Punts": the drop-down list on B2:B9 and the column widths are gone.',
   ]);
+  const asDefault = sheet(`<sheetFormatPr defaultColWidth="14.7109375" defaultRowHeight="15"/><cols>${wide}</cols>`, "");
+  expect(await findings(asDefault, sheet(`<cols>${wide}<col min="2" max="16384" width="14.7"/></cols>`, ""))).toEqual([]);
 });
