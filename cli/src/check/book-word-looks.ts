@@ -83,12 +83,15 @@ export function wordLooks({ was, now }: BookLook): Finding[] {
   const olds = cellsIn(was.model).filter(([, c]) => c.rich && words(c) !== "");
   if (olds.length === 0) return [];
   const wanted = new Set(olds.map(([, c]) => words(c)));
+  const placeOf = (s: SheetModel, c: CellModel): string => JSON.stringify([s.name, c.at.row, c.at.col, words(c)]);
+  // Words that stood there before, a text of one look or one that is told of itself, are not those of a text that went.
+  const stood = new Set(cellsIn(was.model).flatMap(([s, c]) => (wanted.has(words(c)) ? [placeOf(s, c)] : [])));
   const stand = Map.groupBy(cellsIn(now.model).filter(([, c]) => wanted.has(words(c))), ([, c]) => words(c));
   const seen = new Set<string>();
   const lost = olds.flatMap(([s, c]): Lost[] => {
     const text = words(c);
     const at = stand.get(text) ?? [];
-    const here = at.find(([t, d]) => t.name === s.name && d.at.row === c.at.row && d.at.col === c.at.col) ?? (seen.has(text) ? undefined : at[0]);
+    const here = at.find(([t, d]) => t.name === s.name && d.at.row === c.at.row && d.at.col === c.at.col) ?? (seen.has(text) ? undefined : at.find(([t, d]) => !stood.has(placeOf(t, d))));
     if (here === undefined || at.some(([, d]) => d.rich)) return [];
     seen.add(text);
     const is = lostOf(runsOf(was.doc, was.model, s, c), looksOf(now.model.styles.classOf(here[1].xf)?.font));

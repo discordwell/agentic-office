@@ -138,3 +138,9 @@ it("names words that had a look of their own in a cell, and none where the text 
   expect(await gone(boats([6, 1, { v: "Haul out once a year" }]), was())).toEqual([]);
   expect(await gone(was(), was())).toEqual([]);
 });
+
+it("takes no text that stood there in one look for the one that went with its look", async () => {
+  const dry = { runs: [{ text: "Keep dry", italic: true }, { text: " below" }] };
+  expect(await gone(boats([7, 1, { v: "Keep dry below" }]), boats([7, 1, { v: "Keep dry below" }], [9, 2, dry]))).toEqual([]);
+  expect(await gone(boats([7, 1, { v: "Keep dry below" }]), boats([9, 2, dry]))).toEqual([expect.stringContaining('A7: words of the text had a look of their own, and all of it has one look now: "Keep dry" was italic')]);
+});
