@@ -6,6 +6,7 @@ import { shownText } from "../../core/regions/index.ts";
 import { columnLetters, formatA1 } from "@agentic-office/types";
 import { datesIn } from "./dates.ts";
 import { figuresIn } from "./figures.ts";
+import { exactOf, finerIn, type Exact } from "./finer.ts";
 import type { Place } from "./places.ts";
 import { isRecord, recordLabels } from "./records.ts";
 
@@ -78,6 +79,8 @@ function sideways(was: SheetModel, now: SheetModel, rows: ReadonlyMap<number, nu
 interface Read {
   readonly texts: Place[];
   readonly figures: Place[];
+  /** What the cell of each figure holds, by its place's id. */
+  readonly exact: ReadonlyMap<string, Exact>;
   /** Its rows whole, for what a row or a column works out. */
   readonly rows: Place[];
 }
@@ -149,6 +152,7 @@ function loggedIn(whole: ReadonlyMap<number, Place>): Map<number, Place> {
 function cellsIn(s: SheetModel, m: WorkbookModel, idOf: (row: number) => string): Cells {
   const about = new Map<string, string>();
   const [texts, figures]: [Place[], Place[]] = [[], []];
+  const exact = new Map<string, Exact>();
   const heads = new Map<number, string>();
   const key = `sheet ${s.key}`;
   const rows = shownRows(s, m);
@@ -172,13 +176,15 @@ function cellsIn(s: SheetModel, m: WorkbookModel, idOf: (row: number) => string)
       if (alone) texts.push({ ...place, kind: r <= 2 && cells.length === 1 ? "head" : "line" });
       else {
         const row = { ...place, kind: "row" as const, table: key };
+        const holds = exactOf(c, m);
+        if (holds !== null) exact.set(place.id, holds);
         (isText(c) ? texts : figures).push(c === label?.c ? { ...row, under } : { ...row, label: first, under: `${first} ${under}` });
       }
     }
     // A row of labels alone heads the columns under it.
     if (cells.length > 1 && cells.every(({ c }) => isText(c))) for (const { c, shown } of cells) heads.set(c.at.col, shown);
   }
-  return { texts, figures, about, rows: [...whole.values()] };
+  return { texts, figures, exact, about, rows: [...whole.values()] };
 }
 
 /** What stands beside the cells: a sheet's name, notes, charts' titles and alt texts, and what each page repeats. */
@@ -249,7 +255,7 @@ export function bookPlaces(was: Book, now: Book): BookPlaces {
     const idOf = (r: number): string => String(back.get(r) ?? `new ${r}`);
     const cells = cellsIn(a, now.model, idOf);
     const beside = besideCells(a, now, idOf, cells.about);
-    if (sideways(b, a, rows, was.model, now.model)) after.push({ texts: beside, figures: [], rows: [] });
+    if (sideways(b, a, rows, was.model, now.model)) after.push({ texts: beside, figures: [], exact: new Map(), rows: [] });
     else after.push({ ...cells, texts: [...beside, ...cells.texts] });
   }
   const all = (reads: readonly Read[]): Place[] => {
@@ -262,11 +268,13 @@ export function bookPlaces(was: Book, now: Book): BookPlaces {
   const quoted = figures.filter(quotedIn([...saidThen, ...saidNow]));
   const changed = figures.filter((p) => p.computed !== true && (is.get(p.id)?.text ?? p.text) !== p.text);
   const kept = [...new Set([...quoted, ...changed.slice(0, CHANGED)])];
+  const held = (reads: readonly Read[]): Map<string, Exact> => new Map(reads.flatMap((r) => [...r.exact]));
+  const finer = finerIn(saidThen, figures, held(before), held(after));
   // A cell that was empty tells nothing of what was so; a record's new row does.
   const had = new Set(saidThen.map((p) => p.id));
   return {
-    before: [...saidThen, ...kept],
-    after: [...saidNow.filter((p) => had.has(p.id) || p.cells !== undefined), ...kept.flatMap((p) => is.get(p.id) ?? [])],
+    before: [...saidThen, ...kept, ...finer.before],
+    after: [...saidNow.filter((p) => had.has(p.id) || p.cells !== undefined), ...kept.flatMap((p) => is.get(p.id) ?? []), ...finer.after],
     rows: { before: before.flatMap((r) => r.rows), after: after.flatMap((r) => r.rows) },
   };
 }
