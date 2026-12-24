@@ -38,7 +38,8 @@ export function mostGone(was: WordRead, now: WordRead, pairs: ParaPairs): Findin
 /** The share of a text's paragraphs past which it was changed all over. */
 const ALL_OVER = 0.25;
 const FEW = 5;
-const dense = (text: string): string => text.replace(/\s+/gu, "");
+/** A text without its spaces, and without those of no width, which LibreOffice puts beside a picture that was moved. */
+const dense = (text: string): string => text.replace(/[\s\u200b]+/gu, "");
 
 /**
  * Whether a paragraph's words are what they were with some of its pending changes taken or turned down, or typed over,
