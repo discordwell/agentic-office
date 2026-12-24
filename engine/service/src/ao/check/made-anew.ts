@@ -9,13 +9,21 @@ const TERMS = "http://purl.org/dc/terms/";
 /** Some editors keep the day of making to the second only. */
 const SECOND = 1000;
 
-function madeOn(doc: OpenDocument): number | null {
+function dayOf(doc: OpenDocument, name: "created" | "modified"): number | null {
   const read = partXml(doc, propertiesPart(doc, "core"));
   if (read === undefined || !read.ok) return null;
   const t = read.xml.tokens;
-  const el = kid(t, t.root, "created", TERMS);
+  const el = kid(t, t.root, name, TERMS);
   const on = el === undefined ? Number.NaN : Date.parse(textContent(t, el).trim());
   return Number.isNaN(on) ? null : on;
+}
+
+const madeOn = (doc: OpenDocument): number | null => dayOf(doc, "created");
+
+/** Whether no editor has saved the file since a program wrote it: the day of its last change is the day of its making, or there is none. */
+export function unsavedSince(doc: OpenDocument): boolean {
+  const [made, changed] = [madeOn(doc), dayOf(doc, "modified")];
+  return changed === null || (made !== null && Math.abs(changed - made) < SECOND);
 }
 
 export function madeAnew(was: OpenDocument, now: OpenDocument): boolean {
