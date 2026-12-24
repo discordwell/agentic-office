@@ -13,6 +13,7 @@ import { leftInBook } from "./book-left-behind.ts";
 import { lostSheets } from "./book-lost-sheets.ts";
 import { missedIn } from "./book-misses.ts";
 import { refused, refusedIn } from "./book-refused.ts";
+import { columnsTwice } from "./book-column-runs.ts";
 import { refusedLists } from "./book-refused-lists.ts";
 import { settingsLeft } from "./book-settings.ts";
 import { shiftedIn, stuckFormulas, type Sheets } from "./book-shifted.ts";
@@ -90,7 +91,7 @@ const undeclared = ({ doc, model }: BookRead): Finding[] =>
 
 function standing(r: BookRead): Finding[] {
   const all = sheetPackageStatements(r.doc, r.model);
-  return [...refusedIn(r), ...refusedLists(r, all), ...undeclared(r), ...missedIn(r, all)];
+  return [...refusedIn(r), ...refusedLists(r, all), ...columnsTwice(r), ...undeclared(r), ...missedIn(r, all)];
 }
 const homes = ({ doc, model }: BookRead): Homes => ({
   doc,

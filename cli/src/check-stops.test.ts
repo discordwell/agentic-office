@@ -54,6 +54,7 @@ it.each<[string, Edit, RegExp]>([
   ["a value before its formula", [SHEET, "<f>SUM(B2:B4)</f><v>33</v>", "<v>33</v><f>SUM(B2:B4)</f>"], /B6: /u],
   ["an empty list of merged cells", [SHEET, '<mergeCell ref="A8:B8"/>', ""], /"Orchard": .*<mergeCells>/u],
   ["an empty list of columns", [SHEET, "<sheetData>", "<cols/><sheetData>"], /"Orchard": .*<cols>/u],
+  ["a column with two entries in the list of widths", [SHEET, "<sheetData>", '<cols><col min="2" max="4" width="14" customWidth="1"/><col min="3" max="3" width="20" customWidth="1"/></cols><sheetData>'], /"Orchard": .*column C stands twice in the list of its widths, in the run B:D .*`ws\.column_dimensions\["B"\]\.max = 2`\), and set the width of the others in the run again: D 14\.$/u],
   ["a message past its length in a file that puts a prefix on it", [SHEET, "<dataValidation ", `<x:dataValidation xmlns:x="http://schemas.openxmlformats.org/spreadsheetml/2006/main" sqref="F2" prompt="${"Pick a tree. ".repeat(20)}"/><dataValidation `], /F2: .*260 characters/u],
   ["a message past its length", [SHEET, "<dataValidation ", `<dataValidation prompt="${"Pick a tree. ".repeat(20)}" `], /C2:C4: .*260 characters/u],
   ["a pane the sheet has not", [SHEET, /<sheetView ([^>]*?)\/?>(?:<\/sheetView>)?/u, '<sheetView $1><selection pane="bottomLeft"/></sheetView>'], /"Orchard": .*bottomLeft/u],
