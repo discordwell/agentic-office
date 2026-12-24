@@ -30,11 +30,13 @@ export function parseRelationships(t: XmlTokens, source: PartName | null): Relat
     const id = attribute(t, i, "Id");
     const type = attribute(t, i, "Type");
     const written = attribute(t, i, "Target");
+    const external = attribute(t, i, "TargetMode") === "External";
+    // Google Sheets writes one for each pivot table that says neither its name nor where it leads: nothing can use it.
+    if (external && (id === undefined || written === undefined)) continue;
     if (id === undefined || type === undefined || written === undefined)
       return { ok: false, detail: "a Relationship without Id, Type or Target" };
     if (ids.has(id)) return { ok: false, detail: `relationship id ${id} appears twice` };
     ids.add(id);
-    const external = attribute(t, i, "TargetMode") === "External";
     const target = external ? written.replace(/[\n\r]+/gu, "") : written;
     out.push({ id, type, target, external, part: external ? null : resolveTarget(source, target) });
   }

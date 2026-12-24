@@ -183,6 +183,20 @@ describe("the package layer", () => {
     expect(png?.ok === true && [...png.bytes]).toEqual([...PNG]);
   });
 
+  test("an external relationship that says neither its name nor where it leads, as Google Sheets writes one for a pivot table, is passed over", () => {
+    const bare = `<Relationship Type="${R}/externalLinkPath" TargetMode="External"/>`;
+    const bytes = docx({
+      "word/_rels/document.xml.rels": rels(
+        `${bare}<Relationship Id="rId1" Type="${R}/styles" Target="styles.xml"/>`,
+      ),
+    });
+    const doc = open(bytes);
+    expect(relationshipsOf(doc, DOC_PART).map((r) => [r.id, r.part])).toEqual([
+      ["rId1", "/word/styles.xml"],
+    ]);
+    expect(savePackage(doc)).toEqual(bytes);
+  });
+
   test("relationship targets resolve against their source part, and part names compare as the standard says", () => {
     const source = "/word/document.xml" as PartName;
     expect(resolveTarget(source, "../customXml/item1.xml")).toBe("/customXml/item1.xml");
