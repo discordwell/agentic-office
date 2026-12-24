@@ -10,9 +10,9 @@ import { boxOf, contentOf, smallDeck, titleOf } from "./testing/small-deck.ts";
 
 afterEach(removeCopies);
 
-/** The deck once an editor has saved it, a week after it was made. */
-const saved = (bytes: Uint8Array): Uint8Array =>
-  partsRewritten(bytes, () => ["/docProps/core.xml" as PartName], (x) => x.replace(/(<dcterms:modified[^>]*>)[^<]*/u, "$12026-01-22T09:00:00Z"));
+/** The deck with these days of its making and its last change. */
+const dated = (bytes: Uint8Array, made: string, changed: string): Uint8Array =>
+  partsRewritten(bytes, () => ["/docProps/core.xml" as PartName], (x) => x.replace(/(<dcterms:created[^>]*>)[^<]*/u, (_, tag: string) => `${tag}${made}`).replace(/(<dcterms:modified[^>]*>)[^<]*/u, (_, tag: string) => `${tag}${changed}`));
 
 describe("ao check on a new deck whose slides have no titles", () => {
   const blank = (heading: string, ...pieces: GPiece[]): GSlide => ({ layout: "Blank", pieces: [boxOf("Head", 0.4, heading, { size: 32, bold: true }), ...pieces] });
@@ -21,16 +21,19 @@ describe("ao check on a new deck whose slides have no titles", () => {
   const THREE = ["Where we go", "What it costs", "How to book"].map((h) => blank(h, words));
 
   it("says so once, with a layout that has a place for them", async () => {
-    expect(await checkLines(deck(...THREE))).toEqual([
+    const said = [
       '- the deck: none of its 3 slides has a title of its own: the headings, as "What it costs" on slide 2, are text boxes, so the outline, a list of the slides and a screen reader find no title. Put each heading in the title place of its slide, where it stands and in the look it has now, on the layout "Title Only", which has one (python-pptx: slide.shapes.title).',
-    ]);
+    ];
+    expect(await checkLines(deck(...THREE))).toEqual(said);
+    // python-pptx's own empty deck was saved so long after it was made.
+    expect(await checkLines(dated(deck(...THREE), "2013-01-27T09:14:16Z", "2013-01-27T09:15:58Z"))).toEqual(said);
   });
 
   it("says nothing where a slide has one, of two slides, of slides with no heading, nor of a deck somebody saved or had so", async () => {
     expect(await checkLines(deck(...THREE, { layout: "Title Only", pieces: [titleOf("Thank you")] }))).toEqual([]);
     expect(await checkLines(deck(...THREE.slice(1)))).toEqual([]);
     expect(await checkLines(deck(...[1, 2, 3].map((): GSlide => ({ layout: "Blank", pieces: [words] }))))).toEqual([]);
-    expect(await checkLines(saved(deck(...THREE)))).toEqual([]);
+    expect(await checkLines(dated(deck(...THREE), "2026-01-15T09:00:00Z", "2026-01-22T09:00:00Z"))).toEqual([]);
     expect(await checkLines(deck(...THREE, blank("Who we are", words)), deck(...THREE))).toEqual([]);
   });
 });
