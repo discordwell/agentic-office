@@ -11,6 +11,7 @@ import { unopenedWord } from "./say.ts";
 import { wordsSigned } from "./signed-words.ts";
 import { answerFindings } from "./word-answers.ts";
 import { calledClean } from "./word-called-clean.ts";
+import { citedNames } from "./word-cited-names.ts";
 import { columnTopFindings } from "./word-column-tops.ts";
 import { countingFindings } from "./word-counting.ts";
 import { errorTextFindings } from "./word-error-text.ts";
@@ -50,6 +51,7 @@ const FINDERS: readonly Finder<WordLook>[] = [
   numberSizeFindings,
   noteLookFindings,
   lostDois,
+  citedNames,
   flatEquationFindings,
   columnTopFindings,
   languageFindings,

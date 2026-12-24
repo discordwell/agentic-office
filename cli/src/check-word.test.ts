@@ -110,6 +110,15 @@ describe("ao check on a Word file against the file as it was", () => {
     expect(await findings(anew(null), old)).toEqual([]);
   });
 
+  it("names works in brackets where the sentence needs their names, as numbers cited as names leave them", async () => {
+    const paper = (...cited: readonly string[]): string => wordFile("Reeds.docx", OPENING + [`Locks silt up slowly ${cited[0]}.`, `Beds were cut as in ${cited[1]}.`, `The rate found by ${cited[2]} is higher.`, `The work is due by (June 2027).`].map((t) => para(t)).join(""));
+    const old = paper("[1]", "[2,3]", "[4]");
+    expect(await findings(paper("(Torrand, 2011)", "(Marrack, 2019; Fennock &amp; Hale, 2017)", "(Brinsop et al., 2020, p. 4)"), old)).toEqual([
+      '- the text: "as in (Marrack, 2019; Fennock & Hale, 2017)" and "by (Brinsop et al., 2020, p. 4)": the sentence needs the names there, and they stand in brackets. Write "as in Marrack (2019) and Fennock and Hale (2017)" and "by Brinsop et al. (2020, p. 4)".',
+    ]);
+    expect(await findings(paper("(Torrand, 2011; Orr, 2015)", "Marrack (2019) and Fennock and Hale (2017)", "Brinsop et al. (2020)"), old)).toEqual([]);
+  });
+
   it("names a link and a comment that are gone, each with its words and where it stood", async () => {
     const pays = (inner: string): string => p(run("Pay through "), inner, run(" by the first of the month."));
     const old = linkedFile("Lettings.docx", pays(link("rId71", "the estate's page")) + p(run("Dogs stay on the lead."), '<w:r><w:commentReference w:id="3"/></w:r>'), { rId71: "https://plots.example/pay" });
