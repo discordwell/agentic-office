@@ -678,7 +678,7 @@ describe("a turn whose session names its model", () => {
   it("has the request after the next told where the look takes longer than a request waits, of the documents that nobody wrote meanwhile, and is waited for once", () => {
     const at = join(root, "plugin/skills/office/scripts/ao");
     const isLetGo = join(root, "go");
-    writeFileSync(at, `#!/bin/sh\ncase $* in *--rest) until [ -e "${isLetGo}" ]; do sleep 0.1; done ;; esac\nexec "${process.execPath}" "${builtAo()}" "$@"\n`);
+    writeFileSync(at, `#!/bin/sh\ncase $* in *--rest) until [ -e "${isLetGo}" ] || [ ! -e "$0" ]; do sleep 0.1; done ;; esac\nexec "${process.execPath}" "${builtAo()}" "$@"\n`);
     const [was, notice] = [readFileSync(file), join(work, "Notice.docx")];
     write(notice, FIRST + RENTS + LAST);
     request();
