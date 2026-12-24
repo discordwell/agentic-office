@@ -61,6 +61,20 @@ describe("ao check on text boxes and fields a script sets on a PDF's page", () =
     expect(await findings(sign(86), sign(86, "Who sets this?"))).toEqual([]);
   });
 
+  it("says nothing of a filled box that hid the same words before the page was cropped or turned", async () => {
+    const set = (page = ""): Uint8Array => pdfBytes([
+      "<< /Type /Catalog /Pages 2 0 R >>",
+      "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+      `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] ${page} /Contents 4 0 R /Resources << /Font << /F 5 0 R >> >> /Annots [6 0 R] >>`,
+      stream("", `${DAY}\n${FEE}`),
+      FONT,
+      "<< /Type /An#6eot /Sub#74ype /Square /P 3 0 R /Re#63t [70 656 300 674] /F 4 /C [0 0 0] /IC [0 0 0] >>",
+    ]);
+    expect(await findings(set("/CropBox [18 18 594 774]"), set())).toEqual([]);
+    expect(await findings(set("/Rotate 180"), set())).toEqual([expect.stringContaining("its words stand upside down")]);
+    expect(await findings(set("/CropBox [18 18 594 774]"))).toEqual([expect.stringContaining("under a filled box set on the page as a note")]);
+  });
+
   it("says nothing of a label set on a line that was blacked out before", async () => {
     const barred = (...note: [string, string] | []): Uint8Array => page(note[0], note[1], false, "q 0 g 70 656 300 18 re f Q");
     const label = box(656, true).replace("[70 656 300 676]", "[100 656 160 676]");

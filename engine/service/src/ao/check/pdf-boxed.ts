@@ -42,14 +42,30 @@ const cutThrough = (now: PdfRead, boxes: readonly NoteModel[]): Finding[] =>
     }),
   );
 
+const hides = (p: PageModel, n: NoteModel): string[] => (n.page === p.key ? p.lines.map((l) => under(l, n.rect, true)).filter((t) => t.length > 1) : []);
+const hiddenBy = ({ model }: PdfRead, n: NoteModel): string => model.pages.flatMap((p) => hides(p, n)).join("|");
+
+/** The filled notes not there before: neither at the same place, nor over the same words of a page that was cropped or turned. */
+function newBoxes(was: PdfRead | null, now: PdfRead): NoteModel[] {
+  const placed = (r: PdfRead | null): Set<string> => new Set((r?.model.notes ?? []).map(keyOf));
+  const [had, has] = [placed(was), placed(now)];
+  const boxes = now.model.notes.filter((n) => !had.has(keyOf(n)) && paintsGround(now, n));
+  if (was === null || boxes.length === 0) return boxes;
+  const went = was.model.notes.filter((n) => !has.has(keyOf(n)) && paintsGround(was, n)).map((n) => hiddenBy(was, n));
+  return boxes.filter((n) => {
+    const words = hiddenBy(now, n);
+    const at = words === "" ? -1 : went.indexOf(words);
+    if (at >= 0) went.splice(at, 1);
+    return at < 0;
+  });
+}
+
 /**
  * The words on each page that a note not there before hides. Where most of the new boxes stand clear of all words, the
  * others are notes laid badly and no corrections of what is under them.
  */
 export function boxedFindings(was: PdfRead | null, now: PdfRead): Finding[] {
-  const had = new Set((was?.model.notes ?? []).map(keyOf));
-  const boxes = now.model.notes.filter((n) => !had.has(keyOf(n)) && paintsGround(now, n));
-  const hides = (p: PageModel, n: NoteModel): string[] => (n.page === p.key ? p.lines.map((l) => under(l, n.rect, true)).filter((t) => t.length > 1) : []);
+  const boxes = newBoxes(was, now);
   const clear = boxes.filter((n) => now.model.pages.every((p) => hides(p, n).length === 0)).length;
   const notes = clear > boxes.length - clear;
   const lying = now.model.pages.flatMap((p: PageModel): Finding[] => {
