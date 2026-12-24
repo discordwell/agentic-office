@@ -2,7 +2,7 @@
 // "Version 5", or a file still named P2 that calls itself P4 now. Said only where the file as it was gave the version of
 // its name on its pages too, so that a name with a number of its own ("Pump P2") says nothing.
 import type { Place } from "./places.ts";
-import { NAMES, versionIn } from "./version.ts";
+import { NAMES, NUMBER, versionIn, type VersionIn } from "./version.ts";
 
 /** What the file as it was is called, and what it is called now. */
 export interface FileNames {
@@ -35,15 +35,28 @@ const plain = (version: string): string => version.toLowerCase().replace(/(?:\.0
 /** A figure, or a letter with or without one: "5" is no other of "P2". */
 const formOf = (version: string): string => (/^\d/u.test(version) ? "figure" : /\d/u.test(version) ? version.slice(0, 1).toUpperCase() : "letter");
 
+/** A version that is a sentence or a part of its line for itself, one word before it at most: "By A. Orr. Manuscript version 7." */
+const APART = new RegExp(`(?:^|[.;|·•] )(?:\\p{L}+ )?(?:${NAMES}) (?<n>${NUMBER})(?=$|[.;|·•])`, "diu");
+function givenIn(place: Place): Pick<VersionIn, "text" | "at"> | null {
+  const own = versionIn(place);
+  if (own !== null || place.kind !== "line") return own;
+  const m = APART.exec(place.text);
+  const text = m?.groups?.["n"] ?? "";
+  return /\d/u.test(text) ? { text, at: m?.indices?.groups?.["n"]?.[0] ?? 0 } : null;
+}
+
 /** `before`, `after`: the places of the file as it was and as it is, the same ones under the same id. */
 export function misnamedIn(before: readonly Place[], after: readonly Place[], names: FileNames): Misnamed | null {
-  const said = new Map(before.flatMap((p) => (versionIn(p) === null ? [] : [[p.id, plain(versionIn(p)?.text ?? "")] as const])));
+  const said = new Map(before.flatMap((p) => {
+    const v = givenIn(p);
+    return v === null ? [] : [[p.id, plain(v.text)] as const];
+  }));
   const was = inName(names.was).find((v) => [...said.values()].includes(plain(v)));
   if (was === undefined) return null;
   const name = inName(names.now).find((v) => formOf(v) === formOf(was));
   if (name === undefined) return null;
   const stands = after.flatMap((place) => {
-    const v = versionIn(place);
+    const v = givenIn(place);
     return v === null ? [] : [{ place, at: v.at, text: v.text }];
   });
   // Pages that give the version of the name somewhere give others beside it, as a record of them does.

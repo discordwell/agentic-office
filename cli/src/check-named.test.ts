@@ -30,6 +30,9 @@ it("names a new version whose pages still give the old one, and a file that kept
   expect(await checked(["Slip rules - draft 3.docx", rules("Draft 3, May 2031")], ["Slip rules - draft 4.docx", rules("Draft 3, May 2031", more)])).toEqual([
     expect.stringContaining("the file's name says 4, and it still calls itself 3 there"),
   ]);
+  expect(await checked(["Boat house rules v5.docx", rules("Kept by A. Orr. Booklet version 5.")], ["Boat house rules v6.docx", rules("Kept by A. Orr. Booklet version 5.", more)])).toEqual([
+    `- the text ("Kept by A. Orr. Booklet version 5."): the file's name says 6, and it still calls itself 5 there. Write the version it is now there, or name the file by the one it is.`,
+  ]);
   // Both in step; a record that goes on; a number of the thing's own, which no page calls a version.
   expect(await checked(old, ["Boat house rules v6.docx", rules("Version 6, June 2031", more)])).toEqual([]);
   expect(await checked(["Pump P2.docx", rules("Pump P2 stands by the slip.")], ["Pump P3.docx", rules("Pump P2 stands by the slip.", more)])).toEqual([]);
