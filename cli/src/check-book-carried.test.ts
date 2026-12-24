@@ -27,7 +27,7 @@ it("says nothing of an error that stood there under the sheet's old name, or in 
   expect(await said(sheet("Berths 2027", rows), sheet("Berths", rows))).toEqual([]);
   expect(await said(sheet("Berths", without(1, rows)), sheet("Berths", rows))).toEqual([]);
   const more = [...rows, [{ v: "New quay" }, { v: "west" }, none]];
-  expect(await said(sheet("Berths 2027", more), sheet("Berths", rows))).toEqual([expect.stringMatching(/^- sheet "Berths 2027", C5: shows #N\/A in place of a value/u)]);
+  expect(await said(sheet("Berths 2027", more), sheet("Berths", rows))).toEqual(['- sheet "Berths 2027", C5: shows #N/A in place of a value. Write in C5 what it is to show, or empty it.']);
 });
 
 it("knows a sheet of figures alone under its new name", async () => {

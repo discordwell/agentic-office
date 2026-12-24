@@ -97,12 +97,16 @@ const LOOKS: Readonly<Record<string, Look>> = {
     const [first] = cells;
     if (first === undefined || first.cached?.kind !== "error") return null;
     const ats = cells.map((c) => a1(c.at));
-    const formula = first.formula === null ? "" : `, \`=${first.formula.stored}\``;
+    const reckoned = cells.find((c) => c.formula !== null);
     const { why, fill } = whyError(model, w.found);
+    // An error typed as a value, as a script writes one that it read, has no formula to mend.
+    const typed = cells.every((c) => c.formula === null && c.role === "own");
+    const formula = `mend the formula of ${reckoned === undefined ? (ats[0] ?? "") : `${a1(reckoned.at)}, \`=${reckoned.formula?.stored ?? ""}\``}`;
+    const mend = typed ? `write in ${ats[0] ?? ""} what it is to show, or empty it` : formula;
     return {
       at: `sheet "${sheet.name}", ${some(ats)}`,
       seen: `${ats.length === 1 ? "shows" : "show"} ${first.cached.e} in place of a value${why}`,
-      fix: upper(`${where.sheet(sheet.name)}${fill}mend the formula of ${ats[0] ?? ""}${formula}`),
+      fix: upper(`${where.sheet(sheet.name)}${fill}${mend}`),
       rank: 1,
       cells: ats,
     };
