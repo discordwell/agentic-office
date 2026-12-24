@@ -21,6 +21,8 @@ const PAGES = 3;
 const RUNS_ON = 120;
 /** Drawn lines and shapes this many are a picture. */
 const DRAWN = 8;
+/** So many lines of text among them, each this many letters long, are the page's words with boxes or rules of their own. */
+const WORDED = { lines: 3, letters: 60 };
 const RUNNING: ReadonlySet<string> = new Set(["header", "footer", "page_number"]);
 
 interface Laid {
@@ -58,8 +60,10 @@ function pictureHead(p: PageModel, top: number): number | null {
   const above = (r: Rect): boolean => r.bottom <= text.rect.top + 2;
   const images = p.images.map((i) => i.rect).filter((r) => above(r) && r.bottom - r.top >= TALL * h);
   const drawn = [...p.fills, ...p.strokes].filter(above);
-  const shapes: Rect[] = drawn.length < DRAWN ? [] : [{ x0: 0, x1: 0, top: Math.min(...drawn.map((r) => r.top)), bottom: Math.max(...drawn.map((r) => r.bottom)) }];
-  const [first] = [...images, ...shapes.filter((r) => r.bottom - r.top >= TALL * h)].toSorted((a, b) => a.top - b.top);
+  const [from, to] = [Math.min(...drawn.map((r) => r.top)), Math.max(...drawn.map((r) => r.bottom))];
+  const worded = p.lines.filter((l) => l.text.length >= WORDED.letters && l.rect.top >= from && l.rect.bottom <= to).length >= WORDED.lines;
+  const shapes = drawn.length < DRAWN || worded || to - from < TALL * h ? [] : [{ x0: 0, x1: 0, top: from, bottom: to }];
+  const [first] = [...images, ...shapes].toSorted((a, b) => a.top - b.top);
   if (first === undefined) return null;
   const between = p.blocks.filter((b) => b.rect.top < text.rect.top);
   const headed = between.some((b) => b.kind === "table" || (b.kind === "heading" && (b.rect.top < first.top || b.rect.top > first.bottom - 2)));

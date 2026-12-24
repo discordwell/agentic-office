@@ -28,3 +28,8 @@ it("names a page left half empty by a picture that went to the next one", async 
 it("says nothing of a page that ends its section", async () => {
   expect(await said([words(72, 60, "Winter", "B 14"), ...text(90, 45)])).toEqual([]);
 });
+
+it("says nothing where the next page begins with lines of text that have boxes round some of their words", async () => {
+  const boxed = Array.from({ length: 6 }, (_, k) => [words(72, 72 + 56 * k, `${LINE.slice(0, 74)}.`), `90 ${792 - 76 - 56 * k} 60 16 re S`]).flat();
+  expect(await said([...boxed, ...text(420, 24)])).toEqual([]);
+});
