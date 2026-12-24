@@ -9,11 +9,11 @@ import { removeCopies, written } from "./testing/files.ts";
 afterEach(removeCopies);
 
 /** Sheet "Skiffs", three boats with their state in column C, and the rules after its rows. */
-function skiffs(rules: string): string {
-  const s = new XSheet("Skiffs");
+function skiffs(rules: string, name = "Skiffs"): string {
+  const s = new XSheet(name);
   s.line(1, 1, [{ v: "Boat" }, { v: "Metres" }, { v: "State" }]);
   for (const [k, name] of ["Dabchick", "Teal", "Smew"].entries()) s.line(k + 2, 1, [{ v: name }, { v: 4 + k }, { v: "afloat" }]);
-  const names = [{ name: "States", formula: "Skiffs!$C$2:$C$4" }];
+  const names = [{ name: "States", formula: `${name}!$C$2:$C$4` }];
   const bytes = writeXlsx({ title: "Skiffs", sheets: [s], names, date1904: false });
   return written("Skiffs.xlsx", withPart(bytes, "xl/worksheets/sheet1.xml", "</sheetData>", `</sheetData>${rules}`));
 }
@@ -47,4 +47,9 @@ it.each([
   ["a formula to colour by, with an equals sign", colour('type="expression"', "=$B2&gt;4")],
 ])("says nothing of %s", async (_what, rules) => {
   expect(await findings(rules)).toEqual([]);
+});
+
+it("says nothing of one that stood there under the sheet's old name", async () => {
+  const { text } = await runAo(["check", skiffs(list("Berths"), "Boats"), "--against", skiffs(list("Berths"))], { PATH: "" });
+  expect(text).not.toContain("Berths");
 });
