@@ -13,6 +13,8 @@ import { trueTypeGlyphs } from "./truetype.ts";
 export interface Glyphs {
   readonly count: number;
   readonly blank: (glyph: number) => boolean;
+  /** Where a glyph's ink starts and ends beside its origin, in thousandths of the size; null where the font is not read for it. */
+  readonly ink: (glyph: number) => readonly [number, number] | null;
   /** Null for a font that lists none: a character's number is its glyph's. */
   readonly listed: ((cid: number) => number | undefined) | null;
 }
@@ -25,14 +27,18 @@ export type Fault =
   /** Drawn by no reader. */
   | "empty";
 
-/** What is wrong with a code of a font, as a page shows it; null where nothing is, or where it cannot be told. */
-export type Agreed = (code: number) => Fault | null;
+export interface Agreed {
+  /** What is wrong with a code of a font, as a page shows it; null where nothing is, or where it cannot be told. */
+  readonly fault: (code: number) => Fault | null;
+  /** Its glyph's ink, as `Glyphs` has it. */
+  readonly ink: Glyphs["ink"];
+}
 
-const UNKNOWN: Agreed = () => null;
+const UNKNOWN: Agreed = { fault: () => null, ink: () => null };
 
 /** The two ways of finding a character's glyph held against each other. */
-const agreed =
-  (g: Glyphs, glyphOf: (cid: number) => number, placed: boolean): Agreed =>
+const faultBy =
+  (g: Glyphs, glyphOf: (cid: number) => number, placed: boolean): Agreed["fault"] =>
   (cid) => {
     const shown = (glyph: number | undefined): boolean => glyph !== undefined && glyph > 0 && glyph < g.count && !g.blank(glyph);
     const place = glyphOf(cid);
@@ -64,5 +70,5 @@ export function agreedOn(doc: ObjectDoc, font: DrawFont): Agreed {
   const cff = tables?.get("CFF ");
   const glyphs = tables === null ? cffGlyphs(data) : cff !== undefined ? cffGlyphs(b.part(cff.at, cff.at + cff.length)) : trueTypeGlyphs(b, tables);
   const map = nameOf(at(doc, inner, "Subtype")) === "CIDFontType2" ? mapOf(doc, dictOf(inner)?.get("CIDToGIDMap") ?? null) : (cid: number) => cid;
-  return glyphs === null || map === null ? UNKNOWN : agreed(glyphs, map, tables !== null);
+  return glyphs === null || map === null ? UNKNOWN : { fault: faultBy(glyphs, map, tables !== null), ink: (code) => glyphs.ink(map(code)) };
 }

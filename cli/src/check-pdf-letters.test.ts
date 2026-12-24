@@ -1,8 +1,9 @@
 // ao check on letters that are drawn otherwise than one after the other, each by its own shape: the brace under a
-// formula, a square that is a square.
+// formula, a joined sign of a typeface for code, a place where a long word may break, a square that is a square.
 import { afterEach, describe, expect, it } from "vitest";
 import { runAo } from "./cli.ts";
 import { removeCopies, written } from "./testing/files.ts";
+import { madeFont } from "./testing/made-font.ts";
 import { textPdf } from "./testing/page-files.ts";
 import { stream } from "./testing/pdf-bytes.ts";
 
@@ -14,6 +15,7 @@ async function findings(draw: string, more = "", objects: readonly string[] = []
   return text.split("\n").filter((l) => l.startsWith("- "));
 }
 
+const hex = (n: number): string => n.toString(16).padStart(4, "0");
 const cmap = (rows: readonly string[], bytes: number): string =>
   `/CIDInit /ProcSet findresource begin 12 dict begin begincmap /CMapName /Made def /CMapType 2 def\n1 begincodespacerange <${"00".repeat(bytes)}> <${"FF".repeat(bytes)}> endcodespacerange\n${rows.length} beginbfchar ${rows.join(" ")} endbfchar\nendcmap end end`;
 
@@ -38,5 +40,31 @@ describe("ao check on black squares", () => {
     expect(await said("ZapfDingbats", stood)).toEqual([expect.stringContaining("Prze■d")]);
     const rated = `BT /F1 12 Tf 72 500 Td (Splicing ) Tj /F9 12 Tf (nnnn) Tj ET`;
     expect(await said("QuoitSymbol", rated)).toEqual([]);
+  });
+});
+
+describe("ao check on letters without a shape of their own", () => {
+  const letters = "!=abc\u200b";
+  const said = (line: string, shapes: { readonly empty: string; readonly back?: string }): Promise<string[]> => {
+    const all = [...new Set([...letters, " "])].sort((a, b) => a.charCodeAt(0) - b.charCodeAt(0));
+    const program = Buffer.from(madeFont({ family: "Quoit Code", letters, outlines: "truetype", ...shapes })).toString("latin1");
+    const codes = [...line].map((c) => hex(all.indexOf(c) + 1)).join("");
+    return findings(`BT /F9 14 Tf 72 500 Td <${codes}> Tj ET`, "/Font << /F1 5 0 R /F9 6 0 R >>", [
+      "<< /Type /Font /Sub#74ype /Type0 /BaseFont /ABCDEF+QuoitCode /Encoding /Identity-H /DescendantFonts [7 0 R] /ToUnicode 10 0 R >>",
+      "<< /Type /Font /Sub#74ype /CIDFontType2 /BaseFont /ABCDEF+QuoitCode /CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> /CIDToGIDMap /Identity /DW 700 /FontDescriptor 8 0 R >>",
+      "<< /Type /FontDescriptor /FontName /ABCDEF+QuoitCode /Flags 4 /FontBBox [-700 -120 1000 880] /ItalicAngle 0 /Ascent 880 /Descent -120 /CapHeight 700 /StemV 80 /FontFile2 9 0 R >>",
+      stream(`/Length1 ${program.length}`, program),
+      stream("", cmap(all.map((c, k) => `<${hex(k + 1)}> <${hex(c.charCodeAt(0))}>`), 2)),
+    ]);
+  };
+
+  it("says nothing of two signs joined to one, which the second draws over the place of the first", async () => {
+    expect(await said("a != b", { empty: "!", back: "=" })).toEqual([]);
+    expect(await said("a != b", { empty: "!" })).toEqual([expect.stringMatching(/^- page 1: "a != b" is blank in every reader/u)]);
+  });
+
+  it("says nothing of a place where a word may break, which has none", async () => {
+    expect(await said("ab\u200bc", { empty: "\u200b" })).toEqual([]);
+    expect(await said("ab\u200bc", { empty: "\u200bc" })).toEqual([expect.stringContaining("is blank in every reader")]);
   });
 });

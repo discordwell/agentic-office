@@ -65,7 +65,10 @@ export function trueTypeGlyphs(b: Bytes, tables: Tables): Glyphs | null {
   if (head === undefined || maxp === undefined || loca === undefined || glyf === undefined) return null;
   const long = b.i16(head.at + 50) === 1;
   const start = (g: number): number => (long ? b.u32(loca.at + 4 * g) : 2 * b.u16(loca.at + 2 * g));
-  return { count: b.u16(maxp.at + 4), blank: (g) => start(g + 1) <= start(g), listed: null };
+  const [count, em] = [b.u16(maxp.at + 4), b.u16(head.at + 18)];
+  const blank = (g: number): boolean => start(g + 1) <= start(g);
+  const edge = (g: number, at: number): number => (1000 * b.i16(glyf.at + start(g) + at)) / em;
+  return { count, blank, ink: (g) => (g >= count || em === 0 || blank(g) ? null : [edge(g, 2), edge(g, 6)]), listed: null };
 }
 
 /** The font holding `glyphs`, the first of them its missing-glyph sign; null where a glyph is not in the file. */

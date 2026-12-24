@@ -206,6 +206,7 @@ export function cffGlyphs(table: Uint8Array): Glyphs | null {
   return {
     count: programs.length,
     blank: (g) => (programs[g]?.length ?? 0) < NOTHING && !callsAny(programs[g] ?? new Uint8Array()),
+    ink: () => null,
     listed: list === null ? null : (cid) => list.get(cid),
   };
 }

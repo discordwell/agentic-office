@@ -16,6 +16,10 @@ export interface MadeFont {
   readonly numbered?: number;
   /** Each letter of the CFF outlines drawn whole by a subroutine of its own, so its program is one call. */
   readonly called?: boolean;
+  /** The letters the TrueType outlines leave without a shape. */
+  readonly empty?: string;
+  /** Those whose box stands a letter's width further back, over the one before. */
+  readonly back?: string;
 }
 /** The box a letter is, by its place among the font's letters: its width and height in thousandths of an em. */
 export const boxOf = (k: number): { readonly wide: number; readonly high: number } => ({
@@ -25,12 +29,12 @@ export const boxOf = (k: number): { readonly wide: number; readonly high: number
 export const advanceOf = (letter: string): number => (letter.charCodeAt(0) > 0x2000 ? 1000 : 700);
 const LEFT = 60;
 
-function glyphData(k: number): number[] {
+function glyphData(k: number, left: number): number[] {
   const { wide, high } = boxOf(k);
   return [
-    ...u16(1), ...u16(LEFT), ...u16(0), ...u16(LEFT + wide), ...u16(high),
+    ...u16(1), ...u16(left), ...u16(0), ...u16(left + wide), ...u16(high),
     ...u16(3), ...u16(0), 1, 1, 1, 1,
-    ...[LEFT, 0, wide, 0].flatMap(u16), ...[0, high, 0, -high].flatMap(u16),
+    ...[left, 0, wide, 0].flatMap(u16), ...[0, high, 0, -high].flatMap(u16),
   ];
 }
 
@@ -101,7 +105,8 @@ export function madeFont(f: MadeFont): Uint8Array {
   const advances = Array.from({ length: count }, (_, g) => (g === 0 ? 500 : advanceOf(letters[g - 1] ?? "一")));
   const groups = letters.flatMap((c, k) => [...u32(c.codePointAt(0) ?? 0), ...u32(c.codePointAt(0) ?? 0), ...u32(k + 1)]);
   const blank = letters.indexOf(" ") + 1;
-  const outlines = Array.from({ length: count }, (_, g) => (g === 0 || g === blank ? [] : glyphData(g - 1)));
+  const has = (list: string | undefined, g: number): boolean => list?.includes(letters[g - 1] ?? "none") === true;
+  const outlines = Array.from({ length: count }, (_, g) => (g === 0 || g === blank || has(f.empty, g) ? [] : glyphData(g - 1, has(f.back, g) ? LEFT - 700 : LEFT)));
   let at = 0;
   const loca = [0, ...outlines.map((o) => (at += o.length))].flatMap(u32);
   const tables: [string, number[]][] = [

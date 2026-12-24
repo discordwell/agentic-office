@@ -93,7 +93,7 @@ export class Fonts {
     }
     const { codes, missing } = this.faces.codes(font, text);
     const agreed = this.agreedOf(font);
-    if (missing.length > 0 || [...text].some((ch, k) => ch !== " " && agreed(codes[k] ?? 0) !== null)) return null;
+    if (missing.length > 0 || [...text].some((ch, k) => ch !== " " && agreed.fault(codes[k] ?? 0) !== null)) return null;
     return {
       font,
       letters: [...text].map((ch, k) => {
