@@ -85,4 +85,14 @@ describe("ao check on text boxes and fields a script sets on a PDF's page", () =
     expect(await findings(page(box(656, true), `/Half gs ${WHITE}`))).toEqual([]);
     expect(await findings(page(box(656, true), "1 0 0 RG 0 0 230 20 re S"))).toEqual([]);
   });
+
+  it("names a line that the edge of a box with a ground of its own runs through, and none that it only touches", async () => {
+    const at = async (y: number): Promise<string[]> => (await findings(page(box(y, true), `${WHITE} ${PAID}`))).filter((l) => l.includes("in part"));
+    const CUT = ['- page 1: the ground of the box "Paid in April", set on the page as a note, covers "The fee is 85 pounds a season." in part. Make the box smaller, or move it clear of that line.'];
+    // The line's letters stand from 662 to 669, their tails down to 660.
+    expect(await at(666)).toEqual(CUT);
+    expect(await at(669)).toEqual([]);
+    expect(await at(664 - 20)).toEqual(CUT);
+    expect(await at(661 - 20)).toEqual([]);
+  });
 });

@@ -2,7 +2,7 @@
 // field put into it, with a ground of its own, hides what is printed there, and anyone can still copy it out.
 import type { FieldModel, NoteModel } from "@agentic-office/contracts";
 import { arrayOf, dictOf, numOf, pdfRef } from "../../core/pdf/objects/index.ts";
-import { resolve, type PageModel } from "../../core/pdf/read/index.ts";
+import { resolve, type PageModel, type TextLine } from "../../core/pdf/read/index.ts";
 import { drawsGround, hasLook } from "./pdf-looks.ts";
 import { fieldName, pageName, under, type PdfRead } from "./pdf-things.ts";
 import { cut, some, type Finding } from "./things.ts";
@@ -22,6 +22,26 @@ export function paintsGround({ doc }: PdfRead, n: NoteModel): boolean {
 
 const keyOf = (n: NoteModel): string => `${n.kind} ${Math.round(n.rect.x0)} ${Math.round(n.rect.top)} ${Math.round(n.rect.x1)} ${Math.round(n.rect.bottom)}`;
 
+/** The share of a line's height from which one that a box runs into looks cut: into the heads of its letters, or up from their feet, past the tails of a few. */
+const CUT = { heads: 0.2, feet: 0.35 };
+/** The words of a line that the edge of a box runs through, its middle clear of it. */
+function cutBy(l: TextLine, rect: NoteModel["rect"]): string {
+  const { top, bottom } = l.rect;
+  const middle = (top + bottom) / 2;
+  const share = middle > rect.bottom ? (rect.bottom - top) / CUT.heads : middle < rect.top ? (bottom - rect.top) / CUT.feet : 0;
+  return share < bottom - top ? "" : under(l, { ...rect, top, bottom }, true);
+}
+/** The lines that a box not there before covers in part, as its height was reckoned with room to spare. */
+const cutThrough = (now: PdfRead, boxes: readonly NoteModel[]): Finding[] =>
+  now.model.pages.flatMap((p) =>
+    boxes.filter((n) => n.page === p.key).flatMap((n): Finding[] => {
+      const words = p.lines.map((l) => cutBy(l, n.rect)).filter((t) => t.length > 1);
+      if (words.length === 0) return [];
+      const [at, box] = [pageName(now.model, p), (n.text ?? "").trim() === "" ? "a filled box set on the page as a note" : `the ground of the box "${cut(n.text ?? "", 32)}", set on the page as a note,`];
+      return [{ key: `cut by a note ${at} ${words.join("|")}`, at, seen: `${box} covers ${some(words.map((t) => `"${cut(t, 32)}"`))} in part`, fix: `Make the box smaller, or move it clear of ${words.length === 1 ? "that line" : "these lines"}`, rank: 1 }];
+    }),
+  );
+
 /**
  * The words on each page that a note not there before hides. Where most of the new boxes stand clear of all words, the
  * others are notes laid badly and no corrections of what is under them.
@@ -32,7 +52,7 @@ export function boxedFindings(was: PdfRead | null, now: PdfRead): Finding[] {
   const hides = (p: PageModel, n: NoteModel): string[] => (n.page === p.key ? p.lines.map((l) => under(l, n.rect, true)).filter((t) => t.length > 1) : []);
   const clear = boxes.filter((n) => now.model.pages.every((p) => hides(p, n).length === 0)).length;
   const notes = clear > boxes.length - clear;
-  return now.model.pages.flatMap((p: PageModel): Finding[] => {
+  const lying = now.model.pages.flatMap((p: PageModel): Finding[] => {
     const words = boxes.flatMap((n) => hides(p, n));
     if (words.length === 0) return [];
     const at = pageName(now.model, p);
@@ -41,6 +61,7 @@ export function boxedFindings(was: PdfRead | null, now: PdfRead): Finding[] {
     if (notes) return [{ key: `under a note ${at}`, at, seen: `${seen}, which hides ${them}`, fix: `Move the box clear of ${them}, as the other new ones are`, rank: 1 }];
     return [{ key: `under a note ${at}`, at, seen: `${seen}: anyone can move it, or copy ${them} out`, fix: "Take the words themselves out of the page, and write the new ones in their place", rank: 1 }];
   });
+  return [...lying, ...cutThrough(now, boxes)];
 }
 
 /** The words on each page that a field put into it hides: a text field or a list with a ground of its own. */
