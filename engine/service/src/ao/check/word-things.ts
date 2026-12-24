@@ -39,7 +39,8 @@ const MERGE = new Set(["MERGEFIELD", "IF", "NEXT", "NEXTIF", "SKIPIF", "ADDRESSB
 const DATES = new Set(["DATE", "TIME", "SAVEDATE", "CREATEDATE", "PRINTDATE"]);
 
 function fieldThing(f: Field): Found | null {
-  if (f.within !== "" || f.instr === "") return null;
+  // A link in a contents list is one however it is written: LibreOffice makes some of the list's w:hyperlink fields.
+  if ((f.within !== "" && f.name !== "HYPERLINK") || f.instr === "") return null;
   const found = (kind: ThingKind, same: string, words: string): Found => ({ at: f.at, kind, same, words });
   if (f.name === "TOC") return found("contents", "", "");
   if (REFERENCES.has(f.name)) return found("reference", bookmarkOf(f) ?? "", f.shows);
@@ -195,15 +196,22 @@ function commentsIn(read: WordRead, body: Story): Thing[] {
   });
 }
 
-/** Tracked changes, each beside the heading over it: one goes with its whole section, and by no other cut. */
+/**
+ * Tracked changes, each beside the heading over it: one goes with its whole section, and by no other cut. Those that
+ * share a number and are not one are each their own: LibreOffice numbers every change of a paragraph's look 0.
+ */
 const changesIn = (read: WordRead, body: Story | undefined): Thing[] =>
-  revisionsOf(read.doc).entries.map((e): Thing => {
-    const heading = e.part === body?.part ? headingOver(read, e.elements[0]?.el ?? 0) : undefined;
-    return {
-      ...{ kind: "tracked change", home: TEXT, same: `${e.kind} ${e.author} ${e.text}`, words: e.text },
-      ...{ place: e.author === "" ? "" : `by ${e.author}`, beside: heading === undefined ? [] : [sectionMark(heading)] },
-    };
-  });
+  revisionsOf(read.doc)
+    .entries.flatMap((e): readonly Pick<(typeof e.elements)[number], "kind" | "author" | "text" | "part" | "el">[] =>
+      e.shape === null || e.kind === "move" ? [{ ...e, el: e.elements[0]?.el ?? 0 }] : e.elements.filter((f) => !f.again),
+    )
+    .map(({ kind, author, text, part, el }): Thing => {
+      const heading = part === body?.part ? headingOver(read, el) : undefined;
+      return {
+        ...{ kind: "tracked change", home: TEXT, same: `${kind} ${author} ${text}`, words: text },
+        ...{ place: author === "" ? "" : `by ${author}`, beside: heading === undefined ? [] : [sectionMark(heading)] },
+      };
+    });
 
 /** Headers and footers that a page shows, by their words; one with no words is told by what it holds. */
 function marginsIn(read: WordRead): Thing[] {

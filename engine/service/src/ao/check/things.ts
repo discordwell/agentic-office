@@ -354,9 +354,10 @@ function phrase(kind: ThingKind, things: readonly Thing[], homes: boolean): stri
     return `${words}${place === "" ? "" : ` ${place}`}`;
   });
   if (things.length === 1) return `${one}${named[0] ?? ""}`;
-  const some = [...new Set(named.map((n) => n.trim()).filter((n) => n !== ""))];
-  const more = things.length - Math.min(some.length, NAMED);
-  const list = `${some.slice(0, NAMED).join(", ")}${more > 0 && some.length > 0 ? ` and ${more} more` : ""}`;
+  const some = [...new Set(named.map((n) => n.trim()).filter((n) => n !== ""))].slice(0, NAMED);
+  // Three by one person are "by Ada", not "by Ada and 2 more".
+  const more = named.filter((n) => !some.includes(n.trim())).length;
+  const list = `${some.join(", ")}${more > 0 && some.length > 0 ? ` and ${more} more` : ""}`;
   return `${things.length} ${many}${list === "" ? "" : ` (${list})`}`;
 }
 

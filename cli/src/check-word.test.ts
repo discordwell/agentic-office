@@ -129,6 +129,20 @@ describe("ao check on a Word file against the file as it was", () => {
     ]);
   });
 
+  it("knows a link of a list of figures that LibreOffice made a field, and each change of a paragraph's look, all of which it numbers 0", async () => {
+    const figures = (entry: string): string => p(begin(' TOC \\c "Figure" \\h '), entry, fld("end"));
+    const page = "https://plots.example/slip";
+    const linked = linkedFile("Lettings.docx", OPENING + figures(link("rId71", "Figure 1: The slip")), { rId71: page });
+    expect(await findings(wordFile("Lettings.docx", OPENING + figures(field(`HYPERLINK "${page}"`, "Figure 1: The slip"))), linked)).toEqual([]);
+    const set = (text: string, id: number): string =>
+      `<w:p><w:pPr><w:jc w:val="both"/><w:pPrChange w:id="${id}" w:author="Proofreader" w:date="2026-03-02T09:00:00Z"><w:pPr/></w:pPrChange></w:pPr>${run(text)}</w:p>`;
+    const rules = ["Each grower holds one key.", "Dogs stay on the lead.", "Gates are shut at dusk."];
+    const old = wordFile("Rules.docx", OPENING + rules.map((t, k) => set(t, 21 + k)).join(""));
+    expect(await findings(wordFile("Rules.docx", OPENING + rules.map((t) => set(t, 0)).join("")), old)).toEqual([]);
+    expect(await findings(wordFile("Rules.docx", OPENING + rules.map((t, k) => (k === 1 ? para(t) : set(t, 0))).join("")), old)).toEqual(["- the text: the tracked change by Proofreader is gone."]);
+    expect(await findings(wordFile("Rules.docx", OPENING + rules.map((t, k) => (k > 0 ? para(t) : set(t, 0))).join("")), old)).toEqual(["- the text: 2 tracked changes (by Proofreader) are gone."]);
+  });
+
   it("names a contents list that lacks a new heading, and says nothing where it was as wrong before", async () => {
     const body = (listed: readonly string[], ...heads: string[]): string =>
       toc(listed.map((h) => [1, h, "1"] as const)) + heads.map((h) => para(h, "Heading1") + para(`Terms of the ${h.toLowerCase()}.`)).join("");
