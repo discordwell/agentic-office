@@ -269,7 +269,7 @@ function leftOver(all: readonly StandIn[]): Untrue {
   const texts = [...new Set(all.map((s) => s.text))];
   const seen = `${eachQuoted(texts)} still ${texts.length === 1 ? "stands" : "stand"} there for the real words`;
   const fix = "Write those that the request or the file gives, make none up, leave the rest as they stand, and name them in your reply";
-  return { key: "stand-ins", at: standsIn(all), seen, fix, rank: 2, line: "" };
+  return { key: `stand-ins ${texts.join("|")}`, at: standsIn(all), seen, fix, rank: 2, line: "" };
 }
 
 /** Words that say openly that something is not known yet, all as one: no fault of the file where the reply names them. */

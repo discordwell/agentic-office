@@ -54,6 +54,17 @@ const plain = (t: string): string => t.toLowerCase().replace(/(?<=\d)[,\u00A0\u2
 const saysAll = (words: string, reply: string): boolean =>
   words.split("|").every((w) => new RegExp(`(?<![\\p{L}\\d])${plain(w.trim()).replace(/[.*+?^${}()|[\]\\]/gu, "\\$&")}(?![\\p{L}\\d]|\\.\\d)`, "u").test(plain(reply)));
 
+/** So many words of a gap tell it without its brackets: "signed with your name" says nothing of a "[your name]" left. */
+const TELLING = 3;
+/** Whether a reply names each of these gaps, as it stands or by all its words: "[support line number]", "the support line number is not in the file". */
+function saysGaps(gaps: string, reply: string): boolean {
+  const said = reply.toLowerCase();
+  return gaps.toLowerCase().split("|").every((g) => {
+    const words = g.replace(/^\[|\]$/gu, "").trim();
+    return g.startsWith("[") && (said.includes(g) || (words.split(/\s+/u).length >= TELLING && said.includes(words)));
+  });
+}
+
 const EMPTY = /\b(?:empty|blank|unfilled|still open|left open)\b/iu;
 
 /** By what a finding's key starts with, whether the reply says of the rest what the finding says. */
@@ -64,6 +75,7 @@ const TOLD: readonly (readonly [string, (rest: string, reply: string) => boolean
   ["not joined in ", saysAll],
   ["typed totals ", (_, reply) => /\b(?:typed|fixed|static|plain|hard-?coded) (?:\w+ ){0,2}(?:numbers?|values?|figures?|totals?)\b/iu.test(reply)],
   ["still open ", saysOpen],
+  ["stand-ins ", saysGaps],
   ["prompt ", (words, reply) => reply.includes(words)],
   ["answers prompt ", (words, reply) => reply.includes(words)],
   // A row's cells: a page with nothing on it is a fault, whatever the reply says of blanks.

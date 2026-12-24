@@ -29,3 +29,11 @@ it("knows a change left out of a joined file by its row and its figure, however 
   expect(told(key, "The lighting stands at £9,500.")).toBe(false);
   expect(told(key, "The total is £112,000 with the lighting.")).toBe(false);
 });
+
+it("knows a gap in brackets by its brackets, or by three words of it or more", () => {
+  const key = "stand-ins [harbour office number]|[your name]";
+  expect(told(key, "The harbour office number is not in the file, and [your name] is left for you.")).toBe(true);
+  expect(told(key, "The harbour office number is not in the file. The letter is signed with your name.")).toBe(false);
+  expect(told("stand-ins [date]", "I set the date in the heading.")).toBe(false);
+  expect(told("stand-ins typed", "The title is typed.")).toBe(false);
+});
