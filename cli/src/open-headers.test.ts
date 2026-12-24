@@ -25,6 +25,12 @@ describe("ao open of a file with a header", () => {
     expect(text).toContain("Its guide, README.md, follows, then header-footer.md and body.md.");
   });
 
+  it("says under it that the pages show it already, but not of a page number alone", async () => {
+    const already = "\nThe pages show these lines already: do not write them into the text as well, here or in a file made from this one.\n\nbody.md:\n";
+    expect(await opened(para("Heron watch · 7 June 2032"))).toContain(already);
+    expect(await opened(`<w:p><w:fldSimple w:instr=" PAGE "><w:r><w:t>1</w:t></w:r></w:fldSimple></w:p>`)).not.toContain("show these lines already");
+  });
+
   it("prints it above the start of a body too long to print whole", async () => {
     const long = Array.from({ length: 900 }, (_, k) => para(`On day ${k + 1} the heron stood in the reeds until noon.`));
     const text = await opened(para("Heron watch"), long.join(""));

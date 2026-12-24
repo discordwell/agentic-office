@@ -19,13 +19,17 @@ const FEW = { lines: 6, size: 900 };
 /** A line of a header or footer that has no words. */
 const BLANK = /^(?:\{[0-9a-z]{6}\}\+? ?)?(?:\[[^\]]*\] ?)?$/u;
 
+/** A header or footer with words of its own, no page number alone, which a reader of plain text may take for a line of the text. */
+const SHOWN = "The pages show these lines already: do not write them into the text as well, here or in a file made from this one.";
+const says = (line: string): boolean => /\p{L}/u.test(line.replace(/\{[^}]*\}|\[[^\]]*\]|⟦[^⟧]*⟧/gu, ""));
+
 /** header-footer.md's lines as an open prints them; none where it has no words, or more than a few lines. */
 function headersIn(p: Paths): string[] {
   const path = join(p.folder, HEADERS);
   const text = existsSync(path) ? readFileSync(path, "utf8") : "";
   const lines = numbered(text);
   const none = text.split("\n").every((l) => BLANK.test(l));
-  return none || lines.length > FEW.lines || size(lines) > FEW.size ? [] : [`${HEADERS}:`, ...lines, ""];
+  return none || lines.length > FEW.lines || size(lines) > FEW.size ? [] : [`${HEADERS}:`, ...lines, "", ...(text.split("\n").some(says) ? [SHOWN, ""] : [])];
 }
 
 function shownIn(p: Paths, all: number): Shown {
