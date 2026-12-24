@@ -56,11 +56,14 @@ export function mayBeStale(now: WorkbookModel, was: WorkbookModel): boolean {
 }
 
 const CLOCK = /\b(?:NOW|TODAY|RAND|RANDBETWEEN|RANDARRAY)\s*\(/iu;
+/** A formula that Excel shared with its neighbours is the same one written out in full, as openpyxl writes it. */
+const kindOf = (f: FormulaInfo): string => (f.storage.startsWith("shared_") ? "plain" : f.storage);
 /** Whether a cell holds what it held; a formula whose stored result a program left out holds it still. */
 function holdsStill(c: CellModel | undefined, was: CellModel | undefined): boolean {
   const [formula, before] = [c?.formula ?? null, was?.formula ?? null];
   if (formula === null || before === null) return formula === before && JSON.stringify(c?.cached ?? null) === JSON.stringify(was?.cached ?? null);
-  return sameFormula(formula, before) && (c?.cached == null || JSON.stringify(c.cached) === JSON.stringify(was?.cached ?? null));
+  const same = formula.stored === before.stored && kindOf(formula) === kindOf(before) && area(formula.spill) === area(before.spill);
+  return same && (c?.cached == null || JSON.stringify(c.cached) === JSON.stringify(was?.cached ?? null));
 }
 
 /** The formula cells (keyOf) that come to what they came to in `was`: each holds the formula it held there, and nothing it reads, at any depth, is another. What cannot be told from the cells is not among them. */

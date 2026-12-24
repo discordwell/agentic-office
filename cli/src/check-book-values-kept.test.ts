@@ -1,9 +1,11 @@
 // ao check on a workbook whose formulas a program saved without their values: one that reads nothing the change touched
 // comes to what Excel last stored for it, though ao works it out otherwise or not at all; and where ao's own reckoning
 // did not give Excel's value before the change, it neither names an error nor stores a value after it.
+import { readFileSync, writeFileSync } from "node:fs";
 import { afterEach, expect, it } from "vitest";
 import { XSheet, type XCell } from "@agentic-office/bench/generator/xlsx";
 import { runAo } from "./cli.ts";
+import { editedPart } from "./testing/book-part.ts";
 import { bookFile } from "./testing/books.ts";
 import { removeCopies } from "./testing/files.ts";
 
@@ -43,4 +45,18 @@ it("leaves for Excel what reads the change through a formula ao does not reckon 
   const said = await ao(now, "--against", old, "--values");
   expect(said).toMatch(/^Stored the values of 3 formulas: .*C4 "" → 75.*C5 "" → 30.*C6 "" → 82/su);
   expect(said).toContain("2 formulas hold none still, as ao does not work them out: Kegs!C2:C3.");
+});
+
+it("knows a formula that Excel shared down a column once a program wrote it out in each cell", async () => {
+  const [old, now] = [kegs(30, true), kegs(30, false)];
+  const shared = editedPart(readFileSync(old), "xl/worksheets/sheet1.xml", (text) =>
+    text.replace(/<f>B3\*2<\/f><v>82<\/v>/u, '<f t="shared" ref="C6:C7" si="0">B3*2</f><v>82</v>').replace(/<\/sheetData>/u, '<row r="7"><c r="C7"><f t="shared" si="0"/><v>8.5</v></c></row></sheetData>'),
+  );
+  writeFileSync(old, shared);
+  writeFileSync(now, editedPart(readFileSync(now), "xl/worksheets/sheet1.xml", (text) => text.replace(/<\/sheetData>/u, '<row r="7"><c r="C7"><f>B4*2</f></c></row></sheetData>')));
+  expect(await ao(now, "--against", old, "--values")).toMatch(/^Stored the values of 6 formulas: /u);
+  editedPart(readFileSync(now), "xl/worksheets/sheet1.xml", (text) => {
+    expect(text).toContain("<f>B4*2</f><v>8.5</v>");
+    return text;
+  });
 });
