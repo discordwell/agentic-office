@@ -8,6 +8,7 @@ import { formatA1, type Area } from "@agentic-office/types";
 import { attribute, partXml, relationshipsOf } from "../../core/index.ts";
 import { repairedLists } from "../../core/opc/index.ts";
 import type { SheetModel, TableModel, WorkbookModel } from "../../core/sml/index.ts";
+import { decodeXstring } from "../../core/sml/strings.ts";
 import { kids, partsOf, refused } from "./book-refused.ts";
 import type { BookRead } from "./book-things.ts";
 import { cut, some, type Finding } from "./things.ts";
@@ -55,7 +56,7 @@ function cells(doc: OpenDocument, m: WorkbookModel, s: SheetModel, all: readonly
 
 const crosses = (a: Area, b: Area): boolean => a.top <= b.bottom && b.top <= a.bottom && a.left <= b.right && b.left <= a.right;
 /** A heading as it is compared: letter case, spaces and how a line's end is written tell none apart for certain. */
-const plain = (words: string): string => words.replace(/_x([\da-f]{4})_/giu, (_, hex: string) => String.fromCharCode(Number.parseInt(hex, 16))).replace(/\s+/gu, " ").trim().toLowerCase();
+const plain = (words: string): string => decodeXstring(words).replace(/\s+/gu, " ").trim().toLowerCase();
 
 function table(s: SheetModel, t: TableModel): Finding[] {
   const at = `${homeOf(s)}, ${a1(t.range)}`;
@@ -77,8 +78,9 @@ function table(s: SheetModel, t: TableModel): Finding[] {
 const [NAME, TEXT, ROWS] = [31, 32_767, 1_048_576];
 
 function sheet(s: SheetModel): Finding[] {
-  const mark = /[[\]:*?/\\]/u.exec(s.name)?.[0];
-  const why = s.name === "" ? "one of its sheets has no name" : s.name.length > NAME ? `its name has ${s.name.length} characters, and Excel takes ${NAME}` : mark === undefined ? null : `its name has a ${mark} in it, which Excel takes in none`;
+  const name = decodeXstring(s.name);
+  const mark = /[[\]:*?/\\]/u.exec(name)?.[0];
+  const why = s.name === "" ? "one of its sheets has no name" : name.length > NAME ? `its name has ${name.length} characters, and Excel takes ${NAME}` : mark === undefined ? null : `its name has a ${mark} in it, which Excel takes in none`;
   const long = s.cells.rowNumbers().flatMap((r) => s.cells.row(r).flatMap((c) => (c.input.kind === "text" && c.input.s.length > TEXT ? [{ cell: cellAt(c.at.row, c.at.col), length: c.input.s.length }] : [])));
   return [
     ...(why === null ? [] : [refused(`sheet ${s.name}`, s.name === "" ? "the workbook" : homeOf(s), why, s.name === "" ? "Give it one" : "Give it another, in the formulas that name it too")]),

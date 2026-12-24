@@ -74,6 +74,7 @@ it.each<[string, Edit, RegExp]>([
   ["a style past the last", [SHEET, '<c r="B3">', '<c r="B3" s="99">'], /B3: .*99/u],
   ["a heading that its table calls otherwise", ["xl/tables/table1.xml", 'name="Baskets"', 'name="Crates"'], /B1: .*"Baskets".*"Crates"/u],
   ["merged cells in a table", [SHEET, 'ref="A8:B8"', 'ref="A3:B3"'], /A1:B4: .*Trees .*A3:B3/u],
+  ["merged cells that share a cell", [SHEET, '<mergeCell ref="A8:B8"/>', '<mergeCell ref="D9:E9"/><mergeCell ref="B7:C9"/><mergeCell ref="A8:B8"/>'], /B7:C9 and A8:B8: .*share cells/u],
   ["the sheet's filter over a table", [SHEET, "<mergeCells", '<autoFilter ref="A1:B4"/><mergeCells'], /A1:B4: .*filter/u],
 ])("says before all else that Excel does not open a workbook with %s", async (_, edit, fault) => {
   for (const held of [true, false]) {
@@ -109,6 +110,7 @@ it.each<[string, "xlsx" | "pptx", Edit]>([
   ["a paragraph's settings before each of its runs", "pptx", [SLIDE, /(<a:p>)(<a:r>(?:(?!<\/a:r>).)*Picked in September<\/a:t><\/a:r>)/su, '$1<a:pPr algn="ctr"/>$2<a:pPr algn="ctr"/><a:r><a:t>.</a:t></a:r>']],
   ["the notes' master after the slides", "pptx", ["ppt/presentation.xml", /(<p:notesMasterIdLst>.*?<\/p:notesMasterIdLst>)(<p:sldIdLst>.*?<\/p:sldIdLst>)/su, "$2$1"]],
   ["a name written as a cell's", "xlsx", ["xl/workbook.xml", 'name="Picked"', 'name="AB12"']],
+  ["a sheet's name whose line's end is written as _x000a_", "xlsx", ["xl/workbook.xml", 'name="Prices"', 'name="Prices of fruit we picked_x000a_"']],
   ["a long typed list of choices", "xlsx", [SHEET, "Ripe,Late", `Ripe,Late${",Middling".repeat(40)}`]],
 ])("says nothing of %s, which its program opens or nobody saw it stop at", async (_, format, edit) => {
   expect(await saysOf(format, edit, true)).toBe("");
