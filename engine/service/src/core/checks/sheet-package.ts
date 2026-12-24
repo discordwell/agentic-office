@@ -115,20 +115,28 @@ function cellStatements(
 }
 
 function mergeStatements(sheet: SheetModel): SheetStatement[] {
-  const out: SheetStatement[] = [];
-  const ms = sheet.merges;
-  for (let i = 0; i < ms.length; i++)
-    for (let j = i + 1; j < ms.length; j++) {
-      const [a, b] = [ms[i], ms[j]];
-      if (a === undefined || b === undefined) continue;
-      if (a.left <= b.right && b.left <= a.right && a.top <= b.bottom && b.top <= a.bottom)
-        out.push({
-          kind: "package.merge_overlap",
-          part: sheet.part ?? ("" as PartName),
-          ranges: [formatA1(a, null), formatA1(b, null)],
-        });
+  // From the top down, so that a merge is held only against those that begin before it ends.
+  const down = sheet.merges.map((m, i) => ({ m, i })).sort((x, y) => x.m.top - y.m.top);
+  const pairs: (readonly [number, number])[] = [];
+  down.forEach(({ m: a, i }, k) => {
+    for (let n = k + 1; n < down.length; n++) {
+      const next = down[n];
+      if (next === undefined || next.m.top > a.bottom) break;
+      if (a.left <= next.m.right && next.m.left <= a.right)
+        pairs.push([Math.min(i, next.i), Math.max(i, next.i)]);
     }
-  return out;
+  });
+  const shown = (i: number): string => {
+    const m = sheet.merges[i];
+    return m === undefined ? "" : formatA1(m, null);
+  };
+  return pairs
+    .sort((x, y) => x[0] - y[0] || x[1] - y[1])
+    .map(([i, j]) => ({
+      kind: "package.merge_overlap",
+      part: sheet.part ?? ("" as PartName),
+      ranges: [shown(i), shown(j)],
+    }));
 }
 
 function tableStatements(sheet: SheetModel): SheetStatement[] {
