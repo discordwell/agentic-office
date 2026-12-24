@@ -17,9 +17,9 @@ import { columnLetters, formatA1 } from "@agentic-office/types";
 import { cureOf, cutIn, type Cure } from "./book-cure.ts";
 import { across, both, facesKnown, isPicture, laid, type Laid } from "./book-laid.ts";
 import { listed } from "./book-places.ts";
-import { pastEdge } from "./book-past-edge.ts";
+import { brimful, pastEdge } from "./book-past-edge.ts";
 import { rowNamesFinding } from "./book-row-names.ts";
-import { runFinding, runsSmall, runsWide, SMALL } from "./book-runs.ts";
+import { runFinding, runsSmall, runsWide, SMALL, wrapWithin } from "./book-runs.ts";
 import type { BookLook } from "./parts.ts";
 
 const ROWS = 1000;
@@ -102,13 +102,20 @@ const moreAcross = (l: Laid, was: Laid): boolean => both(l, (e) => e.across.leng
 /** Whether it does for its values. */
 const widened = (l: Laid, was: Laid): boolean => moreAcross(l, was) && both(l, (e) => e.bare.wide > Math.max(was.mac.bare.wide, was.office.bare.wide));
 
+/** What mends a column past the paper's edge, with the lines wrapped first that the column itself does not hold. */
+function wrappedToo(l: Laid, edge: string | null, cure: Cure | null): Cure | null {
+  const cells = edge === null ? [] : brimful(l);
+  if (cure === null || cells.length === 0) return cure;
+  return { ...cure, first: (of) => [`${of === null ? "" : `in ${of} `}${wrapWithin(l.model, l.sheet, cells, cells[0]?.col ?? 1)}`, ...cure.first(of)] };
+}
+
 function pageOf(l: Laid, was: Laid | null): Page | null {
   const { model, sheet } = l;
   const wider = was !== null && widened(l, was);
   const byText = textAlone(l) && both(l, (e) => cutIn(e).length === 0);
   const edge = pastEdge(l);
   const before = was !== null && (parts(was) || pastEdge(was) !== null);
-  const cure = (edge === null && (!parts(l) || byText)) || (before && !wider) || sheet.print.titleCols !== null ? null : cureOf(model, sheet);
+  const cure = (edge === null && (!parts(l) || byText)) || (before && !wider) || sheet.print.titleCols !== null ? null : wrappedToo(l, edge, cureOf(model, sheet));
   const [columns, cut] = [columnsPast(l), cutsOf(l)];
   const wide = both(l, (e) => e.across.length > 1);
   const parted = cure === null || (columns === null && cut.length === 0 && edge === null) ? null : { pages: wide ? pagesOf(l, wider && was !== null && parts(was) ? was : null) : null, columns, orTexts: l.office.bare.wide === 1, fits: l.windows.across.length === 1, cut, edge, cure };

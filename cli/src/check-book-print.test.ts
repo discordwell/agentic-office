@@ -281,15 +281,18 @@ it("holds a table that is turned for its names to one page down, where it took o
 
 it("names a sheet of notes whose one column is wider than its paper, and none that fits it, is set to a page, or was so before", async () => {
   const line = "Counts are the trips begun in each week, by the day the punt left the stage, and trips given up for rain are left out of every figure on the other sheets.";
-  const notes = (width: number, text = line): XSheet => {
+  const notes = (width: number, text = line, wrap = true): XSheet => {
     const s = new XSheet("Read me");
     s.cols.push({ min: 1, max: 1, width });
-    [`Trips by week`, text, text].forEach((v, k) => s.line(k + 1, 1, [{ v, s: { wrap: true } }]));
+    [`Trips by week`, text, text].forEach((v, k) => s.line(k + 1, 1, [{ v, s: { wrap } }]));
     return s;
   };
   const said =
     '- sheet "Read me": its column A is wider than its paper, whose edge cuts the ends off its lines in print. Set it to one page, landscape (openpyxl: sheet_properties.pageSetUpPr.fitToPage = True, page_setup.orientation = "landscape").';
   expect(await findings(byScript(notes(140)))).toEqual([said]);
+  // A line that its column only just holds is cut on one page too.
+  expect(await findings(byScript(notes(140, line, false)))).toEqual([said]);
+  expect(await findings(byScript(notes(140, `${line} Tows are.`, false)))).toEqual([said.replace("Set it", "Wrap A2 and A3 in their column. Set it")]);
   expect(await findings(byScript(notes(90)))).toEqual([]);
   expect(await findings(byScript(notes(140, "Trips are counted by week.")))).toEqual([]);
   expect(await findings(edited(byScript(notes(140)), SHEET, ...FIT))).toEqual([]);
