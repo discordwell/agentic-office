@@ -191,6 +191,15 @@ describe("ao check of a workbook's chart that reads its table one row off", () =
   });
 });
 
+it("ao check names the names along an axis of a workbook's chart that print on bars below zero", async () => {
+  const sold = [{ v: 14 }, { v: -9 }, { v: 21 }];
+  const low: Edit = (b) => withChartXml(b, (x) => x.replace(/(<c:catAx>.*?)(<c:crossAx )/su, '$1<c:tickLblPos val="low"/>$2'));
+  expect(await said(jars({ sold, edits: [unstored] }), jars())).toEqual([
+    `${CHART}the name "Quince" along its axis prints on its bar, which goes below zero. Put the axis's names at the low end of the scale (openpyxl: \`chart.x_axis.tickLblPos = "low"\`).`,
+  ]);
+  expect(await said(jars({ sold, edits: [unstored, low] }))).toEqual([]);
+});
+
 describe("ao check of a workbook's chart whose scale was given its ends", () => {
   /** The value axis of its chart, which begins and ends where it is told. */
   const scale = (ends: string): Edit => (b) => withChartXml(b, (x) => x.replace(/(<c:valAx>.*?)<\/c:scaling>/su, `$1${ends}</c:scaling>`));

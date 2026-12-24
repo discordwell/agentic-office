@@ -1,13 +1,14 @@
 // The charts of a deck as a person sees them: one that draws nothing, as no value is stored in it; one whose figures are
 // others than those of its own data sheet, which PowerPoint draws as soon as somebody opens it; one whose legend lies over
-// the plot; values that print over each other on its bars; and an axis title too large, as no size was given it. Of a deck
-// as it was, only what the change brought.
+// the plot; values that print over each other on its bars; an axis title too large, as no size was given it; and names along
+// an axis printed on bars that go below zero. Of a deck as it was, only what the change brought.
 import { cut, type DeckRead, type Finding } from "@agentic-office/service/ao/check";
 import { chartSource, EMU_PT, openEmbedded, readChart, unsaidIn, type ChartRead } from "@agentic-office/service/core/charts";
 import { partXml } from "@agentic-office/service/core/opc";
 import type { PieceModel } from "@agentic-office/service/core/pml";
 import type { XmlTokens } from "@agentic-office/service/core/xml";
 import type { PartName } from "@agentic-office/types";
+import { namesUnderBars } from "./chart-axis-names.ts";
 import { titlesTooLarge } from "./chart-axis-titles.ts";
 import { cutOff } from "./chart-ends.ts";
 import { brought, type ChartFault } from "./chart-faults.ts";
@@ -53,6 +54,7 @@ function faultsOf(deck: DeckRead, p: PieceModel, slide: string, alone: boolean):
       labelsUnsaid(unsaid, deck.doc),
       labelsOver(t, read, frame),
       titlesTooLarge(t, read, frame),
+      namesUnderBars(t, read, "python-pptx: `chart.category_axis.tick_label_position = XL_TICK_LABEL_POSITION.LOW`"),
       ...cutOff(t, read),
     ];
     const said = none !== null ? [none] : drawn;

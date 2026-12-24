@@ -1,6 +1,6 @@
 // ao check on the charts of a deck that something else than ao wrote: one with no value stored, one whose figures are not
-// those of its own data sheet, one whose legend lies over the plot, values printed over each other on the bars, and an axis title
-// too large; and silence of what no reader sees, and of what stood so in the deck as it was.
+// those of its own data sheet, one whose legend lies over the plot, values printed over each other on the bars, an axis title
+// too large, and names printed on bars below zero; and silence of what no reader sees, and of what stood so in the deck as it was.
 import { copyFileSync, readFileSync, writeFileSync } from "node:fs";
 import { afterEach, describe, expect, it } from "vitest";
 import { withChartXml, withPart } from "./testing/chart-xml.ts";
@@ -175,6 +175,29 @@ describe("ao check of a deck's chart", () => {
     expect(await said(scripted(small, titled("Quay and slip", "", 1000)), small)).toEqual([]);
     expect(await said(scripted(large, titled("Quay and slip")), large)).toEqual([]);
     expect(await said(scripted(large, titled("Quays from the north end of the harbour to the south, each with the nets its own crews mended")), large)).toEqual([expect.stringContaining("is drawn at 18 pt, longer than the chart is wide. ")]);
+  });
+
+  it("names the names along an axis that print on bars below zero, and not at the low end, under a line or beside a bar", async () => {
+    const rows = { Spring: [41, 44, 47], Autumn: [40, 43, 46] };
+    const fix = "Put the axis's names at the low end of the scale (python-pptx: `chart.category_axis.tick_label_position = XL_TICK_LABEL_POSITION.LOW`).";
+    const lines = async (now: string, old: string | null = null): Promise<string[]> => (await said(now, old)).filter((l) => l.includes("below zero"));
+    /** The chart with "Slip" and `more` below zero, its names where the file does not say, or as `where` puts them. */
+    const below = async (kind: string, series: Readonly<Record<string, readonly number[]>>, where = "", edit = (x: string): string => x): Promise<string[]> => {
+      const old = await nets(kind, undefined, series);
+      return lines(scripted(old, (x) => edit(x.replace(/<c:tickLblPos val="\w+"\/>/gu, where))));
+    };
+    expect(await below("column", { Spring: [-12, 44, 47] })).toEqual([`${CHART}the name "Slip" along its axis prints on its bar, which goes below zero. ${fix}`]);
+    expect(await below("bar", { Spring: [-12, 44, -20], Autumn: [-9, 40, 30] })).toEqual([`${CHART}the names "Slip" and "Dock" along its axis print on their bars, which go below zero. ${fix}`]);
+    expect(await below("column", rows)).toEqual([]);
+    expect(await below("column", { Spring: [-1, 44, 47] })).toEqual([]);
+    expect(await below("line", { Spring: [-12, 44, 47] })).toEqual([]);
+    expect(await below("column", { Spring: [-12, 44, 47] }, '<c:tickLblPos val="low"/>')).toEqual([]);
+    // Of three bars side by side the name is under the middle one.
+    expect(await below("column", { ...rows, Winter: [-12, 20, 30] })).toEqual([]);
+    // The axis across may stand at the low end itself.
+    expect(await below("column", { Spring: [-12, 44, 47] }, "", (x) => x.replace(/(<c:catAx>.*?)<c:crosses val="autoZero"\/>/su, '$1<c:crosses val="min"/>'))).toEqual([]);
+    const old = scripted(await nets("column", undefined, { Spring: [-12, 44, 47] }), (x) => x.replace(/<c:tickLblPos val="\w+"\/>/gu, ""));
+    expect(await lines(scripted(old, (x) => x.replace("<c:v>44</c:v>", "<c:v>45</c:v>")), old)).toEqual([]);
   });
 
   it("names a figure past the end its scale was given, and what a stack comes to past it", async () => {

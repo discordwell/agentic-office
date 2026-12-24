@@ -11,6 +11,7 @@ import type { XmlTokens } from "@agentic-office/service/core/xml";
 import { formatA1, parseA1, type Area } from "@agentic-office/types";
 import { modelOf } from "../xlsx/layout.ts";
 import { brought, type ChartFault } from "./chart-faults.ts";
+import { namesUnderBars } from "./chart-axis-names.ts";
 import { DRAWS_NOTHING, drawsNothing, SERIES_NOTHING } from "./chart-cells.ts";
 import { asCells } from "./chart-as-cells.ts";
 import { cutOff } from "./chart-ends.ts";
@@ -102,6 +103,7 @@ function faultsOn(doc: OpenDocument, model: WorkbookModel, sheet: SheetModel): C
       x === null || !on ? null : unsaidSaid(unsaidIn(x.t, x.read), frame),
       x === null ? null : labelsUnsaid(unsaidIn(x.t, x.read), doc),
       x === null || frame === null ? null : labelsOver(x.t, x.drawn, frame),
+      x === null || none !== null ? null : namesUnderBars(x.t, x.drawn, 'openpyxl: `chart.x_axis.tickLblPos = "low"`'),
       x === null || none !== null ? null : storedOld(x.t, x.read, model),
       ...(x === null ? [] : cutOff(x.t, x.drawn)),
     ];

@@ -329,7 +329,7 @@ function inOrder(t: XmlTokens, series: readonly ChartSeries[], plots: number): r
   return plots < 2 ? series : series.toSorted((a, b) => order(a) - order(b));
 }
 
-const valOf = (t: XmlTokens, el: number, local: string): string | undefined => {
+export const valOf = (t: XmlTokens, el: number, local: string): string | undefined => {
   const k = kid(t, el, local, CHART);
   return k === undefined ? undefined : attr(t, k, "val");
 };
