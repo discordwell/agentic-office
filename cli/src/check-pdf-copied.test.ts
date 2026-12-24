@@ -44,3 +44,17 @@ it("names the mark of a file for an archive that is gone, and not from a file of
   ]);
   expect(await found(textPdf([first]), marked)).toEqual([]);
 });
+
+it("says that a typeface's name written again in another encoding shows other letters, and not that they are printed over the old ones", async () => {
+  const fares = (name: string): Uint8Array =>
+    textPdf([{ lines: ["Ferry times"], draw: "q /Fm1 Do Q", resources: " /XObject << /Fm1 6 0 R >>" }], "", [
+      stream("/Type /XObject /Sub#74ype /Form /BBox [0 0 612 792] /Resources << /Font << /G 7 0 R >> >>", "BT /G 14 Tf 72 600 Td <B4ACC6B1BCDBB8F1> Tj ET"),
+      `<< /Type /Font /Sub#74ype /TrueType /BaseFont /${name} /Encoding /WinAnsiEncoding /FirstChar 32 /LastChar 32 /Widths [500] /FontDescriptor 8 0 R >>`,
+      `<< /Type /FontDescriptor /FontName /${name} /Flags 32 /FontBBox [0 -141 996 859] /ItalicAngle 0 /Ascent 859 /Descent -141 /CapHeight 683 /StemV 80 >>`,
+    ]);
+  const [older, utf8] = [fares("#BA#DA#CC#E5"), fares("#E9#BB#91#E4#BD#93")];
+  expect(await found(utf8, older)).toEqual([
+    expect.stringMatching(/^- page 1: words show as other letters in Chrome, "[^"]+" for "船票价格": their typeface is not in the file, only its name, and that name was written again in another encoding, as pypdf does on every save\. Make the change with PyMuPDF/u),
+  ]);
+  expect(await found(older, older)).toEqual([]);
+});

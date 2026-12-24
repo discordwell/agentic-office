@@ -8,6 +8,7 @@ import { unshownIn } from "../../core/pdf/words/index.ts";
 import { unshownFix, unshownSeen } from "../pdf/unshown-words.ts";
 import { answers } from "./pdf-answers.ts";
 import { boxedFindings, fieldsOver } from "./pdf-boxed.ts";
+import { facesMisnamed } from "./pdf-face-names.ts";
 import { flattened, unlisted } from "./pdf-flattened.ts";
 import { archivalGone, layersShown } from "./pdf-layers.ts";
 import { leftBehind } from "./pdf-left-behind.ts";
@@ -163,13 +164,18 @@ function unshown(old: PdfRead | null, read: PdfRead, before: (p: PageModel) => P
 
 function seen(old: PdfRead | null, read: PdfRead, before: (p: PageModel) => PageModel | undefined): Finding[] {
   const [was, now] = [old?.model ?? null, read.model];
+  const misnamed = old === null ? null : facesMisnamed(old, read, before);
+  // Letters read wrong stand on one another and past their boxes, where the page draws its words as it did.
+  const words = (p: PageModel): Finding[] =>
+    misnamed?.pages.has(p) === true ? [] : [...hidden(pageName(now, p), p, before(p), was !== null), ...overprinted(pageName(now, p), p, before(p) ?? null), ...cutWords(pageName(now, p), p, before(p) ?? null), ...newLines(pageName(now, p), p, before(p) ?? null, outside(now, p) > (was === null ? 0 : outside(was, before(p))))];
   return [
+    ...(misnamed?.findings ?? []),
     ...broken(was, now),
     ...answers(old, read),
     ...unshown(old, read, before),
     ...boxedFindings(old, read),
     ...fieldsOver(old, read),
-    ...now.pages.flatMap((p) => [...emptied(now, p, before(p), was !== null), ...hidden(pageName(now, p), p, before(p), was !== null), ...overprinted(pageName(now, p), p, before(p) ?? null), ...cutWords(pageName(now, p), p, before(p) ?? null), ...newLines(pageName(now, p), p, before(p) ?? null, outside(now, p) > (was === null ? 0 : outside(was, before(p))))]),
+    ...now.pages.flatMap((p) => [...emptied(now, p, before(p), was !== null), ...words(p)]),
   ];
 }
 
