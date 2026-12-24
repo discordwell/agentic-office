@@ -1,21 +1,13 @@
-// Letters under a fill that the list of a page's drawing gives as covering them, and that show all the same: the list
-// tells the box a path takes and not its shape, and a frame painted round a page's words takes the box of the whole
-// page. Where nothing is drawn over such a letter after the fill, what the page shows at its place is the fill alone, or
-// the letter; the page is drawn once and its pixels are asked.
-import type { EngineDoc } from "@agentic-office/contracts";
+// The letters that what is drawn after them hides, whole or in part. The list of a page's drawing gives the box each
+// object takes, and neither its shape nor where a picture is see-through: a frame painted round a page's words takes the
+// box of the whole page, and a signature with no ground of its own that of the line it is signed on. So the list names
+// the letters that may be hidden, and the page is asked how much of each it still shows.
+import type { EngineDoc, LetterUnder } from "@agentic-office/contracts";
 import type { Rect } from "@agentic-office/types";
-import { decodePng, type Pixels } from "../projection/png.ts";
-import { coversOn, type PageHiddenInput } from "./hidden.ts";
+import { coversOn, cutsOn, invisible, type PageHiddenInput } from "./hidden.ts";
 
-/** The long side of the drawing asked, in pixels. */
-const LONG_SIDE = 800;
-/** How far the lightest and the darkest of a letter's pixels are apart where its ink shows. */
-const INK = 0x30;
-/** The share of a letter's box left out along each side, where what stands beside it reaches in. */
-const EDGE = 0.15;
-/** The share of the letters under one fill that show from which it hides none, small marks among them. */
-const OPEN = 0.5;
-
+/** The share of a letter from which a person makes it out, and the share from which nothing is missing of it. */
+const SEEN = { some: 0.2, whole: 0.8 } as const;
 /** The share of a letter's box that something drawn later takes from which the box no longer tells of the letter. */
 const OVER = 0.02;
 /** The share from which a text drawn on it is the letter printed again. */
@@ -26,50 +18,54 @@ const share = (r: Rect, by: Rect): number =>
   (Math.max(0, Math.min(r.x1, by.x1) - Math.max(r.x0, by.x0)) * Math.max(0, Math.min(r.bottom, by.bottom) - Math.max(r.top, by.top))) /
   Math.max(1e-6, (r.x1 - r.x0) * (r.bottom - r.top));
 
-/** Whether ink shows in a letter's box. */
-function inkIn({ width, height, rgb }: Pixels, r: Rect, scale: number): boolean {
-  const [dx, dy] = [EDGE * (r.x1 - r.x0), EDGE * (r.bottom - r.top)];
-  const [x0, x1] = [Math.max(0, Math.floor((r.x0 + dx) * scale)), Math.min(width, Math.ceil((r.x1 - dx) * scale))];
-  const [y0, y1] = [Math.max(0, Math.floor((r.top + dy) * scale)), Math.min(height, Math.ceil((r.bottom - dy) * scale))];
-  let [least, most] = [255, 0];
-  for (let y = y0; y < y1; y++)
-    for (let x = x0; x < x1; x++) {
-      const at = (y * width + x) * 3;
-      const light = Math.min(rgb[at] ?? 255, rgb[at + 1] ?? 255, rgb[at + 2] ?? 255);
-      [least, most] = [Math.min(least, light), Math.max(most, light)];
-    }
-  return most - least >= INK;
-}
-
 /** Text the page draws whose letters the engine leaves out, as it does those that stand on like ones drawn before. */
 function unlisted(p: PageHiddenInput): PageHiddenInput["objects"] {
   const listed = new Set(p.chars.map((c) => c.obj));
   return p.objects.filter((o) => o.kind === "text" && !listed.has(o.index));
 }
 
-/** Those of the `covered` letters that no person sees, by index. */
-export async function trulyCovered(p: PageHiddenInput, covered: ReadonlySet<number>, engine: Pick<EngineDoc, "render">): Promise<ReadonlySet<number>> {
-  if (covered.size === 0) return covered;
-  const [covers, twins] = [coversOn(p), unlisted(p)];
-  const shows = new Set<number>();
-  const asked: { readonly i: number; readonly rect: Rect; readonly by: number }[] = [];
-  for (const i of covered) {
-    const c = p.chars[i];
-    const over = c === undefined ? [] : covers(c);
+interface Asked extends LetterUnder {
+  readonly i: number;
+  /** The object that hides it, or hides a part of it. */
+  readonly by: number;
+  readonly whole: boolean;
+}
+
+/** The letters of a page that no person sees for what is drawn over them, and those of which a part is hidden, by index. */
+export async function lettersUnder(
+  p: PageHiddenInput,
+  engine: Pick<EngineDoc, "stillShown">,
+): Promise<{ readonly covered: ReadonlySet<number>; readonly cut: ReadonlySet<number> }> {
+  const [covers, cuts, twins] = [coversOn(p), cutsOn(p), unlisted(p)];
+  const under = p.chars.flatMap((c, i): Asked[] => {
+    const all = covers(c);
+    const over = all.length > 0 ? all : cuts(c);
     const last = over.at(-1);
-    if (c === undefined || last === undefined) continue;
-    // The same letter printed again on the box, which the engine lists once.
-    if (twins.some((o) => o.index > last.index && share(c.rect, o.rect) >= AGAIN)) shows.add(i);
-    const after = p.objects.some((o) => o.kind !== "text" && o.index > last.index && share(c.rect, o.rect) >= OVER) || p.chars.some((d) => d.obj > last.index && share(c.rect, d.rect) >= OVER);
-    if (!shows.has(i) && !after && c.ch.trim() !== "" && over.every((o) => o.kind === "path")) asked.push({ i, rect: c.rect, by: last.index });
-  }
-  if (asked.length > 0) {
-    const drawn = decodePng(await engine.render(p.page - 1, { longSidePx: LONG_SIDE, clip: null, withForms: false, bare: true }));
-    const scale = LONG_SIDE / Math.max(p.w, p.h, 1);
-    for (const under of Map.groupBy(asked, (a) => a.by).values()) {
-      const inked = under.filter((a) => inkIn(drawn, a.rect, scale));
-      for (const { i } of inked.length >= OPEN * under.length ? under : inked) shows.add(i);
-    }
-  }
-  return new Set([...covered].filter((i) => !shows.has(i)));
+    return last === undefined ? [] : [{ i, rect: c.rect, obj: invisible(c) ? null : c.obj, over: over.map((o) => o.index), by: last.index, whole: all.length > 0 }];
+  });
+  // The same letter printed again on the box, which the engine lists once.
+  const again = (a: Asked): boolean => a.whole && twins.some((o) => o.index > a.by && share(a.rect, o.rect) >= AGAIN);
+  // A scan's letter with something drawn on the box after it: what the page shows there may be that.
+  const drawnOn = (a: Asked): boolean =>
+    a.obj === null &&
+    (p.objects.some((o) => o.kind !== "text" && o.index > a.by && share(a.rect, o.rect) >= OVER) || p.chars.some((d) => d.obj > a.by && share(a.rect, d.rect) >= OVER));
+  const hidden = under.filter((a) => !again(a));
+  const asked = hidden.filter((a) => !drawnOn(a));
+  const shares = asked.length === 0 ? [] : ((await engine.stillShown?.(p.page - 1, asked.map(({ rect, obj, over }) => ({ rect, obj, over })))) ?? []);
+  const shown = new Map(asked.map((a, k) => [a, shares[k] ?? null] as const));
+  // A blank or a small mark has no ink of its own to tell by: it goes with most of the letters under the same box.
+  const open = new Set(
+    [...Map.groupBy(asked, (a) => a.by)].flatMap(([by, group]) => {
+      const told = group.flatMap((a) => shown.get(a) ?? []);
+      return told.filter((s) => s >= SEEN.some).length * 2 >= Math.max(1, told.length) ? [by] : [];
+    }),
+  );
+  const seen = (a: Asked): boolean => {
+    const s = shown.get(a) ?? null;
+    return s === null ? open.has(a.by) && !drawnOn(a) : s >= SEEN.some;
+  };
+  return {
+    covered: new Set(hidden.flatMap((a) => (a.whole && !seen(a) ? [a.i] : []))),
+    cut: new Set(hidden.flatMap((a) => (!a.whole && (shown.get(a) ?? 1) < SEEN.whole ? [a.i] : []))),
+  };
 }

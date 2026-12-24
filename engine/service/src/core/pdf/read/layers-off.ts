@@ -83,6 +83,7 @@ export function withoutLayersOff(doc: ObjectDoc, engine: EngineDoc): ShownDoc {
     formFields: () => engine.formFields(),
     annots: (page) => engine.annots(page),
     render: (page, o) => engine.render(page, o),
+    ...(engine.stillShown === undefined ? {} : { stillShown: engine.stillShown }),
     close: () => engine.close(),
     offLayers: async (page) => {
       if (!words.has(page)) await chars(page);

@@ -7,6 +7,7 @@ import { calledDirectly } from "./pdfium-direct.ts";
 import { drawPages, renderPage } from "./pdfium-draw.ts";
 import type { PageAnswer, PdfiumJob, PdfiumReply } from "./pdfium-jobs.ts";
 import { annots, chars, fields, objects, withPage, type OpenDoc } from "./pdfium-read.ts";
+import { stillShown } from "./pdfium-shown.ts";
 
 let lib: WrappedPdfiumModule | null = null;
 const docs = new Map<number, OpenDoc>();
@@ -116,6 +117,8 @@ function onPage(
       return { kind: "annots", annots: withPage(l, d, job.page, (p) => annots(l, p)) };
     case "render":
       return { kind: "png", png: renderPage(l, d, job.page, job) };
+    case "still_shown":
+      return { kind: "shares", shares: withPage(l, d, job.page, (p) => stillShown(l, p, job.letters)) };
   }
 }
 
@@ -145,6 +148,7 @@ export function handle(job: PdfiumJob): PdfiumReply {
     case "objects":
     case "annots":
     case "render":
+    case "still_shown":
       return onPage(l, job);
   }
 }

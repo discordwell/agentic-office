@@ -1,7 +1,7 @@
 // What the main thread asks PDFium's worker (pdfium-worker.ts) and what it answers. Pages are 0-based, as PDFium
 // counts them. An open document lives in the worker under the id its open gave it; a worker started again after a
 // deadline or a crash holds none, and answers `gone` so the caller opens the document again.
-import type { EngineDoc } from "@agentic-office/contracts";
+import type { EngineDoc, LetterUnder } from "@agentic-office/contracts";
 import type { Rect } from "@agentic-office/types";
 
 /** The deck renderer's job: pages drawn inside a pixel box, keeping their shape. */
@@ -55,6 +55,7 @@ export type PdfiumJob =
       readonly withForms: boolean;
       readonly bare: boolean;
     }
+  | { readonly kind: "still_shown"; readonly id: number; readonly page: number; readonly letters: readonly LetterUnder[] }
   | { readonly kind: "close"; readonly id: number }
   /** The names of the functions the WebAssembly build exports, for pdfium_calls. */
   | { readonly kind: "exports" };
@@ -71,6 +72,7 @@ export type PdfiumReply =
   | { readonly kind: "annots"; readonly annots: AnnotsAnswer }
   | { readonly kind: "fields"; readonly fields: FieldsAnswer }
   | { readonly kind: "png"; readonly png: Uint8Array }
+  | { readonly kind: "shares"; readonly shares: readonly (number | null)[] }
   | { readonly kind: "closed" }
   | { readonly kind: "exports"; readonly names: readonly string[] }
   | { readonly kind: "no_page"; readonly page: number; readonly pageCount: number };

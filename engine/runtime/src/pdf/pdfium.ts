@@ -145,6 +145,7 @@ function engineDoc(
         }),
         "png",
       ).png,
+    stillShown: async (page, letters) => expect(await ask({ kind: "still_shown", id, page, letters }), "shares").shares,
     close: () => {
       ahead.stop();
       void host.call({ kind: "close", id }, deadlineMs);

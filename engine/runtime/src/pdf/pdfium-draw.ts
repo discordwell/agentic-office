@@ -66,23 +66,50 @@ export function encodePng(
 const heap = (l: WrappedPdfiumModule): Uint8Array =>
   (l.pdfium as unknown as { readonly HEAPU8: Uint8Array }).HEAPU8;
 
-/** A white bitmap of the size, drawn by `draw`, as a PNG. */
-function bitmapPng(
+/** A white bitmap of the size, drawn by `draw`, as `use` reads its BGRx pixels and their row stride. */
+function drawnOn<T>(
   l: WrappedPdfiumModule,
   width: number,
   height: number,
   draw: (bitmap: number) => void,
-): Uint8Array {
+  use: (bgrx: Uint8Array, stride: number) => T,
+): T {
   const bitmap = l.FPDFBitmap_Create(width, height, 0);
   try {
     l.FPDFBitmap_FillRect(bitmap, 0, 0, width, height, 0xffffffff);
     draw(bitmap);
     const stride = l.FPDFBitmap_GetStride(bitmap);
     const at = l.FPDFBitmap_GetBuffer(bitmap);
-    return encodePng(heap(l).subarray(at, at + stride * height), width, height, stride);
+    return use(heap(l).subarray(at, at + stride * height), stride);
   } finally {
     l.FPDFBitmap_Destroy(bitmap);
   }
+}
+
+/** A white bitmap of the size, drawn by `draw`, as a PNG. */
+const bitmapPng = (l: WrappedPdfiumModule, width: number, height: number, draw: (bitmap: number) => void): Uint8Array =>
+  drawnOn(l, width, height, draw, (bgrx, stride) => encodePng(bgrx, width, height, stride));
+
+/** What a page draws, without its notes, as pixels: four bytes each, blue, green, red and one unused. */
+export interface PagePixels {
+  readonly bgrx: Uint8Array;
+  readonly width: number;
+  readonly height: number;
+  /** The bytes of a row. */
+  readonly stride: number;
+  /** Pixels a point. */
+  readonly scale: number;
+}
+
+/** An open page drawn with its long side at `longSidePx`. */
+export function pagePixels(l: WrappedPdfiumModule, page: number, longSidePx: number): PagePixels {
+  const [pw, ph] = [l.FPDF_GetPageWidthF(page), l.FPDF_GetPageHeightF(page)];
+  const scale = longSidePx / Math.max(pw, ph, 1);
+  const [width, height] = [pw, ph].map((side) => Math.max(1, Math.round(side * scale))) as [number, number];
+  const draw = (bitmap: number): void => {
+    l.FPDF_RenderPageBitmap(bitmap, page, 0, 0, width, height, 0, 0);
+  };
+  return drawnOn(l, width, height, draw, (bgrx, stride) => ({ bgrx: bgrx.slice(), width, height, stride, scale }));
 }
 
 /** The page, or the crop of it, with its long side at `longSidePx`; the form's fields drawn by the form layer when asked, no notes when `bare`. */

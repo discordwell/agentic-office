@@ -5,8 +5,8 @@ import type { EngineDoc, PdfHiddenFact, PdfTextKind } from "@agentic-office/cont
 import type { ObjRef, Rect } from "@agentic-office/types";
 import type { ObjectDoc } from "../objects/index.ts";
 import { fontNamed, fontRefs } from "./fonts.ts";
-import { trulyCovered } from "./covers.ts";
-import { coveredChars, cutChars, darkBoxes, hasScan, pageTextFacts, pastEdge, textFacts, unseen, unseenWords } from "./hidden.ts";
+import { lettersUnder } from "./covers.ts";
+import { darkBoxes, hasScan, pageTextFacts, pastEdge, textFacts, unseen, unseenWords } from "./hidden.ts";
 import type { LayerWords, ShownDoc } from "./layers-off.ts";
 import { linesDrawnApart } from "./drawn-apart.ts";
 import { placedChars, type EngineChar, type LineInfo } from "./lines.ts";
@@ -147,8 +147,7 @@ export async function readPage(
     answers.some((a) => holds(a.ink, c.rect) && a.drawn.includes(c.ch));
   const placed = all.filter((p) => !ours(p.c));
   const page = await withShown({ page: index + 1, chars, objects, w, h }, engine);
-  const under = coveredChars(page);
-  const covered = await trulyCovered(page, under, engine);
+  const { covered, cut } = await lettersUnder(page, engine);
   const facts = textFacts(page, covered);
   // Words typed anew over a box that hides the old ones stand at the old ones' height: each is a line of its own.
   const lines = linesDrawnApart(chars, placed, fonts, (l) => l.chars.some((p) => covered.has(p.i)));
@@ -171,7 +170,7 @@ export async function readPage(
     pastEdge: pastEdge(chars, w, h),
     offLayers: inEngine ? ((await engine.offLayers?.(index)) ?? []) : [],
     covered,
-    cut: cutChars(page, under),
+    cut,
     boxes: darkBoxes(page),
     rules: objects
       .filter(

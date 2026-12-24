@@ -91,7 +91,17 @@ export interface EngineDoc {
     page: number,
     o: { readonly longSidePx: number; readonly clip: Rect | null; readonly withForms: boolean; readonly bare?: boolean },
   ): Promise<Uint8Array>;
+  /**
+   * Of each letter that what is drawn after it may hide, the share the page still shows, from 0 to 1; null where it has
+   * no ink to tell by. Without it nothing under a box is known to show.
+   */
+  stillShown?(page: number, letters: readonly LetterUnder[]): Promise<readonly (number | null)[]>;
   close(): void;
+}
+/** A letter, its box as `chars` gives it, and what is drawn over it, page objects by index: `obj` draws it, null for one of a scan's picture. */
+export interface LetterUnder extends Pick<Awaited<ReturnType<EngineDoc["chars"]>>[number], "rect"> {
+  readonly obj: number | null;
+  readonly over: readonly number[];
 }
 /** A page's letters as the second reader finds them: all it would show, and those of them its font has no shape for. */
 export interface SecondLetters {
@@ -186,6 +196,7 @@ export const PDFIUM_CALLS: readonly string[] = [
   "FPDFPageObj_GetMarkedContentID",
   "FPDFPageObj_GetStrokeColor",
   "FPDFPageObj_HasTransparency",
+  "FPDFPageObj_SetIsActive",
   "FPDFPath_GetDrawMode",
   "FPDFText_GetCharAngle",
   "FPDFText_GetCharOrigin",
