@@ -66,3 +66,8 @@ it("holds the end of any model's turn for each", () => {
   const end = new TurnEnd("a-large-model");
   for (const key of ["unread formula sheet \"Kegs\", D2", "unknown name SUMM"]) expect(end.isHeldFor("Kegs.xlsx", [found(key)]), key).toBe(true);
 });
+
+it("says nothing of a name or a function that the old file held no better, with the error stored, or of one of another file's", async () => {
+  expect(await findings(book("B2*Rate"), bookFile("Kegs.xlsx", kegs(174, "B2*Rate")))).toEqual([]);
+  expect(await findings(book("[1]!POURED(B2:B5)"))).toEqual([]);
+});

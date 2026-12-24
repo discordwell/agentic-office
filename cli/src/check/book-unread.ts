@@ -34,16 +34,16 @@ function unworked(model: WorkbookModel): (c: CellModel) => boolean {
   return (c) => c.cached === null || (all && isNought(c));
 }
 
-/** What Excel does not read of the formulas no program worked out; a function may be a macro's, in a workbook with some. */
-function unreadIn(model: WorkbookModel): Unread[] {
+/** What Excel does not read of the formulas that `asked` takes in; a function may be a macro's, in a workbook with some, or another file's, an add-in's as `[1]!RATE`. */
+function unreadIn(model: WorkbookModel, asked: (c: CellModel) => boolean): Unread[] {
   const macros = model.kept.some((k) => k.kind === "vba");
-  const isUnworked = unworked(model);
-  const passed = (why: Why): boolean => (why.code === "formula_invalid" ? why.problem === SEMICOLON : why.code === "function_unknown" ? macros : why.code !== "name_unknown");
+  const passed = (why: Why): boolean =>
+    why.code === "formula_invalid" ? why.problem === SEMICOLON : why.code === "function_unknown" ? macros || why.name.includes("!") : why.code !== "name_unknown";
   return model.sheets.flatMap((sheet) =>
     sheet.cells.rowNumbers().flatMap((r) =>
       sheet.cells.row(r).flatMap((cell) => {
         const stored = cell.formula?.stored ?? "";
-        return stored === "" || !isUnworked(cell) ? [] : unreadBy(stored, sheet, model).flatMap((why) => (passed(why) ? [] : [{ sheet, cell, why }]));
+        return stored === "" || !asked(cell) ? [] : unreadBy(stored, sheet, model).flatMap((why) => (passed(why) ? [] : [{ sheet, cell, why }]));
       }),
     ),
   );
@@ -91,7 +91,7 @@ function unknown(found: readonly Unread[], code: "function_unknown" | "name_unkn
 }
 
 export function unreadFormulas({ was, now }: BookLook): Finding[] {
-  const had = new Set(was === null ? [] : unreadIn(was.model).map(keyOf));
-  const found = unreadIn(now.model).filter((u) => !had.has(keyOf(u)));
+  const had = new Set(was === null ? [] : unreadIn(was.model, () => true).map(keyOf));
+  const found = unreadIn(now.model, unworked(now.model)).filter((u) => !had.has(keyOf(u)));
   return [...unparsed(found), ...unknown(found, "function_unknown"), ...unknown(found, "name_unknown")];
 }
