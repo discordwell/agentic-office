@@ -34,17 +34,29 @@ function formatsPut({ doc }: Read): ReadonlyMap<number, Face> {
 
 const filled = (s: SheetModel): CellModel[] => s.cells.rowNumbers().flatMap((r) => s.cells.row(r).filter((c) => c.input.kind !== "empty" || c.formula !== null));
 
-/** One sheet's cells in it, and the typeface most of its other cells have. */
+/** One sheet's cells in it, and the typeface most of its other cells have; `had`: the one most of its cells had before the change, where another. */
 interface Stray {
   readonly sheet: SheetModel;
   readonly cells: readonly CellModel[];
   readonly beside: string;
+  readonly had: string | null;
 }
 
 const mostOf = (faces: ReadonlyMap<string, number>): string => [...faces].filter(([name]) => name !== "").toSorted((a, b) => b[1] - a[1])[0]?.[0] ?? "";
 
+/** The typeface most cells of a sheet had before the change, "" for none. */
+function hadOn(was: Read | null, sheet: SheetModel): string {
+  const old = was?.model.sheets.find((s) => s.name === sheet.name);
+  const faces = new Map<string, number>();
+  for (const c of old === undefined ? [] : filled(old)) {
+    const name = was?.model.styles.classOf(c.xf)?.font.name ?? "";
+    faces.set(name, (faces.get(name) ?? 0) + 1);
+  }
+  return mostOf(faces);
+}
+
 /** The cells in it on each sheet a person sees, and the typeface most cells of the workbook have, and most of each sheet. */
-function putIn(read: Read): { readonly on: readonly Stray[]; readonly most: string; readonly sheets: ReadonlySet<string>; readonly face: Face } {
+function putIn(read: Read, was: Read | null): { readonly on: readonly Stray[]; readonly most: string; readonly sheets: ReadonlySet<string>; readonly face: Face } {
   const put = formatsPut(read);
   if (put.size === 0) return { on: [], most: "", sheets: new Set(), face: "put" };
   const all = new Map<string, number>();
@@ -58,7 +70,10 @@ function putIn(read: Read): { readonly on: readonly Stray[]; readonly most: stri
     }
     if (own.size > 0) sheets.add(mostOf(own));
     const those = cells.filter((c) => put.has(c.xf));
-    return those.length === 0 || sheet.state !== "visible" ? [] : [{ sheet, cells: those, beside: mostOf(own) }];
+    if (those.length === 0 || sheet.state !== "visible") return [];
+    // New cells beside the old ones can be more than they are, in the typeface a script gives.
+    const [beside, had] = [mostOf(own), hadOn(was, sheet)];
+    return [{ sheet, cells: those, beside, had: had !== beside && own.has(had) ? had : null }];
   });
   return { on, face: on.some(({ cells }) => cells.some((c) => put.get(c.xf) === "put")) ? "put" : "open", most: mostOf(all), sheets };
 }
@@ -68,17 +83,17 @@ function putIn(read: Read): { readonly on: readonly Stray[]; readonly most: stri
  * the cells beside them have, and of the other sheets those where it is the same.
  */
 export function strayFaces({ was, now }: BookLook): Finding[] {
-  const { on, most, sheets, face } = putIn(now);
+  const { on, most, sheets, face } = putIn(now, was);
   const [first] = on;
-  if (first === undefined || most === FACE || most === "" || (was !== null && putIn(was).on.length > 0)) return [];
-  const own = ({ beside }: Stray): string => (beside === "" ? most : beside);
+  if (first === undefined || most === FACE || most === "" || (was !== null && putIn(was, null).on.length > 0)) return [];
+  const own = ({ beside, had }: Stray): string => had ?? (beside === "" ? most : beside);
   const wants = own(first);
   const rest = on.slice(1).filter((s) => own(s) === wants);
   const others = rest.reduce((n, { cells }) => n + cells.length, 0);
   const more = others === 0 ? "" : ` and ${others} cells on ${rest.length === 1 ? `sheet "${rest[0]?.sheet.name ?? ""}"` : `${rest.length} more sheets`}`;
   // A long new sheet outweighs the others: the workbook is in a typeface only where each of its sheets is.
   const whole = first.beside === "" || (wants === most && [...sheets].every((name) => name === wants || name === ""));
-  const where = `where ${whole ? "the workbook" : "the rest of the sheet"} is in ${wants}`;
+  const where = first.had === null ? `where ${whole ? "the workbook" : "the rest of the sheet"} is in ${wants}` : `where the sheet was in ${wants} before the change`;
   return [{
     key: face === "put" ? "stray faces" : "faces in a preview",
     at: `${cellsOn(first.sheet.name, first.cells.map((c) => c.at))}${more}`,

@@ -75,6 +75,21 @@ it("says that the sheet is in the typeface where another sheet of the workbook i
   expect(await findings(styled(fees, list))).toEqual([expect.stringContaining('sheet "List", A1: have a font with no typeface named, and LibreOffice shows them in a serif where the rest of the sheet is in Calibri. Set Calibri on them')]);
 });
 
+it("asks for the typeface the sheet had before the change where more new cells stand beside the old ones in another", async () => {
+  const sheet = (added: boolean): string => {
+    const s = new XSheet("Moorings");
+    for (const [k, name] of ["Quince", "Damson"].entries()) s.line(k + 1, 1, [{ v: name, s: { font: { name: "Arial" } } }, { v: 12 + k, s: { font: { name: "Arial" } } }]);
+    if (added) {
+      s.line(5, 1, [{ v: "Punt", s: { font: { bold: true } } }]);
+      for (const [k, name] of ["Bullace", "Medlar", "Sloe"].entries()) s.line(k + 6, 1, [{ v: name }, { v: 40 - k }]);
+    }
+    const file = bookFile("Moorings.xlsx", [s]);
+    writeFileSync(file, editedPart(new Uint8Array(readFileSync(file)), "xl/styles.xml", (xml) => xml.replaceAll(/<font><b\/><sz val="11"\/>.*?<\/font>/gu, '<font><b/><sz val="11"/></font>')));
+    return file;
+  };
+  expect(await findings(sheet(true), sheet(false))).toEqual([expect.stringContaining('A5: have a font with no typeface named, and LibreOffice shows them in a serif where the sheet was in Arial before the change. Set Arial on them')]);
+});
+
 it("names cells in the serif LibreOffice gives a font of no name, unless they had it before", async () => {
   const styled = (font: string, total: readonly { readonly f: string }[] = []): string => {
     const s = new XSheet("Moorings");
