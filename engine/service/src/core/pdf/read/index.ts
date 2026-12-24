@@ -8,6 +8,7 @@ export { isWidget, terminalFields } from "./fields.ts";
 export { formOwnOf } from "./form-own.ts";
 export { fontFact, fsTypeOf } from "./fonts.ts";
 export { xfaPackets } from "./kept.ts";
+export { layerNames } from "./layers-off.ts";
 export type { EngineChar } from "./lines.ts";
 export { isGenerated } from "./spaces.ts";
 export type {

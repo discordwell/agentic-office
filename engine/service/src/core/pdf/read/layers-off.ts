@@ -91,6 +91,15 @@ export function withoutLayersOff(doc: ObjectDoc, engine: EngineDoc): ShownDoc {
   };
 }
 
+/** The names of the layers a file opens with switched off, and of all that it lists. One that shares its name with a layer that is on is none of the first. */
+export function layerNames(doc: ObjectDoc): { readonly off: ReadonlySet<string>; readonly listed: ReadonlySet<string> } {
+  const groups = groupsOff(doc);
+  const names = (refs: readonly ObjRef[]): string[] => refs.flatMap((v) => textAt(doc, { t: "ref", v }, "Name") ?? []);
+  const on = new Set(names(groups.on));
+  const off = names(groups.off);
+  return { off: new Set(off.filter((n) => !on.has(n))), listed: new Set([...on, ...off]) };
+}
+
 /** Each switched-off layer as a hidden fact, with its words on `pages`, in page order. */
 export const layersOff = (doc: ObjectDoc, pages: readonly (readonly LayerWords[])[]): PdfHiddenFact[] =>
   [...new Set(groupsOff(doc).off.map((ref) => textAt(doc, { t: "ref", v: ref }, "Name") ?? ref))].map((layer) => ({
