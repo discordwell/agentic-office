@@ -2,7 +2,7 @@
 // the turn does not end, once, before what ao check finds in those that changed is said. The hooks are the plugin's own,
 // with the built ao through a stand-in launcher.
 import { spawnSync } from "node:child_process";
-import { chmodSync, copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, truncateSync, utimesSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, truncateSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -1245,4 +1245,25 @@ it("the pages ao look drew beside a document go as the turn ends, but where the 
   expect(await turn("Done.")).toBe(false);
   expect(await turn("The page is drawn in Rents.pdf.pages/.")).toBe(true);
   expect(await turn("Done.")).toBe(true);
+}, SLOW);
+
+it("the pages ao look drew go from a folder the shell stands in too, which stays until it is out of it or the session ends", async () => {
+  const [pdf, env] = [join(work, "Rents.pdf"), { ...envOf(), CLAUDE_CODE_SESSION_ID: "orchard" }];
+  const pages = `${pdf}.pages`;
+  writeFileSync(pdf, formOf([{ name: "Plot", value: "North", drawn: "North" }]));
+  const ends = (cwd: string): Ran => hook("stop.sh", { hook_event_name: "Stop", stop_hook_active: false, cwd, last_assistant_message: "Done." });
+  const drawn = async (): Promise<void> => {
+    request();
+    expect((await runAo(["look", pdf], env)).exit).toBe(0);
+    expect(readdirSync(pages)).not.toEqual([]);
+    expect(ends(pages)).toEqual(QUIET);
+    expect(readdirSync(pages)).toEqual([]);
+  };
+  await drawn();
+  request();
+  expect(ends(work)).toEqual(QUIET);
+  expect(existsSync(pages)).toBe(false);
+  await drawn();
+  hook("start.sh", { hook_event_name: "SessionEnd", reason: "other", cwd: pages });
+  expect(existsSync(pages)).toBe(false);
 }, SLOW);

@@ -29,7 +29,7 @@ for d in "${AO_DATA:-}" "${cache:+$cache/agentic-office}" "${TMPDIR:-/tmp}/agent
       if runs "$one"; then continue; fi
       if names "$older" "$one/ended" || [ -z "$(find "$one/ended" -mmin -4320 2> /dev/null)" ]; then rm -rf "$one"; fi
     elif [ "$event" = SessionEnd ]; then
-      undrawn "$one"
+      undrawn "$one" all
       if [ -e "$one/ended" ]; then
         rm -f "$one/said.json" "$one/asked"
         [ ! -e "$one/rest" ] || mv -f "$one/rest" "$one/cut"

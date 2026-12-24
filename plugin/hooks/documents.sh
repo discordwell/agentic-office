@@ -57,11 +57,24 @@ documents() {
 }
 
 # The pages that ao look drew beside documents of the session's folder $1 go, but where the document's folder is open,
-# which a close takes with it, or the reply names them, as what was asked for.
+# which a close takes with it, or the reply names them, as what was asked for. A folder that the shell stands in stays
+# until a later turn's end, empty: nothing runs from a folder that is gone. $2: "all" where no shell stands anywhere.
 undrawn() {
+  reply=${input#*\"last_assistant_message\":}
+  [ "$reply" != "$input" ] || reply=
+  field cwd
+  shell=$value
   while IFS= read -r file; do
-    case $input in *"${file##*/}.pages"*) continue ;; esac
-    [ -d "$file.ao" ] || rm -rf "$file.pages"
+    case $reply in *"${file##*/}.pages"*) continue ;; esac
+    [ ! -d "$file.ao" ] || continue
+    case ${2:-$shell/} in
+      "$file.pages"/*)
+        find "$file.pages" -type f -exec rm -f {} +
+        printf '%s\n' "$file" >> "$1/drawn.later"
+        ;;
+      *) rm -rf "$file.pages" ;;
+    esac
   done 2> /dev/null < "$1/drawn"
   rm -f "$1/drawn"
+  [ ! -e "$1/drawn.later" ] || mv -f "$1/drawn.later" "$1/drawn"
 }
