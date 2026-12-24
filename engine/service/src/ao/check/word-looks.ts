@@ -137,16 +137,23 @@ function coverEnds(now: WordRead, pairs: ParaPairs): number {
   return before.some((p) => breaks(p.para)) || now.paras[first]?.para.para.pageBreak === true ? first : 0;
 }
 
+/** The share of a text's words that makes a typeface one of its own, in a text that has several. */
+const OWN_FACE = 0.1;
+
 /**
  * Whether a new paragraph is set apart on purpose, as a letterhead's line, a note or a caption is: in the typeface of
- * the text and all in a colour that most of the text has not; or smaller than the text and in italics, or a note or a
- * caption by how it begins.
+ * the text and all in a colour that most of the text has not; or in one of the text's typefaces, smaller than most of it,
+ * and in italics, or a note or a caption by how it begins.
  */
 function setApart(p: TextPara, text: readonly Word[]): boolean {
-  const most = <K>(of: (w: Word) => K): K | undefined => [...Map.groupBy(text, of)].toSorted((a, b) => b[1].length - a[1].length)[0]?.[0];
-  const [colour, font, size, italic] = [most((w) => w.look.colour), most((w) => w.look.font), most((w) => w.look.size) ?? 0, most((w) => w.look.italic)];
-  const all = (is: (l: Look) => boolean): boolean => wordsOf(p).every((w) => w.look.font === font && is(w.look));
-  return all((l) => has(l, "colour") && l.colour !== colour) || (all((l) => l.size < size) && (isAside(p.said) || (italic === false && all((l) => l.italic !== false))));
+  const by = <K>(of: (w: Word) => K): [K, Word[]][] => [...Map.groupBy(text, of)].toSorted((a, b) => b[1].length - a[1].length);
+  const [colour, font, size, italic] = [by((w) => w.look.colour)[0]?.[0], by((w) => w.look.font)[0]?.[0], by((w) => w.look.size)[0]?.[0] ?? 0, by((w) => w.look.italic)[0]?.[0]];
+  const own = new Set(by((w) => w.look.font).flatMap(([face, ws]) => (ws.length >= text.length * OWN_FACE ? [face] : [])));
+  const all = (is: (l: Look) => boolean): boolean => wordsOf(p).every((w) => is(w.look));
+  return (
+    all((l) => l.font === font && has(l, "colour") && l.colour !== colour) ||
+    (all((l) => own.has(l.font) && l.size < size) && (isAside(p.said) || (italic === false && all((l) => l.italic !== false))))
+  );
 }
 
 const styleLook = (sheet: StyleSheet, id: string | null): Look => {
@@ -161,10 +168,15 @@ function filledIn(p: TextPara, is: string, was: WordRead, now: WordRead): boolea
   return those.length > 0 && those.every((o) => o.words === "") && typeOf(styleLook(now.view.wdoc.sheet, id)) === is;
 }
 
-/** Whether a paragraph shows as another one of its own style does, as a heading beside headings: not where that style is the text's. */
+/**
+ * Whether a paragraph shows as another one of its own style does, as a heading beside headings: not where that style is
+ * the text's. A note or a caption, where it shows as its style does and that has the text's typeface or one of its own.
+ */
 function asItsStyle(p: TextPara, is: string, stood: readonly TextPara[], sheet: StyleSheet): boolean {
   const id = p.para.styleId;
   if (id === null || id === sheet.defaultParagraph) return false;
+  const [own, base] = [styleLook(sheet, id), styleLook(sheet, null)];
+  if (isAside(p.said) && typeOf(own) === is && (own.font !== base.font || stood.some((o) => wordsOf(o).some((w) => w.look.font === own.font)))) return true;
   const those = stood.filter((o) => o.para.styleId === id);
   return those.some((o) => typeface(wordsOf(o)) === is) || (those.length > 0 && typeOf(styleLook(sheet, id)) === is);
 }

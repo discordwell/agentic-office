@@ -93,3 +93,24 @@ it("says nothing of a caption, a note or a line in italics set smaller than the 
   expect(await findings(rules(OLD + line("The weir is shut in winter.")), rules(OLD))).toEqual(named("Calibri 9"));
   expect(await findings(rules(OLD + line("Note: the weir is shut.", '<w:rFonts w:ascii="Georgia" w:hAnsi="Georgia"/><w:sz w:val="18"/>')), rules(OLD))).toEqual(named("Georgia 9"));
 });
+
+it("says nothing of a caption that shows as the file's own style for captions does, and names one whose style leaves it the look of no text there", async () => {
+  const georgia = (words: string): string => `<w:p><w:pPr><w:pStyle w:val="Terms"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="Georgia" w:hAnsi="Georgia"/></w:rPr><w:t>${words}</w:t></w:r></w:p>`;
+  const captioned = (look: string, line = "", text = OLD): string => {
+    const file = rules(text + line);
+    withStyles(file, `<w:style w:type="paragraph" w:styleId="Caption"><w:name w:val="caption"/><w:rPr>${look}<w:sz w:val="24"/></w:rPr></w:style>`);
+    return file;
+  };
+  const [line, face] = [para("Table 1. Plots and rents", "Caption"), '<w:rFonts w:ascii="Georgia" w:hAnsi="Georgia"/>'];
+  expect(await findings(captioned(face, line), captioned(face))).toEqual([]);
+  const text = georgia("The gate is locked at dusk.") + georgia("The pump is shared by both plots.");
+  expect(await findings(captioned("", line, text), captioned("", "", text))).toEqual([
+    expect.stringMatching(/a new paragraph shows in .* 12, where the document's others show in Georgia 11: "Table 1\. Plots and rents"/u),
+  ]);
+});
+
+it("says nothing of a small note in one of the two typefaces that the text shows", async () => {
+  const cambria = (words: string, size: number): string => `<w:p><w:pPr><w:pStyle w:val="Terms"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="Cambria" w:hAnsi="Cambria"/><w:sz w:val="${size * 2}"/></w:rPr><w:t>${words}</w:t></w:r></w:p>`;
+  const old = OLD + cambria("The weir is shut from the first frost to the end of March.", 11) + PUMP.replace("pump", "winch");
+  expect(await findings(rules(old + cambria("Source: the book of the gatekeeper", 9)), rules(old))).toEqual([]);
+});
