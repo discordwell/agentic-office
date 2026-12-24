@@ -14,6 +14,7 @@ import { archivalGone, layersShown } from "./pdf-layers.ts";
 import { leftBehind } from "./pdf-left-behind.ts";
 import { overprinted } from "./pdf-overprint.ts";
 import { pastEdges } from "./pdf-past-edge.ts";
+import { facesOf, type Faces } from "./pdf-put-in.ts";
 import { pageName, pagesNow, pdfHolding, wordsOn, type PdfRead } from "./pdf-things.ts";
 import { cut, goneFrom, goneSaid, some, type Finding } from "./things.ts";
 
@@ -53,11 +54,13 @@ const outside = (m: PdfModel, p: PageModel | undefined): number =>
 
 const shown = (l: TextLine): boolean => !l.invisible && l.text.trim() !== "" && l.covered.length === 0;
 
-/** What a line prints for a letter its font has not. */
+/** What a line prints for a letter its font has not: ReportLab the black square of ZapfDingbats, which is a square in any other typeface. */
 const BOXES = /[\u25a0\ufffd]{2,}|\w[\u25a0\ufffd]|[\u25a0\ufffd]\w/u;
+const printsBoxes = (l: TextLine, faceOf: Faces): boolean =>
+  BOXES.test(l.text) && BOXES.test(l.spans.map((s) => (/dingbats/iu.test(faceOf(s.font).name) ? s.text : s.text.replaceAll("\u25a0", " "))).join(""));
 
 /** The faults of the lines that are new on a page: past its edge, letters printed as boxes. */
-function newLines(at: string, page: PageModel, old: PageModel | null, cutAt: boolean): Finding[] {
+function newLines(at: string, page: PageModel, old: PageModel | null, cutAt: boolean, faceOf: Faces): Finding[] {
   const had = new Set((old?.lines ?? []).map((l) => l.text));
   const lines = page.lines.filter(shown);
   const fresh = lines.filter((l) => !had.has(l.text));
@@ -68,7 +71,7 @@ function newLines(at: string, page: PageModel, old: PageModel | null, cutAt: boo
     const one = (key: string, seen: string, fix: string): Finding => ({ key: `${key} ${at} ${l.text}`, at, seen, fix, rank: 1 });
     return [
       ...(cutAt && l.dir === 0 && (l.rect.x1 > wide - EDGE || l.rect.x0 < EDGE) ? [one("past", `${said} is cut off at the page's ${l.rect.x1 > wide - EDGE ? "right" : "left"} edge`, "Set it narrower, smaller or on two lines")] : []),
-      ...(BOXES.test(l.text) ? [one("boxes", `${said} prints a box for each letter its font has not`, "Set it in a font that has these letters")] : []),
+      ...(printsBoxes(l, faceOf) ? [one("boxes", `${said} prints a box for each letter its font has not`, "Set it in a font that has these letters")] : []),
     ];
   });
 }
@@ -165,9 +168,10 @@ function unshown(old: PdfRead | null, read: PdfRead, before: (p: PageModel) => P
 function seen(old: PdfRead | null, read: PdfRead, before: (p: PageModel) => PageModel | undefined): Finding[] {
   const [was, now] = [old?.model ?? null, read.model];
   const misnamed = old === null ? null : facesMisnamed(old, read, before);
+  const faceOf = facesOf(read.doc);
   // Letters read wrong stand on one another and past their boxes, where the page draws its words as it did.
   const words = (p: PageModel): Finding[] =>
-    misnamed?.pages.has(p) === true ? [] : [...hidden(pageName(now, p), p, before(p), was !== null), ...overprinted(pageName(now, p), p, before(p) ?? null), ...cutWords(pageName(now, p), p, before(p) ?? null), ...newLines(pageName(now, p), p, before(p) ?? null, outside(now, p) > (was === null ? 0 : outside(was, before(p))))];
+    misnamed?.pages.has(p) === true ? [] : [...hidden(pageName(now, p), p, before(p), was !== null), ...overprinted(pageName(now, p), p, before(p) ?? null, faceOf), ...cutWords(pageName(now, p), p, before(p) ?? null), ...newLines(pageName(now, p), p, before(p) ?? null, outside(now, p) > (was === null ? 0 : outside(was, before(p))), faceOf)];
   return [
     ...(misnamed?.findings ?? []),
     ...broken(was, now),

@@ -1,8 +1,9 @@
 // Words of a PDF's page printed over others, letter on letter: a script that writes the new words where the old ones
 // still stand, or whose long cell runs into the next. A formula's signs, a caption's raised number and a form's large
 // figure share a line's height with others and stand on none; a letter set twice a hair apart is bold, and a large pale
-// word under all others is a watermark.
+// word under all others is a watermark. Word draws the brace under a formula by letters of its typeface for formulas.
 import type { PageModel, TextLine } from "../../core/pdf/read/index.ts";
+import type { Faces } from "./pdf-put-in.ts";
 import { cut, type Finding } from "./things.ts";
 
 interface Letter {
@@ -29,9 +30,12 @@ const LETTER = /[\p{Lu}\p{Ll}\p{Lt}\p{Lo}\p{N}]/u;
 
 const pale = (rgb: string): boolean => [1, 3, 5].every((i) => Number.parseInt(rgb.slice(i, i + 2), 16) >= 0xb0);
 
-function lettersOf(l: TextLine): Letter[] {
+/** A typeface for formulas, as Cambria Math is. */
+const FORMULAS = /math/iu;
+
+function lettersOf(l: TextLine, faceOf: Faces): Letter[] {
   if (l.invisible || l.aslant === true || l.dir !== 0) return [];
-  return l.spans.flatMap((s) =>
+  return l.spans.filter((s) => !FORMULAS.test(faceOf(s.font).name)).flatMap((s) =>
     [...s.text].flatMap((c, i): Letter[] => {
       const [x0 = 0, x1 = 0] = [s.xs[2 * i], s.xs[2 * i + 1]];
       // Both letters of one sign, as Th joined, are given the room of the whole.
@@ -66,10 +70,10 @@ function tangled(all: readonly Letter[], { least, share, level }: { readonly lea
   return n >= least && n > share * sorted.length;
 }
 
-/** The lines of a page that are printed over others, each pair once; `old`: the page as it was, whose own such lines are left. */
-export function overprinted(at: string, page: PageModel, old: PageModel | null): Finding[] {
+/** The lines of a page that are printed over others, each pair once; `old`: the page as it was, whose own such lines are left; `faceOf`: the new file's typefaces. */
+export function overprinted(at: string, page: PageModel, old: PageModel | null, faceOf: Faces): Finding[] {
   const had = new Set((old?.lines ?? []).map((l) => l.text));
-  const lines = page.lines.filter((l) => l.covered.length === 0).map((l) => ({ l, letters: lettersOf(l), fresh: !had.has(l.text) }));
+  const lines = page.lines.filter((l) => l.covered.length === 0).map((l) => ({ l, letters: lettersOf(l, faceOf), fresh: !had.has(l.text) }));
   const least = old === null ? ENOUGH.alone : ENOUGH.changed;
   const over = (a: readonly Letter[], b: readonly Letter[]): boolean => {
     const n = Math.min(struck(a, b), struck(b, a));
@@ -79,7 +83,7 @@ export function overprinted(at: string, page: PageModel, old: PageModel | null):
   return lines.flatMap(({ l, letters, fresh }, k): Finding[] => {
     if (!fresh || letters.length === 0) return [];
     if (tangled(letters, old === null ? TANGLED.alone : TANGLED.changed)) {
-      const was = old?.lines.find((o) => over(letters, lettersOf(o)));
+      const was = old?.lines.find((o) => over(letters, lettersOf(o, faceOf)));
       return [finding(l, was === undefined ? `the words of "${cut(l.text)}" are printed over one another` : `other words are printed over "${cut(was.text)}"`)];
     }
     // Of two new lines on one another, the later is told.
