@@ -62,6 +62,11 @@ describe("ao check of a workbook's chart that draws nothing", () => {
     expect(await said(hidden)).toEqual([`${CHART}it draws nothing: Jars!B2:B4 stands in hidden rows or columns, which a chart leaves out. Show them, or keep those figures on a sheet that is hidden whole.`]);
   });
 
+  it("tells a chart whose title is empty by where it stands", async () => {
+    const untitled: Edit = (b) => withChartXml(b, (x) => x.replace("<a:t>Jars sold</a:t>", "<a:t></a:t>"));
+    expect(await said(jars({ values: "Stall!$B$2:$B$4", edits: [untitled] }))).toEqual([expect.stringMatching(/^- sheet "Jars", chart 1 at [A-Z]+\d+: it draws nothing/u)]);
+  });
+
   it("is silent where a figure is there or may come: some cells empty, a formula with no value stored, a name", async () => {
     expect(await said(jars({ sold: [{ v: 14 }, null, { v: "none" }], edits: [unstored] }))).toEqual([]);
     expect(await said(jars({ sold: [{ f: "7+7" }, { f: "3*3" }, { f: "20+1" }] }))).toEqual([]);

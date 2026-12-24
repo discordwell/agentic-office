@@ -35,7 +35,7 @@ function chartsEnding(model: WorkbookModel, rows: PutRows): Ends[] {
       const refs = c.series.flatMap((s) => [s.values, s.categories]).flatMap((r) => cellsOf(rows.sheet, r) ?? []);
       const short = [...new Map(refs.filter((r) => endsAt(r, rows)).map((r) => [a1(r), r] as const)).values()];
       if (short.length === 0) return [];
-      const name = `chart ${c.n}${c.title === null ? "" : ` "${c.title}"`}${on === rows.sheet ? "" : ` of the sheet "${on.name}"`}`;
+      const name = `chart ${c.n}${c.title === null || c.title === "" ? "" : ` "${c.title}"`}${on === rows.sheet ? "" : ` of the sheet "${on.name}"`}`;
       const to = short.map((r) => a1({ ...r, bottom: rows.last }, rows.sheet.name));
       return [{ what: name, fix: `have ${name} read ${listed(to)}` }];
     }),

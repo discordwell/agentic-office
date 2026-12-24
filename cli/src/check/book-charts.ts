@@ -60,7 +60,7 @@ function lyingOver(sheet: SheetModel, d: Drawn, drawn: readonly Drawn[]): Said |
   const notes = drawn.flatMap((o, i) => (o.words !== "" && i < later && meet(o, d, HIDDEN) ? [o.words] : []));
   const own = cells !== null && (d.chart?.series ?? []).some((x) => ownCells(sheet, x.values, d.over));
   const what = [
-    ...charts.map((c) => `chart ${c.n}${c.title === null ? "" : ` "${cut(c.title)}"`}`),
+    ...charts.map((c) => `chart ${c.n}${c.title === null || c.title === "" ? "" : ` "${cut(c.title)}"`}`),
     ...notes.map((w) => `the text box "${cut(w)}"`),
     ...(cells === null ? [] : [`${cells.count} filled ${cells.count === 1 ? "cell" : "cells"} in ${cells.at}${own ? ", its own figures among them" : ""}`]),
   ];
@@ -109,7 +109,7 @@ function faultsOn(doc: OpenDocument, model: WorkbookModel, sheet: SheetModel): C
     ];
     const cells = c.series.map((s) => s.values ?? "").join(" ");
     const cell = d === undefined ? "" : ` at ${cellOf(d.over)}`;
-    const at = `sheet "${sheet.name}", chart ${c.n}${c.title === null ? cell : ` "${cut(c.title)}"`}`;
+    const at = `sheet "${sheet.name}", chart ${c.n}${c.title === null || c.title === "" ? cell : ` "${cut(c.title)}"`}`;
     const signs = [...(c.title === null ? [] : [`${sheet.name} ${c.title}`]), `cells ${cells}`];
     return said.flatMap((s) => (s === null ? [] : [{ reach: 1, ...s, at, signs }]));
   });
