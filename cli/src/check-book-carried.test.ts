@@ -104,3 +104,25 @@ it("counts a note as gone with the column it hung on, and names one whose column
   expect(await said(sheet("Boats", without(1, rows)), noted("Boats", "B1", "C1"))).toEqual(['- sheet "Boats": the note "Ask before the haul-out (C1)" at C1 is gone.']);
   expect(await said(sheet("Boats ashore", rows), noted("Boats", "C1"))).toEqual(['- sheet "Boats ashore": the note "Ask before the haul-out (C1)" at C1 is gone.']);
 });
+
+/** What the check says of a workbook of these sheets, each numbered by its place, as a script's library numbers them anew. */
+async function saidOf(now: readonly XSheet[], old: readonly XSheet[]): Promise<string[]> {
+  const { text } = await runAo(["check", bookFile("Quay.xlsx", [...now]), "--against", bookFile("Quay, as it was.xlsx", [...old])], { PATH: "" });
+  return text.split("\n").filter((l) => l.startsWith("- "));
+}
+
+it("holds a sheet against itself where one was put in before it, and names a gap it still has there for whom another is filled in for", async () => {
+  const fees = (narrow: number): XSheet => {
+    const s = sheet("Fees", [texts("Berth", "Fee"), [{ v: "Long pier" }, { v: 1234567.25 }], [{ v: "Slip" }, { v: 40 }]]);
+    s.cols.splice(0, 1, { min: 1, max: 1, width: 14 }, { min: 2, max: 2, width: narrow });
+    return s;
+  };
+  const letter = (from: string): XSheet => sheet("Letter", [texts("From", from), texts("To", "The quay's office"), [{ v: "The berths are paid for each quarter." }], [{ v: "Signed for and on behalf of [Tenant]" }]]);
+  const notes = sheet("Notes", [texts("What", "Who"), texts("Paid by card", "Mara")]);
+  // The figure was too wide for its column before.
+  expect(await saidOf([notes, fees(4), letter("[Tenant]")], [fees(4), letter("[Tenant]")])).toEqual([]);
+  expect(await saidOf([notes, fees(4), letter("Till Marrow")], [fees(4), letter("[Tenant]")])).toEqual([
+    '- Letter!A4 ("Signed for and on behalf of [Tenant]"): "[Tenant]" still stands there, where another was filled in as "Till Marrow". Write that there too, or name it in your reply where it is to wait.',
+  ]);
+  expect(await saidOf([letter("Till Marrow"), fees(4)], [fees(4), letter("[Tenant]")])).toEqual([expect.stringContaining('"[Tenant]" still stands there')]);
+});

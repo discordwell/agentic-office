@@ -41,7 +41,10 @@ export type WorkbookPartRead =
 const STATES = new Set(["visible", "hidden", "veryHidden"]);
 const MODES = new Set(["auto", "manual", "autoNoTable"]);
 
-function sheetsOf(t: XmlTokens, root: number): SheetEntry[] | string {
+/** Numbers for the sheets of a file by their names, in place of its own. */
+export type SheetKeys = ReadonlyMap<string, SheetKey>;
+
+function sheetsOf(t: XmlTokens, root: number, keys: SheetKeys | null): SheetEntry[] | string {
   const list = kid(t, root, "sheets");
   if (list === undefined) return "the workbook part has no <sheets>";
   const out: SheetEntry[] = [];
@@ -52,7 +55,7 @@ function sheetsOf(t: XmlTokens, root: number): SheetEntry[] | string {
     const state = attr(t, s, "state") ?? "visible";
     out.push({
       name,
-      key: id as SheetKey,
+      key: keys?.get(name) ?? (id as SheetKey),
       rid: relId(t, s) ?? null,
       state: STATES.has(state) ? (state as SheetEntry["state"]) : "visible",
     });
@@ -102,7 +105,7 @@ function calcOf(t: XmlTokens, root: number): CalcSettings {
   };
 }
 
-export function readWorkbookPart(t: XmlTokens): WorkbookPartRead {
+export function readWorkbookPart(t: XmlTokens, keys: SheetKeys | null = null): WorkbookPartRead {
   const root = t.root;
   // sample-beta.xlsx in POI is Office 2007's beta form, namespace.../office/excel/2006/2, with <sstItem> for <si>.
   if (!isEl(t, root, "workbook"))
@@ -111,7 +114,7 @@ export function readWorkbookPart(t: XmlTokens): WorkbookPartRead {
       reason: "unsupported_main_part",
       detail: `the workbook part's root is <${tagName(t, root)}> in ${namespaceOf(t, root) || "no namespace"}, not SpreadsheetML`,
     };
-  const sheets = sheetsOf(t, root);
+  const sheets = sheetsOf(t, root, keys);
   if (typeof sheets === "string") return { ok: false, reason: "xml_malformed", detail: sheets };
   const pr = kid(t, root, "workbookPr");
   return {

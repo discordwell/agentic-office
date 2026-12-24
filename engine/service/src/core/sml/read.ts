@@ -38,7 +38,7 @@ import { NO_PRINT, pageOf, paperOf, titleColsOf, titleRowsOf } from "./print.ts"
 import { EMPTY_DRAFT, readSheet, type SheetDraft } from "./sheet.ts";
 import { buildCells } from "./store.ts";
 import { readTable } from "./tables.ts";
-import { readWorkbookPart, type SheetEntry } from "./workbook.ts";
+import { readWorkbookPart, type SheetEntry, type SheetKeys } from "./workbook.ts";
 import { attr } from "./xml.ts";
 
 export type WorkbookRead =
@@ -190,14 +190,15 @@ function* xfsInTabOrder(sheets: readonly SheetModel[]): Iterable<XfIndex> {
     for (const r of s.cells.rowNumbers()) for (const c of s.cells.row(r)) yield c.xf;
 }
 
-export function readWorkbook(doc: OpenDocument, meter: WorkMeter = workMeter()): WorkbookRead {
+/** `keys`: numbers for its sheets by their names, in place of the file's own. */
+export function readWorkbook(doc: OpenDocument, meter: WorkMeter = workMeter(), keys: SheetKeys | null = null): WorkbookRead {
   if (packageKind(doc) !== "spreadsheet")
     return refuse("unsupported_main_part", "the package is not a workbook");
   const main = mainDocumentPart(doc);
   const wb = tokensOf(doc, main, meter);
   if (!wb.ok) return { ok: false, refusal: wb.refusal };
   if (wb.value === null) return refuse("missing_part", `the workbook part ${main} has no XML`);
-  const read = readWorkbookPart(wb.value);
+  const read = readWorkbookPart(wb.value, keys);
   if (!read.ok) return refuse(read.reason, `${main}: ${read.detail}`);
   const book = read.book;
   const parts = readBookParts(doc, main, meter);

@@ -55,7 +55,7 @@ import { runsFirst } from "./book-width-runs.ts";
 import { givenBooks } from "./given.ts";
 import { labelGone } from "./label-gone.ts";
 import { foundBy, once, type BookLook, type Finder, type Part } from "./parts.ts";
-import { readBook } from "./read-book.ts";
+import { numberedAs, readBook } from "./read-book.ts";
 import { findingOf, unread } from "./say.ts";
 import { notesSigned } from "./signed-words.ts";
 import { wordLooks } from "./book-word-looks.ts";
@@ -95,10 +95,11 @@ const FINDERS: readonly Finder<BookLook>[] = [notesSigned, groupedSheets, lostSe
 /** The parts of a workbook's check. `old`: the workbook as it was, null where none is known. */
 export function bookParts(old: Uint8Array | null, bytes: Uint8Array, env: NodeJS.ProcessEnv, limit: Limit, joined = false, names?: FileNames): Part[] {
   const opened = readBook(bytes);
-  const now = typeof opened === "string" ? opened : (unreadXml(opened.doc) ?? opened);
-  if (typeof now === "string") return [() => [unread("Excel", now)], () => [], () => [], () => [], () => []];
+  const own = typeof opened === "string" ? opened : (unreadXml(opened.doc) ?? opened);
+  if (typeof own === "string") return [() => [unread("Excel", own)], () => [], () => [], () => [], () => []];
   const read = old === null ? null : readBook(old);
   const was = typeof read === "string" ? null : read;
+  const now = was === null ? own : numberedAs(was, own);
   const changeOf = (from: BookRead | null): ReturnType<typeof bookAlone> => (from === null ? bookAlone(now) : bookChange(from, now, joined));
   const change = once(() => changeOf(was));
   const worked = once(() => workedOut(now, was, env, limit));
