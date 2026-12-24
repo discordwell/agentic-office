@@ -123,6 +123,8 @@ function groundOf(o: OnSlide, at: number, own: Paint | null): GroundOf | null {
   return middle === undefined ? onColour([...found][0] ?? null) : { on: "a gradient of nearly that colour", light: isLight(middle), points };
 }
 
+/** Whether a body is no WordArt: "textNoShape" says so outright. */
+const isPlain = (warp: string | null): boolean => warp === null || warp === "textNoShape";
 const skipped = (p: PieceModel): boolean => p.hidden || p.alternate || FOOT.has(p.placeholder?.type ?? "");
 
 /** The unseen words of the slide's boxes and shapes. */
@@ -130,7 +132,7 @@ function inBoxes(o: OnSlide): Omit<Unseen, "key" | "slide">[] {
   const grounds = groundsOf(o.c, o.sf, o.colors);
   return o.sf.all.flatMap(([p, path], at) => {
     const ground = grounds.get(p);
-    if (ground === undefined || p.text === null || skipped(p) || effectiveBody(o.c.deck, o.sf.slide, p).warp !== null) return [];
+    if (ground === undefined || p.text === null || skipped(p) || !isPlain(effectiveBody(o.c.deck, o.sf.slide, p).warp)) return [];
     const on = groundOf(o, at, ground.own ? ground.on : null);
     return on === null ? [] : hiddenOn(o, { piece: path }, p.text, on).map((x) => ({ ...x, on: on.on, light: on.light, box: p.box }));
   });

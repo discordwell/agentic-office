@@ -29,6 +29,12 @@ describe("ao check on words in the colour they stand on", () => {
     ]);
   });
 
+  it("looks at words that are said to stand in no shape, which is no WordArt", async () => {
+    const flat = (bytes: Uint8Array): Uint8Array => slideXml(bytes, (x) => x.replace(/<a:bodyPr([^>]*)\/>/gu, '<a:bodyPr$1><a:prstTxWarp prst="textNoShape"><a:avLst/></a:prstTxWarp></a:bodyPr>').replace(/(<a:bodyPr[^>/]*>)(?!<a:prstTxWarp)/gu, '$1<a:prstTxWarp prst="textNoShape"><a:avLst/></a:prstTxWarp>'));
+    expect(await checkLines(flat(deck(words(WHITE))))).toEqual(['- slide 1: the words "Tickets are sold on board" cannot be seen, white on white. Give them a dark colour.']);
+    expect(await checkLines(deck(words(WHITE)), flat(deck(words(WHITE))))).toEqual([]);
+  });
+
   it("names a dark card's dark words, and none of them in white", async () => {
     expect(await checkLines(deck(card({ rgb: "20242C" }, { rgb: "101418" })))).toEqual([
       '- slide 1: the words "Tickets are sold on board" can hardly be read, 101418 on 20242C. Give them a light colour.',
