@@ -29,6 +29,8 @@ const ALONE = /^- page 1, as LibreOffice ends the pages: the table "Tide Boats" 
 it("names the first row alone over empty ones the page has no room for, the table the file's last thing or not", async () => {
   const [said, ...more] = await pageLines(LOW - 1, 28, ["Hand the sheet to the warden."]);
   expect(said).toMatch(ALONE);
+  // Else the mend leaves the heading over the table at the page's foot, and that is named next.
+  expect(said).toMatch(/\(w:keepNext\) on the paragraphs of that row, and on the heading and the lines right over the table that lead to it, so that they go along\.$/u);
   expect(more).toEqual([]);
   expect(await pageLines(LOW - 1, 28, [])).toEqual([expect.stringMatching(ALONE)]);
 });
