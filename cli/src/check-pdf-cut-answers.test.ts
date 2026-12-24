@@ -19,25 +19,31 @@ interface Field {
   readonly answer: string;
   readonly several?: boolean;
   readonly wide?: number;
+  /** How wide the box was that its look was drawn for, where that is another. */
+  readonly drawn?: number;
 }
 
 /** A form of these fields, 150 points wide or as each says, each with its answer drawn on one line in letters of 10 points. */
 function form(...fields: readonly Field[]): string {
+  return formOf("", fields);
+}
+
+function formOf(more: string, fields: readonly Field[]): string {
   const at = (i: number): string => `${6 + 2 * i} 0 R`;
   const all = fields.map((_, i) => at(i)).join(" ");
   return written(
     "Berth.pdf",
     pdfBytes([
-      `<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [${all}] /DR << /Font << /F 5 0 R >> >> >> >>`,
+      `<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [${all}] /DR << /Font << /F 5 0 R >> >>${more} >> >>`,
       "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
       `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F 5 0 R >> >> /Annots [${all}] >>`,
       stream("", words(72, 60, "Berth form")),
       "<< /Type /Font /Sub#74ype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>",
-      ...fields.flatMap(({ name, high, answer, several = false, wide = 150 }, i) => {
+      ...fields.flatMap(({ name, high, answer, several = false, wide = 150, drawn = wide }, i) => {
         const y = 600 - 100 * i;
         return [
           `<< /Type /Annot /Sub#74ype /Widget /P 3 0 R /FT /Tx /T (${name}) /TU (${name}) /V (${answer}) /Ff ${several ? 4096 : 0} /DA (/F 10 Tf 0 g) /Re#63t [200 ${y} ${200 + wide} ${y + high}] /F 4 /AP << /N ${7 + 2 * i} 0 R >> >>`,
-          stream(`/Type /XObject /Sub#74ype /Form /BBox [0 0 ${wide} ${high}] /Resources << /Font << /F 5 0 R >> >>`, `/Tx BMC BT /F 10 Tf 2 ${high - 12} Td (${answer}) Tj ET EMC`),
+          stream(`/Type /XObject /Sub#74ype /Form /BBox [0 0 ${drawn} ${high}] /Resources << /Font << /F 5 0 R >> >>`, `/Tx BMC BT /F 10 Tf 2 ${high - 12} Td (${answer}) Tj ET EMC`),
         ];
       }),
     ]),
@@ -65,7 +71,7 @@ it("asks for smaller letters only where the box is one line high, or holds too f
 });
 
 it("asks for the printed room or a page of its own where a text would show whole in letters under six points only", async () => {
-  const page = "Let it have all the room printed for it, or carry it on on a page of its own and say so in the box: in this box only letters under 6 points show it whole.";
+  const page = "Let it have all the room printed for it, or carry it on on a page of its own and say so in the box: in this box only letters under 6 points show it whole. Set a box before its answer is written.";
   expect(await findings(form({ name: "Remarks", high: 16, answer: LONG }))).toEqual([`${CUT} "Remarks". ${page}`]);
   expect(await findings(form({ name: "Remarks", high: 30, answer: [LONG, LONG, LONG, LONG].join(" and ") }))).toEqual([`${CUT} "Remarks". ${page}`]);
 });
@@ -80,8 +86,24 @@ it("tells the boxes of several cut answers apart, and says nothing of one that s
 
 it("asks for a wider box where only letters that nobody reads would show the answer whole", async () => {
   expect(await findings(form({ name: "Day of the visit", high: 16, wide: 22, answer: "04/08/2026" }))).toEqual([
-    '- the form: the end of "04/08/2026" is cut off in its field "Day of the visit". Let it have a wider box (/Re\u0063t), as far as the room printed for it goes: in this one only letters under 6 points show it whole.',
+    '- the form: the end of "04/08/2026" is cut off in its field "Day of the visit". Let it have a wider box (/Re\u0063t), as far as the room printed for it goes: in this one only letters under 6 points show it whole. Set a box before its answer is written.',
   ]);
   const [both] = await findings(form({ name: "Day of the visit", high: 16, wide: 22, answer: "04/08/2026" }, { name: "Next visit", high: 16, wide: 22, answer: "11/08/2026" }));
-  expect(both).toContain('Let "Day of the visit" and "Next visit" have wider boxes (/Re\u0063t), as far as the room printed for them goes: in these only letters under 6 points show them whole.');
+  expect(both).toContain('Let "Day of the visit" and "Next visit" have wider boxes (/Re\u0063t), as far as the room printed for them goes: in these only letters under 6 points show them whole. Set a box before its answer is written.');
+});
+
+it("names an answer whose look was drawn for a box of another shape, and not its end as cut off", async () => {
+  const day = { name: "Day of the visit", high: 16, wide: 110, drawn: 22, answer: "04/08/2026" };
+  const again = "Write the answer once more now that the box has its size, so that its look is drawn for it (pypdf: update_page_form_field_values, after the box is set).";
+  expect(await findings(form(day))).toEqual([
+    `- the form: the answer "04/08/2026" in "Day of the visit" is drawn stretched, its letters 5.0 times as wide as they should be: its look (/AP) was drawn for a box of another shape. ${again}`,
+  ]);
+  // Where the form asks to be drawn anew, only what shows the stored look stretches it.
+  expect(await findings(formOf(" /NeedAppearances true", [day]))).toEqual([
+    `- the form: the answer "04/08/2026" in "Day of the visit" is drawn stretched, in programs that show the look the file holds, as Ghostscript does, its letters 5.0 times as wide as they should be: its look (/AP) was drawn for a box of another shape. ${again}`,
+  ]);
+  const [both, ...more] = await findings(form(day, { ...day, name: "Next visit", answer: "11/08/2026" }));
+  expect(more).toEqual([]);
+  expect(both).toContain('2 answers ("Day of the visit" and "Next visit") are drawn stretched, the letters of "04/08/2026" 5.0 times as wide');
+  expect(await findings(form({ ...day, drawn: 100 }))).toEqual([]);
 });

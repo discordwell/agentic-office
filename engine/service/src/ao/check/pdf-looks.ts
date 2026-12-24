@@ -76,6 +76,12 @@ export function lookOf(doc: ObjectDoc, annot: ObjRef): Look | null {
   return { data, resources: at(doc, look, "Resources") ?? at(doc, at(doc, catalogOf(doc), "AcroForm"), "DR"), box, onto };
 }
 
+/** How many times as wide as they are high, against their font, an annotation's look sets its letters: a look is fitted to its rectangle, and one drawn for a box of another shape is stretched. */
+export function stretchOf(doc: ObjectDoc, annot: ObjRef): number {
+  const onto = lookOf(doc, annot)?.onto ?? null;
+  return onto === null ? 1 : onto[0] / onto[3];
+}
+
 export const hasLook = (doc: ObjectDoc, annot: ObjRef): boolean => lookOf(doc, annot) !== null;
 
 /** Whether the look an annotation has paints a ground of its own. */

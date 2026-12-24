@@ -56,12 +56,37 @@ function mended(cuts: readonly Put[]): string {
   const high = cuts.filter((c) => ["lines", "smaller lines"].includes(roomOf(c)));
   const flag = high.some((c) => c.field?.flags.multiline !== true) ? ` (${MULTILINE})` : high.length > 0 ? ` (${LOOK})` : "";
   const lines = [...of("lines"), ...of("smaller lines")].join("; ");
-  return `Let ${[...(lines === "" ? [] : [`${lines}${flag}`]), ...of("one line"), ...of("a page"), ...of("none")].join("; ")}`;
+  // An answer's look is drawn for the box it finds, and stretched to one that is widened after it.
+  const first = cuts.some((c) => ["a page", "none"].includes(roomOf(c))) ? ". Set a box before its answer is written" : "";
+  return `Let ${[...(lines === "" ? [] : [`${lines}${flag}`]), ...of("one line"), ...of("a page"), ...of("none")].join("; ")}${first}`;
+}
+
+/** From how many times their width, or their height, letters are seen to be stretched. */
+const STRETCHED = 1.25;
+const isStretched = ({ field, stretch }: Put): boolean => field !== null && (stretch > STRETCHED || stretch < 1 / STRETCHED);
+
+/** The answers whose look was drawn for a box of another shape, as where a script widens the box after it wrote the answer. `anew`: the form asks for its fields to be drawn anew. */
+export function stretched(put: readonly Put[], anew: boolean): Finding[] {
+  const all = put.filter(isStretched);
+  const [first] = all;
+  if (first === undefined) return [];
+  const one = all.length === 1;
+  const by = first.stretch > 1 ? `${first.stretch.toFixed(1)} times as wide` : `${(1 / first.stretch).toFixed(1)} times as high`;
+  const where = anew ? ", in programs that show the look the file holds, as Ghostscript does" : "";
+  return [
+    {
+      key: `answers stretched ${all.map((c) => `${c.field?.fullName ?? ""} ${c.words}`).join("|")}`,
+      at: "the form",
+      seen: `${one ? `the answer ${quoted(first.words)} in ${nameOf(first)} is` : `${all.length} answers (${some([...new Set(all.map(nameOf))])}) are`} drawn stretched${where}, ${one ? "its letters" : `the letters of ${quoted(first.words)}`} ${by} as they should be: ${one ? "its look (/AP) was" : "their looks (/AP) were"} drawn for ${one ? "a box" : "boxes"} of another shape`,
+      fix: `Write ${one ? "the answer" : "the answers"} once more now that ${one ? "the box has its" : "the boxes have their"} size, so that ${one ? "its look is" : "their looks are"} drawn for it (pypdf: update_page_form_field_values, after the box is set)`,
+      rank: anew ? 2 : 1,
+    },
+  ];
 }
 
 /** The answers whose end their field cuts off, in one line. */
 export function cutShort(put: readonly Put[]): Finding[] {
-  const cuts = put.filter(({ field, runs }) => field !== null && runs.some((r) => r.past >= 1));
+  const cuts = put.filter((c) => c.field !== null && !isStretched(c) && c.runs.some((r) => r.past >= 1));
   const [first] = cuts;
   if (first === undefined) return [];
   return [

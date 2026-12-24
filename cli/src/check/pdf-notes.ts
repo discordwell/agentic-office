@@ -2,10 +2,10 @@
 // look of its own, which some viewers do not draw, words that stand on the printed ones, and an answer its field cuts.
 import type { FieldModel, NoteModel } from "@agentic-office/contracts";
 import type { ObjRef, Rect } from "@agentic-office/types";
-import { answerOf, cut, drawsGround, hasLook, lettersOf, pageName, paintsGround, some, wordsDrawn, type DrawnWords, type Finding, type PdfRead } from "@agentic-office/service/ao/check";
+import { answerOf, cut, drawsGround, hasLook, lettersOf, pageName, paintsGround, some, stretchOf, wordsDrawn, type DrawnWords, type Finding, type PdfRead } from "@agentic-office/service/ao/check";
 import type { PageModel, TextLine } from "@agentic-office/service/core/pdf/read";
 import { fresh, type PdfLook } from "./parts.ts";
-import { cutShort } from "./pdf-cut-answers.ts";
+import { cutShort, stretched } from "./pdf-cut-answers.ts";
 
 const quoted = (t: string): string => `"${cut(t, 32)}"`;
 const boxesOf = ({ model }: PdfRead): NoteModel[] => model.notes.filter((n) => n.kind === "free_text" && !n.hidden && (n.text ?? "").trim() !== "");
@@ -40,6 +40,8 @@ export interface Put {
   readonly box: Rect;
   /** On a ground of its own, which hides what is printed there. */
   readonly ground: boolean;
+  /** How many times as wide as their font has them its letters stand. */
+  readonly stretch: number;
 }
 
 function putOn(read: PdfRead): Put[] {
@@ -48,7 +50,7 @@ function putOn(read: PdfRead): Put[] {
   const put = ({ ref, page: key, rect }: Pick<NoteModel, "ref" | "page" | "rect">, words: string, field: FieldModel | null): Put[] => {
     const page = pages.get(key);
     const runs = page === undefined ? [] : wordsDrawn(doc, ref, page);
-    return page === undefined || runs.length === 0 ? [] : [{ page, words, runs, field, box: rect, ground: drawsGround(doc, ref) }];
+    return page === undefined || runs.length === 0 ? [] : [{ page, words, runs, field, box: rect, ground: drawsGround(doc, ref), stretch: stretchOf(doc, ref) }];
   };
   const answered = (model.form?.fields ?? []).filter((f) => f.kind === "text" && !f.flags.password && !f.flags.comb && answerOf(f) !== "");
   return [
@@ -80,5 +82,5 @@ const onPrint = (read: PdfRead, put: readonly Put[]): Finding[] =>
 export const setOverPage = (at: PdfLook): Finding[] =>
   fresh(at, (read) => {
     const put = putOn(read);
-    return [...undrawn(read), ...onPrint(read, put), ...cutShort(put)];
+    return [...undrawn(read), ...onPrint(read, put), ...stretched(put, read.model.form?.needAppearances === true), ...cutShort(put)];
   });
