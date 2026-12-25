@@ -42,7 +42,13 @@ const cutThrough = (now: PdfRead, boxes: readonly NoteModel[]): Finding[] =>
     }),
   );
 
-const hides = (p: PageModel, n: NoteModel): string[] => (n.page === p.key ? p.lines.map((l) => under(l, n.rect, true)).filter((t) => t.length > 1) : []);
+const linesUnder = (p: PageModel, n: NoteModel): TextLine[] => (n.page === p.key ? p.lines.filter((l) => under(l, n.rect, true).length > 1) : []);
+const hides = (p: PageModel, n: NoteModel): string[] => linesUnder(p, n).map((l) => under(l, n.rect, true));
+/** Whether a box is a note that runs over a line, not a correction of it: from the first line it hides to the last is under a quarter of its height. */
+function runsOver(p: PageModel, n: NoteModel): boolean {
+  const rects = linesUnder(p, n).map((l) => l.rect);
+  return Math.max(...rects.map((r) => r.bottom)) - Math.min(...rects.map((r) => r.top)) < (n.rect.bottom - n.rect.top) / 4;
+}
 const hiddenBy = ({ model }: PdfRead, n: NoteModel): string => model.pages.flatMap((p) => hides(p, n)).join("|");
 
 /** The filled notes not there before: neither at the same place, nor over the same words of a page that was cropped or turned. */
@@ -62,19 +68,21 @@ function newBoxes(was: PdfRead | null, now: PdfRead): NoteModel[] {
 
 /**
  * The words on each page that a note not there before hides. Where most of the new boxes stand clear of all words, the
- * others are notes laid badly and no corrections of what is under them.
+ * others are notes laid badly and no corrections of what is under them; so may be a box that lies mostly on empty paper.
  */
 export function boxedFindings(was: PdfRead | null, now: PdfRead): Finding[] {
   const boxes = newBoxes(was, now);
   const clear = boxes.filter((n) => now.model.pages.every((p) => hides(p, n).length === 0)).length;
   const notes = clear > boxes.length - clear;
   const lying = now.model.pages.flatMap((p: PageModel): Finding[] => {
-    const words = boxes.flatMap((n) => hides(p, n));
+    const over = boxes.filter((n) => hides(p, n).length > 0);
+    const words = over.flatMap((n) => hides(p, n));
     if (words.length === 0) return [];
     const at = pageName(now.model, p);
     const [lies, them] = words.length === 1 ? ["lies", "it"] : ["lie", "them"];
     const seen = `${some(words.map((t) => `"${cut(t, 32)}"`))} ${lies} under a filled box set on the page as a note`;
     if (notes) return [{ key: `under a note ${at}`, at, seen: `${seen}, which hides ${them}`, fix: `Move the box clear of ${them}, as the other new ones are`, rank: 1 }];
+    if (over.every((n) => runsOver(p, n))) return [{ key: `under a note ${at}`, at, seen: `${seen}, which hides ${them}`, fix: `Move the box clear of ${them}; or, if ${words.length === 1 ? "it is" : "they are"} to go, take the words themselves out of the page`, rank: 1 }];
     return [{ key: `under a note ${at}`, at, seen: `${seen}: anyone can move it, or copy ${them} out`, fix: "Take the words themselves out of the page, and write the new ones in their place", rank: 1 }];
   });
   return [...lying, ...cutThrough(now, boxes)];

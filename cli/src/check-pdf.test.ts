@@ -95,6 +95,22 @@ describe("ao check on a PDF against the PDF as it was", () => {
     expect(await findings(noted(box("/Sub#74ype /Square /C [1 0 0]")), noted(""))).toEqual([]);
   });
 
+  it("has a note moved, or the words taken out, where most of what it covers is empty paper", async () => {
+    const noted = (at: string): Uint8Array =>
+      pdfBytes([
+        "<< /Type /Catalog /Pages 2 0 R >>",
+        "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+        `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F 5 0 R >> >> /Annots [${at === "" ? "" : "6 0 R"}] >>`,
+        stream("", `${DAY}\n${FEE}`),
+        "<< /Type /Font /Sub#74ype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>",
+        ...(at === "" ? [] : [`<< /Type /An#6eot /Sub#74ype /FreeText /Re#63t [${at}] /F 4 /C [1 1 0.8] /DA (/Helv 10 Tf 0 g) /Contents (Ask for ninety pounds, and say by when.) >>`]),
+      ]);
+    expect(await findings(noted("70 475 300 675"), noted(""))).toEqual([
+      '- page 1: "The fee is 85 pounds a season." lies under a filled box set on the page as a note, which hides it. Move the box clear of it; or, if it is to go, take the words themselves out of the page.',
+    ]);
+    expect(await findings(noted("70 650 300 700"), noted(""))).toEqual([expect.stringContaining("Take the words themselves out of the page, and write the new ones in their place.")]);
+  });
+
   it("has a note moved that hides words where the other new notes stand clear of all words", async () => {
     const noted = (boxes: readonly string[]): Uint8Array =>
       pdfBytes([
