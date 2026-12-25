@@ -22,6 +22,7 @@ import { otherFace } from "./pdf-other-face.ts";
 import { pagesAskew } from "./pdf-pages.ts";
 import { raggedAmounts } from "./pdf-ragged.ts";
 import { inOneLayer } from "./pdf-second-layer.ts";
+import { runningApart } from "./pdf-running-apart.ts";
 import { lostSigns } from "./pdf-signs.ts";
 import { smallNotes } from "./pdf-small-notes.ts";
 import { undrawnTicks } from "./pdf-ticks.ts";
@@ -67,6 +68,7 @@ const FINDERS: readonly Finder<PdfLook>[] = [
   linesCross,
   pagesSigned,
   wrongDaysInPdf,
+  runningApart,
 ];
 
 /** The parts of a PDF's check. `old`: the PDF as it was, null where none is known. */

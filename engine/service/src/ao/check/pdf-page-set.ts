@@ -62,7 +62,8 @@ function most<T>(spans: readonly TextSpan[], of: (s: TextSpan) => T): T | undefi
   return [...count].sort((a, b) => b[1] - a[1])[0]?.[0];
 }
 
-function marginsOf(page: PageModel): Margin[] {
+/** The words and rules in a page's margins, whether they run on other pages or not. */
+export function marginsOf(page: PageModel): Margin[] {
   const { w: wide, h: high } = displaySize(page);
   const row = (y: number): Margin["row"] | null => (y < MARGIN * high ? "top" : y > (1 - MARGIN) * high ? "bottom" : null);
   const seen = page.lines.filter((l) => l.dir === 0 && !l.invisible);
