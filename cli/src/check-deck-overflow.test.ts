@@ -85,3 +85,11 @@ it("says nothing of words that take a second line by a hair, which PowerPoint ma
   const line: GPiece = { kind: "shape", name: "Rule", geom: "line", line: INK, box: box(1, 2, 5, 0), body: { paras: [{ runs: [{ text: "Low water", size: 18, color: INK }] }] } };
   expect(await findings([line])).toEqual([]);
 });
+
+it("says of a title whose width alone a script has set that its box has no height, and to give it its whole place", async () => {
+  const flat = (text: string): Promise<string[]> => findings([], { ...titleOf(text), box: box(0, 0, 6, 0) });
+  const said = expect.stringMatching(/^- slide 1, title "[^"]+": its box is 0 in high, so its words stand outside it\. Set its left, top, width and height, all four: /u);
+  expect(await flat("Harvest supper")).toEqual([said]);
+  expect(await flat("What the harvest supper costs the parish this autumn, and who gives what towards it")).toEqual([said]);
+  expect(await findings([], { ...titleOf("Harvest supper"), box: box(1, 0.5, 6, 1) })).toEqual([]);
+});

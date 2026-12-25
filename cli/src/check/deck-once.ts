@@ -5,6 +5,7 @@ import { pairOf } from "../deck/overlaps.ts";
 import type { StillFault } from "../still-faults.ts";
 import { aboveInk } from "./deck-above-ink.ts";
 import { apart, ELSEWHERE } from "./deck-apart.ts";
+import { flatBox } from "./deck-flat-box.ts";
 import { landsClear, runsPerhaps, runsUnseen } from "./deck-lands.ts";
 import { boxHolds, pastBand } from "./deck-past-band.ts";
 import { pastEdge } from "./deck-past-edge.ts";
@@ -62,7 +63,9 @@ function onePerPiece(s: Slide | null, fs: readonly StillFault[]): StillFault[] {
 export function toldOnce(d: DrawnDeck, slideAt: (n: number) => Slide | null, faults: readonly StillFault[]): StillFault[] {
   return [...Map.groupBy(faults, placeOf)].flatMap(([place, fs]) => {
     const s = slideAt(Number(/^slide (\d+)/u.exec(place)?.[1] ?? 0));
-    const seen = fs.filter((f) => s === null || (OVERFLOWS.test(f.seen) ? !runsUnseen(d, s, ownOf(f)) && !runsPerhaps(d, s, ownOf(f)) : !boxHolds(s, f, fs)));
-    return onePerPiece(s, seen).map((f) => pastBand(d, s, pastEdge(d, s, aboveInk(d, s, apart(d, s, withMove(d, s, f))))));
+    const flat = [...new Map(fs.flatMap((f) => flatBox(s, f) ?? []).map((f) => [ownOf(f), f] as const)).values()];
+    const isFlat = (f: StillFault): boolean => flat.some((x) => (pairOf(f.key)?.of.split(" ") ?? [ownOf(f)]).includes(ownOf(x)));
+    const seen = fs.filter((f) => !isFlat(f) && (s === null || (OVERFLOWS.test(f.seen) ? !runsUnseen(d, s, ownOf(f)) && !runsPerhaps(d, s, ownOf(f)) : !boxHolds(s, f, fs))));
+    return [...flat, ...onePerPiece(s, seen).map((f) => pastBand(d, s, pastEdge(d, s, aboveInk(d, s, apart(d, s, withMove(d, s, f))))))];
   });
 }
