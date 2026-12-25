@@ -1,6 +1,6 @@
 // The document's header and metadata: the version, the title, author, subject, keywords and producer from /Info or
 // XMP, and the PDF/A and PDF/UA claims the XMP makes. XMP is read for these few properties only, as text.
-import type { ObjectDoc } from "../objects/index.ts";
+import type { ObjectDoc, PdfValue } from "../objects/index.ts";
 import type { PdfMeta } from "./model.ts";
 import { decodeAttribute, decodeText } from "../../xml/index.ts";
 import { at, catalogOf, nameAt, textAt } from "./values.ts";
@@ -29,7 +29,8 @@ function xmpValues(xmp: string, name: string): string[] {
 /** One XMP property: its first value, as a title's first language is. */
 const xmpProperty = (xmp: string, name: string): string | null => xmpValues(xmp, name)[0] ?? null;
 
-export function readMeta(doc: ObjectDoc): PdfMeta {
+/** Where a file says things of itself: its list of properties, and its XMP with the text of it, "" where it has none. */
+function sourcesOf(doc: ObjectDoc): { readonly info: PdfValue | null; readonly metadata: PdfValue | null; readonly xmp: string } {
   const info = at(doc, doc.trailer, "Info");
   const metadata = at(doc, catalogOf(doc), "Metadata");
   const ref = (() => {
@@ -39,6 +40,12 @@ export function readMeta(doc: ObjectDoc): PdfMeta {
   })();
   const decoded = ref === null ? null : doc.decoded(ref);
   const xmp = decoded instanceof Uint8Array ? new TextDecoder().decode(decoded) : "";
+  return { info, metadata, xmp };
+}
+export const xmpOf = (doc: ObjectDoc): string => sourcesOf(doc).xmp;
+
+export function readMeta(doc: ObjectDoc): PdfMeta {
+  const { info, metadata, xmp } = sourcesOf(doc);
   const part = xmpProperty(xmp, "pdfaid:part");
   const conformance = xmpProperty(xmp, "pdfaid:conformance");
   return {

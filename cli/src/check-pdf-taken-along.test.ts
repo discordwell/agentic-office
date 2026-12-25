@@ -1,5 +1,5 @@
 // ao check on a PDF whose words were taken out from under its black boxes: words beside a box that went with them, and
-// words of theirs that the file still says elsewhere, in a bookmark or on another page.
+// words of theirs that the file still says elsewhere, in a bookmark, on another page, in its title or in a note.
 import { afterEach, expect, it } from "vitest";
 import { runAo } from "./cli.ts";
 import { drawnPdf, words } from "./testing/drawn-pdf.ts";
@@ -66,4 +66,26 @@ it("names a name taken out from under a box that a bookmark or another page stil
   expect(await findings(was, marked("Statement of the first witness", page({}), other))).toEqual([expect.stringMatching(/still stands on page 2, where everybody reads it\. Take it out there too, or say in your reply that it stands there\.$/u)]);
   const clean = marked("Statement of the first witness", page({}), REST);
   expect((await findings(was, clean)).filter((l) => l.includes(`"${NAME}" was`))).toEqual([]);
+});
+
+it("names a name that the file's title, its XMP metadata, a note or a link's address still says", async () => {
+  const pages = (first: string[]): Uint8Array => drawnPdf([first, REST]);
+  /** The file with these properties, and with these annotations on its second page. */
+  function saying(bytes: Uint8Array, { info = "", catalog = "", annots = [], more = [] }: { readonly info?: string; readonly catalog?: string; readonly annots?: readonly string[]; readonly more?: readonly string[] }): Uint8Array {
+    const n = Number(/\/Size (\d+)/u.exec(Buffer.from(bytes).toString("latin1"))?.[1]);
+    const added = [`<< ${info} >>`, ...annots, ...more].map((body, k): [number, string] => [n + k, body]);
+    const page = lastBody(bytes, 4).replace(/>>$/u, `/Annots [${annots.map((_, k) => `${n + 1 + k} 0 R`).join(" ")}] >>`);
+    const out = appended(bytes, [[1, lastBody(bytes, 1).replace(/>>$/u, `${catalog.replaceAll("FIRST", String(n + 1))} >>`)], [4, page], ...added]);
+    const text = Buffer.from(out).toString("latin1");
+    const trailer = text.lastIndexOf("/Root 1 0 R");
+    return new Uint8Array(Buffer.from(`${text.slice(0, trailer)}/Info ${n} 0 R ${text.slice(trailer)}`, "latin1"));
+  }
+  const still = async (extra: Parameters<typeof saying>[1]): Promise<string[]> => findings(saying(pages(page({ name: NAME })), extra), saying(pages(page({})), extra));
+  const line = (at: string, call = ""): string => `- page 1: "${NAME}" was taken out from under the black box there, and still stands ${at}, where anybody can read it. Take it out there too${call === "" ? "" : ` (PyMuPDF: ${call})`}, or say in your reply that it stands there.`;
+  expect(await still({ info: `/Title (Statement of ${NAME}) /Keywords (log)` })).toEqual([line("in the file's title", '`doc.set_metadata({**doc.metadata, "title": "…"})`')]);
+  const xmp = `<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title><rdf:Alt><rdf:li xml:lang="x-default">Statement of ${NAME}</rdf:li></rdf:Alt></dc:title></rdf:Description></rdf:RDF></x:xmpmeta>`;
+  expect(await still({ info: "/Title (Statement)", catalog: "/Meta#64ata FIRST 0 R", more: [`<< /Type /Meta#64ata /Sub#74ype /XML /Length ${xmp.length} >>\nstream\n${xmp}\nendstream`] })).toEqual([line("in the file's XMP metadata", "`doc.del_xml_metadata()`")]);
+  expect(await still({ annots: [`<< /Type /An#6eot /Sub#74ype /Text /Re#63t [300 600 320 620] /Contents (Ask ${NAME} for the log) /T (Mate) >>`] })).toEqual([line("in a note on page 2")]);
+  expect(await still({ annots: ["<< /Type /An#6eot /Sub#74ype /Link /Re#63t [72 600 200 620] /A << /S /URI /URI (mailto:nela.toskin@quay.example) >> >>"] })).toEqual([line("in a link's address on page 2")]);
+  expect(await still({ info: "/Title (Statement of the first witness)", annots: ["<< /Type /An#6eot /Sub#74ype /Text /Re#63t [300 600 320 620] /Contents (Ask Nela for the log) /T (Mate) >>"] })).toEqual([]);
 });
