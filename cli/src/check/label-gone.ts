@@ -30,7 +30,7 @@ export function labelGone(kind: FileKind, was: OpenDocument | null, now: OpenDoc
     key: "label gone",
     at: "the file",
     seen: `its sensitivity label, which says who may have it, is gone with ${part.slice(1)}`,
-    fix: `Put that part back from the file as it was, with its lines in _rels/.rels and [Content_Types].xml${by === undefined ? "" : `; ${by} leaves it out as it saves, so do this after its last save`}`,
+    fix: `Put that part back from the file as it was, with its lines in [Content_Types].xml and _rels/.rels, the one there with Id="rIdLabel", as its old Id may be another's now${by === undefined ? "" : `; ${by} leaves it out as it saves, so do this after its last save`}`,
     rank: 2,
   }];
 }

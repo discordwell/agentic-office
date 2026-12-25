@@ -55,7 +55,7 @@ it.each<[string, () => Uint8Array, string]>([
   const bare = made();
   const file = (bytes: Uint8Array): string => written(name, bytes);
   expect(await findings(file(bare), file(labelled(bare)))).toEqual([
-    `- the file: its sensitivity label, which says who may have it, is gone with docMetadata/LabelInfo.xml. Put that part back from the file as it was, with its lines in _rels/.rels and [Content_Types].xml${by}.`,
+    `- the file: its sensitivity label, which says who may have it, is gone with docMetadata/LabelInfo.xml. Put that part back from the file as it was, with its lines in [Content_Types].xml and _rels/.rels, the one there with Id="rIdLabel", as its old Id may be another's now${by}.`,
   ]);
   expect(await findings(file(labelled(bare)), file(labelled(bare)))).toEqual([]);
   expect(await findings(file(bare), file(labelled(bare, "1")))).toEqual([]);
