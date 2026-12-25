@@ -1,4 +1,4 @@
-// ao check on a workbook that openpyxl saved, where a line asks for the width of a column that the file keeps in one entry
+// ao check on a workbook that openpyxl or LibreOffice saved, where a line asks for the width of a column that the file keeps in one entry
 // with its neighbours: a script that sets that width alone writes the column a second time, and Excel does not open that.
 import { afterEach, expect, it } from "vitest";
 import { writeXlsx, XSheet } from "@agentic-office/bench/generator/xlsx";
@@ -31,6 +31,10 @@ it("says how to end the run that a column to widen stands in, and which widths i
   expect(await findings({ cols: [[1, 4, 12]] })).toEqual([expect.stringMatching(RUN)]);
 });
 
+it("says it of a file that LibreOffice saved too, as the next script sets the width there", async () => {
+  expect(await findings({ cols: [[1, 4, 12]], program: "LibreOffice/24.2" })).toEqual([expect.stringMatching(RUN)]);
+});
+
 it("says it once of three columns that one line widens", async () => {
   const headings = ["Kiln", "Tiles that cracked", "Tiles that we fired", "Tiles that we sold", "Note"];
   const said = await findings({ cols: [[1, 4, 8]], headings });
@@ -38,7 +42,7 @@ it("says it once of three columns that one line widens", async () => {
 });
 
 it("says nothing of it where the column has its own entry or is the first of its run, or another program saved the file", async () => {
-  for (const kilns of [{ cols: [[1, 1, 12], [2, 2, 12], [3, 4, 12]] }, { cols: [[1, 1, 12], [2, 4, 12]] }, { cols: [[1, 4, 12]], program: "LibreOffice/24.2" }] satisfies Kilns[]) {
+  for (const kilns of [{ cols: [[1, 1, 12], [2, 2, 12], [3, 4, 12]] }, { cols: [[1, 1, 12], [2, 4, 12]] }, { cols: [[1, 4, 12]], program: "Gnumeric" }] satisfies Kilns[]) {
     const said = await findings(kilns);
     expect(said).toEqual([expect.stringContaining("set that width on B")]);
     expect(said[0]).not.toContain("openpyxl");

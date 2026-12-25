@@ -18,6 +18,8 @@ function stated(doc: OpenDocument, name: "Application" | "AppVersion"): string {
 /** Whether it is a file whose unsaid settings Excel takes as on. */
 export const takenAsOn = (doc: OpenDocument): boolean => /compatible \/ openpyxl/iu.test(stated(doc, "Application"));
 
+export const ofLibreOffice = (doc: OpenDocument): boolean => stated(doc, "Application").startsWith("LibreOffice");
+
 /** Whether it is a file of Office 2007, which left out what was off. */
 const of2007 = (doc: OpenDocument): boolean => /^Microsoft/iu.test(stated(doc, "Application")) && stated(doc, "AppVersion").startsWith("12.");
 

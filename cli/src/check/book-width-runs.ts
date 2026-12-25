@@ -4,7 +4,7 @@
 import { columnRuns, listed, runEnded, runName, widthsAgain, type BookRead, type Finding } from "@agentic-office/service/ao/check";
 import type { SheetModel } from "@agentic-office/service/core/sml";
 import { columnNumber } from "@agentic-office/types";
-import { takenAsOn } from "./chart-unsaid.ts";
+import { ofLibreOffice, takenAsOn } from "./chart-unsaid.ts";
 
 /** "make columns A and G 25 wide", "set that width on F", "Set width 20 on B", "Set the width of column A to 60, E to 30". */
 const ASKS = [/\bmake columns? (.+?) wide\b/giu, /\bwidth(?: [\d.]+)? on ([A-Z]{1,3})\b/gu, /\bSet the width of column (.+?)(?=, and |, or |$)/gu];
@@ -24,9 +24,9 @@ function endings({ doc }: BookRead, sheet: SheetModel, asked: readonly number[])
   });
 }
 
-/** The findings, with what a script has to do first beside each width that it would write twice; as they are for a file that openpyxl did not save. */
+/** The findings, with what a script has to do first beside each width that it would write twice; as they are for a file that neither openpyxl saved nor LibreOffice, which a script has work out its formulas. */
 export function runsFirst(now: BookRead, found: readonly Finding[]): Finding[] {
-  if (!takenAsOn(now.doc)) return [...found];
+  if (!takenAsOn(now.doc) && !ofLibreOffice(now.doc)) return [...found];
   return found.map((f) => {
     const asked = columnsAsked(f.fix);
     const on = asked.length === 0 ? [] : now.model.sheets.filter((s) => [f.at, f.fix].some((w) => w.includes(`"${s.name}"`)));
