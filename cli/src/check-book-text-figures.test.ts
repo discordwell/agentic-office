@@ -66,6 +66,19 @@ describe("ao check on figures written as text", () => {
     expect(await texts(book(kept), book())).toEqual([]);
   });
 
+  it("names a whole column of a new sheet that a script wrote as texts, and no clauses, codes or counts of a kind it cannot tell", async () => {
+    const column = (head: string, ...words: readonly string[]): string => {
+      const s = new XSheet("Baling");
+      s.line(1, 1, [{ v: "Field" }, { v: head }]);
+      for (const [k, v] of words.entries()) s.line(k + 2, 1, [{ v: `Field ${k + 1}` }, { v }]);
+      return bookFile("Baling.xlsx", [s]);
+    };
+    for (const [head, ...words] of [["Hectares", "1.25", "12.5", "3.75", ""], ["Cost", "£1,200", "£85", "£310"], ["Weight", "1,250", "980", "1,105"], ["Bales", "30", "31", "28"], ["Change", "3.5", "1.2", "2.4"]] as const)
+      expect(await texts(column(head, ...words)), head).toEqual([expect.stringMatching(/^- sheet "Baling", B2 to B4: texts that read as numbers, .* a sum leaves them out/u)]);
+    for (const [head, ...words] of [["Clause", "1.1", "1.2", "2.1"], ["", "1.1", "1.2", "1.3"], ["Lot no.", "30", "31", "28"], ["Released", "1.0", "1.1", "2.0"], ["Hectares", "1.25", "12.5", "too wet"], ["Seen", "30", "31", "28"]] as const)
+      expect(await texts(column(head, ...words)), head).toEqual([]);
+  });
+
   it("names the texts that a total of a new sheet leaves out, however few figures stand by them", async () => {
     const costs = (as: (n: number) => XCell): string => {
       const s = new XSheet("Costs");

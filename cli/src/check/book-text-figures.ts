@@ -45,6 +45,29 @@ function besides(model: WorkbookModel, sheet: SheetModel, [text]: readonly Text[
   );
 }
 
+/** Texts that make a column of figures where no figure stands beside them. */
+const WHOLE = 3;
+/** Cells over them at the most: a heading and a title. */
+const HEADS = 2;
+/** A figure's own signs: money, a share, a mark between thousands, two decimals. */
+const AMOUNT = /\p{Sc}|%$|\d[,.\u00a0\u202f ]\d{3}(?!\d)|[.,]\d{2}(?!\d)/u;
+/** Headings over bare digits that are figures, and headings over ones that are names. */
+const COUNTS = /\b(?:qty|quantity|count|units|stock|hours|days|price|cost|costs|amount|total|value|budget|spent|revenue|sales|score|weight|height|length|width|area|age|bales|pieces|boxes|antall|beløp|pris|sum|menge|anzahl|preis|betrag|kosten|montant|prix|quantité|cantidad|precio|importe)\b/iu;
+const NAMES = /\b(?:no|nr|nos|number|id|ids|code|codes|ref|reference|sku|clause|section|item|version|release|released|year|phone|tel|mobile|zip|postcode|account)\b|[#§№]/iu;
+
+/** Whether the texts of one column are all that it holds under its heading, and figures and no names: clauses, 1.1, 1.2, and versions count on. */
+function isWhole(sheet: SheetModel, texts: readonly Text[], [first, last]: Block): boolean {
+  const [one] = texts;
+  if (one === undefined || texts.length < WHOLE) return false;
+  const cells = Array.from({ length: last - first + 1 }, (_, k) => sheet.cells.get(first + k, one.cell.at.col)).flatMap((c) => (isFilled(c) && c !== undefined ? [c] : []));
+  const head = cells.slice(0, cells.length - texts.length);
+  const words = head.map((c) => (c.input.kind === "text" ? c.input.s : "")).join(" ");
+  if (head.length === 0 || head.length > HEADS || cells.at(-1) !== texts.at(-1)?.cell || cells[head.length] !== one.cell || NAMES.test(words)) return false;
+  const values = texts.map((t) => Number(t.words));
+  const countsOn = values.every((v, k) => k === 0 || v > (values[k - 1] ?? 0));
+  return texts.some((t) => AMOUNT.test(t.words.trim())) || COUNTS.test(words) || (texts.every((t) => /^-?\d+[.,]\d+$/u.test(t.words.trim())) && !countsOn);
+}
+
 /** Whether nothing stands over it in its block: a year over its column is a heading. */
 function heads(sheet: SheetModel, { cell }: Text, [first]: Block): boolean {
   for (let row = first; row < cell.at.row; row++) if (isFilled(sheet.cells.get(row, cell.at.col))) return false;
@@ -115,7 +138,7 @@ function takenBy(model: WorkbookModel): (sheet: SheetModel, c: CellModel) => boo
   return (sheet, { at }) => ranges.some((r) => r.sheet === sheet.key && at.row >= r.top && at.row <= r.bottom && at.col >= r.left && at.col <= r.right);
 }
 
-/** The figures of a workbook that stand as text among figures or in a total's range, or were figures in the old file. */
+/** The figures of a workbook that stand as text among figures or in a total's range, all of a new column, or were figures in the old file. */
 export function textFigures({ was, now }: BookLook): Finding[] {
   const taken = once(() => takenBy(now.model));
   const olds = new Map(was === null ? [] : [...sheetsNow(was.model, now.model)].map(([old, sheet]) => [sheet, old] as const));
@@ -139,8 +162,9 @@ export function textFigures({ was, now }: BookLook): Finding[] {
         };
         const among = all.filter((t) => !heads(sheet, t, rows));
         const enough = twin === null ? beside.length >= Math.max(ALONE, among.length) : beside.length >= BESIDE && !all.some(stood);
+        const isColumn = beside.length === 0 && !all.some(stood) && isWhole(sheet, among, rows);
         const leftOut = (t: Text): boolean => t.is === "number" && among.includes(t) && !stood(t) && taken()(sheet, t.cell);
-        return all.filter((t) => wasOne(t) || (enough && among.includes(t)) || leftOut(t)).map((t) => ({ ...t, was: wasOne(t), code: code(t) }));
+        return all.filter((t) => wasOne(t) || ((enough || (isColumn && t.is === "number")) && among.includes(t)) || leftOut(t)).map((t) => ({ ...t, was: wasOne(t), code: code(t) }));
       }),
     );
     return [...Map.groupBy(found, (t) => t.is)].flatMap(([is, all]) => finding(sheet, is, all));
