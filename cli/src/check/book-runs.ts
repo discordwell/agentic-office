@@ -37,6 +37,27 @@ function heightOver(model: WorkbookModel, sheet: SheetModel, at: CellAt, last: n
 export const running = (e: PrintEstimate): readonly CellAt[] =>
   e.spill === null ? [] : [e.spill.at, ...e.spill.others].toSorted((a, b) => a.row - b.row || a.col - b.col);
 
+/**
+ * The shorter texts of a list that run over their column as well, in the look of those of `cells` they stand above or
+ * under with no gap: with the long ones wrapped alone, the rows of the list are uneven.
+ */
+function shorter(model: WorkbookModel, sheet: SheetModel, cells: readonly CellAt[]): CellAt[] {
+  const heads = new Set(regionsOf(sheet, model).map((r) => r.headerRow));
+  const seen = new Set(cells.map(a1));
+  const out: CellAt[] = [];
+  for (const at of cells) {
+    const xf = sheet.cells.get(at.row, at.col)?.xf;
+    for (const step of [-1, 1])
+      for (let row = at.row + step; ; row += step) {
+        const c = sheet.cells.get(row, at.col);
+        if (c === undefined || !isFilled(c) || seen.has(a1(c.at))) break;
+        seen.add(a1(c.at));
+        if (c.xf === xf && !heads.has(row) && (linesWithin(model, sheet, c, at.col)?.lines ?? 1) > 1) out.push(c.at);
+      }
+  }
+  return out;
+}
+
 /** "merge A22 to E22, wrap the text there and make row 22 60 points high": the texts of `cells` held within column `last`. */
 export function wrapWithin(model: WorkbookModel, sheet: SheetModel, cells: readonly CellAt[], last: number): string {
   const over = cells.filter((c) => c.col < last);
@@ -44,7 +65,10 @@ export function wrapWithin(model: WorkbookModel, sheet: SheetModel, cells: reado
     // A height stored for a row holds it at one line, under which the others hide.
     const set = [...new Set(cells.filter((c) => sheet.rows.get(c.row)?.size != null).map((c) => c.row))];
     const off = set.length === 0 ? "" : `, and take the height off ${set.length === 1 ? `row ${set[0] ?? ""}` : "their rows"}`;
-    return `wrap ${placesOf(cells)} in ${cells.length === 1 ? "its" : "their"} column${off}`;
+    const more = shorter(model, sheet, cells);
+    const all = [...cells, ...more].toSorted((a, b) => a.row - b.row || a.col - b.col);
+    const too = more.length === 0 ? "" : `: the shorter ${more.length === 1 ? "one runs" : "ones run"} over it too`;
+    return `wrap ${placesOf(all)} in ${all.length === 1 ? "its" : "their"} column${off}${too}`;
   }
   const heights = over.flatMap((at) => heightOver(model, sheet, at, last));
   const high = heights.length === 0 ? "" : ` and make ${listed(heights.slice(0, NAMED))} points high${heights.length > NAMED ? ", and the others by their lines" : ""}`;

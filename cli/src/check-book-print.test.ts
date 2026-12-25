@@ -131,6 +131,20 @@ it("asks to wrap each of the texts that run on, past three too", async () => {
   ]);
 });
 
+it("asks to wrap the shorter texts of a column that run over it with the long ones, and not its heading or one that fits", async () => {
+  const log = (notes: readonly string[]): string => {
+    const s = new XSheet("Changes");
+    [9, 60].forEach((width, k) => s.cols.push({ min: k + 1, max: k + 1, width }));
+    s.line(1, 1, [{ v: "Version" }, { v: "What the club changed in the rules since the first of May, in the order of the days" }]);
+    notes.forEach((v, k) => s.line(k + 2, 1, [{ v: `v${k + 1}` }, { v }]));
+    return bookFile("Punts.xlsx", [s]);
+  };
+  const [fits, over, long] = ["First list of the punts", "The two rafts with the ferry beside them are let by the hour from now on", "The punts are let from the first of May until the leaves are down, ".repeat(3)];
+  expect(await findings(log([over, fits, long, over, long]), log([fits]))).toEqual([
+    expect.stringMatching(/^- sheet "Changes", B4 and B6: the texts run on over the empty cells.* Wrap B2 and B4 to B6 in their column: the shorter ones run over it too\.$/u),
+  ]);
+});
+
 it("says columns or the ends of texts where one program has the columns on the first page and texts past it", async () => {
   // 90 characters: past the page in Excel for Mac, and on it in LibreOffice, where the note's end alone goes over.
   const fees = (name: string, note: string): XSheet => {
