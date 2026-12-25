@@ -39,29 +39,29 @@ const ENGLISH: DateNames = {
 
 /** One name of each month or weekday in the language, as a date writes it ("января", not "январь"). */
 function intlNames(lid: string): DateNames {
-  const part = (opts: Intl.DateTimeFormatOptions, at: number, type: string): string =>
-    new Intl.DateTimeFormat(lid, { ...opts, timeZone: "UTC" })
-      .formatToParts(at)
-      .find((p) => p.type === type)?.value ?? "";
-  const month = (style: "long" | "short") => (k: number) =>
-    part({ day: "numeric", month: style }, Date.UTC(2001, k, 15), "month");
+  const names = (type: "month" | "weekday", opts: Intl.DateTimeFormatOptions, days: readonly number[]): string[] => {
+    const form = new Intl.DateTimeFormat(lid, { ...opts, timeZone: "UTC" });
+    return days.map((at) => form.formatToParts(at).find((p) => p.type === type)?.value ?? "");
+  };
+  const months = [...Array(12).keys()].map((k) => Date.UTC(2001, k, 15));
   // 2001-04-01 was a Sunday.
-  const day = (style: "long" | "short") => (k: number) =>
-    part({ weekday: style }, Date.UTC(2001, 3, 1 + k), "weekday");
-  const twelve = [...Array(12).keys()];
-  const seven = [...Array(7).keys()];
+  const week = [...Array(7).keys()].map((k) => Date.UTC(2001, 3, 1 + k));
   return {
-    months: twelve.map(month("long")),
-    short: twelve.map(month("short")),
-    days: seven.map(day("long")),
-    shortDays: seven.map(day("short")),
+    months: names("month", { day: "numeric", month: "long" }, months),
+    short: names("month", { day: "numeric", month: "short" }, months),
+    days: names("weekday", { weekday: "long" }, week),
+    shortDays: names("weekday", { weekday: "short" }, week),
   };
 }
+
+const known = new Map<string, DateNames>();
 
 export function dateNames(lid: string | null): DateNames {
   if (lid === null || /^en(?:-|$)/iu.test(lid)) return ENGLISH;
   try {
-    return intlNames(lid);
+    const names = known.get(lid) ?? intlNames(lid);
+    known.set(lid, names);
+    return names;
   } catch {
     // A language tag the runtime cannot read (the file's own w:lid).
     return ENGLISH;

@@ -51,11 +51,18 @@ function parasOf(blocks: readonly ViewBlock[]): Omit<TextPara, "index">[] {
   });
 }
 
+/** Every finder of a check reads the same two files. */
+const reads = new WeakMap<OpenDocument, WordRead>();
+
 export function wordRead(doc: OpenDocument): WordRead {
+  const hit = reads.get(doc);
+  if (hit !== undefined) return hit;
   const view = viewOf(doc);
   const blocks = view.stories.find((s) => s.scope === "body")?.blocks ?? [];
   const paras = parasOf(blocks).map((p, index): TextPara => ({ ...p, index }));
-  return { doc, view, paras, at: new Map(paras.map((p) => [p.para.at, p] as const)) };
+  const done: WordRead = { doc, view, paras, at: new Map(paras.map((p) => [p.para.at, p] as const)) };
+  reads.set(doc, done);
+  return done;
 }
 
 /** The words of its text, and of its headers and footers. */

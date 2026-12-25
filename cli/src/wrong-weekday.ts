@@ -13,6 +13,8 @@ const START = "(?<![\\p{L}\\p{N}])";
 const END = "(?![\\p{L}\\p{N}])";
 
 interface Reading {
+  /** Its days' names as they are looked for, lower case: most texts name a day in one language, and the search for a date beside it is slow. */
+  readonly days: readonly string[];
   readonly re: RegExp;
   readonly names: DateNames;
   readonly english: boolean;
@@ -36,7 +38,7 @@ function readingOf(tag: string): Reading {
       .join("|"),
     "giu",
   );
-  return { re, names: n, english };
+  return { days: days.map((d) => d.toLowerCase()), re, names: n, english };
 }
 
 let READINGS: readonly Reading[] | null = null;
@@ -69,7 +71,8 @@ export function wrongDays(text: string): WrongDay[] {
   const plain = text.replace(/\*+/gu, "");
   if (!namesDay(plain)) return [];
   const out = new Map<string, WrongDay>();
-  for (const r of readings())
+  const low = plain.toLowerCase();
+  for (const r of readings().filter(({ days }) => days.some((d) => low.includes(d))))
     for (const g of plain.matchAll(r.re)) {
       const { w = "", d = "", m = "", y = "", text: date = "" } = g.groups ?? {};
       const { names } = r;
