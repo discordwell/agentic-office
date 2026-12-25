@@ -1,4 +1,4 @@
-// Whether a piece of a slide, moved by so much, stands on nothing that it is clear of now.
+// Whether a piece of a slide, moved by so much, stands on no other further than it does now.
 import type { Box, Emu } from "@agentic-office/types";
 import { intersect, isBackground, layoutBody, packMetrics } from "@agentic-office/service/core/fit";
 import type { DrawnDeck } from "../deck/drawn.ts";
@@ -8,10 +8,13 @@ import { leaves, type Slide } from "./drawn-slide.ts";
 /** Pieces that meet by less than this, 0.03 in, are not seen to. */
 const TOUCH = 27_432;
 
-const meet = (a: Box, b: Box): boolean => {
+/** How far two boxes stand on each other, the shorter way. */
+const shared = (a: Box, b: Box): number => {
   const i = intersect(a, b);
-  return i !== null && i.w > TOUCH && i.h > TOUCH;
+  return i === null ? 0 : Math.min(i.w, i.h);
 };
+const meet = (a: Box, b: Box): boolean => shared(a, b) > TOUCH;
+const holds = (a: Box, b: Box): boolean => b.x >= a.x && b.y >= a.y && b.x + b.w <= a.x + a.w && b.y + b.h <= a.y + a.h;
 
 /**
  * Whether the words of a text box that draws nothing else run past it and stay clear of all: a viewer sees no box, so
@@ -23,7 +26,6 @@ export function runsUnseen(d: DrawnDeck, s: Slide, own: string): boolean {
   const words = extent?.text;
   if (p === undefined || extent === undefined || words == null || p.kind !== "text" || p.placeholder !== null || extent.opaque || (extent.ink !== null && extent.ink !== extent.extent)) return false;
   const { cx, cy } = d.deck.size;
-  const holds = (a: Box, b: Box): boolean => b.x >= a.x && b.y >= a.y && b.x + b.w <= a.x + a.w && b.y + b.h <= a.y + a.h;
   const others = leaves(s.fit, []).filter((o) => o.model !== p && o.model.kind !== "connector" && !isBackground(o.extent, { cx, cy }));
   return holds({ x: 0 as Emu, y: 0 as Emu, w: cx, h: cy }, words) && others.every(({ extent: { extent: o } }) => o === null || !meet(words, o) || holds(o, words));
 }
@@ -46,15 +48,18 @@ export function runsPerhaps(d: DrawnDeck, s: Slide, own: string): boolean {
   return letters.y >= 0 && letters.y + letters.h <= box.h;
 }
 
-/** Whether what a piece draws, or a part of it, stands on the slide in another box and meets none of the others there that it is clear of now. */
+/**
+ * Whether what a piece draws, or a part of it, stands on the slide in another box, and on none of the others there
+ * further than it does now, but for one it stands on already that then holds it whole, as a panel does.
+ */
 export function roomFor({ cx, cy }: DrawnDeck["deck"]["size"], fit: Slide["fit"], path: readonly number[]): (from: Box, to: Box) => boolean {
   const ours = leaves(fit, path);
   const others = leaves(fit, []).filter((o) => !ours.some((q) => q.model === o.model) && !isBackground(o.extent, { cx, cy }));
   return (from, to) =>
-    to.x >= 0 && to.y >= 0 && to.x + to.w <= cx && to.y + to.h <= cy && others.every(({ extent: o }) => o.extent === null || !meet(to, o.extent) || meet(from, o.extent));
+    to.x >= 0 && to.y >= 0 && to.x + to.w <= cx && to.y + to.h <= cy && others.every(({ extent: { extent: o } }) => o === null || shared(to, o) <= shared(from, o) + TOUCH || (meet(from, o) && holds(o, to)));
 }
 
-/** Whether a piece moved by so much stands on none it is clear of now, and on the slide. */
+/** Whether a piece moved by so much stands on the slide, and on no other further than it does now. */
 export function landsClear(d: DrawnDeck, s: Slide, own: string, by: { readonly x: number; readonly y: number }): boolean {
   const path = s.at.get(own);
   if (path === undefined) return true;

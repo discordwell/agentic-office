@@ -43,6 +43,16 @@ it("names the size and place of a figure that stands clear of the words over it,
   expect(await findings(on([x, y, w, h]))).toEqual([]);
 });
 
+it("does not send words up onto the heading that they touch by a hair already", async () => {
+  const on = (top: number): Uint8Array =>
+    page([{ kind: "shape", name: "Flame", geom: "rect", fill: { rgb: "C55A11" }, box: box(1.5, top, 5, 2.5) }, text("Unit", 1.73, 0.4, ["By the load"], 14), text("Loads", 1.9, 1.35, LOADS, 18)]);
+  const [said = "", ...rest] = await findings(on(3));
+  expect(rest).toEqual([]);
+  const to = Number(/it runs over the rectangle, .*\. Move the rectangle down [\d.]+ in: its top at ([\d.]+) in, not 3\.00 in\.$/u.exec(said)?.[1]);
+  expect(to, said).toBeGreaterThan(3.1);
+  expect(await findings(on(to))).toEqual([]);
+});
+
 it("names the size that keeps words off a band of the master, and the paragraphs that would, where they have no room above", async () => {
   const on = (size: number, lines = LOADS): Uint8Array => masterBandOn(page([boxOf("Note", 4.6, "By the load", { size: 14, color: INK }), text("Loads", 5.2, 2, lines, size)]));
   const [said = "", ...rest] = await findings(on(24));
