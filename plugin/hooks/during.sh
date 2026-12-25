@@ -1,5 +1,6 @@
 #!/bin/sh
-# Claude Code's hook before ($1) and after each command or edit of a turn. A document that changed while none of them ran
+# Claude Code's hook before ($1) and after each command or edit of a turn, one that failed too, as a command does that ends
+# in an ao check with something to mend. A document that changed while none of them ran
 # was changed by the person, or a program of theirs. Where the work then writes a copy that it made earlier over the
 # document, that is gone, and nothing would tell. So the document is kept as it was before such a change and after it, in
 # the layout of since.sh, for the turn's end (cli/src/check/since-turn.ts), and one that a command of this turn made from
