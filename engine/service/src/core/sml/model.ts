@@ -95,6 +95,8 @@ export interface SheetModel {
   readonly rows: ReadonlyMap<number, LineProps>;
   /** The rows whose height someone set by hand (customHeight), which a program that opens the file never sizes. */
   readonly heightsByHand: ReadonlySet<number>;
+  /** The rows after which someone set a page to end. */
+  readonly breaks: readonly number[];
   /** From <cols>, expanded per column. */
   readonly cols: ReadonlyMap<number, LineProps>;
   readonly merges: readonly RangeAt[];

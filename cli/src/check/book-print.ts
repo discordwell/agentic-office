@@ -100,7 +100,7 @@ function lostHeading(model: WorkbookModel, sheet: SheetModel): number | null {
   const { bottom } = table.range;
   const under = sheet.cells.rowNumbers().filter((r) => r > bottom && sheet.cells.row(r).some(isFilled));
   const e = printEstimate(model, sheet);
-  const layings = [e.rowsDown, ...e.laidDown, e.wholeDown];
+  const layings = [e.rowsDown, ...e.laidDown, e.wholeDown, ...e.brokenDown];
   // Tables one under another in the same columns can be read as one: a heading further down tells, there or beside it.
   if (sheet.cells.rowNumbers().some((r) => r > rows.last && r <= bottom && isHeading(model, sheet, r))) return null;
   const next = layings.map((down) => down[1]?.first ?? Infinity);

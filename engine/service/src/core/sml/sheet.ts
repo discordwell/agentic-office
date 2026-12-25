@@ -30,6 +30,7 @@ export interface SheetDraft {
   readonly raw: readonly RawCell[];
   readonly rows: ReadonlyMap<number, LineProps>;
   readonly heightsByHand: ReadonlySet<number>;
+  readonly breaks: readonly number[];
   readonly cols: ReadonlyMap<number, LineProps>;
   readonly merges: readonly RangeAt[];
   readonly frozen: { readonly rows: number; readonly cols: number } | null;
@@ -56,6 +57,7 @@ export const EMPTY_DRAFT: SheetDraft = {
   raw: [],
   rows: new Map(),
   heightsByHand: new Set(),
+  breaks: [],
   cols: new Map(),
   merges: [],
   frozen: null,
@@ -155,6 +157,7 @@ interface Parts {
   raw: RawCell[];
   rows: ReadonlyMap<number, LineProps>;
   heightsByHand: ReadonlySet<number>;
+  breaks: number[];
   cols: Map<number, LineProps>;
   merges: RangeAt[];
   frozen: SheetDraft["frozen"];
@@ -184,6 +187,9 @@ function child(t: XmlTokens, el: number, name: string, ctx: SheetContext, p: Par
       return;
     case "sheetViews":
       p.frozen = frozenOf(t, el);
+      return;
+    case "rowBreaks":
+      p.breaks.push(...kids(t, el, "brk").flatMap((b) => int(attr(t, b, "id")) ?? []));
       return;
     case "sheetProtection":
       p.protected = bool(attr(t, el, "sheet"), false);
@@ -244,6 +250,7 @@ export function readSheet(t: XmlTokens, ctx: SheetContext): SheetDraft {
     raw: [],
     rows: new Map(),
     heightsByHand: new Set(),
+    breaks: [],
     cols: new Map(),
     merges: [],
     frozen: null,

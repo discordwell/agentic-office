@@ -43,6 +43,11 @@ export interface PrintEstimate {
   readonly laidDown: readonly PrintEstimate["rowsDown"][];
   /** The rows of each page down at their whole heights, as LibreOffice prints them: no program puts fewer on a page. */
   readonly wholeDown: PrintEstimate["rowsDown"];
+  /**
+   * Of a sheet fitted to pages that has breaks of its own, the same three with the breaks kept: LibreOffice keeps them, and
+   * whether Excel does is told both ways. None for another sheet, whose pages end at its breaks in every program.
+   */
+  readonly brokenDown: readonly PrintEstimate["rowsDown"][];
   /** Rows on the last page down, and the last row printed. */
   readonly lastRows: number;
   readonly bottom: number;
@@ -141,6 +146,13 @@ function acrossOf(
 
 /** The runs of rows printed, each of which starts a page: one, but for a print area of several ranges. */
 type Rows = readonly { readonly first: number; readonly last: number }[];
+
+/** The runs of `parts` with one more from each row on that a break stands before. */
+const brokenAt = (parts: Rows, breaks: readonly number[]): Rows =>
+  parts.flatMap(({ first, last }) => {
+    const ends = [...new Set(breaks)].filter((r) => r >= first && r < last).toSorted((a, b) => a - b);
+    return [first, ...ends.map((r) => r + 1)].map((from, k) => ({ first: from, last: ends[k] ?? last }));
+  });
 
 /** The rows of `parts` up to row `last`, of the first at least one. */
 const upTo = (parts: Rows, last: number): Rows =>
@@ -260,7 +272,8 @@ function widthOf(
 export function printEstimate(model: WorkbookModel, sheet: SheetModel): PrintEstimate {
   const room = pageOf(sheet);
   const ext = extentOf(model, sheet);
-  const rows = ext.parts;
+  const broken = brokenAt(ext.parts, sheet.breaks);
+  const rows = fitsPages(sheet.print) ? ext.parts : broken;
   const most = mostOf(sheet, rows, room.h);
   const wide = widthOf(sheet, [ext.left, ext.right], room.w, most);
   const across = wide.across;
@@ -321,6 +334,7 @@ export function printEstimate(model: WorkbookModel, sheet: SheetModel): PrintEst
     rowsDown,
     laidDown: [macDown, narrowDown],
     wholeDown: downOf(sheet, rows, room.h, scale, 1),
+    brokenDown: broken.length === rows.length ? [] : [downOf(sheet, broken, room.h, wide.scale), downOf(sheet, broken, room.h, narrow), downOf(sheet, broken, room.h, scale, 1)],
     lastRows,
     bottom: ext.bottom,
     blank,

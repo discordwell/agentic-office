@@ -76,6 +76,30 @@ it("names a chart that a page's end cuts, held by its corners or by one and a si
   expect(await findings(long)).toEqual([expect.stringMatching(/its chart cut by a page's end\. Set it to one page \(openpyxl: sheet_properties\.pageSetUpPr\.fitToPage = True, page_setup\.fitToHeight = 1\)\.$/u)]);
 });
 
+/** The workbook with its sheet fitted to one page wide where `isFitted`, and a page break of its own after row `after`. */
+function broken(file: string, isFitted: boolean, after: number | null): string {
+  const breaks = after === null ? "" : `<rowBreaks count="1" manualBreakCount="1"><brk id="${after}" max="16383" man="1"/></rowBreaks>`;
+  if (isFitted) edited(file, SHEET, ...FIT);
+  return edited(file, SHEET, FOOT, `${FOOT}${isFitted ? '<pageSetup fitToHeight="0"/>' : ""}${breaks}`);
+}
+
+it("says nothing of a list or a chart that stands whole on the page which the sheet's own page break starts", async () => {
+  const list = (): string => {
+    const s = new XSheet("Outings");
+    FOUR.forEach((width, k) => s.cols.push({ min: k + 1, max: k + 1, width }));
+    for (let r = 1; r <= 30; r++) s.put(r, 1, { v: `Bend ${r}` });
+    s.line(35, 1, ["Punt", "Rowlocks", "Towline", "Poles"].map((v) => ({ v, s: { font: { bold: true } } })));
+    for (let r = 36; r <= 65; r++) s.line(r, 1, [{ v: `Punt ${r}` }, { v: r * 3 }, { v: r * 3 + 1 }, { v: r * 3 + 2 }]);
+    return byScript(s);
+  };
+  for (const isFitted of [true, false]) {
+    expect(await findings(broken(list(), isFitted, null))).toEqual([expect.stringMatching(/only the first of its pages down shows its heading, row 35/u)]);
+    expect(await findings(broken(list(), isFitted, 33))).toEqual([]);
+    expect(await findings(broken(list(), isFitted, 50))).toEqual([expect.stringMatching(/only the first of its pages down shows its heading, row 35/u)]);
+    expect(await findings(broken(charted([4, 60]), isFitted, 18))).toEqual([]);
+  }
+});
+
 it("names the text that makes a sheet print more pages across where its columns pass the page's end in one program alone, and no column on a page of its own", async () => {
   const log = (last: string): string => {
     const s = new XSheet("Changes");

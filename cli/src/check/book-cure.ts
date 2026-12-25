@@ -28,8 +28,9 @@ export interface Cure {
   readonly first: (of: string | null) => readonly string[];
 }
 
-/** The charts and pictures that a page's end cuts, by number. */
-export const cutIn = (e: PrintEstimate): number[] => e.charts.flatMap((c) => (c.pages.length > 1 || c.down.length > 1 ? [c.chart] : []));
+/** The charts and pictures that a page's end cuts, by number, with the sheet's own breaks kept and without them. */
+export const cutIn = (e: PrintEstimate): number[] =>
+  e.charts.flatMap((c) => (c.pages.length > 1 || (c.down.length > 1 && e.brokenDown.every((down) => down.some((p) => p.last >= c.at.top && p.last < c.at.bottom))) ? [c.chart] : []));
 
 const setTo = (s: SheetModel, landscape: boolean, tall: number | null): SheetModel => ({
   ...s,
