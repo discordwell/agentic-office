@@ -114,6 +114,30 @@ describe("ao check on totals that leave out a row of their list", () => {
     expect(await totals(bookFile("Baling.xlsx", [list, store("400-B8")]), old)).toHaveLength(1);
   });
 
+  it("takes the lines that the counted ones are worked out from for no rows left out, and a line that one is a part of for one", async () => {
+    const list = new XSheet("Baling");
+    list.line(1, 1, [{ v: "Field" }, { v: "Trips" }]);
+    for (let k = 0; k < 5; k++) list.line(k + 2, 1, [{ v: `Field ${k + 1}` }, { v: k + 3 }]);
+    const old = bookFile("Baling as it was.xlsx", [list]);
+    const sheet = (...lines: readonly (readonly [string, XCell])[]): string => {
+      const s = new XSheet("Store");
+      s.line(1, 1, [{ v: "Line" }, { v: "Bales" }]);
+      for (const [k, [name, cell]] of lines.entries()) s.line(k + 2, 1, [{ v: name }, cell]);
+      return bookFile("Baling.xlsx", [list, s]);
+    };
+    const moved = sheet(
+      ...([["Dry bales in June", { v: 400 }], ["Dry bales in July", { v: 380 }], ["Weight when wet", { v: 450 }], ["Brought in before", { v: -38 }]] as const),
+      ...([["Lost in drying", { f: "B3-B2", v: -20 }], ["Gained in the rain", { f: "B4-B3", v: 70 }], ["Carried on", { f: "SUM(B5:B7)", v: 12 }]] as const),
+    );
+    expect(await totals(moved, old)).toEqual([]);
+    const paid = (wages: XCell): string =>
+      sheet(["Hours", { v: 40 }], ["Pay an hour", { v: 25 }], ["Wages", wages], ["Twine", { v: 200 }], ["Fuel", { v: 90 }], ["All", { f: "SUM(B4:B6)", v: 1290 }]);
+    expect(await totals(paid({ f: "B2*B3", v: 1000 }), old)).toEqual([]);
+    expect(await totals(paid({ v: 1000 }), old)).toHaveLength(1);
+    const fee = sheet(["Barn", { v: 500 }], ["Shed", { v: 320 }], ["Fee on the barn", { f: "B2*0.1", v: 50 }], ["Twine", { v: 200 }], ["Fuel", { v: 90 }], ["All", { f: "SUM(B4:B6)", v: 340 }]);
+    expect(await totals(fee, old)).toHaveLength(1);
+  });
+
   it("leaves a row the change put in to the line that names such rows", async () => {
     const lines = await totals(book(5, sums(2, 5)), book(4, sums(2, 5)));
     expect(lines).toHaveLength(1);

@@ -3,7 +3,8 @@
 // the rows it leaves out do not, as a saving a year under two blocks of costs, is the total of those rows: it is not
 // said at all. Nor is one over the rows down to its own that are a part by themselves, under a blank row or a heading,
 // or that part a line above them: 25 by post and 15 by phone, of the 40 that answered. Nor is one whose closing line
-// takes it and a line above its rows apart: what was in hand, less what was paid out.
+// takes it and a line above its rows apart: what was in hand, less what was paid out; nor one that takes what two lines
+// above its rows differ by, or come to multiplied, as hours and their rate do: those are how its rows were worked out.
 import { isFilled, regionsOf, valueOf } from "../../core/regions/index.ts";
 import type { SheetModel, WorkbookModel } from "../../core/sml/index.ts";
 import { parseA1, type Area } from "@agentic-office/types";
@@ -69,11 +70,29 @@ const closes = (s: SheetModel, total: number, takes: Area, out: Area): boolean =
     return row > total && readOf(s, at, { ...out, top: total, bottom: total }).length > 0 && readOf(s, at, out).length > 0;
   });
 
+const QUOTED = /"[^"]*"|'[^']*'/gu;
+const LESS = /[\w)]\s*-/u;
+const TIMES = /[*/]/u;
+
+/**
+ * Whether a row the total takes is worked out from lines it leaves out: one less another, `=B4-B3`, or two of them
+ * multiplied, `=B2*B3`. Counted too, such a line would count twice, or be no amount at all. A share of one line is a row
+ * beside it: `=B2*0.1`.
+ */
+const worksOut = (s: SheetModel, takes: Area, out: Area): boolean => {
+  for (let row = takes.top; row <= takes.bottom; row++) {
+    const lines = new Set(readOf(s, { row, col: takes.left }, out)).size;
+    const formula = (s.cells.get(row, takes.left)?.formula?.stored ?? "").replace(QUOTED, "x");
+    if (lines > 0 && (LESS.test(formula) || (lines > 1 && TIMES.test(formula) && !formula.includes("+")))) return true;
+  }
+  return false;
+};
+
 /** Whether the rows a total takes, down to the last above it, are a part by themselves or part a line above them. */
 function ownPart(s: SheetModel, total: number, takes: Area, rows: Area): boolean {
   if (takes.top <= rows.top || takes.bottom < rows.bottom) return false;
   const out = { ...rows, bottom: takes.top - 1 };
-  if (parts(s, out.bottom) || sharesOf(s, takes, out) || closes(s, total, takes, out)) return true;
+  if (parts(s, out.bottom) || sharesOf(s, takes, out) || closes(s, total, takes, out) || worksOut(s, takes, out)) return true;
   const sum = numberAt(s, total, takes.left);
   if (sum === null || sum === 0 || takes.top === takes.bottom) return false;
   const above: number[] = [];
