@@ -1,6 +1,6 @@
 // A sentence on a chart's own slide that gives one of its points, "Berths made 31 in Q3", and stands as it was while the
-// chart draws another value there. Certain, short as the figure is, since the sentence names the series and the category
-// and gave that very value before; a figure of three digits or more is found wherever it stands (ao/stale/figures.ts).
+// chart draws another value there. Certain, since the sentence names the category, and the series too where the figure is
+// a short one, and gave that very value before.
 import { decimalsOf, figuresIn, telling } from "@agentic-office/service/ao";
 import { cut, every, listed, type DeckRead, type Finding } from "@agentic-office/service/ao/check";
 import { readChart, type ChartRead } from "@agentic-office/service/core/charts";
@@ -53,15 +53,16 @@ interface Stale {
   readonly point: Point;
 }
 
-/** The figures of a sentence that the old chart drew for a point it names, and the new one does for none that it names. */
+/** The figures of a sentence that the old chart drew for a point it names, and the new one does for none that it names. A
+ *  long figure tells its point by the category alone: "August was best, with 201 crates". */
 function staleIn(sentence: string, old: readonly Point[], now: readonly Point[]): Stale[] {
-  const named = (ps: readonly Point[]): Point[] => ps.filter((p) => names(sentence, p.series) && names(sentence, p.category));
-  const [had, has] = [named(old), named(now)];
-  return figuresIn(sentence).flatMap((f): Stale[] => {
-    if (telling(f) || has.some((p) => gives(f, p.value))) return [];
-    const was = had.filter((p) => gives(f, p.value));
+  const [had, has] = [old, now].map((ps) => ps.filter((p) => names(sentence, p.category))) as [Point[], Point[]];
+  const figures = figuresIn(sentence);
+  return figures.flatMap((f): Stale[] => {
+    if (has.some((p) => gives(f, p.value))) return [];
+    const was = had.filter((p) => (telling(f) || names(sentence, p.series)) && gives(f, p.value));
     const point = has.find((p) => was.length === 1 && p.series === was[0]?.series && p.category === was[0]?.category);
-    return point === undefined || point.category === f.text ? [] : [{ text: f.text.trim(), point }];
+    return point === undefined || point.category === f.text || figures.some((x) => gives(x, point.value)) ? [] : [{ text: f.text.trim(), point }];
   });
 }
 
