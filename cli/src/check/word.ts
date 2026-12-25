@@ -10,6 +10,7 @@ import type { Limit } from "../limit.ts";
 import { unopenedWord } from "./say.ts";
 import { wordsSigned } from "./signed-words.ts";
 import { answerFindings } from "./word-answers.ts";
+import { bareAnswerFindings } from "./word-bare-answers.ts";
 import { calledClean } from "./word-called-clean.ts";
 import { citedNames } from "./word-cited-names.ts";
 import { columnTopFindings } from "./word-column-tops.ts";
@@ -46,6 +47,7 @@ const FINDERS: readonly Finder<WordLook>[] = [
   markFindings,
   countingFindings,
   plainContentsFindings,
+  bareAnswerFindings,
   tableFindings,
   cutRowFindings,
   gridFindings,

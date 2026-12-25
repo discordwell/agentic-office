@@ -9,6 +9,8 @@ export interface Field {
   /** Its code, its spaces as one. */
   readonly instr: string;
   readonly shows: string;
+  /** What it shows holds no character, not even a space. */
+  readonly bare: boolean;
   /** Token of its w:fldSimple, or of the run's w:fldChar that begins it. */
   readonly at: number;
   /** The name of the field it stands in, "" for none. */
@@ -24,7 +26,7 @@ interface Open {
 }
 
 const spaced = (t: string): string => t.replace(/\s+/gu, " ").trim();
-const closed = (f: Open): Field => ({ name: fieldName(f.instr), instr: spaced(f.instr), shows: spaced(f.shows), at: f.at, within: f.within });
+const closed = (f: Open): Field => ({ name: fieldName(f.instr), instr: spaced(f.instr), shows: spaced(f.shows), bare: f.shows === "", at: f.at, within: f.within });
 
 /** The words an element shows: what a pending change strikes is none of them. */
 function shownIn(n: Named, at: number): string {
