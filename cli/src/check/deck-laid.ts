@@ -30,8 +30,9 @@ export interface DeckLaid {
   readonly drawn: { readonly was: DrawnDeck | null; readonly now: DrawnDeck | null };
 }
 
-/** An overlap or overrun under this many inches shows in no slide. */
+/** An overlap or overrun under this many inches shows in no slide, but where it is half a line of small print. */
 const SEEN = 0.12;
+const EMU = 914_400;
 /**
  * Faults found in the file itself: an arrow left loose (ao/check/deck.ts), told here from what it joined before by
  * anchors that a file read anew has not, and words in the colour behind them (deck-unseen.ts).
@@ -62,6 +63,9 @@ function spotOf(f: StillFault, s: Slide | null): readonly number[] | null {
   return pieces.length < of.length || (of.length < 2 && brokenIn(f) === 0) ? null : pieces.flatMap((b) => [b.x, b.y, b.w, b.h]).toSorted((a, b) => a - b);
 }
 
+/** The number of the slide a fault is on; 0 for the slide master. */
+const numberOf = (f: StillFault): number => Number(/^slide (\d+)/u.exec(f.at)?.[1] ?? 0);
+
 /** The one or two pieces that a fault is of, by their anchors. */
 const piecesOf = (f: StillFault): string => pairOf(f.key)?.of ?? ownOf(f);
 
@@ -72,7 +76,7 @@ interface Spotted {
   readonly inBoth: boolean;
 }
 const spotted = (faults: readonly StillFault[], slideAt: (n: number) => Slide | null, other: ReadonlySet<string>): Spotted[] =>
-  faults.map((fault) => ({ fault, spot: spotOf(fault, slideAt(Number(/^slide (\d+)/u.exec(fault.at)?.[1] ?? 0))), inBoth: piecesOf(fault).split(" ").every((a) => other.has(a)) }));
+  faults.map((fault) => ({ fault, spot: spotOf(fault, slideAt(numberOf(fault))), inBoth: piecesOf(fault).split(" ").every((a) => other.has(a)) }));
 
 /** Whether a fault on the same words, or in the same places, reached as far in the deck as it was: a slide's number in a
  *  box too narrow for its two digits is broken there whatever it counts. Else neither is a sign where both faults are of
@@ -85,7 +89,14 @@ const stood = ({ fault: f, spot, inBoth }: Spotted, had: readonly Spotted[]): bo
   const same = (o: Spotted): boolean => (isOfOthers(o) ? broken > 0 && isThere(o) : wordsOf(o.fault).some((w) => words.has(w)) || isThere(o));
   return had.some((o) => same(o) && (reach === null || (reachOf(o.fault) ?? reach) + SEEN > reach));
 };
-const shows = (f: StillFault): boolean => !ELSEWHERE.test(f.key) && (reachOf(f) ?? SEEN) >= SEEN;
+/** Whether a viewer sees the fault on its slide: half a line of the piece's own words is enough, as it cuts them through. */
+function shows(f: StillFault, s: Slide | null): boolean {
+  if (ELSEWHERE.test(f.key)) return false;
+  const reach = reachOf(f);
+  if (reach === null || reach >= SEEN) return true;
+  const lines = s?.fit.all.find(([, path]) => path === s.at.get(ownOf(f)))?.[2]?.words ?? [];
+  return lines.length > 0 && reach * EMU >= Math.min(...lines.map((l) => l.h)) / 2;
+}
 
 const NOTHING = { slides: [], files: {}, quiet: {} } as const;
 
@@ -101,7 +112,8 @@ function drawnSlides({ base, drawn }: Layout): { readonly by: SlideBy; readonly 
 function leftIn(p: Paths, before: DeckBase, { base, drawn }: Layout, slideAt: SlideBy, wasAt: SlideBy = () => null): StillFault[] {
   const standing = standingIn(p, before, base);
   const meant = drawn === undefined ? null : meantIn(drawn, slideAt, wasAt);
-  return deckLeft(faultLines(standing.filter((f) => meant?.(f) !== true)), base).filter(shows);
+  const slideOf = (f: StillFault): Slide | null => slideAt(base.slides.find((s) => s.number === numberOf(f))?.anchor ?? "");
+  return deckLeft(faultLines(standing.filter((f) => meant?.(f) !== true)), base).filter((f) => shows(f, slideOf(f)));
 }
 
 export async function deckLaid(old: Uint8Array | null, bytes: Uint8Array, env: NodeJS.ProcessEnv): Promise<DeckLaid> {

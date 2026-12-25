@@ -33,6 +33,15 @@ it.each<["none" | "grow", RegExp]>([
   expect(await findings(...slide(size))).toEqual([]);
 });
 
+it("names a line of small print that its band's foot cuts through, and none that stands off it by its tails", async () => {
+  const slide = (y: number): GPiece[] => [filled("Head", box(0.7, 2, 9, 0.5), "DDE6EE"), { ...words(y, 12, "Sweep the loft"), box: box(0.9, y, 5, 0.3) }, lane("Lower", 2.53)];
+  // One line of 12 pt is 0.2 in high, 0.05 in under its box's top.
+  const [line, ...rest] = await findings(...slide(2.36));
+  expect(rest).toEqual([]);
+  const [top = 2.36] = numbersOf(line, /its words run 0\.1\d in past the foot of the band they are drawn on, the rectangle\. Set its top at ([\d.]+) in, not 2\.36 in, which stands its words whole on that band\.$/u);
+  for (const y of [top, 2.31]) expect(await findings(...slide(y))).toEqual([]);
+});
+
 it("names the place that stands a shape whole on its band", async () => {
   const slide = (y: number): GPiece[] => [
     lane("Upper", 2),

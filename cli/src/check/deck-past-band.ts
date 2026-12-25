@@ -56,6 +56,14 @@ function stoodOn(d: DrawnDeck, s: Slide, { anchor, piece, path, extent: { box },
   return `set its top at ${inch(top)} in, not ${inch(box.y)} in, which stands it whole on that band${joined ? ", and take the ends of its arrows along" : ""}`;
 }
 
+/** The place a little higher on the band at which the words of a text box end with it; null where they are higher than it, or meet a piece there. */
+function raised(d: DrawnDeck, s: Slide, { anchor, piece, path, extent: { box }, words, band }: Own): string | null {
+  if (piece.kind !== "text" || path.length !== 1) return null;
+  const by = Math.ceil(((words.y + words.h - band.y - band.h) / 914_400) * 100) * 9_144;
+  if (words.y - by < band.y || !landsClear(d, s, anchor, { x: 0, y: -by })) return null;
+  return `set its top at ${inch(box.y - by)} in, not ${inch(box.y)} in, which stands its words whole on that band`;
+}
+
 /** The size, or the paragraphs to move, that keep the words on their band, and a taller band where it has the room. */
 function kept(d: DrawnDeck, s: Slide, { piece, path, extent, text, words, band, on }: Own, fix: string): string | null {
   const box = upTo(band.y + band.h, piece, extent.box, words);
@@ -69,7 +77,7 @@ function kept(d: DrawnDeck, s: Slide, { piece, path, extent, text, words, band, 
 /** A fault of words past their band's foot, with what keeps them on it in place of "a smaller size". */
 export function pastBand(d: DrawnDeck, s: Slide | null, f: StillFault): StillFault {
   const own = s === null ? null : ownOf(s, f);
-  const fix = s === null || own === null ? null : (stoodOn(d, s, own) ?? kept(d, s, own, f.fix));
+  const fix = s === null || own === null ? null : (stoodOn(d, s, own) ?? raised(d, s, own) ?? kept(d, s, own, f.fix));
   return fix === null ? f : { ...f, fix };
 }
 
