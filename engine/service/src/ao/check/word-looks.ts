@@ -217,6 +217,48 @@ function strangeParas(was: WordRead, now: WordRead, pairs: ParaPairs): Finding[]
   });
 }
 
+/** Rows that stood in a table, all alike in a column, from which a new one's cell there has their look to take. */
+const ROWS = 2;
+interface Cell {
+  readonly p: TextPara;
+  readonly column: number;
+  readonly is: string;
+}
+/** The rows of each table under its heading, by the words of their cells. */
+const rowsOf = (read: WordRead): (readonly Cell[])[][] => {
+  const cells = read.paras.flatMap((p) => (p.words === "" || p.body?.cell == null || p.body.cell.row === 1 ? [] : [{ p, ...p.body.cell, is: typeface(wordsOf(p)) }]));
+  return [...Map.groupBy(cells, (c) => c.table).values()].map((all) => [...Map.groupBy(all, (c) => c.row).values()]);
+};
+const saidIn = (row: readonly Cell[]): string => row.map((c) => c.p.said).join(" | ");
+/**
+ * New rows of a table that stood, in another typeface or size than each of the rows beside them has in every such column,
+ * though some other cell of the document had it: `strangeParas` names the look that none had.
+ */
+function strangeRows(was: WordRead, now: WordRead): Finding[] {
+  const had = new Set(rowsOf(was).flatMap((rows) => rows.map(saidIn)));
+  const known = new Set(was.paras.flatMap((p) => (p.cell ? wordsOf(p).map((w) => typeOf(w.look)) : [])));
+  const odd = rowsOf(now).flatMap((rows) => {
+    const [stood, fresh] = [rows.filter((r) => had.has(saidIn(r))), rows.filter((r) => !had.has(saidIn(r)))];
+    if (stood.length < ROWS) return [];
+    const looks = new Map([...Map.groupBy(stood.flat(), (c) => c.column)].map(([column, cs]) => [column, new Set(cs.map((c) => c.is))] as const));
+    return fresh.flatMap((row) => {
+      const [[is = "", other], [beside = "", another]] = [new Set(row.map((c) => c.is)), new Set(row.flatMap((c) => [...(looks.get(c.column) ?? [])]))];
+      return row.length < 2 || is === "" || beside === "" || other !== undefined || another !== undefined || is === beside || !known.has(is) ? [] : [{ said: saidIn(row), is, beside }];
+    });
+  });
+  return [...Map.groupBy(odd, (o) => `${o.is}|${o.beside}`).values()].flatMap((os): Finding[] => {
+    const [o] = os;
+    if (o === undefined) return [];
+    return [{
+      key: `strange rows ${os.map((x) => x.said.slice(0, 40)).join("|")}`,
+      at: "the text",
+      seen: `${os.length === 1 ? "a new table row shows" : `${os.length} new table rows show`} in ${o.is}, where the rows beside ${os.length === 1 ? "it" : "them"} show in ${o.beside}: ${quotes(os)}`,
+      fix: `Give ${os.length === 1 ? "its" : "their"} cells the look of the row above, run by run, as a copy of that row has it`,
+      rank: 2,
+    }];
+  });
+}
+
 /** Text of this size, in points, is large print, which nobody sets by the way. */
 const LARGE = 14;
 
@@ -314,6 +356,6 @@ export function lookFindings(was: WordRead, now: WordRead, pairs: ParaPairs, who
   const same = all.filter((s) => s.from.words === s.to.words && s.from.para.styleId === s.to.para.styleId);
   const own = [...plainNow(now, pairs), ...lostMarks(all)];
   if (whole) return own;
-  const typefaces = styledAnew(was, now, pairs) ? [] : [...strangeParas(was, now, pairs), ...changedStyles(was, now, same, pairs)];
+  const typefaces = styledAnew(was, now, pairs) ? [] : [...strangeParas(was, now, pairs), ...strangeRows(was, now), ...changedStyles(was, now, same, pairs)];
   return [...own, ...strangeWords(all), ...typefaces, ...passedOver(same)];
 }
