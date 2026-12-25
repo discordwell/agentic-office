@@ -15,7 +15,7 @@ const FOOT: ReadonlySet<string> = new Set(["sldNum", "ftr", "dt"]);
 /** How far a piece that had its words written anew was moved at most, in EMU; a program numbers the pieces it saves anew. */
 const MOVED = 914_400;
 /** Sizes less than this apart look alike. */
-const SAME_PT = 0.5;
+export const SAME_PT = 0.5;
 
 export interface Held {
   readonly key: string;
@@ -43,7 +43,7 @@ function heldIn(pieces: readonly PieceModel[], path: readonly number[] = []): He
   });
 }
 
-interface Look {
+export interface Look {
   readonly said: string;
   readonly sizePt: number;
   readonly rest: string;
@@ -58,16 +58,22 @@ function heavyIn(deck: DeckModel, slide: SlideModel, { at, body }: Held): Look["
   return bold.every(Boolean) ? "all" : bold.some(Boolean) ? "some" : "none";
 }
 
+/** How the first words of a paragraph show; null where it has none. */
+export function paraLook(deck: DeckModel, slide: SlideModel, { at, body }: Pick<Held, "at" | "body">, k: number): Omit<Look, "heavy"> | null {
+  const n = body.paragraphs[k]?.runs.findIndex((r) => r.kind === "text" && r.text.trim() !== "") ?? -1;
+  const r = body.paragraphs[k]?.runs[n];
+  if (r?.kind !== "text") return null;
+  const { face, sizePt, bold, color } = effectiveRun(deck, slide, at, k, n);
+  const { size, font, color: ink, bold: heavy } = r.props;
+  const rest = `${face}${bold ? " bold" : ""} #${color.rgb}`;
+  return { said: `${face} ${sizePt}${bold ? " bold" : ""} in #${color.rgb}`, sizePt, rest, own: [size, font, ink, heavy].some((x) => x !== undefined) };
+}
+
 function lookOf(deck: DeckModel, slide: SlideModel, held: Held): Look | null {
-  const { at, body } = held;
-  for (const [k, para] of body.paragraphs.entries())
-    for (const [n, r] of para.runs.entries()) {
-      if (r.kind !== "text" || r.text.trim() === "") continue;
-      const { face, sizePt, bold, color } = effectiveRun(deck, slide, at, k, n);
-      const { size, font, color: ink, bold: heavy } = r.props;
-      const rest = `${face}${bold ? " bold" : ""} #${color.rgb}`;
-      return { said: `${face} ${sizePt}${bold ? " bold" : ""} in #${color.rgb}`, sizePt, rest, own: [size, font, ink, heavy].some((x) => x !== undefined), heavy: heavyIn(deck, slide, held) };
-    }
+  for (const k of held.body.paragraphs.keys()) {
+    const look = paraLook(deck, slide, held, k);
+    if (look !== null) return { ...look, heavy: heavyIn(deck, slide, held) };
+  }
   return null;
 }
 
