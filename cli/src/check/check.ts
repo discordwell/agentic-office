@@ -22,6 +22,7 @@ import { lessMadeBefore } from "./own-made.ts";
 import { PARTS, type Done, type FileKind, type Part } from "./parts.ts";
 import { pdfParts } from "./pdf.ts";
 import { byExcel, findingLines, LATER, MAYBE_OTHERS } from "./say.ts";
+import { officeParts } from "./under-password.ts";
 import { valuesStored } from "./values.ts";
 import { wordParts } from "./word.ts";
 
@@ -35,7 +36,8 @@ export interface CheckAsk {
 const said = (exit: Said["exit"], ...lines: readonly string[]): Said => ({ exit, text: lines.join("\n") });
 
 type PartsOf = (old: Uint8Array | null, bytes: Uint8Array, env: NodeJS.ProcessEnv, limit: Limit, joined: boolean, names?: FileNames) => readonly Part[];
-const PARTS_OF: Readonly<Record<FileKind, PartsOf>> = { workbook: bookParts, pptx: deckParts, pdf: pdfParts, docx: wordParts };
+const office = (kind: FileKind, partsOf: PartsOf): PartsOf => (old, bytes, ...rest) => officeParts(kind, old, bytes, (was) => partsOf(was, bytes, ...rest));
+const PARTS_OF: Readonly<Record<FileKind, PartsOf>> = { workbook: office("workbook", bookParts), pptx: office("pptx", deckParts), pdf: pdfParts, docx: office("docx", wordParts) };
 
 const stops = (found: readonly Finding[] | null): boolean => found?.some((f) => f.rank === 0) === true;
 

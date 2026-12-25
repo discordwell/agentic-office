@@ -1,6 +1,6 @@
 // A PDF as it is now against the PDF as it was: what is gone from the pages that stand, answers that no longer show or
 // are empty, words that went under a box or over other words, a page left empty, a signature that no longer holds.
-import type { PdfEngine } from "@agentic-office/contracts";
+import type { PdfEngine, PdfOpenRefusal } from "@agentic-office/contracts";
 import { namedPdfAnchors } from "../../core/anchors/index.ts";
 import { readForm } from "../../core/pdf/form/index.ts";
 import { openPdfToRead, pageTree, readPdf, type PageModel, type PdfModel, type TextLine } from "../../core/pdf/read/index.ts";
@@ -20,10 +20,15 @@ import { lostOn, takenAlong } from "./pdf-taken-along.ts";
 import { withheldSaid } from "./pdf-withheld-said.ts";
 import { cut, goneFrom, goneSaid, some, type Finding } from "./things.ts";
 
+/** Why a file does not open that asks for a password; one whose cipher ao does not read asks for it where PDFium does not open it without. */
+export const UNDER_PASSWORD = "it is encrypted, with a password or in a way ao does not read";
+const whyShut = (refusal: PdfOpenRefusal): string =>
+  refusal.reason !== "encrypted" ? refusal.detail : refusal.case === "handler" || refusal.case === "damaged" ? "it is encrypted in a way ao does not read" : UNDER_PASSWORD;
+
 /** The file read for the check, or why it does not open. `beside`: the other file of the check, read before, whose pages that draw the same are not read again. */
 export async function pdfRead(bytes: Uint8Array, engine: PdfEngine, beside: PdfRead | null = null): Promise<PdfRead | string> {
   const { opened, unlocked } = await openPdfToRead(bytes, engine);
-  if (!opened.ok) return "detail" in opened.refusal ? opened.refusal.detail : "it is encrypted, with a password or in a way ao does not read";
+  if (!opened.ok) return whyShut(opened.refusal);
   try {
     const model = await readPdf(opened, { anchors: namedPdfAnchors(), form: readForm, beside: beside?.doc ?? null });
     return { doc: opened.doc, model: unlocked ? { ...model, signatures: [] } : model };

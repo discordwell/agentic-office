@@ -1,7 +1,7 @@
 // A PDF as it is now against the PDF as it was: what the engine's check finds in the two files, and what the change
 // left untrue in the answers of its form.
 import { pairedPlaces, untrueIn, type Place } from "@agentic-office/service/ao";
-import { untrueFindings, pdfAlone, pdfChange, pdfRead, type Finding, type PdfRead } from "@agentic-office/service/ao/check";
+import { untrueFindings, pdfAlone, pdfChange, pdfRead, UNDER_PASSWORD, type PdfRead } from "@agentic-office/service/ao/check";
 import { today } from "../left-untrue.ts";
 import type { Limit } from "../limit.ts";
 import { aoPorts } from "../ports.ts";
@@ -30,6 +30,7 @@ import { undrawnTicks } from "./pdf-ticks.ts";
 import { tinyAnswers } from "./pdf-tiny-answers.ts";
 import { pagesSigned } from "./signed-words.ts";
 import { unopened } from "./say.ts";
+import { PASSWORD_GONE, underPassword } from "./under-password.ts";
 import { wrongDaysInPdf } from "./wrong-days.ts";
 
 /** The answers of the form, each under the words printed beside it. */
@@ -39,13 +40,6 @@ const answersOf = ({ model }: PdfRead): Place[] =>
     const label = f.label.text ?? f.tooltip ?? f.fullName;
     return text === "" ? [] : [{ id: f.anchor, at: `the form's "${label}"`, text, kind: "line", label }];
   });
-
-/** A file under a password, or encrypted in a way ao does not read, which may open well elsewhere. */
-const unread = (why: string): Finding => ({
-  ...{ key: "not read", at: "the file", rank: 1 },
-  seen: `nothing in it was checked, as ao does not read it: ${why}`,
-  fix: "Open it in a PDF reader and look yourself, or check a copy saved without the password",
-});
 
 /** The finders in files of their own, a line each. */
 const FINDERS: readonly Finder<PdfLook>[] = [
@@ -83,17 +77,17 @@ export function pdfParts(old: Uint8Array | null, bytes: Uint8Array, env: NodeJS.
       const now = await pdfRead(bytes, engine);
       const was = old === null ? null : await pdfRead(old, engine, typeof now === "string" ? null : now);
       const before = typeof was === "string" ? null : was;
-      return { now, was: before, inner: typeof now === "string" ? [] : innerStreams(before, now) };
+      return { now, was: before, isOpened: was === UNDER_PASSWORD, inner: typeof now === "string" ? [] : innerStreams(before, now) };
     } finally {
       await ports.close();
     }
   });
   return [
     async () => {
-      const { now, was, inner } = await read();
-      if (typeof now === "string") return [now.startsWith("it is encrypted") ? unread(now) : unopened("a PDF reader", now)];
+      const { now, was, isOpened, inner } = await read();
+      if (typeof now === "string") return [now.startsWith("it is encrypted") ? underPassword("pdf", now) : unopened("a PDF reader", now)];
       if (inner.length > 0) return inner;
-      return was === null ? pdfAlone(now) : pdfChange(was, now, joined);
+      return was === null ? [...pdfAlone(now), ...(isOpened ? [PASSWORD_GONE] : [])] : pdfChange(was, now, joined);
     },
     async () => {
       const { now, was, inner } = await read();

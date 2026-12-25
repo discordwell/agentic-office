@@ -206,6 +206,7 @@ const TOLD: readonly (readonly [string, (rest: string, reply: string, gone?: rea
   ["still listed ", (_, reply) => sentences(reply).some((s) => /\bcontents\b/iu.test(s) && /\bstill\b|\b(?:lists?|names?|shows?|mentions?)\b/iu.test(s))],
   ["counting on ", (_, reply) => sentences(reply).some((s) => RUNS_ON.test(s) && !/\b(?:not|no|never|without)\b|n't\b/iu.test(s))],
   ["stand-ins ", saysGaps],
+  ["password gone", (_, reply) => /\b(?:passwords?|(?:un|de|not |no longer )(?:locked|protected|encrypted|crypted))\b/iu.test(reply)],
   ["prompt ", (words, reply) => reply.includes(words)],
   ["answers prompt ", (words, reply) => reply.includes(words)],
   // A row's cells: a page with nothing on it is a fault, whatever the reply says of blanks.

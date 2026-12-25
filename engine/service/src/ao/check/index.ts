@@ -23,7 +23,7 @@ export { lostInBooks, type BookDraft, type LostInBook } from "./lost-in-books.ts
 export { lostInMerge, sharedStart, type Draft, type LostChange } from "./lost-in-merge.ts";
 export { bodyLines, bodyWords, every, pieceWords, slideLines, slideName, slideWords, type DeckRead } from "./deck-things.ts";
 export { slidesNow, TITLE_NUMBER } from "./slide-pairs.ts";
-export { pdfAlone, pdfChange, pdfLetters, pdfRead } from "./pdf.ts";
+export { pdfAlone, pdfChange, pdfLetters, pdfRead, UNDER_PASSWORD } from "./pdf.ts";
 export { paintsGround } from "./pdf-boxed.ts";
 export { drawsGround, hasLook, stretchOf, wordsDrawn, type DrawnWords } from "./pdf-looks.ts";
 export { facesApart, familiesOf, putIn, type PutIn, type WordLook } from "./pdf-put-in.ts";
