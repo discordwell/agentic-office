@@ -23,7 +23,7 @@ import { picturesLeft } from "./book-left-pictures.ts";
 import { stalePivots } from "./book-stale-pivots.ts";
 import { shiftedIn, stuckFormulas, type Sheets } from "./book-shifted.ts";
 import { rebuiltFindings } from "./book-rebuilt.ts";
-import { recastIn } from "./book-recast.ts";
+import { recastIn, valueOf } from "./book-recast.ts";
 import { asWide, bookHolding, sheetsNow, textOf, type BookRead } from "./book-things.ts";
 import { cellFindings, staleFindings, valueless, type Worked } from "./book-values.ts";
 import { chartFindings } from "./charts-drawn.ts";
@@ -75,15 +75,31 @@ const notesSaid = (made: readonly Thing[]): Finding[] =>
     seen: `${thingsSaid("comment", ts)} ${ts.length === 1 ? "is a plain note" : "are plain notes"} now, with Excel's words on threaded comments before ${ts.length === 1 ? "its" : "their"} own, and nobody can reply to ${ts.length === 1 ? "it" : "them"}`,
   }));
 
+const valuesOf = (s: SheetModel): ReadonlySet<string> => new Set(s.cells.rowNumbers().flatMap((r) => s.cells.row(r).map(valueOf)));
+/** So many values of a column, and this share of them, say that it stands in a sheet, wherever that has it now. */
+const FEW = 5;
+const MOST = 0.8;
+function standsIn(s: SheetModel, col: number, to: ReadonlySet<string>): boolean {
+  const own = [...new Set(s.cells.rowNumbers().flatMap((r) => s.cells.get(r, col) ?? []).map(valueOf))].filter((v) => v !== "");
+  return own.length >= FEW && own.filter((v) => to.has(v)).length >= own.length * MOST;
+}
+
 /** Whether a note or a link hung on a cell of a column that was taken out, and went with it. */
 function wentWithColumn(t: Thing, { now, cols }: Sheets): boolean {
   const [col] = t.seat?.edges ?? [];
   const [s, to] = [...now].find(([old]) => t.home === `sheet "${old.name}"`) ?? [];
   if (col === undefined || s === undefined || to === undefined || !(isNote(t) || t.kind === "link")) return false;
   const is = cols(s).now.get(col);
+  if (is === undefined) return !standsIn(s, col, valuesOf(to));
   const holds = (x: SheetModel, c: number): boolean => x.cells.rowNumbers().some((r) => isFilled(x.cells.get(r, c)));
-  return is === undefined || (holds(s, col) && !holds(to, is));
+  return holds(s, col) && !holds(to, is);
 }
+
+/** Whether a note's words stand in a cell now, as in the column that a list made anew has for them. */
+const inACell = (t: Thing, now: BookRead): boolean => {
+  const words = oneSpaced(t.words).toLowerCase();
+  return isNote(t) && words !== "" && now.model.sheets.some((s) => [...valuesOf(s)].some((v) => v.includes(words)));
+};
 
 function gone(was: BookRead, now: BookRead, x: Sheets, joined: boolean): Finding[] {
   const still = x.now;
@@ -92,7 +108,7 @@ function gone(was: BookRead, now: BookRead, x: Sheets, joined: boolean): Finding
   const lost = goneFrom(bookHolding(was), bookHolding(now, (s) => oldName.get(s) ?? s.name));
   const made = new Set(madeNotes(lost, now, still));
   const wide = new Set([...still].flatMap(([s, to]) => (asWide(s, to) ? [`sheet "${s.name}"`] : [])));
-  const left = lost.filter((t) => !made.has(t) && !wentWithColumn(t, x) && !(t.kind === "widths" && wide.has(t.home)) && (homes.has(t.home) || !t.home.startsWith('sheet "')));
+  const left = lost.filter((t) => !made.has(t) && !wentWithColumn(t, x) && !inACell(t, now) && !(t.kind === "widths" && wide.has(t.home)) && (homes.has(t.home) || !t.home.startsWith('sheet "')));
   // Told under the name the sheet has now, which is the one a reader finds.
   const names = new Map<string, string>([...still].map(([s, to]) => [`sheet "${s.name}"`, `sheet "${to.name}"`]));
   const named = (ts: readonly Thing[]): Thing[] => ts.map((t) => ({ ...t, home: names.get(t.home) ?? t.home }));

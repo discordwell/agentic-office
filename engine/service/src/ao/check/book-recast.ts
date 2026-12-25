@@ -9,7 +9,8 @@ const FEWEST = 5;
 /** So many rows are looked at. */
 const ROWS = 1000;
 
-const valueOf = (c: CellModel): string => (c.input.kind === "number" ? String(c.input.n) : textOf(c).replace(/\s+/gu, " ").trim().toLowerCase());
+/** What a cell holds, as one compares it: a figure as it is, words in small letters with one space between. */
+export const valueOf = (c: CellModel): string => (c.input.kind === "number" ? String(c.input.n) : textOf(c).replace(/\s+/gu, " ").trim().toLowerCase());
 const rowsOf = (s: SheetModel): ReadonlySet<string>[] => s.cells.rowNumbers().map((r) => new Set(s.cells.row(r).map(valueOf).filter((v) => v !== "")));
 
 /** Whether most rows of `s` stand in `x`, each with more than half of its values in one row there. */

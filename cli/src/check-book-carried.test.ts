@@ -143,3 +143,21 @@ it("names the one row that a rule's cells came to", async () => {
   };
   expect(await said(tolls(["Upper", "New", "Lower", "Weir"]), tolls(["Upper", "Lower", "Weir"]))).toEqual([expect.stringMatching(/rows moved and left the colour rule .* on B4, whose row is 5 now\./u)]);
 });
+
+it("names a note of a log made into one table with its columns in another order, and none whose words stand in a cell of it now", async () => {
+  const fees = [40, 25.5, 31, 18.75, 62, 27.4, 33.3, 21];
+  const boats = ["Heron", "Plover", "Curlew", "Dunlin", "Knot", "Teal", "Smew", "Avocet"];
+  const who = (k: number): XCell[] => texts(`Crew ${k + 1}`, k % 3 === 0 ? "slip" : "mooring");
+  const lines = fees.map((v, k): XCell[] => [...texts(boats[k] ?? ""), { v }, ...who(k)]);
+  const log = sheet("Fees 2031", [texts("Fees of the quay"), [], texts("March"), ...lines.slice(0, 4), [], texts("April"), ...lines.slice(4)]);
+  log.notes.push({ ref: "B6", author: "Marta Fell", text: "Half of it was paid in kind, by a day of painting." });
+  const table = (said = ""): XSheet =>
+    sheet("Fees 2031", [
+      texts("Boat", "Crew", "Kind", "Fee", "Day", "Said"),
+      ...fees.map((v, k): XCell[] => [...texts(boats[k] ?? ""), ...who(k), { v }, { v: 48000 + k, s: { numFmt: "d mmm yyyy" } }, ...texts(k === 2 ? said : "")]),
+    ]);
+  const rates = sheet("Rates", [texts("Kind", "A metre"), [{ v: "mooring" }, { v: 2.5 }], [{ v: "slip" }, { v: 4 }]]);
+  expect((await saidOf([table(), rates], [log, rates])).filter((l) => l.includes("note"))).toEqual(['- sheet "Fees 2031": the note "Half of it was paid in kind, by a day of painti…" at B6 is gone.']);
+  const kept = table("Half of it was paid in kind, by a day of painting.");
+  expect((await saidOf([kept, rates], [log, rates])).filter((l) => l.includes("note"))).toEqual([]);
+});
