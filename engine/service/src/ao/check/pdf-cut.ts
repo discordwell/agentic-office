@@ -114,3 +114,25 @@ export function cutAnswers({ doc, model }: PdfRead): CutAnswer[] {
     return [];
   });
 }
+
+export interface OverCells {
+  readonly field: FieldModel;
+  readonly answer: string;
+  readonly cells: number;
+  /** The characters past the last cell. */
+  readonly past: string;
+  /** The answer without the dashes, spaces and slashes in it, where the cells hold that; null for one that is too long without them too. */
+  readonly bare: string | null;
+}
+
+/** The answers of fields made of cells, one for each character (/MaxLen), that have more characters than cells: programs that draw the cells leave the rest out. */
+export function overCells({ model }: PdfRead): OverCells[] {
+  return (model.form?.fields ?? []).flatMap((f): OverCells[] => {
+    const answer = f.value.v === "text" ? f.value.text.trim() : "";
+    const [all, cells] = [[...answer.normalize("NFC")], f.maxLen ?? 0];
+    if (f.kind !== "text" || !f.flags.comb || f.flags.multiline || f.flags.password || f.flags.fileSelect || cells < 1 || all.length <= cells) return [];
+    if (!f.widgets.some((w) => w.visible === "yes")) return [];
+    const bare = answer.replace(/(?<=[\p{L}\p{N}])[-\u2010-\u2013/\s]+(?=[\p{L}\p{N}])/gu, "");
+    return [{ field: f, answer, cells, past: all.slice(cells).join(""), bare: bare !== answer && [...bare.normalize("NFC")].length <= cells ? bare : null }];
+  });
+}

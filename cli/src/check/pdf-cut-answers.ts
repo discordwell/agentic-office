@@ -1,8 +1,9 @@
 // The answers a PDF's fields cut off at the end, and what each one's box has room for: several lines of the same
 // letters where it is high enough, which reads better than one line in tiny ones; smaller letters where it is not; and
 // more room, or a page of its own, where the letters would be too small to read.
-// Then those whose box has no room for all their lines, and those whose stored look leaves a part of them out.
-import { CELLS_BY, cut, cutAnswers, fieldName, LEAST_READ, some, type CutAnswer, type Finding } from "@agentic-office/service/ao/check";
+// Then those whose box has no room for all their lines, those whose stored look leaves a part of them out, and those
+// with more characters than their field has cells.
+import { CELLS_BY, cut, cutAnswers, fieldName, LEAST_READ, overCells, some, type CutAnswer, type Finding, type OverCells } from "@agentic-office/service/ao/check";
 import type { PdfLook } from "./parts.ts";
 import type { Put } from "./pdf-notes.ts";
 
@@ -173,10 +174,40 @@ function lines(cuts: readonly CutAnswer[], by: "" | "Preview"): Finding[] {
   ];
 }
 
+/** The answers that have more characters than their field has cells for them. */
+function past(over: readonly OverCells[]): Finding[] {
+  const [first] = over;
+  if (first === undefined) return [];
+  const one = over.length === 1;
+  const name = (o: OverCells): string => quoted(fieldName(o.field));
+  const has = (o: OverCells, each: string): string => `${name(o)} has ${o.cells} ${o.cells === 1 ? "cell" : "cells"}${each}, and its answer ${quoted(o.answer)} has ${[...o.answer.normalize("NFC")].length}`;
+  const least = [...first.past].length;
+  const bare = over.flatMap((o) => (o.bare === null ? [] : [quoted(o.bare)]));
+  const long = over.filter((o) => o.bare === null);
+  const shorter = long.map((o) => `${one ? "Give" : `${name(o)}: give`} one of at most ${o.cells} ${o.cells === 1 ? "character" : "characters"}`).join("; ");
+  return [
+    {
+      key: `answers past cells ${over.map((o) => `${o.field.fullName} ${o.answer}`).join("|")}`,
+      at: "the form",
+      seen: one
+        ? `${has(first, ", one for each character")}: the last ${least === 1 ? "" : `${least} `}(${quoted(first.past)}) ${least === 1 ? "has" : "have"} no cell`
+        : `${over.length} answers have more characters than their fields have cells: ${over.map((o) => has(o, "")).join("; ")}`,
+      fix: [
+        ...(bare.length === 0 ? [] : [`Write ${some(bare)}, without the signs between`]),
+        ...(long.length === 0 ? [] : [`${shorter}, or say in your reply that the form has no room for ${long.length === 1 ? "it" : "them"}`]),
+      ].join("; "),
+      rank: 1,
+    },
+  ];
+}
+
 export function unshownParts({ was, now }: PdfLook): Finding[] {
   const id = (c: CutAnswer): string => `${c.how} ${c.field.fullName} ${c.answer}`;
   const had = new Set(was === null ? [] : cutAnswers(was).map(id));
-  const cuts = cutAnswers(now).filter((c) => !had.has(id(c)));
+  const stood = new Set(was === null ? [] : overCells(was).map((o) => `${o.field.fullName} ${o.answer}`));
+  const over = overCells(now);
+  // An answer with too many characters is cut however its look is drawn.
+  const cuts = cutAnswers(now).filter((c) => !had.has(id(c)) && !over.some((o) => o.field.fullName === c.field.fullName));
   const of = (how: CutAnswer["how"]): CutAnswer[] => cuts.filter((c) => c.how === how);
-  return [...part(of("part")), ...late(of("start")), ...piled(of("piled")), ...lines(of("lines"), ""), ...lines(of("Preview"), "Preview")];
+  return [...past(over.filter((o) => !stood.has(`${o.field.fullName} ${o.answer}`))), ...part(of("part")), ...late(of("start")), ...piled(of("piled")), ...lines(of("lines"), ""), ...lines(of("Preview"), "Preview")];
 }
