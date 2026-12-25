@@ -122,6 +122,6 @@ export async function firstParts(file: string, old: string | null, most: number,
     return partsOf(done.slice(0, most), said === null);
   }
   const done: Done[] = [];
-  for await (const part of old === null ? checkedByItself(file, kind, env, limit) : checked(kind, bytesOf(old), bytesOf(file), env, limit, { was: nameIn(old), now: nameIn(file) })) if (done.push(part) >= most) break;
+  for await (const part of old === null ? checkedByItself(file, kind, env, limit) : checked(kind, bytesOf(old), bytesOf(file), env, limit, { was: nameIn(old), now: nameIn(file), file })) if (done.push(part) >= most) break;
   return partsOf(done, limit.left() === 0);
 }

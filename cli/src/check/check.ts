@@ -2,7 +2,6 @@
 // workbook's formulas come to, and those only when asked.
 import { existsSync, realpathSync } from "node:fs";
 import { basename } from "node:path";
-import type { FileNames } from "@agentic-office/service/ao";
 import { listed, type Finding } from "@agentic-office/service/ao/check";
 import { brought, givenTo } from "@agentic-office/host/door";
 import { pathsOf, type Paths } from "@agentic-office/host/state";
@@ -19,7 +18,7 @@ import { againstSource, together, type Old } from "./joined.ts";
 import { keepsSheetOf } from "./kept-sheet.ts";
 import { bytesOf, kindOf } from "./kinds.ts";
 import { lessMadeBefore } from "./own-made.ts";
-import { PARTS, type Done, type FileKind, type Part } from "./parts.ts";
+import { PARTS, type Done, type FileKind, type Names, type Part } from "./parts.ts";
 import { pdfParts } from "./pdf.ts";
 import { byExcel, findingLines, LATER, MAYBE_OTHERS } from "./say.ts";
 import { officeParts } from "./under-password.ts";
@@ -35,7 +34,7 @@ export interface CheckAsk {
 
 const said = (exit: Said["exit"], ...lines: readonly string[]): Said => ({ exit, text: lines.join("\n") });
 
-type PartsOf = (old: Uint8Array | null, bytes: Uint8Array, env: NodeJS.ProcessEnv, limit: Limit, joined: boolean, names?: FileNames) => readonly Part[];
+type PartsOf = (old: Uint8Array | null, bytes: Uint8Array, env: NodeJS.ProcessEnv, limit: Limit, joined: boolean, names?: Names) => readonly Part[];
 const office = (kind: FileKind, partsOf: PartsOf): PartsOf => (old, bytes, ...rest) => officeParts(kind, old, bytes, (was) => partsOf(was, bytes, ...rest));
 const PARTS_OF: Readonly<Record<FileKind, PartsOf>> = { workbook: office("workbook", bookParts), pptx: office("pptx", deckParts), pdf: pdfParts, docx: office("docx", wordParts) };
 
@@ -51,7 +50,7 @@ const readable = async (find: Part): Promise<readonly Finding[] | null> => {
 };
 
 /** Each part of the check of `bytes`, against `old` where it is known; one that would begin past the limit does not. `names`: what the two files are called. */
-export async function* checked(kind: FileKind, old: Uint8Array | null, bytes: Uint8Array, env: NodeJS.ProcessEnv, limit: Limit, names?: FileNames): AsyncGenerator<Done> {
+export async function* checked(kind: FileKind, old: Uint8Array | null, bytes: Uint8Array, env: NodeJS.ProcessEnv, limit: Limit, names?: Names): AsyncGenerator<Done> {
   let stopped = false;
   for (const [part, find] of PARTS_OF[kind](old, bytes, env, limit, false, names).entries()) {
     try {
@@ -79,7 +78,7 @@ async function* checkedJoined(kind: FileKind, olds: readonly Old[], bytes: Uint8
 async function* checkedAgainst(kind: FileKind, olds: readonly Old[], { file, bytes }: { readonly file: string; readonly bytes: Uint8Array }, env: NodeJS.ProcessEnv, limit: Limit): AsyncGenerator<Done> {
   const [old] = olds;
   if (olds.length > 1) return yield* checkedJoined(kind, olds, bytes, env, limit);
-  const names = { was: old?.name ?? "", now: basename(file) };
+  const names = { was: old?.name ?? "", now: basename(file), file };
   for await (const d of checked(kind, old?.bytes ?? null, bytes, env, limit, names)) yield { ...d, found: old?.source === true && d.found !== null ? againstSource(d.found) : d.found };
 }
 

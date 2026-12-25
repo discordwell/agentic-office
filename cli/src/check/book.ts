@@ -1,6 +1,6 @@
 // A workbook as it is now against the workbook as it was: what the engine's check finds in the two files, the faults a
 // save looks for in what it wrote, looked for in what changed, and what the change left untrue in words.
-import { bookPlaces, untrueIn, type FileNames } from "@agentic-office/service/ao";
+import { bookPlaces, untrueIn } from "@agentic-office/service/ao";
 import { untrueFindings, bookAlone, bookChange, bookWorked, faintFindings, newErrors, sheetsNow, unreadXml, type BookRead, type Finding } from "@agentic-office/service/ao/check";
 import { unvalued } from "@agentic-office/service/ao/xlsx";
 import { xmlSize } from "@agentic-office/service/core";
@@ -29,6 +29,7 @@ import { endsAbove } from "./book-ends-above.ts";
 import { firstAlone } from "./book-first-alone.ts";
 import { frozenHigh } from "./book-frozen-high.ts";
 import { groupedSheets } from "./book-grouped.ts";
+import { lostInReading } from "./book-lost-in-reading.ts";
 import { lostSentences } from "./book-lost-sentence.ts";
 import { listsOpen } from "./book-lists-open.ts";
 import { longNumbers } from "./book-long-numbers.ts";
@@ -69,7 +70,7 @@ import { wholePercents } from "./book-whole-percents.ts";
 import { runsFirst } from "./book-width-runs.ts";
 import { givenBooks } from "./given.ts";
 import { labelGone } from "./label-gone.ts";
-import { foundBy, once, type BookLook, type Finder, type Part } from "./parts.ts";
+import { foundBy, once, type BookLook, type Finder, type Names, type Part } from "./parts.ts";
 import { numberedAs, readBook } from "./read-book.ts";
 import { findingOf, unread } from "./say.ts";
 import { notesSigned } from "./signed-words.ts";
@@ -121,10 +122,10 @@ const holdsUnknown = (m: WorkbookModel): boolean => someFormula(m, (stored) => u
 const plainAt = (f: Finding): Finding => ({ ...f, at: f.at.replace(/ \((?:book|charts|format|names)\.md\)/gu, "") });
 
 /** The finders in files of their own, a line each. */
-const FINDERS: readonly Finder<BookLook>[] = [emptyFirst, notesSigned, notesTyped, groupedSheets, lostSentences, unreadFormulas, unreadRules, unprefixed, circles, oneCells, firstAlone, shortSums, countedTwice, underTotal, typedTotals, endsAbove, shortRules, rulesRowOff, oddFormulas, offRules, rowsOff, stayedCells, listsOpen, errorWords, unstyled, strayFaces, otherFaces, textFigures, daysAsWords, copiedSheets, wholePercents, longNumbers, rawDays, oddDates, minusForms, plainNumbers, filledPlain, bareRows, bareCols, rowCounters, programWords, cutSince, strips, lowRows, frozenHigh, splitLabels, edgesOver, printed, smallHeads, unmarkedSheets, wordLooks, wrongDaysInBook, ({ was, now }) => labelGone("workbook", was?.doc ?? null, now.doc)];
+const FINDERS: readonly Finder<BookLook>[] = [emptyFirst, notesSigned, notesTyped, groupedSheets, lostSentences, lostInReading, unreadFormulas, unreadRules, unprefixed, circles, oneCells, firstAlone, shortSums, countedTwice, underTotal, typedTotals, endsAbove, shortRules, rulesRowOff, oddFormulas, offRules, rowsOff, stayedCells, listsOpen, errorWords, unstyled, strayFaces, otherFaces, textFigures, daysAsWords, copiedSheets, wholePercents, longNumbers, rawDays, oddDates, minusForms, plainNumbers, filledPlain, bareRows, bareCols, rowCounters, programWords, cutSince, strips, lowRows, frozenHigh, splitLabels, edgesOver, printed, smallHeads, unmarkedSheets, wordLooks, wrongDaysInBook, ({ was, now }) => labelGone("workbook", was?.doc ?? null, now.doc)];
 
 /** The parts of a workbook's check. `old`: the workbook as it was, null where none is known. */
-export function bookParts(old: Uint8Array | null, bytes: Uint8Array, env: NodeJS.ProcessEnv, limit: Limit, joined = false, names?: FileNames): Part[] {
+export function bookParts(old: Uint8Array | null, bytes: Uint8Array, env: NodeJS.ProcessEnv, limit: Limit, joined = false, names?: Names): Part[] {
   const opened = readBook(bytes);
   const own = typeof opened === "string" ? opened : (unreadXml(opened.doc) ?? opened);
   if (typeof own === "string") return [() => [unread("Excel", own)], () => [], () => [], () => [], () => []];
@@ -139,7 +140,7 @@ export function bookParts(old: Uint8Array | null, bytes: Uint8Array, env: NodeJS
   const worked = once(() => workedOut(now, was, env, limit, ports()));
   const lookFrom = (from: BookRead | null): BookLook => {
     const own = from === was ? change : once(() => changeOf(from));
-    return { was: from, now, bytes: { was: old, now: bytes }, env, limit, worked, edits: () => own().edits };
+    return { was: from, now, bytes: { was: old, now: bytes }, env, limit, worked, file: names?.file ?? null, edits: () => own().edits };
   };
   return [
     async () => {

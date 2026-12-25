@@ -2,12 +2,18 @@
 // found and which parts it did not come to. A finder in a file of its own (<kind>-<what>.ts) is one line in its kind's
 // FINDERS, which make up a part together.
 import { setImmediate as turned } from "node:timers/promises";
+import type { FileNames } from "@agentic-office/service/ao";
 import type { BookRead, DeckRead, Finding, PdfRead } from "@agentic-office/service/ao/check";
 import type { SheetEdit } from "@agentic-office/service/ao/xlsx";
 import type { OpenDocument } from "@agentic-office/contracts";
 import type { StaleWorked } from "@agentic-office/service/core/calc";
 import type { Limit } from "../limit.ts";
 import type { DeckLaid } from "./deck-laid.ts";
+
+/** What the file is called and was called, and where it lies. */
+export interface Names extends FileNames {
+  readonly file: string;
+}
 
 /** What a file is, as the check takes it apart. */
 export type FileKind = "workbook" | "docx" | "pptx" | "pdf";
@@ -62,6 +68,8 @@ export interface BookLook extends Look<BookRead> {
   readonly edits: () => readonly SheetEdit[];
   /** The values its formulas come to where the file holds none or a stale one, worked out once for all that ask. */
   readonly worked: () => Promise<StaleWorked>;
+  /** Where it lies; null where nobody says it. */
+  readonly file: string | null;
 }
 export type PdfLook = Look<PdfRead>;
 export interface DeckLook extends Look<DeckRead> {

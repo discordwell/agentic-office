@@ -10,3 +10,4 @@ export { openWorkbook, writeWorkbook };
 export { sheetNames } from "./names.ts";
 export { MAX_COLS, MAX_ROWS } from "./start.ts";
 export { tableBook, type TableCell, type TableSheet } from "./tables.ts";
+export { dateOfSerial } from "./serial.ts";

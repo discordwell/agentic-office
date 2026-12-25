@@ -15,7 +15,7 @@ import { findingLines, findingOf } from "./say.ts";
 
 /** Values that are errors or another line's, numbers that no longer follow from what they are made of, words run together, days that are not their dates', and words off a PDF's pages that its file still holds, by the keys of their findings. */
 const WRONG =
-  /^(?:error|not found|comes to an error|errortext|errorwords|prefix|unread formula|unknown name|semicolons|stale values|stayedcells|lost tab|left out|table total|shorttotal|undertotal|counted twice|circle|shifted (?:formulas|names|links|notes|hidden|pictures)|stale pivot|wrong day|(?:untrue )?(?:sum|count|drawn))(?: |$)|^left behind$/u;
+  /^(?:error|not found|comes to an error|errortext|errorwords|prefix|unread formula|unknown name|semicolons|stale values|stayedcells|lost tab|left out|table total|shorttotal|undertotal|counted twice|circle|shifted (?:formulas|names|links|notes|hidden|pictures)|stale pivot|wrong day|lost zeros|days turned|thousandths|(?:untrue )?(?:sum|count|drawn))(?: |$)|^left behind$/u;
 
 type Found = Pick<Finding, "key"> & { readonly rank: number };
 /** Whether nobody can have meant it. A file that ao alone cannot read may open where it is meant to. */

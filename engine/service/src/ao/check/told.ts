@@ -206,6 +206,12 @@ const AS_VALUES = new RegExp(
 const AS_FORMULAS = /\b(?:with|by|into) (?:\S+ ){0,3}formulas?\b|\bto (?:an? |the |live )?formulas?\b/iu;
 const saysValues = (_: string, reply: string): boolean => sentences(reply).some((s) => AS_VALUES.test(s) && !AS_FORMULAS.test(s));
 
+/** "The account numbers are plain numbers now, without their leading zeros"; not "I kept the leading zeros". */
+const NO_ZEROS = /\bwithout\b|\bno longer\b|\b(?:dropp?|remov|stripp?|los|cut|took|taken)(?:ed|es?|ing|t)?\b/iu;
+/** "Where the list said None the cell is blank". */
+const NO_ANSWER = /["“'‘]?\b(?:None|N\/?A)\b/u;
+const LEFT_EMPTY = /\b(?:blanks?|empty|emptied|cleared)\b/iu;
+
 /** By what a finding's key starts with, whether the reply says of the rest what the finding says. */
 const TOLD: readonly (readonly [string, (rest: string, reply: string, gone?: readonly Thing[]) => boolean])[] = [
   ["gone ", saysGone],
@@ -223,6 +229,8 @@ const TOLD: readonly (readonly [string, (rest: string, reply: string, gone?: rea
   ["still listed ", (_, reply) => sentences(reply).some((s) => /\bcontents\b/iu.test(s) && /\bstill\b|\b(?:lists?|names?|shows?|mentions?)\b/iu.test(s))],
   ["counting on ", (_, reply) => sentences(reply).some((s) => RUNS_ON.test(s) && !/\b(?:not|no|never|without)\b|n't\b/iu.test(s))],
   ["stand-ins ", saysGaps],
+  ["lost zeros ", (_, reply) => sentences(reply).some((s) => /\bzeros?\b/iu.test(s) && NO_ZEROS.test(s))],
+  ["answers emptied ", (_, reply) => sentences(reply).some((s) => NO_ANSWER.test(s) && LEFT_EMPTY.test(s))],
   ["password gone", (_, reply) => /\b(?:passwords?|(?:un|de|not |no longer )(?:locked|protected|encrypted|crypted))\b/iu.test(reply)],
   ["prompt ", (words, reply) => reply.includes(words)],
   ["answers prompt ", (words, reply) => reply.includes(words)],

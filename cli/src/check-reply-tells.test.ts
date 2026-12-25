@@ -190,3 +190,14 @@ it("formulas that are typed numbers now", () => {
     expect(told(key, reply), reply).toBe(true);
   for (const reply of ["I replaced the typed values in column D with formulas.", "I changed the formula in D4 to add up all six rows.", "All 40 formulas come to the values they had.", "The figure only runs to June.", "The takings are in column D."]) expect(told(key, reply), reply).toBe(false);
 });
+
+it("knows codes that a reply says stand without their zeros, and answers that it says are blank", () => {
+  const [zeros, answers] = ["lost zeros Berths/Berth no", "answers emptied Berths/Faults"];
+  expect(told(zeros, "The berth numbers are plain numbers now, without their leading zeros.")).toBe(true);
+  expect(told(zeros, "I removed the leading zeros, as you asked.")).toBe(true);
+  expect(told(zeros, "The berth numbers kept their leading zeros.")).toBe(false);
+  expect(told(zeros, "The list has 40 berths, none without a boat.")).toBe(false);
+  expect(told(answers, 'Where the list said "None", the cell is blank.')).toBe(true);
+  expect(told(answers, "Three cells are blank, as nobody gave a berth.")).toBe(false);
+  expect(told(answers, 'Two boats say "None" under Faults.')).toBe(false);
+});
