@@ -6,7 +6,7 @@ import { packagePart, partXml, relationshipsOf } from "@agentic-office/service/c
 import type { PartName } from "@agentic-office/types";
 import type { FileKind } from "./parts.ts";
 
-/** The program that leaves the label out as it saves a file of the kind; none is known to of a deck. */
+/** The program that leaves a label's own part out as it saves a file of the kind; none is known to of a deck. */
 const LEAVES: Readonly<Partial<Record<FileKind, string>>> = { workbook: "openpyxl", docx: "LibreOffice" };
 
 const PROPERTIES = "/docProps/custom.xml" as PartName;
@@ -19,13 +19,14 @@ function labelledIn(doc: OpenDocument): PartName | null {
   };
   const own = relationshipsOf(doc, null).find((r) => r.type.endsWith("/classificationlabels"))?.part ?? null;
   if (own !== null && [...text(own).matchAll(/<(?:\w+:)?label\s[^>]*>/gu)].some(([l]) => /\benabled="(?:1|true)"/u.test(l) && !/\bremoved="(?:1|true)"/u.test(l))) return own;
-  return /name="MSIP_Label_[^"]*_Enabled"[^>]*>\s*<vt:\w+>true</iu.test(text(PROPERTIES)) ? PROPERTIES : null;
+  // openpyxl names the namespace of a value on the value itself.
+  return /name="MSIP_Label_[^"]*_Enabled"[^>]*>\s*<(?:\w+:)?\w+(?:\s[^>]*)?>\s*true\s*</iu.test(text(PROPERTIES)) ? PROPERTIES : null;
 }
 
 export function labelGone(kind: FileKind, was: OpenDocument | null, now: OpenDocument): Finding[] {
   const part = was === null ? null : labelledIn(was);
   if (part === null || labelledIn(now) !== null) return [];
-  const by = LEAVES[kind];
+  const by = part === PROPERTIES ? undefined : LEAVES[kind];
   return [{
     key: "label gone",
     at: "the file",

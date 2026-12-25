@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { afterEach, expect, it } from "vitest";
 import { XSheet } from "@agentic-office/bench/generator/xlsx";
 import { CONTENT_TYPES_PART, DEFAULT_LIMITS, openPackage, partXml, replaceParts, savePackage } from "@agentic-office/service/core/opc";
+import type { OpenDocument } from "@agentic-office/contracts";
 import type { PartName } from "@agentic-office/types";
 import { runAo } from "./cli.ts";
 import { editedPart } from "./testing/book-part.ts";
@@ -39,6 +40,12 @@ function labelled(bytes: Uint8Array, removed = "0"): Uint8Array {
   return savePackage(made.doc);
 }
 
+const VALUES = "http://schemas.openxmlformats.org/officeDocument/2006/docPropsVTypes";
+const typesOf = (doc: OpenDocument): string => {
+  const x = partXml(doc, CONTENT_TYPES_PART);
+  return x?.ok === true ? x.xml.text : "";
+};
+
 const bytesOf = (file: string): Uint8Array => new Uint8Array(readFileSync(file));
 const book = (): string => {
   const s = new XSheet("Punts");
@@ -59,6 +66,28 @@ it.each<[string, () => Uint8Array, string]>([
   ]);
   expect(await findings(file(labelled(bare)), file(labelled(bare)))).toEqual([]);
   expect(await findings(file(bare), file(labelled(bare, "1")))).toEqual([]);
+});
+
+it("finds a label that openpyxl wrote anew among the file's properties, and names one that went with them", async () => {
+  /** The workbook with a label as older programs keep one, its values written `as`. */
+  const kept = (as: (value: string) => string): string => {
+    const opened = openPackage(bytesOf(book()), DEFAULT_LIMITS, ["spreadsheet"]);
+    const rels = "/_rels/.rels" as PartName;
+    const xml = opened.ok ? partXml(opened.doc, rels) : undefined;
+    if (!opened.ok || xml?.ok !== true) throw new Error("the workbook does not open");
+    const label = "MSIP_Label_11111111-2222-3333-4444-555555555555";
+    const properties = [["Enabled", "true"], ["Method", "Privileged"]].map(([name, value], k) => `<property fmtid="{D5CDD505-2E9C-101B-9397-08002B2CF9AE}" pid="${k + 2}" name="${label}_${name ?? ""}">${as(value ?? "")}</property>`);
+    const made = replaceParts(opened.doc, [
+      { part: "/docProps/custom.xml" as PartName, text: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/custom-properties" xmlns:vt="${VALUES}">${properties.join("")}</Properties>` },
+      { part: rels, text: xml.xml.text.replace("</Relationships>", '<Relationship Id="rIdOwn" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/custom-properties" Target="docProps/custom.xml"/></Relationships>') },
+      { part: CONTENT_TYPES_PART, text: typesOf(opened.doc).replace("</Types>", '<Override PartName="/docProps/custom.xml" ContentType="application/vnd.openxmlformats-officedocument.custom-properties+xml"/></Types>') },
+    ]);
+    if (!made.ok) throw new Error(made.refusal.detail);
+    return written("Punts.xlsx", savePackage(made.doc));
+  };
+  const old = kept((v) => `<vt:lpwstr>${v}</vt:lpwstr>`);
+  expect(await findings(kept((v) => `<vt:lpwstr xmlns:vt="${VALUES}">${v}</vt:lpwstr>`), old)).toEqual([]);
+  expect(await findings(book(), old)).toEqual([expect.stringMatching(/its sensitivity label, .* is gone with docProps\/custom\.xml\. .*may be another's now\.$/u)]);
 });
 
 it("names a print header that is too small to read now, and none that was made a little smaller", async () => {
