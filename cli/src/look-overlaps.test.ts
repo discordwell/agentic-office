@@ -40,7 +40,7 @@ it("says two lines are drawn over each other and how they part, not that their w
   const { env } = cannedSoffice([drawing()]);
   const said = notes((await runAo(["look", written("Ferry.pptx", deck())], env)).text);
   expect(said).toEqual([
-    expect.stringMatching(/^- slide 1: the text of \{\w+\} and of \{\w+\} are drawn over each other; one of them moved clear, or its box made larger, parts them$/u),
+    expect.stringMatching(/^- slide 1: the text of "Six from the north quay" \{\w+\} and of "Eight from the south quay" \{\w+\} are drawn over each other; one of them moved clear, or its box made larger, parts them$/u),
   ]);
 });
 

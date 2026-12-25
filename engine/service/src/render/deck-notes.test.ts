@@ -58,6 +58,11 @@ describe("the drawing against core/fit", () => {
     );
   });
 
+  test("a box is named by its first words beside its anchor", () => {
+    const [note] = slideWith({ box: BOX, fit: "fits" }, [64, 80, 96, 112, 128]);
+    expect(note?.text).toMatch(/^slide 1: the text of "The box's words, line 1 The box's words…" \{[^{}]+\} runs /u);
+  });
+
   test("a measure the drawing bears out says nothing of a disagreement", () => {
     expect(slideWith({ box: BOX, fit: "fits" }, [64, 80, 96])).toEqual([]);
   });

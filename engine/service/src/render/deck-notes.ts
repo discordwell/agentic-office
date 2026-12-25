@@ -85,6 +85,13 @@ function past(drawn: Rect, p: DeckPiece): { side: string; by: number } | null {
   return far !== undefined && far.by > BOX_SLACK ? far : null;
 }
 
+/** Letters of a piece's words that name it: who looks at a deck that no folder stands beside knows no anchor. */
+const NAMED = 40;
+function named({ anchor, text }: DeckPiece): string {
+  const words = text.replace(/\s+/gu, " ").trim();
+  return `${words === "" ? "" : `"${words.length > NAMED ? `${words.slice(0, NAMED - 1).trimEnd()}…` : words}" `}{${anchor}}`;
+}
+
 /** The pieces whose drawn place is the deck's: a footer's is the converter's. */
 const measured = (r: SlideRead): readonly DeckPiece[] =>
   (r.slide?.pieces ?? []).filter((p) => !p.footer);
@@ -100,7 +107,7 @@ function boxNotes(r: SlideRead, n: number): LayoutNote[] {
     out.push({
       kind: "text_outside_box",
       page: n,
-      text: `slide ${n}: the text of {${p.anchor}} runs ${length(off.by)} ${off.side} its box as drawn${says}; a larger box takes it whole`,
+      text: `slide ${n}: the text of ${named(p)} runs ${length(off.by)} ${off.side} its box as drawn${says}; a larger box takes it whole`,
     });
   }
   return out;
@@ -123,7 +130,7 @@ function overlapNotes(r: SlideRead, n: number): LayoutNote[] {
       out.push({
         kind: "text_overlap",
         page: n,
-        text: `slide ${n}: the text of {${a.p.anchor}} and of {${b.p.anchor}} are drawn over each other; one of them moved clear, or its box made larger, parts them`,
+        text: `slide ${n}: the text of ${named(a.p)} and of ${named(b.p)} are drawn over each other; one of them moved clear, or its box made larger, parts them`,
       });
     }
   });
