@@ -5,13 +5,14 @@ import { textContent, TOKEN } from "../../core/xml/index.ts";
 
 export const spaced = (t: string): string => t.replace(/[\s\u00a0\u202f]+/gu, " ").trim();
 
-/** The words shown inside token `at`, a tab a space, those taken out left out, and those of a paragraph inside it. */
-export function wordsAt(n: Named, at: number): string {
+/** The words shown inside token `at`, a tab a space, those of a paragraph inside it left out; or, by "w:delText", those
+ *  that a pending change takes out there. */
+export function wordsAt(n: Named, at: number, held: "w:t" | "w:delText" = "w:t"): string {
   let out = "";
   for (let i = at + 1; i < (n.t.pair[at] ?? at); i++) {
     if (n.t.kind[i] !== TOKEN.start && n.t.kind[i] !== TOKEN.empty) continue;
     if (n.name[i] === "w:p") i = n.t.pair[i] ?? i;
-    else if (n.name[i] === "w:t") out += textContent(n.t, i);
+    else if (n.name[i] === held) out += textContent(n.t, i);
     else if (n.name[i] === "w:tab" || n.name[i] === "w:br") out += " ";
   }
   return spaced(out);

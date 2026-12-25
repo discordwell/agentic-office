@@ -35,6 +35,7 @@ import { softHyphenFindings } from "./word-soft-hyphens.ts";
 import { smallStartsInWord } from "./small-starts.ts";
 import { struckCommentFindings } from "./word-struck-comments.ts";
 import { tableFindings } from "./word-tables.ts";
+import { typedCountFindings } from "./word-typed-counts.ts";
 import { typedPageFindings } from "./word-typed-page.ts";
 import { unseenFindings } from "./word-unseen.ts";
 import { headKeepsTitle } from "./word-head-title.ts";
@@ -68,6 +69,7 @@ const FINDERS: readonly Finder<WordLook>[] = [
   struckCommentFindings,
   oldStopFindings,
   offTotalsInWord,
+  typedCountFindings,
   headsApart,
   smallStartsInWord,
   wordsSigned,
