@@ -68,6 +68,21 @@ describe("the drawing against core/fit", () => {
   });
 });
 
+describe("lines at the slide's upper and lower edge, 540 pt down", () => {
+  const cut = (tops: readonly number[]): string[] =>
+    slideWith({ box: { x0: 60, top: -20, x1: 400, bottom: 560 }, fit: "fits" }, tops).map((n) => n.text);
+
+  test("one that an edge cuts is told of", () => {
+    expect(cut([400, 531])).toEqual(["slide 1: text runs off the slide's lower edge, where it is cut off"]);
+    expect(cut([-8, 400])).toEqual(["slide 1: text runs off the slide's upper edge, where it is cut off"]);
+  });
+
+  test("one that only touches it is not, nor one that lies off the slide altogether", () => {
+    expect(cut([-1, 400, 527])).toEqual([]);
+    expect(cut([-16, 400, 545])).toEqual([]);
+  });
+});
+
 describe("two pieces whose words the converter draws on one line", () => {
   // Side by side on one baseline, the reader joins their words into one line from x 72 to 690.
   const piece = (anchor: string, text: string, x0: number, x1: number): DeckPiece => ({

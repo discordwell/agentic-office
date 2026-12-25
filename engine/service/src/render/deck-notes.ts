@@ -192,17 +192,21 @@ function lowerNote(r: SlideRead, n: number, repeated: ReadonlySet<string>): Layo
   ];
 }
 
+/** A line that stands on the slide's upper or lower edge with more than this beyond it, in points, is cut there. */
+const EDGE_SLACK = 2;
+
 function offSlide(r: SlideRead, n: number): LayoutNote[] {
   const p = r.page;
-  if (p.cut.length === 0) return [];
-  const side = p.cut.some((c) => c.x1 > p.w) ? "right" : "left";
-  return [
-    {
-      kind: "past_page_edge",
-      page: n,
-      text: `slide ${n}: text runs off the slide's ${side} edge, where it is cut off`,
-    },
+  const sides = [
+    ...(p.cut.length === 0 ? [] : [p.cut.some((c) => c.x1 > p.w) ? "right" : "left"]),
+    ...(r.lines.some((l) => l.rect.top < -EDGE_SLACK && l.rect.bottom > 0) ? ["upper"] : []),
+    ...(r.lines.some((l) => l.rect.top < p.h && l.rect.bottom > p.h + EDGE_SLACK) ? ["lower"] : []),
   ];
+  return sides.map((side) => ({
+    kind: "past_page_edge",
+    page: n,
+    text: `slide ${n}: text runs off the slide's ${side} edge, where it is cut off`,
+  }));
 }
 
 /** Each note's `page` is the PDF page, for its image; its text names the slide by its number in the deck. */
