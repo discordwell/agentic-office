@@ -76,10 +76,11 @@ const spotted = (faults: readonly StillFault[], slideAt: (n: number) => Slide | 
 
 /** Whether a fault on the same words, or in the same places, reached as far in the deck as it was: a slide's number in a
  *  box too narrow for its two digits is broken there whatever it counts. Else neither is a sign where both faults are of
- *  pieces that stood then and stand now: of two tables under one heading, the fault of one is not the other's. */
+ *  pieces that stood then and stand now: of two tables under one heading, the fault of one is not the other's. One that
+ *  has no size, as an arrow's through a word, may have stood there by a hair, untold. */
 const stood = ({ fault: f, spot, inBoth }: Spotted, had: readonly Spotted[]): boolean => {
   const [words, reach, broken] = [new Set(wordsOf(f)), reachOf(f), brokenIn(f)];
-  const isOfOthers = (o: Spotted): boolean => inBoth && o.inBoth && piecesOf(o.fault) !== piecesOf(f);
+  const isOfOthers = (o: Spotted): boolean => (reach !== null || broken > 0) && inBoth && o.inBoth && piecesOf(o.fault) !== piecesOf(f);
   const isThere = (o: Spotted): boolean => spot?.length === o.spot?.length && broken <= brokenIn(o.fault) && spot?.every((v, i) => Math.abs(v - (o.spot?.[i] ?? 0)) < NEAR) === true;
   const same = (o: Spotted): boolean => (isOfOthers(o) ? broken > 0 && isThere(o) : wordsOf(o.fault).some((w) => words.has(w)) || isThere(o));
   return had.some((o) => same(o) && (reach === null || (reachOf(o.fault) ?? reach) + SEEN > reach));
