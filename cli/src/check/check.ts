@@ -95,6 +95,8 @@ interface Against {
   /** It is the file as the session's last turn left it; and the end of a turn named something in it. */
   readonly left?: boolean;
   readonly told?: boolean;
+  /** Not a byte of it differs. */
+  readonly same?: boolean;
 }
 
 /** A check's answer from the parts that came to an end. `stored`: what is said first, such as what --values stored. `why`: why parts of it did not come to an end, where that is not the time. */
@@ -111,6 +113,7 @@ export function answerOf(name: string, against: Against | null, kind: FileKind, 
   if (found.length > 0) return said(1, ...stored, `${file}, the worst first:`, ...findingLines(found), ...(against === null || against.own ? [] : [MAYBE_OTHERS]), ...late);
   if (late.length > 0) return said(1, ...stored, `${file}: nothing to mend found in what was checked.`, ...late);
   if (against?.left === true) return said(0, ...stored, `${file}: nothing to mend found in what changed since your last answer.${against.told === true ? " What was open then is not named again." : ""}`);
+  if (against?.same === true) return said(0, ...stored, `${file}: the two files are the same, so there is no change to check.`);
   return said(0, ...stored, `${file}: nothing to mend found.`);
 }
 
@@ -155,5 +158,5 @@ export async function aoCheck(file: string, { against, values }: CheckAsk, env: 
     done.push(d);
     told(d);
   }
-  return answerOf(p.name, olds.length === 0 ? null : { said: listed(olds.map((o) => o.said)), own: olds.every((o) => o.own === true), left: olds.some((o) => asTurnLeft(p, o.bytes, env)), told: wasTold(p, env) }, kind, done, stored, limit.seconds, noAnswerIn(limit) ?? (done.some((d) => stops(d.found)) ? "the file does not open as it should" : null));
+  return answerOf(p.name, olds.length === 0 ? null : { said: listed(olds.map((o) => o.said)), own: olds.every((o) => o.own === true), left: olds.some((o) => asTurnLeft(p, o.bytes, env)), told: wasTold(p, env), same: !values && olds.every((o) => Buffer.compare(bytes, o.bytes) === 0) }, kind, done, stored, limit.seconds, noAnswerIn(limit) ?? (done.some((d) => stops(d.found)) ? "the file does not open as it should" : null));
 }

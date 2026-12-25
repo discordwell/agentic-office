@@ -38,7 +38,7 @@ it("stores Excel's own value of each formula where nothing it reads changed", as
   expect(said).not.toMatch(/#DIV|#NAME/u);
   expect(said).toContain("Run ao check on it with --values, which works them out and stores them");
   expect(await ao(now, "--against", old, "--values")).toMatch(/^Stored the values of 5 formulas: .*C2 "" → 15.*C5 "" → 30/su);
-  expect(await ao(now, "--against", old)).toBe(`Kegs.xlsx against Kegs.xlsx: nothing to mend found.`);
+  expect(await ao(now, "--against", old)).toBe(`Kegs.xlsx against Kegs.xlsx: the two files are the same, so there is no change to check.`);
 });
 
 it("does not promise every value where there was no time to work them out", () => {

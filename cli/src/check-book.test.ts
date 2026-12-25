@@ -324,11 +324,11 @@ describe("ao check on a workbook against the workbook as it was", () => {
     ]);
   });
 
-  it("says nothing of a workbook saved as it was, and refuses to weigh it against another kind of file", async () => {
+  it("says of a workbook that no change reached that it is the same, and refuses to weigh it against another kind of file", async () => {
     const old = book(pots());
     const same = book(pots());
     copyFileSync(old, same);
-    expect(await ao("check", same, "--against", old)).toEqual({ exit: 0, text: "Glazes.xlsx against Glazes.xlsx: nothing to mend found." });
+    expect(await ao("check", same, "--against", old)).toEqual({ exit: 0, text: "Glazes.xlsx against Glazes.xlsx: the two files are the same, so there is no change to check." });
     expect((await ao("check", same, "--against", old.replace(/xlsx$/u, "csv"))).exit).toBe(2);
   });
 
