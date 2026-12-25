@@ -103,6 +103,8 @@ export function sideOf(p: PageLines, k: number, cell: readonly number[]): Side {
 /** The least room left before the next words, a rule or an edge, in ems. */
 const WORD = 0.3;
 const EDGE = 0.15;
+/** Left before words that stand alone beside a line, as a page's number does, in ems. */
+const ALONE = 1;
 
 /** Where the line `k` may start and end along its direction. `inTable`: a cell, whose column its neighbours end. */
 export function roomOf(
@@ -123,14 +125,17 @@ export function roomOf(
   const own = [a, ...peers];
   const min = Math.min(...own.map((p) => p.from));
   const max = Math.max(...own.map((p) => p.to), length(l.dir, paper) - min);
-  // Beside another column, a line runs as far as the lines of its own do.
+  // Beside another column, a line runs as far as the lines of its own do; beside words that stand alone, up to them.
   const column = own.filter((p) => p.from < a.to && p.to > a.from);
+  const nigh = peers.filter((p) => !over(p) && Math.abs(p.top - a.top) <= COLUMN * (a.bottom - a.top));
+  const starting = nigh.some((p) => Math.abs(p.from - next) <= em);
+  const ending = nigh.some((p) => Math.abs(p.to - last) <= em);
   const [ends, starts] = [
     column.filter((p) => p.to <= next).map((p) => p.to),
     column.filter((p) => p.from >= last).map((p) => p.from),
   ];
-  let to = Number.isFinite(next) ? (o.inTable ? next - WORD * em : Math.max(...ends)) : max;
-  let from = Number.isFinite(last) ? (o.inTable ? last + WORD * em : Math.min(...starts)) : min;
+  let to = Number.isFinite(next) ? (o.inTable ? next - WORD * em : Math.max(...ends, starting ? a.to : next - ALONE * em)) : max;
+  let from = Number.isFinite(last) ? (o.inTable ? last + WORD * em : Math.min(...starts, ending ? a.from : last + ALONE * em)) : min;
   for (const x of o.objects) {
     if (x.kind === "text" || x.kind === "form") continue;
     const p = along(x.rect, l.dir, paper);
