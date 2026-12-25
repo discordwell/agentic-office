@@ -36,7 +36,7 @@ export { holesIn, type Hole } from "./pdf-holes.ts";
 export { linesThrough, type Crossed } from "./pdf-lines-through.ts";
 export { marginsOf, newPages, type HeadSet, type Margin, type NewPage, type PageSet } from "./pdf-page-set.ts";
 export { sectionsOf, titled, type Entry, type Heading, type Numbers, type Sections } from "./pdf-sections.ts";
-export { answerOf, fieldBefore, fieldName, lettersOf, linksOf, pageName, pagesNow, type PdfRead } from "./pdf-things.ts";
+export { answerOf, fieldBefore, fieldName, fieldNames, lettersOf, linksOf, pageName, pagesNow, type PdfRead } from "./pdf-things.ts";
 export { wordAlone, wordChange, wordUntrue, wordUntrueAlone } from "./word.ts";
 export { breaks, headsShown, pairedParas, wordRead, type Head, type WordRead } from "./word-read.ts";
 export { isUnsigned, reworded, signedIn, signedKey, unnamed, unsigned, unsignedKey, type Signed } from "./signed.ts";

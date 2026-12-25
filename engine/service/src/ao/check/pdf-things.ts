@@ -54,6 +54,12 @@ export function answerOf(f: FieldModel): string {
 /** A field by the words printed beside it, else by its name. */
 export const fieldName = (f: FieldModel): string => f.label.text ?? f.tooltip ?? f.fullName;
 
+/** The same, but by its own name for a field whose label another has too, as the rows of a table may. */
+export function fieldNames(fields: readonly FieldModel[]): (f: FieldModel) => string {
+  const times = Map.groupBy(fields, fieldName);
+  return (f) => ((times.get(fieldName(f))?.length ?? 0) > 1 ? (f.tooltip ?? f.fullName) : fieldName(f));
+}
+
 /** The old file's field that one of `now` is: by its name, else by where its boxes stand, as a program that copies the pages into a new file may name them anew. */
 export function fieldBefore(was: PdfRead | null, now: PdfRead): (f: FieldModel) => FieldModel | undefined {
   const placeIn = ({ pages }: PdfModel) => (f: FieldModel): string =>

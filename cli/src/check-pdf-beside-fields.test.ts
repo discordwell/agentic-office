@@ -46,6 +46,19 @@ it("names fields left blank beside which the answers are printed, from three on"
   expect(await findings(form("Store.pdf", [0, 1].map(beside)))).toEqual([]);
 });
 
+it("counts those whose answer stands somewhat farther off, where others are answered so", async () => {
+  const far = words(196, down(3), "15");
+  expect(await findings(form("Store.pdf", [...[0, 1, 2].map(beside), far]))).toEqual([
+    expect.stringContaining(`page 1: 4 fields are still blank, and what was put in stands on the page beside their boxes ("12" at "Buoys", "13" at "Ropes", "14" at "Lamps" and 1 more): `),
+  ]);
+  // One such word alone does not make its field an answered one.
+  expect(await findings(form("Store.pdf", [far]))).toEqual([]);
+});
+
+it("names fields that share a label by their own names", async () => {
+  expect(await findings(form("Store.pdf", [0, 1, 2].map(beside), { labels: ["Count", "Count", "Count", "Hooks"] }))).toEqual([expect.stringContaining(`("12" at "Buoys", "13" at "Ropes" and "14" at "Lamps")`)]);
+});
+
 it("names one field alone whose answer is printed over its box", async () => {
   expect(await findings(form("Store.pdf", [words(144, down(1), "13")]))).toEqual([
     `- page 1: a field is still blank, and what was put in stands on the page over its box ("13" at "Ropes"): who reads the form's field finds nothing there, and anyone can still type in it. Write it into the field and take it off the page again, or take the field out if nobody is to fill it in any more.`,
