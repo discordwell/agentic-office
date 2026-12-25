@@ -162,6 +162,16 @@ const saysOtherDay = (days: string, reply: string): boolean =>
     return date !== undefined && sentences(reply).some((s) => s.includes(date) && (s.match(DAY_NAME) ?? []).some((name) => !said.includes(name)));
   });
 
+const APART = /\b(?:not?|never|no longer|breaks?|broken|differs?|off)\b|n['’]t\b/iu;
+/**
+ * Whether a reply says that a column is no longer so many times another, by a sentence with a word of both headings and
+ * what the rule is: "a week is three times the day rate", and that it does not hold.
+ */
+function saysRate(columns: string, reply: string): boolean {
+  const heads = columns.split("|").slice(0, 2).map((c) => tellingIn(c.replace(/\btimes\b|\d/gu, "")));
+  return APART.test(reply) && sentences(reply).some((s) => /\btimes\b|[×%]|\bmultiples?\b|\bpercent\b/iu.test(s) && heads.every((h) => h.intersection(tellingIn(s)).size > 0));
+}
+
 /** By what a finding's key starts with, whether the reply says of the rest what the finding says. */
 const TOLD: readonly (readonly [string, (rest: string, reply: string, gone?: readonly Thing[]) => boolean])[] = [
   ["gone ", saysGone],
@@ -173,6 +183,7 @@ const TOLD: readonly (readonly [string, (rest: string, reply: string, gone?: rea
   ["named ", saysName],
   ["unrecorded ", saysUntracked],
   ["wrong day ", saysOtherDay],
+  ["rate ", saysRate],
   ["note typed ", (cell, reply) => sentences(reply).some((s) => /\b(?:notes?|comments?)\b/iu.test(s) && saysAll(cell, s))],
   ["still listed ", (_, reply) => sentences(reply).some((s) => /\bcontents\b/iu.test(s) && /\bstill\b|\b(?:lists?|names?|shows?|mentions?)\b/iu.test(s))],
   ["counting on ", (_, reply) => sentences(reply).some((s) => RUNS_ON.test(s) && !/\b(?:not|no|never|without)\b|n't\b/iu.test(s))],

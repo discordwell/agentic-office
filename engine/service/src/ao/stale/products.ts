@@ -42,7 +42,7 @@ const unmade = (place: Place, at: number, column: number | null, [a, b, c]: Thre
     : [{ place, at, column, shows: z.text, was: words(a, b), now: words(x, y), makes: digitsLike(String(Math.round(made(x, y) * 100) / 100), z.text, by()) }];
 
 /** The one figure of a cell that gives nothing else but a word of what it counts. */
-function figureOf(cell: string | undefined): FigureIn | null {
+export function figureOf(cell: string | undefined): FigureIn | null {
   if (cell === undefined || !/^[^\p{L}]*\d[^\p{L}]*(?:\p{L}{1,4}\.?)?$/u.test(cell.trim())) return null;
   const [f, ...more] = figuresIn(cell);
   return f === undefined || more.length > 0 ? null : f;

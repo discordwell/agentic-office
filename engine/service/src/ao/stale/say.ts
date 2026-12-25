@@ -13,6 +13,7 @@ import { astrayIn, type Astray } from "./pointers.ts";
 import { outrankedIn, type Outranked } from "./ranked.ts";
 import { standingIn, type Left, type Standing } from "./standing.ts";
 import { wrongSumsIn, type Wrong } from "./printed-sums.ts";
+import { unkeptIn, type Unkept } from "./kept-relation.ts";
 import { unmadeIn, type Unmade } from "./products.ts";
 import { guidanceLeft, openIn, promptsLeft, standInsIn, toFillIn, type PromptLeft, type StandIn } from "./stand-ins.ts";
 import { atCell, labelIn, unsummedIn, type Unsummed } from "./sums.ts";
@@ -158,10 +159,40 @@ function leftUntrue({ place, column, shows, of: [x, y], by, makes, rows, figures
   return { key: `sum of two ${place.id} ${shows}`, at, seen: `"${shows}" ${was}`, fix: GIVEN, rank: 1, line: `"${shows}" in ${at} ${was}. ${GIVEN}.`, figures };
 }
 
+/** Rows of a table that one line names. */
+const ROWS = 3;
+
+/** An amount that still is what its row made before is as sure a fault as a sum. */
+const keyOf = ({ made, by, isAmount, isLeft, rows }: Unkept): string => `${isAmount && isLeft ? "sum of" : "rate"} ${made}|${by}|${rows.map((r) => r.id).join(" ")}`;
+
+function unkeptUntrue(unkept: Unkept): Untrue {
+  const { rows, had, made, by, isAmount, now, makes, shows, figures } = unkept;
+  const [named, more] = [rows.slice(0, ROWS), rows.length > ROWS ? [`${String(rows.length - ROWS)} more`] : []];
+  const isOne = new Set(named.map((r) => r.at)).size === 1 && rows.length > 1;
+  const at = isOne ? `${rows[0]?.at ?? ""}s (${listed([...named.map((r) => `"${snippet(r.text, 0, 0)}"`), ...more])})` : listed([...named.map((place) => where({ place, at: 0, text: "" })), ...more]);
+  const seen = `"${made}" was ${by} in all ${String(had)} rows that give them, and no longer is ${rows.length === 1 ? "here:" : `in ${String(rows.length)}: in the first,`} ${now} makes ${makes}, not ${shows}`;
+  const fix = isAmount ? GIVEN : `Work "${made}" out again there, or, if the figures were given so, leave them and name this in your reply`;
+  return { key: keyOf(unkept), at, seen, fix, rank: 1, line: `${capital(at)}: ${seen}. ${fix}.`, figures };
+}
+
 function madeUntrue({ place, at: from, column, shows, was, now, makes }: Unmade): Untrue {
   const at = where({ place, at: from, text: shows }, column);
   const seen = was === now ? `was ${was}, which makes ${makes}` : `was ${was}, and ${now} makes ${makes}`;
   return { key: `made ${place.id} ${column ?? from}`, at, seen: `"${shows}" ${seen}`, fix: GIVEN, rank: 1, line: `"${shows}" in ${at} ${seen}. ${GIVEN}.` };
+}
+
+/** Amounts that others no longer make, and what each row of a table kept: one row by its own figures, several as one. */
+function madeAnew(made: readonly Unmade[], unkept: readonly Unkept[]): Untrue[] {
+  const kept = (u: Unmade): Unkept | undefined => unkept.find((k) => k.isAmount && k.rows.some((r) => r.id === u.place.id));
+  const alone = unkept.filter((k) => k.rows.length === 1 && made.some((u) => kept(u) === k));
+  return [
+    ...unkept.filter((k) => !alone.includes(k)).map(unkeptUntrue),
+    ...made.flatMap((u): Untrue[] => {
+      const [said, k] = [madeUntrue(u), kept(u)];
+      if (k === undefined) return [said];
+      return alone.includes(k) ? [{ ...said, key: keyOf(k), agree: GIVEN, figures: k.figures }] : [];
+    }),
+  ];
 }
 
 const NAMED = 60;
@@ -376,8 +407,7 @@ export function untrueIn(
   });
   return [
     ...wrongWritten(before, after),
-    ...unmadeIn(before, after).map(madeUntrue),
-    ...(rows.before === before ? [] : unmadeIn(rows.before, rows.after).map(madeUntrue)),
+    ...madeAnew([...unmadeIn(before, after), ...(rows.before === before ? [] : unmadeIn(rows.before, rows.after))], unkeptIn(rows.before, rows.after)),
     ...unsummedIn(rows.before, rows.after).map(sumUntrue),
     ...unleftIn(rows.before, rows.after).map(leftUntrue),
     ...undrawnIn(before, after).map(undrawnUntrue),
