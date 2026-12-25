@@ -9,10 +9,11 @@ import { pageTree, resolve, type PageModel, type TextLine } from "../../core/pdf
 import type { Pairs } from "./pairs.ts";
 import { answersLeft } from "./pdf-answers-left.ts";
 import { filesLeft, ledTo, notesLeft } from "./pdf-notes-left.ts";
+import type { Lost } from "./pdf-taken-along.ts";
 import { shownOf, type PdfRead } from "./pdf-things.ts";
 import { cut, some, type Finding } from "./things.ts";
 
-/** Fewer letters and figures than this are a page number or a mark. */
+/** Fewer letters and figures than this are a page number or a mark; a door's code or a sum has fewer, but it went from under a black box. */
 const FEW = 6;
 /** What stands in place of words blacked out: "[REDACTED]", "XXXX", "███". */
 const MARK = /^[^\p{L}\p{N}]*(?:redacted|removed|withheld|deleted|geschwärzt|entfernt|caviardé|supprimé|censurado|(\p{L})\1{2,}|)[^\p{L}\p{N}]*$/iu;
@@ -49,7 +50,8 @@ function takenOut(line: TextLine, now: PageModel | undefined): string {
   const half = (rect.bottom - rect.top) / 2;
   const there = (now?.lines ?? []).filter((l) => Math.min(l.rect.bottom, rect.bottom) - Math.max(l.rect.top, rect.top) > half && l.rect.x0 < rect.x1 && rect.x0 < l.rect.x1);
   const left = wordsOf(shownOf(line));
-  for (const w of there.flatMap((l) => wordsOf(shownOf(l)))) {
+  // A black box touches the letters beside it: the "for" whose first one it covers stands there still.
+  for (const w of there.flatMap((l) => wordsOf(l.text))) {
     const k = left.indexOf(w);
     if (k >= 0) left.splice(k, 1);
     else if (!MARK.test(w)) return "";
@@ -68,15 +70,17 @@ interface Left {
 const each = (objects: readonly number[], one: (x: string) => string): string => (objects.length === 1 ? `\`${one(String(objects[0]))}\`` : `\`for x in (${objects.join(", ")}): ${one("x")}\``);
 
 /** What stood on the pages, and stands on none now, whose drawing the file still holds. */
-function drawingsLeft(was: PdfRead, now: PdfRead, pairs: Pairs<PageModel>, shown: Shown): Left {
+function drawingsLeft(was: PdfRead, now: PdfRead, pairs: Pairs<PageModel>, shown: Shown, lost: ReadonlyMap<PageModel, Lost>): Left {
   const gone = was.model.pages.map((p) => {
     // Nearly every line stands on its own page still: the other pages are asked for the rest alone.
     const own = pairs.to.get(p);
     const first = own === undefined ? "" : (shown.get(own) ?? "");
     const stands = (words: string): boolean => first.includes(words) || shown.values().some((t) => t.includes(words));
-    return p.lines.filter((l) => !stands(plain(shownOf(l)))).map((l) => takenOut(l, own)).filter((t) => t !== "");
+    const lines = p.lines.filter((l) => !stands(plain(shownOf(l)))).map((l) => takenOut(l, own)).filter((t) => t !== "");
+    const isBoxed = own !== undefined && (lost.get(own)?.taken ?? []).length > 0;
+    return isBoxed || plain(lines.join("")).length >= FEW ? lines : [];
   });
-  if (gone.every((lines) => plain(lines.join("")).length < FEW)) return { words: [], calls: [] };
+  if (gone.every((lines) => lines.length === 0)) return { words: [], calls: [] };
   const [olds, news] = [pagesOf(was.doc), pagesOf(now.doc)];
   const held = holderOf(now.doc.bytes);
   const [key, used] = [(d: Uint8Array): string => Buffer.from(d).toString("latin1"), new Set<string>()];
@@ -104,13 +108,14 @@ export interface LeftBehind {
   readonly told: ReadonlySet<string>;
 }
 
-export function leftBehind(was: PdfRead, now: PdfRead, pairs: Pairs<PageModel>): LeftBehind {
+/** `lost`: what each page of the new file lost against its old one. */
+export function leftBehind(was: PdfRead, now: PdfRead, pairs: Pairs<PageModel>, lost: ReadonlyMap<PageModel, Lost>): LeftBehind {
   if (now.doc.encryption !== null || was.doc.encryption !== null) return { findings: [], told: new Set() };
   const shown = new Map(now.model.pages.map((p) => [p, plain(p.lines.map(shownOf).join(""))]));
-  const [form, drawn] = [formLeft(was, now, shown), drawingsLeft(was, now, pairs, shown)];
+  const [form, drawn] = [formLeft(was, now, shown), drawingsLeft(was, now, pairs, shown, lost)];
   const [files, notes] = [filesLeft(was, now), notesLeft(was, now)];
   const words = [...form.words, ...notes.map((n) => n.words), ...drawn.words];
-  if (files.length === 0 && plain(words.join("")).length < FEW) return { findings: [], told: new Set() };
+  if (files.length === 0 && drawn.words.length === 0 && plain(words.join("")).length < FEW) return { findings: [], told: new Set() };
   const used = files.length + notes.length === 0 ? new Set<ObjRef>() : reachable(now.doc);
   const [ledFiles, ledNotes] = [ledTo(files, used), ledTo(notes, used)];
   const calls = [

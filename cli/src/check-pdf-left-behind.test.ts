@@ -48,4 +48,8 @@ it("names words blacked out on a page drawn anew, those alone, and not words tha
   expect(await both(line("Raised by Wendrell Uppark"), line("Raised by [REDACTED]"))).toEqual([one("Wendrell Uppark")]);
   expect(await both(line("Raised by Wendrell of Quay Row"), [...LOG, words(40, 100, "Raised by"), box(84, 91, 126, 103), words(130, 100, "of Quay Row")])).toEqual([one("Wendrell")]);
   expect(await both(line("Next sailing on 3 March"), line("Next sailing on 9 April"))).toEqual([]);
+  // A box that reaches over the first letters of the next word, and one over less than a name.
+  expect(await both(line("Raised by Wendrell of Quay Row"), [...LOG, words(40, 100, "Raised by"), words(130, 100, "of Quay Row"), box(84, 91, 133, 103)])).toEqual([one("Wendrell")]);
+  expect(await both(line("The key code is 4471 at the crane"), [...LOG, words(40, 100, "The key code is"), box(108, 91, 126, 103), words(129, 100, "at the crane")])).toEqual([one("4471")]);
+  expect(await both(line("Page 14"), line("Page"))).toEqual([]);
 });

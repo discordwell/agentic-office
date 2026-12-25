@@ -197,8 +197,8 @@ export function pdfChange(was: PdfRead, now: PdfRead, joined = false): Finding[]
   const formless = joined ? [] : unlisted(was, now, pairs.to);
   const flat = formless.length > 0 || flattened(was, now, pairs.to);
   const gone = goneFrom(flat ? { ...here, things: here.things.filter((t) => t.kind !== "form field") } : here, pdfHolding(now, names));
-  const left = leftBehind(was, now, pairs);
   const lost = new Map(joined ? [] : [...pairs.to].map(([o, n]) => [n, lostOn(o, n)] as const));
+  const left = leftBehind(was, now, pairs, lost);
   const missed = gone.filter((t) => !((t.kind === "note" || t.kind === "attachment") && left.told.has(t.words)));
   return [...formless, ...goneSaid(missed, joined), ...pastEdges(was, now, (p) => before.get(p)), ...left.findings, ...takenAlong(now, lost), ...withheldSaid(now, lost), ...layersShown(was, now, (p) => before.get(p)), ...(joined ? [] : archivalGone(was, now, pairs.to.size)), ...seen(was, now, (p) => before.get(p))];
 }
