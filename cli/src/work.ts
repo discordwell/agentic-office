@@ -7,9 +7,10 @@
 // (going.ts). No signal handler is installed: a handler waits for the event loop, which the kernel's work can hold for
 // minutes, while the default action ends the process at once, and each conversion ends with it.
 import { heard } from "@agentic-office/service/ao";
+import { self, type Ahead } from "./ahead.ts";
 import { runsAs } from "./check/apart.ts";
 import { namedBy, pathsIn } from "./cli.ts";
-import { aoCommand, saveWorker, self, WORKER_VAR } from "./going.ts";
+import { aoCommand, saveWorker, WORKER_VAR } from "./going.ts";
 import { limitOf } from "./limit.ts";
 import { endConversions } from "@agentic-office/host/soffice";
 import { aoServer, type AoServer } from "./mcp.ts";
@@ -21,13 +22,13 @@ const answer = (text: string, exit: number): void => {
   process.stdout.write(text, () => process.exit(exit));
 };
 
-/** Runs a command and ends the process with its answer. */
-export async function runCommand(given: readonly string[]): Promise<void> {
+/** Runs a command and ends the process with its answer. `check`: the process that waits to run the check it asks for. */
+export async function runCommand(given: readonly string[], check: Ahead | null = null): Promise<void> {
   const stands = standing(given, pathsIn(given), process.env);
   if (stands.k === "not") return answer(`${stands.said.text}\n`, stands.said.exit);
   const { args, after } = stands;
   process.on("exit", endConversions);
-  runsAs(self());
+  runsAs(self(), check);
   const limit = limitOf(process.env, 0);
   const worker = process.env[WORKER_VAR];
   try {

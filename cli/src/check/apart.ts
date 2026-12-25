@@ -1,9 +1,10 @@
 // ao check from the command line or ao mcp, in a process of its own: the engine's work holds a process's one thread, so
 // no timer of that process could end it. The check writes each part as it ends; at the call's limit it is stopped,
 // and the answer says what it found and which parts it did not come to.
-import { spawn } from "node:child_process";
+import { spawn, type ChildProcess } from "node:child_process";
 import { writeSync } from "node:fs";
 import { COPIES_VAR } from "@agentic-office/host/copy-folder";
+import type { Ahead } from "../ahead.ts";
 import { LIMIT_VAR, type Limit } from "../limit.ts";
 import type { Said } from "../verbs.ts";
 import { answerOf, checked, checkedByItself } from "./check.ts";
@@ -27,14 +28,34 @@ interface Ran {
   readonly done: readonly Done[];
 }
 
+/** This program as a command, once it runs as one: null in a process that only calls ao's functions. */
+let program: readonly string[] | null = null;
+/** The process of it that waits for the first check, where there is one. */
+let waiting: Ahead | null = null;
+export const runsAs = (command: readonly string[] | null, ahead: Ahead | null = null): void => {
+  program = command;
+  waiting = ahead;
+};
+
+/** A check's process: the one that waits for it, or a new one that runs `command`. */
+function started(command: readonly string[], args: readonly string[], env: NodeJS.ProcessEnv, own: Readonly<Record<string, string | undefined>>, limit: Limit): ChildProcess {
+  const lasts = (ms: number): string => String(Math.max(1, Math.ceil(ms / 1000)));
+  const ahead = waiting;
+  waiting = null;
+  const told = ahead?.runs({
+    args,
+    cwd: process.cwd(),
+    env: { ...Object.fromEntries(Object.entries(own).map(([name, value]) => [name, value ?? null])), [LIMIT_VAR]: lasts(limit.left() + ahead.age()) },
+  });
+  if (told != null) return told;
+  const [name = "", ...first] = command;
+  return spawn(name, [...first, ...args], { stdio: ["ignore", "pipe", "inherit", "pipe"], env: { ...env, ...own, [LIMIT_VAR]: lasts(limit.left()) } });
+}
+
 /** Runs `command` with a check's `args` until `limit`, or until it came to its first `most` parts. */
 async function ranApart(args: readonly string[], env: NodeJS.ProcessEnv, limit: Limit, command: readonly string[], most: number): Promise<Ran> {
-  const [program = "", ...first] = command;
   const copies = ownCopies();
-  const child = spawn(program, [...first, ...args], {
-    stdio: ["ignore", "pipe", "inherit", "pipe"],
-    env: { ...env, [CHECK_VAR]: apartFor(most), [COPIES_VAR]: copies.dir, [LIMIT_VAR]: String(Math.max(1, Math.ceil(limit.left() / 1000))) },
-  });
+  const child = started(command, args, env, { [CHECK_VAR]: apartFor(most), [COPIES_VAR]: copies.dir }, limit);
   copies.usedBy(child.pid);
   const [text, parts] = [child.stdout, child.stdio[PARTS_FD]].map((stream) => {
     const got: Buffer[] = [];
@@ -75,12 +96,6 @@ export async function checkApart(args: readonly string[], { file, against }: { r
   const kind = kindOf(file);
   return kind === null ? { exit: 2, text: `ao check: the check of ${file} was ended before it came to anything` } : answerOf(nameIn(file), against === null ? null : { said: nameIn(against), own: false }, kind, done, [], limit.seconds, why);
 }
-
-/** This program as a command, once it runs as one: null in a process that only calls ao's functions. */
-let program: readonly string[] | null = null;
-export const runsAs = (command: readonly string[] | null): void => {
-  program = command;
-};
 
 /** The parts of a check that came to an end, and the numbers of those that its process was ended before, or died before. */
 export interface Parts {

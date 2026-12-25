@@ -9,8 +9,8 @@
 // What names a going save, and gives its result to every command that waits on it, is its record (save-record.ts).
 import { spawn } from "node:child_process";
 import { closeSync, existsSync } from "node:fs";
-import { isSea } from "node:sea";
 import { doing, progress } from "@agentic-office/service/ao";
+import { self } from "./ahead.ts";
 import { checkApart } from "./check/apart.ts";
 import { CHECK_VAR } from "./check/parts.ts";
 import { checkIn, namedBy, opensIn, runAo } from "./cli.ts";
@@ -58,10 +58,6 @@ export const WAITS_FOR_SAVE: ReadonlySet<string> = new Set([
   "look",
   "close",
 ]);
-
-/** This program as a command: the single executable, or Node with its script. */
-export const self = (): string[] =>
-  isSea() ? [process.execPath] : [process.execPath, ...process.execArgv, process.argv[1] ?? ""];
 
 const said = (exit: Said["exit"], text: string): Said => ({ exit, text });
 
