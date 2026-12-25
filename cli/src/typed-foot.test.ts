@@ -64,7 +64,7 @@ async function told(foot: Foot, now: string[][], was: string[][], file = bothy(f
 describe("a page a session's line left with a typed page number alone", () => {
   it("is named by the save and by ao look, with the number, the session's line and how much to take back", async () => {
     const { file, saved, looked } = await told(NUMBER, pushed(NUMBER, 1), came(NUMBER));
-    const said = `holds only the typed page number "- 2 -", {${anchorOf(file, "- 2 -")}}, pushed off page 2 by this session's line {${anchorOf(file, NEW)}}: make room for 1 line more on page 2: less space between its paragraphs, or its text a little smaller.`;
+    const said = `holds only the typed page number "- 2 -", {${anchorOf(file, "- 2 -")}}, pushed off page 2 by this session's line {${anchorOf(file, NEW)}}: make room for 1 line more on page 2: a little off each gap between its paragraphs, so that none closes, or its text a little smaller.`;
     expect(saved).toEqual([`As LibreOffice lays the pages out, page 3 ${said}`]);
     expect(looked).toEqual([`page 3: it ${said}`]);
   });

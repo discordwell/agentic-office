@@ -133,7 +133,7 @@ function moves(p: Pushed, own: readonly BodyLine[], mine: readonly string[]): st
   const empty = own.findLast((l) => l.words === "" && l.row === undefined && l.breaks !== true);
   const most = plural(p.count, "line");
   const ways = [
-    `make room for ${most} more on page ${p.page - 1}: less space between its paragraphs, or its text a little smaller`,
+    `make room for ${most} more on page ${p.page - 1}: a little off each gap between its paragraphs, so that none closes, or its text a little smaller`,
     ...(empty === undefined ? [] : [`take out the empty line {${empty.anchor}} there`]),
     ...takesSpace(own),
   ];
