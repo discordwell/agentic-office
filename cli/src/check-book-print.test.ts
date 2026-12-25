@@ -280,6 +280,18 @@ it("says to repeat the names of the rows of a new sheet that no page holds at a 
   expect(await findings(edited(wide(), "xl/workbook.xml", "</sheets>", `</sheets>${names}`))).toEqual([]);
 });
 
+it("takes days for the names of rows as it does words, and plain numbers for none", async () => {
+  const months = (look: { readonly s?: "date" }): string => {
+    const s = new XSheet("Outings");
+    s.line(1, 1, Array.from({ length: 24 }, (_, k) => ({ v: k === 0 ? "Month" : `Stage ${k}` })));
+    s.cols.push({ min: 1, max: 24, width: 14 });
+    for (let r = 2; r < 14; r++) s.line(r, 1, [{ v: 46_000 + r * 31, ...look }, ...Array.from({ length: 23 }, (_, k) => ({ v: r * k + 3 }))]);
+    return byScript(s);
+  };
+  expect(await findings(months({ s: "date" }))).toEqual([expect.stringMatching(/^- sheet "Outings": it prints \d pages across, and only the first shows what its rows are, column A\. Repeat that column /u)]);
+  expect(await findings(months({}))).toEqual([]);
+});
+
 it("holds a table that is turned for its names to one page down, where it took one before", async () => {
   const held =
     'Repeat that column at the left of each page, turn it to landscape and set it to one page tall (openpyxl: print_title_cols = "A:A", page_setup.orientation = "landscape", sheet_properties.pageSetUpPr.fitToPage = True, page_setup.fitToWidth = 0, page_setup.fitToHeight = 1).';

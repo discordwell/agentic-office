@@ -4,8 +4,9 @@
 import type { Finding } from "@agentic-office/service/ao/check";
 import { printEstimate, type PrintEstimate } from "@agentic-office/service/core/printing";
 import { isFilled } from "@agentic-office/service/core/regions";
-import { fitsPages, type SheetModel } from "@agentic-office/service/core/sml";
+import { fitsPages, formatKind, type CellModel, type SheetModel, type WorkbookModel } from "@agentic-office/service/core/sml";
 import { columnLetters } from "@agentic-office/types";
+import { codeOf } from "./book-columns.ts";
 import { cureOf, READS } from "./book-cure.ts";
 import { across, both, type Laid } from "./book-laid.ts";
 import { listed } from "./book-places.ts";
@@ -15,11 +16,17 @@ const LEAST = 3;
 /** Rows that would need more than a page if they were this much taller go on to a second one in some program, as each gives a row of wrapped text a height of its own. */
 const TALLER = 1.1;
 
-/** The rows that go on past column `first`, and how many of them the columns up to `keys` name in words. */
-function rowsPast({ cells }: SheetModel, first: number, keys: number): { readonly all: number; readonly named: number } {
+/** Whether a cell says in words or by a day what its row is. */
+const names = (model: WorkbookModel, c: CellModel): boolean => {
+  const { kind } = c.cached ?? c.input;
+  return kind === "text" || (kind === "number" && formatKind(codeOf(model, c)) === "date");
+};
+
+/** The rows that go on past column `first`, and how many of them the columns up to `keys` name. */
+function rowsPast(model: WorkbookModel, { cells }: SheetModel, first: number, keys: number): { readonly all: number; readonly named: number } {
   const rows = cells.rowNumbers().map((r) => cells.row(r).filter(isFilled));
   const past = rows.filter((row) => row.some((c) => c.at.col > first));
-  const named = past.filter((row) => row.some((c) => c.at.col <= keys && (c.cached ?? c.input).kind === "text"));
+  const named = past.filter((row) => row.some((c) => c.at.col <= keys && names(model, c)));
   return { all: past.length, named: named.length };
 }
 
@@ -27,7 +34,7 @@ export function rowNamesFinding(l: Laid): Finding[] {
   const { model, sheet, office } = l;
   if (sheet.print.titleCols !== null || !both(l, (e) => e.bare.wide > 1 && e.across.length > 1)) return [];
   const keys = Math.max(1, sheet.frozen?.cols ?? 0);
-  const { all, named } = rowsPast(sheet, office.across[0]?.last ?? 1, keys);
+  const { all, named } = rowsPast(model, sheet, office.across[0]?.last ?? 1, keys);
   if (named < LEAST || named * 2 < all || cureOf(model, sheet) !== null) return [];
   const repeated = (landscape: boolean, page: SheetModel["print"]["page"] = sheet.print.page, size = 1): PrintEstimate =>
     printEstimate(model, { ...sheet, paper: { ...sheet.paper, scale: (sheet.paper.scale ?? 100) * size }, print: { ...sheet.print, landscape, page, titleCols: { first: 1, last: keys } } });
