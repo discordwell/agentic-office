@@ -119,6 +119,12 @@ fi
 only=--check
 [ -z "$active" ] || only=--saving
 [ -z "$again" ] || only=--again
+# A large document is checked in a process of its own, which ao starts at once where it is told of one (cli/src/ahead.ts).
+large=$(printf '%s\n' "$changed" | while IFS= read -r file; do
+  case $file in '') continue ;; *.docx) least=+260 ;; *) least=+80 ;; esac
+  find "$file" -size $least 2> /dev/null
+done | head -n 1)
+[ -z "$large" ] || export AO_LARGE=yes
 out=$(printf '%s' "$input" | AO_FETCH=no sh "${0%/*}/../skills/office/scripts/ao" pending --session "$session" $only 2> /dev/null)
 case $? in
   0) over ;;
