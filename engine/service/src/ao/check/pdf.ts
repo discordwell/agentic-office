@@ -16,6 +16,8 @@ import { overprinted } from "./pdf-overprint.ts";
 import { pastEdges } from "./pdf-past-edge.ts";
 import { facesOf, type Faces } from "./pdf-put-in.ts";
 import { pageName, pagesNow, pdfHolding, wordsOn, type PdfRead } from "./pdf-things.ts";
+import { lostOn, takenAlong } from "./pdf-taken-along.ts";
+import { withheldSaid } from "./pdf-withheld-said.ts";
 import { cut, goneFrom, goneSaid, some, type Finding } from "./things.ts";
 
 /** The file read for the check, or why it does not open. `beside`: the other file of the check, read before, whose pages that draw the same are not read again. */
@@ -196,8 +198,9 @@ export function pdfChange(was: PdfRead, now: PdfRead, joined = false): Finding[]
   const flat = formless.length > 0 || flattened(was, now, pairs.to);
   const gone = goneFrom(flat ? { ...here, things: here.things.filter((t) => t.kind !== "form field") } : here, pdfHolding(now, names));
   const left = leftBehind(was, now, pairs);
+  const lost = new Map(joined ? [] : [...pairs.to].map(([o, n]) => [n, lostOn(o, n)] as const));
   const missed = gone.filter((t) => !((t.kind === "note" || t.kind === "attachment") && left.told.has(t.words)));
-  return [...formless, ...goneSaid(missed, joined), ...pastEdges(was, now, (p) => before.get(p)), ...left.findings, ...layersShown(was, now, (p) => before.get(p)), ...(joined ? [] : archivalGone(was, now, pairs.to.size)), ...seen(was, now, (p) => before.get(p))];
+  return [...formless, ...goneSaid(missed, joined), ...pastEdges(was, now, (p) => before.get(p)), ...left.findings, ...takenAlong(now, lost), ...withheldSaid(now, lost), ...layersShown(was, now, (p) => before.get(p)), ...(joined ? [] : archivalGone(was, now, pairs.to.size)), ...seen(was, now, (p) => before.get(p))];
 }
 
 export const pdfAlone = (now: PdfRead): Finding[] => seen(null, now, () => undefined);

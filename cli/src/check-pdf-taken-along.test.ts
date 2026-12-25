@@ -1,0 +1,69 @@
+// ao check on a PDF whose words were taken out from under its black boxes: words beside a box that went with them, and
+// words of theirs that the file still says elsewhere, in a bookmark or on another page.
+import { afterEach, expect, it } from "vitest";
+import { runAo } from "./cli.ts";
+import { drawnPdf, words } from "./testing/drawn-pdf.ts";
+import { removeCopies, written } from "./testing/files.ts";
+import { appended, lastBody } from "./testing/pdf-bytes.ts";
+
+afterEach(removeCopies);
+
+/** A black box from `x`, `wide` points wide, over a line whose baseline is `down` points from the page's top. */
+const box = (x: number, down: number, wide: number): string => `q 0 g ${x} ${792 - down - 4} ${wide} 14 re f Q`;
+const line = (down: number, text: string, x = 72): string => words(x, down, text);
+const NAME = "Nela Toskin";
+/** The lines of a page that nobody touches. */
+const REST = [100, 172, 190, 208, 226].map((down, k) => line(down, `${["At ten the boat left the quay", "The tide was falling", "No other boat was near", "The lamp was lit at dusk", "The rope held"][k] ?? ""} with two on board.`));
+const OVER = "The mate saw a light to the north and told";
+const AFTER = "of it at once.";
+/** A page whose third line has a name under a box and words after it, and a line close over it. */
+const page = ({ name = "", over = OVER, after = AFTER, shift = 0 }: { readonly name?: string; readonly over?: string; readonly after?: string; readonly shift?: number }): string[] => [
+  ...REST,
+  ...(over === "" ? [] : [line(130, over)]),
+  ...(name === "" ? [] : [line(142, name, 74)]),
+  ...(after === "" ? [] : [line(142, after, 140 - shift)]),
+  box(72, 142, 62),
+];
+/** A file of these pages with a bookmark of this title to its first page. */
+function marked(title: string, ...pages: readonly string[][]): Uint8Array {
+  const bytes = drawnPdf(pages);
+  const n = Number(/\/Size (\d+)/u.exec(Buffer.from(bytes).toString("latin1"))?.[1]);
+  const catalog = lastBody(bytes, 1).replace(/>>$/u, `/Outlines ${n} 0 R >>`);
+  return appended(bytes, [[1, catalog], [n, `<< /Type /Outlines /First ${n + 1} 0 R /Last ${n + 1} 0 R /Count 1 >>`], [n + 1, `<< /Title (${title}) /Parent ${n} 0 R /A << /S /GoTo /D [3 0 R /Fit] >> >>`]]);
+}
+async function findings(was: Uint8Array, now: Uint8Array): Promise<string[]> {
+  const { text } = await runAo(["check", written("Log.pdf", now), "--against", written("Was.pdf", was)], { PATH: "" });
+  return text.split("\n").filter((l) => l.startsWith("- "));
+}
+const OLD = drawnPdf([page({ name: NAME })]);
+
+it("names words beside a black box that went with those under it, and what takes out these alone", async () => {
+  expect(await findings(OLD, drawnPdf([page({ over: "" })]))).toEqual([
+    `- page 1: "The mate saw a light to the north and told" is gone with the words under the black box beside it: nothing covers it, and the page is blank there now. Take the words under the boxes out of the file as it was again, by rectangles that touch no word beside them (PyMuPDF takes out each letter that a rectangle touches: make each a third of a line lower at its top and higher at its foot, and no wider than the words).`,
+  ]);
+  expect(await findings(OLD, drawnPdf([page({ over: "The mate saw a light", after: "at once." })]))).toEqual([
+    expect.stringMatching(/^- page 1: "to the north and told" and "of it" are gone with the words under the black boxes beside them: nothing covers them,/u),
+  ]);
+});
+
+it("says nothing where the words under the box alone went, though the rest of the line moved up to it", async () => {
+  expect(await findings(OLD, drawnPdf([page({})]))).toEqual([]);
+  expect(await findings(OLD, drawnPdf([page({ shift: 4 })]))).toEqual([]);
+});
+
+it("says nothing of words that a new box covers, or of a line taken out while the words under the box stay", async () => {
+  const bars = [...page({ over: "" }), box(72, 130, 200)];
+  expect(await findings(OLD, drawnPdf([bars]))).toEqual([]);
+  expect((await findings(OLD, drawnPdf([page({ name: NAME, over: "" })]))).join("\n")).not.toContain("beside");
+});
+
+it("names a name taken out from under a box that a bookmark or another page still says", async () => {
+  const other = [...REST, line(300, `${NAME} signed the log.`)];
+  const was = marked(`Statement of ${NAME}`, page({ name: NAME }), other);
+  expect(await findings(was, marked(`Statement of ${NAME}`, page({}), other))).toEqual([
+    `- page 1: "${NAME}" was taken out from under the black box there, and still stands in the bookmark "Statement of ${NAME}" and on page 2, where everybody reads it. Take it out there too (PyMuPDF: \`toc = doc.get_toc(False)\`, change the title, \`doc.set_toc(toc)\`), or say in your reply that it stands there.`,
+  ]);
+  expect(await findings(was, marked("Statement of the first witness", page({}), other))).toEqual([expect.stringMatching(/still stands on page 2, where everybody reads it\. Take it out there too, or say in your reply that it stands there\.$/u)]);
+  const clean = marked("Statement of the first witness", page({}), REST);
+  expect((await findings(was, clean)).filter((l) => l.includes(`"${NAME}" was`))).toEqual([]);
+});
