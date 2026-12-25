@@ -10,7 +10,9 @@ const YEARS = "(?:19|20)\\d\\d[a-z]?(?:, (?:19|20)\\d\\d[a-z]?)*(?:, pp?\\. ?[\\
 const WORK = `${NAMES},? ${YEARS}`;
 const WORKS = `\\((${WORK}(?:; ${WORK})*)\\)`;
 const CITED = new RegExp(WORKS, "gu");
-const BEHIND = new RegExp(`\\b(?:[Aa]s in|[Aa]ccording to|[Bb]y) ${WORKS}`, "gu");
+/** Of what "in" is said that needs a work's name behind it: not of "took part in (Hale, 2019)". */
+const OF_WORKS = "[Aa]s|[Rr]eported|[Dd]escribed|[Ss]hown|[Gg]iven|[Ff]ound|[Ss]een|[Pp]resented|[Dd]iscussed|[Oo]utlined|[Pp]ublished|[Uu]sed|[Rr]anges?|[Vv]alues?|[Dd]ata|[Tt]hose|[Mm]ethods?";
+const BEHIND = new RegExp(`\\b(?:(?:${OF_WORKS}) in|[Aa]ccording to|[Bb]y) ${WORKS}`, "gu");
 /** Works in brackets from which on a paper cites by author and year. */
 const CITES = 3;
 const NAMED = 3;

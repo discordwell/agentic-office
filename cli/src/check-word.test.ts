@@ -116,6 +116,8 @@ describe("ao check on a Word file against the file as it was", () => {
     expect(await findings(paper("(Torrand, 2011)", "(Marrack, 2019; Fennock &amp; Hale, 2017)", "(Brinsop et al., 2020, p. 4)"), old)).toEqual([
       '- the text: "as in (Marrack, 2019; Fennock & Hale, 2017)" and "by (Brinsop et al., 2020, p. 4)": the sentence needs the names there, and they stand in brackets. Write "as in Marrack (2019) and Fennock and Hale (2017)" and "by Brinsop et al. (2020, p. 4)".',
     ]);
+    const range = (cited: string): string => wordFile("Reeds.docx", OPENING + [`Rates reported in ${cited} differ.`, `Range in ${cited}: 4 to 9.`, `Many who took part in (Orr, 2015) rowed.`, `Locks silt up slowly (Torrand, 2011).`].map((t) => para(t)).join(""));
+    expect(await findings(range("(Marrack, 2019)"), range("[2]"))).toEqual([expect.stringMatching(/"reported in \(Marrack, 2019\)" and "Range in \(Marrack, 2019\)": .*Write "reported in Marrack \(2019\)" and "Range in Marrack \(2019\)"\.$/u)]);
     expect(await findings(paper("(Torrand, 2011; Orr, 2015)", "Marrack (2019) and Fennock and Hale (2017)", "Brinsop et al. (2020)"), old)).toEqual([]);
   });
 
