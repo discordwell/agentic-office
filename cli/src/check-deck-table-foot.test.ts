@@ -24,6 +24,14 @@ describe("ao check on a table's foot", () => {
     expect(await checkLines(low)).toEqual([]);
   });
 
+  it("names a table that runs into its neighbour now though another under the same heading did before", async () => {
+    const slide = (note: number): GSlide => ({ layout: "Title Only", pieces: [titleOf("Fares"), { kind: "table", name: "Fares table", box: box(1, 2, 9, 1.5), rows: FARES }, boxOf("Note", note, "The fares hold until October.")] });
+    const [was, now] = [smallDeck("Ferry", [slide(3.2), slide(4.2)]), smallDeck("Ferry", [slide(3.2), slide(3.2)])];
+    expect(await checkLines(was)).toEqual([expect.stringContaining("slide 1")]);
+    expect(await checkLines(now, was)).toEqual([expect.stringMatching(/^- slide 2, .*runs over the table 3 × 2 "Ticket Price"/u)]);
+    expect(await checkLines(was, was)).toEqual([]);
+  });
+
   it("does not hold a table to the foot of the place it stands under", async () => {
     const under = (y: number): Uint8Array =>
       smallDeck("Ferry", [{ layout, pieces: [{ kind: "shape", name: "Title 1", ph: { type: "ctrTitle", idx: 0 }, body: { paras: [{ runs: [{ text: "Fares" }] }] } }, { kind: "table", name: "Fares table", ph: { type: "obj", idx: 1 }, box: box(1.67, y, 10, 1.2), rows: FARES }] }]);

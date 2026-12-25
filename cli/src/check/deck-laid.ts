@@ -62,33 +62,39 @@ function spotOf(f: StillFault, s: Slide | null): readonly number[] | null {
   return pieces.length < of.length || (of.length < 2 && brokenIn(f) === 0) ? null : pieces.flatMap((b) => [b.x, b.y, b.w, b.h]).toSorted((a, b) => a - b);
 }
 
-/** A fault with the place of its pieces. */
+/** The one or two pieces that a fault is of, by their anchors. */
+const piecesOf = (f: StillFault): string => pairOf(f.key)?.of ?? ownOf(f);
+
+/** A fault with the place of its pieces, and whether each of them stands in the other deck too. */
 interface Spotted {
   readonly fault: StillFault;
   readonly spot: readonly number[] | null;
+  readonly inBoth: boolean;
 }
-const spotted = (faults: readonly StillFault[], slideAt: (n: number) => Slide | null): Spotted[] =>
-  faults.map((fault) => ({ fault, spot: spotOf(fault, slideAt(Number(/^slide (\d+)/u.exec(fault.at)?.[1] ?? 0))) }));
+const spotted = (faults: readonly StillFault[], slideAt: (n: number) => Slide | null, other: ReadonlySet<string>): Spotted[] =>
+  faults.map((fault) => ({ fault, spot: spotOf(fault, slideAt(Number(/^slide (\d+)/u.exec(fault.at)?.[1] ?? 0))), inBoth: piecesOf(fault).split(" ").every((a) => other.has(a)) }));
 
 /** Whether a fault on the same words, or in the same places, reached as far in the deck as it was: a slide's number in a
- *  box too narrow for its two digits is broken there whatever it counts. */
-const stood = ({ fault: f, spot }: Spotted, had: readonly Spotted[]): boolean => {
+ *  box too narrow for its two digits is broken there whatever it counts. Else neither is a sign where both faults are of
+ *  pieces that stood then and stand now: of two tables under one heading, the fault of one is not the other's. */
+const stood = ({ fault: f, spot, inBoth }: Spotted, had: readonly Spotted[]): boolean => {
   const [words, reach, broken] = [new Set(wordsOf(f)), reachOf(f), brokenIn(f)];
+  const isOfOthers = (o: Spotted): boolean => inBoth && o.inBoth && piecesOf(o.fault) !== piecesOf(f);
   const isThere = (o: Spotted): boolean => spot?.length === o.spot?.length && broken <= brokenIn(o.fault) && spot?.every((v, i) => Math.abs(v - (o.spot?.[i] ?? 0)) < NEAR) === true;
-  const same = (o: Spotted): boolean => wordsOf(o.fault).some((w) => words.has(w)) || isThere(o);
+  const same = (o: Spotted): boolean => (isOfOthers(o) ? broken > 0 && isThere(o) : wordsOf(o.fault).some((w) => words.has(w)) || isThere(o));
   return had.some((o) => same(o) && (reach === null || (reachOf(o.fault) ?? reach) + SEEN > reach));
 };
 const shows = (f: StillFault): boolean => !ELSEWHERE.test(f.key) && (reachOf(f) ?? SEEN) >= SEEN;
 
 const NOTHING = { slides: [], files: {}, quiet: {} } as const;
 
-/** A laid-out deck's slides as they are drawn, by anchor and by number; none of a file whose model does not read. */
-function drawnSlides({ base, drawn }: Layout): { readonly by: (anchor: string) => Slide | null; readonly at: (n: number) => Slide | null } {
-  const by = drawn === undefined ? () => null : slidesOf(drawn, base.slides.map((s) => s.anchor));
-  return { by, at: (n) => by(base.slides.find((s) => s.number === n)?.anchor ?? "") };
-}
-
 type SlideBy = (anchor: string) => Slide | null;
+
+/** A laid-out deck's slides as they are drawn, by anchor and by number, and all their pieces; none of a file whose model does not read. */
+function drawnSlides({ base, drawn }: Layout): { readonly by: SlideBy; readonly at: (n: number) => Slide | null; readonly pieces: () => ReadonlySet<string> } {
+  const by = drawn === undefined ? () => null : slidesOf(drawn, base.slides.map((s) => s.anchor));
+  return { by, at: (n) => by(base.slides.find((s) => s.number === n)?.anchor ?? ""), pieces: () => new Set(base.slides.flatMap((s) => [...(by(s.anchor)?.at.keys() ?? [])])) };
+}
 
 /** The faults of a laid-out deck that `before` had not, as a save hands them over, less what its slides were meant to show. */
 function leftIn(p: Paths, before: DeckBase, { base, drawn }: Layout, slideAt: SlideBy, wasAt: SlideBy = () => null): StillFault[] {
@@ -115,8 +121,8 @@ export async function deckLaid(old: Uint8Array | null, bytes: Uint8Array, env: N
     const slides = drawnSlides(shown);
     const before = was === null ? null : drawnSlides(was);
     const left = leftIn(p, was?.base ?? { ...now, ...NOTHING }, shown, slides.by, before?.by);
-    const had = was === null || before === null || left.length === 0 ? [] : spotted(leftIn(pathsOf(join(dir, "alone.pptx")), { ...was.base, ...NOTHING }, was, before.by), before.at);
-    const anew = spotted(left, slides.at).filter((f) => !stood(f, had)).map((f) => f.fault);
+    const had = was === null || before === null || left.length === 0 ? [] : spotted(leftIn(pathsOf(join(dir, "alone.pptx")), { ...was.base, ...NOTHING }, was, before.by), before.at, slides.pieces());
+    const anew = spotted(left, slides.at, had.length === 0 ? new Set() : (before?.pieces() ?? new Set())).filter((f) => !stood(f, had)).map((f) => f.fault);
     const faults = shown.drawn === undefined ? anew : toldOnce(shown.drawn, slides.at, anew);
     return { was: was?.base ?? null, now, faults, drawn: { was: was?.drawn ?? null, now: shown.drawn ?? null } };
   } finally {
