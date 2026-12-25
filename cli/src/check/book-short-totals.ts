@@ -129,7 +129,7 @@ function finding(of: readonly Short[]): Finding[] {
   }];
 }
 
-/** Those of a workbook by itself, a cell once. A list may well begin with a line that is no part of its total. */
+/** Those of a workbook by itself, a cell once. */
 const alone = (model: WorkbookModel): Short[] => [...fewerThanBeside(model), ...fewerThanList(model)].filter((t) => leavesFigures(t.on, t.takes, t.rows));
 
 /**
@@ -141,7 +141,9 @@ export function shortSums({ was, now }: BookLook): Finding[] {
   const maps = new Map([...sheets].map(([old, sheet]) => [old, once(() => rowsNow(old, sheet).now)] as const));
   const rowIn = (old: SheetModel, row: number): number | undefined => maps.get(old)?.().get(row);
   const before = was === null ? [] : fewerThanBefore(was.model, now.model, sheets, rowIn).filter((t) => leavesFigures(t.on, t.takes, t.rows));
-  const found = alone(now.model).filter((t) => was !== null || t.why !== "begins");
+  // A list may well begin with lines that are no part of its total. A sum begun too late, beside a file as it was, leaves out one.
+  const late = (t: Short): boolean => was !== null && leftOut(t).top === leftOut(t).bottom;
+  const found = alone(now.model).filter((t) => t.why !== "begins" || late(t));
   if (before.length + found.length === 0) return [];
   const had = was === null || found.length === 0 ? [] : alone(was.model);
   const stuck = was === null ? new Set<CellModel>() : stuckCells(was, now);

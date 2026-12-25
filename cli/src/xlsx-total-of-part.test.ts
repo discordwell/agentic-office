@@ -53,6 +53,19 @@ const remarks = async (lines: string): Promise<string[]> =>
   (await saved(lines)).filter((l) => /unlike|covers|leaves out/u.test(l));
 
 describe("a total of the rows right above it", () => {
+  it("is right where a row it takes is what two lines above differ by, or come to multiplied, and not where one is a share of a line", async () => {
+    const barn = (third: string): string => `1 | Barn | June
+2 | Bales in hand | 400
+3 | Bales left | 380
+4 | Moved | ${third}
+5 | Twine | 200
+6 | Fuel | 90
+7 | Total | =SUM(B4:B6)
+`;
+    for (const right of ["=B2-B3", "=B2*B3", "=ROUND(B3-B2, 2)"]) expect(await remarks(barn(right))).toEqual([]);
+    for (const short of ["20", "=B2*0.1", "=(B2+B3)*0.1"]) expect(await remarks(barn(short))).toEqual(["- a total leaves out rows above it: Sheet1!B7 covers B4:B6, not B2:B6"]);
+  });
+
   it("is right where they part a line higher up, whose share each is given", async () => {
     const rows = `1 | Reply | Count | Share
 2 | Answered | 40

@@ -58,17 +58,21 @@ describe("ao check on totals that leave out a row of their list", () => {
   });
 
   it("says nothing of one that begins at a line which already holds what the rows above it come to", async () => {
-    const ending = (carried: number): string => {
+    const ending = (carried: number, ...slips: readonly (readonly [string, number])[]): string => {
       const s = new XSheet("Baling");
-      const lines: readonly (readonly [string, number])[] = [["Written down", 412], ["Slip in adding", 18], ["Added up again", carried], ["Counted twice", -35]];
+      const lines = [["Written down", 412], ...slips, ["Added up again", carried], ["Counted twice", -35]] as const;
+      const last = lines.length + 1;
       s.line(1, 1, [{ v: "From the slip to the barn" }, { v: "Tonnes" }]);
       for (const [k, [name, tonnes]] of lines.entries()) s.line(k + 2, 1, [{ v: name }, { v: tonnes }]);
-      s.line(6, 1, [{ v: "In the barn" }, { f: "SUM(B4:B5)", v: carried - 35 }]);
+      s.line(last + 1, 1, [{ v: "In the barn" }, { f: `SUM(B${last - 1}:B${last})`, v: carried - 35 }]);
       return bookFile("Baling.xlsx", [s]);
     };
     const old = book(5, sums(2, 6));
-    expect(await totals(ending(430), old)).toEqual([]);
-    expect(await totals(ending(425), old)).toEqual([expect.stringContaining("leaves out rows 2 to 3, where the list begins")]);
+    expect(await totals(ending(430, ["Slip in adding", 18]), old)).toEqual([]);
+    expect(await totals(ending(412), old)).toEqual([]);
+    expect(await totals(ending(425), old)).toEqual([expect.stringContaining("leaves out row 2, where the list begins")]);
+    // More lines than one before the first it takes are how it was come to, or what it was reckoned with.
+    expect(await totals(ending(425, ["Slip in adding", 18]), old)).toEqual([]);
   });
 
   it("names one that takes fewer rows than the other totals of its row, of a file with no old one", async () => {
@@ -130,12 +134,10 @@ describe("ao check on totals that leave out a row of their list", () => {
       ...([["Lost in drying", { f: "B3-B2", v: -20 }], ["Gained in the rain", { f: "B4-B3", v: 70 }], ["Carried on", { f: "SUM(B5:B7)", v: 12 }]] as const),
     );
     expect(await totals(moved, old)).toEqual([]);
-    const paid = (wages: XCell): string =>
-      sheet(["Hours", { v: 40 }], ["Pay an hour", { v: 25 }], ["Wages", wages], ["Twine", { v: 200 }], ["Fuel", { v: 90 }], ["All", { f: "SUM(B4:B6)", v: 1290 }]);
-    expect(await totals(paid({ f: "B2*B3", v: 1000 }), old)).toEqual([]);
-    expect(await totals(paid({ v: 1000 }), old)).toHaveLength(1);
-    const fee = sheet(["Barn", { v: 500 }], ["Shed", { v: 320 }], ["Fee on the barn", { f: "B2*0.1", v: 50 }], ["Twine", { v: 200 }], ["Fuel", { v: 90 }], ["All", { f: "SUM(B4:B6)", v: 340 }]);
-    expect(await totals(fee, old)).toHaveLength(1);
+    const barn = (next: string, cell: XCell): string =>
+      sheet(["Barn", { v: 500 }], [next, cell], ["Twine", { v: 200 }], ["Fuel", { v: 90 }], ["All", { f: "SUM(B3:B5)", v: 340 }]);
+    expect(await totals(barn("Rise since June", { f: "B2-450", v: 50 }), old)).toEqual([]);
+    expect(await totals(barn("Fee on the barn", { f: "B2*0.1", v: 50 }), old)).toEqual([expect.stringContaining("leaves out row 2, where the list begins")]);
   });
 
   it("leaves a row the change put in to the line that names such rows", async () => {
