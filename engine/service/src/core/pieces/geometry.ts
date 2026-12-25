@@ -15,6 +15,7 @@ import { halfEmpty, smallType } from "./look.ts";
 import { titleBreak } from "./title-lines.ts";
 import { hasText } from "./members.ts";
 import { bodyWays } from "./body-ways.ts";
+import { insideOf } from "./inside.ts";
 import { footUnder, pastPlace } from "./past-place.ts";
 import { sparseBox } from "./sparse.ts";
 import { smallShrink } from "./shrink.ts";
@@ -209,11 +210,10 @@ export function slideGeometry(
   for (const o of fit.overlaps) {
     const front = out.get(key(o.front));
     const other = anchorOf(o.back);
-    const a = byPath.get(key(o.front))?.extent;
-    const b = byPath.get(key(o.back))?.extent;
-    const i = a == null || b == null ? null : intersect(a, b);
-    if (front === undefined || other === null || i === null) continue;
-    front.flags.push({ flag: "overlaps", other, w: i.w, h: i.h, covers: o.covers });
+    const [a, b] = [byPath.get(key(o.front)), byPath.get(key(o.back))];
+    const i = a?.extent == null || b?.extent == null ? null : intersect(a.extent, b.extent);
+    if (front === undefined || other === null || a === undefined || b === undefined || i === null) continue;
+    front.flags.push({ flag: "overlaps", other, w: i.w, h: i.h, covers: o.covers, ...insideOf(a, b) });
     if (front.fit !== null)
       front.fit = {
         ...front.fit,

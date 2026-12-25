@@ -15,6 +15,8 @@ export interface Overlap {
   readonly key: string;
   readonly text: string;
   readonly line: number;
+  /** How far the two reach into one another, in inches, by which the fault is worse or not, where its text's move is longer. */
+  readonly reach?: number | null;
 }
 
 const PIECE = /^ *(\{([a-z0-9]+)\} .*?) · x ([\d.-]+) y ([\d.-]+) w ([\d.-]+) h ([\d.-]+)/u;
@@ -25,7 +27,7 @@ const overKey = (fact: string): string =>
   fact.replace(/^words \d+\.\d\d in above /u, "words over ").split(/ \(|, /u)[0] ?? fact;
 
 const IN_FRONT =
-  /^ *⚑ (in front of .*\{([a-z0-9]+)\}, overlapping it by ([\d.]+) × ([\d.]+) in.*)$/u;
+  /^ *⚑ (in front of .*\{([a-z0-9]+)\}, overlapping it by ([\d.]+) × ([\d.]+) in(?:, covering its text)?)(?:, ([\d.]+) in inside its (top|bottom|left|right) edge)?(.*)$/u;
 
 /** The move a fault's words name to clear it, in inches; null when they name none. */
 export const reachOf = (text: string): number | null => {
@@ -93,24 +95,39 @@ function ontoPanel(front: Box, panel: Box): Move | null {
   return y === 0 ? { side: x < 0 ? "left" : "right", by: Math.abs(x) } : { side: y < 0 ? "up" : "down", by: Math.abs(y) };
 }
 
-/** What clears an overlap of w × h inches of two pieces: the front one's least move, or the other's where that is laid. */
-function clears(front: Placed | undefined, other: Placed | undefined, isPanel: (p: Placed) => boolean, w: string, h: string): string {
+/** How far two pieces overlap, in inches, and the front one's way to clear the other where the slide's file names it. */
+interface Shared {
+  readonly w: number;
+  readonly h: number;
+  readonly way: Move | null;
+}
+
+/** The way a front piece goes across an edge of the one behind it, and the way that one goes instead. */
+const ACROSS = { top: "up", bottom: "down", left: "left", right: "right" } as const;
+const BACK = { up: "down", down: "up", left: "right", right: "left" } as const;
+
+/** What clears an overlap of two pieces: the front one's least move, or the other's where that is laid. */
+function clears(front: Placed | undefined, other: Placed | undefined, isPanel: (p: Placed) => boolean, shared: Shared): string {
   if (front === undefined || other === undefined) return "";
   const [a, b] = [LAID.has(front.name), LAID.has(other.name)];
   const tall = a && other.tooTall ? other : b && front.tooTall ? front : null;
   if (tall !== null) return `; the ⚑ on {${tall.anchor}}'s foot says what clears it`;
   if (a && b) return "";
-  if (a) return `; moving {${other.anchor}} ${said(moveOf(other.box, front.box, w, h))} clears it`;
-  const [off, onto] = [moveOf(front.box, other.box, w, h), isPanel(other) ? ontoPanel(front.box, other.box) : null];
+  if (a) return `; moving {${other.anchor}} ${said(moveOf(other.box, front.box, shared, shared.way === null ? null : { ...shared.way, side: BACK[shared.way.side] }))} clears it`;
+  const [off, onto] = [moveOf(front.box, other.box, shared, shared.way), isPanel(other) ? ontoPanel(front.box, other.box) : null];
   return onto !== null && onto.by < off.by ? `; moving it ${said(onto)} sets it whole on {${other.anchor}}` : `; moving it ${said(off)} clears it`;
 }
 
-/** The least move of the front piece that clears an overlap of w × h inches. */
-function moveOf(front: Box, other: Box, w: string, h: string): Move {
-  const [up, down] = waysOut([front.y, front.h], [other.y, other.h], Number(h));
-  const [left, right] = waysOut([front.x, front.w], [other.x, other.w], Number(w));
+/**
+ * The least move of a piece that clears an overlap, by the boxes; `way`, where the slide's file names one, unless the
+ * boxes go as far that way: it counts the words of a tall box, and the rows a table has under its frame.
+ */
+function moveOf(front: Box, other: Box, { w, h }: Shared, way: Move | null): Move {
+  const [up, down] = waysOut([front.y, front.h], [other.y, other.h], h);
+  const [left, right] = waysOut([front.x, front.w], [other.x, other.w], w);
   const ways: readonly Move[] = [{ side: "up", by: up }, { side: "down", by: down }, { side: "left", by: left }, { side: "right", by: right }];
-  return ways.reduce((best, x) => (x.by < best.by - 0.001 ? x : best));
+  const least = ways.reduce((best, x) => (x.by < best.by - 0.001 ? x : best));
+  return way === null || (least.side === way.side && least.by >= way.by) ? least : way;
 }
 
 /** Whether the piece whose line is at `i` holds no words: a panel, or a picture with its alt text. */
@@ -154,15 +171,18 @@ export function overlapsIn(text: string): Overlap[] {
     }
     const f = IN_FRONT.exec(l);
     if (f === null || piece === null) continue;
-    const [, said = "", other = "", w = "", h = ""] = f;
-    const move = clears(placed.get(piece.anchor), placed.get(other), isPanel, w, h);
+    const [, said = "", other = "", w = "", h = "", by, edge, more = ""] = f;
+    const way = by === undefined ? null : { side: ACROSS[edge as keyof typeof ACROSS], by: Number(by) };
+    const [a, b, shared] = [placed.get(piece.anchor), placed.get(other), { w: Number(w), h: Number(h), way: null }];
+    const move = clears(a, b, isPanel, { ...shared, way });
     const hides = said.includes("covering its text") && isBare(lines, piece.at);
     const behind = hides ? `${move === "" ? ";" : ", or"} its line moved above {${other}}'s draws it behind` : "";
     out.push({
       piece: piece.head,
       key: `${piece.anchor}>${other}`,
-      text: `${said}${move}${behind}`,
+      text: `${said}${more}${move}${behind}`,
       line: i + 1,
+      ...(way === null ? {} : { reach: reachOf(clears(a, b, isPanel, shared)) }),
     });
   }
   return out;

@@ -195,7 +195,7 @@ function ownOf(text: string): Found[] {
 const faultsIn = (text: string): Found[] => [
   ...ownOf(text),
   ...arrowFaults(text),
-  ...[...overlapsIn(text), ...lineMoreIn(text)].map((f) => ({ ...f, size: reachOf(f.text) })),
+  ...[...overlapsIn(text), ...lineMoreIn(text)].map(({ reach, ...f }) => ({ ...f, size: reach === undefined ? reachOf(f.text) : reach })),
 ];
 
 /** Each fault of a laid-out deck, by key, with its size. */

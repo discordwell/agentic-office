@@ -24,6 +24,25 @@ describe("ao check on a table's foot", () => {
     expect(await checkLines(low)).toEqual([]);
   });
 
+  describe("with a line of words in a tall box over its last rows", () => {
+    const note = (y: number): GSlide["pieces"][number] => ({ ...boxOf("Note", y, "The fares hold until October."), box: box(1, y, 7, 1.2) });
+    const deck = (y: number, frame: number): Uint8Array => {
+      const made = smallDeck("Ferry", [{ layout: "Title Only", pieces: [titleOf("Fares"), { kind: "table", name: "Fares table", box: box(1, 2, 9, 1.5), rows: FARES }, note(y)] }]);
+      return frame === 1.5 ? made : partsRewritten(made, (d) => d.slides.map((s) => s.part), (xml) => xml.replace(`cy="${1.5 * 914_400}"`, `cy="${frame * 914_400}"`));
+    };
+
+    it.each([
+      ["whose frame ends with its rows", 1.5],
+      ["whose frame ends above the rows a script put under it", 0.7],
+    ])("names the place that sets all of the words under a table %s", async (_, frame) => {
+      const [line = "", ...rest] = await checkLines(deck(2.8, frame));
+      expect(rest).toEqual([]);
+      const to = Number(/it runs over the table 3 × 2 .*\. Set its top at ([\d.]+) in, not 2\.80 in/u.exec(line)?.[1]);
+      expect(to, line).toBeGreaterThan(3.4);
+      expect(await checkLines(deck(to, frame))).toEqual([]);
+    });
+  });
+
   it("names a table that runs into its neighbour now though another under the same heading did before", async () => {
     const slide = (note: number): GSlide => ({ layout: "Title Only", pieces: [titleOf("Fares"), { kind: "table", name: "Fares table", box: box(1, 2, 9, 1.5), rows: FARES }, boxOf("Note", note, "The fares hold until October.")] });
     const [was, now] = [smallDeck("Ferry", [slide(3.2), slide(4.2)]), smallDeck("Ferry", [slide(3.2), slide(3.2)])];

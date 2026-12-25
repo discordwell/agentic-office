@@ -127,13 +127,17 @@ export type DeckFlag =
       readonly by: Emu | null;
       readonly why: "near_edge" | "approximate";
     }
-  /** covers: this piece is in front, opaque, over the other's text. */
+  /**
+   * covers: this piece is in front, opaque, over the other's text. inside: which edge of the other it clears soonest and
+   * how far it has to go, where one of the two stands within the other and the length they share is less than that.
+   */
   | {
       readonly flag: "overlaps";
       readonly other: AnchorId;
       readonly w: Emu;
       readonly h: Emu;
       readonly covers: boolean;
+      readonly inside?: { readonly side: "left" | "right" | "top" | "bottom"; readonly by: Emu } | undefined;
     }
   | {
       readonly flag: "off_slide";
@@ -197,6 +201,7 @@ export const DeckFlagSchema: Schema<DeckFlag> = z.union([
       w: EmuSchema,
       h: EmuSchema,
       covers: z.boolean(),
+      inside: opt(z.strictObject({ side: z.enum(["left", "right", "top", "bottom"]), by: EmuSchema })),
     }),
     z.strictObject({
       flag: z.literal("off_slide"),

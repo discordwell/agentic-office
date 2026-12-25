@@ -156,7 +156,8 @@ export function flagText(
       const other = others.get(f.other);
       const name = other === undefined ? "a piece" : shortLabel(other);
       const covers = f.covers ? ", covering its text" : "";
-      return `⚑ in front of ${name} {${f.other}}, overlapping it by ${inch(f.w)} × ${inch(f.h)} in${covers}`;
+      const inside = f.inside === undefined ? "" : `, ${inch(f.inside.by)} in inside its ${f.inside.side} edge`;
+      return `⚑ in front of ${name} {${f.other}}, overlapping it by ${inch(f.w)} × ${inch(f.h)} in${covers}${inside}`;
     }
     case "off_slide":
       return f.wholly
