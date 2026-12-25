@@ -1,6 +1,6 @@
 // The marks of Markdown, the codes of a program and the values it wrote out for itself that stand as words in a Word file:
 // a line a kind, with the words that show it. What the old file showed is its owner's.
-import { cut, markupIn, type Finding, type Markup, type MarkupKind } from "@agentic-office/service/ao/check";
+import { cut, isOwnMark, markupIn, type Finding, type Markup, type MarkupKind } from "@agentic-office/service/ao/check";
 import type { WordLook } from "./parts.ts";
 
 const NAMED = 3;
@@ -9,6 +9,7 @@ export const MENDS: Readonly<Record<MarkupKind, string>> = {
   markdown: "Give the words the look the marks mean, bold, a heading, a table or a link, and take the marks out",
   codes: 'Write what each stands for, a new line for \\n, "&" for &amp;',
   values: "Write what a reader would, the items of a list without its brackets and quotes, a day as a date",
+  midnights: "Write each day as a reader would, without that time",
   empty: "Write the value there, or leave the cell empty",
   emptied: "Take them out",
   style: "Give the line that style or look, and take the mark out",
@@ -18,6 +19,7 @@ export const LEFT: Readonly<Record<MarkupKind, string>> = {
   markdown: "Markdown's marks",
   codes: "a program's codes",
   values: "values as a program writes them",
+  midnights: "midnights that a program puts behind days",
   empty: "a program's word for no value",
   emptied: "marks for bold words that are gone",
   style: "marks of ao's for a line's style or look",
@@ -33,10 +35,7 @@ export function namedMarkup(all: readonly Markup[]): string {
 
 export function markupFindings(at: WordLook): Finding[] {
   const was = at.was === null ? [] : markupIn(at.was);
-  const had = new Set(was.map((m) => m.words));
-  // A template's own line of such a mark goes on with other words.
-  const isOwn = (m: Markup): boolean => had.has(m.words) || (m.kind === "style" && was.some((x) => x.kind === "style"));
-  const now = markupIn(at.now).filter((m) => !isOwn(m));
+  const now = markupIn(at.now).filter((m) => !isOwnMark(m, was));
   return [...Map.groupBy(now, (m) => m.kind)].map(([kind, all]) => ({
     key: `markup ${kind}`,
     at: "the text",

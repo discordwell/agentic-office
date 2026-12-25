@@ -39,6 +39,15 @@ it("names a program's codes, the values it wrote out for itself, and its word fo
   ]);
 });
 
+it("names days written with the midnight a program gives them, and none in a log that tells other times or goes on with them", async () => {
+  const log = file("Moored 2026-05-04 00:00:00", "Cast off 2026-05-06 00:00:00");
+  expect(await findings(log)).toEqual([
+    '- the text: midnights that a program puts behind days stand in the words: "2026-05-04 00:00:00", "2026-05-06 00:00:00". Write each day as a reader would, without that time.',
+  ]);
+  expect(await findings(file("Moored 2026-05-04 00:00:00", "Cast off 2026-05-06 17:20:00"))).toEqual([]);
+  expect(await findings(file("Moored 2026-05-04 00:00:00", "Cast off 2026-05-06 00:00:00", "Moored 2026-05-09 00:00:00"), log)).toEqual([]);
+});
+
 it("says nothing of a writer's own marks, a path, or a text about them", async () => {
   expect(await findings(file("Depth 2.4 m** at low tide", "** Read at noon.", "#1 berth is free", "The file is in D:\\boats\\new\\notes.", "Fees [see part 3] (in euro)", "Its __main__ stays as it is."))).toEqual([]);
   expect(await findings(wordFile("Berths.docx", cells("Allergies", "None")))).toEqual([]);

@@ -1,8 +1,9 @@
 // What a script's source leaves in a text: Markdown's marks, "**Bring a rope**" or "## Fees", the codes of a program,
 // "Pier A\nPier B" or "Larch &amp; Lowe", the way a program writes a value out for itself, "['Larch', 'Lowe']" or
-// "datetime.date(2026, 1, 5)", and its word for no value, "nan", in a cell. "None" and "**" beside a figure are a
-// writer's own. So does the mark ao's own text of a Word file starts a line with, "[Title] The year" (word-markup.ts).
-export type MarkupKind = "markdown" | "codes" | "values" | "empty" | "emptied" | "style";
+// "datetime.date(2026, 1, 5)", the midnight it gives a day that has no time, "2026-01-05 00:00:00", and its word for no
+// value, "nan", in a cell. "None" and "**" beside a figure are a writer's own. So does the mark ao's own text of a Word
+// file starts a line with, "[Title] The year" (word-markup.ts).
+export type MarkupKind = "markdown" | "codes" | "values" | "midnights" | "empty" | "emptied" | "style";
 export interface Markup {
   readonly kind: MarkupKind;
   /** The words that show it. */
@@ -39,6 +40,8 @@ const VALUES = [
   /\b(?:datetime\.(?:datetime|date|time|timedelta)\((?=[-\d]|\w+=)|(?:Timestamp|Timedelta|Decimal|UUID)\((?=')|np\.\w+\(|array\((?=\[))[^()]*\)/gu,
   /<(?:class '[^'<>]+'|[\w.]+ object at 0x[\da-f]+)>/giu,
 ];
+const MIDNIGHT = /(?<![\d-])\d{4}-\d{2}-\d{2}[ T]00:00:00(?:\.0+)?(?![\d:])/gu;
+const OTHER_TIME = /(?<![\d-])\d{4}-\d{2}-\d{2}[ T](?!00:00:00)\d{2}:\d{2}:\d{2}/u;
 const NO_VALUE = /^(?:nan|NaN|NaT|undefined|null)$/u;
 /** A path, whose parts begin with a backslash. */
 const PATH = /\p{L}:\\|\\\\/u;
@@ -50,6 +53,14 @@ const shown = (text: string, all: readonly RegExp[]): string[] => all.flatMap((r
 /** Whether a text is about such marks: it means those it shows. */
 export const aboutMarkup = (text: string): boolean => ABOUT.test(text);
 
+/** The marks of a file's texts; where one tells another time, a midnight among them is a time too. */
+export const lessTimes = <M extends Markup>(marks: readonly M[], texts: readonly string[]): readonly M[] =>
+  marks.some((m) => m.kind === "midnights") && texts.some((t) => OTHER_TIME.test(t)) ? marks.filter((m) => m.kind !== "midnights") : marks;
+
+/** Whether a mark is the old file's own, by the marks that it had: the same words, or one of a kind that its owner goes on with in other words, a template's line or a day of an export. */
+export const isOwnMark = (m: Markup, had: readonly Markup[]): boolean =>
+  had.some((h) => h.words === m.words || (h.kind === m.kind && (m.kind === "style" || m.kind === "midnights")));
+
 /** Every such mark of one text; `cell`: the text is all that a cell holds. */
 export function markupOf(text: string, cell: boolean): Markup[] {
   const of = (kind: MarkupKind, words: readonly string[]): Markup[] => words.map((w) => ({ kind, words: w }));
@@ -58,6 +69,7 @@ export function markupOf(text: string, cell: boolean): Markup[] {
     ...of("emptied", STARRED.test(text) ? [] : shown(text, [EMPTIED])),
     ...of("codes", PATH.test(text) ? [] : shown(text, CODES)),
     ...of("values", shown(text, VALUES)),
+    ...of("midnights", shown(text, [MIDNIGHT])),
     ...of("empty", cell && NO_VALUE.test(text) ? [text] : []),
   ];
 }

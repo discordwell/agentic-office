@@ -31,3 +31,15 @@ it("names the lists, days, codes and words for no value that a program left in c
   expect(await check(left("Python notes"))).toEqual([]);
   expect(await check(clean())).toEqual([]);
 });
+
+it("names days written with the midnight a program gives them, and none in a sheet that tells other times as well", async () => {
+  const days = (...at: readonly string[]): string => book(at.map((t, k) => [k + 1, t] as const));
+  const check = async (now: string, ...old: string[]): Promise<string[]> =>
+    (await runAo(["check", now, ...old.flatMap((o) => ["--against", o])], { PATH: "" })).text.split("\n").filter((l) => l.startsWith("- ") && l.includes("midnight"));
+  const fired = days("2026-05-04 00:00:00", "2026-05-11 00:00:00", "2026-05-18T00:00:00");
+  expect(await check(fired)).toEqual([
+    '- sheet "Kilns", C2 to C4: 3 cells show midnights that a program puts behind days: "2026-05-04 00:00:00", "2026-05-11 00:00:00", "2026-05-18T00:00:00". Write each as a date (openpyxl: a datetime.date, not a string), in the number format of a day.',
+  ]);
+  expect(await check(days("2026-05-04 00:00:00", "2026-05-25 00:00:00"), fired)).toEqual([]);
+  expect(await check(days("2026-05-04 00:00:00", "2026-05-11 14:30:00"))).toEqual([]);
+});

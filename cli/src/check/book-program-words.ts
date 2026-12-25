@@ -1,11 +1,11 @@
 // Cells of a workbook that show how a program writes a value and not how a person does: "['Larch', 'Lowe']", "nan",
 // "datetime.date(2026, 1, 5)", "Pier A\\nPier B". One line a workbook. A sheet about such code means it, and so does a cell
 // in a face for code; what the old file showed anywhere is its owner's.
-import { aboutMarkup, listed, markupOf, type Finding, type Markup } from "@agentic-office/service/ao/check";
+import { aboutMarkup, lessTimes, listed, markupOf, type Finding, type Markup } from "@agentic-office/service/ao/check";
 import type { CellModel, SheetModel, WorkbookModel } from "@agentic-office/service/core/sml";
 import { blocksOf, numeric } from "./book-columns.ts";
 import { cellsOn } from "./book-places.ts";
-import type { BookLook } from "./parts.ts";
+import { once, type BookLook } from "./parts.ts";
 import { LEFT, MENDS, namedMarkup } from "./word-markup.ts";
 
 /** Figures in a column that make a "None" among them no answer of a person's. */
@@ -29,22 +29,24 @@ function amongFigures(model: WorkbookModel, sheet: SheetModel, { at }: CellModel
 }
 
 const NONE = "None";
-interface Place {
+interface Place extends Markup {
   readonly cell: CellModel;
-  readonly marks: readonly Markup[];
 }
+/** A day is no text in a sheet. */
+const DAY = "Write each as a date (openpyxl: a datetime.date, not a string), in the number format of a day";
 
-function placesOn(model: WorkbookModel, sheet: SheetModel, had: ReadonlySet<string>): Place[] {
+function placesOn(model: WorkbookModel, sheet: SheetModel, had: ReadonlySet<string>): readonly Place[] {
   const cells = cellsOf(sheet);
   if (aboutMarkup(sheet.name) || cells.some((c) => aboutMarkup(typed(c) ?? ""))) return [];
   const block = blocksOf(sheet);
-  return cells.flatMap((cell): Place[] => {
+  const places = cells.flatMap((cell): Place[] => {
     const text = typed(cell)?.trim() ?? "";
     if (text === "" || had.has(text) || CODE_FACE.test(model.styles.classOf(cell.xf)?.font.name ?? "")) return [];
     const none = text === NONE && amongFigures(model, sheet, cell, block(cell.at.row));
     const marks: readonly Markup[] = none ? [{ kind: "empty", words: text }] : markupOf(text, true);
-    return marks.length === 0 ? [] : [{ cell, marks }];
+    return marks.map((m) => ({ ...m, cell }));
   });
+  return lessTimes(places, cells.map((c) => typed(c) ?? ""));
 }
 
 /** The cells that show a program's own way to write, but those the old file showed so. */
@@ -52,20 +54,22 @@ export function programWords({ was, now }: BookLook): Finding[] {
   // A "None" of the old file's is a person's answer or a program's by the cells around it.
   const had = new Set((was?.model.sheets ?? []).flatMap((s) => cellsOf(s).map((c) => typed(c)?.trim() ?? "")).filter((t) => t !== NONE));
   if (was?.model.sheets.some((s) => placesOn(was.model, s, had).some((p) => typed(p.cell)?.trim() === NONE)) === true) had.add(NONE);
+  // An export whose days all stand so goes on with them.
+  const hadDays = once(() => [...had].some((t) => markupOf(t, true).some((m) => m.kind === "midnights")));
   const on = now.model.sheets.flatMap((sheet) => {
-    const places = placesOn(now.model, sheet, had);
-    return places.length === 0 ? [] : [{ sheet, places }];
+    const marks = placesOn(now.model, sheet, had).filter((p) => p.kind !== "midnights" || !hadDays());
+    return marks.length === 0 ? [] : [{ sheet, marks, cells: [...new Set(marks.map((p) => p.cell.at))] }];
   });
-  const all = on.flatMap((s) => s.places);
-  if (all.length === 0) return [];
-  const marks = all.flatMap((p) => p.marks);
+  const marks = on.flatMap((s) => s.marks);
+  if (marks.length === 0) return [];
+  const cells = on.reduce((n, s) => n + s.cells.length, 0);
   const kinds = [...new Set(marks.map((m) => m.kind))];
-  const more = on.slice(NAMED).reduce((n, s) => n + s.places.length, 0);
+  const more = on.slice(NAMED).reduce((n, s) => n + s.cells.length, 0);
   return [{
     key: "program words",
-    at: `${on.slice(0, NAMED).map((s) => cellsOn(s.sheet.name, s.places.map((p) => p.cell.at))).join(", ")}${more > 0 ? ` and ${more} more on other sheets` : ""}`,
-    seen: `${all.length === 1 ? "a cell shows" : `${all.length} cells show`} ${listed(kinds.map((k) => LEFT[k]))}: ${namedMarkup(marks)}`,
-    fix: kinds.map((k) => MENDS[k]).join(". "),
+    at: `${on.slice(0, NAMED).map((s) => cellsOn(s.sheet.name, s.cells)).join(", ")}${more > 0 ? ` and ${more} more on other sheets` : ""}`,
+    seen: `${cells === 1 ? "a cell shows" : `${cells} cells show`} ${listed(kinds.map((k) => LEFT[k]))}: ${namedMarkup(marks)}`,
+    fix: kinds.map((k) => (k === "midnights" ? DAY : MENDS[k])).join(". "),
     rank: 1,
   }];
 }

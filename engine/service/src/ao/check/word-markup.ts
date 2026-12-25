@@ -1,7 +1,7 @@
 // The marks a script's source leaves in the words of a Word file (markup-in.ts). A text that is about such marks, or sets
 // them as code, means them.
 import type { OpenDocument } from "@agentic-office/contracts";
-import { aboutMarkup, markupOf, type Markup } from "./markup-in.ts";
+import { aboutMarkup, lessTimes, markupOf, type Markup } from "./markup-in.ts";
 import { allLooks } from "../../folder/docx/parse/index.ts";
 import { wordRead, type TextPara, type WordRead } from "./word-read.ts";
 
@@ -31,8 +31,8 @@ function lineMarks({ view, paras }: WordRead): Markup[] {
 }
 
 /** Every such mark of the text, in reading order; none in a text about them. */
-export function markupIn(doc: OpenDocument): Markup[] {
+export function markupIn(doc: OpenDocument): readonly Markup[] {
   const read = wordRead(doc);
   const { paras } = read;
-  return paras.some((p) => aboutMarkup(p.said)) ? [] : [...lineMarks(read), ...paras.flatMap((p) => (isCode(p) ? [] : markupOf(p.said, p.cell)))];
+  return paras.some((p) => aboutMarkup(p.said)) ? [] : lessTimes([...lineMarks(read), ...paras.flatMap((p) => (isCode(p) ? [] : markupOf(p.said, p.cell)))], paras.map((p) => p.said));
 }
