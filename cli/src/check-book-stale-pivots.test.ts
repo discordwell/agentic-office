@@ -23,11 +23,11 @@ const cells = (r: number, values: readonly (string | number)[]): string =>
 /** The crates of each plot, as the pivot table draws them for the first lines. */
 const DRAWN: readonly (readonly [string, string | number])[] = [["Plot", "Sum of Crates"], ["River strip", 88], ["Upper field", 69], ["Walled plot", 17], ["Grand Total", 174]];
 
-/** Sheet "Harvest" with a line a crop, and on "By plot" a pivot table that adds up the crates of Harvest!A1:D`last`. */
-const harvest = (lines: readonly Line[], { last = 6, onOpen = false, drawn = DRAWN } = {}): BookSpec => ({
+/** Sheet "Harvest" with a line a crop, and on "By plot" a pivot table that adds up the crates of Harvest!A1:D`last`, drawn from row `top` on. */
+const harvest = (lines: readonly Line[], { last = 6, onOpen = false, drawn = DRAWN, top = 3 } = {}): BookSpec => ({
   sheets: [
     { name: "Harvest", body: sheetData(cells(1, ["Plot", "Crop", "Crates", "Remark"]), ...lines.map((l, k) => cells(k + 2, l))) },
-    { name: "By plot", body: sheetData(...drawn.map((l, k) => cells(k + 3, l))), rels: [{ id: "rIdP", type: "pivotTable", target: "../pivotTables/pivotTable1.xml" }] },
+    { name: "By plot", body: sheetData(...drawn.map((l, k) => cells(k + top, l))), rels: [{ id: "rIdP", type: "pivotTable", target: "../pivotTables/pivotTable1.xml" }] },
   ],
   bookRels: [{ id: "rIdCache", type: "pivotCacheDefinition", target: "pivotCache/pivotCacheDefinition1.xml" }],
   parts: {
@@ -64,12 +64,26 @@ it("names a pivot table that shows the totals of before once a line it counts ch
 it("asks for the lines written on under its source too, also where Excel is to refresh it", async () => {
   const grown: readonly Line[] = [...LINES, ["Orchard", "Leeks", 23, ""], ["Orchard", "Beets", 31, ""]];
   expect(await pivotLines(harvest(grown))).toEqual([
-    `${AT}it shows what it showed before, and 2 lines of its source are new or changed: Excel draws it anew only when it is refreshed; its source is still Harvest!A1:D6, and its lines are A1:D8 now. Set its source to A1:D8 and let Excel refresh it as it opens the file (openpyxl: ${PIVOT}; p.cache.cacheSource.worksheetSource.ref = "A1:D8"; p.cache.refreshOnLoad = True), and say in your reply that it shows the old figures until then.`,
+    `${AT}it shows what it showed before, and 2 lines of its source are new or changed: Excel draws it anew only when it is refreshed; its source is still Harvest!A1:D6, and its lines are A1:D8 now. Let Excel refresh it as it opens the file and set its source to A1:D8 (openpyxl: ${PIVOT}; p.cache.refreshOnLoad = True; p.cache.cacheSource.worksheetSource.ref = "A1:D8"), and say in your reply that it shows the old figures until then.`,
   ]);
   expect(await pivotLines(harvest(grown, { onOpen: true }))).toEqual([
-    `${AT}its source is still Harvest!A1:D6, and its lines are A1:D8 now, so that a refresh leaves lines out. Set its source to A1:D8 (openpyxl: ${PIVOT}; p.cache.cacheSource.worksheetSource.ref = "A1:D8").`,
+    `${AT}its source is still Harvest!A1:D6, and its lines are A1:D8 now, so that a refresh counts others. Set its source to A1:D8 (openpyxl: ${PIVOT}; p.cache.cacheSource.worksheetSource.ref = "A1:D8").`,
   ]);
   expect(await pivotLines(harvest(grown, { last: 8, onOpen: true }))).toEqual([]);
+});
+
+it("names a pivot table whose cells moved and whose place did not", async () => {
+  expect(await pivotLines(harvest(LINES, { top: 5 }))).toEqual([
+    `${AT}rows moved, and its place is still A3:B7, where its cells are A5:B9 now, so that a refresh draws it over others. Set its place to A5:B9 (openpyxl: ${PIVOT}; p.location.ref = "A5:B9").`,
+  ]);
+});
+
+it("names a column that a pivot table still shows and that its source has no more", async () => {
+  const { sheets: [, ...rest], ...book } = harvest(LINES);
+  const without = sheetData(cells(1, ["Plot", "Crop", "Remark"]), ...LINES.map(([plot, crop, , remark], k) => cells(k + 2, [plot, crop, remark])));
+  expect(await pivotLines({ ...book, sheets: [{ name: "Harvest", body: without }, ...rest] })).toEqual([
+    `${AT}it still shows what it made of the column "Crates", which is gone from its source. Take that column out of the pivot table too, or say in your reply that it shows the old figures.`,
+  ]);
 });
 
 it("says nothing where the change is none of the pivot's, its lines were sorted, or it was drawn anew", async () => {
