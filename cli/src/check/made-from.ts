@@ -215,9 +215,10 @@ function byWords({ words: now, recorded }: Content, olds: readonly Known[], leas
   return from;
 }
 
-/** Those of `olds`, documents of its kind, that `file` was made from, the one that makes most of it first: a pack before
- *  the papers in it, where they stand beside it. Those of a size like its own are read first, and none past the reader's time. */
-export async function madeFrom(file: string, olds: readonly string[], reader: Reader): Promise<readonly string[]> {
+/** Those of `olds`, documents of its kind, that `file` seems made from by what it holds, the one that makes most of it
+ *  first: a pack before the papers in it, where they stand beside it. Those of a size like its own are read first, and
+ *  none past the reader's time. */
+export async function seemsFrom(file: string, olds: readonly string[], reader: Reader): Promise<readonly string[]> {
   if (olds.length === 0) return [];
   const content = await reader.held(file);
   const { words, places } = content;
@@ -228,6 +229,11 @@ export async function madeFrom(file: string, olds: readonly string[], reader: Re
   }
   const from = byWords(content, known, kindOf(file) === "workbook" ? Infinity : Math.max(PART_MUCH, PART * sizeOf(words)));
   const placed = from.length > 0 ? undefined : mostIn(places, known.filter((o) => sizeOf(o.places) >= PLACES), "places", (o) => o.share >= PLACED);
-  if (placed !== undefined) return [placed.old];
+  return placed === undefined ? from : [placed.old];
+}
+
+/** Those that it was made from: of workbooks only one that it keeps a sheet of. */
+export async function madeFrom(file: string, olds: readonly string[], reader: Reader): Promise<readonly string[]> {
+  const from = await seemsFrom(file, olds, reader);
   return kindOf(file) === "workbook" ? from.filter((old) => keepsSheetOf(bytesOf(old), bytesOf(file))) : from;
 }

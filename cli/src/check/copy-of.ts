@@ -118,12 +118,12 @@ export const givenLike = (kind: FileKind, env: NodeJS.ProcessEnv): readonly stri
   [...givenHere(env)].flatMap(([was, at]) => (kindOf(was) === kind ? [at] : [])).slice(0, OTHERS);
 
 /** The copies to hold a document against: its own, with those of the documents joined into it, or for a new one those of
- *  the documents it was made from. */
-export async function copiesIn(kept: ReadonlyMap<string, string>, file: string, reader: Reader): Promise<readonly Copy[]> {
+ *  the documents it was made from, as `sources` finds them. */
+export async function copiesIn(kept: ReadonlyMap<string, string>, file: string, reader: Reader, sources: typeof madeFrom = madeFrom): Promise<readonly Copy[]> {
   const own = kept.get(file);
   const like = [...kept].filter(([was]) => kindOf(was) === kindOf(file));
   const alone = own !== undefined && (like.length === 1 || like.length > OTHERS + 1 || !(await holdsMore(file, own, reader)));
-  const from = alone ? [] : await madeFrom(file, like.map(([, at]) => at), reader);
+  const from = alone ? [] : await sources(file, like.map(([, at]) => at), reader);
   const copies = from.map((path) => ({ path, was: like.find(([, at]) => at === path)?.[0] ?? path }));
   if (own === undefined) return copies;
   const itself = { path: own, was: file };

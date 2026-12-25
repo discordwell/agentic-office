@@ -12,7 +12,7 @@ import { isTold, lessTold, listed, type Finding } from "@agentic-office/service/
 import { asClosed } from "../kept-undo.ts";
 import { limitOf, LIMIT_VAR, type Limit } from "../limit.ts";
 import { firstParts, type Parts } from "./apart.ts";
-import { AS_IT_CAME, copiesIn, copiesOf, keptIn, linesIn, SaidSchema } from "./copy-of.ts";
+import { AS_IT_CAME, copiesIn, copiesOf, keptIn, linesIn, SaidSchema, type Copy } from "./copy-of.ts";
 import { earlierMarkup } from "./earlier-markup.ts";
 import { broughtSlides } from "./brought-slides.ts";
 import { droppedChanges } from "./dropped-changes.ts";
@@ -21,7 +21,7 @@ import { isGivenIn } from "./given.ts";
 import { isSmall, kindOf } from "./kinds.ts";
 import { keepFound, lessOwn } from "./own-made.ts";
 import { askedIn, leftBeside } from "./left-beside.ts";
-import { Reader } from "./made-from.ts";
+import { Reader, seemsFrom } from "./made-from.ts";
 import { notesLeftOut } from "./notes-left-out.ts";
 import { once, PARTS, UNDRAWN, type Done } from "./parts.ts";
 import { findingLines } from "./say.ts";
@@ -127,10 +127,18 @@ function notLooked(name: string, { missed, olds }: Looked): string[] {
 /** What a first look at a document, with no page drawn, shows: a fault that holds any turn; nothing, in all that there is
  *  to look at; or that there is more to look at. */
 async function firstLook(file: string, dir: string, kept: ReadonlyMap<string, string>, reader: Reader, env: NodeJS.ProcessEnv, turn: Limit): Promise<"wrong" | "right" | "open"> {
-  const from = await copiesIn(kept, file, reader);
-  keepFound(dir, file, from);
-  const isHere = [file, ...from.map((o) => o.path)].every(isSmall);
-  const { done } = await firstParts(file, from.length > 1 ? null : (from[0]?.path ?? null), UNDRAWN[kindOf(file) ?? "docx"], env, oneOf(turn, env, SURE_S), isHere);
+  const isHere = (from: readonly Copy[]): boolean => [file, ...from.map((o) => o.path)].every(isSmall);
+  const weighed = async (): Promise<readonly Copy[]> => {
+    const from = await copiesIn(kept, file, reader);
+    keepFound(dir, file, from);
+    return from;
+  };
+  // Whether a new workbook keeps a sheet of the one it seems made from takes a second or more of a large one. Its check
+  // asks that itself where their names differ, so it begins at once, and the same is weighed here meanwhile.
+  const seems = kindOf(file) !== "workbook" || kept.has(file) ? [] : await copiesIn(kept, file, reader, seemsFrom);
+  const isAtOnce = seems.length === 1 && seems.every((o) => basename(o.path) !== basename(file)) && !isHere(seems);
+  const from = isAtOnce ? seems : await weighed();
+  const [{ done }] = await Promise.all([firstParts(file, from.length > 1 ? null : (from[0]?.path ?? null), UNDRAWN[kindOf(file) ?? "docx"], env, oneOf(turn, env, SURE_S), isHere(from)), isAtOnce ? weighed() : null]);
   const found = foundIn(done);
   if (found.some(isSure)) return "wrong";
   return found.length === 0 && done.length === namesOf(file).length && done.every((d) => d.found !== null) ? "right" : "open";
