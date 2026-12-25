@@ -165,9 +165,12 @@ export function dateLines(found: readonly (Placed | string)[]): string[] {
   });
 }
 
+/** The ↳ line of a pending change of the session's own, whose words the line above it holds already. */
+const OWN_CHANGE = /^\s*↳ your (?:pending|accept|reject)/u;
+
 /**
  * Each line of a folder's files that the file before the save did not hold, by file and line: the words a Word save
- * wrote, its runs, comments and notes alike, as `unsourcedDates` takes them.
+ * wrote, its runs, comments and notes alike, as `unsourcedDates` takes them, each once.
  */
 export function addedLines(
   base: ReadonlyMap<string, string>,
@@ -177,7 +180,7 @@ export function addedLines(
     const had = new Set((base.get(path) ?? "").split("\n"));
     return text
       .split("\n")
-      .flatMap((line, k) => (had.has(line) ? [] : [{ at: `${path} line ${k + 1}`, text: line }]));
+      .flatMap((line, k) => (had.has(line) || OWN_CHANGE.test(line) ? [] : [{ at: `${path} line ${k + 1}`, text: line }]));
   });
 }
 

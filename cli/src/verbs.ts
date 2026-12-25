@@ -82,7 +82,7 @@ import { brokenLeft, savedBroken } from "./narrow-columns.ts";
 import { savedWide, wideIn, wideLeft } from "./wide-tables.ts";
 import { pageCountPass } from "./page-count.ts";
 import { putBack } from "./put-back.ts";
-import { unsourcedInWord, unstamped } from "./dates-given.ts";
+import { unsourcedInWord } from "./dates-given.ts";
 import { addedLines, unsourcedSection } from "./dates-said.ts";
 import { folderText } from "@agentic-office/host/page-marks";
 import { AO_AUTHOR, asking, newHost, openTurn, unsaved, type Turn } from "@agentic-office/host/session";
@@ -586,7 +586,7 @@ async function saved(
     result.outcome === "refused"
       ? []
       : unsourcedInWord(
-          addedLines(t.base, now).map((l) => ({ ...l, text: unstamped(l.text) })),
+          addedLines(t.base, now),
           { file: p.file, was, seed, base: t.base, self: withAsked(host, asked).author },
           env,
         );

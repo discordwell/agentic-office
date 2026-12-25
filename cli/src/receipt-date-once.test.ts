@@ -48,6 +48,24 @@ it("gives a date a Word save wrote on seven lines once, with its count and first
   ]);
 });
 
+it("counts a date typed over in a pending change once, not again for the line that tells of the change", async () => {
+  const file = wordFile(
+    "Tool loans.docx",
+    "<w:p><w:r><w:t>The hoe is due back soon.</w:t></w:r></w:p>",
+  );
+  expect((await runAo(["open", file, "--track"], NO_RENDERER)).exit).toBe(0);
+  const write = async (from: string, to: string): Promise<string> => {
+    // Every line with the words, as sed changes them: the one that tells of the change too.
+    editBody(file, (lines) => lines.map((l) => l.replace(from, to)));
+    return (await runAo(["save", file], NO_RENDERER)).text;
+  };
+  await write("soon", "on Tuesday 6 May 2031");
+  const again = await write("Tuesday 6 May 2031", "Monday 13 May 2031");
+  const at = `body.md line ${bodyLines(file).findIndex((l) => l.includes("The hoe is")) + 1}`;
+  expect(datesSaid(again)).toEqual([`- ${at}: "13 May 2031"`]);
+  expect(again).toContain(`"Monday 13 May 2031" (${at}), but 13 May 2031 is a Tuesday.`);
+});
+
 it("gives a date a workbook's save wrote in cells apart once, and in a run of cells as each cell's", async () => {
   const file = bookFile("Tool loans.xlsx", [new XSheet("Loans")]);
   expect((await runAo(["open", file], NO_RENDERER)).exit).toBe(0);
