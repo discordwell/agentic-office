@@ -7,6 +7,7 @@ import { packageParts, partBytes, replaceParts, savePackage } from "@agentic-off
 import type { PartName } from "@agentic-office/types";
 import { afterEach, expect, it } from "vitest";
 import { zip } from "../../engine/service/src/core/opc/packages.fixture.ts";
+import { deckBytes } from "../../engine/service/src/core/pml/deck.fixture.ts";
 import { runAo } from "./cli.ts";
 import { copied, removeCopies, written } from "./testing/files.ts";
 import { packageOf, textOf } from "./testing/parts-read.ts";
@@ -39,6 +40,12 @@ it("says that nothing in a workbook was checked where the XML of a part does not
   });
   writeFileSync(file, zip(Object.fromEntries(parts)));
   expect(await checked(file)).toEqual([expect.stringMatching(/^- the file: nothing in it was checked, as ao does not read it: \/xl\/comments.*prefix a14 is not bound/u)]);
+});
+
+it("asks nobody to mend a deck saved as Strict Open XML, a form of PowerPoint's own that ao does not read", async () => {
+  expect(await checked(written("Crates.pptx", deckBytes({ slides: [{ id: 256, part: 1, shapes: "" }], strict: true })))).toEqual([
+    "- the file: nothing in it was checked, as ao does not read it: the deck /ppt/presentation.xml is Strict. Open it in PowerPoint and look yourself.",
+  ]);
 });
 
 it("names a deck's link that leads to no part, and not one to the next slide, whose id is empty", async () => {

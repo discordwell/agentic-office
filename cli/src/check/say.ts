@@ -17,15 +17,16 @@ export const unopened = (program: string, why: string): Finding => ({
 
 /** A Word file whose text ao cannot read: XML that does not read, as with a prefix that nothing declares, Word does not open. Of all else that ao does not read, nobody has seen what Word does. */
 export const unopenedWord = ({ reason, detail }: PackageRefusal): Finding =>
-  reason === "xml_malformed" && detail.startsWith("/word/") ? { key: "does not open", at: "the file", seen: `Word does not open this file as it is: ${detail}`, fix: "Mend its XML there", rank: 0 } : unread("Word", detail);
+  reason === "xml_malformed" && detail.startsWith("/word/") ? { key: "does not open", at: "the file", seen: `Word does not open this file as it is: ${detail}`, fix: "Mend its XML there", rank: 0 } : unread("Word", `${reason}: ${detail}`);
 
+/** Why ao reads no file that its own program may well open: a form or a size that is ao's own limit, and no fault of the file. */
+const OWN_LIMIT = /^(?:strict_presentation|zip64_unsupported|too_large|ratio_exceeded): /u;
 /** A file that ao cannot read, with why; whether its own program opens it nobody has seen. */
 export const unread = (program: string, why: string): Finding => ({
   key: "not read",
   at: "the file",
-  seen: `nothing in it was checked, as ao does not read it: ${why.replace(/^[a-z]+(?:_[a-z]+)+: /u, "")}`,
-  fix: `Mend that, and open it in ${program} to see that it opens`,
-  rank: 0,
+  seen: `nothing in it was checked, as ao does not read it: ${why.replace(/^[a-z\d]+(?:_[a-z]+)+: /u, "")}`,
+  ...(OWN_LIMIT.test(why) ? { fix: `Open it in ${program} and look yourself`, rank: 1 } : { fix: `Mend that, and open it in ${program} to see that it opens`, rank: 0 }),
 });
 
 /** A fault as a save's checks give it, as a finding. */

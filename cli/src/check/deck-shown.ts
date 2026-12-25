@@ -21,12 +21,12 @@ import { findingLines } from "./say.ts";
 
 export const SHOWN: readonly Finder<DeckLook>[] = [unseenWords, wordsCrossed, wordsBeside, smallWords, shrunkStill, tableHeads, tableTurns, standIns, outOfSections, chapterInside, sectionsAstray, picturesMet];
 
-/** The deck, or why it does not read. */
+/** The deck, or why it does not read, as modelOf says it of a workbook. */
 export function readOf(bytes: Uint8Array): DeckRead | string {
   const opened = openPackage(bytes, DEFAULT_LIMITS, ["presentation"]);
-  if (!opened.ok) return opened.refusal.detail;
+  if (!opened.ok) return `${opened.refusal.reason}: ${opened.refusal.detail}`;
   const read = readDeck(opened.doc);
-  return read.ok ? { doc: opened.doc, deck: read.model } : read.refusal.detail;
+  return read.ok ? { doc: opened.doc, deck: read.model } : `${read.refusal.reason}: ${read.refusal.detail}`;
 }
 
 /** What they say of a deck, a line each as the check has it. `old`: the deck as it was, null where none is known. */
