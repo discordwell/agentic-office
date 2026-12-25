@@ -123,6 +123,18 @@ it("knows a gap in brackets by its brackets, or by three words of it or more", (
   expect(told("stand-ins typed", "The title is typed.")).toBe(false);
 });
 
+it("knows gaps of fewer words by a sentence, or a list under a head, on what is to be filled in", () => {
+  const key = "stand-ins [Boat owner’s address]|[Postcode]|[Date of posting]";
+  const list = "- Boat owner's address and postcode.\n- Date of posting. The month runs from this date.";
+  expect(told(key, `**Fill in the yellow gaps, then take the colour off** (these are not in the file):\n${list}`)).toBe(true);
+  expect(told(key, "There are gaps for the boat owner's address, the postcode and the date of posting.")).toBe(true);
+  expect(told(key, `**What I put in:**\n${list}`)).toBe(false);
+  expect(told(key, "Fill in the postcode and the date of posting.")).toBe(false);
+  expect(told("stand-ins [date]", "I filled in the date.")).toBe(false);
+  expect(told("stand-ins [date]", "The date is set, and no gaps are left.")).toBe(false);
+  expect(told("stand-ins [date]", "I replaced the gaps with the name and the date.")).toBe(false);
+});
+
 it("knows an empty cell of a new row by the row's name in a sentence on what is not there", () => {
   const blank = { key: "blank Seed list F41", rows: [["Q17", "Black salsify", "packet"]] };
   expect(isTold(blank, "The order can't be summed yet, because black salsify has no price in the list.")).toBe(true);

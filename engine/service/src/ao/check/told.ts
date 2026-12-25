@@ -102,12 +102,17 @@ const saysAll = (words: string, reply: string): boolean =>
 
 /** So many words of a gap tell it without its brackets: "signed with your name" says nothing of a "[your name]" left. */
 const TELLING = 3;
-/** Whether a reply names each of these gaps, as it stands or by all its words: "[support line number]", "the support line number is not in the file". */
+/** What a sentence, or the head of a list, says of what is to be filled in yet; "I filled in the date" says nothing of it. */
+const TO_FILL = /\bgaps?\b|\bplace ?holders?\b|\bbrackets?\b|\bfill (?:\S+ ){0,4}in\b/iu;
+const NONE_TO_FILL = /\bno (?:\w+ ){0,2}(?:gaps?|place ?holders?|brackets?)\b|\b(?:filled|closed|replaced) (?:\S+ ){0,3}(?:gaps?|place ?holders?|brackets?)\b/iu;
+/** Whether a reply names each of these gaps, as it stands or by all its words: "[support line number]", "the support line number is not in the file", "Fill in the gaps: postcode, date". */
 function saysGaps(gaps: string, reply: string): boolean {
   const said = reply.toLowerCase();
+  const toFill = [...sentences(reply), ...underHeads(reply)].filter((s) => TO_FILL.test(s) && !NONE_TO_FILL.test(s)).map((s) => new Set(wordsOf(s)));
   return gaps.toLowerCase().split("|").every((g) => {
     const words = g.replace(/^\[|\]$/gu, "").trim();
-    return g.startsWith("[") && (said.includes(g) || (words.split(/\s+/u).length >= TELLING && said.includes(words)));
+    const its = new Set(wordsOf(words));
+    return g.startsWith("[") && (said.includes(g) || (words.split(/\s+/u).length >= TELLING && said.includes(words)) || (its.size > 0 && toFill.some((s) => its.isSubsetOf(s))));
   });
 }
 
