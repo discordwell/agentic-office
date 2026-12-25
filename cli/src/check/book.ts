@@ -9,7 +9,7 @@ import { formatA1 } from "@agentic-office/types";
 import { bookLeft, type Made } from "../xlsx/left-faults.ts";
 import { bookOf } from "../xlsx/left-untrue.ts";
 import { WORKBOOK } from "../xlsx/where.ts";
-import { aoPorts } from "../ports.ts";
+import { aoPorts, type Ports } from "../ports.ts";
 import { today } from "../left-untrue.ts";
 import type { Limit } from "../limit.ts";
 import { bareCols } from "./book-bare-cols.ts";
@@ -57,6 +57,7 @@ import { wholePercents } from "./book-whole-percents.ts";
 import { runsFirst } from "./book-width-runs.ts";
 import { givenBooks } from "./given.ts";
 import { labelGone } from "./label-gone.ts";
+import { isSmallIn } from "./kinds.ts";
 import { foundBy, once, type BookLook, type Finder, type Part } from "./parts.ts";
 import { numberedAs, readBook } from "./read-book.ts";
 import { findingOf, unread } from "./say.ts";
@@ -89,8 +90,7 @@ function underNames(was: BookRead, now: BookRead): BookRead {
   return names.size === 0 ? was : { ...was, model: { ...was.model, sheets: was.model.sheets.map((s) => ({ ...s, name: names.get(s) ?? s.name })) } };
 }
 
-export const workedOut = async (now: BookRead, was: BookRead | null, env: NodeJS.ProcessEnv, limit: Limit): Promise<StaleWorked> => {
-  const ports = aoPorts(env, null, limit);
+export const workedOut = async (now: BookRead, was: BookRead | null, env: NodeJS.ProcessEnv, limit: Limit, ports: Ports = aoPorts(env, null, limit)): Promise<StaleWorked> => {
   try {
     return await staleWorkedOut(now, was === null ? now : underNames(was, now), ports.of("xlsx").calculator, Math.floor(limit.left() / SHARE));
   } finally {
@@ -120,14 +120,24 @@ export function bookParts(old: Uint8Array | null, bytes: Uint8Array, env: NodeJS
   const now = was === null ? own : numberedAs(was, own);
   const changeOf = (from: BookRead | null): ReturnType<typeof bookAlone> => (from === null ? bookAlone(now) : bookChange(from, now, joined));
   const change = once(() => changeOf(was));
-  const worked = once(() => workedOut(now, was, env, limit));
+  /** Whether what the formulas come to is asked for: a change may have left a stored value stale, or a cell has none. */
+  const isAsked = once(() => holdsFormulas(now.model) && (change().edits.length > 0 || unvalued(now.model).count > (was === null ? 0 : unvalued(was.model).count) || holdsUnknown(now.model) || newErrors(was?.model ?? null, now).length > 0));
+  const ports = once(() => aoPorts(env, null, limit));
+  const worked = once(() => workedOut(now, was, env, limit, ports()));
   const lookFrom = (from: BookRead | null): BookLook => {
     const own = from === was ? change : once(() => changeOf(from));
     return { was: from, now, bytes: { was: old, now: bytes }, env, limit, worked, edits: () => own().edits };
   };
   return [
-    async () => [...change().findings, ...(await sinceCopied(was, now, async (from) => faintFindings(from?.model ?? null, now.model, () => givenBooks(env))))],
-    async () => runsFirst(now, await sinceCopied(was, now, (from) => foundBy(FINDERS, lookFrom(from)))),
+    async () => {
+      if (!joined && isAsked()) ports().startCalc();
+      return [...change().findings, ...(await sinceCopied(was, now, async (from) => faintFindings(from?.model ?? null, now.model, () => givenBooks(env))))];
+    },
+    async () => {
+      // The finders look while the engine works. Of a large workbook they would take the time that it is given.
+      if (!joined && isAsked() && [bytes, old].every((b) => b === null || isSmallIn("workbook", b))) void worked().catch(() => undefined);
+      return runsFirst(now, await sinceCopied(was, now, (from) => foundBy(FINDERS, lookFrom(from))));
+    },
     async () =>
       sinceCopied(was, now, async (from) => {
         const look = lookFrom(from);
@@ -138,8 +148,7 @@ export function bookParts(old: Uint8Array | null, bytes: Uint8Array, env: NodeJS
         return [...runsFirst(now, columnsOnce(now.model, left).map(findingOf)), ...(await foundBy([chartTexts, bookCharts], look))];
       }),
     async () => {
-      const lost = unvalued(now.model).count > (was === null ? 0 : unvalued(was.model).count) || holdsUnknown(now.model) || newErrors(was?.model ?? null, now).length > 0;
-      if (!holdsFormulas(now.model) || (change().edits.length === 0 && !lost)) return [];
+      if (!isAsked()) return [];
       const { notRun, written } = await worked();
       const cellOf = ({ at }: (typeof written)[number]): CellModel | undefined => now.model.sheets.find((s) => s.key === at.sheet)?.cells.get(at.row, at.col);
       const own = written.filter((w) => !takesOneCell(cellOf(w)));

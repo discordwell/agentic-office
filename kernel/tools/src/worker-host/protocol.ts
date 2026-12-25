@@ -16,6 +16,5 @@ export interface Request {
   readonly input: unknown;
 }
 export type Reply =
-  | { readonly kind: "ready" }
   | { readonly kind: "done"; readonly id: number; readonly value: unknown }
   | { readonly kind: "threw"; readonly id: number; readonly error: string };

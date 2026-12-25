@@ -27,7 +27,6 @@ export interface WorkerHostOptions {
 
 interface Live {
   readonly worker: Worker;
-  readonly ready: Promise<boolean>;
   gone: boolean;
 }
 
@@ -38,22 +37,7 @@ function start(moduleUrl: URL, opts: WorkerHostOptions): Live {
     resourceLimits: { maxOldGenerationSizeMb: opts.maxOldGenerationSizeMb },
   });
   worker.unref();
-  const live: Live = {
-    worker,
-    gone: false,
-    ready: new Promise((resolve) => {
-      const done = (ok: boolean): void => {
-        worker.off("message", onMessage);
-        resolve(ok);
-      };
-      const onMessage = (m: Reply): void => {
-        if (m.kind === "ready") done(true);
-      };
-      worker.on("message", onMessage);
-      worker.once("error", () => done(false));
-      worker.once("exit", () => done(false));
-    }),
-  };
+  const live: Live = { worker, gone: false };
   worker.once("exit", () => {
     live.gone = true;
   });
@@ -98,15 +82,12 @@ export function workerHost<I, O>(moduleUrl: URL, opts: WorkerHostOptions): Worke
       timer = setTimeout(() => resolve("deadline"), Math.max(0, deadlineMs));
     });
     try {
-      const run = async (): Promise<WorkerCall<O> | "threw" | "ended"> => {
-        if (!(await l.ready)) return "ended";
-        const id = ++next;
-        const reply = replyTo<O>(l, id);
-        const request: Request = { id, input };
-        l.worker.postMessage(request);
-        return reply;
-      };
-      const r = await Promise.race([run(), deadline]);
+      const id = ++next;
+      const reply = replyTo<O>(l, id);
+      // A worker that still starts finds the request once it serves: this thread may be at work until long after that.
+      const request: Request = { id, input };
+      l.worker.postMessage(request);
+      const r = await Promise.race([reply, deadline]);
       if (r === "deadline" || r === "threw" || r === "ended") {
         await end(l);
         return { ok: false, why: r === "deadline" ? "deadline" : "crashed", ms: elapsed() };

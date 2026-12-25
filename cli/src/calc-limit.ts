@@ -9,6 +9,8 @@ import { underLimit, type Limit } from "./limit.ts";
 
 export interface LimitedCalc {
   readonly calculator: Calculator;
+  /** Starts the engine, which gets ready beside the work that comes before the first evaluation. */
+  start(): void;
   /** Ends the engine once an evaluation the limit left behind ended, which its worker's deadline ends by the limit. */
   close(): Promise<void>;
 }
@@ -42,6 +44,7 @@ export function limitedCalc(engine: IronCalc, limit: Limit): LimitedCalc {
         return late(ms);
       },
     },
+    start: () => engine.start(),
     async close() {
       await behind;
       await engine.close();

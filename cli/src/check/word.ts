@@ -5,7 +5,7 @@ import type { FileNames } from "@agentic-office/service/ao";
 import { headAgain, letterForPounds, untitled, wordAlone, wordChange, wordUntrue, wordUntrueAlone } from "@agentic-office/service/ao/check";
 import { today } from "../left-untrue.ts";
 import { labelGone } from "./label-gone.ts";
-import { foundBy, fresh, type Finder, type Part, type WordLook } from "./parts.ts";
+import { foundBy, fresh, isWhole, once, type Finder, type Part, type WordLook } from "./parts.ts";
 import type { Limit } from "../limit.ts";
 import { unopenedWord } from "./say.ts";
 import { wordsSigned } from "./signed-words.ts";
@@ -75,10 +75,14 @@ const FINDERS: readonly Finder<WordLook>[] = [
 export function wordParts(old: Uint8Array | null, bytes: Uint8Array, env: NodeJS.ProcessEnv, limit: Limit, joined = false, names?: FileNames): Part[] {
   const now = openPackage(bytes, DEFAULT_LIMITS);
   if (!now.ok) return [() => [unopenedWord(now.refusal)], () => [], () => [], () => []];
-  const pages: Part = () => wordPages(old, bytes, env, limit);
+  const pages = once(() => wordPages(old, bytes, env, limit));
   const was = old === null ? null : openPackage(old, DEFAULT_LIMITS);
   const before = was?.ok === true ? was.doc : null;
-  const others: Part = () => foundBy(FINDERS, { was: before, now: now.doc, bytes: { was: old, now: bytes }, env, limit });
+  const others: Part = () => {
+    // The program that draws them takes seconds, in which the finders look.
+    if (isWhole(env)) void pages().catch(() => undefined);
+    return foundBy(FINDERS, { was: before, now: now.doc, bytes: { was: old, now: bytes }, env, limit });
+  };
   if (before === null) return [() => wordAlone(now.doc), others, () => wordUntrueAlone(now.doc, today(), names), pages];
   return [() => [...calledClean(bytes, names), ...wordChange(before, now.doc, joined, names)], others, () => wordUntrue(before, now.doc, today(), names), pages];
 }

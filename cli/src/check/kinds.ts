@@ -16,6 +16,6 @@ const SMALL: Readonly<Record<FileKind, number>> = { docx: 1_300_000, pptx: 300_0
 export function isSmall(path: string): boolean {
   const kind = kindOf(path);
   if (kind === null) return false;
-  const bytes = bytesOf(path);
-  return (kind === "pdf" ? bytes.length : (xmlSize(bytes) ?? 0)) <= SMALL[kind];
+  return isSmallIn(kind, bytesOf(path));
 }
+export const isSmallIn = (kind: FileKind, bytes: Uint8Array): boolean => (kind === "pdf" ? bytes.length : (xmlSize(bytes) ?? 0)) <= SMALL[kind];

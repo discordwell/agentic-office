@@ -19,5 +19,4 @@ export async function serveWorker<I, O>(mod: WorkerModule<I, O>): Promise<void> 
         (error: unknown) => send({ kind: "threw", id: req.id, error: String(error) }),
       );
   });
-  send({ kind: "ready" });
 }

@@ -18,6 +18,8 @@ export interface EngineRun {
   readonly readMs: number | null;
 }
 export interface IronCalc extends Calculator {
+  /** Starts the worker, which gets ready beside what this thread does until it has a workbook to be worked out. */
+  start(): void;
   /** load: the package is loaded and not evaluated. */
   run(op: "evaluate" | "load", pkg: CalcPackage, deadlineMs: number): Promise<EngineRun>;
   /** Ends the worker; a later call starts another. */
@@ -45,7 +47,8 @@ export function ironCalc(host: WorkerHost<EngineJob, EngineReply> = ironCalcHost
   // A fresh worker's first job pays the worker's start and the engine's first run, and the host counts both inside the
   // call's deadline: after one call passes its deadline, the next starts cold and can miss too. So a fresh worker is
   // started and warmed under its own deadline, and a call's deadline counts its own work.
-  let warm = false;
+  let warm: Promise<unknown> | null = null;
+  const warmed = (): Promise<unknown> => (warm ??= host.call({ op: "ping", bytes: new Uint8Array(0), keys: [] }, START_MS));
   const run = async (
     op: Exclude<EngineJob["op"], "ping">,
     pkg: CalcPackage,
@@ -53,9 +56,9 @@ export function ironCalc(host: WorkerHost<EngineJob, EngineReply> = ironCalcHost
   ): Promise<EngineRun> => {
     const keys = pkg.sheets.map((s) => Number(s.key));
     // A warm-up that fails only leaves the call to start the worker itself.
-    if (!warm) await host.call({ op: "ping", bytes: new Uint8Array(0), keys: [] }, START_MS);
+    await warmed();
     const r = await host.call({ op, bytes: pkg.bytes, keys }, deadlineMs);
-    warm = r.ok;
+    if (!r.ok) warm = null;
     const none = { loadMs: null, evaluateMs: null, readMs: null };
     if (!r.ok) {
       const detail =
@@ -95,6 +98,8 @@ export function ironCalc(host: WorkerHost<EngineJob, EngineReply> = ironCalcHost
   };
   return {
     engine: ENGINE,
+    // Where it cannot start, the first call says so.
+    start: () => void warmed().catch(() => undefined),
     run,
     async evaluate(pkg, deadlineMs) {
       return (await run("evaluate", pkg, deadlineMs)).outcome;

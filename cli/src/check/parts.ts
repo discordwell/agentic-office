@@ -1,6 +1,7 @@
 // What a check looks for, part by part: each is found by itself, so a check that its call's limit cuts says what it
 // found and which parts it did not come to. A finder in a file of its own (<kind>-<what>.ts) is one line in its kind's
 // FINDERS, which make up a part together.
+import { setImmediate as turned } from "node:timers/promises";
 import type { BookRead, DeckRead, Finding, PdfRead } from "@agentic-office/service/ao/check";
 import type { SheetEdit } from "@agentic-office/service/ao/xlsx";
 import type { OpenDocument } from "@agentic-office/contracts";
@@ -21,6 +22,13 @@ export const PARTS: Readonly<Record<FileKind, readonly string[]>> = {
 
 /** How many of them, the first, are found without a page drawn. */
 export const UNDRAWN: Readonly<Record<FileKind, number>> = { workbook: 5, docx: 3, pptx: 4, pdf: 3 };
+
+/** Set in the environment of a check's own process: ALL where every part is waited for, FIRST where that ends it after the first few. */
+export const CHECK_VAR = "AO_CHECK_APART";
+const [ALL, FIRST] = ["all", "first"];
+export const apartFor = (most: number): string => (most === Infinity ? ALL : FIRST);
+/** Whether every part is waited for: only then is a page drawn before its part is come to. */
+export const isWhole = (env: NodeJS.ProcessEnv): boolean => env[CHECK_VAR] === ALL;
 
 /** What one part finds; null where it did not come to an end. */
 export type Part = () => Promise<readonly Finding[] | null> | readonly Finding[] | null;
@@ -70,13 +78,19 @@ export function fresh<R>({ was, now }: Look<R>, find: (read: R) => readonly Find
 
 /** What the finders say, in their order. One that fails says so on standard error, and the others go on. */
 export async function foundBy<L>(finders: readonly Finder<L>[], at: L): Promise<Finding[]> {
-  const found = finders.map(async (find): Promise<readonly Finding[]> => {
+  const said = async (find: Finder<L>): Promise<readonly Finding[]> => {
     try {
       return await find(at);
     } catch (error) {
       console.error(`ao check: ${find.name} failed: ${String(error)}`);
       return [];
     }
-  });
+  };
+  const found: Promise<readonly Finding[]>[] = [];
+  for (const find of finders) {
+    found.push(said(find));
+    // What was begun beside them, a workbook's engine or a program that draws pages, is heard between one and the next.
+    await turned();
+  }
   return (await Promise.all(found)).flat();
 }

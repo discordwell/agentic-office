@@ -9,10 +9,9 @@ import type { Said } from "../verbs.ts";
 import { answerOf, checked, checkedByItself } from "./check.ts";
 import { bytesOf, kindOf } from "./kinds.ts";
 import { ownCopies } from "./own-copies.ts";
-import { PARTS, type Done } from "./parts.ts";
+import { apartFor, CHECK_VAR, PARTS, type Done } from "./parts.ts";
 
-/** Set in the environment of a check's own process, which writes its parts to PARTS_FD. */
-export const CHECK_VAR = "AO_CHECK_APART";
+/** Where a check's own process writes its parts. */
 const PARTS_FD = 3;
 /** The command answers this long before its limit, the time its answer takes. */
 const MARGIN_MS = 500;
@@ -34,7 +33,7 @@ async function ranApart(args: readonly string[], env: NodeJS.ProcessEnv, limit: 
   const copies = ownCopies();
   const child = spawn(program, [...first, ...args], {
     stdio: ["ignore", "pipe", "inherit", "pipe"],
-    env: { ...env, [CHECK_VAR]: "1", [COPIES_VAR]: copies.dir, [LIMIT_VAR]: String(Math.max(1, Math.ceil(limit.left() / 1000))) },
+    env: { ...env, [CHECK_VAR]: apartFor(most), [COPIES_VAR]: copies.dir, [LIMIT_VAR]: String(Math.max(1, Math.ceil(limit.left() / 1000))) },
   });
   copies.usedBy(child.pid);
   const [text, parts] = [child.stdout, child.stdio[PARTS_FD]].map((stream) => {
