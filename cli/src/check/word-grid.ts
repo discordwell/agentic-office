@@ -1,15 +1,30 @@
 // The tables of a Word file that have other column widths in Word than in LibreOffice (ao/check/word-grid.ts), in one line.
 import type { OpenDocument } from "@agentic-office/contracts";
-import { cut, evenGrids, some, tableNames, type Finding } from "@agentic-office/service/ao/check";
-import type { WordLook } from "./parts.ts";
+import { cellsPastPage, cut, evenGrids, some, tableNames, type Finding } from "@agentic-office/service/ao/check";
+import { fresh, type WordLook } from "./parts.ts";
+
+const nameOf = (words: string | undefined, at: number): string => (words === undefined || words === "" ? `table ${at + 1}` : `the table "${cut(words, 48)}"`);
 
 function named(doc: OpenDocument): { readonly name: string; readonly cells: readonly number[] }[] {
-  const names = tableNames(doc);
-  return evenGrids(doc).map(({ at, cells }) => {
-    const words = names[at] ?? "";
-    return { name: words === "" ? `table ${at + 1}` : `the table "${cut(words, 48)}"`, cells };
-  });
+  const [names, past] = [tableNames(doc), new Set(cellsPastPage(doc).map((t) => t.at))];
+  return evenGrids(doc).filter((t) => !past.has(t.at)).map(({ at, cells }) => ({ name: nameOf(names[at], at), cells }));
 }
+
+/** Those that run off the page in Word alone, which draws a table of fixed widths by its cells. */
+export const pastInWord = (at: WordLook): Finding[] =>
+  fresh(at, (doc) => {
+    const names = tableNames(doc);
+    return cellsPastPage(doc).map((t): Finding => {
+      const [name, columns] = [nameOf(names[t.at], t.at), t.columns.map((w) => Math.round(w))];
+      return {
+        key: `cells past the page ${name}`,
+        at: name,
+        seen: `its cells ask for ${Math.round(t.cells)} pt side by side, its columns (w:gridCol) for ${Math.round(t.columns.reduce((a, w) => a + w, 0))} pt. Word goes by the cells, so it runs off the page there, and LibreOffice by the columns, which shows it whole`,
+        fix: `Set the cells' widths (w:tcW) to those of the columns, ${columns.join(", ")} pt`,
+        rank: 1,
+      };
+    });
+  });
 
 export function gridFindings({ was, now }: WordLook): Finding[] {
   // A form's table that was filled in has other words in its first row, and the widths it came with.

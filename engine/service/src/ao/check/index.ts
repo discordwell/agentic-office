@@ -72,7 +72,7 @@ export { softHyphenated } from "./word-soft-hyphens.ts";
 export { columnRuns, runEnded, runName, widthsAgain, type ColumnRun } from "./book-column-runs.ts";
 export { columnTops } from "./word-column-tops.ts";
 export { numberSizes } from "./word-number-size.ts";
-export { evenGrids, type EvenGrid } from "./word-grid.ts";
+export { cellsPastPage, evenGrids, type EvenGrid, type PastPage } from "./word-grid.ts";
 export { hiddenComments } from "./word-struck-comments.ts";
 export { flatEquations, type FlatEquation } from "./word-equations.ts";
 export { oldStops, type OldStop } from "./word-old-stops.ts";

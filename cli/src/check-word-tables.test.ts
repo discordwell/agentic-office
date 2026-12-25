@@ -49,6 +49,22 @@ it("says nothing where the words fit or Word sets the widths by them", async () 
   expect(await findings(hives([200, 200, 45], ""))).toEqual([]);
 });
 
+it("names a table whose cells ask for more than its columns and run off the page, where Word goes by the cells", async () => {
+  const said = `${TABLE}: its cells ask for 600 pt side by side, its columns (w:gridCol) for 450 pt. Word goes by the cells, so it runs off the page there, and LibreOffice by the columns, which shows it whole. Set the cells' widths (w:tcW) to those of the columns, 150, 160, 140 pt.`;
+  /** With no width of its own, as python-docx writes it. */
+  const open = (layout: string): string => {
+    const file = hives([200, 250, 150], layout, [150, 160, 140]);
+    editMain(file, (xml) => xml.replace(/<w:tblW [^>]*\/>/u, '<w:tblW w:w="0" w:type="auto"/>'));
+    return file;
+  };
+  const now = open(FIXED);
+  expect(await findings(now)).toEqual([said]);
+  expect(await findings(now, hives([150, 150, 150]))).toEqual([said]);
+  expect(await findings(now, copied(now, "was.docx"))).toEqual([]);
+  // Word sizes the columns of a table that is not fixed itself.
+  expect(await findings(open(""))).toEqual([]);
+});
+
 it("names a table whose columns are all as wide as one another while its cells ask for other widths", async () => {
   const said = `${TABLE}: its columns are all as wide as one another, as LibreOffice shows them, but the cells ask for other widths, as Word shows them. Set the columns (w:gridCol) to the cells' widths too, 200, 160, 90 pt.`;
   const now = hives([200, 160, 90], "", [150, 150, 150]);

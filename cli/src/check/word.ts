@@ -19,7 +19,7 @@ import { cutRowFindings } from "./word-cut-rows.ts";
 import { errorTextFindings } from "./word-error-text.ts";
 import { flatEquationFindings } from "./word-flat-equations.ts";
 import { wordPages } from "./word-laid.ts";
-import { gridFindings } from "./word-grid.ts";
+import { gridFindings, pastInWord } from "./word-grid.ts";
 import { languageFindings } from "./word-language.ts";
 import { lettersRunOn } from "./word-letters.ts";
 import { lostDois } from "./word-lost-dois.ts";
@@ -55,6 +55,7 @@ const FINDERS: readonly Finder<WordLook>[] = [
   tableFindings,
   cutRowFindings,
   gridFindings,
+  pastInWord,
   markupFindings,
   pictureFindings,
   typedPageFindings,
