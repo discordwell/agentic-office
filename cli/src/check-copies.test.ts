@@ -742,12 +742,16 @@ describe("what the work itself made at an earlier request", () => {
     save(book, damp);
     expect(turn(book, damp, own)).toEqual(QUIET);
     expect(turn(book, damp, anew)).toEqual(QUIET);
-    // So it is for ao check in the meantime, where no command names the file as it was.
+    // So it is for ao check in the meantime, whether a command names the file as it was or not.
+    const before = join(root, "Kilns, before.xlsx");
+    copyFileSync(book, before);
     request("Go on.");
     save(book, damp, own);
     const env = { ...envOf(), SOFFICE: "none", CLAUDE_CODE_SESSION_ID: "orchard" };
     expect((await runAo(["check", book], env)).text).toMatch(/: nothing to mend found/u);
+    expect((await runAo(["check", book, "--against", before], env)).text).toMatch(/: nothing to mend found/u);
     save(book, "The north kiln dries slowly, says Mara", own);
+    expect((await runAo(["check", book, "--against", before], env)).text).toMatch(/no longer says what they wrote, "The north kiln was damp until March"(?![^]*no longer says)/u);
     expect((await runAo(["check", book], env)).text).toMatch(/no longer says what they wrote, "The north kiln was damp until March"(?![^]*no longer says)/u);
     save(book, damp, anew);
     expect(stop()).toEqual(QUIET);
