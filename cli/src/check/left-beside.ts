@@ -1,8 +1,8 @@
 // Working files a request's work left in the person's folder: a script and what running it leaves, a test picture, an
 // unpacked document, or a new folder that holds any of them. They are named once, as the turn that made them ends; any
 // other new file only in an answer that something else holds, for it may be what was asked for. Silent for one that the
-// reply names, for a kind of file that the request speaks of, for a name that stood there before, and for scripts where
-// others stood already or the folder is a program's.
+// reply names, in another form too, for a kind of file that the request speaks of, for a name that stood there before,
+// and for scripts where others stood already or the folder is a program's.
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { z } from "zod";
@@ -34,6 +34,10 @@ export function askedIn(dir: string): string {
 const isNamed = (words: string, name: string, folder: boolean): boolean =>
   folder ? [`${name}/`, `\`${name}\``, `"${name}"`, `**${name}**`].some((n) => words.includes(n)) : words.includes(name);
 
+const FORMS = ["png", "jpg", "jpeg", "gif", "webp", "bmp", "tif", "tiff", "svg"];
+/** Whether the reply names the same picture in another form: the "Trend.png" of a "Trend.svg". */
+const hasTwin = (reply: string, name: string): boolean => PICTURE.test(name) && FORMS.some((f) => reply.includes(name.replace(PICTURE, `.${f}`)));
+
 /** Whether a program is kept there, whose scripts are no working files: under version control, or with a list of its parts. */
 function isProgram(dir: string): boolean {
   for (let d = dir; ; d = dirname(d)) {
@@ -57,7 +61,7 @@ function newIn(dir: string, documents: readonly string[], isNew: (path: string) 
   const [working, other]: [string[], string[]] = [[], []];
   for (const e of entries) {
     const path = join(dir, e.name);
-    if (!isNew(path) || isNamed(reply, e.name, e.isDirectory()) || isNamed(asked, e.name, e.isDirectory())) continue;
+    if (!isNew(path) || isNamed(reply, e.name, e.isDirectory()) || isNamed(asked, e.name, e.isDirectory()) || hasTwin(reply, e.name)) continue;
     if (e.isFile() && kindOf(e.name) === null) (isWorking(e.name) ? working : other).push(path);
     if (!e.isDirectory() || /\.(?:ao|pages)$/u.test(e.name) || documents.some((d) => d.startsWith(`${path}/`))) continue;
     if (existsSync(join(path, ".git"))) continue;

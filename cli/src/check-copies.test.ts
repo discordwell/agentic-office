@@ -127,12 +127,12 @@ describe("a request's documents, held against their copies when its turn ends", 
     expect((await runAo(["check", join(work, "Notice.docx")], env)).text).toMatch(/: nothing to mend found in what changed since your last answer\.$/u);
   }, SLOW);
 
-  it("are named with the scripts and test pictures the work left in the folder, once and by themselves too, but not those that stood there, that the reply names or that were asked for", () => {
+  it("are named with the scripts and test pictures the work left in the folder, once and by themselves too, but not those that stood there, that the reply names, in another form too, or that were asked for", () => {
     request();
     write(file, FIRST + DOGS + RENTS + LAST);
     mkdirSync(join(work, "out"));
-    for (const name of ["build.py", "update.py", "out/page-1.png", "out/rents.json", "rents.csv"]) writeFileSync(join(work, name), "pass\n");
-    const reply = "Dogs are in the rules. Run update.py again next year.";
+    for (const name of ["build.py", "update.py", "out/page-1.png", "out/rents.json", "rents.csv", "yard.png", "yard.svg"]) writeFileSync(join(work, name), "pass\n");
+    const reply = "Dogs are in the rules, and yard.png shows where they may run. Run update.py again next year.";
     const held = stop(reply);
     expect(held.exit).toBe(2);
     expect(held.text.split("\n")).toEqual([expect.stringMatching(/: build\.py, out\/ \(2 files\)\. /u), WHOLE]);
