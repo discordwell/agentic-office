@@ -16,6 +16,8 @@ export interface Drawn {
   readonly words?: string;
   /** Whole as measured, by less than Word may need. */
   readonly hair?: true;
+  /** Of level words cut off: the points they need, on how many lines, and those they have. */
+  readonly level?: { readonly pt: number; readonly lines: number; readonly high: number; readonly rows: number };
 }
 
 export const pts = (x: number): string => String(Math.round(x * 10) / 10);

@@ -14,6 +14,7 @@ import { calledClean } from "./word-called-clean.ts";
 import { citedNames } from "./word-cited-names.ts";
 import { columnTopFindings } from "./word-column-tops.ts";
 import { countingFindings } from "./word-counting.ts";
+import { cutRowFindings } from "./word-cut-rows.ts";
 import { errorTextFindings } from "./word-error-text.ts";
 import { flatEquationFindings } from "./word-flat-equations.ts";
 import { wordPages } from "./word-laid.ts";
@@ -46,6 +47,7 @@ const FINDERS: readonly Finder<WordLook>[] = [
   countingFindings,
   plainContentsFindings,
   tableFindings,
+  cutRowFindings,
   gridFindings,
   markupFindings,
   pictureFindings,

@@ -128,7 +128,7 @@ function drawnHeight(t: Table, c: Cell): number | null {
   return heights.includes(null) ? null : heights.reduce<number>((s, h) => s + (h ?? 0), 0);
 }
 
-type Said = Pick<Drawn, "text" | "hair">;
+type Said = Pick<Drawn, "text" | "hair" | "level">;
 
 function levelSaid(t: Table, c: Cell): Said | null {
   const high = exactHeight(t, c);
@@ -146,6 +146,7 @@ function levelSaid(t: Table, c: Cell): Said | null {
   const takes = `${linesSaid(tight.lines)}, ${pts(tight.pt + c.above)} pt, in ${rows} exactly ${pts(high)} pt high`;
   if (tight.k === "cut")
     return {
+      level: { pt: tight.pt + c.above, lines: tight.lines, high, rows: c.rows },
       text: `cell ${c.at + 1} needs ${takes}: Word cuts off its words below that, though ao look may draw them whole; make the row higher or its words smaller, or merge the cell with the cells below it (⟨merged above⟩ in each)`,
     };
   const own = heightWord({ points: high, rule: "atLeast" }, t.metric);
