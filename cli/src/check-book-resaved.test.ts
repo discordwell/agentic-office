@@ -122,6 +122,21 @@ it("counts the cells it does not name one by one, not the runs they stand in", a
   expect(await findings(now, file)).toEqual([expect.stringContaining('sheet "Moorings", A1 to B1, A3 to B3, A5 to B5 and 6 more: have a font with no typeface named')]);
 });
 
+it("asks for the size of the cells beside where such a font has no size either", async () => {
+  const styled = (font: string): string => {
+    const s = new XSheet("Moorings");
+    s.line(1, 1, [{ v: "Punt", s: { font: { bold: true } } }, { v: "Fee", s: { font: { bold: true } } }]);
+    for (const [k, name] of ["Quince", "Damson", "Bullace"].entries()) s.line(k + 2, 1, [{ v: name, s: { font: { size: 9 } } }, { v: 12 + k, s: { font: { size: 9 } } }]);
+    const file = bookFile("Moorings.xlsx", [s]);
+    return written("Moorings.xlsx", editedPart(new Uint8Array(readFileSync(file)), "xl/styles.xml", (xml) => xml.replaceAll(/<font><b\/><sz val="11"\/>.*?<\/font>/gu, font)));
+  };
+  const old = styled('<font><b/><sz val="9"/><name val="Calibri"/></font>');
+  expect(await findings(styled("<font><b/></font>"), old)).toEqual([
+    expect.stringContaining('Set Calibri on them, and size 9 where a font has none, and leave the rest of each font as it is (openpyxl: f = copy(cell.font); f.name = "Calibri"; f.sz = f.sz or 9; cell.font = f)'),
+  ]);
+  expect(await findings(styled('<font><b/><sz val="9"/></font>'), old)).toEqual([expect.stringContaining("Set Calibri on them and leave the rest of each font as it is")]);
+});
+
 it("says nothing of a font of no name that the old file has too, written with a prefix on every element", async () => {
   const s = new XSheet("Moorings");
   s.line(1, 1, [{ v: "Punt", s: { font: { bold: true } } }, { v: "Fee" }]);
