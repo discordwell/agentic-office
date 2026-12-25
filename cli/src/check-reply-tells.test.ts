@@ -177,3 +177,16 @@ it("knows a note that no longer holds by its cell", () => {
   expect(told(key, "Takings I13 is a formula now.")).toBe(false);
   expect(told(key, "The note on I1 is as it was.")).toBe(false);
 });
+
+it("formulas that are typed numbers now", () => {
+  const key = "typed over Glazes";
+  for (const reply of [
+    "The copy for the shop holds values, not formulas, so nobody sees how a price is made.",
+    "It is values only.",
+    "I replaced all the formulas with their values.",
+    "**Formulas became values:** every price is a number now.",
+    "Column D has fixed figures now, as you asked.",
+  ])
+    expect(told(key, reply), reply).toBe(true);
+  for (const reply of ["I replaced the typed values in column D with formulas.", "I changed the formula in D4 to add up all six rows.", "All 40 formulas come to the values they had.", "The figure only runs to June.", "The takings are in column D."]) expect(told(key, reply), reply).toBe(false);
+});

@@ -190,13 +190,30 @@ function saysRate(columns: string, reply: string): boolean {
   return APART.test(reply) && sentences(reply).some((s) => /\btimes\b|[×%]|\bmultiples?\b|\bpercent\b/iu.test(s) && heads.every((h) => h.intersection(tellingIn(s)).size > 0));
 }
 
+const FIGURES = "(?:values?|numbers?|figures?)";
+/** "The sheet holds values, not formulas", "I replaced the formulas with their values". */
+const AS_VALUES = new RegExp(
+  [
+    `\\b(?:typed|fixed|static|plain|hard-?coded) (?:\\w+ ){0,2}(?:${FIGURES}|totals?)\\b`,
+    `\\bvalues only(?=[.,;:!)*]|$)|\\b${FIGURES},? (?:not|instead of|rather than|and no|with no) (?:\\w+ )?formulas?\\b`,
+    `\\bformulas? (?:\\S+ ){0,6}(?:replaced|turned|converted|swapped|became|become|are now|is now) (?:\\S+ ){0,5}${FIGURES}\\b`,
+    `\\b(?:replac|turn|convert|swapp|chang)(?:ed|ing) (?:\\S+ ){0,4}formulas? (?:\\S+ ){0,6}(?:with|by|into|to|for) (?:\\S+ ){0,3}${FIGURES}\\b`,
+  ].join("|"),
+  "iu",
+);
+
+/** "The typed values are replaced by formulas" says that they are none any more. */
+const AS_FORMULAS = /\b(?:with|by|into) (?:\S+ ){0,3}formulas?\b|\bto (?:an? |the |live )?formulas?\b/iu;
+const saysValues = (_: string, reply: string): boolean => sentences(reply).some((s) => AS_VALUES.test(s) && !AS_FORMULAS.test(s));
+
 /** By what a finding's key starts with, whether the reply says of the rest what the finding says. */
 const TOLD: readonly (readonly [string, (rest: string, reply: string, gone?: readonly Thing[]) => boolean])[] = [
   ["gone ", saysGone],
   ["by hand gone ", saysDone],
   ["notes left ", (_, reply) => saysOf(["speaker notes"], new RegExp(`${WENT.source}|\\bleft (?:behind|out)\\b`, "iu"), reply)],
   ["not joined in ", saysAll],
-  ["typed totals ", (_, reply) => /\b(?:typed|fixed|static|plain|hard-?coded) (?:\w+ ){0,2}(?:numbers?|values?|figures?|totals?)\b/iu.test(reply)],
+  ["typed totals ", saysValues],
+  ["typed over ", saysValues],
   ["still open ", saysOpen],
   ["named ", saysName],
   ["unrecorded ", saysUntracked],
