@@ -31,6 +31,14 @@ const textOf = (runs: readonly Run[]): string => runs.map((r) => r.text).join(""
 const wordsSo = (line: readonly Run[], mark: Mark): string =>
   line.reduce((text, r, i) => (r.marks.has(mark) ? `${text}${text !== "" && line[i - 1]?.marks.has(mark) !== true ? " … " : ""}${r.text}` : text), "").replace(/\s+/gu, " ").trim();
 
+/** Whether raised letters stand in a text written anew behind a sign of the same sort: the "rd" of "3rd" in "the 23rd", and not in "record". */
+function isThere(line: readonly Run[], r: Run, text: string): boolean {
+  const before = line.slice(0, line.indexOf(r)).map((x) => x.text).join("").at(-1) ?? "";
+  const behind = [/\p{L}/u, /\p{N}/u].find((sort) => sort.test(before))?.source;
+  const own = r.text.trim().replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
+  return new RegExp(`${behind === undefined ? "" : `(?<=${behind})`}${own}(?![\\p{L}\\p{N}])`, "u").test(text);
+}
+
 interface Lost {
   readonly mark: Mark;
   /** Whether the whole line stands out now. */
@@ -48,7 +56,7 @@ function lostIn(was: readonly Run[], now: readonly Run[], slide: SlideModel): Lo
     if (marked.length === 0 || marked.length === was.length || (left.length > 0 && left.length < now.length)) return [];
     const words = wordsSo(was, mark);
     // A raised "rd" goes with its number's words in another tongue; a sign that is there still was to be raised.
-    if ((mark === "raised" || mark === "lowered") && (left.length > 0 || !marked.every((r) => after.includes(r.text.trim())))) return [];
+    if ((mark === "raised" || mark === "lowered") && (left.length > 0 || !marked.every((r) => isThere(was, r, after)))) return [];
     return [{ mark, spread: left.length > 0, words, slide }];
   });
 }
