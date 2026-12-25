@@ -56,7 +56,7 @@ function over(old: readonly Entry[], now: readonly Entry[]): number | null {
 }
 
 /** A cell that waits for its words: "[name]", "TBC", "...". */
-const WAITS = /^(?:\[.*\]|<.*>|tb[acd]|n\/a|[-–—_.… ]+)$/iu;
+export const WAITS: RegExp = /^(?:\[.*\]|<.*>|tb[acd]|n\/a|[-–—_.… ]+)$/iu;
 /** So many filled cells tell a row of a list with no numbers from every other. */
 const FILLED = 3;
 const cellsIn = (e: Entry): number => e.filter((text) => text !== "").length;

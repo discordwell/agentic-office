@@ -5,6 +5,7 @@ import type { CellModel, SheetModel } from "../../core/sml/index.ts";
 import type { RowMap } from "./book-rows.ts";
 import { cellKey } from "../xlsx/sheet.ts";
 import { cut, listed, type Finding } from "./things.ts";
+import { WAITS } from "./written-over.ts";
 
 /** Rows of the list looked at on each side of a new one, and the least that tell what a row of it holds. */
 const [ROUND, LEAST] = [6, 4];
@@ -87,13 +88,27 @@ export function blankFindings(s: SheetModel, rows: RowMap, sortOf: (c: CellModel
     const instead = (c: number): boolean => [c - 1, c + 1].some((d) => own.includes(d) && beside.filter((b) => holds(s, b, d)).length * 2 < beside.length);
     const cols = every.filter((c) => !own.includes(c) && !merged(r, c) && !noted.has(cellKey(r, c)) && !instead(c));
     // A row that shares less than half of what the others hold is a heading or a note between them.
-    return cols.length === 0 || cols.length * 2 > every.length ? [] : [{ r, cols, reckoned: new Map(cols.flatMap((c) => { const f = theirs(s, r, c, over, under); return f === null ? [] : [[c, f] as const]; })), texts: s.cells.row(r).flatMap((c) => (c.input.kind === "text" ? [c.input.s] : [])) }];
+    return cols.length === 0 || cols.length * 2 > every.length ? [] : [{ r, cols: cols.filter((c) => !looksUpNothing(s, r, c, beside)), reckoned: new Map(cols.flatMap((c) => { const f = theirs(s, r, c, over, under); return f === null ? [] : [[c, f] as const]; })), texts: s.cells.row(r).flatMap((c) => (c.input.kind === "text" ? [c.input.s] : [])) }];
   });
   // What the rows round it reckon is theirs to copy; the rest somebody has to know.
   return [
     ...emptyIn(s, blank.map((b) => ({ ...b, cols: b.cols.filter((c) => b.reckoned.get(c) !== undefined) })), blank.flatMap((b) => [...b.reckoned.values()]).toSorted((a, b) => Number(a === "") - Number(b === ""))[0]),
     ...emptyIn(s, blank.map((b) => ({ ...b, cols: b.cols.filter((c) => b.reckoned.get(c) === undefined) }))),
   ];
+}
+
+const LOOKUPS: ReadonlySet<string> = new Set(["VLOOKUP", "HLOOKUP", "XLOOKUP", "LOOKUP", "MATCH", "XMATCH"]);
+const CAUGHT: ReadonlySet<string> = new Set(["IFERROR", "IFNA", "IF"]);
+/** Whether the formula the rows beside have looks up a cell of its row that this row has nothing in yet: it would give #N/A, and the empty cell is told of itself. */
+function looksUpNothing(s: SheetModel, r: number, c: number, beside: readonly number[]): boolean {
+  const near = beside.flatMap((b) => s.cells.get(b, c) ?? []).find((x) => x.formula !== null);
+  const formula = near?.formula;
+  if (near === undefined || formula == null || !formula.functions.some((f) => LOOKUPS.has(f)) || formula.functions.some((f) => CAUGHT.has(f))) return false;
+  return formula.refs.some((ref) => {
+    if (ref.kind !== "cell" || ref.sheet !== null || ref.absolute[0] || ref.range.top !== near.at.row) return false;
+    const read = s.cells.get(r, ref.range.left);
+    return !holds(s, r, ref.range.left) || (read?.input.kind === "text" && WAITS.test(read.input.s.trim()));
+  });
 }
 
 /** Where every row beside a new one but the list's heading has a formula, the one its own cell would have, `E4 =C4*D4`, "" where they differ; null where one of them holds something else. */

@@ -350,6 +350,30 @@ describe("ao check on a workbook against the workbook as it was", () => {
     expect(await findings(put(0), old)).toContain(line);
   });
 
+  it("does not ask for a lookup in a new row that has nothing to look up yet, only for what it looks up", async () => {
+    const list = (...rows: (readonly [string, string | null, number, boolean])[]): string => {
+      const s = new XSheet("Glazes");
+      s.cols.push({ min: 1, max: 4, width: 14 }, { min: 7, max: 8, width: 14 });
+      const prices: readonly (readonly [string, number])[] = [["P1", 6], ["P2", 7], ["P3", 9]];
+      s.line(1, 1, ["Glaze", "Price code", "Sold", "Price"].map((v) => ({ v })));
+      for (const [k, [glaze, code, sold, looked]] of rows.entries()) {
+        const price = prices.find(([p]) => p === code)?.[1] ?? 0;
+        s.line(k + 2, 1, [{ v: glaze }, code === null ? null : { v: code }, { v: sold }, looked ? { f: `VLOOKUP(B${k + 2},$G$2:$H$4,2,FALSE)`, v: price } : null]);
+      }
+      for (const [k, [code, price]] of prices.entries()) s.line(k + 2, 7, [{ v: code }, { v: price }]);
+      return book(s);
+    };
+    const pots = [["Celadon", "P1", 10, true], ["Tenmoku", "P1", 20, true], ["Shino", "P2", 30, true], ["Raku", "P3", 14, true], ["Slip", "P2", 8, true]] as const;
+    const old = list(...pots);
+    const adding = (ash: readonly [string, string | null, number, boolean]): string => list(...pots, ash);
+    const formula = expect.stringContaining("Give it the formula of the rows round it, D7 `=VLOOKUP(B7,$G$2:$H$4,2,FALSE)`");
+    expect(await findings(adding(["Ash", "P3", 12, false]), old)).toContainEqual(formula);
+    const none = await findings(adding(["Ash", null, 12, false]), old);
+    expect(none).not.toContainEqual(formula);
+    expect(none).toContainEqual(expect.stringContaining('B7 ("Ash"): empty in a new row'));
+    expect(await findings(adding(["Ash", "TBC", 12, false]), old)).not.toContainEqual(formula);
+  });
+
   it("takes a label with its one value over or under a list for no row of it, and names the cells of a new row that is one", async () => {
     const list = (over: readonly XCell[] | null, ...under: readonly XCell[][]): string => {
       const s = new XSheet("Kiln");
