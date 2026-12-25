@@ -27,6 +27,7 @@ import { nextTold } from "./deck-next-told.ts";
 import { noTitles } from "./deck-no-titles.ts";
 import { offAnchor } from "./deck-off-anchor.ts";
 import { oldPreview } from "./deck-old-preview.ts";
+import { footsApart } from "./deck-running-apart.ts";
 import { slidesLeft } from "./deck-slides-left.ts";
 import { stretchedPictures } from "./deck-stretched.ts";
 import { deckSaid as faultSaid, type Named } from "./deck-said.ts";
@@ -94,7 +95,7 @@ function ownNow(old: Uint8Array, bytes: Uint8Array, found: readonly Finding[]): 
 }
 
 /** The finders in files of their own, a line each. */
-const FINDERS: readonly Finder<DeckLook>[] = [...SHOWN, narrowLayouts, scaledTwice, flatPlaces, twoMarks, hanging, deckCharts, chartAlts, drawnAlts, chartTold, chartNames, wordsLost, nextTold, slidesLeft, oldPreview, deckMarkup, stretchedPictures, smallStartsInDeck, wrongDaysInDeck, newFoot, noTitles, offAnchor, ({ was, now }) => labelGone("pptx", was?.doc ?? null, now.doc)];
+const FINDERS: readonly Finder<DeckLook>[] = [...SHOWN, narrowLayouts, scaledTwice, flatPlaces, twoMarks, hanging, deckCharts, chartAlts, drawnAlts, chartTold, chartNames, wordsLost, nextTold, slidesLeft, oldPreview, deckMarkup, stretchedPictures, smallStartsInDeck, wrongDaysInDeck, newFoot, footsApart, noTitles, offAnchor, ({ was, now }) => labelGone("pptx", was?.doc ?? null, now.doc)];
 
 /** The faults a laid-out deck shows, less the places that it leaves empty as the deck it was, or one that was given, does. */
 function shownFaults(shown: DeckLaid, was: DeckRead | null, env: NodeJS.ProcessEnv): Finding[] {

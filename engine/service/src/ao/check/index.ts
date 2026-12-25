@@ -38,7 +38,7 @@ export { marginsOf, newPages, type HeadSet, type Margin, type NewPage, type Page
 export { sectionsOf, titled, type Entry, type Heading, type Numbers, type Sections } from "./pdf-sections.ts";
 export { answerOf, fieldBefore, fieldName, lettersOf, linksOf, pageName, pagesNow, type PdfRead } from "./pdf-things.ts";
 export { wordAlone, wordChange, wordUntrue, wordUntrueAlone } from "./word.ts";
-export { breaks, wordRead, type WordRead } from "./word-read.ts";
+export { breaks, headsShown, wordRead, type Head, type WordRead } from "./word-read.ts";
 export { isUnsigned, reworded, signedIn, signedKey, unnamed, unsigned, unsignedKey, type Signed } from "./signed.ts";
 export { wordStops } from "./word-opens.ts";
 export { recordsAnew } from "./word-refused.ts";

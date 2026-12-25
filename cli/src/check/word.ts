@@ -34,6 +34,7 @@ import { struckCommentFindings } from "./word-struck-comments.ts";
 import { tableFindings } from "./word-tables.ts";
 import { typedPageFindings } from "./word-typed-page.ts";
 import { unseenFindings } from "./word-unseen.ts";
+import { headsApart } from "./word-running-apart.ts";
 import { wrongDaysInWord } from "./wrong-days.ts";
 
 /** The finders in files of their own, a line each. */
@@ -59,6 +60,7 @@ const FINDERS: readonly Finder<WordLook>[] = [
   softHyphenFindings,
   struckCommentFindings,
   oldStopFindings,
+  headsApart,
   smallStartsInWord,
   wordsSigned,
   wrongDaysInWord,
