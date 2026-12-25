@@ -56,6 +56,24 @@ it("says nothing of a step of a list that is read as a heading only since the li
   expect(await said(steps(40), steps(14))).toEqual([]);
 });
 
+it("names the entries of pages that were taken out, but not in a few pages of the file, nor where the heading stands elsewhere", async () => {
+  const listed = inTurn(OLD);
+  const page = ([head, n]: readonly [string, number], also = ""): string[] => [
+    words(72, 60, head, "B 16"),
+    ...[0, 1, 2, 3].map((k) => words(72, 90 + 14 * k, `What is said of ${head.slice(3).toLowerCase()} is read out on the first day of the month.`)),
+    ...(also === "" ? [] : [words(72, 200, also)]),
+    words(500, 760, `Page ${n}`),
+  ];
+  const contents = [words(72, 60, "Contents", "B 16"), ...listed.map(([t, n], k) => words(72, 100 + 20 * k, `${t} ${".".repeat(60)} ${n}`)), words(500, 760, "Page 1")];
+  const of = (heads: readonly number[], also = ""): Uint8Array => drawnPdf([contents, ...heads.map((k, at) => page(listed[k] ?? ["", 0], at === 0 ? also : ""))]);
+  const was = of([0, 1, 2, 3]);
+  expect(await said(of([0, 1, 3]), was)).toEqual([
+    '- page 1: the contents still list "The hoist" on page 4, and that page is not in the file any more. Take that line out of the contents, or tell the person that it stands there.',
+  ]);
+  expect(await said(of([3]), was)).toEqual([]);
+  expect(await said(of([0, 1, 3], "3. The hoist"), was)).toEqual([]);
+});
+
 /** `pdf` with a bookmark for each of its pages, each of which it opens by a name the file gives the page. */
 const bookmarked = (pdf: Uint8Array, titles: readonly string[]): Uint8Array =>
   appended(pdf, [

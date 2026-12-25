@@ -1,7 +1,7 @@
 // A PDF's contents page and its bookmarks against the headings of the pages they lead to, once a page was put in or a
 // list written anew: an entry with another number than its heading, one that gives a page its heading is not on, one
-// whose link opens another page or that lost its link, and two sections of one number. Nothing is said of what
-// disagreed before, or of a file whose numbers start again.
+// whose link opens another page or that lost its link, one of a page that was taken out, and two sections of one number.
+// Nothing is said of what disagreed before, or of a file whose numbers start again.
 import { cut, facesApart, pagesNow, sectionsOf, some, type Entry, type Finding, type Heading, type Numbers, type PdfRead, type Sections } from "@agentic-office/service/ao/check";
 import type { PdfLook } from "./parts.ts";
 
@@ -138,6 +138,32 @@ function linksApart(on: number | null, es: readonly Entry[], page: (e: Entry) =>
   return line("links apart", on, es, seen.join(", and "), fix);
 }
 
+/** The share of a file's pages from which on what stays is a part of it handed on, with its contents as they were. */
+const A_PART = 1 / 3;
+/** The entries of the contents, one of a name, whose heading went with its page: no line of another page reads as it did. */
+function takenOut(was: PdfRead, now: PdfRead, old: Sections, own: Sections): Entry[] {
+  const { to } = pagesNow(was.model, now.model);
+  if (was.model.pages.length - to.size >= A_PART * was.model.pages.length) return [];
+  const went = new Map(old.entries.flatMap((e) => {
+    const page = e.of === null ? undefined : was.model.pages[e.of.page];
+    return e.on === null || e.of === null || page === undefined || to.has(page) ? [] : [[e.key, e.of] as const];
+  }));
+  const lines = now.model.pages.map((p) => new Set(p.lines.map((l) => letters(l.text))));
+  return own.entries.filter((e, k, all) => {
+    const h = went.get(e.key);
+    return all.findIndex((x) => x.on === e.on && x.key === e.key) === k && e.on !== null && e.of === null && h !== undefined && !lines.some((ls, page) => page !== e.on && (ls.has(letters(h.text)) || ls.has(letters(h.key))));
+  });
+}
+
+const goneFrom = (on: number | null, es: readonly Entry[]): Finding =>
+  line(
+    "still listed",
+    on,
+    es,
+    `still list ${some(es.map((e) => `${quoted(e.words)}${e.says === null ? "" : ` on page ${e.says}`}`))}, and ${many(es.length, "that page is", "those pages are")} not in the file any more`,
+    `Take ${many(es.length, "that line", "those lines")} out of the contents, or tell the person that ${many(es.length, "it stands", "they stand")} there`,
+  );
+
 /** The faults list by list; the bookmarks' only where the contents have not the same. */
 function byList(es: readonly Entry[]): [number | null, Entry[]][] {
   const printed = new Set(es.filter((e) => e.on !== null).map((e) => e.key));
@@ -165,6 +191,7 @@ export function contentsApart({ was, now }: PdfLook): Finding[] {
   return [
     ...byList(numbers).map(([on, es]) => numbersApart(on, es, old, pairs)),
     ...byList(newFaults(before, after, PAGE)).map(([on, es]) => pagesApart(on, es, after.numbers)),
+    ...byList(takenOut(was, now, old, own)).map(([on, es]) => goneFrom(on, es)),
     ...byList([...newFaults(before, after, LINK), ...unlinked(old, own)]).map(([on, es]) => linksApart(on, es, (e) => due(after, e) ?? 0)),
     ...pairs.flatMap(([a, b]): Finding[] =>
       said.has(a) || said.has(b)

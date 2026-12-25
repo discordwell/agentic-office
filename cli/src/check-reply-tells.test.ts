@@ -100,6 +100,12 @@ it("knows a day that is not its date's by the date with another day's name", () 
   expect(told(`${key}|Monday 7 June 2027`, "5 May is a Wednesday.")).toBe(false);
 });
 
+it("knows a line of the contents whose page went by a sentence on what the contents still list", () => {
+  const key = "still listed 0 the hoist";
+  expect(told(key, "The contents page still lists The hoist, page 4: tell me if you want the line taken out.")).toBe(true);
+  expect(told(key, "I took page 4 out, and the page numbers are as they were.")).toBe(false);
+});
+
 it("knows a list that counts on under a new heading by a word on its numbers, but for one that denies it", () => {
   const key = "counting on The yard|Safety";
   expect(told(key, "It has six rules under three headings. They are numbered 1 to 6 straight through, so each number means only one rule.")).toBe(true);

@@ -173,6 +173,7 @@ const TOLD: readonly (readonly [string, (rest: string, reply: string, gone?: rea
   ["named ", saysName],
   ["unrecorded ", saysUntracked],
   ["wrong day ", saysOtherDay],
+  ["still listed ", (_, reply) => sentences(reply).some((s) => /\bcontents\b/iu.test(s) && /\bstill\b|\b(?:lists?|names?|shows?|mentions?)\b/iu.test(s))],
   ["counting on ", (_, reply) => sentences(reply).some((s) => RUNS_ON.test(s) && !/\b(?:not|no|never|without)\b|n't\b/iu.test(s))],
   ["stand-ins ", saysGaps],
   ["prompt ", (words, reply) => reply.includes(words)],
