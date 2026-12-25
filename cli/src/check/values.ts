@@ -39,7 +39,7 @@ export async function valuesStored(p: Paths, old: Uint8Array | null, env: NodeJS
   const charts = drawn === null || typeof drawn === "string" ? 0 : drawn.parts.length;
   if (r.written.length + charts === 0) {
     const none = stillNone(now.model);
-    return none === "" ? `No value stored: every formula of ${p.name} holds its own.` : `No value stored.${none}`;
+    return none === "" ? `Every formula of ${p.name} holds its value already, so nothing was stored.` : `No value stored.${none}`;
   }
   const bytes = savePackage(charts === 0 || drawn === null || typeof drawn === "string" ? replaced.doc : drawn.book.doc);
   await new DiskVersionDoor(p, p.name as FileId, null).putBack(bytes);
