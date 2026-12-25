@@ -10,6 +10,7 @@ import { answeredBeside } from "./pdf-beside-fields.ts";
 import { contentsApart } from "./pdf-contents.ts";
 import { unshownParts } from "./pdf-cut-answers.ts";
 import { holesLeft } from "./pdf-holes.ts";
+import { innerStreams } from "./pdf-inner-streams.ts";
 import { linesCross } from "./pdf-lines-through.ts";
 import { newFrames } from "./pdf-link-frames.ts";
 import { lostMinus } from "./pdf-lost-minus.ts";
@@ -79,24 +80,26 @@ export function pdfParts(old: Uint8Array | null, bytes: Uint8Array, env: NodeJS.
       const engine = ports.of("pdf").pdfium;
       const now = await pdfRead(bytes, engine);
       const was = old === null ? null : await pdfRead(old, engine, typeof now === "string" ? null : now);
-      return { now, was: typeof was === "string" ? null : was };
+      const before = typeof was === "string" ? null : was;
+      return { now, was: before, inner: typeof now === "string" ? [] : innerStreams(before, now) };
     } finally {
       await ports.close();
     }
   });
   return [
     async () => {
-      const { now, was } = await read();
+      const { now, was, inner } = await read();
       if (typeof now === "string") return [now.startsWith("it is encrypted") ? unread(now) : unopened("a PDF reader", now)];
+      if (inner.length > 0) return inner;
       return was === null ? pdfAlone(now) : pdfChange(was, now, joined);
     },
     async () => {
-      const { now, was } = await read();
-      return typeof now === "string" ? [] : foundBy(FINDERS, { was, now, bytes: { was: old, now: bytes }, env, limit });
+      const { now, was, inner } = await read();
+      return typeof now === "string" || inner.length > 0 ? [] : foundBy(FINDERS, { was, now, bytes: { was: old, now: bytes }, env, limit });
     },
     async () => {
-      const { now, was } = await read();
-      if (typeof now === "string" || was === null) return [];
+      const { now, was, inner } = await read();
+      if (typeof now === "string" || was === null || inner.length > 0) return [];
       const before = answersOf(was);
       return untrueFindings(untrueIn({ before, after: pairedPlaces(before, answersOf(now)) }, () => [], today()));
     },
