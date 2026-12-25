@@ -38,7 +38,7 @@ function toTurn({ fills }: Body): Map<number, string> | null {
 }
 
 /** The old deck's table that this one is, on the slide this one's slide was. */
-function oldOf(was: DeckRead, now: DeckRead): (t: TableRead) => TableRead | null {
+export function oldOf(was: DeckRead, now: DeckRead): (t: TableRead) => TableRead | null {
   const olds = tablesOf(was.deck);
   const from = new Map([...slidesNow(was, now).to].map(([o, n]) => [now.deck.slides.indexOf(n) + 1, was.deck.slides.indexOf(o) + 1]));
   return (t) => {
