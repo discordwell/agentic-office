@@ -9,8 +9,8 @@ import type { StillFault } from "../still-faults.ts";
 import { WORKBOOK } from "../xlsx/where.ts";
 import { listed } from "./book-places.ts";
 
-/** Columns from which on they are one fault of their sheet. */
-const MANY = 3;
+/** Columns from which on they are one fault of their sheet: each needs a width of its own. */
+const MANY = 2;
 /** Columns whose widths are named; past this many they are counted. */
 const COLUMNS = 26;
 /** Widths named that are not asked for. */
@@ -51,7 +51,7 @@ function wraps(fs: readonly StillFault[]): string {
 function gathered(fs: readonly StillFault[], seen: string): StillFault[] {
   const [first] = fs;
   const wrap = first !== undefined && WRAP.test(first.fix);
-  if (first === undefined || fs.length < (wrap ? 2 : MANY)) return [...fs];
+  if (first === undefined || fs.length < MANY) return [...fs];
   const cells = fs.flatMap((f) => f.watch?.cells ?? []);
   const widths = fs.map((f) => WIDTH.exec(f.fix) ?? []).map(([, width = "", column = ""], i) => `${i === 0 ? "column " : ""}${column} to ${width}`);
   const more = widths.length - COLUMNS;

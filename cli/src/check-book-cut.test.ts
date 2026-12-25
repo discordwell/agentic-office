@@ -91,6 +91,20 @@ it("says a heading the change wrote once, with what it wrote", async () => {
   expect(said).toEqual([expect.stringContaining('sheet "Palings", B1: shows its text cut off by the next cell')]);
 });
 
+it("says two columns that cut their headings off in one line, each with its own width", async () => {
+  const list = (widths: readonly [second: number, third: number]): string => {
+    const s = new XSheet("Palings");
+    s.cols.push({ min: 1, max: 1, width: 16 }, { min: 2, max: 2, width: widths[0] }, { min: 3, max: 3, width: widths[1] }, { min: 4, max: 4, width: 14 });
+    s.line(1, 1, [{ v: "Hurdle" }, { v: "Dowels to drive in" }, { v: "Crossbars to bind with wire" }, { v: "Row" }]);
+    for (const [k, name] of ["Wattle", "Hornbeam", "Dogwood"].entries()) s.line(k + 2, 1, [{ v: name }, { v: 12 + k }, { v: 4 + k }, { v: k + 1 }]);
+    return bookFile("Palings.xlsx", [s]);
+  };
+  const said = await findings(list([10, 10]));
+  expect(said).toEqual([expect.stringMatching(/^- sheet "Palings", B1, C1: show their text cut off by the next cell\. Set the width of column B to \d+(?:\.\d+)?, C to \d+(?:\.\d+)?, or wrap them/u)]);
+  const [, second, third] = /column B to ([\d.]+), C to ([\d.]+)/u.exec(said[0] ?? "") ?? [];
+  expect(await findings(list([Number(second), Number(third)]))).toEqual([]);
+});
+
 it("says of a long store's texts only a heading that is cut, of a short list each", async () => {
   const store = (rows: number, heading = "Remark"): string => {
     const s = new XSheet("Palings");
