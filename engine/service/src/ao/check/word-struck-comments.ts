@@ -13,6 +13,8 @@ export interface HiddenComment {
   /** The words of the one that is new, else of the first. */
   readonly words: string;
   readonly reply: boolean;
+  /** It stood before the change, on words that it struck out. */
+  readonly stood: boolean;
 }
 
 /** A comment as another program keeps it that numbers them anew. */
@@ -34,6 +36,6 @@ export function hiddenComments(was: OpenDocument, now: OpenDocument): HiddenComm
     const fresh = thread.findLast((c) => !had.has(same(doc, c)));
     if (fresh === undefined && (thread[0]?.resolved === true || thread.every((c) => had.get(same(doc, c)) === true))) return [];
     const told = fresh ?? thread[0];
-    return told === undefined ? [] : [{ ids: thread.map((c) => c.id), words: commentText(doc, told.id), reply: told.replyTo !== null }];
+    return told === undefined ? [] : [{ ids: thread.map((c) => c.id), words: commentText(doc, told.id), reply: told.replyTo !== null, stood: fresh === undefined }];
   });
 }

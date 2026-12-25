@@ -32,6 +32,13 @@ it("ao check names once the comments that the change left on struck-out words, w
   expect(line).toHaveLength(1);
   expect(line[0]).toContain("In doubt.");
   expect(line[0]).toMatch(/reach one living word.*w:id 8\)/u);
+  // What it says of words that went may be done with; a new comment is there to be read.
+  expect(line[0]).toMatch(/Where what it says is settled with the words that went, mark it resolved instead \(w15:done="1"/u);
+  const fresh = licence("licence-new.docx", OLD_ONE, on(9, struck(21, "Dogs stay on a lead.")), note(7, "Never agreed."), note(9, "They may run free."));
+  const bare = licence("licence.docx", OLD_ONE, t("Dogs stay on a lead."), note(7, "Never agreed."));
+  const [said = ""] = (await runAo(["check", fresh, "--against", bare], {})).text.split("\n").filter((l) => l.includes("Word's usual view"));
+  expect(said).toMatch(/reach one living word.*w:id 9\)/u);
+  expect(said).not.toContain("resolved");
 });
 
 /** The words each comment's range holds, living and struck, by its w:id. */
