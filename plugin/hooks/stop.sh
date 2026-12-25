@@ -110,7 +110,12 @@ over() {
   fi
   exit 0
 }
-[ -n "$open$changed" ] || { [ -z "$active" ] && [ -d "$copies/typed" ]; } || over
+# A request for highlights that left every document as it was: ao says so where the answer does not (cli/src/check/unmarked.ts).
+marks=
+if [ -n "$copies" ] && [ -z "$active$open$changed" ]; then
+  case $(cat "$copies/asked" 2> /dev/null) in *ighlight*note* | *ighlight*comment*) marks=yes ;; esac
+fi
+[ -n "$open$changed$marks" ] || { [ -z "$active" ] && [ -d "$copies/typed" ]; } || over
 only=--check
 [ -z "$active" ] || only=--saving
 [ -z "$again" ] || only=--again

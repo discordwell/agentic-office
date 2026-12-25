@@ -17,6 +17,7 @@ import { copiesOf } from "./check/copy-of.ts";
 import { changedMeanwhile } from "./check/meanwhile.ts";
 import { changedSince, lostSince } from "./check/since-turn.ts";
 import { modelIn, TurnEnd } from "./check/turn-end.ts";
+import { unmarked } from "./check/unmarked.ts";
 import { readBase as deckBase, unsavedOf as deckEdits } from "./deck/folder.ts";
 import { writingNow } from "./ended.ts";
 import { handedOver, letGo } from "./hand-over.ts";
@@ -175,9 +176,11 @@ export async function aoPending(
     }
     if (changed.length > 0) lines.push(...changed, DECIDE);
     lines.push(...left);
+    // Of a stronger model's answer nothing is said: it seldom takes such a request for a question.
+    const dir = copiesOf(session, env);
+    if (!again && ending.turn.forAll && lines.length === 0 && dir !== null) lines.push(...unmarked(dir, reply));
     ending.turn.leave(session, nameOf, env);
     // One that is held for all that is found is looked at once more where it then writes a document (plugin/hooks/stop.sh).
-    const dir = copiesOf(session, env);
     if (!again && ending.turn.forAll && lines.length > 0 && dir !== null) writeFileSync(join(dir, "held"), "");
   }
   if (ending !== null && lines.length > 0) lines.push(WHOLE);

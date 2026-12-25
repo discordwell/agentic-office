@@ -150,6 +150,32 @@ describe("a request's documents, held against their copies when its turn ends", 
     expect(stop()).toEqual(QUIET);
   }, SLOW);
 
+  it("are said to lack the highlights with notes that a request asked for, where none changed and the answer does not say so", () => {
+    const asked = "Can you go through the lettings and highlight every part that binds the grower, with a note on each saying what it means?";
+    const answer = "Two parts bind the grower. **Hedges:** cut by the grower. **Gate:** locked at dusk.";
+    request(asked);
+    const held = stop(answer);
+    expect(held.exit).toBe(2);
+    expect(held.text.split("\n")).toEqual([
+      'The request asks for highlights with a note on each, and "Lettings.docx" is as it was, with no marked copy beside it: your answer does not say so. Highlight the passages in a copy of it, each with its note on it, or say in your answer that they stand there alone and not in the file.',
+      WHOLE,
+    ]);
+    expect(stop(answer, true)).toEqual(QUIET);
+    // An answer that speaks of marks, a request that a list may answer, and a file that was changed.
+    request(asked);
+    expect(stop(`${answer} I highlighted nothing in the file: say so if you want it there.`)).toEqual(QUIET);
+    request("Highlight the main duties of the grower for me, and note anything odd.");
+    expect(stop(answer)).toEqual(QUIET);
+    request(asked);
+    write(file, FIRST + DOGS + RENTS + LAST);
+    expect(stop(answer).text).not.toContain("highlights");
+    // One line of a stronger model's record.
+    const record = join(root, "t", "record.jsonl");
+    writeFileSync(record, `${JSON.stringify({ type: "assistant", message: { model: "claude-orchard-9", content: [] } })}\n`);
+    request(asked);
+    expect(hook("stop.sh", { hook_event_name: "Stop", stop_hook_active: false, last_assistant_message: answer, transcript_path: record })).toEqual(QUIET);
+  }, SLOW);
+
   it("are named by their whole path where they lie outside the folder worked in, beside a copy that the reply names", () => {
     request();
     const own = join(root, "steps");
