@@ -150,6 +150,19 @@ describe("a request's documents, held against their copies when its turn ends", 
     expect(stop()).toEqual(QUIET);
   }, SLOW);
 
+  it("are named by their whole path where they lie outside the folder worked in, beside a copy that the reply names", () => {
+    request();
+    const own = join(root, "steps");
+    mkdirSync(join(own, "unpacked/word"), { recursive: true });
+    copyFileSync(file, join(own, "before.docx"));
+    writeFileSync(join(own, "unpacked/word/document.xml"), "<w:document/>\n");
+    writeFileSync(join(own, "unpacked/[Content_Types].xml"), "<Types/>\n");
+    write(file, FIRST + DOGS + RENTS + LAST);
+    writeFileSync(join(work, "build.py"), "pass\n");
+    const held = stop("Dogs are in the rules. The file as it was is ../steps/before.docx.");
+    expect(held.text.split("\n")[0]).toContain(`: ${join(own, "unpacked")}/ (2 files), build.py. `);
+  }, SLOW);
+
   it("are named with every other new file too where something else holds the turn", () => {
     request();
     write(file, FIRST + LAST);

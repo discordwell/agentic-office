@@ -198,9 +198,9 @@ export async function copiesDue(id: string, reply: string, nameOf: (file: string
 
 /** The line for the working files that session `id`'s request left beside the documents it changed, if any. `held`:
  *  whether something else holds the turn. */
-export function leftDue(id: string, reply: string, env: NodeJS.ProcessEnv, held: boolean): string[] {
+export function leftDue(id: string, reply: string, nameOf: (file: string) => string, env: NodeJS.ProcessEnv, held: boolean): string[] {
   const dir = copiesOf(id, env);
   const changed = dir === null ? [] : linesIn(join(dir, "changed")).filter((f) => existsSync(f));
-  const left = dir === null || changed.length === 0 ? null : leftBeside(changed, dir, reply, held);
+  const left = dir === null || changed.length === 0 ? null : leftBeside(changed, dir, reply, nameOf, held);
   return left === null ? [] : [left];
 }

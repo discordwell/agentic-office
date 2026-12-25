@@ -167,7 +167,7 @@ export async function aoPending(
     ]);
     const changed = [...lost.said, ...meanwhile.said, ...copies];
     const isHeld = lines.length > 0 || changed.length > 0;
-    const left = !again && (isHeld || ending.turn.forAll) ? leftDue(session, reply, env, isHeld) : [];
+    const left = !again && (isHeld || ending.turn.forAll) ? leftDue(session, reply, nameOf, env, isHeld) : [];
     // A turn that goes on may write such a document again: it is told now of what the person changed in it.
     for (const { file, lines: told, now } of [...lost.changed, ...meanwhile.later]) {
       if (now !== undefined && (isHeld || left.length > 0)) changed.push(...now);

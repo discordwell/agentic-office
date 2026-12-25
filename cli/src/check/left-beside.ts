@@ -48,7 +48,7 @@ interface Left {
   readonly other: readonly string[];
 }
 
-/** What is new in one folder. `isNew`: by its path. */
+/** What is new in one folder, by its path. */
 function newIn(dir: string, documents: readonly string[], isNew: (path: string) => boolean, asked: string, reply: string): Left {
   const entries = entriesOf(dir).filter((e) => !/^[.~]/u.test(e.name));
   const program = isProgram(dir) || entries.some((e) => e.isFile() && SCRIPT.test(e.name) && !isNew(join(dir, e.name)));
@@ -58,22 +58,22 @@ function newIn(dir: string, documents: readonly string[], isNew: (path: string) 
   for (const e of entries) {
     const path = join(dir, e.name);
     if (!isNew(path) || isNamed(reply, e.name, e.isDirectory()) || isNamed(asked, e.name, e.isDirectory())) continue;
-    if (e.isFile() && kindOf(e.name) === null) (isWorking(e.name) ? working : other).push(e.name);
+    if (e.isFile() && kindOf(e.name) === null) (isWorking(e.name) ? working : other).push(path);
     if (!e.isDirectory() || /\.(?:ao|pages)$/u.test(e.name) || documents.some((d) => d.startsWith(`${path}/`))) continue;
     if (existsSync(join(path, ".git"))) continue;
     if (LEFT_BY_RUNS.test(`${e.name}/`)) {
-      if (isWorking(`${e.name}/`)) working.push(`${e.name}/`);
+      if (isWorking(`${e.name}/`)) working.push(`${path}/`);
       continue;
     }
     const files = listed(path);
-    if (files.some(isWorking) && !files.some((f) => reply.includes(basename(f)))) working.push(`${e.name}/ (${files.length} file${files.length === 1 ? "" : "s"})`);
+    if (files.some(isWorking) && !files.some((f) => reply.includes(basename(f)))) working.push(`${path}/ (${files.length} file${files.length === 1 ? "" : "s"})`);
   }
   return { working, other };
 }
 
 /** The line that names them, null where none is. `copies`: the session's folder, whose `at` has the request's time;
- *  `held`: whether something else holds the turn. */
-export function leftBeside(documents: readonly string[], copies: string, reply: string, held: boolean): string | null {
+ *  `nameOf`: a path as the session reads it; `held`: whether something else holds the turn. */
+export function leftBeside(documents: readonly string[], copies: string, reply: string, nameOf: (path: string) => string, held: boolean): string | null {
   const from = statSync(join(copies, "at")).mtimeMs;
   const stood = new Set(linesIn(join(copies, "stood")));
   // Where a disk keeps no time of making, it reads as 0.
@@ -86,7 +86,7 @@ export function leftBeside(documents: readonly string[], copies: string, reply: 
   const names = [...working, ...other];
   if (names.length === 0) return null;
   const more = names.length - NAMED;
-  const said = `${names.slice(0, NAMED).join(", ")}${more > 0 ? ` and ${more} more` : ""}`;
+  const said = `${names.slice(0, NAMED).map(nameOf).join(", ")}${more > 0 ? ` and ${more} more` : ""}`;
   const [is, them] = names.length === 1 ? ["is", "it"] : ["are", "them"];
   return other.length > 0
     ? `New in the folder, and not named in your reply: ${said}. What was not asked for, move out of the folder, or say in your answer what it is for.`
