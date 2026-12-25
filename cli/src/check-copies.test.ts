@@ -159,9 +159,15 @@ describe("a request's documents, held against their copies when its turn ends", 
     expect(held.exit).toBe(2);
     expect(held.text.split("\n")).toEqual([said, WHOLE]);
     expect(stop(answer, true)).toEqual(QUIET);
+    const record = join(root, "record.jsonl");
+    writeFileSync(record, `${JSON.stringify({ type: "assistant", message: { model: "claude-orchard-9", content: [] } })}\n`);
+    const stopLarge = (): Ran => hook("stop.sh", { hook_event_name: "Stop", stop_hook_active: false, last_assistant_message: answer, transcript_path: record });
+    request("The key hangs in the chapel now.");
+    write(file, FIRST + RENTS + LAST);
+    expect(stopLarge()).toEqual(held);
     request("The key hangs in the chapel now.");
     write(file, FIRST + RENTS + LAST.replace("mill", "chapel") + DOGS);
-    expect(stop(answer)).toEqual(QUIET);
+    expect(stopLarge()).toEqual(QUIET);
   }, SLOW);
 
   it("are said to lack the highlights with notes that a request asked for, where none changed and the answer does not say so", () => {
