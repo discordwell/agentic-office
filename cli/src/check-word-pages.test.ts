@@ -204,6 +204,11 @@ describe("ao check on a Word file's pages", () => {
     const split = [[...terms, head, ladder], [head, saw, rake]];
     const said = '- page 1, as LibreOffice ends the pages: the table "Tool Where it hangs" starts near its foot and splits, its last 2 rows on page 2, which holds nothing else. Set "keep with next" (w:keepNext) on the paragraphs of its rows, but not the last row\'s, and on the heading and the lines right over it that lead to it, so that they go along.';
     expect(await findings(lettings(`${text}${grid}<w:p/>`), old, split, before)).toEqual([said]);
+    const [titled, led] = [["Where the tools hang"], ["Where the tools hang", "The keeper has the key."]].map((over) => [...terms.slice(over.length), ...over, head, ladder]) as [string[], string[]];
+    const under = (over: readonly string[]): string => `${terms.slice(over.length).map((l) => para(l)).join("")}${over.map((l, k) => para(l, k === 0 ? "Heading1" : undefined)).join("")}${grid}<w:p/>`;
+    const lead = (words: string) => [expect.stringContaining(`but not the last row's, and on the heading "Where the tools hang" over it${words}, so that they go along.`)];
+    expect(await findings(lettings(under(["Where the tools hang"])), old, [titled, [head, saw, rake]], before)).toEqual(lead(""));
+    expect(await findings(lettings(under(["Where the tools hang", "The keeper has the key."])), old, [led, [head, saw, rake]], before)).toEqual(lead(" and the line between them"));
     const more = "Each tool goes back at dusk.";
     expect(await findings(lettings(text + grid + para(more)), old, [split[0] ?? [], [head, saw, rake, more]], before)).toEqual([]);
   });

@@ -39,13 +39,15 @@ const plain = (text: string, laid: Laid): string =>
 /** The kind of a note, its key less the line it is of. */
 const kindOf = (n: PageNote): string => n.key.replace(/ (?:before )?\{.*$/u, "").replace(/ \d+$/u, "");
 
+/** Where a mend names what leads to a table. */
+const LEAD = "{lead}";
 /** What puts each kind right, as Word and its file name it. */
 const FIXES: readonly (readonly [RegExp, string])[] = [
   // Rows kept whole can go over the page and leave the table's first one at its foot.
   [/^row/u, "Keep each row of the table on one page (w:cantSplit), and its first row with the one under it (w:keepNext in its paragraphs)"],
-  [/^table split/u, 'Set "keep with next" (w:keepNext) on the paragraphs of its rows, but not the last row\'s, and on the heading and the lines right over it that lead to it, so that they go along'],
+  [/^table split/u, `Set "keep with next" (w:keepNext) on the paragraphs of its rows, but not the last row's, and on ${LEAD}, so that they go along`],
   [/^no header row/u, "Repeat its first row at the top of each page (w:tblHeader)"],
-  [/^table start/u, 'Repeat its first row at the top of each page (w:tblHeader), and set "keep with next" (w:keepNext) on the paragraphs of that row, and on the heading and the lines right over the table that lead to it, so that they go along'],
+  [/^table start/u, `Repeat its first row at the top of each page (w:tblHeader), and set "keep with next" (w:keepNext) on the paragraphs of that row, and on ${LEAD}, so that they go along`],
   [/^last row/u, 'Set "keep with next" (w:keepNext) on the paragraphs of the row before it, so that two go over, or make room for it on the page before'],
   [/^alone/u, 'Set "keep with next" (w:keepNext) on the paragraph before, so that it goes along, or gain the room on the page before from empty lines and the space between paragraphs'],
   [/^second page/u, "If it should stay one page, gain the room from empty lines, the space between paragraphs or the margins"],
@@ -54,8 +56,22 @@ const FIXES: readonly (readonly [RegExp, string])[] = [
 
 const upper = (t: string): string => t.charAt(0).toUpperCase() + t.slice(1);
 
-function fixOf(n: PageNote): string {
-  const known = FIXES.find(([is]) => is.test(n.key))?.[1];
+/** Lines between a heading and its table, up to which the heading is the table's. */
+const BETWEEN = 3;
+/** What stands over a table and goes with it: the heading it stands under, by its words, and what is between them. */
+function leadOf(n: PageNote, laid: Laid): string {
+  const { lines } = laid;
+  const first = lineOf(lines, /\{([0-9a-z]{6})\}/u.exec(n.key)?.[1] ?? "");
+  const over = lines.slice(0, Math.max(0, first)).filter((l) => l.draws.words.length > 0);
+  const k = over.findLastIndex((l) => l.heading !== undefined || l.row !== undefined);
+  const heading = over[k];
+  const between = over.length - 1 - k;
+  if (heading?.heading === undefined || between > BETWEEN) return /^table split/u.test(n.key) ? "the heading and the lines right over it that lead to it" : "the heading and the lines right over the table that lead to it";
+  return `the heading ${drawnAt(laid, heading.anchor)} over it${between === 0 ? "" : ` and the ${between === 1 ? "line" : `${between} lines`} between them`}`;
+}
+
+function fixOf(n: PageNote, laid: Laid): string {
+  const known = FIXES.find(([is]) => is.test(n.key))?.[1].replace(LEAD, () => leadOf(n, laid));
   if (known !== undefined) return /, without the empty /u.test(n.fix) || n.fix.startsWith("Without the empty") ? `${known}, and take out the empty lines under it` : known;
   // The first way it gives needs no line of a folder.
   return upper(n.fix.split(/ \(|; or |, or /u)[0] ?? n.fix);
@@ -78,7 +94,7 @@ export const pageSaid = (n: PageNote, laid: Laid): Finding => ({
   key: `page ${sameNote(n, laid)}`,
   at: `${n.at}, as LibreOffice ends the pages`,
   seen: plain(n.seen, laid).replace(/ by this session's (?:changes|lines? .*)$/u, " by what stands before it now"),
-  fix: fixOf(n),
+  fix: fixOf(n, laid),
   rank: BROKEN.test(n.key) ? 1 : 2,
 });
 
