@@ -41,7 +41,7 @@ const LINE = '- sheet "Weirs", B4: its text is longer than its cell and runs out
 it("names a new text that runs out of the frame of the last column", async () => {
   expect(await findings(weirs({ notes: ["Yes", "Yes", LONG] }), weirs())).toEqual([`${LINE}, with no height set on its row.`]);
   expect(await findings(weirs({ notes: ["Yes", "Yes", LONG], height: 15 }), weirs({ height: 15 }))).toEqual([`${LINE}, and take the height off row 4.`]);
-  expect(await findings(weirs({ notes: ["Yes", LONG, LONG] }))).toEqual([
+  expect(await findings(weirs({ notes: ["Yes", LONG, LONG] }), weirs())).toEqual([
     '- sheet "Weirs", B3 to B4: their texts are longer than their cells and run out of the frame, over the empty column C. Wrap them in their cells, with no height set on their rows.',
   ]);
 });
@@ -61,6 +61,11 @@ it("says nothing of a text that fits, is wrapped or has no frame, or where the o
   expect(await findings(weirs({ notes, isFramed: false }), weirs({ isFramed: false }))).toEqual([]);
   expect(await findings(weirs({ notes }), weirs({ notes }))).toEqual([]);
   expect(await findings(weirs({ notes: ["Yes", `${LONG} and autumn`, LONG] }), weirs({ notes }))).toEqual([]);
+  // With no old file known, one that a person saved last is theirs.
+  expect(await findings(weirs({ notes }))).toEqual([]);
+  // Where it makes the sheet print wider, that is said, with the same way out.
+  const long = Array.from({ length: 4 }, () => LONG).join(", and ");
+  expect(await findings(weirs({ notes: ["Yes", "Yes", long] }), weirs())).toEqual([expect.stringMatching(/^- sheet "Weirs", B4: the text runs on over the empty cells to about column [A-Z], so the sheet prints 2 pages across and not 1\. Wrap B4 in its column\.$/u)]);
   // Beside a filled cell it is cut off, which is said so.
   expect((await findings(weirs({ notes, beside: "Oak" }), weirs({ beside: "Oak" }))).filter((l) => l.includes("frame"))).toEqual([]);
 });

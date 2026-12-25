@@ -2,7 +2,7 @@
 // their own, a chart or a picture cut by a page's end, one column of notes wider than its paper, whose lines lose their
 // ends (book-past-edge.ts), and a table over several pages with its heading on the first
 // alone. One line a workbook, with the page set-up that mends them in Excel's words and in openpyxl's; a text that alone
-// makes a sheet wide is said apart (book-runs.ts). Left alone:
+// makes a sheet wide is said apart (book-runs.ts), and so is one that only leaves its frame (book-over-frame.ts). Left alone:
 // - a sheet that printed so before, whose set-up is the person's, but for one that now takes more pages across;
 // - a new sheet that prints as an old one with the same headings did: this month's list as last month's;
 // - with no old file known, a workbook whose properties name who saved it last: a person had it, and prints it or not;
@@ -17,6 +17,7 @@ import { fitsPages, type SheetModel, type WorkbookModel } from "@agentic-office/
 import { columnLetters, formatA1 } from "@agentic-office/types";
 import { cureOf, cutIn, type Cure } from "./book-cure.ts";
 import { across, both, facesKnown, isPicture, laid, type Laid } from "./book-laid.ts";
+import { overFrames } from "./book-over-frame.ts";
 import { listed } from "./book-places.ts";
 import { narrower, pastEdge } from "./book-past-edge.ts";
 import { rowNamesFinding } from "./book-row-names.ts";
@@ -215,7 +216,8 @@ function likeIt(was: BookRead, l: Laid): Laid | null {
   return null;
 }
 
-export function printed({ was, now }: BookLook): Finding[] {
+export function printed(look: BookLook): Finding[] {
+  const { was, now } = look;
   if (was === null && someones(now)) return [];
   const old = new Map(was === null ? [] : [...sheetsNow(was.model, now.model)].map(([a, b]) => [b, a] as const));
   const each = now.model.sheets.flatMap((sheet) => {
@@ -229,5 +231,6 @@ export function printed({ was, now }: BookLook): Finding[] {
   const more = ({ l, before }: (typeof each)[number]): boolean => runsWide(l) && (before === null ? textAlone(l) : moreAcross(l, before));
   const runs = each.filter((x, k) => pages[k]?.parted == null && (small(x) || more(x)));
   const beyond = each.filter((e, k) => e.before === null && pages[k]?.parted == null && !runs.includes(e));
-  return [...pageFinding(pages.flatMap((p) => p ?? [])), ...runs.flatMap(({ l }) => runFinding(l)), ...beyond.flatMap(({ l }) => rowNamesFinding(l))];
+  const wide = new Set(runs.map(({ l }) => l.sheet.name));
+  return [...pageFinding(pages.flatMap((p) => p ?? [])), ...runs.flatMap(({ l }) => runFinding(l)), ...beyond.flatMap(({ l }) => rowNamesFinding(l)), ...overFrames(look, wide)];
 }

@@ -30,10 +30,11 @@ function outOf(model: WorkbookModel, sheet: SheetModel): CellModel[] {
   });
 }
 
-export function overFrames({ was, now }: BookLook): Finding[] {
+/** They are found with a sheet's pages (book-print.ts). `but`: the sheets that such texts make print wider, which is said there. */
+export function overFrames({ was, now }: BookLook, but: ReadonlySet<string>): Finding[] {
   const olds = new Map(was === null ? [] : [...sheetsNow(was.model, now.model)].map(([old, sheet]) => [sheet, old] as const));
   return now.model.sheets.flatMap((sheet): Finding[] => {
-    const all = outOf(now.model, sheet);
+    const all = but.has(sheet.name) ? [] : outOf(now.model, sheet);
     const old = all.length === 0 ? undefined : olds.get(sheet);
     const had = new Set(was === null || old === undefined ? [] : outOf(was.model, old).map((c) => c.at.col));
     const cells = all.filter((c) => !had.has(c.at.col)).map((c) => c.at);
