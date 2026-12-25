@@ -8,6 +8,8 @@ import { atWidths } from "./at-widths.ts";
 
 /** The percent under which a print is small type. */
 export const READS = 70;
+/** The points of a percent by which nobody sees a print smaller: 62% beside 63%. */
+const UNSEEN = 1;
 /** Rows from which on a sheet is a store to filter on a screen, whose pages nobody counts. */
 const STORE = 1000;
 /** The pixels of a digit in Excel for Mac, LibreOffice and Excel for Windows, whose pages hold more columns in turn. */
@@ -55,7 +57,7 @@ function costOf(model: WorkbookModel, s: SheetModel, sizes: Widths): Cost | null
   const wider = atWidths(s, sizes);
   if (!s.print.fitWidth) return s.cells.rowNumbers().length > STORE ? null : pagesMore(model, s, wider);
   const [now, then] = [printEstimate(model, s).scale, printEstimate(model, wider).scale];
-  return then < now && then < READS ? { pages: null, prints: "prints", how: `at about ${then}%, not ${now}%` } : null;
+  return then < now - UNSEEN && then < READS ? { pages: null, prints: "prints", how: `at about ${then}%, not ${now}%` } : null;
 }
 
 /** What widths cost, by themselves or together with the others asked for on the sheet; null where they cost nothing. */

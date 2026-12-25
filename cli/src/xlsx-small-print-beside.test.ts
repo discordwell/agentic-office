@@ -111,6 +111,11 @@ describe("a text cut off on a sheet one page wide", () => {
     expect(scaleOf(file)).toBe(Number(now));
   });
 
+  it("is given its width where that makes a small print smaller by a hundredth, which nobody sees", async () => {
+    const { text } = await fair(long("By the old gate"), "A 50 · B 60 · C 50 · D 12 · E:F 12");
+    expect(cut(text)).toMatch(/width \d+ shows it whole \(it is 12\): set D \d+ on format\.md's widths line, or wrap it$/u);
+  });
+
   it("is given its width where the sheet still prints in a size that reads", async () => {
     const { text } = await fair(long("At the far end of the north row"), "A 20 · B 20 · C 12 · D 16 · E:F 12");
     expect(cut(text)).toMatch(/width \d+ shows it whole \(it is 16\): set D \d+ on format\.md's widths line, or wrap it$/u);
