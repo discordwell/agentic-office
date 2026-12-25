@@ -35,7 +35,14 @@ const keyOfFill = (f: Fill): SentKey => ({ field: f.entry.anchor, note: null, qu
 export const keyOfNote = (n: Pick<NoteChange, "item" | "place">): SentKey => ({
   field: n.item.field ?? n.place,
   note: n.item.change ?? n.item.remove ?? n.item.reply ?? null,
-  quote: n.item.at?.text ?? null,
+  quote:
+    n.item.at === undefined
+      ? null
+      : {
+          text: n.item.at.text,
+          page: n.item.at.page === undefined ? null : Number.parseInt(n.item.at.page, 10),
+          nth: n.item.at.occurrence ?? null,
+        },
 });
 
 const fillInput = (fills: readonly Fill[], base: number): object => ({

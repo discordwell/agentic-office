@@ -71,3 +71,22 @@ it.each([
   expect(notes).toMatch(/page 1, highlight on "Two rows need new stakes".*: Which two\?/u);
   expect(notes).toMatch(/page 3, highlight on "before the frost".*: Name the week\./u);
 });
+
+it("refuses the line whose own page has the words twice, not another page's line on the same words", async () => {
+  const file = withybed();
+  expect((await runAo(["open", file], {})).exit).toBe(0);
+  addNotes(file, [
+    `on page 1 "${HEAD}": Is this the year?`,
+    `on page 2 "${HEAD}": Say who kept the tally.`,
+    `on page 2 "${HEAD}" #2: Too large.`,
+    `on page 3 "${HEAD}": Same here.`,
+  ]);
+  const said = (await runAo(["save", file], {})).text;
+  const refused = said.split("\n").filter((l) => /^\s*notes\.md line \d+ \(/u.test(l));
+  expect(refused, said).toHaveLength(1);
+  expect(refused[0]).toContain(`(\`on page 2 "${HEAD}": Say who`);
+  const notes = readFileSync(join(`${file}.ao`, "notes.md"), "utf8");
+  expect(notes).toMatch(/page 1, highlight on .*: Is this the year\?/u);
+  expect(notes).toMatch(/page 2, highlight on .*: Too large\./u);
+  expect(notes).toMatch(/page 3, highlight on .*: Same here\./u);
+});

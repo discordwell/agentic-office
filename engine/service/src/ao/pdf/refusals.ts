@@ -10,21 +10,39 @@ type Of<K extends RefusalReason["code"]> = Extract<RefusalReason, { readonly cod
 export interface SentKey {
   readonly field: string | null;
   readonly note: string | null;
-  readonly quote: string | null;
+  readonly quote: {
+    readonly text: string;
+    /** The page the line names, and which of the places there: null where it names none. */
+    readonly page: number | null;
+    readonly nth: number | null;
+  } | null;
 }
 
 const bare = (a: string): string => a.replace(/^\{|\}$/gu, "");
 
-/** The anchor or quote the reason is about, or the item's index, or null: the reason holds for the whole call. */
+/**
+ * The line a quote's refusal is of, as other lines may quote the same words: not one on another page, where they stand
+ * once, nor one that says which of the places it means. A line that names no page comes after those that do.
+ */
+function quoteLine(r: Of<"quote_not_found" | "quote_ambiguous">, sent: readonly SentKey[]): number | null {
+  const on = r.code === "quote_not_found" ? [r.page] : [...new Set(r.matches.map((m) => m.page))];
+  const places = r.code === "quote_not_found" ? 0 : r.matches.length;
+  const of = (page: number | null): number =>
+    sent.findIndex(
+      ({ quote: q }) => q?.text === r.quote && q.page === page && (q.nth === null || q.nth > places),
+    );
+  return [...(on.length === 1 ? on : []), null].map(of).find((k) => k >= 0) ?? null;
+}
+
+/** The anchor the reason is about, or the item's index, or null: the reason holds for the whole call. */
 function aboutOf(
   r: RefusalReason,
-): { readonly anchor?: string; readonly quote?: string; readonly index?: number } | null {
+): { readonly anchor?: string; readonly index?: number } | null {
   if (r.code === "invalid_input") {
     const at = /^(?:fields|items)\[(\d+)\]/u.exec(r.issues[0]?.path ?? "");
     return at === null ? null : { index: Number(at[1]) };
   }
   if (r.code === "batch_overlap") return { index: r.second };
-  if (r.code === "quote_not_found" || r.code === "quote_ambiguous") return { quote: r.quote };
   if (r.code === "xfa_unbound") return r.fields[0] === undefined ? null : { anchor: r.fields[0] };
   for (const key of ["field", "target", "given", "note", "anchor"] as const)
     if (key in r) {
@@ -36,14 +54,11 @@ function aboutOf(
 
 /** The index of the sent line the reason names, or null when it names none of them. */
 export function lineNamed(r: RefusalReason, sent: readonly SentKey[]): number | null {
+  if (r.code === "quote_not_found" || r.code === "quote_ambiguous") return quoteLine(r, sent);
   const about = aboutOf(r);
   if (about === null) return null;
   if (about.index !== undefined) return about.index < sent.length ? about.index : null;
-  const k = sent.findIndex((s) =>
-    about.quote !== undefined
-      ? s.quote === about.quote
-      : s.field === about.anchor || s.note === about.anchor,
-  );
+  const k = sent.findIndex((s) => s.field === about.anchor || s.note === about.anchor);
   return k < 0 ? null : k;
 }
 
