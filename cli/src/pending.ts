@@ -12,7 +12,7 @@ import { isAbsolute, join, relative } from "node:path";
 import { pathsOf, readHost, type Paths } from "@agentic-office/host/state";
 import { z } from "zod";
 import { lookAfter } from "./check/after-turn.ts";
-import { copiesDue, leftDue } from "./check/copies.ts";
+import { copiesDue, leftDue, untrueDue } from "./check/copies.ts";
 import { copiesOf } from "./check/copy-of.ts";
 import { changedMeanwhile } from "./check/meanwhile.ts";
 import { changedSince, lostSince } from "./check/since-turn.ts";
@@ -167,6 +167,7 @@ export async function aoPending(
       copiesDue(session, reply, nameOf, env, start, ending.turn, lost.places),
     ]);
     const changed = [...lost.said, ...meanwhile.said, ...copies];
+    if (!again) lines.push(...untrueDue(session, reply, nameOf, env));
     const isHeld = lines.length > 0 || changed.length > 0;
     const left = !again && (isHeld || ending.turn.forAll) ? leftDue(session, reply, nameOf, env, isHeld) : [];
     // A turn that goes on may write such a document again: it is told now of what the person changed in it.

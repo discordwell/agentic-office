@@ -150,6 +150,20 @@ describe("a request's documents, held against their copies when its turn ends", 
     expect(stop()).toEqual(QUIET);
   }, SLOW);
 
+  it("are said to lack the words that the answer gives as what the text says now, where a later run of a script lost them, whichever model works", () => {
+    const answer = `I took the table out. The key: the text said "in the porch of the mill", and I changed it to "in the porch of the chapel".`;
+    const said = `Your answer tells the person that the text now says "in the porch of the chapel", and those words stand nowhere in "Lettings.docx", its notes, comments and headers included. Where the file was written anew after that change, the change was lost: make it again, or tell them what the file says.`;
+    request("The key hangs in the chapel now, and dogs stay on the lead.");
+    write(file, FIRST + RENTS + LAST + DOGS);
+    const held = stop(answer);
+    expect(held.exit).toBe(2);
+    expect(held.text.split("\n")).toEqual([said, WHOLE]);
+    expect(stop(answer, true)).toEqual(QUIET);
+    request("The key hangs in the chapel now.");
+    write(file, FIRST + RENTS + LAST.replace("mill", "chapel") + DOGS);
+    expect(stop(answer)).toEqual(QUIET);
+  }, SLOW);
+
   it("are said to lack the highlights with notes that a request asked for, where none changed and the answer does not say so", () => {
     const asked = "Can you go through the lettings and highlight every part that binds the grower, with a note on each saying what it means?";
     const answer = "Two parts bind the grower. **Hedges:** cut by the grower. **Gate:** locked at dusk.";

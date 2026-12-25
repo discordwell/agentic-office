@@ -22,6 +22,7 @@ import { isSmall, kindOf } from "./kinds.ts";
 import { keepFound, lessOwn } from "./own-made.ts";
 import { askedIn, leftBeside } from "./left-beside.ts";
 import { Reader, seemsFrom } from "./made-from.ts";
+import { notAsTold } from "./not-as-told.ts";
 import { notesLeftOut } from "./notes-left-out.ts";
 import { once, PARTS, UNDRAWN, type Done } from "./parts.ts";
 import { findingLines } from "./say.ts";
@@ -202,6 +203,14 @@ export async function copiesDue(id: string, reply: string, nameOf: (file: string
   if (end.isHeld && (end.isSecond || !end.forAll)) rest.push(...files.filter((f) => !rest.includes(f)));
   if (rest.length > 0) writeJson(join(dir, "rest"), { reply, files: rest.map((file) => ({ file, told: [...(told.get(file) ?? [])] })) } satisfies Rest);
   return out;
+}
+
+/** The line for words that the reply of session `id` tells of and that no document has. */
+export function untrueDue(id: string, reply: string, nameOf: (file: string) => string, env: NodeJS.ProcessEnv): string[] {
+  const dir = copiesOf(id, env);
+  if (dir === null) return [];
+  const changed = linesIn(join(dir, "changed")).filter((f) => existsSync(f) && kindOf(f) !== null && !isPrint(f));
+  return notAsTold(changed, [...keptIn(dir).values()], reply, nameOf);
 }
 
 /** The line for the working files that session `id`'s request left beside the documents it changed, if any. `held`:
