@@ -47,7 +47,7 @@ function unlike({ doc, model }: PdfRead): Unlike[] {
 }
 const wordsOf = (f: FieldModel, state: string): string => f.choices.find((c) => c.export.replace(/^\//u, "") === state)?.shown ?? state;
 /** A name as a script writes it: its bytes are UTF-8 where a form names its states by signs, as "☒". */
-const written = (name: string): string => {
+export const written = (name: string): string => {
   const bytes = Uint8Array.from(name, (c) => c.charCodeAt(0));
   try {
     return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
@@ -58,8 +58,31 @@ const written = (name: string): string => {
 const quoted = (t: string): string => `"${cut(t, 32)}"`;
 const keyOf = ({ field, shows }: Unlike): string => `${field.fullName} ${shows.join(" ")}`;
 
-/** The boxes that hold a tick and show none, in one line. */
-function noTick(bare: readonly Unlike[]): Finding[] {
+/** A form's own name for a ticked box, where `state` is the one it gives the empty box; null for any other state. */
+type OwnTick = (field: FieldModel, state: string) => string | null;
+
+/** Read in the form as it was: a script draws a tick under the first of a box's two names and takes the other out. */
+function ownTickIn(was: PdfRead | null, now: PdfRead): OwnTick {
+  const before = was === null ? null : fieldBefore(was, now);
+  return (field, state) => {
+    const ref = before?.(field)?.widgets[0]?.ref;
+    return was === null || ref === undefined || !blankOnStates(was.doc, ref).includes(state) ? null : (onStatesOf(was.doc, ref)[0] ?? null);
+  };
+}
+
+/** The boxes that hold a tick and show none: those whose tick is drawn under the form's name for an empty box, and the others. */
+function noTicks(bare: readonly Unlike[], ownOf: OwnTick): Finding[] {
+  const own = new Map(bare.map((u) => [u, u.field.widgets.flatMap((w) => (w.onState === null ? [] : (ownOf(u.field, w.onState.slice(1)) ?? [])))] as const));
+  const renamed = bare.filter((u) => (own.get(u) ?? []).length > 0);
+  const names = [...new Set(renamed.flatMap((u) => own.get(u) ?? []))].slice(0, 3).map((n) => `/${written(n)}`);
+  return [
+    ...noTick(renamed, `Set the value (/V) and the box's state (/AS) both to ${names.join(", ")}, the form's own name for a ticked box, and put the drawing of that name (/AP /N) back as it was`),
+    ...noTick(bare.filter((u) => !renamed.includes(u))),
+  ];
+}
+
+/** Boxes that hold a tick and show none, in one line. */
+function noTick(bare: readonly Unlike[], way?: string): Finding[] {
   if (bare.length === 0) return [];
   const one = bare.length === 1;
   const names = [...new Set(bare.flatMap(({ field }) => field.widgets.flatMap((w) => w.onState ?? [])))];
@@ -69,9 +92,10 @@ function noTick(bare: readonly Unlike[]): Finding[] {
       at: "the form",
       seen: `${some(bare.map(({ field }) => quoted(fieldName(field))))} ${one ? "holds a tick, and its box shows" : "hold a tick, and their boxes show"} none in many viewers`,
       fix:
-        names.length === 0
+        way ??
+        (names.length === 0
           ? `Give ${one ? "the box" : "each box"} a drawing of its tick (/AP), and set its state (/AS) to that drawing's name`
-          : `Set the value (/V) and the box's state (/AS) both to the name of the box's own drawing of a tick, here ${names.slice(0, 3).map(written).join(", ")}`,
+          : `Set the value (/V) and the box's state (/AS) both to the name of the box's own drawing of a tick, here ${names.slice(0, 3).map(written).join(", ")}`),
       rank: 1,
     },
   ];
@@ -122,15 +146,15 @@ interface UnderEmpty {
 }
 
 /** The ticks that show in a drawing a script made anew: a form whose boxes have no Off but two names, for empty and for ticked, had the first of them taken for its tick. */
-function heldEmpty(was: PdfRead, now: PdfRead): UnderEmpty[] {
+function heldEmpty(was: PdfRead, now: PdfRead, ownOf: OwnTick): UnderEmpty[] {
   const before = fieldBefore(was, now);
   return (now.model.form?.fields ?? []).flatMap((field): UnderEmpty[] => {
     const [box, old] = [field.widgets[0], before(field)];
     if (field.kind !== "checkbox" || field.widgets.length > 1 || box?.visible !== "yes") return [];
-    const [state, ref] = [shownBy(now.doc, box), old?.widgets[0]?.ref];
-    if (state === null || ref === undefined || (old !== undefined && heldBy(was.doc, old) === state) || !blankOnStates(was.doc, ref).includes(state)) return [];
-    const [own] = onStatesOf(was.doc, ref);
-    return own === undefined ? [] : [{ field, state, own }];
+    const state = shownBy(now.doc, box);
+    if (state === null || (old !== undefined && heldBy(was.doc, old) === state)) return [];
+    const own = ownOf(field, state);
+    return own === null ? [] : [{ field, state, own }];
   });
 }
 
@@ -163,5 +187,6 @@ export function undrawnTicks({ was, now }: PdfLook): Finding[] {
   const lost = new Set((was === null ? [] : lostRedrawn(was)).map((l) => `${l.field.fullName} ${l.state}`));
   const other = new Set(found.map((u) => u.field.fullName));
   const gone = lostRedrawn(now).filter((l) => !other.has(l.field.fullName) && !lost.has(`${l.field.fullName} ${l.state}`));
-  return [...emptySaid(was === null ? [] : heldEmpty(was, now)), ...redrawn(gone), ...noTick(found.filter((u) => u.shows.length === 0)), ...found.filter((u) => u.shows.length > 0).map(otherTick)];
+  const ownOf = ownTickIn(was, now);
+  return [...emptySaid(was === null ? [] : heldEmpty(was, now, ownOf)), ...redrawn(gone), ...noTicks(found.filter((u) => u.shows.length === 0), ownOf), ...found.filter((u) => u.shows.length > 0).map(otherTick)];
 }

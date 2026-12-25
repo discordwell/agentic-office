@@ -124,14 +124,26 @@ describe("ao check on the ticks of a PDF's form", () => {
   });
 });
 
-it("names a tick under the name that the form gives its empty box, as a script takes the first of a box's two names", async () => {
+describe("ao check on a form whose boxes have a name for empty and one for ticked, and no Off", () => {
   const [empty, marked] = [["7 0 R", "6 0 R"], ["6 0 R", "6 0 R"]];
   const looks = ([no = "", yes = ""]: readonly string[]): string => `/AP << /N << /#E2#98#90 ${no} /#E2#98#92 ${yes} >> >>`;
   const as = (state: string): string => `/V /${state} /AS /${state}`;
   const bare = (tea: string, ferry: string, of: readonly string[]): Uint8Array => ticks(tea, ferry, looks(of), "0 0 m");
   const old = bare(OFF, OFF, empty);
-  expect(await findings(bare(as("#E2#98#90"), OFF, marked), old)).toEqual([
-    `- the form: "Tea at the yard" is ticked under the name /☐, which the form as it was gives its empty box, so where the answers are taken out of the file it reads as not ticked. Tick it under /☒, the form's own name for a ticked box: value (/V), state (/AS) and the drawing of that name (/AP /N) as it was.`,
-  ]);
-  expect(await findings(bare(as("#E2#98#92"), OFF, empty), old)).toEqual([]);
+
+  it("names a tick under the name of the empty box, as a script takes the first of the two", async () => {
+    expect(await findings(bare(as("#E2#98#90"), OFF, marked), old)).toEqual([
+      `- the form: "Tea at the yard" is ticked under the name /☐, which the form as it was gives its empty box, so where the answers are taken out of the file it reads as not ticked. Tick it under /☒, the form's own name for a ticked box: value (/V), state (/AS) and the drawing of that name (/AP /N) as it was.`,
+    ]);
+    expect(await findings(bare(as("#E2#98#92"), OFF, empty), old)).toEqual([]);
+  });
+
+  it("asks for the ticked box's name where a script drew its tick under the other one, took this one out, and set no state", async () => {
+    const drawn = (tea: string): Uint8Array => ticks(tea, OFF, "/AP << /N << /#E2#98#90 6 0 R /Off 7 0 R >> >>", "0 0 m");
+    for (const tea of ["/V /#E2#98#90 /AS /Off", "/V (Yes) /AS /Off"])
+      expect(await findings(drawn(tea), old)).toEqual([
+        `- the form: "Tea at the yard" holds a tick, and its box shows none in many viewers. Set the value (/V) and the box's state (/AS) both to /☒, the form's own name for a ticked box, and put the drawing of that name (/AP /N) back as it was.`,
+      ]);
+    expect(await findings(bare(as("#E2#98#92"), OFF, empty), old)).toEqual([]);
+  });
 });
