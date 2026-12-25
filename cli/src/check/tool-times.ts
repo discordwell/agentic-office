@@ -1,5 +1,5 @@
-// When the commands and tools of a session ran, by its record: what was written to a document at another time, somebody
-// else wrote.
+// When the commands and tools of a session ran, by its record, and what they wrote: what was written to a document at
+// another time, somebody else wrote.
 import { statSync } from "node:fs";
 import { basename } from "node:path";
 import { z } from "zod";
@@ -30,6 +30,19 @@ interface Ran {
   to: number;
   /** The one document it writes; null where nobody can tell. */
   readonly file: string | null;
+}
+
+/** The files that the tools of a session wrote by name, not those of a command, by its record at `path`; none where it tells of none. */
+export function writtenBy(path: string): string[] {
+  try {
+    const uses = tailOf(path).split("\n").filter((l) => l.includes('"file_path"')).flatMap((l) => {
+      const read = LineSchema.safeParse(asJson(l));
+      return read.success ? read.data.message.content.map((part) => UseSchema.safeParse(part)) : [];
+    });
+    return [...new Set(uses.flatMap((u) => (u.success && !READS.has(u.data.name) && u.data.input.file_path !== undefined ? [u.data.input.file_path] : [])))];
+  } catch {
+    return [];
+  }
 }
 
 /** Whether no tool of the session with its record at `path` ran as something was written to a file at a time, in ms; false

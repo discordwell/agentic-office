@@ -13,7 +13,7 @@ afterEach(removeCopies);
 const BY = 'w:author="Reviewer" w:date="2031-04-02T09:00:00Z"';
 const run = (t: string): string => `<w:r><w:t xml:space="preserve">${t}</w:t></w:r>`;
 const text = (body: string): string => wordFile("Moorings.docx", `${para("Boats are moored by the season.")}${body}`);
-const told = (reply: string, file: string, others: readonly string[] = []): number => notAsTold([file], others, reply, () => "it").length;
+const told = (reply: string, file: string, others: readonly string[] = [], written: readonly string[] = []): number => notAsTold([file], others, () => written, reply, () => "it").length;
 
 describe("words that a reply gives as what the text says now", () => {
   const plain = (): string => text(para("The chain is laid at low water."));
@@ -28,6 +28,7 @@ describe("words that a reply gives as what the text says now", () => {
     ["too few words", 'The tick now reads "high water".', 0],
     ["left out", 'It now reads "the chain … at high water".', 0],
     ["a label that Word counts", 'It now reads "Appendix C: the chain is laid at low water".', 0],
+    ["a letter that Word counts", 'It now reads "(b) The chain is laid at low water".', 0],
     ["another number", 'It now reads "Chain is laid at 14 low water".', 0],
   ])("%s", (_, reply, lines) => {
     expect(told(reply, plain())).toBe(lines);
@@ -46,6 +47,14 @@ describe("words that a reply gives as what the text says now", () => {
     expect(told('The title now reads "Moorings by the season".', deck)).toBe(0);
     expect(told('Slide 1 now reads "the chain is laid".', deck)).toBe(1);
     expect(told('Slide 1 now reads "the chain is laid".', deck, [plain()])).toBe(0);
+  });
+
+  it("are found in a page of text that the session wrote or that the reply names", () => {
+    const page = written("moorings.html", new TextEncoder().encode("<p>The chain is laid <b>at high</b> water.</p>"));
+    const reply = 'The heading now says "laid at high water".';
+    expect(told(reply, plain())).toBe(1);
+    expect(told(reply, plain(), [], [page])).toBe(0);
+    expect(told(`In ${page}: ${reply}`, plain())).toBe(0);
   });
 
   it("are not looked for where the turn changed a workbook, which shows a value in many forms", () => {

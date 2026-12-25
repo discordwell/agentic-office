@@ -1,9 +1,11 @@
 // Words that a reply quotes as what a document says now, and that stand in none: a script that writes a document anew
 // from the old file loses what an earlier run had put there, and the reply tells of both. Looked for in every part of
 // the Word files and decks, with struck words and without; silent for a quote with something left out, for a label that
-// Word counts by itself, where the same words stand with other numbers, and for a turn that changed a workbook or a PDF,
-// whose words are not all in the file as they are read.
-import { basename } from "node:path";
+// Word counts by itself, where the same words stand with other numbers, for a turn that changed a workbook or a PDF,
+// whose words are not all in the file as they are read, and where the reply may speak of a page of text or of code that
+// the session wrote or that it names.
+import { readFileSync, statSync } from "node:fs";
+import { basename, resolve } from "node:path";
 import { decodeText, DEFAULT_LIMITS, openPackage, packageParts, partXml } from "@agentic-office/service/core";
 import { bytesOf, kindOf } from "./kinds.ts";
 
@@ -18,7 +20,10 @@ const CHANGED_TO = new RegExp(
   "giu",
 );
 const LEFT_OUT = /…|\.{3}|[[\]{}<>]/u;
-const COUNTED = /^(?:appendix|annex|schedule|figure|table|section|article|part|chapter|clause|exhibit|page|slide|step|item|note)\b/iu;
+/** A file's name in a reply; and the most bytes of one that is read as text. */
+const NAMED = /[\p{L}\p{N}_@./-]+\.[a-z]\w{0,7}\b/giu;
+const TEXT = 2_000_000;
+const COUNTED = /^(?:(?:\p{L}|[ivxl]+)[.)]|\(\w+\)|(?:appendix|annex|schedule|figure|table|section|article|part|chapter|clause|exhibit|page|slide|step|item|note)\b)/iu;
 
 const wordsOf = (s: string): string[] => s.normalize("NFKC").toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
 const run = (words: readonly string[]): string => words.join("");
@@ -46,15 +51,25 @@ function saidIn(path: string): string[][] | null {
   });
 }
 
-/** The lines for the words told so. `changed`: the documents that the turn changed or made; `others`: copies of those that were there. */
-export function notAsTold(changed: readonly string[], others: readonly string[], reply: string, nameOf: (path: string) => string): string[] {
+/** The words of a file of text, its tags' and those between them; none of one that is not there, or is no text. */
+function writtenIn(path: string): string[][] {
+  const stat = statSync(path, { throwIfNoEntry: false });
+  if (stat?.isFile() !== true || stat.size > TEXT) return [];
+  const text = readFileSync(path, "utf8");
+  return [text, text.replace(/<[^>]*>/gu, "")].map(wordsOf);
+}
+
+/** The lines for the words told so. `changed`: the documents that the turn changed or made; `others`: copies of those that
+ *  were there; `written`: what the session's tools wrote. */
+export function notAsTold(changed: readonly string[], others: readonly string[], written: () => readonly string[], reply: string, nameOf: (path: string) => string): string[] {
   const kinds = changed.map((f) => kindOf(f));
   if (changed.length === 0 || kinds.some((k) => k !== "docx" && k !== "pptx")) return [];
   const told = quoted(reply);
   if (told.length === 0) return [];
   const read = [...changed, ...others.filter((f) => kindOf(f) !== "pdf")].map(saidIn);
   if (read.includes(null)) return [];
-  const parts = read.flatMap((r) => r ?? []);
+  const texts = [...written(), ...(reply.match(NAMED) ?? [])].map((f) => resolve(f)).filter((f) => kindOf(f) === null);
+  const parts = [...read.flatMap((r) => r ?? []), ...[...new Set(texts)].flatMap(writtenIn)];
   const [whole, bare] = [parts.map(run).join("\n"), parts.map(unnumbered).join("\n")];
   const names = [...changed, ...others].map((f) => run(wordsOf(basename(f)))).join("\n");
   const missing = told.filter((q) => {

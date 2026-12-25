@@ -167,7 +167,7 @@ export async function aoPending(
       copiesDue(session, reply, nameOf, env, start, ending.turn, lost.places),
     ]);
     const changed = [...lost.said, ...meanwhile.said, ...copies];
-    if (!again) lines.push(...untrueDue(session, reply, nameOf, env));
+    if (!again) lines.push(...untrueDue(session, reply, ending.record, nameOf, env));
     const isHeld = lines.length > 0 || changed.length > 0;
     const left = !again && (isHeld || ending.turn.forAll) ? leftDue(session, reply, nameOf, env, isHeld) : [];
     // A turn that goes on may write such a document again: it is told now of what the person changed in it.

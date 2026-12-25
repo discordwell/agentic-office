@@ -27,6 +27,7 @@ import { notesLeftOut } from "./notes-left-out.ts";
 import { once, PARTS, UNDRAWN, type Done } from "./parts.ts";
 import { findingLines } from "./say.ts";
 import type { Lost } from "./since-turn.ts";
+import { writtenBy } from "./tool-times.ts";
 import { isNews, isSure, toldIn, TurnEnd } from "./turn-end.ts";
 
 /** What the check may take of a turn's end, in seconds: a document, where AO_LIMIT_S sets nothing, and all of them, inside
@@ -205,12 +206,12 @@ export async function copiesDue(id: string, reply: string, nameOf: (file: string
   return out;
 }
 
-/** The line for words that the reply of session `id` tells of and that no document has. */
-export function untrueDue(id: string, reply: string, nameOf: (file: string) => string, env: NodeJS.ProcessEnv): string[] {
+/** The line for words that the reply of session `id` tells of and that no document has. `record`: where the session's record lies. */
+export function untrueDue(id: string, reply: string, record: string | null, nameOf: (file: string) => string, env: NodeJS.ProcessEnv): string[] {
   const dir = copiesOf(id, env);
   if (dir === null) return [];
   const changed = linesIn(join(dir, "changed")).filter((f) => existsSync(f) && kindOf(f) !== null && !isPrint(f));
-  return notAsTold(changed, [...keptIn(dir).values()], reply, nameOf);
+  return notAsTold(changed, [...keptIn(dir).values()], () => (record === null ? [] : writtenBy(record)), reply, nameOf);
 }
 
 /** The line for the working files that session `id`'s request left beside the documents it changed, if any. `held`:
