@@ -8,7 +8,8 @@ import type { CellModel, SheetModel, WorkbookModel } from "@agentic-office/servi
 import { columnLetters } from "@agentic-office/types";
 import { codeOf, plain } from "./book-columns.ts";
 import { cellsOn, listed } from "./book-places.ts";
-import type { BookLook } from "./parts.ts";
+import { withoutZeros } from "./book-lost-in-reading.ts";
+import { once, type BookLook } from "./parts.ts";
 
 /** Digits that Excel shows of a number in a cell without a format, and keeps of any. */
 const SHOWN = 11;
@@ -86,12 +87,15 @@ function cutFinding(sheet: SheetModel, cells: readonly CellModel[]): Finding[] {
   }];
 }
 
-/** The long numbers of each sheet, but those of a sheet that showed some so before: its owner's. */
-export function longNumbers({ was, now }: BookLook): Finding[] {
+/** The long numbers of each sheet, but those of a sheet that showed some so before, its owner's, and codes that are to be texts again. */
+export function longNumbers(look: BookLook): Finding[] {
+  const { was, now } = look;
+  const codes = once(() => withoutZeros(look));
   return now.model.sheets.flatMap((sheet) => {
     const old = was?.model.sheets.find((s) => s.name === sheet.name) ?? null;
     const cut = cellsOf(sheet).filter((c) => isCut(digitsOf(c)));
-    const some = inPowers(now.model, sheet);
+    const all = inPowers(now.model, sheet);
+    const some = all.length === 0 ? [] : all.filter((l) => !codes().has(l.cell));
     return [
       ...(old !== null && cellsOf(old).some((c) => isCut(digitsOf(c))) ? [] : cutFinding(sheet, cut)),
       ...(old !== null && was !== null && some.length > 0 && inPowers(was.model, old).length > 0 ? [] : [true, false].flatMap((isAny) => powersFinding(sheet, some.filter((l) => (l.width === null) === isAny)))),

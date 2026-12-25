@@ -150,16 +150,25 @@ const FIRST = { day: ["day", 'dayfirst=True, or format="%d/%m/%Y"'], month: ["mo
 const holds = (model: WorkbookModel, form: RegExp): boolean =>
   model.sheets.some((s) => s.cells.rowNumbers().some((r) => s.cells.row(r).some((c) => c.input.kind === "text" && form.test(c.input.s.trim()))));
 
+/** The columns of the workbook whose headings the files share that its values may come from. */
+function columnsIn({ was, now }: BookLook, lists: readonly string[]): Column[] {
+  if (lists.length === 0 && was === null) return [];
+  const given = givenColumns(lists, was?.model ?? null);
+  return tableColumns(now.model).flatMap((c): Column[] => {
+    const from = given.get(headingKey(c.heading));
+    return from === undefined ? [] : [{ ...c, given: from }];
+  });
+}
+
+/** The cells whose codes lost their zeros: they are to be texts, whatever else a number there would need. */
+export const withoutZeros = (look: BookLook): ReadonlySet<CellModel | null | undefined> =>
+  new Set(columnsIn(look, givenLists(look.file, look.env)).flatMap((c) => lostZeros(look.now.model, c).map(({ row }) => c.cells()[row - c.top])));
+
 /** The values that came to be others as they were read, by the headings that the files they came from share with this workbook. */
 export function lostInReading(look: BookLook): Finding[] {
   const { was, now, file, env } = look;
   const lists = givenLists(file, env);
-  if (lists.length === 0 && was === null) return [];
-  const given = givenColumns(lists, was?.model ?? null);
-  const columns = tableColumns(now.model).flatMap((c): Column[] => {
-    const from = given.get(headingKey(c.heading));
-    return from === undefined ? [] : [{ ...c, given: from }];
-  });
+  const columns = columnsIn(look, lists);
   const wrong = <L extends Lost>(find: (model: WorkbookModel, c: Column) => L[], needs: RegExp | null = null): Wrong<L>[] =>
     lists.length === 0 && was !== null && needs !== null && !holds(was.model, needs) ? [] : columns.flatMap((column) => {
       const lost = find(now.model, column);

@@ -15,10 +15,10 @@ afterEach(removeCopies);
 const DAY = { numFmt: "dd/mm/yyyy" };
 type Value = string | number | null | { readonly day: number };
 /** Sheet "Moorings" of these columns, each a heading and its values. */
-function book(columns: Readonly<Record<string, readonly Value[]>>, name = "Moorings.xlsx"): string {
+function book(columns: Readonly<Record<string, readonly Value[]>>, name = "Moorings.xlsx", width = 24): string {
   const s = new XSheet("Moorings");
   const heads = Object.keys(columns);
-  s.cols.push({ min: 1, max: heads.length, width: 24 });
+  s.cols.push({ min: 1, max: heads.length, width });
   s.line(1, 1, heads.map((v) => ({ v, s: { font: { bold: true } } })));
   Object.values(columns).forEach((values, k) =>
     values.forEach((v, r) => {
@@ -54,6 +54,12 @@ describe("ao check on codes that lost their zeros", () => {
   it("names one code alone that is long enough to be known by itself", async () => {
     const [zips, read] = [["10422", "20011", "04001", "30305", "60612"], [10422, 20011, 4001, 30305, 60612]];
     expect(await findings(book({ Boat: BOATS, Postcode: read }), book({ Boat: BOATS, Postcode: zips }))).toEqual([expect.stringContaining('B4: a value under "Postcode" lost the zeros it begins with: "04001" is 4001 now.')]);
+  });
+
+  it("asks for text alone where the numbers left are long as well", async () => {
+    const phones = ["07700900413", "07700900857", "07700900120", "07700900366", "07700900901"];
+    const now = book({ Boat: BOATS, Phone: phones.map(Number) }, "Moorings.xlsx", 9);
+    expect(await findings(beside(now, { Boat: BOATS, Phone: phones }))).toEqual([expect.stringContaining('5 values under "Phone" lost the zeros they begin with: "07700900413" in boats.csv is 7700900413 here.')]);
   });
 
   it("says nothing of codes that kept them, of amounts, or where the workbook wrote numbers before", async () => {
