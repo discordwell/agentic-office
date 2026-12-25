@@ -254,3 +254,24 @@ it("names what brings an error into the formulas that read it, where a figure wa
     '- sheet "Tolls", C2, C3: show #VALUE! in place of a value, as Tolls!B2 holds "to ask", which is no number. Write a number in Tolls!B2, or mend the formula of C2, `=B2*2`.',
   ]);
 });
+
+it("names the cell that a new formula has its error from, where that one showed it before the change", async () => {
+  const sheet = (total: boolean): XSheet => {
+    const s = new XSheet("Loads");
+    s.cols.push({ min: 1, max: 3, width: 14 });
+    s.line(1, 1, ["Mill", "Sacks", "Weight"].map((v) => ({ v })));
+    [12, 9, 15].forEach((n, k) => s.line(k + 2, 1, [{ v: `Mill ${k + 1}` }, { v: n }, { f: `B${k + 2}*25`, v: n * 25 }]));
+    s.line(6, 1, [{ v: "All" }, { v: "" }, { f: "SUM(C2:C4)", v: 900 }]);
+    if (total) s.line(7, 1, [{ v: "In tonnes" }, { v: "" }, { f: "C6/1000", v: 0.9 }]);
+    return s;
+  };
+  const file = (total: boolean): string => {
+    const f = bookFile("Loads.xlsx", [sheet(total)]);
+    const na = (xml: string): string => xml.replace(/<c r="(C[3-7])"([^>]*)>(<f>.*?<\/f>)<v>[^<]*<\/v>/gu, (whole: string, at: string, look: string, formula: string) => (at === "C4" ? whole : `<c r="${at}"${look} t="e">${at === "C3" ? "<f>VLOOKUP(A3,A20:B22,2,FALSE)</f>" : formula}<v>#N/A</v>`));
+    writeFileSync(f, editedPart(new Uint8Array(readFileSync(f)), "xl/worksheets/sheet1.xml", na));
+    return f;
+  };
+  expect(await findings(file(true), file(false))).toEqual([
+    '- sheet "Loads", C7: shows #N/A in place of a value, as Loads!C3 does, which it reads. Mend the formula of Loads!C3, `=VLOOKUP(A3,A20:B22,2,FALSE)`, or say in your reply that it stood so before.',
+  ]);
+});

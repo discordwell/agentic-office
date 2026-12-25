@@ -82,7 +82,7 @@ async function errorsNow(was: WorkbookModel | null, now: BookRead, worked: () =>
   const causeOf = errorCauses(was, now.model, errors.map((e) => e.cell));
   return errors.map(({ sheet, cell, error }) => ({
     at: formatA1({ top: cell.at.row, bottom: cell.at.row, left: cell.at.col, right: cell.at.col }, sheet.name),
-    ...{ error, cause: error === "#N/A" ? null : causeOf(cell), said: `${sheet.name} ${cell.formula?.relative ?? a1(cell.at)}` },
+    ...{ error, cause: causeOf(cell, error), said: `${sheet.name} ${cell.formula?.relative ?? a1(cell.at)}` },
   }));
 }
 

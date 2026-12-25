@@ -87,13 +87,14 @@ const surely = (by: StandIn | null, need: number, width: number): boolean => by 
 const LONG = 40;
 const cutText = (t: string): string => (t.length > LONG ? `${t.slice(0, LONG - 1).trimEnd()}…` : t);
 
-/** Why a cell shows an error, ", as Sheet1!E2 is empty" or holds a text, and that cell to fill; its cause's words where it is another. */
-function whyError(model: WorkbookModel, cause: string): { readonly why: string; readonly fill: string } {
+/** Why a cell shows an error, ", as Sheet1!E2 is empty" or holds a text, and that cell to fill; the cell it has it from; its cause's words where it is another. */
+function whyError(model: WorkbookModel, cause: string): { readonly why: string; readonly fill: string; readonly from?: CellModel } {
   const p = parseA1(cause);
   const sheet = p.ok ? model.sheets.find((s) => s.name === p.sheet) : undefined;
   const cell = sheet === undefined || !p.ok ? undefined : sheet.cells.get(p.range.top, p.range.left);
   if (sheet !== undefined && !isFilled(cell)) return { why: `, as ${cause} is empty`, fill: `fill ${cause}, or ` };
   if (cell?.formula === null && cell.input.kind === "text") return { why: `, as ${cause} holds "${cutText(cell.input.s)}", which is no number`, fill: `write a number in ${cause}, or ` };
+  if (cell?.cached?.kind === "error") return { why: `, as ${cause} does, which it reads`, fill: "", from: cell };
   return { why: cause === "" ? "" : `: ${cause}`, fill: "" };
 }
 
@@ -104,7 +105,7 @@ const LOOKS: Readonly<Record<string, Look>> = {
     if (first === undefined || first.cached?.kind !== "error") return null;
     const ats = cells.map((c) => a1(c.at));
     const reckoned = cells.find((c) => c.formula !== null);
-    const { why, fill } = whyError(model, w.found);
+    const { why, fill, from } = whyError(model, w.found);
     // An error typed as a value, as a script writes one that it read, has no formula to mend.
     const typed = cells.every((c) => c.formula === null && c.role === "own");
     const formula = `mend the formula of ${reckoned === undefined ? (ats[0] ?? "") : `${a1(reckoned.at)}, \`=${reckoned.formula?.stored ?? ""}\``}`;
@@ -116,10 +117,12 @@ const LOOKS: Readonly<Record<string, Look>> = {
         fix: upper(`${where.sheet(sheet.name)}write \`=${knownForm(reckoned.formula.stored)}\` in ${a1(reckoned.at)} again after its last save by LibreOffice, or a formula with functions that LibreOffice knows`),
       };
     const mend = typed ? `write in ${ats[0] ?? ""} what it is to show, or empty it` : formula;
+    const source = from?.formula == null ? `write in ${w.found} what it is to show` : `mend the formula of ${w.found}, \`=${from.formula.stored}\``;
+    const home = from === undefined ? sheet : (model.sheets.find((s) => s.key === from.at.sheet) ?? sheet);
     return {
       at: `sheet "${sheet.name}", ${some(ats)}`,
-      seen: `${ats.length === 1 ? "shows" : "show"} ${first.cached.e} in place of a value${why}`,
-      fix: upper(`${where.sheet(sheet.name)}${fill}${mend}`),
+      seen: `${ats.length === 1 ? "shows" : "show"} ${first.cached.e} in place of a value${why.replace(/it reads$/u, ats.length === 1 ? "it reads" : "they read")}`,
+      fix: upper(`${where.sheet(home.name)}${from === undefined ? `${fill}${mend}` : `${source}${where.stood}`}`),
       rank: 1,
       cells: ats,
     };

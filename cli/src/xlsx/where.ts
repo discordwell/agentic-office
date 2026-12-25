@@ -12,6 +12,8 @@ export interface Where extends Ways {
   /** What took something out of the workbook. */
   readonly by: string;
   readonly chart: string;
+  /** After the mend of an error that others read. */
+  readonly stood: string;
   /** After a look to give. */
   readonly look: string;
 }
@@ -24,6 +26,7 @@ export const FOLDER: Where = {
   list: () => "that sheet",
   by: "a save",
   ...IN_FOLDER,
+  stood: "",
   chart: "Give it an `at` clear of them on its line in charts.md",
   look: ", in format.md",
 };
@@ -36,6 +39,7 @@ export const WORKBOOK: Where = {
   widths: (runs) => `set the width of column ${runs.flatMap(eachColumn).join(", ")}`,
   fitsMerged: false,
   oneWide: "set the sheet to one page wide (openpyxl: sheet_properties.pageSetUpPr.fitToPage = True, page_setup.fitToHeight = 0)",
+  stood: ", or say in your reply that it stood so before",
   chart: "Move it clear of them",
   look: "",
 };
