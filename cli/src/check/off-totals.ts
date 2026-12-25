@@ -1,0 +1,33 @@
+// The typed total of a table that a change put into a Word file or onto a slide, where its rows do not come to it. Of a
+// table that stood there the change itself is told: a total that was right and no longer is.
+import { bodyWords, cut, every, offTotals, tableRows, type DeckRead, type Finding, type OffTotal } from "@agentic-office/service/ao/check";
+import type { DeckLook, WordLook } from "./parts.ts";
+
+type Rows = readonly (readonly string[])[];
+/** A table, and where a reader finds it. */
+interface Table {
+  readonly at: string;
+  readonly rows: Rows;
+}
+
+const headOf = ({ rows }: Table): string => (rows[0] ?? []).join(" | ");
+
+const lineOf = (at: string, { row, says, comes, without }: OffTotal): Finding => ({
+  key: `sum of a new table ${row} ${says}`,
+  at: `${at} ("${cut(row)}")`,
+  seen: `"${says}" is not the sum of the rows above it, which come to ${comes}${without === null ? "" : `, and to ${says} without "${cut(without)}"`}`,
+  fix: "Put right the one that is wrong, or say in your reply what else the total counts or leaves out",
+  rank: 1,
+});
+
+function newTotals(was: readonly Table[], now: readonly Table[]): Finding[] {
+  const had = new Set(was.map(headOf));
+  return now.filter((t) => !had.has(headOf(t))).flatMap((t) => offTotals(t.rows).map((x) => lineOf(t.at, x)));
+}
+
+const inWord = (doc: WordLook["now"]): Table[] => tableRows(doc).map((rows) => ({ at: "a table's row", rows }));
+export const offTotalsInWord = ({ was, now }: WordLook): Finding[] => newTotals(was === null ? [] : inWord(was), inWord(now));
+
+const inDeck = ({ deck }: DeckRead): Table[] =>
+  deck.slides.flatMap((s, i) => every(s.pieces).flatMap((p) => (p.table === null || p.hidden ? [] : [{ at: `slide ${i + 1}`, rows: p.table.rows.map((r) => r.cells.map((c) => bodyWords(c.text))) }])));
+export const offTotalsInDeck = ({ was, now }: DeckLook): Finding[] => newTotals(was === null ? [] : inDeck(was), inDeck(now));

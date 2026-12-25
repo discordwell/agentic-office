@@ -37,6 +37,12 @@ export function tokensOf(n: Named, name: string, within: number = n.t.root): num
 /** The words inside token `at`, those of its paragraphs with a space between. */
 export const allWords = (n: Named, at: number): string => spaced([wordsAt(n, at), ...tokensOf(n, "w:p", at).map((p) => wordsAt(n, p))].join(" "));
 
+/** The words of each table of the text, row by row and cell by cell. */
+export function tableRows(doc: OpenDocument): string[][][] {
+  const body = viewOf(doc).wdoc.stories.find((s) => s.scope === "body");
+  return body === undefined ? [] : body.blocks.flatMap((b) => (b.k === "tbl" ? [b.rows.map((r) => r.cells.map((c) => allWords(body.named, c.at)))] : []));
+}
+
 /** Each table of the text by the words of its first row that has any, " | " between its cells. */
 export function tableNames(doc: OpenDocument): string[] {
   const body = viewOf(doc).wdoc.stories.find((s) => s.scope === "body");

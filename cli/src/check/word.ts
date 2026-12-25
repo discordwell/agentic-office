@@ -27,6 +27,7 @@ import { markFindings } from "./word-marks.ts";
 import { markupFindings } from "./word-markup.ts";
 import { noteLookFindings } from "./word-note-looks.ts";
 import { numberSizeFindings } from "./word-number-size.ts";
+import { offTotalsInWord } from "./off-totals.ts";
 import { oldStopFindings } from "./word-old-stops.ts";
 import { pictureFindings } from "./word-pictures.ts";
 import { plainContentsFindings } from "./word-plain-contents.ts";
@@ -66,6 +67,7 @@ const FINDERS: readonly Finder<WordLook>[] = [
   softHyphenFindings,
   struckCommentFindings,
   oldStopFindings,
+  offTotalsInWord,
   headsApart,
   smallStartsInWord,
   wordsSigned,

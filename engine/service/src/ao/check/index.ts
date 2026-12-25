@@ -49,7 +49,7 @@ export { untrueFindings, cut, listed, saysGone, some, type Finding } from "./thi
 export { unseenWords, type Unseen } from "./word-unseen.ts";
 export { answersIn, type Answer } from "./word-answers.ts";
 export { twiceMarked, type TwiceMarked } from "./word-marks.ts";
-export { tableNames } from "./word-tokens.ts";
+export { tableNames, tableRows } from "./word-tokens.ts";
 export { countedOn, type Counting } from "./word-counting.ts";
 export { plainNotes } from "./word-note-looks.ts";
 export { bareAnswers } from "./word-bare-answers.ts";
@@ -60,6 +60,7 @@ export { headAgain } from "./word-head-again.ts";
 export { fromWeb } from "./word-from-web.ts";
 export { letterForPounds } from "./word-paper.ts";
 export { titleOf, untitled } from "./word-title.ts";
+export { offTotals, type OffTotal } from "./off-totals.ts";
 export { oddPictures, type OddPicture } from "./word-pictures.ts";
 export { wrongLanguage, wrongPassages } from "./word-language.ts";
 export { doubledPage, pageLine, typedPage, unnumbered, type TypedPage } from "./word-typed-page.ts";
