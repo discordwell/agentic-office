@@ -27,6 +27,7 @@ import { runningApart } from "./pdf-running-apart.ts";
 import { lostSigns } from "./pdf-signs.ts";
 import { smallNotes } from "./pdf-small-notes.ts";
 import { undrawnTicks } from "./pdf-ticks.ts";
+import { tinyAnswers } from "./pdf-tiny-answers.ts";
 import { pagesSigned } from "./signed-words.ts";
 import { unopened } from "./say.ts";
 import { wrongDaysInPdf } from "./wrong-days.ts";
@@ -52,6 +53,7 @@ const FINDERS: readonly Finder<PdfLook>[] = [
   answeredBeside,
   pagesAskew,
   setOverPage,
+  tinyAnswers,
   lostSigns,
   inOneLayer,
   smallNotes,

@@ -44,7 +44,7 @@ export interface Put {
   readonly stretch: number;
 }
 
-function putOn(read: PdfRead): Put[] {
+export function putOn(read: PdfRead): Put[] {
   const { doc, model } = read;
   const pages = new Map(model.pages.map((p) => [p.key, p] as const));
   const put = ({ ref, page: key, rect }: Pick<NoteModel, "ref" | "page" | "rect">, words: string, field: FieldModel | null): Put[] => {

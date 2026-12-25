@@ -21,6 +21,8 @@ interface Field {
   readonly wide?: number;
   /** How wide the box was that its look was drawn for, where that is another. */
   readonly drawn?: number;
+  /** The size of its letters, where that is not 10 points. */
+  readonly size?: number;
 }
 
 /** A form of these fields, 150 points wide or as each says, each with its answer drawn on one line in letters of 10 points. */
@@ -39,19 +41,19 @@ function formOf(more: string, fields: readonly Field[]): string {
       `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F 5 0 R >> >> /Annots [${all}] >>`,
       stream("", words(72, 60, "Berth form")),
       "<< /Type /Font /Sub#74ype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>",
-      ...fields.flatMap(({ name, high, answer, several = false, wide = 150, drawn = wide }, i) => {
+      ...fields.flatMap(({ name, high, answer, several = false, wide = 150, drawn = wide, size = 10 }, i) => {
         const y = 600 - 100 * i;
         return [
-          `<< /Type /Annot /Sub#74ype /Widget /P 3 0 R /FT /Tx /T (${name}) /TU (${name}) /V (${answer}) /Ff ${several ? 4096 : 0} /DA (/F 10 Tf 0 g) /Re#63t [200 ${y} ${200 + wide} ${y + high}] /F 4 /AP << /N ${7 + 2 * i} 0 R >> >>`,
-          stream(`/Type /XObject /Sub#74ype /Form /BBox [0 0 ${drawn} ${high}] /Resources << /Font << /F 5 0 R >> >>`, `/Tx BMC BT /F 10 Tf 2 ${high - 12} Td (${answer}) Tj ET EMC`),
+          `<< /Sub#74ype /Widget /P 3 0 R /FT /Tx /T (${name}) /TU (${name}) /V (${answer}) /Ff ${several ? 4096 : 0} /DA (/F ${size} Tf 0 g) /Re#63t [200 ${y} ${200 + wide} ${y + high}] /F 4 /AP << /N ${7 + 2 * i} 0 R >> >>`,
+          stream(`/Type /XObject /Sub#74ype /Form /BBox [0 0 ${drawn} ${high}] /Resources << /Font << /F 5 0 R >> >>`, `/Tx BMC BT /F ${size} Tf 2 ${high - 12} Td (${answer}) Tj ET EMC`),
         ];
       }),
     ]),
   );
 }
 
-async function findings(file: string): Promise<string[]> {
-  return (await runAo(["check", file], { PATH: "" })).text.split("\n").filter((l) => l.startsWith("- "));
+async function findings(file: string, old?: string): Promise<string[]> {
+  return (await runAo(["check", file, ...(old === undefined ? [] : ["--against", old])], { PATH: "" })).text.split("\n").filter((l) => l.startsWith("- "));
 }
 
 const CUT = `- the form: the end of "Moor at the north quay after fo…" is cut off in its field`;
@@ -106,4 +108,23 @@ it("names an answer whose look was drawn for a box of another shape, and not its
   expect(more).toEqual([]);
   expect(both).toContain('2 answers ("Day of the visit" and "Next visit") are drawn stretched, the letters of "04/08/2026" 5.0 times as wide');
   expect(await findings(form({ ...day, drawn: 100 }))).toEqual([]);
+});
+
+it("names answers in letters too small to read where the form has larger ones, and those that its boxes hold at its own size", async () => {
+  const boat = { name: "Boat", high: 16, answer: "Heron" };
+  const place = { name: "Place", high: 16, answer: SHORTER };
+  const [empty, tiny] = [
+    [boat, place].map((f) => ({ ...f, answer: "" })),
+    [boat, place].map((f) => ({ ...f, size: 5 })),
+  ];
+  const seen = "in letters of 5 pt, which hardly anybody reads, where the form has 10 pt. Set";
+  expect(await findings(form(...tiny), form(...empty))).toEqual([
+    `- the form: 2 answers are ${seen} "Boat" at 10 pt again, which its box holds; let "Place" have a wider box on the page, as far as the room printed for it goes, before its answer is written.`,
+  ]);
+  expect(await findings(form({ ...boat, size: 5 }), form({ ...boat, answer: "" }))).toEqual([`- the form: the answer in "Boat" is ${seen} it at 10 pt again, which its box holds.`]);
+  // Letters that read, a form whose own are as small, an answer that stood so, and one that no larger size would show whole.
+  expect(await findings(form({ ...boat, size: 7 }), form({ ...boat, answer: "" }))).toEqual([]);
+  expect(await findings(form({ ...boat, size: 5 }), form({ ...boat, answer: "", size: 5 }))).toEqual([]);
+  expect(await findings(form(boat, { ...place, size: 5 }), form({ ...boat, answer: "" }, { ...place, size: 5 }))).toEqual([]);
+  expect(await findings(form({ ...place, size: 5 }), form({ ...place, answer: "" }))).toEqual([]);
 });

@@ -11,7 +11,7 @@ const nameOf = ({ field }: Put): string => quoted(field === null ? "" : fieldNam
 
 /** A line's share of its letters' size, and what a box keeps clear of its edges, in points. */
 const LEADING = 1.16;
-const CLEAR = 4;
+export const CLEAR = 4;
 /** How much longer words run where they are broken into lines, as no line is filled to its end. */
 const BROKEN = 1.1;
 
