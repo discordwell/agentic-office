@@ -5,6 +5,7 @@ import { mainDocumentPart, relationshipsOf } from "../../core/index.ts";
 import { isCleanCopy, leavesDraft, pairedPlaces, toFillIn, unseenPlaces, untrueIn, type FileNames } from "../stale/index.ts";
 import { bareTables } from "./word-bare-table.ts";
 import { plainHeads } from "./word-plain-heads.ts";
+import { straightSigns } from "./word-straight-signs.ts";
 import { apartFindings } from "./word-cells-apart.ts";
 import { chartRowsLeft } from "./chart-left-behind.ts";
 import { chartFindings } from "./charts-drawn.ts";
@@ -104,6 +105,7 @@ export function wordChange(old: OpenDocument, doc: OpenDocument, joined = false,
     ...(joined ? [] : overInWord(was, now)),
     ...unrecorded(was, now),
     ...lostStops(was, now),
+    ...(joined ? [] : straightSigns(wordReadPlaces(was), wordReadPlaces(now))),
     ...(blank ? [] : mostGone(was, now, pairs)),
   ];
 }
