@@ -51,3 +51,23 @@ it("says which of two places is the running head and which the page's heading", 
   expect(r.text).toMatch(/#1 page 2, the running head: "Reedbed Tally 2031"/u);
   expect(r.text).toMatch(/#2 page 2, a heading: "Reedbed Tally 2031"/u);
 });
+
+it.each([
+  ["is there twice", `on page 2 "# ${HEAD}": Say who kept the tally.`, "is in 2 places"],
+  ["is not there", 'on page 2 "# Withies sold": Say to whom.', "is not on page 2"],
+])("writes the other notes where one quote with a heading mark %s", async (_, asked, why) => {
+  const file = withybed();
+  expect((await runAo(["open", file], {})).exit).toBe(0);
+  addNotes(file, [
+    'on page 1 "Two rows need new stakes": Which two?',
+    asked,
+    'on page 3 "before the frost": Name the week.',
+  ]);
+  const said = (await runAo(["save", file], {})).text;
+  const refused = said.split("\n").filter((l) => /^\s*notes\.md line \d+ \(/u.test(l));
+  expect(refused, said).toHaveLength(1);
+  expect(refused[0]).toContain(why);
+  const notes = readFileSync(join(`${file}.ao`, "notes.md"), "utf8");
+  expect(notes).toMatch(/page 1, highlight on "Two rows need new stakes".*: Which two\?/u);
+  expect(notes).toMatch(/page 3, highlight on "before the frost".*: Name the week\./u);
+});

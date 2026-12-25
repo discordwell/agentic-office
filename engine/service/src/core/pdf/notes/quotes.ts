@@ -201,7 +201,13 @@ export function quoted(model: PdfModel, q: QuoteInput): Hit | RefusalReason {
   if (hits.length === 1 && hits[0] !== undefined) return hits[0];
   // pages/NN.md starts a heading with "# ", which is not the page's words: a quote copied with it is found without it.
   const bare = q.text.replace(/^# +/u, "");
-  if (hits.length === 0 && bare !== q.text) return quoted(model, { ...q, text: bare });
+  if (hits.length === 0 && bare !== q.text) {
+    const found = quoted(model, { ...q, text: bare });
+    // A refusal names the quote as it was sent, by which a save tells the line it holds for.
+    return "code" in found && (found.code === "quote_not_found" || found.code === "quote_ambiguous")
+      ? { ...found, quote: q.text }
+      : found;
+  }
   if (hits.length === 0)
     return { code: "quote_not_found", quote: q.text, page: n, closest: [], onPages: [] };
   return {
