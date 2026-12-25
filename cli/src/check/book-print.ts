@@ -124,7 +124,7 @@ function pageOf(l: Laid, was: Laid | null): Page | null {
   const [columns, cut] = [columnsPast(l), cutsOf(l)];
   const wide = both(l, (e) => e.across.length > 1);
   const parted = cure === null || (columns === null && cut.length === 0 && edge === null) ? null : { pages: wide ? pagesOf(l, wider && was !== null && parts(was) ? was : null) : null, columns, orTexts: l.office.bare.wide === 1, fits: l.windows.across.length === 1, cut, edge, cure };
-  const lost = parted === null && was !== null && lostHeading(was.model, was.sheet) !== null;
+  const lost = was !== null && lostHeading(was.model, was.sheet) !== null;
   const heading = lost ? null : lostHeading(model, parted?.cure.sheet ?? sheet);
   return parted === null && heading === null ? null : { name: sheet.name, parted, heading };
 }

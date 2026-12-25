@@ -208,12 +208,12 @@ it("leaves a text on its line that runs on over empty cells in a column that is 
   expect(line).toMatch(/Make columns B and F \d+ wide with the text wrapped, but for B15, which runs on over empty cells, and with no height set on its rows\./u);
 });
 
-it("names a sheet that printed on two pages across and now takes three, with its heading for each page", async () => {
+it("names a sheet that printed on two pages across and now takes three, and not the heading that its later pages did not show before either", async () => {
   const old = [16, 14, 40, 16, 12, 10];
   const [line, ...more] = await findings(bookFile("Punts.xlsx", [punts("Outings", 160, [...old, 18, 14, 62])]), bookFile("Punts.xlsx", [punts("Outings", 160, old)]));
   expect(more).toEqual([]);
-  expect(line).toContain('sheet "Outings": it prints 3 pages across and not 2, with its last columns on pages of their own; only the first of its pages down shows its heading, row 1. Make columns C and I ');
-  expect(line).toContain('Set it to one page wide, landscape, row 1 repeated on each page (openpyxl: sheet_properties.pageSetUpPr.fitToPage = True, page_setup.fitToHeight = 0, page_setup.orientation = "landscape", print_title_rows = "1:1").');
+  expect(line).toContain('sheet "Outings": it prints 3 pages across and not 2, with its last columns on pages of their own. Make columns C and I ');
+  expect(line).toContain('Set it to one page wide, landscape (openpyxl: sheet_properties.pageSetUpPr.fitToPage = True, page_setup.fitToHeight = 0, page_setup.orientation = "landscape").');
 });
 
 it("says no more pages across where another text took as many before in one of the programs", async () => {
