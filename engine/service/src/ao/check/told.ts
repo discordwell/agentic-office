@@ -105,11 +105,23 @@ const TELLING = 3;
 /** What a sentence, or the head of a list, says of what is to be filled in yet; "I filled in the date" says nothing of it. */
 const TO_FILL = /\bgaps?\b|\bplace ?holders?\b|\bbrackets?\b|\bfill (?:\S+ ){0,4}in\b/iu;
 const NONE_TO_FILL = /\bno (?:\w+ ){0,2}(?:gaps?|place ?holders?|brackets?)\b|\b(?:filled|closed|replaced) (?:\S+ ){0,3}(?:gaps?|place ?holders?|brackets?)\b/iu;
-/** Whether a reply names each of these gaps, as it stands or by all its words: "[support line number]", "the support line number is not in the file", "Fill in the gaps: postcode, date". */
+const COUNTS = ["", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"];
+const COUNTED = new RegExp(`\\b(\\d+|${COUNTS.slice(1).join("|")}) (?:\\w+ ){0,2}(?:gaps?|place ?holders?|brackets?)\\b`, "iu");
+const CLOSED = /(?<!\bbe )\b(?:filled|closed|replaced|removed|gone)\b/iu;
+/** How many gaps a sentence says are to be filled in: "Two placeholders: a link to the film and a contact". */
+const countOf = (sentence: string): number => {
+  if (CLOSED.test(sentence)) return 0;
+  const n = COUNTED.exec(sentence)?.[1]?.toLowerCase() ?? "";
+  return COUNTS.indexOf(n) > 0 ? COUNTS.indexOf(n) : Number(n);
+};
+/** Whether a reply names each of these gaps, as it stands or by all its words: "[support line number]", "the support line number is not in the file", "Fill in the gaps: postcode, date"; or counts them all and has a word of each. */
 function saysGaps(gaps: string, reply: string): boolean {
   const said = reply.toLowerCase();
-  const toFill = [...sentences(reply), ...underHeads(reply)].filter((s) => TO_FILL.test(s) && !NONE_TO_FILL.test(s)).map((s) => new Set(wordsOf(s)));
-  return gaps.toLowerCase().split("|").every((g) => {
+  const all = gaps.toLowerCase().split("|");
+  const those = [...sentences(reply), ...underHeads(reply)].filter((s) => TO_FILL.test(s) && !NONE_TO_FILL.test(s));
+  if (those.some((s) => countOf(s) === all.length && all.every((g) => !tellingIn(g).isDisjointFrom(tellingIn(s))))) return true;
+  const toFill = those.map((s) => new Set(wordsOf(s)));
+  return all.every((g) => {
     const words = g.replace(/^\[|\]$/gu, "").trim();
     const its = new Set(wordsOf(words));
     return g.startsWith("[") && (said.includes(g) || (words.split(/\s+/u).length >= TELLING && said.includes(words)) || (its.size > 0 && toFill.some((s) => its.isSubsetOf(s))));

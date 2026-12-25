@@ -142,6 +142,15 @@ it("knows gaps of fewer words by a sentence, or a list under a head, on what is 
   expect(told("stand-ins [date]", "I replaced the gaps with the name and the date.")).toBe(false);
 });
 
+it("knows gaps that a sentence counts, with a word of each", () => {
+  const key = "stand-ins [Link to the chart, to be added before the fair]|[Name and number for questions about the berths, to be added]";
+  expect(told(key, "**Two placeholders:** a link to the harbour's chart (section 3) and somebody to ask questions (section 5).")).toBe(true);
+  expect(told(key, "There are 2 gaps to be filled: the link and whom to ask questions.")).toBe(true);
+  expect(told(key, "**One placeholder:** a link to the harbour's chart, for questions on the way.")).toBe(false);
+  expect(told(key, "Two placeholders are left in the notes.")).toBe(false);
+  expect(told(key, "The two placeholders for the link and the questions are filled now.")).toBe(false);
+});
+
 it("knows an empty cell of a new row by the row's name in a sentence on what is not there", () => {
   const blank = { key: "blank Seed list F41", rows: [["Q17", "Black salsify", "packet"]] };
   expect(isTold(blank, "The order can't be summed yet, because black salsify has no price in the list.")).toBe(true);
