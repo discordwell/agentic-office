@@ -40,6 +40,7 @@ import { oneCells, takesOneCell } from "./book-one-cell.ts";
 import { unprefixed } from "./book-prefix.ts";
 import { unreadFormulas } from "./book-unread.ts";
 import { unreadRules } from "./book-unread-rules.ts";
+import { filledPlain } from "./book-filled-form.ts";
 import { plainNumbers } from "./book-number-form.ts";
 import { printed } from "./book-print.ts";
 import { programWords } from "./book-program-words.ts";
@@ -114,7 +115,7 @@ const holdsUnknown = (m: WorkbookModel): boolean => someFormula(m, (stored) => u
 const plainAt = (f: Finding): Finding => ({ ...f, at: f.at.replace(/ \((?:book|charts|format|names)\.md\)/gu, "") });
 
 /** The finders in files of their own, a line each. */
-const FINDERS: readonly Finder<BookLook>[] = [notesSigned, notesTyped, groupedSheets, lostSentences, unreadFormulas, unreadRules, unprefixed, circles, oneCells, firstAlone, shortSums, underTotal, typedTotals, endsAbove, shortRules, oddFormulas, offRules, rowsOff, listsOpen, errorWords, unstyled, strayFaces, otherFaces, textFigures, daysAsWords, copiedSheets, wholePercents, rawDays, oddDates, minusForms, plainNumbers, bareRows, bareCols, programWords, cutSince, strips, lowRows, frozenHigh, splitLabels, edgesOver, printed, smallHeads, unmarkedSheets, wordLooks, wrongDaysInBook, ({ was, now }) => labelGone("workbook", was?.doc ?? null, now.doc)];
+const FINDERS: readonly Finder<BookLook>[] = [notesSigned, notesTyped, groupedSheets, lostSentences, unreadFormulas, unreadRules, unprefixed, circles, oneCells, firstAlone, shortSums, underTotal, typedTotals, endsAbove, shortRules, oddFormulas, offRules, rowsOff, listsOpen, errorWords, unstyled, strayFaces, otherFaces, textFigures, daysAsWords, copiedSheets, wholePercents, rawDays, oddDates, minusForms, plainNumbers, filledPlain, bareRows, bareCols, programWords, cutSince, strips, lowRows, frozenHigh, splitLabels, edgesOver, printed, smallHeads, unmarkedSheets, wordLooks, wrongDaysInBook, ({ was, now }) => labelGone("workbook", was?.doc ?? null, now.doc)];
 
 /** The parts of a workbook's check. `old`: the workbook as it was, null where none is known. */
 export function bookParts(old: Uint8Array | null, bytes: Uint8Array, env: NodeJS.ProcessEnv, limit: Limit, joined = false, names?: FileNames): Part[] {
