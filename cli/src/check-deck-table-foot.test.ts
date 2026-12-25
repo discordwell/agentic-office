@@ -39,6 +39,32 @@ describe("ao check on a table's foot", () => {
     expect(await checkLines(under(4.3))).toEqual([expect.stringContaining("in past the foot of its place")]);
   });
 
+  describe("whose rows keep the height that is stored, as in a deck that a script changed", () => {
+    const LONG = "Return on the last boat of the day, which leaves from the north landing stage and not from the town quay as the others do";
+    /** A table of `rows` rows `high` in high, `size` pt large where that is given, its third one of two lines. */
+    const fares = (rows: number, high: number, size?: number): Uint8Array => {
+      const of = [["Ticket", "What it is for"], ...Array.from({ length: rows - 1 }, (_, k) => [`No ${k + 1}`, k === 1 ? LONG : "One way"])];
+      const made = smallDeck("Ferry", [{ layout: "Title Only", pieces: [titleOf("Fares"), { kind: "table", name: "Fares table", box: box(1, 2, 11, 4.5), rows: of }] }]);
+      return partsRewritten(made, (d) => d.slides.map((s) => s.part), (xml) => {
+        const lower = xml.replace(/<a:tr h="\d+"/gu, `<a:tr h="${Math.round(high * 914_400)}"`);
+        return size === undefined ? lower : lower.replace(/(<a:tbl>.*<\/a:tbl>)/su, (t) => t.replace(/ sz="\d+"/gu, "").replace(/<a:rPr /gu, `<a:rPr sz="${size * 100}" `));
+      });
+    };
+
+    it("is told to have them lower where each has a little room, and their words then stay as large", async () => {
+      expect(await checkLines(fares(12, 0.433))).toEqual([expect.stringMatching(/Make rows 1, 2 and 4 to 12 lower, by 0\.\d\d in together: the words leave 0\.\d\d in of them free\.$/u)]);
+      expect(await checkLines(fares(12, 0.4))).toEqual([]);
+    });
+
+    it("is told to have them lower with the smaller words, which take nothing off it alone", async () => {
+      const [line = ""] = await checkLines(fares(14, 0.42));
+      const size = Number(/set its text at (\d+) pt(?:, not \d+ pt)?, and its rows no higher than the words then need, to keep it inside\.$/u.exec(line)?.[1]);
+      expect(size).toBeGreaterThan(11);
+      expect(await checkLines(fares(14, 0.42, size))).toHaveLength(1);
+      expect(await checkLines(fares(14, 0.1, size))).toEqual([]);
+    });
+  });
+
   it("takes its right edge from the columns, whose widths PowerPoint draws, and not from its frame", async () => {
     const slide: GSlide = { layout: "Title Only", pieces: [titleOf("Fares"), { kind: "table", name: "Fares table", box: box(1, 2, 6, 1.2), rows: FARES }] };
     const made = smallDeck("Ferry", [slide]);
