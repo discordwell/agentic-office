@@ -73,6 +73,17 @@ describe("ao check of a deck's chart", () => {
     expect((await said(marked(0.4), old)).filter((l) => l.includes("draws nothing"))).toHaveLength(1);
   });
 
+  it("names a series' name whose cell in its data sheet is empty, with the cell to write it into", async () => {
+    const old = await nets();
+    const nameless = (file: string, which: RegExp): string => scripted(file, (x) => x.replace(which, (tx) => tx.replace(/\$[BC]\$1</u, "$H$1<")));
+    expect(await said(nameless(old, /<c:tx><c:strRef>.*?<\/c:tx>/su), old)).toEqual([
+      `${CHART}it draws "Spring" where its own data sheet holds nothing (H1), and changes as soon as somebody opens its data. Write it into H1 of the data sheet too, as the chart has it (or both in one: python-pptx \`chart.replace_data\`).`,
+    ]);
+    const both = nameless(old, /<c:tx><c:strRef>.*?<\/c:tx>/gsu);
+    expect(await said(both, old)).toEqual([expect.stringContaining("holds nothing (H1), and 1 more unlike it, and changes as soon as somebody opens its data. Write the names into the data sheet too, as the chart has them (")]);
+    expect(await said(both, copied(both, "Was.pptx"))).toEqual([]);
+  });
+
   it("names a figure its own data sheet has otherwise, and not one rounded", async () => {
     const old = await nets();
     expect(await said(old)).toEqual([]);

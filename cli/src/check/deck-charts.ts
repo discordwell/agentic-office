@@ -62,7 +62,8 @@ function unlikeSheet(book: WorkbookModel | null, t: XmlTokens, read: ChartRead):
   const [first] = all;
   if (first === undefined) return null;
   const more = all.length === 1 ? "" : `, and ${all.length - 1} more unlike it`;
-  return { what: "unlike its sheet", seen: `it draws ${first.shown} where its own data sheet holds ${first.holds} (${first.at})${more}, and changes as soon as somebody opens its data`, fix: BOTH, rank: 2, reach: all.length };
+  const fix = all.every((u) => u.what === "name") ? `Write ${all.length === 1 ? `it into ${first.at} of the data sheet` : "the names into the data sheet"} too, as the chart has ${all.length === 1 ? "it" : "them"} (or both in one: python-pptx \`chart.replace_data\`)` : BOTH;
+  return { what: "unlike its sheet", seen: `it draws ${first.shown} where its own data sheet holds ${first.holds} (${first.at})${more}, and changes as soon as somebody opens its data`, fix, rank: 2, reach: all.length };
 }
 
 function faultsOf(deck: DeckRead, p: PieceModel, slide: string, alone: boolean, told: boolean): ChartFault[] {

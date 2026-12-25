@@ -48,6 +48,9 @@ function alike(a: string | number | null, b: string | number | null): boolean {
   return none(a) && none(b);
 }
 
+/** Whether the cell of a name or a category holds words, or for a series' name nothing: the legend then says "Series1". */
+const isWord = ({ what, holds }: CacheDifference): boolean => typeof holds === "string" || (what === "name" && holds === null);
+
 /** Each figure or word the chart stores that its cells have otherwise, the figures first. */
 export function unlikeCells(t: XmlTokens, read: ChartRead, book: WorkbookModel): Unlike[] {
   const hides = leavesHidden(t);
@@ -56,7 +59,7 @@ export function unlikeCells(t: XmlTokens, read: ChartRead, book: WorkbookModel):
     if (from === null) return [];
     const { cells, row, col, cell } = from;
     if ((hides && someHidden(cells)) || (cell?.input.kind === "formula" && cell.cached === null)) return [];
-    if (d.what === "value" ? alike(d.shown, d.holds) : typeof d.shown !== "string" || typeof d.holds !== "string" || d.shown === "") return [];
+    if (d.what === "value" ? alike(d.shown, d.holds) : typeof d.shown !== "string" || !isWord(d) || d.shown === "") return [];
     const s = read.series[d.series];
     // A script stores a date there as its bare number, so the cell's own words go before what is stored.
     const category = d.what !== "value" || d.point === null || s === undefined ? null : (pointShown(book, s.categories, d.point)?.trim() || (s.categories.points[d.point] ?? null));
