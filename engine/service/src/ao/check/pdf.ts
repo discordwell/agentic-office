@@ -22,8 +22,11 @@ import { cut, goneFrom, goneSaid, some, type Finding } from "./things.ts";
 
 /** Why a file does not open that asks for a password; one whose cipher ao does not read asks for it where PDFium does not open it without. */
 export const UNDER_PASSWORD = "it is encrypted, with a password or in a way ao does not read";
-const whyShut = (refusal: PdfOpenRefusal): string =>
-  refusal.reason !== "encrypted" ? refusal.detail : refusal.case === "handler" || refusal.case === "damaged" ? "it is encrypted in a way ao does not read" : UNDER_PASSWORD;
+const whyShut = (refusal: PdfOpenRefusal): string => {
+  if (refusal.reason === "encrypted") return refusal.case === "handler" || refusal.case === "damaged" ? "it is encrypted in a way ao does not read" : UNDER_PASSWORD;
+  // A limit of ao's own is no fault of the file.
+  return refusal.reason === "too_large" || refusal.reason === "engine_deadline" ? `${refusal.reason}: ${refusal.detail}` : refusal.detail;
+};
 
 /** The file read for the check, or why it does not open. `beside`: the other file of the check, read before, whose pages that draw the same are not read again. */
 export async function pdfRead(bytes: Uint8Array, engine: PdfEngine, beside: PdfRead | null = null): Promise<PdfRead | string> {

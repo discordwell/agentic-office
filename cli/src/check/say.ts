@@ -6,21 +6,8 @@ import type { StillFault } from "../still-faults.ts";
 export const upper = (t: string): string => t.charAt(0).toUpperCase() + t.slice(1);
 const rankOf = (n: number): Finding["rank"] => (n <= 1 ? 1 : n === 2 ? 2 : 3);
 
-/** A file that its program, or ao, cannot read. */
-export const unopened = (program: string, why: string): Finding => ({
-  key: "does not open",
-  at: "the file",
-  seen: `it does not open as it should in ${program}: ${why}`,
-  fix: "Write it so that it opens there",
-  rank: 0,
-});
-
-/** A Word file whose text ao cannot read: XML that does not read, as with a prefix that nothing declares, Word does not open. Of all else that ao does not read, nobody has seen what Word does. */
-export const unopenedWord = ({ reason, detail }: PackageRefusal): Finding =>
-  reason === "xml_malformed" && detail.startsWith("/word/") ? { key: "does not open", at: "the file", seen: `Word does not open this file as it is: ${detail}`, fix: "Mend its XML there", rank: 0 } : unread("Word", `${reason}: ${detail}`);
-
 /** Why ao reads no file that its own program may well open: a form or a size that is ao's own limit, and no fault of the file. */
-const OWN_LIMIT = /^(?:strict_presentation|zip64_unsupported|too_large|ratio_exceeded): /u;
+const OWN_LIMIT = /^(?:strict_presentation|zip64_unsupported|too_large|ratio_exceeded|engine_deadline): /u;
 /** A file that ao cannot read, with why; whether its own program opens it nobody has seen. */
 export const unread = (program: string, why: string): Finding => ({
   key: "not read",
@@ -28,6 +15,14 @@ export const unread = (program: string, why: string): Finding => ({
   seen: `nothing in it was checked, as ao does not read it: ${why.replace(/^[a-z\d]+(?:_[a-z]+)+: /u, "")}`,
   ...(OWN_LIMIT.test(why) ? { fix: `Open it in ${program} and look yourself`, rank: 1 } : { fix: `Mend that, and open it in ${program} to see that it opens`, rank: 0 }),
 });
+
+/** A file that its program cannot read; one that is past a limit of ao's own alone is not read by ao. */
+export const unopened = (program: string, why: string): Finding =>
+  OWN_LIMIT.test(why) ? unread(program, why) : { key: "does not open", at: "the file", seen: `it does not open as it should in ${program}: ${why}`, fix: "Write it so that it opens there", rank: 0 };
+
+/** A Word file whose text ao cannot read: XML that does not read, as with a prefix that nothing declares, Word does not open. Of all else that ao does not read, nobody has seen what Word does. */
+export const unopenedWord = ({ reason, detail }: PackageRefusal): Finding =>
+  reason === "xml_malformed" && detail.startsWith("/word/") ? { key: "does not open", at: "the file", seen: `Word does not open this file as it is: ${detail}`, fix: "Mend its XML there", rank: 0 } : unread("Word", `${reason}: ${detail}`);
 
 /** A fault as a save's checks give it, as a finding. */
 export const findingOf = (f: StillFault): Finding => ({ key: f.key, at: f.at, seen: f.seen, fix: upper(f.fix), rank: rankOf(f.rank) });

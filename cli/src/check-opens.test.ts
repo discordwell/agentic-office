@@ -11,6 +11,7 @@ import { deckBytes } from "../../engine/service/src/core/pml/deck.fixture.ts";
 import { runAo } from "./cli.ts";
 import { copied, removeCopies, written } from "./testing/files.ts";
 import { packageOf, textOf } from "./testing/parts-read.ts";
+import { pdfBytes } from "./testing/pdf-bytes.ts";
 import { para } from "./testing/toc.ts";
 import { wordFile } from "./testing/word.ts";
 import { boxOf, deckPart, smallDeck, titleOf } from "./testing/small-deck.ts";
@@ -45,6 +46,13 @@ it("says that nothing in a workbook was checked where the XML of a part does not
 it("asks nobody to mend a deck saved as Strict Open XML, a form of PowerPoint's own that ao does not read", async () => {
   expect(await checked(written("Crates.pptx", deckBytes({ slides: [{ id: 256, part: 1, shapes: "" }], strict: true })))).toEqual([
     "- the file: nothing in it was checked, as ao does not read it: the deck /ppt/presentation.xml is Strict. Open it in PowerPoint and look yourself.",
+  ]);
+});
+
+it("asks nobody to write a PDF anew for having more pages than ao opens", async () => {
+  const pages = ["<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [3 0 R] /Count 3200 >>", "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] >>"];
+  expect(await checked(written("Bundle.pdf", pdfBytes(pages)))).toEqual([
+    "- the file: nothing in it was checked, as ao does not read it: it has 3200 pages, and ao opens a PDF of up to 3000 pages. Open it in a PDF reader and look yourself.",
   ]);
 });
 
