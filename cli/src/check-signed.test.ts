@@ -152,3 +152,12 @@ it("names each sheet whose notes lost their names, with its own first cell", asy
     expect.stringMatching(/^- sheet "Upper reach", B2 and 1 more; sheet "Lower reach", B2: 3 notes no longer say who wrote them, Odalys Marrack: they are signed "Unknown Author" now\. /u),
   ]);
 });
+
+it("names new notes signed each with what it is about, and none signed with people's names or with one label", async () => {
+  const signed = (...authors: readonly string[]): string => plan(...authors.map((a, k) => note(a, `Is point ${k + 1} settled?`, 700 - k * 60, "20310504090000Z")));
+  expect(await findings(signed("2.1 Paddle gear", "3.4 Handrails", "Schedule B, item 6"), plan())).toEqual([
+    '- page 1 and 2 more: 3 new notes are signed "2.1 Paddle gear", "3.4 Handrails" and "Schedule B, item 6", which are no names, so nobody can tell whose they are. Sign them with your own name, or the one the request asks for (PyMuPDF: annot.set_info(title="…"), annot.update()), and leave what each is about to its words.',
+  ]);
+  expect(await findings(signed("Odalys Marrack", "Reviewer 2", "Reviewer 3"), plan())).toEqual([]);
+  expect(await findings(signed("Reviewer 1", "Reviewer 2", "Reviewer 3"), plan())).toEqual([]);
+});

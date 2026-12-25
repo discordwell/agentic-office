@@ -1,6 +1,7 @@
 // Whose name a comment or a note carries: one that still names who wrote it and says something else than they wrote, new
-// ones under a name that nobody chose, as a library puts it there, and a person's that a program took the name off.
-import { cut, listed, pageName, reworded, signedKey, unnamed, unsigned, unsignedKey, wordRead, type Finding, type Signed } from "@agentic-office/service/ao/check";
+// ones under a name that nobody chose, as a library puts it there, or under what each is about, and a person's that a
+// program took the name off.
+import { cut, listed, pageName, reworded, signedKey, some, unnamed, unsigned, unsignedKey, wordRead, type Finding, type Signed } from "@agentic-office/service/ao/check";
 import { formatA1 } from "@agentic-office/types";
 import type { BookLook, PdfLook, WordLook } from "./parts.ts";
 
@@ -34,11 +35,29 @@ const inBook = (hasFormulas: boolean): Kind => ({
   sign: (n) => `openpyxl: cell.comment.author = "${n}", after the last save by LibreOffice, which takes every note's name off${hasFormulas ? "; then ao check on the file with --values, as openpyxl keeps no formula's value" : ""}`,
 });
 
-function found(was: readonly Signed[], now: readonly Signed[], { what, nobody, sign, where }: Kind): Finding[] {
+/** New ones signed each with what it is about, "7.3 Cap on Fees" and "Schedule B, Year 4": from so many on that differ in more than their figure, which all have. */
+const TITLES = 3;
+function titled(was: readonly Signed[], now: readonly Signed[], { what, where, sign }: Kind): Finding[] {
+  const [names, words] = [new Set(was.map((s) => s.author)), new Set(was.map((s) => s.words))];
+  const fresh = now.filter((s) => !names.has(s.author) && !words.has(s.words));
+  const titles = [...new Set(fresh.map((s) => s.author))];
+  if (new Set(titles.map((t) => t.replace(/\d+/gu, ""))).size < TITLES || !titles.every((t) => /\d/u.test(t))) return [];
+  return [{
+    key: `signed by titles ${titles.join("|")}`,
+    at: where(fresh),
+    seen: `${fresh.length} new ${what}s are signed ${some(titles.map((t) => `"${cut(t, 40)}"`))}, which are no names, so nobody can tell whose they are`,
+    fix: `Sign them with your own name, or the one the request asks for (${sign("…")}), and leave what each is about to its words`,
+    rank: 2,
+  }];
+}
+
+function found(was: readonly Signed[], now: readonly Signed[], kind: Kind): Finding[] {
+  const { what, nobody, sign, where } = kind;
   const lost = unnamed(was, now);
   const names = [...new Set(lost.map((l) => l.from.author))];
   const one = lost.length === 1;
   return [
+    ...titled(was, now, kind),
     ...reworded(was, now).map(
       ({ from, to }): Finding => ({
         key: signedKey(from.words),
