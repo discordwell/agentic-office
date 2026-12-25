@@ -103,7 +103,7 @@ export function turnsOf(was: WordRead, now: WordRead, pairs: ParaPairs): Turns {
 }
 
 /** A fill that shows: not white and not none. */
-const fills = (n: Named, shd: number): boolean =>
+export const fills = (n: Named, shd: number): boolean =>
   !["auto", "ffffff"].includes((attr(n, shd, "w", "fill") ?? "auto").toLowerCase()) || attr(n, shd, "w", "themeFill") !== undefined;
 
 /** The table styles that shade cells or line them by a rule of their own, as a first row's, their chains' included. */
@@ -118,7 +118,7 @@ function styleRules(read: WordRead): { readonly lines: (id: string | null) => bo
   return { lines: (id) => draws(styleBorders(sheet, id)) || chain(id).some((s) => lined.has(s)), fills: (id) => chain(id).some((s) => filled.has(s)) };
 }
 
-const parasIn = (c: WCell): WPara[] => c.blocks.flatMap((b) => (b.k === "p" ? [b] : []));
+export const parasIn = (c: WCell): WPara[] => c.blocks.flatMap((b) => (b.k === "p" ? [b] : []));
 
 /** What tells a table from bare rows: lines, by itself, by its cells or by its style, and shading. */
 export function linesOf(read: WordRead, n: Named): { readonly lined: (t: WTable) => boolean; readonly shaded: (t: WTable) => boolean } {
@@ -133,7 +133,7 @@ export function linesOf(read: WordRead, n: Named): { readonly lined: (t: WTable)
 }
 
 /** Every table, with those that stand in another's cells, as where two languages stand side by side. */
-const everyTable = (blocks: readonly WBlock[]): WTable[] => tablesOf(blocks).flatMap((t) => [t, ...t.rows.flatMap((r) => r.cells.flatMap((c) => everyTable(c.blocks)))]);
+export const everyTable = (blocks: readonly WBlock[]): WTable[] => tablesOf(blocks).flatMap((t) => [t, ...t.rows.flatMap((r) => r.cells.flatMap((c) => everyTable(c.blocks)))]);
 
 function tablesIn(read: WordRead, n: Named, blocks: readonly WBlock[]): Tables {
   const sheet = read.view.wdoc.sheet;

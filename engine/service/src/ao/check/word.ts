@@ -4,6 +4,7 @@ import type { OpenDocument } from "@agentic-office/contracts";
 import { mainDocumentPart, relationshipsOf } from "../../core/index.ts";
 import { isCleanCopy, leavesDraft, pairedPlaces, toFillIn, unseenPlaces, untrueIn, type FileNames } from "../stale/index.ts";
 import { bareTables } from "./word-bare-table.ts";
+import { plainHeads } from "./word-plain-heads.ts";
 import { apartFindings } from "./word-cells-apart.ts";
 import { chartRowsLeft } from "./chart-left-behind.ts";
 import { chartFindings } from "./charts-drawn.ts";
@@ -80,7 +81,7 @@ export function wordChange(old: OpenDocument, doc: OpenDocument, joined = false,
   // A draft that is finished is meant to be without its review, where none of that is left in it.
   const finished = names !== undefined && leavesDraft(names) && !holds.things.some((t) => OF_THE_REVIEW.has(t.kind));
   const reviewed = blank || finished || (names !== undefined && isCleanCopy(names));
-  const looks = anotherOne(was, now, pairs) ? [] : lookFindings(was, now, pairs, rebuilt.length > 0);
+  const looks = anotherOne(was, now, pairs) ? [] : [...lookFindings(was, now, pairs, rebuilt.length > 0), ...(rebuilt.length > 0 ? [] : plainHeads(was, now, pairs))];
   // A press release made from a speech has no "Speech, page 1" at its foot.
   const isOther = !sameFile(was, now, pairs);
   const isLoss = (t: Thing): boolean => !left.told.has(t) && !(reviewed && OF_THE_REVIEW.has(t.kind)) && !(isOther && (t.kind === "header" || t.kind === "footer"));
