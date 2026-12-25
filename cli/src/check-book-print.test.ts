@@ -84,10 +84,11 @@ it("names the text that makes a sheet print more pages across where its columns 
     rows.forEach((r, k) => s.line(k + 1, 1, r.map((v) => ({ v }))));
     return bookFile("Punts.xlsx", [s]);
   };
+  const said = expect.stringMatching(/^- sheet "Changes", D3: the text runs on over the empty cells to about column [A-Z]+, so the sheet prints several pages across, more than its columns take\. Wrap D3 in its column\.$/u);
+  // One page more in each program: from 2 to 3 in Excel for Mac, from 1 to 2 in LibreOffice.
+  expect(await findings(log("Punts are let from the first of May until the leaves are down, and the two rafts with the ferry beside them"), log("Prices for the year"))).toEqual([said]);
   const long = "The punts are let from the first of May until the leaves are down, ".repeat(4);
-  expect(await findings(log(long), log("Prices for the year"))).toEqual([
-    expect.stringMatching(/^- sheet "Changes", D3: the text runs on over the empty cells to about column [A-Z]+, so the sheet prints several pages across, more than its columns take\. Wrap D3 in its column\.$/u),
-  ]);
+  expect(await findings(log(long), log("Prices for the year"))).toEqual([said]);
   expect(await findings(edited(log(long), SHEET, '<row r="3"', '<row r="3" ht="15" customHeight="1"'), log("Prices for the year"))).toEqual([
     expect.stringMatching(/more than its columns take\. Wrap D3 in its column, and take the height off row 3\.$/u),
   ]);

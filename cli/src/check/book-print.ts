@@ -100,10 +100,10 @@ function lostHeading(model: WorkbookModel, sheet: SheetModel): number | null {
   return layings.every((down) => down.some((p, k) => k > 0 && p.first > rows.first && p.first <= bottom)) ? rows.first : null;
 }
 
-/** Whether a sheet prints more pages across in every program than it did in any. */
-const moreAcross = (l: Laid, was: Laid): boolean => both(l, (e) => e.across.length > Math.max(was.mac.across.length, was.office.across.length));
+/** Whether a sheet prints more pages across in every program than it did there. */
+const moreAcross = (l: Laid, was: Laid): boolean => (["mac", "office"] as const).every((p) => l[p].across.length > was[p].across.length);
 /** Whether it does for its values. */
-const widened = (l: Laid, was: Laid): boolean => moreAcross(l, was) && both(l, (e) => e.bare.wide > Math.max(was.mac.bare.wide, was.office.bare.wide));
+const widened = (l: Laid, was: Laid): boolean => moreAcross(l, was) && (["mac", "office"] as const).every((p) => l[p].bare.wide > was[p].bare.wide);
 
 /** What mends a column past the paper's edge, with the lines wrapped first that the column itself does not hold. */
 function wrappedToo(l: Laid, edge: string | null, cure: Cure | null): Cure | null {
