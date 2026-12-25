@@ -5,6 +5,7 @@ import type { OpenDocument } from "@agentic-office/contracts";
 import { cut, listed, type BookRead, type Finding } from "@agentic-office/service/ao/check";
 import { leavesHidden, readChart, unsaidIn, type ChartRead } from "@agentic-office/service/core/charts";
 import { partXml } from "@agentic-office/service/core/opc";
+import { columnPoints, printEstimate } from "@agentic-office/service/core/printing";
 import { coveredBy, drawnOver, type Drawn, type Span } from "@agentic-office/service/core/sheet-ops";
 import type { CellModel, ChartModel, SheetModel, WorkbookModel } from "@agentic-office/service/core/sml";
 import type { XmlTokens } from "@agentic-office/service/core/xml";
@@ -38,10 +39,23 @@ const cellOf = (a: Area): string => formatA1({ top: a.top, bottom: a.top, left: 
 const shared = (a: Span, b: Span): number => Math.max(0, Math.min(a.to, b.to) - Math.max(a.from, b.from)) / Math.min(a.to - a.from, b.to - b.from);
 const meet = (a: Drawn, b: Drawn, share: number): boolean => shared(a.x, b.x) >= share && shared(a.y, b.y) >= share;
 
-/** The first cell of a place for the chart beside all else on the sheet, in the rows it stands in. */
-function clearCell(sheet: SheetModel, d: Drawn, drawn: readonly Drawn[]): string {
-  const right = Math.max(sheet.used?.right ?? 0, ...drawn.filter((o) => o !== d).map((o) => o.over.right));
-  return cellOf({ ...d.over, left: right + 2 });
+/** A place this many rows under where a chart stands is still found by who looks for it. */
+const NEAR = 40;
+
+/**
+ * The first cell of a free place for the chart: beside all else on the sheet, in the rows it stands in, or in its own
+ * columns under all else, where a text there would run on under it or the sheet would print more pages across.
+ */
+function clearCell(model: WorkbookModel, sheet: SheetModel, d: Drawn, drawn: readonly Drawn[]): string {
+  const others = drawn.filter((o) => o !== d);
+  const left = Math.max(sheet.used?.right ?? 0, ...others.map((o) => o.over.right)) + 2;
+  const top = Math.max(sheet.used?.bottom ?? 0, ...others.map((o) => o.over.bottom)) + 2;
+  const beside = { ...d.over, left, right: left + d.over.right - d.over.left };
+  const from = Array.from({ length: left - 1 }, (_, i) => columnPoints(sheet, i + 1)).reduce((x, y) => x + y, 0);
+  const metThere = textsUnder(model, sheet, { ...d, over: beside, x: { from, to: from + d.x.to - d.x.from } }) !== null;
+  const across = (charts: SheetModel["charts"]): number => printEstimate(model, { ...sheet, charts }).across.length;
+  const wider = (): boolean => across(sheet.charts.map((c) => (c === d.chart && c.at !== null ? { ...c, at: { ...c.at, left, right: left + c.at.right - c.at.left } } : c))) > across(sheet.charts);
+  return cellOf(metThere || (top - d.over.bottom <= NEAR && wider()) ? { ...d.over, top } : beside);
 }
 
 /** Whether a series' values are read from cells of this sheet under the frame. */
@@ -53,7 +67,7 @@ function ownCells(sheet: SheetModel, values: string | null, over: Area): boolean
 }
 
 /** What the chart `d` of the sheet lies over; null for nothing. */
-function lyingOver(sheet: SheetModel, d: Drawn, drawn: readonly Drawn[]): Said | null {
+function lyingOver(model: WorkbookModel, sheet: SheetModel, d: Drawn, drawn: readonly Drawn[]): Said | null {
   const { cells } = coveredBy(sheet, d.over, d.chart?.n ?? null, shows(sheet));
   const later = drawn.indexOf(d);
   const charts = drawn.flatMap((o, i) => (o.chart !== null && i < later && meet(o, d, SHARED) ? [o.chart] : []));
@@ -65,7 +79,7 @@ function lyingOver(sheet: SheetModel, d: Drawn, drawn: readonly Drawn[]): Said |
     ...(cells === null ? [] : [`${cells.count} filled ${cells.count === 1 ? "cell" : "cells"} in ${cells.at}${own ? ", its own figures among them" : ""}`]),
   ];
   if (what.length === 0) return null;
-  return { what: "over", seen: `it is drawn over ${listed(what)}`, fix: `Move it clear of them: at ${clearCell(sheet, d, drawn)} nothing stands`, rank: 1, reach: (cells?.count ?? 0) + charts.length + notes.length };
+  return { what: "over", seen: `it is drawn over ${listed(what)}`, fix: `Move it clear of them: at ${clearCell(model, sheet, d, drawn)} nothing stands`, rank: 1, reach: (cells?.count ?? 0) + charts.length + notes.length };
 }
 
 /** Figures stored in the chart's part that its cells have otherwise now: Excel draws the cells, a preview what is stored. */
@@ -97,7 +111,7 @@ function faultsOn(doc: OpenDocument, model: WorkbookModel, sheet: SheetModel): C
     const said: (Said | null)[] = [
       none,
       x === null || none !== null ? null : readsHeading(x.read, model),
-      d === undefined ? null : lyingOver(sheet, d, drawn),
+      d === undefined ? null : lyingOver(model, sheet, d, drawn),
       d === undefined ? null : textsUnder(model, sheet, d),
       x === null ? null : legendOver(unsaidIn(x.t, x.read), "openpyxl: `legend.overlay = False`"),
       x === null || !on ? null : unsaidSaid(unsaidIn(x.t, x.read), frame),

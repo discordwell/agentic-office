@@ -95,7 +95,13 @@ describe("ao check of a workbook's chart drawn over something", () => {
   it("names cells filled under a chart that stood clear of them", async () => {
     const rows = (s: XSheet): void => ["Sloe", "Rowanberry"].forEach((v, i) => s.line(i + 7, 1, [{ v }, { v: 5 + i }]));
     const under = { at: [[0, 6], [5, 16]] } as const;
-    expect(await said(jars({ ...under, more: rows }), jars(under))).toEqual([`${CHART}it is drawn over 4 filled cells in A7:B8. Move it clear of them: at D7 nothing stands.`]);
+    expect(await said(jars({ ...under, more: rows }), jars(under))).toEqual([`${CHART}it is drawn over 4 filled cells in A7:B8. Move it clear of them: at A10 nothing stands.`]);
+  });
+
+  it("names a place under all else where a long text would run on under it beside the cells, and says nothing of it there", async () => {
+    const more = (s: XSheet): void => s.put(7, 1, { v: "The jars that were given away on Sunday are not counted in any of these figures, nor those kept for the show." });
+    expect(await said(jars({ at: [[0, 6], [3, 16]], more }))).toEqual([`${CHART}it is drawn over 1 filled cell in A7. Move it clear of them: at A9 nothing stands.`]);
+    expect(await said(jars({ at: [[0, 8], [3, 18]], more }))).toEqual([]);
   });
 
   it("names a text that runs on under it, and none that ends before it, is wrapped or did so before", async () => {
