@@ -168,6 +168,16 @@ it("leaves alone a sheet that printed so before, a store of rows, and a workbook
   expect(await findings(old)).toEqual([]);
 });
 
+it("leaves alone a new sheet that prints as an old one with the same headings does, and names one that prints wider", async () => {
+  const old = (widths = SEVEN): string => bookFile("Punts.xlsx", [punts("May", 12, widths)]);
+  expect(await findings(bookFile("Punts.xlsx", [punts("May", 12, SEVEN), punts("June", 14, SEVEN)]), old())).toEqual([]);
+  const narrow = SEVEN.map(() => 11);
+  expect(await findings(bookFile("Punts.xlsx", [punts("May", 12, narrow), punts("June", 14, SEVEN)]), old(narrow))).toEqual([expect.stringMatching(/^- sheet "June": it prints 2 pages across, with /u)]);
+  const other = punts("June", 14, SEVEN);
+  other.line(1, 1, ["Landing", "Moorings", "Rent", "Paid", "Owing", "Since", "Until"].map((v) => ({ v })));
+  expect(await findings(bookFile("Punts.xlsx", [punts("May", 12, SEVEN), other]), old())).toEqual([expect.stringMatching(/^- sheet "June": it prints 2 pages across, with /u)]);
+});
+
 it("names a sheet that the change made print on two pages across, whoever saved it", async () => {
   const [line] = await findings(bookFile("Punts.xlsx", [punts("Outings", 12, SEVEN)]), bookFile("Punts.xlsx", [punts("Outings", 12, SEVEN.slice(0, 6))]));
   expect(line).toContain('sheet "Outings": it prints 2 pages across, with column G on a page of its own.');

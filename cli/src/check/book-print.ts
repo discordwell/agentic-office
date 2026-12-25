@@ -4,6 +4,7 @@
 // alone. One line a workbook, with the page set-up that mends them in Excel's words and in openpyxl's; a text that alone
 // makes a sheet wide is said apart (book-runs.ts). Left alone:
 // - a sheet that printed so before, whose set-up is the person's, but for one that now takes more pages across;
+// - a new sheet that prints as an old one with the same headings did: this month's list as last month's;
 // - with no old file known, a workbook whose properties name who saved it last: a person had it, and prints it or not;
 // - a sheet of more than ROWS rows, which even one page wide is over 20 pages: a store to filter on a screen;
 // - a chart or a picture that stands whole on a page of its own;
@@ -23,6 +24,8 @@ import { runFinding, runsSmall, runsWide, SMALL, wrapWithin } from "./book-runs.
 import type { BookLook } from "./parts.ts";
 
 const ROWS = 1000;
+/** Headings that a sheet shares with an older one from which on it is the next of its kind. */
+const HEADINGS = 4;
 /** Rows under a table that read as its footnotes; more are a part of their own. */
 const FOOTNOTES = 3;
 /** Sheets named; past this many they are counted. */
@@ -191,13 +194,33 @@ function pageFinding(pages: readonly Page[]): Finding[] {
 /** Whether someone is named as the last to save the workbook. */
 const someones = (r: BookRead): boolean => (fileProperties(r.doc).lastModifiedBy ?? "").trim() !== "";
 
+/** The texts of a table's headings with their columns; "" where they are too few to tell tables apart. */
+const headingsOf = (model: WorkbookModel, sheet: SheetModel): string[] =>
+  regionsOf(sheet, model).flatMap(({ headerRow }) => {
+    const texts = headerRow === null ? [] : sheet.cells.row(headerRow).flatMap((c) => (c.input.kind === "text" && c.formula === null ? [`${c.at.col} ${c.input.s.trim()}`] : []));
+    return texts.length < HEADINGS ? [] : [texts.join("|")];
+  });
+
+/** An old sheet that people see, with a table of the same headings in the same columns, as which this new one prints; null where there is none. */
+function likeIt(was: BookRead, l: Laid): Laid | null {
+  const own = new Set(headingsOf(l.model, l.sheet));
+  if (own.size === 0) return null;
+  for (const s of was.model.sheets) {
+    if (s.kind !== "worksheet" || s.state !== "visible" || s.used === null || s.cells.rowNumbers().length > ROWS || !headingsOf(was.model, s).some((h) => own.has(h))) continue;
+    const as = laid(was, s);
+    if (pageOf(l, as) === null) return as;
+  }
+  return null;
+}
+
 export function printed({ was, now }: BookLook): Finding[] {
   if (was === null && someones(now)) return [];
   const old = new Map(was === null ? [] : [...sheetsNow(was.model, now.model)].map(([a, b]) => [b, a] as const));
   const each = now.model.sheets.flatMap((sheet) => {
     if (sheet.kind !== "worksheet" || sheet.state !== "visible" || sheet.cells.rowNumbers().length > ROWS || sheet.used === null) return [];
-    const before = old.get(sheet);
-    return [{ l: laid(now, sheet), before: was === null || before === undefined || before.used === null ? null : laid(was, before) }];
+    const [l, before] = [laid(now, sheet), old.get(sheet)];
+    if (was === null || before?.used === null) return [{ l, before: null }];
+    return [{ l, before: before === undefined ? likeIt(was, l) : laid(was, before) }];
   });
   const pages = each.map(({ l, before }) => pageOf(l, before));
   const small = ({ l, before }: (typeof each)[number]): boolean => runsSmall(l) && (before === null || both(before, (e) => e.scale >= SMALL));
