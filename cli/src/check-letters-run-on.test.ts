@@ -57,3 +57,14 @@ it("says nothing of samples with a heading or a caption each, nor of letters sti
   expect(await said(["[Name]", "[Name]"].map((n) => letter(n)).join(""))).toEqual([]);
   expect(await said(["«First»", "«First»"].map((n) => letter(n)).join(""))).toEqual([]);
 });
+
+it("names letters that each stand under the name of whom they are to, with a title over them all, and no samples so", async () => {
+  const [title, heading] = ["Title", "Heading1"].map((s) => `<w:pStyle w:val="${s}"/>`);
+  const set = (over: string, head: (name: string) => string): string =>
+    para(over, title) + NAMES.slice(0, 3).map((name) => para(head(name), heading) + letter(name).replace(para(`${name} Quill`), "")).join("");
+  expect(await said(set("Thanks to those who helped with the roof", (name) => `${name} Quill`))).toEqual([
+    expect.stringContaining("3 letters stand in it one after the other, all but the first with no page break before them."),
+  ]);
+  expect(await said(set("Sample letters of thanks", (name) => `${name} Quill`))).toEqual([]);
+  expect(await said(set("Thanks to those who helped with the roof", (name) => `Kind words, ${NAMES.indexOf(name) + 1}`))).toEqual([]);
+});

@@ -1,6 +1,7 @@
 // Letters typed one after the other in a Word file, to be printed in one go, of which a later one begins right under the
 // one before: four letters on two pages. Said only of a file that is nothing but letters, each with a greeting, a close
-// and a name: samples in a guide have a heading or a caption each, and a report holds more than the letter it quotes.
+// and a name: samples in a guide have a heading or a caption each, and a report holds more than the letter it quotes. A
+// heading that is the name of whom the letter under it greets is no sample's.
 import type { OpenDocument } from "@agentic-office/contracts";
 import { breaks, wordRead, type Finding, type WordRead } from "@agentic-office/service/ao/check";
 import { isClosing } from "../signing-words.ts";
@@ -18,6 +19,8 @@ const CAPTION =
 /** What stands round a letter's own words, addresses, days and references, is short, and no more than so many lines. */
 const SHORT = 14;
 const ROUND = 16;
+/** Lines of a title over them all. */
+const TITLES = 4;
 /** A close and the name after it stand so near. */
 const NEAR = 3;
 
@@ -51,9 +54,24 @@ function lettersIn(lines: readonly TextPara[]): Letter[] {
   return letters.length < 2 || letters.length < starts.length ? [] : letters;
 }
 
+const NAMES = /\p{Lu}[\p{L}\p{M}'’-]{2,}/gu;
+/** Whether a heading is the name of whom a letter greets: "Adrian Gorse", and "Dear Adrian," or "Dear Mr Gorse,". */
+function isTo(head: TextPara, greeting: TextPara): boolean {
+  const greeted = new Set(greeting.said.split(/\s+/u).slice(1).join(" ").match(NAMES) ?? []);
+  return head.said.split(" ").length <= 6 && !CAPTION.test(head.said) && (head.said.match(NAMES) ?? []).some((w) => greeted.has(w));
+}
+/** Words over the first letter that call them all samples. */
+const SAMPLES = /\b(?:samples?|templates?|examples?|models?|specimens?|guides?|muster|vorlagen?|beispiele?|ejemplos?|modelos?|exemples?|modèles?)\b/iu;
+
 /** Whether the lines round the letters are no more than addresses, days, references and what is enclosed, with no caption and no heading of one letter alone. */
 function onlyLetters(lines: readonly TextPara[], letters: readonly Letter[]): boolean {
-  const gaps = [...letters.map(({ from }, i) => lines.slice((letters[i - 1]?.to ?? -1) + 1, from)), lines.slice((letters.at(-1)?.to ?? 0) + 1)];
+  const over = letters.map(({ from }, i) => lines.slice((letters[i - 1]?.to ?? -1) + 1, from));
+  // Each under the name of whom it is to: that is left out, and with it a title of them all.
+  const to = over.map((g, i) => g.findLastIndex((p) => p.heading !== null && isTo(p, lines[letters[i]?.from ?? 0] ?? p)));
+  const isEach = to.every((k) => k >= 0) && !(over[0] ?? []).some((p) => SAMPLES.test(p.said));
+  const title = isEach ? (over[0] ?? []).slice(0, to[0]) : [];
+  if (title.length > TITLES || title.some((p) => !isShort(p))) return false;
+  const gaps = [...over.map((g, i) => (isEach ? [...(i === 0 ? [] : g.slice(0, to[i])), ...g.slice((to[i] ?? 0) + 1)] : g)), lines.slice((letters.at(-1)?.to ?? 0) + 1)];
   const heads = gaps.slice(0, -1).map((g) => g.filter((p) => p.heading !== null).map((p) => p.said).join("\n"));
   return new Set(heads).size === 1 && gaps.every((g) => g.length <= ROUND && g.every((p) => isShort(p) && p.label === null && !CAPTION.test(p.said)));
 }
