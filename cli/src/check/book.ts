@@ -31,6 +31,7 @@ import { lostSentences } from "./book-lost-sentence.ts";
 import { listsOpen } from "./book-lists-open.ts";
 import { lowRows } from "./book-low.ts";
 import { minusForms } from "./book-minus.ts";
+import { otherKind } from "./book-name-kind.ts";
 import { oddFormulas } from "./book-odd-formulas.ts";
 import { offRules } from "./book-off-rules.ts";
 import { columnsOnce } from "./book-once.ts";
@@ -133,7 +134,7 @@ export function bookParts(old: Uint8Array | null, bytes: Uint8Array, env: NodeJS
   return [
     async () => {
       if (!joined && isAsked()) ports().startCalc();
-      return [...change().findings, ...(await sinceCopied(was, now, async (from) => faintFindings(from?.model ?? null, now.model, () => givenBooks(env))))];
+      return [...otherKind(was, now, names), ...change().findings, ...(await sinceCopied(was, now, async (from) => faintFindings(from?.model ?? null, now.model, () => givenBooks(env))))];
     },
     async () => {
       // The finders look while the engine works. Of a large workbook they would take the time that it is given.
