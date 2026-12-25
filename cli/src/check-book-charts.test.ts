@@ -196,6 +196,16 @@ describe("ao check of a workbook's chart that reads its table one row off", () =
     ]);
   });
 
+  it("names a first figure taken for the series' name, but not where the headings are figures or stand in two rows", async () => {
+    const byFigure: Edit = (b) => withChartXml(b, (x) => x.replace("Jars!$B$1<", "Jars!$B$2<"));
+    const [now, FROM] = [{ values: "Jars!$B$3:$B$4" }, labels("$A$3:$A$4")];
+    expect(await said(jars({ ...now, edits: [unstored, byFigure, FROM] }))).toEqual([
+      `${CHART}it takes the figure 14 (B2) for its series' name and does not draw it. Name the series by B1, and read its values from B2:B4 and its labels from A2:A4.`,
+    ]);
+    const twoRows = (s: XSheet): void => s.put(1, 1, { v: "" });
+    expect(await said(jars({ ...now, more: twoRows, edits: [unstored, byFigure, FROM] }))).toEqual([]);
+  });
+
   it("is silent where the first cell is a figure that is missing, and where words stand among the figures", async () => {
     expect(await said(jars({ sold: [{ v: "none left" }, { v: 9 }, { v: 21 }], edits: [unstored] }))).toEqual([]);
     expect(await said(jars({ sold: [{ v: 14 }, { v: "none left" }, { v: 21 }], values: ALL, edits: [unstored, labels(TOP)] }))).toEqual([]);

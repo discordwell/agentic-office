@@ -1,7 +1,7 @@
 // A workbook's chart that reads its table one row off: labels that begin at the heading while the values begin under it,
 // so that each value stands under the name of the one before it, or the reverse; or the heading read as the first value,
-// a place with nothing in it. Said only where the row is a heading for sure: words over the labels and over the values,
-// nothing above them, and figures alone below.
+// a place with nothing in it; or the first figure read as the series' name, and drawn nowhere. Said only where the row is
+// a heading for sure: words over the labels and over the values, nothing above them, and figures alone below.
 import { cut } from "@agentic-office/service/ao/check";
 import { cellPoint, refCells, type ChartRead, type RefCells } from "@agentic-office/service/core/charts";
 import type { WorkbookModel } from "@agentic-office/service/core/sml";
@@ -72,6 +72,22 @@ function headingDrawn(values: Line, labels: Line | null, head: number): Said {
   };
 }
 
+/** The series is named by the figure that stands between the heading and its values, as openpyxl reads a range from its first row on. */
+function namedByFigure(values: Line, labels: Line | null, name: Line["of"] | null): Said | null {
+  const head = values.from - 2;
+  if (head < 1 || labels === null || name === null || name.sheet !== values.of.sheet) return null;
+  const { top, left } = name.area;
+  if ((values.down ? top : left) !== head + 1 || (values.down ? left : top) !== (values.down ? values.of.area.left : values.of.area.top)) return null;
+  const first = heldAt(values, head + 1);
+  if (typeof first !== "number" || !heads(values, head) || !words(heldAt(labels, head)) || heldAt(labels, head + 1) === null) return null;
+  return {
+    what: "figure as name",
+    seen: `it takes the figure ${shown(first)} (${named(values, head + 1, head + 1)}) for its series' name and does not draw it`,
+    fix: `Name the series by ${named(values, head, head)}, and read its values from ${named(values, head + 1, values.to)} and its labels from ${named(labels, head + 1, labels.to)}`,
+    rank: 1,
+  };
+}
+
 /** The kinds whose labels stand one to a value, in order. */
 const LABELLED = /^(?:bar|line|area|pie|doughnut|radar)(?:3D)?Chart$/u;
 
@@ -86,7 +102,9 @@ function ofSeries(values: Line, labels: Line | null): Said | null {
 export function readsHeading(read: ChartRead, book: WorkbookModel): Said | null {
   for (const s of read.series) {
     const values = LABELLED.test(read.plots[s.plot]?.local ?? "") ? lineOf(book, s.values.ref) : null;
-    const said = values === null ? null : ofSeries(values, lineOf(book, s.categories.ref));
+    const labels = lineOf(book, s.categories.ref);
+    const name = s.name?.ref === undefined || s.name.ref === null ? null : refCells(book, s.name.ref);
+    const said = values === null ? null : (namedByFigure(values, labels, name) ?? ofSeries(values, labels));
     if (said !== null) return said;
   }
   return null;
