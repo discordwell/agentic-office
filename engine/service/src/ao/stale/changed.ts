@@ -44,6 +44,16 @@ const meets = (v: Value, [from, to]: Span): boolean => v.at < to && v.at + v.tex
 /** Whether a name stands in the span or beside it, as one whose word went leaves nothing between. */
 const touches = (v: Value, [from, to]: Span): boolean => v.at <= to && v.at + v.text.length >= from;
 
+/** So many other words of a stretch are new beside a name in it, and the sentence is another one. */
+const REWRITTEN = 2;
+/** Whether it may be no name but a sentence's first word, "Why we started" for "Tanner Row today": one word, at the start
+ *  of a text or a sentence, whose next words are new as well. */
+function isOpening(v: Value, text: string, [from, to]: Span): boolean {
+  if (/[ \u00a0]/u.test(v.text) || !/(?:^|[.!?:|“"(])\s*$/u.test(text.slice(0, v.at))) return false;
+  const beside = `${text.slice(from, v.at)} ${text.slice(v.at + v.text.length, to)}`;
+  return (beside.match(/[\p{L}\p{N}]+/gu) ?? []).length >= REWRITTEN;
+}
+
 const counted = (text: string): Value[] => [...datesIn(text), ...figuresIn(text)].sort((a, b) => a.at - b.at);
 
 function pairsIn(before: Place, after: Place): Pair[] {
@@ -69,6 +79,7 @@ function pairsIn(before: Place, after: Place): Pair[] {
     ];
     if (old === undefined || next === undefined || olds.length + nexts.length > 0 || seen.has(old)) continue;
     seen.add(old);
+    if (isOpening(old, before.text, was) || isOpening(next, after.text, now)) continue;
     const core = coreOf(old.text, next.text);
     if (core !== null)
       out.push({ was: { ...old, text: core.was }, now: { ...next, text: core.now }, before, after, whole: old.text });

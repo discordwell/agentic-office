@@ -1,8 +1,10 @@
 // The dates, figures and names a text gives in whatever form, and a new value written in the form of the old one.
 import { describe, expect, it } from "vitest";
+import { changesOf } from "./changed.ts";
 import { dateLike, datesIn, sameDate, type DateIn } from "./dates.ts";
 import { figureLike, figuresIn, sameFigure } from "./figures.ts";
 import { holdsName, namesIn } from "./names.ts";
+import type { Place } from "./places.ts";
 
 const day = (text: string): DateIn => {
   const [d] = datesIn(text);
@@ -77,6 +79,15 @@ describe("a figure", () => {
 });
 
 describe("a name", () => {
+  it("is one that another took the place of, but not where a sentence written anew begins there", () => {
+    const place = (text: string): Place => ({ id: "title 4", at: "slide 4", kind: "head", text });
+    const changed = (was: string, now: string): string[] => changesOf([place(was)], [place(now)]).map((c) => `${c.was.text} to ${c.now.text}`);
+    expect(changed("Quillan Yard depot today", "Averill Yard depot today")).toEqual(["Quillan to Averill"]);
+    expect(changed("Quillan Yard depot today", "Averill depot today")).toEqual(["Quillan Yard to Averill"]);
+    expect(changed("Quillan Yard depot today", "Why we started this work")).toEqual([]);
+    expect(changed("Summary of what we found", "Quillan Yard depot today")).toEqual([]);
+  });
+
   it("is read with its particles and marks, and found in capitals", () => {
     expect(namesIn("Ask Ulvar Brisk at Fenn & Wickett about it.").map((n) => n.text)).toEqual(
       expect.arrayContaining([expect.stringContaining("Ulvar Brisk"), "Fenn & Wickett"]),
