@@ -1,10 +1,10 @@
 // What else belongs to the lines of a sheet and stays on its row numbers where a script puts rows in or takes them out:
-// a name that formulas read, a table, a link, a hidden row or column. Formulas and rules are book-shifted.ts's.
+// a name that formulas read, a table, a link, a note, a hidden row or column. Formulas and rules are book-shifted.ts's.
 import { columnLetters, formatA1, quoteSheet, type Area } from "@agentic-office/types";
 import { shownText } from "../../core/regions/index.ts";
 import type { LineProps, SheetModel, WorkbookModel } from "../../core/sml/index.ts";
 import type { LineMap } from "./book-rows.ts";
-import { movedOut, sameRow, type Sheets } from "./book-shifted.ts";
+import { movedOut, sameRow, type Sheets, type Stands } from "./book-shifted.ts";
 import { cut, listed, type Finding } from "./things.ts";
 
 const a1 = (r: Area): string => formatA1(r, null);
@@ -58,6 +58,12 @@ function rangesLeft(x: Sheets, s: SheetModel, to: SheetModel, now: WorkbookModel
   });
 }
 
+/** Where the line of one cell stands now, in a list that was sorted too; null where it stands. */
+function cellNow(x: Sheets, s: SheetModel, at: Area): Stands | null {
+  const [to = at.top] = [...x.rows(s).sorted].find(([, from]) => from === at.top) ?? [];
+  return movedOut(x, s, at) ?? (to === at.top ? null : { at: { ...at, top: to, bottom: to }, moved: "rows" });
+}
+
 /** Links that hang on the cell they hung on, while its words stand in another. */
 function linksLeft(x: Sheets, now: WorkbookModel, s: SheetModel, to: SheetModel): Finding[] {
   const on = (t: SheetModel, target: string, at: Area): boolean => t.hyperlinks.some((h) => h.target === target && h.at.top <= at.top && h.at.bottom >= at.bottom && h.at.left <= at.left && h.at.right >= at.right);
@@ -66,7 +72,7 @@ function linksLeft(x: Sheets, now: WorkbookModel, s: SheetModel, to: SheetModel)
     return cell === undefined ? "" : shownText(cell, model).shown.trim();
   };
   const left = s.hyperlinks.flatMap((h) => {
-    const stands = h.at.top === h.at.bottom && h.at.left === h.at.right && on(to, h.target, h.at) ? movedOut(x, s, h.at) : null;
+    const stands = h.at.top === h.at.bottom && h.at.left === h.at.right && on(to, h.target, h.at) ? cellNow(x, s, h.at) : null;
     if (stands === null || on(to, h.target, stands.at)) return [];
     const said = words(x.was, s, h.at);
     return said === "" || said !== words(now, to, stands.at) || said === words(now, to, h.at) ? [] : [{ at: h.at, said, is: stands.at, moved: stands.moved }];
@@ -78,6 +84,32 @@ function linksLeft(x: Sheets, now: WorkbookModel, s: SheetModel, to: SheetModel)
     ...{ key: `shifted links ${s.name}`, at: `sheet "${to.name}"`, rank: 1 },
     seen: `${first.moved} moved and left ${many ? `${left.length} links` : "a link"} where ${many ? "they were" : "it was"}: the one of "${cut(first.said)}" is on ${a1(first.at)}, and these words stand in ${a1(first.is)} now`,
     fix: `Put ${many ? "each link" : "the link"} on the cell of its words (after openpyxl's insert_rows or delete_rows: cell.hyperlink.ref = cell.coordinate for each cell with a link)`,
+  }];
+}
+
+/** What a line of a list is called: its first words. */
+function lineOf(t: SheetModel, row: number): string {
+  const [first] = t.cells.row(row).flatMap((c) => (c.input.kind === "text" && /\p{L}/u.test(c.input.s) ? [c.input.s.trim()] : []));
+  return first ?? "";
+}
+
+/** Notes that hang on the cell they hung on, while the line they were written of stands in another row. */
+function notesLeft(x: Sheets, s: SheetModel, to: SheetModel): Finding[] {
+  const on = (text: string, row: number, col: number): boolean => to.notes.some((n) => n.text === text && n.at.row === row && n.at.col === col);
+  const left = s.notes.flatMap(({ at: { row, col }, text }) => {
+    const cell = { top: row, bottom: row, left: col, right: col };
+    const stands = text.trim() !== "" && on(text, row, col) ? cellNow(x, s, cell) : null;
+    if (stands === null || stands.moved !== "rows" || on(text, stands.at.top, col)) return [];
+    const [of, beside] = [lineOf(s, row), lineOf(to, row)];
+    return of === "" || beside === "" || of === beside || of !== lineOf(to, stands.at.top) ? [] : [{ text, of, beside, from: a1(cell), is: a1(stands.at) }];
+  });
+  const [first] = left;
+  if (first === undefined) return [];
+  const many = left.length > 1;
+  return [{
+    ...{ key: `shifted notes ${s.name}`, at: `sheet "${to.name}"`, rank: 1 },
+    seen: `rows moved and left ${many ? `${left.length} notes` : "a note"} where ${many ? "they were" : "it was"}: "${cut(first.text)}" was written of "${cut(first.of)}" and is on "${cut(first.beside)}" now, in ${first.from}, while its line stands at ${first.is}`,
+    fix: `Put ${many ? "each note" : "the note"} on the cell of its own line (openpyxl: set cell.comment on the new cell and None on the old one)`,
   }];
 }
 
@@ -117,6 +149,6 @@ export function leftMarks(x: Sheets, now: WorkbookModel): Finding[] {
       ...(rows.resorted ? [] : hiddenLeft("row", rows, s.rows, to.rows, (r, is) => sameRow(x, s, to, r, is))),
       ...hiddenLeft("column", cols, s.cols, to.cols, () => true),
     ];
-    return [...rangesLeft(x, s, to, now), ...linksLeft(x, now, s, to), ...hidden.map((f) => ({ ...f, at: `sheet "${to.name}"` }))];
+    return [...rangesLeft(x, s, to, now), ...linksLeft(x, now, s, to), ...notesLeft(x, s, to), ...hidden.map((f) => ({ ...f, at: `sheet "${to.name}"` }))];
   });
 }

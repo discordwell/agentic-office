@@ -1,4 +1,4 @@
-// ao check on a workbook whose rows a script moved while a name, a table, a link or a hidden row stayed on its numbers.
+// ao check on a workbook whose rows a script moved while a name, a table, a link, a note or a hidden row stayed on its numbers.
 import { readFileSync, writeFileSync } from "node:fs";
 import { afterEach, expect, it } from "vitest";
 import { XSheet, type XBook } from "@agentic-office/bench/generator/xlsx";
@@ -18,8 +18,9 @@ const grown: readonly Line[] = [...LINES.slice(0, 4), ...PUT_IN, ...LINES.slice(
 type Edit = (xml: string) => string;
 const asIs: Edit = (xml) => xml;
 /** Sheet "Nets", a line a net from row 2 on, its part's text changed by `edit`. */
-function book(lines: readonly Line[], edit: Edit = asIs, names: XBook["names"] = [], table?: { readonly ref: string; readonly totals: boolean }): string {
+function book(lines: readonly Line[], edit: Edit = asIs, names: XBook["names"] = [], table?: { readonly ref: string; readonly totals: boolean }, notes: Readonly<Record<string, string>> = {}): string {
   const s = new XSheet("Nets");
+  for (const [ref, text] of Object.entries(notes)) s.notes.push({ ref, author: "Yard", text });
   if (table !== undefined) s.tables.push({ name: "NetList", ...table, columns: ["Net", "Crew", "Fee"].map((name) => ({ name })) });
   s.cols.push({ min: 1, max: 3, width: 14 });
   s.line(1, 1, [{ v: "Net" }, { v: "Crew" }, { v: "Fee" }]);
@@ -76,4 +77,19 @@ it("names links that hang on other words than theirs", async () => {
     '- sheet "Nets": rows moved and left a link where it was: the one of "Net 225" is on A10, and these words stand in A12 now. Put the link on the cell of its words (after openpyxl\'s insert_rows or delete_rows: cell.hyperlink.ref = cell.coordinate for each cell with a link).',
   ]);
   expect(await findings(book(grown, link("A3", "A12")), book(LINES, link("A3", "A10")))).toEqual([]);
+  const sorted = LINES.toSorted((a, b) => b[2] - a[2]);
+  expect(await findings(book(sorted, link("A3", "A10")), book(LINES, link("A3", "A10")))).toEqual([
+    expect.stringContaining('rows moved and left 2 links where they were: the one of "Net 204" is on A3, and these words stand in A20 now.'),
+  ]);
+});
+
+it("names notes that hang on another line than the one they were written of, after a sort too", async () => {
+  const noted = (lines: readonly Line[], notes: Readonly<Record<string, string>>): string => book(lines, asIs, [], undefined, notes);
+  const old = noted(LINES, { A3: "Dyed in May", C10: "Paid twice" });
+  expect(await findings(noted(grown, { A3: "Dyed in May", C10: "Paid twice" }), old)).toEqual([
+    '- sheet "Nets": rows moved and left a note where it was: "Paid twice" was written of "Net 225" and is on "Net 219" now, in C10, while its line stands at C12. Put the note on the cell of its own line (openpyxl: set cell.comment on the new cell and None on the old one).',
+  ]);
+  expect(await findings(noted(grown, { A3: "Dyed in May", C12: "Paid twice" }), old)).toEqual([]);
+  const sorted = LINES.toSorted((a, b) => b[2] - a[2]);
+  expect(await findings(noted(sorted, { A3: "Dyed in May", C10: "Paid twice" }), old)).toEqual([expect.stringContaining('rows moved and left 2 notes where they were: "Dyed in May" was written of "Net 204" and is on "Net 255" now, in A3, while its line stands at A20.')]);
 });
