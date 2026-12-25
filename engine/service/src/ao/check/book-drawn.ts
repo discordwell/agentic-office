@@ -31,12 +31,43 @@ function anchored(doc: OpenDocument, part: PartName, xml: string, home: string):
   return { ...thing, kind: words === "" ? "shape" : "text box", same: words || attr(xml, "name"), words };
 }
 
-/** What each sheet's drawing holds beside its charts, on the sheet's home. */
-export function drawnThings(doc: OpenDocument, model: WorkbookModel, homeOf: (s: SheetModel) => string): Thing[] {
+/** Each anchor of the sheets' drawings, with its sheet and the part it stands in. */
+function anchorsOf(doc: OpenDocument, model: WorkbookModel): { readonly sheet: SheetModel; readonly part: PartName; readonly xml: string }[] {
   return model.kept.flatMap((k) => {
     const sheet = k.kind === "drawing" ? model.sheets.find((s) => s.key === k.sheet) : undefined;
     const xml = sheet === undefined ? undefined : packagePart(doc, k.part)?.xml?.text;
     if (sheet === undefined || xml === undefined) return [];
-    return [...xml.matchAll(ANCHOR)].flatMap((m) => anchored(doc, k.part, m[0], homeOf(sheet)) ?? []);
+    return [...xml.matchAll(ANCHOR)].map((m) => ({ sheet, part: k.part, xml: m[0] }));
   });
+}
+
+/** What each sheet's drawing holds beside its charts, on the sheet's home. */
+export const drawnThings = (doc: OpenDocument, model: WorkbookModel, homeOf: (s: SheetModel) => string): Thing[] =>
+  anchorsOf(doc, model).flatMap(({ sheet, part, xml }) => anchored(doc, part, xml, homeOf(sheet)) ?? []);
+
+/** A picture by its own bytes and the cell it hangs on. */
+export interface Hung {
+  readonly same: string;
+  readonly row: number;
+  readonly col: number;
+  /** Whether it lies in that cell's row, or reaches no further than into the next. */
+  readonly inRow: boolean;
+}
+const TO_ROW = /<(?:\w+:)?to>[\s\S]*?<(?:\w+:)?row>(\d+)</u;
+const DOWN = /<(?:\w+:)?rowOff>(-?\d+)</u;
+const HIGH = /<(?:\w+:)?ext\s[^>]*?\bcy="(\d+)"/u;
+/** A point in the drawing's units, and the height in points of a row that states none. */
+const [POINT, ROW] = [12700, 15];
+
+/** The pictures that hang on each sheet's cells. */
+export function hungPictures(doc: OpenDocument, model: WorkbookModel): ReadonlyMap<SheetModel, readonly Hung[]> {
+  const hung = anchorsOf(doc, model).flatMap(({ sheet, part, xml }) => {
+    const [thing, end] = [anchored(doc, part, xml, ""), TO_ROW.exec(xml)?.[1]];
+    if (thing?.kind !== "picture" || thing.seat === undefined) return [];
+    const [col = 0, row = 0] = thing.seat.edges;
+    const middle = Number(DOWN.exec(xml)?.[1] ?? 0) + Number(HIGH.exec(xml)?.[1] ?? Infinity) / 2;
+    const inRow = end === undefined ? middle <= (sheet.rows.get(row)?.size ?? sheet.defaultHeight ?? ROW) * POINT : Number(end) <= row;
+    return [{ sheet, picture: { same: thing.same, row, col, inRow } }];
+  });
+  return new Map([...Map.groupBy(hung, (h) => h.sheet)].map(([sheet, all]) => [sheet, all.map((h) => h.picture)]));
 }
