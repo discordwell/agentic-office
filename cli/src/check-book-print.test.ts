@@ -260,6 +260,19 @@ it("names a heading for later pages where the list alone goes on there, a footno
   expect(await findings(list(second))).toEqual([]);
 });
 
+it("takes tables in the same columns, a row apart, for no one list whose heading a later page lacks", async () => {
+  const bold = (v: string): { readonly v: string; readonly s: { readonly font: { readonly bold: true } } } => ({ v, s: { font: { bold: true } } });
+  const s = new XSheet("Working");
+  s.cols.push({ min: 1, max: 5, width: 15 });
+  s.line(1, 1, ["Punts from", "Share kept", "Rule"].map(bold));
+  [0, 60, 70, 80].forEach((v, k) => s.line(k + 2, 1, [{ v }, { v: k / 4 }, { v: "4" }]));
+  s.put(7, 1, bold("Upper stage"));
+  s.line(8, 1, [{ v: "Trips to share" }, { v: 320 }]);
+  s.line(9, 1, ["Step", "Share", "Held", "Left", "Next share"].map(bold));
+  for (let r = 10; r < 70; r++) s.line(r, 1, [1, 2, 3, 4, 5].map((k) => ({ v: r * k })));
+  expect(await findings(byScript(s))).toEqual([]);
+});
+
 it("takes no row of a long list of names and values for its heading, where one value or two in a row are in words", async () => {
   const list = (...inWords: readonly number[]): string => {
     const s = new XSheet("Rates");

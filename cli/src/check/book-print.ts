@@ -82,6 +82,12 @@ function pagesOf(l: Laid, was: Laid | null): string {
   return `${now} pages across${was === null ? "" : before === "several" || now === "several" ? ", more than before" : ` and not ${before}`}`;
 }
 
+/** Whether a row reads as a heading: two cells or more, all of them words, all bold. */
+const isHeading = (model: WorkbookModel, sheet: SheetModel, row: number): boolean => {
+  const cells = sheet.cells.row(row).filter(isFilled);
+  return cells.length > 1 && cells.every((c) => c.formula === null && c.input.kind === "text" && model.styles.classOf(c.xf)?.font.bold === true);
+};
+
 /**
  * The row of the heading that the later pages of a table do not show, in every program that prints them; null where they
  * do, and where a repeated one would stand over another table, over notes, or over a page that holds no row of its table.
@@ -93,9 +99,12 @@ function lostHeading(model: WorkbookModel, sheet: SheetModel): number | null {
   if (rows === null || table === undefined) return null;
   const { bottom } = table.range;
   const under = sheet.cells.rowNumbers().filter((r) => r > bottom && sheet.cells.row(r).some(isFilled));
-  if (under.length > FOOTNOTES || regions.some((r) => r.headerRow !== null && r.headerRow > bottom)) return null;
   const e = printEstimate(model, sheet);
   const layings = [e.rowsDown, ...e.laidDown, e.wholeDown];
+  // Tables one under another in the same columns can be read as one: a heading further down tells, there or beside it.
+  if (sheet.cells.rowNumbers().some((r) => r > rows.last && r <= bottom && isHeading(model, sheet, r))) return null;
+  const next = layings.map((down) => down[1]?.first ?? Infinity);
+  if (under.length > FOOTNOTES || regions.some((r) => r.headerRow !== null && r.headerRow > rows.last && next.some((first) => r.range.bottom >= first))) return null;
   if (layings.some((down) => down.some((p) => p.first > bottom && under.some((r) => r >= p.first && r <= p.last)))) return null;
   return layings.every((down) => down.some((p, k) => k > 0 && p.first > rows.first && p.first <= bottom)) ? rows.first : null;
 }
