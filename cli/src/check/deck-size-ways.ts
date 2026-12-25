@@ -17,11 +17,26 @@ export interface Words {
 
 const range = (least: number, most: number): string => `${least === most ? least : `${least}–${most}`} pt`;
 
+/** The least and the largest size of a piece's words. */
+function sizesNow(d: DrawnDeck, s: Slide, { path, text }: Pick<Words, "path" | "text">): readonly [number, number] {
+  const now = sizedRuns(d.deck, s.fit.slide, { piece: path }, text).map((r) => r.pt);
+  return [Math.min(...now), Math.max(...now)];
+}
+
 /** "set its text at 14 pt, not 16 pt"; null where no legible size keeps them in. */
 export function sizeWay(d: DrawnDeck, s: Slide, { path, text, box, role }: Words): string | null {
   const { pt, upTo } = bodyWays(d.deck, s.fit.slide, path, text, box, packMetrics(), role);
-  const now = sizedRuns(d.deck, s.fit.slide, { piece: path }, text).map((r) => r.pt);
-  return pt === null ? null : `set its text at ${range(pt, upTo ?? pt)}, not ${range(Math.min(...now), Math.max(...now))}`;
+  return pt === null ? null : `set its text at ${range(pt, upTo ?? pt)}, not ${range(...sizesNow(d, s, { path, text }))}`;
+}
+
+/** A smaller text than this, in points, is no way to hold words on one line. */
+export const SMALLEST = 12;
+
+/** The same for words that do not wrap and are to take `share` of the width they take now. */
+export function shareWay(d: DrawnDeck, s: Slide, w: Pick<Words, "path" | "text">, share: number): string | null {
+  const now = sizesNow(d, s, w);
+  const [least, most] = now.map((pt) => Math.floor(pt * share)) as [number, number];
+  return least < SMALLEST ? null : `set its text at ${range(least, most)}, not ${range(...now)}`;
 }
 
 /** The same with the paragraphs that would go to another slide first; null where neither keeps them in. */

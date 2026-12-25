@@ -38,3 +38,26 @@ it("says of a box that is nowhere on the slide that nobody sees it, and asks for
     '- slide 1, text box "Source: the picking book of the yard, 1…": it stands wholly off the slide, left of it: no viewer sees its words, and whoever opens the file does. Take it out, or move it onto the slide if it is to be seen.',
   ]);
 });
+
+const LONG = `Source: the picking book of the yard and of the two orchards beyond the river, 1 August to 31 October${", counted by hand each evening".repeat(2)}`;
+const long = (w: number, h: number, size: number, wrap?: "none"): GPiece => ({
+  ...boxOf("Source", 6, LONG),
+  ...{ box: box(0.9, 6, w, h), body: { paras: [{ runs: [{ text: LONG, size }] }], ...(wrap === undefined ? {} : { autofit: "grow", wrap }) } },
+});
+
+it("asks words that do not wrap to do so, with the width and the height they take then", async () => {
+  const [line, ...rest] = await findings(long(12.1, 0.32, 18, "none"));
+  expect(rest).toEqual([]);
+  const said = /past the slide's right edge\. Let its words wrap \(python-pptx: text_frame\.word_wrap = True\), and set its width at ([\d.]+) in, not 12\.10 in, and its height at ([\d.]+) in, not 0\.32 in\.$/u;
+  const [w = 99, h = 0] = numbersOf(line, said);
+  expect(0.9 + w).toBeLessThan(13.33);
+  expect(await findings(long(w, h, 18))).toEqual([]);
+});
+
+it("names the size that keeps them on their one line where a piece stands under them", async () => {
+  const under = { ...boxOf("Count", 6, "Counted on the first of November", { size: 14 }), box: box(0.9, 6.45, 6, 0.4) };
+  const [line, ...rest] = await findings(long(12.1, 0.32, 18, "none"), under);
+  expect(rest).toEqual([]);
+  const [pt = 0] = numbersOf(line, /past the slide's right edge\. Set its text at (\d+) pt, not 18 pt, to keep its words on the slide\.$/u);
+  expect(await findings(long(12.1, 0.32, pt, "none"), under)).toEqual([]);
+});

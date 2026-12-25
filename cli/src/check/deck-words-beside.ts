@@ -3,12 +3,13 @@
 import { bodyWords, some, type DeckRead, type Finding } from "@agentic-office/service/ao/check";
 import { packagePart } from "@agentic-office/service/core";
 import { comeByClicks, type PieceModel } from "@agentic-office/service/core/pml";
-import { layoutBody, packMetrics } from "@agentic-office/service/core/fit";
 import type { Box, Emu } from "@agentic-office/types";
 import { sizedRuns } from "@agentic-office/service/core/pieces";
 import { slideFit, type Placed, type SlideFit } from "../deck/drawn.ts";
 import { roomFor } from "./deck-lands.ts";
+import { SMALLEST } from "./deck-size-ways.ts";
 import { TILTED } from "./deck-words-crossed.ts";
+import { wrappedIn } from "./deck-wrapped.ts";
 import type { DeckLook } from "./parts.ts";
 import { quoted, slidesOf, type Spot } from "./said-once.ts";
 import { upper } from "./say.ts";
@@ -23,18 +24,8 @@ interface Out extends Spot {
 }
 
 const EMU = 914_400;
-/** A smaller text than this, in points, is no way to hold words on one line. */
-const SMALLEST = 12;
 /** The ways named at the most. */
 const WAYS = 2;
-
-/** The pieces with the words of the one at `path` let wrap. */
-const wrapping = (ps: readonly PieceModel[], [at, ...in_]: readonly number[]): PieceModel[] =>
-  ps.map((p, k) => {
-    if (k !== at) return p;
-    if (in_.length > 0) return { ...p, children: wrapping(p.children, in_) };
-    return p.text === null ? p : { ...p, text: { ...p.text, bodyPr: { ...p.text.bodyPr, wrap: "square" } } };
-  });
 
 /**
  * What holds the words of a shape that runs out of it by its sides: to let them wrap, where they fit its height; the
@@ -45,7 +36,7 @@ function waysIn(deck: DeckRead["deck"], fit: SlideFit, [p, path, e]: Placed): st
   if (e === undefined || p.text === null) return [];
   const widest = Math.max(0, ...e.words.map((l) => l.w)) + 2 * SEEN;
   const has = roomFor(deck.size, fit, path);
-  const wrapped = layoutBody(p.text, p.box, deck, { ...fit.slide, pieces: wrapping(fit.slide.pieces, path) }, { piece: path }, packMetrics());
+  const wrapped = wrappedIn(deck, fit.slide, path, p.text, p.box);
   const [wide, high] = [Math.ceil((widest / EMU) * 10) / 10, Math.ceil((wrapped.needs / EMU) * 20 + 0.5) / 20];
   const [size = 0, ...others] = new Set(sizedRuns(deck, fit.slide, { piece: path }, p.text).map((r) => r.pt));
   const one = others.length > 0 ? 0 : Math.floor((size * (e.box.w - 2 * SEEN)) / (widest - 2 * SEEN));

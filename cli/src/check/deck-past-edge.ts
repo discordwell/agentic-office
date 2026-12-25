@@ -2,12 +2,13 @@
 // inside the slide's own margin with nothing in the way, or the size that keeps them in their box; and a box that is
 // nowhere on the slide, which no smaller text brings back, called so.
 import type { Box, Emu } from "@agentic-office/types";
-import { layoutBody, packMetrics, union } from "@agentic-office/service/core/fit";
-import type { TextBody } from "@agentic-office/service/core/pml";
+import { union } from "@agentic-office/service/core/fit";
+import { effectiveBody, type TextBody } from "@agentic-office/service/core/pml";
 import type { DrawnDeck } from "../deck/drawn.ts";
 import type { StillFault } from "../still-faults.ts";
 import { landsClear, roomFor } from "./deck-lands.ts";
-import { sizeWay } from "./deck-size-ways.ts";
+import { shareWay, sizeWay } from "./deck-size-ways.ts";
+import { wrappedIn } from "./deck-wrapped.ts";
 import type { Slide } from "./drawn-slide.ts";
 
 const PAST = /^its words run [\d.]+ in past the slide's (left|top|right|bottom) edge$/u;
@@ -40,6 +41,8 @@ interface Own {
   readonly box: Box;
   /** The box with the words that run out of it. */
   readonly reach: Box;
+  /** Whether its words are set not to wrap. */
+  readonly loose: boolean;
 }
 
 /** The place inside the margin for a box that reaches past `side`; null where it has no room or meets a piece there. */
@@ -54,19 +57,30 @@ function placed(d: DrawnDeck, s: Slide, { anchor, stated, reach }: Own, side: st
   return landsClear(d, s, anchor, across ? { x: by, y: 0 } : { x: 0, y: by }) ? `set its ${edge} at ${inch(was + by)} in, not ${inch(was)} in` : null;
 }
 
+/** What has words set not to wrap break into lines, without which no width holds them. */
+const WRAP = "let its words wrap (python-pptx: text_frame.word_wrap = True), and ";
+
 /** The width in which a box that reaches past the right edge ends at the margin, and the height its words take there; null where it has not the room. */
-function narrowed(d: DrawnDeck, s: Slide, { path, text, stated, box, reach }: Own): string | null {
-  const w = d.deck.size.cx - marginOf(s, "right", d.deck.size.cx) - box.x;
-  if (w < NARROWEST * EMU || reach.w > box.w + 1) return null;
-  const laid = layoutBody(text, { ...box, w: w as Emu }, d.deck, s.fit.slide, { piece: path }, packMetrics());
+function narrowed(d: DrawnDeck, s: Slide, { path, text, stated, box, reach, loose }: Own): string | null {
+  const from = loose ? stated : box;
+  const w = d.deck.size.cx - marginOf(s, "right", d.deck.size.cx) - from.x;
+  if (w < NARROWEST * EMU || (!loose && reach.w > box.w + 1)) return null;
+  const to = { ...from, w: w as Emu };
+  const laid = wrappedIn(d.deck, s.fit.slide, path, text, to);
   const h = laid.needs <= stated.h ? stated.h : Math.ceil((laid.needs / EMU) * 20 + 0.5) * (EMU / 20);
-  if (laid.status === "not_computed" || !roomFor(d.deck.size, s.fit, path)(box, { ...box, w: w as Emu, h: h as Emu })) return null;
-  return `set its width at ${inch(w)} in, not ${inch(stated.w)} in${h === stated.h ? "" : `, and its height at ${inch(h)} in, not ${inch(stated.h)} in`}`;
+  if (laid.status === "not_computed" || !roomFor(d.deck.size, s.fit, path)(box, { ...to, h: h as Emu })) return null;
+  return `${loose ? WRAP : ""}set its width at ${inch(w)} in, not ${inch(stated.w)} in${h === stated.h ? "" : `, and its height at ${inch(h)} in, not ${inch(stated.h)} in`}`;
 }
 
-/** The size at which the words stay in their box, and so on the slide. */
-function smaller(d: DrawnDeck, s: Slide, { path, text, box }: Own, role: string | null): string | null {
-  const size = sizeWay(d, s, { path, text, box, role });
+/** What PowerPoint keeps free at the sides of words, both together. */
+const SIDES = 0.2 * EMU;
+
+/** The size at which the words stay in their box, or on their one line up to the slide's margin, and so on the slide; null for others past a side of it. */
+function smaller(d: DrawnDeck, s: Slide, { path, text, stated, box, reach, loose }: Own, side: string, role: string | null): string | null {
+  const { cx } = d.deck.size;
+  const upright = side === "top" || side === "bottom";
+  const share = (cx - marginOf(s, "right", cx) - stated.x - SIDES) / (reach.w - SIDES);
+  const size = upright ? sizeWay(d, s, { path, text, box, role }) : side === "right" && loose && share < 1 && reach.x >= stated.x - 1 ? shareWay(d, s, { path, text }, share) : null;
   return size === null ? null : `${size}, to keep its words on the slide`;
 }
 
@@ -80,8 +94,7 @@ export function pastEdge(d: DrawnDeck, s: Slide | null, f: StillFault): StillFau
   const { box } = extent;
   if (isOff(box, d.deck.size))
     return { ...f, seen: `it stands wholly off the slide, ${WHERE[side] ?? ""}: no viewer sees its words, and whoever opens the file does`, fix: "take it out, or move it onto the slide if it is to be seen" };
-  const own = { anchor, path, text: p.text, stated: p.box, box, reach: union([box, ...(extent.text === null ? [] : [extent.text])]) ?? box };
-  const upright = side === "top" || side === "bottom";
-  const fix = placed(d, s, own, side) ?? (side === "right" ? narrowed(d, s, own) : null) ?? (upright ? smaller(d, s, own, p.placeholder?.type ?? null) : null);
+  const own = { anchor, path, text: p.text, stated: p.box, box, reach: union([box, ...(extent.text === null ? [] : [extent.text])]) ?? box, loose: effectiveBody(d.deck, s.fit.slide, p).wrap === "none" };
+  const fix = placed(d, s, own, side) ?? (side === "right" ? narrowed(d, s, own) : null) ?? smaller(d, s, own, side, p.placeholder?.type ?? null);
   return fix === null ? f : { ...f, fix };
 }
