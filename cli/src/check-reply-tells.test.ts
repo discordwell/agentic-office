@@ -130,3 +130,10 @@ it("knows an empty cell of a new row by the row's name in a sentence on what is 
   expect(isTold({ ...blank, rows: [...blank.rows, ["Q18", "Red orache", "packet"]] }, "Black salsify has no price in the list.")).toBe(false);
   expect(isTold({ ...blank, rows: [["Q17", "Salsify", "packet"]] }, "No packet of salsify was ordered.")).toBe(false);
 });
+
+it("knows a note that no longer holds by its cell", () => {
+  const key = "note typed I13";
+  expect(told(key, "- The note on the September grant (Takings I13) still says the figure is typed in. It is a formula now.")).toBe(true);
+  expect(told(key, "Takings I13 is a formula now.")).toBe(false);
+  expect(told(key, "The note on I1 is as it was.")).toBe(false);
+});

@@ -62,6 +62,16 @@ describe("ao check on a workbook against the workbook as it was", () => {
     ]);
   });
 
+  it("names a note that says its figure was typed in, once a formula stands there, and no other note", async () => {
+    const at = (total: XCell, note: string): string => book(pots({ more: (s) => { s.put(2, 6, total); s.notes.push({ ref: "F2", author: "Shopkeeper", text: note }); } }));
+    const fixed = "Settled with the inn in May. Typed in so it stays.";
+    expect(await findings(at({ f: "C2*2", v: 90 }, fixed), at({ v: 90 }, fixed))).toEqual([
+      '- sheet "Glazes", F2: the note there says "Typed in so it stays", and the cell holds a formula now. Put the typed figure back, or tell the person that the note is no longer so.',
+    ]);
+    expect(await findings(at({ v: 95 }, fixed), at({ v: 90 }, fixed))).toEqual([]);
+    expect(await findings(at({ f: "C2*2", v: 90 }, "Not typed in: it follows the price."), at({ v: 90 }, "Not typed in: it follows the price."))).toEqual([]);
+  });
+
   it("takes a sheet whose rows stand in a new one, in another form, for no loss, and names one of which half the rows stand nowhere", async () => {
     const rates = ((s) => (s.line(1, 1, [{ v: "Month" }, { v: "Clay a bag" }]), s.line(2, 1, [{ v: "March" }, { v: 14.5 }]), s))(new XSheet("Clay"));
     const firings = ["Bowls for the inn", "Jugs for the fair", "Tiles for the porch", "Cups for the school", "Plates for the mill", "Vases for the hall"].map((what, k) => ({ what, day: k + 2, cost: 31.5 + 7 * k }));
