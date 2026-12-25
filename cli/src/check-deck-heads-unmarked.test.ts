@@ -41,6 +41,22 @@ describe("ao check on the header rows of a deck's tables", () => {
     ]);
   });
 
+  it("says nothing of a table whose first row is one caption over the names of its columns", async () => {
+    const berths = [["", "Berths to let", ""], ["Pier", "Summer", "Winter"], ["North", "4", "2"], ["South", "9", "3"]];
+    const captioned = (marked: readonly string[], isMerged = true): Uint8Array => {
+      const table: GPiece = { kind: "table", name: "Berths table", box: box(1, 2, 9, 1.6), rows: berths };
+      const slides: GSlide[] = [slide("Fares"), { layout: "Title Only", pieces: [titleOf("Berths"), table] }];
+      return partsRewritten(smallDeck("Ferry", slides), (d) => d.slides.map((s) => s.part), (xml) => {
+        const now = xml.replace(/<a:tblPr[^>]*?(\/?)>/u, `<a:tblPr${marked.some((n) => xml.includes(`${n} table`)) ? ' firstRow="1"' : ""}$1>`);
+        if (!isMerged || !xml.includes("Berths table")) return now;
+        let k = 0;
+        return now.replace(/<a:tc>/gu, (tc) => ["<a:tc>", '<a:tc gridSpan="2">', '<a:tc hMerge="1">'][k++] ?? tc);
+      });
+    };
+    expect(await checkLines(captioned(["Fares"]), captioned([]))).toEqual([]);
+    expect(await checkLines(captioned(["Fares"], false), captioned([], false))).toEqual([expect.stringMatching(/^- slide 2: the table "Berths to let" has no header row marked/u)]);
+  });
+
   it("says nothing where the work marked none, or all, or where the old deck was so", async () => {
     expect(await checkLines(deck(ALL, []), deck(ALL, []))).toEqual([]);
     expect(await checkLines(deck(ALL, ALL), deck(ALL, []))).toEqual([]);

@@ -10,11 +10,13 @@ const isMarked = (t: TableRead): boolean => t.piece.table?.flags.firstRow === tr
 
 /** A value and no heading: figures, with what stands before or after them. */
 const FIGURE = /^[^\p{L}]*\d[^\p{L}]*$/u;
+/** Whether the first row is one cell over several columns, whose own names stand below it. */
+const isCaption = (t: TableRead): boolean => t.rows[0]?.words.filter((w) => w.trim() !== "").length === 1 && t.piece.table?.rows[0]?.cells.some((c) => c.hMerge) === true;
 /** Whether the first row reads as headings: words, none of them a value, over rows that are not all the same. */
 const isHeaded = (t: TableRead): boolean => {
   const [first, ...rest] = t.rows;
   const words = first?.words.filter((w) => w.trim() !== "") ?? [];
-  return rest.length > 0 && words.length > 0 && !words.some((w) => FIGURE.test(w)) && rest.some((r) => r.words.some((w) => FIGURE.test(w)));
+  return rest.length > 0 && words.length > 0 && !isCaption(t) && !words.some((w) => FIGURE.test(w)) && rest.some((r) => r.words.some((w) => FIGURE.test(w)));
 };
 
 export function headsUnmarked({ was, now }: DeckLook): Finding[] {
