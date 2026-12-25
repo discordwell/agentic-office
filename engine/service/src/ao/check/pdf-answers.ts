@@ -1,6 +1,6 @@
 // The answers of a PDF's form that no longer read as they did: emptied, or held in the file while the field shows
-// nothing or another answer. A viewer draws a field from its look (/AP), which a script that writes the value alone
-// (/V) leaves as it was.
+// nothing or another answer; and those that a drop-down does not offer. A viewer draws a field from its look (/AP),
+// which a script that writes the value alone (/V) leaves as it was.
 import type { FieldModel } from "@agentic-office/contracts";
 import { refOf, type ObjectDoc } from "../../core/pdf/objects/index.ts";
 import { PAINTS, opsOf } from "../../core/pdf/form/widgets.ts";
@@ -84,6 +84,23 @@ export function emptiedSaid(emptied: readonly Emptied[]): Finding[] {
   }];
 }
 
+/** The answers of a drop-down or a list that are none of its choices, neither as it stores them nor as it shows them. */
+function unoffered(fields: readonly FieldModel[]): Finding[] {
+  const isOne = (f: FieldModel, answer: string): boolean => f.choices.some((c) => [c.export, c.shown].some((t) => letters(t) === letters(answer)));
+  const bad = fields.filter((f) => f.value.v === "chosen" && !f.flags.editable && f.choices.length > 0 && f.widgets.some((w) => w.visible === "yes") && f.value.exports.some((e) => letters(e) !== "" && !isOne(f, e)));
+  const [first] = bad;
+  if (first === undefined) return [];
+  const [one, count] = [bad.length === 1, first.choices.length];
+  const its = `its ${count > 3 ? `${count} ` : ""}choices (${some(first.choices.map((c) => `"${cut(c.shown, 32)}"`))})`;
+  return [{
+    key: `answers unoffered ${bad.map((f) => `${f.fullName} ${answerOf(f)}`).join("|")}`,
+    at: "the form",
+    seen: `${one ? "" : `${bad.length} drop-downs (${named(bad)}) hold an answer that is none of their choices: `}"${cut(fieldName(first), 32)}" holds "${cut(answerOf(first), 32)}"${one ? `, which is none of ${its}` : `, none of ${its}`}`,
+    fix: `Take the one that is meant, in the form's own words, or leave it empty and say in your reply that the form has none that fits`,
+    rank: 1,
+  }];
+}
+
 export function answers(was: PdfRead | null, now: PdfRead): Finding[] {
   const before = fieldBefore(was, now);
   // A field whose page or box was taken out answers nobody any more; what it still holds is named by itself.
@@ -106,6 +123,7 @@ export function answers(was: PdfRead | null, now: PdfRead): Finding[] {
   return [
     ...promptsLeft(same, new Map(fields.flatMap((f) => { const old = before(f); return old === undefined ? [] : [[old.fullName, f] as const]; }))),
     ...emptiedSaid(emptied.map((f) => emptiedIn(before(f) ?? f))),
+    ...unoffered(fields.filter((f) => { const old = before(f); return old === undefined || answerOf(old) !== answerOf(f); })),
     ...(first === undefined
       ? []
       : [{
