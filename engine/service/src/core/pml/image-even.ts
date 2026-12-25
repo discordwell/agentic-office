@@ -8,13 +8,17 @@ export type Even = "across" | "down" | "both";
 
 /** Channel steps up to this are one colour: a gradient's dither, not a feature (inferred). */
 const STEP = 3;
+/** Bytes inflated at a time, so that an image in one long chunk is left at the row that settles it too. */
+const SLICE = 16_384;
 const SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 /** Bytes a pixel by colour type: grey, RGB, palette, grey and alpha, RGBA. */
 const BPP: Readonly<Record<number, number>> = { 0: 1, 2: 3, 3: 1, 4: 2, 6: 4 };
 
 const paeth = (a: number, b: number, c: number): number => {
   const p = a + b - c;
-  const [pa, pb, pc] = [Math.abs(p - a), Math.abs(p - b), Math.abs(p - c)];
+  const pa = Math.abs(p - a);
+  const pb = Math.abs(p - b);
+  const pc = Math.abs(p - c);
   if (pa <= pb && pa <= pc) return a;
   return pb <= pc ? b : c;
 };
@@ -35,6 +39,17 @@ class Rows {
     this.prev = new Uint8Array(stride);
   }
 
+  /** The filter's part added to each byte of the line, which holds the file's bytes. */
+  private unfilter(line: Uint8Array, type: number): void {
+    const { bpp, prev, stride } = this;
+    for (let x = 0; x < stride; x++) {
+      const left = x < bpp ? 0 : (line[x - bpp] ?? 0);
+      const up = prev[x] ?? 0;
+      const add = type === 1 ? left : type === 2 ? up : type === 3 ? (left + up) >> 1 : paeth(left, up, x < bpp ? 0 : (prev[x - bpp] ?? 0));
+      line[x] = (line[x] ?? 0) + add;
+    }
+  }
+
   take(chunk: Uint8Array): void {
     const joined = new Uint8Array(this.raw.length + chunk.length);
     joined.set(this.raw);
@@ -42,14 +57,8 @@ class Rows {
     let at = 0;
     while (!this.stopped && at + 1 + this.stride <= joined.length) {
       const type = joined[at] ?? 0;
-      const line = new Uint8Array(this.stride);
-      for (let x = 0; x < this.stride; x++) {
-        const a = x >= this.bpp ? (line[x - this.bpp] ?? 0) : 0;
-        const b = this.prev[x] ?? 0;
-        const c = x >= this.bpp ? (this.prev[x - this.bpp] ?? 0) : 0;
-        const add = [0, a, b, (a + b) >> 1, paeth(a, b, c)][type] ?? 0;
-        line[x] = ((joined[at + 1 + x] ?? 0) + add) & 0xff;
-      }
+      const line = joined.slice(at + 1, at + 1 + this.stride);
+      if (type > 0 && type < 5) this.unfilter(line, type);
       at += 1 + this.stride;
       this.prev = line;
       if (!this.row(line, this.y++)) this.stopped = true;
@@ -107,8 +116,7 @@ function readEven(png: Uint8Array): Even | null {
   try {
     const z = new Unzlib((out) => rows.take(out));
     for (const [i, d] of c.idat.entries()) {
-      if (rows.stopped) break;
-      z.push(d, i === c.idat.length - 1);
+      for (let at = 0; !rows.stopped && at < d.length; at += SLICE) z.push(d.subarray(at, at + SLICE), i === c.idat.length - 1 && at + SLICE >= d.length);
     }
   } catch {
     return null;
