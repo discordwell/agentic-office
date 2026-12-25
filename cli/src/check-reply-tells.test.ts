@@ -55,6 +55,9 @@ it("knows text boxes that went by their words, where a sentence on what went nam
   expect(toldOf(key, 'The "Green / Red / Grey" key isn\'t needed any more, so I removed it.')).toBe(true);
   expect(toldOf(key, "The red diamond is gone, as the roof is done.")).toBe(false);
   expect(toldOf(key, 'I didn’t remove the "Green / Red / Grey" key.')).toBe(false);
+  expect(toldOf(key, "I removed the colour keys on slides 3 and 6, because the words now do that job.")).toBe(true);
+  expect(toldOf(key, "I removed the logo on slide 6.")).toBe(false);
+  expect(toldOf(on("text box", "The green gate is shut."), "I removed the colour key.")).toBe(false);
   const cards = on("text box", "Hedges", "How the hedges are laid.", "Ditches", "How the ditches are dug.");
   expect(toldOf(cards, "The overview shows the walls alone now: Hedges and Ditches are gone.")).toBe(true);
   expect(toldOf(cards, "Hedges are gone from the overview.")).toBe(false);

@@ -57,12 +57,17 @@ const tellingIn = (text: string): Set<string> => new Set(wordsOf(text).filter((w
 const BY = 3;
 /** Kinds that are no more to a reader than their words: a sentence with the word "costs" may mean a row of a sheet Costs that is gone. */
 const WORDS_ALONE: ReadonlySet<ThingKind> = new Set(["text box", "shape"]);
-/** Whether what `reply` says went names half of these things or more by their own words: the headings of cards name the cards. */
+/** What colours mean on a slide, "Green: done. Red: late.": a person calls it by what it is, not by its words. */
+const COLOUR = /\b(?:red|amber|orange|yellow|green|blue|purple|pink|brown|gr[ae]y|black|white)\b/giu;
+const isKey = (words: string): boolean => new Set(words.toLowerCase().match(COLOUR)).size > 1;
+const KEY = /\b(?:keys?|legends?)\b/iu;
+/** Whether what `reply` says went names half of these things or more by their own words, as the headings of cards name the cards, or a key by that name. */
 function saysTheirWords(things: readonly Thing[], reply: string): boolean {
-  const says = saying(WENT, reply).map(tellingIn);
+  const went = saying(WENT, reply);
+  const says = went.map(tellingIn);
   const byWords = things.filter(({ words }) => {
     const its = tellingIn(words);
-    return its.size > 0 && says.some((s) => its.intersection(s).size >= Math.max(Math.min(BY, its.size), its.size / BY));
+    return (isKey(words) && went.some((s) => KEY.test(s))) || (its.size > 0 && says.some((s) => its.intersection(s).size >= Math.max(Math.min(BY, its.size), its.size / BY)));
   });
   return things.length > 0 && byWords.length >= things.length / 2;
 }
