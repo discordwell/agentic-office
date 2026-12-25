@@ -3,6 +3,7 @@
 // colour throughout ("both"). Read from an 8-bit PNG's rows as they inflate, stopping at the first row that settles
 // it; any other image is null.
 import { Unzlib } from "fflate";
+import { oncePerPicture } from "./image-once.ts";
 
 export type Even = "across" | "down" | "both";
 
@@ -85,16 +86,8 @@ function chunks(png: Uint8Array): { w: number; type: number; idat: Uint8Array[] 
   return head === null ? null : { ...head, idat };
 }
 
-/** An image's answer by its bytes, which a draft's later reads share while the part is unchanged. */
-const SEEN = new WeakMap<Uint8Array, Even | null>();
-
-export function evenAxis(png: Uint8Array): Even | null {
-  const seen = SEEN.get(png);
-  if (seen !== undefined) return seen;
-  const even = readEven(png);
-  SEEN.set(png, even);
-  return even;
-}
+/** An image's answer; a draft's later reads and the deck it is held against share it. */
+export const evenAxis: (png: Uint8Array) => Even | null = oncePerPicture(readEven);
 
 function readEven(png: Uint8Array): Even | null {
   const c = chunks(png);

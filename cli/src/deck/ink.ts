@@ -2,6 +2,7 @@
 // on each side. A margin kept to a picture's frame says nothing of a code or a logo drawn with a white border. A PNG,
 // interlaced or not, or a GIF (raster.ts); any other image gives null.
 import { inflateSync } from "node:zlib";
+import { oncePerPicture } from "@agentic-office/service/core/pml";
 import { iccProfile, type FromDevice } from "./icc.ts";
 import { CHANNELS, imageOf, type Image } from "./raster.ts";
 
@@ -17,37 +18,31 @@ export interface Blank {
 const WHITE = 235;
 const CLEAR = 32;
 
-/** Each sample of a row as 0 to 255. */
-function samples(row: Uint8Array, png: Image, n: number): number[] {
-  const out: number[] = [];
-  if (png.depth >= 8) {
-    const step = png.depth / 8;
-    for (let i = 0; i < n; i++) out.push(row[i * step] ?? 0);
-    return out;
+/** Whether the pixel at `x` of a row is ink. */
+function inkIn(png: Image): (row: Uint8Array, x: number) => boolean {
+  const { depth, type } = png;
+  const ch = CHANNELS[type] ?? 1;
+  if (depth < 8) {
+    // A grey or a palette's number, several to a byte.
+    const max = (1 << depth) - 1;
+    const isInk = Array.from({ length: max + 1 }, (_, v) => (type === 3 ? inPalette(png, v) : Math.round((v * 255) / max) < WHITE));
+    return (row, x) => isInk[((row[(x * depth) >> 3] ?? 0) >> (8 - depth - ((x * depth) & 7))) & max] === true;
   }
-  const max = (1 << png.depth) - 1;
-  for (let i = 0; i < n; i++) {
-    const bit = i * png.depth;
-    const v = ((row[bit >> 3] ?? 0) >> (8 - png.depth - (bit & 7))) & max;
-    out.push(png.type === 3 ? v : Math.round((v * 255) / max));
+  if (type === 3) {
+    const isInk = Array.from({ length: 256 }, (_, v) => inPalette(png, v));
+    return (row, x) => isInk[row[x] ?? 0] === true;
   }
-  return out;
+  const step = depth / 8;
+  const [colours, alpha] = [type === 0 || type === 4 ? 1 : 3, type === 4 || type === 6];
+  return (row, x) => {
+    const at = x * ch * step;
+    if (alpha && (row[at + colours * step] ?? 0) <= CLEAR) return false;
+    for (let c = 0; c < colours; c++) if ((row[at + c * step] ?? 0) < WHITE) return true;
+    return false;
+  };
 }
-
-/** Whether the pixel whose samples start at k is ink. */
-function inked(s: readonly number[], k: number, png: Image): boolean {
-  const v = (i: number): number => s[k + i] ?? 0;
-  if (png.type === 3) {
-    const p = v(0);
-    const alpha = png.alphas[p] ?? 255;
-    const rgb = [png.palette[p * 3] ?? 0, png.palette[p * 3 + 1] ?? 0, png.palette[p * 3 + 2] ?? 0];
-    return alpha > CLEAR && rgb.some((c) => c < WHITE);
-  }
-  if (png.type === 0) return v(0) < WHITE;
-  if (png.type === 4) return v(1) > CLEAR && v(0) < WHITE;
-  if (png.type === 2) return [v(0), v(1), v(2)].some((c) => c < WHITE);
-  return v(3) > CLEAR && [v(0), v(1), v(2)].some((c) => c < WHITE);
-}
+const inPalette = ({ palette, alphas }: Image, v: number): boolean =>
+  (alphas[v] ?? 255) > CLEAR && [0, 1, 2].some((c) => (palette[v * 3 + c] ?? 0) < WHITE);
 
 /** An image's ink by column: the first and last row with ink in each column, -1 in a column with none. */
 export interface Columns {
@@ -58,22 +53,25 @@ export interface Columns {
 }
 
 /** The ink of each column of an image, or null for an image this cannot read. */
-export function inkColumns(bytes: Uint8Array): Columns | null {
+export const inkColumns: (bytes: Uint8Array) => Columns | null = oncePerPicture((bytes) => {
   const png = imageOf(bytes);
   if (png === null) return null;
-  const ch = CHANNELS[png.type] ?? 1;
+  const isInk = inkIn(png);
   const top = new Int32Array(png.w).fill(-1);
   const bottom = new Int32Array(png.w).fill(-1);
-  png.rows.forEach((row, y) => {
-    const s = samples(row, png, png.w * ch);
-    for (let x = 0; x < png.w; x++)
-      if (inked(s, x * ch, png)) {
-        if (top[x] === -1) top[x] = y;
-        bottom[x] = y;
-      }
-  });
+  // From above for the first row, then from below for the last, until each column has its own.
+  let left = png.w;
+  for (let y = 0; y < png.rows.length && left > 0; y++) {
+    const row = png.rows[y];
+    if (row !== undefined) for (let x = 0; x < png.w; x++) if (top[x] === -1 && isInk(row, x)) [top[x], left] = [y, left - 1];
+  }
+  left = png.w - left;
+  for (let y = png.rows.length - 1; y >= 0 && left > 0; y--) {
+    const row = png.rows[y];
+    if (row !== undefined) for (let x = 0; x < png.w; x++) if (bottom[x] === -1 && top[x] !== -1 && isInk(row, x)) [bottom[x], left] = [y, left - 1];
+  }
   return { w: png.w, h: png.h, top, bottom };
-}
+});
 
 /** The first and last row with ink in columns from..to (shares of the width), or null when they hold none. */
 export function inkRows(
@@ -95,6 +93,23 @@ export interface Share {
   readonly y0: number;
   readonly x1: number;
   readonly y1: number;
+}
+
+/** Each sample of a row as 0 to 255. */
+function samples(row: Uint8Array, png: Image, n: number): number[] {
+  const out: number[] = [];
+  if (png.depth >= 8) {
+    const step = png.depth / 8;
+    for (let i = 0; i < n; i++) out.push(row[i * step] ?? 0);
+    return out;
+  }
+  const max = (1 << png.depth) - 1;
+  for (let i = 0; i < n; i++) {
+    const bit = i * png.depth;
+    const v = ((row[bit >> 3] ?? 0) >> (8 - png.depth - (bit & 7))) & max;
+    out.push(png.type === 3 ? v : Math.round((v * 255) / max));
+  }
+  return out;
 }
 
 /**
