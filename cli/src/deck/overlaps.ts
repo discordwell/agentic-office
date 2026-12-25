@@ -29,7 +29,7 @@ const IN_FRONT =
 
 /** The move a fault's words name to clear it, in inches; null when they name none. */
 export const reachOf = (text: string): number | null => {
-  const m = /\b(?:up|down|left|right) (\d+\.\d\d) in clears it/u.exec(text);
+  const m = /\b(?:up|down|left|right) (\d+\.\d\d) in (?:clears it|sets it whole on )/u.exec(text);
   return m === null ? null : Number(m[1]);
 };
 
@@ -60,34 +60,57 @@ function waysOut(front: readonly [number, number], other: readonly [number, numb
   return front[0] + front[1] / 2 < other[0] + other[1] / 2 ? [over, Infinity] : [Infinity, over];
 }
 
-/** A piece as its slide's file shows it: its box, its name, and whether its foot has a ⚑ with its own way to clear it. */
+/** A piece as its slide's file shows it: its box, its name, the place of its line, and whether its foot has a ⚑ with its own way to clear it. */
 interface Placed {
   readonly anchor: string;
   readonly box: Box;
   readonly name: string;
+  readonly at: number;
   readonly tooTall: boolean;
 }
 
 /** The pieces that stand where their layout has them on every slide, which no other piece's overlap moves. */
 const LAID: ReadonlySet<string> = new Set(["title", "subtitle", "date", "footer", "slide number"]);
 
+interface Move {
+  readonly side: "up" | "down" | "left" | "right";
+  readonly by: number;
+}
+const said = ({ side, by }: Move): string => `${side} ${by.toFixed(2)} in`;
+
+/** Two places of hundredths of an inch that differ by less are one. */
+const ROUNDED = 0.015;
+
+/** The move that sets a piece whole on a panel it runs past on one side, as a step past its lane's end; null where no such move does. */
+function ontoPanel(front: Box, panel: Box): Move | null {
+  const past = (at: number, long: number, from: number, whole: number): number => {
+    if (long > whole) return Infinity;
+    const by = at < from ? from - at : Math.min(0, from + whole - at - long);
+    return Math.abs(by) < ROUNDED ? 0 : by;
+  };
+  const [x, y] = [past(front.x, front.w, panel.x, panel.w), past(front.y, front.h, panel.y, panel.h)];
+  if ((x === 0) === (y === 0)) return null;
+  return y === 0 ? { side: x < 0 ? "left" : "right", by: Math.abs(x) } : { side: y < 0 ? "up" : "down", by: Math.abs(y) };
+}
+
 /** What clears an overlap of w × h inches of two pieces: the front one's least move, or the other's where that is laid. */
-function clears(front: Placed | undefined, other: Placed | undefined, w: string, h: string): string {
+function clears(front: Placed | undefined, other: Placed | undefined, isPanel: (p: Placed) => boolean, w: string, h: string): string {
   if (front === undefined || other === undefined) return "";
   const [a, b] = [LAID.has(front.name), LAID.has(other.name)];
   const tall = a && other.tooTall ? other : b && front.tooTall ? front : null;
   if (tall !== null) return `; the ⚑ on {${tall.anchor}}'s foot says what clears it`;
   if (a && b) return "";
-  return a ? `; moving {${other.anchor}} ${moveOf(other.box, front.box, w, h)}` : `; moving it ${moveOf(front.box, other.box, w, h)}`;
+  if (a) return `; moving {${other.anchor}} ${said(moveOf(other.box, front.box, w, h))} clears it`;
+  const [off, onto] = [moveOf(front.box, other.box, w, h), isPanel(other) ? ontoPanel(front.box, other.box) : null];
+  return onto !== null && onto.by < off.by ? `; moving it ${said(onto)} sets it whole on {${other.anchor}}` : `; moving it ${said(off)} clears it`;
 }
 
 /** The least move of the front piece that clears an overlap of w × h inches. */
-function moveOf(front: Box, other: Box, w: string, h: string): string {
+function moveOf(front: Box, other: Box, w: string, h: string): Move {
   const [up, down] = waysOut([front.y, front.h], [other.y, other.h], Number(h));
   const [left, right] = waysOut([front.x, front.w], [other.x, other.w], Number(w));
-  const ways = [["up", up], ["down", down], ["left", left], ["right", right]] as const;
-  const [side, by] = ways.reduce((best, x) => (x[1] < best[1] - 0.001 ? x : best));
-  return `${side} ${by.toFixed(2)} in clears it`;
+  const ways: readonly Move[] = [{ side: "up", by: up }, { side: "down", by: down }, { side: "left", by: left }, { side: "right", by: right }];
+  return ways.reduce((best, x) => (x.by < best.by - 0.001 ? x : best));
 }
 
 /** Whether the piece whose line is at `i` holds no words: a panel, or a picture with its alt text. */
@@ -104,18 +127,19 @@ export function overlapsIn(text: string): Overlap[] {
   const placed = new Map<string, Placed>();
   const lines = text.split("\n");
   let last = "";
-  for (const l of lines) {
+  for (const [at, l] of lines.entries()) {
     const m = PIECE.exec(l);
     if (m !== null) {
       const [, head = "", anchor = "", x, y, w, h] = m;
       const name = head.replace(/^\{[a-z0-9]+\} /u, "").split(" · ")[0] ?? "";
-      placed.set(anchor, { anchor, name, box: { x: Number(x), y: Number(y), w: Number(w), h: Number(h) }, tooTall: false });
+      placed.set(anchor, { anchor, name, box: { x: Number(x), y: Number(y), w: Number(w), h: Number(h) }, at, tooTall: false });
       last = anchor;
     } else if (/^ *⚑ the table's foot runs /u.test(l)) {
       const own = placed.get(last);
       if (own !== undefined) placed.set(last, { ...own, tooTall: true });
     }
   }
+  const isPanel = (p: Placed): boolean => /rectangle$/u.test(p.name) && isBare(lines, p.at);
   const out: Overlap[] = [];
   let piece: { readonly head: string; readonly anchor: string; readonly at: number } | null = null;
   for (const [i, l] of lines.entries()) {
@@ -131,7 +155,7 @@ export function overlapsIn(text: string): Overlap[] {
     const f = IN_FRONT.exec(l);
     if (f === null || piece === null) continue;
     const [, said = "", other = "", w = "", h = ""] = f;
-    const move = clears(placed.get(piece.anchor), placed.get(other), w, h);
+    const move = clears(placed.get(piece.anchor), placed.get(other), isPanel, w, h);
     const hides = said.includes("covering its text") && isBare(lines, piece.at);
     const behind = hides ? `${move === "" ? ";" : ", or"} its line moved above {${other}}'s draws it behind` : "";
     out.push({

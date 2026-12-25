@@ -87,6 +87,16 @@ function isPattern(front: Piece, back: Piece, all: readonly Piece[]): boolean {
   });
 }
 
+/** Whether a box ran past no edge of a panel in the slide as it was, both with an edge that a viewer sees, and does now. */
+function slid(front: string, back: string, was: Slide | null, now: Slide): boolean {
+  const boxes = [was, now].map((s) => [front, back].map((a) => {
+    const [own, ...more] = s?.at.has(a) === true ? leaves(s.fit, s.at.get(a) ?? []) : [];
+    return own === undefined || more.length > 0 ? null : edgeOf(own);
+  }));
+  const [stood, stands] = boxes.map(([a, b]) => (a == null || b == null ? null : inside(a, b)));
+  return stood === true && stands === false;
+}
+
 const FRONT = /^(?:⚑ )?in front of .*?\{([a-z0-9]+)\}/u;
 const UNDER = /^(?:⚑ )?words under \{([a-z0-9]+)\}/u;
 const BAND = /past the foot of the band they are drawn on, \{([a-z0-9]+)\}/u;
@@ -137,15 +147,15 @@ function panelMeant(d: DrawnDeck, s: Slide, own: string, what: string): boolean 
   return lines.length > 0 && drawingsBehind(d.deck, s.fit.slide, d.ink).every((x) => x.what !== what || !crossesDrawing(lines, x, pieces));
 }
 
-/** Whether a fault of the laid-out deck is one that its slide was meant to show. */
-export function meantIn(d: DrawnDeck, slideAt: (anchor: string) => Slide | null): (f: Standing) => boolean {
+/** Whether a fault of the laid-out deck is one that its slide was meant to show. `wasAt`: a slide of the deck as it was. */
+export function meantIn(d: DrawnDeck, slideAt: (anchor: string) => Slide | null, wasAt: (anchor: string) => Slide | null): (f: Standing) => boolean {
   return (f) => {
     const s = slideAt(f.anchor);
     if (s?.clicks === true && MEETS.test(f.text)) return true;
     const own = f.key.split(">")[0] ?? "";
     if (s === null) return false;
     const [on, by, band, what] = [FRONT, UNDER, BAND, OVER].map((r) => r.exec(f.text)?.[1]);
-    if (on !== undefined) return pairMeant(d, s, own, on);
+    if (on !== undefined) return pairMeant(d, s, own, on) && !slid(own, on, wasAt(f.anchor), s);
     if (by !== undefined) return pairMeant(d, s, by, own);
     if (band !== undefined) return pairMeant(d, s, own, band);
     return what !== undefined && panelMeant(d, s, own, what);

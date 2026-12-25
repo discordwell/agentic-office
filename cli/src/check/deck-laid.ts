@@ -88,10 +88,12 @@ function drawnSlides({ base, drawn }: Layout): { readonly by: (anchor: string) =
   return { by, at: (n) => by(base.slides.find((s) => s.number === n)?.anchor ?? "") };
 }
 
+type SlideBy = (anchor: string) => Slide | null;
+
 /** The faults of a laid-out deck that `before` had not, as a save hands them over, less what its slides were meant to show. */
-function leftIn(p: Paths, before: DeckBase, { base, drawn }: Layout, slideAt: (anchor: string) => Slide | null): StillFault[] {
+function leftIn(p: Paths, before: DeckBase, { base, drawn }: Layout, slideAt: SlideBy, wasAt: SlideBy = () => null): StillFault[] {
   const standing = standingIn(p, before, base);
-  const meant = drawn === undefined ? null : meantIn(drawn, slideAt);
+  const meant = drawn === undefined ? null : meantIn(drawn, slideAt, wasAt);
   return deckLeft(faultLines(standing.filter((f) => meant?.(f) !== true)), base).filter(shows);
 }
 
@@ -111,9 +113,9 @@ export async function deckLaid(old: Uint8Array | null, bytes: Uint8Array, env: N
     const now = shown.base;
     if (was !== null) keptAnew(p, was.base, now);
     const slides = drawnSlides(shown);
-    const left = leftIn(p, was?.base ?? { ...now, ...NOTHING }, shown, slides.by);
-    const before = was === null || left.length === 0 ? null : drawnSlides(was);
-    const had = was === null || before === null ? [] : spotted(leftIn(pathsOf(join(dir, "alone.pptx")), { ...was.base, ...NOTHING }, was, before.by), before.at);
+    const before = was === null ? null : drawnSlides(was);
+    const left = leftIn(p, was?.base ?? { ...now, ...NOTHING }, shown, slides.by, before?.by);
+    const had = was === null || before === null || left.length === 0 ? [] : spotted(leftIn(pathsOf(join(dir, "alone.pptx")), { ...was.base, ...NOTHING }, was, before.by), before.at);
     const anew = spotted(left, slides.at).filter((f) => !stood(f, had)).map((f) => f.fault);
     const faults = shown.drawn === undefined ? anew : toldOnce(shown.drawn, slides.at, anew);
     return { was: was?.base ?? null, now, faults, drawn: { was: was?.drawn ?? null, now: shown.drawn ?? null } };
