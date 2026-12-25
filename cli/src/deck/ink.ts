@@ -150,7 +150,8 @@ export function pixelsOf(bytes: Uint8Array): MeanColour | null {
     const sum = [0, 0, 0];
     let [n, seen] = [0, 0];
     for (let y = ya; y < Math.max(yb, ya + 1) && y < png.h; y++) {
-      const s = samples(all[y] ?? new Uint8Array(0), png, png.w * ch);
+      const row = all[y] ?? new Uint8Array(0);
+      const s = png.depth === 8 ? row : samples(row, png, png.w * ch);
       for (let x = xa; x < Math.max(xb, xa + 1) && x < png.w; x++) {
         seen++;
         const px = rgbaOf(s, x * ch, png);
@@ -170,7 +171,7 @@ export function pixelsOf(bytes: Uint8Array): MeanColour | null {
 }
 
 /** The pixel whose samples start at k, as red, green, blue and alpha, each 0 to 255. */
-function rgbaOf(s: readonly number[], k: number, png: Image): [number, number, number, number] {
+function rgbaOf(s: ArrayLike<number>, k: number, png: Image): [number, number, number, number] {
   const v = (i: number): number => s[k + i] ?? 0;
   if (png.type === 3) {
     const p = v(0);
