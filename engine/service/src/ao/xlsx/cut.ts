@@ -93,17 +93,17 @@ export interface Ways {
   readonly widths: (runs: readonly ColumnRun[]) => string;
   /** Whether what wraps merged cells makes their row as high as the lines take, which Excel does not. */
   readonly fitsMerged: boolean;
-  readonly oneWide: string;
+  readonly pagesWide: (pages: number) => string;
 }
 export const IN_FOLDER: Ways = {
   width: (letters, width) => `set ${letters} ${width} on format.md's widths line`,
   widths: (runs) => `set ${runWords(runs)} on format.md's widths line`,
   fitsMerged: true,
-  oneWide: "write ` · one page wide` on the sheet's line in book.md",
+  pagesWide: (pages) => `write \` · ${pages === 1 ? "one page" : `${pages} pages`} wide\` on the sheet's line in book.md`,
 };
 
 /** ", and set the sheet to one page wide, which otherwise prints on 2 pages across, not 1". */
-const andOneWide = ({ prints, how }: WidthCost, { oneWide }: Ways): string => `, and ${oneWide}, which otherwise ${prints} ${how}`;
+const andPagesWide = ({ prints, how }: WidthCost, { pagesWide }: Ways, pages = 1): string => `, and ${pagesWide(pages)}, which otherwise ${prints} ${how}`;
 
 /** The rows of a column that show ### now and did not before the save; all of them where the save made none anew. */
 export function hashFresh(model: WorkbookModel, sheet: SheetModel, col: number, before: readonly number[]): readonly number[] {
@@ -136,7 +136,8 @@ export function hashSaid(
   const need = hashNeed(model, sheet, col);
   const width = widthFor(need, WIDEST_COLUMN);
   const costs = widthCost(model, sheet, new Map([[col, width]]), all);
-  const page = costs?.pages === 1 && fitsWide(model, sheet, all) ? andOneWide(costs, ways) : "";
+  const pages = costs?.pages ?? null;
+  const page = costs !== null && pages !== null && fitsWide(model, sheet, all, pages) ? andPagesWide(costs, ways, pages) : "";
   const it = rows.length === 1 ? "it" : "them";
   const how =
     width >= need
@@ -258,7 +259,7 @@ function wider(c: CutColumn, ways: Ways): string {
   if (room !== null) return holds(room, "");
   // The width to keep comes first: a line that began with the wider one was followed in both.
   if (costs?.held === true) return `leave column ${letters} at width ${now} and ${wrap}: one line would take width ${width}, which ${costs.prints} the sheet ${costs.how}${costs.beside}`;
-  const page = costs === null ? "" : andOneWide(costs, ways);
+  const page = costs === null ? "" : andPagesWide(costs, ways);
   if (width <= ONE_LINE) return `width ${width} shows ${them} whole (it is ${now}): ${ways.width(letters, width)}${page}${orWrapped([c])}`;
   if (now >= WRAPPED) return `${wrap}, as one line takes width ${width} (it is ${now})`;
   return holds(WRAPPED, page);

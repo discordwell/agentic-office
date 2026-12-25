@@ -38,7 +38,8 @@ export const WORKBOOK: Where = {
   width: (letters) => `set that width on ${letters}`,
   widths: (runs) => `set the width of column ${runs.flatMap(eachColumn).join(", ")}`,
   fitsMerged: false,
-  oneWide: "set the sheet to one page wide (openpyxl: sheet_properties.pageSetUpPr.fitToPage = True, page_setup.fitToHeight = 0)",
+  pagesWide: (pages) =>
+    `set the sheet to ${pages === 1 ? "one page" : `${pages} pages`} wide (openpyxl: sheet_properties.pageSetUpPr.fitToPage = True, ${pages === 1 ? "" : `page_setup.fitToWidth = ${pages}, `}page_setup.fitToHeight = 0)`,
   stood: ", or say in your reply that it stood so before",
   chart: "Move it clear of them",
   look: "",

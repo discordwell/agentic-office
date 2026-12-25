@@ -58,6 +58,21 @@ it("asks for the sheet one page wide with the width that a figure shown as ### n
   expect(said).toMatch(/^- sheet "Loads", F6: shows ###, not its value\. Width \d+ shows it \(it is 11\): set that width on F, and set the sheet to one page wide \(openpyxl: [^)]*fitToPage = True, page_setup\.fitToHeight = 0\), which otherwise (?:can print|prints) on 2 pages across, not 1\.$/u);
 });
 
+it("asks for as many pages wide as a wide sheet prints now, where the width for a figure would push its columns onto one more", async () => {
+  /** Fourteen figures a row, which two pages across just hold. */
+  const wide = (held: number): string => {
+    const s = new XSheet("Loads");
+    const widths = [8, 7, 14, ...Array.from({ length: 12 }, () => 11)];
+    s.cols.push(...widths.map((w, k) => ({ min: k + 1, max: k + 1, width: w })));
+    for (const r of [3, 4, 5]) s.line(r, 1, widths.map((_, c) => (c === 0 ? { v: r === 3 ? "Bay" : `B${r}` } : r === 3 ? { v: `Load ${c}` } : { v: c === 1 && r === 5 ? held : 40 + c + r, s: { numFmt: "#,##0.00" } })));
+    return bookFile("Loads.xlsx", [s]);
+  };
+  const [line] = await findings(wide(1234567), wide(45));
+  expect(line).toMatch(
+    /^- sheet "Loads", B5: shows ###, not its value\. Width 13 shows it \(it is 7\): set that width on B, and set the sheet to 2 pages wide \(openpyxl: sheet_properties\.pageSetUpPr\.fitToPage = True, page_setup\.fitToWidth = 2, page_setup\.fitToHeight = 0\), which otherwise (?:can print|prints) on 3 pages across, not 2\.$/u,
+  );
+});
+
 it("names the width of each column a title is merged over, and the height that shows it wrapped", async () => {
   const widths = [8, 16, 14, 7, 7, 7, 7];
   const [said, ...rest] = await findings(loads({ widths, title: "Loads held in both of the yards by the middle of March" }), loads({ widths, title: "Loads" }));

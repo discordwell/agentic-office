@@ -71,8 +71,8 @@ export function widthCost(model: WorkbookModel, s: SheetModel, own: Widths, othe
   return { ...together, beside: `, with ${rest.length === 1 ? "" : `${rest.slice(0, -1).join(", ")} and `}${rest.at(-1) ?? ""}` };
 }
 
-/** Whether a sheet with those widths prints one page wide in type that reads. */
-export function fitsWide(model: WorkbookModel, s: SheetModel, sizes: Widths): boolean {
-  const print = { ...s.print, fitWidth: true, page: { ...s.print.page, scale: null, wide: null, tall: null } };
+/** Whether a sheet with those widths prints so many pages wide in type that reads. */
+export function fitsWide(model: WorkbookModel, s: SheetModel, sizes: Widths, pages = 1): boolean {
+  const print = { ...s.print, fitWidth: pages === 1, page: { ...s.print.page, scale: null, wide: pages === 1 ? null : pages, tall: null } };
   return printEstimate(model, { ...atWidths(s, sizes), print }).scale >= READS;
 }

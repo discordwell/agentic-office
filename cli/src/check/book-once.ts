@@ -6,7 +6,6 @@ import { regionsOf } from "@agentic-office/service/core/regions";
 import type { SheetModel, WorkbookModel } from "@agentic-office/service/core/sml";
 import { parseA1 } from "@agentic-office/types";
 import type { StillFault } from "../still-faults.ts";
-import { WORKBOOK } from "../xlsx/where.ts";
 import { listed } from "./book-places.ts";
 
 /** Columns from which on they are one fault of their sheet: each needs a width of its own. */
@@ -29,11 +28,8 @@ const HEIGHT_OFF = "take the height off";
 const SEEN: Readonly<Record<string, string>> = { cut: "show their text cut off by the next cell", hashes: "show ###, not their values" };
 
 /** The set-up that widths need with them, where one of the lines asks for it. */
-function oneWide(fs: readonly StillFault[]): string {
-  const asks = `, and ${WORKBOOK.oneWide}`;
-  const fix = fs.map((f) => f.fix).find((x) => x.includes(asks)) ?? "";
-  return fix === "" ? "" : fix.slice(fix.indexOf(asks)).replace(/, or wrap .*$/u, "");
-}
+const PAGES = /, and set the sheet to (?:one page|\d+ pages) wide .*?(?=, or wrap |$)/u;
+const pagesWide = (fs: readonly StillFault[]): string => fs.flatMap((f) => PAGES.exec(f.fix)?.[0] ?? [])[0] ?? "";
 const wrapThem = (fs: readonly StillFault[]): string => `wrap them${fs.some((f) => f.fix.includes(HEIGHT_OFF)) ? ` and ${HEIGHT_OFF} their rows` : ""}`;
 
 /** The columns of a sheet whose texts are to be wrapped, as their widths together make it print more pages across. */
@@ -63,7 +59,7 @@ function gathered(fs: readonly StillFault[], seen: string): StillFault[] {
       key: `${first.key} and ${fs.length - 1} more`,
       at: `${sheet}, ${cells.slice(0, NAMED).join(", ")}${cells.length > NAMED ? ` and ${cells.length - NAMED} more` : ""}`,
       seen,
-      fix: wrap ? wraps(fs) : `Set the width of ${widths.slice(0, COLUMNS).join(", ")}${more > 0 ? ` and so on for ${more} more` : ""}${oneWide(fs)}${orWrap}`,
+      fix: wrap ? wraps(fs) : `Set the width of ${widths.slice(0, COLUMNS).join(", ")}${more > 0 ? ` and so on for ${more} more` : ""}${pagesWide(fs)}${orWrap}`,
     },
   ];
 }
