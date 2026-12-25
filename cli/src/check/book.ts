@@ -24,6 +24,7 @@ import { oddDates, ofOddDates } from "./book-date-form.ts";
 import { daysAsWords } from "./book-days-as-words.ts";
 import { endsAbove } from "./book-ends-above.ts";
 import { firstAlone } from "./book-first-alone.ts";
+import { frozenHigh } from "./book-frozen-high.ts";
 import { groupedSheets } from "./book-grouped.ts";
 import { lostSentences } from "./book-lost-sentence.ts";
 import { listsOpen } from "./book-lists-open.ts";
@@ -107,7 +108,7 @@ const holdsUnknown = (m: WorkbookModel): boolean => someFormula(m, (stored) => u
 const plainAt = (f: Finding): Finding => ({ ...f, at: f.at.replace(/ \((?:book|charts|format|names)\.md\)/gu, "") });
 
 /** The finders in files of their own, a line each. */
-const FINDERS: readonly Finder<BookLook>[] = [notesSigned, groupedSheets, lostSentences, unreadFormulas, unreadRules, unprefixed, circles, oneCells, firstAlone, shortSums, underTotal, typedTotals, endsAbove, shortRules, oddFormulas, offRules, listsOpen, errorWords, unstyled, strayFaces, otherFaces, textFigures, daysAsWords, copiedSheets, wholePercents, rawDays, oddDates, minusForms, plainNumbers, bareRows, bareCols, programWords, cutSince, strips, lowRows, splitLabels, edgesOver, printed, smallHeads, wordLooks, wrongDaysInBook, ({ was, now }) => labelGone("workbook", was?.doc ?? null, now.doc)];
+const FINDERS: readonly Finder<BookLook>[] = [notesSigned, groupedSheets, lostSentences, unreadFormulas, unreadRules, unprefixed, circles, oneCells, firstAlone, shortSums, underTotal, typedTotals, endsAbove, shortRules, oddFormulas, offRules, listsOpen, errorWords, unstyled, strayFaces, otherFaces, textFigures, daysAsWords, copiedSheets, wholePercents, rawDays, oddDates, minusForms, plainNumbers, bareRows, bareCols, programWords, cutSince, strips, lowRows, frozenHigh, splitLabels, edgesOver, printed, smallHeads, wordLooks, wrongDaysInBook, ({ was, now }) => labelGone("workbook", was?.doc ?? null, now.doc)];
 
 /** The parts of a workbook's check. `old`: the workbook as it was, null where none is known. */
 export function bookParts(old: Uint8Array | null, bytes: Uint8Array, env: NodeJS.ProcessEnv, limit: Limit, joined = false, names?: FileNames): Part[] {
