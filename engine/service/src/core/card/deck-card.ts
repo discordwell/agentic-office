@@ -218,8 +218,17 @@ function slideRow(
   return [{ row: { slide: at.index + 1, anchor: slideAnchor, title: title2, change, lines }, key }];
 }
 
-export function deckCard(input: DeckCardInput): DeckCard {
+/** What the turn changed, as the card lists it. */
+type Changed = Pick<DeckCard, "slides" | "order" | "departuresAdded" | "departuresFixed" | "layoutAdded" | "layoutRemoved" | "notChecked">;
+const NOTHING: Changed = { slides: [], order: [], departuresAdded: [], departuresFixed: [], layoutAdded: [], layoutRemoved: [], notChecked: [] };
+
+/** Whether both are the deck as it was read: a turn that only reads it leaves it so. */
+const isUntouched = (base: DeckState, draft: DeckState): boolean =>
+  base.doc === draft.doc && base.deck === draft.deck && base.anchors === draft.anchors;
+
+function changedIn(input: DeckCardInput): Changed {
   const { base, draft } = input;
+  if (isUntouched(base, draft) && input.turn.rows.size === 0) return NOTHING;
   const anchors = [
     ...new Set([...base.anchors.entries, ...draft.anchors.entries].map((e) => e.anchor)),
   ];
@@ -242,8 +251,6 @@ export function deckCard(input: DeckCardInput): DeckCard {
   const lWas = layoutFlags(base, input.fonts);
   const lNow = layoutFlags(draft, input.fonts);
   return {
-    format: "pptx",
-    doc: input.doc,
     slides,
     order,
     departuresAdded: [...dNow].filter(([k]) => !dWas.has(k)).map(([, d]) => d),
@@ -256,13 +263,21 @@ export function deckCard(input: DeckCardInput): DeckCard {
     layoutRemoved: [...lWas]
       .filter(([k, x]) => !lNow.has(k) && !(x.flag.flag === "overflows" && live(input, x.anchor)))
       .map(([, x]) => flagCard(input, x, true)),
+    // Only a check that should have run and did not: a fit measured with a face drawn by a substitute.
+    notChecked: substituted(input, touched),
+  };
+}
+
+export function deckCard(input: DeckCardInput): DeckCard {
+  return {
+    format: "pptx",
+    doc: input.doc,
+    ...changedIn(input),
     notComputed: [],
     deckWide: input.turn.deckWide,
     removedWith: input.turn.removedWith.map(partWords),
-    leftToFix: leftToFix(draft, input.fonts),
+    leftToFix: leftToFix(input.draft, input.fonts),
     notDone: notDone(input.ledger),
-    // Only a check that should have run and did not: a fit measured with a face drawn by a substitute.
-    notChecked: substituted(input, touched),
   };
 }
 
@@ -277,6 +292,7 @@ export function deckChanges(
   draft: DeckState,
   actor: ToolActor,
 ): DeckChangedUnit[] {
+  if (isUntouched(base, draft)) return [];
   const anchors = [
     ...new Set([...base.anchors.entries, ...draft.anchors.entries].map((e) => e.anchor)),
   ];
