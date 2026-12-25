@@ -46,7 +46,9 @@ const outside = (d: DeckPiece["box"], b: DeckPiece["box"]): number =>
  * The lines a piece's text was found in, each only as far as its own words: a line may hold another piece's too.
  * Words the slide draws in more than one place (a key's "Done" a table's cell also holds) are taken where they are
  * drawn nearest the piece's box, not at the first place the drawing holds them. A box wholly off the page draws none
- * of its words: those found are another piece's.
+ * of its words: those found are another piece's. Of boxes side by side a drawing may give one's last line first, and
+ * the text found then goes on in the next box: a line that starts and ends beside the box is not its own, nor is the
+ * last of a text found in part where it stops inside a line.
  */
 function drawnText(r: SlideRead, p: DeckPiece): { lines: readonly Rect[] } | null {
   const at = r.placed.located.get(p.anchor);
@@ -59,8 +61,12 @@ function drawnText(r: SlideRead, p: DeckPiece): { lines: readonly Rect[] } | nul
   if (at.whole)
     for (let k = stream.indexOf(key); k >= 0; k = stream.indexOf(key, k + 1))
       if (k !== at.from) spots.push(k);
+  const last = r.placed.linesIn(at.from, at.to).at(-1);
+  const broken = !at.whole && last !== undefined && last.from > at.from && last.to > at.to;
+  const to = broken ? last.from - at.from : key.length;
+  const beside = (l: DeckPiece["box"]): boolean => l.x0 >= box.x1 || l.x1 <= box.x0;
   const found = spots
-    .map((k) => r.placed.partsIn(k, k + key.length))
+    .map((k) => r.placed.partsIn(k, k + to).filter((l) => !beside(l)))
     .filter((lines) => lines.length > 0);
   const near = (lines: readonly DeckPiece["box"][]): number => outside(union(lines), p.box);
   const lines = found.reduce((a, b) => (near(b) < near(a) ? b : a), found[0] ?? []);

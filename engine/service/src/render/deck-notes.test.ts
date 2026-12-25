@@ -123,3 +123,62 @@ test("measures a key's words where its box draws them, not in a table cell above
   const notes = deckNotes([{ page, slide, lines, placed: place([lines], pieces) }]);
   expect(notes.filter((n) => n.kind === "text_outside_box")).toEqual([]);
 });
+
+describe("labels whose last line the drawing gives before their first", () => {
+  const label = (anchor: string, text: string, x0: number, top: number): DeckPiece => ({
+    anchor,
+    text,
+    box: { x0, top, x1: x0 + 120, bottom: top + 60 },
+    fit: "fits",
+    grows: false,
+    footer: false,
+  });
+  const notes = (lines: readonly DrawnLine[], pieces: readonly DeckPiece[]) => {
+    // A slide no taller than its pieces need, so its lower part is not empty.
+    const page: DrawnPage = { page: 1, w: 960, h: 170, lines, objects: [], cut: [] };
+    const anchors = pieces.map((p) => p.anchor);
+    const slide = { anchor: "s0001", number: 1, hidden: false, pieces, anchors };
+    return deckNotes([{ page, slide, lines, placed: place([lines], pieces) }]);
+  };
+
+  test("side by side: the first letters of the next label are not the last line of the one before", () => {
+    const pieces = [
+      label("l0001", "Fence down May 2031 Done", 20, 60),
+      label("l0002", "Garden wall Jun 2031 Late", 160, 60),
+      label("l0003", "Lamps and wires tested Jul 2031 Done", 300, 60),
+    ];
+    const row: DrawnLine = {
+      ...line("Done Late Done", 96, 2, 65, 375),
+      xs: Float32Array.from([
+        ...spread("Done", 65, 95),
+        ...spread("Late", 210, 230),
+        ...spread("Done", 345, 375),
+      ]),
+    };
+    const lines = [
+      line("Fence down", 64, 0, 50, 110),
+      line("May 2031", 80, 1, 55, 105),
+      row,
+      line("Garden wall", 64, 3, 185, 255),
+      line("Jun 2031", 80, 4, 195, 245),
+      line("Lamps and wires tested", 64, 5, 304, 416),
+      line("Jul 2031", 80, 6, 335, 385),
+    ];
+    expect(notes(lines, pieces)).toEqual([]);
+  });
+
+  test("one under the other: nor are they where the next label stands below", () => {
+    const pieces = [
+      label("l0001", "Garden wall Jun 2031 Late", 160, 20),
+      label("l0002", "Lamps and wires tested Jul 2031", 160, 120),
+    ];
+    const lines = [
+      line("Late", 56, 0, 210, 230),
+      line("Garden wall", 24, 1, 185, 255),
+      line("Jun 2031", 40, 2, 195, 245),
+      line("Lamps and wires tested", 124, 3, 164, 276),
+      line("Jul 2031", 140, 4, 195, 245),
+    ];
+    expect(notes(lines, pieces)).toEqual([]);
+  });
+});
