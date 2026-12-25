@@ -83,3 +83,17 @@ it("says nothing of a height that Excel fitted to its text and openpyxl wrote ag
   expect(await findings(chores({ 2: 30 }), excel)).toEqual([]);
   expect(await findings(chores({ 2: 30 }, (s) => s.put(2, 2, { v: `${LONG} Then sweep.`, s: { wrap: true } })), excel)).toEqual([expect.stringContaining("B2: its row is too low for the text, which shows 2 of its")]);
 });
+
+it("asks for no high row where a note in a narrow column can run on over the empty cells beside it", async () => {
+  /** A summary with its notes in column C, 14 wide, over a list as wide as the notes are long. */
+  const summary = (beside: boolean) => (s: XSheet): void => {
+    s.cols.push({ min: 3, max: 9, width: 14 });
+    s.line(8, 1, [{ v: "Larder" }, { v: 14 }, { v: LONG, s: { wrap: true } }, ...(beside ? [{ v: "Yes" }] : [])]);
+    s.line(10, 1, ["Nook", "Cloths", "Brushes", "Soap", "Wax", "Hooks", "Jars", "Lids", "Crates"].map((v) => ({ v })));
+  };
+  const low = async (beside: boolean): Promise<string[]> => (await findings(chores({ 8: 30 }, summary(beside)), chores({}))).filter((l) => l.includes("too low"));
+  expect(await low(false)).toEqual([
+    '- sheet "Chores", C8: its row is too low for the text, which shows 2 of its 7 lines. Take the wrap off C8, which then runs on over the empty cells beside it (openpyxl: cell.alignment = Alignment(wrap_text=False)), and the height off its row.',
+  ]);
+  expect(await low(true)).toEqual([expect.stringMatching(/Make row 8 \d+ points high, or take the height off, so that Excel fits it\.$/u)]);
+});
