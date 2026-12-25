@@ -4,6 +4,7 @@ import type { OpenDocument } from "@agentic-office/contracts";
 import type { PartName } from "@agentic-office/types";
 import { attr, child, partBytes, setupOf, viewOf, type Named } from "../../core/index.ts";
 import { bodyChild, sectionFrom } from "../../core/ops/section.ts";
+import { heldAs } from "../../core/pdf/pictures/jpeg.ts";
 import { pixelSize } from "../../core/pml/image-size.ts";
 import { mediaSign, partAt } from "./media.ts";
 import { copied, over, spaced, tokensOf, wordsAt } from "./word-tokens.ts";
@@ -34,6 +35,16 @@ const QUARTER = 5400000;
 
 const number = (n: Named, at: number, name: string): number => (at < 0 ? 0 : Number(attr(n, at, "", name) ?? 0));
 
+/** Whether a photo may be kept on its side, with a note to turn it: a whole JPEG says so itself, any other picture may. */
+function onItsSide(b: Uint8Array): boolean {
+  if (b[0] !== 0xff || b[1] !== 0xd8) return true;
+  try {
+    return heldAs(b) >= 5;
+  } catch {
+    return true;
+  }
+}
+
 /** How many times too wide `cx` by `cy` is for the picture at `pic`; null where that is not known. */
 function pulledOf(n: Named, pic: number, bytes: Uint8Array, cx: number, cy: number): number | null {
   const size = pixelSize(bytes);
@@ -48,9 +59,9 @@ function pulledOf(n: Named, pic: number, bytes: Uint8Array, cx: number, cy: numb
   const kept = (a: string, b: string): number => 1 - (number(n, crop, a) + number(n, crop, b)) / WHOLE;
   const natural = (size.w * kept("l", "r")) / (size.h * kept("t", "b"));
   const pulled = cx / cy / natural;
-  // A photo kept on its side with a note to turn it has its two sizes the other way round.
+  // One on its side has its two sizes the other way round.
   const turned = (cx / cy) * (size.w / size.h);
-  if (!Number.isFinite(pulled) || pulled <= 0 || Math.abs(turned - 1) < 0.03) return null;
+  if (!Number.isFinite(pulled) || pulled <= 0 || (Math.abs(turned - 1) < 0.03 && onItsSide(bytes))) return null;
   return pulled > SEEN || pulled < 1 / SEEN ? pulled : null;
 }
 

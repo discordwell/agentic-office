@@ -1,5 +1,6 @@
 // ao check on a Word file with a picture drawn out of its own shape or wider than its page, each with the size that
 // mends it; and nothing for a picture in its shape, one a little off it, a thin rule, or one the old file drew so.
+import { readFileSync } from "node:fs";
 import { afterEach, expect, it } from "vitest";
 import { runAo } from "./cli.ts";
 import { copied, removeCopies } from "./testing/files.ts";
@@ -47,4 +48,15 @@ it("says nothing of a picture in its shape, a little off it, or of a rule", asyn
   expect(await findings(drawn([600, 4], [451, 2]))).toEqual([]);
   // One turned by a note in the photo has its sides the other way round.
   expect(await findings(drawn([600, 800], [200, 150]))).toEqual([]);
+});
+
+it("names a photo put into a frame of the other way round, and not one that says it lies on its side", async () => {
+  const photo = (held: number, size: readonly [number, number]): string =>
+    pictureWord("Pier.docx", "The pier at dusk.", [{ name: "pier.jpg", bytes: readFileSync(new URL(`./testing/pictures/held-${held}.jpg`, import.meta.url)) }], size);
+  expect(await findings(photo(1, [150, 200]))).toEqual([
+    '- the picture "A swatch": it is drawn 1.8 times as high as its own shape. Make it 150 by 113 pt, which is its own shape.',
+  ]);
+  // Stored 120 by 160, and seen 160 by 120.
+  expect(await findings(photo(6, [200, 150]))).toEqual([]);
+  expect(await findings(photo(1, [200, 150]))).toEqual([]);
 });
