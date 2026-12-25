@@ -4,13 +4,14 @@
 // the person changed since then is theirs, whoever made it: for two turns since-turn.ts looks after it, and then their
 // version stands in found/ (plugin/hooks/since.sh). A whole sheet that the session told the person of is another matter:
 // they count on it, and one that goes with no word of theirs or of the answer is a loss.
-import { appendFileSync, existsSync } from "node:fs";
-import { join } from "node:path";
+import { appendFileSync, existsSync, readFileSync } from "node:fs";
+import { join, resolve } from "node:path";
 import { versionAt } from "@agentic-office/host/door";
 import { saysGone, signedIn, type Finding } from "@agentic-office/service/ao/check";
 import type { Limit } from "../limit.ts";
+import { sessionId } from "../sessions.ts";
 import { lessPutIn } from "./by-hand.ts";
-import { linesIn, putLink, type Copy } from "./copy-of.ts";
+import { copiesOf, keptIn, linesIn, putLink, type Copy } from "./copy-of.ts";
 import { askedIn } from "./left-beside.ts";
 
 const foundAt = (dir: string, file: string): string => join(dir, "found", file);
@@ -49,6 +50,18 @@ export async function lessOwn(all: readonly Finding[], { dir, file, was }: { rea
   const found = all.filter((f) => !kept.has(f));
   const less = await lessMade(found, { dir, file, was }, env, limit);
   return all.filter((f) => kept.has(f) || less.includes(f));
+}
+
+/** The same for a check that a command asks for: less what this session made in an earlier turn, where the file it is held
+ *  against, `old`, is the one that the request found. A whole sheet that goes is named still, as only the end of a turn
+ *  knows whether the person was told of it. */
+export async function lessMadeBefore(found: readonly Finding[], path: string, old: Uint8Array, env: NodeJS.ProcessEnv, limit: Limit): Promise<readonly Finding[]> {
+  const id = sessionId(env["CLAUDE_CODE_SESSION_ID"]);
+  const [dir, file] = [id === null ? null : copiesOf(id, env), resolve(path)];
+  const was = dir === null ? undefined : keptIn(dir).get(file);
+  if (dir === null || was === undefined || !found.some(isOfWhatWas) || !readFileSync(was).equals(old)) return found;
+  const less = await lessMade(found, { dir, file, was }, env, limit);
+  return found.filter((f) => less.includes(f) || f.gone?.some((t) => t.kind === "sheet") === true);
 }
 
 async function lessMade(found: readonly Finding[], { dir, file, was }: { readonly dir: string; readonly file: string; readonly was: string }, env: NodeJS.ProcessEnv, limit: Limit): Promise<readonly Finding[]> {

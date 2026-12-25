@@ -18,6 +18,7 @@ import { lessGiven } from "./given.ts";
 import { againstSource, together, type Old } from "./joined.ts";
 import { keepsSheetOf } from "./kept-sheet.ts";
 import { bytesOf, kindOf } from "./kinds.ts";
+import { lessMadeBefore } from "./own-made.ts";
 import { PARTS, type Done, type FileKind, type Part } from "./parts.ts";
 import { pdfParts } from "./pdf.ts";
 import { byExcel, findingLines, LATER, MAYBE_OTHERS } from "./say.ts";
@@ -80,6 +81,13 @@ async function* checkedAgainst(kind: FileKind, olds: readonly Old[], { file, byt
   for await (const d of checked(kind, old?.bytes ?? null, bytes, env, limit, names)) yield { ...d, found: old?.source === true && d.found !== null ? againstSource(d.found) : d.found };
 }
 
+/** The same against the file as it was where no command names that, less what this session itself had put in before. */
+async function* checkedAsItWas(kind: FileKind, olds: readonly Old[], now: { readonly file: string; readonly bytes: Uint8Array }, env: NodeJS.ProcessEnv, limit: Limit): AsyncGenerator<Done> {
+  const [old, ...more] = olds;
+  for await (const d of checkedAgainst(kind, olds, now, env, limit))
+    yield d.found === null || old === undefined || more.length > 0 ? d : { ...d, found: await lessMadeBefore(d.found, now.file, old.bytes, env, limit) };
+}
+
 /** What the file as it was is called, and whether all that differs from it is this work's own. */
 interface Against {
   readonly said: string;
@@ -119,7 +127,7 @@ async function asItWas(p: Paths, env: NodeJS.ProcessEnv): Promise<readonly Old[]
 
 /** Each part of the check of `file` against the file as it was, where no command names that, as it ends. */
 export async function* checkedByItself(file: string, kind: FileKind, env: NodeJS.ProcessEnv, limit: Limit): AsyncGenerator<Done> {
-  yield* checkedAgainst(kind, await asItWas(pathsOf(file), env), { file, bytes: bytesOf(file) }, env, limit);
+  yield* checkedAsItWas(kind, await asItWas(pathsOf(file), env), { file, bytes: bytesOf(file) }, env, limit);
 }
 
 /** `told`: called with each part as it ends. */
@@ -142,7 +150,7 @@ export async function aoCheck(file: string, { against, values }: CheckAsk, env: 
   const alone = itself && olds.length === 0 ? [`${p.name} is that very file, not the file as it was: nothing says what the change took from it. Name a copy from before the change, if there is one.`] : [];
   const stored = [...alone, ...apart, ...(values ? [await valuesStored(p, olds.length === 1 ? (olds[0]?.bytes ?? null) : null, env, limit)] : [])];
   const done: Done[] = [];
-  for await (const each of checkedAgainst(kind, olds, { file: p.file, bytes: values ? bytesOf(p.file) : bytes }, env, limit)) {
+  for await (const each of (named === null ? checkedAsItWas : checkedAgainst)(kind, olds, { file: p.file, bytes: values ? bytesOf(p.file) : bytes }, env, limit)) {
     const d: Done = { ...each, found: values && each.found !== null ? each.found.map(byExcel) : each.found };
     done.push(d);
     told(d);
