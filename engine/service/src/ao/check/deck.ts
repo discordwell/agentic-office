@@ -14,7 +14,7 @@ import { inBoth, lostLooks, wasLabel } from "./deck-lost-looks.ts";
 import { lostLevels } from "./deck-lost-levels.ts";
 import { lostStress } from "./deck-lost-stress.ts";
 import { rebuiltFindings } from "./deck-rebuilt.ts";
-import { bodyWords, deckHolding, every, slideLines, slideName, slideWords, type DeckRead } from "./deck-things.ts";
+import { bodyWords, deckHolding, every, seatOf, slideLines, slideName, slideWords, type DeckRead } from "./deck-things.ts";
 import { leadsNowhere, type Homes } from "./leads-nowhere.ts";
 import { leftEnds } from "./deck-left-ends.ts";
 import { ungluedFindings } from "./deck-unglued.ts";
@@ -22,7 +22,7 @@ import { datedBehind } from "./properties-dated.ts";
 import { propertiesRenamed } from "./properties-renamed.ts";
 import { versionBehind } from "./properties-version.ts";
 import { slidesNow } from "./slide-pairs.ts";
-import { goneFrom, goneSaid, some, type Finding, type Thing } from "./things.ts";
+import { goneFrom, goneSaid, some, type Finding, type Thing, type ThingKind } from "./things.ts";
 
 const homes = ({ doc, deck }: DeckRead): Homes => ({
   doc,
@@ -112,9 +112,24 @@ const looseEnds = (now: DeckRead, was: (s: SlideModel) => SlideModel | undefined
 /** The share of a box's words that stand on its slide still, in another piece, for them to have been moved there. */
 const MOVED = 0.6;
 const wordsOf = (t: string): string[] => t.toLowerCase().match(/[\p{L}\p{N}]{3,}/gu) ?? [];
+/** What a box says that stands for something kept from the reader: "[Prices by yard withheld]". */
+const WITHHELD = /\b(?:withheld|redacted|geschwärzt|caviardée?s?|censurad[oa]s?)\b/iu;
+/** The share of a thing's place on its slide that such a box covers. */
+const OVER = 0.5;
+/** Whether a box of the slide says that what stood in this place is kept back. */
+function keptBack({ seat }: Thing, now: SlideModel): boolean {
+  if (seat === undefined) return false;
+  const [x = 0, y = 0, w = 0, h = 0] = seat.edges;
+  const shared = (from: number, size: number, other: number, its: number): number => Math.max(0, Math.min(from + size, other + its) - Math.max(from, other));
+  return every(now.pieces).some((p) => {
+    const [left = 0, top = 0, wide = 0, high = 0] = seatOf(p).edges;
+    return WITHHELD.test(bodyWords(p.text)) && shared(x, w, left, wide) * shared(y, h, top, high) > w * h * OVER;
+  });
+}
+const DRAWN: ReadonlySet<ThingKind> = new Set(["chart", "picture", "table", "diagram", "object"]);
 const charts = (s: SlideModel): number => every(s.pieces).filter((p) => p.kind === "chart").length;
 
-/** What went on purpose: words that stand in another piece of the slide, dots with no arrow among them, a table drawn as a chart, the hiding of a slide written anew. */
+/** What went on purpose: a thing with a box in its place that says it is withheld, words that stand in another piece of the slide, dots with no arrow among them, a table drawn as a chart, the hiding of a slide written anew. */
 function put(gone: readonly Thing[], was: SlideModel | undefined, now: SlideModel | undefined): (t: Thing) => boolean {
   const on = new Set(now === undefined ? [] : wordsOf(slideWords(now)));
   const arrows = gone.some((t) => t.kind === "shape" && /arrow|connector/iu.test(t.same));
@@ -122,6 +137,7 @@ function put(gone: readonly Thing[], was: SlideModel | undefined, now: SlideMode
   const anew = was !== undefined && now !== undefined && slideWords(was) !== slideWords(now);
   return (t) => {
     if (t.kind === "hiding") return anew;
+    if (DRAWN.has(t.kind) && now !== undefined && keptBack(t, now)) return true;
     const words = wordsOf(t.words);
     if (t.kind === "text box") return words.length > 0 && words.filter((w) => on.has(w)).length >= words.length * MOVED;
     return t.kind === "shape" ? !arrows : t.kind === "table" && drawn;

@@ -2,16 +2,17 @@
 // told that it went, nor are words left open to one who is told that they are.
 import { KINDS, type Finding, type Thing, type ThingKind } from "./things.ts";
 
-const WENT = /\b(?:remov(?:e|ed|es|ing)|delet(?:e|ed|es|ing)|dropp?(?:ed|s|ing)?|cut|cleared|stripped|(?:took|taken|takes?|left) (?:\S+ ){0,4}out|(?:is|are)(?: now)? out(?=[.,;:!)]|$| (?:and|now|too)\b)|gone|no longer)\b/iu;
+/** What went, and what was kept back: "The chart is withheld", "I redacted both names"; "a redacted copy" and "notes on what is blacked out" say of no thing that it went. */
+const WENT = /\b(?:remov(?:e|ed|es|ing)|delet(?:e|ed|es|ing)|dropp?(?:ed|s|ing)?|cut|cleared|stripped|(?:I(?: have|['’]ve)?|is|are|was|were)(?: also)? (?:withheld|redacted)|(?:took|taken|takes?|left) (?:\S+ ){0,4}out|(?:is|are)(?: now)? out(?=[.,;:!)]|$| (?:and|now|too)\b)|gone|no longer)\b/iu;
 const NOT = /\b(?:not|no|never|nothing|none|kept|keeps?)\b|n['’]t\b/iu;
 /** Said of a thing that nobody wants any more, which denies nothing. */
 const UNWANTED = /\bno longer\b|\b(?:is|are|was|were)(?: not|n['’]t) (?:needed|necessary|required|wanted)\b/giu;
 
 const sentences = (reply: string): string[] => reply.split(/(?<=[.!?;])\s+|\n/u);
 
-/** A line that heads a list, "**Internal material removed**" or "I took these out:", and a line of a list. */
+/** A line that heads a list, "**Internal material removed**" or "I took these out:", and a line of a list or a table. */
 const HEADS = /^(?:#+ .*|\*\*[^*]+\*\*:?|.*:\**)$/u;
-const ITEM = /^(?:[-*•]|\d+[.)]) /u;
+const ITEM = /^(?:(?:[-*•]|\d+[.)]) |\|)/u;
 /** The sentences of each line of a list with what heads it: "Internal material removed: all the comments, and the page on costs." */
 function underHeads(reply: string): string[] {
   let head = "";

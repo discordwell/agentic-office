@@ -41,6 +41,18 @@ it("knows what went by a list under a line that says so", () => {
   expect(told(key, "**Removed**\n- The page of costs. I kept the comments.")).toBe(false);
 });
 
+it("knows what a reply says was withheld or redacted, in a table under such a line too", () => {
+  const key = 'gone chart slide 7 "Offers" chart';
+  expect(told(key, "**What I withheld**\n\n| Slide | Names | Prices |\n|---|---|---|\n| 2 | The clerk's name | |\n| 7 and notes | | Chart and the sheet behind it |\n\nThe rest stands.")).toBe(true);
+  expect(told(key, "The chart on slide 7 is withheld, as it gives each yard's price.")).toBe(true);
+  expect(told(key, "I redacted the chart on slide 7 and both names.")).toBe(true);
+  expect(told(key, "I made a redacted copy, and the charts are as they were.")).toBe(false);
+  expect(told(key, "The chart is in `Offers - redacted.pptx`.")).toBe(false);
+  expect(told("gone note page 2 Exemption", "I put a note by each passage withheld, in `Offers - with withholding notes.pdf`.")).toBe(false);
+  expect(told(key, "**What I withheld**\n\n| Slide | Names |\n|---|---|\n| 2 | The clerk's name |\n\nThe chart on slide 7 shows the total alone.")).toBe(false);
+  expect(told(key, "**What I changed**\n\n| Slide | Change |\n|---|---|\n| 7 | Chart redrawn |")).toBe(false);
+});
+
 it("knows a change left out of a joined file by its row and its figure, however that is written", () => {
   const key = "not joined in Lighting|12000";
   expect(told(key, "I left out Cem's £12,000 for lighting, as the lamps are ordered.")).toBe(true);

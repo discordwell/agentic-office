@@ -68,7 +68,7 @@ function pieceThing(doc: OpenDocument, p: PieceModel): Found | null {
 }
 
 const INCH = 914_400;
-const seatOf = ({ placeholder: p, box: { x, y, w, h } }: PieceModel): Seat => ({
+export const seatOf = ({ placeholder: p, box: { x, y, w, h } }: PieceModel): Seat => ({
   placeholder: p === null ? undefined : TITLES.test(p.type) ? TITLE : `${p.type} ${p.idx}`,
   edges: [x, y, w, h].map((n) => n / INCH),
 });
