@@ -1,8 +1,8 @@
 // The charts of a deck as a person sees them: one that draws nothing, as no value is stored in it, unless its figures are
-// gone from its data sheet too and words set over it say why; one whose figures are others than those of its own data
-// sheet, which PowerPoint draws as soon as somebody opens it; one whose legend lies over the plot; values that print over
-// each other on its bars; an axis title too large, as no size was given it; and names along an axis printed on bars that
-// go below zero. Of a deck as it was, only what the change brought.
+// gone from its data sheet too and words over it, or there in place of each, say why; one whose figures are others than
+// those of its own data sheet, which PowerPoint draws as soon as somebody opens it; one whose legend lies over the plot;
+// values that print over each other on its bars; an axis title too large, as no size was given it; and names along an axis
+// printed on bars that go below zero. Of a deck as it was, only what the change brought.
 import { cut, pieceWords, type DeckRead, type Finding } from "@agentic-office/service/ao/check";
 import { cellPoint, chartSource, EMU_PT, openEmbedded, readChart, refCells, unsaidIn, type ChartRead } from "@agentic-office/service/core/charts";
 import { intersect } from "@agentic-office/service/core/fit";
@@ -32,20 +32,28 @@ function sheetOf({ doc }: DeckRead, part: PartName, read: ChartRead): WorkbookMo
   return book === null || typeof book === "string" ? null : book.model;
 }
 
-/** Whether the cells its values come from hold no figure either, as where somebody took them out of both. */
-const holdsNone = (read: ChartRead, book: WorkbookModel): boolean =>
-  read.series.every(({ values }) => {
+/** What the cells hold that its values come from; null where a series has none. */
+function heldFor(read: ChartRead, book: WorkbookModel): (string | number | null)[] | null {
+  const of = read.series.map(({ values }) => {
     const from = values.ref === null ? null : refCells(book, values.ref);
-    return from !== null && from.cells.every(({ row, col }) => typeof cellPoint(from.sheet.cells.get(row, col)) !== "number");
+    return from === null ? null : from.cells.map(({ row, col }) => cellPoint(from.sheet.cells.get(row, col)));
   });
+  return of.includes(null) ? null : of.flatMap((cells) => cells ?? []);
+}
+/** Whether each of these cells says the same in words, as "withheld", where a figure was. */
+const saysWhy = (cells: readonly unknown[]): boolean => {
+  const [first] = cells;
+  return cells.length > 1 && typeof first === "string" && /^\P{N}*\p{L}{3}/u.test(first) && cells.every((c) => c === first);
+};
 
 /** No series has a value to draw. */
 const isEmpty = (read: ChartRead): boolean => !read.series.some((s) => s.values.points.some((v) => typeof v === "number"));
-/** What an empty chart is told of; null where words stand over it (`told`), which say to a reader why it is empty. */
+/** What an empty chart is told of; null where words stand over it (`told`), or in its data sheet for each figure, which say why it is empty. */
 function nothing(read: ChartRead, book: WorkbookModel | null, told: boolean): Said | null {
-  if (book === null || !holdsNone(read, book)) return { what: "draws nothing", seen: "it draws nothing: no value is stored in it", fix: BOTH, rank: 1 };
+  const held = book === null ? null : heldFor(read, book);
+  if (held === null || held.some((v) => typeof v === "number")) return { what: "draws nothing", seen: "it draws nothing: no value is stored in it", fix: BOTH, rank: 1 };
   const fix = "Write its figures into both (python-pptx: `chart.replace_data`), or take the chart out if they were meant to go";
-  return told ? null : { what: "draws nothing", seen: "it draws nothing: neither it nor its data sheet holds a figure", fix, rank: 1 };
+  return told || saysWhy(held) ? null : { what: "draws nothing", seen: "it draws nothing: neither it nor its data sheet holds a figure", fix, rank: 1 };
 }
 
 /** The share of a chart that words set over it take. */

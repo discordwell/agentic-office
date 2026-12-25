@@ -3,7 +3,7 @@
 // too large, and names printed on bars below zero; and silence of what no reader sees, and of what stood so in the deck as it was.
 import { copyFileSync, readFileSync, writeFileSync } from "node:fs";
 import { afterEach, describe, expect, it } from "vitest";
-import { withChartXml, withPart } from "./testing/chart-xml.ts";
+import { withChartSheet, withChartXml, withPart } from "./testing/chart-xml.ts";
 import { ao, pieceAdded } from "./testing/deck-folder.ts";
 import { footerDeck } from "./testing/decks.ts";
 import { copied, removeCopies, written } from "./testing/files.ts";
@@ -71,6 +71,21 @@ describe("ao check of a deck's chart", () => {
     };
     expect((await said(marked(2.5), old)).filter((l) => l.includes("draws nothing"))).toEqual([]);
     expect((await said(marked(0.4), old)).filter((l) => l.includes("draws nothing"))).toHaveLength(1);
+  });
+
+  it("says nothing of one whose data sheet says the same words in place of every figure", async () => {
+    const old = await nets();
+    const empty = scripted(old, (x) => x.replace(NONE, "<c:val>$1"));
+    const held = (...words: readonly string[]): string => {
+      const file = copied(empty, "Held.pptx");
+      let k = 0;
+      writeFileSync(file, withChartSheet(new Uint8Array(readFileSync(file)), (x) =>
+        x.replace(/<c r="([BC][2-9])"[^>]*>\s*<v>[^<]*<\/v>\s*<\/c>/gu, (_, at: string) => `<c r="${at}" t="inlineStr"><is><t>${words[k++ % words.length] ?? ""}</t></is></c>`)));
+      return file;
+    };
+    expect(await said(held("[Withheld: 14(b)]"), old)).toEqual([]);
+    expect(await said(held("Withheld", "12 nets"), old)).toEqual([expect.stringContaining("neither it nor its data sheet holds a figure")]);
+    expect(await said(held("41"), old)).toEqual([expect.stringContaining("neither it nor its data sheet holds a figure")]);
   });
 
   it("names a series' name whose cell in its data sheet is empty, with the cell to write it into", async () => {

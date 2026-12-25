@@ -7,6 +7,7 @@ import {
   DEFAULT_LIMITS,
   openPackage,
   packageParts,
+  partBytes,
   partXml,
   replaceParts,
   savePackage,
@@ -58,6 +59,17 @@ export function withPart(bytes: Uint8Array, name: string, edit: (xml: string) =>
   const text = edit(xml);
   if (text === xml) throw new Error(`${part} was left as it was`);
   const r = replaceParts(doc, [{ part, text }]);
+  if (!r.ok) throw new Error(`${part} was not replaced: ${r.refusal.reason}`);
+  return savePackage(r.doc);
+}
+
+/** The file with the first sheet of its one chart's data workbook through `edit`, which must change it. */
+export function withChartSheet(bytes: Uint8Array, edit: (xml: string) => string): Uint8Array {
+  const doc = opened(bytes);
+  const part = packageParts(doc).find((p) => /\/embeddings\/[^/]+\.xlsx$/u.test(p.name))?.name;
+  const book = part === undefined ? undefined : partBytes(doc, part);
+  if (part === undefined || book?.ok !== true) throw new Error("the file has no data workbook");
+  const r = replaceParts(doc, [{ part, bytes: withPart(book.bytes, "/xl/worksheets/sheet1.xml", edit) }]);
   if (!r.ok) throw new Error(`${part} was not replaced: ${r.refusal.reason}`);
   return savePackage(r.doc);
 }
