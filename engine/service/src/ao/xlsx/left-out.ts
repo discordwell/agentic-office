@@ -9,6 +9,7 @@ import { columnLetters, formatA1, quoteSheet, type Area } from "@agentic-office/
 import { origin } from "./changed.ts";
 import type { SheetEdit } from "./edits.ts";
 import { labelsTotal } from "./joins-why.ts";
+import { editsBySheet } from "./now-named.ts";
 import { writtenCells } from "./written-cells.ts";
 
 /** Formulas named one by one for a run of rows; past this many the rest are counted. */
@@ -285,7 +286,7 @@ export function rowsLeftOut(
   edits: readonly SheetEdit[],
   named: (sheet: string) => string,
 ): RowsLeftOut[] {
-  const of = (s: SheetModel): SheetEdit[] => edits.filter((e) => "sheet" in e && named(e.sheet) === s.name);
+  const of = editsBySheet(edits, named);
   const own = new Map(
     after.sheets.map((s) => [s.key, new Set(writtenCells(of(s)).map((c) => `${c.row}:${c.col}`))] as const),
   );

@@ -12,6 +12,7 @@ import {
   cutAmong,
   cutLine,
   cutSaid,
+  editsBySheet,
   faintAmong,
   faintLine,
   faintStyled,
@@ -247,6 +248,7 @@ export const stateSaid = (x: StateStands): string =>
 function found({ before, after, made, states }: LeftIn): Found[] {
   const written = made.edits;
   const named = nowNamed(before, after);
+  const of = editsBySheet(written, named);
   const at = (sheet: SheetModel, kind: string, cells: readonly string[], line: string | null, what = ""): Found => ({
     ...{ kind, sheet: String(sheet.key), cells, found: what, line: line ?? undefined },
   });
@@ -273,7 +275,7 @@ function found({ before, after, made, states }: LeftIn): Found[] {
     }),
     ...hashed(before, after).map(({ sheet, col, rows, line }) => at(sheet, "hashes", rows.map((row) => a1({ row, col })), line)),
     ...after.sheets.flatMap((s) =>
-      cutAmong(after, s, writtenCells(ofSheet(written, s, named))).map((c) =>
+      cutAmong(after, s, writtenCells(of(s))).map((c) =>
         at(s, "cut", c.rows.map((row) => a1({ row, col: c.col })), cutLine(c)),
       ),
     ),
@@ -300,9 +302,6 @@ function found({ before, after, made, states }: LeftIn): Found[] {
     ...faintStyled(before, after, written, UNREAD).map((f) => at(f.sheet, "faint", f.cells.map((c) => a1(c.at)), faintLine(f))),
   ];
 }
-
-const ofSheet = (edits: readonly SheetEdit[], s: SheetModel, named: (sheet: string) => string): SheetEdit[] =>
-  edits.filter((e) => "sheet" in e && named(e.sheet) === s.name);
 
 interface Hashed {
   readonly sheet: SheetModel;
