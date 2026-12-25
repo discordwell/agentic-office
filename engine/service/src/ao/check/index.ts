@@ -21,7 +21,7 @@ export { notesLeft } from "./deck-brought.ts";
 export { beforeChanges } from "./word-before.ts";
 export { lostInBooks, type BookDraft, type LostInBook } from "./lost-in-books.ts";
 export { lostInMerge, sharedStart, type Draft, type LostChange } from "./lost-in-merge.ts";
-export { bodyLines, bodyWords, every, pieceWords, slideName, slideWords, type DeckRead } from "./deck-things.ts";
+export { bodyLines, bodyWords, every, pieceWords, slideLines, slideName, slideWords, type DeckRead } from "./deck-things.ts";
 export { slidesNow, TITLE_NUMBER } from "./slide-pairs.ts";
 export { pdfAlone, pdfChange, pdfLetters, pdfRead } from "./pdf.ts";
 export { paintsGround } from "./pdf-boxed.ts";
