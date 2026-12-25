@@ -36,6 +36,7 @@ import { struckCommentFindings } from "./word-struck-comments.ts";
 import { tableFindings } from "./word-tables.ts";
 import { typedPageFindings } from "./word-typed-page.ts";
 import { unseenFindings } from "./word-unseen.ts";
+import { headKeepsTitle } from "./word-head-title.ts";
 import { headsApart } from "./word-running-apart.ts";
 import { wrongDaysInWord } from "./wrong-days.ts";
 
@@ -54,6 +55,7 @@ const FINDERS: readonly Finder<WordLook>[] = [
   markupFindings,
   pictureFindings,
   typedPageFindings,
+  headKeepsTitle,
   numberSizeFindings,
   noteLookFindings,
   lostDois,
