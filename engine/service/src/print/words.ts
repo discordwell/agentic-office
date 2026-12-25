@@ -8,9 +8,9 @@ export type PrintKind = PrintSettings["kind"];
 
 /** The kind of file drawn by its name, or null for one ao does not draw. */
 export function printKind(name: string): PrintKind | null {
-  if (/\.pptx$/iu.test(name)) return "deck";
-  if (/\.xlsx$/iu.test(name)) return "workbook";
-  if (/\.docx$/iu.test(name)) return "word";
+  if (/\.p[po][ts][xm]$/iu.test(name)) return "deck";
+  if (/\.xl[st][xm]$/iu.test(name)) return "workbook";
+  if (/\.do[ct][xm]$/iu.test(name)) return "word";
   return PICTURE.test(name) ? "picture" : null;
 }
 

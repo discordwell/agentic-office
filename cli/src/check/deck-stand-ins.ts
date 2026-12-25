@@ -71,7 +71,7 @@ function anewIn({ was, now }: DeckLook, left: readonly Left[]): readonly Left[] 
 }
 
 export function standIns(look: DeckLook): Finding[] {
-  const all = leftBy(look.now, look.was === null);
+  const all = look.toFill ? [] : leftBy(look.now, look.was === null);
   const left = all.length > MOST_LEFT ? [] : anewIn(look, all);
   const [first] = left;
   if (first === undefined) return [];

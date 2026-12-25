@@ -52,7 +52,7 @@ documents() {
       [ -d "$at" ] || continue
       case $at in / | "${HOME:-/}") deep=1 ;; *) deep=6 ;; esac
       find "$at" -maxdepth $deep \( -name node_modules -o -name .git -o -name .venv -o -name venv -o -name .claude -o -name '*.ao' -o -path '*/word/embeddings' -o -path '*/xl/embeddings' -o -path '*/ppt/embeddings' \) -prune \
-        -o -type f \( -iname '*.docx' -o -iname '*.xlsx' -o -iname '*.xlsm' -o -iname '*.pptx' -o -iname '*.pdf' \) ! -name '~$*' ! -name '.*' "$@" -print
+        -o -type f \( -iname '*.do[ct][xm]' -o -iname '*.xl[st][xm]' -o -iname '*.p[po][ts][xm]' -o -iname '*.pdf' \) ! -name '~$*' ! -name '.*' "$@" -print
     done < "$copies/in"
   ) 2> /dev/null
 }

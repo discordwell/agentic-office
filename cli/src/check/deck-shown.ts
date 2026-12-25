@@ -34,5 +34,5 @@ export async function shownWrong(old: Uint8Array | null, bytes: Uint8Array, env:
   const now = old !== null && Buffer.from(old).equals(bytes) ? "as it was" : readOf(bytes);
   if (typeof now === "string") return [];
   const was = old === null ? null : readOf(old);
-  return findingLines(await foundBy(SHOWN, { was: typeof was === "string" ? null : was, now, bytes: { was: old, now: bytes }, env, limit, laid: () => Promise.resolve(null) }));
+  return findingLines(await foundBy(SHOWN, { was: typeof was === "string" ? null : was, now, bytes: { was: old, now: bytes }, env, limit, toFill: false, laid: () => Promise.resolve(null) }));
 }

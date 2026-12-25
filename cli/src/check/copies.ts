@@ -58,7 +58,7 @@ export const RestSchema: z.ZodType<Rest> = z.strictObject({
 
 /** Whether a PDF is the print of an office file beside it, which is the one looked at. */
 const isPrint = (file: string): boolean =>
-  extname(file).toLowerCase() === ".pdf" && ["docx", "xlsx", "xlsm", "pptx"].some((e) => existsSync(file.replace(/pdf$/iu, e)));
+  extname(file).toLowerCase() === ".pdf" && ["docx", "xlsx", "xlsm", "pptx", "docm", "pptm"].some((e) => existsSync(file.replace(/pdf$/iu, e)));
 /** Whether something else than ao wrote what stands there: ao says itself what its own saves left. */
 const isOthers = (file: string): boolean => !existsSync(`${file}.ao`) && !isPrint(file) && !asClosed(pathsOf(file));
 

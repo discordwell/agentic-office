@@ -27,16 +27,16 @@ done
 # step on the way.
 beside() {
   reply=${input#*\"last_assistant_message\":}
-  case $reply in "$input") return ;; *.docx* | *.xls[xm]* | *.pptx* | *.pdf*) ;; *) return ;; esac
+  case $reply in "$input") return ;; *.do[ct][xm]* | *.xl[st][xm]* | *.p[po][ts][xm]* | *.pdf*) ;; *) return ;; esac
   IFS= read -r here < "$copies/in" || return
   above=${here%/*}
   passing=${TMPDIR:-/tmp}
   since=$(when "$copies/at")
   known=$(documents)
   {
-    case $reply in *[/~]*.docx* | *[/~]*.xls[xm]* | *[/~]*.pptx* | *[/~]*.pdf*) printf '%s\n' "$input" | awk -v key=last_assistant_message -f "${0%/*}/named.awk" ;; esac
+    case $reply in *[/~]*.do[ct][xm]* | *[/~]*.xl[st][xm]* | *[/~]*.p[po][ts][xm]* | *[/~]*.pdf*) printf '%s\n' "$input" | awk -v key=last_assistant_message -f "${0%/*}/named.awk" ;; esac
     case $above in '' | /home | /Users | /tmp | "${HOME%/}") ;; *)
-      find "$above" -maxdepth 2 -type f \( -name '*.docx' -o -name '*.xlsx' -o -name '*.xlsm' -o -name '*.pptx' -o -name '*.pdf' \) -cnewer "$copies/at" ;;
+      find "$above" -maxdepth 2 -type f \( -name '*.do[ct][xm]' -o -name '*.xl[st][xm]' -o -name '*.p[po][ts][xm]' -o -name '*.pdf' \) -cnewer "$copies/at" ;;
     esac
   } 2> /dev/null | while IFS= read -r name; do
     case $name in '~/'*) name=$HOME/${name#??} ;; ../*) name=$above/${name#???} ;; esac
@@ -121,7 +121,7 @@ only=--check
 [ -z "$again" ] || only=--again
 # A large document is checked in a process of its own, which ao starts at once where it is told of one (cli/src/ahead.ts).
 large=$(printf '%s\n' "$changed" | while IFS= read -r file; do
-  case $file in '') continue ;; *.docx) least=+260 ;; *) least=+80 ;; esac
+  case $file in '') continue ;; *.do[ct][xm]) least=+260 ;; *) least=+80 ;; esac
   find "$file" -size $least 2> /dev/null
 done | head -n 1)
 [ -z "$large" ] || export AO_LARGE=yes

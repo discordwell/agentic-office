@@ -30,6 +30,7 @@ export {
   shareAWord,
   telling,
   leftIn,
+  toFillIn,
   MOST_LEFT,
   movedPlaces,
   pairedPlaces,

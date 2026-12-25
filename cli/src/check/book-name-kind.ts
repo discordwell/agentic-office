@@ -11,7 +11,7 @@ interface Kind {
   readonly template: boolean;
 }
 
-/** The kinds that a name may say; of a template's name nothing is said, as a check reads none. */
+/** The kinds that a name may say; the guide tells nothing of a file under a template's name. */
 const OF_NAME: Readonly<Record<string, Kind>> = { ".xlsx": { macros: false, template: false }, ".xlsm": { macros: true, template: false } };
 
 const TYPE = /(?:sheet|template)\.(?:macroEnabled\.)?main\+xml$/u;

@@ -1,6 +1,6 @@
 // A deck as it is now against the deck as it was: what the engine's check finds in the two files, what its slides show
 // that they did not (deck-laid.ts), and what the change left untrue in words.
-import { pairedPlaces, shareAWord, untrueIn, wrongWritten, type FileNames } from "@agentic-office/service/ao";
+import { pairedPlaces, shareAWord, toFillIn, untrueIn, wrongWritten, type FileNames } from "@agentic-office/service/ao";
 import { untrueFindings, cut, deckAlone, deckChange, slidesNow, slideWords, unreadXml, type DeckRead, type Finding } from "@agentic-office/service/ao/check";
 import { isAnother } from "../deck/another-deck.ts";
 import { deckSaid } from "../deck/deck-said.ts";
@@ -15,7 +15,7 @@ import { drawnAlts } from "./deck-drawn-alts.ts";
 import { chartNames } from "./deck-chart-names.ts";
 import { chartTold } from "./deck-chart-told.ts";
 import { deckCharts } from "./deck-charts.ts";
-import { leftToFill } from "./deck-empty-places.ts";
+import { isEmptyPlace, leftToFill } from "./deck-empty-places.ts";
 import { hanging } from "./deck-hanging.ts";
 import { headsUnmarked } from "./deck-heads-unmarked.ts";
 import { deckLaid, type DeckLaid } from "./deck-laid.ts";
@@ -100,12 +100,12 @@ function ownNow(old: Uint8Array, bytes: Uint8Array, found: readonly Finding[]): 
 const FINDERS: readonly Finder<DeckLook>[] = [...SHOWN, narrowLayouts, scaledTwice, flatPlaces, twoMarks, hanging, deckCharts, chartAlts, drawnAlts, chartTold, chartNames, wordsLost, nextTold, slidesLeft, oldPreview, deckMarkup, stretchedPictures, smallStartsInDeck, wrongDaysInDeck, newFoot, footsApart, footKeepsTitle, noTitles, offAnchor, headsUnmarked, ({ was, now }) => labelGone("pptx", was?.doc ?? null, now.doc)];
 
 /** The faults a laid-out deck shows, less the places that it leaves empty as the deck it was, or one that was given, does. */
-function shownFaults(shown: DeckLaid, was: DeckRead | null, env: NodeJS.ProcessEnv): Finding[] {
+function shownFaults(shown: DeckLaid, was: DeckRead | null, toFill: boolean, env: NodeJS.ProcessEnv): Finding[] {
   const given = givenLike("pptx", env).map((path) => () => {
     const read = readOf(bytesOf(path));
     return typeof read === "string" ? null : read;
   });
-  const isMeant = leftToFill(shown, [() => was, ...given]);
+  const isMeant = toFill ? isEmptyPlace : leftToFill(shown, [() => was, ...given]);
   const { drawn: { now }, now: { slides } } = shown;
   const isPoster = now !== null && slides.length === 1 && (now.deck.size.cy > now.deck.size.cx || now.deck.size.cx > HALL);
   const slideAt = now === null ? () => null : slidesOf(now, slides.map((s) => s.anchor));
@@ -129,6 +129,7 @@ export function deckParts(old: Uint8Array | null, bytes: Uint8Array, env: NodeJS
   if (typeof now === "string") return [() => [unread("PowerPoint", now)], () => [], () => [], () => []];
   const read = old === null ? null : readOf(old);
   const was = typeof read === "string" ? null : read;
+  const toFill = names !== undefined && toFillIn(names.now);
   const laid = once(async () => {
     try {
       return await deckLaid(was === null ? null : old, bytes, env);
@@ -141,7 +142,7 @@ export function deckParts(old: Uint8Array | null, bytes: Uint8Array, env: NodeJS
     () => (was === null || old === null ? deckAlone(now) : ownNow(old, bytes, deckChange(was, now, joined))),
     () =>
       foundBy(FINDERS, {
-        ...{ was, now, bytes: { was: old, now: bytes }, env, limit },
+        ...{ was, now, bytes: { was: old, now: bytes }, env, limit, toFill },
         laid: async () => {
           const shown = await laid();
           return shown instanceof DeckUnreadable ? null : shown;
@@ -149,7 +150,7 @@ export function deckParts(old: Uint8Array | null, bytes: Uint8Array, env: NodeJS
       }),
     async () => {
       const shown = await laid();
-      return shown instanceof DeckUnreadable ? [unread("PowerPoint", shown.message)] : shownFaults(shown, was, env);
+      return shown instanceof DeckUnreadable ? [unread("PowerPoint", shown.message)] : shownFaults(shown, was, toFill, env);
     },
     async () => {
       const shown = await laid();

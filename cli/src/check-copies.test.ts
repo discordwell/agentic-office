@@ -100,6 +100,21 @@ describe("a request's documents, held against their copies when its turn ends", 
     expect(existsSync(copies)).toBe(false);
   }, SLOW);
 
+  it("are looked at under the name of a file with macros or of a template too", () => {
+    const [letter, form] = ["Lettings.docm", "Lettings.dotx"].map((n) => join(work, n)) as [string, string];
+    write(letter, FIRST + RENTS + LAST);
+    write(form, FIRST + RENTS + LAST);
+    request();
+    write(letter, FIRST + LAST);
+    write(form, FIRST + LAST);
+    expect(stop().text.split("\n").filter((l) => l.startsWith("Lettings.") || l === TABLE_GONE)).toEqual([
+      "Lettings.docm against the file as it was when this request came:",
+      TABLE_GONE,
+      "Lettings.dotx against the file as it was when this request came:",
+      TABLE_GONE,
+    ]);
+  }, SLOW);
+
   it("are said to be right only in what changed since, where they are held against what the last turn left", async () => {
     const env = { ...envOf(), CLAUDE_CODE_SESSION_ID: "orchard" };
     request();

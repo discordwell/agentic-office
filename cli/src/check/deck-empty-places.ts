@@ -9,6 +9,7 @@ import type { DeckLaid } from "./deck-laid.ts";
 import { once } from "./parts.ts";
 
 const EMPTY = />empty placeholder$/u;
+export const isEmptyPlace = (f: StillFault): boolean => EMPTY.test(f.key);
 /** Places nearer than this, 0.1 in, are one: a program that saves a deck again writes sizes of its own. */
 const NEAR = 91_440;
 
@@ -28,7 +29,7 @@ export function leftToFill({ drawn: { now } }: DeckLaid, olds: readonly (() => D
   );
   const pieces = now?.deck.slides.flatMap((s) => every(s.pieces)) ?? [];
   return (f) => {
-    const place = EMPTY.test(f.key) ? pieces.find((p) => now?.anchorOf(p) === f.key.replace(EMPTY, "")) : undefined;
+    const place = isEmptyPlace(f) ? pieces.find((p) => now?.anchorOf(p) === f.key.replace(EMPTY, "")) : undefined;
     return place !== undefined && kept.some((places) => places().some((p) => isSame(p, place)));
   };
 }

@@ -65,6 +65,8 @@ export interface BookLook extends Look<BookRead> {
 }
 export type PdfLook = Look<PdfRead>;
 export interface DeckLook extends Look<DeckRead> {
+  /** By its name it is one to fill in: a prompt or an empty place in it is what it is for. */
+  readonly toFill: boolean;
   /** The deck laid out and measured, once for all that ask; null where it cannot be. */
   readonly laid: () => Promise<DeckLaid | null>;
 }

@@ -9,7 +9,7 @@
   n = split(text, lines, /[\n"`<>|]/)
   for (i = 1; i <= n; i++) {
     line = lines[i]
-    while (match(line, /\.(docx|xlsx|xlsm|pptx|pdf)/)) {
+    while (match(line, /\.(do[ct][xm]|xl[st][xm]|p[po][ts][xm]|pdf)/)) {
       to = RSTART + RLENGTH - 1
       for (from = 1; from < RSTART; from++) {
         if (substr(line, from, 3) !~ /^(\/[^\/ ]|~\/|\.\.\/)/) continue
