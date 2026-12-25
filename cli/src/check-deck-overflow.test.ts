@@ -93,3 +93,14 @@ it("says of a title whose width alone a script has set that its box has no heigh
   expect(await flat("What the harvest supper costs the parish this autumn, and who gives what towards it")).toEqual([said]);
   expect(await findings([], { ...titleOf("Harvest supper"), box: box(1, 0.5, 6, 1) })).toEqual([]);
 });
+
+it("names words that take a line more than their box holds where a long line of them is a word too long, by more than close-set letters save in so many", async () => {
+  const lines = ["From the first night of frost the ladders stay in the long barn, and the gate is shut", "The pears are pruned by then", "The apples are stored"];
+  const rules = (w: number): GPiece => ({
+    kind: "shape", name: "Rules", geom: "rect", fill: INK, box: box(1, 2, w, 1.35),
+    body: { paras: lines.map((text) => ({ runs: [{ text, size: 24, color: WHITE }] })) },
+  });
+  // The first line takes 10.94 in and the box's margins 0.20 in: 1.4 % too long for the one box, 0.4 % for the other.
+  expect(await findings([rules(10.99)])).toEqual([expect.stringMatching(/^- slide 1, .*"From the first night.*: its words run 0\.35 in past their box\./u)]);
+  expect(await findings([rules(11.1)])).toEqual([]);
+});
