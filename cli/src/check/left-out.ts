@@ -1,12 +1,13 @@
 // A document written anew from a Word file that lay there when the request came: one that has the figures of that file's
 // text, but not those that stand in its footnotes and endnotes alone. Who reads a Word file by a script sees its text
-// and no note of it, and so writes the new one without a word of them.
+// and no note of it, and so writes the new one without a word of them; nor does it see that the pages are numbered.
 import { figuresIn } from "@agentic-office/service/ao";
-import { cut, listed, wordLines, wordRead, type Finding } from "@agentic-office/service/ao/check";
+import { cut, listed, pageLine, unnumbered, wordLines, wordRead, type Finding, type TypedPage } from "@agentic-office/service/ao/check";
 import { DEFAULT_LIMITS, openPackage } from "@agentic-office/service/core";
 import type { Copy } from "./copy-of.ts";
 import { bytesOf, kindOf } from "./kinds.ts";
 import type { Reader } from "./made-from.ts";
+import { once } from "./parts.ts";
 
 /** Word files that are read as what a new document was written from. */
 const SOURCES = 6;
@@ -27,25 +28,40 @@ function figuresOf(lines: readonly string[]): Map<string, string> {
 interface Source {
   readonly body: ReadonlyMap<string, string>;
   readonly notes: readonly string[];
+  readonly page: TypedPage | null;
 }
 function sourceOf(path: string): Source | null {
   const read = openPackage(bytesOf(path), DEFAULT_LIMITS, ["wordprocessing"]);
   if (!read.ok) return null;
   const parts = wordLines.parts(wordRead(read.doc));
   const linesOf = (isNote: boolean): string[] => parts.filter((p) => NOTES.test(p.name) === isNote).flatMap((p) => p.lines.map((l) => l.said));
-  return { body: figuresOf(linesOf(false)), notes: linesOf(true) };
+  return { body: figuresOf(linesOf(false)), notes: linesOf(true), page: pageLine(read.doc) };
+}
+
+/** Whether a Word file of more than a page numbers none of its pages. */
+function isUnnumbered(file: string): boolean {
+  const read = openPackage(bytesOf(file), DEFAULT_LIMITS, ["wordprocessing"]);
+  return read.ok && unnumbered(read.doc);
 }
 
 /** `kept`: the copy of each document that lay there, by its path; `from`: those that `file` is held against, which says what is gone. */
-export async function notesLeftOut(file: string, from: readonly Copy[], kept: ReadonlyMap<string, string>, nameOf: (file: string) => string, reader: Reader): Promise<Finding[]> {
+export async function leftOut(file: string, from: readonly Copy[], kept: ReadonlyMap<string, string>, nameOf: (file: string) => string, reader: Reader): Promise<Finding[]> {
   if (kept.has(file) || kindOf(file) === "workbook") return [];
   const sources = [...kept].filter(([was, path]) => kindOf(was) === "docx" && !from.some((c) => c.path === path)).slice(0, SOURCES);
   const out: Finding[] = [];
+  const isBare = once(() => isUnnumbered(file));
   for (const [was, path] of sources) {
     const source = sourceOf(path);
-    if (source === null || source.notes.length === 0 || source.body.size < FIGURES) continue;
+    const page = kindOf(file) === "docx" ? (source?.page ?? null) : null;
+    if (source === null || (source.notes.length === 0 && page === null) || source.body.size < FIGURES) continue;
     const has = figuresOf((await reader.reads(file)).split("\n"));
     if ([...source.body.keys()].filter((n) => has.has(n)).length < NEARLY_ALL * source.body.size) continue;
+    if (page !== null && !out.some((f) => f.key === "pages not numbered") && isBare())
+      out.push({
+        ...{ key: "pages not numbered", at: "the file", rank: 2 },
+        seen: `its pages bear no number, where those of "${nameOf(was)}", whose figures it has, bear one at the ${page.at === "header" ? "head" : "foot"}${page.words === "" ? "" : `: "${cut(page.words)}"`}`,
+        fix: `Number its pages too, by a PAGE field in its ${page.at}, or say in your reply that they are not numbered`,
+      });
     const lacks = [...figuresOf(source.notes)].filter(([n]) => !source.body.has(n) && !has.has(n));
     if (lacks.length === 0) continue;
     const notes = source.notes.filter((l) => [...figuresOf([l]).keys()].some((n) => lacks.some(([m]) => m === n)));

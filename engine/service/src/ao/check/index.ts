@@ -62,7 +62,7 @@ export { letterForPounds } from "./word-paper.ts";
 export { titleOf, untitled } from "./word-title.ts";
 export { oddPictures, type OddPicture } from "./word-pictures.ts";
 export { wrongLanguage, wrongPassages } from "./word-language.ts";
-export { doubledPage, typedPage } from "./word-typed-page.ts";
+export { doubledPage, pageLine, typedPage, unnumbered, type TypedPage } from "./word-typed-page.ts";
 export { ownPages } from "./word-own-pages.ts";
 export { softHyphenated } from "./word-soft-hyphens.ts";
 export { columnRuns, runEnded, runName, widthsAgain, type ColumnRun } from "./book-column-runs.ts";

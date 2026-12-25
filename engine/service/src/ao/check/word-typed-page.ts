@@ -7,7 +7,7 @@ import { attr, type Named } from "../../core/index.ts";
 import { textContent, TOKEN } from "../../core/xml/index.ts";
 import { fieldsIn, type Field } from "./word-fields.ts";
 import { PAGE, wordsIn } from "./word-contents.ts";
-import { wordRead } from "./word-read.ts";
+import { wordRead, type WordRead } from "./word-read.ts";
 import { over, tokensOf, wordsAt } from "./word-tokens.ts";
 
 const NUMBER = /^(?:.*[|·•–—-]\s*)?((?:page|side|seite|página|pagina|sida|sivu|strona|стр\.?)\s\d{1,3}(?:\s?(?:of|av|af|von|de|di|van|z|\/)\s?\d{1,3})?)$/iu;
@@ -17,12 +17,35 @@ export interface TypedPage {
   readonly at: "header" | "footer";
 }
 
+const endsOf = (r: WordRead): WordRead["view"]["wdoc"]["stories"] => r.view.wdoc.stories.filter((s) => /^(?:hdr|ftr)/u.test(s.scope));
+
+/** The line of a header or a footer that numbers the pages by a field, its words "" where a field of it keeps none in
+ *  the file; null where nothing numbers them. */
+export function pageLine(doc: OpenDocument): TypedPage | null {
+  for (const s of endsOf(wordRead(doc))) {
+    const fields = fieldsIn(s.named);
+    const counts = fields.find((f) => f.name === "PAGE");
+    if (counts === undefined) continue;
+    const at = over(s.named, counts.at, "w:p");
+    const isWhole = fields.every((f) => f.shows !== "" || over(s.named, f.at, "w:p") !== at);
+    return { words: isWhole ? wordsAt(s.named, at) : "", at: s.scope.startsWith("hdr") ? "header" : "footer" };
+  }
+  return null;
+}
+
+/** Whether a file with nothing in its headers and footers that numbers a page takes more than one by its running text
+ *  alone: what stands in tables may be a sheet of labels or a form. */
+export function unnumbered(doc: OpenDocument): boolean {
+  const r = wordRead(doc);
+  return pageLine(doc) === null && typedPage(doc) === null && r.paras.reduce((n, p) => n + (p.cell ? 0 : wordsIn(p)), 0) > PAGE;
+}
+
 /** The page number typed in the header or the footer of a file of more than a page; null for none. */
 export function typedPage(doc: OpenDocument): TypedPage | null {
   const r = wordRead(doc);
-  const ends = r.view.wdoc.stories.filter((s) => /^(?:hdr|ftr)/u.test(s.scope));
+  const ends = endsOf(r);
   // Beside a field that counts, a typed "Page 1" can be the first page's own.
-  if (ends.some((s) => fieldsIn(s.named).some((f) => f.name === "PAGE"))) return null;
+  if (pageLine(doc) !== null) return null;
   const typed = ends.flatMap((s): TypedPage[] => {
     const words = tokensOf(s.named, "w:p").flatMap((p) => NUMBER.exec(wordsAt(s.named, p))?.[1] ?? []);
     return words.map((w) => ({ words: w, at: s.scope.startsWith("hdr") ? "header" : "footer" }));
@@ -54,7 +77,7 @@ function typedBefore(n: Named, f: Field): string {
 
 /** The words before a page number in the header or the footer that end in that same number; null for none. */
 export function doubledPage(doc: OpenDocument): TypedPage | null {
-  for (const s of wordRead(doc).view.wdoc.stories.filter((x) => /^(?:hdr|ftr)/u.test(x.scope)))
+  for (const s of endsOf(wordRead(doc)))
     for (const f of fieldsIn(s.named).filter((x) => x.name === "PAGE" && x.within === "" && x.shows !== "")) {
       const [words, digits] = GLUED.exec(typedBefore(s.named, f)) ?? [];
       if (words !== undefined && digits === f.shows) return { words: words.trim(), at: s.scope.startsWith("hdr") ? "header" : "footer" };
