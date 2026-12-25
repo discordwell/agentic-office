@@ -49,27 +49,35 @@ function placesOn(model: WorkbookModel, sheet: SheetModel, had: ReadonlySet<stri
   return lessTimes(places, cells.map((c) => typed(c) ?? ""));
 }
 
-/** The cells that show a program's own way to write, but those the old file showed so. */
+interface On {
+  readonly sheet: SheetModel;
+  readonly marks: readonly Place[];
+}
+/** The marks of the sheets in one finding. */
+function finding(key: string, all: readonly On[]): Finding[] {
+  const on = all.flatMap(({ sheet, marks }) => (marks.length === 0 ? [] : [{ sheet, cells: [...new Set(marks.map((p) => p.cell.at))] }]));
+  const marks = all.flatMap((s) => s.marks);
+  if (marks.length === 0) return [];
+  const cells = on.reduce((n, s) => n + s.cells.length, 0);
+  const kinds = [...new Set(marks.map((m) => m.kind))];
+  const more = on.slice(NAMED).reduce((n, s) => n + s.cells.length, 0);
+  return [{
+    key,
+    at: `${on.slice(0, NAMED).map((s) => cellsOn(s.sheet.name, s.cells)).join(", ")}${more > 0 ? ` and ${more} more on other sheets` : ""}`,
+    seen: `${cells === 1 ? "a cell shows" : `${cells} cells show`} ${listed(kinds.map((k) => LEFT[k]))}: ${namedMarkup(marks)}`,
+    fix: kinds.map((k) => (k === "midnights" ? DAY : MENDS[k])).join(". "),
+    rank: 1,
+  }];
+}
+
+/** The cells that show a program's own way to write, but those the old file showed so; garbled letters, which nobody can mean, by themselves. */
 export function programWords({ was, now }: BookLook): Finding[] {
   // A "None" of the old file's is a person's answer or a program's by the cells around it.
   const had = new Set((was?.model.sheets ?? []).flatMap((s) => cellsOf(s).map((c) => typed(c)?.trim() ?? "")).filter((t) => t !== NONE));
   if (was?.model.sheets.some((s) => placesOn(was.model, s, had).some((p) => typed(p.cell)?.trim() === NONE)) === true) had.add(NONE);
   // An export whose days all stand so goes on with them.
   const hadDays = once(() => [...had].some((t) => markupOf(t, true).some((m) => m.kind === "midnights")));
-  const on = now.model.sheets.flatMap((sheet) => {
-    const marks = placesOn(now.model, sheet, had).filter((p) => p.kind !== "midnights" || !hadDays());
-    return marks.length === 0 ? [] : [{ sheet, marks, cells: [...new Set(marks.map((p) => p.cell.at))] }];
-  });
-  const marks = on.flatMap((s) => s.marks);
-  if (marks.length === 0) return [];
-  const cells = on.reduce((n, s) => n + s.cells.length, 0);
-  const kinds = [...new Set(marks.map((m) => m.kind))];
-  const more = on.slice(NAMED).reduce((n, s) => n + s.cells.length, 0);
-  return [{
-    key: "program words",
-    at: `${on.slice(0, NAMED).map((s) => cellsOn(s.sheet.name, s.cells)).join(", ")}${more > 0 ? ` and ${more} more on other sheets` : ""}`,
-    seen: `${cells === 1 ? "a cell shows" : `${cells} cells show`} ${listed(kinds.map((k) => LEFT[k]))}: ${namedMarkup(marks)}`,
-    fix: kinds.map((k) => (k === "midnights" ? DAY : MENDS[k])).join(". "),
-    rank: 1,
-  }];
+  const on = now.model.sheets.map((sheet): On => ({ sheet, marks: placesOn(now.model, sheet, had).filter((p) => p.kind !== "midnights" || !hadDays()) }));
+  const only = (isGarbled: boolean): On[] => on.map((s) => ({ ...s, marks: s.marks.filter((m) => (m.kind === "garbled") === isGarbled) }));
+  return [...finding("garbled letters", only(true)), ...finding("program words", only(false))];
 }

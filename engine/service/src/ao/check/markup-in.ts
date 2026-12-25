@@ -2,8 +2,10 @@
 // "Pier A\nPier B" or "Larch &amp; Lowe", the way a program writes a value out for itself, "['Larch', 'Lowe']" or
 // "datetime.date(2026, 1, 5)", the midnight it gives a day that has no time, "2026-01-05 00:00:00", and its word for no
 // value, "nan", in a cell. "None" and "**" beside a figure are a writer's own. So does the mark ao's own text of a Word
-// file starts a line with, "[Title] The year" (word-markup.ts).
-export type MarkupKind = "markdown" | "codes" | "values" | "midnights" | "empty" | "emptied" | "style";
+// file starts a line with, "[Title] The year" (word-markup.ts). And letters that it read in the wrong encoding (garbled.ts).
+import { garbledIn } from "./garbled.ts";
+
+export type MarkupKind = "markdown" | "codes" | "values" | "midnights" | "empty" | "emptied" | "style" | "garbled";
 export interface Markup {
   readonly kind: MarkupKind;
   /** The words that show it. */
@@ -47,7 +49,7 @@ const NO_VALUE = /^(?:[£$€¥]\s?)?(?:nan|NaN)(?:\s?%)?$|^(?:NaT|<NA>|undefine
 /** A path, whose parts begin with a backslash. */
 const PATH = /\p{L}:\\|\\\\/u;
 /** What a text is about that shows such marks on purpose. */
-const ABOUT = /\b(?:markdown|html|xml|json|javascript|python|regex|latex|source code|escape sequences?)\b/iu;
+const ABOUT = /\b(?:markdown|html|xml|json|javascript|python|regex|latex|source code|escape sequences?|utf-?8|unicode|character (?:encodings?|sets?)|mojibake)\b/iu;
 
 const shown = (text: string, all: readonly RegExp[]): string[] => all.flatMap((re) => [...text.matchAll(re)].map((m) => m[0].trim()));
 
@@ -72,5 +74,6 @@ export function markupOf(text: string, cell: boolean): Markup[] {
     ...of("values", shown(text, VALUES)),
     ...of("midnights", shown(text, [MIDNIGHT])),
     ...of("empty", cell && NO_VALUE.test(text) ? [text] : []),
+    ...of("garbled", garbledIn(text)),
   ];
 }

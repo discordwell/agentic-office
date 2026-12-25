@@ -55,6 +55,7 @@ export { countedOn, type Counting } from "./word-counting.ts";
 export { plainNotes } from "./word-note-looks.ts";
 export { bareAnswers } from "./word-bare-answers.ts";
 export { plainContents } from "./word-plain-contents.ts";
+export { garbledIn } from "./garbled.ts";
 export { aboutMarkup, isOwnMark, lessTimes, markupOf, type Markup, type MarkupKind } from "./markup-in.ts";
 export { markupIn } from "./word-markup.ts";
 export { headAgain } from "./word-head-again.ts";

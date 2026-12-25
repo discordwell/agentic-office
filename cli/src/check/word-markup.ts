@@ -13,6 +13,7 @@ export const MENDS: Readonly<Record<MarkupKind, string>> = {
   empty: "Write the value there, or leave the cell empty",
   emptied: "Take them out",
   style: "Give the line that style or look, and take the mark out",
+  garbled: 'Write the letters that were meant, é where "Ã©" stands and ’ where "â€™" does: read the text again in the encoding it was written in (Python: encoding="utf-8", or "cp1252" where "\ufffd" stands)',
 };
 /** What stands in the words where one is left. */
 export const LEFT: Readonly<Record<MarkupKind, string>> = {
@@ -23,6 +24,7 @@ export const LEFT: Readonly<Record<MarkupKind, string>> = {
   empty: "a program's word for no value",
   emptied: "marks for bold words that are gone",
   style: "marks of ao's for a line's style or look",
+  garbled: "letters read in the wrong encoding",
 };
 const seenIn = (kind: MarkupKind, named: string, n: number): string =>
   kind === "empty" ? `${n === 1 ? "a cell shows" : `${n} cells show`} ${named}, ${LEFT[kind]}` : `${LEFT[kind]} stand in the words: ${named}`;
