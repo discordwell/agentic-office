@@ -1,12 +1,14 @@
 // What a script loses as it reads a list, or an old sheet, and writes its values into a workbook: the zeros that a code
 // begins with ("00412" is 412), the day and the month where they are read the other way round, the answers "None" and
-// "NA", which pandas takes for no value, and the point that parts thousands ("1.234" is 1.234). Each is known by the
+// "NA", which pandas takes for no value, the point that parts thousands ("1.234" is 1.234), and a column of numbers with a gap, whose
+// texts are "101.0" then. Each is known by the
 // column of the same heading that the values came from, and shows as nothing wrong in the workbook itself.
 import type { Finding } from "@agentic-office/service/ao/check";
 import { shownText } from "@agentic-office/service/core/regions";
 import { formatKind, type CellModel, type WorkbookModel } from "@agentic-office/service/core/sml";
 import { codeOf } from "./book-columns.ts";
 import { cellsOn, listed } from "./book-places.ts";
+import { figuresAsTexts } from "./book-text-figures.ts";
 import { givenColumns, givenLists, headingKey, tableColumns, written, type GivenColumn, type TableColumn } from "./given-columns.ts";
 import type { BookLook } from "./parts.ts";
 
@@ -116,6 +118,20 @@ function thousandths(model: WorkbookModel, { given, cells, top }: Column): Lost[
   return kindsOf(lost) >= SEVERAL ? lost : [];
 }
 
+const TAILED = /^(\d+)\.0$/u;
+/** The texts of a column that end in the ".0" which pandas gives a list's whole numbers where the column has a gap. */
+function tails(model: WorkbookModel, { given, cells, top }: Column): Lost[] {
+  const all = given.flatMap(({ raws, list }) => raws().map((was) => ({ was, list })));
+  if (all.some(({ was }) => /^\d*\.\d/u.test(was))) return [];
+  const from = new Map(all.flatMap((v) => (/^\d+$/u.test(v.was) ? [[String(Number(v.was)), v] as const] : [])));
+  const lost = cells().flatMap((c, k): Lost[] => {
+    const is = c?.input.kind === "text" && c.formula === null ? c.input.s.trim() : "";
+    const whole = from.get(TAILED.exec(is)?.[1] ?? "");
+    return whole === undefined ? [] : [{ ...whole, row: top + k, is: `"${is}"` }];
+  });
+  return kindsOf(lost) >= SEVERAL ? lost : [];
+}
+
 /** One finding for all the columns that lost the same. */
 function finding<L extends Lost>(key: string, wrong: readonly Wrong<L>[], say: (first: L, n: number, under: string) => Pick<Finding, "seen" | "fix">): Finding[] {
   const lost = wrong.flatMap((w) => w.lost);
@@ -135,7 +151,8 @@ const holds = (model: WorkbookModel, form: RegExp): boolean =>
   model.sheets.some((s) => s.cells.rowNumbers().some((r) => s.cells.row(r).some((c) => c.input.kind === "text" && form.test(c.input.s.trim()))));
 
 /** The values that came to be others as they were read, by the headings that the files they came from share with this workbook. */
-export function lostInReading({ was, now, file, env }: BookLook): Finding[] {
+export function lostInReading(look: BookLook): Finding[] {
+  const { was, now, file, env } = look;
   const lists = givenLists(file, env);
   if (lists.length === 0 && was === null) return [];
   const given = givenColumns(lists, was?.model ?? null);
@@ -149,6 +166,9 @@ export function lostInReading({ was, now, file, env }: BookLook): Finding[] {
       return lost.length === 0 ? [] : [{ column, lost }];
     });
   const empty = wrong(emptied, ANSWER);
+  const tailed = wrong(tails);
+  // Those that stand for figures are named as such (book-text-figures.ts).
+  const figures = new Set<CellModel | null>(tailed.length === 0 ? [] : figuresAsTexts(look).flatMap(({ texts }) => texts.map((t) => t.cell)));
   return [
     ...finding("lost zeros", wrong(lostZeros, CODE), (first, n, under) => ({
       seen: `${n === 1 ? `a value under ${under} lost the zeros it begins` : `${n} values under ${under} lost the zeros they begin`} with: ${said(first)}`,
@@ -161,6 +181,10 @@ export function lostInReading({ was, now, file, env }: BookLook): Finding[] {
     ...finding("answers emptied", empty, (first, n, under) => ({
       seen: `${n === 1 ? `an answer under ${under} is an empty cell` : `${n} answers under ${under} are empty cells`}: ${first.list === null ? (n === 1 ? "it said" : "they said") : `${first.list} says`} ${listed([...new Set(empty.flatMap((w) => w.lost.map((l) => `"${l.was}"`)))])}, which pandas reads as no value at all`,
       fix: "Write the words back (pandas keeps them where a file is read with keep_default_na=False)",
+    })),
+    ...finding("tails", tailed.filter(({ column }) => !column.cells().some((c) => figures.has(c))), (first, n, under) => ({
+      seen: `${n} texts under ${under} end in ".0", which nobody wrote: ${said(first)}`,
+      fix: "Write them without it (pandas reads whole numbers so where the column has an empty cell, but not with dtype=str)",
     })),
     ...finding("thousandths", wrong(thousandths), (first, n, under) => ({
       seen: `${n} numbers under ${under} are a thousandth of what they were: ${said(first)}, where the point parts the thousands`,

@@ -138,17 +138,21 @@ function takenBy(model: WorkbookModel): (sheet: SheetModel, c: CellModel) => boo
   return (sheet, { at }) => ranges.some((r) => r.sheet === sheet.key && at.row >= r.top && at.row <= r.bottom && at.col >= r.left && at.col <= r.right);
 }
 
+interface On {
+  readonly sheet: SheetModel;
+  readonly texts: readonly Named[];
+}
 /** The figures of a workbook that stand as text among figures or in a total's range, all of a new column, or were figures in the old file. */
-export function textFigures({ was, now }: BookLook): Finding[] {
+export function figuresAsTexts({ was, now }: BookLook): On[] {
   const taken = once(() => takenBy(now.model));
   const olds = new Map(was === null ? [] : [...sheetsNow(was.model, now.model)].map(([old, sheet]) => [sheet, old] as const));
   return now.model.sheets.flatMap((sheet) => {
-    const texts = textsOf(now.model, sheet);
-    if (texts.size === 0) return [];
+    const typed = textsOf(now.model, sheet);
+    if (typed.size === 0) return [];
     const block = blocksOf(sheet);
     const old = olds.get(sheet);
     const twin = old === undefined || was === null ? null : oldOf(old, sheet);
-    const found = [...texts.values()].flatMap((col) =>
+    const found = [...typed.values()].flatMap((col) =>
       [...Map.groupBy(col, (t) => `${t.is} ${block(t.cell.at.row).join(":")}`).values()].flatMap((all): Named[] => {
         const rows = block(all[0]?.cell.at.row ?? 0);
         const beside = besides(now.model, sheet, all, rows);
@@ -167,6 +171,8 @@ export function textFigures({ was, now }: BookLook): Finding[] {
         return all.filter((t) => wasOne(t) || ((enough || (isColumn && t.is === "number")) && among.includes(t)) || leftOut(t)).map((t) => ({ ...t, was: wasOne(t), code: code(t) }));
       }),
     );
-    return [...Map.groupBy(found, (t) => t.is)].flatMap(([is, all]) => finding(sheet, is, all));
+    return found.length === 0 ? [] : [{ sheet, texts: found }];
   });
 }
+export const textFigures = (look: BookLook): Finding[] =>
+  figuresAsTexts(look).flatMap(({ sheet, texts }) => [...Map.groupBy(texts, (t) => t.is)].flatMap(([is, all]) => finding(sheet, is, all)));

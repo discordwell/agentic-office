@@ -1,5 +1,6 @@
 // ao check on what a script loses as it reads a list, or an old sheet, into a workbook: the zeros a code begins with,
-// the day and the month in each other's place, the answers "None" and "NA", and the point that parts thousands.
+// the day and the month in each other's place, the answers "None" and "NA", the point that parts thousands, and whole
+// numbers that are "101.0".
 import { writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -115,8 +116,16 @@ it("names numbers that are a thousandth of what a list with points in its thousa
   expect(await findings(beside(book({ Boat: BOATS, Weight: [1234, 950, 12500, 2075, 870], Fee: fee }), list, ";"))).toEqual([]);
 });
 
+it("names whole numbers that are texts with a .0, once, and not where a value was written with a point", async () => {
+  const [now, was] = [["101.0", "87.0", null, "412.0", "101.0"], ["101", "0087", "", "412", "101"]];
+  const line = '- sheet "Moorings", B2 to B3 and B5 to B6: 4 texts under "Berth no" end in ".0", which nobody wrote: "101" in boats.csv is "101.0" here. Write them without it (pandas reads whole numbers so where the column has an empty cell, but not with dtype=str).';
+  expect(await findings(beside(book({ Boat: BOATS, "Berth no": now }), { Boat: BOATS, "Berth no": was }))).toEqual([line]);
+  expect(await findings(beside(book({ Boat: BOATS, Length: now }), { Boat: BOATS, Length: was }))).toEqual([expect.stringContaining("texts that read as numbers")]);
+  expect(await findings(beside(book({ Boat: BOATS, "Berth no": now }), { Boat: BOATS, "Berth no": ["101", "87", "2.5", "412", "101"] }))).toEqual([]);
+});
+
 it("holds every model's turn for what nobody can have meant", () => {
   const sure = (key: string): boolean => isSure({ key: `${key} Moorings/Berth no`, rank: 1 });
-  expect(["lost zeros", "days turned", "thousandths"].every(sure)).toBe(true);
+  expect(["lost zeros", "days turned", "thousandths", "tails"].every(sure)).toBe(true);
   expect(sure("answers emptied")).toBe(false);
 });
