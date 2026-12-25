@@ -2,6 +2,7 @@
 // box until somebody types in it, so the lines left of a split slide stay small on a half-empty one.
 import { afterEach, expect, it } from "vitest";
 import type { GPiece, GSlide } from "@agentic-office/bench/generator/pptx";
+import { editedPart } from "./testing/book-part.ts";
 import { checkLines } from "./testing/check-lines.ts";
 import { removeCopies } from "./testing/files.ts";
 import { contentOf, smallDeck, titleOf } from "./testing/small-deck.ts";
@@ -18,6 +19,8 @@ function slide(title: string, lines: readonly string[], scale: number | null): G
   const shrunk: GPiece = content.kind === "shape" && content.body !== undefined && scale !== null ? { ...content, body: { ...content.body, autofit: "shrink", fontScale: scale } } : content;
   return { layout: "Title and Content", pieces: [titleOf(title), shrunk] };
 }
+const savedBy = (program: string, deck: Uint8Array): Uint8Array =>
+  editedPart(deck, "docProps/app.xml", (xml) => xml.replace(/<Application>[^<]*/u, `<Application>${program}`));
 const [first, second] = [RULES.slice(0, 5), RULES.slice(5, 10)];
 const crowded = smallDeck("Rules", [slide("The rules of the quay", RULES, 62), slide("Who to ask", ["Aske Wrenby, at the office"], null)]);
 
@@ -37,5 +40,12 @@ it("says nothing where the words still need the scale, where the slide stood so,
   expect(await checkLines(smallDeck("Rules", [slide("The rules by day", first, 100)]), crowded)).toEqual([]);
   expect(await checkLines(smallDeck("Rules", [slide("The rules by day", first, 90)]), crowded)).toEqual([]);
   // A scale of the program's own, which the old deck has nowhere.
-  expect(await checkLines(smallDeck("Rules", [slide("The rules by day", first, 71)]), crowded)).toEqual([]);
+  expect(await checkLines(savedBy("LibreOffice/26.2", smallDeck("Rules", [slide("The rules by day", first, 71)])), crowded)).toEqual([]);
+  expect(await checkLines(savedBy("Slide Mill", smallDeck("Rules", [slide("The rules by day", first, 71)])), crowded)).toEqual([]);
+});
+
+it("names a scale that a script wrote for a text that fits without", async () => {
+  expect(await checkLines(smallDeck("Rules", [slide("The rules by day", first, 71)]), crowded)).toEqual([
+    expect.stringMatching(/^- slide 1: the text is drawn at 71 percent, in \d\d(?:\.\d)? pt, and it fits at its full \d\d pt; PowerPoint keeps that scale until somebody types there\. Take fontScale and lnSpcReduction off/u),
+  ]);
 });

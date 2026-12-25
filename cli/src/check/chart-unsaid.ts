@@ -10,7 +10,7 @@ import type { PartName } from "@agentic-office/types";
 import type { ChartFault } from "./chart-faults.ts";
 
 /** A fact of the program that wrote the file, as docProps/app.xml states it; "" where it does not. */
-function stated(doc: OpenDocument, name: "Application" | "AppVersion"): string {
+export function stated(doc: OpenDocument, name: "Application" | "AppVersion"): string {
   const app = partXml(doc, "/docProps/app.xml" as PartName);
   return app?.ok === true ? (new RegExp(`<(?:\\w+:)?${name}>([^<]*)<`, "u").exec(app.xml.text)?.[1] ?? "") : "";
 }
