@@ -23,6 +23,7 @@ import { referenceFindings } from "./word-refs.ts";
 import { withoutFilled, wordHolding } from "./word-things.ts";
 import { unendedFindings } from "./word-unended.ts";
 import { mostGone, unrecorded } from "./word-kept.ts";
+import { lostStops } from "./word-lost-stops.ts";
 import { untrueFindings, goneFrom, goneSaid, type Finding, type Thing } from "./things.ts";
 import { overInWord } from "./written-over.ts";
 
@@ -101,6 +102,7 @@ export function wordChange(old: OpenDocument, doc: OpenDocument, joined = false,
     ...(joined ? [] : bareTables(was, now)),
     ...(joined ? [] : overInWord(was, now)),
     ...unrecorded(was, now),
+    ...lostStops(was, now),
     ...(blank ? [] : mostGone(was, now, pairs)),
   ];
 }
