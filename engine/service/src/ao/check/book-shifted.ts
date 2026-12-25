@@ -75,14 +75,14 @@ function pushed(x: Sheets, on: SheetModel): boolean {
   return [...now].every(([c, is]) => is - c === (c < first ? 0 : by));
 }
 
-interface Stands {
+export interface Stands {
   readonly at: Area;
   /** What moved. */
   readonly moved: "rows" | "columns" | "rows and columns";
 }
 
 /** Where the filled cells an old range read stand now, when the same range no longer holds them alone; null when it does. */
-function movedOut(x: Sheets, on: SheetModel, r: Area, totals = true): Stands | null {
+export function movedOut(x: Sheets, on: SheetModel, r: Area, totals = true): Stands | null {
   const [rows, across] = [x.rows(on), pushed(x, on)];
   // In a list that was sorted a rule or a range goes with its place, and one cell that a formula reads with its row.
   const moved = rows.moved && (!rows.resorted || (totals && r.top === r.bottom));
