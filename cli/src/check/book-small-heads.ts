@@ -16,10 +16,10 @@ const TEXTS = [
   ["evenHeader", "evenHeader"],
   ["evenFooter", "evenFooter"],
 ] as const;
-const SIDES = { L: "left", C: "center", R: "right" } as const;
+export const SIDES = { L: "left", C: "center", R: "right" } as const;
 type Side = keyof typeof SIDES;
 
-interface Words {
+export interface Words {
   readonly side: Side;
   readonly text: string;
   /** In points; null for the sheet's own size, which no code sets. */
@@ -27,7 +27,7 @@ interface Words {
 }
 
 /** The words of each third of a header with their size, a run for each size. */
-function wordsIn(header: string): Words[] {
+export function wordsIn(header: string): Words[] {
   const out: Words[] = [];
   let [side, size]: [Side, number | null] = ["C", null];
   for (const m of header.matchAll(/&([LCR])|&"[^"]*"|&K(?:[0-9A-F]{6}|\d{2}[+-]\d{3})|&(\d{1,3})|&&|&.|[^&]+/giu)) {

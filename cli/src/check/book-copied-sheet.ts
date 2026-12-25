@@ -69,6 +69,8 @@ function copiesIn(was: BookRead | null, now: BookRead): Copied[] {
 }
 
 const COPIED = "copied sheet";
+/** What is a fault of a copy though the sheet it was made of has it not: said of the workbook as it is. */
+const OF_COPIES = new RegExp(`^(?:${COPIED}|unmarked sheets) `, "u");
 const isOn = (f: Finding, name: string): boolean => f.at.includes(`"${name}"`) || f.at.includes(`${name}!`) || f.at.includes(`'${name.replaceAll("'", "''")}'!`);
 
 /** What kind of fault a finding tells of; its key goes on with the cells, which are fewer once the source's are off it. */
@@ -81,12 +83,12 @@ const kindOf = (f: Finding): string => f.key.split(" ", 1).join("");
 export async function sinceCopied(was: BookRead | null, now: BookRead, find: (was: BookRead | null) => Promise<Finding[]>): Promise<Finding[]> {
   const found = await find(was);
   const copies = was === null ? [] : copiesIn(was, now);
-  const onCopy = (f: Finding): boolean => !f.key.startsWith(COPIED) && copies.some((c) => isOn(f, c.sheet.name));
+  const onCopy = (f: Finding): boolean => !OF_COPIES.test(f.key) && copies.some((c) => isOn(f, c.sheet.name));
   if (was === null || !found.some(onCopy)) return found;
   const sheets = [...was.model.sheets, ...copies.map((c): SheetModel => ({ ...c.was, name: c.sheet.name, key: c.sheet.key }))];
   const again = await find({ ...was, model: { ...was.model, sheets } });
   const kinds = new Set(found.filter(onCopy).map(kindOf));
-  return [...found.filter((f) => f.key.startsWith(COPIED)), ...again.filter((f) => !onCopy(f) || kinds.has(kindOf(f)))];
+  return [...found.filter((f) => OF_COPIES.test(f.key)), ...again.filter((f) => !OF_COPIES.test(f.key) && (!onCopy(f) || kinds.has(kindOf(f))))];
 }
 
 export function copiedSheets({ was, now }: BookLook): Finding[] {
