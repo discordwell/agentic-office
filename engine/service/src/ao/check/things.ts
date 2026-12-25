@@ -26,6 +26,7 @@ export type ThingKind =
   | "tracked change"
   | "comment"
   | "note"
+  | "sentence"
   | "speaker notes"
   | "form field"
   | "control"
@@ -98,6 +99,7 @@ export const KINDS: Readonly<Record<ThingKind, Kind>> = {
   "tracked change": kind("the tracked change", "tracked changes", 1),
   comment: kind("the comment", "comments", 1),
   note: kind("the note", "notes", 1),
+  sentence: kind("the sentence", "sentences", 1),
   "speaker notes": kind("the speaker notes", "slides' speaker notes", 1, true),
   "form field": kind("the form field", "form fields", 1),
   control: kind("the form control", "form controls", 1),

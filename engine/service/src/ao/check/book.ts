@@ -11,6 +11,7 @@ import { blankFindings } from "./book-blanks.ts";
 import { editsOf } from "./book-edits.ts";
 import { colsNow, rowsNow, type LineMap, type RowMap } from "./book-rows.ts";
 import { leftInBook } from "./book-left-behind.ts";
+import { lostSentences } from "./book-lost-sentences.ts";
 import { lostSheets } from "./book-lost-sheets.ts";
 import { missedIn } from "./book-misses.ts";
 import { refused, refusedIn } from "./book-refused.ts";
@@ -31,19 +32,22 @@ const oneSpaced = (t: string): string => t.replace(/\s+/gu, " ").trim();
 
 /**
  * The sheets of the old workbook that are none of the new one's, each one line for all it held; and of one made into a
- * sheet that is new there, the notes and comments whose words stand nowhere now, in a cell or a note.
+ * sheet that is new there, the notes, comments and sentences whose words stand nowhere now, in a cell or a note.
  */
 function sheetsGone(was: BookRead, now: BookRead, still: ReadonlyMap<SheetModel, SheetModel>): Thing[] {
   const stayed = new Set(still.values());
   const fresh = now.model.sheets.filter((x) => !stayed.has(x));
   const away = was.model.sheets.filter((s) => !still.has(s) && s.used !== null);
   const recast = away.filter((s) => fresh.some((x) => recastIn(s, x)));
-  const homes = new Map(recast.filter((s) => s.notes.length > 0).map((s) => [`sheet "${s.name}"`, `sheet "${s.name}" as it was`]));
-  const lost = homes.size === 0 ? [] : goneFrom(bookHolding(was), bookHolding(now), { cutToo: true, notesByWords: true }).filter((t) => isNote(t) && homes.has(t.home));
-  const cells = lost.length === 0 ? [] : now.model.sheets.flatMap((s) => s.cells.rowNumbers().flatMap((r) => s.cells.row(r).map((c) => oneSpaced(textOf(c)))));
+  const homes = new Map(recast.map((s) => [`sheet "${s.name}"`, `sheet "${s.name}" as it was`]));
+  const lost = recast.every((s) => s.notes.length === 0) ? [] : goneFrom(bookHolding(was), bookHolding(now), { cutToo: true, notesByWords: true }).filter((t) => isNote(t) && homes.has(t.home));
+  const inCells = (): string[] => now.model.sheets.flatMap((s) => s.cells.rowNumbers().flatMap((r) => s.cells.row(r).map((c) => oneSpaced(textOf(c)))));
+  const cells = lost.length === 0 ? [] : inCells();
+  const texts = (): string[] => [...inCells(), ...now.model.sheets.flatMap((s) => s.notes.map((n) => n.text))];
   return [
     ...away.filter((s) => !recast.includes(s)).map((s): Thing => ({ kind: "sheet", home: "the workbook", same: s.name, words: s.name, place: "", beside: [] })),
     ...lost.filter((t) => !cells.some((c) => c.includes(oneSpaced(t.words)))).map((t) => ({ ...t, home: homes.get(t.home) ?? t.home })),
+    ...recast.flatMap((s) => lostSentences(s, homes.get(`sheet "${s.name}"`) ?? s.name, texts)),
   ];
 }
 

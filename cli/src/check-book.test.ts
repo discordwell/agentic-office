@@ -94,6 +94,13 @@ describe("ao check on a workbook against the workbook as it was", () => {
     kept.notes.push({ ref: "B4", author: "Potter", text: "The porch pays in May" });
     kept.put(6, 5, { v: "Glazed twice" });
     expect((await findings(book(kept, rates), book(log, rates))).filter((l) => l.includes("gone"))).toEqual(['- sheet "Kiln log" as it was: the note "Two of them cracked" at B2 is gone.']);
+    // So is a sentence in a row of its own, and no title.
+    log.line(9, 1, [{ v: "The firings of the spring as the potter wrote them down" }]);
+    log.line(10, 1, [{ v: "The key of the shed hangs behind the door of the office." }]);
+    const both = '- sheet "Kiln log" as it was: the note "Two of them cracked" at B2 and the sentence "The key of the shed hangs behind the door of th…" at A10 are gone.';
+    expect((await findings(book(kept, rates), book(log, rates))).filter((l) => l.includes("gone"))).toEqual([both]);
+    kept.line(9, 1, [{ v: "The shed key hangs behind the door of the office." }]);
+    expect((await findings(book(kept, rates), book(log, rates))).filter((l) => l.includes("sentence"))).toEqual([]);
   });
 
   it("names formulas that are typed numbers now", async () => {
