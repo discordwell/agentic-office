@@ -16,7 +16,7 @@ export interface Drawn {
   readonly words?: string;
   /** Whole as measured, by less than Word may need. */
   readonly hair?: true;
-  /** Of level words cut off: the points they need, on how many lines, and those they have. */
+  /** Of level words cut off: the points they need, on how many lines, and those they have in how many of a table's rows, 0 for a box or a frame. */
   readonly level?: { readonly pt: number; readonly lines: number; readonly high: number; readonly rows: number };
 }
 

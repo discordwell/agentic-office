@@ -71,7 +71,7 @@ function heldSaid(
   upright: boolean,
   box: string,
   cut: (pt: string) => string,
-): Pick<Drawn, "text" | "hair"> | null {
+): Pick<Drawn, "text" | "hair" | "level"> | null {
   if (upright) {
     const u = uprightRoom(held);
     if (u === null) return null;
@@ -84,7 +84,7 @@ function heldSaid(
   if (tight === null) return null;
   return tight.k === "hair"
     ? { hair: true, text: `its words fit by a hair, and Word may cut their last line: ${linesSaid(tight.lines)}, ${pts(tight.pt)} pt, in ${box}, and ${SOONER}; make it higher, or its words smaller` }
-    : { text: cut(pts(tight.pt)) };
+    : { text: cut(pts(tight.pt)), level: { pt: tight.pt, lines: tight.lines, high: held.height, rows: 0 } };
 }
 
 const held = (wdoc: WDoc, blocks: readonly WBlock[], width: number, height: number): Held => ({

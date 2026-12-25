@@ -3,6 +3,7 @@
 import { afterEach, expect, it } from "vitest";
 import { runAo } from "./cli.ts";
 import { removeCopies } from "./testing/files.ts";
+import { boxRun } from "./testing/text-boxes.ts";
 import { wordFile } from "./testing/word.ts";
 
 afterEach(removeCopies);
@@ -31,4 +32,11 @@ it("says nothing where the rows grow, where blank alone runs below, or where the
   expect(await linesOf(room(LONG, "atLeast"), room(WATCH, "atLeast"))).toEqual([]);
   expect(await linesOf(room([...WATCH, "", "", "", ""]), room(WATCH))).toEqual([]);
   expect(await linesOf(room(LONG.map((l) => l.replace("lamp", "torch"))), room(LONG))).toEqual([]);
+});
+
+it("names the words of a text box of a set size that no longer fit in it, and not those of one that grows with them", async () => {
+  // 0.98 in high, less 0.1 in of margins: 63.7 pt.
+  const rules = (size: number, fit = ""): string => wordFile("Rules.docx", `<w:p>${boxRun(["Gates are shut at dusk.", "Dogs stay on the lead.", "Fires are lit in the pit alone."].map((t) => para(t).replace(/w:val="15"/u, `w:val="${size}"`)).join("")).replace("<a:spAutoFit/>", fit)}</w:p>`);
+  expect(await linesOf(rules(44), rules(24))).toEqual([expect.stringMatching(/^- the text box "Gates are shut at dusk\. Dogs stay on the lead\.…": it needs [\d.]+ pt for its 3 lines, and it is [\d.]+ pt high inside: Word cuts off what runs below\. Make its words smaller or fewer, or make the box higher\.$/u)]);
+  expect(await linesOf(rules(44, "<a:spAutoFit/>"), rules(24, "<a:spAutoFit/>"))).toEqual([]);
 });

@@ -1,6 +1,6 @@
-// The words of a table's cell that its rows cut off, each being exactly so high: Word draws such a row at its height
-// and nothing of what runs below, while the file and its text have them whole. Reckoned from the file alone, as a save
-// reckons it (core/drawn), and said only where letters go and not the blank under them.
+// The words of a table's cell that its rows cut off, each being exactly so high, and those of a text box of a set size:
+// Word draws both at their height and nothing of what runs below, while the file and its text have them whole. Reckoned
+// from the file alone, as a save reckons it (core/drawn), and said only where letters go and not the blank under them.
 import { randomBytes } from "node:crypto";
 import type { OpenDocument } from "@agentic-office/contracts";
 import { cut, some, type Finding } from "@agentic-office/service/ao/check";
@@ -33,22 +33,32 @@ function cutCells(doc: OpenDocument | null): CutCell[] {
 
 const pt = (n: number): string => `${Math.round(n * 10) / 10} pt`;
 
+const high = ({ rows, high: h }: CutCell): string => (rows === 0 ? `it is ${pt(h)} high inside` : `${rows === 1 ? "its row is" : `its ${rows} merged rows together are`} exactly ${pt(h)} high`);
+
+function saidOf(what: string, found: readonly CutCell[], grow: string): Finding[] {
+  const [first] = found;
+  if (first === undefined) return [];
+  const one = found.length === 1;
+  return [
+    {
+      key: `cut rows ${found.map(start).join("|")}`,
+      at: `the ${what}${one ? "" : what.endsWith("x") ? "es" : "s"} ${some(found.map((c) => `"${cut(c.words.replaceAll("\n", " "), 48)}"`))}`,
+      seen: `${one ? "it needs" : "the first needs"} ${pt(first.needs)} for its ${first.lines === 1 ? "line" : `${first.lines} lines`}, and ${high(first)}: Word cuts off what runs below`,
+      fix: `Make ${one ? "its words" : "their words"} smaller or fewer, or ${grow}`,
+      rank: 1,
+    },
+  ];
+}
+
 export function cutRowFindings({ was, now }: WordLook): Finding[] {
   const all = cutCells(now);
   if (all.length === 0) return [];
   const had = cutCells(was);
   const found = all.filter((c) => !had.some((o) => start(o) === start(c) && lost(o) > lost(c) - 1));
-  const [first] = found;
-  if (first === undefined) return [];
-  const one = found.length === 1;
-  const rows = first.rows === 1 ? "its row is" : `its ${first.rows} merged rows together are`;
+  const [boxes, cells] = [found.filter((c) => c.rows === 0), found.filter((c) => c.rows > 0)];
   return [
-    {
-      key: `cut rows ${found.map(start).join("|")}`,
-      at: `the table ${one ? "cell" : "cells"} ${some(found.map((c) => `"${cut(c.words.replaceAll("\n", " "), 48)}"`))}`,
-      seen: `${one ? "it needs" : "the first needs"} ${pt(first.needs)} for its ${first.lines === 1 ? "line" : `${first.lines} lines`}, and ${rows} exactly ${pt(first.high)} high: Word cuts off what runs below`,
-      fix: `Make ${one ? "its words" : "their words"} smaller or fewer, or let the ${one && first.rows === 1 ? "row" : "rows"} grow (w:hRule="atLeast" in w:trHeight)`,
-      rank: 1,
-    },
+    ...saidOf("table cell", cells, `let the ${cells.length === 1 && cells[0]?.rows === 1 ? "row" : "rows"} grow (w:hRule="atLeast" in w:trHeight)`),
+    // By itself a box may be as its author left it: its words show how much of them is meant to be seen.
+    ...(was === null ? [] : saidOf("text box", boxes, "make the box higher")),
   ];
 }
