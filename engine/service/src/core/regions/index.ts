@@ -28,6 +28,7 @@ export {
   PADDING,
   showsHashes,
   standInOf,
+  textNeed,
   widthFor,
   type NarrowColumn,
   type Cut,

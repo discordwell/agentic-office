@@ -48,3 +48,15 @@ it("says nothing of a time of its own, of a column in several forms, or of days 
 it("still names a column too narrow for days in its own form", async () => {
   expect(await findings(book([...FIVE, day(46_475)], 6), book(FIVE, 12))).toEqual([expect.stringMatching(/show ###, not their values\. Width \d+ shows them/u)]);
 });
+
+it("names a column whose days all show a midnight, with the width a day needs, and none that tells a time or stood so", async () => {
+  const own = [0, 7, 14].map((k) => day(46_440 + k, PROGRAM));
+  const alone = async (now: string): Promise<string[]> => (await runAo(["check", now], { PATH: "" })).text.split("\n").filter((l) => l.startsWith("- "));
+  const said = '- sheet "Outings", A2 to A4: days that each show the midnight a program puts behind it, "2027-02-22 0:00:00". Give them a day\'s number format, `yyyy-mm-dd` or the one of the workbook\'s other dates';
+  expect(await alone(book(own, 24))).toEqual([`${said}.`]);
+  // Where the column is too narrow the days show ###, which the same line mends.
+  expect(await alone(book(own, 9))).toEqual([`${said}, and column A a width of 11.`]);
+  expect(await alone(book([...own, day(46_461.5, PROGRAM)], 24))).toEqual([]);
+  expect(await alone(book(own.map((d) => ({ ...d, s: { numFmt: "yyyy-mm-dd" } })), 24))).toEqual([]);
+  expect(await findings(book([...own, day(46_461, PROGRAM)], 24), book(own, 24))).toEqual([]);
+});
