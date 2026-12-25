@@ -42,7 +42,8 @@ const VALUES = [
 ];
 const MIDNIGHT = /(?<![\d-])\d{4}-\d{2}-\d{2}[ T]00:00:00(?:\.0+)?(?![\d:])/gu;
 const OTHER_TIME = /(?<![\d-])\d{4}-\d{2}-\d{2}[ T](?!00:00:00)\d{2}:\d{2}:\d{2}/u;
-const NO_VALUE = /^(?:nan|NaN|NaT|undefined|null)$/u;
+/** A number that is none as a script puts it out, "£nan" too, and a heading that pandas gives a column without one. */
+const NO_VALUE = /^(?:[£$€¥]\s?)?(?:nan|NaN)(?:\s?%)?$|^(?:NaT|<NA>|undefined|null|Unnamed: \d+)$/u;
 /** A path, whose parts begin with a backslash. */
 const PATH = /\p{L}:\\|\\\\/u;
 /** What a text is about that shows such marks on purpose. */
