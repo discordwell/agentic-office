@@ -1,4 +1,5 @@
-// ao check on a total whose range holds the total of some of its own rows, which adds their figures twice.
+// ao check on a total whose range holds the total of some of its own rows, which adds their figures twice, and on an
+// average, a middle, a largest value or a count that takes a total for one figure more.
 import { afterEach, expect, it } from "vitest";
 import { XSheet, type XCell } from "@agentic-office/bench/generator/xlsx";
 import { runAo } from "./cli.ts";
@@ -34,4 +35,13 @@ it("says nothing where the subtotals leave each other out, the rows are added up
   expect(await check(jars("SUM(#2:#3)", "SUM(#4:#5)"))).toEqual([]);
   expect(await check(jars("SUM(#2:#3)", "SUM(#2:#5)/2"))).toEqual([]);
   expect(await check(jars("SUM(#2:#3)", "SUM(#2:#5)"), jars("SUM(#2:#3)", "SUM(#2:#5)"))).toEqual([]);
+});
+
+it("names an average, a largest value and a count that take the total under a list for one of its figures", async () => {
+  const run = async (f: string): Promise<string[]> => (await runAo(["check", jars("SUM(#2:#3)", f)], { PATH: "" })).text.split("\n").filter((l) => l.startsWith("- "));
+  const said = (f: string): string => `- sheet "Jars", B6 to C6: \`=${f}(B2:B4)\` takes B4 for one of the figures, which is the sum of B2:B3. Leave the total out of its range.`;
+  for (const f of ["AVERAGE", "MAX", "COUNT"]) expect(await run(`${f}(#2:#4)`)).toEqual([said(f)]);
+  // The smallest is another figure, and one over the rows alone is right.
+  expect(await run("MIN(#2:#4)")).toEqual([]);
+  expect(await run("AVERAGE(#2:#3)")).toEqual([]);
 });
