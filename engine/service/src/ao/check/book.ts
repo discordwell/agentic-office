@@ -20,6 +20,7 @@ import { refusedLists } from "./book-refused-lists.ts";
 import { settingsLeft } from "./book-settings.ts";
 import { leftMarks } from "./book-left-marks.ts";
 import { picturesLeft } from "./book-left-pictures.ts";
+import { stalePivots } from "./book-stale-pivots.ts";
 import { shiftedIn, stuckFormulas, type Sheets } from "./book-shifted.ts";
 import { rebuiltFindings } from "./book-rebuilt.ts";
 import { recastIn } from "./book-recast.ts";
@@ -171,7 +172,7 @@ export function bookChange(was: BookRead, now: BookRead, joined = false): BookCh
       ...opensFindings(was, now),
       ...lostSheets(was.model, now.model, still),
       ...shiftedIn(x, reader(was.model)),
-      ...(joined ? [] : [...leftMarks(x, now.model), ...picturesLeft(x, was, now)]),
+      ...(joined ? [] : [...leftMarks(x, now.model), ...picturesLeft(x, was, now), ...stalePivots(x, was, now)]),
       ...settingsLeft(x),
       ...gone(was, now, x, joined),
       // One of several documents gives the joined one its look.
