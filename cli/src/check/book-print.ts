@@ -18,9 +18,9 @@ import { columnLetters, formatA1 } from "@agentic-office/types";
 import { cureOf, cutIn, type Cure } from "./book-cure.ts";
 import { across, both, facesKnown, isPicture, laid, type Laid } from "./book-laid.ts";
 import { listed } from "./book-places.ts";
-import { brimful, pastEdge } from "./book-past-edge.ts";
+import { narrower, pastEdge } from "./book-past-edge.ts";
 import { rowNamesFinding } from "./book-row-names.ts";
-import { runFinding, runsSmall, runsWide, SMALL, wrapWithin } from "./book-runs.ts";
+import { runFinding, runsSmall, runsWide, SMALL } from "./book-runs.ts";
 import type { BookLook } from "./parts.ts";
 
 const ROWS = 1000;
@@ -105,20 +105,13 @@ const moreAcross = (l: Laid, was: Laid): boolean => (["mac", "office"] as const)
 /** Whether it does for its values. */
 const widened = (l: Laid, was: Laid): boolean => moreAcross(l, was) && (["mac", "office"] as const).every((p) => l[p].bare.wide > was[p].bare.wide);
 
-/** What mends a column past the paper's edge, with the lines wrapped first that the column itself does not hold. */
-function wrappedToo(l: Laid, edge: string | null, cure: Cure | null): Cure | null {
-  const cells = edge === null ? [] : brimful(l);
-  if (cure === null || cells.length === 0) return cure;
-  return { ...cure, first: (of) => [`${of === null ? "" : `in ${of} `}${wrapWithin(l.model, l.sheet, cells, cells[0]?.col ?? 1)}`, ...cure.first(of)] };
-}
-
 function pageOf(l: Laid, was: Laid | null): Page | null {
   const { model, sheet } = l;
   const wider = was !== null && widened(l, was);
   const byText = textAlone(l) && both(l, (e) => cutIn(e).length === 0);
   const edge = pastEdge(l);
   const before = was !== null && (parts(was) || pastEdge(was) !== null);
-  const cure = (edge === null && (!parts(l) || byText)) || (before && !wider) || sheet.print.titleCols !== null ? null : wrappedToo(l, edge, cureOf(model, sheet));
+  const cure = (edge === null && (!parts(l) || byText)) || (before && !wider) || sheet.print.titleCols !== null ? null : edge !== null ? narrower(l, edge) : cureOf(model, sheet);
   const [columns, cut] = [columnsPast(l), cutsOf(l)];
   const wide = both(l, (e) => e.across.length > 1);
   const parted = cure === null || (columns === null && cut.length === 0 && edge === null) ? null : { pages: wide ? pagesOf(l, wider && was !== null && parts(was) ? was : null) : null, columns, orTexts: l.office.bare.wide === 1, fits: l.windows.across.length === 1, cut, edge, cure };
@@ -139,10 +132,10 @@ function setUp(pages: readonly Page[]): string {
     parted === null
       ? `to repeat row ${heading} on each page`
       : `to one page${parted.cure.whole ? "" : " wide"}${parted.cure.turned ? ", landscape" : ""}${heading === null ? "" : `, row ${heading} repeated on each page`}`;
-  const sets = [...Map.groupBy(pages, how)];
-  const set = sets.map(([to, on]) => `${one ? "it" : sets.length === 1 ? "each" : named(on)} ${to}`);
+  const sets = [...Map.groupBy(pages.filter((p) => p.parted?.cure.asIs !== true), how)];
+  const set = sets.map(([to, on]) => `${one ? "it" : on.length === pages.length ? "each" : named(on)} ${to}`);
   const first = pages.flatMap((p) => p.parted?.cure.first(one ? null : `"${p.name}"`) ?? []);
-  const cures = pages.flatMap((p) => p.parted?.cure ?? []);
+  const cures = pages.flatMap((p) => (p.parted === null || p.parted.cure.asIs === true ? [] : [p.parted.cure]));
   const rows = [...new Set(pages.flatMap((p) => p.heading ?? []))];
   const some = (which: readonly unknown[], word: string): string => (which.length === cures.length ? "" : `for ${word} `);
   const [turned, tall, whole] = [cures.filter((c) => c.turned), cures.filter((c) => !c.whole), cures.filter((c) => c.whole)];
@@ -156,8 +149,8 @@ function setUp(pages: readonly Page[]): string {
     ...(turned.length === 0 ? [] : [`${some(turned, "landscape")}page_setup.orientation = "landscape"`]),
     ...(rows.length === 0 ? [] : [`print_title_rows = ${rows.map((r) => `"${r}:${r}"`).join(" or ")}`]),
   ];
-  const said = [...first, `set ${set.join("; ")}`].map((x) => `${x.charAt(0).toUpperCase()}${x.slice(1)}`).join(". ");
-  return `${said} (openpyxl: ${words.join(", ")})`;
+  const said = [...first, ...(set.length === 0 ? [] : [`set ${set.join("; ")}`])].map((x) => `${x.charAt(0).toUpperCase()}${x.slice(1)}`).join(". ");
+  return words.length === 0 ? said : `${said} (openpyxl: ${words.join(", ")})`;
 }
 
 /** What the pages of one sheet part: "it prints 2 pages across, with column G on a page of its own and its chart cut by a page's end". */

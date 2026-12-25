@@ -205,6 +205,9 @@ function pageOf(sheet: SheetModel): { readonly paper: string; readonly w: number
   return { paper: paper.name, w: w - (m.left + m.right) * 72, h: h - (m.top + m.bottom) * 72 };
 }
 
+/** The points between a sheet's margins, by the size of its cells. */
+export const toMargin = (sheet: SheetModel): number => (pageOf(sheet).w * 100) / (sheet.paper.scale ?? 100);
+
 /** The points from a sheet's left margin to its paper's right edge, by the size of its cells: what stands past them is on no paper. */
 export function toPaperEdge(sheet: SheetModel): number {
   const { w } = pageOf(sheet);

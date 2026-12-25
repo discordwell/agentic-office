@@ -20,6 +20,8 @@ export interface Cure {
   readonly sheet: SheetModel;
   readonly turned: boolean;
   readonly whole: boolean;
+  /** Whether the page's set-up stays as it is, and what is changed first is all. */
+  readonly asIs?: true;
   /** How the sheet prints as it is. */
   readonly from: SheetModel["print"];
   /** What to do before the set-up, with `of` after the things it names: "its", or whose they are. */

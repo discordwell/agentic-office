@@ -1,12 +1,12 @@
 // A sheet that prints one column alone, notes as a rule, which is wider than its paper: no page takes up the rest of a
 // column, so what a line holds past the paper's edge is printed nowhere. Told where the narrowest of the three programs'
 // columns (book-laid.ts) and a text in it both pass the edge itself, its margin not counted.
-import { columnPoints, NARROW_DIGIT_PX, textPoints, toPaperEdge } from "@agentic-office/service/core/printing";
-import { columnLetters, type CellAt } from "@agentic-office/types";
+import { columnPoints, DIGIT_PX, NARROW_DIGIT_PX, textPoints, toMargin, toPaperEdge } from "@agentic-office/service/core/printing";
+import { columnLetters } from "@agentic-office/types";
+import type { Cure } from "./book-cure.ts";
 import { both, type Laid } from "./book-laid.ts";
 
-/** The share of its column that a line may take before a program that draws the letters wider cuts its end off. */
-const BRIM = 0.93;
+const PT_PER_PX = 0.75;
 
 /** The letter of the one column that a sheet prints, where it and a line in it pass the paper's edge; null otherwise. */
 export function pastEdge(l: Laid): string | null {
@@ -22,13 +22,15 @@ export function pastEdge(l: Laid): string | null {
   return long ? columnLetters(page.first) : null;
 }
 
-/** The cells of that one column with a line that all but fills it and does not wrap: no set-up of the page shows its end everywhere. */
-export function brimful({ model, sheet, mac }: Laid): readonly CellAt[] {
-  const col = mac.across[0]?.first ?? 1;
-  const most = columnPoints(sheet, col, NARROW_DIGIT_PX) * BRIM;
-  return sheet.cells.rowNumbers().flatMap((r) => {
-    const c = sheet.cells.get(r, col);
-    const held = c?.input.kind !== "text" || model.styles.classOf(c.xf)?.align.wrap === true;
-    return !held && c.input.s.split("\n").some((line) => textPoints(model, c, line) > most) ? [c.at] : [];
-  });
+/** A column's width goes by steps of this many digits. */
+const STEP = 5;
+
+/**
+ * What puts that column's lines on the paper: a width that ends at the margin, its texts wrapped in it. A sheet of one
+ * column set to one page is shrunk to it in Excel and printed as it is, cut, in LibreOffice.
+ */
+export function narrower({ sheet }: Laid, column: string): Cure {
+  const digits = Math.floor(toMargin(sheet) / (DIGIT_PX * PT_PER_PX) / STEP) * STEP;
+  const first: Cure["first"] = (of) => [`make column ${column} ${digits} wide${of === null ? "" : ` in ${of}`} with the text wrapped and no height set on its rows`];
+  return { sheet, turned: false, whole: false, asIs: true, from: sheet.print, first };
 }

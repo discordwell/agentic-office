@@ -5,6 +5,7 @@ export {
   pagesAcross,
   pastFirstPage,
   printEstimate,
+  toMargin,
   toPaperEdge,
   type PrintEstimate,
 } from "./estimate.ts";

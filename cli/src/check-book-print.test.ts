@@ -299,16 +299,15 @@ it("names a sheet of notes whose one column is wider than its paper, and none th
     return s;
   };
   const said =
-    '- sheet "Read me": its column A is wider than its paper, whose edge cuts the ends off its lines in print. Set it to one page, landscape (openpyxl: sheet_properties.pageSetUpPr.fitToPage = True, page_setup.orientation = "landscape").';
+    '- sheet "Read me": its column A is wider than its paper, whose edge cuts the ends off its lines in print. Make column A 85 wide with the text wrapped and no height set on its rows.';
   expect(await findings(byScript(notes(140)))).toEqual([said]);
-  // A line that its column only just holds is cut on one page too.
+  expect(await findings(byScript(notes(85)))).toEqual([]);
   expect(await findings(byScript(notes(140, line, false)))).toEqual([said]);
-  expect(await findings(byScript(notes(140, `${line} Tows are.`, false)))).toEqual([said.replace("Set it", "Wrap A2 and A3 in their column. Set it")]);
   expect(await findings(byScript(notes(90)))).toEqual([]);
   expect(await findings(byScript(notes(140, "Trips are counted by week.")))).toEqual([]);
   expect(await findings(edited(byScript(notes(140)), SHEET, ...FIT))).toEqual([]);
   expect(await findings(byScript(notes(140, `${line} Tows are not trips.`)), byScript(notes(140)))).toEqual([]);
   expect(await findings(byScript(notes(140), punts("Outings", 12, SEVEN)))).toEqual([
-    expect.stringMatching(/^- sheets "Read me" and "Outings": "Outings" prints several pages across, with columns on pages of their own; column A of "Read me" is wider than its paper, whose edge cuts the ends off the lines in print\. Set "Read me" to one page, landscape; "Outings" to one page \(/u),
+    expect.stringMatching(/^- sheets "Read me" and "Outings": "Outings" prints several pages across, with columns on pages of their own; column A of "Read me" is wider than its paper, whose edge cuts the ends off the lines in print\. Make column A 85 wide in "Read me" with the text wrapped and no height set on its rows\. Set "Outings" to one page \(/u),
   ]);
 });
