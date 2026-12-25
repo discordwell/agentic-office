@@ -40,11 +40,26 @@ beside() {
     esac
   } 2> /dev/null | while IFS= read -r name; do
     case $name in '~/'*) name=$HOME/${name#??} ;; ../*) name=$above/${name#???} ;; esac
-    case $reply in *"${name##*/}"*) ;; *) continue ;; esac
+    said "${name##*/}" || continue
     case $here in /tmp/* | "${passing%/}"/*) ;; *) case $name in /tmp/* | /private/tmp/* | "${passing%/}"/*) continue ;; esac ;; esac
     if [ ! -f "$name" ] || names "$known" "$name"; then continue; fi
     [ "$(when "$name" made)" -lt "$since" ] || printf '%s\n' "$name"
   done | sort -u >> "$copies/in"
+}
+# Whether the reply names the document $1, and not only one of the session's whose longer name ends so: "Blank form.docx"
+# is no "form.docx".
+said() {
+  rest=$reply
+  while IFS= read -r one; do
+    one=${one##*/}
+    case $one in "$1") continue ;; *"$1") ;; *) continue ;; esac
+    while :; do
+      case $rest in *"$one"*) rest=${rest%%"$one"*}/${rest#*"$one"} ;; *) break ;; esac
+    done
+  done <<NAMES
+$known
+NAMES
+  case $rest in *"$1"*) ;; *) return 1 ;; esac
 }
 # When the file $1 was written, or with $2 when it was made, in seconds; 0 where the disk does not tell.
 when() {

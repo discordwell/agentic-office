@@ -224,6 +224,24 @@ describe("a request's documents, held against their copies when its turn ends", 
     expect(held.text.split("\n")[0]).toContain(`: ${join(own, "unpacked")}/ (2 files), build.py. `);
   }, SLOW);
 
+  it("are not looked for outside the folder worked in under the end of a longer name that the reply gives", () => {
+    const stepIn = (name: string): string => {
+      const folder = join(root, name);
+      mkdirSync(folder);
+      writeFileSync(join(folder, "dump.py"), "pass\n");
+      write(join(folder, "form.docx"), FIRST + LAST);
+      return folder;
+    };
+    request();
+    stepIn("steps");
+    write(join(work, "Blank form.docx"), FIRST + DOGS + RENTS + LAST);
+    expect(stop("The rules without names are in **Blank form.docx**.")).toEqual(QUIET);
+    request();
+    const own = stepIn("more");
+    write(join(work, "Blank form.docx"), FIRST + RENTS + LAST);
+    expect(stop("The dogs went from Blank form.docx, and form.docx in ../more has no table.").text).toContain(`: ${join(own, "dump.py")}. `);
+  }, SLOW);
+
   it("are named with every other new file too where something else holds the turn", () => {
     request();
     write(file, FIRST + LAST);
