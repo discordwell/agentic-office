@@ -65,6 +65,13 @@ it("knows text boxes that went by their words, where a sentence on what went nam
   expect(toldOf([...cards, ...on("picture", "The mill")], "Hedges and Ditches are gone from the overview.")).toBe(false);
 });
 
+it("knows a sheet that went where the reply says that it is out, and not where one is out of date", () => {
+  const key = "gone sheet the workbook Mooring sums";
+  expect(told(key, "The file is ready to send. Your sums tab is out, and the form is dated 4 May.")).toBe(true);
+  expect(told(key, "The Mooring sums sheet is out of date.")).toBe(false);
+  expect(told(key, "The sums tab is out-of-date, so I left it.")).toBe(false);
+});
+
 it("knows a file's name with an old version by a sentence on the name", () => {
   const key = "named P2 P4";
   expect(told(key, 'The **file name still ends in "P2"**. You may want to rename it.')).toBe(true);

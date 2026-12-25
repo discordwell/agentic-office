@@ -2,7 +2,7 @@
 // told that it went, nor are words left open to one who is told that they are.
 import { KINDS, type Finding, type Thing, type ThingKind } from "./things.ts";
 
-const WENT = /\b(?:remov(?:e|ed|es|ing)|delet(?:e|ed|es|ing)|dropp?(?:ed|s|ing)?|cut|cleared|stripped|(?:took|taken|takes?|left) (?:\S+ ){0,4}out|gone|no longer)\b/iu;
+const WENT = /\b(?:remov(?:e|ed|es|ing)|delet(?:e|ed|es|ing)|dropp?(?:ed|s|ing)?|cut|cleared|stripped|(?:took|taken|takes?|left) (?:\S+ ){0,4}out|(?:is|are)(?: now)? out(?=[.,;:!)]|$| (?:and|now|too)\b)|gone|no longer)\b/iu;
 const NOT = /\b(?:not|no|never|nothing|none|kept|keeps?)\b|n['’]t\b/iu;
 /** Said of a thing that nobody wants any more, which denies nothing. */
 const UNWANTED = /\bno longer\b|\b(?:is|are|was|were)(?: not|n['’]t) (?:needed|necessary|required|wanted)\b/giu;
