@@ -1248,6 +1248,48 @@ describe("what the person changes while a turn is at work", () => {
     }
   }, SLOW);
 
+  it("tells it too where they typed it a moment after a command came to its end or before the next began", () => {
+    for (const [k, seconds] of [29.4, 40.3].entries()) {
+      const name = `For the ${["pond", "shed"][k] ?? ""}.docx`;
+      request("And one more, a file of its own.");
+      const made = second(name);
+      ran(() => write(made, FIRST + RENTS + LAST));
+      write(made, FIRST + RISEN + LAST);
+      const now = Date.now();
+      at(made, seconds, now);
+      ran(() => {});
+      expect(stopAfter(undefined, now)).toEqual(QUIET);
+      expect(request("Which one do I pin up?").text.split("\n")[0]).toBe(`"${name}" was changed while you worked on the last request, by the person or a program of theirs. Against the file as you had made it:`);
+    }
+  }, SLOW);
+
+  it("tells it too where they typed it while ao looked at the document in the command that made it, unless something ran beside that", () => {
+    const typed = join(root, "t/typed.docx");
+    // LibreOffice, which ao starts to draw the document, stands in for the time that takes.
+    const soffice = join(root, "t/soffice");
+    writeFileSync(soffice, `#!/bin/sh\ncp -p "${typed}" "$TYPED_OVER"\nexit 1\n`);
+    chmodSync(soffice, 0o755);
+    for (const [verb, command, told] of [["check", "python3 build.py", true], ["look", "python3 build.py", true], ["check", "python3 watch.py & python3 build.py", false]] as const) {
+      const name = `For the ${verb}${told ? "" : " beside"}.docx`;
+      request("And one more, a file of its own.");
+      const made = second(name);
+      write(typed, FIRST + RISEN + LAST);
+      const now = Date.now();
+      at(typed, 35, now);
+      ran(() => {
+        write(made, FIRST + RENTS + LAST);
+        at(made, 38, now);
+        spawnSync(process.execPath, [builtAo(), verb, made], { env: { ...envOf(), SOFFICE: soffice, TYPED_OVER: made, CLAUDE_CODE_SESSION_ID: "orchard" }, cwd: work });
+      });
+      expect(stopAfter({ command }, now)).toEqual(QUIET);
+      expect(request("Which one do I pin up?").text.split("\n").slice(0, 2)).toEqual(
+        told
+          ? [`"${name}" was changed while you worked on the last request, by the person or a program of theirs. Against the file as you had made it:`, expect.stringMatching(/^- .*"North", Rent: 240 is now 265$/u)]
+          : [""],
+      );
+    }
+  }, SLOW);
+
   it("is told in the turn itself where that is held for something else and goes on, and the next request no more", () => {
     request();
     ran(() => write(file, FIRST + DOGS + RENTS + LAST, ""));

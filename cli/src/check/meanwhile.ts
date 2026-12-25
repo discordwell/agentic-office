@@ -3,7 +3,7 @@
 // command from end to end, and nobody can tell who wrote to that meanwhile. A change that no command of the session can
 // have made, and that nothing made from the document lacks, is told to the next request, as one made between two turns
 // is (since-turn.ts).
-import { existsSync, readdirSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { limitOf, LIMIT_VAR } from "../limit.ts";
 import { handChanges, notTaken, sinceThen, type Since } from "./by-hand.ts";
@@ -13,6 +13,7 @@ import { holdsMore, holdsNearly, isOfOld, Reader, stillAsWas } from "./made-from
 import { some } from "./say.ts";
 import { typedMeanwhile, type Waits } from "./since-turn.ts";
 import { othersWrote } from "./tool-times.ts";
+import { isInside } from "./typed-in-look.ts";
 
 /** What the comparisons may take of a turn's end, in seconds. */
 const TURN_S = 20;
@@ -36,7 +37,10 @@ export async function changedMeanwhile(id: string, record: string | null, nameOf
   const known = changed.filter((f) => was(f) !== "");
   if (known.length === 0) return { said, later };
   const isTheirs = othersWrote(record);
-  const theirs = known.filter((f) => isTheirs(f, statSync(f).mtimeMs)).slice(0, FILES);
+  /** Whether the file is as the person left it while ao looked at it. */
+  const typedInLook = (file: string): boolean =>
+    typed.map((n) => join(dir, "typed", n)).some((d) => isInside(d) && existsSync(join(d, "b", file)) && readFileSync(join(d, "b", file)).equals(readFileSync(file)));
+  const theirs = known.filter((f) => isTheirs(f, statSync(f).mtimeMs, typedInLook(f))).slice(0, FILES);
   // What this turn made: a new file, or a print, which nobody changes by hand.
   const made = changed.filter((f) => !theirs.includes(f) && (kindOf(f) === "pdf" || !isAtRequest(f)));
   const sources = [...theirs, ...(made.length === 0 ? [] : known.filter((f) => !theirs.includes(f) && kindOf(f) !== "pdf"))].slice(0, FILES);

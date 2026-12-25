@@ -38,7 +38,7 @@ export function putLink(from: string, to: string): void {
 export const linesIn = (path: string): string[] => (existsSync(path) ? readFileSync(path, "utf8").split("\n").filter((l) => l !== "") : []);
 
 /** This session's own; null where none are kept. */
-function ownCopies(env: NodeJS.ProcessEnv): string | null {
+export function ownCopies(env: NodeJS.ProcessEnv): string | null {
   const id = sessionId(env["CLAUDE_CODE_SESSION_ID"]);
   return id === null ? null : copiesOf(id, env);
 }

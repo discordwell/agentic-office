@@ -11,6 +11,7 @@ import { answerOf, checked, checkedByItself } from "./check.ts";
 import { bytesOf, kindOf } from "./kinds.ts";
 import { ownCopies } from "./own-copies.ts";
 import { apartFor, CHECK_VAR, PARTS, type Done } from "./parts.ts";
+import { watched } from "./typed-in-look.ts";
 
 /** Where a check's own process writes its parts. */
 const PARTS_FD = 3;
@@ -90,7 +91,9 @@ const nameIn = (path: string): string => path.split(/[\\/]/u).at(-1) ?? path;
 
 /** A check's answer, run by `command` with its `args`, which name `file` and the file it was, until `limit`. */
 export async function checkApart(args: readonly string[], { file, against }: { readonly file: string; readonly against: string | null }, env: NodeJS.ProcessEnv, limit: Limit, command: readonly string[]): Promise<Said> {
-  const { said, done } = await ranApart(args, env, limit, command, Infinity);
+  const run = (): Promise<Ran> => ranApart(args, env, limit, command, Infinity);
+  // Storing the values writes to the workbook itself.
+  const { said, done } = await (args.includes("--values") ? run() : watched(file, env, run));
   if (said !== null) return said;
   const why = limit.left() > MARGIN_MS ? "the check broke off" : null;
   const kind = kindOf(file);

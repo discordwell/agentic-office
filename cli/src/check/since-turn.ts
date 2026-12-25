@@ -13,6 +13,7 @@ import { handChanges, handLost, isOtherwise } from "./by-hand.ts";
 import { copiesOf, linesIn } from "./copy-of.ts";
 import { findingLines, LINES, some } from "./say.ts";
 import { othersWrote } from "./tool-times.ts";
+import { isInside } from "./typed-in-look.ts";
 
 /** What the comparison may take of a request, in seconds, and of a turn's end. */
 const REQUEST_S = 4.5;
@@ -113,9 +114,9 @@ export async function lostSince(id: string, reply: string, record: string | null
   const limit = limitOf({ [LIMIT_VAR]: String(TURN_S) }, start);
   const changed = new Set(linesIn(join(dir, "changed")));
   const kept = keptIn(dir);
-  // The hook saw that it was written after one tool and before the next: only one that runs on may have done it.
-  const isTheirs = record !== null && kept.some((k) => k.typed !== null) ? othersWrote(record, 0) : () => false;
-  const handed = kept.map((k) => handedIn(join(dir, k.at)).filter(({ file, by }) => k.typed === null || isTheirs(file, statSync(by).mtimeMs)));
+  // The hook saw that it was written after one tool and before the next, unless that one failed, which no hook follows, or runs on.
+  const isTheirs = record !== null && kept.some((k) => k.typed !== null) ? othersWrote(record) : () => false;
+  const handed = kept.map((k) => handedIn(join(dir, k.at)).filter(({ file, by }) => k.typed === null || isTheirs(file, statSync(by).mtimeMs, isInside(join(dir, k.at)))));
   const lines = kept.map(async ({ at, typed, isOfNow, later }, k): Promise<string[]> => {
     const told = join(dir, at, "said.json");
     const had = readJson(told, SaidSchema) ?? {};
@@ -126,9 +127,10 @@ export async function lostSince(id: string, reply: string, record: string | null
       .map(async ({ file, left, by }): Promise<string[]> => {
         const said = had[file]?.said ?? [];
         const lostIn = async (last: string): Promise<Finding[]> => (await inTime(() => handLost(left, by, last, env, limit), limit)) ?? [];
-        let lost = readFileSync(by).equals(readFileSync(file)) ? [] : await lostIn(file);
+        const isLast = readFileSync(by).equals(readFileSync(file));
+        let lost = isLast ? [] : await lostIn(file);
         // One that stands there, with work written after it, is news to the next request (that of the last hand: meanwhile.ts).
-        if (typed !== null && isOfNow && lost.length === 0 && !isTheirs(file, statSync(file).mtimeMs)) {
+        if (typed !== null && isOfNow && lost.length === 0 && !isTheirs(file, statSync(file).mtimeMs, isLast && isInside(join(dir, at)))) {
           const lines = (await inTime(() => handChanges(left, by, env, limit), limit)) ?? [];
           if (lines.length > 0) waiting.push(typedMeanwhile(file, nameOf(file), lines));
         }

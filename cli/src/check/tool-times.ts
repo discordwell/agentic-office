@@ -13,8 +13,8 @@ const GO_ON: ReadonlySet<string> = new Set(["Agent", "Task", "Workflow", "Monito
 const LEFT_RUNNING = /(?<![&>])&(?![&>\d])|\b(?:nohup|setsid|disown)\b/u;
 /** The longest record that is read whole, in bytes: of a longer one nobody can tell what ran at its start. */
 const WHOLE = 128 * 1024 * 1024;
-/** A document is written a moment before a tool's answer is, or its time is rounded, in ms. */
-const MOMENT = 1000;
+/** What a disk may round a document's time by, in ms, where it keeps whole seconds alone. */
+const ROUNDED = 2000;
 
 const LineSchema = z.object({
   type: z.enum(["assistant", "user"]),
@@ -45,9 +45,10 @@ export function writtenBy(path: string): string[] {
   }
 }
 
-/** Whether no tool of the session with its record at `path` ran as something was written to a file at a time, in ms; false
- *  where the record does not tell. `moment`: how far from one it must be. */
-export function othersWrote(path: string, moment: number = MOMENT): (file: string, ms: number) => boolean {
+/** Whether something was written to a file at a time, in ms, by nothing of the session with its record at `path`: no tool of
+ *  it ran then, or one command alone, which ao saw was not at it (`isInside`); false where the record does not tell. A
+ *  person may type right after a tool or right before the next: no margin is left there. */
+export function othersWrote(path: string): (file: string, ms: number, isInside?: boolean) => boolean {
   const ran = new Map<string, Ran>();
   try {
     if (statSync(path).size > WHOLE) return () => false;
@@ -70,5 +71,9 @@ export function othersWrote(path: string, moment: number = MOMENT): (file: strin
   } catch {
     return () => false;
   }
-  return (file, ms) => ran.size > 0 && ![...ran.values()].some((r) => ms >= r.from - moment && ms <= r.to + moment && (r.file === null || basename(r.file) === basename(file)));
+  return (file, ms, isInside = false) => {
+    const margin = ms % 1000 === 0 ? ROUNDED : 0;
+    const then = [...ran.values()].filter((r) => ms >= r.from - margin && ms <= r.to + margin && (r.file === null || basename(r.file) === basename(file)));
+    return ran.size > 0 && (then.length === 0 || (isInside && then.length === 1 && then[0]?.name === "Bash"));
+  };
 }
