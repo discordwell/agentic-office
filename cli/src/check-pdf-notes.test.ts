@@ -57,6 +57,9 @@ describe("ao check on text boxes and fields a script sets on a PDF's page", () =
   it("names the signs of new notes that cover what the page prints, and none in the margin or in a file whose own notes stand so", async () => {
     const sign = (x: number, text = "Is this the winter fee?"): Uint8Array => page(`<< /Type /Annot /Sub#74ype /Text /P 3 0 R /Re#63t [${x} 655 ${x + 18} 673] /F 28 /Contents (${text}) >>`);
     expect(await findings(sign(86))).toEqual(['- page 1: the sign of a new note covers what the page prints there: "fee". Move it into the margin beside the line it speaks of.']);
+    // The last letters of "season." under it, and next to none of them.
+    expect(await findings(sign(201))).toEqual([expect.stringContaining('covers what the page prints there: "season.".')]);
+    expect(await findings(sign(205))).toEqual([]);
     expect(await findings(sign(40))).toEqual([]);
     expect(await findings(sign(86), sign(86, "Who sets this?"))).toEqual([]);
   });

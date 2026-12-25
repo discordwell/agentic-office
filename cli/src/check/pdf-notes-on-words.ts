@@ -10,8 +10,9 @@ type Rect = Note["rect"];
 
 /** The side of the sign a viewer draws, from its rectangle's top left corner, whatever that rectangle's size. */
 const SIGN = 20;
-/** How much of a word's width and of its height a sign hides for it to be covered. */
+/** How much of a word's width and of its height a sign hides for it to be covered; of a long word's width, two letters do. */
 const PART = 0.5;
+const LETTERS = 8;
 
 const signOf = ({ rect: r }: Note): Rect => ({ ...r, x1: r.x0 + SIGN, bottom: r.top + SIGN });
 const isSign = (n: Note): boolean => n.kind === "note" && !n.hidden && n.replyTo === null;
@@ -34,7 +35,7 @@ export function wordsOf(page: Page): Word[] {
 }
 
 const covers = (sign: Rect, word: Rect): boolean =>
-  Math.min(sign.x1, word.x1) - Math.max(sign.x0, word.x0) > PART * (word.x1 - word.x0) &&
+  Math.min(sign.x1, word.x1) - Math.max(sign.x0, word.x0) > Math.min(LETTERS, PART * (word.x1 - word.x0)) &&
   Math.min(sign.bottom, word.bottom) - Math.max(sign.top, word.top) > PART * (word.bottom - word.top);
 
 /** The notes whose sign covers a word, each with the first such word and its page. */
