@@ -6,7 +6,7 @@ import { linesWithin, type PrintEstimate } from "@agentic-office/service/core/pr
 import { isFilled, lineHeight, regionsOf } from "@agentic-office/service/core/regions";
 import type { SheetModel, WorkbookModel } from "@agentic-office/service/core/sml";
 import { columnLetters, formatA1, type CellAt } from "@agentic-office/types";
-import { cellsOn, listed } from "./book-places.ts";
+import { cellsOn, listed, placesOf } from "./book-places.ts";
 import { across, both, type Laid } from "./book-laid.ts";
 
 /** One line more for every so many of a wrapped text, as programs break lines each in its own way. */
@@ -44,7 +44,7 @@ export function wrapWithin(model: WorkbookModel, sheet: SheetModel, cells: reado
     // A height stored for a row holds it at one line, under which the others hide.
     const set = [...new Set(cells.filter((c) => sheet.rows.get(c.row)?.size != null).map((c) => c.row))];
     const off = set.length === 0 ? "" : `, and take the height off ${set.length === 1 ? `row ${set[0] ?? ""}` : "their rows"}`;
-    return `wrap ${listed(cells.slice(0, NAMED).map(a1))} in ${cells.length === 1 ? "its" : "their"} column${off}`;
+    return `wrap ${placesOf(cells)} in ${cells.length === 1 ? "its" : "their"} column${off}`;
   }
   const heights = over.flatMap((at) => heightOver(model, sheet, at, last));
   const high = heights.length === 0 ? "" : ` and make ${listed(heights.slice(0, NAMED))} points high${heights.length > NAMED ? ", and the others by their lines" : ""}`;

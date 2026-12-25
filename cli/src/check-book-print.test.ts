@@ -118,6 +118,19 @@ it("names the text that makes a sheet print more pages across where its columns 
   ]);
 });
 
+it("asks to wrap each of the texts that run on, past three too", async () => {
+  const read = (notes: readonly string[]): string => {
+    const s = new XSheet("Read me");
+    s.cols.push({ min: 1, max: 1, width: 70 });
+    notes.forEach((v, k) => s.line(k + 1, 1, [{ v }]));
+    return bookFile("Punts.xlsx", [s]);
+  };
+  const [short, long] = ["How the punts are let", "The punts are let from the first of May until the leaves are down, ".repeat(3)];
+  expect(await findings(read([short, long, short, long, short, long, long, long]), read([short]))).toEqual([
+    expect.stringMatching(/^- sheet "Read me", A2, A4 and A6 to A8: the texts run on over the empty cells.* Wrap A2, A4 and A6 to A8 in their column\.$/u),
+  ]);
+});
+
 it("says columns or the ends of texts where one program has the columns on the first page and texts past it", async () => {
   // 90 characters: past the page in Excel for Mac, and on it in LibreOffice, where the note's end alone goes over.
   const fees = (name: string, note: string): XSheet => {
