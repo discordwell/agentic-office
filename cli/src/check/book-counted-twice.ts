@@ -1,0 +1,57 @@
+// A total whose range holds the total of some of its own rows: a grand total over a list and its subtotals adds each
+// figure twice, and it stands there in the look of a right one.
+import type { BookRead, Finding } from "@agentic-office/service/ao/check";
+import type { CellModel, SheetModel } from "@agentic-office/service/core/sml";
+import { formatA1, type Area } from "@agentic-office/types";
+import { cellsOn } from "./book-places.ts";
+import { fresh, type BookLook } from "./parts.ts";
+
+/** One function over one range of its own sheet, "=SUM(C2:C5)". */
+interface Sum {
+  readonly cell: CellModel;
+  readonly of: Area;
+  /** SUBTOTAL leaves out the cells of its range that are SUBTOTALs themselves. */
+  readonly leaves: boolean;
+}
+const SUM = /^\s*(?:SUM\(|(SUBTOTAL)\(\s*(?:10)?9\s*,)[^(),]*\)\s*$/iu;
+
+const isIn = (a: Area, b: Area): boolean => a.top >= b.top && a.bottom <= b.bottom && a.left >= b.left && a.right <= b.right;
+const cellArea = ({ at }: CellModel): Area => ({ top: at.row, bottom: at.row, left: at.col, right: at.col });
+const a1 = (a: Area): string => formatA1(a, null);
+
+function sumsOn(sheet: SheetModel): Sum[] {
+  return sheet.cells.rowNumbers().flatMap((r) =>
+    sheet.cells.row(r).flatMap((cell): Sum[] => {
+      const read = SUM.exec(cell.formula?.stored ?? "");
+      const [ref, more] = cell.formula?.refs ?? [];
+      return read === null || ref?.kind !== "range" || ref.sheet !== null || more !== undefined ? [] : [{ cell, of: ref.range, leaves: read[1] !== undefined }];
+    }),
+  );
+}
+
+/** The first sum each one of a sheet counts beside what that adds up itself, by the column they stand in. */
+function twiceOn(sheet: SheetModel): { readonly outer: Sum; readonly inner: Sum }[] {
+  const all = sumsOn(sheet);
+  const byColumn = Map.groupBy(all, (s) => s.cell.at.col);
+  return all.flatMap((outer) => {
+    const columns = Array.from({ length: Math.min(outer.of.right - outer.of.left + 1, sheet.used?.right ?? 0) }, (_, k) => byColumn.get(outer.of.left + k) ?? []);
+    const inner = columns.flat().find((s) => s !== outer && !(s.leaves && outer.leaves) && isIn(cellArea(s.cell), outer.of) && isIn(s.of, outer.of));
+    return inner === undefined || isIn(cellArea(outer.cell), outer.of) ? [] : [{ outer, inner }];
+  });
+}
+
+/** One line for the totals of a row or a column that are written alike. */
+export const countedTwice = (at: BookLook): Finding[] =>
+  fresh(at, ({ model }: BookRead) =>
+    model.sheets.flatMap((sheet) =>
+      [...Map.groupBy(twiceOn(sheet), ({ outer }) => outer.cell.formula?.relative ?? "")].flatMap(([relative, all]) =>
+        all.slice(0, 1).map(({ outer, inner }): Finding => ({
+          key: `counted twice ${sheet.name} ${relative}`,
+          at: cellsOn(sheet.name, all.map((t) => t.outer.cell.at)),
+          seen: `\`=${outer.cell.formula?.stored ?? ""}\` counts ${a1(cellArea(inner.cell))} too, which is itself the sum of ${a1(inner.of)}: those figures are in it twice`,
+          fix: "Add up the rows or their totals, not both",
+          rank: 1,
+        })),
+      ),
+    ),
+  );
