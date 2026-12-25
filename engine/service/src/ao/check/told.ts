@@ -1,5 +1,6 @@
 // What a reply says already of what a check finds: a thing a change took out on purpose is no news to a person who is
 // told that it went, nor are words left open to one who is told that they are.
+import { askedIn } from "../stale/stand-ins.ts";
 import { KINDS, type Finding, type Thing, type ThingKind } from "./things.ts";
 
 /** What went, and what was kept back: "The chart is withheld", "I redacted both names"; "a redacted copy" and "notes on what is blacked out" say of no thing that it went. */
@@ -123,7 +124,7 @@ function saysGaps(gaps: string, reply: string): boolean {
   if (those.some((s) => countOf(s) === all.length && all.every((g) => !tellingIn(g).isDisjointFrom(tellingIn(s))))) return true;
   const toFill = those.map((s) => new Set(wordsOf(s)));
   return all.every((g) => {
-    const words = g.replace(/^\[|\]$/gu, "").trim();
+    const words = askedIn(g);
     const its = new Set(wordsOf(words));
     return g.startsWith("[") && (said.includes(g) || (words.split(/\s+/u).length >= TELLING && said.includes(words)) || (its.size > 0 && toFill.some((s) => its.isSubsetOf(s))));
   });

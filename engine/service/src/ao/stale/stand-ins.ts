@@ -48,8 +48,15 @@ const OWED =
 const BARE =
   /\b(?:TBC|TBD|TBA)\b|\b[Ll]orem ipsum\b|\bXX(?:[./-]X{2,4})+\b|\bXX[./-]XX(?=[./-]\d)|\bX{2,}(?=\s?(?:kr|kroner|NOK|SEK|DKK|EUR|USD|GBP|[€$£%])(?!\p{L}))|(?<=(?:\b(?:kr|NOK|SEK|DKK|EUR|USD|GBP)|[€$£])\s?)X{2,}\b/gu;
 
+/** What it asks for, and then where that is, or why it is not there: "[postal address from the register]", "[phone number: not in the file]". */
+const NOTED = /(?<![\p{L}\p{N}\]/])\[([^[\]\n:]{2,40}?)(?::|\s(?:from|as|per)|,? (?:not|to) (?:in|given|add))\s[^[\]\n]{2,80}\](?!\()/giu;
+const isNoted = (head: string): boolean => ASKED.has(head.trim().toLowerCase().split(/\s+/u).at(-1) ?? "") && asks(head);
+/** What a gap asks for, without its brackets and what is noted behind. */
+export const askedIn = (gap: string): string => [...gap.matchAll(NOTED)].map((m) => m[1] ?? "").find(isNoted)?.trim() ?? gap.replace(/^\[|\]$/gu, "").trim();
+
 const found = (text: string): RegExpExecArray[] => [
   ...[...text.matchAll(BRACKET)].filter((m) => asks(m[1] ?? "")),
+  ...[...text.matchAll(NOTED)].filter((m) => !asks(m[0].slice(1, -1)) && isNoted(m[1] ?? "") && m[0].match(OWED) === null),
   ...[...text.matchAll(OWED)].filter((m) => !asks(m[0].slice(1, -1))),
   // What a bracket holds is found with it.
   ...text.replace(BRACKET, (m) => " ".repeat(m.length)).matchAll(BARE),

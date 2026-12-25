@@ -94,3 +94,9 @@ it("are a bracket that says its words are still to be added, but none that says 
   const line = `- the text ("${note}"): "${note}" still stands there ${SEEN}`;
   for (const against of [[], ["--against", was]]) expect((await ao("check", now ?? "", ...against.flat().map(String))).text.split("\n").filter((l) => l.startsWith("- "))).toEqual([line]);
 });
+
+it("are a bracket that notes where its words are, or why they are not there", async () => {
+  const [from, why, order] = ["[Postal address from the hut register]", "[phone number: not in the file, add before posting]", "Read it with [Rule 4: the keeper’s duties] and [the letter from Isbet]."];
+  const file = wordFile("Hut key.docx", [`To Isbet at ${from}`, `Ring ${why}.`, order, END].map(para).join(""));
+  expect((await ao("check", file)).text.split("\n").filter((l) => l.startsWith("- "))).toEqual([expect.stringContaining(`"${from}" and "${why}" still stand there ${SEEN}`)]);
+});
