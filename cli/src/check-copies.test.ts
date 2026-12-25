@@ -115,6 +115,19 @@ describe("a request's documents, held against their copies when its turn ends", 
     ]);
   }, SLOW);
 
+  // A user who may read every file has none that is shut.
+  it.skipIf(process.getuid?.() === 0)("are looked at beside one that nobody may read by now", () => {
+    const shut = join(work, "Keys.docx");
+    write(shut, FIRST + DOGS + LAST);
+    request();
+    write(file, FIRST + LAST);
+    write(shut, FIRST + LAST);
+    chmodSync(shut, 0);
+    const held = stop();
+    expect([held.exit, ...held.text.split("\n").slice(0, 2)]).toEqual([2, "Lettings.docx against the file as it was when this request came:", TABLE_GONE]);
+    expect(held.text).not.toContain("Keys.docx");
+  }, SLOW);
+
   it("are said to be right only in what changed since, where they are held against what the last turn left", async () => {
     const env = { ...envOf(), CLAUDE_CODE_SESSION_ID: "orchard" };
     request();

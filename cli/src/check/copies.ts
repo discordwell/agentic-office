@@ -18,7 +18,7 @@ import { broughtSlides } from "./brought-slides.ts";
 import { droppedChanges } from "./dropped-changes.ts";
 import { againstSource } from "./joined.ts";
 import { isGivenIn } from "./given.ts";
-import { isSmall, kindOf } from "./kinds.ts";
+import { canRead, isSmall, kindOf } from "./kinds.ts";
 import { keepFound, lessOwn } from "./own-made.ts";
 import { askedIn, leftBeside } from "./left-beside.ts";
 import { Reader, seemsFrom } from "./made-from.ts";
@@ -104,7 +104,7 @@ async function lookedAt(file: string, dir: string, kept: ReadonlyMap<string, str
   const limit = oneOf(turn, env);
   const partsOf = (now: string, old: string | null): Promise<Parts> => firstParts(now, old, Infinity, env, limit);
   const olds = from.map(({ path, was }) => {
-    const stands = was !== file && existsSync(was) && versionAt(was) === versionAt(path);
+    const stands = was !== file && canRead(was) && versionAt(was) === versionAt(path);
     return { said: was === file ? AS_IT_CAME : nameOf(was), path: stands ? was : path, stands };
   });
   const [first] = from;
@@ -162,7 +162,7 @@ export async function copiesDue(id: string, reply: string, nameOf: (file: string
   /** Whether a turn that is over is looked at in `f`: it stands on the list, and nobody wrote it since. */
   const isLeft = (f: string): boolean => told.has(f) && (statSync(f, { throwIfNoEntry: false })?.mtimeMs ?? Infinity) <= ended;
   const [kept, asked] = [keptIn(dir), askedIn(dir)];
-  const changed = linesIn(join(dir, "changed")).filter((f) => existsSync(f) && kindOf(f) !== null);
+  const changed = linesIn(join(dir, "changed")).filter((f) => canRead(f) && kindOf(f) !== null);
   const files = changed
     .filter((f) => (!end.isOver || isLeft(f)) && !left.has(f) && had[f]?.version !== versionAt(f) && isOthers(f) && !isStep(f, changed, kept, asked, reply))
     .slice(0, FILES);
@@ -210,7 +210,7 @@ export async function copiesDue(id: string, reply: string, nameOf: (file: string
 export function untrueDue(id: string, reply: string, record: string | null, nameOf: (file: string) => string, env: NodeJS.ProcessEnv): string[] {
   const dir = copiesOf(id, env);
   if (dir === null) return [];
-  const changed = linesIn(join(dir, "changed")).filter((f) => existsSync(f) && kindOf(f) !== null && !isPrint(f));
+  const changed = linesIn(join(dir, "changed")).filter((f) => canRead(f) && kindOf(f) !== null && !isPrint(f));
   return notAsTold(changed, [...keptIn(dir).values()], () => (record === null ? [] : writtenBy(record)), reply, nameOf);
 }
 

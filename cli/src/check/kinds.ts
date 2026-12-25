@@ -1,9 +1,19 @@
 // The kinds of file ao check takes, by their names, and their bytes.
-import { readFileSync } from "node:fs";
+import { closeSync, openSync, readFileSync } from "node:fs";
 import { xmlSize } from "@agentic-office/service/core";
 import type { FileKind } from "./parts.ts";
 
 export const bytesOf = (path: string): Uint8Array => new Uint8Array(readFileSync(path));
+
+/** Whether a document is there and may be read. One shut to this user is passed over, so that the others are looked at. */
+export function canRead(path: string): boolean {
+  try {
+    closeSync(openSync(path, "r"));
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 /** The names of each kind, with macros or none, a template or a slide show too, as plugin/hooks looks for them. */
 const NAMES: readonly (readonly [RegExp, FileKind])[] = [

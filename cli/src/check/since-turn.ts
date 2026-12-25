@@ -11,6 +11,7 @@ import { asOver, isAnew, isOther, isTold, madeAt, type Finding } from "@agentic-
 import { beforeLimit, LATE, limitOf, LIMIT_VAR, type Limit } from "../limit.ts";
 import { handChanges, handLost, isOtherwise } from "./by-hand.ts";
 import { copiesOf, linesIn } from "./copy-of.ts";
+import { canRead } from "./kinds.ts";
 import { findingLines, LINES, some } from "./say.ts";
 import { othersWrote } from "./tool-times.ts";
 import { isInside } from "./typed-in-look.ts";
@@ -122,7 +123,7 @@ export async function lostSince(id: string, reply: string, record: string | null
     const had = readJson(told, SaidSchema) ?? {};
     const looked = (handed[k] ?? [])
       // The work may have set a document back to what it was at the request.
-      .filter(({ file }) => (changed.has(file) || (typed !== null && isOfNow)) && existsSync(file) && had[file]?.version !== versionAt(file))
+      .filter(({ file }) => (changed.has(file) || (typed !== null && isOfNow)) && canRead(file) && had[file]?.version !== versionAt(file))
       .slice(0, FILES)
       .map(async ({ file, left, by }): Promise<string[]> => {
         const said = had[file]?.said ?? [];
