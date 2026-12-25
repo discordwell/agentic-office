@@ -445,6 +445,10 @@ describe("ao check on a Word file against the file as it was", () => {
     const footed = wordFileWithParts("Lettings.docx", `${body}<w:sectPr><w:footerReference w:type="default" r:id="rIdF1"/><w:pgSz w:w="11906" w:h="16838"/></w:sectPr>`, [foot]);
     expect(await findings(wordFile("Lettings.docx", body, para("Lettings, for the orchard committee")), footed)).toEqual([]);
     expect(await findings(wordFile("Lettings.docx", body), footed)).toEqual([expect.stringContaining('the footer "Draft 3 of the lettings" is gone')]);
+    const tabbed = { ...foot, blocks: p(run("Orchard Lettings"), "<w:r><w:tab/></w:r>", run("Draft 3")) };
+    expect(await findings(wordFile("Lettings.docx", body), wordFileWithParts("Lettings.docx", `${body}<w:sectPr><w:footerReference w:type="default" r:id="rIdF1"/><w:pgSz w:w="11906" w:h="16838"/></w:sectPr>`, [tabbed]))).toEqual([
+      expect.stringContaining('the footer "Orchard Lettings Draft 3" is gone'),
+    ]);
     const numbered = { ...foot, blocks: p(begin(" PAGE "), fld("end")) };
     expect(await findings(wordFileWithParts("Lettings.docx", `${body}<w:sectPr><w:footerReference w:type="default" r:id="rIdF1"/><w:pgSz w:w="11906" w:h="16838"/></w:sectPr>`, [numbered]), footed)).toEqual([]);
     const sized = (size: number): string => {

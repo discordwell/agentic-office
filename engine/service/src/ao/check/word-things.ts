@@ -23,6 +23,7 @@ import { drawnIn } from "./word-drawn.ts";
 import type { TextPara, ParaPairs, WordRead } from "./word-read.ts";
 import { bookmarks } from "./word-refs.ts";
 import { cutSentences, sentenceAt } from "./word-sentences.ts";
+import { allWords } from "./word-tokens.ts";
 import { cut, type Holding, type Thing, type ThingKind } from "./things.ts";
 
 type Found = Pick<Thing, "kind" | "same" | "words" | "says"> & { readonly at: number };
@@ -218,8 +219,9 @@ function marginsIn(read: WordRead): Thing[] {
   return read.view.wdoc.stories.flatMap((s): Thing[] => {
     const kind = /^hdr/u.test(s.scope) ? "header" : /^ftr/u.test(s.scope) ? "footer" : null;
     if (kind === null || (s.shows ?? []).length === 0) return [];
-    const words = spaced(outermost(s.named, s.named.t.root, "w:p").map((p) => textOf(s.named, p)).join(" "));
-    return words === "" ? [] : [{ kind, home: "the file", same: words, words, place: "", beside: [] }];
+    const paras = outermost(s.named, s.named.t.root, "w:p");
+    const same = spaced(paras.map((p) => textOf(s.named, p)).join(" "));
+    return same === "" ? [] : [{ kind, home: "the file", same, words: allWords(s.named, s.named.t.root), place: "", beside: [] }];
   });
 }
 /** Headers and footers that a page shows with no words of their own, a page's number or a picture alone. */
