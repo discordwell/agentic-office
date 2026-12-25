@@ -132,8 +132,7 @@ function balanced(list: readonly Token[]): { readonly at: number; readonly why: 
   return null;
 }
 
-/** Tokens of a formula as the file holds it, or where and why it cannot be read. */
-export function tokenizeFormula(text: string): Tokenized {
+function tokenized(text: string): Tokenized {
   const list: Token[] = [];
   let prev: Token | undefined;
   let i = 0;
@@ -147,4 +146,19 @@ export function tokenizeFormula(text: string): Tokenized {
   if (list.length === 0) return { ok: false, at: 0, why: "an empty formula" };
   const fault = balanced(list);
   return fault === null ? { ok: true, tokens: { text, list } } : { ok: false, ...fault };
+}
+
+/** The formulas read last. Whatever looks at a workbook reads each formula of it anew, a check some ten times over. */
+const known = new Map<string, Tokenized>();
+/** More of them than most workbooks hold; a formula's tokens take about a kilobyte. */
+const KNOWN = 20_000;
+
+/** Tokens of a formula as the file holds it, or where and why it cannot be read. */
+export function tokenizeFormula(text: string): Tokenized {
+  const hit = known.get(text);
+  if (hit !== undefined) return hit;
+  if (known.size >= KNOWN) known.clear();
+  const read = tokenized(text);
+  known.set(text, read);
+  return read;
 }

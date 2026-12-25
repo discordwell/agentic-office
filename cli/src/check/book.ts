@@ -3,6 +3,7 @@
 import { bookPlaces, untrueIn, type FileNames } from "@agentic-office/service/ao";
 import { untrueFindings, bookAlone, bookChange, bookWorked, faintFindings, newErrors, sheetsNow, unreadXml, type BookRead, type Finding } from "@agentic-office/service/ao/check";
 import { unvalued } from "@agentic-office/service/ao/xlsx";
+import { xmlSize } from "@agentic-office/service/core";
 import { keyOf, staleWorkedOut, unknownIn, type StaleWorked } from "@agentic-office/service/core/calc";
 import type { CellModel, WorkbookModel } from "@agentic-office/service/core/sml";
 import { formatA1 } from "@agentic-office/types";
@@ -57,7 +58,6 @@ import { wholePercents } from "./book-whole-percents.ts";
 import { runsFirst } from "./book-width-runs.ts";
 import { givenBooks } from "./given.ts";
 import { labelGone } from "./label-gone.ts";
-import { isSmallIn } from "./kinds.ts";
 import { foundBy, once, type BookLook, type Finder, type Part } from "./parts.ts";
 import { numberedAs, readBook } from "./read-book.ts";
 import { findingOf, unread } from "./say.ts";
@@ -67,6 +67,8 @@ import { wrongDaysInBook } from "./wrong-days.ts";
 
 /** The share of the call's time left that each evaluation of a workbook may take. */
 const SHARE = 3;
+/** The most bytes of a workbook's XML that the finders look at in a second or so. */
+const BESIDE = 1_500_000;
 
 const a1 = (c: { readonly row: number; readonly col: number }): string =>
   formatA1({ top: c.row, bottom: c.row, left: c.col, right: c.col }, null);
@@ -135,7 +137,7 @@ export function bookParts(old: Uint8Array | null, bytes: Uint8Array, env: NodeJS
     },
     async () => {
       // The finders look while the engine works. Of a large workbook they would take the time that it is given.
-      if (!joined && isAsked() && [bytes, old].every((b) => b === null || isSmallIn("workbook", b))) void worked().catch(() => undefined);
+      if (!joined && isAsked() && [bytes, old].every((b) => b === null || (xmlSize(b) ?? 0) <= BESIDE)) void worked().catch(() => undefined);
       return runsFirst(now, await sinceCopied(was, now, (from) => foundBy(FINDERS, lookFrom(from))));
     },
     async () =>
