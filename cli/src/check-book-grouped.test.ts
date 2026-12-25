@@ -15,8 +15,8 @@ async function findings(now: string, old: string): Promise<string[]> {
   return text.split("\n").filter((l) => l.startsWith("- "));
 }
 
-/** Sheets "Boats", "Crew" and "Tides", those of `selected` selected, opening on the last of them. */
-function book(selected: readonly number[], hidden?: number): string {
+/** Sheets "Boats", "Crew" and "Tides", those of `selected` selected, opening on the last of them or on `opens`. */
+function book(selected: readonly number[], hidden?: number, opens = selected.at(-1) ?? 0): string {
   const sheets = ["Boats", "Crew", "Tides"].map((name, k) => {
     const s = new XSheet(name);
     s.line(1, 1, [{ v: "Name" }, { v: "Berth" }]);
@@ -31,8 +31,8 @@ function book(selected: readonly number[], hidden?: number): string {
       return /<sheetView[ >]/u.test(bare) ? bare.replace(/<sheetView /u, selected.includes(k) ? '<sheetView tabSelected="1" ' : "<sheetView ") : bare.replace(/<sheetData/u, `<sheetViews>${view}</sheetViews><sheetData`);
     });
   bytes = editedPart(bytes, "xl/workbook.xml", (xml) => {
-    const opens = `<bookViews><workbookView activeTab="${selected.at(-1) ?? 0}"/></bookViews>`;
-    const shown = /<bookViews>.*?<\/bookViews>/su.test(xml) ? xml.replace(/<bookViews>.*?<\/bookViews>/su, opens) : xml.replace("<sheets>", `${opens}<sheets>`);
+    const views = `<bookViews><workbookView activeTab="${opens}"/></bookViews>`;
+    const shown = /<bookViews>.*?<\/bookViews>/su.test(xml) ? xml.replace(/<bookViews>.*?<\/bookViews>/su, views) : xml.replace("<sheets>", `${views}<sheets>`);
     return hidden === undefined ? shown : shown.replace(new RegExp(`<sheet (name="${["Boats", "Crew", "Tides"][hidden] ?? ""}")`, "u"), '<sheet state="hidden" $1');
   });
   return written("Regatta.xlsx", bytes);
@@ -44,6 +44,13 @@ it("names sheets that a change left selected together, with the one to leave so"
     '- sheets "Boats" and "Tides": are selected together, so that Excel opens them as a group and what is typed into one goes into the same cells of the other. Leave "Tides" alone selected (openpyxl: sheet.sheet_view.tabSelected = False for "Boats").',
   ]);
   expect(await findings(book([0, 1, 2]), was)).toEqual([expect.stringMatching(/the same cells of the others\. Leave "Tides" alone selected .* for "Boats" and "Crew"\)\.$/u)]);
+});
+
+it("names the old sheet left selected beside the one a script opens the workbook on, which says nothing of itself", async () => {
+  expect(await findings(book([0], undefined, 2), book([0]))).toEqual([
+    expect.stringMatching(/^- sheets "Boats" and "Tides": are selected together, .* Leave "Tides" alone selected \(openpyxl: sheet\.sheet_view\.tabSelected = False for "Boats"\)\.$/u),
+  ]);
+  expect(await findings(book([0], undefined, 2), copied(book([0], undefined, 2), "was.xlsx"))).toEqual([]);
 });
 
 it("says nothing of one sheet selected, of a hidden one, or where the old file had them so", async () => {

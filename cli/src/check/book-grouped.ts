@@ -1,6 +1,7 @@
 // Sheets that a change left selected together: Excel opens them as a group, "[Group]" behind the file's name, and what is
 // typed into the one in sight goes into the same cells of the others. A script that names another sheet as the one to
-// open on leaves the old one selected beside it, as openpyxl does.
+// open on leaves the old one selected beside it, as openpyxl does: the one it opens on is selected whether or not its
+// own view says so.
 import type { Finding } from "@agentic-office/service/ao/check";
 import { partXml } from "@agentic-office/service/core/opc";
 import type { SheetModel } from "@agentic-office/service/core/sml";
@@ -12,11 +13,13 @@ const NAMED = 4;
 const SELECTED = /<(?:\w+:)?sheetView\s[^>]*\btabSelected="(?:1|true)"/u;
 
 type Read = NonNullable<BookLook["was"]>;
-const selectedIn = ({ doc, model }: Read): SheetModel[] =>
-  model.sheets.filter((s) => {
+function selectedIn({ doc, model }: Read): SheetModel[] {
+  const said = model.sheets.filter((s) => {
     const read = s.state !== "visible" || s.part === null ? undefined : partXml(doc, s.part);
     return read?.ok === true && SELECTED.test(read.xml.text);
   });
+  return model.sheets.filter((s) => said.includes(s) || (s.key === model.opens && s.state === "visible"));
+}
 
 export function groupedSheets({ was, now }: BookLook): Finding[] {
   const sheets = selectedIn(now);
