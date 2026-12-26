@@ -13,6 +13,7 @@ import { flattened, unlisted } from "./pdf-flattened.ts";
 import { archivalGone, layersShown } from "./pdf-layers.ts";
 import { leftBehind } from "./pdf-left-behind.ts";
 import { marksAmiss, newlyUnder } from "./pdf-marks.ts";
+import { crowded } from "./pdf-crowded.ts";
 import { overprinted } from "./pdf-overprint.ts";
 import { pastEdges } from "./pdf-past-edge.ts";
 import { facesOf, type Faces } from "./pdf-put-in.ts";
@@ -197,8 +198,18 @@ function seen(old: PdfRead | null, read: PdfRead, before: (p: PageModel) => Page
   const misnamed = old === null ? null : facesMisnamed(old, read, before);
   const faceOf = facesOf(read.doc);
   // Letters read wrong stand on one another and past their boxes, where the page draws its words as it did.
-  const words = (p: PageModel): Finding[] =>
-    misnamed?.pages.has(p) === true ? [] : [...hidden(pageName(now, p), p, before(p), was !== null), ...marksAmiss(pageName(now, p), p, before(p), was !== null), ...overprinted(pageName(now, p), p, before(p) ?? null, faceOf), ...cutWords(pageName(now, p), p, before(p) ?? null), ...newLines(pageName(now, p), p, before(p) ?? null, outside(now, p) > (was === null ? 0 : outside(was, before(p))), faceOf)];
+  const words = (p: PageModel): Finding[] => {
+    if (misnamed?.pages.has(p) === true) return [];
+    const [at, page] = [pageName(now, p), before(p) ?? null];
+    const over = overprinted(at, p, page, faceOf);
+    return [
+      ...hidden(at, p, before(p), was !== null),
+      ...marksAmiss(at, p, before(p), was !== null),
+      ...(over.length > 0 ? over : crowded(at, p, page, faceOf)),
+      ...cutWords(at, p, page),
+      ...newLines(at, p, page, outside(now, p) > (was === null ? 0 : outside(was, before(p))), faceOf),
+    ];
+  };
   return [
     ...(misnamed?.findings ?? []),
     ...broken(was, now),

@@ -6,7 +6,7 @@ import type { PageModel, TextLine } from "../../core/pdf/read/index.ts";
 import type { Faces } from "./pdf-put-in.ts";
 import { cut, type Finding } from "./things.ts";
 
-interface Letter {
+export interface Letter {
   readonly c: string;
   readonly x0: number;
   readonly x1: number;
@@ -33,7 +33,7 @@ const pale = (rgb: string): boolean => [1, 3, 5].every((i) => Number.parseInt(rg
 /** A typeface for formulas, as Cambria Math is. */
 const FORMULAS = /math/iu;
 
-function lettersOf(l: TextLine, faceOf: Faces): Letter[] {
+export function lettersOf(l: TextLine, faceOf: Faces): Letter[] {
   if (l.invisible || l.aslant === true || l.dir !== 0) return [];
   return l.spans.filter((s) => !FORMULAS.test(faceOf(s.font).name)).flatMap((s) =>
     [...s.text].flatMap((c, i): Letter[] => {
@@ -45,7 +45,7 @@ function lettersOf(l: TextLine, faceOf: Faces): Letter[] {
   );
 }
 
-const behind = (a: Letter, b: Letter): boolean => a.size >= MARK.any * b.size || (a.pale && a.size >= MARK.pale * b.size);
+export const behind = (a: Letter, b: Letter): boolean => a.size >= MARK.any * b.size || (a.pale && a.size >= MARK.pale * b.size);
 const on = (a: Letter, b: Letter, level: number = LEVEL): boolean =>
   a.c !== b.c &&
   Math.abs(a.base - b.base) < level * Math.min(a.size, b.size) &&
