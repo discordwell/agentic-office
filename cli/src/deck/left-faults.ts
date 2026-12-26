@@ -26,13 +26,15 @@ const lineOfPiece = (lines: readonly string[], anchor: string): number =>
 /** Lines under a piece's own that are none of its words: a ⚑, a picture's description. */
 const NO_WORDS = /^\s*(?:⚑|alt: )/u;
 
-/** The first words of a piece: its line's own, else its first paragraph's or cell's under it. */
+const indentOf = (line: string): number => line.length - line.trimStart().length;
+
+/** The first words of a piece: its line's own, else its first paragraph's or cell's, further in under it; the line of the next piece of its group is not. */
 function wordsOf(lines: readonly string[], anchor: string): string {
   const at = lineOfPiece(lines, anchor);
   if (at < 0) return "";
   const own = /: (.*)$/u.exec(lines[at] ?? "")?.[1] ?? "";
   const under = lines.slice(at + 1).find((l) => !NO_WORDS.test(l)) ?? "";
-  const words = own !== "" ? own : /^\s/u.test(under) ? under : "";
+  const words = own !== "" ? own : indentOf(under) > indentOf(lines[at] ?? "") ? under : "";
   return words.replace(/\{[a-z0-9]+\}|[|•*]|⟦[^⟧]*⟧/gu, "").replace(/\s+/gu, " ").trim();
 }
 

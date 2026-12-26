@@ -35,7 +35,7 @@ export function crosses(path: readonly Point[], { l, t, r, b }: Rect): boolean {
 /** Whether a box holds another, to a hair. */
 export const holds = (a: Rect, b: Rect): boolean => a.l <= b.l + IN && a.t <= b.t + IN && a.r >= b.r - IN && a.b >= b.b - IN;
 
-const wordless = (p: PieceModel): boolean => p.text?.paragraphs.every((x) => x.runs.length === 0) ?? true;
+export const wordless = (p: PieceModel): boolean => p.text?.paragraphs.every((x) => x.runs.length === 0) ?? true;
 
 /** Whether a piece shows, so that a line through it is seen to run through it. */
 const shows = (p: PieceModel): boolean =>

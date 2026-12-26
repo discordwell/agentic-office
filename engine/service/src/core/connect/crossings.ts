@@ -1,11 +1,11 @@
 // What the connectors that stand on a slide run through: a piece, or the words beside another connector, with the way
 // round it where the two pieces have one, by the sides a person would then join them by. A connector's own words, a lane
-// it goes over and a corner of a diamond's box, which the diamond leaves empty, are none.
+// it goes over, a corner of a diamond's box, which the diamond leaves empty, and the marks of a timeline on its line are none.
 import { chosen, pathOf, runsAlong, type Chosen } from "./choose.ts";
 import { kindOf } from "./path.ts";
 import type { Stood } from "./sites.ts";
 import { seenBox, type Rect } from "./space.ts";
-import { crosses, inTheWay, shownOn } from "./through.ts";
+import { crosses, inTheWay, shownOn, wordless } from "./through.ts";
 import type { Joined } from "./ties.ts";
 
 export interface Crossing {
@@ -31,6 +31,23 @@ function bodyOf(s: Stood, { start, end }: Joined): Rect {
   return { l: l + dx, t: t + dy, r: r - dx, b: b - dy };
 }
 
+/** How far off a line the middle of a mark that sits on it stands at most, in EMU. */
+const ON = 18_288;
+
+/**
+ * Whether a piece is a mark on a line, as a timeline's are: a straight line between two shapes without words, which runs
+ * through the middle of one more.
+ */
+function isMarkOn(s: Stood, line: Joined): boolean {
+  const { start, end, path, c } = line;
+  const [from, to] = [path[0], path.at(-1)];
+  if (kindOf(c.piece.geometry) !== "straight" || start === null || end === null || from === undefined || to === undefined) return false;
+  if (![s, start.on, end.on].every(({ piece }) => piece.kind === "shape" && wordless(piece))) return false;
+  const { l, t, r, b } = seenBox(s.xfrm, s.groups);
+  const [dx, dy] = [to[0] - from[0], to[1] - from[1]];
+  return Math.abs(dx * ((t + b) / 2 - from[1]) - dy * ((l + r) / 2 - from[0])) <= ON * Math.hypot(dx, dy);
+}
+
 /** Each connector glued at both ends with the pieces it runs through; `words` those beside a connector, each with it. */
 export function crossings(
   all: readonly Stood[],
@@ -43,7 +60,7 @@ export function crossings(
     const { start, end } = line;
     if (start === null || end === null) continue;
     const pieces = inTheWay(shown, [start.on, end.on]).filter((s) => words.get(s) !== line);
-    const over = pieces.filter((s) => s.xfrm.rot % 90 === 0 && crosses(line.path, bodyOf(s, line)));
+    const over = pieces.filter((s) => s.xfrm.rot % 90 === 0 && crosses(line.path, bodyOf(s, line)) && !isMarkOn(s, line));
     if (over.length === 0) continue;
     const drawnAs = kindOf(line.c.piece.geometry);
     const kind = drawnAs === "straight" ? "elbow" : drawnAs;
