@@ -86,6 +86,28 @@ it("says nothing of a new row's text that its column cut off in the rows above i
   expect(await findings(list(7, "Sound, but its dowels want oiling"), list(6))).toEqual([expect.stringContaining('sheet "Palings", B7: shows its text cut off')]);
 });
 
+it("asks for a width that shows a row's text once the empty column beside it is filled too, and not of one with no heading", async () => {
+  const list = (heading: string, remark: string): string => {
+    const s = new XSheet("Palings");
+    s.cols.push({ min: 1, max: 2, width: 16 }, { min: 3, max: 3, width: 10 }, { min: 4, max: 4, width: 14 });
+    s.line(1, 1, [{ v: "Hurdle" }, { v: "Remark" }, ...(heading === "" ? [] : [{ v: heading }])]);
+    s.put(1, 4, { v: "Dowels" });
+    for (const [k, name] of ["Wattle", "Hornbeam", "Dogwood", "Hazel"].entries()) {
+      s.line(k + 2, 1, [{ v: name }, { v: k === 1 ? remark : "Sound" }]);
+      s.put(k + 2, 4, { v: 12 + k });
+    }
+    return bookFile("Palings.xlsx", [s]);
+  };
+  const widthFor = async (heading: string): Promise<number> => {
+    const said = await findings(list(heading, "To be bound with wire at the foot"), list(heading, "Sound"));
+    expect(said).toEqual([expect.stringContaining('sheet "Palings", B3: shows its text cut off by a filled cell past the empty ones it runs over')]);
+    return Number(/ Width (\d+) shows it whole \(it is 16\)/u.exec(said[0] ?? "")?.[1]);
+  };
+  const [headed, bare] = [await widthFor("Checked by"), await widthFor("")];
+  expect(bare).toBeGreaterThan(16);
+  expect(headed - bare).toBe(10);
+});
+
 it("says a heading the change wrote once, with what it wrote", async () => {
   const said = await findings(palings({ beside: "Crossbars", heading: "Dowels to drive in by the spring" }), palings());
   expect(said).toEqual([expect.stringContaining('sheet "Palings", B1: shows its text cut off by the next cell')]);

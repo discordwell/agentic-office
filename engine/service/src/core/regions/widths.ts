@@ -11,6 +11,7 @@ import { letterEm } from "../fit/index.ts";
 import { emsOf, nearFace } from "../fit/near.ts";
 import type { CellModel, SheetModel, WorkbookModel } from "../sml/model.ts";
 import { isFilled, valueOf } from "./grid.ts";
+import { regionsOf } from "./regions.ts";
 import { shownText } from "./shown.ts";
 
 export const PADDING: number = 5 / 7;
@@ -149,6 +150,15 @@ function room(
   return { width, next: stop === c.at.col + step };
 }
 
+/** Whether the cell right of a cell is of its table's next column, one with a heading: empty in this row until somebody fills it. */
+function isBeforeColumn(model: WorkbookModel, sheet: SheetModel, { at: { row, col } }: CellModel): boolean {
+  const isHeaded = (header: number): boolean => {
+    const head = sheet.cells.get(header, col + 1);
+    return head !== undefined && isFilled(head);
+  };
+  return regionsOf(sheet, model).some(({ headerRow, range }) => headerRow !== null && headerRow < row && row <= range.bottom && range.left <= col && col < range.right && isHeaded(headerRow));
+}
+
 /** Whether a text shows whole over the empty cells left of it, set at the right of its cell. */
 export function runsLeft(model: WorkbookModel, sheet: SheetModel, c: CellModel): boolean {
   const side = room(sheet, c, -1);
@@ -159,8 +169,9 @@ export function runsLeft(model: WorkbookModel, sheet: SheetModel, c: CellModel):
 
 /**
  * Text wider than its column that runs over the empty cells beside it into one holding something: right of it, left
- * when it is right aligned, either side when centred. Print cuts it off there. Null for text that shows whole, or
- * lacks no more than its padding. `more`: digits it needs besides, as an indent to come does.
+ * when it is right aligned, either side when centred. Print cuts it off there. Its column needs the less for the empty
+ * cells it runs over, but not for those of its table's next columns, which are there to be filled. Null for text that
+ * shows whole, or lacks no more than its padding. `more`: digits it needs besides, as an indent to come does.
  */
 export function cutOf(model: WorkbookModel, sheet: SheetModel, c: CellModel, more = 0): Cut | null {
   const now = valueOf(c)?.kind === "text" ? cellNeed(model, sheet, c) : null;
@@ -178,7 +189,8 @@ export function cutOf(model: WorkbookModel, sheet: SheetModel, c: CellModel, mor
   }
   const side = room(sheet, c, h === "right" ? -1 : 1);
   if (side === null || n.least <= own + side.width) return null;
-  return { need: n.need - side.width, next: side.next };
+  const isOwn = side.width > 0 && h !== "right" && isBeforeColumn(model, sheet, c);
+  return { need: isOwn ? n.need : n.need - side.width, next: side.next };
 }
 
 export const cutOff = (model: WorkbookModel, sheet: SheetModel, c: CellModel): boolean =>
