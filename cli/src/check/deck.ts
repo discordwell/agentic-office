@@ -13,7 +13,7 @@ import { givenLike } from "./copy-of.ts";
 import { chartAlts } from "./deck-chart-alts.ts";
 import { drawnAlts } from "./deck-drawn-alts.ts";
 import { chartFormats } from "./deck-chart-formats.ts";
-import { chartNames } from "./deck-chart-names.ts";
+import { chartKeys, chartNames } from "./deck-chart-names.ts";
 import { chartMarks } from "./deck-chart-marks.ts";
 import { chartTold } from "./deck-chart-told.ts";
 import { deckCharts } from "./deck-charts.ts";
@@ -105,7 +105,7 @@ function ownNow(old: Uint8Array, bytes: Uint8Array, found: readonly Finding[]): 
 }
 
 /** The finders in files of their own, a line each. */
-const FINDERS: readonly Finder<DeckLook>[] = [...SHOWN, insideWordsInDeck, stuttersInDeck, linksApartInDeck, narrowLayouts, scaledTwice, flatPlaces, twoMarks, hanging, deckCharts, chartFormats, oneChart, chartMarks, chartAlts, drawnAlts, chartTold, chartNames, wordsLost, nextTold, slidesTwice, slidesLeft, oldPreview, deckMarkup, stretchedPictures, smallStartsInDeck, wrongDaysInDeck, offTotalsInDeck, newFoot, footsApart, footKeepsTitle, noTitles, offAnchor, headsUnmarked, ({ was, now }) => labelGone("pptx", was?.doc ?? null, now.doc)];
+const FINDERS: readonly Finder<DeckLook>[] = [...SHOWN, insideWordsInDeck, stuttersInDeck, linksApartInDeck, narrowLayouts, scaledTwice, flatPlaces, twoMarks, hanging, deckCharts, chartFormats, oneChart, chartMarks, chartAlts, drawnAlts, chartTold, chartNames, chartKeys, wordsLost, nextTold, slidesTwice, slidesLeft, oldPreview, deckMarkup, stretchedPictures, smallStartsInDeck, wrongDaysInDeck, offTotalsInDeck, newFoot, footsApart, footKeepsTitle, noTitles, offAnchor, headsUnmarked, ({ was, now }) => labelGone("pptx", was?.doc ?? null, now.doc)];
 
 /** The faults a laid-out deck shows, less the places that it leaves empty as the deck it was, or one that was given, does. */
 function shownFaults(shown: DeckLaid, was: DeckRead | null, toFill: boolean, env: NodeJS.ProcessEnv): Finding[] {
