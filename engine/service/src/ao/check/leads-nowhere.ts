@@ -33,6 +33,19 @@ const BY_TAG: ReadonlyMap<string, Kind> = new Map([
   ["externalData", "figures"],
   ["sheet", "sheet"],
 ]);
+/** The relationships that lead to what each kind is, by the last word of their type; one that leads to another of these parts is none. */
+const LEADS: Readonly<Record<Exclude<Kind, "notes">, RegExp>> = {
+  picture: /^image$/u,
+  chart: /^chart(?:Ex)?$/u,
+  diagram: /^diagram/u,
+  film: /^(?:video|audio|media)$/u,
+  link: /^(?:hyperlink|slide)$/u,
+  drawing: /^drawing$/u,
+  table: /^table$/u,
+  figures: /^(?:package|oleObject)$/u,
+  sheet: /sheet$/iu,
+};
+const PART = /^(?:image|chart(?:Ex)?|slide|slideLayout|slideMaster|notesSlide|notesMaster|comments|theme|styles|settings|webSettings|fontTable|numbering|header|footer|footnotes|endnotes|drawing|vmlDrawing|table|package|oleObject|hyperlink|video|audio|media|diagram\w+)$/u;
 const REL = /\/officeDocument(?:\/2006)?\/relationships$/u;
 const NAMED = /\s[\w.-]+:(?:id|embed|link|dm)\s*=\s*"([^"]+)"/gu;
 /** What a click does that needs no target of its own, as to go to the next slide. */
@@ -78,14 +91,20 @@ function lostAt(t: XmlTokens, i: number): Pick<Lost, "kind" | "name"> | null {
   return { kind, name: quoted(kind === "sheet" ? (attribute(t, i, "name") ?? "") : pieceName(t, i)) };
 }
 
+/** Whether a relationship of this type leads to a part that nothing in an element that begins so can show: a picture's number that is the notes page's there, as a slide's shapes copied into another deck leave it. */
+function isOther(type: string, element: string): boolean {
+  const kind = BY_TAG.get(/^(?:[\w.-]+:)?([\w.-]+)/u.exec(element)?.[1] ?? "");
+  return kind !== undefined && kind !== "notes" && PART.test(type) && !LEADS[kind].test(type);
+}
+
 function lostIn({ doc, homes }: Homes): Lost[] {
   const at = new Map(homes);
   const out: Lost[] = [];
   for (const [part, home] of at) {
-    const live = new Set<string>();
+    const live = new Map<string, string>();
     for (const r of relationshipsOf(doc, part)) {
       const isThere = r.external || r.part === null || packagePart(doc, r.part) !== undefined;
-      if (isThere) live.add(r.id);
+      if (isThere) live.set(r.id, r.type.slice(r.type.lastIndexOf("/") + 1));
       else if (/\/(?:comments|notesSlide)$/u.test(r.type)) out.push({ kind: "notes", home, name: "" });
       if (r.part !== null && isThere && !at.has(r.part)) at.set(r.part, home);
     }
@@ -94,9 +113,14 @@ function lostIn({ doc, homes }: Homes): Lost[] {
     const { text, tokens: t } = read.xml;
     for (const m of text.matchAll(NAMED)) {
       const id = m[1] ?? "";
-      const i = live.has(id) ? -1 : tokenAt(t, m.index);
+      const type = live.get(id);
+      if (type !== undefined && !isOther(type, text.slice(text.lastIndexOf("<", m.index) + 1, m.index))) continue;
+      const i = tokenAt(t, m.index);
       if (i < 0 || !isElement(t, i)) continue;
-      const names = attributesOf(t, i).some((a) => a.raw === id && prefixOf(a.name) !== "" && REL.test(resolvePrefix(t, i, prefixOf(a.name)) ?? ""));
+      const given = attributesOf(t, i);
+      // A link that gives a place as well says where to by itself.
+      if (type !== undefined && given.some((a) => /^(?:anchor|location)$/u.test(localName(a.name)))) continue;
+      const names = given.some((a) => a.raw === id && prefixOf(a.name) !== "" && REL.test(resolvePrefix(t, i, prefixOf(a.name)) ?? ""));
       const lost = names ? lostAt(t, i) : null;
       if (lost !== null) out.push({ ...lost, home });
     }

@@ -1,6 +1,7 @@
 // ao check on a workbook whose notes are drawn under names nothing declares, which a save of ao puts right, or with a part
 // whose XML does not read; on a deck, whose links that lead to no part are named, but not those that name none; and on a
-// Word file whose picture and link lead to nothing in it.
+// Word file whose picture and link lead to nothing in it. A picture whose number leads to another kind of part, as one
+// copied from another deck's slide may, shows as little.
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { packageParts, partBytes, replaceParts, savePackage } from "@agentic-office/service/core";
@@ -69,6 +70,33 @@ it("names a deck's link that leads to no part, and not one to the next slide, wh
   };
   expect(await linked("", ' action="ppaction://hlinkshowjump?jump=nextslide"')).toEqual([]);
   expect(await linked("rId77")).toEqual([expect.stringMatching(/^- slide 1 "Crates by yard": the link on "On to the prices" leads nowhere/u)]);
+});
+
+it("names a picture whose number is that of the slide's layout, and not one whose number is a picture's", async () => {
+  const slide = "/ppt/slides/slide1.xml" as PartName;
+  const REL = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+  const file = written("Crates.pptx", smallDeck("Crates", [{ layout: "Title Only", pieces: [titleOf("Crates by yard")] }]));
+  const [rels, dot] = ["/ppt/slides/_rels/slide1.xml.rels" as PartName, "/ppt/media/dot.png" as PartName];
+  const layout = /Id="([^"]+)"[^>]*slideLayout"|slideLayout"[^>]*Id="([^"]+)"/u.exec(deckPart(file, rels));
+  const pictured = async (id: string): Promise<string[]> => {
+    const picture = `<p:pic><p:nvPicPr><p:cNvPr id="77" name="Yard" descr="The yard"/><p:cNvPicPr/><p:nvPr/></p:nvPicPr><p:blipFill><a:blip xmlns:r="${REL}" r:embed="${id}"/><a:stretch><a:fillRect/></a:stretch></p:blipFill><p:spPr><a:xfrm><a:off x="914400" y="2743200"/><a:ext cx="914400" cy="914400"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:pic></p:spTree>`;
+    const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
+    const doc = packageOf(file);
+    const parts = packageParts(doc).map((q): [string, string | Uint8Array] => {
+      const text = (): string => textOf(doc, q.name);
+      if (q.name === slide) return [slide.slice(1), text().replace("</p:spTree>", picture)];
+      if (q.name === rels) return [rels.slice(1), text().replace("</Relationships>", `<Relationship Id="rId77" Type="${REL}/image" Target="../media/dot.png"/></Relationships>`)];
+      if (q.name === "/[Content_Types].xml") return [q.name.slice(1), text().replace(/<Default (?=[^>]*Extension="xml")/u, '<Default Extension="png" ContentType="image/png"/>$&')];
+      const bytes = partBytes(doc, q.name);
+      if (bytes?.ok !== true) throw new Error(`no ${q.name}`);
+      return [q.name.slice(1), bytes.bytes];
+    });
+    return checked(written("Pictured.pptx", zip(Object.fromEntries([...parts, [dot.slice(1), new Uint8Array(PNG)]]))));
+  };
+  expect(await pictured(layout?.[1] ?? layout?.[2] ?? "")).toEqual([
+    '- slide 1 "Crates by yard": the picture "Yard" is not in the file, so it does not show. Put it in the file, or take its frame out.',
+  ]);
+  expect(await pictured("rId77")).toEqual([]);
 });
 
 it("says nothing of a picture that a theme offers for fills and that openpyxl left out of the file", async () => {
