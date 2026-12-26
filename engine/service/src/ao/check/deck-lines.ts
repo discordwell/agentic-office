@@ -85,6 +85,22 @@ export function ledOn(was: DeckModel, now: DeckModel, to: ReadonlyMap<SlideModel
   };
 }
 
+/** The share of a table's rows of figures that stand nowhere, from which on it is gone. */
+const ROWS_GONE = 0.5;
+/** Whether a table's rows of figures are told no more: most of them, as "April", "12" and "7", stand together on fewer slides than they did, and in no line and no table's row. */
+function rowsMissed(was: DeckModel, now: DeckModel): (t: Thing) => boolean {
+  const slidesOf = (d: DeckModel): ((r: readonly string[]) => number) => {
+    const slides = d.slides.map((s) => wholeIn(slideLines(s)));
+    return (r) => slides.filter((has) => r.every(has)).length;
+  };
+  const rowsOf = (s: SlideModel): string[] => every(s.pieces).flatMap((p) => (p.table?.rows ?? []).map((r) => r.cells.map((c) => bodyWords(c.text)).join(" ")));
+  const [had, has, lines] = [slidesOf(was), slidesOf(now), now.slides.flatMap((s) => [...slideLines(s), ...rowsOf(s)]).map((l) => wholeIn([l]))];
+  return ({ rows = [] }) => {
+    const figured = rows.filter((r) => r.length > 1 && r.some((c) => /\d/u.test(c)));
+    return figured.length > 1 && figured.filter((r) => has(r) < had(r) && !lines.some((holds) => r.every(holds))).length > figured.length * ROWS_GONE;
+  };
+}
+
 /** How often a line of these words stands in the deck. */
 function countOf(deck: DeckModel): (line: string) => number {
   const wordsOf = (line: string): string => wordsIn(line).join(" ");
@@ -117,17 +133,18 @@ export function editedOn(was: SlideModel | undefined, now: SlideModel | undefine
  */
 export function goneOf(was: DeckModel, now: DeckModel): (t: Thing, edited: (t: Thing) => boolean, at: SlideModel | undefined) => readonly Thing[] {
   const [anywhere, inNotes, missed] = [standsIn(now.slides.flatMap(slideLines)), standsIn(now.slides.flatMap(notesOf)), missedIn(now)];
-  const [had, has] = [countOf(was), countOf(now)];
+  const [had, has, untold] = [countOf(was), countOf(now), rowsMissed(was, now)];
   const notesIn = (s: SlideModel | undefined): string => bodyWords(s?.notes?.body ?? null);
   const old = new Set(["", ...was.slides.map(notesIn)]);
   return (t, edited, at) => {
-    const { lines, ...rest } = t;
+    const { lines, rows: _rows, ...rest } = t;
     if (lines === undefined) return [t];
     if (!lines.some(telling)) return lines.length > 0 && lines.every((l) => has(l) >= had(l)) ? [] : [t];
     const is = t.kind === "speaker notes" ? inNotes : anywhere;
     const gone = lines.filter((l) => !is(l));
     if (gone.length === lines.length || (t.kind === "table" && gone.length >= lines.length * TABLE_GONE)) return t.kind === "speaker notes" && !old.has(notesIn(at)) ? [] : [t];
     if (edited(t)) return [];
+    if (untold(t)) return [t];
     return gone.filter(missed).map((line) => ({ ...rest, kind: "line", same: line, words: line, place: IN[t.kind] ?? "" }));
   };
 }

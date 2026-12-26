@@ -40,7 +40,7 @@ export function slideName(deck: DeckModel, s: SlideModel): string {
   return `slide ${deck.slides.indexOf(s) + 1}${title === null ? "" : ` "${cut(title)}"`}`;
 }
 
-type Found = Pick<Thing, "kind" | "same" | "words" | "lines" | "seat" | "answers" | "resolved">;
+type Found = Pick<Thing, "kind" | "same" | "words" | "lines" | "rows" | "seat" | "answers" | "resolved">;
 const NUMBER = /^\d{1,3}(?: ?(?:\/|of) ?\d{1,3})?$/u;
 const TITLES = /^(?:title|ctrTitle)$/u;
 /** What stands at a slide's foot, by its placeholder's type. */
@@ -69,7 +69,7 @@ function pieceThing(doc: OpenDocument, p: PieceModel, isCount: (p: PieceModel, w
   const foot = FOOT[p.placeholder?.type ?? ""];
   if (foot !== undefined) return { kind: foot, same: "", words: foot === "footer" ? words : "" };
   if (p.kind === "picture") return { kind: "picture", same: mediaSign(doc, p.picture?.media ?? null) || p.name, words: p.alt ?? "" };
-  if (p.table !== null) return { kind: "table", same: tableWords(p)[0] ?? "", words: tableWords(p).join(" "), lines: tableLines(p) };
+  if (p.table !== null) return { kind: "table", same: tableWords(p)[0] ?? "", words: tableWords(p).join(" "), lines: tableLines(p), rows: p.table.rows.map((r) => r.cells.map((c) => bodyWords(c.text)).filter((w) => w !== "")) };
   const kind = KINDS[p.kind];
   if (kind !== undefined) return { kind, same: p.kept?.summary ?? p.geometry ?? "", words: p.kind === "chart" ? (p.alt ?? p.name) : words };
   // A number typed at a slide's foot does what the deck's own slide number does.

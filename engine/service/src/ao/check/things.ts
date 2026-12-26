@@ -161,6 +161,8 @@ export interface Thing {
   readonly words: string;
   /** Those words line by line, where they may be put together with others: a line that stands elsewhere is not gone. */
   readonly lines?: readonly string[];
+  /** Of a table on a slide, the words of each row's cells. */
+  readonly rows?: readonly (readonly string[])[];
   /** Where on its home, with its preposition: `at H2`, `after "The boiler …"`; "" where the home says it. */
   readonly place: string;
   readonly seat?: Seat;
