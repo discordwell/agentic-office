@@ -217,6 +217,36 @@ function strangeParas(was: WordRead, now: WordRead, pairs: ParaPairs): Finding[]
   });
 }
 
+/**
+ * Paragraphs that stood and got other words, all of them in a typeface or size that no other one of their kind shows,
+ * where most of those that nobody touched show the one it had: as a script leaves one whose words it sets as a whole.
+ */
+function strangeAnew(was: WordRead, all: readonly Side[], same: readonly Side[]): Finding[] {
+  const known = Map.groupBy([...was.paras, ...same.map((s) => s.to)], role);
+  const odd = all.flatMap((s) => {
+    const [had, is, words] = [typeface(s.was), typeface(s.now), s.to.words];
+    if (s.from.words === words || had === is || (s.kept.length === 0 && !s.to.cell) || isSign(words) || s.now.some((w) => typeOf(w.look) !== is)) return [];
+    const others = same.filter((x) => role(x.to) === role(s.to));
+    const still = others.filter((x) => typeface(x.now) === had).length;
+    const isKnown = (known.get(role(s.to)) ?? []).some((p) => wordsOf(p).some((w) => typeOf(w.look) === is));
+    return isKnown || still * 2 <= others.length ? [] : [{ said: s.to.said, cell: s.to.cell, words, is, had }];
+  });
+  return [...Map.groupBy(odd, (o) => `${o.is}|${o.had}|${o.cell}`).values()].flatMap((os): Finding[] => {
+    const [o] = os;
+    if (o === undefined) return [];
+    const [one, what] = [os.length === 1, o.cell ? "table cell" : "paragraph"];
+    return [
+      {
+        key: `strange anew ${os.map((x) => x.words.slice(0, 40)).join("|")}`,
+        at: "the text",
+        seen: `${one ? `a ${what} with new words shows` : `${os.length} ${what}s with new words show`} in ${o.is} now, where ${one ? "it" : "they"} showed in ${o.had} as the document's others do: ${quotes(os)}`,
+        fix: `Write the words into the run that held the old ones (python-docx: p.runs[0].text, not ${o.cell ? "cell" : "p"}.text), or give them that typeface and size`,
+        rank: 2,
+      },
+    ];
+  });
+}
+
 /** Rows that stood in a table, all alike in a column, from which a new one's cell there has their look to take. */
 const ROWS = 2;
 interface Cell {
@@ -357,6 +387,6 @@ export function lookFindings(was: WordRead, now: WordRead, pairs: ParaPairs, who
   const same = all.filter((s) => s.from.words === s.to.words && s.from.para.styleId === s.to.para.styleId);
   const own = [...plainNow(now, pairs), ...lostMarks(all)];
   if (whole) return own;
-  const typefaces = styledAnew(was, now, pairs) ? [] : [...strangeParas(was, now, pairs), ...strangeRows(was, now), ...changedStyles(was, now, same, pairs)];
+  const typefaces = styledAnew(was, now, pairs) ? [] : [...strangeParas(was, now, pairs), ...strangeAnew(was, all, same), ...strangeRows(was, now), ...changedStyles(was, now, same, pairs)];
   return [...own, ...strangeWords(all), ...typefaces, ...passedOver(same)];
 }
