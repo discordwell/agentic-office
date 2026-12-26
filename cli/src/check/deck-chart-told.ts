@@ -45,7 +45,7 @@ const names = (sentence: string, name: string | null): boolean => name === null 
 
 type Figure = ReturnType<typeof figuresIn>[number];
 /** Whether a figure is the value, as far as it is rounded there; a share may be drawn as 0.42 and told as 42%. */
-function gives(figure: Figure, value: number): boolean {
+export function gives(figure: Figure, value: number): boolean {
   const is = (v: number): boolean => Number(Math.abs(v).toFixed(decimalsOf(figure))) === Number(figure.n);
   return is(value) || (figure.unit === "%" && is(value * 100));
 }

@@ -43,6 +43,7 @@ export { dressed, endsSplices, gridlinesOf, type DressIn } from "./dress.ts";
 export { EMU_PT, labelRoom, labelsFitted, type Frame, type LabelRoom } from "./label-room.ts";
 export { labelsCross, type Crossing } from "./labels-cross.ts";
 export { heldBy, leavesHidden, type HeldBy } from "./held-by.ts";
+export { isTyped, pointLooks } from "./point-looks.ts";
 export { pastEnds, type PastEnd } from "./past-ends.ts";
 export { labelledSeries } from "./series-labels.ts";
 export { unsaidIn, type LabelPart, type Unsaid } from "./unsaid.ts";
