@@ -197,19 +197,19 @@ function pageFinding(pages: readonly Page[]): Finding[] {
 /** Whether someone is named as the last to save the workbook. */
 const someones = (r: BookRead): boolean => (fileProperties(r.doc).lastModifiedBy ?? "").trim() !== "";
 
-/** The texts of a table's headings with their columns; "" where they are too few to tell tables apart. */
-const headingsOf = (model: WorkbookModel, sheet: SheetModel): string[] =>
+/** The texts of each table's headings with their columns, but of tables with too few to be told apart. */
+const headingsOf = (model: WorkbookModel, sheet: SheetModel): string[][] =>
   regionsOf(sheet, model).flatMap(({ headerRow }) => {
     const texts = headerRow === null ? [] : sheet.cells.row(headerRow).flatMap((c) => (c.input.kind === "text" && c.formula === null ? [`${c.at.col} ${c.input.s.trim()}`] : []));
-    return texts.length < HEADINGS ? [] : [texts.join("|")];
+    return texts.length < HEADINGS ? [] : [texts];
   });
 
-/** An old sheet that people see, with a table of the same headings in the same columns, as which this new one prints; null where there is none. */
+/** An old sheet that people see, with a table whose headings this new one has in the same columns, as which it prints; null where there is none. */
 function likeIt(was: BookRead, l: Laid): Laid | null {
-  const own = new Set(headingsOf(l.model, l.sheet));
-  if (own.size === 0) return null;
+  const own = headingsOf(l.model, l.sheet).map((texts) => new Set(texts));
+  if (own.length === 0) return null;
   for (const s of was.model.sheets) {
-    if (s.kind !== "worksheet" || s.state !== "visible" || s.used === null || s.cells.rowNumbers().length > ROWS || !headingsOf(was.model, s).some((h) => own.has(h))) continue;
+    if (s.kind !== "worksheet" || s.state !== "visible" || s.used === null || s.cells.rowNumbers().length > ROWS || !headingsOf(was.model, s).some((h) => own.some((o) => h.every((x) => o.has(x))))) continue;
     const as = laid(was, s);
     if (pageOf(l, as) === null) return as;
   }

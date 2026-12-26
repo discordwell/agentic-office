@@ -230,6 +230,21 @@ it("leaves alone a new sheet that prints as an old one with the same headings do
   expect(await findings(bookFile("Punts.xlsx", [punts("May", 12, SEVEN), other]), old())).toEqual([expect.stringMatching(/^- sheet "June": it prints 2 pages across, with /u)]);
 });
 
+it("takes a new sheet with one more heading than an old one for the next of its kind, and says nothing of what neither shows on its later pages", async () => {
+  const WIDE = [24, ...Array.from({ length: 24 }, () => 14)];
+  const month = (name: string, rows: number, more: boolean): XSheet => punts(name, rows, more ? [...WIDE, 30] : WIDE);
+  const old = bookFile("Punts.xlsx", [month("May", 12, false)]);
+  expect(await findings(bookFile("Punts.xlsx", [month("May", 12, false), month("June", 14, true)]), old)).toEqual([]);
+  const other = month("June", 14, false);
+  other.line(1, 1, [{ v: "Landing" }]);
+  expect(await findings(bookFile("Punts.xlsx", [month("May", 12, false), other]), old)).toEqual([expect.stringContaining("and only the first shows what its rows are, column A.")]);
+});
+
+it("turns no sheet for its names where that takes more paper", async () => {
+  const lines = await findings(byScript(punts("Outings", 80, [24, ...Array.from({ length: 20 }, () => 14)])));
+  expect(lines).toContainEqual(expect.stringContaining('Repeat that column at the left of each page (openpyxl: print_title_cols = "A:A").'));
+});
+
 it("names a sheet that the change made print on two pages across, whoever saved it", async () => {
   const [line] = await findings(bookFile("Punts.xlsx", [punts("Outings", 12, SEVEN)]), bookFile("Punts.xlsx", [punts("Outings", 12, SEVEN.slice(0, 6))]));
   expect(line).toContain('sheet "Outings": it prints 2 pages across, with column G on a page of its own.');
