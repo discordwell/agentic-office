@@ -48,6 +48,26 @@ const BOTH = "Write the same figures in the chart and in its data sheet (python-
 const NONE = /<c:val>(<c:numRef><c:f>[^<]*<\/c:f>)<c:numCache>.*?<\/c:numCache>/gsu;
 
 describe("ao check of a deck's chart", () => {
+  it("names one whose labels and axis follow its figures' format, which a script wrote anew without it", async () => {
+    const shares = await nets("column", undefined, { Spring: [0.25, 0.4, 0.35] });
+    /** Its figures in `code`, its labels theirs or in `own`. */
+    const formed = (code: string, own: string | null = null, factor = 1): string =>
+      scripted(shares, (x) => {
+        const fixed = own === null ? "" : `<c:numFmt formatCode="${own}" sourceLinked="0"/>`;
+        const linked = relabelled(x, 12).replace(/<c:numFmt [^>]*\/>/gu, "").replace(/<c:delete val="1"\/>/gu, '<c:delete val="0"/>').replace("<c:dLbls>", `<c:dLbls>${fixed}`);
+        const figures = linked.replace(/<c:formatCode>[^<]*<\/c:formatCode>/gu, `<c:formatCode>${code}</c:formatCode>`);
+        return factor === 1 ? figures : figures.replace(/<c:v>0\.(\d+)<\/c:v>/gu, (_, d: string) => `<c:v>${Number(`0.${d}`) * factor}</c:v>`);
+      });
+    const lines = async (now: string, old: string): Promise<string[]> => (await said(now, old)).filter((l) => l.includes("plain numbers"));
+    expect(await lines(formed("General"), formed("0%"))).toEqual([
+      '- slide 1 "Findings", the chart: its value labels and value axis show plain numbers now, "0.4" where the format it had shows "40%", as its figures were written without a number format. Give them the format `0%` again (python-pptx: `CategoryChartData(number_format=\'0%\')` for `chart.replace_data`).',
+    ]);
+    // Labels with a format of their own keep it, and the axis alone has lost its.
+    expect(await lines(formed("General", "0%"), formed("0%", "0%"))).toEqual([expect.stringContaining('its value axis shows plain numbers now, "0.4"')]);
+    // The same format, another that was given, and a count of percent for a share.
+    for (const [now, old] of [[formed("0%"), formed("0%")], [formed("0.0%"), formed("0%")], [formed("General", null, 100), formed("0%")], [formed("General"), formed("General")]] as const) expect(await lines(now, old)).toEqual([]);
+  });
+
   it("names one that stores no value, which PowerPoint draws empty, once", async () => {
     const old = await nets();
     const empty = scripted(old, (x) => x.replace(NONE, "<c:val>$1"));
