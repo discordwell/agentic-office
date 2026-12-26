@@ -28,6 +28,7 @@ import { asWide, bookHolding, sheetsNow, textOf, type BookRead } from "./book-th
 import { cellFindings, staleFindings, valueless, type Worked } from "./book-values.ts";
 import { emptiedFormulas } from "./book-emptied.ts";
 import { underMerged } from "./book-under-merged.ts";
+import { unmerged } from "./book-unmerged.ts";
 import { chartFindings } from "./charts-drawn.ts";
 import { leadsNowhere, type Homes } from "./leads-nowhere.ts";
 import { goneFrom, goneSaid, isNote, thingsSaid, type Finding, type Thing } from "./things.ts";
@@ -185,6 +186,8 @@ export function bookChange(was: BookRead, now: BookRead, joined = false): BookCh
   const x = placesNow(was, now);
   const { now: still, rows, cols } = x;
   const stayed = new Set(still.values());
+  // One of several documents gives the joined one its look.
+  const rebuilt = joined ? [] : rebuiltFindings(was, now, x);
   return {
     findings: [
       ...opensFindings(was, now),
@@ -194,8 +197,8 @@ export function bookChange(was: BookRead, now: BookRead, joined = false): BookCh
       ...(joined ? [] : [...leftMarks(x, now.model), ...picturesLeft(x, was, now), ...stalePivots(x, was, now)]),
       ...settingsLeft(x),
       ...gone(was, now, x, joined),
-      // One of several documents gives the joined one its look.
-      ...(joined ? [] : rebuiltFindings(was, now, x)),
+      ...rebuilt,
+      ...(joined || rebuilt.length > 0 ? [] : unmerged(x, now.model)),
       ...(joined ? [] : leftInBook(was, now)),
       ...(joined ? [] : overInBook(was.model, now.model)),
       ...chartFindings(was.doc, now.doc),
