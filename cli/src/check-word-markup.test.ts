@@ -48,6 +48,13 @@ it("names days written with the midnight a program gives them, and none in a log
   expect(await findings(file("Moored 2026-05-04 00:00:00", "Cast off 2026-05-06 00:00:00", "Moored 2026-05-09 00:00:00"), log)).toEqual([]);
 });
 
+it("names figures as a program holds them, and none that a writer sets so", async () => {
+  expect(await findings(file("Berths let rose by 12.700000000000001% to 64.", "The quay took £1200.0, all of it in May."))).toEqual([
+    '- the text: figures as a program holds them stand in the words: "12.700000000000001%", "£1200.0". Round each as the figures round it are, a whole amount without its .0.',
+  ]);
+  expect(await findings(file("The new quay costs $250.0 million, a berth £1200.50, and £12,400.0 in all.", "Pi is 3.14159265358979.", "Part 100.0.2 of the rules, 12.75% and 0.333333 of it."))).toEqual([]);
+});
+
 it("says nothing of a writer's own marks, a path, or a text about them", async () => {
   expect(await findings(file("Depth 2.4 m** at low tide", "** Read at noon.", "#1 berth is free", "The file is in D:\\boats\\new\\notes.", "Fees [see part 3] (in euro)", "Its __main__ stays as it is."))).toEqual([]);
   expect(await findings(wordFile("Berths.docx", cells("Allergies", "None")))).toEqual([]);
