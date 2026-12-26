@@ -8,6 +8,7 @@ import { handHeads } from "./word-hand-heads.ts";
 import { plainHeads } from "./word-plain-heads.ts";
 import { straightSigns } from "./word-straight-signs.ts";
 import { apartFindings } from "./word-cells-apart.ts";
+import { filledMarks } from "./word-filled-marks.ts";
 import { strayedFindings } from "./word-merged-rows.ts";
 import { typedFields } from "./word-typed-fields.ts";
 import { chartRowsLeft } from "./chart-left-behind.ts";
@@ -109,6 +110,7 @@ export function wordChange(old: OpenDocument, doc: OpenDocument, joined = false,
     ...apartFindings(was, now, pairs),
     ...strayedFindings(was, now, pairs),
     ...typedFields(was, now),
+    ...filledMarks(was, now, pairs),
     ...(joined ? [] : partedFrames(was, now, pairs)),
     ...(joined ? [] : bareTables(was, now)),
     ...(joined ? [] : overInWord(was, now)),
