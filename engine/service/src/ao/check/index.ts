@@ -39,6 +39,7 @@ export { sectionsOf, titled, type Entry, type Heading, type Numbers, type Sectio
 export { answerOf, fieldBefore, fieldName, fieldNames, lettersOf, linksOf, pageName, pagesNow, pdfLinks, type PdfRead } from "./pdf-things.ts";
 export { bookLinks } from "./book-things.ts";
 export { deckLinks } from "./deck-things.ts";
+export { boundBehind } from "./word-bound.ts";
 export { linksApart, type LinkShown } from "./links-apart.ts";
 export { wordLinks } from "./word-things.ts";
 export { wordAlone, wordChange, wordUntrue, wordUntrueAlone } from "./word.ts";

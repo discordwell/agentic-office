@@ -2,7 +2,7 @@
 // pages show drawn.
 import { DEFAULT_LIMITS, openPackage } from "@agentic-office/service/core";
 import type { FileNames } from "@agentic-office/service/ao";
-import { fromWeb, halfTurned, headAgain, letterForPounds, typedBullets, untitled, wordAlone, wordChange, wordUntrue, wordUntrueAlone } from "@agentic-office/service/ao/check";
+import { boundBehind, fromWeb, halfTurned, headAgain, letterForPounds, typedBullets, untitled, wordAlone, wordChange, wordUntrue, wordUntrueAlone } from "@agentic-office/service/ao/check";
 import { today } from "../left-untrue.ts";
 import { labelGone } from "./label-gone.ts";
 import { linksApartInWord } from "./links-apart.ts";
@@ -80,6 +80,7 @@ const FINDERS: readonly Finder<WordLook>[] = [
   wrongDaysInWord,
   ({ was, now }) => (was === null ? [] : untitled(was, now)),
   linksApartInWord,
+  ({ was, now }) => boundBehind(was, now),
   (at) => fresh(at, headAgain),
   (at) => fresh(at, fromWeb),
   (at) => fresh(at, halfTurned),
