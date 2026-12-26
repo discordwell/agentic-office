@@ -272,7 +272,7 @@ it("says to move a chart under a table it stands beside, or to narrow the widest
   s.chart = { title: "Rowlocks", from: [7, 1], to: [15, 14], series: [{ name: "Outings!$B$1", cat: "Outings!$A$2:$A$13", val: "Outings!$B$2:$B$13" }], cache: [{ cat: ["Punt 1"], val: [7] }] };
   expect(await findings(byScript(s, punts("Towpath", 12, [12, 48, 26, 22, 16, 70])))).toEqual([
     expect.stringMatching(
-      /^- sheets "Outings" and "Towpath": each prints several pages across, with columns on pages of their own; a page's end cuts the chart of "Outings"\. Move the chart of "Outings" under the cells, to A15\. Make columns B and F \d+ wide in "Towpath" with the text wrapped and no height set on its rows\. Set "Outings" to one page; "Towpath" to one page wide, landscape \(openpyxl: sheet_properties\.pageSetUpPr\.fitToPage = True, for one page wide page_setup\.fitToHeight = 0, for landscape page_setup\.orientation = "landscape"\)\.$/u,
+      /^- sheets "Outings" and "Towpath": each prints several pages across, with columns on pages of their own; a page's end cuts the chart of "Outings"\. First move the chart of "Outings" under the cells, to A15; make columns B and F \d+ wide in "Towpath" with the text wrapped and no height set on its rows, or the print gets too small to read\. Then set "Outings" to one page; "Towpath" to one page wide, landscape \(openpyxl: sheet_properties\.pageSetUpPr\.fitToPage = True, for one page wide page_setup\.fitToHeight = 0, for landscape page_setup\.orientation = "landscape"\)\.$/u,
     ),
   ]);
 });
@@ -293,7 +293,7 @@ it("gives a text cut off in a column that is to be narrower for the print no oth
   const s = punts("Towpath", 12, [12, 48, 26, 22, 16, 70]);
   s.put(5, 2, { v: "Let by the day or by the week, to members of the club and to nobody else" });
   const said = await findings(byScript(s));
-  const width = /Make columns B and F (\d+) wide with the text wrapped/u.exec(said.join("\n"))?.[1];
+  const width = /First make columns B and F (\d+) wide with the text wrapped/u.exec(said.join("\n"))?.[1];
   expect(width).toBeDefined();
   expect(said).toContain(`- sheet "Towpath", B5: shows its text cut off by the next cell. Wrap it, with column B ${width ?? ""} wide, as the line on how the sheet prints asks.`);
 });
@@ -303,15 +303,15 @@ it("leaves a text on its line that runs on over empty cells in a column that is 
   s.put(15, 2, { v: "Let by the day or by the week, to members of the club and their guests" });
   s.line(16, 2, [{ v: "Let by the day or by the week, to members of the club and their guests" }, { v: 14 }]);
   const line = (await findings(byScript(s))).find((l) => l.includes("pages across"));
-  expect(line).toMatch(/Make columns B and F \d+ wide with the text wrapped, but for B15, which runs on over empty cells, and with no height set on its rows\./u);
+  expect(line).toMatch(/First make columns B and F \d+ wide with the text wrapped, but for B15, which runs on over empty cells, and with no height set on its rows, or the print gets too small to read\. Then set it to /u);
 });
 
 it("names a sheet that printed on two pages across and now takes three, and not the heading that its later pages did not show before either", async () => {
   const old = [16, 14, 40, 16, 12, 10];
   const [line, ...more] = await findings(bookFile("Punts.xlsx", [punts("Outings", 160, [...old, 18, 14, 62])]), bookFile("Punts.xlsx", [punts("Outings", 160, old)]));
   expect(more).toEqual([]);
-  expect(line).toContain('sheet "Outings": it prints 3 pages across and not 2, with its last columns on pages of their own. Make columns C and I ');
-  expect(line).toContain('Set it to one page wide, landscape (openpyxl: sheet_properties.pageSetUpPr.fitToPage = True, page_setup.fitToHeight = 0, page_setup.orientation = "landscape").');
+  expect(line).toContain('sheet "Outings": it prints 3 pages across and not 2, with its last columns on pages of their own. First make columns C and I ');
+  expect(line).toContain(', or the print gets too small to read. Then set it to one page wide, landscape (openpyxl: sheet_properties.pageSetUpPr.fitToPage = True, page_setup.fitToHeight = 0, page_setup.orientation = "landscape").');
 });
 
 it("says no more pages across where another text took as many before in one of the programs", async () => {

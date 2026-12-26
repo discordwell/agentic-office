@@ -182,7 +182,10 @@ function setUp(pages: readonly Page[]): string {
     ...(turned.length === 0 ? [] : [`${some(turned, "landscape")}page_setup.orientation = "landscape"`]),
     ...(rows.length === 0 ? [] : [`print_title_rows = ${rows.map((r) => `"${r}:${r}"`).join(" or ")}`]),
   ];
-  const said = [...first, ...(set.length === 0 ? [] : [`set ${set.join("; ")}`])].map((x) => `${x.charAt(0).toUpperCase()}${x.slice(1)}`).join(". ");
+  const upper = (x: string): string => `${x.charAt(0).toUpperCase()}${x.slice(1)}`;
+  // The set-up alone would shrink the print past reading: what comes first is said to be needed for it.
+  const ordered = first.length > 0 && set.length > 0 && !pages.some((p) => p.parted?.cure.asIs === true);
+  const said = ordered ? `First ${first.join("; ")}, or the print gets too small to read. Then set ${set.join("; ")}` : [...first, ...(set.length === 0 ? [] : [`set ${set.join("; ")}`])].map(upper).join(". ");
   return words.length === 0 ? said : `${said} (openpyxl: ${words.join(", ")})`;
 }
 
