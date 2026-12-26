@@ -34,6 +34,18 @@ it("names the first page's footer that a script did not know of", async () => {
   expect(await said(rules("Ferry-unshown.docx", now, old, false), rules("Ferry-one.docx", old, old, false))).toEqual([]);
 });
 
+it("names a footer that holds the old words and more, where they were reworded in another", async () => {
+  const [old, now, longer] = ["Weir ferry - issue 2 - March 2026", "Weir ferry - issue 3 - June 2026", "Weir ferry - issue 2 - March 2026, fares"];
+  const was = rules("Ferry.docx", old, longer);
+  expect(await said(rules("Ferry-3.docx", now, longer), was)).toEqual([
+    '- the footer of the first page: still reads "Weir ferry - issue 2 - March 2026", where the footer of the other pages reads "Weir ferry - issue 3 - June 2026" now, and all of them held the same words before. Write those words alike in each.',
+  ]);
+  expect(await said(rules("Ferry-all.docx", now, "Weir ferry - issue 3 - June 2026, fares"), was)).toEqual([]);
+  expect(await said(rules("Ferry-more.docx", "Weir ferry - issue 2 - March 2026, rules", longer), was)).toEqual([]);
+  // Two words stand at the start of many a line.
+  expect(await said(rules("Ferry-short.docx", "Mill ferry", "Weir ferry, fares"), rules("Ferry-two.docx", "Weir ferry", "Weir ferry, fares"))).toEqual([]);
+});
+
 const foot = (text: string): GPiece => ({ kind: "shape", name: "foot words", ph: { type: "ftr", idx: 11 }, body: { paras: [{ runs: [{ text }] }] } });
 const deck = (name: string, feet: readonly string[]): string =>
   written(name, smallDeck("Orchard", feet.map((words, k): GSlide => ({ layout: "Title and Content", pieces: [titleOf(["Apples", "Pears", "Plums", "Quinces"][k] ?? ""), contentOf([`Picked in week ${30 + k} of the year`]), foot(words)] }))));
