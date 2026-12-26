@@ -11,7 +11,7 @@ import { words } from "./testing/drawn-pdf.ts";
 import { removeCopies, written } from "./testing/files.ts";
 import { pdfBytes, stream } from "./testing/pdf-bytes.ts";
 import { boxOf, smallDeck, titleOf } from "./testing/small-deck.ts";
-import { link, linkedFile, par, run } from "./testing/word-links.ts";
+import { link, linkedFile, linkField, par, run } from "./testing/word-links.ts";
 
 afterEach(removeCopies);
 
@@ -50,6 +50,16 @@ it("names one in a Word file, a workbook, a deck and a PDF whose words alone wer
       `<< /Type /An#6eot /Sub#74ype /Link /Re#63t [70 685 400 705] /Border [0 0 0] /A << /S /URI /URI (mailto:${OLD}) >> >>`,
     ]));
   expect(await findings(page(NEW), page(OLD))).toEqual([line("page 1", 'PyMuPDF: link["uri"] = "mailto:...", then page.update_link(link)')]);
+});
+
+it("reads the part after an address's # where Word and LibreOffice keep it, in the link's anchor or its field's code", async () => {
+  const [page, part] = ["https://slipway.example/berths", "long-quay"];
+  const shown = `${page}#${part}`;
+  const file = (inner: string, to: string): string => linkedFile("Berths.docx", par(run("The berths are on "), inner, run(".")), { rId90: to });
+  const old = file(link("rId90", shown), shown);
+  expect(await findings(file(link("rId90", shown).replace("<w:hyperlink ", `<w:hyperlink w:anchor="${part}" `), page), old)).toEqual([]);
+  expect(await findings(file(linkField(`HYPERLINK "${page}" \\l "${part}"`, shown), page), old)).toEqual([]);
+  expect(await findings(file(linkField(`HYPERLINK "${page}" \\l "yard"`, shown), page), old)).toEqual([expect.stringContaining(`"${shown}" to ${page}#yard.`)]);
 });
 
 it("leaves the links of a sheet whose lines moved to the finding that says so", async () => {

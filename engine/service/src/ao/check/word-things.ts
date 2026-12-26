@@ -3,6 +3,7 @@
 import {
   attr,
   child,
+  linkCodeTarget,
   mainDocumentPart,
   namedPart,
   outermost,
@@ -53,9 +54,8 @@ function fieldThing(f: Field): Found | null {
   if (MERGE.has(f.name)) return found("merge field", f.instr.split(" ")[1] ?? "", f.shows);
   if (f.name === "HYPERLINK") {
     // One to a place of the document, \l and its bookmark, is none of these, as no w:hyperlink with an anchor alone is.
-    const [, quoted, bare] = /^\S+ (?:"([^"]*)"|([^\s"\\]+))/u.exec(f.instr) ?? [];
-    const to = quoted ?? bare;
-    return to === undefined ? null : found("link", to, f.shows);
+    const to = linkCodeTarget(f.instr);
+    return to === null || to.startsWith("#") ? null : found("link", to, f.shows);
   }
   return found("field", f.instr, `${f.name}${f.shows === "" ? "" : ` ${f.shows}`}`);
 }
@@ -66,7 +66,9 @@ function linksIn(n: Named, s: Story): Found[] {
     const words = spaced(textContent(n.t, at));
     // One round nothing is what an editor leaves of a link: there is nothing to press.
     const bare = words === "" && ["w:drawing", "w:pict", "w:object"].every((name) => outermost(n, at, name).length === 0);
-    return to === undefined || bare ? [] : [{ at, kind: "link", same: to, words }];
+    // Word and LibreOffice keep an address's part after its # apart from the rest.
+    const place = attr(n, at, "w", "anchor") ?? "";
+    return to === undefined || bare ? [] : [{ at, kind: "link", same: place === "" ? to : `${to}#${place}`, words }];
   });
 }
 
