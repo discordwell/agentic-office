@@ -81,3 +81,16 @@ it("says nothing of dots and question marks that are meant", async () => {
   // A question with the words of its box beside it in smaller letters, and no space between the two in the file.
   expect(await findings(words(72, 400, "Is the long door shut?"), words(175, 400, "yes no", "F 9"))).toEqual([]);
 });
+
+it("names words set on a table's or a form's rule, and none over it or struck out", async () => {
+  const rule = "q 0.5 w 60 392 m 400 392 l S Q";
+  // The rule lies 400 points down the page.
+  expect(await findings(rule, words(72, 403, "Oil the hinge of the long door"))).toEqual([
+    '- page 1: a line runs through the words "Oil the hinge of the long door". Move the words up or down, clear of the line.',
+  ]);
+  expect(await findings(rule, words(72, 398, "Oil the hinge of the long door"))).toEqual([]);
+  expect(await findings("q 0.5 w 70 392 m 206 392 l S Q", words(72, 403, "Oil the hinge of the long door"))).toEqual([]);
+  const alone = async (down: number): Promise<string[]> => (await runAo(["check", written("Boat house.pdf", page(rule, words(72, down, "Oil the hinge of the long door")))], { PATH: "" })).text.split("\n").filter((l) => l.startsWith("- "));
+  expect(await alone(403)).toEqual([expect.stringContaining("a line runs through the words")]);
+  expect(await alone(398)).toEqual([]);
+});
