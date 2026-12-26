@@ -1,5 +1,5 @@
 // How the sheets of a workbook print that are new, or that a change made print otherwise: columns pushed onto a page of
-// their own, a chart or a picture cut by a page's end, one column of notes wider than its paper, whose lines lose their
+// their own, a chart or a picture cut by a page's end, a column of notes wider than its paper, whose lines lose their
 // ends (book-past-edge.ts), a chart beside a table that shrinks one set to a page's width to less than half its size, and
 // a table over several pages with its heading on the first alone. One line a workbook, with the page set-up that mends them in Excel's words and in openpyxl's; a text that alone
 // makes a sheet wide is said apart (book-runs.ts), and so is one that only leaves its frame (book-over-frame.ts). Left alone:
@@ -51,7 +51,7 @@ interface Parted {
   readonly fits: boolean;
   /** What a page's end cuts, "chart", "2 pictures". */
   readonly cut: readonly string[];
-  /** The one column it prints, "A", where that is wider than its paper; null otherwise. */
+  /** The column with pages of its own, "A", that is wider than its paper; null for none. */
   readonly edge: string | null;
   /** Of a sheet that is set to one page across and that its charts or pictures shrink: the percent it prints at, and what does it, "chart". */
   readonly small: { readonly at: number; readonly by: string } | null;
@@ -127,9 +127,12 @@ function pageOf(l: Laid, was: Laid | null): Page | null {
   const { model, sheet } = l;
   const wider = was !== null && widened(l, was);
   const byText = textAlone(l) && both(l, (e) => cutIn(e).length === 0);
-  const edge = pastEdge(l);
-  const before = was !== null && (parts(was) || pastEdge(was) !== null);
-  const cure = (edge === null && (!parts(l) || byText)) || (before && !wider) || sheet.print.titleCols !== null ? null : edge !== null ? narrower(l, edge) : cureOf(model, sheet);
+  const isNew = was === null || !parts(was) || wider;
+  const past = was !== null && pastEdge(was) !== null ? null : pastEdge(l);
+  // A set-up that takes in all columns is said first; a sheet of that column alone has none.
+  const whole = !parts(l) || byText || !isNew || (past !== null && l.mac.across.length === 1) ? null : cureOf(model, sheet);
+  const edge = whole === null ? past : null;
+  const cure = sheet.print.titleCols !== null ? null : edge === null ? whole : narrower(l, edge);
   const held = edge === null && !parts(l) && shrunk(l) && (was === null || !shrunk(was)) ? cureOf(model, sheet) : null;
   if (held !== null) {
     const by = framesSaid(sheet.charts.map((c) => c.n)).join(" and ");
@@ -137,7 +140,7 @@ function pageOf(l: Laid, was: Laid | null): Page | null {
     const cure: Cure = !held.turned && printEstimate(model, { ...sheet, charts: held.sheet.charts }).scale >= READS ? { ...held, asIs: true } : held;
     return { name: sheet.name, parted: { pages: null, columns: null, orTexts: false, fits: false, cut: [], edge: null, small: { at: l.mac.scale, by }, cure }, heading: null };
   }
-  const [columns, cut] = [columnsPast(l), cutsOf(l)];
+  const [columns, cut] = [edge === null ? columnsPast(l) : null, cutsOf(l)];
   const wide = both(l, (e) => e.across.length > 1);
   const parted = cure === null || (columns === null && cut.length === 0 && edge === null) ? null : { pages: wide ? pagesOf(l, wider && was !== null && parts(was) ? was : null) : null, columns, orTexts: l.office.bare.wide === 1, fits: l.windows.across.length === 1, cut, edge, small: null, cure };
   const lost = was !== null && lostHeading(was.model, was.sheet) !== null;

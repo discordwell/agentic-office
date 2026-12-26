@@ -393,6 +393,22 @@ it("holds a table that is turned for its names to one page down, where it took o
   expect(full).toContain(held);
 });
 
+it("names a column of notes made wider than its paper in a sheet that printed on two pages before, and none that was so", async () => {
+  const line = "Counts are the trips begun in each week, by the day the punt left the stage, and trips given up for rain are left out of every figure on the other sheets.";
+  const trips = (width: number, last = "wet"): XSheet => {
+    const s = new XSheet("Outings");
+    [16, 24, 24, 24, width].forEach((w, k) => s.cols.push({ min: k + 1, max: k + 1, width: w }));
+    s.line(1, 1, ["Punt", "Left", "Back", "Fee", "Notes"].map((v) => ({ v, s: { font: { bold: true } } })));
+    for (let r = 2; r <= 9; r++) s.line(r, 1, [{ v: `Punt ${r - 1}` }, { v: r }, { v: r + 3 }, { v: 12 }, { v: r === 9 ? last : line, s: { wrap: true } }]);
+    return s;
+  };
+  expect(await findings(byScript(trips(140)), byScript(trips(50)))).toEqual([
+    '- sheet "Outings": its column E is wider than its paper, whose edge cuts the ends off its lines in print. Make column E 85 wide with the text wrapped and no height set on its rows.',
+  ]);
+  expect(await findings(byScript(trips(85)), byScript(trips(50)))).toEqual([]);
+  expect(await findings(byScript(trips(140, "dry")), byScript(trips(140)))).toEqual([]);
+});
+
 it("names a sheet of notes whose one column is wider than its paper, and none that fits it, is set to a page, or was so before", async () => {
   const line = "Counts are the trips begun in each week, by the day the punt left the stage, and trips given up for rain are left out of every figure on the other sheets.";
   const notes = (width: number, text = line, wrap = true): XSheet => {
