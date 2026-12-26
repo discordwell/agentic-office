@@ -60,3 +60,24 @@ export function bareTables(was: WordRead, now: WordRead): Finding[] {
     rank: 2,
   }));
 }
+
+/** The tables that had lines and have none now, nor say that they have none: a script made them anew. */
+export function lostLines(was: WordRead, now: WordRead): Finding[] {
+  const bare = tablesIn(now).filter((t) => t.bare);
+  if (bare.length === 0) return [];
+  const old = tablesIn(was).map((t) => ({ ...t, bag: bagOf(t.words) }));
+  return bare.flatMap((t): Finding[] => {
+    const bag = bagOf(t.words);
+    const [o] = old.map((x) => ({ x, like: similarity(x.bag, bag) })).filter(({ like }) => like >= SAME).toSorted((a, b) => b.like - a.like);
+    if (o === undefined || !o.x.lined) return [];
+    const id = o.x.table.styleId;
+    const name = id == null || id === t.table.styleId ? undefined : now.view.wdoc.sheet.byId.get(id)?.name;
+    return [{
+      key: `lines lost ${t.name}`,
+      at: `the table "${cut(t.name)}"`,
+      seen: "it had lines and has none now",
+      fix: name === undefined ? "Give it the lines that it had (the w:tblBorders of the old table's w:tblPr)" : `Give it its table style again, "${name}"`,
+      rank: 2,
+    }];
+  });
+}

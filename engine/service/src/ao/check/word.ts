@@ -3,7 +3,7 @@
 import type { OpenDocument } from "@agentic-office/contracts";
 import { mainDocumentPart, relationshipsOf } from "../../core/index.ts";
 import { isCleanCopy, leavesDraft, pairedPlaces, toFillIn, unseenPlaces, untrueIn, type FileNames } from "../stale/index.ts";
-import { bareTables } from "./word-bare-table.ts";
+import { bareTables, lostLines } from "./word-bare-table.ts";
 import { handHeads } from "./word-hand-heads.ts";
 import { plainHeads } from "./word-plain-heads.ts";
 import { straightSigns } from "./word-straight-signs.ts";
@@ -117,6 +117,7 @@ export function wordChange(old: OpenDocument, doc: OpenDocument, joined = false,
     ...(joined ? [] : listOrder(was, now)),
     ...(joined ? [] : partedFrames(was, now, pairs)),
     ...(joined ? [] : bareTables(was, now)),
+    ...(joined || rebuilt.length > 0 ? [] : lostLines(was, now)),
     ...(joined ? [] : overInWord(was, now)),
     ...unrecorded(was, now),
     ...lostStops(was, now),

@@ -4,8 +4,10 @@
 import { headingLevel, paragraphStyleName, type StyleSheet } from "../../core/index.ts";
 import { isAside } from "./asides.ts";
 import { cut, listed, type Finding } from "./things.ts";
+import { lostPlace } from "./word-lost-place.ts";
 import { lostWhole } from "./word-lost-whole.ts";
-import { breaks, type TextPara, type ParaPairs, type WordRead } from "./word-read.ts";
+import { paired } from "./pairs.ts";
+import { breaks, headsShown, spokenIn, type TextPara, type ParaPairs, type WordRead } from "./word-read.ts";
 import { passedOver, restyled, styledAnew } from "./word-whole.ts";
 import { keptWords, styleLook, typeOf, wordsOf, type Look, type Word } from "./word-words.ts";
 
@@ -71,7 +73,7 @@ function flattened(s: Side): Flat[] {
   );
 }
 
-function lostMarks(all: readonly Side[]): Finding[] {
+function lostMarks(all: readonly Side[], at = "the text"): Finding[] {
   const groups = Map.groupBy(all.flatMap(flattened), (f) => `${f.how} ${f.spread}`);
   return [...groups.values()].flatMap((fs): Finding[] => {
     const [f] = fs;
@@ -80,8 +82,8 @@ function lostMarks(all: readonly Side[]): Finding[] {
     const where = fs.slice(0, NAMED).map((x) => `"${cut(x.words, 40)}" in "${cut(x.to.said, 40)}"`).join(", ");
     return [
       {
-        key: `look flattened ${f.how} ${f.spread} ${fs.map((x) => x.to.words.slice(0, 40)).join("|")}`,
-        at: "the text",
+        key: `look flattened ${at} ${f.how} ${f.spread} ${fs.map((x) => x.to.words.slice(0, 40)).join("|")}`,
+        at,
         seen: f.spread
           ? `${n === 1 ? "a paragraph is" : `${n} paragraphs are`} ${f.how} from end to end now, where only some words were: ${where}${more(n)}`
           : `words that were ${f.how} in ${n === 1 ? "a paragraph" : `${n} paragraphs`} are plain now: ${where}${more(n)}`,
@@ -377,6 +379,19 @@ function plainNow(now: WordRead, pairs: ParaPairs): Finding[] {
   ];
 }
 
+/** The looks that the words of the headers and footers lost, each held against the one on the same pages of the same section. */
+function headLooks(was: WordRead, now: WordRead): Finding[] {
+  const olds = new Map(headsShown(was).map((h) => [`${h.at} ${h.section} ${h.pages}`, h.scope] as const));
+  const scopes = new Map(headsShown(now).flatMap((h) => {
+    const old = olds.get(`${h.at} ${h.section} ${h.pages}`);
+    return old === undefined ? [] : [[h.scope, { old, at: `the ${h.at}` }] as const];
+  }));
+  return [...scopes].flatMap(([scope, { old, at }]) => {
+    const all = sides(paired(spokenIn(was, old), spokenIn(now, scope), (p) => p.words));
+    return [...lostMarks(all, at), ...lostWhole(was, now, all, new Set(), at)];
+  });
+}
+
 /** `whole`: that the file's look as a whole is another is said already. */
 export function lookFindings(was: WordRead, now: WordRead, pairs: ParaPairs, whole = false): Finding[] {
   const all = sides(pairs);
@@ -384,6 +399,6 @@ export function lookFindings(was: WordRead, now: WordRead, pairs: ParaPairs, who
   const own = [...plainNow(now, pairs), ...lostMarks(all)];
   if (whole) return own;
   const anew = strangeAnew(was, all, same);
-  const typefaces = styledAnew(was, now, pairs) ? [] : [...strangeParas(was, now, pairs), ...anew.findings, ...lostWhole(was, now, all, anew.told), ...strangeRows(was, now), ...changedStyles(was, now, same, pairs)];
+  const typefaces = styledAnew(was, now, pairs) ? [] : [...strangeParas(was, now, pairs), ...anew.findings, ...lostWhole(was, now, all, anew.told), ...headLooks(was, now), ...lostPlace(was, now, all), ...strangeRows(was, now), ...changedStyles(was, now, same, pairs)];
   return [...own, ...strangeWords(all), ...typefaces, ...passedOver(same)];
 }

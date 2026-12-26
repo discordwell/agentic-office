@@ -48,7 +48,7 @@ function lostOf(was: WordRead, now: WordRead, s: Side): Lost | null {
 const rowOf = ({ body }: TextPara): string | null => (body?.cell == null ? null : `${body.cell.table} ${body.cell.row}`);
 
 /** `told`: those whose typeface another line names. */
-export function lostWhole(was: WordRead, now: WordRead, all: readonly Side[], told: ReadonlySet<TextPara>): Finding[] {
+export function lostWhole(was: WordRead, now: WordRead, all: readonly Side[], told: ReadonlySet<TextPara>, at = "the text"): Finding[] {
   const lost = all.flatMap((s): (Lost & { readonly s: Side })[] => {
     const l = told.has(s.to) || TO_GO.test(s.from.words) ? null : lostOf(was, now, s);
     return l === null ? [] : [{ ...l, s }];
@@ -60,12 +60,10 @@ export function lostWhole(was: WordRead, now: WordRead, all: readonly Side[], to
     const others = (rows.get(rowOf(s.to)) ?? []).filter((o) => o !== s);
     return others.length > 0 && others.every((o) => !gone.has(o.to) && MARKS.every(([m, word]) => !how.includes(word) || (o.was.every((w) => has(w.look, m)) && o.now.every((w) => has(w.look, m)))));
   };
-  const heads = new Set([...Map.groupBy(now.paras.flatMap((p) => p.body?.cell ?? []), (c) => c.table).values()].map(([c]) => `${c?.table} ${c?.row}`));
   /** A heading row that went plain as a whole: another line tells of it. */
   const isHead = ({ s }: (typeof lost)[number]): boolean => {
-    const row = rowOf(s.to);
-    const those = rows.get(row) ?? [];
-    return row !== null && heads.has(row) && those.length > 1 && those.every((o) => gone.has(o.to));
+    const those = rows.get(rowOf(s.to)) ?? [];
+    return s.to.body?.cell?.row === 1 && those.length > 1 && those.every((o) => gone.has(o.to));
   };
   const stands = ({ s }: (typeof lost)[number]): boolean => s.kept.length >= SAME * s.was.length;
   const standing = new Set(lost.filter(stands).flatMap((l) => rowOf(l.s.to) ?? []));
@@ -81,8 +79,8 @@ export function lostWhole(was: WordRead, now: WordRead, all: readonly Side[], to
   const named = slips.slice(0, NAMED).map((l) => `"${cut(l.to.said, 40)}" (${listed(l.how)})`).join(", ");
   return [
     {
-      key: `look lost whole ${slips.map((l) => l.to.words.slice(0, 40)).join("|")}`,
-      at: "the text",
+      key: `look lost whole ${at} ${slips.map((l) => l.to.words.slice(0, 40)).join("|")}`,
+      at,
       seen: `${one ? `a ${what} lost the look it had` : `${slips.length} ${what}s lost the look they had`} and ${one ? "shows" : "show"} as plain text now: ${named}${slips.length > NAMED ? ` and ${slips.length - NAMED} more` : ""}`,
       fix: `Write the words into the run that held the old ones (python-docx: p.runs[0].text, not ${cells ? "cell" : "p"}.text), or give ${one ? "it" : "them"} that look again`,
       rank: 2,
