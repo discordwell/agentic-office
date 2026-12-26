@@ -242,4 +242,17 @@ describe("ao check on a Word file's pages", () => {
       '- page 1, as LibreOffice ends the pages: it ends inside a row of the table "Marta Lind Prune the trees in …", whose other lines are on page 2. Keep each row of the table on one page (w:cantSplit), and its first row with the one under it (w:keepNext in its paragraphs).',
     ]);
   });
+
+  it("names a cut row beside its table's own name where the table stands under a heading", async () => {
+    const lines = Array.from({ length: 28 }, (_, k) => `Term ${k + 1} of the orchard is kept.`);
+    const cell = (...words: readonly string[]): string => `<w:tc><w:tcPr><w:tcW w:w="4000" w:type="dxa"/></w:tcPr>${words.map((w) => para(w)).join("")}</w:tc>`;
+    const duties = ["Prune the trees in winter.", "Pick the fruit in autumn.", "Mend the fences in spring.", "Clear the ditch in summer."];
+    const heading = '<w:p><w:pPr><w:outlineLvl w:val="0"/></w:pPr><w:r><w:t>Who does what</w:t></w:r></w:p>';
+    const body = `${lines.map((l) => para(l)).join("")}${heading}<w:tbl><w:tblPr><w:tblW w:w="8000" w:type="dxa"/></w:tblPr><w:tblGrid><w:gridCol w:w="4000"/><w:gridCol w:w="4000"/></w:tblGrid><w:tr>${cell("Grower")}${cell("Duties")}</w:tr><w:tr>${cell("Marta Lind")}${cell(...duties)}</w:tr></w:tbl>${para("Signed at the gate.")}`;
+    const pages = [[...lines, "Who does what", "Grower\tDuties", `Marta Lind\t${duties[0]}`, `\t${duties[1]}`], [...duties.slice(2).map((d) => `\t${d}`), "Signed at the gate."]];
+    const old = lettings(lines.map((l) => para(l)).join(""));
+    expect((await findings(lettings(body), old, pages, [lines]))[0]).toEqual(
+      expect.stringContaining('it ends inside a row of the table "Grower Duties" under "Who does what", "Marta Lind Prune the trees in …", whose other lines are on page 2.'),
+    );
+  });
 });

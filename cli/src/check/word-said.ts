@@ -32,6 +32,7 @@ const plain = (text: string, laid: Laid): string =>
   text
     .replace(/(?<=lines to sign, |end of the letter, )\{([0-9a-z]{6})\}(?=,)/gu, (_, k: string) => drawnAt(laid, k))
     .replace(/(?<=the next heading), \{[0-9a-z]{6}\}( "[^"]*"),/gu, "$1")
+    .replace(/(?<="), \{[0-9a-z]{6}\}(?= ")/gu, ",")
     .replace(/, \{[0-9a-z]{6}\}(?= "|(?= ")|,|$)/gu, "")
     .replace(/\{[0-9a-z]{6}\} (?=")/gu, "")
     .replace(/\{([0-9a-z]{6})\}/gu, (_, a: string) => drawnAt(laid, a));
