@@ -118,6 +118,8 @@ function rank(a: CellModel, b: CellModel): number {
 interface Change extends Moved {
   readonly was: string;
   readonly is: string;
+  /** Whether the cell held a value before: a file that a script wrote holds none of its formulas'. */
+  readonly held: boolean;
 }
 
 function sheetChanges(
@@ -139,14 +141,14 @@ function sheetChanges(
       const d = r === null || k === null ? undefined : now.cells.get(r, k);
       if (d === undefined || d.formula === null || d.cached === null || sameResult(c, d)) continue;
       const [was, is] = [shown(c, before), shown(d, after)];
-      if (was !== is) out.push({ sheet: now, cell: d, own: own.size > 0, by: rank(c, d), was, is });
+      if (was !== is) out.push({ sheet: now, cell: d, own: own.size > 0, by: rank(c, d), was, is, held: c.cached !== null });
     }
   return out;
 }
 
 /**
  * "754 changed value: Owed!B7 910 → 710 ("Total"), …, and 750 more": the save's changes to formula values, those a reader
- * looks at first (looked-at.ts), each before and after; null for none.
+ * looks at first (looked-at.ts), each before and after, and "3 had none: …" of those that held no value; null for none.
  */
 export function valuesChanged(
   before: WorkbookModel,
@@ -154,12 +156,15 @@ export function valuesChanged(
   edits: readonly SheetEdit[],
 ): string | null {
   const all = before.sheets.flatMap((s) => sheetChanges(before, after, s, edits));
-  if (all.length === 0) return null;
-  const said = lookedAtFirst(after, all, TOP).map((m) => {
-    const { row, col } = m.cell.at;
-    const at = formatA1({ top: row, left: col, bottom: row, right: col }, m.sheet.name);
-    return `${at} ${m.was || '""'} → ${m.is || '""'}${labelSaid(after, m)}`;
-  });
-  const rest = all.length > TOP ? `, and ${all.length - TOP} more` : "";
-  return `${all.length} changed value: ${said.join(", ")}${rest}`;
+  const saidOf = (which: readonly Change[], what: string): string[] => {
+    if (which.length === 0) return [];
+    const said = lookedAtFirst(after, which, TOP).map((m) => {
+      const { row, col } = m.cell.at;
+      const at = formatA1({ top: row, left: col, bottom: row, right: col }, m.sheet.name);
+      return `${at} ${m.was || '""'} → ${m.is || '""'}${labelSaid(after, m)}`;
+    });
+    return [`${which.length} ${what}: ${said.join(", ")}${which.length > TOP ? `, and ${which.length - TOP} more` : ""}`];
+  };
+  const lines = [...saidOf(all.filter((c) => c.held), "changed value"), ...saidOf(all.filter((c) => !c.held), "had none")];
+  return lines.length === 0 ? null : lines.join("; ");
 }
