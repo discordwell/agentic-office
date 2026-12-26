@@ -184,3 +184,34 @@ export function unsummedIn(before: readonly Place[], after: readonly Place[]): U
     });
   });
 }
+
+/** A new row under a table's total, like those that the total adds. */
+export interface Under {
+  readonly total: Place;
+  readonly rows: readonly Place[];
+}
+
+/** What stands under a total by right: what comes on it or off it, what it is held against, and what it comes to for each. */
+const BESIDE =
+  /(?<!\p{L})(?:vat|tax|mwst|ust|tva|iva|btw|moms|discount|rebate|rabatt|remise|deposit|paid|due|balance|rest|remain\p{L}*|less|plus|of which|average|mean|median|avg|schnitt|moyenne|per|share|last|previous|prior|target|budget|plan|forecast|change|difference|variance|limit|minimum|maximum|min|max|note|source)(?!\p{L})/iu;
+
+/** Rows that a change put under a total which the table ended with, and that it adds no more than before; of a workbook book-under-total.ts tells. */
+export function underTotals(before: readonly Place[], after: readonly Place[]): Under[] {
+  const now = rowsOf(after);
+  return [...rowsOf(before)].flatMap(([table, was]): Under[] => {
+    const [is, last] = [now.get(table), was.at(-1)];
+    if (is === undefined || last === undefined || last.ats !== undefined || !TOTAL.test(labelIn(last))) return [];
+    const at = is.findIndex((r) => r.id === last.id);
+    const sums = sumsIn(was).filter((s) => s.total === last);
+    const had = new Set(was.map((r) => r.id));
+    const rows = at < 0 ? [] : is.slice(at + 1);
+    const isLike = (r: Place): boolean =>
+      !had.has(r.id) && labelIn(r) !== "" && !TOTAL.test(labelIn(r)) && !BESIDE.test(labelIn(r)) &&
+      sums.every((s) => {
+        const [n, most] = [amount(r.cells?.[s.column]), Math.max(...s.ids.map((id) => Math.abs(amount(was.find((w) => w.id === id)?.cells?.[s.column]) ?? 0)))];
+        // One as large as the whole is held against it: another year's, or what it should come to.
+        return n !== null && Math.abs(n) <= most;
+      });
+    return sums.length === 0 || rows.length === 0 || !rows.every(isLike) || is[at] === undefined ? [] : [{ total: is[at], rows }];
+  });
+}

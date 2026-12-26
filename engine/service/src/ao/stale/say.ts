@@ -17,7 +17,7 @@ import { resultsLost, wrongSumsIn, type Wrong } from "./printed-sums.ts";
 import { unkeptIn, type Unkept } from "./kept-relation.ts";
 import { unmadeIn, type Unmade } from "./products.ts";
 import { guidanceLeft, openIn, promptsLeft, standInsIn, toFillIn, type PromptLeft, type StandIn } from "./stand-ins.ts";
-import { atCell, labelIn, unsummedIn, type Unsummed } from "./sums.ts";
+import { atCell, labelIn, underTotals, unsummedIn, type Under, type Unsummed } from "./sums.ts";
 
 export interface Untrue {
   /** Stays while the fault does. */
@@ -386,6 +386,16 @@ function unanswered(before: readonly Place[], after: readonly Place[]): Untrue[]
   });
 }
 
+function underUntrue({ total, rows }: Under): Untrue {
+  const [first] = rows;
+  const [one, at] = [rows.length === 1, first === undefined ? total.at : where({ place: first, at: 0, text: first.text })];
+  const [seen, fix] = [
+    `${one ? "the new row stands" : `${rows.length} new rows stand`} under the total "${snippet(total.text, 0, 0)}", which does not count ${one ? "it" : "them"}`,
+    `Put ${one ? "it" : "them"} above the total and have it count ${one ? "it" : "them"}, or say in your reply why ${one ? "it stands" : "they stand"} under it`,
+  ];
+  return { key: `sum passed ${rows.map((r) => r.text).join(" ")}`, at, seen, fix, rank: 1, line: `${at}: ${seen}. ${fix}.` };
+}
+
 /** Sums one line names of a file just opened. */
 const OPENED = 3;
 /** The line of an open on the sums the file prints that do not work out; null for none. */
@@ -433,6 +443,7 @@ export function untrueIn(
     ...unanswered(before, after),
     ...madeAnew([...unmadeIn(before, after), ...(rows.before === before ? [] : unmadeIn(rows.before, rows.after))], unkeptIn(rows.before, rows.after)),
     ...unsummedIn(rows.before, rows.after).map(sumUntrue),
+    ...underTotals(rows.before, rows.after).map(underUntrue),
     ...unleftIn(rows.before, rows.after).map(leftUntrue),
     ...unsharedIn(rows.before, rows.after, changes).map(unsharedUntrue),
     ...undrawnIn(before, after).map(undrawnUntrue),
