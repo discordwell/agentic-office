@@ -74,6 +74,18 @@ it("names the entries of pages that were taken out, but not in a few pages of th
   expect(await said(of([0, 1, 3], "3. The hoist"), was)).toEqual([]);
 });
 
+it("names an entry whose page was taken out also where the contents run on in a paragraph", async () => {
+  const heads = ["The gate", "The long shed roof", "The hoist", "Two notes", "The keys"];
+  const contents = [words(72, 60, "Yard news | June"), words(72, 90, "Contents", "B 16"), words(72, 110, "The gate, 2 | The long"), words(72, 124, "shed roof, 3 | The hoist, 4 | Two notes, 5 | The keys, 6"), words(72, 150, "From the yard"), words(72, 164, "Send what you have by 8"), words(500, 760, "1")];
+  const page = (k: number): string[] => [words(72, 60, heads[k] ?? "", "B 16"), ...[0, 1, 2].map((n) => words(72, 90 + 14 * n, `What is said of ${heads[k]?.toLowerCase()} is read out on the first of the month.`)), words(500, 760, String(k + 2))];
+  const of = (...kept: readonly number[]): Uint8Array => drawnPdf([contents, ...kept.map(page)]);
+  const was = of(0, 1, 2, 3, 4);
+  const said1 = (what: string): string => `- page 1: the contents still list ${what}, and that page is not in the file any more. Take that entry out of the contents, or tell the person that it stands there.`;
+  expect(await said(of(0, 2, 3, 4), was)).toEqual([said1('"The long shed roof" on page 3')]);
+  expect(await said(of(0, 1, 2, 3), was)).toEqual([said1('"The keys" on page 6')]);
+  expect(await said(was, was)).toEqual([]);
+});
+
 /** `pdf` with a bookmark for each of its pages, each of which it opens by a name the file gives the page. */
 const bookmarked = (pdf: Uint8Array, titles: readonly string[]): Uint8Array =>
   appended(pdf, [

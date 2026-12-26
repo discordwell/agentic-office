@@ -94,7 +94,7 @@ function twice(was: Sections, now: Sections, stood: (h: Heading) => boolean): [H
   });
 }
 
-const line = (kind: string, on: number | null, es: readonly Entry[], seen: string, fix: string): Finding => ({
+const line = (kind: string, on: number | null, es: readonly Pick<Entry, "key">[], seen: string, fix: string): Finding => ({
   key: `${kind} ${on ?? "marks"} ${es.map((e) => e.key).join("|")}`,
   at: on === null ? "the bookmarks" : `page ${on + 1}`,
   seen: `${on === null ? "they" : "the contents"} ${seen}`,
@@ -140,28 +140,80 @@ function linksApart(on: number | null, es: readonly Entry[], page: (e: Entry) =>
 
 /** The share of a file's pages from which on what stays is a part of it handed on, with its contents as they were. */
 const A_PART = 1 / 3;
+const isPart = (was: PdfRead, to: ReadonlyMap<unknown, unknown>): boolean => was.model.pages.length - to.size >= A_PART * was.model.pages.length;
+/** The lines of each page, their letters alone. */
+const linesOf = ({ model }: PdfRead): ReadonlySet<string>[] => model.pages.map((p) => new Set(p.lines.map((l) => letters(l.text))));
+
 /** The entries of the contents, one of a name, whose heading went with its page: no line of another page reads as it did. */
 function takenOut(was: PdfRead, now: PdfRead, old: Sections, own: Sections): Entry[] {
   const { to } = pagesNow(was.model, now.model);
-  if (was.model.pages.length - to.size >= A_PART * was.model.pages.length) return [];
+  if (isPart(was, to)) return [];
   const went = new Map(old.entries.flatMap((e) => {
     const page = e.of === null ? undefined : was.model.pages[e.of.page];
     return e.on === null || e.of === null || page === undefined || to.has(page) ? [] : [[e.key, e.of] as const];
   }));
-  const lines = now.model.pages.map((p) => new Set(p.lines.map((l) => letters(l.text))));
+  const lines = linesOf(now);
   return own.entries.filter((e, k, all) => {
     const h = went.get(e.key);
     return all.findIndex((x) => x.on === e.on && x.key === e.key) === k && e.on !== null && e.of === null && h !== undefined && !lines.some((ls, page) => page !== e.on && (ls.has(letters(h.text)) || ls.has(letters(h.key))));
   });
 }
 
-const goneFrom = (on: number | null, es: readonly Entry[]): Finding =>
+/** What parts the entries of contents that run on in one paragraph, "The boats, 5 · The orchard, 6". */
+const BETWEEN = /\s*[·•|;]\s*/u;
+const RUN_IN = /^(.*\p{L}.*?)[,.: ]*\s(?:p\.? ?|page )?(\d{1,3})\.?$/iu;
+interface Item {
+  /** Its words, and those from each of its lines on: over the first entry stands a heading, or a text. */
+  readonly words: readonly string[];
+  readonly says: number;
+}
+/** Lines that one entry runs over at most. */
+const OVER = 3;
+/** An entry in the text between two marks, up to the first of its lines that ends in a page's number: after the last entry another text begins, and before the first one ends. */
+function itemOf(text: string, k: number): Item | null {
+  const all = text.split("\n");
+  const lines = k === 0 ? all.slice(-OVER) : all.slice(0, OVER);
+  for (const [to] of lines.entries()) {
+    const found = lines.slice(0, to + 1).flatMap((_, from) => RUN_IN.exec(lines.slice(from, to + 1).join(" ").trim()) ?? []);
+    if (found.length > 0) return { words: found.filter((_, n) => n % 3 === 1), says: Number(found[2]) };
+  }
+  return null;
+}
+/** The entries of such a paragraph of a page, the longest run of them whose numbers rise. */
+function runInOf(lines: readonly string[]): Item[] {
+  const texts = lines.join("\n").split(BETWEEN);
+  if (texts.length < RUN) return [];
+  const runs: Item[][] = [[]];
+  for (const item of texts.map(itemOf)) {
+    const run = runs.at(-1) ?? [];
+    if (item !== null && item.says > (run.at(-1)?.says ?? 0)) run.push(item);
+    else runs.push(item === null ? [] : [item]);
+  }
+  return runs.reduce((a, b) => (b.length > a.length ? b : a), []);
+}
+/** The entries of a paragraph of contents whose pages were taken out, by the words that headed them. */
+function runInOut(was: PdfRead, now: PdfRead): Finding[] {
+  const { to } = pagesNow(was.model, now.model);
+  if (to.size === was.model.pages.length || isPart(was, to)) return [];
+  const [olds, news] = [linesOf(was), linesOf(now)];
+  const went = was.model.pages.flatMap((p, k) => (to.has(p) ? [] : [olds[k] ?? new Set<string>()]));
+  return now.model.pages.flatMap((p, on) => {
+    const items = runInOf(p.lines.map((l) => l.text));
+    const out = items.length < RUN ? [] : items.flatMap((e) => {
+      const words = e.words.find((w) => went.some((ls) => ls.has(letters(w))));
+      return words === undefined || news.some((ls, k) => k !== on && ls.has(letters(words))) ? [] : [{ key: letters(words), words, says: e.says }];
+    });
+    return out.length === 0 || 2 * out.length > items.length ? [] : [stillListed(on, out, "entry", "entries")];
+  });
+}
+
+const stillListed = (on: number | null, es: readonly Pick<Entry, "key" | "words" | "says">[], one = "line", more = "lines"): Finding =>
   line(
     "still listed",
     on,
     es,
     `still list ${some(es.map((e) => `${quoted(e.words)}${e.says === null ? "" : ` on page ${e.says}`}`))}, and ${many(es.length, "that page is", "those pages are")} not in the file any more`,
-    `Take ${many(es.length, "that line", "those lines")} out of the contents, or tell the person that ${many(es.length, "it stands", "they stand")} there`,
+    `Take ${many(es.length, `that ${one}`, `those ${more}`)} out of the contents, or tell the person that ${many(es.length, "it stands", "they stand")} there`,
   );
 
 /** The bookmarks that opened a page which is not in the file any more, and open none now, as PyMuPDF's `delete_page` leaves them. */
@@ -208,7 +260,8 @@ export function contentsApart({ was, now }: PdfLook): Finding[] {
   return [
     ...byList(numbers).map(([on, es]) => numbersApart(on, es, old, pairs)),
     ...byList(newFaults(before, after, PAGE)).map(([on, es]) => pagesApart(on, es, after.numbers)),
-    ...byList(takenOut(was, now, old, own)).map(([on, es]) => goneFrom(on, es)),
+    ...byList(takenOut(was, now, old, own)).map(([on, es]) => stillListed(on, es)),
+    ...runInOut(was, now),
     ...leftBehind(was, now),
     ...byList([...newFaults(before, after, LINK), ...unlinked(old, own)]).map(([on, es]) => linksApart(on, es, (e) => due(after, e) ?? 0)),
     ...pairs.flatMap(([a, b]): Finding[] =>
