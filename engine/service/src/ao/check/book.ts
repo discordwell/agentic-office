@@ -26,6 +26,7 @@ import { rebuiltFindings } from "./book-rebuilt.ts";
 import { recastIn, valueOf } from "./book-recast.ts";
 import { asWide, bookHolding, sheetsNow, textOf, type BookRead } from "./book-things.ts";
 import { cellFindings, staleFindings, valueless, type Worked } from "./book-values.ts";
+import { emptiedFormulas } from "./book-emptied.ts";
 import { chartFindings } from "./charts-drawn.ts";
 import { leadsNowhere, type Homes } from "./leads-nowhere.ts";
 import { goneFrom, goneSaid, isNote, thingsSaid, type Finding, type Thing } from "./things.ts";
@@ -197,6 +198,7 @@ export function bookChange(was: BookRead, now: BookRead, joined = false): BookCh
       ...(joined ? [] : overInBook(was.model, now.model)),
       ...chartFindings(was.doc, now.doc),
       ...cellFindings(x, now.model),
+      ...emptiedFormulas(x, now.model),
       ...[...still].flatMap(([s, to]) => (s.kind === "worksheet" ? blankFindings(to, rows(s), sortIn(now.model)) : [])),
     ],
     edits: [
