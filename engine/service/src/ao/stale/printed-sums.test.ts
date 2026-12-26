@@ -1,7 +1,7 @@
 // Sums a text prints with their results: which do not work out, with what they make in the result's own form, and
 // which only look like sums or are right by their rounding, their units or another reading of a figure.
 import { describe, expect, it } from "vitest";
-import { wrongSumsIn } from "./printed-sums.ts";
+import { resultsLost, wrongSumsIn } from "./printed-sums.ts";
 
 const said = (text: string): string[] => wrongSumsIn(text).map((w) => `${w.sum} = ${w.makes}, not ${w.shows}`);
 
@@ -41,5 +41,27 @@ describe("no sum that is wrong", () => {
     ["goes on: 2 + 3 = 5 × 4 = 20; 17 ÷ 5 = 3 r 2; 2 x 4 = 38 × 89 mm; 1 + 1 = 3"],
   ])("%s", (text) => {
     expect(said(text)).toEqual([]);
+  });
+});
+
+describe("a sum that lost its result", () => {
+  const lost = (was: string, now: string): string[] => resultsLost(was, now).map((l) => `${l.sum}, was ${l.was}`);
+  it.each([
+    ["Step 4: cost = 0.76 × 24.50p = 18.62p a wash", "Step 4: cost = 1.27 × 26.35p a wash", "1.27 × 26.35p, was 0.76 × 24.50p = 18.62p"],
+    ["Peat: 12 loads × £35 = £420", "Peat: 14 loads × £35", "14 loads × £35, was 12 loads × £35 = £420"],
+    ["2 × 3 = 6 m, then 6 × £4 = £24", "2 × 5 = 10 m, then 10 × £4", "10 × £4, was 6 × £4 = £24"],
+  ])("%s", (was, now, said) => {
+    expect(lost(was, now)).toEqual([said]);
+  });
+  it.each([
+    ["Peat: 12 loads × £35 = £420", "Peat: 14 loads × £35 = £490"],
+    ["Peat: 12 loads × £35 = £420", "Peat: 14 loads × £35, which comes to £490"],
+    ["Peat: 12 loads × £35 = £420", "£490 for peat (14 loads × £35)"],
+    ["Cost: 40 × 26p = 1,040p", "Cost: 40 × 28p, so £11.20"],
+    ["Cost: 9.5 × 0.08 = 0.76 kWh", "Cost: 9.5 × 0.1333 ≈ 1.27 kWh"],
+    ["Peat: 12 loads × £35 = £420", "Peat at £35 a load"],
+    ["Boards of 2 × 4, 12 × £3 = £36", "Boards of 2 × 4, for £36"],
+  ])("is none in %s, then %s", (was, now) => {
+    expect(lost(was, now)).toEqual([]);
   });
 });

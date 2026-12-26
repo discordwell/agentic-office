@@ -13,7 +13,7 @@ import { astrayIn, type Astray } from "./pointers.ts";
 import { outrankedIn, type Outranked } from "./ranked.ts";
 import { unsharedIn, type Unshared } from "./shared-out.ts";
 import { standingIn, type Left, type Standing } from "./standing.ts";
-import { wrongSumsIn, type Wrong } from "./printed-sums.ts";
+import { resultsLost, wrongSumsIn, type Wrong } from "./printed-sums.ts";
 import { unkeptIn, type Unkept } from "./kept-relation.ts";
 import { unmadeIn, type Unmade } from "./products.ts";
 import { guidanceLeft, openIn, promptsLeft, standInsIn, toFillIn, type PromptLeft, type StandIn } from "./stand-ins.ts";
@@ -371,6 +371,21 @@ export function wrongWritten(before: readonly Place[], after: readonly Place[]):
   });
 }
 
+/** Each sum that a changed line gives no result of any more. */
+function unanswered(before: readonly Place[], after: readonly Place[]): Untrue[] {
+  const had = new Map(before.map((p) => [p.id, p.text]));
+  return after.flatMap((p) => {
+    const was = had.get(p.id);
+    if (was === undefined || was === p.text || p.computed === true) return [];
+    return resultsLost(was, p.text).map((l): Untrue => {
+      const at = where({ place: p, at: l.at, text: l.sum });
+      const seen = `"${l.sum}" stands there without its result, which the line gave before: "${l.was}"`;
+      const fix = "Write its result after it again, worked out from the figures there now";
+      return { key: `result gone ${p.id} ${l.sum}`, at, seen, fix, rank: 1, line: `${at}: ${seen}. ${fix}.` };
+    });
+  });
+}
+
 /** Sums one line names of a file just opened. */
 const OPENED = 3;
 /** The line of an open on the sums the file prints that do not work out; null for none. */
@@ -415,6 +430,7 @@ export function untrueIn(
   });
   return [
     ...wrongWritten(before, after),
+    ...unanswered(before, after),
     ...madeAnew([...unmadeIn(before, after), ...(rows.before === before ? [] : unmadeIn(rows.before, rows.after))], unkeptIn(rows.before, rows.after)),
     ...unsummedIn(rows.before, rows.after).map(sumUntrue),
     ...unleftIn(rows.before, rows.after).map(leftUntrue),

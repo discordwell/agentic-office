@@ -172,6 +172,13 @@ describe("ao check on a deck against the deck as it was", () => {
     expect(said.join()).toContain("20% of £4,000 makes £800, not £80");
   });
 
+  it("names a sum that lost its result", async () => {
+    const deck = (said: string): Uint8Array => smallDeck("Fees", [{ layout: "Title and Content", pieces: [titleOf("Fees"), contentOf([said])] }]);
+    expect(await findings(deck("The cost is 14 loads × £35 a month"), deck("The cost is 12 loads × £35 = £420 a month"))).toEqual([
+      '- slide 1 ("The cost is 14 loads × £35 a month"): "14 loads × £35" stands there without its result, which the line gave before: "12 loads × £35 = £420". Write its result after it again, worked out from the figures there now.',
+    ]);
+  });
+
   it("names a place left empty in a deck no earlier one is known of", async () => {
     expect(await findings(smallDeck("Hives", [{ layout: "Title and Content", pieces: [titleOf("Honey"), contentOf([""])] }]), null)).toEqual([
       "- slide 1, content: an empty placeholder, which a viewer sees as a gap. Fill it, or say in your reply that it waits to be filled.",

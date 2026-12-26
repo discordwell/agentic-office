@@ -43,7 +43,10 @@ const REST = "(?:r|rem|remainder|rest|reste|resto)(?!\\p{L})";
 /** No sum goes on from its result, nor is the result part of a longer figure, a time or a division with a rest. */
 const END = `(?![\\p{N}²³^]|[.,:/]\\p{N}|${S}*[×÷*+^]|${S}*[-−–/xX·]${S}*\\p{N}|${S}\\p{N}|${S}?${REST})`;
 const RESULT = `(?<result>[-−]?${FIGURE})${END}`;
-const SUM = new RegExp(`(?<sum>\\(*${TERM}\\)*(?:${SIGN}\\(*${TERM}\\)*)+)${S}*=${S}*${RESULT}`, "gu");
+const TERMS = `(?<sum>\\(*${TERM}\\)*(?:${SIGN}\\(*${TERM}\\)*)+)`;
+const SUM = new RegExp(`${TERMS}${S}*=${S}*${RESULT}`, "gu");
+/** The same with no result after it, nor one led up to. */
+const ALONE = new RegExp(`${TERMS}(?!${S}*(?:[=≈~≅→×÷*+^:]|[-−–/]))`, "gu");
 const SHARE = new RegExp(
   `(?<sum>(?<share>${DIGITS}${S}?%)${S}(?:of|von|de|di|van|av|af|z)${S}(?:the${S})?(?<of>${TERM}))${S}*(?:=|(?:is|are|ist|sind|est|es|è|är|er)(?!\\p{L}))${S}*${RESULT}`,
   "gu",
@@ -145,4 +148,20 @@ export function sumsIn(text: string): SumIn[] {
     ...[...text.matchAll(SHARE)].flatMap((m) => found(m, () => share(m))),
     ...[...text.matchAll(SHARE_ON)].flatMap((m) => found(m, () => share(m), true)),
   ];
+}
+
+/** A sum that the text prints and gives no result of. */
+export interface SumAlone {
+  readonly at: number;
+  readonly sum: string;
+  readonly parts: readonly Part[];
+}
+
+export function sumsAlone(text: string): SumAlone[] {
+  return [...text.matchAll(ALONE)].flatMap((m): SumAlone[] => {
+    const written = m.groups?.["sum"] ?? "";
+    const sum = closed(written);
+    const parts = partsOf(sum);
+    return parts === null ? [] : [{ at: m.index + written.length - sum.length, sum: sum.trim(), parts }];
+  });
 }

@@ -2,7 +2,7 @@
 // not by the rounding they are printed in, nor by a change of unit the words make. What only looks like a sum is none:
 // phases 1 + 2, a clock's hours and minutes, a formula with a letter in it, one and one making three.
 import { DAY_NAMES } from "./dates.ts";
-import { sumsIn, type Part, type SumIn, type Term } from "./sum-words.ts";
+import { sumsAlone, sumsIn, termOf, type Part, type SumIn, type Term } from "./sum-words.ts";
 
 export interface Wrong {
   readonly at: number;
@@ -177,5 +177,48 @@ export function wrongSumsIn(text: string, flat = false): Wrong[] {
     return right || first === undefined || first === null || (s.on && !toldShare(s, first))
       ? []
       : [{ at: s.at, sum: s.sum, shows: s.result, makes: inForm(first, s) }];
+  });
+}
+
+/** A sum that a line gave the result of and gives none of now, where its figures are others. */
+export interface ResultLost {
+  readonly at: number;
+  readonly sum: string;
+  /** The line's sum as it was, with its result. */
+  readonly was: string;
+}
+
+const signsOf = (parts: readonly Part[]): string => parts.map((p) => (typeof p === "string" ? p : "n")).join("");
+const FIGURES = /\d+(?:[.,'’ \u00a0\u202f\u2009]\d+)*/gu;
+/** How near a figure is to what a sum makes for it to be its result, in its own unit or a larger or smaller one: pence in pounds. */
+const RESULT = 0.03;
+const UNITS = [1, 10, 100, 1000];
+
+/** Each sum of `text` that stands without its result, where `was`, the line before the work, had one like it with a result. */
+export function resultsLost(was: string, text: string): ResultLost[] {
+  // One that worked out was a sum, whatever letters stand beside its figures.
+  const worked = (s: SumIn): boolean => {
+    const v = workedOut(s.parts, (t) => t.ways[0]?.v ?? 0);
+    return v !== null && Number.isFinite(v) && fits(s.shows, v, 0);
+  };
+  const olds = sumsIn(was).filter((s) => !s.on && /^\s*=/u.test(was.slice(s.at + s.sum.length)) && worked(s));
+  const kept = sumsIn(text).map((s) => signsOf(s.parts));
+  const lost = olds.filter((s) => {
+    const k = kept.indexOf(signsOf(s.parts));
+    if (k >= 0) kept.splice(k, 1);
+    return k < 0;
+  });
+  if (lost.length === 0) return [];
+  const stood = new Set(sumsAlone(was).map((s) => s.sum));
+  return sumsAlone(text).flatMap((s): ResultLost[] => {
+    const terms = termsOf(s.parts);
+    const isIt = (o: SumIn): boolean => o.before === text.slice(0, s.at) || termsOf(o.parts).some((t, k) => t.digits === terms[k]?.digits && t.unit === terms[k]?.unit);
+    const old = lost.find((o) => signsOf(o.parts) === signsOf(s.parts) && isIt(o));
+    if (old === undefined || stood.has(s.sum)) return [];
+    const made = picksOf(terms).flatMap((pick) => workedOut(s.parts, (t) => pick.get(t)?.v ?? 0) ?? []);
+    const rest = `${text.slice(0, s.at)} ${text.slice(s.at + s.sum.length)}`;
+    const isIts = (v: number): boolean => made.some((m) => UNITS.some((u) => [m * u, m / u].some((x) => Math.abs(v - x) <= RESULT * Math.abs(x))));
+    if ((rest.match(FIGURES) ?? []).some((f) => picksOf([termOf(f)]).some((pick) => [...pick.values()].some((w) => isIts(w.v))))) return [];
+    return [{ at: s.at, sum: s.sum, was: `${old.sum} = ${old.result}${/^\p{L}+/u.exec(old.after)?.[0] ?? ""}` }];
   });
 }
