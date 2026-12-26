@@ -104,4 +104,5 @@ export { flatEquations, type FlatEquation } from "./word-equations.ts";
 export { oldStops, type OldStop } from "./word-old-stops.ts";
 export { deckProse, smallStarts, wordProse, type SmallStart } from "./small-starts.ts";
 export { emptyBetween, type EmptyPage } from "./word-empty-pages.ts";
+export { headlessTables } from "./word-bare-table.ts";
 export { outOfOrder as listOrderIn } from "./list-order.ts";

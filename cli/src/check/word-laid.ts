@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { copyFolder } from "@agentic-office/host/copy-folder";
 import { newHost, openTurn } from "@agentic-office/host/session";
 import { pathsOf, type Paths } from "@agentic-office/host/state";
-import { emptyBetween, newFaults, ownPages, pagedContents, recordsAnew, wordStops, type Finding } from "@agentic-office/service/ao/check";
+import { emptyBetween, headlessTables, newFaults, ownPages, pagedContents, recordsAnew, wordStops, type Finding } from "@agentic-office/service/ao/check";
 import { DEFAULT_LIMITS, docxStarter, openPackage } from "@agentic-office/service/core";
 import { marginLines } from "../drawn-words.ts";
 import { isFull } from "../full-page.ts";
@@ -99,13 +99,16 @@ function startsIn(bytes: Uint8Array): string[] {
   return r.ok ? ownPages(r.doc) : [];
 }
 
-/** The empty pages that the file's own breaks make, where its pages cannot be drawn: those that the old file has not. */
-function emptyMade(old: Uint8Array | null, bytes: Uint8Array): Finding[] {
-  const [was = [], now = []] = [old, bytes].map((b) => {
+/** What the file's own marks say of its pages, where these cannot be drawn: the empty ones that its breaks make and the old file has not, and tables that go on with no first row over them. */
+function byMarks(old: Uint8Array | null, bytes: Uint8Array): Finding[] {
+  const [before = null, after = null] = [old, bytes].map((b) => {
     const read = b === null ? null : openPackage(b, DEFAULT_LIMITS);
-    return read?.ok === true ? emptyBetween(read.doc) : [];
+    return read?.ok === true ? read.doc : null;
   });
-  return was.length < now.length ? emptyBetweenSaid(now.filter((n) => !was.some((w) => w.before === n.before))) : [];
+  if (after === null) return [];
+  const [was, now] = [before === null ? [] : emptyBetween(before), emptyBetween(after)];
+  const empty = was.length < now.length ? emptyBetweenSaid(now.filter((n) => !was.some((w) => w.before === n.before))) : [];
+  return [...empty, ...headlessTables(before, after)];
 }
 
 /** What the pages show now and did not show then; null where they were not drawn within the limit. */
@@ -115,7 +118,7 @@ export async function wordPages(old: Uint8Array | null, bytes: Uint8Array, env: 
     const now = await drawnIn(join(dir, "now"), bytes, env, limit);
     if (now === "refused") return await notOpened(dir, old, bytes, env, limit);
     if (now === null) return null;
-    if (now === "none") return emptyMade(old, bytes);
+    if (now === "none") return byMarks(old, bytes);
     if (redlined(old, bytes)) return [];
     const { laid } = now;
     const notes = notesOf(laid);
