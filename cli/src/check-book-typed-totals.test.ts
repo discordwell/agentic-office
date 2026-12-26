@@ -32,6 +32,18 @@ it("names the typed totals of a new sheet, with the formula for the first", asyn
   ]);
 });
 
+it("names a typed total that an empty row parts from the rows it adds up", async () => {
+  const apart = (total: number): XSheet => {
+    const s = catches("March");
+    s.line(7, 1, [TOTAL, { v: total }]);
+    return s;
+  };
+  expect(await lines([log(), apart(50)], [log()])).toEqual([
+    '- sheet "March", B7: the total is a typed number: it stays as it is when one of the rows above is corrected. Have a formula add them up, `=SUM(B2:B5)` in B7, then run ao check on it with --values, which stores what it comes to.',
+  ]);
+  expect(await lines([log(), apart(44)], [log()])).toEqual([]);
+});
+
 it("says nothing of a sheet that stood there, of a number that is no sum of its rows, or where the workbook's own totals are typed", async () => {
   const typed = [TOTAL, { v: 50 }, { v: 444 }];
   expect(await lines([catches("Log", ...typed)], [log()])).toEqual([]);

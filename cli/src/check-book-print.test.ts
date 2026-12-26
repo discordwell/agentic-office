@@ -358,6 +358,20 @@ it("names a heading for later pages where the list alone goes on there, a footno
   expect(await findings(list(second))).toEqual([]);
 });
 
+it("names the heading of a list of many pages though a few lines or a small table stand under it", async () => {
+  const long = (under: (s: XSheet) => void): string => {
+    const s = punts("Towpath", 500, FOUR);
+    under(s);
+    return byScript(s);
+  };
+  const sums = (from: number) => (s: XSheet): void => {
+    ["Punts out", "Punts in", "Poles lost", "Fees", "Fees owed"].forEach((v, k) => s.line(from + k, 1, [{ v }, { v: 4 + k }]));
+  };
+  const repeat = [expect.stringContaining("only the first of its pages down shows its heading, row 1.")];
+  expect(await findings(long(sums(503)))).toEqual(repeat);
+  expect(await findings(long(sums(600)))).toEqual(repeat);
+});
+
 it("takes tables in the same columns, a row apart, for no one list whose heading a later page lacks", async () => {
   const bold = (v: string): { readonly v: string; readonly s: { readonly font: { readonly bold: true } } } => ({ v, s: { font: { bold: true } } });
   const s = new XSheet("Working");

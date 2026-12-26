@@ -29,6 +29,8 @@ const ROWS = 1000;
 const HEADINGS = 4;
 /** Rows under a table that read as its footnotes; more are a part of their own. */
 const FOOTNOTES = 3;
+/** Pages of a table's rows from which on its heading is missed more than it is in the way under its last one. */
+const MANY = 5;
 /** Sheets named; past this many they are counted. */
 const NAMED = 4;
 
@@ -113,8 +115,11 @@ function lostHeading(model: WorkbookModel, sheet: SheetModel): number | null {
   // Tables one under another in the same columns can be read as one: a heading further down tells, there or beside it.
   if (sheet.cells.rowNumbers().some((r) => r > rows.last && r <= bottom && isHeading(model, sheet, r))) return null;
   const next = layings.map((down) => down[1]?.first ?? Infinity);
-  if (under.length > FOOTNOTES || regions.some((r) => r.headerRow !== null && r.headerRow > rows.last && next.some((first) => r.range.bottom >= first))) return null;
-  if (layings.some((down) => down.some((p) => p.first > bottom && under.some((r) => r >= p.first && r <= p.last)))) return null;
+  // Over many pages of its rows, one that ends in a few rows of another part may show the heading above those too.
+  if (!layings.every((down) => down.filter((p) => p.first <= bottom).length >= MANY)) {
+    if (under.length > FOOTNOTES || regions.some((r) => r.headerRow !== null && r.headerRow > rows.last && next.some((first) => r.range.bottom >= first))) return null;
+    if (layings.some((down) => down.some((p) => p.first > bottom && under.some((r) => r >= p.first && r <= p.last)))) return null;
+  }
   return layings.every((down) => down.some((p, k) => k > 0 && p.first > rows.first && p.first <= bottom)) ? rows.first : null;
 }
 
