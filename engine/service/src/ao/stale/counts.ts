@@ -136,6 +136,22 @@ const speaksOf = (c: Count, p: Place, run: Run): boolean => {
   return leads && run.ids.length > 2 && LEADS.test(sentence);
 };
 
+/** A sheet's cells that stand alone in their row as lines, and its rows block by block, each between two empty rows a
+ *  table of its own: a title over a list, "Dues of our 12 boats", counts it as a line over a table does. */
+export function blocksOf(places: readonly Place[], rows: readonly Place[]): Place[] {
+  const numberOf = (p: Place): number => Number(/[A-Z](\d+)$/u.exec(p.ats?.[0] ?? "")?.[1] ?? Number.NaN);
+  const cells = new Map(places.filter((p) => p.kind === "head" || p.kind === "line").map((p) => [p.at, p]));
+  let [block, last, table] = [0, Number.NaN, ""];
+  return rows.flatMap((row): Place[] => {
+    const filled = (row.cells ?? []).flatMap((c, k) => (c.trim() === "" ? [] : [k]));
+    const alone = filled.length === 1 ? cells.get(row.ats?.[filled[0] ?? 0] ?? "") : undefined;
+    const n = numberOf(row);
+    if (n !== last + 1 || row.table !== table || alone !== undefined) block++;
+    [last, table] = [alone === undefined ? n : Number.NaN, row.table ?? ""];
+    return alone === undefined ? [{ ...row, table: `${row.table ?? ""} ${block}` }] : [{ ...alone, kind: "line" }];
+  });
+}
+
 /** Each number in words that counted a list or a table before the save and does not now. */
 export function miscountedIn(before: readonly Place[], after: readonly Place[]): Miscounted[] {
   const [olds, news] = [runsIn(before), runsIn(after)];

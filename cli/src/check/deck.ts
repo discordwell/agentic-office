@@ -85,6 +85,12 @@ const notOf = (told: readonly Finding[]) => ({ at }: Finding): boolean => {
   return slide === undefined || !told.some((t) => t.at.startsWith(`${slide},`));
 };
 
+/** Whether no line on what a slide's chart draws names the figure already. */
+const notDrawn = (told: readonly Finding[]) => ({ key, at, seen }: Finding): boolean => {
+  const [slide, shows] = [/\bslide \d+\b/u.exec(at)?.[0], /^"([^"]*)"/u.exec(seen)?.[1]];
+  return !key.startsWith("untrue cited ") || !told.some((t) => t.at.startsWith(`${slide} (`) && t.seen.includes(`"${shows}"`));
+};
+
 /** Each piece by its anchor as a person would point to it: its kind, and its words where it has any. */
 function namedIn({ files }: DeckLaid["now"]): Named {
   const lines = Object.values(files).flatMap((text) => text.split("\n"));
@@ -165,7 +171,7 @@ export function deckParts(old: Uint8Array | null, bytes: Uint8Array, env: NodeJS
     },
     async () => {
       const shown = await laid();
-      return shown instanceof DeckUnreadable ? [] : leftUntrue(shown, was === null ? undefined : numbersNow(was, now), names).filter(notOf(chartAlts({ was, now }).filter((f) => f.seen.includes("still gives"))));
+      return shown instanceof DeckUnreadable ? [] : leftUntrue(shown, was === null ? undefined : numbersNow(was, now), names).filter(notOf(chartAlts({ was, now }).filter((f) => f.seen.includes("still gives")))).filter(notDrawn(chartTold({ was, now })));
     },
   ];
 }

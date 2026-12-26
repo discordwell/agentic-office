@@ -69,7 +69,7 @@ function subjects(p: Place, at: number, own: string): Set<string> {
 }
 
 /** Whether the value stands in quoted words, several of them: what somebody said or wrote stays as said. */
-const inQuotes = (text: string, at: number): boolean =>
+export const inQuotes = (text: string, at: number): boolean =>
   [...text.matchAll(QUOTED)].some(
     (m) => m.index < at && at < m.index + m[0].length && (m[1] ?? "").trim().split(/\s+/u).length > 4,
   );

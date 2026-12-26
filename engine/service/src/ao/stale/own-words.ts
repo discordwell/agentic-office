@@ -4,6 +4,7 @@
 import { decimalsOf, digitsLike, figuresIn, telling, thousandsIn, type FigureIn } from "./figures.ts";
 import { sentenceAt, type Place } from "./places.ts";
 import { backwardsIn } from "./backwards.ts";
+import { outOfStep } from "./in-step.ts";
 import { besideIn, untwiceIn } from "./said-twice.ts";
 import { isAsLong, lengthLike, momentsIn, stretchesIn } from "./spans.ts";
 import { cents, digitsIn } from "./sums.ts";
@@ -133,7 +134,7 @@ function sentencesOf(text: string): { readonly text: string; readonly at: number
 /** What a sentence says in two forms, "twenty (20) days", and in one of them alone anew; two that stand side by side may part at a full stop. */
 function byForms(was: Place, now: Place): Unsaid[] {
   const [olds, news] = [sentencesOf(was.text), sentencesOf(now.text)];
-  const own = olds.length !== news.length ? [] : news.flatMap(({ text, at }, k) => (text === olds[k]?.text ? [] : [...untwiceIn(olds[k]?.text ?? "", text), ...backwardsIn(olds[k]?.text ?? "", text)].map((u) => ({ ...u, at: at + u.at }))));
+  const own = olds.length !== news.length ? [] : news.flatMap(({ text, at }, k) => (text === olds[k]?.text ? [] : [...untwiceIn(olds[k]?.text ?? "", text), ...backwardsIn(olds[k]?.text ?? "", text), ...outOfStep(olds[k]?.text ?? "", text)].map((u) => ({ ...u, at: at + u.at }))));
   const beside = besideIn(was.text, now.text).filter((u) => !own.some((o) => o.at === u.at));
   return [...own, ...beside].map((u) => ({ ...u, place: now }));
 }

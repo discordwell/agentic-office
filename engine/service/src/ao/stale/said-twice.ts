@@ -5,12 +5,12 @@ import { datesIn } from "./dates.ts";
 import { decimalsOf, digitsLike, figuresIn } from "./figures.ts";
 
 /** One form of what is said twice, and what the other makes in it. */
-interface Side {
+export interface Side {
   readonly text: string;
   readonly at: number;
 }
 /** What is said twice, by its two sides in the words' order. */
-interface Twice {
+export interface Twice {
   readonly sides: readonly [Side, Side];
   /** Whether they agree; `from`: the same words before the save. */
   readonly agrees: (from: Twice | null) => boolean;
@@ -19,7 +19,7 @@ interface Twice {
   /** What the kind of claim compares: a length, an offset, a rate. */
   readonly value?: number;
 }
-type Read = (text: string) => Twice[];
+export type Read = (text: string) => Twice[];
 
 export interface Untwice {
   readonly at: number;
@@ -254,7 +254,7 @@ const inYears: Read = (text) => {
   return [{ sides: [{ text: `${a[0]} to ${b[0]}`, at: a.index }, { text: age[0], at: age.index }], agrees: (from) => (from === null ? by === n : Math.abs(by - n) <= 1), makes: () => `${by} years` }];
 };
 
-const PARTS: readonly (readonly [words: string, by: number])[] = [
+export const PARTS: readonly (readonly [words: string, by: number])[] = [
   ["two[ -]thirds", 2 / 3], ["three[ -]quarters", 0.75], ["twice|doubled?|two times", 2], ["three times|trebled?|tripled?", 3],
   ["half", 0.5], ["(?:a|one) third", 1 / 3], ["(?:a|one) quarter", 0.25], ["(?:a|one) tenth", 0.1],
 ];
@@ -305,7 +305,7 @@ const asList: Read = (text) => {
 };
 
 /** `isUp`: whether the one that stayed is the larger of the two. */
-type Told = (from: string, now: string, makes: string, stale: 0 | 1, isUp: boolean) => Pick<Untwice, "was" | "now">;
+export type Told = (from: string, now: string, makes: string, stale: 0 | 1, isUp: boolean) => Pick<Untwice, "was" | "now">;
 const lower = (words: string): string => (/^\p{Lu}\p{Ll}/u.test(words) ? words.slice(0, 1).toLowerCase() + words.slice(1) : words);
 const is: Told = (from, now, makes) => ({ was: lower(from), now: `${lower(now)} is ${makes}` });
 /** Two forms that stand side by side, so that a full stop may part them. */
@@ -335,7 +335,7 @@ export const untwiceIn = (was: string, now: string): Untwice[] => [...partedIn([
 /** The same of two forms side by side, in a text of any length. */
 export const besideIn = (was: string, now: string): Untwice[] => partedIn(BESIDE, was, now);
 
-function partedIn(kinds: readonly (readonly [Read, Told])[], was: string, now: string, isMade = false): Untwice[] {
+export function partedIn(kinds: readonly (readonly [Read, Told])[], was: string, now: string, isMade = false): Untwice[] {
   return kinds.flatMap(([read, told]): Untwice[] => {
     const [olds, news] = [read(was), read(now)];
     if (olds.length !== news.length) return [];

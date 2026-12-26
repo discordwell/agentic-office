@@ -89,7 +89,7 @@ function staleOf(sentence: string, old: readonly Point[], now: readonly Point[],
 
 const said = ({ point: { series, category, value } }: Stale): string => `${String(Number(value.toPrecision(6)))} for ${series === null ? "" : `"${cut(series)}" in `}"${cut(category)}"`;
 
-export function chartTold({ was, now }: DeckLook): Finding[] {
+export function chartTold({ was, now }: Pick<DeckLook, "was" | "now">): Finding[] {
   if (was === null) return [];
   const before = was.deck.slides.map((s) => ({ lines: new Set(linesOn(s)), charts: chartsOn(was, s) }));
   return now.deck.slides.flatMap((s, i) => {

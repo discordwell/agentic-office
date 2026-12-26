@@ -1,0 +1,162 @@
+// What a column of a table held in all its rows before a save, and no longer does: shares that came to 100%, a number
+// that no two rows had, rows in the order of their days or counted one by one, and an end that is not before its start.
+// Certain, since each of them was so in every row; the save may have meant to end it, so each is told to be looked at.
+import type { Place } from "./places.ts";
+import { momentsIn, orderIn } from "./spans.ts";
+
+export interface ColumnOff {
+  readonly kind: "shares" | "twice" | "turned" | "order" | "counted";
+  /** The row and the column where it shows, and the words there. */
+  readonly place: Place;
+  readonly column: number;
+  readonly shows: string;
+  readonly seen: string;
+  /** The figures of it, none of them a fault where they were given so. */
+  readonly figures?: readonly string[];
+}
+
+/** Rows by which no chance made a column so; of rows in the order of their days, more. */
+const [ROWS, IN_ORDER] = [3, 4];
+/** Rows past which a table is a store of its own. */
+const STORE = 2000;
+
+interface Table {
+  readonly heads: readonly string[];
+  readonly body: readonly Place[];
+}
+
+const cellOf = (p: Place, k: number): string => (p.cells?.[k] ?? "").trim();
+const TOTAL = /^(?:(?:grand |sub)?totals?|sum|all|gesamt|summe|total général)(?!\p{L})/iu;
+const isTotal = (p: Place): boolean => (p.cells ?? []).some((c) => TOTAL.test(c.trim()));
+
+/** The rows of a list, up to its total: what stands under one, last year's or a rest, is no row of it. */
+const listed = (rows: readonly Place[]): Place[] => {
+  const total = rows.findIndex(isTotal);
+  return total > 0 ? rows.slice(0, total) : rows.filter((p) => !isTotal(p));
+};
+
+/** The tables of a file, each with the names over its columns and its rows but those of totals. */
+function tablesIn(rows: readonly Place[]): Table[] {
+  const all = Map.groupBy(rows.filter((p) => p.cells !== undefined && p.table !== undefined && p.drawn === undefined), (p) => p.table ?? "");
+  return [...all.values()].flatMap(([head, ...body]) => (head === undefined || body.length < 2 || body.length > STORE ? [] : [{ heads: (head.cells ?? []).map((c) => c.trim()), body: listed(body) }]));
+}
+
+const PERCENT = /^(\d{1,3}(?:[.,]\d+)?)[ \u00a0]?%$/u;
+const SHARE = /(?<!\p{L})(?:shares?|split|proportion|portion|anteile?|part)(?!\p{L})/iu;
+const WHOLE = 100;
+/** The shares of a column, in hundredths of a percent, null where a cell is none. */
+const sharesIn = (body: readonly Place[], k: number): (number | null)[] => body.map((p) => (p.formulas?.has(k) === true && !PERCENT.test(cellOf(p, k)) ? null : ((m) => (m === null ? null : Math.round(Number((m[1] ?? "").replace(",", ".")) * WHOLE)))(PERCENT.exec(cellOf(p, k)))));
+const sumOf = (all: readonly (number | null)[]): number => all.reduce((n: number, x) => n + (x ?? 0), 0);
+
+function sharesUnkept(was: Table, now: Table, k: number): ColumnOff[] {
+  const [old, is] = [sharesIn(was.body, k), sharesIn(now.body, k)];
+  if (old.length < ROWS || is.length < 2 || [...old, ...is].includes(null) || sumOf(old) !== WHOLE * WHOLE) return [];
+  // Four boats that each pay 25% down are no whole.
+  if (new Set(old).size === 1 && !SHARE.test(was.heads[k] ?? "")) return [];
+  const had = new Map(was.body.map((p) => [p.id, cellOf(p, k)]));
+  const changed = now.body.filter((p) => had.get(p.id) !== cellOf(p, k)).length + was.body.filter((p) => !now.body.some((q) => q.id === p.id)).length;
+  // Shares that a program worked out anew and rounded may be off by half a step each.
+  const step = is.every((n) => (n ?? 0) % WHOLE === 0) ? WHOLE : is.every((n) => (n ?? 0) % 10 === 0) ? 10 : 1;
+  const off = sumOf(is) - WHOLE * WHOLE;
+  const at = now.body.find((p) => had.get(p.id) !== cellOf(p, k)) ?? now.body[0];
+  if (at === undefined || Math.abs(off) <= (step * changed) / 2) return [];
+  const shows = cellOf(at, k);
+  return [{ kind: "shares", place: at, column: k, shows, seen: `the shares ${underSaid(now, k)} came to 100% and come to ${Number((sumOf(is) / WHOLE).toFixed(2))}% now`, figures: now.body.map((p) => cellOf(p, k)) }];
+}
+const underSaid = (t: Table, k: number): string => (t.heads[k] === undefined || t.heads[k] === "" ? "in this column" : `under "${t.heads[k]}"`);
+
+const NUMBERED = /^(?:(?:\p{L}+\.? )?(?:no|nr|num|number|nummer|ref|reference|id|code)\.?|#|n[°º]|№)$/iu;
+const BARE = /^(\d{1,4})[.)]?$/u;
+const CODE = /^(?=\S*\d)[\p{Lu}\d]{1,8}(?:[-–/.][\p{Lu}\d]{1,8}){0,3}$/u;
+const newOf = (was: Table, now: Table, k: number): ReadonlySet<Place> => {
+  const had = new Map(was.body.map((p) => [p.id, cellOf(p, k)]));
+  return new Set(now.body.filter((p) => had.get(p.id) !== cellOf(p, k)));
+};
+const isFirst = (t: Table, k: number): boolean => t.body.every((p) => (p.cells ?? []).slice(0, k).every((c) => c.trim() === ""));
+
+/** Rows counted 1, 2, 3 of which a new one leaves a number out. */
+function countUnkept(was: Table, now: Table, k: number): ColumnOff[] {
+  const number = (p: Place): number => Number(BARE.exec(cellOf(p, k))?.[1] ?? Number.NaN);
+  const [old, is] = [was.body.map(number), now.body.map(number)];
+  const inTurn = (ns: readonly number[], at: number): boolean => at === 0 || ns[at] === (ns[at - 1] ?? 0) + 1;
+  if (now.heads.length < 2 || !isFirst(was, k) || old.length < ROWS || old[0] !== 1 || !old.every((_, i) => inTurn(old, i)) || is.some(Number.isNaN) || now.body.length <= was.body.length) return [];
+  const at = is.findIndex((_, i) => !inTurn(is, i));
+  const place = now.body[at];
+  return place === undefined ? [] : [{ kind: "counted", place, column: k, shows: cellOf(place, k), seen: `the rows ${underSaid(now, k)} were counted one by one, and "${cellOf(place, k)}" stands after "${cellOf(now.body[at - 1] ?? place, k)}" now` }];
+}
+
+/** A number of one row each that two rows have. */
+function twiceUnkept(was: Table, now: Table, k: number): ColumnOff[] {
+  const old = was.body.map((p) => cellOf(p, k));
+  const isCode = (c: string): boolean => CODE.test(c) && c.length > 1;
+  if (old.length < ROWS || new Set(old).size !== old.length || !old.every(isCode)) return [];
+  const isNumbered = NUMBERED.test(was.heads[k] ?? "");
+  if (!isNumbered && !(isFirst(was, k) && old.every((c, i) => /\p{L}/u.test(c) && (i === 0 || c > (old[i - 1] ?? ""))))) return [];
+  const fresh = newOf(was, now, k);
+  const twins = [...Map.groupBy(now.body.filter((p) => isCode(cellOf(p, k))), (p) => cellOf(p, k)).entries()].filter(([, ps]) => ps.length > 1 && ps.some((p) => fresh.has(p)) && new Set(ps.map((p) => p.text)).size === ps.length);
+  return twins.slice(0, 1).flatMap(([code, ps]): ColumnOff[] => {
+    const place = ps.findLast((p) => fresh.has(p));
+    const more = twins.length - 1;
+    return place === undefined ? [] : [{ kind: "twice", place, column: k, shows: code, seen: `"${code}" stands ${ps.length === 2 ? "twice" : `${ps.length} times`} ${underSaid(now, k)}${more > 0 ? `, and so ${more === 1 ? "does one more" : `do ${more} more`}` : ""}, where each row had a number of its own` }];
+  });
+}
+
+/** A day in each cell of a column: the one it gives, null where it gives none or two, or its words leave the year out. */
+function daysIn(t: Table, k: number): (number | null)[] {
+  const order = orderIn(t.body.map((p) => cellOf(p, k)));
+  return t.body.map((p) => {
+    const [one, two] = momentsIn(cellOf(p, k), undefined, order);
+    return one === undefined || two !== undefined || !one.hasYear ? null : one.n;
+  });
+}
+const ONLY_DAY = /^(?:\p{L}{2,10}\.?,? )?(?:\d{1,2}(?:st|nd|rd|th|\.)? \p{L}{3,9}\.?,? \d{4}|\p{L}{3,9}\.? \d{1,2}(?:st|nd|rd|th)?,? \d{4}|\d{4}-\d\d-\d\d|\d{1,2}[/.]\d{1,2}[/.]\d{2,4})$/u;
+
+const FROM = /^(?:from|starts?|started|start date|start day|begins?|begin(?:ning)?|first day|opens?|arriv\p{L}*|check.?in|von|ab|beginn|du|début)$/iu;
+const TO = /^(?:to|until|till|ends?|ended|end date|end day|finish\p{L}*|last day|clos\p{L}*|depart\p{L}*|leaves?|check.?out|returns?|bis|ende|au|fin)$/iu;
+/** A row whose end stands before its start, where none did. */
+function turnedIn(was: Table, now: Table): ColumnOff[] {
+  const [a, b] = [now.heads.findIndex((h) => FROM.test(h)), now.heads.findIndex((h) => TO.test(h))];
+  if (a < 0 || b < 0 || was.heads[a] !== now.heads[a] || was.heads[b] !== now.heads[b]) return [];
+  const turned = (t: Table): Place[] => {
+    const [from, to] = [daysIn(t, a), daysIn(t, b)];
+    return t.body.filter((_, i) => from[i] != null && to[i] != null && (from[i] ?? 0) > (to[i] ?? 0));
+  };
+  if (turned(was).length > 0) return [];
+  return turned(now).slice(0, 2).map((place) => ({ kind: "turned", place, column: a, shows: cellOf(place, a), seen: `"${cellOf(place, a)}" under "${now.heads[a] ?? ""}" is after "${cellOf(place, b)}" under "${now.heads[b] ?? ""}"`, figures: [] }));
+}
+
+/** A new row, or one whose day was changed, that stands out of the order of the days. */
+function orderUnkept(was: Table, now: Table): ColumnOff[] {
+  for (let k = 0; k < was.heads.length; k++) {
+    const old = daysIn(was, k);
+    if (old.length < IN_ORDER || !was.body.every((p) => ONLY_DAY.test(cellOf(p, k))) || new Set(old).size < IN_ORDER) continue;
+    const way = [1, -1].find((w) => old.every((n, i) => i === 0 || ((n ?? 0) - (old[i - 1] ?? 0)) * w >= 0));
+    if (way === undefined) continue;
+    const [is, fresh] = [daysIn(now, k), newOf(was, now, k)];
+    if (is.includes(null)) return [];
+    const kept = is.filter((_, i) => !fresh.has(now.body[i] as Place));
+    if (fresh.size > 2 || !kept.every((n, i) => i === 0 || ((n ?? 0) - (kept[i - 1] ?? 0)) * way >= 0)) return [];
+    const at = is.findIndex((n, i) => fresh.has(now.body[i] as Place) && ((i > 0 && ((n ?? 0) - (is[i - 1] ?? 0)) * way < 0) || (i < is.length - 1 && ((is[i + 1] ?? 0) - (n ?? 0)) * way < 0)));
+    const [place, before, after] = [now.body[at], now.body[at - 1], now.body[at + 1]];
+    if (place === undefined) return [];
+    const isLate = before !== undefined && ((is[at] ?? 0) - (is[at - 1] ?? 0)) * way < 0;
+    return [{ kind: "order", place, column: k, shows: cellOf(place, k), seen: `the rows stood in the order of their days ${underSaid(now, k)}, and "${cellOf(place, k)}" stands ${isLate ? "after" : "before"} "${cellOf((isLate ? before : after) ?? place, k)}" now` }];
+  }
+  return [];
+}
+
+export function columnsOff(before: readonly Place[], after: readonly Place[]): ColumnOff[] {
+  const olds = tablesIn(before);
+  if (olds.length === 0) return [];
+  return tablesIn(after).flatMap((now): ColumnOff[] => {
+    const ids = new Set(now.body.map((p) => p.id));
+    const was = olds.find((t) => t.body.filter((p) => ids.has(p.id)).length * 2 > Math.min(t.body.length, now.body.length));
+    if (was === undefined || was.heads.length !== now.heads.length || was.body.map((p) => p.text).join("\n") === now.body.map((p) => p.text).join("\n")) return [];
+    const columns = now.heads.flatMap((_, k): ColumnOff[] => {
+      const counted = countUnkept(was, now, k);
+      return [...sharesUnkept(was, now, k), ...(counted.length > 0 ? counted : twiceUnkept(was, now, k))];
+    });
+    const turned = turnedIn(was, now);
+    return [...columns, ...turned, ...(turned.length > 0 ? [] : orderUnkept(was, now))];
+  });
+}

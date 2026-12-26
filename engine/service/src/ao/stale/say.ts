@@ -4,7 +4,8 @@ import { plural } from "@agentic-office/contracts/view";
 import { offAgenda, type OffAgenda } from "./agenda.ts";
 import { behindIn, type Behind } from "./behind.ts";
 import { changesOf } from "./changed.ts";
-import { miscountedIn, type Miscounted } from "./counts.ts";
+import { citedIn, type Cited } from "./cited.ts";
+import { blocksOf, miscountedIn, type Miscounted } from "./counts.ts";
 import { undrawnIn, type Undrawn } from "./drawn.ts";
 import { unleftIn, type Unleft } from "./less.ts";
 import { misnamedIn, type FileNames, type Misnamed } from "./named.ts";
@@ -17,8 +18,10 @@ import { resultsLost, wrongSumsIn, type Wrong } from "./printed-sums.ts";
 import { unkeptIn, type Unkept } from "./kept-relation.ts";
 import { unmadeIn, type Unmade } from "./products.ts";
 import { guidanceLeft, openIn, promptsLeft, standInsIn, toFillIn, type PromptLeft, type StandIn } from "./stand-ins.ts";
+import { columnsOff, type ColumnOff } from "./kept-columns.ts";
 import { unsaidIn, type Unsaid } from "./own-words.ts";
 import { undaysIn } from "./plans.ts";
+import { outOfReach, type OutOfReach } from "./reach.ts";
 import { namedApartIn, type NamedApart } from "./named-apart.ts";
 import { untimedIn, type Untimed } from "./slots.ts";
 import { atCell, labelIn, underTotals, unsummedIn, type Under, type Unsummed } from "./sums.ts";
@@ -106,7 +109,8 @@ const quoted = (s: Standing): boolean =>
 
 /** Digits past which no two places have one figure by chance. */
 const LONG = 4;
-const isLong = (s: Standing): boolean => s.present === true && s.quoted !== true && s.row === undefined && s.was.replace(/\D/gu, "").replace(/^0+/u, "").length >= LONG;
+const digitsOf = (figure: string): string => figure.replace(/\D/gu, "").replace(/^0+/u, "");
+const isLong = (s: Standing): boolean => s.present === true && s.quoted !== true && s.row === undefined && digitsOf(s.was).length >= LONG;
 
 function standingUntrue(group: readonly Standing[]): Untrue {
   const left = group.flatMap((s) => s.left);
@@ -216,6 +220,32 @@ function unsaidUntrue({ place, at: from, shows, was, now, figures }: Unsaid): Un
   const at = where({ place, at: from, text: shows });
   const seen = `was ${was}, and ${now}`;
   return { key: `said ${place.id} ${from}`, at, seen: `"${shows}" ${seen}`, fix: GIVEN, rank: 1, line: `"${shows}" in ${at} ${seen}. ${GIVEN}.`, figures };
+}
+
+/** A figure that a sentence gives of a row by its name, and that the row no longer has. */
+function citedUntrue({ place, at: from, shows, row, under, now, isChart }: Cited): Untrue {
+  const at = where({ place, at: from, text: shows });
+  const seen = `was the figure of "${row}" in ${isChart ? "a chart" : "a table"}${under === "" ? "" : `, under "${under}"`}, which says "${now}" now`;
+  return { key: `cited ${place.id} ${from}`, at, seen: `"${shows}" ${seen}`, fix: REACH, rank: 1, line: `"${shows}" in ${at} ${seen}. ${REACH}.` };
+}
+
+const REACH = "Make the two agree, or, if these words are meant to stay, name it in your reply";
+function reachUntrue({ place, at: from, shows, kind, isChart, was, now }: OutOfReach): Untrue {
+  const at = where({ place, at: from, text: shows });
+  const seen = `named the ${kind} of the ${isChart ? "chart" : "table"} by it, ${was.first} to ${was.last}, which runs from ${now.first} to ${now.last} now`;
+  return { key: `reach ${place.id} ${from}`, at, seen: `"${shows}" ${seen}`, fix: REACH, rank: 1, line: `"${shows}" in ${at} ${seen}. ${REACH}.` };
+}
+
+const COLUMN_OFF: Readonly<Record<ColumnOff["kind"], string>> = {
+  shares: "Make them add up to the whole again, or, if these figures were given so, leave them and name this in your reply",
+  twice: "Give one of the rows a number of its own, or, if both are meant to have this one, name it in your reply",
+  turned: "Put right the one that is wrong, or, if both were given so, leave them and name this in your reply",
+  order: "Put the row at its place by its day, or, if it is meant to stand there, name it in your reply",
+  counted: "Number the rows one by one again, or, if this number is meant, name it in your reply",
+};
+function columnUntrue({ kind, place, column, shows, seen, figures }: ColumnOff): Untrue {
+  const at = where({ place, at: Math.max(0, place.text.indexOf(shows)), text: shows }, column);
+  return { key: `column ${kind} ${place.id} ${shows}`, at, seen, fix: COLUMN_OFF[kind], rank: kind === "order" ? 3 : 1, line: `${at}: ${seen}. ${COLUMN_OFF[kind]}.`, ...(figures === undefined ? {} : { figures }) };
 }
 
 const OWN_ADDRESS = "Write the address of the one who is named now; where nobody gave it, leave this one and name it in your reply";
@@ -482,24 +512,38 @@ export function untrueIn(
     const left = s.left.filter((l) => told?.has(l.place.at) !== true);
     return left.length === 0 ? [] : [{ ...s, left }];
   });
+  // A save's receipt names each old figure that still stands, a check the long ones and those that words quote.
+  const [byReceipt, byCheck] = [standing, standing.filter((s) => isLong(s) || s.quoted === true)].map(
+    (all) => new Set(all.flatMap((s) => s.left.map((l) => `${l.place.id} ${digitsOf(s.was)}`))),
+  );
+  const cited = citedIn(before, after, rows).flatMap((c): Untrue[] => {
+    const id = `${c.place.id} ${digitsOf(c.shows)}`;
+    return byCheck?.has(id) === true ? [] : [{ ...citedUntrue(c), ...(byReceipt?.has(id) === true ? { line: "" } : {}) }];
+  });
+  const untimed = [...untimedIn(rows.before, rows.after), ...undaysIn(rows.before, rows.after)];
+  const timed = new Set(untimed.flatMap((u) => u.parts.map((p) => p.place.id)));
+  const columns = (rows.before === before ? columnsOff(before, after) : columnsOff(blocksOf(before, rows.before), blocksOf(after, rows.after))).filter((u) => !timed.has(u.place.id));
   return [
     ...wrongWritten(before, after),
     ...unanswered(before, after),
     ...madeAnew([...unmadeIn(before, after), ...(rows.before === before ? [] : unmadeIn(rows.before, rows.after))], unkeptIn(rows.before, rows.after)),
     ...unsaidIn(before, after).map(unsaidUntrue),
     ...apartUntrue(namedApartIn(rows.before, rows.after)),
+    ...outOfReach(before, after, rows).map(reachUntrue),
+    ...cited,
     ...unsummedIn(rows.before, rows.after).map(sumUntrue),
     ...underTotals(rows.before, rows.after).map(underUntrue),
     ...unleftIn(rows.before, rows.after).map(leftUntrue),
     ...unsharedIn(rows.before, rows.after, changes).map(unsharedUntrue),
-    ...[...untimedIn(rows.before, rows.after), ...undaysIn(rows.before, rows.after)].map(untimedUntrue),
+    ...untimed.map(untimedUntrue),
+    ...columns.map(columnUntrue),
     ...undrawnIn(before, after).map(undrawnUntrue),
     ...together(standing).map(standingUntrue),
     ...astrayUntrue([
       ...astrayIn(before, after),
       ...(last === before ? [] : astrayIn(last, after, new Set(before.map((p) => p.id)))),
     ]),
-    ...miscountedIn(before, after).map(miscountedUntrue),
+    ...[...miscountedIn(before, after), ...(rows.before === before ? [] : miscountedIn(blocksOf(before, rows.before), blocksOf(after, rows.after)))].map(miscountedUntrue),
     ...outrankedIn(before, after).map(outrankedUntrue),
     ...offAgenda(before, after).map(agendaUntrue),
     ...behindIn(before, after, changes, today).map(behindUntrue),

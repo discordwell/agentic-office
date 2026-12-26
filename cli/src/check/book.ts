@@ -139,6 +139,9 @@ const holdsFormulas = (m: WorkbookModel): boolean => someFormula(m, () => true);
 const holdsUnknown = (m: WorkbookModel): boolean => someFormula(m, (stored) => unknownIn(stored).length > 0);
 
 /** A place without the file of the folder that writes it: `the title of Costs's chart 1 (charts.md)`. */
+const isTwice = ({ key }: Finding): boolean => key.startsWith("untrue column twice ");
+/** Whether no sheet has whole rows twice where a finding names a number of theirs that stands twice. */
+const notPutTwice = (told: readonly Finding[]) => (f: Finding): boolean => !isTwice(f) || !told.some((t) => /^sheet "(.*)", rows? /u.exec(t.at)?.[1] === f.at.replace(/![A-Z]+\d+ \(.*$/su, "").replace(/^'(.*)'$/u, "$1"));
 const plainAt = (f: Finding): Finding => ({ ...f, at: f.at.replace(/ \((?:book|charts|format|names)\.md\)/gu, "") });
 
 /** The finders in files of their own, a line each. */
@@ -194,6 +197,9 @@ export function bookParts(old: Uint8Array | null, bytes: Uint8Array, env: NodeJS
       const found = await sinceCopied(was, now, async (from) => bookWorked(from, now, own, notRun === null, isRound));
       return notRun !== null && found.length === 0 ? null : found;
     },
-    () => (was === null ? [] : untrueFindings(untrueIn({ ...bookPlaces(bookOf(was), bookOf(now)), names }, () => [], today())).map(plainAt)),
+    () => {
+      const found = was === null ? [] : untrueFindings(untrueIn({ ...bookPlaces(bookOf(was), bookOf(now)), names }, () => [], today())).map(plainAt);
+      return found.some(isTwice) ? found.filter(notPutTwice(putTwiceInBook(lookFrom(was)))) : found;
+    },
   ];
 }
