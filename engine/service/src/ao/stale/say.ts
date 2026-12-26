@@ -17,6 +17,7 @@ import { resultsLost, wrongSumsIn, type Wrong } from "./printed-sums.ts";
 import { unkeptIn, type Unkept } from "./kept-relation.ts";
 import { unmadeIn, type Unmade } from "./products.ts";
 import { guidanceLeft, openIn, promptsLeft, standInsIn, toFillIn, type PromptLeft, type StandIn } from "./stand-ins.ts";
+import { untimedIn, type Untimed } from "./slots.ts";
 import { atCell, labelIn, underTotals, unsummedIn, type Under, type Unsummed } from "./sums.ts";
 
 export interface Untrue {
@@ -165,6 +166,23 @@ function unsharedUntrue({ rows: [first, last], column, adds, now, places }: Unsh
   const seen = `the rows from it to "${labelIn(last).trim()}" still add up to ${adds}, where ${places.length === 1 ? `${places[0]?.at ?? ""} says` : `${places.length} places say`} "${now}" now`;
   const fix = "Share out the new figure there, or, if the rows are to stay as they are, name this in your reply";
   return { key: `shared out ${first.id} ${column}`, at, seen, fix, rank: 1, line: `${at}: ${seen}. ${fix}.` };
+}
+
+/** Parts of a programme that one line names. */
+const PARTS = 3;
+
+function untimedUntrue({ kind, column, parts }: Untimed): Untrue {
+  const [first] = parts;
+  const at = first === undefined ? "" : where({ place: first.place, at: 0, text: "" }, column);
+  const named = (name: string): string => (name === "" ? "the part" : `"${snippet(name, 0, 0)}"`);
+  const more = parts.length > PARTS ? [`${parts.length - PARTS} more`] : [];
+  const each = (of: (p: Untimed["parts"][number]) => string): string => [...parts.slice(0, PARTS).map(of), ...more].join("; ");
+  const [seen, fix] = {
+    long: [`${each((p) => `${named(p.name)} runs from ${p.begins} to ${p.ends} and is said to take ${p.lasts}`)}, where the times of each part made its length before`, "Put right the times or the length, whichever is wrong"],
+    over: [`${each((p) => `${named(p.name)} begins at ${p.begins}, before ${named(p.before)} above it ends at ${p.until}`)}, where each part began as the one above it ended`, "Move one of them and what follows it, or, if two are to run at once, say so in your reply"],
+    free: [`${each((p) => `${named(p.name)} begins at ${p.begins}, and ${named(p.before)} above it ends at ${p.until}`)}, where each part began as the one above it ended: the time between is nobody's now`, "Give it to one of them or move what follows, or, if it is to stay free, say so in your reply"],
+  }[kind] as [string, string];
+  return { key: `${kind === "free" ? "gap" : kind === "over" ? "clash" : "slots"} ${first?.place.id ?? ""}`, at, seen, fix, rank: 1, line: `${at}: ${seen}. ${fix}.` };
 }
 
 /** Rows of a table that one line names. */
@@ -447,6 +465,7 @@ export function untrueIn(
     ...underTotals(rows.before, rows.after).map(underUntrue),
     ...unleftIn(rows.before, rows.after).map(leftUntrue),
     ...unsharedIn(rows.before, rows.after, changes).map(unsharedUntrue),
+    ...untimedIn(rows.before, rows.after).map(untimedUntrue),
     ...undrawnIn(before, after).map(undrawnUntrue),
     ...together(standing).map(standingUntrue),
     ...astrayUntrue([

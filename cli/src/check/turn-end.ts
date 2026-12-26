@@ -15,7 +15,7 @@ import { findingLines, findingOf } from "./say.ts";
 
 /** Values that are errors, another line's or of another thing than they are said to be, numbers that no longer follow from what they are made of, a choice or a tick that is not taken as it shows, words run together, days that are not their dates', and words off a PDF's pages that its file still holds, by the keys of their findings. */
 const WRONG =
-  /^(?:error|not found|comes to an error|errortext|errorwords|prefix|unread formula|unknown name|semicolons|stale values|stayedcells|lost tab|left out|table total|shorttotal|undertotal|counted twice|put twice|one chart|circle|list ends above|control box|shifted (?:formulas|names|links|notes|hidden|pictures)|stale pivot|wrong day|lost zeros|garbled letters|markup garbled|links apart|under merged|uneven rows|other column|total among|percent times|bound behind|parted frame|pictures under|crossed|days turned|thousandths|tails|(?:untrue )?(?:sum|count|drawn))(?: |$)|^left behind$/u;
+  /^(?:error|not found|comes to an error|errortext|errorwords|prefix|unread formula|unknown name|semicolons|stale values|stayedcells|lost tab|left out|table total|shorttotal|undertotal|counted twice|put twice|one chart|circle|list ends above|control box|shifted (?:formulas|names|links|notes|hidden|pictures)|stale pivot|wrong day|lost zeros|garbled letters|markup garbled|links apart|under merged|uneven rows|other column|total among|percent times|bound behind|parted frame|pictures under|crossed|days turned|thousandths|tails|(?:untrue )?(?:sum|count|drawn|slots))(?: |$)|^left behind$/u;
 
 type Found = Pick<Finding, "key"> & { readonly rank: number };
 /** Whether nobody can have meant it. A file that ao alone cannot read may open where it is meant to. */

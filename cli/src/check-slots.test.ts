@@ -1,0 +1,76 @@
+// ao check on the times of a programme that do not fit each other any more: a part's length, a part that begins before
+// the one above it ends, and time that is no part's.
+import { afterEach, expect, it } from "vitest";
+import { isSure } from "./check/turn-end.ts";
+import { runAo } from "./cli.ts";
+import { removeCopies } from "./testing/files.ts";
+import { para, run } from "./testing/toc.ts";
+import { wordFile } from "./testing/word.ts";
+
+afterEach(removeCopies);
+
+type Row = readonly string[];
+const table = (rows: readonly Row[]): string => `<w:tbl><w:tblPr/><w:tblGrid>${"<w:gridCol/>".repeat(rows[0]?.length ?? 0)}</w:tblGrid>${rows.map((r) => `<w:tr>${r.map((c) => `<w:tc><w:p>${run(c)}</w:p></w:tc>`).join("")}</w:tr>`).join("")}</w:tbl>`;
+const day = (body: string): string => wordFile("Quay day.docx", `${para("What happens on the quay, and who speaks.")}${body}${para("Tea is on the slipway.")}`);
+async function said(now: string, old: string): Promise<string[]> {
+  const { text } = await runAo(["check", now, "--against", old], { PATH: "" });
+  return text.split("\n").filter((l) => l.startsWith("- "));
+}
+
+const SPEAKERS: readonly Row[] = [["Speaker", "Slot", "Length"], ["Ines Ode", "09.40–10.25", "45 minutes, with 10 for questions"], ["Tove Berg", "10.25–10.55", "30 minutes"], ["Marta Lind", "11.15–12.15", "1 hour"]];
+/** The speakers with these times and lengths, by row. */
+const speakers = (cells: Readonly<Record<number, readonly [slot: string, length: string]>>): string => day(table(SPEAKERS.map((r, k) => [r[0] ?? "", ...(cells[k] ?? r.slice(1))])));
+
+it("names a part whose times do not make the length it is said to have", async () => {
+  const was = speakers({});
+  expect(await said(speakers({ 2: ["10.25–10.45", "30 minutes"] }), was)).toEqual([
+    `- a table's row ("Tove Berg | 10.25–10.45 | 30 minutes"): "Tove Berg" runs from 10.25 to 10.45 and is said to take 30 minutes, where the times of each part made its length before. Put right the times or the length, whichever is wrong.`,
+  ]);
+  const both = await said(speakers({ 1: ["09.40–10.10", "45 minutes"], 2: ["10.10–10.55", "30 minutes"] }), was);
+  expect(both).toEqual([expect.stringContaining(`"Ines Ode" runs from 09.40 to 10.10 and is said to take 45 minutes; "Tove Berg" runs from 10.10 to 10.55 and is said to take 30 minutes, where`)]);
+  expect(await said(speakers({ 1: ["09.40–10.10", "30 minutes"], 2: ["10.10–10.55", "45 min"], 3: ["12.30–1.45 pm", "1 h 15"] }), was)).toEqual([]);
+  // Two parts at once may be meant; a length that is not the one its times have is not.
+  expect(["untrue slots a", "untrue clash a", "untrue gap a"].map((key) => isSure({ key, rank: 1 }))).toEqual([true, false, false]);
+});
+
+const PARTS: readonly Row[] = [["Time", "What"], ["09.30–09.40", "Welcome"], ["09.40–10.25", "The new crane"], ["10.25–10.55", "Knots"], ["10.55–11.15", "Break"], ["11.15–12.00", "The boats"]];
+const parts = (times: Readonly<Record<number, string>>): string => day(table(PARTS.map((r, k) => [times[k] ?? r[0] ?? "", r[1] ?? ""])));
+
+it("names two parts at once, and time that is no part's", async () => {
+  const was = parts({});
+  expect(await said(parts({ 2: "09.40–10.40" }), was)).toEqual([
+    `- a table's row ("10.25–10.55 | Knots"): "Knots" begins at 10.25, before "The new crane" above it ends at 10.40, where each part began as the one above it ended. Move one of them and what follows it, or, if two are to run at once, say so in your reply.`,
+  ]);
+  expect(await said(parts({ 2: "09.40–10.10" }), was)).toEqual([
+    `- a table's row ("10.25–10.55 | Knots"): "Knots" begins at 10.25, and "The new crane" above it ends at 10.10, where each part began as the one above it ended: the time between is nobody's now. Give it to one of them or move what follows, or, if it is to stay free, say so in your reply.`,
+  ]);
+  expect(await said(parts({ 2: "09.40–10.40", 3: "10.40–10.55" }), was)).toEqual([]);
+  // The day had a gap before.
+  expect(await said(parts({ 2: "09.40–10.10", 5: "11.30–12.00" }), parts({ 5: "11.30–12.00" }))).toEqual([]);
+});
+
+it("reckons an end that no cell gives from the length, in lines as in tables", async () => {
+  const lines = (...all: readonly string[]): string => day(all.map((l) => para(l)).join(""));
+  const was = lines("9.30 Welcome (10 minutes)", "9.40 The new crane (45 minutes)", "10.25 Knots (30 minutes)", "10.55 Break");
+  expect(await said(lines("9.30 Welcome (10 minutes)", "9.40 The new crane (1 hour)", "10.25 Knots (30 minutes)", "10.55 Break"), was)).toEqual([
+    expect.stringContaining(`"Knots (30 minutes)" begins at 10.25, before "The new crane (1 hour)" above it ends at 10.40, where`),
+  ]);
+  const rows = (minutes: string): string => day(table([["Start", "Minutes", "What"], ["09:30", "10", "Welcome"], ["09:40", minutes, "The new crane"], ["10:25", "30", "Knots"], ["10:55", "20", "Break"]]));
+  expect(await said(rows("30"), rows("45"))).toEqual([expect.stringContaining(`"Knots" begins at 10:25, and "The new crane" above it ends at 10:10, where`)]);
+});
+
+it("reads lengths in plain hours, and a table that goes over two days", async () => {
+  const steps = (...rows: readonly Row[]): string => day(table([["Step", "From", "To", "Hours"], ...rows]));
+  const lift: Row = ["Lift", "8:00 am", "10:00 am", "2"];
+  const was = steps(lift, ["Paint", "10:00 am", "1:00 pm", "3"], ["Dry", "1:00 pm", "5:00 pm", "4"]);
+  expect(await said(steps(lift, ["Paint", "10:00 am", "2:00 pm", "3"], ["Dry", "2:00 pm", "6:00 pm", "4"]), was)).toEqual([expect.stringContaining(`"Paint" runs from 10:00 am to 2:00 pm and is said to take 3 hours, where`)]);
+  const days = (...of: readonly number[]): string => day(table([["Day", "Time", "What"], ...[["Monday", "09.00–10.00", "Cranes"], ["", "10.00–11.00", "Knots"], ["", "11.00–12.00", "Boats"], ["Tuesday", "08.30–09.00", "Tea"], ["", "09.00–10.00", "Ropes"], ["", "10.00–11.00", "Sails"]].filter((_, k) => of.includes(k))]));
+  expect(await said(days(0, 2, 3, 4, 5), days(0, 1, 2, 3, 4, 5))).toEqual([expect.stringContaining(`"Boats" begins at 11.00, and "Cranes" above it ends at 10.00, where`)]);
+  expect(await said(days(0, 1, 3, 4, 5), days(0, 1, 2, 3, 4, 5))).toEqual([]);
+});
+
+it("takes no dates for times, and no table that was turned into another", async () => {
+  const dates = (end: string): string => day(table([["When", "What"], ["01.03–05.03", "Dredge"], [`05.03–${end}`, "Piles"], ["10.03–12.03", "Deck"], ["12.03–12.04", "Paint"]]));
+  expect(await said(dates("08.03"), dates("10.03"))).toEqual([]);
+  expect(await said(parts({ 1: "09.30–10.00", 2: "09.30–10.00", 3: "09.30–10.00", 4: "10.00–10.30", 5: "10.00–10.30" }), parts({}))).toEqual([]);
+});
