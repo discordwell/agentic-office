@@ -60,6 +60,8 @@ const struck = (a: readonly Letter[], b: readonly Letter[]): number => a.filter(
 const ENOUGH = { alone: 4, changed: 2, share: 0.3 };
 /** The same within one line, whose reader took both for one: the letters that stand on the one before. */
 const TANGLED = { alone: { least: 4, share: 0.2, level: 0.2 }, changed: { least: 2, share: 0, level: LEVEL } };
+/** The same where only the ends of words on one baseline do, as a chart's labels run each into the next. */
+const MET = { least: 4, share: 0.08, level: 0.05 };
 
 function tangled(all: readonly Letter[], { least, share, level }: { readonly least: number; readonly share: number; readonly level: number }): boolean {
   const sorted = all.toSorted((a, b) => a.x0 - b.x0);
@@ -86,6 +88,7 @@ export function overprinted(at: string, page: PageModel, old: PageModel | null, 
       const was = old?.lines.find((o) => over(letters, lettersOf(o, faceOf)));
       return [finding(l, was === undefined ? `the words of "${cut(l.text)}" are printed over one another` : `other words are printed over "${cut(was.text)}"`)];
     }
+    if (old === null && tangled(letters, MET)) return [{ ...finding(l, `the words "${cut(l.text)}" run into one another`), fix: "Give each its own room: turn a chart's labels, or set them on two lines" }];
     // Of two new lines on one another, the later is told.
     const under = lines.find((o, j) => o.l !== l && (!o.fresh || j < k) && over(letters, o.letters));
     return under === undefined ? [] : [finding(l, `"${cut(l.text)}" is printed over "${cut(under.l.text)}"`)];

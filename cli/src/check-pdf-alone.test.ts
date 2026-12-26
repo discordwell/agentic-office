@@ -28,6 +28,15 @@ describe("ao check on a PDF with no older one", () => {
     expect(await findings([DAY, FEE], [])).toEqual(["- page 2: it is empty. Take the page out, or say in your reply why it is empty."]);
   });
 
+  it("names a chart's labels whose ends run into the next one's, and none that only stand close", async () => {
+    const quarters = ["January to March", "April to June quarter", "July to September", "October to December"];
+    const labels = (...at: readonly number[]): string[] => quarters.map((q, k) => words(at[k] ?? 0, 500, q));
+    expect(await findings([DAY, ...labels(72, 138, 220, 288)])).toEqual([
+      expect.stringMatching(/^- page 1: the words "January to Mar.*" run into one another\. Give each its own room: turn a chart's labels, or set them on two lines\.$/u),
+    ]);
+    expect(await findings([DAY, ...labels(72, 150, 250, 335)])).toEqual([]);
+  });
+
   it("reads on past a drawing that the file names and does not hold", async () => {
     const page = { lines: ["The mooring is free from 4 May 2027."], draw: "q /Fm1 Do Q", resources: " /XObject << /Fm1 6 0 R >>" };
     const { text } = await runAo(["check", written("Mere survey.pdf", textPdf([page], "", ["<< /Type /XObject /Sub#74ype /Form /BBox [0 0 9 9] >>"]))], { PATH: "" });
