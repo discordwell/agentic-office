@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { copyFolder } from "@agentic-office/host/copy-folder";
 import { newHost, openTurn } from "@agentic-office/host/session";
 import { pathsOf, type Paths } from "@agentic-office/host/state";
-import { newFaults, ownPages, pagedContents, recordsAnew, wordStops, type Finding } from "@agentic-office/service/ao/check";
+import { emptyBetween, newFaults, ownPages, pagedContents, recordsAnew, wordStops, type Finding } from "@agentic-office/service/ao/check";
 import { DEFAULT_LIMITS, docxStarter, openPackage } from "@agentic-office/service/core";
 import { marginLines } from "../drawn-words.ts";
 import { isFull } from "../full-page.ts";
@@ -25,7 +25,7 @@ import { cutLabels, cutNumbers, cutSaid, cutSigns } from "./word-cut-numbers.ts"
 import { cutWords, cutWordsSaid, wordsNamed } from "./word-cut-words.ts";
 import { listedAstray, listedSaid } from "./word-listed.ts";
 import { asWordEnds } from "./word-own-ends.ts";
-import { emptyPages, newNotes, pageSaid, pagesSaid, ruledEnd } from "./word-said.ts";
+import { emptyBetweenSaid, emptyPages, newNotes, pageSaid, pagesSaid, ruledEnd } from "./word-said.ts";
 
 interface Drawn {
   readonly p: Paths;
@@ -99,13 +99,23 @@ function startsIn(bytes: Uint8Array): string[] {
   return r.ok ? ownPages(r.doc) : [];
 }
 
+/** The empty pages that the file's own breaks make, where its pages cannot be drawn: those that the old file has not. */
+function emptyMade(old: Uint8Array | null, bytes: Uint8Array): Finding[] {
+  const [was = [], now = []] = [old, bytes].map((b) => {
+    const read = b === null ? null : openPackage(b, DEFAULT_LIMITS);
+    return read?.ok === true ? emptyBetween(read.doc) : [];
+  });
+  return was.length < now.length ? emptyBetweenSaid(now.filter((n) => !was.some((w) => w.before === n.before))) : [];
+}
+
 /** What the pages show now and did not show then; null where they were not drawn within the limit. */
 export async function wordPages(old: Uint8Array | null, bytes: Uint8Array, env: NodeJS.ProcessEnv, limit: Limit): Promise<Finding[] | null> {
   const dir = copyFolder("ao-check-");
   try {
     const now = await drawnIn(join(dir, "now"), bytes, env, limit);
     if (now === "refused") return await notOpened(dir, old, bytes, env, limit);
-    if (now === null || now === "none") return now === null ? null : [];
+    if (now === null) return null;
+    if (now === "none") return emptyMade(old, bytes);
     if (redlined(old, bytes)) return [];
     const { laid } = now;
     const notes = notesOf(laid);

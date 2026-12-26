@@ -1,6 +1,6 @@
 // What is said of a Word file's pages in words for a file whatever wrote it: a save's notes name the lines of its folder
 // and the words those lines take, which a file changed by a script has none of.
-import { listed, type Finding } from "@agentic-office/service/ao/check";
+import { listed, type EmptyPage, type Finding } from "@agentic-office/service/ao/check";
 import type { BodyLine } from "../page-lines.ts";
 import { quoted, type Laid, type PageNote } from "../page-note.ts";
 import { newSince, type Placed } from "./since.ts";
@@ -141,6 +141,16 @@ export function emptyPages({ pages, lines, placing }: Laid): PageNote[] {
     return [{ key: `empty page before {${then.anchor}}`, page: p.page, at: `page ${p.page}`, seen: "it is empty", fix }];
   });
 }
+
+/** The same of a file whose pages are not drawn, by its breaks alone. */
+export const emptyBetweenSaid = (pages: readonly EmptyPage[]): Finding[] =>
+  [...Map.groupBy(pages, (p) => p.before)].map(([before, [first, ...more]]) => ({
+    key: `empty page before ${before}`,
+    at: `before "${before}"`,
+    seen: `${more.length > 0 ? `${more.length + 1} empty pages stand` : "an empty page stands"} there, as ${first?.lines === true && more.length === 0 ? "only empty lines stand between a page break and that paragraph, which begins on a new page by itself" : "page breaks follow one another with no words between"}`,
+    fix: first?.lines === true && more.length === 0 ? "Take out the page break and the empty lines" : `Leave one page break of the ${more.length + 2}`,
+    rank: 2,
+  }));
 
 /** Drawn as a line to write on, or as dots that lead to nothing. */
 const RULED = /^[\s_.…-]*$/u;
