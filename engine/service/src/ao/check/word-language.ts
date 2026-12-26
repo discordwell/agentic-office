@@ -110,6 +110,13 @@ export function wrongLanguage(doc: OpenDocument): WrongLanguage | null {
   return { stated: most.tag, spoken: spoken === null ? "en-GB" : countried(spoken), spelt };
 }
 
+/** Languages that are one of a country's own beside the one the file states with that country: Spanish in a file of en-US is es-US. */
+const BESIDE: Readonly<Record<string, readonly string[]>> = { US: ["es"], CA: ["en", "fr"], CH: ["de", "fr", "it"], BE: ["nl", "fr", "de"], GB: ["cy"], IE: ["ga"] };
+function besideIn(stated: string, spoken: string): string {
+  const land = stated.split("-")[1]?.toUpperCase() ?? "";
+  return BESIDE[land]?.includes(spoken) === true ? `${spoken}-${land}` : countried(spoken);
+}
+
 /** Paragraphs that make a passage: fewer are a quotation, a title or an address. */
 const PASSAGE = 3;
 
@@ -136,7 +143,7 @@ export function wrongPassages(doc: OpenDocument): WrongPassages[] {
   }
   const plain = [...by.values()].flatMap(({ stated, texts }): WrongPassages[] => {
     const spoken = texts.length < PASSAGE ? null : spokenIn(texts.join(" "), baseOf(stated));
-    return spoken === null ? [] : [{ stated, spoken: [...tags].find((t) => baseOf(t) === spoken) ?? countried(spoken), texts }];
+    return spoken === null ? [] : [{ stated, spoken: [...tags].find((t) => baseOf(t) === spoken) ?? besideIn(stated, spoken), texts }];
   });
   return plain.length === 0 || unmarked(doc) ? [] : plain;
 }

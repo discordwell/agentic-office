@@ -88,7 +88,8 @@ it("names a passage in another language that is marked as the file's own, and no
   const said = (as: string): string =>
     `- the text: the Spanish in it, as "Las puertas del taller se abren a las…" and "Los vecinos pueden traer la ropa que no…", is marked as English (en-US), so Word marks its words as misspelt. Set w:lang to the tag of that language, as ${as}, on the runs of the Spanish text, or in a style of its own.`;
   const now = both(marked(""));
-  expect(await findings(now)).toEqual([said("es-ES")]);
+  // The country that the file states, whose own language it is too.
+  expect(await findings(now)).toEqual([said("es-US")]);
   expect(await findings(now, copied(now, "was.docx"))).toEqual([]);
   // The tag that the file gives its Spanish elsewhere.
   expect(await findings(both([...marked(""), para("Gracias.").replace("<w:r>", `<w:r><w:rPr>${tag("es-MX")}</w:rPr>`)]))).toEqual([said("es-MX")]);
