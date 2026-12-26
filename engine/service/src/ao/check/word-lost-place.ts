@@ -5,9 +5,11 @@ import { cut, listed, type Finding } from "./things.ts";
 import type { Side } from "./word-looks.ts";
 import type { TextPara, WordRead } from "./word-read.ts";
 
-type Place = "at the right" | "in the middle" | "at the left";
+export type Place = "at the right" | "in the middle" | "at the left";
+/** Where a script does not put its words by itself. */
+export const SIDES = ["at the right", "in the middle"] as const;
 const PLACES: Readonly<Record<string, Place>> = { right: "at the right", end: "at the right", center: "in the middle" };
-const placeOf = (read: WordRead, { para }: TextPara): Place =>
+export const placeOf = (read: WordRead, { para }: TextPara): Place =>
   PLACES[mergePara(styleParaProps(read.view.wdoc.sheet, para.styleId), para.para).align ?? ""] ?? "at the left";
 const FIGURE = /^[-+(]?\p{Sc}?\s?\d[\d\s.,]*\s?(?:%|\p{Sc})?\)?$/u;
 /** Places named one by one; past this many they are counted. */
@@ -18,7 +20,7 @@ const FIGURES = 3;
 const SAME = 0.5;
 
 /** The table styles that set where the words of their cells stand. */
-function placingStyles(read: WordRead): ReadonlySet<string> {
+export function placingStyles(read: WordRead): ReadonlySet<string> {
   const n = namedPart(read.doc, related(relationshipsOf(read.doc, mainDocumentPart(read.doc)), "styles"));
   return new Set(n === null ? [] : outermost(n, n.t.root, "w:style").flatMap((s) => (attr(n, s, "w", "type") === "table" && outermost(n, s, "w:jc").length > 0 ? [attr(n, s, "w", "styleId") ?? ""] : [])));
 }
