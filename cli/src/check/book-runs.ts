@@ -85,7 +85,8 @@ function keptTo(sheet: SheetModel, runs: readonly CellAt[]): number {
 }
 
 export function runFinding({ model, sheet, mac, office, windows }: Laid): Finding[] {
-  const cells = running(mac);
+  // One that ends on the last page of the columns in one program can run past it in the other, whose columns are narrower.
+  const cells = [...new Map([...running(mac), ...running(office)].map((c) => [a1(c), c])).values()].toSorted((a, b) => a.row - b.row || a.col - b.col);
   const [first] = cells;
   if (first === undefined || mac.spill === null) return [];
   const [one, last] = [cells.length === 1, mac.bare.last];

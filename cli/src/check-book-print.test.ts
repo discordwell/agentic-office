@@ -198,6 +198,17 @@ it("says nothing of a text that runs on over the empty columns of the last page,
   expect(await said("The punts are let from May until the leaves are down, ".repeat(6))).toEqual([expect.stringMatching(/A16: the text runs on over the empty cells to about column [A-Z]+, so the sheet prints several pages across and not 2\./u)]);
 });
 
+it("names each text that runs past the paper in either program, where one program parts the columns themselves", async () => {
+  // Its columns fill the paper's width in LibreOffice, and take two pages in Excel for Mac, on whose second one the shorter text ends.
+  const table = punts("Towpath", 13, [18, 16, 14, 12, 18, 12]);
+  const before = bookFile("Punts.xlsx", [table]);
+  table.put(16, 1, { v: "The punts are let from May until the leaves are down, ".repeat(5) });
+  table.put(17, 1, { v: "The punts are let from May until the leaves are down, ".repeat(3) });
+  expect(await findings(bookFile("Punts.xlsx", [table]), before)).toEqual([
+    expect.stringMatching(/^- sheet "Towpath", A16 to A17: the texts run on over the empty cells, the longest to about column [A-Z]+, so the sheet prints .* Merge A16 to F16 and A17 to F17, wrap the text there/u),
+  ]);
+});
+
 it("offers no print area that leaves out rows under the table beside the long text", async () => {
   const long = { v: `${"The punts are let from the first of May until the leaves are down, ".repeat(4)}and no longer.` };
   const filled = (s: XSheet, note: number, ...sums: readonly number[]): XSheet => {
