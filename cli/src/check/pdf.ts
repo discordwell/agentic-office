@@ -12,6 +12,7 @@ import { answeredBeside } from "./pdf-beside-fields.ts";
 import { contentsApart } from "./pdf-contents.ts";
 import { unshownParts } from "./pdf-cut-answers.ts";
 import { dimWords } from "./pdf-dim-words.ts";
+import { headless } from "./pdf-headless.ts";
 import { holesLeft } from "./pdf-holes.ts";
 import { innerStreams } from "./pdf-inner-streams.ts";
 import { leftWords } from "./pdf-left-words.ts";
@@ -70,6 +71,7 @@ const FINDERS: readonly Finder<PdfLook>[] = [
   lostMinus,
   leftWords,
   dimWords,
+  headless,
   linesCross,
   pagesSigned,
   wrongDaysInPdf,
