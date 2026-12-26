@@ -23,7 +23,7 @@ async function said(now: Uint8Array, was: Uint8Array): Promise<string[]> {
   return text.split("\n").filter((l) => l.includes("still in the file"));
 }
 const SEEN = "are on no page now, and still in the file: no viewer shows them, but anybody who gets the file can read them with a simple program.";
-const SAVE = "Save it without what its pages no longer use (PyMuPDF: `doc.save(name, garbage=3)`, never `saveIncr`; pypdf: `w = PdfWriter(clone_from=name)`, `w.compress_identical_objects()`, `w.write(name)`; or `qpdf old.pdf new.pdf`).";
+const SAVE = "Save it without what its pages no longer use (PyMuPDF: `doc.save(name, garbage=3)` under another name than it was opened by, never `saveIncr`; pypdf: `w = PdfWriter(clone_from=name)`, `w.compress_identical_objects()`, `w.write(name)`; or `qpdf old.pdf new.pdf`).";
 
 it("names the words of a page that was taken out of the list and left in the file", async () => {
   const was = drawnPdf([LOG, COMPLAINT]);
@@ -34,7 +34,7 @@ it("names the words of a page that was taken out of the list and left in the fil
 it("asks for the page's drawing to be emptied where the tags still lead to it, which such a save would keep", async () => {
   const was = drawnPdf([LOG, COMPLAINT], [612, 792], `<< /Type /StructTreeRoot /K [<< /S /P /Pg ${pageObject(2)} 0 R >>] >>`);
   expect(await said(listed(was, [1]), was)).toEqual([
-    `- the file: "Raised by Wendrell Uppark" and "14 Quay Row, second floor" ${SEEN} Its form, its bookmarks or its tags still lead there, so every save keeps them: empty what drew them first (PyMuPDF: \`doc.update_stream(${pageObject(2) + 2}, b"")\`, then \`doc.save(name, garbage=3)\`).`,
+    `- the file: "Raised by Wendrell Uppark" and "14 Quay Row, second floor" ${SEEN} Its form, its bookmarks or its tags still lead there, so every save keeps them: empty what drew them first (PyMuPDF: \`doc.update_stream(${pageObject(2) + 2}, b"")\`, then \`doc.save(name, garbage=3)\` under another name than it was opened by).`,
   ]);
 });
 

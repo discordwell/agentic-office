@@ -134,8 +134,8 @@ export function leftBehind(was: PdfRead, now: PdfRead, pairs: Pairs<PageModel>, 
         at: "the file",
         seen: `${what} ${is} ${words.length === 0 ? "attached to it no more" : "on no page now"}, and still in the file: no viewer shows ${it}, but anybody who gets the file can read ${it} with a simple program`,
         fix: calls.length > 0
-          ? `Its form, its bookmarks or its tags still lead there, so every save keeps ${it}: empty what ${form.words.length + files.length + notes.length > 0 ? "holds" : "drew"} ${it} first (PyMuPDF: ${calls.join(", ")}, then \`doc.save(name, garbage=3)\`)`
-          : "Save it without what its pages no longer use (PyMuPDF: `doc.save(name, garbage=3)`, never `saveIncr`; pypdf: `w = PdfWriter(clone_from=name)`, `w.compress_identical_objects()`, `w.write(name)`; or `qpdf old.pdf new.pdf`)",
+          ? `Its form, its bookmarks or its tags still lead there, so every save keeps ${it}: empty what ${form.words.length + files.length + notes.length > 0 ? "holds" : "drew"} ${it} first (PyMuPDF: ${calls.join(", ")}, then \`doc.save(name, garbage=3)\` under another name than it was opened by)`
+          : "Save it without what its pages no longer use (PyMuPDF: `doc.save(name, garbage=3)` under another name than it was opened by, never `saveIncr`; pypdf: `w = PdfWriter(clone_from=name)`, `w.compress_identical_objects()`, `w.write(name)`; or `qpdf old.pdf new.pdf`)",
         rank: 2,
       },
     ],

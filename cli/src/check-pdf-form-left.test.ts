@@ -22,7 +22,7 @@ async function said(now: Uint8Array): Promise<string[]> {
 
 it("names the answer of a field whose box was taken off its page, with what empties it", async () => {
   expect(await said(edited(BOX_OFF))).toEqual([
-    '- the file: "940 pounds since May" is on no page now, and still in the file: no viewer shows it, but anybody who gets the file can read it with a simple program. Its form, its bookmarks or its tags still lead there, so every save keeps it: empty what holds it first (PyMuPDF: `[doc.xref_set_key(8, k, "null") for k in ("V", "RV", "AP", "P")]`, then `doc.save(name, garbage=3)`).',
+    '- the file: "940 pounds since May" is on no page now, and still in the file: no viewer shows it, but anybody who gets the file can read it with a simple program. Its form, its bookmarks or its tags still lead there, so every save keeps it: empty what holds it first (PyMuPDF: `[doc.xref_set_key(8, k, "null") for k in ("V", "RV", "AP", "P")]`, then `doc.save(name, garbage=3)` under another name than it was opened by).',
   ]);
   expect(await said(edited(BOX_OFF, ["/V (940 pounds since May)", ""]))).toEqual([]);
 });
