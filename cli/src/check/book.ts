@@ -26,6 +26,7 @@ import { oddDates, ofOddDates } from "./book-date-form.ts";
 import { daysAsWords } from "./book-days-as-words.ts";
 import { emptyFirst } from "./book-empty-first.ts";
 import { endsAbove } from "./book-ends-above.ts";
+import { farRows } from "./book-far-rows.ts";
 import { filterBehind } from "./book-filter-behind.ts";
 import { firstAlone } from "./book-first-alone.ts";
 import { frozenHigh } from "./book-frozen-high.ts";
@@ -35,6 +36,7 @@ import { lostSentences } from "./book-lost-sentence.ts";
 import { listsShort } from "./book-list-grown.ts";
 import { listsOpen } from "./book-lists-open.ts";
 import { longNumbers } from "./book-long-numbers.ts";
+import { looksBehind } from "./book-looks-behind.ts";
 import { lowRows } from "./book-low.ts";
 import { minusForms } from "./book-minus.ts";
 import { otherKind } from "./book-name-kind.ts";
@@ -77,6 +79,7 @@ import { runsFirst } from "./book-width-runs.ts";
 import { givenBooks } from "./given.ts";
 import { labelGone } from "./label-gone.ts";
 import { insideWordsInBook } from "./inside-words.ts";
+import { stuttersInBook } from "./stutter.ts";
 import { linksApartInBook } from "./links-apart.ts";
 import { foundBy, once, type BookLook, type Finder, type Names, type Part } from "./parts.ts";
 import { numberedAs, readBook } from "./read-book.ts";
@@ -132,7 +135,7 @@ const holdsUnknown = (m: WorkbookModel): boolean => someFormula(m, (stored) => u
 const plainAt = (f: Finding): Finding => ({ ...f, at: f.at.replace(/ \((?:book|charts|format|names)\.md\)/gu, "") });
 
 /** The finders in files of their own, a line each. */
-const FINDERS: readonly Finder<BookLook>[] = [emptyFirst, notesSigned, notesTyped, groupedSheets, lostSentences, lostInReading, insideWordsInBook, linksApartInBook, unreadFormulas, wordsAsFormulas, tableColumns, unreadRules, unprefixed, circles, oneCells, firstAlone, shortSums, shortRows, countedTwice, putTwiceInBook, underTotal, typedTotals, endsAbove, shortRules, rulesRowOff, oddFormulas, offRules, uncounted, rowsOff, filterBehind, stayedCells, listsShort, listsOpen, errorWords, unstyled, strayFaces, otherFaces, textFigures, daysAsWords, copiedSheets, wholePercents, longNumbers, rawDays, oddDates, minusForms, plainNumbers, filledPlain, bareRows, bareCols, rowCounters, programWords, cutSince, strips, lowRows, frozenHigh, splitLabels, edgesOver, printed, smallHeads, unmarkedSheets, wordLooks, wrongDaysInBook, ({ was, now }) => labelGone("workbook", was?.doc ?? null, now.doc)];
+const FINDERS: readonly Finder<BookLook>[] = [emptyFirst, notesSigned, notesTyped, groupedSheets, lostSentences, lostInReading, insideWordsInBook, stuttersInBook, linksApartInBook, unreadFormulas, wordsAsFormulas, tableColumns, unreadRules, unprefixed, circles, oneCells, firstAlone, shortSums, shortRows, countedTwice, putTwiceInBook, underTotal, farRows, typedTotals, endsAbove, shortRules, rulesRowOff, oddFormulas, offRules, uncounted, rowsOff, filterBehind, looksBehind, stayedCells, listsShort, listsOpen, errorWords, unstyled, strayFaces, otherFaces, textFigures, daysAsWords, copiedSheets, wholePercents, longNumbers, rawDays, oddDates, minusForms, plainNumbers, filledPlain, bareRows, bareCols, rowCounters, programWords, cutSince, strips, lowRows, frozenHigh, splitLabels, edgesOver, printed, smallHeads, unmarkedSheets, wordLooks, wrongDaysInBook, ({ was, now }) => labelGone("workbook", was?.doc ?? null, now.doc)];
 
 /** The parts of a workbook's check. `old`: the workbook as it was, null where none is known. */
 export function bookParts(old: Uint8Array | null, bytes: Uint8Array, env: NodeJS.ProcessEnv, limit: Limit, joined = false, names?: Names): Part[] {

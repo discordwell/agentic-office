@@ -6,6 +6,7 @@ import { barePages, boundBehind, fromWeb, halfTurned, headAgain, letterForPounds
 import { today } from "../left-untrue.ts";
 import { labelGone } from "./label-gone.ts";
 import { insideWordsInWord } from "./inside-words.ts";
+import { stuttersInWord } from "./stutter.ts";
 import { linksApartInWord } from "./links-apart.ts";
 import { foundBy, fresh, isWhole, once, type Finder, type Part, type WordLook } from "./parts.ts";
 import type { Limit } from "../limit.ts";
@@ -85,6 +86,7 @@ const FINDERS: readonly Finder<WordLook>[] = [
   wrongDaysInWord,
   ({ was, now }) => (was === null ? [] : untitled(was, now)),
   insideWordsInWord,
+  stuttersInWord,
   linksApartInWord,
   ({ was, now }) => boundBehind(was, now),
   ({ was, now }) => (was === null ? [] : barePages(was, now)),

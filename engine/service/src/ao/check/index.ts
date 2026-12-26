@@ -52,6 +52,7 @@ export { isUnsigned, reworded, signedIn, signedKey, spokenTo, unnamed, unsigned,
 export { wordStops } from "./word-opens.ts";
 export { partedFrom } from "./word-parted.ts";
 export { putTwice } from "./word-put-twice.ts";
+export { stutters, wordTexts } from "./word-stutter.ts";
 export { recordsAnew } from "./word-refused.ts";
 export { emptied, type Emptied } from "./word-emptied.ts";
 export { struckBack } from "./word-struck-back.ts";

@@ -8,7 +8,7 @@ import { putRows, rowsSaid, type PutRows } from "./book-put-rows.ts";
 import type { BookLook } from "./parts.ts";
 
 /** Whether a formula outside the rows reads one of them. */
-const isRead = (model: WorkbookModel, { sheet, first, last }: PutRows): boolean =>
+export const isRead = (model: WorkbookModel, { sheet, first, last }: Pick<PutRows, "sheet" | "first" | "last">): boolean =>
   model.sheets.some((s) =>
     s.cells.rowNumbers().some((n) =>
       (s !== sheet || n < first || n > last) &&
@@ -17,7 +17,7 @@ const isRead = (model: WorkbookModel, { sheet, first, last }: PutRows): boolean 
   );
 
 /** Whether one of the rows reads the total or the list over it, as a rest or a share of it does. */
-const readsList = ({ sheet, first, last }: PutRows): boolean =>
+export const readsList = ({ sheet, first, last }: Pick<PutRows, "sheet" | "first" | "last">): boolean =>
   Array.from({ length: last - first + 1 }, (_, k) => first + k).some((n) =>
     sheet.cells.row(n).some((c) => c.formula?.refs.some((r) => (r.kind === "cell" || r.kind === "range") && r.sheet === null && r.range.top < first && r.range.bottom > 1 && !r.absolute[0]) === true),
   );

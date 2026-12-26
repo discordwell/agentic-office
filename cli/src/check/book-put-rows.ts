@@ -7,10 +7,10 @@ import type { CellModel, SheetModel, WorkbookModel } from "@agentic-office/servi
 import type { BookLook } from "./parts.ts";
 
 /** Rows of the list by which a new one is judged. */
-const LIKE = 3;
+export const LIKE = 3;
 /** Columns that hold the same, of which one at least holds figures; more under a total, where notes and rests stand too. */
 const COLUMNS = 2;
-const UNDER_TOTAL = 3;
+export const UNDER_TOTAL = 3;
 
 export interface PutRows {
   readonly sheet: SheetModel;
@@ -33,7 +33,7 @@ const holds = (c: CellModel | undefined): Holds => {
   return c.input.kind === "number" ? "figure" : "words";
 };
 
-function isLike(sheet: SheetModel, row: number, like: readonly number[], [left, right]: PutRows["cols"], least: number): boolean {
+export function isLike(sheet: SheetModel, row: number, like: readonly number[], [left, right]: PutRows["cols"], least: number): boolean {
   let [same, figures, other] = [0, 0, 0];
   for (let col = left; col <= right; col++) {
     const own = holds(sheet.cells.get(row, col));

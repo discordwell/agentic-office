@@ -1,0 +1,49 @@
+// ao check on sentences that a replacement left with a word or a mark twice, or with an empty place where words went, in
+// a Word file, a workbook and a deck; and on words that are meant to stand twice.
+import { afterEach, expect, it } from "vitest";
+import { XSheet } from "@agentic-office/bench/generator/xlsx";
+import { runAo } from "./cli.ts";
+import { bookFile } from "./testing/books.ts";
+import { removeCopies, written } from "./testing/files.ts";
+import { boxOf, smallDeck, titleOf } from "./testing/small-deck.ts";
+import { begin, fld, para, run } from "./testing/toc.ts";
+import { wordFile } from "./testing/word.ts";
+
+afterEach(removeCopies);
+
+async function said(now: string, old: string): Promise<string[]> {
+  const { text } = await runAo(["check", now, "--against", old], { PATH: "" });
+  return text.split("\n").filter((l) => l.includes("have a slip in them"));
+}
+const listed = (xs: readonly string[]): string => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs.at(-1) ?? ""}`);
+const line = (at: string, ...words: string[]): string =>
+  `- ${at}: the new words have a slip in them, a word or a mark twice or an empty place: ${listed(words.map((w) => `"${w}"`))}. Take out what is too much, and write what an empty place lacks or take that out.`;
+
+const LET = "The slip is let by Orchard in the spring.";
+const letter = (...lines: string[]): string => wordFile("Slip.docx", lines.map((l) => para(l)).join(""));
+
+it("names a word, a full stop and a comma that a replacement left twice, and brackets it left empty", async () => {
+  const old = (): string => letter(LET, "The key goes back to the office.", "Bring ropes, tar, paint and a brush.", "The rates are in a list (see the board).");
+  const now = letter("The slip is let by Orchard Marine Marine in the spring.", "The key goes back to the the harbour office.", "Bring ropes, , paint and a brush.", "The rates are in a list ().");
+  const named = letter("The slip is let by Orchard Marine in the spring.", "The key goes back to the harbour office.");
+  expect(await said(now, old())).toEqual([line("the text", "goes back to the the harbour office.", "Bring ropes, , paint and a", "are in a list ().")]);
+  expect(await said(named, old())).toEqual([]);
+});
+
+it("names a word that stands twice where the file had it once between the same words", async () => {
+  expect(await said(letter("The slip is let by Orchard Orchard in the spring."), letter(LET))).toEqual([line("the text", "slip is let by Orchard Orchard in the spring.")]);
+  expect(await said(letter("The slip is let by Orchard Ltd.."), letter(LET))).toEqual([line("the text", "by Orchard Ltd..")]);
+});
+
+it("does not name words that are meant to stand twice, a field between two marks, or what the file had already", async () => {
+  const field = `<w:p>${run("The rates are in a list (")}${begin(" REF Rates \\h ")}${run("Table 2")}${fld("end")}${run(").")}</w:p>`;
+  expect(await said(wordFile("Slip.docx", para("They had had the slip since May, and Walla Walla is far away.") + field), letter(LET))).toEqual([]);
+  expect(await said(letter("The the slip is let.", LET, "And the the gate is shut."), letter("The the slip is let."))).toEqual([]);
+});
+
+it("names them in a cell and on a slide", async () => {
+  const book = (note: string): string => { const s = new XSheet("Slip"); s.line(1, 1, [{ v: "Note" }]); s.line(2, 1, [{ v: note }]); return bookFile("Slip.xlsx", [s], []); };
+  expect(await said(book("Let by Orchard Ltd Ltd in the spring"), book("Let by Orchard in the spring"))).toEqual([line("the workbook", "by Orchard Ltd Ltd in the spring")]);
+  const deck = (note: string): string => written("Slip.pptx", smallDeck("Slip", [{ layout: "Title and Content", pieces: [titleOf("The slip"), boxOf("Note", 3, note)] }]));
+  expect(await said(deck("It is let by the the harbour office."), deck("It is let by the office."))).toEqual([line("the slides", "It is let by the the harbour office.")]);
+});
