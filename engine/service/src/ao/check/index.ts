@@ -18,7 +18,7 @@ export { EXCEL_FILLS, newErrors } from "./book-values.ts";
 export { unsavedSince } from "./made-anew.ts";
 export { leadsIn, namesOf } from "./next-words.ts";
 export { deckAlone, deckChange } from "./deck.ts";
-export { notesLeft } from "./deck-brought.ts";
+export { notesLeft, picturesCrossed } from "./deck-brought.ts";
 export { beforeChanges } from "./word-before.ts";
 export { lostInBooks, type BookDraft, type LostInBook } from "./lost-in-books.ts";
 export { lostInMerge, sharedStart, type Draft, type LostChange } from "./lost-in-merge.ts";

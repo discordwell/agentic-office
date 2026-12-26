@@ -6,6 +6,7 @@ import { chmodSync, copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, re
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { box } from "@agentic-office/bench/generator/pptx";
 import { XSheet } from "@agentic-office/bench/generator/xlsx";
 import { runAo } from "./cli.ts";
 import { WHOLE } from "./pending.ts";
@@ -1176,6 +1177,30 @@ describe("slides of another deck that lay there, put into one", () => {
   it("are told of with nothing where the notes came along, or the deck has none of its own", () => {
     expect(put("Name the two who gave us trees.", { ...stand, notes: hives[1]?.notes ?? [] }, { ...gave, notes: ["The wet June cost us thirty jars."] }).text).not.toContain("speaker notes");
     expect(put("", stand, gave).text).not.toContain("speaker notes");
+  }, SLOW);
+
+  it("are told of with their pictures that changed places, and with none where each frame has its own", () => {
+    const COLOURS = ["C55A11", "7FA3B5", "2E7D32"];
+    const pictured = (left: number, right: number): Parameters<typeof smallDeck>[1][number] => ({
+      layout: "Title Only",
+      pieces: [titleOf("Two hives of the south hedge"), boxOf("Said", 5, "The old hive on the left, the new one on the right"), ...[left, right].map((media, k) => ({ kind: "picture" as const, name: k === 0 ? "Old hive" : "New hive", alt: "", box: box(1 + 4 * k, 2, 3, 2), media }))],
+    });
+    const images = COLOURS.map((c) => ({ w: 40, h: 40, bands: [c] }));
+    const file = join(work, "Orchard with hives.pptx");
+    writeFileSync(deck(), smallDeck("Orchard", own("")));
+    writeFileSync(other(), smallDeck("Beehives", [...hives, pictured(0, 1)], images));
+    const joined = (left: number, right: number): string => {
+      rmSync(file, { force: true });
+      request("Put the slide on the two hives into our deck.");
+      writeFileSync(file, smallDeck("Orchard", [...own(""), pictured(left, right)], images));
+      return stop().text;
+    };
+    expect(joined(0, 1)).not.toContain("pictures");
+    expect(joined(1, 0)).toContain(
+      `- slide 4 "Two hives of the south hedge": the pictures "Old hive" and "New hive" show another of the slide's pictures than in "Beehives.pptx", as the numbers their frames name them by (r:embed) mean another here. Put into each frame the number that its own picture was given in this deck.`,
+    );
+    // A picture that is not the slide's was chosen for it.
+    expect(joined(0, 2)).not.toContain("another of the slide's pictures");
   }, SLOW);
 });
 
