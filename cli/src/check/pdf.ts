@@ -1,7 +1,7 @@
 // A PDF as it is now against the PDF as it was: what the engine's check finds in the two files, and what the change
 // left untrue in the answers of its form.
 import { pairedPlaces, untrueIn, type Place } from "@agentic-office/service/ao";
-import { untrueFindings, pdfAlone, pdfChange, pdfRead, UNDER_PASSWORD, type PdfRead } from "@agentic-office/service/ao/check";
+import { joinedForms, untrueFindings, pdfAlone, pdfChange, pdfRead, UNDER_PASSWORD, type PdfRead } from "@agentic-office/service/ao/check";
 import { today } from "../left-untrue.ts";
 import type { Limit } from "../limit.ts";
 import { aoPorts } from "../ports.ts";
@@ -68,6 +68,7 @@ const FINDERS: readonly Finder<PdfLook>[] = [
   pagesSigned,
   wrongDaysInPdf,
   runningApart,
+  joinedForms,
 ];
 
 /** The parts of a PDF's check. `old`: the PDF as it was, null where none is known. */
