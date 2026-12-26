@@ -7,6 +7,7 @@ import {
   loneRows,
   norm,
   rowsIn,
+  theTable,
   type BodyLine,
   type PageSpan,
 } from "./page-lines.ts";
@@ -149,7 +150,7 @@ function rowNotes(laid: Laid): PageNote[] {
         key: `row {${row.table}}`,
         page: e.page,
         at: `page ${e.page}`,
-        seen: `it ends inside a row of the table {${row.table}}, ${nameOf(lines, e.last)} ${quoted(laid, i, e.last)}, whose other lines are on page ${e.page + 1}`,
+        seen: `it ends inside a row of ${theTable(lines, row.table)}, ${nameOf(lines, e.last)} ${quoted(laid, i, e.last)}, whose other lines are on page ${e.page + 1}`,
         fix: "[rows not split] on the table's ⟦table⟧ line keeps each row on one page",
       },
     ];

@@ -50,7 +50,7 @@ describe("ao look at a page that opens with a one-letter heading", () => {
     ];
     expect(headlessBreaks([1, 2], pageSpans(body, lines), lines)).toEqual([
       expect.stringContaining(
-        "page 1: the table {kk0002} runs onto page 2 (2 of its 5 rows)",
+        'page 1: the table {kk0002} under "Key" runs onto page 2 (2 of its 5 rows)',
       ) as unknown,
     ]);
   });
@@ -84,7 +84,7 @@ describe("ao look at a table whose last row has no words", () => {
     ];
     expect(loneRows([1, 2], pageSpans(body, lines), lines)).toEqual([
       expect.stringContaining(
-        "page 2: the table {ff0002} runs onto it with its last row alone, {ff0004}",
+        'page 2: the table {ff0002} under "Who uses the plot" runs onto it with its last row alone, {ff0004}',
       ) as unknown,
     ]);
   });

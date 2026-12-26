@@ -41,7 +41,7 @@ it("names a first row drawn alone, until its words are written", async () => {
   await runAo(["open", kegs], env);
   const before = await look();
   expect(before).toMatch(
-    /page 1: the table \{\w{6}\} starts at its foot with its first row alone, \{\w{6}\}, the other rows on page 2: \[header row\]/u,
+    /page 1: the table \{\w{6}\}(?: under "[^"]*")? starts at its foot with its first row alone, \{\w{6}\}, the other rows on page 2: \[header row\]/u,
   );
   const lead = /\[keep with next\] on \{(\w{6})\}/u.exec(before)?.[1] ?? "";
   expect(bodyLines(kegs).find((l) => l.startsWith(`{${lead}}`))).toContain("The skeins of each keg:");

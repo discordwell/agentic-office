@@ -6,6 +6,7 @@ import {
   GAP,
   norm,
   rowsIn,
+  theTable,
   type BodyLine,
   type PageSpan,
   type PageText,
@@ -75,7 +76,7 @@ export function splitTables(
     return [
       {
         next: k + 1,
-        said: `page ${before.page}: the table {${table}} starts near its foot and splits, its ${rest} on page ${page.page}: [kept on one page] on its ⟦table⟧ line keeps it whole${alongWith(lines, own, prev?.first ?? 0)}.`,
+        said: `page ${before.page}: ${theTable(lines, table)} starts near its foot and splits, its ${rest} on page ${page.page}: [kept on one page] on its ⟦table⟧ line keeps it whole${alongWith(lines, own, prev?.first ?? 0)}.`,
       },
     ];
   });

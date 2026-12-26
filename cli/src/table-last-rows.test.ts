@@ -173,7 +173,7 @@ describe("ao look", () => {
     ];
     const said = wordPages(lone, [1, 2], folderOf(LOG)).breaks;
     expect(said.filter((s) => s.includes("alone"))).toEqual([
-      "page 2: the table {ttttt1} runs onto it with its last row alone, {rrrrr5}: [last rows kept] on its ⟦table⟧ line keeps its last two rows together.",
+      'page 2: the table {ttttt1} under "Loom log" runs onto it with its last row alone, {rrrrr5}: [last rows kept] on its ⟦table⟧ line keeps its last two rows together.',
     ]);
     const two = [
       ["Loom log", "Loom Warp", "Loom 1 900 threads", "Loom 2 910 threads"],
@@ -218,7 +218,7 @@ describe("ao look", () => {
 
   it("names a page left part empty because a table kept whole moved to the next, with the keep to take", () => {
     expect(gaps(KEPT, [0.42, 0.6])).toEqual([
-      "page 1: its text ends 42% of the way down the page, since the table {ttttt1}, kept on one page, moved whole to page 2: [last rows kept] on its ⟦table⟧ line keeps its last two rows together in place of its whole keep, so the table starts on page 1.",
+      "page 1: its text ends 42% of the way down the page, since the table {ttttt1} under \"Warp schedule\", kept on one page, moved whole to page 2: [last rows kept] on its ⟦table⟧ line keeps its last two rows together in place of its whole keep, so the table starts on page 1.",
     ]);
   });
 

@@ -2,7 +2,7 @@
 // that takes the row there with them, and the one that takes the lines that lead into the table along with it.
 import { keptWhole } from "@agentic-office/service/core";
 import { NOTE_WORDS } from "@agentic-office/service/folder";
-import { rowsIn, type BodyLine, type PageSpan } from "./page-lines.ts";
+import { rowsIn, theTable, type BodyLine, type PageSpan } from "./page-lines.ts";
 
 /** What is said of a break between two pages that cuts a table. */
 export interface BreakNote {
@@ -47,7 +47,7 @@ export function headAlone(lines: readonly BodyLine[], at: number, page: number, 
   const own = lines.findIndex((l) => l.anchor === table);
   const along = alongWith(lines, own, from);
   return [
-    `page ${page}: the table {${table}} starts at its foot with its first row alone, {${row.anchor}}, the other rows on page ${page + 1}: [header row] on its ⟦table⟧ line takes that row to page ${page + 1} with them and repeats it at the top of each page${whole}${along}.`,
+    `page ${page}: ${theTable(lines, table)} starts at its foot with its first row alone, {${row.anchor}}, the other rows on page ${page + 1}: [header row] on its ⟦table⟧ line takes that row to page ${page + 1} with them and repeats it at the top of each page${whole}${along}.`,
   ];
 }
 

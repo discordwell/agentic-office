@@ -45,7 +45,7 @@ describe("a table that runs onto the next page", () => {
     ];
     const said = wordPages(body, [1, 2], folderOf(lines(PLAIN))).breaks;
     expect(said).toHaveLength(1);
-    expect(said[0]).toMatch(/^page 1: the table \{ttttt1\} runs onto page 2 \(2 of its 4 rows\)/u);
+    expect(said[0]).toMatch(/^page 1: the table \{ttttt1\} under "Exam day" runs onto page 2 \(2 of its 4 rows\)/u);
     expect(said[0]).toContain("[header row]");
     expect(said[0]).toContain("[kept on one page]");
   });

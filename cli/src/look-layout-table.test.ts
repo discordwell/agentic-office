@@ -49,7 +49,7 @@ describe("ao look at a table that runs onto the next page", () => {
 
   it("still asks a table of data for a header row", () => {
     expect(breaks("⟦table · 5 rows × 2 columns · Table Grid⟧")).toEqual([
-      expect.stringContaining("the table {nn0002} runs onto page 2 (3 of its 5 rows)") as unknown,
+      expect.stringContaining('the table {nn0002} under "Room card" runs onto page 2 (3 of its 5 rows)') as unknown,
     ]);
   });
 });

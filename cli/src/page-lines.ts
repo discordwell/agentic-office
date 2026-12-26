@@ -152,6 +152,8 @@ export interface BodyLine {
   readonly table?: { readonly whole: boolean };
   /** A # heading line's level. */
   readonly heading?: number;
+  /** Its words as a reader sees them, the first of many; none where marks stand among them. */
+  readonly title?: string;
   /** A list item's line. */
   readonly item?: true;
   /** A line of a page or section break alone, which draws no words. */
@@ -253,6 +255,15 @@ function isHead(row: string): boolean {
   return some.length > 0 && some.every((c) => /^(?:\[[^\]]*\] )?\*\*.*\*\*$|^\[[^\]]*\bshaded /u.test(c));
 }
 
+/** As many words of a heading name it. */
+const TITLE = 8;
+/** What a heading line's words are read as, after its #; nothing where they hold marks of the folder's own. */
+function titleOf(rest: string): Pick<BodyLine, "title"> {
+  const words = rest.replace(/^#+ /u, "").replace(/⟨page \d+ ends here⟩/gu, "").split(" ").filter((w) => w !== "");
+  if (words.length === 0 || words.some((w) => /[⟦⟧⟨⟩{}[\]*\\|]/u.test(w))) return {};
+  return { title: `${words.slice(0, TITLE).join(" ")}${words.length > TITLE ? " …" : ""}` };
+}
+
 /** The texts of the folder's body files, in order; none when the file has no folder. */
 export function bodyTexts(folder: string): string[] {
   const one = join(folder, "body.md");
@@ -301,7 +312,7 @@ export function bodyLinesIn(texts: readonly string[], styles = ""): BodyLine[] {
       const plain = row === null ? rest : rest.replace(/(?<=\| )\[[^\]]*\] /gu, "");
       const words = norm(plain.replace(/\]\{[^}]*\}/gu, ""));
       const marks = goesOn ? null : /^#{1,9}(?= )/u.exec(rest);
-      const heading = marks === null ? {} : { heading: marks[0].length };
+      const heading = marks === null ? {} : { heading: marks[0].length, ...titleOf(rest) };
       const item = !goesOn && /^ *- /u.test(rest) ? { item: true as const } : {};
       const breaks = BREAK.test(rest) ? { breaks: true as const } : {};
       const look = /^\[([^\]]*)\] /u.exec(raw)?.[1]?.split(" · ") ?? [];
@@ -558,7 +569,7 @@ export function headlessBreaks(
       ? "; [kept on one page] keeps the table on one page where it fits"
       : "";
     out.push(
-      `page ${page - 1}: the table {${after.table}} runs onto page ${page} (${there} of its ${rows.length} rows), where its first row does not repeat: [header row] on its ⟦table⟧ line repeats that row at the top of each page${whole}.`,
+      `page ${page - 1}: ${theTable(lines, after.table)} runs onto page ${page} (${there} of its ${rows.length} rows), where its first row does not repeat: [header row] on its ⟦table⟧ line repeats that row at the top of each page${whole}.`,
     );
   });
   return out.length <= most
@@ -600,7 +611,7 @@ export function strandedNotes(
     const top = lines.findIndex((l) => l.row?.table === table);
     if (words === 0 || words > NOTE_WORDS || top < prev.first) return;
     out.push(
-      `page ${page - 1}: the table {${table}} ends the page and the note under it, {${note.anchor}}, opens page ${page}: [cells keep with next] on the table's ⟦table⟧ line keeps the two on one page.`,
+      `page ${page - 1}: ${theTable(lines, table)} ends the page and the note under it, {${note.anchor}}, opens page ${page}: [cells keep with next] on the table's ⟦table⟧ line keeps the two on one page.`,
     );
   });
   return out;
@@ -665,6 +676,13 @@ export const rowsIn = (lines: readonly BodyLine[], table: string): string[] => [
   ...new Set(lines.flatMap((l) => (l.row?.table === table ? [l.anchor] : []))),
 ];
 
+/** A table by its anchor, and by the heading it stands under: that is the name a reader knows it by. */
+export function theTable(lines: readonly BodyLine[], table: string): string {
+  const at = lines.findIndex((l) => l.anchor === table);
+  const title = lines.slice(0, Math.max(at, 0)).findLast((l) => l.heading !== undefined)?.title;
+  return `the table {${table}}${title === undefined ? "" : ` under "${title}"`}`;
+}
+
 const KEEP_LAST = "[last rows kept] on its ⟦table⟧ line keeps its last two rows together";
 
 /**
@@ -691,7 +709,7 @@ export function loneRows(
     const last = lines.findLastIndex((l) => l.anchor === rows.at(-1));
     if (rows.indexOf(ends.anchor) !== rows.length - 2 || (s?.first ?? -1) > last) return [];
     return [
-      `page ${page}: the table {${ends.row.table}} runs onto it with its last row alone, {${rows.at(-1) ?? ""}}: ${KEEP_LAST}.`,
+      `page ${page}: ${theTable(lines, ends.row.table)} runs onto it with its last row alone, {${rows.at(-1) ?? ""}}: ${KEEP_LAST}.`,
     ];
   });
 }
@@ -728,7 +746,7 @@ export function wholeGaps(
     if (table === null || own?.table?.whole !== true) return [];
     if (keptWhole(rowsIn(lines, table).length)) return [];
     return [
-      `page ${page}: its text ends ${Math.round(foot * 100)}% of the way down the page, since the table {${table}}, kept on one page, moved whole to page ${page + 1}: ${KEEP_LAST} in place of its whole keep, so the table starts on page ${page}.`,
+      `page ${page}: its text ends ${Math.round(foot * 100)}% of the way down the page, since ${theTable(lines, table)}, kept on one page, moved whole to page ${page + 1}: ${KEEP_LAST} in place of its whole keep, so the table starts on page ${page}.`,
     ];
   });
 }

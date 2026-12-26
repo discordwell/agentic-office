@@ -42,7 +42,7 @@ const said = (body: readonly string[], drawn: readonly (readonly string[])[]): r
 describe("ao look at a table's first row alone at a page's foot", () => {
   it("names it once, with the words that keep it and the line over it with the table", () => {
     const note =
-      "page 1: the table {ttttt1} starts at its foot with its first row alone, {rrrrr1}, the other rows on page 2: [header row] on its ⟦table⟧ line takes that row to page 2 with them and repeats it at the top of each page; [kept on one page] keeps the table on one page where it fits; [keep with next] on {ppppp2}, the line over the table, takes that line along.";
+      "page 1: the table {ttttt1} under \"Kegs\" starts at its foot with its first row alone, {rrrrr1}, the other rows on page 2: [header row] on its ⟦table⟧ line takes that row to page 2 with them and repeats it at the top of each page; [kept on one page] keeps the table on one page where it fits; [keep with next] on {ppppp2}, the line over the table, takes that line along.";
     expect(said(kegs(LINED), alone)).toEqual([note]);
     // A table with no style lays out lines, but not where its first row looks a header's.
     expect(said(kegs(PLAIN), alone)).toEqual([note]);
