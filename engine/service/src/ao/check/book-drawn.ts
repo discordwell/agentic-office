@@ -32,7 +32,7 @@ function anchored(doc: OpenDocument, part: PartName, xml: string, home: string):
 }
 
 /** Each anchor of the sheets' drawings, with its sheet and the part it stands in. */
-function anchorsOf(doc: OpenDocument, model: WorkbookModel): { readonly sheet: SheetModel; readonly part: PartName; readonly xml: string }[] {
+export function anchorsOf(doc: OpenDocument, model: WorkbookModel): { readonly sheet: SheetModel; readonly part: PartName; readonly xml: string }[] {
   return model.kept.flatMap((k) => {
     const sheet = k.kind === "drawing" ? model.sheets.find((s) => s.key === k.sheet) : undefined;
     const xml = sheet === undefined ? undefined : packagePart(doc, k.part)?.xml?.text;
