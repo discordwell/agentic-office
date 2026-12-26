@@ -5,7 +5,7 @@
 import { sheetsNow, type Finding } from "@agentic-office/service/ao/check";
 import { isFilled } from "@agentic-office/service/core/regions";
 import type { CellModel, SheetModel } from "@agentic-office/service/core/sml";
-import { listed } from "./book-places.ts";
+import { rowsListed } from "./book-places.ts";
 import { putRows, type PutRows } from "./book-put-rows.ts";
 import type { BookLook } from "./parts.ts";
 
@@ -38,24 +38,14 @@ function rowsAgain(runs: readonly PutRows[]): (readonly [row: number, first: num
   });
 }
 
-const rowsSaid = (rows: readonly number[]): string => {
-  const runs: [number, number][] = [];
-  for (const r of rows) {
-    const last = runs.at(-1);
-    if (last !== undefined && last[1] === r - 1) last[1] = r;
-    else runs.push([r, r]);
-  }
-  return `row${rows.length === 1 ? "" : "s"} ${listed(runs.map(([a, b]) => (a === b ? `${a}` : `${a} ${b === a + 1 ? "and" : "to"} ${b}`)))}`;
-};
-
 const said = (sheet: SheetModel, again: readonly (readonly [number, number])[]): Finding => {
   const one = again.length === 1;
-  const rows = rowsSaid(again.map(([r]) => r));
+  const rows = rowsListed(again.map(([r]) => r));
   const first = [...new Set(again.map(([, r]) => r))];
   return {
     key: `put twice ${sheet.name} ${again[0]?.[0] ?? 0}`,
     at: `sheet "${sheet.name}", ${rows}`,
-    seen: `${one ? "it says" : "they say"} in every cell what ${rowsSaid(first)} say${first.length === 1 ? "s" : ""}, in a list no two rows of which were the same`,
+    seen: `${one ? "it says" : "they say"} in every cell what ${rowsListed(first)} say${first.length === 1 ? "s" : ""}, in a list no two rows of which were the same`,
     fix: `Take ${rows} out`,
     rank: 1,
   };
