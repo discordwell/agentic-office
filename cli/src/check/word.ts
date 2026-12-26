@@ -16,6 +16,7 @@ import { bareAnswerFindings } from "./word-bare-answers.ts";
 import { calledClean } from "./word-called-clean.ts";
 import { citedNames } from "./word-cited-names.ts";
 import { columnTopFindings } from "./word-column-tops.ts";
+import { controlsOffFindings } from "./word-controls-off.ts";
 import { countingFindings } from "./word-counting.ts";
 import { cutRowFindings } from "./word-cut-rows.ts";
 import { emptiedFindings } from "./word-emptied.ts";
@@ -51,6 +52,7 @@ const FINDERS: readonly Finder<WordLook>[] = [
   errorTextFindings,
   unseenFindings,
   answerFindings,
+  controlsOffFindings,
   markFindings,
   countingFindings,
   plainContentsFindings,

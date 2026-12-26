@@ -21,9 +21,11 @@ function sinceOld(was: readonly Answer[] | null, now: readonly Answer[]): { left
     const filled = now.length - open.length;
     return filled >= FILLED_ALONE && filled >= FILLED_ALONE * open.length ? { left: open, filled } : null;
   }
-  const asked = new Set(was.filter((a) => a.open).map((a) => a.key));
-  const left = open.filter((a) => asked.has(a.key));
-  const filled = now.filter((a) => !a.open && asked.has(a.key)).length;
+  const asked = new Map(was.filter((a) => a.open).map((a) => [a.key, a.shows] as const));
+  // An answer that the control still takes for its prompt is given all the same (word-controls-off.ts names it).
+  const isLeft = (a: Answer): boolean => a.open && asked.get(a.key) === a.shows;
+  const left = open.filter(isLeft);
+  const filled = now.filter((a) => asked.has(a.key) && !isLeft(a)).length;
   return filled >= FILLED && filled >= left.length ? { left, filled } : null;
 }
 

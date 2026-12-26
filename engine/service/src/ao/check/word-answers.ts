@@ -23,7 +23,8 @@ function cellBefore(n: Named, at: number): string {
   return before === undefined ? "" : allWords(n, before);
 }
 
-function answerAt(n: Named, at: number): Answer | null {
+/** What the control at token `at` shows; null for one that asks for no words, holds others or shows nothing. */
+export function answerAt(n: Named, at: number): Answer | null {
   const props = controlProps(n, at);
   if (!ASKS.has(props.kind) || props.content < 0 || tokensOf(n, "w:sdt", at).length > 0) return null;
   const shows = allWords(n, props.content);
