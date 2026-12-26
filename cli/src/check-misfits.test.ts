@@ -1,0 +1,50 @@
+// ao check on small words and endings that no longer fit the word beside them since a replacement or a new number: "a
+// owner", "a £80 fee", "the 3nd meeting", "1 boats".
+import { afterEach, expect, it } from "vitest";
+import { XSheet } from "@agentic-office/bench/generator/xlsx";
+import { runAo } from "./cli.ts";
+import { bookFile } from "./testing/books.ts";
+import { removeCopies } from "./testing/files.ts";
+import { para } from "./testing/toc.ts";
+import { wordFile } from "./testing/word.ts";
+
+afterEach(removeCopies);
+
+async function said(now: string, old: string): Promise<string[]> {
+  const { text } = await runAo(["check", now, "--against", old], { PATH: "" });
+  return text.split("\n").filter((l) => l.includes("do not fit each other"));
+}
+/** The rules of a quay with one line of their own. */
+const rules = (line: string): string => wordFile("Quay.docx", `${para("What those who row from the quay should know of it.")}${para(line)}${para("Tea is on the slipway.")}`);
+const line = (at: string, words: string): string => `- ${at}: the new words do not fit each other: ${words}. Make the small word or the ending fit the word beside it.`;
+
+it.each<[was: string, now: string, words: string]>([
+  ["Then a grower may let a bed to the club.", "Then a owner may let a bed to the club.", `"Then a owner may let a bed" (needs "an")`],
+  ["The fee pays for an oar and the shed.", "The fee pays for an rope and the shed.", `"fee pays for an rope and the shed." (needs "a")`],
+  ["Of the club there is a £60 fee.", "Of the club there is a £80 fee.", `"club there is a £80 fee." (needs "an")`],
+  ["There is an 8-week wait for the shed.", "There is an 6-week wait for the shed.", `"There is an 6-week wait for" (needs "a")`],
+  ["This is the 2nd meeting.", "This is the 3nd meeting.", `"This is the 3nd meeting." (3rd)`],
+  ["The class takes 2 hours.", "The class takes 1 hours.", `"class takes 1 hours." (one alone)`],
+  ["The club has 1 boat, and boats are dear.", "The club has 3 boat, and boats are dear.", `"The club has 3 boat, and boats are" (several)`],
+])("names what does not fit: %s", async (was, now, words) => {
+  expect(await said(rules(now), rules(was))).toEqual([line("the text", words)]);
+});
+
+it.each<[was: string, now: string]>([
+  ["Phase 2 beds are let to the club.", "Phase 1 beds are let to the club."],
+  ["The boat is for a grower.", "The boat is for a user, a one-off, a European, an honest man and a unit."],
+  ["The club has a 6 m boat, 12st 4lb of rope and 2 series of races.", "The club has an 8 m boat, 13st 4lb of rope and 1 series of races."],
+  ["Block B opens and point a is the gate.", "Block A opens and point a is the gate, with option a or b."],
+  ["Il a donné 2 fois un cours.", "Il a offert 1 fois un cours."],
+  ["Das Boot liegt an Steg 2 und ist neu.", "Das Boot liegt an Tischen und ist neu."],
+  ["The FAQ is with the club.", "An FAQ, an MBE and an X-ray are with the club, a US one."],
+  ["The course is 2 days.", "The 3 day course is 1 day."],
+])("says nothing of words that fit: %s", async (was, now) => {
+  expect(await said(rules(now), rules(was))).toEqual([]);
+});
+
+it("leaves what the file had already, and names it in a workbook's cells", async () => {
+  expect(await said(rules("Then a owner may let two beds to the club."), rules("Then a owner may let a bed to the club."))).toEqual([]);
+  const book = (words: string): string => { const s = new XSheet("Quay"); s.line(1, 1, [{ v: "Rule" }]); s.line(2, 1, [{ v: words }]); return bookFile("Quay.xlsx", [s]); };
+  expect(await said(book("Then a owner may let a bed to the club."), book("Then a grower may let a bed to the club."))).toEqual([line("the workbook", `"Then a owner may let a bed" (needs "an")`)]);
+});

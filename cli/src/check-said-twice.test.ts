@@ -35,6 +35,9 @@ it.each<[was: string, now: string, said: string]>([
   ["Rope costs twice what it did, £40 against £20.", "Rope costs twice what it did, £50 against £20.", `"twice" was said of £40 and £20, and it is not so of £50 and £20`],
   ["The hall holds 120 people, 15 rows of 8.", "The hall holds 120 people, 12 rows of 8.", `"120" was 15 rows of 8, and 12 rows of 8 is 96`],
   ["The hall holds 120 people, 15 rows of 8.", "The hall holds 135 people, 15 rows of 8.", `"135" was "120", and 15 rows of 8 is 120`],
+  ["The class is for 8 to 12 rowers.", "The class is for 14 to 12 rowers.", `"14 to 12" was "8 to 12", and ends below where it begins`],
+  ["The beds are 3–5 m long.", "The beds are 6–5 m long.", `"6–5" was "3–5", and ends below where it begins`],
+  ["A key costs between £20 and £40.", "A key costs between £50 and £40.", `"£50 and £40" was "£20 and £40", and ends below where it begins`],
   ["Three boats go out: Skiff, Gig and Punt.", "Three boats go out: Skiff, Gig, Barge and Punt.", `"Three" was the number of what is named after it, and 4 are named now`],
 ])("names the one that stayed: %s", async (was, now, words) => {
   expect(await said(was, now)).toEqual([expect.stringContaining(`: ${words}. Put right the one that is wrong, or, if these figures were given so, leave them and name this in your reply.`)]);
@@ -57,6 +60,12 @@ it.each<[was: string, now: string]>([
   ["The shed is open from 8 am to 5 pm (9 hours).", "The shed is open from 8 am to 10 pm (14 hours)."],
   ["The shed is open 08:00-17:00 (9 hours).", "The shed is open 08:00-22:00 (14 hours)."],
   ["The talk runs from 7.30 to 9 pm (90 minutes).", "The talk runs from 11.30 to 1 pm (90 minutes)."],
+  // Clock times, a fall, a score, two numbers.
+  ["The shed is staffed 9 to 11 on weekdays.", "The shed is staffed 9 to 5 on weekdays."],
+  ["Call between 9 and 11 on weekdays.", "Call between 9 and 5 on weekdays."],
+  ["The fee moves from £20 to £40.", "The fee moves from £60 to £40."],
+  ["The club won 2–3 matches in May.", "The club won 4–3 matches in May."],
+  ["Rows 8 and 12 beds wide are let.", "Rows 14 and 12 beds wide are let."],
   // Not the same thing twice: a reach beside a load, two calls, a share of something else.
   ["The crane lifts 2 tonnes (8 m reach).", "The crane lifts 3 tonnes (8 m reach)."],
   ["We meet at 15:00 CET and again at 17:00 CET.", "We meet at 16:00 CET and again at 17:00 CET."],

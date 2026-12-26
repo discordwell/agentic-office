@@ -19,6 +19,7 @@ import { unmadeIn, type Unmade } from "./products.ts";
 import { guidanceLeft, openIn, promptsLeft, standInsIn, toFillIn, type PromptLeft, type StandIn } from "./stand-ins.ts";
 import { unsaidIn, type Unsaid } from "./own-words.ts";
 import { undaysIn } from "./plans.ts";
+import { namedApartIn, type NamedApart } from "./named-apart.ts";
 import { untimedIn, type Untimed } from "./slots.ts";
 import { atCell, labelIn, underTotals, unsummedIn, type Under, type Unsummed } from "./sums.ts";
 
@@ -215,6 +216,20 @@ function unsaidUntrue({ place, at: from, shows, was, now, figures }: Unsaid): Un
   const at = where({ place, at: from, text: shows });
   const seen = `was ${was}, and ${now}`;
   return { key: `said ${place.id} ${from}`, at, seen: `"${shows}" ${seen}`, fix: GIVEN, rank: 1, line: `"${shows}" in ${at} ${seen}. ${GIVEN}.`, figures };
+}
+
+const OWN_ADDRESS = "Write the address of the one who is named now; where nobody gave it, leave this one and name it in your reply";
+const OWN_SHORT = "Make the short form and the name agree wherever they stand; where nobody said which short form is to be, name it in your reply";
+/** An address or a short form beside another name than its own. The first of each kind with how many more. */
+function apartUntrue(all: readonly NamedApart[]): Untrue[] {
+  return [...Map.groupBy(all, (a) => a.kind).entries()].flatMap(([kind, found]): Untrue[] => {
+    const [first] = found;
+    if (first === undefined) return [];
+    const [at, more] = [where({ place: first.place, at: first.at, text: first.shows }), found.length - 1];
+    const seen = `${kind === "address" ? `is the address of ${first.was}, and the file names ${first.now} there now` : `was short for "${first.was}", and "${first.now}" stands before it now`}${more === 0 ? "" : `; so ${more === 1 ? "does one more" : `do ${more} more`}: ${listed(found.slice(1, 1 + SAID).map((f) => `"${f.shows}"`))}${more > SAID ? " and others" : ""}`}`;
+    const fix = kind === "address" ? OWN_ADDRESS : OWN_SHORT;
+    return [{ key: `apart ${kind} ${found.map((f) => f.shows).join(" ")}`, at, seen: `"${first.shows}" ${seen}`, fix, rank: 1, line: `"${first.shows}" in ${at} ${seen}. ${fix}.` }];
+  });
 }
 
 /** Amounts that others no longer make, and what each row of a table kept: one row by its own figures, several as one. */
@@ -472,6 +487,7 @@ export function untrueIn(
     ...unanswered(before, after),
     ...madeAnew([...unmadeIn(before, after), ...(rows.before === before ? [] : unmadeIn(rows.before, rows.after))], unkeptIn(rows.before, rows.after)),
     ...unsaidIn(before, after).map(unsaidUntrue),
+    ...apartUntrue(namedApartIn(rows.before, rows.after)),
     ...unsummedIn(rows.before, rows.after).map(sumUntrue),
     ...underTotals(rows.before, rows.after).map(underUntrue),
     ...unleftIn(rows.before, rows.after).map(leftUntrue),

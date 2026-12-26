@@ -6,6 +6,7 @@ import type { OpenDocument } from "@agentic-office/contracts";
 import { viewOf, type Named } from "../../core/index.ts";
 import { textContent, TOKEN } from "../../core/xml/index.ts";
 import { cut, some, type Finding } from "./things.ts";
+import { countsSince, misfitsIn } from "./word-misfits.ts";
 import { spaced, tokensOf } from "./word-tokens.ts";
 
 /** Words that never stand twice in a row, and what a firm's name ends with. */
@@ -51,16 +52,24 @@ export function stutters(at: string, was: readonly string[], now: readonly strin
   const [had, known] = [new Set(was), new Set(was.flatMap(marksIn).map((s) => s.found.toLowerCase()))];
   const all = [...new Set(now)].flatMap((text) => (had.has(text) ? [] : [...marksIn(text).filter((s) => !known.has(s.found.toLowerCase())), ...twiceSince(text, was)]));
   const said = [...new Set(all.map((s) => `"${round(s)}"`))];
-  if (said.length === 0) return [];
   return [
-    {
+    ...(said.length === 0 ? [] : [{
       key: `stutter ${said.join("|")}`,
       at,
       seen: `the new words have a slip in them, a word or a mark twice or an empty place: ${some(said)}`,
       fix: "Take out what is too much, and write what an empty place lacks or take that out",
-      rank: 1,
-    },
+      rank: 1 as const,
+    }]),
+    ...misfits(at, was, now),
   ];
+}
+
+/** Small words and endings of the new lines that do not fit the word beside them. */
+function misfits(at: string, was: readonly string[], now: readonly string[]): Finding[] {
+  const [had, known] = [new Set(was), new Set(was.flatMap(misfitsIn).map((m) => m.found.toLowerCase()))];
+  const all = [...new Set(now)].flatMap((text) => (had.has(text) ? [] : [...misfitsIn(text).filter((m) => !known.has(m.found.toLowerCase())), ...countsSince(text, was, now)].map((m) => ({ ...m, text }))));
+  const said = [...new Set(all.map((m) => `"${round(m)}" (${m.right})`))];
+  return said.length === 0 ? [] : [{ key: `misfit ${said.join("|")}`, at, seen: `the new words do not fit each other: ${some(said)}`, fix: "Make the small word or the ending fit the word beside it", rank: 1 }];
 }
 
 /** What shows something between a paragraph's words that is no word of its own: a formula, a picture, a note's number. */
