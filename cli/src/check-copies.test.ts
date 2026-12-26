@@ -778,11 +778,12 @@ describe("what the work itself made at an earlier request", () => {
 });
 
 describe("a turn whose session names its model", () => {
-  /** The end of a turn whose session's record says that `model` answered. */
-  const stopOf = (model: string, reply = "Done.", active = false): Ran => {
+  /** The end of a turn whose session's record says that `model` answered, and that its tools showed `shown`. */
+  const stopOf = (model: string, reply = "Done.", active = false, ...shown: readonly { readonly at: number; readonly text: string }[]): Ran => {
     const record = join(root, "record.jsonl");
     const lines = [{ type: "assistant", message: { model } }, { type: "assistant", message: { model: "<synthetic>" } }, { type: "user", message: { content: '"model":"claude-haiku-9" and the "assistant"' } }];
-    writeFileSync(record, lines.map((l) => `${JSON.stringify(l)}\n`).join(""));
+    const results = shown.map(({ at, text }) => ({ type: "user", timestamp: new Date(at).toISOString(), message: { content: [{ type: "tool_result", tool_use_id: "one", content: [{ type: "text", text }] }] } }));
+    writeFileSync(record, [...lines, ...results].map((l) => `${JSON.stringify(l)}\n`).join(""));
     return hook("stop.sh", { hook_event_name: "Stop", stop_hook_active: active, last_assistant_message: reply, transcript_path: record });
   };
   const LARGE = "claude-orchard-9";
@@ -809,6 +810,17 @@ describe("a turn whose session names its model", () => {
     expect(stopOf(LARGE)).toEqual(QUIET);
     write(file, FIRST + DOGS + LAST, "");
     expect(request("Good.").text).not.toMatch(/ao check on|is gone/u);
+  }, SLOW);
+
+  it.each([
+    { when: "in that turn", since: 0, next: QUIET },
+    { when: "before the request came, but tells it", since: 60_000, next: expect.objectContaining({ exit: 0, text: expect.stringContaining(TABLE_GONE) }) },
+  ])("ends for a larger one, and says nothing beside the next request of what a check of its own showed it $when", ({ since, next }) => {
+    const text = `Lettings.docx against /tmp/was.docx:\n${TABLE_GONE}\nSome of this may be somebody else's change: leave that as it is.`;
+    request();
+    write(file, FIRST + LAST);
+    expect(stopOf(LARGE, "Done.", false, { at: Date.now() - since, text })).toEqual(QUIET);
+    expect(request("Now the hedges.")).toEqual(next);
   }, SLOW);
 
   /** Whether a process of this test's own ao still runs, once it had a moment to end. */

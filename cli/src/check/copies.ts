@@ -27,7 +27,7 @@ import { leftOut } from "./left-out.ts";
 import { once, PARTS, UNDRAWN, type Done } from "./parts.ts";
 import { findingLines } from "./say.ts";
 import type { Lost } from "./since-turn.ts";
-import { writtenBy } from "./tool-times.ts";
+import { shownIn, writtenBy } from "./tool-times.ts";
 import { isNews, isSure, toldIn, TurnEnd } from "./turn-end.ts";
 
 /** What the check may take of a turn's end, in seconds: a document, where AO_LIMIT_S sets nothing, and all of them, inside
@@ -43,6 +43,8 @@ const TOGETHER = 4;
 const USUAL = 3;
 
 const wordsOf = (f: Finding): string => `${f.at}: ${f.seen}`;
+/** As much of a line as shows it where a command cut its end off. */
+const SHOWN = 120;
 
 /** What a turn's end leaves to be looked at once the turn is over (after-turn.ts), in the file `rest`. */
 export interface Rest {
@@ -50,10 +52,13 @@ export interface Rest {
   readonly reply: string;
   /** Each document, with the places in it whose loss the turn was told of. */
   readonly files: readonly { readonly file: string; readonly told: readonly string[] }[];
+  /** Where the session's record lies; null where nothing says it. */
+  readonly record: string | null;
 }
 export const RestSchema: z.ZodType<Rest> = z.strictObject({
   reply: z.string(),
   files: z.array(z.strictObject({ file: z.string(), told: z.array(z.string()) })),
+  record: z.string().nullable().default(null),
 });
 
 /** Whether a PDF is the print of an office file beside it, which is the one looked at. */
@@ -170,6 +175,8 @@ export async function copiesDue(id: string, reply: string, nameOf: (file: string
   const [reader, out, turn] = [new Reader(env), new Array<string>(), limitOf({ [LIMIT_VAR]: String(TURN_S) }, start)];
   const rest: string[] = [];
   const own = { ...env, CLAUDE_CODE_SESSION_ID: id };
+  /** What a check of its own showed the turn that is over, which it left, is no news with the next request. */
+  const shown = once(() => (end.isOver && end.record !== null ? shownIn(end.record, at) : ""));
   const saidOf = once(() => `${end.record === null ? "" : toldIn(end.record)}\n${reply}`);
   for (let i = 0; i < files.length; i += TOGETHER) {
     const looked = files.slice(i, i + TOGETHER).filter((f) => !end.isOver || isLeft(f)).map(async (file): Promise<string[]> => {
@@ -186,7 +193,7 @@ export async function copiesDue(id: string, reply: string, nameOf: (file: string
       if (end.isOver && !isLeft(file)) return [];
       const { missed, olds } = looked;
       const found = lessTold(looked.found, told.get(file) ?? new Set()).filter((f) => !isGivenIn(asked, f));
-      const fresh = found.filter((f) => !said.includes(f.key) && !lines.includes(wordsOf(f)) && isNews(f, said) && !isTold(f, reply));
+      const fresh = found.filter((f) => !said.includes(f.key) && !lines.includes(wordsOf(f)) && isNews(f, said) && !isTold(f, reply) && !shown().includes(wordsOf(f).slice(0, SHOWN)));
       had[file] = { version: versionAt(file), at, said: [...new Set([...said, ...found.map((f) => f.key)])], lines: [...new Set([...lines, ...found.map(wordsOf)])] };
       if (!end.isHeldFor(file, fresh, missed.length > 0 && !end.isSecond)) return [];
       const isGone = fresh.some((f) => f.key.startsWith("gone "));
@@ -202,7 +209,7 @@ export async function copiesDue(id: string, reply: string, nameOf: (file: string
   await reader.close();
   writeJson(record, had);
   if (end.isHeld && (end.isSecond || !end.forAll)) rest.push(...files.filter((f) => !rest.includes(f)));
-  if (rest.length > 0) writeJson(join(dir, "rest"), { reply, files: rest.map((file) => ({ file, told: [...(told.get(file) ?? [])] })) } satisfies Rest);
+  if (rest.length > 0) writeJson(join(dir, "rest"), { reply, files: rest.map((file) => ({ file, told: [...(told.get(file) ?? [])] })), record: end.record } satisfies Rest);
   return out;
 }
 

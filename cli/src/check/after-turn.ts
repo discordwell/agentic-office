@@ -43,7 +43,7 @@ export async function lookAfter(id: string, nameOf: (file: string) => string, gi
   try {
     const rest = readJson(list, RestSchema);
     if (rest === null) return;
-    const end = new TurnEnd(null, true);
+    const end = new TurnEnd(null, true, rest.record);
     await copiesDue(id, rest.reply, nameOf, env, start, end, new Map(rest.files.map(({ file, told }) => [file, new Set(told)])));
     if (existsSync(list)) end.leave(id, nameOf, env);
   } finally {

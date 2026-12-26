@@ -1,4 +1,4 @@
-// When the commands and tools of a session ran, by its record, and what they wrote: what was written to a document at
+// When the commands and tools of a session ran, by its record, what they showed, and what they wrote: what was written to a document at
 // another time, somebody else wrote.
 import { statSync } from "node:fs";
 import { basename } from "node:path";
@@ -23,6 +23,7 @@ const LineSchema = z.object({
 });
 const UseSchema = z.object({ type: z.literal("tool_use"), id: z.string(), name: z.string(), input: z.looseObject({ command: z.string().optional(), file_path: z.string().optional(), run_in_background: z.boolean().optional() }) });
 const ResultSchema = z.object({ type: z.literal("tool_result"), tool_use_id: z.string() });
+const ShownSchema = z.object({ type: z.literal("tool_result"), content: z.union([z.string(), z.array(z.looseObject({ text: z.string().optional() }))]) });
 
 interface Ran {
   readonly name: string;
@@ -42,6 +43,24 @@ export function writtenBy(path: string): string[] {
     return [...new Set(uses.flatMap((u) => (u.success && !READS.has(u.data.name) && u.data.input.file_path !== undefined ? [u.data.input.file_path] : [])))];
   } catch {
     return [];
+  }
+}
+
+/** What the tools of a session showed from a time on, in ms, by its record at `path`; "" where nothing can be read. */
+export function shownIn(path: string, from: number): string {
+  try {
+    return tailOf(path).split("\n").filter((l) => l.includes('"tool_result"')).flatMap((l) => {
+      const read = LineSchema.safeParse(asJson(l));
+      if (!read.success || Date.parse(read.data.timestamp) < from) return [];
+      return read.data.message.content.flatMap((part) => {
+        const result = ShownSchema.safeParse(part);
+        if (!result.success) return [];
+        const { content } = result.data;
+        return typeof content === "string" ? [content] : content.map((c) => c.text ?? "");
+      });
+    }).join("\n");
+  } catch {
+    return "";
   }
 }
 
