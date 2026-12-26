@@ -40,3 +40,14 @@ it("names the words of a text box of a set size that no longer fit in it, and no
   expect(await linesOf(rules(44), rules(24))).toEqual([expect.stringMatching(/^- the text box "Gates are shut at dusk\. Dogs stay on the lead\.…": it needs [\d.]+ pt for its 3 lines, and it is [\d.]+ pt high inside: Word cuts off what runs below\. Make its words smaller or fewer, or make the box higher\.$/u)]);
   expect(await linesOf(rules(44, "<a:spAutoFit/>"), rules(24, "<a:spAutoFit/>"))).toEqual([]);
 });
+
+it("does not reckon a merged cell's rows by its column where rows count more columns than the table has", async () => {
+  const day = (span: string): string => {
+    const row = (time: string, hall: string, own: string): string => `<w:tr><w:trPr><w:trHeight w:val="330" w:hRule="exact"/></w:trPr>${cell(900, [time])}${hall}${own}</w:tr>`;
+    const [free, goesOn] = [cell(1400, [""], span), cell(1400, [""], "<w:vMerge/>")];
+    return wordFile("Rooms.docx", `<w:tbl><w:tblPr><w:tblW w:w="3700" w:type="dxa"/><w:tblLayout w:type="fixed"/></w:tblPr><w:tblGrid><w:gridCol w:w="900"/><w:gridCol w:w="1400"/><w:gridCol w:w="1400"/></w:tblGrid>${row("19:00", cell(1400, [""]), cell(1400, LONG.slice(0, 3), '<w:vMerge w:val="restart"/>'))}${row("19:30", free, goesOn)}${row("20:00", free, goesOn)}</w:tbl><w:p/>`);
+  };
+  const lines = await linesOf(day('<w:gridSpan w:val="2"/>'), day(""));
+  expect(lines.filter((l) => l.includes("cuts off"))).toEqual([]);
+  expect(lines).toEqual([expect.stringContaining("2 of its rows, from \"19:30\" on, count 4 columns where the table has 3")]);
+});

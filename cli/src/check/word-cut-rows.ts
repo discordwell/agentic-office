@@ -3,7 +3,7 @@
 // from the file alone, as a save reckons it (core/drawn), and said only where letters go and not the blank under them.
 import { randomBytes } from "node:crypto";
 import type { OpenDocument } from "@agentic-office/contracts";
-import { cut, some, type Finding } from "@agentic-office/service/ao/check";
+import { cut, isUneven, some, type Finding } from "@agentic-office/service/ao/check";
 import { mintInitialAnchors } from "@agentic-office/service/core/anchors";
 import { drawnIn } from "@agentic-office/service/core/drawn";
 import type { WordLook } from "./parts.ts";
@@ -55,7 +55,8 @@ export function cutRowFindings({ was, now }: WordLook): Finding[] {
   if (all.length === 0) return [];
   const had = cutCells(was);
   const found = all.filter((c) => !had.some((o) => start(o) === start(c) && lost(o) > lost(c) - 1));
-  const [boxes, cells] = [found.filter((c) => c.rows === 0), found.filter((c) => c.rows > 0)];
+  // Which rows a merged cell runs over goes by its column, which cells in rows that count more columns than the table have not.
+  const [boxes, cells] = [found.filter((c) => c.rows === 0), isUneven(now) ? [] : found.filter((c) => c.rows > 0)];
   return [
     ...saidOf("table cell", cells, `let the ${cells.length === 1 && cells[0]?.rows === 1 ? "row" : "rows"} grow (w:hRule="atLeast" in w:trHeight)`),
     // By itself a box may be as its author left it: its words show how much of them is meant to be seen.
