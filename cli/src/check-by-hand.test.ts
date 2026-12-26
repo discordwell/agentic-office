@@ -41,6 +41,20 @@ it("names a price, a remark and a sentence that a script wrote over, and none th
   expect(await lost(was, now, quote(149.5, 4, "Without scaffolding.", "Valid until May."))).toEqual([]);
 });
 
+it("names a cell of a list of words by its own column, also where a second list stands under the first", async () => {
+  const wood = (skiff: string, barge: string, sails: string): string => {
+    const s = new XSheet("Boats");
+    const rows = [["Boat", "Wood", "Berth"], ["Skiff", skiff, "North"], ["Gig", "Ash", "South"], ["Barge", barge, "East"], [], ["Loft", "Holds", "Key"], ["Upper", "Oars", "Wren"], ["Lower", sails, "Teal"]];
+    rows.forEach((r, i) => r.length > 0 && s.line(i + 1, 1, r.map((v) => ({ v }))));
+    return bookFile("Boats.xlsx", [s]);
+  };
+  expect(await changed(wood("Larch", "Oak", "Sails"), wood("Pine", "Elm", "Ropes"))).toEqual([
+    'sheet "Boats": B2 ("Skiff", Wood): "Larch" is now "Pine"',
+    'sheet "Boats": B4 ("Barge", Wood): "Oak" is now "Elm"',
+    'sheet "Boats": B8 ("Lower", Holds): "Sails" is now "Ropes"',
+  ]);
+});
+
 it("names the cells of a column that stands with other figures, and the column only where it is not there", async () => {
   const rents = (due: ((row: number) => string | number) | null): string => {
     const s = new XSheet("Rents");

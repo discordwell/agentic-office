@@ -158,6 +158,8 @@ const columnsOn = (s: SheetModel): Placed[] => {
 function sheetLines(s: SheetModel, read: BookRead): Line[] {
   const { model } = read;
   const heads = new Map<number, string>();
+  // The last row read, whether a row of its block heads the columns, and whether all of it was bold.
+  let [last, isHeaded, wasBold] = [Number.NaN, false, false];
   const linked = ({ at: { row, col } }: CellModel): boolean => s.hyperlinks.some(({ at: h }) => h.top <= row && row <= h.bottom && h.left <= col && col <= h.right);
   return s.cells.rowNumbers().slice(0, ROWS).flatMap((r): Line[] => {
     const cells = s.cells.row(r).flatMap((c) => {
@@ -171,8 +173,14 @@ function sheetLines(s: SheetModel, read: BookRead): Line[] {
     if (cells.length === 0) return [];
     const [typed, said] = [cells.filter(([, c]) => c.formula === null), cells].map((cs) => cs.map(([, c]) => c.shown).join(" | "));
     const row = { text: typed || (said ?? ""), said: said ?? "", cells: new Map(cells), heads: new Map(heads), row: r, noted: false, looks: [] };
-    // A row of words alone heads the columns under it.
-    if (cells.length > 1 && cells.every(([, c]) => c.formula === null && /\p{L}/u.test(c.shown))) for (const [col, c] of cells) heads.set(col, c.shown);
+    // The first row of words alone in a block heads the columns under it, and one in bold under a list that is not.
+    const isBold = cells.every(([, c]) => c.looks.some((l) => l.marks.includes("bold")));
+    if (r !== last + 1) [isHeaded, wasBold] = [false, false];
+    if (cells.length > 1 && (!isHeaded || (isBold && !wasBold)) && s.cells.row(r).every((c) => c.formula === null && typeof heldBy(c) !== "number") && cells.every(([, c]) => /\p{L}/u.test(c.shown))) {
+      for (const [col, c] of cells) heads.set(col, c.shown);
+      isHeaded = true;
+    }
+    [last, wasBold] = [r, isBold];
     return [row];
   });
 }

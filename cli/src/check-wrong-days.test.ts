@@ -77,3 +77,15 @@ it("names such a day in a row beside the date that its column is headed for", as
   expect(await lines(calls(["Order by", "Holiday"], [[day(-3), { v: "Easter Sunday" }]]), none)).toEqual([]);
   expect(await lines(calls(["Date", "Service"], [[day(3), { v: "Sunday" }]]), none)).toEqual([]);
 });
+
+it("names such a day in every row of a list whose dates show their month in letters", async () => {
+  const tides = (gig: number): string => {
+    const s = new XSheet("Tides");
+    s.cols.push({ min: 1, max: 3, width: 16 });
+    s.line(1, 1, ["Day", "Date", "Boat"].map((v) => ({ v })));
+    // Tuesdays: 2 March, 6 April and 4 May 2027.
+    [["Skiff", 46448], ["Gig", gig], ["Barge", 46511]].forEach(([boat, n], k) => s.line(k + 2, 1, [{ v: "Tuesday" }, { v: n, s: { numFmt: "d mmm yyyy" } }, { v: boat }] as XCell[]));
+    return bookFile("Tides.xlsx", [s]);
+  };
+  expect(await lines(tides(46484), tides(46483))).toEqual([`- sheet "Tides": "Tuesday" (A3) stands beside 7 Apr 2027, a Wednesday. ${MEND}`]);
+});
