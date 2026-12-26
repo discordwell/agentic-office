@@ -17,30 +17,55 @@ const FORMULAS = 20_000;
 /** Cells of a list held against each other. */
 const LONG = 100_000;
 
-interface Call {
+export interface Call {
   readonly cell: CellModel;
+  readonly cells: readonly CellModel[];
   readonly name: string;
   readonly args: CallNode["args"];
   readonly t: Tokens;
 }
+interface Tree {
+  readonly cell: CellModel;
+  /** With the others of its form, where those are taken together. */
+  readonly cells: readonly CellModel[];
+  readonly root: FormulaNode;
+  readonly t: Tokens;
+}
 
-function callsIn(model: WorkbookModel): Call[] {
-  const out: Call[] = [];
-  let read = 0;
+/** The formulas whose text `looks` finds, each as its parts; with `of`, those of the cells it takes, and a column's formulas of one form as their first. */
+export function treesIn(model: WorkbookModel, looks: RegExp, of: ((c: CellModel) => boolean) | null = null): Tree[] {
+  const out: Tree[] = [];
+  const forms = new Map<string, CellModel[]>();
   for (const cell of allCells(model)) {
     const stored = cell.formula?.stored ?? "";
-    if (!LOOKS.test(stored)) continue;
-    if (++read > FORMULAS) break;
+    if (!looks.test(stored) || of?.(cell) === false) continue;
+    const key = of !== null ? `${cell.at.sheet} ${cell.at.col} ${cell.formula?.relative ?? ""}` : "";
+    const same = of !== null ? forms.get(key) : undefined;
+    if (same !== undefined) {
+      same.push(cell);
+      continue;
+    }
+    if (out.length > FORMULAS) break;
+    const cells = [cell];
+    forms.set(key, cells);
     const tokens = tokenizeFormula(stored);
     const root = tokens.ok ? expressionOf(tokens.tokens) : null;
-    if (!tokens.ok || root === null) continue;
+    if (tokens.ok && root !== null) out.push({ cell, cells, root, t: tokens.tokens });
+  }
+  return out;
+}
+
+/** The calls in the formulas whose text `looks` finds. */
+export function callsIn(model: WorkbookModel, looks: RegExp = LOOKS, of: ((c: CellModel) => boolean) | null = null): Call[] {
+  return treesIn(model, looks, of).flatMap(({ cell, cells, root, t }) => {
+    const out: Call[] = [];
     const walk = (n: FormulaNode): void => {
-      if (n.kind === "call") out.push({ cell, name: functionName(n.name), args: n.args, t: tokens.tokens });
+      if (n.kind === "call") out.push({ cell, cells, name: functionName(n.name), args: n.args, t });
       childrenOf(n).forEach(walk);
     };
     walk(root);
-  }
-  return out;
+    return out;
+  });
 }
 
 const numberIn = (n: FormulaNode | null | undefined, t: Tokens): number | null => {
