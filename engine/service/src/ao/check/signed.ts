@@ -21,15 +21,19 @@ const SAME = 0.2;
 
 const like = (a: Signed, b: Signed): number => similarity(bagOf(a.words.toLowerCase()), bagOf(b.words.toLowerCase()));
 
-/** Each of `now` that stands for one of `was` under the same name, in other words. */
+/** Each of `now` that stands for one of `was` under the same name, in other words; no two stand for one, and the most alike go first. */
 export function reworded(was: readonly Signed[], now: readonly Signed[]): { readonly from: Signed; readonly to: Signed }[] {
   const stands = ({ author, words }: Signed, among: readonly Signed[]): boolean => among.some((s) => s.author === author && s.words.includes(words));
   const gone = was.filter((s) => s.words !== "" && !PROGRAM.test(s.author) && !stands(s, now));
-  return now.flatMap((to) => {
-    if (to.words === "" || was.some((s) => s.words === to.words)) return [];
-    const [from] = gone.filter((s) => s.author === to.author && like(s, to) >= SAME).toSorted((a, b) => like(b, to) - like(a, to));
-    return from === undefined || like(from, to) >= THEIRS ? [] : [{ from, to }];
+  const fresh = now.filter((s) => s.words !== "" && !was.some((o) => o.words === s.words));
+  const pairs = gone.flatMap((from) => fresh.filter((to) => to.author === from.author).map((to) => ({ from, to, alike: like(from, to) })));
+  const taken = new Set<Signed>();
+  const own = pairs.toSorted((a, b) => b.alike - a.alike).filter(({ from, to, alike }) => {
+    if (alike < SAME || taken.has(from) || taken.has(to)) return false;
+    taken.add(from).add(to);
+    return true;
   });
+  return own.filter(({ alike }) => alike < THEIRS).toSorted((a, b) => now.indexOf(a.to) - now.indexOf(b.to));
 }
 
 const SIGNED = "signed ";

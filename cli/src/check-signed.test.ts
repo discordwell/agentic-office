@@ -59,6 +59,17 @@ const plan = (...notes: readonly string[]): string =>
 /** The words marked with a note of their own, level with the sign that `note` draws at 700. */
 const marked = (author: string, words: string): string => note(author, words, 702, "20310504090000Z").replace("/Text", "/Highlight").replace(/540 \d+ 558/u, "72 696 240");
 
+it("takes each old note for one of the new ones alone, the one most like it", async () => {
+  const [date, own] = ["20310504090000Z", "The path floods by the lock in March, so it stays shut until the bank is raised there."];
+  const old = plan(note("Odalys Marrack", own, 700, date));
+  const reworded = note("Odalys Marrack", "The path floods by the lock in March, but the bank was raised last week: open it.", 700, date);
+  const more = note("Odalys Marrack", "The bank by the lock is paid for: we send the money in March.", 600, date);
+  const line = `- page 1: the note there is signed Odalys Marrack and no longer says what they wrote, "The path floods by the lock in March, so it stays shut until the bank is raised…". Leave their words as they were and put yours in a note of your own, unless the request asks to reword theirs.`;
+  expect(await findings(plan(more, reworded), old)).toEqual([line]);
+  // Theirs with a word mended, and another of theirs beside it.
+  expect(await findings(plan(more, note("Odalys Marrack", own.replace("raised", "mended"), 700, date)), old)).toEqual([]);
+});
+
 it("names a new note that stands on the words and on a sign beside them too", async () => {
   const words = "Which week is that?";
   const both = [marked("Odalys Marrack", words), note("Odalys Marrack", words, 700, "20310504090000Z")];
