@@ -5,7 +5,7 @@ import type { EngineDoc, PdfHiddenFact, PdfTextKind } from "@agentic-office/cont
 import type { ObjRef, Rect } from "@agentic-office/types";
 import type { ObjectDoc } from "../objects/index.ts";
 import { fontNamed, fontRefs } from "./fonts.ts";
-import { lettersUnder } from "./covers.ts";
+import { lettersUnder, pictureUnder } from "./covers.ts";
 import { darkBoxes, hasScan, pageTextFacts, pastEdge, textFacts, unseen, unseenWords } from "./hidden.ts";
 import { marksOf } from "./marks.ts";
 import type { LayerWords, ShownDoc } from "./layers-off.ts";
@@ -49,7 +49,7 @@ export interface PageRead {
   /** Those one hides in part. */
   readonly cut: ReadonlySet<number>;
   /** The black boxes the content draws. */
-  readonly boxes: readonly Rect[];
+  readonly boxes: readonly { readonly rect: Rect; readonly picture: boolean }[];
   /** The printed rules: thin horizontal paths, which a form's rows are drawn with. */
   readonly rules: readonly Rect[];
   /** The shapes filled in a colour other than white, under half the page: bars and shaded boxes. */
@@ -154,6 +154,8 @@ export async function readPage(
   // Words typed anew over a box that hides the old ones stand at the old ones' height: each is a line of its own.
   const lines = linesDrawnApart(chars, placed, fonts, (l) => l.chars.some((p) => covered.has(p.i)));
   const images = imagesOf(objects, w, h);
+  const boxes = darkBoxes(page);
+  const pictured = await pictureUnder(page, boxes, engine);
   const scan = hasScan(objects, w, h);
   return {
     node,
@@ -174,7 +176,7 @@ export async function readPage(
     offLayers: inEngine ? ((await engine.offLayers?.(index)) ?? []) : [],
     covered,
     cut,
-    boxes: darkBoxes(page),
+    boxes: boxes.map((rect, k) => ({ rect, picture: pictured[k] ?? false })),
     rules: objects
       .filter(
         (o) => o.kind === "path" && o.rect.bottom - o.rect.top < 2 && o.rect.x1 - o.rect.x0 >= 20,

@@ -166,8 +166,8 @@ export interface PageModel {
   readonly lines: readonly TextLine[];
   readonly blocks: readonly TextBlock[];
   readonly images: readonly PageImage[];
-  /** The black boxes its content draws, with no visible text on them, each with its anchor. */
-  readonly darkBoxes: readonly { readonly anchor: AnchorId; readonly rect: Rect }[];
+  /** The black boxes its content draws, with no visible text on them, each with its anchor. `picture`: a picture under it still holds something there. */
+  readonly darkBoxes: readonly { readonly anchor: AnchorId; readonly rect: Rect; readonly picture: boolean }[];
   /** Its printed rules, thin horizontal paths: a form's rows, which a value is drawn clear of. */
   readonly rules: readonly Rect[];
   /** Its shapes filled in a colour, such as shaded bars, which a note's mark is placed clear of. */

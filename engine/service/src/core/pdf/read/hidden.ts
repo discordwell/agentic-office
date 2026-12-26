@@ -62,7 +62,7 @@ export const unseen = (c: PlacedChar, p: PageHiddenInput, scan: boolean): boolea
   (c.invisible && !scan) || whiteChar(c.c, p);
 
 /** A fill a person reads as black: each channel at most a fifth of full. */
-const dark = (rgb: string | null): boolean =>
+export const dark = (rgb: string | null): boolean =>
   rgb !== null &&
   /^#[0-9a-f]{6}$/iu.test(rgb) &&
   [1, 3, 5].every((i) => Number.parseInt(rgb.slice(i, i + 2), 16) <= 0x33);

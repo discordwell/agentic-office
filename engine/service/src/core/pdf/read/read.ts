@@ -268,12 +268,13 @@ export async function readPdf(
   const boxed = (form === null ? first : reads.map((r, i) => pageModel(r, i, form))).map(
     (p, i) => ({
       ...p,
-      darkBoxes: (reads[i]?.boxes ?? []).map((rect, box) => ({
+      darkBoxes: (reads[i]?.boxes ?? []).map(({ rect, picture }, box) => ({
         anchor: anchors.anchorOf(
           { kind: "box", page: p.key, box },
           { words: "", before: `page ${i + 1}` },
         ),
         rect,
+        picture,
       })),
     }),
   );

@@ -4,7 +4,7 @@
 // the letters that may be hidden, and the page is asked how much of each it still shows.
 import type { EngineDoc, LetterUnder } from "@agentic-office/contracts";
 import type { Rect } from "@agentic-office/types";
-import { coversOn, cutsOn, invisible, type PageHiddenInput } from "./hidden.ts";
+import { coversOn, cutsOn, dark, holds, invisible, type PageHiddenInput } from "./hidden.ts";
 import { isAcross } from "./lines.ts";
 
 /** The share of a letter from which a person makes it out, and the share from which nothing is missing of it. */
@@ -13,6 +13,9 @@ const SEEN = { some: 0.2, whole: 0.8 } as const;
 const OVER = 0.02;
 /** The share from which a text drawn on it is the letter printed again. */
 const AGAIN = 0.7;
+
+/** The share of a black box that a picture under it takes from which what the page shows there without the box is the picture. */
+const PICTURED = 0.9;
 
 /** The share of a letter's box that `by` takes. */
 const share = (r: Rect, by: Rect): number =>
@@ -72,4 +75,18 @@ export async function lettersUnder(
     covered: new Set(hidden.flatMap((a) => (a.whole && !seen(a) ? [a.i] : []))),
     cut: new Set(hidden.flatMap((a) => (!a.whole && (shown.get(a) ?? 1) < SEEN.whole ? [a.i] : []))),
   };
+}
+
+/** Of each black box of a page, whether a picture under it still holds something there: the page without the box shows more than one even ground, and no typed letter is there. */
+export async function pictureUnder(p: PageHiddenInput, boxes: readonly Rect[], engine: Pick<EngineDoc, "stillShown">): Promise<boolean[]> {
+  const pictures = p.objects.filter((o) => o.kind === "image");
+  const asked = boxes.map((rect) => {
+    const over = p.objects.filter((o) => o.kind === "path" && o.opaque && dark(o.fill) && holds(rect, o.rect)).map((o) => o.index);
+    const first = Math.min(...over);
+    const typed = p.chars.some((c) => c.obj < first && !invisible(c) && c.ch.trim() !== "" && share(c.rect, rect) > OVER);
+    return { rect, obj: null, over: !typed && pictures.some((o) => o.index < first && share(rect, o.rect) >= PICTURED) ? over : [] };
+  });
+  if (asked.every((a) => a.over.length === 0)) return boxes.map(() => false);
+  const shares = (await engine.stillShown?.(p.page - 1, asked).catch(() => null)) ?? [];
+  return asked.map((a, k) => a.over.length > 0 && (shares[k] ?? null) !== null);
 }
