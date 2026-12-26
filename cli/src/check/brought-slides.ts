@@ -1,6 +1,6 @@
 // A deck into which slides of another one were put that lay there when the request came: too few of that one's for it to
 // be a document that this one was joined from (made-from.ts), and what they lost is told of nowhere else. Pictures that
-// changed places on them are told of here for a joined deck too.
+// changed places on them are told of here for a joined deck too, of whichever deck they came from.
 import { notesLeft, picturesCrossed, type Finding } from "@agentic-office/service/ao/check";
 import type { Copy } from "./copy-of.ts";
 import { readOf } from "./deck-shown.ts";
@@ -14,13 +14,21 @@ export function broughtSlides(file: string, from: readonly Copy[], kept: Readonl
   const [first] = from;
   if (kindOf(file) !== "pptx" || first === undefined) return [];
   const known = new Set(from.map((c) => c.path));
-  const others = [...kept].filter(([was, at]) => kindOf(was) === "pptx" && at !== first.path).slice(0, DECKS);
+  // What it was made from alone, it is held against as it is.
+  const others = [...kept].filter(([was, at]) => kindOf(was) === "pptx" && !(from.length === 1 && at === first.path)).slice(0, DECKS);
   if (others.length === 0) return [];
-  const [now, own] = [readOf(bytesOf(file)), readOf(bytesOf(first.path))];
-  if (typeof now === "string" || typeof own === "string") return [];
-  return others.flatMap(([was, at]) => {
-    const other = readOf(bytesOf(at));
-    if (typeof other === "string") return [];
-    return [...picturesCrossed(other, now, own, nameOf(was)), ...(known.has(at) ? [] : notesLeft(other, now, own, nameOf(was)))];
-  });
+  const deckAt = (path: string): Exclude<ReturnType<typeof readOf>, string>[] => {
+    const read = readOf(bytesOf(path));
+    return typeof read === "string" ? [] : [read];
+  };
+  const [now] = deckAt(file);
+  const owns = from.map((c) => ({ path: c.path, deck: deckAt(c.path) }));
+  const own = owns[0]?.deck[0];
+  if (now === undefined || own === undefined) return [];
+  return others.flatMap(([was, at]) =>
+    (owns.find((o) => o.path === at)?.deck ?? deckAt(at)).flatMap((other) => [
+      ...picturesCrossed(other, now, owns.flatMap((o) => (o.path === at ? [] : o.deck)), nameOf(was)),
+      ...(known.has(at) ? [] : notesLeft(other, now, own, nameOf(was))),
+    ]),
+  );
 }

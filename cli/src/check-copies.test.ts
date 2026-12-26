@@ -1202,6 +1202,35 @@ describe("slides of another deck that lay there, put into one", () => {
     // A picture that is not the slide's was chosen for it.
     expect(joined(0, 2)).not.toContain("another of the slide's pictures");
   }, SLOW);
+
+  it("are told of with their pictures that changed places in a deck joined from two whole ones, whichever it came after", () => {
+    const COLOURS = ["C55A11", "7FA3B5"];
+    const pictured = (title: string, left: number, right: number): Parameters<typeof smallDeck>[1][number] => ({
+      layout: "Title Only",
+      pieces: [titleOf(title), boxOf("Said", 5, "The old one on the left, the new one on the right"), ...[left, right].map((media, k) => ({ kind: "picture" as const, name: k === 0 ? "Old" : "New", alt: "", box: box(1 + 4 * k, 2, 3, 2), media }))],
+    });
+    const images = COLOURS.map((c) => ({ w: 40, h: 40, bands: [c] }));
+    const trees = (left: number, right: number): Parameters<typeof smallDeck>[1] => [...own(""), pictured("Two ladders by the mill wall", left, right)];
+    const bees = (left: number, right: number): Parameters<typeof smallDeck>[1] => [...hives, pictured("Two hives of the south hedge", left, right)];
+    const file = join(work, "Orchard and hives.pptx");
+    writeFileSync(deck(), smallDeck("Orchard", trees(0, 1), images));
+    writeFileSync(other(), smallDeck("Beehives", bees(0, 1), images));
+    const joined = (...slides: Parameters<typeof smallDeck>[1]): string => {
+      rmSync(file, { force: true });
+      request("Make one deck of the two.");
+      writeFileSync(file, smallDeck("Orchard", slides, images));
+      return stop().text;
+    };
+    const line = (n: number, title: string, from: string): string => `- slide ${n} "${title}": the pictures "Old" and "New" show another of the slide's pictures than in "${from}"`;
+    const [ladders, two] = [trees(0, 1).length, bees(0, 1).length];
+    expect(joined(...trees(0, 1), ...bees(0, 1))).not.toContain("another of the slide's pictures");
+    const second = joined(...trees(0, 1), ...bees(1, 0));
+    expect(second).toContain(line(ladders + two, "Two hives of the south hedge", "Beehives.pptx"));
+    expect(second).not.toContain('"Two ladders by the mill wall": the pictures');
+    const first = joined(...trees(1, 0), ...bees(0, 1));
+    expect(first).toContain(line(ladders, "Two ladders by the mill wall", "Orchard.pptx"));
+    expect(first).not.toContain('"Two hives of the south hedge": the pictures');
+  }, SLOW);
 });
 
 describe("what the person changes while a turn is at work", () => {

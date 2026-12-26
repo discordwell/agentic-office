@@ -57,9 +57,10 @@ function framesOf({ doc }: DeckRead, s: SlideModel): Map<string, { readonly p: P
   return new Map([...at].flatMap(([k, [f, ...more]]) => (f === undefined || more.length > 0 ? [] : [[k, f]])));
 }
 
-/** The same of frames that stand where they stood on the other deck's slide and show another of its pictures. */
-export function picturesCrossed(from: DeckRead, now: DeckRead, own: DeckRead, name: string): Finding[] {
-  const mine = new Set(slidesNow(own, now).to.values());
+/** The same of frames that stand where they stood on the other deck's slide and show another of its pictures. `others`: the
+ *  decks that `now` was made from but for that one, whose slides are theirs. */
+export function picturesCrossed(from: DeckRead, now: DeckRead, others: readonly DeckRead[], name: string): Finding[] {
+  const mine = new Set(others.flatMap((o) => [...slidesNow(o, now).to].flatMap(([a, b]) => (standsOn(a, b) ? [b] : []))));
   return [...slidesNow(from, now).to].flatMap(([a, b]): Finding[] => {
     if (mine.has(b) || !standsOn(a, b)) return [];
     const [were, are] = [framesOf(from, a), framesOf(now, b)];
