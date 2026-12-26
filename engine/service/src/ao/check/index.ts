@@ -37,7 +37,7 @@ export { holesIn, type Hole } from "./pdf-holes.ts";
 export { linesThrough, type Crossed } from "./pdf-lines-through.ts";
 export { marginsOf, newPages, type HeadSet, type Margin, type NewPage, type PageSet } from "./pdf-page-set.ts";
 export { sectionsOf, titled, type Entry, type Heading, type Numbers, type Sections } from "./pdf-sections.ts";
-export { answerOf, fieldBefore, fieldName, fieldNames, lettersOf, linksOf, pageName, pagesNow, pdfLinks, type PdfRead } from "./pdf-things.ts";
+export { answerOf, fieldBefore, fieldName, fieldNames, lettersOf, linksOf, marksOf, pageName, pagesNow, pdfLinks, type PdfRead } from "./pdf-things.ts";
 export { bookLinks } from "./book-things.ts";
 export { deckLinks } from "./deck-things.ts";
 export { crossedInJoin } from "./word-crossed.ts";

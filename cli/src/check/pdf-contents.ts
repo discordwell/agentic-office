@@ -2,7 +2,7 @@
 // list written anew: an entry with another number than its heading, one that gives a page its heading is not on, one
 // whose link opens another page or that lost its link, one of a page that was taken out, and two sections of one number.
 // Nothing is said of what disagreed before, or of a file whose numbers start again.
-import { cut, facesApart, pagesNow, sectionsOf, some, type Entry, type Finding, type Heading, type Numbers, type PdfRead, type Sections } from "@agentic-office/service/ao/check";
+import { cut, facesApart, marksOf, pagesNow, sectionsOf, some, type Entry, type Finding, type Heading, type Numbers, type PdfRead, type Sections } from "@agentic-office/service/ao/check";
 import type { PdfLook } from "./parts.ts";
 
 /** The share of the old file's entries that must agree with its pages for the two to be read as one thing. */
@@ -164,6 +164,23 @@ const goneFrom = (on: number | null, es: readonly Entry[]): Finding =>
     `Take ${many(es.length, "that line", "those lines")} out of the contents, or tell the person that ${many(es.length, "it stands", "they stand")} there`,
   );
 
+/** The bookmarks that opened a page which is not in the file any more, and open none now, as PyMuPDF's `delete_page` leaves them. */
+function leftBehind(was: PdfRead, now: PdfRead): Finding[] {
+  const { to } = pagesNow(was.model, now.model);
+  const went = new Set(was.model.pages.filter((p) => !to.has(p)).map((p) => p.key));
+  if (went.size === 0) return [];
+  const [had, has] = [marksOf(was), marksOf(now)];
+  const dead = [...new Set(has.filter((m) => m.page === null && had.some((o) => o.title === m.title && o.page !== null && went.has(o.page)) && !had.some((o) => o.title === m.title && o.page === null)).map((m) => m.title))];
+  if (dead.length === 0) return [];
+  return [{
+    key: `dead marks ${dead.join("|")}`,
+    at: "the bookmarks",
+    seen: `${some(dead.map(quoted))} ${many(dead.length, "opens", "open")} no page any more, as ${many(dead.length, "its page is", "their pages are")} not in the file`,
+    fix: `Take ${many(dead.length, "it", "them")} out (PyMuPDF: \`doc.set_toc([t for t in doc.get_toc(False) if t[2] > 0])\`)`,
+    rank: 1,
+  }];
+}
+
 /** The faults list by list; the bookmarks' only where the contents have not the same. */
 function byList(es: readonly Entry[]): [number | null, Entry[]][] {
   const printed = new Set(es.filter((e) => e.on !== null).map((e) => e.key));
@@ -192,6 +209,7 @@ export function contentsApart({ was, now }: PdfLook): Finding[] {
     ...byList(numbers).map(([on, es]) => numbersApart(on, es, old, pairs)),
     ...byList(newFaults(before, after, PAGE)).map(([on, es]) => pagesApart(on, es, after.numbers)),
     ...byList(takenOut(was, now, old, own)).map(([on, es]) => goneFrom(on, es)),
+    ...leftBehind(was, now),
     ...byList([...newFaults(before, after, LINK), ...unlinked(old, own)]).map(([on, es]) => linksApart(on, es, (e) => due(after, e) ?? 0)),
     ...pairs.flatMap(([a, b]): Finding[] =>
       said.has(a) || said.has(b)

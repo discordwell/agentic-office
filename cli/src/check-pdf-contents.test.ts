@@ -88,3 +88,13 @@ it("says nothing of bookmarks that went with their pages, and names one gone who
   expect(await said(bookmarked(drawnPdf(pages.slice(0, 2)), OLD.slice(0, 2)), was)).toEqual([]);
   expect(await said(bookmarked(drawnPdf(pages), OLD.slice(0, 3)), was)).toEqual(['- the file: the bookmark "4. The keys" is gone.']);
 });
+
+it("names bookmarks left behind by a page that was taken out", async () => {
+  const pages = OLD.map((h) => [words(72, 60, h, "B 16"), words(72, 90, `All that is said of ${h.slice(3).toLowerCase()} stands here.`)]);
+  const was = bookmarked(drawnPdf(pages), OLD);
+  expect(await said(bookmarked(drawnPdf(pages.slice(0, 3)), OLD), was)).toEqual([
+    '- the bookmarks: "4. The keys" opens no page any more, as its page is not in the file. Take it out (PyMuPDF: `doc.set_toc([t for t in doc.get_toc(False) if t[2] > 0])`).',
+  ]);
+  expect(await said(bookmarked(drawnPdf(pages.slice(0, 2)), OLD), was)).toEqual([expect.stringMatching(/^- the bookmarks: "3\. The hoist" and "4\. The keys" open no page any more, as their pages are not in the file\. Take them out /u)]);
+  expect(await said(bookmarked(drawnPdf(pages.slice(0, 3)), OLD), bookmarked(drawnPdf(pages.slice(0, 3)), OLD))).toEqual([]);
+});
