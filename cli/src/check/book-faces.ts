@@ -111,12 +111,13 @@ export function strayFaces({ was, now }: BookLook): Finding[] {
   const whole = first.beside === "" || (wants === most && [...sheets].every((name) => name === wants || name === ""));
   const where = first.had === null ? `where ${whole ? "the workbook" : "the rest of the sheet"} is in ${wants}` : `where the sheet was in ${wants} before the change`;
   const { size } = first;
+  const [have, show, them] = first.cells.length + others === 1 ? ["has", "shows", "it"] : ["have", "show", "them"];
   const [too, set] = size === null || size === 0 ? ["", ""] : [`, and size ${size} where a font has none,`, ` f.sz = f.sz or ${size};`];
   return [{
     key: face === "put" ? "stray faces" : "faces in a preview",
     at: `${cellsOn(first.sheet.name, first.cells.map((c) => c.at))}${more}`,
-    seen: face === "put" ? `show in ${FACE}, a serif, ${where}: LibreOffice saves it so where a script set a font and named no typeface` : `have a font with no typeface named, and LibreOffice shows them in a serif ${where}`,
-    fix: `Set ${wants} on them${too} and leave the rest of each font as it is (openpyxl: f = copy(cell.font); f.name = "${wants}";${set} cell.font = f), and name it in each font you set`,
+    seen: face === "put" ? `${show} in ${FACE}, a serif, ${where}: LibreOffice saves it so where a script set a font and named no typeface` : `${have} a font with no typeface named, and LibreOffice shows ${them} in a serif ${where}`,
+    fix: `Set ${wants} on ${them}${too} and leave the rest of each font as it is (openpyxl: f = copy(cell.font); f.name = "${wants}";${set} cell.font = f), and name it in each font you set`,
     rank: face === "put" ? 2 : 3,
   }];
 }
