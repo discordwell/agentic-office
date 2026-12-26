@@ -97,7 +97,7 @@ const python = (left: readonly Left[], main: PartName): string => {
   return `python-docx: ${calls.length === 0 ? "open the file and save it" : `${calls.join(", ")}, then save`}`;
 };
 
-function partsLeft(was: WordRead, now: WordRead, had: Holding, has: Holding, lost: readonly Thing[]): Told[] {
+function partsLeft(was: WordRead, now: WordRead, had: Holding, has: Holding, lost: readonly Thing[], heads: ReadonlySet<string>): Told[] {
   const left = unused(now.doc);
   if (left.length === 0) return [];
   const signs = (doc: OpenDocument): Set<string> => {
@@ -108,7 +108,7 @@ function partsLeft(was: WordRead, now: WordRead, had: Holding, has: Holding, los
   const fewer = drawn(has) < drawn(had);
   const shown = left.filter(({ part, held }) => {
     const sign = signOf(now.doc, part, held);
-    return sign !== "words " && before.has(sign) && !still.has(sign) && (held === "margin" || fewer);
+    return sign !== "words " && before.has(sign) && !still.has(sign) && (held === "margin" ? !heads.has(wordsOf(now.doc, part)) : fewer);
   });
   if (shown.length === 0) return [];
   const of = (held: Held): Left[] => shown.filter((l) => l.held === held);
@@ -193,10 +193,10 @@ const outOfComments = (left: readonly Note[]): string =>
 const outOfNotes = (kind: Kind) => (left: readonly Note[]): string =>
   `\`p = next(r.target_part for r in doc.part.rels.values() if r.reltype.endswith("/${kind}s"))\`, \`x = parse_xml(p.blob)\`, \`for n in [n for n in x if n.get(qn("w:id")) in (${left.map((n) => `"${n.id}"`).join(", ")}${left.length === 1 ? "," : ""})]: x.remove(n)\`, \`p._blob = etree.tostring(x)\``;
 
-/** `had` and `has`: what each of the two files holds; `lost`: what is gone where all round it stands. */
-export function leftInWord(was: WordRead, now: WordRead, had: Holding, has: Holding, lost: readonly Thing[]): { readonly findings: Finding[]; readonly told: ReadonlySet<Thing> } {
+/** `had` and `has`: what each of the two files holds; `lost`: what is gone where all round it stands; `heads`: the words of headers and footers whose section is told of. */
+export function leftInWord(was: WordRead, now: WordRead, had: Holding, has: Holding, lost: readonly Thing[], heads: ReadonlySet<string>): { readonly findings: Finding[]; readonly told: ReadonlySet<Thing> } {
   const all = [
-    ...partsLeft(was, now, had, has, lost),
+    ...partsLeft(was, now, had, has, lost, heads),
     ...notesSaid("comment", notesLeft(commentsOf(was), commentsOf(now)), lost, outOfComments),
     ...(["footnote", "endnote"] as const).flatMap((kind) => notesSaid(kind, notesLeft(notesOf(was, kind), notesOf(now, kind)), lost, outOfNotes(kind))),
   ];

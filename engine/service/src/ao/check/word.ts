@@ -9,6 +9,8 @@ import { plainHeads } from "./word-plain-heads.ts";
 import { straightSigns } from "./word-straight-signs.ts";
 import { apartFindings } from "./word-cells-apart.ts";
 import { copiedSections } from "./word-copied-sections.ts";
+import { emptiedSections } from "./word-empty-pages.ts";
+import { endedSections, NONE_ENDED } from "./word-ended-sections.ts";
 import { listOrder } from "./word-list-order.ts";
 import { filledMarks } from "./word-filled-marks.ts";
 import { strayedFindings } from "./word-merged-rows.ts";
@@ -84,9 +86,14 @@ export function wordChange(old: OpenDocument, doc: OpenDocument, joined = false,
   const pairs = pairedParas(was, now);
   const [held, holds] = [wordHolding(was, null), wordHolding(now, { was, pairs })];
   const lost = goneFrom(withoutFilled(held, holds), holds);
-  const left = joined ? { findings: [], told: new Set<Thing>() } : leftInWord(was, now, held, holds, lost);
   // One of several documents gives the joined one its look.
   const rebuilt = joined ? [] : rebuiltFindings(was, now, pairs);
+  const ended = joined || rebuilt.length > 0 ? NONE_ENDED : endedSections(was, now, pairs);
+  const left = joined ? { findings: [], told: new Set<Thing>() } : leftInWord(was, now, held, holds, lost, ended.heads);
+  const lostOf = (kind: Thing["kind"]): number => lost.filter((t) => t.kind === kind).length;
+  /** What the line on a section's end says already. */
+  const isEnded = (t: Thing): boolean =>
+    t.kind === "landscape section" ? ended.upright === lostOf(t.kind) : t.kind === "text columns" ? ended.single === lostOf(t.kind) : (t.kind === "header" || t.kind === "footer") && ended.heads.has(t.words);
   const blank = names !== undefined && toFillIn(names.now) && !toFillIn(names.was);
   // A draft that is finished is meant to be without its review, where none of that is left in it.
   const finished = names !== undefined && leavesDraft(names) && !holds.things.some((t) => OF_THE_REVIEW.has(t.kind));
@@ -94,7 +101,7 @@ export function wordChange(old: OpenDocument, doc: OpenDocument, joined = false,
   const looks = anotherOne(was, now, pairs) ? [] : [...lookFindings(was, now, pairs, rebuilt.length > 0), ...(rebuilt.length > 0 ? [] : [...plainHeads(was, now, pairs), ...handHeads(was, now, pairs)])];
   // A press release made from a speech has no "Speech, page 1" at its foot.
   const isOther = !sameFile(was, now, pairs);
-  const isLoss = (t: Thing): boolean => !left.told.has(t) && !(reviewed && OF_THE_REVIEW.has(t.kind)) && !(isOther && (t.kind === "header" || t.kind === "footer"));
+  const isLoss = (t: Thing): boolean => !left.told.has(t) && !isEnded(t) && !(reviewed && OF_THE_REVIEW.has(t.kind)) && !(isOther && (t.kind === "header" || t.kind === "footer"));
   return [
     ...stops(old, doc),
     ...unendedFindings(was, now),
@@ -113,6 +120,8 @@ export function wordChange(old: OpenDocument, doc: OpenDocument, joined = false,
     ...strayedFindings(was, now, pairs),
     ...typedFields(was, now),
     ...(joined ? [] : copiedSections(was, now)),
+    ...ended.findings,
+    ...(joined ? [] : emptiedSections(was, now)),
     ...filledMarks(was, now, pairs),
     ...(joined ? [] : listOrder(was, now)),
     ...(joined ? [] : partedFrames(was, now, pairs)),

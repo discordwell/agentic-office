@@ -2,9 +2,9 @@
 // break, or empty lines and a paragraph that begins on a new page. They are empty in whatever face the file is set, also
 // where its pages cannot be drawn here. What a section that begins on a new page does after a page break is not told.
 import type { OpenDocument } from "@agentic-office/contracts";
-import type { Piece, ViewBlock } from "../../core/index.ts";
-import { cut } from "./things.ts";
-import { wordRead } from "./word-read.ts";
+import { sectionProps, setupOf, type Piece, type ViewBlock } from "../../core/index.ts";
+import { cut, type Finding } from "./things.ts";
+import { wordRead, type WordRead } from "./word-read.ts";
 
 export interface EmptyPage {
   /** The words of the paragraph after it. */
@@ -47,4 +47,51 @@ export function emptyBetween(doc: OpenDocument): EmptyPage[] {
       }
     }
   return found;
+}
+
+/** A section with nothing in it that makes a page all the same. */
+interface EmptySection {
+  readonly after: string;
+  /** The words after it; null for the file's last section. */
+  readonly before: string | null;
+  readonly lies: boolean;
+}
+
+function emptySections(read: WordRead): EmptySection[] {
+  const body = read.view.wdoc.stories.find((s) => s.scope === "body")?.named;
+  if (body === undefined) return [];
+  const setups = sectionProps(body).map((at) => setupOf(body, at));
+  const found: (Omit<EmptySection, "before"> & { before: string | null })[] = [];
+  let [k, holds, last] = [0, false, ""];
+  const end = (): void => {
+    const [own, next] = [setups[k], setups[k + 1]];
+    if (k > 0 && !holds && last !== "" && own?.start === "nextPage" && (next === undefined || next.start === "nextPage")) found.push({ after: last, before: null, lies: own.width > own.height });
+    k++;
+    holds = false;
+  };
+  for (const b of read.view.stories.find((s) => s.scope === "body")?.blocks ?? []) {
+    const marks = marksOf(b);
+    if (marks.includes("words")) {
+      const words = b.body.k === "text" ? cut(b.body.text) : "";
+      if (words !== "") for (const f of found) f.before ??= words;
+      if (words !== "") last = words;
+      holds = true;
+    }
+    if (marks.includes("end of section")) end();
+  }
+  end();
+  return found;
+}
+
+/** The pages with nothing on them since what a section held was taken out and its break was left. */
+export function emptiedSections(was: WordRead, now: WordRead): Finding[] {
+  const [had, has] = [emptySections(was), emptySections(now)];
+  if (has.length <= had.length) return [];
+  return has.filter((s) => !had.some((h) => h.after === s.after || (h.before !== null && h.before === s.before))).map((s) => ({
+    key: `emptied section ${s.after}`,
+    at: "the text",
+    seen: `an empty${s.lies ? " landscape" : ""} page ${s.before === null ? `ends the file, after "${s.after}"` : `stands between "${s.after}" and "${s.before}"`}: the section that made it holds nothing any more, and its break is there still`,
+    fix: s.before === null ? "Take the section out: put the w:sectPr of the section before it in place of the last one in w:body, and take out the paragraph that held it" : "Take out the paragraph whose w:pPr holds the w:sectPr of the empty section",
+    rank: 1,
+  }));
 }

@@ -43,7 +43,7 @@ function wornIn(read: WordRead): Worn[] {
 }
 
 /** Each paragraph's section, from 0. */
-function sectionsOf({ paras }: WordRead): Map<TextPara, number> {
+export function sectionsOf({ paras }: WordRead): Map<TextPara, number> {
   let at = 0;
   return new Map(paras.map((p) => [p, p.para.sect >= 0 ? at++ : at] as const));
 }
