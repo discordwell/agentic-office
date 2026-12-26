@@ -1,5 +1,5 @@
 // A paragraph's words, each with the look it shows in, so that two versions of a paragraph can be laid side by side.
-import { fieldName, type FontRef, type Piece, type RunProps } from "../../core/index.ts";
+import { effectiveProps, fieldName, styledProps, type FontRef, type Piece, type RunProps, type StyleSheet } from "../../core/index.ts";
 import type { TextPara } from "./word-read.ts";
 
 export interface Look {
@@ -35,6 +35,12 @@ export const lookOf = (p: RunProps): Look => ({
   highlight: p.highlight === undefined || p.highlight === "none" ? "" : p.highlight,
   raised: false,
 });
+export const typeOf = (l: Look): string => `${l.font === "" ? "the default font" : l.font} ${l.size}`;
+/** How a paragraph style shows its words. */
+export const styleLook = (sheet: StyleSheet, id: string | null): Look => {
+  const style = id ?? sheet.defaultParagraph;
+  return lookOf(effectiveProps(sheet, style, null, styledProps(sheet, style, null)));
+};
 /** What a typist raises, and nobody misses: the letters after a day's number, a mark of a trade name. */
 const TYPED_RAISED = /^(?:st|nd|rd|th|er|re|e|o|a|tm|sm|r|c|®|©|™)$/iu;
 const isRaised = (text: string, p: RunProps): boolean =>

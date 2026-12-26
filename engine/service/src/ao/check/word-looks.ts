@@ -1,12 +1,13 @@
 // Looks a change to a Word file lost or brought in without a word: a paragraph written anew whose bold words are bold
 // no more, or are all bold; new words in another typeface or size than those beside them; a style changed under
 // paragraphs nobody touched; a heading or a list item that is plain text now.
-import { effectiveProps, headingLevel, paragraphStyleName, styledProps, type StyleSheet } from "../../core/index.ts";
+import { headingLevel, paragraphStyleName, type StyleSheet } from "../../core/index.ts";
 import { isAside } from "./asides.ts";
 import { cut, listed, type Finding } from "./things.ts";
+import { lostWhole } from "./word-lost-whole.ts";
 import { breaks, type TextPara, type ParaPairs, type WordRead } from "./word-read.ts";
 import { passedOver, restyled, styledAnew } from "./word-whole.ts";
-import { keptWords, lookOf, wordsOf, type Look, type Word } from "./word-words.ts";
+import { keptWords, styleLook, typeOf, wordsOf, type Look, type Word } from "./word-words.ts";
 
 /** Paragraphs longer than this are not laid side by side word by word. */
 const MOST_WORDS = 1500;
@@ -25,12 +26,11 @@ const MARKS = {
 type Mark = keyof typeof MARKS;
 
 const has = (look: Look, m: Mark): boolean => look[m] !== false && look[m] !== "";
-const typeOf = (l: Look): string => `${l.font === "" ? "the default font" : l.font} ${l.size}`;
 const more = (n: number): string => (n > NAMED ? ` and ${n - NAMED} more` : "");
 const quotes = (ps: readonly { readonly said: string }[], most = 40): string =>
   `${ps.slice(0, NAMED).map((p) => `"${cut(p.said, most)}"`).join(", ")}${more(ps.length)}`;
 
-interface Side {
+export interface Side {
   readonly from: TextPara;
   readonly to: TextPara;
   readonly was: readonly Word[];
@@ -156,11 +156,6 @@ function setApart(p: TextPara, text: readonly Word[]): boolean {
   );
 }
 
-const styleLook = (sheet: StyleSheet, id: string | null): Look => {
-  const style = id ?? sheet.defaultParagraph;
-  return lookOf(effectiveProps(sheet, style, null, styledProps(sheet, style, null)));
-};
-
 /** Whether a paragraph shows as its style does, one that stood on empty lines alone before: a subtitle left open and filled in now. */
 function filledIn(p: TextPara, is: string, was: WordRead, now: WordRead): boolean {
   const id = p.para.styleId;
@@ -221,7 +216,7 @@ function strangeParas(was: WordRead, now: WordRead, pairs: ParaPairs): Finding[]
  * Paragraphs that stood and got other words, all of them in a typeface or size that no other one of their kind shows,
  * where most of those that nobody touched show the one it had: as a script leaves one whose words it sets as a whole.
  */
-function strangeAnew(was: WordRead, all: readonly Side[], same: readonly Side[]): Finding[] {
+function strangeAnew(was: WordRead, all: readonly Side[], same: readonly Side[]): { readonly findings: readonly Finding[]; readonly told: ReadonlySet<TextPara> } {
   const known = Map.groupBy([...was.paras, ...same.map((s) => s.to)], role);
   const odd = all.flatMap((s) => {
     const [had, is, words] = [typeface(s.was), typeface(s.now), s.to.words];
@@ -229,9 +224,9 @@ function strangeAnew(was: WordRead, all: readonly Side[], same: readonly Side[])
     const others = same.filter((x) => role(x.to) === role(s.to));
     const still = others.filter((x) => typeface(x.now) === had).length;
     const isKnown = (known.get(role(s.to)) ?? []).some((p) => wordsOf(p).some((w) => typeOf(w.look) === is));
-    return isKnown || still * 2 <= others.length ? [] : [{ said: s.to.said, cell: s.to.cell, words, is, had }];
+    return isKnown || still * 2 <= others.length ? [] : [{ to: s.to, said: s.to.said, cell: s.to.cell, words, is, had }];
   });
-  return [...Map.groupBy(odd, (o) => `${o.is}|${o.had}|${o.cell}`).values()].flatMap((os): Finding[] => {
+  const findings = [...Map.groupBy(odd, (o) => `${o.is}|${o.had}|${o.cell}`).values()].flatMap((os): Finding[] => {
     const [o] = os;
     if (o === undefined) return [];
     const [one, what] = [os.length === 1, o.cell ? "table cell" : "paragraph"];
@@ -245,6 +240,7 @@ function strangeAnew(was: WordRead, all: readonly Side[], same: readonly Side[])
       },
     ];
   });
+  return { findings, told: new Set(odd.map((o) => o.to)) };
 }
 
 /** Rows that stood in a table, all alike in a column, from which a new one's cell there has their look to take. */
@@ -387,6 +383,7 @@ export function lookFindings(was: WordRead, now: WordRead, pairs: ParaPairs, who
   const same = all.filter((s) => s.from.words === s.to.words && s.from.para.styleId === s.to.para.styleId);
   const own = [...plainNow(now, pairs), ...lostMarks(all)];
   if (whole) return own;
-  const typefaces = styledAnew(was, now, pairs) ? [] : [...strangeParas(was, now, pairs), ...strangeAnew(was, all, same), ...strangeRows(was, now), ...changedStyles(was, now, same, pairs)];
+  const anew = strangeAnew(was, all, same);
+  const typefaces = styledAnew(was, now, pairs) ? [] : [...strangeParas(was, now, pairs), ...anew.findings, ...lostWhole(was, now, all, anew.told), ...strangeRows(was, now), ...changedStyles(was, now, same, pairs)];
   return [...own, ...strangeWords(all), ...typefaces, ...passedOver(same)];
 }
