@@ -18,6 +18,7 @@ import { rebuiltFindings } from "./deck-rebuilt.ts";
 import { bodyWords, deckHolding, every, seatOf, slideLines, slideName, slideWords, type DeckRead } from "./deck-things.ts";
 import { leadsNowhere, type Homes } from "./leads-nowhere.ts";
 import { leftEnds } from "./deck-left-ends.ts";
+import { offMark } from "./deck-off-mark.ts";
 import { ungluedFindings } from "./deck-unglued.ts";
 import { datedBehind } from "./properties-dated.ts";
 import { propertiesRenamed } from "./properties-renamed.ts";
@@ -171,7 +172,7 @@ export function deckChange(was: DeckRead, now: DeckRead, joined = false): Findin
   });
   const dropped = droppedInMerging(was.deck, now.deck, pairs);
   const texts = inBoth(now.deck, (s) => before.get(s)).filter((t) => !wasLabel(was.doc, now.doc, t));
-  return [...opensIn(was, now), ...goneSaid([...gone, ...dropped], joined), ...(joined ? [] : rebuiltFindings(was, now, pairs)), ...(joined ? [] : [propertiesRenamed, versionBehind, datedBehind].flatMap((find) => find(now.doc, was.deck.slides.flatMap(slideLines), now.deck.slides.flatMap(slideLines), "deck"))), ...chartFindings(was.doc, now.doc), ...looseEnds(now, (s) => before.get(s)), ...ungluedFindings(was.deck, now.deck, (s) => before.get(s)), ...leftEnds(now.deck, (s) => before.get(s)), ...besideFindings(now.deck, (s) => before.get(s)), ...lostLooks(was.deck, now.deck, texts), ...newLooks(now.deck, texts, (s) => before.get(s)), ...lostStress(was.deck, now.deck, texts), ...lostLevels(was.deck, now.deck, texts), ...deckFonts(was, now)];
+  return [...opensIn(was, now), ...goneSaid([...gone, ...dropped], joined), ...(joined ? [] : rebuiltFindings(was, now, pairs)), ...(joined ? [] : [propertiesRenamed, versionBehind, datedBehind].flatMap((find) => find(now.doc, was.deck.slides.flatMap(slideLines), now.deck.slides.flatMap(slideLines), "deck"))), ...chartFindings(was.doc, now.doc), ...looseEnds(now, (s) => before.get(s)), ...ungluedFindings(was.deck, now.deck, (s) => before.get(s)), ...leftEnds(now.deck, (s) => before.get(s)), ...offMark(was.deck, now.deck, (s) => before.get(s)), ...besideFindings(now.deck, (s) => before.get(s)), ...lostLooks(was.deck, now.deck, texts), ...newLooks(now.deck, texts, (s) => before.get(s)), ...lostStress(was.deck, now.deck, texts), ...lostLevels(was.deck, now.deck, texts), ...deckFonts(was, now)];
 }
 
 export const deckAlone = (now: DeckRead): Finding[] => [...opensIn(null, now), ...looseEnds(now, () => undefined), ...ungluedFindings(null, now.deck, () => undefined), ...leftEnds(now.deck, () => undefined), ...deckFonts(null, now)];
