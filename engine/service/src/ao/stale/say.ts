@@ -17,6 +17,8 @@ import { resultsLost, wrongSumsIn, type Wrong } from "./printed-sums.ts";
 import { unkeptIn, type Unkept } from "./kept-relation.ts";
 import { unmadeIn, type Unmade } from "./products.ts";
 import { guidanceLeft, openIn, promptsLeft, standInsIn, toFillIn, type PromptLeft, type StandIn } from "./stand-ins.ts";
+import { unsaidIn, type Unsaid } from "./own-words.ts";
+import { undaysIn } from "./plans.ts";
 import { untimedIn, type Untimed } from "./slots.ts";
 import { atCell, labelIn, underTotals, unsummedIn, type Under, type Unsummed } from "./sums.ts";
 
@@ -171,16 +173,17 @@ function unsharedUntrue({ rows: [first, last], column, adds, now, places }: Unsh
 /** Parts of a programme that one line names. */
 const PARTS = 3;
 
-function untimedUntrue({ kind, column, parts }: Untimed): Untrue {
+function untimedUntrue({ kind, isDays, column, parts }: Untimed): Untrue {
   const [first] = parts;
   const at = first === undefined ? "" : where({ place: first.place, at: 0, text: "" }, column);
   const named = (name: string): string => (name === "" ? "the part" : `"${snippet(name, 0, 0)}"`);
+  const when = isDays ? "on" : "at";
   const more = parts.length > PARTS ? [`${parts.length - PARTS} more`] : [];
   const each = (of: (p: Untimed["parts"][number]) => string): string => [...parts.slice(0, PARTS).map(of), ...more].join("; ");
   const [seen, fix] = {
-    long: [`${each((p) => `${named(p.name)} runs from ${p.begins} to ${p.ends} and is said to take ${p.lasts}`)}, where the times of each part made its length before`, "Put right the times or the length, whichever is wrong"],
-    over: [`${each((p) => `${named(p.name)} begins at ${p.begins}, before ${named(p.before)} above it ends at ${p.until}`)}, where each part began as the one above it ended`, "Move one of them and what follows it, or, if two are to run at once, say so in your reply"],
-    free: [`${each((p) => `${named(p.name)} begins at ${p.begins}, and ${named(p.before)} above it ends at ${p.until}`)}, where each part began as the one above it ended: the time between is nobody's now`, "Give it to one of them or move what follows, or, if it is to stay free, say so in your reply"],
+    long: [`${each((p) => `${named(p.name)} runs from ${p.begins} to ${p.ends} and is said to take ${p.lasts}`)}, where ${isDays ? "the days of each stage" : "the times of each part"} made its length before`, `Put right the ${isDays ? "days" : "times"} or the length, whichever is wrong`],
+    over: [`${each((p) => `${named(p.name)} begins ${when} ${p.begins}, before ${named(p.before)} above it ends ${when} ${p.until}`)}, where each ${isDays ? "stage" : "part"} began as the one above it ended`, "Move one of them and what follows it, or, if two are to run at once, say so in your reply"],
+    free: [`${each((p) => `${named(p.name)} begins ${when} ${p.begins}, and ${named(p.before)} above it ends ${when} ${p.until}`)}, where each ${isDays ? "stage" : "part"} began as the one above it ended: the time between is nobody's now`, "Give it to one of them or move what follows, or, if it is to stay free, say so in your reply"],
   }[kind] as [string, string];
   return { key: `${kind === "free" ? "gap" : kind === "over" ? "clash" : "slots"} ${first?.place.id ?? ""}`, at, seen, fix, rank: 1, line: `${at}: ${seen}. ${fix}.` };
 }
@@ -201,10 +204,17 @@ function unkeptUntrue(unkept: Unkept): Untrue {
   return { key: keyOf(unkept), at, seen, fix, rank: 1, line: `${capital(at)}: ${seen}. ${fix}.`, figures };
 }
 
-function madeUntrue({ place, at: from, column, shows, was, now, makes }: Unmade): Untrue {
+/** An amount that a sentence works out is said of a file alone too: the sentence holds all three. */
+function madeUntrue({ place, at: from, column, shows, was, now, makes, figures }: Unmade): Untrue {
   const at = where({ place, at: from, text: shows }, column);
   const seen = was === now ? `was ${was}, which makes ${makes}` : `was ${was}, and ${now} makes ${makes}`;
-  return { key: `made ${place.id} ${column ?? from}`, at, seen: `"${shows}" ${seen}`, fix: GIVEN, rank: 1, line: `"${shows}" in ${at} ${seen}. ${GIVEN}.` };
+  return { key: `made ${place.id} ${column ?? from}`, at, seen: `"${shows}" ${seen}`, fix: GIVEN, rank: 1, line: `"${shows}" in ${at} ${seen}. ${GIVEN}.`, ...(place.cells === undefined && place.label === undefined ? { agree: GIVEN, figures } : {}) };
+}
+
+function unsaidUntrue({ place, at: from, shows, was, now, figures }: Unsaid): Untrue {
+  const at = where({ place, at: from, text: shows });
+  const seen = `was ${was}, and ${now}`;
+  return { key: `said ${place.id} ${from}`, at, seen: `"${shows}" ${seen}`, fix: GIVEN, rank: 1, line: `"${shows}" in ${at} ${seen}. ${GIVEN}.`, figures };
 }
 
 /** Amounts that others no longer make, and what each row of a table kept: one row by its own figures, several as one. */
@@ -461,11 +471,12 @@ export function untrueIn(
     ...wrongWritten(before, after),
     ...unanswered(before, after),
     ...madeAnew([...unmadeIn(before, after), ...(rows.before === before ? [] : unmadeIn(rows.before, rows.after))], unkeptIn(rows.before, rows.after)),
+    ...unsaidIn(before, after).map(unsaidUntrue),
     ...unsummedIn(rows.before, rows.after).map(sumUntrue),
     ...underTotals(rows.before, rows.after).map(underUntrue),
     ...unleftIn(rows.before, rows.after).map(leftUntrue),
     ...unsharedIn(rows.before, rows.after, changes).map(unsharedUntrue),
-    ...untimedIn(rows.before, rows.after).map(untimedUntrue),
+    ...[...untimedIn(rows.before, rows.after), ...undaysIn(rows.before, rows.after)].map(untimedUntrue),
     ...undrawnIn(before, after).map(undrawnUntrue),
     ...together(standing).map(standingUntrue),
     ...astrayUntrue([

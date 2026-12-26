@@ -14,6 +14,8 @@ export interface Unmade {
   readonly was: string;
   readonly now: string;
   readonly makes: string;
+  /** The amount with those of its two figures that are others now. */
+  readonly figures: readonly string[];
 }
 
 /** Half a cent, and what a sum in binary is off by. */
@@ -39,7 +41,7 @@ type Three = readonly [a: FigureIn, b: FigureIn, c: FigureIn];
 const unmade = (place: Place, at: number, column: number | null, [a, b, c]: Three, [x, y, z]: Three, by: () => string): Unmade[] =>
   makes(x, y, z)
     ? []
-    : [{ place, at, column, shows: z.text, was: words(a, b), now: words(x, y), makes: digitsLike(String(Math.round(made(x, y) * 100) / 100), z.text, by()) }];
+    : [{ place, at, column, shows: z.text, was: words(a, b), now: words(x, y), makes: digitsLike(String(Math.round(made(x, y) * 100) / 100), z.text, by()), figures: [z, ...(x.n === a.n ? [] : [x]), ...(y.n === b.n ? [] : [y])].map((f) => f.text) }];
 
 /** The one figure of a cell that gives nothing else but a word of what it counts. */
 export function figureOf(cell: string | undefined): FigureIn | null {

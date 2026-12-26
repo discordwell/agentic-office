@@ -69,6 +69,29 @@ it("reads lengths in plain hours, and a table that goes over two days", async ()
   expect(await said(days(0, 1, 3, 4, 5), days(0, 1, 2, 3, 4, 5))).toEqual([]);
 });
 
+it("names a stage of a plan that begins before the one above it ends", async () => {
+  const plan = (cells: Readonly<Record<number, readonly [from: string, to: string]>>): string =>
+    day(table([["Stage", "From", "To"], ...[["Dredging", "1 March 2027", "12 March 2027"], ["Piles", "15 March 2027", "9 April 2027"], ["Deck", "12 April 2027", "30 April 2027"], ["Paint", "3 May 2027", "7 May 2027"]].map((r, k) => [r[0] ?? "", ...(cells[k] ?? r.slice(1))])]));
+  const was = plan({});
+  expect(await said(plan({ 1: ["15 March 2027", "16 April 2027"] }), was)).toEqual([
+    `- a table's row ("Deck | 12 April 2027 | 30 April 2027"): "Deck" begins on 12 April 2027, before "Piles" above it ends on 16 April 2027, where each stage began as the one above it ended. Move one of them and what follows it, or, if two are to run at once, say so in your reply.`,
+  ]);
+  expect(await said(plan({ 1: ["15 March 2027", "2 April 2027"] }), was)).toEqual([expect.stringContaining(`"Deck" begins on 12 April 2027, and "Piles" above it ends on 2 April 2027, where`)]);
+  expect(await said(plan({ 1: ["15 March 2027", "16 April 2027"], 2: ["19 April 2027", "7 May 2027"], 3: ["10 May 2027", "14 May 2027"] }), was)).toEqual([]);
+  // Two stages ran at once before.
+  const both = plan({ 3: ["19 April 2027", "7 May 2027"] });
+  expect(await said(plan({ 1: ["15 March 2027", "16 April 2027"], 3: ["19 April 2027", "7 May 2027"] }), both)).toEqual([]);
+});
+
+it("names a stage whose days are not as many as it says, in days written in digits", async () => {
+  const plan = (end: string, days = "20"): string =>
+    day(table([["Stage", "From", "To", "Working days"], ["Dredging", "01/03/2027", "12/03/2027", "10"], ["Piles", "15/03/2027", end, days], ["Deck", "19/04/2027", "07/05/2027", "15"], ["Paint", "10/05/2027", "14/05/2027", "5"]]));
+  expect(await said(plan("16/04/2027"), plan("09/04/2027"))).toEqual([
+    expect.stringContaining(`"Piles" runs from 15/03/2027 to 16/04/2027 and is said to take 20 working days, where the days of each stage made its length before. Put right the days or the length, whichever is wrong.`),
+  ]);
+  expect(await said(plan("16/04/2027", "25"), plan("09/04/2027"))).toEqual([]);
+});
+
 it("takes no dates for times, and no table that was turned into another", async () => {
   const dates = (end: string): string => day(table([["When", "What"], ["01.03–05.03", "Dredge"], [`05.03–${end}`, "Piles"], ["10.03–12.03", "Deck"], ["12.03–12.04", "Paint"]]));
   expect(await said(dates("08.03"), dates("10.03"))).toEqual([]);

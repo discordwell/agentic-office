@@ -30,6 +30,8 @@ interface Form {
 export interface Untimed {
   /** What is wrong: a length that is not the one its times have, two parts at once, or time that is no part's. */
   readonly kind: "long" | "over" | "free";
+  /** Whether its parts begin on days and not at times. */
+  readonly isDays: boolean;
   readonly column: number;
   readonly parts: readonly { readonly place: Place; readonly name: string; readonly begins: string; readonly ends: string; readonly lasts: string; readonly before: string; readonly until: string }[];
 }
@@ -121,7 +123,7 @@ interface Programme {
   readonly isLong: boolean;
   readonly isJoined: boolean;
   /** Whether it goes over several days, each of which begins anew. */
-  readonly isDays: boolean;
+  readonly hasDays: boolean;
 }
 
 /** How a table or list says the times of its parts, where they fit each other: by their lengths, and one after the other. */
@@ -134,11 +136,11 @@ function formOf(rows: readonly Place[]): Programme | null {
   const end = ranged >= LENGTHS ? begin : (columns.find((k) => k > begin && having(k) >= LENGTHS) ?? null);
   const read = (form: Form): (Part | null)[] => rows.map((r) => partOf(r, form));
   /** Whether each part begins as the one above it ends, but for those that begin a day. */
-  const joins = (form: Form): { readonly isJoined: boolean; readonly isDays: boolean } => {
+  const joins = (form: Form): { readonly isJoined: boolean; readonly hasDays: boolean } => {
     const pairs = pairsOf(read(form));
     const days = pairs.filter((p) => p.by !== 0);
     const joints = pairs.length - days.length;
-    return { isJoined: joints >= JOINTS && days.length * 2 <= joints && days.every((p) => isBack(p.a, p.b)), isDays: days.length > 0 };
+    return { isJoined: joints >= JOINTS && days.length * 2 <= joints && days.every((p) => isBack(p.a, p.b)), hasDays: days.length > 0 };
   };
   const isLength = (form: Form): boolean => {
     const parts = read(form).flatMap((p) => (p === null || fits(p) === null ? [] : [p]));
@@ -182,21 +184,21 @@ export function untimedIn(before: readonly Place[], after: readonly Place[]): Un
     const shared = (o: (typeof olds)[number]): number => rows.filter((r) => o.ids.has(r.id)).length;
     const old = olds.toSorted((a, b) => shared(b) - shared(a))[0];
     if (old === undefined || shared(old) === 0 || rows.every((r) => old.texts.has(r.text)) && rows.length === old.rows.length) return [];
-    const { form, isLong, isJoined, isDays } = old;
+    const { form, isLong, isJoined, hasDays } = old;
     const read = rows.map((r) => partOf(r, form));
     const parts = read.flatMap((p) => p ?? []);
     const heads = (all: readonly Place[]): string => [form.begin, form.end, form.long].map((k) => (k === null || timesIn(all[0]?.cells?.[form.begin] ?? "") !== null ? "" : (all[0]?.cells?.[k] ?? ""))).join("|");
     if ((rows[0]?.cells?.length ?? 0) !== (old.rows[0]?.cells?.length ?? 0) || heads(rows) !== heads(old.rows)) return [];
     const told = (p: Part, last?: Part) => ({ place: p.place, name: p.name, begins: p.begins, ends: p.ends, lasts: p.lasts, before: last?.name ?? "", until: last?.ends ?? "" });
     const long = isLong ? parts.filter((p) => fits(p) === false) : [];
-    const pairs = isJoined ? pairsOf(read).filter((p) => !isDays || !isBack(p.a, p.b)) : [];
+    const pairs = isJoined ? pairsOf(read).filter((p) => !hasDays || !isBack(p.a, p.b)) : [];
     const [apart, over] = [pairs.filter((p) => p.by > 0 && p.by < HALF_DAY / 2), pairs.filter((p) => p.by >= HALF_DAY / 2)];
     // Where most parts stand apart now, and not beside one alone that was moved, it is another sort of table.
     const isOther = apart.length + over.length > Math.max(2, pairs.length / 2);
     return [
-      ...(long.length === 0 ? [] : [{ kind: "long" as const, column: form.begin, parts: long.map((p) => told(p)) }]),
-      ...(over.length === 0 || isOther ? [] : [{ kind: "over" as const, column: form.begin, parts: over.map(({ a, b }) => told(b, a)) }]),
-      ...(apart.length === 0 || isOther ? [] : [{ kind: "free" as const, column: form.begin, parts: apart.map(({ a, b }) => told(b, a)) }]),
+      ...(long.length === 0 ? [] : [{ kind: "long" as const, isDays: false, column: form.begin, parts: long.map((p) => told(p)) }]),
+      ...(over.length === 0 || isOther ? [] : [{ kind: "over" as const, isDays: false, column: form.begin, parts: over.map(({ a, b }) => told(b, a)) }]),
+      ...(apart.length === 0 || isOther ? [] : [{ kind: "free" as const, isDays: false, column: form.begin, parts: apart.map(({ a, b }) => told(b, a)) }]),
     ];
   });
 }
