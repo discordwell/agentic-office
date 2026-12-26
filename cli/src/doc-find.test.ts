@@ -101,6 +101,12 @@ describe("ao find on a Word file", () => {
     ]);
   });
 
+  it("finds words with an ampersand in each paragraph no page prints, one after the other", async () => {
+    const lines = ["Berths &amp; moorings", "Ropes &amp; chains"].map((t) => para(run(t))).join("");
+    const file = wordFileWithParts("Berths.docx", `${para(run("Tides are posted weekly."))}${SECTION}`, [PARTS[0]!, { id: "rIdB", file: "header2.xml", kind: "header", blocks: lines }]);
+    for (const words of ["Berths & moorings", "Ropes & chains"]) expect((await find(file, words))[1]).toBe(`- a header or footer no page prints (word/header2.xml): "${words}"`);
+  });
+
   it("says words the file does not hold are nowhere in it", async () => {
     const file = guide();
     expect((await runAo(["open", file], {})).exit).toBe(0);

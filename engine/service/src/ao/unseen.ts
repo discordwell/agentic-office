@@ -106,7 +106,7 @@ const PLUMBING =
   /\.rels$|\[Content_Types\]|\/(?:styles\w*|numbering|fontTable|webSettings|theme\/[^/]+)\.xml$/u;
 /** An element whose end ends a paragraph or a value; other tags stand inside one. */
 const ENDS = /<\/(?:\w+:)?(?:p|v|pt|si|lpwstr|title|subject|creator|keywords|description|category|lastModifiedBy)>/gu;
-const ENTITIES = /&(?:#x?[\da-f]+|\w+);/giu;
+const ENTITIES = /&(?:#x?[\da-f]+|\w+);/iu;
 const OWN = /\/(?:customXml|docProps)\/|\/people\.xml$/u;
 
 /** A part's words, a paragraph or value each; of a part of data, its attributes' values too. */
