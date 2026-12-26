@@ -70,7 +70,17 @@ const BOXES = /[\u25a0\ufffd]{2,}|\w[\u25a0\ufffd]|[\u25a0\ufffd]\w/u;
 const printsBoxes = (l: TextLine, faceOf: Faces): boolean =>
   BOXES.test(l.text) && BOXES.test(l.spans.map((s) => (/dingbats/iu.test(faceOf(s.font).name) ? s.text : s.text.replaceAll("\u25a0", " "))).join(""));
 
-/** The faults of the lines that are new on a page: past its edge, letters printed as boxes. */
+/** The fonts that a file need not hold, which programs that draw on a page take by themselves. */
+const STANDARD = /^(?:Helvetica|Times|Courier)(?:$|-)/u;
+/** PyMuPDF prints a dot, or in a box of text a question mark, for each sign that such a font has not: "·40" for "€40", "·at once·" in quotation marks. */
+const DOTS = /(?<=\s)\u00b7(?=[\p{Ll}\p{N}])|(?<=[\p{L}\p{N}])\u00b7(?=\s+\S)/u;
+const QUERIES = /(?<=^|\s)\?(?=[\p{L}\p{N}])|(?<=\p{L})\?(?=\p{Ll})/u;
+function lostSign(l: TextLine, faceOf: Faces): string | null {
+  const text = l.spans.map((s) => (STANDARD.test(faceOf(s.font).name) ? s.text : " ")).join("").replace(/\S*[/=@]\S*/gu, " ");
+  return DOTS.test(text) ? "\u00b7" : QUERIES.test(text) ? "?" : null;
+}
+
+/** The faults of the lines that are new on a page: past its edge, letters printed as boxes, signs lost to a dot. */
 function newLines(at: string, page: PageModel, old: PageModel | null, cutAt: boolean, faceOf: Faces): Finding[] {
   const had = new Set((old?.lines ?? []).map((l) => l.text));
   const lines = page.lines.filter(shown);
@@ -79,10 +89,12 @@ function newLines(at: string, page: PageModel, old: PageModel | null, cutAt: boo
   const wide = page.rotate % 180 === 0 ? right - left : page.boxes.crop[3] - page.boxes.crop[1];
   return fresh.flatMap((l): Finding[] => {
     const said = `"${cut(l.text)}"`;
+    const lost = lostSign(l, faceOf);
     const one = (key: string, seen: string, fix: string): Finding => ({ key: `${key} ${at} ${l.text}`, at, seen, fix, rank: 1 });
     return [
       ...(cutAt && l.dir === 0 && (l.rect.x1 > wide - EDGE || l.rect.x0 < EDGE) ? [one("past", `${said} is cut off at the page's ${l.rect.x1 > wide - EDGE ? "right" : "left"} edge`, "Set it narrower, smaller or on two lines")] : []),
       ...(printsBoxes(l, faceOf) ? [one("boxes", `${said} prints a box for each letter its font has not`, "Set it in a font that has these letters")] : []),
+      ...(lost === null ? [] : [one("lostsigns", `${said} prints "${lost}" for signs its font has not`, "Set it in a font that has them (PyMuPDF: `insert_htmlbox`, or `fontname` with a `fontfile`)")]),
     ];
   });
 }

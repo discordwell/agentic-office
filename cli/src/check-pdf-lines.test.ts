@@ -1,5 +1,5 @@
 // ao check on what a script draws on a PDF's page: lines that run through its own new words, or from a new note
-// through the page's, and a sum whose minus the font did not have.
+// through the page's, a sum whose minus the font did not have, and other signs that it did not have.
 import { deflateSync } from "node:zlib";
 import { afterEach, expect, it } from "vitest";
 import { runAo } from "./cli.ts";
@@ -64,4 +64,18 @@ it("goes once over a chart of many thousand marks drawn as one packed form", asy
   const { text } = await runAo(args, { PATH: "", AO_LIMIT_S: "45" });
   expect(text).toContain('new lines run through the new words "Oil the hinge of the long door"');
   expect(text).not.toContain("Not checked");
+});
+
+it("names signs that the font did not have, which PyMuPDF prints as a dot or a question mark", async () => {
+  // As insert_text and insert_textbox write "Zofia Łuczak paid €40 – “at once”" in the font they take by themselves.
+  expect(await findings(words(72, 400, "Zofia ·uczak paid ·40 · ·at once· today"))).toEqual([
+    expect.stringMatching(/^- page 1: "Zofia ·uczak paid ·40 .*" prints "·" for signs its font has not\. Set it in a font that has them \(PyMuPDF: `insert_htmlbox`, or `fontname` with a `fontfile`\)\.$/u),
+  ]);
+  expect(await findings(words(72, 400, "Zofia ?uczak paid ?40 ? ?at once? today"))).toEqual([
+    expect.stringMatching(/^- page 1: "Zofia \?uczak paid \?40 .*" prints "\?" for signs its font has not\. /u),
+  ]);
+});
+
+it("says nothing of dots and question marks that are meant", async () => {
+  for (const said of ["Oil · paint · rope", "· 40 litres of oil", "Is the long door shut? Ask at 4", "Which oil ? The thin one", "example.org/boats?oil=2", "2 kW·h a day"]) expect(await findings(words(72, 400, said)), said).toEqual([]);
 });
