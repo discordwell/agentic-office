@@ -1,7 +1,8 @@
 // A document joined from several is held against each of them: what any one of them lost in it is said under that one's
 // name, or none where it is the document itself that others were put into, and of all else only what none of them bears
 // out, as a fault that stood in one of them is no news.
-import type { Finding } from "@agentic-office/service/ao/check";
+import { crossedInJoin, type Finding } from "@agentic-office/service/ao/check";
+import { DEFAULT_LIMITS, openPackage } from "@agentic-office/service/core";
 import { AS_IT_CAME } from "./copy-of.ts";
 
 /** A document as it was, and what an answer calls it. */
@@ -39,4 +40,12 @@ export function together(olds: readonly Old[], each: readonly (readonly Finding[
     ...olds.flatMap(({ said }, k) => (found[k] ?? []).filter(isGone).map(said === AS_IT_CAME ? (f) => f : under(said))),
     ...first.filter((f) => !isGone(f) && others.every((keys) => keys.has(f.key))),
   ];
+}
+
+/** What of the Word files `olds` stands in the one they were joined into as another's. */
+export function crossedOf(olds: readonly Old[], bytes: Uint8Array): readonly Finding[] {
+  const opened = [bytes, ...olds.map((o) => o.bytes)].map((b) => openPackage(b, DEFAULT_LIMITS));
+  const [now, ...docs] = opened.flatMap((o) => (o.ok ? [o.doc] : []));
+  if (now === undefined || docs.length < olds.length) return [];
+  return crossedInJoin(docs.map((doc, k) => ({ doc, name: olds[k]?.said === AS_IT_CAME ? "this file" : (olds[k]?.said ?? "") })), now);
 }
