@@ -7,7 +7,7 @@ export interface Stretch {
   readonly text: string;
   readonly at: number;
   readonly n: number;
-  readonly of: "night" | "day" | "working day" | "week" | "month";
+  readonly of: "night" | "day" | "working day" | "week" | "month" | "year";
 }
 /** A day with the words that say it, as a count of days since 1970, and whether they give its year. */
 export interface Moment {
@@ -23,6 +23,7 @@ const UNITS: readonly (readonly [Stretch["of"], string])[] = [
   ["day", "days?|tagen?|jours?"],
   ["week", "weeks?|wochen?|semaines?"],
   ["month", "months?|monaten?|mois"],
+  ["year", "years?|jahren?|ans?|années?"],
 ];
 const WORDS = "one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty".split(" ");
 const STRETCH = new RegExp(`(?<![\\p{L}\\p{N}.,-])(?<n>\\d{1,3}|${WORDS.join("|")})[ -](?:${UNITS.map(([, w], k) => `(?<u${k}>${w})`).join("|")})(?![\\p{L}])`, "giu");
@@ -87,23 +88,23 @@ function monthsOf(from: number, to: number): number {
   return (b.getUTCFullYear() - a.getUTCFullYear()) * 12 + b.getUTCMonth() - a.getUTCMonth() + (a.getUTCDate() === b.getUTCDate() ? 0 : Number.NaN);
 }
 
-/** Years past which two days are no stretch that anybody counts in days. */
+/** Days past which nobody counts them one by one, or in weeks. */
 const FAR = 366 * 2;
 /** Whether it is as long from one day to another as a stretch says, in one of the ways people count. */
 export function isAsLong(from: number, to: number, { n, of }: Stretch): boolean {
   const by = to - from;
+  if (of === "month" || of === "year") return [to, to + 1].some((end) => by >= 0 && monthsOf(from, end) === n * (of === "year" ? 12 : 1));
   if (by < 0 || by > FAR) return false;
   if (of === "night") return by === n;
   if (of === "day") return by === n || by + 1 === n;
   if (of === "working day") return [workingDays(from, to), workingDays(from, to) - 1].includes(n);
-  if (of === "week") return [by, by + 1, by + 3].includes(n * 7);
-  return monthsOf(from, to) === n || monthsOf(from, to + 1) === n;
+  return [by, by + 1, by + 3].includes(n * 7);
 }
 const WEEKS = 520;
 /** How long it is, as a stretch of its kind says it, or in days where it is no whole number of weeks or months. */
 export function lengthLike(from: number, to: number, { of }: Stretch): string {
   const by = to - from;
-  const whole = of === "week" || of === "month" ? Array.from({ length: WEEKS }, (_, k) => k + 1).find((n) => isAsLong(from, to, { text: "", at: 0, n, of })) : undefined;
+  const whole = of === "week" || of === "month" || of === "year" ? Array.from({ length: WEEKS }, (_, k) => k + 1).find((n) => isAsLong(from, to, { text: "", at: 0, n, of })) : undefined;
   const [n, unit] = whole !== undefined ? [whole, of] : of === "night" ? [by, of] : of === "working day" ? [workingDays(from, to), of] : [by + (of === "day" ? 0 : 1), "day"];
   return `${n} ${unit}${n === 1 ? "" : "s"}`;
 }

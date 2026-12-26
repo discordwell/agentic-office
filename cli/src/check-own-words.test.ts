@@ -40,6 +40,9 @@ it("names a stretch of time that is not the one between its two days any more", 
   expect(await said(was, "The boat house is let for 14 nights, from 3 June to 19 June 2027.")).toEqual(line(`"14 nights" was the time from 3 June to 17 June 2027, and from 3 June to 19 June 2027 it is 16 nights`));
   expect(await said(was, "The boat house is let for 16 nights, from 3 June to 19 June 2027.")).toEqual([]);
   expect(await said("Closed for two weeks, 1–12 March 2027.", "Closed for two weeks, 1–19 March 2027.")).toEqual(line(`"two weeks" was the time from 1 March 2027 to 12 March 2027, and from 1 March 2027 to 19 March 2027 it is 3 weeks`));
+  const lease = (years: string, end: string): string => `The lease is for a term of ${years} years, ending on ${end}, and starts on 1 April 2027.`;
+  expect(await said(lease("3", "31 March 2030"), lease("5", "31 March 2030"))).toEqual(line(`"5 years" was "3 years", and from 1 April 2027 to 31 March 2030 it is 3 years`));
+  expect(await said(lease("3", "31 March 2030"), lease("5", "31 March 2032"))).toEqual([]);
   // With the last day or without it, and to the Friday: people count in each of these ways.
   expect(await said("Closed for two weeks, 1–12 March 2027.", "Closed for two weeks, 1–14 March 2027.")).toEqual([]);
   expect(await said("Closed for 10 working days from 1 March 2027 to 12 March 2027.", "Closed for 10 working days from 8 March 2027 to 19 March 2027.")).toEqual([]);

@@ -3,6 +3,7 @@
 // them and the others stayed, the sentence contradicts itself. Certain, since it was right before.
 import { decimalsOf, digitsLike, figuresIn, telling, thousandsIn, type FigureIn } from "./figures.ts";
 import { sentenceAt, type Place } from "./places.ts";
+import { besideIn, untwiceIn } from "./said-twice.ts";
 import { isAsLong, lengthLike, momentsIn, stretchesIn } from "./spans.ts";
 import { cents, digitsIn } from "./sums.ts";
 
@@ -24,7 +25,7 @@ const MOST = 6;
 const NEAR = 12;
 /** Words of a change from one figure to another. */
 const CHANGE =
-  /(?<!\p{L})(?:ris\p{L}*|rose|grow\p{L}*|grew|increas\p{L}*|up|gain\p{L}*|fell|fall\p{L}*|drop\p{L}*|declin\p{L}*|down|cut|reduc\p{L}*|less|lower|higher|more|dearer|cheaper|sav\p{L}*|chang\p{L}*|steig\p{L}*|stieg\p{L}*|gestiegen|gesunken|sank|sinkt|höher|niedriger|mehr|weniger|hausse|baisse|augment\p{L}*|diminu\p{L}*|plus|moins)(?!\p{L})/iu;
+  /(?<!\p{L})(?:ris\p{L}*|rose|grow\p{L}*|grew|increas\p{L}*|up|gain\p{L}*|fell|fall\p{L}*|drop\p{L}*|declin\p{L}*|down|cut|reduc\p{L}*|less|lower|higher|more|dearer|cheaper|sav\p{L}*|chang\p{L}*|steig\p{L}*|stieg\p{L}*|gestiegen|gesunken|sank|sinkt|höher|niedriger|mehr|weniger|off|discount\p{L}*|left|balance|rabatt|remise|hausse|baisse|augment\p{L}*|diminu\p{L}*|plus|moins)(?!\p{L})/iu;
 /** Words by which a figure is not meant to the last digit. */
 const ABOUT = /(?<!\p{L})(?:about|around|roughly|nearly|almost|over|under|some|approximately|more than|less than|just|circa|ca|etwa|rund|fast|knapp|über|environ|presque|près)(?!\p{L})|~|≈/giu;
 
@@ -81,7 +82,8 @@ function byFigures(was: Place, now: Place, by: () => string): Unsaid[] {
     if (!Number.isFinite(makes)) return [];
     const like = c.unit === "%" ? `${makes}%` : digitsLike(String(cents(makes) / 100), z.text, by());
     const changed = [...way.from, k].flatMap((i) => (olds[i]?.n === news[i]?.n ? [] : [news[i]?.text ?? ""]));
-    return [{ rank: way.rank, sentence, place: now, at: z.at, shows: z.text, was: way.words(olds), now: `${way.words(news)} ${c.unit === "%" ? "is" : way.from.length > 1 && way.words(news).endsWith("together") ? "make" : "is"} ${like}`, figures: [...new Set([z.text, ...changed])] }];
+    const isOwn = z.n !== c.n && way.from.every((i) => olds[i]?.n === news[i]?.n);
+    return [{ rank: way.rank, sentence, place: now, at: z.at, shows: z.text, was: isOwn ? `"${c.text}"` : way.words(olds), now: `${way.words(news)} ${c.unit === "%" ? "is" : way.from.length > 1 && way.words(news).endsWith("together") ? "make" : "is"} ${like}`, figures: [...new Set([z.text, ...changed])] }];
   });
   // Of three figures each comes from the other two: said once, of the one that the words say is worked out.
   return [...Map.groupBy(all, (u) => u.sentence).values()].flatMap((us) => us.toSorted((a, b) => a.rank - b.rank).slice(0, 1)).map(({ place, at, shows, was: had, now: has, figures }) => ({ place, at, shows, was: had, now: has, figures }));
@@ -98,8 +100,11 @@ function byDays(was: Place, now: Place): Unsaid[] {
     const part = read(place)[k];
     if (part === undefined) return null;
     const [days, long] = [momentsIn(part.text), stretchesIn(part.text)];
-    const [[from, to], [stretch]] = [days, long];
-    return days.length !== 2 || long.length !== 1 || from === undefined || to === undefined || stretch === undefined ? null : { from, to, stretch, at: part.at };
+    const [[one, two], [stretch]] = [days, long];
+    if (days.length !== 2 || long.length !== 1 || one === undefined || two === undefined || stretch === undefined) return null;
+    // "A term of 3 years, ending on 31 March 2030, that begins on 1 April 2027."
+    const [from, to] = one.n > two.n && one.hasYear ? [two, one] : [one, two];
+    return { from, to, stretch, at: part.at };
   };
   return read(was).flatMap((_, k): Unsaid[] => {
     const [old, own] = [one(was, k), one(now, k)];
@@ -107,8 +112,29 @@ function byDays(was: Place, now: Place): Unsaid[] {
     const { from, to, stretch, at } = own;
     if (!isAsLong(old.from.n, old.to.n, old.stretch) || isAsLong(from.n, to.n, stretch) || to.n < from.n) return [];
     const changed = [from.text, to.text].filter((t) => t !== old.from.text && t !== old.to.text);
-    return [{ place: now, at: at + stretch.at, shows: stretch.text, was: `the time from ${old.from.text} to ${old.to.text}`, now: `from ${from.text} to ${to.text} it is ${lengthLike(from.n, to.n, stretch)}`, figures: [stretch.text, ...changed] }];
+    const isOwn = changed.length === 0 && stretch.text !== old.stretch.text;
+    return [{ place: now, at: at + stretch.at, shows: stretch.text, was: isOwn ? `"${old.stretch.text}"` : `the time from ${old.from.text} to ${old.to.text}`, now: `from ${from.text} to ${to.text} it is ${lengthLike(from.n, to.n, stretch)}`, figures: [stretch.text, ...changed] }];
   });
+}
+
+/** The sentences of a text, each with where it starts. */
+function sentencesOf(text: string): { readonly text: string; readonly at: number }[] {
+  const out: { text: string; at: number }[] = [];
+  for (let at = 0; at < text.length; ) {
+    const own = sentenceAt(text.slice(at), 0);
+    const next = own.length === 0 ? 1 : own.length;
+    if (own.trim() !== "") out.push({ text: own.trimEnd(), at });
+    at += next + (/^\s*/u.exec(text.slice(at + next))?.[0].length ?? 0);
+  }
+  return out;
+}
+
+/** What a sentence says in two forms, "twenty (20) days", and in one of them alone anew; two that stand side by side may part at a full stop. */
+function byForms(was: Place, now: Place): Unsaid[] {
+  const [olds, news] = [sentencesOf(was.text), sentencesOf(now.text)];
+  const own = olds.length !== news.length ? [] : news.flatMap(({ text, at }, k) => (text === olds[k]?.text ? [] : untwiceIn(olds[k]?.text ?? "", text).map((u) => ({ ...u, at: at + u.at }))));
+  const beside = besideIn(was.text, now.text).filter((u) => !own.some((o) => o.at === u.at));
+  return [...own, ...beside].map((u) => ({ ...u, place: now }));
 }
 
 /** What a sentence said rightly of its own figures and days before the save, and does not now. */
@@ -118,6 +144,7 @@ export function unsaidIn(before: readonly Place[], after: readonly Place[]): Uns
   return before.flatMap((was): Unsaid[] => {
     const is = now.get(was.id);
     if (is === undefined || is.text === was.text || was.computed === true) return [];
-    return [...(was.cells === undefined ? byFigures(was, is, by) : []), ...byDays(was, is)];
+    const forms = byForms(was, is);
+    return [...forms, ...(was.cells === undefined && forms.length === 0 ? byFigures(was, is, by) : []), ...byDays(was, is)];
   });
 }
