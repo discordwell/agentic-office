@@ -24,6 +24,7 @@ import { deckLaid, type DeckLaid } from "./deck-laid.ts";
 import { wordsLost } from "./deck-lost-words.ts";
 import { tableFoot } from "./deck-low-rows.ts";
 import { deckMarkup } from "./deck-markup.ts";
+import { besideDrawing } from "./deck-narrow-clone.ts";
 import { narrowLayouts } from "./deck-narrow-layouts.ts";
 import { newFoot } from "./deck-new-foot.ts";
 import { nextTold } from "./deck-next-told.ts";
@@ -121,7 +122,7 @@ function shownFaults(shown: DeckLaid, was: DeckRead | null, toFill: boolean, env
   const slideAt = now === null ? () => null : slidesOf(now, slides.map((s) => s.anchor));
   const slideOf = (f: StillFault) => slideAt(slides.find((s) => s.number === Number(/^slide (\d+)/u.exec(f.at)?.[1] ?? 0))?.anchor ?? "");
   return shown.faults.filter((f) => !isMeant(f)).flatMap((f) => {
-    const said = faultSaid(f, namedIn(shown.now));
+    const said = besideDrawing(faultSaid(f, namedIn(shown.now)), f, slideOf(f), now?.deck);
     const fix = tableFoot(f, slideOf(f), said.fix);
     return fix === null ? [] : [{ ...said, fix: isPoster ? onOneSlide(fix) : fix }];
   });

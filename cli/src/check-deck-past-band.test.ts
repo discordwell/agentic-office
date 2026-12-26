@@ -33,6 +33,16 @@ it.each<["none" | "grow", RegExp]>([
   expect(await findings(...slide(size))).toEqual([]);
 });
 
+it("says of words in Cambria why a drawing may show them fit", async () => {
+  const slide = (font: string): GPiece[] => {
+    const own = words(2.05, 16, LONG, "none");
+    return [lane("Upper", 2), { ...own, body: { autofit: "none", paras: [{ runs: [{ text: LONG, size: 16, font }] }] } } as GPiece];
+  };
+  const [line] = await findings(...slide("Cambria"));
+  expect(line).toMatch(/its words run [\d.]+ in past their box, in Cambria's own widths: the Caladea that Debian and Ubuntu draw in its place is narrower, so a drawing made there may show them fit\. Set its /u);
+  expect((await findings(...slide("Calibri")))[0]).toMatch(/its words run [\d.]+ in past their box\. /u);
+});
+
 it("names a line of small print that its band's foot cuts through, and none that stands off it by its tails", async () => {
   const slide = (y: number): GPiece[] => [filled("Head", box(0.7, 2, 9, 0.5), "DDE6EE"), { ...words(y, 12, "Sweep the loft"), box: box(0.9, y, 5, 0.3) }, lane("Lower", 2.53)];
   // One line of 12 pt is 0.2 in high, 0.05 in under its box's top.
