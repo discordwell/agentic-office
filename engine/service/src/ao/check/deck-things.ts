@@ -53,7 +53,18 @@ const KINDS: Readonly<Partial<Record<PieceModel["kind"], ThingKind>>> = {
   connector: "shape",
 };
 
-function pieceThing(doc: OpenDocument, p: PieceModel): Found | null {
+/** The share of a slide's height at its head and at its foot where a number that is typed there counts the slides. */
+const EDGE = 0.15;
+/** Whether a typed number is the slide's: it stands at the slide's head or foot, or says which slide of the deck this is. */
+function countsIn(deck: DeckModel, s: SlideModel): (p: PieceModel, words: string) => boolean {
+  const own = deck.slides.indexOf(s) + 1;
+  return ({ box }, words) => {
+    const middle = (box.y + box.h / 2) / deck.size.cy;
+    return middle <= EDGE || middle >= 1 - EDGE || Number.parseInt(words, 10) === own;
+  };
+}
+
+function pieceThing(doc: OpenDocument, p: PieceModel, isCount: (p: PieceModel, words: string) => boolean = () => true): Found | null {
   const words = bodyWords(p.text);
   const foot = FOOT[p.placeholder?.type ?? ""];
   if (foot !== undefined) return { kind: foot, same: "", words: foot === "footer" ? words : "" };
@@ -63,7 +74,7 @@ function pieceThing(doc: OpenDocument, p: PieceModel): Found | null {
   if (kind !== undefined) return { kind, same: p.kept?.summary ?? p.geometry ?? "", words: p.kind === "chart" ? (p.alt ?? p.name) : words };
   // A number typed at a slide's foot does what the deck's own slide number does.
   const counts = p.text?.paragraphs.some((x) => x.runs.some((r) => r.kind === "field" && r.type === "slidenum")) === true;
-  if ((NUMBER.test(words) && !TITLES.test(p.placeholder?.type ?? "")) || (counts && words === "")) return { kind: "page number", same: "", words: "" };
+  if ((NUMBER.test(words) && !TITLES.test(p.placeholder?.type ?? "") && isCount(p, words)) || (counts && words === "")) return { kind: "page number", same: "", words: "" };
   if (words !== "") return { kind: "text box", same: words, words, lines: bodyLines(p.text) };
   return p.kind === "shape" && p.placeholder === null ? { kind: "shape", same: p.geometry ?? "", words: "" } : null;
 }
@@ -124,15 +135,24 @@ function commentsOn(doc: OpenDocument, s: SlideModel): Found[] {
   });
 }
 
-function onSlide({ doc }: DeckRead, s: SlideModel): Found[] {
+/** A slide that says its number twice, large and at its foot, has it still with one of them. */
+const onceCounted = (things: readonly Found[]): Found[] => {
+  const first = things.find((t) => t.kind === "page number");
+  return things.filter((t) => t.kind !== "page number" || t === first);
+};
+
+function onSlide({ doc, deck }: DeckRead, s: SlideModel): Found[] {
   const pieces = every(s.pieces);
   const notes = bodyWords(s.notes?.body ?? null);
   const plain = (kind: ThingKind): Found => ({ kind, same: "", words: "" });
+  const isCount = countsIn(deck, s);
   return [
-    ...pieces.flatMap((p) => {
-      const found = pieceThing(doc, p);
-      return found === null ? [] : [{ ...found, seat: seatOf(p) }];
-    }),
+    ...onceCounted(
+      pieces.flatMap((p) => {
+        const found = pieceThing(doc, p, isCount);
+        return found === null ? [] : [{ ...found, seat: seatOf(p) }];
+      }),
+    ),
     ...pieces.flatMap((p) => linksIn(doc, s, p)),
     ...commentsOn(doc, s),
     ...(notes === "" ? [] : [{ kind: "speaker notes" as const, same: notes, words: notes, lines: bodyLines(s.notes?.body ?? null) }]),
