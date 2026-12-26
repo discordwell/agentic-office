@@ -4,7 +4,7 @@
 // in a look of its own, "Withheld" in white on black, that gave way to what it had covered.
 import type { OpenDocument } from "@agentic-office/contracts";
 import { partXml } from "../../core/index.ts";
-import { effectiveRun, type DeckModel, type PieceModel, type SlideModel, type TextAt, type TextBody } from "../../core/pml/index.ts";
+import { effectivePara, effectiveRun, type DeckModel, type PieceModel, type SlideModel, type TextAt, type TextBody } from "../../core/pml/index.ts";
 import { bodyWords, slideName } from "./deck-things.ts";
 import { cut, some, type Finding } from "./things.ts";
 
@@ -129,14 +129,31 @@ export function ownLookLost(old: DeckModel, now: DeckModel, { slide, from, was, 
   return { was: a.said, now: b.said };
 }
 
+const SIDES: Readonly<Record<string, string>> = { ctr: "in the middle", r: "at the right" };
+/** The first paragraph with words, and where these stand; "" for the left. */
+function sideOf(deck: DeckModel, slide: SlideModel, { at, body }: Held): { readonly side: string; readonly own: boolean } {
+  const k = body.paragraphs.findIndex((para) => para.runs.some((r) => r.kind === "text" && r.text.trim() !== ""));
+  const { align, rtl } = effectivePara(deck, slide, at, Math.max(k, 0));
+  return { side: rtl ? "" : (SIDES[align] ?? ""), own: body.paragraphs[k]?.props.align !== undefined };
+}
+/** Where words written anew stood that stand at the left now, as nothing says; null where they stand as they did. */
+function sideLost(old: DeckModel, now: DeckModel, { slide, from, was, now: h }: Both): string | null {
+  const [a, b] = [sideOf(old, from, was), sideOf(now, slide, h)];
+  return a.side === "" || b.side !== "" || b.own ? null : a.side;
+}
+
 export function lostLooks(old: DeckModel, now: DeckModel, texts: readonly Both[]): Finding[] {
   let restyled = 0;
   const lost = texts.flatMap((t): Lost[] => {
-    const looks = ownLookLost(old, now, t);
-    if (looks === null) return [];
-    if (t.was.words !== t.now.words) return [{ at: slideName(now, t.slide), words: t.now.words, ...looks }];
-    restyled += 1;
-    return [];
+    const [looks, side] = [ownLookLost(old, now, t), sideLost(old, now, t)];
+    if (looks === null && side === null) return [];
+    if (t.was.words === t.now.words) {
+      restyled += 1;
+      return [];
+    }
+    const [was, is] = side === null ? ["", ""] : [side, "at the left"];
+    const both = (look: string | undefined, where: string): string => [...(look === undefined ? [] : [`in ${look}`]), ...(where === "" ? [] : [where])].join(", ");
+    return [{ at: slideName(now, t.slide), words: t.now.words, was: both(looks?.was, was), now: both(looks?.now, is) }];
   });
   if (restyled >= RESTYLED) return [];
   return [...Map.groupBy(lost, (l) => `${l.at}|${l.was}|${l.now}`).values()].flatMap((ls): Finding[] => {
@@ -146,8 +163,8 @@ export function lostLooks(old: DeckModel, now: DeckModel, texts: readonly Both[]
     return [{
       key: `look lost ${l.at} ${ls.map((x) => x.words.slice(0, 40)).join("|")}`,
       at: l.at,
-      seen: `${some(ls.map((x) => `"${cut(x.words, 32)}"`))} ${one ? "shows" : "show"} in ${l.now}, where the words before ${one ? "it" : "them"} showed in ${l.was}`,
-      fix: `Give ${one ? "it" : "them"} that look: write new words into the run that is there, not over the whole text`,
+      seen: `${some(ls.map((x) => `"${cut(x.words, 32)}"`))} ${one ? "shows" : "show"} ${l.now}, where the words before ${one ? "it" : "them"} showed ${l.was}`,
+      fix: `Give ${one ? "it" : "them"} that ${l.now === "at the left" ? "place" : "look"}: write new words into the run that is there, not over the whole text`,
       rank: 2,
     }];
   });
