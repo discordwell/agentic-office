@@ -252,6 +252,21 @@ describe("ao check on a Word file's pages", () => {
     ]);
   });
 
+  it("names such a row of a table that has its lines of its own and a style that draws none, where its first row heads it", async () => {
+    const lines = Array.from({ length: 30 }, (_, k) => `Term ${k + 1} of the orchard is kept.`);
+    const cell = (...words: readonly string[]): string => `<w:tc><w:tcPr><w:tcW w:w="4000" w:type="dxa"/></w:tcPr>${words.map((w) => para(w)).join("")}</w:tc>`;
+    const duties = ["Prune the trees in winter.", "Pick the fruit in autumn.", "Mend the fences in spring.", "Clear the ditch in summer."];
+    const edges = ["top", "bottom", "insideH"].map((e) => `<w:${e} w:val="single" w:sz="4" w:space="0" w:color="808080"/>`).join("");
+    const table = `<w:tbl><w:tblPr><w:tblStyle w:val="TableNormal"/><w:tblW w:w="8000" w:type="dxa"/><w:tblBorders>${edges}</w:tblBorders></w:tblPr><w:tblGrid><w:gridCol w:w="4000"/><w:gridCol w:w="4000"/></w:tblGrid><w:tr><w:trPr><w:tblHeader/></w:trPr>${cell("Grower")}${cell("Duties")}</w:tr><w:tr>${cell("Marta Lind")}${cell(...duties)}</w:tr></w:tbl>`;
+    const text = lines.map((l) => para(l)).join("");
+    const pages = [[...lines, "Grower\tDuties", `Marta Lind\t${duties[0]}`, `\t${duties[1]}`], ["Grower\tDuties", ...duties.slice(2).map((d) => `\t${d}`), "Signed at the gate."]];
+    const file = lettings(`${text}${table}${para("Signed at the gate.")}`);
+    editStyles(file, (xml) => xml.replace("</w:styles>", '<w:style w:type="table" w:styleId="TableNormal"><w:name w:val="Normal Table"/></w:style></w:styles>'));
+    expect(await findings(file, lettings(text), pages, [lines.slice(0, 28), lines.slice(28)])).toEqual([
+      expect.stringContaining('it ends inside a row of the table "Marta Lind Prune the trees in …", whose other lines are on page 2.'),
+    ]);
+  });
+
   it("keeps the last two rows together where the cut one is the last, which would stand on the next page alone", async () => {
     const lines = Array.from({ length: 29 }, (_, k) => `Term ${k + 1} of the orchard is kept.`);
     const cell = (...words: readonly string[]): string => `<w:tc><w:tcPr><w:tcW w:w="4000" w:type="dxa"/></w:tcPr>${words.map((w) => para(w)).join("")}</w:tc>`;

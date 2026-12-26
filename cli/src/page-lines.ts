@@ -237,17 +237,18 @@ function styleRows(text: string): Map<string, StyleRow> {
 
 /**
  * A ⟦table⟧ line's table, after its [ ] words: whether its first row repeats on each page, and whether it lays out
- * lines of the document (Word's Normal Table, as a save gives a table made of the document's own lines, or [no
- * header row] on its line); null for any other line.
+ * lines of the document (Word's Normal Table with no such row, as a save gives a table made of the document's own
+ * lines, or [no header row] on its line); null for any other line.
  */
 function tableOf(anchor: string, raw: string): RowOf | null {
   const words = /^(?:\[[^\]]*\] )+/u.exec(raw)?.[0] ?? "";
   const head = /^⟦table · [^⟧]*⟧/u.exec(raw.slice(words.length))?.[0];
   if (head === undefined) return null;
+  const repeats = head.includes(" · header row · ");
   return {
     table: anchor,
-    repeats: head.includes(" · header row · "),
-    layout: head.endsWith(" · Normal Table⟧") || words.includes("no header row"),
+    repeats,
+    layout: (head.endsWith(" · Normal Table⟧") && !repeats) || words.includes("no header row"),
   };
 }
 
