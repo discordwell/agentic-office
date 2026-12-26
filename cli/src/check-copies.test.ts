@@ -251,8 +251,21 @@ describe("a request's documents, held against their copies when its turn ends", 
     expect(stop("The rules without names are in **Blank form.docx**.")).toEqual(QUIET);
     request();
     const own = stepIn("more");
+    writeFileSync(join(work, "build.py"), "pass\n");
     write(join(work, "Blank form.docx"), FIRST + RENTS + LAST);
-    expect(stop("The dogs went from Blank form.docx, and form.docx in ../more has no table.").text).toContain(`: ${join(own, "dump.py")}. `);
+    expect(stop("The dogs went from Blank form.docx, and form.docx in ../more has no table.").text).toContain(join(own, "dump.py"));
+  }, SLOW);
+
+  it("do not hold the turn where they lie in a folder that the session made for itself outside the one it works in, in a later request either", () => {
+    const own = join(root, "steps");
+    for (const more of ["dump.py", "verify.py"]) {
+      request();
+      mkdirSync(own, { recursive: true });
+      copyFileSync(file, join(own, "before.docx"));
+      writeFileSync(join(own, more), "pass\n");
+      write(file, FIRST + (more === "dump.py" ? DOGS : "") + RENTS + LAST);
+      expect(stop("The rule on dogs is as you asked. The file as it was is ../steps/before.docx.")).toEqual(QUIET);
+    }
   }, SLOW);
 
   it("are named with every other new file too where something else holds the turn", () => {

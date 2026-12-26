@@ -2,7 +2,8 @@
 // unpacked document, or a new folder that holds any of them. They are named once, as the turn that made them ends; any
 // other new file only in an answer that something else holds, for it may be what was asked for. Silent for one that the
 // reply names, in another form too, for a kind of file that the request speaks of, for a name that stood there before,
-// and for scripts where others stood already or the folder is a program's.
+// and for scripts where others stood already or the folder is a program's. A folder that the session made for itself
+// outside the one it works in is none of the person's: what lies there holds no turn, and is named along with the rest.
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { z } from "zod";
@@ -81,14 +82,18 @@ export function leftBeside(documents: readonly string[], copies: string, reply: 
   const from = statSync(join(copies, "at")).mtimeMs;
   const stood = new Set(linesIn(join(copies, "stood")));
   // Where a disk keeps no time of making, it reads as 0.
-  const isNew = (path: string): boolean => !stood.has(path) && (statSync(path, { throwIfNoEntry: false })?.birthtimeMs ?? 0) > from;
+  const madeAt = (path: string): number => statSync(path, { throwIfNoEntry: false })?.birthtimeMs ?? 0;
+  const isNew = (path: string): boolean => !stood.has(path) && madeAt(path) > from;
   const own = aosOwn();
-  const folders = [...documents.map((d) => dirname(d)), ...linesIn(join(copies, "in")).filter((d) => existsSync(d) && statSync(d).isDirectory())];
+  const given = linesIn(join(copies, "in"));
+  const [here = ""] = given;
+  const isItsOwn = (d: string): boolean => !`${d}/`.startsWith(`${here}/`) && madeAt(copies) > 0 && madeAt(d) > madeAt(copies);
+  const folders = [...documents.map((d) => dirname(d)), ...given.filter((d) => existsSync(d) && statSync(d).isDirectory())];
   const asked = askedIn(copies);
-  const found = [...new Set(folders)].filter((d) => !own(d)).map((d) => newIn(d, documents, isNew, asked, reply));
+  const found = [...new Set(folders)].filter((d) => !own(d)).map((d) => ({ ...newIn(d, documents, isNew, asked, reply), isHeldFor: !isItsOwn(d) }));
   const [working, other] = [found.flatMap((f) => f.working), held ? found.flatMap((f) => f.other) : []];
   const names = [...working, ...other];
-  if (names.length === 0) return null;
+  if (names.length === 0 || (!held && !found.some((f) => f.isHeldFor && f.working.length > 0))) return null;
   const more = names.length - NAMED;
   const said = `${names.slice(0, NAMED).map(nameOf).join(", ")}${more > 0 ? ` and ${more} more` : ""}`;
   const [is, them] = names.length === 1 ? ["is", "it"] : ["are", "them"];
