@@ -283,8 +283,8 @@ function alikeSheets(a: SheetModel, b: SheetModel): boolean {
 }
 
 /** What a cell holds: its formula, its number or its words; "" for none. */
-const heldIn = (c: CellModel): string => c.formula?.stored ?? (c.input.kind === "number" ? String(c.input.n) : textOf(c));
-const heldAt = (s: SheetModel, { at }: CellModel): string | null => {
+export const heldIn = (c: CellModel): string => c.formula?.stored ?? (c.input.kind === "number" ? String(c.input.n) : textOf(c));
+export const heldAt = (s: SheetModel, { at }: CellModel): string | null => {
   const c = s.cells.get(at.row, at.col);
   return c === undefined ? null : heldIn(c);
 };

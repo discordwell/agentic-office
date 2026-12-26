@@ -10,6 +10,7 @@ export { bookLines, deckLines, pdfLines, wordLines, type Lines, type Part as Lin
 export { bookAlone, bookChange, bookWorked, stuckCells, type BookChange } from "./book.ts";
 export { faintFindings } from "./book-faint.ts";
 export { newFaults, unreadXml } from "./opens.ts";
+export { borrowedLooks } from "./book-borrowed.ts";
 export { keepsASheet, sheetsNow, type BookRead } from "./book-things.ts";
 export { editsOf } from "./book-edits.ts";
 export { isTotal } from "./book-list-rows.ts";
