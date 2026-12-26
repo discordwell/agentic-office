@@ -39,7 +39,7 @@ import { otherKind } from "./book-name-kind.ts";
 import { notesTyped } from "./book-note-typed.ts";
 import { oddFormulas } from "./book-odd-formulas.ts";
 import { offRules } from "./book-off-rules.ts";
-import { columnsOnce } from "./book-once.ts";
+import { columnsOnce, narrowedIn } from "./book-once.ts";
 import { oneCells, takesOneCell } from "./book-one-cell.ts";
 import { unprefixed } from "./book-prefix.ts";
 import { unreadFormulas } from "./book-unread.ts";
@@ -142,6 +142,7 @@ export function bookParts(old: Uint8Array | null, bytes: Uint8Array, env: NodeJS
   const isAsked = once(() => holdsFormulas(now.model) && (change().edits.length > 0 || unvalued(now.model).count > (was === null ? 0 : unvalued(was.model).count) || holdsUnknown(now.model) || newErrors(was?.model ?? null, now).length > 0));
   const ports = once(() => aoPorts(env, null, limit));
   const worked = once(() => workedOut(now, was, env, limit, ports()));
+  let narrowed: ReadonlyMap<string, string> = new Map();
   const lookFrom = (from: BookRead | null): BookLook => {
     const own = from === was ? change : once(() => changeOf(from));
     return { was: from, now, bytes: { was: old, now: bytes }, env, limit, worked, file: names?.file ?? null, edits: () => own().edits };
@@ -154,7 +155,9 @@ export function bookParts(old: Uint8Array | null, bytes: Uint8Array, env: NodeJS
     async () => {
       // The finders look while the engine works. Of a large workbook they would take the time that it is given.
       if (!joined && isAsked() && [bytes, old].every((b) => b === null || (xmlSize(b) ?? 0) <= BESIDE)) void worked().catch(() => undefined);
-      return runsFirst(now, await sinceCopied(was, now, (from) => foundBy(FINDERS, lookFrom(from))));
+      const found = await sinceCopied(was, now, (from) => foundBy(FINDERS, lookFrom(from)));
+      narrowed = narrowedIn(found);
+      return runsFirst(now, found);
     },
     async () =>
       sinceCopied(was, now, async (from) => {
@@ -163,7 +166,7 @@ export function bookParts(old: Uint8Array | null, bytes: Uint8Array, env: NodeJS
         const before = from?.model ?? { ...now.model, sheets: [] };
         const wrongForm = ofOddDates(look);
         const left = bookLeft({ before, after: now.model, made, states: [] }, [], WORKBOOK).filter((f) => !cutAsBefore(look, f) && !wrongForm(f));
-        return [...runsFirst(now, columnsOnce(now.model, left).map(findingOf)), ...(await foundBy([chartTexts, bookCharts], look))];
+        return [...runsFirst(now, columnsOnce(now.model, left, narrowed).map(findingOf)), ...(await foundBy([chartTexts, bookCharts], look))];
       }),
     async () => {
       if (!isAsked()) return [];

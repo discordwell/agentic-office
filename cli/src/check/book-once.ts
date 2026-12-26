@@ -1,12 +1,15 @@
 // Columns of one sheet that are too narrow, said once: a row of headings that a script wrote is cut off in every column
 // alike, and one line that names each column with the width it needs is what puts them right; or, where those widths
 // together push columns onto a page more, one that asks for the texts wrapped. Of a long store to look things up in, only
-// its headings: some of its texts are longer than their column as a matter of course.
+// its headings: some of its texts are longer than their column as a matter of course. A column that is to be narrower for
+// the print gets that one width in every line.
+import type { Finding } from "@agentic-office/service/ao/check";
 import { regionsOf } from "@agentic-office/service/core/regions";
 import type { SheetModel, WorkbookModel } from "@agentic-office/service/core/sml";
 import { parseA1 } from "@agentic-office/types";
 import type { StillFault } from "../still-faults.ts";
 import { listed } from "./book-places.ts";
+import { upper } from "./say.ts";
 
 /** Columns from which on they are one fault of their sheet: each needs a width of its own. */
 const MANY = 2;
@@ -100,9 +103,29 @@ function oneWidth(faults: readonly StillFault[]): StillFault[] {
   });
 }
 
-/** The faults with the narrow columns of each sheet as one, in the place of the first. */
-export function columnsOnce(model: WorkbookModel, all: readonly StillFault[]): StillFault[] {
-  const faults = oneWidth(all.filter((f) => !inStore(model, f)));
+const NARROWER = /\bmake columns? (.+?) wide(?: in "([^"]*)")? with the text wrapped/giu;
+/** The width that a line on how a sheet prints gives a column, its texts wrapped, by sheet and column: `Loads J`. */
+export const narrowedIn = (found: readonly Finding[]): ReadonlyMap<string, string> =>
+  new Map(
+    found.flatMap((f) =>
+      [...f.fix.matchAll(NARROWER)].flatMap(([, columns = "", sheet = /^sheet "([^"]*)"/u.exec(f.at)?.[1] ?? ""]) =>
+        [...columns.matchAll(/(\D+)([\d.]+)/gu)].flatMap(([, letters = "", width = ""]) => (letters.match(/\b[A-Z]{1,3}\b/gu) ?? []).map((c) => [`${sheet} ${c}`, width] as const)),
+      ),
+    ),
+  );
+
+/** A text cut off in such a column: another width for it would undo what the line on the print asks. */
+function asPrinted(model: WorkbookModel, f: StillFault, narrowed: ReadonlyMap<string, string>): StillFault {
+  const column = /^[A-Z]+/u.exec(f.watch?.cells[0] ?? "")?.[0] ?? "";
+  const sheet = model.sheets.find((s) => String(s.key) === f.watch?.sheet)?.name ?? "";
+  const width = f.watch?.kind === "cut" ? narrowed.get(`${sheet} ${column}`) : undefined;
+  const wrap = LEFT.exec(f.fix)?.[3] ?? /, or (wrap .*)$/u.exec(f.fix)?.[1];
+  return width === undefined || wrap === undefined ? f : { ...f, fix: `${upper(wrap)}, with column ${column} ${width} wide, as the line on how the sheet prints asks` };
+}
+
+/** The faults with the narrow columns of each sheet as one, in the place of the first. `narrowed`: the columns that are to be narrower for the print. */
+export function columnsOnce(model: WorkbookModel, all: readonly StillFault[], narrowed: ReadonlyMap<string, string>): StillFault[] {
+  const faults = oneWidth(all.filter((f) => !inStore(model, f))).map((f) => asPrinted(model, f, narrowed));
   const kindOf = (f: StillFault): string => {
     const kind = f.watch?.kind ?? "";
     const how = WIDTH.test(f.fix) ? "" : WRAP.test(f.fix) ? "wrap " : null;

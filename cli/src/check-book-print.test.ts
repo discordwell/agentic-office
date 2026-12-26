@@ -289,6 +289,15 @@ it("names a chart that shrinks a sheet set to one page across to less than half 
   expect(await findings(beside(16), fitted(charted([4, 35])))).toEqual(said);
 });
 
+it("gives a text cut off in a column that is to be narrower for the print no other width", async () => {
+  const s = punts("Towpath", 12, [12, 48, 26, 22, 16, 70]);
+  s.put(5, 2, { v: "Let by the day or by the week, to members of the club and to nobody else" });
+  const said = await findings(byScript(s));
+  const width = /Make columns B and F (\d+) wide with the text wrapped/u.exec(said.join("\n"))?.[1];
+  expect(width).toBeDefined();
+  expect(said).toContain(`- sheet "Towpath", B5: shows its text cut off by the next cell. Wrap it, with column B ${width ?? ""} wide, as the line on how the sheet prints asks.`);
+});
+
 it("leaves a text on its line that runs on over empty cells in a column that is to be narrower", async () => {
   const s = punts("Towpath", 12, [12, 48, 26, 22, 16, 70]);
   s.put(15, 2, { v: "Let by the day or by the week, to members of the club and their guests" });
