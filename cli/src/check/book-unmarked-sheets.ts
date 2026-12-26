@@ -5,11 +5,9 @@ import { sheetsNow, type Finding } from "@agentic-office/service/ao/check";
 import type { SheetModel } from "@agentic-office/service/core/sml";
 import { listed } from "./book-places.ts";
 import { SIDES, wordsIn, type Words } from "./book-small-heads.ts";
+import { isMark } from "./marking.ts";
 import type { BookLook } from "./parts.ts";
 
-/** Words that say who may read a page. */
-const MARK =
-  /\b(?:un)?classified\b|\bclassifi[ée]e?\b|\bofficial(?:[ -]sensitive)?\b|\bconfidential(?:it[yé])?\b|\bconfidentiel(?:le)?\b|\brestricted\b|\btop secret\b|\bsecret\b|\bproprietary\b|\binternal (?:use|only)\b|\bprivate and\b|\bvertraulich\b|\bnur für den dienstgebrauch\b/iu;
 const HEADS = [
   ["header", "oddHeader"],
   ["footer", "oddFooter"],
@@ -32,7 +30,7 @@ export function unmarkedSheets({ was, now }: BookLook): Finding[] {
   const due = all.flatMap((ls) => {
     const [first] = ls;
     const on = new Set(ls.map((l) => l.name));
-    const isDue = first !== undefined && (MARK.test(first.text) ? on.size * 2 >= kept.length : /\p{L}\s+\S*\p{L}/u.test(first.text) && kept.length > 1 && on.size === kept.length);
+    const isDue = first !== undefined && (isMark(first.text) ? on.size * 2 >= kept.length : /\p{L}\s+\S*\p{L}/u.test(first.text) && kept.length > 1 && on.size === kept.length);
     return isDue ? [{ ...first, sheets: [...on] }] : [];
   });
   return due.flatMap((d): Finding[] => {
@@ -47,7 +45,7 @@ export function unmarkedSheets({ was, now }: BookLook): Finding[] {
         at: `${without.length === 1 ? "sheet" : "sheets"} ${listed(without.map((s) => `"${s.name}"`))}`,
         seen: `${print} without "${d.text}", which stands in the print ${d.on} of ${kept.length === 1 ? `"${name}"` : d.sheets.length === kept.length ? "every other sheet" : `${d.sheets.length} of the ${kept.length} other sheets`}`,
         fix: `Give ${it} that ${d.on} too (openpyxl: ${at}.text = "${d.text}"${d.size === null ? "" : `; ${at}.size = ${d.size}`})`,
-        rank: MARK.test(d.text) ? 2 : 3,
+        rank: isMark(d.text) ? 2 : 3,
       },
     ];
   });

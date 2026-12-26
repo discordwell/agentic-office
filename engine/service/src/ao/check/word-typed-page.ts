@@ -18,6 +18,11 @@ export interface TypedPage {
 }
 
 const endsOf = (r: WordRead): WordRead["view"]["wdoc"]["stories"] => r.view.wdoc.stories.filter((s) => /^(?:hdr|ftr)/u.test(s.scope));
+const placeOf = (scope: string): TypedPage["at"] => (scope.startsWith("hdr") ? "header" : "footer");
+
+/** The words of each paragraph in a file's headers and footers. */
+export const runningWords = (doc: OpenDocument): TypedPage[] =>
+  endsOf(wordRead(doc)).flatMap((s) => tokensOf(s.named, "w:p").map((p) => ({ words: wordsAt(s.named, p), at: placeOf(s.scope) })));
 
 /** The line of a header or a footer that numbers the pages by a field, its words "" where a field of it keeps none in
  *  the file; null where nothing numbers them. */
@@ -28,17 +33,16 @@ export function pageLine(doc: OpenDocument): TypedPage | null {
     if (counts === undefined) continue;
     const at = over(s.named, counts.at, "w:p");
     const isWhole = fields.every((f) => f.shows !== "" || over(s.named, f.at, "w:p") !== at);
-    return { words: isWhole ? wordsAt(s.named, at) : "", at: s.scope.startsWith("hdr") ? "header" : "footer" };
+    return { words: isWhole ? wordsAt(s.named, at) : "", at: placeOf(s.scope) };
   }
   return null;
 }
 
-/** Whether a file with nothing in its headers and footers that numbers a page takes more than one by its running text
- *  alone: what stands in tables may be a sheet of labels or a form. */
-export function unnumbered(doc: OpenDocument): boolean {
-  const r = wordRead(doc);
-  return pageLine(doc) === null && typedPage(doc) === null && r.paras.reduce((n, p) => n + (p.cell ? 0 : wordsIn(p)), 0) > PAGE;
-}
+/** Whether a file takes more than a page by its running text alone: what stands in tables may be a sheet of labels or a form. */
+export const isOverPage = (doc: OpenDocument): boolean => wordRead(doc).paras.reduce((n, p) => n + (p.cell ? 0 : wordsIn(p)), 0) > PAGE;
+
+/** Whether nothing in a file's headers and footers numbers a page. */
+export const isUnnumbered = (doc: OpenDocument): boolean => pageLine(doc) === null && typedPage(doc) === null;
 
 /** The page number typed in the header or the footer of a file of more than a page; null for none. */
 export function typedPage(doc: OpenDocument): TypedPage | null {
@@ -48,7 +52,7 @@ export function typedPage(doc: OpenDocument): TypedPage | null {
   if (pageLine(doc) !== null) return null;
   const typed = ends.flatMap((s): TypedPage[] => {
     const words = tokensOf(s.named, "w:p").flatMap((p) => NUMBER.exec(wordsAt(s.named, p))?.[1] ?? []);
-    return words.map((w) => ({ words: w, at: s.scope.startsWith("hdr") ? "header" : "footer" }));
+    return words.map((w) => ({ words: w, at: placeOf(s.scope) }));
   });
   const [first, ...others] = typed;
   // Any two that differ are the numbers of their own pages.
@@ -80,7 +84,7 @@ export function doubledPage(doc: OpenDocument): TypedPage | null {
   for (const s of endsOf(wordRead(doc)))
     for (const f of fieldsIn(s.named).filter((x) => x.name === "PAGE" && x.within === "" && x.shows !== "")) {
       const [words, digits] = GLUED.exec(typedBefore(s.named, f)) ?? [];
-      if (words !== undefined && digits === f.shows) return { words: words.trim(), at: s.scope.startsWith("hdr") ? "header" : "footer" };
+      if (words !== undefined && digits === f.shows) return { words: words.trim(), at: placeOf(s.scope) };
     }
   return null;
 }

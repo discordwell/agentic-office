@@ -77,7 +77,7 @@ export { wrongLanguage, wrongPassages } from "./word-language.ts";
 export { lostCaptions, type LostCaption } from "./word-lost-captions.ts";
 export { halfTurned } from "./word-page-turn.ts";
 export { typedCounts, type TypedCount } from "./word-typed-counts.ts";
-export { doubledPage, pageLine, typedPage, unnumbered, type TypedPage } from "./word-typed-page.ts";
+export { doubledPage, isOverPage, isUnnumbered, pageLine, runningWords, typedPage, type TypedPage } from "./word-typed-page.ts";
 export { ownPages } from "./word-own-pages.ts";
 export { softHyphenated } from "./word-soft-hyphens.ts";
 export { columnRuns, runEnded, runName, widthsAgain, type ColumnRun } from "./book-column-runs.ts";

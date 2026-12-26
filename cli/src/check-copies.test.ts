@@ -410,6 +410,23 @@ describe("a request's documents, held against their copies when its turn ends", 
     ]);
   }, SLOW);
 
+  it("are held for a long one written anew from a text whose pages say who may read them that does not say it", () => {
+    const beds = Array.from({ length: 24 }, (_, n) => ({ bed: 101 + n, trees: 340 + 7 * n }));
+    const running = (words: string): string => `<w:p><w:r><w:t>${words}</w:t></w:r></w:p>`;
+    const anew = beds.map(({ bed, trees }) => para(`The growers count ${trees} trees on bed ${bed}, and whoever takes it on keeps its ditch clear, cuts the hedge once the birds have left it, props the heavy branches before the wind comes, and stacks the fallen wood by the gate for the owners to fetch in the winter.`)).join("");
+    write(join(work, "Beds.docx"), beds.map(({ bed, trees }) => para(`Bed ${bed} bears ${trees} trees.`)).join(""), running("Orchard trust · Internal · Page"));
+    write(join(work, "Audit.docx"), beds.map(({ bed, trees }) => para(`Bed ${bed} was found with ${trees} trees.`)).join(""), running("Internal audit of the beds"));
+    request("Make a paper for the growers of the beds.");
+    write(join(work, "Paper.docx"), anew);
+    write(join(work, "Marked paper.docx"), anew, running("Internal"));
+    write(join(work, "Short paper.docx"), beds.map(({ bed, trees }) => para(`${trees} trees on ${bed}.`)).join(""));
+    const held = stop();
+    expect(held.exit).toBe(2);
+    expect(held.text.split("\n").filter((l) => l.startsWith("- "))).toEqual([
+      '- the file: its pages do not say "Internal", as those of "Beds.docx", whose figures it has, do at the head. Put that word into its header too if the same people are to read it, or say in your reply that it is left out.',
+    ]);
+  }, SLOW);
+
   it("are held for one joined from several against each, and what one of them lost is said under its name", () => {
     const boats = para("A boat lies in the rack that bears its number, bottom up, with its oars beneath it.");
     write(join(work, "Boats.docx"), boats, para("Boat rules"));
