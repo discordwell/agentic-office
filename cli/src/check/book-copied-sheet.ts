@@ -19,14 +19,18 @@ const NAMED = 2;
 
 const filled = (s: SheetModel): CellModel[] => s.cells.rowNumbers().flatMap((r) => s.cells.row(r).filter(isFilled));
 
+const isSame = (sheet: SheetModel, c: CellModel): boolean => {
+  const copy = sheet.cells.get(c.at.row, c.at.col);
+  return JSON.stringify(copy?.input) === JSON.stringify(c.input) && copy?.formula?.stored === c.formula?.stored;
+};
+
 /** Whether nearly all of a sheet's cells stand in the other where they stand in it, their texts the same, and little more. */
 function isCopy(sheet: SheetModel, own: readonly CellModel[], of: readonly CellModel[]): boolean {
   if (own.length > of.length / ALIKE) return false;
   const there = of.map((c) => ({ c, copy: sheet.cells.get(c.at.row, c.at.col) }));
   const texts = there.filter(({ c }) => c.formula === null && c.input.kind === "text");
-  const isSame = ({ c, copy }: (typeof there)[number]): boolean => JSON.stringify(copy?.input) === JSON.stringify(c.input) && copy?.formula?.stored === c.formula?.stored;
-  if (own.length === of.length && of.length >= EVERY && there.every(isSame)) return true;
-  const same = texts.filter(isSame).length;
+  const same = texts.filter(({ c }) => isSame(sheet, c)).length;
+  if (own.length === of.length && of.length >= EVERY && of.every((c) => isSame(sheet, c))) return true;
   return same >= TEXTS && same >= ALIKE * texts.length && there.filter(({ copy }) => copy !== undefined && isFilled(copy)).length >= ALIKE * of.length;
 }
 
@@ -63,14 +67,16 @@ function copiesIn(was: BookRead | null, now: BookRead): Copied[] {
   const from = kept.map(([old, of]) => ({ old, of, states: [filled(of), filled(old)] }));
   return put.flatMap((sheet) => {
     const own = filled(sheet);
-    const source = from.find((k) => k.states.some((cells) => isCopy(sheet, own, cells)));
+    // Of twelve months of one form the copy is of the one it has the most from, figures and all.
+    const alike = from.flatMap((k) => k.states.flatMap((cells) => (isCopy(sheet, own, cells) ? [{ k, same: cells.filter((c) => isSame(sheet, c)).length }] : [])));
+    const source = alike.toReversed().toSorted((a, b) => b.same - a.same)[0]?.k;
     return source === undefined ? [] : [{ sheet, of: source.of, was: source.old }];
   });
 }
 
 const COPIED = "copied sheet";
 /** What is a fault of a copy though the sheet it was made of has it not: said of the workbook as it is. */
-const OF_COPIES = new RegExp(`^(?:${COPIED}|unmarked sheets) `, "u");
+const OF_COPIES = new RegExp(`^(?:${COPIED}|unmarked sheets|names another sheet|reads the sheet before) `, "u");
 const isOn = (f: Finding, name: string): boolean => f.at.includes(`"${name}"`) || f.at.includes(`${name}!`) || f.at.includes(`'${name.replaceAll("'", "''")}'!`);
 
 /** What kind of fault a finding tells of; its key goes on with the cells, which are fewer once the source's are off it. */
