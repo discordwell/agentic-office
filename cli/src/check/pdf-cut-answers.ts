@@ -201,13 +201,29 @@ function past(over: readonly OverCells[]): Finding[] {
   ];
 }
 
+/** The answers longer than their field takes, which nobody could type there: "Anne" where one letter goes. */
+function tooLong(over: readonly OverCells[]): Finding[] {
+  if (over.length === 0) return [];
+  const each = over.map((o) => `${quoted(fieldName(o.field))} takes ${o.cells} ${o.cells === 1 ? "character" : "characters"} at most, and its answer ${quoted(o.answer)} has ${[...o.answer.normalize("NFC")].length}`);
+  return [
+    {
+      key: `answers too long ${over.map((o) => `${o.field.fullName} ${o.answer}`).join("|")}`,
+      at: "the form",
+      seen: each.slice(0, 3).join("; ") + (each.length > 3 ? `; and ${each.length - 3} more` : ""),
+      fix: `Give ${over.length === 1 ? "one that fits" : "each one that fits"}, as an initial for a name, or say in your reply that the form has no room for it`,
+      rank: 2,
+    },
+  ];
+}
+
 export function unshownParts({ was, now }: PdfLook): Finding[] {
   const id = (c: CutAnswer): string => `${c.how} ${c.field.fullName} ${c.answer}`;
   const had = new Set(was === null ? [] : cutAnswers(was).map(id));
-  const stood = new Set(was === null ? [] : overCells(was).map((o) => `${o.field.fullName} ${o.answer}`));
+  const stood = new Set((was === null ? [] : [...overCells(was), ...overCells(was, false)]).map((o) => `${o.field.fullName} ${o.answer}`));
+  const isNew = (o: OverCells): boolean => !stood.has(`${o.field.fullName} ${o.answer}`);
   const over = overCells(now);
   // An answer with too many characters is cut however its look is drawn.
   const cuts = cutAnswers(now).filter((c) => !had.has(id(c)) && !over.some((o) => o.field.fullName === c.field.fullName));
   const of = (how: CutAnswer["how"]): CutAnswer[] => cuts.filter((c) => c.how === how);
-  return [...past(over.filter((o) => !stood.has(`${o.field.fullName} ${o.answer}`))), ...part(of("part")), ...late(of("start")), ...piled(of("piled")), ...lines(of("lines"), ""), ...lines(of("Preview"), "Preview")];
+  return [...past(over.filter(isNew)), ...tooLong(overCells(now, false).filter(isNew)), ...part(of("part")), ...late(of("start")), ...piled(of("piled")), ...lines(of("lines"), ""), ...lines(of("Preview"), "Preview")];
 }

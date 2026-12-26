@@ -125,14 +125,15 @@ export interface OverCells {
   readonly bare: string | null;
 }
 
-/** The answers of fields made of cells, one for each character (/MaxLen), that have more characters than cells: programs that draw the cells leave the rest out. */
-export function overCells({ model }: PdfRead): OverCells[] {
+/** The answers that have more characters than their field takes (/MaxLen), `cells`: of the fields that draw one for each, whose programs leave the rest out, or of the others. */
+export function overCells({ model }: PdfRead, cells = true): OverCells[] {
   return (model.form?.fields ?? []).flatMap((f): OverCells[] => {
     const answer = f.value.v === "text" ? f.value.text.trim() : "";
-    const [all, cells] = [[...answer.normalize("NFC")], f.maxLen ?? 0];
-    if (f.kind !== "text" || !f.flags.comb || f.flags.multiline || f.flags.password || f.flags.fileSelect || cells < 1 || all.length <= cells) return [];
+    const [all, most] = [[...answer.normalize("NFC")], f.maxLen ?? 0];
+    const drawsCells = f.flags.comb && !f.flags.multiline;
+    if (f.kind !== "text" || drawsCells !== cells || f.flags.password || f.flags.fileSelect || most < 1 || all.length <= most) return [];
     if (!f.widgets.some((w) => w.visible === "yes")) return [];
     const bare = answer.replace(/(?<=[\p{L}\p{N}])[-\u2010-\u2013/\s]+(?=[\p{L}\p{N}])/gu, "");
-    return [{ field: f, answer, cells, past: all.slice(cells).join(""), bare: bare !== answer && [...bare.normalize("NFC")].length <= cells ? bare : null }];
+    return [{ field: f, answer, cells: most, past: all.slice(most).join(""), bare: bare !== answer && [...bare.normalize("NFC")].length <= most ? bare : null }];
   });
 }

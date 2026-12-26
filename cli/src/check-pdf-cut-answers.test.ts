@@ -25,6 +25,8 @@ interface Field {
   readonly size?: number;
   /** How many cells it has, one for each character. */
   readonly cells?: number;
+  /** How many characters it takes, with no cells for them. */
+  readonly most?: number;
 }
 
 /** A form of these fields, 150 points wide or as each says, each with its answer drawn on one line in letters of 10 points. */
@@ -43,10 +45,10 @@ function formOf(more: string, fields: readonly Field[]): string {
       `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F 5 0 R >> >> /Annots [${all}] >>`,
       stream("", words(72, 60, "Berth form")),
       "<< /Type /Font /Sub#74ype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>",
-      ...fields.flatMap(({ name, high, answer, several = false, wide = 150, drawn = wide, size = 10, cells }, i) => {
+      ...fields.flatMap(({ name, high, answer, several = false, wide = 150, drawn = wide, size = 10, cells, most = cells }, i) => {
         const y = 600 - 100 * i;
         return [
-          `<< /Sub#74ype /Widget /P 3 0 R /FT /Tx /T (${name}) /TU (${name}) /V (${answer}) /Ff ${several ? 4096 : cells === undefined ? 0 : 1 << 24}${cells === undefined ? "" : ` /MaxLen ${cells}`} /DA (/F ${size} Tf 0 g) /Re#63t [200 ${y} ${200 + wide} ${y + high}] /F 4 /AP << /N ${7 + 2 * i} 0 R >> >>`,
+          `<< /Sub#74ype /Widget /P 3 0 R /FT /Tx /T (${name}) /TU (${name}) /V (${answer}) /Ff ${several ? 4096 : cells === undefined ? 0 : 1 << 24}${most === undefined ? "" : ` /MaxLen ${most}`} /DA (/F ${size} Tf 0 g) /Re#63t [200 ${y} ${200 + wide} ${y + high}] /F 4 /AP << /N ${7 + 2 * i} 0 R >> >>`,
           stream(`/Type /XObject /Sub#74ype /Form /BBox [0 0 ${drawn} ${high}] /Resources << /Font << /F 5 0 R >> >>`, `/Tx BMC BT /F ${size} Tf 2 ${high - 12} Td (${answer}) Tj ET EMC`),
         ];
       }),
@@ -147,4 +149,14 @@ it("names an answer with more characters than its field has cells, and one that 
   // One that fills its cells, one of a field without them, and one that stood so.
   expect(await findings(form({ ...sort, answer: "123456" }, { name: "Boat tag", high: 16, answer: "HERON" }), empty)).toEqual([]);
   expect(await findings(form(sort, tag), form(sort, tag))).toEqual([]);
+});
+
+it("names an answer longer than its field takes, and none that fits or that stood there", async () => {
+  const initial = { name: "Middle initial", high: 16, most: 1, answer: "Odalys" };
+  const empty = form({ ...initial, answer: "" });
+  expect(await findings(form(initial), empty)).toEqual([
+    `- the form: "Middle initial" takes 1 character at most, and its answer "Odalys" has 6. Give one that fits, as an initial for a name, or say in your reply that the form has no room for it.`,
+  ]);
+  expect(await findings(form({ ...initial, answer: "O" }), empty)).toEqual([]);
+  expect(await findings(form(initial), form(initial, { name: "Berth", high: 16, answer: "4" }))).not.toContainEqual(expect.stringContaining("at most"));
 });
