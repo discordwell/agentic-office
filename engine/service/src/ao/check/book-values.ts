@@ -119,8 +119,11 @@ const mayBeEmpty = (c: CellModel): boolean => c.formula?.stored.includes('""') =
 
 /** What to do about formulas with no stored value that ao works out none of. */
 export const EXCEL_FILLS = "Open it in Excel and save it, or say in your reply that Excel fills them when it opens the file";
-/** What to do about them: ao stores those it works out, `n` of all `of`; null where the engine did not finish, and may the next time, which says nothing of how many. */
-function storing(n: number | null, of: number): string {
+/** The same where some of them read themselves, by way of others or straight. */
+export const CIRCLE_FIRST = "Mend the circle that some of them run in first, as it gives them no value; then run ao check on it with --values, which stores what ao works out";
+/** What to do about them: ao stores those it works out, `n` of all `of`; null where the engine did not finish, and may the next time, which says nothing of how many. `isRound`: whether some run in a circle. */
+function storing(n: number | null, of: number, isRound: boolean): string {
+  if (isRound) return CIRCLE_FIRST;
   if (n === null) return "Run ao check on it with --values, which stores what ao works out; Excel fills the rest when it opens the file";
   if (n === of) return "Run ao check on it with --values, which works them out and stores them";
   if (n * 2 < of) return EXCEL_FILLS;
@@ -130,9 +133,10 @@ function storing(n: number | null, of: number): string {
 /**
  * Formulas with no stored value where the old workbook's held some, or where there is no old one: those with something to show.
  * One that comes to an empty text is rightly shown empty, and one that may is no reason to speak, but counted where
- * others are. `worked`: what ao works out for those with no value; null where the engine did not finish.
+ * others are. `worked`: what ao works out for those with no value; null where the engine did not finish. `isRound`: whether
+ * some of them read themselves, by way of others or straight.
  */
-export function valueless(was: WorkbookModel | null, now: WorkbookModel, worked: readonly Worked[] | null): Finding[] {
+export function valueless(was: WorkbookModel | null, now: WorkbookModel, worked: readonly Worked[] | null, isRound: boolean): Finding[] {
   const key = (sheet: string | undefined, at: CellAt): string => `${sheet} ${at.row},${at.col}`;
   const comes = new Map((worked ?? []).map((w) => [key(now.sheets.find((s) => s.key === w.at.sheet)?.name, w.at), w.now] as const));
   const isEmpty = (c: CellModel, s: SheetModel): boolean => {
@@ -154,7 +158,7 @@ export function valueless(was: WorkbookModel | null, now: WorkbookModel, worked:
       key: "no stored values",
       at: `the workbook, ${some(areas)}`,
       seen: `${how}: a preview, a phone or a program that does not calculate shows ${count === 1 ? "it" : "them"} empty, until Excel has saved the file`,
-      fix: storing(worked === null ? null : unvalued(now, all ? (c, s) => comes.has(key(s.name, c.at)) : isKnown).count, count),
+      fix: storing(worked === null ? null : unvalued(now, all ? (c, s) => comes.has(key(s.name, c.at)) : isKnown).count, count, isRound),
       rank: 3,
     },
   ];

@@ -5,6 +5,7 @@ import type { CellAt } from "@agentic-office/types";
 import { addressOf, graphOf, keyOf } from "../calc/index.ts";
 import { callsOf, functionName, tokenizeFormula, type DependencyGraph } from "../formula/index.ts";
 import type { WorkbookModel } from "../sml/index.ts";
+import { once } from "../sml/once.ts";
 
 /** Functions that take a reference for where it is or how big it is, never for its values (Excel reads no cycle). */
 const POSITION_ONLY: ReadonlySet<string> = new Set([
@@ -94,5 +95,51 @@ export function circularRefusal(
   return null;
 }
 
+/** Cells from which a way round is looked for, and the cells gone through for it. */
+const STARTS = 6;
+const WALKED = 2000;
+
+/** The shortest way round found in some cells of a circle, each reading the one after it and the last the first; none where the walk grows too long. */
+export function wayRound(model: WorkbookModel, cells: readonly CellAt[]): readonly CellAt[] {
+  const graph = graphOf(model);
+  const among = new Map(cells.map((c) => [keyOf(c), c] as const));
+  const from = (start: CellAt): readonly CellAt[] => {
+    const read = new Map<string, CellAt>();
+    const queue = [start];
+    for (let i = 0; i < queue.length && i < WALKED; i++) {
+      const at = queue[i] as CellAt;
+      for (const reader of readersOf(graph, at)) {
+        const key = keyOf(reader);
+        if (!among.has(key) || read.has(key)) continue;
+        read.set(key, at);
+        if (key !== keyOf(start)) {
+          queue.push(reader);
+          continue;
+        }
+        const way = [start];
+        for (let c = at; keyOf(c) !== key; c = read.get(keyOf(c)) as CellAt) way.push(c);
+        return way;
+      }
+    }
+    return [];
+  };
+  const step = Math.max(1, Math.floor(cells.length / STARTS));
+  return cells.filter((_, i) => i % step === 0).slice(0, STARTS + 1).map(from).filter((w) => w.length > 0).toSorted((a, b) => a.length - b.length)[0] ?? [];
+}
+
+/** Those of the circles with a formula that reads a cell of another of them. */
+export function readingOthers(model: WorkbookModel, circles: readonly (readonly CellAt[])[]): ReadonlySet<readonly CellAt[]> {
+  const graph = graphOf(model);
+  const of = new Map(circles.flatMap((circle) => circle.map((at) => [keyOf(at), circle] as const)));
+  const out = new Set<readonly CellAt[]>();
+  for (const circle of circles)
+    for (const at of circle)
+      for (const r of readersOf(graph, at)) {
+        const other = of.get(keyOf(r));
+        if (other !== undefined && other !== circle) out.add(other);
+      }
+  return out;
+}
+
 /** The circles of formulas in a workbook that does not calculate iteratively: the cells of each, that read one another. */
-export const circlesIn = (model: WorkbookModel): readonly (readonly CellAt[])[] => (model.calc.iterate ? [] : circlesOf(model, graphOf(model)));
+export const circlesIn = (model: WorkbookModel): readonly (readonly CellAt[])[] => (model.calc.iterate ? [] : once(model, "circles", [], () => circlesOf(model, graphOf(model))));

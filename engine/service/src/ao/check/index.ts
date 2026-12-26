@@ -15,7 +15,7 @@ export { keepsASheet, sheetsNow, type BookRead } from "./book-things.ts";
 export { editsOf } from "./book-edits.ts";
 export { isTotal } from "./book-list-rows.ts";
 export { colsNow, rowsNow } from "./book-rows.ts";
-export { EXCEL_FILLS, newErrors } from "./book-values.ts";
+export { CIRCLE_FIRST, EXCEL_FILLS, newErrors } from "./book-values.ts";
 export { unsavedSince } from "./made-anew.ts";
 export { leadsIn, namesOf } from "./next-words.ts";
 export { deckAlone, deckChange } from "./deck.ts";

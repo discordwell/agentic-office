@@ -18,7 +18,7 @@ import { bareRows } from "./book-bare-rows.ts";
 import { bookCharts } from "./book-charts.ts";
 import { errorCauses } from "./book-error-cause.ts";
 import { chartTexts } from "./book-chart-texts.ts";
-import { circles } from "./book-circles.ts";
+import { circles, circlesNow, readInCircles } from "./book-circles.ts";
 import { cutAsBefore, cutSince } from "./book-cut.ts";
 import { copiedSheets, sinceCopied } from "./book-copied-sheet.ts";
 import { countedTwice } from "./book-counted-twice.ts";
@@ -89,12 +89,13 @@ const BESIDE = 1_500_000;
 const a1 = (c: { readonly row: number; readonly col: number }): string =>
   formatA1({ top: c.row, bottom: c.row, left: c.col, right: c.col }, null);
 
-/** The cells that show an error now and showed none, as a save's own checks read them, but those that ao works out where the program that saved the file could not. */
-async function errorsNow(was: WorkbookModel | null, now: BookRead, worked: () => Promise<StaleWorked>): Promise<Made["errors"]> {
+/** The cells that show an error now and showed none, as a save's own checks read them, but those that ao works out where the program that saved the file could not, and those of a circle, which is named as one. */
+async function errorsNow(was: WorkbookModel | null, now: BookRead, worked: () => Promise<StaleWorked>, round: () => Promise<ReadonlySet<string>>): Promise<Made["errors"]> {
   const all = newErrors(was, now).filter(({ cell }) => !takesOneCell(cell));
   if (all.length === 0) return [];
   const comes = new Set((await worked()).written.filter((w) => w.now.kind !== "error").map((w) => keyOf(w.at)));
-  const errors = all.filter(({ cell }) => !comes.has(keyOf(cell.at)));
+  const inCircles = await round();
+  const errors = all.filter(({ cell }) => !comes.has(keyOf(cell.at)) && !inCircles.has(keyOf(cell.at)));
   const causeOf = errorCauses(was, now.model, errors.map((e) => e.cell));
   return errors.map(({ sheet, cell, error }) => ({
     at: formatA1({ top: cell.at.row, bottom: cell.at.row, left: cell.at.col, right: cell.at.col }, sheet.name),
@@ -162,7 +163,7 @@ export function bookParts(old: Uint8Array | null, bytes: Uint8Array, env: NodeJS
     async () =>
       sinceCopied(was, now, async (from) => {
         const look = lookFrom(from);
-        const made: Made = { edits: look.edits(), errors: await errorsNow(from?.model ?? null, now, worked), charts: [], texts: [] };
+        const made: Made = { edits: look.edits(), errors: await errorsNow(from?.model ?? null, now, worked, () => readInCircles(look)), charts: [], texts: [] };
         const before = from?.model ?? { ...now.model, sheets: [] };
         const wrongForm = ofOddDates(look);
         const left = bookLeft({ before, after: now.model, made, states: [] }, [], WORKBOOK).filter((f) => !cutAsBefore(look, f) && !wrongForm(f));
@@ -173,7 +174,8 @@ export function bookParts(old: Uint8Array | null, bytes: Uint8Array, env: NodeJS
       const { notRun, written } = await worked();
       const cellOf = ({ at }: (typeof written)[number]): CellModel | undefined => now.model.sheets.find((s) => s.key === at.sheet)?.cells.get(at.row, at.col);
       const own = written.filter((w) => !takesOneCell(cellOf(w)));
-      const found = await sinceCopied(was, now, async (from) => bookWorked(from, now, own, notRun === null));
+      const isRound = (await circlesNow(lookFrom(was))).length > 0;
+      const found = await sinceCopied(was, now, async (from) => bookWorked(from, now, own, notRun === null, isRound));
       return notRun !== null && found.length === 0 ? null : found;
     },
     () => (was === null ? [] : untrueFindings(untrueIn({ ...bookPlaces(bookOf(was), bookOf(now)), names }, () => [], today())).map(plainAt)),

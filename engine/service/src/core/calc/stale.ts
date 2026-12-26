@@ -35,6 +35,8 @@ export interface StaleWorked {
   readonly written: readonly { readonly at: CellAt; readonly was: CellValue | null; readonly now: CellValue; readonly unworked: boolean }[];
   /** Why the engine gave nothing, when it did not run to the end. */
   readonly notRun: string | null;
+  /** The formula cells that the engine ran in a circle at, or that read one of those (keyOf). */
+  readonly circular: ReadonlySet<string>;
 }
 
 type Ok = Extract<CalcOutcome, { ok: true }>;
@@ -128,7 +130,7 @@ export async function staleWorkedOut(
   calculator: Calculator,
   deadlineMs: number,
 ): Promise<StaleWorked> {
-  const none = (notRun: string | null): StaleWorked => ({ edits: [], written: [], notRun });
+  const none = (notRun: string | null): StaleWorked => ({ edits: [], written: [], notRun, circular: new Set() });
   const now = { ...held, model: withoutUnworked(held.model, before.model) };
   const was = held.model === before.model ? now : { ...before, model: withoutUnworked(before.model, before.model) };
   if (!mayBeStale(now.model, was.model)) return none(null);
@@ -149,5 +151,6 @@ export async function staleWorkedOut(
     edits: valueEdits(now.doc, now.model, writes),
     written: writes.map((w) => ({ at: w.cell.at, was: w.had, now: w.value, unworked: w.had !== null && w.cell.cached === null })),
     notRun: null,
+    circular: new Set(outcome.circular),
   };
 }
