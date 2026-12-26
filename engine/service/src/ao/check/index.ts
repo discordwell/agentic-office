@@ -27,7 +27,7 @@ export { slidesNow, TITLE_NUMBER } from "./slide-pairs.ts";
 export { pdfAlone, pdfChange, pdfLetters, pdfRead, UNDER_PASSWORD } from "./pdf.ts";
 export { paintsGround } from "./pdf-boxed.ts";
 export { drawsGround, hasLook, stretchOf, wordsDrawn, type DrawnWords } from "./pdf-looks.ts";
-export { facesApart, familiesOf, putIn, type PutIn, type WordLook } from "./pdf-put-in.ts";
+export { facesApart, facesOf, familiesOf, putIn, type PutIn, type WordLook } from "./pdf-put-in.ts";
 export { secondLayer, type SecondLayer } from "./pdf-second-layer.ts";
 export { choiceAnew, fontsListed, signsLostInPrint, signsLostOn, ticksLostAnew } from "./pdf-signs.ts";
 export { lessTold } from "./put-in-lost.ts";

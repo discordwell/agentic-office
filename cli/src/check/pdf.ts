@@ -13,6 +13,7 @@ import { contentsApart } from "./pdf-contents.ts";
 import { unshownParts } from "./pdf-cut-answers.ts";
 import { holesLeft } from "./pdf-holes.ts";
 import { innerStreams } from "./pdf-inner-streams.ts";
+import { leftWords } from "./pdf-left-words.ts";
 import { linesCross } from "./pdf-lines-through.ts";
 import { newFrames } from "./pdf-link-frames.ts";
 import { lostMinus } from "./pdf-lost-minus.ts";
@@ -66,6 +67,7 @@ const FINDERS: readonly Finder<PdfLook>[] = [
   notesOnWords,
   notesTwice,
   lostMinus,
+  leftWords,
   linesCross,
   pagesSigned,
   wrongDaysInPdf,
