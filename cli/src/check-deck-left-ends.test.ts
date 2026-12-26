@@ -53,3 +53,11 @@ it("does not take a line left behind for one that leads to the new box in its wa
   const plain = { look: '<a:ln w="12700"><a:solidFill><a:schemeClr val="accent1"/></a:solidFill></a:ln>' };
   expect(await findings([chart(4, 4, [step("Press", 7, 2)], plain)], [chart(2, 2, [], plain)])).toEqual([expect.stringContaining('the new box "Press" has no line to or from it, where lines join every other box. Draw the lines that lead to it and on.')]);
 });
+
+it("names a copied line that ends at a new box and is joined to the old one, and does not call the box unjoined", async () => {
+  const copied = [step("Press", 7, 4), joined("Rinse", "Wring", [5.6, 2.4, 1.4, 2])];
+  expect(await findings([chart(2, 2, copied)], [chart(2, 2)])).toEqual([
+    '- slide 1 "From vat to line": the line that ends at "Press" is joined to "Wring", as the line it was copied from. LibreOffice draws it to that one, and PowerPoint does once somebody moves a shape. Join it to the shape it stands at (python-pptx: end_connect(shape, side), side 0 the top, 1 the left, 2 the bottom, 3 the right).',
+  ]);
+  expect(await findings([chart(2, 2, [step("Press", 7, 4), joined("Rinse", "Press", [5.6, 2.4, 1.4, 2])])], [chart(2, 2)])).toEqual([]);
+});

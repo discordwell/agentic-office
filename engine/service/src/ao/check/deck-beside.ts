@@ -3,6 +3,7 @@
 // with the same words in the same place of the deck's other slides, and one filled on a picture whose words had none.
 // Of a row that marks on each slide the box the slide belongs to, the marked one is not told.
 import { effectivePara, type DeckModel, type PieceModel, type SlideModel } from "../../core/pml/index.ts";
+import { strayEnds } from "./deck-left-ends.ts";
 import { every, pieceWords, slideName } from "./deck-things.ts";
 import { cut, listed, some, type Finding } from "./things.ts";
 
@@ -54,7 +55,8 @@ function unjoined(at: string, was: SlideModel, now: SlideModel): Finding[] {
   const linked = joined(was, before);
   const forms = new Map([...Map.groupBy(before, (p) => p.geometry)].filter(([, ps]) => ps.length >= ALIKE && ps.every((p) => linked.has(p))));
   const boxes = boxesOn(now);
-  const links = joined(now, boxes);
+  // A line that ends at a new box and is joined to another shape is told as that.
+  const links = new Set([...joined(now, boxes), ...strayEnds(now, was).map((x) => x.at)]);
   const alone = boxes.filter(isNew(before)).filter((p) => !links.has(p) && (forms.get(p.geometry) ?? []).some((o) => sized(o.box, p.box)));
   if (alone.length === 0) return [];
   const one = alone.length === 1;
