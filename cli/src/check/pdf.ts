@@ -25,6 +25,7 @@ import { notesOnWords } from "./pdf-notes-on-words.ts";
 import { notesTwice } from "./pdf-notes-twice.ts";
 import { unlikeBeside } from "./pdf-new-page.ts";
 import { otherFace } from "./pdf-other-face.ts";
+import { pageNumbers } from "./pdf-page-numbers.ts";
 import { pagesAskew } from "./pdf-pages.ts";
 import { raggedAmounts } from "./pdf-ragged.ts";
 import { inOneLayer } from "./pdf-second-layer.ts";
@@ -51,6 +52,7 @@ const FINDERS: readonly Finder<PdfLook>[] = [
   undrawnTicks,
   answeredBeside,
   pagesAskew,
+  pageNumbers,
   setOverPage,
   tinyAnswers,
   lostSigns,
