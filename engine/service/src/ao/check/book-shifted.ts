@@ -6,6 +6,7 @@ import type { FormulaRef } from "../../core/formula/index.ts";
 import { isFilled } from "../../core/regions/index.ts";
 import type { CellModel, SheetModel, WorkbookModel } from "../../core/sml/index.ts";
 import type { LineMap, RowMap } from "./book-rows.ts";
+import { newlyHidden } from "./book-under-merged.ts";
 import { listed, type Finding } from "./things.ts";
 
 /** Cells named one by one; past this many they are counted. */
@@ -163,18 +164,21 @@ const cellsSaid = (all: readonly Stuck[]): string => {
   return all.length > NAMED ? `${ats.join(", ")} and ${all.length - NAMED} more` : listed(ats);
 };
 
+const MERGED = "merged cells";
 /** The areas a sheet's rules and charts hold, by what each is. */
 function areasOf(s: SheetModel): { readonly what: string; readonly at: readonly RangeAt[] }[] {
   return [
     ...s.conditional.map((c) => ({ what: `the colour rule "${c.summary}"`, at: c.at })),
     ...s.validations.map((v) => ({ what: v.type === "list" ? "a drop-down list" : "an input rule", at: v.at })),
-    ...(s.merges.length === 0 ? [] : [{ what: "merged cells", at: s.merges }]),
+    ...(s.merges.length === 0 ? [] : [{ what: MERGED, at: s.merges }]),
   ];
 }
 
 function rulesStuck(x: Sheets, s: SheetModel, to: SheetModel): string[] {
+  // Merged cells that hide something since are named by what they hide.
+  const hides = newlyHidden(s, to).length > 0;
   const now = new Set(areasOf(to).flatMap((a) => a.at.map((r) => `${a.what} ${a1(r)}`)));
-  return areasOf(s).flatMap(({ what, at }) => {
+  return areasOf(s).filter((a) => !(hides && a.what === MERGED)).flatMap(({ what, at }) => {
     const left = at.flatMap((r) => {
       const stands = now.has(`${what} ${a1(r)}`) ? movedOut(x, s, r, false) : null;
       return stands === null || now.has(`${what} ${a1(stands.at)}`) ? [] : [[r, stands] as const];

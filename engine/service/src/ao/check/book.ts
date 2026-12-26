@@ -27,6 +27,7 @@ import { recastIn, valueOf } from "./book-recast.ts";
 import { asWide, bookHolding, sheetsNow, textOf, type BookRead } from "./book-things.ts";
 import { cellFindings, staleFindings, valueless, type Worked } from "./book-values.ts";
 import { emptiedFormulas } from "./book-emptied.ts";
+import { underMerged } from "./book-under-merged.ts";
 import { chartFindings } from "./charts-drawn.ts";
 import { leadsNowhere, type Homes } from "./leads-nowhere.ts";
 import { goneFrom, goneSaid, isNote, thingsSaid, type Finding, type Thing } from "./things.ts";
@@ -189,6 +190,7 @@ export function bookChange(was: BookRead, now: BookRead, joined = false): BookCh
       ...opensFindings(was, now),
       ...lostSheets(was.model, now.model, still),
       ...shiftedIn(x, reader(was.model)),
+      ...underMerged(x, now.model),
       ...(joined ? [] : [...leftMarks(x, now.model), ...picturesLeft(x, was, now), ...stalePivots(x, was, now)]),
       ...settingsLeft(x),
       ...gone(was, now, x, joined),
