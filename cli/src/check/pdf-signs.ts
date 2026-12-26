@@ -102,7 +102,7 @@ function choicesLostAnew(was: PdfRead | null, now: PdfRead): Finding[] {
       key: `choices lost anew ${lost.map(keyOf).join("|")}`,
       at: "the form",
       seen: `${one ? "the answer" : `${lost.length} answers,`} in ${some([...new Set(lost.map((f) => `"${cut(fieldName(f), 32)}"`))])}${one ? " does" : ", do"} not show in viewers built on Poppler, such as Evince and Okular: they draw this form anew (/NeedAppearances) and find ${one ? "it" : "them"} among no choices, as /Opt holds the same words in other bytes`,
-      fix: `Set /V to the choice itself as /Opt holds it, once the fields are filled${plain ? ` (pypdf: field[NameObject("/V")] = next(o for o in field["/Opt"] if o == answer))` : ""}`,
+      fix: `Fill ${one ? "it" : "them"} as you did, which writes ${one ? "its look" : "their looks"} (/AP) too, and after that set ${one ? "its" : "each"} /V to the choice itself as /Opt holds it${plain ? ` (pypdf: field[NameObject("/V")] = next(o for o in field["/Opt"] if o == answer))` : ""}`,
       rank: 2,
     },
   ];

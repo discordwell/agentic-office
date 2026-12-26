@@ -118,7 +118,7 @@ it("names a drop-down's answer that a form drawn anew finds among no choices, as
   const utf16 = (t: string): string => `<FEFF${Buffer.from(t, "utf16le").swap16().toString("hex").toUpperCase()}>`;
   const listed = `${utf16("Ebb")} ${utf16("Flood")}`;
   const blank = tide("", "F", { listed });
-  const lost = `- the form: the answer in "Tide" does not show in viewers built on Poppler, such as Evince and Okular: they draw this form anew (/NeedAppearances) and find it among no choices, as /Opt holds the same words in other bytes. Set /V to the choice itself as /Opt holds it, once the fields are filled`;
+  const lost = `- the form: the answer in "Tide" does not show in viewers built on Poppler, such as Evince and Okular: they draw this form anew (/NeedAppearances) and find it among no choices, as /Opt holds the same words in other bytes. Fill it as you did, which writes its look (/AP) too, and after that set its /V to the choice itself as /Opt holds it`;
   expect(await findings(tide("Flood", "F", { listed }), blank)).toEqual([`${lost} (pypdf: field[NameObject("/V")] = next(o for o in field["/Opt"] if o == answer)).`]);
   // A choice listed with the code it stands for is an array there, which that line of a script does not find.
   const coded = `[${utf16("F")} ${utf16("Flood")}]`;
