@@ -115,6 +115,27 @@ it("says nothing of a list that a later version of the same file marks so", asyn
   expect((await runAo(["check", at("Both.docx")], envOf())).text).not.toContain("its list from");
 });
 
+it("names the styles of one that the joined file does not hold, where they give a look", async () => {
+  const STYLES = '<w:style w:type="paragraph" w:styleId="Rule"><w:name w:val="Rule Title"/><w:basedOn w:val="Normal"/><w:rPr><w:b/><w:sz w:val="30"/></w:rPr></w:style><w:style w:type="paragraph" w:styleId="Bare"><w:name w:val="Bare Text"/><w:basedOn w:val="Normal"/></w:style><w:style w:type="table" w:styleId="Rack"><w:name w:val="Rack Table"/><w:tblPr><w:tblBorders><w:top w:val="single" w:sz="8"/></w:tblBorders></w:tblPr></w:style>';
+  const table = `<w:tbl><w:tblPr><w:tblStyle w:val="Rack"/><w:tblW w:w="0" w:type="auto"/></w:tblPr><w:tblGrid><w:gridCol w:w="3000"/></w:tblGrid><w:tr><w:tc><w:tcPr><w:tcW w:w="3000" w:type="dxa"/></w:tcPr>${para("Nine boats", "Rule")}</w:tc></w:tr></w:tbl>`;
+  const boats = `${para("Who may row", "Rule")}${BOATS}${para("Nobody rows alone.", "Bare")}${table}`;
+  const withStyles = (body: string): string => {
+    const file = wordFile("Styled.docx", body);
+    editStyles(file, (xml) => xml.replace("</w:styles>", `${STYLES}</w:styles>`));
+    return file;
+  };
+  copyFileSync(wordFile("Orchard.docx", RULES), at("Orchard.docx"));
+  copyFileSync(withStyles(boats), at("Boats.docx"));
+  request();
+  const styles = async (): Promise<string[]> => (await runAo(["check", at("Both.docx")], envOf())).text.split("\n").filter((l) => l.includes("its style"));
+  copyFileSync(wordFile("Both.docx", `${RULES}${boats}`), at("Both.docx"));
+  expect(await styles()).toEqual([
+    '- Boats.docx: its styles "Rule Title" (2 paragraphs) and "Rack Table" (1 table) are not in this file, so those paragraphs show as plain text and such tables show without their lines and shades. Join the files with `ao new <file> --from <files>`, which takes each one\'s own along, or put each style (its w:style in word/styles.xml) into the joined file too.',
+  ]);
+  copyFileSync(withStyles(`${RULES}${boats}`), at("Both.docx"));
+  expect(await styles()).toEqual([]);
+});
+
 it("holds every model's turn", () => {
   expect(isSure({ key: "crossed lists Boats.docx", rank: 0 })).toBe(true);
   expect(isSure({ key: "crossed Boats.docx", rank: 0 })).toBe(true);

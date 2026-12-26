@@ -2,9 +2,11 @@
 // named in a paragraph by a number (r:id, w:id) that stands for a part of its own file. In the other file the number
 // often stands for another part, so the paragraph shows that one's picture, and nothing of its own is there. Sure where
 // what stands in its place is another source's and its own stands nowhere. A list is named so too (w:numId): one of bullets
-// shows the other file's numbers and counts on from them, or no mark where that file has no such list.
+// shows the other file's numbers and counts on from them, or no mark where that file has no such list. And a style that the
+// other file does not hold leaves its paragraphs as plain text there, and its tables without their lines.
 import type { OpenDocument } from "@agentic-office/contracts";
-import { listLevel } from "../../core/index.ts";
+import { listLevel, styleChain } from "../../core/index.ts";
+import type { WBlock } from "../../core/wml/index.ts";
 import { cut, some, type Finding, type Thing, type ThingKind } from "./things.ts";
 import { wordRead, type TextPara } from "./word-read.ts";
 import { wordHolding } from "./word-things.ts";
@@ -86,6 +88,32 @@ function crossedLists(was: OpenDocument, others: readonly OpenDocument[], now: O
 }
 const markOf = ({ label }: TextPara, way: string): string => (way === "" ? "no mark" : way === "•" ? "a bullet" : `"${label?.trim() ?? ""}"`);
 
+/** How many paragraphs and tables of a text name each style, by its id; those in a table's cells and in content controls too. */
+function styled(blocks: readonly WBlock[], to = { p: new Map<string, number>(), tbl: new Map<string, number>() }): typeof to {
+  for (const b of blocks) {
+    if (b.k !== "sdt" && b.styleId !== null) to[b.k].set(b.styleId, (to[b.k].get(b.styleId) ?? 0) + 1);
+    if (b.k === "sdt") styled(b.blocks, to);
+    else if (b.k === "tbl") for (const c of b.rows.flatMap((r) => r.cells)) styled(c.blocks, to);
+  }
+  return to;
+}
+const bodyOf = (doc: OpenDocument): readonly WBlock[] => wordRead(doc).view.wdoc.stories.find((s) => s.scope === "body")?.blocks ?? [];
+
+/** The styles of `was` that the joined file `now` names and does not hold: how many paragraphs or tables show without each. */
+function lostStyles(was: OpenDocument, now: OpenDocument): { readonly k: "p" | "tbl"; readonly said: string }[] {
+  const [theirs, here] = [was, now].map((d) => wordRead(d).view.wdoc.sheet);
+  if (theirs === undefined || here === undefined) return [];
+  const used = styled(bodyOf(now));
+  return (["p", "tbl"] as const).flatMap((k) =>
+    [...used[k]].flatMap(([id, n]) => {
+      const def = theirs.byId.get(id);
+      const isPlain = styleChain(theirs, id).every((d) => d.id === theirs.defaultParagraph || d.id === theirs.defaultTable || (Object.keys(d.rPr).length === 0 && Object.keys(d.para).length === 0 && k === "p"));
+      const what = k === "p" ? "paragraph" : "table";
+      return def === undefined || here.byId.has(id) || isPlain ? [] : [{ k, said: `"${def.name ?? id}" (${n} ${what}${n === 1 ? "" : "s"})` }];
+    }),
+  );
+}
+
 /** What of each source stands in the joined file `now` as another's. */
 export function crossedInJoin(sources: readonly Source[], now: OpenDocument): Finding[] {
   const olds = sources.map(({ name, doc }) => {
@@ -99,6 +127,19 @@ export function crossedInJoin(sources: readonly Source[], now: OpenDocument): Fi
     if (found.length === 0) return [];
     const each = found.map(({ own, here }) => `its list from "${cut(own.said)}" shows ${markOf(here, wayOf(here))} here where it had ${markOf(own, wayOf(own))}`);
     return [{ key: `crossed lists ${name}`, at: name, seen: `${some(each)}, as the number its paragraphs name it by (w:numId) means another list there, or none`, fix: FIX, rank: 0 }];
+  });
+  const bare = sources.flatMap(({ name, doc }): Finding[] => {
+    const found = lostStyles(doc, now);
+    if (found.length === 0) return [];
+    const one = found.length === 1;
+    const shows = [found.some((f) => f.k === "p") ? "those paragraphs show as plain text" : "", found.some((f) => f.k === "tbl") ? "such tables show without their lines and shades" : ""].filter((t) => t !== "");
+    return [{
+      key: `crossed styles ${name}`,
+      at: name,
+      seen: `its ${one ? "style" : "styles"} ${some(found.map((f) => f.said))} ${one ? "is" : "are"} not in this file, so ${shows.join(" and ")}`,
+      fix: "Join the files with `ao new <file> --from <files>`, which takes each one's own along, or put each style (its w:style in word/styles.xml) into the joined file too",
+      rank: 0,
+    }];
   });
   const lostIn = olds.flatMap((old): Finding[] => {
     const others = olds.filter((o) => o !== old);
@@ -118,5 +159,5 @@ export function crossedInJoin(sources: readonly Source[], now: OpenDocument): Fi
       rank: 0,
     }];
   });
-  return [...lostIn, ...turned];
+  return [...lostIn, ...turned, ...bare];
 }
