@@ -19,10 +19,20 @@ const isUnder = (p: TextPara | undefined, line: TextPara): boolean =>
   p !== undefined && p.heading === null && !p.cell && wordsOf(p).some((w) => !w.look.bold) && (p.label !== null || (isText(p) && countOf(p) >= TEXT && p.body?.style === line.body?.style));
 
 /** Whether a paragraph of `paras` is bold from end to end, short, ends with no mark and has its text under it. */
-function byHand(paras: readonly TextPara[], k: number): boolean {
+export function byHand(paras: readonly TextPara[], k: number): boolean {
   const [p, next] = [paras[k], paras[k + 1]];
   if (!isText(p) || countOf(p) === 0 || countOf(p) > SHORT || !/^[\p{Lu}\p{N}]/u.test(p.said) || /[.:;,!…]["”’)]?$/u.test(p.said) || !/\p{L}{3}/u.test(p.said)) return false;
   return isUnder(next, p) && wordsOf(p).every((w) => w.look.bold);
+}
+
+/** The bold lines with a typed number, "4. What it costs", that head the parts of a file whose own headings have none. */
+export function numberedByHand(r: WordRead): ReadonlySet<TextPara> {
+  if (r.paras.some((p) => p.heading !== null && (p.label !== null || /^\d/u.test(p.said)))) return new Set();
+  const spoken = r.paras.filter((p) => p.said !== "");
+  const bold = spoken.filter((p) => isText(p) && /^\d{1,2}(?:\.\d{1,2})*[.):]?\s+\p{L}/u.test(p.said) && wordsOf(p).every((w) => w.look.bold));
+  // Where most have their text under them, a longer one is a heading too; where not, they are the items of a list.
+  const heads = bold.filter((p) => byHand(spoken, spoken.indexOf(p)));
+  return new Set(heads.length * 2 > bold.length ? bold : []);
 }
 
 export function handHeads(was: WordRead, now: WordRead, pairs: ParaPairs): Finding[] {

@@ -3,6 +3,7 @@
 import type { ViewBlock } from "../../core/index.ts";
 import { words as plainWords } from "../../core/contents/parted.ts";
 import type { Place } from "../stale/index.ts";
+import { numberedByHand } from "./word-hand-heads.ts";
 import type { WordRead } from "./word-read.ts";
 
 /** The number or letter a paragraph stands under, less its brackets and stop. */
@@ -36,6 +37,7 @@ const RUNNING: readonly (readonly [RegExp, Place["kind"], string])[] = [
 
 export function wordReadPlaces(r: WordRead): Place[] {
   const body = r.view.stories.find((s) => s.scope === "body")?.blocks ?? [];
+  const bold = numberedByHand(r);
   const lines = r.paras.flatMap((p): Place[] => {
     if (p.cell || p.said === "") return [];
     const item = p.body?.list ?? null;
@@ -44,6 +46,7 @@ export function wordReadPlaces(r: WordRead): Place[] {
         ...{ id: `p ${p.index}`, at: "the text", text: p.said, ...markOf(p.label) },
         ...(p.heading === null ? { kind: "line" } : { kind: "head", level: p.heading }),
         ...(item === null || p.heading !== null ? {} : { item: item.level }),
+        ...(bold.has(p) ? { byHand: true as const } : {}),
       },
     ];
   });

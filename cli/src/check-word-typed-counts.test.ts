@@ -39,3 +39,22 @@ it("says nothing of a count that starts late or anew, of chapters' own, of one t
   const pending = wordFile("Loft.docx", `${styled("Heading1", "1. Washing")}${styled("Heading1", "2. Mending")}<w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:del w:id="7" w:author="Ines Ode" w:date="2026-05-04T09:00:00Z"><w:r><w:delText>3. Drying</w:delText></w:r></w:del></w:p>${styled("Heading1", "4. Folding")}`);
   expect(await counts(pending, struck)).toEqual([]);
 });
+
+it("reads a short bold line with a typed number as a heading where no heading of the file has one", async () => {
+  const bold = (words: string): string => para(words).replace("<w:r>", "<w:r><w:rPr><w:b/></w:rPr>");
+  const loft = (under: string, ...all: readonly string[]): string => wordFile("Loft.docx", all.map((h) => bold(h) + para(`${h.includes("Mending") ? under : "The sails hang from the beam"} until all of them are dry and folded.`)).join(""));
+  const [was, twice] = [loft("They wait", "1. Washing", "2. Mending", "3. Drying"), loft("They wait", "1. Washing", "2. Mending", "3. Tarring", "3. Drying")];
+  expect(await counts(twice, was)).toEqual([
+    '- the headings: two in a row have the number 3, "3. Tarring" and "3. Drying". Number them on in their order, and what the text refers to with them.',
+  ]);
+  const cited = "They wait, as section 3 says,";
+  expect(await counts(loft(cited, "1. Washing", "2. Mending", "3. Tarring", "4. Drying"), loft(cited, "1. Washing", "2. Mending", "3. Drying"))).toEqual([
+    expect.stringContaining('"section 3" names "Drying", which has another number now. Write "section 4" there.'),
+  ]);
+  // A heading of many words counts with the others.
+  const long = "3. Drying what the boats brought in before the rain set in over the lower harbour wall";
+  expect(await counts(loft("They wait", "1. Washing", "2. Mending", long, "4. Folding", "5. Tarring"))).toEqual([]);
+  // The questions of a list, with no text of their own under them.
+  const asked = (...all: readonly string[]): string => wordFile("Loft.docx", all.map(bold).join("") + para("Write to the loft before the end of the week, please."));
+  expect(await counts(asked("1. Who washes", "2. Who mends", "2. Who tars", "3. Who dries"))).toEqual([]);
+});

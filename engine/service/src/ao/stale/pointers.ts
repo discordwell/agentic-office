@@ -101,7 +101,8 @@ function targetOf(number: string, of: Reference["of"], places: readonly Place[])
     return one === undefined || more.length > 0 ? null : one;
   }
   const all = places.filter((p) => numberOf(p) === number);
-  const heads = all.filter((p) => p.kind === "head");
+  const styled = all.filter((p) => p.kind === "head");
+  const heads = styled.length > 0 ? styled : all.filter((p) => p.byHand === true);
   const [one, ...more] = of === "part" || heads.length > 0 ? heads : all;
   return one === undefined || more.length > 0 ? null : one;
 }

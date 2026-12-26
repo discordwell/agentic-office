@@ -3,6 +3,7 @@
 // leaves some out, was put together from pieces.
 import type { OpenDocument } from "@agentic-office/contracts";
 import { fieldsIn } from "./word-fields.ts";
+import { numberedByHand } from "./word-hand-heads.ts";
 import { wordRead, type TextPara, type WordRead } from "./word-read.ts";
 import { wordsAt } from "./word-tokens.ts";
 
@@ -42,8 +43,9 @@ function counted(r: WordRead): Map<string, Counted[]> {
   if (body === undefined) return out;
   // Fields count by themselves (word-refs.ts).
   const hasFields = fieldsIn(body).some((f) => f.name === "SEQ");
+  const bold = numberedByHand(r);
   for (const p of r.paras) {
-    const isHeading = p.heading !== null && p.label === null;
+    const isHeading = (p.heading !== null && p.label === null) || bold.has(p);
     if (!isHeading && (hasFields || !isCaption(p))) continue;
     const struck = p.said === "";
     const words = struck ? wordsAt(body, p.para.at, "w:delText") : p.said;
