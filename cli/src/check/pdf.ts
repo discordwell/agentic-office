@@ -36,6 +36,7 @@ import { lostSigns } from "./pdf-signs.ts";
 import { smallNotes } from "./pdf-small-notes.ts";
 import { undrawnTicks } from "./pdf-ticks.ts";
 import { tinyAnswers } from "./pdf-tiny-answers.ts";
+import { unprinted } from "./pdf-unprinted.ts";
 import { pagesSigned } from "./signed-words.ts";
 import { unopened } from "./say.ts";
 import { PASSWORD_GONE, underPassword } from "./under-password.ts";
@@ -59,6 +60,7 @@ const FINDERS: readonly Finder<PdfLook>[] = [
   setOverPage,
   tinyAnswers,
   lostSigns,
+  unprinted,
   inOneLayer,
   smallNotes,
   raggedAmounts,
