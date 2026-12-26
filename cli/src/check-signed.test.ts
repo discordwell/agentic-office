@@ -135,6 +135,26 @@ it("names a workbook's notes whose names a save took off, with who wrote them, a
   expect(await findings(locks(["Unknown Author", hers], ["Unknown Author", own]), locks(["Unknown Author", hers]))).toEqual([]);
 });
 
+it("names a kept note that speaks to a person whose own notes were all taken out, and none that speaks of them", async () => {
+  const date = "20310504090000Z";
+  const to = (words: string): string => note("Odalys Marrack", words, 700, date);
+  const theirs = [note("Piers Torrand", "The crop is poor, sorry.", 640, date), note("Piers T \\(Dray Press\\)", "Kerning is off here.", 580, date)];
+  const asked = "Piers, can you mend these before Friday?";
+  const said = (what: string, seen: string): string =>
+    `- ${seen} by Odalys Marrack speaks to Piers Torrand, whose own ${what}s are all out of the file. Take it out as well if whoever gets the file is not to read theirs, or say in your reply that it stays.`;
+  const speaks = async (now: string, old: string): Promise<string[]> => (await findings(now, old)).filter((l) => l.includes(" speaks to "));
+  for (const words of [asked, "Thanks Piers - in the next round.", "Piers please look at this"]) {
+    expect(await speaks(plan(to(words)), plan(to(words), ...theirs)), words).toEqual([said("note", `page 1: the note "${words}"`)]);
+  }
+  for (const words of ["Piers is away until Friday.", "Ask Piers, the painter.", "Which week?"]) expect(await speaks(plan(to(words)), plan(to(words), ...theirs)), words).toEqual([]);
+  // One of theirs is left, one of that first name; the note is new.
+  expect(await speaks(plan(to(asked), ...theirs.slice(1)), plan(to(asked), ...theirs))).toEqual([]);
+  expect(await speaks(plan(to(asked)), plan(...theirs))).toEqual([]);
+  expect(await speaks(locks(["Odalys Marrack", asked]), locks(["Odalys Marrack", asked], ["Piers Torrand", "Counted from the towpath."]))).toEqual([
+    said("note", `sheet "Locks", B2: the note "${asked}"`),
+  ]);
+});
+
 it("names each sheet whose notes lost their names, with its own first cell", async () => {
   const book = (author: string): string => {
     const sheets = ["Upper reach", "Lower reach"].map((name, n) => {

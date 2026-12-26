@@ -1,7 +1,7 @@
 // Whose name a comment or a note carries: one that still names who wrote it and says something else than they wrote, new
 // ones under a name that nobody chose, as a library puts it there, or under what each is about, and a person's that a
 // program took the name off.
-import { cut, listed, pageName, reworded, signedKey, some, unnamed, unsigned, unsignedKey, wordRead, type Finding, type Signed } from "@agentic-office/service/ao/check";
+import { cut, listed, pageName, reworded, signedKey, some, spokenTo, unnamed, unsigned, unsignedKey, wordRead, type Finding, type Signed } from "@agentic-office/service/ao/check";
 import { formatA1 } from "@agentic-office/types";
 import type { BookLook, PdfLook, WordLook } from "./parts.ts";
 
@@ -64,6 +64,15 @@ function found(was: readonly Signed[], now: readonly Signed[], kind: Kind): Find
         at: to.at,
         seen: `the ${what} there is signed ${to.author} and no longer says what they wrote, "${cut(from.words, 80)}"`,
         fix: `Leave their words as they were and put yours in a ${what} of your own, unless the request asks to reword theirs`,
+        rank: 1,
+      }),
+    ),
+    ...spokenTo(was, now).map(
+      ({ note, to }): Finding => ({
+        key: `speaks to ${note.words}`,
+        at: note.at,
+        seen: `${note.at.includes(cut(note.words, 40)) ? "it" : `the ${what} "${cut(note.words, 60)}"`}${note.author === "" ? "" : ` by ${note.author}`} speaks to ${to}, whose own ${what}s are all out of the file`,
+        fix: `Take it out as well if whoever gets the file is not to read theirs, or say in your reply that it stays`,
         rank: 1,
       }),
     ),

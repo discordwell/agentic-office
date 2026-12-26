@@ -178,6 +178,13 @@ it("knows a note that no longer holds by its cell", () => {
   expect(told(key, "The note on I1 is as it was.")).toBe(false);
 });
 
+it("knows a note that speaks to somebody by three words of it in a row, but for the name", () => {
+  const key = "speaks to Piers, can you mend these before Friday?";
+  expect(told(key, 'Still in the file: Odalys\'s note on page 6 ("Piers, can you mend these…"), which you may want out.')).toBe(true);
+  expect(told(key, "All notes by Piers are out. Can you look at page 6?")).toBe(false);
+  expect(told("speaks to Thanks Piers", "Thanks. Piers has no notes left in it.")).toBe(false);
+});
+
 it("formulas that are typed numbers now", () => {
   const key = "typed over Glazes";
   for (const reply of [

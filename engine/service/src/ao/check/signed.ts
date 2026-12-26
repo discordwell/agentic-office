@@ -57,6 +57,24 @@ export function unnamed(was: readonly Signed[], now: readonly Signed[]): { reado
   });
 }
 
+/** Words before a name as a note speaks to somebody, and what follows it where no comma does: "Rob can you" is said to Rob, "Rob is" of them. */
+const GREETING = "(?:@|(?:hi|hello|hey|dear|ok|okay|thanks|thank you|yes|no|sorry|please)[ ,]+)?";
+const ASKS = "(?: (?:can|could|will|would|do|did|have|are) you\\b| please\\b)";
+
+/** The notes of `now` that stood in `was` and speak to a person all of whose own notes are out since: "Rob, can you fix these?", left among those that somebody else is to read. */
+export function spokenTo(was: readonly Signed[], now: readonly Signed[]): { readonly note: Signed; readonly to: string }[] {
+  const byName = Map.groupBy(
+    was.filter((s) => s.words !== "" && !PROGRAM.test(s.author) && !isNobody(s.author)),
+    (s) => s.author.split(/[\s,(]/u)[0] ?? "",
+  );
+  return [...byName].flatMap(([name, theirs]) => {
+    const [first] = theirs;
+    if (first === undefined || !/^\p{Lu}\p{L}+$/u.test(name) || now.some((n) => theirs.some((s) => s.author === n.author || s.words === n.words))) return [];
+    const says = new RegExp(`^${GREETING}${name}(?:\\s*(?:[,:;–—-]|$)|${ASKS})`, "iu");
+    return now.filter((n) => says.test(n.words) && was.some((s) => s.words === n.words && s.author === n.author)).map((note) => ({ note, to: first.author }));
+  });
+}
+
 const UNSIGNED = "unsigned ";
 /** The key of a finding that new notes carry this name of nobody; and whether a finding is one. */
 export const unsignedKey = (author: string): string => `${UNSIGNED}${author}`;

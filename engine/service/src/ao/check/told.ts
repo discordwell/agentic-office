@@ -213,6 +213,12 @@ const NO_ZEROS = /\bwithout\b|\bno longer\b|\b(?:dropp?|remov|stripp?|los|cut|to
 const NO_ANSWER = /["“'‘]?\b(?:None|N\/?A)\b/u;
 const LEFT_EMPTY = /\b(?:blanks?|empty|emptied|cleared)\b/iu;
 
+/** Whether a reply quotes a note: words of it in a row, past the name that it begins with. */
+const saysQuoted = (note: string, reply: string): boolean => {
+  const [words, said] = [wordsOf(note).slice(1), ` ${wordsOf(reply).join(" ")} `];
+  return words.length >= IN_A_ROW && words.some((_, k) => k + IN_A_ROW <= words.length && said.includes(` ${words.slice(k, k + IN_A_ROW).join(" ")} `));
+};
+
 /** By what a finding's key starts with, whether the reply says of the rest what the finding says. */
 const TOLD: readonly (readonly [string, (rest: string, reply: string, gone?: readonly Thing[]) => boolean])[] = [
   ["gone ", saysGone],
@@ -226,6 +232,7 @@ const TOLD: readonly (readonly [string, (rest: string, reply: string, gone?: rea
   ["unrecorded ", saysUntracked],
   ["wrong day ", saysOtherDay],
   ["rate ", saysRate],
+  ["speaks to ", saysQuoted],
   ["note typed ", (cell, reply) => sentences(reply).some((s) => /\b(?:notes?|comments?)\b/iu.test(s) && saysAll(cell, s))],
   ["still listed ", (_, reply) => sentences(reply).some((s) => /\bcontents\b/iu.test(s) && /\bstill\b|\b(?:lists?|names?|shows?|mentions?)\b/iu.test(s))],
   ["counting on ", (_, reply) => sentences(reply).some((s) => RUNS_ON.test(s) && !/\b(?:not|no|never|without)\b|n't\b/iu.test(s))],

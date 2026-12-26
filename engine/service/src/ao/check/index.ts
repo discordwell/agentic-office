@@ -47,7 +47,7 @@ export { linksApart, type LinkShown } from "./links-apart.ts";
 export { wordLinks } from "./word-things.ts";
 export { wordAlone, wordChange, wordUntrue, wordUntrueAlone } from "./word.ts";
 export { breaks, headsShown, pairedParas, wordRead, type Head, type WordRead } from "./word-read.ts";
-export { isUnsigned, reworded, signedIn, signedKey, unnamed, unsigned, unsignedKey, type Signed } from "./signed.ts";
+export { isUnsigned, reworded, signedIn, signedKey, spokenTo, unnamed, unsigned, unsignedKey, type Signed } from "./signed.ts";
 export { wordStops } from "./word-opens.ts";
 export { recordsAnew } from "./word-refused.ts";
 export { struckBack } from "./word-struck-back.ts";
