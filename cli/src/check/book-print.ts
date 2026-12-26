@@ -47,6 +47,8 @@ interface Parted {
   readonly pages: string | null;
   /** The columns past the first page, "column G on a page of its own"; null where there are none. */
   readonly columns: string | null;
+  /** Of a sheet that printed as many pages across before: which of them stood past the first page then, "column G alone"; null for any other. */
+  readonly before: string | null;
   /** Whether one program has the columns on the first page, and only the ends of texts that run on past it. */
   readonly orTexts: boolean;
   /** Excel for Windows prints them on the first page. */
@@ -128,11 +130,21 @@ const moreAcross = (l: Laid, was: Laid): boolean => (["mac", "office"] as const)
 /** Whether it does for its values. */
 const widened = (l: Laid, was: Laid): boolean => moreAcross(l, was) && (["mac", "office"] as const).every((p) => l[p].bare.wide > was[p].bare.wide);
 
+/** Whether columns that stood on the first page across are on a later one now, in every program, as wider ones before them push them there. */
+const pushed = (l: Laid, was: Laid): boolean =>
+  l.sheet.used?.right === was.sheet.used?.right && (["mac", "office"] as const).every((p) => was[p].across.length > 1 && l[p].across.length >= was[p].across.length && (l[p].across[1]?.first ?? 1) < (was[p].across[1]?.first ?? 1));
+/** Which columns stood past the first page across. */
+function stoodPast({ office }: Laid): string {
+  const [first, last] = [office.across[1]?.first ?? 1, Math.max(office.across[1]?.first ?? 1, office.bare.last)];
+  return first === last ? `column ${columnLetters(last)} alone was` : `columns ${columnLetters(first)} to ${columnLetters(last)} were`;
+}
+
 function pageOf(l: Laid, was: Laid | null): Page | null {
   const { model, sheet } = l;
   const wider = was !== null && widened(l, was);
   const byText = textAlone(l) && both(l, (e) => cutIn(e).length === 0);
-  const isNew = was === null || !parts(was) || wider;
+  const isPushed = was !== null && !wider && parts(was) && pushed(l, was);
+  const isNew = was === null || !parts(was) || wider || isPushed;
   const past = was !== null && pastEdge(was) !== null ? null : pastEdge(l);
   // A set-up that takes in all columns is said first; a sheet of that column alone has none.
   const whole = !parts(l) || byText || !isNew || (past !== null && l.mac.across.length === 1) ? null : cureOf(model, sheet);
@@ -143,11 +155,11 @@ function pageOf(l: Laid, was: Laid | null): Page | null {
     const by = framesSaid(sheet.charts.map((c) => c.n)).join(" and ");
     // Its own set-up does where the chart alone is moved.
     const cure: Cure = !held.turned && printEstimate(model, { ...sheet, charts: held.sheet.charts }).scale >= READS ? { ...held, asIs: true } : held;
-    return { name: sheet.name, parted: { pages: null, columns: null, orTexts: false, fits: false, cut: [], edge: null, small: { at: l.mac.scale, by }, cure }, heading: null };
+    return { name: sheet.name, parted: { pages: null, columns: null, before: null, orTexts: false, fits: false, cut: [], edge: null, small: { at: l.mac.scale, by }, cure }, heading: null };
   }
   const [columns, cut] = [edge === null ? columnsPast(l) : null, cutsOf(l)];
   const wide = both(l, (e) => e.across.length > 1);
-  const parted = cure === null || (columns === null && cut.length === 0 && edge === null) ? null : { pages: wide ? pagesOf(l, wider && was !== null && parts(was) ? was : null) : null, columns, orTexts: l.office.bare.wide === 1, fits: l.windows.across.length === 1, cut, edge, small: null, cure };
+  const parted = cure === null || (columns === null && cut.length === 0 && edge === null) ? null : { pages: wide ? pagesOf(l, wider && was !== null && parts(was) ? was : null) : null, columns, before: isPushed && was !== null && columns !== null ? stoodPast(was) : null, orTexts: l.office.bare.wide === 1, fits: l.windows.across.length === 1, cut, edge, small: null, cure };
   const lost = was !== null && lostHeading(was.model, was.sheet) !== null;
   const heading = lost ? null : lostHeading(model, parted?.cure.sheet ?? sheet);
   return parted === null && heading === null ? null : { name: sheet.name, parted, heading };
@@ -190,10 +202,10 @@ function setUp(pages: readonly Page[]): string {
 }
 
 /** What the pages of one sheet part: "it prints 2 pages across, with column G on a page of its own and its chart cut by a page's end". */
-function oneSeen({ pages, columns, fits, cut, edge, small }: Parted): string {
+function oneSeen({ pages, columns, before, fits, cut, edge, small }: Parted): string {
   if (small !== null) return `set to one page across, it prints at about ${small.at}% of its size, as its ${small.by} ${/^\d| and /u.test(small.by) ? "stand" : "stands"} beside its cells`;
   if (edge !== null) return `its column ${edge} is wider than its paper, whose edge cuts the ends off its lines in print`;
-  const what = [...(columns === null ? [] : [`${columns}${fits ? " (Excel for Windows just fits it)" : ""}`]), ...cut.map((c) => `${/^\d/u.test(c) ? "" : "its "}${c} cut by a page's end`)];
+  const what = [...(columns === null ? [] : [`${columns}${before === null ? "" : `, where ${before}`}${fits ? " (Excel for Windows just fits it)" : ""}`]), ...cut.map((c) => `${/^\d/u.test(c) ? "" : "its "}${c} cut by a page's end`)];
   return `it prints ${pages === null ? "" : `${pages}, `}with ${listed(what)}`;
 }
 

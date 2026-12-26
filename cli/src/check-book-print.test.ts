@@ -42,6 +42,16 @@ it("names the new sheets whose columns or heading further pages lose, in one lin
   ]);
 });
 
+it("names columns that wider ones before them push off the first page, where the sheet printed on as many pages across before", async () => {
+  const old = (): string => byScript(punts("Outings", 12, SEVEN));
+  expect(await findings(byScript(punts("Outings", 12, [30, 24, 12, 12, 12, 12, 24])), old())).toEqual([
+    '- sheet "Outings": it prints 2 pages across, with its last columns on a page of their own, where column G alone was. Set it to one page, landscape (openpyxl: sheet_properties.pageSetUpPr.fitToPage = True, page_setup.orientation = "landscape").',
+  ]);
+  // Wider ones past the first page, or a little wider before them, push none.
+  expect(await findings(byScript(punts("Outings", 12, [16, 12, 12, 12, 12, 12, 30])), old())).toEqual([]);
+  expect(await findings(byScript(punts("Outings", 12, [17, 12, 12, 12, 12, 12, 24])), old())).toEqual([]);
+});
+
 const FIT = ["<dimension", '<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><dimension'] as const;
 const FOOT = 'footer="0.3"/>';
 const SHEET = "xl/worksheets/sheet1.xml";
