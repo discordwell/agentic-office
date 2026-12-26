@@ -44,79 +44,9 @@ function namesItselfOnlyForPosition(model: WorkbookModel, at: CellAt): boolean {
 const readersOf = (graph: DependencyGraph, at: CellAt): readonly CellAt[] =>
   graph.dependents({ sheet: at.sheet, top: at.row, left: at.col, bottom: at.row, right: at.col });
 
-/** One cell's place in Tarjan's walk: its readers, and the next of them to follow. */
-interface Frame {
-  readonly at: CellAt;
-  readonly key: string;
-  readonly readers: readonly CellAt[];
-  next: number;
-}
-
-/** Tarjan's walk over the cells the written ones reach, each cell's readers looked up once. */
-class Walk {
-  private readonly index = new Map<string, number>();
-  private readonly low = new Map<string, number>();
-  private readonly stack: CellAt[] = [];
-  private readonly open = new Set<string>();
-  private readonly selves = new Set<string>();
-  /** The cells on a cycle: a strongly connected set of two or more, or a cell reading itself for more than its place. */
-  readonly cyclic = new Set<string>();
-  /** The cells of each cycle. */
-  readonly circles: CellAt[][] = [];
-  private readonly graph: DependencyGraph;
-  private readonly selfOk: (at: CellAt) => boolean;
-
-  constructor(graph: DependencyGraph, selfOk: (at: CellAt) => boolean) {
-    this.graph = graph;
-    this.selfOk = selfOk;
-  }
-
-  from(root: CellAt): void {
-    if (this.index.has(keyOf(root))) return;
-    const frames = [this.enter(root)];
-    for (let f = frames.at(-1); f !== undefined; f = frames.at(-1)) {
-      const n = f.readers[f.next++];
-      if (n === undefined) {
-        frames.pop();
-        this.leave(f, frames.at(-1));
-        continue;
-      }
-      const k = keyOf(n);
-      if (k === f.key) {
-        if (!this.selfOk(f.at)) this.selves.add(k);
-      } else if (!this.index.has(k)) frames.push(this.enter(n));
-      else if (this.open.has(k)) this.lower(f.key, this.index.get(k));
-    }
-  }
-
-  private enter(at: CellAt): Frame {
-    const key = keyOf(at);
-    const n = this.index.size;
-    this.index.set(key, n);
-    this.low.set(key, n);
-    this.stack.push(at);
-    this.open.add(key);
-    return { at, key, readers: readersOf(this.graph, at), next: 0 };
-  }
-
-  private lower(key: string, to: number | undefined): void {
-    this.low.set(key, Math.min(this.low.get(key) ?? 0, to ?? 0));
-  }
-
-  private leave(f: Frame, parent: Frame | undefined): void {
-    if (parent !== undefined) this.lower(parent.key, this.low.get(f.key));
-    if (this.low.get(f.key) !== this.index.get(f.key)) return;
-    const set: CellAt[] = [];
-    for (let at = this.stack.pop(); at !== undefined; at = this.stack.pop()) {
-      this.open.delete(keyOf(at));
-      set.push(at);
-      if (keyOf(at) === f.key) break;
-    }
-    if (set.length === 1 && !this.selves.has(f.key)) return;
-    this.circles.push(set);
-    for (const at of set) this.cyclic.add(keyOf(at));
-  }
-}
+/** The circles of formulas that read one another, or that read their own cell for more than its place. */
+const circlesOf = (model: WorkbookModel, graph: DependencyGraph): readonly (readonly CellAt[])[] =>
+  graph.circles().filter(([at, more]) => at !== undefined && (more !== undefined || !namesItselfOnlyForPosition(model, at)));
 
 /** The cycle back to `start` that a walk from it finds first, as a refusal, or null. */
 function cycleFrom(
@@ -146,7 +76,7 @@ function cycleFrom(
 }
 
 /**
- * The first written formula that reads itself, with its cycle, or null. One walk finds the cells on cycles: a walk
+ * The first written formula that reads itself, with its cycle, or null. The cells on cycles are found at once: a walk
  * from each written cell repeats the whole list's work for every row when each row counts ROWS(G$14:G14).
  */
 export function circularRefusal(
@@ -155,10 +85,9 @@ export function circularRefusal(
 ): RefusalReason | null {
   if (model.calc.iterate || written.length === 0) return null;
   const graph = graphOf(model);
-  const walk = new Walk(graph, (at) => namesItselfOnlyForPosition(model, at));
-  for (const at of written) walk.from(at);
+  const cyclic = new Set(circlesOf(model, graph).flat().map(keyOf));
   for (const start of written) {
-    if (!walk.cyclic.has(keyOf(start))) continue;
+    if (!cyclic.has(keyOf(start))) continue;
     const r = cycleFrom(model, graph, start);
     if (r !== null) return r;
   }
@@ -166,10 +95,4 @@ export function circularRefusal(
 }
 
 /** The circles of formulas in a workbook that does not calculate iteratively: the cells of each, that read one another. */
-export function circlesIn(model: WorkbookModel): readonly (readonly CellAt[])[] {
-  if (model.calc.iterate) return [];
-  const walk = new Walk(graphOf(model), (at) => namesItselfOnlyForPosition(model, at));
-  for (const s of model.sheets)
-    for (const r of s.cells.rowNumbers()) for (const c of s.cells.row(r)) if (c.formula !== null) walk.from(c.at);
-  return walk.circles;
-}
+export const circlesIn = (model: WorkbookModel): readonly (readonly CellAt[])[] => (model.calc.iterate ? [] : circlesOf(model, graphOf(model)));

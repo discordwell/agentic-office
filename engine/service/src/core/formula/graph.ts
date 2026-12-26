@@ -37,6 +37,9 @@ export interface DependencyGraph {
   /** The seeds, and every formula cell that reads one, until none is added; `also` adds a spill's members. */
   closure(seeds: Iterable<CellAt>, also?: (at: CellAt) => Iterable<CellAt>): readonly CellAt[];
   readonly opaque: readonly CellAt[];
+  /** Each set of formula cells that read one another through any chain, and each cell alone that names its own; the
+   *  cells of each, and the sets by their first cell, in the order the formulas came in. */
+  circles(): readonly (readonly CellAt[])[];
 }
 
 // A range at most this many columns wide is filed under each of its columns; a wider one is checked on every lookup.
@@ -140,40 +143,146 @@ class Resolver {
 }
 
 interface Entry {
-  readonly range: RangeAt;
   readonly reader: CellAt;
+  /** Its place among all, in which the readers of a cell are given. */
+  readonly n: number;
+}
+
+/** The formulas that read one range, or one row's cell of a column. */
+interface Readers {
+  readonly range: RangeAt;
+  readonly entries: Entry[];
+}
+
+/** What is filed under one column, or of the wide ranges under one sheet: of a list's many formulas that read the same
+ *  range the range is held once, and a cell's own readers are found by its row. */
+class Filed {
+  private readonly rows = new Map<number, Readers>();
+  private readonly taller = new Map<string, Readers>();
+
+  add(range: RangeAt, entry: Entry, isWide: boolean): void {
+    if (!isWide && range.top === range.bottom) put(this.rows, range.top, range, entry);
+    else put(this.taller, `${range.top}:${range.bottom}${isWide ? `:${range.left}:${range.right}` : ""}`, range, entry);
+  }
+
+  /** Those with a cell in the rows of `of`, for a column that `of` holds; for wide ranges those that overlap it. */
+  over(of: RangeAt, isWide: boolean): Readers[] {
+    const out: Readers[] = [];
+    if (of.bottom - of.top < this.rows.size) {
+      for (let row = of.top; row <= of.bottom; row++) {
+        const one = this.rows.get(row);
+        if (one !== undefined) out.push(one);
+      }
+    } else for (const [row, one] of this.rows) if (of.top <= row && row <= of.bottom) out.push(one);
+    for (const one of this.taller.values()) if (isWide ? overlaps(one.range, of) : one.range.top <= of.bottom && of.top <= one.range.bottom) out.push(one);
+    return out;
+  }
+}
+
+function put<K>(to: Map<K, Readers>, key: K, range: RangeAt, entry: Entry): void {
+  const had = to.get(key);
+  if (had === undefined) to.set(key, { range, entries: [entry] });
+  else had.entries.push(entry);
 }
 
 class Index {
-  private readonly narrow = new Map<string, Entry[]>();
-  private readonly wide = new Map<SheetKey, Entry[]>();
+  private readonly narrow = new Map<SheetKey, Map<number, Filed>>();
+  private readonly wide = new Map<SheetKey, Filed>();
+  private n = 0;
 
   add(range: RangeAt, reader: CellAt): void {
-    const entry = { range, reader };
+    const entry = { reader, n: this.n++ };
     if (range.right - range.left >= NARROW) {
-      const list = this.wide.get(range.sheet);
-      if (list === undefined) this.wide.set(range.sheet, [entry]);
-      else list.push(entry);
+      const filed = this.wide.get(range.sheet) ?? new Filed();
+      this.wide.set(range.sheet, filed);
+      filed.add(range, entry, true);
       return;
     }
+    const columns = this.narrow.get(range.sheet) ?? new Map<number, Filed>();
+    this.narrow.set(range.sheet, columns);
     for (let col = range.left; col <= range.right; col++) {
-      const key = `${String(range.sheet)}:${col}`;
-      const list = this.narrow.get(key);
-      if (list === undefined) this.narrow.set(key, [entry]);
-      else list.push(entry);
+      const filed = columns.get(col) ?? new Filed();
+      columns.set(col, filed);
+      filed.add(range, entry, false);
     }
   }
 
-  /** Each reader once: a formula's ranges are filed with one CellAt, so it is its own key (no text key per hit). */
-  readers(of: RangeAt, found: Set<CellAt>): void {
-    const add = (e: Entry): void => {
-      if (overlaps(e.range, of)) found.add(e.reader);
-    };
-    for (const e of this.wide.get(of.sheet) ?? []) add(e);
-    const right = Math.min(of.right, MAX_COLS);
-    for (let col = of.left; col <= right; col++)
-      for (const e of this.narrow.get(`${String(of.sheet)}:${col}`) ?? []) add(e);
+  /** The lists of those that read one cell. */
+  listsAt({ sheet, row, col }: CellAt): Readers[] {
+    const of = { sheet, top: row, left: col, bottom: row, right: col };
+    return [...(this.wide.get(sheet)?.over(of, true) ?? []), ...(this.narrow.get(sheet)?.get(col)?.over(of, false) ?? [])];
   }
+
+  /** The readers of `of`, some more than once: a formula's ranges are filed with one CellAt, so it is its own key (no
+   *  text key per hit). `told`: those lists whose readers were all given before, which are passed over from then on. */
+  *readers(of: RangeAt, told?: Set<Readers>): Iterable<CellAt> {
+    const columns = this.narrow.get(of.sheet);
+    yield* inOrder(this.wide.get(of.sheet)?.over(of, true) ?? [], told);
+    if (columns === undefined) return;
+    const right = Math.min(of.right, MAX_COLS);
+    for (let col = of.left; col <= right; col++) yield* inOrder(columns.get(col)?.over(of, false) ?? [], told);
+  }
+}
+
+type Step = CellAt | Readers;
+/** A step's place in Tarjan's walk: the steps that follow it, the next of them to take, and the first open one it comes back to. */
+interface Walked {
+  readonly at: Step;
+  readonly next: readonly Step[];
+  k: number;
+  readonly n: number;
+  low: number;
+  isOpen: boolean;
+}
+
+/**
+ * Tarjan's walk along who reads whom. Each list of readers is a step of its own between a cell and them, so a column
+ * that a thousand formulas read is a thousand steps to the list and a thousand from it, not a million.
+ */
+function circlesOf(formulas: readonly CellAt[], index: Index): CellAt[][] {
+  const walked = new Map<Step, Walked>();
+  const stack: Walked[] = [];
+  const out: CellAt[][] = [];
+  const enter = (at: Step): Walked => {
+    const next = "entries" in at ? at.entries.map((e) => e.reader) : index.listsAt(at);
+    const w = { at, next, k: 0, n: walked.size, low: walked.size, isOpen: true };
+    walked.set(at, w);
+    stack.push(w);
+    return w;
+  };
+  for (const root of formulas) {
+    if (walked.has(root)) continue;
+    const path = [enter(root)];
+    for (let on = path.at(-1); on !== undefined; on = path.at(-1)) {
+      const to = on.next[on.k++];
+      const was = to === undefined ? undefined : walked.get(to);
+      if (was?.isOpen === true) on.low = Math.min(on.low, was.n);
+      if (to !== undefined) {
+        if (was === undefined) path.push(enter(to));
+        continue;
+      }
+      path.pop();
+      const from = path.at(-1);
+      if (from !== undefined) from.low = Math.min(from.low, on.low);
+      if (on.low !== on.n) continue;
+      const set = stack.splice(stack.lastIndexOf(on));
+      for (const w of set) w.isOpen = false;
+      if (set.length > 1) out.push(set.flatMap(({ at }) => ("entries" in at ? [] : [at])));
+    }
+  }
+  const place = new Map(out.length === 0 ? [] : formulas.map((f, i) => [f, i] as const));
+  const placeOf = (at: CellAt | undefined): number => (at === undefined ? 0 : (place.get(at) ?? 0));
+  return out.map((set) => set.toSorted((x, y) => placeOf(x) - placeOf(y))).toSorted((x, y) => placeOf(x[0]) - placeOf(y[0]));
+}
+
+/** The readers of several lists, as they were filed. */
+function* inOrder(all: readonly Readers[], told: Set<Readers> | undefined): Iterable<CellAt> {
+  const lists = told === undefined ? all : all.filter((l) => !told.has(l));
+  for (const l of lists) told?.add(l);
+  const [only] = lists;
+  if (only === undefined) return;
+  const entries = lists.length === 1 ? only.entries : lists.flatMap((l) => l.entries).sort((a, b) => a.n - b.n);
+  for (const e of entries) yield e.reader;
 }
 
 export function dependencyGraph(input: GraphInput): DependencyGraph {
@@ -181,23 +290,21 @@ export function dependencyGraph(input: GraphInput): DependencyGraph {
   const reads = new Map<string, readonly RangeAt[]>();
   const opaque: CellAt[] = [];
   const index = new Index();
+  const formulas: CellAt[] = [];
   for (const f of input.formulas) {
+    formulas.push(f.at);
     const r = resolver.reading(f.reading, f.at, { ranges: [], opaque: false });
     reads.set(keyOf(f.at), r.ranges);
     if (r.opaque) opaque.push(f.at);
     for (const range of r.ranges) index.add(range, f.at);
   }
-  const dependents = (of: RangeAt): CellAt[] => {
-    const found = new Set<CellAt>();
-    index.readers(of, found);
-    return [...found];
-  };
   return {
     precedents: (at) => reads.get(keyOf(at)) ?? [],
-    dependents,
+    dependents: (of) => [...new Set(index.readers(of))],
     closure(seeds, also) {
       const seen = new Map<string, CellAt>();
       const queue: CellAt[] = [];
+      const told = new Set<Readers>();
       const visit = (c: CellAt): void => {
         if (seen.has(keyOf(c))) return;
         seen.set(keyOf(c), c);
@@ -206,18 +313,12 @@ export function dependencyGraph(input: GraphInput): DependencyGraph {
       for (const s of seeds) visit(s);
       for (let i = 0; i < queue.length; i++) {
         const c = queue[i] as CellAt;
-        for (const d of dependents({
-          sheet: c.sheet,
-          top: c.row,
-          left: c.col,
-          bottom: c.row,
-          right: c.col,
-        }))
-          visit(d);
+        for (const d of index.readers({ sheet: c.sheet, top: c.row, left: c.col, bottom: c.row, right: c.col }, told)) visit(d);
         for (const m of also?.(c) ?? []) visit(m);
       }
       return [...seen.values()];
     },
     opaque,
+    circles: () => circlesOf(formulas, index),
   };
 }

@@ -102,6 +102,33 @@ describe("the affected set closes over every formula that reads an affected cell
     const g = graph({ "Sheet1!A1": "B1+1", "Sheet1!B1": "A1+1" });
     expect(names(g.closure(one("Sheet1!A1")))).toEqual(["Sheet1!A1", "Sheet1!B1"]);
   });
+  it("the readers of a cell come in the order of the formulas, those of a wide range first, each once", () => {
+    const g = graph({
+      "Sheet1!A9": "SUM(D1:D8)",
+      "Sheet1!B9": "D4+D4",
+      "Sheet1!C9": "SUM(1:8)",
+      "Sheet1!E9": "SUM(D3:D5,D1:D8)",
+      "Sheet1!F9": "SUM(C4:D4)-D5",
+      "Sheet1!G9": "D5",
+    });
+    const readers = (a1: string, to = a1): string[] => g.dependents({ sheet: at(a1).sheet, top: at(a1).row, left: at(a1).col, bottom: at(to).row, right: at(to).col }).map(name);
+    expect(readers("Sheet1!D4")).toEqual(["Sheet1!C9", "Sheet1!A9", "Sheet1!B9", "Sheet1!E9", "Sheet1!F9"]);
+    expect(readers("Sheet1!C5", "Sheet1!D6")).toEqual(["Sheet1!C9", "Sheet1!A9", "Sheet1!E9", "Sheet1!F9", "Sheet1!G9"]);
+    expect(g.closure([at("Sheet1!D5"), at("Sheet1!D4")]).map(name)).toEqual(["Sheet1!D5", "Sheet1!D4", "Sheet1!C9", "Sheet1!A9", "Sheet1!E9", "Sheet1!F9", "Sheet1!G9", "Sheet1!B9"]);
+  });
+  it("circles are the cells that read one another through any chain, and a cell that names itself, in their order", () => {
+    const g = graph({
+      "Sheet1!A1": "C1",
+      "Sheet1!B1": "SUM(A1:A3)",
+      "Sheet1!C1": "Lines!B2*2",
+      "Sheet1!D1": "B1",
+      "Sheet1!E1": "SUM(E1:E4)",
+      "Lines!B2": "Sheet1!B1",
+      "Lines!C2": "Lines!C3",
+    });
+    expect(g.circles().map((c) => c.map(name))).toEqual([["Sheet1!A1", "Sheet1!B1", "Sheet1!C1", "Lines!B2"], ["Sheet1!E1"]]);
+    expect(graph({ "Sheet1!A1": "SUM(B1:B9)", "Sheet1!B1": "C1", "Sheet1!B2": "B1" }).circles()).toEqual([]);
+  });
   it("precedents list what a formula reads, its own sheet filled in", () => {
     const g = graph({ "Lines!E5": "D5-C5" });
     const lines = at("Lines!A1").sheet;
