@@ -31,7 +31,7 @@ it("ao check names once the comments that the change left on struck-out words, w
   const line = text.split("\n").filter((l) => l.includes("Word's usual view"));
   expect(line).toHaveLength(1);
   expect(line[0]).toContain("In doubt.");
-  expect(line[0]).toMatch(/reach one living word.*w:id 8\)/u);
+  expect(line[0]).toMatch(/reach one living word and still hold the struck ones: move one end of it alone,.*w:id 8\)/u);
   // What it says of words that went may be done with; a new comment is there to be read.
   expect(line[0]).toMatch(/Where what it says is settled with the words that went, mark it resolved instead \(w15:done="1"/u);
   const fresh = licence("licence-new.docx", OLD_ONE, on(9, struck(21, "Dogs stay on a lead.")), note(7, "Never agreed."), note(9, "They may run free."));
