@@ -68,7 +68,7 @@ const inDaysApart: Read = (text) => {
   const by = Math.abs(a.n - b.n);
   return [{ sides: [{ text: `${a.text} and ${b.text}`, at: a.at }, { text: said.m[0], at: said.m.index }], agrees: () => by === said.n, makes: () => `${by} ${by === 1 ? "day" : "days"} apart` }];
 };
-const apartTold: Told = (from, now, makes) => ({ was: from === "" ? "" : `said of ${from}`, now: `${now} are ${makes}` });
+export const apartTold: Told = (from, now, makes) => ({ was: from === "" ? "" : `said of ${from}`, now: `${now} are ${makes}` });
 
 const ALL = /(?<!\p{L})(?:of|from) (?:all |the |our |its |their |these )+$/iu;
 const IN_ALL = /^(?: \p{L}+){0,2},? (?:in all|altogether|in total|all told|together)(?!\p{L})/iu;
@@ -88,7 +88,7 @@ const inParts: Read = (text) => {
   const words = parts.map((f) => f.text);
   return first === undefined || Number(whole.n) < LEAST ? [] : [{ sides: [{ text: `${words.slice(0, -1).join(", ")} and ${words.at(-1) ?? ""}`, at: first.at }, whole], agrees: () => sum === Number(whole.n), makes: () => String(sum) }];
 };
-const partsTold: Told = (from, now, makes) => ({ was: `${from} together`, now: `${now} make ${makes}` });
+export const partsTold: Told = (from, now, makes) => ({ was: `${from} together`, now: `${now} make ${makes}` });
 
 /** A part of a number of things in words, and how many that is: "a quarter of the 40 boats, 10". */
 const inShares: Read = (text) => {
@@ -135,7 +135,7 @@ const inWeekdays: Read = (text) => {
 const TIME = /(?<![\d.,:£$€])(\d{1,2})(?:[.:](\d\d))? ?(am|pm|a\.m\.|p\.m\.)|(?<![\d.,:£$€])(\d{1,2})[.:](\d\d)(?![\d%]|[.:]\d)/giu;
 const LATER = /(?<!\p{L})(?:(?<h>half an hour)|(?<o>an hour|one hour)|(?<n>\d+|ten|fifteen|twenty|thirty) minutes|(?<q>a quarter of an hour)) (?:before|after|earlier|later)(?!\p{L})/giu;
 /** Two times of the clock and in words how far they are apart: "at 7 pm, half an hour before the start at 7.30 pm". */
-const inTimesApart: Read = (text) => {
+export const inTimesApart: Read = (text) => {
   const [times, [said, ...more]] = [[...text.matchAll(TIME)], [...text.matchAll(LATER)]];
   const [a, b] = times.map((m) => {
     const [h, min, half] = m[3] === undefined ? [m[4], m[5], undefined] : [m[1], m[2], m[3]];
@@ -160,11 +160,56 @@ const inBoth: Read = (text) => {
 };
 const bothTold: Told = (_from, _now, makes) => ({ was: "said of two", now: `${makes} are named after it now` });
 
-const lower = (words: string): string => (DAYS.includes(words.slice(0, 3).toLowerCase()) ? words : words.slice(0, 1).toLowerCase() + words.slice(1));
+const MONTHS = "jan feb mar apr may jun jul aug sep oct nov dec".split(" ");
+const MONTH = "(?:jan|feb|mar|apr|may|jun|jul|aug|sept?|oct|nov|dec)[a-z]*\\.?";
+const ORDINALS = ["first", "second", "third", "fourth"];
+const QUARTER = new RegExp(`(?<!\\p{L})(?<nth>(?:(?<w>${ORDINALS.join("|")}) (?<of>quarter|half)|q(?<q>[1-4]))),?(?: of(?: the year)?)?(?: \\d{4}(?:[/–-]\\d{2,4})?)?,? ?\\(?(?:from )?(?<span>(?<a>${MONTH})(?: \\d{4})?(?: ?(?:–|—|-) ?| to | until | through )(?<b>${MONTH}))(?!\\p{L})`, "iu");
+/** "The second quarter (April to June)"; a business year may begin in any month, as it did before. */
+const inQuarters: Read = (text) => {
+  const m = QUARTER.exec(text);
+  const { nth = "", w, of, q, span = "", a = "", b = "" } = m?.groups ?? {};
+  if (m === null) return [];
+  const [long, isHalf] = [of?.toLowerCase() === "half" ? 6 : 3, of?.toLowerCase() === "half"];
+  const [k, from, to] = [q === undefined ? ORDINALS.indexOf((w ?? "").toLowerCase()) : Number(q) - 1, MONTHS.indexOf(a.slice(0, 3).toLowerCase()), MONTHS.indexOf(b.slice(0, 3).toLowerCase())];
+  const value = (from - long * k + 24) % 12;
+  const isWhole = (to - from + 12) % 12 === long - 1;
+  return [{ sides: [{ text: span, at: m.index + m[0].lastIndexOf(span) }, { text: nth, at: m.index }], value, agrees: (was) => isWhole && (was === null || was.value === value), makes: (_, was) => {
+    const n = ((from - (was.value ?? 0) + 24) % 12) / long;
+    return !isWhole ? `${((to - from + 12) % 12) + 1} months` : Number.isInteger(n) && n < 12 / long ? `the ${ORDINALS[n] ?? ""} ${isHalf ? "half" : "quarter"}` : "none";
+  } }];
+};
+
+const COUNTED = new RegExp(`(?<!\\p{L})(?:(?<n>\\d{1,2}|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve) (?:\\p{L}+ ){0,3}\\p{L}+ \\((?<a>[^():]+)\\)|(?:encl\\p{L}*|attach\\p{L}*|annex\\p{L}*|anlagen?) ?\\(?(?<k>\\d{1,2})\\)?: ?(?<b>[^:()]+)$)`, "iu");
+/** A number of things and their names in brackets, or that of the papers sent with a letter: "three years (2024, 2025 and 2026)". */
+const inBrackets: Read = (text) => {
+  const m = COUNTED.exec(text);
+  const { n, k, a, b } = m?.groups ?? {};
+  const list = a ?? b ?? "";
+  const said = n ?? k ?? "";
+  const names = list.split(/[,;] ?(?:and |or |und )?| and | or | und | & /u).filter((x) => x.trim() !== "");
+  if (m === null || names.length < 2 || names.some((x) => x.trim().split(/\s+/u).length > 6)) return [];
+  return [{ sides: [{ text: list.trim(), at: m.index + m[0].indexOf(list) }, { text: said, at: m.index + m[0].indexOf(said) }], agrees: () => (Number(said) || (numberOf(said) ?? 0)) === names.length, makes: () => String(names.length) }];
+};
+const namedTold: Told = (_from, _now, makes) => ({ was: "the number of what is named beside it", now: `${makes} are named there now` });
+
+const SINCE_YEAR = /(?<!\p{L})since (?:\p{L}+ )?(?<y>(?:19|20)\d\d)(?!\d|[/–-]\d)/giu;
+const FOR_YEARS = /(?<![\p{L}\d.,])(?<n>\d{1,3}) years(?! (?:old|ago|before|after|later|earlier)(?!\p{L}))/giu;
+/** "Since 2004, that is for 23 years": the year in which it was written is their sum, and may be the next one now. */
+const inYearsSince: Read = (text) => {
+  const [[since, ...others], [long, ...more]] = [[...text.matchAll(SINCE_YEAR)], [...text.matchAll(FOR_YEARS)]];
+  if (since === undefined || long === undefined || others.length > 0 || more.length > 0) return [];
+  const [y, n] = [Number(since.groups?.["y"]), Number(long.groups?.["n"])];
+  const value = y + n;
+  return [{ sides: [{ text: since[0], at: since.index }, { text: long[0], at: long.index }], value, agrees: (was) => (was === null ? value >= 2000 && value <= 2100 : [0, 1].includes(value - (was.value ?? 0))), makes: (_, was) => `${(was.value ?? 0) - y} years` }];
+};
+
+const sinceTold: Told = (from, now, makes) => ({ was: `the time ${lower(from)}`, now: `${lower(now)} it is ${makes}` });
+
+const lower = (words: string): string => ([...DAYS, ...MONTHS].includes(words.slice(0, 3).toLowerCase()) ? words : words.slice(0, 1).toLowerCase() + words.slice(1));
 const is: Told = (from, now, makes) => ({ was: lower(from), now: `${lower(now)} is ${makes}` });
 /** Two that go in step, and what the first of the two makes the second. */
 const STEPS: readonly (readonly [Read, Told])[] = [[inLimits, limitTold], [inRanges, rangeTold], [inTurns, turnTold]];
-const MAKES: readonly (readonly [Read, Told])[] = [[inDaysApart, apartTold], [inParts, partsTold], [inShares, is], [inAmounts, is], [inWeekdays, is], [inTimesApart, apartTold], [inBoth, bothTold]];
+const MAKES: readonly (readonly [Read, Told])[] = [[inDaysApart, apartTold], [inParts, partsTold], [inShares, is], [inAmounts, is], [inWeekdays, is], [inTimesApart, apartTold], [inBoth, bothTold], [inQuarters, is], [inBrackets, namedTold], [inYearsSince, sinceTold]];
 
 /** What went in step in a sentence before a save and does not after it. */
 export const outOfStep = (was: string, now: string): Untwice[] => [...partedIn(STEPS, was, now), ...partedIn(MAKES, was, now, true)];

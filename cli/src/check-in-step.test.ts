@@ -31,6 +31,11 @@ it.each<[old: string, now: string, words: string]>([
   ["The quay is open Monday to Friday, five days a week.", "The quay is open Monday to Saturday, five days a week.", `"five days" was Monday to Friday, and Monday to Saturday is 6 days.`],
   ["The loft opens at 7 pm, half an hour before the talk at 7.30 pm.", "The loft opens at 7 pm, half an hour before the talk at 8 pm.", `"half an hour before" was said of 7 pm and 7.30 pm, and 7 pm and 8 pm are 60 minutes apart.`],
   ["Both Ines Ode and Tove Berg have a key.", "Both Ines Ode, Tove Berg and Marta Lind have a key.", `"Both" was said of two, and 3 are named after it now.`],
+  ["In the second quarter (April to June) 14 boats were out.", "In the third quarter (April to June) 14 boats were out.", `"third quarter" was "second quarter", and April to June is the second quarter.`],
+  ["In the first quarter (April to June) 14 boats were out.", "In the first quarter (July to September) 14 boats were out.", `"first quarter" was April to June, and July to September is the second quarter.`],
+  ["Dues rose in three years (2024, 2025 and 2026).", "Dues rose in three years (2023, 2024, 2025 and 2026).", `"three" was the number of what is named beside it, and 4 are named there now.`],
+  ["Enclosed (2): the form, the list of dues", "Enclosed (2): the form, the list of dues, the map", `"2" was the number of what is named beside it, and 3 are named there now.`],
+  ["Tove has rowed since 2004, that is for 23 years.", "Tove has rowed since 2010, that is for 23 years.", `"23 years" was the time since 2004, and since 2010 it is 17 years.`],
   ["Dues are £50 a year (£25 for each half-year).", "Dues are £60 a year (£25 for each half-year).", `"£25 for each half-year" was £50 a year, and £60 a year is £30 for each half-year.`],
 ])("names what no longer goes in step: %s", async (old, now, words) => {
   expect(await said(now, old)).toEqual([words]);
@@ -41,6 +46,9 @@ it.each<[old: string, now: string]>([
   ["Boats up to 6 m pay £80, boats over 9 m pay £120.", "Boats up to 7 m pay £80, boats over 9 m pay £120."],
   ["Boats 1–6 row on Monday, 7–12 on Friday.", "Boats 1–8 row on Monday, 9–12 on Friday."],
   ["Boats 1–6 row on Monday, 9–12 on Friday.", "Boats 1–5 row on Monday, 9–12 on Friday."],
+  ["In the first quarter (April to June) 14 boats were out.", "In the second quarter (July to September) 14 boats were out."],
+  ["Tove has rowed since 2004, that is for 23 years.", "Tove has rowed since 2004, that is for 24 years."],
+  ["We have 12 boats (4 gigs and 8 skiffs).", "We have 12 boats (3 gigs, 8 skiffs and a punt)."],
   ["Both the Gig and the Punt are let.", "Both the Gig and the Skiff are let."],
   ["The quay is open Monday to Friday, five days after the fair.", "The quay is open Monday to Saturday, five days after the fair."],
   ["Shut 28 December to 3 January 2028.", "Shut 29 December to 3 January 2028."],

@@ -21,6 +21,8 @@ import { unmadeIn, type Unmade } from "./products.ts";
 import { guidanceLeft, openIn, promptsLeft, standInsIn, toFillIn, type PromptLeft, type StandIn } from "./stand-ins.ts";
 import { columnsOff, type ColumnOff } from "./kept-columns.ts";
 import { unsaidIn, type Unsaid } from "./own-words.ts";
+import { unsaidAcross } from "./across.ts";
+import { ofLettersIn, type OfLetter } from "./letters.ts";
 import { undaysIn } from "./plans.ts";
 import { outOfReach, type OutOfReach } from "./reach.ts";
 import { namedApartIn, type NamedApart } from "./named-apart.ts";
@@ -240,6 +242,19 @@ function reachUntrue({ place, at: from, shows, kind, isChart, was, now }: OutOfR
   const at = where({ place, at: from, text: shows });
   const seen = `named the ${kind} of the ${isChart ? "chart" : "table"} by it, ${was.first} to ${was.last}, which runs from ${now.first} to ${now.last} now`;
   return { key: `reach ${place.id} ${from}`, at, seen: `"${shows}" ${seen}`, fix: REACH, rank: 1, line: `"${shows}" in ${at} ${seen}. ${REACH}.` };
+}
+
+const LETTER: Readonly<Record<OfLetter["kind"], string>> = {
+  greets: REACH,
+  title: REACH,
+  running: REACH,
+  closes: 'Close a letter that greets by name with "Yours sincerely" and any other with "Yours faithfully", or keep it where the person wants it so',
+  pronoun: "Make the words agree with the one who is named now, or, if they speak of somebody else, leave them",
+  key: "Explain it in the key, or, where nobody said what it stands for, name it in your reply",
+};
+function letterUntrue({ kind, place, at: from, shows, seen }: OfLetter): Untrue {
+  const at = where({ place, at: from, text: shows });
+  return { key: `letter ${kind} ${place.id} ${shows}`, at, seen: `"${shows}" ${seen}`, fix: LETTER[kind], rank: kind === "closes" ? 3 : 1, line: `"${shows}" in ${at} ${seen}. ${LETTER[kind]}.` };
 }
 
 const COLUMN_OFF: Readonly<Record<ColumnOff["kind"], string>> = {
@@ -533,18 +548,24 @@ export function untrueIn(
   const untimed = [...untimedIn(rows.before, rows.after), ...undaysIn(rows.before, rows.after)];
   const timed = new Set(untimed.flatMap((u) => u.parts.map((p) => p.place.id)));
   const columns = (rows.before === before ? columnsOff(before, after) : columnsOff(blocksOf(before, rows.before), blocksOf(after, rows.after))).filter((u) => !timed.has(u.place.id));
+  const unsaid = unsaidIn(before, after);
+  const [unsummed, unleft] = [unsummedIn(rows.before, rows.after), unleftIn(rows.before, rows.after)];
+  // A row whose total or rest is named as a table's own.
+  const reckoned = new Set([...unsummed, ...unleft].map((u) => u.place.id));
   return [
     ...wrongWritten(before, after),
     ...unanswered(before, after),
     ...madeAnew([...unmadeIn(before, after), ...(rows.before === before ? [] : unmadeIn(rows.before, rows.after))], unkeptIn(rows.before, rows.after)),
-    ...unsaidIn(before, after).map(unsaidUntrue),
+    ...unsaid.map(unsaidUntrue),
+    ...unsaidAcross(before, after, rows).filter((u) => !unsaid.some((o) => o.place.id === u.place.id && o.at === u.at) && !reckoned.has(u.place.id)).map(unsaidUntrue),
     ...apartUntrue(namedApartIn(rows.before, rows.after)),
+    ...ofLettersIn(before, after).map(letterUntrue),
     ...outOfReach(before, after, rows).map(reachUntrue),
     ...cited,
     ...of,
-    ...unsummedIn(rows.before, rows.after).map(sumUntrue),
+    ...unsummed.map(sumUntrue),
     ...underTotals(rows.before, rows.after).map(underUntrue),
-    ...unleftIn(rows.before, rows.after).map(leftUntrue),
+    ...unleft.map(leftUntrue),
     ...unsharedIn(rows.before, rows.after, changes).map(unsharedUntrue),
     ...untimed.map(untimedUntrue),
     ...columns.map(columnUntrue),

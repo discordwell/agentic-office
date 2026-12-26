@@ -32,7 +32,7 @@ export interface Untwice {
 const near = (a: number, b: number, by: number): boolean => Math.abs(a - b) <= by + 1e-9;
 const plain = (n: number, digits: number): string => String(Math.round(n * 10 ** digits) / 10 ** digits);
 /** An amount in the form of another, its pence only where it has any. */
-const money = (n: number, like: string): string => digitsLike(n.toFixed(2).replace(/\.00$/u, ""), like, ",");
+export const money = (n: number, like: string): string => digitsLike(n.toFixed(2).replace(/\.00$/u, ""), like, ",");
 
 const ONES = "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen".split(" ");
 const TENS = "twenty thirty forty fifty sixty seventy eighty ninety".split(" ");
@@ -171,13 +171,13 @@ const PERIODS: readonly (readonly [short: RegExp, long: RegExp, times: number])[
   [/^ ?(?:\/|(?:a|per|each|every) )week|^ ?weekly/iu, /^ ?(?:\/|(?:a|per|each|every) )(?:year|annum)|^ ?(?:yearly|annually)/iu, 52],
   [/^ ?(?:\/|(?:a|per|each|every) )month|^ ?monthly/iu, /^ ?(?:\/|(?:a|per|each|every) )quarter|^ ?quarterly/iu, 3],
 ];
-/** An amount a month beside the same a year. */
-const inPeriods: Read = (text) => {
+/** An amount a month beside the same a year, at most `gap` signs apart. */
+export const periodsWithin = (gap: number): Read => (text) => {
   const all = figuresIn(text).filter((f) => f.unit !== null && f.unit !== "%");
   const after = (f: (typeof all)[number]): string => text.slice(f.at + f.text.length);
   return all.flatMap((a, k): Twice[] => {
     const b = all[k + 1];
-    if (b === undefined || a.unit !== b.unit || b.at - a.at - a.text.length > 40) return [];
+    if (b === undefined || a.unit !== b.unit || b.at - a.at - a.text.length > gap) return [];
     const of = PERIODS.find(([short, long]) => (short.test(after(a)) && long.test(after(b))) || (long.test(after(a)) && short.test(after(b))));
     if (of === undefined) return [];
     const isUp = of[0].test(after(a)) && of[1].test(after(b));
@@ -308,14 +308,14 @@ const asList: Read = (text) => {
 /** `isUp`: whether the one that stayed is the larger of the two. */
 export type Told = (from: string, now: string, makes: string, stale: 0 | 1, isUp: boolean) => Pick<Untwice, "was" | "now">;
 const lower = (words: string): string => (/^\p{Lu}\p{Ll}/u.test(words) ? words.slice(0, 1).toLowerCase() + words.slice(1) : words);
-const is: Told = (from, now, makes) => ({ was: lower(from), now: `${lower(now)} is ${makes}` });
+export const is: Told = (from, now, makes) => ({ was: lower(from), now: `${lower(now)} is ${makes}` });
 /** Two forms that stand side by side, so that a full stop may part them. */
 const BESIDE: readonly (readonly [Read, Told])[] = [
   [inWords, (from, now) => ({ was: `"${from}" in ${/\d/u.test(from) ? "words" : "figures"}`, now: `"${now}" stands beside it now` })],
   [inUnits, is],
   [withTax, (from, now, makes, _stale, isUp) => ({ was: `${from} ${isUp ? "with" : "without"} its tax`, now: `at the same rate ${now} ${isUp ? "with" : "without"} it is ${makes}` })],
   [inZones, is],
-  [inPeriods, is],
+  [periodsWithin(40), is],
 ];
 /** Two that a sentence holds together. */
 const TOGETHER: readonly (readonly [Read, Told])[] = [
