@@ -8,7 +8,7 @@ import { handHeads } from "./word-hand-heads.ts";
 import { plainHeads } from "./word-plain-heads.ts";
 import { straightSigns } from "./word-straight-signs.ts";
 import { apartFindings } from "./word-cells-apart.ts";
-import { copiedSections } from "./word-copied-sections.ts";
+import { copiedSections, firstPageLost } from "./word-copied-sections.ts";
 import { emptiedSections } from "./word-empty-pages.ts";
 import { endedSections, NONE_ENDED } from "./word-ended-sections.ts";
 import { listOrder } from "./word-list-order.ts";
@@ -122,6 +122,7 @@ export function wordChange(old: OpenDocument, doc: OpenDocument, joined = false,
     ...strayedFindings(was, now, pairs),
     ...typedFields(was, now),
     ...(joined ? [] : copiedSections(was, now)),
+    ...firstPageLost(was, now),
     ...ended.findings,
     ...(joined ? [] : emptiedSections(was, now)),
     ...filledMarks(was, now, pairs),

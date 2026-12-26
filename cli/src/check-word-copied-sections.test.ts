@@ -42,3 +42,16 @@ it("says nothing where the new section counts on, starts within a page, or the f
   const parts = beds + broken(REFS, START + FIRST) + para("The gates are shut at dusk.") + broken("", START + FIRST);
   expect(await said(rules(parts + annex + own("", START + FIRST)), rules(parts + para("The end.") + own("")))).toEqual([]);
 });
+
+it("names the first page that lost its own header, or its blank one, when the sections were set anew", async () => {
+  const both = '<w:headerReference w:type="first" r:id="rIdH1"/><w:footerReference w:type="default" r:id="rIdF1"/>';
+  const lines = async (now: string, was: string): Promise<string[]> => (await runAo(["check", now, "--against", was], { PATH: "" })).text.split("\n").filter((l) => l.startsWith("- page 1"));
+  const was = rules(beds + own(both, FIRST));
+  expect(await lines(rules(beds + broken(both) + annex + own(both)), was)).toEqual([
+    `- page 1: it shows the header or footer of the other pages now, "Page", where it had its own, "Rules of the orchard, the cover": the first section lost its w:titlePg. Set it again (python-docx: section.different_first_page_header_footer = True), with the first page's own header or footer, unless page 1 is to look like the others.`,
+  ]);
+  const bare = '<w:footerReference w:type="default" r:id="rIdF1"/>';
+  expect(await lines(rules(beds + broken(bare) + annex + own(bare)), rules(beds + own(bare, FIRST)))).toEqual([expect.stringContaining('now, "Page", where it had none')]);
+  expect(await lines(rules(beds + broken(both, FIRST) + annex + own(both)), was)).toEqual([]);
+  expect(await lines(rules(annex + broken(bare) + beds + own(bare)), rules(beds + own(bare, FIRST)))).toEqual([]);
+});
