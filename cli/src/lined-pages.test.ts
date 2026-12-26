@@ -23,6 +23,7 @@ describe("a file's pages read as lines alone", () => {
         lines: p.lines.map((l) => l.text),
         feet: p.lines.map((l) => l.rect.bottom / p.h),
         tops: p.lines.map((l) => l.rect.top / p.h),
+        high: p.h,
       })),
     );
     expect(read.value.pages).toHaveLength(n);

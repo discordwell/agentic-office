@@ -1,7 +1,7 @@
 // The words a drawn page holds, each found in the folder's text: the two run side by side in one order, so a word that
 // stands in many lines is known by the words round it. A header's and footer's lines are told from the body's by the
 // words header-footer.md gives them and the place they have on most pages.
-import { norm, type BodyLine, type PageText } from "./page-lines.ts";
+import { fromEdge, norm, type BodyLine, type PageText } from "./page-lines.ts";
 
 /** An {anchor}'s line with its {anchor}+ lines, `at` the first's index: the words a page draws of it. */
 export interface Block {
@@ -46,55 +46,76 @@ const shapeOf = (words: readonly string[]): string =>
 /** A number as a page's is written: digits, or roman. */
 const PAGE_NUMBER = /^(?:\d+|[ivxlc]+)$/u;
 
-/** A line of a page, by its place among the page's, that may be one of a header or footer: `margin`. */
-interface Edge {
+/** A line of a page, by its place among the page's, and its words as `shapeOf` gives them. */
+interface Found {
   readonly page: number;
   readonly line: number;
+  /** Its foot as a share of the page's height, and how far that is from the nearer edge (`fromEdge`). */
   readonly foot: number;
+  readonly off: number;
+  readonly shape: string;
+}
+/** One that may be a header's or footer's: `margin`, by index; -1 where the page draws each of their words already. */
+interface Edge extends Found {
   readonly margin: number;
+}
+
+/** The headers and footers that a page's lines draw. Each draws its words once a page: longer lines come first, and of two alike the outer one. */
+function drawnBy(found: readonly Found[], margins: readonly string[]): Edge[] {
+  const left = [...margins];
+  return found
+    .toSorted((a, b) => b.shape.length - a.shape.length || Math.abs(a.off) - Math.abs(b.off))
+    .map((f) => {
+      const whole = left.indexOf(f.shape);
+      const margin = whole < 0 ? left.findIndex((m) => m.includes(f.shape)) : whole;
+      if (margin >= 0) left[margin] = (left[margin] ?? "").replace(f.shape, " ");
+      return { ...f, margin };
+    });
 }
 
 /** Each page's first and last lines down the page, as long as they are words of a header or footer (`margins`). */
 function edgesOf(pages: readonly PageText[], margins: readonly string[]): Edge[] {
   return pages.flatMap((p, page) => {
-    const all = p.lines.map((l, line): Edge => {
-      const shape = shapeOf(wordsIn(l));
-      const margin = shape.trim() === "" ? -1 : margins.findIndex((m) => m.includes(shape));
-      return { page, line, foot: p.feet?.[line] ?? line / p.lines.length, margin };
-    });
-    const down = all.filter((e) => shapeOf(wordsIn(p.lines[e.line] ?? "")).trim() !== "");
-    down.sort((a, b) => a.foot - b.foot);
-    const from = down.findIndex((e) => e.margin < 0);
-    const to = down.findLastIndex((e) => e.margin < 0);
-    return from < 0 ? down : [...down.slice(0, from), ...down.slice(to + 1)];
+    const all = p.lines
+      .map((l, line): Found => {
+        const foot = p.feet?.[line] ?? line / p.lines.length;
+        return { page, line, foot, off: fromEdge(p, foot), shape: shapeOf(wordsIn(l)) };
+      })
+      .filter((f) => f.shape.trim() !== "")
+      .sort((a, b) => a.foot - b.foot);
+    const isBody = (f: Found): boolean => !margins.some((m) => m.includes(f.shape));
+    const from = all.findIndex(isBody);
+    return drawnBy(from < 0 ? all : [...all.slice(0, from), ...all.slice(all.findLastIndex(isBody) + 1)], margins);
   });
 }
 
-/** A header's or footer's line stands at one height on every page, give or take this share of the page's. */
-const SAME_PLACE = 0.012;
+/** A header's or footer's line stands as far from the page's edge on every page, give or take this many points. */
+const SAME_PLACE = 10;
 
 /**
  * Which lines of each page are its body's. A line at the page's edge with a header's or footer's words is that one's
- * only where most pages have it: a title that a header repeats stands lower than the header does. `margins`: the
- * words of the file's headers and footers, a line each.
+ * only where most pages have it, or another has the same line there: a title that a header repeats stands lower than
+ * the header does. `margins`: the words of the file's headers and footers, a line each.
  */
 export function bodyOf(pages: readonly PageText[], margins: readonly string[]): boolean[][] {
-  const edges = edgesOf(pages, margins.map((m) => shapeOf(wordsIn(m))));
-  const near = (e: Edge): number =>
-    edges.filter((x) => x.margin === e.margin && Math.abs(x.foot - e.foot) <= SAME_PLACE).length;
-  const out = (e: Edge): number => Math.min(e.foot, 1 - e.foot);
+  const edges = edgesOf(pages, [...new Set(margins.map((m) => shapeOf(wordsIn(m))))]).filter((e) => e.margin >= 0);
+  const isThere = (a: Edge, b: Edge): boolean => Math.abs(a.off - b.off) <= SAME_PLACE;
+  const near = (e: Edge): number => edges.filter((x) => x.margin === e.margin && isThere(x, e)).length;
   const place = new Map<number, Edge>();
   for (const e of edges) {
     const had = place.get(e.margin);
     const more = had === undefined ? 1 : near(e) - near(had);
-    if (had === undefined || more > 0 || (more === 0 && out(e) < out(had))) place.set(e.margin, e);
+    if (had === undefined || more > 0 || (more === 0 && Math.abs(e.off) < Math.abs(had.off))) place.set(e.margin, e);
   }
   const body = pages.map((p) => p.lines.map((l) => wordsIn(l).length > 0));
-  for (const e of edges)
-    if (Math.abs((place.get(e.margin)?.foot ?? 0) - e.foot) <= SAME_PLACE) {
-      const own = body[e.page];
-      if (own !== undefined) own[e.line] = false;
-    }
+  for (const e of edges) {
+    const at = place.get(e.margin);
+    // A second line of one: not a number, as those of a list stand anywhere.
+    const goesOn = /\p{L}/u.test(e.shape) && edges.some((x) => x.page !== e.page && x.shape === e.shape && isThere(x, e));
+    const isIts = goesOn || (at !== undefined && isThere(at, e));
+    const own = body[e.page];
+    if (isIts && own !== undefined) own[e.line] = false;
+  }
   return body;
 }
 

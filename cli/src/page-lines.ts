@@ -27,6 +27,8 @@ export interface PageText {
   readonly feet?: readonly number[];
   /** Each line's top, as its foot. */
   readonly tops?: readonly number[];
+  /** The page's height in points, where the drawing gives it. */
+  readonly high?: number;
 }
 
 /** A line's words in small letters, its punctuation and marks as spaces. */
@@ -44,11 +46,19 @@ export const shape = (s: string): string =>
     .map((w) => (w !== "" && ROMAN.test(w) ? "#" : w.replace(/\p{N}+/gu, "#")))
     .join(" ");
 
+/** The height in points of a page whose drawing does not give it. */
+const HIGH = 842;
 /**
- * How far apart, as a share of the page's height, a line's place on two pages may be and still be one header's or
- * footer's: a table's rows of one shape ("Day 13", "Day 14") on two pages sit at other places, and are the body's.
+ * How far a line whose foot is at `foot` of the page's height is below the page's upper edge or, less than nothing,
+ * above the lower one, whichever is nearer, in points: a header's stands so on an upright page and on a turned one.
  */
-const SAME_PLACE = 0.01;
+export const fromEdge = ({ high = HIGH }: PageText, foot: number): number => (foot > 0.5 ? foot - 1 : foot) * high;
+
+/**
+ * How far apart in points a line's place on two pages may be and still be one header's or footer's: a table's rows of
+ * one shape ("Day 13", "Day 14") on two pages sit at other places, and are the body's.
+ */
+const SAME_PLACE = 8;
 
 /** A header or footer says one thing once or twice a page: words that stand oftener on one are the body's rows. */
 const TWICE = 2;
@@ -59,7 +69,8 @@ const TWICE = 2;
  * line of numbers alone may still be a page number, however many of the body's there are.
  */
 export function bodyFlags(pages: readonly PageText[]): boolean[][] {
-  const at = new Map<string, { page: number; foot: number | undefined }[]>();
+  const at = new Map<string, { page: number; off: number | undefined }[]>();
+  const offOf = (p: PageText, k: number): number | undefined => (p.feet?.[k] === undefined ? undefined : fromEdge(p, p.feet[k]));
   const rows = new Set<string>();
   for (const p of pages) {
     const counts = new Map<string, number>();
@@ -70,20 +81,20 @@ export function bodyFlags(pages: readonly PageText[]): boolean[][] {
     p.lines.forEach((l, k) => {
       const s = shape(l);
       const list = at.get(s) ?? [];
-      list.push({ page, foot: p.feet?.[k] });
+      list.push({ page, off: offOf(p, k) });
       at.set(s, list);
     }),
   );
   const often = Math.max(2, Math.ceil(pages.length / 2));
-  const repeats = (s: string, foot: number | undefined): boolean => {
+  const repeats = (s: string, off: number | undefined): boolean => {
     if (rows.has(s)) return false;
     const near = (at.get(s) ?? []).filter(
-      (x) => foot === undefined || x.foot === undefined || Math.abs(x.foot - foot) <= SAME_PLACE,
+      (x) => off === undefined || x.off === undefined || Math.abs(x.off - off) <= SAME_PLACE,
     );
     return new Set(near.map((x) => x.page)).size >= often;
   };
   return pages.map((p) =>
-    p.lines.map((l, k) => norm(l) !== "" && (pages.length < 2 || !repeats(shape(l), p.feet?.[k]))),
+    p.lines.map((l, k) => norm(l) !== "" && (pages.length < 2 || !repeats(shape(l), offOf(p, k)))),
   );
 }
 

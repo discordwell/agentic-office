@@ -100,6 +100,8 @@ export interface LinedPage {
   readonly lines: readonly string[];
   readonly feet: readonly number[];
   readonly tops: readonly number[];
+  /** Its height in points. */
+  readonly high: number;
 }
 
 export async function linedPage(
@@ -114,6 +116,7 @@ export async function linedPage(
     lines: lines.map(textOf),
     feet: lines.map((l) => l.rect.bottom / h),
     tops: lines.map((l) => l.rect.top / h),
+    high: h,
   };
 }
 
