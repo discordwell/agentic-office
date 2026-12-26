@@ -1,7 +1,7 @@
 // Columns put beside a list that its filter, or its table, does not take in, as a script leaves them that writes a
 // heading and its values into the next empty columns. Whoever then sorts by the filter's arrows moves the columns it
 // covers and no other, so each typed value comes to stand in another record's row. Formulas follow the row they stand in,
-// where each row has one.
+// where each row has one. A sheet's own filter that was there before the change is spoken of with the sheet's settings.
 import { cut, sheetsNow, type Finding } from "@agentic-office/service/ao/check";
 import type { SheetModel } from "@agentic-office/service/core/sml";
 import { columnLetters, formatA1, type Area } from "@agentic-office/types";
@@ -35,7 +35,7 @@ function besideOf(s: SheetModel, { top, bottom, right }: Area): Beside | null {
   let last = right;
   for (let col = right + 1; ; col++) {
     const head = s.cells.get(top, col)?.input;
-    if (head?.kind !== "text" || head.s.trim() === "") break;
+    if (head?.kind !== "text" || head.s.trim() === "" || s.cols.get(col)?.hidden === true) break;
     let [typed, reckoned] = [0, 0];
     for (let row = top + 1; row <= bottom; row++) {
       const c = s.cells.get(row, col);
@@ -57,7 +57,7 @@ export function besideFilter({ was, now }: BookLook): Finding[] {
     const had = old === undefined ? [] : filteredIn(old).filter((f) => besideOf(old, f.range) !== null);
     return filteredIn(sheet).flatMap(({ table, range }): Finding[] => {
       const beside = besideOf(sheet, range);
-      if (beside === null || had.some((f) => f.table === table)) return [];
+      if (beside === null || (table === null && old?.autoFilter != null) || had.some((f) => f.table === table)) return [];
       const { right, heads } = beside;
       const [one, on] = [heads.length === 1, formatA1({ ...range, right }, null)];
       const what = table === null ? "the filter" : `the table "${table}"`;

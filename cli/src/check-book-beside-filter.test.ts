@@ -1,5 +1,5 @@
-// ao check names the columns that a change put right beside a filtered list or a table and that it does not take in: a
-// sort by its arrows moves the other columns and leaves these where they are.
+// ao check names the columns right beside a list that a change filtered, or that it put beside a table, and that the
+// arrows do not take in: a sort by them moves the other columns and leaves these where they are.
 import { afterEach, expect, it } from "vitest";
 import { XSheet, type XCell } from "@agentic-office/bench/generator/xlsx";
 import { runAo } from "./cli.ts";
@@ -27,7 +27,7 @@ const berth = ["Berth", (row: number): XCell => ({ v: `Q${row}` })] as const;
 const due = ["Due", (row: number): XCell => ({ f: `B${row}*35`, v: 35 * (BOATS[row - 2]?.[1] ?? 0) })] as const;
 
 it("names typed columns beside a filter, and beside a table", async () => {
-  expect(await said(boats("A1:B6", [berth, ["Skipper", () => ({ v: "Ines Ode" })]]), boats("A1:B6"))).toEqual([
+  expect(await said(boats("A1:B6", [berth, ["Skipper", () => ({ v: "Ines Ode" })]]), boats(null))).toEqual([
     '- sheet "Boats", C1:D6: the filter ends at column B, before "Berth" and "Skipper": a sort by its arrows moves the columns up to B and leaves those where they are, beside other rows. Set the filter on A1:D6 (openpyxl: sheet.auto_filter.ref = "A1:D6").',
   ]);
   expect(await said(boats(null, [berth], "A1:B6"), boats(null, [], "A1:B6"))).toEqual([
@@ -37,12 +37,17 @@ it("names typed columns beside a filter, and beside a table", async () => {
 
 it("names a column of formulas where some rows have none, and not where each has one, as they follow their row", async () => {
   const some = ["Due", (row: number) => (row === 4 ? null : due[1](row))] as const;
-  expect(await said(boats("A1:B6", [some]), boats("A1:B6"))).toEqual([expect.stringContaining('before "Due"')]);
-  expect(await said(boats("A1:B6", [due]), boats("A1:B6"))).toEqual([]);
+  expect(await said(boats("A1:B6", [some]), boats(null))).toEqual([expect.stringContaining('before "Due"')]);
+  expect(await said(boats("A1:B6", [due]), boats(null))).toEqual([]);
 });
 
 it("says nothing of a filter that takes them in, of columns that stood there before, or of a note beside the list", async () => {
-  expect(await said(boats("A1:C6", [berth]), boats("A1:B6"))).toEqual([]);
-  expect(await said(boats("A1:B6", [["Berths", berth[1]]]), boats("A1:B6", [berth]))).toEqual([]);
-  expect(await said(boats("A1:B6", [["Note", (row) => (row === 2 ? { v: "Out until May" } : null)]]), boats("A1:B6"))).toEqual([]);
+  expect(await said(boats("A1:C6", [berth]), boats(null))).toEqual([]);
+  expect(await said(boats(null, [["Berths", berth[1]]], "A1:B6"), boats(null, [berth], "A1:B6"))).toEqual([]);
+  expect(await said(boats("A1:B6", [["Note", (row) => (row === 2 ? { v: "Out until May" } : null)]]), boats(null))).toEqual([]);
+});
+
+it("leaves a filter that was there before the change to the line on the sheet's settings, which is said once", async () => {
+  const { text } = await runAo(["check", boats("A1:B6", [berth]), "--against", boats("A1:B6")], { PATH: "" });
+  expect(text.split("\n").filter((l) => l.includes("filter"))).toEqual([expect.stringContaining("its filter still ends at column B")]);
 });
