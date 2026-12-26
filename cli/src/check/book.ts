@@ -1,7 +1,7 @@
 // A workbook as it is now against the workbook as it was: what the engine's check finds in the two files, the faults a
 // save looks for in what it wrote, looked for in what changed, and what the change left untrue in words.
 import { bookPlaces, untrueIn } from "@agentic-office/service/ao";
-import { untrueFindings, bookAlone, bookChange, bookWorked, faintFindings, newErrors, sheetsNow, unreadXml, type BookRead, type Finding } from "@agentic-office/service/ao/check";
+import { untrueFindings, bookAlone, bookChange, bookWorked, faintFindings, lookupsBehind, newErrors, sheetsNow, sheetWordsBehind, unreadXml, type BookRead, type Finding } from "@agentic-office/service/ao/check";
 import { unvalued } from "@agentic-office/service/ao/xlsx";
 import { xmlSize } from "@agentic-office/service/core";
 import { keyOf, staleWorkedOut, unknownIn, type StaleWorked } from "@agentic-office/service/core/calc";
@@ -45,6 +45,7 @@ import { oddFormulas } from "./book-odd-formulas.ts";
 import { offRules } from "./book-off-rules.ts";
 import { columnsOnce, narrowedIn } from "./book-once.ts";
 import { oneCells, takesOneCell } from "./book-one-cell.ts";
+import { cellsOn } from "./book-places.ts";
 import { unprefixed } from "./book-prefix.ts";
 import { tableColumns } from "./book-table-columns.ts";
 import { unreadFormulas } from "./book-unread.ts";
@@ -135,7 +136,8 @@ const holdsUnknown = (m: WorkbookModel): boolean => someFormula(m, (stored) => u
 const plainAt = (f: Finding): Finding => ({ ...f, at: f.at.replace(/ \((?:book|charts|format|names)\.md\)/gu, "") });
 
 /** The finders in files of their own, a line each. */
-const FINDERS: readonly Finder<BookLook>[] = [emptyFirst, notesSigned, notesTyped, groupedSheets, lostSentences, lostInReading, insideWordsInBook, stuttersInBook, linksApartInBook, unreadFormulas, wordsAsFormulas, tableColumns, unreadRules, unprefixed, circles, oneCells, firstAlone, shortSums, shortRows, countedTwice, putTwiceInBook, underTotal, farRows, typedTotals, endsAbove, shortRules, rulesRowOff, oddFormulas, offRules, uncounted, rowsOff, filterBehind, looksBehind, stayedCells, listsShort, listsOpen, errorWords, unstyled, strayFaces, otherFaces, textFigures, daysAsWords, copiedSheets, wholePercents, longNumbers, rawDays, oddDates, minusForms, plainNumbers, filledPlain, bareRows, bareCols, rowCounters, programWords, cutSince, strips, lowRows, frozenHigh, splitLabels, edgesOver, printed, smallHeads, unmarkedSheets, wordLooks, wrongDaysInBook, ({ was, now }) => labelGone("workbook", was?.doc ?? null, now.doc)];
+const lookups: Finder<BookLook> = ({ was, now }) => (was === null ? [] : [...lookupsBehind(was.model, now.model, cellsOn), ...sheetWordsBehind(was.model, now.model, cellsOn)]);
+const FINDERS: readonly Finder<BookLook>[] = [emptyFirst, notesSigned, notesTyped, groupedSheets, lostSentences, lostInReading, insideWordsInBook, stuttersInBook, linksApartInBook, unreadFormulas, wordsAsFormulas, tableColumns, unreadRules, unprefixed, circles, oneCells, firstAlone, shortSums, shortRows, countedTwice, putTwiceInBook, underTotal, farRows, typedTotals, endsAbove, shortRules, rulesRowOff, oddFormulas, offRules, uncounted, rowsOff, lookups, filterBehind, looksBehind, stayedCells, listsShort, listsOpen, errorWords, unstyled, strayFaces, otherFaces, textFigures, daysAsWords, copiedSheets, wholePercents, longNumbers, rawDays, oddDates, minusForms, plainNumbers, filledPlain, bareRows, bareCols, rowCounters, programWords, cutSince, strips, lowRows, frozenHigh, splitLabels, edgesOver, printed, smallHeads, unmarkedSheets, wordLooks, wrongDaysInBook, ({ was, now }) => labelGone("workbook", was?.doc ?? null, now.doc)];
 
 /** The parts of a workbook's check. `old`: the workbook as it was, null where none is known. */
 export function bookParts(old: Uint8Array | null, bytes: Uint8Array, env: NodeJS.ProcessEnv, limit: Limit, joined = false, names?: Names): Part[] {

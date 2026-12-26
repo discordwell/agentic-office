@@ -12,6 +12,8 @@ export { faintFindings } from "./book-faint.ts";
 export { newFaults, unreadXml } from "./opens.ts";
 export { borrowedLooks } from "./book-borrowed.ts";
 export { keepsASheet, sheetsNow, type BookRead } from "./book-things.ts";
+export { lookupsBehind } from "./book-lookups.ts";
+export { sheetWordsBehind } from "./book-sheet-words.ts";
 export { editsOf } from "./book-edits.ts";
 export { isTotal } from "./book-list-rows.ts";
 export { colsNow, rowsNow } from "./book-rows.ts";
