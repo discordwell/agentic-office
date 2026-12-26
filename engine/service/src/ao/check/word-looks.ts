@@ -331,7 +331,8 @@ function plainNow(now: WordRead, pairs: ParaPairs): Finding[] {
   const paras = [...pairs.to.values(), ...pairs.fresh];
   const lost = (words: string): boolean => heads(paras, words) < heads([...pairs.to.keys(), ...pairs.cut], words);
   const headings = all.filter(([a, b]) => a.heading !== null && !isHeading(b) && a.words === b.words && lost(a.words)).map(([, b]) => b);
-  const items = all.filter(([a, b]) => a.heading === null && a.label !== null && b.label === null && a.words === b.words).map(([, b]) => b);
+  // One whose end is struck runs into the next, and has that one's number.
+  const items = all.filter(([a, b]) => a.heading === null && a.label !== null && b.label === null && b.para.mark === null && a.words === b.words).map(([, b]) => b);
   const said = (ps: readonly TextPara[], one: string, many: string, fix: string): Finding[] =>
     ps.length === 0
       ? []

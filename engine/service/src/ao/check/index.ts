@@ -50,6 +50,7 @@ export { breaks, headsShown, pairedParas, wordRead, type Head, type WordRead } f
 export { isUnsigned, reworded, signedIn, signedKey, spokenTo, unnamed, unsigned, unsignedKey, type Signed } from "./signed.ts";
 export { wordStops } from "./word-opens.ts";
 export { recordsAnew } from "./word-refused.ts";
+export { emptied, type Emptied } from "./word-emptied.ts";
 export { struckBack } from "./word-struck-back.ts";
 export { pagedContents, type PagedContents, type PagedEntry } from "./word-contents.ts";
 export { isTold } from "./told.ts";

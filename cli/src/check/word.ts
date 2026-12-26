@@ -18,6 +18,7 @@ import { citedNames } from "./word-cited-names.ts";
 import { columnTopFindings } from "./word-column-tops.ts";
 import { countingFindings } from "./word-counting.ts";
 import { cutRowFindings } from "./word-cut-rows.ts";
+import { emptiedFindings } from "./word-emptied.ts";
 import { errorTextFindings } from "./word-error-text.ts";
 import { flatEquationFindings } from "./word-flat-equations.ts";
 import { wordPages } from "./word-laid.ts";
@@ -71,6 +72,7 @@ const FINDERS: readonly Finder<WordLook>[] = [
   languageFindings,
   softHyphenFindings,
   struckCommentFindings,
+  emptiedFindings,
   oldStopFindings,
   offTotalsInWord,
   typedCountFindings,
