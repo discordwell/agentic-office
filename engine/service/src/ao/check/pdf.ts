@@ -76,8 +76,9 @@ const STANDARD = /^(?:Helvetica|Times|Courier)(?:$|-)/u;
 const DOTS = /(?<=\s)\u00b7(?=[\p{Ll}\p{N}])|(?<=[\p{L}\p{N}])\u00b7(?=\s+\S)/u;
 const QUERIES = /(?<=^|\s)\?(?=[\p{L}\p{N}])|(?<=\p{L})\?(?=\p{Ll})/u;
 function lostSign(l: TextLine, faceOf: Faces): string | null {
-  const text = l.spans.map((s) => (STANDARD.test(faceOf(s.font).name) ? s.text : " ")).join("").replace(/\S*[/=@]\S*/gu, " ");
-  return DOTS.test(text) ? "\u00b7" : QUERIES.test(text) ? "?" : null;
+  const isPlain = (sign: string): boolean => l.spans.every((s) => !s.text.includes(sign) || STANDARD.test(faceOf(s.font).name));
+  const text = l.text.replace(/\S*[/=@]\S*/gu, " ");
+  return DOTS.test(text) && isPlain("\u00b7") ? "\u00b7" : QUERIES.test(text) && isPlain("?") ? "?" : null;
 }
 
 /** The faults of the lines that are new on a page: past its edge, letters printed as boxes, signs lost to a dot. */

@@ -78,4 +78,6 @@ it("names signs that the font did not have, which PyMuPDF prints as a dot or a q
 
 it("says nothing of dots and question marks that are meant", async () => {
   for (const said of ["Oil · paint · rope", "· 40 litres of oil", "Is the long door shut? Ask at 4", "Which oil ? The thin one", "example.org/boats?oil=2", "2 kW·h a day"]) expect(await findings(words(72, 400, said)), said).toEqual([]);
+  // A question with the words of its box beside it in smaller letters, and no space between the two in the file.
+  expect(await findings(words(72, 400, "Is the long door shut?"), words(175, 400, "yes no", "F 9"))).toEqual([]);
 });
