@@ -61,11 +61,11 @@ export function unnamed(was: readonly Signed[], now: readonly Signed[]): { reado
   });
 }
 
-/** Words before a name as a note speaks to somebody, and what follows it where no comma does: "Rob can you" is said to Rob, "Rob is" of them. */
+/** Words before a name as a note speaks to somebody, and what follows it where no comma does: "Piers can you" is said to Piers, "Piers is" of them. */
 const GREETING = "(?:@|(?:hi|hello|hey|dear|ok|okay|thanks|thank you|yes|no|sorry|please)[ ,]+)?";
 const ASKS = "(?: (?:can|could|will|would|do|did|have|are) you\\b| please\\b)";
 
-/** The notes of `now` that stood in `was` and speak to a person all of whose own notes are out since: "Rob, can you fix these?", left among those that somebody else is to read. */
+/** The notes of `now` that stood in `was` and speak to a person all of whose own notes are out since: "Piers, can you mend these?", left among those that somebody else is to read. */
 export function spokenTo(was: readonly Signed[], now: readonly Signed[]): { readonly note: Signed; readonly to: string }[] {
   const byName = Map.groupBy(
     was.filter((s) => s.words !== "" && !PROGRAM.test(s.author) && !isNobody(s.author)),
